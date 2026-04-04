@@ -1,0 +1,2168 @@
+% Copyright (c) 2026 Intel Corporation.  All rights reserved.  See the file COPYRIGHT for more information.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Fulcrum CSP Decomposition: Research Plan}
+\fancyhead[R]{\small\thepage}
+
+\title{Mechanically Verified Fulcrum CSP Decomposition\\[4pt]
+       \large A Framework for Proved-Correct Asynchronous Circuit Synthesis}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{April 4, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present a framework for mechanically verifying the Martin synthesis
+flow: the chain of semantics-preserving transformations that compiles
+a sequential CHP/CSP specification into an asynchronous circuit
+implementation.  The framework is built on Lean~4 and a
+contract-database methodology adapted from the Sky2c NIC verification
+project.  Each transformation step---decomposition by projection,
+reordering, slack-elasticity modification, handshake expansion, or
+protocol lowering---produces a \emph{witness}: a forward simulation
+relation with a machine-checked proof that the target is
+observationally equivalent to the source.  Standard steps are covered
+by certified general theorems; non-standard steps (choice splitting,
+server extraction, exception handling) are justified by custom lemmas,
+possibly drawn from a growing catalog.  The contract database ties
+the per-step proofs into an end-to-end guarantee that the final
+implementation refines the original sequential specification, with
+every link in the chain externally verifiable by the Lean kernel.
+We address the ``anti-refinement'' problem---the implementation has
+more behaviors than the specification---by defining correctness as
+observational equivalence on channel value sequences under
+Papadantonakis's slack-elastic semantics.  As a running example, we
+target a MIPS processor with a synchronous AXI memory interface,
+but the framework is independent of any particular ISA, bus protocol,
+or circuit family.  The representation remains pure Fulcrum CSP (a
+dialect of Martin's CHP) until the final protocol-lowering step,
+which can target QDI, bundled-data, or synchronous valid/enable
+circuits with transparent clock-domain-crossing insertion.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Introduction and Motivation}
+%======================================================================
+
+The contribution of this work is a \textbf{general framework} for
+mechanically verifying the Martin synthesis flow---the chain of
+transformations from sequential CSP specification to asynchronous
+circuit implementation.  The framework is independent of any
+particular ISA, bus protocol, or circuit family.  Throughout this
+document, we use a MIPS processor with an AXI memory interface as
+a \textbf{running example} to make the ideas concrete, but the
+methodology---the semantic model, the proof architecture, the
+transformation DAG, the contract database---applies to any design
+expressible in CSP.  The choice of MIPS, AXI, and the v/e
+synchronous protocol are design decisions for the example, not
+limitations of the framework.
+
+\medskip
+
+The Martin synthesis flow~\cite{martin86,martin91} compiles a sequential
+CHP/CSP specification into delay-insensitive VLSI circuits through a chain
+of semantics-preserving transformations:
+%
+\begin{center}
+\textbf{Sequential CSP}
+$\;\xrightarrow{\text{decompose}}\;$
+\textbf{Parallel CSP}
+$\;\xrightarrow{\text{HSE}}\;$
+\textbf{Production Rules}
+$\;\xrightarrow{\text{map}}\;$
+\textbf{Circuits}
+\end{center}
+%
+As Martin put it~\cite{martin93}: ``A circuit is first constructed as
+a concurrent program\ldots The production of the final circuit is then
+a matter of applying a series of semantics-preserving transformations.
+Each transformation replaces a program with a semantically equivalent
+one, until a version is obtained that can be directly implemented in
+VLSI.''  In practice, however, these steps have historically been
+performed by hand or with ad-hoc tool support, and their correctness
+argued informally.
+
+\subsection*{The Deferred-Sequencing Principle}
+
+A central design principle of this project is that \textbf{sequencing
+should be deferred to the last possible moment}.  The sequential
+specification is sequential only for the convenience of the specifier:
+it describes \emph{what} must happen (the ISA semantics) but imposes
+far more ordering than is actually required.  The purpose of
+decomposition is not to ``parallelize'' a sequential program but to
+\textbf{strip away spurious ordering}, exposing the true data
+dependencies and leaving the implementation maximally concurrent.
+
+Concretely: the sequential spec says ``fetch, then decode, then
+execute, then write back.''  But most of these orderings are
+\emph{artifacts of sequential notation}, not true dependencies.  The
+fetch of instruction $n+1$ need not wait for the writeback of
+instruction~$n$ (unless there is a data hazard).  The decomposed
+design should express only the genuine constraints:
+%
+\begin{itemize}
+\item Data dependencies within an instruction (decode needs the
+      fetched instruction word).
+\item Hazard-induced dependencies across instructions (RAW on
+      registers or memory).
+\item Protocol obligations at external interfaces (AXI bus ordering
+      rules).
+\end{itemize}
+%
+Everything else---the relative ordering of independent pipeline stages,
+the interleaving of independent memory transactions, the scheduling of
+register-file accesses---is left \emph{unsequenced} in the decomposed
+program.  Sequencing is imposed only at the final boundary: the
+synchronous AXI interface, where the bus protocol demands specific
+ordering and timing relationships.
+
+This principle has a direct consequence for the proof architecture:
+each decomposition step must show that it \textbf{removes only
+spurious ordering} (the observable behavior is preserved) and the
+final sequencing step (AXI protocol binding) must show that
+\textbf{the imposed ordering is sufficient} for protocol compliance.
+
+\subsection*{Project Scope}
+
+This project aims to develop a \textbf{general, reusable framework}
+for mechanically verifying the Martin synthesis flow, built on
+Lean~4 and the contract-database methodology from the Sky2c NIC
+verification effort.  The framework is implemented for Fulcrum CSP
+(as compiled by \texttt{cspc}) but the semantic model and proof
+architecture are language-generic.
+
+\textbf{Running example:} To develop and validate the framework, we
+design a MIPS processor with a \textbf{synchronous full-AXI memory
+interface} and prove that it correctly implements the MIPS ISA, with
+the proof mechanically checked end-to-end.  The existing MiniMIPS
+processor (7~processes, 26~channels) serves as the starting point;
+the AXI interface replaces its current point-to-point memory channels
+with a standard bus protocol.  The MIPS ISA and AXI protocol are
+convenient choices---mature, well-understood, with known-good manual
+decompositions to validate against---but the framework itself is not
+specific to them.
+
+The AXI target is ideal because it forces us to confront the
+deferred-sequencing principle directly: the internal processor is
+maximally concurrent (asynchronous CSP), while the external memory
+interface is a synchronous protocol with specific ordering rules
+(AXI transaction ordering, burst sequencing, response ordering).
+The boundary between these two worlds is where sequencing gets
+imposed, and proving that the boundary is correct is the crux of
+the verification challenge.
+
+The key research question is not ``can we automate every step?'' but
+rather: \textbf{can we mechanically verify the entire chain?}  In
+practice, most of the flow follows standard patterns (projection,
+slack elasticity, HSE expansion) that can be handled by generic
+theorems.  But some steps---reordering of independent operations,
+introduction of choice, protocol restructuring---require bespoke
+arguments that are design-specific.  These arguments are typically
+shallow (a page of informal reasoning in a design notebook) but have
+never been machine-checked.
+
+Our approach, inspired by the Sky2c contract-database methodology, is:
+
+\begin{enumerate}[label=\textbf{(\roman*)}]
+\item Implement the \textbf{standard steps} as verified Lean~4 tactics
+      or certified transformations that apply generically.
+\item For \textbf{non-standard steps} (reordering, choice introduction,
+      variable splitting, etc.), allow the designer to supply a
+      \textbf{custom lemma}---proved in Lean, possibly chosen from a
+      growing catalog---that justifies that specific transformation.
+\item Use the \textbf{contract database} to tie everything together:
+      each transformation step is a node in a DAG, each node has an
+      associated property and evidence (a Lean proof, a
+      \texttt{native\_decide} check, or a custom lemma).  The database
+      enforces that \emph{no step is unjustified} and that the
+      composition of all steps yields the end-to-end guarantee.
+\end{enumerate}
+
+The result is externally verifiable: anyone with Lean~4 and the contract
+database can run \texttt{lake build}, inspect the DAG, and confirm that
+the final circuit implements the original sequential specification.
+No trust in the tools is required beyond the Lean kernel itself.
+
+%======================================================================
+\section{Existing Infrastructure}
+%======================================================================
+
+\subsection{The Fulcrum CSP Language and Compiler}
+
+Fulcrum CSP is a dialect of Martin's CHP (Communicating Hardware
+Processes)~\cite{martin86,martin91}, which is itself a
+hardware-specialized form of Hoare's CSP---hence the sometimes
+confusing interchange of names in the literature.  Like CHP, Fulcrum
+CSP uses guarded commands, channel-based communication, and parallel
+composition, but extends the language with hardware-oriented features
+(sized integer types, structs, probes, and a system-level topology
+description).
+
+The \texttt{cspc} compiler (\texttt{csp/src/}) implements Fulcrum CSP
+with the following key constructs:
+
+\begin{itemize}
+\item \textbf{Communication:} \texttt{C!v} (send), \texttt{C?x} (receive),
+      \texttt{\#[C?x]} (probe)
+\item \textbf{Composition:} sequential (\texttt{;}), parallel (\texttt{,})
+\item \textbf{Selection:} deterministic and nondeterministic guarded
+      commands \texttt{[$\ldots$]}
+\item \textbf{Repetition:} \texttt{*[$\ldots$]} (loop until deadlock)
+\item \textbf{Types:} \texttt{int(N)}, \texttt{sint(N)}, \texttt{bool},
+      arrays, structs, channels with width
+\item \textbf{System topology:} \texttt{.sys} files declare channels
+      (with optional slack), process templates, and port-to-channel bindings
+\end{itemize}
+
+The compiler is implemented as $\sim$53 Scheme files performing passes:
+uniquification, expression sequencing, constant folding, parallelism
+decomposition, and block generation at suspension points.  The output
+is Modula-3 state machines for simulation.
+
+\subsection{LTS Extraction and Formal Verification}
+
+The existing formal verification infrastructure (\texttt{lts.scm},
+\texttt{product.scm}, \texttt{por.scm}, \texttt{saturation.scm},
+\texttt{symbolic.scm}) already supports:
+
+\begin{itemize}
+\item Extracting per-process Labelled Transition Systems from compiled
+      block lists
+\item Composing product LTSs following \texttt{.sys} topology with
+      CSP parallel composition rules (synchronization on matching
+      send/recv, tau interleaving)
+\item Deadlock detection via BFS exploration
+\item Partial order reduction for state-space management
+\item Symbolic reachability analysis
+\end{itemize}
+
+\subsection{The Sky2c Verification Methodology}
+
+The Sky2c NIC project has developed a mature mechanized verification
+flow:
+
+\begin{enumerate}
+\item \textbf{Extraction:} SystemVerilog RTL $\to$ Lean~4 via
+      \texttt{rtl-to-lean.scm}, with translation validation removing
+      the extractor from the TCB.
+\item \textbf{Property specification:} Module-level \texttt{Spec.lean}
+      files defining invariants, safety, and liveness properties.
+\item \textbf{Proof patterns:} Unfold-revert-\texttt{native\_decide}
+      for small state; extraction helpers for width independence;
+      inductive invariants for multi-cycle properties.
+\item \textbf{Composition:} System-level proofs (block ownership
+      exclusivity, counter conservation) from module-level guarantees.
+\item \textbf{Contract database:} PostgreSQL tracking modules,
+      properties, evidence, dependencies, tool profiles, and sign-off
+      rules across three agent roles (Spec, RTL, DV).
+\end{enumerate}
+
+The key insight we carry forward: \emph{the extractor need not be
+trusted if every extraction is accompanied by a translation-validation
+proof checked by the Lean kernel}.
+
+\subsection{The MiniMIPS Benchmark}
+
+The MiniMIPS (\texttt{csp/mips/}) implements a 5-stage asynchronous
+MIPS~I processor:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Process & Role & Key Channels \\
+\midrule
+\texttt{Fetch}     & PC, instruction memory & \texttt{fd\_*}, \texttt{wb\_taken/target} \\
+\texttt{Decode}    & Field extraction, reg reads & \texttt{de\_*}, \texttt{rs\_*/rt\_*} \\
+\texttt{Execute}   & ALU, branches, HI/LO & \texttt{em\_data} \\
+\texttt{MemStage}  & Load/store routing & \texttt{mw\_*}, \texttt{dm\_*} \\
+\texttt{Writeback} & Reg writes, branch feedback & \texttt{wb\_*} \\
+\texttt{RegFile}   & 32-register file (server) & \texttt{rs\_*/rt\_*/wb\_w*} \\
+\texttt{DataMem}   & 64KB memory (server) & \texttt{dm\_*} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This is already a \emph{manually decomposed} design.  The research goal
+is to start from a sequential specification of the same processor and
+\emph{mechanically derive} this decomposition (or an equivalent one),
+with a machine-checked proof that the decomposition is correct.
+
+\subsection{The AXI Memory Interface Target}
+
+The concrete deliverable is a MIPS processor whose memory interface
+is a synchronous, full AXI4 bus.  AXI has five independent channels:
+
+\begin{center}
+\begin{tabular}{llp{6cm}}
+\toprule
+\textbf{Channel} & \textbf{Direction} & \textbf{Purpose} \\
+\midrule
+AW & Master $\to$ Slave & Write address (+ burst length, size, ID) \\
+W  & Master $\to$ Slave & Write data (+ strobe, last flag) \\
+B  & Slave $\to$ Master & Write response (+ ID) \\
+AR & Master $\to$ Slave & Read address (+ burst length, size, ID) \\
+R  & Slave $\to$ Master & Read data (+ response, ID, last flag) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The AXI protocol permits \emph{out-of-order} responses (matched by
+ID), \emph{interleaved} read data (across IDs), and \emph{pipelined}
+address/data phases.  This is a rich protocol that maps naturally to
+CSP channels, but imposes specific ordering constraints:
+
+\begin{itemize}
+\item Write data must follow (or accompany) the write address with
+      the same ID.
+\item All beats of a burst must be contiguous on the data channel.
+\item Responses may arrive out of order w.r.t.\ address issue, but
+      in order within an ID.
+\end{itemize}
+
+These ordering constraints are exactly what we mean by ``sequencing
+imposed at the boundary.''  Inside the processor, instruction fetch
+and data access can be fully concurrent, with no ordering between
+them beyond the true data dependencies of the program.  At the AXI
+interface, the bus protocol requires that addresses be issued before
+data, that bursts be contiguous, etc.  The AXI bridge process
+imposes this ordering and nothing more.
+
+\paragraph{The AXI specification as an external trust dependency.}
+
+The AXI4 protocol specification (ARM IHI~0022) is an external
+artifact: a standard we conform to, not something we derive.  In the
+contract database, the AXI spec is registered as an \textbf{assumed}
+entity---its rules are axiomatized in Lean (e.g., ``write data must
+follow the write address with the same ID'') and taken as ground
+truth.  We do not prove the AXI spec correct; we prove our design
+correct \emph{with respect to} the AXI spec.
+
+This is exactly how the Sky2c database handles external IP: the
+PULP-AXI crossbar is ``vendor-trusted,'' its interface properties
+assumed, and the composition arguments depend on those assumptions.
+If the AXI spec were to change (e.g., AXI5), the affected assumptions
+would be marked stale, propagating through the dependency DAG to
+invalidate any proofs that relied on them.
+
+\paragraph{Proof obligations for the AXI interface.}
+
+\begin{enumerate}
+\item \textbf{Protocol compliance:} The AXI master port satisfies the
+      AXI4 protocol rules (as axiomatized from ARM IHI~0022).  This
+      is a property of the bridge process alone, provable in
+      isolation against the axiomatized AXI rules.
+\item \textbf{Memory semantics:} The sequence of read/write operations
+      as seen through the AXI interface is consistent with the
+      sequential memory model of the MIPS ISA.  This connects the
+      bridge to the processor pipeline via the decomposition chain.
+\item \textbf{Boundary correctness:} The AXI bridge, composed with
+      the asynchronous pipeline, is observationally equivalent to the
+      sequential spec (Section~\ref{sec:model}).  This is where the
+      deferred-sequencing principle pays off: the bridge imposes
+      exactly the ordering needed for protocol compliance, and the
+      decomposition proofs guarantee that no other ordering is needed
+      for functional correctness.
+\end{enumerate}
+
+%======================================================================
+\section{Semantic Model: What Does Correctness Mean?}
+\label{sec:model}
+%======================================================================
+
+\subsection{The Anti-Refinement Problem}
+
+In classical refinement (as in FDR, CSP failures theory, or
+synchronous RTL verification), the implementation has \emph{fewer}
+behaviors than the specification:
+$\text{traces}(\text{impl}) \subseteq \text{traces}(\text{spec})$.
+The spec permits nondeterminism; the implementation resolves it.
+
+In Martin synthesis, the relationship is \textbf{inverted}.  The
+sequential specification is fully deterministic: it prescribes
+exactly one execution order.  The decomposed implementation has
+\emph{more} behaviors: it can interleave independent instructions,
+execute pipeline stages concurrently, and schedule operations in
+any order consistent with data dependencies.  Thus:
+\[
+  \text{traces}(\text{spec}) \;\subset\; \text{traces}(\text{impl})
+\]
+This is anti-refinement.  The implementation is ``less deterministic''
+than the spec.  Under classical trace inclusion, the implementation
+does \emph{not} refine the specification.
+
+And yet the implementation is correct.  Why?
+
+\subsection{Slack Elasticity Is What Makes Martin Synthesis Work}
+
+The answer is \textbf{slack elasticity}, and understanding this
+resolves the apparent paradox.
+
+It is essential to see that the inversion applies \emph{only to
+ordering}, not to data.  For data values, the
+specifies-implements relationship is perfectly conventional: the
+implementation computes the same values as the spec, on the same
+channels, in the same sequence.  No new values appear; no values
+are dropped or reordered on any given channel.  The implementation
+is a faithful realization of the specification's data semantics.
+
+What is inverted is the \emph{scheduling}: the sequential spec
+prescribes a total order on all operations (``fetch, then decode,
+then execute, then write back''), while the implementation obeys
+only a partial order (the true data dependencies).  The
+decomposition process \emph{elicits a partial order from a totally
+ordered specification}---it goes from more constrained to less
+constrained, which is the opposite of the usual refinement direction
+(where implementation adds constraints to resolve nondeterminism).
+
+Without slack elasticity, this would not work.  If the sequential
+ordering of the spec were semantically load-bearing---if the
+\emph{values} produced depended on the specific interleaving of
+operations---then removing ordering constraints would change the
+result.  The spec would over-constrain the solution: any
+implementation that deviated from the spec's total order, even on
+independent operations, would risk producing different values.
+
+Slack elasticity is precisely the property that the values
+\emph{do not depend on the scheduling}.  In a slack-elastic system,
+the sequence of values on each channel is a function of the program
+and its inputs, not of the buffer depths or the interleaving chosen
+by the scheduler.  This is what allows the total order of the spec
+to be safely relaxed to the partial order of the implementation:
+the removed ordering constraints were never load-bearing for the
+data semantics.
+
+In this light, Martin synthesis is not ``anti-refinement'' at all.
+It is refinement in the right semantic domain: the domain of
+\emph{value sequences on channels}, where the spec and the
+implementation are identical.  The extra interleavings of the
+implementation are invisible in this domain---they are different
+schedules that produce the same observations.
+
+\paragraph{Historical note.}
+Martin recognized the principle early: ``in VLSI, concurrency is free
+and sequencing is costly\ldots we therefore avoid sequencing as much
+as possible''~\cite{martin93}.  But in 1993, the formal justification
+for \emph{why} removing sequencing is safe was not yet in place.
+Martin used the language of ``semantics-preserving program
+transformations'' and ``refinement,'' without addressing the
+fact that the transformations increase the set of possible
+interleavings---the opposite of refinement in the classical sense.
+Cummings, Lines, and Martin~\cite{filter97} demonstrated the pattern
+concretely: starting from a sequential lattice-filter specification
+(a nested loop with array updates in a fixed order), they
+systematically removed ordering---replacing arrays with FIFOs,
+dissolving a centralized control process, eliminating ``all but the
+necessary sequencing''---arriving at a maximally concurrent
+implementation.  Section~V of that paper develops a throughput-vs-slack
+analysis showing that functional behavior is independent of the
+pipeline depth (the ``triangle diagram'' of throughput vs.\ tokens),
+which is the operational content of slack elasticity.
+
+The formal resolution came shortly after: Manohar and
+Martin~\cite{manohar98} established the conditions under which
+slack (and hence scheduling freedom) can be changed without
+affecting observable behavior, and
+Papadantonakis~\cite{papadantonakis02} identified the precise
+semantic domain (value sequence systems) in which the equivalence
+holds.  The observation that the specifies-implements relationship
+is inverted for ordering---that decomposition \emph{removes}
+constraints rather than adding them---appears to be folk knowledge
+in the asynchronous design community, but we are not aware of a
+prior publication that states it in these terms.
+
+\subsection{Observational Equivalence: The Formal Statement}
+
+More precisely: we are not interested in \emph{all} traces but
+only in the \emph{observable} behavior: the sequence of values
+communicated on each external channel.  The extra interleavings in
+the implementation produce the same values on the same channels in
+the same order---they merely schedule the internal computation
+differently.
+
+Papadantonakis~\cite{papadantonakis02} formalizes this as
+\textbf{value sequence systems}: if each channel in a system carries
+a deterministic sequence of values (the sequence is a function of the
+channel, not of the scheduling), then changing the slack (buffer
+depth) of any internal channel does not change the value sequences on
+external channels.  Under this abstraction, the sequential spec and
+the decomposed implementation produce identical observations.
+
+More precisely, define an \textbf{observation function}
+\[
+  \text{obs} : \text{Trace} \to (\text{Channel} \to \text{List}\;\text{Value})
+\]
+that extracts, from a full execution trace (including all internal
+$\tau$ steps and interleavings), the sequence of values communicated
+on each external channel.  Correctness is:
+\[
+  \forall\, t \in \text{traces}(\text{impl}),\;
+  \exists\, t' \in \text{traces}(\text{spec}),\;
+  \text{obs}(t) = \text{obs}(t')
+\]
+Since the spec is deterministic, $\text{obs}(t')$ is the same for all
+$t'$ (there is only one), so this simplifies to:
+\[
+  \forall\, t \in \text{traces}(\text{impl}),\;
+  \text{obs}(t) = \text{obs}(\text{spec})
+\]
+Every possible execution of the implementation produces the same
+external observations as the unique execution of the spec.
+
+\subsection{The Lean Model}
+\label{sec:leanmodel}
+
+For synchronous RTL (Sky2c), the Lean model is simple: state is a
+struct of \texttt{BitVec}s, and the step function
+$\text{comb} : \text{State} \times \text{Inputs} \to
+\text{Outputs} \times \text{State}$
+is deterministic.  This does not work for CSP: there is no global
+clock, no single step function, and the next state depends on which
+process fires.
+
+We propose a three-layer model:
+
+\paragraph{Layer 1: Labeled Transition System (LTS).}
+Each CSP process is modeled as an LTS:
+\begin{lstlisting}[language={}]
+structure LTS where
+  State : Type
+  init  : State
+  Act   : Type              -- tau, send C v, recv C v
+  step  : State -> Act -> State -> Prop
+\end{lstlisting}
+A system of parallel processes is their product LTS under CSP
+composition rules: matching send/recv synchronize; $\tau$ steps
+interleave.
+
+\paragraph{Layer 2: Value sequences.}
+Given an LTS and an execution (a sequence of states and actions), the
+\textbf{observation} on channel~$C$ is the subsequence of values
+$v$ from actions $(!\,C\,v)$ or $(?C\,v)$ in the trace.  This is a
+pure projection---no new definitions needed, just list filtering.
+
+\paragraph{Layer 3: Forward simulation.}
+The correctness of each decomposition step is expressed as a
+\textbf{forward simulation relation}
+$R : \text{ImplState} \to \text{SpecState} \to \text{Prop}$
+satisfying:
+\begin{enumerate}
+\item \textbf{Initial:} $R(\text{impl.init},\, \text{spec.init})$.
+\item \textbf{Step:} If $R(s_i, s_s)$ and the implementation takes
+      a step $s_i \xrightarrow{a} s_i'$, then there exists a
+      (possibly empty) sequence of spec steps
+      $s_s \xrightarrow{a_1} \cdots \xrightarrow{a_k} s_s'$
+      such that $R(s_i', s_s')$ and the external observations of
+      $a$ and $a_1, \ldots, a_k$ match.
+\item \textbf{Stuttering:} If the implementation takes a $\tau$ step
+      (an internal action not visible externally), the spec need not
+      step at all; $R$ is maintained with $s_s' = s_s$.
+\end{enumerate}
+
+This is the standard notion of forward simulation from process
+algebra, adapted to our setting.  The key property is that forward
+simulation implies observational equivalence: if $R$ is a simulation,
+then every implementation trace has the same external observations
+as some spec trace.
+
+\paragraph{Why forward simulation, not bisimulation?}
+Bisimulation (simulation in both directions) is stronger than we need.
+We only need to show that the implementation's observations match the
+spec's, not that the spec can simulate the implementation.  Since the
+spec is deterministic, forward simulation suffices.
+
+\paragraph{Why not trace inclusion?}
+Because of the anti-refinement problem: the implementation has more
+traces than the spec (more interleavings).  Trace inclusion
+$\text{traces}(\text{impl}) \subseteq \text{traces}(\text{spec})$
+fails.  But forward simulation with observation equivalence succeeds,
+because the extra traces are observationally equivalent to the spec's
+unique trace.
+
+\subsection{Decomposition as Witnessed Transformation}
+
+Martin's original vision~\cite{martin93} was that the decomposition
+operations themselves would be proved correct as general
+``semantics-preserving program transformations.''  This is elegant but
+perhaps too ambitious for mechanization: proving that projection
+preserves observational equivalence \emph{in general} requires
+reasoning about all possible programs and partitions.
+
+Our approach is more pragmatic: we do not require a generic proof of
+the transformation.  Instead, each \emph{application} of a
+transformation produces a \textbf{witness}---a forward simulation
+relation $R$ and a Lean proof that $R$ satisfies the simulation
+conditions.  The witness is the evidence that this specific
+decomposition step is correct.
+
+Concretely, the compilation of the MiniMIPS might involve 15--20
+transformation steps.  Each step has:
+\begin{itemize}
+\item A source artifact (a CSP program or system).
+\item A target artifact (the result of the transformation).
+\item A simulation relation $R$ linking their states.
+\item A Lean proof of the three simulation conditions.
+\end{itemize}
+
+The end-to-end guarantee follows by composing simulation relations:
+if $R_1$ is a simulation from step~1 to step~0, and $R_2$ is a
+simulation from step~2 to step~1, then the relational composition
+$R_2 \circ R_1$ is a simulation from step~2 to step~0.  The
+database tracks the chain; the Lean proofs guarantee each link.
+
+This is strictly weaker than proving the transformation correct in
+general (we only prove it for this specific program), but it is
+exactly what external verifiability requires: anyone can check the
+chain of witnesses without understanding or trusting the
+transformation machinery.
+
+\subsection{What Is a Decomposition?}
+
+In future projects, the decomposition is not known a priori.  The
+designer must \emph{choose} how to partition the program into
+concurrent processes.  What is this choice, formally?
+
+A \textbf{decomposition} of a sequential CSP program $P$ is:
+\begin{enumerate}
+\item A set of \textbf{process boundaries}: which variables and
+      channel endpoints belong to which process.  This is the
+      partition in projection~\cite{projection}.
+\item A set of \textbf{introduced channels}: new channels added
+      between processes to carry data that crosses partition
+      boundaries.
+\item A \textbf{reordering}: the sequential statements of $P$ may
+      need to be rearranged so that each partition's statements are
+      contiguous (enabling projection).
+\item \textbf{Protocol choices}: for shared resources (register file,
+      memory), the request--response protocol that replaces direct
+      variable access.
+\end{enumerate}
+
+The decomposition is not unique: the same sequential spec can be
+decomposed in many ways (more pipeline stages, fewer pipeline stages,
+different partition boundaries, different protocols for shared
+resources).  Each valid decomposition has a witness (forward
+simulation) proving it correct.
+
+\textbf{Strategies for choosing a decomposition} include:
+\begin{itemize}
+\item \textbf{Pipeline cut points:} Identify the ``natural'' blocking
+      points in the sequential program (channel operations, memory
+      accesses) and cut the pipeline between them.
+\item \textbf{Data-flow analysis (DDD):} Wong's~\cite{wong04}
+      automated approach: partition by data-flow dependencies, insert
+      channels for cross-partition data.
+\item \textbf{Resource isolation:} Shared state (register files,
+      memories) becomes server processes; pipeline stages communicate
+      with servers via request--response channels.
+\item \textbf{Throughput-driven:} Choose partition boundaries to
+      balance cycle times across stages (slack matching).
+\item \textbf{Interactive/guided:} The designer annotates the
+      sequential spec with partition hints; the tool generates the
+      decomposition and the proof obligations.
+\end{itemize}
+
+In all cases, the decomposition choice is separate from its
+verification.  The designer (or tool) makes the choice; the proof
+infrastructure verifies it.  A bad choice will simply fail to verify
+(the simulation relation won't go through), not produce an incorrect
+design.
+
+\subsection{Certified Transformations vs.\ Per-Instance Witnesses}
+\label{sec:certified}
+
+There are two ways to justify a transformation step in the DAG:
+
+\paragraph{(A) Certified transformation.}
+Prove, once and for all, that a transformation is correct for
+\emph{every} program meeting its side conditions:
+\begin{lstlisting}[language={}]
+theorem project_correct
+    (P : CSPProgram) (part : Partition)
+    (h : NonInterference P part) :
+    ObsEquiv (project P part) P
+\end{lstlisting}
+Each application of the transformation only needs to discharge the
+side condition \texttt{h} (e.g., by \texttt{native\_decide} on the
+control skeleton).  No per-instance simulation relation is needed:
+the general theorem provides it.
+
+\paragraph{(B) Per-instance witness.}
+For this specific program and this specific transformation, provide a
+simulation relation $R$ and a Lean proof of the simulation conditions:
+\begin{lstlisting}[language={}]
+def R : MiniMIPS_Parallel.State ->
+        MiniMIPS_Sequential.State -> Prop := ...
+
+theorem minimips_decomp_correct :
+    ForwardSimulation R
+      MiniMIPS_Parallel MiniMIPS_Sequential
+\end{lstlisting}
+This must be repeated for each design.
+
+\medskip
+
+Approach~(A) is strictly stronger---it gives a reusable tool.  But it
+requires proving the transformation correct \emph{in the abstract},
+reasoning about all programs and all partitions.  Approach~(B) only
+reasons about the concrete program at hand.
+
+The practical question is: which transformations are amenable to~(A)?
+The answer depends on three factors:
+
+\begin{enumerate}
+\item \textbf{Is the transformation syntactically defined?}
+      If the transformation is a deterministic function from programs
+      to programs (given the side data like a partition), it can
+      potentially be proved correct in general.  If it involves a
+      creative design choice (e.g., choosing a server protocol), the
+      ``transformation'' is really a family of transformations
+      parameterized by the choice, and a general proof would need to
+      cover all valid choices.
+
+\item \textbf{Are the side conditions decidable?}
+      A certified transformation is only useful if we can automatically
+      check that the side conditions hold for a given program.  If the
+      side conditions require semantic analysis (e.g., ``this variable
+      is never written by two processes in the same cycle''), they may
+      be undecidable in general but decidable for the finite-state
+      control skeleton.
+
+\item \textbf{How deep is the general proof?}
+      Some transformations have short, structural proofs (induction on
+      the syntax).  Others require deep reasoning about interleaving
+      semantics.  The depth determines whether mechanization is
+      practical.
+\end{enumerate}
+
+\paragraph{Classification of transformations.}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{3.5cm}ccp{5cm}}
+\toprule
+\textbf{Transformation} & \textbf{(A)?} & \textbf{Difficulty} &
+\textbf{Notes} \\
+\midrule
+\textbf{Reordering} (swap independent stmts)
+  & Yes & Low
+  & Syntactic: disjointness of var/chan sets.
+    Proof by induction on semantics.
+    Side condition decidable by set intersection. \\
+
+\textbf{Copy propagation, dead variable elimination}
+  & Yes & Low
+  & Standard compiler-optimization proofs.
+    Syntactically defined, structural induction. \\
+
+\textbf{HSE expansion} (channel $\to$ protocol)
+  & Yes & Low--Med
+  & One proof per protocol family (4-phase BD,
+    QDI dual-rail, v/e sync).  The expansion is a
+    fixed template; the proof shows the template
+    implements the channel semantics. \\
+
+\textbf{PRS extraction} (HSE $\to$ production rules)
+  & Yes & Low
+  & Guard mutual exclusion is the side condition,
+    decidable by \texttt{native\_decide}.
+    Proof is standard (completeness of guards). \\
+
+\textbf{Slack modification} (change buffer depth)
+  & Yes & Medium
+  & The Manohar--Martin / Papadantonakis
+    result~\cite{manohar98,papadantonakis02}.
+    Side condition: system is in D-CHP class
+    (syntactically checkable).  Proof involves
+    reasoning about value sequences. \\
+
+\textbf{Projection} (partition $\to$ parallel processes)
+  & Likely & Medium--High
+  & Manohar--Lee--Martin~\cite{projection} proved it
+    on paper.  Mechanizing in Lean requires induction
+    over interleaving traces.  Side conditions
+    (non-interference) are decidable on the control
+    skeleton.  $\sim$500--1000 lines of Lean, estimated. \\
+
+\textbf{Server extraction} (shared var $\to$ req/resp)
+  & Partial & High
+  & The transformation is parameterized by the server
+    protocol (a design choice).  A general proof could
+    cover a \emph{class} of protocols (e.g., ``single-port
+    sequential server'') but not all possible protocols.
+    Per-instance witness needed for novel protocols. \\
+
+\textbf{Exception handling} (arbiter-based)
+  & No & ---
+  & Fundamentally involves nondeterminism and
+    design-specific protocol arguments.  Per-instance
+    witness is the right approach. \\
+
+\textbf{AXI bridge} (protocol binding)
+  & No & ---
+  & Design-specific: the bridge is a bespoke process,
+    not a generic transformation.  Per-instance
+    witness. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{The middle ground: parameterized lemmas.}
+Between a fully general certified transformation and a fully specific
+per-instance witness, there is a useful middle ground:
+\textbf{parameterized lemmas} that cover a \emph{class} of programs
+rather than all programs or one program.
+
+For example, instead of proving ``projection is correct for all CSP
+programs,'' prove ``projection is correct for \emph{loop-pipeline
+programs}''---programs of the form $*[\,s_1 ; s_2 ; \cdots ; s_k\,]$
+where each $s_i$ communicates on a disjoint set of channels.  This
+restricted theorem is easier to prove (the loop structure constrains
+the interleavings) and covers the common case (pipeline processors).
+
+Similarly, instead of proving server extraction for all protocols,
+prove it for ``single-port sequential servers'': processes of the form
+$*[\, \text{req}?x ; f(x) ; \text{resp}!y \,]$.  This covers register
+files, memories, and most shared resources in processor designs.
+
+These parameterized lemmas live in the catalog
+(Section~\ref{sec:arch}) alongside fully general theorems and fully
+specific witnesses.  The database doesn't distinguish between them:
+all three are Lean proofs, all three provide evidence for a
+transformation step.  The difference is only in how many future
+applications each proof covers.
+
+\paragraph{Per-instance does not mean finite-state.}
+An important subtlety: even in approach~(B), the ``concrete program''
+is not a finite object amenable to exhaustive enumeration.  CSP
+processes are defined by infinite loops ($*[\ldots]$), so their
+execution is unbounded in time.  And data widths are parameterized
+(e.g., the ALU operates on $W$-bit integers for arbitrary~$W$), so
+the state space is unbounded in data as well.
+
+This means per-instance simulation proofs cannot rely on
+\texttt{native\_decide}.  They must use \textbf{induction}:
+%
+\begin{itemize}
+\item \textbf{Over loop iterations:} The simulation relation $R$ is an
+      \emph{invariant} of the loop body.  We prove: (i)~$R$ holds
+      initially; (ii)~if $R$ holds at the start of an iteration, it
+      holds at the end.  This is the standard inductive-invariant
+      pattern from Sky2c, but applied to the CSP operational semantics
+      rather than to a clocked step function.
+\item \textbf{Over data width:} Properties that hold for all $W$ are
+      proved by induction on $W$ or by data-independence arguments
+      (the control path is independent of the data width, so the
+      simulation relation can abstract data to a symbolic value).
+      This follows the Sky2c parametric-proof pattern
+      (Section~\ref{sec:leanmodel}).
+\end{itemize}
+%
+Thus per-instance witnesses are ``concrete'' in the sense that they
+refer to a specific program (MiniMIPS, not ``all programs''), but the
+proofs are still inductive and cover all executions and all parameter
+values.  The difference from approach~(A) is that the proof is
+specialized to the program's structure (its specific loop body, its
+specific variable partition), not that it is specialized to a
+particular execution length or data width.
+
+\paragraph{Strategy.}
+For the MiniMIPS project, we start with per-instance witnesses
+(approach~B) for every step.  This gets the end-to-end chain working.
+Then, wherever a witness turns out to be ``the same argument as last
+time,'' we generalize it into a parameterized lemma or a certified
+transformation.  Over time, the catalog grows, and new designs
+require fewer bespoke witnesses.
+
+The database tracks which steps use certified transformations (evidence
+type: \texttt{certified}, with a pointer to the general theorem plus
+the side-condition discharge) and which use per-instance witnesses
+(evidence type: \texttt{witness}, with a pointer to the simulation
+relation and proof).  Both are kernel-checked.  The only difference
+is reusability.
+
+%======================================================================
+\section{Proof Architecture: Standard Steps and Custom Lemmas}
+\label{sec:arch}
+%======================================================================
+
+The central design decision is that the proof infrastructure must
+accommodate \emph{both} automated and human-guided steps, unified by
+the contract database.
+
+\subsection{The Transformation DAG}
+
+A complete compilation from sequential CSP to circuits is a sequence
+of transformation steps.  Each step takes a \emph{source} (a CSP
+program, an STG, a circuit netlist) and produces a \emph{target},
+together with a \emph{witness}---a forward simulation relation
+(Section~\ref{sec:leanmodel}) proving that the target is
+observationally equivalent to the source.
+
+We represent this as a directed acyclic graph (DAG) in the contract
+database:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Node} & \textbf{Artifact} & \textbf{Justification} \\
+\midrule
+$n_0$ & Sequential CSP spec & (root, no justification needed) \\
+$n_1$ & Reordered CSP & Custom lemma: commutativity of independent stmts \\
+$n_2$ & Projected process $P_1$ & Generic projection theorem \\
+$n_3$ & Projected process $P_2$ & Generic projection theorem \\
+$\vdots$ & $\vdots$ & $\vdots$ \\
+$n_k$ & Parallel CSP system & Composition: $n_2 \| n_3 \| \cdots$ refines $n_1$ \\
+$n_{k+1}$ & Slack-elastic system & Generic slack-elasticity theorem \\
+$n_{k+2}$ & STG for $P_1$ & Generic HSE expansion theorem \\
+$\vdots$ & $\vdots$ & $\vdots$ \\
+$n_m$ & Circuit implementation & STG synthesis verification \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The database enforces:
+\begin{itemize}
+\item Every non-root node has at least one incoming edge with evidence.
+\item Evidence is a Lean proof term, checked by the Lean kernel
+      (\texttt{lake build} with zero \texttt{sorry}).
+\item The transitive closure from $n_m$ to $n_0$ constitutes the
+      end-to-end correctness argument.
+\end{itemize}
+
+\subsection{Standard Steps (Generic Theorems)}
+
+These are proved once and applied to any program meeting their
+preconditions.  The preconditions are \emph{discharged automatically}
+(or semi-automatically) for each application.
+
+\begin{description}[style=nextline, leftmargin=2em]
+
+\item[Projection]
+Given a variable partition satisfying the non-interference conditions,
+$P\!\downarrow\!V_1 \| \cdots \| P\!\downarrow\!V_k$ refines~$P$.
+Lean statement parameterized by the program AST and partition; side
+conditions checked by \texttt{native\_decide} on the control skeleton.
+
+\item[Slack Elasticity]
+For a system satisfying the structural conditions of
+Manohar--Martin~\cite{manohar98} (no choice on channels whose slack
+changes, or the stronger conditions when choice is present), changing
+channel slack preserves trace equivalence on external channels.
+
+\item[HSE Expansion]
+Each CSP channel operation maps to a fixed protocol template.  The
+expansion theorem states that the HSE process, composed with the
+environment's HSE, is trace-equivalent to the original CSP
+communication under the protocol abstraction.
+
+\item[Production Rule Extraction]
+Given an HSE with mutually exclusive guards (the ``stability check''),
+the PRS implementation is correct.  Guard mutual exclusion is a
+finite-state property, decidable by \texttt{native\_decide}.
+
+\end{description}
+
+\subsection{Custom Lemmas (The Catalog)}
+
+Non-standard steps arise whenever the program doesn't directly match
+the preconditions of a generic theorem.  Rather than trying to
+generalize the theorems to cover every case (which would make them
+unwieldy), we allow \textbf{custom lemmas} that the designer proves
+for the specific situation.  These are typically simple:
+
+\begin{description}[style=nextline, leftmargin=2em]
+
+\item[Reordering]
+Two adjacent statements $s_1 ; s_2$ can be swapped to $s_2 ; s_1$ if
+they operate on disjoint variable and channel sets.  The lemma is:
+$\text{traces}(s_1 ; s_2) = \text{traces}(s_2 ; s_1)$ under
+disjointness.  This is a standard result but often needs to be applied
+at a specific program point where the generic projection theorem
+doesn't directly decompose things the way we want.
+
+\item[Choice Splitting]
+A selection $[g_1 \to C_1 \mathbin{[]} g_2 \to C_2]$ can sometimes be
+decomposed across a projection boundary if the guards and commands
+belong to different partitions.  The lemma must show that the
+distributed evaluation of guards preserves the selection semantics.
+This depends on the specific guard structure.
+
+\item[Variable Splitting]
+A variable $x$ used in two stages can be replaced by $x_1$ and $x_2$
+with an explicit copy channel, if the stages access $x$ in
+non-overlapping phases of the loop body.  The lemma shows the
+phased-access property for the specific variable.
+
+\item[Protocol Reshuffling]
+In dehandshaking, the designer may want to reorder signal transitions
+for timing or area reasons.  The custom lemma shows that the
+reshuffled STG has the same language as the original, typically by
+exhibiting a bisimulation on the reachable state graph.
+
+\item[Operator Decomposition]
+A wide ALU operation ($W$-bit add) can be decomposed into $k$ stages
+of $W/k$-bit operations with carry channels.  The lemma proves
+functional equivalence of the decomposed datapath.  This is an
+arithmetic fact, not a concurrency fact, so it has a different
+character from the above.
+
+\end{description}
+
+Over time, proven custom lemmas accumulate into a \textbf{catalog}:
+a library of reusable, parameterized lemmas that cover common
+non-standard steps.  The catalog grows with each design, reducing
+the manual effort for future compilations.
+
+\subsection{The Database as Proof Backbone}
+
+The contract database (Section~\ref{sec:db}) serves the same role here
+as in Sky2c: it is the single source of truth for what has been proved.
+But the entity model is extended:
+
+\begin{itemize}
+\item \textbf{Transformation} (new entity): source artifact, target
+      artifact, transformation kind (projection, reordering, HSE, etc.),
+      Lean proof file path and commit hash.
+\item \textbf{Artifact} (new entity): a CSP program, STG, or circuit
+      netlist at a specific point in the DAG.  Linked to its source
+      file and the compilation step that produced it.
+\item \textbf{Property} (extended): in addition to module-level
+      properties, we now have \emph{refinement properties} of the form
+      ``artifact $B$ refines artifact $A$.''
+\item \textbf{Evidence} (as before): a Lean proof, either from a
+      generic theorem instantiation or a custom lemma.
+\end{itemize}
+
+The key invariant is: \emph{for every leaf artifact (circuit), there
+exists a path of justified transformations back to the root (sequential
+spec)}.  The database enforces this structurally, and \texttt{lake build}
+enforces it logically.
+
+\subsection{External Verifiability}
+
+The end state is: a third party receives the git repository containing
+the sequential specification, all intermediate artifacts, and the Lean
+proofs.  They run:
+
+\begin{lstlisting}
+lake build            # checks all proofs (zero sorry)
+db-cli.sh health      # shows all transformation steps, all green
+\end{lstlisting}
+
+This confirms, without trusting any tool except the Lean kernel, that
+the circuit implementation refines the sequential specification through
+a chain of mechanically verified steps.  The contract database provides
+the human-readable audit trail; the Lean proofs provide the mathematical
+guarantee.
+
+%======================================================================
+\section{The Martin Flow: Detailed Analysis}
+\label{sec:flow}
+%======================================================================
+
+\subsection{Step 1: Sequential Specification}
+
+The starting point is a single sequential CSP process that describes
+the complete instruction-set behavior:
+
+\begin{lstlisting}
+*[ imem?instr ;
+   (* decode fields *)
+   rs_val := regfile[rs] ; rt_val := regfile[rt] ;
+   (* execute *)
+   [ opcode = ADD -> result := rs_val + rt_val
+   [] opcode = LW  -> dmem_read(addr, result)
+   [] ...
+   ] ;
+   (* writeback *)
+   regfile[rd] := result
+]
+\end{lstlisting}
+
+This is a \emph{specification}: it defines the ISA semantics without
+any microarchitectural commitment.  The sequential ordering is a
+notational convenience---it makes the spec easy to read and easy to
+validate against the MIPS architecture manual.  But almost all of
+this ordering is \emph{spurious}: it does not reflect true data
+dependencies.  The decode of instruction $n$ depends on the fetch of
+instruction~$n$, but it does \emph{not} depend on the writeback of
+instruction $n-1$ (unless there is a register hazard).
+
+The sequential spec thus over-specifies the ordering.  The purpose of
+every subsequent transformation is to \textbf{remove ordering
+constraints} that are not required, until only the true data
+dependencies and the external protocol obligations remain.
+
+\subsection{Step 2: Decomposition (Removing Spurious Ordering)}
+
+Decomposition strips away spurious sequencing by splitting the program
+into communicating processes that execute concurrently, synchronized
+only where true data dependencies require it.  Two principal techniques
+exist:
+
+\paragraph{Projection (Manohar--Lee--Martin, 1999).}
+Given a sequential program $P$ over variables $V$, and a partition
+$V = V_1 \cup V_2 \cup \cdots \cup V_k$, the \emph{projection}
+$P \!\downarrow\! V_i$ retains only the statements that read or write
+variables in~$V_i$, plus the communications needed to maintain data
+flow.  Under suitable conditions (no write-write conflicts across
+partitions, communication inserted for cross-partition data
+dependencies), the parallel composition
+$P\!\downarrow\!V_1 \| P\!\downarrow\!V_2 \| \cdots \| P\!\downarrow\!V_k$
+is trace-equivalent to~$P$.
+
+\paragraph{Data-Driven Decomposition (Wong--Martin, 2003--2004).}
+DDD~\cite{ddd,wong04} automates projection by analyzing data-flow
+dependencies.  It partitions the program into maximal sequential
+segments separated by communication points, then introduces channels
+between segments.  The resulting processes correspond to pipeline
+stages targeting pre-charge half-buffer (PCHB) implementations.
+
+A crucial connection: Wong proves that all processes produced by DDD
+fall within Papadantonakis's D-CHP
+class~\cite{papadantonakis02}---they have no probes and no undirected
+parallel composition.  This means the decomposed system is
+automatically in the class for which slack elasticity holds (under
+the value-sequence-system abstraction).  This is exactly the kind of
+connection our proof architecture must capture: the decomposition
+theorem (DDD produces correct processes) composes with the
+slack-elasticity theorem (D-CHP processes are slack-elastic) to yield
+the combined guarantee that the decomposed, pipelined system
+is correct.
+
+\subsection{Step 3: Protocol Lowering (Deferred)}
+\label{sec:lowering}
+
+A critical design decision is that \textbf{the choice of circuit
+implementation style is deferred to the last possible moment}.  All
+prior steps---decomposition, reordering, projection, slack
+elasticity---are expressed purely in CSP.  The representation stays
+``just CSP'' until the final protocol-lowering step, which maps CSP
+channels to physical wires.
+
+This enables three alternative backends from a single verified
+decomposition:
+
+\paragraph{(a) QDI (Quasi-Delay-Insensitive).}
+The classical Martin target.  Each CSP channel operation is expanded
+into a four-phase dual-rail (or 1-of-$N$) handshake:
+\begin{lstlisting}
+C!v  =>  data := v ; req+ ; [ack] ; req- ; [~ack]
+C?x  =>  [req] ; x := data ; ack+ ; [~req] ; ack-
+\end{lstlisting}
+The resulting circuit is correct under the QDI delay model (no
+assumptions about wire or gate delays, only that isochronic forks
+are matched).  HSE guards are decomposed into production rules
+(PRS):
+\[
+  \text{guard} \to \text{wire}\!\uparrow
+  \qquad
+  \neg\text{guard} \to \text{wire}\!\downarrow
+\]
+which map directly to CMOS transistor networks.
+
+\paragraph{(b) Bundled-Data (BD).}
+The channel data travels on conventional (single-rail) wires, with
+a separate request/acknowledge pair for flow control.  Correctness
+requires a timing assumption: the data must be stable before the
+request arrives (matched delay).  Less area overhead than QDI but
+requires delay matching.
+
+\paragraph{(c) Synchronous Valid/Empty (V/E) Protocol.}
+The ``dehandshaked'' synchronous target.  Each CSP channel is
+implemented as a register stage with a \textbf{valid/enable (v/e)
+protocol}: a valid bit indicates data presence, an enable bit
+indicates the downstream stage is ready to accept data.  The v/e
+handshake is fully synchronous (clocked) but retains the elastic
+semantics of the CSP channel: a stage fires when its input is
+valid and its output is enabled.  (The v/e protocol is essentially
+the same as the valid/ready handshake used in AXI and other
+synchronous buses, but we retain the asynchronous community's
+v/e terminology.)
+
+This is the natural target for integration with synchronous
+infrastructure (e.g., AXI buses, standard-cell synthesis flows).
+The v/e protocol is equivalent to the SELF (Synchronous Elastic
+Flow) controllers of Cortadella et al.~\cite{elastic}: the
+circuit is correct for any latency assignment, and the clock
+provides the timing reference rather than matched delays.
+
+\textbf{Clock-Domain Crossing (CDC).}
+A key advantage of the v/e synchronous implementation is that CDCs
+can be inserted \emph{transparently} at any channel boundary,
+following the same pattern as the Sky2c CSR ring's Gray-code CDC
+blocks.  The v/e protocol naturally accommodates multi-cycle
+latency (the valid/enable handshake stalls until the CDC
+synchronizer resolves), so inserting a CDC is a local
+transformation that does not affect the rest of the design.
+This enables a design where different pipeline stages run in
+different clock domains, with mechanically verified CDC
+correctness at each crossing.
+
+\paragraph{Protocol lowering as a verified step.}
+Regardless of the target, protocol lowering is a single
+transformation step in the DAG:
+
+\begin{center}
+\textbf{CSP process}
+$\;\xrightarrow{\text{lower}}\;$
+\textbf{Protocol-level implementation (QDI / BD / v/e)}
+\end{center}
+
+The verification obligation is: the lowered implementation, under
+the target delay model, refines the CSP process.  For each protocol
+family, this is proved once as a generic theorem (the protocol
+template is correct) and instantiated per channel.
+
+\subsection{Step 4: Dehandshaking (Alternative to Template Expansion)}
+
+\emph{Dehandshaking}~\cite{cortadella98,cortadella02} offers an
+alternative to the template-based expansion of Step~3.  Rather than
+committing to a fixed protocol template per channel, dehandshaking
+works at the Signal Transition Graph (STG) level:
+
+\begin{enumerate}
+\item Compile the CSP process to an STG (a labeled Petri Net whose
+      transitions are signal edges).
+\item Use \emph{concurrency reduction} to explore the space of valid
+      implementations: events can be reshuffled while preserving the
+      interface protocol.
+\item Synthesize a speed-independent controller directly from the STG.
+\end{enumerate}
+
+The advantage is that the STG captures only the essential ordering
+constraints, and the synthesis tool can find more compact
+implementations than a fixed template expansion.  The disadvantage
+is that STG synthesis is more complex to formalize.
+
+For the v/e synchronous target, dehandshaking is particularly
+interesting: it can produce optimized synchronous controllers that
+implement the v/e protocol with fewer pipeline registers or less
+control logic than the na\"ive template expansion.
+
+\subsection{Step 5: Synchronous RTL Generation}
+\label{sec:syncrtl}
+
+The v/e synchronous lowering (Step~3c) produces a design that is
+\emph{already synchronous RTL}---it is clocked, uses flip-flops, and
+has combinational logic between registers.  The step from ``v/e
+protocol'' to ``synthesizable SystemVerilog'' is mechanical:
+
+\paragraph{Per-process RTL structure.}
+Each decomposed CSP process becomes a SystemVerilog module with:
+
+\begin{itemize}
+\item A \textbf{clock} and \textbf{reset} input.
+\item For each input channel: a \texttt{data} bus, a \texttt{valid}
+      signal (from upstream), and an \texttt{enable} signal (to
+      upstream, asserted when ready to accept).
+\item For each output channel: a \texttt{data} bus, a \texttt{valid}
+      signal (to downstream), and an \texttt{enable} signal (from
+      downstream).
+\item Internal state registers (the process's local variables).
+\item A \textbf{firing condition}: the process advances (on the clock
+      edge) when all input valids are asserted and all output enables
+      are asserted.  This is the SELF join
+      condition~\cite{elastic}.
+\item Combinational datapath logic implementing the process body.
+\end{itemize}
+
+This is exactly the Cortadella--Kishinevsky--Grundmann Synchronous
+Elastic Flow (SELF) architecture~\cite{elastic}.  The key insight
+from desynchronization theory~\cite{desync} is that this architecture
+is \emph{correct by construction}: the v/e handshake ensures that
+data is consumed exactly once and produced exactly once per
+transaction, regardless of the combinational delays or clock
+frequency.  The elastic behavior---stalling when a downstream stage
+is busy or an upstream stage has no data---is the synchronous
+manifestation of CSP's blocking send and receive semantics.
+
+\paragraph{System-level composition.}
+The per-process modules are composed by connecting their v/e channel
+ports according to the \texttt{.sys} topology, exactly as the CSP
+processes are composed by channel bindings.  The result is a
+fully synchronous netlist that can be:
+
+\begin{itemize}
+\item Synthesized with standard tools (Synopsys Design Compiler,
+      Cadence Genus, open-source Yosys).
+\item Verified against the CSP specification using the same
+      \texttt{rtl-to-lean.scm} extraction pipeline as Sky2c:
+      the SystemVerilog is extracted to Lean, and a translation
+      validation proof confirms it matches the CSP-derived
+      specification.
+\item Place-and-routed with standard physical design flows.
+\end{itemize}
+
+\paragraph{Where Cortadella's work fits.}
+Cortadella et al.\ contribute at two levels:
+
+\begin{enumerate}
+\item \textbf{Desynchronization theory}~\cite{desync} provides the
+      \emph{correctness argument} for v/e synchronous circuits: the
+      protocol is a correct implementation of the CSP channel
+      semantics under clocked execution.  We formalize this as a
+      generic theorem (Phase~2d/2e).
+\item \textbf{Synchronous elastic circuits}~\cite{elastic} provide
+      the \emph{microarchitecture template}: SELF fork/join
+      controllers that implement the v/e protocol efficiently.
+      These are small, regular circuits that can be instantiated
+      per channel and verified once.
+\item \textbf{Concurrency reduction / dehandshaking}~\cite{cortadella98,cortadella02}
+      provides an \emph{optimization path}: rather than instantiating
+      a fixed SELF controller per channel, we can synthesize an
+      optimized controller from the STG that implements the same
+      protocol with less logic.  This is the ``dehandshaking''
+      alternative to template expansion.
+\end{enumerate}
+
+The standard path (SELF template expansion) gives correct-by-construction
+synchronous RTL.  The dehandshaking path gives optimized synchronous
+RTL.  Both produce SystemVerilog; both are verified against the CSP
+spec via the Lean extraction pipeline.
+
+\paragraph{Connection to Sky2c.}
+The generated SystemVerilog RTL enters the same verification pipeline
+as any other Sky2c module: \texttt{svpp} $\to$ \texttt{svfe} $\to$
+\texttt{rtl-to-lean.scm} $\to$ Lean~4, with translation validation
+removing the extractor from the TCB.  The difference is that for
+CSP-derived modules, the \texttt{Spec.lean} is not hand-written: it
+is \emph{generated from the CSP specification}, and the proof
+obligation is that the RTL implements the CSP-derived spec.  This
+closes the loop: the sequential CSP spec $\to$ decomposed CSP $\to$
+v/e synchronous RTL $\to$ Lean extraction $\to$ proof that RTL
+matches CSP spec.
+
+%======================================================================
+\section{Research Plan}
+\label{sec:plan}
+%======================================================================
+
+The plan is organized around getting the \emph{standard flow} working
+end-to-end first, then filling in non-standard steps with custom lemmas
+as needed.  The MiniMIPS is the benchmark throughout.
+
+\subsection{Phase 1: Formalization of CSP Semantics in Lean}
+
+\textbf{Goal:} Define the operational semantics of the Fulcrum CSP
+dialect in Lean~4, providing the foundation for all subsequent proofs.
+
+\begin{enumerate}[label=\textbf{1.\arabic*.}]
+\item Define CSP abstract syntax as Lean inductive types, mirroring
+      the existing \texttt{CspStatement}, \texttt{CspExpression}, etc.
+\item Define small-step operational semantics: configurations
+      $(s, \sigma)$ where $s$ is a statement and $\sigma$ is the local
+      state; transitions labeled with $\tau$, $(!\,C\,v)$, $(?C\,v)$.
+\item Define parallel composition semantics: synchronization on
+      matching send/recv, interleaving of $\tau$.
+\item Define trace semantics and trace refinement.
+\item \textbf{Validation:} Extract LTS from Lean semantics for small
+      examples; compare against \texttt{lts.scm} output.
+\end{enumerate}
+
+\textbf{Estimated complexity:} $\sim$500--800 lines of Lean definitions.
+
+\subsection{Phase 2: Generic Theorems for Standard Steps}
+
+\textbf{Goal:} Prove the core theorems that handle the ``80\% case.''
+
+\paragraph{2a. Projection.}
+Formalize the projection operator $P\!\downarrow\!V_i$.  Prove:
+under non-interference (no cross-partition write conflicts, channels
+inserted for data dependencies),
+\[
+  P\!\downarrow\!V_1 \| \cdots \| P\!\downarrow\!V_k
+  \;\sqsubseteq_T\; P
+\]
+The proof follows Manohar--Lee--Martin~\cite{projection} but is
+mechanized.  Side conditions are emitted as Lean proof obligations
+that can be discharged by \texttt{native\_decide} on the control
+skeleton (data-path width abstracted away).
+
+\paragraph{2b. Reordering.}
+Prove: if $\text{vars}(s_1) \cap \text{vars}(s_2) = \emptyset$ and
+$\text{chans}(s_1) \cap \text{chans}(s_2) = \emptyset$, then
+$\text{traces}(s_1 ; s_2) = \text{traces}(s_2 ; s_1)$.
+This is a basic commutativity lemma, but it is needed \emph{constantly}:
+the sequential spec rarely has statements in the exact order that
+matches the desired projection partition.  Reordering prepares the
+program for projection.
+
+\paragraph{2c. Slack Elasticity.}
+Formalize the Manohar--Martin result~\cite{manohar98}: for systems
+where every channel participates in at most one branch of any
+selection, changing slack preserves external traces.  This covers
+the choice-free pipeline backbone of MiniMIPS.  For channels that
+\emph{do} participate in choice (e.g., branch feedback), the designer
+supplies a custom lemma (see Phase~3).
+
+\paragraph{2d. HSE Expansion.}
+Prove: for a four-phase bundled-data (or QDI dual-rail) protocol,
+the handshake expansion of a CSP channel operation is trace-equivalent
+to the abstract channel under the protocol abstraction function.
+This is a small, one-time proof per protocol family.
+
+\paragraph{2e. PRS Extraction.}
+Prove: if all HSE guards are mutually exclusive (the ``stability
+condition''), the production-rule implementation is correct.  Guard
+exclusivity is finite-state, dischargeable by \texttt{native\_decide}
+per process.
+
+\subsection{Phase 3: Custom Lemmas for MiniMIPS}
+
+\textbf{Goal:} Identify the specific points in the MiniMIPS
+compilation where generic theorems don't apply, and prove bespoke
+lemmas.  These are expected to be shallow.
+
+\paragraph{3a. Branch feedback and choice.}
+The Fetch process receives \texttt{wb\_taken} and \texttt{wb\_target}
+from Writeback, introducing a feedback loop with choice (taken vs.\
+not-taken).  The generic slack-elasticity theorem doesn't cover this
+channel directly.  \textbf{Custom lemma:} the branch-feedback protocol
+is \emph{deterministic from the receiver's perspective} (Fetch always
+reads both channels unconditionally), so slack on these channels
+can be changed freely.  This is a one-page argument about the
+structure of the Fetch loop body.
+
+\paragraph{3b. Register-file server decomposition.}
+RegFile is a shared server with two read ports and one write port,
+accessed by Decode and Writeback.  It doesn't fit the pipeline
+projection pattern.  \textbf{Custom lemma:} the RegFile process is a
+\emph{deterministic server} (it serves requests in a fixed order per
+loop iteration), and its decomposition from the sequential spec is
+justified by a bisimulation argument on the request--response protocol.
+
+\paragraph{3c. Data-memory access reordering.}
+In the sequential spec, memory loads and stores are interleaved with
+ALU operations.  In the decomposed design, MemStage accesses memory
+concurrently with Execute computing the next instruction.
+\textbf{Custom lemma:} the reordering is safe because consecutive
+iterations access independent memory locations (no RAW hazard on
+memory within the pipeline window), \emph{or} the hazard is resolved
+by the pipeline interlock mechanism.  This requires reasoning about
+the data-dependency structure of MIPS programs, likely via an
+assumption about well-formed programs (no self-modifying code in
+the pipeline window).
+
+\paragraph{3d. Precise exceptions (arbitrated).}
+The MiniMIPS must handle precise exceptions (TLB miss, overflow, etc.).
+In an asynchronous pipeline, this is fundamentally harder than in a
+synchronous one: there is no global clock edge at which to snapshot
+state, and multiple instructions are in flight concurrently with no
+shared notion of ``current cycle.''
+
+Manohar, Nystr\"om, and Martin~\cite{exceptions01} solve this with
+an \emph{arbitrated selection} in the instruction-fetch unit: a CMOS
+arbiter decides nondeterministically between ``continue fetching'' and
+``exception pending'' when both conditions are simultaneously
+asserted.  The winning branch determines whether the pipeline drains
+normally or enters exception recovery.  This is a genuine use of
+nondeterminism (not just concurrency), and it falls outside D-CHP.
+
+\textbf{Custom lemma:} The arbiter-based exception detection preserves
+the ``precise'' invariant: at the point of exception, all instructions
+before the excepting one have completed and all instructions after it
+have been cancelled.  The argument is that the valid/valid-again (v/va)
+protocol, combined with the writeback unit's sequential ordering of
+results, guarantees precise state reconstruction regardless of which
+way the arbiter resolves.  This is a finite-state property of the
+pipeline control, provable on the control skeleton.
+
+This is exactly the kind of ``weird'' step that the catalog must
+support: a fundamentally nondeterministic mechanism justified by a
+bespoke argument about the specific protocol.  See also
+US~Patent~6,381,692~\cite{patent02} for the patented implementation.
+
+\paragraph{3e. AXI protocol bridge.}
+The AXI bridge process translates between the processor's internal
+CSP channels and the synchronous AXI bus.  This is where sequencing
+is finally imposed.  \textbf{Custom lemma (protocol compliance):}
+the bridge's output sequences satisfy the AXI4 protocol rules
+(address before data, contiguous bursts, response ordering by ID).
+This is a finite-state property of the bridge process, provable by
+\texttt{native\_decide} on the bridge's control state machine.
+\textbf{Custom lemma (sequencing sufficiency):} the ordering imposed
+by the AXI protocol, combined with the data-dependency ordering
+preserved through decomposition, is sufficient to guarantee that
+memory operations produce the same results as the sequential spec.
+This is the key lemma connecting the deferred-sequencing principle
+to correctness.
+
+\paragraph{3f. Instruction/data memory splitting.}
+The sequential spec has a single memory.  The AXI design has separate
+instruction and data memory ports (Harvard architecture) or
+multiplexed access to a unified memory.  \textbf{Custom lemma:}
+if the program does not self-modify within the pipeline window, the
+split is behavior-preserving.  This is a standard assumption for
+MIPS pipelines.
+
+\paragraph{3g. Datapath decomposition.}
+The 32-bit ALU in Execute could be decomposed into narrower slices
+for area/timing reasons.  \textbf{Custom lemma:} the $k$-slice
+ripple-carry decomposition of addition is functionally equivalent to
+the monolithic operation.  This is a pure arithmetic lemma, unrelated
+to concurrency.
+
+\paragraph{Catalog growth.}
+Each of these lemmas, once proved, is parameterized and added to the
+catalog.  Lemma~3a (deterministic-receiver slack elasticity) applies
+to any feedback channel with unconditional reads.  Lemma~3b (server
+bisimulation) applies to any deterministic shared server.
+Lemma~3d (arbitrated exception precision) applies to any pipeline with
+a nondeterministic exception-detection arbiter.
+Lemma~3e (protocol bridge compliance) applies to any
+CSP-to-synchronous-bus bridge.  Future designs reuse these without
+re-proving.
+
+\subsection{Phase 4: CSP to Circuits}
+
+\textbf{Goal:} Complete the flow from decomposed CSP to circuit-level
+implementation.
+
+\paragraph{4a. CSP to STG translation.}
+Define STG syntax and semantics in Lean.  Implement the translation:
+each CSP communication maps to a handshake protocol fragment;
+sequential composition maps to causal ordering; parallel composition
+maps to concurrent places in the Petri Net.  Verify: the STG language
+corresponds to the CSP traces under signal abstraction.
+
+\paragraph{4b. Direct path (HSE + PRS).}
+For the initial end-to-end demonstration, use the syntactic HSE
+expansion (Phase~2d) and PRS extraction (Phase~2e).  This is the
+simplest path and produces correct (if not optimized) circuits.
+
+\paragraph{4c. Dehandshaking path (STG synthesis).}
+As an alternative to direct HSE, implement STG-based synthesis
+following Cortadella et al.~\cite{cortadella02}:
+\begin{enumerate}
+\item Complete State Coding (CSC) analysis and state-signal insertion.
+\item Next-state function extraction from the reachability graph.
+\item \textbf{Verification:} the circuit (boolean equations) implements
+      the STG.  This is finite-state, checkable by \texttt{native\_decide}
+      for small processes or BDD/SAT for larger ones.
+\end{enumerate}
+The dehandshaking path can produce more optimized circuits because
+it explores the implementation space (via concurrency reduction)
+rather than committing to a fixed protocol expansion.
+
+\subsection{Phase 5: Database Integration and End-to-End}
+\label{sec:db}
+
+\textbf{Goal:} Wire everything into the contract database so the
+proof chain is auditable.
+
+\begin{enumerate}[label=\textbf{5.\arabic*.}]
+\item Extend the database schema with \textbf{Transformation} and
+      \textbf{Artifact} entities (Section~\ref{sec:arch}).
+\item For each MiniMIPS compilation step, register:
+      \begin{itemize}
+      \item The source and target artifacts (CSP programs, STGs, circuits).
+      \item The transformation kind and the Lean proof file.
+      \item Dependencies on other transformations.
+      \end{itemize}
+\item Implement a \texttt{db-cli.sh verify-chain} command that walks
+      the DAG from circuit to sequential spec and confirms all edges
+      have valid evidence.
+\item \textbf{Deliverable:} \texttt{lake build} checks all proofs;
+      \texttt{db-cli.sh health} shows all transformation steps green;
+      zero \texttt{sorry} across the entire Lean project.
+\end{enumerate}
+
+%======================================================================
+\section{Key References}
+\label{sec:refs}
+%======================================================================
+
+We organize references by topic.  Entries marked with~$\star$ are
+the most directly relevant.
+
+\subsection{The Martin Synthesis Flow}
+
+\begin{description}[style=nextline, leftmargin=2em]
+
+\item[$\star$ Martin, 1986~\cite{martin86}]
+``Compiling Communicating Processes into Delay-Insensitive VLSI
+Circuits.'' \emph{Distributed Computing} 1:226--234.
+\emph{The seminal paper.  Establishes the compilation approach
+from CSP to DI circuits via semantics-preserving transformations.}
+
+\item[$\star$ Martin, 1991~\cite{martin91}]
+``Synthesis of Asynchronous VLSI Circuits.''
+In \emph{Formal Methods for VLSI Design}, North-Holland.
+\emph{Definitive account of the full flow: CHP $\to$ HSE $\to$
+PRS $\to$ CMOS.}
+
+\item[Martin, 1989~\cite{martin89}]
+``Programming in VLSI: From Communicating Processes to
+Delay-Insensitive Circuits.'' Caltech CS-TR-89-1.
+\emph{Comprehensive exposition of the ``programming approach''
+to VLSI.}
+
+\item[Martin et al., 1989~\cite{martin89micro}]
+``The Design of an Asynchronous Microprocessor.''
+Caltech Conference on VLSI.
+\emph{First async microprocessor (16-bit RISC).  End-to-end
+demonstration of the flow.}
+
+\item[Martin et al., 1997~\cite{minimips}]
+``The Design of an Asynchronous MIPS R3000 Microprocessor.''
+ARVLSI~'97.
+\emph{The Caltech MiniMIPS---high-performance async MIPS~R3000.
+Our MiniMIPS benchmark is based on this architecture.}
+
+\item[Nystr\"om and Martin, 2002~\cite{nystrom02}]
+``Asynchronous Pulse Logic.'' Kluwer.
+\emph{Extends the flow to pulsed (STAPL) circuits.  Shows the
+flow is adaptable to different circuit families.}
+
+\end{description}
+
+\subsection{Decomposition and Projection}
+
+\begin{description}[style=nextline, leftmargin=2em]
+
+\item[$\star$ Manohar, Lee, and Martin, 1999~\cite{projection}]
+``Projection: A Synthesis Technique for Concurrent Systems.''
+ASYNC~'99.
+\emph{The key decomposition method.  Defines projection of a
+CHP program onto variable subsets; gives conditions for
+trace-preserving decomposition.}
+
+\item[$\star$ Wong and Martin, 2003~\cite{ddd}]
+``High-Level Synthesis of Asynchronous Systems by Data-Driven
+Decomposition.'' DAC~2003.
+\emph{Automates projection via data-flow analysis.  Targets PCHB
+pipeline stages.  First HLS for high-performance async circuits.}
+
+\item[$\star$ Wong, 2004~\cite{wong04}]
+\emph{High-Level Synthesis and Rapid Prototyping of Asynchronous VLSI
+Systems.} Ph.D.\ thesis, Caltech.
+\emph{Full development of DDD.  Proves that all processes generated
+by decomposition are in Papadantonakis's D-CHP class, connecting
+decomposition correctness to slack-elasticity guarantees.  Validated
+on the Lutonium 8051 instruction-fetch unit.}
+
+\item[Srinivasan and Manohar, 2025~\cite{maelstrom}]
+``Maelstrom: A Logic Synthesis Technique for Asynchronous Circuits.''
+IEEE TCAD.
+\emph{Recent open-source CHP-to-circuit synthesis (ACT flow).
+39\% area, 50\% cycle time improvement over Balsa.}
+
+\end{description}
+
+\subsection{Slack Elasticity}
+
+\begin{description}[style=nextline, leftmargin=2em]
+
+\item[$\star$ Manohar and Martin, 1998~\cite{manohar98}]
+``Slack Elasticity in Concurrent Computing.'' MPC~'98, LNCS~1422.
+\emph{Foundational result: conditions under which changing channel
+slack preserves behavior.  Enables free pipelining.}
+
+\item[$\star$ Papadantonakis, 2002~\cite{papadantonakis02}]
+``What is `Deterministic CHP', and is `Slack Elasticity' That
+Useful?'' M.S.\ thesis, Caltech.
+\emph{Defines D-CHP (no probes, no undirected parallel composition)
+and shows that even SS-determinism is insufficient for slack
+elasticity---gives a counterexample.  Introduces \textbf{value
+sequence systems}, an abstract framework where each channel carries
+a deterministic sequence of values, and proves slack elasticity within
+this framework.  Critical for understanding the precise boundaries
+of what can and cannot be freely pipelined.}
+
+\item[Lines, 1998~\cite{lines98}]
+``Pipelined Asynchronous Circuits.'' Caltech TR CS-TR-95-21.
+\emph{Investigates timing of pipelined async circuits.  Defines
+the slack-matching problem.}
+
+\item[Kim et al., 2006~\cite{kim06}]
+``Slack Matching Asynchronous Designs.'' ASYNC~'06.
+\emph{Formalizes slack matching as MILP.  Polynomial-time solutions
+for marked-graph topologies.}
+
+\item[Prakash and Martin, 2006~\cite{prakash06}]
+``Slack Matching Quasi Delay-Insensitive Circuits.'' ASYNC~'06.
+\emph{Slack matching for QDI circuits specifically.}
+
+\item[Venkataramani et al., 2008~\cite{venkataramani08}]
+``Performance Estimation and Slack Matching for Pipelined
+Asynchronous Architectures with Choice.'' ICCAD~'08.
+\emph{Extends slack matching to systems with conditional branching.
+Important for our MiniMIPS application.}
+
+\item[Wen, Li, and Manohar, 2025~\cite{wen25}]
+``Translating General Slack Elastic Programs into Dataflow Circuits.''
+ASYNC~'25.
+\emph{Recent work on translating general (non-D-CHP) slack-elastic
+programs into dataflow circuits.  Relevant to our protocol-lowering
+step.}
+
+\end{description}
+
+\subsection{Dehandshaking and STG-Based Synthesis}
+
+\begin{description}[style=nextline, leftmargin=2em]
+
+\item[$\star$ Cortadella et al., 1998~\cite{cortadella98}]
+``Automatic Handshake Expansion and Reshuffling Using Concurrency
+Reduction.'' Workshop on Hardware Design and Petri Nets.
+\emph{Core dehandshaking technique: explores implementation space
+by reshuffling event orderings via concurrency reduction.}
+
+\item[$\star$ Cortadella et al., 2002~\cite{cortadella02}]
+\emph{Logic Synthesis for Asynchronous Controllers and Interfaces.}
+Springer.
+\emph{Comprehensive monograph: STG theory, CSC, synthesis algorithms,
+Petrify tool.  Our main reference for dehandshaking.}
+
+\item[Cortadella et al., 1997~\cite{petrify}]
+``Petrify: A Tool for Manipulating Concurrent Specifications
+and Synthesis of Asynchronous Controllers.'' IEICE Trans.
+\emph{The synthesis tool implementing STG-based controller synthesis.}
+
+\item[Cortadella et al., 2006~\cite{desync}]
+``Desynchronization: Synthesis of Asynchronous Circuits From
+Synchronous Specifications.'' IEEE TCAD 25(10).
+\emph{Correctness proof of desynchronization protocols using
+distributed-systems theory.  Relevant proof methodology.}
+
+\item[Cortadella, Kishinevsky, and Grundmann, 2006~\cite{elastic}]
+``Synchronous Elastic Circuits.'' DATE~2006, LNCS~3953.
+\emph{SELF controllers for latency-insensitive design.  Bridges
+sync and async worlds.}
+
+\end{description}
+
+\subsection{Handshake Circuit Compilation (Alternative Approaches)}
+
+\begin{description}[style=nextline, leftmargin=2em]
+
+\item[van Berkel, 1993~\cite{vanberkel93}]
+\emph{Handshake Circuits: An Asynchronous Architecture for VLSI
+Programming.} Cambridge University Press.
+\emph{Tangram $\to$ handshake circuits (Philips approach).
+Syntax-directed compilation with correctness proof.}
+
+\item[Edwards and Bardsley, 2002~\cite{balsa}]
+``Balsa: An Asynchronous Hardware Synthesis Language.''
+\emph{The Computer Journal} 45(1).
+\emph{Manchester extension of Tangram.  Used for AMULET3i DMA
+controller.}
+
+\end{description}
+
+%======================================================================
+\section{Open Questions and Foreseen Challenges}
+\label{sec:opens}
+%======================================================================
+
+Most of these are not blockers but rather places where custom lemmas
+will be needed.  The standard flow handles the pipeline backbone;
+the items below are the ``interesting'' parts of any real design.
+
+\subsection{Reordering as a First-Class Step}
+
+Reordering of independent statements is pervasive in real
+decompositions.  The sequential spec is written for clarity, not for
+decomposability: a natural spec might interleave decode, execute,
+and memory-access logic within a single loop body.  Before projection
+can be applied, statements must be rearranged so that each partition's
+variables are grouped together.
+
+The commutativity lemma (Phase~2b) handles the atomic case.  But
+real reorderings involve \emph{sequences} of swaps, and the
+non-interference conditions must hold along the entire path.
+
+\textbf{Approach:} Implement reordering as a sequence of atomic swaps,
+each justified by the commutativity lemma.  The Scheme compiler emits
+the swap sequence; each swap generates a proof obligation (variable
+and channel disjointness) discharged by \texttt{native\_decide} on the
+control skeleton.  This is mechanical but may generate many small
+obligations for a large program.
+
+\subsection{Choice and Selection}
+
+Selections (guarded commands) complicate both projection and slack
+elasticity:
+
+\begin{itemize}
+\item \textbf{Projection across choice:} If a selection's guards and
+      commands span multiple partitions, the projection must distribute
+      the choice.  The generic theorem doesn't handle this; a custom
+      lemma is needed for each such case.  In practice, selections in
+      the MiniMIPS are \emph{local} (the guards and all commands belong
+      to a single pipeline stage), so this is rarely triggered.
+\item \textbf{Slack elasticity with choice:}
+      Papadantonakis~\cite{papadantonakis02} shows that even
+      SS-determinism is not sufficient for slack elasticity---he gives
+      an explicit counterexample.  The safe class is \textbf{D-CHP}
+      (no probes, no undirected parallel composition), for which
+      slack elasticity holds under the value-sequence-system
+      abstraction.  Wong~\cite{wong04} proves that DDD produces only
+      D-CHP processes.  So the standard decomposition flow
+      automatically yields slack-elastic systems.
+
+      For processes that fall \emph{outside} D-CHP (e.g., processes
+      that use probes for arbitration or nondeterministic selection),
+      we need per-case arguments.  The typical argument is: ``the
+      receiver always reads unconditionally, so the selection is
+      invisible to the channel's slack.''  This is a shallow lemma
+      about the structure of the receiving process, not a deep result.
+\end{itemize}
+
+\textbf{Expectation:} The D-CHP / value-sequence-system framework
+from Papadantonakis provides the right level of abstraction.  Most
+processes produced by decomposition will be in D-CHP and automatically
+slack-elastic.  The few that aren't (servers with nondeterministic
+request ordering, processes with probes) need custom lemmas, but
+these are short arguments about specific program structure.  The
+catalog (Section~\ref{sec:arch}) will accumulate patterns like
+``deterministic-receiver slack elasticity'' and
+``local-guard projection'' that cover the common cases.
+
+\subsection{State-Space Management}
+
+The Sky2c approach uses \texttt{native\_decide} for exhaustive
+enumeration.  For a 32-bit data path, this is infeasible for
+data-dependent properties.  We use the same strategy as Sky2c:
+
+\begin{itemize}
+\item \textbf{Control/data separation:} Decomposition correctness,
+      deadlock freedom, and protocol properties depend only on the
+      control skeleton (opcode fields, selection guards, channel
+      protocols).  These are proved at abstracted (narrow) data width.
+\item \textbf{Parametric proofs:} State theorems for arbitrary width
+      $W$, prove by induction or data-independence arguments,
+      instantiate at $W=32$.
+\item \textbf{Datapath by construction:} ALU correctness and similar
+      arithmetic properties are proved separately (as custom lemmas of
+      arithmetic character) and composed via the database.
+\end{itemize}
+
+\subsection{Server Processes}
+
+Shared resources (register file, memory) don't fit the pipeline
+projection pattern.  They are \emph{servers}: processes that
+repeatedly accept requests and produce responses, accessed by
+multiple pipeline stages.
+
+\textbf{Approach:} Model servers as separate entities in the
+transformation DAG with their own correctness property
+(``the server implements a read/write memory with sequential
+consistency'').  The server's correctness is proved independently
+(it's a simple loop with deterministic request ordering), and
+the pipeline stages' interaction with the server is justified by
+custom lemmas about the request--response protocol.
+
+\subsection{Circuit Family Parameterization}
+
+The decomposition and slack-elasticity phases are
+circuit-family-independent.  Only the protocol-lowering step
+(Section~\ref{sec:lowering}) needs to know the target.
+
+\textbf{Decision:} Start with the \textbf{v/e synchronous} target,
+as it integrates directly with the AXI interface and standard-cell
+synthesis.  The v/e protocol also provides the cleanest path to CDC
+insertion (following the Sky2c CSR ring pattern).  Add QDI and
+bundled-data as alternative backends once the v/e path is proven
+end-to-end.
+
+\textbf{CDC transparency.}
+In the v/e synchronous implementation, any channel can be turned into
+a clock-domain crossing by inserting a Gray-code CDC synchronizer
+between the valid/enable signals, exactly as in the Sky2c CSR ring.
+This is a local transformation (it affects only the channel, not the
+processes on either side) and can be verified independently:
+
+\begin{itemize}
+\item \textbf{CDC correctness:} The synchronizer correctly transfers
+      valid/enable signals across clock domains (same proof pattern as
+      \texttt{csr\_cdc} in Sky2c).
+\item \textbf{Protocol preservation:} The v/e protocol with CDC
+      latency still refines the original CSP channel (the handshake
+      stalls until synchronization resolves, which is just additional
+      slack).
+\end{itemize}
+
+This means a design can be partitioned across clock domains
+\emph{after} decomposition and slack-elasticity verification, by
+simply annotating channels as CDC crossings.  The correctness of
+the partitioning follows from slack elasticity (extra latency from
+the CDC is just slack) plus the CDC-correctness lemma.
+
+%======================================================================
+\section{Milestones and Dependencies}
+\label{sec:milestones}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lp{7cm}l}
+\toprule
+\textbf{MS} & \textbf{Description} & \textbf{Depends On} \\
+\midrule
+M1 & CSP semantics in Lean (syntax + small-step + traces) & --- \\
+M2 & LTS extraction validated against \texttt{lts.scm} & M1 \\
+M3 & Generic theorems: projection, reordering, commutativity & M1 \\
+M4 & Generic theorems: slack elasticity (choice-free) & M1 \\
+M5 & Generic theorems: protocol lowering (QDI, BD, v/e sync) & M1 \\
+M6 & MIPS sequential spec in CSP & --- \\
+M7 & Decomposition via reordering + projection;
+     custom lemmas for branch feedback, RegFile & M3, M6 \\
+M8 & Slack elasticity (generic + custom for choice channels) & M4, M7 \\
+M9 & AXI bridge process; protocol compliance proof & M7 \\
+M10 & AXI sequencing-sufficiency lemma (deferred sequencing) & M7, M9 \\
+M11 & Protocol lowering to target (v/e sync, QDI, or BD) & M5, M8 \\
+M12 & End-to-end proof: seq spec $\to$ AXI impl, zero sorry & M8, M10, M11 \\
+M13 & Contract database: transformation DAG, all evidence & M12 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The critical path is M1 $\to$ M3 $\to$ M7 $\to$ M10 $\to$ M12.
+Generic theorem development (M3--M5) and the sequential spec (M6)
+proceed in parallel.  The protocol-lowering choice (M11) is deferred
+as late as possible: everything up to M10 is pure CSP, independent
+of the circuit implementation style.
+
+%======================================================================
+\section{Conclusion}
+%======================================================================
+
+The key architectural insight is that mechanized verification of the
+Martin synthesis flow does \emph{not} require automating every step.
+Most of the flow---projection, slack elasticity, HSE expansion---is
+covered by generic theorems proved once and applied many times.  The
+remaining steps---reordering, choice splitting, server decomposition,
+datapath splitting---require custom lemmas, but these are typically
+shallow arguments about specific program structure, not deep
+theoretical results.
+
+The contract database is what makes this practical at scale.  It
+ensures that no transformation step is unjustified, that all
+dependencies are tracked, and that the end-to-end guarantee composes
+correctly from the per-step evidence.  A third party can verify the
+entire chain by running \texttt{lake build} (mathematical guarantee)
+and \texttt{db-cli.sh health} (audit trail).
+
+The MiniMIPS serves as both benchmark and existence proof: it is a
+real processor already expressed in the Fulcrum CSP dialect, with a
+known-good manual decomposition that we can validate.  The custom
+lemmas needed for MiniMIPS (branch feedback, register-file server,
+memory reordering) are representative of what real designs require,
+and once proved, they seed the catalog for future designs.
+
+%======================================================================
+\begin{thebibliography}{99}
+%======================================================================
+
+\bibitem{martin86}
+A.~J. Martin.
+``Compiling Communicating Processes into Delay-Insensitive VLSI Circuits.''
+\emph{Distributed Computing}, 1:226--234, 1986.
+
+\bibitem{martin87}
+A.~J. Martin.
+``A Synthesis Method for Self-Timed VLSI Circuits.''
+IEEE ICCD, pp.~224--229, 1987.
+
+\bibitem{martin89}
+A.~J. Martin.
+``Programming in VLSI: From Communicating Processes to Delay-Insensitive
+Circuits.''
+In C.A.R.~Hoare (ed.), \emph{UT Year of Programming Institute on
+Concurrent Programming}, Addison-Wesley, 1989.
+
+\bibitem{martin89micro}
+A.~J. Martin, S.~M. Burns, T.~K. Lee, D.~Borkovic, P.~J. Hazewindus.
+``The Design of an Asynchronous Microprocessor.''
+Caltech Conference on VLSI, MIT Press, 1989.
+
+\bibitem{martin91}
+A.~J. Martin.
+``Synthesis of Asynchronous VLSI Circuits.''
+In J.~Staunstrup (ed.), \emph{Formal Methods for VLSI Design},
+North-Holland, 1991.
+
+\bibitem{minimips}
+A.~J. Martin, A.~Lines, R.~Manohar, M.~Nystr\"om, P.~Penzes,
+R.~Southworth, U.~Cummings, T.~K. Lee.
+``The Design of an Asynchronous MIPS R3000 Microprocessor.''
+ARVLSI~'97, IEEE, 1997.
+
+\bibitem{projection}
+R.~Manohar, T.-K. Lee, A.~J. Martin.
+``Projection: A Synthesis Technique for Concurrent Systems.''
+ASYNC~'99, IEEE, 1999.
+
+\bibitem{ddd}
+C.G.~Wong, A.~J. Martin.
+``High-Level Synthesis of Asynchronous Systems by Data-Driven
+Decomposition.''
+DAC, 2003.
+
+\bibitem{wong04}
+C.G.~Wong.
+\emph{High-Level Synthesis and Rapid Prototyping of Asynchronous VLSI
+Systems.}
+Ph.D.~thesis, California Institute of Technology, 2004.
+
+\bibitem{nystrom02}
+M.~Nystr\"om, A.~J. Martin.
+\emph{Asynchronous Pulse Logic.}
+Kluwer Academic Publishers, 2002.
+
+\bibitem{maelstrom}
+K.~Srinivasan, R.~Manohar.
+``Maelstrom: A Logic Synthesis Technique for Asynchronous Circuits.''
+IEEE TCAD, 2025.
+
+\bibitem{manohar98}
+R.~Manohar, A.~J. Martin.
+``Slack Elasticity in Concurrent Computing.''
+MPC~'98, LNCS~1422, Springer, 1998.
+
+\bibitem{papadantonakis02}
+K.~Papadantonakis.
+``What is `Deterministic CHP', and is `Slack Elasticity' That Useful?''
+M.S.~thesis, California Institute of Technology, 2002.
+
+\bibitem{filter97}
+U.~V. Cummings, A.~M. Lines, A.~J. Martin.
+``An Asynchronous Pipelined Lattice Structure Filter.''
+ASYNC~'97, pp.~126--133, IEEE, 1997.
+
+\bibitem{lines98}
+A.~Lines.
+``Pipelined Asynchronous Circuits.''
+Caltech CS-TR-95-21 (revised 1998).
+
+\bibitem{kim06}
+N.-H. Kim, A.~Lines, M.~Davies, P.~A. Beerel.
+``Slack Matching Asynchronous Designs.''
+ASYNC~'06, IEEE, 2006.
+
+\bibitem{prakash06}
+P.~Prakash, A.~J. Martin.
+``Slack Matching Quasi Delay-Insensitive Circuits.''
+ASYNC~'06, IEEE, 2006.
+
+\bibitem{venkataramani08}
+G.~Venkataramani, M.~Budiu, T.~Chelcea, S.~C. Goldstein.
+``Performance Estimation and Slack Matching for Pipelined Asynchronous
+Architectures with Choice.''
+ICCAD~'08, IEEE/ACM, 2008.
+
+\bibitem{cortadella98}
+J.~Cortadella, M.~Kishinevsky, A.~Kondratyev, L.~Lavagno, A.~Yakovlev.
+``Automatic Handshake Expansion and Reshuffling Using Concurrency Reduction.''
+Workshop on Hardware Design and Petri Nets, 1998.
+
+\bibitem{petrify}
+J.~Cortadella, M.~Kishinevsky, A.~Kondratyev, L.~Lavagno, A.~Yakovlev.
+``Petrify: A Tool for Manipulating Concurrent Specifications and Synthesis
+of Asynchronous Controllers.''
+IEICE Trans.\ Inf.\ \& Syst., E80-D(3), 1997.
+
+\bibitem{cortadella02}
+J.~Cortadella, M.~Kishinevsky, A.~Kondratyev, L.~Lavagno, A.~Yakovlev.
+\emph{Logic Synthesis for Asynchronous Controllers and Interfaces.}
+Springer, 2002.
+
+\bibitem{desync}
+J.~Cortadella, A.~Kondratyev, L.~Lavagno, C.~P. Sotiriou.
+``Desynchronization: Synthesis of Asynchronous Circuits From Synchronous
+Specifications.''
+IEEE TCAD, 25(10), 2006.
+
+\bibitem{elastic}
+J.~Cortadella, M.~Kishinevsky, B.~Grundmann.
+``Synchronous Elastic Circuits.''
+DATE~2006, LNCS~3953, Springer, 2006.
+
+\bibitem{vanberkel93}
+K.~van Berkel.
+\emph{Handshake Circuits: An Asynchronous Architecture for VLSI Programming.}
+Cambridge University Press, 1993.
+
+\bibitem{balsa}
+D.~A. Edwards, A.~Bardsley.
+``Balsa: An Asynchronous Hardware Synthesis Language.''
+\emph{The Computer Journal}, 45(1), 2002.
+
+\bibitem{beerel10}
+P.~A. Beerel, R.~O. Ozdag, M.~Ferretti.
+\emph{A Designer's Guide to Asynchronous VLSI.}
+Cambridge University Press, 2010.
+
+\bibitem{wen25}
+X.~Wen, R.~Li, R.~Manohar.
+``Translating General Slack Elastic Programs into Dataflow Circuits.''
+ASYNC~'25, IEEE, 2025.
+
+\bibitem{exceptions01}
+R.~Manohar, M.~Nystr\"om, A.~J. Martin.
+``Precise Exceptions in Asynchronous Processors.''
+Conf.\ on Advanced Research in VLSI (ARVLSI), 2001.
+
+\bibitem{patent02}
+A.~J. Martin, A.~Lines, R.~Manohar, U.~Cummings, M.~Nystr\"om.
+``Pipelined Asynchronous Processing.''
+US Patent 6,381,692 B1, filed July~16, 1998, granted April~30, 2002.
+Assignee: California Institute of Technology.
+
+\bibitem{martin2003}
+A.~J. Martin, M.~Nystr\"om, C.G.~Wong.
+``Three Generations of Asynchronous Microprocessors.''
+\emph{IEEE Design \& Test of Computers}, 20(6):9--17, 2003.
+
+\bibitem{renaudin00}
+M.~Renaudin.
+``Asynchronous Circuits and Systems: A Promising Design Alternative.''
+\emph{Microelectronic Engineering}, 54(1--2):133--149, 2000.
+
+\bibitem{martin93}
+A.~J. Martin.
+``Tomorrow's Digital Hardware will be Asynchronous and Verified.''
+Caltech CS-TR-93-26, 1993.
+Revised from \emph{Proc.\ IFIP Congress 1992}, vol.~I,
+Elsevier Science Publishers.
+
+\end{thebibliography}
+
+\end{document}
