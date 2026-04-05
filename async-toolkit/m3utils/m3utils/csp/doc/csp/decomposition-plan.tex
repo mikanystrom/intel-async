@@ -2060,6 +2060,324 @@ controller.}
 \end{description}
 
 %======================================================================
+\section{Additional Research Topics}
+\label{sec:additional}
+%======================================================================
+
+Four topics that the plan needs to address but for which we do not
+yet have committed answers.  Each requires its own investigation
+before the framework is complete.
+
+\subsection{Observable vs.\ Non-Observable Side Effects (print)}
+\label{sec:prints}
+
+Fulcrum CSP's \verb!print! statement is a side effect on the
+environment (the simulator's terminal), and it raises a subtle
+question: \emph{does the order of prints matter?}  The answer is
+``sometimes.''
+
+Consider two cases:
+
+\begin{enumerate}
+\item \textbf{Debug prints.}  A designer inserts \verb!print("x=",x)!
+      to trace execution during simulation.  These prints exist
+      purely for human diagnostics and have no semantic weight.
+      Reordering them across independent pipeline stages produces
+      interleaved output, but the underlying computation is
+      unchanged.  From the correctness perspective, debug prints
+      should be \emph{transparent}: they do not participate in the
+      observational equivalence.
+\item \textbf{Specification-level output.}  A hardware design's
+      externally visible behavior may include a sequence of values
+      emitted on an output channel that happens to be realized as
+      \verb!print! in simulation (e.g., the output of a producer
+      process that a testbench checks).  Here the order of
+      \verb!print! output \emph{is} part of the specification,
+      and reordering is not allowed.
+\end{enumerate}
+
+\textbf{Proposal:} Distinguish two categories of \verb!print!:
+
+\begin{itemize}
+\item \textbf{Ghost prints} (\verb!print_debug! or annotated
+      \verb!// @ghost print!): Marked as non-observable.  They
+      participate in simulation but are invisible to the
+      observation function.  Reordering, dropping, or duplicating
+      them does not affect observational equivalence.  They behave
+      like ghost state (Section~\ref{sec:ghost}) in that they have
+      no effect on correctness proofs.
+\item \textbf{Observable prints} (\verb!print_out! or default
+      \verb!print!): Treated as writes to a distinguished
+      \verb!stdout! channel.  The order of values on this channel
+      is part of the observation and must be preserved by
+      transformations.
+\end{itemize}
+
+The distinction is syntactic (a keyword or annotation) and is
+checked by the compiler.  The Lean semantics treats the two
+categories differently: ghost prints generate $\tau$ actions;
+observable prints generate send actions on the \verb!stdout!
+channel.
+
+An open question is how to handle \verb!print! statements in the
+\emph{existing} CSP codebase, which does not make the distinction.
+The conservative default is to treat all prints as observable,
+which may over-constrain the permissible transformations.  A
+better default may be to treat prints in simulation-only code
+(testbenches, harnesses) as ghost and prints in synthesizable
+code as observable, but this requires the compiler to distinguish
+the two contexts---which CAST may or may not support today.
+
+\subsection{Ghost Variables and Ghost State}
+\label{sec:ghost}
+
+Ghost state is a well-established verification technique for
+introducing auxiliary variables that exist only in the proof,
+not in the implementation.  In the Sky2c project, ghost state is
+realized by \verb!`ifdef GHOST! blocks in SystemVerilog that
+introduce extra variables and update rules visible only to the
+extractor; these variables are used to express invariants that
+would otherwise be hard or impossible to state.
+
+For Fulcrum CSP, we need an analogous mechanism.  The key use
+cases are:
+
+\begin{enumerate}
+\item \textbf{Instrumentation for proofs.}  Auxiliary counters,
+      sets, or histories that track ``how many tokens are in
+      flight,'' ``which instructions have retired,'' or ``which
+      memory locations have been touched''---information that is
+      not part of the implementation but makes invariants
+      expressible.
+\item \textbf{Specification of ordering properties.}  Ghost
+      timestamps or sequence numbers attached to channel messages
+      to express ``this value was computed before that one.''
+\item \textbf{Refinement mappings.}  Ghost variables that witness
+      the forward simulation relation $R$ by storing, in the
+      implementation's state, a value corresponding to the spec's
+      state.
+\end{enumerate}
+
+\paragraph{Proposal.}
+Introduce ghost declarations at the CSP level via annotations:
+
+\begin{lstlisting}[language={}]
+// @ghost var retired : nat := 0
+// @ghost var seen : Set(int) := {}
+*[
+  IN?x ;
+  // @ghost seen := seen + {x}
+  OUT!f(x) ;
+  // @ghost retired := retired + 1
+]
+\end{lstlisting}
+
+The annotations are parsed but not compiled to hardware.  The
+semantics is extended so that ghost updates happen atomically
+with the surrounding actions but do not generate observable
+events.  In Lean, the ghost state is part of the configuration
+used for proofs but is projected out before computing observations.
+
+A key property we must preserve: \textbf{ghost state does not
+affect control flow.}  If a \verb!print! or a guard depends on a
+ghost variable, the resulting program can behave differently at
+runtime than at verification time, which destroys the entire
+methodology.  This must be enforced syntactically (ghost
+variables can only appear on the LHS of ghost updates, never in
+guards or in observable expressions).
+
+\subsection{Specification Strategy}
+\label{sec:specstrat}
+
+A separate but related question is how to express \emph{what} a
+CSP program is supposed to do.  In Sky2c, specifications are
+Lean predicates over the state of a SystemVerilog module
+(\verb!Spec.lean!), written by hand and checked against the
+extracted \verb!Step.lean!.  Should we follow the same pattern
+for CSP?
+
+Two options:
+
+\paragraph{Option A: Lean \texttt{Spec.lean} files (Sky2c-style).}
+For each CSP process or system, write a hand-written
+\verb!Spec.lean! containing Lean predicates: invariants, safety
+properties, liveness obligations.  The proof obligations are:
+(i) the extracted Lean model of the CSP process satisfies the
+predicates; (ii) the forward simulation relates the implementation
+to the specification.
+
+\textbf{Advantages:} Familiar from Sky2c; full power of Lean for
+expressing arbitrary properties; properties are first-class
+objects in the contract database.
+
+\textbf{Disadvantages:} The specification is in a different
+language from the implementation (Lean vs.\ CSP), creating a
+conceptual gap.  Designers who are comfortable with CSP may not
+be comfortable with Lean predicates.  Every spec requires manual
+translation from an informal notion to a Lean statement.
+
+\paragraph{Option B: CSP-as-specification.}
+The specification is itself a CSP program---a simple, obviously
+correct reference implementation that the optimized design must
+refine.  The proof obligation is a forward simulation between
+the spec program and the implementation program.  This is the
+approach used implicitly in the Martin flow: the sequential
+program is the spec, and the decomposed parallel program is the
+implementation.
+
+\textbf{Advantages:} Spec and implementation are in the same
+language; the relationship between them is the thing the
+framework is already designed to prove (observational equivalence
+via forward simulation); no separate specification language to
+learn.
+
+\textbf{Disadvantages:} Some properties are hard to express as
+a reference program (``the pipeline never deadlocks,''
+``every request eventually receives a response'').  These require
+supplementary predicates anyway.
+
+\paragraph{Proposal.}
+A hybrid.  The \emph{primary} specification is a CSP program
+(Option~B), and the forward-simulation proof establishes that the
+implementation refines it.  \emph{Supplementary} properties
+(deadlock freedom, fairness, bounded response time) are expressed
+as Lean predicates in the style of Sky2c (Option~A), proved
+against the Lean semantics of the implementation.  The contract
+database tracks both kinds of properties as evidence nodes.
+
+This mirrors how specifications work in practice: there is a
+reference model (the ``golden'' implementation) and there are
+specific properties the design must satisfy (safety, liveness,
+architectural invariants).  We support both.
+
+\subsection{A Language for Talking About CSP Programs}
+\label{sec:metalang}
+
+None of the topics above can be addressed without answering a
+deeper question: \textbf{in what language do we talk about
+\emph{relationships} between CSP programs?}  The transformation
+DAG has nodes that are CSP programs and edges that are
+refinement claims.  The edges need to be written somewhere, in
+some language, so that the database can track them and the Lean
+proofs can reference them.
+
+There are four candidates:
+
+\paragraph{(i) CAST (Caltech Asynchronous Tools).}
+CAST is the existing ``meta-language'' for Fulcrum
+CSP~\cite{cspref}: it describes process hierarchies, channel
+connections, parameterized instantiation, and subcell
+composition.  The grammar is in the CSP reference manual
+appendix, and a reference implementation exists in Java
+(ANTLR-based, developed at Fulcrum/ADD circa 2000).  CAST is
+the language in which the MiniMIPS topology is already written.
+
+\textbf{Pros:} Already integrated with Fulcrum CSP; grammar
+exists; the Fulcrum codebase already uses it.  Any
+decomposition-related work that wants to connect to existing
+Intel designs will probably need to understand CAST anyway.
+
+\textbf{Cons:} CAST describes \emph{structure} (what processes
+exist, how they are connected) but not \emph{relationships
+between programs} (this decomposition refines that sequential
+spec).  The language would need to be extended with new
+constructs for transformation steps.  The existing
+implementation is in Java and may not be easy to integrate with
+a Lean-based flow.
+
+\paragraph{(ii) Manohar's ACT (Asynchronous Circuit Toolkit).}
+ACT is a hierarchical design language developed at Yale by Rajit
+Manohar's group~\cite{act}.  Like CAST, it integrates CHP with
+circuit-level descriptions, parameterized modules, and netlist
+composition.  Unlike CAST, it is open source, actively
+maintained, and explicitly designed to support multiple levels
+of abstraction with transformations between them.  ACT has been
+used to build production asynchronous designs and has a
+substantial tool ecosystem.
+
+\textbf{Pros:} Open source, active, mature ecosystem.  The
+design philosophy (multiple abstraction levels with
+transformations between them) aligns well with our transformation
+DAG.  Potential for collaboration with the Yale group.
+
+\textbf{Cons:} Not directly compatible with Fulcrum CSP: the CHP
+dialects differ in details (probes, shared variables, struct
+types), and ACT has its own type system and module conventions.
+Adopting ACT would mean either translating Fulcrum CSP to ACT
+(lossy, and requires a round-trip proof) or forking ACT to add
+Fulcrum features (diverging from upstream).
+
+\paragraph{(iii) A new language based on Joyce or similar.}
+Per Brinch Hansen's Joyce~\cite{joyce87} is a CSP-influenced
+concurrent language with first-class channels, parallel
+recursion, and a clean semantics.  We could design a new
+meta-language inspired by Joyce (or SuperPascal, Occam, or
+Newsqueak) that is specifically tailored to expressing
+relationships between CSP programs.
+
+\textbf{Pros:} Full design freedom; the language can be exactly
+what the framework needs, with no legacy baggage.  We can make
+the constructs match the Lean semantics cleanly.
+
+\textbf{Cons:} Inventing a new language is a significant
+engineering effort with no existing tool support, no users, and
+no ecosystem.  The asynchronous design community would need to
+learn it.  We would need to build a parser, type checker, and
+connection to Lean from scratch.
+
+\paragraph{(iv) Lean itself.}
+Use Lean~4 as the meta-language.  Each CSP program is a Lean
+term (built from the \verb!Stmt! inductive type from
+Phase~1); each transformation is a Lean function; each refinement
+relationship is a Lean theorem.  No separate meta-language exists.
+
+\textbf{Pros:} Maximum expressiveness and proof integration.
+No language-to-language translation needed.  The meta-language
+is the proof language.
+
+\textbf{Cons:} CSP programs as Lean terms are verbose and
+unfamiliar to designers.  The division between ``CSP source''
+and ``Lean specification'' dissolves, which may be a feature
+(everything is in Lean) or a bug (designers have to think in
+Lean all the time).
+
+\paragraph{Recommendation.}
+This is the most important open question in the whole plan and
+deserves careful study before we commit.  Our current
+inclination is toward \textbf{Option~(i) CAST extended for
+transformations}, because:
+
+\begin{enumerate}
+\item CAST is already the meta-language for Fulcrum CSP
+      (the existing Intel designs use it).  Starting from CAST
+      means we can immediately apply the framework to existing
+      codebases.
+\item Extending CAST with transformation-tracking constructs is
+      a focused engineering task, not a language-design project.
+\item The Java implementation, while not in our preferred
+      language, can be understood and ported incrementally.
+\end{enumerate}
+
+But \textbf{Option~(ii) ACT} is a serious alternative, especially
+if we want to engage with the broader async community and avoid
+being stuck in an Intel-internal silo.  A careful comparison of
+CAST and ACT semantics, and an honest assessment of the cost of
+migration, is a prerequisite to committing.
+
+Options (iii) and (iv) are less likely but worth evaluating as
+checkpoints: if CAST proves too limiting and ACT proves too
+foreign, we should be willing to design our own or stay entirely
+inside Lean rather than force a bad fit.
+
+\textbf{Action item:} Before Phase~1 begins, produce a
+30-page comparative study of CAST, ACT, Joyce, and ``Lean-native
+CSP'' as meta-languages, with concrete examples of how each
+handles: (a)~parameterized module instantiation, (b)~transformation
+tracking, (c)~composition of refinement proofs, (d)~integration
+with Lean.  The study should be a first-class research artifact
+in its own right.
+
+%======================================================================
 \section{Open Questions and Foreseen Challenges}
 \label{sec:opens}
 %======================================================================
@@ -2556,6 +2874,17 @@ A.~J. Martin, M.~Nystr\"om, C.G.~Wong.
 M.~Renaudin.
 ``Asynchronous Circuits and Systems: A Promising Design Alternative.''
 \emph{Microelectronic Engineering}, 54(1--2):133--149, 2000.
+
+\bibitem{act}
+R.~Manohar et al.
+\emph{ACT: Asynchronous Circuit Toolkit.}
+Yale Asynchronous VLSI and Architecture Group, open-source
+project.  \url{https://avlsi.csl.yale.edu/act/}.
+
+\bibitem{joyce87}
+P.~Brinch Hansen.
+``Joyce---A Programming Language for Distributed Systems.''
+\emph{Software: Practice and Experience}, 17(1):29--50, 1987.
 
 \bibitem{cspref}
 M.~Nystr\"om (ed.).
