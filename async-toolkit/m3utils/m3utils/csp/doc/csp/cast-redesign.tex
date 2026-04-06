@@ -50,6 +50,98 @@
 \begin{document}
 \maketitle
 
+\bigskip
+
+\begin{quote}
+\itshape
+``Those who want really reliable software will discover that they
+must find means of avoiding the majority of bugs to start with,
+and as a result the programming process will become cheaper.  If
+you want more effective programmers, you will discover that they
+should not waste their time debugging, they should not introduce
+the bugs to start with.''
+
+\medskip
+
+\upshape
+--- Edsger W.\ Dijkstra, ``The Humble Programmer,''
+1972 Turing Award Lecture (EWD340)~\cite{dijkstra72}
+\end{quote}
+
+\bigskip
+
+\noindent In 1968, the NATO Conference on Software Engineering
+gave a name to the observation that software was being produced
+faster than it could be verified: the \emph{Software Crisis}.
+Dijkstra's response, delivered four years later, was not ``hire
+more testers'' but ``stop introducing the bugs.''  The industry
+eventually listened, and the result was structured programming,
+type systems, and modular design --- not perfect, but a
+transformation.
+
+In 2026, the same crisis is arriving in hardware, carried by a
+new vector.  AI agents can generate RTL, testbenches, and design
+collateral at a pace that no human verification team can match.
+The semiconductor industry's current answer --- constrained-random
+simulation, formal verification of small blocks, and an
+ever-growing DV team --- does not scale to a world where an agent
+can produce a new design variant every hour.  The name for the
+resulting failure mode is already in common use: \emph{slop}.
+AI-generated code that is technically functional, occasionally
+correct, and fundamentally unverified.
+
+The 1968 crisis was about software.  Today, software is a larger
+business than hardware by a wide margin --- almost certainly by a
+larger ratio of engineering hours than it was then.  But software
+has also become more forgiving: updates are pushed on demand
+rather than mailed on half-inch tape, and a bug in production can
+be patched overnight.  Hardware has moved in the opposite
+direction.  Fabrication cycles have grown both more expensive and
+more time-consuming; a single mask set at an advanced node costs
+millions of dollars; a silicon re-spin costs months.  The cost of
+a bug that escapes to fabrication is orders of magnitude higher
+than in software, and it cannot be patched --- it can only be
+worked around in firmware or eaten as scrap.
+
+In a world of rising fabrication costs and AI agents that can
+generate design variants faster than any human team can verify
+them, mechanically verified silicon design is not one option
+among several.  It is an inevitability.  There is no other way
+to maintain correctness at the pace and scale that AI-driven
+design enables.  The question is not \emph{whether} the industry
+will adopt verified design but \emph{when}, and whether the
+tools will be ready when the need becomes acute.  The project
+described in this document aims to have them ready.
+
+The means are a language (CAST-3/CHP-3) in which designs are
+compositionally specified and mechanically verified, a contract
+database (CDB-3) that tracks every refinement claim and every
+piece of evidence, and a proof kernel (Lean~4) that confirms the
+chain.  The goal is that an AI agent producing hardware under
+this discipline cannot produce slop, because every step of the
+design is checked before it is accepted.  Dijkstra's answer,
+applied to hardware: do not test quality in; build it in.
+
+We believe that the same techniques --- compositional
+specification, mechanized refinement proofs, contract databases
+with trust tracking --- will also prove necessary for
+AI-generated software projects, where the ``slop'' problem is
+already visible.  That is a job for someone else to address.
+Our target is hardware, where the cost of failure is highest and
+the tolerance for unverified output is lowest.
+
+The lineage is direct.  The NATO conference~\cite{nato68} led to
+structured programming, which led to Pascal~\cite{wirth71}, then
+Modula~\cite{wirth77}, then Modula-3~\cite{m3report,cardelli89}
+--- from which CAST-3 borrows its module system.  In parallel,
+Dijkstra's guarded commands~\cite{dijkstra75} led to Hoare's
+CSP~\cite{hoare78}, then Martin's CHP for
+hardware~\cite{martin90} --- from which CHP-3 inherits its
+process algebra.  The two threads, one about modularity and one
+about concurrency, converge in this project: the module system
+from one lineage, the process algebra from the other, both
+responses to the same crisis.
+
 \tableofcontents
 \newpage
 
@@ -66,7 +158,7 @@ styles.  The goal of the present project is different.
 \textbf{Asynchronous implementation is welcome but not the point.}
 The point is to use CHP's formal properties --- compositionality,
 refinement, machine-checkable equivalence --- as the basis for a
-design methodology that targets \emph{conventional synchronous
+design methodology that also targets \emph{conventional synchronous
 hardware}: single-rail RTL, both edge-triggered and multiphase
 latch-based.  The target is systems, not circuits.
 
@@ -102,6 +194,72 @@ asynchronous circuits.  We use CHP because its formal properties
 enable mechanized verification of \emph{any} digital design,
 synchronous or asynchronous, and because mechanized verification
 is the only known path to eliminating the DV bottleneck.
+
+\subsection{The three components}
+\label{sec:overview}
+
+The project consists of three co-designed components.
+
+\paragraph{CAST-3} is the \emph{structural language}.  It
+describes the static architecture of a hardware design: which
+processes exist, what interfaces they export, how they are
+composed via channels, and how they are parameterized.  CAST-3
+borrows its module system from Modula-3~\cite{m3report,
+cardelli89}: interfaces declare types, constants, functions, and
+ports; processes implement interfaces; generics parameterize
+both; imports are qualified by default.  The name ``CAST-3''
+marks the third generation of the Caltech Asynchronous Synthesis
+Tools language (after the original Caltech CAST and the
+Fulcrum/Intel CAST-2).  CAST-3 is described in \S\S\ref{sec:modules}--\ref{sec:hardware} of this document; a
+separate design document will provide the full language
+definition.
+
+\paragraph{CHP-3} is the \emph{behavioral language}.  It
+describes what each process does: communication via channels
+(send, receive, probe), sequential and parallel composition,
+selection, repetition, and local computation.  CHP-3 is the
+third generation of the Communicating Hardware Processes language
+derived from Hoare's CSP~\cite{hoare78} and adapted by
+Martin~\cite{martin90} for hardware synthesis.  CHP-3 extends
+Fulcrum CSP with a corrected integer type system (\texttt{int}
+for signed, \texttt{nat} for unsigned, \texttt{bits} for ring
+arithmetic), typed channels (channels carry data types, not wire
+counts), ghost variables and assertions for specification, and
+an external-function interface to Modula-3.  CHP-3 appears
+inside \texttt{csp} blocks in CAST-3 source files.  The CHP-3
+design is described in \S\ref{sec:types} and \S\ref{sec:spec}
+of this document; a separate design document will provide the
+full language definition.
+
+\paragraph{CDB-3} is the \emph{contract database}.  It tracks
+every relationship between design artifacts that the languages
+do not enforce: refinement claims, decomposition hierarchies,
+cross-module dependencies, trust levels, evidence (Lean proofs,
+simulation results, engineer assertions), and the transformation
+DAG that records how each design artifact was derived from its
+predecessors.  The database distinguishes three trust levels:
+\texttt{assumed} (asserted without evidence), \texttt{checked}
+(tested or inspected), and \texttt{verified} (confirmed by a
+proof kernel --- in practice, by a Lean~4 proof that compiles
+with no \texttt{sorry} markers).  CDB-3 is an evolution of the
+contract database developed for the sky2 NIC verification
+project.  The database schema and its relationship to the
+language are described in \S\ref{sec:not} and
+\S\ref{sec:contract} of this document.  The existing schema
+definition, migration history, and user manual are in
+\texttt{sky2-git/contract\_db/}.
+
+\bigskip
+
+The three components divide responsibilities cleanly: CAST-3
+names things; CHP-3 describes behavior; CDB-3 tracks
+relationships and evidence.  The bridge between CAST-3/CHP-3 and
+the proof infrastructure is an extraction step that reads CHP-3
+program text and emits Lean~4 terms for the proof engineer (or
+agent) to work with.  The bridge between the languages and the
+database is a defined interface contract (\S\ref{sec:contract})
+specifying what the language tools emit and what the database
+provides in return.
 
 \subsection{AI agents as implementors}
 
@@ -2118,6 +2276,30 @@ estimated at 1--2~weeks to implement.
 %======================================================================
 \begin{thebibliography}{99}
 %======================================================================
+
+\bibitem{nato68}
+P.~Naur and B.~Randell (eds.).
+\emph{Software Engineering: Report on a Conference Sponsored by
+the NATO Science Committee, Garmisch, Germany, 7th to 11th
+October 1968.}
+NATO Science Committee, 1969.
+
+\bibitem{dijkstra75}
+E.~W.~Dijkstra.
+``Guarded Commands, Nondeterminacy, and Formal Derivation of
+Programs.''
+\emph{Communications of the ACM}, 18(8):453--457, 1975.
+
+\bibitem{wirth71}
+N.~Wirth.
+``The Programming Language Pascal.''
+\emph{Acta Informatica}, 1(1):35--63, 1971.
+
+\bibitem{dijkstra72}
+E.~W.~Dijkstra.
+``The Humble Programmer.''
+\emph{Communications of the ACM}, 15(10):859--866, 1972.
+Turing Award Lecture.  Also published as EWD340.
 
 \bibitem{cardelli89}
 L.~Cardelli, J.~Donahue, M.~Jordan, B.~Kalsow, and G.~Nelson.
