@@ -1,0 +1,636 @@
+% Copyright (c) 2026 Intel Corporation.  All rights reserved.  See the file COPYRIGHT for more information.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+}
+
+% A Lean-ish listing language
+\lstdefinelanguage{Lean}{
+    morekeywords={theorem,def,instance,inductive,structure,class,
+                  namespace,end,import,open,where,match,with,fun,
+                  let,in,by,refine,exact,intro,have,show,obtain,
+                  rcases,cases,subst,induction,simp,decide,unfold,
+                  If,Then,Else,do,return,abbrev},
+    sensitive=true,
+    morecomment=[l]{--},
+    morecomment=[s]{/-}{-/},
+    morestring=[b]",
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, urlcolor=blue, citecolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{Worked Example: Reordering Two Independent Sends}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{\textbf{Worked Example:\\ Reordering Two Independent Sends}\\[0.5em]
+\large First concrete Martin-style rewrite in the Lean formalization of Fulcrum CSP}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\vspace{1em}
+
+\noindent
+ Copyright \copyright\ 2026 Intel Corporation
+
+ Licensed under the Apache License, Version 2.0 (the ``License'');
+ you may not use this file except in compliance with the License.
+
+\vspace{1em}
+
+%======================================================================
+\section{Purpose}
+%======================================================================
+
+This note documents the first worked example in the Lean~4 formalization
+of Fulcrum CSP.  The formalization is the scaffolding committed in
+\texttt{formal/} (commit \texttt{b45154d86}, branch
+\texttt{csp-decomposition}) as Task~2 of the CSP decomposition recovery
+plan.  Its goal is to establish the proof infrastructure (abstract
+syntax, operational semantics, labelled transition systems, traces,
+observations, forward simulations) needed to mechanically verify the
+Martin synthesis flow.  The four main theorems currently stated in that
+scaffolding---\texttt{seq\_comm\_obs} (reorder), \texttt{projection\_correct}
+(projection), \texttt{ForwardSim.soundness}, and two supporting
+lemmas---are open (\texttt{sorry}).
+
+The question this note addresses is: \emph{how far can we get with the
+infrastructure as it stands, on a concrete instance of the simplest
+transformation rule?}  The answer is: all the way.  On a specific pair
+of programs, we can discharge the exact statement shape of
+\texttt{seq\_comm\_obs} without invoking the general theorem, by
+exhibiting operational traces and computing observations directly.
+This confirms that every layer of the stack is internally consistent
+and that the definitions reduce well enough for \texttt{decide} to
+close small observation-equivalence goals automatically.
+
+%======================================================================
+\section{The Rule}
+%======================================================================
+
+Martin's synthesis flow begins with a sequential CSP specification and
+repeatedly removes spurious ordering.  The most elementary removal rule
+is that two consecutive statements that share no variables and no
+channels can be swapped in sequential composition without changing the
+observable behaviour of the surrounding program.  In the Lean
+scaffolding this is stated, for a single CSP process~$P$, as:
+
+\begin{lstlisting}[language=Lean]
+theorem seq_comm_obs {V : Type} [CspVal V] [Inhabited V]
+    (s1 s2 : Stmt V) (pe : ProbeEnv)
+    (hind : Independent s1 s2)
+    (ext : ChanId -> Prop)
+    (t : List (Action V))
+    (ht : (processLTS (Stmt.seq s1 s2) pe).traces t) :
+    exists t' : List (Action V),
+      (processLTS (Stmt.seq s2 s1) pe).traces t' /\ ObsEquiv ext t t' := by
+  sorry
+\end{lstlisting}
+
+Independence is defined as disjointness on both the variable footprint
+and the channel footprint of the two statements.  The proof of the
+general theorem requires two helper lemmas (\texttt{eval\_store\_agree}
+for stores that agree on the read-set of an expression, and
+\texttt{obs\_disjoint\_chans} for the frame property on unmentioned
+channels), plus a non-trivial rank/induction argument on traces.  None
+of that is in place yet.
+
+%======================================================================
+\section{The Example}
+%======================================================================
+
+Instantiate the rule with the smallest possible pair of statements that
+satisfy the independence hypothesis: two sends on distinct channels,
+each of a closed literal value.  Let $A$ and $B$ be channel identifiers
+$0$ and $1$, and take values in $\mathbb{N}$.  Define:
+\[
+    p \;\triangleq\; A\,!\,1 \;;\; B\,!\,2
+    \qquad\qquad
+    q \;\triangleq\; B\,!\,2 \;;\; A\,!\,1.
+\]
+These are independent: they share no variables (neither mentions any)
+and their channel sets are $\{A\}$ and $\{B\}$, which are disjoint.
+
+The claim we prove, directly in Lean, mirrors the conclusion of
+\texttt{seq\_comm\_obs} specialized to $p$ and $q$: there exists a trace
+of $q$ observationally equivalent to a given canonical trace of $p$, on
+\emph{every} channel.
+
+%======================================================================
+\section{What We Proved}
+%======================================================================
+
+The file \texttt{formal/FulcrumCSP/Examples/ReorderSends.lean} contains
+the following, all closed (no \texttt{sorry}, no \texttt{axiom}):
+
+\begin{enumerate}
+
+\item \textbf{A value interpretation for $\mathbb{N}$.}
+An instance \texttt{CspVal Nat} supplies the operator semantics and the
+guard-truth predicate that the small-step relation needs to evaluate
+expressions.  This is the first concrete instantiation of the
+\texttt{CspVal} class introduced in \texttt{Semantics.lean}.
+
+\item \textbf{Concrete derivations in the small-step relation.}
+The two theorems \texttt{p\_steps} and \texttt{q\_steps} exhibit the
+canonical execution of each program as a three-rule derivation in the
+\texttt{Step} relation, with the initial store $\sigma_0$ (everything
+zero) and the trivial probe environment.  For $p$ the derivation is
+\begin{lstlisting}[language=Lean]
+  .cons (.seqStep (.send A (.lit 1) s0))          -- emit send A 1
+  (.cons (.seqDone (.send B (.lit 2)) s0)         -- consume the leading skip (tau)
+  (.cons (.send B (.lit 2) s0)                     -- emit send B 2
+   .nil))
+\end{lstlisting}
+producing the action list
+$t_p = [\mathsf{send}\,A\,1,\;\tau,\;\mathsf{send}\,B\,2]$
+and ending in \texttt{(skip, $\sigma_0$)}.  The derivation for $q$ is
+symmetric, producing
+$t_q = [\mathsf{send}\,B\,2,\;\tau,\;\mathsf{send}\,A\,1]$.
+
+\item \textbf{Lifting from \texttt{Steps} to \texttt{ValidTrace}.}
+A one-line induction shows that any multi-step derivation in the
+small-step relation is also a \texttt{ValidTrace} of the process LTS it
+induces.  This is the glue between the purely syntactic semantics
+layer and the LTS-based trace layer.  It is stated as a small generic
+lemma (\texttt{steps\_to\_validTrace}) because it will be reused in
+every future example.
+
+\item \textbf{Both action lists are traces of the process LTSs.}
+\texttt{tp\_is\_trace} and \texttt{tq\_is\_trace} package the above:
+$t_p \in \mathtt{traces}(\mathtt{processLTS}\;p)$ and similarly for $q$.
+These discharge the preconditions of the reorder rule.
+
+\item \textbf{Observation equivalence by computation.}
+The value sequences observed on each channel are computed directly.
+On channel $A$, \texttt{observeChan A tp = [1]} and
+\texttt{observeChan A tq = [1]}; the equality is proved by the
+\texttt{decide} tactic, i.e.\ by kernel reduction of
+\texttt{observeChan} to a normal form.  The same holds on channel $B$
+with value $[2]$.  On any other channel, both observations are empty
+(a two-line \texttt{simp} once the inequality hypotheses are oriented
+source-channel-first; see \S\ref{sec:friction}).  Together these three
+cases give the full observation equivalence on the universal channel
+predicate:
+\begin{lstlisting}[language=Lean]
+theorem tp_tq_obsEquiv : ObsEquiv (fun _ => True) tp tq
+\end{lstlisting}
+
+\item \textbf{The end-to-end statement.}
+\texttt{reorder\_p\_q} assembles the pieces into the exact conclusion
+shape of \texttt{seq\_comm\_obs}, instantiated at $(p, q, t_p)$:
+\begin{lstlisting}[language=Lean]
+theorem reorder_p_q :
+    exists t' : List (Action Nat),
+      (processLTS q pe).traces t' /\ ObsEquiv (fun _ => True) tp t' :=
+  <tq, tq_is_trace, tp_tq_obsEquiv>
+\end{lstlisting}
+When \texttt{seq\_comm\_obs} is eventually proved, this theorem becomes
+a one-line specialization of it; until then, it stands alone.
+
+\end{enumerate}
+
+The Lean~4 build of the whole \texttt{formal/} library, including this
+new file, succeeds with 597 jobs and no errors.  The only remaining
+warnings are the five pre-existing \texttt{sorry}s in the four main
+theorems and the soundness theorem.
+
+%======================================================================
+\section{What This Exercised}
+%======================================================================
+
+The example touches every layer of the Phase~1 semantic stack:
+\[
+\mathtt{Stmt}
+\;\longrightarrow\;
+\mathtt{Step}
+\;\longrightarrow\;
+\mathtt{Steps}
+\;\longrightarrow\;
+\mathtt{processLTS}
+\;\longrightarrow\;
+\mathtt{ValidTrace}
+\;\longrightarrow\;
+\mathtt{observeChan}
+\;\longrightarrow\;
+\mathtt{ObsEquiv}.
+\]
+Each arrow is a definition or lemma from
+\texttt{Syntax.lean}, \texttt{Semantics.lean}, \texttt{LTS.lean}, and
+\texttt{Trace.lean}.  None of them had been exercised against a closed
+term before this file existed.  The derivation style (hand-written
+constructor chains with \texttt{refine .cons (...)} steps) suggests
+that a small custom tactic for step derivations would pay off once
+examples grow beyond a handful of statements, but for a three-action
+trace the manual form is fine and exposes exactly which rules fire in
+which order.
+
+The fact that \texttt{decide} closes the per-channel observation
+equalities is worth noting.  It means \texttt{observeChan} is
+definitionally reducible on closed traces, which is a necessary
+ingredient for the larger goal of \texttt{native\_decide}-based
+exploration of control-skeleton LTSs for finite CSP programs in the
+later phases of the plan.
+
+%======================================================================
+\section{What This Did \emph{Not} Do}
+\label{sec:friction}
+%======================================================================
+
+The exercise did not touch:
+
+\begin{itemize}
+\item \textbf{Variables and stores.}  Both programs are closed: no
+variable is ever read or written.  Store reasoning
+(\texttt{Store.update}, \texttt{eval\_store\_agree}, the
+non-interference predicate) is untouched.  The next example should use
+\texttt{recv} statements to exercise stores.
+
+\item \textbf{Loops and selection.}  Both programs are straight-line.
+The \texttt{loop}, \texttt{detSel}, and \texttt{nondetSel} rules of
+the small-step relation are untouched.  The natural next step is the
+one-place buffer $*[\,L\,?\,x\;;\;R\,!\,x\,]$, which exercises all of
+\texttt{loopStep}, \texttt{seqStep} through \texttt{recv},
+\texttt{seqDone}, and store update.
+
+\item \textbf{Parallel composition and product LTS.}  Everything
+happens inside a single process.  The \texttt{LTS.par} construction,
+the slack channels, and the rendezvous/buffered/external action rules
+of \texttt{ProductStep} are untouched.  The natural test for that is
+the wire-splitting decomposition
+$*[\,L\,?\,x\;;\;R\,!\,x\,] \equiv
+ *[\,L\,?\,x\;;\;M\,!\,x\,]\;\|\;*[\,M\,?\,y\;;\;R\,!\,y\,]$
+with $M$ a slack-$0$ channel.
+
+\item \textbf{Forward simulations.}  The proof goes through at the
+trace/observation level, not via a \texttt{ForwardSim} witness.
+Step-by-step simulation is the \emph{wrong} structure for reorder
+examples, because the matching is non-local: neither program can
+match the other's first action with its own first action.  This is
+a useful reminder that the two correctness styles (trace-level and
+simulation-level) are both needed in the toolkit, and that the
+choice is not a matter of taste but of which structure the
+transformation actually preserves.
+
+\item \textbf{The general reorder theorem.}  The four open
+\texttt{sorry}s in \texttt{Transform/Reorder.lean} and
+\texttt{Transform/Project.lean} are untouched.  This example is a
+point solution for one instance, not a step toward the general proof.
+Its value is confidence in the scaffolding, not progress on the main
+obligations.
+\end{itemize}
+
+One minor friction point is worth recording for future example files.
+The \texttt{observeChan} function pattern-matches on actions of the
+form \texttt{.send c' v}, so the \texttt{if}-guard that arises in
+simp is \texttt{c' = c} with the action's channel on the left.  A
+hypothesis \texttt{c $\ne$ A} must therefore be reoriented to
+\texttt{A $\ne$ c} before \texttt{simp} will use it.  This is a
+one-line fix per case (\texttt{have hA' : (A : ChanId) $\ne$ c :=
+fun h => hA h.symm}) and is now documented in the comment above
+\texttt{obs\_other}.
+
+%======================================================================
+\section{Status and Next Steps}
+%======================================================================
+
+The example is the first closed proof in the formalization beyond the
+trivially-closed definitions and the two already-proved
+infrastructure theorems (\texttt{ForwardSim.compose} and
+\texttt{ForwardSim.id}).  It is currently uncommitted, pending review
+of this note.  If accepted, the commit message would be roughly
+``\texttt{formal: worked example---reordering two independent sends}''.
+
+The natural next examples, in order of increasing complexity, are:
+\begin{enumerate}
+\item \textbf{One-place buffer.}  Exercise \texttt{recv}, \texttt{loop},
+and store update, still in a single process.  Trace-level only.
+\item \textbf{Wire splitting.}  Exercise \texttt{LTS.par} and the
+rendezvous rules of \texttt{ProductStep}.  This is the first
+decomposition in the plan's sense.  Likely still trace-level.
+\item \textbf{Forward simulation for a trivial refinement.}  The
+first concrete \texttt{ForwardSim} witness between non-identical
+LTSs.  A candidate is \texttt{skip ; s} refining \texttt{s}: the
+leading $\tau$ in the implementation is absorbed by a stuttering
+step in the spec.
+\end{enumerate}
+
+Meanwhile, the main proof obligations that matter for the research
+plan remain the two helper lemmas in \texttt{Transform/Reorder.lean}
+(\texttt{eval\_store\_agree}, \texttt{obs\_disjoint\_chans}) and the
+main reorder theorem itself.  The worked example does not discharge
+any of them; it demonstrates that the infrastructure they will be
+written against is sound enough to exercise end-to-end.
+
+%======================================================================
+\appendix
+\section{Addendum: A Hybrid \texttt{wp}/Trace Architecture for the Open Proofs}
+\label{sec:wp-hybrid}
+%======================================================================
+
+This appendix records an architectural suggestion that arose while
+reviewing the worked example above.  It is not implemented.  It is
+a proposal for how to structure the four open proof obligations
+(\texttt{eval\_store\_agree}, \texttt{obs\_disjoint\_chans},
+\texttt{seq\_comm\_obs}, \texttt{projection\_correct}) so that each
+of them becomes a composition of two standard kinds of reasoning,
+one of which (the sequential part) already has a large formal
+literature.
+
+\subsection{The Idea}
+
+A Fulcrum CSP process, between any two communication events, is a
+straight-line imperative program over the variable store.  Slice the
+statement at every communication point and you obtain an alternating
+structure:
+\[
+    s \;=\;
+    \underbrace{s_0^{\mathsf{pure}}}_{\text{state transformer}}
+    \;;\;\alpha_1\;;\;
+    \underbrace{s_1^{\mathsf{pure}}}_{\text{state transformer}}
+    \;;\;\alpha_2\;;\;\cdots
+\]
+where each $\alpha_i$ is a single communication action (\texttt{send
+c e}, \texttt{recv c x}, a guarded selection whose guards or bodies
+contain communications, etc.) and each $s_i^{\mathsf{pure}}$ is built
+only from \texttt{skip}, \texttt{assign}, \texttt{seq}, and guarded
+control flow whose guards and bodies are themselves pure.
+
+Reason about each $s_i^{\mathsf{pure}}$ with a weakest-precondition
+predicate transformer on stores.  Reason about each $\alpha_i$, and
+about the sequence of $\alpha_i$s, on the trace layer we already
+have.  Thread the store through the communication events: a
+\texttt{send} reads it to compute the emitted value, a \texttt{recv}
+writes it with the received value, and neither is a pure state
+transformer.
+
+This is the standard combination of Hoare logic with process
+algebra.  It is the shape of reasoning that Manohar, Martin, and
+Papadantonakis actually use on paper: Hoare-style arguments between
+communication points, trace-level arguments on the channels.
+
+\subsection{\texttt{wp} at Each Action}
+
+Let the postcondition $Q$ range over pairs $(\sigma, h)$ of a store
+and a history $h$ of channel actions emitted so far.  The history is
+observer-visible; the store is not.  The predicate transformer is
+defined by the usual structural recursion, but two new cases handle
+the communication actions:
+
+\paragraph{Assignment.}
+A pure state update with no trace contribution.
+\[
+    \mathrm{wp}(x := e,\;Q)\;(\sigma, h)
+    \;\equiv\;
+    Q(\sigma[x \mapsto \mathrm{eval}(\sigma, e)],\;h)
+\]
+
+\paragraph{Send.}
+A store reader and a trace writer.  The value to emit is computed
+from the current store; the store is unchanged; the history gets one
+event appended.
+\[
+    \mathrm{wp}(c\,!\,e,\;Q)\;(\sigma, h)
+    \;\equiv\;
+    Q\!\left(\sigma,\;
+              h \mathbin{+\!\!+}
+              \bigl[\mathsf{send}\;c\;(\mathrm{eval}(\sigma, e))\bigr]\right)
+\]
+
+\paragraph{Receive.}
+A store writer and a trace writer, universally quantified over the
+incoming value (demonic non-determinism: the program must satisfy
+the postcondition no matter which value the environment provides).
+\[
+    \mathrm{wp}(c\,?\,x,\;Q)\;(\sigma, h)
+    \;\equiv\;
+    \forall v.\;
+    Q\!\left(\sigma[x \mapsto v],\;
+              h \mathbin{+\!\!+}
+              \bigl[\mathsf{recv}\;c\;v\bigr]\right)
+\]
+
+\paragraph{Sequential composition.}
+Standard, independent of which side is pure or communicating.
+\[
+    \mathrm{wp}(s_1\,;\,s_2,\;Q)
+    \;\equiv\;
+    \mathrm{wp}(s_1,\;\mathrm{wp}(s_2,\;Q))
+\]
+
+\paragraph{Deterministic selection.}
+Conjunction over enabled branches, with the well-formedness
+assumption that exactly one guard is true.  Requires pure guards;
+guards that read channels (\texttt{probe}, \texttt{recvExpr}) escape
+into the trace layer.
+\[
+    \mathrm{wp}\!\left([\,g_1 \to s_1\,[]\,\ldots\,[]\,g_n \to s_n\,],\;Q\right)\;(\sigma, h)
+    \;\equiv\;
+    \bigwedge_i\bigl(\mathrm{eval}(\sigma, g_i) \Rightarrow \mathrm{wp}(s_i, Q)(\sigma, h)\bigr)
+\]
+
+\paragraph{Nondeterministic selection.}
+Same formula: in the demonic reading, the program must satisfy $Q$
+regardless of which enabled branch is chosen.  (If we ever need the
+angelic reading for refinement-direction reasoning, use disjunction
+instead; this is the standard Dijkstra/Nelson choice.)
+
+\paragraph{Loop \texttt{*[$\ldots$]}.}
+Greatest fixed point of the one-step unfolding.  For infinite loops
+(all Martin processes), this is a coinductive definition on trace
+prefixes rather than a terminating recursion.
+\[
+    \mathrm{wp}(*[\,g_i \to s_i\,],\;Q)
+    \;\equiv\;
+    \nu R.\;
+    \bigl((\forall i.\,\lnot g_i) \Rightarrow Q\bigr)
+    \;\wedge\;
+    \bigwedge_i\bigl(g_i \Rightarrow \mathrm{wp}(s_i,\;R)\bigr)
+\]
+In practice we sidestep this: apply \texttt{wp} only to loop
+\emph{bodies}, leave iteration to the trace layer.  This is what
+Manohar does informally in his thesis, and it avoids having to set
+up the coinductive infrastructure.
+
+\paragraph{Intra-process \texttt{par}.}
+There is no clean \texttt{wp} for shared-state parallelism.
+Fortunately, Martin-style processes use intra-process \texttt{par}
+only for ``do these two communications in either order,'' not for
+shared-state concurrency.  We can compile $\mathtt{par}(s_1, s_2)$
+into the nondeterministic choice $s_1; s_2 \;\sqcup\; s_2; s_1$
+(both orderings) and reason about each ordering with \texttt{wp}.
+Inter-process \texttt{par} stays entirely in the trace / product-LTS
+layer.
+
+\subsection{Consequences for the Four Open Proofs}
+
+Each of the four \texttt{sorry}s in
+\texttt{Transform/Reorder.lean} and \texttt{Transform/Project.lean}
+becomes a composition of a pure-fragment argument (handled by
+\texttt{wp}) and a trace-fragment argument (handled by the existing
+infrastructure).
+
+\paragraph{\texttt{eval\_store\_agree} (Reorder.lean:95).}
+Becomes a congruence lemma for \texttt{wp} on the pure fragment:
+if $s$ is pure and two stores agree on the variables $s$ reads, then
+$\mathrm{wp}(s, Q)$ gives the same predicate in both.  Structural
+induction on $s$.  Straightforward.
+
+\paragraph{\texttt{obs\_disjoint\_chans} (Reorder.lean:105).}
+Becomes a frame lemma for \texttt{wp} on the history: if the
+communication set of $s$ misses channel~$c$, then $\mathrm{wp}(s, Q)$
+is invariant under the operation ``drop events on channel~$c$ from
+the history.''  The only places the history grows are at the
+communication actions, and by hypothesis none of them grow it on
+channel~$c$.  Structural induction again.
+
+\paragraph{\texttt{seq\_comm\_obs} (Reorder.lean:123).}
+Splits cleanly into two sub-cases:
+\begin{enumerate}
+\item \emph{Both statements are pure.}  Pure \texttt{wp}
+commutativity: for disjoint-variable pure statements,
+$\mathrm{wp}(s_1; s_2, Q) = \mathrm{wp}(s_2; s_1, Q)$.  This is
+classical Hoare logic and has been formalized many times.
+
+\item \emph{At least one is a communication.}  Trace-level: adjacent
+channel actions on disjoint channels commute in any trace without
+changing the per-channel observation.  A short direct argument on
+\texttt{observeChan}, using the fact that both orderings yield the
+same projection onto each channel.
+\end{enumerate}
+The general case is an induction that keeps slicing until both sides
+of the commutation land in one of the two base cases.  Much cleaner
+than reasoning about arbitrary nested statements uniformly on the
+small-step relation.
+
+\paragraph{\texttt{projection\_correct} (Project.lean:162).}
+The biggest win.  Projection drops assignments to variables outside
+the retained set $vs$ while keeping every channel action.
+Correctness says the projected process emits the same value
+sequences on every channel as the original, under the
+non-interference side condition.  In the hybrid view,
+non-interference is precisely the statement that dropped assignments
+do not affect the \texttt{wp} of any retained send expression:
+$\mathrm{wp}(s, Q)$ is invariant under removing assignments to
+variables that are never read by a retained expression.  That is a
+purely sequential lemma.  Proving it from the small-step relation is
+painful, because one chases substitutions through \texttt{Step}
+derivations.  Proving it from \texttt{wp} on the pure fragment is a
+one-induction argument.
+
+The \texttt{NonInterference} predicate already in
+\texttt{Transform/Project.lean} (lines 140--148) is in fact a
+syntactic shadow of a \texttt{wp}-style condition: it talks about
+which variables are read by send expressions and guards.  Making
+that semantic rather than syntactic --- replacing the syntactic
+variable-set conditions with a \texttt{wp}-invariance condition ---
+is precisely the refactor this appendix proposes.
+
+\paragraph{\texttt{ForwardSim.soundness} (Simulation.lean:111).}
+Unaffected.  Soundness is a theorem about simulation relations and
+traces, not about local reasoning inside a single segment.  It
+stands apart from the hybrid and will be discharged by the standard
+trace-induction argument.
+
+\subsection{Cost of the Refactor}
+
+Adding the pure-fragment \texttt{wp} and its agreement theorem with
+\texttt{Steps} is infrastructure work, not proof work on the main
+theorems.  A rough estimate of the Lean additions:
+\begin{itemize}
+\item \texttt{Pure : Stmt V $\to$ Prop}, a predicate distinguishing
+statements with no communication operator in them --- 20 lines.
+\item \texttt{wpPure : (s : Stmt V) $\to$ Pure s $\to$ (Store V $\to$
+Prop) $\to$ (Store V $\to$ Prop)}, defined by structural recursion
+on a pure statement --- 30 lines.
+\item Agreement theorem: for pure $s$, $\mathrm{wp_{pure}}(s, Q)\,\sigma$
+iff every \texttt{Steps}-successor of $(s, \sigma)$ via only
+$\tau$-actions satisfies $Q$.  Induction on the structure of $s$
+--- 60 lines.
+\item A slice view of arbitrary statements, chopping at
+communication points: \texttt{Slice V := List (PureStmt V $\times$
+CommAction V) $\times$ PureStmt V} --- 50 lines.
+\item The core slice-level rewrite lemma: any statement steps
+equivalent to the interpretation of its slice --- 30 lines.
+\end{itemize}
+Total: roughly 150--250 lines, spread across perhaps two new files
+(\texttt{Pure.lean}, \texttt{Slice.lean}) under
+\texttt{FulcrumCSP/}.  Per-theorem, the four open proofs then
+become shorter than they would be against the raw small-step
+relation: probably 30--80 lines each instead of 100--200.
+
+\subsection{Caveats}
+
+This is a proposal, not an implementation.  Three things I am least
+sure about:
+\begin{enumerate}
+\item Whether the coinductive loop \texttt{wp} is worth introducing
+at all, or whether the cleaner strategy is to apply \texttt{wp} only
+to loop bodies and never to whole loops.  My current view is the
+latter: it is simpler, it is what the paper reasoning does, and
+iteration is exactly the place where the trace layer is already
+strong.
+\item Whether the \texttt{Pure} predicate should be a proposition
+(membership in a subset of \texttt{Stmt V}) or a sort (a separate
+inductive type \texttt{PureStmt V} with a lossless embedding into
+\texttt{Stmt V}).  The latter is cleaner for \texttt{wpPure} but
+adds boilerplate; the former is less clean but integrates more
+directly with the existing \texttt{Stmt}-based infrastructure.
+\item Whether the slice view should be a data structure or a
+predicate.  If it is a predicate (``$s$ is the composition of this
+pure prefix, this communication, and this continuation''), the
+proofs are shorter but the definition is non-constructive.  If it is
+a function, it is constructive but has edge cases at \texttt{par}
+and nested selections.
+\end{enumerate}
+These are tactical decisions that are easier to make once the first
+pure-fragment lemma is actually being written.  None of them affects
+the architectural point, which is that the four open proofs want to
+live in a hybrid \texttt{wp}/trace layer rather than entirely on the
+small-step relation.
+
+\subsection{Recommendation}
+
+Land the worked example above first (it needs no new infrastructure
+and it validates the existing stack).  Then, before attempting any
+of the four main proofs, land the \texttt{Pure} predicate and
+\texttt{wpPure} with its agreement theorem, in that order.  The
+agreement theorem is the hinge: once it is in place, every
+subsequent proof on the pure fragment can be discharged with
+\texttt{wp}-style reasoning and lifted to the step relation by
+invoking it.  Only after that hinge is in place is it worth opening
+\texttt{Transform/Reorder.lean} again.
+
+\end{document}

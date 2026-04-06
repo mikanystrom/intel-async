@@ -1,0 +1,80 @@
+{ ----------------------------------------------------------------
+  pipeline.joyce --- 2-stage pipeline, hypothetical Joyce-inspired
+  meta-language.
+
+  Syntax takes Joyce (Brinch Hansen 1987) as a starting point:
+    * tagged-union channel alphabets ("port types")
+    * hierarchical agents with lexically-scoped channels
+    * nondeterministic polling with input and output guards
+  and adds the hardware/verification extensions that the
+  decomposition plan requires:
+    * sized integer types int(N)
+    * probe operator #c
+    * explicit "refines" clause on agents, carrying a proof name
+  Copyright (c) 2026 Intel Corporation.  SPDX: Apache-2.0
+  ---------------------------------------------------------------- }
+
+type word = int(8);
+type wstream = [val(word)];           { single-tag alphabet }
+
+{ -- Spec: the single-process behaviour we want to implement -- }
+agent spec(inp, out: wstream);
+var x: word;
+begin
+  while true do
+    begin
+      inp?val(x);
+      out!val(x + 1)
+    end
+end;
+
+{ -- Implementation: two stages chained via a fresh channel --   }
+agent stage(k: word; inp, out: wstream);
+var x: word;
+begin
+  while true do
+    begin
+      inp?val(x);
+      out!val(x + k)
+    end
+end;
+
+agent impl(inp, out: wstream)
+  refines spec by projection;          { ← new: carries proof name }
+var mid: wstream;
+begin
+  +mid;
+  stage(1, inp, mid),
+  stage(0, mid, out)
+end;
+
+{ -- Top-level test --                                          }
+agent source(out: wstream);
+var i: word;
+begin
+  i := 0;
+  while true do
+    begin
+      out!val(i);
+      i := i + 1
+    end
+end;
+
+agent sink(inp: wstream);
+var y: word;
+begin
+  while true do
+    begin
+      inp?val(y);
+      write("sink: ", y)
+    end
+end;
+
+agent main();
+var a, b: wstream;
+begin
+  +a; +b;
+  source(a),
+  impl(a, b),
+  sink(b)
+end.

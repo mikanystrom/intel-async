@@ -1,0 +1,1992 @@
+% Copyright (c) 2026 Intel Corporation.  All rights reserved.  See the file COPYRIGHT for more information.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{array}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Meta-Language Comparative Study}
+\fancyhead[R]{\small\thepage}
+
+\title{A Meta-Language for Fulcrum CSP Decomposition\\[4pt]
+       \large Comparative Study: CAST, ACT, Joyce, and Lean-Native}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{April 5, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The Fulcrum CSP decomposition framework~\cite{decomp} describes
+circuit synthesis as a DAG whose nodes are CHP programs and whose
+edges are machine-checked refinement proofs.  The nodes need a
+concrete syntax; the edges need to be expressible either in the same
+language or in a companion that can refer to the nodes.  This
+\emph{meta-language} question is the most consequential unresolved
+design choice in the plan.  We compare four candidates---CAST (the
+existing Fulcrum/Intel meta-language), ACT (Manohar's Yale
+language), a hypothetical Joyce-inspired new language, and a
+Lean-native deep embedding---against eight evaluation criteria
+covering language expressivity, transformation tracking, proof
+integration, ecosystem, and accessibility.  All four candidates are
+exercised on a common two-stage pipeline example.  We recommend a
+\textbf{hybrid: a Lean-native deep embedding as the primary
+representation, with a thin CAST compatibility layer for ingesting
+existing Intel designs.}  We argue that the unique demand of this
+project---proofs that connect directly to the programs they are
+about---dominates every other criterion, and that neither CAST nor
+ACT was designed to carry that weight.  The hybrid preserves access
+to the MiniMIPS and other Fulcrum-era codebases without letting the
+existing toolchain dictate the shape of the proof infrastructure.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+\subsection{The problem}
+
+Section~8.4 of the decomposition plan~\cite{decomp} poses a question
+that is easy to state and hard to answer: \emph{in what language do
+we write down the relationships between CSP programs?}  The plan
+describes each compilation step as a node in a directed acyclic
+graph of artifacts, with edges labelled by forward-simulation
+witnesses in Lean~4.  Every node is a program; every edge is a
+proof.  Both need to live somewhere, and that somewhere has to be
+suitable for three different audiences at once:
+
+\begin{itemize}
+\item \textbf{Hardware designers,} who write the programs and read
+      them daily.  They need compact syntax, familiar structural
+      constructs (modules, ports, parameters), and predictable
+      simulation semantics.
+\item \textbf{Proof engineers,} who write the simulations and the
+      custom lemmas.  They need a representation that the Lean
+      kernel can reason about without an elaborate translation
+      layer standing between the program and the proof.
+\item \textbf{External verifiers,} who download the repository and
+      run \texttt{lake build} to confirm that the claimed chain of
+      refinements actually holds.  They need every tool in the
+      trusted computing base (TCB) to be either trivial or already
+      trusted.
+\end{itemize}
+
+These audiences pull in different directions.  A language that is
+pleasant for designers tends to be a rich surface syntax that
+requires a nontrivial compiler to reach any formal system; a
+language that is friendly to proofs tends to be a raw abstract
+syntax tree that designers find bureaucratic.  The contribution of
+this study is not to resolve that tension in the abstract---it
+cannot be resolved in the abstract---but to commit to a specific
+point on the spectrum, for this specific project, with reasons.
+
+\subsection{Relationship to the decomposition plan}
+
+This study is the action item from \S8.4 of the decomposition
+plan\footnote{All section cross-references into the plan use the
+section numbers in effect on branch \texttt{csp-decomposition} at
+the time of writing.} (\texttt{decomposition-plan.tex},
+\verb!\label{sec:metalang}!).  The plan establishes the semantic
+model (\S3, observational equivalence on value sequences under
+slack-elastic semantics), the proof architecture (\S4, standard
+generic theorems plus a growing catalog of custom lemmas tied
+together by a contract database), and the transformation DAG
+(\S4.1).  None of those decisions are revisited here.  What remains
+open is the surface on which designers, proof engineers, and
+external verifiers meet.
+
+The plan's tentative recommendation was \emph{CAST extended for
+transformations}.  We depart from that recommendation.  Our reading
+of the four candidates leads us to conclude that the argument for
+CAST is historical---it is what Fulcrum and Intel already have---and
+that historical continuity does not survive honest contact with
+criteria C3 (transformation tracking) and C5 (Lean integration).
+Section~\ref{sec:recommendation} works through the reasoning.
+
+\subsection{The four candidates in one paragraph each}
+
+\paragraph{CAST (Caltech Asynchronous Tools).}
+The existing Fulcrum meta-language, in daily use at Intel.  An
+ANTLR-based Java implementation (ca.\ 2000, forked from Caltech's
+original CAST/v1) parses \texttt{.cast} files describing process
+hierarchies, channel connections, parameterised instantiation, and
+multiple interleaved sub-languages (\texttt{csp}, \texttt{prs},
+\texttt{subcells}, \texttt{directives}, \texttt{verilog}, \ldots).
+MiniMIPS and all other Fulcrum-era designs are written in it.  No
+notion of program-to-program refinement.
+
+\paragraph{ACT (Asynchronous Circuit Toolkit).}
+Manohar's successor to CAST.  Rajit Manohar was a central figure
+in the Caltech group; he redesigned CAST in 1995 and, after moving
+first to Cornell and then to Yale, rebranded the resulting language
+ACT in 2004~\cite{acthist}.  An open-source (GPL-2.0) implementation
+has been available since 2019~\cite{actrepo}, with an active tool
+ecosystem: \texttt{actsim}, \texttt{prsim}, \texttt{interact},
+\texttt{chp2prs}, \texttt{dflowmap}.  ACT has an
+\emph{implementation-relation} operator \verb!<:! and a
+\texttt{refine} sub-language, but both are selection/configuration
+mechanisms rather than proof-carrying refinements.
+
+\paragraph{Joyce-inspired new language.}
+A hypothetical new meta-language based on Per Brinch Hansen's
+Joyce~\cite{joyce87,joycereport}, a 1987 CSP-influenced teaching
+language.  Joyce fixes several awkward aspects of CSP-as-syntax
+(first-class typed channels, hierarchical recursive agents, clean
+nondeterministic polling) while keeping the surface close to what
+CSP programmers expect.  Starting from Joyce, we would add sized
+integer types, probes, and an explicit \texttt{refines} clause
+carrying a proof name.
+
+\paragraph{Lean-native deep embedding.}
+CHP programs are Lean~4 terms of a \texttt{Stmt} inductive type;
+transformations are Lean functions; refinements are Lean theorems.
+No separate meta-language exists.  A small syntax macro
+(\verb!`(chp| *[ L?x; R!(x+1) ])!) gives designers a surface that
+looks like CHP but elaborates to the AST.
+
+\vspace{1ex}
+The rest of the document evaluates these four candidates in detail.
+Section~\ref{sec:framework} introduces the eight criteria.
+Sections~\ref{sec:cast}--\ref{sec:lean} cover each candidate.
+Section~\ref{sec:recommendation} compares them and states the
+recommendation.  Section~\ref{sec:migration} sketches the first
+steps.
+
+%======================================================================
+\section{Evaluation framework}
+\label{sec:framework}
+%======================================================================
+
+Each candidate is graded against eight criteria, derived from the
+decomposition plan's needs.  The criteria are not equally weighted:
+we call out the dominant ones in the comparison
+(\S\ref{sec:recommendation}).
+
+\paragraph{C1.\ CHP process representation.}
+The language must be able to express every feature of Fulcrum CSP
+that appears in the running examples: sized integer types
+(\verb!int(W)!, \verb!sint(W)!), structures, arrays, send/receive
+with \verb!!! / \verb!?!, probe (\verb!#c!), sequential and
+parallel composition, deterministic and nondeterministic selection,
+infinite repetition, guarded commands with \verb!else!, inlinable
+functions, and (where appropriate) shared variables.  We ask both
+``does it support this natively?'' and ``if not, does adding it
+fight the underlying design?''.
+
+\paragraph{C2.\ Parameterised module instantiation.}
+The language must express parameterised processes (a pipeline stage
+of width~$W$), named ports, hierarchical composition, and parameter
+propagation down a hierarchy.  We distinguish \emph{elaboration-time
+parameters} (widths, array sizes, the number of pipeline stages)
+from \emph{run-time parameters} (values on channels).
+
+\paragraph{C3.\ Transformation tracking.}
+\emph{This is the decomposition plan's new requirement.}  None of
+the existing async languages were designed for it.  Given two
+programs $P_1$ and $P_2$, can the language express: ``$P_2$ is the
+result of transformation $T$ applied to $P_1$; the Lean proof is at
+path $p$; the side-conditions are $\Phi_1, \ldots, \Phi_k$''?  Can
+it express a chain of such transformations?  Can it express that
+two different transformation chains arrive at the same artifact?
+
+\paragraph{C4.\ Composition of refinement proofs.}
+When transformations $T_1, T_2, T_3$ are chained ($P_0 \to P_1 \to
+P_2 \to P_3$), the combined refinement $P_3$-refines-$P_0$ should
+follow systematically from the per-step witnesses.  The candidate
+must either compose the proofs in Lean by relational composition of
+forward simulations, compose them in a language-level construct that
+the front-end compiles to Lean, or delegate composition to an
+external database that can query the per-step evidence.
+
+\paragraph{C5.\ Lean integration.}
+How does the candidate connect to the Lean~4 proof infrastructure?
+The options are: (a)~the candidate \emph{is} Lean; (b)~the candidate
+has a compiler that emits Lean definitions, in which case the
+compiler is part of the TCB unless accompanied by translation
+validation; or (c)~the candidate is an external format, with Lean
+seeing only a post-processed form.  Option (a) is the strongest;
+(c) is the weakest and essentially precludes high-assurance
+verification.
+
+\paragraph{C6.\ Tooling and ecosystem.}
+Does an implementation exist?  Who maintains it?  Is it being
+actively developed?  Licensing?  Users?  Ability to contribute
+upstream?  An impressive paper language with no users and no
+upstream is worse, in practice, than a mediocre language with an
+active community.
+
+\paragraph{C7.\ Fit with existing Intel/Fulcrum codebases.}
+Can the MiniMIPS and other existing Fulcrum CSP designs be used
+with the candidate, directly or via a straightforward translation?
+Does the choice lock the framework into an Intel-internal silo, an
+external community (Yale), or an isolated novel approach?
+
+\paragraph{C8.\ Learning curve and accessibility.}
+How hard is the language for a CSP-familiar designer?  For a
+Lean-familiar prover?  Is there documentation good enough for new
+contributors to ramp up on?  This is a soft criterion but it
+matters: the decomposition project will outlast any individual
+contributor, and bad onboarding is an existential risk.
+
+\paragraph{What ``good'' looks like.}
+A candidate that scores well on every criterion would (i)~natively
+express every Fulcrum CSP construct including structs and probes,
+(ii)~support parameterised hierarchies with both elaboration-time
+and run-time parameters, (iii)~represent transformation edges as
+first-class objects, (iv)~compose refinement proofs automatically,
+(v)~integrate with Lean so that the proof engineer does not need a
+separate translation step, (vi)~rest on a live, open-source
+implementation with an external community, (vii)~accommodate the
+MiniMIPS without forcing a rewrite, and (viii)~teach to a new
+contributor in a week.  No candidate meets all eight.  The
+recommendation in \S\ref{sec:recommendation} is the best
+trade-off we can identify given that reality.
+
+%======================================================================
+\section{CAST}
+\label{sec:cast}
+%======================================================================
+
+\subsection{History and current state}
+
+CAST (Caltech Asynchronous Synthesis Tools) originated around 1991
+in Alain Martin's group at Caltech, as the ``enclosing language''
+for CHP---the machinery that builds processes, connects them with
+channels, and supplies elaboration-time parameters.  CHP without
+CAST is a textbook notation; CHP with CAST is something you can
+fabricate.
+
+Two major revisions matter for this study.  \textbf{CAST~v1} is the
+original Caltech implementation, fragments of which still live in
+\verb!intel-async/async-toolkit/jtools/cad/java/src/com/avlsi/cast/!
+in the Intel tree.  \textbf{CAST~v2} (``fast'', ``castv2'') is
+Jesse Rosenstock's rewrite at Asynchronous Digital Design (ADD,
+later Fulcrum Microsystems) circa 2000; the implementation lives at
+\verb!com/avlsi/cast2/! and is the one currently in use for
+MiniMIPS.  Intel inherited the whole thing in 2012 when it acquired
+Fulcrum, and the Java sources are now re-licensed under Apache~2.0
+in the \texttt{async-toolkit} repository.  Active development is
+narrow: CAST is a stable input language for Intel's internal flows
+rather than a research vehicle.  The grammar has not changed in a
+decade.
+
+A separate, Modula-3 implementation (the \texttt{cspc} compiler in
+\texttt{csp/}) reads a simpler derivative of CAST---the
+\texttt{.sys} format exemplified by \texttt{csp/mips/minimips.sys}.
+The \texttt{.sys} format handles process instantiation and channel
+connection but lacks CAST's sub-language machinery (no
+\texttt{prs}, no \texttt{subcells}, no \texttt{env}).  It exists
+because \texttt{cspc} needed \emph{some} way to describe system
+topology, and re-implementing the full CAST parser in Modula-3 was
+out of scope.  The coexistence of \texttt{.cast} and \texttt{.sys}
+is itself evidence of CAST's portability problem.
+
+\subsection{Language overview}
+
+A CAST file is a \emph{module} containing
+\emph{definitions}---processes (cells) and channel types.  Each
+process definition takes two parameter lists: an elaboration-time
+\emph{metaparameter} list in the first pair of parentheses, and a
+\emph{port} list in the second, with directionality marked by
+\verb!+! (output) and \verb!-! (input).  Ports are typed by channel
+types such as \verb!bd(W)! (bundled-data, width $W$).  The body of
+a definition contains one or more sub-language blocks:
+\texttt{csp\{\ldots\}} for the CHP behaviour,
+\texttt{subcells\{\ldots\}} for the hierarchical structure,
+\texttt{prs\{\ldots\}} for production rules, \texttt{env\{\ldots\}}
+for environment (test-harness) constructs, \texttt{java\{\ldots\}}
+for co-simulation, \texttt{verilog\{\ldots\}} for Verilog
+interoperability, and more.
+
+Inheritance and refinement are expressed with the \verb!<+! and
+\verb!<:! operators respectively.  \verb!<+! pulls CSP/PRS bodies
+from a parent ``attributes'' cell (a common-code mechanism);
+\verb!<:! means ``this is a specialisation (refinement) of the
+named parent''.  Crucially, \verb!<:! is a \emph{structural}
+refinement operator: it says that the child cell has the same ports
+as the parent and may be substituted for it at instantiation time.
+It does not carry, and is not accompanied by, any proof obligation.
+
+Loops and conditionals at the structural level use the
+\verb!<i:range: ... >! syntax borrowed from mathematical
+big-operator notation.  We see this in the MiniMIPS and in
+\texttt{collatz.cast}:
+
+\begin{lstlisting}
+<i:N: PROC(i == 0) p[i] (chan[i], chan[(i+1)%N]); >
+\end{lstlisting}
+
+which instantiates $N$ copies of \texttt{PROC}, wired into a ring.
+CAST's elaboration-time language is surprisingly expressive---it
+has arithmetic, boolean expressions, arrays of ports, parameterised
+sub-cells, and conditional inclusion---and this is the feature
+that makes CAST genuinely useful for real designs.
+
+The ANTLR grammar (\texttt{CastTwo.g}, 1430 lines) is divided into
+a parser, a lexer, and a set of ``dumb block'' hooks that defer
+parsing of sub-language bodies to dedicated sub-parsers (one for
+CSP, one for PRS, one for Verilog).  The tree parser
+(\texttt{CastTwoTree.g}, 4593 lines) walks the resulting AST to
+perform elaboration and semantic checks.  The Java backend stack
+(\texttt{Cast2Verilog.java} alone is ~3700 lines) consumes the
+elaborated form and emits target formats.  In total, the CAST
+front-end and backends add up to several tens of thousands of lines
+of Java that would have to be understood, ported, or worked around
+in any long-term plan.
+
+\subsection{Worked example}
+
+Figure~\ref{fig:cast-pipeline} shows the two-stage increment
+pipeline in CAST (the literal contents of
+\texttt{metalang-examples/pipeline.cast}).  Spec, stage, and
+implementation are all \texttt{define}s; the spec is a single
+\texttt{csp} block, the implementation is a \texttt{subcells} block
+wiring two stages through an intermediate channel, and the top-level
+\texttt{SYSTEM} assembles source, implementation, and sink.  The
+pattern---csp-behaviour for leaves, subcells for composites---is
+the canonical CAST idiom and matches what \texttt{collatz.cast} and
+the MiniMIPS do.
+
+\begin{figure}[h]
+\begin{lstlisting}
+module pipeline;
+
+int W = 8;
+
+define SPEC()(bd(W) -L, +R)
+{ csp { *[ int x; L?x; R!(x + 1) ] } }
+
+define STAGE(int K)(bd(W) -L, +R)
+{ csp { *[ int x; L?x; R!(x + K) ] } }
+
+define STAGE0 <: STAGE(1) {}
+define STAGE1 <: STAGE(0) {}
+
+define IMPL()(bd(W) -L, +R)
+{ subcells {
+    bd(W) mid;
+    STAGE0 s0(L,   mid);
+    STAGE1 s1(mid, R);
+  }
+}
+\end{lstlisting}
+\caption{Two-stage pipeline in CAST.  The \texttt{<:} operator
+introduces structural refinements \texttt{STAGE0} and
+\texttt{STAGE1} as specialisations of the parameterised
+\texttt{STAGE}; the \texttt{IMPL} cell composes them via a fresh
+bundled-data channel \texttt{mid}.}
+\label{fig:cast-pipeline}
+\end{figure}
+
+The idiomatic part is clean and readable.  Note in particular how
+CAST handles the parameter binding: \texttt{STAGE(1)} creates an
+anonymous specialisation of \texttt{STAGE} with \texttt{K=1}; the
+\texttt{<: STAGE(1) \{\}} idiom promotes that specialisation to a
+named cell (so it can be instantiated by name inside
+\texttt{subcells}).
+
+There is \emph{nothing in this file} expressing the fact that
+\texttt{IMPL} is supposed to refine \texttt{SPEC}.  That relationship
+exists only in the designer's head and, perhaps, in a comment.  CAST
+has no construct for it.
+
+\subsection{Evaluation}
+
+\paragraph{C1 (CHP representation).}
+Strong.  CAST was designed as the envelope for Fulcrum CSP, so
+every Fulcrum CSP feature is supported by construction.  Sized
+integers, structs, arrays, probes, functions, guarded commands with
+\texttt{else}, infinite repetition---all native, all exercised in
+production code.  This is the one criterion on which CAST
+unambiguously wins.
+
+\paragraph{C2 (parameterisation).}
+Strong.  The \verb!<i:range: ... >! elaboration-time loop, the
+metaparameter lists, the nested-type machinery, and the
+inheritance operator \verb!<+! give CAST a genuinely powerful
+generative layer.  The MiniMIPS and \texttt{collatz.cast} both
+exercise it heavily.
+
+\paragraph{C3 (transformation tracking).}
+\emph{None.}  This is the core weakness.  CAST describes structure,
+not relationships between structures.  Adding transformation
+tracking means inventing a new construct---call it
+\verb!transform!---in the surface syntax, extending the ANTLR
+grammar, extending the tree walker, extending the Java AST classes,
+and then deciding what it \emph{means}.  At minimum, a
+\texttt{transform} construct would need to name the source cell,
+the target cell, the kind of transformation, the path to the Lean
+proof, and the side-conditions.  The grammar change is mechanical;
+the semantic consequence is not.  CAST has no model of what a
+program is (it has a syntax); extending it with a refinement
+relation would require articulating that model for the first time.
+In effect, the work amounts to designing a new language on top of
+CAST's front end.
+
+\paragraph{C4 (composition).}
+No support.  Follows from C3.  A chain of transformations would
+presumably be represented by chaining \texttt{transform} blocks,
+but since none of the individual blocks has semantics, nothing can
+be said about their composition.
+
+\paragraph{C5 (Lean integration).}
+Weak.  CAST is Java; Lean is Lean.  The path from a \texttt{.cast}
+file to a Lean term of type \texttt{Stmt} goes through: the Java
+parser, the Java tree walker, semantic analysis, (probably) a new
+Java backend that emits Lean source, and then Lean elaboration.
+Every step is part of the TCB unless we add translation validation
+at each hop.  The Java parser alone is ~1400 lines of ANTLR plus
+several thousand lines of callback code; the tree walker is
+another 4500; the existing backends (\texttt{cast2verilog},
+\texttt{cast2def}, \texttt{cast2skill}) show what it takes to
+consume the AST.  Any correctness story that includes the CAST
+front-end is vastly weaker than one that does not.
+
+\paragraph{C6 (tooling and ecosystem).}
+Mixed.  The CAST implementation exists and is stable, but it has
+no external community---the only users are Intel internal teams
+and, in diminishing numbers, a few academic spinouts.  Licensing
+is Apache~2.0 in the async-toolkit release.  Active development is
+effectively frozen; there has been no substantive grammar change
+in years.
+
+\paragraph{C7 (fit with existing designs).}
+\textbf{Strong.}  The MiniMIPS is written in the CAST-derived
+\texttt{.sys} format (a subset).  The larger Fulcrum codebases
+(NIC designs, filters, \texttt{collatz}) are in full CAST.  Any
+approach that does not include a CAST reader forfeits zero-cost
+access to the existing reference designs.
+
+\paragraph{C8 (learning curve).}
+Mixed.  For a CSP-familiar designer CAST is learnable in a week,
+with the caveat that the fuzzy boundary between CSP, CAST, and the
+various sub-languages (prs, verilog, java, env) is harder to keep
+straight than the core CSP concepts.  For a Lean-familiar prover
+the learning curve is steeper: they must read Java source to
+understand what a CAST program \emph{means}, because there is no
+formal semantics document that is independent of the implementation.
+
+\subsection{Extension sketch: CAST with transformation tracking}
+
+Suppose we accept the decomposition plan's recommendation and try
+to extend CAST with a refinement construct.  The minimum viable
+addition is a new top-level form:
+
+\begin{lstlisting}
+transform projection_step from SPEC to IMPL {
+  kind: projection;
+  lean_proof: "FulcrumCSP/Pipeline/Projection.lean";
+  obligation: "disjoint_variables(SPEC, {s0, s1})";
+}
+\end{lstlisting}
+
+This looks innocuous but carries a long tail.  The ANTLR grammar
+needs \texttt{TRANSFORM}, \texttt{FROM}, \texttt{TO}, \texttt{KIND},
+\texttt{LEAN\_PROOF}, and \texttt{OBLIGATION} as new tokens plus
+the associated parser productions.  The tree walker
+(\texttt{CastTwoTree.g}) needs matching rules.  Semantic analysis
+needs to resolve \texttt{SPEC} and \texttt{IMPL} as cell references
+and check that their port signatures are compatible.  A new Java
+class, \texttt{TransformDeclaration}, needs to live alongside
+\texttt{TypeDeclaration} and \texttt{ChannelDeclaration}.  An
+emitter has to serialise \texttt{transform} declarations into the
+contract database in a form that Lean can consume.  At each step
+the CAST codebase has to be changed, tested, and maintained going
+forward.
+
+None of this is \emph{impossible}.  It is, however, a substantial
+engineering investment in a Java codebase that no one on the
+decomposition project is excited to maintain.  And when the work
+is done, the result is still a Java-resident description of a
+refinement edge, with a string field containing a path to a Lean
+proof file---a long-distance, brittle coupling between two tools
+that know nothing about each other.  Correctness requires that the
+path string actually refer to a file that exists, that the file
+contains a theorem of the expected shape, and that the theorem's
+statement actually matches what the CAST \texttt{transform} says it
+matches.  The link between CAST's notion of ``\texttt{SPEC}'' and
+Lean's notion of ``\texttt{specRaw}'' has to be sustained by
+convention, with no mechanical check that the two are the same
+program.
+
+%======================================================================
+\section{ACT}
+\label{sec:act}
+%======================================================================
+
+\subsection{History and current state}
+
+ACT (Asynchronous Circuit Toolkit) is the direct lineal successor
+to CAST.  According to the project's own
+history~\cite{acthist}, Rajit Manohar---a former member of
+Martin's Caltech group---redesigned CAST in 1995 and renamed the
+redesigned language ACT after moving first to Cornell and then to
+Yale.  A complete fresh implementation was begun at Yale in 2017
+and released under GPL-2.0 in January 2019.  The open-source
+repository at \url{github.com/asyncvlsi/act} has been under active
+development since then~\cite{actrepo}, with a broader ecosystem
+including \texttt{actsim} (simulator), \texttt{prsim} (production
+rule simulator), \texttt{chp2prs} (CHP-to-PRS syntax-directed
+translator), \texttt{dflowmap} (dataflow-to-CHP converter), and
+\texttt{interact} (an interactive front-end).  Manohar's group
+uses ACT as the input language for their research flow, including
+the Maelstrom synthesis infrastructure.
+
+The fact that ACT and CAST share a common ancestor is important
+for this study: the CHP sub-language, the port-and-process model,
+the hierarchical composition, the templated parameters---all of
+these are recognisable to a CAST user.  The differences are in the
+details of the surface syntax, the type system, and (critically)
+the set of constructs that sit around CHP.  ACT has first-class
+\texttt{refine} blocks; CAST has structural \verb!<:!.  ACT has
+\texttt{namespace} and formal templates; CAST has modules and
+metaparameters.  ACT has fewer sub-languages (CHP, HSE, PRS,
+dataflow, spec) than CAST (which adds Verilog, Java co-sim, env,
+directives).  ACT's type system is tighter: separate
+\texttt{pint}/\texttt{pbool}/\texttt{preal} for elaboration-time
+parameters and \texttt{int\textless W\textgreater}/\texttt{bool}/\texttt{chan} for
+runtime signals.
+
+\subsection{Language overview}
+
+An ACT process is declared with \texttt{defproc}.  Templates use
+angle-bracket syntax, parameter types are prefixed with \texttt{p}
+to distinguish them from circuit types, and channel directions are
+written \texttt{chan?(T)}/\texttt{chan!(T)}:
+
+\begin{lstlisting}
+template <pint W>
+defproc buffer (chan?(int<W>) L; chan!(int<W>) R)
+{
+  int<W> x;
+  chp { *[ L?x; R!x ] }
+}
+\end{lstlisting}
+
+Variable declarations (like \texttt{x} above) appear in the
+\texttt{defproc} body, outside but available to the \texttt{chp}
+block.  Processes are instantiated positionally or by named port
+binding within a \texttt{chp}-less \texttt{defproc} that serves the
+same role as CAST's \texttt{subcells} block.  Namespaces wrap
+logically related definitions.
+
+The CHP sub-language has all the Martin-era
+primitives~\cite{actchp}: assignment (\texttt{x := e}), short-hand
+boolean toggles (\texttt{x+}, \texttt{x-}), send (\texttt{X!e}),
+receive (\texttt{X?v}), data-less synchronisation (\texttt{X!} /
+\texttt{X?}), sequential composition (\texttt{;}), parallel
+composition (\texttt{,}, tighter binding than \texttt{;}),
+deterministic selection (\texttt{[ g1 -> S1 [] g2 -> S2 ]}),
+non-deterministic selection with arbiter brackets (\texttt{[|
+\ldots |]}), deterministic and non-deterministic repetition,
+\texttt{do-while} (\texttt{*[ S <- G ]}), probe (\texttt{\#A}),
+implicit probe (\texttt{A=3}), bit-slice assignment, exchange
+channels (\texttt{X!e?v}), split synchronisation for four-phase
+handshakes (\texttt{!+}, \texttt{!-}, \texttt{?+}, \texttt{?-}), and
+syntactic replication for arrays (\texttt{(; i : N : S[i])}).
+This is a superset of what the Fulcrum CSP reference manual
+specifies, with two important caveats.
+
+\paragraph{Caveat~1: no shared variables.}
+ACT CHP is strict about communication: processes do not share
+state, and all inter-process interaction is via channels.  Fulcrum
+CSP permits shared variables in limited ways (e.g.\ for server
+processes).  Porting designs that rely on shared variables is
+non-trivial---the server pattern has to be hand-translated into a
+channel-based protocol.
+
+\paragraph{Caveat~2: structs are recent.}
+Structured data types were added to ACT in the 2024--2025 feature
+series, which is much more recent than Fulcrum CSP's native struct
+support.  Legacy Fulcrum code that uses \texttt{structure} blocks
+and the \texttt{::} field access operator does not translate
+1-to-1; the ACT equivalent uses an ACT user-defined type and
+ordinary field access.
+
+\subsection{The \texttt{<:} and \texttt{refine} constructs}
+
+ACT has two constructs that, on a first reading, look directly
+relevant to transformation tracking.  Neither is what it appears.
+
+\paragraph{The \texttt{<:} operator.}
+ACT uses \texttt{<:} to declare \emph{implementation relations}
+between types.  For instance, \texttt{defproc wchb <: buffer ()}
+declares that \texttt{wchb} implements \texttt{buffer}, inheriting
+its port list and template parameters.  Semantically, this means
+``\texttt{wchb} is substitutable for \texttt{buffer} at
+instantiation sites.''  It is a \emph{type-level} relation, not a
+\emph{behavioural} one.  The ACT tools check that the ports line
+up; they do not check that \texttt{wchb}'s behaviour is a refinement
+of \texttt{buffer}'s in any semantic sense.  The ACT documentation
+itself warns that ``Implementation relations introduced should be
+handled with care.''
+
+\paragraph{The \texttt{refine} sub-language.}
+ACT \texttt{defproc}s can contain \texttt{refine} blocks that
+provide alternative implementations at different levels of
+abstraction.  A \texttt{chp} body is the default; a
+\texttt{refine\{\ldots\}} block can supply a PRS-level replacement
+or a nested CHP that the tools may pick up via the command-line
+option \texttt{-ref=N}.  This mechanism is essential for the ACT
+synthesis flow---it is how the designer moves from CHP to PRS
+incrementally---but it is a \emph{configuration selector}, not a
+proof-carrying refinement.  The choice between the default and the
+refined version is made by the tool at elaboration time, without
+any obligation to demonstrate that the two describe the same
+behaviour.
+
+\paragraph{Implication for C3.}
+ACT's \texttt{<:} and \texttt{refine} are solving adjacent
+problems---type-level substitutability and tool-level abstraction
+selection---but they do not solve transformation tracking as the
+decomposition plan defines it.  Neither carries a Lean proof
+witness; neither expresses the directed-edge structure of the
+transformation DAG; neither provides a mechanism for the external
+verifier to check that the refinement is real.  ACT would need an
+extension very much like the one CAST needs.  The difference is
+that ACT's open development model makes such an extension a
+plausible upstream contribution, whereas CAST's situation argues
+for a fork.
+
+\subsection{Worked example}
+
+Figure~\ref{fig:act-pipeline} shows the two-stage pipeline in ACT
+(the literal contents of \texttt{metalang-examples/pipeline.act}).
+
+\begin{figure}[h]
+\begin{lstlisting}
+namespace demo {
+
+  template <pint W>
+  defproc spec (chan?(int<W>) L; chan!(int<W>) R)
+  {
+    int<W> x;
+    chp { *[ L?x; R!(x+1) ] }
+  }
+
+  template <pint W; pint K>
+  defproc stage (chan?(int<W>) L; chan!(int<W>) R)
+  {
+    int<W> x;
+    chp { *[ L?x; R!(x+K) ] }
+  }
+
+  template <pint W>
+  defproc impl (chan?(int<W>) L; chan!(int<W>) R)
+  {
+    chan(int<W>) mid;
+    stage<W,1> s0(L,   mid);
+    stage<W,0> s1(mid, R);
+  }
+}
+\end{lstlisting}
+\caption{Two-stage pipeline in ACT.  Templates carry the
+elaboration-time parameters \texttt{W} (data width) and \texttt{K}
+(per-stage increment).  The \texttt{impl} process wires two
+\texttt{stage} instances through an internal channel \texttt{mid};
+the CHP behaviour of the composite is the parallel composition of
+the leaves', implicit in the \texttt{defproc} body.}
+\label{fig:act-pipeline}
+\end{figure}
+
+Compare Figure~\ref{fig:act-pipeline} with
+Figure~\ref{fig:cast-pipeline}: the two are almost isomorphic.
+CAST's \verb!bd(W) -L, +R! becomes ACT's
+\verb!chan?(int<W>) L; chan!(int<W>) R!;
+CAST's \texttt{define} becomes \texttt{defproc};
+CAST's \texttt{metaparameter} list becomes ACT's \texttt{template}
+list; CAST's \texttt{subcells} block becomes an ordinary
+\texttt{defproc} body with instance declarations.  The CHP bodies
+are identical modulo the assignment operator (\verb!=! in CAST,
+\verb!:=! in ACT) and the repetition syntax (both use \verb!*[]!).
+
+As with the CAST version, there is no construct expressing that
+\texttt{impl} refines \texttt{spec}.
+
+\subsection{Evaluation}
+
+\paragraph{C1 (CHP representation).}
+Strong.  ACT's CHP is a superset of Fulcrum's core CHP, with a few
+caveats (no shared variables; structs are recent).  Every feature
+of the MiniMIPS that is a CHP feature maps cleanly; the open
+questions are the non-CHP features (top-level structure, named
+\texttt{.sys} files).
+
+\paragraph{C2 (parameterisation).}
+Strong.  Templates, replication (\texttt{(; i : N : S)}),
+\texttt{namespace}, user-defined types, and the ACT standard
+library cover all the cases that CAST's
+\verb!<i:range: ... >! machinery handles.
+
+\paragraph{C3 (transformation tracking).}
+\emph{None.}  As discussed above, neither \texttt{<:} nor
+\texttt{refine} is what the decomposition plan needs.  An ACT
+extension would look structurally similar to the CAST extension
+sketched in \S\ref{sec:cast}, with the same conceptual weight.  The
+practical difference is that the ACT repository is active and
+accepts contributions, so the extension could plausibly live
+upstream---although arguing for a decomposition-plan-specific
+construct in a general-purpose asynchronous toolkit is a long
+conversation, and probably not the best place for our effort.
+
+\paragraph{C4 (composition).}
+No support.  Same reason as CAST: there is nothing to compose.
+
+\paragraph{C5 (Lean integration).}
+Weak.  ACT is C++; Lean is Lean.  The translation path has the same
+shape as CAST's (external parser, external AST, emit Lean), with
+the same TCB consequences.  ACT's codebase is well-engineered and
+the language is more internally consistent than CAST, so the
+translator is easier to write, but it is still an extra component
+that has to be trusted or translation-validated.
+
+\paragraph{C6 (tooling and ecosystem).}
+\textbf{Strong.}  This is ACT's distinctive advantage.  The
+repository is active, the license is GPL-2.0, the tool chain is
+mature (\texttt{actsim}, \texttt{prsim}, \texttt{chp2prs},
+\texttt{dflowmap}, \texttt{interact}), and there is a research
+community at Yale and elsewhere actively using it.  If we adopt
+ACT, we are not alone.
+
+\paragraph{C7 (fit with existing designs).}
+\textbf{Weak to moderate.}  No existing Fulcrum design is in ACT;
+every design we care about would need translation.  The CHP bodies
+translate cleanly (modulo assignment-operator differences), but
+the structural envelopes are different.  The \texttt{.sys}
+topology files have no ACT analogue and would need to be rewritten
+as \texttt{defproc}s.  Structs and shared variables are the two
+likely friction points for real MiniMIPS-scale code.
+
+\paragraph{C8 (learning curve).}
+Moderate.  The documentation is good by async-tooling standards
+(the dokuwiki at \texttt{avlsi.csl.yale.edu/act/} is a real
+reference).  A CAST user can pick up ACT in days; a Lean user
+faces the same problem as with CAST---no formal semantics, a
+C++ reference implementation.
+
+\subsection{Integration sketch}
+
+If ACT were the recommendation, the integration path would be:
+
+\begin{enumerate}
+\item Write an ACT-to-Lean translator (or equivalently, teach the
+      Lean infrastructure to read \texttt{.act} files).  This is a
+      new trusted component.
+\item Translate MiniMIPS and the handful of other reference
+      designs from \texttt{.sys}/\texttt{.cast} to
+      \texttt{.act}.  This is a weeks-to-months project for real
+      code, because the structural envelopes and the
+      shared-variable patterns differ.
+\item Design and upstream a \texttt{transform} construct for ACT,
+      or else keep the transformation information in a sidecar
+      database.
+\end{enumerate}
+
+The virtue of this path is that it aligns the project with the
+only live async-CHP community outside Intel.  The cost is that
+every step involves coordinating with an external group whose
+priorities may not match the decomposition plan's, and the
+MiniMIPS port is substantial work with no directly visible payoff.
+
+%======================================================================
+\section{Joyce-inspired new language}
+\label{sec:joyce}
+%======================================================================
+
+\subsection{Joyce: what it got right, what it got wrong}
+
+Per Brinch Hansen designed Joyce~\cite{joyce87,joycereport} in the
+mid-1980s as a CSP-influenced teaching language based on Pascal.
+Joyce and its multiprocessor implementation were published together
+in \emph{Software: Practice and Experience} in 1987 and
+1989~\cite{joycempi}.  The motivation recorded in the original
+paper is that CSP as Hoare defined it is not well suited to being
+\emph{used} as a programming language---it is a formalism first, a
+language second---and that a practical concurrent language ought
+to preserve CSP's semantic clarity while fitting into a Pascal-like
+surface.
+
+What Joyce got right:
+
+\begin{itemize}
+\item \textbf{First-class channels with typed alphabets.}  A port
+      type in Joyce is defined by its alphabet---the tagged union
+      of messages it can carry.  \verb!stream = [int(integer), eos]!
+      is a port type accepting either an integer-tagged message or
+      the signal \texttt{eos}.  This is the correct generalisation
+      of ``channel of int'' for a language that needs to distinguish
+      data messages from control signals, which is precisely what
+      hardware channels do (data rail + end-of-stream, data + valid,
+      \ldots).
+\item \textbf{Hierarchical recursive agents.}  An \texttt{agent} is
+      a concurrent procedure; it may recursively activate sub-agents.
+      Termination is well-defined: an agent terminates only when all
+      its sub-agents do.  This is a cleaner formulation of CSP's
+      parallel composition than most CSP notations manage.
+\item \textbf{Lexically scoped channels.}  A channel created inside
+      an agent is invisible outside it.  This is the right default
+      for compositional reasoning.
+\item \textbf{Nondeterministic polling with input-only or
+      output-only guards.}  Joyce's polling statement is a direct
+      ancestor of CSP-style selection with good syntactic hygiene.
+\end{itemize}
+
+What Joyce got wrong, for \emph{our} purposes:
+
+\begin{itemize}
+\item \textbf{No sized integer types.}  Joyce has Pascal's
+      integers.  Fulcrum CSP needs \verb!int(W)! for every width
+      $W$, and the decomposition framework's type system needs to
+      track widths through projections.
+\item \textbf{No probe.}  CSP as Hoare wrote it did not have
+      probes; Joyce does not add them.  Real hardware designs rely
+      on probes heavily.
+\item \textbf{No hardware semantics.}  Joyce's target is a
+      distributed software system.  Things like slack elasticity,
+      initial tokens on channels, and the distinction between
+      rendezvous and slack-1 communication do not appear.
+\item \textbf{Dynamic channel creation.}  Joyce creates channels
+      with a \verb!+c! construct at run time.  This is appropriate
+      for a software language and wrong for hardware, where the
+      topology is fixed at elaboration time.  Any hardware-targeted
+      Joyce-inspired language needs to replace dynamic creation
+      with elaboration-time creation.
+\end{itemize}
+
+\subsection{Sketch of a hypothetical new meta-language}
+
+What would a Joyce-inspired meta-language for Fulcrum CSP
+decomposition look like?  We sketch it at the level of surface
+syntax; a full specification is out of scope (see the brief's
+scope boundaries).
+
+\paragraph{Types.}
+Sized integers (\texttt{int(W)}, \texttt{sint(W)}), booleans, and
+user-defined structures.  Port types are tagged unions in the
+Joyce style:
+
+\begin{lstlisting}
+type word    = int(8);
+type wstream = [val(word)];
+type event   = [go, done];
+\end{lstlisting}
+
+\paragraph{Agents.}
+Parameterised processes in Joyce's style, with a body that is
+either a sequence of statements (leaf) or a parallel composition of
+sub-agent activations (composite).  Width parameters are an
+elaboration-time concept, separate from run-time values.  An
+explicit \texttt{refines} clause---the new part---declares that
+the agent refines a named parent agent, with a proof witness:
+
+\begin{lstlisting}
+agent impl(W: size; inp, out: wstream)
+  refines spec(W) by projection;
+var mid: wstream;
+begin
+  +mid;
+  stage(W, 1, inp, mid),
+  stage(W, 0, mid, out)
+end;
+\end{lstlisting}
+
+The \texttt{refines} clause names the parent agent and the
+transformation kind.  A compiler back-end threads the
+\texttt{projection} reference through to a Lean proof file in a
+known location.
+
+\paragraph{Communication and control.}
+Send/receive with Joyce's \texttt{!} and \texttt{?}; parallel
+composition with the comma (as in Joyce and Occam); sequential
+composition with \texttt{;}; selection with Joyce's polling
+statement, extended with output guards for symmetry.  Infinite
+repetition with \texttt{loop\ldots end}.  Probes as a new first-class
+guard form (\texttt{\#inp}).
+
+\paragraph{What the sketch does not include.}
+A lexer, a parser, a type checker, a semantics document, a Lean
+back-end, a simulator, a test suite, documentation, or users.  Any
+of these would take weeks to months to build; the full set is a
+multi-year effort.  The decomposition plan explicitly does not call
+for inventing a new language, and this study does not advocate for
+one.  The sketch exists as a benchmark: if we could design a
+language from scratch, what would be achievable, and is the gap
+between that ideal and the best practical option small enough that
+we should accept the practical option?  We argue in
+\S\ref{sec:recommendation} that the gap is small enough.
+
+\subsection{Evaluation}
+
+\paragraph{C1 (CHP representation).}
+Potentially strong, but speculative.  A Joyce-inspired language
+designed around hardware could native-support every Fulcrum CSP
+feature.  Whether the result is \emph{good} depends on detailed
+design choices we have not made.
+
+\paragraph{C2 (parameterisation).}
+Potentially strong.  Joyce already has parameterised agents; adding
+elaboration-time parameters for widths and array sizes is a
+well-understood extension.
+
+\paragraph{C3 (transformation tracking).}
+\emph{This is where the new language shines.}  A
+\texttt{refines} clause can be built in from day one, carrying
+proof names, side-conditions, and transformation kinds.  The
+DAG structure of the plan can be represented directly.
+
+\paragraph{C4 (composition).}
+Can be made to work by design, at whatever level of automation we
+build into the front-end.
+
+\paragraph{C5 (Lean integration).}
+Variable.  The language is still external to Lean; the front-end
+still has to emit Lean definitions; the front-end is still part of
+the TCB.  The advantage over CAST/ACT is that we control the
+front-end and can make translation validation tractable by keeping
+the AST shape close to Lean's.
+
+\paragraph{C6 (tooling and ecosystem).}
+\emph{None.}  A new language starts with a user count of zero and
+a tool count of zero.  Every user we ever get is someone we
+personally taught.  Every tool that has to exist---parser, type
+checker, pretty-printer, linter, editor mode, simulator,
+documentation generator---is one we have to build and maintain.
+This is the criterion that, in our judgment, kills the option.
+
+\paragraph{C7 (fit with existing designs).}
+\emph{None.}  Every existing Fulcrum design has to be translated
+into the new language before any work can start.  Unless the new
+language's surface is deliberately designed to be close to CAST (in
+which case, why not use CAST?), the translation is a major effort.
+
+\paragraph{C8 (learning curve).}
+Initially steep for everyone.  There is no documentation beyond
+what we write, no community to ask, and no reference implementation
+until we build one.  Improves over time if the project is
+successful, but the first two years are painful.
+
+\subsection{Assessment of engineering cost}
+
+A rough estimate: a credible implementation of a Joyce-inspired
+meta-language with a parser, a type checker, a Lean back-end, a
+reference simulator, and end-user documentation is \emph{at least}
+a year of one full-time engineer's work, and realistically two,
+before any actual decomposition proof is even started.  During
+that year, the decomposition plan itself would be blocked on the
+meta-language implementation.  This cost-benefit is unfavourable.
+Joyce-inspired is our reference candidate for ``what we would build
+if we had infinite time and no legacy,'' not our recommendation.
+
+%======================================================================
+\section{Lean-native deep embedding}
+\label{sec:lean}
+%======================================================================
+
+\subsection{Deep vs.\ shallow embedding}
+
+When embedding a source language into a proof assistant, there are
+two classical options~\cite{leanemb}.  A \emph{shallow embedding}
+maps source programs directly to proof-assistant terms of a
+suitable type: a CHP process becomes, say, a Lean function of type
+\verb!State -> State!, and the source language's operators become
+proof-assistant combinators.  Shallow embeddings are easy to set up
+(no AST, no explicit semantics) but they lose the ability to
+reason \emph{about} programs as objects---you cannot inspect a
+shallow-embedded program to see what it says, because it is
+already elaborated into the target.
+
+A \emph{deep embedding} instead defines an inductive type for the
+source language's AST.  A CHP process becomes a value of type
+\texttt{Stmt}; the semantics is defined as a separate relation,
+typically a step-indexed transition system on configurations.
+Deep embeddings give you full control: you can inspect, transform,
+and reason about programs as data.  The cost is that you carry the
+bureaucracy of a real AST---construction, well-formedness,
+variable binding---into every proof.
+
+For the decomposition plan, deep embedding is the only option
+that makes sense.  We need to reason about transformations on
+programs (``this projection is correct because the variable
+partition has these properties''); that requires programs to be
+first-class values.  A shallow embedding could express individual
+programs but not the projection operation itself.
+
+\subsection{Concrete example: CHP programs as Lean inductive types}
+
+The decomposition plan's \S5.2 already defines the intended Lean
+representation.  We reproduce the relevant parts for completeness:
+
+\begin{lstlisting}[language={}]
+abbrev ChanId := String
+abbrev VarId  := String
+
+inductive Expr where
+  | var : VarId -> Expr
+  | lit : Nat -> Expr
+  | add : Expr -> Expr -> Expr
+  -- ... full Fulcrum CSP expression forms
+
+inductive Stmt where
+  | skip   : Stmt
+  | assign : VarId -> Expr -> Stmt
+  | send   : ChanId -> Expr -> Stmt
+  | recv   : ChanId -> VarId -> Stmt
+  | seq    : Stmt -> Stmt -> Stmt
+  | par    : Stmt -> Stmt -> Stmt
+  | loop   : Stmt -> Stmt
+  | sel    : List (Expr x Stmt) -> Stmt    -- [g1 -> s1 [] g2 -> s2]
+  -- ... probe, structured types, etc.
+\end{lstlisting}
+
+A process is a structure bundling a name, a port list (inferred
+from the channels referenced in the body), and a statement:
+
+\begin{lstlisting}[language={}]
+structure Proc where
+  name : String
+  body : Stmt
+\end{lstlisting}
+
+The two-stage pipeline is then:
+
+\begin{lstlisting}[language={}]
+def specRaw : Proc where
+  name := "spec"
+  body :=
+    .loop <|
+      .seq (.recv "L" "x")
+           (.send "R" (.add (.var "x") (.lit 1)))
+
+def stageRaw (k : Nat) : Proc where
+  name := s!"stage_{k}"
+  body :=
+    .loop <|
+      .seq (.recv "L" "x")
+           (.send "R" (.add (.var "x") (.lit k)))
+\end{lstlisting}
+
+The file \texttt{metalang-examples/Pipeline.lean} contains the
+complete self-contained illustration, including a sketch of the
+transformation DAG as a \texttt{List XformEdge} where each edge
+bundles source, target, and a witness of type
+\texttt{Refines target source}.
+
+\paragraph{The verbosity problem.}
+A designer reading \texttt{specRaw} above will immediately object
+that it is much wordier than the CAST or ACT version.  The
+objection is correct, and it is the single biggest complaint
+against Lean-native.  The standard answer is a surface-level macro:
+
+\begin{lstlisting}[language={}]
+def spec : Proc :=
+  {| chp| *[ L?x ; R!(x + 1) ] |}
+\end{lstlisting}
+
+The \verb!{| chp| ... |}! syntax category is a Lean~4
+metaprogramming construct (\texttt{Lean.Syntax}, elaboration) that
+takes roughly 200 lines of code to implement for a core CHP subset
+and expands to the raw constructor form above.  With the macro in
+place, the designer writes something close to CAST/ACT syntax;
+without it, they write AST constructors.  The existence of the
+macro is the difference between Lean-native being ``a fine idea on
+paper'' and ``something a human can work with.''
+
+\subsection{Transformations as Lean functions and theorems}
+
+The killer feature of the Lean-native approach is what happens
+when we go to write a transformation.  Projection, for instance,
+is a Lean function:
+
+\begin{lstlisting}[language={}]
+def project (p : Stmt) (partition : VarPartition) : List Stmt := ...
+\end{lstlisting}
+
+and its correctness is a Lean theorem:
+
+\begin{lstlisting}[language={}]
+theorem project_refines
+    (p : Stmt) (partition : VarPartition)
+    (h : NonInterference p partition) :
+    Refines (.par_list (project p partition)) p := ...
+\end{lstlisting}
+
+When the framework applies \texttt{project} to a specific program
+\texttt{specRaw}, the resulting target is just \texttt{project
+specRaw pipelinePartition}, and the refinement witness is
+\texttt{project\_refines specRaw pipelinePartition
+pipelineNonInterference}.  The \emph{entire} edge of the
+transformation DAG is a few lines of Lean, with Lean's own type
+checker verifying that everything lines up.  No external database,
+no path strings to Lean files, no translation layer that could
+drift out of sync with the actual program text.
+
+\paragraph{Composition.}
+Refinement proofs compose by \texttt{refines\_trans}:
+
+\begin{lstlisting}[language={}]
+theorem end_to_end :
+    Refines final specRaw :=
+  refines_trans step3 (refines_trans step2 step1)
+\end{lstlisting}
+
+There is no separate composition construct; relational composition
+of forward simulations is just function composition in Lean.  This
+is C4 (composition) at its strongest.
+
+\subsection{Evaluation}
+
+\paragraph{C1 (CHP representation).}
+Strong, but via our own inductive definition rather than a
+pre-existing implementation.  We control the AST, so we can
+include every Fulcrum CSP feature; we also have to define them.
+The effort is comparable to writing a CAST front-end, but the
+result is a clean Lean data type rather than a Java parse tree.
+
+\paragraph{C2 (parameterisation).}
+Strong.  Lean's type system is far more expressive than any of the
+other candidates, so elaboration-time parameters are just Lean
+function arguments and type-class members.  Type-level parameters
+(widths, array sizes) are either \texttt{Nat} arguments or
+dependent types, depending on how much we want to track
+statically.
+
+\paragraph{C3 (transformation tracking).}
+\emph{Native.}  Transformations are Lean functions; edges in the
+DAG are values of a \texttt{XformEdge} structure carrying source,
+target, and proof witness; the DAG itself is a list (or a more
+structured graph type) of such edges; composition is function
+composition.  There is no separation between the program, the
+transformation, the proof, and the DAG: they are all Lean terms in
+the same file, and the Lean kernel checks that everything is
+consistent.
+
+\paragraph{C4 (composition).}
+\emph{Native.}  Function composition.  One line of Lean per
+composition step.
+
+\paragraph{C5 (Lean integration).}
+\emph{Perfect.}  The meta-language is Lean.  Nothing in the TCB
+beyond the Lean kernel itself---no parser, no translator, no
+database client.  External verification reduces to \texttt{lake
+build} with zero \texttt{sorry}, which is the gold standard for
+machine-checked verification projects.
+
+\paragraph{C6 (tooling and ecosystem).}
+Strong in a narrow sense.  Lean~4 has an active community, a
+mature tool chain (\texttt{lake}, VS Code extension, Mathlib), and
+a permissive license.  The decomposition plan is already building
+in Lean.  What is \emph{not} strong is the community of
+hardware-tooling people working in Lean---that community is small
+(essentially: us, plus a few academic groups at CMU, Princeton,
+UC Berkeley, and Yale).
+
+\paragraph{C7 (fit with existing designs).}
+\emph{Poor,} taken literally.  No existing Fulcrum design is
+Lean-native, and if we insist that everything be written in Lean,
+the MiniMIPS has to be transcribed.  This is the single serious
+objection to pure Lean-native.  The recommendation in
+\S\ref{sec:recommendation} addresses it by pairing Lean-native
+with a thin CAST reader that ingests existing designs and
+translates them into the Lean AST.
+
+\paragraph{C8 (learning curve).}
+Hardest initially, smoothest eventually.  A new contributor needs
+Lean~4 literacy to do anything---read the code, run the build,
+understand what a transformation \emph{is}.  This is a serious
+barrier for a hardware designer with no proof-assistant background.
+Once past the barrier, the tooling is exceptional (the language
+server gives real-time feedback, the Lean kernel catches every
+inconsistency), and there is essentially only one concept to
+master (terms) rather than the half-dozen that CAST/ACT require.
+
+\subsection{Assessment of designer usability}
+
+The elephant in the room with Lean-native is: \emph{can a
+hardware designer actually use this?}  Our answer is: yes, with
+the macro, and with documentation effort front-loaded.  The macro
+brings the surface syntax to within a few characters of ACT or
+CAST.  The documentation effort is not optional---the first six
+months of the decomposition project have to include a ``CHP in
+Lean'' tutorial aimed at someone who has written CSP but never
+opened a proof assistant---but it is bounded and well-scoped.
+
+The unstated comparison is with CAST: we are not comparing
+Lean-native-for-designers against a pleasant CAST experience, we
+are comparing it against a CAST experience in which the designer
+also has to deal with a separate Lean proof file, a translation
+layer, and a convention about how the two are kept in sync.  That
+experience is not obviously easier.
+
+%======================================================================
+\section{Comparison and recommendation}
+\label{sec:recommendation}
+%======================================================================
+
+\subsection{Summary table}
+
+Table~\ref{tab:summary} condenses the per-candidate evaluations.
+Verdicts are one of \texttt{strong} (s), \texttt{moderate} (m),
+\texttt{weak} (w), or \texttt{none} (n).  The column labelled
+``weight'' gives our judgment of each criterion's importance for
+the decomposition project; the weights do not sum to a fixed total,
+they just indicate dominance.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{llccccc}
+\toprule
+ID & Criterion & Weight & CAST & ACT & Joyce & Lean-native \\
+\midrule
+C1 & CHP representation       & high      & s & s & s$^*$ & s$^*$ \\
+C2 & Parameterisation         & high      & s & s & s$^*$ & s \\
+C3 & Transformation tracking  & critical  & n & n & s     & \textbf{s} \\
+C4 & Composition              & critical  & n & n & s     & \textbf{s} \\
+C5 & Lean integration         & critical  & w & w & w     & \textbf{s} \\
+C6 & Tooling/ecosystem        & high      & m & \textbf{s} & n     & m \\
+C7 & Fit with existing        & high      & \textbf{s} & m & n     & w \\
+C8 & Learning curve           & medium    & m & m & w     & w \\
+\bottomrule
+\end{tabular}
+\caption{Per-candidate evaluation summary.  Entries marked
+\texttt{s$^*$} are strong but require implementation work we have
+not committed to.  The critical-weight criteria (C3, C4, C5) are
+the decision drivers.}
+\label{tab:summary}
+\end{table}
+
+\subsection{Trade-off analysis}
+
+Three criteria dominate: transformation tracking (C3), composition
+(C4), and Lean integration (C5).  These are critical because they
+are the \emph{raison d'\^etre} of the meta-language in this
+project.  If the chosen language cannot express a transformation
+edge or a refinement proof without an external pipeline of
+trusted tools, the decomposition plan's external-verifiability
+claim collapses: the verifier has to trust the pipeline, and the
+pipeline has at least one component (the CAST or ACT translator)
+that is not machine-checked.
+
+On the critical-weight criteria, Lean-native is alone in the
+``strong'' column.  CAST and ACT are both ``weak'' on C5 and
+``none'' on C3/C4, and there is no realistic path for either to
+move up without substantial internal restructuring that their
+respective upstreams have no reason to accept.  Joyce-inspired
+scores well on paper (C3, C4), but the implementation cost on C6
+is prohibitive: a new language with no users, no tools, no
+community, and a multi-year run-up before the decomposition plan
+can start using it.
+
+On the high-weight criteria, the picture flips.  ACT and CAST are
+strong on C1, C2, C6, C7 because they \emph{exist}; Lean-native
+and Joyce are strong only in principle.  C7 (fit with existing
+designs) in particular is a serious objection to Lean-native
+taken alone: we cannot ignore the MiniMIPS and other Fulcrum
+designs, and writing them from scratch in Lean AST is
+unappealing.
+
+The trade-off is therefore: \emph{dominance on the critical
+criteria versus weakness on fit with existing designs.}  Our
+judgment is that the critical criteria are more important, because
+the entire project is predicated on a machine-checked end-to-end
+guarantee that the existing-design objection does not touch.  If
+we cannot verify our transformations, the fact that we have nice
+reference designs to start from is of diminishing value---we are
+not in this for a more aesthetic rewrite of MiniMIPS, we are in
+this for a proved one.
+
+\subsection{Recommendation: hybrid Lean-native with CAST reader}
+
+\textbf{We recommend a Lean-native deep embedding as the primary
+representation, paired with a thin, lossy CAST reader for ingesting
+existing Intel designs.}
+
+The primary representation is a Lean inductive type
+(\texttt{FulcrumCSP.Syntax.Stmt}), with a small
+metaprogramming-based surface macro (\texttt{\{|chp| ... |\}}) so
+designers do not write raw constructors.  Transformations are Lean
+functions; refinement proofs are Lean theorems; the transformation
+DAG is a first-class Lean structure.  Nothing sits between the
+program text and the Lean kernel.  On criteria C3, C4, C5 this is
+as good as it gets.
+
+The CAST reader is a separate, narrowly-scoped tool whose only job
+is to translate legacy \texttt{.cast} and \texttt{.sys} files into
+the Lean AST, as an initial ingestion step.  We do \emph{not}
+require the reader to be verified, because it does not sit on the
+refinement path; it only produces initial nodes in the
+transformation DAG.  If the reader mis-translates a CAST construct,
+the resulting Lean term is still a valid program---it is just a
+different program than the CAST author wrote, and the designer
+notices on the first re-simulation.  The reader is a development
+convenience, not a correctness-critical component.  The TCB does
+not include it.
+
+This hybrid is honest about what each tool is good for.  CAST is
+good at representing existing designs concisely.  Lean is good at
+representing refinement proofs safely.  The reader bridges the two
+without pretending either is something it is not.
+
+\paragraph{What we give up.}
+
+\begin{itemize}
+\item \textbf{A fluent designer experience on day one.}  The first
+      year, designers will find Lean-native verbose and will
+      complain about the macro.  We accept this.
+\item \textbf{Upstream alignment with the ACT community.}  We do
+      not become an ACT downstream project, which means we do not
+      benefit from (and do not contribute to) \texttt{actsim},
+      \texttt{prsim}, or the rest of the Yale ecosystem.  This is
+      a real cost, mitigated by the fact that those tools target
+      simulation and low-level synthesis, not proof, and our
+      primary deliverable is proof.
+\item \textbf{Zero friction with Intel's current CAST flow.}  A
+      project that wants to use the decomposition framework has to
+      accept Lean as a primary artifact.  This is a cultural ask
+      and will require executive buy-in.
+\end{itemize}
+
+\paragraph{What we preserve.}
+
+\begin{itemize}
+\item \textbf{Access to MiniMIPS and other Fulcrum-era designs}
+      via the reader.
+\item \textbf{Zero-TCB verification.}  The Lean kernel is the only
+      trusted component.  \texttt{lake build} with no
+      \texttt{sorry} is the complete external-verifiability story.
+\item \textbf{Expressive refinement proofs.}  Full composition,
+      custom lemmas, generic theorems, and DAG structure are all
+      first-class.
+\item \textbf{A simple story for new contributors.}  ``Everything
+      is Lean'' is a cleaner onboarding narrative than ``CAST plus
+      ACT plus a translation layer plus Lean.''
+\end{itemize}
+
+\subsection{Contingency}
+
+If Lean-native turns out to be a wrong choice in practice---the
+most likely failure mode is that designers refuse to adopt the
+macro-based surface, or that the AST becomes unmanageably
+complicated for advanced features like structured types---there
+are two fallback positions:
+
+\begin{enumerate}
+\item \textbf{Fall back to ACT as the surface, keep Lean as the
+      proof language, invest in translation validation.}  This
+      means writing an ACT-to-Lean translator and, for the edges
+      of the transformation DAG that we care about, proving the
+      translator correct on a case-by-case basis.  This is
+      substantially more work than the hybrid, but it preserves
+      the external-verifiability guarantee at the cost of an
+      additional trusted component (the translator).
+\item \textbf{Fall back to CAST with a sidecar Lean DAG.}  In this
+      scenario, programs live in \texttt{.cast} files and the
+      transformation DAG lives in a separate Lean project that
+      refers to them by name.  This is the decomposition plan's
+      original tentative recommendation.  It is the weakest of
+      the three positions because the coupling between CAST names
+      and Lean terms is convention-based and not mechanically
+      checked.
+\end{enumerate}
+
+We think both fallbacks are survivable but neither is preferable
+to the primary recommendation.
+
+%======================================================================
+\section{Migration path}
+\label{sec:migration}
+%======================================================================
+
+Assuming the recommendation is adopted, the first steps are:
+
+\begin{enumerate}
+\item \textbf{Define the Lean AST in full} (\texttt{FulcrumCSP.Syntax}).
+      Target: every Fulcrum CSP construct in the reference manual.
+      Dependencies: none.  Scope: 1--2 weeks.
+\item \textbf{Define the small-step semantics and the forward
+      simulation relation} (\texttt{FulcrumCSP.Semantics},
+      \texttt{FulcrumCSP.Simulation}).  Dependencies: the AST.
+      Scope: 4--6 weeks.  This is the work already scheduled as
+      Phase~1 of the decomposition plan.
+\item \textbf{Prototype the \texttt{\{|chp| \ldots |\}} surface
+      macro} for a core CHP subset (send, recv, seq, par, loop,
+      sel, simple expressions).  This is the usability test:
+      either the macro makes Lean-native tolerable or it does
+      not, and we need to know early.  Dependencies: the AST.
+      Scope: 2--3 weeks.
+\item \textbf{Write the two-stage pipeline} of
+      \S\ref{sec:cast}--\ref{sec:lean} in the resulting Lean-native
+      form, with a complete projection proof.  This is the first
+      end-to-end demonstration of the toolchain on a non-trivial
+      example.  Dependencies: items 1--3.  Scope: 1 week.
+\item \textbf{Write the CAST reader} as a separate tool.  Scope of
+      the reader: accept a useful subset of CAST (module, define,
+      metaparameters, port lists, csp blocks, subcells blocks,
+      \verb!<i:...>! loops, \verb!<:! structural refinements); emit
+      Lean AST terms.  Non-goals: prs blocks, verilog blocks, java
+      blocks, full expression machinery, or arbitrary CAST
+      programs.  The reader is advisory.  Dependencies: items 1
+      and 2.  Scope: 3--4 weeks.
+\item \textbf{Port MiniMIPS} by running the reader and hand-editing
+      the result.  Scope: 2--4 weeks, mostly for the hand-editing.
+\item \textbf{Begin the first real proofs} (Phase~2 of the
+      decomposition plan).
+\end{enumerate}
+
+Total time from recommendation to first real proof work:
+approximately 3--5 months, with items~1 and~2 on the critical path
+and items 3--6 running in parallel where possible.  This is
+compatible with the decomposition plan's milestone schedule
+(\S9 of \cite{decomp}).
+
+%======================================================================
+\section{Limitations of this study}
+\label{sec:limitations}
+%======================================================================
+
+This is a paper study, not a prototyping effort, and it has
+limitations the reader should be aware of before acting on the
+recommendation.
+
+\paragraph{We did not build any of the candidates.}
+Nothing in this document has been tried on the MiniMIPS or any
+other real design.  The assessments of usability (C8) and of the
+difficulty of building the Lean-native surface macro (\S6.2) are
+judgements, not measurements.  A three-person-week prototyping
+exercise with the Lean-native approach is a reasonable follow-up
+to the recommendation---if the macro turns out to be much harder
+than estimated, the case for the hybrid weakens.
+
+\paragraph{We could not obtain Brinch Hansen's original Joyce
+papers in full.}
+The 1987 and 1989 Joyce papers are behind Wiley's paywall, and the
+one open-access paper we could retrieve (the 1989 multiprocessor
+implementation) is the least relevant of the three for our
+purposes (it is about run-time implementation, not language
+design).  The Joyce material in this document is drawn from
+secondary sources (Wikipedia, the Brinch Hansen papers archive at
+\texttt{brinch-hansen.net}, and
+\texttt{pascal.hansotten.com})~\cite{joycewiki}, plus
+recollection of the original paper.  A reader with access to the
+original papers should independently verify the Joyce section's
+claims.
+
+\paragraph{ACT documentation is thinner than we would like.}
+The ACT dokuwiki at \texttt{avlsi.csl.yale.edu/act/} is the
+authoritative reference, but it has gaps (some \texttt{language:}
+pages return ``topic does not exist yet'') and the ACT language
+does not have a formal semantics document in the style of the
+Fulcrum CSP reference manual.  Several claims in
+\S\ref{sec:act}---especially about \texttt{<:} and \texttt{refine}
+semantics---are based on the documentation pages that do exist
+plus reading of example code in the asyncvlsi GitHub
+organisation~\cite{actrepo}.  A deeper study would benefit from
+running the ACT tool chain on real examples, which we did not do.
+
+\paragraph{The Lean-native macro is sketched, not designed.}
+The \verb!{| chp| ... |}! macro is real Lean~4 metaprogramming
+technology---see the \emph{Metaprogramming in
+Lean 4}~\cite{leanmeta} book for working examples of comparable
+DSL elaborators---but we have not written the specific macro for
+Fulcrum CSP.  Our ``roughly 200 lines'' estimate is based on the
+IMP language example in that book (approximately 100 lines for a
+substantially simpler language), scaled up for Fulcrum CSP's extra
+constructs.  A prototyping pass would produce a concrete estimate
+and may well reveal difficulties (variable binding, sized
+integers, nested selection) that we have not anticipated.
+
+\paragraph{We have not talked to the ACT community.}
+Adopting ACT would likely mean some level of engagement with
+Manohar's group, and the viability of an upstream
+\texttt{transform} construct depends on that group's willingness
+to accept it.  We have made assumptions about how that
+conversation would go, without actually having it.
+
+\paragraph{We have not quantified the effort to verify
+transformations at scale.}
+The MiniMIPS requires 15--20 transformation steps in the plan's
+estimate.  The cost per step---in human hours, in lines of Lean,
+in Lean build time---depends on details we do not have.  The
+recommendation assumes that Lean-native is workable at that scale.
+It might not be, and we would discover this only after several
+real proofs are done.
+
+\paragraph{We did not investigate CompCert-style translation
+validation.}
+The plan's reference to CompCert's Clight was intended as a
+template for deep embedding.  We cite CompCert but do not describe
+its translation validation apparatus, which could in principle be
+applied to ACT-to-Lean or CAST-to-Lean translation to upgrade
+those fallbacks.  This is a real option we have punted on and a
+follow-up study could usefully revisit.
+
+%======================================================================
+\section{Revision: the contract database as integration layer}
+\label{sec:revision}
+%======================================================================
+
+The preceding sections evaluate four \emph{language-level} solutions
+to transformation tracking.  After the initial draft of this study
+was completed, a review of the contract database under development
+in the \texttt{sky2-git} project (\texttt{contract\_db/}) revealed
+that much of what criteria C3 and C4 ask for is already addressed
+--- not by a language, but by a relational database that tracks
+design relationships, evidence, and trust levels across multiple
+tools and representations.  This section revises the analysis in
+light of that discovery.
+
+\subsection{What the contract database already provides}
+
+The contract database is a PostgreSQL schema that models hardware
+verification arguments as a graph of entities and relationships.
+Its 15 relationship types (R1--R15) include:
+
+\begin{itemize}
+\item \textbf{R1 (instantiates)} --- structural composition,
+      forming a module-hierarchy DAG.
+\item \textbf{R5 (decomposes\_into)} --- property decomposition
+      within a module (the Martin synthesis hierarchy), forming a
+      property-decomposition DAG.
+\item \textbf{R6 (depends\_on)} --- cross-module logical
+      prerequisites, forming a dependency DAG.
+\item \textbf{R13 (equivalent)} --- equivalence claims between
+      different representations of the same property, \emph{with
+      an explicit trust level} (\texttt{verified},
+      \texttt{checked}, or \texttt{assumed}).
+\item \textbf{R14 (transforms)} --- tool-driven representation
+      chains (e.g., spec $\to$ RTL $\to$ gates), tracking tool
+      version, input/output commit hashes, and test pass/fail.
+\item \textbf{R15 (claims)} --- a tool asserts that a property
+      is preserved by a transformation, again with a trust level.
+\end{itemize}
+
+The database distinguishes \emph{formalization level} (0 = prose,
+1 = structured, 2 = type-checked, 3 = proved) from \emph{trust
+level} (assumed, checked, verified) on every property, form,
+equivalence claim, and tool claim.  It tracks evidence (tests,
+formal proofs, reviews) with attribution and staleness detection.
+It handles parameterized modules, cross-repository designs, and
+multi-abstraction representations.
+
+The database already models at least five parallel DAGs --- module
+hierarchy, property decomposition, dependency, traceability to
+external standards, and representation chain --- which is
+precisely the ``several DAGs'' that the decomposition plan
+requires.
+
+\subsection{Reframing the meta-language question}
+
+With the contract database in the picture, the meta-language
+question changes.  The original question was: ``in what language do
+we express the edges of the transformation DAG?''  The revised
+question is: ``in what language do we name the \emph{nodes}, given
+that the database already tracks the edges?''
+
+Under this framing, the meta-language does not need to carry proof
+edges as first-class constructs.  It needs to name programs
+unambiguously, so that the database can record relationships
+between them.  The edge data --- which program refines which, what
+Lean proof file witnesses the refinement, what trust level the
+evidence carries --- lives in the database, not in the language.
+
+This reframing affects the evaluation of each candidate as follows.
+
+\paragraph{CAST's weakness on C3/C4 is overstated.}
+The original evaluation gave CAST ``none'' on transformation
+tracking and composition because CAST has no construct for
+expressing ``program $P_2$ refines $P_1$ via transformation $T$.''
+But with the contract database, CAST does not \emph{need} such a
+construct.  CAST names the cells; the database records that cell
+\texttt{IMPL} refines cell \texttt{SPEC}, that the Lean proof is
+at a given path, and that the trust level is \texttt{verified} (or
+\texttt{checked}, or \texttt{assumed}).  The CAST \verb!<:!
+operator already provides the structural hook: it declares a
+refinement relationship in the design hierarchy, and the database
+can formalize that declaration into a tracked, trust-leveled edge.
+
+In practice, \verb!<:! was always \emph{intended} to assert a
+behavioral refinement; the tools just did not enforce the assertion
+mechanically.  The CAST \texttt{subtypes} block goes further: it
+propagates refinement into a cell's subcell structure, replacing
+parent subcells with child types that must satisfy the same
+interface.  These are not arbitrary structural markers; they
+reflect the designer's intent that the refining cell is a correct
+implementation of the refined cell.  The contract database is the
+right place to record whether that intent has been discharged, and
+at what trust level.
+
+\paragraph{The TCB argument needs gradation.}
+The original evaluation treated any non-Lean component in the
+trusted computing base as an unqualified weakness.  The contract
+database's trust model provides the missing gradation.  A
+CAST-to-Lean translator can be recorded in the database as a tool
+(entity E9) with a trust level: \texttt{assumed} if the translator
+has not been validated, \texttt{checked} if it has been tested on
+representative inputs, or \texttt{verified} if translation
+validation has been applied.  A translation at trust level
+\texttt{checked} is weaker than a Lean-kernel-verified proof, but
+it is not worthless --- and the database makes the weakness
+explicit and quantifiable, rather than binary.
+
+\paragraph{The ``sidecar Lean DAG'' fallback is stronger than
+stated.}
+The original evaluation dismissed the fallback of keeping programs
+in \texttt{.cast} files with a separate Lean project for proofs as
+``convention-based coupling.''  With the contract database, the
+coupling is not convention-based.  The database's \texttt{equivalent}
+table (R13) records that a CAST cell and a Lean term represent the
+same program, with an explicit trust level and commit hash.  The
+\texttt{transforms} table (R14) records that the translator
+produced the Lean term from the CAST cell.  The
+\texttt{claims} table (R15) records that the translator asserts
+the output is semantically equivalent to the input.  Staleness
+detection flags when the CAST source has changed but the Lean term
+has not been regenerated.  This is not convention; it is tracked,
+versioned, trust-leveled data management.
+
+\subsection{A fifth architecture: CAST + Lean + contract DB}
+
+The four candidates evaluated in this study are all
+language-level solutions.  The contract database suggests a fifth
+architecture that is not a language at all, but a separation of
+concerns:
+
+\begin{itemize}
+\item \textbf{CAST} (or the \texttt{.sys} format, or Lean-native
+      surface macros) names the \emph{nodes}: cells, processes,
+      programs at various stages of decomposition.
+\item \textbf{Lean} expresses the \emph{proofs}: forward-simulation
+      witnesses, custom lemmas, generic theorems.
+\item \textbf{The contract database} tracks the \emph{edges}:
+      which nodes relate to which, by what transformation, with
+      what evidence, at what trust level.
+\end{itemize}
+
+Under this architecture, the evaluation changes:
+
+\begin{center}
+\small
+\begin{tabular}{llc}
+\toprule
+ID & Criterion & CAST + Lean + DB \\
+\midrule
+C1 & CHP representation       & strong \\
+C2 & Parameterization          & strong \\
+C3 & Transformation tracking   & strong (DB) \\
+C4 & Composition               & moderate--strong (DB + Lean) \\
+C5 & Lean integration          & moderate (translator, trust-tracked) \\
+C6 & Tooling/ecosystem         & moderate \\
+C7 & Fit with existing designs & \textbf{strong} \\
+C8 & Learning curve            & moderate \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This architecture does not dominate the Lean-native
+recommendation on C5 --- Lean-native remains the only option with
+a zero-TCB verification story.  But it is competitive on every
+other criterion, and it is \emph{strictly stronger} on C7 (fit
+with existing designs).  The C5 gap is real but quantifiable: the
+contract database makes it explicit rather than all-or-nothing.
+
+\subsection{Revised recommendation}
+
+The original recommendation stands in its broad outline: Lean is
+the right medium for programs that proofs reason about, and CAST
+is the right medium for existing designs that need to be ingested.
+But the framing changes in two ways.
+
+First, the contract database is an essential component of the
+architecture, not a detail to be deferred.  The database is
+where transformation edges live, where trust levels are recorded,
+where evidence is tracked, and where the multiple DAGs of the
+decomposition plan are maintained.  The meta-language question
+is not ``which language carries the edges?'' but ``which language
+names the nodes, and does it name them in a way the database can
+track?''  Both CAST and Lean-native name nodes adequately; the
+database handles the rest.
+
+Secondly, the argument against CAST is narrower than the original
+study suggested.  CAST's weakness is not that it ``has no notion
+of program-to-program refinement'' --- it does, via \verb!<:! and
+\texttt{subtypes}, and the contract database can formalize those
+notions into tracked, trust-leveled edges.  CAST's weakness is
+that the CAST-to-Lean translation step adds a component to the
+trusted path whose trust level must be managed.  Whether this
+weakness is decisive depends on the project's tolerance for
+\texttt{checked} (as opposed to \texttt{verified}) trust on the
+translation step.  For a project whose central claim is
+machine-checked end-to-end correctness, \texttt{verified} trust is
+the target, and Lean-native avoids the translation step entirely.
+For a project that accepts \texttt{checked} trust on the ingestion
+step (with the option of upgrading to \texttt{verified} later via
+translation validation), the CAST + Lean + DB architecture is a
+legitimate alternative.
+
+The practical recommendation is therefore: \textbf{begin with
+Lean-native for new proofs} (this is where the strongest guarantee
+lives), \textbf{use the CAST reader to ingest existing designs}
+(populating initial nodes in the database), and \textbf{use the
+contract database to track every edge, every trust level, and
+every piece of evidence} across both representations.  The
+database is the single source of truth for what has been proved,
+what has been tested, and what has been assumed.  It replaces the
+study's earlier proposal of a language-level \texttt{transform}
+construct with a proper data-management layer that already exists,
+already handles multiple DAGs, and already distinguishes
+formalization from trust.
+
+%======================================================================
+\section{Conclusion}
+%======================================================================
+
+The decomposition plan asks for a meta-language for talking about
+CSP programs and their refinements.  Four candidates were
+evaluated: CAST (historical incumbent), ACT (open successor),
+Joyce-inspired (hypothetical new language), and Lean-native (deep
+embedding).  A subsequent review of the contract database under
+development in the sky2 project revealed that much of what the
+meta-language was asked to provide --- transformation tracking,
+composition of refinement arguments, trust management --- is
+better handled by a relational database than by a language
+construct.
+
+The revised recommendation is a three-component architecture:
+\textbf{Lean-native deep embedding} as the primary representation
+for programs that proofs reason about; \textbf{CAST} (via a reader)
+as the ingestion format for existing Fulcrum-era designs; and the
+\textbf{contract database} as the integration layer that tracks
+every edge, every trust level, and every piece of evidence across
+both representations.  Lean provides the strongest verification
+guarantee (zero-TCB, \texttt{lake build} with no \texttt{sorry}).
+CAST provides access to MiniMIPS and other legacy designs.  The
+database provides the data-management discipline that neither
+language was designed to carry.
+
+This recommendation departs from the decomposition plan's
+tentative lean toward CAST, but the departure is narrower than the
+original draft of this study suggested.  CAST's \verb!<:! operator
+and \texttt{subtypes} block already carry the \emph{intent} of
+behavioral refinement; what they lack is mechanical enforcement.
+The contract database supplies the enforcement layer: it records
+the refinement claim, tracks the evidence, and reports the trust
+level.  The remaining question is whether to write new programs in
+CAST and translate them to Lean (accepting a \texttt{checked}
+trust level on the translator) or to write them directly in Lean
+(avoiding the translator entirely).  For proofs, we recommend
+Lean-native.  For structure and legacy integration, we recommend
+CAST.  The database unifies both.
+
+The plan's action item --- ``produce a comparative study'' --- has
+been discharged.  The follow-on work is: (1)~a prototyping pass on
+the Lean-native surface macro and the CAST reader, and (2)~an
+integration pass connecting the decomposition plan's artifact DAG
+to the contract database schema (specifically, mapping CAST cells
+and Lean \texttt{Proc} terms to database modules, and mapping
+refinement proofs to database edges with R14/R15 relationships).
+If both passes succeed, Phase~1 of the decomposition plan can
+begin on schedule.
+
+%======================================================================
+\section{Reading list by candidate}
+%======================================================================
+
+For a reader who wants to go deeper on any one candidate:
+
+\paragraph{CAST.}
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item Fulcrum CSP reference manual, \texttt{csp/doc/csp/csp.tex},
+      especially \S1.2.1 ``CAST: Caltech Asynchronous Tools'' and
+      the ANTLR grammar appendix.
+\item \texttt{csp/doc/csp/dist/CastTwo.g} (parser grammar) and
+      \texttt{CastTwoTree.g} (tree walker).
+\item The Java implementation at
+      \texttt{jtools/cad/java/src/com/avlsi/cast2/impl/} (v2) and
+      \texttt{.../cast/} (v1).  Start with \texttt{CastTwoUtil.java}
+      and \texttt{CastTwoParserCallback.java}; for a backend
+      reference, \texttt{cast2verilog/Cast2Verilog.java}.
+\item Example code: \texttt{csp/simplecsp/cast/} (41 files;
+      \texttt{first.cast}, \texttt{collatz.cast},
+      \texttt{demo.cast} are a good progression).
+\item \texttt{csp/mips/minimips.sys} for the \texttt{.sys}
+      simplified variant actually used with \texttt{cspc}.
+\end{itemize}
+
+\paragraph{ACT.}
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item Project home: \url{https://avlsi.csl.yale.edu/act/}.
+\item Language reference (dokuwiki):
+      \url{https://avlsi.csl.yale.edu/act/doku.php?id=language:start}.
+      The CHP sub-language page,
+      \texttt{language:langs:chp}, and the refinement page,
+      \texttt{language:langs:refine}, are the two most relevant.
+\item History page:
+      \url{https://avlsi.csl.yale.edu/act/doku.php?id=history:start}
+      (for the CAST-to-ACT lineage).
+\item Manohar, ``Toward a digital flow for asynchronous VLSI
+      systems,'' WOSET 2019, \url{https://csl.yale.edu/~rajit/ps/woset_overview2019.pdf}.
+\item Manohar, ``An Open-Source Design Flow for Asynchronous
+      Circuits,'' GOMACTech 2019,
+      \url{https://csl.yale.edu/~rajit/ps/gomactech2019.pdf}.
+\item GitHub: \url{https://github.com/asyncvlsi/act}, with
+      the \texttt{chp2prs}, \texttt{actsim}, and
+      \texttt{dflowmap} sibling repositories.
+\end{itemize}
+
+\paragraph{Joyce and SuperPascal.}
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item P.~Brinch Hansen, ``Joyce---A Programming Language for
+      Distributed Systems,'' \emph{Software: Practice and
+      Experience}, 17(1):29--50, 1987~\cite{joyce87}.
+\item P.~Brinch Hansen, ``The Joyce Language Report,''
+      \emph{Software: Practice and Experience}, 19(6):553--578,
+      1989~\cite{joycereport}.
+\item P.~Brinch Hansen, ``A Multiprocessor Implementation of
+      Joyce,'' \emph{Software: Practice and Experience},
+      19(6):579--592, 1989; open-access at
+      \url{http://brinch-hansen.net/papers/1989a.pdf}.
+\item Brinch Hansen papers archive: \url{http://brinch-hansen.net/}.
+\item Joyce distribution and notes:
+      \url{http://pascal.hansotten.com/per-brinch-hansen/joyce/}.
+\item Wikipedia: \url{https://en.wikipedia.org/wiki/Joyce_(programming_language)}
+      is a reasonable second-source summary.
+\item For SuperPascal (Joyce's successor), Brinch Hansen,
+      ``SuperPascal: A publication language for parallel scientific
+      computing,'' \emph{Concurrency: Practice and Experience},
+      6(5):461--483, 1994.
+\end{itemize}
+
+\paragraph{Lean 4 deep embedding.}
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item \emph{Metaprogramming in Lean 4},
+      \url{https://leanprover-community.github.io/lean4-metaprogramming-book/},
+      especially chapters on syntax, macros, and ``Embedding DSLs
+      by Elaboration.''
+\item L.~de Moura and S.~Ullrich, ``The Lean~4 Theorem Prover and
+      Programming Language,'' CADE-28, 2021.
+\item CompCert's Clight semantics (Coq, but the patterns transfer):
+      \url{https://compcert.org/doc/index.html}.
+\item Iris project (Coq/Lean, concurrent separation logic over a
+      deeply embedded language):
+      \url{https://iris-project.org/}.
+\end{itemize}
+
+\paragraph{Context and comparison.}
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item Occam-$\pi$ and KRoC: \url{http://www.cs.kent.ac.uk/research/groups/sys/kroc/}.
+\item CSP-M / FDR: \url{https://cocotec.io/fdr/}.
+\item Go concurrency primitives: Rob Pike, ``Concurrency is not
+      parallelism,'' 2012.
+\end{itemize}
+
+%======================================================================
+\begin{thebibliography}{99}
+%======================================================================
+
+\bibitem{decomp}
+M.~Nystr\"om and Claude (Anthropic).
+``Mechanically Verified CHP Decomposition: A Framework for
+Proved-Correct Circuit Design.''
+Intel \texttt{async-toolkit} repository, branch
+\texttt{csp-decomposition},
+\texttt{csp/doc/csp/decomposition-plan.tex}, April 2026.
+
+\bibitem{cspref}
+M.~Nystr\"om \emph{et al.}
+``Fulcrum CSP: Language Reference.''
+Intel \texttt{async-toolkit} repository,
+\texttt{csp/doc/csp/csp.tex}.
+
+\bibitem{acthist}
+The ACT VLSI design tools wiki, ``History,''
+\url{https://avlsi.csl.yale.edu/act/doku.php?id=history:start},
+accessed April 2026.
+
+\bibitem{actrepo}
+Yale Asynchronous VLSI and Architecture Group.
+\emph{ACT hardware description language and core tools.}
+\url{https://github.com/asyncvlsi/act}.
+
+\bibitem{actchp}
+The ACT VLSI design tools wiki, ``The CHP sub-language,''
+\url{https://avlsi.csl.yale.edu/act/doku.php?id=language:langs:chp},
+accessed April 2026.
+
+\bibitem{joyce87}
+P.~Brinch Hansen.
+``Joyce---A Programming Language for Distributed Systems.''
+\emph{Software: Practice and Experience}, 17(1):29--50, 1987.
+
+\bibitem{joycereport}
+P.~Brinch Hansen.
+``The Joyce Language Report.''
+\emph{Software: Practice and Experience}, 19(6):553--578, 1989.
+
+\bibitem{joycempi}
+P.~Brinch Hansen.
+``A Multiprocessor Implementation of Joyce.''
+\emph{Software: Practice and Experience}, 19(6):579--592, 1989.
+Open-access: \url{http://brinch-hansen.net/papers/1989a.pdf}.
+
+\bibitem{joycewiki}
+Wikipedia, ``Joyce (programming language),''
+\url{https://en.wikipedia.org/wiki/Joyce_(programming_language)}.
+
+\bibitem{leanemb}
+A.~Leroy.
+``Formal verification of a realistic compiler.''
+\emph{Communications of the ACM}, 52(7):107--115, 2009.
+(Deep-embedding context; technique transfers to Lean~4.)
+
+\bibitem{leanmeta}
+Lean~4 Community.
+\emph{Metaprogramming in Lean 4.}
+\url{https://leanprover-community.github.io/lean4-metaprogramming-book/},
+accessed April 2026.
+
+\bibitem{manohar98}
+R.~Manohar and A.~J.~Martin.
+``Slack Elasticity in Concurrent Computing.''
+In J.~Jeuring (ed.), \emph{MPC 1998}, LNCS 1422, pp.~272--285,
+Springer, 1998.
+
+\bibitem{papadantonakis02}
+K.~Papadantonakis.
+``Verification of Asynchronous Digital Systems.''
+PhD thesis, California Institute of Technology, 2002.
+
+\end{thebibliography}
+
+\end{document}

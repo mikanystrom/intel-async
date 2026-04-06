@@ -1,0 +1,1668 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{report}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage[greek,english]{babel}
+
+% Math and symbols
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{longtable}
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+
+% Code listings for syntax
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+}
+
+% For BNF-style syntax rules
+\usepackage{syntax}
+\setlength{\grammarparsep}{4pt}
+\setlength{\grammarindent}{8em}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, urlcolor=blue, citecolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{The CAST Meta-Language}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Section formatting
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+
+% Custom commands
+\newcommand{\keyword}[1]{\texttt{\textbf{#1}}}
+\newcommand{\type}[1]{\textit{#1}}
+\newcommand{\term}[1]{\textit{#1}}
+\newcommand{\nonterminal}[1]{\textit{#1}}
+
+% Title page
+\title{\textbf{The CAST Meta-Language\\ \large (Tentative Reference)}}
+\author{Edited by\\
+  Mika Nystr\"om}
+\date{DRAFT Version 0.1\\
+\today}
+
+\begin{document}
+
+\maketitle
+
+\vspace{1em}
+
+\noindent
+Copyright \copyright\ 2026 Mika Nystr\"om
+
+Licensed under the Apache License, Version 2.0 (the ``License'');
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+{\tt http://www.apache.org/licenses/LICENSE-2.0}
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an ``AS IS'' BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+implied.  See the License for the specific language governing
+permissions and limitations under the License.
+
+\bigskip\bigskip
+
+\noindent\textbf{Preface to the tentative edition.} This document is a
+first-pass reference manual for the CAST meta-language used with
+Fulcrum CSP.  Unlike its companion volume \emph{The Fulcrum CSP
+Language}, which had the benefit of direct experience implementing a
+compiler, this manual has been assembled from three sources: the
+ANTLR grammar of the CAST parser (\texttt{CastTwo.g} and
+\texttt{CastTwoTree.g}) as distributed in this source tree, a sample
+of CAST source files under \texttt{csp/simplecsp/cast/}, and
+portions of the Java reference implementation under
+\texttt{jtools/cad/java/src/com/avlsi/cast2/impl/}.  Claims that rest
+on observed behavior of the reference implementation, rather than on
+the text of a specification, carry the marker ``(observed)''.
+Sections that describe features present in the grammar but whose
+semantics the author could not verify from examples carry the marker
+``(tentative)''.  Revisions will follow once engineers with direct
+CAST experience have reviewed the text.
+
+\clearpage
+
+\tableofcontents
+
+\clearpage
+
+% ========================================
+% INTRODUCTION
+% ========================================
+
+\bigskip
+\chapter{Introduction}
+
+\bigskip
+\begin{center}
+\textit{CSP, like almost any CSP-based language, does not include\\
+facilities for process creation or the establishment of\\
+communication channels between processes.  In the Fulcrum system,\\
+these tasks are handled by an enclosing language environment\\
+called CAST (Caltech Asynchronous Tools).}
+
+---\emph{The Fulcrum CSP Language}, \S1.2.1
+\end{center}
+
+\section{History}
+CAST (Caltech Asynchronous Tools) began at Caltech in the 1990s as
+a companion language for the communicating-hardware-processes flow
+developed by Alain Martin and his students.  It was then brought to
+the Asynchronous Digital Design effort and reworked at Fulcrum
+Microsystems in the early 2000s; the resulting language---sometimes
+called ``CAST2'' or ``fast'' (for \emph{Fulcrum Asynchronous
+Synthesis Tools})---is the one described here.  After Intel acquired
+Fulcrum in 2011, CAST continued in use at Intel Labs.  The language
+has been used to describe the process structure of Fulcrum and Intel
+chips for over two decades.
+
+This document refers throughout to the ``CAST'' language, meaning
+the CAST2/fast variant.
+
+\section{Design Outline}
+
+CAST is a \emph{meta-language}: it does not itself describe the
+behavior of a hardware process.  It describes the structure of a
+\emph{design}---a network of processes connected by channels---within
+which each process is described in Fulcrum CSP.
+
+The central unit of a CAST design is the \emph{cell}.  A cell has
+formal parameters of two kinds: \emph{metaparameters}, which are
+compile-time constants; and \emph{port parameters}, which are the
+channels and nodes through which the cell communicates with its
+environment.  The body of a cell consists of blocks that describe the
+cell in different ways.  The body may contain, among other things:
+
+\begin{itemize}
+\item a \keyword{csp} block, containing the cell's CSP program text;
+\item a \keyword{subcells} block, describing the cell as a
+  hierarchical composition of other cells connected by channels;
+\item one or more \keyword{env} blocks, describing test environments
+  for the cell;
+\item a \keyword{prs} block, containing a low-level
+  production-rule-set description; and
+\item several further specialized block kinds for Verilog
+  co-simulation, Java co-simulation, netlist dumps, directives, and
+  so on.
+\end{itemize}
+
+A cell is either a \emph{leaf cell}, whose behavior is described by
+a CSP program inside a \keyword{csp} block; a \emph{hierarchical
+cell}, whose behavior is described by the composition of subcells
+inside a \keyword{subcells} block; or a \emph{refinement of another
+cell}, optionally together with subcells and production rules.  A
+single cell may contain more than one kind of body---a
+\keyword{csp} block and a \keyword{subcells} block together, for
+example, describe two models of the same cell and must agree.
+
+A CAST source file consists of a sequence of cell definitions,
+together with top-level constants, channel-type definitions, type
+aliases, imports, and loops or conditionals at file scope that
+generate further such entities.
+
+\section{Relationship to CSP}
+\label{sec:csp-relationship}
+
+CAST and CSP share a common expression language at the metaparameter
+level, and both are parsed by closely related ANTLR grammars
+distributed in \texttt{csp/doc/csp/dist/}.  The two languages are
+used together as follows:
+
+\begin{itemize}
+\item CAST describes the \emph{static process graph}: which cells
+  are instantiated, what metaparameter values they receive, and
+  which ports of which instances connect to which channels.
+
+\item CSP, written inside \keyword{csp} blocks within CAST cells,
+  describes the \emph{dynamic behavior} of each leaf process.  The
+  CSP text has access to the CAST metaparameters of its enclosing
+  cell as compile-time constants, and to the port parameters as
+  local ports.
+\end{itemize}
+
+From a CSP program's point of view, its enclosing CAST context has
+supplied the types and widths of the channels visible on each port,
+the values of any metaparameters referenced in the CSP code, and
+(for hierarchical cells) the guarantee that the static process graph
+has already been constructed and connected.
+
+\section{Overview}
+
+The next chapter gives the reference description of CAST: lexical
+matters first; then modules, imports, and cells; then the various
+kinds of block that can appear inside a cell; then top-level
+declarations; and finally the expression language used for
+metaparameters.  Chapter~\ref{chap:examples} works through seven
+representative examples.  An appendix gives the ANTLR grammar that
+defines the surface syntax.
+
+\subsection{Note on syntax}
+
+As with the companion CSP manual, this report uses the
+machine-readable syntax accepted by the parser rather than any
+``publication'' syntax.  Assignment is written \verb!=! (not $:=$),
+equality is written \verb!==! (not $=$), and so on.
+
+One conspicuous CAST convention deserves mention in advance: string
+literals inside CAST are written with \emph{single} quotes, not
+double quotes.  For example, \verb!'first.cast'! is a string literal
+used to name a file.  Double-quoted strings in example CAST files
+appear inside \keyword{csp} blocks and belong to the CSP language,
+not CAST itself.
+
+\section{Features}
+
+Three features of CAST deserve preliminary mention.
+
+\subsubsection{Metaparameters and static elaboration}
+
+Every cell can be parameterized by a set of compile-time
+\emph{metaparameters}: integers, booleans, floats, or homogeneous
+anonymous arrays thereof.  These parameters appear in the first
+parenthesized list of the cell header, as in
+\begin{Verbatim}[samepage=true]
+   define WORKER(int NWORKERS, UPDATEINTERVAL)
+                (bd(W) -STRT; bd(STATUSW) +STATUS) <+ common
+   { ... }
+\end{Verbatim}
+Here \verb!NWORKERS! and \verb!UPDATEINTERVAL! are metaparameters,
+and \verb!STRT! and \verb!STATUS! are port parameters.
+Metaparameters are resolved at CAST elaboration time; they have no
+runtime representation in the generated process graph.  Expressions
+occurring in metaparameter contexts may use the arithmetic,
+relational, and logical operators of CAST.  Arbitrary dependencies
+are permitted, so that the width of one channel can be a function of
+several other metaparameters, as in \verb!bd(STATUSW)! above, where
+\verb!STATUSW! is itself a top-level constant computed from other
+constants.
+
+\subsubsection{Port parameters and directions}
+
+CAST port parameters carry explicit direction annotations: a
+\verb!+! prefix marks an output port, a \verb!-! prefix marks an
+input, and \verb!+-! (or \verb!-+!) marks a bidirectional port.
+Omitting the direction on a port parameter is a syntax error.
+Directions on metaparameters, by contrast, are forbidden, and the
+parser diagnoses them.
+
+\subsubsection{Inheritance and refinement}
+
+CAST has two distinct facilities for relating cells.  The first,
+written with \verb!<+!, is \emph{attribute inheritance}: a cell may
+inherit the top-level CSP declarations (constants, functions,
+structure types, and so on) of one or more designated
+\emph{attributes cells}.  The second, written with \verb!<:!, is
+\emph{refinement}: a cell may be declared to refine another cell,
+identifying the refining cell as an implementation or specialization
+of its target.  Attribute inheritance serves to share CSP
+boilerplate across cells; refinement is a first-class relationship
+in the design hierarchy, tracked by the tools, and cannot target an
+attributes cell.  See sections~\ref{sec:inheritance}
+and~\ref{sec:refinement}.
+
+\subsubsection{Environment cells}
+
+A CAST cell may contain one or more \keyword{env} blocks, each of
+which names a test environment in which the cell can run.  An
+environment is itself a small cell body that exercises the ports of
+the cell under test.  Several named environments may appear inside a
+single \keyword{env} block, and the choice between them is made at
+the tool level.  See section~\ref{sec:env}.
+
+\subsubsection{Parameterized hierarchical composition}
+
+The \keyword{subcells} block uses declaration-style syntax for
+instantiating subcells, and includes a compact loop syntax
+(\verb!<i:N: ...>!) for iterated instantiation.  A single
+\keyword{subcells} block often instantiates a large ring or
+pipeline of identical processes in a few lines.  See
+section~\ref{sec:subcells}.
+
+\section{Scope and limitations of this manual}
+
+This document aims for accuracy on the surface syntax and on the
+overall discipline of blocks, cells, inheritance, and refinement:
+those are the aspects of CAST whose behavior is most directly
+visible in the grammar and in the examples in this source tree.
+Several further aspects of CAST are described only briefly here and
+are flagged as ``tentative'' where they appear.  The tentative
+sections are:
+
+\begin{itemize}
+\item the \keyword{prs} (production-rule-set) block, whose body is
+  consumed by a separate parser not examined for this manual;
+
+\item the \keyword{java}, \keyword{verilog}, and \keyword{netlist}
+  blocks, which connect CAST designs to co-simulation and
+  back-end-dump infrastructure not exercised in the examples found
+  in this tree;
+
+\item the \keyword{directives} block and \keyword{subtypes} block,
+  which are passed through to specialized parsers;
+
+\item the interaction between refinement and \keyword{subcells}
+  blocks, in particular the rules that govern which subcells of the
+  refined parent are available in the refining child.
+\end{itemize}
+
+The author invites readers with direct CAST experience to correct,
+expand, and override these sections.
+
+\section{Acknowledgments}
+
+This document was assembled by Mika Nystr\"om in 2026 from the
+grammar files and examples distributed with the Intel Labs
+async-toolkit.  Any errors are the editor's.  The CAST language and
+its Java reference implementation are the work of many hands, among
+them Jesse Rosenstock (author of the ANTLR grammar), the Fulcrum
+software team, and the asynchronous-VLSI community at Caltech.
+
+\chapter{Language Definition}
+% ========================================
+% DEFINITIONS
+% ========================================
+\section{Definitions}
+\label{sec:cast-definitions}
+
+A \emph{CAST program} is a set of CAST source files, called
+\emph{modules}, that together describe a collection of hardware
+\emph{designs}.  A CAST source file declares exactly one module, by
+name, and may import names from other modules.
+
+The unit of description in CAST is the \emph{cell}.  A cell has a
+name, optional formal parameters, and a body composed of one or
+more \emph{blocks}.  A cell may inherit from an \emph{attributes
+cell}, may refine another cell, or both.
+
+An \emph{identifier} in CAST is a name given to a cell, to a formal
+parameter, to a top-level constant, to a channel type, to a type
+alias, to a local variable within an elaboration-time loop, to an
+instance of a subcell, and so on.  The region of the program over
+which a declaration is visible is called the \emph{scope} of the
+declaration.  Declaring an identifier so that it is visible more
+than once in the same scope is, unless otherwise specified, a
+static error.
+
+A \emph{static error} is an error that the implementation must
+detect before elaboration has completed.  Because CAST has no
+runtime behavior of its own---its purpose is to construct a static
+process graph---most errors in a well-formed CAST program are static
+errors.  The exceptions are checked during elaboration (for example,
+a metaparameter taking a value outside its expected range for
+downstream use) and are reported as elaboration errors.
+
+\section{Lexical structure}
+
+\subsection{Character set}
+
+CAST source is read as 8-bit text.  The lexer is case-sensitive in
+both identifiers and keywords.
+
+\subsection{Whitespace and comments}
+
+Space, tab, form-feed, carriage-return, and newline are whitespace
+and separate tokens but are otherwise ignored.  CAST has two comment
+forms, both lexically identical to the comments of CSP:
+
+\begin{Verbatim}[samepage=true]
+   /* a block comment, which may span lines */
+   // a line comment, extending to the end of the line
+\end{Verbatim}
+Block comments do not nest.
+
+\subsection{Identifiers}
+
+An ordinary identifier is a letter or underscore followed by a
+sequence of letters, digits, and underscores.  Letters are the
+ASCII letters \verb!a!--\verb!z! and \verb!A!--\verb!Z!.  The
+single underscore, \verb!_!, is itself a valid identifier and
+carries a special ``don't-care'' meaning in the contexts described
+in section~\ref{sec:underscore}.
+
+CAST also accepts \emph{escaped identifiers}, enclosed in double
+quotes, whose contents may be any sequence of letters, digits,
+underscores, and the character \verb!!!.  The contents without the
+surrounding quotes form the identifier.  This form accommodates
+names imported from other tools.
+
+\subsection{Reserved words}
+
+The following identifiers are reserved and may not serve as ordinary
+identifiers:
+\begin{Verbatim}[samepage=true]
+   after       after_ps    alias       assert      attributes
+   bool        Channel     csp         defalias    defchan
+   define      directives  env         exclcc      exclhi
+   excllo      false       flatten     float       fragment
+   import      inline      inputchannel            int
+   internalchannel         isochronic  java        javaclass
+   metastab    module      netlist     nocc        node
+   outputchannel           prs         subcells    subtypes
+   timed       true        unstab      verilog
+\end{Verbatim}
+
+\subsection{Numeric and string literals}
+
+An integer literal is written in decimal (a sequence of decimal
+digits) or in hexadecimal (\verb!0x! followed by hexadecimal
+digits).  A real literal is written in the usual form, with an
+embedded \verb!.! and an optional exponent \verb!e!$\pm$$d$.
+
+A string literal is written inside \emph{single} quotes:
+\begin{Verbatim}[samepage=true]
+   'this is a CAST string literal'
+\end{Verbatim}
+String literals have no defined escape syntax inside CAST itself;
+they carry file names and other tool arguments through to back
+ends.  String literals that appear inside CSP source embedded in a
+\keyword{csp} block are lexed by the CSP lexer and follow its
+conventions (double quotes).
+
+A CAST expression may also contain a quoted literal in single
+quotes in a context where an integer is expected; the literal is
+then interpreted as the bit-ASCII encoding of its contents, a
+compact way to write integer constants for short ASCII strings.
+(observed)
+
+\subsection{Operators and punctuation}
+
+CAST uses the following single- and multi-character tokens, most
+of which also appear in the CSP expression language:
+\begin{Verbatim}[samepage=true]
+   ->  **  +   -   *   /   %   &   |   ^   ~   ,   ;   :   =
+   ==  !=  <   <=  >=  >   (   )   {   }   [   ]   .   ..  #
+   #>  =>  <&  <|  <,
+\end{Verbatim}
+
+\section{Modules and imports}
+
+A CAST source file begins with a \keyword{module} declaration that
+names the module, followed by zero or more \keyword{import}
+declarations, followed by zero or more file-level body statements:
+
+\begin{Verbatim}[samepage=true]
+   module myModule;
+
+   import lib.bd.6T.ecc.ecc_constants;
+   import lib.bd.6T.ecc.ecc;
+
+   // ... file-level body statements follow ...
+\end{Verbatim}
+The module name may be a single identifier or a dotted identifier
+such as \verb!lib.examples.pipeline!.  An import declaration
+introduces either a single cell (named by a dotted path ending in
+an identifier) or all cells from a module (named by a dotted path
+ending in \verb!.*!).
+
+A CAST source file whose contents do not begin with a module
+declaration is accepted by the parser but draws a warning; the
+file-level body is then treated as belonging to an anonymous
+module.  (observed)
+
+Metaparameter values may appear inside a dotted import path to
+select a particular specialization of a parameterized module; the
+grammar permits forms such as \verb!lib.myblk(32).somecell!.
+
+\section{Cells}
+
+A cell is introduced by the keyword \keyword{define} followed by
+an identifier---the cell's name---and an optional header that
+describes the cell's formal parameters and its inheritance and
+refinement relationships, ending with a curly-brace-delimited body
+of blocks.  The general form of a cell definition is:
+
+\begin{Verbatim}[samepage=true]
+   define Name
+         ( metaParams )
+         ( portParams )
+         ( impliedPortParams )
+         inheritanceAndRefinement
+   {
+      block_0
+      block_1
+      ...
+   }
+\end{Verbatim}
+Each of the three parameter lists is optional, as is the
+inheritance-and-refinement clause.  The keyword \keyword{attributes}
+may replace the inheritance-and-refinement clause, declaring the
+cell to be an attributes cell (see section~\ref{sec:attributes}).
+
+\subsection{Metaparameters}
+
+Metaparameters are the first parenthesized list in a cell header.
+Each metaparameter declaration gives a type, a name, an optional
+default value, and (for array metaparameters) an optional shape.
+The admissible metaparameter types are \verb!int!, \verb!bool!,
+\verb!float!, and homogeneous arrays thereof.  A single type may
+name several parameters by comma separation, as in
+\verb!int NWORKERS, UPDATEINTERVAL!, which declares two integer
+metaparameters.
+
+Metaparameters may not carry a port-direction prefix (\verb!+! or
+\verb!-!).  The parser reports a direction prefix on a metaparameter
+as a syntax error.
+
+When a cell is instantiated elsewhere, metaparameters are bound
+positionally:
+\begin{Verbatim}[samepage=true]
+   WORKER(NWORKERS, UPDATEINTERVAL) w[i](STRT[i], WSTATUS[i]);
+\end{Verbatim}
+Here \verb!WORKER!'s two metaparameters are supplied by the first
+pair of parentheses, and its two port parameters are supplied by
+the second.
+
+\subsection{Port parameters}
+\label{sec:ports}
+
+Port parameters are the second parenthesized list in a cell header.
+Each port-parameter declaration gives a channel type, a direction,
+a name, and (for port arrays) an optional array shape.  A port
+direction is one of:
+
+\begin{itemize}
+\item \verb!+! for an output port;
+\item \verb!-! for an input port;
+\item \verb!+-! or \verb!-+! for a bidirectional (inout) port.
+\end{itemize}
+
+A direction prefix on a port parameter is mandatory; the parser
+emits a diagnostic when it is missing.  Examples:
+
+\begin{Verbatim}[samepage=true]
+   define PROC(bool DOSTART)(bd(WIDTH) -L, +R) { ... }
+   define WORKER(int NWORKERS, UPDATEINTERVAL)
+                (bd(W) -STRT; bd(STATUSW) +STATUS) { ... }
+   define SMERGE()(bd(STATUSW) -L[0..1], +R) { ... }
+\end{Verbatim}
+The port type \verb!bd(WIDTH)! is a channel type from the CAST
+standard library; see section~\ref{sec:channel-types} for the
+general form of channel types.  A port type may be any cell
+(typically a channel-type cell declared with \keyword{defchan}; see
+section~\ref{sec:defchan}) with any number of metaparameter
+arguments.
+
+\subsection{Implied port parameters}
+\label{sec:implied}
+
+A third parenthesized list, following the port-parameter list,
+declares \emph{implied ports}.  Implied ports are node ports that
+the cell exposes but that the containing design connects by
+convention rather than by explicit wiring at every instantiation
+site.  Their usual purpose is to carry design-wide signals---a
+clock, a reset, a power-domain select, a test-mode flag---into a
+cell from a surrounding environment, without requiring every call
+site to pass them.  None of the examples under
+\texttt{csp/simplecsp/cast/} in this source tree exercises the
+feature; the description below is derived from the grammar
+(\texttt{CastTwo.g}) and the tree parser (\texttt{CastTwoTree.g}).
+
+\subsubsection{Restriction to node ports}
+
+Implied ports must be of type \verb!node!.  Declaring an implied
+port with a channel type is a static error, reported by the tree
+parser as \emph{``implied ports must be nodes''}.  The underlying
+reason is that implied ports participate in a default-binding
+mechanism (see below) that is defined only for nodes.
+
+\subsubsection{Declaration syntax}
+
+An implied-port declaration has the same shape as an ordinary
+port-parameter declaration---direction prefix, type, name, and
+(optionally) an array selector---followed by an optional
+\verb!: parentNodeName! suffix:
+\begin{Verbatim}[samepage=true]
+   define C( metas )
+           ( +p : T, -q : T )          // ordinary port parameters
+           ( +clk : node : CLK,        // implied ports:
+             +rst : node : RESET )     // direction, type, name, parent
+   { ... }
+\end{Verbatim}
+The \verb!: CLK! and \verb!: RESET! suffixes name nodes in the
+cell's refinement parent that the implied ports are bound to by
+default.  When the suffix is omitted, the name of the implied port
+itself is used as the parent-node name.  (observed; the assignment
+happens in \texttt{portParam} in \texttt{CastTwoTree.g}.)
+
+\subsubsection{Binding at instantiation sites}
+
+At an instantiation site, the argument list of a cell with implied
+ports may take either of two forms.  The first gives only the
+ordinary port arguments and leaves the implied ports to be bound
+by default:
+\begin{Verbatim}[samepage=true]
+   C c ( actual_p, actual_q );
+\end{Verbatim}
+The tree parser then calls \texttt{assignDefaultsToImpliedPorts}
+on the new instance, which resolves each implied port to the
+corresponding node of the refinement parent---either the node named
+by the \verb!: parentNodeName! suffix in the declaration, or (if
+the suffix was omitted) a node of the same name as the implied
+port.
+
+The second form gives the ordinary port arguments in the first
+parenthesized tuple and the implied port arguments in a second
+parenthesized tuple:
+\begin{Verbatim}[samepage=true]
+   C c ( actual_p, actual_q ) ( my_clk, my_rst );
+\end{Verbatim}
+This form overrides the default binding for all implied ports of
+the cell.  (The grammar rule \verb!variableInitializer! in
+\texttt{CastTwo.g} admits two optional parenthesized lists in
+sequence, and the tree parser interprets the second as the implied
+ports.)
+
+\subsubsection{Propagation through refinement}
+
+Implied ports interact with refinement in a specific way.  When a
+cell \verb!Child <: Parent! refines \verb!Parent!:
+
+\begin{itemize}
+\item If \verb!Child! does not declare its own implied-port list,
+  it inherits \verb!Parent!'s list verbatim.  (The tree parser
+  calls this the ``adopt from parent'' case.)
+
+\item If \verb!Child! declares an implied-port list, that list
+  must be identical to \verb!Parent!'s, structurally, unless
+  \verb!Parent!'s list is empty.  Any disagreement is a static
+  error, reported as \emph{``implied port parameter lists
+  differ''}.
+\end{itemize}
+
+The motivation is that refinement is a ``same interface, different
+realization'' relationship: a refining cell may not quietly add or
+remove implied ports, because doing so would change the cell's
+obligations to its environment.  A child that wants different
+implied ports must stand apart from the refinement hierarchy.
+
+\subsubsection{Exclusivity with \emph{env extra ports}}
+
+A cell may declare either an implied-port list or an
+\emph{env-extra-port} list in the third parenthesized position,
+but not both.  The tree parser contains an assertion to this
+effect: the two features share the same slot in the cell header
+and serve different purposes, with env-extra ports belonging
+specifically to environment cells (see section~\ref{sec:env}).
+This manual does not describe env-extra ports in detail.
+
+\subsubsection{Summary}
+
+In short, implied ports give a cell a group of node-typed
+parameters whose default connections are determined by the
+surrounding refinement hierarchy.  They let a designer thread a
+small number of design-wide nodes through many cells without
+mentioning them at every instantiation, while preserving the
+option to override the default bindings at specific sites.
+Because the refinement-based propagation rules and the
+default-binding mechanism are implemented entirely in the tree
+parser and not documented outside the source, the account above
+should be treated as authoritative only up to the accuracy with
+which the author has read \texttt{CastTwoTree.g}; idiomatic usage
+and best-practice conventions await review by someone with
+first-hand CAST experience.
+
+\subsection{Attribute inheritance with ``\texttt{<+}''}
+\label{sec:inheritance}
+
+A cell header may include a clause \verb!<+ Attr1 Attr2 ...!, which
+declares that the cell inherits the top-level CSP declarations of
+each attributes cell \verb!Attr!$_i$ in turn.  The effect is that
+the structure types, functions, top-level constants, and other
+file-scope CSP declarations written inside the \keyword{csp} block
+of the attributes cell become visible in the \keyword{csp} block
+of the inheriting cell, without duplication.  A cell may inherit
+from several attributes cells.
+
+Only a cell declared with the \keyword{attributes} keyword may
+appear on the right-hand side of \verb!<+!; inheriting from a
+non-attributes cell is a static error.  (observed in
+\texttt{CastTwoTree.g}.)
+
+Attribute inheritance is a \emph{splicing} relation: the inherited
+declarations enter the cell's local scope as if written there.
+They create no structural relationship between the inheriting cell
+and the attributes cell in the design hierarchy.
+
+A typical idiom:
+\begin{Verbatim}[samepage=true]
+   define common attributes {
+     csp {
+       structure status = ( bool tok; sint(W) id; int(128) ops; );
+       function fmtStatus(status -s) : string = ( ... );
+     }
+   }
+
+   define WORKER(int N, U)(bd(W) -STRT; bd(SW) +STATUS) <+ common
+   { csp { /* can use `status' and `fmtStatus' here */ } }
+
+   define MANAGER(int N)(bd(W) +STRT; bd(SW) -STATUS) <+ common
+   { csp { /* same declarations available here */ } }
+\end{Verbatim}
+
+\subsection{Refinement with ``\texttt{<:}''}
+\label{sec:refinement}
+
+A cell header may include a clause \verb!<: Parent!, which declares
+that the cell \emph{refines} its parent.  Refinement creates a
+formal relationship in the design hierarchy: the refining cell is
+understood as an implementation, specialization, or more-detailed
+model of the parent cell, and CAST tools propagate this
+relationship through the generated design database.
+
+Refinement is structurally constrained in two ways:
+\begin{itemize}
+\item A cell may not refine an attributes cell.  The clause
+  \verb!<: C! where \verb!C! is an attributes cell is a static
+  error, reported as \emph{``can't $<$: an attributes cell''} by
+  the reference implementation.
+\item A channel-type cell (declared with \keyword{defchan}) may
+  refine only another channel-type cell.
+\end{itemize}
+
+A parent cell named in a refinement clause may itself take
+metaparameters, which are passed positionally:
+\begin{Verbatim}[samepage=true]
+   define P1(int W1) <: P0(2 * W1) { csp { ... } }
+\end{Verbatim}
+An empty body is permitted, giving a compact way to declare a
+refining specialization:
+\begin{Verbatim}[samepage=true]
+   define PROC0 <: PROC(true)  { }
+   define PROCi <: PROC(false) { }
+\end{Verbatim}
+These declare \verb!PROC0! and \verb!PROCi! as refinements of
+\verb!PROC(true)! and \verb!PROC(false)!.
+
+The precise semantics of refinement---in particular the rules that
+govern the visibility of functions, structure types, and subcells
+declared in the parent from within the refining cell---is
+implemented by the reference tools but is not fully described
+here.  The examples in this source tree suggest that declarations
+in a parent cell's \keyword{csp} block and \keyword{subcells} block
+are visible to the refiner, but the author has not formally
+verified this.  The present section should be treated as
+tentative.
+
+\subsection{Attributes cells}
+\label{sec:attributes}
+
+A cell declared with the keyword \keyword{attributes} in place of
+an inheritance-and-refinement clause is an \emph{attributes cell}.
+Attributes cells have no independent existence in the design
+hierarchy; they serve exclusively as the right-hand side of a
+\verb!<+! (attribute inheritance) clause.
+
+\begin{Verbatim}[samepage=true]
+   define common attributes {
+     csp {
+       /* top-level CSP declarations to be inherited */
+     }
+   }
+\end{Verbatim}
+Attempting to refine an attributes cell, or to instantiate one as
+a subcell, is a static error.
+
+\section{Blocks}
+
+The body of a cell consists of a sequence of \emph{blocks}.  Each
+block has a keyword tag that determines its kind.  The block kinds
+are:
+
+\begin{itemize}
+\item \keyword{csp}---a CSP program describing the cell's behavior
+  (section~\ref{sec:csp-block});
+\item \keyword{subcells}---a hierarchical composition of subcells
+  connected by channels (section~\ref{sec:subcells});
+\item \keyword{env}---one or more named test environments for the
+  cell (section~\ref{sec:env});
+\item \keyword{prs}---a production-rule set
+  (section~\ref{sec:prs});
+\item \keyword{subtypes}---a block used in refinement to specify
+  how subcells of the refined cell are themselves refined
+  (section~\ref{sec:subtypes});
+\item \keyword{alias}---a block declaring connectivity aliases
+  (section~\ref{sec:alias});
+\item \keyword{assert}---a block of assertions over the cell's
+  ports and internal connectivity (section~\ref{sec:assert});
+\item \keyword{directives}---tool directives
+  (section~\ref{sec:directives});
+\item \keyword{netlist}---a CDL-style flat netlist
+  (section~\ref{sec:netlist});
+\item \keyword{java}---a co-simulation block for the Java
+  simulator (section~\ref{sec:java}); and
+\item \keyword{verilog}---a co-simulation block for Verilog
+  (section~\ref{sec:verilog}).
+\end{itemize}
+
+The order in which blocks appear within a cell is not significant,
+apart from a few interactions between \keyword{prs} and
+\keyword{subcells} that the tree parser handles and that this
+manual does not describe.
+
+\subsection{The \texttt{csp} block}
+\label{sec:csp-block}
+
+A \keyword{csp} block contains a Fulcrum CSP program.  It is
+introduced by the keyword \keyword{csp}, followed optionally by a
+parenthesized port-restriction list, followed by a curly-brace body
+containing the CSP text.  The CAST parser does not parse the CSP
+text; it scans up to the matching closing brace, accumulates the
+enclosed characters as a string, and passes that string to the CSP
+parser later in the pipeline.  (observed---the mechanism is the
+\texttt{getDumbBlockString} helper in \texttt{CastTwo.g}.)
+
+The optional port-restriction list, written after \keyword{csp} and
+before the opening brace, names the subset of the cell's ports that
+should be visible inside the \keyword{csp} block.  Its purpose is
+to suppress construction of node-channels for ports the CSP
+program does not need.  For example:
+
+\begin{Verbatim}[samepage=true]
+   csp (L, R) {
+     *[ L?x ; R!x ]
+   }
+\end{Verbatim}
+
+Within the \keyword{csp} block, the cell's metaparameters are
+visible as constants, and the cell's port parameters are visible
+as ports.  Further declarations may appear at the top of the
+\keyword{csp} block and are visible throughout it, following the
+scoping rules of the CSP language.
+
+\subsection{The \texttt{subcells} block}
+\label{sec:subcells}
+
+A \keyword{subcells} block describes a cell as a composition of
+other cells.  It is introduced by the keyword \keyword{subcells}
+(optionally preceded by \keyword{inline} or \keyword{fragment}),
+followed by a curly-brace body containing two kinds of statement:
+
+\begin{itemize}
+\item \emph{channel declarations}, which introduce channels local
+  to the composition and not visible outside the cell; and
+
+\item \emph{cell instantiations}, which create a named instance of
+  another cell and connect its ports to channels (either the
+  enclosing cell's own port parameters or the newly introduced
+  local channels).
+\end{itemize}
+
+A typical \keyword{subcells} block looks like this:
+\begin{Verbatim}[samepage=true]
+   define SYSTEM()()
+   {
+     subcells {
+       bd(WIDTH) c0, c1;
+
+       P0() p0(c0, c1);
+       P1() p1(c0, c1);
+     }
+   }
+\end{Verbatim}
+The declaration \verb!bd(WIDTH) c0, c1;! introduces two local
+channels of type \verb!bd(WIDTH)!.  The lines
+\verb!P0() p0(c0, c1);! and \verb!P1() p1(c0, c1);! each instantiate
+a cell: \verb!P0! with no metaparameters and with its two ports
+wired to \verb!c0! and \verb!c1!, and similarly for \verb!P1!.
+
+An instantiation has the form
+\begin{Verbatim}[samepage=true]
+   CellName ( metaParamList ) instanceName ( portArgumentList );
+\end{Verbatim}
+where the metaparameter list may be empty (in which case the
+parentheses are still written).  If the instance is an array, the
+\verb!instanceName! may carry an array selector:
+\begin{Verbatim}[samepage=true]
+   STARTSPLIT(level) s[i](X[i], {R[2*i], R[2*i + 1]});
+\end{Verbatim}
+The port-argument list may contain anonymous-array expressions
+written with curly braces, as shown above, which allows several
+channels to be bound to a single array-typed port in one
+declaration.
+
+\subsubsection{Iterated instantiation}
+
+A \keyword{subcells} block may contain an elaboration-time loop
+that repeats its body while varying a loop index over a range.
+The loop syntax uses angle brackets:
+\begin{Verbatim}[samepage=true]
+   <i : 0..N-1 : STARTSPLIT(level) s[i](X[i], R[i]);>
+\end{Verbatim}
+The loop header introduces a loop variable \verb!i!, specifies its
+range (here \verb!0..N-1!), and then contains a statement list
+elaborated once for each value of \verb!i!.  A shorter form writes
+the range as a single integer, interpreted as \verb!0..N-1!:
+\begin{Verbatim}[samepage=true]
+   <i:N: PROC(i == 0) p[i] (chan[i],chan[(i+1)%N]); >
+\end{Verbatim}
+Loops of this form nest freely and can generate rings, trees,
+meshes, and other regular structures.
+
+\subsubsection{Channel aliasing in subcells}
+
+A \keyword{subcells} block may contain statements of the form
+\begin{Verbatim}[samepage=true]
+   L = R;
+\end{Verbatim}
+which assert that the channel on the left and the channel on the
+right are identified.  Aliasing statements wire ports of the
+enclosing cell directly to local channels or to other ports.  For
+example, in a cell
+\begin{Verbatim}[samepage=true]
+   define STARTBUFF()(bd(W) -L, +R) <+ common
+   {
+     subcells { L = R; }
+   }
+\end{Verbatim}
+the enclosing cell's input \verb!L! and output \verb!R! are wired
+directly together, making the cell a zero-stage buffer.
+(observed)
+
+\subsubsection{Conditional instantiation}
+
+File-level loops and ifs may appear inside a \keyword{subcells}
+block, and indeed inside the body of any cell, so that the set of
+subcells instantiated may depend on the cell's metaparameters.
+The same syntax appears at file level; see
+section~\ref{sec:file-level}.
+
+\subsubsection{The \texttt{inline} and \texttt{fragment} modifiers (tentative)}
+
+An instantiation inside a \keyword{subcells} block may carry the
+modifier \keyword{inline}, which causes the instance to be inlined
+rather than kept as a separate hierarchy level.  The
+\keyword{subcells} block itself may carry \keyword{inline} or
+\keyword{fragment} with analogous effect on the block as a whole.
+The full semantics of these markers is tool-dependent, and this
+manual does not describe them.
+
+\subsection{The \texttt{env} block}
+\label{sec:env}
+
+An \keyword{env} block contains one or more \emph{named
+environments} for the enclosing cell.  Each named environment
+provides a self-contained test bench or driver that exercises the
+ports of the enclosing cell from the outside.  An environment is
+a small cell body in its own right, containing the same kinds of
+block (but not a further \keyword{env} block) as a top-level
+cell.  The name of the environment selects it at the tool level.
+
+Here is a typical example:
+\begin{Verbatim}[samepage=true]
+   define P()(bd(32) -L)
+   {
+     csp {
+       *[ L?x ; print(x) ]
+     }
+
+     env {
+       simple {
+         csp {
+           L!0; L!1
+         }
+       }
+     }
+   }
+\end{Verbatim}
+The enclosing cell \verb!P! receives values on \verb!L! and prints
+them.  The \keyword{env} block declares a single named environment
+\verb!simple!, which contains its own \keyword{csp} block that
+drives \verb!L! with two values.
+
+The \keyword{env} block takes one of two surface forms: a single
+curly-braced container whose contents are a sequence of named
+environments, or a single inline named environment that follows
+the \keyword{env} keyword directly.  Inside a named environment,
+any of the interior block kinds (\keyword{csp}, \keyword{subcells},
+\keyword{prs}, and so on) may appear.
+
+A named environment may take its own parenthesized metaparameter
+list, in addition to the metaparameters inherited from the
+enclosing cell, and its own \verb!<+! and \verb!<:! inheritance
+and refinement clauses.  These features appear in the grammar but
+are not exercised in the examples studied for this manual; their
+semantics remain tentative.
+
+\subsection{The \texttt{prs} block (tentative)}
+\label{sec:prs}
+
+A \keyword{prs} block contains a production-rule set giving a
+low-level, gate-level description of the enclosing cell.  Like the
+\keyword{csp} block, its body is extracted as a string and passed
+to a separate parser (\texttt{CastPrs.g} in the same grammar
+family).  The \keyword{prs} block may be preceded by the modifier
+\keyword{fragment}.  This manual does not document the syntax of
+production rules.
+
+\subsection{The \texttt{subtypes} block}
+\label{sec:subtypes}
+
+A \keyword{subtypes} block is the mechanism by which refinement
+propagates into a cell's internal structure.  Without such a
+block, a refinement clause \verb!Child <: Parent! replaces the
+parent at the top level of the design hierarchy but leaves the
+parent's internals alone: any subcells declared in
+\verb!Parent!'s \keyword{subcells} block continue to be the same
+cell types in \verb!Child! that they were in \verb!Parent!.  A
+\keyword{subtypes} block lets the refining cell selectively
+replace some of those inherited subcells with more specific
+types, that is, with refinements of their own.
+
+A \keyword{subtypes} block is typically written only in a cell
+that refines another cell; it is written inside the body of the
+refining cell, alongside the other blocks.  As with the
+\keyword{csp} and \keyword{prs} blocks, its body is extracted as
+a string and handed to a separate parser
+(\texttt{CastSubtypes.g}), so the CAST parser itself does not see
+the interior of a \keyword{subtypes} block.  The surface syntax
+of the interior is defined by \texttt{CastSubtypes.g} and the
+semantics by the corresponding rules in \texttt{CastTwoTree.g};
+this section follows both.  (observed)
+
+\subsubsection{Subtype statements}
+
+The body of a \keyword{subtypes} block consists of a sequence of
+statements, each of one of the following four kinds:
+
+\begin{itemize}
+\item \emph{subtype refinements}, which replace an inherited
+  subcell's type with a more specific type;
+\item elaboration-time if-statements, with the same
+  \verb![guard -> ...]! syntax as in \keyword{subcells} blocks;
+\item elaboration-time loop statements, with the same
+  \verb!<i : range : ...>! syntax as in \keyword{subcells}
+  blocks; and
+\item \keyword{directives} blocks.
+\end{itemize}
+
+The if- and loop-statements let the set of subtype refinements
+depend on metaparameters, exactly as they do in \keyword{subcells}
+blocks, and they nest in the same way.
+
+\subsubsection{Subtype refinements}
+
+A subtype refinement statement has the form
+\begin{Verbatim}[samepage=true]
+   [inline] ParentType :> ChildType subcellPath ;
+\end{Verbatim}
+The separator \verb!:>! is written as the two characters
+\verb!:! and \verb!>! in immediate succession.  The three
+components of the statement have the following meaning:
+
+\begin{itemize}
+\item \emph{ParentType} is the type that the named subcell
+  currently has in the refinement parent.  It is present
+  primarily for checking: a subtype refinement may not silently
+  target a subcell whose type has been changed out from under
+  it, and the tools match \emph{ParentType} against the
+  subcell's actual type at elaboration time.  Metaparameters may
+  be supplied in the usual way.
+
+\item \emph{ChildType} is the type that the named subcell is to
+  have in the refining cell.  It must itself refine
+  \emph{ParentType}; the tree parser calls
+  \verb!cell.addSubtype(...)!, which enforces the refinement
+  relationship and rejects disagreements.  \emph{ChildType} may
+  take its own metaparameter arguments.
+
+\item \emph{subcellPath} names the subcell, inside the enclosing
+  \keyword{subcells} hierarchy of the refinement parent, that is
+  to be replaced.  The path may be a simple identifier (a direct
+  subcell), a dotted path (\verb!a.b.c!) descending through
+  intermediate subcells, or a path with array selectors
+  (\verb!a[3].b!) selecting elements of subcell arrays.  Dotted
+  and array traversal both appear in the tree-parser rule
+  \texttt{subtypesIdent}.
+\end{itemize}
+
+The effect of the statement is that, inside the refining cell,
+the subcell at \emph{subcellPath} is instantiated as
+\emph{ChildType} rather than \emph{ParentType}.  The replacement
+is transitive: if \emph{ChildType} itself contains subcells,
+those subcells may be further refined by further
+\keyword{subtypes} statements---either in the same block, or in
+a deeper refinement of \emph{ChildType} itself.
+
+\subsubsection{The \texttt{inline} modifier}
+
+Prefixing a subtype refinement with \keyword{inline} causes the
+replacement instance to be inlined into its parent rather than
+retained as a distinct hierarchy layer, in the same sense as the
+\keyword{inline} modifier on a subcell instantiation (see
+section~\ref{sec:subcells}).  The tree parser also honours the
+\verb!isAutoInline! flag on the child cell, which can force
+inlining automatically.  The full semantics of inlining is
+tool-dependent.
+
+\subsubsection{Paths and array traversal}
+
+Subcell paths in a \keyword{subtypes} block can descend into
+arrays of subcells and into subcells of subcells.  The tree
+parser handles these by walking the parent's subcell graph,
+duplicating any array on first access so that per-element
+refinements do not interfere with one another.  This lets a
+refinement write things like
+\begin{Verbatim}[samepage=true]
+   subtypes {
+     <i : 0 .. N-1 :
+       PipelineStage :> FastPipelineStage(i) stage[i]; >
+     Controller :> SpecializedController ctl;
+   }
+\end{Verbatim}
+which replaces the $N$ elements of a subcell array
+\verb!stage[0..N-1]! with parameterized specializations, and
+separately replaces the scalar subcell \verb!ctl! with a
+specialized controller.
+
+\subsubsection{Relationship to \texttt{subcells}}
+
+A \keyword{subcells} block and a \keyword{subtypes} block serve
+complementary purposes.  A \keyword{subcells} block says, ``here
+are the subcells that this cell contains'': it introduces
+instances and wires them together.  A \keyword{subtypes} block,
+by contrast, says, ``of the subcells this cell has inherited from
+its refinement parent, here are the ones whose types should
+change in this refinement'': it does not introduce new subcells
+or change the wiring, only the types of existing subcells.  The
+two blocks may appear together in a single cell body (a refining
+cell may both inherit subcells via refinement and add entirely
+new ones), but their roles do not overlap.
+
+Because \keyword{subtypes} refinements are processed during
+elaboration, they compose cleanly with the metaparameter and
+elaboration-time-control facilities described elsewhere in this
+manual: a single \keyword{subtypes} block can generate a large
+family of refinements under the control of integer, boolean, or
+array metaparameters.  The idiomatic use of the block, and the
+conventions surrounding which subcells designers typically refine
+in this way, are beyond what the grammar and tree parser alone
+can reveal, and this section should be read as a description of
+the mechanism rather than of best practice.
+
+\subsection{The \texttt{alias} and \texttt{assert} blocks (tentative)}
+\label{sec:alias}
+\label{sec:assert}
+
+The \keyword{alias} and \keyword{assert} blocks appear inside
+channel declarations (see section~\ref{sec:defchan}) to express,
+respectively, connectivity aliases within a channel and assertions
+that must hold over a channel's ports.  Both are passed through to
+specialized parsers (\texttt{CastAliases.g} and
+\texttt{CastAssert.g}).  This manual does not document their body
+syntax.
+
+\subsection{The \texttt{directives} block (tentative)}
+\label{sec:directives}
+
+A \keyword{directives} block carries tool directives.  Its body is
+parsed by the directive-specific parser and is not documented
+here.  Directive blocks may appear inside cell bodies and inside
+most other blocks.
+
+\subsection{The \texttt{netlist} block (tentative)}
+\label{sec:netlist}
+
+A \keyword{netlist} block contains a CDL-style flat netlist
+describing the contents of a leaf cell at the transistor level.
+Its body is parsed by a CDL parser outside the scope of this
+document.
+
+\subsection{The \texttt{java} and \texttt{verilog} blocks (tentative)}
+\label{sec:java}
+\label{sec:verilog}
+
+These blocks describe co-simulation stubs: how the enclosing cell
+is bound to a Java or Verilog model when the containing design is
+simulated.  Two forms of \keyword{java} block exist, an older
+quoted-string form and a newer class-instantiation form; the
+parser recognizes both.  The \keyword{verilog} block uses one or
+more named containers, typically mapping Verilog module names onto
+cell ports.  Full coverage of these blocks lies outside the scope
+of this manual.
+
+\section{Channel types and \texttt{defchan}}
+\label{sec:channel-types}
+\label{sec:defchan}
+
+A \emph{channel type} is the kind of object that may appear as the
+type of a port parameter or of a channel declared in a
+\keyword{subcells} block.  Channel types are themselves defined as
+cells, using the keyword \keyword{defchan}:
+
+\begin{Verbatim}[samepage=true]
+   defchan myChan ( metaParams ) ( portParams ) refinement {
+     /* channel statements */
+   }
+\end{Verbatim}
+The header of a \keyword{defchan} is parallel to that of a
+\keyword{define}: it has a name, optional metaparameters, optional
+port parameters naming the channel's endpoints, an optional
+inheritance list (which for channels must be modest---a channel
+may inherit constants from an attributes cell via \verb!<+!), and
+an optional refinement clause via \verb!<:!.  A channel may refine
+only another channel.
+
+The body of a \keyword{defchan} is a sequence of channel
+statements: \keyword{alias} blocks, \keyword{assert} blocks, and
+\keyword{directives} blocks.  These describe, respectively,
+connectivity equivalences inside the channel, assertions that
+must hold over channel endpoints, and tool directives for the
+channel.
+
+End users rarely define channel types themselves.  The standard
+CAST library provides a small family of channel types, of which
+\verb!bd(N)! (a ``bundled-data'' channel of width $N$) is the
+most frequent.  The definitions of these library channel types
+live outside the source tree examined for this manual and are
+treated here as opaque.
+
+\section{Type aliases: \texttt{defalias}}
+
+A type alias is introduced with \keyword{defalias}:
+\begin{Verbatim}[samepage=true]
+   defalias shortName ( metaParams ) <: targetType ;
+\end{Verbatim}
+A type alias makes \verb!shortName! a synonym for
+\verb!targetType!, saving typing when a parameterized type recurs.
+The grammar permits metaparameters on a type alias.  (observed; the
+author has not verified the behavior of type aliases with complex
+metaparameter expressions.)
+
+\section{Top-level constants and file-level statements}
+\label{sec:file-level}
+
+The file level of a CAST source file, outside of any cell
+definition, admits a limited set of statements: type declarations
+(\keyword{define}, \keyword{defchan}, \keyword{defalias}),
+top-level constant declarations, top-level assignments, and
+elaboration-time loops and ifs that generate further such
+statements.
+
+\subsection{Top-level constants}
+
+A top-level constant is declared with a primitive type
+(\verb!int!, \verb!bool!, or \verb!float!), a name, an optional
+array shape, and---typically---an initial value:
+\begin{Verbatim}[samepage=true]
+   int WIDTH = 32;
+   int N     = 4 * 1024;
+   int STATUSW = 128 + 2 * W + (W + 1);
+\end{Verbatim}
+The right-hand side is a constant expression that may refer to
+earlier top-level constants.  Once declared, a top-level constant
+is visible throughout the rest of the file and, inside cell
+bodies, as a constant of the same name.
+
+\subsection{File-level loops and ifs}
+
+An elaboration-time loop may appear at file scope, using the same
+syntax as in \keyword{subcells} blocks:
+\begin{Verbatim}[samepage=true]
+   <i : 0..N-1 : ...; >
+\end{Verbatim}
+An elaboration-time if may appear similarly:
+\begin{Verbatim}[samepage=true]
+   [ N == 1 -> ... ]
+   [ N == 2 -> ... ]
+   [ N > 2  -> ... ]
+\end{Verbatim}
+Any file-level statement may appear inside these, including
+further loops and ifs, so that the set of cells in a file may
+depend on top-level constants.  The same constructs appear inside
+cell bodies to conditionally emit blocks (for example, to choose
+among several \keyword{subcells} topologies depending on
+metaparameters).
+
+A file-level \keyword{prs} block is accepted by the parser for
+uniformity but draws a warning (\emph{``prs block outside of cell
+definition''}).  (observed)
+
+\section{Expressions}
+\label{sec:expressions}
+
+The expression sublanguage used in metaparameter contexts,
+top-level constants, and the bounds of loops and ifs is the
+expression sublanguage of CSP, restricted to constant expressions.
+It includes:
+
+\begin{itemize}
+\item integer and real literals;
+\item the boolean literals \verb!true! and \verb!false!;
+\item identifiers, referring to metaparameters, top-level
+  constants, loop variables, or other visible names;
+\item field access (\verb!x.f!) and array access (\verb!a[i]!),
+  including through dotted names;
+\item the unary operators \verb!+!, \verb!-!, and \verb!~!
+  (bitwise not and logical not);
+\item the binary arithmetic operators \verb!+!, \verb!-!,
+  \verb!*!, \verb!/!, \verb!%!, and \verb!**! (exponentiation);
+\item the relational operators \verb!==!, \verb!!=!, \verb!<!,
+  \verb!<=!, \verb!>=!, and \verb!>!;
+\item the logical operators \verb!&!, \verb!|!, and \verb!^!,
+  which---consistent with CSP---denote the boolean operators on
+  boolean operands;
+\item function-call syntax \verb!f(args)!, used for primitive-type
+  coercions such as \verb!int(e)! and \verb!bool(e)! and for calls
+  to built-in functions such as \verb!log2! and \verb!pack!;
+\item anonymous arrays written with curly braces, as in
+  \verb,{a, b, c},; and
+\item reduction loops \verb!<+ i : range : expr>! (summation),
+  \verb!<* i : range : expr>! (product), and
+  \verb!<^ i : range : expr>! (xor), which produce the fold of
+  the indicated operator over the range.
+\end{itemize}
+
+The precedence and associativity of these operators follow CSP.
+From lowest to highest, the operator precedences are: logical or
+(\verb,|,), logical xor (\verb,^,), logical and (\verb,&,),
+relational operators, additive operators (\verb,+, and \verb,-,),
+multiplicative operators (\verb,*,, \verb,/,, and \verb,%,),
+unary operators, and exponentiation (\verb,**,).  Field access
+and array access bind tighter than any operator.
+
+\section{The underscore identifier}
+\label{sec:underscore}
+
+The single underscore, \verb!_!, is accepted as an identifier in
+a few specific contexts, where it denotes an
+automatically-generated unique name.  It is permitted in:
+
+\begin{itemize}
+\item variable declarations, including those inside metaparameter
+  lists, port-parameter lists, and elaboration-time loops; and
+\item ``don't care'' positions inside a port-argument list at a
+  cell-instantiation site, where it causes the tools to synthesize
+  a fresh channel of the appropriate type and bind it to the
+  port.
+\end{itemize}
+
+For example, the instantiation
+\begin{Verbatim}[samepage=true]
+   X x(_);
+\end{Verbatim}
+where \verb!X! is declared as
+\begin{Verbatim}[samepage=true]
+   define X()(T t) { }
+\end{Verbatim}
+is equivalent, modulo the choice of a fresh name, to
+\begin{Verbatim}[samepage=true]
+   T autogen_name;
+   X x(autogen_name);
+\end{Verbatim}
+The underscore is \emph{not} permitted inside ordinary
+expressions, inside field-access expressions, or in type
+declarations.  (observed; the restriction is documented in a
+comment inside \texttt{CastTwoTree.g}.)
+
+\chapter{Examples}
+\label{chap:examples}
+
+This chapter works through seven CAST examples of increasing size,
+each illustrating the constructs of the preceding chapter.  Every
+example comes from a file under \texttt{csp/simplecsp/cast/} in
+this source tree and can be cross-referenced there.
+
+\section{A single sequential process}
+
+The smallest interesting CAST program defines a single cell with
+no ports and runs a CSP program inside it:
+\begin{Verbatim}[samepage=true]
+   module hello;
+
+   define HELLO()()
+   {
+     csp {
+       print("hello, world!")
+     }
+   }
+\end{Verbatim}
+\verb!HELLO! takes no metaparameters and no ports, hence the two
+empty parenthesized lists.  Its body contains a single
+\keyword{csp} block whose program prints a greeting.
+
+\section{A two-process pipeline}
+
+The next example, adapted from \texttt{blocks.cast}, wires two
+cells together with two channels:
+\begin{Verbatim}[samepage=true]
+   module pipe;
+
+   int WIDTH = 32;
+
+   define P0()(bd(WIDTH) +R0, +R1)
+   {
+     csp {
+       *[ R0!12 ; R1!13 ; R0!14 ; R1!0 ]
+     }
+   }
+
+   define P1()(bd(WIDTH) -L0, -L1)
+   {
+     csp {
+       *[ int x; bool y;
+          [ #L0 -> L0?x ; print("got " + x + " on L0")
+          : #L1 -> L1?y ; print("got " + y + " on L1")
+          ]
+        ]
+     }
+   }
+
+   define SYSTEM()()
+   {
+     subcells {
+       bd(WIDTH) c0, c1;
+
+       P0() p0(c0, c1);
+       P1() p1(c0, c1);
+     }
+   }
+\end{Verbatim}
+
+The top-level constant \verb!WIDTH! fixes the channel width used
+throughout the design.  The two leaf cells \verb!P0! and \verb!P1!
+each carry CSP code on two ports.  The system cell \verb!SYSTEM!
+has no ports, declares two local channels \verb!c0! and \verb!c1!
+of type \verb!bd(WIDTH)!, and instantiates \verb!P0! and \verb!P1!
+wired to those channels.  \verb!SYSTEM! is the cell the tool will
+select for simulation.
+
+\section{Metaparameters and parameterized structure}
+
+The example \texttt{first.cast} shows a ring of $N$ identical
+processes, each parameterized by a boolean that selects one of
+them to inject an initial value:
+\begin{Verbatim}[samepage=true]
+   module first;
+
+   int WIDTH = 32;
+   int N     = 4 * 1024;
+
+   define PROC(bool DOSTART)(bd(WIDTH) -L, +R)
+   {
+     csp {
+       int(WIDTH) i;
+       [ DOSTART -> i=0; R!0 [] ~DOSTART -> skip ];
+       *[ int x;
+          L?x;
+          [ DOSTART -> print("i = " + i + " x = " + x); i++
+          [] ~DOSTART -> skip
+          ];
+          R!((x + 13) * 16807 % 2147483647)
+        ]
+     }
+   }
+
+   define SYSTEM()()
+   {
+     subcells {
+       bd(WIDTH) chan[0..N-1];
+
+       <i:N: PROC(i == 0) p[i] (chan[i],chan[(i+1)%N]); >
+     }
+   }
+\end{Verbatim}
+
+The cell \verb!PROC! takes one metaparameter (a boolean) and two
+port parameters.  Its metaparameter \verb!DOSTART! selects the
+instance that starts the ring's computation.  \verb!SYSTEM!
+declares an array of $N$ channels and uses an iterated
+instantiation to create $N$ instances of \verb!PROC!, passing
+\verb!i == 0! for \verb!DOSTART!, so that \verb!p[0]! is the
+starter.  The channels are wired cyclically: the output of
+\verb!p[i]! is the input of \verb!p[(i+1) mod N]!.
+
+\section{Attributes cells and inheritance}
+
+Attributes cells share boilerplate CSP declarations across cells.
+The following fragment, adapted from \texttt{collatz.cast}, shows
+the pattern:
+\begin{Verbatim}[samepage=true]
+   module collatz;
+
+   int W = 61;
+
+   define common attributes {
+     csp {
+       structure pair = ( int(W) num; int(W) length; );
+
+       function odd(int -n) : bool = ( odd = ((n & 1) != 0) );
+       function even(int -n) : bool = ( even = ~odd(n) );
+     }
+   }
+
+   define WORKER(int ID)(bd(W) -STRT; bd(W) +STATUS) <+ common
+   {
+     csp {
+       pair p;       // `pair' is inherited from `common'
+       p::num = 7;
+       p::length = 0;
+       *[ [ odd(p::num)  -> p::num = 3 * p::num + 1
+          : even(p::num) -> p::num = p::num / 2
+          ];
+          p::length++
+        ]
+     }
+   }
+\end{Verbatim}
+
+The attributes cell \verb!common! contains a structure type and
+two functions at the top level of its \keyword{csp} block.  The
+cell \verb!WORKER! inherits from \verb!common! via \verb!<+ common!,
+which splices those declarations into \verb!WORKER!'s own scope,
+so that \verb!WORKER! may use \verb!pair!, \verb!odd!, and
+\verb!even! as if it had declared them locally.  Any number of
+cells can inherit from the same attributes cell without
+duplicating the shared declarations.
+
+\section{Refinement}
+
+A refining cell is declared by writing \verb!<: Parent! in the
+cell header.  In \texttt{parents.cast}:
+\begin{Verbatim}[samepage=true]
+   module parents;
+
+   define P0(int W0)(bd(W0) -L) { ... }
+
+   define P1(int W1) <: P0(2 * W1)
+   {
+     csp { ... }
+   }
+
+   define P2() <: P1(16) { }
+   define P3() <: P2 { }
+\end{Verbatim}
+Here \verb!P1! refines \verb!P0!, with \verb!P0!'s metaparameter
+\verb!W0! bound to \verb!2 * W1!.  The refinement chain
+continues: \verb!P2! refines \verb!P1! with \verb!W1 = 16!, and
+\verb!P3! refines \verb!P2! with no further specialization.  The
+empty body \verb!{ }! is the common case for refinements that
+only fix metaparameters.
+
+Refinement also gives specialization within a single module.  In
+\texttt{first.cast}:
+\begin{Verbatim}[samepage=true]
+   define PROC0 <: PROC(true)  { }
+   define PROCi <: PROC(false) { }
+\end{Verbatim}
+These give convenient names to the two instances of \verb!PROC!
+used in the ring, without duplicating the parameterized cell
+definition.
+
+\section{Environment cells}
+
+An environment gives a cell a self-contained test driver.  From
+\texttt{env.cast}:
+\begin{Verbatim}[samepage=true]
+   module env;
+
+   int WIDTH = 32;
+
+   define P()(bd(WIDTH) -L)
+   {
+     csp {
+       *[ int x; L?x ; print(x) ]
+     }
+
+     env {
+       simple {
+         csp {
+           L!0; L!1
+         }
+       }
+     }
+   }
+\end{Verbatim}
+The cell \verb!P! receives values on \verb!L! and prints them.
+Its \keyword{env} block declares a single named environment
+\verb!simple!, whose own \keyword{csp} block sends the values
+\verb!0! and \verb!1! on \verb!L!.  When the tool is asked to
+simulate \verb!P! in the environment \verb!simple!, it
+instantiates \verb!P! together with \verb!simple! as a closed
+system.
+
+\section{Hierarchical construction: a tree of mergers}
+
+The \texttt{collatz.cast} example builds a recursive tree of
+merger cells by conditional subcells instantiation.  A simplified
+version:
+\begin{Verbatim}[samepage=true]
+   define STATUS_TREE(int N)(bd(W) -L[0..N-1], +R)
+   {
+     [ N == 1 -> subcells { L[0] = R; } ]
+     [ N == 2 -> subcells { SMERGE m(L, R); } ]
+     [ N  > 2 ->
+         subcells {
+           bd(W) X[0..(N+1)/2 - 1];
+           <i : 0 .. N/2 - 1 :
+              SMERGE m[i]({L[2*i], L[2*i + 1]}, X[i]);>
+           STATUS_TREE((N+1)/2) tree(X, R);
+           <i : N/2 .. (N+1)/2 - 1 : L[2*i] = X[i];>
+         }
+     ]
+   }
+\end{Verbatim}
+Three alternatives are elaborated according to the metaparameter
+\verb!N!.  The base case (\verb!N == 1!) aliases the sole input
+to the output.  The two-input case instantiates a single merger.
+The general case pairs up inputs, recursively builds a tree of
+half the width on the pairwise outputs, and aliases any leftover
+odd input directly.  The whole construction is elaboration-time
+and produces a static process graph whose shape depends only on
+the compile-time value of \verb!N!.
+
+This example illustrates three features together: a conditional
+at cell-body level that selects among different \keyword{subcells}
+bodies; the use of an anonymous-array port argument to pass a
+pair of channels to an array-typed port
+(\verb!{L[2*i], L[2*i + 1]}!); and recursive cell instantiation
+(\verb!STATUS_TREE((N+1)/2)!).
+
+\appendix
+
+\chapter{Syntax}
+
+This appendix reproduces the CAST surface grammar extracted from
+\texttt{CastTwo.g}.  For the full grammar, including all
+AST-construction actions, consult the source file directly.
+
+\section{Reserved words}
+
+The reserved-word list is given in section~\ref{sec:file-level}.
+The complete set comes from the token declarations at the head of
+the \texttt{CastTwoLexer} in \texttt{CastTwo.g}.
+
+\section{CAST Lexer}
+
+\include{dist/CastTwoLexer}
+
+\section{CAST Parser}
+
+\include{dist/CastTwoParser}
+
+\section{CAST Tree Parser}
+
+\include{dist/CastTwoTreeParser}
+
+\end{document}

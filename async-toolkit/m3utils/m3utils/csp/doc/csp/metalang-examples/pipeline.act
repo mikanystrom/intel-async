@@ -1,0 +1,54 @@
+/*
+ * Copyright (c) 2026 Intel Corporation.  All rights reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * pipeline.act --- 2-stage pipeline, Yale ACT version.
+ *
+ * Demonstrates defproc, template <pint W>, chan!/chan?,
+ * CHP body with *[ L?x; R!(x+1) ], and positional hookup.
+ */
+
+namespace demo {
+
+  /* Spec: a single stage that increments. */
+  template <pint W>
+  defproc spec (chan?(int<W>) L; chan!(int<W>) R)
+  {
+    int<W> x;
+    chp { *[ L?x; R!(x+1) ] }
+  }
+
+  /* Implementation: two increment-by-K stages in series.      *
+   * ACT has no true positional parameter-binding for CHP      *
+   * literals, so K is a pint template parameter.               */
+  template <pint W; pint K>
+  defproc stage (chan?(int<W>) L; chan!(int<W>) R)
+  {
+    int<W> x;
+    chp { *[ L?x; R!(x+K) ] }
+  }
+
+  template <pint W>
+  defproc impl (chan?(int<W>) L; chan!(int<W>) R)
+  {
+    chan(int<W>) mid;
+    stage<W,1> s0(L,   mid);
+    stage<W,0> s1(mid, R);
+  }
+
+  /* A simple test harness that can be run under actsim. */
+  defproc test ()
+  {
+    chan(int<8>) a, b;
+    impl<8>  dut (a, b);
+
+    /* source: emit 0,1,2,3,...  */
+    int<8> i;
+    chp { i := 0; *[ a!i; i := i + 1 ] }
+
+    /* sink: log what arrives */
+    int<8> y;
+    chp { *[ b?y; log ("sink: ", y) ] }
+  }
+
+}

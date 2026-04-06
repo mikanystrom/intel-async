@@ -1,0 +1,72 @@
+// Copyright (c) 2026 Intel Corporation.  All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+//
+// pipeline.cast --- 2-stage pipeline, CAST (Fulcrum) version.
+//
+// The spec is a single loop that reads, increments, and sends.
+// The implementation decomposes it into two buffer stages
+// sharing an intermediate channel.
+
+module pipeline;
+
+int W = 8;
+
+// --- Spec: single-process sequential specification ---
+define SPEC()(bd(W) -L, +R)
+{
+  csp {
+    *[ int x;
+       L?x;
+       R!(x + 1)
+     ]
+  }
+}
+
+// --- Implementation: two buffer stages ---
+define STAGE(int K)(bd(W) -L, +R)
+{
+  csp {
+    *[ int x;
+       L?x;
+       R!(x + K)
+     ]
+  }
+}
+
+define STAGE0 <: STAGE(1) {}
+define STAGE1 <: STAGE(0) {}
+
+define IMPL()(bd(W) -L, +R)
+{
+  subcells {
+    bd(W) mid;
+    STAGE0 s0(L,   mid);
+    STAGE1 s1(mid, R);
+  }
+}
+
+// --- Top: connect source and sink for cosimulation ---
+define SOURCE()(bd(W) +R)
+{
+  csp {
+    int i = 0;
+    *[ R!i; i++ ]
+  }
+}
+
+define SINK()(bd(W) -L)
+{
+  csp {
+    *[ int y; L?y; print("sink: " + y) ]
+  }
+}
+
+define SYSTEM()()
+{
+  subcells {
+    bd(W) a, b;
+    SOURCE src(a);
+    IMPL   impl(a, b);
+    SINK   snk(b);
+  }
+}

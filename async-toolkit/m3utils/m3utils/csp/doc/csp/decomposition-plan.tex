@@ -2377,6 +2377,31 @@ tracking, (c)~composition of refinement proofs, (d)~integration
 with Lean.  The study should be a first-class research artifact
 in its own right.
 
+\paragraph{Status (April 2026): discharged.}
+The comparative study is complete; see
+\texttt{metalang-study.tex}/\texttt{metalang-study.pdf} in the same
+directory.  After reading the CAST grammar, the CAST Java
+implementation, the ACT language reference and repository, the
+Joyce papers (where accessible), and the Lean~4 metaprogramming
+material, the study \textbf{departs from the tentative
+CAST-centric recommendation above}.  It instead recommends a
+\textbf{hybrid: Lean-native deep embedding as the primary
+representation, with a thin, non-TCB CAST reader for ingesting
+existing Intel designs (notably MiniMIPS).}  The argument: of the
+eight evaluation criteria, three are critical for this project
+(transformation tracking, composition of refinement proofs, and
+Lean integration), and Lean-native is the only candidate that
+scores strongly on all three.  CAST and ACT both require
+substantial additional trusted infrastructure (a Java or C++ parser
+plus translator plus convention-based linking to proof files)
+before they can carry refinement witnesses, and that infrastructure
+erodes the external-verifiability guarantee that motivates the
+plan.  A Joyce-inspired new language scores well on paper but the
+ecosystem cost is prohibitive.  The study's \S8 lays out a
+concrete migration path; the immediate follow-on is a
+three-person-week prototyping pass on the Lean surface macro and
+the CAST reader.
+
 %======================================================================
 \section{Open Questions and Foreseen Challenges}
 \label{sec:opens}

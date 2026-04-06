@@ -15,4 +15,5 @@ lean_lib FulcrumCSP where
              `FulcrumCSP.Trace,
              `FulcrumCSP.Simulation,
              `FulcrumCSP.Transform.Reorder,
-             `FulcrumCSP.Transform.Project]
+             `FulcrumCSP.Transform.Project,
+             `FulcrumCSP.Examples.ReorderSends]
