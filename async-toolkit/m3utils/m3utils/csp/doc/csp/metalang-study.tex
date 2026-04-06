@@ -1,4 +1,4 @@
-% Copyright (c) 2026 Intel Corporation.  All rights reserved.  See the file COPYRIGHT for more information.
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
 % SPDX-License-Identifier: Apache-2.0
 
 \documentclass[11pt]{article}
@@ -49,24 +49,31 @@
 The Fulcrum CSP decomposition framework~\cite{decomp} describes
 circuit synthesis as a DAG whose nodes are CHP programs and whose
 edges are machine-checked refinement proofs.  The nodes need a
-concrete syntax; the edges need to be expressible either in the same
-language or in a companion that can refer to the nodes.  This
+concrete syntax; the edges need to be expressible either in the
+same language or in a companion that can refer to the nodes.  This
 \emph{meta-language} question is the most consequential unresolved
 design choice in the plan.  We compare four candidates---CAST (the
-existing Fulcrum/Intel meta-language), ACT (Manohar's Yale
-language), a hypothetical Joyce-inspired new language, and a
-Lean-native deep embedding---against eight evaluation criteria
-covering language expressivity, transformation tracking, proof
-integration, ecosystem, and accessibility.  All four candidates are
-exercised on a common two-stage pipeline example.  We recommend a
-\textbf{hybrid: a Lean-native deep embedding as the primary
-representation, with a thin CAST compatibility layer for ingesting
-existing Intel designs.}  We argue that the unique demand of this
-project---proofs that connect directly to the programs they are
-about---dominates every other criterion, and that neither CAST nor
-ACT was designed to carry that weight.  The hybrid preserves access
-to the MiniMIPS and other Fulcrum-era codebases without letting the
-existing toolchain dictate the shape of the proof infrastructure.
+existing Fulcrum meta-language), ACT (Manohar's Yale language), a
+hypothetical Joyce-inspired new language, and a Lean-native deep
+embedding---against eight evaluation criteria covering language
+expressivity, transformation tracking, proof integration,
+ecosystem, and accessibility.  All four candidates are exercised on
+a common two-stage pipeline example.  A revision section accounts
+for the contract database already under development in a sibling
+project, which handles transformation tracking, composition of
+refinement arguments, and trust management at the data layer rather
+than the language layer.  The adopted architecture separates
+concerns: \textbf{CAST describes the hardware} (process structure,
+channel topology, hierarchical decomposition); \textbf{Lean
+describes the correctness argument} (forward-simulation witnesses,
+custom lemmas, generic theorems); and the \textbf{contract database
+tracks every edge, trust level, and piece of evidence} across both
+representations.  An extraction step bridges CAST and Lean by
+reading CSP program text and emitting Lean terms for the proof
+engineer.  This architecture preserves access to the MiniMIPS and
+other Fulcrum-era codebases, does not require hardware designers to
+learn Lean or proof engineers to learn CAST, and uses each tool for
+the task it was designed for.
 \end{abstract}
 
 \tableofcontents
@@ -82,7 +89,7 @@ Section~8.4 of the decomposition plan~\cite{decomp} poses a question
 that is easy to state and hard to answer: \emph{in what language do
 we write down the relationships between CSP programs?}  The plan
 describes each compilation step as a node in a directed acyclic
-graph of artifacts, with edges labelled by forward-simulation
+graph of artifacts, with edges labeled by forward-simulation
 witnesses in Lean~4.  Every node is a program; every edge is a
 proof.  Both need to live somewhere, and that somewhere has to be
 suitable for three different audiences at once:
@@ -141,7 +148,7 @@ Section~\ref{sec:recommendation} works through the reasoning.
 The existing Fulcrum meta-language, in daily use at Intel.  An
 ANTLR-based Java implementation (ca.\ 2000, forked from Caltech's
 original CAST/v1) parses \texttt{.cast} files describing process
-hierarchies, channel connections, parameterised instantiation, and
+hierarchies, channel connections, parameterized instantiation, and
 multiple interleaved sub-languages (\texttt{csp}, \texttt{prs},
 \texttt{subcells}, \texttt{directives}, \texttt{verilog}, \ldots).
 MiniMIPS and all other Fulcrum-era designs are written in it.  No
@@ -206,7 +213,7 @@ functions, and (where appropriate) shared variables.  We ask both
 fight the underlying design?''.
 
 \paragraph{C2.\ Parameterised module instantiation.}
-The language must express parameterised processes (a pipeline stage
+The language must express parameterized processes (a pipeline stage
 of width~$W$), named ports, hierarchical composition, and parameter
 propagation down a hierarchy.  We distinguish \emph{elaboration-time
 parameters} (widths, array sizes, the number of pipeline stages)
@@ -237,7 +244,7 @@ has a compiler that emits Lean definitions, in which case the
 compiler is part of the TCB unless accompanied by translation
 validation; or (c)~the candidate is an external format, with Lean
 seeing only a post-processed form.  Option (a) is the strongest;
-(c) is the weakest and essentially precludes high-assurance
+(c) is the weakest and precludes high-assurance
 verification.
 
 \paragraph{C6.\ Tooling and ecosystem.}
@@ -263,7 +270,7 @@ contributor, and bad onboarding is an existential risk.
 \paragraph{What ``good'' looks like.}
 A candidate that scores well on every criterion would (i)~natively
 express every Fulcrum CSP construct including structs and probes,
-(ii)~support parameterised hierarchies with both elaboration-time
+(ii)~support parameterized hierarchies with both elaboration-time
 and run-time parameters, (iii)~represent transformation edges as
 first-class objects, (iv)~compose refinement proofs automatically,
 (v)~integrate with Lean so that the proof engineer does not need a
@@ -323,7 +330,7 @@ process definition takes two parameter lists: an elaboration-time
 \verb!+! (output) and \verb!-! (input).  Ports are typed by channel
 types such as \verb!bd(W)! (bundled-data, width $W$).  The body of
 a definition contains one or more sub-language blocks:
-\texttt{csp\{\ldots\}} for the CHP behaviour,
+\texttt{csp\{\ldots\}} for the CHP behavior,
 \texttt{subcells\{\ldots\}} for the hierarchical structure,
 \texttt{prs\{\ldots\}} for production rules, \texttt{env\{\ldots\}}
 for environment (test-harness) constructs, \texttt{java\{\ldots\}}
@@ -333,7 +340,7 @@ interoperability, and more.
 Inheritance and refinement are expressed with the \verb!<+! and
 \verb!<:! operators respectively.  \verb!<+! pulls CSP/PRS bodies
 from a parent ``attributes'' cell (a common-code mechanism);
-\verb!<:! means ``this is a specialisation (refinement) of the
+\verb!<:! means ``this is a specialization (refinement) of the
 named parent''.  Crucially, \verb!<:! is a \emph{structural}
 refinement operator: it says that the child cell has the same ports
 as the parent and may be substituted for it at instantiation time.
@@ -350,7 +357,7 @@ big-operator notation.  We see this in the MiniMIPS and in
 
 which instantiates $N$ copies of \texttt{PROC}, wired into a ring.
 CAST's elaboration-time language is surprisingly expressive---it
-has arithmetic, boolean expressions, arrays of ports, parameterised
+has arithmetic, boolean expressions, arrays of ports, parameterized
 sub-cells, and conditional inclusion---and this is the feature
 that makes CAST genuinely useful for real designs.
 
@@ -375,7 +382,7 @@ implementation are all \texttt{define}s; the spec is a single
 \texttt{csp} block, the implementation is a \texttt{subcells} block
 wiring two stages through an intermediate channel, and the top-level
 \texttt{SYSTEM} assembles source, implementation, and sink.  The
-pattern---csp-behaviour for leaves, subcells for composites---is
+pattern---csp-behavior for leaves, subcells for composites---is
 the canonical CAST idiom and matches what \texttt{collatz.cast} and
 the MiniMIPS do.
 
@@ -404,7 +411,7 @@ define IMPL()(bd(W) -L, +R)
 \end{lstlisting}
 \caption{Two-stage pipeline in CAST.  The \texttt{<:} operator
 introduces structural refinements \texttt{STAGE0} and
-\texttt{STAGE1} as specialisations of the parameterised
+\texttt{STAGE1} as specializations of the parameterized
 \texttt{STAGE}; the \texttt{IMPL} cell composes them via a fresh
 bundled-data channel \texttt{mid}.}
 \label{fig:cast-pipeline}
@@ -412,15 +419,15 @@ bundled-data channel \texttt{mid}.}
 
 The idiomatic part is clean and readable.  Note in particular how
 CAST handles the parameter binding: \texttt{STAGE(1)} creates an
-anonymous specialisation of \texttt{STAGE} with \texttt{K=1}; the
-\texttt{<: STAGE(1) \{\}} idiom promotes that specialisation to a
+anonymous specialization of \texttt{STAGE} with \texttt{K=1}; the
+\texttt{<: STAGE(1) \{\}} idiom promotes that specialization to a
 named cell (so it can be instantiated by name inside
 \texttt{subcells}).
 
-There is \emph{nothing in this file} expressing the fact that
-\texttt{IMPL} is supposed to refine \texttt{SPEC}.  That relationship
-exists only in the designer's head and, perhaps, in a comment.  CAST
-has no construct for it.
+Nothing in this file expresses that \texttt{IMPL} is supposed to
+refine \texttt{SPEC}.  That relationship exists only in the
+designer's head and, perhaps, in a comment.  CAST has no construct
+for it.
 
 \subsection{Evaluation}
 
@@ -432,7 +439,7 @@ integers, structs, arrays, probes, functions, guarded commands with
 production code.  This is the one criterion on which CAST
 unambiguously wins.
 
-\paragraph{C2 (parameterisation).}
+\paragraph{C2 (parameterization).}
 Strong.  The \verb!<i:range: ... >! elaboration-time loop, the
 metaparameter lists, the nested-type machinery, and the
 inheritance operator \verb!<+! give CAST a genuinely powerful
@@ -567,7 +574,7 @@ the Maelstrom synthesis infrastructure.
 The fact that ACT and CAST share a common ancestor is important
 for this study: the CHP sub-language, the port-and-process model,
 the hierarchical composition, the templated parameters---all of
-these are recognisable to a CAST user.  The differences are in the
+these are recognizable to a CAST user.  The differences are in the
 details of the surface syntax, the type system, and (critically)
 the set of constructs that sit around CHP.  ACT has first-class
 \texttt{refine} blocks; CAST has structural \verb!<:!.  ACT has
@@ -647,8 +654,8 @@ declares that \texttt{wchb} implements \texttt{buffer}, inheriting
 its port list and template parameters.  Semantically, this means
 ``\texttt{wchb} is substitutable for \texttt{buffer} at
 instantiation sites.''  It is a \emph{type-level} relation, not a
-\emph{behavioural} one.  The ACT tools check that the ports line
-up; they do not check that \texttt{wchb}'s behaviour is a refinement
+\emph{behavioral} one.  The ACT tools check that the ports line
+up; they do not check that \texttt{wchb}'s behavior is a refinement
 of \texttt{buffer}'s in any semantic sense.  The ACT documentation
 itself warns that ``Implementation relations introduced should be
 handled with care.''
@@ -665,7 +672,7 @@ incrementally---but it is a \emph{configuration selector}, not a
 proof-carrying refinement.  The choice between the default and the
 refined version is made by the tool at elaboration time, without
 any obligation to demonstrate that the two describe the same
-behaviour.
+behavior.
 
 \paragraph{Implication for C3.}
 ACT's \texttt{<:} and \texttt{refine} are solving adjacent
@@ -716,7 +723,7 @@ namespace demo {
 elaboration-time parameters \texttt{W} (data width) and \texttt{K}
 (per-stage increment).  The \texttt{impl} process wires two
 \texttt{stage} instances through an internal channel \texttt{mid};
-the CHP behaviour of the composite is the parallel composition of
+the CHP behavior of the composite is the parallel composition of
 the leaves', implicit in the \texttt{defproc} body.}
 \label{fig:act-pipeline}
 \end{figure}
@@ -744,7 +751,7 @@ of the MiniMIPS that is a CHP feature maps cleanly; the open
 questions are the non-CHP features (top-level structure, named
 \texttt{.sys} files).
 
-\paragraph{C2 (parameterisation).}
+\paragraph{C2 (parameterization).}
 Strong.  Templates, replication (\texttt{(; i : N : S)}),
 \texttt{namespace}, user-defined types, and the ACT standard
 library cover all the cases that CAST's
@@ -955,8 +962,8 @@ designed around hardware could native-support every Fulcrum CSP
 feature.  Whether the result is \emph{good} depends on detailed
 design choices we have not made.
 
-\paragraph{C2 (parameterisation).}
-Potentially strong.  Joyce already has parameterised agents; adding
+\paragraph{C2 (parameterization).}
+Potentially strong.  Joyce already has parameterized agents; adding
 elaboration-time parameters for widths and array sizes is a
 well-understood extension.
 
@@ -1005,7 +1012,7 @@ reference simulator, and end-user documentation is \emph{at least}
 a year of one full-time engineer's work, and realistically two,
 before any actual decomposition proof is even started.  During
 that year, the decomposition plan itself would be blocked on the
-meta-language implementation.  This cost-benefit is unfavourable.
+meta-language implementation.  This cost-benefit is unfavorable.
 Joyce-inspired is our reference candidate for ``what we would build
 if we had infinite time and no legacy,'' not our recommendation.
 
@@ -1174,7 +1181,7 @@ include every Fulcrum CSP feature; we also have to define them.
 The effort is comparable to writing a CAST front-end, but the
 result is a clean Lean data type rather than a Java parse tree.
 
-\paragraph{C2 (parameterisation).}
+\paragraph{C2 (parameterization).}
 Strong.  Lean's type system is far more expressive than any of the
 other candidates, so elaboration-time parameters are just Lean
 function arguments and type-class members.  Type-level parameters
@@ -1209,7 +1216,7 @@ mature tool chain (\texttt{lake}, VS Code extension, Mathlib), and
 a permissive license.  The decomposition plan is already building
 in Lean.  What is \emph{not} strong is the community of
 hardware-tooling people working in Lean---that community is small
-(essentially: us, plus a few academic groups at CMU, Princeton,
+(at present: us, plus a few academic groups at CMU, Princeton,
 UC Berkeley, and Yale).
 
 \paragraph{C7 (fit with existing designs).}
@@ -1228,8 +1235,8 @@ understand what a transformation \emph{is}.  This is a serious
 barrier for a hardware designer with no proof-assistant background.
 Once past the barrier, the tooling is exceptional (the language
 server gives real-time feedback, the Lean kernel catches every
-inconsistency), and there is essentially only one concept to
-master (terms) rather than the half-dozen that CAST/ACT require.
+inconsistency), and there is only one concept to master (terms) rather than the
+half-dozen that CAST and ACT require.
 
 \subsection{Assessment of designer usability}
 
@@ -1258,7 +1265,7 @@ experience is not obviously easier.
 
 Table~\ref{tab:summary} condenses the per-candidate evaluations.
 Verdicts are one of \texttt{strong} (s), \texttt{moderate} (m),
-\texttt{weak} (w), or \texttt{none} (n).  The column labelled
+\texttt{weak} (w), or \texttt{none} (n).  The column labeled
 ``weight'' gives our judgment of each criterion's importance for
 the decomposition project; the weights do not sum to a fixed total,
 they just indicate dominance.
@@ -1322,8 +1329,8 @@ criteria versus weakness on fit with existing designs.}  Our
 judgment is that the critical criteria are more important, because
 the entire project is predicated on a machine-checked end-to-end
 guarantee that the existing-design objection does not touch.  If
-we cannot verify our transformations, the fact that we have nice
-reference designs to start from is of diminishing value---we are
+we cannot verify our transformations, having nice reference designs
+to start from is of diminishing value---we are
 not in this for a more aesthetic rewrite of MiniMIPS, we are in
 this for a proved one.
 
@@ -1369,7 +1376,7 @@ without pretending either is something it is not.
       not become an ACT downstream project, which means we do not
       benefit from (and do not contribute to) \texttt{actsim},
       \texttt{prsim}, or the rest of the Yale ecosystem.  This is
-      a real cost, mitigated by the fact that those tools target
+      a real cost, mitigated because those tools target
       simulation and low-level synthesis, not proof, and our
       primary deliverable is proof.
 \item \textbf{Zero friction with Intel's current CAST flow.}  A
@@ -1466,7 +1473,7 @@ Assuming the recommendation is adopted, the first steps are:
 \end{enumerate}
 
 Total time from recommendation to first real proof work:
-approximately 3--5 months, with items~1 and~2 on the critical path
+about 3--5 months, with items~1 and~2 on the critical path
 and items 3--6 running in parallel where possible.  This is
 compatible with the decomposition plan's milestone schedule
 (\S9 of \cite{decomp}).
@@ -1512,7 +1519,7 @@ Fulcrum CSP reference manual.  Several claims in
 \S\ref{sec:act}---especially about \texttt{<:} and \texttt{refine}
 semantics---are based on the documentation pages that do exist
 plus reading of example code in the asyncvlsi GitHub
-organisation~\cite{actrepo}.  A deeper study would benefit from
+organization~\cite{actrepo}.  A deeper study would benefit from
 running the ACT tool chain on real examples, which we did not do.
 
 \paragraph{The Lean-native macro is sketched, not designed.}
@@ -1521,8 +1528,7 @@ technology---see the \emph{Metaprogramming in
 Lean 4}~\cite{leanmeta} book for working examples of comparable
 DSL elaborators---but we have not written the specific macro for
 Fulcrum CSP.  Our ``roughly 200 lines'' estimate is based on the
-IMP language example in that book (approximately 100 lines for a
-substantially simpler language), scaled up for Fulcrum CSP's extra
+IMP language example in that book (about 100 lines for a simpler language), scaled up for Fulcrum CSP's extra
 constructs.  A prototyping pass would produce a concrete estimate
 and may well reveal difficulties (variable binding, sized
 integers, nested selection) that we have not anticipated.
@@ -1686,7 +1692,7 @@ concerns:
 \begin{itemize}
 \item \textbf{CAST} (or the \texttt{.sys} format, or Lean-native
       surface macros) names the \emph{nodes}: cells, processes,
-      programs at various stages of decomposition.
+      programs at successive stages of decomposition.
 \item \textbf{Lean} expresses the \emph{proofs}: forward-simulation
       witnesses, custom lemmas, generic theorems.
 \item \textbf{The contract database} tracks the \emph{edges}:
@@ -1769,6 +1775,361 @@ already handles multiple DAGs, and already distinguishes
 formalization from trust.
 
 %======================================================================
+\section{The adopted architecture: CAST for structure, Lean for
+proofs, contract DB for edges}
+\label{sec:adopted}
+%======================================================================
+
+The four candidates evaluated in \S\S\ref{sec:cast}--\ref{sec:lean}
+and the contract-database revision in \S\ref{sec:revision} lay out
+the design space.  This section describes the architecture that has
+been adopted.
+
+\subsection{Motivation}
+
+The Lean-native approach of \S\ref{sec:lean} is not wrong: it
+achieves the strongest possible position on C3, C4, and C5 by
+eliminating the boundary between the program and the proof.  But
+it pays for that strength with a significant cost on C7 (fit with
+existing designs) and, more subtly, with the obligation to invent
+a hardware-design surface inside Lean.  CAST already provides
+parameterized instantiation, port directions, elaboration-time
+loops, \texttt{subcells} composition, \texttt{env} test
+environments, \texttt{prs} blocks, and \texttt{subtypes}
+propagation --- features that hardware designers need, that have
+been in daily use for two decades, and that a Lean surface macro
+would have to reinvent.  Reinventing them inside Lean is possible
+but represents work whose purpose is not to produce proofs; it is
+to reproduce an existing, working design environment in a medium
+that was not designed for it.
+
+The adopted architecture therefore separates concerns:
+
+\begin{itemize}
+\item \textbf{CAST} (with embedded CSP) describes \emph{what the
+      hardware is}: the process structure, the channel topology,
+      the metaparameters, the hierarchical decomposition, and
+      the refinement relationships between cells.  Designers
+      write and read CAST.
+\item \textbf{Lean} describes \emph{why the hardware is correct}:
+      the forward-simulation witnesses, the custom lemmas, the
+      generic theorems, and the composition of refinement proofs.
+      Proof engineers write and read Lean.
+\item \textbf{The contract database} tracks \emph{which relates
+      to which}: every edge in every DAG (module hierarchy,
+      property decomposition, dependency, traceability,
+      representation chain), every piece of evidence, every trust
+      level.  Both designers and proof engineers query the
+      database.
+\end{itemize}
+
+The bridge between CAST and Lean is an \emph{extraction} step: a
+tool reads a CAST cell's CSP program and emits a Lean term of type
+\texttt{Stmt} (or \texttt{Proc}) in the deep-embedding AST.  The
+extraction step is not in the trusted computing base for the
+strongest class of proofs (those at trust level \texttt{verified});
+it is a development convenience, tracked in the database at trust
+level \texttt{checked} or \texttt{verified} depending on whether
+translation validation has been applied.  The two worlds --- CAST
+for structure, Lean for proofs --- must eventually be brought back
+together (the proof's conclusion must refer to the same program the
+designer wrote), and the contract database is the place where that
+reconciliation is tracked.
+
+This architecture does not require inventing a hardware-description
+surface inside Lean.  Hardware designers work in CAST, which
+already has the right abstractions for their task.  Proof engineers
+work in Lean, which already has the right abstractions for theirs.
+Neither population is asked to learn the other's tool as a primary
+medium; each uses the tool that was designed for the task at hand.
+
+\subsection{How each goal is met}
+
+The decomposition plan's goals can be mapped onto this architecture
+as follows.
+
+\paragraph{G1. Programs as nodes in a DAG.}
+Each node is a CAST cell (or a CSP process within a cell).  The
+CAST file names the cell; the contract database records it as a
+module (entity E1) with a description (E2) at the appropriate
+abstraction level.  Multiple descriptions of the same module ---
+the CAST source, the extracted Lean term, a post-synthesis netlist
+--- coexist in the database, linked by R11 (described\_by) and
+R13 (equivalent) relationships with explicit trust levels.
+
+\paragraph{G2. Transformation edges with proof witnesses.}
+Each edge is a database row.  The contract database records the
+transformation via R14 (transforms: tool converts one description
+into another) and the proof obligation via R15 (claims: tool
+asserts property preserved, with trust level).  The Lean proof
+file is recorded as evidence (entity E8) with kind
+\texttt{formal\_proof} and trust \texttt{verified}.  The database's
+staleness detection flags when the CAST source has changed but
+the Lean proof has not been re-checked.
+
+\paragraph{G3. Composition of refinement proofs.}
+Composition happens at two levels.  At the Lean level, individual
+forward-simulation witnesses compose by \texttt{refines\_trans},
+as described in \S\ref{sec:lean}.  At the database level,
+composition arguments (entity E6, relationship R8) record that a
+higher-level property follows from a set of lower-level ones.
+The database's invariant I1 (Martin's decomposition) checks that
+every module with children has a composition argument for its
+guarantees.  The Lean proofs are the content; the database is the
+index.
+
+\paragraph{G4. External verifiability.}
+An external verifier performs two checks.  First, he runs
+\texttt{lake build} on the Lean project and confirms that there
+are no \texttt{sorry} markers; this discharges the formal
+obligations at trust level \texttt{verified}.  Secondly, he
+queries the contract database for the complete edge set and
+confirms that every edge at trust level \texttt{verified} has a
+corresponding Lean proof, and that every edge at trust level
+\texttt{checked} or \texttt{assumed} is flagged as such.  The
+database makes the verification frontier explicit: the verifier
+can see exactly which steps are machine-checked and which are
+not.
+
+\paragraph{G5. Fit with existing designs.}
+Every existing Fulcrum design (MiniMIPS, collatz, the NIC
+designs) is already in CAST or in the simplified \texttt{.sys}
+format.  Under this architecture they remain as they are.  The
+extraction step reads their CSP blocks and produces Lean terms
+for the proof engineer to work with.  No translation of the
+structural envelope is required; the \texttt{subcells} topology,
+the metaparameters, the \texttt{env} blocks, and the \texttt{prs}
+blocks stay in CAST.  Only the CSP program text --- the behavioral
+description that the proof reasons about --- crosses into Lean.
+
+\paragraph{G6. Designer experience.}
+Designers write CAST, which they already know.  They do not need
+to learn Lean, any more than a Verilog designer needs to learn
+the formal-verification tool's internal representation.  The
+extraction step and the proof are downstream of the designer's
+work; the designer sees them only as entries in the contract
+database (``this cell's refinement of that cell has been proved'')
+or as failures (``the proof broke; the proof engineer will tell
+you what changed'').
+
+\paragraph{G7. Proof-engineer experience.}
+Proof engineers write Lean.  They receive extracted Lean terms
+from CAST and write forward-simulation witnesses against them.
+They do not need to understand CAST's structural machinery
+(\texttt{subcells}, \texttt{env}, \texttt{prs}); they need only
+the behavioral content (the \texttt{Stmt} term) and the interface
+(port list, channel types).  The extraction step provides both.
+
+\subsection{The extraction step in detail}
+
+The extraction step is the bridge between CAST and Lean.  Its
+input is a CAST cell containing a \texttt{csp} block; its output
+is a Lean definition of type \texttt{Proc} (a name plus a
+\texttt{Stmt} body plus a port list).  Schematically:
+
+\begin{lstlisting}
+-- Input (CAST):
+--   define SPEC()(bd(W) -L, +R)
+--   { csp { *[ int x; L?x; R!(x + 1) ] } }
+--
+-- Output (Lean):
+def SPEC : Proc where
+  name := "SPEC"
+  body :=
+    .loop <|
+      .seq (.recv "L" "x")
+           (.send "R" (.add (.var "x") (.lit 1)))
+\end{lstlisting}
+
+The extraction step handles the following:
+
+\begin{enumerate}
+\item \textbf{CSP statements:} send, receive, assignment,
+      sequential and parallel composition, selection, repetition,
+      skip, error, probe.  Each maps to a constructor of the
+      \texttt{Stmt} inductive type.
+\item \textbf{Expressions:} arithmetic, relational, and logical
+      operators, literals, variable references, field access, array
+      access, function application.  Each maps to a constructor
+      of the \texttt{Expr} inductive type.
+\item \textbf{Declarations:} local variables with types and
+      initializers.  Mapped to \texttt{Stmt.decl} nodes that bind
+      a variable name, a type, and an initial value.
+\item \textbf{Port lists:} extracted from the CAST cell header
+      and recorded in the \texttt{Proc} structure, so that Lean
+      proofs can refer to port names and channel types.
+\item \textbf{Metaparameters:} resolved at extraction time (they
+      are elaboration-time constants), so the Lean term contains
+      concrete values, not symbolic parameters.  A cell extracted
+      at width 32 produces a \texttt{Proc} whose expressions
+      contain the literal 32 wherever the CAST source said
+      \texttt{W}.
+\end{enumerate}
+
+The extraction step does \emph{not} handle:
+
+\begin{itemize}
+\item \texttt{subcells} blocks (structural composition is tracked
+      in the contract database, not in Lean);
+\item \texttt{prs} blocks (production rules are a separate
+      abstraction level);
+\item \texttt{env} blocks (test environments remain in CAST);
+\item \texttt{java}, \texttt{verilog}, \texttt{netlist}, or
+      \texttt{directives} blocks (back-end concerns).
+\end{itemize}
+
+The extraction step is a relatively narrow tool: it parses one
+sub-language (CSP) out of one block kind (\texttt{csp}) and emits
+one Lean type (\texttt{Stmt}).  It does not need to understand
+CAST's full structural machinery.  An initial implementation can be
+written against the ANTLR grammar (\texttt{CastTwo.g}) and the CSP
+grammar (\texttt{Csp.g}), or, more simply, against the Modula-3
+CSP parser already present in \texttt{cspc}.
+
+\subsection{Trust management}
+
+The contract database distinguishes three trust levels:
+\texttt{assumed} (asserted without evidence), \texttt{checked}
+(tested or inspected), and \texttt{verified} (confirmed by a proof
+kernel).  Under the adopted architecture, the trust levels of the
+principal components are as follows:
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+Component & Trust level & Basis \\
+\midrule
+Lean kernel & verified & kernel self-check \\
+Lean proofs (no \texttt{sorry}) & verified & kernel \\
+Extraction (CAST $\to$ Lean) & checked & testing, inspection \\
+\quad upgraded by translation validation & verified & kernel \\
+CAST parser (Java) & assumed & stable, mature \\
+Contract database schema & checked & invariant views \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The extraction step starts at trust level \texttt{checked}.  If
+the project later invests in translation validation --- writing a
+Lean program that reads the CAST source and the extracted Lean
+term and proves them equivalent --- the trust level upgrades to
+\texttt{verified}.  The database tracks the upgrade: the
+\texttt{equivalent} table (R13) records the equivalence claim
+between the CAST description and the Lean description with the
+appropriate trust level and the commit hash at which the claim
+was verified.
+
+The CAST parser itself (the Java front-end) is at trust level
+\texttt{assumed}: it is mature, stable, and has been in production
+use for two decades, but it has not been formally verified.  Under
+this architecture the parser is not in the TCB for
+\texttt{verified}-level proofs, because the extraction step
+produces a Lean term that the Lean kernel independently checks.
+If the CAST parser mis-parses a construct and the extraction step
+faithfully reproduces the mis-parse, the resulting Lean term is a
+valid program --- it is just a different program than the designer
+intended, and the discrepancy surfaces on re-simulation.
+
+\subsection{Bringing the two worlds back together}
+
+The separation between CAST (structure) and Lean (proofs) must
+eventually be reconciled: the proof's conclusion must refer to the
+same program the designer wrote, and the designer must be able to
+see that the proof covers his design.  The reconciliation happens
+at three points.
+
+\paragraph{At extraction time.}
+The extraction step produces a Lean term from a CAST cell.  The
+contract database records the relationship (R14: transforms) with
+the CAST file path, commit hash, and the Lean output path.  If
+the CAST source changes, the database's staleness detection flags
+the Lean term as stale, and the extraction step must be re-run.
+
+\paragraph{At proof time.}
+The proof engineer writes a forward-simulation witness between two
+extracted Lean terms.  The contract database records the proof
+(R15: claims) with the Lean proof file path, trust level
+\texttt{verified}, and the commit hash.  The database's invariant
+I2 (assume-guarantee closure) checks that every assumption made by
+the proof is covered by a guarantee from a sibling or ancestor
+module.
+
+\paragraph{At design-review time.}
+The designer queries the contract database: ``is cell \texttt{IMPL}
+a verified refinement of cell \texttt{SPEC}?''  The database
+answers with the full evidence chain: the extraction step that
+produced the Lean terms, the Lean proof that connects them, the
+trust level of each step, and whether any step is stale.  The
+designer does not need to read the Lean proof; he needs only to
+trust the evidence chain, and the database makes the chain
+explicit.
+
+\subsection{Migration path}
+
+Adopting this architecture requires the following steps:
+
+\begin{enumerate}
+\item \textbf{Complete the Lean AST definition}
+      (\texttt{FulcrumCSP.Syntax}).  Target: every Fulcrum CSP
+      construct in the reference manual.  Dependencies: none.
+      Scope: 1--2~weeks.  This work is already scheduled as part
+      of Phase~1 of the decomposition plan.
+
+\item \textbf{Complete the small-step semantics and forward
+      simulation} (\texttt{FulcrumCSP.Semantics},
+      \texttt{FulcrumCSP.Simulation}).  Dependencies: the AST.
+      Scope: 4--6~weeks.  Also already scheduled.
+
+\item \textbf{Write the extraction tool.}  Input: a CAST cell
+      with a \texttt{csp} block (parsed by the existing ANTLR
+      grammar, or by the Modula-3 \texttt{cspc} parser).  Output:
+      a Lean definition of type \texttt{Proc}.  Scope of the
+      first version: the CSP subset used in the MiniMIPS
+      (send, receive, assignment, selection, repetition, functions,
+      structures, arrays, probes).  Non-goals for the first
+      version: the full expression language, string operations,
+      file I/O, timing functions.  Dependencies: the AST.
+      Scope: 3--4~weeks.
+
+\item \textbf{Register CAST cells in the contract database.}
+      Each CAST cell becomes a module (E1) with a description
+      (E2) at abstraction level \texttt{spec} or \texttt{behavioral}.
+      The \verb!<:! relationships become R14 edges.  The
+      \texttt{subtypes} refinements become further R14 edges
+      at a finer granularity.  Scope: 1--2~weeks, largely
+      mechanical.
+
+\item \textbf{Extract MiniMIPS.}  Run the extraction tool on
+      each MiniMIPS process; register the extracted Lean terms
+      in the database as descriptions at abstraction level
+      \texttt{formal}.  Hand-edit where the extraction tool
+      falls short.  Scope: 2--4~weeks.
+
+\item \textbf{Write the first proofs} (Phase~2 of the
+      decomposition plan).  The proof engineer works with the
+      extracted Lean terms; the contract database tracks the
+      proofs as evidence at trust level \texttt{verified}.
+
+\item \textbf{Optionally, invest in translation validation.}
+      Write a Lean program that reads the CAST CSP source and
+      the extracted Lean term and proves them equivalent, upgrading
+      the extraction step from \texttt{checked} to \texttt{verified}.
+      This is desirable but not on the critical path; the proofs
+      are valid regardless of the extraction step's trust level,
+      because the Lean kernel checks them independently.
+\end{enumerate}
+
+Items 1 and 2 are on the critical path and are already in the
+plan.  Item~3 (the extraction tool) runs in parallel with item~2.
+Items 4 and 5 follow.  Total time from adoption to first proof
+work: 3--5~months, the same estimate as the Lean-native migration
+path in \S\ref{sec:migration}, because the critical-path items
+are the same --- the difference is that item~3 is an extractor
+rather than a surface macro, and item~5 is an extraction run
+rather than a manual transcription.
+
+%======================================================================
 \section{Conclusion}
 %======================================================================
 
@@ -1776,48 +2137,49 @@ The decomposition plan asks for a meta-language for talking about
 CSP programs and their refinements.  Four candidates were
 evaluated: CAST (historical incumbent), ACT (open successor),
 Joyce-inspired (hypothetical new language), and Lean-native (deep
-embedding).  A subsequent review of the contract database under
-development in the sky2 project revealed that much of what the
-meta-language was asked to provide --- transformation tracking,
-composition of refinement arguments, trust management --- is
-better handled by a relational database than by a language
-construct.
+embedding).  A subsequent review of the contract database revealed
+that much of what the meta-language was asked to provide ---
+transformation tracking, composition of refinement arguments,
+trust management --- is better handled by a relational database
+than by a language construct.
 
-The revised recommendation is a three-component architecture:
-\textbf{Lean-native deep embedding} as the primary representation
-for programs that proofs reason about; \textbf{CAST} (via a reader)
-as the ingestion format for existing Fulcrum-era designs; and the
-\textbf{contract database} as the integration layer that tracks
+Lean-native achieves the strongest position on the proof-related
+criteria (C3, C4, C5), but it does so at the cost of requiring a
+hardware-description surface inside Lean --- an environment that
+was not designed for hardware design, and that would have to
+reinvent features (parameterized instantiation, port directions,
+elaboration-time loops, \texttt{subcells} composition,
+\texttt{env} test environments) that CAST already provides and
+that hardware designers already know.
+
+The adopted architecture therefore separates concerns.
+\textbf{CAST} describes the hardware: the process structure, the
+channel topology, the hierarchical decomposition, and the
+refinement relationships between cells.  \textbf{Lean} describes
+the correctness argument: forward-simulation witnesses, custom
+lemmas, generic theorems.  The \textbf{contract database} tracks
 every edge, every trust level, and every piece of evidence across
-both representations.  Lean provides the strongest verification
-guarantee (zero-TCB, \texttt{lake build} with no \texttt{sorry}).
-CAST provides access to MiniMIPS and other legacy designs.  The
-database provides the data-management discipline that neither
-language was designed to carry.
+both representations.  An \emph{extraction step} bridges the two:
+it reads a CAST cell's CSP program and emits a Lean term for the
+proof engineer to work with.  The extraction step starts at trust
+level \texttt{checked}; translation validation can later upgrade
+it to \texttt{verified}.
 
-This recommendation departs from the decomposition plan's
-tentative lean toward CAST, but the departure is narrower than the
-original draft of this study suggested.  CAST's \verb!<:! operator
-and \texttt{subtypes} block already carry the \emph{intent} of
-behavioral refinement; what they lack is mechanical enforcement.
-The contract database supplies the enforcement layer: it records
-the refinement claim, tracks the evidence, and reports the trust
-level.  The remaining question is whether to write new programs in
-CAST and translate them to Lean (accepting a \texttt{checked}
-trust level on the translator) or to write them directly in Lean
-(avoiding the translator entirely).  For proofs, we recommend
-Lean-native.  For structure and legacy integration, we recommend
-CAST.  The database unifies both.
+This architecture preserves access to every existing Fulcrum-era
+design without modification.  It does not ask hardware designers
+to learn Lean or proof engineers to learn CAST.  It does not
+require inventing a hardware-design surface inside a proof
+assistant.  It uses each tool for the task that tool was designed
+for, and it uses the contract database to unify the result.
 
-The plan's action item --- ``produce a comparative study'' --- has
-been discharged.  The follow-on work is: (1)~a prototyping pass on
-the Lean-native surface macro and the CAST reader, and (2)~an
-integration pass connecting the decomposition plan's artifact DAG
-to the contract database schema (specifically, mapping CAST cells
-and Lean \texttt{Proc} terms to database modules, and mapping
-refinement proofs to database edges with R14/R15 relationships).
-If both passes succeed, Phase~1 of the decomposition plan can
-begin on schedule.
+The plan's action item --- ``produce a comparative study'' ---
+has been discharged.  The follow-on work is: (1)~complete the
+Lean AST and semantics (Phase~1, already scheduled);
+(2)~build the extraction tool (CAST/CSP $\to$ Lean); (3)~register
+CAST cells and their refinement relationships in the contract
+database; (4)~extract MiniMIPS and begin the first proofs
+(Phase~2).  If items 1--3 succeed, the decomposition plan
+proceeds on schedule.
 
 %======================================================================
 \section{Reading list by candidate}
