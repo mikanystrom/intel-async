@@ -1861,6 +1861,151 @@ environments is retained.  The \texttt{java}, \texttt{verilog},
 backward compatibility but may be deprecated in favor of
 database-driven mechanisms.
 
+\subsection{Software processes and firmware}
+\label{sec:software}
+
+Firmware is a parameter to hardware, not a separate process
+alongside it.  A CPU with different firmware is a different
+system.  The firmware image determines what the system does, just
+as a width parameter determines how wide a datapath is.  But
+unlike an integer parameter, a firmware parameter is a program:
+a sequence of instructions, a binary image, or a reference to a
+verified compilation artifact.
+
+The natural expression in CAST-3 is: the CPU is a generic
+process, parameterized by a firmware interface.
+
+\begin{lstlisting}
+(* An ISA interface: instruction set and memory model *)
+interface RV32I;
+  type instruction = bits[32];
+  type mem_request = structure (
+    addr : nat[32]; data : bits[32]; op : mem_op
+  );
+end RV32I.
+
+(* A firmware interface: provides the program image
+   and a correctness guarantee *)
+interface BootFirmware;
+  import RV32I;
+  const image : array [0..4095] of RV32I.instruction
+    = { (* ... boot code ... *) };
+  guarantee correct :
+    "implements boot protocol per RV32I spec";
+end BootFirmware.
+
+interface AppFirmware;
+  import RV32I;
+  const image : array [0..65535] of RV32I.instruction
+    = { (* ... application code ... *) };
+  guarantee correct :
+    "implements application protocol per RV32I spec";
+end AppFirmware.
+\end{lstlisting}
+
+The firmware interface is a namespace of declarations --- an
+instruction-memory image and a correctness claim --- exactly like
+any other interface.  The CPU is a generic parameterized by it:
+
+\begin{lstlisting}
+generic interface CPU(FW : interface);
+  import RV32I;
+  type T <: process (
+    DMem : +RV32I.mem_request;
+    IRQ  : -irq_set
+  );
+  guarantee isa_compliant : "implements RV32I";
+end CPU.
+
+generic module CPU(FW : interface);
+  import RV32I;
+  reveal T = process
+    chp {
+      (* instruction memory initialized from FW.image *)
+      var imem : array [0..65535] of RV32I.instruction;
+      <i : bitsize(FW.image) div bitsize(RV32I.instruction) :
+        imem[i] := FW.image[i]
+      >;
+      (* fetch-decode-execute loop *)
+      ...
+    }
+  end;
+begin
+end CPU.
+\end{lstlisting}
+
+Instantiation in a system:
+
+\begin{lstlisting}
+module System;
+  reveal T = process
+    subcells {
+      var cpu : CPU.T(BootFirmware)(...);
+      (* ... other hardware ... *)
+    }
+  end;
+begin
+end System.
+\end{lstlisting}
+
+The firmware is an elaboration-time parameter: the
+instruction-memory contents are resolved at elaboration, like
+ROM.  Different firmware, different generic instantiation,
+different proof obligations.
+
+The \texttt{extends}/\texttt{replace} mechanism handles firmware
+upgrades naturally:
+
+\begin{lstlisting}
+module SystemV2 extends System;
+  replace cpu : CPU.T(AppFirmware);
+end SystemV2.
+\end{lstlisting}
+
+One proof obligation: \texttt{AppFirmware} satisfies the same
+guarantees as \texttt{BootFirmware} (or stronger ones), under
+the RV32I ISA.  The database records the evidence chain:
+
+\begin{enumerate}
+\item The firmware source implements the specification.
+      Evidence: a Lean proof, a software-verification proof
+      (CompCert, VST, or similar), or a tested claim.
+
+\item The compiler preserves correctness.  Evidence: a
+      CompCert-level proof (trust level \texttt{verified}), or
+      vendor assertion (trust level \texttt{assumed}).
+
+\item The CPU hardware implements the ISA.  Evidence: a CHP-3
+      decomposition proof.
+\end{enumerate}
+
+Each link has a trust level.  The system is ``verified'' only if
+every link is verified.  If the compiler is \texttt{assumed}, the
+database makes that visible.
+
+\paragraph{What stays in the language, what stays in CDB-3.}
+The language expresses the structural relationship: the CPU is
+parameterized by its firmware; the firmware is an interface
+providing an instruction image and a correctness guarantee.  The
+database tracks the evidence: which source file, which compiler,
+which ISA, what proof, at what trust level.  The language does
+not need to understand C, RISC-V, or GCC.  It parameterizes; the
+database tracks.
+
+\paragraph{Implications.}
+Firmware as a generic parameter opens the door to verified
+hardware/software systems: the hardware is verified by CHP-3
+decomposition proofs, the firmware is verified by a software
+proof, and the composition is verified by the substitutability
+theorem.  CDB-3 tracks the full evidence chain across the
+hardware/software boundary.
+
+This is not a near-term deliverable --- it requires integration
+with software verification tools outside the current project's
+scope.  But the language accommodates it from day one, because a
+generic parameter is an interface and an interface can carry a
+program image as naturally as it carries a bit width.
+
 %======================================================================
 \section{What the language does not do}
 \label{sec:not}
