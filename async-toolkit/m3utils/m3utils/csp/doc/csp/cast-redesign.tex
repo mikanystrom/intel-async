@@ -476,7 +476,7 @@ type
 Every process is a type.  A process can be used wherever a type
 is expected --- as a generic parameter, as a field in a
 structure, as a ghost variable.  Not every type is a process:
-a \texttt{nat(8)} cannot be used where a process is required.
+a \texttt{nat[8]} cannot be used where a process is required.
 
 A process type is declared in an interface, following the M3
 pattern for opaque types.  The interface declares the port
@@ -524,7 +524,7 @@ module AdderStructural exports Adder;
   import ArithTypes;
   reveal T = process
     subcells {
-      var carry : channel(bits(1));
+      var carry : channel(bits[1]);
       var ha : HalfAdder.T(L, R, S, carry);
     }
   end;
@@ -724,7 +724,7 @@ A generic parameterized by an interface:
 \begin{lstlisting}
 (* An element interface: must provide a type T *)
 interface WordData;
-  type T = bits(32);
+  type T = bits[32];
 end WordData.
 
 interface FPData;
@@ -741,8 +741,8 @@ generic module FIFO(Depth : nat; Elem : interface);
   reveal T = process
     chp {
       var buf : array [0..Depth-1] of Elem.T;
-      var head, tail : nat(0..Depth-1) = 0;
-      var count : nat(0..Depth) = 0;
+      var head, tail : nat[0..Depth-1] = 0;
+      var count : nat[0..Depth] = 0;
       *[ [ count < Depth -> Enq?buf[tail];
                             tail = (tail + 1) % Depth;
                             count = count + 1
@@ -777,12 +777,12 @@ A generic parameterized by compile-time constants:
 
 \begin{lstlisting}
 generic interface Stage(W : nat, K : nat);
-  type T <: process (L : -bits(W); R : +bits(W));
+  type T <: process (L : -bits[W]; R : +bits[W]);
 end Stage.
 
 generic module Stage(W : nat, K : nat);
   reveal T = process
-    chp { var x : bits(W); *[ L?x; R!(x + K) ] }
+    chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
   end;
 begin
 end Stage.
@@ -843,8 +843,8 @@ generic interface fp(Params : interface);
   const MBITS   = Params.mbits;
   const EBITS   = Params.ebits;
   type fp_struct = structure (
-    mantissa : bits(Params.mbits);
-    exponent : bits(Params.ebits);
+    mantissa : bits[Params.mbits];
+    exponent : bits[Params.ebits];
   );
 end fp.
 
@@ -860,8 +860,8 @@ generic interface fp(mbits : nat, ebits : nat);
   const TOTBITS = mbits + ebits;
   const BIAS    = 2**(ebits - 1) - 1;
   type fp_struct = structure (
-    mantissa : bits(mbits);
-    exponent : bits(ebits);
+    mantissa : bits[mbits];
+    exponent : bits[ebits];
   );
 end fp.
 
@@ -962,7 +962,7 @@ The \texttt{represents} pattern generalizes beyond enumerations
 to any abstract-to-concrete type mapping:
 
 \begin{lstlisting}
-type WordRep  represents nat(0..255) as bits(8);
+type WordRep  represents nat[0..255] as bits[8];
 type PackedFP represents fp_struct as pack;
 \end{lstlisting}
 
@@ -978,7 +978,7 @@ using value-parameter sugar for the common case:
 module Pipeline exports PipelineIntf;
   reveal T = process
     subcells {
-      var mid : channel(bits(W));
+      var mid : channel(bits[W]);
       var s0 : StageBeh.T(1, WordData)(L, mid);
       var s1 : StageBeh.T(0, WordData)(mid, R);
     }
@@ -1003,7 +1003,7 @@ module Ring exports RingIntf;
   reveal T = process
     subcells {
       var chan : array [0..RingParams.N - 1] of
-                  channel(bits(RingParams.W));
+                  channel(bits[RingParams.W]);
       <i : RingParams.N :
         var p[i] : StageBeh.T(i == 0, WordData)
                      (chan[i], chan[(i + 1) % RingParams.N]);
@@ -1074,7 +1074,7 @@ $\mathbb{N}$
   & unsigned unbounded
   & n/a \\
 $\mathbb{N} \cap [\mathit{lo}\,..\,\mathit{hi}]$
-  & \texttt{nat(\emph{lo}..\emph{hi})}
+  & \texttt{nat[\emph{lo}..\emph{hi}]}
   & ---
   & unsigned subrange
   & checked error \\
@@ -1084,12 +1084,12 @@ $[0\,..\,2^W-1]$
   & unsigned $W$-bit
   & checked error \\
 $\mathbb{Z}/2^W\mathbb{Z}$
-  & \texttt{bits(W)}
+  & \texttt{bits[W]}
   & ---
   & unsigned ring
   & wraps \\
 two's complement ring
-  & \texttt{sbits(W)}
+  & \texttt{sbits[W]}
   & ---
   & signed ring
   & wraps \\
@@ -1108,11 +1108,11 @@ are syntactic sugar for the common power-of-two subranges.
 
 The subrange parameterization is strictly more expressive than a
 width parameterization.  A FIFO index of depth \texttt{DEPTH} is
-\texttt{nat(0..DEPTH-1)}, not \texttt{nat(10)}: the valid range
+\texttt{nat[0..DEPTH-1]}, not \texttt{nat[10]}: the valid range
 is $[0\,..\,\mathit{DEPTH}-1]$, which may not be a power of two,
 and the proof can appeal to the range directly.  A port selector
-over $N$ ports is \texttt{nat(0..N\_PORTS-1)}.  A signed offset
-in the range $[-16..15]$ is \texttt{int(-16..15)}.
+over $N$ ports is \texttt{nat[0..N\_PORTS-1]}.  A signed offset
+in the range $[-16..15]$ is \texttt{int[-16..15]}.
 
 The \texttt{bits}/\texttt{sbits} family uses width
 parameterization, because ring arithmetic is modular with respect
@@ -1168,7 +1168,7 @@ absence of overflow becomes a precondition: the proof must show
 that values stay in range, or the theorem does not hold.  This is
 not an open question; it follows directly from the meaning of the
 type.  If the designer wanted wrap-around, he would have written
-\texttt{bits(W)}.
+\texttt{bits[W]}.
 
 \subsubsection{Enumerations}
 
@@ -1210,7 +1210,7 @@ all types.
 
 Enumerations are useful in typed channels: a control channel that
 carries one of four commands is
-\texttt{channel(opcode)}, not \texttt{channel(bits(2))}.
+\texttt{channel(opcode)}, not \texttt{channel(bits[2])}.
 The type records the designer's intent; the elaborator checks
 type compatibility at connection time; the proof can reason about
 the finite set of values rather than about arbitrary 2-bit
@@ -1277,7 +1277,7 @@ The \texttt{represents} pattern generalizes beyond enumerations
 to any abstract-to-concrete type mapping:
 
 \begin{lstlisting}
-type WordRep  represents nat(0..255) as bits(8);
+type WordRep  represents nat[0..255] as bits[8];
 type PackedFP represents fp_struct as pack;
 \end{lstlisting}
 
@@ -1390,11 +1390,11 @@ raw bit value to an enumeration element is:
 module FSMImpl exports FSMIntf;
   type stateRep = represents state
     as { idle = 0b001, running = 0b010, done = 0b100 };
-  const valid_patterns : set of bits(3) = { 0b001, 0b010, 0b100 };
+  const valid_patterns : set of bits[3] = { 0b001, 0b010, 0b100 };
 
   reveal T = process
     chp {
-      var raw : bits(3);
+      var raw : bits[3];
       var s : state;
       Wire?raw;
       [ raw in valid_patterns ->
@@ -1418,7 +1418,7 @@ invalid encodings before calling \texttt{decode}.
 In practice, the compiler can derive \texttt{valid\_patterns}
 automatically from the \texttt{represent} clause; the designer
 need not write it by hand.  But making it explicit as a
-\texttt{set of bits(W)} value connects the abstract (set
+\texttt{set of bits[W]} value connects the abstract (set
 membership) and concrete (bit-pattern matching) views, and gives
 the proof infrastructure a concrete predicate to reason about.
 
@@ -1460,11 +1460,11 @@ At the implementation level, the designer commits to one-hot:
 
 \begin{lstlisting}
 interface ControllerImpl;
-  type T <: process (STATUS : +bits(4));
+  type T <: process (STATUS : +bits[4]);
 end ControllerImpl.
 \end{lstlisting}
 
-The channel now carries \texttt{bits(4)} --- a 4-bit one-hot
+The channel now carries \texttt{bits[4]} --- a 4-bit one-hot
 vector.  The implementation-level CHP program manipulates bit
 patterns directly.
 
@@ -1487,12 +1487,12 @@ cell's ports:
 \toprule
 Transformation & Spec-level type & Impl-level type \\
 \midrule
-State encoding (binary) & \texttt{state} & \texttt{bits(2)} \\
-State encoding (one-hot) & \texttt{state} & \texttt{bits(4)} \\
-Set encoding & \texttt{set of state} & \texttt{bits(4)} \\
-Set compression & \texttt{set of state} & \texttt{bits(2)} (priority) \\
-Subrange to ring & \texttt{nat(0..99)} & \texttt{bits(7)} \\
-Structure packing & \texttt{fp\_struct} & \texttt{bits(15)} \\
+State encoding (binary) & \texttt{state} & \texttt{bits[2]} \\
+State encoding (one-hot) & \texttt{state} & \texttt{bits[4]} \\
+Set encoding & \texttt{set of state} & \texttt{bits[4]} \\
+Set compression & \texttt{set of state} & \texttt{bits[2]} (priority) \\
+Subrange to ring & \texttt{nat[0..99]} & \texttt{bits[7]} \\
+Structure packing & \texttt{fp\_struct} & \texttt{bits[15]} \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1540,10 +1540,10 @@ RTL, gate, and layout levels.
 
 It is important that the type system does not privilege one
 family over the other.  A CRC specification is correctly stated
-in \texttt{bits(32)}; restating it in naturals would be wrong
+in \texttt{bits[32]}; restating it in naturals would be wrong
 (CRC relies on $\mathrm{GF}(2)$ polynomial arithmetic, which is
 ring arithmetic).  A packet-counter specification is correctly
-stated in \texttt{nat(32)}; restating it in ring arithmetic would
+stated in \texttt{nat[32]}; restating it in ring arithmetic would
 hide the overflow bug.
 
 The designer chooses the appropriate family for each specification.
@@ -1571,9 +1571,9 @@ carries a \emph{data type}, and the wire count is derived:
 \begin{lstlisting}
 (* ports carrying typed data *)
 type T <: process (
-  L, R : -bits(32);                       (* 32-bit ring integers *)
+  L, R : -bits[32];                       (* 32-bit ring integers *)
   S    : +fp_struct;                       (* floating-point struct *)
-  V    : -structure (valid : bool; data : nat(8))  (* inline struct *)
+  V    : -structure (valid : bool; data : nat[8])  (* inline struct *)
 );
 \end{lstlisting}
 
@@ -1583,7 +1583,7 @@ just the same width.  This is a static check: type mismatches are
 caught at elaboration time, before simulation.
 
 The wire count is available via \texttt{bitsize}:
-\texttt{bitsize(bits(32))} is 32;
+\texttt{bitsize(bits[32])} is 32;
 \texttt{bitsize(fp\_struct)} is \texttt{mbits + ebits}.
 The designer never writes a raw wire count in a port declaration.
 
@@ -1618,15 +1618,15 @@ elaboration-time constants.
 \begin{lstlisting}
 generic interface fp(mbits : nat, ebits : nat);
   type fp_struct = structure (
-    mantissa : bits(mbits);
-    exponent : bits(ebits);
+    mantissa : bits[mbits];
+    exponent : bits[ebits];
   );
   const TOTBITS = bitsize(fp_struct);  (* = mbits + ebits *)
 end fp.
 \end{lstlisting}
 
 \texttt{bitsize} applies to primitive types
-(\texttt{bitsize(bits(32))} is 32, \texttt{bitsize(bool)} is 1),
+(\texttt{bitsize(bits[32])} is 32, \texttt{bitsize(bool)} is 1),
 structure types (sum of field widths), and array types (element
 width times count).  It replaces the error-prone manual width
 computation found in existing CAST code.
@@ -1654,7 +1654,7 @@ The qualified name \texttt{CommonTypes.word\_t} is visible inside
 the \texttt{chp} block because it is in the module's scope.
 
 The integer types used inside \texttt{chp} blocks follow the same
-two-family system: \texttt{bits(W)} for ring arithmetic,
+two-family system: \texttt{bits[W]} for ring arithmetic,
 \texttt{nat(W)} and \texttt{int(W)} for bounded arithmetic.
 The old CSP names are accepted by the parser as backward-compatible
 aliases: old \texttt{int(W)} maps to \texttt{nat(W)};
@@ -1670,7 +1670,7 @@ other modules.  Channel declarations use typed channels:
 module Pipeline exports PipelineIntf;
   reveal T = process
     subcells {
-      var mid : channel(bits(W));
+      var mid : channel(bits[W]);
       var s0 : Stage.T(W, 1)(L, mid);
       var s1 : Stage.T(W, 0)(mid, R);
     }
@@ -1705,7 +1705,7 @@ language of the CHP compiler), giving it a CHP-visible signature:
 interface MathLib;
   external function log2(n : -nat) : nat;
   external function sqrt(n : -int) : int;
-  external function crc32(acc : -bits(32); byte : -bits(8)) : bits(32);
+  external function crc32(acc : -bits[32]; byte : -bits[8]) : bits[32];
 end MathLib.
 \end{lstlisting}
 
@@ -1717,8 +1717,8 @@ module CRCEngine exports CRCIntf;
   import MathLib;
   reveal T = process
     chp {
-      var acc : bits(32) = 0xFFFFFFFF;
-      *[ var b : bits(8);
+      var acc : bits[32] = 0xFFFFFFFF;
+      *[ var b : bits[8];
          L?b;
          acc = MathLib.crc32(acc, b);
          R!acc
@@ -1955,7 +1955,7 @@ module Counter exports CounterIntf;
   reveal T = process
     chp {
       ghost var total : nat = 0;
-      *[ var v : nat(8);
+      *[ var v : nat[8];
          L?v;
          ghost total = total + v;
          assert total < 2**32;
@@ -1988,7 +1988,7 @@ environment:
 
 \begin{lstlisting}
 interface Buffer;
-  type T <: process (L : -nat(0..99); R : +nat(0..99));
+  type T <: process (L : -nat[0..99]; R : +nat[0..99]);
   assume L_bounded : "values on L are in [0..99]";
   guarantee R_faithful : "each value on R equals the
                           corresponding value on L";
@@ -2051,14 +2051,14 @@ updates:
 
 \begin{lstlisting}
 interface Stage0;
-  type T <: process (L : -nat(8); R : +nat(8));
+  type T <: process (L : -nat[8]; R : +nat[8]);
   ghost var count : nat;
   guarantee count_correct :
     "count = number of values forwarded";
 end Stage0.
 
 interface Stage1;
-  type T <: process (L : -nat(8); R : +nat(8));
+  type T <: process (L : -nat[8]; R : +nat[8]);
   ghost var count : nat;
   guarantee count_correct :
     "count = number of values forwarded";
@@ -2168,15 +2168,15 @@ generic interface fp(int mbits, int ebits);
   const EBITS   = ebits;
 
   structure fp_struct = (
-    bits(mbits)  mantissa;
-    bits(ebits)  exponent;
+    bits[mbits]  mantissa;
+    bits[ebits]  exponent;
   );
 
-  function pack(fp_struct -s) : bits(TOTBITS) = (
+  function pack(fp_struct -s) : bits[TOTBITS] = (
     pack = s::mantissa | (s::exponent << mbits)
   );
 
-  function unpack(bits(TOTBITS) -v) : fp_struct = (
+  function unpack(bits[TOTBITS] -v) : fp_struct = (
     fp_struct result;
     result::mantissa = v & (2**mbits - 1);
     result::exponent = (v >> mbits) & (2**ebits - 1);
@@ -2234,7 +2234,7 @@ end RingParams.
 
 (* Process interface *)
 generic interface Proc(W : nat);
-  type T <: process (L : -bits(W); R : +bits(W));
+  type T <: process (L : -bits[W]; R : +bits[W]);
 end Proc.
 
 (* Implementation --- ring arithmetic is the spec here:
@@ -2244,7 +2244,7 @@ generic module Proc(W : nat, DOSTART : bool);
     chp {
       var i : nat(W);
       [ DOSTART -> i = 0; R!0 [] ~DOSTART -> skip ];
-      *[ var x : bits(W);
+      *[ var x : bits[W];
          L?x;
          [ DOSTART -> print("i = " + i + " x = " + x); i++
          [] ~DOSTART -> skip
@@ -2266,7 +2266,7 @@ module System;
   reveal T = process
     subcells {
       var chan : array [0..RingParams.N - 1] of
-                  channel(bits(RingParams.W));
+                  channel(bits[RingParams.W]);
       <i : RingParams.N :
         var p[i] : Proc.T(RingParams.W, i == 0)
                      (chan[i], chan[(i + 1) % RingParams.N]);
@@ -2285,7 +2285,7 @@ multiple modules can implement the same interface.
 \begin{lstlisting}
 (* Shared types and functions.
    The Collatz sequence is defined over natural numbers;
-   nat(W) is the correct type, not bits(W). *)
+   nat(W) is the correct type, not bits[W]. *)
 interface CollatzCommon;
   const W : nat = 61;
   type pair = structure ( num, length : nat(W); );
@@ -2335,12 +2335,12 @@ environments work in the redesigned syntax.
 
 \begin{lstlisting}
 interface Printer;
-  type T <: process (L : -nat(32));
+  type T <: process (L : -nat[32]);
 end Printer.
 
 module Printer;
   reveal T = process
-    chp { *[ var x : nat(32); L?x; print(x) ] }
+    chp { *[ var x : nat[32]; L?x; print(x) ] }
     env {
       simple {
         chp { L!0; L!1 }
@@ -2507,7 +2507,7 @@ CAST construct & Redesigned equivalent \\
 \texttt{import fp(10,5) as fp10;} (qualified) \\[4pt]
 
 \texttt{bd(N)} (untyped channel) &
-\texttt{channel(bits(N))} \\[4pt]
+\texttt{channel(bits[N])} \\[4pt]
 
 \texttt{int(W)} (old, unsigned) &
 \texttt{nat(W)}.  Translator swaps mechanically. \\[4pt]
@@ -2535,12 +2535,12 @@ Two aspects of translation are not fully mechanical:
       translator maps old \texttt{int(W)} to \texttt{nat(W)}
       (preserving the unsigned semantics), but many uses are
       conceptually ring arithmetic and would be more accurately
-      expressed as \texttt{bits(W)}.  Upgrading \texttt{nat} to
+      expressed as \texttt{bits[W]}.  Upgrading \texttt{nat} to
       \texttt{bits} where appropriate is a semantic decision that
       the designer must make, informed by the specification.
 
 \item \textbf{Typing channels.}  The translator maps
-      \texttt{bd(N)} to \texttt{channel(bits(N))}, which is
+      \texttt{bd(N)} to \texttt{channel(bits[N])}, which is
       correct but loses the opportunity to give channels their
       proper data types (\texttt{channel(fp\_struct)},
       \texttt{channel(state)}).  Upgrading untyped channels to
@@ -2550,7 +2550,7 @@ Two aspects of translation are not fully mechanical:
 
 Both of these are improvements, not requirements: the translated
 code works correctly with \texttt{nat} and
-\texttt{channel(bits(N))}.  The designer can upgrade to
+\texttt{channel(bits[N])}.  The designer can upgrade to
 \texttt{bits} and typed channels incrementally, one process at a
 time, as the design is brought under the proof framework.
 
