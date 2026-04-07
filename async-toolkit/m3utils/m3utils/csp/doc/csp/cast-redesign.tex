@@ -405,24 +405,34 @@ Martin~\cite{martin90} for hardware --- is unchanged.
 \label{sec:modules}
 %======================================================================
 
-The module system borrows from Modula-3 and, through it, from
-Wirth's original Modula.  The two fundamental constructs are
-\textbf{interface} and \textbf{process}.  An interface is a type
-(a collection of declarations).  A process is a value of that
-type (concrete declarations plus executable text).  A generic is
-a function from interfaces to interfaces: it takes one or more
-interfaces as parameters and produces a new interface or process.
-The keyword \texttt{import} provides qualified access to an
-interface's exports.
+The module system borrows from Modula-3~\cite{m3report} and,
+through it, from Wirth's original Modula~\cite{wirth77}.  The
+two fundamental constructs are \textbf{interface} and
+\textbf{process}.  An interface is a \emph{namespace}: a group
+of declarations (types, constants, function signatures, and ---
+the hardware-specific addition --- ports).  A process provides
+implementations for the declarations in one or more interfaces.
+A generic is a template with formal import parameters that are
+bound to actual interfaces at instantiation time.  The keyword
+\texttt{import} provides qualified access to an interface's
+exports.
+
+These definitions follow the M3 language
+definition~\cite{m3report} closely.  An interface is not a type;
+it is a namespace.  A process does not ``have type interface'';
+it exports an interface, meaning it supplies bodies for the
+procedures (and, in our case, CHP behavior for the ports)
+declared in that interface.
 
 \subsection{Interfaces}
 
-An interface is a collection of declarations: types, constants,
-functions, and --- the hardware-specific addition --- ports.  An
-interface is a \emph{type}: it specifies the contract between a
-process and its environment.  It says what the process expects
-(input ports) and what it provides (output ports), and it exports
-any types, constants, and functions that clients need.
+An interface is a group of declarations: types, constants,
+function signatures, and ports.  It specifies the contract between
+a process and its environment: what the process expects (input
+ports), what it provides (output ports), and what types,
+constants, and functions clients need.  An interface contains no
+procedure bodies and no executable text --- exactly as in
+Modula-3, except for the addition of port declarations.
 
 An interface contains no implementation.  It has no \texttt{csp}
 block, no \texttt{subcells} block, no executable text.
@@ -455,6 +465,15 @@ process names the interface it implements with an \texttt{exports}
 clause.  The word ``process'' reflects the CSP heritage: the
 fundamental unit of the language is a communicating sequential
 process.
+
+A process is analogous to a Modula-3 type like \texttt{Thread.T}:
+its interface declares the signature (ports, types, constants),
+its body provides the implementation, and it can be
+\emph{instantiated} in a \texttt{subcells} block to create
+instances, each with its own state and identity.  Writing
+\texttt{Stage(8, 1) s0(L, mid)} in a subcells block is analogous
+to \texttt{NEW(Thread.T)}: it creates a running instance of the
+process, wired to the given channels.
 
 A behavioral process contains a \texttt{csp} block:
 
@@ -523,34 +542,179 @@ This is syntactic sugar; it does not change the scoping model.
 \subsection{Generics}
 \label{sec:generics}
 
-\subsubsection{Interfaces as types, processes as values}
+\subsubsection{The M3 generic model}
 
-The conceptual model is: an interface is a \emph{type} (a record
-of declarations).  A process is a \emph{value} of that type.  A
-generic is a \emph{function from types to types}: it takes
-interfaces as parameters and produces new interfaces or processes.
-
-This is the Modula-3 model, not the C++ template model.  In
-Modula-3, a generic takes \emph{interfaces} as parameters, not
-scalar values.  The parameter is a collection of declarations ---
-types, constants, functions --- and the generic consumes it to
-produce a new collection of declarations.
-
-\subsubsection{Value parameterization as a special case}
-
-Hardware designs need value parameterization (widths, counts).
-Rather than introducing a separate mechanism, we observe that a
-collection of elaboration-time constants \emph{is} an interface:
+In Modula-3, a generic interface or module is a template whose
+formal parameters are \emph{interface names}, bound to actual
+interfaces at instantiation
+time~\cite{m3report}.  A generic interface has the form:
 
 \begin{lstlisting}
-(* An interface carrying only constants *)
+GENERIC INTERFACE G(F_1, ..., F_n);
+  Body
+END G.
+\end{lstlisting}
+
+An instance \texttt{INTERFACE I = G(A\_1, ..., A\_n) END I.}\ is
+equivalent to:
+
+\begin{lstlisting}
+INTERFACE I;
+  IMPORT A_1 AS F_1, ..., A_n AS F_n;
+  Body
+END I.
+\end{lstlisting}
+
+That is all a generic is: a template with holes where interface
+names go.  Instantiation fills in the holes.  The formal
+parameters are interface names, not types and not values.  Inside
+the body, they are used as qualified-name prefixes:
+\texttt{Elem.T}, \texttt{Key.Hash(k)}.
+
+CAST-3 adopts this model directly, with one extension: generic
+parameters may be declared as either \emph{interface parameters}
+or \emph{value parameters}, with the kind stated explicitly in
+the declaration.
+
+\subsubsection{Parameter declarations}
+
+Each formal parameter of a generic carries a \emph{kind
+annotation} that says what it is:
+
+\begin{itemize}
+\item \texttt{Name : interface} --- the parameter is an interface
+      (a namespace).  Inside the generic body, the parameter is
+      used as a qualified-name prefix: \texttt{Name.T},
+      \texttt{Name.W}, \texttt{Name.Equal(a, b)}.  At
+      instantiation time, an actual interface is passed.  This is
+      the M3 case.
+
+\item \texttt{Name : nat}, \texttt{Name : int},
+      \texttt{Name : bool} --- the parameter is a compile-time
+      constant of the named type.  Inside the generic body, the
+      parameter is used directly as a constant: \texttt{Name},
+      not \texttt{Name.something}.  At instantiation time, a
+      literal value is passed.  This is syntactic sugar: under
+      the hood, the value is wrapped in an anonymous interface
+      with a single \texttt{const} declaration, and the generic
+      sees it as an interface.  But the designer writes
+      \texttt{Stage(8)} and thinks ``a stage of width 8,'' not
+      ``an anonymous interface carrying a constant.''
+\end{itemize}
+
+\subsubsection{Interface parameters}
+
+A generic parameterized by an interface:
+
+\begin{lstlisting}
+(* An element interface: must provide a type T *)
+interface WordData;
+  type T = bits(32);
+end WordData.
+
+interface FPData;
+  import SingleFP;
+  type T = SingleFP.fp_struct;
+end FPData.
+
+(* A generic FIFO, parameterized by its element type *)
+generic interface FIFOIntf(Elem : interface);
+  port ( channel(Elem.T) -Enq, channel(Elem.T) +Deq );
+end FIFOIntf.
+
+generic process FIFO(Depth : nat; Elem : interface)
+    exports FIFOIntf(Elem);
+  csp {
+    Elem.T buf[0..Depth-1];
+    nat(0..Depth-1) head = 0, tail = 0;
+    nat(0..Depth) count = 0;
+    *[ [ count < Depth -> Enq?buf[tail];
+                          tail = (tail + 1) % Depth;
+                          count = count + 1
+       : count > 0     -> Deq!buf[head];
+                          head = (head + 1) % Depth;
+                          count = count - 1
+       ]
+     ]
+  }
+end FIFO.
+
+(* Instantiate for different data types *)
+interface WordFIFOIntf = FIFOIntf(WordData) end WordFIFOIntf.
+interface FPFIFOIntf   = FIFOIntf(FPData)   end FPFIFOIntf.
+\end{lstlisting}
+
+The parameter \texttt{Elem : interface} says: this is an
+interface name.  Inside the body, \texttt{Elem.T} accesses the
+type declared in whatever interface is passed.  The same generic
+works for 32-bit words and for floating-point structures.
+
+This is the M3 pattern exactly.  Compare with M3's generic
+stack from the language definition~\cite{m3report}:
+\texttt{GENERIC INTERFACE Stack(Elem)} where \texttt{Elem} must
+provide \texttt{TYPE T}.
+
+\subsubsection{Value parameters}
+
+A generic parameterized by compile-time constants:
+
+\begin{lstlisting}
+generic interface StageIntf(W : nat, K : nat);
+  port ( channel(bits(W)) -L, channel(bits(W)) +R );
+end StageIntf.
+
+generic process Stage(W : nat, K : nat) exports StageIntf(W, K);
+  csp { *[ bits(W) x; L?x; R!(x + K) ] }
+end Stage.
+\end{lstlisting}
+
+\texttt{W : nat} and \texttt{K : nat} are value parameters.
+The designer writes \texttt{Stage(8, 1)} at an instantiation
+site and gets a concrete stage with \texttt{W = 8, K = 1}.
+Under the hood, \texttt{8} and \texttt{1} are wrapped in
+anonymous interfaces with \texttt{const W = 8} and
+\texttt{const K = 1}, and the generic body is instantiated by
+importing those anonymous interfaces --- exactly the M3
+substitution rule.  But this machinery is invisible to the
+designer.
+
+\subsubsection{Mixed parameters}
+
+A generic can take both value and interface parameters:
+
+\begin{lstlisting}
+generic interface Stage(K : nat; Data : interface);
+  port ( channel(Data.T) -L, channel(Data.T) +R );
+end Stage.
+
+generic process StageBeh(K : nat; Data : interface)
+    exports Stage(K, Data);
+  csp { Data.T x; *[ L?x; R!(x + K) ] }
+end StageBeh.
+\end{lstlisting}
+
+The kind annotations (\texttt{: nat}, \texttt{: interface})
+make the parameter kinds explicit.  No ambiguity, no guessing.
+
+\subsubsection{The \texttt{fp} example with proper generics}
+
+The floating-point type library, using interface parameters in
+the full M3 style:
+
+\begin{lstlisting}
+(* A parameters interface *)
 interface HalfFPParams;
   const mbits = 10;
   const ebits = 5;
 end HalfFPParams.
 
-(* A generic parameterized by that interface *)
-generic interface fp(Params);
+interface SingleFPParams;
+  const mbits = 23;
+  const ebits = 8;
+end SingleFPParams.
+
+(* A generic parameterized by the params interface *)
+generic interface fp(Params : interface);
   const TOTBITS = Params.mbits + Params.ebits;
   const BIAS    = 2**(Params.ebits - 1) - 1;
   const MBITS   = Params.mbits;
@@ -561,61 +725,30 @@ generic interface fp(Params);
   );
 end fp.
 
-(* Instantiation *)
+(* Named instantiations *)
 interface HalfFP   = fp(HalfFPParams)   end HalfFP.
 interface SingleFP = fp(SingleFPParams)  end SingleFP.
 \end{lstlisting}
 
-The shorthand \texttt{fp(10, 5)} is syntactic sugar for
-constructing an anonymous parameter interface with
-\texttt{mbits = 10, ebits = 5} and passing it to the generic.
-This preserves CAST's familiar compact syntax while keeping the
-underlying model uniform: every generic parameter is an
-interface.
-
-\subsubsection{Type parameterization}
-
-Because generic parameters are interfaces, a generic can be
-parameterized by types, not just values.  A pipeline stage
-parameterized by its data type:
+Or, with value-parameter sugar:
 
 \begin{lstlisting}
-interface WordData;
-  type T = bits(32);
-end WordData.
+generic interface fp(mbits : nat, ebits : nat);
+  const TOTBITS = mbits + ebits;
+  const BIAS    = 2**(ebits - 1) - 1;
+  structure fp_struct = (
+    bits(mbits) mantissa;
+    bits(ebits) exponent;
+  );
+end fp.
 
-interface FPData;
-  import SingleFP;
-  type T = SingleFP.fp_struct;
-end FPData.
-
-generic interface StageIntf(Data);
-  port ( channel(Data.T) -L, channel(Data.T) +R );
-end StageIntf.
-
-generic process StageBeh(Data) exports StageIntf(Data);
-  csp { Data.T x; *[ L?x; R!x ] }
-end StageBeh.
+interface HalfFP   = fp(10, 5)  end HalfFP.
+interface SingleFP = fp(23, 8)  end SingleFP.
 \end{lstlisting}
 
-This is true parametric polymorphism: the same generic stage
-works with any data type that provides a \texttt{T}.
-
-\subsubsection{Mixed parameterization}
-
-A generic can take both value parameters (sugar for
-constant-only interfaces) and interface parameters.  A semicolon
-separates them:
-
-\begin{lstlisting}
-generic interface Stage(int K; Data);
-  port ( channel(Data.T) -L, channel(Data.T) +R );
-end Stage.
-
-generic process StageBeh(int K; Data) exports Stage(K, Data);
-  csp { Data.T x; *[ L?x; R!(x + K) ] }
-end StageBeh.
-\end{lstlisting}
+Both forms produce the same result.  The value-parameter sugar
+is for the common case; the interface-parameter form is for when
+the parameter carries types or functions, not just constants.
 
 \subsubsection{Static elaboration and the hardware constraint}
 \label{sec:static-elab}
