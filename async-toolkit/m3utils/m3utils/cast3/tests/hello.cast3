@@ -1,0 +1,7 @@
+(* The simplest CAST-3 program: a module with no interface. *)
+module Hello;
+  reveal T = process
+    chp { print("hello, world!") }
+  end;
+begin
+end Hello.

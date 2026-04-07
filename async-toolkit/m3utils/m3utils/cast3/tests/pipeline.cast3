@@ -1,0 +1,28 @@
+(* Generic interface and module with value parameters *)
+generic interface Stage(W : nat, K : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Stage.
+
+generic module Stage(W : nat, K : nat);
+  reveal T = process
+    chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
+  end;
+begin
+end Stage.
+
+(* Two-stage pipeline using subcells composition *)
+interface Pipeline;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Pipeline.
+
+module Pipeline;
+  import Stage;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Stage.T(8, 1)(L, mid);
+      var s1 : Stage.T(8, 0)(mid, R);
+    }
+  end;
+begin
+end Pipeline.

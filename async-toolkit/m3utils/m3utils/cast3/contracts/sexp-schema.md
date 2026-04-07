@@ -321,6 +321,8 @@ where each `block` is one of:
 (and e1 e2)
 (or e1 e2)
 (xor e1 e2)
+(lshift e1 e2)        ;; <<
+(rshift e1 e2)        ;; >>
 
 ;; Unary operators
 (neg expr)

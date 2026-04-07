@@ -1,0 +1,18 @@
+(* Counter with nat subrange, checked overflow, loop *)
+interface Counter;
+  type T <: process (Count : +nat[0..99]);
+end Counter.
+
+module Counter;
+  reveal T = process
+    chp {
+      var n : nat[0..99] = 0;
+      *[ Count!n;
+         [ n < 99 -> n := n + 1
+         : n = 99 -> n := 0
+         ]
+       ]
+    }
+  end;
+begin
+end Counter.
