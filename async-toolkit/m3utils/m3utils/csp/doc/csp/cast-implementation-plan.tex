@@ -156,7 +156,7 @@ Create \texttt{cast3.t} and \texttt{cast3.l}.
 \texttt{import}, \texttt{exports}, \texttt{reveal}, \texttt{end},
 \texttt{process}, \texttt{subcells}, \texttt{env}, \texttt{prs},
 \texttt{chp}, \texttt{type}, \texttt{const}, \texttt{var},
-\texttt{function}, \texttt{external}, \texttt{structure},
+\texttt{function}, \texttt{external}, \texttt{record},
 \texttt{set}, \texttt{of}, \texttt{array}, \texttt{channel},
 \texttt{represents}, \texttt{as}, \texttt{onehot}, \texttt{ord},
 \texttt{gray}, \texttt{ghost}, \texttt{assert}, \texttt{assume},
@@ -241,7 +241,7 @@ The CAST-3 structural grammar in \texttt{cast3.y}.
       function
 \item \texttt{external function Ident(Params) : Type;} --- M3
       binding
-\item \texttt{type Ident = structure ( FieldList );} --- structure
+\item \texttt{type Ident = record ( FieldList );} --- record
 \item \texttt{type Ident = \{ EnumValues \};} --- enumeration
 \item \texttt{type Ident = represents AbsType as Encoding;} ---
       representation
@@ -432,6 +432,43 @@ module that exports an interface sees the exported names
 unqualified.  Generics create new scopes via the substitution
 rule.
 
+\paragraph{Sub-milestones.}
+Phase~5 is the largest single phase and benefits from intermediate
+checkpoints with testable deliverables:
+
+\begin{center}
+\small
+\begin{tabular}{clp{0.55\textwidth}}
+\toprule
+Day & Milestone & Test \\
+\midrule
+3 & Import resolution &
+  \texttt{Buffer} example: module imports interface,
+  qualified names resolve \\
+5 & Exports/reveal &
+  \texttt{Adder}: module reveals process type declared
+  in interface \\
+7 & Generic instantiation &
+  \texttt{fp(10,5)} and \texttt{fp(23,8)}: two
+  specializations, qualified access works \\
+9 & Constant \& function eval &
+  \texttt{hamming\_r(64)} computes 7 at elaboration time \\
+11 & Loops \& subcells &
+  Ring example: elaboration-time loop unrolls $N$ processes,
+  channels connected \\
+14 & Extends/replace &
+  \texttt{FastPipeline extends Pipeline}: subcells
+  inherited, \texttt{s0} replaced, ports checked \\
+17 & Type-check \& emit &
+  Full pipeline: type-checked, flat process graph emitted,
+  \texttt{cspc} accepts output \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Each milestone produces a working elaborator that handles its
+target example end-to-end; later milestones extend earlier ones.
+
 \subsection{Phase 6: Lean extraction (3--5~days)}
 
 Read the elaborated CHP-3 AST for each leaf process and emit a
@@ -457,6 +494,10 @@ After elaboration, emit data for insertion into CDB-3:
 \item Interface-module bindings (\texttt{exports} relationships)
 \item CHP-3 text for each leaf process (E2 at abstraction level
       \texttt{behavioral})
+\item \texttt{extends}/\texttt{replace} edges as transformation-DAG
+      entries (R14: transforms), each with an associated proof
+      obligation (R15: claims, initially at trust level
+      \texttt{assumed})
 \end{itemize}
 
 \subsection{Phase 8: Testing (3--5~days)}
@@ -499,6 +540,13 @@ Parse, elaborate, feed to \texttt{cspc}, compile, and simulate.
 Compare simulation output against known-good results from the
 existing Fulcrum CSP pipeline (for designs that have been
 translated from old CAST).
+
+\paragraph{Use-case validation.}
+Firmware-as-generic-parameter: a hardware process parameterized by
+a firmware interface providing an instruction-memory image.  This
+is not a new language feature (it falls out of generics +
+interfaces naturally) but validates that the elaborator handles the
+pattern correctly.
 
 \paragraph{Lean extraction tests.}
 Extract a simple process and verify that the Lean term
@@ -622,7 +670,7 @@ after Phase~5.
 %======================================================================
 
 \begin{itemize}[itemsep=2pt]
-\item \texttt{cast-redesign.tex} --- language design (38~pages)
+\item \texttt{cast-redesign.tex} --- language design (44~pages)
 \item \texttt{cast3-examples.tex} --- examples booklet (17~pages)
 \item \texttt{csp/cspparse/src/csp.y} --- reference for the CHP
       expression grammar
