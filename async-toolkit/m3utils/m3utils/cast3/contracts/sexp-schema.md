@@ -1,0 +1,385 @@
+# Contract 1: S-Expression Schema
+
+## Purpose
+
+This document defines the S-expression format that the parser
+(Agent A) produces and the elaborator (Agent B), test suite
+(Agent C), and extraction tool (Agent D) consume.  Every CAST-3
+and CHP-3 construct has a defined S-expression representation.
+The format is the interface contract between all four agents.
+
+## Conventions
+
+- Every node is a list whose first element is a symbol naming the
+  node kind.
+- Source locations are attached as `(@loc "file" line col)` nodes
+  where relevant (at least on every top-level declaration and
+  every CHP statement).
+- Identifiers are strings: `"Adder"`, `"x"`, `"HalfFP"`.
+- Qualified names: `(qualified "Intf" "name")`.
+- Literal integers: `(int-lit value)`.
+- Literal hex integers: `(hex-lit value)`.
+- Literal booleans: `(bool-lit true)` or `(bool-lit false)`.
+- Literal strings: `(string-lit "text")`.
+
+## Top Level
+
+A file produces:
+
+```scheme
+(cast3-file
+  decl ...
+  decl ...)
+```
+
+where each `decl` is one of the forms below.
+
+## Interfaces
+
+```scheme
+(interface "Name"
+  import ...
+  decl ...)
+```
+
+## Modules
+
+```scheme
+(module "Name" (exports "Intf1" "Intf2" ...)
+  import ...
+  body ...)
+```
+
+If `exports` is omitted, it defaults to `(exports "Name")`.
+
+## Generic Interfaces
+
+```scheme
+(generic-interface "Name" (params param ...)
+  import ...
+  decl ...)
+```
+
+## Generic Modules
+
+```scheme
+(generic-module "Name" (params param ...) (exports "Intf" ...)
+  import ...
+  body ...)
+```
+
+## Generic Instantiation
+
+```scheme
+(interface-inst "Name" "Generic" (actuals actual ...))
+```
+
+Equivalent to `interface Name = Generic(actual, ...) end Name.`
+
+## Extends
+
+```scheme
+(module-extends "Name" "ParentModule"
+  replace ...)
+```
+
+## Imports
+
+```scheme
+(import "Intf")
+(import-as "Intf" "LocalName")
+(from-import "Intf" "Name")
+(from-import-as "Intf" "OrigName" "LocalName")
+```
+
+## Generic Parameters
+
+```scheme
+(param-interface "Name")
+(param-nat "Name")
+(param-int "Name")
+(param-bool "Name")
+(param-function "Name" (formals formal ...) return-type)
+```
+
+## Declarations (in interfaces)
+
+### Type declarations
+
+```scheme
+(type-def "Name" type-expr)
+(type-opaque "Name" type-expr)       ;; type Name <: T
+(type-branded "Name" type-expr)      ;; type Name = branded T
+```
+
+### Process type
+
+```scheme
+(process-type
+  (port "Name" - type-expr)
+  (port "Name" + type-expr)
+  ...)
+```
+
+Direction is the symbol `-`, `+`, or `+-`.
+
+### Constant
+
+```scheme
+(const-def "Name" expr)
+```
+
+### Function
+
+```scheme
+(func-def "Name" (formals formal ...) return-type body-expr)
+(func-external "Name" (formals formal ...) return-type)
+```
+
+### Function formal
+
+```scheme
+(formal "Name" - type-expr)    ;; input parameter
+(formal "Name" + type-expr)    ;; output parameter
+(formal "Name" +- type-expr)   ;; inout parameter
+```
+
+### Record type
+
+```scheme
+(record-type
+  (field "Name" type-expr)
+  (field "Name" type-expr)
+  ...)
+```
+
+### Enumeration
+
+```scheme
+(enum-type "val1" "val2" "val3" ...)
+```
+
+### Represents
+
+```scheme
+(represents-type type-expr (encoding-named "onehot"))
+(represents-type type-expr (encoding-named "ord"))
+(represents-type type-expr (encoding-named "gray"))
+(represents-type type-expr (encoding-explicit
+  ("val1" int-value) ("val2" int-value) ...))
+```
+
+### Set type
+
+```scheme
+(set-type base-type-expr)
+```
+
+### Array type
+
+```scheme
+(array-type lo-expr hi-expr elem-type-expr)
+```
+
+### Channel type (for subcells declarations)
+
+```scheme
+(channel-type data-type-expr)
+```
+
+### Assume / guarantee / invariant
+
+```scheme
+(assume "Name" "description string")
+(guarantee "Name" "description string")
+(invariant "Name" "description string")
+```
+
+### Ghost variable
+
+```scheme
+(ghost-var "Name" type-expr)
+```
+
+### Reveal
+
+```scheme
+(reveal "Name" type-expr)           ;; full: reveal T = ...
+(reveal-partial "Name" type-expr)   ;; partial: reveal T <: ...
+```
+
+## Type Expressions
+
+```scheme
+(nat-type lo-expr hi-expr)    ;; nat[lo..hi]
+(nat-sugar-type width-expr)   ;; nat[W]  = nat[0..2^W-1]
+(int-type lo-expr hi-expr)    ;; int[lo..hi]
+(int-sugar-type width-expr)   ;; int[W]
+(bits-type width-expr)        ;; bits[W]
+(sbits-type width-expr)       ;; sbits[W]
+(bool-type)
+(int-unbounded)               ;; int (elaboration-time)
+(nat-unbounded)               ;; nat (elaboration-time)
+(named-type "Name")           ;; reference to declared type
+(qualified-type "Intf" "Name")
+(process-type port ...)       ;; see above
+(record-type field ...)       ;; see above
+(enum-type "val" ...)         ;; see above
+(set-type base)               ;; see above
+(array-type lo hi elem)       ;; see above
+(channel-type data)           ;; see above
+(represents-type abs enc)     ;; see above
+(branded-type inner)          ;; see above
+```
+
+## Module Body
+
+### Reveal with process
+
+```scheme
+(reveal "T" (process
+  block ...))
+```
+
+where each `block` is one of:
+
+```scheme
+(chp stmt ...)
+(subcells subcell-stmt ...)
+(prs "raw prs text")          ;; PRS body is opaque string
+(env named-env ...)
+```
+
+### Named environment
+
+```scheme
+(named-env "Name" block ...)
+```
+
+## Subcells Statements
+
+```scheme
+(chan-decl "Name" type-expr)
+(instance "Name" process-type-expr (actuals actual ...) (bindings port-expr ...))
+(elab-loop "i" range-expr subcell-stmt ...)
+(elab-if guard-expr subcell-stmt ...)
+(alias "LHS" "RHS")
+```
+
+### Replace (inside extends)
+
+```scheme
+(replace "InstanceName" new-process-type-expr)
+```
+
+## CHP Statements
+
+```scheme
+(var-decl "Name" type-expr)
+(var-decl-init "Name" type-expr expr)
+(ghost-var-decl "Name" type-expr)
+(ghost-var-decl-init "Name" type-expr expr)
+(assign lvalue-expr expr)
+(ghost-assign lvalue-expr expr)
+(send chan-expr expr)
+(recv chan-expr lvalue-expr)
+(skip)
+(assert expr)
+(print expr)
+(seq stmt stmt ...)
+(par stmt stmt ...)
+(sel (guard expr stmt ...) (guard expr stmt ...) ...)
+(loop stmt ...)
+(elab-loop "i" range-expr stmt ...)
+(elab-par-loop "i" range-expr stmt ...)
+```
+
+## CHP Expressions
+
+```scheme
+(ident "x")
+(qualified "Intf" "name")
+(int-lit value)
+(hex-lit value)
+(bool-lit true)
+(bool-lit false)
+(string-lit "text")
+
+;; Binary operators
+(add e1 e2)
+(sub e1 e2)
+(mul e1 e2)
+(div e1 e2)
+(mod e1 e2)
+(exp e1 e2)           ;; **
+(eq e1 e2)
+(ne e1 e2)
+(lt e1 e2)
+(gt e1 e2)
+(le e1 e2)
+(ge e1 e2)
+(and e1 e2)
+(or e1 e2)
+(xor e1 e2)
+
+;; Unary operators
+(neg expr)
+(not expr)
+(pos expr)
+
+;; Access
+(field-access expr "fieldname")     ;; x::field
+(array-access expr index-expr)      ;; x[i]
+(bit-range expr hi-expr lo-expr)    ;; x{hi:lo}
+
+;; Probe
+(probe chan-expr)                    ;; #Chan
+
+;; Function call
+(call "funcname" expr ...)
+(call-qualified "Intf" "funcname" expr ...)
+
+;; Type operations
+(bitsize type-expr)
+(bytesize type-expr)
+(first type-expr)
+(last type-expr)
+(succ expr)
+(pred expr)
+(ord expr)
+(val expr type-expr)
+(rep expr type-expr)
+(abstract expr)
+(decode expr type-expr)
+
+;; Anonymous array
+(anon-array expr ...)
+
+;; Reduction loops
+(reduce-add "i" range-expr expr)
+(reduce-mul "i" range-expr expr)
+(reduce-and "i" range-expr expr)
+(reduce-or  "i" range-expr expr)
+(reduce-xor "i" range-expr expr)
+```
+
+## Range
+
+```scheme
+(range lo-expr hi-expr)
+```
+
+## Lvalue
+
+An lvalue is an expression of kind `ident`, `qualified`,
+`field-access`, `array-access`, or `bit-range`.
+
+## Notes
+
+- The parser emits this format directly from semantic actions.
+- The elaborator consumes this format and produces a flat process
+  graph in a subset of this format (no unresolved generics, no
+  `elab-loop`, no `elab-if`, all types concrete).
+- Agent C writes expected S-expressions in this format by hand.
+- Agent D's extraction tool reads the elaborated subset and emits
+  Lean constructors.
