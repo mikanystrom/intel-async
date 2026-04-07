@@ -611,6 +611,99 @@ end AdderTest.
 The hardware synthesizer ignores ghost processes; the simulator
 runs them; the proof reasons about them.
 
+\subsection{Incremental refinement: \texttt{extends} and
+\texttt{replace}}
+\label{sec:extends}
+
+The central argument of the decomposition plan is compositional:
+a system $S$ composed of processes $\{P_1, P_2, P_3\}$ is refined
+by replacing one component --- say, $P_2$ with $P_2'$ --- and
+proving that $P_2'$ refines $P_2$.  The substitutability theorem
+gives $S[P_2'/P_2]$ refines $S$, and the proof obligation covers
+only the one replacement.
+
+The language must express this structure directly.  Without it,
+a refined system is a complete new module with 50 subcells, 49
+identical to the original, and the proof engineer must diff the
+two to find the one change.  With it, the refinement step is
+self-evident in the source, and the proof obligation matches the
+source exactly.
+
+A module may \texttt{extend} another module, inheriting its
+subcells and selectively replacing named instances:
+
+\begin{lstlisting}
+(* Original system *)
+module Pipeline;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Stage.T(8, 1)(L, mid);
+      var s1 : Stage.T(8, 0)(mid, R);
+    }
+  end;
+begin
+end Pipeline.
+
+(* Refined system: s0 replaced, s1 inherited *)
+module FastPipeline extends Pipeline;
+  replace s0 : FastStage.T(8, 1);
+end FastPipeline.
+\end{lstlisting}
+
+\texttt{FastPipeline} inherits all of \texttt{Pipeline}'s subcells
+and replaces exactly one: the instance \texttt{s0} gets a
+different process type.  The channel wiring is unchanged (the new
+process type must have the same port signature).  The language
+checks port compatibility at the replacement site.
+
+The proof obligation is exactly one edge in the transformation
+DAG: \texttt{FastStage.T(8, 1)} refines \texttt{Stage.T(8, 1)}.
+The database records this edge, the Lean proof discharges it,
+and the compositional theorem gives the system-level refinement
+for free.
+
+Multiple replacements in a single \texttt{extends}:
+
+\begin{lstlisting}
+module FullyOptimized extends Pipeline;
+  replace s0 : FastStage.T(8, 1);
+  replace s1 : FastStage.T(8, 0);
+end FullyOptimized.
+\end{lstlisting}
+
+Each \texttt{replace} is one proof obligation.  The total proof
+is the conjunction of the per-component proofs, composed by the
+substitutability theorem.
+
+Elaboration-time loops and conditionals may appear inside
+\texttt{extends}:
+
+\begin{lstlisting}
+module OptRing extends Ring;
+  <i : RingParams.N :
+    replace p[i] : FastProc.T(RingParams.W, i = 0);
+  >
+end OptRing.
+\end{lstlisting}
+
+This replaces every process in the ring.  The proof obligation
+is one generic theorem: \texttt{FastProc.T(W, b)} refines
+\texttt{Proc.T(W, b)} for all \texttt{W} and \texttt{b}.
+
+The \texttt{extends}/\texttt{replace} mechanism is the
+language-level expression of the decomposition plan's
+transformation DAG.  Each \texttt{extends} is a node in the DAG;
+each \texttt{replace} is an edge.  The language makes the proof
+structure visible in the source; the proof engineer (or agent)
+sees exactly what needs to be proved at each step.
+
+This mechanism replaces old CAST's \verb!<:! operator and
+\texttt{subtypes} block.  It is more explicit (each replacement
+is named), more checkable (port compatibility is verified at
+the replacement site), and directly aligned with the
+compositional proof structure.
+
 \subsection{Imports}
 
 An import makes an interface's exports available under a
