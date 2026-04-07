@@ -1,0 +1,548 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{longtable}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CAST-3 / CHP-3 / CDB-3 Project Plan}
+\fancyhead[R]{\small\thepage}
+
+\title{CAST-3 / CHP-3 / CDB-3\\[4pt]
+       \large Multi-Agent Project Plan}
+\author{Mika Nystr\"om}
+\date{April 2026\\DRAFT}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Overview}
+%======================================================================
+
+This document lays out a project plan for implementing the
+CAST-3/CHP-3/CDB-3 system as described in
+\texttt{cast-redesign.tex} (44~pages) and
+\texttt{cast3-examples.tex} (17~pages).  The work is distributed
+across four AI agents (A, B, C, D), each with a distinct
+responsibility, working in parallel where the dependency graph
+permits.  A human supervisor specifies, reviews, and makes
+judgment calls.
+
+\paragraph{Agents.}
+\begin{description}[style=nextline,leftmargin=3em]
+\item[Agent A --- Parser]
+      Grammar, lexer, semantic actions.  Owns
+      \texttt{cast3parse/}.
+\item[Agent B --- Elaboration Libraries]
+      Type system, scope model, generic instantiation,
+      subcells expansion, extends/replace, type-checking.
+      Owns \texttt{cast3elaborate/}.
+\item[Agent C --- Test Suite]
+      CAST-3 source files, expected S-expressions, test
+      harness, regression testing, end-to-end simulation.
+\item[Agent D --- Lean Extraction + CDB-3]
+      Lean AST definition, extraction tool, CDB-3 schema
+      extensions, CDB-3 integration.
+\end{description}
+
+\paragraph{Human supervisor.}
+Reviews all interface contracts before work begins.  Reviews
+all agent output before merge.  Makes design decisions that
+require judgment (ambiguous grammar, type-system edge cases,
+proof-obligation structure).
+
+%======================================================================
+\section{Interface contracts}
+\label{sec:contracts}
+%======================================================================
+
+The four agents must agree on five interface contracts before
+any implementation begins.  These contracts are written documents,
+not verbal agreements.  Each contract specifies the data format,
+the API, and the assumptions each side makes.  Day~0 of the
+project is spent writing and reviewing these contracts.
+
+\subsection{Contract 1: S-expression format (A $\leftrightarrow$ B)}
+
+The parser (Agent~A) produces a unified S-expression.  The
+elaborator (Agent~B) consumes it.  The contract specifies:
+
+\begin{itemize}[itemsep=2pt]
+\item The S-expression schema for every CAST-3 and CHP-3
+      construct (interfaces, modules, generics, imports,
+      \texttt{reveal}, \texttt{extends}/\texttt{replace},
+      \texttt{chp} statements, expressions).
+\item Node names (e.g., \texttt{interface}, \texttt{module},
+      \texttt{reveal}, \texttt{process-type}, \texttt{port},
+      \texttt{loop}, \texttt{seq}, \texttt{send}, \texttt{recv}).
+\item Encoding of types (\texttt{(nat-type lo hi)},
+      \texttt{(bits-type W)}, \texttt{(process-type ports)},
+      \texttt{(branded inner-type)}, etc.).
+\item Source-location annotations (file, line, column) on every
+      node, for error reporting.
+\end{itemize}
+
+\subsection{Contract 2: Type-system API (B internal)}
+
+Agent~B defines the internal API of \texttt{types.scm}:
+
+\begin{itemize}[itemsep=2pt]
+\item Type representation (Scheme data structures for
+      \texttt{nat}, \texttt{int}, \texttt{bits}, \texttt{sbits},
+      \texttt{bool}, records, enumerations, sets,
+      \texttt{represents}, process types, \texttt{branded}).
+\item Subtype checking: \texttt{(subtype? T U)} returning bool.
+\item \texttt{bitsize}, \texttt{bytesize} computation.
+\item Type equality (structural, respecting \texttt{branded}).
+\item Port-compatibility checking.
+\end{itemize}
+
+\subsection{Contract 3: Scope API (B internal)}
+
+Agent~B defines the internal API of \texttt{env.scm}:
+
+\begin{itemize}[itemsep=2pt]
+\item Scope representation (nested environments, qualified
+      names).
+\item \texttt{(lookup env name)} returning a declaration or
+      error.
+\item \texttt{(import env interface-name [as local-name])}
+      adding qualified bindings.
+\item \texttt{(export env interface-sexp)} making interface
+      names visible unqualified.
+\item The M3 substitution rule for generic instantiation.
+\end{itemize}
+
+\subsection{Contract 4: Elaborated output (B $\rightarrow$ C, D)}
+
+After elaboration, Agent~B emits a flat process graph.  The
+contract specifies:
+
+\begin{itemize}[itemsep=2pt]
+\item The S-expression format for elaborated leaf processes
+      (resolved types, concrete port widths, no uninstantiated
+      generics).
+\item The format for the composition graph (which process
+      instances exist, how their ports are connected).
+\item The format for \texttt{extends}/\texttt{replace} proof
+      obligations (source instance, old type, new type).
+\item Compatibility with \texttt{cspc}'s \texttt{compile!}
+      entry point (or a new entry point if needed).
+\end{itemize}
+
+Agent~C uses this contract to validate elaboration test output.
+Agent~D uses it as input to Lean extraction and CDB-3 population.
+
+\subsection{Contract 5: CDB-3 schema (D $\rightarrow$ all)}
+
+Agent~D specifies what CDB-3 tables and relationships are
+needed for the CAST-3 integration:
+
+\begin{itemize}[itemsep=2pt]
+\item Module identifiers for interfaces and modules (entity E1).
+\item Port signatures as descriptions (entity E2).
+\item Generic parameter bindings
+      (\texttt{instance\_parameter}).
+\item \texttt{exports} relationships (module $\to$ interface).
+\item \texttt{extends}/\texttt{replace} proof obligations
+      (R14/R15 edges in the transformation DAG).
+\item Trust levels on extraction (Lean) and elaboration edges.
+\end{itemize}
+
+%======================================================================
+\section{Dependency graph}
+%======================================================================
+
+\begin{lstlisting}
+Day 0:  ALL    Write and review interface contracts (1 day)
+         |
+         +---> A: Tokens + lexer (2 days)
+         +---> B: types.scm + env.scm (5 days)
+         +---> C: Write 15 test files + expected S-exprs (5 days)
+         +---> D: CDB-3 gap analysis + Lean AST definition (5 days)
+                |
+                A: Structural grammar (6 days) ----+
+                B: generics.scm (4 days)           |
+                C: Build test harness (3 days)      |
+                D: Lean extraction scaffolding      |
+                   (3 days)                         |
+                                                    |
+                A: CHP-3 grammar (4 days) ---------+
+                                                    |
+                A: Semantic actions (4 days) -------+
+                                                    |
+         [Parser available] <-----------------------+
+                |
+                +---> A: elaborate.scm main engine,
+                |     imports, generics (5 days)
+                +---> B: subcells.scm, extends/replace
+                |     (5 days)
+                +---> C: Parser tests, file bugs (3 days)
+                +---> D: Lean extraction (tree walk) (4 days)
+                         |
+                A: constant/function evaluator,     |
+                   loop unrolling (5 days)           |
+                B: type-checking (branded, <:,       |
+                   represents) (5 days)              |
+                C: Elaboration tests (4 days)        |
+                D: CDB-3 integration (3 days)        |
+                         |
+         [Elaborator available] <--------------------+
+                |
+                +---> A+B: Integration, bug fixing (3 days)
+                +---> C: End-to-end tests (3 days)
+                +---> D: Lean extraction tests (3 days)
+                         |
+                ALL: Polish, documentation (2 days)
+\end{lstlisting}
+
+%======================================================================
+\section{Week-by-week schedule}
+%======================================================================
+
+\subsection{Week 0: Interface contracts (1~day)}
+
+All four agents and the human supervisor meet (synchronously or
+via shared document review) to agree on the five interface
+contracts.  No implementation until the contracts are signed off.
+
+Deliverables:
+\begin{itemize}[itemsep=2pt]
+\item S-expression schema document (Contract~1)
+\item Type-system API spec (Contract~2)
+\item Scope API spec (Contract~3)
+\item Elaborated-output format spec (Contract~4)
+\item CDB-3 schema-extension spec (Contract~5)
+\end{itemize}
+
+\subsection{Weeks 1--2: Foundation}
+
+\paragraph{Agent A (parser).}
+Phase~1 (tokens, lexer: 2~days) then Phase~2 (structural
+grammar: begins, targeting 6~days).  Deliverable at end of
+week~2: the structural grammar parses interface and module
+declarations, generics, imports,
+\texttt{extends}/\texttt{replace}, and subcells blocks.
+Does not yet parse CHP-3.
+
+\paragraph{Agent B (elaboration libraries).}
+\texttt{types.scm}: type representation, \texttt{bitsize}/
+\texttt{bytesize}, subtype checking (\texttt{<:}),
+\texttt{branded} type identity, \texttt{represents} encoding
+validation.  \texttt{env.scm}: scope model, qualified-name
+lookup, import/export binding, the M3 substitution rule.
+All tested independently with unit tests against Contract~2
+and Contract~3.  Deliverable at end of week~2: types and
+scopes libraries with passing unit tests.
+
+\paragraph{Agent C (test suite).}
+Write 15 CAST-3 test files from the examples booklet:
+hello, buffer, incrementer, packet filter, counter, CRC,
+FSM, interrupt controller, pipeline stage, FIFO, register
+file, FP converter, ring, merger tree, clock.  For each,
+hand-construct the expected S-expression (per Contract~1).
+Deliverable at end of week~2: 15 \texttt{.cast3} files +
+15 expected \texttt{.sexp} files.
+
+\paragraph{Agent D (Lean + CDB-3).}
+CDB-3 gap analysis: what schema changes are needed for
+CAST-3 (new relationship types for \texttt{extends}/\texttt{replace},
+\texttt{branded} type tracking, function-parameter bindings)?
+Write migration SQL.  Lean AST definition:
+\texttt{FulcrumCSP.Syntax} with \texttt{Stmt}, \texttt{Expr},
+\texttt{Proc} inductive types covering the full CHP-3 construct
+set.  Deliverable at end of week~2: migration script +
+Lean AST that type-checks with \texttt{lake build}.
+
+\subsection{Weeks 2--3: Grammar completion}
+
+\paragraph{Agent A.}
+Phase~2 continued (structural grammar complete) then Phase~3
+(CHP-3 grammar: 4~days) then Phase~4 (semantic actions:
+begins).  Deliverable at end of week~3: unified grammar
+parses all 15 test files from Agent~C.
+
+\paragraph{Agent B.}
+\texttt{generics.scm}: M3 substitution rule, interface
+parameters, value-parameter sugar (anonymous interface
+synthesis), function parameters, memoization by
+(generic-name, actual-parameters).  Unit-tested.
+Deliverable at end of week~3: generics library with
+passing tests on the \texttt{fp(10,5)}/\texttt{fp(23,8)}
+and \texttt{Stage(8,1)} patterns.
+
+\paragraph{Agent C.}
+Build test harness: parse each \texttt{.cast3} file with
+Agent~A's parser, compare S-expression output against
+expected.  Report mismatches.  Negative tests: write 5--10
+malformed \texttt{.cast3} files that must produce errors.
+Deliverable at end of week~3: automated test runner,
+initial parser-test results filed as bugs to Agent~A.
+
+\paragraph{Agent D.}
+Lean extraction scaffolding: a Scheme module that reads an
+elaborated S-expression (per Contract~4) and emits a Lean
+source file.  Initially stub implementation (produces
+syntactically valid Lean with \texttt{sorry} markers).
+Deliverable at end of week~3: extraction tool that compiles
+and produces Lean files that \texttt{lake build} accepts
+(with \texttt{sorry}).
+
+\subsection{Weeks 3--4: Parser available, elaboration begins}
+
+\paragraph{Milestone: parser available.}
+Agent~A completes Phase~4 (semantic actions).  All 15 test
+files parse to well-formed S-expressions matching Contract~1.
+
+\paragraph{Agent A.}
+Phase~5a: \texttt{elaborate.scm} main engine.  Wire up
+Agent~B's types, scopes, and generics libraries.  Implement
+import resolution and generic instantiation.  Target: the
+buffer, pipeline stage, and FP-converter examples elaborate
+correctly.
+
+\paragraph{Agent B.}
+Phase~5b: \texttt{subcells.scm} (subcells expansion, channel
+type-checking, process instantiation) and
+\texttt{extends}/\texttt{replace} logic.  Target: the pipeline
+\texttt{extends} example works.
+
+\paragraph{Agent C.}
+Run parser tests on all 15 files.  File bugs.  Iterate with
+Agent~A until all tests pass.  Begin writing elaboration-test
+expected outputs (hand-constructed flat process graphs per
+Contract~4).
+
+\paragraph{Agent D.}
+Phase~6: Lean extraction.  Replace \texttt{sorry} markers
+with actual constructors.  Target: extract the buffer
+process and produce a Lean term that type-checks without
+\texttt{sorry}.
+
+\subsection{Weeks 4--6: Elaboration core}
+
+\paragraph{Agent A.}
+Phase~5c: elaboration-time constant and pure-function
+evaluation.  The Turing-complete interpreter: variables,
+assignment, loops, conditionals, recursion, unbounded
+\texttt{int}.  Target: \texttt{const CHECK\_BITS =
+hamming\_r(64)} evaluates to~7.  Loop unrolling in subcells
+and CHP blocks.
+
+\paragraph{Agent B.}
+Phase~5d: type-checking pass.  Verify channel connections
+agree on data type, subrange bounds are satisfied,
+\texttt{branded} types are not interchangeable, \texttt{<:}
+holds at every subtype check, \texttt{represents} encodings
+are injective.  Target: the type-checking error tests from
+Agent~C all produce the correct diagnostics.
+
+\paragraph{Agent C.}
+Elaboration tests: run each test file through the elaborator,
+compare flat process graph against expected output.  Type-checking
+error tests: verify that mismatched ports, overflowed subranges,
+wrong generic-parameter kinds, undeclared identifiers, and
+import cycles all produce errors.  \texttt{extends}/\texttt{replace}
+tests.  Pure-function evaluation tests.
+
+\paragraph{Agent D.}
+Phase~7: CDB-3 integration.  After elaboration, emit data
+for insertion into CDB-3: module identifiers, port signatures,
+composition graph, generic parameter bindings,
+interface-module bindings, \texttt{extends}/\texttt{replace}
+proof obligations.  Run the CDB-3 invariant checks (I1--I6)
+on the populated database.
+
+\subsection{Weeks 6--7: Integration}
+
+\paragraph{Agents A + B.}
+Integration: connect the elaboration engine to the parser
+end-to-end.  Fix bugs surfaced by Agent~C's tests.  Optimize
+elaboration performance if needed (memoization, incremental
+re-elaboration).
+
+\paragraph{Agent C.}
+End-to-end tests: parse, elaborate, feed to \texttt{cspc}'s
+\texttt{compile!}, compile to Modula-3, simulate.  Compare
+simulation output against known-good results from the
+existing Fulcrum CSP pipeline (for designs translated from
+old CAST by Agent~C or hand-translated).
+
+\paragraph{Agent D.}
+Lean extraction tests: extract each elaborated leaf process,
+verify the Lean term type-checks.  Extract the two-stage
+pipeline and run the existing refinement proof against the
+extracted terms.  CDB-3 end-to-end: populate the database
+from an elaborated design and verify the invariant views.
+
+\subsection{Week 8: Polish}
+
+All agents: documentation, error-message quality, edge cases,
+final test pass.  Human supervisor: final review and sign-off.
+
+%======================================================================
+\section{Critical path}
+%======================================================================
+
+The critical path runs through Agent~A:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Item & Duration & Cumulative \\
+\midrule
+Interface contracts          & 1~day   & day 1 \\
+Tokens + lexer               & 2~days  & day 3 \\
+Structural grammar           & 6~days  & day 9 \\
+CHP-3 grammar                & 4~days  & day 13 \\
+Semantic actions              & 4~days  & day 17 \\
+Elaboration (A's share)       & 10~days & day 27 \\
+Integration + bug fixing      & 5~days  & day 32 \\
+Polish                        & 3~days  & day 35 \\
+\midrule
+\textbf{Total critical path} & \textbf{35~days} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Agents B, C, and D are off the critical path: their work runs
+in parallel and converges at the integration point (week~6).
+If Agent~A slips, everything slips.  If B, C, or D slips, the
+impact is limited to their deliverables.
+
+%======================================================================
+\section{Worktree and coordination}
+%======================================================================
+
+Each agent works in its own git worktree to avoid file
+conflicts:
+
+\begin{lstlisting}
+main branch: csp-decomposition
+
+Agent A: worktree cast3-parser
+         files: csp/cast3parse/src/*
+
+Agent B: worktree cast3-elaborate
+         files: csp/cast3elaborate/src/*
+
+Agent C: worktree cast3-tests
+         files: csp/tests/cast3/*
+
+Agent D: worktree cast3-lean-cdb
+         files: csp/formal/*, sky2-git/contract_db/sql/*
+\end{lstlisting}
+
+Agents merge to \texttt{csp-decomposition} at each milestone
+(end of week~2, end of week~3, parser-available, elaborator-available).
+The human supervisor reviews each merge.
+
+Interface-contract documents live on the main branch and are
+read-only after sign-off (day~0).  Changes to contracts require
+supervisor approval and notification to all agents.
+
+%======================================================================
+\section{Risks and mitigations}
+%======================================================================
+
+\paragraph{Agent A is the bottleneck.}
+The critical path runs through A.  Mitigation: A's scope is
+narrowly defined (grammar + semantic actions); the elaboration
+libraries are B's responsibility.  If A is slow on the grammar,
+the supervisor can reassign Phase~5a (elaboration engine) to B,
+since B already has the libraries.
+
+\paragraph{Interface-contract disagreement.}
+If the S-expression format turns out to be wrong (e.g., missing
+a node kind, ambiguous encoding), A and B must renegotiate.
+Mitigation: write the contracts against the examples booklet
+(all 15 test files), so the format is exercised on real examples
+before implementation begins.
+
+\paragraph{Elaboration complexity.}
+Phase~5 is the largest and least predictable.  Mitigation:
+break it into sub-milestones with testable deliverables
+(``import resolution works on the buffer example by day~20,''
+``generic instantiation works on the FP example by day~24'').
+
+\paragraph{Agent coordination overhead.}
+Four agents producing code in parallel can create merge
+conflicts, interface drift, and communication overhead.
+Mitigation: clear worktree boundaries, interface contracts
+signed off before work begins, merges only at milestones with
+supervisor review.
+
+%======================================================================
+\section{Deliverables summary}
+%======================================================================
+
+\begin{center}
+\small
+\begin{longtable}{lll}
+\toprule
+Week & Agent & Deliverable \\
+\midrule
+0 & ALL & 5 interface contracts \\
+\midrule
+2 & A & Structural grammar (parses interfaces, modules, generics) \\
+2 & B & \texttt{types.scm} + \texttt{env.scm} with unit tests \\
+2 & C & 15 test files + 15 expected S-expressions \\
+2 & D & CDB-3 migration script + Lean AST definition \\
+\midrule
+3 & A & Unified grammar (parses all 15 test files) \\
+3 & B & \texttt{generics.scm} with unit tests \\
+3 & C & Test harness + initial parser-test results \\
+3 & D & Lean extraction scaffolding (with \texttt{sorry}) \\
+\midrule
+4 & A & \textbf{Parser available} (semantic actions complete) \\
+4 & A & Elaboration: import resolution, generics \\
+4 & B & \texttt{subcells.scm}, extends/replace \\
+4 & C & Parser tests passing, elaboration expected outputs \\
+4 & D & Lean extraction (buffer process, no \texttt{sorry}) \\
+\midrule
+6 & A & Elaboration: constant/function evaluator, loops \\
+6 & B & Type-checking pass \\
+6 & C & Elaboration tests + type-checking error tests \\
+6 & D & CDB-3 integration (populate from elaborated design) \\
+\midrule
+7 & A+B & \textbf{Elaborator available} (integration complete) \\
+7 & C & End-to-end simulation tests \\
+7 & D & Lean extraction tests + CDB-3 invariant checks \\
+\midrule
+8 & ALL & Documentation, polish, final test pass \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\end{document}
