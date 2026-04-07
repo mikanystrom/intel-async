@@ -1853,6 +1853,23 @@ no dynamic allocation).  But at the CAST-3 level, a function
 is a value --- passable, storable in an interface, and evaluable
 at elaboration time --- with no restriction beyond purity.
 
+\paragraph{Turing completeness.}
+The elaboration-time language is Turing complete.  It has loops,
+conditionals, local variables, functions (including recursive
+ones), and unbounded \texttt{int}.  Any computable function of
+the parameters can be evaluated at elaboration time.  Multiple
+stages of elaboration --- even metacircular elaboration (a
+program that generates an elaboration program) --- add no
+theoretical power: a Turing-complete language that runs to
+completion in one pass can simulate any number of levels of
+self-interpretation.
+
+The practical consequence is that the designer (or agent) need
+never work around limitations of the elaboration-time language.
+If a computation is needed to determine a type, a width, a
+structure layout, or a process topology, it can be written as a
+pure function and called from a \texttt{const} declaration.
+
 \paragraph{The rule.}
 A function is \emph{statically evaluable} if its body contains
 no channel operations.  The elaborator checks this.  A
