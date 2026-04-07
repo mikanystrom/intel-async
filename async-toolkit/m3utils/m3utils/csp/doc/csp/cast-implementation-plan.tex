@@ -53,7 +53,7 @@
 The project needs three co-designed components: CAST-3 (structural
 language), CHP-3 (behavioral language), and CDB-3 (contract
 database).  The design is documented in \texttt{cast-redesign.tex}
-(38~pages) and \texttt{cast3-examples.tex} (17~pages).  This plan
+(44~pages) and \texttt{cast3-examples.tex} (17~pages).  This plan
 covers the parser and elaborator implementation.
 
 The language follows Modula-3's module system~\cite{m3report}:
@@ -160,7 +160,9 @@ Create \texttt{cast3.t} and \texttt{cast3.l}.
 \texttt{set}, \texttt{of}, \texttt{array}, \texttt{channel},
 \texttt{represents}, \texttt{as}, \texttt{onehot}, \texttt{ord},
 \texttt{gray}, \texttt{ghost}, \texttt{assert}, \texttt{assume},
-\texttt{guarantee}, \texttt{invariant}, \texttt{begin}.
+\texttt{guarantee}, \texttt{invariant}, \texttt{begin},
+\texttt{extends}, \texttt{replace}, \texttt{branded},
+\texttt{from}.
 
 \paragraph{Keywords (CHP-3 behavioral).}
 \texttt{nat}, \texttt{int}, \texttt{bits}, \texttt{sbits},
@@ -203,6 +205,8 @@ The CAST-3 structural grammar in \texttt{cast3.y}.
       \ldots\ end Ident.}
 \item \texttt{interface Ident = Generic(Actuals) end Ident.}
       (generic instantiation)
+\item \texttt{module Ident extends ModuleIdent;
+      replace \ldots\ end Ident.} (incremental refinement)
 \end{itemize}
 
 \paragraph{Parameter declarations (in generics).}
@@ -211,6 +215,19 @@ The CAST-3 structural grammar in \texttt{cast3.y}.
 \item \texttt{Name : nat}, \texttt{Name : int},
       \texttt{Name : bool} --- value parameter (sugar for
       anonymous single-constant interface)
+\item \texttt{Name : function(Params) : Type} --- function
+      parameter (bound to a pure function at elaboration time)
+\end{itemize}
+
+\paragraph{Incremental refinement.}
+\begin{itemize}[itemsep=2pt]
+\item \texttt{module X extends Y; replace inst : NewType.T(args);
+      end X.} --- inherit all subcells from \texttt{Y}, replace
+      named instances with new process types.  Port compatibility
+      is checked at each replacement site.  Each \texttt{replace}
+      generates one proof obligation in the transformation DAG.
+\item Elaboration-time loops inside \texttt{extends}:
+      \texttt{<i : N : replace p[i] : Fast.T(args); >}
 \end{itemize}
 
 \paragraph{Interface declarations.}
@@ -229,6 +246,10 @@ The CAST-3 structural grammar in \texttt{cast3.y}.
 \item \texttt{type Ident = represents AbsType as Encoding;} ---
       representation
 \item \texttt{type Ident = set of BaseType;} --- set type
+\item \texttt{type Ident = branded TypeExpr;} --- branded type
+      (structurally identical but distinct)
+\item \texttt{reveal Ident <: TypeExpr;} --- partial revelation
+      (in module: reveals a bound without full definition)
 \item \texttt{assume Ident : StringLit;} --- assumption
 \item \texttt{guarantee Ident : StringLit;} --- guarantee
 \item \texttt{invariant Ident : StringLit;} --- invariant
@@ -362,13 +383,27 @@ every port.
       revealed process type to the opaque type declared in the
       interface.
 
-\item \textbf{Evaluate elaboration-time constants} ---
-      \texttt{bitsize}, \texttt{bytesize}, \texttt{const}
-      expressions, subrange bounds.  All arithmetic in unbounded
-      \texttt{int}.
+\item \textbf{Evaluate elaboration-time constants and pure
+      functions} --- \texttt{bitsize}, \texttt{bytesize},
+      \texttt{const} expressions, subrange bounds.  All arithmetic
+      in unbounded \texttt{int}.  A \texttt{const} declaration may
+      call any pure function (one whose body contains no channel
+      operations).  The elaborator needs a function evaluator
+      (interpreter) that runs CHP-3 code minus communication:
+      variables, assignment, loops, conditionals, arithmetic,
+      recursion.  This makes the elaboration-time language Turing
+      complete.
 
 \item \textbf{Unroll elaboration-time loops and conditionals} ---
       in subcells blocks and at file level.
+
+\item \textbf{Resolve \texttt{extends}/\texttt{replace}} ---
+      for each module that extends another, copy the parent's
+      subcells graph, then apply each \texttt{replace}: substitute
+      the named instance with the new process type.  Check port
+      compatibility at each replacement site.  Record each
+      \texttt{replace} as a proof obligation (a transformation-DAG
+      edge) for CDB-3.
 
 \item \textbf{Expand subcells} --- resolve channel declarations,
       type-check port-to-channel connections, instantiate
@@ -377,7 +412,12 @@ every port.
 \item \textbf{Type-check} --- verify all channel connections agree
       on data type (not just width), verify subrange assignments are
       in bounds (statically where possible), verify
-      \texttt{represents} encodings are injective.
+      \texttt{represents} encodings are injective.  Handle
+      \texttt{branded} types: structurally identical branded types
+      are not interchangeable.  Handle the \texttt{<:} subtype
+      relationship uniformly: subrange containment for scalars
+      (\texttt{nat[0..99] <: nat[0..255]}), port compatibility for
+      process types, partial revelation for opaque types.
 
 \item \textbf{Emit flat process graph} --- for each leaf process
       (one with a \texttt{chp} body), emit the CHP-3 AST in the
@@ -440,7 +480,19 @@ hand-constructed expected S-expressions.
 Connect mismatched port types (error), overflow a
 \texttt{nat} subrange (error), pass wrong kind of generic
 parameter (error), use undeclared identifier (error), import
-cycle (error).
+cycle (error).  Branded-type non-interchangeability (error).
+\texttt{<:} subtype checks on subranges (accept and reject cases).
+
+\paragraph{Extends/replace tests.}
+\texttt{FastPipeline extends Pipeline; replace s0} from the
+redesign doc.  \texttt{OptRing extends Ring} with loop-based
+replacement.  Port-compatibility error: replace with incompatible
+ports.  Multiple replacements in a single extends.
+
+\paragraph{Pure-function evaluation tests.}
+\texttt{const CHECK\_BITS = hamming\_r(64)} --- non-trivial
+elaboration-time function call.  Recursive function at
+elaboration time.  The Mapper generic with a function parameter.
 
 \paragraph{End-to-end tests.}
 Parse, elaborate, feed to \texttt{cspc}, compile, and simulate.
@@ -525,6 +577,14 @@ Mitigation: the two sub-languages have distinct entry keywords
 (\texttt{chp}, \texttt{subcells}, \texttt{prs}, \texttt{env})
 that separate their productions cleanly.
 
+\paragraph{Medium: pure-function evaluation at elaboration time.}
+The elaboration-time language is Turing complete: \texttt{const}
+declarations may call pure functions with loops, conditionals,
+recursion, and unbounded \texttt{int}.  The elaborator needs a
+function interpreter, not just a constant-expression evaluator.
+Non-termination is theoretically possible but practically harmless
+(the elaborator can impose a step limit and report a diagnostic).
+
 \paragraph{Low: S-expression compatibility with cspc.}
 The elaborator can emit whatever format cspc needs; the
 S-expression is an internal representation, not an external
@@ -540,16 +600,16 @@ interface.
 Phase & Effort & Dependencies \\
 \midrule
 1.\ Tokens/lexer         & 2~days    & None \\
-2.\ Structural grammar   & 5--7~days & Phase 1 \\
+2.\ Structural grammar   & 6--8~days & Phase 1 \\
 3.\ CHP-3 grammar        & 4--5~days & Phase 2 \\
 4.\ Semantic actions      & 3--5~days & Phase 3 \\
-5.\ Elaboration           & 10--15~days & Phase 4 \\
+5.\ Elaboration           & 14--20~days & Phase 4 \\
 6.\ Lean extraction       & 3--5~days & Phase 5 \\
 7.\ CDB-3 integration    & 2--3~days & Phase 5 \\
-8.\ Testing               & 3--5~days & Phase 5 \\
+8.\ Testing               & 4--7~days & Phase 5 \\
 9.\ Old-CAST translator  & deferred  & Phase 4 \\
 \midrule
-\textbf{Total}            & \textbf{32--47~days} & \\
+\textbf{Total}            & \textbf{38--55~days} & \\
 \bottomrule
 \end{tabular}
 \end{center}

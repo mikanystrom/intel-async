@@ -2178,13 +2178,18 @@ with the surrounding actions but do not generate observable
 events.  In Lean, the ghost state is part of the configuration
 used for proofs but is projected out before computing observations.
 
-A key property we must preserve: \textbf{ghost state does not
-affect control flow.}  If a \verb!print! or a guard depends on a
-ghost variable, the resulting program can behave differently at
-runtime than at verification time, which destroys the entire
-methodology.  This must be enforced syntactically (ghost
-variables can only appear on the LHS of ghost updates, never in
-guards or in observable expressions).
+A key property we must preserve: \textbf{data may flow from real
+variables into ghost variables, but never from ghost variables
+into real variables.}  A ghost assignment may read any real or
+ghost variable on its right-hand side, but a real assignment, a
+guard, a channel send, or any other observable expression may
+never reference a ghost variable.  Both real and ghost state are
+available in proofs; the one-way flow ensures that removing ghost
+state cannot change the observable behavior of the program.  If a
+guard or observable print depends on a ghost variable, the
+resulting program can behave differently at runtime than at
+verification time, which destroys the entire methodology.  This
+must be enforced syntactically.
 
 \subsection{Specification Strategy}
 \label{sec:specstrat}

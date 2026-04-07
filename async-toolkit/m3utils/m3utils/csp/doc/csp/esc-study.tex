@@ -1,0 +1,1153 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{longtable}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small ESC/Modula-3 Study}
+\fancyhead[R]{\small\thepage}
+
+\title{Lessons from ESC/Modula-3 for CAST-3 Interface Annotations\\[4pt]
+       \large A Study of the Extended Static Checker's Specification Language}
+\author{Mika Nystr\"om}
+\date{April 2026\\Working Notes}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Background}
+\label{sec:bg}
+%======================================================================
+
+The Extended Static Checker for Modula-3 (ESC/M3) was developed at
+DEC Systems Research Center from 1991 to 1998 by Detlefs, Leino,
+Nelson, and Saxe~\cite{src159}.  It was, and remains, the most
+sophisticated attempt to add lightweight formal specification to
+Modula-3.  The checker caught common runtime errors---null
+dereferences, array bounds violations, race conditions, locking
+order violations---by generating first-order verification conditions
+from annotated source code and discharging them with an automatic
+theorem prover (Simplify~\cite{simplify}).
+
+ESC/M3 was followed by ESC/Java~\cite{escjava}, which simplified
+the annotation language at the cost of some soundness, and
+eventually by Boogie, Spec\#, and Dafny~\cite{dafny}---a direct
+lineage from DEC SRC to Microsoft Research, all driven by Leino.
+
+This study examines what the ESC annotation system got right, what
+it got wrong, and what CAST-3's interface annotations can learn from
+it.  The primary sources are:
+
+\begin{itemize}[nosep]
+\item SRC Research Report 159~\cite{src159}: the definitive ESC/M3
+      paper.
+\item SRC Research Report 160~\cite{src160}: data abstraction and
+      information hiding in ESC.
+\item The PLDI 2002 ESC/Java paper~\cite{escjava}: comparison of
+      ESC/M3 and ESC/Java.
+\item Leino's ten-year retrospective~\cite{leino01}: lessons learned.
+\item Annotated Modula-3 library code surviving in the CM3
+      tree (\texttt{m3-libs/libm3/src/sequence/Sequence.ig},
+      \texttt{SequenceRep.ig}, \texttt{m3-libs/libm3/src/list/List.ig},
+      \texttt{m3-core/src/thread/Common/Thread.i3}).
+\end{itemize}
+
+%======================================================================
+\section{The ESC/M3 Annotation Language}
+\label{sec:esc}
+%======================================================================
+
+ESC/M3 annotations are embedded in Modula-3 source using the
+standard pragma brackets \verb!<* ... *>!, which the Modula-3
+compiler ignores.  All ESC annotations are prefixed with the keyword
+\texttt{SPEC}.
+
+\subsection{Procedure contracts}
+
+The core construct.  A procedure specification has three clauses:
+
+\begin{lstlisting}
+<*SPEC T.addhi(t, x)
+    MODIFIES Data[t]
+    REQUIRES Valid[t]
+    ENSURES NUMBER(Data'[t]) = NUMBER(Data[t]) + 1
+        AND Data'[t][NUMBER(Data[t])] = x *>
+\end{lstlisting}
+
+\begin{description}[style=nextline, leftmargin=3em]
+\item[\texttt{REQUIRES}]
+  Precondition.  Assumed true on entry; checked at every call site.
+
+\item[\texttt{ENSURES}]
+  Postcondition.  Checked on every exit path; assumed true by
+  callers.  The reserved name \texttt{RES} denotes the return value.
+  Primed variables (\texttt{Data'[t]}) denote post-state values;
+  unprimed occurrences denote pre-state values.
+
+\item[\texttt{MODIFIES}]
+  Frame condition.  Names the variables that the procedure may
+  change.  Variables \emph{not} in the \texttt{MODIFIES} list are
+  implicitly unchanged.  Only variables listed in \texttt{MODIFIES}
+  may appear primed in \texttt{ENSURES}.
+\end{description}
+
+This is Hoare-style design-by-contract~\cite{meyer88}, made modular
+by the frame condition: a caller can reason about a call without
+reading the callee's body, because the contract states both what
+changes and what is preserved.
+
+\subsection{Abstract (ghost) variables}
+
+\begin{lstlisting}
+<*SPEC VAR Valid: MAP T TO BOOLEAN *>
+<*SPEC VAR Data: MAP T TO SEQ[Elem.T] *>
+\end{lstlisting}
+
+An abstract variable is specification-only state.  It does not
+appear in the compiled program.  The type \texttt{MAP T TO U}
+declares a per-object field: \texttt{Valid[t]} is the validity flag
+of object \texttt{t}; \texttt{Data[t]} is its abstract data.  The
+special type \texttt{ANY} is used when the specification does not
+need to say anything about the variable's content.
+
+\paragraph{The Valid/Data paradigm.}
+The single most important annotation pattern in ESC/M3 practice.
+For each abstract data type, two abstract fields are declared:
+\texttt{Valid} (whether the object is in a consistent state) and
+\texttt{Data} (everything else).  A typical method specification
+says:
+
+\begin{lstlisting}
+MODIFIES Data[t]
+REQUIRES Valid[t]
+\end{lstlisting}
+
+Because \texttt{Valid} is not in the \texttt{MODIFIES} list, its
+preservation is implied: the method does not break validity.  The
+key insight is that for extended static checking (as opposed to full
+verification), almost nothing needs to be said about \texttt{Data}
+beyond its existence.  This makes specifications dramatically
+cheaper than full correctness proofs.
+
+\subsection{Abstraction functions and representation invariants}
+
+The \texttt{ABSTRACT} declaration ties an abstract variable to
+concrete program variables:
+
+\begin{lstlisting}
+<*SPEC ABSTRACT Seq.Valid[t: Seq.T]:
+    Seq.Valid[t] IFF
+        t # NIL AND t.elem # NIL
+        AND NUMBER(t.elem^) > 0
+        AND t.st < NUMBER(t.elem^)
+        AND t.sz <= NUMBER(t.elem^)  *>
+\end{lstlisting}
+
+This is the abstraction function: it defines the abstract variable
+\texttt{Valid} as a predicate over the concrete fields \texttt{elem},
+\texttt{st}, \texttt{sz}.  The \texttt{ABSTRACT} declaration lives
+in the representation interface (\texttt{SequenceRep.ig}), not in
+the public interface (\texttt{Sequence.ig})---because it mentions
+concrete fields that clients should not see.
+
+\subsection{Abstraction dependencies}
+
+\begin{lstlisting}
+<*SPEC DEPEND Seq.Valid[t: Seq.T]: t.st, t.sz, t.elem, RefArray *>
+<*SPEC DEPEND Seq.Data[t: Seq.T]:  t.st, t.sz, t.elem, RefArray *>
+\end{lstlisting}
+
+A \texttt{DEPEND} declaration reveals which concrete variables
+appear in the representation of an abstract variable, \emph{without
+revealing the abstraction function itself}.  This is crucial for
+modular soundness: a client module can know that calling a procedure
+that modifies \texttt{t.elem} might also change \texttt{Seq.Data[t]},
+without knowing the exact relationship.
+
+\subsection{Specification functions and axioms}
+
+\begin{lstlisting}
+<*SPEC FUNC m(i: INTEGER, n: INTEGER): INTEGER *>
+<*SPEC AXIOM (ALL [i: INTEGER, n: INTEGER]
+               i >= n IMPLIES m(i, n) = i - n) *>
+<*SPEC AXIOM (ALL [i: INTEGER, n: INTEGER]
+               i < n IMPLIES m(i, n) = i) *>
+\end{lstlisting}
+
+\texttt{FUNC} declares a specification-only function (no runtime
+body).  \texttt{AXIOM} provides its definition as a universally
+quantified formula.  These are used to bridge the gap between
+the concrete representation and the abstract model---here, a modular
+index function for circular buffers.
+
+\subsection{Locking discipline}
+
+\begin{lstlisting}
+<*SPEC Acquire(m) MODIFIES LL
+    REQUIRES sup(LL) < m
+    ENSURES LL' = INSERT(LL, m) *>
+
+<*SPEC Release(m) MODIFIES LL
+    REQUIRES MEMBER(m, LL)
+    ENSURES LL' = DELETE(LL, m) *>
+\end{lstlisting}
+
+\texttt{LL} is a ghost variable representing the set of locks held
+by the current thread.  \texttt{sup(LL) < m} enforces strict
+lock ordering (no deadlocks).  This is ESC/M3's signature
+application: checking that concurrent Modula-3 programs acquire
+locks in a consistent order across all threads.
+
+\subsection{Statement-level annotations}
+
+\begin{description}[style=nextline, leftmargin=3em]
+\item[\texttt{ASSERT}]
+  \verb!<*SPEC ASSERT expr *>! --- the checker must prove that
+  \texttt{expr} holds at this point.  Issues a warning if it
+  cannot.
+
+\item[\texttt{ASSUME}]
+  \verb!<*SPEC ASSUME expr *>! --- the checker blindly assumes
+  \texttt{expr} is true from this point onward.  An escape hatch
+  for spurious warnings.
+
+\item[\texttt{LOOPINV}]
+  \verb!<*LOOPINV expr *>! --- a loop invariant.  The checker
+  verifies that \texttt{expr} holds on entry and is preserved
+  by each iteration.
+\end{description}
+
+\subsection{Summary of constructs}
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+Construct & Scope & Purpose \\
+\midrule
+\texttt{REQUIRES} & Procedure & Precondition \\
+\texttt{ENSURES} & Procedure & Postcondition \\
+\texttt{MODIFIES} & Procedure & Frame condition \\
+\texttt{SPEC VAR} & Module & Ghost variable declaration \\
+\texttt{ABSTRACT} & Representation & Abstraction function \\
+\texttt{DEPEND} & Module & Abstraction dependency \\
+\texttt{FUNC} & Module & Specification-only function \\
+\texttt{AXIOM} & Module & Logical axiom \\
+\texttt{ASSERT} & Statement & Checkpoint obligation \\
+\texttt{ASSUME} & Statement & Escape hatch \\
+\texttt{LOOPINV} & Statement & Loop invariant \\
+\texttt{RES} & Postcondition & Return value \\
+\texttt{FRESH(x)} & Postcondition & Newly allocated \\
+primed variables & Postcondition & Post-state values \\
+\texttt{ALL} & Expression & Universal quantifier \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{What ESC/Java Changed}
+\label{sec:java}
+%======================================================================
+
+ESC/Java~\cite{escjava} simplified the annotation language in
+several ways that are instructive for CAST-3.
+
+\subsection{Object invariants replace abstract variables}
+
+In ESC/M3, data abstraction requires three constructs:
+\texttt{SPEC VAR} (ghost variable), \texttt{ABSTRACT} (abstraction
+function), and \texttt{DEPEND} (abstraction dependency).
+Understanding how they interact requires $\sim$100 pages of
+theory~\cite{src160}.
+
+ESC/Java replaced this with \textbf{object invariants}:
+
+\begin{lstlisting}
+//@ invariant 0 <= size && size <= elements.length
+\end{lstlisting}
+
+An invariant is implicitly both a precondition and postcondition of
+every method.  It is simpler to write and easier to understand.
+
+\paragraph{Trade-off.}
+Object invariants are less expressive than abstract variables.  They
+cannot precisely specify methods that temporarily break the invariant
+(constructors, destructors, internal helpers).  They cannot express
+the distinction between ``the abstraction function changed'' and
+``the abstract value changed.''  But in practice, the ESC/Java team
+found that invariants plus ghost fields covered the vast majority of
+cases, with far lower annotation burden.
+
+From the PLDI 2002 paper~\cite{escjava}: ``In spite of the remarks
+in the previous paragraphs, our judgment in retrospect is that the
+decision to remove abstract variables and introduce object invariants
+and ghost variables was on the whole a successful step towards the
+goal of producing a cost-effective engineering tool.''
+
+\subsection{Ghost fields with explicit updates}
+
+ESC/Java supports ghost fields as a partial substitute for abstract
+variables:
+
+\begin{lstlisting}
+//@ ghost public \TYPE elementType
+...
+//@ set v.elementType = \type(String);
+\end{lstlisting}
+
+Unlike ESC/M3's abstract variables (which change automatically when
+their representation changes), ghost fields must be explicitly
+updated.  This is more work for the specifier but simpler to
+reason about---and matches CAST-3's design, where ghost updates are
+explicit statements interleaved with real code.
+
+\subsection{MODIFIES checking abandoned}
+
+ESC/M3 \emph{checked} modifies clauses soundly.  ESC/Java does
+\emph{not}---it assumes they are correct and uses them only when
+reasoning about callers.  The reason: writing complete
+\texttt{MODIFIES} lists is ``impossible, since many of these
+variables may be out of scope and some of them may even reside in
+subclasses yet to be written.''
+
+This is a significant lesson for CAST-3: frame conditions are
+extremely valuable for reasoning about callers, but checking them
+against implementations is hard.  CAST-3 should support frame
+conditions (\texttt{MODIFIES}) in interface specifications but may
+need to defer full checking to the Lean proof layer.
+
+\subsection{Annotation density in practice}
+
+From ESC/Java experience~\cite{escjava}, the annotation burden is
+roughly 40--100 annotations per thousand lines of code.  Annotations
+increase source lines by $\sim$10\%.  A programmer could annotate
+300--600 lines of existing code per hour.
+
+The most common annotations by frequency:
+
+\begin{center}
+\small
+\begin{tabular}{lr}
+\toprule
+Annotation & Per KLOC \\
+\midrule
+\texttt{requires} & 16--28 \\
+\texttt{invariant} & 10--14 \\
+\texttt{non\_null} & 6--8 \\
+\texttt{ensures} & 2--26 \\
+\texttt{nowarn} & 0--6 \\
+\texttt{modifies} & 0--4 \\
+\texttt{assume} & 1--11 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Lessons and Mistakes}
+\label{sec:lessons}
+%======================================================================
+
+Leino's ten-year retrospective~\cite{leino01} and the PLDI 2002
+paper~\cite{escjava} identify several strategic lessons.
+
+\subsection{What worked}
+
+\begin{enumerate}
+\item \textbf{Modular checking is essential.}  Being able to check
+      one module without the entire program makes the tool practical.
+      This is exactly CAST-3's assume-guarantee model: each interface
+      declares its contract; each process is checked against its
+      interface; composition arguments are checked separately.
+
+\item \textbf{The Valid/Data paradigm.}  A lightweight annotation
+      pattern that gets enormous mileage from very little
+      specification effort.  Most ESC verifications can be completed
+      ``with almost no specifications at all about the contents and
+      meanings of abstract types, other than the specification of
+      validity.''  The implication for CAST-3: the most cost-effective
+      specification strategy may be to declare validity conditions
+      for each interface (is the process in a consistent state?) and
+      defer detailed behavioral specifications to the few processes
+      that actually need refinement proofs.
+
+\item \textbf{Frame conditions matter more than postconditions.}
+      Knowing what a procedure does \emph{not} change is often more
+      useful than knowing what it produces.  For CAST-3, the
+      analogous question is: which channels does a process
+      \emph{not} communicate on?  This is implicit in the port list
+      (a process can only use its declared ports), but for ghost state
+      the question is more subtle.
+
+\item \textbf{Real bugs found.}  ESC/Java found previously
+      undetected errors in a 30,000-line codebase in three weeks of
+      annotation.  The tool's value is not theoretical; it catches
+      bugs that testing misses.
+
+\item \textbf{Annotations capture design intent.}  Even when the
+      checker cannot fully verify them, annotations serve as machine-
+      readable documentation of the programmer's assumptions.
+\end{enumerate}
+
+\subsection{What did not work}
+
+\begin{enumerate}
+\item \textbf{Annotation burden is the primary adoption barrier.}
+      ``The reluctance to cope with the burden of annotating programs
+      remains the major obstacle in the adoption of extended static
+      checking technology into practice''~\cite{leino01}.
+      Implication for CAST-3: annotations must be optional, additive,
+      and pay for themselves immediately (each annotation should catch
+      or prevent a class of errors the moment it is added).
+
+\item \textbf{False positives kill adoption.}  An incomplete theorem
+      prover produces spurious warnings.  Users who cannot understand
+      or suppress the warnings stop using the tool.  Implication:
+      CAST-3 should not use an incomplete automated prover as its
+      primary checking mechanism.  The Lean kernel is
+      complete---either the proof compiles or it does not---which
+      eliminates the false-positive problem entirely, at the cost of
+      requiring actual proofs rather than push-button checking.
+
+\item \textbf{Loop handling is hard.}  ESC approximates loops by
+      unrolling them a fixed number of times.  This misses errors
+      after later iterations.  Even expert users have difficulty
+      providing correct loop invariants.  Implication: CHP-3's
+      repetition construct (\verb!*[...]!) is semantically cleaner
+      than a software loop (it runs forever; the body is a single
+      communication cycle), but the same problem arises for
+      bounded loops inside the body.
+
+\item \textbf{Abstract variables were too complex.}  The full theory
+      of data abstraction (abstraction functions, dependencies,
+      representation exposure, modular soundness) required
+      $\sim$100 pages of formalism.  ESC/Java's replacement
+      (invariants + ghost fields) was less sound but far more
+      usable.  Implication: CAST-3 should start with the simple
+      model (ghost variables with explicit updates, invariants as
+      predicates) and add abstraction functions only when
+      refinement proofs demand them.
+
+\item \textbf{Deliberate unsoundness is acceptable for a
+      checker, but not for a verifier.}  ESC was explicitly neither
+      sound nor complete.  This is fine for a lint-like tool that
+      finds probable bugs.  It is \emph{not} acceptable for CAST-3's
+      goal of eliminating DV through mechanized verification.
+      CAST-3's Lean proofs must be sound; the checker layer (if any)
+      is a separate, complementary tool.
+
+\item \textbf{Escape hatches are critically important.}
+      \texttt{ASSUME} and \texttt{NOWARN} let users suppress
+      spurious warnings.  Without escape hatches, a single false
+      positive makes the tool unusable.  Implication: CAST-3 should
+      support \texttt{assume} as an explicit trust assertion
+      (recorded in the contract database at trust level
+      \texttt{assumed}) that allows the user to move forward while
+      acknowledging an unverified obligation.
+\end{enumerate}
+
+%======================================================================
+\section{Mapping to CAST-3 Interface Annotations}
+\label{sec:mapping}
+%======================================================================
+
+This section maps each ESC/M3 construct to its CAST-3 counterpart,
+noting what we adopt, adapt, or reject.
+
+\subsection{Procedure contracts $\to$ process contracts}
+
+ESC/M3's \texttt{REQUIRES}/\texttt{ENSURES}/\texttt{MODIFIES}
+on procedures map to CAST-3's \texttt{assume}/\texttt{guarantee}
+on interfaces.  The correspondence is:
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+ESC/M3 & CAST-3 & Notes \\
+\midrule
+\texttt{REQUIRES} & \texttt{assume} &
+  Environment must satisfy before process runs \\
+\texttt{ENSURES} & \texttt{guarantee} &
+  Process promises to satisfy \\
+\texttt{MODIFIES} & (implicit in port list) &
+  Process can only touch its declared ports \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The key difference: ESC/M3's contracts are on procedures (called
+once, return once).  CAST-3's contracts are on processes (run
+forever, communicate repeatedly on channels).  A process's
+\texttt{guarantee} is not a postcondition of a single call but a
+property of its entire execution trace---closer to a temporal
+property than a Hoare triple.
+
+This means CAST-3's \texttt{guarantee} needs to express properties
+like ``every value sent on channel \texttt{R} equals the
+corresponding value received on channel \texttt{L}'' or ``the
+process never deadlocks.''  These are trace properties, not
+input-output relations.  ESC/M3's pre/post framework does not
+directly handle trace properties; the Lean formalization does.
+
+\paragraph{Recommendation.}
+Adopt \texttt{assume} and \texttt{guarantee} as the primary
+contract mechanism.  Express them as Lean-checkable predicates
+over the process's trace (or over ghost state that tracks the
+trace).  Do not attempt to reduce them to pre/post conditions.
+
+\subsection{Ghost variables: ESC paradigm vs.\ CAST-3 paradigm}
+
+ESC/M3 and CAST-3 both have ghost variables, but the information
+flow rules differ:
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+& ESC/M3 & CAST-3 \\
+\midrule
+Declaration & \texttt{SPEC VAR} in pragma & \texttt{ghost} keyword \\
+Update & Automatic (via abstraction fn) & Explicit (\texttt{ghost x := ...}) \\
+Scope & Module or representation & Interface or process \\
+Flow rule & Implicit (abstraction fn) & Explicit (real $\to$ ghost only) \\
+Proofs & Used in VCs & Used in Lean proofs \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+ESC/M3's abstract variables change automatically whenever their
+underlying representation changes: if \texttt{ABSTRACT Data[t] =
+Abs(t.elem\^{}, t.st, t.sz)}, then modifying \texttt{t.sz}
+implicitly modifies \texttt{Data[t]}.  This is elegant but
+complex---it requires the full abstraction-function and
+abstraction-dependency machinery.
+
+CAST-3's ghost variables are updated explicitly: \texttt{ghost
+total := total + v;}.  This is simpler (no abstraction functions,
+no dependency tracking) and matches the ESC/Java model (ghost fields
+with explicit \texttt{set}).  The cost is that the programmer must
+write the ghost updates by hand, but they appear at the point in
+the CHP program where they logically take effect, making the
+correspondence between real and ghost state visible.
+
+CAST-3 enforces a strict one-way information-flow rule: data may
+flow from real variables into ghost variables, but never from ghost
+variables into real variables.  Both are available in proofs.  This
+rule ensures that removing ghost state cannot change the observable
+behavior of the program.  ESC/M3 enforces a weaker version of this
+implicitly (abstract variables cannot affect compiled code because
+they do not exist at runtime), but CAST-3 makes it an explicit,
+syntactically enforced invariant.
+
+\paragraph{Recommendation.}
+Adopt explicit ghost updates (ESC/Java model, not ESC/M3 abstraction
+functions).  If refinement proofs later require abstraction functions,
+express them in Lean rather than in the language.
+
+\subsection{The Valid/Data paradigm for hardware}
+
+ESC/M3's \texttt{Valid}/\texttt{Data} paradigm has a direct hardware
+analogue.  For each CAST-3 interface:
+
+\begin{itemize}[nosep]
+\item \texttt{Valid} $\to$ ``the process is in a consistent state
+      and ready to communicate'' (a predicate over the process's
+      internal state and ghost state).
+\item \texttt{Data} $\to$ ``the abstract content of the process's
+      internal state'' (a ghost variable tracking the logical
+      value the process is computing).
+\end{itemize}
+
+For example, a FIFO buffer interface:
+
+\begin{lstlisting}
+interface FIFOIntf;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+  ghost var count : nat = 0;
+  ghost var valid : bool = true;
+
+  assume env_sends_valid :
+    "values on L are in [0..255]";
+  guarantee fifo_order :
+    "values on R appear in the same order as received on L";
+  guarantee validity_preserved :
+    "valid is always true at quiescent points";
+end FIFOIntf.
+\end{lstlisting}
+
+The \texttt{valid} ghost variable plays the same role as ESC/M3's
+\texttt{Valid}: it is a predicate over the process's state that
+must hold at every quiescent point (every communication boundary).
+The \texttt{count} ghost variable tracks how many values have been
+forwarded, enabling the ordering guarantee.
+
+\paragraph{Recommendation.}
+Adopt the Valid/Data paradigm as a suggested annotation pattern
+(not a language requirement).  Document it as the recommended way
+to annotate CAST-3 interfaces, with examples showing how
+\texttt{valid} and one or two data-tracking ghost variables
+suffice for most process specifications.
+
+\subsection{Frame conditions for channels}
+
+ESC/M3's \texttt{MODIFIES} clause is a frame condition: it names
+the variables a procedure may change.  In CAST-3, the port list
+serves as a natural frame condition for observable communication:
+a process can only send and receive on its declared ports.
+
+But ghost state introduces a subtlety.  A process may update
+ghost variables declared in its own interface or (via cross-module
+ghost references) in other interfaces.  The ghost updates need
+their own frame condition: which ghost variables does this process
+modify?
+
+ESC/Java gave up on checking \texttt{MODIFIES} and just assumed
+them correct.  CAST-3 can do better because the Lean proof
+infrastructure can check frame conditions as part of the refinement
+proof: the forward simulation relation must show that ghost
+variables not mentioned in the process's specification are unchanged.
+
+\paragraph{Recommendation.}
+Support an optional \texttt{modifies} clause on ghost variables in
+process specifications.  Check it in the Lean proof, not in the
+elaborator.
+
+\subsection{Abstraction functions}
+
+ESC/M3's \texttt{ABSTRACT} declaration defines how an abstract
+variable relates to concrete state.  In CAST-3, the analogous
+construct is the abstraction function used in refinement proofs:
+the forward simulation relation $R$ that maps implementation state
+to specification state.
+
+ESC/M3 placed abstraction functions in the representation interface.
+In CAST-3, they should live in the Lean proof, not in the language.
+The language declares the ghost variables; the proof defines how
+they relate to concrete state.
+
+\paragraph{Recommendation.}
+Do not add \texttt{ABSTRACT} or \texttt{DEPEND} constructs to
+CAST-3.  Express abstraction functions in Lean.  The language
+declares \emph{what} ghost state exists; the proof defines
+\emph{how} it relates to concrete state.
+
+\subsection{Specification functions and axioms}
+
+ESC/M3's \texttt{FUNC} and \texttt{AXIOM} declare specification-only
+functions with logical definitions.  In CAST-3, these map to:
+
+\begin{itemize}[nosep]
+\item \textbf{Interface-level functions} (already in the design):
+      pure functions declared in interfaces, available in
+      specifications and elaboration-time expressions.
+\item \textbf{Lean definitions}: for specification-only functions
+      used in proofs, define them directly in Lean.
+\end{itemize}
+
+\paragraph{Recommendation.}
+Use CAST-3's existing function declarations in interfaces for
+specification functions that are also useful at elaboration time
+(e.g., \texttt{bitsize}).  Use Lean for proof-only functions.
+Do not add a separate \texttt{AXIOM} construct---axioms are
+unsound escape hatches in ESC/M3 (they are assumed without proof)
+and have no place in a system backed by a proof kernel.
+
+\subsection{Invariants}
+
+ESC/M3 does not have a first-class invariant construct; invariants
+are expressed via the \texttt{Valid} abstract variable.  ESC/Java
+added \texttt{invariant} as a simplification.
+
+CAST-3 should support both:
+
+\begin{lstlisting}
+interface PipelineSpec;
+  import Stage0Intf, Stage1Intf;
+  ghost var total : nat;
+  invariant total = Stage0Intf.count + Stage1Intf.count;
+end PipelineSpec.
+\end{lstlisting}
+
+An \texttt{invariant} is a predicate that must hold at every
+quiescent point (after every complete communication cycle).  In
+simulation, the runtime checks it.  In Lean, it becomes a proof
+obligation.
+
+\paragraph{Recommendation.}
+Adopt \texttt{invariant} as a first-class construct in CAST-3
+interfaces.  It is checked at two levels: by the simulator
+(trust level \texttt{checked}) and by the Lean proof (trust level
+\texttt{verified}).
+
+\subsection{Assert, assume, and escape hatches}
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+ESC/M3 & CAST-3 & Trust level \\
+\midrule
+\texttt{ASSERT} & \texttt{assert} in CHP &
+  \texttt{checked} (simulator) or \texttt{verified} (Lean) \\
+\texttt{ASSUME} & \texttt{assume} in interface &
+  \texttt{assumed} (no evidence) \\
+\texttt{LOOPINV} & \texttt{invariant} in \texttt{*[...]} &
+  Same as \texttt{assert} \\
+\texttt{NOWARN} & (not needed) &
+  No false positives from Lean \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+ESC/M3's \texttt{ASSUME} is an escape hatch for false positives.
+CAST-3's \texttt{assume} is a genuine specification element: it
+declares what the process requires of its environment, and the
+contract database tracks whether that requirement is backed by
+evidence from a sibling process's \texttt{guarantee}.
+
+ESC/M3's \texttt{NOWARN} suppresses individual warnings from an
+incomplete checker.  CAST-3 does not need this because the Lean
+kernel does not produce false positives: a proof either compiles
+or it does not.
+
+\paragraph{Recommendation.}
+Adopt \texttt{assert} and \texttt{assume} with their current CAST-3
+semantics.  Do not add \texttt{NOWARN}.
+
+\subsection{Locking discipline $\to$ channel discipline}
+
+ESC/M3's locking annotations (\texttt{LL}, \texttt{PROTECT},
+lock ordering) are its most celebrated application.  They enforce
+that shared variables are accessed only while holding the protecting
+lock, and that locks are acquired in a consistent order.
+
+CAST-3/CHP-3 does not have shared variables or locks in the
+traditional sense---processes communicate through channels, and
+the CHP no-shared-state discipline eliminates data races by
+construction.  But the \emph{spirit} of the locking discipline
+maps to a channel discipline:
+
+\begin{enumerate}[nosep]
+\item \textbf{Channel ownership.}  A channel endpoint belongs to
+      exactly one process.  This is enforced by the port system
+      (each port is declared with a direction; connecting two
+      output ports is a static error).
+
+\item \textbf{Communication ordering.}  The order in which a
+      process communicates on its channels is part of its
+      specification.  For pipelines, this is ``receive on \texttt{L}
+      before send on \texttt{R}.''  For arbiters, the order may be
+      nondeterministic but must satisfy fairness constraints.
+
+\item \textbf{Deadlock freedom.}  The analogue of lock-order
+      checking.  ESC/M3 checks that locks are acquired in increasing
+      order.  CAST-3 should support deadlock-freedom claims as
+      properties in the contract database, checked by the Lean proof
+      infrastructure (via the LTS model's deadlock analysis).
+\end{enumerate}
+
+\paragraph{Recommendation.}
+Do not add a separate ``channel discipline'' annotation system.
+Channel ownership is enforced by the port system.  Communication
+ordering and deadlock freedom are trace properties, expressed as
+\texttt{guarantee} clauses and checked by Lean proofs.
+
+%======================================================================
+\section{The CAST-3 Annotation Design}
+\label{sec:design}
+%======================================================================
+
+Based on the ESC/M3 study, the recommended annotation system for
+CAST-3 interfaces is:
+
+\subsection{Interface-level constructs}
+
+\begin{center}
+\small
+\begin{longtable}{p{0.20\textwidth}p{0.70\textwidth}}
+\toprule
+Construct & Description \\
+\midrule
+\verb!ghost var name : type;! &
+  Ghost variable declaration.  Specification-only state visible
+  for cross-module references.  Data flows from real into ghost,
+  never the reverse. \\[4pt]
+
+\verb!ghost var name : type = expr;! &
+  Ghost variable with initial value. \\[4pt]
+
+\verb!assume name : pred;! &
+  Environment requirement.  The process assumes this property
+  holds.  Recorded in CDB-3 at trust level \texttt{assumed}
+  unless backed by a sibling's \texttt{guarantee}. \\[4pt]
+
+\verb!guarantee name : pred;! &
+  Process promise.  The process guarantees this property.
+  Trust level depends on evidence: \texttt{assumed} (assertion
+  only), \texttt{checked} (simulation), \texttt{verified}
+  (Lean proof). \\[4pt]
+
+\verb!invariant expr;! &
+  Predicate that holds at every quiescent point.  Checked by
+  simulator; proved in Lean. \\[4pt]
+
+\verb!function name(...): type = expr;! &
+  Pure function available in specifications and
+  elaboration-time expressions. \\
+
+\bottomrule
+\end{longtable}
+\end{center}
+
+\subsection{CHP-level constructs (inside chp blocks)}
+
+\begin{center}
+\small
+\begin{longtable}{p{0.25\textwidth}p{0.65\textwidth}}
+\toprule
+Construct & Description \\
+\midrule
+\verb!ghost var name : type = expr;! &
+  Local ghost variable.  Updated explicitly. \\[4pt]
+
+\verb!ghost name := expr;! &
+  Ghost assignment.  May read any real or ghost variable. \\[4pt]
+
+\verb!assert expr;! &
+  Runtime check (simulator halts on failure) and Lean proof
+  obligation. \\[4pt]
+
+\verb!assume expr;! &
+  Explicit assumption.  Recorded at trust level
+  \texttt{assumed}.  An escape hatch for when the proof is
+  not yet complete. \\
+
+\bottomrule
+\end{longtable}
+\end{center}
+
+\subsection{What we do NOT adopt from ESC/M3}
+
+\begin{center}
+\small
+\begin{longtable}{p{0.18\textwidth}p{0.72\textwidth}}
+\toprule
+ESC/M3 & Reason for rejection \\
+\midrule
+\texttt{ABSTRACT} &
+  Abstraction functions belong in Lean proofs, not in the language.
+  The language declares what ghost state exists; the proof defines
+  how it relates to concrete state. \\[4pt]
+
+\texttt{DEPEND} &
+  Abstraction dependencies are a consequence of the full data
+  abstraction theory.  With explicit ghost updates (not automatic
+  abstraction functions), dependencies are unnecessary. \\[4pt]
+
+\texttt{AXIOM} &
+  Axioms are unsound escape hatches.  In ESC/M3 they are
+  user-supplied facts assumed without proof.  In CAST-3, everything
+  is either proved (Lean) or explicitly marked \texttt{assumed}
+  (CDB-3).  Adding a mechanism for injecting unproved axioms
+  would undermine the proof infrastructure. \\[4pt]
+
+\texttt{NOWARN} &
+  The Lean kernel does not produce false positives.  A proof
+  compiles or it does not.  There is no need to suppress
+  individual warnings. \\[4pt]
+
+\texttt{MODIFIES} &
+  For observable state, the port list is the frame condition.
+  For ghost state, frame conditions are checked in Lean proofs
+  rather than in the language.  An explicit \texttt{modifies}
+  clause for ghost variables may be added later if experience
+  shows it is needed. \\[4pt]
+
+\texttt{FUNC} &
+  CAST-3's existing \texttt{function} declarations in interfaces
+  serve the same purpose.  Specification-only functions used in
+  proofs are defined in Lean. \\
+
+\bottomrule
+\end{longtable}
+\end{center}
+
+\subsection{The information-flow invariant}
+
+The single most important design decision, informed by ESC/M3's
+experience with abstract variables:
+
+\begin{quote}
+\textbf{Data may flow from real variables into ghost variables,
+but never from ghost variables into real variables.}
+\end{quote}
+
+A ghost assignment may read any real or ghost variable on its
+right-hand side.  A real assignment, a guard, a channel send, or
+any other observable expression may never reference a ghost
+variable.  Both real and ghost state are available in proofs.
+
+This is strictly enforced syntactically: every occurrence of a ghost
+variable in a non-ghost context is a static error.  ESC/M3 enforced
+a weaker version implicitly (abstract variables do not exist at
+runtime); CAST-3 makes it an explicit, checkable invariant.
+
+The rule ensures that ghost state is a pure annotation: it adds
+information for proofs without changing what the hardware does.
+Removing all ghost state from a CAST-3 program must produce a
+program with identical observable behavior.
+
+%======================================================================
+\section{Recommended Annotation Patterns}
+\label{sec:patterns}
+%======================================================================
+
+Based on ESC/M3's Valid/Data paradigm, adapted for hardware.
+
+\subsection{Pattern 1: Validity and data tracking (FIFO)}
+
+\begin{lstlisting}
+interface FIFOIntf;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+
+  ghost var forwarded : nat = 0;
+  ghost var valid : bool = true;
+
+  guarantee ordering :
+    "value k on R equals value k received on L,
+     for all k < forwarded";
+  guarantee valid_always :
+    "valid is true at every quiescent point";
+end FIFOIntf.
+
+module FIFO;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      *[ L?x;
+         ghost forwarded := forwarded + 1;
+         R!x
+       ]
+    }
+  end;
+begin end FIFO.
+\end{lstlisting}
+
+This is ESC/M3's Valid/Data paradigm: \texttt{valid} tracks
+consistency, \texttt{forwarded} tracks logical progress.  The
+guarantee is a trace property, not a Hoare triple.
+
+\subsection{Pattern 2: Composition argument (pipeline)}
+
+\begin{lstlisting}
+interface PipelineSpec;
+  import Stage0Intf, Stage1Intf;
+  ghost var total : nat;
+  invariant total = Stage0Intf.forwarded + Stage1Intf.forwarded;
+end PipelineSpec.
+\end{lstlisting}
+
+The invariant references ghost variables from child interfaces.
+This is the cross-module ghost-state pattern that ESC/M3 handled
+via abstraction dependencies, here handled by qualified import.
+
+\subsection{Pattern 3: Assume-guarantee pair}
+
+\begin{lstlisting}
+interface ProducerIntf;
+  type T <: process (OUT : +nat[0..99]);
+  guarantee range : "all values on OUT are in [0..99]";
+end ProducerIntf.
+
+interface ConsumerIntf;
+  type T <: process (IN : -nat[0..99]);
+  assume range : "all values on IN are in [0..99]";
+end ConsumerIntf.
+\end{lstlisting}
+
+The consumer's \texttt{assume} is discharged by the producer's
+\texttt{guarantee} when the two are composed.  The contract database
+tracks the match: \texttt{ConsumerIntf.range} depends on
+\texttt{ProducerIntf.range}.
+
+\subsection{Pattern 4: Escape hatch}
+
+\begin{lstlisting}
+module Experimental;
+  reveal T = process
+    chp {
+      var x : nat[32];
+      *[ L?x;
+         (* complex transformation not yet proved *)
+         assume x > 0;  (* trust level: assumed *)
+         R!(f(x))
+       ]
+    }
+  end;
+begin end Experimental.
+\end{lstlisting}
+
+The \texttt{assume} inside the CHP block is an explicit escape
+hatch, recorded in CDB-3 at trust level \texttt{assumed}.  The
+contract database flags it as an unverified obligation.  The
+designer can upgrade it to \texttt{checked} (by adding a simulation
+test) or \texttt{verified} (by providing a Lean proof) later.
+
+%======================================================================
+\section{Summary}
+\label{sec:summary}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{p{0.30\textwidth}p{0.60\textwidth}}
+\toprule
+ESC/M3 lesson & CAST-3 response \\
+\midrule
+Modular checking is essential &
+  Assume/guarantee contracts on interfaces;
+  per-process verification \\
+
+Valid/Data paradigm is cost-effective &
+  Adopt as recommended annotation pattern;
+  \texttt{valid} + data-tracking ghost vars \\
+
+Frame conditions are valuable &
+  Port list is the natural frame for channels;
+  ghost-state frames checked in Lean \\
+
+Annotation burden is the barrier &
+  Annotations are optional, additive, and
+  pay for themselves immediately \\
+
+False positives kill adoption &
+  Lean kernel has no false positives;
+  proofs compile or they don't \\
+
+Abstract variables are too complex &
+  Explicit ghost updates (ESC/Java model);
+  abstraction functions in Lean only \\
+
+Escape hatches are essential &
+  \texttt{assume} at trust level \texttt{assumed};
+  contract database tracks obligations \\
+
+Axioms are unsound &
+  No \texttt{AXIOM} construct;
+  everything is proved or marked \texttt{assumed} \\
+
+Deliberate unsoundness is OK for
+  checkers, not verifiers &
+  Lean proofs are sound; the simulator is
+  the ``checker'' (trust level \texttt{checked}) \\
+
+Locking discipline catches real bugs &
+  Channel discipline enforced by port system;
+  deadlock freedom as a Lean-proved guarantee \\
+
+\bottomrule
+\end{tabular}
+\end{center}
+
+The core insight from ESC/M3 is that a small, well-chosen set of
+annotations---procedure contracts, ghost variables, invariants, and
+frame conditions---captures most of the design intent that matters
+for correctness.  CAST-3 adopts this insight, adapted for
+communicating hardware processes: contracts become assume/guarantee
+on interfaces, ghost variables track logical progress with explicit
+updates and a one-way information-flow rule, invariants are checked
+by both the simulator and the proof kernel, and the contract database
+provides the trust-level tracking that ESC/M3 lacked.
+
+The most important thing ESC/M3 teaches is what \emph{not} to build:
+do not build a complex abstraction-function mechanism in the
+language (put it in Lean); do not build an unsound automated checker
+as the primary verification mechanism (use Lean for soundness and
+the simulator for quick feedback); and do not build axiom injection
+(everything is either proved or explicitly assumed).
+
+%======================================================================
+\begin{thebibliography}{99}
+%======================================================================
+
+\bibitem{src159}
+D.~L.~Detlefs, K.~R.~M.~Leino, G.~Nelson, and J.~B.~Saxe.
+``Extended Static Checking.''
+DEC Systems Research Center, Research Report~159, 1998.
+
+\bibitem{src160}
+K.~R.~M.~Leino and G.~Nelson.
+``Data Abstraction and Information Hiding.''
+DEC Systems Research Center, Research Report~160, 2000.
+
+\bibitem{escjava}
+C.~Flanagan, K.~R.~M.~Leino, M.~Lillibridge, G.~Nelson, J.~B.~Saxe,
+and R.~Stata.
+``Extended Static Checking for Java.''
+In \emph{Proceedings of the ACM SIGPLAN 2002 Conference on
+Programming Language Design and Implementation (PLDI~'02)},
+pp.~234--245, ACM, 2002.
+
+\bibitem{leino01}
+K.~R.~M.~Leino.
+``Extended Static Checking: A Ten-Year Perspective.''
+In R.~Wilhelm (ed.), \emph{Informatics: 10 Years Back, 10 Years
+Ahead}, LNCS~2000, pp.~157--175, Springer, 2001.
+
+\bibitem{simplify}
+D.~Detlefs, G.~Nelson, and J.~B.~Saxe.
+``Simplify: A Theorem Prover for Program Checking.''
+\emph{Journal of the ACM}, 52(3):365--473, 2005.
+
+\bibitem{meyer88}
+B.~Meyer.
+\emph{Object-Oriented Software Construction.}
+Prentice Hall, 1988.
+
+\bibitem{dafny}
+K.~R.~M.~Leino.
+``Dafny: An Automatic Program Verifier for Functional Correctness.''
+In E.~M.~Clarke and A.~Voronkov (eds.), \emph{LPAR-16}, LNCS~6355,
+pp.~348--370, Springer, 2010.
+
+\end{thebibliography}
+
+\end{document}
