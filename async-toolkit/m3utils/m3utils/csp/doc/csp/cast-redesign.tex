@@ -379,10 +379,15 @@ Martin~\cite{martin90} for hardware --- is unchanged.
 
 \item \textbf{Elaboration-time evaluation.}  Constants, loops,
       and conditionals at the structural level are evaluated at
-      elaboration time, as in CAST today.  The expression
-      language for elaboration-time computation includes
-      arithmetic, relational, and logical operators, plus
-      \texttt{bitsize} and \texttt{bytesize} for packed types.
+      elaboration time.  Any \emph{pure} function (one whose body
+      contains no channel operations) may be called at elaboration
+      time.  A \texttt{const} declaration may call pure functions;
+      the elaborator evaluates them.  This makes the
+      elaboration-time language as powerful as the CHP expression
+      and control-flow language, minus communication: ECC
+      check-bit computations, CRC polynomials, address-decode
+      tables, and other non-trivial computations are available as
+      elaboration-time constants.
 
 \item \textbf{CHP is the behavioral sub-language.}  The body of
       a leaf module is a \texttt{chp} block containing Fulcrum
@@ -1723,6 +1728,139 @@ end fp.
 structure types (sum of field widths), and array types (element
 width times count).  It replaces the error-prone manual width
 computation found in existing CAST code.
+
+\subsection{Static and dynamic: the boundary}
+\label{sec:static-dynamic}
+
+CAST-3 and CHP-3 share one type system and one expression
+language, but they differ in what is evaluated and when:
+
+\begin{itemize}
+\item \textbf{Outside \texttt{chp}} (CAST-3 level): everything is
+      \emph{static}.  Every expression must evaluate to a
+      compile-time constant.  Type declarations, constant
+      declarations, generic instantiation, \texttt{subcells}
+      composition, elaboration-time loops and conditionals --- all
+      resolved before simulation starts.
+
+\item \textbf{Inside \texttt{chp}} (CHP-3 level): expressions may
+      involve \emph{runtime variables}.  Assignment, communication,
+      selection, repetition --- all executed at simulation time or
+      synthesized to hardware.
+\end{itemize}
+
+The boundary is the \texttt{chp} keyword.  Outside it, the
+elaborator evaluates.  Inside it, the simulator (or the hardware)
+executes.
+
+\paragraph{Pure functions at elaboration time.}
+
+A function is \emph{pure} if its body contains no channel
+operations (\texttt{!}, \texttt{?}, \texttt{\#}).  A pure
+function may use local variables, assignment, loops, and
+conditionals --- everything except communication.  The elaborator
+can evaluate a pure function at elaboration time, because its
+result depends only on its arguments, not on the state of any
+channel.
+
+A \texttt{const} declaration may call any pure function:
+
+\begin{lstlisting}
+(* Compute SECDED check bits: smallest r s.t. 2**r >= r + d + 1 *)
+function hamming_r(d : -int) : int = (
+  var r : int := 1;
+  *[ 2**r < r + d + 1 -> r := r + 1 ];
+  hamming_r := r
+);
+
+const DATA_BITS = 64;
+const CHECK_BITS = hamming_r(DATA_BITS);   (* = 7 *)
+const TOTAL_BITS = DATA_BITS + CHECK_BITS; (* = 71 *)
+\end{lstlisting}
+
+The same function may also be called inside a \texttt{chp} block
+at runtime.  One function, two contexts: the elaborator evaluates
+it when the arguments are constants; the simulator executes it
+when the arguments are runtime values.
+
+This makes the elaboration-time language as powerful as the CHP
+expression and control-flow language, minus communication.  ECC
+check-bit computations, CRC polynomial generation, address-decode
+tables, log-base-2 ceilings, Hamming distances --- anything that
+is a pure computation from the parameters --- are available as
+elaboration-time constants.  No separate ``meta-programming
+language'' is needed; the same language serves both levels.
+
+\paragraph{Functions as parameters.}
+
+Because pure functions are values at elaboration time, a generic
+can take a function as a parameter.  The signature is declared
+explicitly (no type inference):
+
+\begin{lstlisting}
+generic interface Mapper(
+    W : nat;
+    F : function(x : -bits[W]) : bits[W]);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Mapper.
+
+generic module Mapper(
+    W : nat;
+    F : function(x : -bits[W]) : bits[W]);
+  reveal T = process
+    chp { *[ var x : bits[W]; L?x; R!F(x) ] }
+  end;
+begin
+end Mapper.
+\end{lstlisting}
+
+At elaboration time, \texttt{F} is bound to a concrete pure
+function.  The elaborator inlines or evaluates it --- it is just
+running the program during elaboration.  Inside \texttt{chp} at
+runtime, the function call compiles to whatever the function body
+expands to (arithmetic, logic, conditionals --- everything except
+communication).
+
+This is higher-order programming at elaboration time, with no
+cost at runtime: the function is resolved before the process
+graph is emitted.  The explicit signature annotation makes it
+type-safe.
+
+Instantiation:
+
+\begin{lstlisting}
+function scramble(x : -bits[8]) : bits[8] = (
+  scramble := (x * 7) ^ 0xA5
+);
+
+function identity(x : -bits[8]) : bits[8] = (
+  identity := x
+);
+
+(* Two different mappers from the same generic *)
+var m1 : Mapper.T(8, scramble)(L1, R1);
+var m2 : Mapper.T(8, identity)(L2, R2);
+\end{lstlisting}
+
+The same generic produces two different processes: one that
+scrambles, one that passes through.  The function parameter
+is resolved at elaboration time; the runtime process contains
+only the inlined body.
+
+In CHP-3 at runtime, functions are more constrained: they must
+map to synthesizable hardware (no recursion of unbounded depth,
+no dynamic allocation).  But at the CAST-3 level, a function
+is a value --- passable, storable in an interface, and evaluable
+at elaboration time --- with no restriction beyond purity.
+
+\paragraph{The rule.}
+A function is \emph{statically evaluable} if its body contains
+no channel operations.  The elaborator checks this.  A
+\texttt{const} declaration may call only statically evaluable
+functions.  A function parameter in a generic must be statically
+evaluable.  An elaboration-time loop bound or conditional guard
+must be a constant expression.  Inside \texttt{chp}, any
+function may be called.
 
 \subsection{CHP blocks}
 
