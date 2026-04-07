@@ -1,0 +1,659 @@
+// mips_seq.csp -- Sequential MIPS R3000 specification (single process)
+//
+// Reference model for the MiniMIPS decomposition verification.
+// A single sequential process: fetch, decode, execute, memory, writeback.
+//
+// Implements MIPS I integer subset (~50 instructions) with:
+//   - Delay slot (architectural, per MIPS ISA)
+//   - Coprocessor 0 (Status, Cause, EPC, BadVAddr)
+//   - Precise exceptions (overflow, syscall, breakpoint, address error)
+//   - MFC0, MTC0, RFE instructions
+//
+// Following: Martin et al., "The Design of an Asynchronous MIPS R3000
+// Microprocessor," ARVLSI '97; Manohar, Nystrom, Martin, "Precise
+// Exceptions in Asynchronous Processors," ARVLSI 2001.
+
+// =================================================================
+// Functions
+// =================================================================
+//
+// CSP functions have value/value-result semantics and cannot access
+// global variables (Reference Manual, section 2.4).  The computational
+// core of each instruction class is factored into a function that
+// takes register values as input (-) and produces results, dest,
+// write-enable, and exception code as output (+).
+
+// --- Arithmetic helpers ---
+
+function sign_ext16(int -x) : int = (
+  [ x >= 0x8000 -> sign_ext16 = (x | 0xFFFF0000) & 0xFFFFFFFF
+  [] else -> sign_ext16 = x
+  ]
+);
+
+function sign_ext8(int -x) : int = (
+  [ x >= 0x80 -> sign_ext8 = (x | 0xFFFFFF00) & 0xFFFFFFFF
+  [] else -> sign_ext8 = x
+  ]
+);
+
+function signed_lt(int -a; int -b) : int = (
+  [ a >= 0x80000000 && b < 0x80000000 -> signed_lt = 1
+  [] a < 0x80000000 && b >= 0x80000000 -> signed_lt = 0
+  [] a < b -> signed_lt = 1
+  [] else -> signed_lt = 0
+  ]
+);
+
+function arith_shr(int -x; int -amt) : int = (
+  [ x >= 0x80000000 ->
+    arith_shr = ((x >> amt) | (0xFFFFFFFF << (32 - amt))) & 0xFFFFFFFF
+  [] else ->
+    arith_shr = x >> amt
+  ]
+);
+
+function add_overflows(int -a; int -b) : bool = (
+  int sum;
+  sum = (a + b) & 0xFFFFFFFF;
+  [ a >= 0x80000000 && b >= 0x80000000 && sum < 0x80000000 -> add_overflows+
+  [] a < 0x80000000 && b < 0x80000000 && sum >= 0x80000000 -> add_overflows+
+  [] else -> add_overflows-
+  ]
+);
+
+function sub_overflows(int -a; int -b) : bool = (
+  sub_overflows = add_overflows(a, (0 - b) & 0xFFFFFFFF)
+);
+
+// --- R-type ALU execution ---
+// Computes result and dest for SPECIAL (opcode 0) instructions.
+// Branch targets (JR, JALR) are returned via +branch_out, +taken_out.
+// HI/LO modifications returned via +hi_out, +lo_out, +hilo_write.
+// pc_in is needed for JALR link address (pc + 8).
+
+function exec_rtype(int -rs_v; int -rt_v; int(5) -rd_in; int(5) -shamt_in;
+                    int(6) -funct_in; int(32) -pc_in;
+                    int(32) -hi_in; int(32) -lo_in;
+                    int(32) +result_out; int(5) +dest_out;
+                    int(1) +rw_out; int +exc_out;
+                    int(1) +taken_out; int(32) +branch_out;
+                    int(32) +hi_out; int(32) +lo_out; int(1) +hilo_wr) = (
+  int(64) prod;
+  result_out = 0; dest_out = 0; rw_out = 0; exc_out = 0;
+  taken_out = 0; branch_out = 0;
+  hi_out = hi_in; lo_out = lo_in; hilo_wr = 0;
+
+  [ funct_in == 0x00 ->
+    // SLL
+    result_out = (rt_v << shamt_in) & 0xFFFFFFFF;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x02 ->
+    // SRL
+    result_out = rt_v >> shamt_in;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x03 ->
+    // SRA
+    result_out = arith_shr(rt_v, shamt_in);
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x04 ->
+    // SLLV
+    result_out = (rt_v << (rs_v & 0x1F)) & 0xFFFFFFFF;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x06 ->
+    // SRLV
+    result_out = rt_v >> (rs_v & 0x1F);
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x07 ->
+    // SRAV
+    result_out = arith_shr(rt_v, rs_v & 0x1F);
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x08 ->
+    // JR
+    taken_out = 1; branch_out = rs_v
+
+  [] funct_in == 0x09 ->
+    // JALR
+    result_out = pc_in + 8;
+    dest_out = rd_in; rw_out = 1;
+    taken_out = 1; branch_out = rs_v
+
+  [] funct_in == 0x0C ->
+    // SYSCALL
+    exc_out = 8
+
+  [] funct_in == 0x0D ->
+    // BREAK
+    exc_out = 9
+
+  [] funct_in == 0x10 ->
+    // MFHI
+    result_out = hi_in;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x11 ->
+    // MTHI
+    hi_out = rs_v; hilo_wr = 1
+
+  [] funct_in == 0x12 ->
+    // MFLO
+    result_out = lo_in;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x13 ->
+    // MTLO
+    lo_out = rs_v; hilo_wr = 1
+
+  [] funct_in == 0x18 ->
+    // MULT
+    prod = rs_v * rt_v;
+    lo_out = prod & 0xFFFFFFFF;
+    hi_out = (prod >> 32) & 0xFFFFFFFF;
+    hilo_wr = 1
+
+  [] funct_in == 0x19 ->
+    // MULTU
+    prod = rs_v * rt_v;
+    lo_out = prod & 0xFFFFFFFF;
+    hi_out = (prod >> 32) & 0xFFFFFFFF;
+    hilo_wr = 1
+
+  [] funct_in == 0x1A ->
+    // DIV
+    [ rt_v != 0 ->
+      lo_out = rs_v / rt_v;
+      hi_out = rs_v % rt_v;
+      hilo_wr = 1
+    [] else -> skip
+    ]
+
+  [] funct_in == 0x1B ->
+    // DIVU
+    [ rt_v != 0 ->
+      lo_out = rs_v / rt_v;
+      hi_out = rs_v % rt_v;
+      hilo_wr = 1
+    [] else -> skip
+    ]
+
+  [] funct_in == 0x20 ->
+    // ADD (trapping)
+    [ add_overflows(rs_v, rt_v) -> exc_out = 12
+    [] else ->
+      result_out = (rs_v + rt_v) & 0xFFFFFFFF;
+      dest_out = rd_in; rw_out = 1
+    ]
+
+  [] funct_in == 0x21 ->
+    // ADDU
+    result_out = (rs_v + rt_v) & 0xFFFFFFFF;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x22 ->
+    // SUB (trapping)
+    [ sub_overflows(rs_v, rt_v) -> exc_out = 12
+    [] else ->
+      result_out = (rs_v - rt_v) & 0xFFFFFFFF;
+      dest_out = rd_in; rw_out = 1
+    ]
+
+  [] funct_in == 0x23 ->
+    // SUBU
+    result_out = (rs_v - rt_v) & 0xFFFFFFFF;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x24 ->
+    // AND
+    result_out = rs_v & rt_v;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x25 ->
+    // OR
+    result_out = rs_v | rt_v;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x26 ->
+    // XOR
+    result_out = rs_v ^ rt_v;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x27 ->
+    // NOR
+    result_out = (rs_v | rt_v) ^ 0xFFFFFFFF;
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x2A ->
+    // SLT
+    result_out = signed_lt(rs_v, rt_v);
+    dest_out = rd_in; rw_out = 1
+
+  [] funct_in == 0x2B ->
+    // SLTU
+    [ rs_v < rt_v -> result_out = 1
+    [] else -> result_out = 0
+    ] ;
+    dest_out = rd_in; rw_out = 1
+
+  [] else ->
+    exc_out = 10  // Reserved instruction
+  ]
+);
+
+// --- I-type ALU execution ---
+
+function exec_itype(int(6) -op_in; int -rs_v; int -imm_in; int(5) -rt_in;
+                    int(32) -raw_imm16;
+                    int(32) +result_out; int(5) +dest_out;
+                    int(1) +rw_out; int +exc_out) = (
+  result_out = 0; dest_out = 0; rw_out = 0; exc_out = 0;
+
+  [ op_in == 0x08 ->
+    // ADDI (trapping)
+    [ add_overflows(rs_v, imm_in) -> exc_out = 12
+    [] else ->
+      result_out = (rs_v + imm_in) & 0xFFFFFFFF;
+      dest_out = rt_in; rw_out = 1
+    ]
+
+  [] op_in == 0x09 ->
+    // ADDIU
+    result_out = (rs_v + imm_in) & 0xFFFFFFFF;
+    dest_out = rt_in; rw_out = 1
+
+  [] op_in == 0x0A ->
+    // SLTI
+    result_out = signed_lt(rs_v, imm_in);
+    dest_out = rt_in; rw_out = 1
+
+  [] op_in == 0x0B ->
+    // SLTIU
+    [ rs_v < imm_in -> result_out = 1
+    [] else -> result_out = 0
+    ] ;
+    dest_out = rt_in; rw_out = 1
+
+  [] op_in == 0x0C ->
+    // ANDI (zero-extend immediate)
+    result_out = rs_v & raw_imm16;
+    dest_out = rt_in; rw_out = 1
+
+  [] op_in == 0x0D ->
+    // ORI
+    result_out = rs_v | raw_imm16;
+    dest_out = rt_in; rw_out = 1
+
+  [] op_in == 0x0E ->
+    // XORI
+    result_out = rs_v ^ raw_imm16;
+    dest_out = rt_in; rw_out = 1
+
+  [] op_in == 0x0F ->
+    // LUI
+    result_out = (raw_imm16 << 16) & 0xFFFFFFFF;
+    dest_out = rt_in; rw_out = 1
+
+  [] else -> exc_out = 10
+  ]
+);
+
+// --- Branch execution ---
+// Returns whether branch is taken and the target address.
+
+function exec_branch(int(6) -op_in; int(5) -rt_in; int -rs_v; int -rt_v;
+                     int -imm_in; int(32) -pc_in; int(26) -jtarget_in;
+                     int(1) +taken_out; int(32) +target_out;
+                     int(32) +result_out; int(5) +dest_out;
+                     int(1) +rw_out; int +exc_out) = (
+  int(32) branch_off;
+  branch_off = pc_in + 4 + (imm_in << 2);
+  taken_out = 0; target_out = 0;
+  result_out = 0; dest_out = 0; rw_out = 0; exc_out = 0;
+
+  [ op_in == 1 ->
+    // REGIMM
+    [ rt_in == 0 ->
+      // BLTZ
+      [ rs_v >= 0x80000000 -> taken_out = 1; target_out = branch_off
+      [] else -> skip
+      ]
+    [] rt_in == 1 ->
+      // BGEZ
+      [ rs_v < 0x80000000 -> taken_out = 1; target_out = branch_off
+      [] else -> skip
+      ]
+    [] rt_in == 0x10 ->
+      // BLTZAL
+      result_out = pc_in + 8; dest_out = 31; rw_out = 1;
+      [ rs_v >= 0x80000000 -> taken_out = 1; target_out = branch_off
+      [] else -> skip
+      ]
+    [] rt_in == 0x11 ->
+      // BGEZAL
+      result_out = pc_in + 8; dest_out = 31; rw_out = 1;
+      [ rs_v < 0x80000000 -> taken_out = 1; target_out = branch_off
+      [] else -> skip
+      ]
+    [] else -> exc_out = 10
+    ]
+
+  [] op_in == 2 ->
+    // J
+    taken_out = 1;
+    target_out = ((pc_in + 4) & 0xF0000000) | (jtarget_in << 2)
+
+  [] op_in == 3 ->
+    // JAL
+    result_out = pc_in + 8; dest_out = 31; rw_out = 1;
+    taken_out = 1;
+    target_out = ((pc_in + 4) & 0xF0000000) | (jtarget_in << 2)
+
+  [] op_in == 4 ->
+    // BEQ
+    [ rs_v == rt_v -> taken_out = 1; target_out = branch_off
+    [] else -> skip
+    ]
+
+  [] op_in == 5 ->
+    // BNE
+    [ rs_v != rt_v -> taken_out = 1; target_out = branch_off
+    [] else -> skip
+    ]
+
+  [] op_in == 6 ->
+    // BLEZ
+    [ rs_v == 0 || rs_v >= 0x80000000 -> taken_out = 1; target_out = branch_off
+    [] else -> skip
+    ]
+
+  [] op_in == 7 ->
+    // BGTZ
+    [ rs_v != 0 && rs_v < 0x80000000 -> taken_out = 1; target_out = branch_off
+    [] else -> skip
+    ]
+
+  [] else -> exc_out = 10
+  ]
+);
+
+// --- Load/store address computation ---
+// Returns effective address and checks alignment.
+
+function exec_loadstore(int(6) -op_in; int -rs_v; int -imm_in; int(5) -rt_in;
+                        int(32) +addr_out; int(4) +memop_out;
+                        int(5) +dest_out; int(1) +rw_out; int +exc_out) = (
+  addr_out = (rs_v + imm_in) & 0xFFFFFFFF;
+  memop_out = 0; dest_out = 0; rw_out = 0; exc_out = 0;
+
+  [ op_in == 0x20 ->
+    // LB
+    memop_out = 1; dest_out = rt_in; rw_out = 1
+
+  [] op_in == 0x21 ->
+    // LH (alignment check)
+    [ addr_out & 1 != 0 -> exc_out = 4  // AdEL
+    [] else -> memop_out = 3; dest_out = rt_in; rw_out = 1
+    ]
+
+  [] op_in == 0x23 ->
+    // LW (alignment check)
+    [ addr_out & 3 != 0 -> exc_out = 4  // AdEL
+    [] else -> memop_out = 5; dest_out = rt_in; rw_out = 1
+    ]
+
+  [] op_in == 0x24 ->
+    // LBU
+    memop_out = 2; dest_out = rt_in; rw_out = 1
+
+  [] op_in == 0x25 ->
+    // LHU (alignment check)
+    [ addr_out & 1 != 0 -> exc_out = 4  // AdEL
+    [] else -> memop_out = 4; dest_out = rt_in; rw_out = 1
+    ]
+
+  [] op_in == 0x28 ->
+    // SB
+    memop_out = 6
+
+  [] op_in == 0x29 ->
+    // SH (alignment check)
+    [ addr_out & 1 != 0 -> exc_out = 5  // AdES
+    [] else -> memop_out = 7
+    ]
+
+  [] op_in == 0x2B ->
+    // SW (alignment check)
+    [ addr_out & 3 != 0 -> exc_out = 5  // AdES
+    [] else -> memop_out = 8
+    ]
+
+  [] else -> exc_out = 10
+  ]
+);
+
+// --- Memory read ---
+
+function mem_read(int(4) -memop_in; int(32) -addr_in;
+                  int(8) -b0; int(8) -b1; int(8) -b2; int(8) -b3) : int = (
+  [ memop_in == 1 -> mem_read = sign_ext8(b0)
+  [] memop_in == 2 -> mem_read = b0
+  [] memop_in == 3 ->
+    int tmp;
+    tmp = (b1 << 8) | b0;
+    [ tmp >= 0x8000 -> mem_read = tmp | 0xFFFF0000
+    [] else -> mem_read = tmp
+    ]
+  [] memop_in == 4 -> mem_read = (b1 << 8) | b0
+  [] memop_in == 5 -> mem_read = (b3 << 24) | (b2 << 16) | (b1 << 8) | b0
+  [] else -> mem_read = 0
+  ]
+);
+
+// =================================================================
+// State
+// =================================================================
+
+int(32) reg[32];         // General-purpose registers (reg[0] = 0 always)
+int(8)  mem[65536];      // 64KB byte-addressable data memory
+int(32) imem[4096];      // Instruction memory (word-addressable)
+int(32) pc;
+int(32) hi;
+int(32) lo;
+int(32) cp0[32];         // Coprocessor 0 registers
+// cp0[8]  = BadVAddr
+// cp0[12] = Status      -- bits [5:0] = KUo,IEo,KUp,IEp,KUc,IEc
+// cp0[13] = Cause       -- bits [6:2] = ExcCode, bit [31] = BD
+// cp0[14] = EPC
+
+// Temporaries
+int(32) instr;
+int(6)  opcode;
+int(5)  rs;
+int(5)  rt;
+int(5)  rd;
+int(5)  shamt;
+int(6)  funct;
+int(26) jtarget;
+int(32) imm;
+int(32) raw_imm16;
+int(32) result;
+int(5)  dest;
+int(1)  reg_write;
+int(4)  memop;
+int(32) addr;
+int(1)  taken;
+int(32) target;
+int(32) hi_new;
+int(32) lo_new;
+int(1)  hilo_wr;
+int     exc_code;
+
+// Delay slot state
+bool    branch_pending;
+int(32) branch_target;
+bool    in_delay_slot;
+
+bool running;
+
+// =================================================================
+// Initialization
+// =================================================================
+
+int(32) dtmp[4096];
+int dcount;
+int di;
+int(32) dw;
+
+readHexInts("program.hex", 4096, imem);
+dcount = readHexInts("data.hex", 4096, dtmp);
+di = 0;
+*[ di < dcount ->
+  dw = dtmp[di];
+  addr = di << 2;
+  mem[addr]     = dw & 0xFF;
+  mem[addr + 1] = (dw >> 8) & 0xFF;
+  mem[addr + 2] = (dw >> 16) & 0xFF;
+  mem[addr + 3] = (dw >> 24) & 0xFF;
+  di = di + 1
+];
+
+pc = 0; hi = 0; lo = 0; reg[0] = 0;
+cp0[12] = 0; cp0[13] = 0; cp0[14] = 0;
+branch_pending-;
+running+;
+
+// =================================================================
+// Main loop
+// =================================================================
+
+*[ running ->
+
+  // --- Latch delay-slot state ---
+  in_delay_slot = branch_pending;
+  [ branch_pending -> branch_pending- [] else -> skip ];
+
+  // --- Fetch and decode ---
+  instr    = imem[pc >> 2];
+  opcode   = (instr >> 26) & 0x3F;
+  rs       = (instr >> 21) & 0x1F;
+  rt       = (instr >> 16) & 0x1F;
+  rd       = (instr >> 11) & 0x1F;
+  shamt    = (instr >> 6)  & 0x1F;
+  funct    = instr & 0x3F;
+  jtarget  = instr & 0x3FFFFFF;
+  raw_imm16 = instr & 0xFFFF;
+  imm      = sign_ext16(raw_imm16);
+
+  // --- Defaults ---
+  result = 0; dest = 0; reg_write = 0; memop = 0; exc_code = 0;
+  taken = 0; target = 0; hi_new = hi; lo_new = lo; hilo_wr = 0;
+
+  // --- Execute via dispatch to functions ---
+  [ opcode == 0 ->
+    exec_rtype(reg[rs], reg[rt], rd, shamt, funct, pc, hi, lo,
+               result, dest, reg_write, exc_code,
+               taken, target, hi_new, lo_new, hilo_wr)
+
+  [] opcode >= 0x08 && opcode <= 0x0F ->
+    exec_itype(opcode, reg[rs], imm, rt, raw_imm16,
+               result, dest, reg_write, exc_code)
+
+  [] opcode >= 1 && opcode <= 7 ->
+    exec_branch(opcode, rt, reg[rs], reg[rt], imm, pc, jtarget,
+                taken, target, result, dest, reg_write, exc_code)
+
+  [] opcode == 0x10 ->
+    // COP0
+    [ rs == 0 ->
+      // MFC0
+      result = cp0[rd]; dest = rt; reg_write = 1
+    [] rs == 4 ->
+      // MTC0
+      cp0[rd] = reg[rt]
+    [] funct == 0x10 ->
+      // RFE: pop Status KU/IE stack
+      cp0[12] = (cp0[12] & 0xFFFFFFC0) | ((cp0[12] >> 2) & 0x0F)
+    [] else -> exc_code = 10
+    ]
+
+  [] opcode >= 0x20 && opcode <= 0x2B ->
+    exec_loadstore(opcode, reg[rs], imm, rt,
+                   addr, memop, dest, reg_write, exc_code)
+
+  [] else -> exc_code = 10
+  ] ;
+
+  // --- Set branch_pending if execute produced a taken branch ---
+  [ taken != 0 ->
+    branch_pending+; branch_target = target
+  [] else -> skip
+  ] ;
+
+  // --- Exception handling ---
+  [ exc_code != 0 ->
+    // EPC = address of excepting instruction (or branch if delay slot)
+    [ in_delay_slot -> cp0[14] = pc - 4
+    [] else -> cp0[14] = pc
+    ] ;
+    // Cause: ExcCode in bits [6:2], BD in bit [31]
+    cp0[13] = (exc_code << 2);
+    [ in_delay_slot -> cp0[13] = cp0[13] | 0x80000000
+    [] else -> skip
+    ] ;
+    // Push Status KU/IE stack
+    cp0[12] = (cp0[12] & 0xFFFFFFC0) | ((cp0[12] << 2) & 0x3C);
+    // Cancel writeback, memory, branch
+    reg_write = 0; memop = 0;
+    [ branch_pending -> branch_pending- [] else -> skip ];
+    // Jump to exception vector
+    pc = 0x80000080
+
+  [] else ->
+
+    // --- Memory access ---
+    [ memop == 0 -> skip
+    [] memop >= 1 && memop <= 5 ->
+      // Load: read bytes and compute result
+      result = mem_read(memop, addr,
+                        mem[addr & 0xFFFF],
+                        mem[(addr + 1) & 0xFFFF],
+                        mem[(addr + 2) & 0xFFFF],
+                        mem[(addr + 3) & 0xFFFF])
+    [] memop == 6 ->
+      // SB
+      mem[addr & 0xFFFF] = reg[rt] & 0xFF;
+      reg_write = 0
+    [] memop == 7 ->
+      // SH
+      mem[addr & 0xFFFF] = reg[rt] & 0xFF;
+      mem[(addr + 1) & 0xFFFF] = (reg[rt] >> 8) & 0xFF;
+      reg_write = 0
+    [] memop == 8 ->
+      // SW
+      int a;
+      a = addr & 0xFFFC;
+      mem[a]     = reg[rt] & 0xFF;
+      mem[a + 1] = (reg[rt] >> 8) & 0xFF;
+      mem[a + 2] = (reg[rt] >> 16) & 0xFF;
+      mem[a + 3] = (reg[rt] >> 24) & 0xFF;
+      reg_write = 0
+    [] else -> skip
+    ] ;
+
+    // --- Writeback ---
+    #[ reg_write != 0 && dest != 0 -> reg[dest] = result ] ;
+
+    // --- Update HI/LO ---
+    #[ hilo_wr != 0 -> hi = hi_new; lo = lo_new ] ;
+
+    // --- Advance PC / apply delay slot ---
+    [ in_delay_slot -> pc = branch_target
+    [] else -> pc = pc + 4
+    ]
+  ]
+]

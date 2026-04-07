@@ -285,14 +285,14 @@ top_list: { val : TEXT; cnt : INTEGER; }
 
 function_decl: { val : TEXT; cnt : INTEGER; }
   typed   {
-    VAR f := "(function " & $1 & " " & $2 & " " & $3;
+    VAR f := "(function " & $1 & " " & RewriteFieldDecls($2) & " " & $3;
     BEGIN
       funcList := Seq(funcList, f & " (sequence " & $4 & "))");
       $$.val := ""
     END
   }
   untyped {
-    VAR f := "(function " & $1 & " " & $2 & " ()";
+    VAR f := "(function " & $1 & " " & RewriteFieldDecls($2) & " ()";
     BEGIN
       funcList := Seq(funcList, f & " (sequence " & $3 & "))");
       $$.val := ""
