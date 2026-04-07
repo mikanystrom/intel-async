@@ -1,0 +1,591 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{longtable}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CAST-3 / CHP-3 Implementation Plan}
+\fancyhead[R]{\small\thepage}
+
+\title{CAST-3 / CHP-3 Implementation Plan}
+\author{Mika Nystr\"om}
+\date{April 2026\\DRAFT}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Context}
+%======================================================================
+
+The project needs three co-designed components: CAST-3 (structural
+language), CHP-3 (behavioral language), and CDB-3 (contract
+database).  The design is documented in \texttt{cast-redesign.tex}
+(38~pages) and \texttt{cast3-examples.tex} (17~pages).  This plan
+covers the parser and elaborator implementation.
+
+The language follows Modula-3's module system~\cite{m3report}:
+interfaces declare process types with port signatures; modules
+reveal implementations with \texttt{chp}, \texttt{subcells}, or
+\texttt{prs} bodies.  Generics take interface or value parameters.
+All elaboration-time arithmetic is \texttt{int} (unbounded).
+CHP-3 uses Pascal/M3 syntax: \texttt{:=}~for assignment,
+\texttt{=}~for equality, \texttt{\#}~for not-equal, \texttt{mod}
+and \texttt{div} for modular and integer division,
+\texttt{var x : T} declarations.
+
+Both the CAST-3 structural grammar and the CHP-3 behavioral
+grammar are unified in a single parser.  The CAST-3 parser calls
+the CHP-3 productions inline when it encounters a \texttt{chp}
+block, producing one unified S-expression parse tree with no
+string-slurping.
+
+%======================================================================
+\section{Package structure}
+%======================================================================
+
+\subsection{\texttt{cast3parse/}}
+
+Location: \texttt{csp/cast3parse/src/}
+
+\begin{itemize}[itemsep=2pt]
+\item \texttt{cast3.t} --- token specification
+\item \texttt{cast3.l} --- lexer specification
+\item \texttt{cast3.y} --- LALR(1) grammar (CAST-3 + CHP-3 unified)
+\item \texttt{cast3LexExt.e} --- token value extraction
+\item \texttt{cast3ParseExt.e} --- semantic actions producing
+      S-expressions
+\item \texttt{Main.m3} --- standalone \texttt{cast3fe} driver
+\item \texttt{m3makefile}
+\end{itemize}
+
+Produces: library \texttt{cast3parse} + binary \texttt{cast3fe}.
+
+The grammar covers both CAST-3 (interfaces, modules, generics,
+imports, subcells, env, prs) and CHP-3 (send, receive, selection,
+repetition, parallel and sequential composition, variable
+declarations, ghost state, assertions) in a single \texttt{.y}
+file.  No separate CHP parser; no string-slurping.
+
+\subsection{\texttt{cast3elaborate/}}
+
+Location: \texttt{csp/cast3elaborate/src/}
+
+Scheme modules for elaboration:
+
+\begin{itemize}[itemsep=2pt]
+\item \texttt{elaborate.scm} --- main elaboration engine
+\item \texttt{env.scm} --- scope and environment management
+      (M3 import/export)
+\item \texttt{generics.scm} --- generic instantiation (interface
+      and value parameters)
+\item \texttt{subcells.scm} --- subcells expansion, channel type
+      checking
+\item \texttt{types.scm} --- type system (\texttt{nat},
+      \texttt{int}, \texttt{bits}, \texttt{sbits}, enumerations,
+      structures, sets, \texttt{represents},
+      \texttt{bitsize}/\texttt{bytesize})
+\item \texttt{ghost.scm} --- ghost variable processing
+\item \texttt{extract.scm} --- Lean term emission from elaborated
+      CHP-3
+\end{itemize}
+
+New M3 module: \texttt{Cast3Bridge.m3} --- exposes the parser to
+Scheme via SchemeStubs.
+
+Produces: library \texttt{cast3elaborate}.
+
+\subsection{Extended: \texttt{src/} (cspc)}
+
+New Scheme entry point: \texttt{(cast3-compile! "file" "Module")}.
+Calls \texttt{cast3parse} to get the unified S-expression, then
+\texttt{cast3elaborate} to elaborate, then feeds the result to the
+existing \texttt{compile!} pipeline.
+
+\subsection{Dependencies}
+
+\begin{lstlisting}
+cast3parse     -> parserlib, libm3, cit_util
+cast3elaborate -> cast3parse, cspgrammar, mscheme, sstubgen
+cspc           -> cast3elaborate, cast3parse, cspparse (legacy),
+                  cspgrammar, cspsimlib, mscheme, sstubgen
+\end{lstlisting}
+
+%======================================================================
+\section{Implementation phases}
+%======================================================================
+
+\subsection{Phase 1: Tokens and lexer (2~days)}
+
+Create \texttt{cast3.t} and \texttt{cast3.l}.
+
+\paragraph{Keywords (CAST-3 structural).}
+\texttt{interface}, \texttt{module}, \texttt{generic},
+\texttt{import}, \texttt{exports}, \texttt{reveal}, \texttt{end},
+\texttt{process}, \texttt{subcells}, \texttt{env}, \texttt{prs},
+\texttt{chp}, \texttt{type}, \texttt{const}, \texttt{var},
+\texttt{function}, \texttt{external}, \texttt{structure},
+\texttt{set}, \texttt{of}, \texttt{array}, \texttt{channel},
+\texttt{represents}, \texttt{as}, \texttt{onehot}, \texttt{ord},
+\texttt{gray}, \texttt{ghost}, \texttt{assert}, \texttt{assume},
+\texttt{guarantee}, \texttt{invariant}, \texttt{begin}.
+
+\paragraph{Keywords (CHP-3 behavioral).}
+\texttt{nat}, \texttt{int}, \texttt{bits}, \texttt{sbits},
+\texttt{bool}, \texttt{true}, \texttt{false}, \texttt{skip},
+\texttt{bitsize}, \texttt{bytesize}, \texttt{first},
+\texttt{last}, \texttt{succ}, \texttt{pred}, \texttt{ord},
+\texttt{val}, \texttt{rep}, \texttt{abstract}, \texttt{decode},
+\texttt{div}, \texttt{mod}.
+
+\paragraph{Operators.}
+\texttt{:=}, \texttt{=}, \texttt{\#}, \texttt{<}, \texttt{>},
+\texttt{<=}, \texttt{>=}, \texttt{+}, \texttt{-}, \texttt{*},
+\texttt{**}, \texttt{\&}, \texttt{|}, \texttt{\^{}}, \texttt{\~{}},
+\texttt{!}, \texttt{?}, \texttt{->}, \texttt{..}, \texttt{[]},
+\texttt{::}, \texttt{.}, \texttt{(}, \texttt{)}, \texttt{[},
+\texttt{]}, \texttt{\{}, \texttt{\}}, \texttt{;}, \texttt{,},
+\texttt{:}.
+
+\paragraph{Value tokens.}
+\texttt{T\_IDENT}, \texttt{T\_INTEGER}, \texttt{T\_HEX\_INT},
+\texttt{T\_REAL}, \texttt{T\_STRING\_LIT}.
+
+\paragraph{Lexer detail.}
+\texttt{.foo} is lexed as a single \texttt{DOT\_IDENT} token.
+klex's longest-match semantics handle \texttt{..}~vs.\
+\texttt{.IDENT}.  Single-quoted strings for CAST-3 string
+literals.  Comments: \texttt{(* ... *)} and \texttt{//}.
+
+\subsection{Phase 2: Grammar --- structural (5--7~days)}
+
+The CAST-3 structural grammar in \texttt{cast3.y}.
+
+\paragraph{Top level.}
+\begin{itemize}[itemsep=2pt]
+\item \texttt{interface Ident; Imports; Decls end Ident.}
+\item \texttt{module Ident [exports IntfList]; Imports;
+      Block end Ident.}
+\item \texttt{generic interface Ident(Params); \ldots\ end Ident.}
+\item \texttt{generic module Ident(Params) [exports \ldots];
+      \ldots\ end Ident.}
+\item \texttt{interface Ident = Generic(Actuals) end Ident.}
+      (generic instantiation)
+\end{itemize}
+
+\paragraph{Parameter declarations (in generics).}
+\begin{itemize}[itemsep=2pt]
+\item \texttt{Name : interface} --- namespace parameter
+\item \texttt{Name : nat}, \texttt{Name : int},
+      \texttt{Name : bool} --- value parameter (sugar for
+      anonymous single-constant interface)
+\end{itemize}
+
+\paragraph{Interface declarations.}
+\begin{itemize}[itemsep=2pt]
+\item \texttt{type Ident = TypeExpr;} --- type definition
+\item \texttt{type Ident <: process (PortList);} --- opaque
+      process type
+\item \texttt{const Ident = Expr;} --- constant (type inferred
+      as \texttt{int})
+\item \texttt{function Ident(Params) : Type = ( Body );} ---
+      function
+\item \texttt{external function Ident(Params) : Type;} --- M3
+      binding
+\item \texttt{type Ident = structure ( FieldList );} --- structure
+\item \texttt{type Ident = \{ EnumValues \};} --- enumeration
+\item \texttt{type Ident = represents AbsType as Encoding;} ---
+      representation
+\item \texttt{type Ident = set of BaseType;} --- set type
+\item \texttt{assume Ident : StringLit;} --- assumption
+\item \texttt{guarantee Ident : StringLit;} --- guarantee
+\item \texttt{invariant Ident : StringLit;} --- invariant
+\item \texttt{ghost var Ident : Type;} --- ghost variable
+\end{itemize}
+
+\paragraph{Module body (inside \texttt{reveal T = process \ldots\
+end}).}
+\begin{itemize}[itemsep=2pt]
+\item \texttt{chp \{ \ldots\ \}} --- CHP-3 behavioral block
+\item \texttt{subcells \{ \ldots\ \}} --- hierarchical composition
+\item \texttt{prs \{ \ldots\ \}} --- production rules
+\item \texttt{env \{ NamedEnv \ldots\ \}} --- test environments
+\end{itemize}
+
+\paragraph{Subcells statements.}
+\begin{itemize}[itemsep=2pt]
+\item \texttt{var Ident : channel(Type);} --- channel declaration
+\item \texttt{var Ident : Process.T(Params)(PortBindings);} ---
+      instantiation
+\item \texttt{<i : Range : Stmts >} --- elaboration-time loop
+\item \texttt{[ Guard -> Stmts ]} --- elaboration-time if
+\item \texttt{Ident = Ident;} --- channel aliasing
+\end{itemize}
+
+\paragraph{Import statements (following M3 exactly).}
+\begin{itemize}[itemsep=2pt]
+\item \texttt{import Ident [as Ident];}
+\item \texttt{from Ident import Ident [as Ident];}
+\end{itemize}
+
+\subsection{Phase 3: Grammar --- CHP-3 behavioral (4--5~days)}
+
+The CHP-3 behavioral grammar, integrated into \texttt{cast3.y}
+and called inline when the parser encounters a \texttt{chp}
+block.
+
+\paragraph{Statements.}
+\begin{itemize}[itemsep=2pt]
+\item \texttt{var Ident : Type [= Expr];} --- local variable
+      (declared at point of use)
+\item \texttt{ghost var Ident : Type [= Expr];} --- ghost variable
+\item \texttt{Lvalue := Expr;} --- assignment
+\item \texttt{ghost Lvalue := Expr;} --- ghost assignment
+\item \texttt{Chan ! Expr} --- send
+\item \texttt{Chan ? Lvalue} --- receive
+\item \texttt{skip}
+\item \texttt{assert Expr;}
+\item \texttt{print(Expr)}
+\item \texttt{S1 ; S2} --- sequential composition
+\item \texttt{S1 , S2} --- parallel composition
+\item \texttt{[ G1 -> S1 : G2 -> S2 ]} --- deterministic selection
+\item \texttt{*[ S ]} --- repetition
+\item \texttt{( S )} --- grouping
+\item \texttt{<i : Range : S>} --- sequential loop
+\item \texttt{<,i : Range : S>} --- parallel loop
+\end{itemize}
+
+\paragraph{Expressions.}
+Literals (integer, hex, bool, string), identifiers (plain and
+qualified), field access (\texttt{x::field}), array access
+(\texttt{x[i]}), bit range (\texttt{x\{hi:lo\}}), unary
+(\texttt{+}, \texttt{-}, \texttt{\~{}}), binary (\texttt{+},
+\texttt{-}, \texttt{*}, \texttt{div}, \texttt{mod}, \texttt{**}),
+relational (\texttt{=}, \texttt{\#}, \texttt{<}, \texttt{>},
+\texttt{<=}, \texttt{>=}), logical (\texttt{\&}, \texttt{|},
+\texttt{\^{}}), probe (\texttt{\#Chan}), function call, type
+operations (\texttt{bitsize}, \texttt{bytesize}, \texttt{first},
+\texttt{last}, \texttt{succ}, \texttt{pred}, \texttt{ord},
+\texttt{val}, \texttt{rep}, \texttt{abstract}, \texttt{decode}),
+anonymous arrays, reduction loops.
+
+\paragraph{Precedence (low to high).}
+\texttt{|}, \texttt{\^{}}, \texttt{\&}, relational, additive,
+multiplicative, unary, \texttt{**}, field and array access.
+
+\subsection{Phase 4: Semantic actions (3--5~days)}
+
+Create \texttt{cast3ParseExt.e}.  Every reduction produces a
+\texttt{TEXT} value (S-expression fragment).  The unified parse
+tree is a single S-expression:
+
+\begin{lstlisting}
+(cast3-file
+  (interface "Adder"
+    (type "T" (process-type
+      (port "L" - (nat-type 0 31))
+      (port "R" - (nat-type 0 31))
+      (port "S" + (nat-type 0 31)))))
+  (module "AdderBeh" (exports "Adder")
+    (reveal "T" (process
+      (chp
+        (loop
+          (seq
+            (var "x" (nat-type 0 31))
+            (var "y" (nat-type 0 31))
+            (recv "L" "x")
+            (recv "R" "y")
+            (send "S" (add (ident "x") (ident "y"))))))))))
+\end{lstlisting}
+
+No separate CHP S-expression format: the CHP AST is embedded
+directly in the CAST-3 tree.
+
+\subsection{Phase 5: Elaboration engine (10--15~days)}
+
+The core of the project.  Input: the unified S-expression from
+Phase~4.  Output: a flat process graph with concrete types on
+every port.
+
+\paragraph{Elaboration steps.}
+
+\begin{enumerate}
+\item \textbf{Parse all source files} --- build an S-expression
+      for each.
+
+\item \textbf{Resolve imports} --- for each \texttt{import Ident},
+      find the corresponding interface S-expression.  Build a scope
+      chain of qualified names.
+
+\item \textbf{Instantiate generics} --- for each
+      \texttt{interface I = G(A)} or inline instantiation
+      \texttt{G.T(params)}, substitute the actual parameters for
+      the formals using the M3 substitution rule
+      (\texttt{IMPORT A AS F}).  Memoize by (generic-name,
+      actual-parameters) to avoid exponential blowup.  Recurse
+      until no uninstantiated generics remain.
+
+\item \textbf{Resolve \texttt{exports} and \texttt{reveal}} ---
+      for each module, find the interfaces it exports and bind the
+      revealed process type to the opaque type declared in the
+      interface.
+
+\item \textbf{Evaluate elaboration-time constants} ---
+      \texttt{bitsize}, \texttt{bytesize}, \texttt{const}
+      expressions, subrange bounds.  All arithmetic in unbounded
+      \texttt{int}.
+
+\item \textbf{Unroll elaboration-time loops and conditionals} ---
+      in subcells blocks and at file level.
+
+\item \textbf{Expand subcells} --- resolve channel declarations,
+      type-check port-to-channel connections, instantiate
+      sub-processes recursively.
+
+\item \textbf{Type-check} --- verify all channel connections agree
+      on data type (not just width), verify subrange assignments are
+      in bounds (statically where possible), verify
+      \texttt{represents} encodings are injective.
+
+\item \textbf{Emit flat process graph} --- for each leaf process
+      (one with a \texttt{chp} body), emit the CHP-3 AST in the
+      format \texttt{cspc}'s \texttt{compile!} expects, or in a
+      new format suitable for Lean extraction.
+\end{enumerate}
+
+\paragraph{Scope model.}
+Follows M3 exactly.  An interface's exports are visible in any
+module that imports it, qualified by the interface name.  A
+module that exports an interface sees the exported names
+unqualified.  Generics create new scopes via the substitution
+rule.
+
+\subsection{Phase 6: Lean extraction (3--5~days)}
+
+Read the elaborated CHP-3 AST for each leaf process and emit a
+Lean definition of type \texttt{Proc} (name + port list +
+\texttt{Stmt} body).  This is a tree walk over the CHP-3
+S-expression, emitting Lean constructors.
+
+The extraction tool is NOT in the trusted computing base: the
+Lean kernel checks the result independently.  CDB-3 records the
+extraction at trust level \texttt{checked} (or \texttt{verified}
+if translation validation is later applied).
+
+\subsection{Phase 7: CDB-3 integration (2--3~days)}
+
+After elaboration, emit data for insertion into CDB-3:
+
+\begin{itemize}[itemsep=2pt]
+\item Module identifiers (entity E1)
+\item Port signatures as descriptions (entity E2)
+\item Composition graph (R1: instantiates)
+\item Generic parameter bindings (\texttt{instance\_parameter}
+      table)
+\item Interface-module bindings (\texttt{exports} relationships)
+\item CHP-3 text for each leaf process (E2 at abstraction level
+      \texttt{behavioral})
+\end{itemize}
+
+\subsection{Phase 8: Testing (3--5~days)}
+
+\paragraph{Parser tests.}
+Write 10--15 CAST-3 test files from the examples booklet (hello,
+buffer, pipeline, ring, FP converter, merger tree, interrupt
+controller, MIPS decode, CRC, register file, clock).  Each must
+parse to a well-formed S-expression.  Negative tests: malformed
+input, type errors, scope violations.
+
+\paragraph{Elaboration tests.}
+Elaborate the pipeline (generic instantiation, subcells), the
+ring (elaboration-time loop, parameterized generics), the FP
+converter (two specializations of the same generic, qualified
+access), and the merger tree (recursive generic instantiation,
+conditional subcells).  Compare elaborated output against
+hand-constructed expected S-expressions.
+
+\paragraph{Type-checking tests.}
+Connect mismatched port types (error), overflow a
+\texttt{nat} subrange (error), pass wrong kind of generic
+parameter (error), use undeclared identifier (error), import
+cycle (error).
+
+\paragraph{End-to-end tests.}
+Parse, elaborate, feed to \texttt{cspc}, compile, and simulate.
+Compare simulation output against known-good results from the
+existing Fulcrum CSP pipeline (for designs that have been
+translated from old CAST).
+
+\paragraph{Lean extraction tests.}
+Extract a simple process and verify that the Lean term
+type-checks.  Extract the two-stage pipeline and verify that the
+refinement proof still holds.
+
+\subsection{Phase 9: Old-CAST translator (deferred)}
+
+A mechanical translator from old \texttt{.cast} files to CAST-3
+syntax.  Not on the critical path; can be written after the core
+works.  The translation mapping is:
+
+\begin{center}
+\small
+\begin{longtable}{p{0.40\textwidth}p{0.50\textwidth}}
+\toprule
+Old CAST & CAST-3 \\
+\midrule
+\texttt{define X attributes} &
+\texttt{interface X} \\[4pt]
+
+\texttt{define X(m)(p)} &
+\texttt{interface X; type T <: process(p); end X.} +
+\texttt{module X; reveal T = process chp \{ \ldots \} end; end X.} \\[4pt]
+
+\texttt{<+ A} &
+\texttt{import A} \\[4pt]
+
+\texttt{<:} &
+Multiple modules exporting the same interface (DB records
+refinement) \\[4pt]
+
+\texttt{bd(N)} &
+\texttt{bits[N]} on ports \\[4pt]
+
+\texttt{int(W)} (unsigned) &
+\texttt{nat[W]} \\[4pt]
+
+\texttt{sint(W)} (signed) &
+\texttt{int[W]} \\[4pt]
+
+\texttt{=} (assignment) &
+\texttt{:=} \\[4pt]
+
+\texttt{==} / \texttt{!=} / \texttt{\%} &
+\texttt{=} / \texttt{\#} / \texttt{mod} \\[4pt]
+
+\texttt{csp \{ \}} &
+\texttt{chp \{ \}} \\[4pt]
+\bottomrule
+\end{longtable}
+\end{center}
+
+%======================================================================
+\section{Risks}
+%======================================================================
+
+\paragraph{High: grammar size.}
+Unifying CAST-3 and CHP-3 in one \texttt{.y} file produces a
+larger grammar than either alone (estimated 600--800 productions).
+kyacc handled the 43,696-line SystemVerilog grammar, so this is
+within capacity, but build time and generated-parser size may be
+significant.
+
+\paragraph{Medium: M3-style generic instantiation.}
+Interface parameters require scope manipulation (the substitution
+rule); value parameters require anonymous interface synthesis.
+The elaborator must handle both uniformly.  More complex than
+CAST's metaparameter binding.
+
+\paragraph{Medium: unified parse tree.}
+The CAST-3 parser must understand CHP-3 syntax --- no ``dumb
+block'' fallback.  If the CHP-3 grammar conflicts with the
+CAST-3 grammar, they must be resolved in a single LALR(1) table.
+Mitigation: the two sub-languages have distinct entry keywords
+(\texttt{chp}, \texttt{subcells}, \texttt{prs}, \texttt{env})
+that separate their productions cleanly.
+
+\paragraph{Low: S-expression compatibility with cspc.}
+The elaborator can emit whatever format cspc needs; the
+S-expression is an internal representation, not an external
+interface.
+
+%======================================================================
+\section{Timeline}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{llc}
+\toprule
+Phase & Effort & Dependencies \\
+\midrule
+1.\ Tokens/lexer         & 2~days    & None \\
+2.\ Structural grammar   & 5--7~days & Phase 1 \\
+3.\ CHP-3 grammar        & 4--5~days & Phase 2 \\
+4.\ Semantic actions      & 3--5~days & Phase 3 \\
+5.\ Elaboration           & 10--15~days & Phase 4 \\
+6.\ Lean extraction       & 3--5~days & Phase 5 \\
+7.\ CDB-3 integration    & 2--3~days & Phase 5 \\
+8.\ Testing               & 3--5~days & Phase 5 \\
+9.\ Old-CAST translator  & deferred  & Phase 4 \\
+\midrule
+\textbf{Total}            & \textbf{32--47~days} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Phases 2 and 3 overlap.  Phases 6, 7, and 8 run in parallel
+after Phase~5.
+
+%======================================================================
+\section{Critical files}
+%======================================================================
+
+\begin{itemize}[itemsep=2pt]
+\item \texttt{cast-redesign.tex} --- language design (38~pages)
+\item \texttt{cast3-examples.tex} --- examples booklet (17~pages)
+\item \texttt{csp/cspparse/src/csp.y} --- reference for the CHP
+      expression grammar
+\item \texttt{csp/cspparse/src/cspParseExt.e} --- reference for
+      S-expression emission patterns
+\item \texttt{csp/cspparse/src/m3makefile} --- reference for
+      build integration
+\item \texttt{csp/src/cspc.scm} --- defines the S-expression
+      interface contract for \texttt{compile!}
+\item M3 language definition \S2.5.5 (generics substitution
+      rule)~\cite{m3report}
+\end{itemize}
+
+%======================================================================
+\begin{thebibliography}{99}
+%======================================================================
+
+\bibitem{m3report}
+L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+and G.~Nelson.
+\emph{Modula-3 Language Definition.}
+DEC Systems Research Center Report~31, revised 1989.
+
+\end{thebibliography}
+
+\end{document}
