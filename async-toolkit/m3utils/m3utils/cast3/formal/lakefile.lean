@@ -1,0 +1,11 @@
+import Lake
+open Lake DSL
+
+package cast3 where
+  leanOptions := #[
+    ⟨`autoImplicit, false⟩
+  ]
+
+@[default_target]
+lean_lib Cast3 where
+  roots := #[`Cast3.Basic, `Cast3.Syntax]
