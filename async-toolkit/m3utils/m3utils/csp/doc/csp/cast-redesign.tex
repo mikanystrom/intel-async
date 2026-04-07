@@ -130,17 +130,32 @@ already visible.  That is a job for someone else to address.
 Our target is hardware, where the cost of failure is highest and
 the tolerance for unverified output is lowest.
 
-The lineage is direct.  The NATO conference~\cite{nato68} led to
-structured programming, which led to Pascal~\cite{wirth71}, then
-Modula~\cite{wirth77}, then Modula-3~\cite{m3report,cardelli89}
---- from which CAST-3 borrows its module system.  In parallel,
-Dijkstra's guarded commands~\cite{dijkstra75} led to Hoare's
-CSP~\cite{hoare78}, then Martin's CHP for
-hardware~\cite{martin90} --- from which CHP-3 inherits its
-process algebra.  The two threads, one about modularity and one
-about concurrency, converge in this project: the module system
-from one lineage, the process algebra from the other, both
-responses to the same crisis.
+The means are three co-designed components: CAST-3, a structural
+language with Modula-3's module system; CHP-3, a behavioral
+language descended from Hoare's CSP as adapted by Martin for
+hardware; and CDB-3, a contract database that tracks every
+refinement claim, every piece of evidence, and every trust level
+across the design.  The language names things and describes
+structure; the proofs establish correctness; the database records
+who proved what and how much to trust it.
+
+The lineage is direct.  Three threads from the 1968 crisis
+converge in this project.  The first: the NATO
+conference~\cite{nato68} led to structured programming, then
+Pascal~\cite{wirth71}, Modula~\cite{wirth77}, and
+Modula-3~\cite{m3report,cardelli89} --- from which CAST-3
+borrows its module system.  The second: Dijkstra's guarded
+commands~\cite{dijkstra75} led to Hoare's CSP~\cite{hoare78},
+then Martin's CHP for hardware~\cite{martin90} --- from which
+CHP-3 inherits its process algebra.  The third: Floyd's
+verification conditions (1967), Hoare's axiomatic
+semantics~\cite{hoare69}, and Dijkstra's weakest
+preconditions~\cite{dijkstra75} established the foundations of
+program verification --- from which CDB-3 inherits its notion
+of mechanically checked correctness proofs.  Modularity,
+concurrency, and verification: three responses to the same
+crisis, reunited fifty years later in a system designed for AI
+agents to build verified hardware.
 
 \tableofcontents
 \newpage
@@ -413,18 +428,26 @@ Martin~\cite{martin90} for hardware --- is unchanged.
 The module system borrows from Modula-3~\cite{m3report} and,
 through it, from Wirth's original Modula~\cite{wirth77}.  The
 two fundamental constructs are \textbf{interface} and
-\textbf{process}.  An interface is a \emph{namespace}: a group
-of declarations (types, constants, function signatures, and ---
-the hardware-specific addition --- ports).  A process provides
-implementations for the declarations in one or more interfaces.
-A generic is a template with formal import parameters that are
-bound to actual interfaces at instantiation time.  The keyword
-\texttt{import} provides qualified access to an interface's
-exports.
+\textbf{module}, exactly as in M3.  An interface is a
+\emph{namespace}: a group of declarations (types, constants,
+function signatures, and --- the hardware-specific addition ---
+process types with port signatures).  A module provides
+implementations: it exports one or more interfaces and supplies
+bodies for the declarations therein.  A generic is a template
+with formal import parameters that are bound to actual
+interfaces at instantiation time.  The keyword \texttt{import}
+provides qualified access to an interface's exports.
+
+A \emph{process} is a kind of \emph{type}, declared in an
+interface and revealed in a module.  It is not a top-level
+construct like ``interface'' or ``module''; it is what a module
+contains.  The interface declares the process type opaquely
+(\texttt{type T <: process(ports)}); the module reveals it
+concretely (\texttt{reveal T = process chp \{ \ldots\ \} end}).
 
 These definitions follow the M3 language
 definition~\cite{m3report} closely.  An interface is not a type;
-it is a namespace.  A process does not ``have type interface'';
+it is a namespace.  A module does not ``have type interface'';
 it exports an interface, meaning it supplies bodies for the
 procedures (and, in our case, CHP behavior for the ports)
 declared in that interface.
@@ -456,7 +479,7 @@ Modula-3's type-only interface: a shared library of declarations.
 \begin{lstlisting}
 interface CollatzCommon;
   const W : nat = 61;
-  type pair = structure ( num, length : nat(W); );
+  type pair = record ( num, length : nat(W); );
   function odd(n : -nat)  : bool = ( odd = ((n & 1) # 0) );
   function even(n : -nat) : bool = ( even = ~odd(n) );
 end CollatzCommon.
@@ -471,7 +494,7 @@ sets, and arrays:
 \begin{lstlisting}
 type
    nat, int, bits, sbits, bool    (* scalar types *)
-   structure                       (* record types *)
+   record                           (* record types *)
    enumeration                     (* enum types *)
    set of T                        (* set types *)
    array of T                      (* array types *)
@@ -740,7 +763,7 @@ end Converter.
 
 The dot (\texttt{.}) accesses an interface's exports:
 \texttt{HalfFP.TOTBITS}, \texttt{SingleFP.fp\_struct}.  The
-double colon (\texttt{::}) accesses a structure instance's
+double colon (\texttt{::}) accesses a record instance's
 fields: \texttt{x::mantissa}.  The two operators serve different
 purposes and do not conflict.
 
@@ -940,7 +963,7 @@ generic interface fp(Params : interface);
   const BIAS    = 2**(Params.ebits - 1) - 1;
   const MBITS   = Params.mbits;
   const EBITS   = Params.ebits;
-  type fp_struct = structure (
+  type fp_struct = record (
     mantissa : bits[Params.mbits];
     exponent : bits[Params.ebits];
   );
@@ -957,7 +980,7 @@ Or, with value-parameter sugar:
 generic interface fp(mbits : nat, ebits : nat);
   const TOTBITS = mbits + ebits;
   const BIAS    = 2**(ebits - 1) - 1;
-  type fp_struct = structure (
+  type fp_struct = record (
     mantissa : bits[mbits];
     exponent : bits[ebits];
   );
@@ -1671,7 +1694,7 @@ carries a \emph{data type}, and the wire count is derived:
 type T <: process (
   L, R : -bits[32];                       (* 32-bit ring integers *)
   S    : +fp_struct;                       (* floating-point struct *)
-  V    : -structure (valid : bool; data : nat[8])  (* inline struct *)
+  V    : -record (valid : bool; data : nat[8])  (* inline struct *)
 );
 \end{lstlisting}
 
@@ -1715,7 +1738,7 @@ elaboration-time constants.
 
 \begin{lstlisting}
 generic interface fp(mbits : nat, ebits : nat);
-  type fp_struct = structure (
+  type fp_struct = record (
     mantissa : bits[mbits];
     exponent : bits[ebits];
   );
@@ -2034,7 +2057,7 @@ process, parameterized by a firmware interface.
 (* An ISA interface: instruction set and memory model *)
 interface RV32I;
   type instruction = bits[32];
-  type mem_request = structure (
+  type mem_request = record (
     addr : nat[32]; data : bits[32]; op : mem_op
   );
 end RV32I.
@@ -2681,7 +2704,7 @@ multiple modules can implement the same interface.
    nat(W) is the correct type, not bits[W]. *)
 interface CollatzCommon;
   const W : nat = 61;
-  type pair = structure ( num, length : nat(W); );
+  type pair = record ( num, length : nat(W); );
   function odd(n : -nat)  : bool = ( odd = ((n & 1) # 0) );
   function even(n : -nat) : bool = ( even = ~odd(n) );
 end CollatzCommon.
@@ -2998,6 +3021,11 @@ L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
 and G.~Nelson.
 \emph{Modula-3 Language Definition.}
 DEC Systems Research Center Report~31, revised 1989.
+
+\bibitem{hoare69}
+C.~A.~R.~Hoare.
+``An Axiomatic Basis for Computer Programming.''
+\emph{Communications of the ACM}, 12(10):576--580, 1969.
 
 \bibitem{hoare78}
 C.~A.~R.~Hoare.
