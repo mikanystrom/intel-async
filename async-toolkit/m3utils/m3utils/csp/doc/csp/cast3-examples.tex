@@ -50,95 +50,99 @@
 \section{Hello, world}
 %======================================================================
 
-The smallest CAST-3 program defines a process with no ports:
+The smallest CAST-3 program.  A module with no interface, no
+ports, no parameters:
 
 \begin{lstlisting}
-process Hello;
-  csp {
-    print("hello, world!")
-  }
+module Hello;
+  reveal T = process
+    chp { print("hello, world!") }
+  end;
+begin
 end Hello.
 \end{lstlisting}
 
-No interface, no ports, no parameters.  The process executes
-its \texttt{csp} block once and terminates.
-
 %======================================================================
-\section{Interfaces and processes}
+\section{Interfaces, modules, and process types}
 %======================================================================
 
-An interface declares the contract; a process implements it.
+An interface declares a process type with its port signature.
+A module reveals the implementation.
 
 \begin{lstlisting}
-(* Interface: a buffer with one input and one output *)
-interface BufIntf;
-  port ( channel(nat(8)) -L, channel(nat(8)) +R );
-end BufIntf.
+(* Interface: declares the process type and its ports *)
+interface Buffer;
+  type T <: process (L : -nat(8); R : +nat(8));
+end Buffer.
 
-(* Process: forward every value *)
-process Buffer exports BufIntf;
-  csp {
-    *[ nat(8) x; L?x; R!x ]
-  }
+(* Module: reveals the implementation *)
+module Buffer;
+  reveal T = process
+    chp {
+      *[ var x : nat(8); L?x; R!x ]
+    }
+  end;
+begin
 end Buffer.
 \end{lstlisting}
 
-The channel type \texttt{channel(nat(8))} says: this channel
-carries unsigned natural numbers in $[0..255]$.  The direction
-annotations \texttt{-} (input) and \texttt{+} (output) are part
-of the port declaration, not the channel type.
-
-Multiple processes may export the same interface:
+Multiple modules may export the same interface --- each is a
+different realization:
 
 \begin{lstlisting}
 (* A different implementation: increment before forwarding *)
-process Incrementer exports BufIntf;
-  csp {
-    *[ nat(8) x; L?x; R!(x + 1) ]
-  }
+module Incrementer exports Buffer;
+  reveal T = process
+    chp {
+      *[ var x : nat(8); L?x; R!(x + 1) ]
+    }
+  end;
+begin
 end Incrementer.
 \end{lstlisting}
 
 The language does not check that \texttt{Incrementer}
 behaviorally refines \texttt{Buffer}.  The contract database
-does, backed by evidence at an explicit trust level.
+does.
 
 %======================================================================
-\section{Typed channels and structures}
+\section{Typed ports and structures}
 %======================================================================
 
-Channels carry data types, not wire counts.  A structure type
-on a channel means the sender and receiver agree on the layout:
+Ports carry data types, not wire counts.  A structure type on a
+port means the sender and receiver agree on the layout:
 
 \begin{lstlisting}
-interface PacketIntf;
-  structure header = (
-    nat(4)  version;
-    nat(4)  ihl;
-    nat(8)  tos;
-    nat(16) total_length;
+interface PacketFilter;
+  type header = structure (
+    version      : nat(4);
+    ihl          : nat(4);
+    tos          : nat(8);
+    total_length : nat(16);
   );
   const HEADER_BITS = bitsize(header);  (* = 32 *)
 
-  port ( channel(header) -L, channel(header) +R );
-end PacketIntf.
+  type T <: process (L : -header; R : +header);
+end PacketFilter.
 
-process PacketFilter exports PacketIntf;
-  csp {
-    *[ header h;
-       L?h;
-       [ h::version == 4 -> R!h
-       : h::version != 4 -> skip  (* drop non-IPv4 *)
+module PacketFilter;
+  reveal T = process
+    chp {
+      *[ var h : header;
+         L?h;
+         [ h::version == 4 -> R!h
+         : h::version != 4 -> skip  (* drop non-IPv4 *)
+         ]
        ]
-     ]
-  }
+    }
+  end;
+begin
 end PacketFilter.
 \end{lstlisting}
 
-The double colon (\texttt{::}) accesses structure fields.
-The dot (\texttt{.}) accesses interface exports.
-\texttt{bitsize(header)} returns 32; the designer never writes
-a raw wire count.
+The double colon (\texttt{::}) accesses structure fields.  The
+dot (\texttt{.}) accesses interface exports.
+\texttt{bitsize(header)} returns 32.
 
 %======================================================================
 \section{The two integer families}
@@ -147,62 +151,61 @@ a raw wire count.
 \subsection{\texttt{nat} and \texttt{int}: bounded, checked}
 
 \begin{lstlisting}
-interface CounterIntf;
-  port ( channel(nat(0..99)) +Count );
-end CounterIntf.
+interface Counter;
+  type T <: process (Count : +nat(0..99));
+end Counter.
 
-process Counter exports CounterIntf;
-  csp {
-    nat(0..99) n = 0;
-    *[ Count!n;
-       [ n < 99 -> n = n + 1
-       : n == 99 -> n = 0
+module Counter;
+  reveal T = process
+    chp {
+      var n : nat(0..99) = 0;
+      *[ Count!n;
+         [ n < 99 -> n = n + 1
+         : n == 99 -> n = 0
+         ]
        ]
-     ]
-  }
+    }
+  end;
+begin
 end Counter.
 \end{lstlisting}
 
-\texttt{nat(0..99)} is a subrange.  If the designer omitted the
-\texttt{n == 99} guard and let \texttt{n} reach 100, the
-simulator would halt with a checked runtime error.  The Lean
-proof would require showing that \texttt{n} stays in range.
-
-Signed subranges use \texttt{int}:
+\texttt{nat(0..99)} is a subrange.  Overflow is a checked
+runtime error.  Signed subranges use \texttt{int}:
 
 \begin{lstlisting}
-int(-128..127) temperature;
-int(16) offset;           (* sugar for int(-32768..32767) *)
+var temperature : int(-128..127);
+var offset : int(16);              (* sugar for int(-32768..32767) *)
 \end{lstlisting}
 
 \subsection{\texttt{bits} and \texttt{sbits}: rings, wrap}
 
 \begin{lstlisting}
-interface CRCIntf;
-  port ( channel(bits(8)) -L, channel(bits(32)) +R );
-end CRCIntf.
+interface CRC;
+  type T <: process (L : -bits(8); R : +bits(32));
+end CRC.
 
-process CRC32 exports CRCIntf;
-  csp {
-    bits(32) crc = 0xFFFFFFFF;
-    *[ bits(8) b;
-       L?b;
-       crc = crc ^ b;                (* ring arithmetic: wraps *)
-       <i : 8 :
-         [ crc & 1 == 1 -> crc = (crc >> 1) ^ 0xEDB88320
-         : crc & 1 == 0 -> crc = crc >> 1
-         ]
-       >;
-       R!(crc ^ 0xFFFFFFFF)
-     ]
-  }
+module CRC32;
+  reveal T = process
+    chp {
+      var crc : bits(32) = 0xFFFFFFFF;
+      *[ var b : bits(8);
+         L?b;
+         crc = crc ^ b;
+         <i : 8 :
+           [ crc & 1 == 1 -> crc = (crc >> 1) ^ 0xEDB88320
+           : crc & 1 == 0 -> crc = crc >> 1
+           ]
+         >;
+         R!(crc ^ 0xFFFFFFFF)
+       ]
+    }
+  end;
+begin
 end CRC32.
 \end{lstlisting}
 
-Here \texttt{bits(32)} is the correct type: the CRC specification
-IS ring arithmetic.  Using \texttt{nat(32)} would be wrong ---
-the XOR and shift operations are defined over the ring, and
-overflow is not a bug.
+\texttt{bits(32)} is the correct type: CRC IS ring arithmetic.
 
 %======================================================================
 \section{Enumerations and representations}
@@ -211,216 +214,188 @@ overflow is not a bug.
 \subsection{Abstract enumerations}
 
 \begin{lstlisting}
-interface FSMIntf;
+interface FSM;
   type state = { idle, fetch, execute, writeback };
-  port (
-    channel(state)  +Status;
-    channel(nat(8)) -Cmd;
-  );
-end FSMIntf.
+  type T <: process (Status : +state; Cmd : -nat(8));
+end FSM.
 
-process FSM exports FSMIntf;
-  csp {
-    state s = idle;
-    *[ Status!s;
-       Cmd?_;
-       [ s != last(state) -> s = succ(s)
-       : s == last(state) -> s = first(state)
+module FSM;
+  reveal T = process
+    chp {
+      var s : state = idle;
+      *[ Status!s;
+         Cmd?_;
+         [ s != last(state) -> s = succ(s)
+         : s == last(state) -> s = first(state)
+         ]
        ]
-     ]
-  }
+    }
+  end;
+begin
 end FSM.
 \end{lstlisting}
-
-\texttt{succ}, \texttt{pred}, \texttt{first}, \texttt{last},
-\texttt{ord}, and \texttt{val} operate on ordinals (0, 1, 2, 3)
---- always contiguous, regardless of any representation.
 
 \subsection{Representations as separate types}
 
 \begin{lstlisting}
 (* Three encodings of the same abstract enum *)
-type stateOneHot represents state as onehot;
-type stateBinary represents state as ord;
-type stateCustom represents state
-  as { idle = 0x0, fetch = 0x1, execute = 0x3, writeback = 0x2 };
+type stateOneHot = represents state as onehot;
+type stateBinary = represents state as ord;
+type stateGray   = represents state as gray;
 
-(* Convert between abstract and concrete *)
-process Encoder;
-  port ( channel(state) -L, channel(stateOneHot) +R );
-  csp {
-    *[ state s; L?s; R!rep(s, stateOneHot) ]
-  }
+(* Explicit encoder *)
+interface Encoder;
+  type T <: process (L : -state; R : +stateOneHot);
 end Encoder.
 
-process Decoder;
-  port ( channel(stateOneHot) -L, channel(state) +R );
-  csp {
-    *[ stateOneHot r; L?r; R!abstract(r) ]
-  }
-end Decoder.
+module Encoder;
+  reveal T = process
+    chp { *[ var s : state; L?s; R!rep(s, stateOneHot) ] }
+  end;
+begin
+end Encoder.
 \end{lstlisting}
-
-\texttt{rep(s, stateOneHot)} converts abstract to concrete
-(total, always succeeds).  \texttt{abstract(r)} converts
-concrete to abstract (partial, checked runtime error if the bit
-pattern is invalid).
 
 \subsection{Sets}
 
 \begin{lstlisting}
-interface InterruptIntf;
+interface InterruptCtl;
   type irq = { timer, uart, spi, gpio, dma };
-  port (
-    channel(set of irq) -Pending;
-    channel(set of irq) -Mask;
-    channel(irq)         +Serviced;
+  type T <: process (
+    Pending  : -set of irq;
+    Mask     : -set of irq;
+    Serviced : +irq
   );
-end InterruptIntf.
+end InterruptCtl.
 
-process InterruptController exports InterruptIntf;
-  csp {
-    *[ set of irq pending, mask, active;
-       Pending?pending;
-       Mask?mask;
-       active = pending * mask;   (* intersection = AND *)
-       [ active != {} ->
-           (* serve highest-priority unmasked interrupt *)
-           irq i = first(irq);
-           *[ ~(i in active) -> i = succ(i) ];
-           Serviced!i
-       : active == {} ->
-           skip
+module InterruptCtl;
+  reveal T = process
+    chp {
+      *[ var pending, mask, active : set of irq;
+         Pending?pending;
+         Mask?mask;
+         active = pending * mask;   (* intersection = AND *)
+         [ active != {} ->
+             var i : irq = first(irq);
+             *[ ~(i in active) -> i = succ(i) ];
+             Serviced!i
+         : active == {} ->
+             skip
+         ]
        ]
-     ]
-  }
-end InterruptController.
+    }
+  end;
+begin
+end InterruptCtl.
 \end{lstlisting}
 
-\texttt{set of irq} is a 5-bit mask.  \texttt{*} is
-intersection (bitwise AND), \texttt{+} is union (OR),
-\texttt{in} is membership (bit test).
-
 %======================================================================
-\section{Generics}
+\section{Generics: value parameters}
 %======================================================================
-
-\subsection{Value-parameterized generics (sugar)}
-
-The common case: parameterize on integers.
 
 \begin{lstlisting}
-(* A generic pipeline stage *)
-generic interface StageIntf(int W, int K);
-  port ( channel(bits(W)) -L, channel(bits(W)) +R );
-end StageIntf.
+generic interface Stage(W : nat, K : nat);
+  type T <: process (L : -bits(W); R : +bits(W));
+end Stage.
 
-generic process Stage(int W, int K) exports StageIntf(W, K);
-  csp { *[ bits(W) x; L?x; R!(x + K) ] }
+generic module Stage(W : nat, K : nat);
+  reveal T = process
+    chp { var x : bits(W); *[ L?x; R!(x + K) ] }
+  end;
+begin
 end Stage.
 \end{lstlisting}
 
-\texttt{int W} and \texttt{int K} are syntactic sugar:
-under the hood, the generic takes an anonymous interface
-carrying \texttt{const W} and \texttt{const K}.
+\texttt{W : nat} and \texttt{K : nat} are value parameters ---
+syntactic sugar for anonymous single-constant interfaces.
 
-\subsection{Interface-parameterized generics}
+%======================================================================
+\section{Generics: interface parameters}
+%======================================================================
 
-The full M3 model: parameterize on an interface.
+The full M3 model: parameterize on a namespace.
 
 \begin{lstlisting}
-(* A data-type interface: anything that provides a type T *)
+(* An element interface: must provide a type T *)
 interface WordData;
   type T = bits(32);
 end WordData.
 
 interface FPData;
-  structure T = (
-    bits(23) mantissa;
-    bits(8)  exponent;
-    bits(1)  sign;
+  type T = structure (
+    mantissa : bits(23);
+    exponent : bits(8);
+    sign     : bits(1);
   );
 end FPData.
 
-(* A generic FIFO, parameterized by its element type *)
-generic interface FIFOIntf(Elem);
-  port ( channel(Elem.T) -Enq, channel(Elem.T) +Deq );
-end FIFOIntf.
+(* A generic FIFO *)
+generic interface FIFO(Elem : interface);
+  type T <: process (Enq : -Elem.T; Deq : +Elem.T);
+end FIFO.
 
-generic process FIFO(int Depth; Elem) exports FIFOIntf(Elem);
-  csp {
-    Elem.T buf[0..Depth-1];
-    nat(0..Depth-1) head = 0, tail = 0;
-    nat(0..Depth) count = 0;
-    *[ [ count < Depth -> Enq?buf[tail];
-                          tail = (tail + 1) % Depth;
-                          count = count + 1
-       : count > 0     -> Deq!buf[head];
-                          head = (head + 1) % Depth;
-                          count = count - 1
+generic module FIFO(Depth : nat; Elem : interface);
+  reveal T = process
+    chp {
+      var buf : array [0..Depth-1] of Elem.T;
+      var head, tail : nat(0..Depth-1) = 0;
+      var count : nat(0..Depth) = 0;
+      *[ [ count < Depth -> Enq?buf[tail];
+                            tail = (tail + 1) % Depth;
+                            count = count + 1
+         : count > 0     -> Deq!buf[head];
+                            head = (head + 1) % Depth;
+                            count = count - 1
+         ]
        ]
-     ]
-  }
+    }
+  end;
+begin
 end FIFO.
 
 (* Instantiate for different data types *)
-interface WordFIFOIntf = FIFOIntf(WordData) end WordFIFOIntf.
-interface FPFIFOIntf   = FIFOIntf(FPData)   end FPFIFOIntf.
+interface WordFIFO = FIFO(WordData) end WordFIFO.
+interface FPFIFO   = FIFO(FPData)   end FPFIFO.
 \end{lstlisting}
 
-The same FIFO works for 32-bit words and for floating-point
-structures.  The elaborator checks that \texttt{Elem.T} exists
-and has a known \texttt{bitsize}.
+%======================================================================
+\section{Generics: the M3 pattern (after Table/Sequence)}
+%======================================================================
 
-\subsection{A generic type library (after M3's Table)}
-
-In M3, \texttt{GENERIC INTERFACE Table(Key, Value)} takes two
-interfaces as parameters: one providing the key type (with
-\texttt{Equal} and \texttt{Hash}), the other providing the value
-type.  The CAST-3 analog for hardware:
+A generic register file, parameterized by address and data
+interfaces --- analogous to M3's \texttt{GENERIC INTERFACE
+Table(Key, Value)}:
 
 \begin{lstlisting}
-(* An element interface must provide a type and a width *)
-interface Nat8Elem;
-  type T = nat(8);
-end Nat8Elem.
+interface Nat8Elem;  type T = nat(8);  end Nat8Elem.
+interface Nat16Elem; type T = nat(16); end Nat16Elem.
 
-interface Nat16Elem;
-  type T = nat(16);
-end Nat16Elem.
-
-(* A generic register file, parameterized by data and address *)
-generic interface RegFileIntf(Addr, Data);
-  structure read_req = ( Addr.T addr; );
-  structure read_resp = ( Data.T data; );
-  structure write_req = ( Addr.T addr; Data.T data; );
-  port (
-    channel(read_req)   -RdReq;
-    channel(read_resp)  +RdResp;
-    channel(write_req)  -WrReq;
+generic interface RegFile(Addr : interface; Data : interface);
+  type read_req  = structure ( addr : Addr.T; );
+  type read_resp = structure ( data : Data.T; );
+  type write_req = structure ( addr : Addr.T; data : Data.T; );
+  type T <: process (
+    RdReq  : -read_req;
+    RdResp : +read_resp;
+    WrReq  : -write_req
   );
-end RegFileIntf.
-
-generic process RegFile(int Size; Addr, Data)
-    exports RegFileIntf(Addr, Data);
-  csp {
-    Data.T mem[0..Size-1];
-    *[ [ #RdReq  -> read_req rr; RdReq?rr;
-                    RdResp!read_resp{ data := mem[rr::addr] }
-       : #WrReq  -> write_req wr; WrReq?wr;
-                    mem[wr::addr] = wr::data
-       ]
-     ]
-  }
 end RegFile.
-\end{lstlisting}
 
-Instantiate for a 32-entry register file of 16-bit values
-addressed by 8-bit indices:
-
-\begin{lstlisting}
-interface MiniRegFileIntf = RegFileIntf(Nat8Elem, Nat16Elem)
-end MiniRegFileIntf.
+generic module RegFile(Size : nat; Addr : interface;
+                       Data : interface);
+  reveal T = process
+    chp {
+      var mem : array [0..Size-1] of Data.T;
+      *[ [ #RdReq  -> var rr : read_req; RdReq?rr;
+                      RdResp!read_resp{ data := mem[rr::addr] }
+         : #WrReq  -> var wr : write_req; WrReq?wr;
+                      mem[wr::addr] = wr::data
+         ]
+       ]
+    }
+  end;
+begin
+end RegFile.
 \end{lstlisting}
 
 %======================================================================
@@ -428,128 +403,114 @@ end MiniRegFileIntf.
 %======================================================================
 
 \begin{lstlisting}
-(* A shared type library *)
 interface MIPSTypes;
   const W = 32;
   const NREGS = 32;
-  structure instr = (
-    bits(6)  opcode;
-    bits(5)  rs;
-    bits(5)  rt;
-    bits(5)  rd;
-    bits(5)  shamt;
-    bits(6)  funct;
+  type instr = structure (
+    opcode : bits(6);
+    rs     : bits(5);
+    rt     : bits(5);
+    rd     : bits(5);
+    shamt  : bits(5);
+    funct  : bits(6);
   );
   type regaddr = nat(0..NREGS-1);
 end MIPSTypes.
 
-process Decode;
+interface Decode;
   import MIPSTypes;
-  port (
-    channel(MIPSTypes.instr) -FetchedInstr;
-    channel(MIPSTypes.regaddr) +RsAddr;
-    channel(MIPSTypes.regaddr) +RtAddr;
+  type T <: process (
+    FetchedInstr : -MIPSTypes.instr;
+    RsAddr       : +MIPSTypes.regaddr;
+    RtAddr       : +MIPSTypes.regaddr
   );
-  csp {
-    *[ MIPSTypes.instr i;
-       FetchedInstr?i;
-       RsAddr!i::rs;
-       RtAddr!i::rt
-     ]
-  }
+end Decode.
+
+module Decode;
+  import MIPSTypes;
+  reveal T = process
+    chp {
+      *[ var i : MIPSTypes.instr;
+         FetchedInstr?i;
+         RsAddr!i::rs;
+         RtAddr!i::rt
+       ]
+    }
+  end;
+begin
 end Decode.
 \end{lstlisting}
 
-Every reference to an imported name is qualified:
-\texttt{MIPSTypes.instr}, \texttt{MIPSTypes.regaddr}.  No flat
-dumping, no name collisions.
-
 %======================================================================
 \section{The floating-point converter}
-\label{sec:fp}
 %======================================================================
 
-The motivating example for qualified imports and generics: a
-converter between two precisions of the same generic type
-library.
+Two specializations of a generic type library, imported under
+different qualified names:
 
 \begin{lstlisting}
-(* Generic floating-point type library *)
-generic interface fp(int mbits, int ebits);
+generic interface fp(mbits : nat, ebits : nat);
   const TOTBITS = mbits + ebits;
   const BIAS    = 2**(ebits - 1) - 1;
   const MBITS   = mbits;
-  const EBITS   = ebits;
-
-  structure fp_struct = (
-    bits(mbits) mantissa;
-    bits(ebits) exponent;
-  );
-
-  function pack(fp_struct -s) : bits(TOTBITS) = (
-    pack = s::mantissa | (s::exponent << mbits)
-  );
-
-  function unpack(bits(TOTBITS) -v) : fp_struct = (
-    fp_struct result;
-    result::mantissa = v & (2**mbits - 1);
-    result::exponent = (v >> mbits) & (2**ebits - 1);
-    unpack = result
+  type fp_struct = structure (
+    mantissa : bits(mbits);
+    exponent : bits(ebits);
   );
 end fp.
 
-(* Named instantiations *)
 interface HalfFP   = fp(10, 5)  end HalfFP.
 interface SingleFP = fp(23, 8)  end SingleFP.
 
-(* Converter: two specializations of fp, no collision *)
-process HalfToSingle;
+interface HalfToSingle;
   import HalfFP, SingleFP;
-  port (
-    channel(HalfFP.fp_struct)   -L;
-    channel(SingleFP.fp_struct) +R;
-  );
-  csp {
-    HalfFP.fp_struct x;
-    SingleFP.fp_struct y;
-    *[ L?x;
-       y::mantissa = x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
-       y::exponent = x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
-       R!y
-     ]
-  }
+  type T <: process (L : -HalfFP.fp_struct;
+                     R : +SingleFP.fp_struct);
+end HalfToSingle.
+
+module HalfToSingle;
+  import HalfFP, SingleFP;
+  reveal T = process
+    chp {
+      var x : HalfFP.fp_struct;
+      var y : SingleFP.fp_struct;
+      *[ L?x;
+         y::mantissa = x::mantissa
+                         << (SingleFP.MBITS - HalfFP.MBITS);
+         y::exponent = x::exponent
+                         + (SingleFP.BIAS - HalfFP.BIAS);
+         R!y
+       ]
+    }
+  end;
+begin
 end HalfToSingle.
 \end{lstlisting}
 
-Two instantiations of the same generic, imported under different
-qualified names.  \texttt{HalfFP.fp\_struct} and
-\texttt{SingleFP.fp\_struct} are different types with different
-bit widths.
-
 %======================================================================
-\section{Hierarchical composition with subcells}
+\section{Hierarchical composition}
 %======================================================================
 
 \subsection{A two-stage pipeline}
 
 \begin{lstlisting}
-interface PipeIntf;
-  port ( channel(bits(8)) -L, channel(bits(8)) +R );
-end PipeIntf.
+interface Pipeline;
+  type T <: process (L : -bits(8); R : +bits(8));
+end Pipeline.
 
-process Pipeline exports PipeIntf;
-  subcells {
-    channel(bits(8)) mid;
-    Stage(8, 1) s0(L, mid);
-    Stage(8, 0) s1(mid, R);
-  }
+module Pipeline;
+  reveal T = process
+    subcells {
+      var mid : channel(bits(8));
+      var s0 : Stage.T(8, 1)(L, mid);
+      var s1 : Stage.T(8, 0)(mid, R);
+    }
+  end;
+begin
 end Pipeline.
 \end{lstlisting}
 
 \subsection{A parameterized ring}
-
-After \texttt{first.cast}: $N$ processes in a ring, one
-distinguished by a boolean parameter.
 
 \begin{lstlisting}
 interface RingParams;
@@ -557,73 +518,82 @@ interface RingParams;
   const N = 16;
 end RingParams.
 
-generic interface ProcIntf(int W);
-  port ( channel(bits(W)) -L, channel(bits(W)) +R );
-end ProcIntf.
-
-generic process Proc(int W, bool DoStart) exports ProcIntf(W);
-  csp {
-    [ DoStart -> R!0 [] ~DoStart -> skip ];
-    *[ bits(W) x;
-       L?x;
-       [ DoStart -> print("x = " + x) [] ~DoStart -> skip ];
-       R!((x + 13) * 16807 % 2147483647)
-     ]
-  }
+generic interface Proc(W : nat);
+  type T <: process (L : -bits(W); R : +bits(W));
 end Proc.
 
-process Ring;
+generic module Proc(W : nat, DoStart : bool);
+  reveal T = process
+    chp {
+      [ DoStart -> R!0 [] ~DoStart -> skip ];
+      *[ var x : bits(W);
+         L?x;
+         R!((x + 13) * 16807 % 2147483647)
+       ]
+    }
+  end;
+begin
+end Proc.
+
+module Ring;
   import RingParams;
-  subcells {
-    channel(bits(RingParams.W)) chan[0..RingParams.N - 1];
-    <i : RingParams.N :
-      Proc(RingParams.W, i == 0)
-        p[i](chan[i], chan[(i + 1) % RingParams.N]);
-    >
-  }
+  reveal T = process
+    subcells {
+      var chan : array [0..RingParams.N-1] of
+                  channel(bits(RingParams.W));
+      <i : RingParams.N :
+        var p[i] : Proc.T(RingParams.W, i == 0)
+                     (chan[i], chan[(i+1) % RingParams.N]);
+      >
+    }
+  end;
+begin
 end Ring.
 \end{lstlisting}
 
-The elaboration-time loop \texttt{<i : N : ... >} creates $N$
-instances, each with \texttt{DoStart = (i == 0)}.  The channels
-are wired cyclically.
-
 \subsection{A recursive merger tree}
 
-After \texttt{collatz.cast}: conditional subcells instantiation
-builds a tree whose shape depends on a parameter.
-
 \begin{lstlisting}
-generic interface MergeIntf(int N, int W);
-  port ( channel(nat(W)) -L[0..N-1], channel(nat(W)) +R );
-end MergeIntf.
+generic interface Merge(N : nat, W : nat);
+  type T <: process (L : array [0..N-1] of -nat(W);
+                     R : +nat(W));
+end Merge.
 
-generic process Merge2(int W) exports MergeIntf(2, W);
-  csp {
-    *[ nat(W) a, b;
-       [ #L[0] -> L[0]?a; R!a
-       : #L[1] -> L[1]?b; R!b
+generic module Merge2(W : nat) exports Merge(2, W);
+  reveal T = process
+    chp {
+      *[ [ #L[0] -> var a : nat(W); L[0]?a; R!a
+         : #L[1] -> var b : nat(W); L[1]?b; R!b
+         ]
        ]
-     ]
-  }
+    }
+  end;
+begin
 end Merge2.
 
-generic process MergeTree(int N, int W) exports MergeIntf(N, W);
+generic module MergeTree(N : nat, W : nat) exports Merge(N, W);
   [ N == 1 ->
-      subcells { L[0] = R; }
+      reveal T = process
+        subcells { L[0] = R; }
+      end;
   ]
   [ N == 2 ->
-      subcells { Merge2(W) m(L, R); }
+      reveal T = process
+        subcells { var m : Merge2.T(W)(L, R); }
+      end;
   ]
   [ N > 2 ->
-      subcells {
-        channel(nat(W)) X[0..(N+1)/2 - 1];
-        <i : N/2 :
-          Merge2(W) m[i]({L[2*i], L[2*i + 1]}, X[i]);
-        >
-        MergeTree((N+1)/2, W) sub(X, R);
-      }
+      reveal T = process
+        subcells {
+          var X : array [0..(N+1)/2-1] of channel(nat(W));
+          <i : N/2 :
+            var m[i] : Merge2.T(W)({L[2*i], L[2*i+1]}, X[i]);
+          >
+          var sub : MergeTree.T((N+1)/2, W)(X, R);
+        }
+      end;
   ]
+begin
 end MergeTree.
 \end{lstlisting}
 
@@ -631,368 +601,286 @@ end MergeTree.
 \section{Environment blocks}
 %======================================================================
 
-An \texttt{env} block provides a self-contained test driver
-inside the process definition:
-
 \begin{lstlisting}
-process Printer;
-  port ( channel(nat(32)) -L );
-  csp {
-    *[ nat(32) x; L?x; print(x) ]
-  }
+interface Printer;
+  type T <: process (L : -nat(32));
+end Printer.
 
-  env {
-    count_test {
-      csp {
-        nat(32) i = 0;
-        *[ [ i < 10 -> L!i; i = i + 1
-           : i == 10 -> L!42
+module Printer;
+  reveal T = process
+    chp { *[ var x : nat(32); L?x; print(x) ] }
+    env {
+      count_test {
+        chp {
+          var i : nat(32) = 0;
+          *[ [ i < 10 -> L!i; i = i + 1
+             : i == 10 -> L!42
+             ]
            ]
-         ]
+        }
+      }
+      stress_test {
+        chp { <i : 1000 : L!i > }
       }
     }
-
-    stress_test {
-      csp {
-        <i : 1000 : L!i >;
-      }
-    }
-  }
+  end;
+begin
 end Printer.
 \end{lstlisting}
-
-Named environments (\texttt{count\_test}, \texttt{stress\_test})
-are selected at the tool level.
 
 %======================================================================
 \section{Ghost variables and assertions}
 %======================================================================
 
-Ghost state is specification-only: present in simulation and
-proofs, stripped for synthesis.
-
 \begin{lstlisting}
-interface AccumIntf;
-  port ( channel(nat(16)) -L, channel(nat(32)) +R );
-end AccumIntf.
+interface Accumulator;
+  type T <: process (L : -nat(16); R : +nat(32));
+end Accumulator.
 
-process Accumulator exports AccumIntf;
-  csp {
-    nat(32) sum = 0;
-    ghost nat total = 0;           (* unbounded, spec-only *)
-    *[ nat(16) x;
-       L?x;
-       ghost total = total + x;    (* ghost update *)
-       sum = sum + x;
-       assert sum == total;        (* holds while no overflow *)
-       R!sum
-     ]
-  }
+module Accumulator;
+  reveal T = process
+    chp {
+      var sum : nat(32) = 0;
+      ghost var total : nat = 0;          (* unbounded, spec-only *)
+      *[ var x : nat(16);
+         L?x;
+         ghost total = total + x;         (* ghost update *)
+         sum = sum + x;
+         assert sum == total;             (* holds while no overflow *)
+         R!sum
+       ]
+    }
+  end;
+begin
 end Accumulator.
 \end{lstlisting}
-
-The \texttt{ghost} prefix marks declarations and assignments as
-specification-only.  The \texttt{assert} checks a condition at
-simulation time and becomes a proof obligation in Lean.
 
 %======================================================================
 \section{External Modula-3 functions}
 %======================================================================
 
-The \texttt{external} keyword declares a function implemented in
-Modula-3 (or Scheme), callable from CHP-3:
-
 \begin{lstlisting}
 interface IOLib;
-  external function readHex(nat -addr) : bits(32);
-  external function writeHex(nat -addr, bits(32) -data);
-  external function randomBits(int -width) : bits(32);
+  external function readHex(addr : -nat) : bits(32);
+  external function writeHex(addr : -nat; data : -bits(32));
+  external function randomBits(width : -int) : bits(32);
 end IOLib.
 
-process TestMemory;
+module TestMemory;
   import IOLib;
-  port ( channel(bits(32)) +Data );
-  csp {
-    bits(32) mem[0..1023];
-    (* Load test data from a hex file *)
-    <i : 1024 : mem[i] = IOLib.readHex(i) >;
-    (* Stream it out *)
-    <i : 1024 : Data!mem[i] >
-  }
+  reveal T = process
+    chp {
+      var mem : array [0..1023] of bits(32);
+      <i : 1024 : mem[i] = IOLib.readHex(i) >;
+      <i : 1024 : Data!mem[i] >
+    }
+  end;
+begin
 end TestMemory.
 \end{lstlisting}
-
-External functions are available in simulation and specification
-(ghost code, assertions, test benches).  They have no synthesis
-path --- a process that calls external functions in non-ghost code
-is a simulation-only process.
 
 %======================================================================
 \section{Production rule sets}
 %======================================================================
 
-A \texttt{prs} block describes a gate-level implementation using
-production rules.  Each rule has the form
-\emph{guard} $\to$ \emph{node}$\uparrow$ (or $\downarrow$):
-when the guard becomes true, the node is driven high (or low).
-
 \subsection{A C-element}
 
-The Muller C-element: output goes high when both inputs are high,
-low when both are low, and holds its value otherwise.
-
 \begin{lstlisting}
-process CElem;
-  port ( channel(bool) -A, -B, +C );
-  prs {
-    A & B -> C+
-    ~A & ~B -> C-
-  }
+interface CElem;
+  type T <: process (A : -bool; B : -bool; C : +bool);
+end CElem.
+
+module CElem;
+  reveal T = process
+    prs {
+      A & B -> C+
+      ~A & ~B -> C-
+    }
+  end;
+begin
 end CElem.
 \end{lstlisting}
 
 \subsection{A WCHB buffer}
 
-The weak-condition half-buffer is the canonical single-bit
-asynchronous pipeline stage.  Its dual-rail encoding uses
-separate true and false wires.
-
 \begin{lstlisting}
-interface WCHBIntf;
-  port ( node -Li.t, -Li.f, +Lo, -Ri.t, -Ri.f, +Ro.t, +Ro.f );
-end WCHBIntf.
+interface WCHB;
+  type T <: process (
+    Li  : -node(2);  (* dual-rail input: .t, .f *)
+    Lo  : +bool;     (* left acknowledge *)
+    Ro  : +node(2);  (* dual-rail output *)
+    Ri  : -bool      (* right acknowledge *)
+  );
+end WCHB.
 
-process WCHB exports WCHBIntf;
-  prs {
-    (* Data rails: pass through when enabled *)
-    Li.t & ~Ro.t & ~Ro.f -> Ro.t+
-    Li.f & ~Ro.t & ~Ro.f -> Ro.f+
-
-    (* Reset data rails when acknowledged *)
-    ~Li.t & ~Li.f -> Ro.t-
-    ~Li.t & ~Li.f -> Ro.f-
-
-    (* Acknowledge: assert when data received *)
-    Ri.t | Ri.f -> Lo+
-    ~Ri.t & ~Ri.f -> Lo-
-  }
+module WCHB;
+  reveal T = process
+    prs {
+      Li.t & ~Ro.t & ~Ro.f -> Ro.t+
+      Li.f & ~Ro.t & ~Ro.f -> Ro.f+
+      ~Li.t & ~Li.f -> Ro.t-
+      ~Li.t & ~Li.f -> Ro.f-
+      Ri.t | Ri.f -> Lo+
+      ~Ri.t & ~Ri.f -> Lo-
+    }
+  end;
+begin
 end WCHB.
 \end{lstlisting}
 
-\subsection{A completion detector}
-
-Detects when all dual-rail signals in an $N$-bit word have
-arrived (either true or false rail is high for every bit).
+\subsection{A parameterized completion detector}
 
 \begin{lstlisting}
-generic process Completion(int N);
-  port (
-    node -D.t[0..N-1], -D.f[0..N-1];
-    node +Done;
+generic interface Completion(N : nat);
+  type T <: process (
+    D    : array [0..N-1] of -node(2);
+    Done : +bool
   );
-  prs {
-    <& i : N : (D.t[i] | D.f[i]) > -> Done+
-    <| i : N : (~D.t[i] & ~D.f[i]) > -> Done-
-  }
+end Completion.
+
+generic module Completion(N : nat);
+  reveal T = process
+    prs {
+      <& i : N : (D[i].t | D[i].f) > -> Done+
+      <| i : N : (~D[i].t & ~D[i].f) > -> Done-
+    }
+  end;
+begin
 end Completion.
 \end{lstlisting}
 
-The \texttt{<\& i : N : expr >} loop is a conjunction (AND) over
-the range; \texttt{<| i : N : expr >} is a disjunction (OR).
-The completion detector asserts \texttt{Done} when every bit has
-arrived, and deasserts when every bit has been reset.
-
-\subsection{Relating CHP to PRS}
-
-A process may contain both a \texttt{csp} block (the behavioral
-specification) and a \texttt{prs} block (the gate-level
-implementation).  The two describe the same cell at different
-levels of abstraction; the contract database records the
-refinement relationship and the trust level of the evidence
-connecting them.
+\subsection{CHP and PRS in the same process}
 
 \begin{lstlisting}
-process AndGate;
-  port ( channel(bool) -A, -B, +Y );
-
-  (* Behavioral specification *)
-  csp { *[ bool a, b; A?a, B?b; Y!(a & b) ] }
-
-  (* Gate-level implementation *)
-  prs {
-    A & B -> Y+
-    ~A | ~B -> Y-
-  }
+interface AndGate;
+  type T <: process (A : -bool; B : -bool; Y : +bool);
 end AndGate.
+
+(* Behavioral spec *)
+module AndGateBeh exports AndGate;
+  reveal T = process
+    chp { *[ var a, b : bool; A?a, B?b; Y!(a & b) ] }
+  end;
+begin
+end AndGateBeh.
+
+(* Gate-level implementation *)
+module AndGatePRS exports AndGate;
+  reveal T = process
+    prs {
+      A & B -> Y+
+      ~A | ~B -> Y-
+    }
+  end;
+begin
+end AndGatePRS.
 \end{lstlisting}
+
+Two modules, one interface.  The database records the refinement.
 
 %======================================================================
 \section{Modular arithmetic via generics}
 %======================================================================
 
-Ring arithmetic over a non-power-of-two modulus is a library
-concern, not a type-system primitive:
-
 \begin{lstlisting}
-generic interface Ring(int M);
+generic interface Ring(M : nat);
   type T = nat(0..M-1);
-  function add(T -a, T -b) : T = ( add = (a + b) % M );
-  function sub(T -a, T -b) : T = ( sub = (a - b + M) % M );
-  function mul(T -a, T -b) : T = ( mul = (a * b) % M );
+  function add(a : -T; b : -T) : T = ( add = (a + b) % M );
+  function sub(a : -T; b : -T) : T = ( sub = (a - b + M) % M );
+  function mul(a : -T; b : -T) : T = ( mul = (a * b) % M );
 end Ring.
 
 interface Mod60 = Ring(60) end Mod60.
 interface Mod24 = Ring(24) end Mod24.
 
-process Clock;
+module Clock;
   import Mod60, Mod24;
-  port ( channel(Mod24.T) +Hours;
-         channel(Mod60.T) +Minutes;
-         channel(Mod60.T) +Seconds );
-  csp {
-    Mod60.T s = 0; Mod60.T m = 0; Mod24.T h = 0;
-    *[ Seconds!s; Minutes!m; Hours!h;
-       s = Mod60.add(s, 1);
-       [ s == 0 -> m = Mod60.add(m, 1);
-                   [ m == 0 -> h = Mod24.add(h, 1) ]
+  reveal T = process
+    chp {
+      var s : Mod60.T = 0;
+      var m : Mod60.T = 0;
+      var h : Mod24.T = 0;
+      *[ Seconds!s; Minutes!m; Hours!h;
+         s = Mod60.add(s, 1);
+         [ s == 0 -> m = Mod60.add(m, 1);
+                     [ m == 0 -> h = Mod24.add(h, 1) ]
+         ]
        ]
-     ]
-  }
+    }
+  end;
+begin
 end Clock.
 \end{lstlisting}
-
-The modular reduction is explicit in the function body.  The
-type \texttt{Mod60.T} is \texttt{nat(0..59)}: overflow is a
-checked error, caught by the simulator.  The ring operation
-\texttt{Mod60.add} handles the wrap-around explicitly.
-
-%======================================================================
-\section{A complete small system: MiniMIPS fetch--decode}
-%======================================================================
-
-A fragment of the MiniMIPS, showing how a real design uses
-imports, structures, typed channels, and subcells composition.
-
-\begin{lstlisting}
-(* Shared types *)
-interface MIPS;
-  const W = 32;
-  const NREGS = 32;
-
-  structure instr = (
-    bits(6)  opcode;
-    bits(5)  rs;
-    bits(5)  rt;
-    bits(16) imm;
-  );
-
-  type regaddr = nat(0..NREGS-1);
-  type word    = bits(W);
-end MIPS.
-
-(* Fetch interface *)
-interface FetchIntf;
-  import MIPS;
-  port (
-    channel(MIPS.word)  +PC;
-    channel(MIPS.instr) +Instr;
-  );
-end FetchIntf.
-
-(* Decode interface *)
-interface DecodeIntf;
-  import MIPS;
-  port (
-    channel(MIPS.word)    -PC;
-    channel(MIPS.instr)   -Instr;
-    channel(MIPS.regaddr) +RsAddr;
-    channel(MIPS.regaddr) +RtAddr;
-    channel(MIPS.word)    +Imm;
-  );
-end DecodeIntf.
-
-(* Fetch implementation *)
-process Fetch exports FetchIntf;
-  import MIPS, IOLib;
-  csp {
-    MIPS.word mem[0..1023];
-    <i : 1024 : mem[i] = IOLib.readHex(i) >;
-    MIPS.word pc = 0;
-    *[ PC!pc;
-       Instr!mem[pc >> 2];
-       pc = pc + 4
-     ]
-  }
-end Fetch.
-
-(* Decode implementation *)
-process Decode exports DecodeIntf;
-  import MIPS;
-  csp {
-    *[ MIPS.word pc; MIPS.instr i;
-       PC?pc; Instr?i;
-       RsAddr!i::rs;
-       RtAddr!i::rt;
-       (* Sign-extend the immediate *)
-       MIPS.word ext;
-       [ i::imm{15:15} == 1 ->
-           ext = 0xFFFF0000 | i::imm
-       : i::imm{15:15} == 0 ->
-           ext = i::imm
-       ];
-       Imm!ext
-     ]
-  }
-end Decode.
-
-(* System composition *)
-process FetchDecode;
-  subcells {
-    channel(MIPS.word)  pc_chan;
-    channel(MIPS.instr) instr_chan;
-
-    Fetch  f(pc_chan, instr_chan);
-    Decode d(pc_chan, instr_chan, _, _, _);
-  }
-end FetchDecode.
-\end{lstlisting}
-
-The underscore (\texttt{\_}) in the \texttt{Decode} instantiation
-creates anonymous channels for unconnected ports.
 
 %======================================================================
 \section{Assume-guarantee contracts}
 %======================================================================
 
 \begin{lstlisting}
-interface SaturatingAdderIntf;
-  port (
-    channel(nat(8)) -A;
-    channel(nat(8)) -B;
-    channel(nat(8)) +S;
-  );
+interface SaturatingAdder;
+  type T <: process (A, B : -nat(8); S : +nat(8));
   assume A_valid : "values on A are in [0..200]";
   assume B_valid : "values on B are in [0..55]";
   guarantee no_overflow : "values on S are in [0..255]";
   guarantee correct : "S = min(A + B, 255)";
-end SaturatingAdderIntf.
+end SaturatingAdder.
 
-process SaturatingAdder exports SaturatingAdderIntf;
-  csp {
-    *[ nat(8) a, b;
-       A?a; B?b;
-       int sum = a + b;      (* intermediate: unbounded *)
-       [ sum <= 255 -> S!sum
-       : sum > 255  -> S!255
+module SaturatingAdder;
+  reveal T = process
+    chp {
+      *[ var a, b : nat(8);
+         A?a; B?b;
+         var sum : int = a + b;      (* intermediate: unbounded *)
+         [ sum <= 255 -> S!sum
+         : sum > 255  -> S!255
+         ]
        ]
-     ]
-  }
+    }
+  end;
+begin
 end SaturatingAdder.
 \end{lstlisting}
 
-The \texttt{assume} declarations state what the process requires
-of its environment.  The \texttt{guarantee} declarations state
-what the process promises.  Both are recorded in the contract
-database (R2 and R3 relationships).
+%======================================================================
+\section{One module, many interfaces}
+%======================================================================
+
+Different clients see different views of the same process:
+
+\begin{lstlisting}
+(* Public: ports only *)
+interface Adder;
+  type T <: process (L, R : -nat(32); S : +nat(32));
+end Adder.
+
+(* Spec: ghost state for proofs *)
+interface AdderSpec;
+  import Adder;
+  reveal Adder.T <: process
+    ghost var total : nat;
+    invariant total_correct : "total = sum of L values";
+  end;
+end AdderSpec.
+
+(* Debug: internal counters for test benches *)
+interface AdderDebug;
+  import Adder;
+  reveal Adder.T <: process
+    var overflow_count : nat;
+  end;
+end AdderDebug.
+
+(* One module exports all three *)
+module Adder exports Adder, AdderSpec, AdderDebug;
+  reveal T = process
+    chp { ... }
+  end;
+begin
+end Adder.
+\end{lstlisting}
+
+A subcells block imports \texttt{Adder} --- sees only ports.  A
+proof imports \texttt{AdderSpec} --- sees ghost state.  A test
+bench imports \texttt{AdderDebug} --- sees internals.
 
 \end{document}
