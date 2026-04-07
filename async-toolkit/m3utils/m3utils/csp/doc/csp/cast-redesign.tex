@@ -452,7 +452,7 @@ Modula-3's type-only interface: a shared library of declarations.
 interface CollatzCommon;
   const W : nat = 61;
   type pair = structure ( num, length : nat(W); );
-  function odd(n : -nat)  : bool = ( odd = ((n & 1) != 0) );
+  function odd(n : -nat)  : bool = ( odd = ((n & 1) # 0) );
   function even(n : -nat) : bool = ( even = ~odd(n) );
 end CollatzCommon.
 \end{lstlisting}
@@ -630,8 +630,8 @@ module Converter;
       var x : HalfFP.fp_struct;
       var y : SingleFP.fp_struct;
       *[ L?x;
-         y::mantissa = x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
-         y::exponent = x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
+         y::mantissa := x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
+         y::exponent := x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
          R!y
        ]
     }
@@ -744,11 +744,11 @@ generic module FIFO(Depth : nat; Elem : interface);
       var head, tail : nat[0..Depth-1] = 0;
       var count : nat[0..Depth] = 0;
       *[ [ count < Depth -> Enq?buf[tail];
-                            tail = (tail + 1) % Depth;
-                            count = count + 1
+                            tail := (tail + 1) mod Depth;
+                            count := count + 1
          : count > 0     -> Deq!buf[head];
-                            head = (head + 1) % Depth;
-                            count = count - 1
+                            head := (head + 1) mod Depth;
+                            count := count - 1
          ]
        ]
     }
@@ -1005,8 +1005,8 @@ module Ring exports RingIntf;
       var chan : array [0..RingParams.N - 1] of
                   channel(bits[RingParams.W]);
       <i : RingParams.N :
-        var p[i] : StageBeh.T(i == 0, WordData)
-                     (chan[i], chan[(i + 1) % RingParams.N]);
+        var p[i] : StageBeh.T(i = 0, WordData)
+                     (chan[i], chan[(i + 1) mod RingParams.N]);
       >
     }
   end;
@@ -1313,7 +1313,7 @@ Operations:
 \item \texttt{S - T} --- difference (AND NOT).
 \item \texttt{S <= T} --- subset.
 \item \texttt{S >= T} --- superset.
-\item \texttt{S = T}, \texttt{S != T} --- equality, inequality.
+\item \texttt{S = T}, \texttt{S # T} --- equality, inequality.
 \item \texttt{\{a, b, c\}} --- set literal.
 \item \texttt{\{\}} --- empty set.
 \end{itemize}
@@ -1398,7 +1398,7 @@ module FSMImpl exports FSMIntf;
       var s : state;
       Wire?raw;
       [ raw in valid_patterns ->
-          s = decode(raw, state);   (* checked: raw must be valid *)
+          s := decode(raw, state);   (* checked: raw must be valid *)
           (* ... use s ... *)
       : ~(raw in valid_patterns) ->
           (* ... handle invalid encoding ... *)
@@ -1596,7 +1596,7 @@ receive (\texttt{?}) operate on values of that type directly:
   var x : fp_struct;
   L?x;              (* receive an fp_struct *)
   R!x;              (* send an fp_struct *)
-  x::mantissa = 0;  (* field access via :: *)
+  x::mantissa := 0;  (* field access via :: *)
 \end{lstlisting}
 
 The manual \texttt{pack}/\texttt{unpack} functions in existing
@@ -1720,7 +1720,7 @@ module CRCEngine exports CRCIntf;
       var acc : bits[32] = 0xFFFFFFFF;
       *[ var b : bits[8];
          L?b;
-         acc = MathLib.crc32(acc, b);
+         acc := MathLib.crc32(acc, b);
          R!acc
        ]
     }
@@ -1957,7 +1957,7 @@ module Counter exports CounterIntf;
       ghost var total : nat = 0;
       *[ var v : nat[8];
          L?v;
-         ghost total = total + v;
+         ghost total := total + v;
          assert total < 2**32;
          R!v
        ]
@@ -1969,7 +1969,7 @@ end Counter.
 
 The \texttt{ghost} prefix is the only distinction from ordinary
 CHP code.  Scoping, control flow, and expressions are unchanged.
-The ghost update (\texttt{ghost total = total + v}) must appear
+The ghost update (\texttt{ghost total := total + v}) must appear
 at the program point where it logically takes effect; placing it
 in a separate block would require the separate block to
 describe the same control flow, creating a synchronization
@@ -2204,8 +2204,8 @@ module FPConvert;
       var x : HalfFP.fp_struct;
       var y : SingleFP.fp_struct;
       *[ L?x;
-         y::mantissa = x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
-         y::exponent = x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
+         y::mantissa := x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
+         y::exponent := x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
          R!y
        ]
     }
@@ -2243,13 +2243,13 @@ generic module Proc(W : nat, DOSTART : bool);
   reveal T = process
     chp {
       var i : nat(W);
-      [ DOSTART -> i = 0; R!0 [] ~DOSTART -> skip ];
+      [ DOSTART -> i := 0; R!0 [] ~DOSTART -> skip ];
       *[ var x : bits[W];
          L?x;
          [ DOSTART -> print("i = " + i + " x = " + x); i++
          [] ~DOSTART -> skip
          ];
-         R!((x + 13) * 16807 % 2147483647)
+         R!((x + 13) * 16807 mod 2147483647)
        ]
     }
   end;
@@ -2268,8 +2268,8 @@ module System;
       var chan : array [0..RingParams.N - 1] of
                   channel(bits[RingParams.W]);
       <i : RingParams.N :
-        var p[i] : Proc.T(RingParams.W, i == 0)
-                     (chan[i], chan[(i + 1) % RingParams.N]);
+        var p[i] : Proc.T(RingParams.W, i = 0)
+                     (chan[i], chan[(i + 1) mod RingParams.N]);
       >
     }
   end;
@@ -2289,7 +2289,7 @@ multiple modules can implement the same interface.
 interface CollatzCommon;
   const W : nat = 61;
   type pair = structure ( num, length : nat(W); );
-  function odd(n : -nat)  : bool = ( odd = ((n & 1) != 0) );
+  function odd(n : -nat)  : bool = ( odd = ((n & 1) # 0) );
   function even(n : -nat) : bool = ( even = ~odd(n) );
 end CollatzCommon.
 
@@ -2308,12 +2308,12 @@ module Worker;
   reveal T = process
     chp {
       var p : CollatzCommon.pair;
-      p::num = 7;
-      p::length = 0;
+      p::num := 7;
+      p::length := 0;
       *[ [ CollatzCommon.odd(p::num)  ->
-             p::num = 3 * p::num + 1
+             p::num := 3 * p::num + 1
          : CollatzCommon.even(p::num) ->
-             p::num = p::num / 2
+             p::num := p::num div 2
          ];
          p::length++
        ]

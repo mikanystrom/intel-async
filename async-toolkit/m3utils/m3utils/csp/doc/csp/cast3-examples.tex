@@ -130,8 +130,8 @@ module PacketFilter;
     chp {
       *[ var h : header;
          L?h;
-         [ h::version == 4 -> R!h
-         : h::version != 4 -> skip  (* drop non-IPv4 *)
+         [ h::version = 4 -> R!h
+         : h::version # 4 -> skip  (* drop non-IPv4 *)
          ]
        ]
     }
@@ -160,8 +160,8 @@ module Counter;
     chp {
       var n : nat[0..99] = 0;
       *[ Count!n;
-         [ n < 99 -> n = n + 1
-         : n == 99 -> n = 0
+         [ n < 99 -> n := n + 1
+         : n = 99 -> n := 0
          ]
        ]
     }
@@ -191,10 +191,10 @@ module CRC32;
       var crc : bits[32] = 0xFFFFFFFF;
       *[ var b : bits[8];
          L?b;
-         crc = crc ^ b;
+         crc := crc ^ b;
          <i : 8 :
-           [ crc & 1 == 1 -> crc = (crc >> 1) ^ 0xEDB88320
-           : crc & 1 == 0 -> crc = crc >> 1
+           [ crc & 1 = 1 -> crc := (crc >> 1) ^ 0xEDB88320
+           : crc & 1 = 0 -> crc := crc >> 1
            ]
          >;
          R!(crc ^ 0xFFFFFFFF)
@@ -225,8 +225,8 @@ module FSM;
       var s : state = idle;
       *[ Status!s;
          Cmd?_;
-         [ s != last(state) -> s = succ(s)
-         : s == last(state) -> s = first(state)
+         [ s # last(state) -> s := succ(s)
+         : s = last(state) -> s := first(state)
          ]
        ]
     }
@@ -274,12 +274,12 @@ module InterruptCtl;
       *[ var pending, mask, active : set of irq;
          Pending?pending;
          Mask?mask;
-         active = pending * mask;   (* intersection = AND *)
-         [ active != {} ->
+         active := pending * mask;   (* intersection := AND *)
+         [ active # {} ->
              var i : irq = first(irq);
-             *[ ~(i in active) -> i = succ(i) ];
+             *[ ~(i in active) -> i := succ(i) ];
              Serviced!i
-         : active == {} ->
+         : active = {} ->
              skip
          ]
        ]
@@ -341,11 +341,11 @@ generic module FIFO(Depth : nat; Elem : interface);
       var head, tail : nat[0..Depth-1] = 0;
       var count : nat[0..Depth] = 0;
       *[ [ count < Depth -> Enq?buf[tail];
-                            tail = (tail + 1) % Depth;
-                            count = count + 1
+                            tail := (tail + 1) mod Depth;
+                            count := count + 1
          : count > 0     -> Deq!buf[head];
-                            head = (head + 1) % Depth;
-                            count = count - 1
+                            head := (head + 1) mod Depth;
+                            count := count - 1
          ]
        ]
     }
@@ -389,7 +389,7 @@ generic module RegFile(Size : nat; Addr : interface;
       *[ [ #RdReq  -> var rr : read_req; RdReq?rr;
                       RdResp!read_resp{ data := mem[rr::addr] }
          : #WrReq  -> var wr : write_req; WrReq?wr;
-                      mem[wr::addr] = wr::data
+                      mem[wr::addr] := wr::data
          ]
        ]
     }
@@ -475,9 +475,9 @@ module HalfToSingle;
       var x : HalfFP.fp_struct;
       var y : SingleFP.fp_struct;
       *[ L?x;
-         y::mantissa = x::mantissa
+         y::mantissa := x::mantissa
                          << (SingleFP.MBITS - HalfFP.MBITS);
-         y::exponent = x::exponent
+         y::exponent := x::exponent
                          + (SingleFP.BIAS - HalfFP.BIAS);
          R!y
        ]
@@ -528,7 +528,7 @@ generic module Proc(W : nat, DoStart : bool);
       [ DoStart -> R!0 [] ~DoStart -> skip ];
       *[ var x : bits[W];
          L?x;
-         R!((x + 13) * 16807 % 2147483647)
+         R!((x + 13) * 16807 mod 2147483647)
        ]
     }
   end;
@@ -542,8 +542,8 @@ module Ring;
       var chan : array [0..RingParams.N-1] of
                   channel(bits[RingParams.W]);
       <i : RingParams.N :
-        var p[i] : Proc.T(RingParams.W, i == 0)
-                     (chan[i], chan[(i+1) % RingParams.N]);
+        var p[i] : Proc.T(RingParams.W, i = 0)
+                     (chan[i], chan[(i+1) mod RingParams.N]);
       >
     }
   end;
@@ -572,12 +572,12 @@ begin
 end Merge2.
 
 generic module MergeTree(N : nat, W : nat) exports Merge(N, W);
-  [ N == 1 ->
+  [ N = 1 ->
       reveal T = process
         subcells { L[0] = R; }
       end;
   ]
-  [ N == 2 ->
+  [ N = 2 ->
       reveal T = process
         subcells { var m : Merge2.T(W)(L, R); }
       end;
@@ -613,8 +613,8 @@ module Printer;
       count_test {
         chp {
           var i : nat[32] = 0;
-          *[ [ i < 10 -> L!i; i = i + 1
-             : i == 10 -> L!42
+          *[ [ i < 10 -> L!i; i := i + 1
+             : i = 10 -> L!42
              ]
            ]
         }
@@ -644,9 +644,9 @@ module Accumulator;
       ghost var total : nat = 0;          (* unbounded, spec-only *)
       *[ var x : nat[16];
          L?x;
-         ghost total = total + x;         (* ghost update *)
-         sum = sum + x;
-         assert sum == total;             (* holds while no overflow *)
+         ghost total := total + x;         (* ghost update *)
+         sum := sum + x;
+         assert sum = total;             (* holds while no overflow *)
          R!sum
        ]
     }
@@ -671,7 +671,7 @@ module TestMemory;
   reveal T = process
     chp {
       var mem : array [0..1023] of bits[32];
-      <i : 1024 : mem[i] = IOLib.readHex(i) >;
+      <i : 1024 : mem[i] := IOLib.readHex(i) >;
       <i : 1024 : Data!mem[i] >
     }
   end;
@@ -766,7 +766,7 @@ end AndGateBeh.
 
 (* Gate-level implementation *)
 module AndGatePRS exports AndGate;
-  reveal T = process
+  reveal T := process
     prs {
       A & B -> Y+
       ~A | ~B -> Y-
@@ -785,9 +785,9 @@ Two modules, one interface.  The database records the refinement.
 \begin{lstlisting}
 generic interface Ring(M : nat);
   type T = nat[0..M-1];
-  function add(a : -T; b : -T) : T = ( add = (a + b) % M );
-  function sub(a : -T; b : -T) : T = ( sub = (a - b + M) % M );
-  function mul(a : -T; b : -T) : T = ( mul = (a * b) % M );
+  function add(a : -T; b : -T) : T = ( add = (a + b) mod M );
+  function sub(a : -T; b : -T) : T = ( sub = (a - b + M) mod M );
+  function mul(a : -T; b : -T) : T = ( mul = (a * b) mod M );
 end Ring.
 
 interface Mod60 = Ring(60) end Mod60.
@@ -801,9 +801,9 @@ module Clock;
       var m : Mod60.T = 0;
       var h : Mod24.T = 0;
       *[ Seconds!s; Minutes!m; Hours!h;
-         s = Mod60.add(s, 1);
-         [ s == 0 -> m = Mod60.add(m, 1);
-                     [ m == 0 -> h = Mod24.add(h, 1) ]
+         s := Mod60.add(s, 1);
+         [ s = 0 -> m := Mod60.add(m, 1);
+                     [ m = 0 -> h := Mod24.add(h, 1) ]
          ]
        ]
     }
