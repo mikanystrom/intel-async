@@ -439,8 +439,8 @@ block, no \texttt{subcells} block, no executable text.
 
 \begin{lstlisting}
 interface Adder;
-  const W = 32;
-  port ( channel(nat(W)) -L, -R, +S );
+  const W : nat = 32;
+  type T <: process (L, R : -nat(W); S : +nat(W));
 end Adder.
 \end{lstlisting}
 
@@ -450,60 +450,166 @@ Modula-3's type-only interface: a shared library of declarations.
 
 \begin{lstlisting}
 interface CollatzCommon;
-  const W = 61;
-  structure pair = ( nat(W) num; nat(W) length; );
-  function odd(nat -n)  : bool = ( odd = ((n & 1) != 0) );
-  function even(nat -n) : bool = ( even = ~odd(n) );
+  const W : nat = 61;
+  type pair = structure ( num, length : nat(W); );
+  function odd(n : -nat)  : bool = ( odd = ((n & 1) != 0) );
+  function even(n : -nat) : bool = ( even = ~odd(n) );
 end CollatzCommon.
 \end{lstlisting}
 
-\subsection{Processes}
+\subsection{Process as a type}
 
-A process implements an interface.  It provides the behavioral or
-structural description that the interface leaves unspecified.  A
-process names the interface it implements with an \texttt{exports}
-clause.  The word ``process'' reflects the CSP heritage: the
-fundamental unit of the language is a communicating sequential
-process.
-
-A process is analogous to a Modula-3 type like \texttt{Thread.T}:
-its interface declares the signature (ports, types, constants),
-its body provides the implementation, and it can be
-\emph{instantiated} in a \texttt{subcells} block to create
-instances, each with its own state and identity.  Writing
-\texttt{Stage(8, 1) s0(L, mid)} in a subcells block is analogous
-to \texttt{NEW(Thread.T)}: it creates a running instance of the
-process, wired to the given channels.
-
-A behavioral process contains a \texttt{csp} block:
+A \texttt{process} is a \emph{kind of type}.  It sits in the
+type hierarchy alongside scalars, structures, enumerations,
+sets, and arrays:
 
 \begin{lstlisting}
-process AdderBehavioral exports Adder;
-  csp {
-    *[ nat(W) x, y; L?x; R?y; S!(x + y) ]
-  }
+type
+   nat, int, bits, sbits, bool    (* scalar types *)
+   structure                       (* record types *)
+   enumeration                     (* enum types *)
+   set of T                        (* set types *)
+   array of T                      (* array types *)
+   process(ports)                  (* process types *)
+\end{lstlisting}
+
+Every process is a type.  A process can be used wherever a type
+is expected --- as a generic parameter, as a field in a
+structure, as a ghost variable.  Not every type is a process:
+a \texttt{nat(8)} cannot be used where a process is required.
+
+A process type is declared in an interface, following the M3
+pattern for opaque types.  The interface declares the port
+signature (the public part); a module reveals the implementation
+(the private part):
+
+\begin{lstlisting}
+interface Adder;
+  import ArithTypes;
+  type T <: process (L, R : -ArithTypes.word;
+                     S    : +ArithTypes.word);
+end Adder.
+\end{lstlisting}
+
+Clients who import \texttt{Adder} see \texttt{Adder.T} and its
+ports; they do not see the implementation.  This is M3's
+opaque-type discipline applied to hardware.
+
+\subsection{Modules}
+
+A module provides the implementation of a process type.  It
+reveals the type and supplies the CHP body, the subcells
+composition, or the production rules --- exactly as an M3 module
+reveals an opaque type and supplies procedure bodies.
+
+A behavioral implementation:
+
+\begin{lstlisting}
+module AdderBehavioral exports Adder;
+  import ArithTypes;
+  reveal T = process
+    csp {
+      var x, y : ArithTypes.word;
+      *[ L?x; R?y; S!(x + y) ]
+    }
+  end;
+begin
 end AdderBehavioral.
 \end{lstlisting}
 
-A structural process contains a \texttt{subcells} block:
+A structural implementation:
 
 \begin{lstlisting}
-process AdderStructural exports Adder;
-  subcells {
-    channel(bits(W)) carry;
-    HalfAdder() ha0(L, R, S, carry);
-    (* ... *)
-  }
+module AdderStructural exports Adder;
+  import ArithTypes;
+  reveal T = process
+    subcells {
+      var carry : channel(bits(1));
+      var ha : HalfAdder.T(L, R, S, carry);
+    }
+  end;
+begin
 end AdderStructural.
 \end{lstlisting}
 
-Multiple processes may export the same interface.  This is how
-refinement works at the language level: the interface is the
-contract; each process is a different realization.  The language
-does not check that \texttt{AdderStructural} behaviorally
-refines \texttt{AdderBehavioral}.  The database does, backed by
-a Lean proof, a simulation result, or an engineer's assertion
---- each at its own trust level.
+A gate-level implementation:
+
+\begin{lstlisting}
+module AdderPRS exports Adder;
+  reveal T = process
+    prs { (* production rules *) }
+  end;
+begin
+end AdderPRS.
+\end{lstlisting}
+
+Multiple modules may export the same interface --- three
+implementations of \texttt{Adder.T}, each at a different
+abstraction level.  This is how refinement works: the interface
+is the contract; each module is a different realization.  The
+language does not check that \texttt{AdderStructural}
+behaviorally refines \texttt{AdderBehavioral}.  The database
+does, backed by a Lean proof, a simulation result, or an
+engineer's assertion --- each at its own trust level.
+
+A single module may also export multiple interfaces, providing
+different views of the same implementation to different clients:
+
+\begin{lstlisting}
+module Adder exports Adder, AdderSpec, AdderDebug;
+  reveal T = process
+    csp { ... }
+  end;
+begin
+end Adder.
+\end{lstlisting}
+
+Here \texttt{Adder} declares the ports (the public view),
+\texttt{AdderSpec} partially reveals ghost state (for the proof
+engineer), and \texttt{AdderDebug} exposes internal counters (for
+the test bench).  Each client imports only the interface it needs.
+
+\subsection{Instantiation}
+
+A process type is instantiated in a \texttt{subcells} block,
+binding its ports to channels.  This is analogous to
+\texttt{NEW(Thread.T)} in M3: it creates a running instance with
+its own state.
+
+\begin{lstlisting}
+module System;
+  import Adder, ArithTypes;
+  subcells {
+    var a, b, s : channel(ArithTypes.word);
+    var add : Adder.T(a, b, s);
+  }
+begin
+end System.
+\end{lstlisting}
+
+\subsection{Process types as values}
+
+Because a process is a type, it can appear wherever a type is
+expected.  A structure can hold a process reference; a ghost
+variable can hold an abstract specification process alongside a
+concrete implementation, so the proof can compare their behavior:
+
+\begin{lstlisting}
+module AdderTest;
+  import Adder;
+  reveal T = process
+    csp {
+      ghost var spec : Adder.T;   (* reference model *)
+      var dut : Adder.T;          (* device under test *)
+      (* drive both, compare outputs *)
+    }
+  end;
+begin
+end AdderTest.
+\end{lstlisting}
+
+The hardware synthesizer ignores ghost processes; the simulator
+runs them; the proof reasons about them.
 
 \subsection{Imports}
 
@@ -2134,10 +2240,10 @@ multiple modules can implement the same interface.
    The Collatz sequence is defined over natural numbers;
    nat(W) is the correct type, not bits(W). *)
 interface CollatzCommon;
-  const W = 61;
-  structure pair = ( nat(W) num; nat(W) length; );
-  function odd(nat -n)  : bool = ( odd = ((n & 1) != 0) );
-  function even(nat -n) : bool = ( even = ~odd(n) );
+  const W : nat = 61;
+  type pair = structure ( num, length : nat(W); );
+  function odd(n : -nat)  : bool = ( odd = ((n & 1) != 0) );
+  function even(n : -nat) : bool = ( even = ~odd(n) );
 end CollatzCommon.
 
 (* Worker interface *)
