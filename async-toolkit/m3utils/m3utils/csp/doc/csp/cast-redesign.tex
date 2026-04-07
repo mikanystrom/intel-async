@@ -226,7 +226,7 @@ for signed, \texttt{nat} for unsigned, \texttt{bits} for ring
 arithmetic), typed channels (channels carry data types, not wire
 counts), ghost variables and assertions for specification, and
 an external-function interface to Modula-3.  CHP-3 appears
-inside \texttt{csp} blocks in CAST-3 source files.  The CHP-3
+inside \texttt{chp} blocks in CAST-3 source files.  The CHP-3
 design is described in \S\ref{sec:types} and \S\ref{sec:spec}
 of this document; a separate design document will provide the
 full language definition.
@@ -343,10 +343,10 @@ cardelli89} --- interfaces, modules, generics, qualified imports
 interface is what clients get), and proven in decades of
 use~\cite{wirth77}.  The hardware-specific features of CAST (sized
 integer types, port directions, channel types,
-\texttt{csp}/\texttt{subcells}/\texttt{prs} blocks,
+\texttt{chp}/\texttt{subcells}/\texttt{prs} blocks,
 elaboration-time loops) are retained, because they serve hardware
 designers well and no proof-assistant surface can replace them.
-The CHP behavioral sub-language inside \texttt{csp} blocks is
+The CHP behavioral sub-language inside \texttt{chp} blocks is
 extended with ghost variables, assertions, and typed channels, but
 its core --- Hoare's CSP~\cite{hoare78} as adapted by
 Martin~\cite{martin90} for hardware --- is unchanged.
@@ -385,7 +385,7 @@ Martin~\cite{martin90} for hardware --- is unchanged.
       \texttt{bitsize} and \texttt{bytesize} for packed types.
 
 \item \textbf{CHP is the behavioral sub-language.}  The body of
-      a leaf module is a \texttt{csp} block containing Fulcrum
+      a leaf module is a \texttt{chp} block containing Fulcrum
       CHP text.  The CSP sub-language is unchanged.  The
       extraction tool reads CHP text and emits Lean terms; the
       structural envelope stays in the language.
@@ -434,12 +434,12 @@ constants, and functions clients need.  An interface contains no
 procedure bodies and no executable text --- exactly as in
 Modula-3, except for the addition of port declarations.
 
-An interface contains no implementation.  It has no \texttt{csp}
+An interface contains no implementation.  It has no \texttt{chp}
 block, no \texttt{subcells} block, no executable text.
 
 \begin{lstlisting}
 interface Adder;
-  const W : nat = 32;
+  const W = 32;
   type T <: process (L, R : -nat(W); S : +nat(W));
 end Adder.
 \end{lstlisting}
@@ -508,7 +508,7 @@ A behavioral implementation:
 module AdderBehavioral exports Adder;
   import ArithTypes;
   reveal T = process
-    csp {
+    chp {
       var x, y : ArithTypes.word;
       *[ L?x; R?y; S!(x + y) ]
     }
@@ -558,7 +558,7 @@ different views of the same implementation to different clients:
 \begin{lstlisting}
 module Adder exports Adder, AdderSpec, AdderDebug;
   reveal T = process
-    csp { ... }
+    chp { ... }
   end;
 begin
 end Adder.
@@ -598,7 +598,7 @@ concrete implementation, so the proof can compare their behavior:
 module AdderTest;
   import Adder;
   reveal T = process
-    csp {
+    chp {
       ghost var spec : Adder.T;   (* reference model *)
       var dut : Adder.T;          (* device under test *)
       (* drive both, compare outputs *)
@@ -617,17 +617,26 @@ An import makes an interface's exports available under a
 qualified name.  This is Modula-3's default import discipline.
 
 \begin{lstlisting}
-process Converter exports ConverterIntf;
+interface Converter;
   import HalfFP, SingleFP;
-  csp {
-    HalfFP.fp_struct x;
-    SingleFP.fp_struct y;
-    *[ L?x;
-       y::mantissa = x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
-       y::exponent = x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
-       R!y
-     ]
-  }
+  type T <: process (L : -HalfFP.fp_struct;
+                     R : +SingleFP.fp_struct);
+end Converter.
+
+module Converter;
+  import HalfFP, SingleFP;
+  reveal T = process
+    chp {
+      var x : HalfFP.fp_struct;
+      var y : SingleFP.fp_struct;
+      *[ L?x;
+         y::mantissa = x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
+         y::exponent = x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
+         R!y
+       ]
+    }
+  end;
+begin
 end Converter.
 \end{lstlisting}
 
@@ -724,30 +733,32 @@ interface FPData;
 end FPData.
 
 (* A generic FIFO, parameterized by its element type *)
-generic interface FIFOIntf(Elem : interface);
-  port ( channel(Elem.T) -Enq, channel(Elem.T) +Deq );
-end FIFOIntf.
+generic interface FIFO(Elem : interface);
+  type T <: process (Enq : -Elem.T; Deq : +Elem.T);
+end FIFO.
 
-generic process FIFO(Depth : nat; Elem : interface)
-    exports FIFOIntf(Elem);
-  csp {
-    Elem.T buf[0..Depth-1];
-    nat(0..Depth-1) head = 0, tail = 0;
-    nat(0..Depth) count = 0;
-    *[ [ count < Depth -> Enq?buf[tail];
-                          tail = (tail + 1) % Depth;
-                          count = count + 1
-       : count > 0     -> Deq!buf[head];
-                          head = (head + 1) % Depth;
-                          count = count - 1
+generic module FIFO(Depth : nat; Elem : interface);
+  reveal T = process
+    chp {
+      var buf : array [0..Depth-1] of Elem.T;
+      var head, tail : nat(0..Depth-1) = 0;
+      var count : nat(0..Depth) = 0;
+      *[ [ count < Depth -> Enq?buf[tail];
+                            tail = (tail + 1) % Depth;
+                            count = count + 1
+         : count > 0     -> Deq!buf[head];
+                            head = (head + 1) % Depth;
+                            count = count - 1
+         ]
        ]
-     ]
-  }
+    }
+  end;
+begin
 end FIFO.
 
 (* Instantiate for different data types *)
-interface WordFIFOIntf = FIFOIntf(WordData) end WordFIFOIntf.
-interface FPFIFOIntf   = FIFOIntf(FPData)   end FPFIFOIntf.
+interface WordFIFO = FIFO(WordData) end WordFIFO.
+interface FPFIFO   = FIFO(FPData)   end FPFIFO.
 \end{lstlisting}
 
 The parameter \texttt{Elem : interface} says: this is an
@@ -765,12 +776,15 @@ provide \texttt{TYPE T}.
 A generic parameterized by compile-time constants:
 
 \begin{lstlisting}
-generic interface StageIntf(W : nat, K : nat);
-  port ( channel(bits(W)) -L, channel(bits(W)) +R );
-end StageIntf.
+generic interface Stage(W : nat, K : nat);
+  type T <: process (L : -bits(W); R : +bits(W));
+end Stage.
 
-generic process Stage(W : nat, K : nat) exports StageIntf(W, K);
-  csp { *[ bits(W) x; L?x; R!(x + K) ] }
+generic module Stage(W : nat, K : nat);
+  reveal T = process
+    chp { var x : bits(W); *[ L?x; R!(x + K) ] }
+  end;
+begin
 end Stage.
 \end{lstlisting}
 
@@ -790,12 +804,15 @@ A generic can take both value and interface parameters:
 
 \begin{lstlisting}
 generic interface Stage(K : nat; Data : interface);
-  port ( channel(Data.T) -L, channel(Data.T) +R );
+  type T <: process (L : -Data.T; R : +Data.T);
 end Stage.
 
-generic process StageBeh(K : nat; Data : interface)
+generic module StageBeh(K : nat; Data : interface)
     exports Stage(K, Data);
-  csp { Data.T x; *[ L?x; R!(x + K) ] }
+  reveal T = process
+    chp { var x : Data.T; *[ L?x; R!(x + K) ] }
+  end;
+begin
 end StageBeh.
 \end{lstlisting}
 
@@ -825,9 +842,9 @@ generic interface fp(Params : interface);
   const BIAS    = 2**(Params.ebits - 1) - 1;
   const MBITS   = Params.mbits;
   const EBITS   = Params.ebits;
-  structure fp_struct = (
-    bits(Params.mbits)  mantissa;
-    bits(Params.ebits)  exponent;
+  type fp_struct = structure (
+    mantissa : bits(Params.mbits);
+    exponent : bits(Params.ebits);
   );
 end fp.
 
@@ -842,9 +859,9 @@ Or, with value-parameter sugar:
 generic interface fp(mbits : nat, ebits : nat);
   const TOTBITS = mbits + ebits;
   const BIAS    = 2**(ebits - 1) - 1;
-  structure fp_struct = (
-    bits(mbits) mantissa;
-    bits(ebits) exponent;
+  type fp_struct = structure (
+    mantissa : bits(mbits);
+    exponent : bits(ebits);
   );
 end fp.
 
@@ -958,12 +975,15 @@ A \texttt{subcells} block instantiates generic processes,
 using value-parameter sugar for the common case:
 
 \begin{lstlisting}
-process Pipeline exports PipelineIntf;
-  subcells {
-    channel(bits(W)) mid;
-    StageBeh(1, WordData) s0(L, mid);
-    StageBeh(0, WordData) s1(mid, R);
-  }
+module Pipeline exports PipelineIntf;
+  reveal T = process
+    subcells {
+      var mid : channel(bits(W));
+      var s0 : StageBeh.T(1, WordData)(L, mid);
+      var s1 : StageBeh.T(0, WordData)(mid, R);
+    }
+  end;
+begin
 end Pipeline.
 \end{lstlisting}
 
@@ -978,15 +998,19 @@ Elaboration-time loops and conditionals use the same syntax as
 CAST:
 
 \begin{lstlisting}
-process Ring exports RingIntf;
+module Ring exports RingIntf;
   import RingParams;
-  subcells {
-    channel(bits(RingParams.W)) chan[0..RingParams.N - 1];
-    <i : RingParams.N :
-      StageBeh(i == 0, WordData)
-        p[i](chan[i], chan[(i + 1) % RingParams.N]);
-    >
-  }
+  reveal T = process
+    subcells {
+      var chan : array [0..RingParams.N - 1] of
+                  channel(bits(RingParams.W));
+      <i : RingParams.N :
+        var p[i] : StageBeh.T(i == 0, WordData)
+                     (chan[i], chan[(i + 1) % RingParams.N]);
+      >
+    }
+  end;
+begin
 end Ring.
 \end{lstlisting}
 
@@ -1363,22 +1387,25 @@ of valid bit patterns is a compile-time constant.  Decoding a
 raw bit value to an enumeration element is:
 
 \begin{lstlisting}
-process FSMImpl exports FSMIntf;
-  represent state as { idle = 0b001, running = 0b010, done = 0b100 };
-
+module FSMImpl exports FSMIntf;
+  type stateRep = represents state
+    as { idle = 0b001, running = 0b010, done = 0b100 };
   const valid_patterns : set of bits(3) = { 0b001, 0b010, 0b100 };
 
-  csp {
-    bits(3) raw;
-    state s;
-    Wire?raw;
-    [ raw in valid_patterns ->
-        s = decode(raw, state);   (* checked: raw must be valid *)
-        (* ... use s ... *)
-    : ~(raw in valid_patterns) ->
-        (* ... handle invalid encoding ... *)
-    ]
-  }
+  reveal T = process
+    chp {
+      var raw : bits(3);
+      var s : state;
+      Wire?raw;
+      [ raw in valid_patterns ->
+          s = decode(raw, state);   (* checked: raw must be valid *)
+          (* ... use s ... *)
+      : ~(raw in valid_patterns) ->
+          (* ... handle invalid encoding ... *)
+      ]
+    }
+  end;
+begin
 end FSMImpl.
 \end{lstlisting}
 
@@ -1419,7 +1446,7 @@ output reports the current state.''  At the spec level:
 \begin{lstlisting}
 interface ControllerSpec;
   type state = { idle, running, done, error };
-  port ( channel(state) +STATUS );
+  type T <: process (STATUS : +state);
 end ControllerSpec.
 \end{lstlisting}
 
@@ -1433,7 +1460,7 @@ At the implementation level, the designer commits to one-hot:
 
 \begin{lstlisting}
 interface ControllerImpl;
-  port ( channel(bits(4)) +STATUS );
+  type T <: process (STATUS : +bits(4));
 end ControllerImpl.
 \end{lstlisting}
 
@@ -1542,14 +1569,12 @@ The redesigned language eliminates this type erasure.  A channel
 carries a \emph{data type}, and the wire count is derived:
 
 \begin{lstlisting}
-(* channel of 32-bit unsigned ring integers *)
-port ( channel(bits(32)) -L, +R );
-
-(* channel of floating-point structures *)
-port ( channel(fp_struct) -L, +R );
-
-(* channel of a tagged union *)
-port ( channel(structure(bool valid; nat(8) data)) -L );
+(* ports carrying typed data *)
+type T <: process (
+  L, R : -bits(32);                       (* 32-bit ring integers *)
+  S    : +fp_struct;                       (* floating-point struct *)
+  V    : -structure (valid : bool; data : nat(8))  (* inline struct *)
+);
 \end{lstlisting}
 
 When two ports are connected in a \texttt{subcells} block, the
@@ -1568,7 +1593,7 @@ When a channel carries a structured type, send (\texttt{!}) and
 receive (\texttt{?}) operate on values of that type directly:
 
 \begin{lstlisting}
-  fp_struct x;
+  var x : fp_struct;
   L?x;              (* receive an fp_struct *)
   R!x;              (* send an fp_struct *)
   x::mantissa = 0;  (* field access via :: *)
@@ -1591,10 +1616,10 @@ $\lceil\texttt{bitsize(T)} / 8\rceil$.  Both are
 elaboration-time constants.
 
 \begin{lstlisting}
-generic interface fp(int mbits, int ebits);
-  structure fp_struct = (
-    bits(mbits)  mantissa;
-    bits(ebits)  exponent;
+generic interface fp(mbits : nat, ebits : nat);
+  type fp_struct = structure (
+    mantissa : bits(mbits);
+    exponent : bits(ebits);
   );
   const TOTBITS = bitsize(fp_struct);  (* = mbits + ebits *)
 end fp.
@@ -1608,25 +1633,27 @@ computation found in existing CAST code.
 
 \subsection{CHP blocks}
 
-A \texttt{csp} block contains Fulcrum CSP text.  The block body
+A \texttt{chp} block contains Fulcrum CSP text.  The block body
 is not parsed by the structural language; it is extracted as a
 string and delegated to the CHP parser.  Within the block, the
 module's imports, constants, types, and ports are in scope.
 
 \begin{lstlisting}
-process Buf exports BufIntf;
+module Buf exports BufIntf;
   import CommonTypes;
-  csp {
-    CommonTypes.word_t x;
-    *[ L?x; R!x ]
-  }
+  reveal T = process
+    chp {
+      var x : CommonTypes.word_t;
+      *[ L?x; R!x ]
+    }
+  end;
 end Buf.
 \end{lstlisting}
 
 The qualified name \texttt{CommonTypes.word\_t} is visible inside
-the \texttt{csp} block because it is in the module's scope.
+the \texttt{chp} block because it is in the module's scope.
 
-The integer types used inside \texttt{csp} blocks follow the same
+The integer types used inside \texttt{chp} blocks follow the same
 two-family system: \texttt{bits(W)} for ring arithmetic,
 \texttt{nat(W)} and \texttt{int(W)} for bounded arithmetic.
 The old CSP names are accepted by the parser as backward-compatible
@@ -1640,12 +1667,15 @@ A \texttt{subcells} block describes a module as a composition of
 other modules.  Channel declarations use typed channels:
 
 \begin{lstlisting}
-process Pipeline exports PipelineIntf;
-  subcells {
-    channel(bits(W)) mid;
-    StageBeh(W, 1) s0(L, mid);
-    StageBeh(W, 0) s1(mid, R);
-  }
+module Pipeline exports PipelineIntf;
+  reveal T = process
+    subcells {
+      var mid : channel(bits(W));
+      var s0 : Stage.T(W, 1)(L, mid);
+      var s1 : Stage.T(W, 0)(mid, R);
+    }
+  end;
+begin
 end Pipeline.
 \end{lstlisting}
 
@@ -1673,26 +1703,29 @@ language of the CHP compiler), giving it a CHP-visible signature:
 
 \begin{lstlisting}
 interface MathLib;
-  external function log2(nat -n) : nat;
-  external function sqrt(int -n) : int;
-  external function crc32(bits(32) -acc, bits(8) -byte) : bits(32);
+  external function log2(n : -nat) : nat;
+  external function sqrt(n : -int) : int;
+  external function crc32(acc : -bits(32); byte : -bits(8)) : bits(32);
 end MathLib.
 \end{lstlisting}
 
-A process that imports \texttt{MathLib} may call these functions
+A module that imports \texttt{MathLib} may call these functions
 from CHP code:
 
 \begin{lstlisting}
-process CRCEngine exports CRCIntf;
+module CRCEngine exports CRCIntf;
   import MathLib;
-  csp {
-    bits(32) acc = 0xFFFFFFFF;
-    *[ bits(8) b;
-       L?b;
-       acc = MathLib.crc32(acc, b);
-       R!acc
-     ]
-  }
+  reveal T = process
+    chp {
+      var acc : bits(32) = 0xFFFFFFFF;
+      *[ var b : bits(8);
+         L?b;
+         acc = MathLib.crc32(acc, b);
+         R!acc
+       ]
+    }
+  end;
+begin
 end CRCEngine.
 \end{lstlisting}
 
@@ -1911,23 +1944,26 @@ CHP provides today:
 \subsection{Ghost variables inside CHP blocks}
 
 Ghost variables and ghost updates should live inside the
-\texttt{csp} block, interleaved with the implementation code they
+\texttt{chp} block, interleaved with the implementation code they
 annotate.  A ghost variable declared with the \texttt{ghost}
 keyword is specification-only: the elaborator strips it when
 generating hardware; the simulator keeps it for checking; the
 Lean extraction preserves it for proofs.
 
 \begin{lstlisting}
-process Counter exports CounterIntf;
-  csp {
-    ghost nat total = 0;
-    *[ nat(8) v;
-       L?v;
-       ghost total = total + v;
-       assert total < 2**32;
-       R!v
-     ]
-  }
+module Counter exports CounterIntf;
+  reveal T = process
+    chp {
+      ghost var total : nat = 0;
+      *[ var v : nat(8);
+         L?v;
+         ghost total = total + v;
+         assert total < 2**32;
+         R!v
+       ]
+    }
+  end;
+begin
 end Counter.
 \end{lstlisting}
 
@@ -1951,12 +1987,12 @@ they are part of the contract between a module and its
 environment:
 
 \begin{lstlisting}
-interface BufferIntf;
-  port ( channel(nat(0..99)) -L, channel(nat(0..99)) +R );
+interface Buffer;
+  type T <: process (L : -nat(0..99); R : +nat(0..99));
   assume L_bounded : "values on L are in [0..99]";
   guarantee R_faithful : "each value on R equals the
                           corresponding value on L";
-end BufferIntf.
+end Buffer.
 \end{lstlisting}
 
 An \texttt{assume} is a requirement on the environment (R2 in the
@@ -1968,7 +2004,7 @@ a sibling or ancestor.
 \subsection{The cross-level ghost-state problem}
 
 Ghost variables that are local to a single module are
-straightforward: they live in the \texttt{csp} block, they are
+straightforward: they live in the \texttt{chp} block, they are
 updated at the right program points, and the proof reasons about
 them.  The difficulty arises when ghost state must be referenced
 across module boundaries.
@@ -2014,25 +2050,25 @@ purposes; a module that exports the interface provides the ghost
 updates:
 
 \begin{lstlisting}
-interface Stage0Intf;
-  port ( channel(nat(8)) -L, +R );
-  ghost nat count;
+interface Stage0;
+  type T <: process (L : -nat(8); R : +nat(8));
+  ghost var count : nat;
   guarantee count_correct :
     "count = number of values forwarded";
-end Stage0Intf.
+end Stage0.
 
-interface Stage1Intf;
-  port ( channel(nat(8)) -L, +R );
-  ghost nat count;
+interface Stage1;
+  type T <: process (L : -nat(8); R : +nat(8));
+  ghost var count : nat;
   guarantee count_correct :
     "count = number of values forwarded";
-end Stage1Intf.
+end Stage1.
 
 (* System-level interface references children's ghost state *)
 interface PipelineSpec;
-  import Stage0Intf, Stage1Intf;
-  ghost nat total;
-  invariant total = Stage0Intf.count + Stage1Intf.count;
+  import Stage0, Stage1;
+  ghost var total : nat;
+  invariant total = Stage0.count + Stage1.count;
 end PipelineSpec.
 \end{lstlisting}
 
@@ -2154,22 +2190,27 @@ interface SingleFP = fp(23, 8)  end SingleFP.
 interface DoubleFP = fp(52, 11) end DoubleFP.
 
 (* Converter interface *)
-interface FPConvertIntf;
-  port ( channel(HalfFP.fp_struct) -L, channel(SingleFP.fp_struct) +R );
-end FPConvertIntf.
+interface FPConvert;
+  import HalfFP, SingleFP;
+  type T <: process (L : -HalfFP.fp_struct;
+                     R : +SingleFP.fp_struct);
+end FPConvert.
 
 (* Converter implementation *)
-process FPConvert exports FPConvertIntf;
+module FPConvert;
   import HalfFP, SingleFP;
-  csp {
-    HalfFP.fp_struct x;
-    SingleFP.fp_struct y;
-    *[ L?x;
-       y::mantissa = x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
-       y::exponent = x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
-       R!y
-     ]
-  }
+  reveal T = process
+    chp {
+      var x : HalfFP.fp_struct;
+      var y : SingleFP.fp_struct;
+      *[ L?x;
+         y::mantissa = x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
+         y::exponent = x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
+         R!y
+       ]
+    }
+  end;
+begin
 end FPConvert.
 \end{lstlisting}
 
@@ -2192,41 +2233,47 @@ interface RingParams;
 end RingParams.
 
 (* Process interface *)
-generic interface ProcIntf(int W);
-  port ( channel(bits(W)) -L, channel(bits(W)) +R );
-end ProcIntf.
-
-(* Process implementation --- ring arithmetic is the spec here:
-   the pseudo-random number generator relies on wrap-around *)
-generic module Proc(int W, bool DOSTART) exports ProcIntf(W);
-  csp {
-    nat(W) i;
-    [ DOSTART -> i = 0; R!0 [] ~DOSTART -> skip ];
-    *[ bits(W) x;
-       L?x;
-       [ DOSTART -> print("i = " + i + " x = " + x); i++
-       [] ~DOSTART -> skip
-       ];
-       R!((x + 13) * 16807 % 2147483647)
-     ]
-  }
+generic interface Proc(W : nat);
+  type T <: process (L : -bits(W); R : +bits(W));
 end Proc.
 
-(* System interface *)
-interface SystemIntf;
-  (* no ports --- top-level testbench *)
-end SystemIntf.
+(* Implementation --- ring arithmetic is the spec here:
+   the pseudo-random number generator relies on wrap-around *)
+generic module Proc(W : nat, DOSTART : bool);
+  reveal T = process
+    chp {
+      var i : nat(W);
+      [ DOSTART -> i = 0; R!0 [] ~DOSTART -> skip ];
+      *[ var x : bits(W);
+         L?x;
+         [ DOSTART -> print("i = " + i + " x = " + x); i++
+         [] ~DOSTART -> skip
+         ];
+         R!((x + 13) * 16807 % 2147483647)
+       ]
+    }
+  end;
+begin
+end Proc.
 
-(* System implementation *)
-process System exports SystemIntf;
+(* System *)
+interface System;
+  type T <: process ();  (* no ports --- top-level *)
+end System.
+
+module System;
   import RingParams;
-  subcells {
-    channel(bits(RingParams.W)) chan[0..RingParams.N - 1];
-    <i : RingParams.N :
-      Proc(RingParams.W, i == 0)
-        p[i](chan[i], chan[(i + 1) % RingParams.N]);
-    >
-  }
+  reveal T = process
+    subcells {
+      var chan : array [0..RingParams.N - 1] of
+                  channel(bits(RingParams.W));
+      <i : RingParams.N :
+        var p[i] : Proc.T(RingParams.W, i == 0)
+                     (chan[i], chan[(i + 1) % RingParams.N]);
+      >
+    }
+  end;
+begin
 end System.
 \end{lstlisting}
 
@@ -2247,29 +2294,32 @@ interface CollatzCommon;
 end CollatzCommon.
 
 (* Worker interface *)
-interface WorkerIntf;
+interface Worker;
   import CollatzCommon;
-  port (
-    channel(nat(CollatzCommon.W))      -STRT;
-    channel(CollatzCommon.pair)         +STATUS;
+  type T <: process (
+    STRT   : -nat(CollatzCommon.W);
+    STATUS : +CollatzCommon.pair
   );
-end WorkerIntf.
+end Worker.
 
 (* Worker implementation *)
-process Worker exports WorkerIntf;
+module Worker;
   import CollatzCommon;
-  csp {
-    CollatzCommon.pair p;
-    p::num = 7;
-    p::length = 0;
-    *[ [ CollatzCommon.odd(p::num)  ->
-           p::num = 3 * p::num + 1
-       : CollatzCommon.even(p::num) ->
-           p::num = p::num / 2
-       ];
-       p::length++
-     ]
-  }
+  reveal T = process
+    chp {
+      var p : CollatzCommon.pair;
+      p::num = 7;
+      p::length = 0;
+      *[ [ CollatzCommon.odd(p::num)  ->
+             p::num = 3 * p::num + 1
+         : CollatzCommon.even(p::num) ->
+             p::num = p::num / 2
+         ];
+         p::length++
+       ]
+    }
+  end;
+begin
 end Worker.
 \end{lstlisting}
 
@@ -2284,17 +2334,20 @@ The \texttt{env} block from \texttt{env.cast}, showing how test
 environments work in the redesigned syntax.
 
 \begin{lstlisting}
-interface PrinterIntf;
-  port ( channel(nat(32)) -L );
-end PrinterIntf.
+interface Printer;
+  type T <: process (L : -nat(32));
+end Printer.
 
-process Printer exports PrinterIntf;
-  csp { *[ nat(32) x; L?x; print(x) ] }
-  env {
-    simple {
-      csp { L!0; L!1 }
+module Printer;
+  reveal T = process
+    chp { *[ var x : nat(32); L?x; print(x) ] }
+    env {
+      simple {
+        chp { L!0; L!1 }
+      }
     }
-  }
+  end;
+begin
 end Printer.
 \end{lstlisting}
 
@@ -2371,7 +2424,7 @@ ports.
       use a preliminary syntax that mixes M3 keywords
       (\texttt{interface}, \texttt{process}, \texttt{exports},
       \texttt{import}, \texttt{end}) with CAST keywords
-      (\texttt{csp}, \texttt{subcells}, \texttt{prs},
+      (\texttt{chp}, \texttt{subcells}, \texttt{prs},
       \texttt{env}, \texttt{bd}, \texttt{defchan}) and CSP
       operators (\texttt{!}, \texttt{?}, \texttt{::},
       \texttt{[]}).  The final keyword set needs to be settled
@@ -2469,7 +2522,7 @@ CAST construct & Redesigned equivalent \\
 \end{longtable}
 \end{center}
 
-The CSP text inside \texttt{csp} blocks is unchanged except for
+The CSP text inside \texttt{chp} blocks is unchanged except for
 qualified names (\texttt{A.foo} in place of bare \texttt{foo})
 where the original code relied on flat \texttt{<+} imports.
 
