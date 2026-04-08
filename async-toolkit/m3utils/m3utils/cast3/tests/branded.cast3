@@ -1,0 +1,18 @@
+(* Branded types — type distinction between structurally identical types *)
+interface AddrTypes;
+  type raw_addr = branded nat[32];
+  type virt_addr = branded nat[32];
+  type T <: process (R : -raw_addr; V : +virt_addr);
+end AddrTypes.
+
+module AddrTypes;
+  reveal T = process
+    chp {
+      *[ var r : raw_addr;
+         R?r;
+         V!val(ord(r), virt_addr)
+       ]
+    }
+  end;
+begin
+end AddrTypes.
