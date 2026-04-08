@@ -124,29 +124,43 @@ All parser output and elaboration input/output must follow `cast3/contracts/sexp
 | `doc/cast3-tutorial.tex` | Step-by-step tutorial for new agents |
 | `doc/review-parser-agent-c.md` | Parser review with 13 findings |
 
-## Current Status
+## Current Status (validated 2026-04-08)
+
+See `doc/validation-report.md` for detailed tables.
 
 ### Working
 
-- **Parser**: Passes 44/48 positive tests (4 are regression tests for known gaps). Handles all core CAST-3 constructs.
-- **Elaboration**: Type resolution, constant evaluation, generic instantiation, channel wiring.
-- **Lean formalization**: AST types, 35 example files extracted, 6 proof files.
-- **RTL synthesis**: Buffer, Counter, Stage emitted as SystemVerilog with testbenches.
-- **Test suite**: 60 .cast3 files (44 positive, 15 error, 4 regression, 5 integration).
+- **Parser**: 82/86 tests pass, 0 fail, 4 xfail (known parser gaps). All 13 design files parse.
+- **Elaboration**: Type checking works for 7/19 error categories (bits/nat, branded, enum, subrange, overflow). Basic extends/replace works for single-file cases.
+- **Lean formalization**: 36 example files extracted, all compile. 13 proof files, 11 at T3 (0 sorry). `lake build` succeeds for all three targets (Cast3, Cast3Examples, Cast3Proofs).
+- **RTL synthesis**: Buffer, Counter, Stage, GCD, SHA256 emitted as SV with testbenches (11 SV files).
+- **Test suite**: 86 .cast3 files (47 positive, 22 error, 4 regression, 5 integration, 8 type-check/extends).
+- **Trust chain**: Buffer and Pipeline have COMPLETE T3 chains (spec → Lean → SV → proof, 0 sorry).
+- **Tooling**: `run-tests.sh` (full regression), `cast3-check` (per-design verification status).
 
-### Known Parser Gaps (4 regression tests)
+### Known Parser Gaps (4 XFAIL regression tests)
 
-These are documented in `doc/review-parser-agent-c.md` and have regression tests:
+Documented in `doc/review-parser-agent-c.md`:
 
-1. `import X as Y` / `from X import Y` — tokens declared, productions missing
-2. `[guard -> ...]` (elab_if) in extends and subcells — not implemented
-3. `bitsize(T)` / `bytesize(T)` — tokens declared, not in primary_expr
-4. CHP elab loops `<i:N:body>` and reduce loops `<+i:N:expr>` — not in chp_atomic
+1. `[guard -> ...]` (elab_if) in extends and subcells — not implemented
+2. `bitsize(T)` / `bytesize(T)` — tokens declared, not in primary_expr
+3. CHP elab loops `<i:N:body>` and reduce loops — not in chp_atomic
+4. `<i:N: replace ...>` in extends body — not implemented
+
+Note: `import X as Y` was previously a gap but Agent A fixed it.
+
+### Known Elaborator Gaps (12/19 error categories uncaught)
+
+12 semantic error tests parse but are not caught by the elaborator. See `doc/verification-status-2026-04-08.md` for the full list. Key missing: duplicate identifiers, undeclared names, import cycles, replacement port checking, reveal validation.
 
 ### Known Proof Gaps
 
-- Slack elasticity proof covers the restricted (two-process) case; the general $n$-process case is stated but not yet discharged.
-- RTL refinement proof (SystemVerilog output refines CHP spec) is in progress.
+- SlackElasticityReal.lean: 4 sorry (general n-process case)
+- NetworkSemantics.lean: 2 sorry (compositional framework)
+
+### Biggest Blocker
+
+**Multi-file import resolution** (open #1). The elaborator processes one file at a time. Every multi-file design (SHA-256, FP, UART) is blocked.
 
 ## Scheme Environment
 
