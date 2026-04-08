@@ -1,0 +1,26 @@
+(* Regression: elab_if inside extends block *)
+(* Bug: parser review finding #2 — elab_if missing from extends_body *)
+generic interface Cell(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Cell.
+
+interface Chain;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Chain.
+
+module Chain;
+  import Cell;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Cell.T(8)(L, mid);
+      var s1 : Cell.T(8)(mid, R);
+    }
+  end;
+begin
+end Chain.
+
+module OptChain extends Chain;
+  [ true -> replace s0 : FastCell.T; ]
+  [ false -> replace s1 : SlowCell.T; ]
+end OptChain.
