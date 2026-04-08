@@ -15,4 +15,6 @@ lean_lib Cast3Examples where
              `Cast3.Examples.Pipeline, `Cast3.Examples.FpConverter]
 
 lean_lib Cast3Proofs where
-  roots := #[`Cast3.Proofs.PipelineRefinement]
+  roots := #[`Cast3.Proofs.PipelineRefinement,
+             `Cast3.Proofs.ElasticBuffer,
+             `Cast3.Proofs.SlackElasticity]
