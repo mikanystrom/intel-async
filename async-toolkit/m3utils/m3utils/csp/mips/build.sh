@@ -33,15 +33,7 @@ if [ -n "$CM3_INSTALL" ] && [ -x "$CM3_INSTALL/cm3" ]; then
     export PATH="$CM3_INSTALL:/usr/bin:/bin:$PATH"
 fi
 
-# Write Scheme build script to temp file (avoids stdin issues)
-SCM_TMP=$(mktemp /tmp/build_minimips.XXXXXX)
-cat > "$SCM_TMP" <<'SCHEME'
-(load (string-append (Env.Get "M3UTILS") "/csp/src/setup.scm"))
-(load (string-append (Env.Get "M3UTILS") "/csp/src/cspbuild.scm"))
-(build-system! "minimips.sys")
-(exit)
-SCHEME
-trap "rm -f $SCM_TMP" EXIT
+trap "" EXIT
 
 attempt=0
 while [ $attempt -lt $MAX_RETRIES ]; do
@@ -50,7 +42,7 @@ while [ $attempt -lt $MAX_RETRIES ]; do
 
     # Run cspc, capture output
     set +e
-    output=$("$CSPC" -scm "$SCM_TMP" 2>&1)
+    output=$("$CSPC" build minimips.sys --verbose 2>&1)
     rc=$?
     set -e
 
@@ -85,7 +77,7 @@ while [ $attempt -lt $MAX_RETRIES ]; do
 target create $CSPC
 breakpoint set --name RTSignalC__DefaultHandler
 breakpoint set --name RTOS__Crash
-process launch -- -scm $SCM_TMP
+process launch -- build minimips.sys --verbose
 bt all
 register read
 frame variable
