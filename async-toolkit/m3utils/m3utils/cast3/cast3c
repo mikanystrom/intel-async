@@ -1,0 +1,206 @@
+#!/bin/sh
+# cast3c — CAST-3 compiler driver
+#
+# Usage:
+#   cast3c file.cast3                           # parse, print S-expression
+#   cast3c file.cast3 --elaborate               # parse + elaborate
+#   cast3c file.cast3 --elaborate --emit-lean   # + emit Lean 4 files
+#   cast3c file.cast3 --elaborate --emit-cdb    # + emit CDB-3 SQL
+#   cast3c file.cast3 --elaborate --all         # all outputs
+#
+# Environment:
+#   CAST3_ROOT  — override auto-detected root directory
+#   MSCHEME     — override mscheme binary path
+#   CAST3FE     — override cast3fe parser binary path
+
+set -e
+
+# ====================================================================
+# Locate tools
+# ====================================================================
+
+# Auto-detect CAST3_ROOT from script location
+if [ -z "$CAST3_ROOT" ]; then
+    CAST3_ROOT="$(cd "$(dirname "$0")" && pwd)"
+fi
+
+ELAB_DIR="$CAST3_ROOT/elaborate/src"
+
+# Find cast3fe parser binary
+if [ -z "$CAST3FE" ]; then
+    for candidate in \
+        "$CAST3_ROOT/parse/ARM64_DARWIN/cast3fe" \
+        "$CAST3_ROOT/parse/AMD64_LINUX/cast3fe" \
+        "$(command -v cast3fe 2>/dev/null)"; do
+        if [ -x "$candidate" 2>/dev/null ]; then
+            CAST3FE="$candidate"
+            break
+        fi
+    done
+fi
+
+if [ -z "$CAST3FE" ] || [ ! -x "$CAST3FE" ]; then
+    echo "cast3c: cannot find cast3fe parser binary" >&2
+    echo "  Set CAST3FE or build: cd $CAST3_ROOT/parse/src && cm3 -override" >&2
+    exit 1
+fi
+
+# Find mscheme
+if [ -z "$MSCHEME" ]; then
+    for candidate in \
+        "$(command -v mscheme 2>/dev/null)" \
+        "/Users/mika/cm3/install/pkg/mscheme-interactive_r/ARM64_DARWIN/mscheme" \
+        "/Users/mika/cm3/install/bin/mscheme"; do
+        if [ -x "$candidate" 2>/dev/null ]; then
+            MSCHEME="$candidate"
+            break
+        fi
+    done
+fi
+
+if [ -z "$MSCHEME" ] || [ ! -x "$MSCHEME" ]; then
+    echo "cast3c: cannot find mscheme binary" >&2
+    echo "  Set MSCHEME or install from cm3" >&2
+    exit 1
+fi
+
+# ====================================================================
+# Parse arguments
+# ====================================================================
+
+INPUT=""
+DO_ELABORATE=0
+DO_LEAN=0
+DO_CDB=0
+DO_SV=0
+DO_ALL=0
+LEAN_DIR=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --elaborate|-e)  DO_ELABORATE=1 ;;
+        --emit-lean)     DO_LEAN=1; DO_ELABORATE=1 ;;
+        --emit-cdb)      DO_CDB=1; DO_ELABORATE=1 ;;
+        --emit-sv)       DO_SV=1; DO_ELABORATE=1 ;;
+        --all)           DO_ALL=1; DO_ELABORATE=1 ;;
+        --lean-dir)      shift; LEAN_DIR="$1" ;;
+        --help|-h)
+            cat <<USAGE
+Usage: cast3c [options] file.cast3
+
+Options:
+  --elaborate, -e     Run elaboration (parse + elaborate)
+  --emit-lean         Emit Lean 4 files (implies --elaborate)
+  --emit-cdb          Emit CDB-3 SQL (implies --elaborate)
+  --emit-sv           Emit SystemVerilog (implies --elaborate)
+  --all               All emission targets (implies --elaborate)
+  --lean-dir DIR      Output directory for Lean files (default: .)
+  --help, -h          Show this help
+
+Without flags, just parses and prints the S-expression to stdout.
+USAGE
+            exit 0
+            ;;
+        -*)
+            echo "cast3c: unknown option: $1" >&2
+            exit 1
+            ;;
+        *)
+            if [ -z "$INPUT" ]; then
+                INPUT="$1"
+            else
+                echo "cast3c: extra argument: $1" >&2
+                exit 1
+            fi
+            ;;
+    esac
+    shift
+done
+
+if [ -z "$INPUT" ]; then
+    echo "cast3c: no input file" >&2
+    echo "  Usage: cast3c [--elaborate] [--emit-lean] [--emit-cdb] file.cast3" >&2
+    exit 1
+fi
+
+if [ ! -f "$INPUT" ]; then
+    echo "cast3c: file not found: $INPUT" >&2
+    exit 1
+fi
+
+if [ "$DO_ALL" = 1 ]; then
+    DO_LEAN=1
+    DO_CDB=1
+    DO_SV=1
+fi
+
+# ====================================================================
+# Derive output file names
+# ====================================================================
+
+BASENAME="$(basename "$INPUT" .cast3)"
+SEXP_FILE="/tmp/cast3c_${BASENAME}_$$.sexp"
+
+# Clean up temp file on exit
+trap "rm -f '$SEXP_FILE'" EXIT
+
+# ====================================================================
+# Step 1: Parse
+# ====================================================================
+
+"$CAST3FE" "$INPUT" > "$SEXP_FILE"
+
+if [ "$DO_ELABORATE" = 0 ]; then
+    # Just print the S-expression
+    cat "$SEXP_FILE"
+    exit 0
+fi
+
+# ====================================================================
+# Step 2: Elaborate (and optionally emit)
+# ====================================================================
+
+# Build the Scheme expression to evaluate
+SCHEME_EXPR=""
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/types.scm\") "
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/env.scm\") "
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/generics.scm\") "
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elaborate.scm\") "
+
+# Default: just elaborate and print
+SCHEME_BODY="(elaborate-file \"${SEXP_FILE}\")"
+
+# If any emitter is requested, we need to capture the elaborated result
+if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_SV" = 1 ]; then
+    SCHEME_BODY=""
+
+    # Read and elaborate
+    SCHEME_BODY="${SCHEME_BODY}(define *sexp* (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
+    SCHEME_BODY="${SCHEME_BODY}(define *flat* (elaborate *sexp*)) "
+
+    # Print the flat design
+    SCHEME_BODY="${SCHEME_BODY}(pp-flat-design *flat*) "
+
+    # Lean emission
+    if [ "$DO_LEAN" = 1 ]; then
+        if [ -z "$LEAN_DIR" ]; then
+            LEAN_DIR="."
+        fi
+        LEAN_OUT="${LEAN_DIR}/${BASENAME}.lean"
+        SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/extract-lean.scm\") "
+        SCHEME_BODY="${SCHEME_BODY}(extract-to-lean *sexp* \"${LEAN_OUT}\") "
+    fi
+
+    # CDB emission
+    if [ "$DO_CDB" = 1 ]; then
+        SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/cdb-emit.scm\") "
+        SCHEME_BODY="${SCHEME_BODY}(cdb-emit-full \"${SEXP_FILE}\") "
+    fi
+
+    # SystemVerilog emission (placeholder)
+    if [ "$DO_SV" = 1 ]; then
+        SCHEME_BODY="${SCHEME_BODY}(display \"-- SystemVerilog emission not yet implemented\") (newline) "
+    fi
+fi
+
+"$MSCHEME" -e "${SCHEME_EXPR}${SCHEME_BODY}"
