@@ -34,12 +34,19 @@ decl:
   import                   T_IMPORT import_ident_list ';'
   type_def                 T_TYPE T_IDENT '=' type_expr ';'
   type_opaque              T_TYPE T_IDENT '<' ':' type_expr ';'
-  type_branded             T_TYPE T_IDENT '=' T_BRANDED type_expr ';'
   const                    T_CONST T_IDENT '=' expr ';'
   reveal_proc              T_REVEAL T_IDENT '=' T_PROCESS process_block_list T_END ';'
+  reveal_type              T_REVEAL T_IDENT '=' type_expr ';'
   assume                   T_ASSUME T_IDENT ':' T_STRING_LIT ';'
   guarantee                T_GUARANTEE T_IDENT ':' T_STRING_LIT ';'
+  invariant                T_INVARIANT T_IDENT ':' T_STRING_LIT ';'
+  ghost_var                T_GHOST T_VAR T_IDENT ':' type_expr ';'
   ext_func                 T_EXTERNAL T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr ';'
+  func                     T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
+
+func_body:
+  assign                   T_IDENT '=' expr
+  chp                      chp_body
 
 formal_list:
   empty
@@ -61,12 +68,18 @@ process_block:
 prs_items:
   empty
   ident                    prs_items T_IDENT
+  integer                  prs_items T_INTEGER
   arrow                    prs_items T_ARROW
   amp                      prs_items '&'
   pipe                     prs_items '|'
   tilde                    prs_items '~'
   plus                     prs_items '+'
   minus                    prs_items '-'
+  colon                    prs_items ':'
+  langle                   prs_items '<'
+  rangle                   prs_items '>'
+  lbracket                 prs_items '['
+  rbracket                 prs_items ']'
 
 subcells_stmt_list:
   empty
@@ -102,6 +115,7 @@ param:
   int                      T_IDENT ':' T_INT
   bool                     T_IDENT ':' T_BOOL
   intf                     T_IDENT ':' T_INTERFACE
+  func                     T_IDENT ':' T_FUNCTION '(' formal_list ')' ':' type_expr
 
 actual_list:
   single                   actual
@@ -127,6 +141,7 @@ type_expr:
   set                      T_SET T_OF type_expr
   array                    T_ARRAY '[' expr T_DOTDOT expr ']' T_OF type_expr
   represents               T_REPRESENTS type_expr T_AS encoding
+  branded                  T_BRANDED type_expr
   named                    T_IDENT
   qualified                T_IDENT '.' T_IDENT
 
@@ -201,6 +216,7 @@ chp_atomic:
 
 chp_lval_suffix:
   assign                   T_ASSIGN expr
+  eq_assign                '=' expr
   send                     '!' expr
   recv                     '?' lvalue
 
@@ -280,6 +296,11 @@ primary_expr:
   val                      T_VAL '(' expr ',' type_expr ')'
   rep                      T_REP '(' expr ',' type_expr ')'
   abstract                 T_ABSTRACT '(' expr ')'
+  decode                   T_DECODE '(' expr ',' type_expr ')'
+  succ                     T_SUCC '(' expr ')'
+  pred                     T_PRED '(' expr ')'
+  first                    T_FIRST '(' type_expr ')'
+  last                     T_LAST '(' type_expr ')'
 
 expr_list:
   empty
