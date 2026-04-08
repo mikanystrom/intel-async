@@ -468,7 +468,7 @@ block, no \texttt{subcells} block, no executable text.
 \begin{lstlisting}
 interface Adder;
   const W = 32;
-  type T <: process (L, R : -nat(W); S : +nat(W));
+  type T <: process (L, R : -nat[W]; S : +nat[W]);
 end Adder.
 \end{lstlisting}
 
@@ -478,8 +478,8 @@ Modula-3's type-only interface: a shared library of declarations.
 
 \begin{lstlisting}
 interface CollatzCommon;
-  const W : nat = 61;
-  type pair = record ( num, length : nat(W); );
+  const W = 61;
+  type pair = record ( num, length : nat[W]; );
   function odd(n : -nat)  : bool = ( odd = ((n & 1) # 0) );
   function even(n : -nat) : bool = ( even = ~odd(n) );
 end CollatzCommon.
@@ -2658,7 +2658,7 @@ end Proc.
 generic module Proc(W : nat, DOSTART : bool);
   reveal T = process
     chp {
-      var i : nat(W);
+      var i : nat[W];
       [ DOSTART -> i := 0; R!0 [] ~DOSTART -> skip ];
       *[ var x : bits[W];
          L?x;
@@ -2701,10 +2701,10 @@ multiple modules can implement the same interface.
 \begin{lstlisting}
 (* Shared types and functions.
    The Collatz sequence is defined over natural numbers;
-   nat(W) is the correct type, not bits[W]. *)
+   nat[W] is the correct type, not bits[W]. *)
 interface CollatzCommon;
-  const W : nat = 61;
-  type pair = record ( num, length : nat(W); );
+  const W = 61;
+  type pair = record ( num, length : nat[W]; );
   function odd(n : -nat)  : bool = ( odd = ((n & 1) # 0) );
   function even(n : -nat) : bool = ( even = ~odd(n) );
 end CollatzCommon.

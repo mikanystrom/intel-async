@@ -555,15 +555,15 @@ end Ring.
 
 \begin{lstlisting}
 generic interface Merge(N : nat, W : nat);
-  type T <: process (L : array [0..N-1] of -nat(W);
-                     R : +nat(W));
+  type T <: process (L : array [0..N-1] of -nat[W];
+                     R : +nat[W]);
 end Merge.
 
 generic module Merge2(W : nat) exports Merge(2, W);
   reveal T = process
     chp {
-      *[ [ #L[0] -> var a : nat(W); L[0]?a; R!a
-         : #L[1] -> var b : nat(W); L[1]?b; R!b
+      *[ [ #L[0] -> var a : nat[W]; L[0]?a; R!a
+         : #L[1] -> var b : nat[W]; L[1]?b; R!b
          ]
        ]
     }
@@ -585,7 +585,7 @@ generic module MergeTree(N : nat, W : nat) exports Merge(N, W);
   [ N > 2 ->
       reveal T = process
         subcells {
-          var X : array [0..(N+1)/2-1] of channel(nat(W));
+          var X : array [0..(N+1)/2-1] of channel(nat[W]);
           <i : N/2 :
             var m[i] : Merge2.T(W)({L[2*i], L[2*i+1]}, X[i]);
           >
@@ -766,7 +766,7 @@ end AndGateBeh.
 
 (* Gate-level implementation *)
 module AndGatePRS exports AndGate;
-  reveal T := process
+  reveal T = process
     prs {
       A & B -> Y+
       ~A | ~B -> Y-
