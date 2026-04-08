@@ -1,0 +1,93 @@
+(* Integration: two-stage MIPS pipeline — Fetch and Decode *)
+(* Exercises: record types, qualified access, subcells composition, *)
+(* multiple interfaces, constants, field access with :: *)
+
+interface MIPSTypes;
+  const W = 32;
+  const NREGS = 32;
+  type instr = record (
+    opcode : bits[6];
+    rs     : bits[5];
+    rt     : bits[5];
+    rd     : bits[5];
+    shamt  : bits[5];
+    funct  : bits[6]
+  );
+  type regaddr = nat[0..NREGS-1];
+  type word = bits[32];
+end MIPSTypes.
+
+generic interface Fetch(W : nat);
+  import MIPSTypes;
+  type T <: process (
+    PC    : +MIPSTypes.word;
+    IMem  : -MIPSTypes.instr;
+    Instr : +MIPSTypes.instr
+  );
+end Fetch.
+
+generic module Fetch(W : nat);
+  import MIPSTypes;
+  reveal T = process
+    chp {
+      var pc : MIPSTypes.word = 0;
+      *[ PC!pc;
+         var i : MIPSTypes.instr;
+         IMem?i;
+         Instr!i;
+         pc := pc + W
+       ]
+    }
+  end;
+begin
+end Fetch.
+
+generic interface Decode(W : nat);
+  import MIPSTypes;
+  type T <: process (
+    Instr  : -MIPSTypes.instr;
+    RsAddr : +MIPSTypes.regaddr;
+    RtAddr : +MIPSTypes.regaddr;
+    Opcode : +bits[6]
+  );
+end Decode.
+
+generic module Decode(W : nat);
+  import MIPSTypes;
+  reveal T = process
+    chp {
+      *[ var i : MIPSTypes.instr;
+         Instr?i;
+         Opcode!i::opcode;
+         RsAddr!i::rs;
+         RtAddr!i::rt
+       ]
+    }
+  end;
+begin
+end Decode.
+
+interface FetchDecode;
+  import MIPSTypes;
+  type T <: process (
+    PC     : +MIPSTypes.word;
+    IMem   : -MIPSTypes.instr;
+    RsAddr : +MIPSTypes.regaddr;
+    RtAddr : +MIPSTypes.regaddr;
+    Opcode : +bits[6]
+  );
+end FetchDecode.
+
+module FetchDecode;
+  import Fetch;
+  import Decode;
+  import MIPSTypes;
+  reveal T = process
+    subcells {
+      var ibus : channel(MIPSTypes.instr);
+      var f : Fetch.T(4)(PC, IMem, ibus);
+      var d : Decode.T(4)(ibus, RsAddr, RtAddr, Opcode);
+    }
+  end;
+begin
+end FetchDecode.

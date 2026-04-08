@@ -1,0 +1,81 @@
+(* Integration: network-interface fragment with branded types *)
+(* Exercises: branded types, generic FIFO with : interface parameter, *)
+(* record type, assume/guarantee, multiple generic instantiations, *)
+(* subcells composition with heterogeneous FIFOs *)
+
+interface TxAddr;
+  type T = branded nat[16];
+end TxAddr.
+
+interface RxAddr;
+  type T = branded nat[16];
+end RxAddr.
+
+interface TxPkt;
+  import TxAddr;
+  type T = record (
+    dst  : TxAddr.T;
+    len  : nat[0..1500];
+    data : bits[64]
+  );
+end TxPkt.
+
+interface RxPkt;
+  import RxAddr;
+  type T = record (
+    src  : RxAddr.T;
+    len  : nat[0..1500];
+    data : bits[64]
+  );
+end RxPkt.
+
+generic interface NFIFO(Depth : nat, Elem : interface);
+  type T <: process (Enq : -Elem.T; Deq : +Elem.T);
+end NFIFO.
+
+generic module NFIFO(Depth : nat, Elem : interface);
+  reveal T = process
+    chp {
+      var buf : array [0..Depth-1] of Elem.T;
+      var head : nat[0..Depth-1] = 0;
+      var tail : nat[0..Depth-1] = 0;
+      var count : nat[0..Depth] = 0;
+      *[ [ count < Depth -> Enq?buf[tail];
+                            tail := (tail + 1) mod Depth;
+                            count := count + 1
+         : count > 0     -> Deq!buf[head];
+                            head := (head + 1) mod Depth;
+                            count := count - 1
+         ]
+       ]
+    }
+  end;
+begin
+end NFIFO.
+
+interface NICFront;
+  import TxPkt;
+  import RxPkt;
+  type T <: process (
+    TxIn  : -TxPkt.T;
+    TxOut : +TxPkt.T;
+    RxIn  : -RxPkt.T;
+    RxOut : +RxPkt.T
+  );
+  assume valid_tx : "TxIn packets have len in [1..1500]";
+  assume valid_rx : "RxIn packets have len in [1..1500]";
+  guarantee fifo_order : "packets dequeue in enqueue order";
+end NICFront.
+
+module NICFront;
+  import NFIFO;
+  import TxPkt;
+  import RxPkt;
+  reveal T = process
+    subcells {
+      var txq : NFIFO.T(16, TxPkt)(TxIn, TxOut);
+      var rxq : NFIFO.T(16, RxPkt)(RxIn, RxOut);
+    }
+  end;
+begin
+end NICFront.
