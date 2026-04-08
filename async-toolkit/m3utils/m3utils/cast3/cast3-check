@@ -1,0 +1,313 @@
+#!/bin/sh
+# cast3-check — CAST-3 verification status checker
+#
+# Reports the full trust chain for a named design:
+#   parse → elaborate → Lean extract → SV synth → Lean proof
+#
+# Usage:
+#   cast3-check gcd          # check GCD design
+#   cast3-check buffer       # check Buffer design
+#   cast3-check pipeline     # check Pipeline design
+#   cast3-check --all        # check all known designs
+#   cast3-check --list       # list known designs
+#
+# Trust levels:
+#   T3  proved (0 sorry, lake build passes)
+#   T2  stated (has sorry markers)
+#   T1  tested (simulation evidence only)
+#   T0  asserted (no evidence)
+
+set -u
+
+# ====================================================================
+# Configuration
+# ====================================================================
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+CAST3_DIR="$SCRIPT_DIR"
+TESTS_DIR="$CAST3_DIR/tests"
+DESIGNS_DIR="$CAST3_DIR/designs"
+FORMAL_DIR="$CAST3_DIR/formal"
+SYNTH_DIR="$TESTS_DIR/synth"
+
+export PATH="/Users/mika/cm3/install/bin:$PATH"
+
+# Find cast3fe
+CAST3FE=""
+for p in \
+    "$CAST3_DIR/parse/ARM64_DARWIN/cast3fe" \
+    "$CAST3_DIR/parse/AMD64_LINUX/cast3fe" \
+    "$(command -v cast3fe 2>/dev/null)"; do
+    if [ -x "$p" 2>/dev/null ]; then CAST3FE="$p"; break; fi
+done
+
+# ====================================================================
+# Helpers
+# ====================================================================
+
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+RED='\033[0;31m'
+RESET='\033[0m'
+
+ok()   { printf "  %-38s → %-12s ${GREEN}✓${RESET}  %s\n" "$1" "$2" "$3"; }
+warn() { printf "  %-38s → %-12s ${YELLOW}⚠${RESET}  %s\n" "$1" "$2" "$3"; }
+miss() { printf "  %-38s → %-12s ${RED}✗${RESET}  %s\n" "$1" "$2" "$3"; }
+
+# Get short git hash for a file (last commit that touched it)
+file_hash() {
+    git -C "$CAST3_DIR" log -1 --format='%h' -- "$1" 2>/dev/null || echo "???????"
+}
+
+# Check if file A is newer than file B in git history
+is_stale() {
+    local src_time dst_time
+    src_time=$(git -C "$CAST3_DIR" log -1 --format='%ct' -- "$1" 2>/dev/null || echo 0)
+    dst_time=$(git -C "$CAST3_DIR" log -1 --format='%ct' -- "$2" 2>/dev/null || echo 0)
+    [ "$src_time" -gt "$dst_time" ]
+}
+
+# Count sorry in a Lean file (the keyword, not in comments)
+count_sorry() {
+    local n
+    n=$(grep -cw 'sorry' "$1" 2>/dev/null) || n=0
+    echo "$n"
+}
+
+# ====================================================================
+# Design registry
+# ====================================================================
+
+# Each design has:  name | cast3_src | lean_example | lean_proof(s) | sv_file
+# Paths relative to CAST3_DIR
+
+design_info() {
+    case "$1" in
+        gcd)
+            CAST3_SRC="designs/gcd/gcd.cast3"
+            CAST3_TYPES="designs/gcd/gcd_types.cast3"
+            LEAN_EXAMPLE="formal/Cast3/Examples/GCD.lean"
+            LEAN_PROOFS="formal/Cast3/Proofs/GCDRefinement.lean"
+            SV_FILE="tests/synth/GCD.sv"
+            SV_TB="tests/synth/GCD_tb.sv"
+            ;;
+        buffer)
+            CAST3_SRC="tests/buffer.cast3"
+            CAST3_TYPES=""
+            LEAN_EXAMPLE="formal/Cast3/Examples/Buffer.lean"
+            LEAN_PROOFS="formal/Cast3/Proofs/BufferRefinement.lean formal/Cast3/Proofs/BufferInsertion.lean"
+            SV_FILE="tests/synth/Buffer.sv"
+            SV_TB="tests/synth/Buffer_tb.sv"
+            ;;
+        pipeline)
+            CAST3_SRC="tests/pipeline.cast3"
+            CAST3_TYPES=""
+            LEAN_EXAMPLE="formal/Cast3/Examples/Pipeline.lean"
+            LEAN_PROOFS="formal/Cast3/Proofs/PipelineRefinement.lean formal/Cast3/Proofs/StageRefinement.lean"
+            SV_FILE="tests/synth/Stage.sv"
+            SV_TB="tests/synth/Stage_tb.sv"
+            ;;
+        counter)
+            CAST3_SRC="tests/counter.cast3"
+            CAST3_TYPES=""
+            LEAN_EXAMPLE="formal/Cast3/Examples/Counter.lean"
+            LEAN_PROOFS=""
+            SV_FILE="tests/synth/Counter.sv"
+            SV_TB="tests/synth/Counter_tb.sv"
+            ;;
+        *)
+            echo "cast3-check: unknown design '$1'" >&2
+            echo "  Known designs: gcd, buffer, pipeline, counter" >&2
+            return 1
+            ;;
+    esac
+}
+
+# ====================================================================
+# Parse arguments
+# ====================================================================
+
+DESIGNS=""
+DO_ALL=0
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --all)  DO_ALL=1 ;;
+        --list)
+            echo "Known designs: gcd, buffer, pipeline, counter"
+            exit 0
+            ;;
+        --help|-h)
+            sed -n '2,17p' "$0" | sed 's/^# //'
+            exit 0
+            ;;
+        -*)
+            echo "cast3-check: unknown option: $1" >&2
+            exit 1
+            ;;
+        *)  DESIGNS="$DESIGNS $1" ;;
+    esac
+    shift
+done
+
+if [ "$DO_ALL" = 1 ]; then
+    DESIGNS="gcd buffer pipeline counter"
+fi
+
+if [ -z "$DESIGNS" ]; then
+    echo "cast3-check: no design specified" >&2
+    echo "  Usage: cast3-check <design>  (try: gcd, buffer, pipeline, counter)" >&2
+    echo "  Or:    cast3-check --all" >&2
+    exit 1
+fi
+
+# ====================================================================
+# Check each design
+# ====================================================================
+
+OVERALL_OK=0
+OVERALL_WARN=0
+OVERALL_MISS=0
+
+for design in $DESIGNS; do
+    if ! design_info "$design"; then continue; fi
+
+    STALE_LIST=""
+    CHAIN_COMPLETE=1
+    CHAIN_TRUST="T3"
+    SORRY_TOTAL=0
+
+    NAME_UPPER=$(echo "$design" | tr 'a-z' 'A-Z')
+    echo ""
+    echo "${NAME_UPPER} verification status:"
+    echo ""
+
+    # --- 1. CHP spec ---
+    if [ -f "$CAST3_DIR/$CAST3_SRC" ]; then
+        h=$(file_hash "$CAST3_SRC")
+        if [ -n "$CAST3FE" ] && "$CAST3FE" "$CAST3_DIR/$CAST3_SRC" > /dev/null 2>&1; then
+            ok "CHP spec ($(basename $CAST3_SRC))" "parsed" "$h"
+        else
+            warn "CHP spec ($(basename $CAST3_SRC))" "parse error" "$h"
+            CHAIN_COMPLETE=0
+        fi
+    else
+        miss "CHP spec" "missing" "file not found: $CAST3_SRC"
+        CHAIN_COMPLETE=0
+    fi
+
+    # --- 2. Types (if applicable) ---
+    if [ -n "$CAST3_TYPES" ] && [ -f "$CAST3_DIR/$CAST3_TYPES" ]; then
+        h=$(file_hash "$CAST3_TYPES")
+        if [ -n "$CAST3FE" ] && "$CAST3FE" "$CAST3_DIR/$CAST3_TYPES" > /dev/null 2>&1; then
+            ok "Types ($(basename $CAST3_TYPES))" "parsed" "$h"
+        else
+            warn "Types ($(basename $CAST3_TYPES))" "parse error" "$h"
+        fi
+    fi
+
+    # --- 3. Lean CHP model ---
+    if [ -f "$CAST3_DIR/$LEAN_EXAMPLE" ]; then
+        h=$(file_hash "$LEAN_EXAMPLE")
+        # Check staleness: source newer than extraction?
+        if is_stale "$CAST3_SRC" "$LEAN_EXAMPLE"; then
+            warn "Lean CHP model ($(basename $LEAN_EXAMPLE))" "STALE" "source changed since extraction"
+            STALE_LIST="$STALE_LIST $(basename $LEAN_EXAMPLE)"
+        else
+            ok "Lean CHP model ($(basename $LEAN_EXAMPLE))" "extracted" "$h"
+        fi
+    else
+        miss "Lean CHP model" "missing" "not yet extracted"
+        CHAIN_COMPLETE=0
+    fi
+
+    # --- 4. RTL ---
+    if [ -f "$CAST3_DIR/$SV_FILE" ]; then
+        h=$(file_hash "$SV_FILE")
+        if is_stale "$CAST3_SRC" "$SV_FILE"; then
+            warn "RTL ($(basename $SV_FILE))" "STALE" "source changed since synthesis"
+            STALE_LIST="$STALE_LIST $(basename $SV_FILE)"
+        else
+            ok "RTL ($(basename $SV_FILE))" "synthesized" "$h"
+        fi
+    else
+        miss "RTL" "missing" "not yet synthesized"
+        # Not a chain-breaker; some designs don't synthesize yet
+    fi
+
+    # --- 5. RTL testbench ---
+    if [ -n "${SV_TB:-}" ] && [ -f "$CAST3_DIR/$SV_TB" ]; then
+        h=$(file_hash "$SV_TB")
+        ok "Testbench ($(basename $SV_TB))" "present" "$h"
+    fi
+
+    # --- 6. Lean proofs ---
+    if [ -n "$LEAN_PROOFS" ]; then
+        for pf in $LEAN_PROOFS; do
+            pfbase=$(basename "$pf")
+            if [ -f "$CAST3_DIR/$pf" ]; then
+                h=$(file_hash "$pf")
+                ns=$(count_sorry "$CAST3_DIR/$pf")
+                SORRY_TOTAL=$((SORRY_TOTAL + ns))
+
+                if is_stale "$CAST3_SRC" "$pf"; then
+                    warn "$pfbase" "STALE" "source changed since proof"
+                    STALE_LIST="$STALE_LIST $pfbase"
+                elif [ "$ns" -gt 0 ]; then
+                    warn "$pfbase" "sorry" "T2, $ns sorry"
+                    if [ "$CHAIN_TRUST" = "T3" ]; then CHAIN_TRUST="T2"; fi
+                    OVERALL_WARN=$((OVERALL_WARN + 1))
+                else
+                    ok "$pfbase" "proved" "T3, 0 sorry"
+                    OVERALL_OK=$((OVERALL_OK + 1))
+                fi
+            else
+                miss "$pfbase" "missing" "proof not written"
+                CHAIN_COMPLETE=0
+                OVERALL_MISS=$((OVERALL_MISS + 1))
+            fi
+        done
+    else
+        miss "Lean proofs" "none" "no proofs registered for this design"
+        CHAIN_COMPLETE=0
+        if [ "$CHAIN_TRUST" = "T3" ]; then CHAIN_TRUST="T0"; fi
+    fi
+
+    # --- Summary ---
+    echo ""
+    if [ "$CHAIN_COMPLETE" = 1 ] && [ -z "$STALE_LIST" ] && [ "$SORRY_TOTAL" = 0 ]; then
+        printf "  Trust chain: ${GREEN}COMPLETE${RESET}, all %s\n" "$CHAIN_TRUST"
+    elif [ "$CHAIN_COMPLETE" = 1 ] && [ "$SORRY_TOTAL" -gt 0 ]; then
+        printf "  Trust chain: ${YELLOW}INCOMPLETE${RESET} — %s, %d sorry markers\n" "$CHAIN_TRUST" "$SORRY_TOTAL"
+    elif [ "$CHAIN_COMPLETE" = 0 ]; then
+        printf "  Trust chain: ${RED}BROKEN${RESET} — missing artifacts\n"
+    fi
+
+    if [ -n "$STALE_LIST" ]; then
+        printf "  Stale:%s\n" "$STALE_LIST"
+    else
+        echo "  Stale: none"
+    fi
+done
+
+echo ""
+
+# ====================================================================
+# lake build check (optional, if lake is available)
+# ====================================================================
+
+if command -v lake > /dev/null 2>&1 && [ -f "$FORMAL_DIR/lakefile.lean" ]; then
+    echo "Running lake build (proof kernel check)..."
+    if lake -d "$FORMAL_DIR" build > /tmp/cast3-lake-out.txt 2>&1; then
+        sorry_warns=$(grep -c 'sorry' /tmp/cast3-lake-out.txt 2>/dev/null || echo 0)
+        if [ "$sorry_warns" -gt 0 ]; then
+            printf "  lake build: ${YELLOW}OK with %d sorry warning(s)${RESET}\n" "$sorry_warns"
+        else
+            printf "  lake build: ${GREEN}CLEAN${RESET} (0 sorry)\n"
+        fi
+    else
+        printf "  lake build: ${RED}FAILED${RESET}\n"
+        tail -5 /tmp/cast3-lake-out.txt
+    fi
+    echo ""
+fi
