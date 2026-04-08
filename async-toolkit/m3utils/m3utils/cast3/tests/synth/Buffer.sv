@@ -10,7 +10,7 @@ module Buffer (
   output logic        L_ready,
   output logic        R_valid,
   output logic [7:0] R_data,
-  input  wire         R_ready,
+  input  wire         R_ready
 );
 
 // States

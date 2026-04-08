@@ -7,7 +7,7 @@ module Counter (
   input  wire rst_n,
   output logic        Count_valid,
   output logic [6:0] Count_data,
-  input  wire         Count_ready,
+  input  wire         Count_ready
 );
 
 // States

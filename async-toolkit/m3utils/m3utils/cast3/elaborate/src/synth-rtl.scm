@@ -498,30 +498,34 @@
 ;; ===================================================================
 
 (define (emit-sv-port-decls ports)
-  (let loop ((ps ports) (acc ""))
-    (if (null? ps) acc
-        (let* ((p (car ps))
-               (name (cadr p))
-               (dir (caddr p))
-               (ty (cadddr p))
-               (w (type-width ty))
-               (data-type (sv-type-for-width w))
-               (sn (sv-ident name)))
-          (let ((wire-type (sv-wire-type-for-width w)))
-            (loop (cdr ps)
-                  (string-append acc
-                   (case dir
-                     ((-) ;; input port: valid/data in, ready out
-                      (string-append
-                       "  input  wire         " sn "_valid," NL
-                       "  input  wire " wire-type " " sn "_data," NL
-                       "  output logic        " sn "_ready," NL))
-                     ((+) ;; output port: valid/data out, ready in
-                      (string-append
-                       "  output logic        " sn "_valid," NL
-                       "  output " data-type " " sn "_data," NL
-                       "  input  wire         " sn "_ready," NL))
-                     (else "")))))))))
+  ;; Collect all port lines, then join with ",\n" (no trailing comma)
+  (let ((lines '()))
+    (for-each
+     (lambda (p)
+       (let* ((name (cadr p))
+              (dir (caddr p))
+              (ty (cadddr p))
+              (w (type-width ty))
+              (data-type (sv-type-for-width w))
+              (wire-type (sv-wire-type-for-width w))
+              (sn (sv-ident name)))
+         (case dir
+           ((-) (set! lines (append lines
+                  (list (string-append "  input  wire         " sn "_valid")
+                        (string-append "  input  wire " wire-type " " sn "_data")
+                        (string-append "  output logic        " sn "_ready")))))
+           ((+) (set! lines (append lines
+                  (list (string-append "  output logic        " sn "_valid")
+                        (string-append "  output " data-type " " sn "_data")
+                        (string-append "  input  wire         " sn "_ready"))))))))
+     ports)
+    (if (null? lines) ""
+        (let loop ((ls lines) (first? #t) (acc ""))
+          (if (null? ls) (string-append acc NL)
+              (loop (cdr ls) #f
+                    (string-append acc
+                                   (if first? "" (string-append "," NL))
+                                   (car ls))))))))
 
 ;; For input wire declarations (no 'logic' keyword)
 (define (sv-wire-type-for-width w)
