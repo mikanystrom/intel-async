@@ -103,6 +103,14 @@ PROCEDURE PrsJoin(prev, tok : TEXT) : TEXT =
         lastch = '_') THEN
       RETURN prev & tok
     END;
+    (* newline after rule-ending +/- when next token starts new rule *)
+    IF (lastch = '+' OR lastch = '-') AND
+       Text.Length(tok) > 0 AND
+       ((Text.GetChar(tok, 0) >= 'A' AND Text.GetChar(tok, 0) <= 'Z') OR
+        (Text.GetChar(tok, 0) >= 'a' AND Text.GetChar(tok, 0) <= 'z') OR
+        Text.GetChar(tok, 0) = '~') THEN
+      RETURN prev & "\\n" & tok
+    END;
     RETURN prev & " " & tok
   END PrsJoin;
 
@@ -180,10 +188,10 @@ decl: { val : TEXT; }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
   assume      {
     (* $1=T_IDENT, $2=T_STRING_LIT *)
-    $$.val := "    (assume " & Q($1) & " " & StripQuotes($2) & ")"
+    $$.val := "    (assume " & Q($1) & " " & $2 & ")"
   }
   guarantee   {
-    $$.val := "    (guarantee " & Q($1) & " " & StripQuotes($2) & ")"
+    $$.val := "    (guarantee " & Q($1) & " " & $2 & ")"
   }
   ext_func    {
     (* $1=T_IDENT, $2=formal_list, $3=type_expr *)
@@ -277,7 +285,11 @@ type_expr: { val : TEXT; }
   bits       { $$.val := "(bits-type " & $1 & ")" }
   sbits      { $$.val := "(sbits-type " & $1 & ")" }
   bool       { $$.val := "(bool-type)" }
-  process    { $$.val := "(process-type\n        " & $1 & ")" }
+  process    {
+    IF Text.Empty($1) THEN $$.val := "(process-type)"
+    ELSE $$.val := "(process-type\n        " & $1 & ")"
+    END
+  }
   record     { $$.val := "(record-type\n        " & $1 & ")" }
   channel    { $$.val := "(channel-type " & $1 & ")" }
   enum       { $$.val := "(enum-type " & $1 & ")" }
@@ -492,7 +504,11 @@ primary_expr: { val : TEXT; }
   qual_call  { $$.val := "(call-qualified " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   probe      { $$.val := "(probe " & $1 & ")" }
   paren      { $$.val := $1 }
-  anon_array { $$.val := "(anon-array " & $1 & ")" }
+  anon_array {
+    IF Text.Empty($1) THEN $$.val := "(anon-array)"
+    ELSE $$.val := "(anon-array " & $1 & ")"
+    END
+  }
   ord        { $$.val := "(ord " & $1 & ")" }
   val        { $$.val := "(val " & $1 & " " & $2 & ")" }
   rep        { $$.val := "(rep " & $1 & " " & $2 & ")" }

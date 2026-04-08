@@ -171,7 +171,7 @@ enum_binding_list:
   cons                     enum_binding_list ',' enum_binding
 
 enum_binding:
-  x                        T_IDENT '=' expr
+  x                        T_IDENT '=' T_INTEGER
 
 chp_body:
   empty
