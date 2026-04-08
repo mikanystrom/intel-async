@@ -1,12 +1,10 @@
 (cast3-file
   (generic-interface "Stage" (params (param-nat "W") (param-nat "K"))
-    (type-opaque "T"
-      (process-type
+    (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W")))
         (port "R" + (bits-type (ident "W"))))))
   (generic-interface "TwoStage" (params (param-nat "W"))
-    (type-opaque "T"
-      (process-type
+    (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W")))
         (port "R" + (bits-type (ident "W"))))))
   (generic-module "TwoStage" (params (param-nat "W")) (exports "TwoStage")

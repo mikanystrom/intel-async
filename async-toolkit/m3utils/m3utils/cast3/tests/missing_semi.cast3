@@ -1,0 +1,5 @@
+(* ERROR: declaration without semicolon *)
+interface BadSyntax;
+  type T <: process (L : -nat[8]; R : +nat[8])
+  const W = 8;
+end BadSyntax.

@@ -1,0 +1,4 @@
+(* ERROR: port with invalid direction annotation *)
+interface BadDir;
+  type T <: process (L : *nat[8]);
+end BadDir.

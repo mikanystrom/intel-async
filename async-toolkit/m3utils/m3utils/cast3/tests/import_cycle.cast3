@@ -1,0 +1,10 @@
+(* ERROR: two interfaces importing each other *)
+interface CycleA;
+  import CycleB;
+  type T = CycleB.T;
+end CycleA.
+
+interface CycleB;
+  import CycleA;
+  type T = CycleA.T;
+end CycleB.

@@ -1,0 +1,10 @@
+(* ERROR: nat[0..99] assigned value 100 *)
+module Overflow;
+  reveal T = process
+    chp {
+      var n : nat[0..99] = 100;
+      skip
+    }
+  end;
+begin
+end Overflow.
