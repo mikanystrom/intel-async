@@ -178,6 +178,70 @@ The crypto work demonstrates:
 - Multi-stage pipelining with elastic channels
 - Commercially relevant proved-correct hardware
 
+## Part C-extra-2: IEEE 754 floating-point converter (3-4 weeks)
+
+The ultimate showcase for the generics system. A fully
+parameterized floating-point format converter, proved correct
+against the IEEE 754 standard, for ALL source and destination
+precision combinations.
+
+### Cx5. FP type library (2-3 days)
+The generic interface fp(mbits, ebits) already exists in the
+examples. Extend it with IEEE 754 specifics:
+- Bias, emax, emin computed from ebits
+- Special values: +Inf, -Inf, NaN, +0, -0, denormals
+- Rounding modes: roundTiesToEven, roundTowardPositive, etc.
+- Classification function (normal, denormal, zero, inf, nan)
+
+### Cx6. Reference converter (3-5 days)
+Write the reference implementation in CHP-3:
+- Generic: FPConvert(Src : interface, Dst : interface)
+- Unpack source to (sign, exponent, mantissa) triple
+- Compute exact result in unbounded int arithmetic
+- Round to destination precision (per rounding mode)
+- Handle overflow → ±Inf, underflow → zero/denormal
+- Handle NaN propagation
+- Pack result
+
+This is the SPEC — it uses unbounded int for intermediate
+computation, so there are no overflow issues in the spec
+itself. The spec IS the IEEE 754 rule.
+
+### Cx7. Optimized converter (3-5 days)
+Write the implementation in CHP-3:
+- Same interface, same behavior, but uses bits[W] for
+  intermediate computation
+- Multi-cycle: unpack (1 cycle), shift (1 cycle), round (1 cycle),
+  pack (1 cycle)
+- Use extends/replace for optimization levels
+
+### Cx8. IEEE 754 in Lean (5-7 days)
+Express the IEEE 754 rounding rules in Lean:
+- Exact real-number value of an FP representation
+- Rounding function: real → FP representation
+- Overflow/underflow rules
+- NaN propagation rules
+- These become the specification that the proof targets
+
+### Cx9. Parametric proof (5-7 days)
+Prove:
+- For all Src precision (mbits_s, ebits_s)
+- For all Dst precision (mbits_d, ebits_d)
+- For all rounding modes
+- For all input values
+- The converter produces the correct IEEE 754 result
+
+This is one theorem covering half→single, single→double,
+double→half, bfloat16→single, and any custom precision
+combination. It demonstrates the full power of the M3-style
+generic parameterization: one proof, all instantiations.
+
+### Cx10. Synthesize and verify (3-5 days)
+- Synthesize the optimized converter (dehandshaked)
+- Extract SV to Lean
+- Prove RTL refines CHP
+- Simulate in Verilator against a reference model
+
 ## Part D: Selection, Probes, and Parallel Composition (2-3 weeks)
 
 ### D1. Selection synthesis (3-5 days)
