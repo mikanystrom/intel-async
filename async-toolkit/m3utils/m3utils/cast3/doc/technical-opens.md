@@ -200,6 +200,14 @@ Either modify cspc's loaddata! to accept the new format, or
 write an adapter that translates cast3 elaborator output to
 the old (procname (csp FUNCS STRUCTS ...) (cellinfo ...)) format.
 
+**Study complete.** Agent A analyzed 51 files (cspc-port-study.md).
+Verdict: adapter + targeted modifications, not a fork. 7-8 weeks
+sequential, 4-5 weeks with 2 agents. convert.scm is the bottleneck.
+Verification passes (LTS, BDD, MDD) deferred — Lean replaces them.
+
+**Status: TRIAGED.** Not on the critical path for proofs or
+synthesis. Start when simulation becomes blocking.
+
 **Phase 2: Language-delta passes.**
 Modify the passes that are affected by CHP-3 vs Fulcrum CSP:
 - Assignment operator (:= vs =)
