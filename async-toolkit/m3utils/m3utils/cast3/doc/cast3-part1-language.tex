@@ -1,0 +1,2820 @@
+\chapter{Premise}
+%======================================================================
+
+\section{Motivation}
+
+The Martin, Lines, and Manohar schools of CHP-based design have
+focused, to this day, on asynchronous circuits: quasi-delay-insensitive
+(QDI) logic, bundled-data pipelines, and related delay-insensitive
+styles.  The goal of the present project is different.
+\textbf{Asynchronous implementation is welcome but not the point.}
+The point is to use CHP's formal properties --- compositionality,
+refinement, machine-checkable equivalence --- as the basis for a
+design methodology that also targets \emph{conventional synchronous
+hardware}: single-rail RTL, both edge-triggered and multiphase
+latch-based.  The target is systems, not circuits.
+
+The argument is as follows.  CHP decomposes a system into processes
+that communicate through channels.  Each process has a
+specification (what it promises) and an implementation (how it
+delivers).  The refinement relation between the two is
+mathematically precise and mechanically checkable.  If the
+decomposition is carried out correctly --- each step justified by
+a machine-checked proof --- then the resulting implementation is
+correct by construction.  The implementation medium is
+irrelevant to this argument: whether the processes are realized
+as QDI gates, bundled-data pipelines, edge-triggered flip-flop
+RTL, or multiphase latch circuits, the refinement chain holds.
+
+The consequence is that design verification (DV) as currently
+practiced --- a separate team writing testbenches, assertions,
+coverage models, and constrained-random stimulus, chasing bugs
+that the design team introduced and that the specification team
+failed to prevent --- becomes unnecessary.  \textbf{The goal of
+this project is to eliminate DV as a profession}, not by ignoring
+correctness but by building it into the design process so
+thoroughly that a separate verification step has nothing left to
+find.  The proof IS the verification.  The contract database
+(CDB-3) records the evidence chain; the Lean kernel confirms it;
+the external verifier runs \texttt{lake build} and sees zero
+\texttt{sorry}.
+
+This is a more ambitious goal than any of the existing CHP-based
+flows --- Martin's, Manohar's, or the original Fulcrum flow ---
+have attempted.  Those flows use CHP because it is natural for
+asynchronous circuits.  We use CHP because its formal properties
+enable mechanized verification of \emph{any} digital design,
+synchronous or asynchronous, and because mechanized verification
+is the only known path to eliminating the DV bottleneck.
+
+\section{The three components}
+\label{sec:overview}
+
+The project consists of three co-designed components.
+
+\paragraph{CAST-3} is the \emph{structural language}.  It
+describes the static architecture of a hardware design: which
+processes exist, what interfaces they export, how they are
+composed via channels, and how they are parameterized.  CAST-3
+borrows its module system from Modula-3~\cite{m3report,
+cardelli89}: interfaces declare types, constants, functions, and
+ports; processes implement interfaces; generics parameterize
+both; imports are qualified by default.  The name ``CAST-3''
+marks the third generation of the Caltech Asynchronous Synthesis
+Tools language (after the original Caltech CAST and the
+Fulcrum/Intel CAST-2).  CAST-3 is described in \S\S\ref{sec:modules}--\ref{sec:hardware} of this document; a
+separate design document will provide the full language
+definition.
+
+\paragraph{CHP-3} is the \emph{behavioral language}.  It
+describes what each process does: communication via channels
+(send, receive, probe), sequential and parallel composition,
+selection, repetition, and local computation.  CHP-3 is the
+third generation of the Communicating Hardware Processes language
+derived from Hoare's CSP~\cite{hoare78} and adapted by
+Martin~\cite{martin90} for hardware synthesis.  CHP-3 extends
+Fulcrum CSP with a corrected integer type system (\texttt{int}
+for signed, \texttt{nat} for unsigned, \texttt{bits} for ring
+arithmetic), typed channels (channels carry data types, not wire
+counts), ghost variables and assertions for specification, and
+an external-function interface to Modula-3.  CHP-3 appears
+inside \texttt{chp} blocks in CAST-3 source files.  The CHP-3
+design is described in \S\ref{sec:types} and \S\ref{sec:spec}
+of this document; a separate design document will provide the
+full language definition.
+
+\paragraph{CDB-3} is the \emph{contract database}.  It tracks
+every relationship between design artifacts that the languages
+do not enforce: refinement claims, decomposition hierarchies,
+cross-module dependencies, trust levels, evidence (Lean proofs,
+simulation results, engineer assertions), and the transformation
+DAG that records how each design artifact was derived from its
+predecessors.  The database distinguishes three trust levels:
+\texttt{assumed} (asserted without evidence), \texttt{checked}
+(tested or inspected), and \texttt{verified} (confirmed by a
+proof kernel --- in practice, by a Lean~4 proof that compiles
+with no \texttt{sorry} markers).  CDB-3 is an evolution of the
+contract database developed for the sky2 NIC verification
+project.  The database schema and its relationship to the
+language are described in \S\ref{sec:not} and
+\S\ref{sec:contract} of this document.  The existing schema
+definition, migration history, and user manual are in
+\texttt{sky2-git/contract\_db/}.
+
+\bigskip
+
+The three components divide responsibilities cleanly: CAST-3
+names things; CHP-3 describes behavior; CDB-3 tracks
+relationships and evidence.  The bridge between CAST-3/CHP-3 and
+the proof infrastructure is an extraction step that reads CHP-3
+program text and emits Lean~4 terms for the proof engineer (or
+agent) to work with.  The bridge between the languages and the
+database is a defined interface contract (\S\ref{sec:contract})
+specifying what the language tools emit and what the database
+provides in return.
+
+\section{AI agents as implementors}
+
+The language design must account for the fact that most of the
+implementation work --- and possibly all of the actual coding ---
+will be done by AI agents, not by humans.  The human's role is that of the ultimate design specifier,
+customer, and design advisor: he decides what to build, writes
+or approves the specification, and makes the judgment calls that
+require taste, experience, or domain knowledge.  The agent's
+role is everything else: writing the CHP-3 code, writing the
+Lean proofs, populating the CDB-3, maintaining consistency
+across all three, and iterating until the human is satisfied.
+
+This has concrete implications for the language:
+
+\begin{itemize}
+\item \textbf{Unambiguous syntax.}  An AI agent should never
+      have to guess what a construct means.  The WYSIWYG
+      principle (what you see in the interface is what you get)
+      serves agents as well as humans: an agent reading an
+      interface can determine exactly what is exported without
+      chasing through inheritance chains or implicit splicing.
+
+\item \textbf{Explicit over implicit.}  Qualified imports,
+      explicit type coercions (\texttt{rep}/\texttt{abstract}),
+      explicit ghost annotations, explicit assume-guarantee
+      contracts --- all of these help an agent understand the
+      code it is working with and produce code that a human
+      can review without surprises.
+
+\item \textbf{Machine-checkable invariants.}  Every property
+      that the language or the database expresses should be
+      checkable by a tool (the elaborator, the simulator, or
+      the Lean kernel).  An agent that produces code with a
+      violated invariant gets immediate feedback; it does not
+      have to wait for a human to notice.
+
+\item \textbf{Stable identifiers.}  The database tracks
+      relationships by identifier.  An agent that renames a
+      process or changes an interface must update the database
+      consistently.  The language should make identifiers stable
+      and predictable (no auto-generated names where explicit
+      names are possible).
+
+\item \textbf{Compositional structure.}  An agent working on
+      one process should not need to understand the entire design.
+      The interface/process split, the qualified-import discipline,
+      and the assume-guarantee contracts together ensure that each
+      process can be written, verified, and maintained in isolation,
+      with its obligations to the rest of the design stated
+      explicitly.
+\end{itemize}
+
+None of these properties is harmful to a human designer.  A
+language that is clear, explicit, and machine-checkable is also
+easy for a human to read and review.  But the design is
+\emph{motivated} by the agent workflow: the agents write; the
+humans specify and review; the tools check.
+
+\section{The language problem}
+
+Achieving this goal requires a structural language for describing
+hardware designs (process hierarchies, channel topologies,
+parameterized composition) and a relational layer for tracking
+how those designs relate to one another (refinement,
+decomposition, trust, evidence).  The original CAST language
+combines both concerns in a single syntax, poorly: its
+\verb!<+! operator conflates import with inheritance, its
+\verb!<:! operator asserts refinement without enforcing it, and
+its scoping rules are opaque.
+
+This document proposes a redesign that separates the two concerns
+cleanly.  The language handles naming, structure, and scoping; the
+contract database handles relationships, trust, and evidence.
+Neither is complete without the other, and neither should try to
+do the other's job.
+
+The redesign borrows the module system of Modula-3~\cite{m3report,
+cardelli89} --- interfaces, modules, generics, qualified imports
+--- because that system is simple, WYSIWYG (what you see in the
+interface is what clients get), and proven in decades of
+use~\cite{wirth77}.  The hardware-specific features of CAST (sized
+integer types, port directions, channel types,
+\texttt{chp}/\texttt{subcells}/\texttt{prs} blocks,
+elaboration-time loops) are retained, because they serve hardware
+designers well and no proof-assistant surface can replace them.
+The CHP behavioral sub-language inside \texttt{chp} blocks is
+extended with ghost variables, assertions, and typed channels, but
+its core --- Hoare's CSP~\cite{hoare78} as adapted by
+Martin~\cite{martin90} for hardware --- is unchanged.
+
+%======================================================================
+\chapter{Design principles}
+\label{sec:principles}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{The language names; the database relates.}  The
+      language provides clean, stable, unambiguous identifiers
+      for every interface, module, and generic instantiation.
+      The database records how those identifiers relate to one
+      another: refinement, decomposition, dependency, trust,
+      evidence.  The language does not enforce behavioral
+      obligations; the database does, backed by evidence at
+      explicit trust levels.
+
+\item \textbf{WYSIWYG scoping.}  An interface declares exactly
+      what clients can see.  A module declares exactly what
+      interfaces it implements.  An import makes exactly the
+      named interface's exports available, qualified by default.
+      No implicit name injection, no flat dumping.
+
+\item \textbf{Generics for parameterization.}  A parameterized
+      interface or module is a generic, instantiated explicitly
+      with concrete values.  Each instantiation produces a named,
+      concrete entity that the database can track.
+
+\item \textbf{Elaboration-time evaluation.}  Constants, loops,
+      and conditionals at the structural level are evaluated at
+      elaboration time.  Any \emph{pure} function (one whose body
+      contains no channel operations) may be called at elaboration
+      time.  A \texttt{const} declaration may call pure functions;
+      the elaborator evaluates them.  This makes the
+      elaboration-time language as powerful as the CHP expression
+      and control-flow language, minus communication: ECC
+      check-bit computations, CRC polynomials, address-decode
+      tables, and other non-trivial computations are available as
+      elaboration-time constants.
+
+\item \textbf{CHP is the behavioral sub-language.}  The body of
+      a leaf module is a \texttt{chp} block containing Fulcrum
+      CHP text.  The CSP sub-language is unchanged.  The
+      extraction tool reads CHP text and emits Lean terms; the
+      structural envelope stays in the language.
+
+\item \textbf{The database is co-designed, not afterthought.}
+      The language emits the information the database needs
+      (identifiers, port signatures, composition graphs, generic
+      parameter bindings).  The database provides the information
+      the language tools need (which modules claim to refine
+      which interfaces, which instantiations are stale).  The
+      interface contract between the two is specified in this
+      document.
+\end{enumerate}
+
+%======================================================================
+\chapter{The module system}
+\label{sec:modules}
+%======================================================================
+
+The module system borrows from Modula-3~\cite{m3report} and,
+through it, from Wirth's original Modula~\cite{wirth77}.  The
+two fundamental constructs are \textbf{interface} and
+\textbf{module}, exactly as in M3.  An interface is a
+\emph{namespace}: a group of declarations (types, constants,
+function signatures, and --- the hardware-specific addition ---
+process types with port signatures).  A module provides
+implementations: it exports one or more interfaces and supplies
+bodies for the declarations therein.  A generic is a template
+with formal import parameters that are bound to actual
+interfaces at instantiation time.  The keyword \texttt{import}
+provides qualified access to an interface's exports.
+
+A \emph{process} is a kind of \emph{type}, declared in an
+interface and revealed in a module.  It is not a top-level
+construct like ``interface'' or ``module''; it is what a module
+contains.  The interface declares the process type opaquely
+(\texttt{type T <: process(ports)}); the module reveals it
+concretely (\texttt{reveal T = process chp \{ \ldots\ \} end}).
+
+These definitions follow the M3 language
+definition~\cite{m3report} closely.  An interface is not a type;
+it is a namespace.  A module does not ``have type interface'';
+it exports an interface, meaning it supplies bodies for the
+procedures (and, in our case, CHP behavior for the ports)
+declared in that interface.
+
+\section{Interfaces}
+
+An interface is a group of declarations: types, constants,
+function signatures, and ports.  It specifies the contract between
+a process and its environment: what the process expects (input
+ports), what it provides (output ports), and what types,
+constants, and functions clients need.  An interface contains no
+procedure bodies and no executable text --- exactly as in
+Modula-3, except for the addition of port declarations.
+
+An interface contains no implementation.  It has no \texttt{chp}
+block, no \texttt{subcells} block, no executable text.
+
+\begin{lstlisting}
+interface Adder;
+  const W = 32;
+  type T <: process (L, R : -nat[W]; S : +nat[W]);
+end Adder.
+\end{lstlisting}
+
+An interface that carries only types, constants, and functions
+(no ports) serves the same role as CAST's attributes cell or
+Modula-3's type-only interface: a shared library of declarations.
+
+\begin{lstlisting}
+interface CollatzCommon;
+  const W = 61;
+  type pair = record ( num, length : nat[W]; );
+  function odd(n : -nat)  : bool = ( odd = ((n & 1) # 0) );
+  function even(n : -nat) : bool = ( even = ~odd(n) );
+end CollatzCommon.
+\end{lstlisting}
+
+\section{Process as a type}
+
+A \texttt{process} is a \emph{kind of type}.  It sits in the
+type hierarchy alongside scalars, structures, enumerations,
+sets, and arrays:
+
+\begin{lstlisting}
+type
+   nat, int, bits, sbits, bool    (* scalar types *)
+   record                           (* record types *)
+   enumeration                     (* enum types *)
+   set of T                        (* set types *)
+   array of T                      (* array types *)
+   process(ports)                  (* process types *)
+\end{lstlisting}
+
+Every process is a type.  A process can be used wherever a type
+is expected --- as a generic parameter, as a field in a
+structure, as a ghost variable.  Not every type is a process:
+a \texttt{nat[8]} cannot be used where a process is required.
+
+A process type is declared in an interface, following the M3
+pattern for opaque types.  The interface declares the port
+signature (the public part); a module reveals the implementation
+(the private part):
+
+\begin{lstlisting}
+interface Adder;
+  import ArithTypes;
+  type T <: process (L, R : -ArithTypes.word;
+                     S    : +ArithTypes.word);
+end Adder.
+\end{lstlisting}
+
+Clients who import \texttt{Adder} see \texttt{Adder.T} and its
+ports; they do not see the implementation.  This is M3's
+opaque-type discipline applied to hardware.
+
+\section{Modules}
+
+A module provides the implementation of a process type.  It
+reveals the type and supplies the CHP body, the subcells
+composition, or the production rules --- exactly as an M3 module
+reveals an opaque type and supplies procedure bodies.
+
+A behavioral implementation:
+
+\begin{lstlisting}
+module AdderBehavioral exports Adder;
+  import ArithTypes;
+  reveal T = process
+    chp {
+      var x, y : ArithTypes.word;
+      *[ L?x; R?y; S!(x + y) ]
+    }
+  end;
+begin
+end AdderBehavioral.
+\end{lstlisting}
+
+A structural implementation:
+
+\begin{lstlisting}
+module AdderStructural exports Adder;
+  import ArithTypes;
+  reveal T = process
+    subcells {
+      var carry : channel(bits[1]);
+      var ha : HalfAdder.T(L, R, S, carry);
+    }
+  end;
+begin
+end AdderStructural.
+\end{lstlisting}
+
+A gate-level implementation:
+
+\begin{lstlisting}
+module AdderPRS exports Adder;
+  reveal T = process
+    prs { (* production rules *) }
+  end;
+begin
+end AdderPRS.
+\end{lstlisting}
+
+Multiple modules may export the same interface --- three
+implementations of \texttt{Adder.T}, each at a different
+abstraction level.  This is how refinement works: the interface
+is the contract; each module is a different realization.  The
+language does not check that \texttt{AdderStructural}
+behaviorally refines \texttt{AdderBehavioral}.  The database
+does, backed by a Lean proof, a simulation result, or an
+engineer's assertion --- each at its own trust level.
+
+A single module may also export multiple interfaces, providing
+different views of the same implementation to different clients:
+
+\begin{lstlisting}
+module Adder exports Adder, AdderSpec, AdderDebug;
+  reveal T = process
+    chp { ... }
+  end;
+begin
+end Adder.
+\end{lstlisting}
+
+Here \texttt{Adder} declares the ports (the public view),
+\texttt{AdderSpec} partially reveals ghost state (for the proof
+engineer), and \texttt{AdderDebug} exposes internal counters (for
+the test bench).  Each client imports only the interface it needs.
+
+\section{Instantiation}
+
+A process type is instantiated in a \texttt{subcells} block,
+binding its ports to channels.  This is analogous to
+\texttt{NEW(Thread.T)} in M3: it creates a running instance with
+its own state.
+
+\begin{lstlisting}
+module System;
+  import Adder, ArithTypes;
+  subcells {
+    var a, b, s : channel(ArithTypes.word);
+    var add : Adder.T(a, b, s);
+  }
+begin
+end System.
+\end{lstlisting}
+
+\section{Process types as values}
+
+Because a process is a type, it can appear wherever a type is
+expected.  A structure can hold a process reference; a ghost
+variable can hold an abstract specification process alongside a
+concrete implementation, so the proof can compare their behavior:
+
+\begin{lstlisting}
+module AdderTest;
+  import Adder;
+  reveal T = process
+    chp {
+      ghost var spec : Adder.T;   (* reference model *)
+      var dut : Adder.T;          (* device under test *)
+      (* drive both, compare outputs *)
+    }
+  end;
+begin
+end AdderTest.
+\end{lstlisting}
+
+The hardware synthesizer ignores ghost processes; the simulator
+runs them; the proof reasons about them.
+
+\section{Incremental refinement: \texttt{extends} and
+\texttt{replace}}
+\label{sec:extends}
+
+The central argument of the decomposition plan is compositional:
+a system $S$ composed of processes $\{P_1, P_2, P_3\}$ is refined
+by replacing one component --- say, $P_2$ with $P_2'$ --- and
+proving that $P_2'$ refines $P_2$.  The substitutability theorem
+gives $S[P_2'/P_2]$ refines $S$, and the proof obligation covers
+only the one replacement.
+
+The language must express this structure directly.  Without it,
+a refined system is a complete new module with 50 subcells, 49
+identical to the original, and the proof engineer must diff the
+two to find the one change.  With it, the refinement step is
+self-evident in the source, and the proof obligation matches the
+source exactly.
+
+A module may \texttt{extend} another module, inheriting its
+subcells and selectively replacing named instances:
+
+\begin{lstlisting}
+(* Original system *)
+module Pipeline;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Stage.T(8, 1)(L, mid);
+      var s1 : Stage.T(8, 0)(mid, R);
+    }
+  end;
+begin
+end Pipeline.
+
+(* Refined system: s0 replaced, s1 inherited *)
+module FastPipeline extends Pipeline;
+  replace s0 : FastStage.T(8, 1);
+end FastPipeline.
+\end{lstlisting}
+
+\texttt{FastPipeline} inherits all of \texttt{Pipeline}'s subcells
+and replaces exactly one: the instance \texttt{s0} gets a
+different process type.  The channel wiring is unchanged (the new
+process type must have the same port signature).  The language
+checks port compatibility at the replacement site.
+
+The proof obligation is exactly one edge in the transformation
+DAG: \texttt{FastStage.T(8, 1)} refines \texttt{Stage.T(8, 1)}.
+The database records this edge, the Lean proof discharges it,
+and the compositional theorem gives the system-level refinement
+for free.
+
+Multiple replacements in a single \texttt{extends}:
+
+\begin{lstlisting}
+module FullyOptimized extends Pipeline;
+  replace s0 : FastStage.T(8, 1);
+  replace s1 : FastStage.T(8, 0);
+end FullyOptimized.
+\end{lstlisting}
+
+Each \texttt{replace} is one proof obligation.  The total proof
+is the conjunction of the per-component proofs, composed by the
+substitutability theorem.
+
+Elaboration-time loops and conditionals may appear inside
+\texttt{extends}:
+
+\begin{lstlisting}
+module OptRing extends Ring;
+  <i : RingParams.N :
+    replace p[i] : FastProc.T(RingParams.W, i = 0);
+  >
+end OptRing.
+\end{lstlisting}
+
+This replaces every process in the ring.  The proof obligation
+is one generic theorem: \texttt{FastProc.T(W, b)} refines
+\texttt{Proc.T(W, b)} for all \texttt{W} and \texttt{b}.
+
+The \texttt{extends}/\texttt{replace} mechanism is the
+language-level expression of the decomposition plan's
+transformation DAG.  Each \texttt{extends} is a node in the DAG;
+each \texttt{replace} is an edge.  The language makes the proof
+structure visible in the source; the proof engineer (or agent)
+sees exactly what needs to be proved at each step.
+
+This mechanism replaces old CAST's \verb!<:! operator and
+\texttt{subtypes} block.  It is more explicit (each replacement
+is named), more checkable (port compatibility is verified at
+the replacement site), and directly aligned with the
+compositional proof structure.
+
+\section{Imports}
+
+An import makes an interface's exports available under a
+qualified name.  This is Modula-3's default import discipline.
+
+\begin{lstlisting}
+interface Converter;
+  import HalfFP, SingleFP;
+  type T <: process (L : -HalfFP.fp_struct;
+                     R : +SingleFP.fp_struct);
+end Converter.
+
+module Converter;
+  import HalfFP, SingleFP;
+  reveal T = process
+    chp {
+      var x : HalfFP.fp_struct;
+      var y : SingleFP.fp_struct;
+      *[ L?x;
+         y::mantissa := x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
+         y::exponent := x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
+         R!y
+       ]
+    }
+  end;
+begin
+end Converter.
+\end{lstlisting}
+
+The dot (\texttt{.}) accesses an interface's exports:
+\texttt{HalfFP.TOTBITS}, \texttt{SingleFP.fp\_struct}.  The
+double colon (\texttt{::}) accesses a record instance's
+fields: \texttt{x::mantissa}.  The two operators serve different
+purposes and do not conflict.
+
+Selective unqualified import may be supported as a convenience:
+
+\begin{lstlisting}
+from HalfFP import fp_struct as half_t, TOTBITS as HALF_W;
+\end{lstlisting}
+
+This is syntactic sugar; it does not change the scoping model.
+
+\section{Generics}
+\label{sec:generics}
+
+\subsection{The M3 generic model}
+
+In Modula-3, a generic interface or module is a template whose
+formal parameters are \emph{interface names}, bound to actual
+interfaces at instantiation
+time~\cite{m3report}.  A generic interface has the form:
+
+\begin{lstlisting}
+GENERIC INTERFACE G(F_1, ..., F_n);
+  Body
+END G.
+\end{lstlisting}
+
+An instance \texttt{INTERFACE I = G(A\_1, ..., A\_n) END I.}\ is
+equivalent to:
+
+\begin{lstlisting}
+INTERFACE I;
+  IMPORT A_1 AS F_1, ..., A_n AS F_n;
+  Body
+END I.
+\end{lstlisting}
+
+That is all a generic is: a template with holes where interface
+names go.  Instantiation fills in the holes.  The formal
+parameters are interface names, not types and not values.  Inside
+the body, they are used as qualified-name prefixes:
+\texttt{Elem.T}, \texttt{Key.Hash(k)}.
+
+CAST-3 adopts this model directly, with one extension: generic
+parameters may be declared as either \emph{interface parameters}
+or \emph{value parameters}, with the kind stated explicitly in
+the declaration.
+
+\subsection{Parameter declarations}
+
+Each formal parameter of a generic carries a \emph{kind
+annotation} that says what it is:
+
+\begin{itemize}
+\item \texttt{Name : interface} --- the parameter is an interface
+      (a namespace).  Inside the generic body, the parameter is
+      used as a qualified-name prefix: \texttt{Name.T},
+      \texttt{Name.W}, \texttt{Name.Equal(a, b)}.  At
+      instantiation time, an actual interface is passed.  This is
+      the M3 case.
+
+\item \texttt{Name : nat}, \texttt{Name : int},
+      \texttt{Name : bool} --- the parameter is a compile-time
+      constant of the named type.  Inside the generic body, the
+      parameter is used directly as a constant: \texttt{Name},
+      not \texttt{Name.something}.  At instantiation time, a
+      literal value is passed.  This is syntactic sugar: under
+      the hood, the value is wrapped in an anonymous interface
+      with a single \texttt{const} declaration, and the generic
+      sees it as an interface.  But the designer writes
+      \texttt{Stage(8)} and thinks ``a stage of width 8,'' not
+      ``an anonymous interface carrying a constant.''
+\end{itemize}
+
+\subsection{Interface parameters}
+
+A generic parameterized by an interface:
+
+\begin{lstlisting}
+(* An element interface: must provide a type T *)
+interface WordData;
+  type T = bits[32];
+end WordData.
+
+interface FPData;
+  import SingleFP;
+  type T = SingleFP.fp_struct;
+end FPData.
+
+(* A generic FIFO, parameterized by its element type *)
+generic interface FIFO(Elem : interface);
+  type T <: process (Enq : -Elem.T; Deq : +Elem.T);
+end FIFO.
+
+generic module FIFO(Depth : nat; Elem : interface);
+  reveal T = process
+    chp {
+      var buf : array [0..Depth-1] of Elem.T;
+      var head, tail : nat[0..Depth-1] = 0;
+      var count : nat[0..Depth] = 0;
+      *[ [ count < Depth -> Enq?buf[tail];
+                            tail := (tail + 1) mod Depth;
+                            count := count + 1
+         : count > 0     -> Deq!buf[head];
+                            head := (head + 1) mod Depth;
+                            count := count - 1
+         ]
+       ]
+    }
+  end;
+begin
+end FIFO.
+
+(* Instantiate for different data types *)
+interface WordFIFO = FIFO(WordData) end WordFIFO.
+interface FPFIFO   = FIFO(FPData)   end FPFIFO.
+\end{lstlisting}
+
+The parameter \texttt{Elem : interface} says: this is an
+interface name.  Inside the body, \texttt{Elem.T} accesses the
+type declared in whatever interface is passed.  The same generic
+works for 32-bit words and for floating-point structures.
+
+This is the M3 pattern exactly.  Compare with M3's generic
+stack from the language definition~\cite{m3report}:
+\texttt{GENERIC INTERFACE Stack(Elem)} where \texttt{Elem} must
+provide \texttt{TYPE T}.
+
+\subsection{Value parameters}
+
+A generic parameterized by compile-time constants:
+
+\begin{lstlisting}
+generic interface Stage(W : nat, K : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Stage.
+
+generic module Stage(W : nat, K : nat);
+  reveal T = process
+    chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
+  end;
+begin
+end Stage.
+\end{lstlisting}
+
+\texttt{W : nat} and \texttt{K : nat} are value parameters.
+The designer writes \texttt{Stage(8, 1)} at an instantiation
+site and gets a concrete stage with \texttt{W = 8, K = 1}.
+Under the hood, \texttt{8} and \texttt{1} are wrapped in
+anonymous interfaces with \texttt{const W = 8} and
+\texttt{const K = 1}, and the generic body is instantiated by
+importing those anonymous interfaces --- exactly the M3
+substitution rule.  But this machinery is invisible to the
+designer.
+
+\subsection{Mixed parameters}
+
+A generic can take both value and interface parameters:
+
+\begin{lstlisting}
+generic interface Stage(K : nat; Data : interface);
+  type T <: process (L : -Data.T; R : +Data.T);
+end Stage.
+
+generic module StageBeh(K : nat; Data : interface)
+    exports Stage(K, Data);
+  reveal T = process
+    chp { var x : Data.T; *[ L?x; R!(x + K) ] }
+  end;
+begin
+end StageBeh.
+\end{lstlisting}
+
+The kind annotations (\texttt{: nat}, \texttt{: interface})
+make the parameter kinds explicit.  No ambiguity, no guessing.
+
+\subsection{The \texttt{fp} example with proper generics}
+
+The floating-point type library, using interface parameters in
+the full M3 style:
+
+\begin{lstlisting}
+(* A parameters interface *)
+interface HalfFPParams;
+  const mbits = 10;
+  const ebits = 5;
+end HalfFPParams.
+
+interface SingleFPParams;
+  const mbits = 23;
+  const ebits = 8;
+end SingleFPParams.
+
+(* A generic parameterized by the params interface *)
+generic interface fp(Params : interface);
+  const TOTBITS = Params.mbits + Params.ebits;
+  const BIAS    = 2**(Params.ebits - 1) - 1;
+  const MBITS   = Params.mbits;
+  const EBITS   = Params.ebits;
+  type fp_struct = record (
+    mantissa : bits[Params.mbits];
+    exponent : bits[Params.ebits];
+  );
+end fp.
+
+(* Named instantiations *)
+interface HalfFP   = fp(HalfFPParams)   end HalfFP.
+interface SingleFP = fp(SingleFPParams)  end SingleFP.
+\end{lstlisting}
+
+Or, with value-parameter sugar:
+
+\begin{lstlisting}
+generic interface fp(mbits : nat, ebits : nat);
+  const TOTBITS = mbits + ebits;
+  const BIAS    = 2**(ebits - 1) - 1;
+  type fp_struct = record (
+    mantissa : bits[mbits];
+    exponent : bits[ebits];
+  );
+end fp.
+
+interface HalfFP   = fp(10, 5)  end HalfFP.
+interface SingleFP = fp(23, 8)  end SingleFP.
+\end{lstlisting}
+
+Both forms produce the same result.  The value-parameter sugar
+is for the common case; the interface-parameter form is for when
+the parameter carries types or functions, not just constants.
+
+\subsection{Static elaboration and the hardware constraint}
+\label{sec:static-elab}
+
+The generic system resembles ML functors (functions from
+structures to structures), but a fundamental hardware constraint
+keeps the language simpler than ML: \emph{every generic must be
+fully instantiated before elaboration completes}, because the
+output is a physical circuit with fixed topology, fixed channel
+widths, and fixed process types.  There is no runtime
+polymorphism, no late binding, no dynamic dispatch.
+
+The elaboration model is:
+
+\begin{enumerate}
+\item Parse all source files.
+\item Resolve all imports.
+\item Instantiate all generics --- whether parameterized by
+      values or by interfaces --- recursively, until no generic
+      references remain.  A generic parameterized by an
+      already-instantiated generic is fine: \texttt{Pipeline(Buffer(32))}
+      works because \texttt{Buffer(32)} is already a concrete
+      interface by the time \texttt{Pipeline} sees it.
+\item Evaluate all elaboration-time constants (\texttt{bitsize},
+      subrange bounds, loop limits).
+\item Unroll all elaboration-time loops and conditionals.
+\item Type-check all channel connections.
+\end{enumerate}
+
+The result is a flat process graph: every process has concrete
+types on every port, every channel has a concrete data type with
+a known bit width, every connection has been type-checked.  No
+uninstantiated generics survive to the process graph.
+
+This is a stronger requirement than Modula-3 (where an opaque
+type can stay abstract at compile time and be revealed only at
+link time) and much stronger than ML (where a functor can be
+applied at any time).  The strength is what keeps the type system
+simple: we never need to reason about partially instantiated
+generics, abstract types at the process-graph level, higher-order
+functors, or sharing constraints.
+
+\begin{center}
+\small
+\begin{tabular}{lccc}
+\toprule
+Feature & ML & Modula-3 & This language \\
+\midrule
+Interfaces as parameters        & yes & yes & yes \\
+Value parameters (sugar)        & no  & no  & yes \\
+Higher-order generics           & yes & no  & no \\
+Sharing constraints             & yes & no  & no \\
+Opaque types                    & yes & yes & no (\texttt{represents}) \\
+Uninstantiated generics at link & yes & yes & no (static elab.) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The static-elaboration requirement also means the type system
+must be fully decidable at elaboration time.  Every
+\texttt{bitsize} must reduce to a concrete integer; every
+subrange bound must be a known constant; every generic parameter
+must be resolved.  This is guaranteed by construction: the
+elaboration steps above are ordered so that each step's inputs
+are fully resolved by the preceding steps.
+
+\subsection{Representations as generic instantiation}
+
+The \texttt{represents} type constructor
+(\S\ref{sec:represents}) fits the generic model.  A
+representation type is the result of applying an encoding
+strategy to an abstract type:
+
+\begin{lstlisting}
+type stateOneHot represents state as onehot;
+type stateBinary represents state as ord;
+type stateCustom represents state
+  as { idle = 0b001, running = 0b010, done = 0b100 };
+\end{lstlisting}
+
+Named encoding strategies (\texttt{ord}, \texttt{onehot},
+\texttt{gray}) and explicit value lists both produce a concrete
+type with two conversion functions: \texttt{rep(x, TargetRep)}
+maps abstract to concrete; \texttt{abstract(r)} maps concrete to
+abstract (checked: fails if the bit pattern has no preimage).
+
+The \texttt{represents} pattern generalizes beyond enumerations
+to any abstract-to-concrete type mapping:
+
+\begin{lstlisting}
+type WordRep  represents nat[0..255] as bits[8];
+type PackedFP represents fp_struct as pack;
+\end{lstlisting}
+
+The tool chain generates the implementations of \texttt{rep} and
+\texttt{abstract} from the encoding strategy.
+
+\section{Instantiation in subcells}
+
+A \texttt{subcells} block instantiates generic processes,
+using value-parameter sugar for the common case:
+
+\begin{lstlisting}
+module Pipeline exports PipelineIntf;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[W]);
+      var s0 : StageBeh.T(1, WordData)(L, mid);
+      var s1 : StageBeh.T(0, WordData)(mid, R);
+    }
+  end;
+begin
+end Pipeline.
+\end{lstlisting}
+
+Each instantiation is resolved at elaboration time.  The
+elaborator checks channel-type compatibility at each connection
+point; the database records the concrete parameter bindings for
+each instance.
+
+\section{Elaboration-time loops and conditionals}
+
+Elaboration-time loops and conditionals use the same syntax as
+CAST:
+
+\begin{lstlisting}
+module Ring exports RingIntf;
+  import RingParams;
+  reveal T = process
+    subcells {
+      var chan : array [0..RingParams.N - 1] of
+                  channel(bits[RingParams.W]);
+      <i : RingParams.N :
+        var p[i] : StageBeh.T(i = 0, WordData)
+                     (chan[i], chan[(i + 1) mod RingParams.N]);
+      >
+    }
+  end;
+begin
+end Ring.
+\end{lstlisting}
+
+These are resolved at elaboration time.  The loop variable
+\texttt{i} is an elaboration-time integer; the body is
+instantiated once per value.
+
+%======================================================================
+\chapter{Hardware-specific features}
+\label{sec:hardware}
+%======================================================================
+
+\section{The type system}
+\label{sec:types}
+
+\subsection{Two integer families}
+
+CHP today provides \texttt{int} (unbounded, signed ---
+correct), \texttt{int(W)} (unsigned $W$-bit --- misleading),
+and \texttt{sint(W)} (signed $W$-bit --- a correction of the
+\texttt{int(W)} mistake).  The bare \texttt{int} follows the
+mathematical convention: $\mathbb{Z}$, the signed integers.
+But \texttt{int(W)} breaks the convention by being unsigned,
+forcing the invention of \texttt{sint(W)} to recover the signed
+bounded integer that \texttt{int(W)} should have been.
+Simultaneously, both \texttt{int(W)} and \texttt{sint(W)}
+silently implement ring arithmetic modulo~$2^W$, conflating the
+designer's intent (bounded natural? bounded integer? ring?) with
+the hardware representation (a $W$-bit register).
+
+The redesigned language fixes the naming to match mathematics
+and separates the bounded-integer family (checked, no wrap) from
+the ring family (wraps by definition):
+
+\bigskip
+
+\begin{center}
+\small
+\begin{tabular}{lllll}
+\toprule
+Math & New name & Old CSP & Meaning & Overflow \\
+\midrule
+$\mathbb{Z}$
+  & \texttt{int}
+  & \texttt{int}
+  & signed unbounded
+  & n/a \\
+$\mathbb{Z} \cap [\mathit{lo}\,..\,\mathit{hi}]$
+  & \texttt{int(\emph{lo}..\emph{hi})}
+  & ---
+  & signed subrange
+  & checked error \\
+$[-2^{W-1}\,..\,2^{W-1}-1]$
+  & \texttt{int(W)}
+  & \texttt{sint(W)}
+  & signed $W$-bit
+  & checked error \\
+$\mathbb{N}$
+  & \texttt{nat}
+  & ---
+  & unsigned unbounded
+  & n/a \\
+$\mathbb{N} \cap [\mathit{lo}\,..\,\mathit{hi}]$
+  & \texttt{nat[\emph{lo}..\emph{hi}]}
+  & ---
+  & unsigned subrange
+  & checked error \\
+$[0\,..\,2^W-1]$
+  & \texttt{nat(W)}
+  & \texttt{int(W)}
+  & unsigned $W$-bit
+  & checked error \\
+$\mathbb{Z}/2^W\mathbb{Z}$
+  & \texttt{bits[W]}
+  & ---
+  & unsigned ring
+  & wraps \\
+two's complement ring
+  & \texttt{sbits[W]}
+  & ---
+  & signed ring
+  & wraps \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\bigskip
+
+The \texttt{int}/\texttt{nat} family uses subrange
+parameterization following the Modula-3 convention.  The range
+is the specification; the bit width is derived:
+$\lceil\log_2(\mathit{hi} - \mathit{lo} + 1)\rceil$~bits.
+\texttt{int(W)} and \texttt{nat(W)} (a single integer argument)
+are syntactic sugar for the common power-of-two subranges.
+
+The subrange parameterization is strictly more expressive than a
+width parameterization.  A FIFO index of depth \texttt{DEPTH} is
+\texttt{nat[0..DEPTH-1]}, not \texttt{nat[10]}: the valid range
+is $[0\,..\,\mathit{DEPTH}-1]$, which may not be a power of two,
+and the proof can appeal to the range directly.  A port selector
+over $N$ ports is \texttt{nat[0..N\_PORTS-1]}.  A signed offset
+in the range $[-16..15]$ is \texttt{int[-16..15]}.
+
+The \texttt{bits}/\texttt{sbits} family uses width
+parameterization, because ring arithmetic is modular with respect
+to~$2^W$ and the notion of ``range'' does not apply --- the ring
+wraps.
+
+An unbounded \texttt{nat} (the mathematical $\mathbb{N}$,
+Modula-3's \texttt{CARDINAL}) is available for elaboration-time
+constants, loop variables, and ordinals.  An unbounded
+\texttt{int} (the mathematical $\mathbb{Z}$) is available for
+specifications and elaboration-time arithmetic that may go
+negative.  The boolean type \texttt{bool} (1~bit) is retained.
+
+The backward-compatibility translator swaps \texttt{int(W)} to
+\texttt{nat(W)} and \texttt{sint(W)} to \texttt{int(W)}
+mechanically.  Bare \texttt{int} stays \texttt{int}.
+
+\subsection{Interaction between families}
+
+Assigning a \texttt{nat} value to a \texttt{bits} variable (or
+vice versa) is a type coercion that the language permits but the
+proof infrastructure tracks.  Three cases arise:
+
+\begin{enumerate}
+\item \textbf{Same-width, \texttt{nat} to \texttt{bits}.}  The
+      value is reinterpreted as a ring element.  No information is
+      lost.  The designer asserts that downstream computation will
+      use ring semantics.
+
+\item \textbf{Same-width, \texttt{bits} to \texttt{nat}.}  The
+      ring element is treated as a natural.  This is safe only if
+      the designer can guarantee that the value is within the
+      natural range --- which it always is for same-width, but the
+      semantic distinction matters if the result is later used in
+      a context that assumes no-overflow.
+
+\item \textbf{Different-width.}  Widening and narrowing follow the
+      usual rules: widening a \texttt{nat} zero-extends; widening a
+      \texttt{bits} zero-extends (or wraps, equivalently); narrowing
+      either is a truncation that may lose information.  For
+      \texttt{nat}, narrowing is a specification violation if the
+      value does not fit.
+\end{enumerate}
+
+\subsection{Overflow on \texttt{nat} is an error}
+\label{sec:overflow}
+
+A value outside the declared subrange of a \texttt{nat} or
+\texttt{int} variable is a checked runtime error, exactly as
+Modula-3 handles subrange violations.  At simulation time, the
+process halts with a diagnostic.  In the Lean formalization, the
+absence of overflow becomes a precondition: the proof must show
+that values stay in range, or the theorem does not hold.  This is
+not an open question; it follows directly from the meaning of the
+type.  If the designer wanted wrap-around, he would have written
+\texttt{bits[W]}.
+
+\subsection{Enumerations}
+
+Enumerations follow the Modula-3 model: an enumeration is an
+ordered set of named values with contiguous ordinals starting
+at~0.
+
+\begin{lstlisting}
+type state = { idle, request, acknowledge, done };
+type opcode = { add, sub, mul, div, cmp, branch };
+\end{lstlisting}
+
+An enumeration is a distinct type; its values are not integers
+and cannot be silently coerced to or from integers.  The
+operations on enumerations are: equality (\texttt{==}),
+inequality (\texttt{!=}), ordering (\texttt{<}, \texttt{>},
+\texttt{<=}, \texttt{>=}), and the functions \texttt{ord(e)}
+(returns the ordinal position as an integer, starting at 0),
+\texttt{val(n, T)} (returns the element of enumeration
+type \texttt{T} with ordinal $n$), \texttt{first(T)}, and
+\texttt{last(T)}.  Advancing to the next element is
+\texttt{val(ord(s) + 1, T)}; advancing past \texttt{last(T)} is
+a checked runtime error.
+
+Because ordinals are contiguous, the standard M3 loop idiom
+works without complication:
+
+\begin{lstlisting}
+for s := first(state) to last(state) do ...
+\end{lstlisting}
+
+This visits \texttt{idle}, \texttt{request}, \texttt{acknowledge},
+\texttt{done} in declaration order.
+
+The bit width of an enumeration at the abstract level is
+$\lceil\log_2 |\mathit{values}|\rceil$; a four-element enumeration
+occupies 2~bits.  This is derived by \texttt{bitsize}, as with
+all types.
+
+Enumerations are useful in typed channels: a control channel that
+carries one of four commands is
+\texttt{channel(opcode)}, not \texttt{channel(bits[2])}.
+The type records the designer's intent; the elaborator checks
+type compatibility at connection time; the proof can reason about
+the finite set of values rather than about arbitrary 2-bit
+integers.
+
+\subsection{Representations as separate types}
+\label{sec:represents}
+
+A representation is a \emph{separate type} derived from an
+abstract type by an encoding strategy.  It is not a module-level
+clause that implicitly changes the meaning of the abstract type;
+it is a new type with explicit conversion functions.
+
+\begin{lstlisting}
+type state = { idle, running, done };
+
+(* Three representation types for the same abstract enum *)
+type stateOneHot represents state as onehot;
+type stateBinary represents state as ord;
+type stateCustom represents state
+  as { idle = 0b001, running = 0b010, done = 0b100 };
+\end{lstlisting}
+
+Each representation type is distinct.  \texttt{stateOneHot} and
+\texttt{stateBinary} are different types with different bit
+widths (\texttt{bitsize(stateOneHot)} = 3;
+\texttt{bitsize(stateBinary)} = 2).  Multiple representations
+of the same abstract type coexist without conflict, because they
+are different types.
+
+Two explicit conversion functions bridge the abstract and
+concrete levels:
+
+\begin{itemize}
+\item \texttt{rep(s, stateOneHot)} --- abstract $\to$ concrete.
+      Total (always succeeds).
+\item \texttt{abstract(r)} --- concrete $\to$ abstract.  Partial
+      (checked runtime error if the bit pattern has no preimage
+      in the abstract type).
+\end{itemize}
+
+Ordinals and representations are independent.
+\texttt{ord(idle)} is always~0 (the ordinal position), regardless
+of the encoding.  \texttt{first}, \texttt{last}, \texttt{succ},
+\texttt{pred}, and for loops operate on ordinals and are
+unaffected by any representation.
+
+The named encoding strategies are:
+
+\begin{itemize}
+\item \texttt{ord} --- sequential binary: values 0, 1, 2, \ldots
+\item \texttt{onehot} --- one-hot: each value is a distinct power
+      of~2.
+\item \texttt{gray} --- Gray code.
+\item An explicit value list (as in \texttt{stateCustom} above)
+      --- arbitrary injective mapping (e.g., matching an
+      instruction set's opcode encoding).
+\end{itemize}
+
+The encoding must be injective: distinct abstract values must have
+distinct bit patterns.  The elaborator checks this statically.
+
+The \texttt{represents} pattern generalizes beyond enumerations
+to any abstract-to-concrete type mapping:
+
+\begin{lstlisting}
+type WordRep  represents nat[0..255] as bits[8];
+type PackedFP represents fp_struct as pack;
+\end{lstlisting}
+
+The tool chain generates the implementations of \texttt{rep} and
+\texttt{abstract} from the encoding strategy.  The set operations
+for \texttt{set of T} (where \texttt{T} has a representation)
+are also auto-generated to match the chosen encoding.
+
+See \S\ref{sec:generics} for how \texttt{represents} fits the
+generic model.
+
+\subsection{Sets}
+
+Following Modula-3, the language provides \texttt{set of T} for
+any enumeration or subrange type \texttt{T}.  A set is
+represented as a bit vector with one bit per element of
+\texttt{T}; element \texttt{e} corresponds to bit
+\texttt{ord(e)}.
+
+\begin{lstlisting}
+type state = { idle, running, done, error };
+type state_set = set of state;       (* 4-bit vector *)
+
+const active : state_set = { running, done };
+\end{lstlisting}
+
+Operations:
+
+\begin{itemize}
+\item \texttt{e in S} --- membership (bit test).
+\item \texttt{S + T} --- union (bitwise OR).
+\item \texttt{S * T} --- intersection (bitwise AND).
+\item \texttt{S - T} --- difference (AND NOT).
+\item \texttt{S <= T} --- subset.
+\item \texttt{S >= T} --- superset.
+\item \texttt{S = T}, \texttt{S \# T} --- equality, inequality.
+\item \texttt{\{a, b, c\}} --- set literal.
+\item \texttt{\{\}} --- empty set.
+\end{itemize}
+
+\texttt{bitsize(set of T)} equals the number of elements in
+\texttt{T}.  All set operations compile to constant-time bitwise
+operations on the underlying bit vector.
+
+\paragraph{Two representations of the same element.}
+An enumeration element has a different physical representation
+depending on whether it appears as a \emph{value} of the
+enumeration type or as a \emph{member} of a set of that type.
+This distinction is fundamental and independent of the
+\texttt{represent} clause.
+
+Consider \texttt{type state = \{idle, running, done, error\}}
+with the default encoding (no \texttt{represent} clause).  The
+element \texttt{running} has ordinal~1.
+
+\begin{itemize}
+\item As a value of type \texttt{state}, \texttt{running} is
+      encoded in $\lceil\log_2 4\rceil = 2$ bits as \texttt{0b01}
+      --- a binary encoding of the ordinal.
+\item As a member of \texttt{set of state}, \texttt{running}
+      is represented by bit position~1 in a 4-bit mask:
+      \texttt{\{running\}} is \texttt{0b0010} --- a positional
+      (one-hot) encoding.
+\end{itemize}
+
+The same abstract entity, ``the state is running,'' has two
+natural hardware representations: a log-encoded value (2~bits)
+and a positional mask (4~bits, one bit per element).  A
+binary-encoded state register is a variable of type
+\texttt{state}.  A one-hot state register is a variable of type
+\texttt{set of state} with the invariant that exactly one bit is
+set.  The designer's choice between binary and one-hot encoding
+is, at the type level, a choice between \texttt{state} and
+\texttt{set of state}.
+
+The language distinguishes these types: no implicit coercion
+exists between \texttt{state} and \texttt{set of state}.
+Converting between them requires explicit operations:
+\texttt{\{s\}} promotes a \texttt{state} value to a singleton
+set; extracting the sole element of a singleton set requires a
+checked operation (the set must contain exactly one element).
+
+This distinction matters for channels as well: a
+\texttt{channel(state)} carries a binary-encoded value; a
+\texttt{channel(set of state)} carries a bit mask.  The two
+have different widths (2~bits vs.\ 4~bits for a 4-element
+enumeration) and different semantics at the wire level.
+
+Sets serve two roles in hardware design.  First, they express
+abstract reasoning about finite collections: ``is this state
+active?'', ``which interrupts are pending?'', ``which ports are
+enabled?''  Secondly, they provide the natural implementation
+target for those same questions: a set of four states is a 4-bit
+register, and \texttt{e in S} is a single bit test.  The
+abstract reasoning and the hardware implementation are the same
+data structure, which eliminates a translation step and a
+potential source of bugs.
+
+Sets also provide a clean solution to the enumeration decode
+problem (\S\ref{sec:decode}).
+
+\subsection{Decoding wire values to enumerations}
+\label{sec:decode}
+
+Inside a module that has a \texttt{represent} clause, the set
+of valid bit patterns is a compile-time constant.  Decoding a
+raw bit value to an enumeration element is:
+
+\begin{lstlisting}
+module FSMImpl exports FSMIntf;
+  type stateRep = represents state
+    as { idle = 0b001, running = 0b010, done = 0b100 };
+  const valid_patterns : set of bits[3] = { 0b001, 0b010, 0b100 };
+
+  reveal T = process
+    chp {
+      var raw : bits[3];
+      var s : state;
+      Wire?raw;
+      [ raw in valid_patterns ->
+          s := decode(raw, state);   (* checked: raw must be valid *)
+          (* ... use s ... *)
+      : ~(raw in valid_patterns) ->
+          (* ... handle invalid encoding ... *)
+      ]
+    }
+  end;
+begin
+end FSMImpl.
+\end{lstlisting}
+
+The function \texttt{decode(n, T)} converts a bit pattern to an
+enumeration value, with a checked runtime error if the pattern
+does not match any element's representation.  The predicate
+\texttt{n in valid\_patterns} lets the designer guard against
+invalid encodings before calling \texttt{decode}.
+
+In practice, the compiler can derive \texttt{valid\_patterns}
+automatically from the \texttt{represent} clause; the designer
+need not write it by hand.  But making it explicit as a
+\texttt{set of bits[W]} value connects the abstract (set
+membership) and concrete (bit-pattern matching) views, and gives
+the proof infrastructure a concrete predicate to reason about.
+
+The contract database records the coercion as a property:
+``the value on this channel is always within $[0\,..\,2^W-1]$''
+is a guarantee (entity E3, kind \texttt{safety}) that the
+producing module must satisfy.  The trust level
+(\texttt{assumed}, \texttt{checked}, \texttt{verified}) depends
+on the evidence.
+
+\subsection{Type evolution through the design process}
+\label{sec:type-evolution}
+
+The types on a cell's ports are not fixed across the design
+process.  A spec-level interface uses abstract types that express
+the designer's intent without committing to a physical encoding;
+an implementation-level interface uses concrete types that
+correspond to wires.  The transformation from abstract to
+concrete is a step in the design DAG, tracked by the contract
+database.
+
+Consider a state-machine controller whose spec says: ``the status
+output reports the current state.''  At the spec level:
+
+\begin{lstlisting}
+interface ControllerSpec;
+  type state = { idle, running, done, error };
+  type T <: process (STATUS : +state);
+end ControllerSpec.
+\end{lstlisting}
+
+The channel carries a value of type \texttt{state} --- an
+abstract enumeration.  The spec-level CHP program reasons about
+states by name, uses \texttt{succ}/\texttt{pred}, iterates with
+\texttt{first}/\texttt{last}, tests set membership.  No encoding
+has been chosen.
+
+At the implementation level, the designer commits to one-hot:
+
+\begin{lstlisting}
+interface ControllerImpl;
+  type T <: process (STATUS : +bits[4]);
+end ControllerImpl.
+\end{lstlisting}
+
+The channel now carries \texttt{bits[4]} --- a 4-bit one-hot
+vector.  The implementation-level CHP program manipulates bit
+patterns directly.
+
+These are two interfaces for the same cell at different
+abstraction levels.  The database records them as two descriptions
+(entity E2) of the same module (entity E1), linked by a
+transformation edge (R14) that records the encoding decision.
+The refinement proof (R15, trust level \texttt{verified} if
+machine-checked) shows that the bit-vector operations in the
+implementation faithfully realize the abstract state operations
+in the spec.
+
+This pattern generalizes beyond enumerations.  Each of the
+following is a design transformation that changes the types on a
+cell's ports:
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+Transformation & Spec-level type & Impl-level type \\
+\midrule
+State encoding (binary) & \texttt{state} & \texttt{bits[2]} \\
+State encoding (one-hot) & \texttt{state} & \texttt{bits[4]} \\
+Set encoding & \texttt{set of state} & \texttt{bits[4]} \\
+Set compression & \texttt{set of state} & \texttt{bits[2]} (priority) \\
+Subrange to ring & \texttt{nat[0..99]} & \texttt{bits[7]} \\
+Structure packing & \texttt{fp\_struct} & \texttt{bits[15]} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In each case, the spec-level type carries semantic information
+(``this is a state,'' ``this is a set of states,'' ``this is a
+natural in $[0..99]$''); the impl-level type carries physical
+information (``this is a 4-bit wire'').  The transformation
+discards the semantic information and replaces it with a concrete
+encoding.  The proof obligation is that the encoding is faithful:
+the implementation-level operations produce the same abstract
+results as the spec-level operations, for all inputs in the
+specified domain.
+
+The language expresses both levels: abstract types in spec-level
+interfaces, concrete types in implementation-level interfaces.
+The database tracks which implements which, by what encoding, with
+what evidence.  The \texttt{represent} clause
+(\S\ref{sec:represent}) is a convenience for the common case of
+enumeration encoding within a single module.  The general
+mechanism --- two interfaces at different abstraction levels,
+connected by a database edge --- handles all the cases in the
+table above and any others that arise.
+
+\paragraph{Implication for the module system.}
+A cell that exists at both spec and impl levels has two
+interfaces: \texttt{ControllerSpec} and \texttt{ControllerImpl}.
+A spec-level module exports \texttt{ControllerSpec}; an
+impl-level module exports \texttt{ControllerImpl}.  The two
+interfaces are related by the encoding transformation, but they
+are not the same interface --- their port types differ.  The
+database records the relationship; the language does not attempt
+to unify them.
+
+This means the same cell may appear at multiple points in the
+design DAG, with different interfaces at each point.  The DAG's
+nodes are (cell, abstraction-level) pairs, not just cells.  The
+database already models this: entity E2 (description) carries an
+\texttt{abstraction} field that distinguishes spec, behavioral,
+RTL, gate, and layout levels.
+
+\label{sec:represent}
+
+\subsection{When ring arithmetic IS the spec}
+
+It is important that the type system does not privilege one
+family over the other.  A CRC specification is correctly stated
+in \texttt{bits[32]}; restating it in naturals would be wrong
+(CRC relies on $\mathrm{GF}(2)$ polynomial arithmetic, which is
+ring arithmetic).  A packet-counter specification is correctly
+stated in \texttt{nat[32]}; restating it in ring arithmetic would
+hide the overflow bug.
+
+The designer chooses the appropriate family for each specification.
+The database records the choice.  The proof obligation arises when
+a specification in one family must be implemented by code in the
+other --- for example, a \texttt{nat}-specified accumulator
+implemented by a \texttt{bits}-register with a manually checked
+overflow guard.  That proof obligation is an edge in the
+transformation DAG, tracked at the appropriate trust level.
+
+\section{Channels carry data types, not wire counts}
+\label{sec:channels}
+
+In current CAST, a port is declared with a channel type such as
+\texttt{bd(32)} --- ``32~wires, bundled data.''  The type
+information that the CHP program carefully builds up (structures,
+sized integers, signed vs.\ unsigned) is erased at the process
+boundary.  Two processes can be connected as long as their wire
+counts match, even if they disagree on the interpretation of
+those wires.
+
+The redesigned language eliminates this type erasure.  A channel
+carries a \emph{data type}, and the wire count is derived:
+
+\begin{lstlisting}
+(* ports carrying typed data *)
+type T <: process (
+  L, R : -bits[32];                       (* 32-bit ring integers *)
+  S    : +fp_struct;                       (* floating-point struct *)
+  V    : -record (valid : bool; data : nat[8])  (* inline struct *)
+);
+\end{lstlisting}
+
+When two ports are connected in a \texttt{subcells} block, the
+elaborator checks that both sides carry the same data type, not
+just the same width.  This is a static check: type mismatches are
+caught at elaboration time, before simulation.
+
+The wire count is available via \texttt{bitsize}:
+\texttt{bitsize(bits[32])} is 32;
+\texttt{bitsize(fp\_struct)} is \texttt{mbits + ebits}.
+The designer never writes a raw wire count in a port declaration.
+
+\subsection{Pack and unpack}
+
+When a channel carries a structured type, send (\texttt{!}) and
+receive (\texttt{?}) operate on values of that type directly:
+
+\begin{lstlisting}
+  var x : fp_struct;
+  L?x;              (* receive an fp_struct *)
+  R!x;              (* send an fp_struct *)
+  x::mantissa := 0;  (* field access via :: *)
+\end{lstlisting}
+
+The manual \texttt{pack}/\texttt{unpack} functions in existing
+CHP code---which convert between structures and raw integers for
+transmission over untyped \texttt{bd(N)} channels---become
+unnecessary for typed channels.  Explicit pack/unpack remains
+available as a type coercion for the rare case where a designer
+genuinely wants to reinterpret bits (e.g., to send a structure
+over a legacy untyped channel or to implement a serializer).
+
+\section{\texttt{bitsize} and \texttt{bytesize}}
+
+\texttt{bitsize(T)} returns the total width in bits of any type
+\texttt{T} whose width can be determined at elaboration time.
+\texttt{bytesize(T)} returns
+$\lceil\texttt{bitsize(T)} / 8\rceil$.  Both are
+elaboration-time constants.
+
+\begin{lstlisting}
+generic interface fp(mbits : nat, ebits : nat);
+  type fp_struct = record (
+    mantissa : bits[mbits];
+    exponent : bits[ebits];
+  );
+  const TOTBITS = bitsize(fp_struct);  (* = mbits + ebits *)
+end fp.
+\end{lstlisting}
+
+\texttt{bitsize} applies to primitive types
+(\texttt{bitsize(bits[32])} is 32, \texttt{bitsize(bool)} is 1),
+structure types (sum of field widths), and array types (element
+width times count).  It replaces the error-prone manual width
+computation found in existing CAST code.
+
+\section{Static and dynamic: the boundary}
+\label{sec:static-dynamic}
+
+CAST-3 and CHP-3 share one type system and one expression
+language, but they differ in what is evaluated and when:
+
+\begin{itemize}
+\item \textbf{Outside \texttt{chp}} (CAST-3 level): everything is
+      \emph{static}.  Every expression must evaluate to a
+      compile-time constant.  Type declarations, constant
+      declarations, generic instantiation, \texttt{subcells}
+      composition, elaboration-time loops and conditionals --- all
+      resolved before simulation starts.
+
+\item \textbf{Inside \texttt{chp}} (CHP-3 level): expressions may
+      involve \emph{runtime variables}.  Assignment, communication,
+      selection, repetition --- all executed at simulation time or
+      synthesized to hardware.
+\end{itemize}
+
+The boundary is the \texttt{chp} keyword.  Outside it, the
+elaborator evaluates.  Inside it, the simulator (or the hardware)
+executes.
+
+\paragraph{Pure functions at elaboration time.}
+
+A function is \emph{pure} if its body contains no channel
+operations (\texttt{!}, \texttt{?}, \texttt{\#}).  A pure
+function may use local variables, assignment, loops, and
+conditionals --- everything except communication.  The elaborator
+can evaluate a pure function at elaboration time, because its
+result depends only on its arguments, not on the state of any
+channel.
+
+A \texttt{const} declaration may call any pure function:
+
+\begin{lstlisting}
+(* Compute SECDED check bits: smallest r s.t. 2**r >= r + d + 1 *)
+function hamming_r(d : -int) : int = (
+  var r : int := 1;
+  *[ 2**r < r + d + 1 -> r := r + 1 ];
+  hamming_r := r
+);
+
+const DATA_BITS = 64;
+const CHECK_BITS = hamming_r(DATA_BITS);   (* = 7 *)
+const TOTAL_BITS = DATA_BITS + CHECK_BITS; (* = 71 *)
+\end{lstlisting}
+
+The same function may also be called inside a \texttt{chp} block
+at runtime.  One function, two contexts: the elaborator evaluates
+it when the arguments are constants; the simulator executes it
+when the arguments are runtime values.
+
+This makes the elaboration-time language as powerful as the CHP
+expression and control-flow language, minus communication.  ECC
+check-bit computations, CRC polynomial generation, address-decode
+tables, log-base-2 ceilings, Hamming distances --- anything that
+is a pure computation from the parameters --- are available as
+elaboration-time constants.  No separate ``meta-programming
+language'' is needed; the same language serves both levels.
+
+\paragraph{Functions as parameters.}
+
+Because pure functions are values at elaboration time, a generic
+can take a function as a parameter.  The signature is declared
+explicitly (no type inference):
+
+\begin{lstlisting}
+generic interface Mapper(
+    W : nat;
+    F : function(x : -bits[W]) : bits[W]);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Mapper.
+
+generic module Mapper(
+    W : nat;
+    F : function(x : -bits[W]) : bits[W]);
+  reveal T = process
+    chp { *[ var x : bits[W]; L?x; R!F(x) ] }
+  end;
+begin
+end Mapper.
+\end{lstlisting}
+
+At elaboration time, \texttt{F} is bound to a concrete pure
+function.  The elaborator inlines or evaluates it --- it is just
+running the program during elaboration.  Inside \texttt{chp} at
+runtime, the function call compiles to whatever the function body
+expands to (arithmetic, logic, conditionals --- everything except
+communication).
+
+This is higher-order programming at elaboration time, with no
+cost at runtime: the function is resolved before the process
+graph is emitted.  The explicit signature annotation makes it
+type-safe.
+
+Instantiation:
+
+\begin{lstlisting}
+function scramble(x : -bits[8]) : bits[8] = (
+  scramble := (x * 7) ^ 0xA5
+);
+
+function identity(x : -bits[8]) : bits[8] = (
+  identity := x
+);
+
+(* Two different mappers from the same generic *)
+var m1 : Mapper.T(8, scramble)(L1, R1);
+var m2 : Mapper.T(8, identity)(L2, R2);
+\end{lstlisting}
+
+The same generic produces two different processes: one that
+scrambles, one that passes through.  The function parameter
+is resolved at elaboration time; the runtime process contains
+only the inlined body.
+
+In CHP-3 at runtime, functions are more constrained: they must
+map to synthesizable hardware (no recursion of unbounded depth,
+no dynamic allocation).  But at the CAST-3 level, a function
+is a value --- passable, storable in an interface, and evaluable
+at elaboration time --- with no restriction beyond purity.
+
+\paragraph{Turing completeness.}
+The elaboration-time language is Turing complete.  It has loops,
+conditionals, local variables, functions (including recursive
+ones), and unbounded \texttt{int}.  Any computable function of
+the parameters can be evaluated at elaboration time.  Multiple
+stages of elaboration --- even metacircular elaboration (a
+program that generates an elaboration program) --- add no
+theoretical power: a Turing-complete language that runs to
+completion in one pass can simulate any number of levels of
+self-interpretation.
+
+The practical consequence is that the designer (or agent) need
+never work around limitations of the elaboration-time language.
+If a computation is needed to determine a type, a width, a
+structure layout, or a process topology, it can be written as a
+pure function and called from a \texttt{const} declaration.
+
+\paragraph{The rule.}
+A function is \emph{statically evaluable} if its body contains
+no channel operations.  The elaborator checks this.  A
+\texttt{const} declaration may call only statically evaluable
+functions.  A function parameter in a generic must be statically
+evaluable.  An elaboration-time loop bound or conditional guard
+must be a constant expression.  Inside \texttt{chp}, any
+function may be called.
+
+\section{CHP blocks}
+
+A \texttt{chp} block contains Fulcrum CSP text.  The block body
+is not parsed by the structural language; it is extracted as a
+string and delegated to the CHP parser.  Within the block, the
+module's imports, constants, types, and ports are in scope.
+
+\begin{lstlisting}
+module Buf exports BufIntf;
+  import CommonTypes;
+  reveal T = process
+    chp {
+      var x : CommonTypes.word_t;
+      *[ L?x; R!x ]
+    }
+  end;
+end Buf.
+\end{lstlisting}
+
+The qualified name \texttt{CommonTypes.word\_t} is visible inside
+the \texttt{chp} block because it is in the module's scope.
+
+The integer types used inside \texttt{chp} blocks follow the same
+two-family system: \texttt{bits[W]} for ring arithmetic,
+\texttt{nat(W)} and \texttt{int(W)} for bounded arithmetic.
+The old CSP names are accepted by the parser as backward-compatible
+aliases: old \texttt{int(W)} maps to \texttt{nat(W)};
+old \texttt{sint(W)} maps to \texttt{int(W)}.  New code should
+use the corrected names.
+
+\section{Subcells blocks}
+
+A \texttt{subcells} block describes a module as a composition of
+other modules.  Channel declarations use typed channels:
+
+\begin{lstlisting}
+module Pipeline exports PipelineIntf;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[W]);
+      var s0 : Stage.T(W, 1)(L, mid);
+      var s1 : Stage.T(W, 0)(mid, R);
+    }
+  end;
+begin
+end Pipeline.
+\end{lstlisting}
+
+Cell instantiations, loops, conditionals, and aliasing work as in
+CAST today, with the addition that instantiated modules may be
+generic and that channel type compatibility is checked at
+connection time.
+
+\section{External functions: Modula-3 embedding}
+\label{sec:external}
+
+Fulcrum CSP is a closed language: it has no foreign-function
+interface, no access to libraries, no way to call external code.
+This is a practical limitation for test benches (which need file
+I/O, random-number generation, and complex data loading), for
+designs that use mathematical functions not in CHP's expression
+language (logarithms, trigonometric functions, CRC polynomials),
+and for any situation where the designer needs a capability that
+CHP does not provide.
+
+The redesigned language addresses this with \texttt{external}
+function declarations.  An interface may declare that a function
+exists in Modula-3 (or in Scheme, which is the implementation
+language of the CHP compiler), giving it a CHP-visible signature:
+
+\begin{lstlisting}
+interface MathLib;
+  external function log2(n : -nat) : nat;
+  external function sqrt(n : -int) : int;
+  external function crc32(acc : -bits[32]; byte : -bits[8]) : bits[32];
+end MathLib.
+\end{lstlisting}
+
+A module that imports \texttt{MathLib} may call these functions
+from CHP code:
+
+\begin{lstlisting}
+module CRCEngine exports CRCIntf;
+  import MathLib;
+  reveal T = process
+    chp {
+      var acc : bits[32] = 0xFFFFFFFF;
+      *[ var b : bits[8];
+         L?b;
+         acc := MathLib.crc32(acc, b);
+         R!acc
+       ]
+    }
+  end;
+begin
+end CRCEngine.
+\end{lstlisting}
+
+The \texttt{external} keyword says: this function is implemented
+outside CHP; here is its type signature.  The elaborator generates
+the binding (using the existing SchemeStubs infrastructure that
+already bridges Modula-3 and Scheme).  The function is callable
+from CHP but implemented elsewhere.
+
+The \texttt{external} mechanism does not extend to the hardware
+synthesis path --- an external function has no circuit
+implementation.  It is available in simulation and in
+specification (ghost code, assertions, test benches).  A process
+that calls external functions in its non-ghost CHP code is a
+simulation-only process; the database records this as a
+description at abstraction level \texttt{behavioral}, not
+\texttt{rtl}.
+
+The trust level of the binding is tracked in the database: has
+the M3 implementation been tested?  Does the function's behavior
+match its CHP-level specification?  For a function used only in
+test benches, \texttt{assumed} trust may suffice.  For a function
+used in ghost code that appears in refinement proofs,
+\texttt{checked} or \texttt{verified} trust is appropriate.
+
+The full type system of Modula-3~\cite{cardelli89} is not
+imported into CHP.  The \texttt{external} mechanism exposes only
+functions with CHP-expressible signatures (arguments and return
+values must be CHP types).  The M3 implementation may use the
+full M3 type system internally; the boundary is the function
+signature.
+
+\section{PRS and other blocks}
+
+The \texttt{prs} block is retained for production-rule-set
+descriptions.  Its body is extracted as a string and delegated to
+a PRS parser, as in CAST today.  The \texttt{env} block for test
+environments is retained.  The \texttt{java}, \texttt{verilog},
+\texttt{netlist}, and \texttt{directives} blocks are retained for
+backward compatibility but may be deprecated in favor of
+database-driven mechanisms.
+
+\section{Software processes and firmware}
+\label{sec:software}
+
+Firmware is a parameter to hardware, not a separate process
+alongside it.  A CPU with different firmware is a different
+system.  The firmware image determines what the system does, just
+as a width parameter determines how wide a datapath is.  But
+unlike an integer parameter, a firmware parameter is a program:
+a sequence of instructions, a binary image, or a reference to a
+verified compilation artifact.
+
+The natural expression in CAST-3 is: the CPU is a generic
+process, parameterized by a firmware interface.
+
+\begin{lstlisting}
+(* An ISA interface: instruction set and memory model *)
+interface RV32I;
+  type instruction = bits[32];
+  type mem_request = record (
+    addr : nat[32]; data : bits[32]; op : mem_op
+  );
+end RV32I.
+
+(* A firmware interface: provides the program image
+   and a correctness guarantee *)
+interface BootFirmware;
+  import RV32I;
+  const image : array [0..4095] of RV32I.instruction
+    = { (* ... boot code ... *) };
+  guarantee correct :
+    "implements boot protocol per RV32I spec";
+end BootFirmware.
+
+interface AppFirmware;
+  import RV32I;
+  const image : array [0..65535] of RV32I.instruction
+    = { (* ... application code ... *) };
+  guarantee correct :
+    "implements application protocol per RV32I spec";
+end AppFirmware.
+\end{lstlisting}
+
+The firmware interface is a namespace of declarations --- an
+instruction-memory image and a correctness claim --- exactly like
+any other interface.  The CPU is a generic parameterized by it:
+
+\begin{lstlisting}
+generic interface CPU(FW : interface);
+  import RV32I;
+  type T <: process (
+    DMem : +RV32I.mem_request;
+    IRQ  : -irq_set
+  );
+  guarantee isa_compliant : "implements RV32I";
+end CPU.
+
+generic module CPU(FW : interface);
+  import RV32I;
+  reveal T = process
+    chp {
+      (* instruction memory initialized from FW.image *)
+      var imem : array [0..65535] of RV32I.instruction;
+      <i : bitsize(FW.image) div bitsize(RV32I.instruction) :
+        imem[i] := FW.image[i]
+      >;
+      (* fetch-decode-execute loop *)
+      ...
+    }
+  end;
+begin
+end CPU.
+\end{lstlisting}
+
+Instantiation in a system:
+
+\begin{lstlisting}
+module System;
+  reveal T = process
+    subcells {
+      var cpu : CPU.T(BootFirmware)(...);
+      (* ... other hardware ... *)
+    }
+  end;
+begin
+end System.
+\end{lstlisting}
+
+The firmware is an elaboration-time parameter: the
+instruction-memory contents are resolved at elaboration, like
+ROM.  Different firmware, different generic instantiation,
+different proof obligations.
+
+The \texttt{extends}/\texttt{replace} mechanism handles firmware
+upgrades naturally:
+
+\begin{lstlisting}
+module SystemV2 extends System;
+  replace cpu : CPU.T(AppFirmware);
+end SystemV2.
+\end{lstlisting}
+
+One proof obligation: \texttt{AppFirmware} satisfies the same
+guarantees as \texttt{BootFirmware} (or stronger ones), under
+the RV32I ISA.  The database records the evidence chain:
+
+\begin{enumerate}
+\item The firmware source implements the specification.
+      Evidence: a Lean proof, a software-verification proof
+      (CompCert, VST, or similar), or a tested claim.
+
+\item The compiler preserves correctness.  Evidence: a
+      CompCert-level proof (trust level \texttt{verified}), or
+      vendor assertion (trust level \texttt{assumed}).
+
+\item The CPU hardware implements the ISA.  Evidence: a CHP-3
+      decomposition proof.
+\end{enumerate}
+
+Each link has a trust level.  The system is ``verified'' only if
+every link is verified.  If the compiler is \texttt{assumed}, the
+database makes that visible.
+
+\paragraph{What stays in the language, what stays in CDB-3.}
+The language expresses the structural relationship: the CPU is
+parameterized by its firmware; the firmware is an interface
+providing an instruction image and a correctness guarantee.  The
+database tracks the evidence: which source file, which compiler,
+which ISA, what proof, at what trust level.  The language does
+not need to understand C, RISC-V, or GCC.  It parameterizes; the
+database tracks.
+
+\paragraph{Implications.}
+Firmware as a generic parameter opens the door to verified
+hardware/software systems: the hardware is verified by CHP-3
+decomposition proofs, the firmware is verified by a software
+proof, and the composition is verified by the substitutability
+theorem.  CDB-3 tracks the full evidence chain across the
+hardware/software boundary.
+
+This is not a near-term deliverable --- it requires integration
+with software verification tools outside the current project's
+scope.  But the language accommodates it from day one, because a
+generic parameter is an interface and an interface can carry a
+program image as naturally as it carries a bit width.
+
+%======================================================================
+\chapter{What the language does not do}
+\label{sec:not}
+%======================================================================
+
+The following concerns are deliberately excluded from the language
+and assigned to the contract database:
+
+\begin{enumerate}
+\item \textbf{Behavioral refinement.}  The language does not
+      check that one module's behavior refines another's.  The
+      database records refinement claims (relationship R14/R15)
+      with trust levels (\texttt{assumed}, \texttt{checked},
+      \texttt{verified}).  Evidence is a Lean proof, a simulation
+      result, or an engineer's assertion.
+
+\item \textbf{Refinement composition.}  Composing a chain of
+      refinement steps into an end-to-end guarantee is the
+      database's job (composition arguments, entity E6,
+      relationship R8), backed by Lean's
+      \texttt{refines\_trans}.
+
+\item \textbf{Transformation tracking.}  The transformation DAG
+      (which module is derived from which, by what tool, at what
+      trust level) lives in the database (R14: transforms, R15:
+      claims).  The language provides stable identifiers for the
+      nodes; the database provides the edges.
+
+\item \textbf{Property decomposition.}  The Martin-style
+      hierarchical decomposition of guarantees into sub-guarantees
+      is tracked in the database (R5: decomposes\_into).
+
+\item \textbf{Cross-module dependencies.}  Logical prerequisites
+      that cross module boundaries (``property X of module A
+      depends on property Y of module B'') are tracked in the
+      database (R6: depends\_on).
+
+\item \textbf{Traceability to external standards.}  The database
+      records which module claims to implement which external
+      specification (R9: implements) and which property traces to
+      which clause (R10: traces\_to).
+
+\item \textbf{Evidence management.}  Tests, formal proofs,
+      reviews, simulation results, and their staleness are tracked
+      in the database (entity E8: evidence).
+
+\item \textbf{Trust-level management.}  The distinction between
+      \texttt{assumed}, \texttt{checked}, and \texttt{verified}
+      trust levels is a database concern, not a language concern.
+\end{enumerate}
+
+%======================================================================
+\chapter{Interface contract: language $\leftrightarrow$ database}
+\label{sec:contract}
+%======================================================================
+
+The language tools and the database communicate through a defined
+interface.  This section specifies what each side provides to the
+other.
+
+\section{What the language emits for the database}
+
+After elaboration, the language tools produce the following data,
+suitable for insertion into the contract database:
+
+\begin{enumerate}
+\item \textbf{Module identifiers.}  A unique, stable name for
+      each interface, module, and generic instantiation.  For
+      generics, the identifier includes the parameter values
+      (e.g., \texttt{fp(10,5)} and \texttt{fp(23,8)} are
+      distinct).  These map to entity E1 (module) in the database
+      schema.
+
+\item \textbf{Port signatures.}  For each module, the list of
+      ports with names, directions, and channel types.  These are
+      recorded in descriptions (E2) at abstraction level
+      \texttt{spec} or \texttt{behavioral}.
+
+\item \textbf{Composition graph.}  For each hierarchical module,
+      the list of subcell instances, their types, their parameter
+      bindings, and their port-to-channel connections.  This is
+      the structural DAG: relationship R1 (instantiates) in the
+      database, with instance parameters recorded in the
+      \texttt{instance\_parameter} table.
+
+\item \textbf{Interface-implementation bindings.}  For each
+      module with an \texttt{exports} clause, the binding from
+      module to interface.  The database records this as an R14
+      (transforms) edge from the interface description to the
+      module description, or (more naturally) as a new
+      relationship type \texttt{R\_implements} if the schema is
+      extended.
+
+\item \textbf{CSP text for each leaf cell.}  The extracted CHP
+      program text, suitable for delegation to the CHP parser
+      and subsequent Lean extraction.  This is recorded as a
+      description (E2) at abstraction level \texttt{behavioral},
+      in the CHP language.
+
+\item \textbf{Generic parameter bindings.}  For each generic
+      instantiation, the concrete parameter values.  Recorded in
+      the \texttt{module\_parameter} table.
+\end{enumerate}
+
+\section{What the database provides to the language tools}
+
+The language tools may query the database for:
+
+\begin{enumerate}
+\item \textbf{Refinement claims.}  Which modules claim to refine
+      which interfaces, and at what trust level.  This allows the
+      elaborator to warn when a module is used in a context that
+      assumes a refinement relationship that the database does
+      not support.
+
+\item \textbf{Staleness information.}  Which descriptions are
+      stale (the source has changed but downstream artifacts
+      have not been regenerated).  This allows the elaborator
+      to warn or refuse to proceed when the design is
+      inconsistent.
+
+\item \textbf{Property coverage.}  Which modules have
+      guarantees, and which of those guarantees have evidence at
+      the \texttt{verified} level.  This is informational; the
+      language tools do not enforce coverage, but they may
+      report it.
+\end{enumerate}
+
+
+%======================================================================
+\chapter{Specification features: ghost state, invariants, and
+assume-guarantee}
+\label{sec:spec}
+%======================================================================
+
+This section records the current state of an ongoing design
+discussion.  The features described here are less settled than
+those in the preceding sections; they are presented as a design
+direction, not a specification.
+
+\section{The need}
+
+The decomposition plan's refinement proofs must state what a
+module is supposed to do (the specification) and show that what
+it actually does (the implementation) satisfies the specification.
+Stating the specification requires language features beyond what
+CHP provides today:
+
+\begin{itemize}
+\item \textbf{Ghost variables} --- state that exists only in the
+      specification, not in the implementation.  A ghost variable
+      might track the total number of values sent on a channel, or
+      record the sequence of all messages ever received.  The
+      implementation does not maintain this state; the proof needs
+      it to formulate what ``correct'' means.
+
+\item \textbf{Invariants} --- properties that must hold at every
+      quiescent point (every communication boundary).  The
+      simulator checks them at runtime (trust level
+      \texttt{checked}); the Lean proof discharges them formally
+      (trust level \texttt{verified}).
+
+\item \textbf{Assume-guarantee contracts} --- explicit assumptions
+      about the environment (what the module requires of its
+      callers) and guarantees about the module's own behavior
+      (what it promises).  These map directly to the contract
+      database's R2 (assumes) and R3 (guarantees) relationships.
+
+\item \textbf{Abstraction functions} --- ghost functions that map
+      implementation state to specification state, used by the
+      refinement proof's forward simulation.
+\end{itemize}
+
+\section{Ghost variables inside CHP blocks}
+
+Ghost variables and ghost updates should live inside the
+\texttt{chp} block, interleaved with the implementation code they
+annotate.  A ghost variable declared with the \texttt{ghost}
+keyword is specification-only: the elaborator strips it when
+generating hardware; the simulator keeps it for checking; the
+Lean extraction preserves it for proofs.
+
+\begin{lstlisting}
+module Counter exports CounterIntf;
+  reveal T = process
+    chp {
+      ghost var total : nat = 0;
+      *[ var v : nat[8];
+         L?v;
+         ghost total := total + v;
+         assert total < 2**32;
+         R!v
+       ]
+    }
+  end;
+begin
+end Counter.
+\end{lstlisting}
+
+The \texttt{ghost} prefix is the only distinction from ordinary
+CHP code.  Scoping, control flow, and expressions are unchanged.
+The ghost update (\texttt{ghost total := total + v}) must appear
+at the program point where it logically takes effect; placing it
+in a separate block would require the separate block to
+describe the same control flow, creating a synchronization
+problem.
+
+The \texttt{assert} statement checks a condition at simulation
+time and in the Lean proof.  In simulation, a violated assertion
+halts the process with a diagnostic.  In Lean, the assertion
+becomes a proof obligation.
+
+\section{Assume-guarantee in interfaces}
+
+Assumptions and guarantees are declared in interfaces, because
+they are part of the contract between a module and its
+environment:
+
+\begin{lstlisting}
+interface Buffer;
+  type T <: process (L : -nat[0..99]; R : +nat[0..99]);
+  assume L_bounded : "values on L are in [0..99]";
+  guarantee R_faithful : "each value on R equals the
+                          corresponding value on L";
+end Buffer.
+\end{lstlisting}
+
+An \texttt{assume} is a requirement on the environment (R2 in the
+contract database).  A \texttt{guarantee} is a promise by the
+module (R3).  The database's assume-guarantee closure invariant
+(I2) checks that every assumption is covered by a guarantee from
+a sibling or ancestor.
+
+\section{The cross-level ghost-state problem}
+
+Ghost variables that are local to a single module are
+straightforward: they live in the \texttt{chp} block, they are
+updated at the right program points, and the proof reasons about
+them.  The difficulty arises when ghost state must be referenced
+across module boundaries.
+
+\subsection{The problem}
+
+Consider a system-level specification that tracks a ghost variable
+\texttt{total}, and an implementation that decomposes the system
+into two pipeline stages.  Each stage has its own ghost variable
+(\texttt{count0}, \texttt{count1}) tracking how many values it
+has processed.  The composition argument at the system level must
+state:
+
+\begin{lstlisting}
+(* System-level composition argument: *)
+invariant total = Stage0Intf.count0 + Stage1Intf.count1;
+\end{lstlisting}
+
+This references ghost variables in the \emph{children's}
+interfaces (\texttt{Stage0Intf.count0},
+\texttt{Stage1Intf.count1}).  The system-level specification must
+see them.
+
+The problem is symmetric: a child's guarantee might reference
+ghost state in a \emph{parent's} specification (``my output is
+consistent with the parent's invariant''), and a sibling's
+guarantee might reference ghost state in another
+\emph{sibling's} specification (``assuming Stage0 has processed
+all values up to index $k$, Stage1 processes values starting at
+$k$'').
+
+Ghost state must therefore be referenceable across module
+boundaries --- up, down, and laterally --- in specifications.
+It must \emph{not} be referenceable in implementations, which
+remain module-local per the CHP no-shared-state discipline.
+
+\subsection{Direction: ghost state in interfaces}
+
+The likely solution is to declare ghost variables in
+\emph{interfaces} rather than (only) in modules.  An interface
+declares the ghost state that is visible for specification
+purposes; a module that exports the interface provides the ghost
+updates:
+
+\begin{lstlisting}
+interface Stage0;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+  ghost var count : nat;
+  guarantee count_correct :
+    "count = number of values forwarded";
+end Stage0.
+
+interface Stage1;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+  ghost var count : nat;
+  guarantee count_correct :
+    "count = number of values forwarded";
+end Stage1.
+
+(* System-level interface references children's ghost state *)
+interface PipelineSpec;
+  import Stage0, Stage1;
+  ghost var total : nat;
+  invariant total = Stage0.count + Stage1.count;
+end PipelineSpec.
+\end{lstlisting}
+
+Ghost state in the interface is the spec-level contract.  Ghost
+updates in the module are the spec-level implementation.  The
+distinction mirrors the real-state / real-implementation split:
+ports in the interface are the hardware contract; CHP in the
+module is the hardware implementation.
+
+\subsection{Open questions}
+
+Several questions remain:
+
+\begin{enumerate}
+\item \textbf{Scoping rules for ghost references.}  Which
+      modules and interfaces may reference which ghost variables?
+      The M3 discipline (qualified import) provides a starting
+      point, but the cross-level references in composition
+      arguments may need a wider scope than ordinary imports
+      allow.
+
+\item \textbf{Ghost arguments.}  Should ghost state be passable
+      through the hierarchy explicitly, analogous to CAST's
+      implied ports?  This would give the \texttt{subcells} block
+      a way to thread specification state through the composition:
+\begin{lstlisting}
+subcells {
+  Stage0(ghost total) s0(L, mid);
+  Stage1(ghost total) s1(mid, R);
+}
+\end{lstlisting}
+      This makes ghost state shared between processes, which
+      violates CHP's no-shared-state principle at the language
+      level.  The sharing is specification-only (it does not
+      affect the hardware), but it complicates the language's
+      concurrency model.
+
+\item \textbf{Abstraction functions.}  A refinement proof needs
+      a ghost function that maps implementation state to
+      specification state.  Where is this function declared ---
+      in the refining module, in the interface, or in a separate
+      proof artifact?  The Lean extraction tool needs access to
+      it; the language may or may not be the right place to write
+      it.
+
+\item \textbf{Interaction with the database.}  Ghost variables
+      declared in interfaces map to properties (E3) in the
+      contract database.  Composition arguments referencing ghost
+      state from multiple interfaces map to R8 (justified\_by)
+      edges with R5 (decomposes\_into) and R6 (depends\_on)
+      relationships.  The mapping is natural but the details need
+      to be worked out.
+
+\item \textbf{Simulation semantics.}  Ghost updates are
+      specification-only; they do not affect scheduling,
+      communication timing, or process behavior.  But they must
+      be evaluated in lockstep with the implementation to provide
+      meaningful runtime checks.  The simulator needs a ``ghost
+      evaluation mode'' that tracks ghost state without
+      interfering with the implementation's execution.
+
+\item \textbf{Incremental adoption.}  Existing CHP code has no
+      ghost variables.  The existing CHP simulator checks no
+      invariants.  The specification features must be additive:
+      a module with no ghost state, no assertions, and no
+      assume-guarantee contracts must behave exactly as it does
+      today.  The specification features are opt-in, one module
+      at a time, as the design is brought under the proof
+      framework.
+\end{enumerate}
+
+These questions are recorded here for future work.  The
+specification language is the least settled part of the redesign,
+and it interacts deeply with both the Lean proof infrastructure
+and the contract database schema.  A prototyping pass --- writing
+a real refinement proof for the two-stage pipeline with ghost
+counters --- will likely resolve several of these questions by
+forcing concrete decisions.
+
+%======================================================================
+\chapter{Worked examples}
+\label{sec:examples}
+%======================================================================
+
+\section{Floating-point type library and converter}
+
+The motivating example from the design discussion: a generic
+floating-point type library and a converter between two
+precisions.
+
+\begin{lstlisting}
+(* Generic interface: a floating-point representation *)
+generic interface fp(int mbits, int ebits);
+  const TOTBITS = mbits + ebits;
+  const BIAS    = 2**(ebits - 1) - 1;
+  const MBITS   = mbits;
+  const EBITS   = ebits;
+
+  structure fp_struct = (
+    bits[mbits]  mantissa;
+    bits[ebits]  exponent;
+  );
+
+  function pack(fp_struct -s) : bits[TOTBITS] = (
+    pack = s::mantissa | (s::exponent << mbits)
+  );
+
+  function unpack(bits[TOTBITS] -v) : fp_struct = (
+    fp_struct result;
+    result::mantissa = v & (2**mbits - 1);
+    result::exponent = (v >> mbits) & (2**ebits - 1);
+    unpack = result
+  );
+end fp.
+
+(* Named instantiations *)
+interface HalfFP   = fp(10, 5)  end HalfFP.
+interface SingleFP = fp(23, 8)  end SingleFP.
+interface DoubleFP = fp(52, 11) end DoubleFP.
+
+(* Converter interface *)
+interface FPConvert;
+  import HalfFP, SingleFP;
+  type T <: process (L : -HalfFP.fp_struct;
+                     R : +SingleFP.fp_struct);
+end FPConvert.
+
+(* Converter implementation *)
+module FPConvert;
+  import HalfFP, SingleFP;
+  reveal T = process
+    chp {
+      var x : HalfFP.fp_struct;
+      var y : SingleFP.fp_struct;
+      *[ L?x;
+         y::mantissa := x::mantissa << (SingleFP.MBITS - HalfFP.MBITS);
+         y::exponent := x::exponent + (SingleFP.BIAS - HalfFP.BIAS);
+         R!y
+       ]
+    }
+  end;
+begin
+end FPConvert.
+\end{lstlisting}
+
+Two instantiations of \texttt{fp}, imported under different
+qualified names.  No collision.  The database records
+\texttt{HalfFP} and \texttt{SingleFP} as distinct modules with
+their parameter bindings; it records \texttt{FPConvert} as
+implementing \texttt{FPConvertIntf}.
+
+\section{Parameterized ring (after \texttt{first.cast})}
+
+The ring of $N$ processes from \texttt{first.cast}, translated to
+the redesigned syntax.
+
+\begin{lstlisting}
+(* Shared constants *)
+interface RingParams;
+  const W = 32;
+  const N = 4 * 1024;
+end RingParams.
+
+(* Process interface *)
+generic interface Proc(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Proc.
+
+(* Implementation --- ring arithmetic is the spec here:
+   the pseudo-random number generator relies on wrap-around *)
+generic module Proc(W : nat, DOSTART : bool);
+  reveal T = process
+    chp {
+      var i : nat[W];
+      [ DOSTART -> i := 0; R!0 [] ~DOSTART -> skip ];
+      *[ var x : bits[W];
+         L?x;
+         [ DOSTART -> print("i = " + i + " x = " + x); i++
+         [] ~DOSTART -> skip
+         ];
+         R!((x + 13) * 16807 mod 2147483647)
+       ]
+    }
+  end;
+begin
+end Proc.
+
+(* System *)
+interface System;
+  type T <: process ();  (* no ports --- top-level *)
+end System.
+
+module System;
+  import RingParams;
+  reveal T = process
+    subcells {
+      var chan : array [0..RingParams.N - 1] of
+                  channel(bits[RingParams.W]);
+      <i : RingParams.N :
+        var p[i] : Proc.T(RingParams.W, i = 0)
+                     (chan[i], chan[(i + 1) mod RingParams.N]);
+      >
+    }
+  end;
+begin
+end System.
+\end{lstlisting}
+
+\section{Hierarchical refinement (after \texttt{collatz.cast})}
+
+The status merger tree from \texttt{collatz.cast}, showing how
+multiple modules can implement the same interface.
+
+\begin{lstlisting}
+(* Shared types and functions.
+   The Collatz sequence is defined over natural numbers;
+   nat[W] is the correct type, not bits[W]. *)
+interface CollatzCommon;
+  const W = 61;
+  type pair = record ( num, length : nat[W]; );
+  function odd(n : -nat)  : bool = ( odd = ((n & 1) # 0) );
+  function even(n : -nat) : bool = ( even = ~odd(n) );
+end CollatzCommon.
+
+(* Worker interface *)
+interface Worker;
+  import CollatzCommon;
+  type T <: process (
+    STRT   : -nat(CollatzCommon.W);
+    STATUS : +CollatzCommon.pair
+  );
+end Worker.
+
+(* Worker implementation *)
+module Worker;
+  import CollatzCommon;
+  reveal T = process
+    chp {
+      var p : CollatzCommon.pair;
+      p::num := 7;
+      p::length := 0;
+      *[ [ CollatzCommon.odd(p::num)  ->
+             p::num := 3 * p::num + 1
+         : CollatzCommon.even(p::num) ->
+             p::num := p::num div 2
+         ];
+         p::length++
+       ]
+    }
+  end;
+begin
+end Worker.
+\end{lstlisting}
+
+The qualified access \texttt{CollatzCommon.pair},
+\texttt{CollatzCommon.odd}, etc.\ replaces the flat \texttt{<+
+common} import.  The \texttt{bitsize(CollatzCommon.pair)} call
+replaces the manually computed \texttt{STATUSW} constant.
+
+\section{Environment (test bench)}
+
+The \texttt{env} block from \texttt{env.cast}, showing how test
+environments work in the redesigned syntax.
+
+\begin{lstlisting}
+interface Printer;
+  type T <: process (L : -nat[32]);
+end Printer.
+
+module Printer;
+  reveal T = process
+    chp { *[ var x : nat[32]; L?x; print(x) ] }
+    env {
+      simple {
+        chp { L!0; L!1 }
+      }
+    }
+  end;
+begin
+end Printer.
+\end{lstlisting}
+
+The \texttt{env} block stays inside the module body, as in CAST.
+It provides a self-contained driver that exercises the module's
+ports.
+
+%======================================================================
+\chapter{Open questions}
+\label{sec:open}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Must every module export a named interface?}  In
+      CAST, many leaf cells are self-contained: their port
+      list is declared inline and no separate ``interface'' exists.
+      Requiring an explicit interface for every cell adds
+      verbosity.  Options: (a)~require it always (M3-strict);
+      (b)~allow inline port declarations on modules that do not
+      export a named interface (shorthand); (c)~auto-generate
+      an anonymous interface for modules with inline ports.
+      Option (b) is the most pragmatic: small cells get compact
+      syntax; large cells get the discipline of a named
+      interface.
+
+\item \textbf{Where do \texttt{defchan} declarations live?}  In
+      CAST, channel types are declared at file scope.  In the
+      redesigned syntax, should they live inside interfaces
+      (exported), inside modules (private), or at file scope
+      (as today)?  File scope is simplest; interface scope
+      follows the M3 pattern.
+
+\item \textbf{How does \texttt{subtypes} map?}  In CAST, a
+      \texttt{subtypes} block inside a refining cell replaces
+      inherited subcells with more specific types.  In the
+      redesigned syntax, this is a structural directive that the
+      elaborator interprets and the database records.  The syntax
+      (\texttt{ParentType :> ChildType path;}) can be retained
+      inside a module body.  The question is whether the
+      language should check structural compatibility (port-list
+      match) or leave that to the database.
+
+\item \textbf{How does the translator from CAST work?}  A
+      mechanical translator from \texttt{.cast} files to the
+      redesigned syntax is needed for backward compatibility.
+      The main difficulty is converting flat \texttt{<+} imports
+      to qualified imports, which requires knowing what names each
+      attributes cell exports.  This is a two-pass process: first
+      parse all attributes cells to build an export map, then
+      rewrite the importing cells.
+
+\item \textbf{File organization.}  In M3, each interface and
+      module lives in its own file (\texttt{.i3}/\texttt{.m3}).
+      In CAST, a single \texttt{.cast} file contains many
+      definitions.  Should the redesigned language enforce
+      one-entity-per-file (M3-strict) or allow multiple entities
+      per file (CAST-style)?  Multiple-per-file is more
+      convenient for small designs; one-per-file scales better.
+      A reasonable compromise: allow multiple entities per file,
+      but require each file to declare a namespace
+      (as CAST does today) that serves as a namespace.
+
+\item \textbf{Interaction with the Lean extraction tool.}  The
+      extraction tool reads CHP text from leaf modules and emits
+      Lean terms.  Does it also need to understand the module
+      system (to resolve qualified names inside CHP blocks), or
+      is that resolved by the elaborator before extraction?  If
+      the elaborator resolves all qualified names to concrete
+      types and values before extracting the CHP text, the
+      extraction tool sees only plain CHP and needs no knowledge
+      of the module system.
+
+\item \textbf{Syntax details.}  The examples in this document
+      use a preliminary syntax that mixes M3 keywords
+      (\texttt{interface}, \texttt{process}, \texttt{exports},
+      \texttt{import}, \texttt{end}) with CAST keywords
+      (\texttt{chp}, \texttt{subcells}, \texttt{prs},
+      \texttt{env}, \texttt{bd}, \texttt{defchan}) and CSP
+      operators (\texttt{!}, \texttt{?}, \texttt{::},
+      \texttt{[]}).  The final keyword set needs to be settled
+      before implementation.
+\end{enumerate}
+
+%======================================================================
+\chapter{Next steps}
+\label{sec:next}
+%======================================================================
+
+\begin{enumerate}
+\item Resolve the open questions in \S\ref{sec:open}.  The most
+      consequential are questions 1 (inline ports), 5 (file
+      organization), and 6 (elaborator vs.\ extraction
+      responsibility for qualified names).
+
+\item Translate two or three real CAST designs (e.g.,
+      \texttt{first.cast}, \texttt{collatz.cast}, and a fragment
+      of \texttt{minimips.sys}) into the redesigned syntax by
+      hand.  This will surface design problems that abstract
+      discussion misses.
+
+\item Specify the database interface contract
+      (\S\ref{sec:contract}) in concrete SQL terms, mapping the
+      language-emitted data to the existing contract database
+      schema tables.
+
+\item Write the grammar (\texttt{cast.y}) for the redesigned
+      syntax, using the kyacc infrastructure.
+
+\item Implement the elaborator in Scheme, following the
+      architecture described in the CAST implementation plan.
+
+\item Build the CAST-to-redesigned translator for backward
+      compatibility.
+\end{enumerate}
+
+\appendix
+
+%======================================================================
+\chapter{Ingesting existing CAST designs}
+\label{sec:compat}
+%======================================================================
+
+The redesigned language is not syntax-compatible with CAST.
+Backward compatibility is desirable but should not constrain the
+design of the new language.  The right approach is an automated
+translator from CAST to the redesigned syntax, run once per
+legacy design.  The translator is a development convenience, not
+a permanent part of the toolchain; once a design has been
+translated, the CAST original becomes archival.
+
+\section{What automated translation can handle}
+
+The structural mapping between CAST constructs and their
+redesigned equivalents is mechanical:
+
+\begin{center}
+\small
+\begin{longtable}{p{0.40\textwidth}p{0.50\textwidth}}
+\toprule
+CAST construct & Redesigned equivalent \\
+\midrule
+\texttt{define X attributes \{ csp \{ ... \} \}} &
+\texttt{interface X; ... end X.} \\[4pt]
+
+\texttt{define X(metas)(ports) \{ csp \{ ... \} \}} &
+\texttt{interface XIntf; port (...); end XIntf.} +
+\texttt{process X exports XIntf; csp \{ ... \} end X.} \\[4pt]
+
+\texttt{define X(metas)(ports) <+ A \{ ... \}} &
+\texttt{process X exports XIntf; import A; ... end X.} \\[4pt]
+
+\texttt{define X <: Y(params) \{ \}} &
+\texttt{process X exports YIntf; ... end X.}
+(Refinement claim recorded in DB.) \\[4pt]
+
+\texttt{<+ fp(10,5)} (flat import) &
+\texttt{import fp(10,5) as fp10;} (qualified) \\[4pt]
+
+\texttt{bd(N)} (untyped channel) &
+\texttt{channel(bits[N])} \\[4pt]
+
+\texttt{int(W)} (old, unsigned) &
+\texttt{nat(W)}.  Translator swaps mechanically. \\[4pt]
+
+\texttt{sint(W)} (old, signed) &
+\texttt{int(W)}.  Translator swaps mechanically. \\[4pt]
+
+\texttt{int STATUSW = 128 + 2*W + (W+1);} &
+\texttt{const TOTBITS = bitsize(status);} \\[4pt]
+
+\bottomrule
+\end{longtable}
+\end{center}
+
+The CSP text inside \texttt{chp} blocks is unchanged except for
+qualified names (\texttt{A.foo} in place of bare \texttt{foo})
+where the original code relied on flat \texttt{<+} imports.
+
+\section{What requires human judgment}
+
+Two aspects of translation are not fully mechanical:
+
+\begin{enumerate}
+\item \textbf{Choosing \texttt{nat} vs.\ \texttt{bits}.}  The
+      translator maps old \texttt{int(W)} to \texttt{nat(W)}
+      (preserving the unsigned semantics), but many uses are
+      conceptually ring arithmetic and would be more accurately
+      expressed as \texttt{bits[W]}.  Upgrading \texttt{nat} to
+      \texttt{bits} where appropriate is a semantic decision that
+      the designer must make, informed by the specification.
+
+\item \textbf{Typing channels.}  The translator maps
+      \texttt{bd(N)} to \texttt{channel(bits[N])}, which is
+      correct but loses the opportunity to give channels their
+      proper data types (\texttt{channel(fp\_struct)},
+      \texttt{channel(state)}).  Upgrading untyped channels to
+      typed channels requires understanding what the channel
+      carries, which is a design-level decision.
+\end{enumerate}
+
+Both of these are improvements, not requirements: the translated
+code works correctly with \texttt{nat} and
+\texttt{channel(bits[N])}.  The designer can upgrade to
+\texttt{bits} and typed channels incrementally, one process at a
+time, as the design is brought under the proof framework.
+
+\section{Translation effort estimate}
+
+The structural translation (keywords, brackets, qualified names)
+is automatable.  The main manual work is the two-pass resolution
+of flat \texttt{<+} imports: first parse all attributes cells to
+build an export map, then rewrite importing cells to use qualified
+names.  For a design the size of MiniMIPS (7~process types,
+27~channels), the manual cleanup after automated translation is
+estimated at 1--2~days.  The translation tool itself is
+estimated at 1--2~weeks to implement.
+

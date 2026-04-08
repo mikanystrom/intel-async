@@ -140,8 +140,8 @@ extends_body: { val : TEXT; }
 
 extends_item: { val : TEXT; }
   replace   { $$.val := "    (replace " & Q($1) & " " & $2 & ")" }
-  ext_elab_loop { $$.val := "    (elab-loop " & Q($1) & " " & $2 & " " & $3 & ")" }
-  ext_elab_if   { $$.val := "    (elab-if " & $1 & " " & $2 & ")" }
+  elab_loop { $$.val := "    (elab-loop " & Q($1) & " " & $2 & " " & $3 & ")" }
+  elab_if   { $$.val := "    (elab-if " & $1 & " " & $2 & ")" }
 
 elab_if_body: { val : TEXT; }
   single { $$.val := $1 }
@@ -230,6 +230,7 @@ subcells_stmt: { val : TEXT; }
   instance   { $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))" }
   array_inst { $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))" }
   elab_loop  { $$.val := "        (elab-loop " & Q($1) & " " & $2 & "\n" & $3 & ")" }
+  elab_if    { $$.val := "        (elab-if " & $1 & " " & $2 & ")" }
 
 elab_body: { val : TEXT; }
   single { $$.val := $1 }
@@ -244,6 +245,7 @@ port_binding: { val : TEXT; }
 
 import_ident_list: { val : TEXT; }
   simple { $$.val := "    (import " & Q($1) & ")" }
+  as     { $$.val := "    (import-as " & Q($1) & " " & Q($2) & ")" }
   multi  { $$.val := $1 & "\n    (import " & Q($2) & ")" }
 
 param_list: { val : TEXT; }
