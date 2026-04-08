@@ -1,15 +1,19 @@
 #!/bin/sh
 # run-tests.sh — CAST-3 regression test runner
 #
-# Exercises the full pipeline on every .cast3 test file:
-#   1. Parse with cast3fe, compare against .expected.sexp
+# Exercises the full pipeline on every .cast3 file:
+#   - tests/*.cast3       (unit, integration, error, regression tests)
+#   - designs/**/*.cast3  (gcd, sha256, fp, uart design files)
+#
+# Stages:
+#   1. Parse with cast3fe, compare against .expected.sexp (if exists)
 #   2. Elaborate with cast3c --elaborate
 #   3. Extract to Lean with cast3c --emit-lean
 #   4. Synthesize to SV with cast3c --emit-sv
 #   5. Parse generated SV with svfe (if available)
 #
 # Usage:
-#   ./run-tests.sh                     # run all tests
+#   ./run-tests.sh                     # run all tests + designs
 #   ./run-tests.sh --parse-only        # only stage 1
 #   ./run-tests.sh --verbose           # show diffs on failure
 #   ./run-tests.sh tests/buffer.cast3  # run one file
@@ -119,7 +123,12 @@ echo "=== Stage 1: Parse ==="
 if [ -n "$SINGLE_FILE" ]; then
     CAST3_FILES="$SINGLE_FILE"
 else
-    CAST3_FILES=$(ls "$TESTS_DIR"/*.cast3 2>/dev/null | sort)
+    # Gather test files AND design files
+    CAST3_FILES=$(
+        ls "$TESTS_DIR"/*.cast3 2>/dev/null
+        find "$CAST3_DIR/designs" -name '*.cast3' 2>/dev/null
+    )
+    CAST3_FILES=$(echo "$CAST3_FILES" | sort)
 fi
 
 PARSE_RESULTS=""
@@ -143,10 +152,16 @@ for f in $CAST3_FILES; do
         continue
     fi
 
-    # Positive tests: should parse and match expected
+    # No expected file: parse-only check (design files, stage.cast3, etc.)
     if [ ! -f "$expected" ]; then
-        skip "$base (no .expected.sexp)"
-        PARSE_RESULTS="$PARSE_RESULTS $base:skip"
+        if "$CAST3FE" "$f" > "$TMPDIR/$base.sexp" 2>"$TMPDIR/$base.err"; then
+            pass "$base (parse-only, no expected file)"
+            PARSE_RESULTS="$PARSE_RESULTS $base:pass"
+        else
+            fail "$base (parse error, no expected file)"
+            [ "$VERBOSE" = 1 ] && cat "$TMPDIR/$base.err"
+            PARSE_RESULTS="$PARSE_RESULTS $base:fail"
+        fi
         continue
     fi
 
