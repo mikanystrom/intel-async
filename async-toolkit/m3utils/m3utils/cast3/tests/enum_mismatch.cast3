@@ -1,0 +1,18 @@
+(* ERROR: cross-assignment between two different enum types *)
+interface EnumMismatch;
+  type color = { red, green, blue };
+  type fruit = { apple, banana, cherry };
+  type T <: process (C : -color; F : +fruit);
+end EnumMismatch.
+
+module EnumMismatch;
+  reveal T = process
+    chp {
+      *[ var c : color;
+         C?c;
+         F!c       (* ERROR: color # fruit *)
+       ]
+    }
+  end;
+begin
+end EnumMismatch.

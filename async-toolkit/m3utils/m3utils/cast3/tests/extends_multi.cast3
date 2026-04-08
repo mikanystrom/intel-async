@@ -1,0 +1,28 @@
+(* PASS: multiple replaces in one extends block *)
+generic interface Cell(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Cell.
+
+interface Chain3;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Chain3.
+
+module Chain3;
+  import Cell;
+  reveal T = process
+    subcells {
+      var c0 : channel(bits[8]);
+      var c1 : channel(bits[8]);
+      var s0 : Cell.T(8)(L, c0);
+      var s1 : Cell.T(8)(c0, c1);
+      var s2 : Cell.T(8)(c1, R);
+    }
+  end;
+begin
+end Chain3.
+
+module FastChain3 extends Chain3;
+  replace s0 : FastCell.T;
+  replace s1 : FastCell.T;
+  replace s2 : FastCell.T;
+end FastChain3.

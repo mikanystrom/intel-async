@@ -1,0 +1,22 @@
+(* ERROR: connect nat[8] output to bits[8] input in subcells *)
+(* nat and bits are different type families — not interchangeable *)
+generic interface Source(W : nat);
+  type T <: process (R : +nat[W]);
+end Source.
+
+generic interface Sink(W : nat);
+  type T <: process (L : -bits[W]);
+end Sink.
+
+module BadWire;
+  import Source;
+  import Sink;
+  reveal T = process
+    subcells {
+      var c : channel(nat[8]);
+      var src : Source.T(8)(c);
+      var snk : Sink.T(8)(c);
+    }
+  end;
+begin
+end BadWire.

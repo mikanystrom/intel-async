@@ -1,0 +1,10 @@
+(* ERROR: initializer exceeds subrange *)
+module SubrangeOverflow;
+  reveal T = process
+    chp {
+      var x : nat[0..10] = 11;
+      skip
+    }
+  end;
+begin
+end SubrangeOverflow.
