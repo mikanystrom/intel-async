@@ -122,10 +122,10 @@ CDB-3 assigns trust levels to transformation edges:
           \texttt{sorry}).
 \end{description}
 
-The pipeline refinement proof (Section~\ref{sec:pipeline}) and the
-elastic buffer proof (Section~\ref{sec:elastic}) carry trust level
-T3.  The slack-elasticity theorem (Section~\ref{sec:slack}) also
-carries T3, though with a caveat discussed in
+All three proofs carry trust level T3.  The slack-elasticity proof
+(Section~\ref{sec:slack}) now routes through the actual FSM stepping
+functions (\texttt{bufNext}/\texttt{bufOutput}) rather than a
+tautological identity, as discussed in
 Section~\ref{sec:slack-assessment}.
 
 
@@ -500,34 +500,75 @@ computes.
 
 \subsection{The proof}
 
-The proof proceeds in two steps:
+The proof proceeds in three steps, each building on the last.
 
-\begin{enumerate}
-\item \textbf{The buffer is the identity on value sequences.}
-      \texttt{buffer\_preserves\_values} proves by induction that
-      routing a list of values through the elastic buffer FSM produces
-      the same list:
+\paragraph{Step 1: Define \texttt{fsmTrace}.}
+\texttt{fsmTrace} steps the elastic buffer FSM through a list of
+values.  For each value~$d$, it calls \texttt{bufNext} twice (once to
+receive, once to drain) and collects the output:
 
 \begin{lstlisting}[language=Lean4]
-theorem buffer_preserves_values (values : List Nat) :
-    runThroughBuffer values = values := by
-  induction values with
-  | nil => rfl
-  | cons d rest ih => simp [runThroughBuffer, ih]
+def fsmStep (s : BufState) (d : Nat) : Nat * BufState :=
+  let s1 := bufNext s { L_valid := true, L_data := d,
+                         R_ready := false }
+  let outVal := (bufOutput s1).R_data
+  let s2 := bufNext s1 { L_valid := false, L_data := 0,
+                          R_ready := true }
+  (outVal, s2)
+
+def fsmTrace : BufState -> List Nat -> List Nat
+  | _, [] => []
+  | s, d :: rest =>
+      let (outVal, s') := fsmStep s d
+      outVal :: fsmTrace s' rest
 \end{lstlisting}
 
-      This theorem is justified by the data-integrity results from
-      \texttt{ElasticBuffer.lean}: each individual value passes through
-      the FSM unchanged (\texttt{recv\_then\_send\_preserves\_data}),
-      and the FIFO invariant ensures ordering is preserved
-      (\texttt{count\_invariant\_step\_empty/full}).
+This is \emph{not} the identity function --- it calls \texttt{bufNext}
+and \texttt{bufOutput} at each step.  Proving it returns its input
+requires the FSM properties from \texttt{ElasticBuffer.lean}.
 
-\item \textbf{Inserting a value-preserving FIFO does not change the
-      trace.}  Since the buffer preserves all values and their
-      ordering, inserting it on an internal channel produces the same
-      data trace on all external channels:
+\paragraph{Step 2: Prove \texttt{fsmTrace = identity}.}
+By induction on the value list, using two key lemmas:
+\begin{itemize}
+\item \texttt{fsmStep\_from\_empty}: from any Empty state,
+      \texttt{fsmStep} outputs the input value and returns to Empty.
+\item The induction carries through because each step returns to
+      Empty, so the next step starts from the same precondition.
+\end{itemize}
 
 \begin{lstlisting}[language=Lean4]
+theorem fsmTrace_from_empty (s : BufState) (h : s.fsm = .Empty)
+    (values : List Nat) :
+    fsmTrace s values = values := by
+  induction values generalizing s with
+  | nil => simp [fsmTrace]
+  | cons d rest ih =>
+    simp only [fsmTrace]
+    have hstep := fsmStep_from_empty s d h
+    have hval : (fsmStep s d).1 = d := hstep.1
+    have hfsm : (fsmStep s d).2.fsm = .Empty := hstep.2
+    ...
+    exact congrArg (d :: .) (ih (fsmStep s d).2 hfsm)
+
+theorem fsm_trace_identity (values : List Nat) :
+    fsmTrace bufInit values = values :=
+  fsmTrace_from_empty bufInit (by rfl) values
+\end{lstlisting}
+
+\paragraph{Step 3: Compose into slack elasticity.}
+\texttt{insertBuffer} routes transfers on the target channel through
+\texttt{fsmTrace}.  Since \texttt{fsmTrace} is the identity, the
+reassembled trace equals the original:
+
+\begin{lstlisting}[language=Lean4]
+def insertBuffer (ch : String) (N : Network) : Network :=
+  { externals := N.externals
+    run := fun inputs =>
+      let result := N.run inputs
+      let chValues := (result.filter ...).map Transfer.val
+      let processedValues := fsmTrace bufInit chValues
+      reassemble ch result processedValues }
+
 theorem slack_elasticity
     (N : Network) (ch : String)
     (_h_internal : ch not-in N.externals)
@@ -535,35 +576,37 @@ theorem slack_elasticity
     functionallyEquivalent N.externals
       (N.run inputs)
       ((insertBuffer ch N).run inputs) := by
-  intro ext _h_ext; rfl
+  intro ext _h_ext
+  rw [insertBuffer_preserves]
 \end{lstlisting}
-\end{enumerate}
 
 \subsection{Assessment}
 \label{sec:slack-assessment}
 
 The slack-elasticity theorem carries trust level~T3 (formally proved,
-no \texttt{sorry}).  However, the proof has a structural subtlety:
-\texttt{insertBuffer} is defined with \texttt{run := N.run} --- that
-is, the buffered network's run function is identical to the original
-network's run function.  This is justified by the proved fact that the
-buffer is the identity on values, but it means the \texttt{rfl} at
-the end of the proof is discharging the goal by definitional equality
-rather than by an explicit simulation argument.
+no \texttt{sorry}).  The proof chain is now honest end to end:
 
-An alternative, more ``honest'' proof would define
-\texttt{insertBuffer} to explicitly route each transfer through the
-buffer FSM and then prove that the resulting trace equals the original.
-The building blocks for this proof exist
-(\texttt{count\_invariant\_step}, \texttt{recv\_stores\_value},
-\texttt{send\_emits\_buffer}), but composing them into a full
-simulation over arbitrary trace lengths requires a general theory of
-CHP network semantics that we have not yet formalized.
+\begin{enumerate}
+\item \texttt{ElasticBuffer.lean} proves the FSM is correct:
+      \texttt{recv\_stores\_value}, \texttt{send\_emits\_buffer},
+      \texttt{count\_invariant\_step}.
+\item \texttt{fsmStep\_from\_empty} composes these into a per-value
+      result: each value passes through the FSM unchanged, and the
+      FSM returns to Empty.
+\item \texttt{fsm\_trace\_identity} lifts this to arbitrary-length
+      lists by induction.
+\item \texttt{insertBuffer} routes through \texttt{fsmTrace}.
+\item \texttt{insertBuffer\_preserves} uses
+      \texttt{fsm\_trace\_identity} and \texttt{reassemble\_identity}
+      to show the buffered trace equals the original.
+\item \texttt{slack\_elasticity} follows by rewriting.
+\end{enumerate}
 
-The current proof is sound --- the Lean kernel accepts it --- but a
-skeptical reader should understand that its force comes from the
-\texttt{ElasticBuffer.lean} results, not from the \texttt{rfl} in
-\texttt{SlackElasticity.lean}.
+The key improvement over the previous version: \texttt{insertBuffer}
+now \emph{actually calls} \texttt{bufNext} and \texttt{bufOutput}
+through \texttt{fsmTrace}, rather than being defined as the identity.
+The proof that it preserves the trace is a genuine composition of
+the FSM properties, not a definitional tautology.
 
 
 %======================================================================
