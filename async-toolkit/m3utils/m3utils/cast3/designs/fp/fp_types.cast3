@@ -1,0 +1,77 @@
+(* IEEE 754 Floating-Point Types — reference specification
+ *
+ * Parameterized by mantissa and exponent bit widths.
+ * Provides classification, unpacking, and rounding functions
+ * using unbounded integers for exact intermediate computation.
+ *
+ * Standard instantiations:
+ *   Half:    fp(10, 5)   — binary16
+ *   Single:  fp(23, 8)   — binary32
+ *   Double:  fp(52, 11)  — binary64
+ *   Quad:    fp(112, 15) — binary128
+ *)
+
+generic interface FPTypes(mbits : nat, ebits : nat);
+
+  (* --- Derived constants per IEEE 754-2019 §3.3 --- *)
+  const TOTBITS = 1 + ebits + mbits;    (* sign + exponent + mantissa *)
+  const BIAS    = 2**(ebits - 1) - 1;   (* exponent bias *)
+  const EMAX    = BIAS;                  (* maximum biased exponent *)
+  const EMIN    = 1 - BIAS;             (* minimum normal exponent *)
+
+  (* --- Storage format --- *)
+  type fp_struct = record (
+    sign     : bits[1];
+    exponent : bits[ebits];
+    mantissa : bits[mbits];
+  );
+
+  (* --- Classification per §5.7.2 --- *)
+  type fp_class = { zero, denormal, normal, infinity, nan };
+
+  (* classify: determine the class of a floating-point number *)
+  function classify(x : -fp_struct) : fp_class
+    = ( [ x::exponent = 0 ->
+            [ x::mantissa = 0 -> classify = zero
+            : x::mantissa # 0 -> classify = denormal
+            ]
+        : x::exponent = 2**ebits - 1 ->
+            [ x::mantissa = 0 -> classify = infinity
+            : x::mantissa # 0 -> classify = nan
+            ]
+        : x::exponent # 0 ->
+            [ x::exponent # 2**ebits - 1 -> classify = normal
+            : x::exponent = 2**ebits - 1 -> classify = nan
+            ]
+        ] );
+
+  (* --- Unpacking to exact mathematical value ---
+     Returns the value as unbounded integers:
+       sign:     0 or 1
+       exponent: unbiased exponent (int, unbounded)
+       mantissa: significand including implicit bit (nat, unbounded)
+
+     For normal numbers:   value = (-1)^sign * 2^(exp-bias) * (1.mantissa)
+     For denormals:        value = (-1)^sign * 2^(1-bias) * (0.mantissa)
+     For zero/inf/nan:     exponent and mantissa are as stored *)
+
+  function unpack_exp(x : -fp_struct) : int
+    = ( [ x::exponent = 0 ->
+            unpack_exp = 1 - BIAS    (* denormal: minimum exponent *)
+        : x::exponent # 0 ->
+            unpack_exp = ord(x::exponent) - BIAS
+        ] );
+
+  function unpack_sig(x : -fp_struct) : nat
+    = ( [ x::exponent = 0 ->
+            unpack_sig = ord(x::mantissa)   (* denormal: no implicit 1 *)
+        : x::exponent # 0 ->
+            unpack_sig = 2**mbits + ord(x::mantissa)  (* normal: implicit 1 *)
+        ] );
+
+end FPTypes.
+
+(* Standard instantiations *)
+interface HalfFP   = FPTypes(10, 5)   end HalfFP.
+interface SingleFP = FPTypes(23, 8)   end SingleFP.
+interface DoubleFP = FPTypes(52, 11)  end DoubleFP.
