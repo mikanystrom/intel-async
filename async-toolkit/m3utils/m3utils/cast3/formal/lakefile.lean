@@ -58,4 +58,5 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.BufferInsertion,
              `Cast3.Proofs.SlackElasticityReal,
              `Cast3.Proofs.Refinement,
-             `Cast3.Proofs.BufferRefinement]
+             `Cast3.Proofs.BufferRefinement,
+             `Cast3.Proofs.StageRefinement]
