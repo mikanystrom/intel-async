@@ -1,0 +1,16 @@
+(* PASS: narrow subrange assigned to wider — should type-check *)
+interface SubtypePass;
+  type T <: process (L : -nat[0..99]; R : +nat[0..255]);
+end SubtypePass.
+
+module SubtypePass;
+  reveal T = process
+    chp {
+      *[ var x : nat[0..99];
+         L?x;
+         R!x       (* nat[0..99] <: nat[0..255] — legal *)
+       ]
+    }
+  end;
+begin
+end SubtypePass.

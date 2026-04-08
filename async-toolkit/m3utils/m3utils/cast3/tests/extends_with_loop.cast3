@@ -1,0 +1,29 @@
+(* PASS: elab_loop inside extends — replace array of instances *)
+(* NOTE: requires parser support for elab_loop in extends_body *)
+generic interface Cell(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Cell.
+
+interface Ring4;
+  type T <: process ();
+end Ring4.
+
+module Ring4;
+  import Cell;
+  const N = 4;
+  reveal T = process
+    subcells {
+      var c : array [0..N-1] of channel(bits[8]);
+      <i : N :
+        var p[i] : Cell.T(8)(c[i], c[(i + 1) mod N]);
+      >
+    }
+  end;
+begin
+end Ring4.
+
+module FastRing4 extends Ring4;
+  <i : 4 :
+    replace p[i] : FastCell.T;
+  >
+end FastRing4.
