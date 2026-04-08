@@ -455,6 +455,22 @@
                       " " (emit-lean-list (cdr actuals-sexp) emit-expr-parens)
                       " " (emit-lean-list (cdr bindings-sexp) emit-expr-parens) ")")))
 
+    ;; Elaboration-time (should not appear in elaborated output,
+    ;; but handled for completeness, matching Stmt.elabLoop treatment)
+    ((and (pair? sexp) (eq? (car sexp) 'elab-loop))
+     (let* ((var (cadr sexp))
+            (range (caddr sexp))
+            (lo (cadr range))
+            (hi (caddr range)))
+       (string-append "(SubcellStmt.elabLoop " (lean-string var)
+                      " " (emit-expr-parens lo)
+                      " " (emit-expr-parens hi)
+                      " " (emit-lean-list (cdddr sexp) emit-subcell-stmt-parens) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'elab-if))
+     (string-append "(SubcellStmt.elabIf " (emit-expr-parens (cadr sexp))
+                    " " (emit-lean-list (cddr sexp) emit-subcell-stmt-parens) ")"))
+
     ((and (pair? sexp) (eq? (car sexp) 'alias))
      (string-append "(SubcellStmt.alias " (lean-string (cadr sexp))
                     " " (lean-string (caddr sexp)) ")"))
