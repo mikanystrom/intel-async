@@ -24,6 +24,210 @@
 
 
 ;; ===================================================================
+;; Multi-file import resolution
+;; ===================================================================
+;;
+;; When `import Foo` is encountered and Foo is not in the current
+;; environment, the elaborator searches for a file named `foo.cast3`
+;; (lowercased) in the search path, parses it with cast3fe, and
+;; merges its declarations into the environment.
+;;
+;; Search path: *elab-search-path* is a list of directory strings.
+;; Default: the directory of the input file.
+;; Additional directories can be added with -I flags.
+
+(define *elab-search-path* '("."))
+(define *elab-parser-cmd* "cast3fe")   ;; overridable
+(define *elab-parsed-files* '())       ;; cache: ((name . sexp) ...)
+(define *elab-loading-files* '())      ;; cycle detection: list of names
+
+(define NL-elab (string #\newline))
+
+;; Set the search path (call before elaborate)
+(define (elab-set-search-path! dirs)
+  (set! *elab-search-path* dirs))
+
+;; Set the parser command (call before elaborate)
+(define (elab-set-parser! cmd)
+  (set! *elab-parser-cmd* cmd))
+
+;; Convert PascalCase interface name to snake_case filename
+;; SHA256Types → sha256_types, HalfFP → half_fp, GCDTypes → gcd_types
+;; Convert PascalCase to snake_case:
+;;   SHA256Types → sha256_types
+;;   HalfFP → half_fp
+;;   GCDTypes → gcd_types
+;; Rule: insert _ before an uppercase letter if either:
+;;   (a) the previous char was lowercase/digit, OR
+;;   (b) the previous char was uppercase AND the next char is lowercase
+;;       (handles "GCDTypes" → "GCD_Types" → "gcd_types")
+(define (interface-name->filename name)
+  (let* ((chars (string->list name))
+         (len (length chars)))
+    (let loop ((i 0) (acc '()))
+      (if (>= i len)
+          (string-append (list->string (reverse acc)) ".cast3")
+          (let* ((c (list-ref chars i))
+                 (is-upper (and (char>=? c #\A) (char<=? c #\Z)))
+                 (lower (if is-upper
+                            (integer->char (+ (char->integer c) 32))
+                            c))
+                 (prev-lower (and (> i 0)
+                                  (let ((p (list-ref chars (- i 1))))
+                                    (or (and (char>=? p #\a) (char<=? p #\z))
+                                        (and (char>=? p #\0) (char<=? p #\9))))))
+                 (next-lower (and (< (+ i 1) len)
+                                  (let ((n (list-ref chars (+ i 1))))
+                                    (and (char>=? n #\a) (char<=? n #\z)))))
+                 (prev-upper (and (> i 0)
+                                  (let ((p (list-ref chars (- i 1))))
+                                    (and (char>=? p #\A) (char<=? p #\Z)))))
+                 (need-sep (and is-upper
+                                (> i 0)
+                                (or prev-lower
+                                    (and prev-upper next-lower)))))
+            (if need-sep
+                (loop (+ i 1) (cons lower (cons #\_ acc)))
+                (loop (+ i 1) (cons lower acc))))))))
+
+;; Find a file in the search path
+(define (find-file-in-path filename)
+  (let loop ((dirs *elab-search-path*))
+    (if (null? dirs) #f
+        (let ((path (string-append (car dirs) "/" filename)))
+          (if (file-exists? path) path
+              (loop (cdr dirs)))))))
+
+;; Check if a file exists (mscheme-compatible)
+(define (file-exists? path)
+  (let ((result #t))
+    (unwind-protect
+      (let ((p (open-input-file path)))
+        (close-input-port p))
+      #t   ;; cleanup: nothing
+      (set! result #f))  ;; error handler: file doesn't exist
+    result))
+
+;; Parse a .cast3 file by invoking cast3fe
+(define (parse-cast3-file path)
+  (let* ((cmd (string-append *elab-parser-cmd* " " path))
+         ;; Use a temp file for the parser output
+         (tmp-path (string-append "/tmp/elab_import_" (number->string (length *elab-parsed-files*)) ".sexp"))
+         (ret (system (string-append cmd " > " tmp-path " 2>/dev/null"))))
+    (if (= ret 0)
+        (call-with-input-file tmp-path (lambda (p) (read p)))
+        (begin
+          (display (string-append "elaborate: parse failed for " path NL-elab))
+          #f))))
+
+;; system: run a shell command (mscheme provides this)
+;; If mscheme doesn't have system, we fall back to reading a pre-parsed file.
+
+;; Resolve an import: find the file, parse it, register declarations.
+;; Returns #t if the import was resolved, #f otherwise.
+(define (resolve-file-import! name global-env)
+  ;; Check if already loaded
+  (let ((cached (assoc name *elab-parsed-files*)))
+    (if cached
+        #t  ;; already loaded
+        ;; Check for import cycle
+        (if (member name *elab-loading-files*)
+            (begin
+              (display (string-append "elaborate: import cycle detected: " name NL-elab))
+              #f)
+            ;; Find and parse the file
+            (let* ((filename (interface-name->filename name))
+                   (path (find-file-in-path filename)))
+              (if (not path)
+                  #f  ;; file not found, not an error (might be in same file)
+                  (begin
+                    ;; Mark as loading (cycle detection)
+                    (set! *elab-loading-files* (cons name *elab-loading-files*))
+                    (let ((sexp (parse-cast3-file path)))
+                      ;; Remove from loading stack
+                      (set! *elab-loading-files*
+                            (filter (lambda (x) (not (string=? x name)))
+                                    *elab-loading-files*))
+                      (if (not sexp)
+                          #f
+                          (begin
+                            ;; Cache the parsed file
+                            (set! *elab-parsed-files*
+                                  (cons (cons name sexp) *elab-parsed-files*))
+                            ;; Register all declarations from the file
+                            (register-file-decls! sexp global-env)
+                            #t))))))))))
+
+;; Register all top-level declarations from a parsed file into env
+(define (register-file-decls! file-sexp global-env)
+  (if (and (pair? file-sexp) (eq? (car file-sexp) 'cast3-file))
+      (for-each
+       (lambda (decl)
+         (if (pair? decl)
+             (case (car decl)
+               ((interface)
+                (let ((ir (build-interface-record decl global-env)))
+                  (env-bind! global-env (cadr decl) ir)
+                  (env-import! global-env ir)))
+               ((generic-interface)
+                (env-bind! global-env
+                           (string-append "generic-interface:" (cadr decl)) decl)
+                (env-bind! global-env (cadr decl) decl))
+               ((generic-module)
+                (env-bind! global-env
+                           (string-append "generic-module:" (cadr decl)) decl)
+                (env-bind! global-env (cadr decl) decl))
+               ((interface-inst)
+                ;; Process generic instantiation from imported file
+                (process-interface-inst! decl global-env))
+               ((module) #f)  ;; modules from imports: skip for now
+               (else #f))))
+       (cdr file-sexp))))
+
+;; Process an interface-inst from an imported file
+(define (process-interface-inst! decl global-env)
+  (let* ((inst-name (cadr decl))
+         (gen-name (caddr decl))
+         (actuals-clause (cadddr decl))
+         (raw-actuals (cdr actuals-clause))
+         (generic (or (env-lookup global-env
+                                  (string-append "generic-interface:" gen-name))
+                      (env-lookup global-env gen-name))))
+    (if (not generic)
+        (display (string-append "elaborate: generic not found for inst: "
+                                gen-name NL-elab))
+        (let* ((params-clause (caddr generic))
+               (formals (cdr params-clause))
+               (evaled-actuals (map (lambda (a) (eval-const a global-env))
+                                    raw-actuals))
+               (subst-env (make-env global-env)))
+          (for-each
+           (lambda (formal actual)
+             (let ((kind (car formal))
+                   (name (cadr formal)))
+               (case kind
+                 ((param-interface)
+                  (if (interface-record? actual)
+                      (env-import! subst-env actual name)
+                      (let ((ir (env-lookup global-env
+                                            (if (string? actual) actual
+                                                (if (and (pair? actual)
+                                                         (eq? (car actual) 'ident))
+                                                    (cadr actual) "")))))
+                        (if (and ir (interface-record? ir))
+                            (env-import! subst-env ir name)
+                            (env-bind! subst-env name actual)))))
+                 (else (env-bind! subst-env name actual)))))
+           formals evaled-actuals)
+          (let* ((body (cdddr generic))
+                 (resolved-body (resolve-generic-body body subst-env))
+                 (inst-sexp `(interface ,inst-name ,@resolved-body))
+                 (ir (build-interface-record inst-sexp global-env)))
+            (env-bind! global-env inst-name ir)
+            (env-import! global-env ir))))))
+
+
+;; ===================================================================
 ;; Constant expression evaluator
 ;; ===================================================================
 ;;
@@ -672,6 +876,15 @@
 
 
 ;; ===================================================================
+;; Import resolution helper
+;; ===================================================================
+
+;; Try to resolve an import name: if not in env, try file resolution
+(define (resolve-import-name! name global-env)
+  (if (not (env-lookup global-env name))
+      (resolve-file-import! name global-env)))
+
+;; ===================================================================
 ;; Main elaboration pipeline
 ;; ===================================================================
 
@@ -792,27 +1005,35 @@
                 (if (pair? item)
                     (case (car item)
                       ((import)
-                       (let ((ir (env-lookup global-env (cadr item))))
-                         (if ir (env-import! mod-env ir)
-                             (display (string-append
-                              "elaborate warning: import not found: "
-                              (cadr item) NL)))))
+                       (let ((name (cadr item)))
+                         (resolve-import-name! name global-env)
+                         (let ((ir (env-lookup global-env name)))
+                           (if ir (env-import! mod-env ir)
+                               (display (string-append
+                                "elaborate warning: import not found: "
+                                name NL))))))
                       ((import-as)
-                       (let ((ir (env-lookup global-env (cadr item))))
-                         (if ir (env-import! mod-env ir (caddr item))
-                             (display (string-append
-                              "elaborate warning: import not found: "
-                              (cadr item) NL)))))
+                       (let ((name (cadr item)))
+                         (resolve-import-name! name global-env)
+                         (let ((ir (env-lookup global-env name)))
+                           (if ir (env-import! mod-env ir (caddr item))
+                               (display (string-append
+                                "elaborate warning: import not found: "
+                                name NL))))))
                       ((from-import)
-                       (let ((ir (env-lookup global-env (cadr item))))
-                         (if ir (env-from-import! mod-env ir (caddr item))
-                             (display (string-append
-                              "elaborate warning: import not found: "
-                              (cadr item) NL)))))
+                       (let ((name (cadr item)))
+                         (resolve-import-name! name global-env)
+                         (let ((ir (env-lookup global-env name)))
+                           (if ir (env-from-import! mod-env ir (caddr item))
+                               (display (string-append
+                                "elaborate warning: import not found: "
+                                name NL))))))
                       ((from-import-as)
-                       (let ((ir (env-lookup global-env (cadr item))))
-                         (if ir (env-from-import! mod-env ir
-                                                  (caddr item) (cadddr item)))))
+                       (let ((name (cadr item)))
+                         (resolve-import-name! name global-env)
+                         (let ((ir (env-lookup global-env name)))
+                           (if ir (env-from-import! mod-env ir
+                                                    (caddr item) (cadddr item))))))
                       (else #f))))
               (cddr decl))
 
@@ -886,9 +1107,11 @@
                       (cons (cons (cadr item) `(const-def ,(cadr item) ,val))
                             bindings))))
              ((import)
+              (resolve-import-name! (cadr item) env)
               (let ((ir (env-lookup env (cadr item))))
                 (if ir (env-import! intf-env ir))))
              ((import-as)
+              (resolve-import-name! (cadr item) env)
               (let ((ir (env-lookup env (cadr item))))
                 (if ir (env-import! intf-env ir (caddr item)))))
              (else #f))))
@@ -1027,10 +1250,31 @@
 ;;   cast3fe foo.cast3 | mscheme -e '(load "elaborate.scm") (elaborate-stdin)'
 
 (define (elaborate-file filename)
-  (let ((sexp (call-with-input-file filename
-                (lambda (p) (read p)))))
+  ;; Set search path to the directory containing the input file
+  (let* ((dir (file-directory filename))
+         (sexp (call-with-input-file filename
+                 (lambda (p) (read p)))))
+    ;; Reset import state
+    (set! *elab-parsed-files* '())
+    (set! *elab-loading-files* '())
+    (elab-set-search-path! (if dir (list dir ".") '(".")))
     (let ((result (elaborate sexp)))
       (pp-flat-design result))))
+
+;; Extract directory from a file path
+(define (file-directory path)
+  (let ((chars (string->list path)))
+    (let loop ((i (- (length chars) 1)))
+      (cond
+       ((< i 0) ".")
+       ((char=? (list-ref chars i) #\/)
+        (list->string (take chars i)))
+       (else (loop (- i 1))))))  )
+
+;; take first n elements of a list
+(define (take lst n)
+  (if (or (<= n 0) (null? lst)) '()
+      (cons (car lst) (take (cdr lst) (- n 1)))))
 
 (define (elaborate-sexp-string str)
   ;; For testing: parse a string as sexp and elaborate
