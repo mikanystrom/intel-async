@@ -1,0 +1,348 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CHP-3 vs.\ Direct-RTL Comparison}
+\fancyhead[R]{\small\thepage}
+
+\title{CHP-3 vs.\ Direct-RTL Verification\\[4pt]
+       \large A Case Study on the GCD Machine}
+\author{Mika Nystr\"om}
+\date{April 2026\\DRAFT}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+This document compares two approaches to verified hardware design,
+applied to the same algorithm: Euclid's greatest common divisor
+(GCD) by repeated subtraction.
+
+\begin{enumerate}
+\item \textbf{Direct-RTL path} (sky2-git): A human writes
+  SystemVerilog, a mechanical extractor translates it to Lean~4
+  transition functions, and a proof engineer writes invariant
+  proofs against the extracted model.
+
+\item \textbf{CHP-3 path} (CAST-3): A designer (or AI agent)
+  writes a CHP-3 specification, the tool chain extracts it to
+  Lean, and a proof agent writes proofs against the CHP model.
+  A separate synthesis step produces SystemVerilog, and a
+  refinement proof connects the two.
+\end{enumerate}
+
+The question is not which approach is ``better'' in the abstract.
+The question is: for what designs, and under what circumstances,
+does each approach produce more trustworthy results with less
+effort?
+
+%======================================================================
+\section{The Two Implementations}
+%======================================================================
+
+\subsection{Direct-RTL: \texttt{euclid\_gcd.sv} (84 lines)}
+
+The direct-RTL implementation is a clocked state machine in
+synthesizable SystemVerilog.  It declares registers
+\texttt{a\_r}, \texttt{b\_r}, and \texttt{busy\_r}; a
+combinational \texttt{always\_comb} block computes next-state
+values; an \texttt{always\_ff} block latches them on each clock
+edge.
+
+\begin{lstlisting}
+always_comb begin
+  if (i_start) begin
+    a_next    = i_a;
+    b_next    = i_b;
+    busy_next = 1'b1;
+  end else if (busy_r && !equal) begin
+    if (a_r > b_r) begin
+      a_next = a_r - b_r;
+      b_next = b_r;
+    end else begin
+      a_next = a_r;
+      b_next = b_r - a_r;
+    end
+    busy_next = 1'b1;
+  end else if (busy_r && equal) begin
+    ...
+  end
+end
+\end{lstlisting}
+
+The algorithm is recognizable but embedded in a clocking
+discipline: the Euclidean subtraction loop becomes an
+\texttt{if-else-if} cascade evaluated once per clock cycle, with
+the loop termination condition (\texttt{equal}) controlling the
+\texttt{busy\_r} flag.
+
+\subsection{CHP-3: \texttt{gcd.cast3} (45 lines)}
+
+The CHP-3 specification is an untimed behavioral description.
+It expresses the algorithm directly:
+
+\begin{lstlisting}
+*[ A?a; B?b;
+   *[ [ a # b ->
+        [ a > b -> a := a - b
+        : b > a -> b := b - a
+        ]
+      ]
+   ];
+   R!a
+ ]
+\end{lstlisting}
+
+The inner \verb!*[ [a # b -> ...] ]! is the CHP while-loop
+idiom: repeat the selection as long as the guard is true; when
+\texttt{a = b}, no guard fires and the loop exits.  The algorithm
+is Euclid's algorithm, expressed without clocking, state
+machines, or handshaking protocols.
+
+%======================================================================
+\section{Size Comparison}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Artifact & Direct-RTL & CHP-3 & Ratio \\
+\midrule
+Design spec / implementation & 84 lines (SV) & 45 lines (CAST-3) & 1.9$\times$ \\
+Interface spec (Lean) & 39 lines & $\sim$30 lines & 1.3$\times$ \\
+Proof body (Lean) & 169 lines & TBD & --- \\
+Total & 292 lines & $\sim$75 + proofs & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The CHP-3 specification is roughly half the size of the
+SystemVerilog implementation.  The difference comes from two
+sources: (1) CHP-3 does not require clocking boilerplate
+(\texttt{always\_ff}, reset logic, \texttt{busy\_r} flag), and
+(2) the loop structure is explicit in CHP (\verb!*[...]!) rather
+than encoded as a state machine.
+
+%======================================================================
+\section{What CHP Made Easier}
+%======================================================================
+
+\subsection{The Loop Is Explicit}
+
+The most significant advantage of the CHP-3 path is that the
+loop structure is part of the language.  In the SystemVerilog
+version, the ``loop'' is implicit: the always block executes once
+per clock cycle, and the loop is encoded in the \texttt{busy\_r}
+flag.  The proof must recover the loop structure from the state
+machine to reason about termination.
+
+In CHP-3, the loop is \verb!*[ [a # b -> ...] ]!.  The guard
+\texttt{a~\#~b} is the loop condition; when it becomes false, the
+loop exits.  A termination proof argues directly about the
+variant \texttt{a~+~b}: each iteration reduces it, and it is
+bounded below by zero.  The CHP proof does not need to reason
+about clock edges, reset sequences, or the \texttt{busy} flag.
+
+\subsection{The Spec Is Readable}
+
+The CHP-3 specification reads as a direct transcription of
+Euclid's algorithm.  A reviewer (human or AI) can confirm its
+correctness by inspection.  The SystemVerilog version requires
+understanding the clocking discipline and the state machine
+encoding before the algorithm becomes visible.
+
+\subsection{Input/Output Are Typed Channels}
+
+In CHP-3, inputs arrive via typed channels (\texttt{A?a};
+\texttt{B?b}) and the result departs via a typed channel
+(\texttt{R!a}).  The protocol is implicit in the channel
+semantics: the sender and receiver synchronize via the
+rendezvous.
+
+In SystemVerilog, the input protocol is an explicit handshake:
+\texttt{i\_start} asserts for one clock cycle with \texttt{i\_a}
+and \texttt{i\_b} valid; the output protocol is
+\texttt{o\_done}.  The proof must verify that these protocols are
+followed correctly --- a concern that does not arise in CHP.
+
+%======================================================================
+\section{What CHP Made Harder}
+%======================================================================
+
+\subsection{The Dehandshaking Step}
+
+CHP-3 describes an untimed, channel-based computation.
+Synthesizing it to clocked RTL requires a ``dehandshaking'' step:
+the channel-based protocol must be mapped to clock-edge
+semantics.  This step is an additional proof obligation that the
+direct-RTL path does not incur.
+
+In the direct-RTL path, the SystemVerilog IS the implementation;
+the extractor translates it mechanically to Lean, and the proof
+operates on the same level of abstraction as the hardware.
+
+In the CHP-3 path, the proof chain has one more link: CHP spec
+$\to$ RTL synthesis $\to$ hardware.  The synthesis step must be
+trusted or verified independently.
+
+\subsection{The RTL Refinement Proof}
+
+The CHP-3 path requires a proof that the synthesized
+SystemVerilog refines the CHP specification.  This proof is not
+yet complete in the current project.  It requires showing that the
+clocked state machine simulates the CHP process: every trace of
+the synthesized RTL is a valid trace of the CHP specification
+under a suitable abstraction function.
+
+This is a non-trivial proof obligation that does not exist in the
+direct-RTL path, where the implementation IS the thing being
+verified.
+
+%======================================================================
+\section{The Verification Chain}
+%======================================================================
+
+\subsection{Direct-RTL Path}
+
+\begin{center}
+\begin{tabular}{clll}
+\toprule
+Edge & From & To & Evidence \\
+\midrule
+1 & SV source & Lean model & Mechanical extraction (trusted) \\
+2 & Lean model & Spec (GCD\_IF1) & Lean proof (verified, 169 lines) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two edges.  The trust boundary contains the Lean kernel, the
+extractor, and the specification statement (39 lines).  The
+proof (169 lines) is kernel-checked and not trusted.  Zero
+\texttt{sorry} markers.
+
+\subsection{CHP-3 Path}
+
+\begin{center}
+\begin{tabular}{clll}
+\toprule
+Edge & From & To & Evidence \\
+\midrule
+1 & CAST-3 source & Lean CHP model & Mechanical extraction (trusted) \\
+2 & Lean CHP model & CHP spec & Lean proof (TBD) \\
+3 & CHP spec & RTL spec & Refinement proof (TBD) \\
+4 & RTL spec & SV source & Synthesis (trusted tool) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Four edges.  The trust boundary contains the Lean kernel, the
+CHP-to-Lean extractor, the RTL synthesizer, and the specification
+statements.  Edges 2 and 3 require Lean proofs; edge 4 is
+discharged by trusting the synthesizer (or verifying it
+separately).
+
+\subsection{Analysis}
+
+The CHP-3 path has twice as many edges in the verification chain.
+This is the cost of abstraction: the CHP specification lives at a
+higher level than the RTL, and descending to hardware requires
+justification.
+
+The benefit is that edges 1 and 2 operate on a cleaner, more
+abstract model.  The CHP proof reasons about Euclid's algorithm
+directly, without clocking concerns.  The invariant
+\texttt{gcd(a,~b) = gcd(a\_orig,~b\_orig)} is stated and proved
+in the CHP domain, where it is natural.
+
+The direct-RTL path has fewer edges but each edge carries more
+complexity.  The 169-line proof in \texttt{Props.lean} must reason
+simultaneously about bit-vector arithmetic, clock-edge semantics,
+reset behavior, and the algorithm's correctness.  These concerns
+are entangled in a single proof.
+
+%======================================================================
+\section{When Each Approach Wins}
+%======================================================================
+
+\paragraph{Direct-RTL wins} when the design is small, the
+clocking discipline is fixed, and the algorithm is simple enough
+that the proof can handle all concerns at once.  The GCD machine
+is near the boundary: 84 lines of SV and 169 lines of proof are
+manageable.
+
+\paragraph{CHP-3 wins} when the design is large, when multiple
+abstraction levels are needed, or when the algorithm has complex
+control flow (variable-latency loops, data-dependent branching,
+nondeterministic merging).  The compositional structure of
+CAST-3 --- interfaces, modules, extends/replace --- scales to
+systems with hundreds of processes, where the direct-RTL approach
+would produce monolithic proofs.
+
+The GCD machine is a deliberately simple example.  The real test
+of the CHP-3 path is not GCD but a system like a network switch
+pipeline, where dozens of processes interact through channels and
+the proof decomposes along process boundaries.  The direct-RTL
+path has no built-in decomposition mechanism; the CHP-3 path does.
+
+%======================================================================
+\section{Conclusion}
+%======================================================================
+
+For a single-process algorithm like GCD, the direct-RTL path
+produces a shorter, simpler verification chain.  The CHP-3 path
+adds an abstraction layer that costs two extra verification edges
+but buys a cleaner separation between algorithm and
+implementation.
+
+The CHP-3 path's advantage becomes decisive at scale.  The
+extends/replace mechanism, the assume-guarantee contracts, and the
+compositional proof structure mean that a system-level proof
+decomposes into per-process proofs, each of manageable size.  The
+direct-RTL path lacks this decomposition and must verify each
+module independently, with the inter-module protocol checked by
+separate (often manual) means.
+
+The GCD comparison demonstrates both the cost (more verification
+edges) and the promise (cleaner specs, explicit loops, typed
+channels) of the CHP-3 approach.  The larger designs in the
+CAST-3 test suite --- the NIC fragment, the MIPS pipeline, the
+SHA-256 compressor --- will test whether the promise holds at
+realistic scale.
+
+\end{document}
