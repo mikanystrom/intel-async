@@ -6,6 +6,54 @@
 \label{chap:vision}
 %======================================================================
 
+\section{The tall thin designer and the short fat agents}
+
+In 1980, Carver Mead and Lynn Conway described the ``tall thin
+designer'': a person who spans the full vertical stack from
+physics to system architecture, knowing enough at each level to
+make good trade-offs across the whole design.  Their textbook
+\emph{Introduction to VLSI Systems} made tall-thin designers
+possible by abstracting away enough fabrication detail (via
+lambda-based design rules) that a computer scientist could design
+a chip without being a process engineer.
+
+The industry went the opposite direction.  Designers got fatter
+and shorter: the RTL designer does not touch the specification;
+the DV engineer does not touch the synthesis; the physical
+designer does not touch the architecture.  Each horizontal layer
+has its own tools, its own languages, its own team.  The
+interfaces between layers are informal --- specification
+documents, review meetings, bug reports.  The ``tall thin''
+vision was realized briefly in the 1980s and then abandoned as
+designs grew too complex for any one person to span.
+
+CAST-3 recovers the tall-thin vision, updated for the AI era.
+The human is the tall thin one: sees the whole stack, makes the
+architectural decisions, writes the specifications, reviews the
+proofs, understands \emph{why} the FP converter needs IEEE~754
+rounding and \emph{why} the Brent-Kung tree needs 2-adic
+induction.  The AI agents are the short fat ones: each deeply
+competent in its narrow slice --- one grinds through LALR(1)
+grammar conflicts, another writes a thousand lines of Scheme
+elaboration, a third fills in Lean proof tactics --- but none
+of them sees the whole picture.
+
+The supervisor tells Agent~D ``close the slack-elasticity gap.''
+That is a tall-thin decision: it requires understanding the proof
+architecture, the synthesis model, and the concurrent semantics.
+Agent~D does the work: that is short-fat execution within a
+narrow slice.  Neither can do the other's job.
+
+The abstraction layers are still there.  The workers at each
+layer are agents, not humans.  The human's job shifts from
+\emph{doing} the work to \emph{directing and reviewing} the work
+--- the ``design specifier, customer, and advisor'' role described
+in Part~I, \S1.2.  The tools (\mbox{CAST-3}, \mbox{CHP-3},
+\mbox{CDB-3}, Lean) ensure that the agents' output is
+mechanically checkable: the human does not need to read every
+line of agent-produced code, because \texttt{lake build} with
+zero \texttt{sorry} is the acceptance test.
+
 \section{From toys to real designs}
 
 Phase~1 of the CAST-3 project demonstrated the pipeline on toy
