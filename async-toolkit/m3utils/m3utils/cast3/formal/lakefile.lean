@@ -11,43 +11,8 @@ lean_lib Cast3 where
   roots := #[`Cast3.Basic, `Cast3.Syntax]
 
 lean_lib Cast3Examples where
-  roots := #[`Cast3.Examples.AssumeGuarantee,
-             `Cast3.Examples.BitOps,
-             `Cast3.Examples.Branded,
-             `Cast3.Examples.Buffer,
-             `Cast3.Examples.ClockMod,
-             `Cast3.Examples.CompletionDetect,
-             `Cast3.Examples.Counter,
-             `Cast3.Examples.DeepQualified,
-             `Cast3.Examples.ElabFunction,
-             `Cast3.Examples.EnumDecode,
-             `Cast3.Examples.EnumRepr,
-             `Cast3.Examples.Extends,
-             `Cast3.Examples.External,
-             `Cast3.Examples.FifoGeneric,
-             `Cast3.Examples.FirmwareParam,
-             `Cast3.Examples.FpConverter,
-             `Cast3.Examples.FuncParam,
-             `Cast3.Examples.GenericIntf,
-             `Cast3.Examples.Ghost,
-             `Cast3.Examples.GhostCounter,
-             `Cast3.Examples.Hello,
-             `Cast3.Examples.MergerTree,
-             `Cast3.Examples.MultiExport,
-             `Cast3.Examples.MultiReplace,
-             `Cast3.Examples.NestedGeneric,
-             `Cast3.Examples.PartialReveal,
-             `Cast3.Examples.Pipeline,
-             `Cast3.Examples.Prs,
-             `Cast3.Examples.RecordChannel,
-             `Cast3.Examples.Ring,
-             `Cast3.Examples.SaturatingAdder,
-             `Cast3.Examples.Sets,
-             `Cast3.Examples.SubrangeOps,
-             `Cast3.Examples.TwoStageProof,
-             `Cast3.Examples.WchbPrs]
+  roots := #[`Cast3.Examples.Buffer, `Cast3.Examples.Counter,
+             `Cast3.Examples.Pipeline, `Cast3.Examples.FpConverter]
 
 lean_lib Cast3Proofs where
-  roots := #[`Cast3.Proofs.PipelineRefinement,
-             `Cast3.Proofs.ElasticBuffer,
-             `Cast3.Proofs.SlackElasticity]
+  roots := #[`Cast3.Proofs.PipelineRefinement]

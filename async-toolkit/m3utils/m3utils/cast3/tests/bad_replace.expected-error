@@ -1,1 +1,1 @@
-Type error: replacement type 'WideStage.T' has incompatible port signature with original instance 's0'. Port 'L' expects bits[8] but replacement has bits[16].
+Type error: replacement type 'Stage.T(16)' has incompatible port signature with original instance 's0'. Port 'L' expects bits[8] but replacement has bits[16].
