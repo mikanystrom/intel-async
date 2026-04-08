@@ -139,6 +139,16 @@ extends_body: { val : TEXT; }
   cons  { $$.val := NlSeq($1, $2) }
 
 extends_item: { val : TEXT; }
+  replace   { $$.val := "    (replace " & Q($1) & " " & $2 & ")" }
+  ext_elab_loop { $$.val := "    (elab-loop " & Q($1) & " " & $2 & " " & $3 & ")" }
+  ext_elab_if   { $$.val := "    (elab-if " & $1 & " " & $2 & ")" }
+
+elab_if_body: { val : TEXT; }
+  single { $$.val := $1 }
+  cons   { $$.val := NlSeq($1, $2) }
+
+elab_if_item: { val : TEXT; }
+  subcell { $$.val := $1 }
   replace { $$.val := "    (replace " & Q($1) & " " & $2 & ")" }
 
 decl_list: { val : TEXT; }
@@ -147,6 +157,8 @@ decl_list: { val : TEXT; }
 
 decl: { val : TEXT; }
   import      { $$.val := $1 }
+  from_import    { $$.val := "    (from-import " & Q($1) & " " & Q($2) & ")" }
+  from_import_as { $$.val := "    (from-import-as " & Q($1) & " " & Q($2) & " " & Q($3) & ")" }
   type_def    {
     IF Text.Length($2) >= 14 AND Text.Equal(Text.Sub($2, 0, 14), "(branded-type ") THEN
       $$.val := "    (type-branded " & Q($1) & " " & Text.Sub($2, 14, Text.Length($2) - 15) & ")"
@@ -155,7 +167,8 @@ decl: { val : TEXT; }
   type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
   const       { $$.val := "    (const-def " & Q($1) & " " & $2 & ")" }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
-  reveal_type { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
+  reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
+  reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
   assume      { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
   guarantee   { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
   invariant   { $$.val := "    (invariant " & Q($1) & " " & $2 & ")" }
@@ -183,6 +196,14 @@ process_block: { val : TEXT; }
   chp      { $$.val := "      (chp\n        " & $1 & ")" }
   subcells { $$.val := "      (subcells\n" & $1 & ")" }
   prs      { $$.val := "      (prs " & Q($1) & ")" }
+  env      { $$.val := "      (env " & $1 & ")" }
+
+named_env_list: { val : TEXT; }
+  empty { $$.val := "" }
+  cons  { $$.val := Seq($1, $2) }
+
+named_env: { val : TEXT; }
+  x  { $$.val := "(named-env " & Q($1) & " " & $2 & ")" }
 
 prs_items: { val : TEXT; }
   empty    { $$.val := "" }
@@ -347,6 +368,8 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   ghost_var_decl    { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   ghost_var_decl_init { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   ghost_assign      { $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1 }
+  chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
+  chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
 
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   assign    { $$.val := $1; $$.cnt := 1 }
@@ -403,6 +426,7 @@ mul_expr: { val : TEXT; }
 
 unary_expr: { val : TEXT; }
   single { $$.val := $1 }
+  pos    { $$.val := "(pos " & $1 & ")" }
   neg    { $$.val := "(neg " & $1 & ")" }
   not    { $$.val := "(not " & $1 & ")" }
 
@@ -435,6 +459,13 @@ primary_expr: { val : TEXT; }
   pred       { $$.val := "(pred " & $1 & ")" }
   first      { $$.val := "(first " & $1 & ")" }
   last       { $$.val := "(last " & $1 & ")" }
+  bitsize    { $$.val := "(bitsize " & $1 & ")" }
+  bytesize   { $$.val := "(bytesize " & $1 & ")" }
+  reduce_add { $$.val := "(reduce-add " & Q($1) & " " & $2 & " " & $3 & ")" }
+  reduce_mul { $$.val := "(reduce-mul " & Q($1) & " " & $2 & " " & $3 & ")" }
+  reduce_and { $$.val := "(reduce-and " & Q($1) & " " & $2 & " " & $3 & ")" }
+  reduce_or  { $$.val := "(reduce-or " & Q($1) & " " & $2 & " " & $3 & ")" }
+  reduce_xor { $$.val := "(reduce-xor " & Q($1) & " " & $2 & " " & $3 & ")" }
 
 expr_list: { val : TEXT; }
   empty  { $$.val := "" }
