@@ -1,0 +1,21 @@
+(* Saturating adder — assume/guarantee with intermediate int, val conversion *)
+interface SatAdd;
+  type T <: process (A : -nat[8]; B : -nat[8]; S : +nat[8]);
+  assume inputs_bounded : "A + B never exceeds 510";
+  guarantee output_valid : "S = min(A + B, 255)";
+end SatAdd.
+
+module SatAdd;
+  reveal T = process
+    chp {
+      *[ var a, b : nat[8];
+         A?a; B?b;
+         var sum : int = a + b;
+         [ sum <= 255 -> S!val(sum, nat[8])
+         : sum > 255  -> S!255
+         ]
+       ]
+    }
+  end;
+begin
+end SatAdd.

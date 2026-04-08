@@ -1,0 +1,25 @@
+(* Set type — intersection with *, union with +, comparison *)
+interface IrqCtl;
+  type irq = { timer, uart, spi, gpio };
+  type T <: process (
+    Pending : -set of irq;
+    Mask    : -set of irq;
+    Active  : +set of irq
+  );
+end IrqCtl.
+
+module IrqCtl;
+  reveal T = process
+    chp {
+      *[ var p, m : set of irq;
+         Pending?p; Mask?m;
+         var a : set of irq;
+         a := p * m;
+         [ a # {} -> Active!(a + p)
+         : a = {} -> Active!p
+         ]
+       ]
+    }
+  end;
+begin
+end IrqCtl.
