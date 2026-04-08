@@ -9,3 +9,6 @@ package cast3 where
 @[default_target]
 lean_lib Cast3 where
   roots := #[`Cast3.Basic, `Cast3.Syntax]
+
+lean_lib Cast3Examples where
+  roots := #[`Cast3.Examples.Buffer]
