@@ -1,0 +1,1 @@
+Type error: cannot send value of type bits[8] on port 'R' which expects nat[8]. The bits and nat type families are not interchangeable.

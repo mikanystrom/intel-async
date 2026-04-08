@@ -1,0 +1,30 @@
+(* PASS: two levels of extends — A extends B extends C *)
+generic interface Cell(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Cell.
+
+interface Base;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Base.
+
+module Base;
+  import Cell;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var a : Cell.T(8)(L, mid);
+      var b : Cell.T(8)(mid, R);
+    }
+  end;
+begin
+end Base.
+
+(* First refinement: replace a *)
+module Level1 extends Base;
+  replace a : FastCell.T;
+end Level1.
+
+(* Second refinement: replace b *)
+module Level2 extends Level1;
+  replace b : FastCell.T;
+end Level2.
