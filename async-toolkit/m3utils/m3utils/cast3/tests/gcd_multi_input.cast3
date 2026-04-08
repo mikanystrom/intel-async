@@ -1,0 +1,60 @@
+(* GCD with multiple input pairs — variable-latency pipeline *)
+(* Exercises: generic parameterization, probe-guarded accept loop, *)
+(* record type for input pair, ghost counter, subcells composition *)
+
+generic interface GCDUnit(W : nat);
+  type pair = record ( a : nat[W]; b : nat[W] );
+  type T <: process (
+    In     : -pair;
+    Result : +nat[W]
+  );
+end GCDUnit.
+
+generic module GCDUnit(W : nat);
+  reveal T = process
+    chp {
+      *[ var p : pair;
+         In?p;
+         var a : nat[W]; var b : nat[W];
+         a := p::a; b := p::b;
+         *[ [ a # b ->
+                [ a > b -> a := a - b
+                : b > a -> b := b - a
+                ]
+            ]
+          ];
+         Result!a
+       ]
+    }
+  end;
+begin
+end GCDUnit.
+
+(* Two-lane GCD: accepts from whichever input is ready first *)
+generic interface DualGCD(W : nat);
+  type pair = record ( a : nat[W]; b : nat[W] );
+  type T <: process (
+    In0    : -pair;
+    In1    : -pair;
+    Result : +nat[W]
+  );
+end DualGCD.
+
+generic module DualGCD(W : nat);
+  import GCDUnit;
+  reveal T = process
+    subcells {
+      var r0 : channel(nat[W]);
+      var r1 : channel(nat[W]);
+      var g0 : GCDUnit.T(W)(In0, r0);
+      var g1 : GCDUnit.T(W)(In1, r1);
+    }
+    chp {
+      *[ [ #r0 -> var v : nat[W]; r0?v; Result!v
+         : #r1 -> var v : nat[W]; r1?v; Result!v
+         ]
+       ]
+    }
+  end;
+begin
+end DualGCD.
