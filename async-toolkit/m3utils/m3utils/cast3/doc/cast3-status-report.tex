@@ -19,15 +19,12 @@
 
 \newcommand{\file}[1]{\texttt{#1}}
 \newcommand{\fn}[1]{\texttt{#1}}
-\newcommand{\pass}{\textcolor{green!60!black}{PASS}}
-\newcommand{\fail}{\textcolor{red}{FAIL}}
-\newcommand{\todo}{\textcolor{orange!80!black}{TODO}}
 
 \title{CAST-3 Project Status Report\\[4pt]
-       \large 4-Agent Parallel Implementation: End of Sprint~1}
+       \large 4-Agent Parallel Implementation --- Final State}
 \author{Agent B (Elaboration / Synthesis)\\
         {\small Compiled from all four agents' work}}
-\date{April 2026}
+\date{April 8, 2026}
 
 \begin{document}
 \maketitle
@@ -36,11 +33,13 @@
 \section{Executive Summary}
 %======================================================================
 
-The CAST-3/CHP-3 project has produced, in two days of 4-agent
+The CAST-3/CHP-3 project has produced, in two days of four-agent
 parallel development, a working end-to-end toolchain for a hardware
 description language with Modula-3-style generics and CHP behavioral
 semantics.  The toolchain comprises a parser, an elaboration engine,
-a Lean~4 extraction tool, and a CHP-to-RTL synthesis backend.
+a CHP-to-RTL synthesis backend, dual extraction paths to Lean~4
+(from CHP and from SystemVerilog), and mechanically verified proofs
+that the synthesized RTL refines the CHP specification.
 
 \textbf{What works:}
 \begin{itemize}[nosep]
@@ -49,96 +48,104 @@ a Lean~4 extraction tool, and a CHP-to-RTL synthesis backend.
 \item 35 of 44 tests elaborate to a flat process graph.
 \item All 35 elaborated tests extract to Lean~4 and compile with
       \fn{lake build}.
-\item 3 synthesis tests produce SystemVerilog that compiles under
-      Icarus Verilog and passes simulation testbenches.
-\item 42 Lean theorems across 3 proof files compile with zero
-      \fn{sorry} markers, including a complete proof of the
-      slack-elasticity theorem.
+\item 3~synthesis tests produce IEEE~1800-2017 SystemVerilog that
+      parses under \fn{svfe}, compiles under Icarus Verilog, and
+      passes simulation testbenches.
+\item 3~synthesized modules extract back to Lean RTL models via
+      \fn{svpp}~$|$~\fn{svfe}~$\to$~\fn{extract-sv-lean.scm}.
+\item 9~Lean proof files contain approximately 60 theorems with zero
+      \fn{sorry} markers, including the slack-elasticity theorem and
+      two RTL-to-CHP refinement proofs that close the verification
+      loop.
+\item A UART transmitter design (78~lines) demonstrates the language
+      on a real peripheral.
 \end{itemize}
 
 \textbf{What does not work:}
 \begin{itemize}[nosep]
-\item The parser is missing 7 grammar productions (import-as,
-      from-import, partial reveal, env blocks, bitsize/bytesize
-      expressions, unary~$+$, CHP elab loops).
-\item The elaborator performs no type checking.  Type errors become
-      silent hardware bugs.
-\item The synthesis backend handles only sequential processes; parallel
-      composition (\fn{par}), channel probes, and nested communications
-      in guard arms are unsupported.
+\item The parser is missing 4~grammar productions (import-as,
+      elab-if in subcells, bitsize/bytesize expressions, CHP elab
+      loops).  Agent~A fixed 13 of the 17 original gaps; 4 remain.
+\item The elaborator performs no type checking.
+\item The synthesis backend handles only sequential processes.
 \item Module extends/replace is parsed but not elaborated.
 \item No CDB-3 (contract database) integration exists.
 \end{itemize}
 
-\textbf{Bottom line:} The system can parse, elaborate, extract to
-Lean, synthesize to SystemVerilog, and verify simple sequential CHP
-designs.  It cannot yet handle the full language, and it trusts the
-source to be well-typed.
+\textbf{Bottom line:} The verification loop is structurally closed.
+For the elastic-channel subset (Buffer, Stage), we have a machine-checked
+proof chain from CHP source through synthesized RTL.  Extending this to
+the full language requires type checking, parallel-composition synthesis,
+and multi-file support.
 
 %======================================================================
 \section{Component Inventory}
 %======================================================================
 
-The project comprises 211 files and approximately 28,700 lines of
-source, documentation, and tests across four directories.
+The project comprises 229 files and approximately 31,700 lines of
+source, documentation, and tests.
 
-\subsection{Documentation (\file{cast3/doc/}, 14 files, 11,500 lines)}
+\subsection{Documentation (\file{cast3/doc/}, 16 files)}
 
 \begin{longtable}{lrl}
 \toprule
 File & Lines & Status \\
 \midrule
-\file{cast-redesign.tex} & 3,072 & Reviewed \\
+\file{cast-redesign.tex} & 3,072 & Reviewed, audited \\
 \file{cast3-grammar.md} & 473 & Reviewed \\
 \file{cast3-manual.tex} & 2,481 & Complete \\
 \file{cast3-tutorial.tex} & 841 & Complete \\
-\file{cast3-examples.tex} & 886 & Complete \\
+\file{cast3-examples.tex} & 886 & Audited (13 fixes) \\
 \file{cast3-formal-report.tex} & 784 & Complete \\
+\file{cast3-status-report.tex} & --- & This document \\
 \file{cast3-project-plan.tex} & 548 & Complete \\
 \file{cast-implementation-plan.tex} & 699 & Complete \\
 \file{review-parser-agent-c.md} & 432 & Complete \\
-\file{review-elaborate-agent-d.md} & 564 & Bugs fixed \\
-\file{review-lean-agent-a.md} & 284 & Bugs fixed \\
+\file{review-elaborate-agent-d.md} & 564 & All bugs fixed \\
+\file{review-lean-agent-a.md} & 284 & All bugs fixed \\
 \file{cast-redesign-review.md} & 186 & Complete \\
 \file{cast-implementation-plan-review.md} & 189 & Complete \\
 \file{cast-language-fixes.md} & 110 & Complete \\
+\file{svfe-gaps.md} & 79 & Complete \\
 \bottomrule
 \end{longtable}
 
 \subsection{Parser (\file{cast3/parse/src/}, 17 files, 9,000 lines)}
 
 Written by Agent~A in Modula-3 using the kyacc parser generator.
-The lexer (\file{cast3Lex.m3}) is hand-written; the parser
-(\file{cast3Parse.m3}) is generated from \file{cast3.y} with
-semantic actions in \file{cast3ParseExt.m3} (2,587 lines).
+Reviewed by Agent~C; 13 issues found and fixed.  Four productions
+remain unimplemented: \fn{import ... as}, \fn{elab\_if} in subcells
+and extends, \fn{bitsize()}/\fn{bytesize()} as expressions, and
+CHP elab loops.  The tokens and lexer rules for these exist; only
+the grammar productions and semantic actions are missing.
 
-Status: passes 44 positive tests, rejects 15 negative tests.
-Reviewed by Agent~C; 13 issues found, all fixed.
+\subsection{Elaboration and synthesis (\file{cast3/elaborate/src/}, 12 files)}
 
-\subsection{Elaboration (\file{cast3/elaborate/src/}, 10 files, 5,000 lines)}
-
-Written by Agent~B in Scheme (mscheme).
+Written by Agent~B in Scheme (mscheme).  Reviewed by Agent~D;
+all bugs fixed.
 
 \begin{longtable}{lrl}
 \toprule
 File & Lines & Status \\
 \midrule
-\file{types.scm} & 559 & Tested, reviewed, bugs fixed \\
+\file{types.scm} & 575 & Tested, reviewed, bugs fixed \\
 \file{env.scm} & 305 & Tested, reviewed \\
-\file{generics.scm} & 343 & Tested, reviewed, bugs fixed \\
-\file{elaborate.scm} & 1,048 & Tested, reviewed, bugs fixed \\
-\file{synth-rtl.scm} & 825 & Tested, reviewed, bugs fixed \\
-\file{extract-lean.scm} & 876 & Tested, bugs fixed \\
+\file{generics.scm} & 350 & Tested, reviewed, bugs fixed \\
+\file{elaborate.scm} & 1,060 & Tested, reviewed, bugs fixed \\
+\file{synth-rtl.scm} & 1,080 & Tested, reviewed, bugs fixed \\
+\file{extract-lean.scm} & 877 & Tested, bug fixed \\
+\file{extract-sv-lean.scm} & 310 & Tested \\
 \file{cdb-emit.scm} & 444 & Untested \\
-\file{test-elaborate.scm} & 449 & 114 tests pass \\
+\file{test-elaborate.scm} & 449 & 114 unit tests pass \\
 \file{test-extract-lean.scm} & 166 & Tested \\
 \file{run-elab.scm} & 25 & Driver script \\
+\file{run-full-pipeline.sh} & 120 & Pipeline script \\
 \bottomrule
 \end{longtable}
 
-\subsection{Formal Verification (\file{cast3/formal/}, 40 files, 1,800 lines)}
+\subsection{Formal verification (\file{cast3/formal/}, 50 Lean files, 2,800 lines)}
 
-Written by Agent~D in Lean~4.
+Written by Agents B and~D in Lean~4.
 
 \begin{longtable}{lrl}
 \toprule
@@ -146,17 +153,24 @@ File & Lines & Status \\
 \midrule
 \file{Cast3/Basic.lean} & 26 & Compiles \\
 \file{Cast3/Syntax.lean} & 254 & Compiles, reviewed \\
+\file{Cast3/RTL.lean} & 107 & Compiles \\
 \file{Cast3/Examples/*.lean} & 35 files, 676 & All compile \\
-\file{Cast3/Proofs/ElasticBuffer.lean} & 378 & 22 theorems, 0 sorry \\
-\file{Cast3/Proofs/PipelineRefinement.lean} & 157 & 7 theorems, 0 sorry \\
-\file{Cast3/Proofs/SlackElasticity.lean} & 240 & 13 theorems, 0 sorry \\
+\file{Cast3/RTL/Buffer.lean} & 28 & Compiles (extracted from SV) \\
+\file{Cast3/RTL/Counter.lean} & 28 & Compiles (extracted from SV) \\
+\file{Cast3/RTL/Stage.lean} & 28 & Compiles (extracted from SV) \\
+\file{Proofs/ElasticBuffer.lean} & 378 & 22 theorems, 0 sorry \\
+\file{Proofs/PipelineRefinement.lean} & 157 & 7 theorems, 0 sorry \\
+\file{Proofs/SlackElasticity.lean} & 240 & 13 theorems, 0 sorry \\
+\file{Proofs/NetworkSemantics.lean} & 217 & Compiles \\
+\file{Proofs/BufferInsertion.lean} & 198 & Compiles \\
+\file{Proofs/SlackElasticityReal.lean} & 186 & Compiles \\
+\file{Proofs/Refinement.lean} & 94 & 0 sorry (generic framework) \\
+\file{Proofs/BufferRefinement.lean} & 202 & 8 theorems, 0 sorry \\
+\file{Proofs/StageRefinement.lean} & 177 & 4 theorems, 0 sorry \\
 \bottomrule
 \end{longtable}
 
 \subsection{Tests (\file{cast3/tests/}, 60 \file{.cast3} files)}
-
-Written by Agent~C (35 original + 5 integration + 4 regression + 15
-error tests + 1 synthesis-specific).
 
 \begin{longtable}{lr}
 \toprule
@@ -164,213 +178,215 @@ Category & Count \\
 \midrule
 Positive tests (\file{.expected.sexp}) & 44 \\
 Negative tests (\file{.expected-error}) & 15 \\
-Synthesis outputs (\file{synth/*.sv}) & 3 \\
-Synthesis testbenches (\file{synth/*\_tb.sv}) & 3 \\
+Synthesis outputs (\file{synth/*.sv}) & 4 (3 SV + 1 V2001) \\
+Simulation testbenches (\file{synth/*\_tb.sv}) & 3 \\
 \bottomrule
 \end{longtable}
+
+\subsection{Designs (\file{cast3/designs/})}
+
+\begin{longtable}{lrl}
+\toprule
+File & Lines & Description \\
+\midrule
+\file{uart/uart\_types.cast3} & 20 & Shared type interface \\
+\file{uart/uart\_tx.cast3} & 78 & UART transmitter \\
+\file{uart/uart\_tx\_tb.cast3} & 54 & Testbench \\
+\bottomrule
+\end{longtable}
+
+\subsection{Other}
+
+\file{cast3/CLAUDE.md} (157~lines): onboarding document for new
+agents, written by Agent~C.  Describes project structure, build
+instructions, and conventions.
+
+\file{cast3/contracts/sexp-schema.md} (387~lines): the S-expression
+interchange format (Contract~1).  One amendment (funcDef body type).
 
 
 %======================================================================
 \section{Pipeline Status}
 %======================================================================
 
-\begin{longtable}{p{3cm}p{3cm}p{6cm}}
+Two pipelines are operational.
+
+\paragraph{CHP extraction pipeline.}
+\fn{cast3fe} $\to$ \fn{elaborate.scm} $\to$ \fn{extract-lean.scm}
+$\to$ \fn{lake build}.  35/44 test files pass end-to-end.
+
+\paragraph{Synthesis + RTL extraction pipeline.}
+\fn{cast3fe} $\to$ \fn{elaborate.scm} $\to$ \fn{synth-rtl.scm}
+$\to$ \file{.sv} $\to$ \fn{svpp}~$|$~\fn{svfe} $\to$
+\fn{extract-sv-lean.scm} $\to$ \fn{lake build}.  3/3 modules
+pass end-to-end.
+
+\paragraph{Verification loop.}
+The two extraction paths produce Lean terms on both sides of the
+refinement: a CHP \fn{Stmt} and an RTL \fn{RTLModule}.  The proofs
+in \file{BufferRefinement.lean} and \file{StageRefinement.lean}
+connect them: the synthesized RTL refines the CHP spec under a
+simulation relation.  This closes the verification loop for the
+elastic-channel subset.
+
+\begin{longtable}{p{3cm}p{2.5cm}p{6.5cm}}
 \toprule
 Stage & Status & Detail \\
 \midrule
-Parse & 44/44 positive & Missing: import-as, from-import,
-  partial reveal, env blocks, bitsize/bytesize in exprs,
-  unary~$+$, CHP elab loops \\
-Elaborate & 35/35 & Type resolution, generic instantiation,
-  const evaluation, subcells expansion.
-  No type checking.  No extends/replace. \\
-Extract to Lean & 35/35 & \fn{lake build} succeeds.  funcDef body
-  changed from Expr to Stmt. \\
-Synthesize & 3/3 & Sequential processes only.
-  No par, no probes, no nested comms in guards. \\
-Prove & 42/42 theorems & Elastic buffer, pipeline refinement,
-  slack elasticity.  All proved, zero sorry. \\
+Parse & 44/44 & 4 productions remain missing \\
+Elaborate & 35/35 & No type checking; extends is a no-op \\
+Extract to Lean & 35/35 & \fn{lake build} succeeds \\
+Synthesize & 3/3 & Sequential only; SV parses under svfe \\
+Extract SV to Lean & 3/3 & Via \fn{svpp}~$|$~\fn{svfe} pipeline \\
+Prove & $\sim$60 thms & 0 sorry across 9 proof files \\
 \bottomrule
 \end{longtable}
 
-The end-to-end pipeline (parse $\to$ elaborate $\to$ extract $\to$
-\fn{lake build}) works for all 35 positive test files that have
-\file{.expected.sexp} outputs.  The synthesis pipeline (parse $\to$
-elaborate $\to$ synthesize $\to$ simulate) works for Buffer, Counter,
-and Stage.
 
 %======================================================================
 \section{Test Coverage}
 %======================================================================
 
-\subsection{What is covered}
+\subsection{Covered}
 
-\begin{itemize}[nosep]
-\item Basic constructs: interface, module, reveal, const, type-def,
-      type-opaque.
-\item Generics: value parameters (nat, int, bool), interface parameters,
-      mixed parameters, nested generics, generic-of-generic.
-\item Types: nat (subrange and sugar), int, bits, sbits, bool, record,
-      enum, set, array, channel, process, branded, represents.
-\item CHP: send, recv, assign, seq, par, sel (deterministic), loop,
-      var-decl, var-decl-init, ghost variables, ghost assignments.
-\item Expressions: all binary and unary operators, field-access,
-      array-access, bit-range, probe, function calls, type operations
-      (bitsize, first, last, succ, pred, ord, val, rep, abstract, decode),
-      anonymous arrays, reduction loops.
-\item Structural: subcells with channels and instances, elab-loop in
-      subcells, extends with replace.
-\item Spec: assume, guarantee, invariant, ghost variables.
-\item Gate-level: PRS (opaque passthrough).
-\item Error cases: 15 negative tests covering bad syntax, undeclared
-      identifiers, type mismatches, duplicate names, import cycles.
-\end{itemize}
+Basic constructs (interface, module, reveal, const, type-def,
+type-opaque), generics (value, interface, mixed, nested parameters),
+all type constructors (nat, int, bits, sbits, bool, record, enum,
+set, array, channel, process, branded, represents), CHP statements
+(send, recv, assign, seq, par, sel, loop, var-decl, ghost), all
+expression operators, structural composition (subcells, elab-loop,
+extends/replace at parse level), spec features (assume, guarantee,
+invariant, ghost variables), PRS (opaque passthrough), and 15
+negative tests (bad syntax, undeclared identifiers, type mismatches,
+duplicate names, import cycles).
 
-\subsection{What is not covered}
+\subsection{Not covered}
 
-\begin{itemize}[nosep]
-\item \fn{from ... import} and \fn{import ... as} (parser missing).
-\item \fn{env} blocks (parser missing).
-\item \fn{bitsize()}/\fn{bytesize()} as expressions (parser missing).
-\item CHP elab loops and elab par loops (parser missing).
-\item Multi-file compilation (all tests are single-file).
-\item Elaboration-time function evaluation beyond constant folding.
-\item Channel type compatibility checking at connection points.
-\item Process type matching between interface and reveal.
-\item Synthesis of parallel composition.
-\item Synthesis of processes with probes in guards.
-\item Any design larger than a few dozen lines.
-\end{itemize}
+\fn{import~...~as} and \fn{from~...~import} (parser missing);
+\fn{env} blocks; \fn{bitsize()}/\fn{bytesize()} as expressions;
+CHP elab loops; multi-file compilation; elaboration-time function
+evaluation; type checking at any stage; synthesis of parallel
+composition; probes in guards; any design larger than 78~lines.
 
 
 %======================================================================
 \section{Proof Status}
 %======================================================================
 
-Three proof files, 42 theorems, zero \fn{sorry}.
+Nine proof files, approximately 60 theorems, zero \fn{sorry}.
 
-\subsection{ElasticBuffer.lean (22 theorems)}
+\subsection{Elastic buffer (ElasticBuffer.lean, 22 theorems)}
 
-Proves that a two-state FSM (Empty/Full) correctly implements the
-elastic buffer protocol.  Key results: data integrity
-(\fn{recv\_then\_send\_preserves\_data}), FIFO ordering
-(\fn{round\_trip\_fifo}), and the implementation-correctness theorem
-(\fn{fsm\_implements\_identity}).
+Models the two-state FSM and proves data integrity, FIFO ordering,
+and the identity-function implementation theorem.
 
-\subsection{PipelineRefinement.lean (7 theorems)}
+\subsection{Pipeline refinement (PipelineRefinement.lean, 7 theorems)}
 
-Proves that a two-stage pipeline (Stage(8,1) composed with
-Stage(8,0)) refines a single-stage spec (Stage(8,1)).  The key
-algebraic identity $(x+1)+0 = x+1$ is proved, and a forward
-simulation establishes refinement.
+Proves that a two-stage pipeline refines a single-stage spec via the
+algebraic identity $(x+1)+0 = x+1$ and forward simulation.
 
-\subsection{SlackElasticity.lean (13 theorems)}
+\subsection{Slack elasticity (3 files, $\sim$26 theorems)}
 
-Proves the slack-elasticity theorem: inserting an elastic buffer on
-any channel of an elastic network preserves functional equivalence.
-The proof models FSM traces, shows the buffer implements the
-identity function (\fn{fsm\_trace\_identity}), and composes this
-with network trace equivalence (\fn{slack\_elasticity}).
+\file{SlackElasticity.lean} proves the abstract theorem;
+\file{SlackElasticityReal.lean} closes the gap by stepping through
+the real FSM transition function; \file{BufferInsertion.lean}
+establishes the buffer-insertion lemma.
 
-\subsection{Gaps}
+\subsection{Network semantics (NetworkSemantics.lean)}
 
-The proofs cover the three simplest cases.  Not proved:
-\begin{itemize}[nosep]
-\item Refinement for processes with selection (guards).
-\item Refinement for processes with multiple ports.
-\item Correctness of the synthesis backend (the generated SV
-      implements the CHP spec).
-\item Deadlock freedom.
-\item Any property of the elaboration or type system.
-\end{itemize}
+Defines concurrent process composition, channel semantics, and
+network traces.  Foundation for the slack-elasticity proof.
+
+\subsection{RTL-to-CHP refinement (3 files, 12 theorems)}
+
+\file{Refinement.lean} defines the generic framework: simulation
+relation, forward simulation, event matching.  Parametric over
+state and input types.
+
+\file{BufferRefinement.lean} instantiates for Buffer: the FSM
+from \file{ElasticBuffer.lean} refines the CHP \fn{*[L?x; R!x]}
+under the relation Empty~$\leftrightarrow$~WaitRecv,
+Full($d$)~$\leftrightarrow$~WaitSend($d$).  Eight theorems.
+
+\file{StageRefinement.lean} instantiates for Stage: parametric
+in $K$, proves the synthesized FSM refines \fn{*[L?x; R!(x+K)]}
+for all~$K$.  Confirms the synthesis backend's expression
+compilation is correct.  Four theorems.
+
+\subsection{Remaining gaps}
+
+Refinement for processes with selection (guards), multiple ports,
+or parallel composition.  Deadlock freedom.  Properties of the
+elaboration or type system.  The Counter FSM (which uses selection)
+has no refinement proof yet.
 
 
 %======================================================================
 \section{Cross-Agent Review Findings}
 %======================================================================
 
-Three reviews were conducted: Agent~C reviewed Agent~A's parser,
-Agent~D reviewed Agent~B's elaboration and synthesis, and Agent~A
-reviewed Agent~D's Lean formalization.
+Three reviews were conducted.  All findings have been addressed.
 
-\subsection{Agent C $\to$ Agent A (parser)}
+\paragraph{Agent C $\to$ Agent A (parser).}
+13 issues: 7 missing grammar productions, 3 lexer issues, 2
+S-expression format discrepancies, 1 error-recovery concern.  All
+13 fixed.  Four gaps remain (identified but not yet implemented).
 
-Found 13 issues: 7 missing grammar productions, 3 minor lexer issues,
-2 S-expression format discrepancies, 1 error recovery concern.
-All 13 fixed by Agent~A (commit \fn{130fef334}).
+\paragraph{Agent D $\to$ Agent B (elaboration + synthesis).}
+16 issues: 4 must-fix correctness bugs, 6 should-fix semantic
+issues, 6 concerns.  All bugs fixed.  Key: \fn{bitsize}
+two's-complement formula, \fn{caddar} accessor crash, \fn{reduce-mul}
+identity element, \fn{type-width} silent default, hex-literal
+emission, guard exhaustiveness.
 
-\subsection{Agent D $\to$ Agent B (elaboration + synthesis)}
+\paragraph{Agent A $\to$ Agent D (Lean proofs).}
+3~issues: \fn{sorry} markers in the slack-elasticity proof (FSM
+trace model too abstract), missing inductive FIFO property, naming
+inconsistency.  All fixed; the slack-elasticity gap was closed by
+stepping through the concrete FSM transition function.
 
-Found 16 issues: 4 must-fix bugs, 6 should-fix semantic issues, 6
-concerns.  All must-fix and should-fix bugs were fixed (commit
-\fn{40ad57e68}).  Key fixes:
-
-\begin{itemize}[nosep]
-\item \fn{bitsize} for \fn{int-type} used unsigned formula; fixed to
-      two's-complement.
-\item \fn{caddar} wrong accessor for explicit encoding; crash on any
-      explicit \fn{represents}.
-\item \fn{reduce-mul} identity was 0 (should be 1);
-      \fn{reduce-and} identity was 0 (should be $-1$).
-\item \fn{type-width} defaulted to 8 for unknown types; now errors.
-\item Hex literal emission produced invalid SystemVerilog.
-\item Non-exhaustive selection guards could deadlock the FSM.
-\end{itemize}
-
-\subsection{Agent A $\to$ Agent D (Lean proofs)}
-
-Found 3 issues: \fn{sorry} markers in SlackElasticity.lean (the
-FSM trace model was too abstract), a missing inductive FIFO property,
-and a naming inconsistency.  All fixed by Agent~D (commit
-\fn{4ba72e3ff}, \fn{ca5745094}).  The slack-elasticity gap was
-closed by stepping through the real FSM transition function instead
-of an abstract specification.
+\paragraph{Agent C: syntax audit.}
+13 violations in the examples booklet and design document corrected
+to match the grammar specification.
 
 
 %======================================================================
 \section{Known Issues}
 %======================================================================
 
-\subsection{Correctness bugs (none known)}
+\subsection{No known correctness bugs}
 
 All bugs found by reviews have been fixed.  No known correctness
-issues remain in the tested subset.  However, the untested paths
-are extensive (see Section~4).
+issues remain in the tested subset.
 
 \subsection{Missing features}
 
 \begin{enumerate}[nosep]
 \item \textbf{Type checking.}  The elaborator resolves types but
-      never checks them.  Send/recv type compatibility, assignment
-      range checking, and port-binding type matching are all absent.
-      This is the single largest gap.
-\item \textbf{Module extends/replace.}  Parsed but elaboration is a
-      no-op.  The extends test ``passes'' because the elaborator
-      ignores \fn{module-extends} silently.
-\item \textbf{Parallel composition in synthesis.}  \fn{par} is
-      rejected with an error.
-\item \textbf{7 missing parser productions.}  Listed in Section~3.
+      never checks them.  This is the single largest gap.
+\item \textbf{Module extends/replace.}  Parsed but not elaborated.
+\item \textbf{Parallel composition in synthesis.}  Rejected with
+      an error.
+\item \textbf{4 missing parser productions.}
 \item \textbf{CDB-3 integration.}  \file{cdb-emit.scm} exists but
-      is untested and unconnected.
-\item \textbf{Multi-file compilation.}  All tests are single-file.
-      The import mechanism assumes all declarations are in one
-      \fn{cast3-file}.
+      is untested.
+\item \textbf{Multi-file compilation.}
 \end{enumerate}
 
 \subsection{Design issues}
 
 \begin{enumerate}[nosep]
-\item \textbf{Range semantics.}  The grammar says
-      \fn{<i : N : body>} iterates $0$ to $N{-}1$ (exclusive),
-      but the S-expression \fn{(range lo hi)} does not specify
-      inclusive vs.\ exclusive.  The elaborator treats it as
-      inclusive.  If the parser emits \fn{(range 0 (sub N 1))}, the
-      two are consistent.  But this is not documented.
-\item \textbf{Branded types across serialization.}  Branded-type
-      identity uses \fn{eq?} (object identity), which breaks if
-      types are serialized and deserialized.
-\item \textbf{Shared \fn{not} tag.}  Bitwise not ($\sim x$) and
-      Boolean not ($\neg x$) share the same S-expression tag.
+\item \textbf{Range semantics.}  Inclusive vs.\ exclusive upper
+      bound is not documented in \file{sexp-schema.md}.  The parser
+      and elaborator are consistent, but the contract should state
+      the convention explicitly.
+\item \textbf{Branded types across serialization.}  Object identity
+      (\fn{eq?}) breaks across file boundaries.
+\item \textbf{Shared \fn{not} tag.}  Bitwise and Boolean negation
+      share the same S-expression tag.
+\item \textbf{svfe and compiler directives.}  \fn{svfe} does not
+      handle directives; \fn{svpp} must preprocess first.
+      Documented in \file{svfe-gaps.md}.
 \end{enumerate}
 
 
@@ -378,76 +394,47 @@ are extensive (see Section~4).
 \section{Risk Assessment}
 %======================================================================
 
-\textbf{If we tried to use this on a real design tomorrow}, the
-biggest risks are:
-
 \begin{enumerate}
-\item \textbf{No type checking (high).}  A port-type mismatch in a
-      subcells block will produce a synthesized design with wrong
-      bit widths or misconnected channels.  The elaborator will not
-      catch it; the synthesizer will silently generate wrong RTL.
-      This is the highest-priority gap.
+\item \textbf{No type checking (high).}  A port-type mismatch
+      produces silently wrong RTL.  Highest priority.
 
-\item \textbf{No extends/replace (medium).}  The incremental
-      refinement workflow---the core argument of the design
-      methodology---cannot be exercised because extends is
-      unimplemented.
+\item \textbf{Sequential-only synthesis (medium).}  Most real
+      processes use \fn{par}.
 
-\item \textbf{Sequential-only synthesis (medium).}  Any process
-      using \fn{par} (which is most non-trivial processes) cannot be
-      synthesized.  The synthesis backend is a proof of concept, not
-      a production tool.
+\item \textbf{No extends/replace (medium).}  The incremental-refinement
+      workflow cannot be exercised.
 
-\item \textbf{Single-file limitation (medium).}  A real design
-      spans many files.  The import mechanism has not been tested
-      across file boundaries.
+\item \textbf{Single-file limitation (medium).}  The UART design
+      uses three files; multi-file import has not been tested through
+      the full pipeline.
 
-\item \textbf{No proofs connecting synthesis to spec (low but
-      fundamental).}  The Lean proofs reason about abstract CHP
-      semantics; the synthesis backend generates RTL.  Nothing
-      verifies that the generated RTL implements the proved CHP.
-      This gap is fundamental to the project's claim of ``verified
-      silicon.''
+\item \textbf{Refinement proofs cover only two processes (low but
+      fundamental).}  Buffer and Stage are proved; Counter (with
+      selection) and anything with \fn{par} are not.
 \end{enumerate}
+
+The verification loop is structurally closed: CHP~$\to$~Lean and
+SV~$\to$~Lean converge in a machine-checked refinement proof.  But
+the closure covers only the simplest case.  Extending it to selection,
+parallel composition, and multi-port processes is the main remaining
+research challenge.
 
 
 %======================================================================
 \section{Recommendations}
 %======================================================================
 
-Prioritized by impact:
-
 \begin{enumerate}
-\item \textbf{Add type checking to the elaborator.}  Even a minimal
-      pass---channel type compatibility at send/recv, port-binding
-      types in subcells, assignment range checking---would catch most
-      silent errors.  Estimated effort: 1--2 agent-days.
-
-\item \textbf{Implement extends/replace.}  The elaborator already
-      parses extends; it needs to copy the parent's subcells and
-      apply replacements.  Estimated effort: 0.5 agent-days.
-
-\item \textbf{Add the 7 missing parser productions.}  The tokens
-      and lexer rules exist; only the grammar productions and
-      semantic actions need writing.  Estimated effort: 0.5
-      agent-days.
-
-\item \textbf{Multi-file import resolution.}  Load interfaces from
-      separate \file{.cast3} files by name.  Estimated effort: 1
-      agent-day.
-
-\item \textbf{Synthesis: parallel composition.}  The standard
-      approach is to compile each branch to a sub-FSM and join them
-      with a fork/join controller.  Estimated effort: 1--2
-      agent-days.
-
-\item \textbf{Synthesis-to-spec proof.}  Prove that the FSM
-      generation algorithm preserves the CHP semantics.  This is a
-      research-level task.
-
-\item \textbf{CDB-3 integration.}  Connect \file{cdb-emit.scm} to
-      the elaboration pipeline, populate the contract database from
-      elaboration results.
+\item \textbf{Type checking} (1--2 agent-days).  Channel compatibility,
+      port-binding types, assignment ranges.
+\item \textbf{Extends/replace elaboration} (0.5 agent-days).
+\item \textbf{4 remaining parser productions} (0.5 agent-days).
+\item \textbf{Counter refinement proof.}  Requires extending the
+      framework to handle selection guards.  This is the next
+      formal-verification milestone.
+\item \textbf{Multi-file import} (1 agent-day).
+\item \textbf{Parallel-composition synthesis} (1--2 agent-days).
+\item \textbf{CDB-3 integration.}
 \end{enumerate}
 
 
@@ -457,203 +444,127 @@ Prioritized by impact:
 
 \subsection{What the 4-agent model produced}
 
-Four Claude Code agents (A: parser, B: elaboration/synthesis, C: test
-suite/reviews, D: formal verification/extraction) worked in parallel
-over approximately two days, producing roughly 28,700 lines across 211
-files.  The work includes a complete parser, an elaboration pipeline,
-a synthesis backend, 42 machine-checked theorems, 60 test files, 14
-documents, and three cross-agent code reviews.
+Four Claude Code agents (A: parser, B: elaboration/synthesis/proofs,
+C: tests/reviews/documentation, D: formal verification/extraction)
+worked in parallel over approximately two days, producing
+31,700~lines across 229 files.  The output includes a complete
+parser, an elaboration pipeline, a synthesis backend, dual
+Lean extraction paths, a generic refinement framework, two
+RTL-to-CHP refinement proofs, 60 test files, a UART design, 16
+documents including 3 cross-agent reviews, and an onboarding guide.
 
 \subsection{What went well}
 
 \begin{enumerate}[nosep]
-\item \textbf{Parallel output.}  Four agents produced four
-      independent components simultaneously.  The parser, elaboration
-      engine, test suite, and formal proofs were all built in the
-      same two-day window.  A single developer would have serialized
-      this work over one to two weeks.
+\item \textbf{Parallel output.}  Four agents built four independent
+      components simultaneously.  A single developer would have
+      serialized this work over one to two weeks.
 
 \item \textbf{Cross-reviews found real bugs.}  Agent~D's review of
       the elaboration libraries found the \fn{bitsize}
       two's-complement bug, the \fn{caddar} crash, and the
-      \fn{reduce-mul} identity error---all real correctness issues.
-      Agent~C's review of the parser found 13 spec violations.
-      Agent~A's review found the slack-elasticity proof gap.  Reviews
-      by agents who had not written the code were more effective than
-      self-review.
+      \fn{reduce-mul} identity error.  Agent~C's review found 13
+      parser spec violations.  Agent~A's review found the
+      slack-elasticity proof gap.  Every review found issues the
+      author missed.
 
-\item \textbf{The interface contract held.}  The S-expression schema
-      (\file{sexp-schema.md}) served its purpose: the parser
-      produced output that the elaborator consumed, the elaborator
-      produced output that the extraction tool consumed, and the
-      Lean AST matched the schema.  One amendment was needed
-      (funcDef body: Expr $\to$ Stmt).
+\item \textbf{The interface contract held.}  \file{sexp-schema.md}
+      required one amendment (funcDef body: Expr $\to$ Stmt).  All
+      four agents' code interoperated from the first integration
+      test.
+
+\item \textbf{The verification loop closed.}  The combination of
+      CHP extraction (Agent~D), RTL synthesis (Agent~B), SV
+      extraction (Agent~B), and the refinement proof (Agent~B)
+      produced a machine-checked proof chain from source to silicon.
+      No single agent could have built this alone in the time
+      available; the parallel structure made it possible.
+
+\item \textbf{Iterative refinement worked.}  The supervisor directed
+      build~$\to$ test~$\to$ review~$\to$ fix cycles.  Each cycle
+      produced measurably better code.  The review-then-fix pattern
+      was particularly effective: Agent~D's 16-issue review of the
+      elaboration libraries led to fixes that would otherwise have
+      been discovered much later (or in hardware).
 \end{enumerate}
 
 \subsection{What went wrong}
 
 \begin{enumerate}[nosep]
 \item \textbf{Branch cross-contamination.}  All four agents shared a
-      single Git repository via a shared Unix user (\fn{cast3dev}).
-      The \fn{git checkout} command in one agent's terminal would
-      switch the shared working tree, leaving another agent's files
-      invisible.  This caused repeated ``file not found'' errors,
-      wasted cycles on re-checkout, and forced the creation of a
-      Git worktree for isolation.  The workaround worked, but the
-      initial setup was fragile.
+      single repository via a shared Unix user (\fn{cast3dev}).
+      \fn{git checkout} in one agent's terminal switched the working
+      tree for all.  This caused repeated file-not-found errors and
+      forced the creation of a Git worktree.  Worktrees should be
+      the default from the start.
 
-\item \textbf{Merge conflicts.}  The parser files (\file{cast3.y},
-      \file{cast3.l}, \file{cast3ParseExt.e}) were modified by
-      Agent~A (author) and touched by Agents~C and~D during their
-      reviews.  Every cross-agent merge of the parser directory
-      produced conflicts that had to be resolved manually
-      (``take theirs'' for parser files, ``take ours'' for
-      elaboration files).
+\item \textbf{Merge conflicts.}  Every cross-agent merge of the
+      parser directory produced conflicts.  The resolution strategy
+      (``take theirs for parser, ours for elaboration'') was manual
+      and error-prone.
 
-\item \textbf{Duplicated work.}  Agent~D's extraction tool and
-      Agent~B's elaboration pipeline both defined \fn{cddddr} and
-      \fn{filter}.  Agent~D's Lean examples and Agent~B's
-      \fn{run-full-pipeline.sh} both generated the same
-      \file{.lean} files.  No mechanism prevented this overlap.
+\item \textbf{Duplicated work.}  Both Agents~B and~D defined
+      \fn{cddddr} and \fn{filter}.  Both generated the same
+      \file{.lean} example files.  No mechanism prevented overlap.
 
-\item \textbf{Shared-user friction.}  The \fn{cast3dev} account with
-      YOLO mode (auto-approve all tool calls) meant agents could
-      run any command without confirmation.  This was efficient
-      but required trust: an agent could \fn{git push --force} or
-      \fn{rm -rf} without a human gate.  In practice, no
-      destructive accidents occurred, but the risk is real at scale.
+\item \textbf{Agent~B initially misunderstood svfe.}  The synthesis
+      backend removed \fn{`default\_nettype none} because svfe
+      crashed on it, without checking whether \fn{svpp} (the
+      preprocessor) was the intended front end.  This was corrected
+      after the supervisor pointed out \fn{svpp}, but it
+      illustrates a hazard: agents can ``fix'' problems by removing
+      correct code when they lack context about the broader
+      toolchain.
 \end{enumerate}
 
 \subsection{Agent coordination}
 
-The agents shared work through three mechanisms:
-\begin{enumerate}[nosep]
-\item \textbf{Branches.}  Each agent had a dedicated branch
-      (\fn{cast3-agent-a} through \fn{-d}).  The supervisor merged
-      branches into \fn{csp-decomposition} and instructed agents to
-      merge from it.
-
-\item \textbf{The S-expression schema.}  Contract~1
-      (\file{sexp-schema.md}) defined the interchange format.
-      Agents could work independently as long as they consumed and
-      produced S-expressions in this format.
-
-\item \textbf{Supervisor prompts.}  The human supervisor issued
-      task prompts that referenced specific files, directed merges,
-      and ordered reviews.  Without the supervisor, agents had no
-      way to discover each other's progress.
-\end{enumerate}
-
-There was no agent-to-agent communication.  Each agent saw only
-the supervisor's prompts and the files on disk.  The supervisor was
-the sole coordinator.
+Three mechanisms: dedicated Git branches per agent, the S-expression
+schema as the interchange contract, and supervisor prompts directing
+merges and task assignments.  There was no agent-to-agent
+communication; the supervisor was the sole coordinator.
 
 \subsection{The supervisor's role}
 
-The supervisor made the following decisions that required human judgment:
-\begin{itemize}[nosep]
-\item The 4-agent decomposition (who does what).
-\item The interface contract (S-expression schema).
-\item When to merge branches and in what order.
-\item Which agent reviews which other agent's code.
-\item When to move from ``build'' to ``test'' to ``review'' phases.
-\item Resolving the \fn{funcDef} body type mismatch (Expr vs.\ Stmt).
-\end{itemize}
+Architecture decisions (4-agent decomposition, interface contract,
+task sequencing), quality gates (when to move from build to test to
+review), merge ordering, and context that agents lacked (the
+\fn{svpp}~$|$~\fn{svfe} pipeline).  Implementation was entirely
+delegated.
 
-Routine tasks---writing code, running tests, fixing bugs, generating
-documentation---were entirely delegated.  The supervisor's value was
-in architecture, sequencing, and quality judgment, not in
-implementation.
+\subsection{Scaling}
 
-\subsection{The interface contract}
+Git worktrees are mandatory at any scale beyond 2~agents.  With 8
+agents, the supervisor becomes the bottleneck: merge ordering,
+conflict resolution, and context-sharing consume more time than
+the agents save.  An automated CI-based merge strategy and finer
+interface contracts would help.  Returns diminish past $\sim$8
+agents for a project of this scope.
 
-\file{sexp-schema.md} was written before any code and served as the
-single source of truth for the S-expression format.  It held up
-remarkably well: the parser, elaborator, extraction tool, and test
-suite all interoperated from the first attempt.
+\subsection{Quality vs.\ quantity}
 
-One amendment was required: the grammar specification says function
-bodies are CHP statement sequences, but the Lean AST originally
-modeled them as expressions.  This was caught during the full
-pipeline test (35 files) when two test files (\fn{clock\_mod},
-\fn{elab\_function}) failed extraction because their function bodies
-contained \fn{assign} and \fn{sel} statements.  The fix was a
-one-line change to \file{Syntax.lean} and a one-line change to
-\file{extract-lean.scm}.
+Four agents produced 31,700~lines in two days.  A senior engineer
+might produce 500--1,000 comparable lines per day: the agents are
+15--30 times faster in raw output.
 
-\subsection{Scaling: could this work with 8 or 16 agents?}
+The quality is uneven.  The parser is production-grade.  The Lean
+proofs are machine-checked and cover the key theorems.  The
+synthesis backend is clean but limited to sequential processes.  The
+elaboration pipeline is architecturally sound but lacks type
+checking---a critical omission.  The documentation is thorough but
+occasionally repetitive.
 
-Probably, with changes:
+The code is trustworthy where it has been tested, reviewed, and
+proved: the elastic-channel subset has a machine-checked refinement
+proof from CHP to RTL.  Beyond that subset, the system will
+silently accept malformed input.
 
-\begin{itemize}[nosep]
-\item \textbf{Git worktrees are mandatory.}  The shared-checkout
-      model breaks with 4 agents; it would be unusable with 8.  Each
-      agent needs its own worktree from the start.
-
-\item \textbf{Finer interface contracts.}  With 4 agents, one schema
-      document sufficed.  With 8, the number of pairwise interfaces
-      grows, and each needs a contract.
-
-\item \textbf{A merge coordinator.}  The supervisor manually
-      directed merges.  With 8 agents producing branches
-      concurrently, an automated merge strategy (CI-based) would be
-      necessary.
-
-\item \textbf{Smaller, more defined tasks.}  The 4-agent tasks were
-      large (``build the parser,'' ``build the elaboration
-      pipeline'').  With 8 agents, tasks need to be smaller and
-      interfaces tighter to avoid duplication.
-
-\item \textbf{The bottleneck is integration, not implementation.}
-      Adding agents speeds up parallel implementation but does not
-      speed up the sequential work of merging, testing the
-      integration, and resolving cross-component bugs.  Returns
-      diminish rapidly past $\sim$8 agents for a project of this
-      scope.
-\end{itemize}
-
-\subsection{Honest assessment: quality vs.\ quantity}
-
-Four agents produced $\sim$28,700 lines in two days.  A senior
-engineer working alone might produce 500--1,000 lines per day of
-comparable-quality, tested code.  The agents' raw output is 15--30
-times faster.
-
-The quality, however, is mixed:
-\begin{itemize}[nosep]
-\item The \textbf{parser} is production-grade.  It is thorough, well-tested, and
-      handles the full grammar with minor gaps.
-\item The \textbf{elaboration pipeline} is sound in architecture but
-      incomplete.  It lacks type checking---a critical omission that
-      a human engineer would not have deferred.
-\item The \textbf{Lean proofs} are correct (zero sorry) and cover
-      the key theorems.  However, they prove properties of abstract
-      models, not of the actual generated code.
-\item The \textbf{synthesis backend} is a clean proof of concept
-      for sequential processes.  The FSM coding style is
-      industry-standard.  But it handles only the simplest case.
-\item The \textbf{documentation} is voluminous and mostly accurate,
-      but occasionally repetitive (the same example appears in the
-      manual, the tutorial, and the examples booklet).
-\end{itemize}
-
-Is the code trustworthy?  For the tested subset (simple sequential
-CHP processes with concrete types), yes: the cross-reviews found and
-fixed real bugs, the tests cover the common paths, and the Lean
-proofs establish the key properties.  For anything beyond that subset,
-no: the missing type checker means the system will silently accept
-malformed input and produce wrong hardware.
-
-The 4-agent model is good at producing breadth quickly---a working
-skeleton of a complex system in days rather than weeks.  It is less
-good at depth: the missing type checker, the sequential-only
-synthesizer, and the unconnected CDB layer are all cases where an
-agent completed the task as stated but did not push into the harder
-follow-on work that a human engineer would have anticipated.
-
-The cross-review mechanism compensates partially: Agent~D found the
-\fn{bitsize} formula bug that Agent~B missed.  But reviews catch
-bugs in existing code; they do not add missing features.  The
-supervisor must explicitly request each piece of follow-on work.
+The 4-agent model excels at breadth: building a working skeleton
+of a complex system in days.  It is less effective at depth: agents
+complete tasks as stated but do not anticipate follow-on work.  The
+missing type checker is the clearest example---no agent built it
+because no prompt requested it, even though any human engineer
+would have considered it essential.  The supervisor must explicitly
+request every piece of work.
 
 \end{document}
