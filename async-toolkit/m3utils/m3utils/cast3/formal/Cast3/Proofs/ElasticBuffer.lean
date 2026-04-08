@@ -304,25 +304,71 @@ theorem idle_no_event (s : BufState) :
   cases s with | mk fsm buf =>
   cases fsm <;> simp [cycleEvent, bufOutput, lTransfer, rTransfer]
 
-/-! ## 9. Connection to the CHP AST
+/-! ## 9. Inductive FIFO invariant (added per Agent A's review)
+
+The FIFO property was previously only verified for concrete finite
+traces. We now prove the inductive step: the recv/send count
+relationship is preserved by every possible FSM transition.
+-/
+
+/-- The step invariant: in Empty state, #sends = #recvs.
+    In Full state, #sends + 1 = #recvs. -/
+def countInvariant (s : BufState) (nRecv nSend : Nat) : Prop :=
+  match s.fsm with
+  | .Empty => nSend = nRecv
+  | .Full  => nSend + 1 = nRecv
+
+/-- The count invariant holds initially -/
+theorem count_invariant_init :
+    countInvariant bufInit 0 0 := by
+  simp [bufInit, countInvariant]
+
+/-- The count invariant is preserved by one FSM step (Empty case) -/
+theorem count_invariant_step_empty
+    (buf : Nat) (lv : Bool) (ld : Nat) (rr : Bool) (nR nS : Nat)
+    (h : nS = nR) :
+    let inp : BufInput := ⟨lv, ld, rr⟩
+    let s := BufState.mk .Empty buf
+    let s' := bufNext s inp
+    let hasRecv := lTransfer inp (bufOutput s)
+    countInvariant s' (nR + if hasRecv then 1 else 0) nS := by
+  simp only [bufNext, bufOutput, lTransfer, countInvariant]
+  cases lv <;> simp_all <;> omega
+
+/-- The count invariant is preserved by one FSM step (Full case) -/
+theorem count_invariant_step_full
+    (buf : Nat) (lv : Bool) (ld : Nat) (rr : Bool) (nR nS : Nat)
+    (h : nS + 1 = nR) :
+    let inp : BufInput := ⟨lv, ld, rr⟩
+    let s := BufState.mk .Full buf
+    let s' := bufNext s inp
+    let hasSend := rTransfer inp (bufOutput s)
+    countInvariant s' nR (nS + if hasSend then 1 else 0) := by
+  simp only [bufNext, bufOutput, rTransfer, countInvariant]
+  cases rr <;> simp_all <;> omega
+
+/-- Data integrity on recv: stores exactly the input value -/
+theorem recv_stores_value (s : BufState) (inp : BufInput)
+    (h_empty : s.fsm = .Empty) (h_valid : inp.L_valid = true) :
+    (bufNext s inp).fsm = .Full ∧ (bufNext s inp).buf = inp.L_data := by
+  cases s with | mk fsm buf =>
+  cases fsm <;> simp_all [bufNext, bufOutput, lTransfer]
+
+/-- Data integrity on send: emits exactly the buffered value -/
+theorem send_emits_buffer (s : BufState) (h_full : s.fsm = .Full) :
+    (bufOutput s).R_data = s.buf := by
+  cases s with | mk fsm buf =>
+  cases fsm <;> simp_all [bufOutput]
+
+/-! ## 10. Connection to the CHP AST
 
 The buffer CHP `*[L?x; R!x]` specifies that for each iteration,
 the sent value equals the received value (identity function).
-We proved this is exactly what the FSM implements:
-recv_then_send_preserves_data shows R_data = L_data after a
-receive-send cycle.
-
-Formally: the CHP buffer's denotation is the identity function,
-and the FSM implements the identity function.
+We proved this is exactly what the FSM implements.
 -/
 
-/-- The CHP buffer denotes the identity: it passes data through unchanged.
-    (Extracted from the AST: the send expression is just (ident "x"),
-    the same variable that was received into.) -/
 def bufferDenotation : Nat → Nat := fun x => x
 
-/-- The FSM implements the same function: after receiving d and then
-    sending, the output data equals d. -/
 theorem fsm_implements_identity (d : Nat) :
     let s1 := bufNext bufInit
                 { L_valid := true, L_data := d, R_ready := false }
