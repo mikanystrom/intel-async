@@ -1,0 +1,473 @@
+% Part 2: Vision and Applications
+% Input by the master document cast3-master.tex
+
+%======================================================================
+\chapter{Vision: Proved-Correct Hardware at Scale}
+\label{chap:vision}
+%======================================================================
+
+\section{From toys to real designs}
+
+Phase~1 of the CAST-3 project demonstrated the pipeline on toy
+examples: a buffer, a counter, a pipeline stage.  These are
+one-line CHP processes that exist to test the infrastructure.
+The question now is: does the approach scale to real hardware?
+
+This chapter describes four families of designs that exercise
+progressively harder aspects of the system.  Each family is
+chosen to test a specific capability and to produce a
+commercially or academically relevant artifact.
+
+%======================================================================
+\section{Multi-cycle processes and dehandshaking}
+\label{sec:dehandshaking}
+%======================================================================
+
+The current synthesis backend generates one handshake state per
+communication.  Every internal operation participates in the
+elastic valid/ready protocol.  This is correct but impractical:
+the overhead of handshake logic on every register makes the
+generated RTL unacceptably large and slow for real designs.
+
+The solution is \emph{dehandshaking}: the elastic protocol
+exists only at the module boundary; internally, the module is
+plain synchronous RTL.  A boundary wrapper handles input latching
+(one cycle), output presentation (one cycle), and
+busy/stall signaling (for variable-latency computation).
+Internally, the logic is flip-flops and combinational gates ---
+the same RTL that synthesis tools, timing analyzers, and
+place-and-route tools already understand.
+
+\section{The boundary wrapper}
+
+Every module, regardless of internal complexity, has the same
+boundary structure:
+
+\begin{itemize}
+\item \textbf{Input latch.}  When the upstream asserts
+      \texttt{valid} and the module asserts \texttt{ready}, the
+      input data is latched into an input register.
+      \texttt{ready} is deasserted until the computation
+      completes.
+
+\item \textbf{Internal logic.}  Plain clocked RTL.  No
+      valid/ready signals.  Runs for a fixed or variable number
+      of cycles.  Produces a result in an output register.
+
+\item \textbf{Output latch.}  When the computation completes,
+      the module asserts \texttt{valid} on the output port.
+      \texttt{valid} is held until the downstream asserts
+      \texttt{ready}.
+
+\item \textbf{Busy signal.}  A single bit that is asserted
+      while the internal logic is running.  Input \texttt{ready}
+      is deasserted while busy.  Output \texttt{valid} is
+      deasserted while busy.
+\end{itemize}
+
+The boundary wrapper is generated once per module.  The internal
+logic is generated from the CHP body, minus the communication
+operations (which are handled by the wrapper).
+
+\section{Proof structure}
+
+The dehandshaking proof has two parts:
+
+\begin{enumerate}
+\item \textbf{The wrapper correctly implements the elastic
+      protocol.}  This is a generic theorem, proved once for
+      the wrapper template: if the internal logic produces the
+      correct output after $N$ cycles, the wrapper delivers it
+      to the downstream via a valid/ready handshake.
+
+\item \textbf{The internal logic computes the correct result.}
+      This is a per-design proof: the clocked FSM or pipeline
+      inside the wrapper computes the function specified by the
+      CHP body.
+\end{enumerate}
+
+The generic wrapper theorem factors out the handshake reasoning
+from the datapath reasoning.  The proof engineer focuses on
+proving the computation is correct; the handshake correctness
+is free.
+
+%======================================================================
+\section{The GCD machine}
+\label{sec:gcd}
+%======================================================================
+
+The Euclidean GCD algorithm is the simplest interesting
+multi-cycle, variable-latency process.  The CHP specification:
+
+\begin{lstlisting}
+interface GCD;
+  type T <: process (
+    A, B  : -nat[W];
+    Start : -bool;
+    Result : +nat[W];
+    Done  : +bool
+  );
+end GCD.
+
+module GCD;
+  reveal T = process
+    chp {
+      *[ var a, b : nat[W];
+         Start?_; A?a; B?b;
+         *[ a # b ->
+            [ a > b -> a := a - b
+            : b > a -> b := b - a
+            ]
+         ];
+         Result!a; Done!true
+       ]
+    }
+  end;
+begin
+end GCD.
+\end{lstlisting}
+
+The internal loop runs for a data-dependent number of cycles
+(worst case: $O(W)$ for pathological inputs, typically much
+less).  The synthesized RTL is a dehandshaked module: elastic
+boundary, internal FSM with compare-subtract-swap logic, busy
+signal asserted during iteration.
+
+\section{What the proof covers}
+
+\begin{enumerate}
+\item \textbf{Functional correctness.}  The output equals
+      $\gcd(a, b)$ for all nonzero inputs.
+\item \textbf{Termination.}  The loop terminates for all
+      inputs (variant: $a + b$ strictly decreases).
+\item \textbf{Parametric.}  The proof holds for all bit
+      widths $W$.
+\end{enumerate}
+
+An existing Lean proof of the GCD algorithm exists in
+\texttt{sky2-git/formal/experiments/euclid/} (169 lines of
+proof, zero sorry).  The CAST-3 version ports this proof,
+connecting it to the CHP specification and the synthesized RTL
+via the extraction pipeline.
+
+%======================================================================
+\section{The Brent-Kung accumulator}
+\label{sec:bk}
+%======================================================================
+
+The Brent-Kung parallel-prefix adder is a tree structure that
+computes carry propagation in $O(\log N)$ depth.  In RTL, the
+tree is manually wired --- a tedious and error-prone process.
+In CHP-3, the tree is a recursive \texttt{subcells} composition
+of parameterized generate/propagate cells.
+
+\begin{lstlisting}
+generic interface GPCell(W : nat);
+  type T <: process (
+    Gi, Pi : -bits[W];   (* input generate/propagate *)
+    Gj, Pj : -bits[W];
+    Go, Po : +bits[W]    (* output generate/propagate *)
+  );
+end GPCell.
+
+generic module GPCell(W : nat);
+  reveal T = process
+    chp {
+      var gi, pi, gj, pj : bits[W];
+      Gi?gi; Pi?pi; Gj?gj; Pj?pj;
+      Go!(gi | (pi & gj));
+      Po!(pi & pj)
+    }
+  end;
+begin
+end GPCell.
+\end{lstlisting}
+
+The tree composition is a recursive \texttt{subcells} block ---
+the merger-tree pattern from the examples booklet, applied to
+arithmetic.  The CHP specification expresses the tree structure
+directly; the RTL synthesis produces the wiring automatically.
+
+\section{Why CHP helps}
+
+The Brent-Kung tree has a specific activation pattern: cells at
+level $k$ operate on positions whose 2-adic valuation is
+exactly $k$.  In RTL, this pattern is implicit in the wiring.
+In CHP, it is explicit in the recursive parameterized
+composition:
+
+\begin{lstlisting}
+generic module BKTree(N : nat, W : nat);
+  reveal T = process
+    subcells {
+      (* up-sweep: pairs at distance 2^k *)
+      <k : log2(N) :
+        <j : N / 2**(k+1) :
+          var cell[k][j] : GPCell.T(W)(...);
+        >
+      >
+      (* down-sweep: fill in the gaps *)
+      ...
+    }
+  end;
+begin
+end BKTree.
+\end{lstlisting}
+
+The proof that this tree computes the correct prefix sum uses
+induction on the 2-adic valuation --- the same technique as the
+existing \texttt{sky2-git} proof, but expressed over the CHP
+composition rather than the RTL wiring.  The question is whether
+the CHP formulation makes the proof easier.  We expect it does,
+because the recursive structure is explicit in the source rather
+than implicit in the wire names.
+
+%======================================================================
+\section{Cryptographic cores}
+\label{sec:crypto}
+%======================================================================
+
+Cryptographic algorithms exercise the system differently from
+arithmetic: they are specified entirely in ring arithmetic
+(\texttt{bits[32]} or \texttt{bits[64]}), where wrap-around is
+the correct behavior, not a bug.  They are multi-cycle (64
+rounds for SHA-256, 24 for Keccak), naturally pipelined, and
+commercially relevant.
+
+\section{SHA-256}
+
+The SHA-256 compression function takes a 512-bit message block
+and a 256-bit state, and produces a new 256-bit state through
+64 rounds of mixing.  Each round is:
+
+\begin{lstlisting}
+(* One round of SHA-256, using bits[32] ring arithmetic *)
+T1 := h + Sigma1(e) + Ch(e, f, g) + K[i] + W[i];
+T2 := Sigma0(a) + Maj(a, b, c);
+h := g; g := f; f := e; e := d + T1;
+d := c; c := b; b := a; a := T1 + T2;
+\end{lstlisting}
+
+Every operation is \texttt{bits[32]} --- ring arithmetic is the
+specification.  The type system enforces this: using
+\texttt{nat[32]} would be wrong (overflow would be an error, but
+overflow is correct here).
+
+\section{Optimization as refinement}
+
+The reference implementation runs one round per cycle (64 cycles
+per block).  Optimizations:
+
+\begin{enumerate}
+\item \textbf{2-way unrolling.}  Two rounds per cycle, 32
+      cycles.  The unrolled module \texttt{extends} the reference
+      and \texttt{replace}s the round logic.
+
+\item \textbf{4-way unrolling.}  Four rounds per cycle, 16
+      cycles.  Extends the 2-way version.
+
+\item \textbf{Pipelining.}  Multiple blocks in flight
+      simultaneously.  The hash engines are connected by elastic
+      channels; buffer insertion adds pipeline stages.
+\end{enumerate}
+
+Each optimization level is an edge in the transformation DAG.
+The proof at each level: the optimized version produces the same
+hash as the reference.  The chain: reference $\to$ 2-way $\to$
+4-way $\to$ pipelined.  All proved.
+
+\section{Bitcoin mining}
+
+A Bitcoin miner is a pipeline of SHA-256 engines: hash the block
+header, check if the result meets the difficulty target, increment
+the nonce, repeat.  The CAST-3 version is a \texttt{subcells}
+composition of hash engines and a comparator, parameterized by
+the number of pipeline stages (for throughput) and the difficulty
+target.
+
+The proof: the miner accepts a block if and only if its hash
+meets the target.  No false positives (wasted power), no false
+negatives (missed valid blocks).
+
+%======================================================================
+\section{IEEE 754 floating-point}
+\label{sec:fp}
+%======================================================================
+
+The ultimate showcase for the CAST-3 generic system and the
+parametric proof framework.
+
+\section{The FDIV bug}
+
+In 1994, Intel shipped the Pentium processor with a floating-point
+divider that produced incorrect results for certain input
+combinations.  The root cause: five entries in a lookup table
+(out of thousands) contained wrong values.  The bug was not caught
+by testing because the incorrect entries were exercised only by
+specific input pairs that did not appear in Intel's test suite.
+The recall cost Intel approximately \$475 million.
+
+After the FDIV incident, AMD hired David Russinoff to formally
+verify their floating-point units using ACL2 (a theorem prover
+based on a computational logic for applicative Common
+Lisp)~\cite{russinoff98}.  Russinoff's work established that
+formal verification of FP hardware is feasible, and AMD's
+subsequent processors (Athlon, Opteron, and their successors)
+have been formally verified at the RTL level.
+
+However, the ACL2 proofs are for \emph{specific implementations
+at fixed bit widths}.  They verify ``this 64-bit divider is
+correct,'' not ``every divider produced by this design is
+correct.''  A parametric proof --- one theorem covering all
+widths, all rounding modes, and all input values --- would be
+stronger: it would verify the \emph{design}, not just one
+instantiation.
+
+\section{The CAST-3 approach}
+
+The FP converter from \S\ref{sec:fp} (the motivating example for
+qualified generics) generalizes into a full FP unit.  The key
+insight: the \texttt{fp(mbits, ebits)} generic interface
+parameterizes the entire FP type system, and the proofs are
+parametric over these parameters.
+
+\begin{lstlisting}
+generic interface FPUnit(Fmt : interface);
+  type T <: process (
+    A, B : -Fmt.fp_struct;
+    Op   : -fp_op;
+    Rnd  : -rounding_mode;
+    Result : +Fmt.fp_struct;
+    Flags  : +fp_flags
+  );
+end FPUnit.
+\end{lstlisting}
+
+A single module implements add, subtract, multiply, divide, and
+square root, dispatching on the \texttt{Op} input.  Each
+operation is a multi-cycle dehandshaked computation: elastic
+protocol at the boundary, plain synchronous RTL internally.
+
+\section{The IEEE 754 specification in Lean}
+
+The IEEE 754 standard defines, for each operation and rounding
+mode, the correct result as a function of the operands.  The
+rules are:
+
+\begin{enumerate}
+\item Compute the \emph{exact} mathematical result (as a
+      rational number or real number).
+\item \emph{Round} to the destination precision according to
+      the rounding mode (roundTiesToEven, roundTowardPositive,
+      roundTowardNegative, roundTowardZero).
+\item Handle \emph{special cases}: overflow $\to$ $\pm\infty$,
+      underflow $\to$ zero or denormal, NaN propagation, signed
+      zero rules.
+\end{enumerate}
+
+These rules can be expressed in Lean using Mathlib's rational
+arithmetic.  The specification is a Lean function:
+
+\begin{lstlisting}
+def ieee754_add (mode : RoundingMode)
+    (a b : FPValue mbits ebits) :
+    FPValue mbits ebits := ...
+\end{lstlisting}
+
+The proof obligation: for all \texttt{mbits}, \texttt{ebits},
+\texttt{mode}, \texttt{a}, and \texttt{b}, the hardware
+implementation produces the same result as \texttt{ieee754\_add}.
+One theorem.  All precisions.  All rounding modes.  All inputs.
+The FDIV bug --- or any bug of its kind --- is impossible.
+
+\section{What this demonstrates}
+
+\begin{itemize}
+\item \textbf{Generics.}  The FP unit is parameterized by
+      precision via an interface parameter.  One design covers
+      IEEE 754 half, single, double, extended, bfloat16, and
+      any custom precision.
+
+\item \textbf{Ring arithmetic.}  The mantissa and exponent
+      computations use \texttt{bits[W]} (ring semantics).  The
+      type system distinguishes ring arithmetic (where
+      wrap-around is correct) from bounded arithmetic (where
+      overflow is a bug).
+
+\item \textbf{Parametric proofs.}  One theorem covers all
+      instantiations.  Not ``this 64-bit divider is correct''
+      but ``every divider produced by this generic is correct.''
+
+\item \textbf{Dehandshaked synthesis.}  The FP unit is
+      multi-cycle (division takes many cycles) with elastic
+      ports.  The internal pipeline is plain synchronous RTL.
+
+\item \textbf{Optimization as refinement.}  Loop unrolling,
+      pipelining, and lookup-table optimization are
+      \texttt{extends}/\texttt{replace} steps with per-step
+      proofs.
+
+\item \textbf{The FDIV bug is impossible.}  The proof covers
+      all inputs, all precisions.  No lookup table entry can be
+      wrong without the proof failing.
+\end{itemize}
+
+%======================================================================
+\section{The verification chain}
+%======================================================================
+
+For each of the designs in this chapter, the full verification
+chain is:
+
+\begin{center}
+\begin{tabular}{lcl}
+CHP-3 specification & $\xrightarrow{\text{extract}}$ &
+Lean Stmt \\
+& & $\downarrow$ \small{refinement proof} \\
+SystemVerilog (synthesized) & $\xrightarrow{\text{extract}}$ &
+Lean RTLModule \\
+\end{tabular}
+\end{center}
+
+Each edge is recorded in CDB-3 with a trust level:
+\begin{itemize}
+\item CHP $\to$ Lean Stmt: trust level T1 (extraction, testable)
+\item Lean proof: trust level T3 (kernel-checked, zero sorry)
+\item SV $\to$ Lean RTLModule: trust level T1 (extraction, testable)
+\end{itemize}
+
+An external verifier runs \texttt{lake build} and sees the full
+chain.  The Lean kernel is the sole arbiter of correctness.
+The CHP source, the SystemVerilog, the extraction tools, and the
+synthesis backend are all outside the TCB.  Only the proof and
+the kernel matter.
+
+%======================================================================
+\section{Relationship to Russinoff and ACL2}
+%======================================================================
+
+Russinoff's ACL2 work at AMD established that formal verification
+of FP hardware is feasible~\cite{russinoff98}.  The CAST-3 approach
+builds on this foundation with three advances:
+
+\begin{enumerate}
+\item \textbf{Parametric proofs.}  ACL2 verifies specific
+      implementations at fixed widths.  CAST-3 verifies the
+      parameterized design for all widths simultaneously.
+
+\item \textbf{Compositionality.}  ACL2 verifies flat RTL.
+      CAST-3's CHP decomposition enables compositional reasoning:
+      each component is verified independently, and the
+      composition theorem gives the system-level guarantee.
+
+\item \textbf{Synthesis integration.}  ACL2 verifies existing
+      RTL post-hoc.  CAST-3 generates RTL from a verified CHP
+      specification, with the synthesis step itself covered by
+      the verification chain.
+\end{enumerate}
+
+The FDIV bug could not have occurred in a CAST-3 flow: the
+divider's lookup table would be derived from the CHP
+specification, and the parametric proof would cover every entry
+for every width.  A wrong entry would cause the proof to fail
+before the design was ever synthesized.

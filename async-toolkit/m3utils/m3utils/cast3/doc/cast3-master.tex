@@ -1,0 +1,192 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{report}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{longtable}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CAST-3, CHP-3, and CDB-3}
+\fancyhead[R]{\small\thepage}
+
+\title{\textbf{CAST-3, CHP-3, and CDB-3}\\[6pt]
+       \large Co-Design of Languages, Contract Database,\\
+       and Verified Hardware Synthesis\\[6pt]
+       \large Working Notes}
+\author{Mika Nystr\"om}
+\date{April 2026\\DRAFT}
+
+\begin{document}
+\maketitle
+
+\bigskip
+
+\begin{quote}
+\itshape
+``Those who want really reliable software will discover that they
+must find means of avoiding the majority of bugs to start with,
+and as a result the programming process will become cheaper.  If
+you want more effective programmers, you will discover that they
+should not waste their time debugging, they should not introduce
+the bugs to start with.''
+
+\medskip
+
+\upshape
+--- Edsger W.\ Dijkstra, ``The Humble Programmer,''
+1972 Turing Award Lecture (EWD340)~\cite{dijkstra72}
+\end{quote}
+
+\tableofcontents
+
+%======================================================================
+% Part 1: Language Design
+%======================================================================
+\part{Language Design}
+\label{part:language}
+
+\input{cast3-part1-language}
+
+%======================================================================
+% Part 2: Vision and Applications
+%======================================================================
+\part{Vision and Applications}
+\label{part:vision}
+
+\input{cast3-part2-vision}
+
+%======================================================================
+\begin{thebibliography}{99}
+%======================================================================
+
+\bibitem{nato68}
+P.~Naur and B.~Randell (eds.).
+\emph{Software Engineering: Report on a Conference Sponsored by
+the NATO Science Committee, Garmisch, Germany, 7th to 11th
+October 1968.}
+NATO Science Committee, 1969.
+
+\bibitem{dijkstra75}
+E.~W.~Dijkstra.
+``Guarded Commands, Nondeterminacy, and Formal Derivation of
+Programs.''
+\emph{Communications of the ACM}, 18(8):453--457, 1975.
+
+\bibitem{wirth71}
+N.~Wirth.
+``The Programming Language Pascal.''
+\emph{Acta Informatica}, 1(1):35--63, 1971.
+
+\bibitem{dijkstra72}
+E.~W.~Dijkstra.
+``The Humble Programmer.''
+\emph{Communications of the ACM}, 15(10):859--866, 1972.
+Turing Award Lecture.  Also published as EWD340.
+
+\bibitem{cardelli89}
+L.~Cardelli, J.~Donahue, M.~Jordan, B.~Kalsow, and G.~Nelson.
+``The Modula-3 Type System.''
+In \emph{Proceedings of the 16th ACM SIGPLAN-SIGACT Symposium
+on Principles of Programming Languages (POPL~'89)},
+pp.~202--212, ACM, 1989.
+
+\bibitem{m3report}
+L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+and G.~Nelson.
+\emph{Modula-3 Language Definition.}
+DEC Systems Research Center Report~31, revised 1989.
+
+\bibitem{hoare69}
+C.~A.~R.~Hoare.
+``An Axiomatic Basis for Computer Programming.''
+\emph{Communications of the ACM}, 12(10):576--580, 1969.
+
+\bibitem{hoare78}
+C.~A.~R.~Hoare.
+``Communicating Sequential Processes.''
+\emph{Communications of the ACM}, 21(8):666--677, 1978.
+
+\bibitem{martin90}
+A.~J.~Martin.
+``Programming in VLSI: From Communicating Processes to
+Delay-Insensitive Circuits.''
+In C.~A.~R.~Hoare (ed.), \emph{Developments in Concurrency
+and Communication}, UT Year of Programming Series,
+pp.~1--64, Addison-Wesley, 1990.
+
+\bibitem{manohar98}
+R.~Manohar and A.~J.~Martin.
+``Slack Elasticity in Concurrent Computing.''
+In J.~Jeuring (ed.), \emph{MPC 1998}, LNCS~1422,
+pp.~272--285, Springer, 1998.
+
+\bibitem{wirth77}
+N.~Wirth.
+``Modula: A Language for Modular Multiprogramming.''
+\emph{Software: Practice and Experience}, 7(1):3--35, 1977.
+
+\bibitem{cortadella06}
+J.~Cortadella, M.~Kishinevsky, and B.~Grundmann.
+``Synthesis of Synchronous Elastic Architectures.''
+In \emph{Proceedings of the 43rd Design Automation Conference
+(DAC)}, pp.~657--662, ACM, 2006.
+
+\bibitem{russinoff98}
+D.~M.~Russinoff.
+``A Mechanically Checked Proof of IEEE Compliance of the
+Floating Point Multiplication, Division and Square Root
+Algorithms of the AMD-K7 Processor.''
+\emph{LMS Journal of Computation and Mathematics},
+1:148--200, 1998.
+
+\bibitem{decomp}
+M.~Nystr\"om.
+``Mechanically Verified CHP Decomposition: A Framework for
+Proved-Correct Circuit Design.''
+\texttt{csp/doc/csp/decomposition-plan.tex}, 2026.
+
+\bibitem{cspref}
+M.~Nystr\"om.
+``Fulcrum CSP: Language Reference.''
+\texttt{csp/doc/csp/csp.tex}.
+
+\bibitem{castref}
+M.~Nystr\"om.
+``The CAST Meta-Language (Tentative Reference).''
+\texttt{csp/doc/csp/cast.tex}, 2026.
+
+\end{thebibliography}
+
+\end{document}
