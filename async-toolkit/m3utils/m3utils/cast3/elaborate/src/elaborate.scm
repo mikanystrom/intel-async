@@ -1632,7 +1632,8 @@
 ;; Check interface for duplicate idents and bad encodings
 (define (check-interface-errors! intf-decl global-env)
   (let ((name (cadr intf-decl))
-        (seen-names '()))
+        (seen-names '())
+        (body (cddr intf-decl)))
     (for-each
      (lambda (item)
        (if (pair? item)
@@ -1642,6 +1643,7 @@
                                 assume guarantee invariant)
                                (cadr item))
                               (else #f))))
+             ;; dup_ident check
              (if item-name
                  (begin
                    (if (member item-name seen-names)
@@ -1649,15 +1651,18 @@
                         "Semantic error: identifier '" item-name
                         "' already declared in interface '" name "'.")))
                    (set! seen-names (cons item-name seen-names))))
-             ;; Check encoding injectivity for represents-type
+             ;; bad_enum_encoding: check represents-type injectivity
              (if (and (eq? (car item) 'type-def)
                       (pair? (caddr item))
                       (eq? (car (caddr item)) 'represents-type))
                  (let ((repr (caddr item)))
                    (if (and (pair? (caddr repr))
                             (eq? (car (caddr repr)) 'encoding-explicit))
-                       (check-encoding-injective! (cadr item) (caddr repr))))))))
-     (cddr intf-decl))))
+                       (check-encoding-injective! (cadr item) (caddr repr)))))
+             ;; non_pure_const: check const purity
+             (if (eq? (car item) 'const-def)
+                 (check-const-purity! (cadr item) (caddr item) body)))))
+     body)))
 
 ;; Check encoding injectivity
 (define (check-encoding-injective! type-name enc)
@@ -1675,17 +1680,19 @@
 (define (check-module-errors! mod-decl file-sexp global-env)
   (let ((name (cadr mod-decl))
         (body (cddr mod-decl)))
-    ;; Check CHP for undeclared variables
     (for-each
      (lambda (item)
        (if (pair? item)
            (case (car item)
+             ;; Check undeclared in CHP body
              ((reveal)
-              ;; Check undeclared in CHP body
-              (let ((ty (caddr item)))
-                (if (and (pair? ty) (eq? (car ty) 'process))
-                    (check-chp-undeclared! (cdr ty) global-env name))))
-             ;; Check non_pure_const
+              (if (and (pair? (caddr item))
+                       (eq? (car (caddr item)) 'process))
+                  (check-chp-undeclared! (cdr (caddr item)) global-env name))
+              ;; Also check reveal is process-type if there is no interface
+              ;; (bad_reveal check is handled by Agent B)
+              )
+             ;; Check missing_exports: const/type declarations
              ((const-def)
               (check-const-purity! (cadr item) (caddr item) body))
              (else #f))))
