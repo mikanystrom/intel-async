@@ -93,36 +93,85 @@ Agent: A (parser) + B (elaborator)
 ## Major effort: CDB-3 schema and integration
 
 ### 12. CDB-3 for CAST-3
+
 The contract database is supposed to be a co-designed component
-but is barely touched. cdb-emit.scm exists but nobody has:
+but is barely touched. cdb-emit.scm exists but nothing is
+connected end-to-end.
 
-- Designed schema extensions for CAST-3 (process types, generic
-  params, extends/replace edges, bits vs nat, represents,
-  ghost state, CHP→RTL→Lean chain)
-- Populated a database with real design data
-- Written queries ("is this design verified?", "what's stale?")
-- Connected Lean proofs to DB edges (trust level T3, file ref)
-- Run the invariant views (I1-I6) on CAST-3 data
+**The schema already exists.** The sky2 contract_db schema
+(sky2-git/contract_db/sql/) with its 15 relationship types,
+9 entity types, formalization/trust levels, evidence tracking,
+and 6 invariant views is the right schema. The Euclid's
+Elements trust database paper (sky2-git/contract_db/docs/
+euclid_elements_database.tex) documents the design rationale.
+DO NOT redesign or duplicate this schema — reuse it, extend
+it where needed (via migrations), and reference the Euclid
+paper for rationale.
 
-**Phase 0: Study.** Read the existing sky2 schema at
-  sky2-git/contract_db/sql/contract_db_schema.sql
-and the migrations (001-022). Map CAST-3 concepts to DB
-entities. Report what fits, what needs extension.
+**What's missing is tooling.** The sky2 DB is populated by
+hand (SQL scripts) and queried by hand (psql). CAST-3 needs:
 
-**Phase 1: Schema migration.** Write SQL migration(s) adding
-CAST-3-specific tables and relationships.
+**Automatic population.** The elaborator and Lean build
+automatically emit DB rows:
+- cdb-emit.scm (exists) populates modules, ports, composition
+- Lean proof evidence: a post-build script parses lake build
+  output and inserts evidence rows with trust level T3 (no
+  sorry) or T2 (sorry present), referencing the .lean file
+  and commit hash
 
-**Phase 2: Populate.** Run the GCD design through the full
-pipeline and populate the DB: modules, ports, composition
-graph, proof edges with trust levels.
+**Automatic staleness detection.** When a .cast3 file changes,
+downstream artifacts (elaborated S-expr, Lean extraction,
+SystemVerilog, proofs) are stale. The existing evidence table
+has content_hash and commit_hash fields — a checker compares
+these against the current git HEAD and flags mismatches.
 
-**Phase 3: Query and verify.** Write queries that answer:
-- Is GCD.T verified? (follow the proof chain)
-- What trust level is each edge?
-- What's stale? (source changed, proofs not re-run)
-- Run I1-I6 invariant views, fix violations.
+**Automatic sorry detection.** Run `lake build`, parse output
+for sorry warnings. Update evidence trust levels accordingly.
+This runs as part of the checker, not as a separate step.
 
-Agent: A (owns cdb-emit.scm) or dedicated agent
+**One-command verification report.** The key deliverable:
+
+    cast3-check gcd
+
+    GCD verification status:
+      CHP spec (gcd.cast3)          → parsed     ✓  abc123
+      Elaborated                    → ok          ✓  abc123
+      Lean CHP model (GCD.lean)     → extracted   ✓  abc123
+      RTL (GCD.sv)                  → synthesized ✓  abc123
+      Lean RTL model (GCD_RTL.lean) → extracted   ✓  abc123
+      GCDRefinement.lean            → proved      ✓  T3, 0 sorry
+
+      Trust chain: COMPLETE, all T3
+      Stale: none
+
+Or when something is wrong:
+
+      GCDRefinement.lean            → STALE  ⚠  source changed
+      SlackElasticity.lean          → sorry  ⚠  T2, not T3
+
+The checker reads the DB (or populates on the fly), checks
+git hashes, runs lake build, parses for sorry, runs the I1-I6
+invariant views, and prints the report. One command, complete
+picture.
+
+**Implementation phases:**
+
+Phase 0: Study the existing sky2 schema and Euclid paper.
+Map CAST-3 concepts to existing entities and relationships.
+Identify any needed schema extensions (likely minor — a
+migration or two for CAST-3-specific metadata, not a redesign).
+
+Phase 1: Write the cast3-check tool (shell script + Scheme +
+psql queries). Populate the GCD design as the first test case.
+
+Phase 2: Wire up automatic population from the elaborator and
+from lake build. Make cast3-check part of the CI workflow.
+
+Phase 3: Run on all designs (GCD, SHA-256, FP, UART). Verify
+the invariant views catch real problems.
+
+Agent: A (owns cdb-emit.scm) or dedicated agent.
+Reference: sky2-git/contract_db/docs/euclid_elements_database.tex
 
 ## Major effort: port cspc to CHP-3
 
