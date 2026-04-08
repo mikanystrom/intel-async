@@ -90,6 +90,40 @@ and context.
 
 Agent: A (parser) + B (elaborator)
 
+## Major effort: CDB-3 schema and integration
+
+### 12. CDB-3 for CAST-3
+The contract database is supposed to be a co-designed component
+but is barely touched. cdb-emit.scm exists but nobody has:
+
+- Designed schema extensions for CAST-3 (process types, generic
+  params, extends/replace edges, bits vs nat, represents,
+  ghost state, CHP→RTL→Lean chain)
+- Populated a database with real design data
+- Written queries ("is this design verified?", "what's stale?")
+- Connected Lean proofs to DB edges (trust level T3, file ref)
+- Run the invariant views (I1-I6) on CAST-3 data
+
+**Phase 0: Study.** Read the existing sky2 schema at
+  sky2-git/contract_db/sql/contract_db_schema.sql
+and the migrations (001-022). Map CAST-3 concepts to DB
+entities. Report what fits, what needs extension.
+
+**Phase 1: Schema migration.** Write SQL migration(s) adding
+CAST-3-specific tables and relationships.
+
+**Phase 2: Populate.** Run the GCD design through the full
+pipeline and populate the DB: modules, ports, composition
+graph, proof edges with trust levels.
+
+**Phase 3: Query and verify.** Write queries that answer:
+- Is GCD.T verified? (follow the proof chain)
+- What trust level is each edge?
+- What's stale? (source changed, proofs not re-run)
+- Run I1-I6 invariant views, fix violations.
+
+Agent: A (owns cdb-emit.scm) or dedicated agent
+
 ## Major effort: port cspc to CHP-3
 
 ### 11. cspc compiler port
