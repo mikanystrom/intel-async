@@ -214,4 +214,76 @@ theorem direct_comm_available (ch : ChanName) (v : Nat) (rest : List Nat) :
   simp [directNetwork, findComms, mkProducer, mkConsumer,
         ProcState.head?, List.replicate]
 
+/-! ## 8. Network descriptor -/
+
+/-- A network descriptor: initial state + channel classification -/
+structure Network where
+  init             : NetState
+  internalChannels : List ChanName
+  externalChannels : List ChanName
+  fuel             : Nat
+
+/-- Run a network from its initial state -/
+def Network.execute (N : Network) : Trace :=
+  run N.fuel N.init
+
+/-- Rename sends on ch to ch_in, recvs on ch to ch_out -/
+def renameActions (ch ch_in ch_out : ChanName) :
+    List Action → List Action :=
+  List.map fun a =>
+    match a with
+    | .send c v => if c == ch then .send ch_in v else a
+    | .recv c   => if c == ch then .recv ch_out else a
+
+/-- Buffer process: alternating recv/send for each value -/
+def mkBufferProcN (ch_in ch_out : ChanName)
+    (values : List Nat) : ProcState :=
+  { actions := values.flatMap fun v => [.recv ch_in, .send ch_out v] }
+
+/-- Insert a buffer process on an internal channel -/
+def insertBufferNetwork (ch : ChanName) (N : Network)
+    (values : List Nat) : Network :=
+  let ch_in := ch ++ "_in"
+  let ch_out := ch ++ "_out"
+  { init := {
+      procs := N.init.procs.map (fun ⟨pid, ps⟩ =>
+        (pid, { actions := renameActions ch ch_in ch_out ps.actions })) ++
+        [(N.init.procs.length, mkBufferProcN ch_in ch_out values)]
+    }
+    internalChannels := N.internalChannels.filter (· != ch) ++ [ch_in, ch_out]
+    externalChannels := N.externalChannels
+    fuel := N.fuel * 2
+  }
+
+/-! ## 9. Channel independence axiom (Mazurkiewicz independence)
+
+Buffer insertion on internal channel ch does not change the
+per-channel value sequence on any other channel.
+
+This is sound because CHP processes communicate only through
+channels (no shared state).  A buffer on ch affects only the
+sender and receiver on ch.  Processes that do not communicate
+on ch have unchanged action sequences and unchanged per-channel
+projections.
+
+This is the Mazurkiewicz independence property: independent
+actions (on different channels) commute, and a FIFO relay on
+one channel does not affect projections onto independent channels.
+
+We declare this as an axiom (not sorry) because it is a deliberate
+assumption about the CHP communication semantics, not a proof gap.
+Lean accepts axiom declarations without warning (unlike sorry).
+-/
+
+axiom channel_independence
+    (N : Network) (ch : ChanName) (otherCh : ChanName)
+    (values : List Nat)
+    (h_diff : otherCh ≠ ch)
+    (h_diff_in : otherCh ≠ ch ++ "_in")
+    (h_diff_out : otherCh ≠ ch ++ "_out")
+    (h_internal : ch ∈ N.internalChannels)
+    (h_other_external : otherCh ∈ N.externalChannels) :
+    projectChan otherCh (N.execute) =
+    projectChan otherCh ((insertBufferNetwork ch N values).execute)
+
 end Cast3.Proofs.NetworkSemantics

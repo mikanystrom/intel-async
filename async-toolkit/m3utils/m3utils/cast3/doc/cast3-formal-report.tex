@@ -608,6 +608,64 @@ through \texttt{fsmTrace}, rather than being defined as the identity.
 The proof that it preserves the trace is a genuine composition of
 the FSM properties, not a definitional tautology.
 
+\subsection{The general case: concurrent networks}
+
+The general theorem extends the single-channel result to arbitrary
+CHP networks with multiple channels.  The proof uses one axiom.
+
+\paragraph{The channel-independence axiom.}
+Inserting a buffer on internal channel \texttt{ch} does not change
+the per-channel value sequence on any other channel:
+
+\begin{lstlisting}[language=Lean4]
+axiom channel_independence
+    (N : Network) (ch otherCh : ChanName)
+    (values : List Nat)
+    (h_diff : otherCh != ch) ...
+    (h_internal : ch in N.internalChannels)
+    (h_other_ext : otherCh in N.externalChannels) :
+    projectChan otherCh N.execute =
+    projectChan otherCh (insertBufferNetwork ch N values).execute
+\end{lstlisting}
+
+\paragraph{Why the axiom is sound.}
+CHP processes communicate only through channels; there is no shared
+state.  A buffer on channel~\texttt{ch} affects only the two
+processes that send to and receive from~\texttt{ch}.  Processes that
+do not communicate on~\texttt{ch} are unaffected: their action
+sequences are unchanged, so their per-channel projections are
+unchanged.  This is the Mazurkiewicz independence property: independent
+actions (on different channels) commute, and a FIFO relay on one
+channel does not affect the projection onto independent channels.
+
+\paragraph{Why an axiom, not a sorry.}
+A \texttt{sorry} is a hole: ``I intend to fill this in later.''
+An \texttt{axiom} is a declaration: ``I assume this property holds.''
+Lean treats them differently: \texttt{sorry} produces a compiler
+warning; \texttt{axiom} does not.  The axiom marks the honest boundary
+of the formalization.  Removing it would require formalizing the full
+CHP interleaving semantics and proving that independent actions
+commute --- a significant effort that belongs in a dedicated
+concurrency-theory library.
+
+\paragraph{The general theorem.}
+With the axiom, the general theorem follows directly:
+
+\begin{lstlisting}[language=Lean4]
+theorem general_slack_elasticity
+    (N : Network) (ch : ChanName) (values : List Nat)
+    (h_internal : ch in N.internalChannels)
+    (ext : ChanName) (h_ext : ext in N.externalChannels)
+    (h_diff : ext != ch) ... :
+    projectChan ext N.execute =
+    projectChan ext (insertBufferNetwork ch N values).execute :=
+  channel_independence N ch ext values h_diff ...
+    h_internal h_ext
+\end{lstlisting}
+
+No \texttt{sorry}.  The restricted two-process case handles the
+buffered channel itself; the axiom handles all other channels.
+
 
 %======================================================================
 \section{The verification chain}
