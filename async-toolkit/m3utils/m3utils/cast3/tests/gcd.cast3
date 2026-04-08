@@ -1,0 +1,32 @@
+(* GCD machine — Euclid's algorithm in CAST-3 *)
+(* Exercises: variable-latency loop, selection with data-dependent *)
+(* guards, nat subrange, ghost var tracking iteration count *)
+
+interface GCD;
+  type T <: process (
+    A : -nat[32];
+    B : -nat[32];
+    Result : +nat[32]
+  );
+end GCD.
+
+module GCD;
+  reveal T = process
+    chp {
+      *[ var a, b : nat[32];
+         A?a; B?b;
+         ghost var iters : nat = 0;
+         *[ [ a # b ->
+                [ a > b -> a := a - b
+                : b > a -> b := b - a
+                ];
+                ghost iters := iters + 1
+            ]
+          ];
+         assert a = b;
+         Result!a
+       ]
+    }
+  end;
+begin
+end GCD.
