@@ -38,17 +38,58 @@
           1)))
    ((and (pair? ty) (eq? (car ty) 'bits-type))
     (let ((w (cadr ty)))
-      (if (number? w) w 8)))
+      (if (number? w) (max 1 w) 8)))
    ((and (pair? ty) (eq? (car ty) 'sbits-type))
     (let ((w (cadr ty)))
-      (if (number? w) w 8)))
+      (if (number? w) (max 1 w) 8)))
    ((and (pair? ty) (eq? (car ty) 'bool-type)) 1)
    ((and (pair? ty) (eq? (car ty) 'int-type))
+    ;; Two's complement encoding
     (let ((lo (cadr ty)) (hi (caddr ty)))
       (if (and (number? lo) (number? hi))
-          (max 1 (ceiling-log2 (+ (- hi lo) 1)))
+          (let ((bits-lo (if (>= lo 0)
+                             (+ (ceiling-log2 (+ lo 1)) 1)
+                             (+ (ceiling-log2 (- lo)) 1)))
+                (bits-hi (if (>= hi 0)
+                             (+ (ceiling-log2 (+ hi 1)) 1)
+                             (+ (ceiling-log2 (- hi)) 1))))
+            (max 1 (max bits-lo bits-hi)))
           32)))
-   (else 8)))
+   ;; Enum: ceil-log2 of element count
+   ((and (pair? ty) (eq? (car ty) 'enum-type))
+    (max 1 (ceiling-log2 (length (cdr ty)))))
+   ;; Record: sum of field widths
+   ((and (pair? ty) (eq? (car ty) 'record-type))
+    (let loop ((flds (cdr ty)) (sum 0))
+      (if (null? flds) (max 1 sum)
+          (let ((f (car flds)))
+            (if (and (pair? f) (eq? (car f) 'field))
+                (loop (cdr flds) (+ sum (type-width (caddr f))))
+                (loop (cdr flds) sum))))))
+   ;; Set: one bit per element of base type
+   ((and (pair? ty) (eq? (car ty) 'set-type))
+    (let ((base (cadr ty)))
+      (cond ((and (pair? base) (eq? (car base) 'enum-type))
+             (length (cdr base)))
+            (else (type-width base)))))
+   ;; Array: extent * elem width
+   ((and (pair? ty) (eq? (car ty) 'array-type))
+    (let ((lo (cadr ty)) (hi (caddr ty)) (elem (cadddr ty)))
+      (if (and (number? lo) (number? hi))
+          (* (+ (- hi lo) 1) (type-width elem))
+          8)))
+   ;; Channel: width of data type
+   ((and (pair? ty) (eq? (car ty) 'channel-type))
+    (type-width (cadr ty)))
+   ;; Sugar types
+   ((and (pair? ty) (eq? (car ty) 'nat-sugar-type))
+    (let ((w (cadr ty)))
+      (if (number? w) w 8)))
+   ((and (pair? ty) (eq? (car ty) 'int-sugar-type))
+    (let ((w (cadr ty)))
+      (if (number? w) w 8)))
+   (else
+    (error "type-width: unsupported type" ty))))
 
 ;; ceiling-log2 from types.scm (duplicated here for standalone use)
 (define (ceiling-log2 n)
@@ -190,8 +231,18 @@
                 ((print assert)
                  (loop-stmts rest cur-name cur-actions acc))
 
+                ;; ghost variables/assignments: specification-only, drop
+                ((ghost-var-decl ghost-var-decl-init ghost-assign)
+                 (loop-stmts rest cur-name cur-actions acc))
+
+                ;; par: unsupported in Phase 1 — error
+                ((par)
+                 (error "synth-rtl: parallel composition (par) not supported in Phase 1"))
+
                 (else
-                 ;; Unknown — skip
+                 ;; Unknown — warn and skip
+                 (display (string-append "synth-rtl warning: skipping unknown stmt "
+                                         (stringify (car stmt)) NL))
                  (loop-stmts rest cur-name cur-actions acc))))))))
 
 ;; Extract a guard arm: (guard cond-expr stmt ...)
@@ -201,9 +252,26 @@
 (define (extract-guard-arm guard-sexp next-name)
   (let ((cond-expr (cadr guard-sexp))
         (body (cddr guard-sexp)))
+    ;; Warn if guard body contains communications
+    (for-each
+     (lambda (s)
+       (if (and (pair? s) (memq (car s) '(send recv)))
+           (display (string-append
+                     "synth-rtl warning: communication in guard arm not supported in Phase 1"
+                     NL))))
+     (flatten-stmts body))
     ;; Flatten body to get assignments
     (let ((actions (flatten-to-assigns body)))
       `(guard-arm ,cond-expr ,actions))))
+
+;; Flatten nested seq for checking
+(define (flatten-stmts stmts)
+  (let loop ((ss stmts) (acc '()))
+    (if (null? ss) (reverse acc)
+        (let ((s (car ss)))
+          (if (and (pair? s) (eq? (car s) 'seq))
+              (loop (append (cdr s) (cdr ss)) acc)
+              (loop (cdr ss) (cons s acc)))))))
 
 ;; Flatten a list of stmts to just assignments (ignoring nested seq)
 (define (flatten-to-assigns stmts)
@@ -268,9 +336,9 @@
       ((ident) (sv-ident (cadr expr)))
       ((int-lit) (number->string (cadr expr)))
       ((hex-lit)
-       (let ((v (cadr expr)))
-         (string-append (number->string (integer-length v))
-                        "'h" (number->string v))))  ;; approximate
+       ;; Emit as decimal — safer than trying to reconstruct hex
+       ;; since number->string produces decimal.  SV accepts decimal.
+       (number->string (cadr expr)))
       ((bool-lit) (if (cadr expr) "1'b1" "1'b0"))
 
       ((add) (sv-binop "+" (cadr expr) (caddr expr)))
@@ -498,30 +566,34 @@
 ;; ===================================================================
 
 (define (emit-sv-port-decls ports)
-  (let loop ((ps ports) (acc ""))
-    (if (null? ps) acc
-        (let* ((p (car ps))
-               (name (cadr p))
-               (dir (caddr p))
-               (ty (cadddr p))
-               (w (type-width ty))
-               (data-type (sv-type-for-width w))
-               (sn (sv-ident name)))
-          (let ((wire-type (sv-wire-type-for-width w)))
-            (loop (cdr ps)
-                  (string-append acc
-                   (case dir
-                     ((-) ;; input port: valid/data in, ready out
-                      (string-append
-                       "  input  wire         " sn "_valid," NL
-                       "  input  wire " wire-type " " sn "_data," NL
-                       "  output logic        " sn "_ready," NL))
-                     ((+) ;; output port: valid/data out, ready in
-                      (string-append
-                       "  output logic        " sn "_valid," NL
-                       "  output " data-type " " sn "_data," NL
-                       "  input  wire         " sn "_ready," NL))
-                     (else "")))))))))
+  ;; Collect all port lines, then join with ",\n" (no trailing comma)
+  (let ((lines '()))
+    (for-each
+     (lambda (p)
+       (let* ((name (cadr p))
+              (dir (caddr p))
+              (ty (cadddr p))
+              (w (type-width ty))
+              (data-type (sv-type-for-width w))
+              (wire-type (sv-wire-type-for-width w))
+              (sn (sv-ident name)))
+         (case dir
+           ((-) (set! lines (append lines
+                  (list (string-append "  input  wire         " sn "_valid")
+                        (string-append "  input  wire " wire-type " " sn "_data")
+                        (string-append "  output logic        " sn "_ready")))))
+           ((+) (set! lines (append lines
+                  (list (string-append "  output logic        " sn "_valid")
+                        (string-append "  output " data-type " " sn "_data")
+                        (string-append "  input  wire         " sn "_ready"))))))))
+     ports)
+    (if (null? lines) ""
+        (let loop ((ls lines) (first? #t) (acc ""))
+          (if (null? ls) (string-append acc NL)
+              (loop (cdr ls) #f
+                    (string-append acc
+                                   (if first? "" (string-append "," NL))
+                                   (car ls))))))))
 
 ;; For input wire declarations (no 'logic' keyword)
 (define (sv-wire-type-for-width w)
@@ -687,7 +759,13 @@
 ;; Emit selection arms as if/else-if chain
 (define (emit-sv-sel-arms arms next var-names)
   (let loop ((gs arms) (first? #t) (acc ""))
-    (if (null? gs) (string-append acc)
+    (if (null? gs)
+        ;; After all arms: add else for guard exhaustiveness safety
+        (string-append acc
+         "      else begin" NL
+         "        // synthesis: non-exhaustive guard fallback" NL
+         "        state_n = " next ";" NL
+         "      end" NL)
         (let* ((arm (car gs))
                (cond-expr (cadr arm))
                (actions (caddr arm))

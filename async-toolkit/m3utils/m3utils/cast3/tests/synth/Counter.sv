@@ -7,7 +7,7 @@ module Counter (
   input  wire rst_n,
   output logic        Count_valid,
   output logic [6:0] Count_data,
-  input  wire         Count_ready,
+  input  wire         Count_ready
 );
 
 // States
@@ -43,6 +43,10 @@ always_comb begin
       end
       else if ((n_r == 99)) begin
         n_n = 0;
+        state_n = S0;
+      end
+      else begin
+        // synthesis: non-exhaustive guard fallback
         state_n = S0;
       end
     end
