@@ -1,0 +1,27 @@
+(* Regression: bitsize of signed subrange types *)
+(* Bug: int[-3..3] needs 4 bits (not 3), int[-128..127] needs 8 bits *)
+interface SignedBitsize;
+  type narrow = int[-3..3];
+  type byte = int[-128..127];
+  const NARROW_BITS = bitsize(narrow);
+  const BYTE_BITS = bitsize(byte);
+  type T <: process (
+    A : -narrow;
+    B : -byte;
+    NarrowSize : +nat[8];
+    ByteSize   : +nat[8]
+  );
+end SignedBitsize.
+
+module SignedBitsize;
+  reveal T = process
+    chp {
+      *[ var a : narrow; var b : byte;
+         A?a; B?b;
+         NarrowSize!NARROW_BITS;
+         ByteSize!BYTE_BITS
+       ]
+    }
+  end;
+begin
+end SignedBitsize.

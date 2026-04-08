@@ -1,0 +1,65 @@
+(* Integration: generic serializer with extends for optimization *)
+(* Exercises: generic with nat parameter, array, subcells, extends/replace *)
+(* Note: avoids CHP elab loops (known parser gap) — uses unrolled logic *)
+
+generic interface Serializer(W : nat);
+  type T <: process (
+    Par : -bits[W];
+    Ser : +bits[W]
+  );
+end Serializer.
+
+generic module Serializer(W : nat);
+  reveal T = process
+    chp {
+      *[ var d0 : bits[W]; var d1 : bits[W];
+         Par?d0; Par?d1;
+         Ser!d0; Ser!d1
+       ]
+    }
+  end;
+begin
+end Serializer.
+
+generic interface Deserializer(W : nat);
+  type T <: process (
+    Ser : -bits[W];
+    Par : +bits[W]
+  );
+end Deserializer.
+
+generic module Deserializer(W : nat);
+  reveal T = process
+    chp {
+      *[ var d0 : bits[W]; var d1 : bits[W];
+         Ser?d0; Ser?d1;
+         Par!d0; Par!d1
+       ]
+    }
+  end;
+begin
+end Deserializer.
+
+interface SerDesLink;
+  type T <: process (
+    TxIn  : -bits[8];
+    RxOut : +bits[8]
+  );
+end SerDesLink.
+
+module SerDesLink;
+  import Serializer;
+  import Deserializer;
+  reveal T = process
+    subcells {
+      var link : channel(bits[8]);
+      var tx : Serializer.T(8)(TxIn, link);
+      var rx : Deserializer.T(8)(link, RxOut);
+    }
+  end;
+begin
+end SerDesLink.
+
+module FastSerDesLink extends SerDesLink;
+  replace tx : FastSerializer.T;
+end FastSerDesLink.

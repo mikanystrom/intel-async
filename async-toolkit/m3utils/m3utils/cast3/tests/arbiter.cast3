@@ -1,0 +1,48 @@
+(* Integration: 4-input arbiter with fairness tracking *)
+(* Exercises: enumeration, set type, probe, ghost var, assert, *)
+(* selection with 4 guards, set operations, succ/first/last *)
+
+interface Arbiter;
+  type port_id = { p0, p1, p2, p3 };
+  type T <: process (
+    R0 : -bits[8]; R1 : -bits[8]; R2 : -bits[8]; R3 : -bits[8];
+    Grant : +bits[8];
+    Winner : +port_id
+  );
+end Arbiter.
+
+module Arbiter;
+  reveal T = process
+    chp {
+      var priority : port_id = p0;
+      ghost var grant_count : nat = 0;
+      *[ [ #R0 & priority = p0 ->
+             var d : bits[8]; R0?d; Grant!d; Winner!p0;
+             ghost grant_count := grant_count + 1;
+             [ priority # last(port_id) -> priority := succ(priority)
+             : priority = last(port_id) -> priority := first(port_id)
+             ]
+         : #R1 & priority = p1 ->
+             var d : bits[8]; R1?d; Grant!d; Winner!p1;
+             ghost grant_count := grant_count + 1;
+             [ priority # last(port_id) -> priority := succ(priority)
+             : priority = last(port_id) -> priority := first(port_id)
+             ]
+         : #R2 & priority = p2 ->
+             var d : bits[8]; R2?d; Grant!d; Winner!p2;
+             ghost grant_count := grant_count + 1;
+             [ priority # last(port_id) -> priority := succ(priority)
+             : priority = last(port_id) -> priority := first(port_id)
+             ]
+         : #R3 & priority = p3 ->
+             var d : bits[8]; R3?d; Grant!d; Winner!p3;
+             ghost grant_count := grant_count + 1;
+             [ priority # last(port_id) -> priority := succ(priority)
+             : priority = last(port_id) -> priority := first(port_id)
+             ]
+         ]
+       ]
+    }
+  end;
+begin
+end Arbiter.

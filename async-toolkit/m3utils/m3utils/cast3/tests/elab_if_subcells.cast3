@@ -1,0 +1,24 @@
+(* Regression: elab_if inside subcells block *)
+(* Bug: parser review finding #2 — elab_if missing from subcells_stmt *)
+generic interface Buf(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Buf.
+
+generic interface Wrapper(W : nat, UseFast : bool);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Wrapper.
+
+generic module Wrapper(W : nat, UseFast : bool);
+  import Buf;
+  reveal T = process
+    subcells {
+      [ UseFast = true ->
+        var b : FastBuf.T(W)(L, R);
+      ]
+      [ UseFast = false ->
+        var b : Buf.T(W)(L, R);
+      ]
+    }
+  end;
+begin
+end Wrapper.
