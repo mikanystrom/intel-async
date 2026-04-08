@@ -28,14 +28,14 @@ MAX_RETRIES=2  # retry up to 2 times on transient crash (rc=133)
 
 # --- Helpers ----------------------------------------------------------------
 
-# Run cspc in a directory, with retries for transient crashes.
+# Run a cspc subcommand in a directory, with retries for transient crashes.
 # Sets _RC and _OUTPUT for the caller.
-run_cspc() {
+run_cspc_cmd() {
     _dir="$1"
-    _script="$2"
+    shift
     _try=0
     while [ $_try -le $MAX_RETRIES ]; do
-        _OUTPUT=$(cd "$_dir" && M3UTILS="$M3UTILS" "$CSPC" -scm "$_script" 2>&1)
+        _OUTPUT=$(cd "$_dir" && M3UTILS="$M3UTILS" "$CSPC" "$@" 2>&1)
         _RC=$?
         if [ $_RC -ne 133 ]; then
             return
@@ -56,18 +56,9 @@ run_parse_test() {
     cp "$TESTDIR"/*.csp "$tdir/" 2>/dev/null || true
     cp "$TESTDIR/$sysfile" "$tdir/"
 
-    # Generate a small Scheme driver that parses the .sys file
-    cat > "$tdir/driver.scm" <<EOF
-(load (string-append (Env.Get "M3UTILS") "/csp/src/setup.scm"))
-(load (string-append (Env.Get "M3UTILS") "/csp/src/cspbuild.scm"))
-(let ((sys (parse-sys-file "$sysfile")))
-  (dis "parse-ok" dnl))
-(exit)
-EOF
+    run_cspc_cmd "$tdir" check "$sysfile"
 
-    run_cspc "$tdir" driver.scm
-
-    if [ $_RC -eq 0 ] && echo "$_OUTPUT" | grep -q "parse-ok"; then
+    if [ $_RC -eq 0 ] && echo "$_OUTPUT" | grep -q "ok"; then
         printf "  PASS  %s\n" "$name"
         PASS=$((PASS + 1))
     else
@@ -89,15 +80,7 @@ run_build_test() {
     cp "$TESTDIR"/*.csp "$tdir/" 2>/dev/null || true
     cp "$TESTDIR/$sysfile" "$tdir/"
 
-    # Generate a Scheme driver that runs the full build pipeline
-    cat > "$tdir/driver.scm" <<EOF
-(load (string-append (Env.Get "M3UTILS") "/csp/src/setup.scm"))
-(load (string-append (Env.Get "M3UTILS") "/csp/src/cspbuild.scm"))
-(build-system! "$sysfile")
-(exit)
-EOF
-
-    run_cspc "$tdir" driver.scm
+    run_cspc_cmd "$tdir" build "$sysfile"
 
     # Check exit code and presence of simulator binary
     sim=""
@@ -131,17 +114,7 @@ run_error_test() {
     cp "$TESTDIR"/*.csp "$tdir/" 2>/dev/null || true
     cp "$TESTDIR/$sysfile" "$tdir/"
 
-    # Generate a Scheme driver that tries to parse (and validate) the .sys file.
-    # On error, cspc exits non-zero automatically.
-    cat > "$tdir/driver.scm" <<EOF
-(load (string-append (Env.Get "M3UTILS") "/csp/src/setup.scm"))
-(load (string-append (Env.Get "M3UTILS") "/csp/src/cspbuild.scm"))
-(let ((sys (parse-sys-file "$sysfile")))
-  (validate-system! sys))
-(exit)
-EOF
-
-    run_cspc "$tdir" driver.scm
+    run_cspc_cmd "$tdir" check "$sysfile"
 
     if [ $_RC -ne 0 ] && echo "$_OUTPUT" | grep -qi "$expected"; then
         printf "  PASS  %-28s (got: \"%s\")\n" "$name" "$expected"
