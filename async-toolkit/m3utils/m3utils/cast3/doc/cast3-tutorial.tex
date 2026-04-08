@@ -1,0 +1,841 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+% Shell listing style
+\lstdefinestyle{shell}{
+    basicstyle=\ttfamily\small,
+    frame=none,
+    xleftmargin=2em,
+    backgroundcolor=\color[gray]{0.95},
+}
+
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CAST-3 / CHP-3 Tutorial}
+\fancyhead[R]{\small\thepage}
+
+\title{CAST-3 and CHP-3 Tutorial\\[4pt]
+       \large A Step-by-Step Guide for AI Agents\\[2pt]
+       \large Writing Hardware Designs}
+\author{Mika Nystr\"om}
+\date{April 2026\\DRAFT}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{What Is CAST-3?}
+\label{sec:what}
+%======================================================================
+
+CAST-3 is a hardware description language built on the Modula-3
+module system.  It describes the \emph{structure} of a digital
+design: which processes exist, what interfaces they export, how
+they connect via channels, and how they are parameterized.
+Inside CAST-3's structural declarations, the behavioral
+sub-language CHP-3 (Communicating Hardware Processes) describes
+what each process \emph{does}: send, receive, compute, loop.
+CAST-3 names things; CHP-3 describes behavior.  Together, they
+form a single language with a clean split between the
+static world (elaboration-time) and the dynamic world
+(simulation-time / hardware).
+
+This tutorial walks through CAST-3 from first principles.  By the
+end, you will be able to write interfaces, modules, generics, and
+hierarchical compositions --- everything needed for a working
+hardware design.
+
+%======================================================================
+\section{Your First Process}
+\label{sec:hello}
+%======================================================================
+
+Create a file called \texttt{hello.cast3}:
+
+\begin{lstlisting}
+(* The simplest CAST-3 program: a module with no interface. *)
+module Hello;
+  reveal T = process
+    chp { print("hello, world!") }
+  end;
+begin
+end Hello.
+\end{lstlisting}
+
+Every keyword matters.  Walk through them one by one:
+
+\begin{description}[style=nextline]
+\item[\texttt{module Hello;}]
+  Declares a module named \texttt{Hello}.  Because there is no
+  \texttt{exports} clause, the module implicitly exports an
+  interface also named \texttt{Hello}.
+
+\item[\texttt{reveal T = process}]
+  Reveals a type named \texttt{T} as a process.  By convention,
+  the main process type in every interface is called \texttt{T}.
+  The \texttt{reveal} keyword discloses the full definition of an
+  opaque type declared (or implied) in the interface.
+
+\item[\texttt{chp \{ print("hello, world!") \}}]
+  The \texttt{chp} block contains the behavioral description in
+  CHP-3.  Here, a single statement: \texttt{print("hello,
+  world!")}.  The \texttt{print} statement outputs a value for
+  debugging; the synthesizer ignores it.
+
+\item[\texttt{end;}]
+  Closes the \texttt{process} body that started at
+  \texttt{reveal T = process}.
+
+\item[\texttt{begin}]
+  Marks the start of the module's initialization block.  In
+  CAST-3, this block is always empty.  It exists for
+  compatibility with Modula-3.
+
+\item[\texttt{end Hello.}]
+  Closes the module.  The name after \texttt{end} must match the
+  name after \texttt{module}, and the declaration ends with a
+  period, not a semicolon.
+\end{description}
+
+\subsection{Parsing It}
+
+Run the parser on your file:
+
+\begin{lstlisting}[style=shell]
+$ cast3fe hello.cast3
+(cast3-file
+  (module "Hello" (exports "Hello")
+    (reveal "T" (process
+      (chp
+        (print (string-lit "hello, world!")))))))
+\end{lstlisting}
+
+The parser produces an S-expression abstract syntax tree (AST).
+If you see this output, your file is syntactically correct.  If
+you see a \texttt{syntax error} message with a line number, fix
+the indicated line.
+
+\subsection{Comments}
+
+CAST-3 supports two comment styles:
+
+\begin{lstlisting}
+(* Block comments nest: (* inner *) still in outer *)
+// Line comments run to end of line
+\end{lstlisting}
+
+Block comments delimited by \texttt{(*}~\texttt{*)} may nest.
+Line comments begin with \texttt{//}.
+
+%======================================================================
+\section{Interfaces and Modules}
+\label{sec:intf}
+%======================================================================
+
+A real design separates the contract (what a process promises)
+from the implementation (how it delivers).  CAST-3 uses
+\emph{interfaces} for contracts and \emph{modules} for
+implementations, following the Modula-3 pattern.
+
+\subsection{The Buffer Example}
+
+Create \texttt{buffer.cast3}:
+
+\begin{lstlisting}
+(* Interface: declares the process type and its ports *)
+interface Buffer;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end Buffer.
+
+(* Module: reveals the implementation *)
+module Buffer;
+  reveal T = process
+    chp {
+      *[ var x : nat[8]; L?x; R!x ]
+    }
+  end;
+begin
+end Buffer.
+\end{lstlisting}
+
+\paragraph{The interface} declares a type \texttt{T} with
+\texttt{<:} (``is a subtype of'').  The type is a \texttt{process}
+with two ports:
+
+\begin{itemize}
+\item \texttt{L : -nat[8]} --- an \emph{input} port (direction
+  \texttt{-}) carrying 8-bit unsigned naturals.
+\item \texttt{R : +nat[8]} --- an \emph{output} port (direction
+  \texttt{+}) carrying 8-bit unsigned naturals.
+\end{itemize}
+
+The \texttt{<:} means ``opaque'': clients see the ports but not
+the implementation.  This is the hardware analog of an abstract
+class.
+
+\paragraph{The module} reveals \texttt{T} with a CHP body.  Read
+the CHP line by line:
+
+\begin{itemize}
+\item \texttt{*[} \ldots\ \texttt{]} --- repeat forever (the
+  hardware loop; processes run indefinitely).
+\item \texttt{var x : nat[8]} --- declare a local variable
+  \texttt{x} of type \texttt{nat[8]}.
+\item \texttt{L?x} --- receive a value from port \texttt{L} into
+  \texttt{x}.  The \texttt{?} operator blocks until the sender is
+  ready.
+\item \texttt{R!x} --- send the value of \texttt{x} on port
+  \texttt{R}.  The \texttt{!} operator blocks until the receiver
+  is ready.
+\end{itemize}
+
+Semicolons separate sequential statements.  The buffer receives a
+value, then sends it, then loops.
+
+\subsection{The Exports Clause}
+
+When a module says \texttt{module Buffer;} without an explicit
+\texttt{exports} clause, it implicitly exports an interface named
+\texttt{Buffer}.  You can be explicit:
+
+\begin{lstlisting}
+module BufferImpl exports Buffer;
+\end{lstlisting}
+
+This names the module \texttt{BufferImpl} but exports the
+\texttt{Buffer} interface.  Multiple modules may export the same
+interface --- each is a different implementation.
+
+%======================================================================
+\section{Types}
+\label{sec:types}
+%======================================================================
+
+CAST-3 has a rich type system.  Choosing the right type prevents
+bugs at compile time.
+
+\subsection{The Two Integer Families}
+
+There are two families of integers, and they differ in overflow
+behavior:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Family & Types & Overflow \\
+\midrule
+Checked & \texttt{nat[W]}, \texttt{int[W]} &
+  Runtime error \\
+Ring & \texttt{bits[W]}, \texttt{sbits[W]} &
+  Wraps silently \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{nat and int (checked).}  Use these when overflow is a
+bug.  \texttt{nat[8]} holds $0$--$255$; adding $1$ to $255$ is a
+runtime error.  \texttt{int[8]} holds $-128$--$127$.
+
+\begin{lstlisting}
+var n : nat[0..99] = 0;         (* subrange: 0 to 99 *)
+var addr : nat[32];              (* sugar: 0 to 2**32 - 1 *)
+var temperature : int[-128..127]; (* signed subrange *)
+\end{lstlisting}
+
+\paragraph{bits and sbits (ring).}  Use these when wrap-around is
+correct behavior.  \texttt{bits[32]} holds $0$--$2^{32}{-}1$;
+adding $1$ to the maximum wraps to $0$.  Use \texttt{bits} for
+CRCs, hash functions, and address arithmetic.
+
+\begin{lstlisting}
+var crc : bits[32] = 0xFFFFFFFF;
+var hash : bits[64];
+\end{lstlisting}
+
+\paragraph{Gotcha.}  \texttt{nat[8]} and \texttt{bits[8]} have the
+same range but different overflow rules.  They are incompatible
+types --- you cannot assign one to the other without explicit
+conversion.  This is deliberate: mixing checked and ring
+arithmetic silently changes overflow behavior.
+
+\paragraph{Unbounded nat and int.}  The bare keywords
+\texttt{nat} and \texttt{int} (without brackets) denote
+unbounded integers, available only at elaboration time: in
+\texttt{const} declarations, function parameters, and ghost
+variables.
+
+\subsection{bool}
+
+Two values: \texttt{true} and \texttt{false}.  Operators:
+\texttt{\&}~(and), \texttt{|}~(or), \texttt{\^{}}~(xor),
+\texttt{\~{}}~(not).
+
+\subsection{Records}
+
+\begin{lstlisting}
+type header = record (
+  src  : nat[8];
+  dst  : nat[8];
+  data : bits[32]
+);
+\end{lstlisting}
+
+Access fields with the double-colon operator \texttt{::} (not dot):
+
+\begin{lstlisting}
+var h : header;
+L?h;
+[ h::dst # 0 -> R!h        (* # means not-equal *)
+: h::dst = 0 -> Drop!true
+]
+\end{lstlisting}
+
+The dot operator \texttt{.} accesses \emph{interface exports}
+(\texttt{HalfFP.BIAS}); the double colon \texttt{::} accesses
+\emph{record fields} (\texttt{h::dst}).  Do not confuse them.
+
+\subsection{Enumerations}
+
+\begin{lstlisting}
+type state = { idle, fetch, execute, writeback };
+\end{lstlisting}
+
+Use \texttt{first(state)}, \texttt{last(state)}, \texttt{succ(s)},
+\texttt{pred(s)} to navigate; \texttt{ord(s)} converts to an
+integer.
+
+%======================================================================
+\section{Channels and Ports}
+\label{sec:channels}
+%======================================================================
+
+Processes communicate through \emph{channels}.  A channel is a
+point-to-point connection carrying values of a specific type.
+
+\subsection{Port Directions}
+
+Every port has a direction:
+
+\begin{center}
+\begin{tabular}{cl}
+\toprule
+Symbol & Meaning \\
+\midrule
+\texttt{-} & input (the process receives on this port) \\
+\texttt{+} & output (the process sends on this port) \\
+\texttt{+-} & bidirectional \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{lstlisting}
+type T <: process (
+  L : -nat[8];      (* input port *)
+  R : +nat[8];      (* output port *)
+);
+\end{lstlisting}
+
+\subsection{The Rendezvous}
+
+Communication in CHP uses the \emph{rendezvous}: the send
+(\texttt{!}) and receive (\texttt{?}) block until both sides are
+ready.  Neither side proceeds until the data transfer completes.
+
+\begin{lstlisting}
+R!x;    (* blocks until receiver is ready *)
+L?y;    (* blocks until sender is ready *)
+\end{lstlisting}
+
+\subsection{Parallel Communication}
+
+Use a comma to perform operations in parallel:
+
+\begin{lstlisting}
+A?a, B?b    (* receive from A and B simultaneously *)
+\end{lstlisting}
+
+The parallel composition completes when all branches complete.
+Semicolons separate sequential steps; commas separate parallel
+steps.
+
+\subsection{The Probe}
+
+The probe operator \texttt{\#} tests whether a channel has a
+pending value, without consuming it:
+
+\begin{lstlisting}
+*[ [ #A -> A?a; (* handle a *)
+   : #B -> B?b; (* handle b *)
+   ]
+ ]
+\end{lstlisting}
+
+This creates a reactive process that handles whichever input
+arrives first.  If both are ready, the choice is nondeterministic.
+
+%======================================================================
+\section{Your First Composition}
+\label{sec:pipeline}
+%======================================================================
+
+Real hardware is hierarchical: processes compose into larger
+processes via channels.  CAST-3 uses \texttt{subcells} blocks for
+hierarchical composition.
+
+\subsection{The Two-Stage Pipeline}
+
+Suppose you have a generic pipeline stage (defined later in
+\S\ref{sec:generics}).  Compose two stages into a pipeline:
+
+\begin{lstlisting}
+interface Pipeline;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Pipeline.
+
+module Pipeline;
+  import Stage;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Stage.T(8, 1)(L, mid);
+      var s1 : Stage.T(8, 0)(mid, R);
+    }
+  end;
+begin
+end Pipeline.
+\end{lstlisting}
+
+Walk through the \texttt{subcells} block:
+
+\begin{description}[style=nextline]
+\item[\texttt{var mid : channel(bits[8]);}]
+  Declares an internal channel named \texttt{mid} carrying
+  \texttt{bits[8]} values.  This channel connects the output of
+  stage~0 to the input of stage~1.
+
+\item[\texttt{var s0 : Stage.T(8, 1)(L, mid);}]
+  Instantiates a process of type \texttt{Stage.T} with generic
+  parameters \texttt{(8,~1)} and binds its ports: its first port
+  (\texttt{L}) connects to the pipeline's \texttt{L}, and its
+  second port (\texttt{R}) connects to \texttt{mid}.
+
+\item[\texttt{var s1 : Stage.T(8, 0)(mid, R);}]
+  Same pattern: generic parameters \texttt{(8,~0)}, ports bound to
+  \texttt{mid} and the pipeline's \texttt{R}.
+\end{description}
+
+The syntax for instantiation is:
+
+\begin{lstlisting}
+var name : Type.T(generic_args)(port_bindings);
+\end{lstlisting}
+
+The first parenthesized list supplies generic parameters; the
+second supplies port bindings in the order declared by the
+interface.
+
+%======================================================================
+\section{Generics}
+\label{sec:generics}
+%======================================================================
+
+Generics parameterize interfaces and modules, producing reusable
+templates.  CAST-3 supports five parameter kinds: \texttt{nat},
+\texttt{int}, \texttt{bool}, \texttt{interface}, and
+\texttt{function}.
+
+\subsection{Value Parameters}
+
+The simplest generic uses value parameters (\texttt{: nat},
+\texttt{: int}, \texttt{: bool}):
+
+\begin{lstlisting}
+generic interface Stage(W : nat, K : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Stage.
+
+generic module Stage(W : nat, K : nat);
+  reveal T = process
+    chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
+  end;
+begin
+end Stage.
+\end{lstlisting}
+
+\texttt{W} sets the bit width; \texttt{K} sets the increment.
+Inside the generic, \texttt{W} and \texttt{K} are
+elaboration-time constants: they appear in type expressions
+(\texttt{bits[W]}) and CHP expressions (\texttt{x + K}).
+
+The pipeline from \S\ref{sec:pipeline} instantiates this generic
+with \texttt{Stage.T(8,~1)} (8-bit width, increment by~1) and
+\texttt{Stage.T(8,~0)} (8-bit width, no increment).
+
+\subsection{Interface Parameters}
+
+For full generality, parameterize on a namespace.  An interface
+parameter provides types, constants, and functions:
+
+\begin{lstlisting}
+interface WordData;
+  type T = bits[32];
+end WordData.
+
+generic interface FIFO(Elem : interface);
+  type T <: process (Enq : -Elem.T; Deq : +Elem.T);
+end FIFO.
+\end{lstlisting}
+
+\texttt{Elem} must be an interface that exports a type named
+\texttt{T}.  Inside the generic, \texttt{Elem.T} refers to
+whatever type the actual interface defines.
+
+\subsection{Instantiation}
+
+Bind actual values to formal parameters to produce a named,
+concrete interface:
+
+\begin{lstlisting}
+interface WordFIFO = FIFO(WordData) end WordFIFO.
+\end{lstlisting}
+
+This creates \texttt{WordFIFO} by replacing \texttt{Elem} with
+\texttt{WordData} throughout the generic body.  The resulting
+interface has ports typed as \texttt{bits[32]}.
+
+You may instantiate the same generic multiple times:
+
+\begin{lstlisting}
+interface HalfFP   = fp(10, 5) end HalfFP.
+interface SingleFP = fp(23, 8) end SingleFP.
+\end{lstlisting}
+
+Each instantiation produces a distinct interface with its own
+constants, types, and qualified name.
+
+%======================================================================
+\section{Imports and Qualified Access}
+\label{sec:imports}
+%======================================================================
+
+An \texttt{import} statement makes an interface's exports
+available under a qualified name.
+
+\subsection{Basic Import}
+
+\begin{lstlisting}
+interface HalfToSingle;
+  import HalfFP, SingleFP;
+  type T <: process (L : -HalfFP.fp_struct;
+                     R : +SingleFP.fp_struct);
+end HalfToSingle.
+\end{lstlisting}
+
+After \texttt{import HalfFP}, use \texttt{HalfFP.fp\_struct},
+\texttt{HalfFP.BIAS}, \texttt{HalfFP.MBITS} to access exports.
+
+\subsection{The Floating-Point Converter}
+
+This realistic example shows imports, qualified types, and record
+field access working together:
+
+\begin{lstlisting}
+module HalfToSingle;
+  import HalfFP, SingleFP;
+  reveal T = process
+    chp {
+      var x : HalfFP.fp_struct;
+      var y : SingleFP.fp_struct;
+      *[ L?x;
+         y::mantissa := x::mantissa
+                         << (SingleFP.MBITS - HalfFP.MBITS);
+         y::exponent := x::exponent
+                         + (SingleFP.BIAS - HalfFP.BIAS);
+         R!y
+       ]
+    }
+  end;
+begin
+end HalfToSingle.
+\end{lstlisting}
+
+Note the distinction between operators:
+\begin{itemize}
+\item Dot (\texttt{.}) accesses interface exports:
+  \texttt{SingleFP.MBITS} --- the constant \texttt{MBITS}
+  from interface \texttt{SingleFP}.
+\item Double colon (\texttt{::}) accesses record fields:
+  \texttt{x::mantissa} --- the field \texttt{mantissa} of
+  variable~\texttt{x}.
+\end{itemize}
+
+\subsection{Renaming and Selective Import}
+
+Rename an imported interface for brevity:
+
+\begin{lstlisting}
+import HalfFP as H;
+(* now use H.fp_struct, H.BIAS *)
+\end{lstlisting}
+
+Import a single name without qualification:
+
+\begin{lstlisting}
+from HalfFP import fp_struct;
+(* now use fp_struct directly *)
+\end{lstlisting}
+
+%======================================================================
+\section{Extends and Replace}
+\label{sec:extends}
+%======================================================================
+
+The \texttt{extends}/\texttt{replace} mechanism supports
+\emph{incremental refinement}: you can take an existing module,
+inherit its structure, and swap individual sub-processes for
+alternative implementations.  This is how compositional proofs
+work.
+
+\subsection{The Pattern}
+
+Start with a pipeline that uses a slow stage:
+
+\begin{lstlisting}
+module Pipeline;
+  import Stage;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Stage.T(8)(L, mid);
+      var s1 : Stage.T(8)(mid, R);
+    }
+  end;
+begin
+end Pipeline.
+\end{lstlisting}
+
+Create a faster pipeline by replacing one stage:
+
+\begin{lstlisting}
+module FastPipeline extends Pipeline;
+  replace s0 : FastStage.T;
+end FastPipeline.
+\end{lstlisting}
+
+\texttt{FastPipeline} inherits all channels and instances from
+\texttt{Pipeline}.  The \texttt{replace} statement swaps the
+process type for instance \texttt{s0}: it now uses
+\texttt{FastStage.T} instead of \texttt{Stage.T(8)}.  The channel
+wiring is unchanged --- \texttt{s0} still connects to \texttt{L}
+and \texttt{mid}.
+
+\subsection{Why This Matters}
+
+Each \texttt{replace} creates exactly one proof obligation:
+\texttt{FastStage.T} must refine \texttt{Stage.T(8)}.  A theorem
+called \emph{substitutability} composes per-component proofs into
+a system-level refinement.  The Contract Database (CDB-3)
+records these obligations and their evidence.
+
+Without \texttt{extends}/\texttt{replace}, a refined system would
+be a complete new module with 50 subcells, 49 identical to the
+original.  The proof engineer would have to diff the two to find
+the one change.  With it, the refinement is self-evident in the
+source.
+
+%======================================================================
+\section{Running the Pipeline}
+\label{sec:running}
+%======================================================================
+
+The CAST-3 tool chain processes a design in four stages.
+
+\subsection{Parse}
+
+The parser (\texttt{cast3fe}) reads \texttt{.cast3} source and
+emits an S-expression AST:
+
+\begin{lstlisting}[style=shell]
+$ cast3fe pipeline.cast3 > pipeline.sexp
+\end{lstlisting}
+
+If the parser prints \texttt{syntax error} with a line number,
+fix the source.  The parser checks syntax only; it does not
+resolve types or imports.
+
+\subsection{Elaborate}
+
+The elaborator reads the S-expression AST, resolves imports,
+evaluates constants, unrolls elaboration-time loops, and checks
+types.  It produces a flat process graph with all generics
+resolved and all types concrete.
+
+\begin{lstlisting}[style=shell]
+$ cast3elab pipeline.sexp > pipeline.elab.sexp
+\end{lstlisting}
+
+\subsection{Extract to Lean}
+
+The Lean extraction tool reads the elaborated S-expression and
+emits Lean~4 terms for proof obligations:
+
+\begin{lstlisting}[style=shell]
+$ cast3lean pipeline.elab.sexp > Pipeline.lean
+\end{lstlisting}
+
+A proof engineer (or AI agent) then writes Lean proofs that
+discharge the obligations.  The goal is zero \texttt{sorry}
+markers in the Lean code.
+
+\subsection{Synthesize to SystemVerilog}
+
+The synthesizer reads the elaborated S-expression and emits
+SystemVerilog RTL:
+
+\begin{lstlisting}[style=shell]
+$ cast3synth pipeline.elab.sexp > pipeline.sv
+\end{lstlisting}
+
+Ghost variables, assertions, and \texttt{print} statements are
+stripped.  The output is standard synthesizable SystemVerilog.
+
+%======================================================================
+\section{What Next}
+\label{sec:next}
+%======================================================================
+
+This tutorial covered the core of CAST-3: interfaces, modules,
+types, channels, subcells composition, generics, imports, and
+extends/replace.  Several advanced topics await.
+
+\subsection{Ghost State and Assertions}
+
+Ghost variables exist only for specification.  They track the
+``ideal'' behavior so that assertions can catch divergence:
+
+\begin{lstlisting}
+var sum : nat[32] = 0;
+ghost var total : nat = 0;       (* unbounded: never overflows *)
+*[ var x : nat[16]; L?x;
+   ghost total := total + x;     (* ghost update *)
+   sum := sum + x;
+   assert sum = total;           (* catches overflow *)
+   R!sum
+ ]
+\end{lstlisting}
+
+Key rules: (1)~the \texttt{ghost} prefix is required on every
+ghost assignment; (2)~real computation may never read ghost
+variables; (3)~ghost variables may read real variables freely.
+
+See Chapter~14 of the \textit{Language Reference Manual}.
+
+\subsection{Assume-Guarantee Contracts}
+
+Interfaces may declare named assumptions and guarantees:
+
+\begin{lstlisting}
+assume A_valid : "values on A are in [0..200]";
+guarantee correct : "S = min(A + B, 255)";
+\end{lstlisting}
+
+CDB-3 tracks each clause by name.  The proof agent formalizes them
+in Lean and discharges them against the CHP implementation.
+
+See Chapter~15 of the \textit{Language Reference Manual}.
+
+\subsection{Production Rule Sets}
+
+A \texttt{prs} block specifies gate-level implementations.
+Multiple modules may export the same interface with different
+block types: one with \texttt{chp} (behavioral spec), another with
+\texttt{prs} (gate-level impl):
+
+\begin{lstlisting}
+module AndGatePRS exports AndGate;
+  reveal T = process
+    prs {
+      A & B -> Y+
+      ~A | ~B -> Y-
+    }
+  end;
+begin
+end AndGatePRS.
+\end{lstlisting}
+
+See Chapter~16 of the \textit{Language Reference Manual}.
+
+\subsection{The Reference Manual}
+
+For the complete language definition --- all type expressions,
+operator precedence, the full BNF grammar, and every edge case
+--- see \textit{The CAST-3 and CHP-3 Language Reference Manual}
+(\texttt{cast3-manual.tex}).
+
+\subsection{Quick Reference Card}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Construct & Syntax \\
+\midrule
+Interface & \texttt{interface Name; \ldots\ end Name.} \\
+Module & \texttt{module Name; \ldots\ begin end Name.} \\
+Generic & \texttt{generic interface Name(params); \ldots} \\
+Instantiate & \texttt{interface X = G(actuals) end X.} \\
+Import & \texttt{import X;} or \texttt{from X import Y;} \\
+Process type & \texttt{type T <: process (ports);} \\
+Reveal & \texttt{reveal T = process chp \{\ldots\} end;} \\
+Channel & \texttt{var c : channel(T);} \\
+Instance & \texttt{var s : M.T(args)(ports);} \\
+Extends & \texttt{module X extends Y; replace \ldots; end X.} \\
+\midrule
+Send & \texttt{R!expr} \\
+Receive & \texttt{L?lvalue} \\
+Assign & \texttt{lvalue := expr} \\
+Selection & \texttt{[ g1 -> S1 : g2 -> S2 ]} \\
+Repetition & \texttt{*[ body ]} \\
+Sequential & \texttt{S1; S2} \\
+Parallel & \texttt{S1, S2} \\
+Probe & \texttt{\#Chan} \\
+Skip & \texttt{skip} \\
+Assert & \texttt{assert expr} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
