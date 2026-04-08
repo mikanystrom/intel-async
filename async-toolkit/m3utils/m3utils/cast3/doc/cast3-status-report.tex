@@ -63,9 +63,10 @@ that the synthesized RTL refines the CHP specification.
 
 \textbf{What does not work:}
 \begin{itemize}[nosep]
-\item The parser is missing 4~grammar productions (import-as,
-      elab-if in subcells, bitsize/bytesize expressions, CHP elab
-      loops).  Agent~A fixed 13 of the 17 original gaps; 4 remain.
+\item The parser covers all grammar productions.  Agent~A fixed
+      all 17 original gaps identified by Agent~C's review,
+      including the final 4 (import-as, elab-if in subcells,
+      bitsize/bytesize expressions, CHP elab loops).
 \item The elaborator performs no type checking.
 \item The synthesis backend handles only sequential processes.
 \item Module extends/replace is parsed but not elaborated.
@@ -428,7 +429,6 @@ research challenge.
 \item \textbf{Type checking} (1--2 agent-days).  Channel compatibility,
       port-binding types, assignment ranges.
 \item \textbf{Extends/replace elaboration} (0.5 agent-days).
-\item \textbf{4 remaining parser productions} (0.5 agent-days).
 \item \textbf{Counter refinement proof.}  Requires extending the
       framework to handle selection guards.  This is the next
       formal-verification milestone.
