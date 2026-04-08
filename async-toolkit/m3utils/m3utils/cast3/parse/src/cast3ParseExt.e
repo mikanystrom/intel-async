@@ -58,7 +58,11 @@ file: { val : TEXT; }
 
 top_list: { val : TEXT; }
   empty { $$.val := "" }
-  cons  { $$.val := Seq($1, $2) }
+  cons  {
+    IF Text.Empty($1) THEN $$.val := $2
+    ELSE $$.val := $1 & "\n" & $2
+    END
+  }
 
 top_level: { val : TEXT; }
   interface {
@@ -79,7 +83,11 @@ top_level: { val : TEXT; }
 
 decl_list: { val : TEXT; }
   empty { $$.val := "" }
-  cons  { $$.val := Seq($1, $2) }
+  cons  {
+    IF Text.Empty($1) THEN $$.val := $2
+    ELSE $$.val := $1 & "\n" & $2
+    END
+  }
 
 decl: { val : TEXT; }
   import      { $$.val := $1 }
@@ -98,10 +106,14 @@ process_block: { val : TEXT; }
 
 subcells_stmt_list: { val : TEXT; }
   empty { $$.val := "" }
-  cons  { $$.val := Seq($1, $2) }
+  cons  {
+    IF Text.Empty($1) THEN $$.val := $2
+    ELSE $$.val := $1 & "\n" & $2
+    END
+  }
 
 subcells_stmt: { val : TEXT; }
-  chan_decl { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
+  chan_decl { $$.val := "        (chan-decl " & Q($1) & " (channel-type " & $2 & "))" }
   instance {
     $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))"
   }
@@ -165,6 +177,7 @@ direction: { val : TEXT; }
 field_list: { val : TEXT; }
   single { $$.val := $1 }
   cons   { $$.val := $1 & "\n        " & $2 }
+  trail  { $$.val := $1 }
 
 field_decl: { val : TEXT; }
   x  { $$.val := ExpandFields($1, $2) }

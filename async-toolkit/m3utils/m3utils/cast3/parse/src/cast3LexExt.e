@@ -12,6 +12,3 @@ T_HEX_LIT { RETURN NEW(T_HEX_LIT, val := $) }
 
 T_STRING_LIT: { val : TEXT }
 T_STRING_LIT { RETURN NEW(T_STRING_LIT, val := $) }
-
-T_DOT_IDENT: { val : TEXT }
-T_DOT_IDENT { RETURN NEW(T_DOT_IDENT, val := $) }

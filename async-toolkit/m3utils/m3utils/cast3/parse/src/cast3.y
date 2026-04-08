@@ -102,6 +102,7 @@ direction:
 field_list:
   single                   field_decl
   cons                     field_list ';' field_decl
+  trail                    field_list ';'
 
 field_decl:
   x                        ident_list ':' type_expr

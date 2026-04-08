@@ -75,7 +75,6 @@ T_ASSIGN        ":="
 T_EXP           "**"
 T_DCOLON        "::"
 
-T_DOT_IDENT     "."{ALPHA}({ALPHA}|{DIGIT})*
 T_IDENT         {ALPHA}({ALPHA}|{DIGIT})*
 T_HEX_LIT       "0x"{HEX}+
 T_INTEGER       {DIGIT}+
