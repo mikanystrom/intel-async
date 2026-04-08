@@ -1,4 +1,4 @@
-# svfe Gaps Found During CAST-3 Synthesis Pipeline
+# svfe Notes for the CAST-3 Synthesis Pipeline
 
 **Reporter:** Agent B (elaboration/synthesis)
 **Date:** 2026-04-08
@@ -6,51 +6,30 @@
 
 ---
 
-## 1. Compiler directives crash the parser
+## 1. Compiler directives require svpp preprocessing
 
-**Symptom:** `svfe --scm` crashes with `ASSERT failed: FALSE` at
-`svParse.m3:2352` when the input contains any compiler directive.
-
-**Reproduction:**
+svfe is a *parser*, not a preprocessor.  Compiler directives
+(`` `default_nettype ``, `` `define ``, `` `ifdef ``, `` `include ``,
+etc.) must be handled by `svpp` (the SystemVerilog preprocessor)
+before the output is fed to svfe.  The intended workflow is:
 
 ```
-$ cat > /tmp/test.sv << 'EOF'
-`default_nettype none
-module Foo (input logic clk);
-endmodule
-EOF
-$ svfe --scm /tmp/test.sv
-***
-*** runtime error:
-***    <*ASSERT*> failed: FALSE
-***    file "svParse.m3", line 2352
-***
+svpp file.sv | svfe --scm
 ```
 
-**Root cause:** The lexer produces a token for the backtick-prefixed
-directive, but the parser has no production to consume it.  The
-`ASSERT(FALSE)` is a catch-all in the parser's error path.
+If directives are passed directly to svfe, it crashes (ASSERT
+failure at `svParse.m3:2352`) because the parser has no productions
+for preprocessor constructs — by design, since `svpp` is supposed
+to strip them first.
 
-**Affected directives:** At minimum `` `default_nettype ``.  Likely
-all compiler directives (`` `timescale ``, `` `define ``,
-`` `ifdef ``/`` `endif ``, `` `include ``).  Not tested exhaustively.
+**Resolution for synth-rtl.scm:** The generated SystemVerilog no
+longer emits `` `default_nettype none `` or any other directive.
+Since we control the generated output and don't use macros or
+conditional compilation, no preprocessing step is needed — the
+generated `.sv` files can be fed directly to `svfe --scm`.
 
-**Workaround:** Omit compiler directives from generated
-SystemVerilog.  `` `default_nettype none `` is a lint aid that
-prevents implicit net declarations; it is not required for
-synthesis correctness.  The generated SV from `synth-rtl.scm` no
-longer emits this directive.
-
-**Impact:** Low for the synthesis pipeline (we control the
-generated SV).  Medium if svfe is used on hand-written or
-third-party SV files, which routinely use directives.
-
-**Recommendation:** Add a lexer-level skip for compiler directives
-(consume through end of line), or add a parser production that
-accepts and discards them.  The IEEE 1800-2017 standard treats
-compiler directives as preprocessor constructs (§22), separate
-from the grammar proper, so skipping them at the lexer level is
-the standard approach.
+If we later need to parse hand-written SV that uses directives,
+the correct pipeline is `svpp | svfe`, not modifying svfe.
 
 ---
 
