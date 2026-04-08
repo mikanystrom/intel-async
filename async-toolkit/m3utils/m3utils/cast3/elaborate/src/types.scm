@@ -514,7 +514,8 @@
                   (string-append acc sep (car rest)))))))
 
 ;; Portable format (minimal, for type->string diagnostics)
-;; Uses stringify (mscheme built-in) for non-string values.
+;; If your Scheme has (format ...), this is redundant.
+;; Kept here for mscheme compatibility.
 (define (format fmt . args)
   (let loop ((i 0) (args args) (acc '()))
     (cond
@@ -528,8 +529,13 @@
                     (cond ((string? v) v)
                           ((number? v) (number->string v))
                           ((symbol? v) (symbol->string v))
-                          (else (stringify v))))
+                          (else (with-output-to-string
+                                  (lambda () (write v))))))
                   acc)))
      (else
       (loop (+ i 1) args
             (cons (string (string-ref fmt i)) acc))))))
+
+;; Portable with-output-to-string for mscheme fallback
+;; (most Schemes provide this; define only if missing)
+;; (define (with-output-to-string thunk) ...)

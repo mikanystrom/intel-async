@@ -328,7 +328,8 @@
               (cdr file-sexp))))
     `(cast3-file ,@new-decls)))
 
-;; Portable `when` — uses mscheme's non-hygienic macro form
-(define when
-  (macro (test . body)
-    `(if ,test (begin ,@body))))
+;; Portable `when` (for Schemes that lack it)
+(define-syntax when
+  (syntax-rules ()
+    ((when test body ...)
+     (if test (begin body ...)))))
