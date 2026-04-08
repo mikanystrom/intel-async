@@ -13,3 +13,6 @@ lean_lib Cast3 where
 lean_lib Cast3Examples where
   roots := #[`Cast3.Examples.Buffer, `Cast3.Examples.Counter,
              `Cast3.Examples.Pipeline, `Cast3.Examples.FpConverter]
+
+lean_lib Cast3Proofs where
+  roots := #[`Cast3.Proofs.PipelineRefinement]
