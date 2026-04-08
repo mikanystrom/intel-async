@@ -167,6 +167,14 @@
 ;; For interface params, qualified references are the normal access
 ;; pattern.  For value params, bare name references are the pattern.
 
+;; Unwrap type-def / type-opaque / const-def wrappers to get the value
+(define (unwrap-decl v)
+  (if (and (pair? v) (memq (car v) '(type-def type-opaque type-branded)))
+      (caddr v)    ;; extract the type body from (type-def "Name" type-body)
+      (if (and (pair? v) (eq? (car v) 'const-def))
+          (caddr v)  ;; extract the value from (const-def "Name" value)
+          v)))
+
 (define (sexp-substitute sexp subst-env formals)
   (cond
    ((not (pair? sexp)) sexp)
@@ -176,14 +184,14 @@
     (let* ((intf-name (cadr sexp))
            (member-name (caddr sexp))
            (resolved (env-lookup-qualified subst-env intf-name member-name)))
-      (if resolved resolved sexp)))
+      (if resolved (unwrap-decl resolved) sexp)))
 
    ;; qualified type reference
    ((eq? (car sexp) 'qualified-type)
     (let* ((intf-name (cadr sexp))
            (member-name (caddr sexp))
            (resolved (env-lookup-qualified subst-env intf-name member-name)))
-      (if resolved resolved sexp)))
+      (if resolved (unwrap-decl resolved) sexp)))
 
    ;; named-type: might be a value param name
    ((eq? (car sexp) 'named-type)
@@ -239,13 +247,14 @@
          (params-clause (caddr generic-sexp))
          (formals (cdr params-clause))   ;; skip the 'params tag
          (body (cdddr generic-sexp))     ;; everything after params
-         (key (memo-key gen-name actuals)))
+         ;; Prepare actuals first, then use evaluated values for memo key
+         (prepared (prepare-actuals formals actuals env))
+         (key (memo-key gen-name prepared)))
 
-    ;; Check memo
+    ;; Check memo (keyed on evaluated actuals, not raw)
     (or (memo-lookup key)
 
-        (let* (;; Prepare actuals (resolve interface names, extract values)
-               (prepared (prepare-actuals formals actuals env))
+        (let* (
 
                ;; Create substitution environment
                (subst-env (env-substitute env formals prepared))

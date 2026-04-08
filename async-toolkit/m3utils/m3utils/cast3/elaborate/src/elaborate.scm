@@ -539,7 +539,15 @@
                       ((reduce-xor) 'xor))))
            (if (and (number? lo) (number? hi))
                (let iter ((i lo) (acc #f))
-                 (if (> i hi) (if acc acc `(int-lit 0))
+                 (if (> i hi) (if acc acc
+                                  ;; Identity elements for empty ranges
+                                  (case tag
+                                    ((reduce-add) `(int-lit 0))
+                                    ((reduce-mul) `(int-lit 1))
+                                    ((reduce-and) `(int-lit -1))  ;; all-ones
+                                    ((reduce-or)  `(int-lit 0))
+                                    ((reduce-xor) `(int-lit 0))
+                                    (else `(int-lit 0))))
                      (let ((loop-env (make-env env)))
                        (env-bind! loop-env var-name i)
                        (let ((val (resolve-expr body-expr loop-env)))
@@ -785,13 +793,22 @@
                     (case (car item)
                       ((import)
                        (let ((ir (env-lookup global-env (cadr item))))
-                         (if ir (env-import! mod-env ir))))
+                         (if ir (env-import! mod-env ir)
+                             (display (string-append
+                              "elaborate warning: import not found: "
+                              (cadr item) NL)))))
                       ((import-as)
                        (let ((ir (env-lookup global-env (cadr item))))
-                         (if ir (env-import! mod-env ir (caddr item)))))
+                         (if ir (env-import! mod-env ir (caddr item))
+                             (display (string-append
+                              "elaborate warning: import not found: "
+                              (cadr item) NL)))))
                       ((from-import)
                        (let ((ir (env-lookup global-env (cadr item))))
-                         (if ir (env-from-import! mod-env ir (caddr item)))))
+                         (if ir (env-from-import! mod-env ir (caddr item))
+                             (display (string-append
+                              "elaborate warning: import not found: "
+                              (cadr item) NL)))))
                       ((from-import-as)
                        (let ((ir (env-lookup global-env (cadr item))))
                          (if ir (env-from-import! mod-env ir

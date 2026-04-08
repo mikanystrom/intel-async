@@ -185,9 +185,19 @@
           #f)))
 
    ((int-type? t)
+    ;; Two's complement: minimum w such that -2^(w-1) <= lo and hi <= 2^(w-1)-1
+    ;; Equivalently: w = max(bits-needed-signed(lo), bits-needed-signed(hi))
+    ;; where bits-needed-signed(n) = 1 if n=0 or n=-1,
+    ;;   ceil-log2(n+1)+1 if n>0, ceil-log2(-n)+1 if n<-1
     (let ((lo (range-lo t)) (hi (range-hi t)))
       (if (and (number? lo) (number? hi))
-          (ceiling-log2 (+ (- hi lo) 1))
+          (let ((bits-lo (if (>= lo 0)
+                             (+ (ceiling-log2 (+ lo 1)) 1)
+                             (+ (ceiling-log2 (- lo)) 1)))
+                (bits-hi (if (>= hi 0)
+                             (+ (ceiling-log2 (+ hi 1)) 1)
+                             (+ (ceiling-log2 (- hi)) 1))))
+            (max 1 (max bits-lo bits-hi)))
           #f)))
 
    ((bits-type? t)
@@ -254,8 +264,22 @@
           (if (null? pairs) 0
               (let loop ((ps pairs) (mx 0))
                 (if (null? ps) (ceiling-log2 (+ mx 1))
-                    (loop (cdr ps) (max mx (caddar ps))))))))
+                    (loop (cdr ps) (max mx (cadar ps))))))))
        (else #f))))
+
+   ;; Sugar types should be resolved before reaching bitsize.
+   ;; If they leak through, compute directly from the width.
+   ((and (pair? t) (eq? (car t) 'nat-sugar-type))
+    (let ((w (if (and (pair? (cadr t)) (eq? (car (cadr t)) 'int-lit))
+                 (cadr (cadr t))
+                 (cadr t))))
+      (if (number? w) w #f)))
+
+   ((and (pair? t) (eq? (car t) 'int-sugar-type))
+    (let ((w (if (and (pair? (cadr t)) (eq? (car (cadr t)) 'int-lit))
+                 (cadr (cadr t))
+                 (cadr t))))
+      (if (number? w) w #f)))
 
    ((named-type? t) #f)
    ((qualified-type? t) #f)

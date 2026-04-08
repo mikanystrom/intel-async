@@ -45,6 +45,10 @@ always_comb begin
         n_n = 0;
         state_n = S0;
       end
+      else begin
+        // synthesis: non-exhaustive guard fallback
+        state_n = S0;
+      end
     end
     default: ;
   endcase
