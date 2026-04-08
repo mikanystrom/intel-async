@@ -48,7 +48,7 @@ lean_lib Cast3Examples where
              `Cast3.Examples.WchbPrs]
 
 lean_lib Cast3RTLExamples where
-  roots := #[`Cast3.RTL.Buffer, `Cast3.RTL.Counter, `Cast3.RTL.Stage]
+  roots := #[`Cast3.RTL.Buffer, `Cast3.RTL.Counter, `Cast3.RTL.Stage, `Cast3.RTL.GCD]
 
 lean_lib Cast3Proofs where
   roots := #[`Cast3.Proofs.PipelineRefinement,
