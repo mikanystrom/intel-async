@@ -111,7 +111,7 @@ theorem init_related : bufSimRel.rel bufferRTL.init bufferCHP.init := by
   simp [bufSimRel, bufferRTL, bufferCHP, bufInit]
 
 -- Helper: Empty + L_valid → related successor + matching event
-theorem step_empty_recv (d : Nat) (inp : BufInput) (h : inp.L_valid = true) :
+theorem step_empty_recv (_d : Nat) (inp : BufInput) (h : inp.L_valid = true) :
     let sr := bufferRTL.step { fsm := .Empty, buf := 0 } inp
     let sc := bufferCHP.step .WaitRecv inp
     bufSimRel.rel sr.nextState sc.nextState ∧

@@ -41,7 +41,15 @@ inductive CEvent where
   | Recv (port : String) (val : Nat)
   | Send (port : String) (val : Nat)
   | Tau    -- internal (no I/O)
-  deriving Repr, BEq, DecidableEq
+  deriving Repr, DecidableEq
+
+instance : BEq CEvent := ⟨fun a b => decide (a = b)⟩
+
+@[simp] theorem CEvent.beq_eq_decide (a b : CEvent) :
+    (a == b) = decide (a = b) := rfl
+
+@[simp] theorem CEvent.beq_self_true (e : CEvent) :
+    (e == e) = true := by simp [CEvent.beq_eq_decide]
 
 /-! ## Generic refinement definition
 
