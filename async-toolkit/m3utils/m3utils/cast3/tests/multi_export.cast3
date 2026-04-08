@@ -1,0 +1,21 @@
+(* One module exports multiple interfaces — different views of same process *)
+interface Adder;
+  type T <: process (A, B : -nat[32]; S : +nat[32]);
+end Adder.
+
+interface AdderSpec;
+  ghost var total : nat;
+  invariant total_correct : "total tracks the running sum of A inputs";
+end AdderSpec.
+
+module Adder exports Adder, AdderSpec;
+  reveal T = process
+    chp {
+      *[ var a, b : nat[32];
+         A?a; B?b;
+         S!(a + b)
+       ]
+    }
+  end;
+begin
+end Adder.

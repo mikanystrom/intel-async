@@ -1,0 +1,23 @@
+(* Interface with assume and guarantee declarations *)
+interface SaturatingAdder;
+  type T <: process (A, B : -nat[8]; S : +nat[8]);
+  assume A_valid : "values on A are in [0..200]";
+  assume B_valid : "values on B are in [0..55]";
+  guarantee no_overflow : "values on S are in [0..255]";
+  guarantee correct : "S = min(A + B, 255)";
+end SaturatingAdder.
+
+module SaturatingAdder;
+  reveal T = process
+    chp {
+      *[ var a, b : nat[8];
+         A?a; B?b;
+         var sum : int = a + b;
+         [ sum <= 255 -> S!sum
+         : sum > 255  -> S!255
+         ]
+       ]
+    }
+  end;
+begin
+end SaturatingAdder.

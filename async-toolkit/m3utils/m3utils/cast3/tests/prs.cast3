@@ -1,0 +1,23 @@
+(* Process with both chp and prs blocks — AndGate pattern *)
+interface AndGate;
+  type T <: process (A : -bool; B : -bool; Y : +bool);
+end AndGate.
+
+(* Behavioral spec *)
+module AndGateBeh exports AndGate;
+  reveal T = process
+    chp { *[ var a, b : bool; A?a, B?b; Y!(a & b) ] }
+  end;
+begin
+end AndGateBeh.
+
+(* Gate-level implementation *)
+module AndGatePRS exports AndGate;
+  reveal T = process
+    prs {
+      A & B -> Y+
+      ~A | ~B -> Y-
+    }
+  end;
+begin
+end AndGatePRS.

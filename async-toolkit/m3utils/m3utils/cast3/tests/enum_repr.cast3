@@ -1,0 +1,23 @@
+(* Enumeration with represents — onehot, ord, explicit values, rep/abstract *)
+interface Encoding;
+  type color = { red, green, blue };
+  type color_onehot = represents color as onehot;
+  type color_ord = represents color as ord;
+  type color_custom = represents color as { red = 1, green = 4, blue = 8 };
+  type T <: process (L : -color; R : +color_onehot);
+end Encoding.
+
+module Encoding;
+  reveal T = process
+    chp {
+      *[ var c : color; L?c;
+         var r : color_onehot;
+         r := rep(c, color_onehot);
+         var c2 : color;
+         c2 := abstract(r);
+         R!rep(c2, color_onehot)
+       ]
+    }
+  end;
+begin
+end Encoding.

@@ -1,0 +1,41 @@
+(* Ring(M) generic for modular arithmetic — Mod60/Mod24 instantiation *)
+generic interface Ring(M : nat);
+  type T = nat[0..M-1];
+  function add(a : -T; b : -T) : T
+    = ( add = (a + b) mod M );
+  function sub(a : -T; b : -T) : T
+    = ( sub = (a - b + M) mod M );
+end Ring.
+
+interface Mod60 = Ring(60) end Mod60.
+interface Mod24 = Ring(24) end Mod24.
+
+interface Clock;
+  type T <: process (
+    Seconds : +nat[0..59];
+    Minutes : +nat[0..59];
+    Hours   : +nat[0..23]
+  );
+end Clock.
+
+module Clock;
+  import Mod60;
+  import Mod24;
+  reveal T = process
+    chp {
+      var s : Mod60.T = 0;
+      var m : Mod60.T = 0;
+      var h : Mod24.T = 0;
+      *[ Seconds!s, Minutes!m, Hours!h;
+         s := Mod60.add(s, 1);
+         [ s = 0 -> m := Mod60.add(m, 1);
+                     [ m = 0 -> h := Mod24.add(h, 1)
+                     : m # 0 -> skip
+                     ]
+         : s # 0 -> skip
+         ]
+       ]
+    }
+  end;
+begin
+end Clock.
