@@ -99,6 +99,21 @@ modules, generics) together with embedded CHP-3 program text inside
 \keyword{chp} blocks.  The two languages form a single system: CAST-3
 names things and describes structure; CHP-3 describes behavior.
 
+A minimal example illustrates both layers:
+
+\begin{lstlisting}
+module Hello;
+  reveal T = process
+    chp { print("hello, world!") }
+  end;
+begin
+end Hello.
+\end{lstlisting}
+
+The outer structure (\keyword{module}, \keyword{reveal},
+\keyword{begin}/\keyword{end}) is CAST-3.  The inner
+\verb!print("hello, world!")! is CHP-3.
+
 \section{Heritage}
 
 Three threads converge in this design.
@@ -124,6 +139,30 @@ verified refinement proofs.  Every refinement claim is recorded in
 the Contract Database~3 (CDB-3) and confirmed by a Lean~4 proof
 kernel.
 
+\section{Design Principles}
+
+The language enforces five principles:
+
+\begin{enumerate}
+\item \textbf{The language names; the database relates.}  CAST-3
+  provides stable, unambiguous identifiers.  CDB-3 records how they
+  relate: refinement, decomposition, trust, evidence.
+
+\item \textbf{WYSIWYG scoping.}  An interface declares exactly what
+  clients see.  No implicit name injection, no flat dumping.
+
+\item \textbf{Explicit over implicit.}  Qualified imports, explicit
+  type coercions (\texttt{rep}/\texttt{abstract}), explicit ghost
+  annotations, and explicit assume-guarantee contracts.
+
+\item \textbf{Machine-checkable invariants.}  Every property the
+  language expresses is checkable by a tool.
+
+\item \textbf{Compositional structure.}  Each process can be
+  written, verified, and maintained in isolation, with its
+  obligations stated in the interface.
+\end{enumerate}
+
 \section{Notation}
 
 Throughout this manual, code examples appear in \texttt{monospace}.
@@ -134,6 +173,10 @@ Chapter~\ref{ch:grammar}: \texttt{KEYWORD} for reserved words,
 non-terminals, brackets for optional elements, and braces for
 repetition.
 
+The symbol \texttt{=} denotes equality; \texttt{:=} denotes
+assignment; \texttt{\#} denotes not-equal; \keyword{mod} and
+\keyword{div} denote modulus and integer division.
+
 %======================================================================
 \chapter{Lexical Structure}
 \label{ch:lex}
@@ -141,25 +184,38 @@ repetition.
 
 \section{Character Set}
 
-Source files are encoded in ASCII.  The printable characters,
+Source files are encoded in ASCII\@.  The printable characters,
 horizontal tab, and newline are the only significant characters.
+Whitespace (spaces, tabs, newlines) separates tokens but is
+otherwise insignificant; indentation is not part of the grammar.
 
 \section{Identifiers}
 
 An identifier is a letter or underscore followed by zero or more
-letters, underscores, or digits.  Identifiers are case-sensitive.
+letters, underscores, or digits.  Identifiers are case-sensitive:
+\texttt{Buffer} and \texttt{buffer} are distinct names.
 
 \begin{lstlisting}
 identifier = [a-zA-Z_][a-zA-Z_0-9]*
 \end{lstlisting}
 
-Module and type names use PascalCase by convention:
-\texttt{Buffer}, \texttt{HalfFP}, \texttt{fp\_struct}.
+By convention, interface and module names use PascalCase
+(\texttt{Buffer}, \texttt{HalfFP}), type names use either
+PascalCase or snake\_case (\texttt{fp\_struct}, \texttt{header}),
+and constants use UPPER\_CASE (\texttt{DATA\_BITS}, \texttt{BIAS}).
+
+\paragraph{Gotcha.}  The token \texttt{.ident} (a dot immediately
+followed by an identifier, with no intervening whitespace) is
+lexed as a single \texttt{DOT\_IDENT} token.  This avoids
+ambiguity with the range operator \texttt{..}.  Writing
+\texttt{x.y} is safe; writing \texttt{0..N-1} is a range, not a
+field access on~\texttt{0}.
 
 \section{Reserved Words}
 
-The following identifiers are reserved and may not be used as
-user-defined names:
+The following 56 identifiers are reserved and may not be used as
+user-defined names.  All reserved words are lowercase.  The
+complete list appears in Chapter~\ref{ch:reserved}.
 
 \begin{lstlisting}
 abstract   array      as         assert     assume
@@ -177,43 +233,53 @@ sbits      set        skip       subcells   succ
 true       type       val        var
 \end{lstlisting}
 
-All reserved words are lowercase.
-
 \section{Literals}
 
-\paragraph{Integer literals.}  Decimal: \texttt{42}, \texttt{0},
-\texttt{255}.  Hexadecimal: \texttt{0xFF}, \texttt{0xDEADBEEF}.
+\paragraph{Integer literals.}  Decimal digits: \texttt{42},
+\texttt{0}, \texttt{255}.  Hexadecimal with \texttt{0x} prefix:
+\texttt{0xFF}, \texttt{0xDEADBEEF}.  There is no octal or binary
+literal syntax.
 
 \paragraph{Boolean literals.}  \keyword{true} and \keyword{false}.
 
 \paragraph{String literals.}  Double-quoted in CHP contexts:
-\texttt{"hello, world!"}.  Single-quoted in structural contexts.
+\texttt{"hello, world!"}.  Strings may not contain newlines.  No
+escape sequences are defined.
 
 \section{Operators and Punctuation}
+
+Single-character operators include \texttt{+}, \texttt{-},
+\texttt{*}, \texttt{/}, \texttt{\&}, \texttt{|}, \texttt{\^{}},
+\texttt{\~{}}, \texttt{!}, \texttt{?}, \texttt{\#}, \texttt{<},
+\texttt{>}, \texttt{=}, \texttt{;}, \texttt{:}, \texttt{,},
+\texttt{.}, \texttt{(}, \texttt{)}, \texttt{[}, \texttt{]},
+\texttt{\{}, and \texttt{\}}.
 
 The following multi-character tokens are recognized:
 
 \begin{center}
-\begin{tabular}{ll}
+\begin{tabular}{lll}
 \toprule
-Token & Meaning \\
+Token & Meaning & Notes \\
 \midrule
-\texttt{:=} & assignment \\
-\texttt{::} & field access (record) \\
-\texttt{**} & exponentiation \\
-\texttt{<=} & less-than-or-equal \\
-\texttt{>=} & greater-than-or-equal \\
-\texttt{->} & guard arrow \\
-\texttt{..} & range separator \\
-\texttt{<<} & left shift \\
-\texttt{>>} & right shift \\
+\texttt{:=} & assignment & single token (ASSIGN) \\
+\texttt{::} & field access & single token (DCOLON) \\
+\texttt{**} & exponentiation & single token (EXP) \\
+\texttt{<=} & less-or-equal & single token \\
+\texttt{>=} & greater-or-equal & single token \\
+\texttt{->} & guard arrow & single token (ARROW) \\
+\texttt{..} & range separator & two dots \\
+\texttt{<<} & left shift & \\
+\texttt{>>} & right shift & \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-The token \verb!<:! does not exist.  The declaration
-\verb!type T <: process(...)! is parsed as three separate tokens:
-\texttt{<}, \texttt{:}, and the rest.
+\paragraph{Gotcha.}  The sequence \texttt{<:} is \emph{not} a single
+token.  In \texttt{type~T~<:~process(...)}, the parser sees
+\texttt{<} and \texttt{:} as separate tokens.  This means
+whitespace between \texttt{<} and \texttt{:} is permitted and
+irrelevant.
 
 \section{Comments}
 
@@ -221,8 +287,17 @@ CAST-3 supports two comment forms.
 
 \paragraph{Block comments.}  Delimited by \texttt{(*} and \texttt{*)}.
 Block comments nest: \texttt{(* outer (* inner *) still outer *)}.
+Nesting allows commenting out code that already contains comments.
 
 \paragraph{Line comments.}  From \texttt{//} to the end of the line.
+
+\begin{lstlisting}
+(* This is a block comment.
+   It can span multiple lines.
+   (* And it nests. *)
+*)
+// This is a line comment.
+\end{lstlisting}
 
 %======================================================================
 \chapter{Interfaces}
@@ -231,6 +306,9 @@ Block comments nest: \texttt{(* outer (* inner *) still outer *)}.
 
 \section{Syntax}
 
+An interface declaration has the following form (see
+Chapter~\ref{ch:grammar} for the full grammar):
+
 \begin{lstlisting}
 interface Name;
   { import_stmt }
@@ -238,29 +316,60 @@ interface Name;
 end Name.
 \end{lstlisting}
 
+The closing \texttt{end} must repeat the interface name, followed by
+a period.  The parser rejects a mismatch.
+
 An interface is a namespace: a group of declarations visible to
-clients who import it.  An interface contains no executable text.
+clients who import it.  An interface contains no executable text ---
+no \keyword{chp} blocks, no \keyword{subcells} blocks, no
+\keyword{prs} blocks.
 
 \section{Declarations in Interfaces}
 
-An interface may contain the following declarations:
+An interface may contain the following declaration forms:
 
 \begin{itemize}
 \item \textbf{Type declarations.}  Full definitions
-  (\verb!type T = ...!) and opaque declarations (\verb!type T <: ...!).
-\item \textbf{Constant declarations.}  \verb!const N = 42;!
-\item \textbf{Function declarations.}  Pure functions with CHP bodies.
+  (\verb!type T = ...!) and opaque declarations
+  (\verb!type T <: ...!).
+\item \textbf{Constant declarations.}  \verb!const N = 42;! ---
+  the elaborator evaluates the right-hand side at elaboration time
+  (see Chapter~\ref{ch:static}).
+\item \textbf{Function declarations.}  Pure functions with CHP
+  bodies (see Chapter~\ref{ch:functions}).
 \item \textbf{External function declarations.}  Modula-3 function
   signatures without bodies.
 \item \textbf{Assume, guarantee, and invariant declarations.}
-  Named contract clauses with string descriptions.
-\item \textbf{Ghost variable declarations.}
-  Specification-only state.
+  Named contract clauses with string descriptions (see
+  Chapter~\ref{ch:contracts}).
+\item \textbf{Ghost variable declarations.}  Specification-only
+  state (see Chapter~\ref{ch:ghost}).
 \item \textbf{Reveal statements.}  Partial revelations of opaque
-  types.
+  types from other interfaces.
 \end{itemize}
 
-\section{Example}
+\section{Simple Example: a Data-Only Interface}
+
+An interface that carries only types, constants, and functions
+(no process type) serves as a shared library of declarations,
+analogous to a type-only M3 interface:
+
+\begin{lstlisting}
+interface MIPSTypes;
+  const W = 32;
+  const NREGS = 32;
+  type instr = record (
+    opcode : bits[6]; rs : bits[5]; rt : bits[5];
+    rd : bits[5]; shamt : bits[5]; funct : bits[6]
+  );
+  type regaddr = nat[0..NREGS-1];
+end MIPSTypes.
+\end{lstlisting}
+
+Clients import \texttt{MIPSTypes} and access its exports via dot
+notation: \texttt{MIPSTypes.instr}, \texttt{MIPSTypes.W}.
+
+\section{Realistic Example: Process Interface with Contracts}
 
 \begin{lstlisting}
 interface PacketFilter;
@@ -268,19 +377,36 @@ interface PacketFilter;
     version      : nat[4];
     ihl          : nat[4];
     tos          : nat[8];
-    total_length : nat[16];
+    total_length : nat[16]
   );
-  const HEADER_BITS = bitsize(header);
+  const HEADER_BITS = bitsize(header);  (* = 32 *)
 
   type T <: process (L : -header; R : +header);
+
+  assume valid_input : "L carries well-formed IPv4 headers";
+  guarantee drop_non_ipv4 : "only version=4 packets reach R";
 end PacketFilter.
 \end{lstlisting}
 
 Clients who import \texttt{PacketFilter} see the type
 \texttt{PacketFilter.header}, the constant
-\texttt{PacketFilter.HEADER\_BITS}, and the opaque process type
-\texttt{PacketFilter.T} with its port signature.  They do not see
-the implementation.
+\texttt{PacketFilter.HEADER\_BITS}, the opaque process type
+\texttt{PacketFilter.T} with its port signature, and the named
+contract clauses.  They do not see the implementation.
+
+\section{Edge Cases}
+
+\paragraph{Empty interfaces.}  An interface with no declarations
+is legal: \verb!interface Empty; end Empty.!  This is useful as a
+placeholder during incremental development.
+
+\paragraph{Duplicate names.}  Declaring the same name twice in one
+interface is a semantic error caught by the elaborator, not by the
+parser.
+
+\paragraph{Name matching.}  The name after \keyword{end} must
+match the name after \keyword{interface}.  The parser rejects
+\verb!interface A; end B.! at parse time.
 
 %======================================================================
 \chapter{Modules}
@@ -300,15 +426,18 @@ end Name.
 A module provides implementations for the declarations of one or
 more interfaces.  If the \keyword{exports} clause is omitted, the
 module exports an interface with the same name as the module.
+Thus \verb!module Buffer;! is shorthand for
+\verb!module Buffer exports Buffer;!.
 
 The \keyword{begin}\ldots\keyword{end} block is required but
 contains no executable text in CAST-3.  It exists for M3
-compatibility.
+compatibility.  The closing \keyword{end} must repeat the module
+name, followed by a period.
 
 \section{Reveal}
 
 The \keyword{reveal} statement discloses the full definition of an
-opaque type declared in an interface.  Three forms exist:
+opaque type declared in an exported interface.  Three forms exist:
 
 \begin{lstlisting}
 reveal T = type_expr;           (* full type reveal *)
@@ -322,9 +451,44 @@ end;
 \end{lstlisting}
 
 A full reveal (\verb!reveal T = ...!) makes the complete type
-visible within the module.  A partial reveal
+definition available within the module.  A partial reveal
 (\verb!reveal T <: ...!) discloses that \texttt{T} is a subtype
-of the given type without revealing the full definition.
+of the given type without revealing its complete definition (see
+Chapter~\ref{ch:subtype}).
+
+The third form reveals a process type with its full
+implementation body.  The body may contain any combination of
+\keyword{chp}, \keyword{subcells}, \keyword{prs}, and
+\keyword{env} blocks.
+
+\paragraph{Errors.}  The elaborator rejects a \keyword{reveal}
+if the named type does not appear in any exported interface.  It
+also rejects a reveal whose port signature is incompatible with
+the opaque declaration (see \S\ref{ch:subtype}).
+
+\section{Module Body Items}
+
+Besides \keyword{reveal}, a module body may contain
+\keyword{const}, \keyword{type}, and \keyword{function}
+declarations.  These are private to the module: they are not
+visible to importers.
+
+\begin{lstlisting}
+module Ring;
+  import Node;
+  const N = 4;                  (* module-private constant *)
+  const W = 8;
+  reveal T = process
+    subcells {
+      var c : array [0..N-1] of channel(bits[W]);
+      <i : N :
+        var p[i] : Node.T(W)(c[i], c[(i + 1) mod N]);
+      >
+    }
+  end;
+begin
+end Ring.
+\end{lstlisting}
 
 \section{Multiple Modules per Interface}
 
@@ -335,30 +499,40 @@ modules; CDB-3 records the refinement relationship, backed by
 Lean proofs or simulation evidence.
 
 \begin{lstlisting}
-module BufferBeh exports Buffer;
+(* Behavioral implementation *)
+module AndGateBeh exports AndGate;
   reveal T = process
-    chp { *[ var x : nat[8]; L?x; R!x ] }
+    chp { *[ var a, b : bool; A?a, B?b; Y!(a & b) ] }
   end;
 begin
-end BufferBeh.
+end AndGateBeh.
 
-module BufferPRS exports Buffer;
+(* Gate-level implementation *)
+module AndGatePRS exports AndGate;
   reveal T = process
-    prs { (* production rules *) }
+    prs {
+      A & B -> Y+
+      ~A | ~B -> Y-
+    }
   end;
 begin
-end BufferPRS.
+end AndGatePRS.
 \end{lstlisting}
+
+Two modules, one interface.  CDB-3 records the refinement claim
+that \texttt{AndGatePRS} refines \texttt{AndGateBeh}.
 
 \section{Multiple Interfaces per Module}
 
 A single module may export several interfaces, providing different
-views of the same implementation to different clients.
+views of the same implementation to different clients:
 
 \begin{lstlisting}
 module Adder exports Adder, AdderSpec, AdderDebug;
   reveal T = process
-    chp { ... }
+    chp {
+      *[ var a, b : nat[32]; A?a; B?b; S!(a + b) ]
+    }
   end;
 begin
 end Adder.
@@ -367,6 +541,14 @@ end Adder.
 A subcells block that imports \texttt{Adder} sees only ports.  A
 proof that imports \texttt{AdderSpec} sees ghost state.  A test
 bench that imports \texttt{AdderDebug} sees internal counters.
+Each client imports only the interface it needs, enforcing the
+principle of least privilege.
+
+\paragraph{Gotcha.}  When a module exports multiple interfaces,
+the \keyword{reveal} applies to the type name as declared in the
+interface.  If two exported interfaces both declare a type named
+\texttt{T}, the module has a single \keyword{reveal} that
+satisfies both.
 
 %======================================================================
 \chapter{Generics}
@@ -378,7 +560,8 @@ bench that imports \texttt{AdderDebug} sees internal counters.
 A generic interface or module is a template with formal parameters
 that are bound to actual values at instantiation time.  Generics
 follow the M3 model: instantiation produces a named, concrete
-entity.
+entity that the elaborator, the database, and the proof
+infrastructure can track.
 
 \section{Parameter Kinds}
 
@@ -389,9 +572,10 @@ CAST-3 supports five kinds of generic parameters:
 \toprule
 Syntax & Kind & Description \\
 \midrule
-\texttt{P : interface} & Interface & A namespace parameter.  The actual must be a
-  concrete interface.  Inside the generic, the parameter's exports
-  are accessed with dot notation: \texttt{P.T}, \texttt{P.W}. \\
+\texttt{P : interface} & Interface & A namespace parameter.  The
+  actual must be a concrete interface.  Inside the generic, the
+  parameter's exports are accessed with dot notation:
+  \texttt{P.T}, \texttt{P.W}. \\
 \texttt{W : nat} & Natural & An elaboration-time natural number. \\
 \texttt{N : int} & Integer & An elaboration-time integer. \\
 \texttt{B : bool} & Boolean & An elaboration-time boolean. \\
@@ -401,26 +585,102 @@ Syntax & Kind & Description \\
 \end{tabular}
 \end{center}
 
-\section{Generic Interface}
+The elaborator checks that each actual argument matches its
+parameter's kind: passing an integer literal where
+\texttt{: interface} is expected is a semantic error.
+
+\section{Interface Parameters}
+
+An interface parameter binds a namespace.  Inside the generic,
+the parameter's exports are accessed with dot notation.  The
+actual interface must provide every export that the generic body
+references; a missing export is a semantic error.
 
 \begin{lstlisting}
+interface WordData;
+  type T = bits[32];
+end WordData.
+
 generic interface FIFO(Elem : interface);
   type T <: process (Enq : -Elem.T; Deq : +Elem.T);
 end FIFO.
 \end{lstlisting}
 
-The parameter \texttt{Elem} is an interface that must provide a
-type named \texttt{T}.  Inside the generic, \texttt{Elem.T} refers
-to whatever type the actual interface defines.
+The parameter \texttt{Elem} must provide a type named \texttt{T}.
+If the actual interface lacks \texttt{T}, the elaborator rejects
+the instantiation.
+
+A realistic example uses two interface parameters, following M3's
+\texttt{Table(Key, Value)} pattern:
+
+\begin{lstlisting}
+generic interface RegFile(Addr : interface, Data : interface);
+  type read_req  = record ( addr : Addr.T );
+  type write_req = record ( addr : Addr.T; data : Data.T );
+  type T <: process (
+    RdReq : -read_req; RdResp : +Data.T; WrReq : -write_req
+  );
+end RegFile.
+\end{lstlisting}
+
+\section{Value Parameters}
+
+A value parameter (\texttt{W : nat}, \texttt{N : int},
+\texttt{B : bool}) binds an elaboration-time constant.
+
+\begin{lstlisting}
+generic interface Stage(W : nat, K : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Stage.
+\end{lstlisting}
+
+Inside the generic, \texttt{W} and \texttt{K} are constants.
+They may appear in type expressions (\texttt{bits[W]}), array
+bounds (\texttt{array~[0..W-1]~of~...}), and CHP expressions
+(\texttt{x~+~K}).
+
+\paragraph{Value parameters as sugar.}  A value parameter such as
+\texttt{W : nat} is conceptually syntactic sugar for an anonymous
+single-constant interface.  The elaborator treats it as a named
+constant available throughout the generic body.
+
+\section{Function Parameters}
+
+A function parameter specifies a pure function signature:
+
+\begin{lstlisting}
+generic interface Mapper(W : nat,
+                         F : function(x : -bits[W]) : bits[W]);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Mapper.
+
+generic module Mapper(W : nat,
+                      F : function(x : -bits[W]) : bits[W]);
+  reveal T = process
+    chp { *[ var x : bits[W]; L?x; R!F(x) ] }
+  end;
+begin
+end Mapper.
+\end{lstlisting}
+
+Inside the generic body, \texttt{F} may be called like any other
+function.  The actual argument must be a pure function with a
+matching signature.
 
 \section{Generic Module}
+
+A generic module has its own parameter list, which may differ from
+the generic interface's parameter list.  Typically the module adds
+implementation parameters (such as buffer depth) that the
+interface does not expose to clients:
 
 \begin{lstlisting}
 generic module FIFO(Depth : nat, Elem : interface);
   reveal T = process
     chp {
       var buf : array [0..Depth-1] of Elem.T;
-      var head, tail : nat[0..Depth-1] = 0;
+      var head : nat[0..Depth-1] = 0;
+      var tail : nat[0..Depth-1] = 0;
       var count : nat[0..Depth] = 0;
       *[ [ count < Depth -> Enq?buf[tail];
                             tail := (tail + 1) mod Depth;
@@ -436,8 +696,9 @@ begin
 end FIFO.
 \end{lstlisting}
 
-The generic module has its own parameter list, which may differ
-from the generic interface's parameter list.
+The generic interface \texttt{FIFO} has one parameter
+(\texttt{Elem}); the generic module has two (\texttt{Depth} and
+\texttt{Elem}).
 
 \section{Instantiation}
 
@@ -446,31 +707,68 @@ interface WordFIFO = FIFO(WordData) end WordFIFO.
 \end{lstlisting}
 
 Instantiation binds actual arguments to the generic's formal
-parameters and produces a concrete, named interface.  The
-instantiation follows the M3 substitution rule: each occurrence
-of the formal parameter in the generic body is replaced by the
-corresponding actual.
+parameters and produces a concrete, named interface.
 
-\section{Value Parameters as Sugar}
+\subsection{The M3 Substitution Rule}
 
-A value parameter such as \texttt{W : nat} is syntactic sugar for
-an anonymous single-constant interface.  The generic
-\texttt{Stage(W : nat, K : nat)} behaves as if \texttt{W} and
-\texttt{K} were each interfaces exporting a single constant.
+Instantiation follows the M3 substitution rule: the generic body
+is copied, and each occurrence of the formal parameter is replaced
+by the corresponding actual.  Thus
+\texttt{FIFO(WordData)} behaves as if the generic body had been
+written with \texttt{WordData} in place of every \texttt{Elem}:
+\texttt{Elem.T} becomes \texttt{WordData.T}, which resolves to
+\texttt{bits[32]}.
 
-\section{Function Parameters}
+For value parameters, the substitution replaces the parameter name
+with the literal value.  Thus \texttt{Stage(8,~1)} replaces every
+\texttt{W} with~$8$ and every \texttt{K} with~$1$.
 
-A function parameter specifies a pure function signature.
+\subsection{Nested Instantiation}
+
+A generic parameter may feed into another generic's actuals.  This
+creates nested instantiation chains:
 
 \begin{lstlisting}
-generic interface Mapper(W : nat,
-                         F : function(x : -bits[W]) : bits[W]);
+generic interface TwoStage(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
-end Mapper.
+end TwoStage.
+
+generic module TwoStage(W : nat);
+  import Stage;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[W]);
+      var s0 : Stage.T(W, 1)(L, mid);   (* W flows through *)
+      var s1 : Stage.T(W, 0)(mid, R);
+    }
+  end;
+begin
+end TwoStage.
+
+interface TwoStage8  = TwoStage(8)  end TwoStage8.
+interface TwoStage16 = TwoStage(16) end TwoStage16.
 \end{lstlisting}
 
-Inside the generic body, \texttt{F} may be called like any other
-function: \texttt{R!F(x)}.
+When \texttt{TwoStage(8)} is instantiated, \texttt{W}~$=8$ flows
+through to \texttt{Stage.T(8,~1)} and \texttt{Stage.T(8,~0)}.
+
+\section{Edge Cases}
+
+\paragraph{Empty parameter list.}  The grammar requires at least
+one parameter: \verb!generic interface G();! is a syntax error.
+
+\paragraph{Parameter mismatch.}  Passing too few or too many
+actuals is a semantic error.  Passing a value where an interface
+is expected (e.g., \texttt{FIFO(42)}) is also a semantic error.
+
+\paragraph{Multiple instantiation.}  The same generic may be
+instantiated multiple times with different actuals.  Each
+instantiation produces a distinct, named interface:
+
+\begin{lstlisting}
+interface Mod60 = Ring(60) end Mod60.
+interface Mod24 = Ring(24) end Mod24.
+\end{lstlisting}
 
 %======================================================================
 \chapter{Imports}
@@ -507,16 +805,37 @@ from HalfFP import BIAS as HALF_BIAS;
 This imports a single name from an interface, optionally renaming
 it.  The imported name is available without qualification.
 
-\section{Dot Notation}
+\section{Dot vs.\ Double-Colon}
 
 The dot operator (\texttt{.}) accesses an interface's exports.
-It is distinct from the double-colon operator (\texttt{::}),
-which accesses record fields on an instance.
+The double-colon operator (\texttt{::}) accesses record fields on
+an instance.  These two operators serve different purposes and
+appear in different syntactic positions:
 
 \begin{lstlisting}
 var x : HalfFP.fp_struct;     (* dot: interface export *)
 x::mantissa := 0;              (* double-colon: record field *)
+HalfFP.MBITS                   (* dot: interface constant *)
 \end{lstlisting}
+
+\paragraph{Gotcha.}  The dot is a \emph{static} operation: it
+resolves at elaboration time against the interface's namespace.
+The double-colon is a \emph{dynamic} operation: it accesses a
+field of a runtime record value.  Confusing the two produces a
+parse error or a semantic error, never silent misbehavior.
+
+\section{Import Semantics}
+
+Imports are resolved at elaboration time.  The elaborator rejects
+circular imports: if interface~\texttt{A} imports~\texttt{B} and
+\texttt{B} imports~\texttt{A}, the elaborator reports a cycle
+error.  The parser accepts such files (it does not resolve
+imports), but the elaborator catches the cycle before evaluation.
+
+Both interfaces and modules may contain import statements.  A
+module typically imports the same interfaces as its exported
+interface, plus any additional interfaces needed for the
+implementation.
 
 %======================================================================
 \chapter{Types}
@@ -524,9 +843,15 @@ x::mantissa := 0;              (* double-colon: record field *)
 %======================================================================
 
 CAST-3 provides a rich type system designed for hardware
-description.  Types fall into several categories.
+description.  Types fall into several categories.  The subtype
+relationship (\texttt{<:}) governs assignment compatibility across
+all types; see Chapter~\ref{ch:subtype}.
 
 \section{Integer Types}
+
+CAST-3 has two integer families with fundamentally different
+overflow behavior.  Choosing the right family is a design decision,
+not a matter of convenience.
 
 \subsection{Bounded Naturals: \keyword{nat}}
 
@@ -539,10 +864,21 @@ nat             (* unbounded, elaboration-time only *)
 \texttt{nat[W]} represents an unsigned integer with $W$ bits of
 precision.  \texttt{nat[lo..hi]} represents an unsigned integer
 constrained to the subrange $[\mathit{lo}, \mathit{hi}]$.
-Overflow is a checked runtime error.  The unbounded form
-\keyword{nat} is available only at elaboration time: in
-\keyword{const} declarations, function parameters, and ghost
-variables.
+Overflow is a \emph{checked runtime error}: the simulator traps
+and the synthesizer inserts checking logic (or the designer
+ensures via proof that overflow cannot occur).
+
+The unbounded form \keyword{nat} is available only at elaboration
+time: in \keyword{const} declarations, function parameters, and
+ghost variables.  It may not appear as the type of a CHP variable
+(other than ghost variables).
+
+\begin{lstlisting}
+var n : nat[0..99] = 0;        (* bounded: 0 to 99 *)
+var addr : nat[32];             (* sugar: 0 to 2**32 - 1 *)
+const BIG = 2**128;             (* unbounded: elab-time only *)
+ghost var total : nat = 0;      (* unbounded: ghost only *)
+\end{lstlisting}
 
 \subsection{Bounded Integers: \keyword{int}}
 
@@ -554,6 +890,19 @@ int             (* unbounded, elaboration-time only *)
 
 \texttt{int[W]} represents a signed two's-complement integer with
 $W$ bits.  Overflow is a checked runtime error.
+
+A common pattern uses unbounded \keyword{int} as an intermediate
+type for computations that might temporarily exceed a bounded
+range:
+
+\begin{lstlisting}
+var a, b : nat[8];
+A?a; B?b;
+var sum : int = a + b;       (* unbounded intermediate *)
+[ sum <= 255 -> S!val(sum, nat[8])
+: sum > 255  -> S!255
+]
+\end{lstlisting}
 
 \subsection{Ring Arithmetic: \keyword{bits} and \keyword{sbits}}
 
@@ -568,11 +917,27 @@ type for CRC polynomials, hash functions, and other computations
 that require wrap-around behavior.  \texttt{sbits[W]} is the
 signed variant.
 
+\paragraph{Gotcha: bits vs.\ nat.}  \texttt{bits[8]} and
+\texttt{nat[8]} have the same range ($0$ to $255$) but different
+overflow semantics.  Adding~$1$ to~$255$ in \texttt{nat[8]}
+produces a runtime error; in \texttt{bits[8]} it wraps to~$0$.
+The two types are \emph{not} subtypes of each other
+(Chapter~\ref{ch:subtype}), and implicit conversion between them
+is not allowed.  Use \texttt{val}/\texttt{ord} for explicit
+conversion.
+
+\begin{lstlisting}
+var crc : bits[32] = 0xFFFFFFFF;  (* ring: correct *)
+var count : nat[32] = 0;          (* checked: correct *)
+count := crc;                      (* ERROR: type mismatch *)
+\end{lstlisting}
+
 \subsection{Boolean: \keyword{bool}}
 
 \texttt{bool} has two values: \keyword{true} and \keyword{false}.
 Boolean operators are \texttt{\&} (and), \texttt{|}~(or),
-\texttt{\^{}}~(xor), and \texttt{\~{}}~(not).
+\texttt{\^{}}~(xor), and \texttt{\~{}}~(not).  Boolean is a
+distinct type from \texttt{nat[1]} or \texttt{bits[1]}.
 
 \section{Record Types}
 
@@ -614,51 +979,10 @@ bit encoding.  The four encodings are as follows: \texttt{onehot} (one-hot),
 \texttt{ord} (binary ordinal), \texttt{gray} (Gray code), and
 explicit (user-specified values).
 
-The bit width of a representation type depends on the encoding and
-the number of enumerators~$n$:
-
-\begin{center}
-\begin{tabular}{ll}
-\toprule
-Encoding & Bit width \\
-\midrule
-\texttt{onehot} & $n$ bits (one per enumerator) \\
-\texttt{ord}    & $\lceil \log_2 n \rceil$ bits \\
-\texttt{gray}   & $\lceil \log_2 n \rceil$ bits \\
-explicit        & $\lceil \log_2 (\max(v_i) + 1) \rceil$ bits \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-Explicit encodings must be injective: each enumerator must map to
-a distinct integer value.  The elaborator rejects non-injective
-encodings.
-
-Three built-in functions convert between abstract enums and their
-representations:
-
-\begin{itemize}
-\item \texttt{rep($e$, $T$)} converts abstract enum value~$e$ to
-  representation type~$T$.
-\item \texttt{abstract($r$)} converts a representation value~$r$
-  back to its abstract enum type.
-\item \texttt{decode($b$, $T$)} converts a raw bit vector~$b$
-  to abstract enum type~$T$.  If $b$ does not correspond to any
-  enumerator, the behavior is a checked runtime error.
-\end{itemize}
-
-The distinction between \texttt{abstract} and \texttt{decode} is
-important: \texttt{abstract} takes a value that is already known
-to be a valid representation (because it was produced by
-\texttt{rep}), while \texttt{decode} takes an arbitrary bit
-pattern that might be invalid.  A common pattern guards
-\texttt{decode} with a range check:
-
-\begin{lstlisting}
-[ raw <= 2 -> S!decode(raw, state); Valid!true
-: raw > 2  -> Valid!false
-]
-\end{lstlisting}
+The functions \texttt{rep}$(e, T)$ and \texttt{abstract}$(r)$
+convert between an abstract enum value and its concrete
+representation.  The function \texttt{decode}$(\mathit{bits}, T)$
+converts raw bit values to the abstract type.
 
 \section{Set Types}
 
@@ -711,23 +1035,6 @@ structurally identical to, but not assignment-compatible with, its
 base type.  Two branded types with the same base are distinct from
 each other.  This prevents accidental mixing of logically
 different values.
-
-A branded type is \emph{not} a subtype of its base type, nor of
-any other branded type with the same base.  To convert between a
-branded type and its base, use \texttt{ord} (branded to integer)
-and \texttt{val} (integer to branded):
-
-\begin{lstlisting}
-var r : raw_addr;
-var v : virt_addr;
-v := val(ord(r), virt_addr);  (* explicit conversion *)
-v := r;                        (* ERROR: type mismatch *)
-\end{lstlisting}
-
-The explicit conversion requirement makes every crossing between
-address spaces visible in the source.  An AI agent or human
-reviewer can grep for \texttt{ord}/\texttt{val} calls to find
-every point where the type boundary is crossed.
 
 \section{Named Types and Qualified Types}
 
@@ -879,62 +1186,10 @@ have a compatible port signature.
 \section{Proof Obligations}
 
 Each \keyword{replace} creates exactly one proof obligation: the
-replacement type must refine the original type.  The argument is
-compositional.  A system~$S$ composed of processes $\{P_1, P_2,
-\ldots, P_n\}$ is refined by replacing one component --- say,
-$P_k$ with~$P_k'$ --- and proving that $P_k'$ refines~$P_k$.
-The substitutability theorem gives $S[P_k'/P_k]$ refines~$S$,
-and the proof obligation covers only the single replacement.
-
-Multiple replacements in a single \keyword{extends} produce
-independent proof obligations whose conjunction, composed by the
-substitutability theorem, yields the system-level refinement:
-
-\begin{lstlisting}
-module FullyOptimized extends Pipeline;
-  replace s0 : FastStage.T;   (* obligation 1 *)
-  replace s1 : FastStage.T;   (* obligation 2 *)
-end FullyOptimized.
-\end{lstlisting}
-
-CDB-3 records each obligation as an edge in the transformation
-DAG\@.  The Lean kernel discharges each edge independently.
-
-\section{The Proof-Obligation Pattern}
-
-A typical three-module pattern captures the spec, the
-implementation, and the proof obligation in source:
-
-\begin{lstlisting}
-(* Behavioral specification *)
-module DoublerSpec exports Doubler;
-  reveal T = process
-    chp { *[ var x : nat[8]; L?x; R!(x + x) ] }
-  end;
-begin
-end DoublerSpec.
-
-(* Structural implementation *)
-module DoublerImpl exports Doubler;
-  reveal T = process
-    subcells {
-      var mid : channel(nat[8]);
-      var s0 : AddK.T(8, 0)(L, mid);
-      var s1 : AddK.T(8, 0)(mid, R);
-    }
-  end;
-begin
-end DoublerImpl.
-
-(* Proof obligation: swap with verified subcells *)
-module DoublerProof extends DoublerImpl;
-  replace s0 : AddKVerified.T;
-  replace s1 : AddKVerified.T;
-end DoublerProof.
-\end{lstlisting}
-
-The proof engineer sees exactly what must be proved at each step.
-The language makes the refinement structure visible in the source.
+replacement type must refine the original type.  The
+substitutability theorem composes per-component proofs into a
+system-level refinement.  CDB-3 tracks these obligations and
+their evidence.
 
 \section{Elaboration-Time Constructs in Extends}
 
@@ -948,10 +1203,6 @@ module OptRing extends Ring;
   >
 end OptRing.
 \end{lstlisting}
-
-This replaces every process in the ring.  The proof obligation is
-one generic theorem: \texttt{FastProc.T} refines \texttt{Proc.T}
-for all parameter bindings.
 
 %======================================================================
 \chapter{CHP Statements}
@@ -1314,11 +1565,12 @@ simulator executes ghost assignments and checks assertions.  The
 Lean extraction tool emits ghost variables as specification-level
 terms for proof obligations.
 
-Ghost variables may appear in two contexts:
+Ghost variables appear in two contexts:
 
 \paragraph{In interfaces.}  An interface-level ghost variable
 declaration makes specification state visible to proof clients
-through a partial reveal:
+through a partial reveal.  This allows a secondary interface to
+expose a reference model without modifying the primary interface:
 
 \begin{lstlisting}
 interface AdderSpec;
@@ -1326,6 +1578,9 @@ interface AdderSpec;
   invariant total_correct : "total tracks the sum of inputs";
 end AdderSpec.
 \end{lstlisting}
+
+A module that \texttt{exports AdderSpec} must maintain the ghost
+variable \texttt{total} in its CHP body.
 
 \paragraph{In CHP blocks.}  A CHP-level ghost variable is local
 to the process and serves as a reference model for assertions:
@@ -1346,11 +1601,25 @@ ghost total := total + x;
 
 A ghost assignment updates a ghost variable.  The \keyword{ghost}
 prefix is required to distinguish ghost updates from real
-assignments.  This requirement enforces a strict data-flow rule:
-real computation may never depend on ghost state.  A real
-assignment that reads a ghost variable is a semantic error.
-Conversely, ghost assignments may read real variables freely,
-since the specification must track the implementation's behavior.
+assignments.
+
+\subsection{The Data-Flow Restriction}
+
+This requirement enforces a strict data-flow rule: \textbf{real
+computation may never depend on ghost state.}  A real assignment
+whose right-hand side reads a ghost variable is a semantic error.
+Conversely, ghost assignments may read real variables freely:
+the specification must track the implementation's behavior.
+
+This rule ensures that removing all ghost state leaves the
+program's behavior unchanged.  The synthesizer enforces the rule
+by ignoring ghost declarations entirely; the elaborator checks it
+by flagging any real expression that references a ghost variable.
+
+\begin{lstlisting}
+ghost total := total + x;   (* legal: ghost reads real x *)
+sum := sum + total;          (* ERROR: real reads ghost total *)
+\end{lstlisting}
 
 \section{Assertions}
 
@@ -1360,7 +1629,9 @@ assert sum = total;
 
 Assertions check properties at runtime.  They may reference both
 real and ghost variables.  A failed assertion is a checked runtime
-error in simulation.
+error in simulation; the synthesizer ignores assertions.
+
+\subsection{The Accumulator Pattern}
 
 A typical pattern pairs a bounded real variable with an unbounded
 ghost variable tracking the ideal behavior:
@@ -1380,6 +1651,28 @@ When the real variable overflows, the assertion fails, catching
 the bug at the exact point where the implementation diverges from
 the specification.  The proof engineer can then either widen the
 real type or add a saturation guard.
+
+\subsection{The Counter Pattern}
+
+Ghost state tracks non-obvious invariants:
+
+\begin{lstlisting}
+var n : nat[8] = 0;
+ghost var total : nat = 0;
+*[ var cmd : bool; Inc?cmd;
+   [ cmd = true ->
+     ghost total := total + 1;
+     n := n + 1;
+     assert n = total
+   : cmd = false -> skip
+   ];
+   Count!n
+ ]
+\end{lstlisting}
+
+The ghost variable \texttt{total} counts increments without the
+bounded-type limitation of \texttt{n}.  The assertion detects the
+first overflow.
 
 %======================================================================
 \chapter{Assume-Guarantee Contracts}
@@ -1499,21 +1792,29 @@ simulator selects which environment to run.
 \section{The Boundary}
 
 CAST-3 draws a sharp boundary between static (elaboration-time)
-evaluation and dynamic (runtime) evaluation.
+evaluation and dynamic (runtime) evaluation.  Understanding this
+boundary is essential for writing correct CAST-3 programs.
 
 \paragraph{Static context.}  Everything outside \keyword{chp}
 blocks: \keyword{const} declarations, generic parameter
-expressions, elaboration-time loops and conditionals in
-\keyword{subcells} and \keyword{extends} blocks, type expressions,
-and port declarations.  Static context is evaluated at elaboration
-time by the elaborator.  It is Turing-complete: pure functions may
-be called, and they may contain loops and conditionals.
+expressions, elaboration-time loops (\verb!<i:N:...>!) and
+conditionals (\verb![expr -> ...]!) in \keyword{subcells} and
+\keyword{extends} blocks, type expressions, and port
+declarations.  Static context is evaluated at elaboration time by
+the elaborator, before simulation begins.  The static language is
+Turing-complete: pure functions may be called, and they may
+contain loops and conditionals.
 
 \paragraph{Dynamic context.}  Everything inside \keyword{chp}
 blocks: variable declarations, assignments, sends, receives,
 selections, repetitions, and assertions.  Dynamic context is
 evaluated at simulation time (and compiled to hardware by the
-synthesizer).
+synthesizer).  Dynamic context may reference static values
+(constants, generic parameters) but not vice versa.
+
+The boundary is syntactically unambiguous: \keyword{chp}
+\verb!{...}! marks the transition from static to dynamic.  There
+is no implicit crossing.
 
 \section{Elaboration-Time Constants}
 
@@ -1523,13 +1824,92 @@ function calls, and references to other constants and generic
 parameters.
 
 \begin{lstlisting}
-const LIMIT = min(100, 255);
-const CHECK_BITS = hamming_r(DATA_BITS);
-const BIAS = 2**(ebits - 1) - 1;
+const BIAS = 2**(ebits - 1) - 1;       (* arithmetic *)
+const LIMIT = min(100, 255);            (* function call *)
+const RANGE = max(0, LIMIT - 50);       (* chained call *)
 \end{lstlisting}
 
 The elaborator infers the type of a constant from its value.
 Explicit type annotations are not required.
+
+\section{Turing-Complete Elaboration}
+
+Because pure functions may contain loops and conditionals, the
+elaboration-time language is Turing-complete.  Any computation
+that does not require channel communication can run at elaboration
+time.  This includes:
+
+\begin{itemize}
+\item Computing ECC check-bit counts from data widths.
+\item Building address-decode tables.
+\item Computing CRC polynomials.
+\item Evaluating parameterized modular-arithmetic constants.
+\end{itemize}
+
+A pure function with a CHP body serves as the elaboration-time
+computation engine:
+
+\begin{lstlisting}
+function min(a : -nat; b : -nat) : nat
+  = ( [ a <= b -> min = a
+      : a > b  -> min = b
+      ] );
+
+function max(a : -nat; b : -nat) : nat
+  = ( [ a >= b -> max = a
+      : a < b  -> max = b
+      ] );
+
+const LIMIT = min(100, 255);
+const RANGE = max(0, LIMIT - 50);
+\end{lstlisting}
+
+The function body is a CHP statement sequence (selection, in this
+case) enclosed in parentheses.  The function returns by assigning
+to its own name (the M3 convention).
+
+\paragraph{Errors.}  A \keyword{const} that calls a function
+containing channel operations (send, receive, or probe) is a
+semantic error.  The elaborator rejects it because channel
+operations require a running simulation, which does not exist at
+elaboration time.
+
+\section{Elaboration-Time Loops and Conditionals}
+
+In \keyword{subcells} and \keyword{extends} blocks, angle-bracket
+loops and bracket conditionals are evaluated at elaboration time.
+They replicate or conditionally include structural declarations:
+
+\begin{lstlisting}
+<i : N :                            (* unrolled at elab time *)
+  var p[i] : Node.T(W)(c[i], c[(i + 1) mod N]);
+>
+
+[ N = 1 -> var buf : Buffer.T(W)(L, R); ]  (* conditional *)
+\end{lstlisting}
+
+The loop variable~\texttt{i} and the guard expression~\texttt{N~=~1}
+are static: they must be evaluable at elaboration time from
+constants and generic parameters.  A guard that depends on a
+runtime variable is a semantic error.
+
+Inside CHP blocks, the same loop syntax (\verb!<i:N:body>!) also
+creates elaboration-time unrolling, but the unrolled body executes
+at simulation time.  The parallel variant (\verb!<,i:N:body>!)
+creates $N$ parallel branches.
+
+\section{What Cannot Cross the Boundary}
+
+\begin{itemize}
+\item A \keyword{const} may not reference a CHP variable.
+\item A type expression may not depend on a runtime value.
+\item A generic parameter may not be a runtime expression.
+\item An elaboration-time loop guard may not use a CHP variable.
+\end{itemize}
+
+These restrictions are checked by the elaborator.  The parser
+accepts the source (it does not distinguish static from dynamic
+context), but the elaborator rejects violations.
 
 %======================================================================
 \chapter{The Subtype Relationship}
@@ -1538,47 +1918,93 @@ Explicit type annotations are not required.
 
 The \texttt{<:} operator establishes a subtype relationship.  It
 is uniform across all types and governs three areas: assignment
-compatibility, port wiring, and partial revelation.
+compatibility, port wiring, and partial revelation.  A value of
+type~$S$ may be used wherever a value of type~$T$ is expected if
+and only if $S <: T$.
 
 \section{Subrange Containment}
 
-\texttt{nat[0..99] <: nat[0..255]}: a narrower subrange is a
-subtype of a wider one.  Assignments from subtype to supertype
-require no conversion.  Assignments from supertype to subtype are
-checked at runtime.
+A narrower subrange is a subtype of a wider one:
 
-The same rule applies to \keyword{int} subranges:
-\texttt{int[-10..10] <: int[-128..127]}.
+\begin{lstlisting}
+nat[0..99]   <: nat[0..255]     (* legal *)
+int[-10..10] <: int[-128..127]  (* legal *)
+nat[0..255]  <: nat[0..99]      (* NOT a subtype *)
+\end{lstlisting}
 
-\keyword{bits} and \keyword{sbits} types have no subtype
-relationship with \keyword{nat} or \keyword{int}: they are
-separate type families with different overflow semantics (ring
-vs.\ checked).  A \texttt{bits[8]} is not a subtype of
-\texttt{nat[8]}, nor vice versa.  Conversion between the two
-families requires explicit \texttt{val}/\texttt{ord} calls.
+Assignments from subtype to supertype require no conversion.
+Assignments from supertype to subtype are checked at runtime: if
+the value falls outside the narrower range, a checked runtime
+error occurs.
+
+\begin{lstlisting}
+var narrow : nat[0..99] = 50;
+var wide   : nat[0..255];
+wide := narrow;                (* always safe *)
+narrow := wide;                (* checked at runtime *)
+\end{lstlisting}
+
+\section{The bits/nat Barrier}
+
+\texttt{bits[W]} and \texttt{nat[W]} have the same range ($0$ to
+$2^W{-}1$) but different overflow semantics.  They are
+\emph{not} subtypes of each other:
+
+\begin{lstlisting}
+bits[8]  <: nat[8]       (* NOT a subtype *)
+nat[8]   <: bits[8]       (* NOT a subtype *)
+\end{lstlisting}
+
+This is deliberate: mixing checked arithmetic (\keyword{nat})
+with ring arithmetic (\keyword{bits}) silently changes overflow
+behavior.  Conversion between the two families requires explicit
+\texttt{val}/\texttt{ord} calls, which mark every boundary
+crossing in the source.
+
+The same rule applies between \keyword{sbits} and \keyword{int}.
 
 \section{Branded Types and Subtyping}
 
-A branded type is \emph{not} a subtype of its base type.
-\texttt{branded nat[32]} is not a subtype of \texttt{nat[32]},
-and two distinct branded types with the same base are not subtypes
-of each other.  This is the whole point of branding: it creates a
-nominal-type barrier that structural subtyping cannot cross.
+A branded type is \emph{not} a subtype of its base type, nor of
+any other branded type with the same base:
+
+\begin{lstlisting}
+type raw_addr  = branded nat[32];
+type virt_addr = branded nat[32];
+
+raw_addr  <: nat[32]      (* NOT a subtype *)
+nat[32]   <: raw_addr     (* NOT a subtype *)
+raw_addr  <: virt_addr    (* NOT a subtype *)
+\end{lstlisting}
+
+This is the whole point of branding: it creates a nominal-type
+barrier that structural subtyping cannot cross.  To convert
+between a branded type and its base, use \texttt{ord} (branded to
+integer) and \texttt{val} (integer to branded):
+
+\begin{lstlisting}
+var r : raw_addr;
+var v : virt_addr;
+v := val(ord(r), virt_addr);  (* explicit: visible in source *)
+v := r;                        (* ERROR: type mismatch *)
+\end{lstlisting}
 
 \section{Port Compatibility}
 
-For process types, the subtype relationship requires port-signature
-compatibility.  A process type~$P$ is a subtype of~$Q$ if every
-port of~$Q$ exists in~$P$ with a compatible direction and type.
-Additional ports in~$P$ are permitted.  Direction compatibility
-follows the usual co/contravariant rules: an output port in~$Q$
-must be an output port in~$P$; an input port in~$Q$ must be an
-input port in~$P$.
+For process types, the subtype relationship requires
+port-signature compatibility.  A process type~$P$ is a subtype
+of~$Q$ if every port of~$Q$ exists in~$P$ with a compatible
+direction and type.  Additional ports in~$P$ are permitted.
 
-Port compatibility is checked at two points: when a module reveals
-a process type that must match the interface's opaque declaration,
-and when a \keyword{replace} statement substitutes one process
-type for another.
+Direction compatibility follows co/contravariant rules: an output
+port in~$Q$ must be an output port in~$P$, and an input port
+in~$Q$ must be an input port in~$P$.  A bidirectional port
+(\texttt{+-}) is compatible with both input and output.
+
+Port compatibility is checked at two points: (1)~when a module
+reveals a process type that must match the interface's opaque
+declaration, and (2)~when a \keyword{replace} statement
+substitutes one process type for another (Chapter~\ref{ch:extends}).
 
 \section{Partial Revelation}
 
@@ -1599,10 +2025,9 @@ The interface says: clients may treat \texttt{T} as at least a
 \texttt{nat[64]}.  The module reveals the full type, which must be
 a subtype of the declared supertype.
 
-Partial revelation also applies to process types.  An interface may
-declare \texttt{type T <: process(ports)} to expose only the port
-signature.  A secondary interface may partially reveal additional
-ghost state without exposing the full implementation:
+Partial revelation also applies to process types.  A secondary
+interface may partially reveal additional ghost state without
+exposing the full implementation:
 
 \begin{lstlisting}
 interface AdderSpec;
@@ -1614,7 +2039,26 @@ end AdderSpec.
 \end{lstlisting}
 
 Each partial reveal adds to the client's view of the type without
-removing the opacity of the parts left unrevealed.
+removing the opacity of the parts left unrevealed.  This mechanism
+enables the three-interface pattern (public, spec, debug) described
+in Chapter~\ref{ch:mod}.
+
+\section{Summary of Subtype Rules}
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+Types & Rule \\
+\midrule
+\texttt{nat[a..b] <: nat[c..d]} & Iff $c \le a$ and $b \le d$. \\
+\texttt{int[a..b] <: int[c..d]} & Iff $c \le a$ and $b \le d$. \\
+\texttt{bits[W] <: nat[W]} & Never. Separate families. \\
+\texttt{branded T <: T} & Never. Nominal barrier. \\
+\texttt{process(P) <: process(Q)} & Iff ports of $Q \subseteq$ ports of $P$ with compatible directions. \\
+\texttt{enum <: enum} & Only between identical enum types. \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 %======================================================================
 \chapter{Reserved Words}
