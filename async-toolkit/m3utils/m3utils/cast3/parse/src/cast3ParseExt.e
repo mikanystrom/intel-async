@@ -8,6 +8,14 @@ PROCEDURE Q(s : TEXT) : TEXT =
     RETURN "\"" & s & "\""
   END Q;
 
+PROCEDURE StripQuotes(s : TEXT) : TEXT =
+  VAR len := Text.Length(s);
+  BEGIN
+    IF len >= 2 THEN RETURN Text.Sub(s, 1, len - 2)
+    ELSE RETURN s
+    END
+  END StripQuotes;
+
 PROCEDURE Seq(a, b : TEXT) : TEXT =
   BEGIN
     IF Text.Empty(a) THEN RETURN b
@@ -15,6 +23,14 @@ PROCEDURE Seq(a, b : TEXT) : TEXT =
     ELSE RETURN a & " " & b
     END
   END Seq;
+
+PROCEDURE NlSeq(a, b : TEXT) : TEXT =
+  BEGIN
+    IF Text.Empty(a) THEN RETURN b
+    ELSIF Text.Empty(b) THEN RETURN a
+    ELSE RETURN a & "\n" & b
+    END
+  END NlSeq;
 
 PROCEDURE ExpandPorts(names, dir, typeExpr : TEXT) : TEXT =
   VAR r := ""; len := Text.Length(names); start := 0; c : CHAR;
@@ -44,6 +60,61 @@ PROCEDURE ExpandFields(names, typeExpr : TEXT) : TEXT =
     RETURN r
   END ExpandFields;
 
+PROCEDURE ExpandFormals(names, dir, typeExpr : TEXT) : TEXT =
+  VAR r := ""; len := Text.Length(names); start := 0; c : CHAR;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      c := Text.GetChar(names, i);
+      IF c = '\001' THEN
+        r := Seq(r, "(formal " & Text.Sub(names, start, i - start) & " " & dir & " " & typeExpr & ")");
+        start := i + 1
+      END
+    END;
+    r := Seq(r, "(formal " & Text.Sub(names, start) & " " & dir & " " & typeExpr & ")");
+    RETURN r
+  END ExpandFormals;
+
+PROCEDURE ExpandVarDecls(names, typeExpr : TEXT) : TEXT =
+  VAR r := ""; len := Text.Length(names); start := 0; c : CHAR;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      c := Text.GetChar(names, i);
+      IF c = '\001' THEN
+        r := Seq(r, "(var-decl " & Text.Sub(names, start, i - start) & " " & typeExpr & ")");
+        start := i + 1
+      END
+    END;
+    r := Seq(r, "(var-decl " & Text.Sub(names, start) & " " & typeExpr & ")");
+    RETURN r
+  END ExpandVarDecls;
+
+PROCEDURE PrsJoin(prev, tok : TEXT) : TEXT =
+  VAR plen := Text.Length(prev); lastch : CHAR;
+  BEGIN
+    IF Text.Empty(prev) THEN RETURN tok END;
+    lastch := Text.GetChar(prev, plen - 1);
+    (* no space after ~ *)
+    IF lastch = '~' THEN RETURN prev & tok END;
+    (* no space before +/- when preceded by letter *)
+    IF (Text.Equal(tok, "+") OR Text.Equal(tok, "-")) AND
+       ((lastch >= 'a' AND lastch <= 'z') OR
+        (lastch >= 'A' AND lastch <= 'Z') OR
+        (lastch >= '0' AND lastch <= '9') OR
+        lastch = '_') THEN
+      RETURN prev & tok
+    END;
+    RETURN prev & " " & tok
+  END PrsJoin;
+
+PROCEDURE MakeExports(name, exports : TEXT) : TEXT =
+  BEGIN
+    IF Text.Empty(exports) THEN
+      RETURN "(exports " & Q(name) & ")"
+    ELSE
+      RETURN "(exports " & exports & ")"
+    END
+  END MakeExports;
+
 }
 %interface {
 }
@@ -58,11 +129,7 @@ file: { val : TEXT; }
 
 top_list: { val : TEXT; }
   empty { $$.val := "" }
-  cons  {
-    IF Text.Empty($1) THEN $$.val := $2
-    ELSE $$.val := $1 & "\n" & $2
-    END
-  }
+  cons  { $$.val := NlSeq($1, $2) }
 
 top_level: { val : TEXT; }
   interface {
@@ -71,30 +138,65 @@ top_level: { val : TEXT; }
   module {
     $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")"
   }
+  module_exp {
+    (* $1=name, $2=ident_list(exports), $3=decl_list *)
+    $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")"
+  }
   generic_intf {
     $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")"
   }
   generic_mod {
     $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")"
   }
+  generic_mod_exp {
+    (* $1=name, $2=param_list, $3=ident_list(exports), $4=decl_list *)
+    $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & $3 & ")\n" & $4 & ")"
+  }
   intf_inst {
     $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))"
   }
+  mod_extends {
+    (* $1=name, $2=parent, $3=extends_body *)
+    $$.val := "  (module-extends " & Q($1) & " " & Q($2) & "\n" & $3 & ")"
+  }
+
+extends_body: { val : TEXT; }
+  empty { $$.val := "" }
+  cons  { $$.val := NlSeq($1, $2) }
+
+extends_item: { val : TEXT; }
+  replace { $$.val := "    (replace " & Q($1) & " " & $2 & ")" }
 
 decl_list: { val : TEXT; }
   empty { $$.val := "" }
-  cons  {
-    IF Text.Empty($1) THEN $$.val := $2
-    ELSE $$.val := $1 & "\n" & $2
-    END
-  }
+  cons  { $$.val := NlSeq($1, $2) }
 
 decl: { val : TEXT; }
   import      { $$.val := $1 }
   type_def    { $$.val := "    (type-def " & Q($1) & " " & $2 & ")" }
   type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
+  type_branded { $$.val := "    (type-branded " & Q($1) & " " & $2 & ")" }
   const       { $$.val := "    (const-def " & Q($1) & " " & $2 & ")" }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
+  assume      {
+    (* $1=T_IDENT, $2=T_STRING_LIT *)
+    $$.val := "    (assume " & Q($1) & " " & StripQuotes($2) & ")"
+  }
+  guarantee   {
+    $$.val := "    (guarantee " & Q($1) & " " & StripQuotes($2) & ")"
+  }
+  ext_func    {
+    (* $1=T_IDENT, $2=formal_list, $3=type_expr *)
+    $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")"
+  }
+
+formal_list: { val : TEXT; }
+  empty  { $$.val := "" }
+  single { $$.val := $1 }
+  cons   { $$.val := $1 & " " & $2 }
+
+formal: { val : TEXT; }
+  x  { $$.val := ExpandFormals($1, $2, $3) }
 
 process_block_list: { val : TEXT; }
   empty { $$.val := "" }
@@ -103,20 +205,43 @@ process_block_list: { val : TEXT; }
 process_block: { val : TEXT; }
   chp      { $$.val := "      (chp\n        " & $1 & ")" }
   subcells { $$.val := "      (subcells\n" & $1 & ")" }
+  prs      { $$.val := "      (prs " & Q($1) & ")" }
+
+prs_items: { val : TEXT; }
+  empty { $$.val := "" }
+  ident { $$.val := PrsJoin($1, $2) }
+  arrow { $$.val := PrsJoin($1, "->") }
+  amp   { $$.val := PrsJoin($1, "&") }
+  pipe  { $$.val := PrsJoin($1, "|") }
+  tilde { $$.val := PrsJoin($1, "~") }
+  plus  { $$.val := PrsJoin($1, "+") }
+  minus { $$.val := PrsJoin($1, "-") }
 
 subcells_stmt_list: { val : TEXT; }
   empty { $$.val := "" }
-  cons  {
-    IF Text.Empty($1) THEN $$.val := $2
-    ELSE $$.val := $1 & "\n" & $2
-    END
-  }
+  cons  { $$.val := NlSeq($1, $2) }
 
 subcells_stmt: { val : TEXT; }
-  chan_decl { $$.val := "        (chan-decl " & Q($1) & " (channel-type " & $2 & "))" }
+  chan_decl {
+    (* $1=T_IDENT, $2=type_expr *)
+    $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")"
+  }
   instance {
+    (* $1=T_IDENT, $2=type_expr, $3=actual_list, $4=port_binding_list *)
     $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))"
   }
+  array_inst {
+    (* $1=T_IDENT, $2=T_IDENT(index var), $3=type_expr, $4=actual_list, $5=port_binding_list *)
+    $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))"
+  }
+  elab_loop {
+    (* $1=T_IDENT, $2=range, $3=elab_body *)
+    $$.val := "        (elab-loop " & Q($1) & " " & $2 & "\n" & $3 & ")"
+  }
+
+elab_body: { val : TEXT; }
+  single { $$.val := $1 }
+  cons   { $$.val := NlSeq($1, $2) }
 
 port_binding_list: { val : TEXT; }
   single { $$.val := $1 }
@@ -137,6 +262,7 @@ param: { val : TEXT; }
   nat  { $$.val := "(param-nat " & Q($1) & ")" }
   int  { $$.val := "(param-int " & Q($1) & ")" }
   bool { $$.val := "(param-bool " & Q($1) & ")" }
+  intf { $$.val := "(param-interface " & Q($1) & ")" }
 
 actual_list: { val : TEXT; }
   single { $$.val := $1 }
@@ -149,10 +275,19 @@ type_expr: { val : TEXT; }
   nat_sugar  { $$.val := "(nat-sugar-type " & $1 & ")" }
   nat_range  { $$.val := "(nat-type " & $1 & " " & $2 & ")" }
   bits       { $$.val := "(bits-type " & $1 & ")" }
+  sbits      { $$.val := "(sbits-type " & $1 & ")" }
   bool       { $$.val := "(bool-type)" }
   process    { $$.val := "(process-type\n        " & $1 & ")" }
   record     { $$.val := "(record-type\n        " & $1 & ")" }
   channel    { $$.val := "(channel-type " & $1 & ")" }
+  enum       { $$.val := "(enum-type " & $1 & ")" }
+  set        { $$.val := "(set-type " & $1 & ")" }
+  array      { $$.val := "(array-type " & $1 & " " & $2 & " " & $3 & ")" }
+  represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
+  int_unb    { $$.val := "(int-unbounded)" }
+  nat_unb    { $$.val := "(nat-unbounded)" }
+  int_sugar  { $$.val := "(int-sugar-type " & $1 & ")" }
+  int_range  { $$.val := "(int-type " & $1 & " " & $2 & ")" }
   named      { $$.val := "(named-type " & Q($1) & ")" }
   qualified  { $$.val := "(qualified-type " & Q($1) & " " & Q($2) & ")" }
 
@@ -182,6 +317,23 @@ field_list: { val : TEXT; }
 field_decl: { val : TEXT; }
   x  { $$.val := ExpandFields($1, $2) }
 
+enum_list: { val : TEXT; }
+  single { $$.val := Q($1) }
+  cons   { $$.val := $1 & " " & Q($2) }
+
+encoding: { val : TEXT; }
+  onehot   { $$.val := "(encoding-named \"onehot\")" }
+  ord      { $$.val := "(encoding-named \"ord\")" }
+  gray     { $$.val := "(encoding-named \"gray\")" }
+  explicit { $$.val := "(encoding-explicit " & $1 & ")" }
+
+enum_binding_list: { val : TEXT; }
+  single { $$.val := $1 }
+  cons   { $$.val := $1 & " " & $2 }
+
+enum_binding: { val : TEXT; }
+  x  { $$.val := "(" & Q($1) & " " & $2 & ")" }
+
 chp_body: { val : TEXT; cnt : INTEGER; }
   empty { $$.val := "(skip)"; $$.cnt := 1 }
   yes   { $$.val := $1; $$.cnt := $1.cnt }
@@ -193,6 +345,22 @@ chp_stmt_seq: { val : TEXT; cnt : INTEGER; }
   seq {
     IF $1.cnt = 1 THEN
       $$.val := "(seq " & $1 & " " & $2 & ")";
+    ELSE
+      VAR s := $1; len := Text.Length(s);
+      BEGIN
+        $$.val := Text.Sub(s, 0, len - 1) & " " & $2 & ")";
+      END;
+    END;
+    $$.cnt := $1.cnt + 1
+  }
+
+chp_par_group: { val : TEXT; cnt : INTEGER; }
+  single {
+    $$.val := $1; $$.cnt := 1
+  }
+  par {
+    IF $1.cnt = 1 THEN
+      $$.val := "(par " & $1 & " " & $2 & ")";
     ELSE
       VAR s := $1; len := Text.Length(s);
       BEGIN
@@ -215,6 +383,9 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   skip {
     $$.val := "(skip)"; $$.cnt := 1
   }
+  assert {
+    $$.val := "(assert " & $1 & ")"; $$.cnt := 1
+  }
   print {
     $$.val := "(print " & $1 & ")"; $$.cnt := 1
   }
@@ -224,11 +395,23 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   loop {
     $$.val := "(loop\n          " & $1 & ")"; $$.cnt := 1
   }
+  paren {
+    $$.val := $1; $$.cnt := 1
+  }
   var_decl {
-    $$.val := "(var-decl " & Q($1) & " " & $2 & ")"; $$.cnt := 1
+    $$.val := ExpandVarDecls($1, $2); $$.cnt := 1
   }
   var_decl_init {
-    $$.val := "(var-decl-init " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1
+    $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1
+  }
+  ghost_var_decl {
+    $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")"; $$.cnt := 1
+  }
+  ghost_var_decl_init {
+    $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1
+  }
+  ghost_assign {
+    $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1
   }
 
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
@@ -309,6 +492,11 @@ primary_expr: { val : TEXT; }
   qual_call  { $$.val := "(call-qualified " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   probe      { $$.val := "(probe " & $1 & ")" }
   paren      { $$.val := $1 }
+  anon_array { $$.val := "(anon-array " & $1 & ")" }
+  ord        { $$.val := "(ord " & $1 & ")" }
+  val        { $$.val := "(val " & $1 & " " & $2 & ")" }
+  rep        { $$.val := "(rep " & $1 & " " & $2 & ")" }
+  abstract   { $$.val := "(abstract " & $1 & ")" }
 
 expr_list: { val : TEXT; }
   empty  { $$.val := "" }
@@ -320,3 +508,7 @@ lvalue: { val : TEXT; }
   dcolon   { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
   array    { $$.val := "(array-access " & $1 & " " & $2 & ")" }
   bitrange { $$.val := "(bit-range " & $1 & " " & $2 & " " & $3 & ")" }
+
+range: { val : TEXT; }
+  range { $$.val := "(range " & $1 & " " & $2 & ")" }
+  sugar { $$.val := "(range (int-lit 0) (sub " & $1 & " (int-lit 1)))" }
