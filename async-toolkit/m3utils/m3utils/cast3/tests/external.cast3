@@ -1,0 +1,19 @@
+(* External function declaration and call from chp *)
+interface IOLib;
+  external function readWord(addr : -nat) : bits[32];
+  external function addWords(a : -bits[32]; b : -bits[32]) : bits[32];
+end IOLib.
+
+module TestIO;
+  import IOLib;
+  reveal T = process
+    chp {
+      var x : bits[32];
+      x := IOLib.readWord(0);
+      var y : bits[32];
+      y := IOLib.addWords(x, x);
+      print(y)
+    }
+  end;
+begin
+end TestIO.

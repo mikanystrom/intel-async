@@ -1,0 +1,21 @@
+(* Ghost variable, ghost assignment, assert inside chp *)
+interface Accumulator;
+  type T <: process (L : -nat[16]; R : +nat[32]);
+end Accumulator.
+
+module Accumulator;
+  reveal T = process
+    chp {
+      var sum : nat[32] = 0;
+      ghost var total : nat = 0;
+      *[ var x : nat[16];
+         L?x;
+         ghost total := total + x;
+         sum := sum + x;
+         assert sum = total;
+         R!sum
+       ]
+    }
+  end;
+begin
+end Accumulator.

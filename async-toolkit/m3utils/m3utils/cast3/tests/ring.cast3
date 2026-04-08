@@ -1,0 +1,30 @@
+(* Elaboration-time loop <i:N:...> in subcells — parameterized ring *)
+generic interface Node(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Node.
+
+generic module Node(W : nat);
+  reveal T = process
+    chp { *[ var x : bits[W]; L?x; R!(x + 1) ] }
+  end;
+begin
+end Node.
+
+interface Ring;
+  type T <: process ();
+end Ring.
+
+module Ring;
+  import Node;
+  const N = 4;
+  const W = 8;
+  reveal T = process
+    subcells {
+      var c : array [0..N-1] of channel(bits[W]);
+      <i : N :
+        var p[i] : Node.T(W)(c[i], c[(i + 1) mod N]);
+      >
+    }
+  end;
+begin
+end Ring.
