@@ -592,18 +592,23 @@
   (and (range-member? x r)
        (not (range-eq? r (make-point-range x)))))
 
+(define (range-straddles? r x)
+  ;; true iff r contains values strictly below and strictly above x
+  (and (xnum-< (range-min r) x)
+       (xnum-> (range-max r) x)))
+
 (define (range-extend r x)
   ;; extend r by x
   (range-union r (make-point-range x)))
 
 (define (range-/ a b)
   (let ((unsigned/ (make-simple-range-binop xnum-/)))
-    (cond ((range-extends? a 0)
+    (cond ((range-straddles? a 0)
            (let* ((alist (split-range a 0))
                   (rlist (map (lambda(a)(range-/ a b)) alist)))
              (apply range-union rlist)))
 
-          ((range-extends? b 0)
+          ((range-straddles? b 0)
            (let* ((blist (split-range b 0))
                   (rlist (map (lambda(b)(range-/ a b)) blist)))
              (apply range-union rlist)))
@@ -618,18 +623,21 @@
           (else (if (not (and (range-nonneg? a) (range-nonneg? b)))
                     (error
                      "attempting unsigned/ of non-positive ranges : " a b))
-                (unsigned/ a b))
+                (let ((b* (range-remove b 0)))
+                  (if (range-empty? b*)
+                      *range-complete*     ;; divisor is exactly zero
+                      (unsigned/ a b*))))
           )
     );tel
   )
 
 (define (range-% a b)
-  (cond ((range-extends? a 0)
+  (cond ((range-straddles? a 0)
          (let* ((alist (split-range a 0))
                 (rlist (map (lambda(a)(range-% a b)) alist)))
            (apply range-union rlist)))
 
-        ((range-extends? b 0)
+        ((range-straddles? b 0)
            (let* ((blist (split-range b 0))
                   (rlist (map (lambda(b)(range-% a b)) blist)))
              (apply range-union rlist)))
@@ -685,7 +693,7 @@
 
      ((range-infinite? b) *range-complete*)
 
-     ((range-extends? a 0)
+     ((range-straddles? a 0)
       (let* ((alist (split-range a 0))
              (rlist (map (lambda(a)(range-<< a b)) alist))
              (ilist (map invert-range rlist)))
