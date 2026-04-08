@@ -691,8 +691,17 @@
                 (env-bind! global-env (cadr decl) ir)
                 (env-import! global-env ir)))
 
-             ((generic-interface generic-module)
-              ;; Register the generic template
+             ((generic-interface)
+              ;; Register the generic interface template
+              ;; Use a prefixed key so it doesn't collide with generic-module
+              (env-bind! global-env (string-append "generic-interface:" (cadr decl)) decl)
+              ;; Also register under the bare name (may be overwritten by module)
+              (env-bind! global-env (cadr decl) decl))
+
+             ((generic-module)
+              ;; Register the generic module template under a prefixed key
+              (env-bind! global-env (string-append "generic-module:" (cadr decl)) decl)
+              ;; Also register under bare name
               (env-bind! global-env (cadr decl) decl))
 
              ((interface-inst)
@@ -714,7 +723,10 @@
                   (gen-name (caddr decl))
                   (actuals-clause (cadddr decl))
                   (raw-actuals (cdr actuals-clause))
-                  (generic (env-lookup global-env gen-name)))
+                  ;; Prefer generic-interface over generic-module for interface-inst
+                  (generic (or (env-lookup global-env
+                                           (string-append "generic-interface:" gen-name))
+                               (env-lookup global-env gen-name))))
              (if (not generic)
                  (error "elaborate: generic not found" gen-name))
              ;; Evaluate actual parameters
@@ -728,8 +740,27 @@
                ;; Bind each formal to its actual value
                (for-each
                 (lambda (formal actual)
-                  (let ((name (cadr formal)))
-                    (env-bind! subst-env name actual)))
+                  (let ((kind (car formal))
+                        (name (cadr formal)))
+                    (case kind
+                      ((param-interface)
+                       ;; Interface params: import so qualified access works
+                       (if (interface-record? actual)
+                           (env-import! subst-env actual name)
+                           ;; If it's not yet an ir, try to look it up
+                           (let ((ir (if (and (pair? actual)
+                                              (eq? (car actual) 'interface-record))
+                                         actual
+                                         (env-lookup global-env
+                                                     (if (string? actual) actual
+                                                         (if (and (pair? actual)
+                                                                  (eq? (car actual) 'ident))
+                                                             (cadr actual) ""))))))
+                             (if (and ir (interface-record? ir))
+                                 (env-import! subst-env ir name)
+                                 (env-bind! subst-env name actual)))))
+                      (else
+                       (env-bind! subst-env name actual)))))
                 formals evaled-actuals)
                ;; Build the instantiated interface
                (let* ((body (cdddr generic))
