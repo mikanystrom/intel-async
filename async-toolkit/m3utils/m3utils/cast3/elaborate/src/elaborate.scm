@@ -1723,10 +1723,9 @@
            ((var-decl) (env-bind! env (cadr stmt) (caddr stmt)))
            ((var-decl-init) (env-bind! env (cadr stmt) (caddr stmt)))
            ((assign)
-            (let ((lhs-name (simple-name (cadr stmt))))
-              (if (and lhs-name (not (env-lookup env lhs-name)))
-                  (elab-error (string-append
-                   "Semantic error: undeclared identifier '" lhs-name "'.")))))
+            ;; Check both LHS and RHS for undeclared
+            (check-expr-undeclared! (cadr stmt) env)
+            (check-expr-undeclared! (caddr stmt) env))
            ((seq loop) (check-stmts-undeclared! (cdr stmt) env))
            ((sel)
             (for-each
@@ -1765,3 +1764,25 @@
            (cond ((null? xs) #f)
                  ((expr-has-chan-op? (car xs)) #t)
                  (else (loop (cdr xs))))))))
+;; Check an expression for undeclared identifiers
+(define (check-expr-undeclared! expr env)
+  (if (pair? expr)
+      (case (car expr)
+        ((ident)
+         (let ((name (cadr expr)))
+           (if (not (env-lookup env name))
+               (elab-error (string-append
+                "Semantic error: undeclared identifier '" name "'.")))))
+        ((add sub mul div mod exp eq ne lt gt le ge and or xor
+          lshift rshift)
+         (check-expr-undeclared! (cadr expr) env)
+         (check-expr-undeclared! (caddr expr) env))
+        ((neg not pos)
+         (check-expr-undeclared! (cadr expr) env))
+        ((field-access)
+         (check-expr-undeclared! (cadr expr) env))
+        ((array-access)
+         (check-expr-undeclared! (cadr expr) env)
+         (check-expr-undeclared! (caddr expr) env))
+        (else #f))))
+
