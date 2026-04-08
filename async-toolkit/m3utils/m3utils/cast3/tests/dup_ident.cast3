@@ -1,0 +1,5 @@
+(* ERROR: same name declared twice in one scope *)
+interface DupIdent;
+  type T = nat[8];
+  type T = bool;
+end DupIdent.

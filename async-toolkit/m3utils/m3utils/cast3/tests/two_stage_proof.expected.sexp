@@ -1,20 +1,15 @@
 (cast3-file
   (interface "Doubler"
-    (type-opaque "T"
-      (process-type
+    (type-opaque "T" (process-type
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "DoublerSpec" (exports "Doubler")
     (reveal "T" (process
       (chp
         (loop
-          (seq
-            (var-decl "x" (nat-sugar-type (int-lit 8)))
-            (recv (ident "L") (ident "x"))
-            (send (ident "R") (add (ident "x") (ident "x")))))))))
+          (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (recv (ident "L") (ident "x")) (send (ident "R") (add (ident "x") (ident "x")))))))))
   (generic-interface "AddK" (params (param-nat "W") (param-nat "K"))
-    (type-opaque "T"
-      (process-type
+    (type-opaque "T" (process-type
         (port "L" - (nat-sugar-type (ident "W")))
         (port "R" + (nat-sugar-type (ident "W"))))))
   (module "DoublerImpl" (exports "Doubler")

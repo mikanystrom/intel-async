@@ -1,0 +1,24 @@
+(* ERROR: replace with incompatible port signature *)
+interface Stage;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Stage.
+
+interface WideStage;
+  type T <: process (L : -bits[16]; R : +bits[16]);
+end WideStage.
+
+module Pipeline;
+  import Stage;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Stage.T()(L, mid);
+      var s1 : Stage.T()(mid, R);
+    }
+  end;
+begin
+end Pipeline.
+
+module BadPipeline extends Pipeline;
+  replace s0 : WideStage.T;
+end BadPipeline.

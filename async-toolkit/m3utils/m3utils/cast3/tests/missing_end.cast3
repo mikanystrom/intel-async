@@ -1,0 +1,6 @@
+(* ERROR: module with no end statement *)
+module Broken;
+  reveal T = process
+    chp { skip }
+  end;
+begin

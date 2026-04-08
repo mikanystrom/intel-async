@@ -1,21 +1,15 @@
 (cast3-file
   (generic-interface "Stage" (params (param-nat "W") (param-nat "K"))
-    (type-opaque "T"
-      (process-type
+    (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W")))
         (port "R" + (bits-type (ident "W"))))))
   (generic-module "Stage" (params (param-nat "W") (param-nat "K")) (exports "Stage")
     (reveal "T" (process
       (chp
-        (seq
-          (var-decl "x" (bits-type (ident "W")))
-          (loop
-            (seq
-              (recv (ident "L") (ident "x"))
-              (send (ident "R") (add (ident "x") (ident "K"))))))))))
+        (seq (var-decl "x" (bits-type (ident "W"))) (loop
+          (seq (recv (ident "L") (ident "x")) (send (ident "R") (add (ident "x") (ident "K"))))))))))
   (interface "Pipeline"
-    (type-opaque "T"
-      (process-type
+    (type-opaque "T" (process-type
         (port "L" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "Pipeline" (exports "Pipeline")

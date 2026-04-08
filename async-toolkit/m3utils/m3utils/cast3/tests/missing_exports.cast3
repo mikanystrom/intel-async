@@ -1,0 +1,10 @@
+(* ERROR: module reveals a type not declared in any exported interface *)
+interface Empty;
+end Empty.
+
+module Bad exports Empty;
+  reveal T = process
+    chp { skip }
+  end;
+begin
+end Bad.

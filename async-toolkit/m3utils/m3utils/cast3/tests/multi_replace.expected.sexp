@@ -1,12 +1,10 @@
 (cast3-file
   (generic-interface "Cell" (params (param-nat "W"))
-    (type-opaque "T"
-      (process-type
+    (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W")))
         (port "R" + (bits-type (ident "W"))))))
   (interface "Chain"
-    (type-opaque "T"
-      (process-type
+    (type-opaque "T" (process-type
         (port "L" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "Chain" (exports "Chain")

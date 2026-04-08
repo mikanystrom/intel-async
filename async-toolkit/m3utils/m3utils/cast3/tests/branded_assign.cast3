@@ -1,0 +1,18 @@
+(* ERROR: assigning one branded type to a different branded type *)
+interface BrandedMix;
+  type raw_addr  = branded nat[32];
+  type virt_addr = branded nat[32];
+  type T <: process (R : -raw_addr; V : +virt_addr);
+end BrandedMix.
+
+module BrandedMix;
+  reveal T = process
+    chp {
+      *[ var r : raw_addr;
+         R?r;
+         V!r       (* error: raw_addr # virt_addr *)
+       ]
+    }
+  end;
+begin
+end BrandedMix.
