@@ -1,0 +1,857 @@
+;;; extract-lean.scm — Extract Lean 4 AST definitions from elaborated CHP-3 S-expressions
+;;;
+;;; This tool reads elaborated S-expressions (the subset of
+;;; sexp-schema.md with no unresolved generics, no elab-loop,
+;;; no elab-if, all types concrete) and emits a Lean 4 source file
+;;; that constructs Cast3.Syntax values.
+;;;
+;;; Main entry point:
+;;;   (extract-to-lean sexp output-path)
+;;;
+;;; The emitted .lean file imports Cast3.Syntax and defines
+;;; constants of the appropriate AST types.
+
+;; ============================================================
+;; Lean code emitter — builds a string of Lean 4 source
+;; ============================================================
+
+;; Indentation helper: n spaces
+(define (indent n)
+  (make-string n #\space))
+
+;; Escape a string for Lean string literals
+(define (lean-escape-string s)
+  (let loop ((chars (string->list s)) (acc '()))
+    (if (null? chars)
+        (list->string (reverse acc))
+        (let ((c (car chars)))
+          (cond
+            ((char=? c #\\) (loop (cdr chars) (cons #\\ (cons #\\ acc))))
+            ((char=? c #\") (loop (cdr chars) (cons #\" (cons #\\ acc))))
+            ((char=? c #\newline) (loop (cdr chars) (cons #\n (cons #\\ acc))))
+            (else (loop (cdr chars) (cons c acc))))))))
+
+;; Format a Lean string literal
+(define (lean-string s)
+  (string-append "\"" (lean-escape-string s) "\""))
+
+;; ============================================================
+;; Expression emitter
+;; ============================================================
+
+(define (emit-expr sexp)
+  (cond
+    ;; Atoms
+    ((and (pair? sexp) (eq? (car sexp) 'ident))
+     (string-append "Expr.ident " (lean-string (cadr sexp))))
+
+    ((and (pair? sexp) (eq? (car sexp) 'qualified))
+     (string-append "Expr.qualified " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp))))
+
+    ((and (pair? sexp) (eq? (car sexp) 'int-lit))
+     (let ((v (cadr sexp)))
+       (if (< v 0)
+           (string-append "Expr.intLit (" (number->string v) ")")
+           (string-append "Expr.intLit " (number->string v)))))
+
+    ((and (pair? sexp) (eq? (car sexp) 'hex-lit))
+     (let ((v (cadr sexp)))
+       (if (< v 0)
+           (string-append "Expr.hexLit (" (number->string v) ")")
+           (string-append "Expr.hexLit " (number->string v)))))
+
+    ((and (pair? sexp) (eq? (car sexp) 'bool-lit))
+     (string-append "Expr.boolLit "
+                    (if (cadr sexp) "true" "false")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'string-lit))
+     (string-append "Expr.stringLit " (lean-string (cadr sexp))))
+
+    ;; Binary operators
+    ((and (pair? sexp) (memq (car sexp)
+           '(add sub mul div mod exp eq ne lt gt le ge
+             and or xor lshift rshift)))
+     (let ((op (symbol->string (car sexp)))
+           ;; Map sexp names to Lean constructor names
+           (lean-name (case (car sexp)
+                        ((add) "add") ((sub) "sub") ((mul) "mul")
+                        ((div) "div") ((mod) "mod") ((exp) "exp")
+                        ((eq) "eq") ((ne) "ne") ((lt) "lt")
+                        ((gt) "gt") ((le) "le") ((ge) "ge")
+                        ((and) "and") ((or) "or") ((xor) "xor")
+                        ((lshift) "lshift") ((rshift) "rshift"))))
+       (string-append "(Expr." lean-name " "
+                      (emit-expr-parens (cadr sexp)) " "
+                      (emit-expr-parens (caddr sexp)) ")")))
+
+    ;; Unary operators
+    ((and (pair? sexp) (eq? (car sexp) 'neg))
+     (string-append "(Expr.neg " (emit-expr-parens (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'not))
+     (string-append "(Expr.not " (emit-expr-parens (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'pos))
+     (string-append "(Expr.pos " (emit-expr-parens (cadr sexp)) ")"))
+
+    ;; Access
+    ((and (pair? sexp) (eq? (car sexp) 'field-access))
+     (string-append "(Expr.fieldAccess " (emit-expr-parens (cadr sexp))
+                    " " (lean-string (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'array-access))
+     (string-append "(Expr.arrayAccess " (emit-expr-parens (cadr sexp))
+                    " " (emit-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'bit-range))
+     (string-append "(Expr.bitRange " (emit-expr-parens (cadr sexp))
+                    " " (emit-expr-parens (caddr sexp))
+                    " " (emit-expr-parens (cadddr sexp)) ")"))
+
+    ;; Probe
+    ((and (pair? sexp) (eq? (car sexp) 'probe))
+     (string-append "(Expr.probe " (emit-expr-parens (cadr sexp)) ")"))
+
+    ;; Function call
+    ((and (pair? sexp) (eq? (car sexp) 'call))
+     (string-append "(Expr.call " (lean-string (cadr sexp))
+                    " " (emit-lean-list (cddr sexp) emit-expr-parens) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'call-qualified))
+     (string-append "(Expr.callQualified " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp))
+                    " " (emit-lean-list (cdddr sexp) emit-expr-parens) ")"))
+
+    ;; Type operations
+    ((and (pair? sexp) (eq? (car sexp) 'bitsize))
+     (string-append "(Expr.bitsize " (emit-type-expr-parens (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'bytesize))
+     (string-append "(Expr.bytesize " (emit-type-expr-parens (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'first))
+     (string-append "(Expr.first " (emit-type-expr-parens (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'last))
+     (string-append "(Expr.last " (emit-type-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'succ))
+     (string-append "(Expr.succ " (emit-expr-parens (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'pred))
+     (string-append "(Expr.pred " (emit-expr-parens (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'ord))
+     (string-append "(Expr.ord " (emit-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'val))
+     (string-append "(Expr.val " (emit-expr-parens (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'rep))
+     (string-append "(Expr.rep " (emit-expr-parens (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'abstract))
+     (string-append "(Expr.abstract " (emit-expr-parens (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'decode))
+     (string-append "(Expr.decode " (emit-expr-parens (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    ;; Anonymous array
+    ((and (pair? sexp) (eq? (car sexp) 'anon-array))
+     (string-append "(Expr.anonArray "
+                    (emit-lean-list (cdr sexp) emit-expr-parens) ")"))
+
+    ;; Reduction loops: (reduce-add "i" (range lo hi) body)
+    ((and (pair? sexp) (memq (car sexp)
+           '(reduce-add reduce-mul reduce-and reduce-or reduce-xor)))
+     (let* ((lean-name (case (car sexp)
+                         ((reduce-add) "reduceAdd")
+                         ((reduce-mul) "reduceMul")
+                         ((reduce-and) "reduceAnd")
+                         ((reduce-or)  "reduceOr")
+                         ((reduce-xor) "reduceXor")))
+            (var-name (cadr sexp))
+            (range-sexp (caddr sexp))
+            (lo (cadr range-sexp))
+            (hi (caddr range-sexp))
+            (body (cadddr sexp)))
+       (string-append "(Expr." lean-name " " (lean-string var-name)
+                      " " (emit-expr-parens lo)
+                      " " (emit-expr-parens hi)
+                      " " (emit-expr-parens body) ")")))
+
+    (else
+     (error "emit-expr: unknown expression form" sexp))))
+
+;; Wrap in parens only if needed (already has outer parens from compound forms)
+(define (emit-expr-parens sexp)
+  (let ((s (emit-expr sexp)))
+    ;; Simple atoms don't need parens; compound forms already have them
+    (if (char=? (string-ref s 0) #\()
+        s
+        (string-append "(" s ")"))))
+
+;; ============================================================
+;; Type expression emitter
+;; ============================================================
+
+(define (emit-type-expr sexp)
+  (cond
+    ((and (pair? sexp) (eq? (car sexp) 'nat-type))
+     (string-append "(TypeExpr.natType "
+                    (emit-expr-parens (cadr sexp)) " "
+                    (emit-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'nat-sugar-type))
+     (string-append "(TypeExpr.natSugar " (emit-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'int-type))
+     (string-append "(TypeExpr.intType "
+                    (emit-expr-parens (cadr sexp)) " "
+                    (emit-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'int-sugar-type))
+     (string-append "(TypeExpr.intSugar " (emit-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'bits-type))
+     (string-append "(TypeExpr.bitsType " (emit-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'sbits-type))
+     (string-append "(TypeExpr.sbitsType " (emit-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'bool-type))
+     "TypeExpr.boolType")
+
+    ((and (pair? sexp) (eq? (car sexp) 'int-unbounded))
+     "TypeExpr.intUnbounded")
+
+    ((and (pair? sexp) (eq? (car sexp) 'nat-unbounded))
+     "TypeExpr.natUnbounded")
+
+    ((and (pair? sexp) (eq? (car sexp) 'named-type))
+     (string-append "(TypeExpr.namedType " (lean-string (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'qualified-type))
+     (string-append "(TypeExpr.qualifiedType " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'process-type))
+     (string-append "(TypeExpr.processType "
+                    (emit-lean-list (cdr sexp) emit-port-decl-parens) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'record-type))
+     (string-append "(TypeExpr.recordType "
+                    (emit-lean-list (cdr sexp) emit-field-decl-parens) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'enum-type))
+     (string-append "(TypeExpr.enumType "
+                    (emit-lean-list (cdr sexp)
+                                   (lambda (v) (lean-string v))) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'set-type))
+     (string-append "(TypeExpr.setType " (emit-type-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'array-type))
+     (string-append "(TypeExpr.arrayType "
+                    (emit-expr-parens (cadr sexp)) " "
+                    (emit-expr-parens (caddr sexp)) " "
+                    (emit-type-expr-parens (cadddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'channel-type))
+     (string-append "(TypeExpr.channelType "
+                    (emit-type-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'represents-type))
+     (string-append "(TypeExpr.representsType "
+                    (emit-type-expr-parens (cadr sexp)) " "
+                    (emit-encoding (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'branded-type))
+     (string-append "(TypeExpr.brandedType "
+                    (emit-type-expr-parens (cadr sexp)) ")"))
+
+    (else
+     (error "emit-type-expr: unknown type expression form" sexp))))
+
+(define (emit-type-expr-parens sexp)
+  (let ((s (emit-type-expr sexp)))
+    (if (char=? (string-ref s 0) #\()
+        s
+        (string-append "(" s ")"))))
+
+;; ============================================================
+;; Encoding strategy emitter
+;; ============================================================
+
+(define (emit-encoding sexp)
+  (cond
+    ((and (pair? sexp) (eq? (car sexp) 'encoding-named))
+     (let ((name (cadr sexp)))
+       (cond
+         ((string=? name "ord")    "EncodingStrategy.Ord")
+         ((string=? name "onehot") "EncodingStrategy.OneHot")
+         ((string=? name "gray")   "EncodingStrategy.Gray")
+         (else (error "emit-encoding: unknown named encoding" name)))))
+    ((and (pair? sexp) (eq? (car sexp) 'encoding-explicit))
+     (string-append "(EncodingStrategy.Explicit "
+                    (emit-lean-list (cdr sexp)
+                      (lambda (pair)
+                        (string-append "(" (lean-string (car pair))
+                                       ", " (number->string (cadr pair)) ")")))
+                    ")"))
+    (else (error "emit-encoding: unknown encoding form" sexp))))
+
+;; ============================================================
+;; Port and field declaration emitters
+;; ============================================================
+
+(define (emit-direction dir)
+  (cond
+    ((eq? dir '-) "Direction.In")
+    ((eq? dir '+) "Direction.Out")
+    ((eq? dir '+-) "Direction.InOut")
+    (else (error "emit-direction: unknown direction" dir))))
+
+(define (emit-port-decl sexp)
+  ;; (port "Name" dir type-expr)
+  (string-append "(PortDecl.port " (lean-string (cadr sexp))
+                 " " (emit-direction (caddr sexp))
+                 " " (emit-type-expr-parens (cadddr sexp)) ")"))
+
+(define (emit-port-decl-parens sexp)
+  (emit-port-decl sexp))
+
+(define (emit-field-decl sexp)
+  ;; (field "Name" type-expr)
+  (string-append "(FieldDecl.field " (lean-string (cadr sexp))
+                 " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+(define (emit-field-decl-parens sexp)
+  (emit-field-decl sexp))
+
+;; ============================================================
+;; Statement emitter
+;; ============================================================
+
+(define (emit-stmt sexp)
+  (cond
+    ;; Variable declarations
+    ((and (pair? sexp) (eq? (car sexp) 'var-decl))
+     (string-append "(Stmt.varDecl " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'var-decl-init))
+     (string-append "(Stmt.varDeclInit " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp))
+                    " " (emit-expr-parens (cadddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'ghost-var-decl))
+     (string-append "(Stmt.ghostVarDecl " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'ghost-var-decl-init))
+     (string-append "(Stmt.ghostVarDeclInit " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp))
+                    " " (emit-expr-parens (cadddr sexp)) ")"))
+
+    ;; Assignments
+    ((and (pair? sexp) (eq? (car sexp) 'assign))
+     (string-append "(Stmt.assign " (emit-expr-parens (cadr sexp))
+                    " " (emit-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'ghost-assign))
+     (string-append "(Stmt.ghostAssign " (emit-expr-parens (cadr sexp))
+                    " " (emit-expr-parens (caddr sexp)) ")"))
+
+    ;; Communication
+    ((and (pair? sexp) (eq? (car sexp) 'send))
+     (string-append "(Stmt.send " (emit-expr-parens (cadr sexp))
+                    " " (emit-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'recv))
+     (string-append "(Stmt.recv " (emit-expr-parens (cadr sexp))
+                    " " (emit-expr-parens (caddr sexp)) ")"))
+
+    ;; Control
+    ((and (pair? sexp) (eq? (car sexp) 'skip))
+     "Stmt.skip")
+
+    ((and (pair? sexp) (eq? (car sexp) 'assert))
+     (string-append "(Stmt.assert " (emit-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'print))
+     (string-append "(Stmt.print " (emit-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'seq))
+     (string-append "(Stmt.seq "
+                    (emit-lean-list (cdr sexp) emit-stmt-parens) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'par))
+     (string-append "(Stmt.par "
+                    (emit-lean-list (cdr sexp) emit-stmt-parens) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'sel))
+     (string-append "(Stmt.sel "
+                    (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'loop))
+     (string-append "(Stmt.loop "
+                    (emit-lean-list (cdr sexp) emit-stmt-parens) ")"))
+
+    ;; Elaboration-time loops (should not appear in elaborated output,
+    ;; but we handle them for completeness)
+    ((and (pair? sexp) (eq? (car sexp) 'elab-loop))
+     (let* ((var (cadr sexp))
+            (range (caddr sexp))
+            (lo (cadr range))
+            (hi (caddr range)))
+       (string-append "(Stmt.elabLoop " (lean-string var)
+                      " " (emit-expr-parens lo)
+                      " " (emit-expr-parens hi)
+                      " " (emit-lean-list (cdddr sexp) emit-stmt-parens) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'elab-par-loop))
+     (let* ((var (cadr sexp))
+            (range (caddr sexp))
+            (lo (cadr range))
+            (hi (caddr range)))
+       (string-append "(Stmt.elabParLoop " (lean-string var)
+                      " " (emit-expr-parens lo)
+                      " " (emit-expr-parens hi)
+                      " " (emit-lean-list (cdddr sexp) emit-stmt-parens) ")")))
+
+    (else
+     (error "emit-stmt: unknown statement form" sexp))))
+
+(define (emit-stmt-parens sexp)
+  (let ((s (emit-stmt sexp)))
+    (if (char=? (string-ref s 0) #\()
+        s
+        (string-append "(" s ")"))))
+
+;; ============================================================
+;; Guard emitter
+;; ============================================================
+
+(define (emit-guard sexp)
+  ;; (guard expr stmt ...)
+  (string-append "(Guard.guard " (emit-expr-parens (cadr sexp))
+                 " " (emit-lean-list (cddr sexp) emit-stmt-parens) ")"))
+
+(define (emit-guard-parens sexp)
+  (emit-guard sexp))
+
+;; ============================================================
+;; Subcell statement emitter
+;; ============================================================
+
+(define (emit-subcell-stmt sexp)
+  (cond
+    ((and (pair? sexp) (eq? (car sexp) 'chan-decl))
+     (string-append "(SubcellStmt.chanDecl " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'instance))
+     (let ((name (cadr sexp))
+           (ty (caddr sexp))
+           (actuals-sexp (cadddr sexp))
+           (bindings-sexp (car (cddddr sexp))))
+       (string-append "(SubcellStmt.instance " (lean-string name)
+                      " " (emit-type-expr-parens ty)
+                      " " (emit-lean-list (cdr actuals-sexp) emit-expr-parens)
+                      " " (emit-lean-list (cdr bindings-sexp) emit-expr-parens) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'alias))
+     (string-append "(SubcellStmt.alias " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'replace))
+     (string-append "(SubcellStmt.replace " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    (else
+     (error "emit-subcell-stmt: unknown subcell form" sexp))))
+
+(define (emit-subcell-stmt-parens sexp)
+  (emit-subcell-stmt sexp))
+
+;; cddddr helper
+(define (cddddr x) (cdr (cdddr x)))
+
+;; ============================================================
+;; Process block emitter
+;; ============================================================
+
+(define (emit-process-block sexp)
+  (cond
+    ((and (pair? sexp) (eq? (car sexp) 'chp))
+     (string-append "(ProcessBlock.chp "
+                    (emit-lean-list (cdr sexp) emit-stmt-parens) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'subcells))
+     (string-append "(ProcessBlock.subcells "
+                    (emit-lean-list (cdr sexp) emit-subcell-stmt-parens) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'prs))
+     (string-append "(ProcessBlock.prs " (lean-string (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'env))
+     (string-append "(ProcessBlock.env "
+                    (emit-lean-list (cdr sexp) emit-named-env-parens) ")"))
+
+    (else
+     (error "emit-process-block: unknown block form" sexp))))
+
+(define (emit-process-block-parens sexp)
+  (emit-process-block sexp))
+
+;; ============================================================
+;; Named environment emitter
+;; ============================================================
+
+(define (emit-named-env sexp)
+  ;; (named-env "Name" block ...)
+  (string-append "(NamedEnv.namedEnv " (lean-string (cadr sexp))
+                 " " (emit-lean-list (cddr sexp) emit-process-block-parens) ")"))
+
+(define (emit-named-env-parens sexp)
+  (emit-named-env sexp))
+
+;; ============================================================
+;; Lean list emitter: [e1, e2, ...]
+;; ============================================================
+
+(define (emit-lean-list items emitter)
+  (if (null? items)
+      "[]"
+      (string-append "["
+                     (let loop ((xs items) (first? #t))
+                       (if (null? xs)
+                           "]"
+                           (string-append
+                            (if first? "" ", ")
+                            (emitter (car xs))
+                            (loop (cdr xs) #f)))))))
+
+;; ============================================================
+;; Formal parameter emitter
+;; ============================================================
+
+(define (emit-formal sexp)
+  ;; (formal "Name" dir type-expr)
+  (string-append "(FormalParam.formal " (lean-string (cadr sexp))
+                 " " (emit-direction (caddr sexp))
+                 " " (emit-type-expr-parens (cadddr sexp)) ")"))
+
+;; ============================================================
+;; Declaration emitter
+;; ============================================================
+
+(define (emit-decl sexp)
+  (cond
+    ((and (pair? sexp) (eq? (car sexp) 'type-def))
+     (string-append "(Decl.typeDef " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'type-opaque))
+     (string-append "(Decl.typeOpaque " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'type-branded))
+     (string-append "(Decl.typeBranded " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'const-def))
+     (string-append "(Decl.constDef " (lean-string (cadr sexp))
+                    " " (emit-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'func-def))
+     (let ((name (cadr sexp))
+           (formals-sexp (caddr sexp))  ;; (formals formal ...)
+           (ret (cadddr sexp))
+           (body (car (cddddr sexp))))
+       (string-append "(Decl.funcDef " (lean-string name)
+                      " " (emit-lean-list (cdr formals-sexp) emit-formal)
+                      " " (emit-type-expr-parens ret)
+                      " " (emit-expr-parens body) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'func-external))
+     (let ((name (cadr sexp))
+           (formals-sexp (caddr sexp))
+           (ret (cadddr sexp)))
+       (string-append "(Decl.funcExternal " (lean-string name)
+                      " " (emit-lean-list (cdr formals-sexp) emit-formal)
+                      " " (emit-type-expr-parens ret) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'assume))
+     (string-append "(Decl.assume_ " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'guarantee))
+     (string-append "(Decl.guarantee " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'invariant))
+     (string-append "(Decl.invariant " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'ghost-var))
+     (string-append "(Decl.ghostVar " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    ;; Reveal with process body
+    ((and (pair? sexp) (eq? (car sexp) 'reveal)
+          (pair? (caddr sexp)) (eq? (car (caddr sexp)) 'process))
+     (let ((name (cadr sexp))
+           (blocks (cdr (caddr sexp))))  ;; skip 'process tag
+       (string-append "(Decl.revealProcess " (lean-string name)
+                      " " (emit-lean-list blocks emit-process-block-parens) ")")))
+
+    ;; Reveal without process (type reveal in interface)
+    ((and (pair? sexp) (eq? (car sexp) 'reveal))
+     (string-append "(Decl.reveal " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'reveal-partial))
+     (string-append "(Decl.revealPartial " (lean-string (cadr sexp))
+                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+
+    (else
+     (error "emit-decl: unknown declaration form" sexp))))
+
+;; ============================================================
+;; Import emitter
+;; ============================================================
+
+(define (emit-import sexp)
+  (cond
+    ((and (pair? sexp) (eq? (car sexp) 'import))
+     (string-append "(ImportDecl.import_ " (lean-string (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'import-as))
+     (string-append "(ImportDecl.importAs " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'from-import))
+     (string-append "(ImportDecl.fromImport " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'from-import-as))
+     (string-append "(ImportDecl.fromImportAs " (lean-string (cadr sexp))
+                    " " (lean-string (caddr sexp))
+                    " " (lean-string (cadddr sexp)) ")"))
+    (else (error "emit-import: unknown import form" sexp))))
+
+;; ============================================================
+;; Generic param emitter
+;; ============================================================
+
+(define (emit-generic-param sexp)
+  (cond
+    ((and (pair? sexp) (eq? (car sexp) 'param-interface))
+     (string-append "(GenericParam.paramInterface " (lean-string (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'param-nat))
+     (string-append "(GenericParam.paramNat " (lean-string (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'param-int))
+     (string-append "(GenericParam.paramInt " (lean-string (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'param-bool))
+     (string-append "(GenericParam.paramBool " (lean-string (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'param-function))
+     (let ((name (cadr sexp))
+           (formals-sexp (caddr sexp))
+           (ret (cadddr sexp)))
+       (string-append "(GenericParam.paramFunction " (lean-string name)
+                      " " (emit-lean-list (cdr formals-sexp) emit-formal)
+                      " " (emit-type-expr-parens ret) ")")))
+    (else (error "emit-generic-param: unknown param form" sexp))))
+
+;; ============================================================
+;; Top-level emitter
+;; ============================================================
+
+(define (emit-top-level sexp)
+  (cond
+    ((and (pair? sexp) (eq? (car sexp) 'interface))
+     (let* ((name (cadr sexp))
+            (rest (cddr sexp))
+            (imports (filter-imports rest))
+            (decls (filter-non-imports rest)))
+       (string-append "(TopLevel.interface_ " (lean-string name)
+                      "\n    " (emit-lean-list imports emit-import)
+                      "\n    " (emit-lean-list decls emit-decl) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'module))
+     (let* ((name (cadr sexp))
+            (exports-sexp (caddr sexp))  ;; (exports "Intf" ...)
+            (rest (cdddr sexp))
+            (imports (filter-imports rest))
+            (body (filter-non-imports rest)))
+       (string-append "(TopLevel.module_ " (lean-string name)
+                      "\n    " (emit-lean-list (cdr exports-sexp) lean-string)
+                      "\n    " (emit-lean-list imports emit-import)
+                      "\n    " (emit-lean-list body emit-decl) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'generic-interface))
+     (let* ((name (cadr sexp))
+            (params-sexp (caddr sexp))  ;; (params param ...)
+            (rest (cdddr sexp))
+            (imports (filter-imports rest))
+            (decls (filter-non-imports rest)))
+       (string-append "(TopLevel.genericInterface " (lean-string name)
+                      "\n    " (emit-lean-list (cdr params-sexp) emit-generic-param)
+                      "\n    " (emit-lean-list imports emit-import)
+                      "\n    " (emit-lean-list decls emit-decl) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'generic-module))
+     (let* ((name (cadr sexp))
+            (params-sexp (caddr sexp))
+            (exports-sexp (cadddr sexp))
+            (rest (cddddr sexp))
+            (imports (filter-imports rest))
+            (body (filter-non-imports rest)))
+       (string-append "(TopLevel.genericModule " (lean-string name)
+                      "\n    " (emit-lean-list (cdr params-sexp) emit-generic-param)
+                      "\n    " (emit-lean-list (cdr exports-sexp) lean-string)
+                      "\n    " (emit-lean-list imports emit-import)
+                      "\n    " (emit-lean-list body emit-decl) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'interface-inst))
+     (let ((name (cadr sexp))
+           (generic (caddr sexp))
+           (actuals-sexp (cadddr sexp)))
+       (string-append "(TopLevel.interfaceInst " (lean-string name)
+                      " " (lean-string generic)
+                      " " (emit-lean-list (cdr actuals-sexp) emit-expr-parens) ")")))
+
+    ((and (pair? sexp) (eq? (car sexp) 'module-extends))
+     (let ((name (cadr sexp))
+           (parent (caddr sexp)))
+       (string-append "(TopLevel.moduleExtends " (lean-string name)
+                      " " (lean-string parent)
+                      " " (emit-lean-list (cdddr sexp) emit-subcell-stmt-parens) ")")))
+
+    (else
+     (error "emit-top-level: unknown top-level form" sexp))))
+
+;; Helpers to separate imports from other declarations in a body list
+(define (is-import? sexp)
+  (and (pair? sexp)
+       (memq (car sexp) '(import import-as from-import from-import-as))))
+
+(define (filter-imports lst)
+  (filter is-import? lst))
+
+(define (filter-non-imports lst)
+  (filter (lambda (x) (not (is-import? x))) lst))
+
+;; R5RS filter (in case not built in)
+(define (filter pred lst)
+  (cond ((null? lst) '())
+        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
+        (else (filter pred (cdr lst)))))
+
+;; ============================================================
+;; Cast3File emitter
+;; ============================================================
+
+(define (emit-cast3-file sexp)
+  ;; (cast3-file decl ...)
+  (let ((decls (cdr sexp)))
+    (string-append "Cast3File.mk\n  "
+                   (emit-lean-list decls
+                     (lambda (d)
+                       (string-append "\n    " (emit-top-level d)))))))
+
+;; ============================================================
+;; Main entry point
+;; ============================================================
+
+;;; (extract-to-lean sexp output-path)
+;;;
+;;; Given a CAST-3 S-expression (a cast3-file or a single process
+;;; reveal), emit a Lean 4 source file at output-path.
+;;;
+;;; If the input is a (cast3-file ...), emits a def of type Cast3File.
+;;; If the input is a (process ...), emits a def with ProcessBlock list.
+(define (extract-to-lean sexp output-path)
+  (let* ((lean-name (path->lean-name output-path))
+         (body (cond
+                 ;; Full file
+                 ((and (pair? sexp) (eq? (car sexp) 'cast3-file))
+                  (string-append
+                   "def " lean-name " : Cast3.Cast3File :=\n  "
+                   (emit-cast3-file sexp)))
+                 ;; Single process
+                 ((and (pair? sexp) (eq? (car sexp) 'process))
+                  (string-append
+                   "def " lean-name " : List Cast3.ProcessBlock :=\n  "
+                   (emit-lean-list (cdr sexp) emit-process-block-parens)))
+                 (else
+                  (error "extract-to-lean: expected cast3-file or process"
+                         (car sexp)))))
+         (content (string-append
+                   "-- Auto-generated by extract-lean.scm\n"
+                   "-- Do not edit.\n"
+                   "import Cast3.Syntax\n"
+                   "\n"
+                   "open Cast3\n"
+                   "\n"
+                   body "\n")))
+    (call-with-output-file output-path
+      (lambda (port)
+        (display content port)))
+    (display (string-append "Wrote " output-path "\n"))))
+
+;; Extract a Lean-friendly name from a file path
+;; "/foo/bar/Buffer.lean" -> "Buffer"
+(define (path->lean-name path)
+  (let* ((base (basename path))
+         (name (strip-extension base ".lean")))
+    (if (string=? name base)
+        (strip-extension base ".txt")  ;; fallback
+        name)))
+
+(define (basename path)
+  (let loop ((chars (reverse (string->list path))) (acc '()))
+    (cond ((null? chars) (list->string acc))
+          ((char=? (car chars) #\/) (list->string acc))
+          (else (loop (cdr chars) (cons (car chars) acc))))))
+
+(define (strip-extension name ext)
+  (let ((nlen (string-length name))
+        (elen (string-length ext)))
+    (if (and (>= nlen elen)
+             (string=? (substring name (- nlen elen) nlen) ext))
+        (substring name 0 (- nlen elen))
+        name)))
+
+;; ============================================================
+;; Self-test: buffer example
+;; ============================================================
+
+;;; Run (test-buffer) to verify the extraction on the Buffer example
+;;; from buffer.expected.sexp.
+(define (test-buffer)
+  (let ((buffer-sexp
+         '(cast3-file
+            (interface "Buffer"
+              (type-opaque "T"
+                (process-type
+                  (port "L" - (nat-sugar-type (int-lit 8)))
+                  (port "R" + (nat-sugar-type (int-lit 8))))))
+            (module "Buffer" (exports "Buffer")
+              (reveal "T" (process
+                (chp
+                  (loop
+                    (seq
+                      (var-decl "x" (nat-sugar-type (int-lit 8)))
+                      (recv (ident "L") (ident "x"))
+                      (send (ident "R") (ident "x")))))))))))
+    (extract-to-lean buffer-sexp "/dev/stdout")
+    (newline)
+    (display "--- Expected output (for reference) ---\n")
+    (display "-- Auto-generated by extract-lean.scm\n")
+    (display "-- Do not edit.\n")
+    (display "import Cast3.Syntax\n")
+    (display "\n")
+    (display "open Cast3\n")
+    (display "\n")
+    (display "def stdout : Cast3.Cast3File :=\n")
+    (display "  Cast3File.mk\n")
+    (display "  [\n")
+    (display "    (TopLevel.interface_ \"Buffer\"\n")
+    (display "    []\n")
+    (display "    [(Decl.typeOpaque \"Buffer\" ...)])\n")
+    (display "  , ...\n")
+    (display "  ]\n")))
