@@ -467,15 +467,31 @@
                                              acc))))))
                expr)))
 
-        ;; Binary ops — recurse on children
+        ;; Binary ops — recurse on children, try constant folding
         ((add sub mul div mod exp eq ne lt gt le ge
           and or xor lshift rshift)
-         `(,tag ,(resolve-expr (cadr expr) env)
-                ,(resolve-expr (caddr expr) env)))
+         (let ((a (resolve-expr (cadr expr) env))
+               (b (resolve-expr (caddr expr) env)))
+           ;; Try to fold if both are int-lit
+           (let ((av (if (and (pair? a) (eq? (car a) 'int-lit)) (cadr a) #f))
+                 (bv (if (and (pair? b) (eq? (car b) 'int-lit)) (cadr b) #f)))
+             (if (and av bv)
+                 (let ((result (eval-const `(,tag ,av ,bv) env)))
+                   (cond ((number? result) `(int-lit ,result))
+                         ((boolean? result) `(bool-lit ,result))
+                         (else `(,tag ,a ,b))))
+                 `(,tag ,a ,b)))))
 
-        ;; Unary ops
+        ;; Unary ops — recurse, try fold
         ((neg not pos)
-         `(,tag ,(resolve-expr (cadr expr) env)))
+         (let ((a (resolve-expr (cadr expr) env)))
+           (let ((av (if (and (pair? a) (eq? (car a) 'int-lit)) (cadr a) #f)))
+             (if av
+                 (let ((result (eval-const `(,tag ,av) env)))
+                   (cond ((number? result) `(int-lit ,result))
+                         ((boolean? result) `(bool-lit ,result))
+                         (else `(,tag ,a))))
+                 `(,tag ,a)))))
 
         ;; Access ops
         ((field-access)
@@ -902,7 +918,13 @@
                      (memq (car type-decl) '(type-opaque type-def type-branded)))
                 (let ((proc-type (caddr type-decl)))
                   (if (and (pair? proc-type) (eq? (car proc-type) 'process-type))
-                      `(ports ,@(cdr proc-type))
+                      ;; Resolve port types against global env
+                      `(ports ,@(map (lambda (p)
+                                       (if (and (pair? p) (eq? (car p) 'port))
+                                           `(port ,(cadr p) ,(caddr p)
+                                                  ,(resolve-type (cadddr p) global-env))
+                                           p))
+                                     (cdr proc-type)))
                       '(ports)))
                 (loop (cdr names))))))))
 
