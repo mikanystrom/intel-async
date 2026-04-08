@@ -1,0 +1,20 @@
+(* UART Types — shared definitions for UART transmitter and receiver *)
+
+interface UartTypes;
+
+  (* Standard baud rate divisors at 50 MHz system clock.
+     Each constant is the number of clock ticks per bit period. *)
+  const CLKS_PER_BIT_115200 = 434;
+  const CLKS_PER_BIT_9600   = 5208;
+
+  (* Default configuration *)
+  const DATA_BITS = 8;
+
+  (* Parity mode *)
+  type parity = { none, even, odd };
+
+  (* A UART frame: idle-high line, start bit (0), 8 data bits LSB-first,
+     optional parity, stop bit (1).  We represent the wire as bits[1]. *)
+  type bit = bits[1];
+
+end UartTypes.
