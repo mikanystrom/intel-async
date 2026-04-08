@@ -53,4 +53,7 @@ lean_lib Cast3RTLExamples where
 lean_lib Cast3Proofs where
   roots := #[`Cast3.Proofs.PipelineRefinement,
              `Cast3.Proofs.ElasticBuffer,
-             `Cast3.Proofs.SlackElasticity]
+             `Cast3.Proofs.SlackElasticity,
+             `Cast3.Proofs.NetworkSemantics,
+             `Cast3.Proofs.BufferInsertion,
+             `Cast3.Proofs.SlackElasticityReal]
