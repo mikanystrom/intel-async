@@ -1,0 +1,11 @@
+(* Simple pipeline stage: receive, compute, send *)
+interface Stage;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Stage.
+
+module Stage;
+  reveal T = process
+    chp { var x : bits[8]; *[ L?x; R!(x + 1) ] }
+  end;
+begin
+end Stage.
