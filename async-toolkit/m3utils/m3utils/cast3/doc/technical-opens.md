@@ -90,6 +90,55 @@ and context.
 
 Agent: A (parser) + B (elaborator)
 
+## Major effort: port cspc to CHP-3
+
+### 11. cspc compiler port
+The existing cspc compiler (csp/src/, ~22K lines of Scheme,
+53 passes) takes Fulcrum CSP S-expressions and produces a
+running simulator. Without it, CAST-3 designs parse and
+elaborate but don't execute.
+
+This is a multi-phase project:
+
+**Phase 0: Study (1 agent, no code changes).** Read the entire
+cspc codebase and produce a detailed map:
+- Which passes depend on the S-expression input format?
+- Which passes touch the type system (int(W) unsigned assumption)?
+- Which passes assume = for assignment vs :=?
+- Which passes use structure vs record?
+- Which passes handle variable declarations (C-style vs Pascal)?
+- Which passes are format-agnostic (work on the AST, not syntax)?
+- What are the shared data structures and conventions?
+- What is the pass dependency order?
+- Recommendation: adapt cspc, or write an S-expr translator?
+
+**Phase 1: S-expression adapter or format change.**
+Either modify cspc's loaddata! to accept the new format, or
+write an adapter that translates cast3 elaborator output to
+the old (procname (csp FUNCS STRUCTS ...) (cellinfo ...)) format.
+
+**Phase 2: Language-delta passes.**
+Modify the passes that are affected by CHP-3 vs Fulcrum CSP:
+- Assignment operator (:= vs =)
+- Not-equal (# vs !=)
+- mod/div vs %/ /
+- nat[lo..hi] subranges with checked overflow
+- bits[W] vs nat[W] (ring vs bounded)
+- record vs structure
+- Qualified names (Intf.name)
+- Ghost variable stripping (for simulation)
+
+**Phase 3: Test and validate.**
+Run the ported compiler on the 35+ test files and the real
+designs (GCD, SHA-256, FP converter). Compare simulation
+output against expected behavior.
+
+Estimated total effort: 2-4 weeks with 2 agents.
+Not on the critical path for proofs, but on the critical path
+for simulation.
+
+Agent: study phase → any free agent; implementation → B + dedicated agent
+
 ## Resolved
 
 - [x] Parser: all 48 positive tests pass (Agent A)
