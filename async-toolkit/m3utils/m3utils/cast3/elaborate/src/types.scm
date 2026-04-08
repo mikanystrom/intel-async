@@ -1,0 +1,541 @@
+; Copyright (c) 2026 Mika Nystrom.  All rights reserved.
+; SPDX-License-Identifier: Apache-2.0
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;
+;; types.scm — CAST-3 type representation and operations
+;;
+;; Type representations follow the S-expression schema from
+;; contracts/sexp-schema.md.  Each type is a tagged list; the car
+;; is a symbol naming the type kind.
+;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; ===================================================================
+;; Constructors
+;; ===================================================================
+
+;; --- Scalar types ---
+
+(define (make-bool-type)           '(bool-type))
+(define (make-int-unbounded)       '(int-unbounded))
+(define (make-nat-unbounded)       '(nat-unbounded))
+
+;; nat[lo..hi]
+(define (make-nat-type lo hi)      `(nat-type ,lo ,hi))
+;; int[lo..hi]
+(define (make-int-type lo hi)      `(int-type ,lo ,hi))
+;; bits[W]  — unsigned ring mod 2^W
+(define (make-bits-type w)         `(bits-type ,w))
+;; sbits[W] — signed ring (two's complement)
+(define (make-sbits-type w)        `(sbits-type ,w))
+
+;; --- Compound types ---
+
+;; record-type: fields is list of (field "name" type)
+(define (make-record-type fields)  `(record-type ,@fields))
+
+;; enum-type: vals is list of strings
+(define (make-enum-type vals)      `(enum-type ,@vals))
+
+;; set of T
+(define (make-set-type base)       `(set-type ,base))
+
+;; array[lo..hi] of T
+(define (make-array-type lo hi elem)  `(array-type ,lo ,hi ,elem))
+
+;; channel(T)
+(define (make-channel-type data)   `(channel-type ,data))
+
+;; --- Process type ---
+;; ports is list of (port "name" direction type)
+;; direction is one of the symbols: - + +-
+(define (make-process-type ports)  `(process-type ,@ports))
+
+(define (make-port name dir type)  `(port ,name ,dir ,type))
+
+;; --- Branded type ---
+;; A branded type is structurally unique even if its inner type
+;; is structurally equal to another.
+(define (make-branded-type inner)  `(branded-type ,inner))
+
+;; --- Represents type ---
+;; abstract-type with an encoding strategy
+(define (make-represents-type abs encoding)
+  `(represents-type ,abs ,encoding))
+
+;; Encoding constructors
+(define (make-encoding-named name)       `(encoding-named ,name))
+(define (make-encoding-explicit pairs)   `(encoding-explicit ,@pairs))
+
+;; --- Named type reference ---
+(define (make-named-type name)           `(named-type ,name))
+(define (make-qualified-type intf name)  `(qualified-type ,intf ,name))
+
+
+;; ===================================================================
+;; Predicates
+;; ===================================================================
+
+(define (type-tag t)       (and (pair? t) (car t)))
+
+(define (bool-type? t)     (eq? (type-tag t) 'bool-type))
+(define (int-unbounded? t) (eq? (type-tag t) 'int-unbounded))
+(define (nat-unbounded? t) (eq? (type-tag t) 'nat-unbounded))
+(define (nat-type? t)      (eq? (type-tag t) 'nat-type))
+(define (int-type? t)      (eq? (type-tag t) 'int-type))
+(define (bits-type? t)     (eq? (type-tag t) 'bits-type))
+(define (sbits-type? t)    (eq? (type-tag t) 'sbits-type))
+(define (record-type? t)   (eq? (type-tag t) 'record-type))
+(define (enum-type? t)     (eq? (type-tag t) 'enum-type))
+(define (set-type? t)      (eq? (type-tag t) 'set-type))
+(define (array-type? t)    (eq? (type-tag t) 'array-type))
+(define (channel-type? t)  (eq? (type-tag t) 'channel-type))
+(define (process-type? t)  (eq? (type-tag t) 'process-type))
+(define (branded-type? t)  (eq? (type-tag t) 'branded-type))
+(define (represents-type? t) (eq? (type-tag t) 'represents-type))
+(define (named-type? t)    (eq? (type-tag t) 'named-type))
+(define (qualified-type? t)(eq? (type-tag t) 'qualified-type))
+
+;; True for any concrete (non-reference) type
+(define (concrete-type? t)
+  (and (pair? t)
+       (memq (car t) '(bool-type int-unbounded nat-unbounded
+                        nat-type int-type bits-type sbits-type
+                        record-type enum-type set-type array-type
+                        channel-type process-type branded-type
+                        represents-type))))
+
+
+;; ===================================================================
+;; Accessors
+;; ===================================================================
+
+;; nat-type / int-type
+(define (range-lo t)       (cadr t))
+(define (range-hi t)       (caddr t))
+
+;; bits-type / sbits-type
+(define (width-of t)       (cadr t))
+
+;; record-type — list of (field "name" type)
+(define (record-fields t)  (cdr t))
+(define (field-name f)     (cadr f))
+(define (field-type f)     (caddr f))
+
+;; enum-type — list of value strings
+(define (enum-values t)    (cdr t))
+(define (enum-count t)     (length (cdr t)))
+
+;; set-type
+(define (set-base-type t)  (cadr t))
+
+;; array-type
+(define (array-lo t)       (cadr t))
+(define (array-hi t)       (caddr t))
+(define (array-elem-type t)(cadddr t))
+
+;; channel-type
+(define (channel-data-type t) (cadr t))
+
+;; process-type — list of (port "name" dir type)
+(define (process-ports t)  (cdr t))
+(define (port-name p)      (cadr p))
+(define (port-dir p)       (caddr p))
+(define (port-type p)      (cadddr p))
+
+;; branded-type
+(define (branded-inner t)  (cadr t))
+
+;; represents-type
+(define (represents-abs t)      (cadr t))
+(define (represents-encoding t) (caddr t))
+
+;; named-type / qualified-type
+(define (named-type-name t)      (cadr t))
+(define (qualified-type-intf t)  (cadr t))
+(define (qualified-type-name t)  (caddr t))
+
+
+;; ===================================================================
+;; bitsize / bytesize
+;; ===================================================================
+;;
+;; (bitsize T) returns the number of bits needed to represent a
+;; value of type T.  Returns #f if the type has no fixed bit width
+;; (unbounded int/nat, named references).
+
+(define (ceiling-log2 n)
+  ;; smallest k such that 2^k >= n, with ceiling-log2(0) = 0
+  (if (<= n 1) 0
+      (let loop ((k 0) (p 1))
+        (if (>= p n) k
+            (loop (+ k 1) (* p 2))))))
+
+(define (bitsize t)
+  (cond
+   ((bool-type? t)     1)
+   ((nat-unbounded? t) #f)
+   ((int-unbounded? t) #f)
+
+   ((nat-type? t)
+    (let ((lo (range-lo t)) (hi (range-hi t)))
+      (if (and (number? lo) (number? hi))
+          (ceiling-log2 (+ (- hi lo) 1))
+          #f)))
+
+   ((int-type? t)
+    (let ((lo (range-lo t)) (hi (range-hi t)))
+      (if (and (number? lo) (number? hi))
+          (ceiling-log2 (+ (- hi lo) 1))
+          #f)))
+
+   ((bits-type? t)
+    (let ((w (width-of t)))
+      (if (number? w) w #f)))
+
+   ((sbits-type? t)
+    (let ((w (width-of t)))
+      (if (number? w) w #f)))
+
+   ((enum-type? t)
+    (ceiling-log2 (enum-count t)))
+
+   ((set-type? t)
+    ;; one bit per element of the base type
+    (let ((base (set-base-type t)))
+      (cond
+       ((enum-type? base) (enum-count base))
+       ;; set of nat[lo..hi] — one bit per value
+       ((nat-type? base)
+        (let ((lo (range-lo base)) (hi (range-hi base)))
+          (if (and (number? lo) (number? hi))
+              (+ (- hi lo) 1)
+              #f)))
+       (else #f))))
+
+   ((array-type? t)
+    (let ((lo (array-lo t)) (hi (array-hi t))
+          (ebs (bitsize (array-elem-type t))))
+      (if (and (number? lo) (number? hi) ebs)
+          (* (+ (- hi lo) 1) ebs)
+          #f)))
+
+   ((record-type? t)
+    (let loop ((flds (record-fields t)) (sum 0))
+      (if (null? flds) sum
+          (let ((fbs (bitsize (field-type (car flds)))))
+            (if fbs
+                (loop (cdr flds) (+ sum fbs))
+                #f)))))
+
+   ((channel-type? t)
+    (bitsize (channel-data-type t)))
+
+   ((process-type? t)  #f)   ;; processes have no fixed bit width
+
+   ((branded-type? t)
+    (bitsize (branded-inner t)))
+
+   ((represents-type? t)
+    (let ((enc (represents-encoding t))
+          (abs (represents-abs t)))
+      (cond
+       ;; onehot: one bit per element
+       ((and (pair? enc) (equal? (cadr enc) "onehot"))
+        (cond ((enum-type? abs) (enum-count abs))
+              (else #f)))
+       ;; ord / gray: ceil-log2 of element count
+       ((and (pair? enc) (member (cadr enc) '("ord" "gray")))
+        (bitsize abs))
+       ;; explicit encoding: max bit-width of the values
+       ((and (pair? enc) (eq? (car enc) 'encoding-explicit))
+        (let ((pairs (cdr enc)))
+          (if (null? pairs) 0
+              (let loop ((ps pairs) (mx 0))
+                (if (null? ps) (ceiling-log2 (+ mx 1))
+                    (loop (cdr ps) (max mx (caddar ps))))))))
+       (else #f))))
+
+   ((named-type? t) #f)
+   ((qualified-type? t) #f)
+   (else #f)))
+
+(define (bytesize t)
+  (let ((bs (bitsize t)))
+    (if bs
+        (quotient (+ bs 7) 8)
+        #f)))
+
+
+;; ===================================================================
+;; type-equal? — structural equality, respecting branded
+;; ===================================================================
+;;
+;; Two branded types are equal only if they are the same object
+;; (eq?), since each `branded` creates a distinct type.
+;; All other types use structural comparison.
+
+(define (type-equal? a b)
+  (cond
+   ;; Fast path: identical objects
+   ((eq? a b) #t)
+
+   ;; Branded types: identity, not structure
+   ((or (branded-type? a) (branded-type? b))
+    #f)  ;; eq? already checked above
+
+   ;; Tags must match
+   ((not (eq? (type-tag a) (type-tag b))) #f)
+
+   ;; Dispatch by tag
+   ((bool-type? a) #t)
+   ((int-unbounded? a) #t)
+   ((nat-unbounded? a) #t)
+
+   ((or (nat-type? a) (int-type? a))
+    (and (equal? (range-lo a) (range-lo b))
+         (equal? (range-hi a) (range-hi b))))
+
+   ((or (bits-type? a) (sbits-type? a))
+    (equal? (width-of a) (width-of b)))
+
+   ((enum-type? a)
+    (equal? (enum-values a) (enum-values b)))
+
+   ((record-type? a)
+    (let ((fa (record-fields a)) (fb (record-fields b)))
+      (and (= (length fa) (length fb))
+           (let loop ((xs fa) (ys fb))
+             (or (null? xs)
+                 (and (equal? (field-name (car xs)) (field-name (car ys)))
+                      (type-equal? (field-type (car xs)) (field-type (car ys)))
+                      (loop (cdr xs) (cdr ys))))))))
+
+   ((set-type? a)
+    (type-equal? (set-base-type a) (set-base-type b)))
+
+   ((array-type? a)
+    (and (equal? (array-lo a) (array-lo b))
+         (equal? (array-hi a) (array-hi b))
+         (type-equal? (array-elem-type a) (array-elem-type b))))
+
+   ((channel-type? a)
+    (type-equal? (channel-data-type a) (channel-data-type b)))
+
+   ((process-type? a)
+    (let ((pa (process-ports a)) (pb (process-ports b)))
+      (and (= (length pa) (length pb))
+           (let loop ((xs pa) (ys pb))
+             (or (null? xs)
+                 (and (equal? (port-name (car xs)) (port-name (car ys)))
+                      (eq? (port-dir (car xs)) (port-dir (car ys)))
+                      (type-equal? (port-type (car xs)) (port-type (car ys)))
+                      (loop (cdr xs) (cdr ys))))))))
+
+   ((represents-type? a)
+    (and (type-equal? (represents-abs a) (represents-abs b))
+         (equal? (represents-encoding a) (represents-encoding b))))
+
+   ((named-type? a)
+    (equal? (named-type-name a) (named-type-name b)))
+
+   ((qualified-type? a)
+    (and (equal? (qualified-type-intf a) (qualified-type-intf b))
+         (equal? (qualified-type-name a) (qualified-type-name b))))
+
+   (else #f)))
+
+
+;; ===================================================================
+;; subtype? — the <: check
+;; ===================================================================
+;;
+;; Subtyping rules for CAST-3:
+;;
+;; 1. Every type is a subtype of itself.
+;; 2. nat[a..b] <: nat[c..d]  iff  c <= a and b <= d  (subrange)
+;; 3. int[a..b] <: int[c..d]  iff  c <= a and b <= d
+;; 4. nat[a..b] <: int[c..d]  iff  c <= a and b <= d  (nat embeds in int)
+;; 5. nat[a..b] <: nat-unbounded  (any bounded nat is subtype of nat)
+;; 6. int[a..b] <: int-unbounded  (any bounded int is subtype of int)
+;; 7. nat-unbounded <: int-unbounded (nat embeds in int)
+;; 8. nat[a..b] <: int-unbounded   (composition of 5+7 or 6+4)
+;; 9. bool <: nat[0..1] (bool is {false=0, true=1})
+;; 10. bits/sbits: no subtyping (ring types are not ordered)
+;; 11. process T <: process U iff ports are pairwise compatible
+;;     (contravariant on input, covariant on output)
+;; 12. branded types: no subtyping across distinct brands
+;; 13. All other compound types: structural equality only
+
+(define (subtype? sub sup)
+  (cond
+   ;; Identity
+   ((type-equal? sub sup) #t)
+
+   ;; Branded: must be eq? (identity), already handled by type-equal?
+   ((or (branded-type? sub) (branded-type? sup)) #f)
+
+   ;; bool <: nat[0..1]
+   ((and (bool-type? sub) (nat-type? sup))
+    (and (number? (range-lo sup)) (number? (range-hi sup))
+         (<= (range-lo sup) 0) (>= (range-hi sup) 1)))
+
+   ;; bool <: int[0..1]
+   ((and (bool-type? sub) (int-type? sup))
+    (and (number? (range-lo sup)) (number? (range-hi sup))
+         (<= (range-lo sup) 0) (>= (range-hi sup) 1)))
+
+   ;; bool <: nat-unbounded
+   ((and (bool-type? sub) (nat-unbounded? sup)) #t)
+
+   ;; bool <: int-unbounded
+   ((and (bool-type? sub) (int-unbounded? sup)) #t)
+
+   ;; nat[a..b] <: nat[c..d]
+   ((and (nat-type? sub) (nat-type? sup))
+    (and (number? (range-lo sub)) (number? (range-hi sub))
+         (number? (range-lo sup)) (number? (range-hi sup))
+         (<= (range-lo sup) (range-lo sub))
+         (>= (range-hi sup) (range-hi sub))))
+
+   ;; int[a..b] <: int[c..d]
+   ((and (int-type? sub) (int-type? sup))
+    (and (number? (range-lo sub)) (number? (range-hi sub))
+         (number? (range-lo sup)) (number? (range-hi sup))
+         (<= (range-lo sup) (range-lo sub))
+         (>= (range-hi sup) (range-hi sub))))
+
+   ;; nat[a..b] <: int[c..d]  (nat embeds in int)
+   ((and (nat-type? sub) (int-type? sup))
+    (and (number? (range-lo sub)) (number? (range-hi sub))
+         (number? (range-lo sup)) (number? (range-hi sup))
+         (<= (range-lo sup) (range-lo sub))
+         (>= (range-hi sup) (range-hi sub))))
+
+   ;; nat[a..b] <: nat-unbounded
+   ((and (nat-type? sub) (nat-unbounded? sup)) #t)
+
+   ;; int[a..b] <: int-unbounded
+   ((and (int-type? sub) (int-unbounded? sup)) #t)
+
+   ;; nat[a..b] <: int-unbounded
+   ((and (nat-type? sub) (int-unbounded? sup)) #t)
+
+   ;; nat-unbounded <: int-unbounded
+   ((and (nat-unbounded? sub) (int-unbounded? sup)) #t)
+
+   ;; process subtyping: port-compatible
+   ;; For T <: U, every port in U must exist in T with compatible type:
+   ;;   input ports (-)  : contravariant — sub's port type is supertype of sup's
+   ;;   output ports (+) : covariant — sub's port type is subtype of sup's
+   ;;   inout ports (+-) : invariant — types must be equal
+   ((and (process-type? sub) (process-type? sup))
+    (let ((sub-ports (process-ports sub))
+          (sup-ports (process-ports sup)))
+      (and (= (length sub-ports) (length sup-ports))
+           (let loop ((sp sup-ports))
+             (or (null? sp)
+                 (let* ((sup-p (car sp))
+                        (sub-p (find-port-by-name (port-name sup-p) sub-ports)))
+                   (and sub-p
+                        (eq? (port-dir sub-p) (port-dir sup-p))
+                        (case (port-dir sup-p)
+                          ((-) (subtype? (port-type sup-p) (port-type sub-p)))  ; contravariant
+                          ((+) (subtype? (port-type sub-p) (port-type sup-p)))  ; covariant
+                          ((+-) (type-equal? (port-type sub-p) (port-type sup-p)))
+                          (else #f))
+                        (loop (cdr sp)))))))))
+
+   ;; No other subtyping
+   (else #f)))
+
+;; Helper: find a port by name in a port list
+(define (find-port-by-name name ports)
+  (cond
+   ((null? ports) #f)
+   ((equal? (port-name (car ports)) name) (car ports))
+   (else (find-port-by-name name (cdr ports)))))
+
+
+;; ===================================================================
+;; Utility: type->string (for diagnostics)
+;; ===================================================================
+
+(define (type->string t)
+  (cond
+   ((not (pair? t)) (format "~a" t))
+   ((bool-type? t) "bool")
+   ((int-unbounded? t) "int")
+   ((nat-unbounded? t) "nat")
+   ((nat-type? t) (format "nat[~a..~a]" (range-lo t) (range-hi t)))
+   ((int-type? t) (format "int[~a..~a]" (range-lo t) (range-hi t)))
+   ((bits-type? t) (format "bits[~a]" (width-of t)))
+   ((sbits-type? t) (format "sbits[~a]" (width-of t)))
+   ((enum-type? t) (format "{~a}" (string-join (enum-values t) ", ")))
+   ((set-type? t) (format "set of ~a" (type->string (set-base-type t))))
+   ((array-type? t)
+    (format "array[~a..~a] of ~a"
+            (array-lo t) (array-hi t) (type->string (array-elem-type t))))
+   ((channel-type? t)
+    (format "channel(~a)" (type->string (channel-data-type t))))
+   ((record-type? t)
+    (format "record(~a)"
+            (string-join
+             (map (lambda (f)
+                    (format "~a: ~a" (field-name f) (type->string (field-type f))))
+                  (record-fields t))
+             "; ")))
+   ((process-type? t)
+    (format "process(~a)"
+            (string-join
+             (map (lambda (p)
+                    (format "~a: ~a ~a"
+                            (port-name p) (port-dir p)
+                            (type->string (port-type p))))
+                  (process-ports t))
+             "; ")))
+   ((branded-type? t) (format "branded ~a" (type->string (branded-inner t))))
+   ((represents-type? t)
+    (format "represents ~a as ~a"
+            (type->string (represents-abs t))
+            (represents-encoding t)))
+   ((named-type? t) (named-type-name t))
+   ((qualified-type? t)
+    (format "~a.~a" (qualified-type-intf t) (qualified-type-name t)))
+   (else (format "~a" t))))
+
+;; Portable string-join (in case not provided by the Scheme)
+(define (string-join strs sep)
+  (if (null? strs) ""
+      (let loop ((rest (cdr strs)) (acc (car strs)))
+        (if (null? rest) acc
+            (loop (cdr rest)
+                  (string-append acc sep (car rest)))))))
+
+;; Portable format (minimal, for type->string diagnostics)
+;; If your Scheme has (format ...), this is redundant.
+;; Kept here for mscheme compatibility.
+(define (format fmt . args)
+  (let loop ((i 0) (args args) (acc '()))
+    (cond
+     ((>= i (string-length fmt))
+      (apply string-append (reverse acc)))
+     ((and (< (+ i 1) (string-length fmt))
+           (char=? (string-ref fmt i) #\~)
+           (char=? (string-ref fmt (+ i 1)) #\a))
+      (loop (+ i 2) (cdr args)
+            (cons (let ((v (car args)))
+                    (cond ((string? v) v)
+                          ((number? v) (number->string v))
+                          ((symbol? v) (symbol->string v))
+                          (else (with-output-to-string
+                                  (lambda () (write v))))))
+                  acc)))
+     (else
+      (loop (+ i 1) args
+            (cons (string (string-ref fmt i)) acc))))))
+
+;; Portable with-output-to-string for mscheme fallback
+;; (most Schemes provide this; define only if missing)
+;; (define (with-output-to-string thunk) ...)
