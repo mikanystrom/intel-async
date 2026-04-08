@@ -1,0 +1,29 @@
+(* CPU generic parameterized by a firmware interface *)
+interface Firmware;
+  const SIZE = 256;
+  type instr = bits[32];
+end Firmware.
+
+generic interface CPU(FW : interface);
+  type T <: process (
+    Addr  : +nat[0..FW.SIZE-1];
+    Instr : -FW.instr
+  );
+end CPU.
+
+generic module CPU(FW : interface);
+  reveal T = process
+    chp {
+      var pc : nat[0..FW.SIZE-1] = 0;
+      *[ Addr!pc;
+         var i : FW.instr;
+         Instr?i;
+         print(i);
+         pc := (pc + 1) mod FW.SIZE
+       ]
+    }
+  end;
+begin
+end CPU.
+
+interface FirmwareCPU = CPU(Firmware) end FirmwareCPU.

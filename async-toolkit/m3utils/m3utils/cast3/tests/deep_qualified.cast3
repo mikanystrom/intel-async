@@ -1,0 +1,42 @@
+(* Deeply nested qualified access — generic ALU with interface parameter *)
+interface Types;
+  type word = bits[32];
+  const W = 32;
+end Types.
+
+generic interface ALU(D : interface);
+  type op = { alu_add, alu_sub, alu_xor, alu_and };
+  type T <: process (A : -D.T; B : -D.T; Op : -op; R : +D.T);
+end ALU.
+
+interface WordALU = ALU(Types) end WordALU.
+
+interface TestALU;
+  import Types;
+  import WordALU;
+  type T <: process (
+    A  : -Types.word;
+    B  : -Types.word;
+    Op : -WordALU.op;
+    R  : +Types.word
+  );
+end TestALU.
+
+module TestALU;
+  import Types;
+  import WordALU;
+  reveal T = process
+    chp {
+      *[ var a, b : Types.word;
+         var cmd : WordALU.op;
+         A?a; B?b; Op?cmd;
+         [ cmd = WordALU.alu_add -> R!(a + b)
+         : cmd = WordALU.alu_sub -> R!(a - b)
+         : cmd = WordALU.alu_xor -> R!(a ^ b)
+         : cmd = WordALU.alu_and -> R!(a & b)
+         ]
+       ]
+    }
+  end;
+begin
+end TestALU.
