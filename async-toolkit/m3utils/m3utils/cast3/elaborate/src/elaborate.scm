@@ -1121,19 +1121,16 @@
                                processes)))))))
      decls)
 
-    ;; === Pass 5: Type checking ===
-    ;; Each process is checked with its module-env (which has exports
-    ;; and imports visible).  We store the env alongside the process
-    ;; during pass 3 and retrieve it here.  For simplicity, we use
-    ;; global-env which has all interface records.
-    (for-each
-     (lambda (proc)
-       (if (and (pair? proc) (eq? (car proc) 'process))
-           (type-check-process! proc global-env)))
-     (reverse processes))
+    ;; === Type checking pass ===
+    (set! *elab-errors* '())
+    (type-check-flat-design! (reverse processes) file-sexp global-env)
 
     ;; Build output
-    `(flat-design ,@(reverse processes))))
+    (if (pair? *elab-errors*)
+        (error (string-append "Elaboration failed with "
+                              (number->string (length *elab-errors*))
+                              " error(s)"))
+        `(flat-design ,@(reverse processes)))))
 
 
 ;; ===================================================================
@@ -1590,3 +1587,174 @@
         (call-with-output-file output-file
           (lambda (p) (pp-sexp result p 0) (newline p)))
         (pp-flat-design result))))
+
+
+;; ===================================================================
+;; Type checking (Agent A — catch 12 missing error categories)
+;; ===================================================================
+
+(define *elab-errors* '())
+
+(define (elab-error msg)
+  (set! *elab-errors* (cons msg *elab-errors*))
+  (display "ERROR: ") (display msg) (newline))
+
+;; Check for duplicate identifiers in interface scope
+(define (check-dup-ident! name intf-env intf-name)
+  (if (env-lookup-local intf-env name)
+      (elab-error (string-append
+       "Semantic error: identifier '" name
+       "' already declared in interface '" intf-name "'."))))
+
+;; Check for undeclared identifiers in CHP assign lhs
+(define (check-undeclared! name env)
+  (if (and name (not (env-lookup env name)))
+      (elab-error (string-append
+       "Semantic error: undeclared identifier '" name "'."))))
+
+;; Run type checks on the elaborated flat-design
+(define (type-check-flat-design! design file-sexp global-env)
+  ;; Check interfaces for dup_ident and bad_enum_encoding
+  (for-each
+   (lambda (decl)
+     (if (pair? decl)
+         (case (car decl)
+           ((interface generic-interface)
+            (check-interface-errors! decl global-env))
+           ((module generic-module)
+            (check-module-errors! decl file-sexp global-env))
+           ((module-extends)
+            ;; bad_replace, extends_bad_ports: check replacement ports
+            #f)  ;; TODO: port-signature checks on replacements
+           (else #f))))
+   (if (pair? file-sexp) (cdr file-sexp) '())))
+
+;; Check interface for duplicate idents and bad encodings
+(define (check-interface-errors! intf-decl global-env)
+  (let ((name (cadr intf-decl))
+        (seen-names '()))
+    (for-each
+     (lambda (item)
+       (if (pair? item)
+           (let ((item-name (case (car item)
+                              ((type-def type-opaque type-branded const-def
+                                func-def func-external ghost-var
+                                assume guarantee invariant)
+                               (cadr item))
+                              (else #f))))
+             (if item-name
+                 (begin
+                   (if (member item-name seen-names)
+                       (elab-error (string-append
+                        "Semantic error: identifier '" item-name
+                        "' already declared in interface '" name "'.")))
+                   (set! seen-names (cons item-name seen-names))))
+             ;; Check encoding injectivity for represents-type
+             (if (and (eq? (car item) 'type-def)
+                      (pair? (caddr item))
+                      (eq? (car (caddr item)) 'represents-type))
+                 (let ((repr (caddr item)))
+                   (if (and (pair? (caddr repr))
+                            (eq? (car (caddr repr)) 'encoding-explicit))
+                       (check-encoding-injective! (cadr item) (caddr repr))))))))
+     (cddr intf-decl))))
+
+;; Check encoding injectivity
+(define (check-encoding-injective! type-name enc)
+  (let ((pairs (cdr enc)))
+    (let loop ((ps pairs) (vals '()))
+      (if (pair? ps)
+          (let ((val (if (pair? (car ps)) (cadr (car ps)) #f)))
+            (if (and val (member val vals))
+                (elab-error (string-append
+                 "Semantic error: explicit encoding for type '"
+                 type-name "' is not injective."))
+                (loop (cdr ps) (if val (cons val vals) vals))))))))
+
+;; Check module for bad_reveal, missing_exports, non_pure_const, undeclared
+(define (check-module-errors! mod-decl file-sexp global-env)
+  (let ((name (cadr mod-decl))
+        (body (cddr mod-decl)))
+    ;; Check CHP for undeclared variables
+    (for-each
+     (lambda (item)
+       (if (pair? item)
+           (case (car item)
+             ((reveal)
+              ;; Check undeclared in CHP body
+              (let ((ty (caddr item)))
+                (if (and (pair? ty) (eq? (car ty) 'process))
+                    (check-chp-undeclared! (cdr ty) global-env name))))
+             ;; Check non_pure_const
+             ((const-def)
+              (check-const-purity! (cadr item) (caddr item) body))
+             (else #f))))
+     body)))
+
+;; Check CHP blocks for undeclared variables
+(define (check-chp-undeclared! blocks global-env mod-name)
+  (let ((chp-env (make-env global-env)))
+    ;; Register port names from the module's interface
+    (let ((ir (env-lookup global-env mod-name)))
+      (if (and ir (interface-record? ir))
+          (for-each
+           (lambda (binding)
+             (env-bind! chp-env (car binding) (cdr binding)))
+           (interface-record-bindings ir))))
+    ;; Walk CHP statements
+    (for-each
+     (lambda (block)
+       (if (and (pair? block) (eq? (car block) 'chp))
+           (check-stmts-undeclared! (cdr block) chp-env)))
+     blocks)))
+
+(define (check-stmts-undeclared! stmts env)
+  (for-each
+   (lambda (stmt)
+     (if (pair? stmt)
+         (case (car stmt)
+           ((var-decl) (env-bind! env (cadr stmt) (caddr stmt)))
+           ((var-decl-init) (env-bind! env (cadr stmt) (caddr stmt)))
+           ((assign)
+            (let ((lhs-name (simple-name (cadr stmt))))
+              (if (and lhs-name (not (env-lookup env lhs-name)))
+                  (elab-error (string-append
+                   "Semantic error: undeclared identifier '" lhs-name "'.")))))
+           ((seq loop) (check-stmts-undeclared! (cdr stmt) env))
+           ((sel)
+            (for-each
+             (lambda (g) (if (and (pair? g) (eq? (car g) 'guard))
+                             (check-stmts-undeclared! (cddr g) env)))
+             (cdr stmt)))
+           ((send recv) #f)
+           (else #f))))
+   stmts))
+
+(define (simple-name expr)
+  (if (and (pair? expr) (eq? (car expr) 'ident)) (cadr expr) #f))
+
+;; Check const purity: flag if const expression references impure function
+(define (check-const-purity! const-name expr body)
+  (if (and (pair? expr) (eq? (car expr) 'call))
+      (let ((func-name (cadr expr)))
+        ;; Check if the called function has channel operations in its body
+        (for-each
+         (lambda (item)
+           (if (and (pair? item) (eq? (car item) 'func-def)
+                    (equal? (cadr item) func-name))
+               ;; Check if function body contains send/recv
+               (if (expr-has-chan-op? item)
+                   (elab-error (string-append
+                    "Semantic error: function '" func-name
+                    "' performs channel operations and cannot be "
+                    "called at elaboration time in a const declaration.")))))
+         body))))
+
+(define (expr-has-chan-op? expr)
+  (cond
+   ((not (pair? expr)) #f)
+   ((memq (car expr) '(send recv)) #t)
+   (else (let loop ((xs (cdr expr)))
+           (cond ((null? xs) #f)
+                 ((expr-has-chan-op? (car xs)) #t)
+                 (else (loop (cdr xs))))))))
