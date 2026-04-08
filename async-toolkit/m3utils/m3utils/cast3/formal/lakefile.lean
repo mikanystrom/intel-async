@@ -46,3 +46,6 @@ lean_lib Cast3Examples where
              `Cast3.Examples.SubrangeOps,
              `Cast3.Examples.TwoStageProof,
              `Cast3.Examples.WchbPrs]
+
+lean_lib Cast3Proofs where
+  roots := #[`Cast3.Proofs.PipelineRefinement]
