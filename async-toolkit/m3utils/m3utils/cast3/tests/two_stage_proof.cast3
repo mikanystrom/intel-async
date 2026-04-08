@@ -1,0 +1,35 @@
+(* Pipeline spec + impl + extends — proof-obligation pattern *)
+interface Doubler;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end Doubler.
+
+(* Behavioral specification *)
+module DoublerSpec exports Doubler;
+  reveal T = process
+    chp { *[ var x : nat[8]; L?x; R!(x + x) ] }
+  end;
+begin
+end DoublerSpec.
+
+(* Structural implementation using subcells *)
+generic interface AddK(W : nat, K : nat);
+  type T <: process (L : -nat[W]; R : +nat[W]);
+end AddK.
+
+module DoublerImpl exports Doubler;
+  import AddK;
+  reveal T = process
+    subcells {
+      var mid : channel(nat[8]);
+      var s0 : AddK.T(8, 0)(L, mid);
+      var s1 : AddK.T(8, 0)(mid, R);
+    }
+  end;
+begin
+end DoublerImpl.
+
+(* Proof obligation: swap with verified subcells *)
+module DoublerProof extends DoublerImpl;
+  replace s0 : AddKVerified.T;
+  replace s1 : AddKVerified.T;
+end DoublerProof.

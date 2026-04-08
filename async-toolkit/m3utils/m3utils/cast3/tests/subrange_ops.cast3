@@ -1,0 +1,25 @@
+(* nat subrange with succ, pred, first, last, ord, val operations *)
+interface SubrangeOps;
+  type idx = nat[1..10];
+  type T <: process (L : -idx; R : +nat[32]);
+end SubrangeOps.
+
+module SubrangeOps;
+  reveal T = process
+    chp {
+      *[ var i : idx;
+         L?i;
+         var n : idx;
+         [ i < last(idx) -> n := succ(i)
+         : i = last(idx) -> n := first(idx)
+         ];
+         var p : idx;
+         [ i > first(idx) -> p := pred(i)
+         : i = first(idx) -> p := last(idx)
+         ];
+         R!(ord(n) + ord(p))
+       ]
+    }
+  end;
+begin
+end SubrangeOps.

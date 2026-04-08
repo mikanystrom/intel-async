@@ -1,0 +1,35 @@
+(* WCHB buffer — CHP spec and PRS implementation in separate modules *)
+interface WCHB;
+  type T <: process (
+    Li : -bool; Lo : +bool;
+    Ri : -bool; Ro : +bool
+  );
+end WCHB.
+
+(* Behavioral specification *)
+module WCHBSpec exports WCHB;
+  reveal T = process
+    chp {
+      var v : bool = false;
+      *[ [ ~v -> Li?v; Lo!true
+         : v  -> Ri?v; Ro!true
+         ];
+         Lo!false; Ro!false
+       ]
+    }
+  end;
+begin
+end WCHBSpec.
+
+(* Gate-level implementation *)
+module WCHBPRS exports WCHB;
+  reveal T = process
+    prs {
+      Li & ~Ro -> Ro+
+      ~Li -> Ro-
+      Ri -> Lo+
+      ~Ri -> Lo-
+    }
+  end;
+begin
+end WCHBPRS.

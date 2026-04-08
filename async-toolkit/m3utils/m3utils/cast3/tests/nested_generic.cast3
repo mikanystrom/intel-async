@@ -1,0 +1,23 @@
+(* Generic parameter feeds into another generic's actuals *)
+generic interface Stage(W : nat, K : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Stage.
+
+generic interface TwoStage(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end TwoStage.
+
+generic module TwoStage(W : nat);
+  import Stage;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[W]);
+      var s0 : Stage.T(W, 1)(L, mid);
+      var s1 : Stage.T(W, 0)(mid, R);
+    }
+  end;
+begin
+end TwoStage.
+
+interface TwoStage8 = TwoStage(8) end TwoStage8.
+interface TwoStage16 = TwoStage(16) end TwoStage16.

@@ -1,0 +1,13 @@
+(* Pure function with CHP body, const computed at elaboration time *)
+interface MathLib;
+  function min(a : -nat; b : -nat) : nat
+    = ( [ a <= b -> min = a
+        : a > b  -> min = b
+        ] );
+  function max(a : -nat; b : -nat) : nat
+    = ( [ a >= b -> max = a
+        : a < b  -> max = b
+        ] );
+  const LIMIT = min(100, 255);
+  const RANGE = max(0, LIMIT - 50);
+end MathLib.
