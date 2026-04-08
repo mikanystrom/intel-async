@@ -8,7 +8,7 @@ package cast3 where
 
 @[default_target]
 lean_lib Cast3 where
-  roots := #[`Cast3.Basic, `Cast3.Syntax]
+  roots := #[`Cast3.Basic, `Cast3.Syntax, `Cast3.RTL]
 
 lean_lib Cast3Examples where
   roots := #[`Cast3.Examples.AssumeGuarantee,
@@ -46,6 +46,9 @@ lean_lib Cast3Examples where
              `Cast3.Examples.SubrangeOps,
              `Cast3.Examples.TwoStageProof,
              `Cast3.Examples.WchbPrs]
+
+lean_lib Cast3RTLExamples where
+  roots := #[`Cast3.RTL.Buffer, `Cast3.RTL.Counter, `Cast3.RTL.Stage]
 
 lean_lib Cast3Proofs where
   roots := #[`Cast3.Proofs.PipelineRefinement,
