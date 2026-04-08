@@ -586,7 +586,7 @@
        (string-append "(Decl.funcDef " (lean-string name)
                       " " (emit-lean-list (cdr formals-sexp) emit-formal)
                       " " (emit-type-expr-parens ret)
-                      " " (emit-expr-parens body) ")")))
+                      " " (emit-stmt-parens body) ")")))
 
     ((and (pair? sexp) (eq? (car sexp) 'func-external))
      (let ((name (cadr sexp))
