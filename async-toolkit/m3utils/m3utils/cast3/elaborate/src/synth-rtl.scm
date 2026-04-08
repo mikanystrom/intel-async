@@ -1,0 +1,825 @@
+; Copyright (c) 2026 Mika Nystrom.  All rights reserved.
+; SPDX-License-Identifier: Apache-2.0
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;
+;; synth-rtl.scm — CHP to synchronous RTL (SystemVerilog) synthesizer
+;;
+;; Phase 1: sequential processes only.
+;;
+;; Model: each CHP process with a *[ seq body ] loop becomes an FSM.
+;; Communication points (send/recv) are state boundaries.  Between
+;; communication points, all assignments are combinational datapath.
+;;
+;; Elastic protocol per port:
+;;   input  (-): port_valid (in), port_data (in),  port_ready (out)
+;;   output (+): port_valid (out), port_data (out), port_ready (in)
+;;
+;; The FSM advances on clk posedge when rst_n is high and the
+;; handshake for the current state's communication completes
+;; (valid & ready).
+;;
+;; Depends on: types.scm (for bitsize)
+;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(define NL (string #\newline))
+
+;; ===================================================================
+;; Type → bit width
+;; ===================================================================
+
+(define (type-width ty)
+  (cond
+   ((and (pair? ty) (eq? (car ty) 'nat-type))
+    (let ((lo (cadr ty)) (hi (caddr ty)))
+      (if (and (number? lo) (number? hi))
+          (max 1 (ceiling-log2 (+ (- hi lo) 1)))
+          1)))
+   ((and (pair? ty) (eq? (car ty) 'bits-type))
+    (let ((w (cadr ty)))
+      (if (number? w) (max 1 w) 8)))
+   ((and (pair? ty) (eq? (car ty) 'sbits-type))
+    (let ((w (cadr ty)))
+      (if (number? w) (max 1 w) 8)))
+   ((and (pair? ty) (eq? (car ty) 'bool-type)) 1)
+   ((and (pair? ty) (eq? (car ty) 'int-type))
+    ;; Two's complement encoding
+    (let ((lo (cadr ty)) (hi (caddr ty)))
+      (if (and (number? lo) (number? hi))
+          (let ((bits-lo (if (>= lo 0)
+                             (+ (ceiling-log2 (+ lo 1)) 1)
+                             (+ (ceiling-log2 (- lo)) 1)))
+                (bits-hi (if (>= hi 0)
+                             (+ (ceiling-log2 (+ hi 1)) 1)
+                             (+ (ceiling-log2 (- hi)) 1))))
+            (max 1 (max bits-lo bits-hi)))
+          32)))
+   ;; Enum: ceil-log2 of element count
+   ((and (pair? ty) (eq? (car ty) 'enum-type))
+    (max 1 (ceiling-log2 (length (cdr ty)))))
+   ;; Record: sum of field widths
+   ((and (pair? ty) (eq? (car ty) 'record-type))
+    (let loop ((flds (cdr ty)) (sum 0))
+      (if (null? flds) (max 1 sum)
+          (let ((f (car flds)))
+            (if (and (pair? f) (eq? (car f) 'field))
+                (loop (cdr flds) (+ sum (type-width (caddr f))))
+                (loop (cdr flds) sum))))))
+   ;; Set: one bit per element of base type
+   ((and (pair? ty) (eq? (car ty) 'set-type))
+    (let ((base (cadr ty)))
+      (cond ((and (pair? base) (eq? (car base) 'enum-type))
+             (length (cdr base)))
+            (else (type-width base)))))
+   ;; Array: extent * elem width
+   ((and (pair? ty) (eq? (car ty) 'array-type))
+    (let ((lo (cadr ty)) (hi (caddr ty)) (elem (cadddr ty)))
+      (if (and (number? lo) (number? hi))
+          (* (+ (- hi lo) 1) (type-width elem))
+          8)))
+   ;; Channel: width of data type
+   ((and (pair? ty) (eq? (car ty) 'channel-type))
+    (type-width (cadr ty)))
+   ;; Sugar types
+   ((and (pair? ty) (eq? (car ty) 'nat-sugar-type))
+    (let ((w (cadr ty)))
+      (if (number? w) w 8)))
+   ((and (pair? ty) (eq? (car ty) 'int-sugar-type))
+    (let ((w (cadr ty)))
+      (if (number? w) w 8)))
+   (else
+    (error "type-width: unsupported type" ty))))
+
+;; ceiling-log2 from types.scm (duplicated here for standalone use)
+(define (ceiling-log2 n)
+  (if (<= n 1) 0
+      (let loop ((k 0) (p 1))
+        (if (>= p n) k
+            (loop (+ k 1) (* p 2))))))
+
+;; SV type string for a given bit width
+(define (sv-type-for-width w)
+  (if (<= w 1)
+      "logic"
+      (string-append "logic [" (number->string (- w 1)) ":0]")))
+
+
+;; ===================================================================
+;; FSM state extraction
+;; ===================================================================
+;;
+;; Walk the CHP body (inside the *[...] loop) and split it into
+;; states.  Each state is a list of actions terminated by a
+;; communication (send or recv) or the end of the loop body.
+;;
+;; A "state" record:
+;;   (state <name> <actions> <comm-or-#f> <next-state>)
+;; where:
+;;   actions = list of (assign lhs rhs) forms
+;;   comm = (send port-name expr) | (recv port-name var-name) | #f
+;;
+;; For selections (deterministic): we emit a conditional transition.
+
+(define *state-counter* 0)
+
+(define (fresh-state-name)
+  (let ((n *state-counter*))
+    (set! *state-counter* (+ *state-counter* 1))
+    (string-append "S" (number->string n))))
+
+;; Extract states from a sequential CHP body inside a *[...] loop.
+;; Returns a list of state records.
+(define (extract-states stmts loop-start-name)
+  (set! *state-counter* 0)
+  (let ((start-name (fresh-state-name)))  ;; S0
+    (extract-seq stmts start-name loop-start-name)))
+
+;; Extract states from a sequence of statements.
+;; current-name: the name for the state being built.
+;; loop-target: the state to return to at end of the loop.
+;; Returns: list of state records.
+(define (extract-seq stmts current-name loop-target)
+  (let loop-stmts ((remaining stmts)
+                    (cur-name current-name)
+                    (cur-actions '())
+                    (acc '()))
+    (if (null? remaining)
+        ;; End of sequence — emit final state that jumps back to loop-target
+        (if (null? cur-actions)
+            (reverse acc)  ;; no pending actions
+            ;; Emit a compute-only state (no comm, transitions immediately)
+            (reverse (cons `(state ,cur-name
+                                   ,(reverse cur-actions)
+                                   #f
+                                   ,loop-target)
+                           acc)))
+        (let ((stmt (car remaining))
+              (rest (cdr remaining)))
+          (if (not (pair? stmt))
+              (loop-stmts rest cur-name cur-actions acc)
+              (case (car stmt)
+                ;; recv: communication boundary
+                ((recv)
+                 (let* ((port-expr (cadr stmt))
+                        (var-expr (caddr stmt))
+                        (port-name (expr->name port-expr))
+                        (var-name (expr->name var-expr))
+                        (next-name (if (null? rest)
+                                       loop-target
+                                       (fresh-state-name))))
+                   (loop-stmts rest next-name '()
+                               (cons `(state ,cur-name
+                                             ,(reverse cur-actions)
+                                             (recv ,port-name ,var-name)
+                                             ,next-name)
+                                     acc))))
+
+                ;; send: communication boundary
+                ((send)
+                 (let* ((port-expr (cadr stmt))
+                        (val-expr (caddr stmt))
+                        (port-name (expr->name port-expr))
+                        (next-name (if (null? rest)
+                                       loop-target
+                                       (fresh-state-name))))
+                   (loop-stmts rest next-name '()
+                               (cons `(state ,cur-name
+                                             ,(reverse cur-actions)
+                                             (send ,port-name ,val-expr)
+                                             ,next-name)
+                                     acc))))
+
+                ;; assign: accumulate
+                ((assign)
+                 (loop-stmts rest cur-name
+                             (cons stmt cur-actions)
+                             acc))
+
+                ;; var-decl: just note it (handled in register declarations)
+                ((var-decl var-decl-init)
+                 (loop-stmts rest cur-name cur-actions acc))
+
+                ;; seq: flatten
+                ((seq)
+                 (loop-stmts (append (cdr stmt) rest)
+                             cur-name cur-actions acc))
+
+                ;; sel: deterministic selection — emit a branch state
+                ((sel)
+                 (let* ((guards (cdr stmt))
+                        (next-name (if (null? rest)
+                                       loop-target
+                                       (fresh-state-name)))
+                        ;; Each guard arm: extract its body into sub-states
+                        ;; that all converge to next-name
+                        (branch-state
+                         `(state ,cur-name
+                                 ,(reverse cur-actions)
+                                 (sel ,(map (lambda (g)
+                                              (extract-guard-arm g next-name))
+                                            guards))
+                                 ,next-name)))
+                   ;; Continue from next-name
+                   (loop-stmts rest next-name '()
+                               (cons branch-state acc))))
+
+                ;; skip: ignore
+                ((skip) (loop-stmts rest cur-name cur-actions acc))
+
+                ;; print/assert: ignore for synthesis
+                ((print assert)
+                 (loop-stmts rest cur-name cur-actions acc))
+
+                ;; ghost variables/assignments: specification-only, drop
+                ((ghost-var-decl ghost-var-decl-init ghost-assign)
+                 (loop-stmts rest cur-name cur-actions acc))
+
+                ;; par: unsupported in Phase 1 — error
+                ((par)
+                 (error "synth-rtl: parallel composition (par) not supported in Phase 1"))
+
+                (else
+                 ;; Unknown — warn and skip
+                 (display (string-append "synth-rtl warning: skipping unknown stmt "
+                                         (stringify (car stmt)) NL))
+                 (loop-stmts rest cur-name cur-actions acc))))))))
+
+;; Extract a guard arm: (guard cond-expr stmt ...)
+;; Returns: (guard-arm cond-expr actions)
+;; where actions is a list of (assign ...) forms.
+;; (For Phase 1, guard arms contain only assigns, no nested comms.)
+(define (extract-guard-arm guard-sexp next-name)
+  (let ((cond-expr (cadr guard-sexp))
+        (body (cddr guard-sexp)))
+    ;; Warn if guard body contains communications
+    (for-each
+     (lambda (s)
+       (if (and (pair? s) (memq (car s) '(send recv)))
+           (display (string-append
+                     "synth-rtl warning: communication in guard arm not supported in Phase 1"
+                     NL))))
+     (flatten-stmts body))
+    ;; Flatten body to get assignments
+    (let ((actions (flatten-to-assigns body)))
+      `(guard-arm ,cond-expr ,actions))))
+
+;; Flatten nested seq for checking
+(define (flatten-stmts stmts)
+  (let loop ((ss stmts) (acc '()))
+    (if (null? ss) (reverse acc)
+        (let ((s (car ss)))
+          (if (and (pair? s) (eq? (car s) 'seq))
+              (loop (append (cdr s) (cdr ss)) acc)
+              (loop (cdr ss) (cons s acc)))))))
+
+;; Flatten a list of stmts to just assignments (ignoring nested seq)
+(define (flatten-to-assigns stmts)
+  (let loop ((ss stmts) (acc '()))
+    (if (null? ss) (reverse acc)
+        (let ((s (car ss)))
+          (if (not (pair? s))
+              (loop (cdr ss) acc)
+              (case (car s)
+                ((assign) (loop (cdr ss) (cons s acc)))
+                ((seq) (loop (append (cdr s) (cdr ss)) acc))
+                (else (loop (cdr ss) acc))))))))
+
+;; Extract identifier name from an (ident "x") expression
+(define (expr->name expr)
+  (if (and (pair? expr) (eq? (car expr) 'ident))
+      (cadr expr)
+      (stringify expr)))
+
+
+;; ===================================================================
+;; Variable collection
+;; ===================================================================
+
+;; Walk the CHP body and collect all local variable declarations.
+;; Returns: list of (var-name type init-or-#f)
+(define (collect-vars stmts)
+  (let loop ((ss stmts) (acc '()))
+    (if (null? ss) (reverse acc)
+        (let ((s (car ss)))
+          (if (not (pair? s))
+              (loop (cdr ss) acc)
+              (case (car s)
+                ((var-decl)
+                 (loop (cdr ss)
+                       (cons (list (cadr s) (caddr s) #f) acc)))
+                ((var-decl-init)
+                 (loop (cdr ss)
+                       (cons (list (cadr s) (caddr s) (cadddr s)) acc)))
+                ((seq)
+                 (loop (append (cdr s) (cdr ss)) acc))
+                ((loop)
+                 (loop (append (cdr s) (cdr ss)) acc))
+                ((sel)
+                 (let ((guard-bodies
+                        (apply append
+                               (map (lambda (g) (cddr g)) (cdr s)))))
+                   (loop (append guard-bodies (cdr ss)) acc)))
+                (else (loop (cdr ss) acc))))))))
+
+
+;; ===================================================================
+;; Expression → SystemVerilog
+;; ===================================================================
+
+(define (emit-sv-expr expr)
+  (cond
+   ((not (pair? expr)) (stringify expr))
+
+   (else
+    (case (car expr)
+      ((ident) (sv-ident (cadr expr)))
+      ((int-lit) (number->string (cadr expr)))
+      ((hex-lit)
+       ;; Emit as decimal — safer than trying to reconstruct hex
+       ;; since number->string produces decimal.  SV accepts decimal.
+       (number->string (cadr expr)))
+      ((bool-lit) (if (cadr expr) "1'b1" "1'b0"))
+
+      ((add) (sv-binop "+" (cadr expr) (caddr expr)))
+      ((sub) (sv-binop "-" (cadr expr) (caddr expr)))
+      ((mul) (sv-binop "*" (cadr expr) (caddr expr)))
+      ((div) (sv-binop "/" (cadr expr) (caddr expr)))
+      ((mod) (sv-binop "%" (cadr expr) (caddr expr)))
+      ((and) (sv-binop "&" (cadr expr) (caddr expr)))
+      ((or)  (sv-binop "|" (cadr expr) (caddr expr)))
+      ((xor) (sv-binop "^" (cadr expr) (caddr expr)))
+      ((lshift) (sv-binop "<<" (cadr expr) (caddr expr)))
+      ((rshift) (sv-binop ">>" (cadr expr) (caddr expr)))
+      ((eq) (sv-binop "==" (cadr expr) (caddr expr)))
+      ((ne) (sv-binop "!=" (cadr expr) (caddr expr)))
+      ((lt) (sv-binop "<" (cadr expr) (caddr expr)))
+      ((gt) (sv-binop ">" (cadr expr) (caddr expr)))
+      ((le) (sv-binop "<=" (cadr expr) (caddr expr)))
+      ((ge) (sv-binop ">=" (cadr expr) (caddr expr)))
+
+      ((neg) (string-append "-" (emit-sv-expr (cadr expr))))
+      ((not) (string-append "~" (emit-sv-expr (cadr expr))))
+
+      ((field-access)
+       (string-append (emit-sv-expr (cadr expr)) "." (caddr expr)))
+
+      ((array-access)
+       (string-append (emit-sv-expr (cadr expr))
+                      "[" (emit-sv-expr (caddr expr)) "]"))
+
+      ((bit-range)
+       (string-append (emit-sv-expr (cadr expr))
+                      "[" (emit-sv-expr (caddr expr))
+                      ":" (emit-sv-expr (cadddr expr)) "]"))
+
+      (else (string-append "/* ?? " (stringify expr) " */"))))))
+
+(define (sv-binop op a b)
+  (string-append "(" (emit-sv-expr a) " " op " " (emit-sv-expr b) ")"))
+
+;; Sanitize identifier for SV (replace . with _)
+(define (sv-ident name)
+  (let loop ((chars (string->list name)) (acc '()))
+    (if (null? chars) (list->string (reverse acc))
+        (loop (cdr chars)
+              (cons (if (char=? (car chars) #\.) #\_ (car chars))
+                    acc)))))
+
+;; Emit an expression reading from _r registers for local vars
+(define (emit-sv-expr-reg expr var-names)
+  (cond
+   ((not (pair? expr)) (stringify expr))
+   (else
+    (case (car expr)
+      ((ident)
+       (let ((name (cadr expr)))
+         (if (member name var-names)
+             (string-append (sv-ident name) "_r")
+             (sv-ident name))))
+
+      ((int-lit) (number->string (cadr expr)))
+      ((bool-lit) (if (cadr expr) "1'b1" "1'b0"))
+
+      ((add) (sv-binop-reg "+" (cadr expr) (caddr expr) var-names))
+      ((sub) (sv-binop-reg "-" (cadr expr) (caddr expr) var-names))
+      ((mul) (sv-binop-reg "*" (cadr expr) (caddr expr) var-names))
+      ((div) (sv-binop-reg "/" (cadr expr) (caddr expr) var-names))
+      ((mod) (sv-binop-reg "%" (cadr expr) (caddr expr) var-names))
+      ((and) (sv-binop-reg "&" (cadr expr) (caddr expr) var-names))
+      ((or)  (sv-binop-reg "|" (cadr expr) (caddr expr) var-names))
+      ((xor) (sv-binop-reg "^" (cadr expr) (caddr expr) var-names))
+      ((lshift) (sv-binop-reg "<<" (cadr expr) (caddr expr) var-names))
+      ((rshift) (sv-binop-reg ">>" (cadr expr) (caddr expr) var-names))
+      ((eq) (sv-binop-reg "==" (cadr expr) (caddr expr) var-names))
+      ((ne) (sv-binop-reg "!=" (cadr expr) (caddr expr) var-names))
+      ((lt) (sv-binop-reg "<"  (cadr expr) (caddr expr) var-names))
+      ((gt) (sv-binop-reg ">"  (cadr expr) (caddr expr) var-names))
+      ((le) (sv-binop-reg "<=" (cadr expr) (caddr expr) var-names))
+      ((ge) (sv-binop-reg ">=" (cadr expr) (caddr expr) var-names))
+
+      ((neg) (string-append "-" (emit-sv-expr-reg (cadr expr) var-names)))
+      ((not) (string-append "~" (emit-sv-expr-reg (cadr expr) var-names)))
+
+      ((field-access)
+       (string-append (emit-sv-expr-reg (cadr expr) var-names) "." (caddr expr)))
+      ((array-access)
+       (string-append (emit-sv-expr-reg (cadr expr) var-names)
+                      "[" (emit-sv-expr-reg (caddr expr) var-names) "]"))
+      ((bit-range)
+       (string-append (emit-sv-expr-reg (cadr expr) var-names)
+                      "[" (emit-sv-expr-reg (caddr expr) var-names)
+                      ":" (emit-sv-expr-reg (cadddr expr) var-names) "]"))
+
+      (else (emit-sv-expr expr)))))  ;; fallback
+
+  )
+
+(define (sv-binop-reg op a b var-names)
+  (string-append "(" (emit-sv-expr-reg a var-names)
+                 " " op " "
+                 (emit-sv-expr-reg b var-names) ")"))
+
+
+;; ===================================================================
+;; SystemVerilog module emitter
+;; ===================================================================
+
+(define (synth-process proc-sexp output-path)
+  ;; proc-sexp: (process "ModName" "TypeName" (ports ...) (chp ...))
+  (let* ((mod-name (cadr proc-sexp))
+         (ports-clause (cadddr proc-sexp))
+         (ports (cdr ports-clause))
+         (body-block (car (cddddr proc-sexp)))
+         ;; body-block is (chp stmt ...)
+         (chp-stmts (cdr body-block)))
+
+    ;; Unwrap: look for the *[...] loop body
+    (let* ((flat-stmts (flatten-seq chp-stmts))
+           (loop-body (find-loop-body flat-stmts))
+           (pre-loop (find-pre-loop flat-stmts))
+           (all-stmts (append pre-loop loop-body))
+           ;; Collect local variables
+           (vars (collect-vars all-stmts))
+           ;; Extract FSM states from the loop body
+           (states (extract-states loop-body "S0")))
+
+      ;; Generate the SV
+      (let ((sv (emit-sv-module mod-name ports vars states pre-loop)))
+        (call-with-output-file output-path
+          (lambda (p) (display sv p)))
+        (display (string-append "Wrote " output-path NL))))))
+
+;; cddddr helper
+(define (cddddr x) (cdr (cdddr x)))
+
+;; Flatten nested seq
+(define (flatten-seq stmts)
+  (let loop ((ss stmts) (acc '()))
+    (if (null? ss) (reverse acc)
+        (let ((s (car ss)))
+          (if (and (pair? s) (eq? (car s) 'seq))
+              (loop (append (cdr s) (cdr ss)) acc)
+              (loop (cdr ss) (cons s acc)))))))
+
+;; Find the *[...] loop body (list of stmts inside the loop)
+(define (find-loop-body stmts)
+  (let loop ((ss stmts))
+    (if (null? ss) stmts  ;; no explicit loop found — treat whole body as loop
+        (let ((s (car ss)))
+          (if (and (pair? s) (eq? (car s) 'loop))
+              (flatten-seq (cdr s))
+              (loop (cdr ss)))))))
+
+;; Find pre-loop statements (var-decl-init before the loop)
+(define (find-pre-loop stmts)
+  (let loop ((ss stmts) (acc '()))
+    (if (null? ss) (reverse acc)
+        (let ((s (car ss)))
+          (if (and (pair? s) (eq? (car s) 'loop))
+              (reverse acc)
+              (loop (cdr ss) (cons s acc)))))))
+
+
+;; ===================================================================
+;; SV module generation
+;; ===================================================================
+
+(define (emit-sv-module mod-name ports vars states pre-loop)
+  (let* ((state-names (map (lambda (s) (cadr s)) states))
+         (n-states (length state-names))
+         (state-bits (max 1 (ceiling-log2 (max 1 n-states))))
+         (var-names (map car vars)))
+
+    (string-append
+     ;; Header
+     "// Auto-generated by synth-rtl.scm from CAST-3 CHP" NL
+     "// Module: " mod-name NL
+     "`default_nettype none" NL
+     NL
+     "module " mod-name " (" NL
+     "  input  wire clk," NL
+     "  input  wire rst_n," NL
+     ;; Port declarations
+     (emit-sv-port-decls ports)
+     ");" NL
+     NL
+     ;; State enum
+     (emit-sv-state-enum state-names state-bits)
+     NL
+     ;; State registers
+     "state_t state_r, state_n;" NL
+     NL
+     ;; Local variable registers (foo_r) and next-values (foo_n)
+     (emit-sv-var-decls vars)
+     NL
+     ;; Combinational: next-state and output logic
+     "// --- Next-state and datapath logic ---" NL
+     "always_comb begin" NL
+     "  state_n = state_r;" NL
+     ;; Default: hold all variable next-values
+     (emit-sv-var-hold-defaults vars)
+     ;; Default: deassert all handshake outputs
+     (emit-sv-default-handshakes ports)
+     (emit-sv-state-logic states ports vars)
+     "end" NL
+     NL
+     ;; Sequential: state register and variable registers
+     "// --- Registers ---" NL
+     "always_ff @(posedge clk or negedge rst_n) begin" NL
+     "  if (!rst_n) begin" NL
+     "    state_r <= S0;" NL
+     ;; Reset variable registers
+     (emit-sv-var-resets vars)
+     "  end else begin" NL
+     "    state_r <= state_n;" NL
+     ;; Capture next-values into registers
+     (emit-sv-var-captures vars)
+     "  end" NL
+     "end" NL
+     NL
+     "endmodule" NL)))
+
+
+;; ===================================================================
+;; Port declarations
+;; ===================================================================
+
+(define (emit-sv-port-decls ports)
+  ;; Collect all port lines, then join with ",\n" (no trailing comma)
+  (let ((lines '()))
+    (for-each
+     (lambda (p)
+       (let* ((name (cadr p))
+              (dir (caddr p))
+              (ty (cadddr p))
+              (w (type-width ty))
+              (data-type (sv-type-for-width w))
+              (wire-type (sv-wire-type-for-width w))
+              (sn (sv-ident name)))
+         (case dir
+           ((-) (set! lines (append lines
+                  (list (string-append "  input  wire         " sn "_valid")
+                        (string-append "  input  wire " wire-type " " sn "_data")
+                        (string-append "  output logic        " sn "_ready")))))
+           ((+) (set! lines (append lines
+                  (list (string-append "  output logic        " sn "_valid")
+                        (string-append "  output " data-type " " sn "_data")
+                        (string-append "  input  wire         " sn "_ready"))))))))
+     ports)
+    (if (null? lines) ""
+        (let loop ((ls lines) (first? #t) (acc ""))
+          (if (null? ls) (string-append acc NL)
+              (loop (cdr ls) #f
+                    (string-append acc
+                                   (if first? "" (string-append "," NL))
+                                   (car ls))))))))
+
+;; For input wire declarations (no 'logic' keyword)
+(define (sv-wire-type-for-width w)
+  (if (<= w 1)
+      "        "  ;; 8 spaces padding for alignment
+      (let ((s (string-append "[" (number->string (- w 1)) ":0]")))
+        (let ((len (string-length s)))
+          (if (>= len 8) s
+              (string-append s (make-string (- 8 len) #\space)))))))
+
+
+;; ===================================================================
+;; State enum
+;; ===================================================================
+
+(define (emit-sv-state-enum state-names state-bits)
+  (if (null? state-names) ""
+      (string-append
+       "// States" NL
+       "typedef enum " (sv-type-for-width state-bits) " {" NL
+       (let loop ((names state-names) (i 0) (acc ""))
+         (if (null? names) acc
+             (loop (cdr names) (+ i 1)
+                   (string-append acc
+                    "  " (car names)
+                    (if (null? (cdr names)) "" ",") NL))))
+       "} state_t;" NL
+       NL)))
+
+(define (state-literal name state-names state-bits)
+  name)  ;; Just use the enum name
+
+
+;; ===================================================================
+;; Variable declarations
+;; ===================================================================
+
+(define (emit-sv-var-decls vars)
+  (if (null? vars) ""
+      (string-append
+       "// Local variable registers and next-values" NL
+       (apply string-append
+              (map (lambda (v)
+                     (let* ((name (car v))
+                            (ty (cadr v))
+                            (w (type-width ty))
+                            (tstr (sv-type-for-width w))
+                            (sn (sv-ident name)))
+                       (string-append tstr " " sn "_r, " sn "_n;" NL)))
+                   vars)))))
+
+(define (emit-sv-var-hold-defaults vars)
+  ;; Default: next = current (hold)
+  (apply string-append
+         (map (lambda (v)
+                (let ((sn (sv-ident (car v))))
+                  (string-append "  " sn "_n = " sn "_r;" NL)))
+              vars)))
+
+(define (emit-sv-var-resets vars)
+  (apply string-append
+         (map (lambda (v)
+                (let* ((name (car v))
+                       (init (caddr v))
+                       (val (if init (emit-sv-expr init) "'0")))
+                  (string-append "    " (sv-ident name) "_r <= " val ";" NL)))
+              vars)))
+
+(define (emit-sv-var-captures vars)
+  (apply string-append
+         (map (lambda (v)
+                (let ((sn (sv-ident (car v))))
+                  (string-append "    " sn "_r <= " sn "_n;" NL)))
+              vars)))
+
+
+;; ===================================================================
+;; Default handshake outputs
+;; ===================================================================
+
+(define (emit-sv-default-handshakes ports)
+  (apply string-append
+         (map (lambda (p)
+                (let ((name (sv-ident (cadr p)))
+                      (dir (caddr p)))
+                  (case dir
+                    ((-) (string-append "  " name "_ready = 1'b0;" NL))
+                    ((+) (string-append "  " name "_valid = 1'b0;" NL
+                                        "  " name "_data = '0;" NL))
+                    (else ""))))
+              ports)))
+
+
+;; ===================================================================
+;; State-machine logic (combinational)
+;; ===================================================================
+
+(define (emit-sv-state-logic states ports vars)
+  (let ((var-names (map car vars)))
+    (string-append
+     "  case (state_r)" NL
+     (apply string-append
+            (map (lambda (s)
+                   (emit-sv-one-state s ports var-names))
+                 states))
+     "    default: ;" NL
+     "  endcase" NL)))
+
+(define (emit-sv-one-state state-rec ports var-names)
+  (let* ((name (cadr state-rec))
+         (actions (caddr state-rec))
+         (comm (cadddr state-rec))
+         (next (car (cddddr state-rec))))
+
+    (string-append
+     "    " name ": begin" NL
+     ;; Emit pre-comm assignments (write to _n, read from _r)
+     (apply string-append
+            (map (lambda (a)
+                   (let ((lhs (expr->name (cadr a)))
+                         (rhs (caddr a)))
+                     (string-append "      " (sv-ident lhs) "_n"
+                                    " = " (emit-sv-expr-reg rhs var-names) ";" NL)))
+                 actions))
+     ;; Emit communication + transition
+     (cond
+      ;; No communication — compute-only state, advance immediately
+      ((not comm)
+       (string-append "      state_n = " next ";" NL))
+
+      ;; recv: assert ready, wait for valid, latch data into _n
+      ((eq? (car comm) 'recv)
+       (let ((port (sv-ident (cadr comm)))
+             (var (sv-ident (caddr comm))))
+         (string-append
+          "      " port "_ready = 1'b1;" NL
+          "      if (" port "_valid) begin" NL
+          "        " var "_n = " port "_data;" NL
+          "        state_n = " next ";" NL
+          "      end" NL)))
+
+      ;; send: assert valid + data (read from _r), wait for ready
+      ((eq? (car comm) 'send)
+       (let ((port (sv-ident (cadr comm)))
+             (val-expr (caddr comm)))
+         (string-append
+          "      " port "_valid = 1'b1;" NL
+          "      " port "_data = " (emit-sv-expr-reg val-expr var-names) ";" NL
+          "      if (" port "_ready) begin" NL
+          "        state_n = " next ";" NL
+          "      end" NL)))
+
+      ;; sel: conditional branches
+      ((eq? (car comm) 'sel)
+       (let ((arms (cadr comm)))
+         (emit-sv-sel-arms arms next var-names)))
+
+      (else
+       (string-append "      // unknown comm" NL)))
+
+     "    end" NL)))
+
+;; Emit selection arms as if/else-if chain
+(define (emit-sv-sel-arms arms next var-names)
+  (let loop ((gs arms) (first? #t) (acc ""))
+    (if (null? gs)
+        ;; After all arms: add else for guard exhaustiveness safety
+        (string-append acc
+         "      else begin" NL
+         "        // synthesis: non-exhaustive guard fallback" NL
+         "        state_n = " next ";" NL
+         "      end" NL)
+        (let* ((arm (car gs))
+               (cond-expr (cadr arm))
+               (actions (caddr arm))
+               (kw (if first? "if" "else if")))
+          (loop (cdr gs) #f
+                (string-append acc
+                 "      " kw " (" (emit-sv-expr-reg cond-expr var-names) ") begin" NL
+                 (apply string-append
+                        (map (lambda (a)
+                               (string-append "        "
+                                              (sv-ident (expr->name (cadr a))) "_n"
+                                              " = " (emit-sv-expr-reg (caddr a) var-names)
+                                              ";" NL))
+                             actions))
+                 "        state_n = " next ";" NL
+                 "      end" NL))))))
+
+
+;; ===================================================================
+;; Variable register updates (inside always_ff)
+;; ===================================================================
+;;
+;; In the registered block, we capture the combinational next-values.
+;; For simplicity, we update all variables unconditionally from the
+;; combinational block (which computes new values only in active states).
+;; This works because the combinational block defaults to holding values.
+
+;; (emit-sv-var-updates removed — replaced by _r/_n pattern)
+
+
+;; ===================================================================
+;; Top-level driver
+;; ===================================================================
+
+;; (synth-from-elaborated elab-sexp output-dir)
+;; Takes (flat-design (process ...)) and synthesizes each leaf process.
+(define (synth-from-elaborated elab-sexp output-dir)
+  (if (not (and (pair? elab-sexp) (eq? (car elab-sexp) 'flat-design)))
+      (error "synth-from-elaborated: expected flat-design"))
+  (for-each
+   (lambda (proc)
+     (if (and (pair? proc) (eq? (car proc) 'process))
+         (let* ((mod-name (cadr proc))
+                (blocks (cddddr proc))
+                (has-chp (and (pair? blocks)
+                              (pair? (car blocks))
+                              (eq? (car (car blocks)) 'chp))))
+           (if has-chp
+               (let ((out-path (string-append output-dir "/" mod-name ".sv")))
+                 (synth-process proc out-path))))))
+   (cdr elab-sexp)))
+
+;; Convenience: elaborate + synthesize from a parsed sexp file
+(define (synth-file sexp-path output-dir)
+  (let* ((sexp (call-with-input-file sexp-path (lambda (p) (read p))))
+         (elab (elaborate sexp)))
+    (synth-from-elaborated elab output-dir)))
