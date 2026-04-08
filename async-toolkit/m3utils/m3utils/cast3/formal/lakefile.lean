@@ -11,4 +11,5 @@ lean_lib Cast3 where
   roots := #[`Cast3.Basic, `Cast3.Syntax]
 
 lean_lib Cast3Examples where
-  roots := #[`Cast3.Examples.Buffer]
+  roots := #[`Cast3.Examples.Buffer, `Cast3.Examples.Counter,
+             `Cast3.Examples.Pipeline, `Cast3.Examples.FpConverter]
