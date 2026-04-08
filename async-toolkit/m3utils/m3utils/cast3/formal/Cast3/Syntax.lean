@@ -206,7 +206,7 @@ inductive Decl : Type where
   | constDef       (name : VarId) (val : Expr)
   -- Functions
   | funcDef        (name : VarId) (formals : List FormalParam)
-                   (ret : TypeExpr) (body : Expr)
+                   (ret : TypeExpr) (body : Stmt)
   | funcExternal   (name : VarId) (formals : List FormalParam)
                    (ret : TypeExpr)
   -- Contracts
