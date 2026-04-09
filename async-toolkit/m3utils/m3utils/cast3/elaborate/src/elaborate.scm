@@ -868,7 +868,8 @@
                          (cons `(instance ,inst-name
                                          ,resolved-proc-type
                                          (actuals ,@resolved-actuals)
-                                         (bindings ,@resolved-bindings))
+                                         (bindings ,@resolved-bindings)
+                                         (source-type ,proc-type-expr))
                                acc))))
 
                 ((elab-loop)
