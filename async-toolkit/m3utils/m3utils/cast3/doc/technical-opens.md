@@ -11,22 +11,29 @@ Updated 2026-04-08 after Phase 2B validation run.
 
 ## Blocking now
 
-### 1. Multi-file import resolution — PARTIAL
+### 1. Multi-file import resolution — CLOSED
 
-Agent B implemented `elaborate-directory` which elaborates all
-`.cast3` files in a directory together, resolving cross-file
-imports within that directory.
+Two mechanisms now work for cross-file imports:
 
-Evidence: `elaborate/src/test-multi-file.sh` exercises directory
-elaboration.
+1. **elaborate-directory**: Agent B's mechanism — parses all `.cast3`
+   files in a directory, merges, and elaborates as one unit.
+   Tested by `elaborate/src/test-designs.sh` (16/16 pass).
 
-Remaining gaps:
-- Single-file `cast3c file.cast3 --elaborate` still fails for
-  files with cross-file imports (the 12 design-file elaboration
-  failures in run-tests.sh are all multi-file designs)
-- Search-path / package-list mechanism not yet implemented
+2. **Single-file with search path**: Agent C added `--search-path`
+   (`-I`) flag and `CAST3_PATH` env var to `cast3c`.  The
+   elaborator automatically searches the input file's directory
+   for imported interfaces (e.g., `import SHA256Types` finds
+   `sha256_types.cast3` in the same directory).
 
-Agent: B (elaborator)
+Evidence:
+- All 12 design files in `designs/` elaborate via `cast3c --elaborate`
+  (previously 12 failures, now 0)
+- `run-tests.sh` reports 65 elaboration passes, 1 fail (unrelated
+  type error in `assume_guarantee`), 0 import failures
+- `test-designs.sh` reports 16/16 pass (4 directory + 12 individual)
+- `CAST3_PATH=designs/sha256 cast3c sha256_top.cast3 -e` works
+
+Agent: B (elaborate-directory) + C (search-path)
 
 ### 2. Elaborator type checking — PARTIAL (24/27)
 

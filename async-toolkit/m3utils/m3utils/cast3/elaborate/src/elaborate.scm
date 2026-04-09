@@ -2701,7 +2701,10 @@
   (set! *elab-parsed-files* '())
   (set! *elab-loading-files* '())
   (set! *elab-errors* '())
-  (elab-set-search-path! (list dir "."))
+  ;; Prepend dir to existing search path (preserves CAST3_PATH dirs set by caller)
+  (let ((existing (filter (lambda (d) (not (string=? d dir))) *elab-search-path*)))
+    (elab-set-search-path! (cons dir (if (member "." existing) existing
+                                         (append existing (list "."))))))
 
   (let* ((sexps (parse-directory dir))
          (merged (merge-cast3-sexps sexps))
