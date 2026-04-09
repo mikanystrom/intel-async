@@ -103,4 +103,27 @@ structure FSMStep where
     (next state, outputs) -/
 def RTLBehavior := RegState → InputSignals → FSMStep
 
+/-! ## Hierarchical composition -/
+
+/-- A subcell instance in a hierarchical module -/
+structure SubcellInstance where
+  instanceName : String     -- instance name (e.g., "s0")
+  moduleName   : String     -- type of module (e.g., "Stage")
+  portBindings : List (String × String)  -- (subcell_port, wire_name)
+  deriving Repr, BEq, Inhabited
+
+/-- An internal wire connecting subcells -/
+structure InternalWire where
+  name      : String
+  dataWidth : Nat
+  deriving Repr, BEq, Inhabited
+
+/-- A hierarchical module composed of subcell instances -/
+structure HierarchicalModule where
+  name       : String
+  ports      : List ElasticPort        -- external elastic ports
+  wires      : List InternalWire       -- internal channel wires
+  subcells   : List SubcellInstance     -- module instantiations
+  deriving Repr, Inhabited
+
 end Cast3.RTL
