@@ -44,6 +44,17 @@
 
 (define (emit-expr sexp)
   (cond
+    ;; Raw numbers (from elaborated/resolved types)
+    ((number? sexp)
+     (if (< sexp 0)
+         (string-append "Expr.intLit (" (number->string sexp) ")")
+         (string-append "Expr.intLit " (number->string sexp))))
+    ;; Raw booleans
+    ((boolean? sexp)
+     (string-append "Expr.boolLit " (if sexp "true" "false")))
+    ;; Raw strings
+    ((string? sexp)
+     (string-append "Expr.stringLit " (lean-string sexp)))
     ;; Atoms
     ((and (pair? sexp) (eq? (car sexp) 'ident))
      (string-append "Expr.ident " (lean-string (cadr sexp))))
@@ -874,3 +885,304 @@
     (display "    [(Decl.typeOpaque \"Buffer\" ...)])") (newline)
     (display "  , ...") (newline)
     (display "  ]") (newline)))
+
+
+;; ============================================================
+;; Per-subcell decomposition: extract one Lean file per subcell
+;; + a wiring topology file
+;; ============================================================
+;;
+;; For designs with subcells, instead of one monolithic Lean file,
+;; emit:
+;;   Generated/<Design>_<Subcell>_CHP.lean  — CHP body per subcell
+;;   Generated/<Design>_Wiring.lean         — channel topology
+;;
+;; Main entry point:
+;;   (extract-decomposed elab-sexp design-name output-dir)
+;;
+;; elab-sexp: the flat-design from (elaborate ...)
+;; design-name: e.g., "Pipeline"
+;; output-dir: e.g., "cast3/formal/Cast3/Generated"
+
+(define (extract-decomposed elab-sexp file-sexp design-name output-dir)
+  (if (not (and (pair? elab-sexp) (eq? (car elab-sexp) 'flat-design)))
+      (error "extract-decomposed: expected flat-design"))
+
+  ;; Find the top-level process (the one with subcells)
+  (let* ((procs (cdr elab-sexp))
+         (top-proc (find-proc-with-subcells procs))
+         (leaf-procs (filter-leaf-procs procs)))
+
+    (if (not top-proc)
+        ;; No subcells — fall back to monolithic extraction
+        (begin
+          (display (string-append "extract-decomposed: " design-name
+                                  " has no subcells, using monolithic extraction" NL))
+          (extract-to-lean file-sexp
+                           (string-append output-dir "/" design-name "_CHP.lean")))
+
+        ;; Has subcells — decompose
+        (let* ((subcells-block (find-block 'subcells (cddddr top-proc)))
+               (items (if subcells-block (cdr subcells-block) '()))
+               (channels (filter-by-tag 'chan-decl items))
+               (instances (filter-by-tag 'instance items))
+               (top-ports (cdr (cadddr top-proc))))
+
+          ;; 1. Extract each leaf process that has a CHP body
+          (for-each
+           (lambda (proc)
+             (let* ((mod-name (cadr proc))
+                    (out-path (string-append output-dir "/"
+                                             design-name "_" mod-name "_CHP.lean"))
+                    (lean-name (string-append design-name "_" mod-name "_CHP"))
+                    (chp-block (find-block 'chp (cddddr proc)))
+                    (ports-clause (cadddr proc)))
+               (if chp-block
+                   (emit-subcell-chp-file lean-name mod-name
+                                          ports-clause chp-block out-path))))
+           leaf-procs)
+
+          ;; 2. Also extract CHP bodies found in the file-sexp for subcell modules
+          ;; (modules that appear in the parse tree but not in the flat-design
+          ;;  because they're generic)
+          (if (and (pair? file-sexp) (eq? (car file-sexp) 'cast3-file))
+              (for-each
+               (lambda (inst)
+                 (let* ((inst-name (cadr inst))
+                        (mod-name (get-source-module-name inst))
+                        (out-path (string-append output-dir "/"
+                                                 design-name "_" inst-name "_CHP.lean"))
+                        (lean-name (string-append design-name "_" inst-name "_CHP"))
+                        ;; Find the module in the parse tree
+                        (mod-sexp (find-module-in-file mod-name file-sexp))
+                        ;; Get the process body from reveal
+                        (reveal (if mod-sexp (find-reveal mod-sexp) #f))
+                        (chp-stmts (if reveal (find-chp-in-reveal reveal) #f))
+                        ;; Get port info from the instance's process type
+                        (proc-type (caddr inst))
+                        (inst-ports (if (and (pair? proc-type)
+                                             (eq? (car proc-type) 'process-type))
+                                        (cdr proc-type) '())))
+                   (if chp-stmts
+                       (emit-subcell-chp-file lean-name inst-name
+                                              `(ports ,@inst-ports)
+                                              `(chp ,@chp-stmts)
+                                              out-path))))
+               instances))
+
+          ;; 3. Emit wiring topology
+          (let ((wiring-path (string-append output-dir "/"
+                                            design-name "_Wiring.lean")))
+            (emit-wiring-file design-name top-ports channels instances wiring-path))))))
+
+
+;; Find the first process with a subcells block
+(define (find-proc-with-subcells procs)
+  (cond
+   ((null? procs) #f)
+   ((and (pair? (car procs))
+         (eq? (car (car procs)) 'process)
+         (find-block 'subcells (cddddr (car procs))))
+    (car procs))
+   (else (find-proc-with-subcells (cdr procs)))))
+
+;; Find processes with CHP but no subcells (leaf processes)
+(define (filter-leaf-procs procs)
+  (filter (lambda (p)
+            (and (pair? p) (eq? (car p) 'process)
+                 (find-block 'chp (cddddr p))
+                 (not (find-block 'subcells (cddddr p)))))
+          procs))
+
+;; Find a block by tag in a list of blocks
+(define (find-block tag blocks)
+  (cond
+   ((null? blocks) #f)
+   ((and (pair? (car blocks)) (eq? (car (car blocks)) tag))
+    (car blocks))
+   (else (find-block tag (cdr blocks)))))
+
+;; Filter items by tag
+(define (filter-by-tag tag items)
+  (filter (lambda (x) (and (pair? x) (eq? (car x) tag))) items))
+
+;; Get module name from instance's source-type
+(define (get-source-module-name inst)
+  (let loop ((xs (cdr inst)))
+    (cond ((null? xs) (cadr inst))  ;; fallback: instance name
+          ((and (pair? (car xs))
+                (eq? (car (car xs)) 'source-type))
+           (let ((src (cadr (car xs))))
+             (if (and (pair? src) (eq? (car src) 'qualified-type))
+                 (cadr src)  ;; interface name
+                 (cadr inst))))
+          (else (loop (cdr xs))))))
+
+;; Find a module by name in a cast3-file S-expression
+(define (find-module-in-file mod-name file-sexp)
+  (let loop ((decls (cdr file-sexp)))
+    (cond
+     ((null? decls) #f)
+     ((and (pair? (car decls))
+           (memq (car (car decls)) '(module generic-module))
+           (equal? (cadr (car decls)) mod-name))
+      (car decls))
+     (else (loop (cdr decls))))))
+
+;; Find a reveal in a module declaration
+(define (find-reveal mod-sexp)
+  (let loop ((items (cddr mod-sexp)))
+    (cond
+     ((null? items) #f)
+     ((and (pair? (car items)) (eq? (car (car items)) 'reveal))
+      (car items))
+     (else (loop (cdr items))))))
+
+;; Find CHP statements in a reveal body
+(define (find-chp-in-reveal reveal)
+  ;; reveal: (reveal "T" (process (chp stmts...)))
+  (let ((body (caddr reveal)))
+    (if (and (pair? body) (eq? (car body) 'process))
+        (let loop ((blocks (cdr body)))
+          (cond
+           ((null? blocks) #f)
+           ((and (pair? (car blocks)) (eq? (car (car blocks)) 'chp))
+            (cdr (car blocks)))  ;; return the stmt list
+           (else (loop (cdr blocks)))))
+        #f)))
+
+
+;; ============================================================
+;; Emit a per-subcell CHP Lean file
+;; ============================================================
+
+(define (emit-subcell-chp-file lean-name subcell-name ports-clause chp-block out-path)
+  (let* ((ports (if (and (pair? ports-clause) (eq? (car ports-clause) 'ports))
+                    (cdr ports-clause) '()))
+         (stmts (cdr chp-block))
+         ;; Emit ports as Lean list of PortDecl
+         (ports-lean (emit-lean-list ports emit-port-decl-parens))
+         ;; Emit CHP statements as Lean list of Stmt
+         (stmts-lean (emit-lean-list stmts emit-stmt-parens))
+         (content
+          (string-append
+           "-- Auto-generated by extract-lean.scm (decomposed)" NL
+           "-- Subcell: " subcell-name NL
+           "-- Do not edit." NL
+           "import Cast3.Syntax" NL
+           NL
+           "open Cast3" NL
+           NL
+           "namespace " lean-name NL
+           NL
+           "/-- Ports of subcell " subcell-name " -/" NL
+           "def ports : List PortDecl :=" NL
+           "  " ports-lean NL
+           NL
+           "/-- CHP body of subcell " subcell-name " -/" NL
+           "def chp : List Stmt :=" NL
+           "  " stmts-lean NL
+           NL
+           "end " lean-name NL)))
+    (call-with-output-file out-path
+      (lambda (port) (display content port)))
+    (display (string-append "Wrote " out-path NL))))
+
+
+;; ============================================================
+;; Emit the wiring topology Lean file
+;; ============================================================
+
+(define (emit-wiring-file design-name top-ports channels instances out-path)
+  (let* ((lean-name (string-append design-name "_Wiring"))
+         ;; Build channel declarations
+         (chan-decls
+          (apply string-append
+                 (map (lambda (ch)
+                        (let ((name (cadr ch))
+                              (ty (caddr ch)))
+                          (string-append
+                           "    { name := " (lean-string name)
+                           ", ty := " (emit-type-expr-parens ty) " }," NL)))
+                      channels)))
+         ;; Build connection list from instances
+         (connections
+          (apply string-append
+                 (apply append
+                        (map (lambda (inst)
+                               (emit-instance-connections inst))
+                             instances))))
+         ;; Build top-level port list
+         (top-port-lean
+          (apply string-append
+                 (map (lambda (p)
+                        (if (and (pair? p) (eq? (car p) 'port))
+                            (string-append
+                             "    " (emit-port-decl-parens p) "," NL)
+                            ""))
+                      top-ports)))
+         ;; Assemble the file
+         (content
+          (string-append
+           "-- Auto-generated by extract-lean.scm (decomposed)" NL
+           "-- Wiring topology for " design-name NL
+           "-- Do not edit." NL
+           "import Cast3.Syntax" NL
+           NL
+           "open Cast3" NL
+           NL
+           "namespace " lean-name NL
+           NL
+           "/-- Channel declaration: name + type -/" NL
+           "structure ChannelDecl where" NL
+           "  name : String" NL
+           "  ty   : TypeExpr" NL
+           "  deriving Repr" NL
+           NL
+           "/-- Connection: subcell instance × port name × channel/port name -/" NL
+           "structure Connection where" NL
+           "  subcell  : String" NL
+           "  port     : String" NL
+           "  channel  : String" NL
+           "  deriving Repr" NL
+           NL
+           "/-- Top-level ports of " design-name " -/" NL
+           "def topPorts : List PortDecl :=" NL
+           "  [" NL top-port-lean "  ]" NL
+           NL
+           "/-- Internal channels -/" NL
+           "def channels : List ChannelDecl :=" NL
+           "  [" NL chan-decls "  ]" NL
+           NL
+           "/-- Wiring: which subcell port connects to which channel -/" NL
+           "def connections : List Connection :=" NL
+           "  [" NL connections "  ]" NL
+           NL
+           "end " lean-name NL)))
+    (call-with-output-file out-path
+      (lambda (port) (display content port)))
+    (display (string-append "Wrote " out-path NL))))
+
+;; Emit connections for one instance: zip ports with bindings
+(define (emit-instance-connections inst)
+  (let* ((inst-name (cadr inst))
+         (proc-type (caddr inst))
+         (bindings-clause (car (cddddr inst)))
+         (bindings (cdr bindings-clause))
+         (ports (if (and (pair? proc-type) (eq? (car proc-type) 'process-type))
+                    (cdr proc-type) '())))
+    (let loop ((ps ports) (bs bindings) (acc '()))
+      (if (or (null? ps) (null? bs))
+          (reverse acc)
+          (let* ((port (car ps))
+                 (binding (car bs))
+                 (port-name (if (and (pair? port) (eq? (car port) 'port))
+                                (cadr port) "?"))
+                 (bind-name (if (and (pair? binding) (eq? (car binding) 'ident))
+                                (cadr binding) "?")))
+            (loop (cdr ps) (cdr bs)
+                  (cons (string-append
+                         "    { subcell := " (lean-string inst-name)
+                         ", port := " (lean-string port-name)
+                         ", channel := " (lean-string bind-name) " }," NL)
+                        acc)))))))
