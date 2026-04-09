@@ -144,10 +144,10 @@ for f in $CAST3_FILES; do
         if "$CAST3FE" "$f" > "$TMPDIR/$base.sexp" 2>"$TMPDIR/$base.err"; then
             # Parsed OK — check if it's an elaboration-time error (OK for parser)
             pass "$base (error test: parses, semantic error deferred)"
-            PARSE_RESULTS="$PARSE_RESULTS $base:deferred"
+            PARSE_RESULTS="$PARSE_RESULTS $f|$base:deferred"
         else
             pass "$base (error test: rejected at parse time)"
-            PARSE_RESULTS="$PARSE_RESULTS $base:rejected"
+            PARSE_RESULTS="$PARSE_RESULTS $f|$base:rejected"
         fi
         continue
     fi
@@ -156,11 +156,11 @@ for f in $CAST3_FILES; do
     if [ ! -f "$expected" ]; then
         if "$CAST3FE" "$f" > "$TMPDIR/$base.sexp" 2>"$TMPDIR/$base.err"; then
             pass "$base (parse-only, no expected file)"
-            PARSE_RESULTS="$PARSE_RESULTS $base:pass"
+            PARSE_RESULTS="$PARSE_RESULTS $f|$base:pass"
         else
             fail "$base (parse error, no expected file)"
             [ "$VERBOSE" = 1 ] && cat "$TMPDIR/$base.err"
-            PARSE_RESULTS="$PARSE_RESULTS $base:fail"
+            PARSE_RESULTS="$PARSE_RESULTS $f|$base:fail"
         fi
         continue
     fi
@@ -170,12 +170,12 @@ for f in $CAST3_FILES; do
         case "$base" in
             NEVER_MATCHES_PLACEHOLDER)
                 xfail "$base (known parser gap)"
-                PARSE_RESULTS="$PARSE_RESULTS $base:xfail"
+                PARSE_RESULTS="$PARSE_RESULTS $f|$base:xfail"
                 ;;
             *)
                 fail "$base (parse error)"
                 [ "$VERBOSE" = 1 ] && cat "$TMPDIR/$base.err"
-                PARSE_RESULTS="$PARSE_RESULTS $base:fail"
+                PARSE_RESULTS="$PARSE_RESULTS $f|$base:fail"
                 ;;
         esac
         continue
@@ -183,17 +183,17 @@ for f in $CAST3_FILES; do
 
     if diff -q "$TMPDIR/$base.sexp" "$expected" > /dev/null 2>&1; then
         pass "$base"
-        PARSE_RESULTS="$PARSE_RESULTS $base:pass"
+        PARSE_RESULTS="$PARSE_RESULTS $f|$base:pass"
     else
         # Check if this is a known regression test (parser gap)
         case "$base" in
             NEVER_MATCHES_PLACEHOLDER)
                 xfail "$base (known parser gap)"
-                PARSE_RESULTS="$PARSE_RESULTS $base:xfail"
+                PARSE_RESULTS="$PARSE_RESULTS $f|$base:xfail"
                 ;;
             *)
                 fail "$base (S-expr mismatch)"
-                PARSE_RESULTS="$PARSE_RESULTS $base:fail"
+                PARSE_RESULTS="$PARSE_RESULTS $f|$base:fail"
                 if [ "$VERBOSE" = 1 ]; then
                     diff "$TMPDIR/$base.sexp" "$expected" | head -20
                 fi
@@ -226,15 +226,16 @@ if [ ! -x "$CAST3C" ]; then
     ELAB_SKIP=$TOTAL
 else
     for entry in $PARSE_RESULTS; do
-        base="${entry%%:*}"
+        path_base="${entry%%:*}"
         status="${entry##*:}"
+        f="${path_base%%|*}"
+        base="${path_base##*|}"
 
         if [ "$status" != "pass" ]; then
             ELAB_SKIP=$((ELAB_SKIP+1))
             continue
         fi
 
-        f="$TESTS_DIR/$base.cast3"
         if "$CAST3C" "$f" --elaborate > "$TMPDIR/$base.elab" 2>"$TMPDIR/$base.elab.err"; then
             ELAB_PASS=$((ELAB_PASS+1))
             printf "  %-10s %s\n" "PASS" "$base"
@@ -264,15 +265,16 @@ if [ ! -x "$CAST3C" ]; then
     LEAN_SKIP=$TOTAL
 else
     for entry in $PARSE_RESULTS; do
-        base="${entry%%:*}"
+        path_base="${entry%%:*}"
         status="${entry##*:}"
+        f="${path_base%%|*}"
+        base="${path_base##*|}"
 
         if [ "$status" != "pass" ]; then
             LEAN_SKIP=$((LEAN_SKIP+1))
             continue
         fi
 
-        f="$TESTS_DIR/$base.cast3"
         if "$CAST3C" "$f" --emit-lean --lean-dir "$TMPDIR" > /dev/null 2>"$TMPDIR/$base.lean.err"; then
             if [ -f "$TMPDIR/$base.lean" ]; then
                 LEAN_PASS=$((LEAN_PASS+1))
@@ -307,15 +309,16 @@ if [ ! -x "$CAST3C" ]; then
     SV_SKIP=$TOTAL
 else
     for entry in $PARSE_RESULTS; do
-        base="${entry%%:*}"
+        path_base="${entry%%:*}"
         status="${entry##*:}"
+        f="${path_base%%|*}"
+        base="${path_base##*|}"
 
         if [ "$status" != "pass" ]; then
             SV_SKIP=$((SV_SKIP+1))
             continue
         fi
 
-        f="$TESTS_DIR/$base.cast3"
         if "$CAST3C" "$f" --emit-sv > "$TMPDIR/$base.sv" 2>"$TMPDIR/$base.sv.err"; then
             SV_PASS=$((SV_PASS+1))
             printf "  %-10s %s\n" "PASS" "$base"

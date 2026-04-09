@@ -167,6 +167,16 @@ SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/env.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/generics.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elaborate.scm\") "
 
+# Set up multi-file import resolution:
+# - Search path = directory containing the input file
+# - Parser command = cast3fe binary
+INPUT_DIR="$(cd "$(dirname "$INPUT")" && pwd)"
+SCHEME_EXPR="${SCHEME_EXPR}(elab-set-parser! \"${CAST3FE}\") "
+SCHEME_EXPR="${SCHEME_EXPR}(elab-set-search-path! (list \"${INPUT_DIR}\" \".\")) "
+SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-parsed-files* (quote ())) "
+SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-loading-files* (quote ())) "
+SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-errors* (quote ())) "
+
 # Default: just elaborate and print
 SCHEME_BODY="(elaborate-file \"${SEXP_FILE}\")"
 
