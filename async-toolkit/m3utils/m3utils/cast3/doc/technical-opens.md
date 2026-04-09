@@ -69,13 +69,26 @@ GCD.sv contains conditional logic (if/else chains for a > b vs
 b > a).  SHA256_Compress.sv is synthesized.  Both present in
 tests/synth/ (validation-report §4).
 
-### 5. Array types in elaboration and synthesis — OPEN
+### 5. Array types in elaboration and synthesis — CLOSED
 
-SHA-256 uses `array [0..63] of bits[32]`.  Not verified whether
-the elaborator and synthesizer handle this end-to-end.  Blocked
-by open #1 (multi-file import).
+Verified end-to-end with `tests/array_full.cast3`:
+- **Parse**: `array-type`, `array-access`, `anon-array` all emit
+  correct S-expressions.
+- **Elaborate**: named array types resolve to concrete
+  `(array-type 0 3 (bits-type 32))`, constants in bounds fold,
+  `array-access` passes through unchanged.
+- **Synthesize**: `synth-rtl.scm` computes array width
+  (`(hi-lo+1)*elem-width`), flattens to SV bit-vectors, and emits
+  `[idx]` indexing.  Generated `tests/synth/ArrayFull.sv`.
 
-Agent: B
+SHA-256's `array [0..63] of bits[32]` is still blocked by open #1
+(multi-file import for the SHA-256 design files), but the array
+type machinery itself works.
+
+Evidence: `tests/array_full.cast3` + `.expected.sexp` +
+`tests/synth/ArrayFull.sv`.
+
+Agent: A (parser), B (elaborator)
 
 ### 6. CHP elab loops in parser — CLOSED
 

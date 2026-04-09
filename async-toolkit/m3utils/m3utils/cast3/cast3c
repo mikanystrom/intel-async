@@ -268,9 +268,12 @@ if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_CDB_JSON" = 1 ] || [ "$DO_S
         SCHEME_BODY="${SCHEME_BODY}(cdb-emit-json-file *flat* \"${INPUT}\" \"${CDB_OUT}\") "
     fi
 
-    # SystemVerilog emission (placeholder)
+    # SystemVerilog emission
     if [ "$DO_SV" = 1 ]; then
-        SCHEME_BODY="${SCHEME_BODY}(display \"-- SystemVerilog emission not yet implemented\") (newline) "
+        SV_DIR="$(dirname "$INPUT")/synth"
+        mkdir -p "$SV_DIR"
+        SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/synth-rtl.scm\") "
+        SCHEME_BODY="${SCHEME_BODY}(synth-from-elaborated *flat* \"${SV_DIR}\") "
     fi
 fi
 
