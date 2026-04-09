@@ -99,6 +99,25 @@ but not discharged.
 
 Agent: D (proofs)
 
+### 8a. SHA-256 universal proof — OPEN (assessed 2026-04-08)
+
+SHA256Refinement.lean has 0 sorry but all proofs use `native_decide`
+on concrete inputs (abcBlock, zeroBk).  This is T1+ (kernel-checked
+concrete), NOT true T3 (universally quantified).
+
+The universal theorem `∀ st blk, blk.size = 16 → rtlCompress st blk =
+compress st blk` is mathematically straightforward (induction on the
+64-round loop with a shift-register invariant) but requires significant
+Lean 4 engineering: Fin-indexed arrays, recursive reformulation of
+loops, and array-index reasoning.
+
+SHA256Universal.lean contains the proof skeleton (4 sorry markers)
+and additional T1+ test vectors (all-ones, counting, alt-state).
+
+Full assessment: `doc/sha256-universal-proof-assessment.md`.
+
+Agent: D (proofs)
+
 ### 9. PRS block pass-through — CLOSED
 
 Parser handles PRS blocks as opaque brace-matched strings.
