@@ -1447,7 +1447,7 @@ non-terminals in \nonterminal{italic}.
 
 \begin{grammar}
 <type\_decl> ::= `type' <ident> `=' <type\_expr> `;'
-\alt `type' <ident> `<' `:' <type\_expr> `;'
+\alt `type' <ident> `$<$:' <type\_expr> `;'
 
 <const\_decl> ::= `const' <ident> `=' <expr> `;'
 
@@ -1475,7 +1475,7 @@ non-terminals in \nonterminal{italic}.
 
 \begin{grammar}
 <reveal\_stmt> ::= `reveal' <ident> `=' <type\_expr> `;'
-\alt `reveal' <ident> `<' `:' <type\_expr> `;'
+\alt `reveal' <ident> `<:' <type\_expr> [ <port\_map> ] `;'
 \alt `reveal' <ident> `=' `process' <process\_body> `end' `;'
 \end{grammar}
 
@@ -1507,7 +1507,7 @@ non-terminals in \nonterminal{italic}.
 
 <formal> ::= <ident\_list> `:' <direction> <type\_expr>
 
-<direction> ::= `-' | `+' | \epsilon
+<direction> ::= `-' | `+' | $\epsilon$
 \end{grammar}
 
 \section{CHP Statements}
@@ -1536,6 +1536,7 @@ non-terminals in \nonterminal{italic}.
 \alt <elab\_par\_loop>
 
 <selection> ::= `[' <guard> \{ `:' <guard> \} `]'
+\alt `[' <guard> \{ `[]' <guard> \} `]'
 
 <guard> ::= <expr> `->' <chp\_stmt\_seq>
 
@@ -1607,7 +1608,7 @@ non-terminals in \nonterminal{italic}.
 \alt `<' `*' <ident> `:' <range> `:' <expr> `>'
 \alt `<' `\&' <ident> `:' <range> `:' <expr> `>'
 \alt `<' `|' <ident> `:' <range> `:' <expr> `>'
-\alt `<' `\^' <ident> `:' <range> `:' <expr> `>'
+\alt `<' `\textasciicircum' <ident> `:' <range> `:' <expr> `>'
 \end{grammar}
 
 \section{Lvalue}
