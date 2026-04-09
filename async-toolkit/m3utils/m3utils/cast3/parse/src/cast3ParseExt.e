@@ -344,7 +344,8 @@ type_expr: { val : TEXT; }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   branded    { $$.val := "(branded-type " & $1 & ")" }
   named      { $$.val := "(named-type " & Q($1) & ")" }
-  qualified  { $$.val := "(qualified-type " & Q($1) & " " & Q($2) & ")" }
+  qualified       { $$.val := "(qualified-type " & Q($1) & " " & Q($2) & ")" }
+  inst_qualified  { $$.val := "(inst-type " & Q($1) & " (actuals " & $2 & ") " & Q($3) & ")" }
 
 port_list: { val : TEXT; }
   empty  { $$.val := "" }
@@ -361,8 +362,9 @@ ident_list: { val : TEXT; }
 direction: { val : TEXT; }
   input  { $$.val := "-" }
   output { $$.val := "+" }
-  inout  { $$.val := "+-" }
-  none   { $$.val := "" }
+  inout    { $$.val := "+-" }
+  var_mode { $$.val := "+-" }
+  none     { $$.val := "" }
 
 field_list: { val : TEXT; }
   single { $$.val := $1 }
@@ -423,6 +425,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   abort             { $$.val := "(abort)"; $$.cnt := 1 }
   print             { $$.val := "(print " & $1 & ")"; $$.cnt := 1 }
   sel               { IF $1.cnt = 2 THEN $$.val := "(det-sel\n" & $1 & ")" ELSE $$.val := "(sel\n" & $1 & ")" END; $$.cnt := 1 }
+  simple_if         { $$.val := "(simple-if\n" & $1 & ")"; $$.cnt := 1 }
   loop              { $$.val := "(loop\n          " & $1 & ")"; $$.cnt := 1 }
   paren             { $$.val := $1; $$.cnt := 1 }
   var_decl          { $$.val := ExpandVarDecls($1, $2); $$.cnt := 1 }
@@ -445,7 +448,8 @@ guard_list: { val : TEXT; cnt : INTEGER; }
   det_cons    { $$.val := $1 & "\n" & $2; $$.cnt := 2 }
 
 guard: { val : TEXT; }
-  x  { $$.val := "                (guard " & $1 & "\n                  " & $2 & ")" }
+  x          { $$.val := "                (guard " & $1 & "\n                  " & $2 & ")" }
+  else_guard { $$.val := "                (guard (bool-lit true)\n                  " & $1 & ")" }
 
 expr: { val : TEXT; }
   x  { $$.val := $1 }

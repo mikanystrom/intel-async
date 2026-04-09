@@ -200,6 +200,7 @@ type_expr:
   branded                  T_BRANDED type_expr
   named                    T_IDENT
   qualified                T_IDENT '.' T_IDENT
+  inst_qualified           T_IDENT '(' actual_list ')' '.' T_IDENT
 
 port_list:
   empty
@@ -217,6 +218,7 @@ direction:
   input                    '-'
   output                   '+'
   inout                    '+' '-'
+  var_mode                 '-' '+'
   none
 
 field_list:
@@ -263,6 +265,7 @@ chp_atomic:
   abort                    T_ABORT
   print                    T_PRINT '(' expr ')'
   sel                      '[' guard_list ']'
+  simple_if                T_HASHBRACKET guard_list ']'
   loop                     '*' '[' chp_body ']'
   paren                    '(' chp_stmt_seq ')'
   var_decl                 T_VAR ident_list ':' type_expr
@@ -286,6 +289,7 @@ guard_list:
 
 guard:
   x                        expr T_ARROW chp_stmt_seq
+  else_guard               T_ELSE T_ARROW chp_stmt_seq
 
 expr:
   x                        or_expr
