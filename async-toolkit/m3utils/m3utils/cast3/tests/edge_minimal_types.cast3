@@ -1,0 +1,21 @@
+(* Edge case: minimal-width types *)
+interface MinimalTypes;
+  type single_val = nat[0..0];
+  type one_bit = bits[1];
+  type T <: process (
+    N : -nat[0..0];
+    B : -bits[1];
+    R : +bool
+  );
+end MinimalTypes.
+
+module MinimalTypes;
+  reveal T = process
+    chp {
+      var n : nat[0..0]; var b : bits[1];
+      N?n; B?b;
+      R!(n = 0)
+    }
+  end;
+begin
+end MinimalTypes.

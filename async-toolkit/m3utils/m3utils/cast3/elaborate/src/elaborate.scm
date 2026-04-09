@@ -135,10 +135,9 @@
             (begin
               (display (string-append "elaborate: import cycle detected: " name NL-elab))
               #f)
-            ;; Find and parse the file (try snake_case then PascalCase)
+            ;; Find and parse the file
             (let* ((filename (interface-name->filename name))
-                   (path (or (find-file-in-path filename)
-                             (find-file-in-path (string-append name ".cast3")))))
+                   (path (find-file-in-path filename)))
               (if (not path)
                   #f  ;; file not found, not an error (might be in same file)
                   (begin
@@ -405,181 +404,8 @@
                  ((enum-type? ty) (- (enum-count ty) 1))
                  (else `(last ,ty)))))
 
-        ;; Function calls: (call "name" arg1 arg2 ...)
-        ((call)
-         (let* ((func-name (cadr expr))
-                (raw-args (cddr expr))
-                (evaled-args (map (lambda (a) (eval-const a env)) raw-args))
-                (func (env-lookup env func-name)))
-           (eval-func-call func-name func evaled-args env expr)))
-
-        ;; Qualified calls: (call-qualified "Intf" "name" arg1 ...)
-        ((call-qualified)
-         (let* ((intf-name (cadr expr))
-                (func-name (caddr expr))
-                (raw-args (cdddr expr))
-                (evaled-args (map (lambda (a) (eval-const a env)) raw-args))
-                (func (env-lookup-qualified env intf-name func-name)))
-           (eval-func-call (string-append intf-name "." func-name)
-                           func evaled-args env expr)))
-
         ;; Anything else — try to recurse
         (else expr))))))
-
-
-;; ===================================================================
-;; Function call evaluation (elaboration-time)
-;; ===================================================================
-;;
-;; Evaluates function calls at elaboration time.
-;; Three cases:
-;;   1. func-def with a body — interpret the body
-;;   2. func-external — look up in the built-in registry
-;;   3. Not found — error
-
-(define (eval-func-call display-name func evaled-args env fallback-expr)
-  (cond
-   ;; func-def: interpret the body with args bound
-   ((and func (pair? func) (eq? (car func) 'func-def))
-    (eval-func-def func evaled-args env))
-   ;; func-external: look up in built-in registry
-   ((and func (pair? func) (eq? (car func) 'func-external))
-    (eval-builtin-func (cadr func) evaled-args env fallback-expr))
-   ;; Not a function — try built-in by name anyway
-   ((not func)
-    (eval-builtin-func display-name evaled-args env fallback-expr))
-   ;; Something else in env (e.g., a value) — return unevaluated
-   (else fallback-expr)))
-
-;; Evaluate a func-def body with arguments bound.
-;; (func-def "name" (formals (formal "a" - type) ...) return-type body)
-(define (eval-func-def func-sexp evaled-args env)
-  (let* ((name (cadr func-sexp))
-         (formals-clause (caddr func-sexp))
-         (formals (cdr formals-clause))
-         (body (car (cddddr func-sexp)))  ;; fifth element
-         ;; Create a sub-environment with args bound
-         (call-env (make-env env)))
-    ;; Bind each formal to its actual value
-    (let bind-loop ((fs formals) (as evaled-args))
-      (if (and (pair? fs) (pair? as))
-          (let* ((formal (car fs))
-                 (formal-name (cadr formal)))
-            (env-bind! call-env formal-name (car as))
-            (bind-loop (cdr fs) (cdr as)))))
-    ;; Bind the function name as a variable (for result assignment)
-    (env-bind! call-env name #f)
-    ;; Interpret the body
-    (eval-func-body body name call-env)))
-
-;; Interpret a function body (selection or assignment sequence).
-;; Returns the value assigned to the function-name variable.
-(define (eval-func-body body func-name env)
-  (cond
-   ;; Selection: evaluate guards and take the first true branch
-   ((and (pair? body) (eq? (car body) 'sel))
-    (let loop ((guards (cdr body)))
-      (if (null? guards) #f
-          (let* ((g (car guards))
-                 (cond-expr (cadr g))
-                 (body-stmts (cddr g))
-                 (cond-val (eval-const cond-expr env)))
-            (if (eq? cond-val #t)
-                ;; Execute body statements, return func result
-                (begin
-                  (for-each (lambda (s) (eval-func-stmt s func-name env))
-                            body-stmts)
-                  (let ((result (env-lookup env func-name)))
-                    (if result result #f)))
-                (loop (cdr guards)))))))
-   ;; Sequence of statements
-   ((and (pair? body) (eq? (car body) 'seq))
-    (for-each (lambda (s) (eval-func-stmt s func-name env))
-              (cdr body))
-    (let ((result (env-lookup env func-name)))
-      (if result result #f)))
-   ;; Single assignment
-   ((and (pair? body) (eq? (car body) 'assign))
-    (eval-func-stmt body func-name env)
-    (let ((result (env-lookup env func-name)))
-      (if result result #f)))
-   ;; Direct expression (shorthand)
-   (else (eval-const body env))))
-
-;; Execute a function body statement (assign only)
-(define (eval-func-stmt stmt func-name env)
-  (if (and (pair? stmt) (eq? (car stmt) 'assign))
-      (let* ((lhs (cadr stmt))
-             (rhs (caddr stmt))
-             (lhs-name (if (and (pair? lhs) (eq? (car lhs) 'ident))
-                           (cadr lhs) #f))
-             (val (eval-const rhs env)))
-        (if lhs-name
-            (env-bind! env lhs-name val)))))
-
-
-;; ===================================================================
-;; Built-in function registry (for func-external)
-;; ===================================================================
-;;
-;; These are elaboration-time built-in functions that don't require
-;; a CHP body. They're used when a func-external is called, or when
-;; a function name is called but no func-def is in scope.
-
-(define (eval-builtin-func name args env fallback)
-  (cond
-   ;; log2(N) — ceiling log-base-2
-   ((equal? name "log2")
-    (if (and (= (length args) 1) (number? (car args)))
-        (ceiling-log2-builtin (car args))
-        fallback))
-   ;; max(a, b)
-   ((equal? name "max")
-    (if (and (= (length args) 2) (number? (car args)) (number? (cadr args)))
-        (max (car args) (cadr args))
-        fallback))
-   ;; min(a, b)
-   ((equal? name "min")
-    (if (and (= (length args) 2) (number? (car args)) (number? (cadr args)))
-        (min (car args) (cadr args))
-        fallback))
-   ;; bitsize(T) — T is a type, compute bit width
-   ((equal? name "bitsize")
-    (if (= (length args) 1)
-        (let ((ty (resolve-type (car args) env)))
-          (let ((bs (bitsize ty)))
-            (if bs bs fallback)))
-        fallback))
-   ;; bytesize(T) — ceil(bitsize(T)/8)
-   ((equal? name "bytesize")
-    (if (= (length args) 1)
-        (let ((ty (resolve-type (car args) env)))
-          (let ((bs (bytesize ty)))
-            (if bs bs fallback)))
-        fallback))
-   ;; pow(base, exp) — integer exponentiation
-   ((equal? name "pow")
-    (if (and (= (length args) 2) (number? (car args)) (number? (cadr args)))
-        (expt (car args) (cadr args))
-        fallback))
-   ;; abs(n) — absolute value
-   ((equal? name "abs")
-    (if (and (= (length args) 1) (number? (car args)))
-        (abs (car args))
-        fallback))
-   ;; Unknown external — error
-   (else
-    (elab-error (string-append
-     "external function '" name "': not in built-in registry"))
-    fallback)))
-
-;; ceiling-log2 for built-in (handles 0 and 1)
-(define (ceiling-log2-builtin n)
-  (cond ((<= n 0) 0)
-        ((<= n 1) 0)
-        (else (let loop ((k 0) (p 1))
-                (if (>= p n) k
-                    (loop (+ k 1) (* p 2)))))))
 
 
 ;; ===================================================================
@@ -954,57 +780,6 @@
 ;; and process instance records. Resolves generic parameters on
 ;; instances.
 
-;; Resolve an instance type, handling generic interface references
-;; type-expr: e.g. (qualified-type "Buf" "T")
-;; actuals: evaluated generic parameters, e.g. (8)
-;; Returns a concrete process-type or the original expression
-(define (resolve-instance-type type-expr actuals env)
-  (if (and (pair? type-expr) (eq? (car type-expr) 'qualified-type))
-      (let* ((intf-name (cadr type-expr))
-             (type-name (caddr type-expr))
-             (looked-up (env-lookup env intf-name)))
-        (cond
-         ;; Already an interface-record — look up the type directly
-         ((and looked-up (interface-record? looked-up))
-          (let ((td (interface-record-lookup looked-up type-name)))
-            (if (and td (pair? td)
-                     (memq (car td) '(type-opaque type-def type-branded)))
-                (resolve-type (caddr td) env)
-                type-expr)))
-         ;; Generic-interface — instantiate with actuals
-         ((and looked-up (pair? looked-up)
-               (eq? (car looked-up) 'generic-interface))
-          (instantiate-generic-type looked-up type-name actuals env))
-         (else
-          ;; Try the prefixed key
-          (let ((gi (env-lookup env (string-append "generic-interface:" intf-name))))
-            (if (and gi (pair? gi) (eq? (car gi) 'generic-interface))
-                (instantiate-generic-type gi type-name actuals env)
-                (resolve-type type-expr env))))))
-      (resolve-type type-expr env)))
-
-;; Instantiate a generic interface's type with given actuals
-(define (instantiate-generic-type generic type-name actuals env)
-  (let* ((params-clause (caddr generic))
-         (formals (if (and (pair? params-clause) (eq? (car params-clause) 'params))
-                      (cdr params-clause) '()))
-         (subst-env (make-env env)))
-    ;; Bind formals to actuals
-    (let bind-loop ((fs formals) (as actuals))
-      (if (and (pair? fs) (pair? as))
-          (begin
-            (env-bind! subst-env (cadr (car fs)) (car as))
-            (bind-loop (cdr fs) (cdr as)))))
-    ;; Find the type in the generic body and resolve it
-    (let body-loop ((items (cdddr generic)))
-      (cond
-       ((null? items) type-expr)
-       ((and (pair? (car items))
-             (memq (car (car items)) '(type-opaque type-def type-branded))
-             (equal? (cadr (car items)) type-name))
-        (resolve-type (caddr (car items)) subst-env))
-       (else (body-loop (cdr items)))))))
-
 (define (expand-subcells subcells-body env global-env)
   ;; subcells-body is the list of statements inside (subcells ...)
   ;; Returns: list of expanded subcell items
@@ -1034,16 +809,14 @@
                         (resolved-bindings
                          (map (lambda (b) (resolve-expr b env))
                               (cdr bindings-clause)))
-                        ;; Resolve the process type (may be qualified/generic)
+                        ;; Resolve the process type (may be qualified)
                         (resolved-proc-type
-                         (resolve-instance-type proc-type-expr
-                                                resolved-actuals env)))
+                         (resolve-type proc-type-expr env)))
                    (loop (cdr items)
                          (cons `(instance ,inst-name
                                          ,resolved-proc-type
                                          (actuals ,@resolved-actuals)
-                                         (bindings ,@resolved-bindings)
-                                         (source-type ,proc-type-expr))
+                                         (bindings ,@resolved-bindings))
                                acc))))
 
                 ((elab-loop)
@@ -1117,7 +890,10 @@
 ;; Try to resolve an import name: if not in env, try file resolution
 (define (resolve-import-name! name global-env)
   (if (not (env-lookup global-env name))
-      (resolve-file-import! name global-env)))
+      (if (member name *elab-loading-files*)
+          (elab-error (string-append
+           "Semantic error: circular import dependency involving '" name "'."))
+          (resolve-file-import! name global-env))))
 
 ;; ===================================================================
 ;; Main elaboration pipeline
@@ -1131,8 +907,6 @@
 (define (elaborate file-sexp)
   (if (not (and (pair? file-sexp) (eq? (car file-sexp) 'cast3-file)))
       (error "elaborate: expected (cast3-file ...)"))
-
-  (set! *elab-errors* '())
 
   (let ((global-env (make-env #f))
         (decls (cdr file-sexp))
@@ -1246,31 +1020,25 @@
                          (resolve-import-name! name global-env)
                          (let ((ir (env-lookup global-env name)))
                            (if ir (env-import! mod-env ir)
-                               (elab-error
-                                (string-append
-                                 "import " name ": not found in search path ("
-                                 (interface-name->filename name) " searched in: "
-                                 (apply string-append
-                                        (map (lambda (d) (string-append d " "))
-                                             *elab-search-path*))
-                                 ")"))))))
+                               (display (string-append
+                                "elaborate warning: import not found: "
+                                name NL-elab))))))
                       ((import-as)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
                          (let ((ir (env-lookup global-env name)))
                            (if ir (env-import! mod-env ir (caddr item))
-                               (elab-error
-                                (string-append
-                                 "import " name " as " (caddr item)
-                                 ": not found in search path"))))))
+                               (display (string-append
+                                "elaborate warning: import not found: "
+                                name NL-elab))))))
                       ((from-import)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
                          (let ((ir (env-lookup global-env name)))
                            (if ir (env-from-import! mod-env ir (caddr item))
-                               (elab-error
-                                (string-append
-                                 "from " name " import: not found in search path"))))))
+                               (display (string-append
+                                "elaborate warning: import not found: "
+                                name NL-elab))))))
                       ((from-import-as)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
@@ -1356,26 +1124,19 @@
                                processes)))))))
      decls)
 
-    ;; === Pass 5: Type checking on elaborated processes ===
-    ;; (branded types, subtype checks, range overflow)
+    ;; === Pass 5: Type checking ===
+    ;; Each process is checked with its module-env (which has exports
+    ;; and imports visible).  We store the env alongside the process
+    ;; during pass 3 and retrieve it here.  For simplicity, we use
+    ;; global-env which has all interface records.
     (for-each
      (lambda (proc)
        (if (and (pair? proc) (eq? (car proc) 'process))
            (type-check-process! proc global-env)))
      (reverse processes))
 
-    ;; === Pass 6: Semantic checks on raw file-sexp ===
-    ;; (dup ident, encoding, import cycle, generic kind, undeclared,
-    ;;  const purity, bad reveal, missing exports, replace ports,
-    ;;  subcell wiring)
-    (check-file-semantics! file-sexp global-env)
-
-    ;; Build output — fail if errors found
-    (if (pair? *elab-errors*)
-        (error (string-append "Elaboration failed with "
-                              (number->string (length *elab-errors*))
-                              " error(s)"))
-        `(flat-design ,@(reverse processes)))))
+    ;; Build output
+    `(flat-design ,@(reverse processes))))
 
 
 ;; ===================================================================
@@ -1424,18 +1185,10 @@
       (let* ((inst-name (cadr item))
              (repl (find-replacement inst-name replacements)))
         (if repl
-            ;; Replace the process type, keep bindings.
-            ;; Inherit original instance's actuals for generic resolution.
-            (let* ((orig-actuals-clause (cadddr item))
-                   (orig-actuals (if (and (pair? orig-actuals-clause)
-                                          (eq? (car orig-actuals-clause) 'actuals))
-                                     (map (lambda (a) (eval-const a global-env))
-                                          (cdr orig-actuals-clause))
-                                     '()))
-                   (new-type (resolve-instance-type (caddr repl)
-                                                    orig-actuals global-env)))
+            ;; Replace the process type, keep bindings
+            (let ((new-type (resolve-type (caddr repl) global-env)))
               `(instance ,inst-name ,new-type
-                         ,orig-actuals-clause
+                         ,(cadddr item)    ;; actuals
                          ,(car (cddddr item))))  ;; bindings
             item))
       item))
@@ -1507,20 +1260,12 @@
               (env-bind! type-env var-name var-type)
               ;; Check range for nat-type with literal init
               (check-range-init! var-name var-type init-val mod-name)))
-           ;; assign: check LHS type vs RHS type (bits/nat, enum cross-assign)
+           ;; assign: check lhs is declared
            ((assign)
-            (let* ((lhs-expr (cadr stmt))
-                   (rhs-expr (caddr stmt))
-                   (lhs-name (expr->simple-name lhs-expr))
-                   (rhs-name (expr->simple-name rhs-expr)))
-              (if (and lhs-name rhs-name)
-                  (let ((lhs-type (env-lookup type-env lhs-name))
-                        (rhs-type (env-lookup type-env rhs-name)))
-                    (if (and lhs-type rhs-type)
-                        (let ((lt (resolve-type-fully lhs-type type-env))
-                              (rt (resolve-type-fully rhs-type type-env)))
-                          (check-assign-type! lhs-name lt
-                                              rhs-name rt mod-name)))))))
+            (let ((lhs-name (expr->simple-name (cadr stmt))))
+              (if (and lhs-name (not (env-lookup type-env lhs-name)))
+                  (elab-error (string-append
+                   "Semantic error: undeclared identifier '" lhs-name "'.")))))
            ;; send: check channel type vs value type
            ((send)
             (let* ((chan-expr (cadr stmt))
@@ -1542,16 +1287,12 @@
            ((seq) (type-check-chp! (cdr stmt) type-env mod-name))
            ;; loop: recurse
            ((loop) (type-check-chp! (cdr stmt) type-env mod-name))
-           ;; sel: recurse into guard bodies AND check guard expressions
+           ;; sel: recurse into guard bodies
            ((sel)
             (for-each
              (lambda (g)
                (if (and (pair? g) (eq? (car g) 'guard))
-                   (begin
-                     ;; Check the guard expression for type errors
-                     (check-guard-expr! (cadr g) type-env mod-name)
-                     ;; Recurse into guard body
-                     (type-check-chp! (cddr g) type-env mod-name))))
+                   (type-check-chp! (cddr g) type-env mod-name)))
              (cdr stmt)))
            (else #f))))
    stmts))
@@ -1626,97 +1367,7 @@
                  (number->string lo) ".." (number->string hi)
                  "] for type " (type->string var-type) ".")))))))
 
-;; Check assignment type compatibility (bits/nat cross-family, enum cross-type)
-(define (check-assign-type! lhs-name lhs-type rhs-name rhs-type mod-name)
-  (if (not (and (pair? lhs-type) (pair? rhs-type)))
-      #f
-      (let ((lt lhs-type) (rt rhs-type))
-        (cond
-         ;; Branded types: must be identical object
-         ((or (branded-type? lt) (branded-type? rt)
-              (and (pair? lt) (eq? (car lt) 'type-branded))
-              (and (pair? rt) (eq? (car rt) 'type-branded)))
-          (if (not (eq? lt rt))
-              (elab-error (string-append
-               "Type error: cannot assign value of type '" rhs-name
-               "' to variable '" lhs-name
-               "'. Types are distinct branded types."))))
-         ;; bits/nat cross-family: bits is ring arithmetic, nat is bounded
-         ((and (bits-type? rt) (or (nat-type? lt) (nat-unbounded? lt)))
-          (elab-error (string-append
-           "Type error: cannot assign value of type "
-           (type->string rt) " to variable '" lhs-name
-           "' of type " (type->string lt)
-           ". The bits and nat type families are not interchangeable.")))
-         ((and (or (nat-type? rt) (nat-unbounded? rt)) (bits-type? lt))
-          (elab-error (string-append
-           "Type error: cannot assign value of type "
-           (type->string rt) " to variable '" lhs-name
-           "' of type " (type->string lt)
-           ". The bits and nat type families are not interchangeable.")))
-         ;; Enum cross-type: distinct enum types with shared member names
-         ((and (enum-type? lt) (enum-type? rt))
-          (if (not (type-equal? lt rt))
-              (elab-error (string-append
-               "Type error: cannot assign value of type '"
-               rhs-name "' to variable '" lhs-name
-               "'. Distinct enumeration types are not interchangeable"
-               " even when they share member names."))))
-         ;; General subtype check
-         ((and (concrete-type? lt) (concrete-type? rt))
-          (if (not (subtype? rt lt))
-              (elab-error (string-append
-               "Type error: value type "
-               (type->string rt)
-               " is not assignable to variable '" lhs-name
-               "' of type " (type->string lt)
-               " in module " mod-name))))))))
-
-;; Check guard expression for type errors (enum/type mismatches in comparisons)
-(define (check-guard-expr! expr type-env mod-name)
-  (if (not (pair? expr)) #f
-      (let ((tag (car expr)))
-        (case tag
-          ;; eq/neq: check both sides have compatible types
-          ((eq neq lt gt le ge)
-           (let* ((lhs (cadr expr))
-                  (rhs (caddr expr))
-                  (lhs-name (expr->simple-name lhs))
-                  (rhs-name (expr->simple-name rhs)))
-             (if (and lhs-name rhs-name)
-                 (let ((lt-type (resolve-type-fully
-                                 (or (env-lookup type-env lhs-name) '()) type-env))
-                       (rt-type (resolve-type-fully
-                                 (or (env-lookup type-env rhs-name) '()) type-env)))
-                   (if (and (pair? lt-type) (pair? rt-type))
-                       (cond
-                        ;; Enum cross-type comparison
-                        ((and (enum-type? lt-type) (enum-type? rt-type))
-                         (if (not (type-equal? lt-type rt-type))
-                             (elab-error (string-append
-                              "Type error: cannot compare value of type '"
-                              lhs-name "' with value of type '"
-                              rhs-name "'. Distinct enumeration types are not"
-                              " interchangeable even when they share member names."))))
-                        ;; bits/nat cross-family comparison
-                        ((or (and (bits-type? lt-type)
-                                  (or (nat-type? rt-type) (nat-unbounded? rt-type)))
-                             (and (or (nat-type? lt-type) (nat-unbounded? lt-type))
-                                  (bits-type? rt-type)))
-                         (elab-error (string-append
-                          "Type error: cannot compare " (type->string lt-type)
-                          " with " (type->string rt-type)
-                          " in guard. The bits and nat type families are not"
-                          " interchangeable.")))
-                        (else #f)))))))
-          ;; Boolean connectives: recurse
-          ((and or) (check-guard-expr! (cadr expr) type-env mod-name)
-                    (check-guard-expr! (caddr expr) type-env mod-name))
-          ((not)    (check-guard-expr! (cadr expr) type-env mod-name))
-          (else #f)))))
-
 ;; Type-check subcells: verify channel types match at connection points
-;; AND check direction compatibility (no two outputs on same channel)
 (define (type-check-subcells! items type-env mod-name global-env)
   ;; First pass: register channel types
   (for-each
@@ -1729,658 +1380,26 @@
                (env-bind! type-env chan-name (cadr chan-type))
                (env-bind! type-env chan-name chan-type)))))
    items)
-
-  ;; Second pass: check instance port bindings against channel types
-  ;; AND track direction usage per channel
-  ;; chan-dirs: ((chan-name . ((dir inst-name proc-desc) ...)) ...)
-  (let ((chan-dirs '()))
-
-    (for-each
-     (lambda (item)
-       (if (and (pair? item) (eq? (car item) 'instance))
-           (let* ((inst-name (cadr item))
-                  (proc-type (caddr item))
-                  (bindings-clause (car (cddddr item)))
-                  (bindings (cdr bindings-clause))
-                  (ports (if (process-type? proc-type)
-                             (process-ports proc-type) '()))
-                  (proc-desc (type->string proc-type)))
-             ;; Match each binding to its port
-             (let check-loop ((ps ports) (bs bindings))
-               (if (and (pair? ps) (pair? bs))
-                   (let* ((port (car ps))
-                          (binding (car bs))
-                          (bind-name (expr->simple-name binding)))
-                     (if (and bind-name
-                              (and (pair? port) (eq? (car port) 'port)))
-                         (let ((chan-type (env-lookup type-env bind-name))
-                               (pt (resolve-type-fully (port-type port) type-env))
-                               (dir (port-dir port)))
-                           ;; Type check
-                           (if (and chan-type (pair? chan-type)
-                                    (pair? pt)
-                                    (concrete-type? chan-type)
-                                    (concrete-type? pt)
-                                    (not (type-equal? chan-type pt))
-                                    (not (subtype? chan-type pt))
-                                    (not (subtype? pt chan-type)))
-                               (elab-error (string-append
-                                "Type error: channel '" bind-name "' carries "
-                                (type->string chan-type)
-                                " but port '" (port-name port)
-                                "' of instance '" inst-name
-                                "' expects " (type->string pt) ".")))
-                           ;; Track direction
-                           (let ((existing (assoc bind-name chan-dirs)))
-                             (if existing
-                                 (set-cdr! existing
-                                           (cons (list dir inst-name proc-desc)
-                                                 (cdr existing)))
-                                 (set! chan-dirs
-                                       (cons (cons bind-name
-                                                   (list (list dir inst-name proc-desc)))
-                                             chan-dirs))))))
-                     (check-loop (cdr ps) (cdr bs))))))))
-     items)
-
-    ;; Third pass: check direction conflicts
-    (for-each
-     (lambda (entry)
-       (let* ((chan-name (car entry))
-              (usages (cdr entry))
-              (outputs (filter (lambda (u) (eq? (car u) '+)) usages))
-              (inputs  (filter (lambda (u) (eq? (car u) '-)) usages)))
-         ;; More than one output on the same channel
-         (if (> (length outputs) 1)
-             (elab-error (string-append
-              "Direction error: channel '" chan-name
-              "' is connected to output port of '" (cadr (car outputs))
-              "' (" (caddr (car outputs)) ")"
-              " and output port of '" (cadr (cadr outputs))
-              "' (" (caddr (cadr outputs)) ")"
-              ". A channel must have exactly one sender and one receiver.")))
-         ;; More than one input on the same channel
-         (if (> (length inputs) 1)
-             (elab-error (string-append
-              "Direction error: channel '" chan-name
-              "' is connected to input port of '" (cadr (car inputs))
-              "' (" (caddr (car inputs)) ")"
-              " and input port of '" (cadr (cadr inputs))
-              "' (" (caddr (cadr inputs)) ")"
-              ". A channel must have exactly one sender and one receiver.")))))
-     chan-dirs)))
+  ;; Second pass: check instance port bindings
+  (for-each
+   (lambda (item)
+     (if (and (pair? item) (eq? (car item) 'instance))
+         (let* ((inst-name (cadr item))
+                (proc-type (caddr item))
+                (bindings-clause (car (cddddr item)))
+                ;; Resolve the process type to get ports
+                (ports (resolve-instance-ports proc-type global-env)))
+           (if (and ports (pair? bindings-clause)
+                    (eq? (car bindings-clause) 'bindings))
+               (check-port-bindings! inst-name ports
+                 (cdr bindings-clause) type-env mod-name)))))
+   items))
 
 ;; Extract a simple name from an expression (ident only)
 (define (expr->simple-name expr)
   (if (and (pair? expr) (eq? (car expr) 'ident))
       (cadr expr)
       #f))
-
-
-;; ===================================================================
-;; Pass 6: Semantic checks on raw file-sexp
-;; ===================================================================
-;;
-;; These checks catch errors that operate on the parse tree rather than
-;; the elaborated process graph: duplicate identifiers, import cycles,
-;; encoding injectivity, generic parameter kinds, const purity, reveal
-;; port coverage, missing exports, undeclared identifiers, and extends
-;; replacement port compatibility.
-
-(define (check-file-semantics! file-sexp global-env)
-  (let ((decls (if (pair? file-sexp) (cdr file-sexp) '())))
-
-    ;; 1. Import cycle detection
-    (check-import-cycles! decls)
-
-    ;; 2. Per-declaration checks
-    (for-each
-     (lambda (decl)
-       (if (pair? decl)
-           (case (car decl)
-             ((interface)
-              (check-interface-semantics! decl global-env))
-             ((generic-interface)
-              (check-interface-semantics! decl global-env))
-             ((interface-inst)
-              (check-generic-kind! decl global-env))
-             ((module)
-              (check-module-semantics! decl file-sexp global-env))
-             ((module-extends)
-              (check-extends-semantics! decl file-sexp global-env))
-             (else #f))))
-     decls)))
-
-;; ---------------------------------------------------------------
-;; Import cycle detection
-;; ---------------------------------------------------------------
-
-(define (check-import-cycles! decls)
-  (let ((import-map '()))
-    ;; Build adjacency: intf-name -> list of imported names
-    (for-each
-     (lambda (decl)
-       (if (and (pair? decl) (memq (car decl) '(interface generic-interface)))
-           (let ((name (cadr decl))
-                 (imports '()))
-             (for-each
-              (lambda (item)
-                (if (and (pair? item)
-                         (memq (car item) '(import import-as from-import from-import-as)))
-                    (set! imports (cons (cadr item) imports))))
-              (cddr decl))
-             (set! import-map (cons (cons name imports) import-map)))))
-     decls)
-    ;; Check for pairwise cycles: A imports B and B imports A
-    (let ((reported '()))
-      (for-each
-       (lambda (entry)
-         (let ((name (car entry)))
-           (for-each
-            (lambda (imp)
-              (let ((imp-entry (assoc imp import-map)))
-                (if (and imp-entry
-                         (member name (cdr imp-entry))
-                         (not (member name reported)))
-                    (begin
-                      (set! reported (cons imp reported))
-                      (elab-error (string-append
-                       "Semantic error: circular import dependency between '"
-                       name "' and '" imp "'."))))))
-            (cdr entry))))
-       import-map))))
-
-;; ---------------------------------------------------------------
-;; Interface semantic checks: dup_ident, bad_enum_encoding, non_pure_const
-;; ---------------------------------------------------------------
-
-(define (check-interface-semantics! intf-decl global-env)
-  (let ((name (cadr intf-decl))
-        (body (cddr intf-decl))
-        (seen-names '()))
-    (for-each
-     (lambda (item)
-       (if (pair? item)
-           (begin
-             ;; Duplicate identifier check
-             (let ((item-name (case (car item)
-                                ((type-def type-opaque type-branded const-def
-                                  func-def func-external ghost-var
-                                  assume guarantee invariant)
-                                 (cadr item))
-                                (else #f))))
-               (if item-name
-                   (begin
-                     (if (member item-name seen-names)
-                         (elab-error (string-append
-                          "Semantic error: identifier '" item-name
-                          "' already declared in interface '" name "'.")))
-                     (set! seen-names (cons item-name seen-names)))))
-             ;; Encoding injectivity check for represents-type
-             (if (and (eq? (car item) 'type-def)
-                      (pair? (caddr item))
-                      (eq? (car (caddr item)) 'represents-type))
-                 (let ((repr (caddr item)))
-                   (if (and (pair? (caddr repr))
-                            (eq? (car (caddr repr)) 'encoding-explicit))
-                       (check-encoding-injective! (cadr item) (caddr repr)))))
-             ;; Const purity check
-             (if (eq? (car item) 'const-def)
-                 (check-const-purity! (cadr item) (caddr item) body)))))
-     body)))
-
-;; Check explicit encoding for injectivity
-(define (check-encoding-injective! type-name enc)
-  (let ((pairs (cdr enc)))
-    (let loop ((ps pairs) (vals '()))
-      (if (pair? ps)
-          (let ((val (if (pair? (car ps)) (cadr (car ps)) #f)))
-            (if (and val (member val vals))
-                (elab-error (string-append
-                 "Semantic error: explicit encoding for type '"
-                 type-name "' is not injective."))
-                (loop (cdr ps) (if val (cons val vals) vals))))))))
-
-;; Check const purity: flag if const calls an impure function
-(define (check-const-purity! const-name expr body)
-  (if (and (pair? expr) (eq? (car expr) 'call))
-      (let ((func-name (cadr expr)))
-        (for-each
-         (lambda (item)
-           (if (and (pair? item) (eq? (car item) 'func-def)
-                    (equal? (cadr item) func-name))
-               (if (expr-has-chan-op? item)
-                   (elab-error (string-append
-                    "Semantic error: function '" func-name
-                    "' performs channel operations and cannot be "
-                    "called at elaboration time in a const declaration.")))))
-         body))))
-
-;; Check if an expression tree contains send/recv
-(define (expr-has-chan-op? expr)
-  (cond
-   ((not (pair? expr)) #f)
-   ((memq (car expr) '(send recv)) #t)
-   (else (let loop ((xs (cdr expr)))
-           (cond ((null? xs) #f)
-                 ((expr-has-chan-op? (car xs)) #t)
-                 (else (loop (cdr xs))))))))
-
-;; ---------------------------------------------------------------
-;; Generic parameter kind checking (bad_generic_kind)
-;; ---------------------------------------------------------------
-
-(define (check-generic-kind! decl global-env)
-  ;; decl is (interface-inst "Name" "Generic" (actuals ...))
-  (let* ((gen-name (caddr decl))
-         (actuals-clause (cadddr decl))
-         (raw-actuals (cdr actuals-clause))
-         (generic (or (env-lookup global-env
-                                  (string-append "generic-interface:" gen-name))
-                      (env-lookup global-env gen-name))))
-    (if (and generic (pair? generic)
-             (memq (car generic) '(generic-interface generic-module)))
-        (let ((params-clause (caddr generic)))
-          (if (and (pair? params-clause) (eq? (car params-clause) 'params))
-              (let loop ((formals (cdr params-clause))
-                         (actuals raw-actuals))
-                (if (and (pair? formals) (pair? actuals))
-                    (begin
-                      (let ((formal (car formals))
-                            (actual (car actuals)))
-                        (if (and (pair? formal) (eq? (car formal) 'param-interface))
-                            (let ((val (eval-const actual global-env)))
-                              (if (number? val)
-                                  (elab-error (string-append
-                                   "Semantic error: generic parameter '"
-                                   (cadr formal)
-                                   "' expects an interface but received "
-                                   "an integer literal."))))))
-                      (loop (cdr formals) (cdr actuals))))))))))
-
-;; ---------------------------------------------------------------
-;; Module semantic checks: bad_reveal, missing_exports, undeclared
-;; ---------------------------------------------------------------
-
-(define (check-module-semantics! mod-decl file-sexp global-env)
-  (let ((name (cadr mod-decl))
-        (body (cddr mod-decl)))
-    ;; missing_exports: reveals must exist in exported interfaces
-    (check-missing-exports! name body global-env)
-    ;; Per-item checks
-    (for-each
-     (lambda (item)
-       (if (pair? item)
-           (case (car item)
-             ((reveal)
-              (let ((type-name (cadr item))
-                    (ty (caddr item)))
-                ;; bad_reveal: check port coverage
-                (check-reveal-ports! name type-name mod-decl global-env)
-                ;; undeclared: check CHP body
-                (if (and (pair? ty) (eq? (car ty) 'process))
-                    (check-chp-undeclared! (cdr ty) global-env name))))
-             ;; non_pure_const in module body
-             ((const-def)
-              (check-const-purity! (cadr item) (caddr item) body))
-             (else #f))))
-     body)))
-
-;; Check that reveals exist in exported interfaces
-(define (check-missing-exports! mod-name body global-env)
-  (let ((exports-clause #f))
-    ;; Find the exports clause
-    (for-each
-     (lambda (item)
-       (if (and (pair? item) (eq? (car item) 'exports))
-           (set! exports-clause item)))
-     body)
-    (if exports-clause
-        ;; Only check if at least one exported interface actually exists
-        (let ((any-intf-exists #f))
-          (for-each
-           (lambda (intf-name)
-             (let ((ir (env-lookup global-env intf-name)))
-               (if (and ir (interface-record? ir))
-                   (set! any-intf-exists #t))))
-           (cdr exports-clause))
-          (if any-intf-exists
-              (for-each
-               (lambda (item)
-                 (if (and (pair? item) (eq? (car item) 'reveal))
-                     (let ((type-name (cadr item))
-                           (found #f))
-                       (for-each
-                        (lambda (intf-name)
-                          (let ((ir (env-lookup global-env intf-name)))
-                            (if (and ir (interface-record? ir))
-                                (if (interface-record-lookup ir type-name)
-                                    (set! found #t)))))
-                        (cdr exports-clause))
-                       (if (not found)
-                           (elab-error (string-append
-                            "Semantic error: module '" mod-name
-                            "' reveals type '" type-name
-                            "' which is not declared in any exported interface ('"
-                            (cadr exports-clause) "')."))))))
-               body))))))
-
-;; Check that revealed process has all ports from the interface
-(define (check-reveal-ports! mod-name type-name mod-decl global-env)
-  (let* ((exports-clause (find-exports mod-decl))
-         (intf-names (if exports-clause (cdr exports-clause)
-                        (list mod-name))))
-    (let loop ((names intf-names))
-      (if (pair? names)
-          (let* ((ir (env-lookup global-env (car names)))
-                 (type-decl (if (and ir (interface-record? ir))
-                                (interface-record-lookup ir type-name)
-                                #f)))
-            (if (and type-decl (pair? type-decl)
-                     (memq (car type-decl) '(type-opaque type-def type-branded)))
-                (let ((proc-type (caddr type-decl)))
-                  (if (and (pair? proc-type) (eq? (car proc-type) 'process-type))
-                      ;; Get interface port names
-                      (let ((intf-ports (process-ports proc-type)))
-                        ;; Find the reveal body
-                        (let ((reveal-item (find-reveal-item type-name
-                                                              (cddr mod-decl))))
-                          (if (and reveal-item
-                                   (not (reveal-has-prs? reveal-item)))
-                              (let* ((reveal-body (caddr reveal-item))
-                                     (used-idents
-                                      (if (and (pair? reveal-body)
-                                               (eq? (car reveal-body) 'process))
-                                          (collect-idents-from-blocks
-                                           (cdr reveal-body))
-                                          '())))
-                                (for-each
-                                 (lambda (port)
-                                   (if (and (pair? port) (eq? (car port) 'port))
-                                       (let ((pname (port-name port)))
-                                         (if (not (member pname used-idents))
-                                             (elab-error (string-append
-                                              "Semantic error: revealed process type '"
-                                              type-name "' is missing port '"
-                                              pname "' declared in interface '"
-                                              (car names) "'."))))))
-                                 intf-ports)))))))
-                (loop (cdr names))))))))
-
-;; Check if a reveal contains a PRS block (ports are in text, not idents)
-(define (reveal-has-prs? reveal-item)
-  (let ((body (caddr reveal-item)))
-    (if (and (pair? body) (eq? (car body) 'process))
-        (let loop ((blocks (cdr body)))
-          (cond
-           ((null? blocks) #f)
-           ((and (pair? (car blocks)) (eq? (car (car blocks)) 'prs)) #t)
-           (else (loop (cdr blocks)))))
-        #f)))
-
-;; Find a reveal item in module body
-(define (find-reveal-item type-name body)
-  (cond
-   ((null? body) #f)
-   ((and (pair? (car body)) (eq? (car (car body)) 'reveal)
-         (equal? (cadr (car body)) type-name))
-    (car body))
-   (else (find-reveal-item type-name (cdr body)))))
-
-;; Collect all ident names from a list of blocks
-(define (collect-idents-from-blocks blocks)
-  (let loop ((bs blocks) (acc '()))
-    (if (null? bs) acc
-        (loop (cdr bs) (append (collect-all-idents (car bs)) acc)))))
-
-;; Collect all ident names from an expression tree
-(define (collect-all-idents expr)
-  (cond
-   ((not (pair? expr)) '())
-   ((eq? (car expr) 'ident) (list (cadr expr)))
-   (else
-    (let loop ((xs (cdr expr)) (acc '()))
-      (if (null? xs) acc
-          (loop (cdr xs) (append (collect-all-idents (car xs)) acc)))))))
-
-;; Check CHP blocks for undeclared identifiers
-(define (check-chp-undeclared! blocks global-env mod-name)
-  (let ((chp-env (make-env global-env)))
-    ;; Register names from the module's interface
-    (let ((ir (env-lookup global-env mod-name)))
-      (if (and ir (interface-record? ir))
-          (for-each
-           (lambda (binding)
-             (env-bind! chp-env (car binding) (cdr binding))
-             ;; Register enum values and port names from type-defs
-             (let ((val (cdr binding)))
-               (if (and (pair? val)
-                        (memq (car val) '(type-def type-opaque type-branded)))
-                   (let ((ty (caddr val)))
-                     (cond
-                      ;; Register enum values
-                      ((and (pair? ty) (eq? (car ty) 'enum-type))
-                       (for-each
-                        (lambda (ev)
-                          (env-bind! chp-env ev 'enum-value))
-                        (cdr ty)))
-                      ;; Register port names from process-type
-                      ((and (pair? ty) (eq? (car ty) 'process-type))
-                       (for-each
-                        (lambda (p)
-                          (if (and (pair? p) (eq? (car p) 'port))
-                              (env-bind! chp-env (port-name p) (port-type p))))
-                        (process-ports ty))))))))
-           (interface-record-bindings ir))))
-    ;; Walk CHP statements
-    (for-each
-     (lambda (block)
-       (if (and (pair? block) (eq? (car block) 'chp))
-           (check-stmts-undeclared! (cdr block) chp-env)))
-     blocks)))
-
-(define (check-stmts-undeclared! stmts env)
-  (for-each
-   (lambda (stmt)
-     (if (pair? stmt)
-         (case (car stmt)
-           ((var-decl) (env-bind! env (cadr stmt) (caddr stmt)))
-           ((var-decl-init)
-            (env-bind! env (cadr stmt) (caddr stmt))
-            (check-expr-undeclared! (cadddr stmt) env))
-           ((ghost-var-decl) (env-bind! env (cadr stmt) (caddr stmt)))
-           ((ghost-var-decl-init)
-            (env-bind! env (cadr stmt) (caddr stmt)))
-           ((assign ghost-assign)
-            ;; Check LHS
-            (let ((lhs-name (expr->simple-name (cadr stmt))))
-              (if (and lhs-name (not (env-lookup env lhs-name)))
-                  (elab-error (string-append
-                   "Semantic error: undeclared identifier '" lhs-name "'."))))
-            ;; Check RHS expression for undeclared idents
-            (check-expr-undeclared! (caddr stmt) env))
-           ((send)
-            ;; Check value expression (not channel name — ports are implicit)
-            (check-expr-undeclared! (caddr stmt) env))
-           ((recv) #f)
-           ((seq loop par) (check-stmts-undeclared! (cdr stmt) env))
-           ((sel)
-            (for-each
-             (lambda (g)
-               (if (and (pair? g) (eq? (car g) 'guard))
-                   (begin
-                     (check-expr-undeclared! (cadr g) env)
-                     (check-stmts-undeclared! (cddr g) env))))
-             (cdr stmt)))
-           ((assert print) (check-expr-undeclared! (cadr stmt) env))
-           (else #f))))
-   stmts))
-
-;; Walk an expression tree checking for undeclared identifiers
-(define (check-expr-undeclared! expr env)
-  (if (pair? expr)
-      (case (car expr)
-        ((ident)
-         (if (not (env-lookup env (cadr expr)))
-             (elab-error (string-append
-              "Semantic error: undeclared identifier '" (cadr expr) "'."))))
-        ((int-lit hex-lit bool-lit string-lit) #f)
-        (else
-         (for-each (lambda (sub)
-                     (if (pair? sub) (check-expr-undeclared! sub env)))
-                   (cdr expr))))))
-
-;; ---------------------------------------------------------------
-;; Extends semantic checks: bad_replace, extends_bad_ports
-;; ---------------------------------------------------------------
-
-(define (check-extends-semantics! extends-decl file-sexp global-env)
-  (let* ((extends-name (cadr extends-decl))
-         (parent-name (caddr extends-decl))
-         (parent-mod (find-file-decl 'module parent-name file-sexp)))
-    (if parent-mod
-        (for-each
-         (lambda (item)
-           (if (and (pair? item) (eq? (car item) 'replace))
-               (let* ((inst-name (cadr item))
-                      (new-type-expr (caddr item))
-                      ;; Find original instance in parent's subcells
-                      (orig-inst (find-instance-in-module inst-name parent-mod)))
-                 (if orig-inst
-                     (let* ((orig-type-expr (caddr orig-inst))
-                            (orig-actuals-raw (cdr (cadddr orig-inst)))
-                            (orig-actuals (map (lambda (a) (eval-const a global-env))
-                                               orig-actuals-raw))
-                            ;; Resolve original type
-                            (orig-resolved (resolve-instance-type
-                                            orig-type-expr orig-actuals global-env))
-                            (orig-ports (if (process-type? orig-resolved)
-                                           (process-ports orig-resolved) '()))
-                            ;; Resolve replacement type — inherit original's actuals
-                            ;; since replace X : NewType inherits the generic params
-                            (new-resolved (resolve-instance-type
-                                           new-type-expr orig-actuals global-env))
-                            (new-ports (if (process-type? new-resolved)
-                                          (process-ports new-resolved) '())))
-                       ;; Check for extra ports in replacement
-                       (let ((orig-names (map (lambda (p)
-                                               (if (and (pair? p) (eq? (car p) 'port))
-                                                   (port-name p) ""))
-                                             orig-ports)))
-                         (for-each
-                          (lambda (np)
-                            (if (and (pair? np) (eq? (car np) 'port))
-                                (let ((pname (port-name np)))
-                                  (if (not (member pname orig-names))
-                                      (elab-error (string-append
-                                       "Type error: replacement type '"
-                                       (format-type-ref new-type-expr)
-                                       "' has incompatible port signature with "
-                                       "original instance '" inst-name
-                                       "'. The replacement adds port '" pname
-                                       "' which does not exist in the original wiring."))))))
-                          new-ports))
-                       ;; Check for port type and direction mismatches
-                       (for-each
-                        (lambda (op)
-                          (if (and (pair? op) (eq? (car op) 'port))
-                              (let* ((pname (port-name op))
-                                     (orig-pt (resolve-type (port-type op) global-env))
-                                     (orig-dir (port-dir op))
-                                     (matching (find-port-by-name pname new-ports)))
-                                (if matching
-                                    (let ((new-pt (resolve-type (port-type matching)
-                                                                global-env))
-                                          (new-dir (port-dir matching)))
-                                      ;; Direction check
-                                      (if (not (eq? orig-dir new-dir))
-                                          (elab-error (string-append
-                                           "Type error: replacement type '"
-                                           (format-type-ref new-type-expr)
-                                           "' has incompatible port direction for '"
-                                           pname "' in instance '" inst-name
-                                           "'. Original is "
-                                           (if (eq? orig-dir '-) "input (-)" "output (+)")
-                                           " but replacement is "
-                                           (if (eq? new-dir '-) "input (-)" "output (+)")
-                                           ".")))
-                                      ;; Type check
-                                      (if (and (concrete-type? orig-pt)
-                                               (concrete-type? new-pt)
-                                               (not (type-equal? orig-pt new-pt)))
-                                          (elab-error (string-append
-                                           "Type error: replacement type '"
-                                           (format-type-ref new-type-expr)
-                                           "' has incompatible port signature with "
-                                           "original instance '" inst-name
-                                           "'. Port '" pname "' expects "
-                                           (type->string orig-pt)
-                                           " but replacement has "
-                                           (type->string new-pt) "."))))))))
-                        orig-ports)
-                       ;; Check for missing ports in replacement
-                       ;; Only when replacement has resolved ports (non-empty)
-                       (if (pair? new-ports)
-                           (let ((new-names (map (lambda (p)
-                                                   (if (and (pair? p) (eq? (car p) 'port))
-                                                       (port-name p) ""))
-                                                 new-ports)))
-                             (for-each
-                              (lambda (op)
-                                (if (and (pair? op) (eq? (car op) 'port))
-                                    (let ((pname (port-name op)))
-                                      (if (not (member pname new-names))
-                                          (elab-error (string-append
-                                           "Type error: replacement type '"
-                                           (format-type-ref new-type-expr)
-                                           "' is missing port '" pname
-                                           "' required by original instance '"
-                                           inst-name "'."))))))
-                              orig-ports))))))))
-         (cdddr extends-decl)))))
-
-;; Find a top-level declaration by tag and name in file-sexp
-(define (find-file-decl tag name file-sexp)
-  (let loop ((decls (if (pair? file-sexp) (cdr file-sexp) '())))
-    (cond
-     ((null? decls) #f)
-     ((and (pair? (car decls)) (eq? (car (car decls)) tag)
-           (equal? (cadr (car decls)) name))
-      (car decls))
-     (else (loop (cdr decls))))))
-
-;; Find an instance in a module's subcells
-(define (find-instance-in-module inst-name mod-decl)
-  (let loop ((items (cddr mod-decl)))
-    (cond
-     ((null? items) #f)
-     ((and (pair? (car items)) (eq? (car (car items)) 'reveal))
-      (let ((reveal-body (caddr (car items))))
-        (if (and (pair? reveal-body) (eq? (car reveal-body) 'process))
-            (let block-loop ((blocks (cdr reveal-body)))
-              (cond
-               ((null? blocks) (loop (cdr items)))
-               ((and (pair? (car blocks)) (eq? (car (car blocks)) 'subcells))
-                (let inst-loop ((insts (cdr (car blocks))))
-                  (cond
-                   ((null? insts) (block-loop (cdr blocks)))
-                   ((and (pair? (car insts))
-                         (eq? (car (car insts)) 'instance)
-                         (equal? (cadr (car insts)) inst-name))
-                    (car insts))
-                   (else (inst-loop (cdr insts))))))
-               (else (block-loop (cdr blocks)))))
-            (loop (cdr items)))))
-     (else (loop (cdr items))))))
-
-;; Format a type expression for error messages
-(define (format-type-ref t)
-  (cond
-   ((not (pair? t)) (if (string? t) t "?"))
-   ((eq? (car t) 'qualified-type)
-    (string-append (cadr t) "." (caddr t)))
-   ((eq? (car t) 'named-type) (cadr t))
-   (else (type->string t))))
 
 
 ;; ===================================================================
@@ -2394,13 +1413,19 @@
          (intf-env (make-env env))
          (bindings '()))
 
-    ;; First pass: register functions, imports, and consts.
-    ;; Functions must be registered before consts since consts may call them.
-    ;; We do two sub-passes: (a) imports + functions, (b) consts.
+    ;; First pass: register consts so later decls can reference them
     (for-each
      (lambda (item)
        (if (pair? item)
            (case (car item)
+             ((const-def)
+              ;; Check const purity
+              (check-const-purity! (cadr item) (caddr item) intf-env)
+              (let ((val (eval-const (caddr item) intf-env)))
+                (env-bind! intf-env (cadr item) `(const-def ,(cadr item) ,val))
+                (set! bindings
+                      (cons (cons (cadr item) `(const-def ,(cadr item) ,val))
+                            bindings))))
              ((import)
               (resolve-import-name! (cadr item) env)
               (let ((ir (env-lookup env (cadr item))))
@@ -2409,22 +1434,6 @@
               (resolve-import-name! (cadr item) env)
               (let ((ir (env-lookup env (cadr item))))
                 (if ir (env-import! intf-env ir (caddr item)))))
-             ((func-def func-external)
-              ;; Register function in env so const exprs can call it
-              (env-bind! intf-env (cadr item) item))
-             (else #f))))
-     body)
-    ;; Now evaluate consts (may call functions registered above)
-    (for-each
-     (lambda (item)
-       (if (pair? item)
-           (case (car item)
-             ((const-def)
-              (let ((val (eval-const (caddr item) intf-env)))
-                (env-bind! intf-env (cadr item) `(const-def ,(cadr item) ,val))
-                (set! bindings
-                      (cons (cons (cadr item) `(const-def ,(cadr item) ,val))
-                            bindings))))
              (else #f))))
      body)
 
@@ -2436,6 +1445,11 @@
              ((type-def)
               (let ((resolved `(type-def ,(cadr item)
                                         ,(resolve-type (caddr item) intf-env))))
+                ;; Check for duplicate identifier
+                (if (env-lookup-local intf-env (cadr item))
+                    (elab-error (string-append
+                     "Semantic error: identifier '" (cadr item)
+                     "' already declared in interface '" name "'.")))
                 (env-bind! intf-env (cadr item) resolved)
                 (set! bindings (cons (cons (cadr item) resolved) bindings))))
              ((type-opaque)
@@ -2449,7 +1463,12 @@
                 (env-bind! intf-env (cadr item) resolved)
                 (set! bindings (cons (cons (cadr item) resolved) bindings))))
              ((func-def func-external)
-              (set! bindings (cons (cons (cadr item) item) bindings)))
+              (set! bindings (cons (cons (cadr item) item) bindings))
+              ;; Check non_pure_const: if func-def has send/recv, mark impure
+              (if (and (eq? (car item) 'func-def)
+                       (func-has-channel-op? item))
+                  (env-bind! intf-env
+                    (string-append "__impure__" (cadr item)) #t)))
              ((assume guarantee invariant ghost-var)
               (set! bindings (cons (cons (cadr item) item) bindings)))
              ;; consts already handled in first pass
@@ -2561,18 +1580,14 @@
 ;;   cast3fe foo.cast3 | mscheme -e '(load "elaborate.scm") (elaborate-stdin)'
 
 (define (elaborate-file filename)
-  ;; Prepend the file's directory to the search path (don't replace it)
+  ;; Set search path to the directory containing the input file
   (let* ((dir (file-directory filename))
          (sexp (call-with-input-file filename
                  (lambda (p) (read p)))))
-    ;; Only reset import state if not already set by caller
-    (if (null? *elab-parsed-files*)
-        (begin
-          (set! *elab-parsed-files* '())
-          (set! *elab-loading-files* '())))
-    ;; Prepend file directory to search path if not already present
-    (if (and dir (not (member dir *elab-search-path*)))
-        (set! *elab-search-path* (cons dir *elab-search-path*)))
+    ;; Reset import state
+    (set! *elab-parsed-files* '())
+    (set! *elab-loading-files* '())
+    (elab-set-search-path! (if dir (list dir ".") '(".")))
     (let ((result (elaborate sexp)))
       (pp-flat-design result))))
 
@@ -2606,135 +1621,130 @@
           (lambda (p) (pp-sexp result p 0) (newline p)))
         (pp-flat-design result))))
 
-
 ;; ===================================================================
-;; Multi-file directory elaboration
+;; Additional type checking helpers (Agent A additions)
 ;; ===================================================================
-;;
-;; elaborate-directory takes a design directory, pre-parses ALL .cast3
-;; files in it, merges their declarations into a combined S-expression,
-;; and elaborates the whole thing as a single compilation unit.
-;;
-;; This is the preferred entry point for multi-file designs:
-;;   (elaborate-directory "cast3/designs/sha256")
-;;
-;; The merge strategy:
-;;   1. List all .cast3 files in the directory
-;;   2. Parse each with cast3fe
-;;   3. Sort: *_types files first (dependencies before dependents)
-;;   4. Merge all (cast3-file decl ...) into one (cast3-file decl1 ... declN ...)
-;;   5. Elaborate the merged S-expression
-;;
-;; The search path is set to the directory so demand-loaded imports
-;; still work for external dependencies.
 
-;; List .cast3 files in a directory (via shell ls)
-(define (list-cast3-files dir)
-  (let* ((tmp (string-append "/tmp/elab_ls_" (number->string (length *elab-parsed-files*)) ".txt"))
-         (ret (system (string-append "ls " dir "/*.cast3 > " tmp " 2>/dev/null"))))
-    (if (= ret 0)
-        (let loop ((lines '()))
-          (let ((contents (call-with-input-file tmp
-                            (lambda (p)
-                              (let read-lines ((acc '()))
-                                (let ((line (read-line p)))
-                                  (if (eof-object? line)
-                                      (reverse acc)
-                                      (read-lines (cons line acc)))))))))
-            contents))
-        '())))
+;; Check if a function body contains channel operations (send/recv)
+(define (func-has-channel-op? func-def)
+  (let ((body (if (> (length func-def) 4) (list-ref func-def 4) '())))
+    (func-body-has-chan-op? body)))
 
-;; read-line: read one line from port (mscheme may not have this)
-;; If not already defined, define it.
-(define (read-line port)
-  (let loop ((chars '()))
-    (let ((c (read-char port)))
-      (cond
-       ((eof-object? c)
-        (if (null? chars) c (list->string (reverse chars))))
-       ((char=? c #\newline)
-        (list->string (reverse chars)))
-       (else (loop (cons c chars)))))))
+(define (func-body-has-chan-op? expr)
+  (cond
+   ((not (pair? expr)) #f)
+   ((memq (car expr) '(send recv)) #t)
+   (else (any func-body-has-chan-op? (cdr expr)))))
 
-;; Sort files: *_types.cast3 first, then alphabetical
-(define (sort-cast3-files files)
-  (let ((types '())
-        (others '()))
-    (for-each
-     (lambda (f)
-       (if (string-contains f "_types.cast3")
-           (set! types (cons f types))
-           (set! others (cons f others))))
-     files)
-    (append (reverse types) (reverse others))))
+(define (any pred lst)
+  (cond ((null? lst) #f)
+        ((pred (car lst)) #t)
+        (else (any pred (cdr lst)))))
 
-;; String contains check
-(define (string-contains str sub)
-  (let ((slen (string-length str))
-        (sublen (string-length sub)))
-    (let loop ((i 0))
-      (cond
-       ((> (+ i sublen) slen) #f)
-       ((string=? (substring str i (+ i sublen)) sub) #t)
-       (else (loop (+ i 1)))))))
+;; Check for non-pure const: if const calls an impure function
+(define (check-const-purity! name val-expr env)
+  (if (and (pair? val-expr) (eq? (car val-expr) 'call))
+      (let ((func-name (cadr val-expr)))
+        (if (env-lookup env (string-append "__impure__" func-name))
+            (elab-error (string-append
+             "Semantic error: function '" func-name
+             "' performs channel operations and cannot be called "
+             "at elaboration time in a const declaration."))))))
 
-;; Merge multiple parsed (cast3-file decl ...) into one
-(define (merge-cast3-sexps sexps)
-  (cons 'cast3-file
-        (apply append
-               (map (lambda (s)
-                      (if (and (pair? s) (eq? (car s) 'cast3-file))
-                          (cdr s)
-                          '()))
-                    sexps))))
+;; Check if a local name is already bound (for dup_ident)
+(define (env-lookup-local env name)
+  (if (and env (pair? env))
+      (let ((bindings (car env)))
+        (assoc name (if (pair? bindings) bindings '())))
+      #f))
 
-;; Parse all .cast3 files in a directory and return list of S-expressions
-(define (parse-directory dir)
-  (let* ((files (list-cast3-files dir))
-         (sorted (sort-cast3-files files)))
-    (let loop ((fs sorted) (sexps '()))
-      (if (null? fs) (reverse sexps)
-          (let ((sexp (parse-cast3-file (car fs))))
-            (if sexp
-                (loop (cdr fs) (cons sexp sexps))
-                (begin
-                  (display (string-append "elaborate: failed to parse " (car fs) NL-elab))
-                  (loop (cdr fs) sexps))))))))
+;; Resolve instance ports from a process type
+(define (resolve-instance-ports proc-type global-env)
+  ;; proc-type might be (qualified-type "Intf" "T") or (named-type "T")
+  (cond
+   ((and (pair? proc-type) (eq? (car proc-type) 'qualified-type))
+    (let* ((intf-name (cadr proc-type))
+           (type-name (caddr proc-type))
+           (ir (env-lookup global-env intf-name)))
+      (if (and ir (interface-record? ir))
+          (let ((td (interface-record-lookup ir type-name)))
+            (if (and td (pair? td) (memq (car td) '(type-opaque type-def)))
+                (let ((pt (caddr td)))
+                  (if (and (pair? pt) (eq? (car pt) 'process-type))
+                      (cdr pt)  ;; list of (port name dir type)
+                      #f))
+                #f))
+          #f)))
+   (else #f)))
 
-;; Main entry point: elaborate all .cast3 files in a design directory
-;;
-;; Returns the elaborated flat-design S-expression.
-;; Prints errors to stdout and returns #f if elaboration fails.
-(define (elaborate-directory dir)
-  ;; Reset import state
-  (set! *elab-parsed-files* '())
-  (set! *elab-loading-files* '())
-  (set! *elab-errors* '())
-  ;; Prepend dir to existing search path (preserves CAST3_PATH dirs set by caller)
-  (let ((existing (filter (lambda (d) (not (string=? d dir))) *elab-search-path*)))
-    (elab-set-search-path! (cons dir (if (member "." existing) existing
-                                         (append existing (list "."))))))
+;; Check port bindings match expected types
+(define (check-port-bindings! inst-name ports bindings type-env mod-name)
+  (let loop ((ps ports) (bs bindings) (idx 0))
+    (if (and (pair? ps) (pair? bs))
+        (let* ((port (car ps))
+               (binding (car bs))
+               (port-name (if (and (pair? port) (eq? (car port) 'port))
+                             (cadr port) "?"))
+               (port-type (if (and (pair? port) (eq? (car port) 'port))
+                             (cadddr port) #f))
+               (bind-name (expr->simple-name binding))
+               (bind-type (if bind-name (env-lookup type-env bind-name) #f)))
+          ;; Resolve types
+          (if (and port-type bind-type)
+              (let ((pt (resolve-type-fully port-type type-env))
+                    (bt (resolve-type-fully bind-type type-env)))
+                (if (and (pair? pt) (pair? bt))
+                    ;; Check type family match (bits vs nat)
+                    (cond
+                     ((and (eq? (car pt) 'bits-type) (eq? (car bt) 'nat-type))
+                      (elab-error (string-append
+                       "Type error: channel '" (if bind-name bind-name "?")
+                       "' carries nat but port '" port-name
+                       "' of instance '" inst-name
+                       "' expects bits. The nat and bits type families "
+                       "are not interchangeable.")))
+                     ((and (eq? (car pt) 'nat-type) (eq? (car bt) 'bits-type))
+                      (elab-error (string-append
+                       "Type error: channel '" (if bind-name bind-name "?")
+                       "' carries bits but port '" port-name
+                       "' of instance '" inst-name
+                       "' expects nat. The nat and bits type families "
+                       "are not interchangeable.")))
+                     ;; Check width match for same-family types
+                     ((and (eq? (car pt) (car bt))
+                           (memq (car pt) '(bits-type nat-sugar-type))
+                           (pair? (cdr pt)) (pair? (cdr bt))
+                           (not (equal? (cadr pt) (cadr bt))))
+                      (elab-error (string-append
+                       "Type error: channel '" (if bind-name bind-name "?")
+                       "' carries " (type->string bt)
+                       " but port '" port-name
+                       "' of instance '" inst-name
+                       "' expects " (type->string pt) ".")))
+                     (else #f)))))
+          (loop (cdr ps) (cdr bs) (+ idx 1))))))
 
-  (let* ((sexps (parse-directory dir))
-         (merged (merge-cast3-sexps sexps))
-         (n-files (length sexps))
-         (n-decls (- (length merged) 1)))
-    (display (string-append "elaborate-directory: " dir
-                            " (" (number->string n-files) " file(s), "
-                            (number->string n-decls) " decl(s))" NL-elab))
-    (elaborate merged)))
+;; Check encoding injectivity (for bad_enum_encoding)
+(define (check-encoding-injective! type-name encoding)
+  (if (and (pair? encoding) (eq? (car encoding) 'encoding-explicit))
+      (let ((mappings (cdr encoding)))
+        (let loop ((ms mappings) (seen '()))
+          (if (pair? ms)
+              (let* ((m (car ms))
+                     (val (if (and (pair? m) (pair? (cdr m))) (cadr m) #f)))
+                (if (and val (member val seen))
+                    (elab-error (string-append
+                     "Semantic error: explicit encoding for type '"
+                     type-name "' is not injective."))
+                    (loop (cdr ms) (if val (cons val seen) seen)))))))))
 
-;; Convenience: elaborate a directory and write result to file
-(define (elaborate-directory-to-file dir output-file)
-  (let ((result (elaborate-directory dir)))
-    (if result
-        (if output-file
-            (call-with-output-file output-file
-              (lambda (p) (pp-sexp result p 0) (newline p)))
-            (pp-flat-design result))
-        (display (string-append "elaborate-directory: elaboration failed" NL-elab)))))
-
-
-;; (Old type-check-flat-design! code removed — superseded by
-;;  check-file-semantics! in Pass 6 and type-check-process! in Pass 5)
+;; Check that a revealed process has matching ports
+(define (check-reveal-ports! mod-name type-name reveal-ports intf-ports)
+  ;; Count ports
+  (let ((reveal-count (length reveal-ports))
+        (intf-count (length intf-ports)))
+    (if (and (> intf-count 0) (< reveal-count intf-count))
+        (elab-error (string-append
+         "Semantic error: revealed process type '" type-name
+         "' is missing ports declared in interface.")))))
 

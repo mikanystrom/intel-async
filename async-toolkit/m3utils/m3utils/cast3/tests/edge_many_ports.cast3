@@ -1,0 +1,11 @@
+(* Edge case: process type with 24 ports *)
+interface ManyPorts;
+  type T <: process (
+    P00 : -nat[8]; P01 : -nat[8]; P02 : -nat[8]; P03 : -nat[8];
+    P04 : -nat[8]; P05 : -nat[8]; P06 : -nat[8]; P07 : -nat[8];
+    P08 : -nat[8]; P09 : -nat[8]; P10 : -nat[8]; P11 : -nat[8];
+    P12 : +nat[8]; P13 : +nat[8]; P14 : +nat[8]; P15 : +nat[8];
+    P16 : +nat[8]; P17 : +nat[8]; P18 : +nat[8]; P19 : +nat[8];
+    P20 : +nat[8]; P21 : +nat[8]; P22 : +nat[8]; P23 : +nat[8]
+  );
+end ManyPorts.

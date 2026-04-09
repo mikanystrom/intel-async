@@ -1,0 +1,3 @@
+(* Edge case: interface with no declarations *)
+interface EmptyIntf;
+end EmptyIntf.

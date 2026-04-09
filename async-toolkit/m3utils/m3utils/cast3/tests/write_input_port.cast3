@@ -1,0 +1,13 @@
+(* ERROR: sending on an input port *)
+interface WriteInput;
+  type T <: process (L : -nat[8]);
+end WriteInput.
+
+module WriteInput;
+  reveal T = process
+    chp {
+      L!42
+    }
+  end;
+begin
+end WriteInput.

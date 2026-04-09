@@ -1,0 +1,17 @@
+(* ERROR: comparing values of different enum types *)
+interface EnumCrossCompare;
+  type color = { red, green, blue };
+  type fruit = { apple, banana, cherry };
+  type T <: process (C : -color; F : -fruit; R : +bool);
+end EnumCrossCompare.
+
+module EnumCrossCompare;
+  reveal T = process
+    chp {
+      var c : color; var f : fruit;
+      C?c; F?f;
+      R!(c = f)
+    }
+  end;
+begin
+end EnumCrossCompare.

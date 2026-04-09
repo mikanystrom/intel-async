@@ -1,0 +1,16 @@
+(* ERROR: assigning bits value to nat local variable *)
+interface BitsNatLocal;
+  type T <: process (L : -bits[8]);
+end BitsNatLocal.
+
+module BitsNatLocal;
+  reveal T = process
+    chp {
+      var x : nat[0..255];
+      var y : bits[8];
+      L?y;
+      x := y
+    }
+  end;
+begin
+end BitsNatLocal.

@@ -1,0 +1,11 @@
+(* Edge case: module with empty begin/end block *)
+interface EmptyMod;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end EmptyMod.
+
+module EmptyMod;
+  reveal T = process
+    chp { *[ var x : nat[8]; L?x; R!x ] }
+  end;
+begin
+end EmptyMod.

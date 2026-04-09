@@ -1,0 +1,15 @@
+(* ERROR: adding bits[8] and nat[8] without explicit conversion *)
+interface BitsNatArith;
+  type T <: process (A : -bits[8]; B : -nat[8]; R : +bits[8]);
+end BitsNatArith.
+
+module BitsNatArith;
+  reveal T = process
+    chp {
+      var a : bits[8]; var b : nat[8];
+      A?a; B?b;
+      R!(a + b)
+    }
+  end;
+begin
+end BitsNatArith.

@@ -1,0 +1,4 @@
+(* ERROR: using a type from an interface that was not imported *)
+interface UseNonImported;
+  type T <: process (L : -SomeOther.data_t);
+end UseNonImported.

@@ -1,0 +1,11 @@
+(* ERROR: revealing a type that is not declared in any exported interface *)
+interface RevealNotExported;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end RevealNotExported.
+
+module RevealNotExported;
+  reveal Q = process
+    chp { skip }
+  end;
+begin
+end RevealNotExported.

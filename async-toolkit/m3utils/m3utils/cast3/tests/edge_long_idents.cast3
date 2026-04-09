@@ -1,0 +1,5 @@
+(* Edge case: very long identifier names (50+ characters) *)
+interface ThisIsAnExtremelyLongInterfaceNameThatExceedsFiftyChars;
+  const VERY_VERY_VERY_VERY_VERY_VERY_LONG_CONSTANT_NAME_HERE = 42;
+  type a_really_quite_extraordinarily_long_type_name_indeed = nat[8];
+end ThisIsAnExtremelyLongInterfaceNameThatExceedsFiftyChars.

@@ -1,0 +1,14 @@
+(* ERROR: array index out of range in expression *)
+interface ArrayOobConst;
+  type T <: process (R : +nat[8]);
+end ArrayOobConst.
+
+module ArrayOobConst;
+  reveal T = process
+    chp {
+      var buf : array [0..3] of nat[8];
+      R!buf[4]
+    }
+  end;
+begin
+end ArrayOobConst.

@@ -1,0 +1,17 @@
+(* ERROR: constant value exceeds what the declared type can hold *)
+interface ConstOverflow;
+  type small = nat[0..99];
+  const MAX = 100;
+  type T <: process (R : +small);
+end ConstOverflow.
+
+module ConstOverflow;
+  reveal T = process
+    chp {
+      var x : small;
+      x := MAX;
+      R!x
+    }
+  end;
+begin
+end ConstOverflow.

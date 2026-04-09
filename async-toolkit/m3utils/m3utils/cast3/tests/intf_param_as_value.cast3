@@ -1,0 +1,4 @@
+(* ERROR: using an interface parameter where a value is expected *)
+generic interface IntfAsValue(P : interface);
+  const W = P;
+end IntfAsValue.

@@ -1,0 +1,5 @@
+(* ERROR: declaring the same constant name twice *)
+interface DupConst;
+  const W = 8;
+  const W = 16;
+end DupConst.

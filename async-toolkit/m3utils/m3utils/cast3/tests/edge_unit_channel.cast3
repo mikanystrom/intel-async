@@ -1,0 +1,14 @@
+(* Edge case: channel carrying bool (simplest type) as unit signal *)
+interface UnitChannel;
+  type T <: process (Trigger : -bool; Ack : +bool);
+end UnitChannel.
+
+module UnitChannel;
+  reveal T = process
+    chp {
+      var t : bool;
+      *[ Trigger?t; Ack!true ]
+    }
+  end;
+begin
+end UnitChannel.
