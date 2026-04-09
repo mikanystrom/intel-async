@@ -213,14 +213,10 @@ decl: { val : TEXT; }
   guarantee   { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
   invariant   { $$.val := "    (invariant " & Q($1) & " " & $2 & ")" }
   ghost_var   { $$.val := "    (ghost-var " & Q($1) & " " & $2 & ")" }
-  ext_func    { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  func        { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   ext_proc     { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   proc_decl    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   forward_proc { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  forward_func { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   proc_begin   { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
-  func_begin   { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_decl    { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_begin   { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   forward_task { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
@@ -285,7 +281,9 @@ subcells_stmt_list: { val : TEXT; }
 subcells_stmt: { val : TEXT; }
   chan_decl   { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
   instance   { $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))" }
-  array_inst { $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))" }
+  array_inst     { $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))" }
+  new_instance   { $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))" }
+  new_array_inst { $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (bindings " & $4 & "))" }
   elab_loop  { $$.val := "        (elab-loop " & Q($1) & " " & $2 & "\n" & $3 & ")" }
   elab_if    { $$.val := "        (elab-if " & $1 & " " & $2 & ")" }
 
@@ -314,7 +312,7 @@ param: { val : TEXT; }
   int  { $$.val := "(param-int " & Q($1) & ")" }
   bool { $$.val := "(param-bool " & Q($1) & ")" }
   intf { $$.val := "(param-interface " & Q($1) & ")" }
-  func { $$.val := "(param-function " & Q($1) & " (formals " & $2 & ") " & $3 & ")" }
+  proc { $$.val := "(param-procedure " & Q($1) & " (formals " & $2 & ") " & $3 & ")" }
 
 actual_list: { val : TEXT; }
   single { $$.val := $1 }
@@ -341,6 +339,7 @@ type_expr: { val : TEXT; }
   enum       { $$.val := "(enum-type " & $1 & ")" }
   set        { $$.val := "(set-type " & $1 & ")" }
   array      { $$.val := "(array-type " & $1 & " " & $2 & " " & $3 & ")" }
+  open_array { $$.val := "(open-array-type " & $1 & ")" }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   branded    { $$.val := "(branded-type " & $1 & ")" }
   named      { $$.val := "(named-type " & Q($1) & ")" }
@@ -511,6 +510,7 @@ primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
   hex        { $$.val := "(hex-lit " & HexToDec($1) & ")" }
   based_lit  { $$.val := "(int-lit " & BasedToDec($1) & ")" }
+  nondet     { $$.val := "(nondet)" }
   true       { $$.val := "(bool-lit true)" }
   false      { $$.val := "(bool-lit false)" }
   string_lit { $$.val := "(string-lit " & $1 & ")" }
