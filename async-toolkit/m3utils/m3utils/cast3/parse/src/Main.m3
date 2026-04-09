@@ -1,11 +1,122 @@
 MODULE Main;
-IMPORT Params, FileRd, Rd, Wr, Thread, OSError, Text;
+IMPORT Params, FileRd, Rd, Wr, Thread, OSError, Text, Fmt, Process;
 IMPORT cast3Tok, cast3LexExt, cast3ParseExt;
 FROM Stdio IMPORT stdout, stderr;
 <* FATAL Wr.Failure, Thread.Alerted *>
 
+(* -------------------------------------------------------------------
+   Sanitise a token string: replace control characters with
+   readable names so error messages are clean.
+   ------------------------------------------------------------------- *)
+PROCEDURE SanitiseToken(t: TEXT): TEXT =
+  VAR r := ""; len := Text.Length(t); c: CHAR; allCtrl := TRUE;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      c := Text.GetChar(t, i);
+      IF c = '\n' THEN r := r & "\\n"
+      ELSIF c = '\r' THEN r := r & "\\r"
+      ELSIF c = '\t' THEN r := r & "\\t"
+      ELSIF ORD(c) < 32 THEN r := r & "?"
+      ELSE r := r & Text.FromChar(c); allCtrl := FALSE
+      END;
+    END;
+    IF allCtrl THEN RETURN "" END;
+    IF Text.Length(r) > 40 THEN RETURN Text.Sub(r, 0, 37) & "..." END;
+    RETURN r;
+  END SanitiseToken;
+
+(* -------------------------------------------------------------------
+   Custom lexer subclass that overrides error() to produce
+   file:line:col: syntax error near 'token'
+   ------------------------------------------------------------------- *)
+TYPE
+  MyLexer = cast3LexExt.T OBJECT
+    fileName : TEXT := NIL;
+  OVERRIDES
+    error := MyError;
+  END;
+
+PROCEDURE MyError(self: MyLexer; message: TEXT) =
+  VAR
+    rd       := self.getRd();
+    pos      : INTEGER;
+    line     := 1;
+    col      := 1;
+    lastText : TEXT;
+    tokenLen : INTEGER;
+    scanTo   : INTEGER;
+    msg      : TEXT;
+  BEGIN
+    TRY
+      pos := Rd.Index(rd);
+    EXCEPT ELSE
+      pos := 0;
+    END;
+
+    (* Get the text of the last-scanned token *)
+    TRY lastText := self.getText();
+    EXCEPT ELSE lastText := NIL; END;
+
+    IF lastText # NIL THEN tokenLen := Text.Length(lastText)
+    ELSE tokenLen := 0 END;
+
+    (* Compute the scan target: start of the offending token *)
+    scanTo := pos - tokenLen;
+    IF scanTo < 0 THEN scanTo := pos END;
+
+    (* Scan from the start of the file to that position to compute
+       line and column numbers *)
+    TRY
+      Rd.Seek(rd, 0);
+      FOR i := 0 TO scanTo - 1 DO
+        IF Rd.GetChar(rd) = '\n' THEN
+          INC(line);
+          col := 1;
+        ELSE
+          INC(col);
+        END;
+      END;
+    EXCEPT
+    | Rd.EndOfFile => (* ok — pos may overshoot on empty/short file *)
+    | Rd.Failure   => (* fall back to pos-only *)
+    END;
+
+    (* Build the message in  file:line:col: ...  format *)
+    IF self.fileName # NIL THEN
+      msg := self.fileName & ":" & Fmt.Int(line) & ":" & Fmt.Int(col);
+    ELSE
+      msg := Fmt.Int(line) & ":" & Fmt.Int(col);
+    END;
+
+    (* Strip the "cast3Parse: " prefix (12 chars) from the generated
+       message, if present, so we control the wording *)
+    IF Text.Length(message) > 12
+       AND Text.Equal(Text.Sub(message, 0, 12), "cast3Parse: ") THEN
+      message := Text.Sub(message, 12);
+    END;
+
+    msg := msg & ": " & message;
+
+    (* Append the found token, sanitising control characters *)
+    IF lastText # NIL AND NOT Text.Empty(lastText) THEN
+      VAR clean := SanitiseToken(lastText);
+      BEGIN
+        IF Text.Empty(clean) THEN
+          msg := msg & " at end of input";
+        ELSE
+          msg := msg & " near '" & clean & "'";
+        END;
+      END;
+    END;
+
+    Wr.PutText(stderr, msg & "\n");
+    Wr.Flush(stderr);
+    Process.Exit(2);
+  END MyError;
+
+(* ------------------------------------------------------------------- *)
 VAR
-  lexer  := NEW(cast3LexExt.T);
+  lexer  := NEW(MyLexer);
   parser := NEW(cast3ParseExt.T);
   rd     : Rd.T;
   fname  : TEXT;
@@ -33,6 +144,7 @@ BEGIN
   ELSE
     TRY
       rd := FileRd.Open(fname);
+      lexer.fileName := fname;
       EVAL lexer.setRd(rd);
       IF doLex THEN
         cast3Tok.Test(lexer);
