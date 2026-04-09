@@ -433,6 +433,47 @@ run_design "sha256" \
     "BROKEN"
 
 # ====================================================================
+# Decomposition test: per-subcell RTL extraction from hierarchical SV
+# ====================================================================
+
+echo "--- DECOMPOSITION (per-subcell RTL extraction) ---"
+DECOMP_PASS=0
+DECOMP_FAIL=0
+EXTRACT_SH="$CAST3_DIR/elaborate/src/extract-sv-hierarchy.sh"
+
+if [ -x "$EXTRACT_SH" ]; then
+    mkdir -p "$TMPDIR/decomp"
+    for sv in "$SYNTH_DIR"/*_Top.sv; do
+        [ -f "$sv" ] || continue
+        base=$(basename "$sv" .sv)
+        mod_name=$(echo "$base" | sed 's/_Top$//')
+        if "$EXTRACT_SH" "$sv" "$TMPDIR/decomp" > "$TMPDIR/decomp/$base.log" 2>&1; then
+            # Check that hierarchy file was created
+            if [ -f "$TMPDIR/decomp/${mod_name}_Hierarchy.lean" ]; then
+                # Check it has valid Lean structure
+                if grep -q 'HierarchicalModule' "$TMPDIR/decomp/${mod_name}_Hierarchy.lean"; then
+                    DECOMP_PASS=$((DECOMP_PASS + 1))
+                    printf "    %-30s PASS\n" "$base"
+                else
+                    DECOMP_FAIL=$((DECOMP_FAIL + 1))
+                    printf "    %-30s FAIL (bad Lean output)\n" "$base"
+                fi
+            else
+                DECOMP_FAIL=$((DECOMP_FAIL + 1))
+                printf "    %-30s FAIL (no hierarchy file)\n" "$base"
+            fi
+        else
+            DECOMP_FAIL=$((DECOMP_FAIL + 1))
+            printf "    %-30s FAIL (extraction error)\n" "$base"
+        fi
+    done
+    printf "    %d/%d hierarchical designs decomposed\n" "$DECOMP_PASS" "$((DECOMP_PASS + DECOMP_FAIL))"
+else
+    echo "    SKIP (extract-sv-hierarchy.sh not found)"
+fi
+echo ""
+
+# ====================================================================
 # Parse-stage regression: all test files
 # ====================================================================
 
@@ -539,6 +580,7 @@ echo "$RESULTS"
 echo ""
 printf "  Parse regression:  %d/%d\n" "$PARSE_PASS" "$PARSE_TOTAL"
 printf "  Error tests:       %d/%d caught\n" "$ERR_CAUGHT" "$ERR_TOTAL"
+printf "  Decomposition:     %d hierarchical designs extracted\n" "$DECOMP_PASS"
 echo "============================================================"
 
 if [ "$FAIL" -gt 0 ] || [ "$PARSE_FAIL" -gt 0 ]; then
