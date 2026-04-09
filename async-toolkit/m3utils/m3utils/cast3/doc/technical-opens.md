@@ -103,9 +103,20 @@ Fixed tests:
 
 Evidence: run-tests.sh parse stage: 91 pass, 0 fail, 0 xfail.
 
-### 7. External function evaluation — OPEN
+### 7. External function evaluation — CLOSED
 
-Not verified.  Blocked by open #1.
+Implemented in elaborate.scm. The elaborator evaluates function calls
+at elaboration time:
+
+- `func-def` bodies are interpreted (selections, assignments)
+- `func-external` declarations dispatch to a built-in registry
+- Built-ins: `log2(N)`, `max(a,b)`, `min(a,b)`, `pow(base,exp)`,
+  `abs(n)`, `bitsize(T)`, `bytesize(T)`
+- Unknown externals produce a clear error
+
+Test files: `external_func.cast3` (positive), `bad_external.cast3` (error).
+The existing `elab_function.cast3` test (min/max with CHP bodies) also
+exercises the func-def evaluation path.
 
 Agent: B
 
