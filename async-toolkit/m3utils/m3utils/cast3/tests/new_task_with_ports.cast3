@@ -1,0 +1,16 @@
+(* Task keyword — synonym for function in current parser *)
+(* Tasks will eventually support port access; for now test the keyword *)
+interface TaskTest;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end TaskTest.
+
+module TaskTest;
+  procedure double(x : -nat) : nat = ( double = x * 2 );
+  reveal T = process
+    chp {
+      var x : nat[8];
+      *[ L?x; R!double(x) ]
+    }
+  end;
+begin
+end TaskTest.

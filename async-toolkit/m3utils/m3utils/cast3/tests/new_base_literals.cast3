@@ -1,0 +1,18 @@
+(* Base-N integer literals: M3 base_digits syntax *)
+interface BaseLiterals;
+  const HEX = 16_FF;
+  const BIN = 2_1010;
+  const OCT = 8_177;
+  const B36 = 36_ZZ;
+  const ALT_HEX = 0xDEAD;
+  const LOWER = 16_ff;
+  const MIX = 16_Ab;
+  type T <: process (R : +nat[16]);
+end BaseLiterals.
+
+module BaseLiterals;
+  reveal T = process
+    chp { R!16_FF }
+  end;
+begin
+end BaseLiterals.

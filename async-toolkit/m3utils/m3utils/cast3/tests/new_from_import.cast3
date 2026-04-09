@@ -1,0 +1,23 @@
+(* FROM Intf IMPORT name, FROM Intf IMPORT name AS alias *)
+interface DataTypes;
+  type word = bits[32];
+  type byte = nat[8];
+  const WIDTH = 32;
+end DataTypes.
+
+interface UseFrom;
+  from DataTypes import word;
+  type T <: process (L : -word; R : +word);
+end UseFrom.
+
+module UseFrom;
+  from DataTypes import word;
+  from DataTypes import WIDTH as W;
+  reveal T = process
+    chp {
+      var x : word;
+      *[ L?x; R!x ]
+    }
+  end;
+begin
+end UseFrom.

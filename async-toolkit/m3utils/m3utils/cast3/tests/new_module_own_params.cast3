@@ -1,0 +1,18 @@
+(* Module with extra params beyond interface *)
+interface Stage(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Stage.
+
+module Stage;
+  reveal T = process
+    chp { var x : bits[W]; *[ L?x; R!x ] }
+  end;
+begin
+end Stage.
+
+module FastStage(K : nat) exports Stage;
+  reveal T = process
+    chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
+  end;
+begin
+end FastStage.
