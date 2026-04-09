@@ -203,21 +203,29 @@ decl: { val : TEXT; }
       $$.val := "    (type-branded " & Q($1) & " " & Text.Sub($2, 14, Text.Length($2) - 15) & ")"
     ELSE $$.val := "    (type-def " & Q($1) & " " & $2 & ")" END
   }
-  type_opaque     { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
-  type_opaque_old { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
+  type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
   const       { $$.val := "    (const-def " & Q($1) & " " & $2 & ")" }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
   reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
-  reveal_partial     { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
-  reveal_partial_old { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
+  reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
+  reveal_portmap { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & "\n      (port-map " & $3 & "))" }
   assume      { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
   guarantee   { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
   invariant   { $$.val := "    (invariant " & Q($1) & " " & $2 & ")" }
   ghost_var   { $$.val := "    (ghost-var " & Q($1) & " " & $2 & ")" }
   ext_func    { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   func        { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
-  ext_proc    { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  proc_decl   { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
+  ext_proc     { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
+  proc_decl    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
+  forward_proc { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
+  forward_func { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
+
+port_map_list: { val : TEXT; }
+  single { $$.val := $1 }
+  cons   { $$.val := $1 & " " & $2 }
+
+port_map_entry: { val : TEXT; }
+  x  { $$.val := "(" & Q($1) & " " & Q($2) & ")" }
 
 func_body: { val : TEXT; }
   assign { $$.val := "(assign (ident " & Q($1) & ") " & $2 & ")" }
@@ -403,11 +411,10 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
     $$.cnt := 1
   }
   skip              { $$.val := "(skip)"; $$.cnt := 1 }
-  assert            { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
   assert_paren      { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
   abort             { $$.val := "(abort)"; $$.cnt := 1 }
   print             { $$.val := "(print " & $1 & ")"; $$.cnt := 1 }
-  sel               { $$.val := "(sel\n" & $1 & ")"; $$.cnt := 1 }
+  sel               { IF $1.cnt = 2 THEN $$.val := "(det-sel\n" & $1 & ")" ELSE $$.val := "(sel\n" & $1 & ")" END; $$.cnt := 1 }
   loop              { $$.val := "(loop\n          " & $1 & ")"; $$.cnt := 1 }
   paren             { $$.val := $1; $$.cnt := 1 }
   var_decl          { $$.val := ExpandVarDecls($1, $2); $$.cnt := 1 }
@@ -424,9 +431,10 @@ chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   send      { $$.val := $1; $$.cnt := 2 }
   recv      { $$.val := $1; $$.cnt := 3 }
 
-guard_list: { val : TEXT; }
-  single { $$.val := $1 }
-  cons   { $$.val := $1 & "\n" & $2 }
+guard_list: { val : TEXT; cnt : INTEGER; }
+  single      { $$.val := $1; $$.cnt := 0 }
+  nondet_cons { $$.val := $1 & "\n" & $2; $$.cnt := 1 }
+  det_cons    { $$.val := $1 & "\n" & $2; $$.cnt := 2 }
 
 guard: { val : TEXT; }
   x  { $$.val := "                (guard " & $1 & "\n                  " & $2 & ")" }

@@ -18,7 +18,7 @@ module AGFull;
       *[ A?a; B?b;
          s := a + b;
          ghost total := total + s;
-         assert s <= 255;
+         assert(s <= 255);
          S!s
        ]
     }

@@ -23,7 +23,7 @@ module GCD;
                 ghost iters := iters + 1
             ]
           ];
-         assert a = b;
+         assert(a = b);
          Result!a
        ]
     }

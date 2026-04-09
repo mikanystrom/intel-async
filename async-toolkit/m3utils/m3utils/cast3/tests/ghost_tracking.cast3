@@ -15,7 +15,7 @@ module GhostTracking;
       *[ In?x;
          ghost running_sum := running_sum + x;
          ghost msg_count := msg_count + 1;
-         assert running_sum >= x;
+         assert(running_sum >= x);
          Out!x
        ]
     }
