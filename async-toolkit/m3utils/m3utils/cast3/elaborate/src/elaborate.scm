@@ -405,8 +405,181 @@
                  ((enum-type? ty) (- (enum-count ty) 1))
                  (else `(last ,ty)))))
 
+        ;; Function calls: (call "name" arg1 arg2 ...)
+        ((call)
+         (let* ((func-name (cadr expr))
+                (raw-args (cddr expr))
+                (evaled-args (map (lambda (a) (eval-const a env)) raw-args))
+                (func (env-lookup env func-name)))
+           (eval-func-call func-name func evaled-args env expr)))
+
+        ;; Qualified calls: (call-qualified "Intf" "name" arg1 ...)
+        ((call-qualified)
+         (let* ((intf-name (cadr expr))
+                (func-name (caddr expr))
+                (raw-args (cdddr expr))
+                (evaled-args (map (lambda (a) (eval-const a env)) raw-args))
+                (func (env-lookup-qualified env intf-name func-name)))
+           (eval-func-call (string-append intf-name "." func-name)
+                           func evaled-args env expr)))
+
         ;; Anything else — try to recurse
         (else expr))))))
+
+
+;; ===================================================================
+;; Function call evaluation (elaboration-time)
+;; ===================================================================
+;;
+;; Evaluates function calls at elaboration time.
+;; Three cases:
+;;   1. func-def with a body — interpret the body
+;;   2. func-external — look up in the built-in registry
+;;   3. Not found — error
+
+(define (eval-func-call display-name func evaled-args env fallback-expr)
+  (cond
+   ;; func-def: interpret the body with args bound
+   ((and func (pair? func) (eq? (car func) 'func-def))
+    (eval-func-def func evaled-args env))
+   ;; func-external: look up in built-in registry
+   ((and func (pair? func) (eq? (car func) 'func-external))
+    (eval-builtin-func (cadr func) evaled-args env fallback-expr))
+   ;; Not a function — try built-in by name anyway
+   ((not func)
+    (eval-builtin-func display-name evaled-args env fallback-expr))
+   ;; Something else in env (e.g., a value) — return unevaluated
+   (else fallback-expr)))
+
+;; Evaluate a func-def body with arguments bound.
+;; (func-def "name" (formals (formal "a" - type) ...) return-type body)
+(define (eval-func-def func-sexp evaled-args env)
+  (let* ((name (cadr func-sexp))
+         (formals-clause (caddr func-sexp))
+         (formals (cdr formals-clause))
+         (body (car (cddddr func-sexp)))  ;; fifth element
+         ;; Create a sub-environment with args bound
+         (call-env (make-env env)))
+    ;; Bind each formal to its actual value
+    (let bind-loop ((fs formals) (as evaled-args))
+      (if (and (pair? fs) (pair? as))
+          (let* ((formal (car fs))
+                 (formal-name (cadr formal)))
+            (env-bind! call-env formal-name (car as))
+            (bind-loop (cdr fs) (cdr as)))))
+    ;; Bind the function name as a variable (for result assignment)
+    (env-bind! call-env name #f)
+    ;; Interpret the body
+    (eval-func-body body name call-env)))
+
+;; Interpret a function body (selection or assignment sequence).
+;; Returns the value assigned to the function-name variable.
+(define (eval-func-body body func-name env)
+  (cond
+   ;; Selection: evaluate guards and take the first true branch
+   ((and (pair? body) (eq? (car body) 'sel))
+    (let loop ((guards (cdr body)))
+      (if (null? guards) #f
+          (let* ((g (car guards))
+                 (cond-expr (cadr g))
+                 (body-stmts (cddr g))
+                 (cond-val (eval-const cond-expr env)))
+            (if (eq? cond-val #t)
+                ;; Execute body statements, return func result
+                (begin
+                  (for-each (lambda (s) (eval-func-stmt s func-name env))
+                            body-stmts)
+                  (let ((result (env-lookup env func-name)))
+                    (if result result #f)))
+                (loop (cdr guards)))))))
+   ;; Sequence of statements
+   ((and (pair? body) (eq? (car body) 'seq))
+    (for-each (lambda (s) (eval-func-stmt s func-name env))
+              (cdr body))
+    (let ((result (env-lookup env func-name)))
+      (if result result #f)))
+   ;; Single assignment
+   ((and (pair? body) (eq? (car body) 'assign))
+    (eval-func-stmt body func-name env)
+    (let ((result (env-lookup env func-name)))
+      (if result result #f)))
+   ;; Direct expression (shorthand)
+   (else (eval-const body env))))
+
+;; Execute a function body statement (assign only)
+(define (eval-func-stmt stmt func-name env)
+  (if (and (pair? stmt) (eq? (car stmt) 'assign))
+      (let* ((lhs (cadr stmt))
+             (rhs (caddr stmt))
+             (lhs-name (if (and (pair? lhs) (eq? (car lhs) 'ident))
+                           (cadr lhs) #f))
+             (val (eval-const rhs env)))
+        (if lhs-name
+            (env-bind! env lhs-name val)))))
+
+
+;; ===================================================================
+;; Built-in function registry (for func-external)
+;; ===================================================================
+;;
+;; These are elaboration-time built-in functions that don't require
+;; a CHP body. They're used when a func-external is called, or when
+;; a function name is called but no func-def is in scope.
+
+(define (eval-builtin-func name args env fallback)
+  (cond
+   ;; log2(N) — ceiling log-base-2
+   ((equal? name "log2")
+    (if (and (= (length args) 1) (number? (car args)))
+        (ceiling-log2-builtin (car args))
+        fallback))
+   ;; max(a, b)
+   ((equal? name "max")
+    (if (and (= (length args) 2) (number? (car args)) (number? (cadr args)))
+        (max (car args) (cadr args))
+        fallback))
+   ;; min(a, b)
+   ((equal? name "min")
+    (if (and (= (length args) 2) (number? (car args)) (number? (cadr args)))
+        (min (car args) (cadr args))
+        fallback))
+   ;; bitsize(T) — T is a type, compute bit width
+   ((equal? name "bitsize")
+    (if (= (length args) 1)
+        (let ((ty (resolve-type (car args) env)))
+          (let ((bs (bitsize ty)))
+            (if bs bs fallback)))
+        fallback))
+   ;; bytesize(T) — ceil(bitsize(T)/8)
+   ((equal? name "bytesize")
+    (if (= (length args) 1)
+        (let ((ty (resolve-type (car args) env)))
+          (let ((bs (bytesize ty)))
+            (if bs bs fallback)))
+        fallback))
+   ;; pow(base, exp) — integer exponentiation
+   ((equal? name "pow")
+    (if (and (= (length args) 2) (number? (car args)) (number? (cadr args)))
+        (expt (car args) (cadr args))
+        fallback))
+   ;; abs(n) — absolute value
+   ((equal? name "abs")
+    (if (and (= (length args) 1) (number? (car args)))
+        (abs (car args))
+        fallback))
+   ;; Unknown external — error
+   (else
+    (elab-error (string-append
+     "external function '" name "': not in built-in registry"))
+    fallback)))
+
+;; ceiling-log2 for built-in (handles 0 and 1)
+(define (ceiling-log2-builtin n)
+  (cond ((<= n 0) 0)
+        ((<= n 1) 0)
+        (else (let loop ((k 0) (p 1))
+                (if (>= p n) k
+                    (loop (+ k 1) (* p 2)))))))
 
 
 ;; ===================================================================
@@ -2212,7 +2385,27 @@
          (intf-env (make-env env))
          (bindings '()))
 
-    ;; First pass: register consts so later decls can reference them
+    ;; First pass: register functions, imports, and consts.
+    ;; Functions must be registered before consts since consts may call them.
+    ;; We do two sub-passes: (a) imports + functions, (b) consts.
+    (for-each
+     (lambda (item)
+       (if (pair? item)
+           (case (car item)
+             ((import)
+              (resolve-import-name! (cadr item) env)
+              (let ((ir (env-lookup env (cadr item))))
+                (if ir (env-import! intf-env ir))))
+             ((import-as)
+              (resolve-import-name! (cadr item) env)
+              (let ((ir (env-lookup env (cadr item))))
+                (if ir (env-import! intf-env ir (caddr item)))))
+             ((func-def func-external)
+              ;; Register function in env so const exprs can call it
+              (env-bind! intf-env (cadr item) item))
+             (else #f))))
+     body)
+    ;; Now evaluate consts (may call functions registered above)
     (for-each
      (lambda (item)
        (if (pair? item)
@@ -2223,14 +2416,6 @@
                 (set! bindings
                       (cons (cons (cadr item) `(const-def ,(cadr item) ,val))
                             bindings))))
-             ((import)
-              (resolve-import-name! (cadr item) env)
-              (let ((ir (env-lookup env (cadr item))))
-                (if ir (env-import! intf-env ir))))
-             ((import-as)
-              (resolve-import-name! (cadr item) env)
-              (let ((ir (env-lookup env (cadr item))))
-                (if ir (env-import! intf-env ir (caddr item)))))
              (else #f))))
      body)
 

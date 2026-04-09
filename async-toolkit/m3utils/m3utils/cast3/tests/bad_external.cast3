@@ -1,0 +1,5 @@
+(* ERROR: call to unknown external function *)
+interface BadExternal;
+  external function hash_init() : bits[256];
+  const H0 = hash_init();
+end BadExternal.

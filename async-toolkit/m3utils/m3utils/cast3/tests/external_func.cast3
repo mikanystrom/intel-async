@@ -1,0 +1,31 @@
+(* External function evaluation — built-in registry *)
+interface BuiltinTest;
+  external function log2(n : -nat) : nat;
+  external function max(a : -nat; b : -nat) : nat;
+  external function min(a : -nat; b : -nat) : nat;
+
+  (* Test log2 *)
+  const LOG2_8    = log2(8);      (* should be 3 *)
+  const LOG2_1024 = log2(1024);   (* should be 10 *)
+  const LOG2_1    = log2(1);      (* should be 0 *)
+
+  (* Test max/min *)
+  const MAX_VAL = max(42, 99);    (* should be 99 *)
+  const MIN_VAL = min(42, 99);    (* should be 42 *)
+
+  (* Test pow *)
+  external function pow(base : -nat; exp : -nat) : nat;
+  const TWO_TO_8 = pow(2, 8);    (* should be 256 *)
+
+  (* Test abs *)
+  external function abs(n : -int) : nat;
+
+  (* Derived: use built-ins in expressions *)
+  const ADDR_BITS = log2(4096);   (* should be 12 *)
+  const DATA_MAX  = pow(2, ADDR_BITS) - 1;  (* 4095 *)
+
+  type T <: process (
+    A : -nat[ADDR_BITS];
+    D : +nat[DATA_MAX]
+  );
+end BuiltinTest.
