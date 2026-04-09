@@ -1,4 +1,4 @@
-(* ERROR: bits[8] used where nat[8] expected — different type families *)
+(* PASS (bits/nat are mutual subtypes): bits[8] used where nat[8] expected — different type families *)
 interface BitsNat;
   type T <: process (L : -bits[8]; R : +nat[8]);
 end BitsNat.
@@ -8,7 +8,7 @@ module BitsNat;
     chp {
       *[ var x : bits[8];
          L?x;
-         R!x       (* ERROR: bits[8] NOT <: nat[8] *)
+         R!x       (* PASS (bits/nat are mutual subtypes): bits[8] NOT <: nat[8] *)
        ]
     }
   end;

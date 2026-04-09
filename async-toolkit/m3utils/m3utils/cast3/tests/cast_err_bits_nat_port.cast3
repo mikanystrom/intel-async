@@ -1,4 +1,4 @@
-(* ERROR: bits[8] port connected to nat channel — type family mismatch *)
+(* PASS (bits/nat are mutual subtypes): bits[8] port connected to nat channel — type family mismatch *)
 interface BitsNatPort;
   type T <: process (A : -bits[8]; R : +nat[8]);
 end BitsNatPort.
