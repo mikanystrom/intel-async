@@ -1,0 +1,3 @@
+(* 10. Zero-parameter interface — legal *)
+interface Marker();
+end Marker.

@@ -1,0 +1,9 @@
+(* 23. IMPORT Intf AS alias *)
+interface Narrow;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Narrow.
+
+interface Wide;
+  import Narrow as N;
+  type T <: process (L : -bits[16]; R : +bits[16]);
+end Wide.

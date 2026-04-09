@@ -1,0 +1,15 @@
+(* 6. One module exports two interfaces *)
+interface Reader;
+  type T <: process (R : +nat[8]);
+end Reader.
+
+interface Writer;
+  type T <: process (W : -nat[8]);
+end Writer.
+
+module RW exports Reader, Writer;
+  reveal T = process
+    chp { var x : nat[8]; W?x; R!x }
+  end;
+begin
+end RW.

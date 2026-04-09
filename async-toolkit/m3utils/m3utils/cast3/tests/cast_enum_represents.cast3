@@ -1,0 +1,8 @@
+(* 17. Enum with various encodings *)
+interface Encoding;
+  type color = { red, green, blue };
+  type state = { idle, running, done };
+  type oh_color = represents color as onehot;
+  type gray_state = represents state as gray;
+  type custom = represents color as { red = 0, green = 5, blue = 10 };
+end Encoding.

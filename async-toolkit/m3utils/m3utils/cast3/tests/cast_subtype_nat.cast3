@@ -1,0 +1,6 @@
+(* 20. nat subtyping — nat[0..99] <: nat[0..255] *)
+interface Ranges;
+  type narrow = nat[0..99];
+  type wide = nat[0..255];
+  type T <: process (In : -narrow; Out : +wide);
+end Ranges.

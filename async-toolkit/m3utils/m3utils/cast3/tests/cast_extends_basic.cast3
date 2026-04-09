@@ -1,0 +1,24 @@
+(* 24. Basic extends/replace *)
+interface Cell(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Cell.
+
+interface Chain;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Chain.
+
+module Chain;
+  import Cell;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Cell.T(8)(L, mid);
+      var s1 : Cell.T(8)(mid, R);
+    }
+  end;
+begin
+end Chain.
+
+module FastChain extends Chain;
+  replace s0 : FastCell.T;
+end FastChain.
