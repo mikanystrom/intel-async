@@ -302,20 +302,38 @@ echo -n "7. SORRY CHECK: "
 
 # Check lake build output for sorry warnings (most reliable)
 SORRY_IN_BUILD=$(echo "$BUILD_OUT" | grep -c "declaration uses 'sorry'" || true)
-# Also scan .lean files for sorry as a tactic (not in comments)
-# Match lines where sorry appears as code, not inside -- comments or doc strings
-SORRY_IN_SRC=$(grep -rn '^\s*sorry\b\|:=\s*sorry\b\|by sorry\b\|=> sorry\b' \
-    "$FORMAL_DIR/Cast3/Proofs/" 2>/dev/null \
-    | grep -v '^\([^:]*:[0-9]*:\)\s*--' \
-    | grep -vc '/-' || true)
-SORRY_TOTAL=$((SORRY_IN_BUILD + SORRY_IN_SRC))
+# Scan .lean files for sorry as a tactic (not in comments)
+# Scope to design-specific proof files (e.g., GCDRefinement.lean for gcd)
+SORRY_PATTERN='^\s*sorry\b\|:=\s*sorry\b\|by sorry\b\|=> sorry\b'
+SORRY_DESIGN=0
+SORRY_OTHER=0
+
+# Design-specific files: match PascalCase design name (case-insensitive)
+for f in "$FORMAL_DIR/Cast3/Proofs/"*.lean; do
+    [ -f "$f" ] || continue
+    fname=$(basename "$f")
+    count=$(grep -cE '^\s*sorry\b|:=\s*sorry\b|by sorry\b|=> sorry\b' "$f" 2>/dev/null || true)
+    if [ "$count" -gt 0 ]; then
+        if echo "$fname" | grep -qi "$PASCAL"; then
+            SORRY_DESIGN=$((SORRY_DESIGN + count))
+        else
+            SORRY_OTHER=$((SORRY_OTHER + count))
+        fi
+    fi
+done
+
+SORRY_TOTAL=$((SORRY_IN_BUILD + SORRY_DESIGN))
 if [ "$SORRY_TOTAL" = "0" ]; then
-    step_ok "PASS (zero sorry)"
+    if [ "$SORRY_OTHER" -gt 0 ]; then
+        step_ok "PASS (zero sorry for $DESIGN; $SORRY_OTHER in other proofs)"
+    else
+        step_ok "PASS (zero sorry)"
+    fi
 else
-    step_fail "WARNING ($SORRY_TOTAL sorry marker(s): $SORRY_IN_BUILD in build, $SORRY_IN_SRC in source)"
+    step_fail "WARNING ($SORRY_TOTAL sorry marker(s) for $DESIGN: $SORRY_IN_BUILD in build, $SORRY_DESIGN in source)"
     echo "$BUILD_OUT" | grep "sorry" | head -3
-    grep -rn '^\s*sorry\b\|:=\s*sorry\b\|by sorry\b' "$FORMAL_DIR/Cast3/Proofs/" 2>/dev/null \
-        | grep -v '^\([^:]*:[0-9]*:\)\s*--' | head -5
+    grep -rn "$SORRY_PATTERN" "$FORMAL_DIR/Cast3/Proofs/" 2>/dev/null \
+        | grep -i "$PASCAL" | head -5
 fi
 
 # ============================================================
