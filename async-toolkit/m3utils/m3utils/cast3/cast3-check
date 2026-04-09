@@ -162,6 +162,60 @@ if [ -z "$DESIGNS" ]; then
 fi
 
 # ====================================================================
+# CDB JSON reader helpers
+# ====================================================================
+
+CDB_DIR="$CAST3_DIR/.cdb"
+
+# Read a field from a CDB JSON file (simple grep-based, no jq needed)
+cdb_field() {
+    # Usage: cdb_field file.json "fieldname"
+    # Returns the value (string, stripped of quotes)
+    local file="$1" field="$2"
+    grep "\"$field\":" "$file" 2>/dev/null | head -1 | sed 's/.*"'"$field"'":[[:space:]]*//' | sed 's/,$//' | sed 's/^"//' | sed 's/"$//'
+}
+
+# Check if CDB manifest exists for a design
+cdb_has_manifest() {
+    [ -f "$CDB_DIR/$1.cdb.json" ]
+}
+
+# Read module count from CDB manifest
+cdb_module_count() {
+    # Count lines with "blocks": which appears exactly once per module
+    grep -c '"blocks":' "$CDB_DIR/$1.cdb.json" 2>/dev/null || echo 0
+}
+
+# Read port names for a module (first module in manifest)
+cdb_ports() {
+    local file="$CDB_DIR/$1.cdb.json"
+    # Count ports by counting "name": occurrences in the ports array
+    local count
+    count=$(grep -o '"dir":"' "$file" 2>/dev/null | wc -l | tr -d ' ')
+    # Extract just port names
+    local names
+    names=$(grep -o '"name":"[^"]*"' "$file" 2>/dev/null | head -"$count" | \
+            sed 's/"name":"//;s/"//' | tr '\n' ', ' | sed 's/, $//')
+    echo "$names ($count ports)"
+}
+
+# Read subcell names
+cdb_subcells() {
+    local file="$CDB_DIR/$1.cdb.json"
+    grep '"subcells":' "$file" 2>/dev/null | head -1 | \
+        sed 's/.*"subcells":[[:space:]]*\[//' | sed 's/\].*//' | \
+        sed 's/{"instance":"//g' | sed 's/","module":"/ -> /g' | sed 's/"}//g'
+}
+
+# Read block types
+cdb_blocks() {
+    local file="$CDB_DIR/$1.cdb.json"
+    grep '"blocks":' "$file" 2>/dev/null | head -1 | \
+        sed 's/.*"blocks":[[:space:]]*\[//' | sed 's/\].*//' | \
+        sed 's/"//g'
+}
+
+# ====================================================================
 # Check each design
 # ====================================================================
 
@@ -287,6 +341,31 @@ for design in $DESIGNS; do
         printf "  Stale:%s\n" "$STALE_LIST"
     else
         echo "  Stale: none"
+    fi
+
+    # --- CDB manifest (Phase 2: auto-populated data) ---
+    CDB_FILE="$CDB_DIR/$design.cdb.json"
+    if [ -f "$CDB_FILE" ]; then
+        echo ""
+        echo "  CDB manifest (.cdb/$design.cdb.json):"
+        mc=$(cdb_module_count "$design")
+        printf "    Modules: %d\n" "$mc"
+        ports=$(cdb_ports "$design")
+        if [ -n "$ports" ]; then
+            printf "    Ports:   %s\n" "$ports"
+        fi
+        subcells=$(cdb_subcells "$design")
+        if [ -n "$subcells" ]; then
+            printf "    Subcells: %s\n" "$subcells"
+        fi
+        blocks=$(cdb_blocks "$design")
+        if [ -n "$blocks" ]; then
+            printf "    Blocks:  %s\n" "$blocks"
+        fi
+        src=$(cdb_field "$CDB_FILE" "source")
+        if [ -n "$src" ]; then
+            printf "    Source:  %s\n" "$src"
+        fi
     fi
 done
 

@@ -442,3 +442,239 @@
        (display line)
        (newline))
      (reverse *sql-output*))))
+
+;; ===================================================================
+;; JSON manifest emission (Phase 2: auto-populate)
+;;
+;; Writes a .cdb.json manifest that cast3-check can read.
+;; Contains: modules (E1), ports (E2), composition (R1), trust.
+;; ===================================================================
+
+(define (json-escape str)
+  (let loop ((i 0) (acc '()))
+    (if (>= i (string-length str))
+        (list->string (reverse acc))
+        (let ((c (string-ref str i)))
+          (cond
+           ((char=? c #\") (loop (+ i 1) (cons #\" (cons #\\ acc))))
+           ((char=? c #\\) (loop (+ i 1) (cons #\\ (cons #\\ acc))))
+           ((char=? c #\newline) (loop (+ i 1) (cons #\n (cons #\\ acc))))
+           (else (loop (+ i 1) (cons c acc))))))))
+
+(define (json-str val)
+  (if (not val) "null"
+      (string-append "\"" (json-escape (if (string? val) val
+                                           (stringify val)))
+                     "\"")))
+
+(define (format-type-short texpr)
+  ;; Produce compact type string: "nat[32]", "bits[8]", "bool", etc.
+  (cond
+   ((not (pair? texpr)) (stringify texpr))
+   ((eq? (car texpr) 'nat-type)
+    (let ((lo (cadr texpr)) (hi (caddr texpr)))
+      (if (= lo 0)
+          ;; Check if hi = 2^w - 1 for some w
+          (let check-pow ((w 1))
+            (cond
+             ((> (expt 2 w) (+ hi 1))
+              ;; Not a power of 2 range
+              (string-append "nat[" (number->string lo) ".." (number->string hi) "]"))
+             ((= (expt 2 w) (+ hi 1))
+              (string-append "nat[" (number->string w) "]"))
+             (else (check-pow (+ w 1)))))
+          (string-append "nat[" (number->string lo) ".." (number->string hi) "]"))))
+   ((eq? (car texpr) 'bits-type)
+    (string-append "bits[" (number->string (cadr texpr)) "]"))
+   ((eq? (car texpr) 'int-type)
+    (string-append "int[" (number->string (cadr texpr)) "]"))
+   ((eq? (car texpr) 'bool-type) "bool")
+   ((eq? (car texpr) 'nat-sugar-type)
+    (string-append "nat[" (stringify (cadr texpr)) "]"))
+   ((eq? (car texpr) 'channel-type)
+    (string-append "channel(" (format-type-short (cadr texpr)) ")"))
+   ((eq? (car texpr) 'enum-type)
+    (string-append "{" (let loop ((ms (cdr texpr)) (s ""))
+                         (if (null? ms) s
+                             (loop (cdr ms) (string-append s (if (string=? s "") "" ",")
+                                                           (stringify (car ms)))))) "}"))
+   ((eq? (car texpr) 'branded-type)
+    (string-append "branded " (format-type-short (cadr texpr))))
+   ((eq? (car texpr) 'process-type)
+    "process")
+   (else (stringify texpr))))
+
+(define (format-port-json p)
+  ;; p = (port "name" dir type-expr)
+  (let ((name (cadr p))
+        (dir (caddr p))
+        (ty (cadddr p)))
+    (string-append "{\"name\":" (json-str name)
+                   ",\"dir\":\"" (stringify dir) "\""
+                   ",\"type\":" (json-str (format-type-short ty)) "}")))
+
+(define (cdb-collect-flat design)
+  ;; Walk flat-design and collect structured data for JSON.
+  ;; Returns list of module records: (mod-name type-name ports subcells)
+  ;; where ports = list of (name dir type-str)
+  ;; and subcells = list of (inst-name child-mod-name)
+  (if (not (and (pair? design) (eq? (car design) 'flat-design)))
+      '()
+      (let loop ((procs (cdr design)) (acc '()))
+        (if (null? procs) (reverse acc)
+            (let ((proc (car procs)))
+              (if (and (pair? proc) (eq? (car proc) 'process))
+                  (let* ((mod-name (cadr proc))
+                         (type-name (caddr proc))
+                         (port-info (cadddr proc))
+                         (blocks (cddddr proc))
+                         ;; Collect ports
+                         (ports
+                          (if (and (pair? port-info) (eq? (car port-info) 'ports))
+                              (map (lambda (p)
+                                     (list (cadr p) (caddr p) (cadddr p)))
+                                   (cdr port-info))
+                              '()))
+                         ;; Collect subcells
+                         (subcells
+                          (apply append
+                           (map (lambda (block)
+                                  (if (and (pair? block) (eq? (car block) 'subcells))
+                                      (let sub-loop ((stmts (cdr block)) (sa '()))
+                                        (if (null? stmts) (reverse sa)
+                                            (let ((stmt (car stmts)))
+                                              (if (and (pair? stmt) (eq? (car stmt) 'instance))
+                                                  (let* ((inst-name (cadr stmt))
+                                                         (inst-type (caddr stmt))
+                                                         (child-name
+                                                          (cond
+                                                           ((and (pair? inst-type)
+                                                                 (eq? (car inst-type) 'qualified-type))
+                                                            (cadr inst-type))
+                                                           ((and (pair? inst-type)
+                                                                 (eq? (car inst-type) 'process-type))
+                                                            (format-port-sig inst-type))
+                                                           ((string? inst-type) inst-type)
+                                                           (else (stringify inst-type)))))
+                                                    (sub-loop (cdr stmts) (cons (list inst-name child-name) sa)))
+                                                  (sub-loop (cdr stmts) sa)))))
+                                      '()))
+                                blocks)))
+                         ;; Detect block types present
+                         (has-chp (any (lambda (b) (and (pair? b) (eq? (car b) 'chp))) blocks))
+                         (has-subcells (any (lambda (b) (and (pair? b) (eq? (car b) 'subcells))) blocks))
+                         (has-prs (any (lambda (b) (and (pair? b) (eq? (car b) 'prs))) blocks)))
+                    (loop (cdr procs)
+                          (cons (list mod-name type-name ports subcells
+                                      has-chp has-subcells has-prs) acc)))
+                  (loop (cdr procs) acc)))))))
+
+;; Helper: any? predicate
+(define (any pred lst)
+  (cond ((null? lst) #f)
+        ((pred (car lst)) #t)
+        (else (any pred (cdr lst)))))
+
+(define (json-line port indent text)
+  ;; Write text with indent, followed by newline
+  (display indent port)
+  (display text port)
+  (newline port))
+
+(define (cdb-emit-json-to-port design source-file port)
+  ;; Emit JSON manifest to a port.
+  ;; design = elaborated flat-design sexp
+  ;; source-file = original .cast3 file path (for metadata)
+  (let ((modules (cdb-collect-flat design)))
+    (json-line port "" "{")
+    (json-line port "  " (string-append "\"version\": 2,"))
+    (json-line port "  " (string-append "\"source\": " (json-str source-file) ","))
+    (json-line port "  " "\"modules\": [")
+
+    (let mod-loop ((ms modules) (first #t))
+      (if (not (null? ms))
+          (let* ((m (car ms))
+                 (mod-name (car m))
+                 (type-name (cadr m))
+                 (ports (caddr m))
+                 (subcells (cadddr m))
+                 (has-chp (list-ref m 4))
+                 (has-subcells (list-ref m 5))
+                 (has-prs (list-ref m 6)))
+            (if (not first)
+                (begin (display "," port) (newline port)))
+            (json-line port "    " "{")
+            (json-line port "      " (string-append "\"name\": " (json-str mod-name) ","))
+            (json-line port "      " (string-append "\"type\": " (json-str type-name) ","))
+
+            ;; Ports
+            (display "      \"ports\": [" port)
+            (let p-loop ((ps ports) (pfirst #t))
+              (if (not (null? ps))
+                  (let* ((p (car ps))
+                         (pname (car p))
+                         (pdir (cadr p))
+                         (pty (caddr p)))
+                    (if (not pfirst) (display ", " port))
+                    (display (string-append "{\"name\":" (json-str pname)
+                                           ",\"dir\":\"" (stringify pdir) "\""
+                                           ",\"type\":" (json-str (format-type-short pty))
+                                           "}") port)
+                    (p-loop (cdr ps) #f))))
+            (display "]," port)
+            (newline port)
+
+            ;; Subcells (composition graph R1)
+            (display "      \"subcells\": [" port)
+            (let s-loop ((ss subcells) (sfirst #t))
+              (if (not (null? ss))
+                  (let* ((s (car ss))
+                         (iname (car s))
+                         (cmod (cadr s)))
+                    (if (not sfirst) (display ", " port))
+                    (display (string-append "{\"instance\":" (json-str iname)
+                                           ",\"module\":" (json-str cmod)
+                                           "}") port)
+                    (s-loop (cdr ss) #f))))
+            (display "]," port)
+            (newline port)
+
+            ;; Block types
+            (display "      \"blocks\": [" port)
+            (let ((bs '()))
+              (if has-chp (set! bs (cons "\"chp\"" bs)))
+              (if has-subcells (set! bs (cons "\"subcells\"" bs)))
+              (if has-prs (set! bs (cons "\"prs\"" bs)))
+              (display (apply string-append
+                              (let comma-loop ((items (reverse bs)) (cfirst #t) (out '()))
+                                (if (null? items) (reverse out)
+                                    (comma-loop (cdr items) #f
+                                                (cons (string-append
+                                                       (if cfirst "" ", ")
+                                                       (car items)) out))))) port))
+            (display "]" port)
+            (newline port)
+
+            (display "    }" port)
+            (mod-loop (cdr ms) #f))))
+
+    (newline port)
+    (json-line port "  " "]")
+    (display "}" port)
+    (newline port)))
+
+(define (cdb-emit-json-file design source-file output-file)
+  ;; Write JSON manifest to a file
+  (call-with-output-file output-file
+    (lambda (p)
+      (cdb-emit-json-to-port design source-file p)))
+  (display (string-append "CDB: wrote " output-file))
+  (newline))
+
+(define (cdb-emit-json-full input-sexp-file source-file output-file)
+  ;; Full pipeline: read sexp, elaborate, write JSON manifest
+  ;; Requires: types.scm, env.scm, generics.scm, elaborate.scm loaded
+  (let* ((sexp (call-with-input-file input-sexp-file
+                 (lambda (p) (read p))))
+         (flat (elaborate sexp)))
+    (cdb-emit-json-file flat source-file output-file)))
