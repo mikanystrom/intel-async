@@ -22,7 +22,7 @@ import Cast3.Generated.Gcd_RTL
 namespace Cast3.Proofs.GCDRefinement
 
 -- Use the EXTRACTED FSM state enum (from GCD.sv via svfe)
-open Cast3.RTL.GCDState
+open GCDState
 
 /-! ## 1. GCD mathematical properties -/
 
@@ -50,7 +50,7 @@ Euclidean subtract per cycle.  We use the extracted state names
 /-- Register state during computation.
     Corresponds to a_r and b_r in GCD.sv. -/
 structure GCDRegs where
-  state : Cast3.RTL.GCDState   -- from the EXTRACTED model
+  state : GCDState   -- from the EXTRACTED model
   a     : Nat
   b     : Nat
   deriving Repr, BEq, DecidableEq
@@ -77,15 +77,15 @@ extracted models from Generated/.
 
 -- The extracted RTL has 3 states: IDLE, COMPUTE, DONE
 theorem extracted_states :
-    Cast3.RTL.GCDModule.stateEnum.states = ["IDLE", "COMPUTE", "DONE"] := by rfl
+    GCDModule.stateEnum.states = ["IDLE", "COMPUTE", "DONE"] := by rfl
 
 -- The extracted RTL has 3 elastic ports
 theorem extracted_ports :
-    Cast3.RTL.GCDModule.ports.length = 3 := by rfl
+    GCDModule.ports.length = 3 := by rfl
 
 -- The extracted CHP file has 2 top-level declarations (interface + module)
 theorem extracted_chp_decls :
-    Cast3.RTL.Gcd_CHP.decls.length = 2 := by rfl
+    Gcd_CHP.decls.length = 2 := by rfl
 
 /-! ## 4. Main correctness theorem -/
 
@@ -110,7 +110,7 @@ theorem gcd_correct (a b : Nat) (ha : a > 0) (hb : b > 0) :
         have h_sum : (a - b) + b ≤ k := by omega
         obtain ⟨n, h_done, h_val⟩ := ih (a - b) b h_pos hb h_sum
         refine ⟨n + 1, ?_⟩
-        simp only [runCompute, show (.COMPUTE : Cast3.RTL.GCDState) = .COMPUTE from rfl, ite_true]
+        simp only [runCompute, show (.COMPUTE : GCDState) = .COMPUTE from rfl, ite_true]
         simp only [computeStep, h_eq, ite_false, h_gt, ite_true]
         exact ⟨h_done, by rw [h_val, h_gcd]⟩
       · have h_ba : b > a := by omega
@@ -119,7 +119,7 @@ theorem gcd_correct (a b : Nat) (ha : a > 0) (hb : b > 0) :
         have h_sum : a + (b - a) ≤ k := by omega
         obtain ⟨n, h_done, h_val⟩ := ih a (b - a) ha h_pos h_sum
         refine ⟨n + 1, ?_⟩
-        simp only [runCompute, show (.COMPUTE : Cast3.RTL.GCDState) = .COMPUTE from rfl, ite_true]
+        simp only [runCompute, show (.COMPUTE : GCDState) = .COMPUTE from rfl, ite_true]
         simp only [computeStep, h_eq, ite_false, show ¬(a > b) from by omega, ite_false]
         exact ⟨h_done, by rw [h_val, h_gcd]⟩
 
