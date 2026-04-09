@@ -1,0 +1,99 @@
+# Phase 2A task DAG — fix gaps + verify
+#
+# Run with: bash scripts/dag-scheduler.sh scripts/dag-phase2a.yaml
+#
+
+task: fix-remaining-type-errors
+  agent: a
+  depends: []
+  prompt: |
+    You are Agent A. Fix the 12 remaining type-error test cases
+    that the elaborator fails to catch. Read your own report at
+    cast3/doc/verification-status-2026-04-08.md for the list.
+    Fix elaborate.scm. Target: 22/22 error tests detected.
+    Commit on cast3-agent-a.
+  verify:
+    - run: "cd $CAST3_ROOT && bash run-tests.sh 2>&1 | grep 'error tests' | grep '22/22'"
+
+task: mechanical-pipeline-script
+  agent: b
+  depends: []
+  prompt: |
+    You are Agent B. Build the mechanical verification pipeline
+    script: cast3/scripts/verify-design.sh
+    It takes a design name, runs the full chain from .cast3 source
+    to Generated/ Lean files. See the detailed prompt at
+    cast3/doc/technical-opens.md (the verify-design discussion).
+    Test on the GCD design. Commit on cast3-agent-b.
+  verify:
+    - run: "test -x $CAST3_ROOT/scripts/verify-design.sh"
+    - run: "test -d $CAST3_ROOT/formal/Cast3/Generated"
+
+task: write-gap-tests
+  agent: c
+  depends: []
+  prompt: |
+    You are Agent C. Write 5 more error tests targeting the type
+    errors that Agent A's report says are not caught:
+    bits/nat family mismatch, enum cross-assignment, port direction
+    mismatch, subrange overflow on init, branded cross-module.
+    Commit on cast3-agent-c.
+  verify:
+    - run: "ls $CAST3_ROOT/tests/*.expected-error | wc -l | grep -q '[2-9][0-9]'"
+
+task: sha256-universal-assessment
+  agent: d
+  depends: []
+  prompt: |
+    You are Agent D. Assess whether a universal SHA-256 proof
+    (for all inputs, not just NIST test vectors) is feasible.
+    The key lemma: the shift register produces the same W[t] as
+    messageSchedule for all t and all input blocks. If feasible,
+    prove it. If not, document what's proved (native_decide on
+    concrete inputs = T1) vs what T3 would require. Be honest.
+    Commit on cast3-agent-d.
+  verify:
+    - lake-build: Cast3Proofs
+    - zero-sorry: formal/Cast3/Proofs/SHA256Refinement.lean
+
+task: verify-type-checker
+  agent: c
+  depends: [fix-remaining-type-errors, write-gap-tests]
+  prompt: |
+    You are Agent C. Agent A fixed the type checker. Run ALL
+    error tests (the original 15 + your 5 new ones + Agent C's 12)
+    through the elaborator. Report the score. Update
+    cast3/doc/validation-report.md with the new results.
+    Commit on cast3-agent-c.
+  verify:
+    - run: "test -f $CAST3_ROOT/doc/validation-report.md"
+
+task: gcd-mechanical-proof
+  agent: d
+  depends: [mechanical-pipeline-script]
+  prompt: |
+    You are Agent D. Run verify-design.sh on the GCD design to
+    produce Generated/GCD_CHP.lean and Generated/GCD_RTL.lean.
+    Then rewrite GCDRefinement.lean to import ONLY from Generated/.
+    The proof must work against mechanically-produced models.
+    Zero sorry. Commit on cast3-agent-d.
+  verify:
+    - lake-build: Cast3Proofs
+    - zero-sorry: formal/Cast3/Proofs/GCDRefinement.lean
+    - grep: "Generated.GCD_CHP" formal/Cast3/Proofs/GCDRefinement.lean
+    - grep: "Generated.GCD_RTL" formal/Cast3/Proofs/GCDRefinement.lean
+    - no-grep: "hand-written\|Hand-written\|handwritten" formal/Cast3/Proofs/GCDRefinement.lean
+
+task: final-validation
+  agent: c
+  depends: [verify-type-checker, gcd-mechanical-proof, sha256-universal-assessment]
+  prompt: |
+    You are Agent C. Run the complete validation suite:
+    1. run-tests.sh on all test files
+    2. cast3-check on buffer, stage, gcd, sha256
+    3. lake build Cast3 && lake build Cast3Examples && lake build Cast3Proofs
+    4. Update validation-report.md with final results
+    Commit on cast3-agent-c.
+  verify:
+    - lake-build: Cast3Proofs
+    - run: "test -f $CAST3_ROOT/doc/validation-report.md"
