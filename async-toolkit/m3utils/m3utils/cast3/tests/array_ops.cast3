@@ -1,0 +1,27 @@
+(* PASS: array types, array access, and array literals *)
+(* Exercises: array type declaration, array access in CHP,
+   anonymous array const, and nested array access *)
+interface ArrayOps;
+  const N = 4;
+  type word = bits[32];
+  type schedule = array [0..N-1] of word;
+  const K = { 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5 };
+  type T <: process (
+    W : -schedule;
+    Sum : +word
+  );
+end ArrayOps.
+
+module ArrayOps;
+  reveal T = process
+    chp {
+      var w : schedule;
+      var acc : word;
+      W?w;
+      acc := w[0];
+      acc := acc + w[1] + w[2] + w[3];
+      Sum!acc
+    }
+  end;
+begin
+end ArrayOps.
