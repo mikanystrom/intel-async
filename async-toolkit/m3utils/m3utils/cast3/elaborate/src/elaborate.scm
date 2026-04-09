@@ -185,6 +185,35 @@
        (cdr file-sexp))))
 
 ;; Process an interface-inst from an imported file
+;; Resolve named-arg in actuals: (named-arg "W" (int-lit 8)) → position by name
+(define (resolve-named-actuals raw-actuals formals env)
+  (let* ((n-formals (length formals))
+         (result (make-vector n-formals #f)))
+    ;; First pass: handle named arguments
+    (let loop ((raws raw-actuals) (pos 0))
+      (if (null? raws)
+          #f
+          (let ((a (car raws)))
+            (if (and (pair? a) (eq? (car a) 'named-arg))
+                ;; Named: find the formal by name
+                (let ((arg-name (cadr a))
+                      (arg-val (eval-const (caddr a) env)))
+                  (let find ((fs formals) (i 0))
+                    (if (null? fs)
+                        (elab-error (string-append
+                         "named argument: no parameter named '"
+                         arg-name "'"))
+                        (if (string=? (cadr (car fs)) arg-name)
+                            (vector-set! result i arg-val)
+                            (find (cdr fs) (+ i 1)))))
+                  (loop (cdr raws) pos))
+                ;; Positional
+                (begin
+                  (if (< pos n-formals)
+                      (vector-set! result pos (eval-const a env)))
+                  (loop (cdr raws) (+ pos 1)))))))
+    (vector->list result)))
+
 (define (process-interface-inst! decl global-env)
   (let* ((inst-name (cadr decl))
          (gen-name (caddr decl))
@@ -198,33 +227,58 @@
                                 gen-name NL-elab))
         (let* ((params-clause (caddr generic))
                (formals (cdr params-clause))
-               (evaled-actuals (map (lambda (a) (eval-const a global-env))
-                                    raw-actuals))
+               (n-formals (length formals))
+               (n-actuals (length raw-actuals))
+               (evaled-actuals (resolve-named-actuals raw-actuals formals
+                                                       global-env))
                (subst-env (make-env global-env)))
-          (for-each
-           (lambda (formal actual)
-             (let ((kind (car formal))
-                   (name (cadr formal)))
-               (case kind
-                 ((param-interface)
-                  (if (interface-record? actual)
-                      (env-import! subst-env actual name)
-                      (let ((ir (env-lookup global-env
-                                            (if (string? actual) actual
-                                                (if (and (pair? actual)
-                                                         (eq? (car actual) 'ident))
-                                                    (cadr actual) "")))))
-                        (if (and ir (interface-record? ir))
-                            (env-import! subst-env ir name)
-                            (env-bind! subst-env name actual)))))
-                 (else (env-bind! subst-env name actual)))))
-           formals evaled-actuals)
-          (let* ((body (cdddr generic))
-                 (resolved-body (resolve-generic-body body subst-env))
-                 (inst-sexp `(interface ,inst-name ,@resolved-body))
-                 (ir (build-interface-record inst-sexp global-env)))
-            (env-bind! global-env inst-name ir)
-            (env-import! global-env ir))))))
+          ;; Currying: if fewer actuals than formals, produce a new
+          ;; parameterized entity with the remaining formals.
+          (if (< n-actuals n-formals)
+              ;; Partial application: bind what we have, leave rest as params
+              (let* ((bound-formals (list-head formals n-actuals))
+                     (remaining-formals (list-tail formals n-actuals)))
+                (for-each
+                 (lambda (formal actual)
+                   (if actual
+                       (let ((name (cadr formal)))
+                         (env-bind! subst-env name actual))))
+                 bound-formals evaled-actuals)
+                (let* ((body (cdddr generic))
+                       (resolved-body (resolve-generic-body body subst-env))
+                       (curried `(generic-interface ,inst-name
+                                  (params ,@remaining-formals)
+                                  ,@resolved-body)))
+                  (env-bind! global-env inst-name curried)
+                  (env-bind! global-env
+                             (string-append "generic-interface:" inst-name) curried)))
+              ;; Full application: bind all params
+              (begin
+                (for-each
+                 (lambda (formal actual)
+                   (if actual
+                       (let ((kind (car formal))
+                             (name (cadr formal)))
+                         (case kind
+                           ((param-interface)
+                            (if (interface-record? actual)
+                                (env-import! subst-env actual name)
+                                (let ((ir (env-lookup global-env
+                                          (if (string? actual) actual
+                                              (if (and (pair? actual)
+                                                       (eq? (car actual) 'ident))
+                                                  (cadr actual) "")))))
+                                  (if (and ir (interface-record? ir))
+                                      (env-import! subst-env ir name)
+                                      (env-bind! subst-env name actual)))))
+                           (else (env-bind! subst-env name actual))))))
+                 formals evaled-actuals)
+                (let* ((body (cdddr generic))
+                       (resolved-body (resolve-generic-body body subst-env))
+                       (inst-sexp `(interface ,inst-name ,@resolved-body))
+                       (ir (build-interface-record inst-sexp global-env)))
+                  (env-bind! global-env inst-name ir)
+                  (env-import! global-env ir))))))))
 
 
 ;; ===================================================================
@@ -403,6 +457,10 @@
                  ((int-type? ty) (range-hi ty))
                  ((enum-type? ty) (- (enum-count ty) 1))
                  (else `(last ,ty)))))
+
+        ;; named-arg: (named-arg "name" value) — evaluate the value
+        ((named-arg)
+         (eval-const (caddr expr) env))
 
         ;; Anything else — try to recurse
         (else expr))))))
@@ -629,8 +687,9 @@
         ((par)
          `(par ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
 
-        ;; sel: deterministic selection  ndet-sel: nondeterministic
-        ((sel ndet-sel)
+        ;; sel: nondeterministic (:), det-sel: deterministic ([]),
+        ;; ndet-sel: explicit nondeterministic (legacy)
+        ((sel det-sel ndet-sel)
          `(,(car expr) ,@(map (lambda (g)
                                 `(guard ,(resolve-expr (cadr g) env)
                                         ,@(map (lambda (s) (resolve-expr s env))
@@ -1093,6 +1152,20 @@
                                                      ,@resolved-blocks)
                                            processes))))))
 
+                      ;; reveal-partial: (reveal-partial "T" (qualified-type I T)
+                      ;;                   (port-map ("R" "ReadPort") ...))
+                      ;; Records subtype relationship for CDB-3 / proof chain.
+                      ;; No code generation — it's a refinement claim.
+                      ((reveal-partial)
+                       (let* ((type-name (cadr item))
+                              (super-type (caddr item))
+                              (port-map (if (> (length item) 3) (cadddr item) '())))
+                         ;; Store the refinement claim in the module env
+                         (env-bind! mod-env
+                                    (string-append "__subtype__" type-name)
+                                    `(subtype-claim ,type-name ,super-type
+                                                    ,port-map))))
+
                       ((const-def)
                        (let ((val (eval-const (caddr item) mod-env)))
                          (env-bind! mod-env (cadr item)
@@ -1325,8 +1398,8 @@
               ;; Register loop variable as nat (read-only, scoped)
               (env-bind! loop-env (cadr stmt) '(nat-unbounded))
               (type-check-chp! (cdddr stmt) loop-env mod-name)))
-           ;; sel/ndet-sel: each guard branch has its own scope
-           ((sel ndet-sel)
+           ;; sel/det-sel/ndet-sel: each guard branch has its own scope
+           ((sel det-sel ndet-sel)
             (for-each
              (lambda (g)
                (if (and (pair? g) (eq? (car g) 'guard))
@@ -1583,8 +1656,9 @@
                                             ,(resolve-type (caddr item) intf-env))))
                 (env-bind! intf-env (cadr item) resolved)
                 (set! bindings (cons (cons (cadr item) resolved) bindings))))
-             ((func-def func-external)
+             ((func-def func-forward func-external)
               (set! bindings (cons (cons (cadr item) item) bindings))
+              (env-bind! intf-env (cadr item) item)
               ;; Check non_pure_const: if func-def has send/recv, mark impure
               (if (and (eq? (car item) 'func-def)
                        (func-has-channel-op? item))
@@ -1618,6 +1692,13 @@
                 `(type-opaque ,(cadr item)
                               ,(resolve-type (caddr item) env)))
                ((import import-as from-import from-import-as) item)
+               ((func-def func-forward func-external)
+                ;; Bind procedure name so it can be referenced
+                (env-bind! env (cadr item) item)
+                item)
+               ((reveal-partial)
+                ;; Subtype claims pass through
+                item)
                (else item))))
        body))
 
