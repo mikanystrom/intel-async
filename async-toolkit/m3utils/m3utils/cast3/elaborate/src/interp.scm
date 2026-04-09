@@ -338,11 +338,20 @@
                (list 'done new-env
                      (append trace (list (list 'recv port-name val))))))))
 
-    ;; Selection: (sel guard1 guard2 ...)
-    ;; guard = (guard expr stmt1 stmt2 ...)
+    ;; Nondeterministic selection: (sel guard1 guard2 ...)
+    ;; Separator : — if multiple guards true, pick first.
     ((eq? (car stmt) 'sel)
-     (let ((result (interp-sel (cdr stmt) env channels trace)))
-       ;; Convert sel-done/sel-none to done (selections are statements)
+     (let ((result (interp-sel-nd (cdr stmt) env channels trace)))
+       (if (or (eq? (car result) 'sel-done) (eq? (car result) 'sel-none))
+           (cons 'done (cdr result))
+           result)))
+
+    ;; Deterministic selection: (det-sel guard1 guard2 ...)
+    ;; Separator [] — guards must be mutually exclusive.
+    ;; If >1 true: IMMEDIATE ERROR (programming bug).
+    ;; If 0 true: block (wait for a guard to become true).
+    ((eq? (car stmt) 'det-sel)
+     (let ((result (interp-sel-det (cdr stmt) env channels trace)))
        (if (or (eq? (car result) 'sel-done) (eq? (car result) 'sel-none))
            (cons 'done (cdr result))
            result)))
@@ -505,27 +514,49 @@
               (loop (cdr gs)))))))
 
 ;; Deterministic selection: exactly 0 or 1 guard must be true.
-;; If >1 true, raise a runtime error.
+;; If >1 true, raise IMMEDIATE ERROR with guard details.
+;; If 0 true, return sel-none (caller decides: loop exits, standalone blocks).
 (define (interp-sel-det guards env channels trace)
-  (let ((true-guards
-         (filter (lambda (g)
-                   (not (= (eval-expr (cadr g) env channels) 0)))
-                 guards)))
-    (cond
-      ((null? true-guards)
-       (list 'sel-none env trace))
-      ((null? (cdr true-guards))
-       ;; Exactly 1 true — execute in new scope
-       (let* ((g (car true-guards))
-              (marker (env-scope-marker env))
-              (result (interp-seq (cddr g) env channels trace)))
-         (cond
-           ((eq? (car result) 'done)
-            (list 'sel-done (env-pop-to-marker (cadr result) marker)
-                  (caddr result)))
-           (else result))))
-      (else
-       (list 'error "Deterministic selection: multiple guards true")))))
+  ;; Evaluate ALL guards and collect (index, guard-node, value) triples
+  (let eval-all ((gs guards) (idx 0) (true-list '()))
+    (if (null? gs)
+        ;; All guards evaluated — check count
+        (let ((n-true (length true-list)))
+          (cond
+            ((= n-true 0)
+             (list 'sel-none env trace))
+            ((= n-true 1)
+             ;; Exactly 1 true — execute in new scope
+             (let* ((entry (car true-list))
+                    (g (cadr entry))
+                    (marker (env-scope-marker env))
+                    (result (interp-seq (cddr g) env channels trace)))
+               (cond
+                 ((eq? (car result) 'done)
+                  (list 'sel-done (env-pop-to-marker (cadr result) marker)
+                        (caddr result)))
+                 (else result))))
+            (else
+             ;; >1 true — PROGRAMMING ERROR
+             (let ((msg (string-append
+                         "Deterministic selection error: "
+                         (number->string n-true)
+                         " guards simultaneously true (guards #"
+                         (apply string-append
+                                (map (lambda (entry)
+                                       (string-append
+                                        (number->string (car entry)) " "))
+                                     (reverse true-list)))
+                         "— must be mutually exclusive)")))
+               (list 'error msg)))))
+        ;; Evaluate next guard
+        (let* ((g (car gs))
+               (guard-expr (cadr g))
+               (guard-val (eval-expr guard-expr env channels))
+               (new-true (if (not (= guard-val 0))
+                             (cons (list idx g) true-list)
+                             true-list)))
+          (eval-all (cdr gs) (+ idx 1) new-true)))))
 
 ;; Loop: repeat body until all guards false (or forever if no guards)
 (define (interp-loop body env channels trace)
@@ -536,9 +567,13 @@
           (display "WARNING: loop iteration limit reached\n")
           (list 'done env trace))
         (cond
-          ;; If body is a selection: use sel-done/sel-none to decide
-          ((and (pair? body) (eq? (car body) 'sel))
-           (let ((result (interp-sel (cdr body) env channels trace)))
+          ;; If body is a selection (either kind): use sel-done/sel-none
+          ((and (pair? body) (or (eq? (car body) 'sel)
+                                 (eq? (car body) 'det-sel)))
+           (let ((result
+                  (if (eq? (car body) 'det-sel)
+                      (interp-sel-det (cdr body) env channels trace)
+                      (interp-sel-nd (cdr body) env channels trace))))
              (cond
                ;; A guard fired — continue looping
                ((eq? (car result) 'sel-done)
