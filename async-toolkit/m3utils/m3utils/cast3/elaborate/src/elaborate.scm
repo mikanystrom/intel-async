@@ -2214,6 +2214,131 @@
         (pp-flat-design result))))
 
 
+;; ===================================================================
+;; Multi-file directory elaboration
+;; ===================================================================
+;;
+;; elaborate-directory takes a design directory, pre-parses ALL .cast3
+;; files in it, merges their declarations into a combined S-expression,
+;; and elaborates the whole thing as a single compilation unit.
+;;
+;; This is the preferred entry point for multi-file designs:
+;;   (elaborate-directory "cast3/designs/sha256")
+;;
+;; The merge strategy:
+;;   1. List all .cast3 files in the directory
+;;   2. Parse each with cast3fe
+;;   3. Sort: *_types files first (dependencies before dependents)
+;;   4. Merge all (cast3-file decl ...) into one (cast3-file decl1 ... declN ...)
+;;   5. Elaborate the merged S-expression
+;;
+;; The search path is set to the directory so demand-loaded imports
+;; still work for external dependencies.
+
+;; List .cast3 files in a directory (via shell ls)
+(define (list-cast3-files dir)
+  (let* ((tmp (string-append "/tmp/elab_ls_" (number->string (length *elab-parsed-files*)) ".txt"))
+         (ret (system (string-append "ls " dir "/*.cast3 > " tmp " 2>/dev/null"))))
+    (if (= ret 0)
+        (let loop ((lines '()))
+          (let ((contents (call-with-input-file tmp
+                            (lambda (p)
+                              (let read-lines ((acc '()))
+                                (let ((line (read-line p)))
+                                  (if (eof-object? line)
+                                      (reverse acc)
+                                      (read-lines (cons line acc)))))))))
+            contents))
+        '())))
+
+;; read-line: read one line from port (mscheme may not have this)
+;; If not already defined, define it.
+(define (read-line port)
+  (let loop ((chars '()))
+    (let ((c (read-char port)))
+      (cond
+       ((eof-object? c)
+        (if (null? chars) c (list->string (reverse chars))))
+       ((char=? c #\newline)
+        (list->string (reverse chars)))
+       (else (loop (cons c chars)))))))
+
+;; Sort files: *_types.cast3 first, then alphabetical
+(define (sort-cast3-files files)
+  (let ((types '())
+        (others '()))
+    (for-each
+     (lambda (f)
+       (if (string-contains f "_types.cast3")
+           (set! types (cons f types))
+           (set! others (cons f others))))
+     files)
+    (append (reverse types) (reverse others))))
+
+;; String contains check
+(define (string-contains str sub)
+  (let ((slen (string-length str))
+        (sublen (string-length sub)))
+    (let loop ((i 0))
+      (cond
+       ((> (+ i sublen) slen) #f)
+       ((string=? (substring str i (+ i sublen)) sub) #t)
+       (else (loop (+ i 1)))))))
+
+;; Merge multiple parsed (cast3-file decl ...) into one
+(define (merge-cast3-sexps sexps)
+  (cons 'cast3-file
+        (apply append
+               (map (lambda (s)
+                      (if (and (pair? s) (eq? (car s) 'cast3-file))
+                          (cdr s)
+                          '()))
+                    sexps))))
+
+;; Parse all .cast3 files in a directory and return list of S-expressions
+(define (parse-directory dir)
+  (let* ((files (list-cast3-files dir))
+         (sorted (sort-cast3-files files)))
+    (let loop ((fs sorted) (sexps '()))
+      (if (null? fs) (reverse sexps)
+          (let ((sexp (parse-cast3-file (car fs))))
+            (if sexp
+                (loop (cdr fs) (cons sexp sexps))
+                (begin
+                  (display (string-append "elaborate: failed to parse " (car fs) NL-elab))
+                  (loop (cdr fs) sexps))))))))
+
+;; Main entry point: elaborate all .cast3 files in a design directory
+;;
+;; Returns the elaborated flat-design S-expression.
+;; Prints errors to stdout and returns #f if elaboration fails.
+(define (elaborate-directory dir)
+  ;; Reset import state
+  (set! *elab-parsed-files* '())
+  (set! *elab-loading-files* '())
+  (set! *elab-errors* '())
+  (elab-set-search-path! (list dir "."))
+
+  (let* ((sexps (parse-directory dir))
+         (merged (merge-cast3-sexps sexps))
+         (n-files (length sexps))
+         (n-decls (- (length merged) 1)))
+    (display (string-append "elaborate-directory: " dir
+                            " (" (number->string n-files) " file(s), "
+                            (number->string n-decls) " decl(s))" NL-elab))
+    (elaborate merged)))
+
+;; Convenience: elaborate a directory and write result to file
+(define (elaborate-directory-to-file dir output-file)
+  (let ((result (elaborate-directory dir)))
+    (if result
+        (if output-file
+            (call-with-output-file output-file
+              (lambda (p) (pp-sexp result p 0) (newline p)))
+            (pp-flat-design result))
+        (display (string-append "elaborate-directory: elaboration failed" NL-elab)))))
+
+
 ;; (Old type-check-flat-design! code removed — superseded by
 ;;  check-file-semantics! in Pass 6 and type-check-process! in Pass 5)
 
