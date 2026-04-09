@@ -529,6 +529,99 @@
     (format "~a.~a" (qualified-type-intf t) (qualified-type-name t)))
    (else (format "~a" t))))
 
+;; ===================================================================
+;; Assignment compatibility — checked vs truncating semantics
+;; ===================================================================
+;;
+;; CAST-3 has two type families with different assignment rules:
+;;
+;; CHECKED family (nat, int):
+;;   All expressions evaluate as unbounded integers.
+;;   Assignment to nat[lo..hi] or int[lo..hi] checks that the value
+;;   is in [lo, hi]; out-of-range is a checked runtime error.
+;;   nat-unbounded and int-unbounded accept any non-negative / any value.
+;;
+;; RING family (bits, sbits):
+;;   Assignment truncates (mod 2^W for bits[W], two's complement
+;;   for sbits[W]). Overflow is defined behavior, not an error.
+;;
+;; Cross-family assignment:
+;;   bits → nat/int: the bit pattern is reinterpreted as an unsigned
+;;     integer; the resulting value is then range-checked.
+;;   nat/int → bits: the integer value is truncated to W bits.
+;;   These are explicit coercions tracked by the proof system.
+
+;; Returns one of: 'ok, 'checked, 'truncating, 'coerce, 'error
+;; with a reason string.
+;;
+;; 'ok        — types are compatible, no runtime check needed
+;; 'checked   — value must be in target range (runtime check)
+;; 'truncating — value is truncated to target width (ring semantics)
+;; 'coerce    — cross-family, needs explicit coercion
+;; 'error     — incompatible types (e.g., enum → bits)
+(define (assignment-compat target-type source-type)
+  (cond
+   ;; Same type — always ok
+   ((type-equal? target-type source-type) 'ok)
+
+   ;; Source is unbounded int/nat — target determines semantics
+   ((or (int-unbounded? source-type) (nat-unbounded? source-type))
+    (cond
+     ((or (nat-type? target-type) (int-type? target-type)) 'checked)
+     ((or (bits-type? target-type) (sbits-type? target-type)) 'truncating)
+     ((or (nat-unbounded? target-type) (int-unbounded? target-type)) 'ok)
+     ((bool-type? target-type) 'checked)
+     (else 'error)))
+
+   ;; Target is unbounded — always ok if source is numeric
+   ((or (int-unbounded? target-type) (nat-unbounded? target-type))
+    (cond
+     ((or (nat-type? source-type) (int-type? source-type)
+          (nat-unbounded? source-type) (int-unbounded? source-type)
+          (bool-type? source-type)) 'ok)
+     ((or (bits-type? source-type) (sbits-type? source-type)) 'coerce)
+     (else 'error)))
+
+   ;; Checked family → checked family (nat/int)
+   ((and (or (nat-type? target-type) (int-type? target-type))
+         (or (nat-type? source-type) (int-type? source-type)))
+    (if (subtype? source-type target-type) 'ok 'checked))
+
+   ;; Ring family → ring family (bits/sbits)
+   ((and (or (bits-type? target-type) (sbits-type? target-type))
+         (or (bits-type? source-type) (sbits-type? source-type)))
+    (if (type-equal? target-type source-type) 'ok 'truncating))
+
+   ;; Ring → checked (cross-family)
+   ((and (or (nat-type? target-type) (int-type? target-type))
+         (or (bits-type? source-type) (sbits-type? source-type)))
+    'coerce)
+
+   ;; Checked → ring (cross-family)
+   ((and (or (bits-type? target-type) (sbits-type? target-type))
+         (or (nat-type? source-type) (int-type? source-type)))
+    'coerce)
+
+   ;; Bool source to numeric targets
+   ((bool-type? source-type)
+    (cond
+     ((or (nat-type? target-type) (int-type? target-type)) 'ok)
+     ((or (bits-type? target-type) (sbits-type? target-type)) 'ok)
+     ((bool-type? target-type) 'ok)
+     (else 'error)))
+
+   ;; Everything else
+   (else 'error)))
+
+;; Check if a type is in the "checked" family (nat/int, bounded or unbounded)
+(define (checked-family? t)
+  (or (nat-type? t) (int-type? t) (nat-unbounded? t) (int-unbounded? t)))
+
+;; Check if a type is in the "ring" family (bits/sbits)
+(define (ring-family? t)
+  (or (bits-type? t) (sbits-type? t)))
+
+
 ;; Portable string-join (in case not provided by the Scheme)
 (define (string-join strs sep)
   (if (null? strs) ""

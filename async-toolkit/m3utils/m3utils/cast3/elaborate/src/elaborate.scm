@@ -1260,12 +1260,34 @@
               (env-bind! type-env var-name var-type)
               ;; Check range for nat-type with literal init
               (check-range-init! var-name var-type init-val mod-name)))
-           ;; assign: check lhs is declared
+           ;; assign: check lhs is declared + assignment compatibility
            ((assign)
-            (let ((lhs-name (expr->simple-name (cadr stmt))))
-              (if (and lhs-name (not (env-lookup type-env lhs-name)))
-                  (elab-error (string-append
-                   "Semantic error: undeclared identifier '" lhs-name "'.")))))
+            (let* ((lhs-name (expr->simple-name (cadr stmt)))
+                   (rhs-name (expr->simple-name (caddr stmt))))
+              (if lhs-name
+                  (let ((lhs-type (env-lookup type-env lhs-name)))
+                    (if (not lhs-type)
+                        (elab-error (string-append
+                         "Semantic error: undeclared identifier '" lhs-name "'."))
+                        ;; If rhs is a named var, check assignment compatibility
+                        (if rhs-name
+                            (let ((rhs-type (env-lookup type-env rhs-name)))
+                              (if rhs-type
+                                  (let* ((lt (resolve-type-fully lhs-type type-env))
+                                         (rt (resolve-type-fully rhs-type type-env))
+                                         (compat (assignment-compat lt rt)))
+                                    (case compat
+                                      ((ok checked truncating) #f) ;; allowed
+                                      ((coerce)
+                                       ;; Cross-family: allowed but tracked
+                                       #f)
+                                      ((error)
+                                       (elab-error (string-append
+                                        "Type error: cannot assign "
+                                        (type->string rt) " to "
+                                        (type->string lt)
+                                        " in module " mod-name
+                                        ". Incompatible types.")))))))))))))
            ;; send: check channel type vs value type
            ((send)
             (let* ((chan-expr (cadr stmt))
@@ -1287,12 +1309,14 @@
            ((seq) (type-check-chp! (cdr stmt) type-env mod-name))
            ;; loop: recurse
            ((loop) (type-check-chp! (cdr stmt) type-env mod-name))
-           ;; sel: recurse into guard bodies
+           ;; sel: check guard expressions + recurse into guard bodies
            ((sel)
             (for-each
              (lambda (g)
                (if (and (pair? g) (eq? (car g) 'guard))
-                   (type-check-chp! (cddr g) type-env mod-name)))
+                   (begin
+                     (check-guard-expr! (cadr g) type-env mod-name)
+                     (type-check-chp! (cddr g) type-env mod-name))))
              (cdr stmt)))
            (else #f))))
    stmts))
@@ -1323,31 +1347,23 @@
        (else ty))))
    (else ty)))
 
-;; Check that a send's value type matches the channel/port type
+;; Check that a send's value type matches the channel/port type.
+;; Uses assignment-compat for the new checked/truncating semantics.
 (define (check-send-type! chan-name chan-type val-name val-type mod-name)
   (if (not (and (pair? chan-type) (pair? val-type)))
       #f
       (let* ((ct chan-type)
              (vt val-type)
-             (ct-branded (or (branded-type? ct)
-                             (and (pair? ct) (eq? (car ct) 'type-branded))))
-             (vt-branded (or (branded-type? vt)
-                             (and (pair? vt) (eq? (car vt) 'type-branded)))))
-        (cond
-         ((or ct-branded vt-branded)
-          (if (not (eq? ct vt))
-              (elab-error (string-append
-               "Type error: cannot send value of type '" val-name
-               "' on port '" chan-name
-               "'. Types are distinct branded types."))))
-         ((and (concrete-type? ct) (concrete-type? vt))
-          (if (not (subtype? vt ct))
-              (elab-error (string-append
-               "Type error: value type "
-               (type->string vt)
-               " is not a subtype of port type "
-               (type->string ct)
-               " in module " mod-name))))))))
+             (compat (assignment-compat ct vt)))
+        (case compat
+          ((ok checked truncating coerce) #f) ;; allowed
+          ((error)
+           (elab-error (string-append
+            "Type error: value type "
+            (type->string vt)
+            " is not compatible with port type "
+            (type->string ct)
+            " in module " mod-name)))))))
 
 ;; Check range for var-decl-init
 (define (check-range-init! var-name var-type init-val mod-name)
@@ -1367,7 +1383,40 @@
                  (number->string lo) ".." (number->string hi)
                  "] for type " (type->string var-type) ".")))))))
 
-;; Type-check subcells: verify channel types match at connection points
+;; Check guard expression for type errors (enum/type mismatches)
+(define (check-guard-expr! expr type-env mod-name)
+  (if (not (pair? expr)) #f
+      (let ((tag (car expr)))
+        (case tag
+          ;; eq/neq/lt/gt/le/ge: check operand compatibility
+          ((eq ne lt gt le ge)
+           (let* ((lhs (cadr expr))
+                  (rhs (caddr expr))
+                  (lhs-name (expr->simple-name lhs))
+                  (rhs-name (expr->simple-name rhs)))
+             (if (and lhs-name rhs-name)
+                 (let ((lt-type (resolve-type-fully
+                                 (or (env-lookup type-env lhs-name) '()) type-env))
+                       (rt-type (resolve-type-fully
+                                 (or (env-lookup type-env rhs-name) '()) type-env)))
+                   (if (and (pair? lt-type) (pair? rt-type))
+                       (cond
+                        ;; Enum cross-type comparison
+                        ((and (enum-type? lt-type) (enum-type? rt-type))
+                         (if (not (type-equal? lt-type rt-type))
+                             (elab-error (string-append
+                              "Type error: cannot compare "
+                              (type->string lt-type) " with "
+                              (type->string rt-type)
+                              " in guard. Distinct enumeration types."))))
+                        (else #f)))))))
+          ;; Boolean connectives: recurse
+          ((and or) (check-guard-expr! (cadr expr) type-env mod-name)
+                    (check-guard-expr! (caddr expr) type-env mod-name))
+          ((not)    (check-guard-expr! (cadr expr) type-env mod-name))
+          (else #f)))))
+
+;; Type-check subcells: verify channel types match + direction conflicts
 (define (type-check-subcells! items type-env mod-name global-env)
   ;; First pass: register channel types
   (for-each
@@ -1380,20 +1429,62 @@
                (env-bind! type-env chan-name (cadr chan-type))
                (env-bind! type-env chan-name chan-type)))))
    items)
-  ;; Second pass: check instance port bindings
-  (for-each
-   (lambda (item)
-     (if (and (pair? item) (eq? (car item) 'instance))
-         (let* ((inst-name (cadr item))
-                (proc-type (caddr item))
-                (bindings-clause (car (cddddr item)))
-                ;; Resolve the process type to get ports
-                (ports (resolve-instance-ports proc-type global-env)))
-           (if (and ports (pair? bindings-clause)
-                    (eq? (car bindings-clause) 'bindings))
-               (check-port-bindings! inst-name ports
-                 (cdr bindings-clause) type-env mod-name)))))
-   items))
+  ;; Second pass: check instance port bindings + track direction usage
+  ;; chan-dirs: ((chan-name (dir inst-name) ...) ...)
+  (let ((chan-dirs '()))
+    (for-each
+     (lambda (item)
+       (if (and (pair? item) (eq? (car item) 'instance))
+           (let* ((inst-name (cadr item))
+                  (proc-type (caddr item))
+                  (bindings-clause (car (cddddr item)))
+                  (ports (resolve-instance-ports proc-type global-env)))
+             (if (and ports (pair? bindings-clause)
+                      (eq? (car bindings-clause) 'bindings))
+                 (begin
+                   (check-port-bindings! inst-name ports
+                     (cdr bindings-clause) type-env mod-name)
+                   ;; Track direction usage per channel
+                   (let loop ((ps ports) (bs (cdr bindings-clause)))
+                     (if (and (pair? ps) (pair? bs))
+                         (let* ((port (car ps))
+                                (binding (car bs))
+                                (port-dir (if (and (pair? port)
+                                                    (eq? (car port) 'port))
+                                              (caddr port) #f))
+                                (bind-name (expr->simple-name binding)))
+                           (if (and bind-name port-dir)
+                               (let ((existing (assoc bind-name chan-dirs)))
+                                 (if existing
+                                     (set-cdr! existing
+                                               (cons (list port-dir inst-name)
+                                                     (cdr existing)))
+                                     (set! chan-dirs
+                                           (cons (cons bind-name
+                                                       (list (list port-dir inst-name)))
+                                                 chan-dirs)))))
+                           (loop (cdr ps) (cdr bs))))))))))
+     items)
+    ;; Third pass: check direction conflicts
+    (for-each
+     (lambda (entry)
+       (let* ((chan-name (car entry))
+              (usages (cdr entry))
+              (outputs (filter (lambda (u) (eq? (car u) '+)) usages))
+              (inputs  (filter (lambda (u) (eq? (car u) '-)) usages)))
+         (if (> (length outputs) 1)
+             (elab-error (string-append
+              "Direction error: channel '" chan-name
+              "' has multiple senders: " (cadr (car outputs))
+              " and " (cadr (cadr outputs))
+              ". A channel must have exactly one sender.")))
+         (if (> (length inputs) 1)
+             (elab-error (string-append
+              "Direction error: channel '" chan-name
+              "' has multiple receivers: " (cadr (car inputs))
+              " and " (cadr (cadr inputs))
+              ". A channel must have exactly one receiver.")))))
+     chan-dirs)))
 
 ;; Extract a simple name from an expression (ident only)
 (define (expr->simple-name expr)
