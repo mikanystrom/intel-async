@@ -56,15 +56,27 @@ direction analysis — deeper elaborator passes.
 
 Agent: B (elaborator)
 
-### 3. extends/replace elaboration — PARTIAL
+### 3. extends/replace elaboration — CLOSED
 
-Basic extends/replace works for single-file cases
-(extends.cast3, extends_basic.cast3, extends_chain.cast3,
-extends_multi.cast3 all elaborate correctly).
-Port compatibility checking at replacement sites works
-(bad_replace, extends_bad_ports both caught).
-Cross-file extends (fp_convert_impl extends fp_convert) fails
-because single-file elaboration doesn't resolve cross-file imports.
+All extends/replace functionality works:
+
+1. **Single-file extends**: extends.cast3, extends_basic.cast3,
+   extends_chain.cast3, extends_multi.cast3 all elaborate.
+2. **Port compatibility**: bad_replace, extends_bad_ports caught.
+   Direction checking added for replacement ports.
+3. **Cross-file extends**: replacement types inherit the original
+   instance's generic actuals. `tests/extends_cross_file/` has a
+   2-file test: BasePipe in base_pipe.cast3, ExtPipe in ext_pipe.cast3
+   replacing s0 with FastCell.T — resolves cross-file and generic
+   params correctly.
+4. **FP design**: all 4 files in designs/fp/ elaborate, including
+   fp_convert_impl which uses cross-file types.
+
+Fixed: `apply-one-replacement` and `check-extends-semantics!` now
+pass original instance actuals to `resolve-instance-type` for the
+replacement type, so generic replacements resolve correctly.
+
+Agent: B
 
 Agent: B (elaborator)
 

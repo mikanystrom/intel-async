@@ -1,0 +1,30 @@
+(* Base pipeline: two generic stages with a mid channel.
+ * This file defines the base module that ext_pipe.cast3 extends.
+ *)
+
+generic interface Cell(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Cell.
+
+generic module Cell(W : nat);
+  reveal T = process
+    chp { *[ var x : bits[W]; L?x; R!(x + 1) ] }
+  end;
+begin
+end Cell.
+
+interface BasePipe;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end BasePipe.
+
+module BasePipe;
+  import Cell;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Cell.T(8)(L, mid);
+      var s1 : Cell.T(8)(mid, R);
+    }
+  end;
+begin
+end BasePipe.

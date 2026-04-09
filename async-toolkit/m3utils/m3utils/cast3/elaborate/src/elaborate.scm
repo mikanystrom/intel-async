@@ -1424,10 +1424,18 @@
       (let* ((inst-name (cadr item))
              (repl (find-replacement inst-name replacements)))
         (if repl
-            ;; Replace the process type, keep bindings
-            (let ((new-type (resolve-type (caddr repl) global-env)))
+            ;; Replace the process type, keep bindings.
+            ;; Inherit original instance's actuals for generic resolution.
+            (let* ((orig-actuals-clause (cadddr item))
+                   (orig-actuals (if (and (pair? orig-actuals-clause)
+                                          (eq? (car orig-actuals-clause) 'actuals))
+                                     (map (lambda (a) (eval-const a global-env))
+                                          (cdr orig-actuals-clause))
+                                     '()))
+                   (new-type (resolve-instance-type (caddr repl)
+                                                    orig-actuals global-env)))
               `(instance ,inst-name ,new-type
-                         ,(cadddr item)    ;; actuals
+                         ,orig-actuals-clause
                          ,(car (cddddr item))))  ;; bindings
             item))
       item))
@@ -2248,9 +2256,10 @@
                                             orig-type-expr orig-actuals global-env))
                             (orig-ports (if (process-type? orig-resolved)
                                            (process-ports orig-resolved) '()))
-                            ;; Resolve replacement type (no actuals for replace)
+                            ;; Resolve replacement type — inherit original's actuals
+                            ;; since replace X : NewType inherits the generic params
                             (new-resolved (resolve-instance-type
-                                           new-type-expr '() global-env))
+                                           new-type-expr orig-actuals global-env))
                             (new-ports (if (process-type? new-resolved)
                                           (process-ports new-resolved) '())))
                        ;; Check for extra ports in replacement
