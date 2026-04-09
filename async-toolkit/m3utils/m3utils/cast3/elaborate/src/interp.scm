@@ -84,6 +84,30 @@
         (set-cdr! pair val)
         (error (string-append "Undefined variable for update: " name)))))
 
+;; String escape sequences: \n → newline, \t → tab, \\ → backslash, \" → quote
+(define (unescape-string s)
+  (let ((chars (string->list s))
+        (result '()))
+    (let loop ((cs chars) (acc '()))
+      (cond
+        ((null? cs) (list->string (reverse acc)))
+        ((and (char=? (car cs) #\\) (pair? (cdr cs)))
+         (let ((next (cadr cs)))
+           (cond
+             ((char=? next #\n) (loop (cddr cs) (cons #\newline acc)))
+             ((char=? next #\t) (loop (cddr cs) (cons #\tab acc)))
+             ((char=? next #\\) (loop (cddr cs) (cons #\\ acc)))
+             ((char=? next #\") (loop (cddr cs) (cons #\" acc)))
+             (else (loop (cddr cs) (cons next (cons #\\ acc)))))))
+        (else (loop (cdr cs) (cons (car cs) acc)))))))
+
+;; find: return first element matching predicate (mscheme compat)
+(define (find pred lst)
+  (cond
+    ((null? lst) #f)
+    ((pred (car lst)) (car lst))
+    (else (find pred (cdr lst)))))
+
 ;; Scope push: save a snapshot of the current env (as a list of names)
 ;; Scope pop: remove bindings added since the push
 ;; We use the env length as a scope marker.
@@ -374,9 +398,12 @@
            (list 'done env trace))))
 
     ;; Print: (print expr)
+    ;; Supports string escape sequences: \n, \t, \\, \"
     ((eq? (car stmt) 'print)
      (let ((val (eval-expr (cadr stmt) env channels)))
-       (display val)
+       (if (string? val)
+           (display (unescape-string val))
+           (display val))
        (newline)
        (list 'done env trace)))
 
@@ -400,6 +427,41 @@
     ((eq? (car stmt) 'par)
      ;; For now, execute sequentially (correct for non-communicating parallel)
      (interp-seq (cdr stmt) env channels trace))
+
+    ;; Simple-if: #[ G -> S ] — if guard true execute, else skip
+    ;; S-expression: (simple-if (guard expr body ...))
+    ((eq? (car stmt) 'simple-if)
+     (let ((guards (cdr stmt)))
+       (let loop ((gs guards))
+         (if (null? gs)
+             (list 'done env trace)  ; no guard true → skip
+             (let* ((g (car gs))
+                    (guard-expr (cadr g))
+                    (guard-val (eval-expr guard-expr env channels)))
+               (if (not (= guard-val 0))
+                   ;; Guard true — execute body in new scope
+                   (let* ((marker (env-scope-marker env))
+                          (result (interp-seq (cddr g) env channels trace)))
+                     (if (eq? (car result) 'done)
+                         (list 'done (env-pop-to-marker (cadr result) marker)
+                               (caddr result))
+                         result))
+                   (loop (cdr gs))))))))
+
+    ;; Counted loop: (counted-loop var count body ...)
+    ;; Produced by elaborator from <i:N:body>
+    ((eq? (car stmt) 'counted-loop)
+     (let* ((var-name (cadr stmt))
+            (n-expr (caddr stmt))
+            (body-stmts (cdddr stmt))
+            (n (eval-expr n-expr env channels)))
+       (if (<= n 0)
+           (list 'done env trace)
+           (interp-elab-loop var-name n
+                             (if (null? (cdr body-stmts))
+                                 (car body-stmts)
+                                 (cons 'seq body-stmts))
+                             0 env channels trace))))
 
     ;; Abort: process halts immediately with error
     ((eq? (car stmt) 'abort)
@@ -438,15 +500,19 @@
      (error (string-append "Unknown statement: "
                            (symbol->string (car stmt)))))))
 
-;; Default value for a type
+;; Default value for a type: first(T).
+;; If range excludes 0, initialize to lower bound.
 (define (type-default ty)
   (cond
     ((not (pair? ty)) 0)
-    ((eq? (car ty) 'nat-type) (cadr ty))    ; lower bound
-    ((eq? (car ty) 'int-type) (cadr ty))
-    ((eq? (car ty) 'bits-type) 0)
-    ((eq? (car ty) 'sbits-type) 0)
-    ((eq? (car ty) 'bool-type) 0)
+    ((eq? (car ty) 'nat-type) (cadr ty))     ; lower bound = first(T)
+    ((eq? (car ty) 'int-type) (cadr ty))     ; lower bound = first(T)
+    ((eq? (car ty) 'bits-type) 0)            ; bits always includes 0
+    ((eq? (car ty) 'sbits-type) 0)           ; sbits includes 0
+    ((eq? (car ty) 'bool-type) 0)            ; false
+    ((eq? (car ty) 'nat-sugar-type) 0)       ; nat[N] → nat[0..2^N-1]
+    ((eq? (car ty) 'int-unbounded) 0)
+    ((eq? (car ty) 'nat-unbounded) 0)
     (else 0)))
 
 ;; Sequential execution of a list of statements
@@ -494,69 +560,92 @@
   (interp-sel-nd guards env channels trace))
 
 ;; Nondeterministic selection: pick first true guard
+;; Supports 'else' guard: (guard (bool-lit #t) body...) or (else-guard body...)
 (define (interp-sel-nd guards env channels trace)
   (let loop ((gs guards))
     (if (null? gs)
         (list 'sel-none env trace)
-        (let* ((g (car gs))
-               (guard-expr (cadr g))
-               (guard-val (eval-expr guard-expr env channels)))
-          (if (not (= guard-val 0))
-              ;; Guard true — execute body in a new scope
-              (let* ((marker (env-scope-marker env))
-                     (result (interp-seq (cddr g) env channels trace)))
-                (cond
-                  ((eq? (car result) 'done)
-                   ;; Pop scope: remove vars declared in branch
-                   (let ((popped-env (env-pop-to-marker (cadr result) marker)))
-                     (list 'sel-done popped-env (caddr result))))
-                  (else result)))
-              (loop (cdr gs)))))))
+        (let* ((g (car gs)))
+          (cond
+            ;; else-guard: always fires if we reach it
+            ((eq? (car g) 'else-guard)
+             (let* ((marker (env-scope-marker env))
+                    (result (interp-seq (cdr g) env channels trace)))
+               (if (eq? (car result) 'done)
+                   (list 'sel-done (env-pop-to-marker (cadr result) marker)
+                         (caddr result))
+                   result)))
+            ;; Normal guard
+            (else
+             (let* ((guard-expr (cadr g))
+                    (guard-val (eval-expr guard-expr env channels)))
+               (if (not (= guard-val 0))
+                   ;; Guard true — execute body in a new scope
+                   (let* ((marker (env-scope-marker env))
+                          (result (interp-seq (cddr g) env channels trace)))
+                     (cond
+                       ((eq? (car result) 'done)
+                        (list 'sel-done (env-pop-to-marker (cadr result) marker)
+                              (caddr result)))
+                       (else result)))
+                   (loop (cdr gs))))))))))
 
 ;; Deterministic selection: exactly 0 or 1 guard must be true.
 ;; If >1 true, raise IMMEDIATE ERROR with guard details.
-;; If 0 true, return sel-none (caller decides: loop exits, standalone blocks).
+;; If 0 true and else-guard present, execute else branch.
+;; If 0 true and no else, return sel-none.
 (define (interp-sel-det guards env channels trace)
-  ;; Evaluate ALL guards and collect (index, guard-node, value) triples
-  (let eval-all ((gs guards) (idx 0) (true-list '()))
-    (if (null? gs)
-        ;; All guards evaluated — check count
-        (let ((n-true (length true-list)))
-          (cond
-            ((= n-true 0)
-             (list 'sel-none env trace))
-            ((= n-true 1)
-             ;; Exactly 1 true — execute in new scope
-             (let* ((entry (car true-list))
-                    (g (cadr entry))
-                    (marker (env-scope-marker env))
-                    (result (interp-seq (cddr g) env channels trace)))
-               (cond
-                 ((eq? (car result) 'done)
-                  (list 'sel-done (env-pop-to-marker (cadr result) marker)
-                        (caddr result)))
-                 (else result))))
-            (else
-             ;; >1 true — PROGRAMMING ERROR
-             (let ((msg (string-append
-                         "Deterministic selection error: "
-                         (number->string n-true)
-                         " guards simultaneously true (guards #"
-                         (apply string-append
-                                (map (lambda (entry)
-                                       (string-append
-                                        (number->string (car entry)) " "))
-                                     (reverse true-list)))
-                         "— must be mutually exclusive)")))
-               (list 'error msg)))))
-        ;; Evaluate next guard
-        (let* ((g (car gs))
-               (guard-expr (cadr g))
-               (guard-val (eval-expr guard-expr env channels))
-               (new-true (if (not (= guard-val 0))
-                             (cons (list idx g) true-list)
-                             true-list)))
-          (eval-all (cdr gs) (+ idx 1) new-true)))))
+  ;; Separate else-guard from regular guards
+  (let* ((regular (filter (lambda (g) (not (eq? (car g) 'else-guard))) guards))
+         (else-g (find (lambda (g) (eq? (car g) 'else-guard)) guards)))
+    ;; Evaluate ALL regular guards
+    (let eval-all ((gs regular) (idx 0) (true-list '()))
+      (if (null? gs)
+          ;; All guards evaluated — check count
+          (let ((n-true (length true-list)))
+            (cond
+              ((= n-true 0)
+               ;; No guard true — try else, or sel-none
+               (if else-g
+                   (let* ((marker (env-scope-marker env))
+                          (result (interp-seq (cdr else-g) env channels trace)))
+                     (if (eq? (car result) 'done)
+                         (list 'sel-done (env-pop-to-marker (cadr result) marker)
+                               (caddr result))
+                         result))
+                   (list 'sel-none env trace)))
+              ((= n-true 1)
+               ;; Exactly 1 true — execute in new scope
+               (let* ((entry (car true-list))
+                      (g (cadr entry))
+                      (marker (env-scope-marker env))
+                      (result (interp-seq (cddr g) env channels trace)))
+                 (cond
+                   ((eq? (car result) 'done)
+                    (list 'sel-done (env-pop-to-marker (cadr result) marker)
+                          (caddr result)))
+                   (else result))))
+              (else
+               ;; >1 true — PROGRAMMING ERROR
+               (let ((msg (string-append
+                           "Deterministic selection error: "
+                           (number->string n-true)
+                           " guards simultaneously true (guards #"
+                           (apply string-append
+                                  (map (lambda (entry)
+                                         (string-append
+                                          (number->string (car entry)) " "))
+                                       (reverse true-list)))
+                           "— must be mutually exclusive)")))
+                 (list 'error msg)))))
+          ;; Evaluate next guard
+          (let* ((g (car gs))
+                 (guard-expr (cadr g))
+                 (guard-val (eval-expr guard-expr env channels))
+                 (new-true (if (not (= guard-val 0))
+                               (cons (list idx g) true-list)
+                               true-list)))
+            (eval-all (cdr gs) (+ idx 1) new-true))))))
 
 ;; Loop: repeat body until all guards false (or forever if no guards)
 (define (interp-loop body env channels trace)
