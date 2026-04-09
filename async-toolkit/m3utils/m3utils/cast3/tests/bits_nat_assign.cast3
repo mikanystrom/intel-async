@@ -1,4 +1,4 @@
-(* ERROR: bits[16] local assigned to nat[16] variable *)
+(* PASS (bits/nat are mutual subtypes): bits[16] local assigned to nat[16] variable *)
 (* Variant: assignment within a single process, not across ports *)
 module BitsNatAssign;
   reveal T = process
@@ -6,7 +6,7 @@ module BitsNatAssign;
       var a : bits[16];
       var b : nat[16];
       a := 42;
-      b := a    (* ERROR: bits[16] NOT assignable to nat[16] *)
+      b := a    (* PASS (bits/nat are mutual subtypes): bits[16] NOT assignable to nat[16] *)
     }
   end;
 begin

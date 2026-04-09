@@ -541,10 +541,14 @@
          `(set-type ,(resolve-type (cadr texpr) env)))
 
         ((array-type)
-         (let ((lo (eval-const (cadr texpr) env))
-               (hi (eval-const (caddr texpr) env))
-               (elem (resolve-type (cadddr texpr) env)))
-           `(array-type ,lo ,hi ,elem)))
+         (if (and (pair? (cdr texpr)) (eq? (cadr texpr) 'open))
+             ;; Open array: (array-type open element-type)
+             `(array-type open ,(resolve-type (caddr texpr) env))
+             ;; Fixed array: (array-type lo hi element-type)
+             (let ((lo (eval-const (cadr texpr) env))
+                   (hi (eval-const (caddr texpr) env))
+                   (elem (resolve-type (cadddr texpr) env)))
+               `(array-type ,lo ,hi ,elem))))
 
         ((channel-type)
          `(channel-type ,(resolve-type (cadr texpr) env)))
@@ -592,10 +596,20 @@
              (resolve-type (caddr v) env))
             ((and (pair? v) (eq? (car v) 'type-opaque))
              (resolve-type (caddr v) env))
-            ((and (pair? v) (eq? (car v) 'type-branded))
-             v)  ;; return declaration object for identity-based comparison
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
+
+        ;; inst-qualified-type: Interface(params).T — instantiate then look up
+        ((inst-qualified-type)
+         ;; (inst-qualified-type "Intf" (actuals ...) "TypeName")
+         ;; Instantiate the generic interface with actuals, then look up type
+         (let* ((intf-name (cadr texpr))
+                (actuals-sexp (caddr texpr))
+                (type-name (cadddr texpr)))
+           ;; For now, try direct qualified lookup (works if already instantiated)
+           (let ((v (env-lookup-qualified env intf-name type-name)))
+             (if v (resolve-type v env)
+                 texpr))))
 
         ;; Value that's been substituted (a raw number) — return as-is
         (else
@@ -682,6 +696,12 @@
                 ,(resolve-expr (caddr expr) env)))
 
         ((skip abort) expr)
+
+        ;; simple-if: evaluate guard, if true execute body, else skip
+        ((simple-if)
+         (let ((guard (resolve-expr (cadr expr) env))
+               (body (map (lambda (s) (resolve-expr s env)) (cddr expr))))
+           `(simple-if ,guard ,@body)))
 
         ((assert)
          `(assert ,(resolve-expr (cadr expr) env)))
@@ -796,6 +816,10 @@
         ((probe)
          `(probe ,(resolve-expr (cadr expr) env)))
 
+        ;; nondet: nondeterministic value — leave as symbolic
+        ((nondet)
+         `(nondet ,(resolve-type (cadr expr) env)))
+
         ((call)
          `(call ,(cadr expr)
                 ,@(map (lambda (a) (resolve-expr a env)) (cddr expr))))
@@ -870,7 +894,7 @@
                                             ,(resolve-type (caddr item) env))))
                    (loop (cdr items) (cons resolved acc))))
 
-                ((instance)
+                ((instance new-instance)
                  ;; (instance "name" proc-type-expr (actuals ...) (bindings ...))
                  (let* ((inst-name (cadr item))
                         (proc-type-expr (caddr item))
@@ -1425,6 +1449,11 @@
              (cdr stmt)))
            ;; abort: no type checking needed
            ((abort) #f)
+           ;; simple-if: type-check guard and body
+           ((simple-if)
+            (let ((if-env (make-env type-env)))
+              (check-guard-expr! (cadr stmt) type-env mod-name)
+              (type-check-chp! (cddr stmt) if-env mod-name)))
            ;; assert: check the expression is valid
            ((assert) #f)
            ;; print/skip/ghost: pass through
@@ -1545,7 +1574,7 @@
   (let ((chan-dirs '()))
     (for-each
      (lambda (item)
-       (if (and (pair? item) (eq? (car item) 'instance))
+       (if (and (pair? item) (memq (car item) '(instance new-instance)))
            (let* ((inst-name (cadr item))
                   (proc-type (caddr item))
                   (bindings-clause (car (cddddr item)))
@@ -1581,8 +1610,8 @@
      (lambda (entry)
        (let* ((chan-name (car entry))
               (usages (cdr entry))
-              (outputs (filter (lambda (u) (eq? (car u) '+)) usages))
-              (inputs  (filter (lambda (u) (eq? (car u) '-)) usages)))
+              (outputs (filter (lambda (u) (or (eq? (car u) '+) (eq? (car u) '+-))) usages))
+              (inputs  (filter (lambda (u) (or (eq? (car u) '-) (eq? (car u) '+-))) usages)))
          (if (> (length outputs) 1)
              (elab-error (string-append
               "Direction error: channel '" chan-name
@@ -1664,11 +1693,11 @@
                                             ,(resolve-type (caddr item) intf-env))))
                 (env-bind! intf-env (cadr item) resolved)
                 (set! bindings (cons (cons (cadr item) resolved) bindings))))
-             ((func-def func-forward func-external)
+             ((func-def proc-def func-forward proc-forward func-external proc-external)
               (set! bindings (cons (cons (cadr item) item) bindings))
               (env-bind! intf-env (cadr item) item)
               ;; Check non_pure_const: if func-def has send/recv, mark impure
-              (if (and (eq? (car item) 'func-def)
+              (if (and (memq (car item) '(func-def proc-def))
                        (func-has-channel-op? item))
                   (env-bind! intf-env
                     (string-append "__impure__" (cadr item)) #t)))
@@ -1700,7 +1729,7 @@
                 `(type-opaque ,(cadr item)
                               ,(resolve-type (caddr item) env)))
                ((import import-as from-import from-import-as) item)
-               ((func-def func-forward func-external)
+               ((func-def proc-def func-forward proc-forward func-external proc-external)
                 ;; Bind procedure name so it can be referenced
                 (env-bind! env (cadr item) item)
                 item)
@@ -1836,8 +1865,8 @@
 ;; ===================================================================
 
 ;; Check if a function body contains channel operations (send/recv)
-(define (func-has-channel-op? func-def)
-  (let ((body (if (> (length func-def) 4) (list-ref func-def 4) '())))
+(define (func-has-channel-op? proc-sexp)
+  (let ((body (if (> (length proc-sexp) 4) (list-ref proc-sexp 4) '())))
     (func-body-has-chan-op? body)))
 
 (define (func-body-has-chan-op? expr)
@@ -1857,7 +1886,7 @@
       (let ((func-name (cadr val-expr)))
         (if (env-lookup env (string-append "__impure__" func-name))
             (elab-error (string-append
-             "Semantic error: function '" func-name
+             "Semantic error: procedure '" func-name
              "' performs channel operations and cannot be called "
              "at elaboration time in a const declaration."))))))
 

@@ -1,4 +1,4 @@
-(* ERROR: adding bits[8] and nat[8] without explicit conversion *)
+(* PASS (bits/nat are mutual subtypes): adding bits[8] and nat[8] without explicit conversion *)
 interface BitsNatArith;
   type T <: process (A : -bits[8]; B : -nat[8]; R : +bits[8]);
 end BitsNatArith.
