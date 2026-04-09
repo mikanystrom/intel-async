@@ -1,0 +1,14 @@
+(* 3. Module scoping — only sees what interface exports *)
+interface Counter;
+  type T <: process (Inc : -bool; Val : +nat[16]);
+end Counter.
+
+module Counter;
+  reveal T = process
+    chp {
+      var n : nat[16] = 0;
+      *[ Inc?n; n := n + 1; Val!n ]
+    }
+  end;
+begin
+end Counter.

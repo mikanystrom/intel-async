@@ -1,0 +1,10 @@
+(* 22. FROM Intf IMPORT name *)
+interface Types;
+  type word = bits[32];
+  const W = 32;
+end Types.
+
+interface User;
+  from Types import word;
+  type T <: process (In : -word; Out : +word);
+end User.

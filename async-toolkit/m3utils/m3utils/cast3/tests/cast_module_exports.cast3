@@ -1,0 +1,11 @@
+(* 2. Module exports interface, reveals process type *)
+interface Doubler;
+  type T <: process (In : -nat[8]; Out : +nat[8]);
+end Doubler.
+
+module Doubler;
+  reveal T = process
+    chp { var x : nat[8]; In?x; Out!(x + x) }
+  end;
+begin
+end Doubler.

@@ -1,0 +1,8 @@
+(* 1. Interface with types, consts, procedure signatures *)
+interface Arith(W : nat);
+  type word = bits[W];
+  const MASK = 2 ** W - 1;
+  const ZERO = 0;
+  procedure saturate(x : -nat; max : -nat) : nat = ( saturate = x );
+  type T <: process (A : -word; B : -word; S : +word);
+end Arith.

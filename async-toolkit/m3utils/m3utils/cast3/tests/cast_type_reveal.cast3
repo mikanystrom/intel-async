@@ -1,0 +1,14 @@
+(* 4. TYPE declared in interface, REVEAL in module *)
+interface Stack;
+  type T <: process (Push : -nat[8]; Pop : +nat[8]);
+end Stack.
+
+module Stack;
+  reveal T = process
+    chp {
+      var top : nat[8];
+      *[ Push?top; Pop!top ]
+    }
+  end;
+begin
+end Stack.

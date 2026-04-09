@@ -1,0 +1,11 @@
+(* 9. Module inherits interface params *)
+interface Stage(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Stage.
+
+module Stage;
+  reveal T = process
+    chp { var x : bits[W]; L?x; R!x }
+  end;
+begin
+end Stage.
