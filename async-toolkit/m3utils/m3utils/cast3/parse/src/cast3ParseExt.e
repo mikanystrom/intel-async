@@ -92,6 +92,32 @@ PROCEDURE HexToDec(s : TEXT) : TEXT =
     RETURN Fmt.Int(val)
   END HexToDec;
 
+PROCEDURE BasedToDec(s : TEXT) : TEXT =
+  (* Parse base_digits, e.g. "16_FF" -> "255", "2_1010" -> "10" *)
+  VAR len := Text.Length(s); base := 0; val := 0; c : CHAR;
+      i := 0; d : INTEGER;
+  BEGIN
+    (* Parse base before underscore *)
+    WHILE i < len AND Text.GetChar(s, i) # '_' DO
+      base := base * 10 + ORD(Text.GetChar(s, i)) - ORD('0');
+      INC(i);
+    END;
+    IF base < 2 THEN base := 10 END;
+    IF base > 36 THEN base := 36 END;
+    INC(i); (* skip underscore *)
+    (* Parse digits after underscore *)
+    WHILE i < len DO
+      c := Text.GetChar(s, i);
+      IF c >= '0' AND c <= '9' THEN d := ORD(c) - ORD('0')
+      ELSIF c >= 'a' AND c <= 'z' THEN d := ORD(c) - ORD('a') + 10
+      ELSIF c >= 'A' AND c <= 'Z' THEN d := ORD(c) - ORD('A') + 10
+      ELSE d := 0 END;
+      val := val * base + d;
+      INC(i);
+    END;
+    RETURN Fmt.Int(val)
+  END BasedToDec;
+
 PROCEDURE PrsJoin(prev, tok : TEXT) : TEXT =
   VAR plen := Text.Length(prev); lastch, tokch : CHAR;
   BEGIN
@@ -133,6 +159,10 @@ top_level: { val : TEXT; }
   generic_mod_exp { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & SepToSpace($3) & ")\n" & $4 & ")" }
   intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
   mod_extends   { $$.val := "  (module-extends " & Q($1) & " " & Q($2) & "\n" & $3 & ")" }
+  implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
+  implicit_generic_mod  { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
+  implicit_gmod_exp     { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & SepToSpace($3) & ")\n" & $4 & ")" }
+  zero_param_intf       { $$.val := "  (interface " & Q($1) & "\n" & $2 & ")" }
 
 extends_body: { val : TEXT; }
   empty { $$.val := "" }
@@ -173,17 +203,21 @@ decl: { val : TEXT; }
       $$.val := "    (type-branded " & Q($1) & " " & Text.Sub($2, 14, Text.Length($2) - 15) & ")"
     ELSE $$.val := "    (type-def " & Q($1) & " " & $2 & ")" END
   }
-  type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
+  type_opaque     { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
+  type_opaque_old { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
   const       { $$.val := "    (const-def " & Q($1) & " " & $2 & ")" }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
   reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
-  reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
+  reveal_partial     { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
+  reveal_partial_old { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
   assume      { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
   guarantee   { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
   invariant   { $$.val := "    (invariant " & Q($1) & " " & $2 & ")" }
   ghost_var   { $$.val := "    (ghost-var " & Q($1) & " " & $2 & ")" }
   ext_func    { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   func        { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
+  ext_proc    { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
+  proc_decl   { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
 
 func_body: { val : TEXT; }
   assign { $$.val := "(assign (ident " & Q($1) & ") " & $2 & ")" }
@@ -370,6 +404,8 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   }
   skip              { $$.val := "(skip)"; $$.cnt := 1 }
   assert            { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
+  assert_paren      { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
+  abort             { $$.val := "(abort)"; $$.cnt := 1 }
   print             { $$.val := "(print " & $1 & ")"; $$.cnt := 1 }
   sel               { $$.val := "(sel\n" & $1 & ")"; $$.cnt := 1 }
   loop              { $$.val := "(loop\n          " & $1 & ")"; $$.cnt := 1 }
@@ -432,8 +468,10 @@ add_expr: { val : TEXT; }
 mul_expr: { val : TEXT; }
   single { $$.val := $1 }
   mul    { $$.val := "(mul " & $1 & " " & $2 & ")" }
-  div    { $$.val := "(div " & $1 & " " & $2 & ")" }
-  mod    { $$.val := "(mod " & $1 & " " & $2 & ")" }
+  div       { $$.val := "(div " & $1 & " " & $2 & ")" }
+  mod       { $$.val := "(mod " & $1 & " " & $2 & ")" }
+  slash_div { $$.val := "(div " & $1 & " " & $2 & ")" }
+  pct_mod   { $$.val := "(mod " & $1 & " " & $2 & ")" }
 
 unary_expr: { val : TEXT; }
   single { $$.val := $1 }
@@ -452,6 +490,7 @@ postfix_expr: { val : TEXT; }
 primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
   hex        { $$.val := "(hex-lit " & HexToDec($1) & ")" }
+  based_lit  { $$.val := "(int-lit " & BasedToDec($1) & ")" }
   true       { $$.val := "(bool-lit true)" }
   false      { $$.val := "(bool-lit false)" }
   string_lit { $$.val := "(string-lit " & $1 & ")" }

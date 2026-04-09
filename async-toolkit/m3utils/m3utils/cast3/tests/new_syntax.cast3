@@ -1,0 +1,81 @@
+(* PASS: test new syntax features from rework Phase 1 *)
+
+(* 1. Implicit generic (no "generic" keyword) *)
+interface Adder(W : nat);
+  type T <: process (A : -bits[W]; B : -bits[W]; S : +bits[W]);
+end Adder.
+
+(* 2. Zero-parameter interface *)
+interface Empty();
+end Empty.
+
+(* 3. <: as single token — already tested by every type_opaque *)
+
+(* 4. "procedure" keyword as synonym for "function" *)
+interface ProcTest;
+  procedure add(x : -nat; y : -nat) : nat = ( add = x + y );
+  type T <: process (A : -nat[8]; R : +nat[8]);
+end ProcTest.
+
+(* 5. / and % as operators — div and mod synonyms *)
+interface ArithTest;
+  const HALF = 100 / 2;
+  const REM  = 100 % 7;
+  type T <: process (X : -nat[8]; Q : +nat[8]; R : +nat[8]);
+end ArithTest.
+
+module ArithTest;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      var q : nat[8];
+      var r : nat[8];
+      X?x;
+      q := x / 10;
+      r := x % 10;
+      Q!q; R!r
+    }
+  end;
+begin
+end ArithTest.
+
+(* 6. Base-N integer literals: 16_FF, 2_1010 *)
+interface BaseLit;
+  const MASK = 16_FF;
+  const BITS = 2_1010;
+  const DEC  = 10_42;
+end BaseLit.
+
+(* 7. abort statement *)
+interface AbortTest;
+  type T <: process (L : -nat[8]);
+end AbortTest.
+
+module AbortTest;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      L?x;
+      [ x > 200 -> abort
+      : x <= 200 -> skip
+      ]
+    }
+  end;
+begin
+end AbortTest.
+
+(* 8. assert with parens (new form alongside old) *)
+interface AssertParen;
+  type T <: process (L : -nat[8]);
+end AssertParen.
+
+module AssertParen;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      L?x;
+      assert(x <= 255)
+    }
+  end;
+begin
+end AssertParen.

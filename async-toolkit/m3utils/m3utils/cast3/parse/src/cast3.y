@@ -18,6 +18,10 @@ top_level:
   generic_mod_exp          T_GENERIC T_MODULE T_IDENT '(' param_list ')' T_EXPORTS ident_list ';' decl_list T_BEGIN T_END T_IDENT '.'
   intf_inst                T_INTERFACE T_IDENT '=' T_IDENT '(' actual_list ')' T_END T_IDENT '.'
   mod_extends              T_MODULE T_IDENT T_EXTENDS T_IDENT ';' extends_body T_END T_IDENT '.'
+  implicit_generic_intf    T_INTERFACE T_IDENT '(' param_list ')' ';' decl_list T_END T_IDENT '.'
+  implicit_generic_mod     T_MODULE T_IDENT '(' param_list ')' ';' decl_list T_BEGIN T_END T_IDENT '.'
+  implicit_gmod_exp        T_MODULE T_IDENT '(' param_list ')' T_EXPORTS ident_list ';' decl_list T_BEGIN T_END T_IDENT '.'
+  zero_param_intf          T_INTERFACE T_IDENT '(' ')' ';' decl_list T_END T_IDENT '.'
 
 extends_body:
   empty
@@ -54,17 +58,21 @@ decl:
   from_import              T_FROM T_IDENT T_IMPORT T_IDENT ';'
   from_import_as           T_FROM T_IDENT T_IMPORT T_IDENT T_AS T_IDENT ';'
   type_def                 T_TYPE T_IDENT '=' type_expr ';'
-  type_opaque              T_TYPE T_IDENT '<' ':' type_expr ';'
+  type_opaque              T_TYPE T_IDENT T_SUBTYPE type_expr ';'
+  type_opaque_old          T_TYPE T_IDENT '<' ':' type_expr ';'
   const                    T_CONST T_IDENT '=' expr ';'
   reveal_proc              T_REVEAL T_IDENT '=' T_PROCESS process_block_list T_END ';'
   reveal_type              T_REVEAL T_IDENT '=' type_expr ';'
-  reveal_partial           T_REVEAL T_IDENT '<' ':' type_expr ';'
+  reveal_partial           T_REVEAL T_IDENT T_SUBTYPE type_expr ';'
+  reveal_partial_old       T_REVEAL T_IDENT '<' ':' type_expr ';'
   assume                   T_ASSUME T_IDENT ':' T_STRING_LIT ';'
   guarantee                T_GUARANTEE T_IDENT ':' T_STRING_LIT ';'
   invariant                T_INVARIANT T_IDENT ':' T_STRING_LIT ';'
   ghost_var                T_GHOST T_VAR T_IDENT ':' type_expr ';'
   ext_func                 T_EXTERNAL T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr ';'
   func                     T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
+  ext_proc                 T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
+  proc_decl                T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
 
 func_body:
   assign                   T_IDENT '=' expr
@@ -236,6 +244,8 @@ chp_atomic:
   lval_action              lvalue chp_lval_suffix
   skip                     T_SKIP
   assert                   T_ASSERT expr
+  assert_paren             T_ASSERT '(' expr ')'
+  abort                    T_ABORT
   print                    T_PRINT '(' expr ')'
   sel                      '[' guard_list ']'
   loop                     '*' '[' chp_body ']'
@@ -300,6 +310,8 @@ mul_expr:
   mul                      mul_expr '*' unary_expr
   div                      mul_expr T_DIV unary_expr
   mod                      mul_expr T_MOD unary_expr
+  slash_div                mul_expr '/' unary_expr
+  pct_mod                  mul_expr '%' unary_expr
 
 unary_expr:
   single                   exp_expr
@@ -318,6 +330,7 @@ postfix_expr:
 primary_expr:
   integer                  T_INTEGER
   hex                      T_HEX_LIT
+  based_lit                T_BASED_LIT
   true                     T_TRUE
   false                    T_FALSE
   string_lit               T_STRING_LIT
