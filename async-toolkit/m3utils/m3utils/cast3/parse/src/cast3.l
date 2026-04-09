@@ -2,10 +2,12 @@
 ALPHA                   [a-zA-Z_]
 DIGIT                   [0-9]
 HEX                     [0-9a-fA-F]
+ALNUM                   [a-zA-Z0-9]
 ESCQ                    \\\"
 ESCS                    \\\'
 }
 
+T_ABORT         "abort"
 T_ABSTRACT      "abstract"
 T_ARRAY         "array"
 T_AS            "as"
@@ -48,6 +50,7 @@ T_ONEHOT        "onehot"
 T_ORD           "ord"
 T_PRED          "pred"
 T_PRINT         "print"
+T_PROCEDURE     "procedure"
 T_PROCESS       "process"
 T_PRS           "prs"
 T_RECORD        "record"
@@ -60,11 +63,13 @@ T_SET           "set"
 T_SKIP          "skip"
 T_SUBCELLS      "subcells"
 T_SUCC          "succ"
+T_TASK          "task"
 T_TRUE          "true"
 T_TYPE          "type"
 T_VAL           "val"
 T_VAR           "var"
 
+T_SUBTYPE       "<:"
 T_LSHIFT        "<<"
 T_RSHIFT        ">>"
 T_LEQ           "<="
@@ -76,6 +81,7 @@ T_EXP           "**"
 T_DCOLON        "::"
 
 T_IDENT         {ALPHA}({ALPHA}|{DIGIT})*
+T_BASED_LIT     {DIGIT}+"_"{ALNUM}+
 T_HEX_LIT       "0x"{HEX}+
 T_INTEGER       {DIGIT}+
 T_STRING_LIT    \"({ESCQ}|[^"])*\"
