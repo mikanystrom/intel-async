@@ -1,0 +1,10 @@
+(* ERROR: passing interface where value (nat) expected *)
+generic interface Sized(W : nat);
+  type T <: process (D : -bits[W]);
+end Sized.
+
+interface Other;
+  type X = nat[8];
+end Other.
+
+interface Bad = Sized(Other) end Bad.

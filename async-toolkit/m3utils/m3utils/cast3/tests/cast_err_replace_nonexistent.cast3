@@ -1,0 +1,24 @@
+(* ERROR: replacing a subcell that doesn't exist in parent *)
+generic interface Cell(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Cell.
+
+interface Base;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Base.
+
+module Base;
+  import Cell;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : Cell.T(8)(L, mid);
+      var s1 : Cell.T(8)(mid, R);
+    }
+  end;
+begin
+end Base.
+
+module Extended extends Base;
+  replace nonexistent : Cell.T;
+end Extended.

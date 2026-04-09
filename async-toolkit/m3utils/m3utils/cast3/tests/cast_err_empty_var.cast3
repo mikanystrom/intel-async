@@ -1,0 +1,14 @@
+(* ERROR: variable of empty subrange type *)
+interface EmptyVar;
+  type T <: process (R : +nat[8]);
+end EmptyVar.
+
+module EmptyVar;
+  reveal T = process
+    chp {
+      var x : nat[5..3];
+      R!0
+    }
+  end;
+begin
+end EmptyVar.

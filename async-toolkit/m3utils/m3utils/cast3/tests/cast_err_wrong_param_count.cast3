@@ -1,0 +1,6 @@
+(* ERROR: wrong number of generic parameters *)
+generic interface Buffer(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Buffer.
+
+interface Bad = Buffer(8, 16) end Bad.

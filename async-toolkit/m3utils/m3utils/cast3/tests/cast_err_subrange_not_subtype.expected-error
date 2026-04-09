@@ -1,0 +1,1 @@
+Type error: value type nat[0..255] is not compatible with port type nat[0..99].

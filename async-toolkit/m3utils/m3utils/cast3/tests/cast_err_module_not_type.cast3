@@ -1,0 +1,17 @@
+(* ERROR: module used as type — modules are not types *)
+interface Cell;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end Cell.
+
+module Cell;
+  reveal T = process
+    chp { var x : nat[8]; L?x; R!x }
+  end;
+begin
+end Cell.
+
+interface Top;
+  type U <: process (
+    c : -Cell
+  );
+end Top.

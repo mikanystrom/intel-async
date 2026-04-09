@@ -1,0 +1,15 @@
+(* ERROR: wider subrange assigned to narrower *)
+interface SubrangeErr;
+  type T <: process (N : -nat[0..255]; W : +nat[0..99]);
+end SubrangeErr.
+
+module SubrangeErr;
+  reveal T = process
+    chp {
+      var n : nat[0..255];
+      N?n;
+      W!n
+    }
+  end;
+begin
+end SubrangeErr.

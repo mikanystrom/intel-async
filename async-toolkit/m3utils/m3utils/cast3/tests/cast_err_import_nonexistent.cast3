@@ -1,0 +1,5 @@
+(* ERROR: import of non-existent interface *)
+interface BadImport;
+  import DoesNotExist;
+  type T = nat[8];
+end BadImport.

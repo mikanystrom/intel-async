@@ -1,0 +1,20 @@
+(* ERROR: two output ports on same channel — direction conflict *)
+generic interface Src(W : nat);
+  type T <: process (R : +nat[W]);
+end Src.
+
+interface DirErr;
+  type T <: process ();
+end DirErr.
+
+module DirErr;
+  import Src;
+  reveal T = process
+    subcells {
+      var c : channel(nat[8]);
+      var a : Src.T(8)(c);
+      var b : Src.T(8)(c);
+    }
+  end;
+begin
+end DirErr.
