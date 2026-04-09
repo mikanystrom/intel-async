@@ -136,17 +136,22 @@ Agent: A + B
 
 ## Major effort: CDB-3
 
-### 12. CDB-3 for CAST-3 — PARTIAL
+### 12. CDB-3 for CAST-3 — CLOSED
 
-cast3-check tool exists and runs (Phase 1 done).  Reports trust
-chain status for buffer, pipeline, gcd, counter.  Staleness
-detection and sorry counting work.
+All three phases complete:
 
-Still missing:
-- Automatic DB population from elaborator (Phase 2)
-- lake build integration on the build machine (elan now installed
-  for cast3dev user)
-- Invariant view queries (Phase 3)
+- **Phase 1** (cast3-check): Trust chain status for gcd, buffer,
+  pipeline, counter, sha256.  Staleness detection, sorry counting.
+- **Phase 2** (auto-populate): CDB JSON manifests from elaborator
+  output (.cdb/*.cdb.json).  lake build integration (elan installed).
+- **Phase 3** (invariant view queries): Five query commands:
+  - `cast3-check trust <design>` — trust level per component
+  - `cast3-check stale <design>` — stale vs current artifacts
+  - `cast3-check deps <design>` — Lean import dependency graph
+  - `cast3-check coverage <design>` — proof coverage per component
+  - `cast3-check sorry` — sorry count per .lean proof file
+
+Agent: D (proofs)
 
 ### 11. cspc compiler port — OPEN
 
