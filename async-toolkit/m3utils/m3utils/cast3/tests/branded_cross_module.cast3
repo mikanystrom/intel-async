@@ -1,0 +1,23 @@
+(* ERROR: branded types from different interfaces are distinct *)
+(* Variant: brands defined in separate interfaces, cross-assigned via ports *)
+interface TokenTypes;
+  type token_a = branded nat[16];
+end TokenTypes.
+
+interface WidgetTypes;
+  type token_b = branded nat[16];
+end WidgetTypes.
+
+module CrossBrand;
+  import TokenTypes;
+  import WidgetTypes;
+  reveal T = process (A : -TokenTypes.token_a; B : +WidgetTypes.token_b)
+    chp {
+      var a : TokenTypes.token_a;
+      *[ A?a;
+         B!a    (* ERROR: TokenTypes.token_a # WidgetTypes.token_b *)
+       ]
+    }
+  end;
+begin
+end CrossBrand.

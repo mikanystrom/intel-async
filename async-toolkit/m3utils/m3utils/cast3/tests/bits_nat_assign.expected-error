@@ -1,0 +1,1 @@
+Type error: cannot assign value of type bits[16] to variable 'b' of type nat[16]. The bits and nat type families are not interchangeable.

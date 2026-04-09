@@ -1,0 +1,13 @@
+(* ERROR: bits[16] local assigned to nat[16] variable *)
+(* Variant: assignment within a single process, not across ports *)
+module BitsNatAssign;
+  reveal T = process
+    chp {
+      var a : bits[16];
+      var b : nat[16];
+      a := 42;
+      b := a    (* ERROR: bits[16] NOT assignable to nat[16] *)
+    }
+  end;
+begin
+end BitsNatAssign.
