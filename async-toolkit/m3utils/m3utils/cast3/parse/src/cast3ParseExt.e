@@ -219,6 +219,12 @@ decl: { val : TEXT; }
   proc_decl    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   forward_proc { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   forward_func { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
+  proc_begin   { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
+  func_begin   { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
+  task_decl    { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
+  task_begin   { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
+  forward_task { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
+  ext_task     { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
 
 port_map_list: { val : TEXT; }
   single { $$.val := $1 }
@@ -315,7 +321,8 @@ actual_list: { val : TEXT; }
   cons   { $$.val := $1 & " " & $2 }
 
 actual: { val : TEXT; }
-  x  { $$.val := $1 }
+  x     { $$.val := $1 }
+  named { $$.val := "(named-actual " & Q($1) & " " & $2 & ")" }
 
 type_expr: { val : TEXT; }
   nat_sugar  { $$.val := "(nat-sugar-type " & $1 & ")" }
@@ -329,6 +336,7 @@ type_expr: { val : TEXT; }
   int_range  { $$.val := "(int-type " & $1 & " " & $2 & ")" }
   process    { IF Text.Empty($1) THEN $$.val := "(process-type)" ELSE $$.val := "(process-type\n        " & $1 & ")" END }
   record     { $$.val := "(record-type\n        " & $1 & ")" }
+  record_end { $$.val := "(record-type\n        " & $1 & ")" }
   channel    { $$.val := "(channel-type " & $1 & ")" }
   enum       { $$.val := "(enum-type " & $1 & ")" }
   set        { $$.val := "(set-type " & $1 & ")" }

@@ -74,6 +74,12 @@ decl:
   proc_decl                T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
   forward_proc             T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
   forward_func             T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr ';'
+  proc_begin               T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
+  func_begin               T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
+  task_decl                T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
+  task_begin               T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
+  forward_task             T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
+  ext_task                 T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
 
 port_map_list:
   single                   port_map_entry
@@ -171,6 +177,7 @@ actual_list:
 
 actual:
   x                        expr
+  named                    T_IDENT T_ASSIGN expr
 
 type_expr:
   nat_sugar                T_NAT '[' expr ']'
@@ -184,6 +191,7 @@ type_expr:
   int_range                T_INT '[' expr T_DOTDOT expr ']'
   process                  T_PROCESS '(' port_list ')'
   record                   T_RECORD '(' field_list ')'
+  record_end               T_RECORD field_list T_END
   channel                  T_CHANNEL '(' type_expr ')'
   enum                     '{' enum_list '}'
   set                      T_SET T_OF type_expr

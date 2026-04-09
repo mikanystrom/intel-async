@@ -1295,7 +1295,7 @@
                                         (type->string rt) " to "
                                         (type->string lt)
                                         " in module " mod-name
-                                        ". Incompatible types.")))))))))))))
+                                        ". Incompatible types."))))))))))))))
            ;; send: check channel type vs value type
            ((send)
             (let* ((chan-expr (cadr stmt))
