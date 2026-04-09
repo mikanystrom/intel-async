@@ -1,0 +1,22 @@
+(* ERROR: comparison between two distinct enum types in a guard *)
+(* Variant: cross-enum comparison in selection guard, not send/recv *)
+interface EnumGuard;
+  type state = { idle, running, done };
+  type mode  = { idle, burst, single };
+  type T <: process (S : -state);
+end EnumGuard.
+
+module EnumGuard;
+  reveal T = process
+    chp {
+      var s : state;
+      var m : mode;
+      m := idle;
+      *[ S?s;
+         [ s = m -> skip    (* ERROR: state # mode, even though both have 'idle' *)
+         ]
+       ]
+    }
+  end;
+begin
+end EnumGuard.

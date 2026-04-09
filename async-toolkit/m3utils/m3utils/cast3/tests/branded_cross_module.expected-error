@@ -1,0 +1,1 @@
+Type error: cannot send value of type 'TokenTypes.token_a' on port 'B' which expects 'WidgetTypes.token_b'. Types are distinct branded types from different modules.
