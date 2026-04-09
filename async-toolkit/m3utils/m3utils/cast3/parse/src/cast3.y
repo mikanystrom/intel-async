@@ -68,14 +68,10 @@ decl:
   guarantee                T_GUARANTEE T_IDENT ':' T_STRING_LIT ';'
   invariant                T_INVARIANT T_IDENT ':' T_STRING_LIT ';'
   ghost_var                T_GHOST T_VAR T_IDENT ':' type_expr ';'
-  ext_func                 T_EXTERNAL T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr ';'
-  func                     T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
   ext_proc                 T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
   proc_decl                T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
   forward_proc             T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
-  forward_func             T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr ';'
   proc_begin               T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
-  func_begin               T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
   task_decl                T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
   task_begin               T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
   forward_task             T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
@@ -146,6 +142,8 @@ subcells_stmt:
   chan_decl                 T_VAR T_IDENT ':' type_expr ';'
   instance                 T_VAR T_IDENT ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
   array_inst               T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
+  new_instance             T_VAR T_IDENT ':' T_NEW type_expr '(' port_binding_list ')' ';'
+  new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW type_expr '(' port_binding_list ')' ';'
   elab_loop                '<' T_IDENT ':' range ':' elab_body '>'
   elab_if                  '[' expr T_ARROW elab_if_body ']'
 
@@ -169,7 +167,7 @@ param:
   int                      T_IDENT ':' T_INT
   bool                     T_IDENT ':' T_BOOL
   intf                     T_IDENT ':' T_INTERFACE
-  func                     T_IDENT ':' T_FUNCTION '(' formal_list ')' ':' type_expr
+  proc                     T_IDENT ':' T_PROCEDURE '(' formal_list ')' ':' type_expr
 
 actual_list:
   single                   actual
@@ -196,6 +194,7 @@ type_expr:
   enum                     '{' enum_list '}'
   set                      T_SET T_OF type_expr
   array                    T_ARRAY '[' expr T_DOTDOT expr ']' T_OF type_expr
+  open_array               T_ARRAY T_OF type_expr
   represents               T_REPRESENTS type_expr T_AS encoding
   branded                  T_BRANDED type_expr
   named                    T_IDENT
@@ -354,6 +353,7 @@ primary_expr:
   true                     T_TRUE
   false                    T_FALSE
   string_lit               T_STRING_LIT
+  nondet                   T_WILDCARD
   qualified                T_IDENT '.' T_IDENT
   call                     T_IDENT '(' expr_list ')'
   qual_call                T_IDENT '.' T_IDENT '(' expr_list ')'
