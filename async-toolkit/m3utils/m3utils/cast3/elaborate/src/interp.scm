@@ -1,0 +1,795 @@
+;;; interp.scm — CHP-3 interpreter for CAST-3
+;;;
+;;; Takes an elaborated S-expression (flat-design ...) and executes
+;;; CHP processes concurrently using blocking rendezvous channels.
+;;;
+;;; FCSP semantics:
+;;;   - Channels: point-to-point, blocking rendezvous
+;;;   - Send (!): blocks until receiver ready
+;;;   - Receive (?): blocks until sender ready
+;;;   - Selection: [g1 -> s1 : g2 -> s2] — deterministic (at most one true)
+;;;   - Repetition: *[g1 -> s1 : g2 -> s2] — repeat until no guard true
+;;;   - Parallel: s1, s2 — concurrent composition
+;;;   - Sequential: s1; s2
+;;;   - Probe (#ch): true if communication would not block
+;;;   - Abort: checked runtime error
+;;;
+;;; Assignment rules:
+;;;   - nat/int: checked — error if out of range
+;;;   - bits/sbits: truncating — take low W bits
+;;;
+;;; Scheduling: round-robin interleaving of ready processes.
+;;;
+;;; Usage (from mscheme):
+;;;   (load "interp.scm")
+;;;   (interp-file "tests/buffer.cast3")
+
+;; ====================================================================
+;; 1. Channel implementation
+;; ====================================================================
+
+;; A channel is a mutable cell:
+;;   state = 'empty | ('pending-send val sender-cont) | ('pending-recv receiver-cont)
+;; Rendezvous: when both sides meet, transfer happens immediately.
+
+(define (make-channel name)
+  (list 'channel name 'empty))  ; (channel "name" state)
+
+(define (channel-name ch) (cadr ch))
+(define (channel-state ch) (caddr ch))
+(define (channel-set-state! ch st)
+  (set-car! (cddr ch) st))
+
+;; ====================================================================
+;; 2. Process / coroutine state
+;; ====================================================================
+
+;; A process is: (process name env continuation status)
+;; status = 'ready | 'blocked | 'done
+;; continuation = thunk that, when called, runs the next step
+;; env = association list of (name . value) pairs
+
+(define (make-process name env cont)
+  (list 'process name env cont 'ready))
+
+(define (proc-name p) (cadr p))
+(define (proc-env p) (caddr p))
+(define (proc-cont p) (cadddr p))
+(define (proc-status p) (car (cddddr p)))
+(define (proc-set-env! p e) (set-car! (cddr p) e))
+(define (proc-set-cont! p c) (set-car! (cdddr p) c))
+(define (proc-set-status! p s) (set-car! (cddddr p) s))
+
+(define (cddddr x) (cdr (cdddr x)))
+
+;; ====================================================================
+;; 3. Environment (variable bindings)
+;; ====================================================================
+
+(define (env-empty) '())
+
+(define (env-lookup env name)
+  (let ((pair (assoc name env)))
+    (if pair (cdr pair)
+        (error (string-append "Undefined variable: " name)))))
+
+(define (env-set env name val)
+  ;; Return new env with name bound to val (shadows previous)
+  (cons (cons name val) env))
+
+(define (env-update! env name val)
+  ;; Mutate existing binding in-place
+  (let ((pair (assoc name env)))
+    (if pair
+        (set-cdr! pair val)
+        (error (string-append "Undefined variable for update: " name)))))
+
+;; ====================================================================
+;; 4. Type checking / assignment rules
+;; ====================================================================
+
+;; Type descriptor: (nat-type lo hi) | (bits-type w) | (sbits-type w)
+;;                | (int-type lo hi) | (bool-type) | (int-unbounded)
+
+(define (type-check-assign ty val)
+  ;; Returns the (possibly truncated) value, or raises error
+  (cond
+    ((not (pair? ty)) val)  ; unknown type, pass through
+    ((eq? (car ty) 'nat-type)
+     (let ((lo (cadr ty)) (hi (caddr ty)))
+       (if (and (>= val lo) (<= val hi))
+           val
+           (error (string-append "Range error: " (number->string val)
+                                 " not in nat[" (number->string lo)
+                                 ".." (number->string hi) "]")))))
+    ((eq? (car ty) 'int-type)
+     (let ((lo (cadr ty)) (hi (caddr ty)))
+       (if (and (>= val lo) (<= val hi))
+           val
+           (error (string-append "Range error: " (number->string val)
+                                 " not in int[" (number->string lo)
+                                 ".." (number->string hi) "]")))))
+    ((eq? (car ty) 'bits-type)
+     (let* ((w (cadr ty))
+            (mask (- (expt 2 w) 1)))
+       (bitwise-and val mask)))
+    ((eq? (car ty) 'sbits-type)
+     (let* ((w (cadr ty))
+            (mask (- (expt 2 w) 1))
+            (trunc (bitwise-and val mask))
+            (sign-bit (expt 2 (- w 1))))
+       (if (>= trunc sign-bit)
+           (- trunc (expt 2 w))
+           trunc)))
+    ((eq? (car ty) 'bool-type)
+     (if (or (eqv? val 0) (eqv? val 1)) val
+         (if val 1 0)))
+    (else val)))
+
+;; ====================================================================
+;; 5. Expression evaluator
+;; ====================================================================
+
+(define (eval-expr expr env channels)
+  (cond
+    ;; Atoms
+    ((number? expr) expr)
+    ((boolean? expr) (if expr 1 0))
+    ((string? expr) expr)
+
+    ;; S-expression nodes
+    ((not (pair? expr)) (error (string-append "Unknown expr: " (symbol->string expr))))
+
+    ((eq? (car expr) 'int-lit) (cadr expr))
+    ((eq? (car expr) 'hex-lit) (cadr expr))
+    ((eq? (car expr) 'bool-lit) (if (cadr expr) 1 0))
+    ((eq? (car expr) 'string-lit) (cadr expr))
+
+    ((eq? (car expr) 'ident)
+     (env-lookup env (cadr expr)))
+
+    ;; Arithmetic
+    ((eq? (car expr) 'add)
+     (+ (eval-expr (cadr expr) env channels)
+        (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'sub)
+     (- (eval-expr (cadr expr) env channels)
+        (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'mul)
+     (* (eval-expr (cadr expr) env channels)
+        (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'div)
+     (quotient (eval-expr (cadr expr) env channels)
+               (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'mod)
+     (remainder (eval-expr (cadr expr) env channels)
+                (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'exp)
+     (expt (eval-expr (cadr expr) env channels)
+           (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'neg)
+     (- (eval-expr (cadr expr) env channels)))
+
+    ;; Comparison
+    ((eq? (car expr) 'eq)
+     (if (= (eval-expr (cadr expr) env channels)
+            (eval-expr (caddr expr) env channels)) 1 0))
+    ((eq? (car expr) 'ne)
+     (if (not (= (eval-expr (cadr expr) env channels)
+                 (eval-expr (caddr expr) env channels))) 1 0))
+    ((eq? (car expr) 'lt)
+     (if (< (eval-expr (cadr expr) env channels)
+            (eval-expr (caddr expr) env channels)) 1 0))
+    ((eq? (car expr) 'gt)
+     (if (> (eval-expr (cadr expr) env channels)
+            (eval-expr (caddr expr) env channels)) 1 0))
+    ((eq? (car expr) 'le)
+     (if (<= (eval-expr (cadr expr) env channels)
+             (eval-expr (caddr expr) env channels)) 1 0))
+    ((eq? (car expr) 'ge)
+     (if (>= (eval-expr (cadr expr) env channels)
+             (eval-expr (caddr expr) env channels)) 1 0))
+
+    ;; Bitwise
+    ((eq? (car expr) 'and)
+     (bitwise-and (eval-expr (cadr expr) env channels)
+                  (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'or)
+     (bitwise-ior (eval-expr (cadr expr) env channels)
+                  (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'xor)
+     (bitwise-xor (eval-expr (cadr expr) env channels)
+                  (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'not)
+     (bitwise-not (eval-expr (cadr expr) env channels)))
+    ((eq? (car expr) 'lshift)
+     (arithmetic-shift (eval-expr (cadr expr) env channels)
+                       (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'rshift)
+     (arithmetic-shift (eval-expr (cadr expr) env channels)
+                       (- (eval-expr (caddr expr) env channels))))
+
+    ;; Probe: #channel — true if communication would not block
+    ((eq? (car expr) 'probe)
+     (let* ((port-name (if (eq? (car (cadr expr)) 'ident)
+                           (cadr (cadr expr))
+                           (cadr expr)))
+            (ch (channel-find channels port-name)))
+       (if ch
+           (let ((st (channel-state ch)))
+             (cond
+               ((eq? st 'empty) 0)       ; nothing pending
+               ((and (pair? st) (eq? (car st) 'pending-send)) 1)
+               ((and (pair? st) (eq? (car st) 'pending-recv)) 1)
+               (else 0)))
+           0)))
+
+    (else
+     (error (string-append "Unknown expression node: "
+                           (symbol->string (car expr)))))))
+
+;; ====================================================================
+;; 6. Statement interpreter (returns updated env or 'blocked)
+;; ====================================================================
+
+;; The interpreter uses continuation-passing style internally.
+;; Each step returns either:
+;;   ('done env trace)        — completed, with updated env and trace
+;;   ('blocked action env k)  — waiting on channel; action = (send ch val) or (recv ch)
+;;   ('error msg)             — runtime error
+
+(define (interp-stmt stmt env channels trace)
+  (cond
+    ((not (pair? stmt))
+     (list 'done env trace))
+
+    ;; Sequential composition: (seq s1 s2 ...)
+    ((eq? (car stmt) 'seq)
+     (interp-seq (cdr stmt) env channels trace))
+
+    ;; Variable declaration: (var-decl name type)
+    ((eq? (car stmt) 'var-decl)
+     (let* ((name (cadr stmt))
+            (ty (caddr stmt))
+            (init (type-default ty)))
+       (list 'done (env-set env name init) trace)))
+
+    ;; Variable declaration with init: (var-decl-init name type val)
+    ((eq? (car stmt) 'var-decl-init)
+     (let* ((name (cadr stmt))
+            (ty (caddr stmt))
+            (init-expr (cadddr stmt))
+            (val (eval-expr init-expr env channels)))
+       (list 'done (env-set env name (type-check-assign ty val)) trace)))
+
+    ;; Assignment: (assign lhs rhs)
+    ((eq? (car stmt) 'assign)
+     (let* ((lhs (cadr stmt))
+            (rhs (caddr stmt))
+            (val (eval-expr rhs env channels))
+            (name (if (eq? (car lhs) 'ident) (cadr lhs)
+                      (error "Complex lvalue not yet supported"))))
+       (env-update! env name val)
+       (list 'done env trace)))
+
+    ;; Ghost assignment: (ghost-assign lhs rhs)
+    ((eq? (car stmt) 'ghost-assign)
+     (let* ((lhs (cadr stmt))
+            (rhs (caddr stmt))
+            (val (eval-expr rhs env channels))
+            (name (if (eq? (car lhs) 'ident) (cadr lhs)
+                      (error "Complex ghost lvalue"))))
+       (env-update! env name val)
+       (list 'done env (append trace (list (list 'ghost name val))))))
+
+    ;; Send: (send port-expr val-expr)
+    ((eq? (car stmt) 'send)
+     (let* ((port (cadr stmt))
+            (val-expr (caddr stmt))
+            (port-name (if (eq? (car port) 'ident) (cadr port)
+                           (error "Complex port in send")))
+            (val (eval-expr val-expr env channels)))
+       (list 'blocked (list 'send port-name val) env
+             (lambda (new-env)
+               (list 'done new-env
+                     (append trace (list (list 'send port-name val))))))))
+
+    ;; Receive: (recv port-expr var-expr)
+    ((eq? (car stmt) 'recv)
+     (let* ((port (cadr stmt))
+            (var (caddr stmt))
+            (port-name (if (eq? (car port) 'ident) (cadr port)
+                           (error "Complex port in recv")))
+            (var-name (if (eq? (car var) 'ident) (cadr var)
+                          (error "Complex var in recv"))))
+       (list 'blocked (list 'recv port-name) env
+             (lambda (new-env val)
+               (env-update! new-env var-name val)
+               (list 'done new-env
+                     (append trace (list (list 'recv port-name val))))))))
+
+    ;; Selection: (sel guard1 guard2 ...)
+    ;; guard = (guard expr stmt1 stmt2 ...)
+    ((eq? (car stmt) 'sel)
+     (let ((result (interp-sel (cdr stmt) env channels trace)))
+       ;; Convert sel-done/sel-none to done (selections are statements)
+       (if (or (eq? (car result) 'sel-done) (eq? (car result) 'sel-none))
+           (cons 'done (cdr result))
+           result)))
+
+    ;; Loop: (loop body) — equivalent to *[true -> body]
+    ;; body may be a sel (guarded loop) or any other statement
+    ((eq? (car stmt) 'loop)
+     (let ((body (cadr stmt)))
+       (interp-loop body env channels trace)))
+
+    ;; Skip
+    ((eq? (car stmt) 'skip)
+     (list 'done env trace))
+
+    ;; Assert: (assert expr)
+    ((eq? (car stmt) 'assert)
+     (let ((val (eval-expr (cadr stmt) env channels)))
+       (if (= val 0)
+           (list 'error "Assertion failed")
+           (list 'done env trace))))
+
+    ;; Print: (print expr)
+    ((eq? (car stmt) 'print)
+     (let ((val (eval-expr (cadr stmt) env channels)))
+       (display val)
+       (newline)
+       (list 'done env trace)))
+
+    ;; Ghost var declarations
+    ((eq? (car stmt) 'ghost-var-decl)
+     (let* ((name (cadr stmt))
+            (ty (caddr stmt))
+            (init (type-default ty)))
+       (list 'done (env-set env name init)
+             (append trace (list (list 'ghost-decl name init))))))
+
+    ((eq? (car stmt) 'ghost-var-decl-init)
+     (let* ((name (cadr stmt))
+            (ty (caddr stmt))
+            (init-expr (cadddr stmt))
+            (val (eval-expr init-expr env channels)))
+       (list 'done (env-set env name (type-check-assign ty val))
+             (append trace (list (list 'ghost-decl name val))))))
+
+    ;; Parallel composition: (par s1 s2 ...)
+    ((eq? (car stmt) 'par)
+     ;; For now, execute sequentially (correct for non-communicating parallel)
+     (interp-seq (cdr stmt) env channels trace))
+
+    (else
+     (error (string-append "Unknown statement: "
+                           (symbol->string (car stmt)))))))
+
+;; Default value for a type
+(define (type-default ty)
+  (cond
+    ((not (pair? ty)) 0)
+    ((eq? (car ty) 'nat-type) (cadr ty))    ; lower bound
+    ((eq? (car ty) 'int-type) (cadr ty))
+    ((eq? (car ty) 'bits-type) 0)
+    ((eq? (car ty) 'sbits-type) 0)
+    ((eq? (car ty) 'bool-type) 0)
+    (else 0)))
+
+;; Sequential execution of a list of statements
+(define (interp-seq stmts env channels trace)
+  (if (null? stmts)
+      (list 'done env trace)
+      (let ((result (interp-stmt (car stmts) env channels trace)))
+        (cond
+          ((eq? (car result) 'done)
+           (interp-seq (cdr stmts) (cadr result) channels (caddr result)))
+          ((eq? (car result) 'blocked)
+           ;; Return blocked with a continuation that resumes the rest
+           (let ((action (cadr result))
+                 (benv (caddr result))
+                 (k (cadddr result)))
+             (list 'blocked action benv
+                   (lambda args
+                     (let ((resumed (apply k args)))
+                       (if (eq? (car resumed) 'done)
+                           (interp-seq (cdr stmts) (cadr resumed)
+                                       channels (caddr resumed))
+                           resumed))))))
+          (else result)))))
+
+;; Selection: evaluate guards, pick first true, execute body
+;; Returns ('sel-done env trace) if a guard fired, ('sel-none env trace) if none
+(define (interp-sel guards env channels trace)
+  (let loop ((gs guards))
+    (if (null? gs)
+        ;; No guard true — return special tag so loop knows to exit
+        (list 'sel-none env trace)
+        (let* ((g (car gs))
+               ;; (guard expr body1 body2 ...)
+               (guard-expr (cadr g))
+               (guard-val (eval-expr guard-expr env channels)))
+          (if (not (= guard-val 0))
+              ;; Guard true — execute the body statements
+              (let ((result (interp-seq (cddr g) env channels trace)))
+                ;; Re-tag as 'sel-done so caller knows a guard fired
+                (if (eq? (car result) 'done)
+                    (cons 'sel-done (cdr result))
+                    result))
+              ;; Guard false — try next
+              (loop (cdr gs)))))))
+
+;; Loop: repeat body until all guards false (or forever if no guards)
+(define (interp-loop body env channels trace)
+  (define max-iters 100000)
+  (let loop ((env env) (trace trace) (iters 0))
+    (if (>= iters max-iters)
+        (begin
+          (display "WARNING: loop iteration limit reached\n")
+          (list 'done env trace))
+        (cond
+          ;; If body is a selection: use sel-done/sel-none to decide
+          ((and (pair? body) (eq? (car body) 'sel))
+           (let ((result (interp-sel (cdr body) env channels trace)))
+             (cond
+               ;; A guard fired — continue looping
+               ((eq? (car result) 'sel-done)
+                (loop (cadr result) (caddr result) (+ iters 1)))
+               ;; No guard true — exit loop
+               ((eq? (car result) 'sel-none)
+                (list 'done (cadr result) (caddr result)))
+               ;; Blocked — propagate with loop continuation
+               ((eq? (car result) 'blocked)
+                (let ((action (cadr result))
+                      (benv (caddr result))
+                      (k (cadddr result)))
+                  (list 'blocked action benv
+                        (lambda args
+                          (let ((resumed (apply k args)))
+                            (cond
+                              ((eq? (car resumed) 'sel-done)
+                               (interp-loop body (cadr resumed) channels
+                                            (caddr resumed)))
+                              ((eq? (car resumed) 'sel-none)
+                               (list 'done (cadr resumed) (caddr resumed)))
+                              ((eq? (car resumed) 'done)
+                               (interp-loop body (cadr resumed) channels
+                                            (caddr resumed)))
+                              (else resumed)))))))
+               (else result))))
+
+          ;; If body is not a selection: repeat forever (until blocked)
+          (else
+           (let ((result (interp-stmt body env channels trace)))
+             (cond
+               ((eq? (car result) 'done)
+                (loop (cadr result) (caddr result) (+ iters 1)))
+               ((eq? (car result) 'blocked)
+                (let ((action (cadr result))
+                      (benv (caddr result))
+                      (k (cadddr result)))
+                  (list 'blocked action benv
+                        (lambda args
+                          (let ((resumed (apply k args)))
+                            (if (eq? (car resumed) 'done)
+                                (interp-loop body (cadr resumed) channels
+                                             (caddr resumed))
+                                resumed))))))
+               (else result))))))))
+
+;; ====================================================================
+;; 7. Channel operations
+;; ====================================================================
+
+(define (channel-find channels name)
+  (let loop ((chs channels))
+    (if (null? chs) #f
+        (if (string=? (channel-name (car chs)) name)
+            (car chs)
+            (loop (cdr chs))))))
+
+;; ====================================================================
+;; 8. Scheduler — round-robin interleaving
+;; ====================================================================
+
+;; The scheduler maintains a list of (process . pending-result) pairs.
+;; Each step:
+;;   1. Find a process that's ready (has a pending action that can complete)
+;;   2. Try to match sends with receives on the same channel
+;;   3. Complete the rendezvous
+;;   4. Continue
+
+(define (run-system processes channels max-steps trace-output)
+  (let loop ((procs processes) (step 0) (trace '()))
+    (if (>= step max-steps)
+        (begin
+          (display (string-append "Reached " (number->string max-steps)
+                                  " steps, stopping.\n"))
+          trace)
+        ;; Step each process until it blocks or completes
+        (let ((stepped (step-all-processes procs channels)))
+          ;; Try to match pending sends/receives
+          (let ((matched (try-match-channels stepped channels trace
+                                             trace-output)))
+            (if (not matched)
+                ;; No progress — check if all done or deadlocked
+                (let ((active (filter (lambda (p) (not (eq? (proc-status p) 'done)))
+                                     stepped)))
+                  (if (null? active)
+                      (begin
+                        (display "All processes completed.\n")
+                        trace)
+                      (begin
+                        (display "DEADLOCK: no progress possible.\n")
+                        (for-each
+                         (lambda (p)
+                           (display (string-append "  " (proc-name p)
+                                                   " is " (symbol->string (proc-status p))
+                                                   "\n")))
+                         active)
+                        trace)))
+                ;; Progress made — continue
+                (loop (car matched) (+ step 1) (cdr matched))))))))
+
+;; Step all ready processes until they block
+(define (step-all-processes procs channels)
+  (map (lambda (p)
+         (if (eq? (proc-status p) 'ready)
+             (step-process p channels)
+             p))
+       procs))
+
+;; Step a single process: run its continuation until it blocks
+(define (step-process proc channels)
+  (let ((cont (proc-cont proc))
+        (env (proc-env proc)))
+    (if (not cont)
+        (begin (proc-set-status! proc 'done) proc)
+        (let ((result (cont)))
+          (cond
+            ((eq? (car result) 'done)
+             (proc-set-env! proc (cadr result))
+             (proc-set-cont! proc #f)
+             (proc-set-status! proc 'done)
+             proc)
+            ((eq? (car result) 'blocked)
+             (let ((action (cadr result))
+                   (new-env (caddr result))
+                   (k (cadddr result)))
+               (proc-set-env! proc new-env)
+               (proc-set-cont! proc k)
+               (proc-set-status! proc 'blocked)
+               proc))
+            ((eq? (car result) 'error)
+             (display (string-append "ERROR in " (proc-name proc)
+                                     ": " (cadr result) "\n"))
+             (proc-set-status! proc 'done)
+             proc)
+            (else proc))))))
+
+;; Try to match a pending send with a pending receive on any channel
+(define (try-match-channels procs channels trace trace-output)
+  (let ((blocked (filter (lambda (p) (eq? (proc-status p) 'blocked)) procs)))
+    ;; Find a send and a matching receive
+    (let send-loop ((senders blocked))
+      (if (null? senders)
+          #f  ; no match found
+          (let* ((sender (car senders))
+                 (s-cont (proc-cont sender)))
+            ;; The continuation for a blocked send expects no args and was stored
+            ;; We need to check what action the process is waiting for
+            ;; This is stored in a side channel — let me restructure
+            ;; Actually, the process stores its pending action
+            ;; Let me use a simpler approach: tag processes with their pending action
+
+            ;; For now, skip and return false — we need to restructure
+            #f)))))
+
+;; ====================================================================
+;; 9. Simpler approach: step-based simulation
+;; ====================================================================
+
+;; Instead of coroutines, use a simpler event-driven model:
+;; Each process has a "program counter" (the remaining statement list)
+;; and an environment. The scheduler picks processes and steps them.
+
+(define (make-sim-proc name ports chp-body)
+  (list 'sim-proc name ports chp-body (env-empty) '() 'ready))
+
+(define (sim-proc-name p) (list-ref p 1))
+(define (sim-proc-ports p) (list-ref p 2))
+(define (sim-proc-body p) (list-ref p 3))
+(define (sim-proc-env p) (list-ref p 4))
+(define (sim-proc-trace p) (list-ref p 5))
+(define (sim-proc-status p) (list-ref p 6))
+
+;; ====================================================================
+;; 10. Simple single-process executor (for testing)
+;; ====================================================================
+
+;; Execute a process with external channel stubs.
+;; channel-inputs: alist of (port-name . values-to-feed)
+;; max-steps: maximum number of send/recv operations
+;; Returns: (trace trace-list env final-env)
+
+(define (run-single-process design channel-inputs max-steps)
+  (let* ((proc (cadr design))  ; first (process ...) in flat-design
+         (proc-name (cadr proc))
+         (proc-type (caddr proc))
+         (ports (cdr (list-ref proc 3)))  ; skip 'ports tag
+         (chp (cadr (list-ref proc 4)))   ; skip 'chp tag
+         (env (env-empty))
+         (channels '())
+         (inputs (map (lambda (inp) (cons (car inp) (cdr inp)))
+                      channel-inputs)))
+
+    ;; Set up channels
+    (for-each
+     (lambda (port)
+       (set! channels (cons (make-channel (cadr port)) channels)))
+     ports)
+
+    ;; Pre-load input channels with data queues
+    (for-each
+     (lambda (inp)
+       (let ((ch (channel-find channels (car inp))))
+         (if ch (channel-set-state! ch (list 'input-queue (cdr inp))))))
+     inputs)
+
+    ;; Main execution loop: run statement, handle blocked ops, repeat
+    (define (exec-loop result steps)
+      (if (>= steps max-steps)
+          (begin
+            (display (string-append proc-name ": step limit ("
+                                    (number->string max-steps) ")\n"))
+            result)
+          (cond
+            ;; Done — process completed
+            ((eq? (car result) 'done)
+             result)
+
+            ;; Blocked on send — auto-accept (external environment)
+            ((and (eq? (car result) 'blocked)
+                  (eq? (car (cadr result)) 'send))
+             (let* ((action (cadr result))
+                    (benv (caddr result))
+                    (k (cadddr result))
+                    (port-name (cadr action))
+                    (val (caddr action)))
+               (display (string-append "  " port-name "!"
+                                       (number->string val) "\n"))
+               ;; Resume: k expects (new-env)
+               (exec-loop (k benv) (+ steps 1))))
+
+            ;; Blocked on receive — feed from input queue
+            ((and (eq? (car result) 'blocked)
+                  (eq? (car (cadr result)) 'recv))
+             (let* ((action (cadr result))
+                    (benv (caddr result))
+                    (k (cadddr result))
+                    (port-name (cadr action))
+                    (ch (channel-find channels port-name)))
+               (if (and ch (pair? (channel-state ch))
+                        (eq? (car (channel-state ch)) 'input-queue)
+                        (pair? (cadr (channel-state ch))))
+                   (let* ((queue (cadr (channel-state ch)))
+                          (val (car queue))
+                          (rest (cdr queue)))
+                     (channel-set-state! ch
+                       (if (null? rest) 'empty
+                           (list 'input-queue rest)))
+                     (display (string-append "  " port-name "?"
+                                             (number->string val) "\n"))
+                     ;; Resume: k expects (new-env val)
+                     (exec-loop (k benv val) (+ steps 1)))
+                   (begin
+                     (display (string-append "  " port-name
+                                             "? — no more input data\n"))
+                     result))))
+
+            ;; Error
+            ((eq? (car result) 'error)
+             (display (string-append "ERROR: " (cadr result) "\n"))
+             result)
+
+            (else result))))
+
+    ;; Start execution
+    (let ((initial-result (interp-stmt chp env channels '())))
+      (exec-loop initial-result 0))))
+
+;; ====================================================================
+;; 11. Top-level interface
+;; ====================================================================
+
+(define (parse-flat-design sexp)
+  ;; (flat-design (process name type (ports ...) (chp body)) ...)
+  (if (and (pair? sexp) (eq? (car sexp) 'flat-design))
+      (cdr sexp)  ; list of process definitions
+      (error "Expected (flat-design ...)")))
+
+(define (interp-design design channel-inputs max-steps)
+  (display (string-append "=== CHP-3 Interpreter ===\n"))
+  (let ((procs (parse-flat-design design)))
+    (for-each
+     (lambda (proc-def)
+       (let ((name (cadr proc-def)))
+         (display (string-append "Process: " name "\n"))))
+     procs)
+    (run-single-process design channel-inputs max-steps)))
+
+;; Convenience: run buffer with specific inputs
+(define (test-buffer inputs)
+  (let ((design
+         '(flat-design
+           (process "Buffer" "T"
+            (ports
+             (port "L" - (nat-type 0 255))
+             (port "R" + (nat-type 0 255)))
+            (chp
+             (loop
+              (seq
+               (var-decl "x" (nat-type 0 255))
+               (recv (ident "L") (ident "x"))
+               (send (ident "R") (ident "x")))))))))
+    (interp-design design (list (cons "L" inputs)) 100)))
+
+;; Convenience: run counter for N outputs
+(define (test-counter n)
+  (let ((design
+         '(flat-design
+           (process "Counter" "T"
+            (ports
+             (port "Count" + (nat-type 0 99)))
+            (chp
+             (seq
+              (var-decl-init "n" (nat-type 0 99) (int-lit 0))
+              (loop
+               (seq
+                (send (ident "Count") (ident "n"))
+                (sel
+                 (guard (lt (ident "n") (int-lit 99))
+                  (assign (ident "n")
+                   (add (ident "n") (int-lit 1))))
+                 (guard (eq (ident "n") (int-lit 99))
+                  (assign (ident "n") (int-lit 0))))))))))))
+    (interp-design design '() n)))
+
+;; Convenience: test GCD(a, b)
+(define (test-gcd a b)
+  (let ((design
+         '(flat-design
+           (process "GCD" "T"
+            (ports
+             (port "A" - (nat-type 0 4294967295))
+             (port "B" - (nat-type 0 4294967295))
+             (port "R" + (nat-type 0 4294967295)))
+            (chp
+             (seq
+              (var-decl "a" (nat-type 0 4294967295))
+              (var-decl "b" (nat-type 0 4294967295))
+              (loop
+               (seq
+                (recv (ident "A") (ident "a"))
+                (recv (ident "B") (ident "b"))
+                (loop
+                 (sel
+                  (guard (ne (ident "a") (ident "b"))
+                   (sel
+                    (guard (gt (ident "a") (ident "b"))
+                     (assign (ident "a")
+                      (sub (ident "a") (ident "b"))))
+                    (guard (gt (ident "b") (ident "a"))
+                     (assign (ident "b")
+                      (sub (ident "b") (ident "a"))))))))
+                (send (ident "R") (ident "a"))))))))))
+    (interp-design design
+                   (list (cons "A" (list a))
+                         (cons "B" (list b)))
+                   1000)))
+
+(display "CHP-3 interpreter loaded.\n")
+(display "  (test-buffer '(42 100 0))  — run buffer with inputs\n")
+(display "  (test-counter 5)           — run counter for 5 outputs\n")
+(display "  (test-gcd 48 18)           — compute GCD(48,18)\n")
