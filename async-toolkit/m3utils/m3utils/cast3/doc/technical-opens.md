@@ -35,26 +35,22 @@ Evidence:
 
 Agent: B (elaborate-directory) + C (search-path)
 
-### 2. Elaborator type checking — PARTIAL (24/27)
+### 2. Elaborator type checking — CLOSED (28/28)
 
-Agent A implemented all 22 original error categories.  Verified
-by running every `.expected-error` test through `cast3c --elaborate`.
+All 28 error tests caught: 3 parse-time + 25 elaborator.
 
-Score: **24/27 errors caught** (3 parse-time + 21 elaborator).
+The elaborator checks:
+- bits/nat cross-family in assignments, send/recv, and guards
+- enum cross-type in assignments and guard comparisons
+- branded type identity
+- subrange overflow
+- subtype compatibility
+- port direction conflicts (two outputs on same channel)
+- duplicate identifiers, encoding injectivity, import cycles,
+  generic parameter kinds, const purity, undeclared identifiers,
+  reveal port coverage, missing exports, replacement port compat
 
-Three edge-case tests (added by Agent C) are missed:
-- `bits_nat_assign` — bits/nat mismatch in local `var := var`
-  assignment (elaborator only checks port send/recv)
-- `enum_guard_mismatch` — cross-enum comparison in selection
-  guard (elaborator only checks send/recv, not `=` in guards)
-- `port_direction_connect` — two output ports bound to same
-  channel (no direction conflict detection in subcells)
-
-All original 22 categories work.  The 3 misses are in CHP body
-type-checking (assignment and guard expressions) and structural
-direction analysis — deeper elaborator passes.
-
-Agent: B (elaborator)
+Agent: A (passes 5+6 in elaborate.scm), B (elaborator)
 
 ### 3. extends/replace elaboration — CLOSED
 
