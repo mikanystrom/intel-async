@@ -1,240 +1,172 @@
 # Technical Opens — April 2026
 
 Prioritized list of gaps that block real-design work.
-Updated as items are resolved.
+Updated 2026-04-08 from validation-report.md and verification-status-2026-04-08.md.
 
-## Blocking now (agents: assign next)
+## Status key
 
-### 1. Multi-file import resolution
-The parser handles one file. The elaborator has no file-lookup
-mechanism. `import SHA256Types` doesn't find `sha256_types.cast3`.
-Every design bigger than a single file is broken: SHA-256 (3 files),
-FP converter (3 files), UART (3 files), any hierarchical design.
+- **CLOSED** — working, verified by validation report
+- **PARTIAL** — partly working, specific gaps remain
+- **OPEN** — not yet implemented
 
-Needs: a file-resolution strategy (search path? explicit file
-mapping? m3makefile-style package list?) and elaborator support
-for loading + parsing imported files on demand.
+## Blocking now
 
-Agent: B (elaborator)
+### 1. Multi-file import resolution — OPEN
 
-### 2. Elaborator type checking
-The elaborator accepts wrong programs silently. Missing:
-- Channel compatibility at subcells connection points
-- Subrange enforcement (nat[0..99] := 100 should error)
-- Branded type distinction (branded nat[32] ≠ branded nat[32])
-- <: subtype checking (nat[0..99] <: nat[0..255] should pass;
-  bits[8] <: nat[8] should fail)
-- Process port compatibility in extends/replace
+The elaborator processes one file at a time.  `import SHA256Types`
+does not find `sha256_types.cast3`.  Every design with multiple
+files is blocked: SHA-256 (3 files), FP converter (4 files),
+UART (3 files).
+
+Evidence: verification-status §3 — FP converter elaborates to
+empty `(flat-design)` because cross-file imports are not resolved.
 
 Agent: B (elaborator)
 
-### 3. extends/replace elaboration
-Parsed but not elaborated. fp_convert_impl extends fp_convert —
-doesn't work. The optimization-as-refinement pattern depends
-on this. Needs:
-- Copy parent's subcells graph
-- Apply each replace (check port compatibility)
-- Record proof obligations for CDB-3
+### 2. Elaborator type checking — PARTIAL
+
+Seven error categories now work (validation-report §1, verification-status §1):
+- bits vs nat family mismatch ✓
+- branded type distinction ✓
+- distinct enum cross-assign ✓
+- range overflow (nat[0..99] := 100) ✓
+- subrange containment (nat[0..999] to nat[0..255]) ✓
+
+Twelve error categories remain uncaught (verification-status §1):
+- bad_enum_encoding (injective check)
+- bad_generic_kind (param kind mismatch)
+- bad_replace (replacement port incompatibility)
+- bad_reveal (missing port in reveal)
+- dup_ident (duplicate name in scope)
+- extends_bad_ports (replace adds unknown port)
+- import_cycle (circular import)
+- missing_exports (reveal not in exported interface)
+- non_pure_const (impure function in const)
+- port_type_mismatch (channel nat vs port bits in subcells)
+- type_mismatch (channel width mismatch)
+- undeclared (unknown identifier)
+
+Agent: B (elaborator)
+
+### 3. extends/replace elaboration — PARTIAL
+
+Basic extends/replace works for single-file cases
+(verification-status §3: extends.cast3 elaborates correctly).
+Port compatibility checking at replacement sites is not implemented.
+Cross-file extends (fp_convert_impl extends fp_convert) fails
+because of open #1.
 
 Agent: B (elaborator)
 
 ## Blocking specific designs
 
-### 4. Selection in dehandshaked synthesis
-GCD has [ a > b -> ... : b > a -> ... ]. SHA-256 round may
-have conditionals. Does synth-rtl.scm handle selection inside
-the dehandshaked FSM? The internal logic needs if/else chains.
+### 4. Selection in dehandshaked synthesis — CLOSED
 
-Agent: B (synthesis)
+GCD.sv contains conditional logic (if/else chains for a > b vs
+b > a).  SHA256_Compress.sv is synthesized.  Both present in
+tests/synth/ (validation-report §4).
 
-### 5. Array types in elaboration and synthesis
-SHA-256 uses array [0..63] of bits[32] for round constants.
-Does the elaborator handle array types? Does the synthesis
-backend emit SV arrays?
+### 5. Array types in elaboration and synthesis — OPEN
 
-Agent: B (elaboration + synthesis)
+SHA-256 uses `array [0..63] of bits[32]`.  Not verified whether
+the elaborator and synthesizer handle this end-to-end.  Blocked
+by open #1 (multi-file import).
 
-### 6. CHP elab loops in elaboration
-<i : 64 : round_body > inside a chp block needs to unroll
-at elaboration time into 64 sequential statements. Does the
-elaborator do this?
+Agent: B
 
-Agent: B (elaboration)
+### 6. CHP elab loops in parser — OPEN
 
-### 7. External function evaluation
-FP converter spec uses unbounded int functions. Can the
-elaborator evaluate pure functions at elaboration time
-(the Turing-complete elaboration-time language)?
-
-Agent: B (elaboration)
-
-## Important but not immediately blocking
-
-### 8. General slack-elasticity axiom
-SlackElasticityReal has the two-process case proved. The
-general case is P→P (tautology). Need to replace with an
-explicit channel_independence axiom.
-
-Agent: D (proofs)
-
-### 9. PRS block pass-through
-PRS blocks should be brace-matched and stored as opaque
-strings. Verify this works in the parser.
+`<i : N : body>` inside chp blocks is not in the parser's
+`chp_atomic` production.  Four regression tests confirm this
+gap: elab_if_extends, elab_if_subcells, signed_bitsize,
+extends_with_loop (validation-report §1, XFAIL list).
 
 Agent: A (parser)
 
-### 10. Error messages
-The parser and elaborator produce minimal error messages.
-For real use, need: file, line, column, expected vs found,
-and context.
+### 7. External function evaluation — OPEN
 
-Agent: A (parser) + B (elaborator)
+Not verified.  Blocked by open #1.
 
-## Major effort: CDB-3 schema and integration
+Agent: B
 
-### 12. CDB-3 for CAST-3
+## Important but not immediately blocking
 
-The contract database is supposed to be a co-designed component
-but is barely touched. cdb-emit.scm exists but nothing is
-connected end-to-end.
+### 8. General slack-elasticity axiom — OPEN
 
-**The schema already exists.** The sky2 contract_db schema
-(sky2-git/contract_db/sql/) with its 15 relationship types,
-9 entity types, formalization/trust levels, evidence tracking,
-and 6 invariant views is the right schema. The Euclid's
-Elements trust database paper (sky2-git/contract_db/docs/
-euclid_elements_database.tex) documents the design rationale.
-DO NOT redesign or duplicate this schema — reuse it, extend
-it where needed (via migrations), and reference the Euclid
-paper for rationale.
+SlackElasticityReal.lean has 4 sorry markers (validation-report §3).
+The two-process case is proved; the general n-process case is stated
+but not discharged.
 
-**What's missing is tooling.** The sky2 DB is populated by
-hand (SQL scripts) and queried by hand (psql). CAST-3 needs:
+Agent: D (proofs)
 
-**Automatic population.** The elaborator and Lean build
-automatically emit DB rows:
-- cdb-emit.scm (exists) populates modules, ports, composition
-- Lean proof evidence: a post-build script parses lake build
-  output and inserts evidence rows with trust level T3 (no
-  sorry) or T2 (sorry present), referencing the .lean file
-  and commit hash
+### 8a. SHA-256 universal proof — OPEN (assessed 2026-04-08)
 
-**Automatic staleness detection.** When a .cast3 file changes,
-downstream artifacts (elaborated S-expr, Lean extraction,
-SystemVerilog, proofs) are stale. The existing evidence table
-has content_hash and commit_hash fields — a checker compares
-these against the current git HEAD and flags mismatches.
+SHA256Refinement.lean has 0 sorry but all proofs use `native_decide`
+on concrete inputs (abcBlock, zeroBk).  This is T1+ (kernel-checked
+concrete), NOT true T3 (universally quantified).
 
-**Automatic sorry detection.** Run `lake build`, parse output
-for sorry warnings. Update evidence trust levels accordingly.
-This runs as part of the checker, not as a separate step.
+The universal theorem `∀ st blk, blk.size = 16 → rtlCompress st blk =
+compress st blk` is mathematically straightforward (induction on the
+64-round loop with a shift-register invariant) but requires significant
+Lean 4 engineering: Fin-indexed arrays, recursive reformulation of
+loops, and array-index reasoning.
 
-**One-command verification report.** The key deliverable:
+SHA256Universal.lean contains the proof skeleton (4 sorry markers)
+and additional T1+ test vectors (all-ones, counting, alt-state).
 
-    cast3-check gcd
+Full assessment: `doc/sha256-universal-proof-assessment.md`.
 
-    GCD verification status:
-      CHP spec (gcd.cast3)          → parsed     ✓  abc123
-      Elaborated                    → ok          ✓  abc123
-      Lean CHP model (GCD.lean)     → extracted   ✓  abc123
-      RTL (GCD.sv)                  → synthesized ✓  abc123
-      Lean RTL model (GCD_RTL.lean) → extracted   ✓  abc123
-      GCDRefinement.lean            → proved      ✓  T3, 0 sorry
+Agent: D (proofs)
 
-      Trust chain: COMPLETE, all T3
-      Stale: none
+### 9. PRS block pass-through — CLOSED
 
-Or when something is wrong:
+Parser handles PRS blocks as opaque brace-matched strings.
+Confirmed by prs.cast3, completion_detect.cast3, wchb_prs.cast3
+(all parse correctly, validation-report §1).
 
-      GCDRefinement.lean            → STALE  ⚠  source changed
-      SlackElasticity.lean          → sorry  ⚠  T2, not T3
+### 10. Error messages — OPEN
 
-The checker reads the DB (or populates on the fly), checks
-git hashes, runs lake build, parses for sorry, runs the I1-I6
-invariant views, and prints the report. One command, complete
-picture.
+Parser produces "line N: syntax error" with no column, no
+expected-token hint.  Elaborator type errors are functional but
+terse.
 
-**Implementation phases:**
+Agent: A + B
 
-Phase 0: Study the existing sky2 schema and Euclid paper.
-Map CAST-3 concepts to existing entities and relationships.
-Identify any needed schema extensions (likely minor — a
-migration or two for CAST-3-specific metadata, not a redesign).
+## Major effort: CDB-3
 
-Phase 1: Write the cast3-check tool (shell script + Scheme +
-psql queries). Populate the GCD design as the first test case.
+### 12. CDB-3 for CAST-3 — PARTIAL
 
-Phase 2: Wire up automatic population from the elaborator and
-from lake build. Make cast3-check part of the CI workflow.
+cast3-check tool exists and runs (Phase 1 done).  Reports trust
+chain status for buffer, pipeline, gcd, counter.  Staleness
+detection and sorry counting work.
 
-Phase 3: Run on all designs (GCD, SHA-256, FP, UART). Verify
-the invariant views catch real problems.
+Still missing:
+- Automatic DB population from elaborator (Phase 2)
+- lake build integration on the build machine (elan not installed
+  for cast3dev user; works under mika's account)
+- Invariant view queries (Phase 3)
 
-Agent: A (owns cdb-emit.scm) or dedicated agent.
-Reference: sky2-git/contract_db/docs/euclid_elements_database.tex
+### 11. cspc compiler port — OPEN
 
-## Major effort: port cspc to CHP-3
+No progress.  The existing cspc (22K lines of Scheme) has not
+been adapted for CAST-3 S-expression format.
 
-### 11. cspc compiler port
-The existing cspc compiler (csp/src/, ~22K lines of Scheme,
-53 passes) takes Fulcrum CSP S-expressions and produces a
-running simulator. Without it, CAST-3 designs parse and
-elaborate but don't execute.
+## Parser gaps (4 XFAIL regression tests)
 
-This is a multi-phase project:
+| Test file | Missing feature | Grammar section |
+|-----------|----------------|-----------------|
+| elab_if_extends | `[guard -> replace]` in extends | §5, §12 |
+| elab_if_subcells | `[guard -> instance]` in subcells | §12 |
+| signed_bitsize | `bitsize(T)` in primary_expr | §14 |
+| extends_with_loop | `<i:N: replace>` in extends | §5, §12 |
 
-**Phase 0: Study (1 agent, no code changes).** Read the entire
-cspc codebase and produce a detailed map:
-- Which passes depend on the S-expression input format?
-- Which passes touch the type system (int(W) unsigned assumption)?
-- Which passes assume = for assignment vs :=?
-- Which passes use structure vs record?
-- Which passes handle variable declarations (C-style vs Pascal)?
-- Which passes are format-agnostic (work on the AST, not syntax)?
-- What are the shared data structures and conventions?
-- What is the pass dependency order?
-- Recommendation: adapt cspc, or write an S-expr translator?
+Note: `import X as Y` was previously XFAIL but Agent A fixed it.
+The import_as test now passes (validation-report §1).
 
-**Phase 1: S-expression adapter or format change.**
-Either modify cspc's loaddata! to accept the new format, or
-write an adapter that translates cast3 elaborator output to
-the old (procname (csp FUNCS STRUCTS ...) (cellinfo ...)) format.
+## NetworkSemantics proof — OPEN
 
-**Study complete.** Agent A analyzed 51 files (cspc-port-study.md).
-Verdict: adapter + targeted modifications, not a fork. 7-8 weeks
-sequential, 4-5 weeks with 2 agents. convert.scm is the bottleneck.
-Verification passes (LTS, BDD, MDD) deferred — Lean replaces them.
+NetworkSemantics.lean has 2 sorry markers (validation-report §3).
+This is the compositional network semantics framework.  Needed for
+multi-process system proofs.
 
-**Status: TRIAGED.** Not on the critical path for proofs or
-synthesis. Start when simulation becomes blocking.
-
-**Phase 2: Language-delta passes.**
-Modify the passes that are affected by CHP-3 vs Fulcrum CSP:
-- Assignment operator (:= vs =)
-- Not-equal (# vs !=)
-- mod/div vs %/ /
-- nat[lo..hi] subranges with checked overflow
-- bits[W] vs nat[W] (ring vs bounded)
-- record vs structure
-- Qualified names (Intf.name)
-- Ghost variable stripping (for simulation)
-
-**Phase 3: Test and validate.**
-Run the ported compiler on the 35+ test files and the real
-designs (GCD, SHA-256, FP converter). Compare simulation
-output against expected behavior.
-
-Estimated total effort: 2-4 weeks with 2 agents.
-Not on the critical path for proofs, but on the critical path
-for simulation.
-
-Agent: study phase → any free agent; implementation → B + dedicated agent
-
-## Resolved
-
-- [x] Parser: all 48 positive tests pass (Agent A)
-- [x] Lean build: BufferRefinement + StageRefinement compile (Agent D)
-- [x] Dehandshaked synthesis: GCD works (Agent B)
-- [x] S-expression schema: lshift/rshift added (Agent C)
-- [x] Parser: 13 review findings fixed (Agent A)
-- [x] Elaborator: signed bitsize bug fixed (Agent B)
+Agent: D (proofs)
