@@ -305,10 +305,6 @@
    ;; Fast path: identical objects
    ((eq? a b) #t)
 
-   ;; Branded types: identity, not structure
-   ((or (branded-type? a) (branded-type? b))
-    #f)  ;; eq? already checked above
-
    ;; Tags must match
    ((not (eq? (type-tag a) (type-tag b))) #f)
 
@@ -397,9 +393,6 @@
    ;; Identity
    ((type-equal? sub sup) #t)
 
-   ;; Branded: must be eq? (identity), already handled by type-equal?
-   ((or (branded-type? sub) (branded-type? sup)) #f)
-
    ;; bool <: nat[0..1]
    ((and (bool-type? sub) (nat-type? sup))
     (and (number? (range-lo sup)) (number? (range-hi sup))
@@ -448,6 +441,50 @@
 
    ;; nat-unbounded <: int-unbounded
    ((and (nat-unbounded? sub) (int-unbounded? sup)) #t)
+
+   ;; === bits/nat mutual subtype (same values, different storage) ===
+   ;; bits[W] <: nat[0..2^W-1]  (same value range)
+   ((and (bits-type? sub) (nat-type? sup))
+    (let ((w (width-of sub)))
+      (and (number? w)
+           (number? (range-lo sup)) (number? (range-hi sup))
+           (<= (range-lo sup) 0)
+           (>= (range-hi sup) (- (expt 2 w) 1)))))
+
+   ;; nat[0..2^W-1] <: bits[W]  (same value range)
+   ((and (nat-type? sub) (bits-type? sup))
+    (let ((w (width-of sup)))
+      (and (number? w)
+           (number? (range-lo sub)) (number? (range-hi sub))
+           (>= (range-lo sub) 0)
+           (<= (range-hi sub) (- (expt 2 w) 1)))))
+
+   ;; bits[W] <: nat-unbounded (any bits value is a nat)
+   ((and (bits-type? sub) (nat-unbounded? sup)) #t)
+
+   ;; bits[W] <: int-unbounded
+   ((and (bits-type? sub) (int-unbounded? sup)) #t)
+
+   ;; sbits[W] <: int-unbounded
+   ((and (sbits-type? sub) (int-unbounded? sup)) #t)
+
+   ;; sbits[W] <: int[lo..hi] if sbits range fits
+   ((and (sbits-type? sub) (int-type? sup))
+    (let ((w (width-of sub)))
+      (and (number? w)
+           (number? (range-lo sup)) (number? (range-hi sup))
+           (<= (range-lo sup) (- (expt 2 (- w 1))))
+           (>= (range-hi sup) (- (expt 2 (- w 1)) 1)))))
+
+   ;; bits[W1] <: bits[W2] if W1 <= W2 (narrower fits in wider)
+   ((and (bits-type? sub) (bits-type? sup))
+    (let ((w1 (width-of sub)) (w2 (width-of sup)))
+      (and (number? w1) (number? w2) (<= w1 w2))))
+
+   ;; sbits[W1] <: sbits[W2] if W1 <= W2
+   ((and (sbits-type? sub) (sbits-type? sup))
+    (let ((w1 (width-of sub)) (w2 (width-of sup)))
+      (and (number? w1) (number? w2) (<= w1 w2))))
 
    ;; process subtyping: port-compatible
    ;; For T <: U, every port in U must exist in T with compatible type:
@@ -578,29 +615,27 @@
     (cond
      ((or (nat-type? source-type) (int-type? source-type)
           (nat-unbounded? source-type) (int-unbounded? source-type)
-          (bool-type? source-type)) 'ok)
-     ((or (bits-type? source-type) (sbits-type? source-type)) 'coerce)
+          (bool-type? source-type)
+          (bits-type? source-type) (sbits-type? source-type)) 'ok)
      (else 'error)))
 
-   ;; Checked family → checked family (nat/int)
-   ((and (or (nat-type? target-type) (int-type? target-type))
-         (or (nat-type? source-type) (int-type? source-type)))
-    (if (subtype? source-type target-type) 'ok 'checked))
+   ;; Target is checked (nat/int) — source can be any numeric
+   ;; bits/nat are mutual subtypes (same values), so bits→nat is checked
+   ((or (nat-type? target-type) (int-type? target-type))
+    (cond
+     ((subtype? source-type target-type) 'ok)
+     ((or (nat-type? source-type) (int-type? source-type)
+          (bits-type? source-type) (sbits-type? source-type)) 'checked)
+     (else 'error)))
 
-   ;; Ring family → ring family (bits/sbits)
-   ((and (or (bits-type? target-type) (sbits-type? target-type))
-         (or (bits-type? source-type) (sbits-type? source-type)))
-    (if (type-equal? target-type source-type) 'ok 'truncating))
-
-   ;; Ring → checked (cross-family)
-   ((and (or (nat-type? target-type) (int-type? target-type))
-         (or (bits-type? source-type) (sbits-type? source-type)))
-    'coerce)
-
-   ;; Checked → ring (cross-family)
-   ((and (or (bits-type? target-type) (sbits-type? target-type))
-         (or (nat-type? source-type) (int-type? source-type)))
-    'coerce)
+   ;; Target is ring (bits/sbits) — truncate from any numeric
+   ;; bits/nat are mutual subtypes, so nat→bits is truncating
+   ((or (bits-type? target-type) (sbits-type? target-type))
+    (cond
+     ((subtype? source-type target-type) 'ok)
+     ((or (bits-type? source-type) (sbits-type? source-type)
+          (nat-type? source-type) (int-type? source-type)) 'truncating)
+     (else 'error)))
 
    ;; Bool source to numeric targets
    ((bool-type? source-type)

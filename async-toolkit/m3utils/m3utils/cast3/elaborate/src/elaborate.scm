@@ -504,11 +504,19 @@
         ((nat-type)
          (let ((lo (eval-const (cadr texpr) env))
                (hi (eval-const (caddr texpr) env)))
+           (if (and (number? lo) (number? hi) (> lo hi))
+               (elab-error (string-append
+                "Type error: empty subrange nat["
+                (number->string lo) ".." (number->string hi) "] (lo > hi).")))
            `(nat-type ,lo ,hi)))
 
         ((int-type)
          (let ((lo (eval-const (cadr texpr) env))
                (hi (eval-const (caddr texpr) env)))
+           (if (and (number? lo) (number? hi) (> lo hi))
+               (elab-error (string-append
+                "Type error: empty subrange int["
+                (number->string lo) ".." (number->string hi) "] (lo > hi).")))
            `(int-type ,lo ,hi)))
 
         ((bits-type)
@@ -1895,35 +1903,17 @@
           (if (and port-type bind-type)
               (let ((pt (resolve-type-fully port-type type-env))
                     (bt (resolve-type-fully bind-type type-env)))
-                (if (and (pair? pt) (pair? bt))
-                    ;; Check type family match (bits vs nat)
-                    (cond
-                     ((and (eq? (car pt) 'bits-type) (eq? (car bt) 'nat-type))
-                      (elab-error (string-append
-                       "Type error: channel '" (if bind-name bind-name "?")
-                       "' carries nat but port '" port-name
-                       "' of instance '" inst-name
-                       "' expects bits. The nat and bits type families "
-                       "are not interchangeable.")))
-                     ((and (eq? (car pt) 'nat-type) (eq? (car bt) 'bits-type))
-                      (elab-error (string-append
-                       "Type error: channel '" (if bind-name bind-name "?")
-                       "' carries bits but port '" port-name
-                       "' of instance '" inst-name
-                       "' expects nat. The nat and bits type families "
-                       "are not interchangeable.")))
-                     ;; Check width match for same-family types
-                     ((and (eq? (car pt) (car bt))
-                           (memq (car pt) '(bits-type nat-sugar-type))
-                           (pair? (cdr pt)) (pair? (cdr bt))
-                           (not (equal? (cadr pt) (cadr bt))))
-                      (elab-error (string-append
-                       "Type error: channel '" (if bind-name bind-name "?")
-                       "' carries " (type->string bt)
-                       " but port '" port-name
-                       "' of instance '" inst-name
-                       "' expects " (type->string pt) ".")))
-                     (else #f)))))
+                ;; bits/nat mutual subtypes — use subtype? check
+                (if (and (pair? pt) (pair? bt)
+                         (concrete-type? pt) (concrete-type? bt)
+                         (not (subtype? bt pt))
+                         (not (subtype? pt bt)))
+                    (elab-error (string-append
+                     "Type error: channel '" (if bind-name bind-name "?")
+                     "' carries " (type->string bt)
+                     " but port '" port-name
+                     "' of instance '" inst-name
+                     "' expects " (type->string pt) ".")))))
           (loop (cdr ps) (cdr bs) (+ idx 1))))))
 
 ;; Check encoding injectivity (for bad_enum_encoding)
