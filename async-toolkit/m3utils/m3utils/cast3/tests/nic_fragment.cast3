@@ -1,14 +1,14 @@
-(* Integration: network-interface fragment with branded types *)
-(* Exercises: branded types, generic FIFO with : interface parameter, *)
+(* Integration: network-interface fragment with types *)
+(* Exercises: types, generic FIFO with : interface parameter, *)
 (* record type, assume/guarantee, multiple generic instantiations, *)
 (* subcells composition with heterogeneous FIFOs *)
 
 interface TxAddr;
-  type T = branded nat[16];
+  type T = nat[16];
 end TxAddr.
 
 interface RxAddr;
-  type T = branded nat[16];
+  type T = nat[16];
 end RxAddr.
 
 interface TxPkt;
@@ -29,11 +29,11 @@ interface RxPkt;
   );
 end RxPkt.
 
-generic interface NFIFO(Depth : nat, Elem : interface);
+interface NFIFO(Depth : nat, Elem : interface);
   type T <: process (Enq : -Elem.T; Deq : +Elem.T);
 end NFIFO.
 
-generic module NFIFO(Depth : nat, Elem : interface);
+module NFIFO(Depth : nat, Elem : interface);
   reveal T = process
     chp {
       var buf : array [0..Depth-1] of Elem.T;

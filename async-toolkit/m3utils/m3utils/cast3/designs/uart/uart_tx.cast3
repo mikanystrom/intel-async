@@ -13,14 +13,14 @@
  * and the bit index walks through the 10-bit frame (start + 8 data + stop).
  *)
 
-generic interface UartTx(ClksPerBit : nat);
+interface UartTx(ClksPerBit : nat);
   type T <: process (
     Data : -nat[8];       (* byte to transmit *)
     TX   : +bits[1]       (* serial output, active low start *)
   );
 end UartTx.
 
-generic module UartTx(ClksPerBit : nat);
+module UartTx(ClksPerBit : nat);
 
   reveal T = process
     chp {

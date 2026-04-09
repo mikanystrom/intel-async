@@ -1,12 +1,12 @@
 (* Parameterized completion detector with PRS reduce loops *)
-generic interface Completion(N : nat);
+interface Completion(N : nat);
   type T <: process (
     D    : -array [0..N-1] of bool;
     Done : +bool
   );
 end Completion.
 
-generic module Completion(N : nat);
+module Completion(N : nat);
   reveal T = process
     prs {
       <& i : N : D[i] > -> Done+

@@ -1,7 +1,7 @@
 (cast3-file
   (interface "AddrTypes"
-    (type-branded "raw_addr" (nat-sugar-type (int-lit 32)))
-    (type-branded "virt_addr" (nat-sugar-type (int-lit 32)))
+    (type-def "raw_addr" (nat-sugar-type (int-lit 32)))
+    (type-def "virt_addr" (nat-sugar-type (int-lit 32)))
     (type-opaque "T" (process-type
         (port "R" - (named-type "raw_addr"))
         (port "V" + (named-type "virt_addr")))))

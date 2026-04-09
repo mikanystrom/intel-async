@@ -1,13 +1,13 @@
 (* Edge case: 3 levels of generic nesting *)
-generic interface Inner(W : nat);
+interface Inner(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Inner.
 
-generic interface Middle(W : nat, K : nat);
+interface Middle(W : nat, K : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Middle.
 
-generic interface Outer(W : nat, K : nat, D : nat);
+interface Outer(W : nat, K : nat, D : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Outer.
 

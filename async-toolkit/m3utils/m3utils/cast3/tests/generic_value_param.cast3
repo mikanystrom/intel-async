@@ -1,9 +1,9 @@
-(* Test: generic interface with value params used in subrange bounds *)
-generic interface Saturate(W : nat);
+(* Test: interface with value params used in subrange bounds *)
+interface Saturate(W : nat);
   type T <: process (L : -nat[0..2**W - 1]; R : +nat[0..2**W - 1]);
 end Saturate.
 
-generic module Saturate(W : nat);
+module Saturate(W : nat);
   const MAX = 2**W - 1;
   reveal T = process
     chp {

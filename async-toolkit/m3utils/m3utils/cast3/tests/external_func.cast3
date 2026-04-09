@@ -1,8 +1,8 @@
 (* External function evaluation — built-in registry *)
 interface BuiltinTest;
-  external function log2(n : -nat) : nat;
-  external function max(a : -nat; b : -nat) : nat;
-  external function min(a : -nat; b : -nat) : nat;
+  external procedure log2(n : -nat) : nat;
+  external procedure max(a : -nat; b : -nat) : nat;
+  external procedure min(a : -nat; b : -nat) : nat;
 
   (* Test log2 *)
   const LOG2_8    = log2(8);      (* should be 3 *)
@@ -14,11 +14,11 @@ interface BuiltinTest;
   const MIN_VAL = min(42, 99);    (* should be 42 *)
 
   (* Test pow *)
-  external function pow(base : -nat; exp : -nat) : nat;
+  external procedure pow(base : -nat; exp : -nat) : nat;
   const TWO_TO_8 = pow(2, 8);    (* should be 256 *)
 
   (* Test abs *)
-  external function abs(n : -int) : nat;
+  external procedure abs(n : -int) : nat;
 
   (* Derived: use built-ins in expressions *)
   const ADDR_BITS = log2(4096);   (* should be 12 *)

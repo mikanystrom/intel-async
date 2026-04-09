@@ -12,7 +12,7 @@ begin
 end DoublerSpec.
 
 (* Structural implementation using subcells *)
-generic interface AddK(W : nat, K : nat);
+interface AddK(W : nat, K : nat);
   type T <: process (L : -nat[W]; R : +nat[W]);
 end AddK.
 

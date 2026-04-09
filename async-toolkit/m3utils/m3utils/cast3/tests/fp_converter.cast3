@@ -1,5 +1,5 @@
 (* Generic interface with value parameters for floating-point types *)
-generic interface fp(mbits : nat, ebits : nat);
+interface fp(mbits : nat, ebits : nat);
   const TOTBITS = mbits + ebits;
   const BIAS    = 2**(ebits - 1) - 1;
   const MBITS   = mbits;

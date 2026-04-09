@@ -1,5 +1,5 @@
 (* ERROR: connecting ports with incompatible types in subcells *)
-generic interface Buf(W : nat);
+interface Buf(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Buf.
 

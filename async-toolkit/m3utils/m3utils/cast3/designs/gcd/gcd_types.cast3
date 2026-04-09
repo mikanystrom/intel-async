@@ -1,5 +1,5 @@
 (* GCD shared types *)
-generic interface GCDTypes(W : nat);
+interface GCDTypes(W : nat);
   type word = nat[W];
 end GCDTypes.
 

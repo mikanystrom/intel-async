@@ -1,9 +1,9 @@
 (* Merger tree — hierarchical composition with probe-guarded selection *)
-generic interface Merge(W : nat);
+interface Merge(W : nat);
   type T <: process (A : -bits[W]; B : -bits[W]; R : +bits[W]);
 end Merge.
 
-generic module Merge(W : nat);
+module Merge(W : nat);
   reveal T = process
     chp {
       *[ [ #A -> var a : bits[W]; A?a; R!a

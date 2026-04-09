@@ -1,20 +1,20 @@
 (* Test: extends replacing a generic subcell *)
-generic interface Cell(W : nat);
+interface Cell(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Cell.
 
-generic module Cell(W : nat);
+module Cell(W : nat);
   reveal T = process
     chp { var x : bits[W]; *[ L?x; R!x ] }
   end;
 begin
 end Cell.
 
-generic interface FastCell(W : nat);
+interface FastCell(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end FastCell.
 
-generic module FastCell(W : nat);
+module FastCell(W : nat);
   reveal T = process
     chp { var x : bits[W]; *[ L?x; R!x ] }
   end;

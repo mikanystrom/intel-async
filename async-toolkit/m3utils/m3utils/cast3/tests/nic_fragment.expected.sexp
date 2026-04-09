@@ -1,8 +1,8 @@
 (cast3-file
   (interface "TxAddr"
-    (type-branded "T" (nat-sugar-type (int-lit 16))))
+    (type-def "T" (nat-sugar-type (int-lit 16))))
   (interface "RxAddr"
-    (type-branded "T" (nat-sugar-type (int-lit 16))))
+    (type-def "T" (nat-sugar-type (int-lit 16))))
   (interface "TxPkt"
     (import "TxAddr")
     (type-def "T" (record-type

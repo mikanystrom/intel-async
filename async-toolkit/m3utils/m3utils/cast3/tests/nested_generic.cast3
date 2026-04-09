@@ -1,13 +1,13 @@
 (* Generic parameter feeds into another generic's actuals *)
-generic interface Stage(W : nat, K : nat);
+interface Stage(W : nat, K : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Stage.
 
-generic interface TwoStage(W : nat);
+interface TwoStage(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end TwoStage.
 
-generic module TwoStage(W : nat);
+module TwoStage(W : nat);
   import Stage;
   reveal T = process
     subcells {

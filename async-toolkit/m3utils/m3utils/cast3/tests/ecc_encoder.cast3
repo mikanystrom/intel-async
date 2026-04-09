@@ -3,7 +3,7 @@
 (* record type, generic with value parameter, qualified access *)
 
 interface ECCLib;
-  function hamming_r(n : -nat) : nat
+  procedure hamming_r(n : -nat) : nat
     = ( var r : nat = 1;
         [ n > 2 -> r = 2 ];
         [ n > 4 -> r = 3 ];
@@ -18,7 +18,7 @@ interface ECCLib;
   const TOTAL_BITS = DATA_BITS + CHECK_BITS;
 end ECCLib.
 
-generic interface ECCEncoder(D : nat, C : nat);
+interface ECCEncoder(D : nat, C : nat);
   type codeword = record (
     data   : bits[D];
     check  : bits[C]
@@ -29,7 +29,7 @@ generic interface ECCEncoder(D : nat, C : nat);
   );
 end ECCEncoder.
 
-generic module ECCEncoder(D : nat, C : nat);
+module ECCEncoder(D : nat, C : nat);
   reveal T = process
     chp {
       *[ var din : bits[D];

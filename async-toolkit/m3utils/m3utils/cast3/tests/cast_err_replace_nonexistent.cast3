@@ -1,5 +1,5 @@
 (* ERROR: replacing a subcell that doesn't exist in parent *)
-generic interface Cell(W : nat);
+interface Cell(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Cell.
 

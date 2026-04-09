@@ -4,14 +4,14 @@ interface Firmware;
   type instr = bits[32];
 end Firmware.
 
-generic interface CPU(FW : interface);
+interface CPU(FW : interface);
   type T <: process (
     Addr  : +nat[0..FW.SIZE-1];
     Instr : -FW.instr
   );
 end CPU.
 
-generic module CPU(FW : interface);
+module CPU(FW : interface);
   reveal T = process
     chp {
       var pc : nat[0..FW.SIZE-1] = 0;

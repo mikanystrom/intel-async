@@ -1,5 +1,5 @@
 (* ERROR: passing a nat value where : interface is expected *)
-generic interface FIFO(Elem : interface);
+interface FIFO(Elem : interface);
   type T <: process (Enq : -Elem.T; Deq : +Elem.T);
 end FIFO.
 

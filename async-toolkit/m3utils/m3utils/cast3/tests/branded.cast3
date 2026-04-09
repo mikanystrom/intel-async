@@ -1,7 +1,7 @@
 (* Branded types — type distinction between structurally identical types *)
 interface AddrTypes;
-  type raw_addr = branded nat[32];
-  type virt_addr = branded nat[32];
+  type raw_addr = nat[32];
+  type virt_addr = nat[32];
   type T <: process (R : -raw_addr; V : +virt_addr);
 end AddrTypes.
 

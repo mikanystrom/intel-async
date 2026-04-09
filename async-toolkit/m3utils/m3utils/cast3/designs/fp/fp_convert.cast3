@@ -19,7 +19,7 @@
  * with ties broken to even (the least significant bit of the result is 0).
  *)
 
-generic interface FPConvert(
+interface FPConvert(
   SrcMbits : nat, SrcEbits : nat,
   DstMbits : nat, DstEbits : nat
 );
@@ -29,7 +29,7 @@ generic interface FPConvert(
   );
 end FPConvert.
 
-generic module FPConvert(
+module FPConvert(
   SrcMbits : nat, SrcEbits : nat,
   DstMbits : nat, DstEbits : nat
 );

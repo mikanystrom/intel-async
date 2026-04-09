@@ -2,11 +2,11 @@
  * Tests cross-file extends/replace — BasePipe comes from base_pipe.cast3.
  *)
 
-generic interface FastCell(W : nat);
+interface FastCell(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end FastCell.
 
-generic module FastCell(W : nat);
+module FastCell(W : nat);
   reveal T = process
     chp { *[ var x : bits[W]; L?x; R!(x + 3) ] }
   end;
