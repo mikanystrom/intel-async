@@ -1,0 +1,8 @@
+(* minimips_datamem.cast3 — Data memory server process *)
+interface DataMem;
+  import MipsTypes;
+  type T <: process (
+    DM_op    : -bits[4];  DM_addr  : -bits[32];
+    DM_wdata : -bits[32]; DM_rdata : +bits[32]
+  );
+end DataMem.

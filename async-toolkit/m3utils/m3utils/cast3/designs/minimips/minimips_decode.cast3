@@ -1,0 +1,12 @@
+(* minimips_decode.cast3 — Decode pipeline stage *)
+interface Decode;
+  import MipsTypes;
+  type T <: process (
+    FD_pc     : -bits[32]; FD_instr  : -bits[32];
+    DE_pc     : +bits[32]; DE_instr  : +bits[32];
+    DE_rs_val : +bits[32]; DE_rt_val : +bits[32];
+    DE_imm    : +bits[32];
+    RS_req    : +bits[5];  RS_resp   : -bits[32];
+    RT_req    : +bits[5];  RT_resp   : -bits[32]
+  );
+end Decode.

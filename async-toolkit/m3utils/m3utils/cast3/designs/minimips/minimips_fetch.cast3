@@ -1,0 +1,8 @@
+(* minimips_fetch.cast3 — Fetch pipeline stage *)
+interface Fetch;
+  import MipsTypes;
+  type T <: process (
+    FD_pc    : +bits[32]; FD_instr : +bits[32];
+    WB_taken : -bits[1];  WB_target: -bits[32]
+  );
+end Fetch.

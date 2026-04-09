@@ -1,0 +1,33 @@
+(* minimips_types.cast3 — Shared type definitions for MiniMIPS *)
+(* Ported from csp/mips/mips_seq.csp *)
+
+interface MipsTypes;
+  (* MIPS word and sub-word types *)
+  type word   = bits[32];
+  type half   = bits[16];
+  type byte   = bits[8];
+  type regidx = bits[5];
+  type opcode = bits[6];
+  type funct  = bits[6];
+  type shamt  = bits[5];
+  type jimm   = bits[26];
+  type memop  = bits[4];
+  type exccode = nat;
+
+  (* CP0 register indices *)
+  const CP0_BADVADDR = 8;
+  const CP0_STATUS   = 12;
+  const CP0_CAUSE    = 13;
+  const CP0_EPC      = 14;
+
+  (* Exception codes *)
+  const EXC_ADEL   = 4;
+  const EXC_ADES   = 5;
+  const EXC_SYSCALL = 8;
+  const EXC_BREAK  = 9;
+  const EXC_RI     = 10;
+  const EXC_OVF    = 12;
+
+  (* Exception handler address *)
+  const EXC_VECTOR = 16_80000080;
+end MipsTypes.

@@ -1,0 +1,12 @@
+(* minimips_writeback.cast3 — Writeback pipeline stage *)
+interface Writeback;
+  import MipsTypes;
+  type T <: process (
+    MW_result : -bits[32]; MW_dest : -bits[5];
+    MW_rw     : -bits[1];  MW_taken : -bits[1];
+    MW_target : -bits[32];
+    WB_wen    : +bits[1];  WB_wreg : +bits[5];
+    WB_wval   : +bits[32];
+    WB_taken  : +bits[1];  WB_target: +bits[32]
+  );
+end Writeback.
