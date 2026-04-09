@@ -33,7 +33,6 @@ T_EXTERNAL      "external"
 T_FALSE         "false"
 T_FIRST         "first"
 T_FROM          "from"
-T_FUNCTION      "function"
 T_GENERIC       "generic"
 T_GHOST         "ghost"
 T_GRAY          "gray"
@@ -46,6 +45,7 @@ T_LAST          "last"
 T_MOD           "mod"
 T_MODULE        "module"
 T_NAT           "nat"
+T_NEW           "new"
 T_OF            "of"
 T_ONEHOT        "onehot"
 T_ORD           "ord"
@@ -84,6 +84,7 @@ T_ASSIGN        ":="
 T_EXP           "**"
 T_DCOLON        "::"
 
+T_WILDCARD      "_"
 T_IDENT         {ALPHA}({ALPHA}|{DIGIT})*
 T_BASED_LIT     {DIGIT}+"_"{ALNUM}+
 T_HEX_LIT       "0x"{HEX}+
