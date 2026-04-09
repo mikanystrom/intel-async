@@ -72,18 +72,22 @@ INPUT=""
 DO_ELABORATE=0
 DO_LEAN=0
 DO_CDB=0
+DO_CDB_JSON=0
 DO_SV=0
 DO_ALL=0
 LEAN_DIR=""
+CDB_DIR=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --elaborate|-e)  DO_ELABORATE=1 ;;
         --emit-lean)     DO_LEAN=1; DO_ELABORATE=1 ;;
         --emit-cdb)      DO_CDB=1; DO_ELABORATE=1 ;;
+        --emit-cdb-json) DO_CDB_JSON=1; DO_ELABORATE=1 ;;
         --emit-sv)       DO_SV=1; DO_ELABORATE=1 ;;
         --all)           DO_ALL=1; DO_ELABORATE=1 ;;
         --lean-dir)      shift; LEAN_DIR="$1" ;;
+        --cdb-dir)       shift; CDB_DIR="$1" ;;
         --help|-h)
             cat <<USAGE
 Usage: cast3c [options] file.cast3
@@ -92,9 +96,11 @@ Options:
   --elaborate, -e     Run elaboration (parse + elaborate)
   --emit-lean         Emit Lean 4 files (implies --elaborate)
   --emit-cdb          Emit CDB-3 SQL (implies --elaborate)
+  --emit-cdb-json     Emit CDB-3 JSON manifest (implies --elaborate)
   --emit-sv           Emit SystemVerilog (implies --elaborate)
   --all               All emission targets (implies --elaborate)
   --lean-dir DIR      Output directory for Lean files (default: .)
+  --cdb-dir DIR       Output directory for CDB JSON (default: .cdb)
   --help, -h          Show this help
 
 Without flags, just parses and prints the S-expression to stdout.
@@ -131,6 +137,7 @@ fi
 if [ "$DO_ALL" = 1 ]; then
     DO_LEAN=1
     DO_CDB=1
+    DO_CDB_JSON=1
     DO_SV=1
 fi
 
@@ -181,7 +188,7 @@ SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-errors* (quote ())) "
 SCHEME_BODY="(elaborate-file \"${SEXP_FILE}\")"
 
 # If any emitter is requested, we need to capture the elaborated result
-if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_SV" = 1 ]; then
+if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_CDB_JSON" = 1 ] || [ "$DO_SV" = 1 ]; then
     SCHEME_BODY=""
 
     # Read and elaborate
@@ -201,10 +208,22 @@ if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_SV" = 1 ]; then
         SCHEME_BODY="${SCHEME_BODY}(extract-to-lean *sexp* \"${LEAN_OUT}\") "
     fi
 
-    # CDB emission
-    if [ "$DO_CDB" = 1 ]; then
+    # CDB SQL emission
+    if [ "$DO_CDB" = 1 ] || [ "$DO_CDB_JSON" = 1 ]; then
         SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/cdb-emit.scm\") "
+    fi
+    if [ "$DO_CDB" = 1 ]; then
         SCHEME_BODY="${SCHEME_BODY}(cdb-emit-full \"${SEXP_FILE}\") "
+    fi
+
+    # CDB JSON manifest emission
+    if [ "$DO_CDB_JSON" = 1 ]; then
+        if [ -z "$CDB_DIR" ]; then
+            CDB_DIR="${CAST3_ROOT}/.cdb"
+        fi
+        mkdir -p "$CDB_DIR"
+        CDB_OUT="${CDB_DIR}/${BASENAME}.cdb.json"
+        SCHEME_BODY="${SCHEME_BODY}(cdb-emit-json-file *flat* \"${INPUT}\" \"${CDB_OUT}\") "
     fi
 
     # SystemVerilog emission (placeholder)
