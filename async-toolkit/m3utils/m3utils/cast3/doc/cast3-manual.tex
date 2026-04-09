@@ -515,7 +515,10 @@ end Name.
 \end{lstlisting}
 
 An interface with parameters is generic.  No separate
-\keyword{generic} keyword is needed.
+\keyword{generic} keyword is needed.  For zero-parameter
+interfaces, the parentheses are optional:
+\texttt{interface Foo;} and \texttt{interface Foo();}
+are equivalent.
 
 The closing \keyword{end} must repeat the interface name,
 followed by a period.
@@ -936,6 +939,10 @@ var count : nat[0..99] = 0;    (* with initializer *)
 \end{lstlisting}
 
 Variables may be declared at point of use, inside loop bodies.
+If no initializer is given, the variable is initialized to the
+\emph{first} value of its type (0 for naturals, \texttt{first(T)}
+for enumerations).  For ranges not including~0, an explicit
+initializer is required.
 
 \textbf{Scoping.}  Selections, repetitions, counted loops, and
 parenthesized groups introduce scopes.  Variables in a guard branch
@@ -1228,7 +1235,11 @@ Channel wiring is preserved.  The replacement type must have a
 port-compatible signature.
 
 Each \keyword{replace} creates one proof obligation:
-the replacement type must refine the original.
+the replacement type must \emph{refine} the original.
+Refinement means trace containment: every observable behavior
+of the replacement is also a valid behavior of the original
+(following the CSP failures--divergences model, cf.\ Roscoe,
+\emph{The Theory and Practice of Concurrency}).
 
 \section{Elaboration-Time Constructs in Extends}
 
@@ -1266,15 +1277,18 @@ Narrower range is subtype of wider range.
 
 \section{The bits/nat Barrier}
 
-\keyword{bits[W]} and \keyword{nat[W]} are \emph{never} subtypes
-of each other, despite having the same range.  Different overflow
-semantics mean different program behavior.
+\keyword{bits[W]} and \keyword{nat[W]} share the same value set
+and are mutual subtypes.  The check/truncate distinction is a
+storage annotation, not a type distinction (see \S3.1.3).
 
 \section{Port Compatibility}
+\label{sec:port-compat}
 
-Process type $P$ is subtype of $Q$ if every port of $Q$ exists in
-$P$ with compatible direction and type.  Additional ports in $P$
-are permitted.
+Process type $P$ is subtype of $Q$ if every port of $Q$ exists
+in $P$ with compatible direction and type.  $P$ may have
+additional ports beyond those in $Q$.  Subtyping means $P$ can
+be used wherever $Q$ is expected: the extra ports of $P$ are
+simply unconnected in that context.
 
 \section{Summary}
 
@@ -1285,7 +1299,7 @@ Types & Rule \\
 \midrule
 \texttt{nat[a..b] <: nat[c..d]} & Iff $c \le a$ and $b \le d$ \\
 \texttt{int[a..b] <: int[c..d]} & Iff $c \le a$ and $b \le d$ \\
-\texttt{bits[W] <: nat[W]} & Never \\
+\texttt{bits[W] <: nat[W]} & Always (same value set) \\
 \texttt{process(P) <: process(Q)} & Ports of $Q \subseteq$ ports of $P$ \\
 \bottomrule
 \end{tabular}
@@ -1316,7 +1330,12 @@ const BIAS = 2**(ebits - 1) - 1;
 const LIMIT = min(100, 255);
 \end{lstlisting}
 
-Procedures are fully evaluated at elaboration time.
+Procedures are fully evaluated at elaboration time.  The
+elaboration language is Turing-complete: procedures may recurse,
+use loops and conditionals, and call external functions via
+the Modula-3 FFI.  This enables computation of ECC check-bit
+counts, CRC polynomials, address-decode tables, and other
+compile-time values.
 
 \section{What Cannot Cross the Boundary}
 
@@ -1340,9 +1359,10 @@ file = { interface_decl | module_decl
 \end{lstlisting}
 
 Multiple interfaces and modules may appear in the same file.
-Order matters: declarations must precede their use within a file
-(forward references require separate files with imports).
-Note: true separate compilation is deferred to the compilation phase.
+Declarations are visible throughout their enclosing scope
+(no ordering requirement within a scope).  Cross-file
+dependencies use \keyword{import}.  True separate compilation
+is deferred to the compilation phase.
 
 
 %======================================================================
