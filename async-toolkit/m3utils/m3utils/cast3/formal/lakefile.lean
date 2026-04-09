@@ -51,7 +51,8 @@ lean_lib Cast3RTLExamples where
   roots := #[`Cast3.RTL.Buffer, `Cast3.RTL.Counter, `Cast3.RTL.Stage, `Cast3.RTL.GCD]
 
 lean_lib Cast3Generated where
-  roots := #[`Cast3.Generated.Gcd_CHP, `Cast3.Generated.Gcd_RTL]
+  roots := #[`Cast3.Generated.Gcd_CHP, `Cast3.Generated.Gcd_RTL,
+             `Cast3.Generated.Counter_CHP, `Cast3.Generated.Counter_RTL]
 
 lean_lib Cast3Proofs where
   roots := #[`Cast3.Proofs.PipelineRefinement,
@@ -66,4 +67,6 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.GCDRefinement,
              `Cast3.Proofs.SHA256Spec,
              `Cast3.Proofs.SHA256Refinement,
-             `Cast3.Proofs.FPConvertSpec]
+             `Cast3.Proofs.FPConvertSpec,
+             `Cast3.Proofs.CounterRefinement,
+             `Cast3.Proofs.BrentKungSpec]
