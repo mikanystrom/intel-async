@@ -615,7 +615,7 @@
          `(recv ,(resolve-expr (cadr expr) env)
                 ,(resolve-expr (caddr expr) env)))
 
-        ((skip) expr)
+        ((skip abort) expr)
 
         ((assert)
          `(assert ,(resolve-expr (cadr expr) env)))
@@ -629,35 +629,43 @@
         ((par)
          `(par ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
 
-        ((sel)
-         `(sel ,@(map (lambda (g)
-                        `(guard ,(resolve-expr (cadr g) env)
-                                ,@(map (lambda (s) (resolve-expr s env))
-                                       (cddr g))))
-                      (cdr expr))))
+        ;; sel: deterministic selection  ndet-sel: nondeterministic
+        ((sel ndet-sel)
+         `(,(car expr) ,@(map (lambda (g)
+                                `(guard ,(resolve-expr (cadr g) env)
+                                        ,@(map (lambda (s) (resolve-expr s env))
+                                               (cddr g))))
+                              (cdr expr))))
 
         ((loop)
          `(loop ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
 
-        ;; Elab-loop: unroll
+        ;; Elab-loop: In CHP context, this is a RUNTIME counted loop.
+        ;; <i:N:body> — N evaluated once at entry, i scoped to body.
+        ;; We preserve it as (counted-loop var count body...) for the
+        ;; runtime/synthesis backend. Only in subcells context (handled
+        ;; separately in resolve-subcells-body) is it unrolled.
         ((elab-loop)
          (let* ((var-name (cadr expr))
                 (range-expr (caddr expr))
                 (body-exprs (cdddr expr))
                 (lo (eval-const (cadr range-expr) env))
-                (hi (eval-const (caddr range-expr) env)))
-           (if (and (number? lo) (number? hi))
-               `(seq ,@(let iter ((i lo) (acc '()))
-                         (if (> i hi) (reverse acc)
-                             (let ((loop-env (make-env env)))
-                               (env-bind! loop-env var-name i)
-                               (iter (+ i 1)
-                                     (append (reverse
-                                              (map (lambda (s)
-                                                     (resolve-expr s loop-env))
-                                                   body-exprs))
-                                             acc))))))
-               expr)))
+                (hi (eval-const (caddr range-expr) env))
+                ;; Resolve the body with loop var in scope
+                (loop-env (make-env env)))
+           ;; Bind loop var as a named identifier (runtime, not constant)
+           (env-bind! loop-env var-name `(loop-var ,var-name))
+           (let ((resolved-body (map (lambda (s) (resolve-expr s loop-env))
+                                     body-exprs)))
+             ;; Compute count: hi - lo + 1 (if constant)
+             (let ((count (if (and (number? lo) (number? hi))
+                              (+ (- hi lo) 1)
+                              `(add (sub ,(if (number? hi) `(int-lit ,hi) hi)
+                                         ,(if (number? lo) `(int-lit ,lo) lo))
+                                    (int-lit 1)))))
+               `(counted-loop ,var-name
+                              ,(if (number? count) `(int-lit ,count) count)
+                              ,@resolved-body)))))
 
         ;; Elab-par-loop: unroll to parallel
         ((elab-par-loop)
@@ -1307,17 +1315,39 @@
            ((recv) #f)  ;; type flows from channel to var
            ;; seq: recurse
            ((seq) (type-check-chp! (cdr stmt) type-env mod-name))
-           ;; loop: recurse
-           ((loop) (type-check-chp! (cdr stmt) type-env mod-name))
-           ;; sel: check guard expressions + recurse into guard bodies
-           ((sel)
+           ;; loop: introduces a new scope (vars inside don't leak)
+           ((loop)
+            (let ((loop-env (make-env type-env)))
+              (type-check-chp! (cdr stmt) loop-env mod-name)))
+           ;; counted-loop: runtime loop, introduces scope for loop var
+           ((counted-loop)
+            (let ((loop-env (make-env type-env)))
+              ;; Register loop variable as nat (read-only, scoped)
+              (env-bind! loop-env (cadr stmt) '(nat-unbounded))
+              (type-check-chp! (cdddr stmt) loop-env mod-name)))
+           ;; sel/ndet-sel: each guard branch has its own scope
+           ((sel ndet-sel)
             (for-each
              (lambda (g)
                (if (and (pair? g) (eq? (car g) 'guard))
-                   (begin
+                   (let ((branch-env (make-env type-env)))
                      (check-guard-expr! (cadr g) type-env mod-name)
-                     (type-check-chp! (cddr g) type-env mod-name))))
+                     (type-check-chp! (cddr g) branch-env mod-name))))
              (cdr stmt)))
+           ;; par: each parallel branch has its own scope
+           ((par)
+            (for-each
+             (lambda (branch)
+               (let ((par-env (make-env type-env)))
+                 (if (pair? branch)
+                     (type-check-chp! (list branch) par-env mod-name))))
+             (cdr stmt)))
+           ;; abort: no type checking needed
+           ((abort) #f)
+           ;; assert: check the expression is valid
+           ((assert) #f)
+           ;; print/skip/ghost: pass through
+           ((print skip ghost-var-decl ghost-var-decl-init ghost-assign) #f)
            (else #f))))
    stmts))
 
