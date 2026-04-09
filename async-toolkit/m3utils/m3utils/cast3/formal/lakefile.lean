@@ -69,4 +69,5 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.SHA256Refinement,
              `Cast3.Proofs.FPConvertSpec,
              `Cast3.Proofs.CounterRefinement,
-             `Cast3.Proofs.BrentKungSpec]
+             `Cast3.Proofs.BrentKungSpec,
+             `Cast3.Proofs.Compositional]
