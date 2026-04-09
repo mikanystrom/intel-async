@@ -1,0 +1,1 @@
+Type error: empty subrange nat[5..3] (lo > hi).

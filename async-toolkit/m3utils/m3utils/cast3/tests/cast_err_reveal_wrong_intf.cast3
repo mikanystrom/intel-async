@@ -1,0 +1,11 @@
+(* ERROR: reveal T but T not declared in exported interface *)
+interface Iface;
+  type S <: process (L : -nat[8]; R : +nat[8]);
+end Iface.
+
+module Iface;
+  reveal T = process
+    chp { var x : nat[8]; L?x; R!x }
+  end;
+begin
+end Iface.

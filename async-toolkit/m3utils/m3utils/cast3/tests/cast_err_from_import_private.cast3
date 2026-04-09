@@ -1,0 +1,9 @@
+(* ERROR: FROM I IMPORT of a name not exported by I *)
+interface Pub;
+  type T = nat[8];
+end Pub.
+
+interface User;
+  from Pub import Secret;
+  type U = Secret;
+end User.

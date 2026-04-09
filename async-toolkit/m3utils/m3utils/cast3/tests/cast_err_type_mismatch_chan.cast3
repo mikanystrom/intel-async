@@ -1,0 +1,19 @@
+(* ERROR: channel type doesn't match port type — width mismatch *)
+generic interface Narrow(W : nat);
+  type T <: process (D : -bits[W]);
+end Narrow.
+
+interface ChanErr;
+  type T <: process ();
+end ChanErr.
+
+module ChanErr;
+  import Narrow;
+  reveal T = process
+    subcells {
+      var c : channel(bits[16]);
+      var n : Narrow.T(8)(c);
+    }
+  end;
+begin
+end ChanErr.

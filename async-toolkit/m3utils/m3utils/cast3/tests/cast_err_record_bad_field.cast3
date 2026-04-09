@@ -1,0 +1,16 @@
+(* ERROR: accessing nonexistent record field *)
+interface BadField;
+  type point = record (x : nat[16]; y : nat[16]);
+  type T <: process (P : -point; R : +nat[16]);
+end BadField.
+
+module BadField;
+  reveal T = process
+    chp {
+      var p : point;
+      P?p;
+      R!p::z
+    }
+  end;
+begin
+end BadField.

@@ -1,0 +1,5 @@
+(* Companion to cast_err_circular_import — imports CircA back *)
+interface CircB;
+  import CircA;
+  type T = nat[8];
+end CircB.

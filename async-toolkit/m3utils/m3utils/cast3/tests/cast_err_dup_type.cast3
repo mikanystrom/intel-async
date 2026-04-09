@@ -1,0 +1,5 @@
+(* ERROR: duplicate type name in same scope *)
+interface DupType;
+  type T = nat[8];
+  type T = bits[8];
+end DupType.

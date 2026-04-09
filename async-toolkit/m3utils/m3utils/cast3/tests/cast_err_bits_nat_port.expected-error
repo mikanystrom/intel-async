@@ -1,0 +1,1 @@
+Type error: cannot assign bits[8] to nat[8]. Cross-family coercion.
