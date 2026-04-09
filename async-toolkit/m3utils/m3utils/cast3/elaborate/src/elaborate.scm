@@ -135,9 +135,10 @@
             (begin
               (display (string-append "elaborate: import cycle detected: " name NL-elab))
               #f)
-            ;; Find and parse the file
+            ;; Find and parse the file (try snake_case then PascalCase)
             (let* ((filename (interface-name->filename name))
-                   (path (find-file-in-path filename)))
+                   (path (or (find-file-in-path filename)
+                             (find-file-in-path (string-append name ".cast3")))))
               (if (not path)
                   #f  ;; file not found, not an error (might be in same file)
                   (begin
@@ -1072,25 +1073,31 @@
                          (resolve-import-name! name global-env)
                          (let ((ir (env-lookup global-env name)))
                            (if ir (env-import! mod-env ir)
-                               (display (string-append
-                                "elaborate warning: import not found: "
-                                name NL-elab))))))
+                               (elab-error
+                                (string-append
+                                 "import " name ": not found in search path ("
+                                 (interface-name->filename name) " searched in: "
+                                 (apply string-append
+                                        (map (lambda (d) (string-append d " "))
+                                             *elab-search-path*))
+                                 ")"))))))
                       ((import-as)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
                          (let ((ir (env-lookup global-env name)))
                            (if ir (env-import! mod-env ir (caddr item))
-                               (display (string-append
-                                "elaborate warning: import not found: "
-                                name NL-elab))))))
+                               (elab-error
+                                (string-append
+                                 "import " name " as " (caddr item)
+                                 ": not found in search path"))))))
                       ((from-import)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
                          (let ((ir (env-lookup global-env name)))
                            (if ir (env-from-import! mod-env ir (caddr item))
-                               (display (string-append
-                                "elaborate warning: import not found: "
-                                name NL-elab))))))
+                               (elab-error
+                                (string-append
+                                 "from " name " import: not found in search path"))))))
                       ((from-import-as)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
@@ -2360,14 +2367,18 @@
 ;;   cast3fe foo.cast3 | mscheme -e '(load "elaborate.scm") (elaborate-stdin)'
 
 (define (elaborate-file filename)
-  ;; Set search path to the directory containing the input file
+  ;; Prepend the file's directory to the search path (don't replace it)
   (let* ((dir (file-directory filename))
          (sexp (call-with-input-file filename
                  (lambda (p) (read p)))))
-    ;; Reset import state
-    (set! *elab-parsed-files* '())
-    (set! *elab-loading-files* '())
-    (elab-set-search-path! (if dir (list dir ".") '(".")))
+    ;; Only reset import state if not already set by caller
+    (if (null? *elab-parsed-files*)
+        (begin
+          (set! *elab-parsed-files* '())
+          (set! *elab-loading-files* '())))
+    ;; Prepend file directory to search path if not already present
+    (if (and dir (not (member dir *elab-search-path*)))
+        (set! *elab-search-path* (cons dir *elab-search-path*)))
     (let ((result (elaborate sexp)))
       (pp-flat-design result))))
 

@@ -77,6 +77,7 @@ DO_SV=0
 DO_ALL=0
 LEAN_DIR=""
 CDB_DIR=""
+SEARCH_PATHS=""  # colon-separated additional search directories
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -88,6 +89,14 @@ while [ $# -gt 0 ]; do
         --all)           DO_ALL=1; DO_ELABORATE=1 ;;
         --lean-dir)      shift; LEAN_DIR="$1" ;;
         --cdb-dir)       shift; CDB_DIR="$1" ;;
+        --search-path|-I)
+            shift
+            if [ -n "$SEARCH_PATHS" ]; then
+                SEARCH_PATHS="$SEARCH_PATHS:$1"
+            else
+                SEARCH_PATHS="$1"
+            fi
+            ;;
         --help|-h)
             cat <<USAGE
 Usage: cast3c [options] file.cast3
@@ -175,11 +184,44 @@ SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/generics.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elaborate.scm\") "
 
 # Set up multi-file import resolution:
-# - Search path = directory containing the input file
+# - Search path = input dir + --search-path dirs + CAST3_PATH dirs + "."
 # - Parser command = cast3fe binary
 INPUT_DIR="$(cd "$(dirname "$INPUT")" && pwd)"
+
+# Build search path: input dir first, then user-specified, then CAST3_PATH, then "."
+SEARCH_PATH_SCHEME="\"${INPUT_DIR}\""
+
+# Add --search-path / -I directories
+if [ -n "$SEARCH_PATHS" ]; then
+    OLD_IFS="$IFS"
+    IFS=':'
+    for sp in $SEARCH_PATHS; do
+        # Resolve to absolute path
+        if [ -d "$sp" ]; then
+            sp="$(cd "$sp" && pwd)"
+        fi
+        SEARCH_PATH_SCHEME="${SEARCH_PATH_SCHEME} \"${sp}\""
+    done
+    IFS="$OLD_IFS"
+fi
+
+# Add CAST3_PATH directories
+if [ -n "${CAST3_PATH:-}" ]; then
+    OLD_IFS="$IFS"
+    IFS=':'
+    for sp in $CAST3_PATH; do
+        if [ -d "$sp" ]; then
+            sp="$(cd "$sp" && pwd)"
+        fi
+        SEARCH_PATH_SCHEME="${SEARCH_PATH_SCHEME} \"${sp}\""
+    done
+    IFS="$OLD_IFS"
+fi
+
+SEARCH_PATH_SCHEME="${SEARCH_PATH_SCHEME} \".\""
+
 SCHEME_EXPR="${SCHEME_EXPR}(elab-set-parser! \"${CAST3FE}\") "
-SCHEME_EXPR="${SCHEME_EXPR}(elab-set-search-path! (list \"${INPUT_DIR}\" \".\")) "
+SCHEME_EXPR="${SCHEME_EXPR}(elab-set-search-path! (list ${SEARCH_PATH_SCHEME})) "
 SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-parsed-files* (quote ())) "
 SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-loading-files* (quote ())) "
 SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-errors* (quote ())) "
