@@ -1,0 +1,14 @@
+(* ERROR: receiving from an output port *)
+interface ReadOutput;
+  type T <: process (R : +nat[8]);
+end ReadOutput.
+
+module ReadOutput;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      R?x
+    }
+  end;
+begin
+end ReadOutput.

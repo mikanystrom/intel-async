@@ -1,0 +1,13 @@
+(* ERROR: two processes sending on the same channel *)
+interface TwoSenders;
+  type T <: process (R : +nat[8]);
+end TwoSenders.
+
+module TwoSenders;
+  reveal T = process
+    chp {
+      R!1, R!2
+    }
+  end;
+begin
+end TwoSenders.

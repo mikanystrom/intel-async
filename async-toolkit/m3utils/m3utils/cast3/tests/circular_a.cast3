@@ -1,0 +1,5 @@
+(* ERROR: circular import between two files *)
+interface CircularA;
+  import CircularB;
+  type T = CircularB.U;
+end CircularA.

@@ -1,0 +1,39 @@
+(* Edge case: many CHP operators combined in a single process *)
+interface AllCHPOps;
+  type T <: process (
+    In1 : -nat[16]; In2 : -nat[16];
+    Out1 : +nat[16]; Out2 : +nat[16];
+    Flag : +bool
+  );
+end AllCHPOps.
+
+module AllCHPOps;
+  reveal T = process
+    chp {
+      var a : nat[16]; var b : nat[16]; var c : nat[16];
+      var flag : bool;
+      In1?a;
+      In2?b;
+      c := a + b;
+      c := c - 1;
+      c := a * b;
+      c := c div 2;
+      c := c mod 100;
+      flag := (a < b);
+      flag := (a = b);
+      c := a & b;
+      c := a | b;
+      c := a ^ b;
+      c := ~a;
+      [ a > b -> c := a
+      : a <= b -> c := b
+      ];
+      Out1!c;
+      Out2!a;
+      Flag!flag;
+      skip;
+      print("done")
+    }
+  end;
+begin
+end AllCHPOps.

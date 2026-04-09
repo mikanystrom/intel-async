@@ -1,0 +1,14 @@
+(* ERROR: sending bits[16] on a channel that carries bits[8] *)
+interface SendWrongType;
+  type T <: process (R : +bits[8]);
+end SendWrongType.
+
+module SendWrongType;
+  reveal T = process
+    chp {
+      var x : bits[16] = 0;
+      R!x
+    }
+  end;
+begin
+end SendWrongType.

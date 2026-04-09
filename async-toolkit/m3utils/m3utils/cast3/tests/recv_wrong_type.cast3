@@ -1,0 +1,14 @@
+(* ERROR: receiving bits[8] into a bits[16] variable *)
+interface RecvWrongType;
+  type T <: process (L : -bits[8]);
+end RecvWrongType.
+
+module RecvWrongType;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      L?x
+    }
+  end;
+begin
+end RecvWrongType.

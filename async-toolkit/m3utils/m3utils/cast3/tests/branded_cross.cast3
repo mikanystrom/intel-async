@@ -1,0 +1,18 @@
+(* ERROR: assigning between distinct branded types *)
+interface BrandedCross;
+  type addr = branded bits[32];
+  type data = branded bits[32];
+  type T <: process (A : -addr; D : +data);
+end BrandedCross.
+
+module BrandedCross;
+  reveal T = process
+    chp {
+      var a : addr; var d : data;
+      A?a;
+      d := a;
+      D!d
+    }
+  end;
+begin
+end BrandedCross.

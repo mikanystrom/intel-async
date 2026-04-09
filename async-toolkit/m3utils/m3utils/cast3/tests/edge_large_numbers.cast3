@@ -1,0 +1,11 @@
+(* Edge case: numbers at and near word size boundaries *)
+interface LargeNumbers;
+  const A = 9223372036854775807;
+  const B = 9223372036854775808;
+  const C = 18446744073709551615;
+  const D = 18446744073709551616;
+  const E = 340282366920938463463374607431768211456;
+  const SMALL = 0;
+  const ONE = 1;
+  const HEX = 0xFFFFFFFFFFFFFFFF;
+end LargeNumbers.

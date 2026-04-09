@@ -1,0 +1,4 @@
+(* ERROR: interface name doesn't match at end *)
+interface Foo;
+  const X = 1;
+end Bar.
