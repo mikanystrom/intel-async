@@ -69,6 +69,8 @@ T_TYPE          "type"
 T_VAL           "val"
 T_VAR           "var"
 
+T_FATARROW      "=>"
+T_DBRACKET      "[]"
 T_SUBTYPE       "<:"
 T_LSHIFT        "<<"
 T_RSHIFT        ">>"

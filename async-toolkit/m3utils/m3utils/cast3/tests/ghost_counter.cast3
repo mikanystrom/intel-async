@@ -13,7 +13,7 @@ module GhostCounter;
          [ cmd = true ->
            ghost total := total + 1;
            n := n + 1;
-           assert n = total
+           assert(n = total)
          : cmd = false ->
            skip
          ];

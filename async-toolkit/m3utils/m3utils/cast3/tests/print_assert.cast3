@@ -9,8 +9,8 @@ module PrintAssert;
       var x : nat[8];
       *[ L?x;
          print(x);
-         assert x <= 255;
-         assert x >= 0;
+         assert(x <= 255);
+         assert(x >= 0);
          R!x
        ]
     }

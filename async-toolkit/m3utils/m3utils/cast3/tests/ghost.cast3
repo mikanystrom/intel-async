@@ -12,7 +12,7 @@ module Accumulator;
          L?x;
          ghost total := total + x;
          sum := sum + x;
-         assert sum = total;
+         assert(sum = total);
          R!sum
        ]
     }

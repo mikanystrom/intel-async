@@ -1,0 +1,80 @@
+(* PASS: grammar rework — new syntax features *)
+
+(* 1. <: as single token *)
+interface Arith;
+  type T <: process (A : -nat[8]; B : -nat[8]; R : +nat[8]);
+end Arith.
+
+(* 2. assert(expr) — required parens *)
+module Arith;
+  reveal T = process
+    chp {
+      var a : nat[8]; var b : nat[8];
+      A?a; B?b;
+      assert(a + b <= 255);
+      R!(a + b)
+    }
+  end;
+begin
+end Arith.
+
+(* 3. Deterministic selection with [] separator *)
+interface DetSel;
+  type T <: process (X : -nat[8]; R : +nat[8]);
+end DetSel.
+
+module DetSel;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      X?x;
+      [ x < 128 -> R!0
+      [] x >= 128 -> R!1
+      ]
+    }
+  end;
+begin
+end DetSel.
+
+(* 4. Forward procedure declaration *)
+interface ForwardTest;
+  procedure helper(x : -nat) : nat;
+  procedure main(x : -nat) : nat = ( main = helper(x) + 1 );
+end ForwardTest.
+
+(* 5. Reveal with port mapping *)
+interface Super;
+  type T <: process (In : -nat[8]; Out : +nat[8]);
+end Super.
+
+interface Sub;
+  import Super;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+  reveal T <: Super.T (In => L, Out => R);
+end Sub.
+
+(* 6. abort statement *)
+interface AbortDemo;
+  type T <: process (X : -nat[8]);
+end AbortDemo.
+
+module AbortDemo;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      X?x;
+      [ x > 200 -> abort
+      : x <= 200 -> skip
+      ]
+    }
+  end;
+begin
+end AbortDemo.
+
+(* 7. Base-N integer literals *)
+interface Bases;
+  const HEX_MASK = 16_FF;
+  const BIN_PAT  = 2_10101010;
+  const OCT_VAL  = 8_377;
+  const BIG_BASE = 36_ZZ;
+end Bases.

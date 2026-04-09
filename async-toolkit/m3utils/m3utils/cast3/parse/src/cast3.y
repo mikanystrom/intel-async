@@ -59,12 +59,11 @@ decl:
   from_import_as           T_FROM T_IDENT T_IMPORT T_IDENT T_AS T_IDENT ';'
   type_def                 T_TYPE T_IDENT '=' type_expr ';'
   type_opaque              T_TYPE T_IDENT T_SUBTYPE type_expr ';'
-  type_opaque_old          T_TYPE T_IDENT '<' ':' type_expr ';'
   const                    T_CONST T_IDENT '=' expr ';'
   reveal_proc              T_REVEAL T_IDENT '=' T_PROCESS process_block_list T_END ';'
   reveal_type              T_REVEAL T_IDENT '=' type_expr ';'
   reveal_partial           T_REVEAL T_IDENT T_SUBTYPE type_expr ';'
-  reveal_partial_old       T_REVEAL T_IDENT '<' ':' type_expr ';'
+  reveal_portmap           T_REVEAL T_IDENT T_SUBTYPE type_expr '(' port_map_list ')' ';'
   assume                   T_ASSUME T_IDENT ':' T_STRING_LIT ';'
   guarantee                T_GUARANTEE T_IDENT ':' T_STRING_LIT ';'
   invariant                T_INVARIANT T_IDENT ':' T_STRING_LIT ';'
@@ -73,6 +72,15 @@ decl:
   func                     T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
   ext_proc                 T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
   proc_decl                T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
+  forward_proc             T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
+  forward_func             T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr ';'
+
+port_map_list:
+  single                   port_map_entry
+  cons                     port_map_list ',' port_map_entry
+
+port_map_entry:
+  x                        T_IDENT T_FATARROW T_IDENT
 
 func_body:
   assign                   T_IDENT '=' expr
@@ -243,7 +251,6 @@ chp_par_group:
 chp_atomic:
   lval_action              lvalue chp_lval_suffix
   skip                     T_SKIP
-  assert                   T_ASSERT expr
   assert_paren             T_ASSERT '(' expr ')'
   abort                    T_ABORT
   print                    T_PRINT '(' expr ')'
@@ -266,7 +273,8 @@ chp_lval_suffix:
 
 guard_list:
   single                   guard
-  cons                     guard_list ':' guard
+  nondet_cons              guard_list ':' guard
+  det_cons                 guard_list T_DBRACKET guard
 
 guard:
   x                        expr T_ARROW chp_stmt_seq
