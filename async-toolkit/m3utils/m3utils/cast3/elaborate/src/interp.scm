@@ -84,6 +84,36 @@
         (set-cdr! pair val)
         (error (string-append "Undefined variable for update: " name)))))
 
+;; Scope push: save a snapshot of the current env (as a list of names)
+;; Scope pop: remove bindings added since the push
+;; We use the env length as a scope marker.
+
+(define (env-scope-marker env)
+  ;; Return the current "depth" of env — number of bindings
+  (length env))
+
+(define (env-pop-to-marker env marker)
+  ;; Remove bindings added since marker was taken
+  (let loop ((e env) (n (- (length env) marker)))
+    (if (<= n 0) e
+        (loop (cdr e) (- n 1)))))
+
+;; ====================================================================
+;; 3b. Procedure table (for forward declarations)
+;; ====================================================================
+
+;; Procedure table: alist of (name . (params body))
+;; Allows forward references — procedures looked up at call time.
+(define *proc-table* '())
+
+(define (proc-table-add! name params body)
+  (set! *proc-table* (cons (list name params body) *proc-table*)))
+
+(define (proc-table-lookup name)
+  (let ((entry (assoc name *proc-table*)))
+    (if entry (cdr entry)
+        (error (string-append "Undefined procedure: " name)))))
+
 ;; ====================================================================
 ;; 4. Type checking / assignment rules
 ;; ====================================================================
@@ -362,6 +392,39 @@
      ;; For now, execute sequentially (correct for non-communicating parallel)
      (interp-seq (cdr stmt) env channels trace))
 
+    ;; Abort: process halts immediately with error
+    ((eq? (car stmt) 'abort)
+     (let ((msg (if (> (length stmt) 1)
+                    (let ((m (eval-expr (cadr stmt) env channels)))
+                      (if (string? m) m (number->string m)))
+                    "abort")))
+       (list 'error (string-append "ABORT: " msg))))
+
+    ;; Elab loop (sequential): (elab-loop var N body)
+    ;; <i:N:body> — loop i from 0 to N-1, i is read-only
+    ;; Unroll to (seq body[i=0] body[i=1] ... body[i=N-1])
+    ;; so that the continuation-passing works through interp-seq.
+    ((eq? (car stmt) 'elab-loop)
+     (let* ((var-name (cadr stmt))
+            (n-expr (caddr stmt))
+            (body (cadddr stmt))
+            (n (eval-expr n-expr env channels)))
+       (if (<= n 0)
+           (list 'done env trace)
+           ;; Build a sequence of (seq (assign i 0) body (assign i 1) body ...)
+           ;; Actually, simpler: use interp-elab-loop which calls interp-seq
+           (interp-elab-loop var-name n body 0 env channels trace))))
+
+    ;; Elab parallel loop: same as elab-loop (conservative sequential)
+    ((eq? (car stmt) 'elab-par-loop)
+     (let* ((var-name (cadr stmt))
+            (n-expr (caddr stmt))
+            (body (cadddr stmt))
+            (n (eval-expr n-expr env channels)))
+       (if (<= n 0)
+           (list 'done env trace)
+           (interp-elab-loop var-name n body 0 env channels trace))))
+
     (else
      (error (string-append "Unknown statement: "
                            (symbol->string (car stmt)))))))
@@ -399,26 +462,70 @@
                            resumed))))))
           (else result)))))
 
-;; Selection: evaluate guards, pick first true, execute body
-;; Returns ('sel-done env trace) if a guard fired, ('sel-none env trace) if none
+;; Selection: evaluate guards, execute body of a true guard.
+;;
+;; Two forms (FCSP semantics):
+;;   Nondeterministic (:)  — if multiple guards true, pick first.
+;;   Deterministic ([])    — guards must be mutually exclusive.
+;;                           If >1 true, runtime error.
+;;
+;; We represent both as (sel guard1 guard2 ...) in the S-expression.
+;; The elaborated form uses ':' (nondeterministic) unless explicitly
+;; marked as deterministic.  For now we treat all selections as
+;; nondeterministic (first-match) since that's strictly more
+;; permissive; deterministic checking can be layered on.
+;;
+;; SCOPING: each branch body runs in a fresh scope.  Variables
+;; declared inside a branch die at the branch boundary.
+;;
+;; Returns ('sel-done env trace) if a guard fired,
+;;         ('sel-none env trace) if no guard true.
+
 (define (interp-sel guards env channels trace)
+  (interp-sel-nd guards env channels trace))
+
+;; Nondeterministic selection: pick first true guard
+(define (interp-sel-nd guards env channels trace)
   (let loop ((gs guards))
     (if (null? gs)
-        ;; No guard true — return special tag so loop knows to exit
         (list 'sel-none env trace)
         (let* ((g (car gs))
-               ;; (guard expr body1 body2 ...)
                (guard-expr (cadr g))
                (guard-val (eval-expr guard-expr env channels)))
           (if (not (= guard-val 0))
-              ;; Guard true — execute the body statements
-              (let ((result (interp-seq (cddr g) env channels trace)))
-                ;; Re-tag as 'sel-done so caller knows a guard fired
-                (if (eq? (car result) 'done)
-                    (cons 'sel-done (cdr result))
-                    result))
-              ;; Guard false — try next
+              ;; Guard true — execute body in a new scope
+              (let* ((marker (env-scope-marker env))
+                     (result (interp-seq (cddr g) env channels trace)))
+                (cond
+                  ((eq? (car result) 'done)
+                   ;; Pop scope: remove vars declared in branch
+                   (let ((popped-env (env-pop-to-marker (cadr result) marker)))
+                     (list 'sel-done popped-env (caddr result))))
+                  (else result)))
               (loop (cdr gs)))))))
+
+;; Deterministic selection: exactly 0 or 1 guard must be true.
+;; If >1 true, raise a runtime error.
+(define (interp-sel-det guards env channels trace)
+  (let ((true-guards
+         (filter (lambda (g)
+                   (not (= (eval-expr (cadr g) env channels) 0)))
+                 guards)))
+    (cond
+      ((null? true-guards)
+       (list 'sel-none env trace))
+      ((null? (cdr true-guards))
+       ;; Exactly 1 true — execute in new scope
+       (let* ((g (car true-guards))
+              (marker (env-scope-marker env))
+              (result (interp-seq (cddr g) env channels trace)))
+         (cond
+           ((eq? (car result) 'done)
+            (list 'sel-done (env-pop-to-marker (cadr result) marker)
+                  (caddr result)))
+           (else result))))
+      (else
+       (list 'error "Deterministic selection: multiple guards true")))))
 
 ;; Loop: repeat body until all guards false (or forever if no guards)
 (define (interp-loop body env channels trace)
@@ -460,11 +567,14 @@
                (else result))))
 
           ;; If body is not a selection: repeat forever (until blocked)
+          ;; Each iteration runs in a fresh scope (vars declared in body die)
           (else
-           (let ((result (interp-stmt body env channels trace)))
+           (let* ((marker (env-scope-marker env))
+                  (result (interp-stmt body env channels trace)))
              (cond
                ((eq? (car result) 'done)
-                (loop (cadr result) (caddr result) (+ iters 1)))
+                (let ((popped (env-pop-to-marker (cadr result) marker)))
+                  (loop popped (caddr result) (+ iters 1))))
                ((eq? (car result) 'blocked)
                 (let ((action (cadr result))
                       (benv (caddr result))
@@ -473,8 +583,10 @@
                         (lambda args
                           (let ((resumed (apply k args)))
                             (if (eq? (car resumed) 'done)
-                                (interp-loop body (cadr resumed) channels
-                                             (caddr resumed))
+                                (let ((popped (env-pop-to-marker
+                                               (cadr resumed) marker)))
+                                  (interp-loop body popped channels
+                                               (caddr resumed)))
                                 resumed))))))
                (else result))))))))
 
@@ -612,6 +724,32 @@
 ;; channel-inputs: alist of (port-name . values-to-feed)
 ;; max-steps: maximum number of send/recv operations
 ;; Returns: (trace trace-list env final-env)
+
+;; Elab loop helper: iterate i from `start` to `n-1`, executing body
+;; with var-name bound to i.  Uses interp-stmt + recursive call so
+;; that blocked operations properly resume the remaining iterations.
+(define (interp-elab-loop var-name n body start env channels trace)
+  (if (>= start n)
+      (list 'done env trace)
+      (let* ((scoped-env (env-set env var-name start))
+             (result (interp-stmt body scoped-env channels trace)))
+        (cond
+          ((eq? (car result) 'done)
+           (interp-elab-loop var-name n body (+ start 1)
+                             (cadr result) channels (caddr result)))
+          ((eq? (car result) 'blocked)
+           (let ((action (cadr result))
+                 (benv (caddr result))
+                 (k (cadddr result)))
+             (list 'blocked action benv
+                   (lambda args
+                     (let ((resumed (apply k args)))
+                       (if (eq? (car resumed) 'done)
+                           (interp-elab-loop var-name n body (+ start 1)
+                                             (cadr resumed) channels
+                                             (caddr resumed))
+                           resumed))))))
+          (else result)))))
 
 (define (run-single-process design channel-inputs max-steps)
   (let* ((proc (cadr design))  ; first (process ...) in flat-design
@@ -789,7 +927,65 @@
                          (cons "B" (list b)))
                    1000)))
 
+;; Test scoping: variables declared in selection branches die at branch end.
+;; The process: receive a value, classify it, send result.
+;; Inside each branch, a local "tmp" is declared; it must not leak.
+(define (test-scoping val)
+  (let ((design
+         '(flat-design
+           (process "ScopeTest" "T"
+            (ports
+             (port "In" - (nat-type 0 255))
+             (port "Out" + (nat-type 0 255)))
+            (chp
+             (seq
+              (var-decl "x" (nat-type 0 255))
+              (var-decl "result" (nat-type 0 255))
+              (recv (ident "In") (ident "x"))
+              (sel
+               (guard (gt (ident "x") (int-lit 50))
+                (seq
+                 (var-decl-init "tmp" (nat-type 0 255) (int-lit 100))
+                 (assign (ident "result") (ident "tmp"))))
+               (guard (le (ident "x") (int-lit 50))
+                (seq
+                 (var-decl-init "tmp" (nat-type 0 255) (int-lit 0))
+                 (assign (ident "result") (ident "tmp")))))
+              ;; After sel, "tmp" should not be visible.
+              ;; "result" should be 100 (if val>50) or 0 (if val<=50)
+              (send (ident "Out") (ident "result"))))))))
+    (interp-design design (list (cons "In" (list val))) 10)))
+
+;; Test abort
+(define (test-abort)
+  (let ((design
+         '(flat-design
+           (process "AbortTest" "T"
+            (ports
+             (port "In" - (nat-type 0 255)))
+            (chp
+             (seq
+              (var-decl "x" (nat-type 0 255))
+              (recv (ident "In") (ident "x"))
+              (abort)))))))
+    (interp-design design (list (cons "In" (list 42))) 10)))
+
+;; Test elab-loop: <i:4: Out!i>
+(define (test-elab-loop)
+  (let ((design
+         '(flat-design
+           (process "ElabLoopTest" "T"
+            (ports
+             (port "Out" + (nat-type 0 255)))
+            (chp
+             (elab-loop "i" (int-lit 4)
+              (send (ident "Out") (ident "i"))))))))
+    (interp-design design '() 10)))
+
 (display "CHP-3 interpreter loaded.\n")
 (display "  (test-buffer '(42 100 0))  — run buffer with inputs\n")
 (display "  (test-counter 5)           — run counter for 5 outputs\n")
 (display "  (test-gcd 48 18)           — compute GCD(48,18)\n")
+(display "  (test-scoping 75)          — test selection scoping (expect Out!100)\n")
+(display "  (test-abort)               — test abort statement\n")
+(display "  (test-elab-loop)           — test <i:4:Out!i>\n")
