@@ -25,8 +25,17 @@ extends_body:
 
 extends_item:
   replace                  T_REPLACE T_IDENT ':' type_expr ';'
-  elab_loop                '<' T_IDENT ':' range ':' elab_body '>'
+  replace_indexed          T_REPLACE T_IDENT '[' T_IDENT ']' ':' type_expr ';'
+  extends_elab_loop        '<' T_IDENT ':' range ':' extends_elab_body '>'
   elab_if                  '[' expr T_ARROW elab_if_body ']'
+
+extends_elab_body:
+  single                   extends_elab_item
+  cons                     extends_elab_body extends_elab_item
+
+extends_elab_item:
+  replace                  T_REPLACE T_IDENT ':' type_expr ';'
+  replace_indexed          T_REPLACE T_IDENT '[' T_IDENT ']' ':' type_expr ';'
 
 elab_if_body:
   single                   elab_if_item

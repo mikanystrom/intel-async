@@ -13,10 +13,4 @@
     (reveal "T" (process
       (chp
         (loop
-          (seq
-            (var-decl "a" (named-type "narrow"))
-            (var-decl "b" (named-type "byte"))
-            (recv (ident "A") (ident "a"))
-            (recv (ident "B") (ident "b"))
-            (send (ident "NarrowSize") (ident "NARROW_BITS"))
-            (send (ident "ByteSize") (ident "BYTE_BITS")))))))))
+          (seq (var-decl "a" (named-type "narrow")) (var-decl "b" (named-type "byte")) (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (send (ident "NarrowSize") (ident "NARROW_BITS")) (send (ident "ByteSize") (ident "BYTE_BITS")))))))))

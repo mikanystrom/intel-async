@@ -139,9 +139,18 @@ extends_body: { val : TEXT; }
   cons  { $$.val := NlSeq($1, $2) }
 
 extends_item: { val : TEXT; }
-  replace   { $$.val := "    (replace " & Q($1) & " " & $2 & ")" }
-  elab_loop { $$.val := "    (elab-loop " & Q($1) & " " & $2 & " " & $3 & ")" }
-  elab_if   { $$.val := "    (elab-if " & $1 & " " & $2 & ")" }
+  replace           { $$.val := "    (replace " & Q($1) & " " & $2 & ")" }
+  replace_indexed   { $$.val := "    (replace " & Q($1) & " " & $3 & ")" }
+  extends_elab_loop { $$.val := "    (elab-loop " & Q($1) & " " & $2 & "\n" & $3 & ")" }
+  elab_if           { $$.val := "    (elab-if " & $1 & " " & $2 & ")" }
+
+extends_elab_body: { val : TEXT; }
+  single { $$.val := $1 }
+  cons   { $$.val := NlSeq($1, $2) }
+
+extends_elab_item: { val : TEXT; }
+  replace         { $$.val := "      (replace " & Q($1) & " " & $2 & ")" }
+  replace_indexed { $$.val := "      (replace " & Q($1) & " " & $3 & ")" }
 
 elab_if_body: { val : TEXT; }
   single { $$.val := $1 }
