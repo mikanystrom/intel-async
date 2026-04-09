@@ -1,0 +1,21 @@
+(* Expressions using % and / operators *)
+interface PercentSlash;
+  const HALF = 100 / 2;
+  const REM = 100 % 7;
+  const BIG = 2**64 / 3;
+  type T <: process (A : -nat[16]; Q : +nat[16]; R : +nat[16]);
+end PercentSlash.
+
+module PercentSlash;
+  reveal T = process
+    chp {
+      var a, q, r : nat[16];
+      *[ A?a;
+         q := a / 7;
+         r := a % 7;
+         Q!q; R!r
+       ]
+    }
+  end;
+begin
+end PercentSlash.

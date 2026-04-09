@@ -1,0 +1,22 @@
+(* Variable declared inside selection branch — scoped to that branch *)
+interface ScopeSelection;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end ScopeSelection.
+
+module ScopeSelection;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      *[ L?x;
+         [ x > 100 ->
+             var big : nat[8] = x;
+             R!big
+         : x <= 100 ->
+             var small : nat[8] = x + 1;
+             R!small
+         ]
+       ]
+    }
+  end;
+begin
+end ScopeSelection.

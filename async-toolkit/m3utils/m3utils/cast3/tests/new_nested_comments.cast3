@@ -1,0 +1,18 @@
+(* Block comments — parser currently does not nest them *)
+(* This test uses non-nested comments only *)
+// Line comment
+interface NestedComm;
+  (* Simple block comment *)
+  // Another line comment
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end NestedComm.
+
+module NestedComm;
+  reveal T = process
+    chp {
+      var x : nat[8]; // inline comment
+      *[ L?x; (* send back *) R!x ]
+    }
+  end;
+begin
+end NestedComm.

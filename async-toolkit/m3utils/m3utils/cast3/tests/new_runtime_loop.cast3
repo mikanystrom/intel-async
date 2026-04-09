@@ -1,0 +1,19 @@
+(* Runtime counted loop <i:N:body> — N need not be constant *)
+interface RuntimeLoop;
+  type T <: process (Count : -nat[8]; Sum : +nat[16]);
+end RuntimeLoop.
+
+module RuntimeLoop;
+  reveal T = process
+    chp {
+      var n : nat[8];
+      var sum : nat[16];
+      *[ Count?n;
+         sum := 0;
+         <i : n : sum := sum + i >;
+         Sum!sum
+       ]
+    }
+  end;
+begin
+end RuntimeLoop.

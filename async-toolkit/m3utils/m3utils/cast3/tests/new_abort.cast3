@@ -1,0 +1,20 @@
+(* abort in selection branch — unreachable case *)
+interface AbortTest;
+  type T <: process (Cmd : -nat[2]; R : +nat[8]);
+end AbortTest.
+
+module AbortTest;
+  reveal T = process
+    chp {
+      var cmd : nat[2];
+      *[ Cmd?cmd;
+         [ cmd = 0 -> R!0
+         : cmd = 1 -> R!1
+         : cmd = 2 -> R!2
+         : cmd = 3 -> abort
+         ]
+       ]
+    }
+  end;
+begin
+end AbortTest.
