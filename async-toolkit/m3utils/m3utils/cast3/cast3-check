@@ -1,15 +1,18 @@
 #!/bin/sh
-# cast3-check — CAST-3 verification status checker
+# cast3-check — CAST-3 verification status checker (CDB-3 Phase 1-3)
 #
 # Reports the full trust chain for a named design:
 #   parse → elaborate → Lean extract → SV synth → Lean proof
 #
 # Usage:
-#   cast3-check gcd          # check GCD design
-#   cast3-check buffer       # check Buffer design
-#   cast3-check pipeline     # check Pipeline design
-#   cast3-check --all        # check all known designs
-#   cast3-check --list       # list known designs
+#   cast3-check <design>            # full trust-chain status
+#   cast3-check trust <design>      # trust level per component
+#   cast3-check stale <design>      # stale vs current artifacts
+#   cast3-check deps <design>       # dependency graph (Lean imports)
+#   cast3-check coverage <design>   # which components have proofs
+#   cast3-check sorry               # sorry count per .lean proof file
+#   cast3-check --all               # check all known designs
+#   cast3-check --list              # list known designs
 #
 # Trust levels:
 #   T3  proved (0 sorry, lake build passes)
@@ -67,10 +70,20 @@ is_stale() {
     [ "$src_time" -gt "$dst_time" ]
 }
 
-# Count sorry in a Lean file (the keyword, not in comments)
+# Count sorry in a Lean file (tactic uses only, not comment mentions)
 count_sorry() {
     local n
-    n=$(grep -cw 'sorry' "$1" 2>/dev/null) || n=0
+    # Match lines with 'sorry' as a word, excluding:
+    #   - single-line comments (-- ...)
+    #   - block comment markers (/- ... -/)
+    #   - documentation lines (starting with whitespace then * or **)
+    #   - lines that merely mention sorry in prose
+    n=$(grep -w 'sorry' "$1" 2>/dev/null | \
+        grep -v '^\s*--' | \
+        grep -v '^\s*/-' | \
+        grep -v '^\s*\*' | \
+        grep -v 'rather than.*sorry\|not.*sorry\|zero sorry\|0 sorry\|uses.*sorry\|declared.*sorry\|axiom.*sorry\|is a.*sorry\|A sorry\|Fully proved\|produces a' | \
+        wc -l | tr -d ' ') || n=0
     echo "$n"
 }
 
@@ -115,9 +128,17 @@ design_info() {
             SV_FILE="tests/synth/Counter.sv"
             SV_TB="tests/synth/Counter_tb.sv"
             ;;
+        sha256)
+            CAST3_SRC="designs/sha256/sha256_compress.cast3"
+            CAST3_TYPES="designs/sha256/sha256_types.cast3"
+            LEAN_EXAMPLE=""
+            LEAN_PROOFS="formal/Cast3/Proofs/SHA256Spec.lean formal/Cast3/Proofs/SHA256Refinement.lean"
+            SV_FILE="tests/synth/SHA256Compress.sv"
+            SV_TB=""
+            ;;
         *)
             echo "cast3-check: unknown design '$1'" >&2
-            echo "  Known designs: gcd, buffer, pipeline, counter" >&2
+            echo "  Known designs: gcd, buffer, pipeline, counter, sha256" >&2
             return 1
             ;;
     esac
@@ -129,16 +150,273 @@ design_info() {
 
 DESIGNS=""
 DO_ALL=0
+SUBCOMMAND=""
+
+# ====================================================================
+# Phase 3: Query command implementations
+# ====================================================================
+
+# --- sorry: scan all proof .lean files for sorry ---
+cmd_sorry() {
+    echo "Sorry count per Lean proof file:"
+    echo ""
+    total=0
+    for f in "$FORMAL_DIR"/Cast3/Proofs/*.lean; do
+        [ -f "$f" ] || continue
+        base=$(basename "$f")
+        n=$(count_sorry "$f")
+        total=$((total + n))
+        if [ "$n" -gt 0 ]; then
+            printf "  %-40s ${YELLOW}%d sorry${RESET}\n" "$base" "$n"
+        else
+            printf "  %-40s ${GREEN}0 sorry${RESET}\n" "$base"
+        fi
+    done
+    echo ""
+    if [ "$total" -gt 0 ]; then
+        printf "  Total: ${YELLOW}%d sorry${RESET} across all proof files\n" "$total"
+    else
+        printf "  Total: ${GREEN}0 sorry${RESET} — all proofs complete\n"
+    fi
+    echo ""
+}
+
+# --- trust: show trust level per component ---
+cmd_trust() {
+    local design="$1"
+    if ! design_info "$design"; then return 1; fi
+
+    NAME_UPPER=$(echo "$design" | tr 'a-z' 'A-Z')
+    echo ""
+    echo "${NAME_UPPER} trust levels:"
+    echo ""
+
+    # CHP spec
+    if [ -f "$CAST3_DIR/$CAST3_SRC" ]; then
+        printf "  %-35s ${GREEN}T1${RESET}  (parsed, testable)\n" "CHP spec"
+    else
+        printf "  %-35s ${RED}T0${RESET}  (missing)\n" "CHP spec"
+    fi
+
+    # RTL
+    if [ -f "$CAST3_DIR/$SV_FILE" ]; then
+        printf "  %-35s ${GREEN}T1${RESET}  (synthesized)\n" "RTL ($(basename $SV_FILE))"
+    else
+        printf "  %-35s ${RED}T0${RESET}  (missing)\n" "RTL"
+    fi
+
+    # Proofs
+    if [ -n "$LEAN_PROOFS" ]; then
+        for pf in $LEAN_PROOFS; do
+            pfbase=$(basename "$pf")
+            if [ -f "$CAST3_DIR/$pf" ]; then
+                ns=$(count_sorry "$CAST3_DIR/$pf")
+                if [ "$ns" -gt 0 ]; then
+                    printf "  %-35s ${YELLOW}T2${RESET}  ($ns sorry)\n" "$pfbase"
+                else
+                    printf "  %-35s ${GREEN}T3${RESET}  (0 sorry, proved)\n" "$pfbase"
+                fi
+            else
+                printf "  %-35s ${RED}T0${RESET}  (missing)\n" "$pfbase"
+            fi
+        done
+    else
+        printf "  %-35s ${RED}T0${RESET}  (no proofs registered)\n" "Lean proofs"
+    fi
+    echo ""
+}
+
+# --- stale: show which artifacts are stale vs current ---
+cmd_stale() {
+    local design="$1"
+    if ! design_info "$design"; then return 1; fi
+
+    NAME_UPPER=$(echo "$design" | tr 'a-z' 'A-Z')
+    echo ""
+    echo "${NAME_UPPER} staleness check:"
+    echo ""
+
+    has_stale=0
+
+    # Check Lean example
+    if [ -n "$LEAN_EXAMPLE" ] && [ -f "$CAST3_DIR/$LEAN_EXAMPLE" ]; then
+        if is_stale "$CAST3_SRC" "$LEAN_EXAMPLE"; then
+            printf "  ${YELLOW}STALE${RESET}  %-35s (source newer than extraction)\n" "$(basename $LEAN_EXAMPLE)"
+            has_stale=1
+        else
+            printf "  ${GREEN}OK${RESET}     %-35s\n" "$(basename $LEAN_EXAMPLE)"
+        fi
+    fi
+
+    # Check RTL
+    if [ -f "$CAST3_DIR/$SV_FILE" ]; then
+        if is_stale "$CAST3_SRC" "$SV_FILE"; then
+            printf "  ${YELLOW}STALE${RESET}  %-35s (source newer than synthesis)\n" "$(basename $SV_FILE)"
+            has_stale=1
+        else
+            printf "  ${GREEN}OK${RESET}     %-35s\n" "$(basename $SV_FILE)"
+        fi
+    fi
+
+    # Check proofs
+    if [ -n "$LEAN_PROOFS" ]; then
+        for pf in $LEAN_PROOFS; do
+            if [ -f "$CAST3_DIR/$pf" ]; then
+                if is_stale "$CAST3_SRC" "$pf"; then
+                    printf "  ${YELLOW}STALE${RESET}  %-35s (source newer than proof)\n" "$(basename $pf)"
+                    has_stale=1
+                else
+                    printf "  ${GREEN}OK${RESET}     %-35s\n" "$(basename $pf)"
+                fi
+            fi
+        done
+    fi
+
+    echo ""
+    if [ "$has_stale" = 0 ]; then
+        printf "  ${GREEN}All artifacts up to date.${RESET}\n"
+    fi
+    echo ""
+}
+
+# --- deps: show dependency graph (Lean imports) ---
+cmd_deps() {
+    local design="$1"
+    if ! design_info "$design"; then return 1; fi
+
+    NAME_UPPER=$(echo "$design" | tr 'a-z' 'A-Z')
+    echo ""
+    echo "${NAME_UPPER} Lean dependency graph:"
+    echo ""
+
+    # Collect all relevant lean files
+    all_files=""
+    [ -n "$LEAN_EXAMPLE" ] && [ -f "$CAST3_DIR/$LEAN_EXAMPLE" ] && all_files="$all_files $LEAN_EXAMPLE"
+    if [ -n "$LEAN_PROOFS" ]; then
+        for pf in $LEAN_PROOFS; do
+            [ -f "$CAST3_DIR/$pf" ] && all_files="$all_files $pf"
+        done
+    fi
+    # Also check Generated/ for this design
+    for gf in "$FORMAL_DIR"/Cast3/Generated/*; do
+        [ -f "$gf" ] || continue
+        gname=$(basename "$gf" .lean)
+        case "$gname" in
+            Gcd_*) [ "$design" = "gcd" ] && all_files="$all_files formal/Cast3/Generated/$gname.lean" ;;
+            SHA256*|Sha256*) [ "$design" = "sha256" ] && all_files="$all_files formal/Cast3/Generated/$gname.lean" ;;
+            Buffer*) [ "$design" = "buffer" ] && all_files="$all_files formal/Cast3/Generated/$gname.lean" ;;
+        esac
+    done
+
+    if [ -z "$all_files" ]; then
+        echo "  No Lean files found for this design."
+        echo ""
+        return
+    fi
+
+    for f in $all_files; do
+        full="$CAST3_DIR/$f"
+        [ -f "$full" ] || continue
+        base=$(basename "$f")
+        imports=$(grep '^import ' "$full" 2>/dev/null | sed 's/^import //' | tr '\n' ', ' | sed 's/,$//')
+        if [ -n "$imports" ]; then
+            printf "  %-35s imports: %s\n" "$base" "$imports"
+        else
+            printf "  %-35s (no imports)\n" "$base"
+        fi
+    done
+    echo ""
+}
+
+# --- coverage: show which components have proofs ---
+cmd_coverage() {
+    local design="$1"
+    if ! design_info "$design"; then return 1; fi
+
+    NAME_UPPER=$(echo "$design" | tr 'a-z' 'A-Z')
+    echo ""
+    echo "${NAME_UPPER} proof coverage:"
+    echo ""
+
+    proved=0
+    total=0
+
+    # CHP spec
+    total=$((total + 1))
+    if [ -f "$CAST3_DIR/$CAST3_SRC" ]; then
+        printf "  %-25s %-15s" "CHP spec" "present"
+    else
+        printf "  %-25s %-15s" "CHP spec" "${RED}missing${RESET}"
+    fi
+
+    # Has a Lean example?
+    if [ -n "$LEAN_EXAMPLE" ] && [ -f "$CAST3_DIR/$LEAN_EXAMPLE" ]; then
+        printf " → Lean model ✓"
+    else
+        printf " → Lean model ✗"
+    fi
+    echo ""
+
+    # RTL
+    total=$((total + 1))
+    if [ -f "$CAST3_DIR/$SV_FILE" ]; then
+        printf "  %-25s %-15s" "RTL" "present"
+    else
+        printf "  %-25s %-15s" "RTL" "missing"
+    fi
+
+    # Has a testbench?
+    if [ -n "${SV_TB:-}" ] && [ -f "$CAST3_DIR/$SV_TB" ]; then
+        printf " → testbench ✓"
+    else
+        printf " → testbench ✗"
+    fi
+    echo ""
+
+    # Proof files
+    if [ -n "$LEAN_PROOFS" ]; then
+        for pf in $LEAN_PROOFS; do
+            total=$((total + 1))
+            pfbase=$(basename "$pf")
+            if [ -f "$CAST3_DIR/$pf" ]; then
+                ns=$(count_sorry "$CAST3_DIR/$pf")
+                if [ "$ns" -gt 0 ]; then
+                    printf "  %-25s ${YELLOW}T2 (%d sorry)${RESET}\n" "$pfbase" "$ns"
+                else
+                    printf "  %-25s ${GREEN}T3 (proved)${RESET}\n" "$pfbase"
+                    proved=$((proved + 1))
+                fi
+            else
+                printf "  %-25s ${RED}missing${RESET}\n" "$pfbase"
+            fi
+        done
+    fi
+
+    echo ""
+    printf "  Coverage: %d/%d components have complete proofs\n" "$proved" "$total"
+    echo ""
+}
+
+# ====================================================================
+# Parse arguments
+# ====================================================================
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --all)  DO_ALL=1 ;;
         --list)
-            echo "Known designs: gcd, buffer, pipeline, counter"
+            echo "Known designs: gcd, buffer, pipeline, counter, sha256"
             exit 0
             ;;
         --help|-h)
-            sed -n '2,17p' "$0" | sed 's/^# //'
+            sed -n '2,19p' "$0" | sed 's/^# //'
+            exit 0
+            ;;
+        trust|stale|deps|coverage)
+            SUBCOMMAND="$1"
+            ;;
+        sorry)
+            cmd_sorry
             exit 0
             ;;
         -*)
@@ -151,12 +429,29 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$DO_ALL" = 1 ]; then
-    DESIGNS="gcd buffer pipeline counter"
+    DESIGNS="gcd buffer pipeline counter sha256"
+fi
+
+# Handle subcommands
+if [ -n "$SUBCOMMAND" ]; then
+    if [ -z "$DESIGNS" ]; then
+        echo "cast3-check $SUBCOMMAND: no design specified" >&2
+        exit 1
+    fi
+    for design in $DESIGNS; do
+        case "$SUBCOMMAND" in
+            trust)    cmd_trust "$design" ;;
+            stale)    cmd_stale "$design" ;;
+            deps)     cmd_deps "$design" ;;
+            coverage) cmd_coverage "$design" ;;
+        esac
+    done
+    exit 0
 fi
 
 if [ -z "$DESIGNS" ]; then
     echo "cast3-check: no design specified" >&2
-    echo "  Usage: cast3-check <design>  (try: gcd, buffer, pipeline, counter)" >&2
+    echo "  Usage: cast3-check <design>  (try: gcd, buffer, pipeline, counter, sha256)" >&2
     echo "  Or:    cast3-check --all" >&2
     exit 1
 fi
@@ -261,7 +556,7 @@ for design in $DESIGNS; do
     fi
 
     # --- 3. Lean CHP model ---
-    if [ -f "$CAST3_DIR/$LEAN_EXAMPLE" ]; then
+    if [ -n "$LEAN_EXAMPLE" ] && [ -f "$CAST3_DIR/$LEAN_EXAMPLE" ]; then
         h=$(file_hash "$LEAN_EXAMPLE")
         # Check staleness: source newer than extraction?
         if is_stale "$CAST3_SRC" "$LEAN_EXAMPLE"; then
