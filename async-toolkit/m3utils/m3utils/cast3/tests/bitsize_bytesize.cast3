@@ -1,0 +1,22 @@
+(* Test: bitsize and bytesize type functions *)
+interface BitsizeBytesize;
+  type pixel = record (r : nat[8]; g : nat[8]; b : nat[8]; a : nat[8]);
+  const PIXEL_BITS = bitsize(pixel);
+  const PIXEL_BYTES = bytesize(pixel);
+  const NAT8_BITS = bitsize(nat[8]);
+  type T <: process (L : -pixel; R : +bits[PIXEL_BITS]);
+end BitsizeBytesize.
+
+module BitsizeBytesize;
+  reveal T = process
+    chp {
+      var p : pixel;
+      var raw : bits[32];
+      *[ L?p;
+         raw := 0;
+         R!raw
+       ]
+    }
+  end;
+begin
+end BitsizeBytesize.

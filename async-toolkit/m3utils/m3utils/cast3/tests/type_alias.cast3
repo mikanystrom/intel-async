@@ -1,0 +1,24 @@
+(* Test: type aliases — full type = declarations *)
+interface TypeAlias;
+  type byte = nat[8];
+  type word = bits[32];
+  type addr = nat[0..65535];
+  type flag = bool;
+  type T <: process (A : -byte; W : +word);
+end TypeAlias.
+
+module TypeAlias;
+  reveal T = process
+    chp {
+      var a : byte;
+      var w : word;
+      var f : flag;
+      f := true;
+      *[ A?a;
+         w := a;
+         [ f -> R!w ]
+       ]
+    }
+  end;
+begin
+end TypeAlias.

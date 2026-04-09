@@ -1,0 +1,28 @@
+(* Test: opaque types with partial revelation chain *)
+interface Addr;
+  type T <: nat[64];
+end Addr.
+
+interface AddrSpec;
+  import Addr;
+  type T <: process (
+    A : -Addr.T;
+    R : +Addr.T
+  );
+end AddrSpec.
+
+module Addr;
+  reveal T = branded nat[0..2**48 - 1];
+begin
+end Addr.
+
+module AddrSpec;
+  import Addr;
+  reveal T = process
+    chp {
+      var a : Addr.T;
+      *[ A?a; R!a ]
+    }
+  end;
+begin
+end AddrSpec.

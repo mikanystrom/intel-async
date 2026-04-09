@@ -1,0 +1,17 @@
+(* Test: bit range extraction x{hi:lo} *)
+interface BitRange;
+  type T <: process (A : -bits[32]; Lo : +bits[8]; Hi : +bits[8]);
+end BitRange.
+
+module BitRange;
+  reveal T = process
+    chp {
+      var x : bits[32];
+      *[ A?x;
+         Lo!x{7:0};
+         Hi!x{31:24}
+       ]
+    }
+  end;
+begin
+end BitRange.

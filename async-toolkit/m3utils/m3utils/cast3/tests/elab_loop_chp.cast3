@@ -1,0 +1,18 @@
+(* Test: elaboration-time loops in CHP — sequential and parallel *)
+interface ElabLoopChp;
+  const N = 4;
+  type T <: process (Out : +nat[8]);
+end ElabLoopChp.
+
+module ElabLoopChp;
+  reveal T = process
+    chp {
+      var buf : array [0..3] of nat[8];
+      (* Sequential elab loop: initialize array *)
+      <i : N : buf[i] := i >;
+      (* Send all values *)
+      <i : N : Out!buf[i] >
+    }
+  end;
+begin
+end ElabLoopChp.

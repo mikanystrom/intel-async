@@ -1,0 +1,19 @@
+(* Test: decode function for raw bits to abstract type *)
+interface DecodeFunc;
+  type op = { nop, add, sub, mul };
+  type T <: process (Raw : -bits[2]; Op : +op);
+end DecodeFunc.
+
+module DecodeFunc;
+  reveal T = process
+    chp {
+      var raw : bits[2];
+      var o : op;
+      *[ Raw?raw;
+         o := decode(raw, op);
+         Op!o
+       ]
+    }
+  end;
+begin
+end DecodeFunc.

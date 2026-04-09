@@ -1,0 +1,23 @@
+(* Test: channel carrying record type *)
+interface ChannelRecord;
+  type packet = record (
+    src  : nat[8];
+    dst  : nat[8];
+    data : bits[32]
+  );
+  type T <: process (In : -packet; Out : +packet);
+end ChannelRecord.
+
+module ChannelRecord;
+  reveal T = process
+    chp {
+      var p : packet;
+      *[ In?p;
+         p::src := p::dst;
+         p::dst := 0;
+         Out!p
+       ]
+    }
+  end;
+begin
+end ChannelRecord.

@@ -1,0 +1,22 @@
+(* Test: array of records containing enums — tricky combination *)
+interface ArrayRecordEnum;
+  type color = { red, green, blue };
+  type pixel = record (c : color; alpha : nat[8]);
+  type T <: process (
+    Idx : -nat[4];
+    Pix : +pixel
+  );
+end ArrayRecordEnum.
+
+module ArrayRecordEnum;
+  reveal T = process
+    chp {
+      var buf : array [0..15] of pixel;
+      var i : nat[4];
+      *[ Idx?i;
+         Pix!buf[i]
+       ]
+    }
+  end;
+begin
+end ArrayRecordEnum.

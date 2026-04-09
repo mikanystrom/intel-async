@@ -1,0 +1,19 @@
+(* Test: block comments and line comments *)
+(* simple block comment *)
+// line comment
+interface NestedComments;
+  // Another line comment
+  (* multi-line
+     block comment *)
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end NestedComments.
+
+module NestedComments;
+  reveal T = process
+    chp {
+      var x : nat[8]; // inline comment
+      *[ L?x; (* send it back *) R!x ]
+    }
+  end;
+begin
+end NestedComments.

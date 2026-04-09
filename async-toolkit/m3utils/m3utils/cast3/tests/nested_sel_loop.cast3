@@ -1,0 +1,35 @@
+(* Test: nested selections inside loops, loops inside selections *)
+interface NestedSelLoop;
+  type T <: process (Cmd : -nat[2]; Data : -nat[8]; R : +nat[8]);
+end NestedSelLoop.
+
+module NestedSelLoop;
+  reveal T = process
+    chp {
+      var cmd : nat[2];
+      var x, acc : nat[8];
+      acc := 0;
+      *[ Cmd?cmd;
+         [ cmd = 0 ->
+             (* accumulate *)
+             Data?x;
+             acc := acc + x
+         : cmd = 1 ->
+             (* drain: send acc N times *)
+             *[ [ acc > 0 ->
+                    R!acc;
+                    acc := acc - 1
+                ]
+              ]
+         : cmd = 2 ->
+             (* conditional within loop *)
+             R!acc;
+             acc := 0
+         : cmd = 3 ->
+             skip
+         ]
+       ]
+    }
+  end;
+begin
+end NestedSelLoop.

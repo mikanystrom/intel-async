@@ -1,0 +1,24 @@
+(* Test: enum built-in functions ord/val/succ/pred/first/last *)
+interface EnumFuncs;
+  type day = { mon, tue, wed, thu, fri, sat, sun };
+  type T <: process (D : -day; R : +nat[8]);
+end EnumFuncs.
+
+module EnumFuncs;
+  reveal T = process
+    chp {
+      var d : day;
+      var r : nat[8];
+      *[ D?d;
+         r := ord(d);
+         r := ord(first(day));
+         r := ord(last(day));
+         [ d # last(day) -> d := succ(d)
+         : d = last(day) -> d := first(day)
+         ];
+         R!r
+       ]
+    }
+  end;
+begin
+end EnumFuncs.

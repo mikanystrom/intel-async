@@ -1,0 +1,26 @@
+(* Test: all arithmetic operators on all numeric types *)
+interface AllArith;
+  type T <: process (
+    A : -nat[32]; B : -nat[32];
+    R : +nat[32]
+  );
+end AllArith.
+
+module AllArith;
+  reveal T = process
+    chp {
+      var a, b : nat[32];
+      var r : nat[32];
+      *[ A?a; B?b;
+         r := a + b;
+         r := a - b;
+         r := a * b;
+         r := a div b;
+         r := a mod b;
+         r := a ** 2;
+         R!r
+       ]
+    }
+  end;
+begin
+end AllArith.

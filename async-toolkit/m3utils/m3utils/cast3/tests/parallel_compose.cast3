@@ -1,0 +1,19 @@
+(* Test: parallel composition with comma operator *)
+interface ParallelCompose;
+  type T <: process (
+    A : -nat[8]; B : -nat[8]; C : -nat[8];
+    X : +nat[8]; Y : +nat[8]
+  );
+end ParallelCompose.
+
+module ParallelCompose;
+  reveal T = process
+    chp {
+      var a, b, c : nat[8];
+      *[ A?a, B?b, C?c;
+         X!a, Y!(b + c)
+       ]
+    }
+  end;
+begin
+end ParallelCompose.

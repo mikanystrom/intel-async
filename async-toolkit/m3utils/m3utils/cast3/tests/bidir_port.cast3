@@ -1,0 +1,19 @@
+(* Test: bidirectional ports +- *)
+interface BidirPort;
+  type T <: process (IO : +-nat[8]; Ctl : -bool);
+end BidirPort.
+
+module BidirPort;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      var read : bool;
+      *[ Ctl?read;
+         [ read  -> IO?x
+         : ~read -> IO!42
+         ]
+       ]
+    }
+  end;
+begin
+end BidirPort.
