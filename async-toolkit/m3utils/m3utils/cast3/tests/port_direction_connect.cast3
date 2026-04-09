@@ -1,16 +1,21 @@
 (* ERROR: two output ports connected to the same channel *)
 (* The port directions conflict: both write, nobody reads *)
-interface Src;
-  type T <: process (R : +nat[8]);
+generic interface Src(W : nat);
+  type T <: process (R : +nat[W]);
 end Src.
+
+interface DirConflict;
+  import Src;
+  type T <: process ();
+end DirConflict.
 
 module DirConflict;
   import Src;
   reveal T = process
     subcells {
       var c : channel(nat[8]);
-      var s1 : Src.T(c);
-      var s2 : Src.T(c);   (* ERROR: both s1 and s2 drive c *)
+      var s1 : Src.T(8)(c);
+      var s2 : Src.T(8)(c);   (* ERROR: both s1 and s2 drive c *)
     }
   end;
 begin

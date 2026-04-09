@@ -8,10 +8,16 @@ interface WidgetTypes;
   type token_b = branded nat[16];
 end WidgetTypes.
 
+interface CrossBrand;
+  import TokenTypes;
+  import WidgetTypes;
+  type T <: process (A : -TokenTypes.token_a; B : +WidgetTypes.token_b);
+end CrossBrand.
+
 module CrossBrand;
   import TokenTypes;
   import WidgetTypes;
-  reveal T = process (A : -TokenTypes.token_a; B : +WidgetTypes.token_b)
+  reveal T = process
     chp {
       var a : TokenTypes.token_a;
       *[ A?a;

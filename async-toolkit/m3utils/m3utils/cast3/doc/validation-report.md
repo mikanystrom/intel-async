@@ -1,13 +1,14 @@
 # Validation Report
 
-Date: 2026-04-08
+Date: 2026-04-08 (updated)
 Branch: cast3-agent-c
 Parser: cast3fe (ARM64_DARWIN)
+Elaborator: elaborate.scm via mscheme
 Lean: leanprover/lean4:v4.16.0
 
 ## 1. Parse Test Results
 
-Total: 86 files | Pass: 82 | Fail: 0 | XFail: 4 | Skip: 0
+Total: 91 files | Pass: 87 | Fail: 0 | XFail: 4 | Skip: 0
 
 ### Positive tests (pass with exact sexp match)
 
@@ -61,31 +62,54 @@ Total: 86 files | Pass: 82 | Fail: 0 | XFail: 4 | Skip: 0
 | 46 | two_stage_proof | PASS |
 | 47 | wchb_prs | PASS |
 
-### Error tests (semantic errors deferred to elaborator)
+### Error tests — elaborator results
 
-| # | File | Parse result | Error type |
-|---|------|-------------|------------|
-| 1 | bad_enum_encoding | parses OK | non-injective encoding |
-| 2 | bad_generic_kind | parses OK | wrong param kind |
-| 3 | bad_replace | parses OK | incompatible ports |
-| 4 | bad_reveal | parses OK | missing port |
-| 5 | bits_nat_mismatch | parses OK | type family mismatch |
-| 6 | branded_assign | parses OK | branded type mismatch |
-| 7 | branded_cross_assign | parses OK | branded cross-assign |
-| 8 | dup_ident | parses OK | duplicate name |
-| 9 | enum_mismatch | parses OK | distinct enum types |
-| 10 | extends_bad_ports | parses OK | replace with extra port |
-| 11 | import_cycle | parses OK | circular import |
-| 12 | missing_exports | parses OK | reveal not in exports |
-| 13 | non_pure_const | parses OK | impure function in const |
-| 14 | overflow_nat | parses OK | value out of subrange |
-| 15 | port_type_mismatch | parses OK | nat/bits channel mismatch |
-| 16 | subrange_overflow | parses OK | init exceeds subrange |
-| 17 | subtype_fail | parses OK | wider subrange to narrower |
-| 18 | type_mismatch | parses OK | bits[8] to bits[16] |
-| 19 | undeclared | parses OK | unknown identifier |
+27 total error tests. Agent A implemented 22/22 type-error checks.
+Verified by running each test through `cast3c --elaborate`.
 
-### Parse-time rejections (correct)
+**Score: 24/27 errors caught (3 parse-time + 21 elaborator). 3 missed.**
+
+#### Caught by elaborator (21/24 semantic errors)
+
+| # | File | Error type | Elab result |
+|---|------|------------|-------------|
+| 1 | bad_enum_encoding | non-injective encoding | CAUGHT ✓ |
+| 2 | bad_generic_kind | wrong param kind | CAUGHT ✓ |
+| 3 | bad_replace | incompatible ports | CAUGHT ✓ |
+| 4 | bad_reveal | missing port | CAUGHT ✓ |
+| 5 | bits_nat_mismatch | type family mismatch (port) | CAUGHT ✓ |
+| 6 | branded_assign | branded type mismatch | CAUGHT ✓ |
+| 7 | branded_cross_assign | branded cross-assign | CAUGHT ✓ |
+| 8 | branded_cross_module | branded types cross-module | CAUGHT ✓ |
+| 9 | dup_ident | duplicate name | CAUGHT ✓ |
+| 10 | enum_mismatch | distinct enum types (port) | CAUGHT ✓ |
+| 11 | extends_bad_ports | replace with extra port | CAUGHT ✓ |
+| 12 | import_cycle | circular import | CAUGHT ✓ |
+| 13 | missing_exports | reveal not in exports | CAUGHT ✓ |
+| 14 | non_pure_const | impure function in const | CAUGHT ✓ |
+| 15 | overflow_nat | value out of subrange | CAUGHT ✓ |
+| 16 | port_type_mismatch | nat/bits channel mismatch | CAUGHT ✓ |
+| 17 | subrange_overflow | init exceeds subrange | CAUGHT ✓ |
+| 18 | subrange_overflow_expr | init expr exceeds subrange | CAUGHT ✓ |
+| 19 | subtype_fail | wider subrange to narrower | CAUGHT ✓ |
+| 20 | type_mismatch | bits[8] to bits[16] | CAUGHT ✓ |
+| 21 | undeclared | unknown identifier | CAUGHT ✓ |
+
+#### Missed by elaborator (3/27 — not caught)
+
+| # | File | Error type | Gap description |
+|---|------|------------|-----------------|
+| 1 | bits_nat_assign | bits/nat mismatch in local assign | Elaborator checks bits/nat on port send/recv but not on `var := var` assignment between locals |
+| 2 | enum_guard_mismatch | enum comparison in guard | Elaborator checks enum cross-assign on send/recv but not on `=` comparison in selection guard |
+| 3 | port_direction_connect | two outputs on same channel | Elaborator does not check direction compatibility when multiple instances bind same-direction ports to one channel |
+
+These 3 gaps are in Agent C's new edge-case tests. The original 22 error
+categories from Agent A's report are all caught. The misses expose that
+type checking covers port send/recv but not local assignment or guard
+expressions, and that direction checking is not implemented for subcell
+connections.
+
+#### Caught at parse time (3/27)
 
 | File | Line | Error |
 |------|------|-------|
@@ -221,11 +245,16 @@ Total: 11 SV files (5 designs + 1 variant + 5 testbenches).
 
 | Metric | Count |
 |--------|-------|
-| Total .cast3 test files | 86 |
-| Parse PASS | 82 |
+| Total .cast3 test files | 91 |
+| Parse PASS | 87 |
 | Parse XFAIL (known gaps) | 4 |
 | Parse FAIL | 0 |
 | Design files (parse-only) | 13 |
+| Error test files | 27 |
+| Errors caught (parse + elaborator) | 24/27 (89%) |
+| Errors missed by elaborator | 3 (local assign, guard compare, direction check) |
+| Elaborate PASS (positive tests) | 48 |
+| Elaborate FAIL (design files needing multi-file import) | 12 |
 | Designs with complete trust chain (T3) | 2 (buffer, pipeline) |
 | Designs with broken chain | 2 (gcd: missing extraction, counter: no proofs) |
 | Lean proof files | 13 |
@@ -234,4 +263,3 @@ Total: 11 SV files (5 designs + 1 variant + 5 testbenches).
 | Lean example files | 36 |
 | lake build | all 3 targets pass |
 | SystemVerilog files | 11 |
-| Error test files | 19 |
