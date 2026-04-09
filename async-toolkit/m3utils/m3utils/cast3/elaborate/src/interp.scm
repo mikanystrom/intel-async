@@ -84,6 +84,14 @@
         (set-cdr! pair val)
         (error (string-append "Undefined variable for update: " name)))))
 
+;; Simple random number generator (mscheme may not have random)
+;; Uses a linear congruential generator seeded from current time.
+(define *rng-state* 12345)
+(define (random n)
+  (set! *rng-state*
+        (remainder (+ (* *rng-state* 1103515245) 12345) 2147483648))
+  (remainder (quotient *rng-state* 65536) (max n 1)))
+
 ;; String escape sequences: \n → newline, \t → tab, \\ → backslash, \" → quote
 (define (unescape-string s)
   (let ((chars (string->list s))
@@ -277,6 +285,91 @@
                ((and (pair? st) (eq? (car st) 'pending-recv)) 1)
                (else 0)))
            0)))
+
+    ;; Nondeterministic value: (nondet type-expr)
+    ;; For bounded types: pick random value in range.
+    ;; For unbounded types: runtime error.
+    ((eq? (car expr) 'nondet)
+     (let ((ty (cadr expr)))
+       (cond
+         ((and (pair? ty) (eq? (car ty) 'nat-type))
+          (let ((lo (cadr ty)) (hi (caddr ty)))
+            (+ lo (random (+ (- hi lo) 1)))))
+         ((and (pair? ty) (eq? (car ty) 'int-type))
+          (let ((lo (cadr ty)) (hi (caddr ty)))
+            (+ lo (random (+ (- hi lo) 1)))))
+         ((and (pair? ty) (eq? (car ty) 'bits-type))
+          (let ((w (cadr ty)))
+            (random (expt 2 w))))
+         ((and (pair? ty) (eq? (car ty) 'bool-type))
+          (random 2))
+         (else
+          (error "Cannot simulate nondeterministic choice on unbounded type")))))
+
+    ;; Procedure/task call: (call "name" arg1 arg2 ...)
+    ;; Look up in procedure table, bind params, execute body.
+    ((eq? (car expr) 'call)
+     (let* ((proc-name (cadr expr))
+            (raw-args (cddr expr))
+            (args (map (lambda (a) (eval-expr a env channels)) raw-args))
+            (proc-info (proc-table-lookup proc-name)))
+       (if proc-info
+           (let* ((params (car proc-info))
+                  (body (cadr proc-info))
+                  (call-env (env-empty)))
+             ;; Bind parameters: - (in) gets copy of arg value,
+             ;; + (out) initializes to default,
+             ;; +- (VAR/in-out) gets copy of arg value
+             (let bind-loop ((ps params) (as args) (ce call-env))
+               (if (null? ps)
+                   ;; Execute body in call-env
+                   (eval-expr body ce channels)
+                   (let* ((p (car ps))
+                          ;; param format: (formal "name" mode type)
+                          ;; or simpler: just (name . value)
+                          (pname (if (pair? p) (cadr p) p))
+                          (val (if (null? as) 0 (car as))))
+                     (bind-loop (cdr ps)
+                                (if (null? as) '() (cdr as))
+                                (env-set ce pname val))))))
+           ;; Not in proc table — try as built-in
+           (error (string-append "Undefined procedure: " proc-name)))))
+
+    ;; Qualified access: (qualified "Intf" "name")
+    ((eq? (car expr) 'qualified)
+     (let ((v (env-lookup env (string-append (cadr expr) "." (caddr expr)))))
+       (if v v
+           (error (string-append "Undefined: "
+                                 (cadr expr) "." (caddr expr))))))
+
+    ;; Ternary / conditional expression: (if-expr cond then else)
+    ((eq? (car expr) 'if-expr)
+     (let ((cond-val (eval-expr (cadr expr) env channels)))
+       (if (not (= cond-val 0))
+           (eval-expr (caddr expr) env channels)
+           (eval-expr (cadddr expr) env channels))))
+
+    ;; Field access: (field-access expr "fieldname")
+    ((eq? (car expr) 'field-access)
+     (let ((base (eval-expr (cadr expr) env channels))
+           (field (caddr expr)))
+       ;; For now, records are represented as alists
+       (if (pair? base)
+           (let ((entry (assoc field base)))
+             (if entry (cdr entry)
+                 (error (string-append "No field '" field "' in record"))))
+           (error "Field access on non-record value"))))
+
+    ;; Array access: (array-access expr index-expr)
+    ((eq? (car expr) 'array-access)
+     (let ((arr (eval-expr (cadr expr) env channels))
+           (idx (eval-expr (caddr expr) env channels)))
+       (if (and (pair? arr) (list? arr))
+           (if (< idx (length arr))
+               (list-ref arr idx)
+               (error (string-append "Array index out of bounds: "
+                                     (number->string idx))))
+           (error "Array access on non-array value"))))
 
     (else
      (error (string-append "Unknown expression node: "
