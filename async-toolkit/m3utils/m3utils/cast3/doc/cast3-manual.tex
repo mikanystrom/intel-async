@@ -170,8 +170,8 @@ The following decisions supersede the original draft manual:
   \keyword{end}, not wrapped in parentheses.
 
 \item \textbf{Selections: copy FCSP exactly.}
-  Deterministic selection~\op{[~]} uses exclusive guards.
-  Nondeterministic selection (arbiter) is a distinct construct.
+  Nondeterministic selection uses colon separator;
+  deterministic uses~\op{[]}.
 
 \item \textbf{CHP loops are runtime.}
   \keyword{*[~]} and \verb|<i:N:body>| are runtime.
@@ -789,8 +789,9 @@ Void procedures omit the return type annotation.
 A \keyword{task} can access ports (send, receive, probe) and
 cannot recurse.  Tasks are not evaluable at elaboration time.
 Task signatures in interfaces are legal but cannot perform
-channel operations (ports not in scope).  Forward declarations
-(signature only) enable mutual recursion between procedures.
+channel operations (ports not in scope).  Declarations are
+visible throughout their scope (M3 rule), so mutual recursion
+works without forward declarations.
 
 \begin{lstlisting}
 task drain(L : -nat[8]; count : +nat) =
