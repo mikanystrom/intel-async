@@ -3,19 +3,20 @@
  * Receives message blocks one at a time, chains the compression
  * function, outputs the final 256-bit hash.
  *
+ * This is the simplified (word-level) version that demonstrates
+ * the chaining structure. A full version would use record types.
+ *
  * Protocol:
  *   1. For each message block: receive on Block, feed to compress
  *   2. After all blocks: receive Done signal, output final hash
- *
- * The initial hash H(0) is the FIPS standard value from SHA256Types.
  *)
 
 interface SHA256Top;
   import SHA256Types;
   type T <: process (
-    Block : -SHA256Types.block;    (* padded 512-bit message blocks *)
+    Block : -SHA256Types.word;     (* simplified: one word per block *)
     Done  : -bool;                 (* true = no more blocks *)
-    Hash  : +SHA256Types.hash      (* final 256-bit hash *)
+    Hash  : +SHA256Types.word      (* simplified: one word of hash *)
   );
 end SHA256Top.
 
@@ -25,27 +26,18 @@ module SHA256Top;
 
   reveal T = process
     subcells {
-      (* Internal channels *)
-      var compress_block : channel(SHA256Types.block);
-      var compress_state : channel(SHA256Types.hash);
-      var compress_result : channel(SHA256Types.hash);
+      (* Internal channels — word-level for simplified version *)
+      var compress_block  : channel(SHA256Types.word);
+      var compress_state  : channel(SHA256Types.word);
+      var compress_result : channel(SHA256Types.word);
 
       (* The compression function instance *)
-      (* Note: SHA256Compress.T is not generic, so no actuals needed.
-         Using dummy param=0 to satisfy grammar requiring non-empty actual_list *)
       var comp : SHA256Compress.T(0)(compress_block, compress_state, compress_result);
     }
 
     chp {
       (* Initialize hash state to H(0) per FIPS 180-4 §5.3.3 *)
       var state_a : SHA256Types.word = SHA256Types.H0_a;
-      var state_b : SHA256Types.word = SHA256Types.H0_b;
-      var state_c : SHA256Types.word = SHA256Types.H0_c;
-      var state_d : SHA256Types.word = SHA256Types.H0_d;
-      var state_e : SHA256Types.word = SHA256Types.H0_e;
-      var state_f : SHA256Types.word = SHA256Types.H0_f;
-      var state_g : SHA256Types.word = SHA256Types.H0_g;
-      var state_h : SHA256Types.word = SHA256Types.H0_h;
 
       var done : bool = false;
 
@@ -54,22 +46,19 @@ module SHA256Top;
         Done?done;
         [ done = false ->
             (* Receive next message block *)
-            var blk : SHA256Types.block;
+            var blk : SHA256Types.word;
             Block?blk;
 
             (* Send block and current state to compression function *)
             compress_block!blk;
-            compress_state!state_a;  (* simplified — full record send *)
+            compress_state!state_a;
 
             (* Receive updated state *)
-            compress_result?state_a;  (* simplified — full record recv *)
-
-            skip  (* In full spec: unpack all 8 state words *)
+            compress_result?state_a
 
         : done = true ->
             (* Output final hash *)
-            print(state_a);  (* simplified — full hash output *)
-            skip
+            Hash!state_a
         ]
        ]
     }
