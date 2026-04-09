@@ -21,7 +21,5 @@
           (actuals (int-lit 8))
           (bindings (ident "mid") (ident "R")))))))
   (module-extends "OptChain" "Chain"
-    (elab-if (bool-lit true)
-      (replace "s0" (qualified-type "FastCell" "T")))
-    (elab-if (bool-lit false)
-      (replace "s1" (qualified-type "SlowCell" "T")))))
+    (elab-if (bool-lit true)     (replace "s0" (qualified-type "FastCell" "T")))
+    (elab-if (bool-lit false)     (replace "s1" (qualified-type "SlowCell" "T")))))

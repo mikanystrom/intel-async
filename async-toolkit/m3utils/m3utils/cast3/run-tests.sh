@@ -168,7 +168,7 @@ for f in $CAST3_FILES; do
     if ! "$CAST3FE" "$f" > "$TMPDIR/$base.sexp" 2>"$TMPDIR/$base.err"; then
         # Check if this is a known regression test
         case "$base" in
-            import_as|elab_if_extends|elab_if_subcells|signed_bitsize|extends_with_loop)
+            NEVER_MATCHES_PLACEHOLDER)
                 xfail "$base (known parser gap)"
                 PARSE_RESULTS="$PARSE_RESULTS $base:xfail"
                 ;;
@@ -187,7 +187,7 @@ for f in $CAST3_FILES; do
     else
         # Check if this is a known regression test (parser gap)
         case "$base" in
-            import_as|elab_if_extends|elab_if_subcells|signed_bitsize|extends_with_loop)
+            NEVER_MATCHES_PLACEHOLDER)
                 xfail "$base (known parser gap)"
                 PARSE_RESULTS="$PARSE_RESULTS $base:xfail"
                 ;;
