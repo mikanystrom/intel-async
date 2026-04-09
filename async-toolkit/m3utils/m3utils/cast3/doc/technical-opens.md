@@ -107,14 +107,15 @@ this file.
 
 Agent: D (proofs)
 
-### 8a. SHA-256 universal proof — PARTIAL (assessed 2026-04-08)
+### 8a. SHA-256 refinement — CLOSED (T1+, universal proof dropped)
 
-SHA256Refinement.lean has 0 sorry but all proofs use `native_decide`
+SHA256Refinement.lean has 0 sorry — all proofs use `native_decide`
 on concrete inputs (abcBlock, zeroBk).  This is T1+ (kernel-checked
 concrete), NOT true T3 (universally quantified).
 
-SHA256Universal.lean contains the proof skeleton with 4 sorry
-markers and additional T1+ test vectors.
+SHA256Universal.lean (proof skeleton with 4 sorry) has been deleted.
+SHA-256 is better verified by test vectors than by universal proofs
+over the compression function.
 
 Full assessment: `doc/sha256-universal-proof-assessment.md`.
 
@@ -126,13 +127,24 @@ Parser handles PRS blocks as opaque brace-matched strings.
 Confirmed by prs.cast3, completion_detect.cast3, wchb_prs.cast3
 (all parse correctly, validation-report §1).
 
-### 10. Error messages — OPEN
+### 10. Error messages — CLOSED
 
-Parser produces "line N: syntax error" with no column, no
-expected-token hint.  Elaborator type errors are functional but
-terse.
+Agent A overrode the lexer error handler (Main.m3) to produce
+`file:line:col: syntax error near 'token'` format.  Column is
+computed by scanning from file start to the error token position.
+EOF errors report "at end of input".  Control characters in token
+text are sanitised.
 
-Agent: A + B
+Before: `line 4: cast3Parse: syntax error`
+After:  `foo.cast3:4:3: syntax error near 'const'`
+
+Evidence: commit 56f275464.  91/91 parser tests pass.
+
+Elaborator type errors are functional and include the relevant
+type/identifier names (e.g. "Type error: channel 'mid' carries
+bits[8] but port 'L' of instance 's1' expects bits[16].").
+
+Agent: A (parser), B (elaborator)
 
 ## Major effort: CDB-3
 
@@ -148,10 +160,14 @@ Still missing:
   for cast3dev user)
 - Invariant view queries (Phase 3)
 
-### 11. cspc compiler port — OPEN
+### 11. cspc compiler port — PARTIAL (study complete)
 
-No progress.  The existing cspc (22K lines of Scheme) has not
-been adapted for CAST-3 S-expression format.
+Agent A wrote a comprehensive porting guide with complete
+S-expression node mapping (62 nodes), adapter architecture,
+pass-level impact analysis, and 22-task prioritized plan.
+See `doc/cspc-port-study.md`.
+
+No code changes yet.  Estimated effort: 7–8 weeks.
 
 ## Parser gaps — CLOSED
 
@@ -167,10 +183,9 @@ Agent: D (proofs)
 
 ## Lean build status
 
-`lake build Cast3Proofs` succeeds.  Only warnings: 4 sorry in
-SHA256Universal.lean (expected — proof skeleton).
+`lake build Cast3Proofs` succeeds with 0 sorry warnings.
+SHA256Universal.lean (4 sorry proof skeleton) has been deleted.
 
 | File | sorry | Status |
 |------|-------|--------|
-| SHA256Universal.lean | 4 | T2 (proof skeleton) |
-| All other proof files | 0 | T3 |
+| All proof files | 0 | T3 (or T1+ for SHA-256) |

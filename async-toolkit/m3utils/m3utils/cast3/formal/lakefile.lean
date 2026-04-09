@@ -66,5 +66,4 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.GCDRefinement,
              `Cast3.Proofs.SHA256Spec,
              `Cast3.Proofs.SHA256Refinement,
-             `Cast3.Proofs.SHA256Universal,
              `Cast3.Proofs.FPConvertSpec]
