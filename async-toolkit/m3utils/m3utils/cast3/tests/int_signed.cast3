@@ -1,0 +1,23 @@
+(* Test: signed integer types with explicit subranges *)
+interface IntSigned;
+  type small = int[-128..127];
+  type wide = int[32];
+  type T <: process (A : -small; B : +wide);
+end IntSigned.
+
+module IntSigned;
+  reveal T = process
+    chp {
+      var a : int[-128..127];
+      var b : int[32];
+      *[ A?a;
+         b := a;
+         b := -a;
+         b := a + 100;
+         b := a * a;
+         B!b
+       ]
+    }
+  end;
+begin
+end IntSigned.

@@ -1,0 +1,20 @@
+(* Test: variable declaration at point of use inside CHP *)
+interface VarAtUse;
+  type T <: process (L : -nat[16]; R : +nat[8]);
+end VarAtUse.
+
+module VarAtUse;
+  reveal T = process
+    chp {
+      *[ var x : nat[16];
+         L?x;
+         var lo : nat[8] = x mod 256;
+         var hi : nat[8] = x div 256;
+         [ hi > 0 -> R!hi
+         : hi = 0 -> R!lo
+         ]
+       ]
+    }
+  end;
+begin
+end VarAtUse.

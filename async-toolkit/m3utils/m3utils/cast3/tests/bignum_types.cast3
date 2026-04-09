@@ -1,0 +1,39 @@
+(* Test: arbitrary-precision integer types and large constants *)
+interface BigNumTypes;
+  const SMALL = 0;
+  const ONE = 1;
+  const BYTE = 255;
+  const WORD32 = 2**32 - 1;
+  const MAX63 = 2**63 - 1;
+  const MAX64 = 2**64 - 1;
+  const OVER64 = 2**64;
+  const MAX128 = 2**128 - 1;
+  const MAX256 = 2**256 - 1;
+  const HUGE = 2**512;
+
+  type tiny0 = nat[0..0];
+  type tiny1 = nat[0..1];
+  type bit1  = bits[1];
+  type w63   = nat[0..2**63 - 1];
+  type w64   = nat[0..2**64 - 1];
+  type over64 = nat[0..2**64];
+  type w65   = bits[65];
+  type w128  = bits[128];
+  type w256  = bits[256];
+
+  type T <: process (
+    A : -nat[0..2**128 - 1];
+    B : +bits[256]
+  );
+end BigNumTypes.
+
+module BigNumTypes;
+  reveal T = process
+    chp {
+      var x : nat[0..2**128 - 1];
+      var y : bits[256];
+      *[ A?x; y := 0; B!y ]
+    }
+  end;
+begin
+end BigNumTypes.

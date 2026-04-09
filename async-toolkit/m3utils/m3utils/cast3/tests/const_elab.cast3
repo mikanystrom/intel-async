@@ -1,0 +1,31 @@
+(* Test: const declarations with elaboration-time evaluation *)
+interface ConstElab;
+  const N = 8;
+  const MASK = 2**N - 1;
+  const HALF = MASK div 2;
+  const MAX = 2**32 - 1;
+  const BIG = 2**128;
+
+  function max(a : -nat; b : -nat) : nat
+    = ( [ a >= b -> max = a
+        : a < b  -> max = b
+        ] );
+
+  const LIMIT = max(100, 255);
+
+  type T <: process (L : -nat[N]; R : +nat[N]);
+end ConstElab.
+
+module ConstElab;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      *[ L?x;
+         [ x > HALF -> R!MASK
+         : x <= HALF -> R!x
+         ]
+       ]
+    }
+  end;
+begin
+end ConstElab.

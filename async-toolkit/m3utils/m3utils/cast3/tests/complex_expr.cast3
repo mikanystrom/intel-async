@@ -1,0 +1,22 @@
+(* Test: complex expressions with full operator precedence *)
+interface ComplexExpr;
+  type T <: process (A : -bits[32]; B : -bits[32]; R : +bits[32]);
+end ComplexExpr.
+
+module ComplexExpr;
+  reveal T = process
+    chp {
+      var a, b, r : bits[32];
+      *[ A?a; B?b;
+         (* Test precedence: & binds tighter than |, ^ between *)
+         r := (a & 0xFF) | (b ^ 0xF0);
+         r := a + b * 2;
+         r := ~(a & b) | (a ^ b);
+         r := a << 8 | b >> 24;
+         r := (a + 1) ** 2;
+         R!r
+       ]
+    }
+  end;
+begin
+end ComplexExpr.

@@ -1,0 +1,19 @@
+(* Test: parallel elaboration-time loop <,i:N:body> *)
+interface ElabParLoop;
+  const N = 8;
+  type T <: process (
+    In  : -nat[8];
+    Out : +nat[8]
+  );
+end ElabParLoop.
+
+module ElabParLoop;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      In?x;
+      <,i : 4 : Out!(x + i) >
+    }
+  end;
+begin
+end ElabParLoop.

@@ -1,0 +1,18 @@
+(* Test: probe in selection guard with arithmetic *)
+interface ProbeGuard;
+  type T <: process (A : -nat[8]; B : -nat[8]; R : +nat[8]);
+end ProbeGuard.
+
+module ProbeGuard;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      *[ [ #A & #B -> A?a, B?b; R!(a + b)
+         : #A & ~#B -> A?a; R!a
+         : ~#A & #B -> B?b; R!b
+         ]
+       ]
+    }
+  end;
+begin
+end ProbeGuard.

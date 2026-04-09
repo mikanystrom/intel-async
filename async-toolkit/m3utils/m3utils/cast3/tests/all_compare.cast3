@@ -1,0 +1,23 @@
+(* Test: all comparison operators *)
+interface AllCompare;
+  type T <: process (A : -nat[8]; B : -nat[8]; R : +bool);
+end AllCompare.
+
+module AllCompare;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      var r : bool;
+      *[ A?a; B?b;
+         r := a = b;
+         r := a # b;
+         r := a < b;
+         r := a > b;
+         r := a <= b;
+         r := a >= b;
+         R!r
+       ]
+    }
+  end;
+begin
+end AllCompare.

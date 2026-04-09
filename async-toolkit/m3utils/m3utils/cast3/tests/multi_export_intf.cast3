@@ -1,0 +1,22 @@
+(* Test: single module exporting multiple interfaces *)
+interface Compute;
+  type T <: process (A : -nat[8]; B : -nat[8]; S : +nat[8]);
+end Compute.
+
+interface Debug;
+  type T <: process (A : -nat[8]; B : -nat[8]; S : +nat[8]);
+end Debug.
+
+module ComputeImpl exports Compute, Debug;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      *[ A?a; B?b;
+         print(a);
+         print(b);
+         S!(a + b)
+       ]
+    }
+  end;
+begin
+end ComputeImpl.

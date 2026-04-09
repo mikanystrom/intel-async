@@ -1,0 +1,29 @@
+(* Test: all representation encodings — onehot, ord, gray, explicit *)
+interface RepresentsAll;
+  type state = { idle, fetch, exec, wb };
+  type s_onehot = represents state as onehot;
+  type s_ord    = represents state as ord;
+  type s_gray   = represents state as gray;
+  type s_custom = represents state as { idle = 0, fetch = 1, exec = 3, wb = 7 };
+  type T <: process (S : -state; R : +bits[8]);
+end RepresentsAll.
+
+module RepresentsAll;
+  reveal T = process
+    chp {
+      var s : state;
+      var oh : s_onehot;
+      var o  : s_ord;
+      var g  : s_gray;
+      var c  : s_custom;
+      *[ S?s;
+         oh := rep(s, s_onehot);
+         o  := rep(s, s_ord);
+         g  := rep(s, s_gray);
+         c  := rep(s, s_custom);
+         R!ord(abstract(oh))
+       ]
+    }
+  end;
+begin
+end RepresentsAll.

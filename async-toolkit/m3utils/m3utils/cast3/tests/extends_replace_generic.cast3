@@ -1,0 +1,45 @@
+(* Test: extends replacing a generic subcell *)
+generic interface Cell(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Cell.
+
+generic module Cell(W : nat);
+  reveal T = process
+    chp { var x : bits[W]; *[ L?x; R!x ] }
+  end;
+begin
+end Cell.
+
+generic interface FastCell(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end FastCell.
+
+generic module FastCell(W : nat);
+  reveal T = process
+    chp { var x : bits[W]; *[ L?x; R!x ] }
+  end;
+begin
+end FastCell.
+
+interface Pipe;
+  import Cell;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Pipe.
+
+module Pipe;
+  import Cell;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var a : Cell.T(8)(L, mid);
+      var b : Cell.T(8)(mid, R);
+    }
+  end;
+begin
+end Pipe.
+
+interface FastCell8 = FastCell(8) end FastCell8.
+
+module FastPipe extends Pipe;
+  replace a : FastCell8.T;
+end FastPipe.

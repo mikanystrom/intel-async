@@ -1,0 +1,21 @@
+(* Test: hexadecimal integer literals *)
+interface HexLiterals;
+  const DEADBEEF = 0xDEADBEEF;
+  const BYTE_MASK = 0xFF;
+  const WORD_MASK = 0xFFFFFFFF;
+  type T <: process (L : -bits[32]; R : +bits[32]);
+end HexLiterals.
+
+module HexLiterals;
+  reveal T = process
+    chp {
+      var x : bits[32];
+      *[ L?x;
+         x := x & 0xFF;
+         x := x | 0xA0;
+         R!x
+       ]
+    }
+  end;
+begin
+end HexLiterals.

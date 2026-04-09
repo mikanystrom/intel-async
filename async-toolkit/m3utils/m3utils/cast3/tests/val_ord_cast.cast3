@@ -1,0 +1,20 @@
+(* Test: val/ord type casting between branded/enum types *)
+interface ValOrdCast;
+  type raw_addr  = branded nat[32];
+  type virt_addr = branded nat[32];
+  type T <: process (R : -raw_addr; V : +virt_addr);
+end ValOrdCast.
+
+module ValOrdCast;
+  reveal T = process
+    chp {
+      var r : raw_addr;
+      var v : virt_addr;
+      *[ R?r;
+         v := val(ord(r), virt_addr);
+         V!v
+       ]
+    }
+  end;
+begin
+end ValOrdCast.

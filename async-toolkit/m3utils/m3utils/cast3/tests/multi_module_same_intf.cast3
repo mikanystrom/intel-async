@@ -1,0 +1,30 @@
+(* Test: multiple modules exporting the same interface *)
+interface Adder;
+  type T <: process (A : -nat[8]; B : -nat[8]; S : +nat[8]);
+end Adder.
+
+module Adder;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      *[ A?a; B?b; S!(a + b) ]
+    }
+  end;
+begin
+end Adder.
+
+module SaturatingAdder exports Adder;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      var sum : nat[16];
+      *[ A?a; B?b;
+         sum := a + b;
+         [ sum <= 255 -> S!sum
+         : sum > 255  -> S!255
+         ]
+       ]
+    }
+  end;
+begin
+end SaturatingAdder.

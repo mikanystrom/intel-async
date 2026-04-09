@@ -1,0 +1,23 @@
+(* Test: all logical/bitwise operators including shifts *)
+interface AllLogical;
+  type T <: process (A : -bits[16]; B : -bits[16]; R : +bits[16]);
+end AllLogical.
+
+module AllLogical;
+  reveal T = process
+    chp {
+      var a, b : bits[16];
+      var r : bits[16];
+      *[ A?a; B?b;
+         r := a & b;
+         r := a | b;
+         r := a ^ b;
+         r := ~a;
+         r := a << 4;
+         r := a >> 4;
+         R!r
+       ]
+    }
+  end;
+begin
+end AllLogical.

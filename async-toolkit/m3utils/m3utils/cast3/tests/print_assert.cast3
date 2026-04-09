@@ -1,0 +1,19 @@
+(* Test: print and assert statements *)
+interface PrintAssert;
+  type T <: process (L : -nat[8]; R : +nat[8]);
+end PrintAssert.
+
+module PrintAssert;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      *[ L?x;
+         print(x);
+         assert x <= 255;
+         assert x >= 0;
+         R!x
+       ]
+    }
+  end;
+begin
+end PrintAssert.
