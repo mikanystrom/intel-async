@@ -174,9 +174,8 @@ The following decisions supersede the original draft manual:
   Nondeterministic selection (arbiter) is a distinct construct.
 
 \item \textbf{CHP loops are runtime.}
-  \keyword{*[~]} is a runtime construct.  The only
-  elaboration-time loop is the parallel replication
-  \verb|<,i:N:body>| and sequential unrolling \verb|<i:N:body>|.
+  \keyword{*[~]} and \verb|<i:N:body>| are runtime.
+  Only \verb|<,i:N:body>| requires elaboration-time $N$.
 
 \item \textbf{Ports vs.\ channels.}
   Ports belong to process interfaces.  Channels are declared in
@@ -268,7 +267,8 @@ task      true      type      val       var
 
 \begin{itemize}
 \item Decimal: \texttt{0}, \texttt{42}, \texttt{255}
-\item Hexadecimal: \texttt{0xFF}, \texttt{0xDEADBEEF}
+\item Based (M3): \texttt{16\_FF}, \texttt{2\_1010}, \texttt{8\_177}, \texttt{36\_ZZ}
+\item C-style hex: \texttt{0xFF}, \texttt{0xDEADBEEF}
 \end{itemize}
 
 Integer literals have unbounded precision.  The parser and elaborator
@@ -316,7 +316,7 @@ and unary probe (\texttt{\#Chan}).
 \section{Comments}
 
 \begin{itemize}
-\item Block comments: \texttt{(* ... *)} --- do not nest.
+\item Block comments: \texttt{(* ... *)} --- nest, following Modula-3.
 \item Line comments: \texttt{// ...} to end of line.
 \end{itemize}
 
@@ -573,11 +573,12 @@ of the same name.
 
 \section{Reveal}
 
-Three forms:
+Four forms:
 
 \begin{lstlisting}
 reveal T = concrete_type;              (* full type *)
 reveal T <: supertype;                 (* partial *)
+reveal T <: X.T (R => ReadPort);       (* partial with port mapping *)
 reveal T = process                     (* process body *)
   chp { ... }
   subcells { ... }
@@ -589,12 +590,15 @@ end;
 A \keyword{reveal} establishes the concrete definition of an
 opaque type.  For process types, it provides the implementation.
 Port names in the reveal must match the interface declaration.
+Port mapping (\texttt{R => ReadPort}) allows renaming when a partial
+reveal claims subtype relationship with different port names.
 
-\section{Multiple Modules per Interface}
+\section{Visibility Control via Exports}
 
-Multiple modules may export the same interface, providing
-different implementations.  The CDB-3 database tracks refinement
-claims between them.
+A module's \keyword{exports} clause determines which interface's names
+it implements (visibility control, following M3).  Alternative
+implementations use the type system (\keyword{extends}/\keyword{replace}).
+Only one module may export a given interface in a program.
 
 \section{Multiple Interfaces per Module}
 
@@ -776,13 +780,17 @@ Note: body uses \keyword{begin}..\keyword{end}, not braces.
 
 \subsection{Return Value}
 
-Assigned by assigning to the procedure's name:
-\texttt{min := a}.
+Assign to the procedure's own name (Pascal/M3 convention):
+\texttt{min := a}.  No early return; procedure runs to completion.
+Void procedures omit the return type annotation.
 
 \section{Tasks}
 
 A \keyword{task} can access ports (send, receive, probe) and
 cannot recurse.  Tasks are not evaluable at elaboration time.
+Task signatures in interfaces are legal but cannot perform
+channel operations (ports not in scope).  Forward declarations
+(signature only) enable mutual recursion between procedures.
 
 \begin{lstlisting}
 task drain(L : -nat[8]; count : +nat) =
@@ -836,7 +844,7 @@ reveal T = process
 end;
 \end{lstlisting}
 
-A process body may contain any combination of these blocks.
+A process body may contain at most one of each block type: at most one \\keyword{chp}, one \\keyword{subcells}, one \\keyword{prs}, and one \\keyword{env}.
 
 \section{Subcells: Hierarchical Composition}
 
@@ -928,6 +936,10 @@ var count : nat[0..99] = 0;    (* with initializer *)
 
 Variables may be declared at point of use, inside loop bodies.
 
+\textbf{Scoping.}  Selections, repetitions, counted loops, and
+parenthesized groups introduce scopes.  Variables in a guard branch
+are local to that branch (FCSP rules).
+
 \section{Assignment}
 
 \begin{lstlisting}
@@ -982,29 +994,25 @@ A?a, B?b, C?c
 Commas separate statements executing in parallel.  All branches
 must complete before the parallel group completes.
 
+\section{Selection (Nondeterministic)}
+
+\begin{lstlisting}
+[ g1 -> S1 : g2 -> S2 : g3 -> S3 ]
+\end{lstlisting}
+
+Dijkstra's guarded-command selection.  If multiple guards are true,
+one is chosen nondeterministically.  If none true, waits.
+This is the default form used in specifications.
+
 \section{Selection (Deterministic)}
 \label{sec:det-sel}
 
 \begin{lstlisting}
-[ g1 -> S1
-: g2 -> S2
-: g3 -> S3
-]
+[ g1 -> S1 [] g2 -> S2 [] g3 -> S3 ]
 \end{lstlisting}
 
-Guards must be mutually exclusive (deterministic selection).
-Exactly one guard is true; its body executes.  If no guard is
-true, the selection waits (blocks).  If the guards are not
-mutually exclusive, the behavior is undefined.
-
-This follows the FCSP convention: the standard selection~\op{[~]}
-is deterministic.
-
-\section{Selection (Nondeterministic / Arbiter)}
-
-When truly nondeterministic choice is needed (e.g., an arbiter),
-a separate construct should be used.  (Syntax TBD --- the
-FCSP arbiter construct will be adopted.)
+Deterministic selection (\op{[]} separator, Martin/FCSP).  Guards
+must be mutually exclusive; overlap is undefined behavior.
 
 \section{Repetition}
 
@@ -1029,10 +1037,10 @@ CHP loops are runtime constructs, not elaboration-time.
 \section{Assert}
 
 \begin{lstlisting}
-assert sum = total;
+assert(sum = total);
 \end{lstlisting}
 
-Runtime check.  Failed assertion is a checked error.
+Runtime check.  Parentheses required.  Failed assertion is a checked error.
 
 \section{Print}
 
@@ -1042,25 +1050,25 @@ print(x)
 
 Debug output.  No effect on behavior; ignored by synthesizer.
 
-\section{Elaboration-Time Loops}
+\section{Counted Loops}
 
-\subsection{Sequential Unrolling}
+\subsection{Sequential Counted Loop (Runtime)}
 
 \begin{lstlisting}
 <i : N : body>
 \end{lstlisting}
 
-Unrolls at elaboration time: \nonterminal{body} is replicated
-$N$ times with \texttt{i} bound to $0, 1, \ldots, N-1$.
-The unrolled instances execute sequentially.
+Runtime counted loop (M3 FOR semantics).  $N$ evaluated once at entry;
+\texttt{i} is read-only, scoped to body.  $N=0$ means zero iterations.
+$N$ need not be elaboration-time constant.
 
-\subsection{Parallel Replication}
+\subsection{Parallel Replication (Elaboration-Time)}
 
 \begin{lstlisting}
 <,i : N : body>
 \end{lstlisting}
 
-Same unrolling, but the $N$ instances execute in parallel.
+Creates $N$ concurrent instances.  $N$ must be elaboration-time constant.
 
 \section{Reduce Expressions}
 
@@ -1296,8 +1304,9 @@ expressions, generic parameters, loop/conditional in
 \keyword{subcells} and \keyword{extends}.
 
 Everything inside \keyword{chp\{\}} blocks is dynamic (runtime),
-except elaboration-time loops (\verb|<i:N:body>|,
-\verb|<,i:N:body>|) and reduce expressions.
+except parallel replication (\verb|<,i:N:body>|) and reduce
+expressions (which require elaboration-time~$N$).  The sequential
+counted loop \verb|<i:N:body>| is runtime.
 
 \section{Elaboration-Time Constants}
 
@@ -1332,6 +1341,7 @@ file = { interface_decl | module_decl
 Multiple interfaces and modules may appear in the same file.
 Order matters: declarations must precede their use within a file
 (forward references require separate files with imports).
+Note: true separate compilation is deferred to the compilation phase.
 
 
 %======================================================================
@@ -1447,7 +1457,7 @@ non-terminals in \nonterminal{italic}.
 
 \begin{grammar}
 <type\_decl> ::= `type' <ident> `=' <type\_expr> `;'
-\alt `type' <ident> `<' `:' <type\_expr> `;'
+\alt `type' <ident> `$<$:' <type\_expr> `;'
 
 <const\_decl> ::= `const' <ident> `=' <expr> `;'
 
@@ -1475,8 +1485,10 @@ non-terminals in \nonterminal{italic}.
 
 \begin{grammar}
 <reveal\_stmt> ::= `reveal' <ident> `=' <type\_expr> `;'
-\alt `reveal' <ident> `<' `:' <type\_expr> `;'
+\alt `reveal' <ident> `$<$:' <type\_expr> [ <port\_map> ] `;'
 \alt `reveal' <ident> `=' `process' <process\_body> `end' `;'
+
+<port\_map> ::= `(' <ident> `=>' <ident> \{ `,' <ident> `=>' <ident> \} `)'
 \end{grammar}
 
 \section{Type Expressions}
@@ -1507,7 +1519,7 @@ non-terminals in \nonterminal{italic}.
 
 <formal> ::= <ident\_list> `:' <direction> <type\_expr>
 
-<direction> ::= `-' | `+' | \epsilon
+<direction> ::= `-' | `+' | $\epsilon$
 \end{grammar}
 
 \section{CHP Statements}
@@ -1527,7 +1539,7 @@ non-terminals in \nonterminal{italic}.
 \alt <recv\_stmt>
 \alt `skip'
 \alt `abort'
-\alt `assert' <expr>
+\alt `assert' `(' <expr> `)'
 \alt `print' `(' <expr> `)'
 \alt <selection>
 \alt <repetition>
@@ -1536,6 +1548,7 @@ non-terminals in \nonterminal{italic}.
 \alt <elab\_par\_loop>
 
 <selection> ::= `[' <guard> \{ `:' <guard> \} `]'
+\alt `[' <guard> \{ `[]' <guard> \} `]'
 
 <guard> ::= <expr> `->' <chp\_stmt\_seq>
 
@@ -1555,7 +1568,7 @@ non-terminals in \nonterminal{italic}.
 
 <or\_expr> ::= <xor\_expr> \{ `|' <xor\_expr> \}
 
-<xor\_expr> ::= <and\_expr> \{ `\^' <and\_expr> \}
+<xor\_expr> ::= <and\_expr> \{ `\textasciicircum' <and\_expr> \}
 
 <and\_expr> ::= <rel\_expr> \{ `\&' <rel\_expr> \}
 
@@ -1607,7 +1620,7 @@ non-terminals in \nonterminal{italic}.
 \alt `<' `*' <ident> `:' <range> `:' <expr> `>'
 \alt `<' `\&' <ident> `:' <range> `:' <expr> `>'
 \alt `<' `|' <ident> `:' <range> `:' <expr> `>'
-\alt `<' `\^' <ident> `:' <range> `:' <expr> `>'
+\alt `<' `\textasciicircum' <ident> `:' <range> `:' <expr> `>'
 \end{grammar}
 
 \section{Lvalue}
