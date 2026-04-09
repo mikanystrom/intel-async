@@ -1286,7 +1286,9 @@ end Counter.
 \item \keyword{guarantee}: postcondition the process ensures.
 \item \keyword{invariant}: a predicate preserved by every state
   transition---true before and after each iteration of the main
-  loop (Dijkstra, \emph{A Discipline of Programming}, Ch.\,8).
+  loop (loop invariant; Dijkstra, \emph{A Discipline of
+  Programming}, Ch.\,8), or before and after every communication
+  cycle of a process (process invariant).
 \end{itemize}
 
 
@@ -1312,10 +1314,16 @@ port-compatible signature.
 
 Each \keyword{replace} creates one proof obligation:
 the replacement type must \emph{refine} the original.
-Refinement means trace containment: every observable behavior
-of the replacement is also a valid behavior of the original
-(following the CSP failures--divergences model, cf.\ Roscoe,
-\emph{The Theory and Practice of Concurrency}).
+The precise meaning of refinement depends on the process
+algebra in use.  Under \emph{trace semantics}, refinement
+means the replacement produces a subset of the original's
+traces.  Under \emph{failures semantics}, refinement is more
+restrictive: the replacement must also not refuse communications
+that the original would accept.  Under \emph{failures--divergences
+semantics} (Roscoe, \emph{The Theory and Practice of Concurrency}),
+divergence-freedom is additionally required.  The CDB-3 database
+records which process algebra is assumed for each refinement
+claim, so that proof obligations are unambiguous.
 
 \section{Elaboration-Time Constructs in Extends}
 
