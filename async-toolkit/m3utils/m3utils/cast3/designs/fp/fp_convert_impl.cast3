@@ -18,7 +18,7 @@
  *   - No division or multiplication — only shifts, adds, masks.
  *)
 
-generic interface FPConvertImpl(
+interface FPConvertImpl(
   SrcMbits : nat, SrcEbits : nat,
   DstMbits : nat, DstEbits : nat
 );
@@ -28,7 +28,7 @@ generic interface FPConvertImpl(
   );
 end FPConvertImpl.
 
-generic module FPConvertImpl(
+module FPConvertImpl(
   SrcMbits : nat, SrcEbits : nat,
   DstMbits : nat, DstEbits : nat
 );

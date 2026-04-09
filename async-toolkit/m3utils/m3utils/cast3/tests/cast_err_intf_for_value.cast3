@@ -1,5 +1,5 @@
 (* ERROR: passing interface where value (nat) expected *)
-generic interface Sized(W : nat);
+interface Sized(W : nat);
   type T <: process (D : -bits[W]);
 end Sized.
 

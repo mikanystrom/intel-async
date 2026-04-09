@@ -2,14 +2,14 @@
 (* Exercises: generic with nat parameter, array, subcells, extends/replace *)
 (* Note: avoids CHP elab loops (known parser gap) — uses unrolled logic *)
 
-generic interface Serializer(W : nat);
+interface Serializer(W : nat);
   type T <: process (
     Par : -bits[W];
     Ser : +bits[W]
   );
 end Serializer.
 
-generic module Serializer(W : nat);
+module Serializer(W : nat);
   reveal T = process
     chp {
       *[ var d0 : bits[W]; var d1 : bits[W];
@@ -21,14 +21,14 @@ generic module Serializer(W : nat);
 begin
 end Serializer.
 
-generic interface Deserializer(W : nat);
+interface Deserializer(W : nat);
   type T <: process (
     Ser : -bits[W];
     Par : +bits[W]
   );
 end Deserializer.
 
-generic module Deserializer(W : nat);
+module Deserializer(W : nat);
   reveal T = process
     chp {
       *[ var d0 : bits[W]; var d1 : bits[W];

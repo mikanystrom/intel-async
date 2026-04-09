@@ -4,7 +4,7 @@ interface Types;
   const W = 32;
 end Types.
 
-generic interface ALU(D : interface);
+interface ALU(D : interface);
   type op = { alu_add, alu_sub, alu_xor, alu_and };
   type T <: process (A : -D.T; B : -D.T; Op : -op; R : +D.T);
 end ALU.

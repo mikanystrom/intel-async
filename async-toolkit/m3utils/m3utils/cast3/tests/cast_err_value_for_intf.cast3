@@ -1,5 +1,5 @@
 (* ERROR: passing value where interface expected *)
-generic interface Wrapper(I : interface);
+interface Wrapper(I : interface);
   type T <: process (D : -I.data);
 end Wrapper.
 

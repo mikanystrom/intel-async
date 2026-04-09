@@ -1,5 +1,5 @@
 (* ERROR: replace with incompatible port signature *)
-generic interface Stage(W : nat);
+interface Stage(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Stage.
 

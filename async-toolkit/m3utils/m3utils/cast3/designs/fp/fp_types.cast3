@@ -11,7 +11,7 @@
  *   Quad:    fp(112, 15) — binary128
  *)
 
-generic interface FPTypes(mbits : nat, ebits : nat);
+interface FPTypes(mbits : nat, ebits : nat);
 
   (* --- Derived constants per IEEE 754-2019 §3.3 --- *)
   const TOTBITS = 1 + ebits + mbits;    (* sign + exponent + mantissa *)
@@ -30,7 +30,7 @@ generic interface FPTypes(mbits : nat, ebits : nat);
   type fp_class = { zero, denormal, normal, infinity, nan };
 
   (* classify: determine the class of a floating-point number *)
-  function classify(x : -fp_struct) : fp_class
+  procedure classify(x : -fp_struct) : fp_class
     = ( [ x::exponent = 0 ->
             [ x::mantissa = 0 -> classify = zero
             : x::mantissa # 0 -> classify = denormal
@@ -55,14 +55,14 @@ generic interface FPTypes(mbits : nat, ebits : nat);
      For denormals:        value = (-1)^sign * 2^(1-bias) * (0.mantissa)
      For zero/inf/nan:     exponent and mantissa are as stored *)
 
-  function unpack_exp(x : -fp_struct) : int
+  procedure unpack_exp(x : -fp_struct) : int
     = ( [ x::exponent = 0 ->
             unpack_exp = 1 - BIAS    (* denormal: minimum exponent *)
         : x::exponent # 0 ->
             unpack_exp = ord(x::exponent) - BIAS
         ] );
 
-  function unpack_sig(x : -fp_struct) : nat
+  procedure unpack_sig(x : -fp_struct) : nat
     = ( [ x::exponent = 0 ->
             unpack_sig = ord(x::mantissa)   (* denormal: no implicit 1 *)
         : x::exponent # 0 ->

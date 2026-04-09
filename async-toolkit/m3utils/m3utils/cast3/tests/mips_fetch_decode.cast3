@@ -17,7 +17,7 @@ interface MIPSTypes;
   type word = bits[32];
 end MIPSTypes.
 
-generic interface Fetch(W : nat);
+interface Fetch(W : nat);
   import MIPSTypes;
   type T <: process (
     PC    : +MIPSTypes.word;
@@ -26,7 +26,7 @@ generic interface Fetch(W : nat);
   );
 end Fetch.
 
-generic module Fetch(W : nat);
+module Fetch(W : nat);
   import MIPSTypes;
   reveal T = process
     chp {
@@ -42,7 +42,7 @@ generic module Fetch(W : nat);
 begin
 end Fetch.
 
-generic interface Decode(W : nat);
+interface Decode(W : nat);
   import MIPSTypes;
   type T <: process (
     Instr  : -MIPSTypes.instr;
@@ -52,7 +52,7 @@ generic interface Decode(W : nat);
   );
 end Decode.
 
-generic module Decode(W : nat);
+module Decode(W : nat);
   import MIPSTypes;
   reveal T = process
     chp {

@@ -1,10 +1,10 @@
 (* ERROR: connect nat[8] output to bits[8] input in subcells *)
 (* nat and bits are different type families — not interchangeable *)
-generic interface Source(W : nat);
+interface Source(W : nat);
   type T <: process (R : +nat[W]);
 end Source.
 
-generic interface Sink(W : nat);
+interface Sink(W : nat);
   type T <: process (L : -bits[W]);
 end Sink.
 

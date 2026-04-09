@@ -3,11 +3,11 @@ interface WordData;
   type T = bits[32];
 end WordData.
 
-generic interface FIFO(Elem : interface);
+interface FIFO(Elem : interface);
   type T <: process (Enq : -Elem.T; Deq : +Elem.T);
 end FIFO.
 
-generic module FIFO(Depth : nat, Elem : interface);
+module FIFO(Depth : nat, Elem : interface);
   reveal T = process
     chp {
       var buf : array [0..Depth-1] of Elem.T;

@@ -1,9 +1,9 @@
 (* ERROR: replace with incompatible port types *)
-generic interface Narrow(W : nat);
+interface Narrow(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Narrow.
 
-generic interface Wide(W : nat);
+interface Wide(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]; Extra : +bool);
 end Wide.
 

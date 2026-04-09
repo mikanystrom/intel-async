@@ -1,7 +1,7 @@
-(* ERROR: assigning one branded type to a different branded type *)
+(* PASS (was ERROR with branding): assigning one type to a different type *)
 interface BrandedMix;
-  type raw_addr  = branded nat[32];
-  type virt_addr = branded nat[32];
+  type raw_addr  = nat[32];
+  type virt_addr = nat[32];
   type T <: process (R : -raw_addr; V : +virt_addr);
 end BrandedMix.
 

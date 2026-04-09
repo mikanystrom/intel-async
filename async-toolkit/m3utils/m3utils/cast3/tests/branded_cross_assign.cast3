@@ -1,7 +1,7 @@
-(* ERROR: cross-assignment between two distinct branded types *)
+(* PASS (was ERROR with branding): cross-assignment between two distinct types *)
 interface BrandedTypes;
-  type addr_a = branded nat[32];
-  type addr_b = branded nat[32];
+  type addr_a = nat[32];
+  type addr_b = nat[32];
   type T <: process (A : -addr_a; B : +addr_b);
 end BrandedTypes.
 
@@ -10,7 +10,7 @@ module BrandedTypes;
     chp {
       *[ var a : addr_a;
          A?a;
-         B!a       (* ERROR: addr_a # addr_b *)
+         B!a       (* PASS (was ERROR with branding): addr_a # addr_b *)
        ]
     }
   end;

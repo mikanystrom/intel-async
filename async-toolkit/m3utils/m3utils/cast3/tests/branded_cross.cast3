@@ -1,7 +1,7 @@
-(* ERROR: assigning between distinct branded types *)
+(* PASS (was ERROR with branding): assigning between distinct types *)
 interface BrandedCross;
-  type addr = branded bits[32];
-  type data = branded bits[32];
+  type addr = bits[32];
+  type data = bits[32];
   type T <: process (A : -addr; D : +data);
 end BrandedCross.
 

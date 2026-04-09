@@ -1,16 +1,16 @@
 (* PASS: basic extends with one replace — ports must match *)
-generic interface Cell(W : nat);
+interface Cell(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Cell.
 
-generic module Cell(W : nat);
+module Cell(W : nat);
   reveal T = process
     chp { *[ var x : bits[W]; L?x; R!(x + 1) ] }
   end;
 begin
 end Cell.
 
-generic module FastCell(W : nat) exports Cell;
+module FastCell(W : nat) exports Cell;
   reveal T = process
     chp { *[ var x : bits[W]; L?x; R!(x + 3) ] }
   end;

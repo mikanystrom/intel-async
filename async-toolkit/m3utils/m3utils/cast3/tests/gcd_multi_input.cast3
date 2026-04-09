@@ -2,7 +2,7 @@
 (* Exercises: generic parameterization, probe-guarded accept loop, *)
 (* record type for input pair, ghost counter, subcells composition *)
 
-generic interface GCDUnit(W : nat);
+interface GCDUnit(W : nat);
   type pair = record ( a : nat[W]; b : nat[W] );
   type T <: process (
     In     : -pair;
@@ -10,7 +10,7 @@ generic interface GCDUnit(W : nat);
   );
 end GCDUnit.
 
-generic module GCDUnit(W : nat);
+module GCDUnit(W : nat);
   reveal T = process
     chp {
       *[ var p : pair;
@@ -31,7 +31,7 @@ begin
 end GCDUnit.
 
 (* Two-lane GCD: accepts from whichever input is ready first *)
-generic interface DualGCD(W : nat);
+interface DualGCD(W : nat);
   type pair = record ( a : nat[W]; b : nat[W] );
   type T <: process (
     In0    : -pair;
@@ -40,7 +40,7 @@ generic interface DualGCD(W : nat);
   );
 end DualGCD.
 
-generic module DualGCD(W : nat);
+module DualGCD(W : nat);
   import GCDUnit;
   reveal T = process
     subcells {

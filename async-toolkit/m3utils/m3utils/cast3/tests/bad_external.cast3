@@ -1,5 +1,5 @@
-(* ERROR: call to unknown external function *)
+(* ERROR: call to unknown external procedure *)
 interface BadExternal;
-  external function hash_init() : bits[256];
+  external procedure hash_init() : bits[256];
   const H0 = hash_init();
 end BadExternal.

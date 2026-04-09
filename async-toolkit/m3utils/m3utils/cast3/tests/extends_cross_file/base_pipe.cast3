@@ -2,11 +2,11 @@
  * This file defines the base module that ext_pipe.cast3 extends.
  *)
 
-generic interface Cell(W : nat);
+interface Cell(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Cell.
 
-generic module Cell(W : nat);
+module Cell(W : nat);
   reveal T = process
     chp { *[ var x : bits[W]; L?x; R!(x + 1) ] }
   end;

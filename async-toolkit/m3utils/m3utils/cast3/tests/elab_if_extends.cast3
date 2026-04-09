@@ -1,6 +1,6 @@
 (* Regression: elab_if inside extends block *)
 (* Bug: parser review finding #2 — elab_if missing from extends_body *)
-generic interface Cell(W : nat);
+interface Cell(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Cell.
 

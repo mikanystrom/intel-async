@@ -1,5 +1,5 @@
 (* Extends with multiple replace statements *)
-generic interface Cell(W : nat);
+interface Cell(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Cell.
 

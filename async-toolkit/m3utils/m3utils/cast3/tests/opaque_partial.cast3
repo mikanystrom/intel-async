@@ -12,7 +12,7 @@ interface AddrSpec;
 end AddrSpec.
 
 module Addr;
-  reveal T = branded nat[0..2**48 - 1];
+  reveal T = nat[0..2**48 - 1];
 begin
 end Addr.
 

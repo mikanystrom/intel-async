@@ -1,9 +1,9 @@
 (* Elaboration-time loop <i:N:...> in subcells — parameterized ring *)
-generic interface Node(W : nat);
+interface Node(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Node.
 
-generic module Node(W : nat);
+module Node(W : nat);
   reveal T = process
     chp { *[ var x : bits[W]; L?x; R!(x + 1) ] }
   end;

@@ -1,9 +1,9 @@
 (* Generic interface and module with value parameters *)
-generic interface Stage(W : nat, K : nat);
+interface Stage(W : nat, K : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Stage.
 
-generic module Stage(W : nat, K : nat);
+module Stage(W : nat, K : nat);
   reveal T = process
     chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
   end;

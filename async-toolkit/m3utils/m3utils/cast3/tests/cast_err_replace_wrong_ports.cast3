@@ -1,9 +1,9 @@
 (* ERROR: replacement has incompatible ports in extends *)
-generic interface Cell(W : nat);
+interface Cell(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Cell.
 
-generic interface Wide(W : nat);
+interface Wide(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]; Extra : +bool);
 end Wide.
 

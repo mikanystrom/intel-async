@@ -1,16 +1,16 @@
 (* Module extends with replace — swap a subcell implementation *)
-generic interface Stage(W : nat);
+interface Stage(W : nat);
   type T <: process (L : -bits[W]; R : +bits[W]);
 end Stage.
 
-generic module Stage(W : nat);
+module Stage(W : nat);
   reveal T = process
     chp { *[ var x : bits[W]; L?x; R!(x + 1) ] }
   end;
 begin
 end Stage.
 
-generic module FastStage(W : nat) exports Stage;
+module FastStage(W : nat) exports Stage;
   reveal T = process
     chp { *[ var x : bits[W]; L?x; R!(x + 3) ] }
   end;
