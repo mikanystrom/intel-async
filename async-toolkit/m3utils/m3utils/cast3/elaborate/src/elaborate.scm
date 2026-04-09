@@ -1318,6 +1318,20 @@
               (env-bind! type-env var-name var-type)
               ;; Check range for nat-type with literal init
               (check-range-init! var-name var-type init-val mod-name)))
+           ;; assign: check LHS type vs RHS type (bits/nat, enum cross-assign)
+           ((assign)
+            (let* ((lhs-expr (cadr stmt))
+                   (rhs-expr (caddr stmt))
+                   (lhs-name (expr->simple-name lhs-expr))
+                   (rhs-name (expr->simple-name rhs-expr)))
+              (if (and lhs-name rhs-name)
+                  (let ((lhs-type (env-lookup type-env lhs-name))
+                        (rhs-type (env-lookup type-env rhs-name)))
+                    (if (and lhs-type rhs-type)
+                        (let ((lt (resolve-type-fully lhs-type type-env))
+                              (rt (resolve-type-fully rhs-type type-env)))
+                          (check-assign-type! lhs-name lt
+                                              rhs-name rt mod-name)))))))
            ;; send: check channel type vs value type
            ((send)
             (let* ((chan-expr (cadr stmt))
@@ -1339,12 +1353,16 @@
            ((seq) (type-check-chp! (cdr stmt) type-env mod-name))
            ;; loop: recurse
            ((loop) (type-check-chp! (cdr stmt) type-env mod-name))
-           ;; sel: recurse into guard bodies
+           ;; sel: recurse into guard bodies AND check guard expressions
            ((sel)
             (for-each
              (lambda (g)
                (if (and (pair? g) (eq? (car g) 'guard))
-                   (type-check-chp! (cddr g) type-env mod-name)))
+                   (begin
+                     ;; Check the guard expression for type errors
+                     (check-guard-expr! (cadr g) type-env mod-name)
+                     ;; Recurse into guard body
+                     (type-check-chp! (cddr g) type-env mod-name))))
              (cdr stmt)))
            (else #f))))
    stmts))
@@ -1419,7 +1437,97 @@
                  (number->string lo) ".." (number->string hi)
                  "] for type " (type->string var-type) ".")))))))
 
+;; Check assignment type compatibility (bits/nat cross-family, enum cross-type)
+(define (check-assign-type! lhs-name lhs-type rhs-name rhs-type mod-name)
+  (if (not (and (pair? lhs-type) (pair? rhs-type)))
+      #f
+      (let ((lt lhs-type) (rt rhs-type))
+        (cond
+         ;; Branded types: must be identical object
+         ((or (branded-type? lt) (branded-type? rt)
+              (and (pair? lt) (eq? (car lt) 'type-branded))
+              (and (pair? rt) (eq? (car rt) 'type-branded)))
+          (if (not (eq? lt rt))
+              (elab-error (string-append
+               "Type error: cannot assign value of type '" rhs-name
+               "' to variable '" lhs-name
+               "'. Types are distinct branded types."))))
+         ;; bits/nat cross-family: bits is ring arithmetic, nat is bounded
+         ((and (bits-type? rt) (or (nat-type? lt) (nat-unbounded? lt)))
+          (elab-error (string-append
+           "Type error: cannot assign value of type "
+           (type->string rt) " to variable '" lhs-name
+           "' of type " (type->string lt)
+           ". The bits and nat type families are not interchangeable.")))
+         ((and (or (nat-type? rt) (nat-unbounded? rt)) (bits-type? lt))
+          (elab-error (string-append
+           "Type error: cannot assign value of type "
+           (type->string rt) " to variable '" lhs-name
+           "' of type " (type->string lt)
+           ". The bits and nat type families are not interchangeable.")))
+         ;; Enum cross-type: distinct enum types with shared member names
+         ((and (enum-type? lt) (enum-type? rt))
+          (if (not (type-equal? lt rt))
+              (elab-error (string-append
+               "Type error: cannot assign value of type '"
+               rhs-name "' to variable '" lhs-name
+               "'. Distinct enumeration types are not interchangeable"
+               " even when they share member names."))))
+         ;; General subtype check
+         ((and (concrete-type? lt) (concrete-type? rt))
+          (if (not (subtype? rt lt))
+              (elab-error (string-append
+               "Type error: value type "
+               (type->string rt)
+               " is not assignable to variable '" lhs-name
+               "' of type " (type->string lt)
+               " in module " mod-name))))))))
+
+;; Check guard expression for type errors (enum/type mismatches in comparisons)
+(define (check-guard-expr! expr type-env mod-name)
+  (if (not (pair? expr)) #f
+      (let ((tag (car expr)))
+        (case tag
+          ;; eq/neq: check both sides have compatible types
+          ((eq neq lt gt le ge)
+           (let* ((lhs (cadr expr))
+                  (rhs (caddr expr))
+                  (lhs-name (expr->simple-name lhs))
+                  (rhs-name (expr->simple-name rhs)))
+             (if (and lhs-name rhs-name)
+                 (let ((lt-type (resolve-type-fully
+                                 (or (env-lookup type-env lhs-name) '()) type-env))
+                       (rt-type (resolve-type-fully
+                                 (or (env-lookup type-env rhs-name) '()) type-env)))
+                   (if (and (pair? lt-type) (pair? rt-type))
+                       (cond
+                        ;; Enum cross-type comparison
+                        ((and (enum-type? lt-type) (enum-type? rt-type))
+                         (if (not (type-equal? lt-type rt-type))
+                             (elab-error (string-append
+                              "Type error: cannot compare value of type '"
+                              lhs-name "' with value of type '"
+                              rhs-name "'. Distinct enumeration types are not"
+                              " interchangeable even when they share member names."))))
+                        ;; bits/nat cross-family comparison
+                        ((or (and (bits-type? lt-type)
+                                  (or (nat-type? rt-type) (nat-unbounded? rt-type)))
+                             (and (or (nat-type? lt-type) (nat-unbounded? lt-type))
+                                  (bits-type? rt-type)))
+                         (elab-error (string-append
+                          "Type error: cannot compare " (type->string lt-type)
+                          " with " (type->string rt-type)
+                          " in guard. The bits and nat type families are not"
+                          " interchangeable.")))
+                        (else #f)))))))
+          ;; Boolean connectives: recurse
+          ((and or) (check-guard-expr! (cadr expr) type-env mod-name)
+                    (check-guard-expr! (caddr expr) type-env mod-name))
+          ((not)    (check-guard-expr! (cadr expr) type-env mod-name))
+          (else #f)))))
+
 ;; Type-check subcells: verify channel types match at connection points
+;; AND check direction compatibility (no two outputs on same channel)
 (define (type-check-subcells! items type-env mod-name global-env)
   ;; First pass: register channel types
   (for-each
@@ -1432,41 +1540,86 @@
                (env-bind! type-env chan-name (cadr chan-type))
                (env-bind! type-env chan-name chan-type)))))
    items)
+
   ;; Second pass: check instance port bindings against channel types
-  (for-each
-   (lambda (item)
-     (if (and (pair? item) (eq? (car item) 'instance))
-         (let* ((inst-name (cadr item))
-                (proc-type (caddr item))
-                (bindings-clause (car (cddddr item)))
-                (bindings (cdr bindings-clause))
-                (ports (if (process-type? proc-type)
-                           (process-ports proc-type) '())))
-           ;; Match each binding to its port
-           (let check-loop ((ps ports) (bs bindings))
-             (if (and (pair? ps) (pair? bs))
-                 (let* ((port (car ps))
-                        (binding (car bs))
-                        (bind-name (expr->simple-name binding)))
-                   (if (and bind-name
-                            (and (pair? port) (eq? (car port) 'port)))
-                       (let ((chan-type (env-lookup type-env bind-name))
-                             (pt (resolve-type-fully (port-type port) type-env)))
-                         (if (and chan-type (pair? chan-type)
-                                  (pair? pt)
-                                  (concrete-type? chan-type)
-                                  (concrete-type? pt)
-                                  (not (type-equal? chan-type pt))
-                                  (not (subtype? chan-type pt))
-                                  (not (subtype? pt chan-type)))
-                             (elab-error (string-append
-                              "Type error: channel '" bind-name "' carries "
-                              (type->string chan-type)
-                              " but port '" (port-name port)
-                              "' of instance '" inst-name
-                              "' expects " (type->string pt) ".")))))
-                   (check-loop (cdr ps) (cdr bs))))))))
-   items))
+  ;; AND track direction usage per channel
+  ;; chan-dirs: ((chan-name . ((dir inst-name proc-desc) ...)) ...)
+  (let ((chan-dirs '()))
+
+    (for-each
+     (lambda (item)
+       (if (and (pair? item) (eq? (car item) 'instance))
+           (let* ((inst-name (cadr item))
+                  (proc-type (caddr item))
+                  (bindings-clause (car (cddddr item)))
+                  (bindings (cdr bindings-clause))
+                  (ports (if (process-type? proc-type)
+                             (process-ports proc-type) '()))
+                  (proc-desc (type->string proc-type)))
+             ;; Match each binding to its port
+             (let check-loop ((ps ports) (bs bindings))
+               (if (and (pair? ps) (pair? bs))
+                   (let* ((port (car ps))
+                          (binding (car bs))
+                          (bind-name (expr->simple-name binding)))
+                     (if (and bind-name
+                              (and (pair? port) (eq? (car port) 'port)))
+                         (let ((chan-type (env-lookup type-env bind-name))
+                               (pt (resolve-type-fully (port-type port) type-env))
+                               (dir (port-dir port)))
+                           ;; Type check
+                           (if (and chan-type (pair? chan-type)
+                                    (pair? pt)
+                                    (concrete-type? chan-type)
+                                    (concrete-type? pt)
+                                    (not (type-equal? chan-type pt))
+                                    (not (subtype? chan-type pt))
+                                    (not (subtype? pt chan-type)))
+                               (elab-error (string-append
+                                "Type error: channel '" bind-name "' carries "
+                                (type->string chan-type)
+                                " but port '" (port-name port)
+                                "' of instance '" inst-name
+                                "' expects " (type->string pt) ".")))
+                           ;; Track direction
+                           (let ((existing (assoc bind-name chan-dirs)))
+                             (if existing
+                                 (set-cdr! existing
+                                           (cons (list dir inst-name proc-desc)
+                                                 (cdr existing)))
+                                 (set! chan-dirs
+                                       (cons (cons bind-name
+                                                   (list (list dir inst-name proc-desc)))
+                                             chan-dirs))))))
+                     (check-loop (cdr ps) (cdr bs))))))))
+     items)
+
+    ;; Third pass: check direction conflicts
+    (for-each
+     (lambda (entry)
+       (let* ((chan-name (car entry))
+              (usages (cdr entry))
+              (outputs (filter (lambda (u) (eq? (car u) '+)) usages))
+              (inputs  (filter (lambda (u) (eq? (car u) '-)) usages)))
+         ;; More than one output on the same channel
+         (if (> (length outputs) 1)
+             (elab-error (string-append
+              "Direction error: channel '" chan-name
+              "' is connected to output port of '" (cadr (car outputs))
+              "' (" (caddr (car outputs)) ")"
+              " and output port of '" (cadr (cadr outputs))
+              "' (" (caddr (cadr outputs)) ")"
+              ". A channel must have exactly one sender and one receiver.")))
+         ;; More than one input on the same channel
+         (if (> (length inputs) 1)
+             (elab-error (string-append
+              "Direction error: channel '" chan-name
+              "' is connected to input port of '" (cadr (car inputs))
+              "' (" (caddr (car inputs)) ")"
+              " and input port of '" (cadr (cadr inputs))
+              "' (" (caddr (cadr inputs)) ")"
+              ". A channel must have exactly one sender and one receiver.")))))
+     chan-dirs)))
 
 ;; Extract a simple name from an expression (ident only)
 (define (expr->simple-name expr)
@@ -1937,16 +2090,31 @@
                                        "'. The replacement adds port '" pname
                                        "' which does not exist in the original wiring."))))))
                           new-ports))
-                       ;; Check for port type mismatches
+                       ;; Check for port type and direction mismatches
                        (for-each
                         (lambda (op)
                           (if (and (pair? op) (eq? (car op) 'port))
                               (let* ((pname (port-name op))
                                      (orig-pt (resolve-type (port-type op) global-env))
+                                     (orig-dir (port-dir op))
                                      (matching (find-port-by-name pname new-ports)))
                                 (if matching
                                     (let ((new-pt (resolve-type (port-type matching)
-                                                                global-env)))
+                                                                global-env))
+                                          (new-dir (port-dir matching)))
+                                      ;; Direction check
+                                      (if (not (eq? orig-dir new-dir))
+                                          (elab-error (string-append
+                                           "Type error: replacement type '"
+                                           (format-type-ref new-type-expr)
+                                           "' has incompatible port direction for '"
+                                           pname "' in instance '" inst-name
+                                           "'. Original is "
+                                           (if (eq? orig-dir '-) "input (-)" "output (+)")
+                                           " but replacement is "
+                                           (if (eq? new-dir '-) "input (-)" "output (+)")
+                                           ".")))
+                                      ;; Type check
                                       (if (and (concrete-type? orig-pt)
                                                (concrete-type? new-pt)
                                                (not (type-equal? orig-pt new-pt)))
@@ -1959,7 +2127,26 @@
                                            (type->string orig-pt)
                                            " but replacement has "
                                            (type->string new-pt) "."))))))))
-                        orig-ports))))))
+                        orig-ports)
+                       ;; Check for missing ports in replacement
+                       ;; Only when replacement has resolved ports (non-empty)
+                       (if (pair? new-ports)
+                           (let ((new-names (map (lambda (p)
+                                                   (if (and (pair? p) (eq? (car p) 'port))
+                                                       (port-name p) ""))
+                                                 new-ports)))
+                             (for-each
+                              (lambda (op)
+                                (if (and (pair? op) (eq? (car op) 'port))
+                                    (let ((pname (port-name op)))
+                                      (if (not (member pname new-names))
+                                          (elab-error (string-append
+                                           "Type error: replacement type '"
+                                           (format-type-ref new-type-expr)
+                                           "' is missing port '" pname
+                                           "' required by original instance '"
+                                           inst-name "'."))))))
+                              orig-ports))))))))
          (cdddr extends-decl)))))
 
 ;; Find a top-level declaration by tag and name in file-sexp
