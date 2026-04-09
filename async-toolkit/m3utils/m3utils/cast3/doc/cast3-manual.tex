@@ -281,7 +281,7 @@ must handle values exceeding $2^{64}$.
 \subsection{String Literals}
 
 Double-quoted: \texttt{"hello"}.  Used only in \keyword{print}
-statements.  No escape sequences.
+statements.  Standard C escapes: \\n, \\t, \\\\, \\", \\0, \\xNN.
 
 \section{Operators and Punctuation}
 
@@ -342,8 +342,8 @@ nat[W]          (* sugar for nat[0..2**W - 1] *)
 Assignment to a \keyword{nat} variable checks the value against
 the range.  Out-of-range assignment is a checked runtime error.
 
-Unbounded \keyword{nat} (no brackets) is available only as a
-ghost variable type or procedure parameter type.
+Unbounded \keyword{nat} (no brackets) is available everywhere:
+local variables, procedure parameters, ghost variables, constants.
 
 \subsection{Checked Integers: \keyword{int[lo..hi]}}
 
@@ -363,9 +363,15 @@ bits[W]         (* W-bit unsigned, wraps on overflow *)
 Assignment to a \keyword{bits} variable truncates the value to
 $W$ bits (modular reduction mod~$2^W$).  No runtime error.
 
-\keyword{bits[W]} and \keyword{nat[W]} have the same range
-$[0, 2^W-1)$ but different overflow behavior.  They are not
-subtypes of each other; mixing them is a type error.
+\keyword{bits[W]} and \keyword{nat[W]} have the same value set
+and are mutual subtypes.  The difference is a \emph{storage
+annotation}: nat checks on assignment; bits truncates.  $W$ may
+be any non-negative integer.  Unqualified \keyword{bits} without
+brackets is an error; the width is required.
+
+
+
+
 
 \subsection{Truncating Signed Ring: \keyword{sbits[W]}}
 
@@ -444,6 +450,7 @@ type s_cust = represents state as {
 \end{lstlisting}
 
 Maps an abstract enumeration to a concrete bit encoding.
+A missing or non-injective mapping is a static error.
 Conversion: \op{rep(e, T)} (abstract to representation),
 \op{abstract(r)} (representation to abstract),
 \op{decode(bits, T)} (raw bits to abstract).
@@ -454,9 +461,10 @@ Conversion: \op{rep(e, T)} (abstract to representation),
 type irq_set = set of irq;
 \end{lstlisting}
 
-A subset of an enumeration.  Operations: \op{+}~(union),
+A subset of an enumeration (cf.\ M3 Reference \S2.2.4).  Operations: \op{+}~(union),
 \op{*}~(intersection), \op{=} and \op{\#} (comparison),
 \texttt{\{\}}~(empty set).
+All array, record, and set type combinations are legal.
 
 \section{Array Types}
 
@@ -642,10 +650,27 @@ Syntax & Kind & Example \\
 \texttt{N : int} & Integer & Signed constant \\
 \texttt{B : bool} & Boolean & Feature flag \\
 \texttt{E : interface} & Interface & Element type \\
-\texttt{F : procedure(...) : T} & Procedure & Transform function \\
+\texttt{F : procedure(...) : T} & Procedure & Transform procedure \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\subsection{Value Parameters as Syntactic Sugar}
+
+A value parameter like \texttt{W : nat} is syntactic sugar for
+an anonymous interface containing a single constant:
+
+\begin{lstlisting}
+interface Stage(W : nat);
+(* desugars to: *)
+interface _Stage_W; const W : nat; end _Stage_W.
+interface Stage(_W : interface);
+  import _W as _;
+  (* W is now visible as a constant *)
+\end{lstlisting}
+
+This equivalence means value parameters have the same power as
+interface parameters, with more convenient syntax.
 
 \section{Instantiation}
 
@@ -776,29 +801,31 @@ Note: body uses \keyword{begin}..\keyword{end}, not braces.
 \subsection{Parameter Directions}
 
 \begin{itemize}
-\item \op{-} (input): passed by value.  Callee may not modify.
+\item \op{-} (input): passed by value.  Callee gets a local copy and CAN modify it.
 \item \op{+} (output): passed by reference.  Callee must assign.
   Exact type match required.
+\item \op{+-} (VAR / in-out): passed by reference.  Read and write.
 \end{itemize}
 
 \subsection{Return Value}
 
-Assign to the procedure's own name (Pascal/M3 convention):
-\texttt{min := a}.  No early return; procedure runs to completion.
-Void procedures omit the return type annotation.
+Assign to the procedure's own name (Pascal convention):
+\texttt{min := a}.  No early return; procedure always runs
+to completion.  Void procedures omit the return type.
 
 \section{Tasks}
 
 A \keyword{task} can access ports (send, receive, probe) and
 cannot recurse.  Tasks are not evaluable at elaboration time.
-Task signatures in interfaces are legal but cannot perform
-channel operations (ports not in scope).  Declarations are
-visible throughout their scope (M3 rule), so mutual recursion
-works without forward declarations.
+Within a \keyword{chp} block, tasks see the enclosing process's
+port list by lexical scoping---no need to pass ports as parameters.
+Declarations are visible throughout their scope, so mutual
+recursion requires no special syntax.
 
 \begin{lstlisting}
-task drain(L : -nat[8]; count : +nat) =
+task drain(count : +nat) =
 begin
+  (* L is visible from enclosing process *)
   count := 0;
   *[ #L -> var x : nat[8]; L?x; count := count + 1 ]
 end;
@@ -855,39 +882,45 @@ A process body may contain at most one of each block type: at most one \\keyword
 \begin{lstlisting}
 subcells {
   var mid : channel(bits[8]);
-  var s0 : Stage.T(8)(L, mid);
-  var s1 : Stage.T(8)(mid, R);
+  var s0 := new Stage(8).T(L, mid);
+  var s1 := new Stage(8).T(mid, R);
 }
 \end{lstlisting}
 
 \subsection{Channel Declarations}
 
+Channels are point-to-point connections between instances:
+
 \begin{lstlisting}
-var c : channel(T);
+var mid : channel(bits[8]);   (* 8-bit data channel *)
+var bus : channel(packet);    (* structured data channel *)
 \end{lstlisting}
 
 \subsection{Instance Declarations}
 
+Instances are created with \keyword{new}.  Parameters belong to
+the interface, not the type---syntax is
+\texttt{Interface(params).T}:
+
 \begin{lstlisting}
-var inst : Module.T(generic_args)(port_bindings);
+var s := new Stage(8).T(L, mid);
+var p := new Node(W).T(c[0], c[1]);
 \end{lstlisting}
 
-Generic arguments in the first parentheses; port bindings in
-the second, matching the order declared in the interface.
 Named port bindings are also supported.
 
 \subsection{Elaboration-Time Loops in Subcells}
 
 \begin{lstlisting}
 <i : N :
-  var p[i] : Node.T(W)(c[i], c[(i + 1) % N]);
+  var p[i] := new Node(W).T(c[i], c[(i + 1) % N]);
 >
 \end{lstlisting}
 
 \subsection{Elaboration-Time Conditionals in Subcells}
 
 \begin{lstlisting}
-[ N = 1 -> var buf : Buffer.T(W)(L, R) ]
+[ N = 1 -> var buf := new Buffer(W).T(L, R) ]
 \end{lstlisting}
 
 \section{PRS Blocks}
@@ -1008,9 +1041,16 @@ must complete before the parallel group completes.
 [ g1 -> S1 : g2 -> S2 : g3 -> S3 ]
 \end{lstlisting}
 
-Dijkstra's guarded-command selection.  If multiple guards are true,
+Dijkstra's guarded-command selection (cf.\ \emph{A Discipline of
+Programming}, Ch.\,9; FCSP \S3.2).  If multiple guards are true,
 one is chosen nondeterministically.  If none true, waits.
-This is the default form used in specifications.
+
+An \keyword{else} guard matches when no other guard is true
+(FCSP \S3.2.3):
+
+\begin{lstlisting}
+[ x > 0 -> R!x : else -> R!0 ]
+\end{lstlisting}
 
 \section{Selection (Deterministic)}
 \label{sec:det-sel}
@@ -1019,8 +1059,33 @@ This is the default form used in specifications.
 [ g1 -> S1 [] g2 -> S2 [] g3 -> S3 ]
 \end{lstlisting}
 
-Deterministic selection (\op{[]} separator, Martin/FCSP).  Guards
+Deterministic selection (\op{[]} separator; FCSP \S3.2.2).  Guards
 must be mutually exclusive; overlap is undefined behavior.
+
+\section{Simple Conditional (Non-blocking)}
+
+From FCSP (\S3.2.4): if $G$ is true, execute $S$; if false,
+skip immediately (non-blocking):
+
+\begin{lstlisting}
+#[ G -> S ]
+\end{lstlisting}
+
+Equivalent to \texttt{[ G -> S : else -> skip ]} but more concise.
+
+\section{Nondeterministic Value (\texttt{\_})}
+
+The underscore \op{\_} denotes a nondeterministic choice from
+the type's value range.  Usable anywhere an expression is expected:
+
+\begin{lstlisting}
+var x : nat[0..7] := _;    (* arbitrary initial value *)
+R!_;                        (* send arbitrary value *)
+\end{lstlisting}
+
+The interpreter reports an error if \op{\_} is used with an
+unbounded type.  The proof system treats \op{\_} as universal
+quantification over the type's domain.
 
 \section{Repetition}
 
@@ -1040,7 +1105,8 @@ is a selection, the loop terminates when no guard is true:
  ]
 \end{lstlisting}
 
-CHP loops are runtime constructs, not elaboration-time.
+The repetition is the FCSP \emph{do-od} construct (\S3.3).
+It is a runtime construct, not elaboration-time.
 
 \section{Assert}
 
@@ -1056,7 +1122,8 @@ Runtime check.  Parentheses required.  Failed assertion is a checked error.
 print(x)
 \end{lstlisting}
 
-Debug output.  No effect on behavior; ignored by synthesizer.
+Outputs the value to the simulation trace.  No effect on
+datapath behavior; synthesizer may omit.
 
 \section{Counted Loops}
 
@@ -1117,6 +1184,10 @@ Prec & Operators & Description \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+Expression syntax follows C conventions (cf.\ K\&R \S A7) with
+FCSP extensions for channel operations (\op{!}, \op{?}, \op{\#}).
+The entire set of FCSP operators is supported (FCSP \S3.4).
 
 All binary operators at the same level are left-associative,
 except \op{**} (right-associative).
@@ -1194,8 +1265,11 @@ ghost state.  Ghost state may freely read real variables.
 
 \section{Contracts: Formal Expressions}
 
-Contracts are formal boolean expressions over ghost variables,
-not strings.  They are tracked in CDB-3 and formalized in Lean.
+Contracts may be formal boolean expressions over ghost variables,
+or free-form string annotations for properties not yet formalized.
+Both forms are tracked in CDB-3.  Formal expressions can be
+automatically checked; strings serve as documentation until
+formalized in Lean.
 
 \begin{lstlisting}
 interface Counter(W : nat);
@@ -1210,7 +1284,9 @@ end Counter.
 \begin{itemize}
 \item \keyword{assume}: precondition the environment must satisfy.
 \item \keyword{guarantee}: postcondition the process ensures.
-\item \keyword{invariant}: property holding throughout execution.
+\item \keyword{invariant}: a predicate preserved by every state
+  transition---true before and after each iteration of the main
+  loop (Dijkstra, \emph{A Discipline of Programming}, Ch.\,8).
 \end{itemize}
 
 
@@ -1275,7 +1351,7 @@ nat[0..255]   <: nat[0..99]      (* NOT *)
 
 Narrower range is subtype of wider range.
 
-\section{The bits/nat Barrier}
+\section{bits/nat Relationship}
 
 \keyword{bits[W]} and \keyword{nat[W]} share the same value set
 and are mutual subtypes.  The check/truncate distinction is a
@@ -1386,9 +1462,10 @@ sbits     set       skip      subcells  succ
 task      true      type      val       var
 \end{lstlisting}
 
-Note: \keyword{generic}, \keyword{function}, \keyword{mod},
-\keyword{div}, \keyword{branded} are \emph{not} reserved in
-this revision.
+Note: \keyword{generic}, \keyword{mod}, \keyword{div},
+\keyword{branded} are \emph{not} reserved in this revision.
+The keyword \keyword{function} has been replaced by
+\keyword{procedure}.
 
 
 %======================================================================
@@ -1527,6 +1604,7 @@ non-terminals in \nonterminal{italic}.
 \alt `\{' <enum\_list> `\}'
 \alt `set' `of' <type\_expr>
 \alt `array' `[' <expr> `..' <expr> `]' `of' <type\_expr>
+\alt `array' `of' <type\_expr>
 \alt `channel' `(' <type\_expr> `)'
 \alt `represents' <type\_expr> `as' <encoding>
 \alt <ident>
@@ -1540,7 +1618,7 @@ non-terminals in \nonterminal{italic}.
 
 <formal> ::= <ident\_list> `:' <direction> <type\_expr>
 
-<direction> ::= `-' | `+' | $\epsilon$
+<direction> ::= `-' | `+' | `+-' | $\epsilon$
 \end{grammar}
 
 \section{CHP Statements}
@@ -1570,8 +1648,10 @@ non-terminals in \nonterminal{italic}.
 
 <selection> ::= `[' <guard> \{ `:' <guard> \} `]'
 \alt `[' <guard> \{ `[]' <guard> \} `]'
+\alt `\#[' <guard> `]'
 
 <guard> ::= <expr> `->' <chp\_stmt\_seq>
+\alt `else' `->' <chp\_stmt\_seq>
 
 <repetition> ::= `*' `[' <chp\_body> `]'
 
@@ -1615,7 +1695,7 @@ non-terminals in \nonterminal{italic}.
 \alt `\{' <expr> `:' <expr> `\}'
 
 <primary\_expr> ::= <integer\_lit> | <hex\_lit>
-\alt `true' | `false'
+\alt `true' | `false' | `\_'
 \alt <string\_lit>
 \alt <ident>
 \alt <ident> `(' <expr\_list> `)'
@@ -1661,6 +1741,52 @@ non-terminals in \nonterminal{italic}.
 \end{grammar}
 
 When a single expression $N$ is given, the range is $0..N-1$.
+
+
+%======================================================================
+\chapter{Packable Types}
+\label{ch:packable}
+%======================================================================
+
+A type is \emph{packable} if it has a fixed bit-width representation
+suitable for channel transport and register storage.  Packable types:
+\keyword{nat[lo..hi]}, \keyword{int[lo..hi]}, \keyword{bits[W]},
+\keyword{sbits[W]}, \keyword{bool}, enumerations, records (all
+fields packable), fixed-size arrays (element packable).
+
+Non-packable types: unbounded \keyword{nat}, unbounded \keyword{int},
+open arrays.  These may appear as procedure parameters and ghost
+variables but not as port types or register contents.
+
+%======================================================================
+\chapter*{References}
+\addcontentsline{toc}{chapter}{References}
+%======================================================================
+
+\begin{enumerate}[label={[\arabic*]}]
+\item E.\,W.\ Dijkstra, \emph{A Discipline of Programming},
+  Prentice-Hall, 1976.
+
+\item C.\,A.\,R.\ Hoare, \emph{Communicating Sequential Processes},
+  Prentice-Hall, 1985.
+
+\item A.\,J.\ Martin, ``Programming in VLSI: From Communicating
+  Processes to Delay-Insensitive Circuits,'' Caltech CS-TR-89-1, 1989.
+
+\item G.\,Nelson (ed.), \emph{Systems Programming with Modula-3},
+  Prentice-Hall, 1991.  (M3 language definition.)
+
+\item SRC Research Report~52, \emph{Modula-3 Reference Manual}, 1989.
+
+\item A.\,W.\ Roscoe, \emph{The Theory and Practice of Concurrency},
+  Prentice-Hall, 1998.
+
+\item B.\,W.\ Kernighan and D.\,M.\ Ritchie, \emph{The C Programming
+  Language}, Prentice-Hall, 1978.  (Expression syntax conventions.)
+
+\item M.\,Nystr\"om, \emph{Fulcrum CSP Language Reference} (FCSP),
+  internal document (\texttt{csp/doc/csp/csp.tex}).
+\end{enumerate}
 
 
 \end{document}
