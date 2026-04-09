@@ -68,9 +68,28 @@
 
 (define (env-empty) '())
 
+;; Ref-cell: a wrapper that points to a caller's env pair.
+;; Reading dereferences; writing mutates the original pair.
+(define (make-ref-cell caller-pair)
+  (list 'ref-cell caller-pair))
+
+(define (ref-cell? v)
+  (and (pair? v) (eq? (car v) 'ref-cell)))
+
+(define (ref-cell-read rc)
+  (cdr (cadr rc)))  ; read the cdr of the caller's (name . val) pair
+
+(define (ref-cell-write! rc val)
+  (set-cdr! (cadr rc) val))  ; mutate the caller's pair
+
 (define (env-lookup env name)
   (let ((pair (assoc name env)))
-    (if pair (cdr pair)
+    (if pair
+        (let ((v (cdr pair)))
+          ;; Dereference ref-cells transparently
+          (if (ref-cell? v)
+              (ref-cell-read v)
+              v))
         (error (string-append "Undefined variable: " name)))))
 
 (define (env-set env name val)
@@ -78,10 +97,14 @@
   (cons (cons name val) env))
 
 (define (env-update! env name val)
-  ;; Mutate existing binding in-place
+  ;; Mutate existing binding in-place.
+  ;; If the binding is a ref-cell, write through to the caller.
   (let ((pair (assoc name env)))
     (if pair
-        (set-cdr! pair val)
+        (let ((v (cdr pair)))
+          (if (ref-cell? v)
+              (ref-cell-write! v val)  ; write-through to caller
+              (set-cdr! pair val)))
         (error (string-append "Undefined variable for update: " name)))))
 
 ;; Simple random number generator (mscheme may not have random)
@@ -307,32 +330,77 @@
           (error "Cannot simulate nondeterministic choice on unbounded type")))))
 
     ;; Procedure/task call: (call "name" arg1 arg2 ...)
-    ;; Look up in procedure table, bind params, execute body.
+    ;; Parameter modes (M3/FCSP semantics):
+    ;;   - (input):  pass by VALUE — callee gets a copy
+    ;;   + (output): pass by REFERENCE — callee writes, caller sees result
+    ;;   +- (VAR):   pass by REFERENCE — callee reads AND writes caller's var
+    ;;
+    ;; Implementation: for +/+- params, the callee's env entry is a
+    ;; ref-cell pointing to the caller's env pair.  env-lookup and
+    ;; env-update! dereference ref-cells transparently.
     ((eq? (car expr) 'call)
      (let* ((proc-name (cadr expr))
             (raw-args (cddr expr))
-            (args (map (lambda (a) (eval-expr a env channels)) raw-args))
             (proc-info (proc-table-lookup proc-name)))
        (if proc-info
            (let* ((params (car proc-info))
                   (body (cadr proc-info))
                   (call-env (env-empty)))
-             ;; Bind parameters: - (in) gets copy of arg value,
-             ;; + (out) initializes to default,
-             ;; +- (VAR/in-out) gets copy of arg value
-             (let bind-loop ((ps params) (as args) (ce call-env))
+             ;; Bind parameters according to mode
+             (let bind-loop ((ps params) (ra raw-args) (ce call-env))
                (if (null? ps)
-                   ;; Execute body in call-env
+                   ;; Execute body in call-env, then return result
                    (eval-expr body ce channels)
                    (let* ((p (car ps))
                           ;; param format: (formal "name" mode type)
-                          ;; or simpler: just (name . value)
-                          (pname (if (pair? p) (cadr p) p))
-                          (val (if (null? as) 0 (car as))))
-                     (bind-loop (cdr ps)
-                                (if (null? as) '() (cdr as))
-                                (env-set ce pname val))))))
-           ;; Not in proc table — try as built-in
+                          (pname (if (and (pair? p) (> (length p) 1))
+                                     (cadr p) (if (pair? p) (car p) p)))
+                          (pmode (if (and (pair? p) (> (length p) 2))
+                                     (caddr p) '-))
+                          (arg-expr (if (null? ra) #f (car ra)))
+                          (rest-ra (if (null? ra) '() (cdr ra))))
+                     (cond
+                       ;; - (input): pass by value — copy
+                       ((eq? pmode '-)
+                        (let ((val (if arg-expr
+                                       (eval-expr arg-expr env channels)
+                                       0)))
+                          (bind-loop (cdr ps) rest-ra
+                                     (env-set ce pname val))))
+                       ;; + or +- (output/VAR): pass by reference
+                       ;; arg must be an (ident "name") — extract the
+                       ;; caller's env pair and share it
+                       ((or (eq? pmode '+) (eq? pmode '+-))
+                        (if (and arg-expr (pair? arg-expr)
+                                 (eq? (car arg-expr) 'ident))
+                            (let* ((caller-name (cadr arg-expr))
+                                   (caller-pair (assoc caller-name env)))
+                              (if caller-pair
+                                  ;; Share the caller's mutable pair:
+                                  ;; bind pname to a ref-cell that
+                                  ;; aliases the caller's binding
+                                  (bind-loop (cdr ps) rest-ra
+                                             (cons (cons pname
+                                                         (make-ref-cell
+                                                          caller-pair))
+                                                   ce))
+                                  (error (string-append
+                                          "VAR param: caller var '"
+                                          caller-name "' not found"))))
+                            ;; Non-ident arg for + param: evaluate and bind
+                            (let ((val (if arg-expr
+                                           (eval-expr arg-expr env channels)
+                                           0)))
+                              (bind-loop (cdr ps) rest-ra
+                                         (env-set ce pname val)))))
+                       ;; Unknown mode: treat as input
+                       (else
+                        (let ((val (if arg-expr
+                                       (eval-expr arg-expr env channels)
+                                       0)))
+                          (bind-loop (cdr ps) rest-ra
+                                     (env-set ce pname val)))))))))
+           ;; Not in proc table
            (error (string-append "Undefined procedure: " proc-name)))))
 
     ;; Qualified access: (qualified "Intf" "name")
@@ -478,6 +546,69 @@
     ((eq? (car stmt) 'loop)
      (let ((body (cadr stmt)))
        (interp-loop body env channels trace)))
+
+    ;; Procedure/task call as statement: (call "name" arg1 arg2 ...)
+    ;; Execute the procedure body as statements (for side effects).
+    ;; +/+- params are pass-by-reference (write-through to caller).
+    ((eq? (car stmt) 'call)
+     (let* ((proc-name (cadr stmt))
+            (raw-args (cddr stmt))
+            (proc-info (proc-table-lookup proc-name)))
+       (if proc-info
+           (let* ((params (car proc-info))
+                  (body (cadr proc-info))
+                  (call-env (env-empty)))
+             ;; Bind parameters according to mode
+             (let bind-loop ((ps params) (ra raw-args) (ce call-env))
+               (if (null? ps)
+                   ;; Execute body as a statement in call-env
+                   (let ((result (interp-stmt body ce channels trace)))
+                     (if (eq? (car result) 'done)
+                         ;; Return caller's env (ref-cells already wrote through)
+                         (list 'done env (caddr result))
+                         result))
+                   (let* ((p (car ps))
+                          (pname (if (and (pair? p) (> (length p) 1))
+                                     (cadr p) (if (pair? p) (car p) p)))
+                          (pmode (if (and (pair? p) (> (length p) 2))
+                                     (caddr p) '-))
+                          (arg-expr (if (null? ra) #f (car ra)))
+                          (rest-ra (if (null? ra) '() (cdr ra))))
+                     (cond
+                       ;; - (input): pass by value
+                       ((eq? pmode '-)
+                        (let ((val (if arg-expr
+                                       (eval-expr arg-expr env channels)
+                                       0)))
+                          (bind-loop (cdr ps) rest-ra
+                                     (env-set ce pname val))))
+                       ;; + or +- (output/VAR): pass by reference
+                       ((or (eq? pmode '+) (eq? pmode '+-))
+                        (if (and arg-expr (pair? arg-expr)
+                                 (eq? (car arg-expr) 'ident))
+                            (let* ((caller-name (cadr arg-expr))
+                                   (caller-pair (assoc caller-name env)))
+                              (if caller-pair
+                                  (bind-loop (cdr ps) rest-ra
+                                             (cons (cons pname
+                                                         (make-ref-cell
+                                                          caller-pair))
+                                                   ce))
+                                  (error (string-append
+                                          "VAR param: '" caller-name
+                                          "' not found"))))
+                            (let ((val (if arg-expr
+                                           (eval-expr arg-expr env channels)
+                                           0)))
+                              (bind-loop (cdr ps) rest-ra
+                                         (env-set ce pname val)))))
+                       (else
+                        (let ((val (if arg-expr
+                                       (eval-expr arg-expr env channels)
+                                       0)))
+                          (bind-loop (cdr ps) rest-ra
+                                     (env-set ce pname val)))))))))
+           (error (string-append "Undefined procedure: " proc-name)))))
 
     ;; Skip
     ((eq? (car stmt) 'skip)
@@ -1199,6 +1330,40 @@
               (send (ident "Out") (ident "i"))))))))
     (interp-design design '() 10)))
 
+;; Test swap procedure: +- (VAR) params pass by reference.
+;; procedure swap(a : +-nat[8]; b : +-nat[8]) =
+;;   begin var t : nat[8]; t := a; a := b; b := t end;
+;; After swap(x, y): x has old y, y has old x.
+(define (test-swap)
+  ;; Register the swap procedure in the proc table
+  (set! *proc-table* '())
+  (proc-table-add! "swap"
+    ;; params: list of (formal "name" mode type)
+    (list (list 'formal "a" '+- '(nat-type 0 255))
+          (list 'formal "b" '+- '(nat-type 0 255)))
+    ;; body: (seq (var-decl "t" ...) (assign t a) (assign a b) (assign b t))
+    '(seq
+      (var-decl "t" (nat-type 0 255))
+      (assign (ident "t") (ident "a"))
+      (assign (ident "a") (ident "b"))
+      (assign (ident "b") (ident "t"))))
+  (let ((design
+         '(flat-design
+           (process "SwapTest" "T"
+            (ports
+             (port "RA" + (nat-type 0 255))
+             (port "RB" + (nat-type 0 255)))
+            (chp
+             (seq
+              (var-decl-init "x" (nat-type 0 255) (int-lit 10))
+              (var-decl-init "y" (nat-type 0 255) (int-lit 20))
+              ;; call swap(x, y) — x and y should be swapped
+              (call "swap" (ident "x") (ident "y"))
+              ;; After swap: x should be 20, y should be 10
+              (send (ident "RA") (ident "x"))
+              (send (ident "RB") (ident "y"))))))))
+    (interp-design design '() 10)))
+
 (display "CHP-3 interpreter loaded.\n")
 (display "  (test-buffer '(42 100 0))  — run buffer with inputs\n")
 (display "  (test-counter 5)           — run counter for 5 outputs\n")
@@ -1206,3 +1371,4 @@
 (display "  (test-scoping 75)          — test selection scoping (expect Out!100)\n")
 (display "  (test-abort)               — test abort statement\n")
 (display "  (test-elab-loop)           — test <i:4:Out!i>\n")
+(display "  (test-swap)                — test +- (VAR) pass-by-ref\n")
