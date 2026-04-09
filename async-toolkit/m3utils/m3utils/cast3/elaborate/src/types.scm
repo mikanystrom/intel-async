@@ -90,6 +90,7 @@
 (define (enum-type? t)     (eq? (type-tag t) 'enum-type))
 (define (set-type? t)      (eq? (type-tag t) 'set-type))
 (define (array-type? t)    (eq? (type-tag t) 'array-type))
+(define (open-array-type? t) (eq? (type-tag t) 'open-array-type))
 (define (channel-type? t)  (eq? (type-tag t) 'channel-type))
 (define (process-type? t)  (eq? (type-tag t) 'process-type))
 (define (branded-type? t)  (eq? (type-tag t) 'branded-type))
@@ -103,8 +104,8 @@
        (memq (car t) '(bool-type int-unbounded nat-unbounded
                         nat-type int-type bits-type sbits-type
                         record-type enum-type set-type array-type
-                        channel-type process-type branded-type
-                        represents-type))))
+                        open-array-type channel-type process-type
+                        branded-type represents-type))))
 
 
 ;; ===================================================================
@@ -134,6 +135,9 @@
 (define (array-lo t)       (cadr t))
 (define (array-hi t)       (caddr t))
 (define (array-elem-type t)(cadddr t))
+
+;; open-array-type: (open-array-type element-type)
+(define (open-array-elem-type t) (cadr t))
 
 ;; channel-type
 (define (channel-data-type t) (cadr t))
@@ -538,6 +542,8 @@
    ((array-type? t)
     (format "array[~a..~a] of ~a"
             (array-lo t) (array-hi t) (type->string (array-elem-type t))))
+   ((open-array-type? t)
+    (format "array of ~a" (type->string (open-array-elem-type t))))
    ((channel-type? t)
     (format "channel(~a)" (type->string (channel-data-type t))))
    ((record-type? t)
