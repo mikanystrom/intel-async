@@ -541,17 +541,25 @@
          `(set-type ,(resolve-type (cadr texpr) env)))
 
         ((array-type)
-         (if (and (pair? (cdr texpr)) (eq? (cadr texpr) 'open))
-             ;; Open array: (array-type open element-type)
-             `(array-type open ,(resolve-type (caddr texpr) env))
-             ;; Fixed array: (array-type lo hi element-type)
-             (let ((lo (eval-const (cadr texpr) env))
-                   (hi (eval-const (caddr texpr) env))
-                   (elem (resolve-type (cadddr texpr) env)))
-               `(array-type ,lo ,hi ,elem))))
+         ;; Fixed array: (array-type lo hi element-type)
+         (let ((lo (eval-const (cadr texpr) env))
+               (hi (eval-const (caddr texpr) env))
+               (elem (resolve-type (cadddr texpr) env)))
+           `(array-type ,lo ,hi ,elem)))
+
+        ;; Open array: (open-array-type element-type)
+        ;; Only legal in procedure parameters and ghost variables.
+        ;; Not legal in channel types, port types, or variable declarations
+        ;; (those must be fixed-width/packable).
+        ((open-array-type)
+         `(open-array-type ,(resolve-type (cadr texpr) env)))
 
         ((channel-type)
-         `(channel-type ,(resolve-type (cadr texpr) env)))
+         ;; Validate channel data type is not open array
+         (let ((data-type (resolve-type (cadr texpr) env)))
+           (if (and (pair? data-type) (eq? (car data-type) 'open-array-type))
+               (elab-error "Type error: channel data type must be fixed-width. Open arrays are not allowed in channel types."))
+           `(channel-type ,data-type)))
 
         ((process-type)
          `(process-type ,@(map (lambda (p)
@@ -1693,12 +1701,12 @@
                                             ,(resolve-type (caddr item) intf-env))))
                 (env-bind! intf-env (cadr item) resolved)
                 (set! bindings (cons (cons (cadr item) resolved) bindings))))
-             ((func-def proc-def func-forward proc-forward func-external proc-external)
+             ((proc-def proc-forward proc-external)
               (set! bindings (cons (cons (cadr item) item) bindings))
               (env-bind! intf-env (cadr item) item)
-              ;; Check non_pure_const: if func-def has send/recv, mark impure
-              (if (and (memq (car item) '(func-def proc-def))
-                       (func-has-channel-op? item))
+              ;; Check non_pure_const: if proc-def has send/recv, mark impure
+              (if (and (eq? (car item) 'proc-def)
+                       (proc-has-channel-op? item))
                   (env-bind! intf-env
                     (string-append "__impure__" (cadr item)) #t)))
              ((assume guarantee invariant ghost-var)
@@ -1729,7 +1737,7 @@
                 `(type-opaque ,(cadr item)
                               ,(resolve-type (caddr item) env)))
                ((import import-as from-import from-import-as) item)
-               ((func-def proc-def func-forward proc-forward func-external proc-external)
+               ((proc-def proc-forward proc-external)
                 ;; Bind procedure name so it can be referenced
                 (env-bind! env (cadr item) item)
                 item)
@@ -1865,7 +1873,7 @@
 ;; ===================================================================
 
 ;; Check if a function body contains channel operations (send/recv)
-(define (func-has-channel-op? proc-sexp)
+(define (proc-has-channel-op? proc-sexp)
   (let ((body (if (> (length proc-sexp) 4) (list-ref proc-sexp 4) '())))
     (func-body-has-chan-op? body)))
 
