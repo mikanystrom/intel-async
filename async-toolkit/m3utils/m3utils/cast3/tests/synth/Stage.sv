@@ -3,14 +3,14 @@
 `default_nettype none
 
 module Stage (
-  input  wire clk,
-  input  wire rst_n,
-  input  wire         L_valid,
-  input  wire [7:0]    L_data,
+  input  logic clk,
+  input  logic rst_n,
+  input  logic        L_valid,
+  input  logic [7:0] L_data,
   output logic        L_ready,
   output logic        R_valid,
   output logic [7:0] R_data,
-  input  wire         R_ready
+  input  logic        R_ready
 );
 
 // States

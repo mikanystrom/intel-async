@@ -1,0 +1,44 @@
+(* GCD — Euclid's algorithm, variable-latency.
+ *
+ * CHP specification:
+ *   *[ A?a; B?b;
+ *      *[ [ a # b ->                   while a != b:
+ *           [ a > b -> a := a - b        subtract larger
+ *           : b > a -> b := b - a
+ *           ]
+ *         ]
+ *      ];
+ *      R!a                             result = gcd(a,b)
+ *    ]
+ *
+ * The inner *[ [g -> S] ] is the CHP while-loop idiom:
+ * repeat the selection as long as the guard is true.
+ * When a = b, no guard fires and the loop exits.
+ *)
+
+interface GCD;
+  type T <: process (
+    A : -nat[32];
+    B : -nat[32];
+    R : +nat[32]
+  );
+end GCD.
+
+module GCD;
+  reveal T = process
+    chp {
+      var a : nat[32];
+      var b : nat[32];
+      *[ A?a; B?b;
+         *[ [ a # b ->
+              [ a > b -> a := a - b
+              : b > a -> b := b - a
+              ]
+            ]
+         ];
+         R!a
+       ]
+    }
+  end;
+begin
+end GCD.

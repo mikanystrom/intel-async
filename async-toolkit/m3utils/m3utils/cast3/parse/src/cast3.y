@@ -1,10 +1,14 @@
 %right T_EXP
+
 %start file
+
 file:
   x                        top_list
+
 top_list:
   empty
   cons                     top_list top_level
+
 top_level:
   interface                T_INTERFACE T_IDENT ';' decl_list T_END T_IDENT '.'
   module                   T_MODULE T_IDENT ';' decl_list T_BEGIN T_END T_IDENT '.'
@@ -14,22 +18,28 @@ top_level:
   generic_mod_exp          T_GENERIC T_MODULE T_IDENT '(' param_list ')' T_EXPORTS ident_list ';' decl_list T_BEGIN T_END T_IDENT '.'
   intf_inst                T_INTERFACE T_IDENT '=' T_IDENT '(' actual_list ')' T_END T_IDENT '.'
   mod_extends              T_MODULE T_IDENT T_EXTENDS T_IDENT ';' extends_body T_END T_IDENT '.'
+
 extends_body:
   empty
   cons                     extends_body extends_item
+
 extends_item:
   replace                  T_REPLACE T_IDENT ':' type_expr ';'
-  ext_elab_loop            '<' T_IDENT ':' range ':' elab_body '>'
-  ext_elab_if              '[' expr T_ARROW elab_if_body ']'
+  elab_loop                '<' T_IDENT ':' range ':' elab_body '>'
+  elab_if                  '[' expr T_ARROW elab_if_body ']'
+
 elab_if_body:
   single                   elab_if_item
   cons                     elab_if_body elab_if_item
+
 elab_if_item:
   subcell                  subcells_stmt
   replace                  T_REPLACE T_IDENT ':' type_expr ';'
+
 decl_list:
   empty
   cons                     decl_list decl
+
 decl:
   import                   T_IMPORT import_ident_list ';'
   from_import              T_FROM T_IDENT T_IMPORT T_IDENT ';'
@@ -46,32 +56,41 @@ decl:
   ghost_var                T_GHOST T_VAR T_IDENT ':' type_expr ';'
   ext_func                 T_EXTERNAL T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr ';'
   func                     T_FUNCTION T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
+
 func_body:
   assign                   T_IDENT '=' expr
   chp                      chp_body
+
 import_ident_list:
   simple                   T_IDENT
   as                       T_IDENT T_AS T_IDENT
   multi                    import_ident_list ',' T_IDENT
+
 formal_list:
   empty
   single                   formal
   cons                     formal_list ';' formal
+
 formal:
   x                        ident_list ':' direction type_expr
+
 process_block_list:
   empty
   cons                     process_block_list process_block
+
 process_block:
   chp                      T_CHP '{' chp_body '}'
   subcells                 T_SUBCELLS '{' subcells_stmt_list '}'
   prs                      T_PRS '{' prs_items '}'
   env                      T_ENV '{' named_env_list '}'
+
 named_env_list:
   empty
   cons                     named_env_list named_env
+
 named_env:
   x                        T_IDENT '{' process_block_list '}'
+
 prs_items:
   empty
   ident                    prs_items T_IDENT
@@ -87,37 +106,47 @@ prs_items:
   rangle                   prs_items '>'
   lbracket                 prs_items '['
   rbracket                 prs_items ']'
+
 subcells_stmt_list:
   empty
   cons                     subcells_stmt_list subcells_stmt
+
 subcells_stmt:
   chan_decl                 T_VAR T_IDENT ':' type_expr ';'
   instance                 T_VAR T_IDENT ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
   array_inst               T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
   elab_loop                '<' T_IDENT ':' range ':' elab_body '>'
   elab_if                  '[' expr T_ARROW elab_if_body ']'
+
 elab_body:
   single                   subcells_stmt
   cons                     elab_body subcells_stmt
+
 port_binding_list:
   single                   port_binding
   cons                     port_binding_list ',' port_binding
+
 port_binding:
   x                        expr
+
 param_list:
   single                   param
   cons                     param_list ',' param
+
 param:
   nat                      T_IDENT ':' T_NAT
   int                      T_IDENT ':' T_INT
   bool                     T_IDENT ':' T_BOOL
   intf                     T_IDENT ':' T_INTERFACE
   func                     T_IDENT ':' T_FUNCTION '(' formal_list ')' ':' type_expr
+
 actual_list:
   single                   actual
   cons                     actual_list ',' actual
+
 actual:
   x                        expr
+
 type_expr:
   nat_sugar                T_NAT '[' expr ']'
   nat_range                T_NAT '[' expr T_DOTDOT expr ']'
@@ -138,48 +167,62 @@ type_expr:
   branded                  T_BRANDED type_expr
   named                    T_IDENT
   qualified                T_IDENT '.' T_IDENT
+
 port_list:
   empty
   single                   port_decl
   cons                     port_list ';' port_decl
+
 port_decl:
   x                        ident_list ':' direction type_expr
+
 ident_list:
   single                   T_IDENT
   cons                     ident_list ',' T_IDENT
+
 direction:
   input                    '-'
   output                   '+'
   inout                    '+' '-'
   none
+
 field_list:
   single                   field_decl
   cons                     field_list ';' field_decl
   trail                    field_list ';'
+
 field_decl:
   x                        ident_list ':' type_expr
+
 enum_list:
   single                   T_IDENT
   cons                     enum_list ',' T_IDENT
+
 encoding:
   onehot                   T_ONEHOT
   ord                      T_ORD
   gray                     T_GRAY
   explicit                 '{' enum_binding_list '}'
+
 enum_binding_list:
   single                   enum_binding
   cons                     enum_binding_list ',' enum_binding
+
 enum_binding:
   x                        T_IDENT '=' T_INTEGER
+
 chp_body:
   empty
   yes                      chp_stmt_seq
+
 chp_stmt_seq:
   single                   chp_par_group
   seq                      chp_stmt_seq ';' chp_par_group
+
 chp_par_group:
   single                   chp_atomic
   par                      chp_par_group ',' chp_atomic
+
 chp_atomic:
   lval_action              lvalue chp_lval_suffix
   skip                     T_SKIP
@@ -195,27 +238,35 @@ chp_atomic:
   ghost_assign             T_GHOST lvalue T_ASSIGN expr
   chp_elab_loop            '<' T_IDENT ':' range ':' chp_body '>'
   chp_elab_par_loop        '<' ',' T_IDENT ':' range ':' chp_body '>'
+
 chp_lval_suffix:
   assign                   T_ASSIGN expr
   eq_assign                '=' expr
   send                     '!' expr
   recv                     '?' lvalue
+
 guard_list:
   single                   guard
   cons                     guard_list ':' guard
+
 guard:
   x                        expr T_ARROW chp_stmt_seq
+
 expr:
   x                        or_expr
+
 or_expr:
   single                   xor_expr
   or                       or_expr '|' xor_expr
+
 xor_expr:
   single                   and_expr
   xor                      xor_expr '^' and_expr
+
 and_expr:
   single                   rel_expr
   and                      and_expr '&' rel_expr
+
 rel_expr:
   single                   shift_expr
   eq                       rel_expr '=' shift_expr
@@ -224,30 +275,37 @@ rel_expr:
   gt                       rel_expr '>' shift_expr
   le                       rel_expr T_LEQ shift_expr
   ge                       rel_expr T_GEQ shift_expr
+
 shift_expr:
   single                   add_expr
   lshift                   shift_expr T_LSHIFT add_expr
   rshift                   shift_expr T_RSHIFT add_expr
+
 add_expr:
   single                   mul_expr
   add                      add_expr '+' mul_expr
   sub                      add_expr '-' mul_expr
+
 mul_expr:
   single                   unary_expr
   mul                      mul_expr '*' unary_expr
   div                      mul_expr T_DIV unary_expr
   mod                      mul_expr T_MOD unary_expr
+
 unary_expr:
   single                   exp_expr
   pos                      '+' unary_expr
   neg                      '-' unary_expr
   not                      '~' unary_expr
+
 exp_expr:
   single                   postfix_expr
   exp                      postfix_expr T_EXP exp_expr
+
 postfix_expr:
   single                   primary_expr
   lvalue                   lvalue
+
 primary_expr:
   integer                  T_INTEGER
   hex                      T_HEX_LIT
@@ -276,15 +334,18 @@ primary_expr:
   reduce_and               '<' '&' T_IDENT ':' range ':' expr '>'
   reduce_or                '<' '|' T_IDENT ':' range ':' expr '>'
   reduce_xor               '<' '^' T_IDENT ':' range ':' expr '>'
+
 expr_list:
   empty
   single                   expr
   cons                     expr_list ',' expr
+
 lvalue:
   ident                    T_IDENT
   dcolon                   lvalue T_DCOLON T_IDENT
   array                    lvalue '[' expr ']'
   bitrange                 lvalue '{' expr ':' expr '}'
+
 range:
   range                    expr T_DOTDOT expr
   sugar                    expr

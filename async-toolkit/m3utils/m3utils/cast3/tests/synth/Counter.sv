@@ -3,11 +3,11 @@
 `default_nettype none
 
 module Counter (
-  input  wire clk,
-  input  wire rst_n,
+  input  logic clk,
+  input  logic rst_n,
   output logic        Count_valid,
   output logic [6:0] Count_data,
-  input  wire         Count_ready
+  input  logic        Count_ready
 );
 
 // States
