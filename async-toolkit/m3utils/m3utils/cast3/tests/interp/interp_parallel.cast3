@@ -1,0 +1,21 @@
+(* Interpreter test: parallel composition (s1, s2) *)
+(* Two assignments execute concurrently; both must complete. *)
+(* Currently executed sequentially (conservative). *)
+interface InterpParallel;
+  type T <: process (R : +nat[8]);
+end InterpParallel.
+
+module InterpParallel;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      a := 0; b := 0;
+      a := 10, b := 20;
+      print(a);
+      print(b);
+      print(a + b);
+      R!(a + b)
+    }
+  end;
+begin
+end InterpParallel.

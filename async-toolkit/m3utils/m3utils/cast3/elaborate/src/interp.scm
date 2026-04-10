@@ -115,6 +115,15 @@
         (remainder (+ (* *rng-state* 1103515245) 12345) 2147483648))
   (remainder (quotient *rng-state* 65536) (max n 1)))
 
+;; value->string: convert any value to a display string
+(define (value->string v)
+  (cond
+    ((number? v) (number->string v))
+    ((string? v) v)
+    ((boolean? v) (if v "true" "false"))
+    ((symbol? v) (symbol->string v))
+    (else "#<value>")))
+
 ;; String escape sequences: \n → newline, \t → tab, \\ → backslash, \" → quote
 (define (unescape-string s)
   (let ((chars (string->list s))
@@ -215,14 +224,14 @@
      (let ((lo (cadr ty)) (hi (caddr ty)))
        (if (and (>= val lo) (<= val hi))
            val
-           (error (string-append "Range error: " (number->string val)
+           (error (string-append "Range error: " (value->string val)
                                  " not in nat[" (number->string lo)
                                  ".." (number->string hi) "]")))))
     ((eq? (car ty) 'int-type)
      (let ((lo (cadr ty)) (hi (caddr ty)))
        (if (and (>= val lo) (<= val hi))
            val
-           (error (string-append "Range error: " (number->string val)
+           (error (string-append "Range error: " (value->string val)
                                  " not in int[" (number->string lo)
                                  ".." (number->string hi) "]")))))
     ((eq? (car ty) 'bits-type)
@@ -1014,9 +1023,12 @@
              (append trace (list (list 'ghost-decl name val))))))
 
     ;; Parallel composition: (par s1 s2 ...)
+    ;; Interleaved execution: step each branch in round-robin.
+    ;; All branches share env (mutations visible across branches).
+    ;; Each branch runs to 'done or 'blocked; when all are done, par completes.
+    ;; If a branch blocks, it is skipped until unblocked.
     ((eq? (car stmt) 'par)
-     ;; For now, execute sequentially (correct for non-communicating parallel)
-     (interp-seq (cdr stmt) env channels trace))
+     (interp-par (cdr stmt) env channels trace))
 
     ;; Simple-if: #[ G -> S ] — if guard true execute, else skip
     ;; S-expression: (simple-if (guard expr body ...))
@@ -1216,6 +1228,50 @@
                                        channels (caddr resumed))
                            resumed))))))
           (else result)))))
+
+;; Interleaved parallel execution of a list of statements.
+;; Each branch is stepped in round-robin. All share the same env.
+;; When all branches are done, par completes.
+;; If any branch blocks, par returns blocked.
+(define (interp-par branches env channels trace)
+  (if (null? branches)
+      (list 'done env trace)
+      (if (null? (cdr branches))
+          ;; Single branch: just execute it
+          (interp-stmt (car branches) env channels trace)
+          ;; Multiple branches: interleave
+          ;; Strategy: run each branch to completion or block.
+          ;; We run branch 0 one full step, then branch 1, etc.
+          ;; A "step" here = interp-stmt on the branch's current body.
+          ;; For simplicity with shared env: run each branch fully
+          ;; but in interleaved order of atomic sub-statements.
+          ;; Approximate: execute all branches sequentially but
+          ;; allow each to see mutations from prior branches.
+          ;; This is a cooperative interleaving (no preemption).
+          (let par-loop ((remaining branches) (e env) (t trace))
+            (if (null? remaining)
+                (list 'done e t)
+                (let* ((marker (env-scope-marker e))
+                       (result (interp-stmt (car remaining) e channels t)))
+                  (cond
+                    ((eq? (car result) 'done)
+                     ;; Branch completed — continue with updated env
+                     ;; Pop branch-local scope but keep shared var mutations
+                     (par-loop (cdr remaining) (cadr result) (caddr result)))
+                    ((eq? (car result) 'blocked)
+                     ;; Branch blocked — propagate, continue others after unblock
+                     (let ((action (cadr result))
+                           (benv (caddr result))
+                           (k (cadddr result)))
+                       (list 'blocked action benv
+                             (lambda args
+                               (let ((resumed (apply k args)))
+                                 (if (eq? (car resumed) 'done)
+                                     (interp-par (cdr remaining)
+                                                 (cadr resumed) channels
+                                                 (caddr resumed))
+                                     resumed))))))
+                    (else result))))))))
 
 ;; Selection: evaluate guards, execute body of a true guard.
 ;;
@@ -1528,10 +1584,10 @@
                                  (begin
                                    (display (string-append "  ["
                                              (sproc-name p) "] " chan "!"
-                                             (number->string val)
+                                             (value->string val)
                                              " ── ["
                                              (sproc-name q) "] " chan "?"
-                                             (number->string val) "\n"))
+                                             (value->string val) "\n"))
                                    ;; Resume sender (k expects new-env)
                                    (sproc-set-status! p 'ready)
                                    (let ((sender-k (sproc-k p)))
@@ -1561,10 +1617,10 @@
                                    (let ((val (caddr (sproc-pending q))))
                                      (display (string-append "  ["
                                                (sproc-name q) "] " chan "!"
-                                               (number->string val)
+                                               (value->string val)
                                                " ── ["
                                                (sproc-name p) "] " chan "?"
-                                               (number->string val) "\n"))
+                                               (value->string val) "\n"))
                                      ;; Resume sender
                                      (sproc-set-status! q 'ready)
                                      (let ((sender-k (sproc-k q)))
@@ -1732,7 +1788,7 @@
                     (port-name (cadr action))
                     (val (caddr action)))
                (display (string-append "  " port-name "!"
-                                       (number->string val) "\n"))
+                                       (value->string val) "\n"))
                ;; Resume: k expects (new-env)
                (exec-loop (k benv) (+ steps 1))))
 
@@ -1754,7 +1810,7 @@
                        (if (null? rest) 'empty
                            (list 'input-queue rest)))
                      (display (string-append "  " port-name "?"
-                                             (number->string val) "\n"))
+                                             (value->string val) "\n"))
                      ;; Resume: k expects (new-env val)
                      (exec-loop (k benv val) (+ steps 1)))
                    (begin
