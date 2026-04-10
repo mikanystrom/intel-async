@@ -50,9 +50,23 @@
 ;; --- Process type ---
 ;; ports is list of (port "name" direction type)
 ;; direction is one of the symbols: - + +-
+;; Optionally followed by (methods ...) clause(s)
 (define (make-process-type ports)  `(process-type ,@ports))
 
+;; Process type with methods:
+;; (process-type (port ...) ... (methods (proc-method ...) (task-method ...) ...))
+(define (make-process-type-with-methods ports methods)
+  `(process-type ,@ports (methods ,@methods)))
+
 (define (make-port name dir type)  `(port ,name ,dir ,type))
+
+;; Method constructors for process types
+;; proc-method: non-blocking (cannot send/recv)
+(define (make-proc-method name formals ret-type)
+  `(proc-method ,name ,formals ,ret-type))
+;; task-method: blocking (can send/recv)
+(define (make-task-method name formals ret-type)
+  `(task-method ,name ,formals ,ret-type))
 
 ;; --- Branded type ---
 ;; A branded type is structurally unique even if its inner type
@@ -142,8 +156,24 @@
 ;; channel-type
 (define (channel-data-type t) (cadr t))
 
-;; process-type — list of (port "name" dir type)
-(define (process-ports t)  (cdr t))
+;; Portable filter (also defined in env.scm; safe to define here)
+(define (filter pred lst)
+  (cond ((null? lst) '())
+        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
+        (else (filter pred (cdr lst)))))
+
+;; process-type — list of (port "name" dir type) and optionally (methods ...)
+;; process-ports returns only port entries (not methods clauses)
+(define (process-ports t)
+  (filter (lambda (x) (and (pair? x) (eq? (car x) 'port))) (cdr t)))
+;; process-methods returns method entries from (methods ...) clauses
+(define (process-methods t)
+  (let loop ((items (cdr t)) (acc '()))
+    (if (null? items) acc
+        (let ((item (car items)))
+          (if (and (pair? item) (eq? (car item) 'methods))
+              (loop (cdr items) (append acc (cdr item)))
+              (loop (cdr items) acc))))))
 (define (port-name p)      (cadr p))
 (define (port-dir p)       (caddr p))
 (define (port-type p)      (cadddr p))

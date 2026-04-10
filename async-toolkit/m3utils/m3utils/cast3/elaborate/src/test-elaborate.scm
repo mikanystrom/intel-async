@@ -419,6 +419,201 @@
 
 
 ;; ===================================================================
+;; M3-style block tests
+;; ===================================================================
+
+(define (test-m3-blocks)
+  (test-section "M3-style nested blocks")
+
+  ;; Test 1: block with declarations and body resolves correctly
+  (let* ((env (make-env #f))
+         (block-sexp '(block
+                        (decls
+                          (var-decl "x" (bits-type 8))
+                          (var-decl-init "y" (bits-type 8) (int-lit 42)))
+                        (body
+                          (assign (ident "x") (ident "y"))
+                          (assign (ident "x") (int-lit 10)))))
+         (resolved (resolve-chp-item block-sexp env)))
+    (test-assert "block resolved to block form"
+                 (and (pair? resolved) (eq? (car resolved) 'block)))
+    (test-assert "block has decls clause"
+                 (and (pair? (cadr resolved))
+                      (eq? (car (cadr resolved)) 'decls)))
+    (test-assert "block has body clause"
+                 (and (pair? (caddr resolved))
+                      (eq? (car (caddr resolved)) 'body))))
+
+  ;; Test 2: block scope isolation — variables don't leak
+  (let* ((outer-env (make-env #f))
+         (block-sexp '(block
+                        (decls (var-decl "inner_var" (nat-type 0 255)))
+                        (body (skip)))))
+    (resolve-chp-item block-sexp outer-env)
+    (test-assert "inner var not visible in outer scope"
+                 (not (env-lookup outer-env "inner_var"))))
+
+  ;; Test 3: outer bindings visible inside block
+  (let* ((outer-env (make-env #f)))
+    (env-bind! outer-env "outer_val" 99)
+    (let* ((block-sexp '(block
+                          (decls (var-decl "x" (bits-type 8)))
+                          (body (assign (ident "x") (ident "outer_val")))))
+           (resolved (resolve-chp-item block-sexp outer-env)))
+      ;; outer_val should be visible during resolution (no error)
+      (test-assert "block resolution succeeds with outer binding" (pair? resolved)))))
+
+
+;; ===================================================================
+;; Process type method tests
+;; ===================================================================
+
+(define (test-process-methods)
+  (test-section "Process type methods")
+
+  ;; Test: process type with methods
+  (let* ((pt `(process-type
+                (port "In" - (bits-type 8))
+                (port "Out" + (bits-type 8))
+                (methods
+                  (proc-method "bytewidth" (formals) (nat-unbounded))
+                  (task-method "drain" (formals) (bool-type))))))
+    (test-assert "process-type?" (process-type? pt))
+    (test-equal "port count (methods excluded)" 2
+                (length (process-ports pt)))
+    (test-equal "method count" 2
+                (length (process-methods pt)))
+    (test-equal "first port name" "In"
+                (port-name (car (process-ports pt))))
+    ;; Method lookup
+    (let ((methods (process-methods pt)))
+      (test-assert "proc-method in methods"
+                   (and (pair? (car methods))
+                        (eq? (car (car methods)) 'proc-method)))
+      (test-assert "task-method in methods"
+                   (and (pair? (cadr methods))
+                        (eq? (car (cadr methods)) 'task-method)))))
+
+  ;; Test: process type without methods (backward compat)
+  (let* ((pt (make-process-type
+              (list (make-port "L" '- (make-bits-type 32))
+                    (make-port "R" '+ (make-bits-type 32))))))
+    (test-assert "process-type? (no methods)" (process-type? pt))
+    (test-equal "port count (no methods)" 2
+                (length (process-ports pt)))
+    (test-equal "method count (no methods)" 0
+                (length (process-methods pt)))))
+
+
+;; ===================================================================
+;; Blocking enforcement tests
+;; ===================================================================
+
+(define (test-blocking-enforcement)
+  (test-section "Blocking/non-blocking enforcement")
+
+  ;; Test: procedure body with send should produce error
+  (set! *elab-errors* '())
+  (check-proc-body-blocking!
+   '(seq (send (ident "Out") (int-lit 42)))
+   "bad_proc" "TestMod")
+  (test-assert "procedure with send produces error"
+               (> (length *elab-errors*) 0))
+
+  ;; Test: procedure body with recv should produce error
+  (set! *elab-errors* '())
+  (check-proc-body-blocking!
+   '(seq (recv (ident "In") (ident "x")))
+   "bad_proc2" "TestMod")
+  (test-assert "procedure with recv produces error"
+               (> (length *elab-errors*) 0))
+
+  ;; Test: procedure body without channel ops is fine
+  (set! *elab-errors* '())
+  (check-proc-body-blocking!
+   '(seq (assign (ident "x") (int-lit 1))
+         (assign (ident "y") (add (ident "x") (int-lit 2))))
+   "good_proc" "TestMod")
+  (test-assert "procedure without channel ops — no error"
+               (= (length *elab-errors*) 0))
+
+  ;; Test: procedure body with M3-style block containing send → error
+  (set! *elab-errors* '())
+  (check-proc-body-blocking!
+   '(block (decls (var-decl "tmp" (bits-type 8)))
+           (body (send (ident "Out") (ident "tmp"))))
+   "block_proc" "TestMod")
+  (test-assert "procedure with send inside block produces error"
+               (> (length *elab-errors*) 0))
+
+  ;; Test: procedure body with task decl inside block → error
+  (set! *elab-errors* '())
+  (check-proc-body-blocking!
+   '(block (decls (chp-task-def "my_task" (formals) (bool-type)
+                                (send (ident "Out") (int-lit 0))))
+           (body (skip)))
+   "task_in_proc" "TestMod")
+  (test-assert "procedure with task decl inside block produces error"
+               (> (length *elab-errors*) 0)))
+
+
+;; ===================================================================
+;; Port keyword tests
+;; ===================================================================
+
+(define (test-port-keyword)
+  (test-section "Port keyword")
+
+  ;; Test: port in process type declaration
+  (let ((pt '(process-type
+               (port "In" - (bits-type 8))
+               (port "Out" + (bits-type 8)))))
+    (test-assert "port keyword creates valid port"
+                 (and (pair? (car (process-ports pt)))
+                      (eq? (car (car (process-ports pt))) 'port)))
+    (test-equal "port name via port-name" "In"
+                (port-name (car (process-ports pt))))
+    (test-equal "port direction" '-
+                (port-dir (car (process-ports pt))))
+    (test-equal "port type" '(bits-type 8)
+                (port-type (car (process-ports pt))))))
+
+
+;; ===================================================================
+;; Backward compatibility tests
+;; ===================================================================
+
+(define (test-backward-compat)
+  (test-section "Backward compatibility — implicit-scope CHP")
+
+  ;; Test: traditional CHP without M3-style blocks still resolves
+  (let* ((env (make-env #f))
+         (chp-sexp '(seq
+                      (var-decl "x" (bits-type 8))
+                      (recv (ident "L") (ident "x"))
+                      (send (ident "R") (ident "x")))))
+    (let ((resolved (resolve-expr chp-sexp env)))
+      (test-assert "traditional CHP resolves to seq"
+                   (and (pair? resolved) (eq? (car resolved) 'seq)))))
+
+  ;; Test: process-type without methods still works
+  (let* ((pt (make-process-type
+              (list (make-port "L" '- (make-bits-type 8))
+                    (make-port "R" '+ (make-bits-type 8))))))
+    (test-assert "process-type without methods works" (process-type? pt))
+    (test-equal "backward compat port count" 2
+                (length (process-ports pt))))
+
+  ;; Test: chp-block (old begin...end) still works
+  (let* ((env (make-env #f))
+         (item '(chp-block (skip) (skip))))
+    (let ((resolved (resolve-chp-item item env)))
+      (test-assert "chp-block resolves" (pair? resolved))
+      (test-assert "chp-block tag preserved"
+                   (eq? (car resolved) 'chp-block)))))
+
+
+;; ===================================================================
 ;; Runner
 ;; ===================================================================
 
@@ -433,6 +628,11 @@
   (test-types)
   (test-env)
   (test-generics)
+  (test-m3-blocks)
+  (test-process-methods)
+  (test-blocking-enforcement)
+  (test-port-keyword)
+  (test-backward-compat)
 
   (newline)
   (display "================================") (newline)

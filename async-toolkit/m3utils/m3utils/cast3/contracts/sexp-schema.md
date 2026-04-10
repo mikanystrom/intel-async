@@ -116,12 +116,28 @@ Equivalent to `interface Name = Generic(actual, ...) end Name.`
 
 ```scheme
 (process-type
-  (port "Name" - type-expr)
-  (port "Name" + type-expr)
+  (port "Name" - type-expr)     ;; port keyword: input port
+  (port "Name" + type-expr)     ;; port keyword: output port
   ...)
 ```
 
 Direction is the symbol `-`, `+`, or `+-`.
+
+Process types may include a methods clause (M3-style objects):
+
+```scheme
+(process-type
+  (port "In" - (bits-type 8))
+  (port "Out" + (bits-type 8))
+  (methods
+    (proc-method "bytewidth" (formals) (nat-unbounded))
+    (task-method "drain" (formals) (bool-type))))
+```
+
+Method kinds:
+- `proc-method`: non-blocking, cannot send/recv/probe
+- `task-method`: blocking, can access ports (send/recv/probe)
+- `method-override`: overrides inherited method (kind from parent)
 
 ### Constant
 
@@ -292,6 +308,20 @@ where each `block` is one of:
 (loop stmt ...)
 (elab-loop "i" range-expr stmt ...)
 (elab-par-loop "i" range-expr stmt ...)
+
+;; M3-style nested block (decls before begin...end)
+(block (decls decl ...) (body stmt ...))
+
+;; Method call on process instance
+(method-call obj-expr "method-name" arg-expr ...)
+
+;; Nested procedure/task declarations (inside chp or block decls)
+(chp-proc-def "name" (formals formal ...) ret-type body-stmt)
+(chp-task-def "name" (formals formal ...) ret-type body-stmt)
+
+;; Method reveal (inside process body)
+(reveal-proc-method "name" body-stmt)
+(reveal-task-method "name" body-stmt)
 ```
 
 ## CHP Expressions

@@ -462,6 +462,13 @@
            ;; Not in proc table
            (error (string-append "Undefined procedure: " proc-name)))))
 
+    ;; Method call as expression: (method-call obj method-name args ...)
+    ;; Delegate to regular call mechanism (methods registered in proc-table)
+    ((eq? (car expr) 'method-call)
+     (let* ((method-name (caddr expr))
+            (raw-args (cdddr expr)))
+       (eval-expr `(call ,method-name ,@raw-args) env channels)))
+
     ;; Qualified access: (qualified "Intf" "name")
     ((eq? (car expr) 'qualified)
      (let ((v (env-lookup env (string-append (cadr expr) "." (caddr expr)))))
@@ -753,6 +760,75 @@
                       (if (string? m) m (number->string m)))
                     "abort")))
        (list 'error (string-append "ABORT: " msg))))
+
+    ;; M3-style nested block: (block (decls decl1 ...) (body stmt1 ...))
+    ;; Push environment, process declarations, execute body, pop.
+    ((eq? (car stmt) 'block)
+     (let* ((decls-clause (cadr stmt))
+            (body-clause  (caddr stmt))
+            (marker (env-scope-marker env))
+            ;; Process declarations: add bindings to env
+            (env-after-decls
+             (let decl-loop ((ds (cdr decls-clause)) (e env))
+               (if (null? ds) e
+                   (let ((d (car ds)))
+                     (cond
+                       ;; var-decl: bind with default value
+                       ((and (pair? d) (eq? (car d) 'var-decl))
+                        (let ((init (type-default (caddr d))))
+                          (decl-loop (cdr ds) (env-set e (cadr d) init))))
+                       ;; var-decl-init: bind with evaluated init
+                       ((and (pair? d) (eq? (car d) 'var-decl-init))
+                        (let ((val (eval-expr (cadddr d) e channels)))
+                          (decl-loop (cdr ds)
+                                     (env-set e (cadr d)
+                                              (type-check-assign (caddr d) val)))))
+                       ;; ghost-var-decl / ghost-var-decl-init
+                       ((and (pair? d) (eq? (car d) 'ghost-var-decl))
+                        (let ((init (type-default (caddr d))))
+                          (decl-loop (cdr ds) (env-set e (cadr d) init))))
+                       ((and (pair? d) (eq? (car d) 'ghost-var-decl-init))
+                        (let ((val (eval-expr (cadddr d) e channels)))
+                          (decl-loop (cdr ds) (env-set e (cadr d) val))))
+                       ;; chp-proc-def: register in proc table
+                       ((and (pair? d) (eq? (car d) 'chp-proc-def))
+                        (let* ((name (cadr d))
+                               (formals-clause (caddr d))
+                               (body-d (car (cddddr d)))
+                               (params (if (and (pair? formals-clause)
+                                                (eq? (car formals-clause) 'formals))
+                                           (cdr formals-clause) '())))
+                          (proc-table-add! name params body-d)
+                          (decl-loop (cdr ds) e)))
+                       ;; chp-task-def: register in proc table (tasks are inlined)
+                       ((and (pair? d) (eq? (car d) 'chp-task-def))
+                        (let* ((name (cadr d))
+                               (formals-clause (caddr d))
+                               (body-d (car (cddddr d)))
+                               (params (if (and (pair? formals-clause)
+                                                (eq? (car formals-clause) 'formals))
+                                           (cdr formals-clause) '())))
+                          (proc-table-add! name params body-d)
+                          (decl-loop (cdr ds) e)))
+                       ;; Unknown decl: skip
+                       (else (decl-loop (cdr ds) e))))))))
+       ;; Execute body statements
+       (let ((result (interp-seq (cdr body-clause) env-after-decls channels trace)))
+         (if (eq? (car result) 'done)
+             ;; Pop scope: remove bindings added by the block
+             (list 'done (env-pop-to-marker (cadr result) marker)
+                   (caddr result))
+             result))))
+
+    ;; Method call as statement: (method-call obj method-name args ...)
+    ;; Look up the method in the process type's method table (via proc-table)
+    ;; and execute. For now, methods registered via reveal-proc-method /
+    ;; reveal-task-method are in the proc table.
+    ((eq? (car stmt) 'method-call)
+     (let* ((method-name (caddr stmt))
+            (raw-args (cdddr stmt)))
+       ;; Delegate to regular call mechanism
+       (interp-stmt `(call ,method-name ,@raw-args) env channels trace)))
 
     ;; Elab loop (sequential): (elab-loop var N body)
     ;; <i:N:body> — loop i from 0 to N-1, i is read-only
