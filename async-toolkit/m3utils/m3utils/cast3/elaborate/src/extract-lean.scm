@@ -164,11 +164,6 @@
      (string-append "(Expr.decode " (emit-expr-parens (cadr sexp))
                     " " (emit-type-expr-parens (caddr sexp)) ")"))
 
-    ;; Anonymous array
-    ((and (pair? sexp) (eq? (car sexp) 'anon-array))
-     (string-append "(Expr.anonArray "
-                    (emit-lean-list (cdr sexp) emit-expr-parens) ")"))
-
     ;; Reduction loops: (reduce-add "i" (range lo hi) body)
     ((and (pair? sexp) (memq (car sexp)
            '(reduce-add reduce-mul reduce-and reduce-or reduce-xor)))
