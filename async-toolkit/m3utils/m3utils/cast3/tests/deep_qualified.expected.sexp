@@ -30,6 +30,6 @@
                 (guard (eq (ident "cmd") (qualified "WordALU" "alu_sub"))
                   (send (ident "R") (sub (ident "a") (ident "b"))))
                 (guard (eq (ident "cmd") (qualified "WordALU" "alu_xor"))
-                  (send (ident "R") (xor (ident "a") (ident "b"))))
+                  (send (ident "R") (bit-xor (ident "a") (ident "b"))))
                 (guard (eq (ident "cmd") (qualified "WordALU" "alu_and"))
-                  (send (ident "R") (and (ident "a") (ident "b"))))))))))))
+                  (send (ident "R") (bit-and (ident "a") (ident "b"))))))))))))

@@ -459,23 +459,23 @@ expr: { val : TEXT; }
 
 lor_expr: { val : TEXT; }
   single { $$.val := $1 }
-  lor    { $$.val := "(or " & $1 & " " & $2 & ")" }
+  lor    { $$.val := "(|| " & $1 & " " & $2 & ")" }
 
 land_expr: { val : TEXT; }
   single { $$.val := $1 }
-  land   { $$.val := "(and " & $1 & " " & $2 & ")" }
+  land   { $$.val := "(&& " & $1 & " " & $2 & ")" }
 
 or_expr: { val : TEXT; }
   single { $$.val := $1 }
-  or     { $$.val := "(or " & $1 & " " & $2 & ")" }
+  or     { $$.val := "(bit-or " & $1 & " " & $2 & ")" }
 
 xor_expr: { val : TEXT; }
   single { $$.val := $1 }
-  xor    { $$.val := "(xor " & $1 & " " & $2 & ")" }
+  xor    { $$.val := "(bit-xor " & $1 & " " & $2 & ")" }
 
 and_expr: { val : TEXT; }
   single { $$.val := $1 }
-  and    { $$.val := "(and " & $1 & " " & $2 & ")" }
+  and    { $$.val := "(bit-and " & $1 & " " & $2 & ")" }
 
 rel_expr: { val : TEXT; }
   single { $$.val := $1 }
@@ -508,7 +508,7 @@ unary_expr: { val : TEXT; }
   single { $$.val := $1 }
   pos    { $$.val := "(pos " & $1 & ")" }
   neg    { $$.val := "(neg " & $1 & ")" }
-  not    { $$.val := "(not " & $1 & ")" }
+  not    { $$.val := "(bit-not " & $1 & ")" }
 
 exp_expr: { val : TEXT; }
   single { $$.val := $1 }

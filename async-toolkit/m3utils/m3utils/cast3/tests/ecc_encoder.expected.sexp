@@ -30,4 +30,4 @@
     (reveal "T" (process
       (chp
         (loop
-          (seq (var-decl "din" (bits-type (ident "D"))) (recv (ident "DataIn") (ident "din")) (var-decl "cw" (named-type "codeword")) (assign (field-access (ident "cw") "data") (ident "din")) (assign (field-access (ident "cw") "check") (xor (bit-range (ident "din") (sub (ident "C") (int-lit 1)) (int-lit 0)) (bit-range (ident "din") (sub (ident "D") (int-lit 1)) (sub (ident "D") (ident "C"))))) (send (ident "CodeOut") (ident "cw")))))))))
+          (seq (var-decl "din" (bits-type (ident "D"))) (recv (ident "DataIn") (ident "din")) (var-decl "cw" (named-type "codeword")) (assign (field-access (ident "cw") "data") (ident "din")) (assign (field-access (ident "cw") "check") (bit-xor (bit-range (ident "din") (sub (ident "C") (int-lit 1)) (int-lit 0)) (bit-range (ident "din") (sub (ident "D") (int-lit 1)) (sub (ident "D") (ident "C"))))) (send (ident "CodeOut") (ident "cw")))))))))
