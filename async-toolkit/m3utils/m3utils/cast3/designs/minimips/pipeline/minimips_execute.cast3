@@ -1,0 +1,303 @@
+(* minimips_execute.cast3 — Execute stage *)
+(* Ported from csp/mips/execute.csp *)
+(*
+ * Receives decoded values from Decode.
+ * Performs ALU operations, branch resolution.
+ * Sends results per-field to MemStage.
+ *
+ * Contains HI/LO registers (multiply/divide local state).
+ * Full MIPS I integer instruction set.
+ *)
+
+interface Execute;
+  type word = bits[32];
+
+  const MASK32 = 16_FFFFFFFF;
+  const SIGN32 = 16_80000000;
+
+  procedure signed_lt(a : -nat; b : -nat) : nat
+    = begin
+        [ a >= SIGN32 && b < SIGN32 -> signed_lt := 1
+        [] a < SIGN32 && b >= SIGN32 -> signed_lt := 0
+        [] a < b -> signed_lt := 1
+        [] else -> signed_lt := 0
+        ]
+      end;
+
+  procedure arith_shr(x : -nat; amt : -nat) : nat
+    = begin
+        [ x >= SIGN32 ->
+            arith_shr := ((x >> amt) | (MASK32 << (32 - amt))) & MASK32
+        [] else -> arith_shr := x >> amt
+        ]
+      end;
+
+  procedure add_overflows(a : -nat; b : -nat) : bool
+    = begin
+        var sum : nat;
+        sum := (a + b) & MASK32;
+        [ a >= SIGN32 && b >= SIGN32 && sum < SIGN32 ->
+            add_overflows := true
+        [] a < SIGN32 && b < SIGN32 && sum >= SIGN32 ->
+            add_overflows := true
+        [] else -> add_overflows := false
+        ]
+      end;
+
+  procedure sub_overflows(a : -nat; b : -nat) : bool
+    = begin
+        sub_overflows := add_overflows(a, (0 - b) & MASK32)
+      end;
+
+  type T <: process (
+    DePc     : -word;
+    DeInstr  : -word;
+    DeRsVal  : -word;
+    DeRtVal  : -word;
+    DeImm    : -word;
+    EmResult    : +word;
+    EmStoreData : +word;
+    EmDest      : +bits[5];
+    EmRw        : +bits[1];
+    EmMemop     : +bits[4];
+    EmTaken     : +bits[1];
+    EmTarget    : +word
+  );
+end Execute.
+
+module Execute;
+  reveal T = process
+    chp {
+      var pc      : bits[32];
+      var instr   : bits[32];
+      var rs_val  : bits[32];
+      var rt_val  : bits[32];
+      var imm     : bits[32];
+
+      var opcode  : bits[6];
+      var rs      : bits[5];
+      var rt      : bits[5];
+      var rd      : bits[5];
+      var shamt   : bits[5];
+      var funct   : bits[6];
+      var jtarget : bits[26];
+
+      var result     : bits[32];
+      var store_data : bits[32];
+      var dest       : bits[5];
+      var reg_write  : bits[1];
+      var memop      : bits[4];
+      var taken      : bits[1];
+      var target     : bits[32];
+
+      var hi : bits[32];
+      var lo : bits[32];
+      var prod : bits[64];
+    begin
+      hi := 0; lo := 0;
+
+      *[
+        DePc?pc; DeInstr?instr;
+        DeRsVal?rs_val; DeRtVal?rt_val; DeImm?imm;
+
+        // Extract fields
+        opcode  := (instr >> 26) & 16_3F;
+        rs      := (instr >> 21) & 16_1F;
+        rt      := (instr >> 16) & 16_1F;
+        rd      := (instr >> 11) & 16_1F;
+        shamt   := (instr >> 6)  & 16_1F;
+        funct   := instr & 16_3F;
+        jtarget := instr & 16_3FFFFFF;
+
+        // Defaults
+        result := 0; store_data := 0; dest := 0;
+        reg_write := 0; memop := 0;
+        taken := 0; target := 0;
+
+        // === SPECIAL (opcode 0): R-type ===
+        [ opcode = 0 ->
+          [ funct = 16_00 ->   // SLL
+            result := (rt_val << shamt) & MASK32; dest := rd; reg_write := 1
+          [] funct = 16_02 ->  // SRL
+            result := rt_val >> shamt; dest := rd; reg_write := 1
+          [] funct = 16_03 ->  // SRA
+            result := arith_shr(rt_val, shamt); dest := rd; reg_write := 1
+          [] funct = 16_04 ->  // SLLV
+            result := (rt_val << (rs_val & 16_1F)) & MASK32; dest := rd; reg_write := 1
+          [] funct = 16_06 ->  // SRLV
+            result := rt_val >> (rs_val & 16_1F); dest := rd; reg_write := 1
+          [] funct = 16_07 ->  // SRAV
+            result := arith_shr(rt_val, rs_val & 16_1F); dest := rd; reg_write := 1
+          [] funct = 16_08 ->  // JR
+            taken := 1; target := rs_val
+          [] funct = 16_09 ->  // JALR
+            result := pc + 8; dest := rd; reg_write := 1;
+            taken := 1; target := rs_val
+          [] funct = 16_0C ->  // SYSCALL
+            // Decode already read $v0 and $a0 for us
+            // rs_val = $v0, rt_val = $a0
+            [ rs_val = 1 ->   // print_int
+              result := rt_val; reg_write := 0
+            [] rs_val = 10 ->  // exit
+              result := 16_DEADBEEF; reg_write := 0
+            [] else -> skip
+            ]
+          [] funct = 16_0D ->  // BREAK
+            skip
+          [] funct = 16_10 ->  // MFHI
+            result := hi; dest := rd; reg_write := 1
+          [] funct = 16_11 ->  // MTHI
+            hi := rs_val
+          [] funct = 16_12 ->  // MFLO
+            result := lo; dest := rd; reg_write := 1
+          [] funct = 16_13 ->  // MTLO
+            lo := rs_val
+          [] funct = 16_18 ->  // MULT
+            prod := rs_val * rt_val;
+            lo := prod & MASK32; hi := (prod >> 32) & MASK32
+          [] funct = 16_19 ->  // MULTU
+            prod := rs_val * rt_val;
+            lo := prod & MASK32; hi := (prod >> 32) & MASK32
+          [] funct = 16_1A ->  // DIV
+            [ rt_val # 0 ->
+              lo := rs_val / rt_val; hi := rs_val % rt_val
+            [] else -> skip
+            ]
+          [] funct = 16_1B ->  // DIVU
+            [ rt_val # 0 ->
+              lo := rs_val / rt_val; hi := rs_val % rt_val
+            [] else -> skip
+            ]
+          [] funct = 16_20 ->  // ADD (trapping)
+            [ add_overflows(rs_val, rt_val) = true -> skip
+            [] else ->
+              result := (rs_val + rt_val) & MASK32; dest := rd; reg_write := 1
+            ]
+          [] funct = 16_21 ->  // ADDU
+            result := (rs_val + rt_val) & MASK32; dest := rd; reg_write := 1
+          [] funct = 16_22 ->  // SUB (trapping)
+            [ sub_overflows(rs_val, rt_val) = true -> skip
+            [] else ->
+              result := (rs_val - rt_val) & MASK32; dest := rd; reg_write := 1
+            ]
+          [] funct = 16_23 ->  // SUBU
+            result := (rs_val - rt_val) & MASK32; dest := rd; reg_write := 1
+          [] funct = 16_24 ->  // AND
+            result := rs_val & rt_val; dest := rd; reg_write := 1
+          [] funct = 16_25 ->  // OR
+            result := rs_val | rt_val; dest := rd; reg_write := 1
+          [] funct = 16_26 ->  // XOR
+            result := rs_val ^ rt_val; dest := rd; reg_write := 1
+          [] funct = 16_27 ->  // NOR
+            result := (rs_val | rt_val) ^ MASK32; dest := rd; reg_write := 1
+          [] funct = 16_2A ->  // SLT
+            result := signed_lt(rs_val, rt_val); dest := rd; reg_write := 1
+          [] funct = 16_2B ->  // SLTU
+            [ rs_val < rt_val -> result := 1
+            [] else -> result := 0
+            ];
+            dest := rd; reg_write := 1
+          [] else -> skip
+          ]
+
+        // === I-type ALU (opcodes 08-0F) ===
+        [] opcode >= 16_08 && opcode <= 16_0F ->
+          [ opcode = 16_08 ->  // ADDI
+            [ add_overflows(rs_val, imm) = true -> skip
+            [] else ->
+              result := (rs_val + imm) & MASK32; dest := rt; reg_write := 1
+            ]
+          [] opcode = 16_09 ->  // ADDIU
+            result := (rs_val + imm) & MASK32; dest := rt; reg_write := 1
+          [] opcode = 16_0A ->  // SLTI
+            result := signed_lt(rs_val, imm); dest := rt; reg_write := 1
+          [] opcode = 16_0B ->  // SLTIU
+            [ rs_val < imm -> result := 1
+            [] else -> result := 0
+            ];
+            dest := rt; reg_write := 1
+          [] opcode = 16_0C ->  // ANDI
+            var raw16 : bits[32];
+            raw16 := instr & 16_FFFF;
+            result := rs_val & raw16; dest := rt; reg_write := 1
+          [] opcode = 16_0D ->  // ORI
+            var raw16_o : bits[32];
+            raw16_o := instr & 16_FFFF;
+            result := rs_val | raw16_o; dest := rt; reg_write := 1
+          [] opcode = 16_0E ->  // XORI
+            var raw16_x : bits[32];
+            raw16_x := instr & 16_FFFF;
+            result := rs_val ^ raw16_x; dest := rt; reg_write := 1
+          [] opcode = 16_0F ->  // LUI
+            var raw16_l : bits[32];
+            raw16_l := instr & 16_FFFF;
+            result := (raw16_l << 16) & MASK32; dest := rt; reg_write := 1
+          [] else -> skip
+          ]
+
+        // === Branch/jump (opcodes 1-7) ===
+        [] opcode >= 1 && opcode <= 7 ->
+          var branch_off : bits[32];
+          branch_off := pc + 4 + (imm << 2);
+
+          [ opcode = 1 ->  // REGIMM
+            [ rt = 0 ->    // BLTZ
+              #[ rs_val >= SIGN32 -> taken := 1; target := branch_off ]
+            [] rt = 1 ->   // BGEZ
+              #[ rs_val < SIGN32 -> taken := 1; target := branch_off ]
+            [] rt = 16_10 -> // BLTZAL
+              result := pc + 8; dest := 31; reg_write := 1;
+              #[ rs_val >= SIGN32 -> taken := 1; target := branch_off ]
+            [] rt = 16_11 -> // BGEZAL
+              result := pc + 8; dest := 31; reg_write := 1;
+              #[ rs_val < SIGN32 -> taken := 1; target := branch_off ]
+            [] else -> skip
+            ]
+          [] opcode = 2 ->  // J
+            taken := 1;
+            target := ((pc + 4) & 16_F0000000) | (jtarget << 2)
+          [] opcode = 3 ->  // JAL
+            result := pc + 8; dest := 31; reg_write := 1;
+            taken := 1;
+            target := ((pc + 4) & 16_F0000000) | (jtarget << 2)
+          [] opcode = 4 ->  // BEQ
+            #[ rs_val = rt_val -> taken := 1; target := branch_off ]
+          [] opcode = 5 ->  // BNE
+            #[ rs_val # rt_val -> taken := 1; target := branch_off ]
+          [] opcode = 6 ->  // BLEZ
+            #[ rs_val = 0 || rs_val >= SIGN32 -> taken := 1; target := branch_off ]
+          [] opcode = 7 ->  // BGTZ
+            #[ rs_val # 0 && rs_val < SIGN32 -> taken := 1; target := branch_off ]
+          [] else -> skip
+          ]
+
+        // === Load/store (opcodes 0x20-0x2B) ===
+        [] opcode >= 16_20 && opcode <= 16_2B ->
+          var addr : bits[32];
+          addr := (rs_val + imm) & MASK32;
+          store_data := rt_val;
+
+          [ opcode = 16_20 -> memop := 1; result := addr; dest := rt; reg_write := 1  // LB
+          [] opcode = 16_21 -> memop := 3; result := addr; dest := rt; reg_write := 1 // LH
+          [] opcode = 16_23 -> memop := 5; result := addr; dest := rt; reg_write := 1 // LW
+          [] opcode = 16_24 -> memop := 2; result := addr; dest := rt; reg_write := 1 // LBU
+          [] opcode = 16_25 -> memop := 4; result := addr; dest := rt; reg_write := 1 // LHU
+          [] opcode = 16_28 -> memop := 6; result := addr                              // SB
+          [] opcode = 16_29 -> memop := 7; result := addr                              // SH
+          [] opcode = 16_2B -> memop := 8; result := addr                              // SW
+          [] else -> skip
+          ]
+
+        [] else -> skip
+        ];
+
+        // Send results to MemStage
+        EmResult!result; EmStoreData!store_data;
+        EmDest!dest; EmRw!reg_write; EmMemop!memop;
+        EmTaken!taken; EmTarget!target
+      ]
+    end
+    }
+  end;
+begin
+end Execute.

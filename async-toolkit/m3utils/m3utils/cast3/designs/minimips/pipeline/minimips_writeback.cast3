@@ -1,0 +1,47 @@
+(* minimips_writeback.cast3 — Writeback stage *)
+(* Ported from csp/mips/writeback.csp *)
+(*
+ * Receives result/dest/rw/taken/target from MemStage.
+ * Sends register write to RegFile.
+ * Sends branch feedback to Fetch.
+ *)
+
+interface Writeback;
+  type word = bits[32];
+  type T <: process (
+    MwResult : -word;      (* Result from MemStage *)
+    MwDest   : -bits[5];   (* Destination register *)
+    MwRw     : -bits[1];   (* Register write enable *)
+    MwTaken  : -bits[1];   (* Branch taken *)
+    MwTarget : -word;       (* Branch target *)
+    WbWen    : +bits[1];   (* Write enable to RegFile *)
+    WbWreg   : +bits[5];   (* Register number to RegFile *)
+    WbWval   : +word;       (* Value to RegFile *)
+    WbTaken  : +bits[1];   (* Branch taken to Fetch *)
+    WbTarget : +word        (* Branch target to Fetch *)
+  );
+end Writeback.
+
+module Writeback;
+  reveal T = process
+    chp {
+      var result : bits[32];
+      var dest   : bits[5];
+      var rw     : bits[1];
+      var tk     : bits[1];
+      var tgt    : bits[32];
+    begin
+      *[
+        // Read from MemStage
+        MwResult?result; MwDest?dest; MwRw?rw;
+        MwTaken?tk; MwTarget?tgt;
+        // Write to RegFile
+        WbWen!rw; WbWreg!dest; WbWval!result;
+        // Branch feedback to Fetch
+        WbTaken!tk; WbTarget!tgt
+      ]
+    end
+    }
+  end;
+begin
+end Writeback.

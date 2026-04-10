@@ -1,0 +1,78 @@
+(* minimips_decode.cast3 — Decode stage *)
+(* Ported from csp/mips/decode.csp *)
+(*
+ * Receives (PC, instruction) from Fetch.
+ * Extracts opcode, rs, rt, funct fields.
+ * Reads register values from RegFile via request/response channels.
+ * Sends decoded values downstream to Execute.
+ *
+ * Special case: SYSCALL (opcode=0, funct=0x0C) reads $v0 and $a0
+ * instead of the instruction's rs/rt fields.
+ *)
+
+interface Decode;
+  type word = bits[32];
+  type T <: process (
+    FdPc     : -word;       (* PC from Fetch *)
+    FdInstr  : -word;       (* Instruction from Fetch *)
+    DePc     : +word;       (* PC to Execute *)
+    DeInstr  : +word;       (* Raw instruction to Execute *)
+    DeRsVal  : +word;       (* RS register value *)
+    DeRtVal  : +word;       (* RT register value *)
+    DeImm    : +word;       (* Sign-extended immediate *)
+    RsReq    : +bits[5];   (* RS register number to RegFile *)
+    RsResp   : -word;       (* RS value from RegFile *)
+    RtReq    : +bits[5];   (* RT register number to RegFile *)
+    RtResp   : -word        (* RT value from RegFile *)
+  );
+end Decode.
+
+module Decode;
+  reveal T = process
+    chp {
+      var pc     : bits[32];
+      var instr  : bits[32];
+      var opcode : bits[6];
+      var rs     : bits[5];
+      var rt     : bits[5];
+      var funct  : bits[6];
+      var rs_val : bits[32];
+      var rt_val : bits[32];
+      var imm16  : bits[16];
+      var imm_sx : bits[32];
+    begin
+      *[
+        FdPc?pc; FdInstr?instr;
+
+        // Extract fields
+        opcode := (instr >> 26) & 16_3F;
+        rs     := (instr >> 21) & 16_1F;
+        rt     := (instr >> 16) & 16_1F;
+        funct  := instr & 16_3F;
+        imm16  := instr & 16_FFFF;
+
+        // Sign-extend immediate
+        [ imm16 >= 16_8000 ->
+          imm_sx := imm16 | 16_FFFF0000
+        [] else ->
+          imm_sx := imm16
+        ];
+
+        // Register read: special case SYSCALL reads $v0, $a0
+        [ opcode = 0 && funct = 16_0C ->
+          RsReq!2; RsResp?rs_val;    // $v0
+          RtReq!4; RtResp?rt_val     // $a0
+        [] else ->
+          RsReq!rs; RsResp?rs_val;
+          RtReq!rt; RtResp?rt_val
+        ];
+
+        // Send decoded values to Execute
+        DePc!pc; DeInstr!instr;
+        DeRsVal!rs_val; DeRtVal!rt_val; DeImm!imm_sx
+      ]
+    end
+    }
+  end;
+begin
+end Decode.

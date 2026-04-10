@@ -1,0 +1,70 @@
+(* minimips_memstage.cast3 — Memory stage *)
+(* Ported from csp/mips/memstage.csp *)
+(*
+ * Receives execute results (result, store_data, dest, rw, memop,
+ * taken, target) from Execute.
+ * Sends memory request to DataMem and receives response.
+ * Forwards result (ALU or loaded) plus control signals to Writeback.
+ *)
+
+interface MemStage;
+  type word = bits[32];
+  type T <: process (
+    (* From Execute *)
+    EmResult    : -word;
+    EmStoreData : -word;
+    EmDest      : -bits[5];
+    EmRw        : -bits[1];
+    EmMemop     : -bits[4];
+    EmTaken     : -bits[1];
+    EmTarget    : -word;
+    (* To Writeback *)
+    MwResult : +word;
+    MwDest   : +bits[5];
+    MwRw     : +bits[1];
+    MwTaken  : +bits[1];
+    MwTarget : +word;
+    (* To/from DataMem *)
+    DmOp    : +bits[4];
+    DmAddr  : +word;
+    DmWdata : +word;
+    DmRdata : -word
+  );
+end MemStage.
+
+module MemStage;
+  reveal T = process
+    chp {
+      var result     : bits[32];
+      var store_data : bits[32];
+      var dest       : bits[5];
+      var rw         : bits[1];
+      var memop      : bits[4];
+      var taken      : bits[1];
+      var target     : bits[32];
+      var mem_result : bits[32];
+    begin
+      *[
+        // Read from Execute
+        EmResult?result; EmStoreData?store_data;
+        EmDest?dest; EmRw?rw; EmMemop?memop;
+        EmTaken?taken; EmTarget?target;
+
+        // Send memory request to DataMem
+        DmOp!memop; DmAddr!result; DmWdata!store_data;
+        DmRdata?mem_result;
+
+        // Forward to Writeback: use loaded data if load op, else ALU result
+        [ memop >= 1 && memop <= 5 ->
+          MwResult!mem_result
+        [] else ->
+          MwResult!result
+        ];
+        MwDest!dest; MwRw!rw;
+        MwTaken!taken; MwTarget!target
+      ]
+    end
+    }
+  end;
+begin
+end MemStage.
