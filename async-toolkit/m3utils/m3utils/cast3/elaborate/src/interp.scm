@@ -276,16 +276,20 @@
              (eval-expr (caddr expr) env channels)) 1 0))
 
     ;; Logical short-circuit (FCSP &&, ||)
-    ;; (and a b): if a is false (0), return 0 WITHOUT evaluating b.
-    ;;            else evaluate and return b.
-    ;; (or a b):  if a is true (non-0), return a WITHOUT evaluating b.
-    ;;            else evaluate and return b.
-    ((eq? (car expr) 'and)
+    ;; The S-expression tags && and || may not be readable as Scheme
+    ;; symbols in all dialects, so we compare by string representation.
+    ;; (&& a b): if a is false (0), return 0 WITHOUT evaluating b.
+    ;;           else evaluate and return b.
+    ;; (|| a b): if a is true (non-0), return a WITHOUT evaluating b.
+    ;;           else evaluate and return b.
+    ((and (symbol? (car expr))
+          (string=? (symbol->string (car expr)) "&&"))
      (let ((va (eval-expr (cadr expr) env channels)))
        (if (= va 0)
            0  ; short-circuit: a is false, b not evaluated
            (eval-expr (caddr expr) env channels))))
-    ((eq? (car expr) 'or)
+    ((and (symbol? (car expr))
+          (string=? (symbol->string (car expr)) "||"))
      (let ((va (eval-expr (cadr expr) env channels)))
        (if (not (= va 0))
            va  ; short-circuit: a is true, b not evaluated
@@ -1430,22 +1434,27 @@
     '(seq
       (print (string-lit "  side_effect called!"))
       (assign (ident "side_effect") (int-lit 1))))
-  (display "\n--- false && side_effect() — must NOT print ---\n")
-  (let ((result (eval-expr '(and (bool-lit #f) (call "side_effect"))
-                           (env-empty) '())))
-    (display "  result = ") (display result) (newline))
-  (display "\n--- true || side_effect() — must NOT print ---\n")
-  (let ((result (eval-expr '(or (bool-lit #t) (call "side_effect"))
-                           (env-empty) '())))
-    (display "  result = ") (display result) (newline))
-  (display "\n--- true && side_effect() — MUST print ---\n")
-  (let ((result (eval-expr '(and (bool-lit #t) (call "side_effect"))
-                           (env-empty) '())))
-    (display "  result = ") (display result) (newline))
-  (display "\n--- false || side_effect() — MUST print ---\n")
-  (let ((result (eval-expr '(or (bool-lit #f) (call "side_effect"))
-                           (env-empty) '())))
-    (display "  result = ") (display result) (newline)))
+  ;; Build the test expressions using string->symbol so that the
+  ;; && and || symbols are reliably constructed (some Schemes
+  ;; reject || as a literal symbol since | is reader syntax).
+  (let ((sym-and (string->symbol "&&"))
+        (sym-or  (string->symbol "||")))
+    (display "\n--- false && side_effect() — must NOT print ---\n")
+    (let ((result (eval-expr (list sym-and '(bool-lit #f) '(call "side_effect"))
+                             (env-empty) '())))
+      (display "  result = ") (display result) (newline))
+    (display "\n--- true || side_effect() — must NOT print ---\n")
+    (let ((result (eval-expr (list sym-or '(bool-lit #t) '(call "side_effect"))
+                             (env-empty) '())))
+      (display "  result = ") (display result) (newline))
+    (display "\n--- true && side_effect() — MUST print ---\n")
+    (let ((result (eval-expr (list sym-and '(bool-lit #t) '(call "side_effect"))
+                             (env-empty) '())))
+      (display "  result = ") (display result) (newline))
+    (display "\n--- false || side_effect() — MUST print ---\n")
+    (let ((result (eval-expr (list sym-or '(bool-lit #f) '(call "side_effect"))
+                             (env-empty) '())))
+      (display "  result = ") (display result) (newline))))
 
 (define (test-inc-dec)
   (let ((env (env-set (env-empty) "x" 10)))
