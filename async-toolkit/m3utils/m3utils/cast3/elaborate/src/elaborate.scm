@@ -1031,11 +1031,22 @@
                    (loop (cdr items) (cons resolved acc))))
 
                 ((instance new-instance)
-                 ;; (instance "name" proc-type-expr (actuals ...) (bindings ...))
+                 ;; Parser may emit either:
+                 ;;   (instance "name" type (actuals ...) (bindings ...))
+                 ;;   (new-instance "name" type (bindings ...))  — no actuals
                  (let* ((inst-name (cadr item))
                         (proc-type-expr (caddr item))
-                        (actuals-clause (cadddr item))
-                        (bindings-clause (car (cddddr item)))
+                        (rest (cdddr item))
+                        ;; Check if first remaining element is (actuals ...)
+                        (has-actuals (and (pair? rest)
+                                          (pair? (car rest))
+                                          (eq? (car (car rest)) 'actuals)))
+                        (actuals-clause (if has-actuals (car rest) '(actuals)))
+                        (bindings-clause (if has-actuals
+                                             (if (pair? (cdr rest)) (cadr rest)
+                                                 '(bindings))
+                                             (if (pair? rest) (car rest)
+                                                 '(bindings))))
                         ;; Resolve actuals
                         (resolved-actuals
                          (map (lambda (a) (eval-const a env))
@@ -2202,7 +2213,18 @@
        (if (and (pair? item) (memq (car item) '(instance new-instance)))
            (let* ((inst-name (cadr item))
                   (proc-type (caddr item))
-                  (bindings-clause (car (cddddr item)))
+                  (rest (cdddr item))
+                  ;; Find bindings clause: may be at position 4 or 5
+                  (bindings-clause
+                   (cond
+                    ((and (pair? rest) (pair? (car rest))
+                          (eq? (car (car rest)) 'bindings))
+                     (car rest))
+                    ((and (pair? rest) (pair? (cdr rest))
+                          (pair? (cadr rest))
+                          (eq? (car (cadr rest)) 'bindings))
+                     (cadr rest))
+                    (else '(bindings))))
                   (ports (resolve-instance-ports proc-type global-env)))
              (if (and ports (pair? bindings-clause)
                       (eq? (car bindings-clause) 'bindings))
