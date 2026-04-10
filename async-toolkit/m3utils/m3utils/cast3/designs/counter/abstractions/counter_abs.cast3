@@ -1,0 +1,46 @@
+(* counter_abs.cast3 — Abstraction: bits[8] counter -> nat counter *)
+(*
+ * Galois connection between the concrete bits[8] representation
+ * and the abstract nat specification for the counter.
+ *
+ * alpha: bits[8] -> nat   (identity injection on 0..255)
+ * gamma: nat -> bits[8]   (truncation modulo 256)
+ *
+ * This is a Galois insertion on {0, ..., 255}:
+ *   alpha(gamma(a)) = a   for a in {0, ..., 255}
+ *   gamma(alpha(c)) = c   always
+ *
+ * The refinement holds as long as the abstract counter stays below 256.
+ *)
+
+interface CounterAbs;
+  import CounterSpec;
+  import CounterImpl;
+
+  (* Type aliases for the abstraction endpoints *)
+  type ConcreteCount = bits[8];
+  type AbstractCount = nat;
+
+  (* The Galois connection *)
+  abstraction ConcreteCount -> AbstractCount by
+    procedure alpha(c : -bits[8]) : nat;
+    procedure gamma(a : -nat) : bits[8];
+  end;
+
+end CounterAbs.
+
+module CounterAbs;
+
+  abstraction ConcreteCount -> AbstractCount by
+    procedure alpha(c : -bits[8]) : nat = begin
+      (* Identity injection: every bits[8] value is a nat *)
+      alpha := c
+    end;
+    procedure gamma(a : -nat) : bits[8] = begin
+      (* Truncation: bits[8] assignment does mod 256 automatically *)
+      gamma := a
+    end;
+  end;
+
+begin
+end CounterAbs.
