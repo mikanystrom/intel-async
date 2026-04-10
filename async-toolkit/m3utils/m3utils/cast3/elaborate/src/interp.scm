@@ -1273,6 +1273,47 @@
     ((eq? (car ty) 'open-array-type) (list 'open-array 0 -1 '()))
     (else 0)))
 
+;; Build a loop continuation that properly wraps nested blocking ops.
+;; When the inner k completes (sel-done/done), re-enter the loop.
+;; When the inner k blocks again, wrap the new k in another loop-cont
+;; so the loop context is not lost.
+(define (make-loop-cont k body channels)
+  (lambda args
+    (let ((resumed (apply k args)))
+      (cond
+        ((eq? (car resumed) 'sel-done)
+         (interp-loop body (cadr resumed) channels (caddr resumed)))
+        ((eq? (car resumed) 'sel-none)
+         (list 'done (cadr resumed) (caddr resumed)))
+        ((eq? (car resumed) 'done)
+         (interp-loop body (cadr resumed) channels (caddr resumed)))
+        ((eq? (car resumed) 'blocked)
+         ;; Nested block: wrap the new k in another loop-cont
+         ;; so the loop context survives
+         (let ((action2 (cadr resumed))
+               (benv2 (caddr resumed))
+               (k2 (cadddr resumed)))
+           (list 'blocked action2 benv2
+                 (make-loop-cont k2 body channels))))
+        (else resumed)))))
+
+;; Same as make-loop-cont but for non-selection loop bodies.
+;; Pops scope to marker after done, then re-enters loop.
+(define (make-loop-cont-nonsel k body marker channels)
+  (lambda args
+    (let ((resumed (apply k args)))
+      (cond
+        ((eq? (car resumed) 'done)
+         (let ((popped (env-pop-to-marker (cadr resumed) marker)))
+           (interp-loop body popped channels (caddr resumed))))
+        ((eq? (car resumed) 'blocked)
+         (let ((action2 (cadr resumed))
+               (benv2 (caddr resumed))
+               (k2 (cadddr resumed)))
+           (list 'blocked action2 benv2
+                 (make-loop-cont-nonsel k2 body marker channels))))
+        (else resumed)))))
+
 ;; ceiling-log2: smallest k such that 2^k >= n
 (define (interp-ceiling-log2 n)
   (if (<= n 1) 0
@@ -1483,18 +1524,7 @@
                       (benv (caddr result))
                       (k (cadddr result)))
                   (list 'blocked action benv
-                        (lambda args
-                          (let ((resumed (apply k args)))
-                            (cond
-                              ((eq? (car resumed) 'sel-done)
-                               (interp-loop body (cadr resumed) channels
-                                            (caddr resumed)))
-                              ((eq? (car resumed) 'sel-none)
-                               (list 'done (cadr resumed) (caddr resumed)))
-                              ((eq? (car resumed) 'done)
-                               (interp-loop body (cadr resumed) channels
-                                            (caddr resumed)))
-                              (else resumed)))))))
+                        (make-loop-cont k body channels))))
                (else result))))
 
           ;; If body is not a selection: repeat forever (until blocked)
@@ -1511,14 +1541,7 @@
                       (benv (caddr result))
                       (k (cadddr result)))
                   (list 'blocked action benv
-                        (lambda args
-                          (let ((resumed (apply k args)))
-                            (if (eq? (car resumed) 'done)
-                                (let ((popped (env-pop-to-marker
-                                               (cadr resumed) marker)))
-                                  (interp-loop body popped channels
-                                               (caddr resumed)))
-                                resumed))))))
+                        (make-loop-cont-nonsel k body marker channels))))
                (else result))))))))
 
 ;; ====================================================================

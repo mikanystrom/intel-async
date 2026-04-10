@@ -555,24 +555,26 @@ module MipsSeq;
         // Exception handling
         // =============================================================
 
-        [ exc_code # 0 ->
+        // --- Syscall: handled via Result channel, NOT exception vector ---
+        [ exc_code = EXC_SYSCALL ->
+            [ reg[2] = SYS_PRINT_INT ->
+              Result!reg[4];
+              // After print_int, advance PC normally
+              [ in_delay_slot = true -> pc := branch_target
+              [] else -> pc := pc + 4
+              ]
+            [] reg[2] = SYS_EXIT ->
+              Result!HALT_SENTINEL;
+              running := false
+            [] else ->
+              // Unknown syscall: advance PC normally
+              [ in_delay_slot = true -> pc := branch_target
+              [] else -> pc := pc + 4
+              ]
+            ]
 
-          // --- Syscall dispatch via Result channel ---
-          // $v0 = reg[2]: syscall number
-          // $a0 = reg[4]: argument
-          #[ exc_code = EXC_SYSCALL ->
-             [ reg[2] = SYS_PRINT_INT ->
-               // print_int: send $a0 on Result
-               Result!reg[4]
-             [] reg[2] = SYS_EXIT ->
-               // exit: send halt sentinel, stop
-               Result!HALT_SENTINEL;
-               running := false
-             [] else -> skip
-             ]
-          ];
-
-          // --- Standard exception entry ---
+        // --- Real exception: standard exception entry ---
+        [] exc_code # 0 && exc_code # EXC_SYSCALL ->
           [ in_delay_slot = true -> cp0[CP0_EPC] := pc - 4
           [] else -> cp0[CP0_EPC] := pc
           ];
@@ -583,8 +585,7 @@ module MipsSeq;
                             | ((cp0[CP0_STATUS] << 2) & 16_3C);
           reg_write := 0; memop := MEM_NONE;
           #[ branch_pending = true -> branch_pending := false ];
-          // Skip exception vector jump on exit
-          #[ running = true -> pc := EXC_VECTOR ]
+          pc := EXC_VECTOR
 
         [] else ->
 
