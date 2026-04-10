@@ -29,43 +29,55 @@ interface MipsSeq;
   // =================================================================
 
   procedure sign_ext16(x : -nat) : nat
-    = ( [ x >= 16_8000 ->
+    = begin
+        [ x >= 16_8000 ->
             sign_ext16 = (x | 16_FFFF0000) & 16_FFFFFFFF
         [] else -> sign_ext16 = x
-        ] );
+        ]
+      end;
 
   procedure sign_ext8(x : -nat) : nat
-    = ( [ x >= 16_80 ->
+    = begin
+        [ x >= 16_80 ->
             sign_ext8 = (x | 16_FFFFFF00) & 16_FFFFFFFF
         [] else -> sign_ext8 = x
-        ] );
+        ]
+      end;
 
   procedure signed_lt(a : -nat; b : -nat) : nat
-    = ( [ a >= 16_80000000 & b < 16_80000000 -> signed_lt = 1
-        [] a < 16_80000000 & b >= 16_80000000 -> signed_lt = 0
+    = begin
+        [ a >= 16_80000000 && b < 16_80000000 -> signed_lt = 1
+        [] a < 16_80000000 && b >= 16_80000000 -> signed_lt = 0
         [] a < b -> signed_lt = 1
         [] else -> signed_lt = 0
-        ] );
+        ]
+      end;
 
   procedure arith_shr(x : -nat; amt : -nat) : nat
-    = ( [ x >= 16_80000000 ->
+    = begin
+        [ x >= 16_80000000 ->
             arith_shr = ((x >> amt) | (16_FFFFFFFF << (32 - amt)))
                         & 16_FFFFFFFF
         [] else -> arith_shr = x >> amt
-        ] );
+        ]
+      end;
 
   procedure add_overflows(a : -nat; b : -nat) : bool
-    = ( var sum : nat;
+    = begin
+        var sum : nat;
         sum = (a + b) & 16_FFFFFFFF;
-        [ a >= 16_80000000 & b >= 16_80000000 & sum < 16_80000000 ->
+        [ a >= 16_80000000 && b >= 16_80000000 && sum < 16_80000000 ->
             add_overflows = true
-        [] a < 16_80000000 & b < 16_80000000 & sum >= 16_80000000 ->
+        [] a < 16_80000000 && b < 16_80000000 && sum >= 16_80000000 ->
             add_overflows = true
         [] else -> add_overflows = false
-        ] );
+        ]
+      end;
 
   procedure sub_overflows(a : -nat; b : -nat) : bool
-    = ( sub_overflows = add_overflows(a, (0 - b) & 16_FFFFFFFF) );
+    = begin
+        sub_overflows = add_overflows(a, (0 - b) & 16_FFFFFFFF)
+      end;
 
   // The process type: no external ports, self-contained CPU
   type T <: process ();

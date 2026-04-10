@@ -280,6 +280,8 @@ chp_lval_suffix:
   eq_assign                '=' expr
   send                     '!' expr
   recv                     '?' lvalue
+  inc                      T_PLUS_PLUS
+  dec                      T_MINUS_MINUS
 
 guard_list:
   single                   guard
@@ -291,7 +293,15 @@ guard:
   else_guard               T_ELSE T_ARROW chp_stmt_seq
 
 expr:
-  x                        or_expr
+  x                        lor_expr
+
+lor_expr:
+  single                   land_expr
+  lor                      lor_expr T_OR_OR land_expr
+
+land_expr:
+  single                   or_expr
+  land                     land_expr T_AND_AND or_expr
 
 or_expr:
   single                   xor_expr
@@ -345,6 +355,8 @@ exp_expr:
 postfix_expr:
   single                   primary_expr
   lvalue                   lvalue
+  post_inc                 lvalue T_PLUS_PLUS
+  post_dec                 lvalue T_MINUS_MINUS
 
 primary_expr:
   integer                  T_INTEGER

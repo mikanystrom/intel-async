@@ -416,6 +416,8 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
     | 1 => $$.val := "(assign " & $1 & " " & $2 & ")"
     | 2 => $$.val := "(send " & $1 & " " & $2 & ")"
     | 3 => $$.val := "(recv " & $1 & " " & $2 & ")"
+    | 4 => $$.val := "(post-inc " & $1 & ")"
+    | 5 => $$.val := "(post-dec " & $1 & ")"
     ELSE <* ASSERT FALSE *> END;
     $$.cnt := 1
   }
@@ -440,6 +442,8 @@ chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   eq_assign { $$.val := $1; $$.cnt := 1 }
   send      { $$.val := $1; $$.cnt := 2 }
   recv      { $$.val := $1; $$.cnt := 3 }
+  inc       { $$.val := ""; $$.cnt := 4 }
+  dec       { $$.val := ""; $$.cnt := 5 }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }
@@ -452,6 +456,14 @@ guard: { val : TEXT; }
 
 expr: { val : TEXT; }
   x  { $$.val := $1 }
+
+lor_expr: { val : TEXT; }
+  single { $$.val := $1 }
+  lor    { $$.val := "(or " & $1 & " " & $2 & ")" }
+
+land_expr: { val : TEXT; }
+  single { $$.val := $1 }
+  land   { $$.val := "(and " & $1 & " " & $2 & ")" }
 
 or_expr: { val : TEXT; }
   single { $$.val := $1 }
@@ -503,8 +515,10 @@ exp_expr: { val : TEXT; }
   exp    { $$.val := "(exp " & $1 & " " & $2 & ")" }
 
 postfix_expr: { val : TEXT; }
-  single { $$.val := $1 }
-  lvalue { $$.val := $1 }
+  single   { $$.val := $1 }
+  lvalue   { $$.val := $1 }
+  post_inc { $$.val := "(post-inc " & $1 & ")" }
+  post_dec { $$.val := "(post-dec " & $1 & ")" }
 
 primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
