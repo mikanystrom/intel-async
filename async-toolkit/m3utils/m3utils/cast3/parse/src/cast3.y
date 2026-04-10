@@ -72,6 +72,8 @@ decl:
   task_begin               T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
   forward_task             T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
   ext_task                 T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
+  abstraction_full         T_ABSTRACTION T_IDENT T_ARROW T_IDENT T_BY T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';' T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';' T_END ';'
+  abstraction_forward      T_ABSTRACTION T_IDENT T_ARROW T_IDENT T_BY T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';' T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';' T_END ';'
 
 port_map_list:
   single                   port_map_entry

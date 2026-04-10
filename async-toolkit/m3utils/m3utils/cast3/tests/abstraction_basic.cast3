@@ -1,0 +1,28 @@
+(* abstraction_basic.cast3 — test abstraction declaration syntax *)
+
+interface AbstractPC;
+  type ConcretePC = bits[32];
+  type AbstractPC = nat;
+
+  (* Forward declaration in interface — signatures only *)
+  abstraction ConcretePC -> AbstractPC by
+    procedure alpha(c : -bits[32]) : nat;
+    procedure gamma(a : -nat) : bits[32];
+  end;
+
+end AbstractPC.
+
+module AbstractPC;
+
+  (* Full definition in module — with bodies *)
+  abstraction ConcretePC -> AbstractPC by
+    procedure alpha(c : -bits[32]) : nat = begin
+      alpha := c
+    end;
+    procedure gamma(a : -nat) : bits[32] = begin
+      gamma := a
+    end;
+  end;
+
+begin
+end AbstractPC.

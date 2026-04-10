@@ -14,11 +14,13 @@ ESCX                    \\x{HEX}{HEX}
 
 T_ABORT         "abort"
 T_ABSTRACT      "abstract"
+T_ABSTRACTION   "abstraction"
 T_ARRAY         "array"
 T_AS            "as"
 T_ASSERT        "assert"
 T_ASSUME        "assume"
 T_BEGIN         "begin"
+T_BY            "by"
 T_BITS          "bits"
 T_BITSIZE       "bitsize"
 T_BOOL          "bool"

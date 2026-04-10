@@ -249,6 +249,16 @@ decl: { val : TEXT; }
   task_begin   { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   forward_task { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   ext_task     { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
+  abstraction_full {
+    $$.val := "    (abstraction " & Q($1) & " " & Q($2) & "\n"
+            & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & "\n        " & $6 & ")\n"
+            & "      (gamma " & Q($7) & "\n        (formals " & $8 & ")\n        " & $9 & "\n        " & $10 & "))"
+  }
+  abstraction_forward {
+    $$.val := "    (abstraction-forward " & Q($1) & " " & Q($2) & "\n"
+            & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & ")\n"
+            & "      (gamma " & Q($6) & "\n        (formals " & $7 & ")\n        " & $8 & "))"
+  }
 
 port_map_list: { val : TEXT; }
   single { $$.val := $1 }
