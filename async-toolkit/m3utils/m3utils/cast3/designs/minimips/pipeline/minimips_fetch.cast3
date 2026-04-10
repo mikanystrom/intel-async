@@ -1,0 +1,63 @@
+(* minimips_fetch.cast3 — Fetch stage *)
+(* Ported from csp/mips/fetch.csp *)
+(*
+ * Holds instruction memory and PC.
+ * Sends (PC, instruction) downstream to Decode.
+ * Receives branch feedback from Writeback.
+ *
+ * Delay-slot handling: when a branch is taken, the instruction at
+ * PC+4 is already in the pipeline.  Fetch saves the branch target
+ * and applies it one cycle later (after the delay-slot instruction
+ * has been sent).
+ *)
+
+interface Fetch;
+  type word = bits[32];
+  type T <: process (
+    FdPc    : +word;       (* PC to Decode *)
+    FdInstr : +word;       (* Instruction to Decode *)
+    WbTaken : -bits[1];   (* Branch taken from Writeback *)
+    WbTarget: -word        (* Branch target from Writeback *)
+  );
+end Fetch.
+
+module Fetch;
+  reveal T = process
+    chp {
+      var imem          : array [0..4095] of bits[32];
+      var pc            : bits[32];
+      var instr         : bits[32];
+      var in_delay_slot : bool;
+      var delay_target  : bits[32];
+      var fb_taken      : bits[1];
+      var fb_target     : bits[32];
+    begin
+      pc := 0;
+      in_delay_slot := false;
+      delay_target := 0;
+
+      *[
+        // Fetch instruction
+        instr := imem[pc >> 2];
+        FdPc!pc; FdInstr!instr;
+
+        // Get branch feedback from Writeback
+        WbTaken?fb_taken; WbTarget?fb_target;
+
+        // Apply delay slot
+        [ in_delay_slot = true ->
+          pc := delay_target;
+          in_delay_slot := false
+        [] else ->
+          #[ fb_taken # 0 ->
+             delay_target := fb_target;
+             in_delay_slot := true
+          ];
+          pc := pc + 4
+        ]
+      ]
+    end
+    }
+  end;
+begin
+end Fetch.

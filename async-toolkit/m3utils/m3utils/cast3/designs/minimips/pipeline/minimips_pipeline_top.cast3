@@ -1,0 +1,91 @@
+(* minimips_pipeline_top.cast3 — MiniMIPS 7-process pipeline *)
+(* Ported from csp/mips/minimips.sys *)
+(*
+ * 5-stage pipeline: Fetch -> Decode -> Execute -> MemStage -> Writeback
+ * Server processes: RegFile, DataMem
+ *
+ * Channel wiring:
+ *   Fetch --[fd_pc, fd_instr]--> Decode
+ *   Decode --[de_pc, de_instr, de_rs_val, de_rt_val, de_imm]--> Execute
+ *   Execute --[em_*]--> MemStage
+ *   MemStage --[mw_*]--> Writeback
+ *   Writeback --[wb_taken, wb_target]--> Fetch  (branch feedback)
+ *   Decode <--[rs_req, rs_resp, rt_req, rt_resp]--> RegFile
+ *   Writeback --[wb_wen, wb_wreg, wb_wval]--> RegFile
+ *   MemStage <--[dm_op, dm_addr, dm_wdata, dm_rdata]--> DataMem
+ *)
+
+interface MiniMipsPipeline;
+  type word = bits[32];
+  type T <: process ();
+end MiniMipsPipeline.
+
+module MiniMipsPipeline;
+  import Fetch;
+  import Decode;
+  import Execute;
+  import MemStage;
+  import Writeback;
+  import RegFile;
+  import DataMem;
+
+  reveal T = process
+    subcells {
+      // === Pipeline channels: Fetch -> Decode ===
+      var fd_pc    : channel(bits[32]);
+      var fd_instr : channel(bits[32]);
+
+      // === Pipeline channels: Decode -> Execute ===
+      var de_pc     : channel(bits[32]);
+      var de_instr  : channel(bits[32]);
+      var de_rs_val : channel(bits[32]);
+      var de_rt_val : channel(bits[32]);
+      var de_imm    : channel(bits[32]);
+
+      // === Pipeline channels: Execute -> MemStage ===
+      var em_result     : channel(bits[32]);
+      var em_store_data : channel(bits[32]);
+      var em_dest       : channel(bits[5]);
+      var em_rw         : channel(bits[1]);
+      var em_memop      : channel(bits[4]);
+      var em_taken      : channel(bits[1]);
+      var em_target     : channel(bits[32]);
+
+      // === Pipeline channels: MemStage -> Writeback ===
+      var mw_result : channel(bits[32]);
+      var mw_dest   : channel(bits[5]);
+      var mw_rw     : channel(bits[1]);
+      var mw_taken  : channel(bits[1]);
+      var mw_target : channel(bits[32]);
+
+      // === Feedback: Writeback -> Fetch ===
+      var wb_taken  : channel(bits[1]);
+      var wb_target : channel(bits[32]);
+
+      // === RegFile channels ===
+      var rs_req  : channel(bits[5]);
+      var rs_resp : channel(bits[32]);
+      var rt_req  : channel(bits[5]);
+      var rt_resp : channel(bits[32]);
+      var wb_wen  : channel(bits[1]);
+      var wb_wreg : channel(bits[5]);
+      var wb_wval : channel(bits[32]);
+
+      // === DataMem channels ===
+      var dm_op    : channel(bits[4]);
+      var dm_addr  : channel(bits[32]);
+      var dm_wdata : channel(bits[32]);
+      var dm_rdata : channel(bits[32]);
+
+      // === Process instances ===
+      var fetch : new Fetch.T(fd_pc, fd_instr, wb_taken, wb_target);
+      var dec : new Decode.T(fd_pc, fd_instr, de_pc, de_instr, de_rs_val, de_rt_val, de_imm, rs_req, rs_resp, rt_req, rt_resp);
+      var execute : new Execute.T(de_pc, de_instr, de_rs_val, de_rt_val, de_imm, em_result, em_store_data, em_dest, em_rw, em_memop, em_taken, em_target);
+      var memstage : new MemStage.T(em_result, em_store_data, em_dest, em_rw, em_memop, em_taken, em_target, mw_result, mw_dest, mw_rw, mw_taken, mw_target, dm_op, dm_addr, dm_wdata, dm_rdata);
+      var writeback : new Writeback.T(mw_result, mw_dest, mw_rw, mw_taken, mw_target, wb_wen, wb_wreg, wb_wval, wb_taken, wb_target);
+      var regfile : new RegFile.T(rs_req, rs_resp, rt_req, rt_resp, wb_wen, wb_wreg, wb_wval);
+      var datamem : new DataMem.T(dm_op, dm_addr, dm_wdata, dm_rdata);
+    }
+  end;
+begin
+end MiniMipsPipeline.
