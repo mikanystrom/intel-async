@@ -3,7 +3,7 @@
     (const-def "N" (int-lit 4))
     (type-def "word" (bits-type (int-lit 32)))
     (type-def "schedule" (array-type (int-lit 0) (sub (ident "N") (int-lit 1)) (named-type "word")))
-    (const-def "K" (anon-array (hex-lit 1116352408) (hex-lit 1899447441) (hex-lit 3049323471) (hex-lit 3921009573)))
+    (const-def "K0" (hex-lit 1116352408))
     (type-opaque "T" (process-type
         (port "W" - (named-type "schedule"))
         (port "Sum" + (named-type "word")))))

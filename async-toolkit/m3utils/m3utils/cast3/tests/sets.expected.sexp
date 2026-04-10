@@ -9,8 +9,6 @@
     (reveal "T" (process
       (chp
         (loop
-          (seq (var-decl "p" (set-type (named-type "irq"))) (var-decl "m" (set-type (named-type "irq"))) (recv (ident "Pending") (ident "p")) (recv (ident "Mask") (ident "m")) (var-decl "a" (set-type (named-type "irq"))) (assign (ident "a") (mul (ident "p") (ident "m"))) (sel
-                (guard (ne (ident "a") (anon-array))
-                  (send (ident "Active") (add (ident "a") (ident "p"))))
-                (guard (eq (ident "a") (anon-array))
-                  (send (ident "Active") (ident "p")))))))))))
+          (sel
+                (guard (bool-lit true)
+                  (seq (var-decl "p" (set-type (named-type "irq"))) (var-decl "m" (set-type (named-type "irq"))) (recv (ident "Pending") (ident "p")) (recv (ident "Mask") (ident "m")) (var-decl "a" (set-type (named-type "irq"))) (assign (ident "a") (mul (ident "p") (ident "m"))) (send (ident "Active") (add (ident "a") (ident "p"))))))))))))

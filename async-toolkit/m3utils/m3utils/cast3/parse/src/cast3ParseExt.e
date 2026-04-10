@@ -533,7 +533,6 @@ primary_expr: { val : TEXT; }
   qual_call  { $$.val := "(call-qualified " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   probe      { $$.val := "(probe " & $1 & ")" }
   paren      { $$.val := $1 }
-  anon_array { IF Text.Empty($1) THEN $$.val := "(anon-array)" ELSE $$.val := "(anon-array " & $1 & ")" END }
   ord        { $$.val := "(ord " & $1 & ")" }
   val        { $$.val := "(val " & $1 & " " & $2 & ")" }
   rep        { $$.val := "(rep " & $1 & " " & $2 & ")" }
