@@ -1,0 +1,25 @@
+(* Reveal procedure and reveal task inside a process body *)
+interface Pipe;
+  type T <: process (L : -bits[16]; R : +bits[16])
+    procedure width : nat;
+    task flush : ();
+  end;
+end Pipe.
+
+module Pipe;
+  reveal T = process
+    chp {
+      var x : bits[16];
+    begin
+      *[ L?x; R!x ]
+    end
+    }
+    reveal procedure width = begin
+      width := 16
+    end;
+    reveal task flush = begin
+      *[ [ #L -> L?x : else -> skip ] ]
+    end;
+  end;
+begin
+end Pipe.

@@ -1,0 +1,27 @@
+(* Process with port declarations in parenthesized port list *)
+(* Ports use direction annotations: - (input), + (output) *)
+interface PortTest;
+  type T <: process (
+    DataIn   : -bits[8];
+    DataOut  : +bits[8];
+    Status   : +bool;
+    Config   : -nat[0..15]
+  );
+end PortTest.
+
+module PortTest;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var cfg : nat[0..15];
+    begin
+      Config?cfg;
+      *[ DataIn?x;
+         DataOut!x;
+         Status!true
+       ]
+    end
+    }
+  end;
+begin
+end PortTest.
