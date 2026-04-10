@@ -272,6 +272,21 @@
           (display (string-append "Unknown syscall $v0=" (number->string v0) "\n"))
           (list 'done env trace)))))
 
+    ;; Channel-simulated syscall output: (syscall-output expr)
+    ;; From the channel-based design: Result!value is transformed to this.
+    ((eq? (car stmt) 'syscall-output)
+     (let* ((val-result (interp-expr (cadr stmt) env))
+            (val (car val-result)))
+       ;; Check for halt sentinel (0xDEADBEEF)
+       (if (= val #xDEADBEEF)
+           (begin
+             (display "[exit]\n")
+             (env-update! env "running" 0)
+             (list 'done env (append trace (list (list 'syscall 'exit)))))
+           (begin
+             (display val)
+             (list 'done env (append trace (list (list 'syscall-output val))))))))
+
     ;; Foreign procedure call: (foreign-call "name" args...)
     ((eq? (car stmt) 'foreign-call)
      (let ((pname (cadr stmt))
