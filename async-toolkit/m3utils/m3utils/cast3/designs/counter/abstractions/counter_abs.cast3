@@ -6,32 +6,26 @@
  * alpha: bits[8] -> nat   (identity injection on 0..255)
  * gamma: nat -> bits[8]   (truncation modulo 256)
  *
- * This is a Galois insertion on {0, ..., 255}:
- *   alpha(gamma(a)) = a   for a in {0, ..., 255}
- *   gamma(alpha(c)) = c   always
- *
- * The refinement holds as long as the abstract counter stays below 256.
+ * Uses qualified type names (CounterImpl.T, CounterSpec.T) and
+ * assume/guarantee clauses for bounded refinement conditions.
  *)
 
 interface CounterAbs;
   import CounterSpec;
   import CounterImpl;
 
-  (* Type aliases for the abstraction endpoints *)
-  type ConcreteCount = bits[8];
-  type AbstractCount = nat;
-
-  (* The Galois connection *)
-  abstraction ConcreteCount -> AbstractCount by
+  (* The Galois connection — using qualified type names *)
+  abstraction CounterImpl.T -> CounterSpec.T by
     procedure alpha(c : -bits[8]) : nat;
     procedure gamma(a : -nat) : bits[8];
+    assume bounded : alpha(gamma(255)) = 255;
   end;
 
 end CounterAbs.
 
 module CounterAbs;
 
-  abstraction ConcreteCount -> AbstractCount by
+  abstraction CounterImpl.T -> CounterSpec.T by
     procedure alpha(c : -bits[8]) : nat = begin
       (* Identity injection: every bits[8] value is a nat *)
       alpha := c
@@ -40,6 +34,8 @@ module CounterAbs;
       (* Truncation: bits[8] assignment does mod 256 automatically *)
       gamma := a
     end;
+    assume bounded : alpha(gamma(255)) = 255;
+    guarantee roundtrip : gamma(alpha(42)) = 42;
   end;
 
 begin
