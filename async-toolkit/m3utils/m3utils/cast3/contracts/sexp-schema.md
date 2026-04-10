@@ -160,6 +160,30 @@ Method kinds:
 (formal "Name" +- type-expr)   ;; inout parameter
 ```
 
+### Abstraction declaration (multi-level representation)
+
+```scheme
+;; Full form (in modules — with alpha/gamma bodies):
+(abstraction "ConcreteType" "AbstractType"
+  (alpha "name" (formals formal ...) return-type body-expr)
+  (gamma "name" (formals formal ...) return-type body-expr))
+
+;; Forward form (in interfaces — signatures only):
+(abstraction-forward "ConcreteType" "AbstractType"
+  (alpha "name" (formals formal ...) return-type)
+  (gamma "name" (formals formal ...) return-type))
+```
+
+The alpha procedure maps concrete to abstract; gamma maps abstract to
+concrete.  Together they form a Galois connection (proof obligations
+deferred to the Lean extraction phase).
+
+After elaboration, the flat-design output includes:
+
+```scheme
+(representation "ConcreteType" "AbstractType" "alpha-name" "gamma-name")
+```
+
 ### Record type
 
 ```scheme

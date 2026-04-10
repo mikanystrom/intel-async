@@ -1283,7 +1283,8 @@
 
   (let ((global-env (make-env #f))
         (decls (cdr file-sexp))
-        (processes '()))
+        (processes '())
+        (representations '()))   ;; representation registry
 
     ;; === Pass 1: Register all top-level declarations ===
     (for-each
@@ -1480,6 +1481,44 @@
                       ((type-def)
                        (env-bind! mod-env (cadr item) item))
 
+                      ;; Abstraction declaration (module level, with bodies)
+                      ;; (abstraction "Concrete" "Abstract"
+                      ;;   (alpha "name" (formals ...) ret-type body)
+                      ;;   (gamma "name" (formals ...) ret-type body))
+                      ((abstraction)
+                       (let* ((concrete-name (cadr item))
+                              (abstract-name (caddr item))
+                              (alpha-node (cadddr item))
+                              (gamma-node (car (cddddr item)))
+                              ;; Extract alpha info
+                              (alpha-proc-name (cadr alpha-node))
+                              (alpha-formals (caddr alpha-node))
+                              (alpha-ret-type (cadddr alpha-node))
+                              (alpha-body (car (cddddr alpha-node)))
+                              ;; Extract gamma info
+                              (gamma-proc-name (cadr gamma-node))
+                              (gamma-formals (caddr gamma-node))
+                              (gamma-ret-type (cadddr gamma-node))
+                              (gamma-body (car (cddddr gamma-node))))
+                         ;; Register alpha and gamma as procedures
+                         (env-bind! mod-env alpha-proc-name
+                           `(func-def ,alpha-proc-name ,alpha-formals
+                                      ,alpha-ret-type ,alpha-body))
+                         (env-bind! mod-env gamma-proc-name
+                           `(func-def ,gamma-proc-name ,gamma-formals
+                                      ,gamma-ret-type ,gamma-body))
+                         ;; Record the representation mapping
+                         (set! representations
+                           (cons `(representation
+                                    ,concrete-name ,abstract-name
+                                    ,alpha-proc-name ,gamma-proc-name)
+                                 representations))
+                         ;; Store in mod-env for later reference
+                         (env-bind! mod-env
+                           (string-append "__abstraction__"
+                                          concrete-name "->" abstract-name)
+                           item)))
+
                       (else #f))))
               (cddr decl)))))
      decls)
@@ -1563,7 +1602,8 @@
      (reverse processes))
 
     ;; Build output
-    `(flat-design ,@(reverse processes))))
+    `(flat-design ,@(reverse processes)
+                  ,@(reverse representations))))
 
 
 ;; ===================================================================
@@ -2368,6 +2408,25 @@
                 (set! bindings (cons (cons name resolved) bindings))))
              ((ghost-var)
               (set! bindings (cons (cons (cadr item) item) bindings)))
+             ;; Abstraction forward declarations (interface level)
+             ;; (abstraction-forward "Concrete" "Abstract"
+             ;;   (alpha "name" (formals ...) ret-type)
+             ;;   (gamma "name" (formals ...) ret-type))
+             ((abstraction-forward)
+              (let* ((concrete-name (cadr item))
+                     (abstract-name (caddr item))
+                     (key (string-append "__abstraction__"
+                                         concrete-name "->" abstract-name)))
+                (set! bindings (cons (cons key item) bindings))
+                (env-bind! intf-env key item)))
+             ;; func-def / func-forward / func-external from parser
+             ((func-def func-forward func-external)
+              (set! bindings (cons (cons (cadr item) item) bindings))
+              (env-bind! intf-env (cadr item) item))
+             ;; task-def / task-forward / task-external from parser
+             ((task-def task-forward task-external)
+              (set! bindings (cons (cons (cadr item) item) bindings))
+              (env-bind! intf-env (cadr item) item))
              ;; consts already handled in first pass
              ((const-def) #f)
              (else #f))))

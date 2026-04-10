@@ -1,0 +1,36 @@
+(* abstraction_with_process.cast3 — abstraction + process in same module *)
+
+interface MemLevel;
+  type ConcreteMem = array [0..255] of bits[8];
+  type AbstractMem = array [0..255] of nat;
+
+  abstraction ConcreteMem -> AbstractMem by
+    procedure mem_alpha(c : -ConcreteMem) : AbstractMem;
+    procedure mem_gamma(a : -AbstractMem) : ConcreteMem;
+  end;
+
+  type T <: process ();
+end MemLevel.
+
+module MemLevel;
+
+  abstraction ConcreteMem -> AbstractMem by
+    procedure mem_alpha(c : -ConcreteMem) : AbstractMem = begin
+      (* identity for this simple case *)
+      mem_alpha := c
+    end;
+    procedure mem_gamma(a : -AbstractMem) : ConcreteMem = begin
+      mem_gamma := a
+    end;
+  end;
+
+  reveal T = process
+    chp {
+      var x : bits[8];
+      x := 42;
+      print(x)
+    }
+  end;
+
+begin
+end MemLevel.
