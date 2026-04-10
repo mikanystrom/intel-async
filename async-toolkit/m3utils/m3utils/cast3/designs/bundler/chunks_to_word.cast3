@@ -1,22 +1,35 @@
 (* chunks_to_word.cast3 — Bundler: 16 chunk channels -> 1 word channel *)
 (*
+<<<<<<< Updated upstream
  * Inverse of WordToChunks.  Receives an array of 16 two-bit chunks
  * and assembles them into a single bits[32] word.
  *
  * Same language gap applies: a single array-typed port rather than
  * 16 separate ports.  See word_to_chunks.cast3 for discussion.
+=======
+ * Inverse of WordToChunks.  Receives from 16 separate input ports
+ * (one bits[2] each) and assembles them into a single bits[32] word.
+ *
+ * Uses port arrays: In[0..15] declares 16 separate input ports.
+>>>>>>> Stashed changes
  *)
 
 interface ChunksToWord;
   type T <: process (
+<<<<<<< Updated upstream
     In  : -array [0..15] of bits[2];
     Out : +bits[32]
+=======
+    In[0..15] : -bits[2];
+    Out       : +bits[32]
+>>>>>>> Stashed changes
   );
 end ChunksToWord.
 
 module ChunksToWord;
   reveal T = process
     chp {
+<<<<<<< Updated upstream
       var chunks : array [0..15] of bits[2];
       var w : bits[32];
       var i : nat[0..15];
@@ -28,6 +41,19 @@ module ChunksToWord;
         i := 0;
         *[ [ i < 16 ->
              w := w | (chunks[i] << (i * 2));
+=======
+      var w : bits[32];
+      var chunk : bits[2];
+      var i : nat[0..15];
+
+      *[
+        // Assemble: receive from each port, build word
+        w := 0;
+        i := 0;
+        *[ [ i < 16 ->
+             In[i]?chunk;
+             w := w | (chunk << (i * 2));
+>>>>>>> Stashed changes
              i := i + 1
            ]
          ];

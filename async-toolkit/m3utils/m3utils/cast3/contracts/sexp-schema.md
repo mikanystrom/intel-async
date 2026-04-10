@@ -123,6 +123,16 @@ Equivalent to `interface Name = Generic(actual, ...) end Name.`
 
 Direction is the symbol `-`, `+`, or `+-`.
 
+Port arrays declare multiple ports indexed by a range:
+
+```scheme
+(port-array "Name" (range lo-expr hi-expr) direction type-expr)
+```
+
+Each `Name[i]` is a separate port with its own channel.  In CHP,
+`Name[i]!expr` and `Name[i]?lvalue` access the i-th port.  This
+is distinct from a port carrying an array type (which is one channel).
+
 Process types may include a methods clause (M3-style objects):
 
 ```scheme
