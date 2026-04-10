@@ -1,0 +1,29 @@
+(* Interpreter test: M3-style begin...end blocks with scoping *)
+(* Variables declared inside a block die at the block boundary. *)
+(* Nested blocks shadow outer variables correctly. *)
+interface InterpM3Block;
+  type T <: process (R : +nat[8]);
+end InterpM3Block.
+
+module InterpM3Block;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      x := 10;
+      begin
+        var y : nat[8];
+        y := 20;
+        x := x + y;
+        print(y);
+        begin
+          var z : nat[8];
+          z := x + 5;
+          print(z)
+        end
+      end;
+      print(x);
+      R!x
+    }
+  end;
+begin
+end InterpM3Block.
