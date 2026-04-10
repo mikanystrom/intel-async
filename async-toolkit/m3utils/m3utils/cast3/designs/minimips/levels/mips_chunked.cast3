@@ -1,0 +1,108 @@
+(* mips_chunked.cast3 — Channel-decomposed MIPS level *)
+(*
+ * Data channel carries array [0..15] of bits[2] instead of bits[32].
+ * Each 32-bit word is transferred as 16 two-bit chunks, LSB first.
+ *
+ * This models the physical wire decomposition where a 32-bit bus
+ * is split into 16 phases of 2-bit transfers.
+ *
+ * Part of the multi-level MiniMIPS representation study.
+ *)
+
+interface MipsChunked;
+  type chunk = bits[2];
+  type word_chunks = array [0..15] of bits[2];
+
+  type T <: process (
+    LoadAddr : +word_chunks;     (* address as 16 x 2-bit chunks *)
+    LoadData : -word_chunks;     (* instruction as 16 x 2-bit chunks *)
+    Result   : +word_chunks      (* result as 16 x 2-bit chunks *)
+  );
+
+  (* Assemble 16 chunks into a 32-bit word *)
+  procedure assemble(chunks : -word_chunks) : bits[32]
+    = begin
+        var v : bits[32] = 0;
+        var i : nat[0..15] = 0;
+        *[ [ i < 16 ->
+             v := v | (chunks[i] << (i * 2));
+             i := i + 1
+           ]
+         ];
+        assemble := v
+      end;
+
+  (* Disassemble a 32-bit word into 16 chunks *)
+  procedure disassemble(w : -bits[32]) : word_chunks
+    = begin
+        var c : word_chunks;
+        var i : nat[0..15] = 0;
+        *[ [ i < 16 ->
+             c[i] := (w >> (i * 2)) & 3;
+             i := i + 1
+           ]
+         ];
+        disassemble := c
+      end;
+
+end MipsChunked.
+
+module MipsChunked;
+
+  reveal T = process
+    chp {
+      var reg : array [0..31] of bits[32];
+      var pc  : bits[32];
+
+      var addr_chunks : word_chunks;
+      var data_chunks : word_chunks;
+      var instr : bits[32];
+
+      var op      : bits[6];
+      var rs      : bits[5];
+      var rt      : bits[5];
+      var rd      : bits[5];
+      var imm     : bits[32];
+      var result  : bits[32];
+
+      var running : bool;
+
+      pc := 0;
+      reg[0] := 0;
+      running := true;
+
+      *[ [ running = true ->
+        // Fetch: send address as chunks, receive instruction as chunks
+        addr_chunks := disassemble(pc);
+        LoadAddr!addr_chunks;
+        LoadData?data_chunks;
+        instr := assemble(data_chunks);
+
+        // Decode (same as bits level after assembly)
+        op := (instr >> 26) & 16_3F;
+        rs := (instr >> 21) & 16_1F;
+        rt := (instr >> 16) & 16_1F;
+        rd := (instr >> 11) & 16_1F;
+        imm := instr & 16_FFFF;
+
+        result := 0;
+
+        // Execute stub: ADDU + ADDIU
+        [ op = 0 ->
+          result := (reg[rs] + reg[rt]) & 16_FFFFFFFF;
+          #[ rd # 0 -> reg[rd] := result ]
+        [] op = 16_09 ->
+          result := (reg[rs] + imm) & 16_FFFFFFFF;
+          #[ rt # 0 -> reg[rt] := result ]
+        [] op = 16_0C ->
+          Result!disassemble(reg[4]);
+          running := false
+        [] else -> skip
+        ];
+
+        pc := (pc + 4) & 16_FFFFFFFF
+      ] ]
+    }
+  end;
+begin
+end MipsChunked.
