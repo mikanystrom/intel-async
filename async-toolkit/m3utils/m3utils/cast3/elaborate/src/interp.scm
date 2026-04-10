@@ -275,17 +275,39 @@
      (if (>= (eval-expr (cadr expr) env channels)
              (eval-expr (caddr expr) env channels)) 1 0))
 
-    ;; Bitwise
+    ;; Logical short-circuit (FCSP &&, ||)
+    ;; (and a b): if a is false (0), return 0 WITHOUT evaluating b.
+    ;;            else evaluate and return b.
+    ;; (or a b):  if a is true (non-0), return a WITHOUT evaluating b.
+    ;;            else evaluate and return b.
     ((eq? (car expr) 'and)
+     (let ((va (eval-expr (cadr expr) env channels)))
+       (if (= va 0)
+           0  ; short-circuit: a is false, b not evaluated
+           (eval-expr (caddr expr) env channels))))
+    ((eq? (car expr) 'or)
+     (let ((va (eval-expr (cadr expr) env channels)))
+       (if (not (= va 0))
+           va  ; short-circuit: a is true, b not evaluated
+           (eval-expr (caddr expr) env channels))))
+
+    ;; Bitwise (always evaluates both operands)
+    ((eq? (car expr) 'band)
      (bitwise-and (eval-expr (cadr expr) env channels)
                   (eval-expr (caddr expr) env channels)))
-    ((eq? (car expr) 'or)
+    ((eq? (car expr) 'bor)
      (bitwise-ior (eval-expr (cadr expr) env channels)
                   (eval-expr (caddr expr) env channels)))
     ((eq? (car expr) 'xor)
      (bitwise-xor (eval-expr (cadr expr) env channels)
                   (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'bxor)
+     (bitwise-xor (eval-expr (cadr expr) env channels)
+                  (eval-expr (caddr expr) env channels)))
     ((eq? (car expr) 'not)
+     (let ((v (eval-expr (cadr expr) env channels)))
+       (if (= v 0) 1 0)))
+    ((eq? (car expr) 'bnot)
      (bitwise-not (eval-expr (cadr expr) env channels)))
     ((eq? (car expr) 'lshift)
      (arithmetic-shift (eval-expr (cadr expr) env channels)
@@ -293,6 +315,26 @@
     ((eq? (car expr) 'rshift)
      (arithmetic-shift (eval-expr (cadr expr) env channels)
                        (- (eval-expr (caddr expr) env channels))))
+
+    ;; Post-increment: read current value, store value+1, return original.
+    ((eq? (car expr) 'post-inc)
+     (let* ((lv (cadr expr))
+            (name (if (and (pair? lv) (eq? (car lv) 'ident))
+                      (cadr lv)
+                      (error "post-inc: lvalue must be an identifier")))
+            (old-val (env-lookup env name)))
+       (env-update! env name (+ old-val 1))
+       old-val))
+
+    ;; Post-decrement: read current value, store value-1, return original.
+    ((eq? (car expr) 'post-dec)
+     (let* ((lv (cadr expr))
+            (name (if (and (pair? lv) (eq? (car lv) 'ident))
+                      (cadr lv)
+                      (error "post-dec: lvalue must be an identifier")))
+            (old-val (env-lookup env name)))
+       (env-update! env name (- old-val 1))
+       old-val))
 
     ;; Probe: #channel — true if communication would not block
     ((eq? (car expr) 'probe)
@@ -349,8 +391,21 @@
              ;; Bind parameters according to mode
              (let bind-loop ((ps params) (ra raw-args) (ce call-env))
                (if (null? ps)
-                   ;; Execute body in call-env, then return result
-                   (eval-expr body ce channels)
+                   ;; Execute body as a statement; procedure return value
+                   ;; is the binding of proc-name in call-env (Pascal style).
+                   ;; Pre-bind proc-name to 0 in call-env so the body can
+                   ;; assign to it.
+                   (let* ((ce2 (env-set ce proc-name 0))
+                          (result (interp-stmt body ce2 channels '())))
+                     (cond
+                       ((eq? (car result) 'done)
+                        ;; Return the value of proc-name from final env
+                        (let ((final-env (cadr result))
+                              (pair (assoc proc-name (cadr result))))
+                          (if pair (cdr pair) 0)))
+                       ((eq? (car result) 'error)
+                        (error (cadr result)))
+                       (else 0)))
                    (let* ((p (car ps))
                           ;; param format: (formal "name" mode type)
                           (pname (if (and (pair? p) (> (length p) 1))
@@ -1364,11 +1419,82 @@
               (send (ident "RB") (ident "y"))))))))
     (interp-design design '() 10)))
 
+;; ====================================================================
+;; Short-circuit && and || test
+;; ====================================================================
+
+(define (test-short-circuit)
+  (set! *proc-table* '())
+  (proc-table-add! "side_effect"
+    '()
+    '(seq
+      (print (string-lit "  side_effect called!"))
+      (assign (ident "side_effect") (int-lit 1))))
+  (display "\n--- false && side_effect() — must NOT print ---\n")
+  (let ((result (eval-expr '(and (bool-lit #f) (call "side_effect"))
+                           (env-empty) '())))
+    (display "  result = ") (display result) (newline))
+  (display "\n--- true || side_effect() — must NOT print ---\n")
+  (let ((result (eval-expr '(or (bool-lit #t) (call "side_effect"))
+                           (env-empty) '())))
+    (display "  result = ") (display result) (newline))
+  (display "\n--- true && side_effect() — MUST print ---\n")
+  (let ((result (eval-expr '(and (bool-lit #t) (call "side_effect"))
+                           (env-empty) '())))
+    (display "  result = ") (display result) (newline))
+  (display "\n--- false || side_effect() — MUST print ---\n")
+  (let ((result (eval-expr '(or (bool-lit #f) (call "side_effect"))
+                           (env-empty) '())))
+    (display "  result = ") (display result) (newline)))
+
+(define (test-inc-dec)
+  (let ((env (env-set (env-empty) "x" 10)))
+    (display "\n--- x = 10 ---\n")
+    (display "  post-inc(x) returns: ")
+    (display (eval-expr '(post-inc (ident "x")) env '()))
+    (display ", x is now: ")
+    (display (env-lookup env "x")) (newline)
+    (display "  post-dec(x) returns: ")
+    (display (eval-expr '(post-dec (ident "x")) env '()))
+    (display ", x is now: ")
+    (display (env-lookup env "x")) (newline)))
+
+(define (test-all-ops)
+  (let ((env (env-set (env-set (env-empty) "a" 12) "b" 5)))
+    (display "\n--- arithmetic (a=12, b=5) ---\n")
+    (display "  a + b   = ") (display (eval-expr '(add (ident "a") (ident "b")) env '())) (newline)
+    (display "  a - b   = ") (display (eval-expr '(sub (ident "a") (ident "b")) env '())) (newline)
+    (display "  a * b   = ") (display (eval-expr '(mul (ident "a") (ident "b")) env '())) (newline)
+    (display "  a div b = ") (display (eval-expr '(div (ident "a") (ident "b")) env '())) (newline)
+    (display "  a mod b = ") (display (eval-expr '(mod (ident "a") (ident "b")) env '())) (newline)
+    (display "  a ** 2  = ") (display (eval-expr '(exp (ident "a") (int-lit 2)) env '())) (newline)
+    (display "\n--- relational ---\n")
+    (display "  a < b   = ") (display (eval-expr '(lt (ident "a") (ident "b")) env '())) (newline)
+    (display "  a <= b  = ") (display (eval-expr '(le (ident "a") (ident "b")) env '())) (newline)
+    (display "  a > b   = ") (display (eval-expr '(gt (ident "a") (ident "b")) env '())) (newline)
+    (display "  a >= b  = ") (display (eval-expr '(ge (ident "a") (ident "b")) env '())) (newline)
+    (display "  a = b   = ") (display (eval-expr '(eq (ident "a") (ident "b")) env '())) (newline)
+    (display "  a # b   = ") (display (eval-expr '(ne (ident "a") (ident "b")) env '())) (newline)
+    (display "\n--- bitwise ---\n")
+    (display "  a band b = ") (display (eval-expr '(band (ident "a") (ident "b")) env '())) (newline)
+    (display "  a bor b  = ") (display (eval-expr '(bor (ident "a") (ident "b")) env '())) (newline)
+    (display "  a xor b  = ") (display (eval-expr '(xor (ident "a") (ident "b")) env '())) (newline)
+    (display "  ~a (logical not, 12 → 0) = ")
+    (display (eval-expr '(not (ident "a")) env '())) (newline)
+    (display "\n--- shifts ---\n")
+    (display "  a << 2  = ") (display (eval-expr '(lshift (ident "a") (int-lit 2)) env '())) (newline)
+    (display "  a >> 1  = ") (display (eval-expr '(rshift (ident "a") (int-lit 1)) env '())) (newline)
+    (display "\n--- unary ---\n")
+    (display "  -a      = ") (display (eval-expr '(neg (ident "a")) env '())) (newline)))
+
 (display "CHP-3 interpreter loaded.\n")
 (display "  (test-buffer '(42 100 0))  — run buffer with inputs\n")
 (display "  (test-counter 5)           — run counter for 5 outputs\n")
 (display "  (test-gcd 48 18)           — compute GCD(48,18)\n")
-(display "  (test-scoping 75)          — test selection scoping (expect Out!100)\n")
+(display "  (test-scoping 75)          — test selection scoping\n")
 (display "  (test-abort)               — test abort statement\n")
 (display "  (test-elab-loop)           — test <i:4:Out!i>\n")
 (display "  (test-swap)                — test +- (VAR) pass-by-ref\n")
+(display "  (test-short-circuit)       — test && and || short-circuit\n")
+(display "  (test-inc-dec)             — test post-inc and post-dec\n")
+(display "  (test-all-ops)             — test all binary/unary operators\n")
