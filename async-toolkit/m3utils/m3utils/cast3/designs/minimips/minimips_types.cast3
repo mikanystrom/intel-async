@@ -1,17 +1,22 @@
 (* minimips_types.cast3 — Shared type definitions for MiniMIPS *)
 (* Ported from csp/mips/mips_seq.csp *)
+(*
+ * Per human review: use concrete types (word, regname) and named
+ * opcode/funct constants throughout.
+ *)
 
 interface MipsTypes;
   (* MIPS word and sub-word types *)
-  type word   = bits[32];
-  type half   = bits[16];
-  type byte   = bits[8];
-  type regidx = bits[5];
-  type opcode = bits[6];
-  type funct  = bits[6];
-  type shamt  = bits[5];
-  type jimm   = bits[26];
-  type memop  = bits[4];
+  type word    = bits[32];
+  type half    = bits[16];
+  type byte    = bits[8];
+  type regidx  = bits[5];
+  type regname = nat[0..31];
+  type opfield = bits[6];
+  type funct   = bits[6];
+  type shamt   = bits[5];
+  type jimm    = bits[26];
+  type memcode = bits[4];
   type exccode = nat;
 
   (* CP0 register indices *)
@@ -21,13 +26,153 @@ interface MipsTypes;
   const CP0_EPC      = 14;
 
   (* Exception codes *)
-  const EXC_ADEL   = 4;
-  const EXC_ADES   = 5;
+  const EXC_ADEL    = 4;
+  const EXC_ADES    = 5;
   const EXC_SYSCALL = 8;
-  const EXC_BREAK  = 9;
-  const EXC_RI     = 10;
-  const EXC_OVF    = 12;
+  const EXC_BREAK   = 9;
+  const EXC_RI      = 10;
+  const EXC_OVF     = 12;
 
   (* Exception handler address *)
   const EXC_VECTOR = 16_80000080;
+
+  (* ================================================================ *)
+  (* Major opcode fields (instr{31:26})                                *)
+  (* ================================================================ *)
+  const OP_SPECIAL = 16_00;
+  const OP_REGIMM  = 16_01;
+  const OP_J       = 16_02;
+  const OP_JAL     = 16_03;
+  const OP_BEQ     = 16_04;
+  const OP_BNE     = 16_05;
+  const OP_BLEZ    = 16_06;
+  const OP_BGTZ    = 16_07;
+  const OP_ADDI    = 16_08;
+  const OP_ADDIU   = 16_09;
+  const OP_SLTI    = 16_0A;
+  const OP_SLTIU   = 16_0B;
+  const OP_ANDI    = 16_0C;
+  const OP_ORI     = 16_0D;
+  const OP_XORI    = 16_0E;
+  const OP_LUI     = 16_0F;
+  const OP_COP0    = 16_10;
+  const OP_LB      = 16_20;
+  const OP_LH      = 16_21;
+  const OP_LW      = 16_23;
+  const OP_LBU     = 16_24;
+  const OP_LHU     = 16_25;
+  const OP_SB      = 16_28;
+  const OP_SH      = 16_29;
+  const OP_SW      = 16_2B;
+
+  (* ================================================================ *)
+  (* SPECIAL function codes (instr{5:0} when opcode = 0)               *)
+  (* ================================================================ *)
+  const FN_SLL     = 16_00;
+  const FN_SRL     = 16_02;
+  const FN_SRA     = 16_03;
+  const FN_SLLV    = 16_04;
+  const FN_SRLV    = 16_06;
+  const FN_SRAV    = 16_07;
+  const FN_JR      = 16_08;
+  const FN_JALR    = 16_09;
+  const FN_SYSCALL = 16_0C;
+  const FN_BREAK   = 16_0D;
+  const FN_MFHI    = 16_10;
+  const FN_MTHI    = 16_11;
+  const FN_MFLO    = 16_12;
+  const FN_MTLO    = 16_13;
+  const FN_MULT    = 16_18;
+  const FN_MULTU   = 16_19;
+  const FN_DIV     = 16_1A;
+  const FN_DIVU    = 16_1B;
+  const FN_ADD     = 16_20;
+  const FN_ADDU    = 16_21;
+  const FN_SUB     = 16_22;
+  const FN_SUBU    = 16_23;
+  const FN_AND     = 16_24;
+  const FN_OR      = 16_25;
+  const FN_XOR     = 16_26;
+  const FN_NOR     = 16_27;
+  const FN_SLT     = 16_2A;
+  const FN_SLTU    = 16_2B;
+
+  (* REGIMM rt-field codes *)
+  const RT_BLTZ    = 0;
+  const RT_BGEZ    = 1;
+  const RT_BLTZAL  = 16_10;
+  const RT_BGEZAL  = 16_11;
+
+  (* COP0 rs-field codes *)
+  const COP0_MFC0  = 0;
+  const COP0_MTC0  = 4;
+  const COP0_RFE   = 16_10;
+
+  (* Memory operation codes (internal to execute) *)
+  const MEM_NONE = 0;
+  const MEM_LB   = 1;
+  const MEM_LBU  = 2;
+  const MEM_LH   = 3;
+  const MEM_LHU  = 4;
+  const MEM_LW   = 5;
+  const MEM_SB   = 6;
+  const MEM_SH   = 7;
+  const MEM_SW   = 8;
+
+  (* Word masks *)
+  const MASK32 = 16_FFFFFFFF;
+  const SIGN32 = 16_80000000;
+
+  (* Generic sign extension *)
+  procedure sign_ext16(x : -word) : word
+    = begin
+        [ x >= 16_8000 ->
+            sign_ext16 := (x | 16_FFFF0000) & MASK32
+        [] else -> sign_ext16 := x
+        ]
+      end;
+
+  procedure sign_ext8(x : -word) : word
+    = begin
+        [ x >= 16_80 ->
+            sign_ext8 := (x | 16_FFFFFF00) & MASK32
+        [] else -> sign_ext8 := x
+        ]
+      end;
+
+  procedure signed_lt(a : -word; b : -word) : nat
+    = begin
+        [ a >= SIGN32 && b < SIGN32 -> signed_lt := 1
+        [] a < SIGN32 && b >= SIGN32 -> signed_lt := 0
+        [] a < b -> signed_lt := 1
+        [] else -> signed_lt := 0
+        ]
+      end;
+
+  procedure arith_shr(x : -word; amt : -nat) : word
+    = begin
+        [ x >= SIGN32 ->
+            arith_shr := ((x >> amt) | (MASK32 << (32 - amt)))
+                         & MASK32
+        [] else -> arith_shr := x >> amt
+        ]
+      end;
+
+  procedure add_overflows(a : -word; b : -word) : bool
+    = begin
+        var sum : word;
+        sum := (a + b) & MASK32;
+        [ a >= SIGN32 && b >= SIGN32 && sum < SIGN32 ->
+            add_overflows := true
+        [] a < SIGN32 && b < SIGN32 && sum >= SIGN32 ->
+            add_overflows := true
+        [] else -> add_overflows := false
+        ]
+      end;
+
+  procedure sub_overflows(a : -word; b : -word) : bool
+    = begin
+        sub_overflows := add_overflows(a, (0 - b) & MASK32)
+      end;
+
 end MipsTypes.
