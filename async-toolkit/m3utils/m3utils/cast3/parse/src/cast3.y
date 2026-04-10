@@ -106,6 +106,8 @@ process_block:
   subcells                 T_SUBCELLS '{' subcells_stmt_list '}'
   prs                      T_PRS '{' prs_items '}'
   env                      T_ENV '{' named_env_list '}'
+  reveal_proc_method       T_REVEAL T_PROCEDURE T_IDENT '=' T_BEGIN func_body T_END ';'
+  reveal_task_method       T_REVEAL T_TASK T_IDENT '=' T_BEGIN func_body T_END ';'
 
 named_env_list:
   empty
@@ -185,6 +187,8 @@ type_expr:
   int_sugar                T_INT '[' expr ']'
   int_range                T_INT '[' expr T_DOTDOT expr ']'
   process                  T_PROCESS '(' port_list ')'
+  process_methods          T_PROCESS '(' port_list ')' method_decl_list T_END
+  subtype_process          T_IDENT '.' T_IDENT T_PROCESS method_decl_list T_END
   record                   T_RECORD '(' field_list ')'
   record_end               T_RECORD field_list T_END
   channel                  T_CHANNEL '(' type_expr ')'
@@ -204,6 +208,19 @@ port_list:
 
 port_decl:
   x                        ident_list ':' port_direction type_expr
+
+method_decl_list:
+  one                      method_decl
+  cons                     method_decl_list method_decl
+
+method_decl:
+  proc_method              T_PROCEDURE T_IDENT ':' type_expr ';'
+  proc_method_args         T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
+  proc_method_unit         T_PROCEDURE T_IDENT ':' '(' ')' ';'
+  task_method              T_TASK T_IDENT ':' type_expr ';'
+  task_method_args         T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
+  task_method_unit         T_TASK T_IDENT ':' '(' ')' ';'
+  override_def             T_OVERRIDE T_IDENT '=' T_BEGIN func_body T_END ';'
 
 ident_list:
   single                   T_IDENT
@@ -274,6 +291,9 @@ chp_atomic:
   ghost_assign             T_GHOST lvalue T_ASSIGN expr
   chp_elab_loop            '<' T_IDENT ':' range ':' chp_body '>'
   chp_elab_par_loop        '<' ',' T_IDENT ':' range ':' chp_body '>'
+  chp_block                T_BEGIN chp_body T_END
+  chp_proc_def             T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END
+  chp_task_def             T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END
 
 chp_lval_suffix:
   assign                   T_ASSIGN expr

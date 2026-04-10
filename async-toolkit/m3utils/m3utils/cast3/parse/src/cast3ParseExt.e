@@ -278,6 +278,8 @@ process_block: { val : TEXT; }
   subcells { $$.val := "      (subcells\n" & $1 & ")" }
   prs      { $$.val := "      (prs " & Q($1) & ")" }
   env      { $$.val := "      (env " & $1 & ")" }
+  reveal_proc_method { $$.val := "      (reveal-proc-method " & Q($1) & " " & $2 & ")" }
+  reveal_task_method { $$.val := "      (reveal-task-method " & Q($1) & " " & $2 & ")" }
 
 named_env_list: { val : TEXT; }
   empty { $$.val := "" }
@@ -362,6 +364,14 @@ type_expr: { val : TEXT; }
   int_sugar  { $$.val := "(int-sugar-type " & $1 & ")" }
   int_range  { $$.val := "(int-type " & $1 & " " & $2 & ")" }
   process    { IF Text.Empty($1) THEN $$.val := "(process-type)" ELSE $$.val := "(process-type\n        " & $1 & ")" END }
+  process_methods {
+    IF Text.Empty($1) THEN
+      $$.val := "(process-type (methods " & $2 & "))"
+    ELSE
+      $$.val := "(process-type\n        " & $1 & "\n        (methods " & $2 & "))"
+    END
+  }
+  subtype_process { $$.val := "(subtype-process (parent " & Q($1) & " " & Q($2) & ") (methods " & $3 & "))" }
   record     { $$.val := "(record-type\n        " & $1 & ")" }
   record_end { $$.val := "(record-type\n        " & $1 & ")" }
   channel    { $$.val := "(channel-type " & $1 & ")" }
@@ -381,6 +391,19 @@ port_list: { val : TEXT; }
 
 port_decl: { val : TEXT; }
   x  { $$.val := ExpandPorts($1, $2, $3) }
+
+method_decl_list: { val : TEXT; }
+  one  { $$.val := $1 }
+  cons { $$.val := $1 & " " & $2 }
+
+method_decl: { val : TEXT; }
+  proc_method        { $$.val := "(proc-method " & Q($1) & " (formals) " & $2 & ")" }
+  proc_method_args   { $$.val := "(proc-method " & Q($1) & " (formals " & $2 & ") " & $3 & ")" }
+  proc_method_unit   { $$.val := "(proc-method " & Q($1) & " (formals) (unit-type))" }
+  task_method        { $$.val := "(task-method " & Q($1) & " (formals) " & $2 & ")" }
+  task_method_args   { $$.val := "(task-method " & Q($1) & " (formals " & $2 & ") " & $3 & ")" }
+  task_method_unit   { $$.val := "(task-method " & Q($1) & " (formals) (unit-type))" }
+  override_def       { $$.val := "(method-override " & Q($1) & " " & $2 & ")" }
 
 ident_list: { val : TEXT; }
   single { $$.val := Q($1) }
@@ -468,6 +491,9 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   ghost_assign      { $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
+  chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
+  chp_proc_def      { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
+  chp_task_def      { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
 
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   assign    { $$.val := $1; $$.cnt := 1 }
