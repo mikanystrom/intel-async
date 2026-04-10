@@ -1,0 +1,32 @@
+(* Process type with procedure and task method declarations *)
+interface Counter;
+  type T = process (Inc : -bool; Val : +nat[8])
+    procedure current_val : nat[8];
+    procedure is_zero : bool;
+    task reset : ();
+  end;
+end Counter.
+
+module Counter;
+  reveal T = process
+    chp {
+      var v : nat[8] = 0;
+    begin
+      var b : bool;
+      *[ Inc?b; v := v + 1; Val!v ]
+    end
+    }
+    reveal procedure current_val = begin
+      current_val := v
+    end;
+    reveal procedure is_zero = begin
+      [ v = 0 -> is_zero := true
+      : v # 0 -> is_zero := false
+      ]
+    end;
+    reveal task reset = begin
+      v := 0
+    end;
+  end;
+begin
+end Counter.

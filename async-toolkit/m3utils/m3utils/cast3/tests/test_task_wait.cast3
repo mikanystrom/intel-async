@@ -1,0 +1,22 @@
+(* Task hitting selection with no true guard — should wait, not abort *)
+(* In a task or chp block, no-true-guard means the process blocks
+   until the environment makes a guard true (CSP semantics). *)
+interface TaskWait;
+  type T <: process (A : -bits[8]; B : -bits[8]; Out : +bits[8]);
+end TaskWait.
+
+module TaskWait;
+  reveal T = process
+    chp {
+    begin
+      (* When neither A nor B is ready, the selection waits —
+         it does NOT abort. This is CSP semantics. *)
+      *[ [ #A -> var x : bits[8]; A?x; Out!x
+         : #B -> var y : bits[8]; B?y; Out!y
+         ]
+       ]
+    end
+    }
+  end;
+begin
+end TaskWait.

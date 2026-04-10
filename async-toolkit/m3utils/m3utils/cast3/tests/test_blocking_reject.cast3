@@ -1,0 +1,24 @@
+(* Procedure body containing a receive — should be rejected *)
+(* Procedures cannot block; send/recv are only allowed in tasks. *)
+interface BlockReject;
+  type T <: process (
+    In : -bits[8];
+    Out : +bits[8]
+  );
+end BlockReject.
+
+module BlockReject;
+  reveal T = process
+    chp {
+      var x : bits[8];
+    begin
+      *[ In?x; Out!x ]
+    end
+    }
+    reveal procedure bad_recv = begin
+      var tmp : bits[8];
+      In?tmp
+    end;
+  end;
+begin
+end BlockReject.
