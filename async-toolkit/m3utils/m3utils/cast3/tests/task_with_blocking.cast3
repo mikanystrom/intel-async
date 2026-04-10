@@ -1,0 +1,22 @@
+(* Task with send — should be ACCEPTED (tasks can block) *)
+interface TaskBlocking;
+  type T <: process (
+    Out : +nat[8]
+  );
+end TaskBlocking.
+
+module TaskBlocking;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      x := 42;
+      Out!x
+    end
+    }
+    reveal task good_task = begin
+      Out!100
+    end;
+  end;
+begin
+end TaskBlocking.

@@ -1,0 +1,22 @@
+(* Procedure with send — should be rejected *)
+interface ProcBlocking;
+  type T <: process (
+    Out : +nat[8]
+  );
+end ProcBlocking.
+
+module ProcBlocking;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      x := 42;
+      Out!x
+    end
+    }
+    reveal procedure bad_proc = begin
+      Out!100
+    end;
+  end;
+begin
+end ProcBlocking.

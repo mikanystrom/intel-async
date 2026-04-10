@@ -624,12 +624,30 @@
            `(channel-type ,data-type)))
 
         ((process-type)
+         ;; process-type children are either (port ...) or (methods ...).
+         ;; Resolve port types; pass methods through (resolving any type
+         ;; references inside method signatures).
          `(process-type ,@(map (lambda (p)
-                                 (if (and (pair? p) (eq? (car p) 'port))
-                                     `(port ,(cadr p) ,(caddr p)
-                                            ,(resolve-type (cadddr p) env))
-                                     p))
+                                 (cond
+                                  ((and (pair? p) (eq? (car p) 'port))
+                                   `(port ,(cadr p) ,(caddr p)
+                                          ,(resolve-type (cadddr p) env)))
+                                  ((and (pair? p) (eq? (car p) 'methods))
+                                   (resolve-methods p env))
+                                  (else p)))
                                (cdr texpr))))
+
+        ;; subtype-process: (subtype-process (parent intf type) (methods ...))
+        ;; Records inheritance from a parent process type with optional
+        ;; method overrides and additions. Passes through; the elaborator
+        ;; will use this for method resolution in Pass 5.
+        ((subtype-process)
+         `(subtype-process ,@(map (lambda (p)
+                                    (cond
+                                     ((and (pair? p) (eq? (car p) 'methods))
+                                      (resolve-methods p env))
+                                     (else p)))
+                                  (cdr texpr))))
 
         ((branded-type)
          `(branded-type ,(resolve-type (cadr texpr) env)))
@@ -684,6 +702,41 @@
         ;; Value that's been substituted (a raw number) — return as-is
         (else
          (if (number? texpr) texpr texpr)))))))
+
+;; Resolve method signatures inside a (methods ...) clause on a
+;; process-type or subtype-process. Each method is:
+;;   (proc-method name formals ret-type)
+;;   (task-method name formals ret-type)
+;;   (method-override name body-stmt)
+;; For proc/task methods, resolve the formal types and return type.
+;; method-override is passed through (body already resolved by parser).
+(define (resolve-methods methods-clause env)
+  `(methods
+    ,@(map (lambda (m)
+             (cond
+              ((and (pair? m) (memq (car m) '(proc-method task-method)))
+               (let ((name (cadr m))
+                     (formals (caddr m))
+                     (ret-type (cadddr m)))
+                 `(,(car m) ,name
+                            ,(resolve-formals formals env)
+                            ,(resolve-type ret-type env))))
+              ((and (pair? m) (eq? (car m) 'method-override))
+               m)  ;; body is opaque at this stage
+              (else m)))
+           (cdr methods-clause))))
+
+;; Resolve types in a (formals (formal name dir type) ...) clause
+(define (resolve-formals formals-clause env)
+  (if (and (pair? formals-clause) (eq? (car formals-clause) 'formals))
+      `(formals
+        ,@(map (lambda (f)
+                 (if (and (pair? f) (eq? (car f) 'formal))
+                     `(formal ,(cadr f) ,(caddr f)
+                              ,(resolve-type (cadddr f) env))
+                     f))
+               (cdr formals-clause)))
+      formals-clause))
 
 
 ;; ===================================================================
@@ -1038,11 +1091,16 @@
 
 (define (resolve-process-body body env)
   ;; body is a list of blocks: (chp ...), (subcells ...), (prs ...), (env ...)
+  ;; M3-style also adds:
+  ;;   (reveal-proc-method name body-stmt)  — method body for a declared proc
+  ;;   (reveal-task-method name body-stmt)  — method body for a declared task
   (map (lambda (block)
          (if (not (pair? block)) block
              (case (car block)
                ((chp)
-                `(chp ,@(map (lambda (s) (resolve-expr s env)) (cdr block))))
+                ;; A CHP block now has a mix of decls and a (chp-block body)
+                ;; The chp block introduces a new scope for the decls.
+                `(chp ,@(map (lambda (s) (resolve-chp-item s env)) (cdr block))))
                ((subcells)
                 `(subcells ,@(expand-subcells (cdr block) env env)))
                ((prs) block)  ;; PRS is opaque
@@ -1053,8 +1111,54 @@
                                                ,@(resolve-process-body (cddr ne) env))
                                    ne))
                              (cdr block))))
+               ;; Method reveals: resolve the body in the process env
+               ((reveal-proc-method)
+                `(reveal-proc-method ,(cadr block)
+                                     ,(resolve-expr (caddr block) env)))
+               ((reveal-task-method)
+                `(reveal-task-method ,(cadr block)
+                                     ,(resolve-expr (caddr block) env)))
                (else block))))
        body))
+
+;; Resolve an item inside a (chp ...) block. Items include:
+;;   - regular CHP statements (seq, recv, send, loop, sel, ...)
+;;   - (chp-proc-def name formals return-type body) — nested procedure decl
+;;   - (chp-task-def  name formals return-type body) — nested task decl
+;;   - (chp-block ...) — the begin...end statement block
+;;   - (var-decl ...) / (var-decl-init ...) — variable declarations
+;;
+;; Nested proc/task declarations are hoisted into the env for resolving
+;; calls within the chp body. We keep the declaration in the output so
+;; downstream tools (interpreter, synthesis) can see them.
+(define (resolve-chp-item item env)
+  (if (not (pair? item)) item
+      (case (car item)
+        ((chp-proc-def)
+         ;; (chp-proc-def name formals ret-type body-stmt)
+         (let* ((name (cadr item))
+                (formals (caddr item))
+                (ret-type (cadddr item))
+                (body (car (cddddr item)))
+                ;; Bind the procedure in env for later calls
+                (proc-decl `(proc-def ,name ,formals ,ret-type ,body)))
+           (env-bind! env name proc-decl)
+           `(chp-proc-def ,name ,formals ,ret-type
+                          ,(resolve-expr body env))))
+        ((chp-task-def)
+         (let* ((name (cadr item))
+                (formals (caddr item))
+                (ret-type (cadddr item))
+                (body (car (cddddr item)))
+                (task-decl `(task-def ,name ,formals ,ret-type ,body)))
+           (env-bind! env name task-decl)
+           `(chp-task-def ,name ,formals ,ret-type
+                          ,(resolve-expr body env))))
+        ((chp-block)
+         ;; (chp-block stmts...) is the begin...end body
+         `(chp-block ,@(map (lambda (s) (resolve-expr s env)) (cdr item))))
+        (else
+         (resolve-expr item env)))))
 
 
 ;; ===================================================================
@@ -1584,6 +1688,18 @@
                ((chp) (type-check-chp! (cdr block) type-env mod-name))
                ((subcells) (type-check-subcells! (cdr block) type-env
                                                   mod-name global-env))
+               ;; M3-style: method reveals are type-checked like procedure
+               ;; bodies in a fresh scope. They cannot send/recv/probe
+               ;; (enforced by check-proc-body-blocking!).
+               ((reveal-proc-method)
+                (let ((method-env (make-env type-env)))
+                  (check-proc-body-blocking! (caddr block) (cadr block)
+                                             mod-name)
+                  (type-check-chp! (list (caddr block)) method-env mod-name)))
+               ((reveal-task-method)
+                ;; Tasks can block — no restriction
+                (let ((task-env (make-env type-env)))
+                  (type-check-chp! (list (caddr block)) task-env mod-name)))
                (else #f))))
        blocks))))
 
@@ -1690,8 +1806,74 @@
            ((assert) #f)
            ;; print/skip/ghost: pass through
            ((print skip ghost-var-decl ghost-var-decl-init ghost-assign) #f)
+           ;; chp-proc-def: nested procedure declaration in CHP scope.
+           ;; Register in env and check body with blocking restriction.
+           ((chp-proc-def)
+            (let* ((name (cadr stmt))
+                   (formals (caddr stmt))
+                   (ret-type (cadddr stmt))
+                   (body (car (cddddr stmt)))
+                   (proc-env (make-env type-env)))
+              (env-bind! type-env name
+                         `(proc-def ,name ,formals ,ret-type ,body))
+              (check-proc-body-blocking! body name mod-name)
+              (type-check-chp! (list body) proc-env mod-name)))
+           ;; chp-task-def: nested task — can block, no restriction
+           ((chp-task-def)
+            (let* ((name (cadr stmt))
+                   (formals (caddr stmt))
+                   (ret-type (cadddr stmt))
+                   (body (car (cddddr stmt)))
+                   (task-env (make-env type-env)))
+              (env-bind! type-env name
+                         `(task-def ,name ,formals ,ret-type ,body))
+              (type-check-chp! (list body) task-env mod-name)))
+           ;; chp-block: begin...end statement block — new scope
+           ;; for variables declared inside (M3-style)
+           ((chp-block)
+            (let ((block-env (make-env type-env)))
+              (type-check-chp! (cdr stmt) block-env mod-name)))
            (else #f))))
    stmts))
+
+;; Blocking-operation check: procedure bodies cannot contain
+;; send/recv/probe operations. Tasks have no such restriction.
+;; This enforces the procedure/task distinction at elaboration time.
+(define (check-proc-body-blocking! stmt proc-name mod-name)
+  (if (pair? stmt)
+      (case (car stmt)
+        ((send)
+         (elab-error (string-append
+          "Semantic error: procedure '" proc-name
+          "' contains a send operation. Procedures cannot block on channels;"
+          " use a task instead.")))
+        ((recv)
+         (elab-error (string-append
+          "Semantic error: procedure '" proc-name
+          "' contains a receive operation. Procedures cannot block on channels;"
+          " use a task instead.")))
+        ((probe)
+         (elab-error (string-append
+          "Semantic error: procedure '" proc-name
+          "' contains a probe operation. Procedures cannot block; use a task.")))
+        ;; Recurse through compound forms
+        ((seq chp-block)
+         (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name))
+                   (cdr stmt)))
+        ((loop counted-loop)
+         (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name))
+                   (cdr stmt)))
+        ((sel det-sel ndet-sel)
+         (for-each (lambda (g)
+                     (if (and (pair? g) (eq? (car g) 'guard))
+                         (for-each (lambda (s)
+                                     (check-proc-body-blocking! s proc-name mod-name))
+                                   (cddr g))))
+                   (cdr stmt)))
+        ((simple-if)
+         (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name))
+                   (cddr stmt)))
+        (else #f))))
 
 ;; Resolve a type fully: follow named-type references to concrete types
 (define (resolve-type-fully ty env)

@@ -1,0 +1,1 @@
+Semantic error: procedure 'bad_proc' contains a send operation. Procedures cannot block on channels; use a task instead.
