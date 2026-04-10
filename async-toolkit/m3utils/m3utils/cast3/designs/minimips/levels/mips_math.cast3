@@ -1,0 +1,85 @@
+(* mips_math.cast3 — Abstract MIPS specification level *)
+(*
+ * Uses unbounded mathematical integers throughout.
+ * PC is nat. Instructions are nat. Registers are int.
+ * No truncation, no overflow — this is the pure spec.
+ *
+ * Part of the multi-level MiniMIPS representation study.
+ *)
+
+interface MipsMath;
+  (* Abstract types: unbounded *)
+  type word = int;
+  type regfile = array [0..31] of int;
+
+  type T <: process (
+    LoadAddr : +nat;       (* unbounded address *)
+    LoadData : -int;       (* unbounded instruction word *)
+    Result   : +int        (* unbounded result *)
+  );
+
+  ghost var abstract_pc : nat;
+  ghost var abstract_regs : array [0..31] of int;
+
+  guarantee reg0_zero : abstract_regs[0] = 0;
+end MipsMath.
+
+module MipsMath;
+
+  reveal T = process
+    chp {
+      var reg : array [0..31] of int;
+      var pc  : nat;
+      var instr : int;
+
+      // Decode fields — unbounded, no masking needed
+      var op      : nat;
+      var rs      : nat;
+      var rt      : nat;
+      var rd      : nat;
+      var imm     : int;
+      var result  : int;
+
+      var running : bool;
+
+      pc := 0;
+      reg[0] := 0;
+      running := true;
+
+      *[ [ running = true ->
+        // Fetch via channel
+        LoadAddr!pc;
+        LoadData?instr;
+
+        // Decode (abstract: direct field extraction)
+        op := (instr >> 26) & 16_3F;
+        rs := (instr >> 21) & 16_1F;
+        rt := (instr >> 16) & 16_1F;
+        rd := (instr >> 11) & 16_1F;
+        imm := instr & 16_FFFF;
+
+        result := 0;
+
+        // Execute stub: ADDU only (representative)
+        [ op = 0 ->
+          // R-type: ADDU (funct=0x21)
+          result := reg[rs] + reg[rt];
+          #[ rd # 0 -> reg[rd] := result ]
+        [] op = 16_09 ->
+          // ADDIU
+          result := reg[rs] + imm;
+          #[ rt # 0 -> reg[rt] := result ]
+        [] op = 16_0C ->
+          // SYSCALL via exc_code path (stub)
+          Result!reg[4];
+          running := false
+        [] else -> skip
+        ];
+
+        // Advance PC (no truncation — unbounded)
+        pc := pc + 4
+      ] ]
+    }
+  end;
+begin
+end MipsMath.

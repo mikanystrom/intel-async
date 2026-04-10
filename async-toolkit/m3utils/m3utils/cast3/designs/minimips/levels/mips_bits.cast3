@@ -1,0 +1,79 @@
+(* mips_bits.cast3 — Concrete MIPS level: bits[32] throughout *)
+(*
+ * Uses bits[32] for all word-sized values.
+ * Assignment truncates modulo 2^32.
+ * This is the implementation level.
+ *
+ * Part of the multi-level MiniMIPS representation study.
+ *)
+
+interface MipsBits;
+  type word = bits[32];
+
+  const MASK32 = 16_FFFFFFFF;
+
+  type T <: process (
+    LoadAddr : +bits[32];
+    LoadData : -bits[32];
+    Result   : +bits[32]
+  );
+end MipsBits.
+
+module MipsBits;
+
+  reveal T = process
+    chp {
+      var reg : array [0..31] of bits[32];
+      var pc  : bits[32];
+      var instr : bits[32];
+
+      var op      : bits[6];
+      var rs      : bits[5];
+      var rt      : bits[5];
+      var rd      : bits[5];
+      var imm     : bits[32];
+      var result  : bits[32];
+
+      var running : bool;
+
+      pc := 0;
+      reg[0] := 0;
+      running := true;
+
+      *[ [ running = true ->
+        // Fetch via channel
+        LoadAddr!pc;
+        LoadData?instr;
+
+        // Decode (concrete: masking to field widths)
+        op := (instr >> 26) & 16_3F;
+        rs := (instr >> 21) & 16_1F;
+        rt := (instr >> 16) & 16_1F;
+        rd := (instr >> 11) & 16_1F;
+        imm := instr & 16_FFFF;
+
+        result := 0;
+
+        // Execute stub: ADDU + ADDIU only
+        [ op = 0 ->
+          // R-type: ADDU
+          result := (reg[rs] + reg[rt]) & MASK32;
+          #[ rd # 0 -> reg[rd] := result ]
+        [] op = 16_09 ->
+          // ADDIU — truncates via bits[32] assignment
+          result := (reg[rs] + imm) & MASK32;
+          #[ rt # 0 -> reg[rt] := result ]
+        [] op = 16_0C ->
+          // Syscall stub
+          Result!reg[4];
+          running := false
+        [] else -> skip
+        ];
+
+        // Advance PC (wraps at 2^32 via bits[32])
+        pc := (pc + 4) & MASK32
+      ] ]
+    }
+  end;
+begin
+end MipsBits.

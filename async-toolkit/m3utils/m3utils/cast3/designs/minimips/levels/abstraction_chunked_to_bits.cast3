@@ -1,0 +1,52 @@
+(* abstraction_chunked_to_bits.cast3 — Galois connection: chunks -> bits[32] *)
+(*
+ * Maps the chunked channel level to the concrete bits[32] level.
+ * alpha: assemble 16 x 2-bit chunks into a 32-bit word
+ * gamma: disassemble a 32-bit word into 16 x 2-bit chunks
+ *
+ * This is an isomorphism — both directions are lossless:
+ *   alpha(gamma(w)) = w  always
+ *   gamma(alpha(c)) = c  always
+ *)
+
+interface ChunkedToBits;
+  (* Local type aliases for the two levels *)
+  type word_chunks = array [0..15] of bits[2];
+  type concrete_word = bits[32];
+
+  (* Word-level abstraction: chunks -> bits[32] *)
+  abstraction word_chunks -> concrete_word by
+    procedure alpha(c : -array [0..15] of bits[2]) : bits[32];
+    procedure gamma(a : -bits[32]) : array [0..15] of bits[2];
+  end;
+end ChunkedToBits.
+
+module ChunkedToBits;
+
+  abstraction word_chunks -> concrete_word by
+    procedure alpha(c : -array [0..15] of bits[2]) : bits[32] = begin
+      (* Assemble chunks LSB-first into a 32-bit word *)
+      var v : bits[32] = 0;
+      var i : nat[0..15] = 0;
+      *[ [ i < 16 ->
+           v := v | (c[i] << (i * 2));
+           i := i + 1
+         ]
+       ];
+      alpha := v
+    end;
+    procedure gamma(a : -bits[32]) : array [0..15] of bits[2] = begin
+      (* Disassemble a 32-bit word into 16 LSB-first chunks *)
+      var c : array [0..15] of bits[2];
+      var i : nat[0..15] = 0;
+      *[ [ i < 16 ->
+           c[i] := (a >> (i * 2)) & 3;
+           i := i + 1
+         ]
+       ];
+      gamma := c
+    end;
+  end;
+
+begin
+end ChunkedToBits.
