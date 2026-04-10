@@ -1404,19 +1404,39 @@
         (cond
           ((eq? (car result) 'done)
            (interp-seq (cdr stmts) (cadr result) channels (caddr result)))
+          ;; sel-done from a det-sel/sel statement: treat like done
+          ((eq? (car result) 'sel-done)
+           (interp-seq (cdr stmts) (cadr result) channels (caddr result)))
           ((eq? (car result) 'blocked)
            ;; Return blocked with a continuation that resumes the rest
            (let ((action (cadr result))
                  (benv (caddr result))
                  (k (cadddr result)))
              (list 'blocked action benv
-                   (lambda args
-                     (let ((resumed (apply k args)))
-                       (if (eq? (car resumed) 'done)
-                           (interp-seq (cdr stmts) (cadr resumed)
-                                       channels (caddr resumed))
-                           resumed))))))
+                   (make-seq-cont k (cdr stmts) channels))))
           (else result)))))
+
+;; Build a seq continuation that properly handles nested blocking.
+;; When the inner k completes (done or sel-done), continue the seq.
+;; When the inner k blocks again, wrap the new k so the seq context
+;; is preserved.
+(define (make-seq-cont k remaining-stmts channels)
+  (lambda args
+    (let ((resumed (apply k args)))
+      (cond
+        ((eq? (car resumed) 'done)
+         (interp-seq remaining-stmts (cadr resumed)
+                     channels (caddr resumed)))
+        ((eq? (car resumed) 'sel-done)
+         (interp-seq remaining-stmts (cadr resumed)
+                     channels (caddr resumed)))
+        ((eq? (car resumed) 'blocked)
+         (let ((action2 (cadr resumed))
+               (benv2 (caddr resumed))
+               (k2 (cadddr resumed)))
+           (list 'blocked action2 benv2
+                 (make-seq-cont k2 remaining-stmts channels))))
+        (else resumed)))))
 
 
 ;; Interleaved parallel execution of a list of statements.
