@@ -125,6 +125,9 @@
 ;; 4. Monkey-patch eval-expr to handle parser tags
 ;; ====================================================================
 
+;; Global constants extracted from parsed output (set by run-mips.scm)
+(define *mips-constants* '())
+
 ;; Save the original eval-expr
 (define *original-eval-expr* eval-expr)
 
@@ -133,6 +136,18 @@
   (cond
     ;; Non-pair: delegate
     ((not (pair? expr)) (*original-eval-expr* expr env channels))
+
+    ;; Identifier lookup: try env first, then fall back to *mips-constants*
+    ((eq? (car expr) 'ident)
+     (let ((name (cadr expr)))
+       (let ((pair (assoc name env)))
+         (if pair
+             (let ((v (cdr pair)))
+               (if (ref-cell? v) (ref-cell-read v) v))
+             ;; Not in env — try constants
+             (let ((cpair (assoc name *mips-constants*)))
+               (if cpair (cdr cpair)
+                   (error (string-append "Undefined variable: " name))))))))
 
     ;; Tag aliases from parser/elaborator
     ((eq? (car expr) 'bit-and)

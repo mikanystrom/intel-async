@@ -124,7 +124,32 @@
     (lambda (s) '(syscall))))
 
 ;; ====================================================================
-;; 3. Main entry point
+;; 3. Constant extraction from parsed S-expressions
+;; ====================================================================
+
+;; Walk the parsed S-expression tree and extract (const-def "name" expr)
+;; declarations.  Evaluate the expr (which should be an int-lit or hex-lit)
+;; and return an alist of (name . value) pairs.
+(define (extract-const-defs sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((eq? (car sexp) 'const-def)
+     (let* ((name (cadr sexp))
+            (expr (caddr sexp))
+            (val (cond
+                   ((number? expr) expr)
+                   ((and (pair? expr) (eq? (car expr) 'int-lit)) (cadr expr))
+                   ((and (pair? expr) (eq? (car expr) 'hex-lit)) (cadr expr))
+                   (else #f))))
+       (if val (list (cons name val)) '())))
+    (else
+     (let loop ((items (cdr sexp)) (acc '()))
+       (if (null? items) acc
+           (loop (cdr items)
+                 (append acc (extract-const-defs (car items)))))))))
+
+;; ====================================================================
+;; 4. Main entry point
 ;; ====================================================================
 
 (define (run-mips-on-hex hex-path)
@@ -136,12 +161,20 @@
 (define (run-mips-on-hex-with-files parsed-file elab-file hex-path)
   (display "=== MiniMIPS End-to-End Test ===\n")
 
-  ;; Step 1: Load parsed output and register func-defs
+  ;; Step 1: Load parsed output and register func-defs + constants
   (mips-load-parsed! parsed-file)
   (set! *proc-table* '())
   (register-func-defs-from-parsed! *mips-parsed*)
   (display (string-append "Registered " (number->string (length *proc-table*))
                           " procedures from parsed output\n"))
+
+  ;; Step 1b: Extract constants from parsed output and append globally
+  ;; so procedure bodies can reference them (MASK32, SIGN32, etc.)
+  ;; Append to existing (may have been pre-loaded from types file)
+  (set! *mips-constants* (append (extract-const-defs *mips-parsed*)
+                                  *mips-constants*))
+  (display (string-append "Total constants: " (number->string (length *mips-constants*))
+                          "\n"))
 
   ;; Step 2: Load elaborated flat-design
   (mips-load-elaborated! elab-file)
@@ -157,7 +190,7 @@
 
   ;; Step 5: Run the interpreter
   (display "--- Running interpreter ---\n")
-  (run-single-process *mips-elaborated* '() 100000))
+  (run-single-process *mips-elaborated* '() 10000000))
 
 (display "run-mips.scm loaded.\n")
 (display "  (run-mips-on-hex \"/path/to/trivial.hex\")\n")
