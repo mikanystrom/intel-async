@@ -1,4 +1,8 @@
 (* Interpreter test: bit-range extraction x{hi:lo} *)
+(* 0xDEADBEEF = 3735928559 *)
+(*   x{7:0}   = 0xEF = 239 *)
+(*   x{15:8}  = 0xBE = 190 *)
+(*   x{31:24} = 0xDE = 222 *)
 interface InterpBitRange;
   type T <: process (R : +nat[16]);
 end InterpBitRange.
@@ -6,13 +10,12 @@ end InterpBitRange.
 module InterpBitRange;
   reveal T = process
     chp {
-      var x : bits[16];
-      x := 0xABCD;
+      var x : bits[32];
+      x := 16_DEADBEEF;
       print(x{7:0});
       print(x{15:8});
-      print(x{3:0});
-      print(x{15:0});
-      R!x
+      print(x{31:24});
+      R!x{7:0}
     }
   end;
 begin

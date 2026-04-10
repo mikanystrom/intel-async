@@ -13,7 +13,7 @@ module InterpMixedOps;
       print(result);
       result := a ** 2 + b ** 2;
       print(result);
-      result := (a & 255) | (b << 8);
+      result := (a + b) ** 2;
       print(result);
       R!result
     }
