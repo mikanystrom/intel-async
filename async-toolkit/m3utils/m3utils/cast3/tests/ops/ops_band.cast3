@@ -1,0 +1,19 @@
+(* Test: & (bitwise AND) operator *)
+interface OpsBand;
+  type T <: process (R : +bits[16]);
+end OpsBand.
+
+module OpsBand;
+  reveal T = process
+    chp {
+      var a, b, c : bits[16];
+      a := 16_FF; b := 16_0F;
+      c := a & b;
+      c := a & 0;
+      c := a & 16_FFFF;
+      c := 16_AA & 16_55;
+      R!c
+    }
+  end;
+begin
+end OpsBand.

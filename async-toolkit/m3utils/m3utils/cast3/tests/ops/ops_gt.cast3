@@ -1,0 +1,19 @@
+(* Test: > (greater than) relational operator *)
+interface OpsGt;
+  type T <: process (R : +bool);
+end OpsGt.
+
+module OpsGt;
+  reveal T = process
+    chp {
+      var a, b : nat[16];
+      var r : bool;
+      a := 10; b := 5;
+      r := a > b;
+      r := b > a;
+      r := a > a;
+      R!r
+    }
+  end;
+begin
+end OpsGt.

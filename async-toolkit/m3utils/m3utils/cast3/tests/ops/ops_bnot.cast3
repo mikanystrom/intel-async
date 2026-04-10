@@ -1,0 +1,18 @@
+(* Test: ~ (bitwise NOT) operator *)
+interface OpsBnot;
+  type T <: process (R : +bits[16]);
+end OpsBnot.
+
+module OpsBnot;
+  reveal T = process
+    chp {
+      var a, c : bits[16];
+      a := 16_00FF;
+      c := ~a;
+      c := ~0;
+      c := ~~a;
+      R!c
+    }
+  end;
+begin
+end OpsBnot.

@@ -1,0 +1,19 @@
+(* Test: ~ (logical NOT) — CAST-3 uses ~ for both bitwise and logical *)
+interface OpsNot;
+  type T <: process (R : +bool);
+end OpsNot.
+
+module OpsNot;
+  reveal T = process
+    chp {
+      var a, r : bool;
+      a := true;
+      r := ~a;
+      r := ~~a;
+      r := ~true;
+      r := ~false;
+      R!r
+    }
+  end;
+begin
+end OpsNot.

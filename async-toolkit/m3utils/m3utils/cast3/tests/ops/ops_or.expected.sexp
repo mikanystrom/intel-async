@@ -1,0 +1,8 @@
+(cast3-file
+  (interface "OpsOr"
+    (type-opaque "T" (process-type
+        (port "R" + (bool-type)))))
+  (module "OpsOr" (exports "OpsOr")
+    (reveal "T" (process
+      (chp
+        (seq (var-decl "a" (bool-type)) (var-decl "b" (bool-type)) (var-decl "r" (bool-type)) (assign (ident "a") (bool-lit true)) (assign (ident "b") (bool-lit false)) (assign (ident "r") (or (ident "a") (ident "b"))) (assign (ident "r") (or (ident "a") (ident "a"))) (assign (ident "r") (or (ident "b") (ident "b"))) (assign (ident "r") (or (bool-lit false) (bool-lit false))) (send (ident "R") (ident "r"))))))))
