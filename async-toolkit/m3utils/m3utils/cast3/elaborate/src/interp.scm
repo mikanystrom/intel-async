@@ -1009,101 +1009,233 @@
             (loop (cdr chs))))))
 
 ;; ====================================================================
-;; 8. Scheduler — round-robin interleaving
+;; 8. Multi-process scheduler with channel rendezvous
 ;; ====================================================================
+;;
+;; A simulation process is a record:
+;;   (sproc name body env trace status pending k)
+;; where:
+;;   name    - string (e.g., "src", "dst")
+;;   body    - the CHP statement (initial body, kept for re-init)
+;;   env     - current environment (alist)
+;;   trace   - list of events that have occurred
+;;   status  - 'ready | 'blocked | 'done | 'error
+;;   pending - if blocked: (send chan val) or (recv chan), else #f
+;;   k       - continuation: a thunk that takes the input data (for recv,
+;;             a value; for send, nothing) and returns the next interp result.
+;;             If status is 'ready, k is the thunk to run next.
+;;
+;; The scheduler:
+;;   1. Step every ready process (run k until it returns done/blocked/error).
+;;   2. After all are blocked or done, look for matching sends/receives on
+;;      the same channel and execute the rendezvous (transfer the value).
+;;   3. If neither stepping nor rendezvous makes progress, declare deadlock.
+;;
+;; Channel rendezvous: a SEND on chan c with value v matches a RECV on the
+;; same chan c. Both processes resume: sender's k receives no args, receiver's
+;; k receives the value v. The transfer is logged in the trace.
 
-;; The scheduler maintains a list of (process . pending-result) pairs.
-;; Each step:
-;;   1. Find a process that's ready (has a pending action that can complete)
-;;   2. Try to match sends with receives on the same channel
-;;   3. Complete the rendezvous
-;;   4. Continue
+(define (make-sproc name body)
+  ;; Create a process. The initial k runs (interp-stmt body env channels '())
+  ;; where env starts empty and channels is supplied by the scheduler.
+  (list 'sproc name body (env-empty) '() 'ready #f #f))
 
-(define (run-system processes channels max-steps trace-output)
-  (let loop ((procs processes) (step 0) (trace '()))
-    (if (>= step max-steps)
-        (begin
-          (display (string-append "Reached " (number->string max-steps)
-                                  " steps, stopping.\n"))
-          trace)
-        ;; Step each process until it blocks or completes
-        (let ((stepped (step-all-processes procs channels)))
-          ;; Try to match pending sends/receives
-          (let ((matched (try-match-channels stepped channels trace
-                                             trace-output)))
-            (if (not matched)
-                ;; No progress — check if all done or deadlocked
-                (let ((active (filter (lambda (p) (not (eq? (proc-status p) 'done)))
-                                     stepped)))
-                  (if (null? active)
-                      (begin
-                        (display "All processes completed.\n")
-                        trace)
-                      (begin
-                        (display "DEADLOCK: no progress possible.\n")
-                        (for-each
-                         (lambda (p)
-                           (display (string-append "  " (proc-name p)
-                                                   " is " (symbol->string (proc-status p))
-                                                   "\n")))
-                         active)
-                        trace)))
-                ;; Progress made — continue
-                (loop (car matched) (+ step 1) (cdr matched))))))))
+(define (sproc-name p)    (list-ref p 1))
+(define (sproc-body p)    (list-ref p 2))
+(define (sproc-env p)     (list-ref p 3))
+(define (sproc-trace p)   (list-ref p 4))
+(define (sproc-status p)  (list-ref p 5))
+(define (sproc-pending p) (list-ref p 6))
+(define (sproc-k p)       (list-ref p 7))
 
-;; Step all ready processes until they block
-(define (step-all-processes procs channels)
-  (map (lambda (p)
-         (if (eq? (proc-status p) 'ready)
-             (step-process p channels)
-             p))
-       procs))
+(define (sproc-set-env!     p v) (list-set! p 3 v))
+(define (sproc-set-trace!   p v) (list-set! p 4 v))
+(define (sproc-set-status!  p v) (list-set! p 5 v))
+(define (sproc-set-pending! p v) (list-set! p 6 v))
+(define (sproc-set-k!       p v) (list-set! p 7 v))
 
-;; Step a single process: run its continuation until it blocks
-(define (step-process proc channels)
-  (let ((cont (proc-cont proc))
-        (env (proc-env proc)))
-    (if (not cont)
-        (begin (proc-set-status! proc 'done) proc)
-        (let ((result (cont)))
-          (cond
-            ((eq? (car result) 'done)
-             (proc-set-env! proc (cadr result))
-             (proc-set-cont! proc #f)
-             (proc-set-status! proc 'done)
-             proc)
-            ((eq? (car result) 'blocked)
-             (let ((action (cadr result))
-                   (new-env (caddr result))
-                   (k (cadddr result)))
-               (proc-set-env! proc new-env)
-               (proc-set-cont! proc k)
-               (proc-set-status! proc 'blocked)
-               proc))
-            ((eq? (car result) 'error)
-             (display (string-append "ERROR in " (proc-name proc)
-                                     ": " (cadr result) "\n"))
-             (proc-set-status! proc 'done)
-             proc)
-            (else proc))))))
+;; mscheme list-set! polyfill
+(define (list-set! lst i v)
+  (if (= i 0)
+      (set-car! lst v)
+      (list-set! (cdr lst) (- i 1) v)))
 
-;; Try to match a pending send with a pending receive on any channel
-(define (try-match-channels procs channels trace trace-output)
-  (let ((blocked (filter (lambda (p) (eq? (proc-status p) 'blocked)) procs)))
-    ;; Find a send and a matching receive
-    (let send-loop ((senders blocked))
-      (if (null? senders)
-          #f  ; no match found
-          (let* ((sender (car senders))
-                 (s-cont (proc-cont sender)))
-            ;; The continuation for a blocked send expects no args and was stored
-            ;; We need to check what action the process is waiting for
-            ;; This is stored in a side channel — let me restructure
-            ;; Actually, the process stores its pending action
-            ;; Let me use a simpler approach: tag processes with their pending action
+;; mscheme filter polyfill (in case stdlib doesn't have it)
+(define (filter pred lst)
+  (cond
+    ((null? lst) '())
+    ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
+    (else (filter pred (cdr lst)))))
 
-            ;; For now, skip and return false — we need to restructure
-            #f)))))
+;; Step a single process: run its k once. Update status/pending based on
+;; the result.  Returns #t if the process made progress, #f otherwise.
+(define (step-sproc! p channels)
+  (cond
+    ((eq? (sproc-status p) 'done) #f)
+    ((eq? (sproc-status p) 'error) #f)
+    ((eq? (sproc-status p) 'blocked) #f)  ; wait for rendezvous
+    ((eq? (sproc-status p) 'ready)
+     (let* ((thunk (sproc-k p))
+            (result (if thunk (thunk) (interp-stmt (sproc-body p) (sproc-env p) channels '()))))
+       (cond
+         ;; Process completed
+         ((eq? (car result) 'done)
+          (sproc-set-env! p (cadr result))
+          (sproc-set-trace! p (caddr result))
+          (sproc-set-status! p 'done)
+          (sproc-set-pending! p #f)
+          (sproc-set-k! p #f)
+          #t)
+         ;; Process blocked on a send/recv
+         ((eq? (car result) 'blocked)
+          (let ((action (cadr result))
+                (new-env (caddr result))
+                (k (cadddr result)))
+            (sproc-set-env! p new-env)
+            (sproc-set-pending! p action)
+            (sproc-set-k! p k)
+            (sproc-set-status! p 'blocked)
+            #t))
+         ;; Process error
+         ((eq? (car result) 'error)
+          (display (string-append "[" (sproc-name p) "] ERROR: "
+                                  (cadr result) "\n"))
+          (sproc-set-status! p 'error)
+          #t)
+         (else #f))))
+    (else #f)))
+
+;; Try to match a pending send/recv pair on the same channel.
+;; Returns #t if a rendezvous occurred, #f otherwise.
+(define (try-rendezvous! procs)
+  (let find-pair ((rest procs))
+    (if (null? rest) #f
+        (let ((p (car rest)))
+          (if (and (eq? (sproc-status p) 'blocked)
+                   (pair? (sproc-pending p)))
+              (let ((action (sproc-pending p)))
+                (cond
+                  ;; This process wants to SEND — find matching RECV
+                  ((eq? (car action) 'send)
+                   (let ((chan (cadr action))
+                         (val  (caddr action)))
+                     (let find-recv ((others procs))
+                       (if (null? others) (find-pair (cdr rest))
+                           (let ((q (car others)))
+                             (if (and (not (eq? q p))
+                                      (eq? (sproc-status q) 'blocked)
+                                      (pair? (sproc-pending q))
+                                      (eq? (car (sproc-pending q)) 'recv)
+                                      (string=? (cadr (sproc-pending q)) chan))
+                                 ;; Match! Resume both processes.
+                                 (begin
+                                   (display (string-append "  ["
+                                             (sproc-name p) "] " chan "!"
+                                             (number->string val)
+                                             " ── ["
+                                             (sproc-name q) "] " chan "?"
+                                             (number->string val) "\n"))
+                                   ;; Resume sender (k expects new-env)
+                                   (sproc-set-status! p 'ready)
+                                   (let ((sender-k (sproc-k p)))
+                                     (sproc-set-k! p
+                                       (lambda () (sender-k (sproc-env p)))))
+                                   (sproc-set-pending! p #f)
+                                   ;; Resume receiver (k expects (new-env val))
+                                   (sproc-set-status! q 'ready)
+                                   (let ((recv-k (sproc-k q)))
+                                     (sproc-set-k! q
+                                       (lambda () (recv-k (sproc-env q) val))))
+                                   (sproc-set-pending! q #f)
+                                   #t)
+                                 (find-recv (cdr others))))))))
+                  ;; This process wants to RECV — find matching SEND
+                  ((eq? (car action) 'recv)
+                   (let ((chan (cadr action)))
+                     (let find-send ((others procs))
+                       (if (null? others) (find-pair (cdr rest))
+                           (let ((q (car others)))
+                             (if (and (not (eq? q p))
+                                      (eq? (sproc-status q) 'blocked)
+                                      (pair? (sproc-pending q))
+                                      (eq? (car (sproc-pending q)) 'send)
+                                      (string=? (cadr (sproc-pending q)) chan))
+                                 (begin
+                                   (let ((val (caddr (sproc-pending q))))
+                                     (display (string-append "  ["
+                                               (sproc-name q) "] " chan "!"
+                                               (number->string val)
+                                               " ── ["
+                                               (sproc-name p) "] " chan "?"
+                                               (number->string val) "\n"))
+                                     ;; Resume sender
+                                     (sproc-set-status! q 'ready)
+                                     (let ((sender-k (sproc-k q)))
+                                       (sproc-set-k! q
+                                         (lambda () (sender-k (sproc-env q)))))
+                                     (sproc-set-pending! q #f)
+                                     ;; Resume receiver
+                                     (sproc-set-status! p 'ready)
+                                     (let ((recv-k (sproc-k p)))
+                                       (sproc-set-k! p
+                                         (lambda () (recv-k (sproc-env p) val))))
+                                     (sproc-set-pending! p #f)
+                                     #t))
+                                 (find-send (cdr others))))))))
+                  (else (find-pair (cdr rest)))))
+              (find-pair (cdr rest)))))))
+
+;; Top-level multi-process scheduler.
+;; processes: list of sproc records (created with make-sproc)
+;; max-steps: total bound on scheduler iterations
+;; channels: shared channel registry (for probes); '() if unused
+(define (run-multi-process processes max-steps)
+  (display (string-append "=== Multi-process simulation: "
+                          (number->string (length processes))
+                          " processes ===\n"))
+  (let loop ((step 0))
+    (cond
+      ((>= step max-steps)
+       (display (string-append "Step limit reached ("
+                               (number->string max-steps) ")\n"))
+       processes)
+      (else
+       ;; Phase 1: step every ready process at least once
+       (let ((any-stepped #f))
+         (for-each
+          (lambda (p)
+            (if (step-sproc! p '())
+                (set! any-stepped #t)))
+          processes)
+         ;; Phase 2: try to match pending channel ops
+         (let ((rendezvoused (try-rendezvous! processes)))
+           (cond
+             ;; Made progress — continue
+             ((or any-stepped rendezvoused)
+              (loop (+ step 1)))
+             ;; All done?
+             ((null? (filter (lambda (p)
+                               (and (not (eq? (sproc-status p) 'done))
+                                    (not (eq? (sproc-status p) 'error))))
+                             processes))
+              (display "All processes completed.\n")
+              processes)
+             ;; Deadlock
+             (else
+              (display "DEADLOCK: no progress possible.\n")
+              (for-each
+               (lambda (p)
+                 (let ((s (sproc-status p))
+                       (pend (sproc-pending p)))
+                   (display (string-append "  [" (sproc-name p) "] "
+                            (symbol->string s)))
+                   (if pend
+                       (display (string-append " on "
+                                (symbol->string (car pend)) " "
+                                (cadr pend))))
+                   (display "\n")))
+               processes)
+              processes))))))))
 
 ;; ====================================================================
 ;; 9. Simpler approach: step-based simulation
@@ -1496,6 +1628,79 @@
     (display "\n--- unary ---\n")
     (display "  -a      = ") (display (eval-expr '(neg (ident "a")) env '())) (newline)))
 
+;; ====================================================================
+;; Multi-process pipeline test
+;; ====================================================================
+;;
+;; Two processes communicating via channel "c":
+;;   Source: emits 10, 20, 30, 40, 50 on c
+;;   Sink:   reads 5 values from c into a local var
+;;
+;; The scheduler should:
+;;   1. Step Source until it blocks on c!10
+;;   2. Step Sink until it blocks on c?
+;;   3. Match the rendezvous (transfer 10)
+;;   4. Source steps to c!20, Sink to c?
+;;   5. ... and so on until both terminate.
+
+(define (test-multi-pipeline)
+  (let ((source (make-sproc "src"
+    '(seq
+      (send (ident "c") (int-lit 10))
+      (send (ident "c") (int-lit 20))
+      (send (ident "c") (int-lit 30))
+      (send (ident "c") (int-lit 40))
+      (send (ident "c") (int-lit 50)))))
+        (sink (make-sproc "dst"
+    '(seq
+      (var-decl "x" (nat-type 0 255))
+      (recv (ident "c") (ident "x"))
+      (recv (ident "c") (ident "x"))
+      (recv (ident "c") (ident "x"))
+      (recv (ident "c") (ident "x"))
+      (recv (ident "c") (ident "x"))))))
+    (run-multi-process (list source sink) 100)))
+
+;; Three-stage buffer pipeline:
+;;   src → b1 → b2 → dst
+;; Channels: a, b, c (between stages)
+;; src sends 1, 2, 3 on a
+;; b1 forwards a → b
+;; b2 forwards b → c
+;; dst receives 3 values on c
+
+(define (test-multi-buffer-chain)
+  (let ((src (make-sproc "src"
+    '(seq
+      (send (ident "a") (int-lit 1))
+      (send (ident "a") (int-lit 2))
+      (send (ident "a") (int-lit 3)))))
+        (b1 (make-sproc "b1"
+    '(seq
+      (var-decl "x" (nat-type 0 255))
+      (recv (ident "a") (ident "x"))
+      (send (ident "b") (ident "x"))
+      (recv (ident "a") (ident "x"))
+      (send (ident "b") (ident "x"))
+      (recv (ident "a") (ident "x"))
+      (send (ident "b") (ident "x")))))
+        (b2 (make-sproc "b2"
+    '(seq
+      (var-decl "y" (nat-type 0 255))
+      (recv (ident "b") (ident "y"))
+      (send (ident "c") (ident "y"))
+      (recv (ident "b") (ident "y"))
+      (send (ident "c") (ident "y"))
+      (recv (ident "b") (ident "y"))
+      (send (ident "c") (ident "y")))))
+        (dst (make-sproc "dst"
+    '(seq
+      (var-decl "z" (nat-type 0 255))
+      (recv (ident "c") (ident "z"))
+      (recv (ident "c") (ident "z"))
+      (recv (ident "c") (ident "z"))))))
+    (run-multi-process (list src b1 b2 dst) 100)))
+
 (display "CHP-3 interpreter loaded.\n")
 (display "  (test-buffer '(42 100 0))  — run buffer with inputs\n")
 (display "  (test-counter 5)           — run counter for 5 outputs\n")
@@ -1507,3 +1712,5 @@
 (display "  (test-short-circuit)       — test && and || short-circuit\n")
 (display "  (test-inc-dec)             — test post-inc and post-dec\n")
 (display "  (test-all-ops)             — test all binary/unary operators\n")
+(display "  (test-multi-pipeline)      — multi-process Source→Sink\n")
+(display "  (test-multi-buffer-chain)  — 4-process chain src→b1→b2→dst\n")
