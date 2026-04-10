@@ -57,7 +57,8 @@ lean_lib Cast3Generated where
              `Cast3.Generated.Pipeline_s1_CHP, `Cast3.Generated.Pipeline_s1_RTL,
              `Cast3.Generated.Pipeline_Wiring, `Cast3.Generated.Pipeline_Hierarchy,
              `Cast3.Generated.SHA256Top_Wiring,
-             `Cast3.Generated.SHA256Top_SHA256Compress_CHP]
+             `Cast3.Generated.SHA256Top_SHA256Compress_CHP,
+             `Cast3.Generated.ConcreteCount_to_AbstractCount]
 
 lean_lib Cast3Proofs where
   roots := #[`Cast3.Proofs.PipelineRefinement,
