@@ -1028,6 +1028,32 @@ type T <: process (L : -nat[8]; R : +nat[8]);
 Ports are listed inside parentheses, with direction annotations:
 \op{-}~(input) and \op{+}~(output).  No bidirectional ports.
 
+\subsection{Port Arrays}
+\label{sec:port-arrays}
+
+A port array declares multiple separate ports indexed by a range:
+
+\begin{lstlisting}
+type T <: process (
+  In       : -bits[32];
+  Out[0..15] : +bits[2]
+);
+\end{lstlisting}
+
+Each \texttt{Out[i]} is a separate port with its own channel.
+In CHP, indexed send and receive access individual ports:
+
+\begin{lstlisting}
+Out[3]!val;     (* send on port Out index 3 *)
+In[i]?x;       (* receive from port In, index expression i *)
+\end{lstlisting}
+
+Port arrays are distinct from a port carrying an array type.
+A port \texttt{D : +array [0..15] of bits[2]} is a single channel
+that sends one array value per communication.
+A port array \texttt{D[0..15] : +bits[2]} declares 16 separate
+channels, each carrying a single \keyword{bits[2]} value.
+
 \subsection{Methods on Process Types}
 \label{sec:process-methods}
 
