@@ -130,6 +130,39 @@
               (set-cdr! pair val)))
         (error (string-append "Undefined variable for update: " name)))))
 
+;; ====================================================================
+;; Vector-backed arrays for O(1) access
+;; ====================================================================
+;; Arrays with known size <= *vec-array-max-size* use Scheme vectors.
+;; Representation: (vec-array default-value vector)
+
+(define *vec-array-max-size* 70000)
+
+(define (make-vec-array size default)
+  (list 'vec-array default (make-vector size default)))
+
+(define (vec-array? v)
+  (and (pair? v) (eq? (car v) 'vec-array)))
+
+(define (vec-array-ref arr idx)
+  (let ((vec (caddr arr)))
+    (if (< idx (vector-length vec))
+        (vector-ref vec idx)
+        (cadr arr))))
+
+(define (vec-array-set! arr idx val)
+  (let ((vec (caddr arr)))
+    (if (< idx (vector-length vec))
+        (vector-set! vec idx val)
+        (error (string-append "vec-array-set!: index "
+                              (number->string idx) " out of range")))))
+
+(define (vec-array-load-list! arr lst)
+  (let loop ((rest lst) (i 0))
+    (if (not (null? rest))
+        (begin (vec-array-set! arr i (car rest))
+               (loop (cdr rest) (+ i 1))))))
+
 ;; Simple random number generator (mscheme may not have random)
 ;; Uses a linear congruential generator seeded from current time.
 (define *rng-state* 12345)
@@ -558,15 +591,18 @@
            (error "Field access on non-record value"))))
 
     ;; Array access: (array-access expr index-expr)
+    ;; Supports vec-array (O(1)) and plain list (O(n)).
     ((eq? (car expr) 'array-access)
      (let ((arr (eval-expr (cadr expr) env channels))
            (idx (eval-expr (caddr expr) env channels)))
-       (if (and (pair? arr) (list? arr))
-           (if (< idx (length arr))
-               (list-ref arr idx)
-               (error (string-append "Array index out of bounds: "
-                                     (number->string idx))))
-           (error "Array access on non-array value"))))
+       (cond
+         ((vec-array? arr) (vec-array-ref arr idx))
+         ((and (pair? arr) (list? arr))
+          (if (< idx (length arr))
+              (list-ref arr idx)
+              (error (string-append "Array index out of bounds: "
+                                    (number->string idx)))))
+         (else (error "Array access on non-array value")))))
 
     ;; ================================================================
     ;; Enum support
@@ -913,14 +949,29 @@
        (list 'done (env-set env name (type-check-assign ty val)) trace)))
 
     ;; Assignment: (assign lhs rhs)
+    ;; Supports ident and array-access lvalues.
     ((eq? (car stmt) 'assign)
      (let* ((lhs (cadr stmt))
             (rhs (caddr stmt))
-            (val (eval-expr rhs env channels))
-            (name (if (eq? (car lhs) 'ident) (cadr lhs)
-                      (error "Complex lvalue not yet supported"))))
-       (env-update! env name val)
-       (list 'done env trace)))
+            (val (eval-expr rhs env channels)))
+       (cond
+         ((eq? (car lhs) 'ident)
+          (env-update! env (cadr lhs) val)
+          (list 'done env trace))
+         ((eq? (car lhs) 'array-access)
+          (let* ((base (cadr lhs))
+                 (idx-expr (caddr lhs))
+                 (idx (eval-expr idx-expr env channels))
+                 (arr-name (if (and (pair? base) (eq? (car base) 'ident))
+                               (cadr base)
+                               (error "Complex array base in assignment")))
+                 (arr (env-lookup env arr-name)))
+            (cond
+              ((vec-array? arr) (vec-array-set! arr idx val))
+              ((and (pair? arr) (list? arr)) (list-set! arr idx val))
+              (else (error (string-append "Assignment to non-array: " arr-name))))
+            (list 'done env trace)))
+         (else (error "Complex lvalue not yet supported")))))
 
     ;; Ghost assignment: (ghost-assign lhs rhs)
     ((eq? (car stmt) 'ghost-assign)
@@ -1271,6 +1322,18 @@
     ((eq? (car ty) 'set-type) 0)
     ;; Open array: default is empty
     ((eq? (car ty) 'open-array-type) (list 'open-array 0 -1 '()))
+    ;; Fixed-size array: vector-backed for O(1) access
+    ((eq? (car ty) 'array-type)
+     (let* ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+                    (cadr (cadr ty)) (cadr ty)))
+            (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
+                    (cadr (caddr ty)) (caddr ty)))
+            (elem-ty (cadddr ty))
+            (size (if (and (number? lo) (number? hi)) (+ (- hi lo) 1) 0))
+            (elem-default (type-default elem-ty)))
+       (if (and (> size 0) (<= size *vec-array-max-size*))
+           (make-vec-array size elem-default)
+           0)))
     (else 0)))
 
 ;; Build a loop continuation that properly wraps nested blocking ops.

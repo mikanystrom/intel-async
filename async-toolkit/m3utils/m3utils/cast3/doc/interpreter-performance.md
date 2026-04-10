@@ -210,6 +210,49 @@ fixed-size arrays (reg[32], mem[65536], imem[4096], cp0[32]).
 - All 7 hex tests pass with vectors: trivial, arith, branch, loop,
   jal, memory, count10.
 
+## Core Interpreter: Vector Arrays + Array Lvalue (Agent D, 2026-04-10)
+
+Moved vector optimization from interp-mips.scm into core interp.scm.
+Also added array-element lvalue assignment (`a[i] := v`).
+
+### Changes to interp.scm
+
+1. **`make-vec-array`, `vec-array-ref`, `vec-array-set!`** — O(1)
+   vector-backed arrays for fixed-size arrays up to 70K elements.
+
+2. **`type-default` for `array-type`** — `var a : array[0..N] of T`
+   now creates a vector-backed array automatically.
+
+3. **`eval-expr` array-access** — checks `vec-array?` first, then
+   falls through to list-based path.
+
+4. **`interp-stmt` assign** — supports `(assign (array-access ...) rhs)`
+   lvalues with `vec-array-set!` for vectors and `list-set!` for lists.
+
+### Impact
+
+- `interp_array` and `interp_memory_ops` tests now PASS (were errors).
+- All 31 interpreter tests pass.
+- Array-element assignment works end-to-end through parse → elaborate → interp.
+
+### MIPS test timings (all 7 pass)
+
+| Test | User time | Output |
+|------|-----------|--------|
+| trivial | 0.61s | 42 |
+| arith | 0.93s | correct |
+| branch | 0.77s | correct |
+| loop | 0.97s | 15 |
+| jal | 0.68s | 7 |
+| memory | 0.73s | 42, 100 |
+| count10 | 1.58s | 0-9 |
+| count10k | >300s (timeout) | — |
+
+No measurable speedup on count10 from moving vectors to the core
+(1.58s vs 1.46s baseline, within noise). count10k still exceeds 5
+minutes. The bottleneck remains expression evaluation overhead
+(~170 evals per MIPS instruction), not array access.
+
 ## Recommendation
 
 For the near term, combine fixes **A** (short-circuit det-sel) and
