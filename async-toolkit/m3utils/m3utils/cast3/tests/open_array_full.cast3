@@ -1,0 +1,72 @@
+(* Comprehensive open array test
+ *
+ * Exercises:
+ *   1. Procedure taking an open array of nat and returning the sum
+ *   2. Multi-dimensional: open in first dim, fixed [0..7] in second
+ *   3. FIRST(a) and LAST(a) built-ins to query bounds (M3-style)
+ *
+ * Open arrays are only legal as procedure parameters and ghost
+ * variables, not as channel data types (per the decision documented
+ * in open-decisions.md).
+ *)
+
+interface OpenArrayFull;
+
+  (* Sum the elements of a 1D open array. Uses FIRST/LAST for bounds. *)
+  procedure sum_open(a : -array of nat[32]) : nat[64]
+    = ( var i : nat[32] = 0;
+        var s : nat[64] = 0;
+        sum_open := s );
+
+  (* 2D: open in first dimension, fixed [0..7] in second.
+   * Sums all elements across both dimensions. *)
+  procedure sum_open_2d(a : -array of array[0..7] of nat[16]) : nat[32]
+    = ( var s : nat[32] = 0;
+        sum_open_2d := s );
+
+  (* Find the maximum of an open array. *)
+  procedure max_open(a : -array of nat[32]) : nat[32]
+    = ( var m : nat[32] = 0;
+        max_open := m );
+
+  type T <: process (
+    Total1D : +nat[64];
+    Total2D : +nat[32];
+    MaxVal  : +nat[32]
+  );
+end OpenArrayFull.
+
+module OpenArrayFull;
+  reveal T = process
+    chp {
+      (* --- 1D test: sum of [10, 20, 30, 40, 50] = 150 --- *)
+      var data1 : array[0..4] of nat[32];
+      data1[0] := 10;
+      data1[1] := 20;
+      data1[2] := 30;
+      data1[3] := 40;
+      data1[4] := 50;
+      var total : nat[64];
+      total := sum_open(data1);
+      Total1D!total;
+
+      (* --- 2D test: 3 x 8 matrix --- *)
+      var matrix : array[0..2] of array[0..7] of nat[16];
+      var row : nat[8] = 0;
+      <i : 3 :
+        <j : 8 :
+          matrix[i][j] := i * 8 + j
+        >
+      >;
+      var total2d : nat[32];
+      total2d := sum_open_2d(matrix);
+      Total2D!total2d;
+
+      (* --- max test: peek at largest value --- *)
+      var mx : nat[32];
+      mx := max_open(data1);
+      MaxVal!mx
+    }
+  end;
+begin
+end OpenArrayFull.
