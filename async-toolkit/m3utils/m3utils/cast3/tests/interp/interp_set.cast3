@@ -1,0 +1,27 @@
+(* Interpreter test: set type — bitmask representation *)
+(* Set literals cannot be written in CHP (syntax conflict with bit-range), *)
+(* so we test set type properties: bitsize, first, last. *)
+(* {idle, running, done} → 3-bit bitmask *)
+interface InterpSet;
+  type State = {idle, running, done};
+  type Flags = set of State;
+  type T <: process (R : +nat[8]);
+end InterpSet.
+
+module InterpSet;
+  reveal T = process
+    chp {
+      var sz : nat[8];
+      sz := bitsize(Flags);
+      print(sz);
+      var lo : nat[8];
+      lo := first(Flags);
+      print(lo);
+      var hi : nat[8];
+      hi := last(Flags);
+      print(hi);
+      R!sz
+    }
+  end;
+begin
+end InterpSet.

@@ -1,0 +1,21 @@
+(* Interpreter test: record type declaration + field access *)
+(* Record construction and field lvalue assignment are not yet *)
+(* supported; this test documents the current gap. *)
+interface InterpRecordChan;
+  type Point = record x : nat[8]; y : nat[8] end;
+  type T <: process (
+    R : +nat[8]
+  );
+end InterpRecordChan.
+
+module InterpRecordChan;
+  reveal T = process
+    chp {
+      var p : Point;
+      p.x := 10;
+      print(p.x);
+      R!p.x
+    }
+  end;
+begin
+end InterpRecordChan.
