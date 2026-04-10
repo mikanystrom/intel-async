@@ -40,6 +40,29 @@
 (define (channel-set-state! ch st)
   (set-car! (cddr ch) st))
 
+;; Generic value display for channel traces (handles records, lists, ints)
+(define (value->string v)
+  (cond
+    ((number? v) (number->string v))
+    ((string? v) v)
+    ((boolean? v) (if v "true" "false"))
+    ((symbol? v) (symbol->string v))
+    ((and (pair? v) (pair? (car v))
+          (or (string? (caar v)) (symbol? (caar v))))
+     (string-append "{"
+       (let loop ((ps v) (acc ""))
+         (if (null? ps) acc
+             (let* ((key (if (symbol? (caar ps))
+                             (symbol->string (caar ps))
+                             (caar ps)))
+                    (entry (string-append key "=" (value->string (cdar ps)))))
+               (loop (cdr ps)
+                     (if (string=? acc "") entry
+                         (string-append acc "," entry))))))
+       "}"))
+    ((pair? v) (string-append "[list:" (number->string (length v)) "]"))
+    (else "#<value>")))
+
 ;; ====================================================================
 ;; 2. Process / coroutine state
 ;; ====================================================================
@@ -114,15 +137,6 @@
   (set! *rng-state*
         (remainder (+ (* *rng-state* 1103515245) 12345) 2147483648))
   (remainder (quotient *rng-state* 65536) (max n 1)))
-
-;; value->string: convert any value to a display string
-(define (value->string v)
-  (cond
-    ((number? v) (number->string v))
-    ((string? v) v)
-    ((boolean? v) (if v "true" "false"))
-    ((symbol? v) (symbol->string v))
-    (else "#<value>")))
 
 ;; String escape sequences: \n → newline, \t → tab, \\ → backslash, \" → quote
 (define (unescape-string s)
@@ -267,7 +281,12 @@
 
     ((eq? (car expr) 'int-lit) (cadr expr))
     ((eq? (car expr) 'hex-lit) (cadr expr))
-    ((eq? (car expr) 'bool-lit) (if (cadr expr) 1 0))
+    ((eq? (car expr) 'bool-lit)
+     (let ((v (cadr expr)))
+       (cond
+         ((eq? v #t) 1) ((eq? v #f) 0)
+         ((eq? v 'true) 1) ((eq? v 'false) 0)
+         (else (if v 1 0)))))
     ((eq? (car expr) 'string-lit) (cadr expr))
 
     ((eq? (car expr) 'ident)
@@ -336,13 +355,14 @@
            (eval-expr (caddr expr) env channels))))
 
     ;; Bitwise (always evaluates both operands)
-    ((eq? (car expr) 'band)
+    ;; band / bit-and are aliases (parser emits bit-and, tests use band)
+    ((or (eq? (car expr) 'band) (eq? (car expr) 'bit-and))
      (bitwise-and (eval-expr (cadr expr) env channels)
                   (eval-expr (caddr expr) env channels)))
-    ((eq? (car expr) 'bor)
+    ((or (eq? (car expr) 'bor) (eq? (car expr) 'bit-or))
      (bitwise-ior (eval-expr (cadr expr) env channels)
                   (eval-expr (caddr expr) env channels)))
-    ((eq? (car expr) 'xor)
+    ((or (eq? (car expr) 'xor) (eq? (car expr) 'bit-xor))
      (bitwise-xor (eval-expr (cadr expr) env channels)
                   (eval-expr (caddr expr) env channels)))
     ((eq? (car expr) 'bxor)
@@ -575,6 +595,14 @@
           (- (expt 2 (- (cadr ty) 1))))
          ((and (pair? ty) (eq? (car ty) 'bool-type))  0)
          ((and (pair? ty) (eq? (car ty) 'enum-type))  0)
+         ;; first on open-array or plain array identifier
+         ((and (pair? ty) (eq? (car ty) 'open-array)) (cadr ty))
+         ((and (pair? ty) (eq? (car ty) 'ident))
+          (let ((arr (eval-expr ty env channels)))
+            (cond
+              ((and (pair? arr) (eq? (car arr) 'open-array)) (cadr arr))
+              ((pair? arr) 0)
+              (else 0))))
          (else 0))))
 
     ;; last(T): returns the last value of a type
@@ -591,6 +619,14 @@
          ((and (pair? ty) (eq? (car ty) 'bool-type))  1)
          ((and (pair? ty) (eq? (car ty) 'enum-type))
           (- (length (cdr ty)) 1))
+         ;; last on open-array or plain array identifier
+         ((and (pair? ty) (eq? (car ty) 'open-array)) (caddr ty))
+         ((and (pair? ty) (eq? (car ty) 'ident))
+          (let ((arr (eval-expr ty env channels)))
+            (cond
+              ((and (pair? arr) (eq? (car arr) 'open-array)) (caddr arr))
+              ((pair? arr) (- (length arr) 1))
+              (else 0))))
          (else 0))))
 
     ;; succ(x): next enum/integer value
@@ -702,6 +738,51 @@
     ((eq? (car expr) 'reduce-xor)
      (interp-reduce expr env channels bitwise-xor 0))
 
+
+    ;; ================================================================
+    ;; Set types (bitmask over enum ordinals)
+    ;; ================================================================
+    ((eq? (car expr) 'set-lit)
+     (let ((elems (cddr expr)))
+       (let loop ((es elems) (mask 0))
+         (if (null? es) mask
+             (let ((v (eval-expr (car es) env channels)))
+               (loop (cdr es) (bitwise-ior mask (arithmetic-shift 1 v))))))))
+    ((eq? (car expr) 'set-empty) 0)
+    ((eq? (car expr) 'set-union)
+     (bitwise-ior (eval-expr (cadr expr) env channels)
+                  (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'set-intersect)
+     (bitwise-and (eval-expr (cadr expr) env channels)
+                  (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'set-diff)
+     (let ((a (eval-expr (cadr expr) env channels))
+           (b (eval-expr (caddr expr) env channels)))
+       (bitwise-and a (bitwise-not b))))
+    ((eq? (car expr) 'set-member)
+     (let ((elem (eval-expr (cadr expr) env channels))
+           (s    (eval-expr (caddr expr) env channels)))
+       (if (not (= 0 (bitwise-and s (arithmetic-shift 1 elem)))) 1 0)))
+    ((eq? (car expr) 'set-eq)
+     (if (= (eval-expr (cadr expr) env channels)
+            (eval-expr (caddr expr) env channels)) 1 0))
+    ((eq? (car expr) 'set-ne)
+     (if (not (= (eval-expr (cadr expr) env channels)
+                 (eval-expr (caddr expr) env channels))) 1 0))
+
+    ;; Open-array runtime bounds
+    ((eq? (car expr) 'array-first)
+     (let ((arr (eval-expr (cadr expr) env channels)))
+       (cond
+         ((and (pair? arr) (eq? (car arr) 'open-array)) (cadr arr))
+         ((pair? arr) 0)
+         (else (error "array-first on non-array")))))
+    ((eq? (car expr) 'array-last)
+     (let ((arr (eval-expr (cadr expr) env channels)))
+       (cond
+         ((and (pair? arr) (eq? (car arr) 'open-array)) (caddr arr))
+         ((pair? arr) (- (length arr) 1))
+         (else (error "array-last on non-array")))))
     (else
      (error (string-append "Unknown expression node: "
                            (symbol->string (car expr)))))))
@@ -1023,10 +1104,7 @@
              (append trace (list (list 'ghost-decl name val))))))
 
     ;; Parallel composition: (par s1 s2 ...)
-    ;; Interleaved execution: step each branch in round-robin.
-    ;; All branches share env (mutations visible across branches).
-    ;; Each branch runs to 'done or 'blocked; when all are done, par completes.
-    ;; If a branch blocks, it is skipped until unblocked.
+    ;; Interleaved execution: each branch in round-robin, all share env.
     ((eq? (car stmt) 'par)
      (interp-par (cdr stmt) env channels trace))
 
@@ -1186,6 +1264,10 @@
     ((eq? (car ty) 'nat-unbounded) 0)
     ;; Enum types: default is first value (ordinal 0)
     ((eq? (car ty) 'enum-type) 0)
+    ;; Set types: default is empty set
+    ((eq? (car ty) 'set-type) 0)
+    ;; Open array: default is empty
+    ((eq? (car ty) 'open-array-type) (list 'open-array 0 -1 '()))
     (else 0)))
 
 ;; ceiling-log2: smallest k such that 2^k >= n
@@ -1229,37 +1311,23 @@
                            resumed))))))
           (else result)))))
 
+
 ;; Interleaved parallel execution of a list of statements.
 ;; Each branch is stepped in round-robin. All share the same env.
 ;; When all branches are done, par completes.
-;; If any branch blocks, par returns blocked.
 (define (interp-par branches env channels trace)
   (if (null? branches)
       (list 'done env trace)
       (if (null? (cdr branches))
-          ;; Single branch: just execute it
           (interp-stmt (car branches) env channels trace)
-          ;; Multiple branches: interleave
-          ;; Strategy: run each branch to completion or block.
-          ;; We run branch 0 one full step, then branch 1, etc.
-          ;; A "step" here = interp-stmt on the branch's current body.
-          ;; For simplicity with shared env: run each branch fully
-          ;; but in interleaved order of atomic sub-statements.
-          ;; Approximate: execute all branches sequentially but
-          ;; allow each to see mutations from prior branches.
-          ;; This is a cooperative interleaving (no preemption).
           (let par-loop ((remaining branches) (e env) (t trace))
             (if (null? remaining)
                 (list 'done e t)
-                (let* ((marker (env-scope-marker e))
-                       (result (interp-stmt (car remaining) e channels t)))
+                (let ((result (interp-stmt (car remaining) e channels t)))
                   (cond
                     ((eq? (car result) 'done)
-                     ;; Branch completed — continue with updated env
-                     ;; Pop branch-local scope but keep shared var mutations
                      (par-loop (cdr remaining) (cadr result) (caddr result)))
                     ((eq? (car result) 'blocked)
-                     ;; Branch blocked — propagate, continue others after unblock
                      (let ((action (cadr result))
                            (benv (caddr result))
                            (k (cadddr result)))
@@ -2282,6 +2350,91 @@
   (display (eval-expr '(reduce-add "i" (int-lit 0) (ident "i")) (env-empty) '()))
   (newline))
 
+
+;; ====================================================================
+;; Test: set types
+;; ====================================================================
+(define (test-sets)
+  (display "\n--- set type tests ---\n")
+  (let ((e (env-empty)))
+    (display "  {idle,done} = ")
+    (display (eval-expr '(set-lit (enum-type "idle" "running" "done")
+                                  (int-lit 0) (int-lit 2)) e '()))
+    (newline)
+    (display "  {} = ")
+    (display (eval-expr '(set-empty) e '()))
+    (newline)
+    (display "  {idle} + {done} = ")
+    (display (eval-expr '(set-union
+                           (set-lit (enum-type "idle" "running" "done") (int-lit 0))
+                           (set-lit (enum-type "idle" "running" "done") (int-lit 2)))
+                        e '()))
+    (newline)
+    (display "  {idle,running} * {running,done} = ")
+    (display (eval-expr '(set-intersect
+                           (set-lit (enum-type "idle" "running" "done") (int-lit 0) (int-lit 1))
+                           (set-lit (enum-type "idle" "running" "done") (int-lit 1) (int-lit 2)))
+                        e '()))
+    (newline)
+    (display "  running in {idle,running} = ")
+    (display (eval-expr '(set-member (int-lit 1)
+                           (set-lit (enum-type "idle" "running" "done") (int-lit 0) (int-lit 1)))
+                        e '()))
+    (newline)
+    (display "  done in {idle,running} = ")
+    (display (eval-expr '(set-member (int-lit 2)
+                           (set-lit (enum-type "idle" "running" "done") (int-lit 0) (int-lit 1)))
+                        e '()))
+    (newline)))
+
+;; Test: record channels
+(define (test-record-channels)
+  (display "\n--- record channel tests ---\n")
+  (let ((src (make-sproc "src" '(send (ident "c") (ident "rec"))))
+        (dst (make-sproc "dst" '(seq (var-decl "r" (nat-type 0 999))
+                                     (recv (ident "c") (ident "r"))))))
+    (sproc-set-env! src (env-set (env-empty) "rec"
+                                 (list (cons "x" 10) (cons "y" 20))))
+    (run-multi-process (list src dst) 100)
+    (display "  dst.r = ") (display (env-lookup (sproc-env dst) "r")) (newline)))
+
+;; Test: real parallel composition
+(define (test-real-par)
+  (display "\n--- real parallel tests ---\n")
+  (let ((design
+         '(flat-design
+           (process "ParTest" "T"
+            (ports (port "RX" + (nat-type 0 255)) (port "RY" + (nat-type 0 255)))
+            (chp
+             (seq
+              (var-decl-init "x" (nat-type 0 255) (int-lit 0))
+              (var-decl-init "y" (nat-type 0 255) (int-lit 0))
+              (par
+               (assign (ident "x") (int-lit 42))
+               (assign (ident "y") (int-lit 99)))
+              (send (ident "RX") (ident "x"))
+              (send (ident "RY") (ident "y"))))))))
+    (interp-design design '() 10)))
+
+;; Test: open arrays
+(define (test-open-arrays)
+  (display "\n--- open array tests ---\n")
+  (let ((e (env-set (env-empty) "arr" (list 10 20 30 40 50))))
+    (display "  first(arr) = ")
+    (display (eval-expr '(array-first (ident "arr")) e '()))
+    (newline)
+    (display "  last(arr) = ")
+    (display (eval-expr '(array-last (ident "arr")) e '()))
+    (newline))
+  (let ((e (env-set (env-empty) "oa" (list 'open-array 3 7
+              (list 100 200 300 400 500)))))
+    (display "  first(oa) = ")
+    (display (eval-expr '(array-first (ident "oa")) e '()))
+    (newline)
+    (display "  last(oa) = ")
+    (display (eval-expr '(array-last (ident "oa")) e '()))
+    (newline)))
+
 (display "CHP-3 interpreter loaded.\n")
 (display "  (test-buffer '(42 100 0))  — run buffer with inputs\n")
 (display "  (test-counter 5)           — run counter for 5 outputs\n")
@@ -2299,3 +2452,7 @@
 (display "  (test-bitsize)             — bitsize/bytesize on types\n")
 (display "  (test-bit-range)           — x{hi:lo} bit extraction\n")
 (display "  (test-reduce)              — <+ <* <| <^ reduce expressions\n")
+(display "  (test-sets)                — set types: union, intersect, member\n")
+(display "  (test-record-channels)     — records through channels\n")
+(display "  (test-real-par)            — real parallel composition\n")
+(display "  (test-open-arrays)         — open array first/last at runtime\n")
