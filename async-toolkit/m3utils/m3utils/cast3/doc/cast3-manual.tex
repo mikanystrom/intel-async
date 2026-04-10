@@ -202,6 +202,30 @@ The following decisions supersede the original draft manual:
 
 \item \textbf{FROM I IMPORT X supported.}
   Selective import brings a single name into scope unqualified.
+
+\item \textbf{M3-style blocks in CHP.}
+  \keyword{chp\{\}} blocks use M3-style block structure:
+  declarations before \keyword{begin}, statements after.
+  Nested \keyword{begin}..\keyword{end} pairs create nested
+  scopes.
+
+\item \textbf{Process types are M3-style objects.}
+  The \keyword{process} keyword replaces \keyword{OBJECT}.
+  Ports replace fields (in parentheses).  Methods are
+  \keyword{procedure} and \keyword{task} declarations directly
+  on the type.  Subtypes use per-declaration \keyword{override}.
+  \keyword{reveal} patterns follow M3's opaque-type model.
+
+\item \textbf{Procedure/task capability matrix.}
+  \keyword{procedure} is non-blocking: no send/receive, may
+  recurse, aborts on no-true-guard.  \keyword{task} is blocking:
+  full CHP including send/receive, no recursion, waits on
+  no-true-guard.
+
+\item \textbf{Selection no-true-guard semantics.}
+  In a \keyword{procedure}: no true guard = abort (Dijkstra).
+  In a \keyword{task} or \keyword{chp} block: no true guard =
+  wait (CSP).
 \end{enumerate}
 
 \section{Notation}
@@ -253,8 +277,8 @@ decode    end       env       exports   extends
 external  false     first     from
 ghost     gray      guarantee
 import    int       interface invariant
-last      module    nat
-of        onehot    ord
+last      module    nat       new
+of        onehot    ord       override
 pred      print     procedure process   prs
 record    rep       replace   represents reveal
 sbits     set       skip      subcells  succ
@@ -773,11 +797,51 @@ Brings a single name into scope without qualification.
 \label{ch:procs}
 %======================================================================
 
+CAST-3 has two kinds of callable: \keyword{procedure} (non-blocking)
+and \keyword{task} (blocking).  Both use the Pascal return convention
+(assign to the callable's own name) and
+\keyword{begin}..\keyword{end} bodies.
+
+\section{Capability Matrix}
+\label{sec:capability-matrix}
+
+The following table summarizes the differences between procedures
+and tasks.  Every design decision about callables follows from
+the blocking/non-blocking distinction.
+
+\begin{center}
+\begin{longtable}{>{\raggedright}p{0.42\textwidth} c c}
+\toprule
+Capability & \keyword{procedure} & \keyword{task} \\
+\midrule
+\endfirsthead
+\toprule
+Capability & \keyword{procedure} & \keyword{task} \\
+\midrule
+\endhead
+Recurse                              & yes  & no   \\
+Block (send / receive / wait)        & NO   & yes  \\
+Probe ports                          & yes  & yes  \\
+Read non-port state                  & yes  & yes  \\
+Mutate state                         & yes  & yes  \\
+Call other procedures                & yes  & yes  \\
+Call tasks                           & NO (would block)  & yes  \\
+Declared inside another procedure    & yes  & NO (no port path) \\
+Declared at module level             & yes  & NO (no ports in scope) \\
+Declared as method of process type   & yes  & yes  \\
+Inlined by compiler                  & NO (real call) & yes (always inlined) \\
+Selection with no true guard         & ABORT (Dijkstra) & WAIT (CSP) \\
+Evaluable at elaboration time        & yes  & no   \\
+\bottomrule
+\end{longtable}
+\end{center}
+
 \section{Procedures}
 
-A \keyword{procedure} is a pure computation.  It may not access
-ports (no send, receive, or probe).  It may recurse.  It is
-evaluable at elaboration time.
+A \keyword{procedure} is a non-blocking computation.  It may not
+send, receive, or wait on channels.  It may probe ports (read
+readiness without blocking) and read or mutate local and non-port
+state.  It may recurse and is evaluable at elaboration time.
 
 \subsection{Declaration (Interface)}
 
@@ -814,6 +878,28 @@ This form is \emph{deprecated}.  New code should use
 \keyword{begin}..\keyword{end}.  The grammar accepts both;
 the parenthesized form may be removed in a future revision.
 
+\subsection{Selection in Procedures: No True Guard = Abort}
+\label{sec:proc-abort}
+
+When a selection inside a procedure has no true guard, the procedure
+\textbf{aborts} immediately.  This is Dijkstra's guarded-command
+failure semantics: if the programmer's guards do not cover the current
+state, the program has a logic error.
+
+\begin{lstlisting}
+procedure clamp(x : -nat) : nat[0..7] =
+begin
+  [ x <= 7 -> clamp := x
+  : x > 7  -> clamp := 7
+  ]
+  (* if both guards are false: impossible, but if it happened,
+     the procedure would abort *)
+end;
+\end{lstlisting}
+
+This contrasts with tasks and CHP blocks, where no true guard means
+\emph{wait} (see \S\ref{sec:task-wait}).
+
 \subsection{Parameter Directions}
 
 \begin{itemize}
@@ -823,6 +909,11 @@ the parenthesized form may be removed in a future revision.
 \item \op{+-} (VAR / in-out): passed by reference.  Read and write.
 \end{itemize}
 
+Rule: if \op{+} appears in the mode, types must match exactly
+(by reference).  The \op{-} mode allows coercion (by value,
+following assignment rules: checked for \keyword{nat}/\keyword{int}
+target, truncating for \keyword{bits}/\keyword{sbits}).
+
 \subsection{Return Value}
 
 Assign to the procedure's own name (Pascal convention):
@@ -830,13 +921,13 @@ Assign to the procedure's own name (Pascal convention):
 to completion.  Void procedures omit the return type.
 
 \section{Tasks}
+\label{sec:tasks}
 
-A \keyword{task} can access ports (send, receive, probe) and
-cannot recurse.  Tasks are not evaluable at elaboration time.
-Within a \keyword{chp} block, tasks see the enclosing process's
-port list by lexical scoping---no need to pass ports as parameters.
-Declarations are visible throughout their scope, so mutual
-recursion requires no special syntax.
+A \keyword{task} can access the enclosing process's ports (send,
+receive, probe) and cannot recurse.  Tasks are always inlined by
+the compiler.  They are not evaluable at elaboration time.  Within a
+\keyword{chp} block, tasks see the enclosing process's port list by
+lexical scoping---no need to pass ports as parameters.
 
 \begin{lstlisting}
 task drain(count : +nat) =
@@ -846,6 +937,37 @@ begin
   *[ #L -> var x : nat[8]; L?x; count := count + 1 ]
 end;
 \end{lstlisting}
+
+\subsection{Selection in Tasks: No True Guard = Wait}
+\label{sec:task-wait}
+
+When a selection inside a task (or directly in a CHP block) has no
+currently true guard, the process \textbf{waits} until some guard
+becomes true.  This is CSP's blocking semantics: the process suspends
+and resumes when the environment makes progress.
+
+\begin{lstlisting}
+task drain_all : () =
+begin
+  *[ #In -> var x : bits[8]; In?x ]
+  (* when #In is false, the selection waits;
+     the *[...] loop terminates only when the
+     entire selection becomes permanently false *)
+end;
+\end{lstlisting}
+
+If the system can prove that no guard \emph{can ever} become true
+(e.g., deadlock detection), the runtime aborts with a diagnostic.
+This is a runtime/analysis decision, not always statically
+detectable.
+
+\subsection{Restrictions on Task Placement}
+
+A task cannot be declared inside a procedure (there is no port
+access path from inside a procedure).  A task cannot be declared
+at module level outside a process body (there are no ports in
+scope).  Tasks are legal as methods of process types
+(see~\S\ref{sec:process-methods}).
 
 \section{External Procedures}
 
@@ -866,17 +988,175 @@ const CHECK_BITS = hamming_r(64);
 
 
 %======================================================================
-\chapter{Process Bodies}
+\chapter{Process Types and Bodies}
 \label{ch:process}
 %======================================================================
 
-\section{Process Type Declaration}
+Process types are the CHP-3 analog of Modula-3 \texttt{OBJECT}
+types.  Every concept in M3's object system has a direct
+counterpart in CAST-3's process system.
 
-In an interface:
+\section{Mapping: M3 Objects to CAST-3 Processes}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Modula-3 & CAST-3 & Notes \\
+\midrule
+\texttt{OBJECT}       & \keyword{process}    & Type-introducing keyword \\
+Field list             & Port list (in parens)& Direction-annotated \\
+Method                 & \keyword{procedure} / \keyword{task} & Declared on the type \\
+\texttt{OVERRIDES}     & Per-decl \keyword{override} & No separate section \\
+\texttt{REVEAL}        & \keyword{reveal}     & Progressive revelation \\
+\texttt{T <: ROOT}     & \texttt{T <: process (...)} & Opaque bound \\
+\texttt{NEW(T)}        & \keyword{new} \texttt{Intf(params).T(...)} & Instance creation \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Process Type Declaration}
+\label{sec:process-type}
+
+In an interface, a process type declares its port signature and,
+optionally, its methods:
 
 \begin{lstlisting}
 type T <: process (L : -nat[8]; R : +nat[8]);
 \end{lstlisting}
+
+Ports are listed inside parentheses, with direction annotations:
+\op{-}~(input) and \op{+}~(output).  No bidirectional ports.
+
+\subsection{Methods on Process Types}
+\label{sec:process-methods}
+
+Procedures and tasks may be declared directly on the process type,
+immediately after the port list.  No separate \texttt{methods}
+keyword is needed:
+
+\begin{lstlisting}
+type T = process (In : -bits[8]; Out : +bits[8])
+  procedure is_idle : bool;         (* non-blocking method *)
+  procedure bytewidth : nat;        (* non-blocking method *)
+  task drain : ();                   (* blocking method *)
+  task transform(x : -bits[8]) : bits[8];
+end;
+\end{lstlisting}
+
+A \keyword{procedure} method is non-blocking: it may probe ports
+but may not send, receive, or wait.  A \keyword{task} method is
+blocking: it has full CHP capability including send and receive.
+See the capability matrix in \S\ref{sec:capability-matrix}.
+
+Method bodies are \emph{not} given in the type declaration.  They
+are revealed in the module's \keyword{reveal} block where ports
+are in scope (see \S\ref{sec:reveal-methods}).
+
+\subsection{Opaque Process Types in Interfaces}
+
+The standard pattern for interfaces uses an opaque bound:
+
+\begin{lstlisting}
+interface Codec;
+  type T <: process (In : -bits[8]; Out : +bits[8])
+    procedure bytewidth : nat;
+    task drain : ();
+  end;
+end Codec.
+\end{lstlisting}
+
+The \texttt{<:} bound makes \texttt{T} opaque: clients know the
+port signature and method signatures but not the implementation.
+This follows M3's opaque-type model exactly.
+
+\section{Subtypes: Inheritance and Override}
+\label{sec:process-subtype}
+
+A subtype process extends a parent by naming the parent type
+before the \keyword{process} keyword.  Per-declaration
+\keyword{override} replaces inherited methods:
+
+\begin{lstlisting}
+type T = Parent.T process
+  override drain = begin ... end;    (* kind inherited *)
+  procedure new_helper : nat;         (* new declaration *)
+  task reset : ();                    (* new declaration *)
+end;
+\end{lstlisting}
+
+An \keyword{override} does not repeat \keyword{procedure} or
+\keyword{task}---the kind (blocking or non-blocking) is taken
+from the parent declaration.  Changing a procedure to a task
+or vice versa is a type error.
+
+The subtype may add new ports beyond those of the parent, and
+may add new methods.
+
+\section{Reveal Patterns}
+\label{sec:reveal-methods}
+
+In a module, the \keyword{reveal} block provides both the process
+body and the method implementations:
+
+\begin{lstlisting}
+module Codec;
+begin
+  reveal T = process
+    chp {
+      reveal procedure bytewidth = begin
+        bytewidth := 1
+      end;
+      reveal task drain = begin
+        var x : bits[8];
+        *[ #In -> In?x ]
+      end;
+    begin
+      drain;
+      Out!0
+    end
+  end
+end Codec.
+\end{lstlisting}
+
+\textbf{Placement rules.}  A \keyword{procedure} body reveal may
+appear at module level (outside the process body) if the procedure
+does not need port access.  A \keyword{task} body reveal must be
+inside the process body where ports are visible.
+
+Four reveal forms exist:
+
+\begin{lstlisting}
+reveal T = concrete_type;              (* full type *)
+reveal T <: supertype;                 (* partial *)
+reveal T <: X.T (R => ReadPort);       (* partial, port map *)
+reveal T = process                     (* process body *)
+  chp { ... }
+  subcells { ... }
+  prs { ... }
+  env { ... }
+end;
+\end{lstlisting}
+
+Port mapping (\texttt{R => ReadPort}) allows renaming when a
+partial reveal claims subtype relationship with different port
+names.
+
+\subsection{Example: Multiple Reveal for Multiple Supertypes}
+
+\begin{lstlisting}
+interface RWCell;
+  type T <: process (ReadPort : +bits[8];
+                     WritePort : -bits[8]);
+
+  reveal T <: Readable.T (R => ReadPort);
+  reveal T <: Writable.T (W => WritePort);
+end RWCell.
+\end{lstlisting}
+
+The type is declared once; \keyword{reveal} statements
+progressively expose additional subtype relationships.
+Port mappings tell the type checker how parent ports correspond
+to child ports.
 
 \section{Process Implementation}
 
@@ -891,7 +1171,9 @@ reveal T = process
 end;
 \end{lstlisting}
 
-A process body may contain at most one of each block type: at most one \\keyword{chp}, one \\keyword{subcells}, one \\keyword{prs}, and one \\keyword{env}.
+A process body may contain at most one of each block type: at most
+one \keyword{chp}, one \keyword{subcells}, one \keyword{prs}, and
+one \keyword{env}.
 
 \section{Subcells: Hierarchical Composition}
 
@@ -914,9 +1196,10 @@ var bus : channel(packet);    (* structured data channel *)
 
 \subsection{Instance Declarations}
 
-Instances are created with \keyword{new}.  Parameters belong to
-the interface, not the type---syntax is
-\texttt{Interface(params).T}:
+Instances are created with \keyword{new}.  The \keyword{new}
+keyword signals that an instance is being created, not just a
+type annotation.  Parameters belong to the interface, not the
+type---syntax is \texttt{new Interface(params).T(ports)}:
 
 \begin{lstlisting}
 var s := new Stage(8).T(L, mid);
@@ -979,6 +1262,68 @@ Each named environment is a self-contained testbench.
 
 CHP-3 statements appear inside \keyword{chp\{\}} blocks.
 
+\section{Block Structure}
+\label{sec:blocks}
+
+CHP adopts M3-style block structure.  A block consists of
+declarations followed by \keyword{begin}, then statements,
+then \keyword{end}.  The \keyword{chp\{\}} braces are
+language-switch markers, not scope boundaries; the CHP block
+has an implicit outer declaration section and
+\keyword{begin}..\keyword{end}.
+
+\begin{lstlisting}
+chp {
+  var x : nat[8];
+  procedure helper(a : -nat[8]) : nat[8] = begin
+    helper := a + 1
+  end;
+begin
+  L?x;
+  R!helper(x);
+  begin                         (* nested block *)
+    var tmp : nat[8];
+    procedure h(v : -nat[8]) : nat[8] = begin
+      h := v * 2
+    end;
+  begin
+    tmp := h(x);
+    R!tmp
+  end
+end
+\end{lstlisting}
+
+\textbf{Rules:}
+\begin{itemize}
+\item Declarations (\keyword{var}, \keyword{procedure},
+  \keyword{task}, \keyword{ghost var}) come \emph{before} the
+  \keyword{begin} keyword (M3 convention).
+\item A procedure or task can be declared in any declaration
+  section, including nested ones.
+\item The scope of a declaration extends from the declaration
+  to the matching \keyword{end} of the enclosing block.
+\item Nested \keyword{begin}..\keyword{end} pairs create nested
+  scopes.  Inner declarations shadow outer ones.
+\end{itemize}
+
+\section{Scoping Rules}
+\label{sec:scoping}
+
+Selections \op{[\,]}, repetitions \op{*[\,]}, counted loops,
+and parenthesized groups each introduce a scope.  Variables
+declared inside a selection branch are local to that branch
+(following FCSP rules):
+
+\begin{lstlisting}
+*[ [ #L -> var x : bits[8]; L?x; R!x
+   : #M -> var x : bits[16]; M?x; S!x   (* different x *)
+   ]
+ ]
+\end{lstlisting}
+
+Each branch has its own \texttt{x}.  The scope ends at the
+branch boundary.
+
 \section{Variable Declaration}
 
 \begin{lstlisting}
@@ -987,15 +1332,12 @@ var a, b : bool;
 var count : nat[0..99] = 0;    (* with initializer *)
 \end{lstlisting}
 
-Variables may be declared at point of use, inside loop bodies.
+Variables may be declared in any declaration section (before
+\keyword{begin}) or at point of use inside selections and loops.
 If no initializer is given, the variable is initialized to the
 \emph{first} value of its type (0 for naturals, \texttt{first(T)}
 for enumerations).  For ranges not including~0, an explicit
 initializer is required.
-
-\textbf{Scoping.}  Selections, repetitions, counted loops, and
-parenthesized groups introduce scopes.  Variables in a guard branch
-are local to that branch (FCSP rules).
 
 \section{Assignment}
 
@@ -1052,6 +1394,7 @@ Commas separate statements executing in parallel.  All branches
 must complete before the parallel group completes.
 
 \section{Selection (Nondeterministic)}
+\label{sec:nondet-sel}
 
 \begin{lstlisting}
 [ g1 -> S1 : g2 -> S2 : g3 -> S3 ]
@@ -1059,7 +1402,15 @@ must complete before the parallel group completes.
 
 Dijkstra's guarded-command selection (cf.\ \emph{A Discipline of
 Programming}, Ch.\,9; FCSP \S3.2).  If multiple guards are true,
-one is chosen nondeterministically.  If none true, waits.
+one is chosen nondeterministically.
+
+\textbf{No-true-guard semantics} depend on the enclosing context:
+\begin{itemize}
+\item \emph{In a task or CHP block:} the process \textbf{waits}
+  until some guard becomes true (CSP blocking semantics).
+\item \emph{In a procedure:} the procedure \textbf{aborts}
+  immediately (Dijkstra guarded-command failure).
+\end{itemize}
 
 An \keyword{else} guard matches when no other guard is true
 (FCSP \S3.2.3):
@@ -1077,6 +1428,8 @@ An \keyword{else} guard matches when no other guard is true
 
 Deterministic selection (\op{[]} separator; FCSP \S3.2.2).  Guards
 must be mutually exclusive; overlap is undefined behavior.
+The same no-true-guard semantics apply: wait in tasks/CHP,
+abort in procedures.
 
 \section{Simple Conditional (Non-blocking)}
 
@@ -1492,8 +1845,8 @@ decode    end       env       exports   extends
 external  false     first     from
 ghost     gray      guarantee
 import    int       interface invariant
-last      module    nat
-of        onehot    ord
+last      module    nat       new
+of        onehot    ord       override
 pred      print     procedure process   prs
 record    rep       replace   represents reveal
 sbits     set       skip      subcells  succ
@@ -1503,7 +1856,8 @@ task      true      type      val       var
 Note: \keyword{generic}, \keyword{mod}, \keyword{div},
 \keyword{branded} are \emph{not} reserved in this revision.
 The keyword \keyword{function} has been replaced by
-\keyword{procedure}.
+\keyword{procedure}.  The keywords \keyword{new} and
+\keyword{override} are new in the rework edition.
 
 
 %======================================================================
@@ -1641,7 +1995,8 @@ non-terminals in \nonterminal{italic}.
 \alt `bits' `[' <expr> `]'
 \alt `sbits' `[' <expr> `]'
 \alt `bool'
-\alt `process' `(' <port\_list> `)'
+\alt `process' `(' <port\_list> `)' \{ <method\_decl> \} [ `end' ]
+\alt <ident> `.' <ident> `process' \{ <method\_or\_override> \} [ `end' ]
 \alt `record' <field\_list> `end'
 \alt `\{' <enum\_list> `\}'
 \alt `set' `of' <type\_expr>
@@ -1652,6 +2007,16 @@ non-terminals in \nonterminal{italic}.
 \alt <ident>
 \alt <ident> `.' <ident>
 \alt <ident> `(' <actual\_list> `)' `.' <ident>   (* inline generic instantiation *)
+\end{grammar}
+
+\section{Process Type Methods}
+
+\begin{grammar}
+<method\_decl> ::= `procedure' <ident> [ `(' <formal\_list> `)' ] [ `:' <type\_expr> ] `;'
+\alt `task' <ident> [ `(' <formal\_list> `)' ] [ `:' <type\_expr> ] `;'
+
+<method\_or\_override> ::= <method\_decl>
+\alt `override' <ident> [ `=' `begin' <chp\_body> `end' ] `;'
 \end{grammar}
 
 \section{Formal Parameters}
@@ -1667,7 +2032,14 @@ non-terminals in \nonterminal{italic}.
 \section{CHP Statements}
 
 \begin{grammar}
-<chp\_body> ::= [ <chp\_stmt\_seq> ]
+<chp\_body> ::= [ <chp\_decl\_section> ] [ `begin' <chp\_stmt\_seq> `end' ]
+\alt [ <chp\_stmt\_seq> ]
+
+<chp\_decl\_section> ::= \{ <var\_decl> | <proc\_decl> | <task\_decl>
+  | <ghost\_var\_chp> | <reveal\_method> \}
+
+<reveal\_method> ::= `reveal' `procedure' <ident> `=' `begin' <chp\_body> `end' `;'
+\alt `reveal' `task' <ident> `=' `begin' <chp\_body> `end' `;'
 
 <chp\_stmt\_seq> ::= <chp\_par> \{ `;' <chp\_par> \}
 
@@ -1686,6 +2058,7 @@ non-terminals in \nonterminal{italic}.
 \alt <selection>
 \alt <repetition>
 \alt `(' <chp\_stmt\_seq> `)'
+\alt `begin' [ <chp\_decl\_section> ] `begin' <chp\_stmt\_seq> `end' `end'
 \alt <elab\_loop>
 \alt <elab\_par\_loop>
 
@@ -1801,6 +2174,211 @@ fields packable), fixed-size arrays (element packable).
 Non-packable types: unbounded \keyword{nat}, unbounded \keyword{int},
 open arrays.  These may appear as procedure parameters and ghost
 variables but not as port types or register contents.
+
+%======================================================================
+\chapter{Examples}
+\label{ch:examples}
+%======================================================================
+
+This chapter provides complete examples illustrating the new
+language features introduced in the rework edition.
+
+\section{Block Structure in CHP}
+
+A pipeline stage with a local helper procedure declared in the
+block's declaration section:
+
+\begin{lstlisting}
+interface Stage(W : nat);
+  type T <: process (L : -bits[W]; R : +bits[W]);
+end Stage.
+
+module Stage;
+  reveal T = process
+    chp {
+      var x : bits[W];
+      procedure inc(v : -bits[W]) : bits[W] = begin
+        inc := v + 1
+      end;
+    begin
+      *[ L?x; R!inc(x) ]
+    end
+  end;
+begin
+end Stage.
+\end{lstlisting}
+
+Nested blocks allow temporaries with limited scope:
+
+\begin{lstlisting}
+chp {
+  var acc : nat[16] = 0;
+begin
+  *[ L?x;
+     begin
+       var tmp : nat[16];
+     begin
+       tmp := x * x;
+       acc := acc + tmp;
+       R!acc
+     end
+   ]
+end
+\end{lstlisting}
+
+\section{Process Type with Methods}
+
+A codec process type with both procedure and task methods:
+
+\begin{lstlisting}
+interface Codec;
+  type T <: process (In : -bits[8]; Out : +bits[8])
+    procedure bytewidth : nat;
+    task drain : ();
+    task run : ();
+  end;
+end Codec.
+
+module Codec;
+begin
+  reveal T = process
+    chp {
+      reveal procedure bytewidth = begin
+        bytewidth := 1
+      end;
+      reveal task drain = begin
+        var x : bits[8];
+        *[ #In -> In?x ]
+      end;
+      reveal task run = begin
+        var x : bits[8];
+        *[ In?x; Out!(x + 1) ]
+      end;
+    begin
+      run
+    end
+  end
+end Codec.
+\end{lstlisting}
+
+\section{Subtype with Override}
+
+A wide codec that overrides the \texttt{bytewidth} method and
+adds a \texttt{reset} task:
+
+\begin{lstlisting}
+interface WideCodec;
+  import Codec;
+  type T <: Codec.T process (Status : +bool)
+    override bytewidth;         (* kind inherited: procedure *)
+    task reset : ();             (* new method *)
+  end;
+end WideCodec.
+
+module WideCodec;
+begin
+  reveal T = process
+    chp {
+      reveal procedure bytewidth = begin
+        bytewidth := 4
+      end;
+      reveal task reset = begin
+        Status!true
+      end;
+    begin
+      reset;
+      run
+    end
+  end
+end WideCodec.
+\end{lstlisting}
+
+\section{Reveal for Multiple Supertypes}
+
+A read/write cell that is simultaneously a subtype of both
+\texttt{Readable.T} and \texttt{Writable.T}:
+
+\begin{lstlisting}
+interface Readable;
+  type T <: process (R : +bits[8]);
+end Readable.
+
+interface Writable;
+  type T <: process (W : -bits[8]);
+end Writable.
+
+interface RWCell;
+  import Readable;
+  import Writable;
+
+  type T <: process (ReadPort : +bits[8];
+                     WritePort : -bits[8]);
+  reveal T <: Readable.T (R => ReadPort);
+  reveal T <: Writable.T (W => WritePort);
+end RWCell.
+
+module RWCell;
+  reveal T = process
+    chp {
+      var data : bits[8] = 0;
+    begin
+      *[ [ #WritePort -> WritePort?data
+         : #ReadPort  -> ReadPort!data
+         ]
+       ]
+    end
+  end;
+begin
+end RWCell.
+\end{lstlisting}
+
+\section{Selection Semantics: Procedure vs.\ Task}
+
+In a procedure, no true guard aborts (Dijkstra):
+
+\begin{lstlisting}
+procedure decode(op : -bits[2]) : bits[4] = begin
+  [ op = 0 -> decode := 1
+  : op = 1 -> decode := 2
+  : op = 2 -> decode := 4
+  : op = 3 -> decode := 8
+  ]
+  (* all cases covered; but if a guard were missing,
+     the procedure would abort, not wait *)
+end;
+\end{lstlisting}
+
+In a task or CHP block, no true guard waits (CSP):
+
+\begin{lstlisting}
+task arbiter : () = begin
+  *[ [ #A -> A?x; Out!x        (* wait until A or B ready *)
+     : #B -> B?y; Out!y
+     ]
+   ]
+end;
+\end{lstlisting}
+
+\section{Capability Contrast: Procedure vs.\ Task}
+
+A procedure can probe but not send or receive:
+
+\begin{lstlisting}
+procedure input_ready : bool = begin
+  input_ready := #In            (* probe is allowed *)
+end;
+\end{lstlisting}
+
+A task can do full CHP:
+
+\begin{lstlisting}
+task forward_one : () = begin
+  var x : bits[8];
+  In?x;                         (* receive: allowed in task *)
+  Out!x                         (* send: allowed in task *)
+end;
+\end{lstlisting}
+
 
 %======================================================================
 \chapter*{References}
