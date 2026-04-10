@@ -98,6 +98,15 @@ typically set inclusion on value ranges: $\mathtt{nat}[0..255]
 For flat types (enumeration, bits), the order is discrete: $x
 \sqsubseteq y$ if and only if $x = y$.
 
+\emph{Remark.}  In practice, hardware types are almost always discrete
+posets (flat lattices).  On discrete posets every function is
+monotone, so the monotonicity requirement of a Galois connection is
+trivially satisfied.  The Galois connection formalism buys
+\emph{compositionality}---the ability to chain refinement steps---not
+the lattice-theoretic machinery used in abstract interpretation.
+All three examples in Section~\ref{sec:examples} are Galois
+insertions on discrete domains.
+
 %----------------------------------------------------------------------
 \subsection{Galois connection}
 %----------------------------------------------------------------------
@@ -183,6 +192,18 @@ trace $\alpha^*(t)$ is a valid trace of $P_A$:
 This is the standard trace-refinement condition from CSP, lifted
 through the abstraction map.
 
+\emph{Remark (lock-step assumption).}  The element-wise lifting
+$\alpha^*$ assumes a \emph{lock-step} correspondence: each concrete
+communication event maps one-to-one to an abstract communication
+event.  For \emph{stuttering refinement}---where a pipelined
+implementation splits one abstract step into multiple concrete
+steps---a richer trace correspondence is needed (e.g., a stuttering
+simulation relation that maps sequences of concrete steps to a
+single abstract step).  Phase~3 of the implementation plan will
+address this by connecting the abstraction framework to the existing
+Lean stuttering-refinement machinery in
+\texttt{PipelineDecomposition.lean}.
+
 %----------------------------------------------------------------------
 \subsection{Composition of refinement steps}
 %----------------------------------------------------------------------
@@ -262,17 +283,22 @@ This is a Galois insertion when restricted to $a \in \{0, \ldots,
 is lossy: $\alpha(\gamma(300)) = 44 \ne 300$.
 
 \paragraph{Proof obligation.}
-The concrete counter refines the abstract counter \emph{for the
-first 256 outputs}.  After that, the concrete counter wraps while
-the abstract counter continues.  The refinement holds only under
-the invariant:
+The concrete counter refines the abstract counter only while the
+abstract counter's value stays below~256.  The constraint is on
+the \emph{abstract specification}, not on the concrete
+implementation: the abstract counter must not exceed the range of
+the concrete representation, or $\gamma$ becomes lossy.
+
+The refinement holds under the assumption (placed on the abstraction
+declaration itself, not on either process body):
 \begin{equation}
-  \texttt{ghost invariant}\ n < 256
+  \texttt{assume bounded}:\ \forall a \in \mathbb{N},\;
+    \alpha(\gamma(a)) = a \;\implies\; a < 256
 \end{equation}
 
-If the designer can prove that the counter is reset before reaching
-256, the refinement holds for all traces.  Otherwise, the refinement
-is bounded.
+If the designer's environment guarantees that the counter is reset
+before reaching 256, the assumption is satisfied and the refinement
+holds for all traces.  Otherwise, the refinement is bounded.
 
 \paragraph{Syntax.}
 \begin{lstlisting}
@@ -280,6 +306,10 @@ abstraction CounterImpl.T -> CounterSpec.T by
   alpha(c : -bits[8]) : nat = begin alpha := c end;
   gamma(a : -nat) : bits[8] = begin gamma := a end;
   (* Truncation is automatic for bits[8] assignment *)
+
+  (* The assumption constrains the abstract side, not the concrete *)
+  assume bounded :
+    forall(a : nat, alpha(gamma(a)) = a -> a < 256);
 
   guarantee alpha_gamma :
     forall(a : nat[0..255], alpha(gamma(a)) = a);
@@ -290,22 +320,22 @@ end;
 \subsection{Example B: MiniMIPS register file}
 %----------------------------------------------------------------------
 
-\paragraph{Abstract level.}  The register file carries mathematical
-integers:
+\paragraph{Abstract level.}  The register file carries unbounded
+unsigned naturals:
 \begin{lstlisting}
 interface RegFileSpec;
   type T <: process (
     Idx  : -nat[0..31];
-    Data : +int
+    Data : +nat
   );
 end RegFileSpec.
 
 module RegFileSpec;
   reveal T = process
     chp {
-      var regs : array [0..31] of int;
+      var regs : array [0..31] of nat;
       var i : nat[0..31];
-      var v : int;
+      var v : nat;
       *[ Idx?i; v := regs[i]; Data!v ]
     }
   end;
@@ -336,19 +366,19 @@ end RegFileImpl.
 \paragraph{Abstraction map.}
 \begin{align}
   \alpha(c) &= c
-    \quad\text{(unsigned interpretation of $\mathtt{bits}[32]$)} \\
+    \quad\text{(identity: $\mathtt{bits}[32]$ value as unsigned natural)} \\
   \gamma(a) &= a \bmod 2^{32}
 \end{align}
 
-Equivalently, $\alpha$ is the injection $\{0, \ldots, 2^{32}{-}1\}
-\hookrightarrow \mathbb{Z}$, and $\gamma$ is reduction modulo
-$2^{32}$.
+Both $\alpha$ and $\gamma$ treat values as unsigned.  The injection
+$\alpha$ embeds $\{0, \ldots, 2^{32}{-}1\}$ into $\mathbb{N}$; the
+concretization $\gamma$ reduces modulo~$2^{32}$.
 
 \paragraph{Ghost state.}
 At the abstract level, a ghost variable tracks the ``true''
 mathematical value that the hardware truncates:
 \begin{lstlisting}
-ghost var true_regs : array [0..31] of int;
+ghost var true_regs : array [0..31] of nat;
 ghost invariant forall(i : nat[0..31],
   regs[i] = gamma(true_regs[i]));
 \end{lstlisting}
@@ -375,8 +405,8 @@ $\gamma$.
 \paragraph{Syntax.}
 \begin{lstlisting}
 abstraction RegFileImpl.T -> RegFileSpec.T by
-  alpha(c : -bits[32]) : int = begin alpha := c end;
-  gamma(a : -int) : bits[32] = begin gamma := a end;
+  alpha(c : -bits[32]) : nat = begin alpha := c end;
+  gamma(a : -nat) : bits[32] = begin gamma := a end;
 
   guarantee insertion :
     forall(a : nat[0..2**32 - 1], alpha(gamma(a)) = a);
@@ -619,15 +649,12 @@ following Lean definitions and proof obligations:
 \subsection{Proof obligations}
 %----------------------------------------------------------------------
 
-\begin{obligation}[Monotonicity]
-$\alpha$ and $\gamma$ are monotone with respect to the domain
-orderings:
-\begin{align}
-  c_1 \sqsubseteq_C c_2 &\implies \alpha(c_1) \sqsubseteq_A \alpha(c_2) \\
-  a_1 \sqsubseteq_A a_2 &\implies \gamma(a_1) \sqsubseteq_C \gamma(a_2)
-\end{align}
-For discrete orderings (bits, enum), this is trivially true.
-\end{obligation}
+\emph{Note.}  A monotonicity obligation ($c_1 \sqsubseteq c_2
+\implies \alpha(c_1) \sqsubseteq \alpha(c_2)$, and likewise for
+$\gamma$) is part of the Galois connection definition, but as
+noted in Section~\ref{sec:formal}, hardware types are discrete
+posets on which every function is monotone.  We therefore omit
+monotonicity from the catalog---it is satisfied automatically.
 
 \begin{obligation}[Adjunction / insertion]
 The user-specified \texttt{guarantee} clauses.  Typically:
@@ -668,6 +695,43 @@ or by name), the values communicated satisfy:
 This ensures that the data flowing through channels is related by
 the abstraction map.
 \end{obligation}
+
+%----------------------------------------------------------------------
+\subsection{Additional notes}
+%----------------------------------------------------------------------
+
+\paragraph{Forward simulation suffices for deterministic specs.}
+The step simulation obligation (Obligation~3) is a \emph{forward}
+simulation: every concrete step is matched by an abstract step.
+For deterministic abstract specifications---the common case in
+hardware, where the spec has a unique successor state for each
+input---forward simulation alone implies trace inclusion.  For
+nondeterministic specs (e.g., a specification that permits either
+of two outputs), backward simulation or a combined forward-backward
+argument may be needed.  The current framework handles the
+deterministic case; nondeterministic specs are deferred.
+
+\paragraph{Liveness and deadlock freedom.}
+The proof obligations above address \emph{safety}: no bad outputs.
+They do not address \emph{liveness}: that the concrete process makes
+progress.  A concrete implementation could deadlock while the
+abstract spec does not.  Deadlock freedom is a separate property
+from data refinement and is not addressed by the abstraction
+declaration.  It should be proved independently, e.g., through the
+CHP deadlock-freedom analysis already in the toolchain.
+
+\paragraph{Generic abstraction syntax.}
+The generic abstraction sketch (Section~\ref{sec:syntax}) uses
+\texttt{BitsCounter(W).T} as a type name.  This is syntactic sugar
+for an implicit generic instantiation.  The precise treatment
+requires specifying that \texttt{BitsCounter(W)} is equivalent to
+an explicit \texttt{interface-inst} binding:
+\begin{lstlisting}
+interface BitsCounter8 = BitsCounter(8);
+abstraction BitsCounter8.T -> NatCounter.T by ... end;
+\end{lstlisting}
+The generic form is convenient but can be desugared to the explicit
+form.  Precise semantics will be defined in Phase~3.
 
 %----------------------------------------------------------------------
 \subsection{Lean output format}
@@ -747,11 +811,13 @@ approach shares the same goal but differs in several ways.
   have the correct types at each level.
 
 \item \textbf{Compositionality.}
-  TLA+ refinement mappings do not compose automatically: if $A$
-  refines $B$ and $B$ refines $C$, TLA+ does not guarantee that
-  the composed mapping is a valid refinement of $A$ by~$C$.  In
-  CAST-3, Galois connections compose by construction (Section
-  \ref{sec:formal}), giving automatic multi-step chains.
+  TLA+ refinement mappings compose in theory---Abadi and
+  Lamport~\cite{abadi1991existence} proved composition under
+  machine-closed conditions---but TLA+ provides no syntactic support
+  for constructing or verifying composed mappings.  In CAST-3,
+  Galois connections compose by construction (Section
+  \ref{sec:formal}), giving automatic multi-step chains with no
+  additional proof burden.
 
 \item \textbf{Executable maps.}
   CAST-3's $\alpha$ and $\gamma$ are procedures: they can be
@@ -813,10 +879,10 @@ representation in CAST-3:
   that imports both interfaces, provides executable $\alpha$/$\gamma$
   maps, and states proof obligations as \texttt{guarantee} clauses.
 
-\item \textbf{Proof obligations} are well-defined: monotonicity,
+\item \textbf{Proof obligations} are well-defined:
   insertion/adjunction, initial-state compatibility, step simulation,
-  and channel correspondence.  The elaborator emits these as Lean
-  theorems.
+  and channel correspondence.  (Monotonicity is trivial for discrete
+  hardware types.)  The elaborator emits these as Lean theorems.
 
 \item \textbf{Comparison with TLA+} shows that our approach adds
   executable maps, composable Galois connections, and hardware-typed
@@ -826,5 +892,19 @@ representation in CAST-3:
 
 The next step is Phase~1: add the \texttt{abstraction} keyword to
 the parser grammar and emit the corresponding S-expression.
+
+%======================================================================
+% Bibliography
+%======================================================================
+
+\begin{thebibliography}{9}
+
+\bibitem{abadi1991existence}
+M.~Abadi and L.~Lamport,
+``The existence of refinement mappings,''
+\emph{Theoretical Computer Science}, vol.~82, no.~2,
+pp.~253--284, 1991.
+
+\end{thebibliography}
 
 \end{document}
