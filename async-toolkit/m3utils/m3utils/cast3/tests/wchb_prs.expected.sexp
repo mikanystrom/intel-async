@@ -10,7 +10,7 @@
       (chp
         (seq (var-decl-init "v" (bool-type) (bool-lit false)) (loop
           (seq (sel
-                (guard (not (ident "v"))
+                (guard (bit-not (ident "v"))
                   (seq (recv (ident "Li") (ident "v")) (send (ident "Lo") (bool-lit true))))
                 (guard (ident "v")
                   (seq (recv (ident "Ri") (ident "v")) (send (ident "Ro") (bool-lit true))))) (send (ident "Lo") (bool-lit false)) (send (ident "Ro") (bool-lit false)))))))))

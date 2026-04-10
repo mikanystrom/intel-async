@@ -8,7 +8,7 @@
     (reveal "T" (process
       (chp
         (loop
-          (seq (var-decl "a" (bool-type)) (var-decl "b" (bool-type)) (par (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b"))) (send (ident "Y") (and (ident "a") (ident "b")))))))))
+          (seq (var-decl "a" (bool-type)) (var-decl "b" (bool-type)) (par (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b"))) (send (ident "Y") (bit-and (ident "a") (ident "b")))))))))
   (module "AndGatePRS" (exports "AndGate")
     (reveal "T" (process
       (prs "A & B -> Y+\n~A | ~B -> Y-")))))
