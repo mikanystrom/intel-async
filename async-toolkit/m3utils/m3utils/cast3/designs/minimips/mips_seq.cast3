@@ -1,12 +1,11 @@
 (* mips_seq.cast3 — Sequential MIPS R3000 specification *)
 (* Ported from csp/mips/mips_seq.csp *)
 (*
- * Phase 2 restructuring per human review:
- *   - Uses word instead of bits[32] throughout
- *   - Named opcode/funct constants replace hex literals in dispatch
- *   - Process type declares ports: LoadAddr(+word), LoadData(-word),
- *     Result(+word) for channel-based I/O
- *   - Instruction semantics IDENTICAL to original
+ * Phase 3: channel-based I/O per Agent C review.
+ *   - Instruction fetch via LoadAddr/LoadData channels (no internal imem)
+ *   - Syscall output via Result channel
+ *   - Data memory remains internal (CPU-local, 64KB)
+ *   - The test harness (Loader process) feeds instructions through channels
  *
  * Reference model for the MiniMIPS decomposition verification.
  * A single sequential process: fetch, decode, execute, memory, writeback.
@@ -108,6 +107,11 @@ interface MipsSeq;
   const EXC_OVF     = 12;
   const EXC_VECTOR  = 16_80000080;
 
+  // Syscall numbers (SPIM convention)
+  const SYS_PRINT_INT = 1;
+  const SYS_EXIT      = 10;
+  const HALT_SENTINEL = 16_DEADBEEF;
+
   // Memory operation codes
   const MEM_NONE = 0;
   const MEM_LB   = 1;
@@ -198,7 +202,6 @@ module MipsSeq;
 
       var reg  : array [0..31] of bits[32];    // GPRs (reg[0] always 0)
       var mem  : array [0..65535] of bits[8];   // 64KB data memory
-      var imem : array [0..4095] of bits[32];   // instruction memory
       var pc   : bits[32];
       var hi   : bits[32];
       var lo   : bits[32];
@@ -255,8 +258,9 @@ module MipsSeq;
         in_delay_slot := branch_pending;
         #[ branch_pending = true -> branch_pending := false ];
 
-        // --- Fetch ---
-        instr     := imem[pc >> 2];
+        // --- Fetch (via channel) ---
+        LoadAddr!pc;
+        LoadData?instr;
         op        := (instr >> 26) & 16_3F;
         rs        := (instr >> 21) & 16_1F;
         rt        := (instr >> 16) & 16_1F;
@@ -552,6 +556,23 @@ module MipsSeq;
         // =============================================================
 
         [ exc_code # 0 ->
+
+          // --- Syscall dispatch via Result channel ---
+          // $v0 = reg[2]: syscall number
+          // $a0 = reg[4]: argument
+          #[ exc_code = EXC_SYSCALL ->
+             [ reg[2] = SYS_PRINT_INT ->
+               // print_int: send $a0 on Result
+               Result!reg[4]
+             [] reg[2] = SYS_EXIT ->
+               // exit: send halt sentinel, stop
+               Result!HALT_SENTINEL;
+               running := false
+             [] else -> skip
+             ]
+          ];
+
+          // --- Standard exception entry ---
           [ in_delay_slot = true -> cp0[CP0_EPC] := pc - 4
           [] else -> cp0[CP0_EPC] := pc
           ];
@@ -562,7 +583,8 @@ module MipsSeq;
                             | ((cp0[CP0_STATUS] << 2) & 16_3C);
           reg_write := 0; memop := MEM_NONE;
           #[ branch_pending = true -> branch_pending := false ];
-          pc := EXC_VECTOR
+          // Skip exception vector jump on exit
+          #[ running = true -> pc := EXC_VECTOR ]
 
         [] else ->
 
