@@ -250,15 +250,45 @@ decl: { val : TEXT; }
   forward_task { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   ext_task     { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   abstraction_full {
-    $$.val := "    (abstraction " & Q($1) & " " & Q($2) & "\n"
-            & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & "\n        " & $6 & ")\n"
-            & "      (gamma " & Q($7) & "\n        (formals " & $8 & ")\n        " & $9 & "\n        " & $10 & "))"
+    VAR contracts : TEXT;
+    contracts := $11;
+    IF Text.Empty(contracts) THEN
+      $$.val := "    (abstraction " & $1 & " " & $2 & "\n"
+              & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & "\n        " & $6 & ")\n"
+              & "      (gamma " & Q($7) & "\n        (formals " & $8 & ")\n        " & $9 & "\n        " & $10 & "))"
+    ELSE
+      $$.val := "    (abstraction " & $1 & " " & $2 & "\n"
+              & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & "\n        " & $6 & ")\n"
+              & "      (gamma " & Q($7) & "\n        (formals " & $8 & ")\n        " & $9 & "\n        " & $10 & ")\n"
+              & "      (contracts " & contracts & "))"
+    END
   }
   abstraction_forward {
-    $$.val := "    (abstraction-forward " & Q($1) & " " & Q($2) & "\n"
-            & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & ")\n"
-            & "      (gamma " & Q($6) & "\n        (formals " & $7 & ")\n        " & $8 & "))"
+    VAR contracts : TEXT;
+    contracts := $9;
+    IF Text.Empty(contracts) THEN
+      $$.val := "    (abstraction-forward " & $1 & " " & $2 & "\n"
+              & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & ")\n"
+              & "      (gamma " & Q($6) & "\n        (formals " & $7 & ")\n        " & $8 & "))"
+    ELSE
+      $$.val := "    (abstraction-forward " & $1 & " " & $2 & "\n"
+              & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & ")\n"
+              & "      (gamma " & Q($6) & "\n        (formals " & $7 & ")\n        " & $8 & ")\n"
+              & "      (contracts " & contracts & "))"
+    END
   }
+
+type_name: { val : TEXT; }
+  plain     { $$.val := Q($1) }
+  qualified { $$.val := "(qualified " & Q($1) & " " & Q($2) & ")" }
+
+abs_contract_list: { val : TEXT; }
+  empty { $$.val := "" }
+  cons  { $$.val := Seq($1, $2) }
+
+abs_contract: { val : TEXT; }
+  assume    { $$.val := "(assume " & Q($1) & " " & $2 & ")" }
+  guarantee { $$.val := "(guarantee " & Q($1) & " " & $2 & ")" }
 
 port_map_list: { val : TEXT; }
   single { $$.val := $1 }
@@ -400,6 +430,7 @@ port_list: { val : TEXT; }
 
 port_decl: { val : TEXT; }
   x  { $$.val := ExpandPorts($1, $2, $3) }
+  port_array { $$.val := "(port-array " & Q($1) & " " & $2 & " " & $3 & " " & $4 & ")" }
 
 method_decl_list: { val : TEXT; }
   empty { $$.val := "" }

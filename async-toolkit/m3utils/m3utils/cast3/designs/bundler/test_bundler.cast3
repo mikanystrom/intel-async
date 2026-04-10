@@ -1,0 +1,108 @@
+(* test_bundler.cast3 — End-to-end test: word -> chunks -> word *)
+(*
+ * Demonstrates Framing B from the channel refinement review.
+ *
+ * Topology:
+<<<<<<< Updated upstream
+ *   Source --[bits[32]]--> WordToChunks --[array of bits[2]]--> ChunksToWord --[bits[32]]--> Sink
+=======
+ *   Source --[bits[32]]--> WordToChunks --[16 x bits[2]]--> ChunksToWord --[bits[32]]--> Sink
+ *
+ * WordToChunks has port Out[0..15] : +bits[2]  (16 output ports)
+ * ChunksToWord has port In[0..15]  : -bits[2]  (16 input ports)
+ * The 16 chunk channels connect Out[i] to In[i].
+>>>>>>> Stashed changes
+ *
+ * The Source emits 0xDEADBEEF.  The chunk representation passes
+ * through the bundler pair (disassemble then reassemble).
+ * The Sink should receive 0xDEADBEEF — the round trip is identity.
+<<<<<<< Updated upstream
+ *
+ * This is the simplest possible bundler test: one word, one
+ * round trip.  A real design would have the chunked representation
+ * persist across a wire or bus protocol between the bundlers.
+=======
+>>>>>>> Stashed changes
+ *)
+
+interface BundlerTest;
+  import WordToChunks;
+  import ChunksToWord;
+
+  type Source <: process (Out : +bits[32]);
+  type Sink   <: process (In  : -bits[32]);
+
+  type Top <: process ();
+end BundlerTest.
+
+module BundlerTest;
+
+  reveal Source = process
+    chp {
+      // Emit test word
+      Out!16_DEADBEEF
+    }
+  end;
+
+  reveal Sink = process
+    chp {
+      var v : bits[32];
+      In?v;
+      print(v)
+    }
+  end;
+
+  reveal Top = process
+    subcells {
+<<<<<<< Updated upstream
+      // Internal channels
+      var word_in  : channel(bits[32]);
+      var chunked  : channel(array [0..15] of bits[2]);
+      var word_out : channel(bits[32]);
+
+      // Process instances
+      var src  : new Source(word_in);
+      var w2c  : new WordToChunks.T(word_in, chunked);
+      var c2w  : new ChunksToWord.T(chunked, word_out);
+=======
+      // Word-level channels
+      var word_in  : channel(bits[32]);
+      var word_out : channel(bits[32]);
+
+      // 16 chunk channels (each carries bits[2])
+      // NOTE: channel arrays are not yet supported; using
+      // individual channel declarations as a workaround.
+      // A future extension would allow:
+      //   var chunk[0..15] : channel(bits[2]);
+      var c0  : channel(bits[2]);
+      var c1  : channel(bits[2]);
+      var c2  : channel(bits[2]);
+      var c3  : channel(bits[2]);
+      var c4  : channel(bits[2]);
+      var c5  : channel(bits[2]);
+      var c6  : channel(bits[2]);
+      var c7  : channel(bits[2]);
+      var c8  : channel(bits[2]);
+      var c9  : channel(bits[2]);
+      var c10 : channel(bits[2]);
+      var c11 : channel(bits[2]);
+      var c12 : channel(bits[2]);
+      var c13 : channel(bits[2]);
+      var c14 : channel(bits[2]);
+      var c15 : channel(bits[2]);
+
+      // Process instances
+      var src  : new Source(word_in);
+      var w2c  : new WordToChunks.T(word_in,
+                   c0, c1, c2, c3, c4, c5, c6, c7,
+                   c8, c9, c10, c11, c12, c13, c14, c15);
+      var c2w  : new ChunksToWord.T(
+                   c0, c1, c2, c3, c4, c5, c6, c7,
+                   c8, c9, c10, c11, c12, c13, c14, c15,
+                   word_out);
+>>>>>>> Stashed changes
+      var sink : new Sink(word_out);
+    }
+  end;
+begin
+end BundlerTest.
