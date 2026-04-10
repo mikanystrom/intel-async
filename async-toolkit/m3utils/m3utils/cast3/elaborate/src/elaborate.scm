@@ -353,46 +353,95 @@
            (if (and (number? a) (number? b)) (remainder a b)
                `(mod ,a ,b))))
 
-        ((exp)
+        ;; Exponentiation (** / pow)
+        ((exp pow)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (expt a b)
-               `(exp ,a ,b))))
+               `(,tag ,a ,b))))
 
+        ;; Unary minus
         ((neg)
          (let ((a (eval-const (cadr expr) env)))
            (if (number? a) (- a) `(neg ,a))))
 
+        ;; Unary plus (identity)
+        ((pos)
+         (let ((a (eval-const (cadr expr) env)))
+           (if (number? a) a `(pos ,a))))
+
+        ;; Logical NOT (!): bool -> bool
         ((not)
          (let ((a (eval-const (cadr expr) env)))
            (if (boolean? a) (not a) `(not ,a))))
 
+        ;; Logical short-circuit AND (&&): bool x bool -> bool
         ((and)
+         (let ((a (eval-const (cadr expr) env)))
+           (cond
+            ((eq? a #f) #f)  ;; short-circuit
+            ((eq? a #t) (eval-const (caddr expr) env))
+            (else
+             (let ((b (eval-const (caddr expr) env)))
+               (if (and (boolean? a) (boolean? b))
+                   (and a b)
+                   `(and ,a ,b)))))))
+
+        ;; Logical short-circuit OR (||): bool x bool -> bool
+        ((or)
+         (let ((a (eval-const (cadr expr) env)))
+           (cond
+            ((eq? a #t) #t)  ;; short-circuit
+            ((eq? a #f) (eval-const (caddr expr) env))
+            (else
+             (let ((b (eval-const (caddr expr) env)))
+               (if (and (boolean? a) (boolean? b))
+                   (or a b)
+                   `(or ,a ,b)))))))
+
+        ;; Bitwise AND (&)
+        ((bit-and)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
                (bitwise-and a b)
-               `(and ,a ,b))))
+               `(bit-and ,a ,b))))
 
-        ((or)
+        ;; Bitwise OR (|)
+        ((bit-or)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
                (bitwise-ior a b)
-               `(or ,a ,b))))
+               `(bit-or ,a ,b))))
 
-        ((xor)
+        ;; Bitwise XOR (^)
+        ((bit-xor xor)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
                (bitwise-xor a b)
-               `(xor ,a ,b))))
+               `(,tag ,a ,b))))
+
+        ;; Bitwise NOT (~)
+        ((bit-not)
+         (let ((a (eval-const (cadr expr) env)))
+           (if (number? a)
+               (- -1 a)  ;; ~a = -1 - a
+               `(bit-not ,a))))
 
         ((eq)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (= a b)
                `(eq ,a ,b))))
+
+        ;; Not equal (!=, #)
+        ((ne)
+         (let ((a (eval-const (cadr expr) env))
+               (b (eval-const (caddr expr) env)))
+           (if (and (number? a) (number? b)) (not (= a b))
+               `(ne ,a ,b))))
 
         ((lt)
          (let ((a (eval-const (cadr expr) env))
@@ -418,19 +467,30 @@
            (if (and (number? a) (number? b)) (>= a b)
                `(ge ,a ,b))))
 
-        ((lshift)
+        ;; Left shift (<< / shl)
+        ((lshift shl)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
                (arithmetic-shift a b)
-               `(lshift ,a ,b))))
+               `(,tag ,a ,b))))
 
-        ((rshift)
+        ;; Right shift (>> / shr)
+        ((rshift shr)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
                (arithmetic-shift a (- b))
-               `(rshift ,a ,b))))
+               `(,tag ,a ,b))))
+
+        ;; Postfix increment: returns old value, mutates designator
+        ;; Not foldable at elaboration time (mutates state).
+        ((post-inc)
+         `(post-inc ,(eval-const (cadr expr) env)))
+
+        ;; Postfix decrement: returns old value, mutates designator
+        ((post-dec)
+         `(post-dec ,(eval-const (cadr expr) env)))
 
         ;; bitsize / bytesize on a type expression
         ((bitsize)
@@ -783,8 +843,10 @@
                expr)))
 
         ;; Binary ops — recurse on children, try constant folding
-        ((add sub mul div mod exp eq ne lt gt le ge
-          and or xor lshift rshift)
+        ;; FCSP operators: arithmetic, comparison, bitwise, shift, logical
+        ((add sub mul div mod exp pow eq ne lt gt le ge
+          and or xor bit-and bit-or bit-xor
+          lshift rshift shl shr)
          (let ((a (resolve-expr (cadr expr) env))
                (b (resolve-expr (caddr expr) env)))
            ;; Try to fold if both are int-lit
@@ -798,7 +860,8 @@
                  `(,tag ,a ,b)))))
 
         ;; Unary ops — recurse, try fold
-        ((neg not pos)
+        ;; neg (-), pos (+), not (logical !), bit-not (bitwise ~)
+        ((neg not pos bit-not)
          (let ((a (resolve-expr (cadr expr) env)))
            (let ((av (if (and (pair? a) (eq? (car a) 'int-lit)) (cadr a) #f)))
              (if av
@@ -807,6 +870,11 @@
                          ((boolean? result) `(bool-lit ,result))
                          (else `(,tag ,a))))
                  `(,tag ,a)))))
+
+        ;; Postfix increment/decrement: lvalue must be designator
+        ;; Returns old value, mutates the designator at runtime
+        ((post-inc post-dec)
+         `(,tag ,(resolve-expr (cadr expr) env)))
 
         ;; Access ops
         ((field-access)
