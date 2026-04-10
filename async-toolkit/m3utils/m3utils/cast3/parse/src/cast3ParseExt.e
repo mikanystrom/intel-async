@@ -237,9 +237,9 @@ decl: { val : TEXT; }
   reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
   reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
   reveal_portmap { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & "\n      (port-map " & $3 & "))" }
-  assume      { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
-  guarantee   { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
-  invariant   { $$.val := "    (invariant " & Q($1) & " " & $2 & ")" }
+  assume_expr     { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
+  guarantee_expr  { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
+  invariant_expr  { $$.val := "    (invariant " & Q($1) & " " & $2 & ")" }
   ghost_var   { $$.val := "    (ghost-var " & Q($1) & " " & $2 & ")" }
   ext_proc     { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   proc_decl    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
@@ -386,12 +386,16 @@ ident_list: { val : TEXT; }
   single { $$.val := Q($1) }
   cons   { $$.val := $1 & "\001" & Q($2) }
 
-direction: { val : TEXT; }
-  input  { $$.val := "-" }
-  output { $$.val := "+" }
-  inout    { $$.val := "+-" }
-  var_mode { $$.val := "+-" }
-  none     { $$.val := "" }
+port_direction: { val : TEXT; }
+  port_input   { $$.val := "-" }
+  port_output  { $$.val := "+" }
+  port_none    { $$.val := "" }
+
+formal_direction: { val : TEXT; }
+  formal_input   { $$.val := "-" }
+  formal_output  { $$.val := "+" }
+  formal_var     { $$.val := "+-" }
+  formal_none    { $$.val := "" }
 
 field_list: { val : TEXT; }
   single { $$.val := $1 }

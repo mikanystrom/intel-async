@@ -3,10 +3,10 @@
     (type-opaque "T" (process-type
         (port "A" - (nat-sugar-type (int-lit 8))) (port "B" - (nat-sugar-type (int-lit 8)))
         (port "S" + (nat-sugar-type (int-lit 8)))))
-    (assume "A_valid" "values on A are in [0..200]")
-    (assume "B_valid" "values on B are in [0..55]")
-    (guarantee "no_overflow" "values on S are in [0..255]")
-    (guarantee "correct" "S = min(A + B, 255)"))
+    (assume "A_valid" (string-lit "values on A are in [0..200]"))
+    (assume "B_valid" (string-lit "values on B are in [0..55]"))
+    (guarantee "no_overflow" (string-lit "values on S are in [0..255]"))
+    (guarantee "correct" (string-lit "S = min(A + B, 255)")))
   (module "SaturatingAdder" (exports "SaturatingAdder")
     (reveal "T" (process
       (chp

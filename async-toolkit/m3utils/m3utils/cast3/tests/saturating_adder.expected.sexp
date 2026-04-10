@@ -4,8 +4,8 @@
         (port "A" - (nat-sugar-type (int-lit 8)))
         (port "B" - (nat-sugar-type (int-lit 8)))
         (port "S" + (nat-sugar-type (int-lit 8)))))
-    (assume "inputs_bounded" "A + B never exceeds 510")
-    (guarantee "output_valid" "S = min(A + B, 255)"))
+    (assume "inputs_bounded" (string-lit "A + B never exceeds 510"))
+    (guarantee "output_valid" (string-lit "S = min(A + B, 255)")))
   (module "SatAdd" (exports "SatAdd")
     (reveal "T" (process
       (chp

@@ -5,7 +5,7 @@
         (port "S" + (nat-sugar-type (int-lit 32))))))
   (interface "AdderSpec"
     (ghost-var "total" (nat-unbounded))
-    (invariant "total_correct" "total tracks the running sum of A inputs"))
+    (invariant "total_correct" (string-lit "total tracks the running sum of A inputs")))
   (module "Adder" (exports "Adder" "AdderSpec")
     (reveal "T" (process
       (chp

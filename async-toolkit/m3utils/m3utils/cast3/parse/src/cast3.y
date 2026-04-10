@@ -60,9 +60,9 @@ decl:
   reveal_type              T_REVEAL T_IDENT '=' type_expr ';'
   reveal_partial           T_REVEAL T_IDENT T_SUBTYPE type_expr ';'
   reveal_portmap           T_REVEAL T_IDENT T_SUBTYPE type_expr '(' port_map_list ')' ';'
-  assume                   T_ASSUME T_IDENT ':' T_STRING_LIT ';'
-  guarantee                T_GUARANTEE T_IDENT ':' T_STRING_LIT ';'
-  invariant                T_INVARIANT T_IDENT ':' T_STRING_LIT ';'
+  assume_expr              T_ASSUME T_IDENT ':' expr ';'
+  guarantee_expr           T_GUARANTEE T_IDENT ':' expr ';'
+  invariant_expr           T_INVARIANT T_IDENT ':' expr ';'
   ghost_var                T_GHOST T_VAR T_IDENT ':' type_expr ';'
   ext_proc                 T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
   proc_decl                T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
@@ -95,7 +95,7 @@ formal_list:
   cons                     formal_list ';' formal
 
 formal:
-  x                        ident_list ':' direction type_expr
+  x                        ident_list ':' formal_direction type_expr
 
 process_block_list:
   empty
@@ -203,18 +203,22 @@ port_list:
   cons                     port_list ';' port_decl
 
 port_decl:
-  x                        ident_list ':' direction type_expr
+  x                        ident_list ':' port_direction type_expr
 
 ident_list:
   single                   T_IDENT
   cons                     ident_list ',' T_IDENT
 
-direction:
-  input                    '-'
-  output                   '+'
-  inout                    '+' '-'
-  var_mode                 '-' '+'
-  none
+port_direction:
+  port_input               '-'
+  port_output              '+'
+  port_none
+
+formal_direction:
+  formal_input             '-'
+  formal_output            '+'
+  formal_var               '+' '-'
+  formal_none
 
 field_list:
   single                   field_decl
