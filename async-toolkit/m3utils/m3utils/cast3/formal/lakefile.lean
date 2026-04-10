@@ -76,4 +76,6 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.CounterRefinement,
              `Cast3.Proofs.BrentKungSpec,
              `Cast3.Proofs.Compositional,
-             `Cast3.Proofs.PipelineDecomposition]
+             `Cast3.Proofs.PipelineDecomposition,
+             `Cast3.Proofs.GaloisConnection,
+             `Cast3.Proofs.Test.AbstractionDemo]
