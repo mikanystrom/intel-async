@@ -157,17 +157,48 @@
 ;; 3b. Procedure table (for forward declarations)
 ;; ====================================================================
 
-;; Procedure table: alist of (name . (params body))
+;; Procedure table: alist of (name . (params body kind))
+;; kind is 'proc | 'task; default 'proc.
 ;; Allows forward references — procedures looked up at call time.
+;; - proc: no-true-guard selection inside body = abort
+;; - task: no-true-guard selection inside body = wait (block)
 (define *proc-table* '())
 
 (define (proc-table-add! name params body)
-  (set! *proc-table* (cons (list name params body) *proc-table*)))
+  (set! *proc-table* (cons (list name params body 'proc) *proc-table*)))
+
+(define (proc-table-add!/kind name params body kind)
+  (set! *proc-table* (cons (list name params body kind) *proc-table*)))
 
 (define (proc-table-lookup name)
   (let ((entry (assoc name *proc-table*)))
     (if entry (cdr entry)
         (error (string-append "Undefined procedure: " name)))))
+
+(define (proc-table-lookup-kind name)
+  (let ((entry (assoc name *proc-table*)))
+    (if (and entry (>= (length entry) 4))
+        (list-ref entry 3)
+        'proc)))  ; default to proc
+
+;; Current calling-context flag: 'proc means no-true-guard = abort,
+;; 'task or 'chp means no-true-guard = wait/block.
+(define *call-context* 'chp)
+
+;; assq-from: find first sublist in stmt whose car matches sym, return it.
+;; Used to extract (decls ...), (body ...), (formals ...) from compound forms.
+(define (assq-from stmt sym)
+  (let loop ((items (cdr stmt)))
+    (cond
+      ((null? items) '())
+      ((and (pair? (car items)) (eq? (caar items) sym)) (car items))
+      (else (loop (cdr items))))))
+
+;; last-elem: return the last element of a list (used to get body out
+;; of a multi-element form like (chp-proc-def name formals ret body))
+(define (last-elem lst)
+  (if (or (null? lst) (null? (cdr lst))) (car lst)
+      (last-elem (cdr lst))))
 
 ;; ====================================================================
 ;; 4. Type checking / assignment rules
@@ -528,6 +559,94 @@
     ((eq? (car stmt) 'seq)
      (interp-seq (cdr stmt) env channels trace))
 
+    ;; M3-style block: (block (decls D1 D2 ...) (body S1 S2 ...))
+    ;; New scope: process declarations (var, proc, task), execute body,
+    ;; pop scope.  Procedures and tasks declared inside the block are
+    ;; visible to subsequent body statements via *proc-table*.
+    ((eq? (car stmt) 'block)
+     (let* ((marker (env-scope-marker env))
+            ;; Save procedure table so block-local procs are popped too
+            (saved-procs *proc-table*))
+       (let process-decls
+         ((decls (cdr (assq-from stmt 'decls)))
+          (e env))
+         (if (null? decls)
+             ;; Decls processed; execute body
+             (let* ((body-stmts (cdr (assq-from stmt 'body)))
+                    (result (interp-seq body-stmts e channels trace)))
+               (set! *proc-table* saved-procs)  ; pop block-local procs
+               (cond
+                 ((eq? (car result) 'done)
+                  (list 'done (env-pop-to-marker (cadr result) marker)
+                        (caddr result)))
+                 (else result)))
+             ;; Process one declaration
+             (let ((d (car decls)))
+               (cond
+                 ((and (pair? d) (eq? (car d) 'var-decl))
+                  (let* ((name (cadr d))
+                         (ty (caddr d)))
+                    (process-decls (cdr decls)
+                                    (env-set e name (type-default ty)))))
+                 ((and (pair? d) (eq? (car d) 'var-decl-init))
+                  (let* ((name (cadr d))
+                         (ty (caddr d))
+                         (val (eval-expr (cadddr d) e channels)))
+                    (process-decls (cdr decls)
+                                    (env-set e name (type-check-assign ty val)))))
+                 ((and (pair? d) (or (eq? (car d) 'chp-proc-def)
+                                     (eq? (car d) 'chp-task-def)
+                                     (eq? (car d) 'proc-def)
+                                     (eq? (car d) 'task-def)))
+                  ;; Register in proc table; format:
+                  ;; (chp-proc-def "name" (formals ...) ret-type body)
+                  (let* ((pname (cadr d))
+                         (formals (cdr (assq-from d 'formals)))
+                         (body (last-elem d))
+                         (kind (if (or (eq? (car d) 'chp-task-def)
+                                       (eq? (car d) 'task-def))
+                                   'task 'proc)))
+                    (proc-table-add!/kind pname formals body kind))
+                  (process-decls (cdr decls) e))
+                 (else
+                  ;; Skip unknown decl forms (or treat as stmts)
+                  (process-decls (cdr decls) e))))))))
+
+    ;; CHP block (legacy): (chp-block stmt)
+    ;; Wraps a statement; passes through to interp-stmt.
+    ((eq? (car stmt) 'chp-block)
+     (interp-stmt (cadr stmt) env channels trace))
+
+    ;; Reveal of process method bodies: (reveal-proc-method "name" body)
+    ;;                                  (reveal-task-method "name" body)
+    ;; These appear inside a process body to provide method implementations
+    ;; for the methods declared in the process type.  We register them in
+    ;; the procedure table so calls within the process body resolve.
+    ((eq? (car stmt) 'reveal-proc-method)
+     (let ((mname (cadr stmt))
+           (body (caddr stmt)))
+       (proc-table-add!/kind mname '() body 'proc))
+     (list 'done env trace))
+
+    ((eq? (car stmt) 'reveal-task-method)
+     (let ((mname (cadr stmt))
+           (body (caddr stmt)))
+       (proc-table-add!/kind mname '() body 'task))
+     (list 'done env trace))
+
+    ;; Inline proc/task definition appearing inside a chp body:
+    ;; (chp-proc-def "name" (formals ...) ret-type body)
+    ;; (chp-task-def "name" (formals ...) ret-type body)
+    ;; Same as the block form but standalone — register in proc table.
+    ((or (eq? (car stmt) 'chp-proc-def)
+         (eq? (car stmt) 'chp-task-def))
+     (let* ((pname (cadr stmt))
+            (formals (cdr (assq-from stmt 'formals)))
+            (body (last-elem stmt))
+            (kind (if (eq? (car stmt) 'chp-task-def) 'task 'proc)))
+       (proc-table-add!/kind pname formals body kind)
+       (list 'done env trace)))
+
     ;; Variable declaration: (var-decl name type)
     ((eq? (car stmt) 'var-decl)
      (let* ((name (cadr stmt))
@@ -591,21 +710,34 @@
 
     ;; Nondeterministic selection: (sel guard1 guard2 ...)
     ;; Separator : — if multiple guards true, pick first.
+    ;; Behavior on no-true-guard depends on calling context:
+    ;;   procedure: ABORT
+    ;;   task / chp: skip (treat as done) — caller may loop and retry
     ((eq? (car stmt) 'sel)
      (let ((result (interp-sel-nd (cdr stmt) env channels trace)))
-       (if (or (eq? (car result) 'sel-done) (eq? (car result) 'sel-none))
-           (cons 'done (cdr result))
-           result)))
+       (cond
+         ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
+         ((eq? (car result) 'sel-none)
+          (if (eq? *call-context* 'proc)
+              (list 'error
+                    "no guard true in selection (procedure context = abort)")
+              (cons 'done (cdr result))))
+         (else result))))
 
     ;; Deterministic selection: (det-sel guard1 guard2 ...)
     ;; Separator [] — guards must be mutually exclusive.
     ;; If >1 true: IMMEDIATE ERROR (programming bug).
-    ;; If 0 true: block (wait for a guard to become true).
+    ;; If 0 true: same procedure-vs-task rule as nondet sel.
     ((eq? (car stmt) 'det-sel)
      (let ((result (interp-sel-det (cdr stmt) env channels trace)))
-       (if (or (eq? (car result) 'sel-done) (eq? (car result) 'sel-none))
-           (cons 'done (cdr result))
-           result)))
+       (cond
+         ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
+         ((eq? (car result) 'sel-none)
+          (if (eq? *call-context* 'proc)
+              (list 'error
+                    "no guard true in deterministic selection (procedure = abort)")
+              (cons 'done (cdr result))))
+         (else result))))
 
     ;; Loop: (loop body) — equivalent to *[true -> body]
     ;; body may be a sel (guarded loop) or any other statement
@@ -616,23 +748,34 @@
     ;; Procedure/task call as statement: (call "name" arg1 arg2 ...)
     ;; Execute the procedure body as statements (for side effects).
     ;; +/+- params are pass-by-reference (write-through to caller).
+    ;;
+    ;; Procedure (kind = 'proc): real call. Sets *call-context* to 'proc
+    ;; for the body, so any selection with no true guard aborts.
+    ;; Task (kind = 'task): inlined. Sets *call-context* to 'task,
+    ;; so selection with no true guard waits/blocks.
     ((eq? (car stmt) 'call)
      (let* ((proc-name (cadr stmt))
             (raw-args (cddr stmt))
-            (proc-info (proc-table-lookup proc-name)))
+            (proc-info (proc-table-lookup proc-name))
+            (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
            (let* ((params (car proc-info))
                   (body (cadr proc-info))
-                  (call-env (env-empty)))
+                  (call-env (env-empty))
+                  (saved-context *call-context*))
              ;; Bind parameters according to mode
              (let bind-loop ((ps params) (ra raw-args) (ce call-env))
                (if (null? ps)
-                   ;; Execute body as a statement in call-env
-                   (let ((result (interp-stmt body ce channels trace)))
-                     (if (eq? (car result) 'done)
-                         ;; Return caller's env (ref-cells already wrote through)
-                         (list 'done env (caddr result))
-                         result))
+                   ;; Execute body as a statement in call-env, with the
+                   ;; calling context set to proc/task
+                   (begin
+                     (set! *call-context* proc-kind)
+                     (let ((result (interp-stmt body ce channels trace)))
+                       (set! *call-context* saved-context)
+                       (if (eq? (car result) 'done)
+                           ;; Return caller's env (ref-cells already wrote through)
+                           (list 'done env (caddr result))
+                           result)))
                    (let* ((p (car ps))
                           (pname (if (and (pair? p) (> (length p) 1))
                                      (cadr p) (if (pair? p) (car p) p)))

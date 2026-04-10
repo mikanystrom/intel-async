@@ -8,11 +8,11 @@ module InterpRecord;
   reveal T = process
     chp {
       var p : point;
-      p::x := 11;
-      p::y := 22;
-      print(p::x);
-      print(p::y);
-      R!p::y
+      p.x := 11;
+      p.y := 22;
+      print(p.x);
+      print(p.y);
+      R!p.y
     }
   end;
 begin
