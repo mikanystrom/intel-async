@@ -695,7 +695,7 @@
 
     (else
      (error (string-append "Unknown expression node: "
-                           (symbol->string (car expr))))))))
+                           (symbol->string (car expr)))))))
 
 ;; ====================================================================
 ;; 6. Statement interpreter (returns updated env or 'blocked)

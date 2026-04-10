@@ -1,0 +1,34 @@
+(* Interpreter test: enum types with first/last/succ/pred/ord/val *)
+(* Enum {idle, running, done} has ordinals 0, 1, 2. *)
+interface InterpEnum;
+  type State = {idle, running, done};
+  type T <: process (R : +nat[8]);
+end InterpEnum.
+
+module InterpEnum;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      (* first(State) = 0 *)
+      x := first(State);
+      print(x);
+      (* last(State) = 2 *)
+      x := last(State);
+      print(x);
+      (* succ(first(State)) = succ(0) = 1 *)
+      x := succ(first(State));
+      print(x);
+      (* pred(last(State)) = pred(2) = 1 *)
+      x := pred(last(State));
+      print(x);
+      (* ord(succ(first(State))) = ord(1) = 1 *)
+      x := ord(succ(first(State)));
+      print(x);
+      (* val(2, State) = 2 *)
+      x := val(2, State);
+      print(x);
+      R!x
+    }
+  end;
+begin
+end InterpEnum.

@@ -1,0 +1,21 @@
+(* Interpreter test: bitsize and bytesize builtins *)
+(* bitsize(bits[32]) = 32, bitsize(nat[8]) = 8, bytesize(bits[32]) = 4 *)
+interface InterpBitsize;
+  type T <: process (R : +nat[8]);
+end InterpBitsize.
+
+module InterpBitsize;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      x := bitsize(bits[32]);
+      print(x);
+      x := bitsize(nat[8]);
+      print(x);
+      x := bytesize(bits[32]);
+      print(x);
+      R!x
+    }
+  end;
+begin
+end InterpBitsize.

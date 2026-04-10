@@ -1,0 +1,22 @@
+(* Interpreter test: mixed operators in a single expression *)
+interface InterpMixedOps;
+  type T <: process (R : +nat[16]);
+end InterpMixedOps.
+
+module InterpMixedOps;
+  reveal T = process
+    chp {
+      var a, b, c : nat[16];
+      a := 100; b := 37; c := 8;
+      var result : nat[16];
+      result := (a + b) * c - (b % c);
+      print(result);
+      result := a ** 2 + b ** 2;
+      print(result);
+      result := (a + b) ** 2;
+      print(result);
+      R!result
+    }
+  end;
+begin
+end InterpMixedOps.
