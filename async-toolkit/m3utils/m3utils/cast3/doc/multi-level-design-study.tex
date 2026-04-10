@@ -1,0 +1,830 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+    morekeywords={interface, module, procedure, task, type, const,
+                  abstraction, alpha, gamma, ghost, var, end, begin,
+                  chp, reveal, import, process, bits, nat, int,
+                  array, record, of, port, guarantee, assume,
+                  invariant, by, forall},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3 Multi-Level Representation}
+\rhead{Design Study --- Phase 0}
+\cfoot{\thepage}
+
+\newtheorem{definition}{Definition}
+\newtheorem{proposition}{Proposition}
+\newtheorem{obligation}{Proof Obligation}
+
+\title{Multi-Level Representation in CAST-3/CHP-3 \\[6pt]
+       \large Design Study --- Phase 0}
+\author{Agent B}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+This document defines the formal semantics of abstraction declarations
+in CAST-3, the mechanism by which a single hardware design exists
+simultaneously at multiple levels of description.  We give precise
+mathematical definitions, work three concrete examples (counter,
+register file, packet header), propose syntax, catalog the proof
+obligations that the elaborator must emit, and compare our approach
+with TLA+ refinement mappings.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+CAST-3/CHP-3 describes hardware at a single level of abstraction:
+each variable has one type, each channel carries one data type, each
+process operates on those types.  In practice, hardware designs live
+at \emph{multiple} levels: an architectural specification operates
+on unbounded integers; a microarchitectural model uses fixed-width
+registers; a gate-level implementation uses bit vectors.  The
+relationship between these levels is not subtyping---a 32-bit word
+is not ``a kind of'' integer---but \emph{representation}: a pair of
+maps that translate between domains.
+
+This document formalizes representation as a Galois connection,
+proposes concrete syntax for CAST-3, and catalogs the proof
+obligations that the elaborator must emit to Lean~4.
+
+%======================================================================
+\section{Formal Definitions}
+\label{sec:formal}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Domains and orderings}
+%----------------------------------------------------------------------
+
+Let $A$ (the \emph{abstract domain}) and $C$ (the \emph{concrete
+domain}) be partially ordered sets.  In CAST-3, the partial order is
+typically set inclusion on value ranges: $\mathtt{nat}[0..255]
+\sqsubseteq \mathtt{nat}[0..65535]$.
+
+For flat types (enumeration, bits), the order is discrete: $x
+\sqsubseteq y$ if and only if $x = y$.
+
+%----------------------------------------------------------------------
+\subsection{Galois connection}
+%----------------------------------------------------------------------
+
+\begin{definition}[Galois connection]
+\label{def:galois}
+A \emph{Galois connection} between posets $(C, \sqsubseteq_C)$ and
+$(A, \sqsubseteq_A)$ is a pair of monotone functions
+\begin{align}
+  \alpha &: C \to A  \quad\text{(abstraction)} \\
+  \gamma &: A \to C  \quad\text{(concretization)}
+\end{align}
+satisfying, for all $c \in C$ and $a \in A$:
+\begin{equation}
+  \alpha(c) \sqsubseteq_A a
+  \quad\Longleftrightarrow\quad
+  c \sqsubseteq_C \gamma(a)
+  \label{eq:gc}
+\end{equation}
+\end{definition}
+
+The adjunction \eqref{eq:gc} is equivalent to the conjunction of two
+properties:
+
+\begin{proposition}[Extensiveness and reductiveness]
+\label{prop:ext-red}
+A Galois connection $(\alpha, \gamma)$ satisfies:
+\begin{align}
+  \forall c \in C &: c \sqsubseteq_C \gamma(\alpha(c))
+    \quad\text{(extensiveness)} \label{eq:extensive} \\
+  \forall a \in A &: \alpha(\gamma(a)) \sqsubseteq_A a
+    \quad\text{(reductiveness)} \label{eq:reductive}
+\end{align}
+\end{proposition}
+
+%----------------------------------------------------------------------
+\subsection{Galois insertion (lossless case)}
+%----------------------------------------------------------------------
+
+In most hardware refinement steps, the concrete domain embeds exactly
+into the abstract domain---no information is lost when abstracting a
+concrete value.  This corresponds to a \emph{Galois insertion}:
+
+\begin{definition}[Galois insertion]
+A Galois connection $(\alpha, \gamma)$ is a \emph{Galois insertion}
+when $\gamma$ is a right inverse of $\alpha$:
+\begin{equation}
+  \forall a \in A : \alpha(\gamma(a)) = a
+  \label{eq:insertion}
+\end{equation}
+\end{definition}
+
+When \eqref{eq:insertion} holds, every abstract value has a unique
+concrete representative, and abstracting it recovers the original.
+This is the common case for data refinement:
+$\alpha(\gamma(\mathtt{42})) = \mathtt{42}$.
+
+For \emph{lossy} abstractions (e.g., abstracting a
+$\mathtt{bits}[32]$ counter to a Boolean ``has overflowed''),
+the insertion property fails.  The weaker reductiveness
+\eqref{eq:reductive} still holds.
+
+%----------------------------------------------------------------------
+\subsection{Lifted channels and trace refinement}
+%----------------------------------------------------------------------
+
+A CHP channel carries a sequence of values.  We lift the
+Galois connection to traces element-wise:
+\begin{equation}
+  \alpha^*(v_1, v_2, \ldots, v_n)
+    = (\alpha(v_1), \alpha(v_2), \ldots, \alpha(v_n))
+\end{equation}
+
+A concrete process $P_C$ \emph{refines} an abstract process $P_A$
+under $(\alpha, \gamma)$ if, for every trace $t$ of $P_C$, the
+trace $\alpha^*(t)$ is a valid trace of $P_A$:
+\begin{equation}
+  \mathrm{traces}(P_C) \subseteq
+    \{ t \mid \alpha^*(t) \in \mathrm{traces}(P_A) \}
+  \label{eq:trace-ref}
+\end{equation}
+
+This is the standard trace-refinement condition from CSP, lifted
+through the abstraction map.
+
+%----------------------------------------------------------------------
+\subsection{Composition of refinement steps}
+%----------------------------------------------------------------------
+
+If $(\alpha_1, \gamma_1) : C_1 \rightleftharpoons A_1$ and
+$(\alpha_2, \gamma_2) : C_2 \rightleftharpoons A_2$ with $A_1 = C_2$,
+then the composite
+\begin{align}
+  \alpha_{12} &= \alpha_2 \circ \alpha_1 \\
+  \gamma_{12} &= \gamma_1 \circ \gamma_2
+\end{align}
+is itself a Galois connection $C_1 \rightleftharpoons A_2$.
+
+This compositionality is essential: a three-level chain (gate
+$\to$ RTL $\to$ spec) produces a single Galois connection from
+gates to spec, and any proof at the spec level transfers to gates
+through the composed map.
+
+
+%======================================================================
+\section{Worked Examples}
+\label{sec:examples}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Example A: Counter}
+%----------------------------------------------------------------------
+
+\paragraph{Abstract level.}  An unbounded natural-number counter:
+\begin{lstlisting}
+interface CounterSpec;
+  type T <: process (Out : +nat);
+end CounterSpec.
+
+module CounterSpec;
+  reveal T = process
+    chp {
+      var n : nat;
+      n := 0;
+      *[ Out!n; n := n + 1 ]
+    }
+  end;
+end CounterSpec.
+\end{lstlisting}
+
+The abstract state space is $\mathbb{N}$.  The channel carries
+unbounded naturals.
+
+\paragraph{Concrete level.}  An 8-bit counter that wraps:
+\begin{lstlisting}
+interface CounterImpl;
+  type T <: process (Out : +bits[8]);
+end CounterImpl.
+
+module CounterImpl;
+  reveal T = process
+    chp {
+      var n : bits[8];
+      n := 0;
+      *[ Out!n; n := n + 1 ]   (* wraps at 256 *)
+    }
+  end;
+end CounterImpl.
+\end{lstlisting}
+
+The concrete state space is $\{0, 1, \ldots, 255\}$.  Assignment
+to $\mathtt{bits}[8]$ truncates modulo~256.
+
+\paragraph{Abstraction map.}
+\begin{align}
+  \alpha(c) &= c \quad\text{(identity on $\{0, \ldots, 255\}$)} \\
+  \gamma(a) &= a \bmod 256
+\end{align}
+
+This is a Galois insertion when restricted to $a \in \{0, \ldots,
+255\}$: $\alpha(\gamma(a)) = a$.  For $a \ge 256$, the abstraction
+is lossy: $\alpha(\gamma(300)) = 44 \ne 300$.
+
+\paragraph{Proof obligation.}
+The concrete counter refines the abstract counter \emph{for the
+first 256 outputs}.  After that, the concrete counter wraps while
+the abstract counter continues.  The refinement holds only under
+the invariant:
+\begin{equation}
+  \texttt{ghost invariant}\ n < 256
+\end{equation}
+
+If the designer can prove that the counter is reset before reaching
+256, the refinement holds for all traces.  Otherwise, the refinement
+is bounded.
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+abstraction CounterImpl.T -> CounterSpec.T by
+  alpha(c : -bits[8]) : nat = begin alpha := c end;
+  gamma(a : -nat) : bits[8] = begin gamma := a end;
+  (* Truncation is automatic for bits[8] assignment *)
+
+  guarantee alpha_gamma :
+    forall(a : nat[0..255], alpha(gamma(a)) = a);
+end;
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Example B: MiniMIPS register file}
+%----------------------------------------------------------------------
+
+\paragraph{Abstract level.}  The register file carries mathematical
+integers:
+\begin{lstlisting}
+interface RegFileSpec;
+  type T <: process (
+    Idx  : -nat[0..31];
+    Data : +int
+  );
+end RegFileSpec.
+
+module RegFileSpec;
+  reveal T = process
+    chp {
+      var regs : array [0..31] of int;
+      var i : nat[0..31];
+      var v : int;
+      *[ Idx?i; v := regs[i]; Data!v ]
+    }
+  end;
+end RegFileSpec.
+\end{lstlisting}
+
+\paragraph{Concrete level.}  The register file uses 32-bit words:
+\begin{lstlisting}
+interface RegFileImpl;
+  type T <: process (
+    Idx  : -nat[0..31];
+    Data : +bits[32]
+  );
+end RegFileImpl.
+
+module RegFileImpl;
+  reveal T = process
+    chp {
+      var regs : array [0..31] of bits[32];
+      var i : nat[0..31];
+      var v : bits[32];
+      *[ Idx?i; v := regs[i]; Data!v ]
+    }
+  end;
+end RegFileImpl.
+\end{lstlisting}
+
+\paragraph{Abstraction map.}
+\begin{align}
+  \alpha(c) &= c
+    \quad\text{(unsigned interpretation of $\mathtt{bits}[32]$)} \\
+  \gamma(a) &= a \bmod 2^{32}
+\end{align}
+
+Equivalently, $\alpha$ is the injection $\{0, \ldots, 2^{32}{-}1\}
+\hookrightarrow \mathbb{Z}$, and $\gamma$ is reduction modulo
+$2^{32}$.
+
+\paragraph{Ghost state.}
+At the abstract level, a ghost variable tracks the ``true''
+mathematical value that the hardware truncates:
+\begin{lstlisting}
+ghost var true_regs : array [0..31] of int;
+ghost invariant forall(i : nat[0..31],
+  regs[i] = gamma(true_regs[i]));
+\end{lstlisting}
+
+The ghost invariant asserts that the concrete register file is always
+the concretization of the abstract state.  Any proof about the
+abstract registers transfers to the concrete registers through
+$\gamma$.
+
+\paragraph{Proof obligations.}
+\begin{enumerate}[label=(\roman*)]
+\item \textbf{Insertion}: $\alpha(\gamma(a)) = a$ for
+  $a \in \{0, \ldots, 2^{32}{-}1\}$.  Trivial.
+\item \textbf{Ghost invariant preservation}: every write to
+  $\mathtt{regs}[i]$ preserves the invariant.  This holds because
+  $\mathtt{bits}[32]$ assignment truncates, and $\gamma$ truncates
+  identically.
+\item \textbf{Trace refinement}: every read sequence from the
+  concrete register file, mapped through $\alpha$, is a valid
+  read sequence from the abstract register file.  This follows from
+  (ii).
+\end{enumerate}
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+abstraction RegFileImpl.T -> RegFileSpec.T by
+  alpha(c : -bits[32]) : int = begin alpha := c end;
+  gamma(a : -int) : bits[32] = begin gamma := a end;
+
+  guarantee insertion :
+    forall(a : nat[0..2**32 - 1], alpha(gamma(a)) = a);
+end;
+\end{lstlisting}
+
+
+%----------------------------------------------------------------------
+\subsection{Example C: Packet header}
+%----------------------------------------------------------------------
+
+\paragraph{Abstract level.}  A packet header is a record of
+unbounded naturals:
+\begin{lstlisting}
+interface PacketSpec;
+  type header = record
+    src     : nat;
+    dst     : nat;
+    payload : nat;
+  end;
+  type T <: process (In : -header; Out : +header);
+end PacketSpec.
+\end{lstlisting}
+
+\paragraph{Concrete level.}  The same header packed into 48 bits:
+\begin{lstlisting}
+interface PacketImpl;
+  type packed_header = bits[48];
+  (* Layout: src{47:32}, dst{31:16}, payload{15:0} *)
+  type T <: process (In : -packed_header; Out : +packed_header);
+end PacketImpl.
+\end{lstlisting}
+
+\paragraph{Abstraction map.}
+\begin{align}
+  \alpha(c) &= \bigl\{
+    \mathtt{src} = c\{47{:}32\},\;
+    \mathtt{dst} = c\{31{:}16\},\;
+    \mathtt{payload} = c\{15{:}0\}
+  \bigr\} \\[4pt]
+  \gamma(a) &= (a.\mathtt{src} \ll 32)
+    \;\mathbin{|}\; (a.\mathtt{dst} \ll 16)
+    \;\mathbin{|}\; a.\mathtt{payload}
+\end{align}
+
+Here $c\{h{:}l\}$ denotes bit-range extraction (bits $h$ down to
+$l$, inclusive).
+
+\paragraph{Proof obligations.}
+\begin{enumerate}[label=(\roman*)]
+\item \textbf{Insertion}: $\alpha(\gamma(r)) = r$ for any record
+  $r$ with $\mathtt{src} \in [0, 2^{16}{-}1]$,
+  $\mathtt{dst} \in [0, 2^{16}{-}1]$,
+  $\mathtt{payload} \in [0, 2^{16}{-}1]$.
+  This requires proving that the bit-field packing and unpacking are
+  inverse operations on 16-bit fields.
+\item \textbf{Round-trip}: $\gamma(\alpha(c)) = c$ for any
+  $c \in \mathtt{bits}[48]$.  Immediate from the bit-range
+  definitions.
+\item \textbf{Trace refinement}: every packet processed by the
+  concrete process, when unpacked through $\alpha$, is a valid packet
+  for the abstract process.
+\end{enumerate}
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+abstraction PacketImpl.T -> PacketSpec.T by
+  alpha(c : -bits[48]) : header = begin
+    alpha := { src := c{47:32};
+               dst := c{31:16};
+               payload := c{15:0} }
+  end;
+  gamma(a : -header) : bits[48] = begin
+    gamma := (a.src << 32) | (a.dst << 16) | a.payload
+  end;
+
+  guarantee round_trip :
+    forall(c : bits[48], gamma(alpha(c)) = c);
+  guarantee insertion :
+    forall(a : header,
+      a.src < 2**16 && a.dst < 2**16 && a.payload < 2**16 ->
+      alpha(gamma(a)) = a);
+end;
+\end{lstlisting}
+
+
+%======================================================================
+\section{Syntax Proposal}
+\label{sec:syntax}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{The \texttt{abstraction} declaration}
+%----------------------------------------------------------------------
+
+An abstraction declaration lives at the file level (like an interface
+or module) and relates two process types:
+
+\begin{lstlisting}
+abstraction <ConcreteIntf>.<Type> -> <AbstractIntf>.<Type> by
+  alpha(<param> : -<ConcreteDataType>) : <AbstractDataType>
+    = begin ... end;
+  gamma(<param> : -<AbstractDataType>) : <ConcreteDataType>
+    = begin ... end;
+
+  (* Optional: port mapping if names differ *)
+  port_map (<AbstractPort> => <ConcretePort>, ...);
+
+  (* Proof obligations *)
+  guarantee <name> : <boolean-expression>;
+  ...
+end;
+\end{lstlisting}
+
+\paragraph{Key design decisions.}
+\begin{enumerate}
+\item \textbf{File-level declaration.}  The abstraction declaration
+  is a peer of interfaces and modules, not nested inside either.
+  This keeps interfaces focused on type declarations and modules
+  focused on implementations.
+
+\item \textbf{Qualified type names.}  Both sides use
+  $\mathtt{Intf.Type}$ notation.  This makes the declaration
+  self-contained: you can read it without knowing which file it
+  lives in.
+
+\item \textbf{Executable maps.}  $\alpha$ and $\gamma$ are
+  procedures, not declarative formulas.  This means:
+  \begin{itemize}
+  \item The interpreter can apply them at level boundaries.
+  \item The elaborator can type-check them like any procedure.
+  \item The proof system receives their bodies as Lean definitions.
+  \end{itemize}
+
+\item \textbf{Port mapping.}  When the abstract and concrete process
+  types have differently-named ports, the \texttt{port\_map} clause
+  establishes the correspondence.  If names match, the mapping is
+  elided (matched by name automatically).
+
+\item \textbf{Guarantee clauses.}  Each \texttt{guarantee} becomes a
+  Lean theorem that the proof system must discharge.  The standard
+  obligations (insertion, round-trip) are stated explicitly, not
+  generated implicitly, so the designer sees exactly what must be
+  proved.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{Interaction with interfaces and modules}
+%----------------------------------------------------------------------
+
+An abstraction declaration imports the two interfaces it relates.
+It does not modify either interface.  This preserves the M3 principle
+that interfaces are immutable once declared.
+
+\begin{lstlisting}
+(* File: counter_abstraction.cast3 *)
+import CounterSpec;
+import CounterImpl;
+
+abstraction CounterImpl.T -> CounterSpec.T by
+  ...
+end;
+\end{lstlisting}
+
+The elaborator registers the abstraction in the global environment.
+CDB-3 records it as a refinement edge between the two types.
+
+%----------------------------------------------------------------------
+\subsection{Interaction with generics}
+%----------------------------------------------------------------------
+
+An abstraction can be generic, parameterized over the same
+parameters as the interfaces it relates:
+
+\begin{lstlisting}
+generic abstraction(W : nat)
+  BitsCounter(W).T -> NatCounter.T by
+  alpha(c : -bits[W]) : nat = begin alpha := c end;
+  gamma(a : -nat) : bits[W] = begin gamma := a end;
+end;
+\end{lstlisting}
+
+Instantiating the generic produces a concrete abstraction
+declaration for a specific width.  The proof obligations are
+parameterized by $W$ and must hold for all valid $W$.
+
+%----------------------------------------------------------------------
+\subsection{Interaction with \texttt{extends}/\texttt{replace}}
+%----------------------------------------------------------------------
+
+When a module extends a parent and replaces a subcell, the
+abstraction of the replaced subcell must be compatible with the
+parent's abstraction:
+
+\begin{lstlisting}
+module FastPipe extends BasePipe;
+  replace s0 with FastCell(8).T;
+end FastPipe.
+\end{lstlisting}
+
+If \texttt{BasePipe} has an abstraction to \texttt{PipeSpec}, then
+\texttt{FastPipe} inherits that abstraction, provided that
+\texttt{FastCell(8).T} refines \texttt{Cell(8).T} under the same
+abstraction map.  The elaborator checks this compatibility.
+
+
+%======================================================================
+\section{Proof Obligation Catalog}
+\label{sec:obligations}
+%======================================================================
+
+For each \texttt{abstraction} declaration, the elaborator emits the
+following Lean definitions and proof obligations:
+
+%----------------------------------------------------------------------
+\subsection{Emitted definitions}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Abstract state type} ($A$):
+  Lean inductive or structure matching the abstract process's state.
+
+\item \textbf{Concrete state type} ($C$):
+  Lean inductive or structure matching the concrete process's state.
+
+\item \textbf{Abstraction function} ($\alpha : C \to A$):
+  Lean function translated from the $\alpha$ procedure body.
+
+\item \textbf{Concretization function} ($\gamma : A \to C$):
+  Lean function translated from the $\gamma$ procedure body.
+
+\item \textbf{Abstract transition relation} ($\delta_A$):
+  Lean function extracted from the abstract CHP body.
+
+\item \textbf{Concrete transition relation} ($\delta_C$):
+  Lean function extracted from the concrete CHP body.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{Proof obligations}
+%----------------------------------------------------------------------
+
+\begin{obligation}[Monotonicity]
+$\alpha$ and $\gamma$ are monotone with respect to the domain
+orderings:
+\begin{align}
+  c_1 \sqsubseteq_C c_2 &\implies \alpha(c_1) \sqsubseteq_A \alpha(c_2) \\
+  a_1 \sqsubseteq_A a_2 &\implies \gamma(a_1) \sqsubseteq_C \gamma(a_2)
+\end{align}
+For discrete orderings (bits, enum), this is trivially true.
+\end{obligation}
+
+\begin{obligation}[Adjunction / insertion]
+The user-specified \texttt{guarantee} clauses.  Typically:
+\[
+  \forall a \in \mathrm{dom}(A) : \alpha(\gamma(a)) = a
+  \quad\text{(insertion)}
+\]
+or the weaker reductiveness condition \eqref{eq:reductive}.
+\end{obligation}
+
+\begin{obligation}[Initial-state compatibility]
+The initial states are related:
+\[
+  \alpha(c_0) = a_0
+\]
+where $c_0$ and $a_0$ are the initial states of the concrete and
+abstract processes respectively.
+\end{obligation}
+
+\begin{obligation}[Step simulation]
+Every concrete transition is simulated by an abstract transition:
+\[
+  \forall c, c' :
+    \delta_C(c, c') \implies \delta_A(\alpha(c), \alpha(c'))
+\]
+This is the core refinement property.  It ensures that no concrete
+behavior falls outside the abstract specification.
+\end{obligation}
+
+\begin{obligation}[Channel correspondence]
+For each pair of corresponding ports (mapped by \texttt{port\_map}
+or by name), the values communicated satisfy:
+\[
+  v_C \text{ sent on concrete port}
+  \implies
+  \alpha(v_C) \text{ is valid on abstract port}
+\]
+This ensures that the data flowing through channels is related by
+the abstraction map.
+\end{obligation}
+
+%----------------------------------------------------------------------
+\subsection{Lean output format}
+%----------------------------------------------------------------------
+
+The elaborator emits a Lean file structured as:
+\begin{lstlisting}[language={}]
+-- Generated by CAST-3 elaborator
+-- Abstraction: CounterImpl.T -> CounterSpec.T
+
+def alpha (c : BitVec 8) : Nat := c.toNat
+def gamma (a : Nat) : BitVec 8 := BitVec.ofNat 8 a
+
+theorem insertion :
+  forall a : Nat, a < 256 ->
+    alpha (gamma a) = a := by ...
+
+theorem init_compat :
+  alpha init_concrete = init_abstract := by ...
+
+theorem step_sim :
+  forall c c', step_concrete c c' ->
+    step_abstract (alpha c) (alpha c') := by ...
+\end{lstlisting}
+
+The \texttt{by ...} placeholders are filled by the proof agent or
+left as \texttt{sorry} (Lean's axiom marker) for manual completion.
+
+
+%======================================================================
+\section{Comparison with TLA+ Refinement Mappings}
+\label{sec:tla}
+%======================================================================
+
+TLA+ (Lamport, 1994) provides refinement mappings as the primary
+mechanism for relating specifications at different levels.  Our
+approach shares the same goal but differs in several ways.
+
+%----------------------------------------------------------------------
+\subsection{Similarities}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Explicit maps.}  Both TLA+ and CAST-3 require the
+  designer to write an explicit mapping between abstract and concrete
+  state.  Neither infers the mapping automatically.
+
+\item \textbf{Behavioral inclusion.}  Both define refinement as
+  inclusion of behaviors: every concrete behavior, mapped to the
+  abstract domain, must be a valid abstract behavior.
+
+\item \textbf{Ghost variables.}  Both allow auxiliary (history/prophecy)
+  variables to enrich the concrete state for the purpose of the
+  refinement proof.  CAST-3 calls these ``ghost variables''; TLA+
+  uses ``auxiliary variables.''
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{Differences}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Galois connection vs.\ refinement function.}
+  TLA+ uses a single refinement mapping $f : C \to A$ (our
+  $\alpha$).  CAST-3 provides a \emph{pair} $(\alpha, \gamma)$,
+  which gives the designer a concretization function for
+  constructing test inputs, running the abstract spec concretely,
+  and stating the insertion property.  In TLA+, the inverse map
+  is implicit or absent.
+
+\item \textbf{Typed channels vs.\ shared variables.}
+  TLA+ specifications communicate through shared variables;
+  refinement mappings relate corresponding variables by name.
+  CAST-3 processes communicate through typed channels.  The
+  \texttt{port\_map} clause handles the name correspondence, and
+  the type system ensures that the values flowing through channels
+  have the correct types at each level.
+
+\item \textbf{Compositionality.}
+  TLA+ refinement mappings do not compose automatically: if $A$
+  refines $B$ and $B$ refines $C$, TLA+ does not guarantee that
+  the composed mapping is a valid refinement of $A$ by~$C$.  In
+  CAST-3, Galois connections compose by construction (Section
+  \ref{sec:formal}), giving automatic multi-step chains.
+
+\item \textbf{Executable maps.}
+  CAST-3's $\alpha$ and $\gamma$ are procedures: they can be
+  executed by the interpreter at level boundaries.  TLA+ refinement
+  mappings are logical formulas that exist only in the proof context.
+  Executability means that CAST-3 can simulate a mixed-level system
+  (some processes at the abstract level, some at the concrete level)
+  and verify functional correctness by running the test suite at any
+  level.
+
+\item \textbf{Hardware-oriented type system.}
+  CAST-3 distinguishes checked types (\texttt{nat}, \texttt{int})
+  from truncating types (\texttt{bits}, \texttt{sbits}).  The
+  abstraction map naturally bridges these families.  TLA+ has no
+  type system and treats all values as elements of a universal set.
+
+\item \textbf{Proof mechanization.}
+  CAST-3 emits Lean~4 proof obligations; the proof is mechanically
+  checked.  TLA+ proofs are written in TLAPS (TLA+ Proof System) or
+  left informal.  Both approaches support mechanized proof, but
+  CAST-3's Lean integration benefits from Lean's tactic language and
+  mathlib.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{When to prefer each approach}
+%----------------------------------------------------------------------
+
+TLA+ refinement mappings are well-suited to protocol verification
+where the state spaces are large but unstructured (e.g., consensus
+algorithms, distributed systems).  The absence of types is a feature
+in that setting: it avoids premature commitment to representation.
+
+CAST-3 abstraction declarations are designed for hardware, where the
+concrete representation is known and fixed (e.g., 32-bit registers,
+byte-addressed memory, packed bit fields).  The type system, the
+Galois connection, and the executable maps are all tuned for this
+setting.
+
+
+%======================================================================
+\section{Conclusion and Next Steps}
+%======================================================================
+
+This design study establishes the formal foundation for multi-level
+representation in CAST-3:
+
+\begin{enumerate}
+\item \textbf{Galois connections} are the right mathematical tool.
+  They compose, they have clear proof obligations, and they
+  distinguish lossless (insertion) from lossy abstraction.
+
+\item \textbf{Three examples} demonstrate the mechanism on
+  representative hardware patterns: bounded vs.\ unbounded counters,
+  typed vs.\ bit-vector register files, and record vs.\ packed-bit
+  data structures.
+
+\item \textbf{Syntax} is a file-level \texttt{abstraction} declaration
+  that imports both interfaces, provides executable $\alpha$/$\gamma$
+  maps, and states proof obligations as \texttt{guarantee} clauses.
+
+\item \textbf{Proof obligations} are well-defined: monotonicity,
+  insertion/adjunction, initial-state compatibility, step simulation,
+  and channel correspondence.  The elaborator emits these as Lean
+  theorems.
+
+\item \textbf{Comparison with TLA+} shows that our approach adds
+  executable maps, composable Galois connections, and hardware-typed
+  channels---features that TLA+ lacks but that hardware refinement
+  demands.
+\end{enumerate}
+
+The next step is Phase~1: add the \texttt{abstraction} keyword to
+the parser grammar and emit the corresponding S-expression.
+
+\end{document}
