@@ -15,7 +15,8 @@
  *   FCSP int(W)     -> bits[W] (W-bit, truncating on assignment)
  *   FCSP function   -> procedure
  *   FCSP bool+/-    -> := true / := false
- *   FCSP &&/||      -> & / |   (boolean operands, equivalent)
+ *   FCSP &&/||      -> && / ||  (logical short-circuit operators)
+ *   FCSP &/|        -> & / |    (bitwise operators, unchanged)
  *   FCSP 0xNN       -> 16_NN
  *   FCSP *[G -> S]  -> *[ [G -> S] ]  (loop wraps explicit selection)
  *   FCSP #[G -> S]  -> #[G -> S]      (simple-if preserved)
@@ -308,7 +309,7 @@ module MipsSeq;
           ]
 
         // --- I-type ALU (opcodes 08-0F) ---
-        [] opcode >= 16_08 & opcode <= 16_0F ->
+        [] opcode >= 16_08 && opcode <= 16_0F ->
 
           [ opcode = 16_08 ->  // ADDI (trapping)
             [ add_overflows(reg[rs], imm) = true -> exc_code := 12
@@ -351,7 +352,7 @@ module MipsSeq;
           ]
 
         // --- Branch/jump (opcodes 1-7) ---
-        [] opcode >= 1 & opcode <= 7 ->
+        [] opcode >= 1 && opcode <= 7 ->
           var branch_off : bits[32];
           branch_off := pc + 4 + (imm << 2);
 
@@ -386,10 +387,10 @@ module MipsSeq;
             #[ reg[rs] # reg[rt] ->
                taken := 1; target := branch_off ]
           [] opcode = 6 ->  // BLEZ
-            #[ reg[rs] = 0 | reg[rs] >= 16_80000000 ->
+            #[ reg[rs] = 0 || reg[rs] >= 16_80000000 ->
                taken := 1; target := branch_off ]
           [] opcode = 7 ->  // BGTZ
-            #[ reg[rs] # 0 & reg[rs] < 16_80000000 ->
+            #[ reg[rs] # 0 && reg[rs] < 16_80000000 ->
                taken := 1; target := branch_off ]
           [] else -> exc_code := 10
           ]
@@ -406,7 +407,7 @@ module MipsSeq;
           ]
 
         // --- Load/store (opcodes 0x20-0x2B) ---
-        [] opcode >= 16_20 & opcode <= 16_2B ->
+        [] opcode >= 16_20 && opcode <= 16_2B ->
           addr := (reg[rs] + imm) & 16_FFFFFFFF;
 
           [ opcode = 16_20 ->  // LB
@@ -475,7 +476,7 @@ module MipsSeq;
 
           [ memop = 0 -> skip
 
-          [] memop >= 1 & memop <= 5 ->
+          [] memop >= 1 && memop <= 5 ->
             // Load: read bytes, assemble result
             [ memop = 1 ->   // LB
               result := sign_ext8(mem[addr & 16_FFFF])
@@ -521,7 +522,7 @@ module MipsSeq;
           ];
 
           // --- Writeback ---
-          #[ reg_write # 0 & dest # 0 -> reg[dest] := result ];
+          #[ reg_write # 0 && dest # 0 -> reg[dest] := result ];
 
           // --- Update HI/LO ---
           #[ hilo_wr # 0 -> hi := hi_new; lo := lo_new ];
