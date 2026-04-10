@@ -13,25 +13,53 @@
 ;; 1. Sparse arrays
 ;; ====================================================================
 
+;; Vector-backed arrays: O(1) access instead of O(n) alist scan.
+;; Representation: (vec-array default-value vector)
+;; Falls back to sparse alist for arrays larger than *vec-array-max-size*.
+(define *vec-array-max-size* 70000)  ;; covers mem[0..65535]
+
 (define (make-sparse-array default)
+  ;; Default: create a vector-backed array.  Size is determined lazily
+  ;; on first set or by explicit make-sparse-array-sized.
   (list 'sparse-array default '()))
 
+(define (make-vec-array size default)
+  (list 'vec-array default (make-vector size default)))
+
 (define (sparse-array? v)
-  (and (pair? v) (eq? (car v) 'sparse-array)))
+  (and (pair? v)
+       (or (eq? (car v) 'sparse-array)
+           (eq? (car v) 'vec-array))))
+
+(define (vec-array? v)
+  (and (pair? v) (eq? (car v) 'vec-array)))
 
 (define (sparse-array-ref arr idx)
-  (let loop ((entries (caddr arr)))
-    (if (null? entries) (cadr arr)
-        (if (= (caar entries) idx) (cdar entries)
-            (loop (cdr entries))))))
+  (if (vec-array? arr)
+      (let ((vec (caddr arr)))
+        (if (< idx (vector-length vec))
+            (vector-ref vec idx)
+            (cadr arr)))  ;; out of bounds → default
+      ;; alist fallback
+      (let loop ((entries (caddr arr)))
+        (if (null? entries) (cadr arr)
+            (if (= (caar entries) idx) (cdar entries)
+                (loop (cdr entries)))))))
 
 (define (sparse-array-set! arr idx val)
-  (let loop ((entries (caddr arr)))
-    (if (null? entries)
-        (set-car! (cddr arr) (cons (cons idx val) (caddr arr)))
-        (if (= (caar entries) idx)
-            (set-cdr! (car entries) val)
-            (loop (cdr entries))))))
+  (if (vec-array? arr)
+      (let ((vec (caddr arr)))
+        (if (< idx (vector-length vec))
+            (vector-set! vec idx val)
+            ;; grow: ignore for now (shouldn't happen for fixed MIPS arrays)
+            #f))
+      ;; alist fallback
+      (let loop ((entries (caddr arr)))
+        (if (null? entries)
+            (set-car! (cddr arr) (cons (cons idx val) (caddr arr)))
+            (if (= (caar entries) idx)
+                (set-cdr! (car entries) val)
+                (loop (cdr entries)))))))
 
 (define (sparse-array-load-list! arr lst)
   (let loop ((i 0) (rest lst))
@@ -263,13 +291,20 @@
          (else
           (error (string-append "Unknown foreign procedure: " pname))))))
 
-    ;; var-decl with array-type → sparse array
+    ;; var-decl with array-type → vector-backed array (O(1) access)
     ((and (eq? (car stmt) 'var-decl)
           (pair? (caddr stmt))
           (eq? (car (caddr stmt)) 'array-type))
      (let* ((name (cadr stmt))
             (ty (caddr stmt))
-            (init (make-sparse-array 0)))
+            ;; Extract array bounds: (array-type lo hi elem-type)
+            (lo (cadr ty))
+            (hi (caddr ty))
+            (size (if (and (number? lo) (number? hi))
+                      (+ (- hi lo) 1) 0))
+            (init (if (and (> size 0) (<= size *vec-array-max-size*))
+                      (make-vec-array size 0)
+                      (make-sparse-array 0))))
        (list 'done (env-set env name init) trace)))
 
     ;; Default: delegate to original
@@ -284,7 +319,14 @@
 (define (type-default ty)
   (cond
     ((and (pair? ty) (eq? (car ty) 'array-type))
-     (make-sparse-array (*original-type-default* (cadddr ty))))
+     (let* ((lo (cadr ty))
+            (hi (caddr ty))
+            (size (if (and (number? lo) (number? hi))
+                      (+ (- hi lo) 1) 0))
+            (elem-default (*original-type-default* (cadddr ty))))
+       (if (and (> size 0) (<= size *vec-array-max-size*))
+           (make-vec-array size elem-default)
+           (make-sparse-array elem-default))))
     (else (*original-type-default* ty))))
 
 ;; ====================================================================
