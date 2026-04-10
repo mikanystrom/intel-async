@@ -45,14 +45,14 @@ assignments to/from a channel):
 
 ### Type identity
 
-`bits[W]` has the same VALUES as `nat[0..2**W-1]` (same
-representation, same bit patterns) but a different assignment
-rule.  They are distinct types in the language because
-assignment to one checks while assignment to the other
-truncates.  They are freely convertible: converting nat to
-bits always succeeds (the value is in range); converting bits
-to nat also always succeeds (the canonical representative
-0..2^W-1 is always in the nat range).
+`bits[W]` and `nat[0..2**W-1]` have the same values and are
+mutual subtypes (same members = same type under structural
+equivalence).  The check-vs-truncate distinction is a
+property of the LHS storage declaration, NOT a type-level
+distinction.  There is no "bits/nat barrier" in the subtype
+relation.  They are freely interchangeable as values; the
+only difference is what happens when you assign TO a variable
+declared as one vs the other.
 
 This resolves the reviewer's concern: we do not need branding
 to distinguish nat from bits (OPEN-4 partially resolved).  The
@@ -61,16 +61,22 @@ values.
 
 ### Procedure parameter passing
 
-Call-by-reference for output (+) parameters, following
-Modula-3's VAR parameter rule.  This is a CHANGE from FCSP,
-which uses value-result for out parameters.
+Three parameter modes:
 
-Types must match exactly in the parameter list.  You cannot
-pass a `bits[8]` variable to a `nat[0..255]` parameter or
-vice versa.  The check/truncate semantics are unambiguous
-because caller and callee agree on the type.
+- `-` (input/value): copy in.  Callee gets a local copy and
+  CAN modify it (standard Pascal/M3 value parameter).
+  Type coercion at the copy point follows assignment rules
+  (checked for nat/int target, truncating for bits/sbits).
 
-This is the same rule Modula-3 uses for VAR parameters.
+- `+` (output): callee must assign before return.  Passed by
+  reference.  Exact type match required.
+
+- `+-` (VAR/in-out): standard M3 VAR — call by reference,
+  read and write.  Exact type match required.
+
+Rule: if `+` appears in the mode, types must match exactly
+(by reference).  `-` only allows coercion (by value, like
+assignment).
 
 ### Ports and channels
 
@@ -315,6 +321,273 @@ proof obligations.
 A module has exactly one implementation (one chp block,
 one subcells block, etc.).  No merging of CHP bodies.
 extends/replace refines one parent at a time.
+
+## NOTE: "new" for instance creation
+
+Use `new` keyword when creating process instances in subcells:
+```
+var mid : channel(bits[8]);
+var s0 : new Stage(8).T(L, mid);
+```
+The `new` signals that an instance is being created, not just
+a type annotation. Good for readability and disambiguation.
+
+## NOTE: Nondeterministic values
+
+`_` is a general nondeterministic value expression, usable
+anywhere an expression is expected:
+```
+x := _;                    (* any value in x's range *)
+R ! _;                     (* send any value *)
+var x : int := _;          (* arbitrary initial value *)
+```
+
+This is Dijkstra's nondeterminism — underspecification, not
+randomness. CDB-3 guarantees constrain which values are
+legal. Proofs must work for all values satisfying the
+constraints.
+
+Essential for writing environment/testbench processes that
+model the real world with known constraints but unknown
+specific values.
+
+## NOTE: Process types as M3-style objects
+
+Process types are the CHP-3 analog of M3 OBJECT types.
+
+```
+type T = process (In : -bits[8]; Out : +bits[8])
+  procedure is_idle : bool;          (* method, non-blocking *)
+  procedure bytewidth : nat;
+  task drain : ();                   (* method, can block *)
+  task transform(x : -bits[8]) : bits[8];
+end;
+```
+
+Mapping to M3 OBJECT:
+- `process` keyword replaces `OBJECT`
+- Port list replaces field list
+- Procedures and tasks are methods (no separate `methods` keyword)
+- `procedure` = non-blocking method (probe-only on ports)
+- `task` = blocking method (full CHP, send/recv/probe)
+- Method bodies are NOT in the type declaration; they are
+  revealed in the module's `reveal T = process ... end`
+
+Subtypes use `parent.T process ... end` and per-declaration
+`override` keyword:
+
+```
+type T = Parent.T process
+  override drain = begin ... end;   (* kind inherited from parent *)
+  procedure new_helper : nat;        (* new declaration *)
+  task reset : ();                   (* new declaration *)
+end;
+```
+
+The override does not specify `procedure` or `task` because
+the kind is taken from the parent declaration.
+
+Casing: lowercase throughout (no ALL CAPS like M3).
+
+## NOTE: Procedures vs tasks — capability matrix
+
+| Capability | procedure | task |
+|---|---|---|
+| Recurse | yes | no |
+| Block (send/recv/wait) | NO | yes |
+| Probe ports | yes | yes |
+| Read non-port state | yes | yes |
+| Mutate state | yes | yes |
+| Call other procedures | yes | yes |
+| Call tasks | NO (would block) | yes |
+| Declared inside another procedure | yes | NO (no port path) |
+| Declared at module level | yes | NO (no ports in scope) |
+| Declared as method of process type | yes | yes |
+| Inlined | NO (real call) | yes (always inlined) |
+| Selection with no true guard | ABORT (Dijkstra) | WAIT (CSP) |
+
+## NOTE: Reveal patterns for tasks and procedures
+
+Task signatures and procedure signatures appear in the
+process type declaration in the interface (opaque).
+Implementations are revealed inside the module's
+`reveal T = process ... end` block where ports are in scope:
+
+```
+interface Codec;
+  type T <: process (In : -bits[8]; Out : +bits[8])
+    procedure bytewidth : nat;
+    task drain : ();
+  end;
+end Codec.
+
+module Codec;
+begin
+  reveal T = process
+    chp {
+      reveal procedure bytewidth = begin
+        bytewidth := 1
+      end;
+      reveal task drain = begin
+        var x : bits[8];
+        *[ #In -> In?x ]
+      end;
+    begin
+      drain;
+      Out!0
+    end
+  end
+end Codec.
+```
+
+The reveal of a procedure body can be at module level if
+the procedure does not need port access.  The reveal of a
+task body must be inside the process body (where ports
+are visible).
+
+## DESIGN ITEM: Multi-level representation and refinement
+
+**This is central to the project. Needs a focused design study.**
+See `cast3/doc/multi-level-representation-plan.md`.
+
+### Insight
+
+Refinement of types (concrete `bits[32]` "implementing" abstract
+`int`) is NOT a subtyping problem. Both are first-class types,
+freely convertible at the value level.  The relationship between
+them is a **representation**, not a subtype.
+
+### Ghost-ness is relative
+
+From the concrete view, the abstract values are ghosts —
+unobservable, existing only for spec/proof.  From the abstract
+view, concrete values do not exist yet; the channel just carries
+the abstract value as the real thing.
+
+A system can mix levels: some channels concrete, some abstract,
+some intermediate, all composing.  This is critical for
+compositional reasoning.
+
+### Galois-connection model
+
+Each refinement step is a Galois connection:
+- `alpha : concrete -> abstract` (abstraction)
+- `gamma : abstract -> concrete` (concretization)
+
+Composition of refinement steps composes the connections.  The
+proof at the abstract level transfers down via the maps.
+
+### Tentative syntax
+
+```
+abstraction concrete_pc -> abstract_pc by
+  alpha(c : -bits[32]) : int = ...;
+  gamma(a : -int) : bits[32] = ...;
+end;
+```
+
+Channels can be written at any level.  The system applies the
+maps at boundaries between levels.
+
+### Key requirements
+
+1. Same conceptual channel exists at multiple levels.
+2. Processes are written at ONE level each.
+3. Processes at different levels can be connected via maps.
+4. Proofs reference the level of interest.
+5. The system tracks which level each process is at.
+6. Refinement steps compose.
+
+### Status: HIGH PRIORITY DESIGN STUDY
+
+A separate plan document drives this work.
+
+## NOTE: M3-style block structure in CHP
+
+CHP adopts M3-style block structure with explicit
+declaration sections:
+
+```
+chp {
+  var x : nat[8];
+  procedure helper(a : -nat[8]) : nat[8] = begin
+    helper := a + 1
+  end;
+begin
+  L?x;
+  R!helper(x);
+  begin
+    var tmp : nat[8];   (* nested block *)
+    procedure h = ...;  (* locally scoped procedure *)
+  begin
+    tmp := x * 2;
+    R!h(tmp)
+  end
+end
+```
+
+Rules:
+- Declarations (var, procedure, task, ghost var) come BEFORE
+  the `begin` keyword (M3 convention).
+- A procedure or task can be declared in any declaration
+  section, including nested ones.
+- Scope of a declaration: from the declaration to the matching
+  `end` of the enclosing block.
+- The `chp { ... }` braces are language-switch markers, not
+  scope boundaries. The chp block has an implicit outer
+  declaration-section + begin..end.
+
+## NOTE: Procedures and tasks — blocking semantics
+
+Procedures are NON-BLOCKING:
+- May not send, receive, or probe channels
+- May not contain non-exhaustive selections that could wait
+- If execution hits a selection with no true guard: ABORT
+  (Dijkstra-style guarded command failure)
+- Can be called at elaboration time
+- Can recurse
+
+Tasks are BLOCKING (FCSP function-style):
+- May access enclosing process's ports (send, receive, probe)
+- May contain selections that wait for guards to become true
+- Hitting a selection with no currently-true guard: WAIT
+- Cannot recurse, must be inlinable
+- Cannot be declared inside a procedure (no port access path)
+
+Selection semantics differ accordingly:
+- In a procedure: no-true-guard = abort (FAILURE)
+- In a task / chp block: no-true-guard = wait (BLOCK)
+- In a task / chp block: if the system can prove no guard
+  CAN become true (e.g., deadlock detection), abort with
+  diagnostic. This is a runtime/analysis decision, not
+  always statically detectable.
+
+## NOTE: bits[W] for any W
+
+bits[W] works for any W, not just powers of 2.  bits[3] is
+a 3-bit value (0..7), wraps mod 2^3 = 8.  sbits[3] is a
+3-bit signed value (-4..3), wraps into that range.
+
+The wrapping is range-corrected mod: the number line repeats.
+For unsigned bits[W]: value mod 2^W.
+For signed sbits[W]: map into [-2^(W-1), 2^(W-1)-1] by the
+same modular arithmetic (two's complement).
+
+## NOTE: Open arrays (M3-style)
+
+Follow M3 for open arrays.  `array of T` is an open array
+(bounds determined at runtime).  `array [0..N] of T` is fixed.
+FIRST(a) and LAST(a) give the bounds of an array.
+
+Multi-dimensional arrays can be open in some dimensions and
+fixed in others:
+```
+array of array [0..7] of bits[8]
+```
+Open in first dimension, fixed 8 elements in second.
+
+Open arrays are important for procedures that operate on
+variable-length data and for ghost arrays in specifications.
 
 ## NOTE: CHP scoping rules — STUDY FCSP CAREFULLY
 
