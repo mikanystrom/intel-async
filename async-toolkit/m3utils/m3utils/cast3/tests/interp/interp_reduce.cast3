@@ -1,0 +1,21 @@
+(* Interpreter test: reduce loops <+i:N:expr>, <*i:N:expr> *)
+interface InterpReduce;
+  type T <: process (R : +nat[16]);
+end InterpReduce.
+
+module InterpReduce;
+  reveal T = process
+    chp {
+      var a : array [0..3] of nat[8];
+      a[0] := 1; a[1] := 2; a[2] := 3; a[3] := 4;
+      var sum : nat[16];
+      sum := <+ i : 4 : a[i]>;
+      print(sum);
+      var prod : nat[16];
+      prod := <* i : 4 : a[i]>;
+      print(prod);
+      R!sum
+    }
+  end;
+begin
+end InterpReduce.

@@ -1,0 +1,19 @@
+(* Interpreter test: bit-range extraction x{hi:lo} *)
+interface InterpBitRange;
+  type T <: process (R : +nat[16]);
+end InterpBitRange.
+
+module InterpBitRange;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      x := 0xABCD;
+      print(x{7:0});
+      print(x{15:8});
+      print(x{3:0});
+      print(x{15:0});
+      R!x
+    }
+  end;
+begin
+end InterpBitRange.

@@ -1,0 +1,23 @@
+(* Interpreter test: enum types with first/last/succ/pred/ord/val *)
+interface InterpEnum;
+  type State = {idle, running, done};
+  type T <: process (R : +nat[8]);
+end InterpEnum.
+
+module InterpEnum;
+  reveal T = process
+    chp {
+      var s : State;
+      s := idle;
+      print(ord(s));
+      s := succ(s);
+      print(ord(s));
+      s := succ(s);
+      print(ord(s));
+      print(first(State));
+      print(last(State));
+      R!ord(s)
+    }
+  end;
+begin
+end InterpEnum.
