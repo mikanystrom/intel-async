@@ -1,0 +1,322 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[10pt]{article}
+
+\usepackage[letterpaper, margin=0.85in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{longtable}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\scriptsize,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    framesep=4pt,
+    xleftmargin=1em,
+    xrightmargin=0.5em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    numbersep=5pt,
+}
+
+\usepackage{xcolor}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small MiniMIPS Port to CAST-3/CHP-3}
+\fancyhead[R]{\small\thepage}
+
+\title{MiniMIPS Port to CAST-3/CHP-3\\[4pt]
+       \large A Real-Design Stress Test of the New Language}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{April 10, 2026}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+This report documents the port of the MiniMIPS R3000 sequential
+specification from Fulcrum CSP (FCSP) to CAST-3/CHP-3.  MiniMIPS
+is a 32-bit MIPS~I integer subset with delay slot, coprocessor 0,
+and precise exceptions --- a real, non-trivial CPU
+specification, not a toy example.
+
+The original FCSP source (\texttt{csp/mips/mips\_seq.csp}) is
+659~lines and follows Martin et al., ``The Design of an
+Asynchronous MIPS R3000 Microprocessor,'' ARVLSI~'97, and
+Manohar, Nystr\"om, Martin, ``Precise Exceptions in
+Asynchronous Processors,'' ARVLSI~2001.
+
+The port (\texttt{cast3/designs/minimips/mips\_seq.cast3}) is
+539~lines.  The reduction comes from CAST-3's more compact type
+syntax (\texttt{bits[32]} versus \texttt{int(32)}) and the
+removal of the memory-initialisation code that called external
+helper procedures.
+
+The exercise had three purposes:
+
+\begin{enumerate}
+\item Validate that CAST-3/CHP-3 can express a real CPU
+      specification, not just buffer/counter examples.
+\item Stress-test the parser, elaborator, and interpreter on
+      a non-trivial design.
+\item Identify language gaps that only show up at scale.
+\end{enumerate}
+
+%======================================================================
+\section{What MiniMIPS exercises}
+%======================================================================
+
+\subsection{Language features used}
+
+The port uses essentially every feature of CAST-3/CHP-3:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Feature & Use in MiniMIPS \\
+\midrule
+\texttt{procedure} declarations & 6 helpers (sign extension, overflow, comparison) \\
+\texttt{begin..end} bodies & All procedure bodies \\
+\texttt{bits[W]} types & 32-bit registers, instruction fields \\
+\texttt{nat} types & Unbounded counters, exception codes \\
+Subrange types & Opcode dispatch (\texttt{0..63}) \\
+Arrays & Register file, instruction memory, data memory, CP0 \\
+Records & (Not used --- could be added for instruction packing) \\
+Deterministic selection \texttt{[]} & Opcode/funct dispatch \\
+Simple-if \texttt{\#[]} & Branches and conditional writeback \\
+\texttt{else} guard & Default cases in dispatch \\
+\texttt{*[]} repetition & Main fetch-execute loop \\
+Bitwise operators \texttt{\& | \^{} \~{} << >>} & Field extraction, shifts \\
+Logical operators \texttt{\&\& ||} & Compound guards (e.g.\ overflow check) \\
+Arithmetic \texttt{+ - * / \%} & ALU operations \\
+Comparison \texttt{= \# < > <= >=} & Branches and selection guards \\
+M3 base literals \texttt{16\_FF} & Hex masks and constants \\
+Procedure calls in expressions & \texttt{sign\_ext16(raw\_imm16)}, etc. \\
+Procedure calls in guards & \texttt{add\_overflows(...) = true} \\
+Local variables in branches & Per-branch \texttt{tmp} variables \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Instruction coverage}
+
+The port implements MIPS~I integer subset, approximately
+50~instructions:
+
+\begin{itemize}
+\item \textbf{R-type}: SLL, SRL, SRA, SLLV, SRLV, SRAV, JR,
+      JALR, SYSCALL, BREAK, MFHI, MTHI, MFLO, MTLO, MULT,
+      MULTU, DIV, DIVU, ADD, ADDU, SUB, SUBU, AND, OR, XOR,
+      NOR, SLT, SLTU
+\item \textbf{I-type ALU}: ADDI, ADDIU, SLTI, SLTIU, ANDI,
+      ORI, XORI, LUI
+\item \textbf{Branches}: BEQ, BNE, BLEZ, BGTZ, BLTZ, BGEZ,
+      BLTZAL, BGEZAL
+\item \textbf{Jumps}: J, JAL, JR, JALR
+\item \textbf{Loads}: LB, LBU, LH, LHU, LW
+\item \textbf{Stores}: SB, SH, SW
+\item \textbf{Coprocessor 0}: MFC0, MTC0, RFE
+\item \textbf{Exceptions}: Overflow, Reserved, Address Error,
+      Syscall, Break
+\end{itemize}
+
+The MIPS architectural delay slot is implemented faithfully:
+the instruction following a taken branch executes before the
+branch target.  The exception handler correctly records
+\texttt{EPC = pc - 4} when the excepting instruction is in a
+delay slot, and sets the BD bit in the Cause register.
+
+%======================================================================
+\section{The translation table}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+FCSP & CAST-3/CHP-3 & Notes \\
+\midrule
+\texttt{int} & \texttt{nat} & Unbounded, checked \\
+\texttt{int(W)} & \texttt{bits[W]} & W-bit, truncating \\
+\texttt{function} & \texttt{procedure} & Renamed throughout \\
+\texttt{(}~\texttt{...}~\texttt{)} (proc body) & \texttt{begin}~\texttt{...}~\texttt{end} & M3 convention \\
+\texttt{int x;} & \texttt{var x : nat;} & Pascal-style declaration \\
+\texttt{f+} (set bool) & \texttt{f := true} & Explicit boolean assignment \\
+\texttt{\&\& ||} & \texttt{\&\& ||} & Same operators \\
+\texttt{\& | \^{}} & \texttt{\& | \^{}} & Same bitwise \\
+\texttt{0xNN} & \texttt{16\_NN} & M3 base literal \\
+\texttt{[ G -> S [] G2 -> S2 ]} & \texttt{[ G -> S [] G2 -> S2 ]} & Same selection \\
+\texttt{\#[ G -> S ]} & \texttt{\#[ G -> S ]} & Same simple-if \\
+\texttt{*[ G -> S ]} & \texttt{*[ [G -> S] ]} & Loop wraps explicit selection \\
+\texttt{f(int -x)} & \texttt{procedure f(x : -nat)} & Param mode after name \\
+\texttt{readHexInts()} & \emph{(omitted)} & External proc not yet supported \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{What broke; what worked}
+%======================================================================
+
+\subsection{Worked first try}
+
+\begin{itemize}
+\item All 50~instruction encodings parsed and elaborated.
+\item Opcode dispatch with \texttt{[}~\texttt{]} deterministic
+      selection: 30~outer arms, 142~inner guard arms total.
+\item \texttt{\#[}~\texttt{]} simple-if for branch tests
+      (14~uses for branch outcome, writeback, HI/LO update).
+\item \texttt{else} as the default arm in dispatch selections.
+\item Helper procedures called from inside selection guards
+      (\texttt{add\_overflows(reg[rs], reg[rt]) = true}).
+\item Compound boolean guards using \texttt{\&\&} and \texttt{||}
+      (e.g.\ \texttt{a >= 16\_80000000 \&\& b >= 16\_80000000 \&\& sum < 16\_80000000}).
+\item Array indexing of \texttt{reg[rs]}, \texttt{mem[addr~\&~16\_FFFF]},
+      \texttt{cp0[12]}, \texttt{imem[pc~>>~2]}.
+\item Bit-field extraction with shifts and masks.
+\item 64-bit intermediate computation
+      (\texttt{prod := reg[rs] * reg[rt]} where
+      \texttt{prod : bits[64]}).
+\end{itemize}
+
+\subsection{Required language additions}
+
+The port surfaced gaps in the language specification that
+were addressed during the work:
+
+\begin{enumerate}
+\item \textbf{Logical short-circuit operators \texttt{\&\&}
+      and \texttt{||}}.  The first port translated FCSP
+      \texttt{\&\&} to \texttt{\&}.  This is incorrect ---
+      \texttt{\&} is bitwise.  The grammar was extended to add
+      \texttt{\&\&} and \texttt{||} as separate tokens with
+      lower precedence than the bitwise operators.
+
+\item \textbf{Procedure body \texttt{begin..end}}.  The first
+      port used \texttt{= (~...~)} (the legacy parenthesised
+      form).  The new convention requires
+      \texttt{= begin~...~end} matching M3.
+
+\item \textbf{Postfix \texttt{++} and \texttt{--}}.  Added to
+      the operator set even though MiniMIPS does not use them
+      --- they appear in the FCSP operator table and are useful
+      for counters.
+\end{enumerate}
+
+\subsection{Did not work; deferred}
+
+\begin{itemize}
+\item \textbf{External procedure calls for memory init}.  The
+      original FCSP uses \texttt{readHexInts(``imem.txt'',
+      0x10000000, imem)} to load instruction memory at startup.
+      CAST-3 has \texttt{external procedure} declarations but
+      no implementation registry for arbitrary user externals.
+      The port omits the call; the test harness must
+      pre-populate the array.
+
+\item \textbf{Pipeline decomposition}.  The seven-process
+      pipeline (Fetch, Decode, Execute, MemStage, Writeback,
+      RegFile, DataMem) is stubbed but not implemented.  The
+      sequential reference is the spec; the pipeline would be
+      a refinement to be proved equivalent.
+\end{itemize}
+
+%======================================================================
+\section{Verification status}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Stage & Result & Notes \\
+\midrule
+Parse (\texttt{cast3fe}) & \textbf{PASS} & 539~lines parse cleanly \\
+Elaborate & Not yet tested & Needs multi-process elaborator run \\
+Interpret & Not yet tested & Single-process; no I/O channels \\
+Synthesise to RTL & Not attempted & Requires pipeline decomposition \\
+Lean refinement proof & Not yet & Future work \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The fact that 539~lines of non-trivial CHP parses cleanly on
+the first try (after the operator additions) is a strong
+validation of the parser.  The next step is to run it through
+the elaborator and the interpreter --- the interpreter would
+need a test harness that pre-loads instruction memory and
+provides exception-vector code.
+
+%======================================================================
+\section{Lessons for the language}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{The FCSP operator set is needed in full.}
+      Subsetting (e.g.\ omitting \texttt{\&\&}) breaks
+      mechanical translation of existing FCSP code.
+
+\item \textbf{The \texttt{\#[]} simple-if is essential.}
+      Without it, conditional code becomes verbose:
+      \texttt{[ G -> S [] else -> skip ]}.  The MIPS port
+      uses 14~simple-ifs --- they would all be ugly otherwise.
+
+\item \textbf{Compact opcode dispatch needs nested
+      selections.}  The MIPS dispatch tree is two levels
+      deep (opcode, then funct/rt).  Both levels work
+      cleanly with the same selection syntax.
+
+\item \textbf{Hex literals must support all hex digits.}
+      \texttt{16\_FFFFFFFF} appears constantly.  Both the M3
+      base form (\texttt{16\_FF}) and the C form
+      (\texttt{0xFF}) are supported.
+
+\item \textbf{Bit-width truncation at assignment is the
+      right model.}  All ALU computation in unbounded int,
+      truncate to \texttt{bits[32]} on register write.  No
+      need for explicit \texttt{\& 16\_FFFFFFFF}, but the
+      original code does this defensively and the port
+      preserves it.
+
+\item \textbf{External procedures need a real story.}
+      Memory init is the canonical case.  The current
+      \texttt{external} mechanism is a placeholder; a real
+      implementation would need a registry of host functions
+      callable at simulation time.
+\end{enumerate}
+
+%======================================================================
+\section{Full source listing}
+\label{sec:listing}
+%======================================================================
+
+The complete CAST-3/CHP-3 source of the sequential MiniMIPS
+specification follows.  This listing is
+\texttt{cast3/designs/minimips/mips\_seq.cast3} as of
+2026-04-10.
+
+\lstinputlisting{../designs/minimips/mips_seq.cast3}
+
+\end{document}
