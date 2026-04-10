@@ -1,12 +1,13 @@
 (cast3-file
   (interface "OpsOrShort"
+    (ghost-var "call_count" (nat-unbounded))
     (func-def "side_effect"
       (formals (formal "x" - (nat-unbounded)))
       (bool-type)
-      (seq (print (ident "x")) (assign (ident "side_effect") (bool-lit true))))
+      (seq (ghost-assign (ident "call_count") (add (ident "call_count") (int-lit 1))) (assign (ident "side_effect") (bool-lit true))))
     (type-opaque "T" (process-type
         (port "R" + (bool-type)))))
   (module "OpsOrShort" (exports "OpsOrShort")
     (reveal "T" (process
       (chp
-        (seq (var-decl "r" (bool-type)) (assign (ident "r") (or (bool-lit true) (call "side_effect" (int-lit 42)))) (assert (eq (ident "r") (bool-lit true))) (var-decl "b" (bool-type)) (assign (ident "b") (bool-lit true)) (assign (ident "r") (or (ident "b") (call "side_effect" (int-lit 99)))) (assert (eq (ident "r") (bool-lit true))) (send (ident "R") (ident "r"))))))))
+        (seq (var-decl "r" (bool-type)) (ghost-assign (ident "call_count") (int-lit 0)) (assign (ident "r") (|| (bool-lit true) (call "side_effect" (int-lit 42)))) (assert (eq (ident "r") (bool-lit true))) (assert (eq (ident "call_count") (int-lit 0))) (assign (ident "r") (|| (bool-lit false) (call "side_effect" (int-lit 99)))) (assert (eq (ident "r") (bool-lit true))) (assert (eq (ident "call_count") (int-lit 1))) (send (ident "R") (ident "r"))))))))
