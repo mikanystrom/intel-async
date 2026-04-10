@@ -29,36 +29,13 @@
 ;; 2. Inject hex loading and syscall intercept into the CHP body
 ;; ====================================================================
 
-;; The elaborated flat-design has structure:
-;;   (flat-design (process "MipsSeq" "T" (ports) (chp (seq ...body...))))
+;; The elaborated flat-design now uses channel-based I/O:
+;;   LoadAddr!pc; LoadData?instr;  (instead of imem[pc>>2])
+;;   Result!value;                 (for syscall output)
 ;;
-;; We need to:
-;;   a) Insert (foreign-call "read_hex_file" hex-path (ident "imem")) after var-decls
-;;   b) Replace the exception handler for exc_code=8 with (syscall)
-;;
-;; Strategy for (b): we find the det-sel that checks exc_code # 0 and
-;; wrap it so that exc_code=8 calls (syscall) instead.
-;;
-;; Actually, the simpler approach: insert a syscall check BEFORE the
-;; exception handler. After the execute dispatch, before the exception
-;; handling det-sel, insert:
-;;   (det-sel (guard (eq (ident "exc_code") (int-lit 8)) (syscall))
-;;            (guard (bool-lit true) (skip)))
-;; And in the existing exception handler, skip exc_code=8 by adding
-;; an extra check: exc_code # 0 && exc_code # 8.
-;;
-;; BUT modifying the S-expression tree is complex. Simpler approach:
-;; We don't modify the exception handler. Instead, we make the syscall
-;; statement handler smarter: it intercepts BEFORE the exception handler
-;; runs. We do this by wrapping the entire CHP body in a step-by-step
-;; executor that checks for exc_code=8 after each main-loop iteration.
-;;
-;; ACTUALLY, the simplest approach of all: just modify the flat-design
-;; S-expression to insert our code. The seq list is easily manipulable.
-
-;; Walk the S-expression and find the seq body of the loop guard.
-;; Inside that seq, after the execute dispatch det-sel, insert our
-;; syscall check. Also modify the exc_code # 0 check.
+;; The interpreter doesn't support real channels yet, so we simulate
+;; them: replace the send/recv pair with a foreign-call that looks up
+;; the instruction from the loaded hex table.
 
 ;; Helper: deep-transform an S-expression
 (define (sexp-transform sexp pred transform)
@@ -67,48 +44,69 @@
     ((pred sexp) (transform sexp))
     (else (map (lambda (x) (sexp-transform x pred transform)) sexp))))
 
-;; Insert a (foreign-call ...) statement after all var-decls in the
-;; outermost seq of the CHP body.
+;; Load hex into instruction memory and inject a var-decl + load for
+;; a hidden imem array.  Then replace (send LoadAddr pc); (recv LoadData instr)
+;; with (assign instr (array-access imem (rshift pc 2))).
 (define (inject-hex-load design hex-path)
-  (let* ((process (cadr design))              ; (process "MipsSeq" "T" (ports) (chp ...))
-         (chp (list-ref process 4))           ; (chp (seq ...))
-         (body (cadr chp))                    ; (seq stmt1 stmt2 ...)
-         (stmts (cdr body)))                  ; (stmt1 stmt2 ...)
-    ;; Find the last var-decl, insert foreign-call after it
-    (let split-loop ((rest stmts) (decls '()) (non-decls '()))
-      (if (null? rest)
-          ;; All are decls (unlikely)
+  (let* ((process (cadr design))
+         (chp (list-ref process 4))
+         (body (cadr chp))
+         (stmts (cdr body)))
+    ;; Insert imem var-decl + foreign-call after existing var-decls
+    (let split-loop ((rest stmts) (decls '()))
+      (if (or (null? rest)
+              (not (and (pair? (car rest)) (eq? (car (car rest)) 'var-decl))))
+          ;; Insert imem decl + hex load, then rest of body
           (set-car! (cdr chp)
             (cons 'seq (append (reverse decls)
+                               (list '(var-decl "imem" (array-type (int-lit 0) (int-lit 4095) (bits-type (int-lit 32)))))
                                (list (list 'foreign-call "read_hex_file"
                                            (list 'string-lit hex-path)
                                            (list 'ident "imem")))
-                               (reverse non-decls))))
-          (let ((s (car rest)))
-            (if (and (pair? s) (eq? (car s) 'var-decl))
-                (split-loop (cdr rest) (cons s decls) non-decls)
-                ;; First non-decl found — insert hex load before it
-                (set-car! (cdr chp)
-                  (cons 'seq (append (reverse decls)
-                                     (list (list 'foreign-call "read_hex_file"
-                                                 (list 'string-lit hex-path)
-                                                 (list 'ident "imem")))
-                                     (cons s (cdr rest)))))))))))
+                               rest)))
+          (split-loop (cdr rest) (cons (car rest) decls)))))
+  ;; Replace (send LoadAddr ...) + (recv LoadData ...) with array lookup
+  ;; The pattern in the seq is: ...(send "LoadAddr" pc)(recv "LoadData" instr)...
+  ;; Replace the pair with: (assign (ident "instr") (array-access (ident "imem") (rshift (ident "pc") (int-lit 2))))
+  (set! design
+    (sexp-transform design
+      (lambda (s)
+        (and (pair? s) (eq? (car s) 'send)
+             (pair? (cadr s)) (eq? (car (cadr s)) 'ident)
+             (string=? (cadr (cadr s)) "LoadAddr")))
+      (lambda (s)
+        ;; Replace send LoadAddr with skip (will be followed by array lookup)
+        '(skip))))
+  (set! design
+    (sexp-transform design
+      (lambda (s)
+        (and (pair? s) (eq? (car s) 'recv)
+             (pair? (cadr s)) (eq? (car (cadr s)) 'ident)
+             (string=? (cadr (cadr s)) "LoadData")))
+      (lambda (s)
+        ;; Replace recv LoadData with: instr := imem[pc >> 2]
+        (list 'assign (list 'ident "instr")
+              (list 'array-access (list 'ident "imem")
+                    (list 'rshift (list 'ident "pc") (list 'int-lit 2)))))))
+  ;; Replace (send Result ...) with (syscall-output value)
+  (set! design
+    (sexp-transform design
+      (lambda (s)
+        (and (pair? s) (eq? (car s) 'send)
+             (pair? (cadr s)) (eq? (car (cadr s)) 'ident)
+             (string=? (cadr (cadr s)) "Result")))
+      (lambda (s)
+        ;; Replace send Result with syscall-output pseudo-stmt
+        (list 'syscall-output (caddr s)))))
+  design)
 
-;; Insert a syscall check after the execute dispatch.
-;; We look for the exc_code # 0 check (which is a det-sel whose first
-;; guard checks exc_code != 0) and add a pre-check for exc_code = 8.
+;; Inject syscall handler: replace (assign exc_code 8) with (syscall)
+;; so SYSCALL triggers pseudo-syscall instead of exception handler.
+;; Note: with channel-based design, SYSCALL exc_code=8 is now handled
+;; via the Result channel in the CHP body. The inject-hex-load above
+;; converts those sends to (syscall-output ...). We still need to handle
+;; the case where the old exc_code=8 assign exists.
 (define (inject-syscall-handler design)
-  ;; Walk the S-expression and find any det-sel that tests exc_code
-  ;; We'll use a simpler approach: find the assign to exc_code inside
-  ;; the SYSCALL case (funct_v = 12) and replace it with (syscall).
-  ;;
-  ;; Actually simplest: walk the tree and replace
-  ;;   (assign (ident "exc_code") (int-lit 8))
-  ;; with
-  ;;   (syscall)
-  ;; This way the SYSCALL instruction directly triggers the pseudo-syscall
-  ;; instead of going through the exception handler.
   (sexp-transform design
     (lambda (s)
       (and (pair? s)
@@ -180,8 +178,8 @@
   (mips-load-elaborated! elab-file)
   (display "Loaded elaborated flat-design\n")
 
-  ;; Step 3: Inject hex file loading
-  (inject-hex-load *mips-elaborated* hex-path)
+  ;; Step 3: Inject hex file loading + channel simulation
+  (set! *mips-elaborated* (inject-hex-load *mips-elaborated* hex-path))
   (display "Injected hex file loading\n")
 
   ;; Step 4: Inject syscall handler
