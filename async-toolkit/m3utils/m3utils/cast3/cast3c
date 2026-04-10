@@ -78,10 +78,14 @@ DO_ALL=0
 LEAN_DIR=""
 CDB_DIR=""
 SEARCH_PATHS=""  # colon-separated additional search directories
+DO_INTERP=0
+INTERP_STEPS=1000
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --elaborate|-e)  DO_ELABORATE=1 ;;
+        --interp)        DO_INTERP=1; DO_ELABORATE=1 ;;
+        --interp-steps)  shift; INTERP_STEPS="$1" ;;
         --emit-lean)     DO_LEAN=1; DO_ELABORATE=1 ;;
         --emit-cdb)      DO_CDB=1; DO_ELABORATE=1 ;;
         --emit-cdb-json) DO_CDB_JSON=1; DO_ELABORATE=1 ;;
@@ -230,7 +234,7 @@ SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-errors* (quote ())) "
 SCHEME_BODY="(elaborate-file \"${SEXP_FILE}\")"
 
 # If any emitter is requested, we need to capture the elaborated result
-if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_CDB_JSON" = 1 ] || [ "$DO_SV" = 1 ]; then
+if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_CDB_JSON" = 1 ] || [ "$DO_SV" = 1 ] || [ "$DO_INTERP" = 1 ]; then
     SCHEME_BODY=""
 
     # Read and elaborate
@@ -274,6 +278,13 @@ if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_CDB_JSON" = 1 ] || [ "$DO_S
         mkdir -p "$SV_DIR"
         SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/synth-rtl.scm\") "
         SCHEME_BODY="${SCHEME_BODY}(synth-from-elaborated *flat* \"${SV_DIR}\") "
+    fi
+
+    # Interpreter — load interp.scm AFTER elaboration completes
+    # (interp.scm redefines env-lookup which would break the elaborator)
+    if [ "$DO_INTERP" = 1 ]; then
+        SCHEME_BODY="${SCHEME_BODY}(load \"${ELAB_DIR}/interp.scm\") "
+        SCHEME_BODY="${SCHEME_BODY}(interp-design *flat* (quote ()) ${INTERP_STEPS}) "
     fi
 fi
 

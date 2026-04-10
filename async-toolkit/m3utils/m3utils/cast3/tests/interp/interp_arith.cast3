@@ -1,0 +1,21 @@
+(* Interpreter test: arithmetic operators *)
+interface InterpArith;
+  type T <: process (R : +nat[16]);
+end InterpArith.
+
+module InterpArith;
+  reveal T = process
+    chp {
+      var a, b : nat[16];
+      a := 10; b := 3;
+      print(a + b);
+      print(a - b);
+      print(a * b);
+      print(a / b);
+      print(a % b);
+      print(a ** 2);
+      R!(a + b)
+    }
+  end;
+begin
+end InterpArith.

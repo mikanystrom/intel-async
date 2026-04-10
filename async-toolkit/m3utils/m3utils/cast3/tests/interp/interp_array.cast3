@@ -1,0 +1,22 @@
+(* Interpreter test: array indexing *)
+interface InterpArray;
+  type T <: process (R : +nat[8]);
+end InterpArray.
+
+module InterpArray;
+  reveal T = process
+    chp {
+      var a : array [0..3] of nat[8];
+      a[0] := 10;
+      a[1] := 20;
+      a[2] := 30;
+      a[3] := 40;
+      print(a[0]);
+      print(a[1]);
+      print(a[2]);
+      print(a[3]);
+      R!a[2]
+    }
+  end;
+begin
+end InterpArray.

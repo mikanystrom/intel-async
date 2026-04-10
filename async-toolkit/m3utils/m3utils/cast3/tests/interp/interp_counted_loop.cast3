@@ -1,0 +1,17 @@
+(* Interpreter test: <i:N:body> counted loop *)
+interface InterpCountedLoop;
+  type T <: process (R : +nat[8]);
+end InterpCountedLoop.
+
+module InterpCountedLoop;
+  reveal T = process
+    chp {
+      var sum : nat[8];
+      sum := 0;
+      <i : 5 : sum := sum + i; print(i) >;
+      print(sum);
+      R!sum
+    }
+  end;
+begin
+end InterpCountedLoop.

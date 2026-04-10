@@ -1,0 +1,22 @@
+(* Interpreter test: && and || basic evaluation *)
+(* For real short-circuit verification using ghost counters,
+ * see tests/ops/ops_and_short.cast3 and ops_or_short.cast3.
+ * The interpreter currently lacks ghost var update support. *)
+interface InterpLogical;
+  type T <: process (R : +bool);
+end InterpLogical.
+
+module InterpLogical;
+  reveal T = process
+    chp {
+      var a, b : bool;
+      a := true; b := false;
+      print(a && b);
+      print(a && a);
+      print(b || a);
+      print(b || b);
+      R!(a || b)
+    }
+  end;
+begin
+end InterpLogical.

@@ -1,0 +1,19 @@
+(* Interpreter test: record field access *)
+interface InterpRecord;
+  type point = record (x : nat[8]; y : nat[8]);
+  type T <: process (R : +nat[8]);
+end InterpRecord.
+
+module InterpRecord;
+  reveal T = process
+    chp {
+      var p : point;
+      p::x := 11;
+      p::y := 22;
+      print(p::x);
+      print(p::y);
+      R!p::y
+    }
+  end;
+begin
+end InterpRecord.

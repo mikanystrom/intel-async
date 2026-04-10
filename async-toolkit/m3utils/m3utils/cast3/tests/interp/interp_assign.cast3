@@ -1,0 +1,19 @@
+(* Interpreter test: assignments — checked vs truncating *)
+interface InterpAssign;
+  type T <: process (R : +nat[8]);
+end InterpAssign.
+
+module InterpAssign;
+  reveal T = process
+    chp {
+      var a : nat[8];
+      var b : bits[8];
+      a := 100; print(a);
+      a := 200; print(a);
+      b := 200; print(b);
+      b := 0;   print(b);
+      R!a
+    }
+  end;
+begin
+end InterpAssign.

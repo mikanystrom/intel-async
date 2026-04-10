@@ -1,0 +1,21 @@
+(* Interpreter test: comparison operators *)
+interface InterpCompare;
+  type T <: process (R : +bool);
+end InterpCompare.
+
+module InterpCompare;
+  reveal T = process
+    chp {
+      var a, b : nat[16];
+      a := 5; b := 7;
+      print(a < b);
+      print(a > b);
+      print(a <= b);
+      print(a >= b);
+      print(a = b);
+      print(a # b);
+      R!(a < b)
+    }
+  end;
+begin
+end InterpCompare.
