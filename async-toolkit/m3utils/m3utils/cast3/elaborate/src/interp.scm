@@ -536,9 +536,166 @@
                                      (number->string idx))))
            (error "Array access on non-array value"))))
 
+    ;; ================================================================
+    ;; Enum support
+    ;; ================================================================
+    ;; Enum values are represented as integers 0..N-1.
+    ;; The type carries the value names: (enum-type "idle" "running" "done")
+    ;; An enum literal is (enum-lit "running" (enum-type "idle" "running" "done"))
+    ;;   → evaluated to its ordinal (1 in this case).
+
+    ((eq? (car expr) 'enum-lit)
+     (let* ((val-name (cadr expr))
+            (ty (caddr expr))
+            (vals (cdr ty)))  ; list of enum value strings
+       (let find ((vs vals) (i 0))
+         (cond
+           ((null? vs) (error (string-append "Enum value not found: " val-name)))
+           ((string=? (car vs) val-name) i)
+           (else (find (cdr vs) (+ i 1)))))))
+
+    ;; first(T): returns the first value of a type
+    ;; (first type-expr) → integer
+    ((eq? (car expr) 'first)
+     (let ((ty (cadr expr)))
+       (cond
+         ((and (pair? ty) (eq? (car ty) 'nat-type))  (cadr ty))
+         ((and (pair? ty) (eq? (car ty) 'int-type))  (cadr ty))
+         ((and (pair? ty) (eq? (car ty) 'bits-type))  0)
+         ((and (pair? ty) (eq? (car ty) 'sbits-type))
+          (- (expt 2 (- (cadr ty) 1))))
+         ((and (pair? ty) (eq? (car ty) 'bool-type))  0)
+         ((and (pair? ty) (eq? (car ty) 'enum-type))  0)
+         (else 0))))
+
+    ;; last(T): returns the last value of a type
+    ;; (last type-expr) → integer
+    ((eq? (car expr) 'last)
+     (let ((ty (cadr expr)))
+       (cond
+         ((and (pair? ty) (eq? (car ty) 'nat-type))  (caddr ty))
+         ((and (pair? ty) (eq? (car ty) 'int-type))  (caddr ty))
+         ((and (pair? ty) (eq? (car ty) 'bits-type))
+          (- (expt 2 (cadr ty)) 1))
+         ((and (pair? ty) (eq? (car ty) 'sbits-type))
+          (- (expt 2 (- (cadr ty) 1)) 1))
+         ((and (pair? ty) (eq? (car ty) 'bool-type))  1)
+         ((and (pair? ty) (eq? (car ty) 'enum-type))
+          (- (length (cdr ty)) 1))
+         (else 0))))
+
+    ;; succ(x): next enum/integer value
+    ((eq? (car expr) 'succ)
+     (+ (eval-expr (cadr expr) env channels) 1))
+
+    ;; pred(x): previous enum/integer value
+    ((eq? (car expr) 'pred)
+     (- (eval-expr (cadr expr) env channels) 1))
+
+    ;; ord(x): convert to integer (identity for integer-backed enums)
+    ((eq? (car expr) 'ord)
+     (eval-expr (cadr expr) env channels))
+
+    ;; val(n, T): convert integer to typed value (identity for int-backed enums)
+    ;; S-expression: (val int-expr type-expr)
+    ((eq? (car expr) 'val)
+     (let* ((n (eval-expr (cadr expr) env channels))
+            (ty (caddr expr)))
+       ;; Range-check for enum
+       (if (and (pair? ty) (eq? (car ty) 'enum-type))
+           (let ((count (length (cdr ty))))
+             (if (or (< n 0) (>= n count))
+                 (error (string-append "val: index " (number->string n)
+                                       " out of range for enum with "
+                                       (number->string count) " values"))
+                 n))
+           n)))
+
+    ;; ================================================================
+    ;; bitsize(T) and bytesize(T)
+    ;; ================================================================
+    ;; These compute the bit-width of a type at runtime.
+    ;; (bitsize type-expr) → integer
+    ;; (bytesize type-expr) → integer
+
+    ((eq? (car expr) 'bitsize)
+     (let ((ty (cadr expr)))
+       (cond
+         ((and (pair? ty) (eq? (car ty) 'nat-type))
+          (let ((lo (cadr ty)) (hi (caddr ty)))
+            (if (and (number? lo) (number? hi))
+                (interp-ceiling-log2 (+ (- hi lo) 1))
+                (error "bitsize: non-constant nat range"))))
+         ((and (pair? ty) (eq? (car ty) 'int-type))
+          (let ((lo (cadr ty)) (hi (caddr ty)))
+            (if (and (number? lo) (number? hi))
+                (let ((bits-lo (if (>= lo 0) (+ (interp-ceiling-log2 (+ lo 1)) 1)
+                                   (+ (interp-ceiling-log2 (- lo)) 1)))
+                      (bits-hi (if (>= hi 0) (+ (interp-ceiling-log2 (+ hi 1)) 1)
+                                   (+ (interp-ceiling-log2 (- hi)) 1))))
+                  (max 1 (max bits-lo bits-hi)))
+                (error "bitsize: non-constant int range"))))
+         ((and (pair? ty) (eq? (car ty) 'bits-type))  (cadr ty))
+         ((and (pair? ty) (eq? (car ty) 'sbits-type)) (cadr ty))
+         ((and (pair? ty) (eq? (car ty) 'bool-type))  1)
+         ((and (pair? ty) (eq? (car ty) 'enum-type))
+          (interp-ceiling-log2 (length (cdr ty))))
+         ((and (pair? ty) (eq? (car ty) 'nat-sugar-type))
+          (if (number? (cadr ty)) (cadr ty)
+              (error "bitsize: non-constant nat sugar")))
+         ((and (pair? ty) (eq? (car ty) 'int-sugar-type))
+          (if (number? (cadr ty)) (cadr ty)
+              (error "bitsize: non-constant int sugar")))
+         ;; If it's already a number (pre-folded by elaborator), return it
+         ((number? ty) ty)
+         (else (error "bitsize: unsupported type")))))
+
+    ((eq? (car expr) 'bytesize)
+     (let ((bits (eval-expr (list 'bitsize (cadr expr)) env channels)))
+       (quotient (+ bits 7) 8)))
+
+    ;; ================================================================
+    ;; Bit range: x{hi:lo}
+    ;; ================================================================
+    ;; S-expression: (bit-range expr hi-expr lo-expr)
+    ;; Extract bits hi down to lo inclusive: (x >> lo) & ((1 << (hi-lo+1)) - 1)
+
+    ((eq? (car expr) 'bit-range)
+     (let* ((x  (eval-expr (cadr expr) env channels))
+            (hi (eval-expr (caddr expr) env channels))
+            (lo (eval-expr (cadddr expr) env channels))
+            (width (+ (- hi lo) 1))
+            (mask (- (arithmetic-shift 1 width) 1)))
+       (bitwise-and (arithmetic-shift x (- lo)) mask)))
+
+    ;; ================================================================
+    ;; Reduce expressions
+    ;; ================================================================
+    ;; (reduce-add "i" count-expr body-expr)
+    ;; (reduce-mul "i" count-expr body-expr)
+    ;; (reduce-and "i" count-expr body-expr)
+    ;; (reduce-or  "i" count-expr body-expr)
+    ;; (reduce-xor "i" count-expr body-expr)
+    ;; Iterate i from 0 to count-1, accumulate with operator.
+
+    ((eq? (car expr) 'reduce-add)
+     (interp-reduce expr env channels + 0))
+
+    ((eq? (car expr) 'reduce-mul)
+     (interp-reduce expr env channels * 1))
+
+    ((eq? (car expr) 'reduce-and)
+     (interp-reduce expr env channels bitwise-and -1))
+
+    ((eq? (car expr) 'reduce-or)
+     (interp-reduce expr env channels bitwise-ior 0))
+
+    ((eq? (car expr) 'reduce-xor)
+     (interp-reduce expr env channels bitwise-xor 0))
+
     (else
      (error (string-append "Unknown expression node: "
-                           (symbol->string (car expr)))))))
+                           (symbol->string (car expr))))))))
 
 ;; ====================================================================
 ;; 6. Statement interpreter (returns updated env or 'blocked)
@@ -1015,7 +1172,28 @@
     ((eq? (car ty) 'nat-sugar-type) 0)       ; nat[N] → nat[0..2^N-1]
     ((eq? (car ty) 'int-unbounded) 0)
     ((eq? (car ty) 'nat-unbounded) 0)
+    ;; Enum types: default is first value (ordinal 0)
+    ((eq? (car ty) 'enum-type) 0)
     (else 0)))
+
+;; ceiling-log2: smallest k such that 2^k >= n
+(define (interp-ceiling-log2 n)
+  (if (<= n 1) 0
+      (let loop ((k 0) (p 1))
+        (if (>= p n) k
+            (loop (+ k 1) (* p 2))))))
+
+;; Reduce helper: iterate i from 0 to count-1, accumulate op over body-expr
+;; expr is (reduce-OP "i" count-expr body-expr)
+(define (interp-reduce expr env channels op identity)
+  (let* ((var-name (cadr expr))
+         (count (eval-expr (caddr expr) env channels))
+         (body-expr (cadddr expr)))
+    (let loop ((i 0) (acc identity))
+      (if (>= i count) acc
+          (let ((scoped-env (env-set env var-name i)))
+            (loop (+ i 1)
+                  (op acc (eval-expr body-expr scoped-env channels))))))))
 
 ;; Sequential execution of a list of statements
 (define (interp-seq stmts env channels trace)
@@ -1920,6 +2098,134 @@
       (recv (ident "c") (ident "z"))))))
     (run-multi-process (list src b1 b2 dst) 100)))
 
+;; ====================================================================
+;; Test: Enum types
+;; ====================================================================
+(define (test-enums)
+  (display "\n--- Enum type tests ---\n")
+  (let ((state-type '(enum-type "idle" "running" "done")))
+    ;; enum-lit: named value → ordinal
+    (display "  enum-lit idle    = ")
+    (display (eval-expr `(enum-lit "idle" ,state-type) (env-empty) '()))
+    (newline)
+    (display "  enum-lit running = ")
+    (display (eval-expr `(enum-lit "running" ,state-type) (env-empty) '()))
+    (newline)
+    (display "  enum-lit done    = ")
+    (display (eval-expr `(enum-lit "done" ,state-type) (env-empty) '()))
+    (newline)
+    ;; first / last
+    (display "  first(state) = ")
+    (display (eval-expr `(first ,state-type) (env-empty) '()))
+    (newline)
+    (display "  last(state)  = ")
+    (display (eval-expr `(last ,state-type) (env-empty) '()))
+    (newline)
+    ;; succ / pred
+    (let ((e (env-set (env-empty) "s" 1)))
+      (display "  succ(1) = ")
+      (display (eval-expr '(succ (ident "s")) e '()))
+      (newline)
+      (display "  pred(1) = ")
+      (display (eval-expr '(pred (ident "s")) e '()))
+      (newline))
+    ;; ord / val
+    (display "  ord(running) = ")
+    (display (eval-expr `(ord (enum-lit "running" ,state-type)) (env-empty) '()))
+    (newline)
+    (display "  val(2, state) = ")
+    (display (eval-expr `(val (int-lit 2) ,state-type) (env-empty) '()))
+    (newline)
+    ;; first/last on other types
+    (display "  first(nat[3..10]) = ")
+    (display (eval-expr '(first (nat-type 3 10)) (env-empty) '()))
+    (newline)
+    (display "  last(nat[3..10])  = ")
+    (display (eval-expr '(last (nat-type 3 10)) (env-empty) '()))
+    (newline)
+    (display "  first(bits[8])    = ")
+    (display (eval-expr '(first (bits-type 8)) (env-empty) '()))
+    (newline)
+    (display "  last(bits[8])     = ")
+    (display (eval-expr '(last (bits-type 8)) (env-empty) '()))
+    (newline)))
+
+;; ====================================================================
+;; Test: bitsize / bytesize
+;; ====================================================================
+(define (test-bitsize)
+  (display "\n--- bitsize / bytesize tests ---\n")
+  (display "  bitsize(nat[0..255])  = ")
+  (display (eval-expr '(bitsize (nat-type 0 255)) (env-empty) '()))
+  (newline)
+  (display "  bitsize(bits[32])     = ")
+  (display (eval-expr '(bitsize (bits-type 32)) (env-empty) '()))
+  (newline)
+  (display "  bitsize(bool)         = ")
+  (display (eval-expr '(bitsize (bool-type)) (env-empty) '()))
+  (newline)
+  (display "  bitsize(enum 4 vals)  = ")
+  (display (eval-expr '(bitsize (enum-type "a" "b" "c" "d")) (env-empty) '()))
+  (newline)
+  (display "  bytesize(bits[32])    = ")
+  (display (eval-expr '(bytesize (bits-type 32)) (env-empty) '()))
+  (newline)
+  (display "  bytesize(bits[8])     = ")
+  (display (eval-expr '(bytesize (bits-type 8)) (env-empty) '()))
+  (newline)
+  (display "  bytesize(nat[0..255]) = ")
+  (display (eval-expr '(bytesize (nat-type 0 255)) (env-empty) '()))
+  (newline))
+
+;; ====================================================================
+;; Test: Bit range x{hi:lo}
+;; ====================================================================
+(define (test-bit-range)
+  (display "\n--- bit-range tests ---\n")
+  (let ((e (env-set (env-empty) "x" 305419896)))  ;; 0x12345678
+    (display "  x = 0x12345678\n")
+    (display "  x{7:0}   = ")
+    (display (eval-expr '(bit-range (ident "x") (int-lit 7) (int-lit 0)) e '()))
+    (newline)  ;; expect 0x78 = 120
+    (display "  x{15:8}  = ")
+    (display (eval-expr '(bit-range (ident "x") (int-lit 15) (int-lit 8)) e '()))
+    (newline)  ;; expect 0x56 = 86
+    (display "  x{23:16} = ")
+    (display (eval-expr '(bit-range (ident "x") (int-lit 23) (int-lit 16)) e '()))
+    (newline)  ;; expect 0x34 = 52
+    (display "  x{31:24} = ")
+    (display (eval-expr '(bit-range (ident "x") (int-lit 31) (int-lit 24)) e '()))
+    (newline)  ;; expect 0x12 = 18
+    (display "  x{3:0}   = ")
+    (display (eval-expr '(bit-range (ident "x") (int-lit 3) (int-lit 0)) e '()))
+    (newline)))  ;; expect 8
+
+;; ====================================================================
+;; Test: Reduce expressions
+;; ====================================================================
+(define (test-reduce)
+  (display "\n--- reduce expression tests ---\n")
+  ;; <+ i:5: i> = 0+1+2+3+4 = 10
+  (display "  <+ i:5: i>     = ")
+  (display (eval-expr '(reduce-add "i" (int-lit 5) (ident "i")) (env-empty) '()))
+  (newline)
+  ;; <* i:5: i+1> = 1*2*3*4*5 = 120
+  (display "  <* i:5: i+1>   = ")
+  (display (eval-expr '(reduce-mul "i" (int-lit 5) (add (ident "i") (int-lit 1))) (env-empty) '()))
+  (newline)
+  ;; <| i:4: 1<<i> = 1|2|4|8 = 15
+  (display "  <| i:4: 1<<i>  = ")
+  (display (eval-expr '(reduce-or "i" (int-lit 4) (lshift (int-lit 1) (ident "i"))) (env-empty) '()))
+  (newline)
+  ;; <^ i:3: i> = 0^1^2 = 3
+  (display "  <^ i:3: i>     = ")
+  (display (eval-expr '(reduce-xor "i" (int-lit 3) (ident "i")) (env-empty) '()))
+  (newline)
+  ;; <+ i:0: i> = identity = 0 (empty sum)
+  (display "  <+ i:0: i>     = ")
+  (display (eval-expr '(reduce-add "i" (int-lit 0) (ident "i")) (env-empty) '()))
+  (newline))
+
 (display "CHP-3 interpreter loaded.\n")
 (display "  (test-buffer '(42 100 0))  — run buffer with inputs\n")
 (display "  (test-counter 5)           — run counter for 5 outputs\n")
@@ -1933,3 +2239,7 @@
 (display "  (test-all-ops)             — test all binary/unary operators\n")
 (display "  (test-multi-pipeline)      — multi-process Source→Sink\n")
 (display "  (test-multi-buffer-chain)  — 4-process chain src→b1→b2→dst\n")
+(display "  (test-enums)               — enum types, first/last/succ/pred/ord/val\n")
+(display "  (test-bitsize)             — bitsize/bytesize on types\n")
+(display "  (test-bit-range)           — x{hi:lo} bit extraction\n")
+(display "  (test-reduce)              — <+ <* <| <^ reduce expressions\n")
