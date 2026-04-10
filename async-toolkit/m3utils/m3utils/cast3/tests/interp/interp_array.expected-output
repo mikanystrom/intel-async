@@ -1,5 +1,5 @@
-ERROR: Caught Scheme.E : ("Complex lvalue not yet supported")
-(called from) eval (if (eq? (car lhs) 'ident) (cadr lhs) (error "Complex lvalue not yet supported"))
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt chp env channels '())
-(called from) eval (interp-design *flat* '() 1000)
+10
+20
+30
+40
+  R!30

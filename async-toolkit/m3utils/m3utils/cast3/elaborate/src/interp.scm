@@ -447,29 +447,32 @@
     ((eq? (car expr) 'call)
      (let* ((proc-name (cadr expr))
             (raw-args (cddr expr))
-            (proc-info (proc-table-lookup proc-name)))
+            (proc-info (proc-table-lookup proc-name))
+            (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
            (let* ((params (car proc-info))
                   (body (cadr proc-info))
-                  (call-env (env-empty)))
+                  (call-env (env-empty))
+                  (saved-ctx *call-context*))
              ;; Bind parameters according to mode
              (let bind-loop ((ps params) (ra raw-args) (ce call-env))
                (if (null? ps)
                    ;; Execute body as a statement; procedure return value
                    ;; is the binding of proc-name in call-env (Pascal style).
                    ;; Pre-bind proc-name to 0 in call-env so the body can
-                   ;; assign to it.
-                   (let* ((ce2 (env-set ce proc-name 0))
-                          (result (interp-stmt body ce2 channels '())))
-                     (cond
-                       ((eq? (car result) 'done)
-                        ;; Return the value of proc-name from final env
-                        (let ((final-env (cadr result))
-                              (pair (assoc proc-name (cadr result))))
-                          (if pair (cdr pair) 0)))
-                       ((eq? (car result) 'error)
-                        (error (cadr result)))
-                       (else 0)))
+                   ;; assign to it.  Set *call-context* so selections use
+                   ;; the correct no-true-guard semantics (proc=abort).
+                   (let ((ce2 (env-set ce proc-name 0)))
+                     (set! *call-context* proc-kind)
+                     (let ((result (interp-stmt body ce2 channels '())))
+                       (set! *call-context* saved-ctx)
+                       (cond
+                         ((eq? (car result) 'done)
+                          (let ((pair (assoc proc-name (cadr result))))
+                            (if pair (cdr pair) 0)))
+                         ((eq? (car result) 'error)
+                          (error (cadr result)))
+                         (else 0))))
                    (let* ((p (car ps))
                           ;; param format: (formal "name" mode type)
                           (pname (if (and (pair? p) (> (length p) 1))
