@@ -1,0 +1,21 @@
+(* Interpreter test: bitwise operators *)
+interface InterpBitwise;
+  type T <: process (R : +bits[16]);
+end InterpBitwise.
+
+module InterpBitwise;
+  reveal T = process
+    chp {
+      var a, b : bits[16];
+      a := 16_FF; b := 16_0F;
+      print(a & b);
+      print(a | b);
+      print(a ^ b);
+      print(~a);
+      print(a << 4);
+      print(a >> 2);
+      R!(a & b)
+    }
+  end;
+begin
+end InterpBitwise.

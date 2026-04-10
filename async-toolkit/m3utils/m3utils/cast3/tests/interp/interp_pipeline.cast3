@@ -1,0 +1,20 @@
+(* Interpreter test: simple pipeline (single process emulating two stages) *)
+interface InterpPipeline;
+  type T <: process (R : +nat[8]);
+end InterpPipeline.
+
+module InterpPipeline;
+  reveal T = process
+    chp {
+      var stage1, stage2 : nat[8];
+      stage1 := 5;
+      stage2 := stage1 + 1;
+      print(stage1);
+      print(stage2);
+      stage1 := stage2 * 2;
+      print(stage1);
+      R!stage1
+    }
+  end;
+begin
+end InterpPipeline.

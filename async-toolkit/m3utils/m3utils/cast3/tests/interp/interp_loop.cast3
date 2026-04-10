@@ -1,0 +1,17 @@
+(* Interpreter test: *[] repetition with termination *)
+interface InterpLoop;
+  type T <: process (R : +nat[8]);
+end InterpLoop.
+
+module InterpLoop;
+  reveal T = process
+    chp {
+      var n : nat[8];
+      n := 3;
+      *[ [ n > 0 -> print(n); n := n - 1 ] ];
+      print(n);
+      R!n
+    }
+  end;
+begin
+end InterpLoop.

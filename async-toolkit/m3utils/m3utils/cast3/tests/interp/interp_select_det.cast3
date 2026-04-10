@@ -1,0 +1,19 @@
+(* Interpreter test: deterministic selection ([] separator) *)
+interface InterpSelectDet;
+  type T <: process (R : +nat[8]);
+end InterpSelectDet.
+
+module InterpSelectDet;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      x := 7;
+      [ x < 10 -> print(1)
+      [] x = 10 -> print(2)
+      [] x > 10 -> print(3)
+      ];
+      R!x
+    }
+  end;
+begin
+end InterpSelectDet.
