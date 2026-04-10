@@ -276,6 +276,28 @@ inductive TopLevel : Type where
                      (parent : ModuleId)
                      (replacements : List SubcellStmt)
 
+/-! ## Abstraction declarations (multi-level representation) -/
+
+/-- A guarantee clause in an abstraction declaration -/
+structure GuaranteeClause where
+  name : String
+  body : Expr
+
+/-- An abstraction declaration relates a concrete process type to an
+    abstract process type through alpha/gamma maps. -/
+structure AbstractionDecl where
+  concreteIntf : IntfId
+  concreteType : TypeId
+  abstractIntf : IntfId
+  abstractType : TypeId
+  alphaFormals : List FormalParam
+  alphaRet     : TypeExpr
+  alphaBody    : Stmt
+  gammaFormals : List FormalParam
+  gammaRet     : TypeExpr
+  gammaBody    : Stmt
+  guarantees   : List GuaranteeClause
+
 /-- A complete CAST-3 source file: `(cast3-file decl ...)` -/
 structure Cast3File where
   decls : List TopLevel
