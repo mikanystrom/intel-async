@@ -1,0 +1,22 @@
+(* Interpreter test: procedure body with no-true-guard selection aborts *)
+(* A procedure's selection with no satisfied guard is an immediate error. *)
+interface InterpProcAbort;
+  type T <: process (R : +nat[8]);
+end InterpProcAbort.
+
+module InterpProcAbort;
+  reveal T = process
+    chp {
+      procedure classify(v : -nat[8]) : nat[8] = begin
+        [ v > 100 -> classify := 1
+        : v > 200 -> classify := 2
+        ]
+      end;
+      var x : nat[8];
+      x := classify(50);
+      print(x);
+      R!x
+    }
+  end;
+begin
+end InterpProcAbort.

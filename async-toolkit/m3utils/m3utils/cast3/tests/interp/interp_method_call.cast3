@@ -1,0 +1,22 @@
+(* Interpreter test: inline procedure defined in CHP, called as expression *)
+(* Tests chp-proc-def registration and call dispatch. *)
+interface InterpMethodCall;
+  type T <: process (R : +nat[8]);
+end InterpMethodCall.
+
+module InterpMethodCall;
+  reveal T = process
+    chp {
+      procedure triple(v : -nat[8]) : nat[8] = begin
+        triple := v * 3
+      end;
+      var x : nat[8];
+      x := triple(5);
+      print(x);
+      x := triple(triple(2));
+      print(x);
+      R!x
+    }
+  end;
+begin
+end InterpMethodCall.

@@ -1,0 +1,25 @@
+(* Interpreter test: inline task definition in CHP *)
+(* Tasks may contain blocking ops but called as expression they return immediately. *)
+(* Here we use a non-blocking task (pure computation). *)
+interface InterpTaskCall;
+  type T <: process (R : +nat[8]);
+end InterpTaskCall.
+
+module InterpTaskCall;
+  reveal T = process
+    chp {
+      task clamp(v : -nat[8]) : nat[8] = begin
+        [ v > 100 -> clamp := 100
+        : v <= 100 -> clamp := v
+        ]
+      end;
+      var x : nat[8];
+      x := clamp(50);
+      print(x);
+      x := clamp(200);
+      print(x);
+      R!x
+    }
+  end;
+begin
+end InterpTaskCall.
