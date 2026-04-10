@@ -201,6 +201,116 @@
       (last-elem (cdr lst))))
 
 ;; ====================================================================
+;; 3c. Sparse arrays (mutable, any-size, alist-backed)
+;; ====================================================================
+
+(define (make-sparse-array default)
+  (list 'sparse-array default '()))
+
+(define (sparse-array? v)
+  (and (pair? v) (eq? (car v) 'sparse-array)))
+
+(define (sparse-array-ref arr idx)
+  (let loop ((entries (caddr arr)))
+    (if (null? entries) (cadr arr)
+        (if (= (caar entries) idx) (cdar entries)
+            (loop (cdr entries))))))
+
+(define (sparse-array-set! arr idx val)
+  (let loop ((entries (caddr arr)))
+    (if (null? entries)
+        (set-car! (cddr arr) (cons (cons idx val) (caddr arr)))
+        (if (= (caar entries) idx)
+            (set-cdr! (car entries) val)
+            (loop (cdr entries))))))
+
+(define (sparse-array-load-list! arr lst)
+  (let loop ((i 0) (rest lst))
+    (if (null? rest) i
+        (begin (sparse-array-set! arr i (car rest))
+               (loop (+ i 1) (cdr rest))))))
+
+;; ====================================================================
+;; 3d. Hex file reader
+;; ====================================================================
+
+(define (hex-digit-value c)
+  (cond
+    ((and (char>=? c #\0) (char<=? c #\9))
+     (- (char->integer c) (char->integer #\0)))
+    ((and (char>=? c #\a) (char<=? c #\f))
+     (+ 10 (- (char->integer c) (char->integer #\a))))
+    ((and (char>=? c #\A) (char<=? c #\F))
+     (+ 10 (- (char->integer c) (char->integer #\A))))
+    (else #f)))
+
+(define (read-line-from port)
+  (let loop ((acc '()))
+    (let ((c (read-char port)))
+      (cond
+        ((eof-object? c)
+         (if (null? acc) #f (list->string (reverse acc))))
+        ((or (char=? c #\newline) (char=? c #\return))
+         (list->string (reverse acc)))
+        (else (loop (cons c acc)))))))
+
+(define (hex-string->number s)
+  (let loop ((chars (string->list s)) (acc 0))
+    (if (null? chars) acc
+        (let ((d (hex-digit-value (car chars))))
+          (if d (loop (cdr chars) (+ (* acc 16) d))
+              acc)))))
+
+(define (skip-ws chars)
+  (cond
+    ((null? chars) '())
+    ((or (char=? (car chars) #\space) (char=? (car chars) #\tab))
+     (skip-ws (cdr chars)))
+    (else chars)))
+
+(define (string-trim-ws s)
+  (list->string (reverse (skip-ws (reverse (skip-ws (string->list s)))))))
+
+(define (read-hex-file filename)
+  (let ((result '()))
+    (call-with-input-file filename
+      (lambda (port)
+        (let loop ()
+          (let ((line (read-line-from port)))
+            (if (not line) (reverse result)
+                (let ((trimmed (string-trim-ws line)))
+                  (cond
+                    ((= (string-length trimmed) 0) (loop))
+                    ((and (>= (string-length trimmed) 2)
+                          (char=? (string-ref trimmed 0) #\/)
+                          (char=? (string-ref trimmed 1) #\/))
+                     (loop))
+                    (else
+                     (set! result (cons (hex-string->number trimmed) result))
+                     (loop)))))))))))
+
+(define (read-hex-file-into! filename arr)
+  (let ((words (read-hex-file filename)))
+    (sparse-array-load-list! arr words)))
+
+;; ====================================================================
+;; 3e. Procedure table auto-registration from elaborated S-expression
+;; ====================================================================
+
+(define (register-proc-defs! sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((eq? (car sexp) 'proc-def)
+     (let ((name (cadr sexp))
+           (params (caddr sexp))
+           (body (cadddr sexp)))
+       (proc-table-add! name params body)))
+    (else
+     (for-each (lambda (child)
+                 (if (pair? child) (register-proc-defs! child)))
+               sexp))))
+
+;; ====================================================================
 ;; 4. Type checking / assignment rules
 ;; ====================================================================
 
@@ -529,12 +639,23 @@
     ((eq? (car expr) 'array-access)
      (let ((arr (eval-expr (cadr expr) env channels))
            (idx (eval-expr (caddr expr) env channels)))
-       (if (and (pair? arr) (list? arr))
-           (if (< idx (length arr))
-               (list-ref arr idx)
-               (error (string-append "Array index out of bounds: "
-                                     (number->string idx))))
-           (error "Array access on non-array value"))))
+       (cond
+         ((sparse-array? arr) (sparse-array-ref arr idx))
+         ((and (pair? arr) (list? arr))
+          (if (< idx (length arr))
+              (list-ref arr idx)
+              (error (string-append "Array index out of bounds: "
+                                    (number->string idx)))))
+         (else (error "Array access on non-array value")))))
+
+    ;; Bit range: (bit-range expr hi lo) — extract bits [hi:lo]
+    ((eq? (car expr) 'bit-range)
+     (let* ((val (eval-expr (cadr expr) env channels))
+            (hi  (eval-expr (caddr expr) env channels))
+            (lo  (eval-expr (cadddr expr) env channels))
+            (width (+ (- hi lo) 1))
+            (mask  (- (expt 2 width) 1)))
+       (bitwise-and (arithmetic-shift val (- lo)) mask)))
 
     (else
      (error (string-append "Unknown expression node: "
@@ -662,15 +783,29 @@
             (val (eval-expr init-expr env channels)))
        (list 'done (env-set env name (type-check-assign ty val)) trace)))
 
-    ;; Assignment: (assign lhs rhs)
+    ;; Assignment: (assign lhs rhs) — supports ident and array-access lvalues
     ((eq? (car stmt) 'assign)
      (let* ((lhs (cadr stmt))
             (rhs (caddr stmt))
-            (val (eval-expr rhs env channels))
-            (name (if (eq? (car lhs) 'ident) (cadr lhs)
-                      (error "Complex lvalue not yet supported"))))
-       (env-update! env name val)
-       (list 'done env trace)))
+            (val (eval-expr rhs env channels)))
+       (cond
+         ((eq? (car lhs) 'ident)
+          (env-update! env (cadr lhs) val)
+          (list 'done env trace))
+         ((eq? (car lhs) 'array-access)
+          (let* ((base (cadr lhs))
+                 (idx-expr (caddr lhs))
+                 (idx (eval-expr idx-expr env channels))
+                 (arr-name (if (and (pair? base) (eq? (car base) 'ident))
+                               (cadr base)
+                               (error "Complex array base in assignment")))
+                 (arr (env-lookup env arr-name)))
+            (cond
+              ((sparse-array? arr) (sparse-array-set! arr idx val))
+              ((and (pair? arr) (list? arr)) (list-set! arr idx val))
+              (else (error (string-append "Assignment to non-array: " arr-name))))
+            (list 'done env trace)))
+         (else (error "Complex lvalue not yet supported")))))
 
     ;; Ghost assignment: (ghost-assign lhs rhs)
     ((eq? (car stmt) 'ghost-assign)
@@ -755,9 +890,22 @@
     ;; so selection with no true guard waits/blocks.
     ((eq? (car stmt) 'call)
      (let* ((proc-name (cadr stmt))
-            (raw-args (cddr stmt))
-            (proc-info (proc-table-lookup proc-name))
-            (proc-kind (proc-table-lookup-kind proc-name)))
+            (raw-args (cddr stmt)))
+       ;; Foreign procedure: read_hex_file
+       (if (string=? proc-name "read_hex_file")
+           (let* ((filename (eval-expr (car raw-args) env channels))
+                  (arr-ident (cadr raw-args))
+                  (arr-name (if (and (pair? arr-ident) (eq? (car arr-ident) 'ident))
+                                (cadr arr-ident)
+                                (error "read_hex_file: array arg must be ident")))
+                  (arr (env-lookup env arr-name))
+                  (n (read-hex-file-into! filename arr)))
+             (display (string-append "Loaded " (number->string n)
+                                     " words from " filename "\n"))
+             (list 'done env trace))
+       ;; Normal procedure call
+       (let* ((proc-info (proc-table-lookup proc-name))
+              (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
            (let* ((params (car proc-info))
                   (body (cadr proc-info))
@@ -817,7 +965,7 @@
                                        0)))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
-           (error (string-append "Undefined procedure: " proc-name)))))
+           (error (string-append "Undefined procedure: " proc-name)))))))
 
     ;; Skip
     ((eq? (car stmt) 'skip)
@@ -998,6 +1146,36 @@
            (list 'done env trace)
            (interp-elab-loop var-name n body 0 env channels trace))))
 
+    ;; MIPS pseudo-syscall: (syscall)
+    ((eq? (car stmt) 'syscall)
+     (let* ((regs (env-lookup env "reg"))
+            (v0 (if (sparse-array? regs) (sparse-array-ref regs 2) (list-ref regs 2)))
+            (a0 (if (sparse-array? regs) (sparse-array-ref regs 4) (list-ref regs 4))))
+       (cond
+         ((= v0 1)
+          (display a0)
+          (list 'done env (append trace (list (list 'syscall 'print_int a0)))))
+         ((= v0 4)
+          (let ((mem-arr (env-lookup env "mem")))
+            (if (sparse-array? mem-arr)
+                (let print-loop ((addr a0))
+                  (let ((byte (sparse-array-ref mem-arr addr)))
+                    (if (= byte 0) '()
+                        (begin (display (integer->char byte))
+                               (print-loop (+ addr 1))))))
+                (display "[print_string]")))
+          (list 'done env (append trace (list (list 'syscall 'print_string a0)))))
+         ((= v0 10)
+          (display "[exit]\n")
+          (env-update! env "running" 0)
+          (list 'done env (append trace (list (list 'syscall 'exit)))))
+         ((= v0 11)
+          (display (integer->char a0))
+          (list 'done env (append trace (list (list 'syscall 'print_char a0)))))
+         (else
+          (display (string-append "Unknown syscall $v0=" (number->string v0) "\n"))
+          (list 'done env trace)))))
+
     (else
      (error (string-append "Unknown statement: "
                            (symbol->string (car stmt)))))))
@@ -1015,6 +1193,8 @@
     ((eq? (car ty) 'nat-sugar-type) 0)       ; nat[N] → nat[0..2^N-1]
     ((eq? (car ty) 'int-unbounded) 0)
     ((eq? (car ty) 'nat-unbounded) 0)
+    ((eq? (car ty) 'array-type)
+     (make-sparse-array (type-default (cadddr ty))))
     (else 0)))
 
 ;; Sequential execution of a list of statements
@@ -1607,13 +1787,24 @@
 
 (define (interp-design design channel-inputs max-steps)
   (display (string-append "=== CHP-3 Interpreter ===\n"))
+  (register-proc-defs! design)
   (let ((procs (parse-flat-design design)))
     (for-each
-     (lambda (proc-def)
-       (let ((name (cadr proc-def)))
+     (lambda (pd)
+       (let ((name (cadr pd)))
          (display (string-append "Process: " name "\n"))))
      procs)
     (run-single-process design channel-inputs max-steps)))
+
+;; interp-design-sexp: top-level entry for self-contained flat-designs.
+;; Resets proc table, auto-registers proc-defs, and runs.
+(define (interp-design-sexp sexp max-steps)
+  (display "=== CHP-3 Interpreter (flat-design) ===\n")
+  (set! *proc-table* '())
+  (register-proc-defs! sexp)
+  (display (string-append "Registered " (number->string (length *proc-table*))
+                          " procedures\n"))
+  (run-single-process sexp '() max-steps))
 
 ;; Convenience: run buffer with specific inputs
 (define (test-buffer inputs)
@@ -1920,6 +2111,161 @@
       (recv (ident "c") (ident "z"))))))
     (run-multi-process (list src b1 b2 dst) 100)))
 
+;; ====================================================================
+;; MiniMIPS trivial test — Phase 1 milestone
+;; ====================================================================
+
+(define (test-trivial-mips hex-path)
+  (set! *proc-table* '())
+  ;; Register sign_ext16 helper
+  (proc-table-add! "sign_ext16"
+    (list (list 'formal "x" '- '(nat-unbounded)))
+    '(det-sel
+      (guard (ge (ident "x") (hex-lit 32768))
+        (assign (ident "sign_ext16")
+          (band (bor (ident "x") (hex-lit 4294901760))
+                (hex-lit 4294967295))))
+      (else-guard
+        (assign (ident "sign_ext16") (ident "x")))))
+
+  (let ((design
+    `(flat-design
+      (process "MipsSeq" "T"
+        (ports)
+        (chp
+          (seq
+            (var-decl "reg"  (array-type 0 31 (bits-type 32)))
+            (var-decl "imem" (array-type 0 4095 (bits-type 32)))
+            (var-decl "mem"  (array-type 0 65535 (bits-type 8)))
+            (var-decl "pc"   (bits-type 32))
+            (var-decl "running" (bool-type))
+            (var-decl "instr"      (bits-type 32))
+            (var-decl "opcode"     (bits-type 6))
+            (var-decl "rs"         (bits-type 5))
+            (var-decl "rt"         (bits-type 5))
+            (var-decl "rd"         (bits-type 5))
+            (var-decl "funct_v"    (bits-type 6))
+            (var-decl "raw_imm16"  (bits-type 32))
+            (var-decl "imm"        (bits-type 32))
+            (var-decl "result"     (bits-type 32))
+            (var-decl "dest"       (bits-type 5))
+            (var-decl "reg_write"  (bits-type 1))
+            (var-decl "exc_code"   (nat-type 0 255))
+            ;; Init
+            (assign (ident "pc") (int-lit 0))
+            (assign (ident "running") (bool-lit #t))
+            (assign (array-access (ident "reg") (int-lit 0)) (int-lit 0))
+            ;; Load hex file
+            (call "read_hex_file" (string-lit ,hex-path) (ident "imem"))
+            ;; Main loop
+            (loop
+              (sel
+                (guard (ne (ident "running") (int-lit 0))
+                  (seq
+                    ;; Fetch
+                    (assign (ident "instr")
+                      (array-access (ident "imem")
+                        (rshift (ident "pc") (int-lit 2))))
+                    ;; Decode
+                    (assign (ident "opcode")
+                      (band (rshift (ident "instr") (int-lit 26)) (hex-lit 63)))
+                    (assign (ident "rs")
+                      (band (rshift (ident "instr") (int-lit 21)) (hex-lit 31)))
+                    (assign (ident "rt")
+                      (band (rshift (ident "instr") (int-lit 16)) (hex-lit 31)))
+                    (assign (ident "rd")
+                      (band (rshift (ident "instr") (int-lit 11)) (hex-lit 31)))
+                    (assign (ident "funct_v")
+                      (band (ident "instr") (hex-lit 63)))
+                    (assign (ident "raw_imm16")
+                      (band (ident "instr") (hex-lit 65535)))
+                    (assign (ident "imm")
+                      (call "sign_ext16" (ident "raw_imm16")))
+                    ;; Defaults
+                    (assign (ident "result") (int-lit 0))
+                    (assign (ident "dest") (int-lit 0))
+                    (assign (ident "reg_write") (int-lit 0))
+                    (assign (ident "exc_code") (int-lit 0))
+                    ;; Execute
+                    (det-sel
+                      (guard (eq (ident "opcode") (int-lit 0))
+                        (det-sel
+                          (guard (eq (ident "funct_v") (int-lit 0)) (skip))
+                          (guard (eq (ident "funct_v") (hex-lit 12))
+                            (assign (ident "exc_code") (int-lit 8)))
+                          (else-guard (skip))))
+                      (guard (eq (ident "opcode") (hex-lit 9))
+                        (seq
+                          (assign (ident "result")
+                            (band (add (array-access (ident "reg") (ident "rs"))
+                                       (ident "imm"))
+                                  (hex-lit 4294967295)))
+                          (assign (ident "dest") (ident "rt"))
+                          (assign (ident "reg_write") (int-lit 1))))
+                      (guard (eq (ident "opcode") (hex-lit 15))
+                        (seq
+                          (assign (ident "result")
+                            (band (lshift (ident "raw_imm16") (int-lit 16))
+                                  (hex-lit 4294967295)))
+                          (assign (ident "dest") (ident "rt"))
+                          (assign (ident "reg_write") (int-lit 1))))
+                      (guard (eq (ident "opcode") (hex-lit 13))
+                        (seq
+                          (assign (ident "result")
+                            (bor (array-access (ident "reg") (ident "rs"))
+                                 (ident "raw_imm16")))
+                          (assign (ident "dest") (ident "rt"))
+                          (assign (ident "reg_write") (int-lit 1))))
+                      (else-guard
+                        (seq (print (string-lit "Unknown opcode"))
+                             (assign (ident "running") (int-lit 0)))))
+                    ;; Syscall
+                    (det-sel
+                      (guard (eq (ident "exc_code") (int-lit 8)) (syscall))
+                      (else-guard (skip)))
+                    ;; Writeback
+                    (simple-if
+                      (guard
+                        (band (ne (ident "reg_write") (int-lit 0))
+                              (ne (ident "dest") (int-lit 0)))
+                        (assign (array-access (ident "reg") (ident "dest"))
+                                (ident "result"))))
+                    ;; Advance PC
+                    (assign (ident "pc")
+                      (add (ident "pc") (int-lit 4)))))))
+          ))
+      )))
+    (display "=== MiniMIPS trivial test ===\n")
+    (display (string-append "Loading: " hex-path "\n"))
+    (interp-design-sexp design 1000))))
+
+;; Test bit-range expression
+(define (test-bit-range)
+  (display "\n--- bit-range tests ---\n")
+  (let ((env (env-set (env-empty) "x" 4294967295)))
+    (display "  0xFFFFFFFF{31:26} = ")
+    (display (eval-expr '(bit-range (ident "x") (int-lit 31) (int-lit 26)) env '()))
+    (newline)
+    (display "  0xFFFFFFFF{15:0} = ")
+    (display (eval-expr '(bit-range (ident "x") (int-lit 15) (int-lit 0)) env '()))
+    (newline))
+  (let ((env (env-set (env-empty) "x" 606076930)))
+    (display "  0x24200002{31:26} = ")
+    (display (eval-expr '(bit-range (ident "x") (int-lit 31) (int-lit 26)) env '()))
+    (newline)))
+
+;; Test sparse array
+(define (test-sparse-array)
+  (display "\n--- sparse-array tests ---\n")
+  (let ((arr (make-sparse-array 0)))
+    (sparse-array-set! arr 5 42)
+    (sparse-array-set! arr 1000 99)
+    (display "  arr[5] = ") (display (sparse-array-ref arr 5)) (newline)
+    (display "  arr[1000] = ") (display (sparse-array-ref arr 1000)) (newline)
+    (display "  arr[0] (default) = ") (display (sparse-array-ref arr 0)) (newline)
+    (sparse-array-set! arr 5 100)
+    (display "  arr[5] after update = ") (display (sparse-array-ref arr 5)) (newline)))
+
 (display "CHP-3 interpreter loaded.\n")
 (display "  (test-buffer '(42 100 0))  — run buffer with inputs\n")
 (display "  (test-counter 5)           — run counter for 5 outputs\n")
@@ -1933,3 +2279,6 @@
 (display "  (test-all-ops)             — test all binary/unary operators\n")
 (display "  (test-multi-pipeline)      — multi-process Source→Sink\n")
 (display "  (test-multi-buffer-chain)  — 4-process chain src→b1→b2→dst\n")
+(display "  (test-bit-range)           — test bit-range extraction\n")
+(display "  (test-sparse-array)        — test sparse array operations\n")
+(display "  (test-trivial-mips \"path/to/trivial.hex\") — MiniMIPS test\n")
