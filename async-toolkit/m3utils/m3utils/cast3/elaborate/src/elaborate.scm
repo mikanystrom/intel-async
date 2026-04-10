@@ -1559,13 +1559,22 @@
              (lambda (binding)
                (env-bind! type-env (car binding) (cdr binding)))
              (interface-record-bindings ir))))
-      ;; Register port types — resolve through type-env to preserve branded
+      ;; Register port types — resolve through type-env.
+      ;; Also enforce D8: port directions must be - or +, NOT +- (VAR).
+      ;; +- is only legal in procedure parameters.
       (if (and (pair? ports-clause) (eq? (car ports-clause) 'ports))
           (for-each
            (lambda (p)
              (if (and (pair? p) (eq? (car p) 'port))
-                 (let ((resolved (resolve-type-fully (cadddr p) type-env)))
-                   (env-bind! type-env (cadr p) resolved))))
+                 (let ((port-name (cadr p))
+                       (port-dir (caddr p))
+                       (resolved (resolve-type-fully (cadddr p) type-env)))
+                   (if (or (eq? port-dir '+-) (equal? port-dir "+-"))
+                       (elab-error (string-append
+                        "Semantic error: port '" port-name
+                        "' has direction '+-' (VAR) which is only legal for"
+                        " procedure parameters, not process ports.")))
+                   (env-bind! type-env port-name resolved))))
            (cdr ports-clause)))
       ;; Check each block
       (for-each
@@ -1924,7 +1933,25 @@
                        (proc-has-channel-op? item))
                   (env-bind! intf-env
                     (string-append "__impure__" (cadr item)) #t)))
-             ((assume guarantee invariant ghost-var)
+             ((assume guarantee invariant)
+              ;; Contract: (assume name expr) or (assume name (string-lit "..."))
+              ;; String form is legacy documentation.
+              ;; Expression form is a boolean expression over ghost vars
+              ;; (for the proof system, not runtime checking).
+              ;; Resolve the expression so constants fold.
+              (let* ((name (cadr item))
+                     (body (caddr item))
+                     (is-string (and (pair? body)
+                                     (eq? (car body) 'string-lit)))
+                     (resolved
+                      (if is-string
+                          ;; String: store as-is
+                          item
+                          ;; Expression: resolve (but don't fold — ghost refs
+                          ;; won't resolve to concrete values at elaboration time)
+                          `(,(car item) ,name ,(resolve-expr body intf-env)))))
+                (set! bindings (cons (cons name resolved) bindings))))
+             ((ghost-var)
               (set! bindings (cons (cons (cadr item) item) bindings)))
              ;; consts already handled in first pass
              ((const-def) #f)
