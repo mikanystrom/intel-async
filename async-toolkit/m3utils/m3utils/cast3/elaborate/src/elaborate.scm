@@ -376,7 +376,8 @@
            (if (boolean? a) (not a) `(not ,a))))
 
         ;; Logical short-circuit AND (&&): bool x bool -> bool
-        ((and)
+        ;; New tag is && — accept old 'and for backward compat with parser.
+        ((&& and)
          (let ((a (eval-const (cadr expr) env)))
            (cond
             ((eq? a #f) #f)  ;; short-circuit
@@ -385,10 +386,11 @@
              (let ((b (eval-const (caddr expr) env)))
                (if (and (boolean? a) (boolean? b))
                    (and a b)
-                   `(and ,a ,b)))))))
+                   `(,tag ,a ,b)))))))
 
         ;; Logical short-circuit OR (||): bool x bool -> bool
-        ((or)
+        ;; New tag is || — accept old 'or for backward compat with parser.
+        ((|| or)
          (let ((a (eval-const (cadr expr) env)))
            (cond
             ((eq? a #t) #t)  ;; short-circuit
@@ -397,7 +399,7 @@
              (let ((b (eval-const (caddr expr) env)))
                (if (and (boolean? a) (boolean? b))
                    (or a b)
-                   `(or ,a ,b)))))))
+                   `(,tag ,a ,b)))))))
 
         ;; Bitwise AND (&)
         ((bit-and)
@@ -845,7 +847,7 @@
         ;; Binary ops — recurse on children, try constant folding
         ;; FCSP operators: arithmetic, comparison, bitwise, shift, logical
         ((add sub mul div mod exp pow eq ne lt gt le ge
-          and or xor bit-and bit-or bit-xor
+          && || and or xor bit-and bit-or bit-xor
           lshift rshift shl shr)
          (let ((a (resolve-expr (cadr expr) env))
                (b (resolve-expr (caddr expr) env)))
@@ -1627,7 +1629,7 @@
                               " in guard. Distinct enumeration types."))))
                         (else #f)))))))
           ;; Boolean connectives: recurse
-          ((and or) (check-guard-expr! (cadr expr) type-env mod-name)
+          ((&& || and or) (check-guard-expr! (cadr expr) type-env mod-name)
                     (check-guard-expr! (caddr expr) type-env mod-name))
           ((not)    (check-guard-expr! (cadr expr) type-env mod-name))
           (else #f)))))
