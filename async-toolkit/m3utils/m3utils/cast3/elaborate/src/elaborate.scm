@@ -910,9 +910,6 @@
         ((succ pred ord)
          `(,tag ,(resolve-expr (cadr expr) env)))
 
-        ((anon-array)
-         `(anon-array ,@(map (lambda (a) (resolve-expr a env)) (cdr expr))))
-
         ;; Reduce loops
         ((reduce-add reduce-mul reduce-and reduce-or reduce-xor)
          (let* ((var-name (cadr expr))

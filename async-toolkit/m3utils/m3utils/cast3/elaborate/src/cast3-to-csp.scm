@@ -337,11 +337,6 @@
                       ((reduce-xor) '^))))
            `(loop-expression ,idx (range ,lo ,hi) ,op ,body)))
 
-        ;; --- Anonymous array ---
-        ((anon-array)
-         ;; No direct equivalent; pass through as list of values
-         (map convert-expr-to-csp (cdr expr)))
-
         ;; --- Fallthrough ---
         (else (map convert-expr-to-csp expr)))))))
 
