@@ -371,7 +371,6 @@ primary_expr:
   qual_call                T_IDENT '.' T_IDENT '(' expr_list ')'
   probe                    '#' expr
   paren                    '(' expr ')'
-  anon_array               '{' expr_list '}'
   ord                      T_ORD '(' expr ')'
   val                      T_VAL '(' expr ',' type_expr ')'
   rep                      T_REP '(' expr ',' type_expr ')'
