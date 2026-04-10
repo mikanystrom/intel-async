@@ -798,6 +798,22 @@ end;
 
 Note: body uses \keyword{begin}..\keyword{end}, not braces.
 
+\subsubsection*{Legacy Body Form}
+
+For backward compatibility with earlier drafts, the parenthesized
+body form is also accepted:
+
+\begin{lstlisting}
+procedure min(a : -nat; b : -nat) : nat
+  = ( [ a <= b -> min := a
+      : a > b  -> min := b
+      ] );
+\end{lstlisting}
+
+This form is \emph{deprecated}.  New code should use
+\keyword{begin}..\keyword{end}.  The grammar accepts both;
+the parenthesized form may be removed in a future revision.
+
 \subsection{Parameter Directions}
 
 \begin{itemize}
@@ -1064,14 +1080,28 @@ must be mutually exclusive; overlap is undefined behavior.
 
 \section{Simple Conditional (Non-blocking)}
 
-From FCSP (\S3.2.4): if $G$ is true, execute $S$; if false,
-skip immediately (non-blocking):
+From FCSP (\S3.2.4): a non-blocking conditional.  Like \op{[ ]}
+selection but instead of waiting when no guard is true, it skips:
 
 \begin{lstlisting}
 #[ G -> S ]
 \end{lstlisting}
 
 Equivalent to \texttt{[ G -> S : else -> skip ]} but more concise.
+
+The \op{\#[ ]} form also accepts multiple guards using the same
+separators as ordinary selection (\op{:} for nondeterministic,
+\op{[]} for deterministic).  If no guard is true, the simple
+conditional skips silently:
+
+\begin{lstlisting}
+#[ x > 0 -> R!x : x = 0 -> R!0 ]
+#[ ready -> A!val [] busy -> wait ]
+\end{lstlisting}
+
+The single-guard form \texttt{\#[ G -> S ]} is the most common
+use; the multi-guard form is provided for symmetry with
+ordinary selection.
 
 \section{Nondeterministic Value (\texttt{\_})}
 
@@ -1569,9 +1599,13 @@ non-terminals in \nonterminal{italic}.
 
 <proc\_decl> ::= `procedure' <ident> `(' <formal\_list> `)' `:' <type\_expr>
   `=' `begin' <chp\_body> `end' `;'
+\alt `procedure' <ident> `(' <formal\_list> `)' `:' <type\_expr>
+  `=' `(' <chp\_body> `)' `;'   (* legacy *)
 
 <task\_decl> ::= `task' <ident> `(' <formal\_list> `)' `:' <type\_expr>
   `=' `begin' <chp\_body> `end' `;'
+\alt `task' <ident> `(' <formal\_list> `)' `:' <type\_expr>
+  `=' `(' <chp\_body> `)' `;'   (* legacy *)
 
 <extern\_decl> ::= `external' `procedure' <ident>
   `(' <formal\_list> `)' `:' <type\_expr> `;'
@@ -1617,6 +1651,7 @@ non-terminals in \nonterminal{italic}.
 \alt `represents' <type\_expr> `as' <encoding>
 \alt <ident>
 \alt <ident> `.' <ident>
+\alt <ident> `(' <actual\_list> `)' `.' <ident>   (* inline generic instantiation *)
 \end{grammar}
 
 \section{Formal Parameters}
@@ -1656,7 +1691,8 @@ non-terminals in \nonterminal{italic}.
 
 <selection> ::= `[' <guard> \{ `:' <guard> \} `]'
 \alt `[' <guard> \{ `[]' <guard> \} `]'
-\alt `\#[' <guard> `]'
+\alt `\#[' <guard> \{ `:' <guard> \} `]'
+\alt `\#[' <guard> \{ `[]' <guard> \} `]'
 
 <guard> ::= <expr> `->' <chp\_stmt\_seq>
 \alt `else' `->' <chp\_stmt\_seq>
