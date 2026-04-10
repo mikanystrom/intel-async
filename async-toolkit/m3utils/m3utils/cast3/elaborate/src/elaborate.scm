@@ -1315,6 +1315,46 @@
                                processes)))))))
      decls)
 
+    ;; === Pass 4.5: Instantiate subcell processes ===
+    ;; For each process with subcells, look up each subcell's
+    ;; generic module, instantiate it with the actuals, and emit
+    ;; a new process for each instance. This makes the flat-design
+    ;; complete for the interpreter (which needs CHP bodies for
+    ;; every process it runs).
+    (let ((inst-procs '()))
+      (for-each
+       (lambda (proc)
+         (if (and (pair? proc) (eq? (car proc) 'process))
+             (let ((blocks (cddddr proc)))
+               (for-each
+                (lambda (block)
+                  (if (and (pair? block) (eq? (car block) 'subcells))
+                      (for-each
+                       (lambda (item)
+                         (if (and (pair? item) (eq? (car item) 'instance))
+                             (let* ((inst-name (cadr item))
+                                    (proc-type (caddr item))
+                                    (actuals-clause (cadddr item))
+                                    (actuals (if (and (pair? actuals-clause)
+                                                      (eq? (car actuals-clause) 'actuals))
+                                                 (cdr actuals-clause) '()))
+                                    (intf-name
+                                     (if (and (pair? proc-type)
+                                              (eq? (car proc-type) 'qualified-type))
+                                         (cadr proc-type) #f))
+                                    (inst-proc
+                                     (if intf-name
+                                         (instantiate-subcell-process
+                                          inst-name intf-name actuals
+                                          global-env decls) #f)))
+                               (if inst-proc
+                                   (set! inst-procs (cons inst-proc inst-procs))))))
+                       (cdr block))))
+                blocks))))
+       processes)
+      ;; Append instantiated processes to the main list
+      (set! processes (append inst-procs processes)))
+
     ;; === Pass 5: Type checking ===
     ;; Each process is checked with its module-env (which has exports
     ;; and imports visible).  We store the env alongside the process
@@ -1357,6 +1397,114 @@
          (equal? (cadr (car procs)) name))
     (car procs))
    (else (find-process-by-module name (cdr procs)))))
+
+;; Instantiate a subcell process: look up the module by interface name,
+;; bind its generic params to actuals, and produce a (process ...) record
+;; named after the instance.
+;; Used by Pass 4.5 to expand subcells into full processes for the
+;; interpreter and downstream tools.
+(define (instantiate-subcell-process inst-name intf-name actuals
+                                     global-env decls)
+  ;; Find the module declaration in decls (generic-module or module)
+  (let ((mod-decl (find-module-decl-in intf-name decls)))
+    (if (not mod-decl) #f
+        (let* ((is-generic (eq? (car mod-decl) 'generic-module))
+               ;; For generic modules, get the formal params
+               (params-clause (if is-generic (caddr mod-decl) #f))
+               (formals (if (and params-clause
+                                 (pair? params-clause)
+                                 (eq? (car params-clause) 'params))
+                            (cdr params-clause) '()))
+               ;; Build a sub-environment with formals bound to actuals
+               (sub-env (make-env global-env)))
+          (if is-generic
+              (let bind-loop ((fs formals) (as actuals))
+                (if (and (pair? fs) (pair? as))
+                    (let* ((formal (car fs))
+                           (formal-name (cadr formal))
+                           (actual (eval-const (car as) global-env)))
+                      (env-bind! sub-env formal-name actual)
+                      (bind-loop (cdr fs) (cdr as))))))
+          ;; Find the reveal in the module body
+          (let* ((mod-body (cdddr mod-decl))   ;; (skip name, params, exports)
+                 (reveal (find-reveal-in-body mod-body)))
+            (if (not reveal) #f
+                (let* ((type-name (cadr reveal))
+                       (proc-body (caddr reveal))   ;; (process ...)
+                       (blocks (if (and (pair? proc-body)
+                                        (eq? (car proc-body) 'process))
+                                   (cdr proc-body) '()))
+                       ;; Resolve the body in the sub-environment
+                       (resolved-blocks (resolve-process-body blocks sub-env))
+                       ;; Find the interface declaration to get port types
+                       (intf-decl (find-intf-decl-in intf-name decls))
+                       ;; Resolve the port types using sub-env (for generics)
+                       (port-info (resolve-intf-ports intf-decl type-name
+                                                      sub-env)))
+                  ;; Name the process after the instance, not the module
+                  `(process ,inst-name ,type-name
+                            ,port-info
+                            ,@resolved-blocks))))))))
+
+;; Find a module declaration by name in the file decls
+(define (find-module-decl-in name decls)
+  (cond
+   ((null? decls) #f)
+   ((and (pair? (car decls))
+         (memq (car (car decls)) '(module generic-module))
+         (equal? (cadr (car decls)) name))
+    (car decls))
+   (else (find-module-decl-in name (cdr decls)))))
+
+;; Find an interface declaration by name in decls (interface or generic-interface)
+(define (find-intf-decl-in name decls)
+  (cond
+   ((null? decls) #f)
+   ((and (pair? (car decls))
+         (memq (car (car decls)) '(interface generic-interface))
+         (equal? (cadr (car decls)) name))
+    (car decls))
+   (else (find-intf-decl-in name (cdr decls)))))
+
+;; Resolve interface ports for a given type name, using env for generic params
+;; Returns (ports (port name dir resolved-type) ...) or (ports) if not found
+(define (resolve-intf-ports intf-decl type-name env)
+  (if (not intf-decl) '(ports)
+      (let* ((is-generic (eq? (car intf-decl) 'generic-interface))
+             ;; For generic-interface, body starts at index 3 (skip params)
+             ;; For interface, body starts at index 2
+             (body (if is-generic (cdddr intf-decl) (cddr intf-decl)))
+             (type-decl (find-type-opaque-by-name type-name body)))
+        (if (not type-decl) '(ports)
+            (let ((type-expr (caddr type-decl)))
+              (if (and (pair? type-expr) (eq? (car type-expr) 'process-type))
+                  ;; Resolve each port type using env
+                  (cons 'ports
+                        (map (lambda (p)
+                               (if (and (pair? p) (eq? (car p) 'port))
+                                   `(port ,(cadr p) ,(caddr p)
+                                          ,(resolve-type (cadddr p) env))
+                                   p))
+                             (cdr type-expr)))
+                  '(ports)))))))
+
+;; Find type-opaque or type-def for a given type name
+(define (find-type-opaque-by-name name items)
+  (cond
+   ((null? items) #f)
+   ((and (pair? (car items))
+         (memq (car (car items)) '(type-opaque type-def))
+         (equal? (cadr (car items)) name))
+    (car items))
+   (else (find-type-opaque-by-name name (cdr items)))))
+
+;; Find the (reveal ...) in a module body
+(define (find-reveal-in-body items)
+  (cond
+   ((null? items) #f)
+   ((and (pair? (car items)) (eq? (car (car items)) 'reveal))
+    (car items))
+   (else (find-reveal-in-body (cdr items)))))
 
 ;; Apply replacements to the process blocks from a parent.
 ;; replacements: list of (replace "inst-name" new-type-expr)
