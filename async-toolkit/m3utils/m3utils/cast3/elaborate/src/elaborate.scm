@@ -1482,14 +1482,27 @@
                        (env-bind! mod-env (cadr item) item))
 
                       ;; Abstraction declaration (module level, with bodies)
-                      ;; (abstraction "Concrete" "Abstract"
-                      ;;   (alpha "name" (formals ...) ret-type body)
-                      ;;   (gamma "name" (formals ...) ret-type body))
+                      ;; Names may be "string" or (qualified "I" "T")
+                      ;; Optional (contracts ...) node after gamma
                       ((abstraction)
                        (let* ((concrete-name (cadr item))
                               (abstract-name (caddr item))
-                              (alpha-node (cadddr item))
-                              (gamma-node (car (cddddr item)))
+                              (rest (cdddr item))
+                              (alpha-node (car rest))
+                              (gamma-node (cadr rest))
+                              (contracts-node
+                                (let ((tail (cddr rest)))
+                                  (if (and (pair? tail) (pair? (car tail))
+                                           (eq? (caar tail) 'contracts))
+                                      (car tail) #f)))
+                              (concrete-str
+                                (if (string? concrete-name) concrete-name
+                                    (string-append (cadr concrete-name) "."
+                                                   (caddr concrete-name))))
+                              (abstract-str
+                                (if (string? abstract-name) abstract-name
+                                    (string-append (cadr abstract-name) "."
+                                                   (caddr abstract-name))))
                               ;; Extract alpha info
                               (alpha-proc-name (cadr alpha-node))
                               (alpha-formals (caddr alpha-node))
@@ -1507,16 +1520,21 @@
                          (env-bind! mod-env gamma-proc-name
                            `(func-def ,gamma-proc-name ,gamma-formals
                                       ,gamma-ret-type ,gamma-body))
-                         ;; Record the representation mapping
+                         ;; Record the representation mapping with qualified names
                          (set! representations
-                           (cons `(representation
-                                    ,concrete-name ,abstract-name
-                                    ,alpha-proc-name ,gamma-proc-name)
+                           (cons (if contracts-node
+                                     `(representation
+                                        ,concrete-name ,abstract-name
+                                        ,alpha-proc-name ,gamma-proc-name
+                                        ,contracts-node)
+                                     `(representation
+                                        ,concrete-name ,abstract-name
+                                        ,alpha-proc-name ,gamma-proc-name))
                                  representations))
                          ;; Store in mod-env for later reference
                          (env-bind! mod-env
                            (string-append "__abstraction__"
-                                          concrete-name "->" abstract-name)
+                                          concrete-str "->" abstract-str)
                            item)))
 
                       (else #f))))
@@ -2409,14 +2427,20 @@
              ((ghost-var)
               (set! bindings (cons (cons (cadr item) item) bindings)))
              ;; Abstraction forward declarations (interface level)
-             ;; (abstraction-forward "Concrete" "Abstract"
-             ;;   (alpha "name" (formals ...) ret-type)
-             ;;   (gamma "name" (formals ...) ret-type))
+             ;; Names may be "string" or (qualified "I" "T")
              ((abstraction-forward)
               (let* ((concrete-name (cadr item))
                      (abstract-name (caddr item))
+                     (concrete-str
+                       (if (string? concrete-name) concrete-name
+                           (string-append (cadr concrete-name) "."
+                                          (caddr concrete-name))))
+                     (abstract-str
+                       (if (string? abstract-name) abstract-name
+                           (string-append (cadr abstract-name) "."
+                                          (caddr abstract-name))))
                      (key (string-append "__abstraction__"
-                                         concrete-name "->" abstract-name)))
+                                         concrete-str "->" abstract-str)))
                 (set! bindings (cons (cons key item) bindings))
                 (env-bind! intf-env key item)))
              ;; func-def / func-forward / func-external from parser
