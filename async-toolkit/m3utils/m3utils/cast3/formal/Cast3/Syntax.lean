@@ -103,6 +103,9 @@ inductive TypeExpr : Type where
   | channelType    (data : TypeExpr)
   | representsType (abs : TypeExpr) (enc : EncodingStrategy)
   | brandedType    (inner : TypeExpr)
+  -- M3-style process type with methods
+  | openArrayType  (elem : TypeExpr)
+  | processTypeMethods (ports : List PortDecl) (methods : List MethodDecl)
 
 /-- Port declaration: `(port "Name" dir type)` -/
 inductive PortDecl : Type where
@@ -112,7 +115,13 @@ inductive PortDecl : Type where
 inductive FieldDecl : Type where
   | field (name : String) (ty : TypeExpr)
 
-end -- mutual: Expr, TypeExpr, PortDecl, FieldDecl
+/-- Process method declaration in process types -/
+inductive MethodDecl : Type where
+  | procMethod     (name : String) (ret : TypeExpr)
+  | taskMethod     (name : String) (ret : TypeExpr)
+  | methodOverride (name : String) (newTy : TypeExpr)
+
+end -- mutual: Expr, TypeExpr, PortDecl, FieldDecl, MethodDecl
 
 /-! ## Function formals (depends on TypeExpr only) -/
 
@@ -146,6 +155,18 @@ inductive Stmt : Type where
   | loop             (body : List Stmt)
   | elabLoop         (var : VarId) (lo hi : Expr) (body : List Stmt)
   | elabParLoop      (var : VarId) (lo hi : Expr) (body : List Stmt)
+  -- M3-style extensions (2026-04 language redesign)
+  | detSel           (guards : List Guard)     -- deterministic selection `[]`
+  | simpleIf         (guards : List Guard)     -- `#[ G -> S ]`
+  | abort            (msg : Option Expr)
+  | block            (decls : List Stmt) (body : List Stmt)  -- `begin ... end`
+  | chpBlock         (body : List Stmt)        -- CHP block wrapper
+  | chpProcDef       (name : VarId) (formals : List FormalParam)
+                     (ret : TypeExpr) (body : Stmt)
+  | chpTaskDef       (name : VarId) (formals : List FormalParam)
+                     (ret : TypeExpr) (body : Stmt)
+  | methodCall       (obj : Expr) (method : String) (args : List Expr)
+  | callStmt         (func : String) (args : List Expr)
 
 end -- mutual: Guard, Stmt
 
@@ -170,10 +191,13 @@ inductive NamedEnv : Type where
 
 /-- Process body blocks -/
 inductive ProcessBlock : Type where
-  | chp      (stmts : List Stmt)
-  | subcells (stmts : List SubcellStmt)
-  | prs      (text : String)
-  | env      (envs : List NamedEnv)
+  | chp              (stmts : List Stmt)
+  | subcells         (stmts : List SubcellStmt)
+  | prs              (text : String)
+  | env              (envs : List NamedEnv)
+  -- M3-style process method reveals
+  | revealProcMethod (name : String) (body : Stmt)
+  | revealTaskMethod (name : String) (body : Stmt)
 
 end -- mutual: NamedEnv, ProcessBlock
 
@@ -204,10 +228,15 @@ inductive Decl : Type where
   | typeBranded    (name : TypeId) (ty : TypeExpr)
   -- Constants
   | constDef       (name : VarId) (val : Expr)
-  -- Functions
+  -- Functions (procedures: non-blocking)
   | funcDef        (name : VarId) (formals : List FormalParam)
                    (ret : TypeExpr) (body : Stmt)
   | funcExternal   (name : VarId) (formals : List FormalParam)
+                   (ret : TypeExpr)
+  -- Tasks (may block: send/recv/probe)
+  | taskDef        (name : VarId) (formals : List FormalParam)
+                   (ret : TypeExpr) (body : Stmt)
+  | taskExternal   (name : VarId) (formals : List FormalParam)
                    (ret : TypeExpr)
   -- Contracts
   | assume_        (name : String) (desc : String)
