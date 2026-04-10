@@ -1,6 +1,6 @@
 (* ERROR: accessing nonexistent record field *)
 interface BadField;
-  type point = record (x : nat[16]; y : nat[16]);
+  type point = record x : nat[16]; y : nat[16] end;
   type T <: process (P : -point; R : +nat[16]);
 end BadField.
 

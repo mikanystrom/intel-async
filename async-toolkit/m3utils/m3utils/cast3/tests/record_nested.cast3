@@ -1,7 +1,7 @@
 (* Test: nested records with field access *)
 interface RecordNested;
-  type point = record (x : nat[16]; y : nat[16]);
-  type rect = record (origin : point; width : nat[16]; height : nat[16]);
+  type point = record x : nat[16]; y : nat[16] end;
+  type rect = record origin : point; width : nat[16]; height : nat[16] end;
   type T <: process (R : -rect; Area : +nat[32]);
 end RecordNested.
 

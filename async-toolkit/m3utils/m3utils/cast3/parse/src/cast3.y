@@ -189,7 +189,6 @@ type_expr:
   process                  T_PROCESS '(' port_list ')'
   process_methods          T_PROCESS '(' port_list ')' method_decl_list T_END
   subtype_process          T_IDENT '.' T_IDENT T_PROCESS method_decl_list T_END
-  record                   T_RECORD '(' field_list ')'
   record_end               T_RECORD field_list T_END
   channel                  T_CHANNEL '(' type_expr ')'
   enum                     '{' enum_list '}'
@@ -210,6 +209,7 @@ port_decl:
   x                        ident_list ':' port_direction type_expr
 
 method_decl_list:
+  empty
   one                      method_decl
   cons                     method_decl_list method_decl
 

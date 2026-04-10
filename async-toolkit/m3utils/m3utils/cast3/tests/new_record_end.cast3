@@ -1,8 +1,8 @@
 (* Record with current record(...) syntax, nested records *)
 interface RecordEnd;
-  type point = record (x : nat[16]; y : nat[16]);
-  type color = record (r : nat[8]; g : nat[8]; b : nat[8]);
-  type pixel = record (pos : point; col : color; alpha : nat[8]);
+  type point = record x : nat[16]; y : nat[16] end;
+  type color = record r : nat[8]; g : nat[8]; b : nat[8] end;
+  type pixel = record pos : point; col : color; alpha : nat[8] end;
   type T <: process (In : -pixel; Out : +pixel);
 end RecordEnd.
 

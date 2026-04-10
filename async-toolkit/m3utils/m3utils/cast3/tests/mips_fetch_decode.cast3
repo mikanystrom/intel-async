@@ -5,14 +5,14 @@
 interface MIPSTypes;
   const W = 32;
   const NREGS = 32;
-  type instr = record (
+  type instr = record
     opcode : bits[6];
     rs     : bits[5];
     rt     : bits[5];
     rd     : bits[5];
     shamt  : bits[5];
     funct  : bits[6]
-  );
+  end;
   type regaddr = nat[0..NREGS-1];
   type word = bits[32];
 end MIPSTypes.

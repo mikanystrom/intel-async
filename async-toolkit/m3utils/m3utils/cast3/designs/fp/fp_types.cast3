@@ -20,11 +20,11 @@ interface FPTypes(mbits : nat, ebits : nat);
   const EMIN    = 1 - BIAS;             (* minimum normal exponent *)
 
   (* --- Storage format --- *)
-  type fp_struct = record (
+  type fp_struct = record
     sign     : bits[1];
     exponent : bits[ebits];
-    mantissa : bits[mbits];
-  );
+    mantissa : bits[mbits]
+  end;
 
   (* --- Classification per §5.7.2 --- *)
   type fp_class = { zero, denormal, normal, infinity, nan };

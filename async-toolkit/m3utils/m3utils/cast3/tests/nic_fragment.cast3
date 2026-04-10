@@ -13,20 +13,20 @@ end RxAddr.
 
 interface TxPkt;
   import TxAddr;
-  type T = record (
+  type T = record
     dst  : TxAddr.T;
     len  : nat[0..1500];
     data : bits[64]
-  );
+  end;
 end TxPkt.
 
 interface RxPkt;
   import RxAddr;
-  type T = record (
+  type T = record
     src  : RxAddr.T;
     len  : nat[0..1500];
     data : bits[64]
-  );
+  end;
 end RxPkt.
 
 interface NFIFO(Depth : nat, Elem : interface);

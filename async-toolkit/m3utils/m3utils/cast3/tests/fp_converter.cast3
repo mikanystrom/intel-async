@@ -3,10 +3,10 @@ interface fp(mbits : nat, ebits : nat);
   const TOTBITS = mbits + ebits;
   const BIAS    = 2**(ebits - 1) - 1;
   const MBITS   = mbits;
-  type fp_struct = record (
+  type fp_struct = record
     mantissa : bits[mbits];
-    exponent : bits[ebits];
-  );
+    exponent : bits[ebits]
+  end;
 end fp.
 
 (* Two instantiations *)

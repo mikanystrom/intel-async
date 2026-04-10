@@ -19,10 +19,10 @@ interface ECCLib;
 end ECCLib.
 
 interface ECCEncoder(D : nat, C : nat);
-  type codeword = record (
+  type codeword = record
     data   : bits[D];
     check  : bits[C]
-  );
+  end;
   type T <: process (
     DataIn  : -bits[D];
     CodeOut : +codeword

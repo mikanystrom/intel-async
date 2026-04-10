@@ -1,10 +1,10 @@
 (* Channel carrying a record type, field access after receive *)
 interface PacketRouter;
-  type header = record (
+  type header = record
     src  : nat[8];
     dst  : nat[8];
     data : bits[32]
-  );
+  end;
   type T <: process (L : -header; R : +header; Drop : +bool);
 end PacketRouter.
 

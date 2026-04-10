@@ -3,7 +3,7 @@
 (* record type for input pair, ghost counter, subcells composition *)
 
 interface GCDUnit(W : nat);
-  type pair = record ( a : nat[W]; b : nat[W] );
+  type pair = record a : nat[W]; b : nat[W] end;
   type T <: process (
     In     : -pair;
     Result : +nat[W]
@@ -32,7 +32,7 @@ end GCDUnit.
 
 (* Two-lane GCD: accepts from whichever input is ready first *)
 interface DualGCD(W : nat);
-  type pair = record ( a : nat[W]; b : nat[W] );
+  type pair = record a : nat[W]; b : nat[W] end;
   type T <: process (
     In0    : -pair;
     In1    : -pair;

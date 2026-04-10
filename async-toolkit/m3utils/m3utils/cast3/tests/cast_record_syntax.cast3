@@ -1,5 +1,5 @@
 (* 16. Record type *)
 interface Packet;
-  type header = record (src : bits[8]; dst : bits[8]; len : nat[8]);
+  type header = record src : bits[8]; dst : bits[8]; len : nat[8] end;
   type T <: process (In : -header; Out : +header);
 end Packet.

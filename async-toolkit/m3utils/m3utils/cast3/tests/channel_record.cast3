@@ -1,10 +1,10 @@
 (* Test: channel carrying record type *)
 interface ChannelRecord;
-  type packet = record (
+  type packet = record
     src  : nat[8];
     dst  : nat[8];
     data : bits[32]
-  );
+  end;
   type T <: process (In : -packet; Out : +packet);
 end ChannelRecord.
 

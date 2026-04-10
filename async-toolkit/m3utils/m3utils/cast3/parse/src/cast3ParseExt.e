@@ -372,7 +372,6 @@ type_expr: { val : TEXT; }
     END
   }
   subtype_process { $$.val := "(subtype-process (parent " & Q($1) & " " & Q($2) & ") (methods " & $3 & "))" }
-  record     { $$.val := "(record-type\n        " & $1 & ")" }
   record_end { $$.val := "(record-type\n        " & $1 & ")" }
   channel    { $$.val := "(channel-type " & $1 & ")" }
   enum       { $$.val := "(enum-type " & $1 & ")" }
@@ -393,8 +392,9 @@ port_decl: { val : TEXT; }
   x  { $$.val := ExpandPorts($1, $2, $3) }
 
 method_decl_list: { val : TEXT; }
+  empty { $$.val := "" }
   one  { $$.val := $1 }
-  cons { $$.val := $1 & " " & $2 }
+  cons { IF Text.Empty($1) THEN $$.val := $2 ELSE $$.val := $1 & " " & $2 END }
 
 method_decl: { val : TEXT; }
   proc_method        { $$.val := "(proc-method " & Q($1) & " (formals) " & $2 & ")" }

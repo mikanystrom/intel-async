@@ -1,6 +1,6 @@
 (* Test: bitsize and bytesize type functions *)
 interface BitsizeBytesize;
-  type pixel = record (r : nat[8]; g : nat[8]; b : nat[8]; a : nat[8]);
+  type pixel = record r : nat[8]; g : nat[8]; b : nat[8]; a : nat[8] end;
   const PIXEL_BITS = bitsize(pixel);
   const PIXEL_BYTES = bytesize(pixel);
   const NAT8_BITS = bitsize(nat[8]);

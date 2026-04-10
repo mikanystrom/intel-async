@@ -1,7 +1,7 @@
 (* Test: array of records containing enums — tricky combination *)
 interface ArrayRecordEnum;
   type color = { red, green, blue };
-  type pixel = record (c : color; alpha : nat[8]);
+  type pixel = record c : color; alpha : nat[8] end;
   type T <: process (
     Idx : -nat[4];
     Pix : +pixel

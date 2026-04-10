@@ -83,18 +83,18 @@ interface SHA256Types;
   (* --- Data types --- *)
 
   (* A 512-bit message block: 16 x 32-bit words *)
-  type block = record (
+  type block = record
     w0  : word; w1  : word; w2  : word; w3  : word;
     w4  : word; w5  : word; w6  : word; w7  : word;
     w8  : word; w9  : word; w10 : word; w11 : word;
-    w12 : word; w13 : word; w14 : word; w15 : word;
-  );
+    w12 : word; w13 : word; w14 : word; w15 : word
+  end;
 
   (* The 256-bit hash state: 8 x 32-bit words *)
-  type hash = record (
+  type hash = record
     a : word; b : word; c : word; d : word;
-    e : word; f : word; g : word; h : word;
-  );
+    e : word; f : word; g : word; h : word
+  end;
 
   (* --- §5.3.3: Initial hash value H(0) ---
      First 32 bits of the fractional parts of the square roots

@@ -1,7 +1,7 @@
 (* 21. Process with many port types *)
 interface ManyPorts;
   type color = { red, green, blue };
-  type header = record (src : bits[8]; dst : bits[8]);
+  type header = record src : bits[8]; dst : bits[8] end;
   type T <: process (
     A : -nat[8];
     B : -bits[16];
