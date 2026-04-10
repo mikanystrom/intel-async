@@ -1,0 +1,19 @@
+(* Test: ** (exponentiation) operator — right associative *)
+interface OpsPow;
+  type T <: process (R : +nat[32]);
+end OpsPow.
+
+module OpsPow;
+  reveal T = process
+    chp {
+      var a, b, c : nat[32];
+      a := 2; b := 8;
+      c := a ** b;
+      c := 2 ** 16;
+      c := 3 ** 4;
+      c := 2 ** 2 ** 3;  (* right-assoc: 2 ** (2 ** 3) = 256 *)
+      R!c
+    }
+  end;
+begin
+end OpsPow.

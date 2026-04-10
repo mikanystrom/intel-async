@@ -1,0 +1,19 @@
+(* Test: ^ (bitwise XOR) operator *)
+interface OpsBxor;
+  type T <: process (R : +bits[16]);
+end OpsBxor.
+
+module OpsBxor;
+  reveal T = process
+    chp {
+      var a, b, c : bits[16];
+      a := 16_FF; b := 16_AA;
+      c := a ^ b;
+      c := a ^ a;
+      c := a ^ 0;
+      c := 16_FFFF ^ a;
+      R!c
+    }
+  end;
+begin
+end OpsBxor.

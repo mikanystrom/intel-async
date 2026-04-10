@@ -1,0 +1,18 @@
+(* Test: / (integer division) operator *)
+interface OpsDiv;
+  type T <: process (R : +nat[16]);
+end OpsDiv.
+
+module OpsDiv;
+  reveal T = process
+    chp {
+      var a, b, c : nat[16];
+      a := 100; b := 7;
+      c := a / b;
+      c := c / 1;
+      c := 1000 / 10;
+      R!c
+    }
+  end;
+begin
+end OpsDiv.

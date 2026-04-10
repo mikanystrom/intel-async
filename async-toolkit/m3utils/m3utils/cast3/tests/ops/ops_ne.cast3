@@ -1,0 +1,19 @@
+(* Test: # (not equal) relational operator — CAST-3 uses # not != *)
+interface OpsNe;
+  type T <: process (R : +bool);
+end OpsNe.
+
+module OpsNe;
+  reveal T = process
+    chp {
+      var a, b : nat[16];
+      var r : bool;
+      a := 5; b := 7;
+      r := a # b;
+      r := a # 5;
+      r := 0 # 1;
+      R!r
+    }
+  end;
+begin
+end OpsNe.

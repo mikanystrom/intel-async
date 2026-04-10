@@ -1,0 +1,19 @@
+(* Test: * (multiplication) operator *)
+interface OpsMul;
+  type T <: process (R : +nat[32]);
+end OpsMul.
+
+module OpsMul;
+  reveal T = process
+    chp {
+      var a, b, c : nat[32];
+      a := 7; b := 11;
+      c := a * b;
+      c := c * 1;
+      c := c * 0;
+      c := 2 * 3;
+      R!c
+    }
+  end;
+begin
+end OpsMul.

@@ -1,0 +1,17 @@
+(* Test: ++ (postfix increment) *)
+interface OpsPostinc;
+  type T <: process (R : +nat[16]);
+end OpsPostinc.
+
+module OpsPostinc;
+  reveal T = process
+    chp {
+      var x : nat[16];
+      x := 5;
+      x := x++;
+      x := x++;
+      R!x
+    }
+  end;
+begin
+end OpsPostinc.

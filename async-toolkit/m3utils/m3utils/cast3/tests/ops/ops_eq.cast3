@@ -1,0 +1,19 @@
+(* Test: = (equality) relational operator — CAST-3 uses = not == *)
+interface OpsEq;
+  type T <: process (R : +bool);
+end OpsEq.
+
+module OpsEq;
+  reveal T = process
+    chp {
+      var a, b : nat[16];
+      var r : bool;
+      a := 5; b := 5;
+      r := a = b;
+      r := a = 5;
+      r := 0 = 0;
+      R!r
+    }
+  end;
+begin
+end OpsEq.

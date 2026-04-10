@@ -1,0 +1,20 @@
+(* Test: <= (less or equal) relational operator *)
+interface OpsLe;
+  type T <: process (R : +bool);
+end OpsLe.
+
+module OpsLe;
+  reveal T = process
+    chp {
+      var a, b : nat[16];
+      var r : bool;
+      a := 5; b := 10;
+      r := a <= b;
+      r := b <= a;
+      r := a <= a;
+      r := 5 <= 5;
+      R!r
+    }
+  end;
+begin
+end OpsLe.
