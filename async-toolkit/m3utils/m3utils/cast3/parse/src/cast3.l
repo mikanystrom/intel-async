@@ -5,6 +5,11 @@ HEX                     [0-9a-fA-F]
 ALNUM                   [a-zA-Z0-9]
 ESCQ                    \\\"
 ESCS                    \\\'
+ESCBSL                  \\\\
+ESCN                    \\n
+ESCT                    \\t
+ESCZ                    \\0
+ESCX                    \\x{HEX}{HEX}
 }
 
 T_ABORT         "abort"
@@ -17,13 +22,11 @@ T_BEGIN         "begin"
 T_BITS          "bits"
 T_BITSIZE       "bitsize"
 T_BOOL          "bool"
-T_BRANDED       "branded"
 T_BYTESIZE      "bytesize"
 T_CHANNEL       "channel"
 T_CHP           "chp"
 T_CONST         "const"
 T_DECODE        "decode"
-T_DIV           "div"
 T_ELSE          "else"
 T_END           "end"
 T_ENV           "env"
@@ -33,7 +36,6 @@ T_EXTERNAL      "external"
 T_FALSE         "false"
 T_FIRST         "first"
 T_FROM          "from"
-T_GENERIC       "generic"
 T_GHOST         "ghost"
 T_GRAY          "gray"
 T_GUARANTEE     "guarantee"
@@ -42,7 +44,6 @@ T_INT           "int"
 T_INTERFACE     "interface"
 T_INVARIANT     "invariant"
 T_LAST          "last"
-T_MOD           "mod"
 T_MODULE        "module"
 T_NAT           "nat"
 T_NEW           "new"
@@ -86,14 +87,13 @@ T_ARROW         "->"
 T_DOTDOT        ".."
 T_ASSIGN        ":="
 T_EXP           "**"
-T_DCOLON        "::"
 
 T_WILDCARD      "_"
 T_IDENT         {ALPHA}({ALPHA}|{DIGIT})*
 T_BASED_LIT     {DIGIT}+"_"{ALNUM}+
 T_HEX_LIT       "0x"{HEX}+
 T_INTEGER       {DIGIT}+
-T_STRING_LIT    \"({ESCQ}|[^"])*\"
+T_STRING_LIT    \"({ESCQ}|{ESCBSL}|{ESCN}|{ESCT}|{ESCZ}|{ESCX}|[^"\\])*\"
 
 char            {%char}
 skip            ([ \t\n]|("(*"([^*]|"*"[^)])*"*)")|("//"[^\n]*"\n"))*

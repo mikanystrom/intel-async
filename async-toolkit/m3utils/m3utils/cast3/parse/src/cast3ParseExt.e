@@ -118,6 +118,42 @@ PROCEDURE BasedToDec(s : TEXT) : TEXT =
     RETURN Fmt.Int(val)
   END BasedToDec;
 
+PROCEDURE EmitCall(lvText, args : TEXT) : TEXT =
+  (* Detect (ident "X") -> (call "X" args)
+     Detect (field-access (ident "I") "N") -> (call-qualified "I" "N" args)
+     Otherwise -> (call-lvalue lvText args) *)
+  VAR len := Text.Length(lvText); argTail : TEXT;
+  BEGIN
+    IF Text.Empty(args) THEN argTail := ""
+    ELSE argTail := " " & args END;
+    (* Match (ident "..." ) *)
+    IF len >= 11 AND Text.Equal(Text.Sub(lvText, 0, 8), "(ident \"")
+       AND Text.Equal(Text.Sub(lvText, len - 2, 2), "\")") THEN
+      RETURN "(call " & Text.Sub(lvText, 7, len - 8) & argTail & ")"
+    END;
+    (* Match (field-access (ident "I") "N") *)
+    IF len >= 26 AND Text.Equal(Text.Sub(lvText, 0, 22), "(field-access (ident \"") THEN
+      VAR i := 22;
+      BEGIN
+        WHILE i < len AND Text.GetChar(lvText, i) # '"' DO INC(i) END;
+        IF i < len - 5 AND Text.Equal(Text.Sub(lvText, i, 4), "\") \"") THEN
+          VAR intf := Text.Sub(lvText, 22, i - 22);
+              j := i + 4;
+          BEGIN
+            WHILE j < len AND Text.GetChar(lvText, j) # '"' DO INC(j) END;
+            IF j < len AND Text.Equal(Text.Sub(lvText, j, 2), "\")") THEN
+              VAR meth := Text.Sub(lvText, i + 4, j - i - 4);
+              BEGIN
+                RETURN "(call-qualified " & Q(intf) & " " & Q(meth) & argTail & ")"
+              END
+            END
+          END
+        END
+      END
+    END;
+    RETURN "(call-lvalue " & lvText & argTail & ")"
+  END EmitCall;
+
 PROCEDURE PrsJoin(prev, tok : TEXT) : TEXT =
   VAR plen := Text.Length(prev); lastch, tokch : CHAR;
   BEGIN
@@ -154,15 +190,11 @@ top_level: { val : TEXT; }
   interface     { $$.val := "  (interface " & Q($1) & "\n" & $2 & ")" }
   module        { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
   module_exp    { $$.val := "  (module " & Q($1) & " (exports " & SepToSpace($2) & ")\n" & $3 & ")" }
-  generic_intf  { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
-  generic_mod   { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
-  generic_mod_exp { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & SepToSpace($3) & ")\n" & $4 & ")" }
   intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
   mod_extends   { $$.val := "  (module-extends " & Q($1) & " " & Q($2) & "\n" & $3 & ")" }
   implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
   implicit_generic_mod  { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
   implicit_gmod_exp     { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & SepToSpace($3) & ")\n" & $4 & ")" }
-  zero_param_intf       { $$.val := "  (interface " & Q($1) & "\n" & $2 & ")" }
 
 extends_body: { val : TEXT; }
   empty { $$.val := "" }
@@ -198,11 +230,7 @@ decl: { val : TEXT; }
   import      { $$.val := $1 }
   from_import    { $$.val := "    (from-import " & Q($1) & " " & Q($2) & ")" }
   from_import_as { $$.val := "    (from-import-as " & Q($1) & " " & Q($2) & " " & Q($3) & ")" }
-  type_def    {
-    IF Text.Length($2) >= 14 AND Text.Equal(Text.Sub($2, 0, 14), "(branded-type ") THEN
-      $$.val := "    (type-branded " & Q($1) & " " & Text.Sub($2, 14, Text.Length($2) - 15) & ")"
-    ELSE $$.val := "    (type-def " & Q($1) & " " & $2 & ")" END
-  }
+  type_def    { $$.val := "    (type-def " & Q($1) & " " & $2 & ")" }
   type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
   const       { $$.val := "    (const-def " & Q($1) & " " & $2 & ")" }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
@@ -304,6 +332,7 @@ import_ident_list: { val : TEXT; }
   multi  { $$.val := $1 & "\n    (import " & Q($2) & ")" }
 
 param_list: { val : TEXT; }
+  empty  { $$.val := "" }
   single { $$.val := $1 }
   cons   { $$.val := $1 & " " & $2 }
 
@@ -341,7 +370,6 @@ type_expr: { val : TEXT; }
   array      { $$.val := "(array-type " & $1 & " " & $2 & " " & $3 & ")" }
   open_array { $$.val := "(open-array-type " & $1 & ")" }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
-  branded    { $$.val := "(branded-type " & $1 & ")" }
   named      { $$.val := "(named-type " & Q($1) & ")" }
   qualified       { $$.val := "(qualified-type " & Q($1) & " " & Q($2) & ")" }
   inst_qualified  { $$.val := "(inst-type " & Q($1) & " (actuals " & $2 & ") " & Q($3) & ")" }
@@ -457,6 +485,10 @@ guard: { val : TEXT; }
 expr: { val : TEXT; }
   x  { $$.val := $1 }
 
+ternary_expr: { val : TEXT; }
+  single  { $$.val := $1 }
+  ternary { $$.val := "(if-expr " & $1 & " " & $2 & " " & $3 & ")" }
+
 lor_expr: { val : TEXT; }
   single { $$.val := $1 }
   lor    { $$.val := "(|| " & $1 & " " & $2 & ")" }
@@ -499,8 +531,6 @@ add_expr: { val : TEXT; }
 mul_expr: { val : TEXT; }
   single { $$.val := $1 }
   mul    { $$.val := "(mul " & $1 & " " & $2 & ")" }
-  div       { $$.val := "(div " & $1 & " " & $2 & ")" }
-  mod       { $$.val := "(mod " & $1 & " " & $2 & ")" }
   slash_div { $$.val := "(div " & $1 & " " & $2 & ")" }
   pct_mod   { $$.val := "(mod " & $1 & " " & $2 & ")" }
 
@@ -517,6 +547,7 @@ exp_expr: { val : TEXT; }
 postfix_expr: { val : TEXT; }
   single   { $$.val := $1 }
   lvalue   { $$.val := $1 }
+  call     { $$.val := EmitCall($1, $2) }
   post_inc { $$.val := "(post-inc " & $1 & ")" }
   post_dec { $$.val := "(post-dec " & $1 & ")" }
 
@@ -528,9 +559,6 @@ primary_expr: { val : TEXT; }
   true       { $$.val := "(bool-lit true)" }
   false      { $$.val := "(bool-lit false)" }
   string_lit { $$.val := "(string-lit " & $1 & ")" }
-  qualified  { $$.val := "(qualified " & Q($1) & " " & Q($2) & ")" }
-  call       { $$.val := "(call " & Q($1) & " " & $2 & ")" }
-  qual_call  { $$.val := "(call-qualified " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   probe      { $$.val := "(probe " & $1 & ")" }
   paren      { $$.val := $1 }
   ord        { $$.val := "(ord " & $1 & ")" }
@@ -557,7 +585,7 @@ expr_list: { val : TEXT; }
 
 lvalue: { val : TEXT; }
   ident    { $$.val := "(ident " & Q($1) & ")" }
-  dcolon   { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
+  field    { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
   array    { $$.val := "(array-access " & $1 & " " & $2 & ")" }
   bitrange { $$.val := "(bit-range " & $1 & " " & $2 & " " & $3 & ")" }
 

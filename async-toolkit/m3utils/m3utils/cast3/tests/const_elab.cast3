@@ -2,7 +2,7 @@
 interface ConstElab;
   const N = 8;
   const MASK = 2**N - 1;
-  const HALF = MASK div 2;
+  const HALF = MASK / 2;
   const MAX = 2**32 - 1;
   const BIG = 2**128;
 

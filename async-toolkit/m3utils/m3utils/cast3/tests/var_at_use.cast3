@@ -8,8 +8,8 @@ module VarAtUse;
     chp {
       *[ var x : nat[16];
          L?x;
-         var lo : nat[8] = x mod 256;
-         var hi : nat[8] = x div 256;
+         var lo : nat[8] = x % 256;
+         var hi : nat[8] = x / 256;
          [ hi > 0 -> R!hi
          : hi = 0 -> R!lo
          ]

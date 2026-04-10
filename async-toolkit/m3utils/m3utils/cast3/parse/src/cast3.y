@@ -12,16 +12,12 @@ top_list:
 top_level:
   interface                T_INTERFACE T_IDENT ';' decl_list T_END T_IDENT '.'
   module                   T_MODULE T_IDENT ';' decl_list T_BEGIN T_END T_IDENT '.'
-  generic_intf             T_GENERIC T_INTERFACE T_IDENT '(' param_list ')' ';' decl_list T_END T_IDENT '.'
-  generic_mod              T_GENERIC T_MODULE T_IDENT '(' param_list ')' ';' decl_list T_BEGIN T_END T_IDENT '.'
   module_exp               T_MODULE T_IDENT T_EXPORTS ident_list ';' decl_list T_BEGIN T_END T_IDENT '.'
-  generic_mod_exp          T_GENERIC T_MODULE T_IDENT '(' param_list ')' T_EXPORTS ident_list ';' decl_list T_BEGIN T_END T_IDENT '.'
   intf_inst                T_INTERFACE T_IDENT '=' T_IDENT '(' actual_list ')' T_END T_IDENT '.'
   mod_extends              T_MODULE T_IDENT T_EXTENDS T_IDENT ';' extends_body T_END T_IDENT '.'
   implicit_generic_intf    T_INTERFACE T_IDENT '(' param_list ')' ';' decl_list T_END T_IDENT '.'
   implicit_generic_mod     T_MODULE T_IDENT '(' param_list ')' ';' decl_list T_BEGIN T_END T_IDENT '.'
   implicit_gmod_exp        T_MODULE T_IDENT '(' param_list ')' T_EXPORTS ident_list ';' decl_list T_BEGIN T_END T_IDENT '.'
-  zero_param_intf          T_INTERFACE T_IDENT '(' ')' ';' decl_list T_END T_IDENT '.'
 
 extends_body:
   empty
@@ -159,6 +155,7 @@ port_binding:
   x                        expr
 
 param_list:
+  empty
   single                   param
   cons                     param_list ',' param
 
@@ -196,7 +193,6 @@ type_expr:
   array                    T_ARRAY '[' expr T_DOTDOT expr ']' T_OF type_expr
   open_array               T_ARRAY T_OF type_expr
   represents               T_REPRESENTS type_expr T_AS encoding
-  branded                  T_BRANDED type_expr
   named                    T_IDENT
   qualified                T_IDENT '.' T_IDENT
   inst_qualified           T_IDENT '(' actual_list ')' '.' T_IDENT
@@ -293,7 +289,11 @@ guard:
   else_guard               T_ELSE T_ARROW chp_stmt_seq
 
 expr:
-  x                        lor_expr
+  x                        ternary_expr
+
+ternary_expr:
+  single                   lor_expr
+  ternary                  lor_expr '?' expr ':' ternary_expr
 
 lor_expr:
   single                   land_expr
@@ -337,8 +337,6 @@ add_expr:
 mul_expr:
   single                   unary_expr
   mul                      mul_expr '*' unary_expr
-  div                      mul_expr T_DIV unary_expr
-  mod                      mul_expr T_MOD unary_expr
   slash_div                mul_expr '/' unary_expr
   pct_mod                  mul_expr '%' unary_expr
 
@@ -355,6 +353,7 @@ exp_expr:
 postfix_expr:
   single                   primary_expr
   lvalue                   lvalue
+  call                     lvalue '(' expr_list ')'
   post_inc                 lvalue T_PLUS_PLUS
   post_dec                 lvalue T_MINUS_MINUS
 
@@ -366,9 +365,6 @@ primary_expr:
   false                    T_FALSE
   string_lit               T_STRING_LIT
   nondet                   T_WILDCARD
-  qualified                T_IDENT '.' T_IDENT
-  call                     T_IDENT '(' expr_list ')'
-  qual_call                T_IDENT '.' T_IDENT '(' expr_list ')'
   probe                    '#' expr
   paren                    '(' expr ')'
   ord                      T_ORD '(' expr ')'
@@ -395,7 +391,7 @@ expr_list:
 
 lvalue:
   ident                    T_IDENT
-  dcolon                   lvalue T_DCOLON T_IDENT
+  field                    lvalue '.' T_IDENT
   array                    lvalue '[' expr ']'
   bitrange                 lvalue '{' expr ':' expr '}'
 

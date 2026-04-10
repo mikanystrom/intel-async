@@ -20,4 +20,4 @@
     (reveal "T" (process
       (chp
         (seq (var-decl "x" (qualified-type "HalfFP" "fp_struct")) (var-decl "y" (qualified-type "SingleFP" "fp_struct")) (loop
-          (seq (recv (ident "L") (ident "x")) (assign (field-access (ident "y") "mantissa") (lshift (field-access (ident "x") "mantissa") (sub (qualified "SingleFP" "MBITS") (qualified "HalfFP" "MBITS")))) (assign (field-access (ident "y") "exponent") (add (field-access (ident "x") "exponent") (sub (qualified "SingleFP" "BIAS") (qualified "HalfFP" "BIAS")))) (send (ident "R") (ident "y"))))))))))
+          (seq (recv (ident "L") (ident "x")) (assign (field-access (ident "y") "mantissa") (lshift (field-access (ident "x") "mantissa") (sub (field-access (ident "SingleFP") "MBITS") (field-access (ident "HalfFP") "MBITS")))) (assign (field-access (ident "y") "exponent") (add (field-access (ident "x") "exponent") (sub (field-access (ident "SingleFP") "BIAS") (field-access (ident "HalfFP") "BIAS")))) (send (ident "R") (ident "y"))))))))))

@@ -1,3 +1,3 @@
 (cast3-file
-  (interface "Marker"
+  (generic-interface "Marker" (params )
 ))

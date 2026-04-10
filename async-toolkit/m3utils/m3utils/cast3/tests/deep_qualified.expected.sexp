@@ -25,11 +25,11 @@
       (chp
         (loop
           (seq (var-decl "a" (qualified-type "Types" "word")) (var-decl "b" (qualified-type "Types" "word")) (var-decl "cmd" (qualified-type "WordALU" "op")) (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (recv (ident "Op") (ident "cmd")) (sel
-                (guard (eq (ident "cmd") (qualified "WordALU" "alu_add"))
+                (guard (eq (ident "cmd") (field-access (ident "WordALU") "alu_add"))
                   (send (ident "R") (add (ident "a") (ident "b"))))
-                (guard (eq (ident "cmd") (qualified "WordALU" "alu_sub"))
+                (guard (eq (ident "cmd") (field-access (ident "WordALU") "alu_sub"))
                   (send (ident "R") (sub (ident "a") (ident "b"))))
-                (guard (eq (ident "cmd") (qualified "WordALU" "alu_xor"))
+                (guard (eq (ident "cmd") (field-access (ident "WordALU") "alu_xor"))
                   (send (ident "R") (bit-xor (ident "a") (ident "b"))))
-                (guard (eq (ident "cmd") (qualified "WordALU" "alu_and"))
+                (guard (eq (ident "cmd") (field-access (ident "WordALU") "alu_and"))
                   (send (ident "R") (bit-and (ident "a") (ident "b"))))))))))))

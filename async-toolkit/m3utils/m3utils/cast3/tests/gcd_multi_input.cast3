@@ -16,7 +16,7 @@ module GCDUnit(W : nat);
       *[ var p : pair;
          In?p;
          var a : nat[W]; var b : nat[W];
-         a := p::a; b := p::b;
+         a := p.a; b := p.b;
          *[ [ a # b ->
                 [ a > b -> a := a - b
                 : b > a -> b := b - a

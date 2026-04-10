@@ -1,6 +1,6 @@
 (* Integration: two-stage MIPS pipeline — Fetch and Decode *)
 (* Exercises: record types, qualified access, subcells composition, *)
-(* multiple interfaces, constants, field access with :: *)
+(* multiple interfaces, constants, field access with . *)
 
 interface MIPSTypes;
   const W = 32;
@@ -58,9 +58,9 @@ module Decode(W : nat);
     chp {
       *[ var i : MIPSTypes.instr;
          Instr?i;
-         Opcode!i::opcode;
-         RsAddr!i::rs;
-         RtAddr!i::rt
+         Opcode!i.opcode;
+         RsAddr!i.rs;
+         RtAddr!i.rt
        ]
     }
   end;

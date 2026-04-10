@@ -15,8 +15,8 @@ module AllArith;
          r := a + b;
          r := a - b;
          r := a * b;
-         r := a div b;
-         r := a mod b;
+         r := a / b;
+         r := a % b;
          r := a ** 2;
          R!r
        ]

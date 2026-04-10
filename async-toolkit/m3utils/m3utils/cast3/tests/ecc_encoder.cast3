@@ -35,8 +35,8 @@ module ECCEncoder(D : nat, C : nat);
       *[ var din : bits[D];
          DataIn?din;
          var cw : codeword;
-         cw::data := din;
-         cw::check := din{C-1:0} ^ din{D-1:D-C};
+         cw.data := din;
+         cw.check := din{C-1:0} ^ din{D-1:D-C};
          CodeOut!cw
        ]
     }

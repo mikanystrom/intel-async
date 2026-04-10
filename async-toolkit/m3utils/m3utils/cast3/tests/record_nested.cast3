@@ -11,7 +11,7 @@ module RecordNested;
       var r : rect;
       var a : nat[32];
       *[ R?r;
-         a := r::width * r::height;
+         a := r.width * r.height;
          Area!a
        ]
     }

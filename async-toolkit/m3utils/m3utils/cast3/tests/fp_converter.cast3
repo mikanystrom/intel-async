@@ -27,9 +27,9 @@ module HalfToSingle;
       var x : HalfFP.fp_struct;
       var y : SingleFP.fp_struct;
       *[ L?x;
-         y::mantissa := x::mantissa
+         y.mantissa := x.mantissa
                          << (SingleFP.MBITS - HalfFP.MBITS);
-         y::exponent := x::exponent
+         y.exponent := x.exponent
                          + (SingleFP.BIAS - HalfFP.BIAS);
          R!y
        ]

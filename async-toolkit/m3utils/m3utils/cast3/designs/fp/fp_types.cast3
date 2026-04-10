@@ -31,17 +31,17 @@ interface FPTypes(mbits : nat, ebits : nat);
 
   (* classify: determine the class of a floating-point number *)
   procedure classify(x : -fp_struct) : fp_class
-    = ( [ x::exponent = 0 ->
-            [ x::mantissa = 0 -> classify = zero
-            : x::mantissa # 0 -> classify = denormal
+    = ( [ x.exponent = 0 ->
+            [ x.mantissa = 0 -> classify = zero
+            : x.mantissa # 0 -> classify = denormal
             ]
-        : x::exponent = 2**ebits - 1 ->
-            [ x::mantissa = 0 -> classify = infinity
-            : x::mantissa # 0 -> classify = nan
+        : x.exponent = 2**ebits - 1 ->
+            [ x.mantissa = 0 -> classify = infinity
+            : x.mantissa # 0 -> classify = nan
             ]
-        : x::exponent # 0 ->
-            [ x::exponent # 2**ebits - 1 -> classify = normal
-            : x::exponent = 2**ebits - 1 -> classify = nan
+        : x.exponent # 0 ->
+            [ x.exponent # 2**ebits - 1 -> classify = normal
+            : x.exponent = 2**ebits - 1 -> classify = nan
             ]
         ] );
 
@@ -56,17 +56,17 @@ interface FPTypes(mbits : nat, ebits : nat);
      For zero/inf/nan:     exponent and mantissa are as stored *)
 
   procedure unpack_exp(x : -fp_struct) : int
-    = ( [ x::exponent = 0 ->
+    = ( [ x.exponent = 0 ->
             unpack_exp = 1 - BIAS    (* denormal: minimum exponent *)
-        : x::exponent # 0 ->
-            unpack_exp = ord(x::exponent) - BIAS
+        : x.exponent # 0 ->
+            unpack_exp = ord(x.exponent) - BIAS
         ] );
 
   procedure unpack_sig(x : -fp_struct) : nat
-    = ( [ x::exponent = 0 ->
-            unpack_sig = ord(x::mantissa)   (* denormal: no implicit 1 *)
-        : x::exponent # 0 ->
-            unpack_sig = 2**mbits + ord(x::mantissa)  (* normal: implicit 1 *)
+    = ( [ x.exponent = 0 ->
+            unpack_sig = ord(x.mantissa)   (* denormal: no implicit 1 *)
+        : x.exponent # 0 ->
+            unpack_sig = 2**mbits + ord(x.mantissa)  (* normal: implicit 1 *)
         ] );
 
 end FPTypes.

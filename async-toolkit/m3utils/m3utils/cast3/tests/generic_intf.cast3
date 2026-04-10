@@ -15,10 +15,10 @@ module FIFO(Depth : nat, Elem : interface);
       var tail : nat[0..Depth-1] = 0;
       var count : nat[0..Depth] = 0;
       *[ [ count < Depth -> Enq?buf[tail];
-                            tail := (tail + 1) mod Depth;
+                            tail := (tail + 1) % Depth;
                             count := count + 1
          : count > 0     -> Deq!buf[head];
-                            head := (head + 1) mod Depth;
+                            head := (head + 1) % Depth;
                             count := count - 1
          ]
        ]

@@ -9,7 +9,7 @@ module BadRecordField;
     chp {
       var p : point;
       P?p;
-      R!p::z
+      R!p.z
     }
   end;
 begin

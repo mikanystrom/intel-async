@@ -19,7 +19,7 @@ module CPU(FW : interface);
          var i : FW.instr;
          Instr?i;
          print(i);
-         pc := (pc + 1) mod FW.SIZE
+         pc := (pc + 1) % FW.SIZE
        ]
     }
   end;

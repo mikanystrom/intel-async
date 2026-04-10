@@ -4,7 +4,7 @@
         (port "A" - (bits-type (ident "W")))
         (port "B" - (bits-type (ident "W")))
         (port "S" + (bits-type (ident "W"))))))
-  (interface "Empty"
+  (generic-interface "Empty" (params )
 )
   (interface "ProcTest"
     (func-def "add"

@@ -13,8 +13,8 @@ module PacketRouter;
     chp {
       *[ var h : header;
          L?h;
-         [ h::dst # 0 -> R!h; Drop!false
-         : h::dst = 0 -> Drop!true
+         [ h.dst # 0 -> R!h; Drop!false
+         : h.dst = 0 -> Drop!true
          ]
        ]
     }

@@ -13,8 +13,8 @@ module ChannelRecord;
     chp {
       var p : packet;
       *[ In?p;
-         p::src := p::dst;
-         p::dst := 0;
+         p.src := p.dst;
+         p.dst := 0;
          Out!p
        ]
     }

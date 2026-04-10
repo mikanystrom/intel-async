@@ -15,7 +15,7 @@ module Ring4;
     subcells {
       var c : array [0..N-1] of channel(bits[8]);
       <i : N :
-        var p[i] : Cell.T(8)(c[i], c[(i + 1) mod N]);
+        var p[i] : Cell.T(8)(c[i], c[(i + 1) % N]);
       >
     }
   end;
