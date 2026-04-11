@@ -1,0 +1,37 @@
+(* sign_ext.cast3 — Generic sign extension *)
+(*
+ * Parameterized sign extension procedure.
+ * sign_ext(x) sign-extends the low N bits of x to a full 32-bit word.
+ *
+ * If bit (N-1) of x is set, the upper bits are filled with ones.
+ * If bit (N-1) is clear, the upper bits are filled with zeros.
+ *
+ * Usage:
+ *   interface SignExt16 = SignExt(16) end SignExt16.
+ *   interface SignExt8  = SignExt(8) end SignExt8.
+ *
+ *   imm := SignExt16.sign_ext(raw_imm16);
+ *   byte_val := SignExt8.sign_ext(mem_byte);
+ *)
+
+interface SignExt(N : nat);
+  type word = bits[32];
+
+  const MASK32 = 16_FFFFFFFF;
+
+  procedure sign_ext(x : -nat) : nat
+    = begin
+        var mask : nat;
+        var sign_bit : nat;
+        mask := (1 << N) - 1;
+        sign_bit := 1 << (N - 1);
+        [ (x & sign_bit) # 0 ->
+            sign_ext := (x | (MASK32 ^ mask)) & MASK32
+        [] (x & sign_bit) = 0 ->
+            sign_ext := x & mask
+        ]
+      end;
+end SignExt.
+
+interface SignExt16 = SignExt(16) end SignExt16.
+interface SignExt8 = SignExt(8) end SignExt8.

@@ -19,6 +19,54 @@ interface MipsTypes;
   type memcode = bits[4];
   type exccode = nat;
 
+  (* ================================================================ *)
+  (* Opcode and function code enum types (for documentation and       *)
+  (* future type-safe dispatch when decode() is implemented)          *)
+  (* ================================================================ *)
+
+  type opcode_enum = { SPECIAL, REGIMM, J, JAL, BEQ, BNE, BLEZ, BGTZ,
+                       ADDI, ADDIU, SLTI, SLTIU, ANDI, ORI, XORI, LUI,
+                       COP0, RESERVED17, RESERVED18, RESERVED19,
+                       RESERVED20, RESERVED21, RESERVED22, RESERVED23,
+                       RESERVED24, RESERVED25, RESERVED26, RESERVED27,
+                       RESERVED28, RESERVED29, RESERVED30, RESERVED31,
+                       LB, LH, RESERVED34, LW, LBU, LHU,
+                       RESERVED38, RESERVED39,
+                       SB, SH, RESERVED42, SW };
+
+  type opcode_repr = represents opcode_enum as {
+    SPECIAL = 0, REGIMM = 1, J = 2, JAL = 3,
+    BEQ = 4, BNE = 5, BLEZ = 6, BGTZ = 7,
+    ADDI = 8, ADDIU = 9, SLTI = 10, SLTIU = 11,
+    ANDI = 12, ORI = 13, XORI = 14, LUI = 15,
+    COP0 = 16,
+    LB = 32, LH = 33, LW = 35, LBU = 36, LHU = 37,
+    SB = 40, SH = 41, SW = 43
+  };
+
+  type funct_enum = { FN_SLL, FN_UNUSED1, FN_SRL, FN_SRA,
+                      FN_SLLV, FN_UNUSED5, FN_SRLV, FN_SRAV,
+                      FN_JR, FN_JALR, FN_UNUSED10, FN_UNUSED11,
+                      FN_SYSCALL, FN_BREAK, FN_UNUSED14, FN_UNUSED15,
+                      FN_MFHI, FN_MTHI, FN_MFLO, FN_MTLO,
+                      FN_UNUSED20, FN_UNUSED21, FN_UNUSED22, FN_UNUSED23,
+                      FN_MULT, FN_MULTU, FN_DIV, FN_DIVU,
+                      FN_UNUSED28, FN_UNUSED29, FN_UNUSED30, FN_UNUSED31,
+                      FN_ADD, FN_ADDU, FN_SUB, FN_SUBU,
+                      FN_AND, FN_OR, FN_XOR, FN_NOR,
+                      FN_UNUSED40, FN_UNUSED41, FN_SLT, FN_SLTU };
+
+  type funct_repr = represents funct_enum as {
+    FN_SLL = 0, FN_SRL = 2, FN_SRA = 3,
+    FN_SLLV = 4, FN_SRLV = 6, FN_SRAV = 7,
+    FN_JR = 8, FN_JALR = 9, FN_SYSCALL = 12, FN_BREAK = 13,
+    FN_MFHI = 16, FN_MTHI = 17, FN_MFLO = 18, FN_MTLO = 19,
+    FN_MULT = 24, FN_MULTU = 25, FN_DIV = 26, FN_DIVU = 27,
+    FN_ADD = 32, FN_ADDU = 33, FN_SUB = 34, FN_SUBU = 35,
+    FN_AND = 36, FN_OR = 37, FN_XOR = 38, FN_NOR = 39,
+    FN_SLT = 42, FN_SLTU = 43
+  };
+
   (* CP0 register indices *)
   const CP0_BADVADDR = 8;
   const CP0_STATUS   = 12;

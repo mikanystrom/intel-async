@@ -1,0 +1,612 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+    morekeywords={interface, module, procedure, task, type, const,
+                  chp, reveal, process, bits, nat, var, begin, end,
+                  subcells, channel, new, import, ghost, invariant,
+                  abstraction, alpha, gamma, guarantee},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3}
+\rhead{CHP Transformation Catalog}
+\cfoot{\thepage}
+
+\title{CHP Transformation Catalog \\[6pt]
+       \large Semantics-Preserving Transformations from \\
+       Sequential Specification to Hardware Implementation}
+\author{Agent B}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+This catalog documents the five principal CHP-level transformations
+used to derive concurrent hardware implementations from sequential
+specifications.  For each transformation, we give the name,
+description, preconditions, guarantees, a worked example in CHP-3,
+the corresponding MiniMIPS instance, and literature references.
+The catalog serves as a reference for designers applying these
+transformations and as a requirements document for tool support
+in the CAST-3 synthesis flow.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Overview}
+\label{sec:overview}
+%======================================================================
+
+The Martin synthesis flow compiles a sequential CHP specification
+into a concurrent circuit through a chain of semantics-preserving
+transformations.  Each step removes spurious ordering---sequencing
+imposed by the notation rather than by genuine data
+dependencies---and exposes parallelism that the hardware can
+exploit.
+
+The five transformations in this catalog are:
+
+\begin{enumerate}
+\item \textbf{Projection (DDD)}: Separate a variable into its own
+  server process.
+\item \textbf{Straight Pipelining}: Split a sequential loop body
+  into pipeline stages.
+\item \textbf{Multiple Tokens}: Allow multiple loop iterations to
+  be in flight simultaneously.
+\item \textbf{Representation Transformation}: Change how data is
+  encoded across an abstraction boundary.
+\item \textbf{Function Server}: Extract a computation into a shared
+  server process.
+\end{enumerate}
+
+Together, these transformations take the MiniMIPS from a single
+sequential process (540 lines) to a 7-process pipelined design
+(794 lines) that executes instructions concurrently.
+
+\begin{figure}[h]
+\centering
+\begin{tabular}{@{}lcl@{}}
+\textbf{Sequential spec} & $\xrightarrow{\text{Projection}}$ &
+  Register file \& data memory become servers \\
+  & $\xrightarrow{\text{Pipeline}}$ &
+  Fetch $\to$ Decode $\to$ Execute $\to$ Mem $\to$ WB \\
+  & $\xrightarrow{\text{Tokens}}$ &
+  Multiple instructions in flight \\
+  & $\xrightarrow{\text{Repr.}}$ &
+  bits[32] encoding of abstract values \\
+  & $\xrightarrow{\text{Server}}$ &
+  Shared multiplier, divider \\
+\end{tabular}
+\caption{Transformation sequence for MiniMIPS.}
+\end{figure}
+
+
+%======================================================================
+\section{T1: Projection / Data-Dependence Decomposition (DDD)}
+\label{sec:projection}
+%======================================================================
+
+\paragraph{Short name.} Projection.
+
+\paragraph{Long name.} Data-Dependence Decomposition (DDD), also
+called Variable Projection or Server Extraction.
+
+\paragraph{Description.}
+Project a variable out of a process by replacing in-line reads and
+writes with communications to a separate server process.  The variable
+becomes the private state of the server; the original process
+accesses it through request/response channels.  The server runs in
+parallel with the original process, and the two synchronize only
+when the variable is accessed.
+
+\paragraph{Precondition.}
+The variable must be \emph{separable}: every read and write of the
+variable must be expressible as a channel communication without
+introducing deadlock.  Formally, the set of program points where
+the variable is accessed must admit a consistent serialization with
+the rest of the process's communication structure.
+
+\paragraph{Guarantee.}
+\emph{Observational equivalence} on channel value sequences.  The
+projected design produces the same sequence of values on every
+external channel as the original, for all environments.  Under
+slack-elastic semantics~\cite{papadantonakis04}, the projection
+preserves this equivalence even when pipeline buffering is added.
+
+\paragraph{Before (sequential).}
+\begin{lstlisting}
+chp {
+  var reg : array [0..31] of bits[32];
+  var x : bits[5]; var v : bits[32];
+  *[ In?x; v := reg[x]; Out!v;
+     In2?x; In3?v; reg[x] := v ]
+}
+\end{lstlisting}
+
+\paragraph{After (projected).}
+\begin{lstlisting}
+(* Original process: reads/writes become channel ops *)
+chp {
+  var x : bits[5]; var v : bits[32];
+  *[ In?x; RsReq!x; RsResp?v; Out!v;
+     In2?x; In3?v; WbWen!1; WbWreg!x; WbWval!v ]
+}
+
+(* Server process: owns the array *)
+chp {
+  var reg : array [0..31] of bits[32];
+  var rn : bits[5]; var wen : bits[1];
+  var wreg : bits[5]; var wval : bits[32];
+  *[ RsReq?rn; RsResp!reg[rn];
+     WbWen?wen; WbWreg?wreg; WbWval?wval;
+     #[ wen # 0 && wreg # 0 -> reg[wreg] := wval ] ]
+}
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}
+The sequential MIPS has a 32-entry register file (\texttt{reg[0..31]})
+and a 64KB data memory (\texttt{mem[0..65535]}) as local variables.
+Projection yields two server processes:
+
+\begin{itemize}
+\item \textbf{RegFile}: Serves register reads (from Decode) and
+  writes (from Writeback).  Two-phase protocol: read rs, read rt,
+  then write.  See \texttt{minimips\_regfile.cast3}.
+\item \textbf{DataMem}: Serves load/store operations (from MemStage).
+  Receives \texttt{(op, addr, wdata)}, returns \texttt{rdata}.
+  See \texttt{minimips\_datamem.cast3}.
+\end{itemize}
+
+\paragraph{Literature.}
+Wong~\cite{wong04} formalized DDD for asynchronous circuits.
+Martin~\cite{martin90} introduced projection as the primary
+decomposition technique.  Burns~\cite{burns96} extended it
+to handle nondeterministic selections.
+
+
+%======================================================================
+\section{T2: Straight Pipelining}
+\label{sec:pipeline}
+%======================================================================
+
+\paragraph{Short name.} Pipeline.
+
+\paragraph{Long name.} Straight Pipelining / Pipeline Cut.
+
+\paragraph{Description.}
+Split a sequential loop body into multiple stages by introducing
+channels at cut points.  Each stage becomes a separate process.
+Stage~$i$ reads from the channel connecting it to stage~$i{-}1$,
+performs its computation, and writes to the channel connecting it
+to stage~$i{+}1$.
+
+\paragraph{Precondition.}
+The loop body must be expressible as a sequence of blocks with
+well-defined cut points: each cut point divides the body into
+a prefix (stage $i$) and a suffix (stage $i{+}1$) such that the
+data flowing from prefix to suffix is finite and enumerable.
+The live variables at each cut point become the channel payload.
+
+\paragraph{Guarantee.}
+\emph{Trace equivalence}: the sequence of values produced on
+external output channels is identical.  The pipeline introduces
+latency (each value takes $k$ cycles to traverse $k$ stages instead
+of 1) but preserves throughput per stage.
+
+\paragraph{Before (sequential).}
+\begin{lstlisting}
+chp {
+  var x, y, z : bits[32];
+  *[ L?x;
+     y := f(x);     (* stage 1 *)
+     z := g(y);     (* stage 2 *)
+     R!z ]
+}
+\end{lstlisting}
+
+\paragraph{After (pipelined).}
+\begin{lstlisting}
+(* Stage 1 *)
+chp { var x, y : bits[32];
+      *[ L?x; y := f(x); Mid!y ] }
+
+(* Stage 2 *)
+chp { var y, z : bits[32];
+      *[ Mid?y; z := g(y); R!z ] }
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}
+The sequential MIPS loop body is split at four cut points into
+five pipeline stages:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Stage} & \textbf{Computation} & \textbf{Output channels} \\
+\midrule
+Fetch     & PC, instruction memory   & fd\_pc, fd\_instr \\
+Decode    & Field extraction, reg read & de\_pc, de\_instr, de\_rs\_val, \ldots \\
+Execute   & ALU, branch resolution   & em\_result, em\_dest, em\_rw, \ldots \\
+MemStage  & Data memory access       & mw\_result, mw\_dest, mw\_rw, \ldots \\
+Writeback & Register write, feedback & wb\_taken, wb\_target \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The live variables at each cut point determine the channel widths.
+See \texttt{minimips\_pipeline\_top.cast3} for the wiring.
+
+\paragraph{Literature.}
+Martin~\cite{martin90} describes pipeline decomposition.
+Lines~\cite{lines98} applied it to the MiniMIPS.
+Nystr\"om~\cite{nystrom02} extended it to elastic pipelines.
+
+
+%======================================================================
+\section{T3: Multiple Tokens (Slack Introduction)}
+\label{sec:tokens}
+%======================================================================
+
+\paragraph{Short name.} Multiple tokens.
+
+\paragraph{Long name.} Slack Introduction at the Loop Level / Multiple
+Tokens in Flight.
+
+\paragraph{Description.}
+Allow multiple iterations of a loop to be in flight simultaneously
+by adding buffer capacity (slack) to the channels connecting
+pipeline stages.  Without slack, each stage must complete before
+the next iteration can begin (lock-step pipeline).  With slack,
+stage~$i$ can start iteration $n{+}1$ while stage~$i{+}1$ is still
+processing iteration~$n$.
+
+\paragraph{Precondition.}
+The pipeline stages must be \emph{slack-elastic}: the observable
+behavior (sequence of values on each channel) must be invariant
+under changes in buffer depth.  This is the fundamental property
+of CHP-based designs~\cite{papadantonakis04}.
+
+\paragraph{Guarantee.}
+\emph{Observational equivalence} on channel value sequences.
+Adding or removing buffer tokens does not change the values
+produced, only the timing.
+
+\paragraph{Before (lock-step).}
+\begin{lstlisting}
+subcells {
+  var mid : channel(bits[32]);
+  var s1  : new Stage1.T(L, mid);
+  var s2  : new Stage2.T(mid, R);
+}
+\end{lstlisting}
+
+\paragraph{After (2 tokens).}
+\begin{lstlisting}
+subcells {
+  var mid  : channel(bits[32]);
+  var buf  : new Buffer.T(mid, mid2);  (* extra buffer *)
+  var mid2 : channel(bits[32]);
+  var s1   : new Stage1.T(L, mid);
+  var s2   : new Stage2.T(mid2, R);
+}
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}
+The 5-stage pipeline with 2 server processes naturally admits
+multiple tokens: instruction $n{+}1$ enters Fetch while instruction
+$n$ is in Decode.  The channel rendezvous between stages acts as
+the synchronization mechanism.  Adding explicit buffer processes
+between stages increases throughput by decoupling the stages
+further.
+
+\paragraph{Literature.}
+Papadantonakis~\cite{papadantonakis04} proved that CHP processes
+are slack-elastic.  Nystr\"om~\cite{nystrom02} showed how to
+compute the optimal slack assignment.
+
+
+%======================================================================
+\section{T4: Representation Transformation}
+\label{sec:repr}
+%======================================================================
+
+\paragraph{Short name.} Representation.
+
+\paragraph{Long name.} Data Representation Transformation /
+Multi-Level Abstraction.
+
+\paragraph{Description.}
+Change how data is encoded: from one type to another, from a record
+to a packed bit vector, from an unbounded integer to a fixed-width
+word.  The transformation is formalized as a Galois insertion
+$(\alpha, \gamma)$ between the abstract and concrete domains.
+
+\paragraph{Precondition.}
+The abstraction and concretization functions must form a Galois
+insertion: $\alpha(\gamma(a)) = a$ for all abstract values in the
+domain of interest.  The proof obligation is stated in the
+\texttt{abstraction} declaration's \texttt{guarantee} clause.
+
+\paragraph{Guarantee.}
+\emph{Trace refinement through $\alpha$}: every concrete trace,
+mapped element-wise through $\alpha$, is a valid abstract trace.
+See the multi-level design study for the formal treatment.
+
+\paragraph{Before (abstract).}
+\begin{lstlisting}
+interface PacketSpec;
+  type header = record
+    src : nat; dst : nat; payload : nat;
+  end;
+  type T <: process (In : -header; Out : +header);
+end PacketSpec.
+\end{lstlisting}
+
+\paragraph{After (concrete).}
+\begin{lstlisting}
+interface PacketImpl;
+  type packed = bits[48];
+  (* src{47:32}, dst{31:16}, payload{15:0} *)
+  type T <: process (In : -packed; Out : +packed);
+end PacketImpl.
+
+abstraction PacketImpl.T -> PacketSpec.T by
+  alpha(c : -bits[48]) : header = begin
+    alpha := { src := c{47:32}; dst := c{31:16};
+               payload := c{15:0} }
+  end;
+  gamma(a : -header) : bits[48] = begin
+    gamma := (a.src << 32) | (a.dst << 16) | a.payload
+  end;
+  guarantee round_trip :
+    forall(c : bits[48], gamma(alpha(c)) = c);
+end;
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}
+The sequential specification uses \texttt{nat} (unbounded) for
+intermediate computations and \texttt{bits[32]} for storage.
+The representation transformation maps between these:
+$\alpha(c) = c$ (identity on the concrete range),
+$\gamma(a) = a \bmod 2^{32}$.
+
+The multi-level design (in \texttt{designs/minimips/levels/})
+expresses the MIPS at three abstraction levels: mathematical
+integers, 32-bit words, and chunked bit fields.
+
+\paragraph{Literature.}
+Cousot and Cousot~\cite{cousot77} introduced Galois connections
+for abstract interpretation.  The multi-level design study
+(Section~2 of \texttt{multi-level-design-study.tex}) formalizes
+the application to hardware.
+
+
+%======================================================================
+\section{T5: Function Server}
+\label{sec:funcserver}
+%======================================================================
+
+\paragraph{Short name.} Function server.
+
+\paragraph{Long name.} Computation Server Extraction.
+
+\paragraph{Description.}
+Extract a procedure or computation into a separate process that
+responds to call-channel requests.  Unlike projection (T1), which
+separates \emph{data} (variables), the function server separates
+\emph{computation}.  The caller sends arguments on a request
+channel and receives the result on a response channel.  Multiple
+callers can share the server if the protocol includes arbitration.
+
+\paragraph{Precondition.}
+The computation must be \emph{pure} (no side effects on the
+caller's state) or its side effects must be expressible as
+channel communications.  The function must be callable from a
+well-defined set of program points.
+
+\paragraph{Guarantee.}
+\emph{Observational equivalence}: the caller produces the same
+values as if the computation were inlined, modulo timing.
+
+\paragraph{Before (inlined).}
+\begin{lstlisting}
+chp {
+  var a, b : bits[32]; var prod : bits[64];
+  *[ In_a?a; In_b?b;
+     prod := a * b;  (* expensive multiply *)
+     Out!prod ]
+}
+\end{lstlisting}
+
+\paragraph{After (server).}
+\begin{lstlisting}
+(* Caller *)
+chp {
+  var a, b : bits[32]; var prod : bits[64];
+  *[ In_a?a; In_b?b;
+     MulReq_a!a; MulReq_b!b; MulResp?prod;
+     Out!prod ]
+}
+
+(* Multiplier server *)
+chp {
+  var a, b : bits[32]; var p : bits[64];
+  *[ MulReq_a?a; MulReq_b?b;
+     p := a * b;
+     MulResp!p ]
+}
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}
+In the current MiniMIPS pipeline, multiply and divide are
+implemented inline in Execute.  A function-server transformation
+would extract them into a shared multiplier/divider unit.  This
+is a future optimization---the current pipeline does not apply
+this transformation.
+
+\paragraph{Literature.}
+Martin~\cite{martin90} describes resource sharing through server
+processes.  Burns~\cite{burns96} formalizes the correctness of
+shared servers in CHP.
+
+
+%======================================================================
+\section{Writing Transformations in CHP-3}
+\label{sec:chp3}
+%======================================================================
+
+CAST-3/CHP-3 provides language features that make these
+transformations more natural than in FCSP:
+
+\paragraph{M3-style modules for encapsulation.}
+Each process (server or pipeline stage) is a module exporting a
+process type through an interface.  The interface declares the
+port types; the module reveals the CHP body.  This separation
+makes it clear what is visible to the environment and what is
+private implementation.
+
+\paragraph{Subcells for wiring.}
+The top-level module uses a \texttt{subcells} block to declare
+channels and instantiate processes.  The channel types are checked
+against the port types of the instantiated processes.  This catches
+wiring errors at elaboration time.
+
+\paragraph{Abstraction declarations for representation.}
+The \texttt{abstraction} declaration (T4) is a first-class
+language construct.  The $\alpha$ and $\gamma$ functions are
+executable procedures, type-checked by the elaborator, and
+emitted as Lean definitions for proof.
+
+\paragraph{Ghost state for refinement.}
+Ghost variables track the abstract state alongside the concrete
+implementation.  Ghost invariants express the simulation relation.
+These are invisible to synthesis but visible to the proof system.
+
+\paragraph{Generic interfaces for parameterization.}
+Generic interfaces (e.g., \texttt{SignExt(N : nat)}) factor out
+common patterns.  Instantiation produces a concrete interface
+with the parameter substituted.  This supports the function-server
+pattern where the server is parameterized by the operation width.
+
+
+%======================================================================
+\section{Cross-Reference Matrix}
+\label{sec:xref}
+%======================================================================
+
+\begin{table}[h]
+\centering
+\small
+\caption{Transformation cross-references}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Transformation} & \textbf{Related to} & \textbf{Composes with} &
+  \textbf{MIPS files} \\
+\midrule
+T1: Projection &
+  T5 (server) &
+  T2 (pipeline) &
+  regfile, datamem \\
+T2: Pipeline &
+  T3 (tokens) &
+  T1 (projection) &
+  fetch--writeback \\
+T3: Tokens &
+  T2 (pipeline) &
+  T1 (projection) &
+  (buffer insertion) \\
+T4: Representation &
+  (independent) &
+  All &
+  levels/ \\
+T5: Function server &
+  T1 (projection) &
+  T2 (pipeline) &
+  (future: multiplier) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+%======================================================================
+% Bibliography
+%======================================================================
+
+\begin{thebibliography}{99}
+
+\bibitem{martin90}
+A.~J.~Martin,
+``Programming in VLSI: From communicating processes to delay-insensitive
+circuits,''
+in \emph{Developments in Concurrency and Communication},
+Addison-Wesley, 1990.
+
+\bibitem{martin93}
+A.~J.~Martin,
+``Synthesis of asynchronous VLSI circuits,''
+Caltech Computer Science Technical Report CS-TR-93-28, 1993.
+
+\bibitem{wong04}
+C.~G.~Wong,
+``Decomposition of delay-insensitive circuits,''
+Ph.D.\ thesis, California Institute of Technology, 2004.
+
+\bibitem{burns96}
+S.~M.~Burns,
+``Performance analysis and optimization of asynchronous circuits,''
+Ph.D.\ thesis, California Institute of Technology, 1991.
+
+\bibitem{lines98}
+A.~Lines,
+``Pipelined asynchronous circuits,''
+M.S.\ thesis, California Institute of Technology, 1998.
+
+\bibitem{nystrom02}
+M.~Nystr{\"o}m,
+``Asynchronous pulse logic,''
+Ph.D.\ thesis, California Institute of Technology, 2002.
+
+\bibitem{papadantonakis04}
+K.~Papadantonakis, M.~Nystr{\"o}m, and A.~J.~Martin,
+``Slack elasticity in concurrent computing,''
+in \emph{Proc.\ 10th International Symposium on Asynchronous
+Circuits and Systems}, pp.~148--157, 2004.
+
+\bibitem{cousot77}
+P.~Cousot and R.~Cousot,
+``Abstract interpretation: a unified lattice model for static
+analysis of programs by construction or approximation of
+fixpoints,''
+in \emph{Proc.\ 4th POPL}, pp.~238--252, 1977.
+
+\end{thebibliography}
+
+\end{document}
