@@ -79,4 +79,5 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.Compositional,
              `Cast3.Proofs.PipelineDecomposition,
              `Cast3.Proofs.GaloisConnection,
-             `Cast3.Proofs.Test.AbstractionDemo]
+             `Cast3.Proofs.Test.AbstractionDemo,
+             `Cast3.Proofs.MipsPipelineRefinement]

@@ -1,0 +1,48 @@
+(* mips_pipeline_refines_seq.cast3 — Refinement declaration *)
+(*
+ * States that the 7-process pipelined MiniMIPS refines the
+ * single-process sequential MiniMIPS specification.
+ *
+ * APPROACH: Burch-Dill flushing (1994).
+ *
+ * The pipelined design has in-flight instructions in up to 5
+ * pipeline stages.  To compare with the sequential reference,
+ * we define the abstraction function alpha as:
+ *
+ *   alpha(pipeline_state) = flush(pipeline_state)
+ *
+ * where flush(s) feeds NOP instructions into the pipeline until
+ * all in-flight instructions have retired, then returns the
+ * resulting register file and data memory.
+ *
+ * The sequential reference state is (pc, reg[32], mem[64KB]).
+ * After flushing, the pipeline's register file and memory match
+ * the sequential reference that has executed the same instruction
+ * sequence.
+ *
+ * PROOF OBLIGATION (stated in Lean, deferred):
+ *   For every concrete pipeline transition c -> c',
+ *     alpha(c') = seq_step(alpha(c), instr)
+ *   where instr is the instruction that the pipeline fetched.
+ *)
+
+interface MipsPipelineRefinesSeq;
+  type word = bits[32];
+
+  (* The visible architectural state is:
+   *   pc  : word          (program counter)
+   *   reg : array[32] of word  (general-purpose registers)
+   *   mem : array[64K] of byte (data memory)
+   *   hi  : word          (multiply high)
+   *   lo  : word          (multiply low)
+   *
+   * Alpha: extract visible state from a flushed pipeline.
+   * Gamma: lift a sequential state to a flushed pipeline.
+   *
+   * The abstraction is stated formally in Lean:
+   *   Cast3.Proofs.MipsPipelineRefinement
+   *)
+
+  const PIPELINE_DEPTH = 5;
+
+end MipsPipelineRefinesSeq.
