@@ -642,8 +642,8 @@
   (newline)
 
   (if (> *test-fail* 0)
-      (display "*** SOME TESTS FAILED ***\n")
-      (display "All tests passed.\n")))
+      (display "*** SOME TESTS FAILED ***") (newline)
+      (display "All tests passed.") (newline)))
 
 ;; Auto-run if loaded directly
 ;; (run-all-tests)

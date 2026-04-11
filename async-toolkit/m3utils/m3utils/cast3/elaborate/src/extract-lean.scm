@@ -1269,7 +1269,7 @@
          (gle (if gb (emit-abs-body gn gp gpt gr gb) "sorry"))
          (mn (string-append cty "_to_" aty))
          (cm (sexp-type-mod apt))
-         (nl "\n"))
+         (nl "")) (newline)
     (call-with-output-file out-path
       (lambda (p)
         (display (string-append
@@ -1295,7 +1295,7 @@
                 "  insertion := by" nl
                 "    intro a; simp [" an ", " gn "]" nl))
           nl "end Cast3.Generated." mn nl) p)))
-    (display (string-append "Wrote: " out-path "\n"))))
+    (display (string-append "Wrote: " out-path "")) (newline)))
 
 ;; Scan S-expression tree for (abstraction ...) nodes, emit Lean for each.
 (define (extract-abstractions-lean sexp dir)

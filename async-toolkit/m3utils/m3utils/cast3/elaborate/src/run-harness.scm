@@ -42,8 +42,8 @@
 
 (define (run-harness hex-path)
   (begin
-    (display "=== MiniMIPS Multi-Process Harness ===\n")
-    (display (string-append "Hex file: " hex-path "\n"))
+    (display "=== MiniMIPS Multi-Process Harness ===") (newline)
+    (display (string-append "Hex file: " hex-path)) (newline)
 
     ;; Step 1: Parse individual source files and elaborate them
     ;; We already have them loaded from the test script.
@@ -58,7 +58,7 @@
       ;; separately elaborated one
       (if (not cpu-proc)
           (begin
-            (display "MipsSeq not in harness flat-design; using separate elaboration\n")
+            (display "MipsSeq not in harness flat-design; using separate elaboration") (newline)
             (set! cpu-proc (find-process-in-design *cpu-flat* "MipsSeq"))))
 
       (if (not loader-proc)
@@ -110,7 +110,7 @@
             (set! loader-sproc (make-sproc "Loader" loader-body-injected))
 
             ;; Step 5: Run the multi-process scheduler
-            (display "--- Running 3-process simulation ---\n")
+            (display "--- Running 3-process simulation ---") (newline)
             (run-multi-process
               (list cpu-sproc loader-sproc sink-sproc)
               1000000)))))))
@@ -174,4 +174,4 @@
 (define *harness-flat* #f)   ;; flat-design from mips_harness.cast3
 (define *cpu-flat* #f)       ;; flat-design from mips_seq.cast3 (separate)
 
-(display "run-harness.scm loaded.\n")
+(display "run-harness.scm loaded.") (newline)

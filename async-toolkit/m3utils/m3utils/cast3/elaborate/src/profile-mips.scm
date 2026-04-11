@@ -54,22 +54,22 @@
   (set! *prof-mips-instr-count* 0))
 
 (define (print-profile!)
-  (display "\n=== PERFORMANCE PROFILE ===\n")
-  (display (string-append "  eval-expr calls:     " (number->string *prof-eval-count*) "\n"))
-  (display (string-append "  interp-stmt calls:   " (number->string *prof-stmt-count*) "\n"))
-  (display (string-append "  env lookups (ident): " (number->string *prof-env-lookup-count*) "\n"))
-  (display (string-append "  array accesses:      " (number->string *prof-array-access-count*) "\n"))
-  (display (string-append "  procedure calls:     " (number->string *prof-proc-call-count*) "\n"))
-  (display (string-append "  sel/det-sel evals:   " (number->string *prof-sel-count*) "\n"))
+  (display "\n=== PERFORMANCE PROFILE ===") (newline)
+  (display (string-append "  eval-expr calls:     " (number->string *prof-eval-count*))) (newline)
+  (display (string-append "  interp-stmt calls:   " (number->string *prof-stmt-count*))) (newline)
+  (display (string-append "  env lookups (ident): " (number->string *prof-env-lookup-count*))) (newline)
+  (display (string-append "  array accesses:      " (number->string *prof-array-access-count*))) (newline)
+  (display (string-append "  procedure calls:     " (number->string *prof-proc-call-count*))) (newline)
+  (display (string-append "  sel/det-sel evals:   " (number->string *prof-sel-count*))) (newline)
   (if (> *prof-eval-count* 0)
       (begin
         (display (string-append "  stmts per eval:      "
                                 (number->string (quotient *prof-stmt-count*
-                                                          (max 1 *prof-eval-count*))) "\n")))))
+                                                          (max 1 *prof-eval-count*))) "")) (newline))))
 
 (define (profiled-run-mips-on-hex-with-files parsed-file elab-file hex-path)
   (reset-profile!)
   (run-mips-on-hex-with-files parsed-file elab-file hex-path)
   (print-profile!))
 
-(display "profile-mips.scm loaded.\n")
+(display "profile-mips.scm loaded.") (newline)

@@ -1584,7 +1584,7 @@
   (let loop ((env env) (trace trace) (iters 0))
     (if (>= iters max-iters)
         (begin
-          (display "WARNING: loop iteration limit reached\n")
+          (display "WARNING: loop iteration limit reached") (newline)
           (list 'done env trace))
         (cond
           ;; If body is a selection (either kind): use sel-done/sel-none
@@ -1729,7 +1729,7 @@
          ;; Process error
          ((eq? (car result) 'error)
           (display (string-append "[" (sproc-name p) "] ERROR: "
-                                  (cadr result) "\n"))
+                                  (cadr result) "")) (newline)
           (sproc-set-status! p 'error)
           #t)
          (else #f))))
@@ -1764,7 +1764,7 @@
                                              (value->string val)
                                              " ── ["
                                              (sproc-name q) "] " chan "?"
-                                             (value->string val) "\n"))
+                                             (value->string val) "")) (newline)
                                    ;; Resume sender (k expects new-env)
                                    (sproc-set-status! p 'ready)
                                    (let ((sender-k (sproc-k p)))
@@ -1797,7 +1797,7 @@
                                                (value->string val)
                                                " ── ["
                                                (sproc-name p) "] " chan "?"
-                                               (value->string val) "\n"))
+                                               (value->string val) "")) (newline)
                                      ;; Resume sender
                                      (sproc-set-status! q 'ready)
                                      (let ((sender-k (sproc-k q)))
@@ -1822,12 +1822,12 @@
 (define (run-multi-process processes max-steps)
   (display (string-append "=== Multi-process simulation: "
                           (number->string (length processes))
-                          " processes ===\n"))
+                          " processes ===")) (newline)
   (let loop ((step 0))
     (cond
       ((>= step max-steps)
        (display (string-append "Step limit reached ("
-                               (number->string max-steps) ")\n"))
+                               (number->string max-steps) ")")) (newline)
        processes)
       (else
        ;; Phase 1: step every ready process at least once
@@ -1848,11 +1848,11 @@
                                (and (not (eq? (sproc-status p) 'done))
                                     (not (eq? (sproc-status p) 'error))))
                              processes))
-              (display "All processes completed.\n")
+              (display "All processes completed.") (newline)
               processes)
              ;; Deadlock
              (else
-              (display "DEADLOCK: no progress possible.\n")
+              (display "DEADLOCK: no progress possible.") (newline)
               (for-each
                (lambda (p)
                  (let ((s (sproc-status p))
@@ -1863,7 +1863,7 @@
                        (display (string-append " on "
                                 (symbol->string (car pend)) " "
                                 (cadr pend))))
-                   (display "\n")))
+                   (newline)))
                processes)
               processes))))))))
 
@@ -1949,7 +1949,7 @@
       (if (>= steps max-steps)
           (begin
             (display (string-append proc-name ": step limit ("
-                                    (number->string max-steps) ")\n"))
+                                    (number->string max-steps) ")")) (newline)
             result)
           (cond
             ;; Done — process completed
@@ -1965,7 +1965,7 @@
                     (port-name (cadr action))
                     (val (caddr action)))
                (display (string-append "  " port-name "!"
-                                       (value->string val) "\n"))
+                                       (value->string val) "")) (newline)
                ;; Resume: k expects (new-env)
                (exec-loop (k benv) (+ steps 1))))
 
@@ -1987,17 +1987,17 @@
                        (if (null? rest) 'empty
                            (list 'input-queue rest)))
                      (display (string-append "  " port-name "?"
-                                             (value->string val) "\n"))
+                                             (value->string val) "")) (newline)
                      ;; Resume: k expects (new-env val)
                      (exec-loop (k benv val) (+ steps 1)))
                    (begin
                      (display (string-append "  " port-name
-                                             "? — no more input data\n"))
+                                             "? — no more input data")) (newline)
                      result))))
 
             ;; Error
             ((eq? (car result) 'error)
-             (display (string-append "ERROR: " (cadr result) "\n"))
+             (display (string-append "ERROR: " (cadr result))) (newline)
              result)
 
             (else result))))
@@ -2017,12 +2017,12 @@
       (error "Expected (flat-design ...)")))
 
 (define (interp-design design channel-inputs max-steps)
-  (display (string-append "=== CHP-3 Interpreter ===\n"))
+  (display "=== CHP-3 Interpreter ===") (newline)
   (let ((procs (parse-flat-design design)))
     (for-each
      (lambda (proc-def)
        (let ((name (cadr proc-def)))
-         (display (string-append "Process: " name "\n"))))
+         (display (string-append "Process: " name)) (newline)))
      procs)
     (run-single-process design channel-inputs max-steps)))
 
@@ -2201,26 +2201,26 @@
   ;; reject || as a literal symbol since | is reader syntax).
   (let ((sym-and (string->symbol "&&"))
         (sym-or  (string->symbol "||")))
-    (display "\n--- false && side_effect() — must NOT print ---\n")
+    (display "\n--- false && side_effect() — must NOT print ---") (newline)
     (let ((result (eval-expr (list sym-and '(bool-lit #f) '(call "side_effect"))
                              (env-empty) '())))
       (display "  result = ") (display result) (newline))
-    (display "\n--- true || side_effect() — must NOT print ---\n")
+    (display "\n--- true || side_effect() — must NOT print ---") (newline)
     (let ((result (eval-expr (list sym-or '(bool-lit #t) '(call "side_effect"))
                              (env-empty) '())))
       (display "  result = ") (display result) (newline))
-    (display "\n--- true && side_effect() — MUST print ---\n")
+    (display "\n--- true && side_effect() — MUST print ---") (newline)
     (let ((result (eval-expr (list sym-and '(bool-lit #t) '(call "side_effect"))
                              (env-empty) '())))
       (display "  result = ") (display result) (newline))
-    (display "\n--- false || side_effect() — MUST print ---\n")
+    (display "\n--- false || side_effect() — MUST print ---") (newline)
     (let ((result (eval-expr (list sym-or '(bool-lit #f) '(call "side_effect"))
                              (env-empty) '())))
       (display "  result = ") (display result) (newline))))
 
 (define (test-inc-dec)
   (let ((env (env-set (env-empty) "x" 10)))
-    (display "\n--- x = 10 ---\n")
+    (display "\n--- x = 10 ---") (newline)
     (display "  post-inc(x) returns: ")
     (display (eval-expr '(post-inc (ident "x")) env '()))
     (display ", x is now: ")
@@ -2232,30 +2232,30 @@
 
 (define (test-all-ops)
   (let ((env (env-set (env-set (env-empty) "a" 12) "b" 5)))
-    (display "\n--- arithmetic (a=12, b=5) ---\n")
+    (display "\n--- arithmetic (a=12, b=5) ---") (newline)
     (display "  a + b   = ") (display (eval-expr '(add (ident "a") (ident "b")) env '())) (newline)
     (display "  a - b   = ") (display (eval-expr '(sub (ident "a") (ident "b")) env '())) (newline)
     (display "  a * b   = ") (display (eval-expr '(mul (ident "a") (ident "b")) env '())) (newline)
     (display "  a div b = ") (display (eval-expr '(div (ident "a") (ident "b")) env '())) (newline)
     (display "  a mod b = ") (display (eval-expr '(mod (ident "a") (ident "b")) env '())) (newline)
     (display "  a ** 2  = ") (display (eval-expr '(exp (ident "a") (int-lit 2)) env '())) (newline)
-    (display "\n--- relational ---\n")
+    (display "\n--- relational ---") (newline)
     (display "  a < b   = ") (display (eval-expr '(lt (ident "a") (ident "b")) env '())) (newline)
     (display "  a <= b  = ") (display (eval-expr '(le (ident "a") (ident "b")) env '())) (newline)
     (display "  a > b   = ") (display (eval-expr '(gt (ident "a") (ident "b")) env '())) (newline)
     (display "  a >= b  = ") (display (eval-expr '(ge (ident "a") (ident "b")) env '())) (newline)
     (display "  a = b   = ") (display (eval-expr '(eq (ident "a") (ident "b")) env '())) (newline)
     (display "  a # b   = ") (display (eval-expr '(ne (ident "a") (ident "b")) env '())) (newline)
-    (display "\n--- bitwise ---\n")
+    (display "\n--- bitwise ---") (newline)
     (display "  a band b = ") (display (eval-expr '(band (ident "a") (ident "b")) env '())) (newline)
     (display "  a bor b  = ") (display (eval-expr '(bor (ident "a") (ident "b")) env '())) (newline)
     (display "  a xor b  = ") (display (eval-expr '(xor (ident "a") (ident "b")) env '())) (newline)
     (display "  ~a (logical not, 12 → 0) = ")
     (display (eval-expr '(not (ident "a")) env '())) (newline)
-    (display "\n--- shifts ---\n")
+    (display "\n--- shifts ---") (newline)
     (display "  a << 2  = ") (display (eval-expr '(lshift (ident "a") (int-lit 2)) env '())) (newline)
     (display "  a >> 1  = ") (display (eval-expr '(rshift (ident "a") (int-lit 1)) env '())) (newline)
-    (display "\n--- unary ---\n")
+    (display "\n--- unary ---") (newline)
     (display "  -a      = ") (display (eval-expr '(neg (ident "a")) env '())) (newline)))
 
 ;; ====================================================================
@@ -2335,7 +2335,7 @@
 ;; Test: Enum types
 ;; ====================================================================
 (define (test-enums)
-  (display "\n--- Enum type tests ---\n")
+  (display "\n--- Enum type tests ---") (newline)
   (let ((state-type '(enum-type "idle" "running" "done")))
     ;; enum-lit: named value → ordinal
     (display "  enum-lit idle    = ")
@@ -2387,7 +2387,7 @@
 ;; Test: bitsize / bytesize
 ;; ====================================================================
 (define (test-bitsize)
-  (display "\n--- bitsize / bytesize tests ---\n")
+  (display "\n--- bitsize / bytesize tests ---") (newline)
   (display "  bitsize(nat[0..255])  = ")
   (display (eval-expr '(bitsize (nat-type 0 255)) (env-empty) '()))
   (newline)
@@ -2414,9 +2414,9 @@
 ;; Test: Bit range x{hi:lo}
 ;; ====================================================================
 (define (test-bit-range)
-  (display "\n--- bit-range tests ---\n")
+  (display "\n--- bit-range tests ---") (newline)
   (let ((e (env-set (env-empty) "x" 305419896)))  ;; 0x12345678
-    (display "  x = 0x12345678\n")
+    (display "  x = 0x12345678") (newline)
     (display "  x{7:0}   = ")
     (display (eval-expr '(bit-range (ident "x") (int-lit 7) (int-lit 0)) e '()))
     (newline)  ;; expect 0x78 = 120
@@ -2437,7 +2437,7 @@
 ;; Test: Reduce expressions
 ;; ====================================================================
 (define (test-reduce)
-  (display "\n--- reduce expression tests ---\n")
+  (display "\n--- reduce expression tests ---") (newline)
   ;; <+ i:5: i> = 0+1+2+3+4 = 10
   (display "  <+ i:5: i>     = ")
   (display (eval-expr '(reduce-add "i" (int-lit 5) (ident "i")) (env-empty) '()))
@@ -2464,7 +2464,7 @@
 ;; Test: set types
 ;; ====================================================================
 (define (test-sets)
-  (display "\n--- set type tests ---\n")
+  (display "\n--- set type tests ---") (newline)
   (let ((e (env-empty)))
     (display "  {idle,done} = ")
     (display (eval-expr '(set-lit (enum-type "idle" "running" "done")
@@ -2498,7 +2498,7 @@
 
 ;; Test: record channels
 (define (test-record-channels)
-  (display "\n--- record channel tests ---\n")
+  (display "\n--- record channel tests ---") (newline)
   (let ((src (make-sproc "src" '(send (ident "c") (ident "rec"))))
         (dst (make-sproc "dst" '(seq (var-decl "r" (nat-type 0 999))
                                      (recv (ident "c") (ident "r"))))))
@@ -2509,7 +2509,7 @@
 
 ;; Test: real parallel composition
 (define (test-real-par)
-  (display "\n--- real parallel tests ---\n")
+  (display "\n--- real parallel tests ---") (newline)
   (let ((design
          '(flat-design
            (process "ParTest" "T"
@@ -2527,7 +2527,7 @@
 
 ;; Test: open arrays
 (define (test-open-arrays)
-  (display "\n--- open array tests ---\n")
+  (display "\n--- open array tests ---") (newline)
   (let ((e (env-set (env-empty) "arr" (list 10 20 30 40 50))))
     (display "  first(arr) = ")
     (display (eval-expr '(array-first (ident "arr")) e '()))
@@ -2544,24 +2544,24 @@
     (display (eval-expr '(array-last (ident "oa")) e '()))
     (newline)))
 
-(display "CHP-3 interpreter loaded.\n")
-(display "  (test-buffer '(42 100 0))  — run buffer with inputs\n")
-(display "  (test-counter 5)           — run counter for 5 outputs\n")
-(display "  (test-gcd 48 18)           — compute GCD(48,18)\n")
-(display "  (test-scoping 75)          — test selection scoping\n")
-(display "  (test-abort)               — test abort statement\n")
-(display "  (test-elab-loop)           — test <i:4:Out!i>\n")
-(display "  (test-swap)                — test +- (VAR) pass-by-ref\n")
-(display "  (test-short-circuit)       — test && and || short-circuit\n")
-(display "  (test-inc-dec)             — test post-inc and post-dec\n")
-(display "  (test-all-ops)             — test all binary/unary operators\n")
-(display "  (test-multi-pipeline)      — multi-process Source→Sink\n")
-(display "  (test-multi-buffer-chain)  — 4-process chain src→b1→b2→dst\n")
-(display "  (test-enums)               — enum types, first/last/succ/pred/ord/val\n")
-(display "  (test-bitsize)             — bitsize/bytesize on types\n")
-(display "  (test-bit-range)           — x{hi:lo} bit extraction\n")
-(display "  (test-reduce)              — <+ <* <| <^ reduce expressions\n")
-(display "  (test-sets)                — set types: union, intersect, member\n")
-(display "  (test-record-channels)     — records through channels\n")
-(display "  (test-real-par)            — real parallel composition\n")
-(display "  (test-open-arrays)         — open array first/last at runtime\n")
+(display "CHP-3 interpreter loaded.") (newline)
+(display "  (test-buffer '(42 100 0))  — run buffer with inputs") (newline)
+(display "  (test-counter 5)           — run counter for 5 outputs") (newline)
+(display "  (test-gcd 48 18)           — compute GCD(48,18)") (newline)
+(display "  (test-scoping 75)          — test selection scoping") (newline)
+(display "  (test-abort)               — test abort statement") (newline)
+(display "  (test-elab-loop)           — test <i:4:Out!i>") (newline)
+(display "  (test-swap)                — test +- (VAR) pass-by-ref") (newline)
+(display "  (test-short-circuit)       — test && and || short-circuit") (newline)
+(display "  (test-inc-dec)             — test post-inc and post-dec") (newline)
+(display "  (test-all-ops)             — test all binary/unary operators") (newline)
+(display "  (test-multi-pipeline)      — multi-process Source→Sink") (newline)
+(display "  (test-multi-buffer-chain)  — 4-process chain src→b1→b2→dst") (newline)
+(display "  (test-enums)               — enum types, first/last/succ/pred/ord/val") (newline)
+(display "  (test-bitsize)             — bitsize/bytesize on types") (newline)
+(display "  (test-bit-range)           — x{hi:lo} bit extraction") (newline)
+(display "  (test-reduce)              — <+ <* <| <^ reduce expressions") (newline)
+(display "  (test-sets)                — set types: union, intersect, member") (newline)
+(display "  (test-record-channels)     — records through channels") (newline)
+(display "  (test-real-par)            — real parallel composition") (newline)
+(display "  (test-open-arrays)         — open array first/last at runtime") (newline)

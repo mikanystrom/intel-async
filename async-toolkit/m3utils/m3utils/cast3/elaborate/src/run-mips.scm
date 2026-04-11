@@ -14,13 +14,13 @@
 (define *mips-elaborated* #f)
 
 (define (mips-load-parsed! parsed-sexp-file)
-  (display (string-append "Reading parsed S-expression: " parsed-sexp-file "\n"))
+  (display (string-append "Reading parsed S-expression: " parsed-sexp-file)) (newline)
   (set! *mips-parsed*
     (call-with-input-file parsed-sexp-file
       (lambda (p) (read p)))))
 
 (define (mips-load-elaborated! elab-sexp-file)
-  (display (string-append "Reading elaborated S-expression: " elab-sexp-file "\n"))
+  (display (string-append "Reading elaborated S-expression: " elab-sexp-file)) (newline)
   (set! *mips-elaborated*
     (call-with-input-file elab-sexp-file
       (lambda (p) (read p)))))
@@ -157,14 +157,14 @@
     hex-path))
 
 (define (run-mips-on-hex-with-files parsed-file elab-file hex-path)
-  (display "=== MiniMIPS End-to-End Test ===\n")
+  (display "=== MiniMIPS End-to-End Test ===") (newline)
 
   ;; Step 1: Load parsed output and register func-defs + constants
   (mips-load-parsed! parsed-file)
   (set! *proc-table* '())
   (register-func-defs-from-parsed! *mips-parsed*)
   (display (string-append "Registered " (number->string (length *proc-table*))
-                          " procedures from parsed output\n"))
+                          " procedures from parsed output")) (newline)
 
   ;; Step 1b: Extract constants from parsed output and append globally
   ;; so procedure bodies can reference them (MASK32, SIGN32, etc.)
@@ -172,23 +172,23 @@
   (set! *mips-constants* (append (extract-const-defs *mips-parsed*)
                                   *mips-constants*))
   (display (string-append "Total constants: " (number->string (length *mips-constants*))
-                          "\n"))
+                          "")) (newline)
 
   ;; Step 2: Load elaborated flat-design
   (mips-load-elaborated! elab-file)
-  (display "Loaded elaborated flat-design\n")
+  (display "Loaded elaborated flat-design") (newline)
 
   ;; Step 3: Inject hex file loading + channel simulation
   (set! *mips-elaborated* (inject-hex-load *mips-elaborated* hex-path))
-  (display "Injected hex file loading\n")
+  (display "Injected hex file loading") (newline)
 
   ;; Step 4: Inject syscall handler
   (set! *mips-elaborated* (inject-syscall-handler *mips-elaborated*))
-  (display "Injected syscall handler\n")
+  (display "Injected syscall handler") (newline)
 
   ;; Step 5: Run the interpreter
-  (display "--- Running interpreter ---\n")
+  (display "--- Running interpreter ---") (newline)
   (run-single-process *mips-elaborated* '() 10000000))
 
-(display "run-mips.scm loaded.\n")
-(display "  (run-mips-on-hex \"/path/to/trivial.hex\")\n")
+(display "run-mips.scm loaded.") (newline)
+(display "  (run-mips-on-hex \"/path/to/trivial.hex\")") (newline)
