@@ -1,0 +1,569 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3: CHP Transformation Proofs}
+\rhead{Agent D}
+\cfoot{\thepage}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{obligation}{Proof Obligation}
+
+\title{Proof Methods for CHP Transformations\\[6pt]
+       \large CAST-3 / CHP-3 Verification Framework}
+\author{Agent D (formal/proofs)}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+This document catalogs proof techniques for certifying CHP
+transformations in CAST-3.  For each technique---forward simulation,
+backward simulation, prophecy and history variables, flushing,
+invariant arguments, and coupling arguments---we describe the method,
+its applicability, the proof obligations it generates, how it maps to
+our Lean~4 framework, and a worked example.  We then propose a
+mechanization strategy: transformation-specific theorem templates and
+reusable tactics.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{Background}
+%======================================================================
+
+The CAST-3 verification chain proves that a concrete hardware
+implementation refines its CHP specification.  ``Refines'' means that
+every observable behavior of the concrete design is a valid behavior
+of the abstract specification.
+
+Our Lean framework (\texttt{Cast3.Proofs.Refinement}) parameterizes
+refinement over:
+\begin{itemize}[nosep]
+\item A concrete state type $S$ (RTL registers, pipeline latches).
+\item An abstract state type $P$ (CHP program points).
+\item A simulation relation $R : S \times P \to \mathsf{Prop}$.
+\item Observable events $E$ (channel sends and receives).
+\end{itemize}
+
+The central definition:
+
+\begin{definition}[Refinement]
+Concrete model $M_C$ refines abstract model $M_A$ under relation $R$
+if: (1) initial states are related, and (2) for all related states
+$(s,p)$ and input $i$, the concrete step produces a state~$s'$ and
+event~$e$ such that the abstract model can match with some~$p'$ and
+event~$e'$ where $R(s', p')$ and $e = e'$.
+\end{definition}
+
+This is \emph{forward simulation} (Lynch and Tuttle, 1987).
+
+
+%======================================================================
+\section{Forward Simulation}
+\label{sec:fwd}
+%======================================================================
+
+\subsection{Description}
+
+Forward simulation is the workhorse proof technique.  Given a
+relation $R$ between concrete and abstract states, we show that every
+concrete step can be matched by an abstract step that preserves~$R$
+and produces the same observable event.
+
+\begin{obligation}[Forward simulation]
+\label{obl:fwd}
+\begin{align}
+  &R(s_0, p_0) \label{eq:fwd-init}\\
+  &\forall s, p, i.\;
+    R(s, p) \implies
+    \exists p'.\;
+      \mathit{stepA}(p, i, p') \,\land\,
+      R(\mathit{stepC}(s, i), p') \,\land\,
+      \mathit{event}_C(s, i) = \mathit{event}_A(p, i)
+  \label{eq:fwd-step}
+\end{align}
+\end{obligation}
+
+\subsection{When it applies}
+
+Forward simulation suffices whenever the abstract specification is
+\emph{deterministic}---given a state and an input, at most one
+transition is enabled.  All our CHP processes with deterministic
+selection satisfy this condition.
+
+\subsection{Lean expression}
+
+Our \texttt{Refinement.lean} framework directly encodes Obligation~%
+\ref{obl:fwd}.  The type:
+
+\begin{lstlisting}[language={}]
+structure SimRelation (S : Type) (P : Type) where
+  rel : S -> P -> Prop
+  init_related : rel (rtl.init) (chp.init)
+  step_sim : forall s p i, rel s p ->
+    exists p', chpStep p i = some (p', e) /\
+               rel (rtlStep s i) p' /\
+               rtlEvent s i = e
+\end{lstlisting}
+
+\subsection{Worked example: elastic buffer}
+
+The elastic buffer proof (\texttt{BufferRefinement.lean}) defines:
+\begin{itemize}[nosep]
+\item $R(\mathtt{Empty}, \mathtt{WaitRecv}) = \mathsf{True}$
+\item $R(\mathtt{Full}(d), \mathtt{WaitSend}(d)) = \mathsf{True}$
+\item $R$ is $\mathsf{False}$ otherwise.
+\end{itemize}
+
+The proof proceeds by case analysis on input signals (four cases:
+empty+recv, empty+idle, full+send, full+idle).  Each case is
+discharged by \texttt{simp} and \texttt{rfl}.  The result: 0~sorry,
+completed proof.
+
+
+%======================================================================
+\section{Backward Simulation}
+\label{sec:bwd}
+%======================================================================
+
+\subsection{Description}
+
+When the abstract specification is nondeterministic, forward
+simulation may not suffice: the concrete model may resolve a
+nondeterministic choice early, and no single abstract state tracks
+this.  Backward simulation reverses the direction:
+
+\begin{obligation}[Backward simulation]
+\begin{align}
+  &\forall s'.\;\mathit{final}(s') \implies \exists p'.\; R(s', p')
+    \label{eq:bwd-final}\\
+  &\forall s, s', p', i.\;
+    R(s', p') \,\land\, \mathit{stepC}(s, i) = s' \implies
+    \exists p.\; \mathit{stepA}(p, i, p') \,\land\, R(s, p)
+    \label{eq:bwd-step}
+\end{align}
+\end{obligation}
+
+One works from the end of a trace backward to the beginning.
+
+\subsection{When it applies}
+
+Backward simulation is needed when the abstract spec uses
+nondeterministic selection (\texttt{[~G1 -> S1 : G2 -> S2~]}) and
+the concrete implementation resolves the choice deterministically.
+In CAST-3, nondeterministic selection is permitted but rare in
+hardware designs.
+
+\subsection{Lean expression}
+
+\begin{lstlisting}[language={}]
+structure BackwardSim (S : Type) (P : Type) where
+  rel : S -> P -> Prop
+  final_related : forall s, isFinal s -> exists p, rel s p
+  back_step : forall s s' p' i,
+    rel s' p' -> stepC s i = s' ->
+    exists p, stepA p i = some (p', _) /\ rel s p
+\end{lstlisting}
+
+We do not currently have a backward simulation framework in our Lean
+codebase.  It would be a straightforward extension of
+\texttt{Refinement.lean}, reversing the quantifier structure.
+
+\subsection{Worked example}
+
+A nondeterministic arbiter chooses between two requestors.  The
+concrete implementation uses a fixed priority.  Forward simulation
+fails because the abstract spec permits either choice, but the
+concrete always chooses requestor~0.  Backward simulation succeeds:
+from any final state, we can reconstruct the abstract execution that
+matches.
+
+This example has not yet been formalized in our framework.
+
+
+%======================================================================
+\section{Prophecy and History Variables}
+\label{sec:aux}
+%======================================================================
+
+\subsection{Description}
+
+Abadi and Lamport (1991) showed that forward simulation plus
+\emph{auxiliary variables} (history and prophecy) is complete for
+trace inclusion.
+
+\begin{itemize}[nosep]
+\item \textbf{History variables} record past events.  They grow
+  monotonically and are never read by the implementation.  In
+  CAST-3, these are \texttt{ghost} variables.
+
+\item \textbf{Prophecy variables} predict future choices.  They are
+  set nondeterministically at the start and constrained as execution
+  proceeds.  CAST-3 does not yet have explicit syntax for prophecy
+  variables; they would be ghost variables with an existential
+  quantifier.
+\end{itemize}
+
+\subsection{When it applies}
+
+Auxiliary variables are needed when neither forward nor backward
+simulation alone works.  The classic case: a FIFO buffer whose
+abstract spec is unordered (set semantics) but the concrete
+implementation is ordered (queue semantics).  A history variable
+recording the insertion order makes forward simulation possible.
+
+\subsection{Lean expression}
+
+CAST-3 ghost variables map to Lean fields in an extended state type:
+
+\begin{lstlisting}[language={}]
+structure ConcreteWithHistory where
+  state : ConcreteState
+  history : List Event  -- ghost: records all past sends
+
+theorem forward_sim_with_history :
+  forall sh p i, R sh p ->
+    exists p', stepA p i = some (p', e) /\
+               R (stepCH sh i) p'
+\end{lstlisting}
+
+The proof must show that the history variable is correctly maintained
+(an invariant argument---Section~\ref{sec:inv}).
+
+\subsection{Worked example}
+
+The GCD specification stores the ``true'' mathematical GCD in a ghost
+variable while the concrete implementation computes with
+\texttt{bits[32]}.  The history ghost records the initial values and
+the refinement proof shows that the concrete computation matches the
+mathematical one modulo truncation.
+
+This pattern is instantiated in \texttt{GCDRefinement.lean} (0~sorry).
+
+
+%======================================================================
+\section{Flushing (Burch-Dill)}
+\label{sec:flush}
+%======================================================================
+
+\subsection{Description}
+
+Burch and Dill (1994) introduced flushing for pipeline verification.
+The idea: to compare a pipelined implementation with a sequential
+reference model, \emph{flush} the pipeline by feeding NOPs until all
+in-flight instructions complete.  The resulting architectural state
+(register file, program counter) must equal the state of the
+sequential reference after the same instructions.
+
+\begin{obligation}[Burch-Dill commuting diagram]
+\label{obl:flush}
+Let $\alpha(s) = \mathit{extract}(\mathit{flush}(s))$ where
+$\mathit{flush}$ feeds $k$~NOPs (pipeline depth) and
+$\mathit{extract}$ reads the architectural state.  Then:
+\begin{equation}
+  \alpha(\mathit{pipeStep}(s, \mathit{instr}))
+  = \mathit{seqStep}(\alpha(s), \mathit{instr})
+  \label{eq:flush}
+\end{equation}
+\end{obligation}
+
+\subsection{When it applies}
+
+Flushing applies to linear pipelines where the pipeline depth is
+known and finite.  It is the standard technique for processor
+verification.  It does \emph{not} handle speculative execution
+(branch prediction) or out-of-order issue without extensions.
+
+\subsection{Lean expression}
+
+Our \texttt{MipsPipelineRefinement.lean} scaffolding encodes the
+Burch-Dill diagram:
+
+\begin{lstlisting}[language={}]
+def flush (s : PipelineState) : PipelineState :=
+  pipeStepNop (pipeStepNop (pipeStepNop
+    (pipeStepNop (pipeStepNop s))))  -- 5 stages
+
+def alpha (s : PipelineState) : ArchState :=
+  extractArch (flush s)
+
+theorem step_simulation :
+    alpha (pipeStep s instr) = seqStep (alpha s) instr :=
+  sorry  -- 8 obligations remain
+\end{lstlisting}
+
+The proof obligation decomposes into:
+\begin{enumerate}[nosep]
+\item Initial correspondence: $\alpha(s_0) = a_0$.
+\item Step simulation: Equation~\eqref{eq:flush} for each
+  instruction class.
+\item Galois insertion: $\alpha(\gamma(a)) = a$.
+\end{enumerate}
+
+\subsection{Worked example}
+
+The MiniMIPS 5-stage pipeline (fetch, decode, execute, memory,
+writeback) has 8~sorry obligations in
+\texttt{MipsPipelineRefinement.lean}.  These are the proof
+engineering targets for Phase~4.  The sequential reference model
+is \texttt{mips\_seq.cast3}, the pipeline is the decomposed subcell
+topology, and the flushing function feeds 5~NOPs.
+
+
+%======================================================================
+\section{Invariant Arguments}
+\label{sec:inv}
+%======================================================================
+
+\subsection{Description}
+
+An invariant argument proves that a property $I(s)$ holds in every
+reachable state.  The proof is by induction on execution length:
+
+\begin{obligation}[Inductive invariant]
+\begin{align}
+  &I(s_0) \label{eq:inv-init}\\
+  &\forall s, i.\; I(s) \implies I(\mathit{step}(s, i))
+    \label{eq:inv-step}
+\end{align}
+\end{obligation}
+
+\subsection{When it applies}
+
+Invariant arguments underpin almost every other technique.  The
+simulation relation in forward simulation \emph{is} an invariant.
+Ghost variable maintenance is an invariant.  The Burch-Dill
+commuting diagram is proved using pipeline invariants (e.g.,
+``register~0 is always zero'').
+
+Standalone invariant arguments are useful for:
+\begin{itemize}[nosep]
+\item Deadlock freedom (``at least one guard is always true'').
+\item Range safety (``the counter never exceeds 255'').
+\item Protocol compliance (``no two senders on the same channel'').
+\end{itemize}
+
+\subsection{Lean expression}
+
+\begin{lstlisting}[language={}]
+theorem invariant_preservation (I : State -> Prop)
+    (h_init : I s0)
+    (h_step : forall s i, I s -> I (step s i)) :
+    forall n, I (nSteps s0 n) := by
+  intro n; induction n with
+  | zero => exact h_init
+  | succ n ih => exact h_step _ _ ih
+\end{lstlisting}
+
+Our framework does not yet provide a generic invariant combinator,
+but the pattern above is used throughout the proofs.
+
+\subsection{Worked example}
+
+In \texttt{BufferRefinement.lean}, the implicit invariant is:
+``the simulation relation $R$ holds after every step.''  The proof
+of \texttt{forward\_simulation} is exactly the inductive step of
+this invariant.  The initial case is \texttt{init\_related}.
+
+
+%======================================================================
+\section{Coupling Arguments}
+\label{sec:coupling}
+%======================================================================
+
+\subsection{Description}
+
+A coupling argument relates two concurrent processes by showing
+they ``move together.''  For each step of process~$A$, process~$B$
+takes a matching step (or stutters), and the combined state
+satisfies a joint invariant.
+
+\begin{obligation}[Coupling]
+Given processes $P_1, P_2$ with shared channels:
+\begin{align}
+  &R(s_1, s_2) \text{ initially} \\
+  &P_1 \text{ sends } v \text{ on } c
+    \implies P_2 \text{ receives } v \text{ on } c
+    \,\land\, R(s_1', s_2') \\
+  &P_1 \text{ does internal step}
+    \implies R(s_1', s_2) \quad\text{(stutter)}
+\end{align}
+\end{obligation}
+
+\subsection{When it applies}
+
+Coupling arguments apply to:
+\begin{itemize}[nosep]
+\item Pipelined dataflow (producer--consumer pairs).
+\item Ring topologies (each process coupled with its neighbors).
+\item Decomposition proofs where a monolithic process is split into
+  communicating subprocesses.
+\end{itemize}
+
+\subsection{Lean expression}
+
+Our \texttt{Compositional.lean} framework formalizes coupling at
+the system level.  The key theorem:
+
+\begin{lstlisting}[language={}]
+theorem compositional_refinement :
+    (forall id, subcellRefines rtl id chp id) ->
+    systemRefines rtlSystem chpSystem
+\end{lstlisting}
+
+Each subcell refinement is proved independently (via forward
+simulation), and the composition theorem stitches them together.
+The coupling invariant is implicit in the channel trace matching.
+
+\subsection{Worked example}
+
+\texttt{PipelineDecomposition.lean} couples two pipeline stages
+$s_0$ and $s_1$ through channel \texttt{mid}.  The coupling
+invariant is: ``the sequence of values on \texttt{mid} produced by
+$s_0$ equals the sequence consumed by $s_1$.''  The composition
+theorem (\texttt{pipeline\_rtl\_refines\_chp}) proves that the
+two-stage pipeline refines the CHP specification.  0~sorry.
+
+
+%======================================================================
+\section{Tactics for Transformation Proofs in Lean}
+\label{sec:tactics}
+%======================================================================
+
+We propose a mechanization strategy: each transformation in the
+catalog should generate a Lean theorem template, and common proof
+patterns should become reusable tactics.
+
+%----------------------------------------------------------------------
+\subsection{Theorem templates}
+%----------------------------------------------------------------------
+
+When the elaborator processes a \texttt{reveal} declaration or an
+\texttt{abstraction} declaration, it should emit a Lean file with:
+
+\begin{enumerate}[nosep]
+\item \textbf{Type definitions}: abstract state, concrete state,
+  input type, output type.
+\item \textbf{Transition functions}: extracted from CHP bodies.
+\item \textbf{Proof obligations}: as \texttt{sorry}-marked theorems.
+\item \textbf{Main refinement theorem}: assembles the obligations
+  into the final result.
+\end{enumerate}
+
+The designer's task is to discharge the sorry marks.  The template
+handles all boilerplate.
+
+%----------------------------------------------------------------------
+\subsection{Proposed tactics}
+%----------------------------------------------------------------------
+
+\begin{description}[style=nextline]
+\item[\texttt{chp\_case\_split}]
+  Split a CHP selection (\texttt{sel} or \texttt{det-sel}) into one
+  goal per guard.  Each goal has the guard as a hypothesis.  This
+  mirrors the case analysis in \texttt{BufferRefinement.lean}.
+
+\item[\texttt{fwd\_sim\_step}]
+  Solve one step of a forward simulation proof.  Given a simulation
+  relation and a concrete step, find the matching abstract step and
+  check that the relation is preserved.  Uses \texttt{simp} and
+  \texttt{omega} for arithmetic.
+
+\item[\texttt{flush\_and\_compare}]
+  For pipeline proofs: apply the flushing function, simplify the
+  pipeline state, then compare with the sequential reference.
+  Automates the Burch-Dill commuting diagram.
+
+\item[\texttt{galois\_insert}]
+  Prove a Galois insertion property $\alpha(\gamma(a)) = a$ for
+  truncating types.  Reduces to \texttt{Nat.mod\_eq\_of\_lt} and
+  \texttt{omega}.
+
+\item[\texttt{compose\_refine}]
+  Apply the composition theorem from \texttt{Compositional.lean}.
+  Given per-subcell refinement proofs, produce the system-level
+  refinement.
+\end{description}
+
+%----------------------------------------------------------------------
+\subsection{Implementation plan}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Phase 1} (current): Manual proofs using \texttt{simp},
+  \texttt{omega}, \texttt{cases}, \texttt{induction}.  This is the
+  status quo: Buffer and Pipeline proofs are complete.
+
+\item \textbf{Phase 2}: Package common patterns into named lemmas.
+  For example, a library of ``bits-to-nat'' lemmas for Galois
+  insertion proofs at standard widths (8, 16, 32).
+
+\item \textbf{Phase 3}: Implement \texttt{chp\_case\_split} and
+  \texttt{fwd\_sim\_step} as Lean~4 macros.  These reduce proof
+  effort by a factor of $\sim$3 for CHP processes with selection.
+
+\item \textbf{Phase 4}: Implement \texttt{flush\_and\_compare} for
+  pipeline proofs.  This targets the 8~sorry obligations in
+  \texttt{MipsPipelineRefinement.lean}.
+\end{enumerate}
+
+
+%======================================================================
+\section{Summary}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Technique} & \textbf{Applicability} & \textbf{Lean file} & \textbf{Status} \\
+\midrule
+Forward simulation & Deterministic specs & Refinement.lean & Framework done \\
+Backward simulation & Nondeterministic specs & (not yet) & Proposed \\
+History/prophecy & Auxiliary state needed & ghost variables & Partial \\
+Flushing (Burch-Dill) & Pipelines & MipsPipeline\ldots & Scaffolding \\
+Invariant arguments & Universal & (inline) & Used throughout \\
+Coupling arguments & Concurrent decomposition & Compositional.lean & Framework done \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The existing framework covers the three most common hardware proof
+patterns: forward simulation for sequential refinement, composition
+for concurrent decomposition, and Galois insertions for multi-level
+data refinement.  Flushing is scaffolded; backward simulation and
+prophecy variables are proposed but not yet formalized.
+
+\end{document}
