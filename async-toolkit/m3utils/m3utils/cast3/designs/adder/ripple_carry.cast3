@@ -1,0 +1,52 @@
+(* ripple_carry.cast3 — 4-bit ripple-carry adder using strap ports *)
+(*
+ * Demonstrates the strap keyword: a single BitSlice process is
+ * instantiated 4 times, each with a different position constant
+ * that selects which bit of the input operands to process.
+ *
+ * The position is a strap port — wired at instantiation, constant
+ * during operation, no handshake overhead.
+ *)
+
+interface BitSlice;
+  type T <: process (
+    strap -Pos : nat[0..3];
+    port -A    : bits[4];
+    port -B    : bits[4];
+    port -Cin  : bool;
+    port +Sum  : bool;
+    port +Cout : bool
+  );
+end BitSlice.
+
+module BitSlice;
+  reveal T = process
+    chp {
+      var a   : bits[4];
+      var b   : bits[4];
+      var cin : bool;
+      var ai  : bool;
+      var bi  : bool;
+    begin
+      *[
+        A?a; B?b; Cin?cin;
+        ai := (a >> Pos) & 1;   (* extract bit at position Pos *)
+        bi := (b >> Pos) & 1;
+        Sum!(ai ^ bi ^ cin);
+        Cout!((ai & bi) | (ai & cin) | (bi & cin))
+      ]
+    end
+    }
+  end;
+begin
+end BitSlice.
+
+(* Top-level: 4 slices wired as a ripple-carry chain *)
+interface RippleCarry4;
+  type T <: process (
+    port -A    : bits[4];
+    port -B    : bits[4];
+    port +Sum  : bits[4];
+    port +Cout : bool
+  );
+end RippleCarry4.

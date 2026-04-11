@@ -216,11 +216,16 @@ type_expr:
 
 port_list:
   empty
-  single                   port_group
-  cons                     port_list ';' port_group
+  single_port              port_group
+  single_strap             strap_group
+  cons_port                port_list ';' port_group
+  cons_strap               port_list ';' strap_group
 
 port_group:
   grp                      T_PORT named_port_list ':' type_expr
+
+strap_group:
+  grp                      T_STRAP named_strap_list ':' type_expr
 
 named_port_list:
   single                   named_port
@@ -229,6 +234,14 @@ named_port_list:
 named_port:
   scalar                   port_direction T_IDENT
   array                    port_direction T_IDENT '[' range ']'
+
+named_strap_list:
+  single                   named_strap
+  cons                     named_strap_list ',' named_strap
+
+named_strap:
+  scalar                   '-' T_IDENT
+  array                    '-' T_IDENT '[' range ']'
 
 method_decl_list:
   empty

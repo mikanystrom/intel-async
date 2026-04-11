@@ -92,6 +92,19 @@ PROCEDURE ExpandPortGroup(prefixes, typeExpr : TEXT) : TEXT =
     RETURN Seq(r, Text.Sub(prefixes, start) & typeExpr & ")")
   END ExpandPortGroup;
 
+PROCEDURE ExpandStrapGroup(prefixes, typeExpr : TEXT) : TEXT =
+  (* Same as ExpandPortGroup but for strap-port entries *)
+  VAR r := ""; len := Text.Length(prefixes); start := 0;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      IF Text.GetChar(prefixes, i) = '\001' THEN
+        r := Seq(r, Text.Sub(prefixes, start, i - start) & typeExpr & ")");
+        start := i + 1
+      END
+    END;
+    RETURN Seq(r, Text.Sub(prefixes, start) & typeExpr & ")")
+  END ExpandStrapGroup;
+
 PROCEDURE HexToDec(s : TEXT) : TEXT =
   VAR val := 0; len := Text.Length(s); c : CHAR; d : INTEGER;
   BEGIN
@@ -435,11 +448,16 @@ type_expr: { val : TEXT; }
 
 port_list: { val : TEXT; }
   empty  { $$.val := "" }
-  single { $$.val := $1 }
-  cons   { $$.val := $1 & "\n        " & $2 }
+  single_port  { $$.val := $1 }
+  single_strap { $$.val := $1 }
+  cons_port    { $$.val := $1 & "\n        " & $2 }
+  cons_strap   { $$.val := $1 & "\n        " & $2 }
 
 port_group: { val : TEXT; }
   grp  { $$.val := ExpandPortGroup($1, $2) }
+
+strap_group: { val : TEXT; }
+  grp  { $$.val := ExpandStrapGroup($1, $2) }
 
 named_port_list: { val : TEXT; }
   single { $$.val := $1 }
@@ -448,6 +466,14 @@ named_port_list: { val : TEXT; }
 named_port: { val : TEXT; }
   scalar { $$.val := "(port " & Q($2) & " " & $1 & " " }
   array  { $$.val := "(port-array " & Q($2) & " " & $3 & " " & $1 & " " }
+
+named_strap_list: { val : TEXT; }
+  single { $$.val := $1 }
+  cons   { $$.val := $1 & "\001" & $2 }
+
+named_strap: { val : TEXT; }
+  scalar { $$.val := "(strap-port " & Q($1) & " - " }
+  array  { $$.val := "(strap-port-array " & Q($1) & " " & $2 & " - " }
 
 method_decl_list: { val : TEXT; }
   empty { $$.val := "" }
