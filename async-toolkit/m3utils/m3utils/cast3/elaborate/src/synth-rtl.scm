@@ -26,6 +26,75 @@
 (define NL (string #\newline))
 
 ;; ===================================================================
+;; Function / type-alias tables for procedure call synthesis
+;; ===================================================================
+(define *synth-type-aliases* '())
+(define *synth-func-defs* '())
+(define (synth-register-type-alias! name ty) (set! *synth-type-aliases* (cons (cons name ty) *synth-type-aliases*)))
+(define (synth-resolve-named-type name) (let ((e (assoc name *synth-type-aliases*))) (if e (cdr e) #f)))
+(define (synth-register-types-from-parsed! sexp)
+  (cond ((not (pair? sexp)) #f)
+        ((eq? (car sexp) 'type-def) (synth-register-type-alias! (cadr sexp) (caddr sexp)))
+        ((or (eq? (car sexp) 'cast3-file) (eq? (car sexp) 'interface) (eq? (car sexp) 'module))
+         (for-each synth-register-types-from-parsed! (cdr sexp)))
+        (else #f)))
+(define (synth-register-func! intf sexp)
+  (let ((key (if intf (string-append intf "." (cadr sexp)) (cadr sexp))))
+    (set! *synth-func-defs* (cons (list key (caddr sexp) (cadddr sexp) (car (cddddr sexp))) *synth-func-defs*))))
+(define (synth-lookup-func name) (let ((e (assoc name *synth-func-defs*))) (if e (cdr e) #f)))
+(define (synth-register-funcs-from-parsed! sexp)
+  (cond ((not (pair? sexp)) #f)
+        ((eq? (car sexp) 'interface)
+         (for-each (lambda (d) (if (and (pair? d) (eq? (car d) 'func-def)) (synth-register-func! (cadr sexp) d))) (cddr sexp)))
+        ((eq? (car sexp) 'cast3-file) (for-each synth-register-funcs-from-parsed! (cdr sexp)))
+        (else (for-each synth-register-funcs-from-parsed! (cdr sexp)))))
+(define (collect-call-names expr)
+  (cond ((not (pair? expr)) '())
+        ((eq? (car expr) 'call) (cons (cadr expr) (apply append (map collect-call-names (cddr expr)))))
+        ((eq? (car expr) 'call-qualified) (cons (string-append (cadr expr) "." (caddr expr)) (apply append (map collect-call-names (cdddr expr)))))
+        (else (apply append (map collect-call-names (cdr expr))))))
+(define (collect-calls-from-stmts stmts)
+  (let loop ((ss stmts) (acc '()))
+    (if (null? ss) (unique-strings acc)
+        (let ((s (car ss)))
+          (if (not (pair? s)) (loop (cdr ss) acc)
+              (case (car s)
+                ((assign ghost-assign) (loop (cdr ss) (append (collect-call-names (caddr s)) acc)))
+                ((send) (loop (cdr ss) (append (collect-call-names (caddr s)) acc)))
+                ((seq loop) (loop (append (cdr s) (cdr ss)) acc))
+                ((sel det-sel simple-if) (loop (append (apply append (map (lambda (g) (cddr g)) (cdr s))) (cdr ss)) acc))
+                (else (loop (cdr ss) acc))))))))
+(define (unique-strings lst)
+  (let loop ((r lst) (s '()) (a '()))
+    (if (null? r) (reverse a) (if (member (car r) s) (loop (cdr r) s a) (loop (cdr r) (cons (car r) s) (cons (car r) a))))))
+(define (string-find-last s ch)
+  (let loop ((i (- (string-length s) 1))) (if (< i 0) #f (if (char=? (string-ref s i) ch) i (loop (- i 1))))))
+(define (emit-sv-function fname entry)
+  (let* ((fc (car entry)) (rt (cadr entry)) (body (caddr entry))
+         (rw (type-width rt)) (rst (sv-type-for-width rw))
+         (ps (if (and (pair? fc) (eq? (car fc) 'formals)) (cdr fc) '()))
+         (sn (let ((d (string-find-last fname #\.))) (if d (substring fname (+ d 1) (string-length fname)) fname))))
+    (string-append "  function automatic " rst " " (sv-ident sn) "(" NL (emit-sv-func-params ps) "  );" NL (emit-sv-func-body sn body) "  endfunction" NL NL)))
+(define (emit-sv-func-params params)
+  (if (null? params) ""
+      (let loop ((ps params) (first #t) (acc ""))
+        (if (null? ps) acc
+            (let* ((p (car ps)) (pn (cadr p)) (pt (cadddr p)) (pw (type-width pt)) (sep (if first "" (string-append "," NL))))
+              (loop (cdr ps) #f (string-append acc sep "    input " (sv-type-for-width pw) " " (sv-ident pn))))))))
+(define (emit-sv-func-body fname body)
+  (cond ((and (pair? body) (eq? (car body) 'assign) (pair? (cadr body)) (eq? (car (cadr body)) 'ident))
+         (string-append "    " (sv-ident fname) " = " (emit-sv-expr (caddr body)) ";" NL))
+        ((and (pair? body) (eq? (car body) 'seq))
+         (apply string-append (map (lambda (s) (emit-sv-func-body fname s)) (cdr body))))
+        (else (string-append "    /* ?? unsupported func body */" NL))))
+(define (unwrap-int-lit x)
+  (cond ((number? x) x) ((and (pair? x) (eq? (car x) 'int-lit)) (cadr x)) ((and (pair? x) (eq? (car x) 'hex-lit)) (cadr x)) (else x)))
+(define (sv-join-args args emitter)
+  (if (null? args) ""
+      (let loop ((r (cdr args)) (acc (emitter (car args))))
+        (if (null? r) acc (loop (cdr r) (string-append acc ", " (emitter (car r))))))))
+
+;; ===================================================================
 ;; Type → bit width
 ;; ===================================================================
 
@@ -37,10 +106,10 @@
           (max 1 (ceiling-log2 (+ (- hi lo) 1)))
           1)))
    ((and (pair? ty) (eq? (car ty) 'bits-type))
-    (let ((w (cadr ty)))
+    (let ((w (unwrap-int-lit (cadr ty))))
       (if (number? w) (max 1 w) 8)))
    ((and (pair? ty) (eq? (car ty) 'sbits-type))
-    (let ((w (cadr ty)))
+    (let ((w (unwrap-int-lit (cadr ty))))
       (if (number? w) (max 1 w) 8)))
    ((and (pair? ty) (eq? (car ty) 'bool-type)) 1)
    ((and (pair? ty) (eq? (car ty) 'int-type))
@@ -88,6 +157,8 @@
    ((and (pair? ty) (eq? (car ty) 'int-sugar-type))
     (let ((w (cadr ty)))
       (if (number? w) w 8)))
+   ((and (pair? ty) (eq? (car ty) 'named-type))
+    (let ((r (synth-resolve-named-type (cadr ty)))) (if r (type-width r) 32)))
    (else
     (error "type-width: unsupported type" ty))))
 
@@ -346,9 +417,9 @@
       ((mul) (sv-binop "*" (cadr expr) (caddr expr)))
       ((div) (sv-binop "/" (cadr expr) (caddr expr)))
       ((mod) (sv-binop "%" (cadr expr) (caddr expr)))
-      ((and) (sv-binop "&" (cadr expr) (caddr expr)))
-      ((or)  (sv-binop "|" (cadr expr) (caddr expr)))
-      ((xor) (sv-binop "^" (cadr expr) (caddr expr)))
+      ((and bit-and) (sv-binop "&" (cadr expr) (caddr expr)))
+      ((or bit-or)  (sv-binop "|" (cadr expr) (caddr expr)))
+      ((xor bit-xor) (sv-binop "^" (cadr expr) (caddr expr)))
       ((lshift) (sv-binop "<<" (cadr expr) (caddr expr)))
       ((rshift) (sv-binop ">>" (cadr expr) (caddr expr)))
       ((eq) (sv-binop "==" (cadr expr) (caddr expr)))
@@ -359,7 +430,7 @@
       ((ge) (sv-binop ">=" (cadr expr) (caddr expr)))
 
       ((neg) (string-append "-" (emit-sv-expr (cadr expr))))
-      ((not) (string-append "~" (emit-sv-expr (cadr expr))))
+      ((not bit-not) (string-append "~" (emit-sv-expr (cadr expr))))
 
       ((field-access)
        (string-append (emit-sv-expr (cadr expr)) "." (caddr expr)))
@@ -372,6 +443,11 @@
        (string-append (emit-sv-expr (cadr expr))
                       "[" (emit-sv-expr (caddr expr))
                       ":" (emit-sv-expr (cadddr expr)) "]"))
+
+      ((call)
+       (string-append (sv-ident (cadr expr)) "(" (sv-join-args (cddr expr) emit-sv-expr) ")"))
+      ((call-qualified)
+       (string-append (sv-ident (caddr expr)) "(" (sv-join-args (cdddr expr) emit-sv-expr) ")"))
 
       (else (string-append "/* ?? " (stringify expr) " */"))))))
 
@@ -406,9 +482,9 @@
       ((mul) (sv-binop-reg "*" (cadr expr) (caddr expr) var-names))
       ((div) (sv-binop-reg "/" (cadr expr) (caddr expr) var-names))
       ((mod) (sv-binop-reg "%" (cadr expr) (caddr expr) var-names))
-      ((and) (sv-binop-reg "&" (cadr expr) (caddr expr) var-names))
-      ((or)  (sv-binop-reg "|" (cadr expr) (caddr expr) var-names))
-      ((xor) (sv-binop-reg "^" (cadr expr) (caddr expr) var-names))
+      ((and bit-and) (sv-binop-reg "&" (cadr expr) (caddr expr) var-names))
+      ((or bit-or)  (sv-binop-reg "|" (cadr expr) (caddr expr) var-names))
+      ((xor bit-xor) (sv-binop-reg "^" (cadr expr) (caddr expr) var-names))
       ((lshift) (sv-binop-reg "<<" (cadr expr) (caddr expr) var-names))
       ((rshift) (sv-binop-reg ">>" (cadr expr) (caddr expr) var-names))
       ((eq) (sv-binop-reg "==" (cadr expr) (caddr expr) var-names))
@@ -419,7 +495,7 @@
       ((ge) (sv-binop-reg ">=" (cadr expr) (caddr expr) var-names))
 
       ((neg) (string-append "-" (emit-sv-expr-reg (cadr expr) var-names)))
-      ((not) (string-append "~" (emit-sv-expr-reg (cadr expr) var-names)))
+      ((not bit-not) (string-append "~" (emit-sv-expr-reg (cadr expr) var-names)))
 
       ((field-access)
        (string-append (emit-sv-expr-reg (cadr expr) var-names) "." (caddr expr)))
@@ -430,6 +506,11 @@
        (string-append (emit-sv-expr-reg (cadr expr) var-names)
                       "[" (emit-sv-expr-reg (caddr expr) var-names)
                       ":" (emit-sv-expr-reg (cadddr expr) var-names) "]"))
+
+      ((call)
+       (string-append (sv-ident (cadr expr)) "(" (sv-join-args (cddr expr) (lambda (a) (emit-sv-expr-reg a var-names))) ")"))
+      ((call-qualified)
+       (string-append (sv-ident (caddr expr)) "(" (sv-join-args (cdddr expr) (lambda (a) (emit-sv-expr-reg a var-names))) ")"))
 
       (else (emit-sv-expr expr)))))  ;; fallback
 
@@ -464,8 +545,14 @@
            ;; Extract FSM states from the loop body
            (states (extract-states loop-body "S0")))
 
-      ;; Generate the SV
-      (let ((sv (emit-sv-module mod-name ports vars states pre-loop)))
+      ;; Collect function calls and emit any needed function declarations
+      (let* ((call-names (collect-calls-from-stmts (append pre-loop loop-body)))
+             (func-decls (apply string-append
+                           (map (lambda (fn)
+                                  (let ((entry (synth-lookup-func fn)))
+                                    (if entry (emit-sv-function fn entry) "")))
+                                call-names)))
+             (sv (emit-sv-module mod-name ports vars states pre-loop func-decls)))
         (call-with-output-file output-path
           (lambda (p) (display sv p)))
         (display (string-append "Wrote " output-path NL))))))
@@ -505,11 +592,12 @@
 ;; SV module generation
 ;; ===================================================================
 
-(define (emit-sv-module mod-name ports vars states pre-loop)
+(define (emit-sv-module mod-name ports vars states pre-loop . opt-funcs)
   (let* ((state-names (map (lambda (s) (cadr s)) states))
          (n-states (length state-names))
          (state-bits (max 1 (ceiling-log2 (max 1 n-states))))
-         (var-names (map car vars)))
+         (var-names (map car vars))
+         (func-decls (if (null? opt-funcs) "" (car opt-funcs))))
 
     (string-append
      ;; Header
@@ -533,6 +621,8 @@
      ;; Local variable registers (foo_r) and next-values (foo_n)
      (emit-sv-var-decls vars)
      NL
+     ;; Function declarations (from interface func-defs)
+     func-decls
      ;; Combinational: next-state and output logic
      "// --- Next-state and datapath logic ---" NL
      "always_comb begin" NL
