@@ -233,8 +233,38 @@ Same fix as Buffer. Three ports, one stateEnum, two registers.
 
 ### Note on Extraction Template
 
-The root cause for issues 2-4 is the extraction template in
-`extract-sv-lean.scm`, which emits `{ field := value }` syntax.
-The generated files were fixed directly (they carry "Do not edit"
-comments, but the template also needs updating to prevent
-recurrence). The template fix is outside scope for this task.
+### Template Fix (2026-04-11, second pass)
+
+The root cause — the extraction template `extract-sv-lean.scm`
+emitting anonymous `{ field := value }` syntax — has been fixed.
+
+Changes to `cast3/elaborate/src/extract-sv-lean.scm`:
+
+1. **`emit-elastic-port-list`** (was line 330-341): Changed from
+   `{ name := "L", dir := PortDir.input, dataWidth := 8 }` to
+   `ElasticPort.mk "L" .input 8`. Explicit constructor, no
+   anonymous syntax.
+
+2. **`emit-register-list`** (was line 343-352): Changed from
+   `{ name := "x_r", width := 8 }` to `RegDecl.mk "x_r" 8`.
+
+3. **`stateEnum` emission** (line 305): Changed from
+   `{ name := "state_t", states := [...] }` to
+   `StateEnum.mk "state_t" [...]`.
+
+4. **Hierarchical wires** (line ~500): Changed from
+   `{ name := ..., dataWidth := ... }` to
+   `InternalWire.mk ...`.
+
+5. **Hierarchical subcells** (line ~510): Changed from
+   `{ instanceName := ..., moduleName := ..., portBindings := [...] }`
+   to `SubcellInstance.mk ...`.
+
+6. **Subcell stub ports** (line ~546): Changed from
+   `{ name := ..., dir := ..., dataWidth := ... }` to
+   `ElasticPort.mk ...`.
+
+Template loads clean under mscheme. `lake build` still reports
+82/82 (the hand-fixed `.lean` files from the first pass remain
+correct; when the extraction is re-run, it will now emit the
+same explicit-constructor form automatically).

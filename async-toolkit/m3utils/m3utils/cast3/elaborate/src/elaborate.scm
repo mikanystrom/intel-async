@@ -1061,12 +1061,21 @@
                               (cdr bindings-clause)))
                         ;; Resolve the process type (may be qualified)
                         (resolved-proc-type
-                         (resolve-type proc-type-expr env)))
+                         (resolve-type proc-type-expr env))
+                        ;; Extract strap port bindings from actuals
+                        ;; If the resolved type is a process-type with strap-ports,
+                        ;; match the actuals to strap port names in order.
+                        (strap-bindings
+                         (extract-strap-bindings resolved-proc-type
+                                                resolved-actuals env)))
                    (loop (cdr items)
                          (cons `(instance ,inst-name
                                          ,resolved-proc-type
                                          (actuals ,@resolved-actuals)
-                                         (bindings ,@resolved-bindings))
+                                         (bindings ,@resolved-bindings)
+                                         ,@(if (null? strap-bindings) '()
+                                               (list `(strap-bindings
+                                                        ,@strap-bindings))))
                                acc))))
 
                 ((elab-loop)
@@ -1106,6 +1115,21 @@
 
 ;; cddddr helper
 (define (cddddr x) (cdr (cdddr x)))
+
+;; Extract strap-port bindings from actuals list.
+;; Given a resolved process-type and a list of actual values,
+;; match each strap-port in the type to the corresponding actual.
+;; Returns alist of (("name" . value) ...) for strap ports.
+(define (extract-strap-bindings proc-type actuals env)
+  (if (not (and (pair? proc-type) (eq? (car proc-type) 'process-type)))
+      '()
+      (let ((strap-ports
+             (filter (lambda (p) (and (pair? p) (eq? (car p) 'strap-port)))
+                     (cdr proc-type))))
+        (let loop ((straps strap-ports) (vals actuals) (acc '()))
+          (if (or (null? straps) (null? vals)) (reverse acc)
+              (loop (cdr straps) (cdr vals)
+                    (cons (cons (cadr (car straps)) (car vals)) acc)))))))
 
 
 ;; ===================================================================
