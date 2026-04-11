@@ -89,7 +89,22 @@
 ;; 3. Environment (variable bindings)
 ;; ====================================================================
 
+;;
+;; Load mscheme hash table for O(1) variable lookup cache.
+;;
+(load "/Users/mika/cm3/cm3/m3-scheme/scheme-lib/src/hashtable.scm")
+
 (define (env-empty) '())
+
+;; Per-process lookup cache: a hash table mapping name -> alist pair.
+;; Invalidated when env head changes (new scope via env-set).
+;; Valid across loop iterations (env-update! mutates values in place).
+(define *env-cache* (make-string-hash-table 128))
+(define *env-cache-env* #f)
+
+(define (env-cache-invalidate!)
+  (*env-cache* 'clear!)
+  (set! *env-cache-env* #f))
 
 ;; Ref-cell: a wrapper that points to a caller's env pair.
 ;; Reading dereferences; writing mutates the original pair.
@@ -106,27 +121,45 @@
   (set-cdr! (cadr rc) val))  ; mutate the caller's pair
 
 (define (env-lookup env name)
+  ;; Fast path: check hash table cache (valid when env head unchanged)
+  (if (eq? env *env-cache-env*)
+      (let ((cached (*env-cache* 'retrieve name)))
+        (if (eq? cached '*hash-table-search-failed*)
+            (env-lookup-slow env name)
+            ;; cached is the (name . val) pair
+            (let ((v (cdr cached)))
+              (if (ref-cell? v) (ref-cell-read v) v))))
+      ;; Cache stale — rebuild on first lookup
+      (env-lookup-slow env name)))
+
+(define (env-lookup-slow env name)
   (let ((pair (assoc name env)))
     (if pair
-        (let ((v (cdr pair)))
-          ;; Dereference ref-cells transparently
-          (if (ref-cell? v)
-              (ref-cell-read v)
-              v))
+        (begin
+          ;; Populate cache
+          (if (not (eq? env *env-cache-env*))
+              (begin (*env-cache* 'clear!)
+                     (set! *env-cache-env* env)))
+          (*env-cache* 'update-entry! name pair)
+          (let ((v (cdr pair)))
+            (if (ref-cell? v) (ref-cell-read v) v)))
         (error (string-append "Undefined variable: " name)))))
 
 (define (env-set env name val)
   ;; Return new env with name bound to val (shadows previous)
+  ;; Invalidate cache since env head changes
+  (env-cache-invalidate!)
   (cons (cons name val) env))
 
 (define (env-update! env name val)
   ;; Mutate existing binding in-place.
   ;; If the binding is a ref-cell, write through to the caller.
+  ;; Cache stays valid — pair itself is mutated, not env structure.
   (let ((pair (assoc name env)))
     (if pair
         (let ((v (cdr pair)))
           (if (ref-cell? v)
-              (ref-cell-write! v val)  ; write-through to caller
+              (ref-cell-write! v val)
               (set-cdr! pair val)))
         (error (string-append "Undefined variable for update: " name)))))
 
