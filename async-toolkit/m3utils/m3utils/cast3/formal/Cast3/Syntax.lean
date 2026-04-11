@@ -110,6 +110,7 @@ inductive TypeExpr : Type where
 /-- Port declaration: `(port "Name" dir type)` -/
 inductive PortDecl : Type where
   | port (name : ChanId) (dir : Direction) (ty : TypeExpr)
+  | strapPort (name : String) (ty : TypeExpr)
 
 /-- Record field: `(field "Name" type)` -/
 inductive FieldDecl : Type where

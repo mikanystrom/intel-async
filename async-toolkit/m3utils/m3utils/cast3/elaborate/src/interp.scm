@@ -1931,10 +1931,20 @@
          (inputs (map (lambda (inp) (cons (car inp) (cdr inp)))
                       channel-inputs)))
 
-    ;; Set up channels
+    ;; Set up channels (skip strap ports — they are constants, not channels)
     (for-each
      (lambda (port)
-       (set! channels (cons (make-channel (cadr port)) channels)))
+       (if (and (pair? port) (not (eq? (car port) 'strap-port)))
+           (set! channels (cons (make-channel (cadr port)) channels))))
+     ports)
+
+    ;; Bind strap ports as constants in the environment
+    (for-each
+     (lambda (port)
+       (if (and (pair? port) (eq? (car port) 'strap-port))
+           (let ((strap-name (cadr port)))
+             ;; Default to 0; actual value comes from instance binding
+             (set! env (env-set env strap-name 0)))))
      ports)
 
     ;; Pre-load input channels with data queues

@@ -1,0 +1,23 @@
+(* Interpreter test: strap port value accessible as constant *)
+interface StrapTest;
+  type T <: process (
+    strap -Offset : nat[0..255];
+    port -In : nat[0..255];
+    port +Out : nat[0..255]
+  );
+end StrapTest.
+
+module StrapTest;
+  reveal T = process
+    chp {
+      var x : nat[0..255];
+    begin
+      In?x;
+      Out!(x + Offset);
+      In?x;
+      Out!(x + Offset)
+    end
+    }
+  end;
+begin
+end StrapTest.

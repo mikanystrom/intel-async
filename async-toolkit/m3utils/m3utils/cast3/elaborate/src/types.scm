@@ -162,10 +162,13 @@
         ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
         (else (filter pred (cdr lst)))))
 
-;; process-type — list of (port "name" dir type) and optionally (methods ...)
-;; process-ports returns only port entries (not methods clauses)
+;; process-type — list of (port ...), (strap-port ...), and optionally (methods ...)
+;; process-ports returns only regular port entries (not strap-port or methods)
 (define (process-ports t)
   (filter (lambda (x) (and (pair? x) (eq? (car x) 'port))) (cdr t)))
+;; process-strap-ports returns only strap-port entries
+(define (process-strap-ports t)
+  (filter (lambda (x) (and (pair? x) (eq? (car x) 'strap-port))) (cdr t)))
 ;; process-methods returns method entries from (methods ...) clauses
 (define (process-methods t)
   (let loop ((items (cdr t)) (acc '()))
