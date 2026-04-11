@@ -92,6 +92,19 @@ PROCEDURE ExpandPortGroup(prefixes, typeExpr : TEXT) : TEXT =
     RETURN Seq(r, Text.Sub(prefixes, start) & typeExpr & ")")
   END ExpandPortGroup;
 
+PROCEDURE ExpandStrapGroup(prefixes, typeExpr : TEXT) : TEXT =
+  (* Same as ExpandPortGroup but for strap-port entries *)
+  VAR r := ""; len := Text.Length(prefixes); start := 0;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      IF Text.GetChar(prefixes, i) = '\001' THEN
+        r := Seq(r, Text.Sub(prefixes, start, i - start) & typeExpr & ")");
+        start := i + 1
+      END
+    END;
+    RETURN Seq(r, Text.Sub(prefixes, start) & typeExpr & ")")
+  END ExpandStrapGroup;
+
 PROCEDURE HexToDec(s : TEXT) : TEXT =
   VAR val := 0; len := Text.Length(s); c : CHAR; d : INTEGER;
   BEGIN
@@ -202,6 +215,7 @@ REVEAL
     allocate_abs_contract_list: Allocator := NIL;
     allocate_actual_list: Allocator := NIL;
     allocate_named_env: Allocator := NIL;
+    allocate_named_strap_list: Allocator := NIL;
     allocate_method_decl: Allocator := NIL;
     allocate_expr_list: Allocator := NIL;
     allocate_expr: Allocator := NIL;
@@ -226,8 +240,8 @@ REVEAL
     allocate_chp_stmt_seq: Allocator := NIL;
     allocate_port_map_list: Allocator := NIL;
     allocate_enum_binding_list: Allocator := NIL;
-    allocate_type_expr: Allocator := NIL;
     allocate_enum_list: Allocator := NIL;
+    allocate_type_expr: Allocator := NIL;
     allocate_import_ident_list: Allocator := NIL;
     allocate_param_list: Allocator := NIL;
     allocate_port_list: Allocator := NIL;
@@ -237,6 +251,7 @@ REVEAL
     allocate_named_port_list: Allocator := NIL;
     allocate_ident_list: Allocator := NIL;
     allocate_chp_lval_suffix: Allocator := NIL;
+    allocate_strap_group: Allocator := NIL;
     allocate_extends_body: Allocator := NIL;
     allocate_decl: Allocator := NIL;
     allocate_type_name: Allocator := NIL;
@@ -244,6 +259,7 @@ REVEAL
     allocate_postfix_expr: Allocator := NIL;
     allocate_formal_direction: Allocator := NIL;
     allocate_port_group: Allocator := NIL;
+    allocate_named_strap: Allocator := NIL;
     allocate_xor_expr: Allocator := NIL;
     allocate_mul_expr: Allocator := NIL;
     allocate_extends_item: Allocator := NIL;
@@ -264,11 +280,12 @@ REVEAL
     allocate_shift_expr: Allocator := NIL;
     allocate_guard: Allocator := NIL;
     allocate_chp_atomic: Allocator := NIL;
-    allocate_field_decl: Allocator := NIL;
     allocate_encoding: Allocator := NIL;
+    allocate_field_decl: Allocator := NIL;
     allocate_port_binding_list: Allocator := NIL;
   OVERRIDES
     purge := Proc_Purge;
+    array_named_strap := Proc_array_named_strap;
     process_methods_type_expr := Proc_process_methods_type_expr;
     array_type_expr := Proc_array_type_expr;
     reveal_portmap_decl := Proc_reveal_portmap_decl;
@@ -277,6 +294,7 @@ REVEAL
     single_extends_elab_body := Proc_single_extends_elab_body;
     paren_chp_atomic := Proc_paren_chp_atomic;
     array_inst_subcells_stmt := Proc_array_inst_subcells_stmt;
+    grp_strap_group := Proc_grp_strap_group;
     single_add_expr := Proc_single_add_expr;
     implicit_generic_mod_top_level := Proc_implicit_generic_mod_top_level;
     ghost_var_decl_init_chp_atomic := Proc_ghost_var_decl_init_chp_atomic;
@@ -284,6 +302,7 @@ REVEAL
     empty_extends_body := Proc_empty_extends_body;
     nat_unb_type_expr := Proc_nat_unb_type_expr;
     gray_encoding := Proc_gray_encoding;
+    scalar_named_strap := Proc_scalar_named_strap;
     new_instance_subcells_stmt := Proc_new_instance_subcells_stmt;
     subcells_process_block := Proc_subcells_process_block;
     chp_task_def_chp_atomic := Proc_chp_task_def_chp_atomic;
@@ -291,8 +310,8 @@ REVEAL
     represents_type_expr := Proc_represents_type_expr;
     ext_proc_decl := Proc_ext_proc_decl;
     single_xor_expr := Proc_single_xor_expr;
-    proc_method_unit_method_decl := Proc_proc_method_unit_method_decl;
     type_opaque_decl := Proc_type_opaque_decl;
+    proc_method_unit_method_decl := Proc_proc_method_unit_method_decl;
     single_guard_list := Proc_single_guard_list;
     single_elab_if_body := Proc_single_elab_if_body;
     forward_proc_decl := Proc_forward_proc_decl;
@@ -408,11 +427,13 @@ REVEAL
     empty_formal_list := Proc_empty_formal_list;
     inc_chp_lval_suffix := Proc_inc_chp_lval_suffix;
     int_unb_type_expr := Proc_int_unb_type_expr;
+    cons_strap_port_list := Proc_cons_strap_port_list;
     prs_process_block := Proc_prs_process_block;
     int_range_type_expr := Proc_int_range_type_expr;
     cons_elab_body := Proc_cons_elab_body;
     empty_method_decl_list := Proc_empty_method_decl_list;
     rep_primary_expr := Proc_rep_primary_expr;
+    single_strap_port_list := Proc_single_strap_port_list;
     process_type_expr := Proc_process_type_expr;
     ne_rel_expr := Proc_ne_rel_expr;
     single_lor_expr := Proc_single_lor_expr;
@@ -420,7 +441,7 @@ REVEAL
     nat_param := Proc_nat_param;
     task_method_method_decl := Proc_task_method_method_decl;
     enum_type_expr := Proc_enum_type_expr;
-    single_port_list := Proc_single_port_list;
+    cons_named_strap_list := Proc_cons_named_strap_list;
     var_decl_init_chp_atomic := Proc_var_decl_init_chp_atomic;
     simple_if_chp_atomic := Proc_simple_if_chp_atomic;
     record_end_type_expr := Proc_record_end_type_expr;
@@ -457,8 +478,8 @@ REVEAL
     decode_primary_expr := Proc_decode_primary_expr;
     cons_decl_list := Proc_cons_decl_list;
     extends_elab_loop_extends_item := Proc_extends_elab_loop_extends_item;
-    string_lit_primary_expr := Proc_string_lit_primary_expr;
     replace_elab_if_item := Proc_replace_elab_if_item;
+    string_lit_primary_expr := Proc_string_lit_primary_expr;
     pipe_prs_items := Proc_pipe_prs_items;
     skip_chp_atomic := Proc_skip_chp_atomic;
     single_mul_expr := Proc_single_mul_expr;
@@ -488,7 +509,6 @@ REVEAL
     mul_mul_expr := Proc_mul_mul_expr;
     abstraction_full_decl := Proc_abstraction_full_decl;
     single_chp_par_group := Proc_single_chp_par_group;
-    cons_port_list := Proc_cons_port_list;
     plus_prs_items := Proc_plus_prs_items;
     ge_rel_expr := Proc_ge_rel_expr;
     array_named_port := Proc_array_named_port;
@@ -513,6 +533,7 @@ REVEAL
     single_port_binding_list := Proc_single_port_binding_list;
     single_ternary_expr := Proc_single_ternary_expr;
     reveal_partial_decl := Proc_reveal_partial_decl;
+    single_port_port_list := Proc_single_port_port_list;
     post_inc_postfix_expr := Proc_post_inc_postfix_expr;
     cons_port_binding_list := Proc_cons_port_binding_list;
     empty_top_list := Proc_empty_top_list;
@@ -520,6 +541,7 @@ REVEAL
     named_type_expr := Proc_named_type_expr;
     false_primary_expr := Proc_false_primary_expr;
     single_expr_list := Proc_single_expr_list;
+    cons_port_port_list := Proc_cons_port_port_list;
     tilde_prs_items := Proc_tilde_prs_items;
     formal_output_formal_direction := Proc_formal_output_formal_direction;
     x_enum_binding := Proc_x_enum_binding;
@@ -544,6 +566,7 @@ REVEAL
     module_top_level := Proc_module_top_level;
     reduce_xor_primary_expr := Proc_reduce_xor_primary_expr;
     true_primary_expr := Proc_true_primary_expr;
+    single_named_strap_list := Proc_single_named_strap_list;
     cons_port_map_list := Proc_cons_port_map_list;
     as_import_ident_list := Proc_as_import_ident_list;
     abstraction_forward_decl := Proc_abstraction_forward_decl;
@@ -576,6 +599,7 @@ PROCEDURE Proc_Purge(self: T): INTEGER =
       + Purge(self.allocate_abs_contract_list)
       + Purge(self.allocate_actual_list)
       + Purge(self.allocate_named_env)
+      + Purge(self.allocate_named_strap_list)
       + Purge(self.allocate_method_decl)
       + Purge(self.allocate_expr_list)
       + Purge(self.allocate_expr)
@@ -600,8 +624,8 @@ PROCEDURE Proc_Purge(self: T): INTEGER =
       + Purge(self.allocate_chp_stmt_seq)
       + Purge(self.allocate_port_map_list)
       + Purge(self.allocate_enum_binding_list)
-      + Purge(self.allocate_type_expr)
       + Purge(self.allocate_enum_list)
+      + Purge(self.allocate_type_expr)
       + Purge(self.allocate_import_ident_list)
       + Purge(self.allocate_param_list)
       + Purge(self.allocate_port_list)
@@ -611,6 +635,7 @@ PROCEDURE Proc_Purge(self: T): INTEGER =
       + Purge(self.allocate_named_port_list)
       + Purge(self.allocate_ident_list)
       + Purge(self.allocate_chp_lval_suffix)
+      + Purge(self.allocate_strap_group)
       + Purge(self.allocate_extends_body)
       + Purge(self.allocate_decl)
       + Purge(self.allocate_type_name)
@@ -618,6 +643,7 @@ PROCEDURE Proc_Purge(self: T): INTEGER =
       + Purge(self.allocate_postfix_expr)
       + Purge(self.allocate_formal_direction)
       + Purge(self.allocate_port_group)
+      + Purge(self.allocate_named_strap)
       + Purge(self.allocate_xor_expr)
       + Purge(self.allocate_mul_expr)
       + Purge(self.allocate_extends_item)
@@ -638,8 +664,8 @@ PROCEDURE Proc_Purge(self: T): INTEGER =
       + Purge(self.allocate_shift_expr)
       + Purge(self.allocate_guard)
       + Purge(self.allocate_chp_atomic)
-      + Purge(self.allocate_field_decl)
       + Purge(self.allocate_encoding)
+      + Purge(self.allocate_field_decl)
       + Purge(self.allocate_port_binding_list);
   END Proc_Purge;
 
@@ -3377,7 +3403,7 @@ PROCEDURE Proc_empty_port_list(self: T;
     p0 := result;
   END Proc_empty_port_list;
 
-PROCEDURE Proc_single_port_list(self: T;
+PROCEDURE Proc_single_port_port_list(self: T;
  VAR p0: Original_port_list; p1: Original_port_group) =
   VAR
     result: port_list;
@@ -3387,15 +3413,33 @@ PROCEDURE Proc_single_port_list(self: T;
       p0 := NewPT(self.allocate_port_list, TYPECODE(port_list));
     END;
     result := NARROW(p0, port_list);
-    cast3Parse.T.single_port_list(self, p0, p1);
+    cast3Parse.T.single_port_port_list(self, p0, p1);
     result := NARROW(p0, port_list);
     BEGIN (* user code *)
        result.val := n1.val 
     END;
     p0 := result;
-  END Proc_single_port_list;
+  END Proc_single_port_port_list;
 
-PROCEDURE Proc_cons_port_list(self: T;
+PROCEDURE Proc_single_strap_port_list(self: T;
+ VAR p0: Original_port_list; p1: Original_strap_group) =
+  VAR
+    result: port_list;
+    n1 := NARROW(p1, strap_group);
+  BEGIN
+    IF p0 = NIL THEN
+      p0 := NewPT(self.allocate_port_list, TYPECODE(port_list));
+    END;
+    result := NARROW(p0, port_list);
+    cast3Parse.T.single_strap_port_list(self, p0, p1);
+    result := NARROW(p0, port_list);
+    BEGIN (* user code *)
+       result.val := n1.val 
+    END;
+    p0 := result;
+  END Proc_single_strap_port_list;
+
+PROCEDURE Proc_cons_port_port_list(self: T;
  VAR p0: Original_port_list; p1: Original_port_list; p2: Original_port_group) =
   VAR
     result: port_list;
@@ -3406,13 +3450,32 @@ PROCEDURE Proc_cons_port_list(self: T;
       p0 := NewPT(self.allocate_port_list, TYPECODE(port_list));
     END;
     result := NARROW(p0, port_list);
-    cast3Parse.T.cons_port_list(self, p0, p1, p2);
+    cast3Parse.T.cons_port_port_list(self, p0, p1, p2);
     result := NARROW(p0, port_list);
     BEGIN (* user code *)
        result.val := n1.val & "\n        " & n2.val 
     END;
     p0 := result;
-  END Proc_cons_port_list;
+  END Proc_cons_port_port_list;
+
+PROCEDURE Proc_cons_strap_port_list(self: T;
+ VAR p0: Original_port_list; p1: Original_port_list; p2: Original_strap_group) =
+  VAR
+    result: port_list;
+    n1 := NARROW(p1, port_list);
+    n2 := NARROW(p2, strap_group);
+  BEGIN
+    IF p0 = NIL THEN
+      p0 := NewPT(self.allocate_port_list, TYPECODE(port_list));
+    END;
+    result := NARROW(p0, port_list);
+    cast3Parse.T.cons_strap_port_list(self, p0, p1, p2);
+    result := NARROW(p0, port_list);
+    BEGIN (* user code *)
+       result.val := n1.val & "\n        " & n2.val 
+    END;
+    p0 := result;
+  END Proc_cons_strap_port_list;
 
 PROCEDURE Proc_grp_port_group(self: T;
  VAR p0: Original_port_group; p1: Original_named_port_list; p2: Original_type_expr) =
@@ -3432,6 +3495,25 @@ PROCEDURE Proc_grp_port_group(self: T;
     END;
     p0 := result;
   END Proc_grp_port_group;
+
+PROCEDURE Proc_grp_strap_group(self: T;
+ VAR p0: Original_strap_group; p1: Original_named_strap_list; p2: Original_type_expr) =
+  VAR
+    result: strap_group;
+    n1 := NARROW(p1, named_strap_list);
+    n2 := NARROW(p2, type_expr);
+  BEGIN
+    IF p0 = NIL THEN
+      p0 := NewPT(self.allocate_strap_group, TYPECODE(strap_group));
+    END;
+    result := NARROW(p0, strap_group);
+    cast3Parse.T.grp_strap_group(self, p0, p1, p2);
+    result := NARROW(p0, strap_group);
+    BEGIN (* user code *)
+       result.val := ExpandStrapGroup(n1.val, n2.val) 
+    END;
+    p0 := result;
+  END Proc_grp_strap_group;
 
 PROCEDURE Proc_single_named_port_list(self: T;
  VAR p0: Original_named_port_list; p1: Original_named_port) =
@@ -3508,6 +3590,80 @@ PROCEDURE Proc_array_named_port(self: T;
     END;
     p0 := result;
   END Proc_array_named_port;
+
+PROCEDURE Proc_single_named_strap_list(self: T;
+ VAR p0: Original_named_strap_list; p1: Original_named_strap) =
+  VAR
+    result: named_strap_list;
+    n1 := NARROW(p1, named_strap);
+  BEGIN
+    IF p0 = NIL THEN
+      p0 := NewPT(self.allocate_named_strap_list, TYPECODE(named_strap_list));
+    END;
+    result := NARROW(p0, named_strap_list);
+    cast3Parse.T.single_named_strap_list(self, p0, p1);
+    result := NARROW(p0, named_strap_list);
+    BEGIN (* user code *)
+       result.val := n1.val 
+    END;
+    p0 := result;
+  END Proc_single_named_strap_list;
+
+PROCEDURE Proc_cons_named_strap_list(self: T;
+ VAR p0: Original_named_strap_list; p1: Original_named_strap_list; p2: Original_named_strap) =
+  VAR
+    result: named_strap_list;
+    n1 := NARROW(p1, named_strap_list);
+    n2 := NARROW(p2, named_strap);
+  BEGIN
+    IF p0 = NIL THEN
+      p0 := NewPT(self.allocate_named_strap_list, TYPECODE(named_strap_list));
+    END;
+    result := NARROW(p0, named_strap_list);
+    cast3Parse.T.cons_named_strap_list(self, p0, p1, p2);
+    result := NARROW(p0, named_strap_list);
+    BEGIN (* user code *)
+       result.val := n1.val & "\001" & n2.val 
+    END;
+    p0 := result;
+  END Proc_cons_named_strap_list;
+
+PROCEDURE Proc_scalar_named_strap(self: T;
+ VAR p0: Original_named_strap; p1: Original_T_IDENT) =
+  VAR
+    result: named_strap;
+    n1 := NARROW(p1, T_IDENT);
+  BEGIN
+    IF p0 = NIL THEN
+      p0 := NewPT(self.allocate_named_strap, TYPECODE(named_strap));
+    END;
+    result := NARROW(p0, named_strap);
+    cast3Parse.T.scalar_named_strap(self, p0, p1);
+    result := NARROW(p0, named_strap);
+    BEGIN (* user code *)
+       result.val := "(strap-port " & Q(n1.val) & " - " 
+    END;
+    p0 := result;
+  END Proc_scalar_named_strap;
+
+PROCEDURE Proc_array_named_strap(self: T;
+ VAR p0: Original_named_strap; p1: Original_T_IDENT; p2: Original_range) =
+  VAR
+    result: named_strap;
+    n1 := NARROW(p1, T_IDENT);
+    n2 := NARROW(p2, range);
+  BEGIN
+    IF p0 = NIL THEN
+      p0 := NewPT(self.allocate_named_strap, TYPECODE(named_strap));
+    END;
+    result := NARROW(p0, named_strap);
+    cast3Parse.T.array_named_strap(self, p0, p1, p2);
+    result := NARROW(p0, named_strap);
+    BEGIN (* user code *)
+       result.val := "(strap-port-array " & Q(n1.val) & " " & n2.val & " - " 
+    END;
+    p0 := result;
+  END Proc_array_named_strap;
 
 PROCEDURE Proc_empty_method_decl_list(self: T;
  VAR p0: Original_method_decl_list) =
