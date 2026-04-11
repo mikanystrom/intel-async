@@ -41,6 +41,11 @@
 (define *elab-parsed-files* '())       ;; cache: ((name . sexp) ...)
 (define *elab-loading-files* '())      ;; cycle detection: list of names
 
+;; Module cache: alist mapping module name -> module S-expression.
+;; Populated when a file is imported; used by instantiate-subcell-process
+;; to find module bodies (reveal clauses) from imported files.
+(define *elab-module-cache* '())
+
 (define NL-elab (string #\newline))
 
 ;; Set the search path (call before elaborate)
@@ -180,7 +185,12 @@
                ((interface-inst)
                 ;; Process generic instantiation from imported file
                 (process-interface-inst! decl global-env))
-               ((module) #f)  ;; modules from imports: skip for now
+               ((module)
+                ;; Register the module in *elab-module-cache* so that
+                ;; cross-file subcell instantiation can find the reveal body.
+                (let ((mod-name (cadr decl)))
+                  (set! *elab-module-cache*
+                        (cons (cons mod-name decl) *elab-module-cache*))))
                (else #f))))
        (cdr file-sexp))))
 
@@ -1068,6 +1078,11 @@
                         (strap-bindings
                          (extract-strap-bindings resolved-proc-type
                                                 resolved-actuals env)))
+                   ;; Extract the original interface name for cross-file module lookup
+                   (let ((orig-intf-name
+                           (if (and (pair? proc-type-expr)
+                                    (eq? (car proc-type-expr) 'qualified-type))
+                               (cadr proc-type-expr) #f)))
                    (loop (cdr items)
                          (cons `(instance ,inst-name
                                          ,resolved-proc-type
@@ -1075,8 +1090,11 @@
                                          (bindings ,@resolved-bindings)
                                          ,@(if (null? strap-bindings) '()
                                                (list `(strap-bindings
-                                                        ,@strap-bindings))))
-                               acc))))
+                                                        ,@strap-bindings)))
+                                         ,@(if orig-intf-name
+                                               (list `(source-intf ,orig-intf-name))
+                                               '()))
+                               acc)))))
 
                 ((elab-loop)
                  ;; (elab-loop "i" range-expr stmt ...)
@@ -1619,10 +1637,13 @@
                                     (actuals (if (and (pair? actuals-clause)
                                                       (eq? (car actuals-clause) 'actuals))
                                                  (cdr actuals-clause) '()))
+                                    ;; Try qualified-type first, then source-intf clause
                                     (intf-name
-                                     (if (and (pair? proc-type)
-                                              (eq? (car proc-type) 'qualified-type))
-                                         (cadr proc-type) #f))
+                                     (or (if (and (pair? proc-type)
+                                                  (eq? (car proc-type) 'qualified-type))
+                                             (cadr proc-type) #f)
+                                         (let ((si (find-clause 'source-intf (cdddr item))))
+                                           (if si (cadr si) #f))))
                                     (inst-proc
                                      (if intf-name
                                          (instantiate-subcell-process
@@ -1687,8 +1708,10 @@
 ;; interpreter and downstream tools.
 (define (instantiate-subcell-process inst-name intf-name actuals
                                      global-env decls)
-  ;; Find the module declaration in decls (generic-module or module)
-  (let ((mod-decl (find-module-decl-in intf-name decls)))
+  ;; Find the module declaration in decls or the cross-file module cache
+  (let ((mod-decl (or (find-module-decl-in intf-name decls)
+                      (let ((cached (assoc intf-name *elab-module-cache*)))
+                        (if cached (cdr cached) #f)))))
     (if (not mod-decl) #f
         (let* ((is-generic (eq? (car mod-decl) 'generic-module))
                ;; For generic modules, get the formal params
@@ -1727,6 +1750,12 @@
                   `(process ,inst-name ,type-name
                             ,port-info
                             ,@resolved-blocks))))))))
+
+;; Find a tagged clause in a list: (find-clause 'source-intf items) → (source-intf "Name") or #f
+(define (find-clause tag items)
+  (cond ((null? items) #f)
+        ((and (pair? (car items)) (eq? (car (car items)) tag)) (car items))
+        (else (find-clause tag (cdr items)))))
 
 ;; Find a module declaration by name in the file decls
 (define (find-module-decl-in name decls)
@@ -2608,6 +2637,7 @@
     ;; Reset import state
     (set! *elab-parsed-files* '())
     (set! *elab-loading-files* '())
+    (set! *elab-module-cache* '())
     (elab-set-search-path! (if dir (list dir ".") '(".")))
     (let ((result (elaborate sexp)))
       (pp-flat-design result))))

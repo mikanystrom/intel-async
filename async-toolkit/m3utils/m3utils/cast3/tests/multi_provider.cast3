@@ -1,0 +1,17 @@
+(* multifile_provider.cast3 — provides a process type for cross-file import *)
+(* This file is imported by multifile_consumer.cast3 *)
+
+interface MultiProvider;
+  type T <: process (port +Out : nat[8]);
+end MultiProvider.
+
+module MultiProvider;
+  reveal T = process
+    chp {
+      var n : nat[8];
+      n := 42;
+      Out!n
+    }
+  end;
+begin
+end MultiProvider.

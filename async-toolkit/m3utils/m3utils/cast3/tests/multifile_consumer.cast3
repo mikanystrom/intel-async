@@ -1,0 +1,19 @@
+(* multifile_consumer.cast3 — imports and instantiates from multifile_provider *)
+(* Tests cross-file module body resolution (multi-file elaboration Phase 1) *)
+
+interface MultiConsumer;
+  import MultiProvider;
+  type T <: process ();
+end MultiConsumer.
+
+module MultiConsumer;
+  import MultiProvider;
+
+  reveal T = process
+    subcells {
+      var ch : channel(nat[8]);
+      var provider : new MultiProvider.T(ch);
+    }
+  end;
+begin
+end MultiConsumer.
