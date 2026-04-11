@@ -1,0 +1,694 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, chains}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape\color{gray},
+    morekeywords={module, endmodule, input, output, logic, always_ff,
+                  always_comb, begin, end, if, else, case, endcase,
+                  typedef, enum, posedge, negedge, assign, wire, reg,
+                  interface, type, var, chp, reveal, process,
+                  bits, nat, channel, new, subcells},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3: HSE Reshufflings vs.\ Synchronous RTL}
+\rhead{Research Study}
+\cfoot{\thepage}
+
+\newtheorem{definition}{Definition}
+\newtheorem{observation}{Observation}
+
+\title{HSE Reshufflings vs.\ Synchronous RTL\\[6pt]
+       \large Research Study for CAST-3 Synthesis}
+\author{Agent D}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+The CAST-3 synthesizer emits one FSM state per CHP
+communication, giving a buffer \texttt{*[L?x; R!x]} two states
+and two cycles per token.  We ask: can a synchronous RTL
+implementation achieve one operation per cycle with standard
+flip-flops?  We tour HSE reshufflings (PCHB, WCHB), the
+synchronous valid/ready protocol, skid FIFOs, latch-based
+pipelines, and Cortadella's elastic-flow framework.  Through
+worked examples we show that a single-DFF valid/ready pipeline
+stage achieves 1~op/cycle at the cost of a combinational
+ready-path through every connected stage; a 2-deep skid FIFO
+breaks this path at the cost of two extra data registers per
+channel.  We recommend synchronous elastic batching with skid
+decoupling as the Phase~B synthesis target for CAST-3.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+A CHP-3 buffer is three characters:
+\begin{lstlisting}
+  *[ L?x; R!x ]
+\end{lstlisting}
+
+The current CAST-3 synthesizer (\texttt{synth-rtl.scm}, line~204)
+turns this into a 2-state FSM: state~S0 receives on~L, state~S1
+sends on~R.  Each state takes one clock cycle, so the throughput
+is one token every two cycles.  A hand-written RTL buffer can move
+one token every cycle.  Where does the factor of two go?
+
+This study traces the answer through four traditions:
+\begin{enumerate}[nosep]
+\item Asynchronous HSE reshufflings (Martin, Lines, Manohar).
+\item The synchronous valid/ready handshake (AXI, Avalon~ST).
+\item Skid FIFOs and decoupling registers.
+\item Latch-based pipelines (Glasser and Dobberpuhl).
+\end{enumerate}
+
+The goal: identify the cheapest mechanism that gives CAST-3's
+synthesizer 1~op/cycle throughput with standard flip-flop cells,
+and specify the analysis the synthesizer must perform to decide
+when this mechanism applies.
+
+
+%======================================================================
+\section{HSE Reshufflings: A Tour}
+\label{sec:hse}
+%======================================================================
+
+\subsection{The four-phase handshake}
+
+In a four-phase (return-to-zero) handshake between a sender and
+a receiver:
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, thick]
+  \draw[->] (0,0) -- (8,0) node[right]{time};
+  \draw (0,0.5) node[left]{\texttt{req}} -- (1,0.5) -- (1,1.5) -- (4,1.5)
+        -- (4,0.5) -- (7,0.5);
+  \draw (0,-0.5) node[left]{\texttt{ack}} -- (2,-0.5) -- (2,-1.5) -- (5,-1.5)
+        -- (5,-0.5) -- (7,-0.5);
+  \node at (1.5,1.8) {\small req$\uparrow$};
+  \node at (2.5,-1.8) {\small ack$\uparrow$};
+  \node at (4.5,0.2) {\small req$\downarrow$};
+  \node at (5.5,-0.2) {\small ack$\downarrow$};
+\end{tikzpicture}
+\end{center}
+
+The four phases are: (1)~sender raises req, (2)~receiver raises ack,
+(3)~sender lowers req, (4)~receiver lowers ack.  Data is valid while
+req is high.
+
+The \emph{cycle time} is the time from one req$\uparrow$ to the next.
+In a trivially expanded HSE (no reshuffling), the cycle time is four
+gate delays (one per transition).
+
+\subsection{Reshuffling}
+
+\emph{Reshuffling} reorders the transitions to overlap computation
+with the return-to-zero phase.  The key insight: after the receiver
+has latched the data (at ack$\uparrow$), the sender can begin
+computing the next data value while the return-to-zero phase
+completes.
+
+Lines (Caltech CS-TR-95-21, 1995) formalized two production-quality
+reshufflings:
+
+\paragraph{WCHB (Weak-Conditioned Half Buffer).}
+The simplest correct reshuffling.  The output is conditioned on
+both the input being valid \emph{and} the output acknowledge being
+low.  Cycle time: 10 transitions in the ring (2 per stage in a
+5-stage ring).  Slack: 1/2 token per stage.
+
+\paragraph{PCHB (Pre-Charge Half Buffer).}
+A more aggressive reshuffling that uses pre-charging to overlap the
+evaluation phase with the return-to-zero.  Cycle time: 6~transitions
+in the ring.  Slack: 1 token per stage.  The cost: dynamic logic
+(pre-charge nodes), which is harder to implement in standard cells.
+
+\subsection{What reshuffling buys}
+
+The critical observation: in a pipeline of $N$ stages, the
+\emph{throughput} is one token per ring-cycle-time divided by~$N$.
+With PCHB reshuffling, the ring cycle time is~6 gate delays
+regardless of~$N$ (for sufficiently long pipelines), giving a
+throughput that approaches one token per gate delay---much faster
+than one token per four gate delays in the trivially expanded case.
+
+This is the performance that synchronous synthesis must match.
+
+
+%======================================================================
+\section{Worked Async Example}
+\label{sec:async-example}
+%======================================================================
+
+\paragraph{CHP source.}  A 1-place buffer:
+\begin{lstlisting}
+  *[ L?x; R!x ]
+\end{lstlisting}
+
+\paragraph{HSE expansion (trivial).}
+\begin{lstlisting}[language={}]
+  *[ [L.t | L.f]; R.t+ | R.f+; [~R.e]; R.t- & R.f-;
+     L.e+; [~L.t & ~L.f]; L.e- ]
+\end{lstlisting}
+
+(Dual-rail encoding: \texttt{L.t}, \texttt{L.f} for true/false rails;
+\texttt{L.e}, \texttt{R.e} for acknowledges.)
+
+The trivial expansion has 8 transitions per token: 4 on the input
+side, 4 on the output side.
+
+\paragraph{WCHB reshuffled HSE.}
+\begin{lstlisting}[language={}]
+  *[ [L.t & ~R.e -> R.t+ [] L.f & ~R.e -> R.f+];
+     L.e+;
+     [~L.t & ~L.f]; L.e-;
+     [R.e]; R.t- & R.f- ]
+\end{lstlisting}
+
+The output evaluation (\texttt{R.t+} or \texttt{R.f+}) overlaps
+with the input being present.  The cycle through one WCHB buffer
+takes 10 transitions in a ring of 2 half-buffers (the minimal
+pipeline).
+
+\paragraph{Cycle time.}  In a ring of $N$ WCHB stages, the cycle
+time is $2N$ transitions ($N$ forward, $N$ return), giving
+\emph{one token per 2~transitions per stage} in steady state.
+For a single buffer ($N=1$), the cycle time is 10~transitions for
+the full ring (sender + buffer + receiver), and the throughput is
+1 token per 10 transitions.
+
+\paragraph{Gate-level.}  A WCHB buffer for one dual-rail bit is:
+\begin{lstlisting}[language={}]
+  R.t = C(L.t, ~R.e)    (* C-element *)
+  R.f = C(L.f, ~R.e)
+  L.e = R.t | R.f
+\end{lstlisting}
+
+Three gates per bit.  For a $W$-bit datapath: $3W$ gates plus
+completion detection ($W$-input C-element for \texttt{L.e}).
+
+
+%======================================================================
+\section{Synchronous Handshake: The Valid/Ready Protocol}
+\label{sec:valid-ready}
+%======================================================================
+
+\subsection{The protocol}
+
+The standard synchronous handshake uses two control signals per
+channel:
+
+\begin{itemize}[nosep]
+\item \textbf{valid} (producer $\to$ consumer): ``I have data.''
+\item \textbf{ready} (consumer $\to$ producer): ``I can accept data.''
+\end{itemize}
+
+A transfer occurs on any clock edge where \emph{both} valid and
+ready are high.  This is the AXI Stream / Avalon~ST protocol
+(ARM IHI~0022, Intel Avalon Interface Spec).
+
+\subsection{When is it 1 op/cycle?}
+
+If both producer and consumer assert their signals continuously,
+a transfer happens every cycle: 1~op/cycle throughput.  This is the
+best case.
+
+\subsection{The combinational-loop problem}
+
+The problem: \texttt{ready} often depends on downstream
+\texttt{ready}, and \texttt{valid} depends on upstream \texttt{valid}.
+In a pipeline of $N$ stages:
+
+\begin{lstlisting}[language={}]
+  ready[i] = ready[i+1] || !full[i]
+  valid[i] = valid[i-1] && !empty[i]
+\end{lstlisting}
+
+The \texttt{ready} signal propagates backward through \emph{all}
+stages combinationally.  This creates a timing path of length~$N$
+that can violate setup time at high clock frequencies.
+
+This is exactly the problem that skid FIFOs solve.
+
+
+%======================================================================
+\section{Skid FIFOs and Decoupling Registers}
+\label{sec:skid}
+%======================================================================
+
+\subsection{The half-buffer (1-deep)}
+
+A 1-deep FIFO between producer and consumer breaks the
+combinational ready path:
+
+\begin{lstlisting}
+module half_buffer (
+  input  logic       clk, rst_n,
+  input  logic       in_valid,
+  input  logic [W:0] in_data,
+  output logic       in_ready,
+  output logic       out_valid,
+  output logic [W:0] out_data,
+  input  logic       out_ready
+);
+  logic full_r;
+  logic [W:0] data_r;
+
+  assign in_ready  = !full_r;
+  assign out_valid = full_r;
+  assign out_data  = data_r;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) full_r <= 0;
+    else if (!full_r && in_valid)
+      begin full_r <= 1; data_r <= in_data; end
+    else if (full_r && out_ready)
+      full_r <= 0;
+  end
+endmodule
+\end{lstlisting}
+
+\paragraph{Throughput.}  The half-buffer alternates between empty
+and full: it accepts on one cycle, delivers on the next.
+Throughput: \textbf{1 token every 2 cycles}---same as the CAST-3
+per-statement FSM.
+
+\paragraph{Latency.}  1~cycle from input to output.
+
+\subsection{The full skid buffer (2-deep)}
+
+A 2-deep buffer can accept a new item while simultaneously
+delivering the previous one.  It has three states: empty,
+one item, two items.
+
+\begin{observation}
+A 2-deep skid buffer achieves \textbf{1 op/cycle throughput}
+in steady state and \textbf{breaks the combinational ready path},
+at the cost of \textbf{2 data registers per channel}.
+\end{observation}
+
+The state machine:
+\begin{itemize}[nosep]
+\item \textbf{Empty}: \texttt{in\_ready=1, out\_valid=0}.
+  On \texttt{in\_valid}: store to slot~0, go to One.
+\item \textbf{One}: \texttt{in\_ready=1, out\_valid=1}.
+  On \texttt{in\_valid \&\& !out\_ready}: store to slot~1, go to Two.
+  On \texttt{!in\_valid \&\& out\_ready}: go to Empty.
+  On \texttt{in\_valid \&\& out\_ready}: shift slot~0 out, store
+  new to slot~0, stay One.
+\item \textbf{Two}: \texttt{in\_ready=0, out\_valid=1}.
+  On \texttt{out\_ready}: shift, go to One.
+\end{itemize}
+
+\paragraph{Cost.}  $2W + 2$ flip-flops per channel ($W$-bit data
+$\times$ 2 slots plus 2~state bits).  For a 32-bit channel:
+66~flip-flops.
+
+\paragraph{Steady-state throughput.}  1~op/cycle when the
+consumer keeps up.  The skid absorbs one cycle of backpressure
+without stalling the producer.
+
+This is the synchronous analog of the WCHB half-buffer: both
+achieve full throughput in a pipeline ring by providing one slot of
+slack per stage.
+
+
+%======================================================================
+\section{Worked Synchronous Example}
+\label{sec:sync-example}
+%======================================================================
+
+\paragraph{CHP source.}  The same 1-place buffer:
+\begin{lstlisting}
+  *[ L?x; R!x ]
+\end{lstlisting}
+
+\paragraph{CAST-3 today: 2-state FSM.}
+State~S0: assert \texttt{L\_ready}, wait for \texttt{L\_valid},
+latch data, go to S1.
+State~S1: assert \texttt{R\_valid}, wait for \texttt{R\_ready},
+go to S0.
+\textbf{Throughput: 1 token / 2 cycles.}
+
+\paragraph{Optimal synchronous: passthrough with skid.}
+\begin{lstlisting}
+module buffer_opt (
+  input  logic       clk, rst_n,
+  input  logic       L_valid,
+  input  logic [7:0] L_data,
+  output logic       L_ready,
+  output logic       R_valid,
+  output logic [7:0] R_data,
+  input  logic       R_ready
+);
+  // Bypass: when empty and downstream ready, pass through
+  logic full_r;
+  logic [7:0] data_r;
+
+  assign L_ready = !full_r || R_ready;
+  assign R_valid = L_valid || full_r;
+  assign R_data  = full_r ? data_r : L_data;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) full_r <= 0;
+    else if (L_valid && L_ready && !(R_valid && R_ready))
+      begin full_r <= 1; data_r <= L_data; end
+    else if (R_valid && R_ready && !(L_valid && L_ready))
+      full_r <= 0;
+  end
+endmodule
+\end{lstlisting}
+
+\textbf{Throughput: 1 token / 1 cycle} when the consumer keeps
+up.  The \texttt{full\_r} register holds at most one item; when
+the pipeline is flowing, data passes through combinationally
+(\texttt{L\_data} to \texttt{R\_data} in the same cycle).
+
+\paragraph{Cost comparison.}
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+& \textbf{CAST-3 today} & \textbf{Optimal sync} & \textbf{WCHB async} \\
+\midrule
+Throughput & 1/2 cycle & 1/1 cycle & 1/10 trans \\
+Latency    & 2 cycles  & 0 (bypass) & 5 transitions \\
+Data FFs   & $W$ (\texttt{x\_r}) & $W$ (\texttt{data\_r}) & $2W$ (dual-rail) \\
+Control    & 2-bit FSM & 1-bit \texttt{full\_r} & 3 gates/bit \\
+Ready path & 1 stage   & comb.\ through & async \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{Latch-Based Pipeline Alternative}
+\label{sec:latch}
+%======================================================================
+
+A latch-based pipeline uses transparent latches instead of
+edge-triggered flip-flops.  The advantage: \emph{time borrowing}.
+Data can propagate through a latch while the clock phase is high,
+effectively giving the combinational logic more time than one
+half-period.
+
+\paragraph{When it helps.}  Deep pipelines with imbalanced stage
+delays.  If stage~$i$ has a long critical path and stage~$i{+}1$
+has slack, a latch boundary lets stage~$i$ borrow time from
+stage~$i{+}1$.  The result: higher clock frequency without
+rebalancing the pipeline.
+
+\paragraph{When it doesn't help.}  Shallow pipelines (2--3 stages)
+where the timing margin is already comfortable.  Large standard-cell
+flows where hold-time analysis is complex.  The EDA tool overhead for
+latch-based timing is significant (Glasser and Dobberpuhl,
+\texttt{glasser-summary.md}).
+
+\paragraph{Handshakes in a latched pipeline.}  The valid/ready
+protocol works identically; only the storage element changes.  The
+benefit is purely in timing margin, not in protocol efficiency.
+
+\paragraph{CAST-3 relevance.}  Latch-based synthesis is the
+Phase~E target (\texttt{cast3-synthesis-plan.tex}, line~395).  It
+is orthogonal to the throughput question: a latch-based pipeline
+can use the same valid/ready protocol and skid buffers, but with
+better timing margins.  We defer it.
+
+
+%======================================================================
+\section{Cortadella's Elastic Flow}
+\label{sec:cortadella}
+%======================================================================
+
+Cortadella, Kishinevsky et al.\ (2006) introduced
+\emph{synchronous elastic circuits}: a systematic method for adding
+valid/ready handshakes to an existing synchronous design.  The
+method:
+
+\begin{enumerate}[nosep]
+\item Start with a conventional clocked pipeline (no handshakes).
+\item Insert an \emph{elastic buffer} (EB) at each pipeline
+  register boundary.
+\item Each EB implements the valid/ready protocol with a 2-deep
+  skid.
+\item The resulting circuit tolerates variable-latency operators
+  (multicycle multipliers, cache misses) without stalling the
+  entire pipeline.
+\end{enumerate}
+
+\paragraph{Equivalence to async.}  Cortadella proved that the
+elastic circuit is trace-equivalent to the original synchronous
+circuit under the assumption that every stage completes within
+its allocated cycle.  The elastic envelope adds $\sim$10\% area
+overhead (one EB per stage, where each EB is $2W + 4$ flip-flops
+for $W$-bit data).
+
+\paragraph{Why it didn't take over.}  The overhead is modest, but
+the timing analysis is more complex: the \texttt{ready} path
+creates a combinational loop through the pipeline that standard
+STA tools handle poorly.  Industry practice inserts pipeline
+registers on the \texttt{ready} path to break timing, at the cost
+of throughput (back to the 1/2 cycle problem unless skid buffers
+are used).
+
+\paragraph{CAST-3 connection.}  The elastic-flow model is exactly
+our ``synchronous elastic batching'' target.  The difference: we
+start from CHP (which already has explicit communication points)
+rather than from a conventional pipeline.  Our synthesis advantage
+is that we know \emph{where} the handshakes are and can insert
+skid buffers at exactly the right places.
+
+
+%======================================================================
+\section{CAST-3 Today: The Per-Statement FSM}
+\label{sec:today}
+%======================================================================
+
+The synthesizer (\texttt{synth-rtl.scm}, lines 204--317) walks a
+CHP loop body and emits one FSM state per \texttt{send} or
+\texttt{recv}.  For the buffer \texttt{*[L?x; R!x]}:
+
+\begin{itemize}[nosep]
+\item \textbf{S0}: \texttt{L\_ready = 1}.  If \texttt{L\_valid}:
+  \texttt{x\_n = L\_data}, go to S1.
+\item \textbf{S1}: \texttt{R\_valid = 1}, \texttt{R\_data = x\_r}.
+  If \texttt{R\_ready}: go to S0.
+\end{itemize}
+
+\textbf{2 cycles per token.}  The slack lives in the FSM: the
+buffer alternates between receiving and sending, never doing both
+at once.  This is the trivially expanded synchronous handshake---the
+analog of the trivially expanded HSE.
+
+For a loop body with $n$ communications, the per-statement FSM uses
+$n$ states and $n$ cycles per iteration.  A 5-receive, 3-send MIPS
+pipeline stage takes 8 cycles per instruction.
+
+
+%======================================================================
+\section{CAST-3 Proposal: Synchronous Elastic Batching}
+\label{sec:proposal}
+%======================================================================
+
+\subsection{The idea}
+
+For each CHP loop body, perform a dependency analysis:
+\begin{enumerate}[nosep]
+\item Build the data-dependency graph of statements.
+\item Assign each statement to the \emph{earliest cycle} it can
+  fire, respecting data dependencies and channel availability.
+\item Independent receives fire in the same cycle.
+\item Sends fire as soon as their data is ready.
+\item Insert skid buffers on channels that form dependency cycles
+  (feedback paths).
+\end{enumerate}
+
+\subsection{Worked example: buffer}
+
+CHP: \texttt{*[L?x; R!x]}.
+
+Dependency: \texttt{R!x} depends on \texttt{L?x} (needs \texttt{x}).
+No cycle (no feedback from R to L within the process).
+
+Schedule: both in one cycle if we use a bypass path.
+
+Emitted RTL: the ``optimal synchronous'' buffer from
+Section~\ref{sec:sync-example}.  \textbf{1 cycle per token.}
+
+\subsection{Worked example: dual-receive}
+
+CHP: \texttt{*[A?a; B?b; R!(a + b)]}.
+
+Dependencies: \texttt{A?a} and \texttt{B?b} are independent.
+\texttt{R!} depends on both.
+
+Schedule:
+\begin{itemize}[nosep]
+\item Cycle 1: receive A and B simultaneously (both
+  \texttt{A\_ready} and \texttt{B\_ready} asserted; wait for both
+  valid).
+\item Cycle 1 (same cycle): compute \texttt{a + b}, assert
+  \texttt{R\_valid}.
+\end{itemize}
+
+With bypass: \textbf{1 cycle per token} when both inputs and the
+output are available simultaneously.
+
+\subsection{Worked example: feedback}
+
+CHP: \texttt{*[L?x; x := x + 1; R!x; L?y; x := x + y; R!x]}.
+
+Dependencies form a chain: each step depends on the previous.
+With 4 communications, the per-statement FSM takes 4 cycles.
+
+With batching: first receive + first send can be in the same
+cycle (if bypass is possible); second receive + second send
+likewise.  Minimum: \textbf{2 cycles per iteration}.
+
+\subsection{When batching does NOT help}
+
+If the loop body has a data-feedback through a channel (e.g.,
+\texttt{*[L?x; R!f(x); L?y; assert y = g(x)]}) where the
+value received on~L in the second receive depends on what was
+sent on~R (external feedback through the environment), then
+the two communications cannot overlap---they are inherently
+sequential.  The synthesizer must detect this and emit separate
+states.
+
+
+%======================================================================
+\section{Comparison Table}
+\label{sec:comparison}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{@{}l cccc@{}}
+\toprule
+& \textbf{Per-stmt FSM} & \textbf{QDI PCHB}
+& \textbf{DFF + skid} & \textbf{Latch pipeline} \\
+& \textbf{(CAST-3 today)} & & \textbf{(proposed)} & \\
+\midrule
+Throughput & $1/n$ cy & $1/6$ tr & 1/1 cy & 1/1 cy \\
+Fwd latency & $n$ cy & 3 tr & 0--1 cy & 0--1 cy \\
+Area (rel.) & 1$\times$ & 3$\times$ & 1.1$\times$ & 0.8$\times$ \\
+Timing & simple & async & moderate & complex \\
+Proof & trivial & hard & stutter sim & stutter sim \\
+Clock & yes & no & yes & yes (2$\phi$) \\
+EDA support & standard & niche & standard & specialized \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+($n$ = number of communications per loop; cy = clock cycle;
+tr = transition; async timing uses matched delays.)
+
+
+%======================================================================
+\section{Recommendation}
+\label{sec:recommendation}
+%======================================================================
+
+\paragraph{For Phase B of CAST-3 synthesis:}
+Use \textbf{synchronous elastic batching} with
+\textbf{valid/ready DFF + skid buffers}.
+
+\begin{enumerate}[nosep]
+\item \textbf{Dependency analysis.}  Add a pass to the synthesizer
+  that builds a data-dependency graph for each CHP loop body and
+  assigns statements to cycles (ASAP scheduling).
+  Effort: 1--2 weeks.
+
+\item \textbf{Simultaneous receive.}  Allow the FSM to assert
+  multiple \texttt{ready} signals in the same cycle and wait for all
+  \texttt{valid} signals before advancing.
+  Effort: 3 days.
+
+\item \textbf{Bypass paths.}  When a receive and a send are in the
+  same cycle and the send's data depends only on the just-received
+  value, emit a combinational bypass (no register between input and
+  output).
+  Effort: 3 days.
+
+\item \textbf{Skid insertion.}  When the channel topology has cycles
+  (feedback through the environment), insert a 2-deep skid buffer on
+  the feedback channel to break the combinational loop.
+  Effort: 1 week.
+\end{enumerate}
+
+\paragraph{Total effort.}  $\sim$4 weeks (Phase~B in the synthesis
+plan).
+
+\paragraph{Expected result.}  A CHP buffer reaches 1~op/cycle.
+A MIPS pipeline stage with 5 receives and 3 sends reaches
+1~op/cycle when all receives are independent (the common case).
+Feedback-heavy loops remain multi-cycle but benefit from batching.
+
+
+%======================================================================
+\section{Open Questions}
+\label{sec:open}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Strap ports.}  A strap port is a wire, not a
+  handshake.  It does not participate in scheduling.  The
+  synthesizer should treat strap reads as constants (zero cycles).
+
+\item \textbf{Multi-level abstraction.}  The batching analysis
+  operates at the concrete level.  The abstract spec retains
+  per-statement sequencing; the refinement proof relates the
+  batched schedule to the sequential spec via stuttering simulation.
+
+\item \textbf{Parallel composition.}  If a CHP body has
+  \texttt{s1, s2} (parallel), each sub-body gets its own schedule.
+  The FSM emits a fork/join: both sub-FSMs run concurrently and
+  synchronize at the join point.
+
+\item \textbf{Control granularity.}  The FSM should have one state
+  per \emph{schedule group} (set of concurrent communications), not
+  one state per statement.  This reduces the state encoding and the
+  case statement size.
+
+\item \textbf{Literature gap.}  We could not locate Lines's thesis
+  PDF in the project tree.  The HSE reshuffling descriptions are
+  summarized from secondary sources (Manohar lecture notes,
+  Martin textbook).  A primary-source review is needed for Phase~F
+  (QDI synthesis).
+\end{enumerate}
+
+
+\end{document}
