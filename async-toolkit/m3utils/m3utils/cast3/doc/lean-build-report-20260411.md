@@ -268,3 +268,20 @@ Template loads clean under mscheme. `lake build` still reports
 82/82 (the hand-fixed `.lean` files from the first pass remain
 correct; when the extraction is re-run, it will now emit the
 same explicit-constructor form automatically).
+
+### Sorry Count Correction (2026-04-11, third pass)
+
+A clean `lake build` of all 5 targets produces sorry warnings
+ONLY from `MipsPipelineRefinement.lean` (7 warnings, 8 sorry
+markers in code at lines 73, 160, 191, 213, 239, 250, 283).
+
+All other "sorry" occurrences reported in the original audit
+(NetworkSemantics 2, SlackElasticityReal 5, Compositional 1,
+PipelineDecomposition 1, BrentKungSpec 1, FPConvertSpec 1,
+AbstractionDemo 1) are in block comments or docstrings only —
+NOT in executable Lean code. The `sed`-based grep used in the
+original count did not strip block comments (`/- ... -/`).
+
+**Corrected sorry count: 8 sorry markers in 1 module
+(`MipsPipelineRefinement.lean`). All other 19 proof modules
+are sorry-free in code.**
