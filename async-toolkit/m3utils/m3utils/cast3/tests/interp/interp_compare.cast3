@@ -1,6 +1,6 @@
 (* Interpreter test: comparison operators *)
 interface InterpCompare;
-  type T <: process (R : +bool);
+  type T <: process (port +R : bool);
 end InterpCompare.
 
 module InterpCompare;

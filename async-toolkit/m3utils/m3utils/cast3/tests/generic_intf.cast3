@@ -4,7 +4,7 @@ interface WordData;
 end WordData.
 
 interface FIFO(Elem : interface);
-  type T <: process (Enq : -Elem.T; Deq : +Elem.T);
+  type T <: process (port -Enq : Elem.T; port +Deq : Elem.T);
 end FIFO.
 
 module FIFO(Depth : nat, Elem : interface);

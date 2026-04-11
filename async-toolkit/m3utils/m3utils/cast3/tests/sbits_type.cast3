@@ -1,6 +1,6 @@
 (* Test: signed bit ring type sbits[W] *)
 interface SbitsType;
-  type T <: process (A : -sbits[16]; B : +sbits[16]);
+  type T <: process (port -A : sbits[16]; port +B : sbits[16]);
 end SbitsType.
 
 module SbitsType;

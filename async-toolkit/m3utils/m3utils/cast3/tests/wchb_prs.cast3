@@ -1,8 +1,10 @@
 (* WCHB buffer — CHP spec and PRS implementation in separate modules *)
 interface WCHB;
   type T <: process (
-    Li : -bool; Lo : +bool;
-    Ri : -bool; Ro : +bool
+    port -Li : bool;
+    port +Lo : bool;
+    port -Ri : bool;
+    port +Ro : bool
   );
 end WCHB.
 

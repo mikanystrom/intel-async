@@ -3,7 +3,7 @@
 (* in the interpreter (only ident lvalues work). *)
 (* This test documents the gap. *)
 interface InterpMemoryOps;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end InterpMemoryOps.
 
 module InterpMemoryOps;

@@ -1,6 +1,6 @@
 (* Test: ~ (bitwise NOT) operator *)
 interface OpsBnot;
-  type T <: process (R : +bits[16]);
+  type T <: process (port +R : bits[16]);
 end OpsBnot.
 
 module OpsBnot;

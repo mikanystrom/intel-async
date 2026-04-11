@@ -2,9 +2,9 @@
 interface IrqCtl;
   type irq = { timer, uart, spi, gpio };
   type T <: process (
-    Pending : -set of irq;
-    Mask    : -set of irq;
-    Active  : +set of irq
+    port -Pending : set of irq;
+    port -Mask : set of irq;
+    port +Active : set of irq
   );
 end IrqCtl.
 

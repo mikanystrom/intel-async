@@ -1,1 +1,0 @@
-Type error: cannot send value of type 'addr_a' on port 'B' which expects 'addr_b'. Types are distinct branded types.

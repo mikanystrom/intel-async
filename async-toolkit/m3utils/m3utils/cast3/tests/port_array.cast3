@@ -1,8 +1,8 @@
 (* Port array declaration and indexed send/recv *)
 interface PortArrayTest;
   type T <: process (
-    L[0..3] : -bits[8];
-    R[0..3] : +bits[8]
+    port -L[0..3] : bits[8];
+    port +R[0..3] : bits[8]
   );
 end PortArrayTest.
 

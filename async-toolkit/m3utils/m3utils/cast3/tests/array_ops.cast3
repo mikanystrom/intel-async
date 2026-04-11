@@ -7,8 +7,8 @@ interface ArrayOps;
   type schedule = array [0..N-1] of word;
   const K0 = 0x428a2f98;
   type T <: process (
-    W : -schedule;
-    Sum : +word
+    port -W : schedule;
+    port +Sum : word
   );
 end ArrayOps.
 

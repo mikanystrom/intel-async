@@ -1,8 +1,8 @@
 (* Parameterized completion detector with PRS reduce loops *)
 interface Completion(N : nat);
   type T <: process (
-    D    : -array [0..N-1] of bool;
-    Done : +bool
+    port -D : array [0..N-1] of bool;
+    port +Done : bool
   );
 end Completion.
 

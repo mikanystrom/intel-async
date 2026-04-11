@@ -1,6 +1,6 @@
 (* ERROR: receiving bits[8] into a bits[16] variable *)
 interface RecvWrongType;
-  type T <: process (L : -bits[8]);
+  type T <: process (port -L : bits[8]);
 end RecvWrongType.
 
 module RecvWrongType;

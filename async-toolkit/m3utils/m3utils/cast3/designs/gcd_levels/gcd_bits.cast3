@@ -9,9 +9,9 @@
 
 interface GcdBits;
   type T <: process (
-    A      : -bits[32];
-    B      : -bits[32];
-    Result : +bits[32]
+    port -A : bits[32];
+    port -B : bits[32];
+    port +Result : bits[32]
   );
 end GcdBits.
 

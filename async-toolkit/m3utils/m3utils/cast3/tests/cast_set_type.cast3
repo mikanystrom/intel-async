@@ -2,5 +2,5 @@
 interface Flags;
   type mode = { read, write, execute };
   type perms = set of mode;
-  type T <: process (In : -perms; Out : +bool);
+  type T <: process (port -In : perms; port +Out : bool);
 end Flags.

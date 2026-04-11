@@ -1,11 +1,11 @@
 (* Regression: elab_if inside extends block *)
 (* Bug: parser review finding #2 — elab_if missing from extends_body *)
 interface Cell(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Cell.
 
 interface Chain;
-  type T <: process (L : -bits[8]; R : +bits[8]);
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
 end Chain.
 
 module Chain;

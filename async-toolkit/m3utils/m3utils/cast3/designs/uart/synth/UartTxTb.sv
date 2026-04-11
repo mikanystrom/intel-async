@@ -31,7 +31,7 @@ always_comb begin
   case (state_r)
     S0: begin
       if ((bit_idx_r <= 9)) begin
-        expected_bit_n = ((frame_r >> bit_idx_r) & 1);
+        expected_bit_n = /* ?? (bit-and (rshift (ident "frame") (ident "bit_idx")) (int-lit 1)) */;
         bit_idx_n = (bit_idx_r + 1);
         state_n = S0;
       end

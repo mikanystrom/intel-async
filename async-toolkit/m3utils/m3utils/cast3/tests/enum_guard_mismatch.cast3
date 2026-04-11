@@ -3,7 +3,7 @@
 interface EnumGuard;
   type state = { idle, running, done };
   type mode  = { idle, burst, single };
-  type T <: process (S : -state);
+  type T <: process (port -S : state);
 end EnumGuard.
 
 module EnumGuard;

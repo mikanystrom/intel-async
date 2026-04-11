@@ -1,6 +1,6 @@
 (* Interpreter test: send/receive (single-process, auto-accept on send) *)
 interface InterpSendRecv;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end InterpSendRecv.
 
 module InterpSendRecv;

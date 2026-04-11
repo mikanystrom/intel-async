@@ -13,17 +13,27 @@
 interface Decode;
   type word = bits[32];
   type T <: process (
-    FdPc     : -word;       (* PC from Fetch *)
-    FdInstr  : -word;       (* Instruction from Fetch *)
-    DePc     : +word;       (* PC to Execute *)
-    DeInstr  : +word;       (* Raw instruction to Execute *)
-    DeRsVal  : +word;       (* RS register value *)
-    DeRtVal  : +word;       (* RT register value *)
-    DeImm    : +word;       (* Sign-extended immediate *)
-    RsReq    : +bits[5];   (* RS register number to RegFile *)
-    RsResp   : -word;       (* RS value from RegFile *)
-    RtReq    : +bits[5];   (* RT register number to RegFile *)
-    RtResp   : -word        (* RT value from RegFile *)
+    port -FdPc : word;
+    port -(* PC from Fetch *)
+    FdInstr : word;
+    port +(* Instruction from Fetch *)
+    DePc : word;
+    port +(* PC to Execute *)
+    DeInstr : word;
+    port +(* Raw instruction to Execute *)
+    DeRsVal : word;
+    port +(* RS register value *)
+    DeRtVal : word;
+    port +(* RT register value *)
+    DeImm : word;
+    port +(* Sign-extended immediate *)
+    RsReq : bits[5];
+    port -(* RS register number to RegFile *)
+    RsResp : word;
+    port +(* RS value from RegFile *)
+    RtReq : bits[5];
+    port -(* RT register number to RegFile *)
+    RtResp : word        (* RT value from RegFile *)
   );
 end Decode.
 

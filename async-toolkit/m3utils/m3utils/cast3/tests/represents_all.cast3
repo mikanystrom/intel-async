@@ -5,7 +5,7 @@ interface RepresentsAll;
   type s_ord    = represents state as ord;
   type s_gray   = represents state as gray;
   type s_custom = represents state as { idle = 0, fetch = 1, exec = 3, wb = 7 };
-  type T <: process (S : -state; R : +bits[8]);
+  type T <: process (port -S : state; port +R : bits[8]);
 end RepresentsAll.
 
 module RepresentsAll;

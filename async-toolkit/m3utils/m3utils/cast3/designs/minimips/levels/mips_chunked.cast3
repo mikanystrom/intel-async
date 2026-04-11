@@ -14,9 +14,11 @@ interface MipsChunked;
   type word_chunks = array [0..15] of bits[2];
 
   type T <: process (
-    LoadAddr : +word_chunks;     (* address as 16 x 2-bit chunks *)
-    LoadData : -word_chunks;     (* instruction as 16 x 2-bit chunks *)
-    Result   : +word_chunks      (* result as 16 x 2-bit chunks *)
+    port +LoadAddr : word_chunks;
+    port -(* address as 16 x 2-bit chunks *)
+    LoadData : word_chunks;
+    port +(* instruction as 16 x 2-bit chunks *)
+    Result : word_chunks      (* result as 16 x 2-bit chunks *)
   );
 
   (* Assemble 16 chunks into a 32-bit word *)

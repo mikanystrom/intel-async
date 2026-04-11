@@ -1,6 +1,6 @@
 (* Test: extends replacing a generic subcell *)
 interface Cell(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Cell.
 
 module Cell(W : nat);
@@ -11,7 +11,7 @@ begin
 end Cell.
 
 interface FastCell(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end FastCell.
 
 module FastCell(W : nat);
@@ -23,7 +23,7 @@ end FastCell.
 
 interface Pipe;
   import Cell;
-  type T <: process (L : -bits[8]; R : +bits[8]);
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
 end Pipe.
 
 module Pipe;

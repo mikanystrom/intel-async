@@ -4,7 +4,7 @@ interface OpenArrayTest;
     = ( var i : nat[8] = 0;
         var s : nat[32] = 0;
         sum_array := s );
-  type T <: process (R : +nat[32]);
+  type T <: process (port +R : nat[32]);
 end OpenArrayTest.
 
 module OpenArrayTest;

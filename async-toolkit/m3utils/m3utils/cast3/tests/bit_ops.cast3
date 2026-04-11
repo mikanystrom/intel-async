@@ -1,6 +1,6 @@
 (* Bit operations — shifts, xor, and, or, bit-range extraction x{hi:lo} *)
 interface BitOps;
-  type T <: process (L : -bits[32]; R : +bits[32]);
+  type T <: process (port -L : bits[32]; port +R : bits[32]);
 end BitOps.
 
 module BitOps;

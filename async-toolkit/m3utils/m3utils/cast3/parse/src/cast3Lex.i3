@@ -8,8 +8,8 @@ TYPE
   Public = cast3Tok.RdLexer OBJECT
   METHODS
     (* return Token for a regexp type *)
-    T_DOT_IDENT(): Token;
     T_IDENT(): Token;
+    T_BASED_LIT(): Token;
     T_HEX_LIT(): Token;
     T_INTEGER(): Token;
     T_STRING_LIT(): Token;

@@ -3,9 +3,9 @@ interface MinimalTypes;
   type single_val = nat[0..0];
   type one_bit = bits[1];
   type T <: process (
-    N : -nat[0..0];
-    B : -bits[1];
-    R : +bool
+    port -N : nat[0..0];
+    port -B : bits[1];
+    port +R : bool
   );
 end MinimalTypes.
 

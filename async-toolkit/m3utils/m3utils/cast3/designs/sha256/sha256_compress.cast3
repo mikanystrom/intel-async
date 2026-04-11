@@ -15,9 +15,9 @@
 interface SHA256Compress;
   import SHA256Types;
   type T <: process (
-    Block  : -SHA256Types.word;     (* simplified: one word per transfer *)
-    State  : -SHA256Types.word;     (* simplified: one word per transfer *)
-    Result : +SHA256Types.word      (* simplified: one word per transfer *)
+    port -Block : SHA256Types.word;   (* simplified: one word per transfer *)
+    port -State : SHA256Types.word;   (* simplified: one word per transfer *)
+    port +Result : SHA256Types.word   (* simplified: one word per transfer *)
   );
 end SHA256Compress.
 

@@ -1,11 +1,11 @@
 (* ERROR: connect nat[8] output to bits[8] input in subcells *)
 (* nat and bits are different type families — not interchangeable *)
 interface Source(W : nat);
-  type T <: process (R : +nat[W]);
+  type T <: process (port +R : nat[W]);
 end Source.
 
 interface Sink(W : nat);
-  type T <: process (L : -bits[W]);
+  type T <: process (port -L : bits[W]);
 end Sink.
 
 module BadWire;

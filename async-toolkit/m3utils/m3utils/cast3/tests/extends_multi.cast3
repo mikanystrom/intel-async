@@ -1,10 +1,10 @@
 (* PASS: multiple replaces in one extends block *)
 interface Cell(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Cell.
 
 interface Chain3;
-  type T <: process (L : -bits[8]; R : +bits[8]);
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
 end Chain3.
 
 module Chain3;

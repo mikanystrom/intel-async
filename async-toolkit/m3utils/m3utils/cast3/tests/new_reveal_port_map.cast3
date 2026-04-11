@@ -1,11 +1,11 @@
 (* Reveal with port mapping — future syntax *)
 (* For now, test basic reveal <: without port mapping *)
 interface Readable;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end Readable.
 
 interface ReadWrite;
-  type T <: process (R : +nat[8]; W : -nat[8]);
+  type T <: process (port +R : nat[8]; port -W : nat[8]);
 end ReadWrite.
 
 module ReadWrite;

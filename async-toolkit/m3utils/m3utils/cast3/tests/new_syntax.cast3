@@ -2,7 +2,7 @@
 
 (* 1. Implicit generic (no "generic" keyword) *)
 interface Adder(W : nat);
-  type T <: process (A : -bits[W]; B : -bits[W]; S : +bits[W]);
+  type T <: process (port -A : bits[W]; port -B : bits[W]; port +S : bits[W]);
 end Adder.
 
 (* 2. Zero-parameter interface *)
@@ -14,14 +14,14 @@ end Empty.
 (* 4. "procedure" keyword as synonym for "function" *)
 interface ProcTest;
   procedure add(x : -nat; y : -nat) : nat = ( add = x + y );
-  type T <: process (A : -nat[8]; R : +nat[8]);
+  type T <: process (port -A : nat[8]; port +R : nat[8]);
 end ProcTest.
 
 (* 5. / and % as operators — div and mod synonyms *)
 interface ArithTest;
   const HALF = 100 / 2;
   const REM  = 100 % 7;
-  type T <: process (X : -nat[8]; Q : +nat[8]; R : +nat[8]);
+  type T <: process (port -X : nat[8]; port +Q : nat[8]; port +R : nat[8]);
 end ArithTest.
 
 module ArithTest;
@@ -48,7 +48,7 @@ end BaseLit.
 
 (* 7. abort statement *)
 interface AbortTest;
-  type T <: process (L : -nat[8]);
+  type T <: process (port -L : nat[8]);
 end AbortTest.
 
 module AbortTest;
@@ -66,7 +66,7 @@ end AbortTest.
 
 (* 8. assert with parens (new form alongside old) *)
 interface AssertParen;
-  type T <: process (L : -nat[8]);
+  type T <: process (port -L : nat[8]);
 end AssertParen.
 
 module AssertParen;

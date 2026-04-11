@@ -1,6 +1,6 @@
 (* Edge case: channel carrying bool (simplest type) as unit signal *)
 interface UnitChannel;
-  type T <: process (Trigger : -bool; Ack : +bool);
+  type T <: process (port -Trigger : bool; port +Ack : bool);
 end UnitChannel.
 
 module UnitChannel;

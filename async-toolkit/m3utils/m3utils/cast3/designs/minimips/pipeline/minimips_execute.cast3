@@ -50,18 +50,18 @@ interface Execute;
       end;
 
   type T <: process (
-    DePc     : -word;
-    DeInstr  : -word;
-    DeRsVal  : -word;
-    DeRtVal  : -word;
-    DeImm    : -word;
-    EmResult    : +word;
-    EmStoreData : +word;
-    EmDest      : +bits[5];
-    EmRw        : +bits[1];
-    EmMemop     : +bits[4];
-    EmTaken     : +bits[1];
-    EmTarget    : +word
+    port -DePc : word;
+    port -DeInstr : word;
+    port -DeRsVal : word;
+    port -DeRtVal : word;
+    port -DeImm : word;
+    port +EmResult : word;
+    port +EmStoreData : word;
+    port +EmDest : bits[5];
+    port +EmRw : bits[1];
+    port +EmMemop : bits[4];
+    port +EmTaken : bits[1];
+    port +EmTarget : word
   );
 end Execute.
 

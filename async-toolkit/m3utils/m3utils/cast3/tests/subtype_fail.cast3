@@ -1,6 +1,6 @@
 (* ERROR: wider subrange where narrower expected — fails subtype check *)
 interface SubtypeFail;
-  type T <: process (L : -nat[0..999]; R : +nat[0..255]);
+  type T <: process (port -L : nat[0..999]; port +R : nat[0..255]);
 end SubtypeFail.
 
 module SubtypeFail;

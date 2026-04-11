@@ -1,6 +1,6 @@
 (* Test: ^ (bitwise XOR) operator *)
 interface OpsBxor;
-  type T <: process (R : +bits[16]);
+  type T <: process (port +R : bits[16]);
 end OpsBxor.
 
 module OpsBxor;

@@ -1,6 +1,6 @@
 (* ERROR: array index out of range in expression *)
 interface ArrayOobConst;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end ArrayOobConst.
 
 module ArrayOobConst;

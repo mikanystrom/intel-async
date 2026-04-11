@@ -92,7 +92,7 @@ PROCEDURE Test(lex: Lexer) =
         | T_INTEGER => typeName := "T_INTEGER";
         | T_HEX_LIT => typeName := "T_HEX_LIT";
         | T_STRING_LIT => typeName := "T_STRING_LIT";
-        | T_DOT_IDENT => typeName := "T_DOT_IDENT";
+        | T_BASED_LIT => typeName := "T_BASED_LIT";
         ELSE
           typeName := "<UNKNOWN>";
         END;

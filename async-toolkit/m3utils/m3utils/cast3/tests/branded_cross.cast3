@@ -2,7 +2,7 @@
 interface BrandedCross;
   type addr = bits[32];
   type data = bits[32];
-  type T <: process (A : -addr; D : +data);
+  type T <: process (port -A : addr; port +D : data);
 end BrandedCross.
 
 module BrandedCross;

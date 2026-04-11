@@ -1,4 +1,4 @@
 (* ERROR: accessing a type that is module-private, not in the interface *)
 interface AccessPrivate;
-  type T <: process (L : -Foo.secret_t);
+  type T <: process (port -L : Foo.secret_t);
 end AccessPrivate.

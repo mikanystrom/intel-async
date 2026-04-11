@@ -3,7 +3,7 @@ interface PercentSlash;
   const HALF = 100 / 2;
   const REM = 100 % 7;
   const BIG = 2**64 / 3;
-  type T <: process (A : -nat[16]; Q : +nat[16]; R : +nat[16]);
+  type T <: process (port -A : nat[16]; port +Q : nat[16]; port +R : nat[16]);
 end PercentSlash.
 
 module PercentSlash;

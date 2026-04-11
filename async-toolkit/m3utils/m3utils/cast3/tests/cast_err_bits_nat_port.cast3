@@ -1,6 +1,6 @@
 (* PASS (bits/nat are mutual subtypes): bits[8] port connected to nat channel — type family mismatch *)
 interface BitsNatPort;
-  type T <: process (A : -bits[8]; R : +nat[8]);
+  type T <: process (port -A : bits[8]; port +R : nat[8]);
 end BitsNatPort.
 
 module BitsNatPort;

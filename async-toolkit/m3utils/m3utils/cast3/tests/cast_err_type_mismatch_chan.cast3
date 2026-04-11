@@ -1,6 +1,6 @@
 (* ERROR: channel type doesn't match port type — width mismatch *)
 interface Narrow(W : nat);
-  type T <: process (D : -bits[W]);
+  type T <: process (port -D : bits[W]);
 end Narrow.
 
 interface ChanErr;

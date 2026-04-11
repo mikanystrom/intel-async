@@ -7,7 +7,7 @@ end DataTypes.
 
 interface UseFrom;
   from DataTypes import word;
-  type T <: process (L : -word; R : +word);
+  type T <: process (port -L : word; port +R : word);
 end UseFrom.
 
 module UseFrom;

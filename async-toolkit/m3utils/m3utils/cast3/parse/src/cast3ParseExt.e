@@ -78,6 +78,20 @@ PROCEDURE ExpandVarDecls(names, typeExpr : TEXT) : TEXT =
     RETURN Seq(r, "(var-decl " & Text.Sub(names, start) & " " & typeExpr & ")")
   END ExpandVarDecls;
 
+PROCEDURE ExpandPortGroup(prefixes, typeExpr : TEXT) : TEXT =
+  (* Each prefix is a partial S-expression like "(port NAME DIR "
+     separated by \001.  Append typeExpr and close paren for each. *)
+  VAR r := ""; len := Text.Length(prefixes); start := 0;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      IF Text.GetChar(prefixes, i) = '\001' THEN
+        r := Seq(r, Text.Sub(prefixes, start, i - start) & typeExpr & ")");
+        start := i + 1
+      END
+    END;
+    RETURN Seq(r, Text.Sub(prefixes, start) & typeExpr & ")")
+  END ExpandPortGroup;
+
 PROCEDURE HexToDec(s : TEXT) : TEXT =
   VAR val := 0; len := Text.Length(s); c : CHAR; d : INTEGER;
   BEGIN
@@ -250,9 +264,7 @@ decl: { val : TEXT; }
   forward_task { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   ext_task     { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   abstraction_full {
-    VAR contracts : TEXT;
-    contracts := $11;
-    IF Text.Empty(contracts) THEN
+    IF Text.Empty($11) THEN
       $$.val := "    (abstraction " & $1 & " " & $2 & "\n"
               & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & "\n        " & $6 & ")\n"
               & "      (gamma " & Q($7) & "\n        (formals " & $8 & ")\n        " & $9 & "\n        " & $10 & "))"
@@ -260,13 +272,11 @@ decl: { val : TEXT; }
       $$.val := "    (abstraction " & $1 & " " & $2 & "\n"
               & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & "\n        " & $6 & ")\n"
               & "      (gamma " & Q($7) & "\n        (formals " & $8 & ")\n        " & $9 & "\n        " & $10 & ")\n"
-              & "      (contracts " & contracts & "))"
+              & "      (contracts " & $11 & "))"
     END
   }
   abstraction_forward {
-    VAR contracts : TEXT;
-    contracts := $9;
-    IF Text.Empty(contracts) THEN
+    IF Text.Empty($9) THEN
       $$.val := "    (abstraction-forward " & $1 & " " & $2 & "\n"
               & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & ")\n"
               & "      (gamma " & Q($6) & "\n        (formals " & $7 & ")\n        " & $8 & "))"
@@ -274,7 +284,7 @@ decl: { val : TEXT; }
       $$.val := "    (abstraction-forward " & $1 & " " & $2 & "\n"
               & "      (alpha " & Q($3) & "\n        (formals " & $4 & ")\n        " & $5 & ")\n"
               & "      (gamma " & Q($6) & "\n        (formals " & $7 & ")\n        " & $8 & ")\n"
-              & "      (contracts " & contracts & "))"
+              & "      (contracts " & $9 & "))"
     END
   }
 
@@ -428,9 +438,16 @@ port_list: { val : TEXT; }
   single { $$.val := $1 }
   cons   { $$.val := $1 & "\n        " & $2 }
 
-port_decl: { val : TEXT; }
-  x  { $$.val := ExpandPorts($1, $2, $3) }
-  port_array { $$.val := "(port-array " & Q($1) & " " & $2 & " " & $3 & " " & $4 & ")" }
+port_group: { val : TEXT; }
+  grp  { $$.val := ExpandPortGroup($1, $2) }
+
+named_port_list: { val : TEXT; }
+  single { $$.val := $1 }
+  cons   { $$.val := $1 & "\001" & $2 }
+
+named_port: { val : TEXT; }
+  scalar { $$.val := "(port " & Q($2) & " " & $1 & " " }
+  array  { $$.val := "(port-array " & Q($2) & " " & $3 & " " & $1 & " " }
 
 method_decl_list: { val : TEXT; }
   empty { $$.val := "" }
@@ -453,7 +470,6 @@ ident_list: { val : TEXT; }
 port_direction: { val : TEXT; }
   port_input   { $$.val := "-" }
   port_output  { $$.val := "+" }
-  port_none    { $$.val := "" }
 
 formal_direction: { val : TEXT; }
   formal_input   { $$.val := "-" }

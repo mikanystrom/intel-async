@@ -19,10 +19,13 @@
 interface DataMem;
   type word = bits[32];
   type T <: process (
-    DmOp    : -bits[4];   (* Memory operation code *)
-    DmAddr  : -word;       (* Byte address *)
-    DmWdata : -word;       (* Write data *)
-    DmRdata : +word        (* Read result *)
+    port -DmOp : bits[4];
+    port -(* Memory operation code *)
+    DmAddr : word;
+    port -(* Byte address *)
+    DmWdata : word;
+    port +(* Write data *)
+    DmRdata : word        (* Read result *)
   );
 end DataMem.
 

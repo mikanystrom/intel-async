@@ -1,6 +1,6 @@
 (* Test: && (logical AND, short-circuit) *)
 interface OpsAnd;
-  type T <: process (R : +bool);
+  type T <: process (port +R : bool);
 end OpsAnd.
 
 module OpsAnd;

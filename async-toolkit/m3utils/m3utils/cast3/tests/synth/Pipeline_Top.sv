@@ -23,24 +23,12 @@ logic        mid_ready;
 Stage s0 (
   .clk(clk),
   .rst_n(rst_n),
-  .L_valid(L_valid),
-  .L_data(L_data),
-  .L_ready(L_ready),
-  .R_valid(mid_valid),
-  .R_data(mid_data),
-  .R_ready(mid_ready)
 );
 
 // Instance: s1 (Stage)
 Stage s1 (
   .clk(clk),
   .rst_n(rst_n),
-  .L_valid(mid_valid),
-  .L_data(mid_data),
-  .L_ready(mid_ready),
-  .R_valid(R_valid),
-  .R_data(R_data),
-  .R_ready(R_ready)
 );
 
 

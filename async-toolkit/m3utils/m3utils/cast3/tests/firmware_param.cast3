@@ -6,8 +6,8 @@ end Firmware.
 
 interface CPU(FW : interface);
   type T <: process (
-    Addr  : +nat[0..FW.SIZE-1];
-    Instr : -FW.instr
+    port +Addr : nat[0..FW.SIZE-1];
+    port -Instr : FW.instr
   );
 end CPU.
 

@@ -1,6 +1,6 @@
 (* 26. Loop replace in extends *)
 interface Cell(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Cell.
 
 interface Ring;

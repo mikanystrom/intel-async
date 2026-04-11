@@ -25,8 +25,8 @@
 interface Loader;
   type word = bits[32];
   type T <: process (
-    Addr : -word;
-    Data : +word
+    port -Addr : word;
+    port +Data : word
   );
 end Loader.
 
@@ -61,7 +61,7 @@ end Loader.
 interface ResultSink;
   type word = bits[32];
   type T <: process (
-    In : -word
+    port -In : word
   );
 end ResultSink.
 

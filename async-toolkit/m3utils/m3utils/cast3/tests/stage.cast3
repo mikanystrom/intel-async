@@ -1,6 +1,6 @@
 (* Simple pipeline stage: receive, compute, send *)
 interface Stage;
-  type T <: process (L : -bits[8]; R : +bits[8]);
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
 end Stage.
 
 module Stage;

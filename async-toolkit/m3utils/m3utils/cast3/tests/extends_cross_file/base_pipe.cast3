@@ -3,7 +3,7 @@
  *)
 
 interface Cell(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Cell.
 
 module Cell(W : nat);
@@ -14,7 +14,7 @@ begin
 end Cell.
 
 interface BasePipe;
-  type T <: process (L : -bits[8]; R : +bits[8]);
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
 end BasePipe.
 
 module BasePipe;

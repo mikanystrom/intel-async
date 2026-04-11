@@ -45,7 +45,7 @@ TYPE
   END;
 
   (* token types *)
-  ConstTokenCode = [1..323]; (* < 256 means char code *)
+  ConstTokenCode = [1..335]; (* < 256 means char code *)
   ConstToken = Token BRANDED "cast3Tok.ConstToken" OBJECT
     val: ConstTokenCode;
   END; (* neither extend this object nor reassign val *)
@@ -53,7 +53,7 @@ TYPE
   T_INTEGER = Token BRANDED "cast3Tok.T_INTEGER" OBJECT END;
   T_HEX_LIT = Token BRANDED "cast3Tok.T_HEX_LIT" OBJECT END;
   T_STRING_LIT = Token BRANDED "cast3Tok.T_STRING_LIT" OBJECT END;
-  T_DOT_IDENT = Token BRANDED "cast3Tok.T_DOT_IDENT" OBJECT END;
+  T_BASED_LIT = Token BRANDED "cast3Tok.T_BASED_LIT" OBJECT END;
 
   (* ParseType allocation *)
   Allocator <: ROOT;
@@ -70,7 +70,7 @@ CONST
     277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291,
     292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306,
     307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321,
-    322, 323};
+    322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335};
     ERROR = 256;
     T_LEQ = 257;
     T_GEQ = 258;
@@ -78,67 +78,79 @@ CONST
     T_DOTDOT = 260;
     T_ASSIGN = 261;
     T_EXP = 262;
-    T_DCOLON = 263;
-    T_LSHIFT = 264;
-    T_RSHIFT = 265;
-    T_ABSTRACT = 266;
-    T_ARRAY = 267;
-    T_AS = 268;
-    T_ASSERT = 269;
-    T_ASSUME = 270;
-    T_BEGIN = 271;
-    T_BITS = 272;
-    T_BITSIZE = 273;
-    T_BOOL = 274;
-    T_BRANDED = 275;
-    T_BYTESIZE = 276;
-    T_CHANNEL = 277;
-    T_CHP = 278;
-    T_CONST = 279;
-    T_DECODE = 280;
-    T_DIV = 281;
-    T_END = 282;
-    T_ENV = 283;
-    T_EXPORTS = 284;
-    T_EXTENDS = 285;
-    T_EXTERNAL = 286;
-    T_FALSE = 287;
-    T_FIRST = 288;
-    T_FROM = 289;
-    T_FUNCTION = 290;
-    T_GENERIC = 291;
-    T_GHOST = 292;
-    T_GRAY = 293;
-    T_GUARANTEE = 294;
-    T_IMPORT = 295;
-    T_INT = 296;
-    T_INTERFACE = 297;
-    T_INVARIANT = 298;
-    T_LAST = 299;
-    T_MOD = 300;
-    T_MODULE = 301;
-    T_NAT = 302;
-    T_OF = 303;
-    T_ONEHOT = 304;
-    T_ORD = 305;
-    T_PRED = 306;
-    T_PRINT = 307;
-    T_PROCESS = 308;
-    T_PRS = 309;
-    T_RECORD = 310;
-    T_REP = 311;
-    T_REPLACE = 312;
-    T_REPRESENTS = 313;
-    T_REVEAL = 314;
-    T_SBITS = 315;
-    T_SET = 316;
-    T_SKIP = 317;
-    T_SUBCELLS = 318;
-    T_SUCC = 319;
-    T_TRUE = 320;
-    T_TYPE = 321;
-    T_VAL = 322;
-    T_VAR = 323;
+    T_LSHIFT = 263;
+    T_RSHIFT = 264;
+    T_SUBTYPE = 265;
+    T_DBRACKET = 266;
+    T_FATARROW = 267;
+    T_HASHBRACKET = 268;
+    T_AND_AND = 269;
+    T_OR_OR = 270;
+    T_PLUS_PLUS = 271;
+    T_MINUS_MINUS = 272;
+    T_ABSTRACT = 273;
+    T_ABSTRACTION = 274;
+    T_ARRAY = 275;
+    T_AS = 276;
+    T_ASSERT = 277;
+    T_ASSUME = 278;
+    T_ABORT = 279;
+    T_BEGIN = 280;
+    T_BITS = 281;
+    T_BITSIZE = 282;
+    T_BOOL = 283;
+    T_BY = 284;
+    T_BYTESIZE = 285;
+    T_CHANNEL = 286;
+    T_CHP = 287;
+    T_CONST = 288;
+    T_DECODE = 289;
+    T_ELSE = 290;
+    T_END = 291;
+    T_ENV = 292;
+    T_EXPORTS = 293;
+    T_EXTENDS = 294;
+    T_EXTERNAL = 295;
+    T_FALSE = 296;
+    T_FIRST = 297;
+    T_FROM = 298;
+    T_GHOST = 299;
+    T_GRAY = 300;
+    T_GUARANTEE = 301;
+    T_IMPORT = 302;
+    T_INT = 303;
+    T_INTERFACE = 304;
+    T_INVARIANT = 305;
+    T_LAST = 306;
+    T_MODULE = 307;
+    T_NAT = 308;
+    T_NEW = 309;
+    T_OF = 310;
+    T_ONEHOT = 311;
+    T_ORD = 312;
+    T_OVERRIDE = 313;
+    T_PORT = 314;
+    T_PRED = 315;
+    T_PRINT = 316;
+    T_PROCEDURE = 317;
+    T_PROCESS = 318;
+    T_PRS = 319;
+    T_RECORD = 320;
+    T_REP = 321;
+    T_REPLACE = 322;
+    T_REPRESENTS = 323;
+    T_REVEAL = 324;
+    T_SBITS = 325;
+    T_SET = 326;
+    T_SKIP = 327;
+    T_SUBCELLS = 328;
+    T_SUCC = 329;
+    T_TASK = 330;
+    T_TRUE = 331;
+    T_TYPE = 332;
+    T_VAL = 333;
+    T_VAR = 334;
+    T_WILDCARD = 335;
 
 PROCEDURE NewPT(VAR a: Allocator; m3type: INTEGER): ParseType;
 (* IF a = NIL, then let a = new allocator for m3type.

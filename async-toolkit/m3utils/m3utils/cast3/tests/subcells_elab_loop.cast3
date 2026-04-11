@@ -1,6 +1,6 @@
 (* Test: elaboration-time loops in subcells *)
 interface Cell(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Cell.
 
 module Cell(W : nat);
@@ -16,7 +16,7 @@ end Cell.
 interface Chain;
   const N = 4;
   const W = 8;
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Chain.
 
 module Chain;

@@ -1,4 +1,4 @@
 (* 7. Interface with value params — implicit generic *)
 interface Buffer(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Buffer.
