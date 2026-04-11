@@ -235,7 +235,7 @@ through the composed map.
 \paragraph{Abstract level.}  An unbounded natural-number counter:
 \begin{lstlisting}
 interface CounterSpec;
-  type T <: process (Out : +nat);
+  type T <: process (port +Out : nat);
 end CounterSpec.
 
 module CounterSpec;
@@ -255,7 +255,7 @@ unbounded naturals.
 \paragraph{Concrete level.}  An 8-bit counter that wraps:
 \begin{lstlisting}
 interface CounterImpl;
-  type T <: process (Out : +bits[8]);
+  type T <: process (port +Out : bits[8]);
 end CounterImpl.
 
 module CounterImpl;
@@ -325,8 +325,8 @@ unsigned naturals:
 \begin{lstlisting}
 interface RegFileSpec;
   type T <: process (
-    Idx  : -nat[0..31];
-    Data : +nat
+    port -Idx : nat[0..31];
+    port +Data : nat
   );
 end RegFileSpec.
 
@@ -346,8 +346,8 @@ end RegFileSpec.
 \begin{lstlisting}
 interface RegFileImpl;
   type T <: process (
-    Idx  : -nat[0..31];
-    Data : +bits[32]
+    port -Idx : nat[0..31];
+    port +Data : bits[32]
   );
 end RegFileImpl.
 

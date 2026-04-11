@@ -82,7 +82,7 @@ channels.
 ```
 interface Bundler;
   type T <: process (
-    WordOut  : +bits[32];         (* abstract side *)
+    port +WordOut : bits[32];         (* abstract side *)
     ChunkIn  : -array [0..15] of bits[2]  (* concrete side *)
   );
 end Bundler.

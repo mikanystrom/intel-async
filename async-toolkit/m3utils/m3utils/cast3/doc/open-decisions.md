@@ -280,7 +280,7 @@ explicitly states each `<:` relationship:
 
 ```
 interface RWCell;
-  type T <: process (ReadPort : +bits[8]; WritePort : -bits[8]);
+  type T <: process (port +ReadPort : bits[8]; port -WritePort : bits[8]);
 
   reveal T <: Readable.T (R => ReadPort);
   reveal T <: Writable.T (W => WritePort);
@@ -356,7 +356,7 @@ specific values.
 Process types are the CHP-3 analog of M3 OBJECT types.
 
 ```
-type T = process (In : -bits[8]; Out : +bits[8])
+type T = process (port -In : bits[8]; port +Out : bits[8])
   procedure is_idle : bool;          (* method, non-blocking *)
   procedure bytewidth : nat;
   task drain : ();                   (* method, can block *)
@@ -415,7 +415,7 @@ Implementations are revealed inside the module's
 
 ```
 interface Codec;
-  type T <: process (In : -bits[8]; Out : +bits[8])
+  type T <: process (port -In : bits[8]; port +Out : bits[8])
     procedure bytewidth : nat;
     task drain : ();
   end;
@@ -481,8 +481,8 @@ proof at the abstract level transfers down via the maps.
 
 ```
 abstraction concrete_pc -> abstract_pc by
-  alpha(c : -bits[32]) : int = ...;
-  gamma(a : -int) : bits[32] = ...;
+  alpha(port -c : bits[32]) : int = ...;
+  gamma(port -a : int) : bits[32] = ...;
 end;
 ```
 

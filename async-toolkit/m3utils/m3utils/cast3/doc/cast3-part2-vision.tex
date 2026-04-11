@@ -150,10 +150,10 @@ multi-cycle, variable-latency process.  The CHP specification:
 \begin{lstlisting}
 interface GCD;
   type T <: process (
-    A, B  : -nat[W];
-    Start : -bool;
-    Result : +nat[W];
-    Done  : +bool
+    port -A, -B : nat[W];
+    port -Start : bool;
+    port +Result : nat[W];
+    port +Done : bool
   );
 end GCD.
 
@@ -212,9 +212,9 @@ of parameterized generate/propagate cells.
 \begin{lstlisting}
 generic interface GPCell(W : nat);
   type T <: process (
-    Gi, Pi : -bits[W];   (* input generate/propagate *)
-    Gj, Pj : -bits[W];
-    Go, Po : +bits[W]    (* output generate/propagate *)
+    port -Gi, -Pi : bits[W];   (* input generate/propagate *)
+    port -Gj, -Pj : bits[W];
+    port +Go, +Po : bits[W]    (* output generate/propagate *)
   );
 end GPCell.
 

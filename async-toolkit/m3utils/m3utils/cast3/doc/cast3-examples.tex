@@ -72,7 +72,7 @@ A module reveals the implementation.
 \begin{lstlisting}
 (* Interface: declares the process type and its ports *)
 interface Buffer;
-  type T <: process (L : -nat[8]; R : +nat[8]);
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
 end Buffer.
 
 (* Module: reveals the implementation *)
@@ -152,7 +152,7 @@ dot (\texttt{.}) accesses interface exports.
 
 \begin{lstlisting}
 interface Counter;
-  type T <: process (Count : +nat[0..99]);
+  type T <: process (port +Count : nat[0..99]);
 end Counter.
 
 module Counter;
@@ -182,7 +182,7 @@ var offset : int[16];              (* sugar for int[-32768..32767] *)
 
 \begin{lstlisting}
 interface CRC;
-  type T <: process (L : -bits[8]; R : +bits[32]);
+  type T <: process (port -L : bits[8]; port +R : bits[32]);
 end CRC.
 
 module CRC32;
@@ -216,7 +216,7 @@ end CRC32.
 \begin{lstlisting}
 interface FSM;
   type state = { idle, fetch, execute, writeback };
-  type T <: process (Status : +state; Cmd : -nat[8]);
+  type T <: process (port +Status : state; port -Cmd : nat[8]);
 end FSM.
 
 module FSM;
@@ -295,7 +295,7 @@ end InterruptCtl.
 
 \begin{lstlisting}
 generic interface Stage(W : nat, K : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Stage.
 
 generic module Stage(W : nat, K : nat);
@@ -495,7 +495,7 @@ end HalfToSingle.
 
 \begin{lstlisting}
 interface Pipeline;
-  type T <: process (L : -bits[8]; R : +bits[8]);
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
 end Pipeline.
 
 module Pipeline;
@@ -519,7 +519,7 @@ interface RingParams;
 end RingParams.
 
 generic interface Proc(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Proc.
 
 generic module Proc(W : nat, DoStart : bool);
@@ -556,7 +556,7 @@ end Ring.
 \begin{lstlisting}
 generic interface Merge(N : nat, W : nat);
   type T <: process (L : array [0..N-1] of -nat[W];
-                     R : +nat[W]);
+                     port +R : nat[W]);
 end Merge.
 
 generic module Merge2(W : nat) exports Merge(2, W);
@@ -603,7 +603,7 @@ end MergeTree.
 
 \begin{lstlisting}
 interface Printer;
-  type T <: process (L : -nat[32]);
+  type T <: process (port -L : nat[32]);
 end Printer.
 
 module Printer;
@@ -634,7 +634,7 @@ end Printer.
 
 \begin{lstlisting}
 interface Accumulator;
-  type T <: process (L : -nat[16]; R : +nat[32]);
+  type T <: process (port -L : nat[16]; port +R : nat[32]);
 end Accumulator.
 
 module Accumulator;
@@ -687,7 +687,7 @@ end TestMemory.
 
 \begin{lstlisting}
 interface CElem;
-  type T <: process (A : -bool; B : -bool; C : +bool);
+  type T <: process (port -A : bool; port -B : bool; port +C : bool);
 end CElem.
 
 module CElem;
@@ -753,7 +753,7 @@ end Completion.
 
 \begin{lstlisting}
 interface AndGate;
-  type T <: process (A : -bool; B : -bool; Y : +bool);
+  type T <: process (port -A : bool; port -B : bool; port +Y : bool);
 end AndGate.
 
 (* Behavioral spec *)
@@ -818,7 +818,7 @@ end Clock.
 
 \begin{lstlisting}
 interface SaturatingAdder;
-  type T <: process (A, B : -nat[8]; S : +nat[8]);
+  type T <: process (port -A, -B : nat[8]; port +S : nat[8]);
   assume A_valid : "values on A are in [0..200]";
   assume B_valid : "values on B are in [0..55]";
   guarantee no_overflow : "values on S are in [0..255]";
@@ -850,7 +850,7 @@ Different clients see different views of the same process:
 \begin{lstlisting}
 (* Public: ports only *)
 interface Adder;
-  type T <: process (L, R : -nat[32]; S : +nat[32]);
+  type T <: process (port -L, -R : nat[32]; port +S : nat[32]);
 end Adder.
 
 (* Spec: ghost state for proofs *)

@@ -178,7 +178,7 @@ Create \texttt{buffer.cast3}:
 \begin{lstlisting}
 (* Interface: declares the process type and its ports *)
 interface Buffer;
-  type T <: process (L : -nat[8]; R : +nat[8]);
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
 end Buffer.
 
 (* Module: reveals the implementation *)
@@ -197,9 +197,9 @@ end Buffer.
 with two ports:
 
 \begin{itemize}
-\item \texttt{L : -nat[8]} --- an \emph{input} port (direction
+\item \texttt{port -L : nat[8]} --- an \emph{input} port (direction
   \texttt{-}) carrying 8-bit unsigned naturals.
-\item \texttt{R : +nat[8]} --- an \emph{output} port (direction
+\item \texttt{port +R : nat[8]} --- an \emph{output} port (direction
   \texttt{+}) carrying 8-bit unsigned naturals.
 \end{itemize}
 
@@ -364,8 +364,8 @@ Symbol & Meaning \\
 
 \begin{lstlisting}
 type T <: process (
-  L : -nat[8];      (* input port *)
-  R : +nat[8];      (* output port *)
+  port -L : nat[8];      (* input port *)
+  port +R : nat[8];      (* output port *)
 );
 \end{lstlisting}
 
@@ -423,7 +423,7 @@ Suppose you have a generic pipeline stage (defined later in
 
 \begin{lstlisting}
 interface Pipeline;
-  type T <: process (L : -bits[8]; R : +bits[8]);
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
 end Pipeline.
 
 module Pipeline;
@@ -485,7 +485,7 @@ The simplest generic uses value parameters (\texttt{: nat},
 
 \begin{lstlisting}
 generic interface Stage(W : nat, K : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Stage.
 
 generic module Stage(W : nat, K : nat);

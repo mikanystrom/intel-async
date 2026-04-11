@@ -197,7 +197,7 @@ or free-form string annotations for properties not yet formalized."
 ### M5. `port_list` separator: `;` vs `,`?
 
 - **Manual**: Section 4.7 example uses `;`:
-  `process (L : -nat[8]; R : +nat[8])`
+  `process (port -L : nat[8]; port +R : nat[8])`
 - **Grammar**: `port_list cons port_list ';' port_decl` (cast3.y:207)
 
 **CONSISTENT**.
