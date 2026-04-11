@@ -5,4 +5,4 @@
   (module "OpsBand" (exports "OpsBand")
     (reveal "T" (process
       (chp
-        (seq (var-decl "a" (bits-type (int-lit 16))) (var-decl "b" (bits-type (int-lit 16))) (var-decl "c" (bits-type (int-lit 16))) (assign (ident "a") (int-lit 255)) (assign (ident "b") (int-lit 15)) (assign (ident "c") (and (ident "a") (ident "b"))) (assign (ident "c") (and (ident "a") (int-lit 0))) (assign (ident "c") (and (ident "a") (int-lit 65535))) (assign (ident "c") (and (int-lit 170) (int-lit 85))) (send (ident "R") (ident "c"))))))))
+        (seq (var-decl "a" (bits-type (int-lit 16))) (var-decl "b" (bits-type (int-lit 16))) (var-decl "c" (bits-type (int-lit 16))) (assign (ident "a") (int-lit 255)) (assign (ident "b") (int-lit 15)) (assign (ident "c") (bit-and (ident "a") (ident "b"))) (assign (ident "c") (bit-and (ident "a") (int-lit 0))) (assign (ident "c") (bit-and (ident "a") (int-lit 65535))) (assign (ident "c") (bit-and (int-lit 170) (int-lit 85))) (send (ident "R") (ident "c"))))))))

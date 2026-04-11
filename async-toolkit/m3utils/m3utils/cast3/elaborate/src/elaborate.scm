@@ -2064,7 +2064,7 @@
               #f))
 
            (else #f))))
-   stmts))
+   stmts)
 
 ;; Extract method declarations from a process-type.
 ;; Returns alist of (method-name . method-decl) from any (methods ...)

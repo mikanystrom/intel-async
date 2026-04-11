@@ -56,36 +56,20 @@ fi
 # The interpreter output starts at the "=== CHP-3 Interpreter ===" marker.
 # We strip the elaborator pretty-printed flat-design that precedes it.
 extract_interp_output() {
-    # mscheme outputs \n as literal "n" inside string-append, so the
-    # interpreter banner ends up on one mega-line ending in
-    # "Process: NAMEnVALUE...".  We split on the LAST "Process: " and
-    # take everything after the first newline (which ends the banner
-    # line containing the first print value).  The first print value
-    # is preserved as the trailing portion of the banner line.
-    awk '
-        BEGIN { found = 0 }
-        /Process: / {
-            # extract everything after the LAST "Process: " on this line
-            n = split($0, parts, "Process: ")
-            tail = parts[n]
-            # tail looks like: "NAMEnVALUE" — strip "NAMEn" prefix
-            sub(/^[A-Za-z_][A-Za-z0-9_]*n/, "", tail)
-            if (tail != "") print tail
-            found = 1
-            next
-        }
-        found { print }
-    ' "$1"
+    # Strategy: find "=== CHP-3 Interpreter ===" marker and take
+    # everything after it (skip the marker line itself).
+    sed -n '/=== CHP-3 Interpreter ===/,$ p' "$1" | tail -n +2
 }
 
 # Normalize interpreter output:
-# - Remove leading/trailing whitespace
+# - Remove "Process: NAME" lines
+# - Remove step-limit warnings
+# - Strip trailing whitespace
 # - Collapse multiple blank lines
-# - Remove "Process: NAME" lines (interp banner)
 normalize_output() {
     sed -e '/^Process: /d' \
+        -e '/^=== CHP-3 Interpreter ===/d' \
         -e '/^step limit/d' \
-        -e 's/n$//' \
         -e 's/[[:space:]]*$//' \
         "$1" | awk 'NF || prev { print; prev = NF }'
 }
