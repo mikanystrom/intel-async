@@ -136,7 +136,8 @@ The following decisions supersede the original draft manual:
   \keyword{task} can access ports (send, receive, probe)
   and cannot recurse.
 
-\item \textbf{No branding.}  The \keyword{branded} keyword is dropped.
+\item \textbf{Branding deferred.}  The \keyword{branded} keyword is
+  accepted by the parser but not enforced by the elaborator.
   Use opaque types (\keyword{type T <: U}) for abstraction.
 
 \item \textbf{Dot everywhere.}  The double-colon \op{::} for field
@@ -246,19 +247,19 @@ Identifiers are case-sensitive.  By convention:
 \section{Reserved Words}
 
 \begin{lstlisting}
-abort       abstraction array     as        assert    assume
-begin       bitsize     bits      bool      by        bytesize
-channel     chp         const
-decode      end         env       exports   extends
-external    false       first     from
+abort       abstract    abstraction array     as        assert
+assume      begin       bitsize     bits      bool      by
+bytesize    channel     chp         const
+decode      else        end         env       exports   extends
+external    false       first       from
 ghost       gray        guarantee
-import      int         interface invariant
-last        module      nat       new
-of          onehot      ord       override
-port        pred        print     procedure process   prs
-record      rep         replace   represents reveal
-sbits       set         skip      strap     subcells  succ
-task        true        type      val       var
+import      int         interface   invariant
+last        module      nat         new
+of          onehot      ord         override
+port        pred        print       procedure process   prs
+record      rep         replace     represents reveal
+sbits       set         skip        strap     subcells  succ
+task        true        type        val       var
 \end{lstlisting}
 
 \section{Literals}
@@ -296,6 +297,8 @@ Token & Meaning \\
 \op{=} \op{\#} \op{<} \op{>} \op{<=} \op{>=} & Comparison \\
 \op{\&} \op{|} \op{\^{}} \op{\~{}} & Bitwise/logical \\
 \op{<<} \op{>>} & Shift \\
+\op{\&\&} \op{||} & Short-circuit logical and/or \\
+\op{++} \op{--} & Post-increment / post-decrement \\
 \op{?} (ternary) & \nonterminal{guard}~\op{?}~\nonterminal{then}~\op{:}~\nonterminal{else} \\
 \op{!} & Send \\
 \op{?} (receive) & Receive \\
@@ -465,7 +468,7 @@ type irq_set = set of irq;
 A subset of an enumeration (cf.\ M3 Reference \S2.2.4).
 Operations: \op{+}~(union), \op{-}~(difference),
 \op{*}~(intersection), \op{=} and \op{\#}~(comparison),
-\keyword{IN}~(membership test), \texttt{\{\}}~(empty set).
+\texttt{in}~(membership test), \texttt{\{\}}~(empty set).
 All array/record/set type combinations are legal.
 
 \section{Array Types}
@@ -478,8 +481,8 @@ Fixed-range indexing.  Bounds are elaboration-time constants.
 Access: \texttt{mem[i]}.  Empty arrays (zero-length) are legal.
 
 Open arrays (M3 \S2.2.3): \texttt{array of T} declares an array
-whose bounds are determined at runtime.  Use \texttt{FIRST(a)} and
-\texttt{LAST(a)} to query bounds.  Multi-dimensional arrays may
+whose bounds are determined at runtime.  Use \texttt{first(a)} and
+\texttt{last(a)} to query bounds.  Multi-dimensional arrays may
 be open in some dimensions and fixed in others:
 \texttt{array of array [0..3] of nat[8]}.
 
@@ -1068,6 +1071,12 @@ Dijkstra's guarded-command selection.  If multiple guards are true,
 one is chosen nondeterministically.  If none true, waits.
 This is the default form used in specifications.
 
+An \keyword{else} guard fires when no other guard is true:
+
+\begin{lstlisting}
+[ g1 -> S1 : g2 -> S2 : else -> S3 ]
+\end{lstlisting}
+
 \section{Selection (Deterministic)}
 \label{sec:det-sel}
 
@@ -1077,6 +1086,11 @@ This is the default form used in specifications.
 
 Deterministic selection (\op{[]} separator, Martin/FCSP).  Guards
 must be mutually exclusive; overlap is undefined behavior.
+An \keyword{else} guard may appear as the last alternative:
+
+\begin{lstlisting}
+[ g1 -> S1 [] g2 -> S2 [] else -> S3 ]
+\end{lstlisting}
 
 \section{Repetition}
 
@@ -1160,16 +1174,18 @@ From lowest to highest:
 Prec & Operators & Description \\
 \midrule
 1 & \op{? :} & Ternary conditional \\
-2 & \op{|} & Bitwise/logical or \\
-3 & \op{\^{}} & Bitwise/logical xor \\
-4 & \op{\&} & Bitwise/logical and \\
-5 & \op{= \# < > <= >=} & Relational \\
-6 & \op{<< >>} & Shift \\
-7 & \op{+ -} & Additive \\
-8 & \op{* / \%} & Multiplicative \\
-9 & \op{+ - \~{}} (unary) & Unary \\
-10 & \op{**} & Exponentiation (right-assoc.) \\
-11 & \op{. [] \{\}} & Postfix: field, index, bit-range \\
+2 & \op{||} & Short-circuit logical or \\
+3 & \op{\&\&} & Short-circuit logical and \\
+4 & \op{|} & Bitwise or \\
+5 & \op{\^{}} & Bitwise xor \\
+6 & \op{\&} & Bitwise and \\
+7 & \op{= \# < > <= >=} & Relational \\
+8 & \op{<< >>} & Shift \\
+9 & \op{+ -} & Additive \\
+10 & \op{* / \%} & Multiplicative \\
+11 & \op{+ - \~{}} (unary) & Unary \\
+12 & \op{**} & Exponentiation (right-assoc.) \\
+13 & \op{. [] \{\} ++ --} & Postfix: field, index, bit-range \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1317,6 +1333,51 @@ end FlexPipe.
 
 
 %======================================================================
+\chapter{Abstraction Declarations}
+\label{ch:abstraction}
+%======================================================================
+
+An \keyword{abstraction} declaration defines a Galois connection
+between a concrete type and an abstract type.  It names two
+conversion procedures: alpha (concrete to abstract) and gamma
+(abstract to concrete).
+
+\section{Syntax}
+
+In an interface (signatures only):
+
+\begin{lstlisting}
+abstraction CounterImpl.T -> CounterSpec.T by
+  procedure alpha(c : -bits[8]) : nat;
+  procedure gamma(a : -nat) : bits[8];
+  assume bounded : alpha(gamma(255)) = 255;
+end;
+\end{lstlisting}
+
+In a module (with bodies):
+
+\begin{lstlisting}
+abstraction CounterImpl.T -> CounterSpec.T by
+  procedure alpha(c : -bits[8]) : nat = begin
+    alpha := c
+  end;
+  procedure gamma(a : -nat) : bits[8] = begin
+    gamma := a
+  end;
+  assume bounded : alpha(gamma(255)) = 255;
+  guarantee roundtrip : gamma(alpha(42)) = 42;
+end;
+\end{lstlisting}
+
+The type names may be plain identifiers or qualified (\texttt{Intf.T}).
+The \keyword{assume} and \keyword{guarantee} clauses are optional;
+they record proof obligations for the Lean extraction phase.
+
+The elaborator emits a \texttt{(representation ...)} entry in the
+flat-design output for each abstraction declaration.
+
+
+%======================================================================
 \chapter{The Subtype Relationship}
 \label{ch:subtype}
 %======================================================================
@@ -1427,19 +1488,19 @@ is deferred to the compilation phase.
 %======================================================================
 
 \begin{lstlisting}
-abort       abstraction array     as        assert    assume
-begin       bitsize     bits      bool      by        bytesize
-channel     chp         const
-decode      end         env       exports   extends
-external    false       first     from
+abort       abstract    abstraction array     as        assert
+assume      begin       bitsize     bits      bool      by
+bytesize    channel     chp         const
+decode      else        end         env       exports   extends
+external    false       first       from
 ghost       gray        guarantee
-import      int         interface invariant
-last        module      nat       new
-of          onehot      ord       override
-port        pred        print     procedure process   prs
-record      rep         replace   represents reveal
-sbits       set         skip      strap     subcells  succ
-task        true        type      val       var
+import      int         interface   invariant
+last        module      nat         new
+of          onehot      ord         override
+port        pred        print       procedure process   prs
+record      rep         replace     represents reveal
+sbits       set         skip        strap     subcells  succ
+task        true        type        val       var
 \end{lstlisting}
 
 Note: \keyword{generic}, \keyword{function}, \keyword{mod},
@@ -1621,6 +1682,7 @@ non-terminals in \nonterminal{italic}.
 \alt <selection>
 \alt <repetition>
 \alt `(' <chp\_stmt\_seq> `)'
+\alt `begin' <chp\_body> `end'
 \alt <elab\_loop>
 \alt <elab\_par\_loop>
 
@@ -1628,6 +1690,7 @@ non-terminals in \nonterminal{italic}.
 \alt `[' <guard> \{ `[]' <guard> \} `]'
 
 <guard> ::= <expr> `->' <chp\_stmt\_seq>
+\alt `else' `->' <chp\_stmt\_seq>
 
 <repetition> ::= `*' `[' <chp\_body> `]'
 
@@ -1641,7 +1704,11 @@ non-terminals in \nonterminal{italic}.
 \begin{grammar}
 <expr> ::= <ternary\_expr>
 
-<ternary\_expr> ::= <or\_expr> [ `?' <expr> `:' <ternary\_expr> ]
+<ternary\_expr> ::= <lor\_expr> [ `?' <expr> `:' <ternary\_expr> ]
+
+<lor\_expr> ::= <land\_expr> \{ `||' <land\_expr> \}
+
+<land\_expr> ::= <or\_expr> \{ `\&\&' <or\_expr> \}
 
 <or\_expr> ::= <xor\_expr> \{ `|' <xor\_expr> \}
 
@@ -1669,6 +1736,8 @@ non-terminals in \nonterminal{italic}.
 <postfix\_op> ::= `.' <ident>
 \alt `[' <expr> `]'
 \alt `\{' <expr> `:' <expr> `\}'
+\alt `++'
+\alt `--'
 
 <primary\_expr> ::= <integer\_lit> | <hex\_lit>
 \alt `true' | `false'
