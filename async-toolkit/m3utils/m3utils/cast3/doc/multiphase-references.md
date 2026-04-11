@@ -197,7 +197,80 @@ download the .acsm file for Adobe Digital Editions.
 
 ---
 
-## 4. Additional References (from multi-phase clocking research)
+## 4. "Mix and Latch" — Search Results
+
+A search was conducted for a paper titled "Mix and Latch" or
+containing that phrase, possibly from the Beerel group at USC.
+
+**Result: No paper with that title found.** Searched arXiv, DBLP,
+Google Scholar, IEEE Xplore, ResearchGate, and the Beerel group
+publication page (sites.usc.edu/eessc/publications/).
+
+The closest matches from the Beerel group are:
+- "Saving Power by Converting Flip-Flop to 3-Phase Latch-Based
+  Designs" (Cheng et al., DATE 2020) — about mixing/converting
+  between FF and latch design styles
+- "Converting Flip-Flop to Clock-Gated 3-Phase Latch-Based
+  Designs Using Graph-Based Retiming" (Cheng et al., TCAD 2022)
+- "Automatic Retiming of Two-Phase Latch-Based Resilient
+  Circuits" (Cheng et al., TCAD 2019)
+
+The phrase "mix and latch" may refer to the concept of mixing
+flip-flop and latch styles in a single design, which is the core
+idea of Cheng's 3-phase work (converting selected FFs to latches
+while leaving others as FFs, depending on timing constraints).
+This concept appears throughout her papers but is not used as a
+paper title.
+
+---
+
+## 5. Beerel Group SFQ Multi-Phase Clocking Papers (newer work)
+
+After Cheng graduated, the Beerel group continued multi-phase
+clocking research in the superconducting (SFQ) domain:
+
+### Paper: Clocking Assignment for Multi-Phase SFQ Circuits
+
+**Title**: An Efficient and Scalable Clocking Assignment Algorithm
+for Multi-Threaded Multi-Phase Single Flux Quantum Circuits
+
+**Authors**: Robert S. Aviles, Xi Li, Lei Lu, Zhaorui Ni,
+Peter A. Beerel
+
+**Venue**: arXiv:2401.06411, January 2024
+
+**Key contribution**: Polynomial-time clocking assignment algorithm
+using linear programming. Achieves 79.9%, 87.8%, and 91.2% buffer
+savings for 2, 3, and 4 clock phases respectively. Eliminates
+hold-time violations with <10% overhead for 3+ phases.
+
+**Downloaded**: `/Users/cast3dev/Downloads/aviles-arxiv-2401.06411.pdf`
+
+### Paper: Multi-Phase Clocking for SFQ (ISVLSI 2022)
+
+**Title**: Multi-Phase Clocking for Multi-Threaded Gate-Level-
+Pipelined Superconductive Logic
+
+**Authors**: Xi Li, M. Pan, T. Liu, Peter A. Beerel
+
+**Venue**: ISVLSI 2022, pp. 62-67
+
+### Paper: Towards Multiphase Clocking in SFQ Systems
+
+**Title**: Towards Multiphase Clocking in Single-Flux Quantum
+Systems
+
+**Authors**: Rassul Bairamkulov, Giovanni De Micheli
+
+**Venue**: arXiv:2403.05884, ASP-DAC 2024 (Best Paper nominee)
+
+**Key contribution**: Phase assignment as constraint programming.
+Seven phases achieve 59.94% circuit size reduction vs dual-phase.
+(Note: not from Beerel group but closely related work.)
+
+---
+
+## 6. Additional References (from multi-phase clocking research)
 
 These are cited in our multiphase-clocking-research.tex and are
 relevant context for the Cheng papers:
@@ -225,10 +298,18 @@ relevant context for the Cheng papers:
 
 - **arXiv:1906.10666** (Cheng, Gu, Beerel 2019):
   Saved to `/Users/cast3dev/Downloads/cheng-arxiv-1906.10666.pdf`
-  (1.5 MB, PDF 1.5). This is the preprint of the core dissertation
-  work — covers the 3-phase conversion algorithm, phase assignment,
-  and experimental results on ISCAS/CEP/CPU benchmarks.
+  (1.5 MB, PDF 1.5). Preprint of the core dissertation work.
   URL: https://arxiv.org/pdf/1906.10666.pdf
+
+- **DATE 2020** (Cheng, Li, Gu, Beerel):
+  Saved to `/Users/cast3dev/Downloads/cheng-DATE2020-saving-power.pdf`
+  (344 KB, 6 pages). Conference paper with post-PnR power results.
+  URL: https://past.date-conference.com/proceedings-archive/2020/pdf/0153.pdf
+
+- **arXiv:2401.06411** (Aviles, Li, Lu, Ni, Beerel 2024):
+  Saved to `/Users/cast3dev/Downloads/aviles-arxiv-2401.06411.pdf`
+  (474 KB). SFQ multi-phase clocking assignment algorithm.
+  URL: https://arxiv.org/pdf/2401.06411
 
 ### Not freely available
 
