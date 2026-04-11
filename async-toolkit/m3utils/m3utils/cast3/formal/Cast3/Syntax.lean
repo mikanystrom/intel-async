@@ -249,6 +249,9 @@ inductive Decl : Type where
   | revealPartial  (name : TypeId) (ty : TypeExpr)
   -- Reveal with process body (in modules)
   | revealProcess  (name : TypeId) (blocks : List ProcessBlock)
+  -- Abstraction (multi-level representation)
+  | abstraction    (concrete : String) (abstract : String)
+                   (alphaName : String) (gammaName : String)
 
 /-! ## Top-level constructs -/
 

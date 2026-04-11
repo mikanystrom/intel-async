@@ -1,0 +1,33 @@
+(* gcd_math.cast3 — Abstract GCD: unbounded integer (the spec) *)
+(*
+ * Uses unbounded int for all values.  No overflow, no truncation.
+ * This is the pure mathematical specification of Euclid's algorithm.
+ *
+ * Ports carry int.  The algorithm is correct for all positive ints.
+ *)
+
+interface GcdMath;
+  type T <: process (
+    A      : -int;
+    B      : -int;
+    Result : +int
+  );
+end GcdMath.
+
+module GcdMath;
+  reveal T = process
+    chp {
+      *[ var a, b : int;
+         A?a; B?b;
+         *[ [ a # b ->
+                [ a > b -> a := a - b
+                : b > a -> b := b - a
+                ]
+            ]
+          ];
+         Result!a
+       ]
+    }
+  end;
+begin
+end GcdMath.
