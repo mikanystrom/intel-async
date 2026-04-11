@@ -1,0 +1,287 @@
+/-
+  Cast3.Proofs.MipsPipelineRefinement
+
+  Proof scaffolding: the 7-process pipelined MiniMIPS refines the
+  sequential MiniMIPS specification.
+
+  Approach: Burch-Dill flushing (1994).
+
+  The pipeline has instructions in flight across up to 5 stages.
+  The abstraction function α drains the pipeline by feeding NOPs
+  until all in-flight instructions retire, then extracts the
+  architectural state (PC, register file, data memory).
+
+  The sequential reference executes one instruction at a time.
+  The refinement theorem states that for every pipeline transition,
+  the flushed pipeline state equals the sequential state after
+  executing the same instruction.
+
+  STATUS: Scaffolding only.  All substantive lemmas are marked
+  `sorry`.  The goal is to STATE the obligations correctly so that
+  a proof engineer can fill them in.
+-/
+import Cast3.Proofs.GaloisConnection
+
+namespace Cast3.Proofs.MipsPipelineRefinement
+
+/-! ## 1. Architectural state
+
+The visible state of the MIPS processor after all in-flight
+instructions have retired.  This is what the sequential reference
+maintains and what the pipeline must agree with after flushing. -/
+
+/-- A 32-bit word (modeled as a natural number mod 2^32). -/
+abbrev Word := Fin (2^32)
+
+/-- The architectural state visible to software.
+    - `pc`: program counter
+    - `reg`: 32 general-purpose registers ($0 is always 0)
+    - `mem`: data memory (modeled as a function from addresses to bytes)
+    - `hi`, `lo`: multiply/divide result registers -/
+structure ArchState where
+  pc  : Word
+  reg : Fin 32 → Word
+  mem : Word → Fin 256    -- byte-addressed
+  hi  : Word
+  lo  : Word
+  deriving Inhabited
+
+/-- The initial architectural state: all zeros. -/
+def ArchState.init : ArchState where
+  pc  := ⟨0, by omega⟩
+  reg := fun _ => ⟨0, by omega⟩
+  mem := fun _ => ⟨0, by omega⟩
+  hi  := ⟨0, by omega⟩
+  lo  := ⟨0, by omega⟩
+
+/-! ## 2. Sequential reference model
+
+The sequential MIPS executes one instruction per step.
+We model it as a transition function on ArchState. -/
+
+/-- A MIPS instruction (32-bit word). -/
+abbrev Instruction := Word
+
+/-- Instruction memory: maps word-aligned PC to instruction. -/
+abbrev InstrMem := Word → Instruction
+
+/-- Sequential step function: execute one instruction.
+    Takes the current state and instruction memory, returns the
+    next state.
+
+    This is the specification — the "golden model." -/
+noncomputable def seqStep (s : ArchState) (imem : InstrMem) : ArchState :=
+  sorry  -- Full MIPS I decode-execute-memory-writeback
+
+/-! ## 3. Pipeline state
+
+The pipeline consists of 7 communicating processes.  We model the
+composite state as the product of all process states plus the
+channel contents. -/
+
+/-- Fetch stage state. -/
+structure FetchState where
+  pc            : Word
+  imem          : InstrMem
+  inDelaySlot   : Bool
+  delayTarget   : Word
+
+/-- Decode stage state (values latched from Fetch). -/
+structure DecodeState where
+  pc     : Word
+  instr  : Word
+  rsVal  : Word
+  rtVal  : Word
+  immSx  : Word
+
+/-- Execute stage state (values latched from Decode). -/
+structure ExecuteState where
+  pc        : Word
+  instr     : Word
+  rsVal     : Word
+  rtVal     : Word
+  imm       : Word
+  hi        : Word
+  lo        : Word
+
+/-- MemStage state (values latched from Execute). -/
+structure MemStageState where
+  result    : Word
+  storeData : Word
+  dest      : Fin 32
+  regWrite  : Bool
+  memop     : Fin 9
+  taken     : Bool
+  target    : Word
+
+/-- Writeback state (values latched from MemStage). -/
+structure WritebackState where
+  result : Word
+  dest   : Fin 32
+  rw     : Bool
+  taken  : Bool
+  target : Word
+
+/-- Register file state. -/
+structure RegFileState where
+  reg : Fin 32 → Word
+
+/-- Data memory state. -/
+structure DataMemState where
+  mem : Word → Fin 256
+
+/-- The complete pipeline state. -/
+structure PipelineState where
+  fetch     : FetchState
+  «decode»  : DecodeState
+  execute   : ExecuteState
+  memstage  : MemStageState
+  writeback : WritebackState
+  regfile   : RegFileState
+  datamem   : DataMemState
+
+/-! ## 4. Flushing
+
+The Burch-Dill abstraction function: drain the pipeline by feeding
+NOP instructions until all in-flight instructions have retired.
+
+A NOP is the instruction 0x00000000 (SLL $0, $0, 0), which has
+no architectural effect.
+
+After 5 NOPs (one per pipeline stage), all real instructions have
+retired and the register file and memory reflect the completed
+computation. -/
+
+/-- NOP instruction: SLL $0, $0, 0 = 0x00000000. -/
+def nopInstr : Instruction := ⟨0, by omega⟩
+
+/-- Feed one NOP into the pipeline and advance one cycle.
+    This is the pipeline step function with a NOP at the fetch input. -/
+noncomputable def pipeStepNop (s : PipelineState) : PipelineState :=
+  sorry  -- One pipeline cycle with NOP fetched
+
+/-- Flush the pipeline: feed 5 NOPs to drain all in-flight instructions. -/
+noncomputable def flush (s : PipelineState) : PipelineState :=
+  pipeStepNop (pipeStepNop (pipeStepNop (pipeStepNop (pipeStepNop s))))
+
+/-! ## 5. Abstraction function
+
+α(pipeline_state) = extract_arch(flush(pipeline_state))
+
+The architectural state is extracted from the flushed pipeline's
+register file and fetch stage. -/
+
+/-- Extract the architectural state from a (presumably flushed) pipeline. -/
+def extractArch (s : PipelineState) : ArchState where
+  pc  := s.fetch.pc
+  reg := s.regfile.reg
+  mem := s.datamem.mem
+  hi  := s.execute.hi
+  lo  := s.execute.lo
+
+/-- The abstraction function: flush, then extract. -/
+noncomputable def alpha (s : PipelineState) : ArchState :=
+  extractArch (flush s)
+
+/-! ## 6. Pipeline step function
+
+One cycle of the pipeline with a real instruction at the fetch input. -/
+
+/-- One pipeline cycle: fetch an instruction from imem and advance. -/
+noncomputable def pipeStep (s : PipelineState) : PipelineState :=
+  sorry  -- Full pipeline cycle with real instruction
+
+/-! ## 7. Refinement theorem (Burch-Dill)
+
+The main theorem: after one pipeline step, flushing the result
+gives the same architectural state as executing one instruction
+on the sequential reference.
+
+    α(pipeStep(s)) = seqStep(α(s), imem)
+
+This is the commuting diagram:
+
+    PipelineState ---pipeStep--→ PipelineState
+         |                            |
+       α |                            | α
+         ↓                            ↓
+    ArchState ----seqStep----→ ArchState
+-/
+
+/-- Initial state correspondence: the initial pipeline state, when
+    flushed, equals the initial sequential state. -/
+theorem init_correspondence :
+    alpha { fetch     := { pc := ⟨0, by omega⟩, imem := fun _ => nopInstr,
+                           inDelaySlot := false, delayTarget := ⟨0, by omega⟩ }
+            «decode»  := { pc := nopInstr, instr := nopInstr,
+                           rsVal := nopInstr, rtVal := nopInstr, immSx := nopInstr }
+            execute   := { pc := nopInstr, instr := nopInstr,
+                           rsVal := nopInstr, rtVal := nopInstr, imm := nopInstr,
+                           hi := ⟨0, by omega⟩, lo := ⟨0, by omega⟩ }
+            memstage  := { result := nopInstr, storeData := nopInstr,
+                           dest := ⟨0, by omega⟩, regWrite := false,
+                           memop := ⟨0, by omega⟩, taken := false,
+                           target := nopInstr }
+            writeback := { result := nopInstr, dest := ⟨0, by omega⟩,
+                           rw := false, taken := false, target := nopInstr }
+            regfile   := { reg := fun _ => ⟨0, by omega⟩ }
+            datamem   := { mem := fun _ => ⟨0, by omega⟩ }
+          } = ArchState.init := by
+  sorry
+
+/-- Step simulation (Burch-Dill commuting diagram):
+    Flushing after a pipeline step equals one sequential step
+    on the flushed (pre-step) state.
+
+    This is the main refinement obligation.  It says: no matter
+    what instruction the pipeline fetches, the architectural
+    effect (after flushing) matches the sequential reference. -/
+theorem step_simulation (s : PipelineState) :
+    alpha (pipeStep s) = seqStep (alpha s) s.fetch.imem := by
+  sorry
+
+/-- Apply a function n times. -/
+def iterN {α : Type} (f : α → α) : Nat → α → α
+  | 0, x => x
+  | n+1, x => iterN f n (f x)
+
+/-- Inductive refinement: after n pipeline steps, the flushed state
+    equals n sequential steps from the initial state. -/
+theorem pipeline_refines_seq (n : Nat) (s₀ : PipelineState)
+    (h_init : alpha s₀ = ArchState.init) :
+    alpha (iterN pipeStep n s₀) =
+    iterN (fun a => seqStep a s₀.fetch.imem) n ArchState.init := by
+  sorry
+
+/-! ## 8. Galois insertion
+
+The abstraction forms a Galois insertion when restricted to
+reachable pipeline states.  The concretization function γ lifts
+a sequential state to a pipeline state where all pipeline registers
+are empty (flushed). -/
+
+/-- Concretization: lift an architectural state to a flushed pipeline. -/
+noncomputable def gamma (a : ArchState) (imem : InstrMem) : PipelineState where
+  fetch     := { pc := a.pc, imem := imem,
+                 inDelaySlot := false, delayTarget := ⟨0, by omega⟩ }
+  «decode»  := { pc := nopInstr, instr := nopInstr,
+                 rsVal := nopInstr, rtVal := nopInstr, immSx := nopInstr }
+  execute   := { pc := nopInstr, instr := nopInstr,
+                 rsVal := nopInstr, rtVal := nopInstr, imm := nopInstr,
+                 hi := a.hi, lo := a.lo }
+  memstage  := { result := nopInstr, storeData := nopInstr,
+                 dest := ⟨0, by omega⟩, regWrite := false,
+                 memop := ⟨0, by omega⟩, taken := false,
+                 target := nopInstr }
+  writeback := { result := nopInstr, dest := ⟨0, by omega⟩,
+                 rw := false, taken := false, target := nopInstr }
+  regfile   := { reg := a.reg }
+  datamem   := { mem := a.mem }
+
+/-- Insertion property: α(γ(a)) = a for all architectural states.
+    Flushing an already-flushed pipeline recovers the architectural state. -/
+theorem galois_insertion (a : ArchState) (imem : InstrMem) :
+    alpha (gamma a imem) = a := by
+  sorry
+
+end Cast3.Proofs.MipsPipelineRefinement
