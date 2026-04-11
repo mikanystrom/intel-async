@@ -1,0 +1,687 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape\color{gray},
+    morekeywords={module, endmodule, input, output, logic, always_ff,
+                  always_comb, begin, end, if, else, case, endcase,
+                  typedef, enum, posedge, negedge,
+                  interface, type, var, chp, reveal, process,
+                  bits, nat, int, subcells, channel, new,
+                  send, recv, sel, loop, seq, par, skip,
+                  ghost, assert, print, strap},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3: Synthesis-to-RTL Plan}
+\rhead{Design Study}
+\cfoot{\thepage}
+
+\newtheorem{definition}{Definition}
+
+\title{Synthesis-to-RTL Pipeline Plan\\[6pt]
+       \large CAST-3 / CHP-3}
+\author{Agent D}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+The CAST-3 front end (parser, elaborator, interpreter, Lean
+extraction) is solid.  The back end (CHP-3 to synthesizable
+SystemVerilog) exists in prototype form: \texttt{synth-rtl.scm}
+(1{,}262 lines) handles sequential processes with elastic
+handshake ports and has produced $\sim$140 verified SV modules.
+This document assesses the prototype's capabilities and gaps,
+decomposes the full synthesis pipeline into six phases, compares
+three dehandshaking strategies, specifies the refinement story
+between CHP source and emitted RTL, and provides a concrete
+implementation plan with three worked examples.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{State of Play}
+\label{sec:state}
+%======================================================================
+
+\subsection{What the synthesizer does today}
+
+The file \texttt{elaborate/src/synth-rtl.scm} (1{,}262 lines) reads
+an elaborated flat-design S-expression and emits IEEE 1800-2017
+SystemVerilog.  It targets \textbf{sequential processes} with an
+\texttt{*[ seq body ]} infinite-loop structure.
+
+\paragraph{Elastic protocol.}  Each CHP channel becomes a 3-signal
+bundle: \texttt{port\_valid}, \texttt{port\_data},
+\texttt{port\_ready}.  Input ports (CHP~\texttt{-}) assert
+\texttt{ready} and wait for \texttt{valid}; output ports
+(CHP~\texttt{+}) assert \texttt{valid} and wait for \texttt{ready}.
+The FSM transitions only when the current communication completes.
+
+\paragraph{FSM encoding.}  Each \texttt{send} or \texttt{recv} marks
+a state boundary.  Assignments between communications compile to
+combinational logic within a single state.  States are enumerated as
+\texttt{S0}, \texttt{S1}, \dots and encoded with
+\texttt{typedef enum logic}.
+
+\paragraph{Register convention.}  Each local variable produces an
+\texttt{\_r} (registered) / \texttt{\_n} (next-value) pair.  The
+\texttt{always\_ff} block latches \texttt{\_n} into \texttt{\_r} on
+the rising clock edge.
+
+\paragraph{Output format.}  Modules use \texttt{always\_comb} for
+next-state and output logic, \texttt{always\_ff @(posedge clk or
+negedge rst\_n)} for sequential logic, and \texttt{`default\_nettype
+none} for safety.
+
+\subsection{Supported CHP constructs}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{CHP construct} & \textbf{SV output} & \textbf{Status} \\
+\midrule
+\texttt{recv port var}   & Assert ready, latch data, advance & Yes \\
+\texttt{send port expr}  & Assert valid, set data, advance & Yes \\
+\texttt{assign lhs rhs}  & Combinational \texttt{\_n = expr} & Yes \\
+\texttt{seq \{...\}}     & Flattened into state sequence & Yes \\
+\texttt{sel [g->s ...]}  & \texttt{if/else if} in \texttt{always\_comb} & Yes \\
+\texttt{loop [body]}     & State wraps to \texttt{S0} & Yes \\
+\texttt{var-decl}        & Register pair \texttt{\_r/\_n} & Yes \\
+\texttt{skip}            & Dropped & Yes \\
+\texttt{ghost-*}         & Dropped (proof-only) & Yes \\
+\texttt{print}, \texttt{assert} & Dropped & Yes \\
+\midrule
+\texttt{par \{...\}}     & \textbf{Error} & No \\
+\texttt{call} (function) & Emitted as \texttt{/* ?? */} comment & No \\
+\texttt{probe \#ch}      & Not implemented & No \\
+Comm in guard arm         & Warning, silently skipped & No \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Existing output}
+
+The synthesizer has produced $\sim$140 SV modules across tests and
+designs.  Three designs have complete verification chains (Buffer,
+Counter, Pipeline) with Lean refinement proofs.  The SHA-256 design
+partially synthesizes (function calls rendered as comment
+placeholders).
+
+
+%======================================================================
+\section{Target}
+\label{sec:target}
+%======================================================================
+
+\subsection{Primary: synchronous edge-triggered SystemVerilog}
+
+The primary target is IEEE 1800-2017 synthesis-subset SystemVerilog
+with a single clock domain and active-low asynchronous reset.  This
+is the widest-supported RTL style: it runs on every FPGA vendor tool,
+every ASIC synthesis flow, and every simulation engine.
+
+The elastic valid/ready protocol is the standard microarchitectural
+idiom for latency-insensitive pipelines (Cortadella et al., 2006).
+It maps directly to AXI Stream and similar NoC protocols.
+
+\subsection{Future variant: multi-phase latched}
+
+Glasser and Dobberpuhl's two-phase clocked-latch design and the
+Cheng/Beerel three-phase work produce lower-power circuits by using
+transparent latches instead of edge-triggered flip-flops.  This
+requires a different clocking discipline (non-overlapping clocks)
+and a different synthesis strategy (data propagation through latch
+chains).  We defer this to Phase~E.
+
+\subsection{Future variant: QDI}
+
+Manohar's quasi-delay-insensitive circuits use completion detection
+instead of a global clock.  The CHP-3 rendezvous maps naturally to
+QDI handshakes, but the synthesis algorithm is substantially
+different (four-phase handshake, dual-rail encoding, WCHB
+templates).  We defer this to Phase~F.
+
+
+%======================================================================
+\section{The Synthesis Pipeline}
+\label{sec:pipeline}
+%======================================================================
+
+We decompose synthesis into six phases.  Each phase has a defined
+input shape, output shape, and algorithm.
+
+\subsection{Phase 1: Dehandshaking}
+
+\textbf{Input:} CHP process with \texttt{send}/\texttt{recv}
+statements.
+
+\textbf{Output:} Control/datapath split: a finite-state controller
+that sequences data movements, plus a datapath that performs
+arithmetic.
+
+\textbf{Algorithm:} Each \texttt{send} or \texttt{recv} in the CHP
+body becomes a state transition.  Contiguous assignments between
+communications are grouped into one state's combinational logic.
+The controller is an FSM whose transitions are triggered by
+handshake completion.
+
+This is the core of \texttt{synth-rtl.scm} today.  It implements
+the \emph{eager direct mapping}: every communication is a separate
+state.
+
+\subsection{Phase 2: Pipeline scheduling}
+
+\textbf{Input:} CHP body with data dependencies.
+
+\textbf{Output:} Assignment of each statement to a pipeline stage
+(clock cycle).
+
+\textbf{Algorithm:} For straight-line CHP, scheduling is trivial:
+one state per communication, all intervening assignments in the same
+cycle.  For loops with multiple iterations in flight
+(\texttt{*[L?x; R!f(x)])} pipelined to accept a new \texttt{x}
+every cycle), the scheduler must identify the initiation interval
+and insert pipeline registers.
+
+Today's synthesizer does not pipeline within a process; it handles
+only the sequential case.  Slack-elastic pipelining (buffer
+insertion between subcells) is already supported at the structural
+level.
+
+\subsection{Phase 3: Resource allocation}
+
+\textbf{Input:} Scheduled datapath.
+
+\textbf{Output:} Allocated datapath with shared functional units.
+
+\textbf{Algorithm:} If two operations in different clock cycles use
+the same operator type (e.g., two 32-bit adders), they can share a
+single hardware adder with a multiplexer.  The allocation problem is
+a graph-coloring problem on the compatibility graph of operations.
+
+Today's synthesizer duplicates all resources (no sharing).  This is
+acceptable for small processes but wasteful for large ones.
+
+\subsection{Phase 4: Datapath emission}
+
+\textbf{Input:} Allocated datapath.
+
+\textbf{Output:} SystemVerilog \texttt{always\_comb} block with
+combinational logic.
+
+\textbf{Algorithm:} Each expression in the CHP body is translated to
+a SystemVerilog expression.  Record field access becomes bit-slicing.
+Array access becomes indexing.  The current emitter handles 28
+operator types.
+
+\subsection{Phase 5: Control emission}
+
+\textbf{Input:} FSM state graph from dehandshaking.
+
+\textbf{Output:} SystemVerilog \texttt{always\_ff} and
+\texttt{always\_comb} blocks implementing the state machine.
+
+\textbf{Algorithm:} The state graph is emitted as a \texttt{case}
+statement.  Handshake signals (valid, ready) are generated per state.
+Reset initializes to state \texttt{S0} with all registers zeroed.
+
+\subsection{Phase 6: Composition emission}
+
+\textbf{Input:} Subcells block with channel declarations and
+process instances.
+
+\textbf{Output:} Structural SystemVerilog: \texttt{wire}
+declarations for internal channels, module instantiations with port
+connections.
+
+\textbf{Algorithm:} Each channel becomes three wires (valid, data,
+ready).  Each subcell instance becomes a module instantiation.  The
+current emitter handles this for the buffer-pipeline and SHA-256
+top-level modules.
+
+
+%======================================================================
+\section{Dehandshaking Strategies}
+\label{sec:dehandshake}
+%======================================================================
+
+\subsection{Strategy 1: Eager direct mapping (current)}
+
+Every \texttt{send}/\texttt{recv} is a separate FSM state.  The FSM
+waits for the handshake to complete before advancing.
+
+\textbf{Pros:}  Simple, mechanical, correct by construction.  Each
+state corresponds to one CHP statement, making refinement proofs
+straightforward.
+
+\textbf{Cons:}  One cycle per communication.  A process with
+\texttt{L?x; y:=f(x); R!y} takes two cycles (one for receive, one
+for send) even though the datapath computation could be done in the
+receive cycle.
+
+\textbf{Verification:}  Direct forward simulation.  One-to-one
+correspondence between CHP program points and FSM states.
+
+\subsection{Strategy 2: Slack-elastic batching}
+
+Contiguous communications on independent channels are batched into a
+single cycle.  A \texttt{seq} block that starts with receives and
+ends with sends can be collapsed into one state where all inputs are
+latched and all outputs are produced simultaneously.
+
+\textbf{Pros:}  Fewer cycles per loop iteration.  Closer to
+hand-written RTL performance.
+
+\textbf{Cons:}  More complex scheduling.  The refinement proof must
+relate $n$ CHP states to $m < n$ RTL states (stuttering simulation).
+
+\textbf{Verification:}  Stuttering simulation.  The CHP source takes
+$k$ steps for each RTL step; the proof must show that the $k$ CHP
+steps produce the same observable trace as the single RTL step.
+
+\subsection{Strategy 3: QDI dehandshaking}
+
+Each channel becomes a completion-detected handshake: dual-rail
+encoding, four-phase protocol, WCHB reshuffling cells.  No global
+clock.
+
+\textbf{Pros:}  True asynchronous operation.  Average-case
+performance.  Low power.
+
+\textbf{Cons:}  Area overhead (dual-rail doubles data wires).
+Specialized tool flow.  Different verification model.
+
+\textbf{Verification:}  Trace refinement with timing abstraction.
+The Manohar group has published proofs for WCHB cells.
+
+\paragraph{Recommendation.}  Keep Strategy~1 (eager) as the default.
+Add Strategy~2 (batching) as an optimization pass in Phase~B.  Defer
+Strategy~3 (QDI) to Phase~F.
+
+
+%======================================================================
+\section{Refinement Story}
+\label{sec:refinement}
+%======================================================================
+
+\subsection{The obligation}
+
+The synthesized RTL must \emph{refine} the source CHP-3: every trace
+of the RTL module, observed at its ports, must be a valid trace of the
+CHP process.  This is the standard trace-refinement condition.
+
+\subsection{Current approach}
+
+The synthesizer emits SystemVerilog.  A separate tool
+(\texttt{svfe --scm}) parses the SV back into an S-expression.  The
+Lean extractor (\texttt{extract-sv-lean.scm}) translates the
+S-expression into a Lean FSM model.  The proof framework
+(\texttt{Refinement.lean}) checks that the FSM model refines the CHP
+model via forward simulation.
+
+This approach puts the synthesizer \emph{outside} the trusted
+computing base: it can have bugs, and Lean catches them.
+
+\subsection{What the synthesizer should emit}
+
+Alongside the SV file, the synthesizer should emit:
+\begin{enumerate}[nosep]
+\item The CHP-to-RTL state mapping (which CHP program point
+  corresponds to which FSM state).
+\item The register-to-variable mapping (which SV register holds which
+  CHP variable).
+\item The simulation relation (the conjunction of the above two
+  mappings).
+\end{enumerate}
+
+This metadata enables the Lean proof to be \emph{generated}, not
+hand-written.  The existing \texttt{BufferRefinement.lean} (0~sorry)
+demonstrates that the proof is mechanical once the simulation relation
+is known.
+
+\subsection{Translation validation}
+
+The preferred architecture is \emph{translation validation} (Pnueli,
+Siegel, Singerman 1998): the synthesizer produces both SV and a Lean
+proof script; Lean checks the proof.  The synthesizer is not trusted;
+only Lean and the SV parser are in the TCB.
+
+
+%======================================================================
+\section{Worked Example: 4-Bit Counter}
+\label{sec:counter}
+%======================================================================
+
+\paragraph{Source CHP-3.}
+\begin{lstlisting}
+interface Counter;
+  type T <: process (Count : +bits[4]);
+end Counter.
+
+module Counter;
+  reveal T = process
+    chp {
+      var n : bits[4];
+      n := 0;
+      *[ Count!n; n := n + 1 ]
+    }
+  end;
+begin end Counter.
+\end{lstlisting}
+
+\paragraph{Dehandshaked FSM.}
+Two states: \texttt{S0} (send \texttt{n}), \texttt{S1} (increment,
+wrap to \texttt{S0}).  In practice, the increment can be folded into
+\texttt{S0} since it has no data dependency on the send completion.
+With eager mapping: \texttt{S0} asserts \texttt{Count\_valid},
+sets \texttt{Count\_data = n\_r}; on handshake, increments
+\texttt{n\_n = n\_r + 1}, wraps to \texttt{S0}.
+
+\paragraph{Emitted SystemVerilog.}
+\begin{lstlisting}
+module Counter (
+  input  logic       clk,
+  input  logic       rst_n,
+  output logic       Count_valid,
+  output logic [3:0] Count_data,
+  input  logic       Count_ready
+);
+  logic [3:0] n_r, n_n;
+  typedef enum logic { S0 } state_t;
+  state_t state_r;
+
+  always_comb begin
+    n_n = n_r;
+    Count_valid = 1'b1;
+    Count_data = n_r;
+    if (Count_ready)
+      n_n = n_r + 4'd1;
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      n_r <= 4'd0;
+      state_r <= S0;
+    end else if (Count_ready) begin
+      n_r <= n_n;
+    end
+  end
+endmodule
+\end{lstlisting}
+
+\paragraph{Lean refinement file.}
+The extractor emits a \texttt{Counter\_RTL.lean} with an FSM
+definition matching the SV.  The proof obligation: the FSM's
+output sequence matches the CHP counter's output sequence.
+With \texttt{BoundedGaloisInsertion (Fin 16) Nat}, the proof
+is a single induction on step count.
+
+
+%======================================================================
+\section{Worked Example: 2-Stage Buffer Pipeline}
+\label{sec:pipeline-example}
+%======================================================================
+
+\paragraph{Source CHP-3.}
+\begin{lstlisting}
+interface Pipeline;
+  type T <: process (L : -bits[8]; R : +bits[8]);
+end Pipeline.
+
+module Pipeline;
+  reveal T = process
+    subcells {
+      var mid : channel(bits[8]);
+      var s0 : new Buffer.T(L, mid);
+      var s1 : new Buffer.T(mid, R);
+    }
+  end;
+begin end Pipeline.
+\end{lstlisting}
+
+\paragraph{Structural SV output.}
+\begin{lstlisting}
+module Pipeline (
+  input  logic       clk, rst_n,
+  input  logic       L_valid,
+  input  logic [7:0] L_data,
+  output logic       L_ready,
+  output logic       R_valid,
+  output logic [7:0] R_data,
+  input  logic       R_ready
+);
+  logic       mid_valid, mid_ready;
+  logic [7:0] mid_data;
+
+  Buffer s0 (.clk(clk), .rst_n(rst_n),
+    .L_valid(L_valid), .L_data(L_data), .L_ready(L_ready),
+    .R_valid(mid_valid), .R_data(mid_data), .R_ready(mid_ready));
+
+  Buffer s1 (.clk(clk), .rst_n(rst_n),
+    .L_valid(mid_valid), .L_data(mid_data), .L_ready(mid_ready),
+    .R_valid(R_valid), .R_data(R_data), .R_ready(R_ready));
+endmodule
+\end{lstlisting}
+
+\paragraph{Refinement.}
+The compositional theorem (\texttt{Compositional.lean}) proves that
+if each Buffer RTL refines its CHP spec, the composed pipeline RTL
+refines the composed pipeline CHP.  \texttt{PipelineDecomposition.lean}
+instantiates this for the two-stage case (0~sorry).
+
+
+%======================================================================
+\section{Sketch: MiniMIPS Synthesis}
+\label{sec:mips-sketch}
+%======================================================================
+
+The MiniMIPS design has seven communicating processes: five pipeline
+stages (Fetch, Decode, Execute, MemStage, Writeback) plus two
+servers (RegFile, DataMem).  A full synthesis would produce seven SV
+modules wired by elastic handshakes.
+
+\begin{itemize}[nosep]
+\item \textbf{Pipeline stages}: each is a sequential process with
+  multiple \texttt{recv}/\texttt{send} statements.  The synthesizer
+  produces one FSM per stage.
+\item \textbf{RegFile}: a two-read, one-write register file.  The
+  CHP body is a loop with three receives (two read requests, one
+  write request) and two sends (read responses).  Synthesis produces
+  a multi-port RAM with arbitration FSM.
+\item \textbf{DataMem}: a byte-addressed memory with load/store
+  operations.  Synthesis produces a BRAM wrapper.
+\item \textbf{Top-level wiring}: structural composition of seven
+  instances with $\sim$30 internal channels.
+\end{itemize}
+
+The refinement obligation is the Burch-Dill commuting diagram
+(Section~5 of \texttt{chp-transformation-proofs.tex}): flushing the
+pipeline produces the same architectural state as the sequential
+reference model.  \texttt{MipsPipelineRefinement.lean} scaffolds
+this proof with 8~sorry obligations.
+
+
+%======================================================================
+\section{What Is Missing Today}
+\label{sec:missing}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Capability} & \textbf{Priority} & \textbf{Effort} & \textbf{Phase} \\
+\midrule
+Function calls in expressions & P0 & 2 days & A \\
+Communication in selection guards & P0 & 3 days & A \\
+\texttt{det-sel} (deterministic selection) & P0 & 1 day & A \\
+\texttt{simple-if} (\texttt{\#[ G -> S ]}) & P0 & 0.5 day & A \\
+\texttt{abort} statement & P1 & 0.5 day & A \\
+\texttt{elab-loop} / \texttt{elab-par-loop} & P1 & 1 day & A \\
+\texttt{chp-block} (begin\ldots end) & P1 & 0.5 day & A \\
+Probe (\texttt{\#ch}) in guards & P1 & 2 days & A \\
+\texttt{par} (parallel composition) & P1 & 1 week & B \\
+Pipeline scheduling (II=1) & P2 & 2 weeks & B \\
+Resource sharing & P2 & 2 weeks & C \\
+Lean refinement emission & P2 & 1 week & D \\
+Strap-port synthesis (wire, no handshake) & P1 & 1 day & A \\
+Multi-file elaboration & P0 (blocker) & 1 week & A \\
+SVA property emission for assertions & P2 & 2 days & A \\
+Multi-phase latched RTL target & P3 & 1 month & E \\
+QDI RTL target & P3 & 2 months & F \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{Implementation Phases}
+\label{sec:phases}
+%======================================================================
+
+\paragraph{Phase A: Catch up with the language.}
+Add support for every CHP-3 construct the manual claims is
+synthesizable.  Deliverables: function calls, \texttt{det-sel},
+\texttt{simple-if}, \texttt{abort}, \texttt{elab-loop},
+\texttt{chp-block}, communication in guards, probes.
+\textbf{Dependencies:} multi-file elaboration (biggest blocker).
+\textbf{Effort:} 2--3 weeks.
+\textbf{Agent:} B (elaborator/synthesis).
+
+\paragraph{Phase B: Parallel composition and pipelining.}
+Add \texttt{par} synthesis: concurrent CHP statements become
+interleaved FSM states or parallel datapath lanes.  Add pipeline
+scheduling for loops with initiation interval~1.
+\textbf{Dependencies:} Phase~A complete.
+\textbf{Effort:} 3--4 weeks.
+\textbf{Agent:} B.
+
+\paragraph{Phase C: Resource sharing.}
+Add functional-unit sharing across states.  Graph coloring on the
+compatibility graph.
+\textbf{Dependencies:} Phase~B scheduling provides lifetime
+information.
+\textbf{Effort:} 2--3 weeks.
+\textbf{Agent:} B.
+
+\paragraph{Phase D: Lean refinement emission.}
+Emit a Lean file alongside each SV file.  The Lean file contains
+the simulation relation (state mapping + register mapping) and a
+\texttt{sorry}-marked refinement theorem.
+\textbf{Dependencies:} Phase~A (the simulation relation depends on
+the FSM structure).
+\textbf{Effort:} 1--2 weeks.
+\textbf{Agent:} D (formal).
+
+\paragraph{Phase E: Multi-phase latched RTL.}
+Add a second synthesis backend targeting transparent-latch
+pipelines with non-overlapping two-phase clocks.
+\textbf{Dependencies:} Phase~B scheduling.
+\textbf{Effort:} 4--6 weeks.
+\textbf{Agent:} B.
+
+\paragraph{Phase F: QDI.}
+Add a third backend targeting quasi-delay-insensitive circuits
+with WCHB reshuffling templates.
+\textbf{Dependencies:} Phase~A at minimum.
+\textbf{Effort:} 8--12 weeks.
+\textbf{Agent:} B + external collaborator.
+
+
+%======================================================================
+\section{Open Questions}
+\label{sec:open}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Ghost code.}  The synthesizer drops ghost variables
+  and ghost assignments.  The Lean extractor still sees them.  No
+  change needed.
+
+\item \textbf{Multi-level abstractions.}  The synthesizer operates
+  on the bottom level.  The elaborator should resolve which level
+  to synthesize; the \texttt{abstraction} declaration specifies the
+  concrete type.
+
+\item \textbf{Strap ports.}  Strap ports (Section~8 of
+  \texttt{pseudo-static-ports-design.tex}) synthesize as plain wires
+  with no handshake.  The synthesizer emits a \texttt{logic} input
+  instead of a valid/data/ready bundle.
+
+\item \textbf{Assertions.}  Options: (a) drop them (current), (b)
+  emit as SystemVerilog Assertions (\texttt{assert property}), (c)
+  emit as simulation-only \texttt{\$display}/\texttt{\$fatal}.
+  Recommend (b) for Phase~A.
+
+\item \textbf{Testing strategy.}  Three approaches, all valuable:
+  (a) simulate the SV against the CHP interpreter's output traces;
+  (b) use the Lean refinement proof to check correctness formally;
+  (c) run commercial formal tools (JasperGold, Questa Formal) on
+  the emitted SVA properties.
+\end{enumerate}
+
+
+%======================================================================
+\section{Recommendation}
+\label{sec:recommendation}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{First action (Phase A):}  Add function-call support to
+  \texttt{synth-rtl.scm}.  This unblocks SHA-256 synthesis (currently
+  emits \texttt{/* ?? */} placeholders) and every design that uses
+  \texttt{sign\_ext16} or similar helpers.  Single-PR task, Agent~B,
+  2~days.
+
+\item \textbf{Second action (Phase A):}  Add \texttt{det-sel} and
+  \texttt{simple-if} synthesis.  These are straightforward extensions
+  of the existing \texttt{sel} handler.  Agent~B, 1.5~days.
+
+\item \textbf{Third action (Phase A):}  Add communication-in-guard
+  synthesis.  This is the most complex Phase~A item: a guard that
+  contains a \texttt{recv} must test \texttt{port\_valid} in the
+  guard condition and latch data in the body.  Agent~B, 3~days.
+
+\item \textbf{Fourth action (Phase D):}  Emit Lean refinement
+  metadata alongside the SV.  This closes the verification loop for
+  every synthesized module, not just the three hand-proved ones.
+  Agent~D, 1~week.
+\end{enumerate}
+
+The multi-file elaboration blocker should be addressed in parallel
+by Agent~A; it is a prerequisite for synthesizing any multi-module
+design (SHA-256, MiniMIPS, UART).
+
+
+\end{document}
