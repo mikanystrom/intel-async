@@ -635,6 +635,25 @@
      (string-append "(Decl.revealPartial " (lean-string (cadr sexp))
                     " " (emit-type-expr-parens (caddr sexp)) ")"))
 
+    ;; Abstraction declarations
+    ((and (pair? sexp) (memq (car sexp) '(abstraction abstraction-forward)))
+     (let* ((concrete (cadr sexp))
+            (abstract (caddr sexp))
+            (concrete-s (if (string? concrete) concrete
+                            (string-append (cadr concrete) "." (caddr concrete))))
+            (abstract-s (if (string? abstract) abstract
+                            (string-append (cadr abstract) "." (caddr abstract))))
+            (rest (cdddr sexp))
+            (alpha-node (if (pair? rest) (car rest) #f))
+            (gamma-node (if (and (pair? rest) (pair? (cdr rest))) (cadr rest) #f))
+            (alpha-name (if (and alpha-node (pair? alpha-node)) (cadr alpha-node) "alpha"))
+            (gamma-name (if (and gamma-node (pair? gamma-node)) (cadr gamma-node) "gamma")))
+       (string-append "(Decl.abstraction "
+                      (lean-string concrete-s) " "
+                      (lean-string abstract-s) " "
+                      (lean-string alpha-name) " "
+                      (lean-string gamma-name) ")")))
+
     (else
      (error "emit-decl: unknown declaration form" sexp))))
 
