@@ -1,0 +1,540 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape\color{gray},
+    morekeywords={interface, module, type, const, var, end, begin,
+                  chp, reveal, import, from, as, process, bits, nat,
+                  subcells, channel, new, generic, define, set!,
+                  let, if, cond, lambda, display},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3: Multi-File Elaboration Plan}
+\rhead{Agent D}
+\cfoot{\thepage}
+
+\title{Multi-File Elaboration Plan\\[6pt]
+       \large CAST-3 / CHP-3}
+\author{Agent D}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+Multi-file elaboration is the biggest blocker for synthesizing any
+multi-module CAST-3 design (SHA-256, MiniMIPS, UART).  This
+document traces what the elaborator does with imports today,
+identifies the specific gaps, proposes an architecture that builds
+on the existing demand-loading foundation, and provides a phased
+implementation plan.  The key finding: the elaborator \emph{already}
+has file discovery, PascalCase-to-snake\_case filename conversion,
+search-path resolution, import caching, and cycle detection.
+The missing piece is a driver that orchestrates these capabilities
+across a multi-file design.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{Current State}
+\label{sec:current}
+%======================================================================
+
+\subsection{What \texttt{elaborate-file} does today}
+
+The function \texttt{elaborate-file} in \texttt{elaborate.scm}
+(line~2569) is the main entry point.  Given a single parsed
+S-expression, it:
+
+\begin{enumerate}[nosep]
+\item Resets the two caches: \texttt{*elab-parsed-files*} and
+  \texttt{*elab-loading-files*} (lines 2575--2576).
+\item Sets the search path to the input file's directory plus the
+  current directory.
+\item Calls the core elaboration function on the parsed
+  S-expression.
+\end{enumerate}
+
+\subsection{Demand-loading of imports}
+
+When the elaborator encounters \texttt{import Foo} and \texttt{Foo}
+is not in the current environment, it calls
+\texttt{resolve-import-name!} (lines 55--159), which:
+
+\begin{enumerate}[nosep]
+\item Converts PascalCase to snake\_case:
+  \texttt{SHA256Types} $\to$ \texttt{sha256\_types.cast3}
+  (lines 54--91).
+\item Searches for the file in \texttt{*elab-search-path*}
+  (lines 94--99).
+\item Invokes \texttt{cast3fe} to parse the file (lines 112--121).
+\item Registers all top-level declarations (interfaces, modules,
+  generic interfaces) into the global environment (lines 162--185).
+\end{enumerate}
+
+\subsection{Caching}
+
+Two alist-based caches prevent redundant work:
+
+\begin{itemize}[nosep]
+\item \texttt{*elab-parsed-files*}: maps interface names to their
+  parsed S-expressions.  Once a file is loaded, re-imports reuse
+  the cached sexp (lines 130--132).
+\item \texttt{*elab-loading-files*}: stack of names currently being
+  loaded.  Used for cycle detection: if \texttt{Foo} is already on
+  the stack, the elaborator reports ``import cycle detected''
+  (line~136).
+\end{itemize}
+
+Both caches are \textbf{reset on every call to
+\texttt{elaborate-file}}, so they do not persist across separate
+elaboration runs.
+
+\subsection{What works}
+
+Within a single elaboration run, imports \emph{do} work for simple
+cases.  The test files \texttt{import\_as.cast3},
+\texttt{from\_import.cast3}, and \texttt{counter\_abs.cast3} all
+exercise imports and pass.  The demand-loading follows transitive
+imports: if \texttt{A} imports \texttt{B} which imports \texttt{C},
+all three are loaded.
+
+
+%======================================================================
+\section{What Is Missing}
+\label{sec:missing}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{@{}lp{7cm}l@{}}
+\toprule
+\textbf{Gap} & \textbf{Description} & \textbf{Severity} \\
+\midrule
+Driver orchestration &
+  No entry point for ``elaborate this design directory.''
+  The user must manually run \texttt{elaborate-file} on a
+  single file and hope that demand-loading finds everything. &
+  P0 (blocker) \\
+
+Search-path propagation &
+  When file~A imports file~B from a subdirectory, B's imports
+  search only in B's directory and~``.''.  If B imports C from
+  a sibling directory, the search fails. &
+  P0 \\
+
+Hash-table caches &
+  The caches are alists.  For a design with 10+ files, alist
+  lookup is O($n$); a hash table would be O(1).  The mscheme
+  runtime provides \texttt{TextTextTbl} and similar hash-table
+  libraries. &
+  P1 (performance) \\
+
+Flat-design merge &
+  After elaborating each file, their flat-design outputs must
+  be merged into a single graph that the synthesizer and Lean
+  extractor can consume.  Today there is no merge function. &
+  P0 \\
+
+Module body resolution &
+  The demand-loader registers interfaces but not module bodies.
+  When the top-level design instantiates
+  \texttt{new Fetch.T(...)}, the elaborator needs Fetch's
+  \emph{module} (its reveal body), not just its interface. &
+  P0 \\
+
+Temp-file cleanup &
+  Parser output is written to \texttt{/tmp/elab\_import\_*.sexp}
+  with no cleanup (line~115). &
+  P2 \\
+
+Error collection &
+  Import errors are printed to stdout rather than collected in
+  \texttt{*elab-errors*}. &
+  P1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The P0 gaps---driver orchestration, search-path propagation, module
+body resolution, and flat-design merge---are the four items that
+block multi-file elaboration.
+
+
+%======================================================================
+\section{Design Intent}
+\label{sec:intent}
+%======================================================================
+
+\subsection{Modula-3 import model}
+
+CAST-3 follows the Modula-3 import model:
+\begin{itemize}[nosep]
+\item \texttt{import Foo;} --- makes \texttt{Foo} an available
+  qualifier; the designer writes \texttt{Foo.T}, \texttt{Foo.K}.
+\item \texttt{import Foo as F;} --- same, but under alias~\texttt{F}.
+\item \texttt{from Foo import T;} --- binds \texttt{T} directly
+  (unqualified).
+\item \texttt{from Foo import T as U;} --- binds as~\texttt{U}.
+\end{itemize}
+
+In M3, an interface is the unit of import.  A module ``exports'' an
+interface.  Multiple modules may export the same interface (generic
+instantiations, extended modules).  CAST-3 follows this model:
+each \texttt{.cast3} file contains one or more interfaces and modules;
+a module's \texttt{exports} clause names the interfaces it
+implements.
+
+\subsection{Scope rules}
+
+From the manual (Chapter~16, lines 724--759):
+\begin{itemize}[nosep]
+\item Circular imports are rejected.
+\item An imported interface's declarations are visible either
+  qualified (\texttt{Foo.T}) or unqualified (\texttt{from Foo
+  import T}).
+\item Generic interfaces produce concrete interfaces upon
+  instantiation (\texttt{interface Foo8 = Foo(8) end Foo8.}).
+\end{itemize}
+
+
+%======================================================================
+\section{Reference: FCSP Multi-File Handling}
+\label{sec:cspc}
+%======================================================================
+
+The original FCSP compiler (\texttt{cspc}) uses \texttt{.sys} files
+to describe multi-file designs.  A \texttt{.sys} file lists the
+\texttt{.csp} source files in dependency order:
+
+\begin{lstlisting}
+(* minimips.sys *)
+include "mips_types.csp"
+include "fetch.csp"
+include "decode.csp"
+include "execute.csp"
+include "memstage.csp"
+include "writeback.csp"
+include "regfile.csp"
+include "datamem.csp"
+include "minimips.csp"
+\end{lstlisting}
+
+The \texttt{cspc} driver parses each file in order, accumulating
+a global symbol table.  Each subsequent file can reference symbols
+from earlier files.  There is no demand-loading; the dependency
+order is the designer's responsibility.
+
+\paragraph{What we can steal.}
+The \texttt{.sys} file idea is useful as a fallback: if automatic
+file discovery fails, the designer can specify the file list
+explicitly.  We call this a \emph{manifest file}.
+
+\paragraph{What is different.}
+CAST-3 has generics (FCSP does not), M3-style import scoping (FCSP
+has flat namespaces), and the demand-loading machinery already in
+the elaborator.  We should not regress to a flat file list; instead,
+we should build on the existing demand-loading.
+
+
+%======================================================================
+\section{Proposed Architecture}
+\label{sec:arch}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{File discovery}
+%----------------------------------------------------------------------
+
+The existing PascalCase-to-snake\_case conversion (lines 54--91) is
+the file-discovery mechanism.  We extend it:
+
+\begin{enumerate}[nosep]
+\item \textbf{Search path.}  Extend \texttt{*elab-search-path*}
+  to include: (a) the directory of the importing file, (b) the
+  project root, (c) user-specified directories.
+\item \textbf{Recursive search.}  If the file is not found in any
+  search-path directory, try subdirectories one level deep (e.g.,
+  \texttt{pipeline/minimips\_fetch.cast3} for import \texttt{Fetch}).
+  This handles the common pattern of design directories.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{Caching with hash tables}
+%----------------------------------------------------------------------
+
+Replace the two alist caches with mscheme hash tables:
+
+\begin{lstlisting}
+(define *intf-cache*  (new TextRefTbl))  ;; name -> interface-record
+(define *module-cache* (new TextRefTbl)) ;; name -> module-sexp
+(define *loading-set* (new TextTextTbl)) ;; name -> "loading" (cycle det.)
+\end{lstlisting}
+
+The hash tables provide O(1) lookup and survive across file
+boundaries within a single design elaboration.  They are allocated
+once per design build and freed at the end.
+
+%----------------------------------------------------------------------
+\subsection{Dependency resolution}
+%----------------------------------------------------------------------
+
+The existing demand-loading already performs an implicit topological
+sort: when file~A imports~B, B is loaded before A continues.  Cycle
+detection is handled by \texttt{*elab-loading-files*} (now
+\texttt{*loading-set*}).
+
+No explicit topological sort is needed; the demand-driven approach
+handles it naturally.
+
+%----------------------------------------------------------------------
+\subsection{Module body resolution}
+%----------------------------------------------------------------------
+
+Today, \texttt{resolve-import-name!} registers interfaces but
+skips module bodies.  To fix this:
+
+\begin{enumerate}[nosep]
+\item When parsing a file, collect both interfaces and modules.
+\item For each module, register its body in \texttt{*module-cache*}
+  keyed by the module name.
+\item When the elaborator expands a subcell
+  \texttt{new Foo.T(...)}, look up \texttt{Foo}'s module body
+  in \texttt{*module-cache*} to find the \texttt{reveal T} block.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{Flat-design merge}
+%----------------------------------------------------------------------
+
+Each file's elaboration produces a \texttt{(flat-design ...)} with
+one or more processes.  The merge function concatenates these:
+
+\begin{lstlisting}
+(define (merge-flat-designs designs)
+  (cons 'flat-design
+    (apply append (map cdr designs))))
+\end{lstlisting}
+
+The result is a single flat-design containing all processes from
+all files.  The synthesizer and Lean extractor consume this
+merged design.
+
+%----------------------------------------------------------------------
+\subsection{Driver entry point}
+%----------------------------------------------------------------------
+
+A new function \texttt{elaborate-design} takes a root file and
+produces a merged flat-design:
+
+\begin{lstlisting}
+(define (elaborate-design root-path)
+  ;; Reset caches
+  (set! *intf-cache* (new TextRefTbl))
+  (set! *module-cache* (new TextRefTbl))
+  (set! *loading-set* (new TextTextTbl))
+  ;; Set search path
+  (elab-set-search-path!
+    (list (dirname root-path) "."))
+  ;; Parse and elaborate root file
+  ;; (demand-loading handles imports transitively)
+  (let ((sexp (parse-file root-path)))
+    (elaborate sexp)))
+\end{lstlisting}
+
+The demand-loading inside \texttt{elaborate} handles all transitive
+imports.  No manifest file is needed for the common case.
+
+
+%======================================================================
+\section{Worked Example: MiniMIPS Pipeline}
+\label{sec:mips}
+%======================================================================
+
+The designer runs:
+\begin{lstlisting}[language={}]
+cast3c designs/minimips/pipeline/minimips_pipeline_top.cast3
+       --elaborate --search-path designs/minimips/pipeline
+\end{lstlisting}
+
+\paragraph{Step 1.}  The driver parses
+\texttt{minimips\_pipeline\_top.cast3}.  The file contains:
+
+\begin{lstlisting}
+interface MiniMIPS;
+  import Fetch;
+  import Decode;
+  import Execute;
+  import MemStage;
+  import Writeback;
+  import RegFile;
+  import DataMem;
+  type T <: process ();
+end MiniMIPS.
+\end{lstlisting}
+
+\paragraph{Step 2.}  The elaborator processes the imports:
+\begin{itemize}[nosep]
+\item \texttt{import Fetch} $\to$ demand-load
+  \texttt{minimips\_fetch.cast3} from the search path.
+\item Parse \texttt{minimips\_fetch.cast3}.  It contains
+  \texttt{interface Fetch; type T <: process(...); end Fetch.}
+  and \texttt{module Fetch; reveal T = process chp \{...\} end;}.
+\item Register \texttt{Fetch} in \texttt{*intf-cache*} and
+  \texttt{*module-cache*}.
+\item Repeat for Decode, Execute, MemStage, Writeback, RegFile,
+  DataMem.
+\end{itemize}
+
+If \texttt{Execute} imports \texttt{MipsTypes}, the demand-loader
+follows that import transitively.
+
+\paragraph{Step 3.}  The elaborator processes the module body:
+\begin{lstlisting}
+module MiniMIPS;
+  reveal T = process
+    subcells {
+      var fd_pc : channel(bits[32]);
+      ...
+      var fetch : new Fetch.T(fd_pc, fd_instr, ...);
+      var dec   : new Decode.T(fd_pc, fd_instr, ...);
+      ...
+    }
+  end;
+begin end MiniMIPS.
+\end{lstlisting}
+
+For each \texttt{new Fetch.T(...)}, the elaborator looks up
+\texttt{Fetch}'s module body in \texttt{*module-cache*}, extracts
+the \texttt{reveal T} block, and expands the subcell.
+
+\paragraph{Step 4.}  The result is a single flat-design containing:
+\begin{itemize}[nosep]
+\item The top-level \texttt{MiniMIPS} process (structural: subcells
+  wiring only).
+\item Seven leaf processes: \texttt{Fetch}, \texttt{Decode},
+  \texttt{Execute}, \texttt{MemStage}, \texttt{Writeback},
+  \texttt{RegFile}, \texttt{DataMem} --- each with its CHP body.
+\item Internal channels: \texttt{fd\_pc}, \texttt{fd\_instr},
+  \texttt{de\_pc}, etc.
+\end{itemize}
+
+The flat-design is ready for synthesis (seven SV modules + one
+structural top) or Lean extraction (seven CHP specs + wiring).
+
+
+%======================================================================
+\section{Implementation Plan}
+\label{sec:plan}
+%======================================================================
+
+\paragraph{Phase 1: Module body registration (3 days).}
+Extend \texttt{resolve-import-name!} to register both interfaces
+and modules.  Add \texttt{*module-cache*} hash table.  Test with
+a 2-file design (e.g., \texttt{counter\_abs.cast3} importing
+\texttt{counter\_bits.cast3}).
+
+\textbf{Deliverables:} modified \texttt{elaborate.scm}, 2-file
+elaboration test.
+
+\paragraph{Phase 2: Search-path propagation (2 days).}
+Extend the search path to include the root file's directory and
+user-specified directories.  Add \texttt{--search-path} flag to
+\texttt{cast3c}.
+
+\textbf{Deliverables:} modified \texttt{cast3c}, test with
+SHA-256 (3 files across same directory).
+
+\paragraph{Phase 3: Flat-design merge (2 days).}
+Implement \texttt{merge-flat-designs}.  Test with
+the buffer-pipeline design (2 subcell files + 1 top).
+
+\textbf{Deliverables:} merge function, 3-file elaboration test.
+
+\paragraph{Phase 4: Full MiniMIPS elaboration (3 days).}
+Test with the 8-file MiniMIPS pipeline.  Fix any issues with
+transitive imports, generic instantiation across files, and
+qualified name resolution.
+
+\textbf{Deliverables:} MiniMIPS elaborates to flat-design.
+
+\paragraph{Phase 5: Hash-table caches (1 day).}
+Replace alist caches with mscheme hash tables.  This is a
+performance optimization, not a correctness fix.
+
+\textbf{Deliverables:} modified \texttt{elaborate.scm} with
+hash-table caches.
+
+\paragraph{Total: $\sim$11 days.}
+
+
+%======================================================================
+\section{Open Questions}
+\label{sec:open}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Manifest files.}  Should we support an explicit
+  manifest file (like FCSP's \texttt{.sys}) as a fallback?
+  Useful for complex designs where file discovery fails, but
+  adds maintenance burden.
+
+\item \textbf{Cross-directory imports.}  If \texttt{pipeline/fetch.cast3}
+  imports \texttt{MipsTypes} from a sibling directory
+  \texttt{types/mips\_types.cast3}, how does the search path find it?
+  Options: (a)~require all files in one directory, (b)~add sibling
+  directories to the search path, (c)~use a manifest.
+
+\item \textbf{Generic instantiation caching.}  If two files both
+  instantiate \texttt{Stage(8)}, should the elaborator reuse the same
+  elaborated result?  Yes (memoize by \texttt{(generic-name,
+  actual-args)}), but the cache key must include all actual arguments.
+
+\item \textbf{Separate compilation.}  Should the elaborator support
+  ``compiling'' an interface once and reusing the result across
+  multiple builds (like M3's \texttt{.io} files)?  Useful for large
+  designs but adds complexity.  Defer to Phase~6.
+
+\item \textbf{Module name vs.\ file name.}  The PascalCase-to-%
+  snake\_case conversion is a heuristic.  If the file is named
+  differently from the interface (e.g., \texttt{my\_fetch.cast3}
+  for \texttt{interface Fetch}), the heuristic fails.  Should we
+  scan file contents rather than rely on naming conventions?
+
+\item \textbf{Strap port values across files.}  When a top-level
+  file binds a strap port to a constant from an imported interface
+  (\texttt{Foo.BASE\_ADDR}), the elaborator must resolve the
+  qualified constant before synthesis.  This is a simple extension
+  of qualified name resolution.
+\end{enumerate}
+
+
+\end{document}
