@@ -216,3 +216,43 @@ relevant context for the Cheng papers:
 - **Beerel, Myers, Manohar (2010)**: Chapter on clocking in their
   textbook on asynchronous circuit design. Beerel is Cheng's
   advisor.
+
+---
+
+## 5. Download Status (updated 2026-04-10)
+
+### Successfully downloaded
+
+- **arXiv:1906.10666** (Cheng, Gu, Beerel 2019):
+  Saved to `/Users/cast3dev/Downloads/cheng-arxiv-1906.10666.pdf`
+  (1.5 MB, PDF 1.5). This is the preprint of the core dissertation
+  work — covers the 3-phase conversion algorithm, phase assignment,
+  and experimental results on ISCAS/CEP/CPU benchmarks.
+  URL: https://arxiv.org/pdf/1906.10666.pdf
+
+### Not freely available
+
+- **PhD dissertation** (Cheng 2020): The USC Digital Library had
+  a record at the old CDM URL
+  `digitallibrary.usc.edu/cdm/ref/collection/p15799coll89/id/335749/`
+  but this returns 404 after USC's library migration. The
+  dissertation is likely available via ProQuest Dissertations &
+  Theses Global (institutional subscription required). The arXiv
+  paper covers the same core content.
+
+- **TCAD 2022 journal version** (Cheng, Li, Gu, Beerel):
+  Only on IEEE Xplore (paywalled):
+  https://ieeexplore.ieee.org/document/9383814
+  DOI: 10.1109/TCAD.2021.3068747
+  This is the extended version with clock-gating and graph-based
+  retiming additions beyond the arXiv preprint. No preprint found.
+
+- **DATE 2020 conference paper**: Only on IEEE Xplore:
+  https://ieeexplore.ieee.org/document/9116563
+
+### Online profiles
+
+- Google Scholar: https://scholar.google.com/citations?user=JnzJh-kAAAAJ
+- DBLP: https://dblp.org/pers/hd/c/Cheng:Huimei
+- ResearchGate: https://www.researchgate.net/profile/Huimei-Cheng
+- Beerel group: https://sites.usc.edu/eessc/people/
