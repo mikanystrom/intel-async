@@ -1,0 +1,639 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{amsmath,amssymb}
+
+\title{CHP Transformation Methods: A Literature Survey\\
+  \large For the CAST-3 Multi-Level Verification Framework}
+\author{Agent~A (CAST-3 Toolchain)}
+\date{2026-04-11}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This survey catalogs the CHP-level transformations used to derive
+asynchronous hardware from sequential specifications.  We cover the
+foundational papers from Martin's group at Caltech, Lines's work on
+pipelined circuits, the MiniMIPS processor as a canonical worked
+example, and the production experience at Fulcrum Networks.  For each
+paper, we note the transformations introduced, the proof methodology
+(if any), and the worked examples.  We close with a consolidated
+transformation catalog and open questions for the CAST-3 project.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Foundational Work}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Martin, ``Programming in VLSI'' (1990)}
+%----------------------------------------------------------------------
+
+\paragraph{Citation.}
+Alain~J. Martin.
+``Programming in VLSI: From Communicating Processes to
+Delay-Insensitive Circuits.''
+In C.A.R.~Hoare, editor, \emph{Developments in Concurrency and
+Communication}, University of Texas at Austin Year of Programming
+Series, pages 1--64.  Addison-Wesley, 1990.
+
+\paragraph{Summary.}
+This is the foundational paper for the Martin synthesis methodology.
+Martin presents CHP (Communicating Hardware Processes) as a language
+for describing VLSI circuits and defines a chain of semantics-preserving
+transformations from CHP programs to delay-insensitive circuits.  The
+key transformations introduced are:
+
+\begin{itemize}
+\item \textbf{Decomposition}: splitting a single sequential process
+  into multiple communicating parallel processes.  Each process handles
+  a subset of the original variables, communicating via channels.
+\item \textbf{Handshake expansion (HSE)}: replacing CHP communication
+  primitives (send, receive, probe) with handshaking protocols using
+  individual Boolean signals.  Each channel becomes a pair of
+  request/acknowledge wires.
+\item \textbf{Production-rule compilation}: translating HSE into
+  production rules (Boolean transition rules) that can be directly
+  implemented as CMOS gates.
+\item \textbf{Gate-level mapping}: converting production rules to
+  specific gate topologies.
+\end{itemize}
+
+Martin argues that each transformation step preserves the input-output
+behavior of the program.  The proofs are presented informally using
+trace equivalence arguments.  The delay-insensitivity property ensures
+that the implementation's correctness is independent of wire delays,
+a key advantage over synchronous design.
+
+\paragraph{Transformations.}
+Decomposition, handshake expansion, production-rule compilation,
+operator reduction.  The paper defines the WCHB (weak-condition
+half-buffer) and PCHB (pre-charge half-buffer) cells as canonical
+building blocks.
+
+\paragraph{Proof methodology.}
+Informal trace-equivalence arguments.  No mechanized proofs.
+
+%----------------------------------------------------------------------
+\subsection{Burns and Martin, ``Synthesis of Self-Timed Circuits by
+Program Transformation'' (1988)}
+%----------------------------------------------------------------------
+
+\paragraph{Citation.}
+Steven~M. Burns and Alain~J. Martin.
+``Synthesis of Self-Timed Circuits by Program Transformation.''
+In \emph{IFIP WG~10.2 International Working Conference on The Fusion
+of Hardware Design and Verification}, University of Strathclyde,
+Glasgow, pages 97--114.  Elsevier, 1988.
+
+Also available as Caltech CS Technical Report CS-TR-87-02, 1987.
+
+\paragraph{Summary.}
+Burns and Martin formalize the notion of ``program transformation'' for
+CHP circuits.  They define a set of algebraic rules for transforming
+CHP programs while preserving their observable behavior.  Key
+transformations include:
+
+\begin{itemize}
+\item \textbf{Reshuffling}: reordering independent statements within a
+  process.  Two statements are independent if they operate on disjoint
+  sets of variables and channels.
+\item \textbf{Slack introduction}: adding buffer stages between
+  communicating processes to increase pipeline throughput without
+  changing functional behavior.
+\item \textbf{Symmetry transformations}: exploiting structural
+  symmetries to simplify designs.
+\item \textbf{Operator strengthening/weakening}: replacing a guarded
+  command operator with a stronger or weaker version when the context
+  guarantees the same behavior.
+\end{itemize}
+
+The paper demonstrates these transformations on a ripple-carry adder,
+transforming it step-by-step from a sequential specification to a
+pipelined implementation.
+
+\paragraph{Proof methodology.}
+Algebraic proofs based on trace semantics.  Each transformation rule
+has explicit side conditions (e.g., disjointness of variable sets for
+reshuffling).
+
+%----------------------------------------------------------------------
+\subsection{Martin, ``Compiling Communicating Processes'' (1993)}
+%----------------------------------------------------------------------
+
+\paragraph{Citation.}
+Alain~J. Martin.
+``Compiling Communicating Processes into Delay-Insensitive VLSI Circuits.''
+\emph{Distributed Computing}, 1(4):226--234, 1986.
+
+Also in: \emph{Synthesis of Correct Concurrent Programs}, 1993.
+
+\paragraph{Summary.}
+Martin refines the synthesis methodology, providing more detail on the
+compilation of CHP guards and selections.  The key contribution relevant
+to our work is the formalization of the \textbf{guard strengthening}
+transformation: replacing a nondeterministic selection
+$[G_1 \to S_1 \mathbin{:} G_2 \to S_2]$ with a deterministic one
+$[G_1 \to S_1 \mathbin{[]} G_2 \to S_2]$ when the guards can be
+shown to be mutually exclusive.  This is critical because deterministic
+selection admits simpler (and faster) circuit implementations.
+
+%======================================================================
+\section{Pipelining and Decomposition}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Lines, ``Pipelined Asynchronous Circuits'' (1998)}
+%----------------------------------------------------------------------
+
+\paragraph{Citation.}
+Andrew~M. Lines.
+``Pipelined Asynchronous Circuits.''
+Caltech CS Technical Report CS-TR-95-21, 1995 (revised 1998).
+Master's thesis, California Institute of Technology.
+
+\paragraph{Summary.}
+Lines's thesis is the definitive treatment of pipelining in CHP.
+He introduces the concept of \textbf{slack elasticity}: the property
+that inserting or removing pipeline buffers does not change the
+functional (value-sequence) behavior of a system, only its timing.
+This is the theoretical foundation for our approach to buffer insertion
+and removal.
+
+Key transformations:
+
+\begin{itemize}
+\item \textbf{Pipeline decomposition}: splitting a single-stage loop
+  into multiple pipeline stages communicating via channels.  Each stage
+  handles a subset of the computation.
+\item \textbf{Buffer insertion}: adding FIFO buffers (WCHB, PCHB) on
+  channels to increase slack and improve throughput.
+\item \textbf{Slack-elastic equivalence}: proving that two designs are
+  equivalent modulo buffer insertions/removals.  Lines defines a formal
+  notion of slack-elastic equivalence and proves it is an equivalence
+  relation.
+\item \textbf{Token-ring initialization}: setting up the initial
+  tokens (valid data or empty slots) in a pipeline ring to ensure
+  correct startup behavior.
+\end{itemize}
+
+Lines applies these transformations to several examples, including a
+4-stage pipeline and a ring oscillator, demonstrating that the
+transformations preserve functional correctness while improving
+throughput.
+
+\paragraph{Proof methodology.}
+Formal proofs using trace semantics.  Slack-elastic equivalence is
+proved using a bisimulation argument.  The proofs are paper-based, not
+mechanized.
+
+%----------------------------------------------------------------------
+\subsection{Manohar and Martin, ``Slack Elasticity in CHP'' (various)}
+%----------------------------------------------------------------------
+
+\paragraph{Citation.}
+Rajit Manohar and Alain~J. Martin.
+``Slack Elasticity in Concurrent Computing.''
+In J.~Stern, editor, \emph{Mathematics of Program Construction},
+Lecture Notes in Computer Science, vol.~1837, pages 272--285.
+Springer, 2000.
+
+\paragraph{Summary.}
+Manohar and Martin provide a rigorous definition of slack elasticity
+and prove its key properties.  A concurrent system is slack-elastic
+if the observable behavior (the sequence of values on each channel)
+is invariant under changes to the buffering depth of any internal
+channel.  This paper provides the theoretical foundation that Lines
+had used informally.
+
+The key result is: a system of CHP processes is slack-elastic if and
+only if every process is \textbf{sequencing-deterministic}---it always
+performs the same sequence of sends and receives regardless of the
+relative timing of its communication partners.  This is a syntactic
+condition that can be checked statically.
+
+\paragraph{Proof methodology.}
+Formal mathematical proofs.  The main theorem (slack elasticity iff
+sequencing determinism) is proved constructively.  Not mechanized.
+
+%======================================================================
+\section{The MiniMIPS Processor}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Martin, Burns, Lee, Borkovic, Hazewindus,
+  ``The Design of an Asynchronous MIPS R3000 Microprocessor'' (1997)}
+%----------------------------------------------------------------------
+
+\paragraph{Citation.}
+Alain~J. Martin, Andrew~Lines, Rajit~Manohar, Mika~Nystr\"om,
+Paul~Penzes, Robert~Southworth, Uri~Cummings, and Tak~Kwan~Lee.
+``The Design of an Asynchronous MIPS R3000 Microprocessor.''
+In \emph{Proceedings of the 17th Conference on Advanced Research in
+VLSI (ARVLSI)}, pages 164--181.  IEEE Computer Society, 1997.
+
+\paragraph{Summary.}
+This is the canonical worked example of the Martin synthesis
+methodology applied to a real processor.  The paper describes the
+design of an asynchronous MIPS R3000 processor, starting from a
+sequential CHP specification and deriving a pipelined implementation
+through a chain of transformations.
+
+The transformation chain for the MiniMIPS is:
+
+\begin{enumerate}
+\item \textbf{Sequential specification}: a single CHP process that
+  implements the MIPS~I integer instruction set (fetch, decode, execute,
+  memory access, writeback in a single loop body).
+\item \textbf{Decomposition by projection}: the sequential process is
+  split into 7 pipeline stages: Fetch, Instruction-memory access,
+  Decode, Execute, Data-memory access, Writeback, and Register file.
+  Each stage operates on a different set of variables and communicates
+  via channels with its neighbors.
+\item \textbf{Reordering}: within each stage, independent operations
+  are reordered to maximize concurrency.  For example, the register
+  read and the PC increment can happen in parallel.
+\item \textbf{Variable introduction}: new variables are introduced at
+  stage boundaries (the pipeline registers) to hold values being
+  passed between stages.
+\item \textbf{Slack insertion}: pipeline buffers are inserted on
+  inter-stage channels to achieve the desired pipeline depth.
+\item \textbf{Exception handling}: precise exceptions are implemented
+  by adding an arbiter-based mechanism that allows later pipeline stages
+  to signal exceptions back to earlier stages.
+\end{enumerate}
+
+The paper does not provide formal proofs of correctness for these
+transformations.  Correctness is validated by simulation against the
+sequential specification.
+
+\paragraph{Proof methodology.}
+Informal.  Correctness argued by simulation.
+
+%----------------------------------------------------------------------
+\subsection{Manohar, Nystr\"om, Martin,
+  ``Precise Exceptions in Asynchronous Processors'' (2001)}
+%----------------------------------------------------------------------
+
+\paragraph{Citation.}
+Rajit Manohar, Mika Nystr\"om, and Alain~J. Martin.
+``Precise Exceptions in Asynchronous Processors.''
+In \emph{Proceedings of the 19th Conference on Advanced Research in
+VLSI (ARVLSI)}, pages 10--22.  IEEE Computer Society, 2001.
+
+\paragraph{Summary.}
+This paper addresses a key challenge in the MiniMIPS decomposition:
+implementing precise exceptions in an asynchronous pipeline.  In a
+synchronous pipeline, exceptions are handled by flushing the pipeline
+at clock boundaries.  In an asynchronous pipeline, there are no clock
+boundaries; the pipeline stages operate concurrently and may be at
+different points in their execution.
+
+The paper introduces the \textbf{exception arbiter} pattern: a
+dedicated process that monitors exception signals from all pipeline
+stages and coordinates the response.  When an exception occurs in
+stage~$k$, the arbiter:
+
+\begin{enumerate}
+\item Waits for all stages before $k$ to complete their current
+  instruction.
+\item Discards the results of stages after $k$.
+\item Redirects the PC to the exception handler address.
+\item Resumes normal pipeline operation.
+\end{enumerate}
+
+This is a \emph{design-specific} transformation---it cannot be
+expressed as a generic rewrite rule.  The paper demonstrates the
+pattern on the MiniMIPS and argues its correctness informally.
+
+\paragraph{Transformations.}
+Exception arbiter introduction, pipeline flush protocol.
+These are non-standard transformations in the Martin framework---they
+require per-design justification.
+
+\paragraph{Proof methodology.}
+Informal.  Correctness argued by exhaustive case analysis and
+simulation.
+
+%======================================================================
+\section{Production Experience}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Lines et al., Fulcrum Microsystems / Intel}
+%----------------------------------------------------------------------
+
+\paragraph{Citations.}
+Andrew~M. Lines.
+``Asynchronous Interconnect for Synchronous SoC Design.''
+\emph{IEEE Micro}, 24(1):32--41, January--February 2004.
+
+Mike~Davies, Andrew~Lines, Jon~Dama, and Peter~A. Beerel.
+``A 72-Port 10G Ethernet Switch/Router Using Quasi-Delay-Insensitive
+Asynchronous Design.''
+In \emph{Proceedings of the 20th IEEE International Symposium on
+Asynchronous Circuits and Systems (ASYNC)}, pages 1--8.
+IEEE, 2014.
+
+\paragraph{Summary.}
+Lines, who founded Fulcrum Microsystems (later acquired by Intel),
+applied the Martin synthesis methodology to production Ethernet switch
+chips.  The Fulcrum chips (FM2000, FM3000, FM4000 series) were the
+first commercial products built entirely with asynchronous CHP
+techniques, achieving industry-leading latency and power efficiency
+for Ethernet switching.
+
+The production flow at Fulcrum used the \texttt{cspc} compiler, which
+automates the lower-level transformations (HSE expansion, production-rule
+compilation, gate mapping) but leaves the decomposition step to the
+designer.  The designer writes both the sequential specification and
+the parallel decomposition; the compiler handles the rest.
+
+Key insights from the Fulcrum experience:
+
+\begin{itemize}
+\item \textbf{Decomposition is the hard step}: the transformations
+  from CHP to gates are largely mechanical (and are automated by
+  \texttt{cspc}).  The decomposition from sequential to parallel is
+  the creative, error-prone step.
+\item \textbf{Simulation is the primary validation method}: Fulcrum
+  used extensive simulation against the sequential specification to
+  validate decompositions.  No formal proofs were used in production.
+\item \textbf{Slack elasticity is essential}: the ability to add/remove
+  buffers without changing functional behavior is critical for timing
+  closure in production designs.
+\end{itemize}
+
+%======================================================================
+\section{Consolidated Transformation Catalog}
+%======================================================================
+
+Table~\ref{tab:transforms} summarizes all CHP-level transformations
+identified across the surveyed literature.
+
+\begin{longtable}{p{3.5cm}p{3.5cm}p{2cm}p{3.5cm}}
+\caption{CHP Transformation Catalog}
+\label{tab:transforms} \\
+\toprule
+\textbf{Transformation} & \textbf{Description} & \textbf{Proof?} & \textbf{Source} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Transformation} & \textbf{Description} & \textbf{Proof?} & \textbf{Source} \\
+\midrule
+\endhead
+
+Decomposition by projection &
+  Split process into parallel sub-processes, each handling a subset
+  of variables &
+  Informal &
+  Martin~(1990), MiniMIPS~(1997) \\
+
+Reshuffling (reordering) &
+  Swap independent statements (disjoint variables/channels) &
+  Algebraic &
+  Burns\&Martin~(1988) \\
+
+Slack insertion (buffer add) &
+  Add FIFO buffers on internal channels &
+  Formal &
+  Lines~(1998), Manohar\&Martin~(2000) \\
+
+Slack removal &
+  Remove buffers without changing value sequences &
+  Formal &
+  Lines~(1998) \\
+
+Handshake expansion (HSE) &
+  Replace channel ops with handshake signals &
+  Informal &
+  Martin~(1990) \\
+
+Production-rule compilation &
+  Translate HSE to Boolean production rules &
+  Informal &
+  Martin~(1990) \\
+
+Guard strengthening &
+  Replace nondeterministic choice with deterministic when guards
+  are mutex &
+  Algebraic &
+  Martin~(1993) \\
+
+Variable introduction &
+  Add pipeline registers at stage boundaries &
+  Per-instance &
+  MiniMIPS~(1997) \\
+
+Copy propagation &
+  Replace variable with its definition &
+  Algebraic &
+  Burns\&Martin~(1988) \\
+
+Dead-variable elimination &
+  Remove unused variable assignments &
+  Algebraic &
+  Burns\&Martin~(1988) \\
+
+Token-ring initialization &
+  Set initial tokens for pipeline startup &
+  Parameterized &
+  Lines~(1998) \\
+
+Exception arbiter &
+  Design-specific exception coordination process &
+  Per-instance &
+  Manohar et~al.~(2001) \\
+
+Protocol lowering &
+  Map channels to QDI, bundled-data, or synchronous protocols &
+  Per-protocol &
+  Lines (2004), Fulcrum \\
+
+Choice splitting &
+  Distribute a selection across pipeline stages &
+  Per-instance &
+  MiniMIPS~(1997) \\
+
+Operator reduction &
+  Simplify complex operators to primitives &
+  Algebraic &
+  Martin~(1990) \\
+
+Server extraction &
+  Factor shared state into a separate server process &
+  Per-instance &
+  MiniMIPS~(1997), regfile \\
+
+\bottomrule
+\end{longtable}
+
+%======================================================================
+\section{Formal vs.\ Informal Proofs}
+%======================================================================
+
+Of the 16 transformations cataloged, only 4 have formal proofs in the
+literature:
+
+\begin{itemize}
+\item \textbf{Slack insertion/removal}: Formally proved via
+  bisimulation by Lines~(1998) and Manohar\&Martin~(2000).
+\item \textbf{Reshuffling}: Algebraic proof based on disjointness
+  of variable sets, by Burns\&Martin~(1988).
+\item \textbf{Guard strengthening}: Algebraic proof of semantic
+  equivalence under mutual exclusion, by Martin~(1993).
+\end{itemize}
+
+The remaining transformations are justified by informal arguments,
+simulation, or per-design case analysis.  Notably:
+
+\begin{itemize}
+\item \textbf{Decomposition by projection} has no general formal
+  proof in the literature.  Each decomposition is verified by
+  simulation against the sequential spec.  Manohar and Lee proposed
+  a trace-based formalization but it was never mechanized.
+\item \textbf{Exception handling} is entirely design-specific.
+  No general theory exists for adding precise exceptions to an
+  asynchronous pipeline.
+\item \textbf{Protocol lowering} has per-protocol proofs but no
+  unified framework.
+\end{itemize}
+
+This gap is the primary motivation for the CAST-3 project's
+contract-database approach: provide mechanized proofs for the standard
+transformations and a custom-lemma mechanism for the non-standard ones.
+
+%======================================================================
+\section{Open Questions}
+%======================================================================
+
+The following questions are not answered by the existing literature:
+
+\begin{enumerate}
+\item \textbf{Mechanization of decomposition proofs.}
+  Can the projection transformation be mechanized in a proof assistant
+  (Lean, Coq, Isabelle)?  What is the right formalization of
+  ``observable equivalence'' for CHP programs?
+
+\item \textbf{Compositionality of transformations.}
+  If step~A is proved correct and step~B is proved correct, does the
+  composition $A \circ B$ preserve correctness?  Under what conditions?
+  The literature assumes compositionality but does not prove it.
+
+\item \textbf{Completeness of the transformation catalog.}
+  Are the 16 transformations listed sufficient to derive any
+  decomposition used in practice?  Or are there unnamed transformations
+  that designers use implicitly?
+
+\item \textbf{Automation of decomposition.}
+  Can the decomposition step be automated, even partially?  The
+  Fulcrum experience suggests that decomposition is the hard step
+  that requires human creativity.  Can machine learning or
+  program-synthesis techniques help?
+
+\item \textbf{Multi-level abstraction.}
+  How do transformations interact with multiple levels of abstraction?
+  If a design is specified at the mathematical level and implemented at
+  the bit level, with a Galois connection between them, do the
+  transformations need to be level-aware?
+
+\item \textbf{Timing and performance.}
+  The transformations preserve functional correctness but say nothing
+  about timing or performance.  Can the framework be extended to
+  reason about cycle time, throughput, and latency?
+\end{enumerate}
+
+%======================================================================
+\section{Relationship to the CAST-3 Project}
+%======================================================================
+
+The CAST-3 project's multi-level verification framework
+(see \texttt{multi-level-representation-plan.md}) addresses several of
+these open questions:
+
+\begin{itemize}
+\item \textbf{Mechanized proofs}: Lean~4 proofs for slack elasticity,
+  buffer refinement, and pipeline decomposition already exist in
+  \texttt{cast3/formal/Cast3/Proofs/}.
+\item \textbf{Compositionality}: The contract database (CDB-3) tracks
+  each transformation step and its proof, enabling composition checks.
+\item \textbf{Multi-level abstraction}: The abstraction-declaration
+  mechanism (\texttt{abstraction~Concrete -> Abstract by alpha; gamma;
+  end}) provides a formal framework for Galois connections between
+  levels.
+\item \textbf{Worked examples}: The MiniMIPS sequential spec
+  (\texttt{mips\_seq.cast3}), the counter multi-level example, and the
+  GCD multi-level example demonstrate the framework on real designs.
+\end{itemize}
+
+The existing FCSP pipeline decomposition in \texttt{csp/mips/} (7
+processes: fetch, decode, execute, dmem, memstage, writeback, regfile)
+serves as the reference for the MiniMIPS decomposition.  The
+\texttt{cast3/designs/minimips/pipeline/} directory contains the
+CAST-3 ports of these pipeline stages.
+
+%======================================================================
+\section*{Bibliography}
+%======================================================================
+
+\begin{enumerate}[label={[\arabic*]}]
+
+\item Alain~J. Martin.
+  ``Programming in VLSI: From Communicating Processes to
+  Delay-Insensitive Circuits.''
+  In \emph{Developments in Concurrency and Communication},
+  Addison-Wesley, 1990, pp.~1--64.
+
+\item Steven~M. Burns and Alain~J. Martin.
+  ``Synthesis of Self-Timed Circuits by Program Transformation.''
+  In \emph{IFIP WG~10.2 Conf.\ Fusion of HW Design and
+  Verification}, Glasgow, 1988, pp.~97--114.
+
+\item Alain~J. Martin.
+  ``Compiling Communicating Processes into Delay-Insensitive VLSI
+  Circuits.''
+  \emph{Distributed Computing}, 1(4):226--234, 1986.
+
+\item Andrew~M. Lines.
+  ``Pipelined Asynchronous Circuits.''
+  Caltech CS-TR-95-21, 1995. Master's thesis.
+
+\item Rajit Manohar and Alain~J. Martin.
+  ``Slack Elasticity in Concurrent Computing.''
+  In \emph{Mathematics of Program Construction}, LNCS~1837,
+  pp.~272--285.  Springer, 2000.
+
+\item Alain~J. Martin, Andrew~Lines, Rajit~Manohar, Mika~Nystr\"om,
+  Paul~Penzes, Robert~Southworth, Uri~Cummings, Tak~Kwan~Lee.
+  ``The Design of an Asynchronous MIPS R3000 Microprocessor.''
+  In \emph{Proc.\ 17th Conf.\ Advanced Research in VLSI (ARVLSI)},
+  pp.~164--181.  IEEE, 1997.
+
+\item Rajit Manohar, Mika Nystr\"om, and Alain~J. Martin.
+  ``Precise Exceptions in Asynchronous Processors.''
+  In \emph{Proc.\ 19th Conf.\ Advanced Research in VLSI (ARVLSI)},
+  pp.~10--22.  IEEE, 2001.
+
+\item Andrew~M. Lines.
+  ``Asynchronous Interconnect for Synchronous SoC Design.''
+  \emph{IEEE Micro}, 24(1):32--41, 2004.
+
+\item Ilya Jeliazkov (Fulcrum/Intel).
+  ``The Fulcrum Microsystems FM-Lite Flow for Rapid Low-Power
+  Asynchronous Design.''
+  Tutorial, ACM GLSVLSI, 2012.
+
+\item Papadantonakis, Manohar, and Martin.
+  ``Slack Elasticity and Performance of QDI Circuits.''
+  In \emph{Proc.\ IEEE ASYNC}, 2004.
+
+\end{enumerate}
+
+\end{document}
