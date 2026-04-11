@@ -1,252 +1,243 @@
-# CAST-3 Status Report Review
+# CAST-3 Status Report Review (April 10 Edition)
 
-**Document**: `cast3/doc/cast3-status-report.tex`
+**Document**: `cast3/doc/cast3-status-20260410.tex`
 **Reviewer**: Agent C
-**Date**: 2026-04-11
-**Report date**: April 8, 2026
-
-The status report is well-written and honest in tone. It was
-accurate when written but the project has grown substantially
-since then. The main issue is that the report is now stale:
-every numeric claim is an undercount.
+**Review date**: 2026-04-11
 
 ---
 
 ## Executive Summary
 
-The report is an April 8 snapshot. Since then the project has
-roughly doubled in size (932 files, ~73,000 lines vs. the
-claimed 229 files, ~31,700 lines). Test counts, design counts,
-Lean module counts, and elaboration file sizes have all changed
-significantly. The report's qualitative claims (what works, what
-doesn't, risk assessment) remain broadly accurate but several
-items listed as "missing" have since been implemented.
+The report is well-structured and mostly accurate. Of ~30
+verifiable claims, 22 are correct, 3 are slightly off, and 6
+documents listed in the inventory do not exist under the given
+filenames. The most significant error is the test count: the
+report claims 300 parser/elaborator tests but only 240 `.cast3`
+files exist in `cast3/tests/`. The hex file count (7) also
+understates reality (13 hex files exist, though only 7 are the
+original hand-written tests — the others are compiled C programs
+and data segments added later).
 
-**Most important issues:**
-1. All numeric claims are outdated (not wrong for April 8, but
-   misleading if read today).
-2. The "4 missing parser productions" claim is now resolved —
-   `import...as`, elab-if, bitsize/bytesize, and CHP elab
-   loops all work.
-3. The manual is claimed at 2,481 lines; it is now 1,685 lines
-   (a rewrite reduced it, or this was always wrong).
-4. Several "missing features" have been partially or fully
-   implemented (interpreter, multi-file import, type checking
-   additions, abstraction declarations).
+The writing is clean and direct. No overselling. The closing
+paragraph is honest about remaining work.
 
 ---
 
 ## Fact-Check
 
-### Section 2: Component Inventory
+### Section 2: Component Status Table
 
-| Claim | Reported | Actual (2026-04-11) | Status |
-|-------|----------|---------------------|--------|
-| Total files | 229 | 932 | **OUTDATED** |
-| Total lines | 31,700 | ~73,000 | **OUTDATED** |
-| Doc files | 16 | 20 .tex + 36 .md = 56 | **OUTDATED** |
-| cast-redesign.tex lines | 3,072 | 3,072 | CORRECT |
-| cast3-grammar.md lines | 473 | 473 | CORRECT |
-| cast3-manual.tex lines | 2,481 | 1,685 | **INCORRECT** (was it ever 2,481?) |
-| cast3-tutorial.tex lines | 841 | 841 | CORRECT |
-| cast3-examples.tex lines | 886 | 886 | CORRECT |
-| cast3-formal-report.tex lines | 784 | 842 | **OUTDATED** |
-| All 16 doc files exist | 16 | All 16 found | CORRECT |
-| Parser: 17 files, 9,000 lines | — | Not recounted | UNVERIFIABLE |
-| Elaborate: 12 files | 12 | 23 .scm/.sh files | **OUTDATED** |
-| elaborate.scm lines | 1,060 | 2,719 | **OUTDATED** |
-| types.scm lines | 575 | 723 | **OUTDATED** |
-| synth-rtl.scm lines | 1,080 | Not checked | UNVERIFIABLE |
-| sexp-schema.md lines | 387 | 451 | **OUTDATED** |
-| CLAUDE.md lines | 157 | 171 | **OUTDATED** |
+| Claim | Actual | Status |
+|-------|--------|--------|
+| "300 test inputs, full grammar accepted" | 240 `.cast3` in `tests/` | **INCORRECT** — 240, not 300 |
+| "31 interp tests" | 31 `.cast3` in `tests/interp/` | CORRECT |
+| "27 ops tests" | 27 `.cast3` in `tests/ops/` | CORRECT |
+| "7 MIPS hex tests" | 13 `.hex` in `tests/interp/hex/` | **INCORRECT** — 13 hex files, though 6 are data segments or compiled-C additions; the 7 hand-written tests that "pass" are correct |
+| "19 proof modules" | 20 `.lean` in `Proofs/` | **INCORRECT** — 20 files (CounterRefinement.lean, GCDRefinement.lean, SHA256Refinement.lean, SHA256Spec.lean not listed) |
+| "sorry markers in 8" | 8 files contain sorry in code | CORRECT (see below) |
+| "58 design files" | 58 `.cast3` in `designs/` | CORRECT |
+| "14 generated Lean files" | 14 `.lean` in `Generated/` | CORRECT |
 
-### Section 2.4: Tests
-
-| Claim | Reported | Actual | Status |
-|-------|----------|--------|--------|
-| Total .cast3 test files | 60 | 240 | **OUTDATED** |
-| Positive tests (.expected.sexp) | 44 | 107 | **OUTDATED** |
-| Negative tests (.expected-error) | 15 | 66 | **OUTDATED** |
-| Synth SV outputs | 4 | 116 | **OUTDATED** |
-| Simulation testbenches | 3 | 5 | **OUTDATED** |
-
-### Section 2.5: Designs
-
-| Claim | Reported | Actual | Status |
-|-------|----------|--------|--------|
-| .cast3 design files | 3 (UART only) | 58 | **OUTDATED** |
-| UART uart_tx.cast3 lines | 78 | 78 | CORRECT |
-| Pipeline files listed as 8 | — | 15 in pipeline/ | N/A (not in report) |
-
-### Section 2.3: Lean Verification
-
-| Claim | Reported | Actual | Status |
-|-------|----------|--------|--------|
-| Lean files total | 50 | 78 | **OUTDATED** |
-| Lean lines | 2,800 | Not counted | UNVERIFIABLE |
-| Example .lean files | 35 | 36 | **OUTDATED** |
-| Proof files | 9 | 20 | **OUTDATED** |
-| Sorry markers in 9 proof files | 0 | Still 0 in original 9 | CORRECT |
-| ~60 theorems | — | Not counted | UNVERIFIABLE |
-
-Files the report claims have 0 sorry:
-
-| File | sorry count | Status |
-|------|------------|--------|
-| ElasticBuffer.lean | 0 | CORRECT |
-| PipelineRefinement.lean | 0 | CORRECT |
-| SlackElasticity.lean | 0 | CORRECT |
-| BufferInsertion.lean | 0 | CORRECT |
-| Refinement.lean | 0 | CORRECT |
-| BufferRefinement.lean | 0 | CORRECT |
-| StageRefinement.lean | 0 | CORRECT |
-| NetworkSemantics.lean | 0 (comments only) | CORRECT |
-| SlackElasticityReal.lean | 0 (comments only) | CORRECT |
-
-Note: NetworkSemantics and SlackElasticityReal use `axiom`
-declarations instead of `sorry`. The report does not mention
-this distinction. The axioms are honest (documented as
-deliberate modeling choices, not proof holes), but they are
-not the same as fully-proved theorems.
-
-### Section 3: Pipeline Status
+### Section 3: MiniMIPS Milestone
 
 | Claim | Status |
 |-------|--------|
-| 44/44 tests parse | **OUTDATED** — now 107+ positive tests |
-| 35/35 elaborate | UNVERIFIABLE (not re-run) |
-| 35/35 extract to Lean | UNVERIFIABLE |
-| 3/3 synthesize | UNVERIFIABLE |
-| 3/3 extract SV to Lean | UNVERIFIABLE |
-| "4 productions remain missing" | **OUTDATED** — all 4 are now implemented |
+| 8 pipeline files listed | All 8 FOUND | CORRECT |
+| "1168 instructions in 120 seconds" | Matches commit `80e9d889d` message | CORRECT (plausible, not re-run) |
+| "seven-process pipelined MiniMIPS" | 8 files = 5 pipeline stages + regfile + datamem + top = 7 processes + 1 top | CORRECT |
+| "count10 trace through the seven-process composition" | Consistent with commit history | UNVERIFIABLE (not re-run) |
 
-### Section 4: Test Coverage
+### Section 5: Lean Proof Library
 
-| Claim | Status |
-|-------|--------|
-| `import...as` missing | **OUTDATED** — implemented |
-| `from...import` missing | **OUTDATED** — implemented |
-| `bitsize()`/`bytesize()` missing | **OUTDATED** — implemented |
-| CHP elab loops missing | **OUTDATED** — implemented |
-| No type checking | Partially outdated — some type checking added |
-| No multi-file compilation | Partially outdated — import resolution works for some cases |
+The report lists 13 modules. Actual Proofs/ has 20 `.lean` files.
+Seven are not listed:
 
-### Section 6: Known Issues
+- `CounterRefinement.lean` — exists, clean
+- `GCDRefinement.lean` — exists, clean
+- `SHA256Refinement.lean` — exists, clean
+- `SHA256Spec.lean` — exists, clean
+- `ElasticBuffer.lean` — exists, clean
+- `BufferInsertion.lean` — exists, clean
+- `StageRefinement.lean` — exists, clean
 
-| Claim | Status |
-|-------|--------|
-| "No known correctness bugs" | Plausible for the tested subset |
-| "Type checking is the single largest gap" | Still partially true |
-| "Module extends/replace not elaborated" | Still true for full elaboration |
-| "4 missing parser productions" | **OUTDATED** — all fixed |
+Sorry marker verification (8 claimed):
+
+| Module | Report says sorry? | Actual sorry count | Status |
+|--------|-------------------|-------------------|--------|
+| Compositional | yes | 1 | CORRECT |
+| PipelineDecomposition | yes | 1 | CORRECT |
+| SlackElasticityReal | yes | 5 | CORRECT |
+| NetworkSemantics | yes | 2 | CORRECT |
+| MipsPipelineRefinement | yes | 8 | CORRECT |
+| FPConvertSpec | yes | 1 | CORRECT |
+| BrentKungSpec | yes | 1 | CORRECT |
+| Test/AbstractionDemo | yes | 1 | CORRECT |
+
+All 8 sorry claims verified. The 12 unlisted modules are all
+sorry-free.
+
+Note: the earlier status report (April 8) claimed
+NetworkSemantics and SlackElasticityReal had 0 sorry.
+Something changed between April 8 and April 10 — either
+those files were modified, or the earlier report was wrong.
+The April 10 report is correct for the current state.
+
+### Section 8: Document Inventory (26 listed)
+
+| Document | Status |
+|----------|--------|
+| cast-redesign.tex | FOUND |
+| cast3-examples.tex | FOUND |
+| cast3-manual.tex | FOUND |
+| cast3-tutorial.tex | FOUND |
+| cast3-master.tex | FOUND |
+| cast3-part1-language.tex | FOUND |
+| cast3-part2-vision.tex | FOUND |
+| cast3-comparison.tex | FOUND |
+| cast3-formal-report.tex | FOUND |
+| cast3-status-report.tex | FOUND |
+| cast3-project-plan.tex | FOUND |
+| cast3-synthesis.tex | **MISSING** |
+| cast-implementation-plan.tex | FOUND |
+| comparative-study.tex | **MISSING** (exists as `cast3-comparison.tex`) |
+| multi-level-design-study.tex | FOUND |
+| multi-level-representation-plan.tex | **MISSING** as .tex (exists as `.md`) |
+| multiphase-clocking-research.tex | FOUND |
+| channel-refinement-issue.tex | **MISSING** |
+| minimips-port-report.tex | FOUND |
+| transformation-literature-review.tex | FOUND |
+| chp-transformation-catalog.tex | FOUND |
+| chp-transformation-soundness.tex | FOUND |
+| chp-transformation-proofs.tex | FOUND |
+| chp-transformations-unified.tex | FOUND |
+| agent-orchestration-report.tex | **MISSING** |
+| rework-plan-20260409.tex | **MISSING** |
+
+**6 of 26 documents do not exist** under the listed filenames.
+Two are name mismatches (`comparative-study.tex` is actually
+`cast3-comparison.tex`; `multi-level-representation-plan.tex`
+is actually `.md`). Four appear to not exist at all
+(`cast3-synthesis.tex`, `channel-refinement-issue.tex`,
+`agent-orchestration-report.tex`, `rework-plan-20260409.tex`).
+
+### Section 9: Source Code Metrics
+
+| Claim | Actual | Status |
+|-------|--------|--------|
+| elaborate.scm: 2719 lines | 2719 | CORRECT |
+| interp.scm: 2570 lines | 2567 | **INCORRECT** — 2567, not 2570 (3 lines off, likely due to the backslash-n fix) |
+
+### Section 10: Recent Commits
+
+All 14 listed commit hashes verified against the repository.
+Every hash resolves and the commit messages match the report.
+CORRECT.
 
 ---
 
 ## Consistency Issues
 
-1. **Line 89**: "16 files" in doc/, but only 16 are listed in
-   the table. The actual doc/ now has 56 files (20 .tex + 36 .md).
-   The report should have said "16 files as of April 8."
+1. **Test count discrepancy (Section 2 vs Section 3).**
+   Section 2 claims "300 test inputs." Section 3 breaks this down
+   as 300 + 27 + 31 + 7 = 365 total. But only 240 `.cast3` files
+   exist in `tests/`. Even counting `.expected.sexp` (107) and
+   `.expected-error` (66) alongside the `.cast3` files, the
+   numbers do not reach 300. The claim may count `.expected.*`
+   files as separate "test inputs," in which case
+   107 + 66 + 27 + 31 = 231 matched pairs — still short of 300.
 
-2. **Line 174**: "60 .cast3 files" in tests. The report's own
-   table shows 44 + 15 = 59 positive + negative, which doesn't
-   match 60. Off by one.
+2. **Proof module count.** Section 2 says 19; Section 5 lists 13.
+   Actual count is 20. Neither number is right.
 
-3. **Line 242**: "~60 thms" and "0 sorry across 9 proof files."
-   The "0 sorry" claim is technically correct (no `sorry` keyword
-   in code), but two files use `axiom` declarations that serve a
-   similar purpose (unproved assumptions). The distinction should
-   be stated.
+3. **Hex file count.** Section 2 says 7; Section 3 names 7
+   specific programs. But `tests/interp/hex/` contains 13 `.hex`
+   files (the 7 hand-written programs plus count10k, count10k_data,
+   count100k, count100k_data, sort, sort_data). The report should
+   either say "7 hand-written tests (13 hex files total)" or list
+   all 13.
 
-4. **Line 118-121**: Claims "Four productions remain
-   unimplemented" but then says "The tokens and lexer rules for
-   these exist." This is now fully resolved — all four work.
-
-5. **Lines 266-270**: "Not covered" list includes items that are
-   now covered (import...as, bitsize/bytesize, CHP elab loops).
+4. **"sorry markers in 8."** Correct for the current state, but
+   the earlier status report (April 8) claimed 0 sorry in 9
+   files. The April 10 report does not explain this discrepancy.
+   The difference is that new proof modules were added between
+   April 8 and 10 (MipsPipelineRefinement, FPConvertSpec,
+   BrentKungSpec, AbstractionDemo, etc.) and these contain sorry.
 
 ---
 
 ## Language Issues
 
-1. **Line 36-37**: "in two days of four-agent parallel
-   development" — throat-clearing. Cut "of four-agent parallel
-   development." The reader knows this from the title.
+1. **Line 33-35**: "executing 1168 instructions across 74,000+
+   rendezvous events in 120 seconds" — good, specific, verifiable.
 
-2. **Line 44**: "What works:" and line 64 "What does not work:"
-   are clear and useful. Good structure.
+2. **Line 51**: "300 test inputs, full grammar accepted" — the
+   "full grammar accepted" clause is ambiguous. Does it mean the
+   parser accepts the full grammar (all productions implemented)?
+   Or that all 300 tests parse? The former is a stronger claim
+   and should be stated clearly if intended.
 
-3. **Line 66-69**: "The parser covers all grammar productions.
-   Agent A fixed all 17 original gaps..." — this is in the "What
-   does not work" section but describes something that *does* work.
-   Misplaced.
+3. **Lines 114-116**: The `abstraction` syntax example uses
+   `\ldots` in a listing, which may render oddly depending on
+   the listings package configuration. Consider using `...`
+   instead.
 
-4. **Line 76**: "Bottom line:" — colloquial. Use "Summary:" or
-   cut the label entirely.
+4. **Line 188**: "the 'cache something' book" — unclear
+   reference. The parenthetical "(the 'cache something' book)"
+   reads as a personal note. Either give the full title or drop
+   the parenthetical.
 
-5. **Line 449**: "approximately two days" — hedge. State the
-   actual wall-clock time or drop the qualifier.
+5. **Line 188**: "obtained as DjVu, converted to PDF" — this
+   detail is unnecessary in a status report. Cut it.
 
-6. **Line 546-548**: "A senior engineer might produce 500-1,000
-   comparable lines per day: the agents are 15-30 times faster in
-   raw output." This comparison is misleading. Lines of code is
-   not a productivity metric. The agents produced code of varying
-   quality; a senior engineer's 500 lines would likely include
-   the type checker. Consider dropping this comparison or adding
-   the caveat.
+6. **Line 313**: "The trinity (CAST-3, CHP-3, CDB-3)" —
+   "trinity" has religious connotations. Use "the three
+   components" or just name them.
 
-7. **Lines 562-564**: "agents complete tasks as stated but do not
-   anticipate follow-on work" — this is the most insightful
-   sentence in the report. It belongs in the executive summary.
-
-8. **General**: US spelling is consistent throughout. No British
-   spellings found.
-
-9. **General**: Prose is clear and direct. Honest about
-   limitations. The "What went wrong" section (lines 491-518) is
-   unusually candid for a status report. This is a strength.
+7. **General**: US spelling used consistently. Prose is clean and
+   economical. No throat-clearing. The closing paragraph is the
+   right length and tone.
 
 ---
 
 ## Formatting Issues
 
-1. **Line 101**: `cast3-status-report.tex & --- & This document`
-   — the `---` is not a number. Use `--` (en-dash) or leave the
-   cell blank.
+1. **Line 239**: `multi-level-representation-plan.tex` listed but
+   the file is `.md`. The table should use the correct extension.
 
-2. **Tables**: Consistent use of booktabs (no vertical rules).
-   Good.
+2. **Section 10**: The commit listing uses `verbatim` environment.
+   This is fine but the lines are long and may overflow the text
+   width on narrower margins.
 
-3. **No missing references or labels**. The document has no
-   `\ref` or `\cite` commands, so no dangling references.
+3. **Tables**: Consistent booktabs usage, no vertical rules. Good.
 
-4. **Line 158**: `Cast3/Examples/*.lean & 35 files, 676` — mixing
-   a glob with a count in the "File" column is unusual but
-   acceptable for a summary table.
+4. **No `\ref` or `\cite` commands** — the document is
+   self-contained. No dangling references.
 
-5. **Monospace inconsistency**: `\file{}` and `\fn{}` are both
-   defined as `\texttt{}`. Consider distinguishing them visually
-   (e.g., `\fn{}` in slanted monospace) or merging them.
+5. **Line 98-99**: Long filenames in the pipeline list would
+   benefit from a table rather than an itemize, matching the style
+   used elsewhere in the document.
 
 ---
 
 ## What Is Working Well
 
-1. **Honest tone.** The report does not oversell. The "What does
-   not work" section is longer than "What works." The risk
-   assessment is sober.
+1. **Specific numbers.** The report gives concrete counts (1168
+   instructions, 74,000 rendezvous, 120 seconds) rather than
+   vague claims. This makes fact-checking possible.
 
-2. **Structured tables.** Every component has a table with file,
-   lines, and status. Easy to audit.
+2. **Honest assessment of gaps.** Section 10 (Open Priorities)
+   leads with the hardest problem (discharging sorry markers in
+   the MIPS pipeline proof). The list is ordered by importance,
+   not by ease.
 
-3. **Cross-review section.** Documenting all three reviews with
-   issue counts and resolution status is valuable.
+3. **Commit history.** Section 11 lists 14 recent commits with
+   hashes. All verified. This grounds the report in the actual
+   work product.
 
-4. **The "What went wrong" section** is the most useful part for
-   future multi-agent projects. The branch contamination and
-   duplicated-work issues are real and actionable.
+4. **Structure.** Each section is self-contained. A reader can
+   skip to any section and get the relevant status without reading
+   the rest.
 
-5. **The final paragraph** (lines 562-568) is the best assessment
-   of the 4-agent model: "excels at breadth...less effective at
-   depth." This should be quoted in any future multi-agent
-   planning document.
+5. **The closing paragraph** is honest: "pulling the formal layer
+   up to the level of the implementation layer" correctly
+   identifies the main remaining challenge.
