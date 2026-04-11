@@ -59,30 +59,41 @@ emits the "Extra ) ignored" warning.
 
 ## Issue 4: Pipeline test performance timeout
 
-**Status**: DEFERRED
+**Status**: PARTIALLY FIXED
 
-The 7-process MIPS pipeline test exceeds the 120-second timeout.
-Root cause confirmed: `env-lookup` uses `(assoc name env)` — O(n)
-linear scan on an alist for every variable reference. With ~40
-variables per process and thousands of loop iterations across 7
-processes, this dominates runtime.
+Added a hash-table-backed lookup cache to `env-lookup` using
+mscheme's `hashtable.scm` library
+(`/Users/mika/cm3/cm3/m3-scheme/scheme-lib/src/hashtable.scm`).
 
-**Attempted fix**: Considered replacing alist with hash table, but
-mscheme does not natively support hash tables. Considered a lookup
-cache, but the env is mutated on every assignment (invalidating any
-cache). Considered lifting loop-invariant lookups, but the MIPS
-pipeline has no loop-invariant variables (every variable changes
-each iteration).
+**Library**: `make-string-hash-table` from John David Stone's
+hash table implementation, included with mscheme.  API: `'retrieve`,
+`'update-entry!`, `'clear!`.
 
-**Recommendation**: The fix requires either:
-1. Adding hash-table support to mscheme (medium effort)
-2. Rewriting the interpreter's env to use a vector-indexed
-   symbol table (large effort, ~200 lines)
-3. Running the pipeline test under a faster Scheme (Chez, Guile)
+**Approach**: A global `*env-cache*` hash table caches the most
+recent alist pair for each variable name. `env-lookup` checks the
+cache first (O(1)); cache misses fall through to the alist (O(n))
+and populate the cache. The cache is keyed by env identity (`eq?`)
+and invalidated on `env-set` (new variable declarations). Within
+a `*[ ... ]` loop body, `env-update!` mutates values in place
+without changing env structure, so the cache stays valid across
+loop iterations.
 
-This is flagged for a future performance sprint. The sequential
-MIPS test (single-process) runs in under 5 seconds; only the
-multi-process pipeline triggers the timeout.
+**Lines changed**: ~40 lines in `interp.scm` (env section only).
+
+**Correctness**: 31/31 interpreter tests pass.
+
+**Timing**:
+- Sequential MIPS (trivial.hex): 0.76s (unchanged)
+- Pipeline test: still exceeds 120s (deferred)
+
+**Analysis**: The cache helps for repeated lookups within one loop
+iteration but the 7-process multi-process scheduler adds overhead
+beyond env-lookup — process selection, channel rendezvous matching,
+and the double-interpretation penalty (mscheme interpreting Scheme
+interpreting CHP) dominate for the pipeline case.
+
+**Remaining recommendation**: Run the pipeline test under a faster
+Scheme implementation (Chez Scheme or Guile) for a 10-100x speedup.
 
 ---
 
