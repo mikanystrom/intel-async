@@ -1,0 +1,21 @@
+(* ERROR: strap value out of declared type range *)
+(* Pos is nat[0..31] but binding is 32 — should fail at elaboration *)
+interface StrapOOR;
+  type T <: process (
+    strap -Pos : nat[0..31];
+    port -In : bits[8];
+    port +Out : bits[8]
+  );
+end StrapOOR.
+
+module StrapOOR;
+  reveal T = process
+    subcells {
+      var ch1 : channel(bits[8]);
+      var ch2 : channel(bits[8]);
+      (* Strap value 32 is out of range for nat[0..31] *)
+      var s0 : new StrapOOR.T(32, ch1, ch2);
+    }
+  end;
+begin
+end StrapOOR.

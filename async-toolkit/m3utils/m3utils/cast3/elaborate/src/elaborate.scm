@@ -1062,17 +1062,20 @@
                         ;; Resolve the process type (may be qualified)
                         (resolved-proc-type
                          (resolve-type proc-type-expr env))
-                        ;; Extract strap port bindings from actuals
-                        ;; If the resolved type is a process-type with strap-ports,
-                        ;; match the actuals to strap port names in order.
-                        (strap-bindings
-                         (extract-strap-bindings resolved-proc-type
-                                                resolved-actuals env)))
+                        ;; Extract strap bindings: first try actuals, then
+                        ;; split leading entries from bindings list.
+                        (strap-result
+                         (extract-strap-from-instance resolved-proc-type
+                                                      resolved-actuals
+                                                      resolved-bindings
+                                                      env))
+                        (strap-bindings (car strap-result))
+                        (real-bindings (cdr strap-result)))
                    (loop (cdr items)
                          (cons `(instance ,inst-name
                                          ,resolved-proc-type
                                          (actuals ,@resolved-actuals)
-                                         (bindings ,@resolved-bindings)
+                                         (bindings ,@real-bindings)
                                          ,@(if (null? strap-bindings) '()
                                                (list `(strap-bindings
                                                         ,@strap-bindings))))
@@ -1120,16 +1123,89 @@
 ;; Given a resolved process-type and a list of actual values,
 ;; match each strap-port in the type to the corresponding actual.
 ;; Returns alist of (("name" . value) ...) for strap ports.
-(define (extract-strap-bindings proc-type actuals env)
+;; Extract strap bindings from an instance.
+;; Returns (strap-alist . remaining-bindings).
+;; If actuals is non-empty, take straps from actuals.
+;; Otherwise take the first N entries from bindings.
+(define (extract-strap-from-instance proc-type actuals bindings env)
   (if (not (and (pair? proc-type) (eq? (car proc-type) 'process-type)))
-      '()
-      (let ((strap-ports
-             (filter (lambda (p) (and (pair? p) (eq? (car p) 'strap-port)))
-                     (cdr proc-type))))
-        (let loop ((straps strap-ports) (vals actuals) (acc '()))
-          (if (or (null? straps) (null? vals)) (reverse acc)
-              (loop (cdr straps) (cdr vals)
-                    (cons (cons (cadr (car straps)) (car vals)) acc)))))))
+      (cons '() bindings)
+      (let* ((strap-ports
+              (filter (lambda (p) (and (pair? p) (eq? (car p) 'strap-port)))
+                      (cdr proc-type)))
+             (n-straps (length strap-ports)))
+        (if (= n-straps 0)
+            (cons '() bindings)
+            (let* ((source (if (pair? actuals) actuals bindings))
+                   (strap-vals (list-head-safe source n-straps))
+                   (rest (if (pair? actuals) bindings
+                             (list-tail-safe bindings n-straps))))
+              (let loop ((straps strap-ports) (vals strap-vals) (acc '()))
+                (if (or (null? straps) (null? vals))
+                    (cons (reverse acc) rest)
+                    (let* ((sp (car straps))
+                           (strap-name (cadr sp))
+                           (strap-type (cadddr sp))
+                           (raw-val (car vals))
+                           (val (if (number? raw-val) raw-val
+                                    (eval-const raw-val env))))
+                      (if (not (number? val))
+                          (begin
+                            (elab-error (string-append
+                             "Semantic error: strap port '" strap-name
+                             "' must be bound to a compile-time constant."))
+                            (loop (cdr straps) (cdr vals) acc))
+                          (begin
+                            (check-strap-value! strap-name strap-type val)
+                            (loop (cdr straps) (cdr vals)
+                                  (cons (cons strap-name val) acc))))))))))))
+
+;; Safe list-head: take at most n elements
+(define (list-head-safe lst n)
+  (if (or (<= n 0) (null? lst)) '()
+      (cons (car lst) (list-head-safe (cdr lst) (- n 1)))))
+
+;; Safe list-tail: skip at most n elements
+(define (list-tail-safe lst n)
+  (if (or (<= n 0) (null? lst)) lst
+      (list-tail-safe (cdr lst) (- n 1))))
+
+;; Check that a strap value falls within the declared type's range.
+(define (check-strap-value! name ty val)
+  (cond
+   ;; nat[lo..hi]: check lo <= val <= hi
+   ((and (pair? ty) (eq? (car ty) 'nat-type))
+    (let ((lo (cadr ty)) (hi (caddr ty)))
+      (if (and (number? lo) (number? hi)
+               (or (< val lo) (> val hi)))
+          (elab-error (string-append
+           "Range error: strap '" name "' value "
+           (number->string val) " is outside the range ["
+           (number->string lo) ".." (number->string hi) "].")))))
+   ;; bits[W]: check 0 <= val < 2^W
+   ((and (pair? ty) (eq? (car ty) 'bits-type))
+    (let ((w (cadr ty)))
+      (if (and (number? w) (or (< val 0) (>= val (expt 2 w))))
+          (elab-error (string-append
+           "Range error: strap '" name "' value "
+           (number->string val) " is out of range for bits["
+           (number->string w) "] (max " (number->string (- (expt 2 w) 1)) ").")))))
+   ;; bool: check 0 or 1
+   ((and (pair? ty) (eq? (car ty) 'bool-type))
+    (if (and (not (= val 0)) (not (= val 1)))
+        (elab-error (string-append
+         "Range error: strap '" name "' value "
+         (number->string val) " is not a valid bool (must be 0 or 1)."))))
+   ;; enum: check 0 <= val < count
+   ((and (pair? ty) (eq? (car ty) 'enum-type))
+    (let ((count (length (cdr ty))))
+      (if (or (< val 0) (>= val count))
+          (elab-error (string-append
+           "Range error: strap '" name "' value "
+           (number->string val) " is out of range for enum with "
+           (number->string count) " values.")))))
+   ;; Other types: no check
+   (else #f)))
 
 
 ;; ===================================================================
