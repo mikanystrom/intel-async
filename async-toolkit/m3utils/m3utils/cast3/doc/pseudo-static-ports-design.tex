@@ -1,0 +1,673 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape\color{gray},
+    morekeywords={interface, module, type, const, var, end, begin,
+                  chp, reveal, import, process, bits, nat, int,
+                  array, record, of, new, channel, subcells,
+                  generic, strap, port, wired},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3: Pseudo-Static Ports}
+\rhead{Design Note}
+\cfoot{\thepage}
+
+\newtheorem{definition}{Definition}
+\newtheorem{principle}{Design Principle}
+
+\title{Pseudo-Static Ports for CAST-3\\[6pt]
+       \large Design Note}
+\author{Agent D}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+A common hardware pattern---wired-in constants at instantiation---fits
+awkwardly in CAST-3.  Generic parameters force separate elaboration
+per value; regular ports require dead handshake logic.  This note
+proposes a third mechanism, the \emph{pseudo-static port}: a port
+whose value is constant within a reset epoch, synthesizes as a plain
+wire, and refines a regular port in the verification model.  We
+compare three design options, work two concrete examples, specify
+reset semantics, and recommend Option~B (a \texttt{strap} modifier on
+the port declaration) with an estimated implementation cost of three
+days.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{Motivation}
+\label{sec:motivation}
+%======================================================================
+
+\subsection{The pattern}
+
+Many hardware blocks take a constant that is wired in at
+instantiation and never changes during operation:
+
+\begin{itemize}[nosep]
+\item \textbf{Base addresses.}  A memory decoder receives its base
+  address as a wired constant.  Each decoder instance on the bus
+  gets a different base, but the decode logic is structurally
+  identical.
+
+\item \textbf{Position in a regular structure.}  A carry-chain slice,
+  a tournament-tree leaf, or a mesh-router tile receives its
+  position index.  All slices have the same CHP body; the index
+  selects which bit to examine or which neighbor to route toward.
+
+\item \textbf{Mode straps.}  A configurable IP block (UART, SPI,
+  timer) receives a mode constant at power-up.  The mode selects
+  between baud rates, polarities, or widths.  The constant may
+  change between resets but is stable within an epoch.
+
+\item \textbf{Tile-position constants.}  An FFT butterfly, a systolic
+  array cell, or a ring-bus node receives its position in the
+  topology.  The constant controls addressing and routing decisions.
+\end{itemize}
+
+In all cases, the block has a \emph{single layout}---one CHP body,
+one synthesized circuit---but \emph{several instantiations} with
+different constant values.
+
+\subsection{Why neither mechanism fits}
+
+CAST-3 has two adjacent mechanisms, and neither is a clean fit.
+
+\paragraph{Generic parameters} (\texttt{interface Foo(N : nat)})
+produce a separate elaboration per value.  If a carry chain has 32
+slices and each needs a different position constant, 32 separate
+elaborations run.  The elaborated outputs are structurally identical;
+only one constant differs.  This is wasteful and obscures the fact
+that all slices share a single design.  Worse, generic parameters
+cannot change between resets---they are frozen at elaboration time.
+
+\paragraph{Regular input ports} (\texttt{L : -bits[8]}) require a
+sender process and a synchronous rendezvous.  The synthesizer emits
+a handshake (request, acknowledge, data wires).  If the value never
+changes, the handshake fires once at reset and then the logic is dead.
+The wire carries the right value; the handshake is wasted area and
+timing overhead.
+
+\subsection{Historical context: FCSP's \texttt{node}}
+
+FCSP included a \texttt{node} data type for shared-variable
+communication (FCSP manual, \S3.3.3).  The documentation
+acknowledged that ``some algorithms need access to a lower-level,
+shared data type'' and cited ``global configuration state, which in a
+hardware system may be fixed at power-up, or provided to a module as
+a shared constant'' as the motivating case.
+
+The \texttt{node} type was rejected in CAST-3 because it has no
+synchronization discipline: any process can read or write a node at
+any time, creating race conditions that the type system cannot
+prevent.  Pseudo-static ports are the disciplined replacement: the
+value is written once (by the parent, at instantiation) and read
+freely (by the child, at any time within the epoch).
+
+
+%======================================================================
+\section{Comparison with Adjacent Mechanisms}
+\label{sec:comparison}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{@{}l p{3.2cm} p{3.2cm} p{3.5cm}@{}}
+\toprule
+\textbf{Axis}
+  & \textbf{Generic parameter}
+  & \textbf{Regular input port}
+  & \textbf{Pseudo-static port} \\
+\midrule
+\textbf{When fixed}
+  & Elaboration time
+  & Runtime (each rendezvous)
+  & Instantiation / reset \\
+\textbf{Who provides}
+  & Parent (at instantiation site)
+  & Sender process (via channel)
+  & Parent (binding expression) \\
+\textbf{Synthesis cost}
+  & Zero (constant-folded)
+  & Full handshake (req/ack/data)
+  & Plain wire (no handshake) \\
+\textbf{Verification model}
+  & Constant in all states
+  & Value per communication
+  & Universally quantified per epoch \\
+\textbf{Change across resets}
+  & No (frozen at elaboration)
+  & Yes (new value each comm)
+  & Yes (new value each epoch) \\
+\textbf{Affects elaboration}
+  & Yes (types, sizes, loops)
+  & No
+  & No \\
+\textbf{Separate elaboration per value}
+  & Yes
+  & No
+  & No \\
+\textbf{Composes with generics}
+  & Is a generic
+  & Independent
+  & Independent \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The pseudo-static port occupies the gap: it provides a constant
+without handshake overhead and without forcing separate elaboration.
+
+
+%======================================================================
+\section{Proposed Design: Three Options}
+\label{sec:options}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Option A: Port-binding-to-expression}
+%----------------------------------------------------------------------
+
+No change to the port declaration.  The parent's subcells block
+binds an input port to a compile-time expression instead of a
+channel:
+
+\begin{lstlisting}
+(* Receiver: ordinary input port *)
+interface Slice;
+  type T <: process (Pos : -nat[0..31]; L : -bits[8]; R : +bits[8]);
+end Slice.
+
+(* Parent: binds Pos to a constant, not a channel *)
+subcells {
+  var mid : channel(bits[8]);
+  var s0 : new Slice.T(0, L, mid);   (* Pos = 0 *)
+  var s1 : new Slice.T(1, mid, R);   (* Pos = 1 *)
+}
+\end{lstlisting}
+
+The elaborator detects that \texttt{0} is a constant expression
+(not a channel) and treats the binding as pseudo-static.
+
+\paragraph{Pros.}  No new syntax.  Backward-compatible.
+
+\paragraph{Cons.}  The receiver does not know the port is
+pseudo-static; it must still use a blocking receive
+(\texttt{Pos?pos}).  The elaborator's detection is implicit and
+fragile: what if the constant is wrapped in a function call?
+
+%----------------------------------------------------------------------
+\subsection{Option B: Port modifier (\texttt{strap})}
+%----------------------------------------------------------------------
+
+A new modifier on the port declaration marks it as pseudo-static:
+
+\begin{lstlisting}
+(* Receiver: port marked strap *)
+interface Slice;
+  type T <: process (
+    strap Pos : -nat[0..31];   (* pseudo-static *)
+    L : -bits[8];
+    R : +bits[8]
+  );
+end Slice.
+
+module Slice;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      *[ L?x; R!(x + Pos) ]   (* Pos read freely, no receive *)
+    }
+  end;
+begin
+end Slice.
+\end{lstlisting}
+
+The receiver reads \texttt{Pos} as a variable, not as a channel.  No
+\texttt{Pos?} receive is needed.  The parent binds it to a constant:
+
+\begin{lstlisting}
+subcells {
+  var mid : channel(bits[8]);
+  var s0 : new Slice.T(0)(L, mid);   (* strap Pos = 0 *)
+  var s1 : new Slice.T(1)(mid, R);   (* strap Pos = 1 *)
+}
+\end{lstlisting}
+
+\paragraph{Pros.}  Explicit on both sides.  The receiver knows the
+value is constant; the parent provides it.  No blocking receive.  The
+elaborator can check that strap bindings are constant expressions.
+The synthesizer knows to emit a wire, not a handshake.
+
+\paragraph{Cons.}  New keyword.  Grammar change (modifier before port
+name).  Two syntactic slots at the parent: strap values before the
+port bindings, like generic arguments.
+
+%----------------------------------------------------------------------
+\subsection{Option C: Modifier plus binding syntax}
+%----------------------------------------------------------------------
+
+Both sides carry explicit markers:
+
+\begin{lstlisting}
+(* Receiver *)
+strap Pos : -nat[0..31];
+
+(* Parent *)
+var s0 : new Slice.T(strap Pos = 0)(L, mid);
+\end{lstlisting}
+
+\paragraph{Pros.}  Maximum explicitness.  Named binding at the parent
+eliminates positional ambiguity.
+
+\paragraph{Cons.}  Heaviest syntax.  The named binding (\texttt{strap
+Pos = 0}) is unlike generic arguments (\texttt{8, 1}) and port
+bindings (\texttt{L, mid}), creating a third syntactic category.
+
+%----------------------------------------------------------------------
+\subsection{Recommendation: Option B}
+%----------------------------------------------------------------------
+
+Option~B strikes the right balance.  It is explicit at the receiver
+(the \texttt{strap} modifier), compact at the parent (positional
+binding, same slot as generic arguments), and unambiguous to the
+elaborator.  Option~A is too implicit; Option~C is too verbose.
+
+
+%======================================================================
+\section{Worked Example 1: Carry-Chain Slice}
+\label{sec:carry}
+%======================================================================
+
+A 32-bit ripple-carry adder is built from 32 identical slices.  Each
+slice adds one bit and propagates the carry.  The slice needs its
+position to index into the input operands.
+
+\paragraph{With generics (today).}
+\begin{lstlisting}
+generic interface BitSlice(Pos : nat);
+  type T <: process (
+    A : -bits[32]; B : -bits[32]; Cin : -bool;
+    Sum : +bool; Cout : +bool
+  );
+end BitSlice.
+\end{lstlisting}
+
+The parent instantiates 32 times:
+\begin{lstlisting}
+var s0  : new BitSlice(0).T(A, B, cin0, sum0, cout0);
+var s1  : new BitSlice(1).T(A, B, cout0, sum1, cout1);
+...
+var s31 : new BitSlice(31).T(A, B, cout30, sum31, cout31);
+\end{lstlisting}
+
+Each instantiation triggers a separate elaboration.  The 32
+elaborated bodies are identical except for the constant \texttt{Pos}.
+
+\paragraph{With strap ports (proposed).}
+\begin{lstlisting}
+interface BitSlice;
+  type T <: process (
+    strap Pos : -nat[0..31];
+    A : -bits[32]; B : -bits[32]; Cin : -bool;
+    Sum : +bool; Cout : +bool
+  );
+end BitSlice.
+\end{lstlisting}
+
+The parent:
+\begin{lstlisting}
+<i : 32 :
+  var s[i] : new BitSlice.T(i)(A, B, carry[i], sum[i], carry[i+1]);
+>
+\end{lstlisting}
+
+One elaboration.  32 instances.  Each instance's \texttt{Pos} is
+wired to its loop index.  The synthesizer emits a plain wire for
+\texttt{Pos}; the CHP body reads it as a constant.
+
+
+%======================================================================
+\section{Worked Example 2: Memory Decoder}
+\label{sec:decoder}
+%======================================================================
+
+A bus has four memory-mapped peripherals, each with a base address.
+The decoder examines the address and routes to the correct peripheral.
+
+\begin{lstlisting}
+interface Decoder;
+  type T <: process (
+    strap Base : -bits[32];
+    strap Mask : -bits[32];
+    Addr : -bits[32];
+    Hit  : +bool
+  );
+end Decoder.
+
+module Decoder;
+  reveal T = process
+    chp {
+      var a : bits[32];
+      *[ Addr?a;
+         Hit!((a & Mask) = Base)
+      ]
+    }
+  end;
+begin
+end Decoder.
+\end{lstlisting}
+
+The parent:
+\begin{lstlisting}
+subcells {
+  var d0 : new Decoder.T(16_00000000, 16_FFFF0000)
+                        (addr, hit0);
+  var d1 : new Decoder.T(16_00010000, 16_FFFF0000)
+                        (addr, hit1);
+  var d2 : new Decoder.T(16_00020000, 16_FFFF0000)
+                        (addr, hit2);
+  var d3 : new Decoder.T(16_00030000, 16_FFFF0000)
+                        (addr, hit3);
+}
+\end{lstlisting}
+
+Each decoder reads \texttt{Base} and \texttt{Mask} as constants.  One
+elaboration; four instances with different addresses.
+
+
+%======================================================================
+\section{Reset Semantics}
+\label{sec:reset}
+%======================================================================
+
+\begin{definition}[Epoch]
+An \emph{epoch} is a contiguous interval of execution between two
+consecutive resets.  Within an epoch, a strap port's value does not
+change.
+\end{definition}
+
+\begin{definition}[Strap port semantics]
+A strap port \texttt{strap P : -T} behaves as follows:
+\begin{enumerate}[nosep]
+\item At the start of each epoch, the parent's binding expression
+  is evaluated.  The result $v$ is latched.
+\item Within the epoch, every read of \texttt{P} returns~$v$.  No
+  blocking occurs; no handshake fires.
+\item At the next reset, the binding expression is re-evaluated.
+  The new value $v'$ replaces~$v$.
+\end{enumerate}
+\end{definition}
+
+If the parent's binding expression is a compile-time constant (the
+common case), the value is the same across all epochs.  If the
+expression depends on a signal that changes between resets (e.g., a
+configuration register loaded by software), the value may differ
+between epochs.
+
+The key distinction from a regular port: a strap port provides
+\emph{one value per epoch}, not one value per communication.
+
+
+%======================================================================
+\section{Verification Model}
+\label{sec:verification}
+%======================================================================
+
+\paragraph{Within an epoch.}
+The strap value is universally quantified:
+\[
+  \forall v : T.\;
+    (\text{strap binds to } v) \implies
+    (\text{all reads of } P \text{ yield } v)
+\]
+The Lean proof framework treats $v$ as a parameter of the process
+state, identical to how \texttt{MipsPipelineRefinement.lean} treats
+the instruction memory \texttt{imem : Word $\to$ Instruction} as a
+function that does not change during execution.
+
+\paragraph{Proof obligation on the parent.}
+The parent must provide a value of the declared type:
+\[
+  \text{binding expression} : T
+\]
+This is a type-checking obligation, discharged by the elaborator.
+
+\paragraph{Refinement.}
+A pseudo-static input port \emph{refines} a regular input port.
+Any process that receives a single value on a regular port and
+never receives again is behaviorally equivalent to one that reads
+a strap port.  Formally:
+
+\begin{lstlisting}[language={}]
+(* Regular-port version *)
+chp { var pos : nat[0..31]; Pos?pos; *[ ... use pos ... ] }
+
+(* Strap-port version: equivalent when Pos is read exactly once *)
+chp { *[ ... use Pos ... ] }
+\end{lstlisting}
+
+The refinement proof is a forward simulation: the strap version's
+state space is a subset of the regular version's (the ``post first
+receive'' states).
+
+\paragraph{Ghost treatment.}
+A strap port's value can be referenced in ghost assertions without
+any special handling.  It is a constant within the epoch, so ghost
+invariants may assume its value:
+\begin{lstlisting}
+ghost invariant base_range : Base >= 16_00000000;
+\end{lstlisting}
+
+
+%======================================================================
+\section{Synthesis Model}
+\label{sec:synthesis}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Case} & \textbf{Synthesis} \\
+\midrule
+Binding is compile-time constant & Constant wire (may be optimized away) \\
+Binding is another strap port & Wire forwarding \\
+Binding depends on a runtime signal & Strap latch (sampled at reset) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In the common case (compile-time constant), the synthesizer emits a
+constant wire.  The downstream logic sees the constant and may
+propagate it through combinational simplification.
+
+In the rare case where the binding depends on a runtime signal that
+is stable after reset, the synthesizer emits a strap latch: a
+register that samples the signal once at reset and holds the value
+for the epoch.
+
+
+%======================================================================
+\section{Composition with Generics}
+\label{sec:generics}
+%======================================================================
+
+\begin{principle}[Generic vs.\ strap]
+Use a \textbf{generic parameter} when the value affects
+\emph{elaboration}: type widths, array sizes, loop bounds,
+structural decisions.  Use a \textbf{strap port} when the value is a
+\emph{runtime constant} that does not affect structure.
+\end{principle}
+
+A block may have both:
+\begin{lstlisting}
+generic interface Decoder(W : nat);  (* W: address width *)
+  type T <: process (
+    strap Base : -bits[W];           (* Base: runtime constant *)
+    Addr : -bits[W];
+    Hit  : +bool
+  );
+end Decoder.
+\end{lstlisting}
+
+Here \texttt{W} controls the bit width (elaboration-time), and
+\texttt{Base} is the wired constant (instantiation-time).  A 16-bit
+decoder and a 32-bit decoder are different elaborations; within each,
+the base address is a strap.
+
+
+%======================================================================
+\section{Risks and Open Questions}
+\label{sec:risks}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Array-typed straps.}  A strap port carrying an array
+  (e.g., a lookup table) is meaningful but uncommon.  We allow it; the
+  synthesizer emits parallel wires.
+
+\item \textbf{Record-typed straps.}  A strap carrying a record (e.g.,
+  a configuration struct) is useful.  The synthesizer flattens the
+  record to wires.
+
+\item \textbf{Output straps.}  An output strap would mean ``a value I
+  commit to producing for the entire epoch.''  This is a constant
+  output---unusual but not meaningless.  We defer output straps.
+
+\item \textbf{Strap-to-strap forwarding.}  A child's strap can be
+  bound to the parent's strap.  This is straightforward: the wire
+  passes through.
+
+\item \textbf{Partial instantiation / currying.}  If a type has both
+  strap and regular ports, partial instantiation (binding straps but
+  not ports) could be useful.  We defer this; it adds complexity to
+  the type system.
+
+\item \textbf{Is \texttt{strap} the right keyword?}  Alternatives
+  considered:
+  \begin{itemize}[nosep]
+  \item \texttt{static}---overloaded in C/C++.
+  \item \texttt{const}---could confuse with \texttt{const}
+    declarations.
+  \item \texttt{wired}---descriptive but unusual.
+  \item \texttt{init}---suggests initialization, not constant.
+  \item \texttt{pseudo\_static}---verbose.
+  \end{itemize}
+  We recommend \texttt{strap}: it is short, evocative of hardware
+  practice (``strap pins''), and does not collide with existing
+  keywords.
+\end{enumerate}
+
+
+%======================================================================
+\section{Comparison with Related Work}
+\label{sec:related}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Language} & \textbf{Mechanism} & \textbf{Comparison} \\
+\midrule
+SystemVerilog & \texttt{parameter}, \texttt{localparam}
+  & Closest analog.  \texttt{parameter} is per-instance. \\
+VHDL & \texttt{generic}
+  & Compile-time only; no reset-epoch semantics. \\
+Bluespec & Module parameter
+  & Compile-time; produces separate modules. \\
+Chisel & Constructor argument
+  & Scala-level; folds at generation time. \\
+Filament & Timing-typed channels
+  & No direct analog; timing types cover latency, not constancy. \\
+FCSP & \texttt{node}
+  & Shared variable with no synchronization.  Rejected. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+SystemVerilog's \texttt{parameter} is the closest analog: it is
+per-instance, constant during simulation, and synthesizes as a
+constant.  The difference is that SV parameters are elaboration-time
+(like CAST-3 generics), while our strap ports are instantiation-time
+and may change between resets.  Strap ports are strictly more
+general.
+
+
+%======================================================================
+\section{Recommendation}
+\label{sec:recommendation}
+%======================================================================
+
+\paragraph{Should we add pseudo-static ports?}  Yes.  The
+wired-constant pattern is common in real hardware, the existing
+mechanisms (generics, regular ports) are poor fits, and the
+implementation cost is modest.
+
+\paragraph{Which option?}  Option~B (\texttt{strap} modifier).
+
+\paragraph{Implementation cost.}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Component} & \textbf{Change} & \textbf{Effort} \\
+\midrule
+Lexer & Add \texttt{strap} keyword & 1 line \\
+Grammar & Add \texttt{strap} modifier before port name & 3 rules \\
+Parser ext & Emit \texttt{(strap-port ...)} S-expression & 5 lines \\
+Elaborator & Type-check strap bindings; reject non-constant & 1 day \\
+Synthesizer & Emit wire instead of handshake & 1 day \\
+Lean extractor & Treat strap as universally quantified parameter & 0.5 day \\
+Manual & New subsection in Chapter~8 & 0.5 day \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Total: $\sim$3 days.}
+
+\paragraph{Phase plan.}
+\begin{enumerate}[nosep]
+\item Add lexer keyword and grammar rule (Agent~A).
+\item Add elaborator support: type-check bindings, reject
+  non-constant expressions, emit S-expression (Agent~B).
+\item Update synthesizer: strap port $\to$ wire (Agent~B).
+\item Update Lean extractor: strap $\to$ universally quantified
+  parameter (Agent~D).
+\item Write tests and update manual (Agent~C).
+\end{enumerate}
+
+
+\end{document}
