@@ -584,7 +584,7 @@ Consider a three-stage buffer pipeline:
 
 \begin{lstlisting}
 (* CHP specification *)
-process Buf(L : -bits[8]; R : +bits[8])
+process Buf(port -L : bits[8]; port +R : bits[8])
   chp { var x : bits[8]; *[ L?x; R!x ] }
 end;
 

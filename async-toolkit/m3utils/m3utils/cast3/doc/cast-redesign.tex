@@ -468,7 +468,7 @@ block, no \texttt{subcells} block, no executable text.
 \begin{lstlisting}
 interface Adder;
   const W = 32;
-  type T <: process (L, R : -nat[W]; S : +nat[W]);
+  type T <: process (port -L, -R : nat[W]; port +S : nat[W]);
 end Adder.
 \end{lstlisting}
 
@@ -898,7 +898,7 @@ A generic parameterized by compile-time constants:
 
 \begin{lstlisting}
 generic interface Stage(W : nat, K : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Stage.
 
 generic module Stage(W : nat, K : nat);
@@ -1581,7 +1581,7 @@ At the implementation level, the designer commits to one-hot:
 
 \begin{lstlisting}
 interface ControllerImpl;
-  type T <: process (STATUS : +bits[4]);
+  type T <: process (port +STATUS : bits[4]);
 end ControllerImpl.
 \end{lstlisting}
 
@@ -1692,7 +1692,7 @@ carries a \emph{data type}, and the wire count is derived:
 \begin{lstlisting}
 (* ports carrying typed data *)
 type T <: process (
-  L, R : -bits[32];                       (* 32-bit ring integers *)
+  port -L, -R : bits[32];                       (* 32-bit ring integers *)
   S    : +fp_struct;                       (* floating-point struct *)
   V    : -record (valid : bool; data : nat[8])  (* inline struct *)
 );
@@ -1824,7 +1824,7 @@ explicitly (no type inference):
 generic interface Mapper(
     W : nat;
     F : function(x : -bits[W]) : bits[W]);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Mapper.
 
 generic module Mapper(
@@ -2404,7 +2404,7 @@ environment:
 
 \begin{lstlisting}
 interface Buffer;
-  type T <: process (L : -nat[0..99]; R : +nat[0..99]);
+  type T <: process (port -L : nat[0..99]; port +R : nat[0..99]);
   assume L_bounded : "values on L are in [0..99]";
   guarantee R_faithful : "each value on R equals the
                           corresponding value on L";
@@ -2467,14 +2467,14 @@ updates:
 
 \begin{lstlisting}
 interface Stage0;
-  type T <: process (L : -nat[8]; R : +nat[8]);
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
   ghost var count : nat;
   guarantee count_correct :
     "count = number of values forwarded";
 end Stage0.
 
 interface Stage1;
-  type T <: process (L : -nat[8]; R : +nat[8]);
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
   ghost var count : nat;
   guarantee count_correct :
     "count = number of values forwarded";
@@ -2650,7 +2650,7 @@ end RingParams.
 
 (* Process interface *)
 generic interface Proc(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Proc.
 
 (* Implementation --- ring arithmetic is the spec here:
@@ -2713,7 +2713,7 @@ end CollatzCommon.
 interface Worker;
   import CollatzCommon;
   type T <: process (
-    STRT   : -nat(CollatzCommon.W);
+    port -STRT : nat(CollatzCommon.W);
     STATUS : +CollatzCommon.pair
   );
 end Worker.
@@ -2751,7 +2751,7 @@ environments work in the redesigned syntax.
 
 \begin{lstlisting}
 interface Printer;
-  type T <: process (L : -nat[32]);
+  type T <: process (port -L : nat[32]);
 end Printer.
 
 module Printer;

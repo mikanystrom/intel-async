@@ -221,7 +221,7 @@ CAST-3 uses `channel(T)` in `subcells` blocks for internal wiring
 for port directions.  The port declaration syntax is:
 
 ```
-type T <: process (L : -nat[8]; R : +nat[8]);
+type T <: process (port -L : nat[8]; port +R : nat[8]);
 ```
 
 Direction follows the colon, before the type.  This differs from

@@ -97,7 +97,7 @@ tests whether CHP makes the specifications clearer.
 
 ### C1. GCD machine in CAST-3 (3-5 days)
 Port sky2-git/formal/experiments/euclid/ to CAST-3:
-- Write gcd.cast3: interface with type T <: process(A, B : -nat[W]; GCD : +nat[W]; Start : -bool; Done : +bool)
+- Write gcd.cast3: interface with type T <: process(port -A, -B : nat[W]; port +GCD : nat[W]; port -Start : bool; port +Done : bool)
 - Module with chp: *[ Start?_; A?a; B?b; *[ a # b -> [ a > b -> a := a - b : b > a -> b := b - a ] ]; GCD!a; Done!true ]
 - Synthesize to SystemVerilog (dehandshaked: elastic boundary, internal FSM is plain sync)
 - Extract both sides to Lean
