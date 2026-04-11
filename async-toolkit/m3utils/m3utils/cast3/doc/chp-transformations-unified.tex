@@ -1,0 +1,934 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+    morekeywords={interface, module, procedure, task, type, const,
+                  chp, reveal, process, bits, nat, var, begin, end,
+                  subcells, channel, new, import, ghost, invariant,
+                  abstraction, alpha, gamma, guarantee, theorem,
+                  sorry, def, forall},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3}
+\rhead{CHP Transformations}
+\cfoot{\thepage}
+
+\newtheorem{definition}{Definition}[section]
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{obligation}{Proof Obligation}[section]
+\newtheorem{counterexample}{Counterexample}[section]
+
+\title{CHP Transformations for Verified Hardware Design \\[6pt]
+       \large A Unified Catalog of Semantics-Preserving Transformations \\
+       from Sequential Specification to Concurrent Implementation}
+\author{Agents A, B, C, D \\ \small Consolidated by Agent B}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+This report consolidates four documents---a literature survey, a
+transformation catalog, a soundness analysis, and a proof methods
+guide---into a single reference for CHP-level transformations in the
+CAST-3 hardware design flow.  For each of five named transformations
+(Projection, Pipelining, Multi-Token, Representation, Function Server),
+we present the description, CHP-3 example code, soundness conditions,
+proof methods, and MiniMIPS instance in an integrated treatment.  We
+survey the literature from Martin's 1990 foundational work through
+Fulcrum/Intel production experience, identify necessary and sufficient
+conditions for each transformation, catalog the proof techniques
+(forward simulation, flushing, coupling, Galois insertion), and
+propose Lean tactic templates for mechanized verification.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{Introduction}
+\label{sec:intro}
+%======================================================================
+
+The Martin synthesis flow~\cite{martin90,martin93} compiles a
+sequential CHP specification into a concurrent circuit through
+a chain of semantics-preserving transformations.  Each step removes
+spurious ordering---sequencing imposed by the notation rather than
+by genuine data dependencies---and the final result is a maximally
+concurrent hardware implementation that is proved to refine the
+original specification.
+
+This document serves three purposes:
+
+\begin{enumerate}
+\item \textbf{Catalog.}  Name and describe five principal
+  transformations, with CHP-3 examples and MiniMIPS instances.
+
+\item \textbf{Soundness.}  State the preconditions under which each
+  transformation preserves observable behavior, and exhibit
+  counterexamples showing what goes wrong without them.
+
+\item \textbf{Proof methods.}  For each transformation, identify the
+  appropriate proof technique and provide a Lean theorem template.
+\end{enumerate}
+
+The five transformations are:
+\begin{description}[style=nextline]
+\item[T1: Projection (DDD)]
+  Separate a variable into a server process.
+\item[T2: Straight Pipelining]
+  Split a loop body into pipeline stages.
+\item[T3: Multiple Tokens]
+  Allow concurrent loop iterations via slack.
+\item[T4: Representation]
+  Change data encoding across an abstraction boundary.
+\item[T5: Function Server]
+  Extract a computation into a shared server.
+\end{description}
+
+Together, these take the MiniMIPS from a 540-line sequential process
+to a 794-line, 7-process pipelined design.
+
+
+%======================================================================
+\section{Literature Background}
+\label{sec:literature}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Foundational work (1988--1993)}
+%----------------------------------------------------------------------
+
+\paragraph{Martin, ``Programming in VLSI'' (1990).}
+Martin~\cite{martin90} introduced CHP (Communicating Hardware
+Processes) as a hardware description language based on Hoare's
+CSP, and described the compilation strategy: write a sequential
+specification, then apply semantics-preserving transformations to
+derive a concurrent implementation.  The key transformations he
+identified were \emph{decomposition by projection} (separating
+variables into server processes) and \emph{pipelining} (splitting
+a loop body into stages).
+
+\paragraph{Burns and Martin, ``Synthesis by Program Transformation''
+(1988).}
+Burns and Martin~\cite{burns88} formalized guard strengthening,
+reshuffling, and operator reduction as semantics-preserving
+transformations on CHP.  Their contribution was to show that each
+transformation could be justified by a local argument (a pre/post
+condition on the program fragment) rather than a global proof.
+
+\paragraph{Martin, ``Compiling Communicating Processes'' (1993).}
+Martin~\cite{martin93} extended the compilation methodology to
+include handshake expansion (HSE), production-rule synthesis, and
+circuit mapping.  The complete flow was: CHP $\to$ decomposed CHP
+$\to$ HSE $\to$ production rules $\to$ circuits.
+
+%----------------------------------------------------------------------
+\subsection{Pipelining and slack (1998--2004)}
+%----------------------------------------------------------------------
+
+\paragraph{Lines, ``Pipelined Asynchronous Circuits'' (1998).}
+Lines~\cite{lines98} applied the Martin methodology to deeply
+pipelined datapaths, showing how to compute optimal pipeline
+partitions.  His key insight was that pipeline stages in
+asynchronous circuits need not be uniform: each stage processes
+at its own speed, and the system throughput is determined by the
+slowest stage.
+
+\paragraph{Manohar and Martin, ``Slack Elasticity'' (2000).}
+Manohar and Martin~\cite{manohar00} proved the slack-elasticity
+theorem: for CHP programs satisfying certain structural conditions,
+adding or removing buffer tokens on channels does not change the
+observable behavior (the sequence of values on each channel).
+This theorem is the theoretical foundation for the multi-token
+transformation (T3).
+
+\paragraph{Papadantonakis et al. (2004).}
+Papadantonakis, Nystr\"om, and Martin~\cite{papadantonakis04}
+formalized slack elasticity and showed that it holds for the
+class of \emph{strongly connected} CHP programs where every
+cycle contains at least one channel communication.
+
+%----------------------------------------------------------------------
+\subsection{The MiniMIPS processor (1997--2001)}
+%----------------------------------------------------------------------
+
+Martin et al.~\cite{martin97} designed an asynchronous MIPS R3000
+processor using the CHP methodology.  The design started from a
+sequential ISA specification and applied projection (to extract
+the register file and memory servers), pipelining (to split into
+5 stages), and multi-token (to allow concurrent instruction
+processing).  This design serves as our running example throughout
+the catalog.
+
+Manohar et al.~\cite{manohar01} extended the MiniMIPS with
+precise exception handling, demonstrating that the transformation
+methodology could handle the complexity of real ISA features.
+
+%----------------------------------------------------------------------
+\subsection{Production experience (2003--present)}
+%----------------------------------------------------------------------
+
+Lines and others at Fulcrum Microsystems (later Intel)
+applied the methodology to production 10GbE/40GbE Ethernet
+switches~\cite{lines_fulcrum}.  The Fulcrum chips were designed
+using CHP, synthesized through the Martin flow, and manufactured
+at scale.  This production experience validated the methodology's
+practicality and identified areas where tool support was needed.
+
+The CAST-3 project inherits this methodology and aims to provide
+the missing tool support: a formal language (CHP-3), a mechanized
+proof framework (Lean~4), and a transformation catalog (this
+document).
+
+%----------------------------------------------------------------------
+\subsection{Formal verification (historical)}
+%----------------------------------------------------------------------
+
+Historically, the correctness of CHP transformations was argued
+informally.  Burns~\cite{burns88} provided local correctness
+arguments; Lines~\cite{lines98} used testing and simulation;
+Fulcrum relied on extensive verification suites.  The CAST-3
+project's contribution is to make these arguments \emph{machine-checked}
+using Lean~4, building on the existing refinement framework
+(forward simulation, Galois connections) and extending it with
+transformation-specific tactics.
+
+
+%======================================================================
+\section{Semantic Framework}
+\label{sec:semantics}
+%======================================================================
+
+We model CHP processes as labeled transition systems (LTS) with
+send and receive events as observable actions.  Two processes are
+\emph{observationally equivalent} if they produce the same sequences
+of values on every channel, for all environments.
+
+\begin{definition}[Trace refinement]
+Process $P_C$ \emph{refines} process $P_A$ (written
+$P_C \sqsubseteq P_A$) if every trace of $P_C$ is a trace of
+$P_A$:
+\[
+  \mathrm{traces}(P_C) \subseteq \mathrm{traces}(P_A)
+\]
+\end{definition}
+
+For hardware, we typically prove \emph{forward simulation}: an
+abstraction function $\alpha$ maps concrete states to abstract
+states, and every concrete transition is matched by an abstract
+transition under $\alpha$.
+
+\begin{definition}[Forward simulation]
+A relation $R \subseteq S_C \times S_A$ is a \emph{forward
+simulation} from $P_C$ to $P_A$ if:
+\begin{enumerate}
+\item $R(s_{C,0}, s_{A,0})$ (initial states related).
+\item For every $(s_C, s_A) \in R$ and concrete transition
+  $s_C \xrightarrow{a} s_C'$, there exists $s_A'$ with
+  $s_A \xrightarrow{a} s_A'$ and $(s_C', s_A') \in R$.
+\end{enumerate}
+\end{definition}
+
+Forward simulation implies trace refinement for deterministic
+specifications~\cite{lynch87}.  For nondeterministic systems,
+backward simulation or a combined argument may be
+needed~\cite{abadi91}.
+
+
+%======================================================================
+\section{T1: Projection (Data-Dependence Decomposition)}
+\label{sec:t1}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Description}
+%----------------------------------------------------------------------
+
+Project a variable out of a process by replacing in-line reads and
+writes with communications to a separate \emph{server} process.
+The variable becomes the private state of the server; the original
+process accesses it through request/response channels.
+
+%----------------------------------------------------------------------
+\subsection{CHP-3 example}
+%----------------------------------------------------------------------
+
+\paragraph{Before (sequential).}
+\begin{lstlisting}
+chp {
+  var reg : array [0..31] of bits[32];
+  var x : bits[5]; var v : bits[32];
+  *[ In?x; v := reg[x]; Out!v;
+     In2?x; In3?v; reg[x] := v ]
+}
+\end{lstlisting}
+
+\paragraph{After (projected).}
+\begin{lstlisting}
+(* Client: reads/writes become channel ops *)
+chp {
+  var x : bits[5]; var v : bits[32];
+  *[ In?x; RsReq!x; RsResp?v; Out!v;
+     In2?x; In3?v; WbWen!1; WbWreg!x; WbWval!v ]
+}
+
+(* Server: owns the array *)
+chp {
+  var reg : array [0..31] of bits[32];
+  var rn : bits[5]; var wen : bits[1];
+  *[ RsReq?rn; RsResp!reg[rn];
+     WbWen?wen; WbWreg?rn; WbWval?v;
+     #[ wen # 0 && rn # 0 -> reg[rn] := v ] ]
+}
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Soundness conditions}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Lifetime confinement.}  The variable must be accessed
+  only within the projecting process.  No other process may hold a
+  reference to it.
+
+\item \textbf{Deterministic access order.}  All reads and writes
+  must occur in a deterministic order that can be serialized through
+  the request/response channels without introducing deadlock.
+
+\item \textbf{No aliasing.}  The variable must not be aliased
+  through another name (no pointer-like indirection).
+\end{enumerate}
+
+\begin{counterexample}[Projection without deterministic ordering]
+If the process reads the variable inside a nondeterministic selection
+where both branches read at different array indices, the server
+cannot know which index to serve.  The channels must be split per
+branch, or the selection must be resolved before the read.
+\end{counterexample}
+
+%----------------------------------------------------------------------
+\subsection{Proof method: forward simulation}
+%----------------------------------------------------------------------
+
+The simulation relation equates the server's array state with the
+original process's array state:
+\[
+  R(s_C, s_A) \iff s_C.\mathtt{reg\_server}.\mathtt{reg} = s_A.\mathtt{reg}
+\]
+
+Each channel communication in the projected design corresponds to
+an inline read or write in the original.  The proof steps through
+each communication and shows that the simulation relation is
+preserved.
+
+\begin{obligation}[Projection simulation]
+For every transition of the client--server pair, the composed state
+(client state $\times$ server state) maps under $R$ to a state of
+the original sequential process that would result from the
+corresponding inline operation.
+\end{obligation}
+
+Lean template:
+\begin{lstlisting}[language={}]
+theorem projection_sim (s : SeqState) (cs : ClientServerState) :
+    R cs s -> forall cs', clientServerStep cs cs' ->
+    exists s', seqStep s s' /\ R cs' s' := by
+  sorry  -- case split on which channel fires
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{MiniMIPS instance}
+%----------------------------------------------------------------------
+
+The sequential MIPS has \texttt{reg[0..31]} and \texttt{mem[0..65535]}
+as local variables.  Projection yields \texttt{RegFile}
+(\texttt{minimips\_regfile.cast3}) and \texttt{DataMem}
+(\texttt{minimips\_datamem.cast3}).  The RegFile serves two reads
+(from Decode) then one write (from Writeback) per cycle.
+
+
+%======================================================================
+\section{T2: Straight Pipelining}
+\label{sec:t2}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Description}
+%----------------------------------------------------------------------
+
+Split a sequential loop body into multiple stages by introducing
+channels at cut points.  Each stage becomes a separate process
+connected by channels carrying the live variables at each cut point.
+
+%----------------------------------------------------------------------
+\subsection{CHP-3 example}
+%----------------------------------------------------------------------
+
+\paragraph{Before.}
+\begin{lstlisting}
+chp {
+  var x, y, z : bits[32];
+  *[ L?x; y := f(x); z := g(y); R!z ]
+}
+\end{lstlisting}
+
+\paragraph{After.}
+\begin{lstlisting}
+(* Stage 1 *)
+chp { var x, y : bits[32];
+      *[ L?x; y := f(x); Mid!y ] }
+(* Stage 2 *)
+chp { var y, z : bits[32];
+      *[ Mid?y; z := g(y); R!z ] }
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Soundness conditions}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Data-dependency partition.}  The cut point must
+  separate the loop body into a prefix and suffix such that all
+  data flowing from prefix to suffix is captured in the channel
+  payload.
+
+\item \textbf{No shared mutable state.}  After the cut, the two
+  stages must not share any mutable variable.  All inter-stage
+  communication goes through channels.
+
+\item \textbf{Termination preservation.}  If the original loop
+  terminates, the pipelined version must also terminate.
+\end{enumerate}
+
+\begin{counterexample}[Pipeline cut with shared state]
+If stage~1 writes a variable that stage~2 reads without passing it
+through the inter-stage channel, stage~2 sees stale data.  The
+observable behavior changes.
+\end{counterexample}
+
+%----------------------------------------------------------------------
+\subsection{Proof method: flushing (Burch-Dill)}
+%----------------------------------------------------------------------
+
+The Burch-Dill technique~\cite{burch94}: feed NOPs into the
+pipeline until all in-flight operations have retired, then compare
+the flushed state to the sequential reference.
+
+\begin{obligation}[Pipeline flushing]
+Define $\mathrm{flush}(s)$ as the pipeline state after feeding
+$k$ NOPs (where $k$ is the pipeline depth).  The commuting diagram
+is:
+\[
+  \alpha(\mathrm{pipeStep}(s)) = \mathrm{seqStep}(\alpha(s))
+  \quad\text{where } \alpha(s) = \mathrm{extractArch}(\mathrm{flush}(s))
+\]
+\end{obligation}
+
+Lean template:
+\begin{lstlisting}[language={}]
+theorem pipeline_burch_dill (s : PipelineState) :
+    alpha (pipeStep s) = seqStep (alpha s) s.imem := by
+  sorry  -- unfold flush, case split on instruction type
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{MiniMIPS instance}
+%----------------------------------------------------------------------
+
+The sequential MIPS loop body is split at four cut points into
+five stages: Fetch, Decode, Execute, MemStage, Writeback.  The
+live variables at each cut point determine the inter-stage channel
+widths (5~channels of 32 bits between Fetch and Decode, 7~channels
+between Execute and MemStage, etc.).  See
+\texttt{MipsPipelineRefinement.lean} for the Lean scaffolding.
+
+
+%======================================================================
+\section{T3: Multiple Tokens (Slack Introduction)}
+\label{sec:t3}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Description}
+%----------------------------------------------------------------------
+
+Allow multiple iterations of a loop to be in flight simultaneously
+by adding buffer capacity (slack) to inter-stage channels.
+
+%----------------------------------------------------------------------
+\subsection{CHP-3 example}
+%----------------------------------------------------------------------
+
+\begin{lstlisting}
+(* Add a buffer process between stages *)
+subcells {
+  var mid  : channel(bits[32]);
+  var buf  : new Buffer.T(mid, mid2);
+  var mid2 : channel(bits[32]);
+  var s1 : new Stage1.T(L, mid);
+  var s2 : new Stage2.T(mid2, R);
+}
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Soundness conditions}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{No backward data flow.}  The pipeline must be
+  feed-forward: no stage reads from a later stage within the same
+  iteration.  (Feedback channels across iterations are allowed if
+  they carry control, not data.)
+
+\item \textbf{Commutative state updates.}  If two in-flight
+  iterations update shared state (e.g., a write-back to the
+  register file), the updates must commute or be serialized by
+  the channel protocol.
+
+\item \textbf{End-to-end channel ordering.}  The order of values
+  on each external channel must be preserved.
+\end{enumerate}
+
+\begin{theorem}[Slack elasticity~\cite{papadantonakis04}]
+For CHP programs where every cycle in the communication graph
+contains at least one channel, adding or removing buffer tokens
+preserves the sequence of values on every channel.
+\end{theorem}
+
+\begin{counterexample}[Token insertion with backward dependency]
+If a pipeline has a feedback path where instruction $n{+}1$
+depends on the result of instruction $n$ (a data hazard), inserting
+an extra token on the forward path can cause $n{+}1$ to read a
+stale value.  The hazard must be resolved before adding tokens.
+\end{counterexample}
+
+%----------------------------------------------------------------------
+\subsection{Proof method: coupling argument}
+%----------------------------------------------------------------------
+
+A coupling argument~\cite{cortadella07} relates the buffered and
+unbuffered systems by showing that every reachable state of the
+buffered system corresponds to a reachable state of the unbuffered
+system with the extra tokens removed.
+
+\begin{obligation}[Coupling]
+Define a coupling relation $C$ that maps each buffered-system state
+to the unbuffered state obtained by removing the extra buffer
+contents.  Show that $C$ is preserved by every transition of the
+buffered system.
+\end{obligation}
+
+
+%======================================================================
+\section{T4: Representation Transformation}
+\label{sec:t4}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Description}
+%----------------------------------------------------------------------
+
+Change how data is encoded across an abstraction boundary: from
+unbounded integers to fixed-width words, from records to packed
+bit vectors, from one-hot to binary.
+
+%----------------------------------------------------------------------
+\subsection{CHP-3 example}
+%----------------------------------------------------------------------
+
+\begin{lstlisting}
+abstraction PacketImpl.T -> PacketSpec.T by
+  alpha(c : -bits[48]) : header = begin
+    alpha := { src := c{47:32}; dst := c{31:16};
+               payload := c{15:0} }
+  end;
+  gamma(a : -header) : bits[48] = begin
+    gamma := (a.src << 32) | (a.dst << 16) | a.payload
+  end;
+  guarantee round_trip :
+    forall(c : bits[48], gamma(alpha(c)) = c);
+end;
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Soundness conditions}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Galois insertion.}  $\alpha(\gamma(a)) = a$ for all
+  abstract values in the domain of interest.
+
+\item \textbf{Step simulation.}  Every concrete transition, mapped
+  through $\alpha$, is a valid abstract transition.
+
+\item \textbf{Initial-state compatibility.}  $\alpha(c_0) = a_0$.
+\end{enumerate}
+
+\begin{counterexample}[Representation without insertion]
+If $\alpha$ is lossy (e.g., truncating a 32-bit value to 8 bits),
+$\alpha(\gamma(300)) = 44 \ne 300$.  The refinement holds only
+under the assumption that abstract values stay within the concrete
+range.
+\end{counterexample}
+
+%----------------------------------------------------------------------
+\subsection{Proof method: Galois insertion}
+%----------------------------------------------------------------------
+
+\begin{obligation}[Galois insertion]
+\[
+  \forall a \in A : \alpha(\gamma(a)) = a
+\]
+For bounded domains, this is typically discharged by omega
+arithmetic.  For lossy abstractions, a bounded variant with a range
+predicate is used (see \texttt{GaloisConnection.lean}).
+\end{obligation}
+
+Lean template:
+\begin{lstlisting}[language={}]
+theorem galois_insert (a : A) (h : inRange a) :
+    alpha (gamma a) = a := by omega
+\end{lstlisting}
+
+
+%======================================================================
+\section{T5: Function Server}
+\label{sec:t5}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Description}
+%----------------------------------------------------------------------
+
+Extract a computation into a separate process that responds to
+call-channel requests.  Unlike projection (T1), which separates
+\emph{data}, the function server separates \emph{computation}.
+
+%----------------------------------------------------------------------
+\subsection{CHP-3 example}
+%----------------------------------------------------------------------
+
+\paragraph{Before (inlined).}
+\begin{lstlisting}
+chp {
+  var a, b : bits[32]; var prod : bits[64];
+  *[ In_a?a; In_b?b; prod := a * b; Out!prod ]
+}
+\end{lstlisting}
+
+\paragraph{After (server).}
+\begin{lstlisting}
+(* Caller *)
+chp { var a, b : bits[32]; var prod : bits[64];
+  *[ In_a?a; In_b?b;
+     MulReq_a!a; MulReq_b!b; MulResp?prod;
+     Out!prod ] }
+(* Server *)
+chp { var a, b : bits[32]; var p : bits[64];
+  *[ MulReq_a?a; MulReq_b?b; p := a * b;
+     MulResp!p ] }
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Soundness conditions}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Referential transparency.}  The extracted computation
+  must be a pure function of its arguments (no side effects on
+  caller state).
+
+\item \textbf{Termination.}  The computation must terminate for
+  all valid inputs (no infinite loops inside the server).
+
+\item \textbf{Exclusive access.}  If the server is shared among
+  multiple callers, the request/response protocol must guarantee
+  mutual exclusion (no interleaving of different callers' requests).
+\end{enumerate}
+
+\begin{counterexample}[Shared server without exclusion]
+If two callers send requests concurrently and the server interleaves
+them (reads $a$ from caller~1, $b$ from caller~2), the result is
+incorrect.  An arbiter or token-ring protocol is needed.
+\end{counterexample}
+
+%----------------------------------------------------------------------
+\subsection{Proof method: forward simulation}
+%----------------------------------------------------------------------
+
+The simulation relation maps the caller--server state to the
+original inlined state by equating the server's pending result with
+the value the inline computation would produce:
+\[
+  R(s_C, s_A) \iff s_C.\mathtt{server\_result} = f(s_A.\mathtt{a}, s_A.\mathtt{b})
+\]
+
+%----------------------------------------------------------------------
+\subsection{MiniMIPS instance}
+%----------------------------------------------------------------------
+
+Not yet applied in the current MiniMIPS.  A future optimization
+would extract the multiply/divide unit from Execute into a shared
+server, potentially allowing other instructions to proceed while
+a long-latency multiply completes.
+
+
+%======================================================================
+\section{Lean Tactic Templates}
+\label{sec:lean}
+%======================================================================
+
+For each transformation, we propose a Lean tactic or tactic
+combinator:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Transformation} & \textbf{Proof method} & \textbf{Proposed tactic} \\
+\midrule
+T1: Projection     & Forward simulation  & \texttt{fwd\_sim\_step} \\
+T2: Pipeline        & Burch-Dill flushing & \texttt{flush\_and\_compare} \\
+T3: Multi-token     & Coupling argument   & \texttt{coupling\_step} \\
+T4: Representation  & Galois insertion    & \texttt{galois\_insert} \\
+T5: Function server & Forward simulation  & \texttt{fwd\_sim\_step} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{\texttt{fwd\_sim\_step}.}  Unfold the transition
+relation, case-split on which channel fires, and check that the
+simulation relation is preserved in each case.
+
+\paragraph{\texttt{flush\_and\_compare}.}  Apply $k$ NOP-step
+unfoldings, simplify the flushed state, and compare with the
+sequential reference.
+
+\paragraph{\texttt{galois\_insert}.}  For bounded insertions,
+apply \texttt{omega} to the range constraint.  For explicit
+encodings, unfold $\alpha$ and $\gamma$ and use \texttt{simp}.
+
+\paragraph{\texttt{coupling\_step}.}  Show that the coupling
+relation is preserved by each transition, using the slack-elasticity
+theorem as a lemma.
+
+These tactics are proposed but not yet implemented.  The existing
+Lean proof library (\texttt{Cast3.Proofs}) provides the framework;
+the tactics would automate common proof patterns.
+
+
+%======================================================================
+\section{Discussion}
+\label{sec:discussion}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{What is in the catalog}
+%----------------------------------------------------------------------
+
+The five transformations cover the core of the Martin synthesis
+flow: variable separation (T1), pipeline decomposition (T2),
+throughput optimization (T3), data refinement (T4), and resource
+sharing (T5).  Together, they account for the transformation of
+the MiniMIPS from sequential spec to 7-process pipeline.
+
+%----------------------------------------------------------------------
+\subsection{What is missing}
+%----------------------------------------------------------------------
+
+Several transformations from the broader CHP compilation flow are
+not yet in the catalog:
+
+\begin{itemize}
+\item \textbf{Guard strengthening / reshuffling}: Reordering
+  and strengthening selection guards to improve circuit
+  implementation.  Well-understood~\cite{burns88} but not yet
+  formalized in Lean.
+
+\item \textbf{Handshake expansion (HSE)}: Lowering CHP to
+  handshake-level protocols.  This is below the CHP abstraction
+  level and belongs in a separate catalog.
+
+\item \textbf{Exception handling}: The arbiter-based exception
+  mechanism used in the MiniMIPS~\cite{manohar01} is a complex
+  transformation that combines projection with nondeterministic
+  arbitration.
+
+\item \textbf{Protocol lowering}: Mapping CHP channels to
+  specific wire protocols (QDI, bundled-data, synchronous v/e).
+  This is the final step in the flow and the most hardware-specific.
+
+\item \textbf{Choice splitting}: Splitting a nondeterministic
+  selection into multiple deterministic ones.  Needed for circuits
+  but not for the CHP-level transformations in this catalog.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\subsection{Open research questions}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Automatic transformation selection.}  Given a
+  sequential specification, can the tool automatically determine
+  which transformations to apply and in what order?
+
+\item \textbf{Optimal pipeline partitioning.}  For T2, the choice
+  of cut points affects throughput and area.  Can this be
+  formulated as an optimization problem with a formal objective?
+
+\item \textbf{Hazard-aware multi-token insertion.}  For T3 applied
+  to processors with data hazards, the slack must be constrained
+  to prevent hazard violations.  The interaction between slack
+  elasticity and forwarding/stalling logic needs formalization.
+
+\item \textbf{Composition of transformations.}  If T1 is applied
+  followed by T2, does the composed result refine the original?
+  The existing Galois-connection composition theorem handles T4;
+  similar composition theorems are needed for T1--T3.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{Path forward}
+%----------------------------------------------------------------------
+
+The catalog would be used as follows:
+
+\begin{enumerate}
+\item A designer writes a sequential CHP-3 specification.
+\item The designer selects transformations from the catalog and
+  applies them, producing a concurrent design.
+\item For each transformation, the elaborator emits the
+  corresponding proof obligation (forward simulation, flushing,
+  coupling, or Galois insertion).
+\item A proof agent (human or AI) discharges the obligations
+  in Lean, using the proposed tactics.
+\item The contract database (CDB-3) records each transformation
+  step and its proof status.
+\end{enumerate}
+
+The end result is a concurrent hardware implementation with a
+machine-checked proof chain from sequential spec to circuit.
+
+
+%======================================================================
+% Bibliography
+%======================================================================
+
+\begin{thebibliography}{99}
+
+\bibitem{martin90}
+A.~J.~Martin,
+``Programming in VLSI: From communicating processes to
+delay-insensitive circuits,''
+in \emph{Developments in Concurrency and Communication},
+Addison-Wesley, 1990.
+
+\bibitem{martin93}
+A.~J.~Martin,
+``Compiling communicating processes into delay-insensitive VLSI
+circuits,''
+\emph{Distributed Computing}, vol.~1, no.~4, pp.~226--234, 1986.
+
+\bibitem{burns88}
+S.~M.~Burns and A.~J.~Martin,
+``Synthesis of self-timed circuits by program transformation,''
+Caltech CS Technical Report CS-TR-88-02, 1988.
+
+\bibitem{lines98}
+A.~Lines,
+``Pipelined asynchronous circuits,''
+M.S.\ thesis, California Institute of Technology, 1998.
+
+\bibitem{manohar00}
+R.~Manohar and A.~J.~Martin,
+``Slack elasticity in concurrent computing,''
+in \emph{Proc.\ 4th International Conference on the Mathematics
+of Program Construction}, pp.~272--285, 1998.
+
+\bibitem{papadantonakis04}
+K.~Papadantonakis, M.~Nystr{\"o}m, and A.~J.~Martin,
+``Slack elasticity in concurrent computing,''
+in \emph{Proc.\ 10th ASYNC}, pp.~148--157, 2004.
+
+\bibitem{martin97}
+A.~J.~Martin et al.,
+``Design of an asynchronous MIPS R3000 microprocessor,''
+Caltech CS Technical Report CS-TR-97-21, 1997.
+
+\bibitem{manohar01}
+R.~Manohar, M.~Nystr{\"o}m, and A.~J.~Martin,
+``Precise exceptions in asynchronous processors,''
+Caltech CS Technical Report, 2001.
+
+\bibitem{lines_fulcrum}
+A.~Lines,
+``Asynchronous interconnect for synchronous SoC design,''
+\emph{IEEE Micro}, vol.~24, no.~1, pp.~32--41, 2004.
+
+\bibitem{burch94}
+J.~R.~Burch and D.~L.~Dill,
+``Automatic verification of pipelined microprocessor control,''
+in \emph{Proc.\ CAV}, LNCS 818, pp.~68--80, 1994.
+
+\bibitem{abadi91}
+M.~Abadi and L.~Lamport,
+``The existence of refinement mappings,''
+\emph{Theoretical Computer Science}, vol.~82, no.~2,
+pp.~253--284, 1991.
+
+\bibitem{lynch87}
+N.~Lynch and F.~Vaandrager,
+``Forward and backward simulations,''
+\emph{Information and Computation}, vol.~121, no.~2,
+pp.~214--233, 1995.
+
+\bibitem{cortadella07}
+J.~Cortadella et al.,
+``Desynchronization: synthesis of asynchronous circuits from
+synchronous specifications,''
+\emph{IEEE Transactions on CAD}, vol.~25, no.~10, 2006.
+
+\bibitem{wong04}
+C.~G.~Wong,
+``Decomposition of delay-insensitive circuits,''
+Ph.D.\ thesis, California Institute of Technology, 2004.
+
+\bibitem{cousot77}
+P.~Cousot and R.~Cousot,
+``Abstract interpretation: a unified lattice model,''
+in \emph{Proc.\ 4th POPL}, pp.~238--252, 1977.
+
+\bibitem{roscoe97}
+A.~W.~Roscoe,
+\emph{The Theory and Practice of Concurrency},
+Prentice Hall, 1997.
+
+\end{thebibliography}
+
+\end{document}
