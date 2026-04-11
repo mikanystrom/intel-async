@@ -130,20 +130,20 @@ interface MipsSeq;
   // =================================================================
   // Arithmetic helper procedures
   // =================================================================
+  // Generic sign extension: extend the low N bits of x to 32 bits.
+  // If bit (N-1) is set, fill upper bits with ones; else with zeros.
+  // N is passed as a runtime parameter (8 or 16 in practice).
 
-  procedure sign_ext16(x : -nat) : nat
+  procedure sign_ext(x : -nat; n : -nat) : nat
     = begin
-        [ x >= 16_8000 ->
-            sign_ext16 := (x | 16_FFFF0000) & MASK32
-        [] else -> sign_ext16 := x
-        ]
-      end;
-
-  procedure sign_ext8(x : -nat) : nat
-    = begin
-        [ x >= 16_80 ->
-            sign_ext8 := (x | 16_FFFFFF00) & MASK32
-        [] else -> sign_ext8 := x
+        var mask : nat;
+        var sign_bit : nat;
+        mask := (1 << n) - 1;
+        sign_bit := 1 << (n - 1);
+        [ (x & sign_bit) # 0 ->
+            sign_ext := (x | (MASK32 ^ mask)) & MASK32
+        [] (x & sign_bit) = 0 ->
+            sign_ext := x & mask
         ]
       end;
 
@@ -269,7 +269,7 @@ module MipsSeq;
         funct_v   := instr & 16_3F;
         jtarget   := instr & 16_3FFFFFF;
         raw_imm16 := instr & 16_FFFF;
-        imm       := sign_ext16(raw_imm16);
+        imm       := sign_ext(raw_imm16, 16);
 
         // --- Defaults ---
         result := 0; dest := 0; reg_write := 0;
@@ -597,7 +597,7 @@ module MipsSeq;
 
           [] memop >= MEM_LB && memop <= MEM_LW ->
             [ memop = MEM_LB ->
-              result := sign_ext8(mem[addr & 16_FFFF])
+              result := sign_ext(mem[addr & 16_FFFF], 8)
             [] memop = MEM_LBU ->
               result := mem[addr & 16_FFFF]
             [] memop = MEM_LH ->
