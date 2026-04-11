@@ -23,8 +23,8 @@ interface FPConvertImpl(
   DstMbits : nat, DstEbits : nat
 );
   type T <: process (
-    Src : -bits[1 + SrcEbits + SrcMbits];
-    Dst : +bits[1 + DstEbits + DstMbits]
+    port -Src : bits[1 + SrcEbits + SrcMbits];
+    port +Dst : bits[1 + DstEbits + DstMbits]
   );
 end FPConvertImpl.
 

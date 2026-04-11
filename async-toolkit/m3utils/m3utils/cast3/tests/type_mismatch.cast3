@@ -1,6 +1,6 @@
 (* ERROR: connecting ports with incompatible types in subcells *)
 interface Buf(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Buf.
 
 module BadWiring;

@@ -1,6 +1,6 @@
 (* Test: << (left shift) operator *)
 interface OpsShl;
-  type T <: process (R : +bits[16]);
+  type T <: process (port +R : bits[16]);
 end OpsShl.
 
 module OpsShl;

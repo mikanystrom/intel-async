@@ -1,6 +1,6 @@
 (* 12. Multiple positional params *)
 interface Cell(W : nat, D : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Cell.
 
 interface Cell8x4 = Cell(8, 4) end Cell8x4.

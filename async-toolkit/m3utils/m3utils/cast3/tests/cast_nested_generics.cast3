@@ -1,14 +1,14 @@
 (* 15. Nested generics — 3 levels *)
 interface Inner(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Inner.
 
 interface Middle(W : nat, D : nat);
   import Inner;
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Middle.
 
 interface Outer(W : nat, D : nat, N : nat);
   import Middle;
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Outer.

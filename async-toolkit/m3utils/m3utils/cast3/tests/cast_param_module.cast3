@@ -1,6 +1,6 @@
 (* 9. Module inherits interface params *)
 interface Stage(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Stage.
 
 module Stage;

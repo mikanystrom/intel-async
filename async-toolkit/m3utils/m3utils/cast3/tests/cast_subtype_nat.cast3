@@ -2,5 +2,5 @@
 interface Ranges;
   type narrow = nat[0..99];
   type wide = nat[0..255];
-  type T <: process (In : -narrow; Out : +wide);
+  type T <: process (port -In : narrow; port +Out : wide);
 end Ranges.

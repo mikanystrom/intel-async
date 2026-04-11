@@ -5,31 +5,27 @@ import Cast3.RTL
 open Cast3.RTL
 
 inductive GCDState where
-  | IDLE
-  | COMPUTE
-  | DONE
+  | S0
+  | S1
+  | S2
   deriving Repr, BEq, Inhabited
 
 def GCDModule : RTLModule where
   name := "GCD"
   ports := [
-    { name := "A", dir := PortDir.input, dataWidth := 32 },
-    { name := "B", dir := PortDir.input, dataWidth := 32 },
-    { name := "R", dir := PortDir.output, dataWidth := 32 }
+    { name := "A", dir := PortDir.input, dataWidth := 32 }
+    { name := "B", dir := PortDir.input, dataWidth := 32 }
+    { name := "Result", dir := PortDir.output, dataWidth := 32 }
   ]
-  stateEnum := { name := "state_t", states := ["IDLE", "COMPUTE", "DONE"] }
+  stateEnum := { name := "state_t", states := ["S0", "S1", "S2"] }
   registers := [
-    { name := "b_r", width := 32 },
-    { name := "a_r", width := 32 },
-    { name := "b_latched_r", width := 1 },
-    { name := "a_latched_r", width := 1 },
-    { name := "b_latch_r", width := 32 },
-    { name := "a_latch_r", width := 32 }
+    { name := "b_r", width := 32 }
+    { name := "a_r", width := 32 }
   ]
-  initState := "IDLE"
-  initRegs := [("a_r", 0), ("b_r", 0), ("a_latch_r", 0), ("b_latch_r", 0), ("a_latched_r", 0), ("b_latched_r", 0)]
+  initState := "S0"
+  initRegs := [("a_r", 0), ("b_r", 0)]
 
 def GCDInitState : RegState where
-  fsm := "IDLE"
-  regs := [("a_r", 0), ("b_r", 0), ("a_latch_r", 0), ("b_latch_r", 0), ("a_latched_r", 0), ("b_latched_r", 0)]
+  fsm := "S0"
+  regs := [("a_r", 0), ("b_r", 0)]
 

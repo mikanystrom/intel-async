@@ -1,7 +1,7 @@
 (* Test: decode function for raw bits to abstract type *)
 interface DecodeFunc;
   type op = { nop, add, sub, mul };
-  type T <: process (Raw : -bits[2]; Op : +op);
+  type T <: process (port -Raw : bits[2]; port +Op : op);
 end DecodeFunc.
 
 module DecodeFunc;

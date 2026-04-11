@@ -3,11 +3,11 @@ interface ManyPorts;
   type color = { red, green, blue };
   type header = record src : bits[8]; dst : bits[8] end;
   type T <: process (
-    A : -nat[8];
-    B : -bits[16];
-    C : -bool;
-    D : -header;
-    E : -color;
-    R : +nat[32]
+    port -A : nat[8];
+    port -B : bits[16];
+    port -C : bool;
+    port -D : header;
+    port -E : color;
+    port +R : nat[32]
   );
 end ManyPorts.

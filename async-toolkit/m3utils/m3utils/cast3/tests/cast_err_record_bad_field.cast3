@@ -1,7 +1,7 @@
 (* ERROR: accessing nonexistent record field *)
 interface BadField;
   type point = record x : nat[16]; y : nat[16] end;
-  type T <: process (P : -point; R : +nat[16]);
+  type T <: process (port -P : point; port +R : nat[16]);
 end BadField.
 
 module BadField;

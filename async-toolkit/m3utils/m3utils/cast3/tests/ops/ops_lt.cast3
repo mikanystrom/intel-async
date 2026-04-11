@@ -1,6 +1,6 @@
 (* Test: < (less than) relational operator *)
 interface OpsLt;
-  type T <: process (R : +bool);
+  type T <: process (port +R : bool);
 end OpsLt.
 
 module OpsLt;

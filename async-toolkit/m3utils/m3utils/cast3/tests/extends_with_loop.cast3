@@ -1,7 +1,7 @@
 (* PASS: elab_loop inside extends — replace array of instances *)
 (* NOTE: requires parser support for elab_loop in extends_body *)
 interface Cell(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Cell.
 
 interface Ring4;

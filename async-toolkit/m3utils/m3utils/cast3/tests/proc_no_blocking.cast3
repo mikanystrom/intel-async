@@ -1,7 +1,7 @@
 (* Procedure with send — should be rejected *)
 interface ProcBlocking;
   type T <: process (
-    Out : +nat[8]
+    port +Out : nat[8]
   );
 end ProcBlocking.
 

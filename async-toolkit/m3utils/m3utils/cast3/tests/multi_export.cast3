@@ -1,6 +1,6 @@
 (* One module exports multiple interfaces — different views of same process *)
 interface Adder;
-  type T <: process (A, B : -nat[32]; S : +nat[32]);
+  type T <: process (port -A, -B : nat[32]; port +S : nat[32]);
 end Adder.
 
 interface AdderSpec;

@@ -25,7 +25,7 @@ interface BuiltinTest;
   const DATA_MAX  = pow(2, ADDR_BITS) - 1;  (* 4095 *)
 
   type T <: process (
-    A : -nat[ADDR_BITS];
-    D : +nat[DATA_MAX]
+    port -A : nat[ADDR_BITS];
+    port +D : nat[DATA_MAX]
   );
 end BuiltinTest.

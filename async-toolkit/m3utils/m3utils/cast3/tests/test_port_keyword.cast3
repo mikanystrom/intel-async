@@ -2,10 +2,10 @@
 (* Ports use direction annotations: - (input), + (output) *)
 interface PortTest;
   type T <: process (
-    DataIn   : -bits[8];
-    DataOut  : +bits[8];
-    Status   : +bool;
-    Config   : -nat[0..15]
+    port -DataIn : bits[8];
+    port +DataOut : bits[8];
+    port +Status : bool;
+    port -Config : nat[0..15]
   );
 end PortTest.
 

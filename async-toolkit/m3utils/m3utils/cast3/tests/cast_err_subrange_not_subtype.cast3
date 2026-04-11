@@ -1,6 +1,6 @@
 (* ERROR: wider subrange assigned to narrower *)
 interface SubrangeErr;
-  type T <: process (N : -nat[0..255]; W : +nat[0..99]);
+  type T <: process (port -N : nat[0..255]; port +W : nat[0..99]);
 end SubrangeErr.
 
 module SubrangeErr;

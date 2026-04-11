@@ -1,7 +1,7 @@
 (* 11. Instantiation with positional params *)
 (* Named params (W := 8) are a future grammar feature *)
 interface Buf(W : nat, D : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Buf.
 
 interface Buf8x4 = Buf(8, 4) end Buf8x4.

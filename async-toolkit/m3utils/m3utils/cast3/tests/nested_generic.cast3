@@ -1,10 +1,10 @@
 (* Generic parameter feeds into another generic's actuals *)
 interface Stage(W : nat, K : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Stage.
 
 interface TwoStage(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end TwoStage.
 
 module TwoStage(W : nat);

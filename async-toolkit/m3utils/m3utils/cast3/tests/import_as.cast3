@@ -7,11 +7,11 @@ end Types.
 
 interface UseImportAs;
   import Types as T;
-  type MyProc <: process (L : -T.word; R : +T.word);
+  type MyProc <: process (port -L : T.word; port +R : T.word);
 end UseImportAs.
 
 interface UseFromImport;
   from Types import word;
   from Types import W as WIDTH;
-  type MyProc <: process (L : -word; R : +word);
+  type MyProc <: process (port -L : word; port +R : word);
 end UseFromImport.

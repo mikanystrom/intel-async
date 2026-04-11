@@ -2,7 +2,7 @@
 interface BrandedTypes;
   type addr_a = nat[32];
   type addr_b = nat[32];
-  type T <: process (A : -addr_a; B : +addr_b);
+  type T <: process (port -A : addr_a; port +B : addr_b);
 end BrandedTypes.
 
 module BrandedTypes;

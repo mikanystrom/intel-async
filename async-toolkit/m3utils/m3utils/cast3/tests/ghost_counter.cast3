@@ -1,6 +1,6 @@
 (* Ghost variable tracking a running count with assertion *)
 interface GhostCounter;
-  type T <: process (Inc : -bool; Count : +nat[8]);
+  type T <: process (port -Inc : bool; port +Count : nat[8]);
 end GhostCounter.
 
 module GhostCounter;

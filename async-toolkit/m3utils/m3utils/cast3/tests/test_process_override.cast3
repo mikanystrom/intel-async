@@ -1,6 +1,6 @@
 (* Subtype process that overrides parent methods *)
 interface Base;
-  type T = process (X : -bits[8]; Y : +bits[8])
+  type T = process (port -X : bits[8]; port +Y : bits[8])
     procedure tag : nat;
     task forward : ();
   end;

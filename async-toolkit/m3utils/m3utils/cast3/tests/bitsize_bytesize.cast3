@@ -4,7 +4,7 @@ interface BitsizeBytesize;
   const PIXEL_BITS = bitsize(pixel);
   const PIXEL_BYTES = bytesize(pixel);
   const NAT8_BITS = bitsize(nat[8]);
-  type T <: process (L : -pixel; R : +bits[PIXEL_BITS]);
+  type T <: process (port -L : pixel; port +R : bits[PIXEL_BITS]);
 end BitsizeBytesize.
 
 module BitsizeBytesize;

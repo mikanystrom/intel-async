@@ -1,6 +1,6 @@
 (* Interpreter test: arithmetic operators *)
 interface InterpArith;
-  type T <: process (R : +nat[16]);
+  type T <: process (port +R : nat[16]);
 end InterpArith.
 
 module InterpArith;

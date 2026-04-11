@@ -1,6 +1,6 @@
 (* Test: PRS blocks with CHP spec coexisting *)
 interface PrsBlock;
-  type T <: process (A : -bool; B : -bool; Y : +bool);
+  type T <: process (port -A : bool; port -B : bool; port +Y : bool);
 end PrsBlock.
 
 module PrsBlock;

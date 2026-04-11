@@ -1,7 +1,7 @@
 (* Interpreter test: record field access *)
 interface InterpRecord;
   type point = record x : nat[8]; y : nat[8] end;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end InterpRecord.
 
 module InterpRecord;

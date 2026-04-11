@@ -2,7 +2,7 @@
 interface ConstOverflow;
   type small = nat[0..99];
   const MAX = 100;
-  type T <: process (R : +small);
+  type T <: process (port +R : small);
 end ConstOverflow.
 
 module ConstOverflow;

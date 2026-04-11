@@ -4,8 +4,8 @@
 
 interface Serializer(W : nat);
   type T <: process (
-    Par : -bits[W];
-    Ser : +bits[W]
+    port -Par : bits[W];
+    port +Ser : bits[W]
   );
 end Serializer.
 
@@ -23,8 +23,8 @@ end Serializer.
 
 interface Deserializer(W : nat);
   type T <: process (
-    Ser : -bits[W];
-    Par : +bits[W]
+    port -Ser : bits[W];
+    port +Par : bits[W]
   );
 end Deserializer.
 
@@ -42,8 +42,8 @@ end Deserializer.
 
 interface SerDesLink;
   type T <: process (
-    TxIn  : -bits[8];
-    RxOut : +bits[8]
+    port -TxIn : bits[8];
+    port +RxOut : bits[8]
   );
 end SerDesLink.
 

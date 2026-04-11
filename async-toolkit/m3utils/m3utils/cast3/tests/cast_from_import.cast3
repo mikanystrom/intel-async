@@ -6,5 +6,5 @@ end Types.
 
 interface User;
   from Types import word;
-  type T <: process (In : -word; Out : +word);
+  type T <: process (port -In : word; port +Out : word);
 end User.

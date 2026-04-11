@@ -1,6 +1,6 @@
 (* Test: % (modulo / remainder) operator *)
 interface OpsMod;
-  type T <: process (R : +nat[16]);
+  type T <: process (port +R : nat[16]);
 end OpsMod.
 
 module OpsMod;

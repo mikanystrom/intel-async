@@ -1,6 +1,6 @@
 (* PASS (bits/nat are mutual subtypes): bits[8] used where nat[8] expected — different type families *)
 interface BitsNat;
-  type T <: process (L : -bits[8]; R : +nat[8]);
+  type T <: process (port -L : bits[8]; port +R : nat[8]);
 end BitsNat.
 
 module BitsNat;

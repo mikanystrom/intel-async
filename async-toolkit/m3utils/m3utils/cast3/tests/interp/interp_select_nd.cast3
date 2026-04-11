@@ -1,6 +1,6 @@
 (* Interpreter test: nondeterministic selection (Dijkstra) *)
 interface InterpSelectNd;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end InterpSelectNd.
 
 module InterpSelectNd;

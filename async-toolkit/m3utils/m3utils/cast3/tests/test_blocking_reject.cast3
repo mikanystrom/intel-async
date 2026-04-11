@@ -2,8 +2,8 @@
 (* Procedures cannot block; send/recv are only allowed in tasks. *)
 interface BlockReject;
   type T <: process (
-    In : -bits[8];
-    Out : +bits[8]
+    port -In : bits[8];
+    port +Out : bits[8]
   );
 end BlockReject.
 

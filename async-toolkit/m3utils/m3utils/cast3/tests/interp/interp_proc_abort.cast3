@@ -1,7 +1,7 @@
 (* Interpreter test: procedure body with no-true-guard selection aborts *)
 (* A procedure's selection with no satisfied guard is an immediate error. *)
 interface InterpProcAbort;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end InterpProcAbort.
 
 module InterpProcAbort;

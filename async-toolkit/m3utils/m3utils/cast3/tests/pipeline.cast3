@@ -1,6 +1,6 @@
 (* Generic interface and module with value parameters *)
 interface Stage(W : nat, K : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
 end Stage.
 
 module Stage(W : nat, K : nat);
@@ -12,7 +12,7 @@ end Stage.
 
 (* Two-stage pipeline using subcells composition *)
 interface Pipeline;
-  type T <: process (L : -bits[8]; R : +bits[8]);
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
 end Pipeline.
 
 module Pipeline;

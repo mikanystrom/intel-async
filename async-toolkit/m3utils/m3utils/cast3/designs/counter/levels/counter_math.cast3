@@ -9,7 +9,7 @@
  *)
 
 interface CounterSpec;
-  type T <: process (Count : +nat);
+  type T <: process (port +Count : nat);
 end CounterSpec.
 
 module CounterSpec;

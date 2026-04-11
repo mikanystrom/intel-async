@@ -22,8 +22,8 @@ interface BigNumTypes;
   type w256  = bits[256];
 
   type T <: process (
-    A : -nat[0..2**128 - 1];
-    B : +bits[256]
+    port -A : nat[0..2**128 - 1];
+    port +B : bits[256]
   );
 end BigNumTypes.
 

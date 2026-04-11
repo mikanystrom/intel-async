@@ -1,6 +1,6 @@
 (* Test: >= (greater or equal) relational operator *)
 interface OpsGe;
-  type T <: process (R : +bool);
+  type T <: process (port +R : bool);
 end OpsGe.
 
 module OpsGe;

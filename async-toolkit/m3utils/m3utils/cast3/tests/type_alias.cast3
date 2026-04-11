@@ -4,7 +4,7 @@ interface TypeAlias;
   type word = bits[32];
   type addr = nat[0..65535];
   type flag = bool;
-  type T <: process (A : -byte; W : +word);
+  type T <: process (port -A : byte; port +W : word);
 end TypeAlias.
 
 module TypeAlias;

@@ -1,6 +1,6 @@
 (* ERROR: two output ports on same channel — direction conflict *)
 interface Src(W : nat);
-  type T <: process (R : +nat[W]);
+  type T <: process (port +R : nat[W]);
 end Src.
 
 interface DirErr;

@@ -1,6 +1,6 @@
 (* abort in selection branch — unreachable case *)
 interface AbortTest;
-  type T <: process (Cmd : -nat[2]; R : +nat[8]);
+  type T <: process (port -Cmd : nat[2]; port +R : nat[8]);
 end AbortTest.
 
 module AbortTest;

@@ -30,7 +30,7 @@ interface RxPkt;
 end RxPkt.
 
 interface NFIFO(Depth : nat, Elem : interface);
-  type T <: process (Enq : -Elem.T; Deq : +Elem.T);
+  type T <: process (port -Enq : Elem.T; port +Deq : Elem.T);
 end NFIFO.
 
 module NFIFO(Depth : nat, Elem : interface);
@@ -57,10 +57,10 @@ interface NICFront;
   import TxPkt;
   import RxPkt;
   type T <: process (
-    TxIn  : -TxPkt.T;
-    TxOut : +TxPkt.T;
-    RxIn  : -RxPkt.T;
-    RxOut : +RxPkt.T
+    port -TxIn : TxPkt.T;
+    port +TxOut : TxPkt.T;
+    port -RxIn : RxPkt.T;
+    port +RxOut : RxPkt.T
   );
   assume valid_tx : "TxIn packets have len in [1..1500]";
   assume valid_rx : "RxIn packets have len in [1..1500]";

@@ -1,6 +1,6 @@
 (* Counter with nat subrange, checked overflow, loop *)
 interface Counter;
-  type T <: process (Count : +nat[0..99]);
+  type T <: process (port +Count : nat[0..99]);
 end Counter.
 
 module Counter;

@@ -13,10 +13,52 @@ TYPE
   top_level = cast3Parse.top_level BRANDED "cast3ParseExt.top_level" OBJECT
      val : TEXT; 
   END;
+  extends_body = cast3Parse.extends_body BRANDED "cast3ParseExt.extends_body" OBJECT
+     val : TEXT; 
+  END;
+  extends_item = cast3Parse.extends_item BRANDED "cast3ParseExt.extends_item" OBJECT
+     val : TEXT; 
+  END;
+  extends_elab_body = cast3Parse.extends_elab_body BRANDED "cast3ParseExt.extends_elab_body" OBJECT
+     val : TEXT; 
+  END;
+  extends_elab_item = cast3Parse.extends_elab_item BRANDED "cast3ParseExt.extends_elab_item" OBJECT
+     val : TEXT; 
+  END;
+  elab_if_body = cast3Parse.elab_if_body BRANDED "cast3ParseExt.elab_if_body" OBJECT
+     val : TEXT; 
+  END;
+  elab_if_item = cast3Parse.elab_if_item BRANDED "cast3ParseExt.elab_if_item" OBJECT
+     val : TEXT; 
+  END;
   decl_list = cast3Parse.decl_list BRANDED "cast3ParseExt.decl_list" OBJECT
      val : TEXT; 
   END;
   decl = cast3Parse.decl BRANDED "cast3ParseExt.decl" OBJECT
+     val : TEXT; 
+  END;
+  type_name = cast3Parse.type_name BRANDED "cast3ParseExt.type_name" OBJECT
+     val : TEXT; 
+  END;
+  abs_contract_list = cast3Parse.abs_contract_list BRANDED "cast3ParseExt.abs_contract_list" OBJECT
+     val : TEXT; 
+  END;
+  abs_contract = cast3Parse.abs_contract BRANDED "cast3ParseExt.abs_contract" OBJECT
+     val : TEXT; 
+  END;
+  port_map_list = cast3Parse.port_map_list BRANDED "cast3ParseExt.port_map_list" OBJECT
+     val : TEXT; 
+  END;
+  port_map_entry = cast3Parse.port_map_entry BRANDED "cast3ParseExt.port_map_entry" OBJECT
+     val : TEXT; 
+  END;
+  func_body = cast3Parse.func_body BRANDED "cast3ParseExt.func_body" OBJECT
+     val : TEXT; 
+  END;
+  formal_list = cast3Parse.formal_list BRANDED "cast3ParseExt.formal_list" OBJECT
+     val : TEXT; 
+  END;
+  formal = cast3Parse.formal BRANDED "cast3ParseExt.formal" OBJECT
      val : TEXT; 
   END;
   process_block_list = cast3Parse.process_block_list BRANDED "cast3ParseExt.process_block_list" OBJECT
@@ -25,10 +67,22 @@ TYPE
   process_block = cast3Parse.process_block BRANDED "cast3ParseExt.process_block" OBJECT
      val : TEXT; 
   END;
+  named_env_list = cast3Parse.named_env_list BRANDED "cast3ParseExt.named_env_list" OBJECT
+     val : TEXT; 
+  END;
+  named_env = cast3Parse.named_env BRANDED "cast3ParseExt.named_env" OBJECT
+     val : TEXT; 
+  END;
+  prs_items = cast3Parse.prs_items BRANDED "cast3ParseExt.prs_items" OBJECT
+     val : TEXT; 
+  END;
   subcells_stmt_list = cast3Parse.subcells_stmt_list BRANDED "cast3ParseExt.subcells_stmt_list" OBJECT
      val : TEXT; 
   END;
   subcells_stmt = cast3Parse.subcells_stmt BRANDED "cast3ParseExt.subcells_stmt" OBJECT
+     val : TEXT; 
+  END;
+  elab_body = cast3Parse.elab_body BRANDED "cast3ParseExt.elab_body" OBJECT
      val : TEXT; 
   END;
   port_binding_list = cast3Parse.port_binding_list BRANDED "cast3ParseExt.port_binding_list" OBJECT
@@ -58,13 +112,28 @@ TYPE
   port_list = cast3Parse.port_list BRANDED "cast3ParseExt.port_list" OBJECT
      val : TEXT; 
   END;
-  port_decl = cast3Parse.port_decl BRANDED "cast3ParseExt.port_decl" OBJECT
+  port_group = cast3Parse.port_group BRANDED "cast3ParseExt.port_group" OBJECT
+     val : TEXT; 
+  END;
+  named_port_list = cast3Parse.named_port_list BRANDED "cast3ParseExt.named_port_list" OBJECT
+     val : TEXT; 
+  END;
+  named_port = cast3Parse.named_port BRANDED "cast3ParseExt.named_port" OBJECT
+     val : TEXT; 
+  END;
+  method_decl_list = cast3Parse.method_decl_list BRANDED "cast3ParseExt.method_decl_list" OBJECT
+     val : TEXT; 
+  END;
+  method_decl = cast3Parse.method_decl BRANDED "cast3ParseExt.method_decl" OBJECT
      val : TEXT; 
   END;
   ident_list = cast3Parse.ident_list BRANDED "cast3ParseExt.ident_list" OBJECT
      val : TEXT; 
   END;
-  direction = cast3Parse.direction BRANDED "cast3ParseExt.direction" OBJECT
+  port_direction = cast3Parse.port_direction BRANDED "cast3ParseExt.port_direction" OBJECT
+     val : TEXT; 
+  END;
+  formal_direction = cast3Parse.formal_direction BRANDED "cast3ParseExt.formal_direction" OBJECT
      val : TEXT; 
   END;
   field_list = cast3Parse.field_list BRANDED "cast3ParseExt.field_list" OBJECT
@@ -73,10 +142,25 @@ TYPE
   field_decl = cast3Parse.field_decl BRANDED "cast3ParseExt.field_decl" OBJECT
      val : TEXT; 
   END;
+  enum_list = cast3Parse.enum_list BRANDED "cast3ParseExt.enum_list" OBJECT
+     val : TEXT; 
+  END;
+  encoding = cast3Parse.encoding BRANDED "cast3ParseExt.encoding" OBJECT
+     val : TEXT; 
+  END;
+  enum_binding_list = cast3Parse.enum_binding_list BRANDED "cast3ParseExt.enum_binding_list" OBJECT
+     val : TEXT; 
+  END;
+  enum_binding = cast3Parse.enum_binding BRANDED "cast3ParseExt.enum_binding" OBJECT
+     val : TEXT; 
+  END;
   chp_body = cast3Parse.chp_body BRANDED "cast3ParseExt.chp_body" OBJECT
      val : TEXT; cnt : INTEGER; 
   END;
   chp_stmt_seq = cast3Parse.chp_stmt_seq BRANDED "cast3ParseExt.chp_stmt_seq" OBJECT
+     val : TEXT; cnt : INTEGER; 
+  END;
+  chp_par_group = cast3Parse.chp_par_group BRANDED "cast3ParseExt.chp_par_group" OBJECT
      val : TEXT; cnt : INTEGER; 
   END;
   chp_atomic = cast3Parse.chp_atomic BRANDED "cast3ParseExt.chp_atomic" OBJECT
@@ -86,12 +170,21 @@ TYPE
      val : TEXT; cnt : INTEGER; 
   END;
   guard_list = cast3Parse.guard_list BRANDED "cast3ParseExt.guard_list" OBJECT
-     val : TEXT; 
+     val : TEXT; cnt : INTEGER; 
   END;
   guard = cast3Parse.guard BRANDED "cast3ParseExt.guard" OBJECT
      val : TEXT; 
   END;
   expr = cast3Parse.expr BRANDED "cast3ParseExt.expr" OBJECT
+     val : TEXT; 
+  END;
+  ternary_expr = cast3Parse.ternary_expr BRANDED "cast3ParseExt.ternary_expr" OBJECT
+     val : TEXT; 
+  END;
+  lor_expr = cast3Parse.lor_expr BRANDED "cast3ParseExt.lor_expr" OBJECT
+     val : TEXT; 
+  END;
+  land_expr = cast3Parse.land_expr BRANDED "cast3ParseExt.land_expr" OBJECT
      val : TEXT; 
   END;
   or_expr = cast3Parse.or_expr BRANDED "cast3ParseExt.or_expr" OBJECT
@@ -133,26 +226,36 @@ TYPE
   lvalue = cast3Parse.lvalue BRANDED "cast3ParseExt.lvalue" OBJECT
      val : TEXT; 
   END;
+  range = cast3Parse.range BRANDED "cast3ParseExt.range" OBJECT
+     val : TEXT; 
+  END;
+  T_BASED_LIT = cast3LexExt.T_BASED_LIT;
   T_HEX_LIT = cast3LexExt.T_HEX_LIT;
   T_INTEGER = cast3LexExt.T_INTEGER;
-  T_DOT_IDENT = cast3LexExt.T_DOT_IDENT;
   T_IDENT = cast3LexExt.T_IDENT;
   T_STRING_LIT = cast3LexExt.T_STRING_LIT;
 
   T <: Public;
   Public = cast3Parse.T OBJECT
-  scmResult : TEXT;
-  END;
+ scmResult : TEXT;   END;
 
   (* And now, for a hack to allow compatible methods *)
   (* ... without importing the original parser *)
   Original_Parser = cast3Parse.Original_Parser;
+  Original_extends_elab_item = cast3Parse.Original_extends_elab_item;
   Original_exp_expr = cast3Parse.Original_exp_expr;
   Original_and_expr = cast3Parse.Original_and_expr;
+  Original_method_decl_list = cast3Parse.Original_method_decl_list;
+  Original_abs_contract = cast3Parse.Original_abs_contract;
+  Original_formal = cast3Parse.Original_formal;
+  Original_formal_list = cast3Parse.Original_formal_list;
   Original_actual_list = cast3Parse.Original_actual_list;
-  Original_port_decl = cast3Parse.Original_port_decl;
+  Original_abs_contract_list = cast3Parse.Original_abs_contract_list;
+  Original_named_env = cast3Parse.Original_named_env;
+  Original_method_decl = cast3Parse.Original_method_decl;
   Original_expr_list = cast3Parse.Original_expr_list;
   Original_actual = cast3Parse.Original_actual;
+  Original_elab_if_body = cast3Parse.Original_elab_if_body;
   Original_expr = cast3Parse.Original_expr;
   Original_subcells_stmt_list = cast3Parse.Original_subcells_stmt_list;
   Original_port_binding = cast3Parse.Original_port_binding;
@@ -160,42 +263,66 @@ TYPE
   Original_primary_expr = cast3Parse.Original_primary_expr;
   Original_guard_list = cast3Parse.Original_guard_list;
   Original_process_block_list = cast3Parse.Original_process_block_list;
+  Original_port_direction = cast3Parse.Original_port_direction;
   Original_or_expr = cast3Parse.Original_or_expr;
   Original_add_expr = cast3Parse.Original_add_expr;
+  Original_enum_binding = cast3Parse.Original_enum_binding;
+  Original_port_map_entry = cast3Parse.Original_port_map_entry;
   Original_rel_expr = cast3Parse.Original_rel_expr;
+  Original_lor_expr = cast3Parse.Original_lor_expr;
   Original_unary_expr = cast3Parse.Original_unary_expr;
   Original_field_list = cast3Parse.Original_field_list;
+  Original_range = cast3Parse.Original_range;
   Original_chp_stmt_seq = cast3Parse.Original_chp_stmt_seq;
+  Original_port_map_list = cast3Parse.Original_port_map_list;
+  Original_enum_binding_list = cast3Parse.Original_enum_binding_list;
+  Original_enum_list = cast3Parse.Original_enum_list;
   Original_type_expr = cast3Parse.Original_type_expr;
   Original_import_ident_list = cast3Parse.Original_import_ident_list;
   Original_param_list = cast3Parse.Original_param_list;
   Original_port_list = cast3Parse.Original_port_list;
+  Original_elab_if_item = cast3Parse.Original_elab_if_item;
+  Original_chp_par_group = cast3Parse.Original_chp_par_group;
   Original_file = cast3Parse.Original_file;
+  Original_named_port_list = cast3Parse.Original_named_port_list;
   Original_ident_list = cast3Parse.Original_ident_list;
   Original_chp_lval_suffix = cast3Parse.Original_chp_lval_suffix;
   Original_decl = cast3Parse.Original_decl;
+  Original_extends_body = cast3Parse.Original_extends_body;
+  Original_type_name = cast3Parse.Original_type_name;
   Original_lvalue = cast3Parse.Original_lvalue;
   Original_postfix_expr = cast3Parse.Original_postfix_expr;
+  Original_formal_direction = cast3Parse.Original_formal_direction;
+  Original_port_group = cast3Parse.Original_port_group;
   Original_xor_expr = cast3Parse.Original_xor_expr;
   Original_mul_expr = cast3Parse.Original_mul_expr;
+  Original_extends_item = cast3Parse.Original_extends_item;
   Original_top_list = cast3Parse.Original_top_list;
+  Original_named_port = cast3Parse.Original_named_port;
+  Original_extends_elab_body = cast3Parse.Original_extends_elab_body;
   Original_decl_list = cast3Parse.Original_decl_list;
+  Original_prs_items = cast3Parse.Original_prs_items;
   Original_param = cast3Parse.Original_param;
   Original_chp_body = cast3Parse.Original_chp_body;
-  Original_direction = cast3Parse.Original_direction;
+  Original_elab_body = cast3Parse.Original_elab_body;
+  Original_named_env_list = cast3Parse.Original_named_env_list;
+  Original_land_expr = cast3Parse.Original_land_expr;
+  Original_func_body = cast3Parse.Original_func_body;
   Original_subcells_stmt = cast3Parse.Original_subcells_stmt;
   Original_process_block = cast3Parse.Original_process_block;
+  Original_ternary_expr = cast3Parse.Original_ternary_expr;
   Original_shift_expr = cast3Parse.Original_shift_expr;
   Original_chp_atomic = cast3Parse.Original_chp_atomic;
   Original_guard = cast3Parse.Original_guard;
   Original_field_decl = cast3Parse.Original_field_decl;
+  Original_encoding = cast3Parse.Original_encoding;
   Original_port_binding_list = cast3Parse.Original_port_binding_list;
   (* ... and without importing the original token *)
   Original_T_IDENT = cast3Parse.Original_T_IDENT;
   Original_T_INTEGER = cast3Parse.Original_T_INTEGER;
   Original_T_HEX_LIT = cast3Parse.Original_T_HEX_LIT;
   Original_T_STRING_LIT = cast3Parse.Original_T_STRING_LIT;
-  Original_T_DOT_IDENT = cast3Parse.Original_T_DOT_IDENT;
+  Original_T_BASED_LIT = cast3Parse.Original_T_BASED_LIT;
 
   (* Make this interface as good as any token interface *)
   Token = cast3LexExt.Token;

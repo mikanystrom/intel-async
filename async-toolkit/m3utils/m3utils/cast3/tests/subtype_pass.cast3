@@ -1,6 +1,6 @@
 (* PASS: narrow subrange assigned to wider — should type-check *)
 interface SubtypePass;
-  type T <: process (L : -nat[0..99]; R : +nat[0..255]);
+  type T <: process (port -L : nat[0..99]; port +R : nat[0..255]);
 end SubtypePass.
 
 module SubtypePass;

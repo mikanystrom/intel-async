@@ -2,11 +2,16 @@
 interface Decode;
   import MipsTypes;
   type T <: process (
-    FD_pc     : -bits[32]; FD_instr  : -bits[32];
-    DE_pc     : +bits[32]; DE_instr  : +bits[32];
-    DE_rs_val : +bits[32]; DE_rt_val : +bits[32];
-    DE_imm    : +bits[32];
-    RS_req    : +bits[5];  RS_resp   : -bits[32];
-    RT_req    : +bits[5];  RT_resp   : -bits[32]
+    port -FD_pc : bits[32];
+    port -FD_instr : bits[32];
+    port +DE_pc : bits[32];
+    port +DE_instr : bits[32];
+    port +DE_rs_val : bits[32];
+    port +DE_rt_val : bits[32];
+    port +DE_imm : bits[32];
+    port +RS_req : bits[5];
+    port -RS_resp : bits[32];
+    port +RT_req : bits[5];
+    port -RT_resp : bits[32]
   );
 end Decode.

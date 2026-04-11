@@ -4,7 +4,7 @@ interface InterpProcCall;
     = ( double := x * 2 );
   procedure inc(x : -nat) : nat
     = ( inc := x + 1 );
-  type T <: process (R : +nat[16]);
+  type T <: process (port +R : nat[16]);
 end InterpProcCall.
 
 module InterpProcCall;

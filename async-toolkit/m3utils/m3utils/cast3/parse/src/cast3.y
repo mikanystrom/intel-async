@@ -216,12 +216,19 @@ type_expr:
 
 port_list:
   empty
-  single                   port_decl
-  cons                     port_list ';' port_decl
+  single                   port_group
+  cons                     port_list ';' port_group
 
-port_decl:
-  x                        ident_list ':' port_direction type_expr
-  port_array               T_IDENT '[' range ']' ':' port_direction type_expr
+port_group:
+  grp                      T_PORT named_port_list ':' type_expr
+
+named_port_list:
+  single                   named_port
+  cons                     named_port_list ',' named_port
+
+named_port:
+  scalar                   port_direction T_IDENT
+  array                    port_direction T_IDENT '[' range ']'
 
 method_decl_list:
   empty
@@ -244,7 +251,6 @@ ident_list:
 port_direction:
   port_input               '-'
   port_output              '+'
-  port_none
 
 formal_direction:
   formal_input             '-'

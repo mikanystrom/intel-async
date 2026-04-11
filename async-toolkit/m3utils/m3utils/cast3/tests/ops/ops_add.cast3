@@ -1,6 +1,6 @@
 (* Test: + (addition) operator *)
 interface OpsAdd;
-  type T <: process (R : +nat[16]);
+  type T <: process (port +R : nat[16]);
 end OpsAdd.
 
 module OpsAdd;

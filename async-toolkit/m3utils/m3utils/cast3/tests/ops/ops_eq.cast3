@@ -1,6 +1,6 @@
 (* Test: = (equality) relational operator — CAST-3 uses = not == *)
 interface OpsEq;
-  type T <: process (R : +bool);
+  type T <: process (port +R : bool);
 end OpsEq.
 
 module OpsEq;

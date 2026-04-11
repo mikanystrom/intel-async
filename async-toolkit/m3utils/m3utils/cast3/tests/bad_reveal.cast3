@@ -1,6 +1,6 @@
 (* ERROR: reveal with port signature that does not match interface *)
 interface Adder;
-  type T <: process (A : -nat[8]; B : -nat[8]; S : +nat[8]);
+  type T <: process (port -A : nat[8]; port -B : nat[8]; port +S : nat[8]);
 end Adder.
 
 module Adder;

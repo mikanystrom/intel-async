@@ -9,10 +9,10 @@ end NibbleElem.
 
 interface FIFO2(Elem : interface);
   type T <: process (
-    Enq   : -Elem.T;
-    Deq   : +Elem.T;
-    Full  : +bool;
-    Empty : +bool
+    port -Enq : Elem.T;
+    port +Deq : Elem.T;
+    port +Full : bool;
+    port +Empty : bool
   );
 end FIFO2.
 

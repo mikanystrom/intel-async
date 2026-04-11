@@ -1,6 +1,6 @@
 (* Test: nested selections inside loops, loops inside selections *)
 interface NestedSelLoop;
-  type T <: process (Cmd : -nat[2]; Data : -nat[8]; R : +nat[8]);
+  type T <: process (port -Cmd : nat[2]; port -Data : nat[8]; port +R : nat[8]);
 end NestedSelLoop.
 
 module NestedSelLoop;

@@ -17,7 +17,7 @@ REVEAL
     allocate_T_INTEGER: cast3Tok.Allocator := NIL;
     allocate_T_HEX_LIT: cast3Tok.Allocator := NIL;
     allocate_T_STRING_LIT: cast3Tok.Allocator := NIL;
-    allocate_T_DOT_IDENT: cast3Tok.Allocator := NIL;
+    allocate_T_BASED_LIT: cast3Tok.Allocator := NIL;
   OVERRIDES
     setRd := SetRd;
     get := Get;
@@ -28,8 +28,8 @@ REVEAL
     getRd := GetRd;
     getText := GetText;
     purge := Purge;
-    T_DOT_IDENT := T_DOT_IDENT;
     T_IDENT := T_IDENT;
+    T_BASED_LIT := T_BASED_LIT;
     T_HEX_LIT := T_HEX_LIT;
     T_INTEGER := T_INTEGER;
     T_STRING_LIT := T_STRING_LIT;
@@ -39,9 +39,9 @@ REVEAL
 
 TYPE
   Byte = BITS 8 FOR [0..255];
-  StateRef = BITS 9 FOR [0..272];
-  TransRef = BITS 7 FOR [0..64];
-  OutCode = BITS 7 FOR [0..75];
+  StateRef = BITS 9 FOR [0..295];
+  TransRef = BITS 7 FOR [0..77];
+  OutCode = BITS 7 FOR [0..87];
 
   S = RECORD
     keyBegin, keyEnd: Byte;
@@ -56,31 +56,31 @@ TYPE
   END;
 
 CONST
-  First = ARRAY CHAR OF [0..272] {
+  First = ARRAY CHAR OF [0..295] {
     (*  *) 0, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2,
     (*  *) 2, (*  *) 2, (* '\t' *) 3, (* '\n' *) 3, (*  *) 2, (*  *) 2,
     (* '\r' *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2,
     (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2,
     (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (* ' ' *) 3,
-    (* '!' *) 4, (* '"' *) 5, (* '#' *) 4, (* '$' *) 2, (* '%' *) 4,
-    (* '&' *) 4, (* ''' *) 4, (* '(' *) 6, (* ')' *) 4, (* '*' *) 7,
-    (* '+' *) 4, (* ',' *) 4, (* '-' *) 8, (* '.' *) 9, (* '/' *) 10,
-    (* '0' *) 11, (* '1' *) 12, (* '2' *) 12, (* '3' *) 12, (* '4' *) 12,
-    (* '5' *) 12, (* '6' *) 12, (* '7' *) 12, (* '8' *) 12, (* '9' *) 12,
-    (* ':' *) 13, (* ';' *) 4, (* '<' *) 14, (* '=' *) 4, (* '>' *) 15,
-    (* '?' *) 4, (* '@' *) 4, (* 'A' *) 16, (* 'B' *) 16, (* 'C' *) 16,
-    (* 'D' *) 16, (* 'E' *) 16, (* 'F' *) 16, (* 'G' *) 16, (* 'H' *) 16,
-    (* 'I' *) 16, (* 'J' *) 16, (* 'K' *) 16, (* 'L' *) 16, (* 'M' *) 16,
-    (* 'N' *) 16, (* 'O' *) 16, (* 'P' *) 16, (* 'Q' *) 16, (* 'R' *) 16,
-    (* 'S' *) 16, (* 'T' *) 16, (* 'U' *) 16, (* 'V' *) 16, (* 'W' *) 16,
-    (* 'X' *) 16, (* 'Y' *) 16, (* 'Z' *) 16, (* '[' *) 4, (* '\' *) 2,
-    (* ']' *) 4, (* '^' *) 4, (* '_' *) 16, (* '`' *) 2, (* 'a' *) 17,
-    (* 'b' *) 18, (* 'c' *) 19, (* 'd' *) 20, (* 'e' *) 21, (* 'f' *) 22,
-    (* 'g' *) 23, (* 'h' *) 16, (* 'i' *) 24, (* 'j' *) 16, (* 'k' *) 16,
-    (* 'l' *) 25, (* 'm' *) 26, (* 'n' *) 27, (* 'o' *) 28, (* 'p' *) 29,
-    (* 'q' *) 16, (* 'r' *) 30, (* 's' *) 31, (* 't' *) 32, (* 'u' *) 16,
-    (* 'v' *) 33, (* 'w' *) 16, (* 'x' *) 16, (* 'y' *) 16, (* 'z' *) 16,
-    (* '{' *) 4, (* '|' *) 4, (* '}' *) 4, (* '~' *) 4, (*  *) 2, (*  *) 2,
+    (* '!' *) 4, (* '"' *) 5, (* '#' *) 6, (* '$' *) 2, (* '%' *) 4,
+    (* '&' *) 7, (* ''' *) 4, (* '(' *) 8, (* ')' *) 4, (* '*' *) 9,
+    (* '+' *) 10, (* ',' *) 4, (* '-' *) 11, (* '.' *) 12, (* '/' *) 13,
+    (* '0' *) 14, (* '1' *) 15, (* '2' *) 15, (* '3' *) 15, (* '4' *) 15,
+    (* '5' *) 15, (* '6' *) 15, (* '7' *) 15, (* '8' *) 15, (* '9' *) 15,
+    (* ':' *) 16, (* ';' *) 4, (* '<' *) 17, (* '=' *) 18, (* '>' *) 19,
+    (* '?' *) 4, (* '@' *) 4, (* 'A' *) 20, (* 'B' *) 20, (* 'C' *) 20,
+    (* 'D' *) 20, (* 'E' *) 20, (* 'F' *) 20, (* 'G' *) 20, (* 'H' *) 20,
+    (* 'I' *) 20, (* 'J' *) 20, (* 'K' *) 20, (* 'L' *) 20, (* 'M' *) 20,
+    (* 'N' *) 20, (* 'O' *) 20, (* 'P' *) 20, (* 'Q' *) 20, (* 'R' *) 20,
+    (* 'S' *) 20, (* 'T' *) 20, (* 'U' *) 20, (* 'V' *) 20, (* 'W' *) 20,
+    (* 'X' *) 20, (* 'Y' *) 20, (* 'Z' *) 20, (* '[' *) 21, (* '\' *) 2,
+    (* ']' *) 4, (* '^' *) 4, (* '_' *) 22, (* '`' *) 2, (* 'a' *) 23,
+    (* 'b' *) 24, (* 'c' *) 25, (* 'd' *) 26, (* 'e' *) 27, (* 'f' *) 28,
+    (* 'g' *) 29, (* 'h' *) 20, (* 'i' *) 30, (* 'j' *) 20, (* 'k' *) 20,
+    (* 'l' *) 31, (* 'm' *) 32, (* 'n' *) 33, (* 'o' *) 34, (* 'p' *) 35,
+    (* 'q' *) 20, (* 'r' *) 36, (* 's' *) 37, (* 't' *) 38, (* 'u' *) 20,
+    (* 'v' *) 39, (* 'w' *) 20, (* 'x' *) 20, (* 'y' *) 20, (* 'z' *) 20,
+    (* '{' *) 4, (* '|' *) 40, (* '}' *) 4, (* '~' *) 4, (*  *) 2, (*  *) 2,
     (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2,
     (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2,
     (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2,
@@ -101,113 +101,123 @@ CONST
     (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2, (*  *) 2,
     (*  *) 2};
 
-  States = ARRAY [1..272] OF S {
-    S{0,0,0,0,74}, S{1,255,0,0,75}, S{40,40,89,4,74}, S{1,255,0,0,73},
-    S{34,34,87,6,75}, S{42,42,85,1,73}, S{42,42,84,1,73}, S{62,62,83,1,73},
-    S{46,46,81,9,73}, S{47,47,80,1,73}, S{120,120,79,10,71}, S{48,57,12,1,71},
-    S{61,61,78,11,73}, S{60,60,75,12,73}, S{61,61,73,13,73},
-    S{97,122,16,16,69}, S{98,98,70,24,69}, S{114,114,68,28,69},
-    S{111,111,64,29,69}, S{105,105,62,30,69}, S{120,120,60,31,69},
-    S{114,114,57,34,69}, S{104,104,52,37,69}, S{109,109,49,38,69},
-    S{97,97,48,39,69}, S{111,111,47,22,69}, S{97,97,46,39,69},
-    S{110,110,44,41,69}, S{114,114,42,22,69}, S{101,101,41,22,69},
-    S{107,107,39,44,69}, S{121,121,36,45,69}, S{97,97,34,39,69},
-    S{108,108,141,46,69}, S{117,117,140,22,69}, S{112,112,139,22,69},
-    S{105,105,138,22,69}, S{116,116,137,22,69}, S{105,105,136,22,69},
-    S{99,99,135,47,69}, S{118,118,133,49,69}, S{105,105,128,52,69},
-    S{97,122,16,16,38}, S{101,101,126,22,69}, S{100,100,125,22,69},
-    S{116,116,124,22,69}, S{100,100,123,22,69}, S{115,115,122,22,69},
-    S{112,112,121,22,69}, S{118,118,120,53,69}, S{110,110,118,22,69},
-    S{111,111,117,22,69}, S{97,97,116,39,69}, S{97,97,115,39,69},
-    S{108,108,114,22,69}, S{114,114,113,22,69}, S{111,111,112,22,69},
-    S{110,110,111,22,69}, S{100,100,109,54,69}, S{112,112,107,55,69},
-    S{99,99,106,22,69}, S{118,118,105,22,69}, S{112,112,104,56,69},
-    S{110,110,102,22,69}, S{103,103,101,22,69}, S{116,116,100,22,69},
-    S{111,111,99,22,69}, S{97,97,98,39,69}, S{116,116,97,22,69},
-    S{115,115,96,22,69}, S{114,114,95,22,69}, S{115,115,94,22,3},
-    S{1,255,0,0,62}, S{1,255,0,0,60}, S{1,255,0,0,59}, S{1,255,0,0,61},
-    S{1,255,0,0,67}, S{1,255,0,0,65}, S{48,57,93,58,0}, S{10,10,3,59,0},
-    S{1,255,0,0,64}, S{48,57,82,9,68}, S{1,255,0,0,63}, S{1,255,0,0,66},
-    S{42,42,92,60,0}, S{34,34,87,6,0}, S{1,255,0,0,72}, S{34,34,91,6,0},
-    S{42,42,85,1,0}, S{47,47,80,1,0}, S{34,34,87,6,72}, S{41,41,3,60,0},
-    S{48,57,93,58,70}, S{117,117,183,61,69}, S{97,97,181,39,69},
-    S{116,116,180,22,69}, S{101,101,179,22,69}, S{110,110,178,22,69},
-    S{108,108,177,22,69}, S{115,115,176,22,69}, S{105,105,175,22,69},
-    S{115,115,174,22,69}, S{110,110,173,22,69}, S{97,122,16,16,13},
-    S{97,122,16,16,16}, S{111,111,172,22,69}, S{111,111,171,22,69},
-    S{101,101,170,22,69}, S{97,122,16,16,17}, S{97,122,16,16,18},
-    S{99,99,169,22,69}, S{109,109,168,22,69}, S{115,115,167,22,69},
-    S{115,115,166,22,69}, S{114,114,165,22,69}, S{121,121,164,22,69},
-    S{115,115,163,22,69}, S{101,101,162,22,69}, S{101,101,161,22,31},
-    S{97,97,160,39,69}, S{111,111,159,22,69}, S{116,116,158,22,69},
-    S{117,117,157,22,35}, S{97,122,16,16,37}, S{97,122,16,16,40},
-    S{104,104,156,22,69}, S{100,100,155,22,69}, S{110,110,154,22,69},
-    S{99,99,153,22,69}, S{97,122,16,16,44}, S{111,111,152,22,69},
-    S{114,114,151,62,46}, S{101,101,149,22,69}, S{99,99,148,22,69},
-    S{99,99,147,22,69}, S{112,112,146,22,69}, S{97,122,16,16,51},
-    S{116,116,145,22,69}, S{101,101,144,22,69}, S{101,101,143,22,69},
-    S{97,122,16,16,57}, S{97,122,16,16,58}, S{97,122,16,16,55},
-    S{97,122,16,16,56}, S{115,115,216,22,69}, S{97,122,16,16,52},
-    S{97,122,16,16,54}, S{101,101,215,22,69}, S{97,97,214,39,69},
-    S{97,97,213,39,69}, S{101,101,212,22,69}, S{114,114,211,22,69},
-    S{101,101,210,22,69}, S{116,116,209,22,69}, S{97,122,16,16,41},
-    S{111,111,208,22,69}, S{108,108,207,22,69}, S{97,122,16,16,34},
-    S{114,114,206,22,69}, S{114,114,205,22,69}, S{114,114,204,22,69},
-    S{114,114,203,22,69}, S{116,116,202,22,69}, S{97,122,16,16,28},
-    S{97,97,201,39,69}, S{101,101,200,22,69}, S{116,116,199,22,69},
-    S{97,122,16,16,24}, S{116,116,198,22,69}, S{110,110,196,63,69},
-    S{114,114,195,22,69}, S{100,100,194,22,69}, S{110,110,193,22,69},
-    S{116,116,192,22,69}, S{110,110,191,22,69}, S{105,105,190,22,7},
-    S{97,122,16,16,9}, S{100,100,189,22,69}, S{115,115,188,22,69},
-    S{114,114,187,22,69}, S{121,121,186,22,69}, S{114,114,185,22,69},
-    S{109,109,184,22,69}, S{101,101,241,22,69}, S{116,116,240,22,69},
-    S{97,122,16,16,2}, S{97,97,239,39,69}, S{105,105,238,22,69},
-    S{101,101,237,22,69}, S{122,122,236,64,69}, S{97,122,16,16,6},
-    S{97,122,16,16,14}, S{101,101,235,22,69}, S{101,101,234,22,69},
-    S{116,116,233,22,69}, S{100,100,232,22,69}, S{110,110,231,22,69},
-    S{105,105,230,22,69}, S{97,122,16,16,23}, S{97,122,16,16,22},
-    S{110,110,229,22,69}, S{97,122,16,16,27}, S{105,105,228,22,69},
-    S{102,102,227,22,69}, S{105,105,226,22,69}, S{116,116,225,22,69},
-    S{101,101,224,22,69}, S{116,116,223,22,69}, S{97,122,16,16,42},
-    S{115,115,222,22,69}, S{100,100,221,22,69}, S{115,115,220,22,69},
-    S{99,99,219,22,69}, S{108,108,218,22,69}, S{108,108,217,22,69},
-    S{97,122,16,16,50}, S{108,108,258,22,69}, S{97,122,16,16,49},
-    S{101,101,257,22,69}, S{101,101,256,22,69}, S{97,122,16,16,45},
-    S{115,115,255,22,69}, S{97,122,16,16,39}, S{97,122,16,16,36},
-    S{97,122,16,16,30}, S{97,97,254,39,69}, S{97,97,253,39,69},
-    S{99,99,252,22,69}, S{116,116,251,22,69}, S{111,111,250,22,69},
-    S{97,97,249,39,69}, S{115,115,248,22,69}, S{115,115,247,22,69},
-    S{97,122,16,16,15}, S{108,108,246,22,69}, S{101,101,245,22,69},
-    S{100,100,244,22,69}, S{122,122,243,64,69}, S{99,99,242,22,69},
-    S{97,122,16,16,4}, S{97,122,16,16,5}, S{116,116,267,22,69},
-    S{101,101,266,22,69}, S{97,122,16,16,10}, S{97,122,16,16,8},
-    S{97,122,16,16,12}, S{97,122,16,16,19}, S{97,122,16,16,20},
-    S{108,108,265,22,69}, S{110,110,264,22,69}, S{101,101,263,22,69},
-    S{97,122,16,16,26}, S{99,99,262,22,69}, S{110,110,261,22,69},
-    S{97,122,16,16,43}, S{110,110,260,22,69}, S{97,122,16,16,47},
-    S{115,115,259,22,69}, S{97,122,16,16,53}, S{116,116,271,22,69},
-    S{116,116,270,22,69}, S{101,101,269,22,69}, S{101,101,268,22,69},
-    S{97,122,16,16,25}, S{97,122,16,16,21}, S{97,122,16,16,11},
-    S{97,122,16,16,1}, S{97,122,16,16,29}, S{97,122,16,16,32},
-    S{97,122,16,16,33}, S{115,115,272,22,69}, S{97,122,16,16,48}};
+  States = ARRAY [1..295] OF S {
+    S{0,0,0,0,86}, S{1,255,0,0,87}, S{40,40,104,4,86}, S{1,255,0,0,85},
+    S{34,34,102,6,87}, S{91,91,100,1,85}, S{38,38,99,1,85}, S{42,42,98,1,85},
+    S{42,42,97,1,85}, S{43,43,96,1,85}, S{45,45,94,7,85}, S{46,46,93,1,85},
+    S{47,47,92,1,85}, S{120,120,91,9,83}, S{48,57,15,8,83}, S{61,61,89,1,85},
+    S{58,58,86,11,85}, S{62,62,85,1,85}, S{61,61,83,12,85},
+    S{97,122,20,15,80}, S{93,93,82,1,85}, S{97,122,20,15,79},
+    S{115,115,81,23,80}, S{121,121,78,26,80}, S{104,104,73,27,80},
+    S{101,101,72,21,80}, S{110,110,70,29,80}, S{114,114,68,31,80},
+    S{117,117,65,33,80}, S{110,110,62,34,80}, S{97,97,60,35,80},
+    S{111,111,59,21,80}, S{97,97,57,36,80}, S{110,110,54,39,80},
+    S{114,114,52,40,80}, S{101,101,50,21,80}, S{101,101,47,43,80},
+    S{114,114,44,45,80}, S{97,97,42,35,80}, S{124,124,41,1,85},
+    S{1,255,0,0,64}, S{108,108,159,46,80}, S{115,115,158,21,80},
+    S{117,117,157,21,80}, S{112,112,156,21,80}, S{105,105,155,21,80},
+    S{116,116,154,21,80}, S{105,105,153,21,80}, S{98,98,151,47,80},
+    S{112,112,149,49,80}, S{114,114,147,21,80}, S{115,115,146,52,80},
+    S{97,122,20,15,38}, S{101,101,142,21,80}, S{100,100,141,21,80},
+    S{101,101,140,21,80}, S{116,116,139,21,80}, S{119,119,138,21,80},
+    S{100,100,137,21,80}, S{115,115,136,21,80}, S{112,112,135,21,80},
+    S{116,116,133,53,80}, S{111,111,132,21,80}, S{97,97,131,35,80},
+    S{97,97,130,35,80}, S{108,108,129,21,80}, S{114,114,128,21,80},
+    S{111,111,127,21,80}, S{115,115,126,21,80}, S{118,118,125,54,80},
+    S{116,116,123,55,80}, S{99,99,121,21,80}, S{112,112,120,56,80},
+    S{110,110,118,21,80}, S{103,103,117,21,80}, S{116,116,116,21,80},
+    S{111,111,115,21,80}, S{116,116,114,21,9}, S{111,111,112,57,80},
+    S{114,114,111,21,80}, S{115,115,110,21,5}, S{1,255,0,0,69},
+    S{1,255,0,0,74}, S{1,255,0,0,72}, S{1,255,0,0,68}, S{1,255,0,0,70},
+    S{1,255,0,0,71}, S{1,255,0,0,73}, S{1,255,0,0,77}, S{48,57,109,59,0},
+    S{48,57,108,61,0}, S{10,10,3,62,0}, S{1,255,0,0,76}, S{1,255,0,0,66},
+    S{1,255,0,0,75}, S{1,255,0,0,65}, S{1,255,0,0,78}, S{42,42,107,63,0},
+    S{1,255,0,0,63}, S{1,255,0,0,67}, S{34,34,102,6,0}, S{1,255,0,0,84},
+    S{120,120,106,68,0}, S{42,42,98,1,0}, S{47,47,92,1,0}, S{48,57,204,70,0},
+    S{41,41,3,63,0}, S{48,57,108,61,82}, S{48,57,109,59,81},
+    S{117,117,203,71,80}, S{97,97,201,35,80}, S{114,114,200,21,80},
+    S{116,116,199,21,80}, S{101,101,198,21,80}, S{108,108,197,21,80},
+    S{115,115,196,21,80}, S{105,105,195,21,80}, S{115,115,194,21,80},
+    S{110,110,193,21,80}, S{97,122,20,15,15}, S{111,111,192,21,80},
+    S{111,111,191,21,80}, S{101,101,190,21,80}, S{97,122,20,15,19},
+    S{97,122,20,15,20}, S{101,101,189,21,80}, S{109,109,188,21,80},
+    S{115,115,187,21,80}, S{115,115,186,21,80}, S{114,114,185,21,80},
+    S{121,121,184,21,80}, S{115,115,183,21,80}, S{101,101,182,21,31},
+    S{97,97,181,35,80}, S{111,111,180,21,80}, S{116,116,179,21,80},
+    S{117,117,178,21,80}, S{97,122,20,15,37}, S{97,122,20,15,36},
+    S{114,114,177,21,80}, S{97,122,20,15,40}, S{104,104,176,21,80},
+    S{100,100,175,21,80}, S{110,110,174,21,80}, S{99,99,173,21,80},
+    S{97,122,20,15,47}, S{116,116,172,21,80}, S{111,111,171,21,80},
+    S{114,114,170,72,49}, S{101,101,168,21,80}, S{99,99,167,21,80},
+    S{99,99,166,21,80}, S{112,112,165,21,80}, S{97,122,20,15,54},
+    S{116,116,164,21,80}, S{101,101,163,21,80}, S{101,101,162,21,80},
+    S{107,107,161,21,80}, S{97,122,20,15,61}, S{97,122,20,15,62},
+    S{97,122,20,15,58}, S{97,122,20,15,59}, S{97,122,20,15,60},
+    S{115,115,236,21,80}, S{97,122,20,15,55}, S{97,122,20,15,57},
+    S{101,101,235,21,80}, S{97,97,234,35,80}, S{97,97,233,35,80},
+    S{101,101,232,21,80}, S{114,114,231,21,80}, S{97,122,20,15,42},
+    S{101,101,230,21,80}, S{116,116,229,21,80}, S{97,122,20,15,43},
+    S{111,111,228,21,80}, S{114,114,227,21,80}, S{108,108,226,21,80},
+    S{97,122,20,15,34}, S{114,114,225,21,80}, S{114,114,224,21,80},
+    S{114,114,223,21,80}, S{116,116,222,21,80}, S{97,122,20,15,28},
+    S{97,97,221,35,80}, S{101,101,220,21,80}, S{116,116,219,21,80},
+    S{97,122,20,15,26}, S{97,122,20,15,18}, S{110,110,217,73,80},
+    S{114,114,216,21,80}, S{100,100,215,21,80}, S{110,110,214,21,80},
+    S{116,116,213,21,80}, S{110,110,212,21,80}, S{105,105,211,21,10},
+    S{97,122,20,15,12}, S{115,115,210,21,80}, S{114,114,209,21,80},
+    S{116,116,208,21,80}, S{121,121,207,21,80}, S{114,114,206,21,80},
+    S{109,109,205,21,80}, S{48,57,101,75,0}, S{101,101,260,21,80},
+    S{116,116,259,21,80}, S{97,122,20,15,4}, S{97,122,20,15,1},
+    S{97,97,258,35,80}, S{105,105,257,21,80}, S{122,122,256,76,80},
+    S{97,122,20,15,8}, S{97,122,20,15,16}, S{101,101,255,21,80},
+    S{101,101,254,21,80}, S{116,116,253,21,80}, S{100,100,252,21,80},
+    S{110,110,251,21,80}, S{97,122,20,15,25}, S{97,122,20,15,24},
+    S{110,110,250,21,80}, S{97,122,20,15,27}, S{102,102,249,21,80},
+    S{105,105,248,21,80}, S{116,116,247,21,80}, S{101,101,246,21,80},
+    S{105,105,245,21,80}, S{116,116,244,21,80}, S{97,122,20,15,44},
+    S{115,115,243,77,80}, S{100,100,241,21,80}, S{115,115,240,21,80},
+    S{99,99,239,21,80}, S{108,108,238,21,80}, S{108,108,237,21,80},
+    S{97,122,20,15,53}, S{108,108,276,21,80}, S{97,122,20,15,52},
+    S{101,101,275,21,80}, S{101,101,274,21,80}, S{97,122,20,15,48},
+    S{117,117,273,21,80}, S{115,115,272,21,80}, S{97,122,20,15,39},
+    S{100,100,271,21,80}, S{97,122,20,15,35}, S{97,122,20,15,30},
+    S{97,97,270,35,80}, S{97,97,269,35,80}, S{116,116,268,21,80},
+    S{97,97,267,35,80}, S{115,115,266,21,80}, S{115,115,265,21,80},
+    S{97,122,20,15,17}, S{108,108,264,21,80}, S{101,101,263,21,80},
+    S{122,122,262,76,80}, S{99,99,261,21,80}, S{97,122,20,15,6},
+    S{97,122,20,15,7}, S{116,116,286,21,80}, S{101,101,285,21,80},
+    S{97,122,20,15,11}, S{97,122,20,15,14}, S{97,122,20,15,21},
+    S{97,122,20,15,22}, S{108,108,284,21,80}, S{101,101,283,21,80},
+    S{99,99,282,21,80}, S{110,110,281,21,80}, S{101,101,280,21,80},
+    S{97,122,20,15,46}, S{114,114,279,21,80}, S{110,110,278,21,80},
+    S{97,122,20,15,50}, S{115,115,277,21,80}, S{97,122,20,15,56},
+    S{116,116,292,21,80}, S{101,101,291,21,80}, S{97,122,20,15,41},
+    S{116,116,290,21,80}, S{101,101,289,21,80}, S{101,101,288,21,80},
+    S{97,122,20,15,23}, S{97,122,20,15,13}, S{105,105,287,21,2},
+    S{111,111,294,21,80}, S{97,122,20,15,29}, S{97,122,20,15,32},
+    S{97,122,20,15,33}, S{97,122,20,15,45}, S{115,115,293,21,80},
+    S{97,122,20,15,51}, S{110,110,295,21,80}, S{97,122,20,15,3}};
 
-  Trans = ARRAY [1..64] OF X {
-    X{1,255,0,0}, X{32,32,3,1}, X{9,10,3,2}, X{47,47,90,3}, X{1,255,86,0},
-    X{92,92,88,5}, X{97,122,82,1}, X{95,95,82,7}, X{65,90,82,8},
-    X{48,57,12,1}, X{58,58,77,1}, X{61,61,76,1}, X{62,62,74,1}, X{65,90,16,1},
-    X{95,95,16,14}, X{48,57,16,15}, X{48,122,16,0}, X{123,255,0,17},
-    X{96,96,0,18}, X{91,94,0,19}, X{58,64,0,20}, X{1,47,0,21},
-    X{114,114,71,22}, X{115,115,72,23}, X{105,105,66,22}, X{121,121,69,25},
-    X{111,111,67,26}, X{101,101,65,27}, X{104,104,63,22}, X{101,101,61,22},
-    X{110,110,59,22}, X{97,97,55,22}, X{117,117,58,32}, X{105,105,56,33},
-    X{114,114,53,22}, X{101,101,51,35}, X{117,117,54,36}, X{110,110,50,22},
-    X{98,122,16,16}, X{114,114,45,22}, X{102,102,43,40}, X{98,98,37,22},
-    X{117,117,40,42}, X{101,101,38,43}, X{114,114,35,22}, X{114,114,142,22},
-    X{98,98,134,22}, X{99,99,131,22}, X{112,112,132,48}, X{111,111,129,22},
-    X{101,101,127,50}, X{115,115,130,51}, X{116,116,119,22},
-    X{118,118,110,22}, X{116,116,108,22}, X{97,97,103,22}, X{97,102,93,1},
-    X{65,70,93,57}, X{1,255,80,0}, X{1,255,85,0}, X{101,101,182,22},
-    X{108,108,150,22}, X{114,114,197,22}, X{97,121,16,16}};
+  Trans = ARRAY [1..77] OF X {
+    X{1,255,0,0}, X{32,32,3,1}, X{9,10,3,2}, X{47,47,105,3}, X{1,255,101,0},
+    X{92,92,103,5}, X{62,62,95,1}, X{95,95,90,1}, X{48,57,15,8},
+    X{60,60,87,1}, X{61,61,88,10}, X{62,62,84,1}, X{65,90,20,1},
+    X{95,95,20,13}, X{48,57,20,14}, X{48,122,20,0}, X{123,255,0,16},
+    X{96,96,0,17}, X{91,94,0,18}, X{58,64,0,19}, X{1,47,0,20}, X{98,98,79,21},
+    X{114,114,80,22}, X{105,105,76,21}, X{111,111,77,24}, X{101,101,75,25},
+    X{111,111,74,21}, X{120,120,71,21}, X{108,108,69,28}, X{97,97,66,21},
+    X{105,105,67,30}, X{104,104,63,21}, X{114,114,64,32}, X{109,109,61,21},
+    X{98,122,20,15}, X{101,101,58,21}, X{114,114,55,21}, X{102,102,53,37},
+    X{118,118,56,38}, X{111,111,51,21}, X{107,107,48,21}, X{98,98,46,41},
+    X{117,117,49,42}, X{121,121,45,21}, X{97,97,43,44}, X{114,114,160,21},
+    X{99,99,152,21}, X{118,118,150,21}, X{99,99,148,48}, X{105,105,144,21},
+    X{111,111,145,50}, X{101,101,143,51}, X{118,118,134,21},
+    X{100,100,124,21}, X{112,112,122,21}, X{97,97,119,21}, X{115,115,113,21},
+    X{97,122,109,1}, X{65,90,109,58}, X{97,102,108,1}, X{65,70,108,60},
+    X{1,255,92,0}, X{1,255,98,0}, X{116,116,101,1}, X{110,110,101,64},
+    X{92,92,101,65}, X{48,48,101,66}, X{34,34,101,67}, X{97,102,204,1},
+    X{65,70,204,69}, X{101,101,202,21}, X{108,108,169,21}, X{114,114,218,21},
+    X{97,102,101,1}, X{65,70,101,74}, X{97,121,20,15}, X{100,100,242,21}};
 
 PROCEDURE SetRd(self: T; rd: Rd.T): cast3Tok.RdLexer =
   BEGIN
@@ -279,39 +289,39 @@ PROCEDURE Get(self: T): Token RAISES {Rd.EndOfFile} =
       self.textCache := NIL;
       CASE NextCode(self) OF
       | 0 => <* ASSERT FALSE *> (* unmatched *)
-      | 68 => result := self.T_DOT_IDENT();
-      | 69 => result := self.T_IDENT();
-      | 70 => result := self.T_HEX_LIT();
-      | 71 => result := self.T_INTEGER();
-      | 72 => result := self.T_STRING_LIT();
-      | 73 => result := self.char();
-      | 74 => result := self.skip();
-      | 1 => result := cast3Tok.NewConstToken(cast3Tok.T_ABSTRACT);
-      | 2 => result := cast3Tok.NewConstToken(cast3Tok.T_ARRAY);
-      | 3 => result := cast3Tok.NewConstToken(cast3Tok.T_AS);
-      | 4 => result := cast3Tok.NewConstToken(cast3Tok.T_ASSERT);
-      | 5 => result := cast3Tok.NewConstToken(cast3Tok.T_ASSUME);
-      | 6 => result := cast3Tok.NewConstToken(cast3Tok.T_BEGIN);
-      | 7 => result := cast3Tok.NewConstToken(cast3Tok.T_BITS);
-      | 8 => result := cast3Tok.NewConstToken(cast3Tok.T_BITSIZE);
-      | 9 => result := cast3Tok.NewConstToken(cast3Tok.T_BOOL);
-      | 10 => result := cast3Tok.NewConstToken(cast3Tok.T_BRANDED);
-      | 11 => result := cast3Tok.NewConstToken(cast3Tok.T_BYTESIZE);
-      | 12 => result := cast3Tok.NewConstToken(cast3Tok.T_CHANNEL);
-      | 13 => result := cast3Tok.NewConstToken(cast3Tok.T_CHP);
-      | 14 => result := cast3Tok.NewConstToken(cast3Tok.T_CONST);
-      | 15 => result := cast3Tok.NewConstToken(cast3Tok.T_DECODE);
-      | 16 => result := cast3Tok.NewConstToken(cast3Tok.T_DIV);
-      | 17 => result := cast3Tok.NewConstToken(cast3Tok.T_END);
-      | 18 => result := cast3Tok.NewConstToken(cast3Tok.T_ENV);
-      | 19 => result := cast3Tok.NewConstToken(cast3Tok.T_EXPORTS);
-      | 20 => result := cast3Tok.NewConstToken(cast3Tok.T_EXTENDS);
-      | 21 => result := cast3Tok.NewConstToken(cast3Tok.T_EXTERNAL);
-      | 22 => result := cast3Tok.NewConstToken(cast3Tok.T_FALSE);
-      | 23 => result := cast3Tok.NewConstToken(cast3Tok.T_FIRST);
-      | 24 => result := cast3Tok.NewConstToken(cast3Tok.T_FROM);
-      | 25 => result := cast3Tok.NewConstToken(cast3Tok.T_FUNCTION);
-      | 26 => result := cast3Tok.NewConstToken(cast3Tok.T_GENERIC);
+      | 80 => result := self.T_IDENT();
+      | 81 => result := self.T_BASED_LIT();
+      | 82 => result := self.T_HEX_LIT();
+      | 83 => result := self.T_INTEGER();
+      | 84 => result := self.T_STRING_LIT();
+      | 85 => result := self.char();
+      | 86 => result := self.skip();
+      | 1 => result := cast3Tok.NewConstToken(cast3Tok.T_ABORT);
+      | 2 => result := cast3Tok.NewConstToken(cast3Tok.T_ABSTRACT);
+      | 3 => result := cast3Tok.NewConstToken(cast3Tok.T_ABSTRACTION);
+      | 4 => result := cast3Tok.NewConstToken(cast3Tok.T_ARRAY);
+      | 5 => result := cast3Tok.NewConstToken(cast3Tok.T_AS);
+      | 6 => result := cast3Tok.NewConstToken(cast3Tok.T_ASSERT);
+      | 7 => result := cast3Tok.NewConstToken(cast3Tok.T_ASSUME);
+      | 8 => result := cast3Tok.NewConstToken(cast3Tok.T_BEGIN);
+      | 9 => result := cast3Tok.NewConstToken(cast3Tok.T_BY);
+      | 10 => result := cast3Tok.NewConstToken(cast3Tok.T_BITS);
+      | 11 => result := cast3Tok.NewConstToken(cast3Tok.T_BITSIZE);
+      | 12 => result := cast3Tok.NewConstToken(cast3Tok.T_BOOL);
+      | 13 => result := cast3Tok.NewConstToken(cast3Tok.T_BYTESIZE);
+      | 14 => result := cast3Tok.NewConstToken(cast3Tok.T_CHANNEL);
+      | 15 => result := cast3Tok.NewConstToken(cast3Tok.T_CHP);
+      | 16 => result := cast3Tok.NewConstToken(cast3Tok.T_CONST);
+      | 17 => result := cast3Tok.NewConstToken(cast3Tok.T_DECODE);
+      | 18 => result := cast3Tok.NewConstToken(cast3Tok.T_ELSE);
+      | 19 => result := cast3Tok.NewConstToken(cast3Tok.T_END);
+      | 20 => result := cast3Tok.NewConstToken(cast3Tok.T_ENV);
+      | 21 => result := cast3Tok.NewConstToken(cast3Tok.T_EXPORTS);
+      | 22 => result := cast3Tok.NewConstToken(cast3Tok.T_EXTENDS);
+      | 23 => result := cast3Tok.NewConstToken(cast3Tok.T_EXTERNAL);
+      | 24 => result := cast3Tok.NewConstToken(cast3Tok.T_FALSE);
+      | 25 => result := cast3Tok.NewConstToken(cast3Tok.T_FIRST);
+      | 26 => result := cast3Tok.NewConstToken(cast3Tok.T_FROM);
       | 27 => result := cast3Tok.NewConstToken(cast3Tok.T_GHOST);
       | 28 => result := cast3Tok.NewConstToken(cast3Tok.T_GRAY);
       | 29 => result := cast3Tok.NewConstToken(cast3Tok.T_GUARANTEE);
@@ -320,40 +330,52 @@ PROCEDURE Get(self: T): Token RAISES {Rd.EndOfFile} =
       | 32 => result := cast3Tok.NewConstToken(cast3Tok.T_INTERFACE);
       | 33 => result := cast3Tok.NewConstToken(cast3Tok.T_INVARIANT);
       | 34 => result := cast3Tok.NewConstToken(cast3Tok.T_LAST);
-      | 35 => result := cast3Tok.NewConstToken(cast3Tok.T_MOD);
-      | 36 => result := cast3Tok.NewConstToken(cast3Tok.T_MODULE);
-      | 37 => result := cast3Tok.NewConstToken(cast3Tok.T_NAT);
+      | 35 => result := cast3Tok.NewConstToken(cast3Tok.T_MODULE);
+      | 36 => result := cast3Tok.NewConstToken(cast3Tok.T_NAT);
+      | 37 => result := cast3Tok.NewConstToken(cast3Tok.T_NEW);
       | 38 => result := cast3Tok.NewConstToken(cast3Tok.T_OF);
       | 39 => result := cast3Tok.NewConstToken(cast3Tok.T_ONEHOT);
       | 40 => result := cast3Tok.NewConstToken(cast3Tok.T_ORD);
-      | 41 => result := cast3Tok.NewConstToken(cast3Tok.T_PRED);
-      | 42 => result := cast3Tok.NewConstToken(cast3Tok.T_PRINT);
-      | 43 => result := cast3Tok.NewConstToken(cast3Tok.T_PROCESS);
-      | 44 => result := cast3Tok.NewConstToken(cast3Tok.T_PRS);
-      | 45 => result := cast3Tok.NewConstToken(cast3Tok.T_RECORD);
-      | 46 => result := cast3Tok.NewConstToken(cast3Tok.T_REP);
-      | 47 => result := cast3Tok.NewConstToken(cast3Tok.T_REPLACE);
-      | 48 => result := cast3Tok.NewConstToken(cast3Tok.T_REPRESENTS);
-      | 49 => result := cast3Tok.NewConstToken(cast3Tok.T_REVEAL);
-      | 50 => result := cast3Tok.NewConstToken(cast3Tok.T_SBITS);
-      | 51 => result := cast3Tok.NewConstToken(cast3Tok.T_SET);
-      | 52 => result := cast3Tok.NewConstToken(cast3Tok.T_SKIP);
-      | 53 => result := cast3Tok.NewConstToken(cast3Tok.T_SUBCELLS);
-      | 54 => result := cast3Tok.NewConstToken(cast3Tok.T_SUCC);
-      | 55 => result := cast3Tok.NewConstToken(cast3Tok.T_TRUE);
-      | 56 => result := cast3Tok.NewConstToken(cast3Tok.T_TYPE);
-      | 57 => result := cast3Tok.NewConstToken(cast3Tok.T_VAL);
-      | 58 => result := cast3Tok.NewConstToken(cast3Tok.T_VAR);
-      | 59 => result := cast3Tok.NewConstToken(cast3Tok.T_LSHIFT);
-      | 60 => result := cast3Tok.NewConstToken(cast3Tok.T_RSHIFT);
-      | 61 => result := cast3Tok.NewConstToken(cast3Tok.T_LEQ);
-      | 62 => result := cast3Tok.NewConstToken(cast3Tok.T_GEQ);
-      | 63 => result := cast3Tok.NewConstToken(cast3Tok.T_ARROW);
-      | 64 => result := cast3Tok.NewConstToken(cast3Tok.T_DOTDOT);
-      | 65 => result := cast3Tok.NewConstToken(cast3Tok.T_ASSIGN);
-      | 66 => result := cast3Tok.NewConstToken(cast3Tok.T_EXP);
-      | 67 => result := cast3Tok.NewConstToken(cast3Tok.T_DCOLON);
-      | 75 => result := cast3Tok.NewConstToken(cast3Tok.ERROR);
+      | 41 => result := cast3Tok.NewConstToken(cast3Tok.T_OVERRIDE);
+      | 42 => result := cast3Tok.NewConstToken(cast3Tok.T_PORT);
+      | 43 => result := cast3Tok.NewConstToken(cast3Tok.T_PRED);
+      | 44 => result := cast3Tok.NewConstToken(cast3Tok.T_PRINT);
+      | 45 => result := cast3Tok.NewConstToken(cast3Tok.T_PROCEDURE);
+      | 46 => result := cast3Tok.NewConstToken(cast3Tok.T_PROCESS);
+      | 47 => result := cast3Tok.NewConstToken(cast3Tok.T_PRS);
+      | 48 => result := cast3Tok.NewConstToken(cast3Tok.T_RECORD);
+      | 49 => result := cast3Tok.NewConstToken(cast3Tok.T_REP);
+      | 50 => result := cast3Tok.NewConstToken(cast3Tok.T_REPLACE);
+      | 51 => result := cast3Tok.NewConstToken(cast3Tok.T_REPRESENTS);
+      | 52 => result := cast3Tok.NewConstToken(cast3Tok.T_REVEAL);
+      | 53 => result := cast3Tok.NewConstToken(cast3Tok.T_SBITS);
+      | 54 => result := cast3Tok.NewConstToken(cast3Tok.T_SET);
+      | 55 => result := cast3Tok.NewConstToken(cast3Tok.T_SKIP);
+      | 56 => result := cast3Tok.NewConstToken(cast3Tok.T_SUBCELLS);
+      | 57 => result := cast3Tok.NewConstToken(cast3Tok.T_SUCC);
+      | 58 => result := cast3Tok.NewConstToken(cast3Tok.T_TASK);
+      | 59 => result := cast3Tok.NewConstToken(cast3Tok.T_TRUE);
+      | 60 => result := cast3Tok.NewConstToken(cast3Tok.T_TYPE);
+      | 61 => result := cast3Tok.NewConstToken(cast3Tok.T_VAL);
+      | 62 => result := cast3Tok.NewConstToken(cast3Tok.T_VAR);
+      | 63 => result := cast3Tok.NewConstToken(cast3Tok.T_AND_AND);
+      | 64 => result := cast3Tok.NewConstToken(cast3Tok.T_OR_OR);
+      | 65 => result := cast3Tok.NewConstToken(cast3Tok.T_PLUS_PLUS);
+      | 66 => result := cast3Tok.NewConstToken(cast3Tok.T_MINUS_MINUS);
+      | 67 => result := cast3Tok.NewConstToken(cast3Tok.T_HASHBRACKET);
+      | 68 => result := cast3Tok.NewConstToken(cast3Tok.T_FATARROW);
+      | 69 => result := cast3Tok.NewConstToken(cast3Tok.T_DBRACKET);
+      | 70 => result := cast3Tok.NewConstToken(cast3Tok.T_SUBTYPE);
+      | 71 => result := cast3Tok.NewConstToken(cast3Tok.T_LSHIFT);
+      | 72 => result := cast3Tok.NewConstToken(cast3Tok.T_RSHIFT);
+      | 73 => result := cast3Tok.NewConstToken(cast3Tok.T_LEQ);
+      | 74 => result := cast3Tok.NewConstToken(cast3Tok.T_GEQ);
+      | 75 => result := cast3Tok.NewConstToken(cast3Tok.T_ARROW);
+      | 76 => result := cast3Tok.NewConstToken(cast3Tok.T_DOTDOT);
+      | 77 => result := cast3Tok.NewConstToken(cast3Tok.T_ASSIGN);
+      | 78 => result := cast3Tok.NewConstToken(cast3Tok.T_EXP);
+      | 79 => result := cast3Tok.NewConstToken(cast3Tok.T_WILDCARD);
+      | 87 => result := cast3Tok.NewConstToken(cast3Tok.ERROR);
       END;
     UNTIL result # NIL;
     RETURN result;
@@ -386,7 +408,7 @@ PROCEDURE Purge(self: T): INTEGER =
     + cast3Tok.Purge(self.allocate_T_INTEGER)
     + cast3Tok.Purge(self.allocate_T_HEX_LIT)
     + cast3Tok.Purge(self.allocate_T_STRING_LIT)
-    + cast3Tok.Purge(self.allocate_T_DOT_IDENT);
+    + cast3Tok.Purge(self.allocate_T_BASED_LIT);
   END Purge;
 
 PROCEDURE GetRd(self: T): Rd.T =
@@ -406,11 +428,11 @@ PROCEDURE Hash(<*UNUSED*>a: T): INTEGER = BEGIN RETURN 0; END Hash;
 PROCEDURE Equal(a,b:T): BOOLEAN = BEGIN RETURN a=b; END Equal;
 
 (* default token methods *)
-PROCEDURE T_DOT_IDENT(self: T): Token = BEGIN
- RETURN cast3Tok.NewPT(self.allocate_T_DOT_IDENT, TYPECODE(cast3Tok.T_DOT_IDENT));END T_DOT_IDENT;
-
 PROCEDURE T_IDENT(self: T): Token = BEGIN
  RETURN cast3Tok.NewPT(self.allocate_T_IDENT, TYPECODE(cast3Tok.T_IDENT));END T_IDENT;
+
+PROCEDURE T_BASED_LIT(self: T): Token = BEGIN
+ RETURN cast3Tok.NewPT(self.allocate_T_BASED_LIT, TYPECODE(cast3Tok.T_BASED_LIT));END T_BASED_LIT;
 
 PROCEDURE T_HEX_LIT(self: T): Token = BEGIN
  RETURN cast3Tok.NewPT(self.allocate_T_HEX_LIT, TYPECODE(cast3Tok.T_HEX_LIT));END T_HEX_LIT;

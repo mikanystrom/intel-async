@@ -1,6 +1,6 @@
 (* Test: || (logical OR, short-circuit) *)
 interface OpsOr;
-  type T <: process (R : +bool);
+  type T <: process (port +R : bool);
 end OpsOr.
 
 module OpsOr;

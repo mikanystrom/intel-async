@@ -4,7 +4,7 @@ interface Encoding;
   type color_onehot = represents color as onehot;
   type color_ord = represents color as ord;
   type color_custom = represents color as { red = 1, green = 4, blue = 8 };
-  type T <: process (L : -color; R : +color_onehot);
+  type T <: process (port -L : color; port +R : color_onehot);
 end Encoding.
 
 module Encoding;

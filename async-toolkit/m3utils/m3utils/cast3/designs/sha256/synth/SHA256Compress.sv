@@ -85,7 +85,7 @@ always_comb begin
       f_n = st_a_r;
       g_n = st_a_r;
       h_n = st_a_r;
-      T1_n = ((((h_r + /* ?? (call-qualified "SHA256Types" "Sigma1" (ident "e")) */) + /* ?? (call-qualified "SHA256Types" "Ch" (ident "e") (ident "f") (ident "g")) */) + 1116352408) + blk_w0_r);
+      T1_n = ((((h_r + /* ?? (call-qualified "SHA256Types" "Sigma1" (ident "e")) */) + /* ?? (call-qualified "SHA256Types" "Ch" (ident "e") (ident "f") (ident "g")) */) + SHA256Types.K0) + blk_w0_r);
       T2_n = (/* ?? (call-qualified "SHA256Types" "Sigma0" (ident "a")) */ + /* ?? (call-qualified "SHA256Types" "Maj" (ident "a") (ident "b") (ident "c")) */);
       h_n = g_r;
       g_n = f_r;

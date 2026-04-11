@@ -14,10 +14,13 @@
 interface Fetch;
   type word = bits[32];
   type T <: process (
-    FdPc    : +word;       (* PC to Decode *)
-    FdInstr : +word;       (* Instruction to Decode *)
-    WbTaken : -bits[1];   (* Branch taken from Writeback *)
-    WbTarget: -word        (* Branch target from Writeback *)
+    port +FdPc : word;
+    port +(* PC to Decode *)
+    FdInstr : word;
+    port -(* Instruction to Decode *)
+    WbTaken : bits[1];
+    port -(* Branch taken from Writeback *)
+    WbTarget : word        (* Branch target from Writeback *)
   );
 end Fetch.
 

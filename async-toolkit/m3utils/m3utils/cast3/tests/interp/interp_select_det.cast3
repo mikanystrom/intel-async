@@ -1,6 +1,6 @@
 (* Interpreter test: deterministic selection ([] separator) *)
 interface InterpSelectDet;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end InterpSelectDet.
 
 module InterpSelectDet;

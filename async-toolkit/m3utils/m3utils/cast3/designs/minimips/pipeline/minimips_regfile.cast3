@@ -11,13 +11,19 @@
 interface RegFile;
   type word = bits[32];
   type T <: process (
-    RsReq  : -bits[5];   (* RS register number from Decode *)
-    RsResp : +word;       (* RS value to Decode *)
-    RtReq  : -bits[5];   (* RT register number from Decode *)
-    RtResp : +word;       (* RT value to Decode *)
-    WbWen  : -bits[1];   (* Write enable from Writeback *)
-    WbWreg : -bits[5];   (* Register number from Writeback *)
-    WbWval : -word        (* Value from Writeback *)
+    port -RsReq : bits[5];
+    port +(* RS register number from Decode *)
+    RsResp : word;
+    port -(* RS value to Decode *)
+    RtReq : bits[5];
+    port +(* RT register number from Decode *)
+    RtResp : word;
+    port -(* RT value to Decode *)
+    WbWen : bits[1];
+    port -(* Write enable from Writeback *)
+    WbWreg : bits[5];
+    port -(* Register number from Writeback *)
+    WbWval : word        (* Value from Writeback *)
   );
 end RegFile.
 

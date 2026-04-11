@@ -1,7 +1,7 @@
 (* Nested scoping: outer block has decls before begin,
    inner scopes via selection branches with local vars *)
 interface BlockNest;
-  type T <: process (L : -bits[8]; R : +bits[8]);
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
 end BlockNest.
 
 module BlockNest;

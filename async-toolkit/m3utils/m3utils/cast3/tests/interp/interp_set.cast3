@@ -5,7 +5,7 @@
 interface InterpSet;
   type State = {idle, running, done};
   type Flags = set of State;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end InterpSet.
 
 module InterpSet;

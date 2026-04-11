@@ -1,6 +1,6 @@
 (* 3. Module scoping — only sees what interface exports *)
 interface Counter;
-  type T <: process (Inc : -bool; Val : +nat[16]);
+  type T <: process (port -Inc : bool; port +Val : nat[16]);
 end Counter.
 
 module Counter;

@@ -2,7 +2,7 @@
 (* Two assignments execute concurrently; both must complete. *)
 (* Currently executed sequentially (conservative). *)
 interface InterpParallel;
-  type T <: process (R : +nat[8]);
+  type T <: process (port +R : nat[8]);
 end InterpParallel.
 
 module InterpParallel;
