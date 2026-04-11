@@ -1,0 +1,682 @@
+% chp-transformation-soundness.tex — Soundness conditions for CHP transformations
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{CHP Transformation Soundness}}
+\fancyhead[R]{\thepage}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{condition}{Condition}
+\newcommand{\chp}{\textsc{chp}}
+\newcommand{\op}[1]{\texttt{#1}}
+
+\title{\textbf{Soundness Conditions for CHP Transformations}\\[6pt]
+       \large Technical Report\\[4pt]
+       \normalsize CAST-3 / CHP-3 Project}
+\author{Agent~C (reviewer/soundness)}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We derive the necessary and sufficient conditions for five standard
+CHP program transformations to preserve the observable behavior of
+a process.  Each transformation is stated as a rewriting rule on CHP
+program text, accompanied by preconditions, proof obligations, and
+counterexamples showing what fails when the preconditions are
+violated.  The semantic framework is CSP trace-failures refinement,
+specialized to CHP's synchronous channels and shared-nothing
+processes.
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+%======================================================================
+\section{Preliminaries}
+\label{sec:prelim}
+%======================================================================
+
+\subsection{Semantic framework}
+
+We work in the stable-failures model of CSP (Roscoe~\cite{roscoe98},
+Ch.~8).  A process~$P$ is characterized by its pair
+$(\mathit{traces}(P), \mathit{failures}(P))$.  A transformation
+$P \to Q$ is \emph{sound} if $Q$ refines~$P$ in the failures model:
+\begin{equation}
+  \mathit{traces}(Q) \subseteq \mathit{traces}(P)
+  \quad\text{and}\quad
+  \mathit{failures}(Q) \subseteq \mathit{failures}(P)
+  \label{eq:refines}
+\end{equation}
+
+Trace inclusion alone (safety) is insufficient: a transformation
+that introduces new deadlocks violates~\eqref{eq:refines} even if
+it produces no new traces.
+
+\subsection{CHP conventions}
+
+A CHP process communicates through typed, synchronous (rendezvous)
+channels.  We write $C!v$ for send and $C?x$ for receive.  A probe
+$\#C$ tests channel readiness without committing to communication.
+Sequential composition is~$;$, parallel is~$,$, selection is
+$[\,\cdots\,]$, and infinite repetition is~$*[\,\cdots\,]$.
+
+A variable~$x$ is \emph{local} to a process: no other process can
+read or write it.  All inter-process communication is through
+channels.
+
+\subsection{Notation}
+
+We write $P \sqsubseteq Q$ to mean $Q$ refines~$P$
+(i.e., $Q$ has fewer behaviors).  We write $P \equiv Q$ for
+mutual refinement ($P \sqsubseteq Q$ and $Q \sqsubseteq P$).
+
+%======================================================================
+\section{Transformation 1: Projection (DDD)}
+\label{sec:projection}
+%======================================================================
+
+\subsection{Description}
+
+Direct Data-Driven Decomposition (DDD; Martin~\cite{martin90})
+projects a local variable out of a process into a dedicated
+\emph{server process} that holds the variable's value and
+communicates it on demand.
+
+\medskip\noindent
+\textbf{Before.}
+\begin{verbatim}
+  var x : T;
+  *[ ... x := e; ... y := f(x); ... ]
+\end{verbatim}
+
+\textbf{After.}  Two processes connected by channels $W$ (write)
+and $R$ (read):
+\begin{verbatim}
+  (* Client *)             (* Server *)
+  *[ ... W!e; ...          var x : T;
+     R?y; ...              *[ [ #W -> W?x
+  ]                           : #R -> R!x
+                              ] ]
+\end{verbatim}
+
+\subsection{Preconditions}
+
+\begin{condition}[Lifetime confinement]
+\label{cond:proj-lifetime}
+Every use of~$x$ (read or write) lies on a single sequential
+execution path.  No two concurrent branches may both access~$x$.
+\end{condition}
+
+\begin{condition}[Deterministic access order]
+\label{cond:proj-order}
+The sequence of reads and writes to~$x$ is deterministic:
+for every reachable state, the next access to~$x$ is uniquely
+determined.  If the code contains a nondeterministic selection
+where both branches access~$x$, the order of accesses is still
+well-defined (each branch has its own unique access sequence).
+\end{condition}
+
+\begin{condition}[No aliasing]
+\label{cond:proj-alias}
+No pointer, reference, or procedure parameter aliases~$x$.
+Every syntactic occurrence of~$x$ in the code corresponds to
+exactly one variable.
+\end{condition}
+
+\subsection{Proof obligation}
+
+Show that the channel protocol between client and server
+reproduces the same sequence of values that the original
+variable would have held at each read point.  Formally, let
+$\sigma$ be the sequence of (write, read) events on~$x$ in the
+original program.  The server's channel trace must produce the
+same sequence of values.
+
+\subsection{Necessity and sufficiency}
+
+\begin{itemize}
+\item Condition~\ref{cond:proj-lifetime} is \emph{necessary}.
+  Counterexample: if two parallel branches both write~$x$, the
+  server cannot determine which write to accept first.  The
+  transformation introduces a nondeterministic interleaving that
+  did not exist in the original (where the parallel composition
+  of two writes to the same variable is undefined behavior in CHP).
+
+\item Condition~\ref{cond:proj-order} is \emph{sufficient but not
+  necessary}.  A weaker condition suffices: the access order need
+  only be deterministic \emph{up to observational equivalence}.
+  If two reads return the same value regardless of order, the
+  order does not matter.  In practice, this relaxation is rarely
+  useful.
+
+\item Condition~\ref{cond:proj-alias} is \emph{necessary}.
+  Aliasing breaks the one-to-one correspondence between syntactic
+  accesses and channel operations.
+\end{itemize}
+
+\subsection{Counterexample}
+
+Without Condition~\ref{cond:proj-lifetime}:
+\begin{verbatim}
+  var x : nat;
+  x := 0;
+  ( x := 1 , x := 2 );   (* parallel writes *)
+  R!x                      (* which value? *)
+\end{verbatim}
+The original program has undefined behavior (concurrent writes).
+After projection, the server arbitrarily serializes the writes,
+producing either~1 or~2.  The transformation has introduced a
+determinate outcome where the original had none---the trace sets
+differ.
+
+%======================================================================
+\section{Transformation 2: Multiple Tokens in a Loop}
+\label{sec:multi-token}
+%======================================================================
+
+\subsection{Description}
+
+A single-token loop executes one iteration at a time:
+\begin{verbatim}
+  *[ L?x; R!(f(x)) ]
+\end{verbatim}
+
+A multi-token (pipelined) loop allows iteration~$n{+}1$ to begin
+before iteration~$n$ completes, provided they do not interfere.
+The transformation inserts \emph{slack} (buffer stages) on
+channels and restructures the loop body so that multiple
+iterations are in flight simultaneously.
+
+\subsection{Preconditions}
+
+\begin{condition}[No backward data flow]
+\label{cond:mt-backward}
+No iteration may read a value produced by a later iteration.
+Formally, let $D_n$ be the set of variables and channel values
+written by iteration~$n$.  Then for all $n < m$:
+\[
+  \mathit{reads}(n) \cap D_m = \emptyset
+\]
+\end{condition}
+
+\begin{condition}[Commutative or ordered state updates]
+\label{cond:mt-commute}
+If two iterations update the same state variable, the updates
+must either commute or be ordered by the channel protocol.
+Formally, if iteration~$n$ writes $x := a$ and iteration~$m$
+writes $x := b$ with $n < m$, then either $a = b$ (commutative
+case) or the write from~$n$ is guaranteed to complete before the
+write from~$m$ begins (ordering by the pipeline structure).
+\end{condition}
+
+\begin{condition}[End-to-end channel ordering]
+\label{cond:mt-fifo}
+If the input channel~$L$ delivers values in order $v_1, v_2,
+\ldots$, the output channel~$R$ must deliver $f(v_1), f(v_2),
+\ldots$ in the same order.  This is the \emph{FIFO preservation}
+requirement.
+\end{condition}
+
+\subsection{Proof obligation}
+
+Show that the multi-token loop is a \emph{slack-elastic}
+variant of the single-token loop.  The slack-elasticity theorem
+(Cortadella et al.~\cite{cortadella06}; Manohar~\cite{manohar15})
+states:
+
+\begin{theorem}[Slack elasticity]
+If every process in a pipeline is \emph{patient} (willing to wait
+on both input and output channels without internal side effects),
+then adding or removing slack (buffer stages) on any channel does
+not change the input-output relation of the pipeline.
+\end{theorem}
+
+The proof obligation reduces to showing that each loop iteration
+is patient and that the pipeline structure preserves FIFO ordering.
+
+\subsection{Necessity and sufficiency}
+
+\begin{itemize}
+\item Condition~\ref{cond:mt-backward} is \emph{necessary and
+  sufficient} for safety (no new traces).
+
+\item Condition~\ref{cond:mt-commute} is \emph{necessary} when
+  iterations share state.  For stateless pipelines (pure functions
+  of channel values), it is vacuously satisfied.
+
+\item Condition~\ref{cond:mt-fifo} is \emph{necessary} for
+  trace refinement but may be relaxed for unordered
+  outputs (e.g., a merge process).
+
+\item The slack-elasticity theorem provides \emph{sufficient}
+  conditions in its own terms (patience + marked graphs).
+  It does not address state-sharing across iterations, which
+  Conditions~\ref{cond:mt-backward} and~\ref{cond:mt-commute}
+  cover.
+\end{itemize}
+
+\subsection{Counterexample}
+
+Without Condition~\ref{cond:mt-backward}:
+\begin{verbatim}
+  var acc : nat = 0;
+  *[ L?x; acc := acc + x; R!acc ]
+\end{verbatim}
+If two iterations overlap, iteration~$n{+}1$ may read
+\texttt{acc} before iteration~$n$ has written it, producing
+$\texttt{acc}_n = \texttt{acc}_{n-1} + x_n$ instead of the
+correct cumulative sum.  The output trace differs from the
+sequential specification.
+
+%======================================================================
+\section{Transformation 3: Representation (Data Refinement)}
+\label{sec:representation}
+%======================================================================
+
+\subsection{Description}
+
+Replace a data type at the abstract level with a different
+representation at the concrete level.  The transformation is
+parameterized by a Galois connection $(\alpha, \gamma)$ between
+the concrete domain~$C$ and the abstract domain~$A$.
+
+\subsection{Preconditions}
+
+\begin{condition}[Galois insertion]
+\label{cond:repr-insertion}
+$\alpha$ and $\gamma$ form a Galois insertion:
+\[
+  \forall a \in A :\; \alpha(\gamma(a)) = a
+\]
+This ensures that every abstract value has a unique concrete
+representative, and abstracting that representative recovers
+the original.
+\end{condition}
+
+\begin{condition}[Step simulation]
+\label{cond:repr-step}
+Every concrete transition corresponds to an abstract
+transition through the abstraction map:
+\[
+  \delta_C(c, c') \implies \delta_A(\alpha(c), \alpha(c'))
+\]
+This is the standard forward-simulation condition
+(Lynch and Tuttle~\cite{lynch89}).
+\end{condition}
+
+\begin{condition}[Initial-state compatibility]
+\label{cond:repr-init}
+The initial states are related:
+$\alpha(c_0) = a_0$.
+\end{condition}
+
+\subsection{Proof obligation}
+
+Discharge three obligations:
+\begin{enumerate}
+\item The Galois insertion property (Condition~\ref{cond:repr-insertion}).
+\item The forward simulation (Condition~\ref{cond:repr-step}).
+\item Initial-state compatibility (Condition~\ref{cond:repr-init}).
+\end{enumerate}
+
+For lossy abstractions (the insertion property fails), the
+proof must additionally show that the lost information is
+\emph{unobservable} on the process's output channels:
+
+\begin{condition}[Observational lossyness]
+\label{cond:repr-lossy}
+For lossy $\alpha$ (where $\alpha(\gamma(a)) \ne a$ for some~$a$),
+the difference $a \ne \alpha(\gamma(a))$ must not appear on any
+output channel.  Formally, for every trace $t$ of the concrete
+process, $\alpha^*(t)$ restricted to output events equals the
+corresponding trace of the abstract process.
+\end{condition}
+
+\subsection{Necessity and sufficiency}
+
+\begin{itemize}
+\item The Galois insertion (Condition~\ref{cond:repr-insertion})
+  is \emph{sufficient} for trace refinement.  It is not
+  \emph{necessary}: a lossy abstraction can still be correct if
+  the lost information is unobservable
+  (Condition~\ref{cond:repr-lossy}).
+
+\item Forward simulation (Condition~\ref{cond:repr-step}) is
+  \emph{sufficient} for deterministic abstract specs.  For
+  nondeterministic specs, forward simulation alone does not
+  guarantee trace inclusion; a backward simulation or combined
+  forward-backward approach is needed (Abadi and
+  Lamport~\cite{abadi91}).
+
+\item Initial-state compatibility
+  (Condition~\ref{cond:repr-init}) is \emph{necessary}.
+\end{itemize}
+
+\subsection{Counterexample}
+
+Without Condition~\ref{cond:repr-insertion}:
+\begin{verbatim}
+  (* Abstract: unbounded counter *)
+  var n : nat = 0; *[ Out!n; n := n + 1 ]
+
+  (* Concrete: 8-bit counter *)
+  var n : bits[8] = 0; *[ Out!n; n := n + 1 ]
+\end{verbatim}
+After 256 iterations, the concrete counter wraps to~0 while the
+abstract counter continues to~256.  The output traces diverge at
+iteration~256.  The abstraction $\alpha(c) = c$ fails the
+insertion property for $a \ge 256$:
+$\alpha(\gamma(300)) = \alpha(44) = 44 \ne 300$.
+
+%======================================================================
+\section{Transformation 4: Straight Pipelining}
+\label{sec:pipeline}
+%======================================================================
+
+\subsection{Description}
+
+Partition a sequential computation into $k$ pipeline stages,
+each operating on a different iteration:
+
+\medskip\noindent
+\textbf{Before.}
+\begin{verbatim}
+  *[ L?x; y := f(x); z := g(y); R!z ]
+\end{verbatim}
+
+\textbf{After.}  Two stages connected by channel~$M$:
+\begin{verbatim}
+  (* Stage 1 *)             (* Stage 2 *)
+  *[ L?x; M!f(x) ]          *[ M?y; R!g(y) ]
+\end{verbatim}
+
+\subsection{Preconditions}
+
+\begin{condition}[Data-dependency partition]
+\label{cond:pipe-dep}
+The partition of the computation into stages must respect data
+dependencies.  If computation~$B$ reads a value produced by
+computation~$A$, then $A$ and $B$ must be in the same stage or
+$A$ must precede $B$ in the pipeline order.
+\end{condition}
+
+\begin{condition}[No shared mutable state]
+\label{cond:pipe-state}
+Each stage must be free of side effects on state outside its
+scope.  Formally, the variables written by stage~$i$ must be
+disjoint from the variables read or written by stage~$j$
+for $i \ne j$.
+\end{condition}
+
+\begin{condition}[Termination preservation]
+\label{cond:pipe-term}
+If the original process terminates (exits the loop), the
+pipelined version must also terminate.  Each stage must
+propagate the termination signal through the pipeline
+(typically by sending a sentinel value on~$M$).
+\end{condition}
+
+\subsection{Proof obligation}
+
+The Burch-Dill flushing argument~\cite{burch94} provides
+the standard proof technique:
+
+\begin{theorem}[Burch-Dill pipeline equivalence]
+A pipelined implementation refines a sequential specification if,
+after flushing all pipeline stages (letting all in-flight operations
+complete), the resulting state equals the state that the sequential
+specification would have reached after the same sequence of inputs.
+\end{theorem}
+
+The proof obligation is to construct a \emph{flushing function}
+that drains the pipeline and show that the flushed state matches
+the sequential state.  This reduces to showing:
+\begin{enumerate}
+\item The pipeline computes the same function as the sequential
+  version (functional correctness of each stage).
+\item The pipeline preserves the input-output ordering (FIFO on
+  every path from input to output).
+\end{enumerate}
+
+\subsection{Necessity and sufficiency}
+
+\begin{itemize}
+\item Condition~\ref{cond:pipe-dep} is \emph{necessary}.
+  Violating it produces wrong results (a stage reads an input
+  that has not yet been computed).
+
+\item Condition~\ref{cond:pipe-state} is \emph{sufficient but not
+  necessary}.  Shared state can be tolerated if accesses are
+  properly synchronized through channels (which reduces to the
+  DDD transformation, Section~\ref{sec:projection}).
+
+\item Condition~\ref{cond:pipe-term} is \emph{necessary} for
+  divergence-freedom.  Without it, a stage may block indefinitely
+  waiting for input that will never arrive.
+\end{itemize}
+
+\subsection{Counterexample}
+
+Without Condition~\ref{cond:pipe-dep}:
+\begin{verbatim}
+  *[ L?x; y := x + 1; z := y * x; R!z ]
+\end{verbatim}
+Partitioned incorrectly into Stage~1 computing~$y$ and Stage~2
+computing~$z := y * x$, Stage~2 needs both~$y$ and~$x$.  If
+only~$y$ is forwarded on~$M$, Stage~2 cannot compute~$z$.  The
+transformation is unsound because the partition violates the data
+dependency: $z$ depends on both~$x$ and~$y$, but only~$y$
+crosses the stage boundary.
+
+%======================================================================
+\section{Transformation 5: Function Server}
+\label{sec:func-server}
+%======================================================================
+
+\subsection{Description}
+
+Extract a procedure (called multiple times within a process)
+into a separate server process.  Callers send arguments on
+a request channel and receive results on a reply channel.
+
+\medskip\noindent
+\textbf{Before.}
+\begin{verbatim}
+  procedure f(a : -T) : U = begin ... end;
+  *[ L?x; R!f(x) ]
+\end{verbatim}
+
+\textbf{After.}
+\begin{verbatim}
+  (* Client *)             (* Server *)
+  *[ L?x;                  *[ Req?a;
+     Req!x;                   Rep!f(a)
+     Rep?y;                ]
+     R!y
+  ]
+\end{verbatim}
+
+\subsection{Preconditions}
+
+\begin{condition}[Referential transparency]
+\label{cond:func-pure}
+The procedure must be a pure function: same input always produces
+the same output, with no side effects on external state.
+If the procedure has internal state (e.g., a cache), that state
+must be encapsulated within the server and not observable from
+outside.
+\end{condition}
+
+\begin{condition}[Termination]
+\label{cond:func-term}
+The procedure must terminate for every valid input.  A
+non-terminating procedure would cause the server to block
+indefinitely, deadlocking the client.
+\end{condition}
+
+\begin{condition}[Exclusive access]
+\label{cond:func-excl}
+If multiple clients share the server, the server must serialize
+requests.  Concurrent requests to a shared server must not
+interfere.  The simplest approach: the server handles one request
+at a time (sequential server).
+\end{condition}
+
+\subsection{Proof obligation}
+
+Show that the client-server protocol produces the same
+input-output relation as inline procedure calls.  Formally,
+for every input sequence $a_1, a_2, \ldots$ on the request
+channel, the reply sequence is $f(a_1), f(a_2), \ldots$.
+
+For stateful servers (e.g., a memo table), show that the
+server's internal state does not affect the observable
+input-output relation.  This is an instance of the
+representation transformation (Section~\ref{sec:representation})
+where the abstract type is the pure function and the concrete
+type includes the server's cache state.
+
+\subsection{Necessity and sufficiency}
+
+\begin{itemize}
+\item Condition~\ref{cond:func-pure} is \emph{sufficient but not
+  necessary}.  A procedure with observable side effects can still
+  be extracted if those effects are channelized (i.e., the side
+  effects are communicated through additional channels, making the
+  server a process with extra ports).  This generalizes the
+  function server to a \emph{task server}.
+
+\item Condition~\ref{cond:func-term} is \emph{necessary}.
+  A non-terminating server is a deadlock.
+
+\item Condition~\ref{cond:func-excl} is \emph{necessary} for
+  correctness with multiple clients.  Without serialization,
+  interleaved requests and replies may be mismatched.
+\end{itemize}
+
+\subsection{Counterexample}
+
+Without Condition~\ref{cond:func-pure}:
+\begin{verbatim}
+  var count : nat = 0;
+  procedure f(a : -nat) : nat = begin
+    count := count + 1;
+    f := a + count
+  end;
+\end{verbatim}
+If \texttt{f} is extracted as a server, the variable \texttt{count}
+moves to the server.  But other code in the client that reads
+\texttt{count} now accesses a stale copy.  The transformation
+changes the observable state because the side effect on
+\texttt{count} is no longer visible to the client.
+
+%======================================================================
+\section{Summary}
+\label{sec:summary}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{>{\raggedright}p{3cm} p{4cm} p{3cm} p{3cm}}
+\toprule
+Transformation & Key precondition & Proof technique & Conditions \\
+\midrule
+Projection / DDD &
+  No concurrent access, deterministic order &
+  Channel protocol reproduces variable trace &
+  Necessary \\[4pt]
+Multi-token loop &
+  No backward data flow, commutative updates &
+  Slack elasticity (Cortadella) &
+  Nec.\ \& suff. \\[4pt]
+Representation &
+  Galois insertion, forward simulation &
+  Abadi-Lamport / Lynch-Tuttle &
+  Sufficient \\[4pt]
+Straight pipeline &
+  Data-dep.\ partition, no shared state &
+  Burch-Dill flushing &
+  Necessary \\[4pt]
+Function server &
+  Pure function, termination &
+  I/O equivalence &
+  Sufficient \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+
+All five transformations are instances of a common pattern: a
+sequential program is decomposed into concurrent processes that
+communicate through channels.  The soundness of each
+transformation reduces to showing that the channel protocol
+faithfully reproduces the original program's data flow.  The
+differences lie in what constitutes ``data flow'' and how the
+channel protocol is structured.
+
+The formal framework of CSP failures refinement
+(Equation~\ref{eq:refines}) provides the unifying correctness
+criterion.  Each transformation's preconditions are derived by
+asking: under what conditions does the channel protocol preserve
+both the traces (safety) and the refusal sets (liveness) of the
+original process?
+
+\begin{thebibliography}{99}
+
+\bibitem{abadi91}
+M.~Abadi and L.~Lamport,
+``The existence of refinement mappings,''
+\emph{Theoretical Computer Science}, vol.~82, no.~2,
+pp.~253--284, 1991.
+
+\bibitem{burch94}
+J.~R.~Burch and D.~L.~Dill,
+``Automatic verification of pipelined microprocessor control,''
+in \emph{Proc.\ CAV}, LNCS~818, pp.~68--80, 1994.
+
+\bibitem{cortadella06}
+J.~Cortadella, M.~Kishinevsky, and B.~Grundmann,
+``Synthesis of synchronous elastic architectures,''
+in \emph{Proc.\ DAC}, pp.~657--662, 2006.
+
+\bibitem{lynch89}
+N.~A.~Lynch and M.~R.~Tuttle,
+``An introduction to input/output automata,''
+CWI Quarterly, vol.~2, no.~3, pp.~219--246, 1989.
+
+\bibitem{manohar15}
+R.~Manohar,
+``An analysis of reshuffled handshaking expansions,''
+in \emph{Proc.\ ASYNC}, pp.~96--103, 2015.
+
+\bibitem{martin90}
+A.~J.~Martin,
+``Programming in VLSI: from communicating processes to
+delay-insensitive circuits,''
+Caltech CS-TR-89-1, 1990.
+
+\bibitem{roscoe98}
+A.~W.~Roscoe,
+\emph{The Theory and Practice of Concurrency},
+Prentice-Hall, 1998.
+
+\end{thebibliography}
+
+\end{document}
