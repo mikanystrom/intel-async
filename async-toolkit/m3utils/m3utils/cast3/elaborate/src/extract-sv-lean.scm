@@ -302,8 +302,8 @@
      "  ports := [" NL
      (emit-elastic-port-list elastic-ports)
      "  ]" NL
-     "  stateEnum := { name := " (lean-str "state_t")
-     ", states := " (emit-string-list state-names) " }" NL
+     "  stateEnum := StateEnum.mk " (lean-str "state_t")
+     " " (emit-string-list state-names) NL
      "  registers := [" NL
      (emit-register-list registers)
      "  ]" NL
@@ -328,28 +328,24 @@
                         (loop (cdr xs) #f))))))
 
 (define (emit-elastic-port-list ports)
-  (apply string-append
-         (map (lambda (p)
-                (let ((name (car p))
-                      (dir (cadr p))
-                      (width (caddr p)))
-                  (string-append
-                   "    { name := " (lean-str name)
-                   ", dir := PortDir." dir
-                   ", dataWidth := " (number->string width)
-                   " }" NL)))
-              ports)))
+  (let loop ((ps ports) (first? #t))
+    (if (null? ps) ""
+        (string-append
+         (if first? "" "," NL)
+         "    ElasticPort.mk " (lean-str (car (car ps)))
+         " ." (cadr (car ps))
+         " " (number->string (caddr (car ps)))
+         (loop (cdr ps) #f)))))
+
 
 (define (emit-register-list regs)
-  (apply string-append
-         (map (lambda (r)
-                (let ((name (car r))
-                      (width (cadr r)))
-                  (string-append
-                   "    { name := " (lean-str name)
-                   ", width := " (number->string width)
-                   " }" NL)))
-              regs)))
+  (let loop ((rs regs) (first? #t))
+    (if (null? rs) ""
+        (string-append
+         (if first? "" "," NL)
+         "    RegDecl.mk " (lean-str (car (car rs)))
+         " " (number->string (cadr (car rs)))
+         (loop (cdr rs) #f)))))
 
 (define (emit-init-regs resets)
   (string-append "["
@@ -499,9 +495,9 @@
    "  wires := [" NL
    (apply string-append
           (map (lambda (ch)
-                 (string-append "    { name := " (lean-str (car ch))
-                                ", dataWidth := " (number->string (cadr ch))
-                                " }" NL))
+                 (string-append "    InternalWire.mk " (lean-str (car ch))
+                                " " (number->string (cadr ch))
+                                NL))
                internal-channels))
    "  ]" NL
    "  subcells := [" NL
@@ -511,16 +507,16 @@
                        (mtype (cadr inst))
                        (binds (caddr inst)))
                    (string-append
-                    "    { instanceName := " (lean-str iname)
-                    ", moduleName := " (lean-str mtype)
-                    ", portBindings := ["
+                    "    SubcellInstance.mk " (lean-str iname)
+                    " " (lean-str mtype)
+                    " ["
                     (let loop ((bs binds) (first? #t))
                       (if (null? bs) "]"
                           (string-append
                            (if first? "" ", ")
                            "(" (lean-str (caar bs)) ", " (lean-str (cdar bs)) ")"
                            (loop (cdr bs) #f))))
-                    " }" NL)))
+                    NL)))
                instances))
    "  ]" NL
    NL))
@@ -544,14 +540,14 @@
      NL
      "/-- Subcell " inst-name " port signature for composition proofs -/" NL
      "def " stub-name "Ports : List ElasticPort := [" NL
-     (apply string-append
-            (map (lambda (p)
-                   (string-append
-                    "  { name := " (lean-str (car p))
-                    ", dir := PortDir." (cadr p)
-                    ", dataWidth := " (number->string (caddr p))
-                    " }" NL))
-                 subcell-elastic-ports))
+     (let loop ((ps subcell-elastic-ports) (first? #t))
+       (if (null? ps) ""
+           (string-append
+            (if first? "" "," NL)
+            "  ElasticPort.mk " (lean-str (car (car ps)))
+            " ." (cadr (car ps))
+            " " (number->string (caddr (car ps)))
+            (loop (cdr ps) #f))))
      "]" NL
      NL)))
 
