@@ -42,7 +42,7 @@
                (send (ident "R") (ident "x"))))))))))
 
 ;; Run extraction, writing to stdout
-(display "=== Test 1: Buffer ===\n\n")
+(display "=== Test 1: Buffer ===") (newline)
 (extract-to-lean buffer-sexp "/dev/stdout")
 
 ;; ============================================================
@@ -65,17 +65,17 @@
                (guard (eq (ident "n") (int-lit 99))
                  (assign (ident "n") (int-lit 0))))))))))
 
-(display "\n\n=== Test 2: Counter (process only) ===\n\n")
+(newline) (newline) (display "=== Test 2: Counter (process only) ===") (newline)
 (extract-to-lean counter-chp-sexp "/dev/stdout")
 
 ;; ============================================================
 ;; Test 3: verify specific constructor forms
 ;; ============================================================
 
-(display "\n\n=== Test 3: individual constructors ===\n\n")
+(newline) (newline) (display "=== Test 3: individual constructors ===") (newline)
 
 ;; Expression tests
-(display "--- Expressions ---\n")
+(display "--- Expressions ---") (newline)
 (display (emit-expr '(ident "x")))
 (newline)
 (display (emit-expr '(qualified "Mod60" "add")))
@@ -118,7 +118,7 @@
 (newline)
 
 ;; Type expression tests
-(display "\n--- Type expressions ---\n")
+(newline) (display "--- Type expressions ---") (newline)
 (display (emit-type-expr '(nat-sugar-type (int-lit 8))))
 (newline)
 (display (emit-type-expr '(nat-type (int-lit 0) (int-lit 99))))
@@ -147,7 +147,7 @@
 (newline)
 
 ;; Statement tests
-(display "\n--- Statements ---\n")
+(newline) (display "--- Statements ---") (newline)
 (display (emit-stmt '(skip)))
 (newline)
 (display (emit-stmt '(send (ident "R") (ident "x"))))
@@ -163,4 +163,4 @@
 (display (emit-stmt '(print (ident "x"))))
 (newline)
 
-(display "\nAll tests passed.\n")
+(newline) (display "All tests passed.") (newline)

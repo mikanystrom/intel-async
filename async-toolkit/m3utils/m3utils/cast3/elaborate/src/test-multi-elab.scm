@@ -88,7 +88,7 @@
 
 ;; Main: load flat-design from file, run multi-process
 (define (run-flat-design path top-name max-steps)
-  (display (string-append "Loading flat-design from " path "\n"))
+  (display (string-append "Loading flat-design from " path "")) (newline)
   (let* ((sexp (call-with-input-file path (lambda (p) (read p))))
          (procs (cdr sexp))   ; skip 'flat-design tag
          (top-proc (find-proc-by-name top-name procs)))
@@ -117,14 +117,14 @@
                          (make-sproc name rewired)))
                      inst-names)))
           (display (string-append "Running " (number->string (length sprocs))
-                                  " processes\n"))
+                                  " processes")) (newline)
           (run-multi-process sprocs max-steps)
-          (display "\n=== Final state ===\n")
+          (newline) (display "=== Final state ===") (newline)
           (for-each (lambda (sp)
                       (display (string-append "  [" (sproc-name sp) "] "
                                               (symbol->string (sproc-status sp))))
                       (newline))
                     sprocs)))))
 
-(display "Loaded test-multi-elab.scm\n")
-(display "Use: (run-flat-design \"path\" \"TopName\" max-steps)\n")
+(display "Loaded test-multi-elab.scm") (newline)
+(display "Use: (run-flat-design \"path\" \"TopName\" max-steps)") (newline)

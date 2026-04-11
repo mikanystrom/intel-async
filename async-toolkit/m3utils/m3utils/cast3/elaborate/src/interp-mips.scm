@@ -262,14 +262,14 @@
                 (display "[print_string]")))
           (list 'done env (append trace (list (list 'syscall 'print_string a0)))))
          ((= v0 10)
-          (display "[exit]\n")
+          (display "[exit]") (newline)
           (env-update! env "running" 0)
           (list 'done env (append trace (list (list 'syscall 'exit)))))
          ((= v0 11)
           (display (integer->char a0))
           (list 'done env (append trace (list (list 'syscall 'print_char a0)))))
          (else
-          (display (string-append "Unknown syscall $v0=" (number->string v0) "\n"))
+          (display (string-append "Unknown syscall $v0=" (number->string v0))) (newline)
           (list 'done env trace)))))
 
     ;; Channel-simulated syscall output: (syscall-output expr)
@@ -280,7 +280,7 @@
        ;; Check for halt sentinel (0xDEADBEEF)
        (if (= val #xDEADBEEF)
            (begin
-             (display "[exit]\n")
+             (display "[exit]") (newline)
              (env-update! env "running" 0)
              (list 'done env (append trace (list (list 'syscall 'exit)))))
            (begin
@@ -301,7 +301,7 @@
                  (arr (env-lookup env arr-name))
                  (n (read-hex-file-into! filename arr)))
             (display (string-append "Loaded " (number->string n)
-                                    " words from " filename "\n"))
+                                    " words from " filename "")) (newline)
             (list 'done env trace)))
          (else
           (error (string-append "Unknown foreign procedure: " pname))))))
@@ -446,4 +446,4 @@
                        (else result)))
                    (loop (cdr gs))))))))))
 
-(display "interp-mips.scm loaded (sparse arrays, hex reader, syscalls, tag aliases).\n")
+(display "interp-mips.scm loaded (sparse arrays, hex reader, syscalls, tag aliases).") (newline)
