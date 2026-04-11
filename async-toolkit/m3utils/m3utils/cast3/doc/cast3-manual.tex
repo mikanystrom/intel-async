@@ -246,19 +246,19 @@ Identifiers are case-sensitive.  By convention:
 \section{Reserved Words}
 
 \begin{lstlisting}
-abort     array     as        assert    assume
-begin     bits      bool
-channel   chp       const
-decode    end       env       exports   extends
-external  false     first     from
-ghost     gray      guarantee
-import    int       interface invariant
-last      module    nat
-of        onehot    ord
-pred      print     procedure process   prs
-record    rep       replace   represents reveal
-sbits     set       skip      subcells  succ
-task      true      type      val       var
+abort       abstraction array     as        assert    assume
+begin       bitsize     bits      bool      by        bytesize
+channel     chp         const
+decode      end         env       exports   extends
+external    false       first     from
+ghost       gray        guarantee
+import      int         interface invariant
+last        module      nat       new
+of          onehot      ord       override
+port        pred        print     procedure process   prs
+record      rep         replace   represents reveal
+sbits       set         skip      strap     subcells  succ
+task        true        type      val       var
 \end{lstlisting}
 
 \section{Literals}
@@ -495,7 +495,7 @@ one sender (output port) to one receiver (input port).
 \section{Process Types}
 
 \begin{lstlisting}
-type T <: process (L : -nat[8]; R : +nat[8]);
+type T <: process (port -L : nat[8]; port +R : nat[8]);
 \end{lstlisting}
 
 Port directions: \op{-}~(input), \op{+}~(output).
@@ -851,7 +851,7 @@ const CHECK_BITS = hamming_r(64);
 In an interface:
 
 \begin{lstlisting}
-type T <: process (L : -nat[8]; R : +nat[8]);
+type T <: process (port -L : nat[8]; port +R : nat[8]);
 \end{lstlisting}
 
 \section{Process Implementation}
@@ -867,7 +867,44 @@ reveal T = process
 end;
 \end{lstlisting}
 
-A process body may contain at most one of each block type: at most one \\keyword{chp}, one \\keyword{subcells}, one \\keyword{prs}, and one \\keyword{env}.
+A process body may contain at most one of each block type: at most one \keyword{chp}, one \keyword{subcells}, one \keyword{prs}, and one \keyword{env}.
+
+\section{Strap Ports}
+
+A \emph{strap port} is a pseudo-static input port whose value is wired at
+instantiation time and remains constant within a reset epoch.  The
+body reads the strap as an ordinary variable---no receive operation
+is needed.
+
+\begin{lstlisting}
+type T <: process (
+  strap -Pos : nat[0..31];
+  port  -L   : bits[8];
+  port  +R   : bits[8]
+);
+\end{lstlisting}
+
+\paragraph{Direction.}  Only input (\texttt{-}) is legal for strap
+ports.  The grammar rejects \texttt{strap +X}.
+
+\paragraph{Array form.}  Strap ports support arrays:
+\verb|strap -lookup[0..15] : bits[8]|.
+
+\paragraph{Parent-side binding.}  The parent binds a strap port to
+a compile-time constant expression in the type-argument position:
+
+\begin{lstlisting}
+var s0 : new Slice.T(0)(L, mid);   (* strap Pos = 0 *)
+var s1 : new Slice.T(1)(mid, R);   (* strap Pos = 1 *)
+\end{lstlisting}
+
+\paragraph{Synthesis target.}  A strap port synthesizes as a plain
+wire---no handshake logic.  The constant value propagates through
+the wire unchanged.
+
+\paragraph{Reset semantics.}  The strap value is constant within a
+reset epoch.  It may change across resets (e.g., when the same
+circuit is reconfigured for a different mode).
 
 \section{Subcells: Hierarchical Composition}
 
@@ -1390,19 +1427,19 @@ is deferred to the compilation phase.
 %======================================================================
 
 \begin{lstlisting}
-abort     array     as        assert    assume
-begin     bits      bool
-channel   chp       const
-decode    end       env       exports   extends
-external  false     first     from
-ghost     gray      guarantee
-import    int       interface invariant
-last      module    nat
-of        onehot    ord
-pred      print     procedure process   prs
-record    rep       replace   represents reveal
-sbits     set       skip      subcells  succ
-task      true      type      val       var
+abort       abstraction array     as        assert    assume
+begin       bitsize     bits      bool      by        bytesize
+channel     chp         const
+decode      end         env       exports   extends
+external    false       first     from
+ghost       gray        guarantee
+import      int         interface invariant
+last        module      nat       new
+of          onehot      ord       override
+port        pred        print     procedure process   prs
+record      rep         replace   represents reveal
+sbits       set         skip      strap     subcells  succ
+task        true        type      val       var
 \end{lstlisting}
 
 Note: \keyword{generic}, \keyword{function}, \keyword{mod},

@@ -624,14 +624,18 @@
            `(channel-type ,data-type)))
 
         ((process-type)
-         ;; process-type children are either (port ...) or (methods ...).
-         ;; Resolve port types; pass methods through (resolving any type
-         ;; references inside method signatures).
+         ;; process-type children are (port ...), (strap-port ...), or (methods ...).
+         ;; Resolve port/strap types; pass methods through.
          `(process-type ,@(map (lambda (p)
                                  (cond
                                   ((and (pair? p) (eq? (car p) 'port))
                                    `(port ,(cadr p) ,(caddr p)
                                           ,(resolve-type (cadddr p) env)))
+                                  ((and (pair? p) (eq? (car p) 'strap-port))
+                                   `(strap-port ,(cadr p) ,(caddr p)
+                                                ,(resolve-type (cadddr p) env)))
+                                  ((and (pair? p) (eq? (car p) 'strap-port-array))
+                                   p)  ;; pass through for now
                                   ((and (pair? p) (eq? (car p) 'methods))
                                    (resolve-methods p env))
                                   (else p)))
@@ -1822,16 +1826,22 @@
       (if (and (pair? ports-clause) (eq? (car ports-clause) 'ports))
           (for-each
            (lambda (p)
-             (if (and (pair? p) (eq? (car p) 'port))
-                 (let ((port-name (cadr p))
-                       (port-dir (caddr p))
-                       (resolved (resolve-type-fully (cadddr p) type-env)))
-                   (if (or (eq? port-dir '+-) (equal? port-dir "+-"))
-                       (elab-error (string-append
-                        "Semantic error: port '" port-name
-                        "' has direction '+-' (VAR) which is only legal for"
-                        " procedure parameters, not process ports.")))
-                   (env-bind! type-env port-name resolved))))
+             (cond
+              ((and (pair? p) (eq? (car p) 'port))
+               (let ((port-name (cadr p))
+                     (port-dir (caddr p))
+                     (resolved (resolve-type-fully (cadddr p) type-env)))
+                 (if (or (eq? port-dir '+-) (equal? port-dir "+-"))
+                     (elab-error (string-append
+                      "Semantic error: port '" port-name
+                      "' has direction '+-' (VAR) which is only legal for"
+                      " procedure parameters, not process ports.")))
+                 (env-bind! type-env port-name resolved)))
+              ;; Strap ports: bind as constant in the type environment
+              ((and (pair? p) (eq? (car p) 'strap-port))
+               (let ((strap-name (cadr p))
+                     (resolved (resolve-type-fully (cadddr p) type-env)))
+                 (env-bind! type-env strap-name resolved)))))
            (cdr ports-clause)))
       ;; Check each block
       (for-each

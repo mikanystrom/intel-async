@@ -316,10 +316,13 @@
     (else (error "emit-direction: unknown direction" dir))))
 
 (define (emit-port-decl sexp)
-  ;; (port "Name" dir type-expr)
-  (string-append "(PortDecl.port " (lean-string (cadr sexp))
-                 " " (emit-direction (caddr sexp))
-                 " " (emit-type-expr-parens (cadddr sexp)) ")"))
+  ;; (port "Name" dir type-expr) or (strap-port "Name" dir type-expr)
+  (if (eq? (car sexp) 'strap-port)
+      (string-append "(PortDecl.strapPort " (lean-string (cadr sexp))
+                     " " (emit-type-expr-parens (cadddr sexp)) ")")
+      (string-append "(PortDecl.port " (lean-string (cadr sexp))
+                     " " (emit-direction (caddr sexp))
+                     " " (emit-type-expr-parens (cadddr sexp)) ")")))
 
 (define (emit-port-decl-parens sexp)
   (emit-port-decl sexp))
