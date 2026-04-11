@@ -13,14 +13,14 @@ inductive GCDState where
 def GCDModule : RTLModule where
   name := "GCD"
   ports := [
-    { name := "A", dir := PortDir.input, dataWidth := 32 }
-    { name := "B", dir := PortDir.input, dataWidth := 32 }
-    { name := "Result", dir := PortDir.output, dataWidth := 32 }
+    ⟨"A", .input, 32⟩,
+    ⟨"B", .input, 32⟩,
+    ⟨"Result", .output, 32⟩
   ]
-  stateEnum := { name := "state_t", states := ["S0", "S1", "S2"] }
+  stateEnum := ⟨"state_t", ["S0", "S1", "S2"]⟩
   registers := [
-    { name := "b_r", width := 32 }
-    { name := "a_r", width := 32 }
+    ⟨"b_r", 32⟩,
+    ⟨"a_r", 32⟩
   ]
   initState := "S0"
   initRegs := [("a_r", 0), ("b_r", 0)]

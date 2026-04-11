@@ -12,12 +12,12 @@ inductive BufferState where
 def BufferModule : RTLModule where
   name := "Buffer"
   ports := [
-    { name := "L", dir := PortDir.input, dataWidth := 8 }
-    { name := "R", dir := PortDir.output, dataWidth := 8 }
+    ⟨"L", .input, 8⟩,
+    ⟨"R", .output, 8⟩
   ]
-  stateEnum := { name := "state_t", states := ["S0", "S1"] }
+  stateEnum := ⟨"state_t", ["S0", "S1"]⟩
   registers := [
-    { name := "x_r", width := 8 }
+    ⟨"x_r", 8⟩
   ]
   initState := "S0"
   initRegs := [("x_r", 0)]

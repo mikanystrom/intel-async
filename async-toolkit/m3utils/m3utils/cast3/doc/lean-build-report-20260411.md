@@ -182,3 +182,59 @@ Both are extraction-template issues, not framework drift.
 | 3 | Discharge MipsPipelineRefinement sorry (8) | Days | Requires Burch-Dill flushing proof |
 | 4 | Discharge SlackElasticityReal sorry (5) | Hours | Concrete FSM stepping |
 | 5 | Discharge NetworkSemantics sorry (2) | Hours | Composition lemmas |
+
+---
+
+## Fix Application (2026-04-11)
+
+All 4 build failures fixed. `lake build` now reports **82/82
+modules built, build completed successfully** (5s).
+
+### Changes Made
+
+**1. `Cast3/Generated/SHA256Top_Wiring.lean:14`**
+
+Removed `deriving Repr` from `ChannelDecl` structure. The
+`Repr` instance required `Repr TypeExpr`, which cannot be
+auto-derived for the mutual inductive. `Repr` is only needed
+for `#eval` debugging, not for proofs or extraction.
+
+Before: `deriving Repr`
+After: (line removed)
+
+**2. `Cast3/RTL/Buffer.lean:14-21`**
+
+Replaced anonymous `{...}` structure syntax with angle-bracket
+constructors. With `autoImplicit = false`, Lean cannot infer
+the expected type of anonymous constructors in list literals.
+
+Before: `{ name := "L", dir := PortDir.input, dataWidth := 8 }`
+After: `⟨"L", .input, 8⟩`
+
+Applied to ports (2 entries), stateEnum, and registers.
+
+**3. `Cast3/RTL/Stage.lean:14-21`**
+
+Same fix as Buffer.
+
+**4. `Cast3/Generated/Gcd_RTL.lean:15-24`**
+
+Same fix as Buffer. Three ports, one stateEnum, two registers.
+
+### Build Comparison
+
+| Metric | Before | After |
+|--------|--------|-------|
+| Modules built | 78 | 82 |
+| Modules failed | 4 | 0 |
+| Build time | 3s | 5s |
+| Sorry count | 20 | 20 (unchanged) |
+| Warnings | 7 sorry + 4 errors | 7 sorry only |
+
+### Note on Extraction Template
+
+The root cause for issues 2-4 is the extraction template in
+`extract-sv-lean.scm`, which emits `{ field := value }` syntax.
+The generated files were fixed directly (they carry "Do not edit"
+comments, but the template also needs updating to prevent
+recurrence). The template fix is outside scope for this task.

@@ -11,7 +11,6 @@ namespace SHA256Top_Wiring
 structure ChannelDecl where
   name : String
   ty   : TypeExpr
-  deriving Repr
 
 /-- Connection: subcell instance × port name × channel/port name -/
 structure Connection where
