@@ -1,0 +1,908 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape\color{gray},
+    morekeywords={interface, module, procedure, task, type, const,
+                  abstraction, alpha, gamma, ghost, var, end, begin,
+                  chp, reveal, import, process, bits, nat, int,
+                  array, record, of, seq, set, map, assert,
+                  forall, exists, in, union, intersect,
+                  append, head, tail, len, empty, bag},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3: Ghost Language Types Study}
+\rhead{Agent D}
+\cfoot{\thepage}
+
+\newtheorem{definition}{Definition}
+\newtheorem{principle}{Principle}
+
+\title{Higher-Level Data Types\\for the CHP-3 Ghost Language\\[6pt]
+       \large A Design Study}
+\author{Agent D (formal/proofs)}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+Ghost variables in CHP-3 are proof-time state that does not synthesize
+to hardware.  Today, ghost variables use the same type system as
+runtime variables: \texttt{nat}, \texttt{int}, \texttt{bits}, arrays,
+records.  These types are insufficient for the mathematical reasoning
+that proofs require.  This study surveys nine candidate types---sets,
+sequences, multisets, maps, mathematical integers, tuples, sums,
+functions, and inductive types---evaluates each against concrete proof
+needs from the CAST-3 verification chain, and proposes a phased
+implementation plan.  We recommend adding \emph{sequences} and
+\emph{sets of naturals} in Phase~1 (immediate), \emph{maps} and
+\emph{option types} in Phase~2, deferring higher-order types to
+Phase~3.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+\subsection{The gap}
+
+Hardware verification proofs require mathematical objects that have no
+hardware counterpart.  A pipelining proof needs an ordered list of
+in-flight instructions.  A register-file server proof needs a mapping
+from register indices to values.  A slack-elasticity proof needs
+channel traces---infinite sequences of transfers.  A decomposition
+proof needs a set of process identifiers that currently own a shared
+variable.
+
+CAST-3's ghost language offers \texttt{ghost var} declarations and
+\texttt{ghost} assignments.  The interpreter evaluates them; the
+synthesizer ignores them; the Lean extractor translates them into
+proof-side definitions.  But the type system available to ghost
+variables is the same type system used for hardware:
+\texttt{nat[0..255]}, \texttt{bits[32]}, \texttt{array [0..31] of
+bits[32]}.  These types are finite, bounded, and hardware-oriented.
+They cannot represent the mathematical objects proofs need.
+
+\subsection{The principle}
+
+\begin{principle}[Ghost code is for the prover, not the synthesizer]
+Because ghost state does not affect synthesis, it can use any
+\emph{computable} mathematical structure.  The only constraint is
+that the Lean extractor must be able to translate ghost types and
+operations into Lean~4 definitions.
+\end{principle}
+
+This principle decouples the ghost type system from the hardware type
+system.  It lets us add sets, sequences, maps, and even inductive
+types to the ghost language without affecting synthesis at all.
+
+\subsection{Existing ghost usage}
+
+Today's ghost code is limited to three patterns, all found in the
+test suite:
+
+\begin{enumerate}[nosep]
+\item \textbf{Unbounded witness.}
+  \texttt{ghost var total : nat = 0;} tracks a running sum alongside
+  a bounded accumulator (\texttt{tests/ghost.cast3}).
+
+\item \textbf{Count invariant.}
+  \texttt{ghost var count : nat = 0;} counts loop iterations alongside
+  a bounded counter (\texttt{tests/ghost\_counter.cast3}).
+
+\item \textbf{Interface-level ghost.}
+  \texttt{ghost var running\_sum : nat;} declared at the interface
+  level to specify aggregate properties
+  (\texttt{tests/ghost\_tracking.cast3}).
+\end{enumerate}
+
+All three use a single type: unbounded \texttt{nat}.  No design file
+in \texttt{designs/} uses ghost variables at all.  The proof files in
+\texttt{formal/Cast3/Proofs/} bypass the ghost language entirely,
+working directly in Lean.  This disconnect---proofs need richer types,
+ghost code cannot express them---is the gap this study addresses.
+
+
+%======================================================================
+\section{Survey of Candidate Types}
+\label{sec:survey}
+%======================================================================
+
+For each candidate type we give: the mathematical definition, a
+syntactic proposal, key operations, the Lean extraction target, and a
+motivating example from the CAST-3 codebase.
+
+%----------------------------------------------------------------------
+\subsection{Sequence (\texttt{seq of T})}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+An ordered, finite list of elements of type $T$.  Sequences grow by
+appending and are the natural representation of channel traces.
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+ghost var history : seq of nat;       (* declaration *)
+ghost history := append(history, x);  (* append *)
+assert len(history) > 0;              (* length *)
+assert head(history) = 42;            (* head *)
+\end{lstlisting}
+
+\paragraph{Operations.}
+\texttt{empty} (constructor), \texttt{append(s, x)},
+\texttt{head(s)}, \texttt{tail(s)}, \texttt{len(s)},
+\texttt{s[i]} (indexing), concatenation \texttt{s1 ++ s2}.
+
+\paragraph{Lean target.}  \texttt{List T}.
+
+\paragraph{Motivating example.}
+In \texttt{Compositional.lean}, the type \texttt{ChannelTrace} is
+defined as \texttt{ChanName $\to$ List Nat}---a function from channel
+names to sequences of values.  This is exactly what a ghost sequence
+would express:
+
+\begin{lstlisting}
+ghost var trace_L : seq of nat;  (* values received on L *)
+ghost var trace_R : seq of nat;  (* values sent on R *)
+(* After each L?x:  ghost trace_L := append(trace_L, x); *)
+(* After each R!y:  ghost trace_R := append(trace_R, y); *)
+(* Refinement:      assert trace_R = trace_L;             *)
+\end{lstlisting}
+
+Without ghost sequences, the proof must track traces in Lean directly,
+breaking the connection between the CHP source and the proof.
+
+%----------------------------------------------------------------------
+\subsection{Set (\texttt{set of T})}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+An unordered, duplicate-free collection of elements of type~$T$.
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+ghost var pending : set of nat[0..31];     (* declaration *)
+ghost pending := pending + {idx};          (* insert *)
+ghost pending := pending - {idx};          (* remove *)
+assert idx in pending;                     (* membership *)
+assert card(pending) < 5;                  (* cardinality *)
+\end{lstlisting}
+
+\paragraph{Operations.}
+\texttt{\{\}} (empty), \texttt{\{x\}} (singleton), union \texttt{+},
+intersection \texttt{*}, difference \texttt{-}, membership
+\texttt{in}, cardinality \texttt{card(s)}, subset
+\texttt{s1 <= s2}.
+
+\paragraph{Lean target.}
+\texttt{Finset T} (for bounded element types) or
+\texttt{Set T} (unbounded).
+
+\paragraph{Motivating example.}
+In the projection transformation (T1), the register file is extracted
+into a server process.  The simulation proof tracks which register
+indices are currently being written:
+
+\begin{lstlisting}
+ghost var writes_in_flight : set of nat[0..31];
+(* When the client sends WbWreg!idx: *)
+ghost writes_in_flight := writes_in_flight + {idx};
+(* When the server completes the write: *)
+ghost writes_in_flight := writes_in_flight - {idx};
+(* Invariant: card(writes_in_flight) <= 1 *)
+\end{lstlisting}
+
+This set cannot be expressed with today's ghost types.
+
+%----------------------------------------------------------------------
+\subsection{Map (\texttt{map from K to V})}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+A function from keys of type~$K$ to values of type~$V$, with a
+finite domain.
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+ghost var abstract_mem : map from nat to nat;
+ghost abstract_mem := abstract_mem{addr -> val};  (* update *)
+assert abstract_mem(addr) = val;                  (* lookup *)
+\end{lstlisting}
+
+\paragraph{Operations.}
+Empty map, pointwise update \texttt{m\{k -> v\}}, lookup
+\texttt{m(k)}, domain \texttt{dom(m)}, deletion
+\texttt{m - k}.
+
+\paragraph{Lean target.}
+\texttt{Fin $n$ $\to$ T} for bounded domains (the pattern in
+\texttt{MipsPipelineRefinement.lean}), or \texttt{Finmap K V} for
+unbounded keys.
+
+\paragraph{Motivating example.}
+In \texttt{MipsPipelineRefinement.lean}, the architectural state
+contains \texttt{reg : Fin 32 $\to$ Word} and
+\texttt{mem : Word $\to$ Fin 256}.  These are ghost-level maps: the
+abstract memory model that the pipeline refinement proof compares
+against.  Today, the register file is modeled as a fixed-size array
+in the CHP source, but the proof needs the abstract functional map.
+With ghost maps:
+
+\begin{lstlisting}
+ghost var abstract_reg : map from nat[0..31] to bits[32];
+(* After each writeback: *)
+ghost abstract_reg := abstract_reg{dest -> result};
+(* Refinement: assert reg = gamma(abstract_reg); *)
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Option / Maybe (\texttt{option T})}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+A value that is either \texttt{none} or \texttt{some(v)} for some
+$v : T$.
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+ghost var pending_result : option bits[32];
+ghost pending_result := some(alu_out);
+ghost pending_result := none;
+assert pending_result # none;
+\end{lstlisting}
+
+\paragraph{Operations.}
+\texttt{none}, \texttt{some(v)}, pattern match.
+
+\paragraph{Lean target.}  \texttt{Option T}.
+
+\paragraph{Motivating example.}
+In the function-server transformation (T5), the server has a pending
+computation result.  Between request and response, the result is
+``in flight.''  An option type captures this:
+
+\begin{lstlisting}
+ghost var server_result : option bits[32];
+(* Request received:  ghost server_result := some(a * b); *)
+(* Response sent:     ghost server_result := none;        *)
+(* Invariant: if server_result # none then
+              the server has a pending response *)
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Multiset / Bag (\texttt{bag of T})}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+An unordered collection with duplicates.  Multisets are bags: each
+element has a multiplicity.
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+ghost var inflight : bag of bits[32];
+ghost inflight := inflight + {| instr |};  (* insert *)
+ghost inflight := inflight - {| instr |};  (* remove one *)
+assert count(inflight, instr) > 0;         (* multiplicity *)
+\end{lstlisting}
+
+\paragraph{Lean target.}  \texttt{Multiset T}.
+
+\paragraph{Motivating example.}
+In a multi-token ring, several tokens circulate simultaneously.  The
+bag of in-flight tokens is the natural ghost state:
+
+\begin{lstlisting}
+ghost var tokens : bag of bits[32];
+(* Token enters ring: ghost tokens := tokens + {| v |}; *)
+(* Token exits ring:  ghost tokens := tokens - {| v |}; *)
+(* Invariant: count(tokens) <= N for N-token ring *)
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Mathematical integers and rationals}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+Unbounded $\mathbb{Z}$ and $\mathbb{Q}$, without truncation or
+overflow.
+
+\paragraph{Syntax.}
+Already partially supported: \texttt{ghost var n : int;} gives an
+unbounded integer.  Rationals would require a new type keyword:
+\texttt{ghost var r : rational;}.
+
+\paragraph{Lean target.}  \texttt{Int}, \texttt{Rat}.
+
+\paragraph{Motivating example.}
+The GCD proof uses a ghost variable to track the mathematical GCD
+while the concrete implementation uses \texttt{bits[32]}.  Unbounded
+\texttt{int} is already available.  Rationals would be useful for
+clock-ratio proofs in multi-phase clocking.
+
+%----------------------------------------------------------------------
+\subsection{Tuples / products}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+A fixed-length heterogeneous sequence: $(T_1 \times T_2 \times
+\cdots \times T_n)$.
+
+\paragraph{Syntax.}
+CHP-3 already has \texttt{record} types, which serve as named
+products.  Anonymous tuples add little value beyond records.
+
+\paragraph{Lean target.}  \texttt{Prod} or \texttt{$\times$}.
+
+\paragraph{Assessment.}  Low priority.  Records suffice for named
+products.  Anonymous tuples are syntactic sugar.
+
+%----------------------------------------------------------------------
+\subsection{Sum types (tagged unions)}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+A value that is one of several tagged variants: $T_1 + T_2 + \cdots
++ T_n$.
+
+\paragraph{Syntax.}
+Enums with data payloads:
+\begin{lstlisting}
+ghost type PipeEvent =
+  | Fetch(bits[32])
+  | Execute(bits[32], bits[32])
+  | Writeback(nat[0..31], bits[32]);
+\end{lstlisting}
+
+\paragraph{Lean target.}  \texttt{inductive} or \texttt{Sum}.
+
+\paragraph{Motivating example.}
+In a pipeline proof, the ``in-flight instruction'' has different
+shapes at each stage: fetch carries PC+instruction, execute carries
+operands+result, writeback carries destination+value.  A sum type
+captures this:
+
+\begin{lstlisting}
+ghost var inflight : seq of PipeEvent;
+\end{lstlisting}
+
+\paragraph{Assessment.}  Medium priority.  Useful for pipeline
+proofs but requires significant grammar and elaborator work (Haskell-style
+ADTs).  Can be approximated with records and an enum tag field.
+
+%----------------------------------------------------------------------
+\subsection{Functions as values}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+First-class functions $T_1 \to T_2$, used as predicates, refinement
+maps, and transition relations.
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+ghost var alpha : bits[32] -> nat;
+ghost alpha := fun(c) c;  (* identity *)
+\end{lstlisting}
+
+\paragraph{Lean target.}  Lean function types.
+
+\paragraph{Assessment.}  Low priority for Phase~1.  Functions
+appear in proofs as $\alpha$ and $\gamma$ maps, but these are
+already declared in \texttt{abstraction} declarations, not as ghost
+variables.  Adding first-class functions to the ghost language risks
+turning it into a full proof language.
+
+%----------------------------------------------------------------------
+\subsection{Inductive types}
+%----------------------------------------------------------------------
+
+\paragraph{Definition.}
+User-defined recursive types: lists, trees, etc.
+
+\paragraph{Syntax.}
+\begin{lstlisting}
+ghost type Tree =
+  | Leaf(nat)
+  | Node(Tree, Tree);
+\end{lstlisting}
+
+\paragraph{Lean target.}  Lean \texttt{inductive} declarations.
+
+\paragraph{Assessment.}  Phase~3 at earliest.  The implementation
+cost is high (recursive types in the grammar, structural recursion in
+the elaborator, termination checking).  The benefit is real for
+complex data structures (tournament reducers, B-tree indexes) but
+few proofs need them today.
+
+
+%======================================================================
+\section{Case Studies}
+\label{sec:cases}
+%======================================================================
+
+We walk through four proofs from our Lean framework and show where
+ghost types would help.
+
+%----------------------------------------------------------------------
+\subsection{Case 1: Slack elasticity (sequences)}
+%----------------------------------------------------------------------
+
+\texttt{SlackElasticity.lean} defines:
+\begin{lstlisting}[language={}]
+def DataTrace := List Transfer
+def projectChannel (trace : DataTrace) (ch : String) : List Nat
+\end{lstlisting}
+
+The core theorem says that inserting a buffer does not change the
+per-channel value sequence.  The proof works with \texttt{List}
+throughout.
+
+\paragraph{Ghost equivalent.}
+If the CHP source had:
+\begin{lstlisting}
+ghost var trace_L : seq of nat;
+ghost var trace_R : seq of nat;
+\end{lstlisting}
+the Lean extractor could generate \texttt{List Nat} variables
+directly, and the proof would connect to the source-level ghost state
+rather than being a standalone Lean construction.
+
+\paragraph{Benefit.}  The designer writes the proof invariant in the
+CHP source; the extractor emits the Lean definition; the proof
+engineer fills in the inductive step.  Today, the proof engineer
+invents the trace type independently, with no connection to the CHP
+source.
+
+%----------------------------------------------------------------------
+\subsection{Case 2: MIPS pipeline flushing (maps)}
+%----------------------------------------------------------------------
+
+\texttt{MipsPipelineRefinement.lean} defines:
+\begin{lstlisting}[language={}]
+structure ArchState where
+  pc  : Word
+  reg : Fin 32 -> Word
+  mem : Word -> Fin 256
+  hi  : Word
+  lo  : Word
+\end{lstlisting}
+
+The register file \texttt{reg} and data memory \texttt{mem} are
+\emph{functions}---mathematical maps.  These are the ghost-level
+abstraction of the hardware arrays.
+
+\paragraph{Ghost equivalent.}
+\begin{lstlisting}
+ghost var abstract_reg : map from nat[0..31] to bits[32];
+ghost var abstract_mem : map from bits[32] to bits[8];
+(* Invariant after each writeback:
+   abstract_reg = alpha(reg)  *)
+\end{lstlisting}
+
+\paragraph{Benefit.}  The CHP source would carry the abstract
+memory model, enabling the interpreter to check invariants at
+simulation time (not just at proof time).  The extractor would emit
+the map as a Lean function type.
+
+%----------------------------------------------------------------------
+\subsection{Case 3: Compositional refinement (sets)}
+%----------------------------------------------------------------------
+
+\texttt{Compositional.lean} defines a wiring topology:
+\begin{lstlisting}[language={}]
+structure Wiring where
+  subcells  : List Subcell
+  internal  : List ChanName
+  external  : List ChanName
+\end{lstlisting}
+
+The \texttt{internal} and \texttt{external} fields are \emph{sets} of
+channel names (represented as lists, losing the unordered semantics).
+
+\paragraph{Ghost equivalent.}
+\begin{lstlisting}
+ghost var internal_chans : set of string;
+ghost var external_chans : set of string;
+assert not (ch in internal_chans and ch in external_chans);
+\end{lstlisting}
+
+\paragraph{Benefit.}  The set semantics would be explicit in the
+source, enabling the elaborator to emit \texttt{Finset String} in
+Lean and providing the unorderedness property by construction.
+
+%----------------------------------------------------------------------
+\subsection{Case 4: Network semantics (sequences + option)}
+%----------------------------------------------------------------------
+
+\texttt{NetworkSemantics.lean} defines:
+\begin{lstlisting}[language={}]
+inductive Action where
+  | send (ch : ChanName) (val : Nat)
+  | recv (ch : ChanName)
+
+structure ProcState where
+  actions : List Action
+\end{lstlisting}
+
+A process state is a \emph{sequence of pending actions}.  The
+\texttt{head?} function returns \texttt{Option Action}---the next
+action if any.
+
+\paragraph{Ghost equivalent.}
+\begin{lstlisting}
+ghost type Action =
+  | Send(string, nat)
+  | Recv(string);
+ghost var pending : seq of Action;
+ghost var next : option Action;
+ghost next := head(pending);
+\end{lstlisting}
+
+This combines three candidate types: sequences, sum types (for
+\texttt{Action}), and option types.  All three would need to be
+available simultaneously.
+
+
+%======================================================================
+\section{Prioritization}
+\label{sec:priority}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+\textbf{Type} & \textbf{Priority} & \textbf{Proofs unblocked}
+  & \textbf{Lean target} & \textbf{Cost} \\
+\midrule
+Sequence & \textbf{P1} & Slack, Network, traces & \texttt{List} & Low \\
+Set      & \textbf{P1} & Projection, wiring     & \texttt{Finset} & Low \\
+Map      & P2 & MIPS pipeline, memory  & \texttt{Fin n -> T} & Medium \\
+Option   & P2 & Server, pipeline       & \texttt{Option} & Low \\
+Math int & P2 & (already exists)       & \texttt{Int} & None \\
+Multiset & P3 & Multi-token rings      & \texttt{Multiset} & Low \\
+Sum      & P3 & Pipeline events        & \texttt{inductive} & High \\
+Function & P3 & Refinement maps        & Function type & High \\
+Inductive & P4 & Trees, general ADTs   & \texttt{inductive} & Very high \\
+Tuple   & \textit{skip} & (records suffice)& \texttt{Prod} & None \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Dependency order.}
+Sequences and sets are independent; both can be added in Phase~1.
+Maps depend on having a key type (naturals suffice).  Option depends
+on nothing.  Sums and inductive types require grammar support for
+multi-constructor declarations.
+
+\paragraph{Cost assessment.}
+\begin{itemize}[nosep]
+\item \textbf{Low}: new type keyword + 3--5 operations + Lean
+  translation rule.  No grammar restructuring.
+\item \textbf{Medium}: new type keyword + 10+ operations +
+  special syntax (e.g., map update \texttt{m\{k->v\}}).
+\item \textbf{High}: new declaration form (multi-constructor) +
+  pattern matching + recursive types.
+\item \textbf{Very high}: termination checking, structural recursion,
+  mutual recursion.
+\end{itemize}
+
+
+%======================================================================
+\section{Syntax Proposal}
+\label{sec:syntax}
+%======================================================================
+
+We propose syntax for the Phase~1 types (sequence, set) and the
+Phase~2 types (map, option).  The style follows CAST-3 conventions:
+types use lowercase keywords, operations use function-call syntax.
+
+%----------------------------------------------------------------------
+\subsection{Phase 1: Sequences}
+%----------------------------------------------------------------------
+
+\begin{lstlisting}
+(* Declaration *)
+ghost var trace : seq of nat;
+
+(* Operations *)
+ghost trace := empty;                   (* empty sequence *)
+ghost trace := append(trace, x);        (* append element *)
+ghost trace := trace ++ other_trace;    (* concatenation *)
+var n : nat; n := len(trace);           (* length *)
+var v : nat; v := trace[0];             (* indexing *)
+var h : nat; h := head(trace);          (* first element *)
+ghost trace := tail(trace);             (* drop first *)
+
+(* Assertions *)
+assert len(trace) > 0;
+assert trace[0] = 42;
+assert forall(i : nat, i < len(trace) -> trace[i] < 256);
+\end{lstlisting}
+
+\paragraph{Lean extraction.}
+\texttt{seq of nat} $\to$ \texttt{List Nat}.
+\texttt{append(s, x)} $\to$ \texttt{s ++ [x]}.
+\texttt{len(s)} $\to$ \texttt{s.length}.
+\texttt{s[i]} $\to$ \texttt{s.get! i} (or \texttt{s[i]!}).
+
+%----------------------------------------------------------------------
+\subsection{Phase 1: Sets}
+%----------------------------------------------------------------------
+
+\begin{lstlisting}
+(* Declaration *)
+ghost var pending : set of nat[0..31];
+
+(* Operations *)
+ghost pending := {};                      (* empty set *)
+ghost pending := pending + {x};           (* insert *)
+ghost pending := pending - {x};           (* remove *)
+ghost pending := pending + other_set;     (* union *)
+ghost pending := pending * other_set;     (* intersection *)
+
+(* Assertions *)
+assert x in pending;                      (* membership *)
+assert card(pending) <= 4;                (* cardinality *)
+assert pending <= all_regs;               (* subset *)
+\end{lstlisting}
+
+\paragraph{Lean extraction.}
+\texttt{set of nat[0..31]} $\to$ \texttt{Finset (Fin 32)}.
+\texttt{x in s} $\to$ \texttt{x $\in$ s}.
+\texttt{s + \{x\}} $\to$ \texttt{insert x s}.
+\texttt{card(s)} $\to$ \texttt{s.card}.
+
+\paragraph{Syntax conflict.}
+The braces \texttt{\{...\}} already mean bit-range in CHP
+(\texttt{x\{7:0\}}).  In ghost context, \texttt{\{x\}} could be
+disambiguated by the parser: if the content is a single expression
+(not \texttt{expr:expr}), it is a set literal.  Alternatively, use
+\texttt{set(x)} as the singleton constructor.
+
+%----------------------------------------------------------------------
+\subsection{Phase 2: Maps}
+%----------------------------------------------------------------------
+
+\begin{lstlisting}
+(* Declaration *)
+ghost var mem : map from bits[32] to bits[8];
+
+(* Operations *)
+ghost mem := mem{addr -> val};     (* update *)
+var v : bits[8]; v := mem(addr);   (* lookup *)
+assert addr in dom(mem);           (* domain membership *)
+\end{lstlisting}
+
+\paragraph{Lean extraction.}
+For bounded domains (\texttt{nat[0..31]}):
+\texttt{map from nat[0..31] to T} $\to$ \texttt{Fin 32 $\to$ T}.
+For unbounded domains: \texttt{Finmap K V} or a partial function.
+
+%----------------------------------------------------------------------
+\subsection{Phase 2: Option}
+%----------------------------------------------------------------------
+
+\begin{lstlisting}
+(* Declaration *)
+ghost var result : option bits[32];
+
+(* Operations *)
+ghost result := some(alu_out);
+ghost result := none;
+assert result # none;
+var v : bits[32]; v := unwrap(result);  (* partial *)
+\end{lstlisting}
+
+\paragraph{Lean extraction.}
+\texttt{option T} $\to$ \texttt{Option T}.
+\texttt{some(v)} $\to$ \texttt{some v}.
+\texttt{none} $\to$ \texttt{none}.
+
+%----------------------------------------------------------------------
+\subsection{Design principles}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{CAST-3-specific, not copied.}  We follow CAST-3's
+  lowercase-keyword convention rather than copying TLA+ (\textsc{
+  Seq}), Lean (\texttt{List}), or Bluespec (\texttt{Maybe}).
+
+\item \textbf{Function-call operations.}  Operations like
+  \texttt{len(s)}, \texttt{card(s)}, \texttt{head(s)} follow the
+  existing CAST-3 pattern for \texttt{bitsize(T)},
+  \texttt{first(T)}, etc.
+
+\item \textbf{Operator overloading for collections.}  \texttt{+}
+  means union for sets, append for sequences.  \texttt{*} means
+  intersection for sets.  This reuses existing operator tokens.
+
+\item \textbf{Ghost-only restriction.}  These types are available
+  only in \texttt{ghost var} declarations and \texttt{ghost}
+  assignments.  They cannot appear in non-ghost code.  This is
+  enforced by the elaborator, not the parser.
+\end{enumerate}
+
+
+%======================================================================
+\section{Implementation Plan}
+\label{sec:plan}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Phase 1: Sequences and sets}
+%----------------------------------------------------------------------
+
+\begin{tabular}{@{}lp{10cm}@{}}
+\toprule
+\textbf{Component} & \textbf{Changes} \\
+\midrule
+Lexer &
+  New keywords: \texttt{seq}, \texttt{set}, \texttt{in},
+  \texttt{empty}, \texttt{append}, \texttt{len}, \texttt{head},
+  \texttt{tail}, \texttt{card}. \\
+Grammar &
+  New type productions: \texttt{seq of T}, \texttt{set of T}.
+  New primary expressions: \texttt{append(e1, e2)},
+  \texttt{len(e)}, \texttt{head(e)}, \texttt{tail(e)},
+  \texttt{card(e)}, \texttt{e1 in e2}. \\
+Elaborator &
+  Type-check ghost declarations with \texttt{seq}/\texttt{set}
+  types.  Reject non-ghost usage.  Resolve operations. \\
+Lean extraction &
+  \texttt{seq of T} $\to$ \texttt{List \$T}.
+  \texttt{set of T} $\to$ \texttt{Finset \$T}.
+  Emit operations as Lean library calls. \\
+Interpreter &
+  Represent sequences as Scheme lists.
+  Represent sets as sorted lists (or hash sets if available). \\
+Manual &
+  New section in Chapter~8 (Ghost State). \\
+\bottomrule
+\end{tabular}
+
+\paragraph{Estimated effort.} 2--3 days per agent.
+
+%----------------------------------------------------------------------
+\subsection{Phase 2: Maps and option}
+%----------------------------------------------------------------------
+
+\begin{tabular}{@{}lp{10cm}@{}}
+\toprule
+\textbf{Component} & \textbf{Changes} \\
+\midrule
+Lexer &
+  New keywords: \texttt{map}, \texttt{from}, \texttt{option},
+  \texttt{some}, \texttt{none}, \texttt{unwrap}, \texttt{dom}. \\
+Grammar &
+  New type: \texttt{map from K to V}, \texttt{option T}.
+  New syntax: \texttt{m\{k -> v\}} for map update. \\
+Elaborator &
+  Map update syntax, domain checks, option destructuring. \\
+Lean extraction &
+  Bounded maps $\to$ \texttt{Fin n $\to$ T}.
+  Unbounded maps $\to$ \texttt{Finmap}.
+  Option $\to$ \texttt{Option T}. \\
+\bottomrule
+\end{tabular}
+
+\paragraph{Estimated effort.} 3--4 days.
+
+%----------------------------------------------------------------------
+\subsection{Phase 3: Sum types, functions, multisets}
+%----------------------------------------------------------------------
+
+Sum types require multi-constructor declarations (like Lean
+\texttt{inductive}).  Functions as values require lambda syntax and a
+type system extension.  Multisets are straightforward once sets exist.
+
+\paragraph{Estimated effort.}  1--2 weeks for sums; functions may
+be deferred indefinitely if \texttt{abstraction} declarations cover
+the main use case.
+
+
+%======================================================================
+\section{Open Questions}
+\label{sec:open}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Quantifiers.}  \texttt{forall} and \texttt{exists}
+  appear in assertions.  The parser already reserves these keywords.
+  The question is: what can the body quantify over?  Today, only
+  bounded ranges (\texttt{forall(i : nat[0..31], \ldots)}).  With
+  sequences: \texttt{forall(x in trace, x < 256)}.  With sets:
+  \texttt{forall(x in pending, x # 0)}.  Unbounded quantification
+  (\texttt{forall(n : nat, \ldots)}) is inherently non-computable
+  and should be allowed only in \texttt{guarantee} clauses (which
+  become Lean theorems, not executable checks).
+
+\item \textbf{Decidability.}  Ghost assertions in the interpreter
+  must be \emph{decidable}: the interpreter evaluates them at
+  runtime.  Membership in a finite set is decidable; universal
+  quantification over an infinite type is not.  We must distinguish
+  between:
+  \begin{itemize}[nosep]
+  \item \texttt{assert}: decidable, checked by the interpreter.
+  \item \texttt{guarantee}: may be undecidable, emitted as a Lean
+    theorem.
+  \end{itemize}
+
+\item \textbf{Keeping the ghost language small.}  The ghost language
+  should not become a full proof assistant.  The boundary: ghost code
+  is \emph{imperative}---it tracks state via assignments, not via
+  tactics or term construction.  Complex reasoning belongs in Lean.
+  The ghost language provides the \emph{data}; Lean provides the
+  \emph{proofs}.
+
+\item \textbf{Higher-order functions.}  Are
+  \texttt{map(f, trace)} and \texttt{filter(pred, s)} needed?
+  These require functions as values (Phase~3).  An alternative: emit
+  comprehension syntax like \texttt{set\{ x in s | x > 0 \}} that
+  the elaborator translates to Lean's set-builder notation.
+
+\item \textbf{Recursive ghost functions.}  Ghost procedures that
+  call themselves (e.g., computing a fold over a sequence) require
+  termination checking.  This is expensive.  Alternative: provide
+  built-in folds (\texttt{sum(trace)}, \texttt{product(trace)})
+  as primitive operations.
+
+\item \textbf{Interaction with the CDB-3 trust chain.}  Ghost
+  variables are part of the proof infrastructure.  Their declarations
+  must be tracked in the contract database (CDB-3) as part of the
+  trust chain metadata.  Adding new types means extending CDB-3's
+  type vocabulary.
+\end{enumerate}
+
+
+%======================================================================
+\section{Conclusion}
+%======================================================================
+
+The current ghost type system is too weak for the proofs we need.
+Every Lean proof file in our framework uses data structures---lists,
+functions, finite sets, option types---that the CHP-3 ghost language
+cannot express.  This forces proof engineers to work exclusively in
+Lean, disconnecting the proof from the CHP source.
+
+Adding sequences and sets (Phase~1) would immediately unblock the
+most common proof patterns: channel-trace tracking, in-flight set
+management, and wiring topology assertions.  Maps and option types
+(Phase~2) would cover pipeline refinement and function-server proofs.
+Sum types and higher-order features (Phase~3) are valuable but
+expensive; they can wait until the simpler types prove their worth.
+
+The key design decision is the boundary between the ghost language
+and Lean.  Ghost code should provide \emph{data definitions and
+imperative updates}; Lean should handle \emph{proofs and complex
+reasoning}.  This separation keeps the ghost language small,
+implementable, and useful.
+
+\end{document}
