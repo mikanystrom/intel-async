@@ -1,0 +1,15 @@
+interface StressNegNat;
+  type T <: process (port +R : nat[8]);
+end StressNegNat.
+module StressNegNat;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      x := -1;
+      R!x
+    end
+    }
+  end;
+begin
+end StressNegNat.

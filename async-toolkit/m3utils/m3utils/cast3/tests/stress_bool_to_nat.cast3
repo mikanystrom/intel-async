@@ -1,0 +1,17 @@
+interface StressBoolNat;
+  type T <: process (port +R : nat[8]);
+end StressBoolNat.
+module StressBoolNat;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      var b : bool;
+    begin
+      b := true;
+      x := b;
+      R!x
+    end
+    }
+  end;
+begin
+end StressBoolNat.

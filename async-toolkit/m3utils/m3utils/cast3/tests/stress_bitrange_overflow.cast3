@@ -1,0 +1,15 @@
+interface StressBitRange;
+  type T <: process (port +R : bits[8]);
+end StressBitRange.
+module StressBitRange;
+  reveal T = process
+    chp {
+      var x : bits[8];
+    begin
+      x := 42;
+      R!x{15:8}
+    end
+    }
+  end;
+begin
+end StressBitRange.

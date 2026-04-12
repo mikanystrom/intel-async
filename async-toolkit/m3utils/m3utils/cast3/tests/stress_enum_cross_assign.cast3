@@ -1,0 +1,19 @@
+interface StressEnumCross;
+  type color = { red, green, blue };
+  type size = { small, medium, large };
+  type T <: process (port +R : bool);
+end StressEnumCross.
+module StressEnumCross;
+  reveal T = process
+    chp {
+      var c : color;
+      var s : size;
+    begin
+      c := red;
+      s := c;
+      R!true
+    end
+    }
+  end;
+begin
+end StressEnumCross.

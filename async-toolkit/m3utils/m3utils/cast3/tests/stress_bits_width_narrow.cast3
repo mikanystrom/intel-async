@@ -1,0 +1,17 @@
+interface StressBitsNarrow;
+  type T <: process (port +R : bits[8]);
+end StressBitsNarrow.
+module StressBitsNarrow;
+  reveal T = process
+    chp {
+      var wide : bits[16];
+      var narrow : bits[8];
+    begin
+      wide := 1000;
+      narrow := wide;
+      R!narrow
+    end
+    }
+  end;
+begin
+end StressBitsNarrow.

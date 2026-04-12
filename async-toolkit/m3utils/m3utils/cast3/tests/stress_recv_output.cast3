@@ -1,0 +1,9 @@
+interface StressRecvOutput;
+  type T <: process (port +R : bits[8]);
+end StressRecvOutput.
+module StressRecvOutput;
+  reveal T = process
+    chp { var x : bits[8]; R?x }
+  end;
+begin
+end StressRecvOutput.

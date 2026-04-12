@@ -1,0 +1,18 @@
+interface StressEnumArith;
+  type color = { red, green, blue };
+  type T <: process (port +R : nat[8]);
+end StressEnumArith.
+module StressEnumArith;
+  reveal T = process
+    chp {
+      var c : color;
+      var x : nat[8];
+    begin
+      c := red;
+      x := c + 1;
+      R!x
+    end
+    }
+  end;
+begin
+end StressEnumArith.
