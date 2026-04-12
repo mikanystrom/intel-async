@@ -429,7 +429,7 @@ define PRS productions.
 
 ```
 abstract   array      as         assert     assume
-begin      bits       bool       branded    bytesize
+begin      bits       bool       bytesize
 channel    chp        const      decode
 div        end        env        exports    extends
 external   false      first      from       function

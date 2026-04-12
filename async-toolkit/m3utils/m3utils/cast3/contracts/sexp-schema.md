@@ -109,7 +109,7 @@ Equivalent to `interface Name = Generic(actual, ...) end Name.`
 ```scheme
 (type-def "Name" type-expr)
 (type-opaque "Name" type-expr)       ;; type Name <: T
-(type-branded "Name" type-expr)      ;; type Name = branded T
+;; (type-branded "Name" type-expr)   ;; REMOVED — branded keyword dropped
 ```
 
 ### Process type
@@ -279,7 +279,7 @@ After elaboration, the flat-design output includes:
 (array-type lo hi elem)       ;; see above
 (channel-type data)           ;; see above
 (represents-type abs enc)     ;; see above
-(branded-type inner)          ;; see above
+;; (branded-type inner)       ;; REMOVED
 ```
 
 ## Module Body
