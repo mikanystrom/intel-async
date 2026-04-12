@@ -1,0 +1,729 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape\color{gray},
+    morekeywords={interface, module, procedure, task, type, const,
+                  var, begin, end, chp, reveal, process, bits, nat,
+                  port, strap, generic, import, ghost, invariant,
+                  guarantee, theorem, sorry, def, forall, Prop},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3}
+\rhead{IEEE 754 FPU Feasibility Study}
+\cfoot{\thepage}
+
+\newtheorem{theorem}{Theorem}[section]
+
+\title{Parameterizable IEEE 754 Floating-Point Unit \\
+       in CAST-3/CHP-3 \\[6pt]
+       \large Feasibility Study: Dual-Proof Demonstrator}
+\author{Agent B}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+We propose a parameterizable IEEE 754 floating-point unit as the
+flagship demonstrator for the CAST-3 verified-hardware flow.  The
+FPU would be the first hardware artifact where \emph{both} the
+mathematical correctness of the FP algorithm \emph{and} the
+refinement correctness of the implementation are proved in a single
+framework (Lean~4).  This study scopes the effort, identifies risks,
+proposes a phased plan, and estimates 12--15 months of work across
+five phases.  Phase~1 alone (a proved-correct single-precision
+adder specification) would be a publishable result.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Why this matters}
+%----------------------------------------------------------------------
+
+Floating-point correctness bugs cost billions.  Intel's Pentium FDIV
+bug (1994) triggered a \$475M recall.  AMD's Ryzen FMA bug (2017)
+corrupted workloads.  ARM's Cortex-A77 FP errata affected mobile
+SoCs.  Every major vendor has had FP correctness incidents because
+the interaction of rounding, denormals, exception handling, and
+special values creates an enormous space of corner cases that testing
+alone cannot cover.
+
+Formal verification has been applied to FP in two separate worlds:
+
+\begin{enumerate}
+\item \textbf{Algorithm verification.}  Flocq~\cite{flocq} (Coq),
+  Harrison's HOL Light work~\cite{harrison}, and CakeML's FP
+  formalization prove that \emph{the algorithm} computes the correctly
+  rounded result.  These proofs operate on mathematical functions,
+  not hardware.
+
+\item \textbf{RTL verification.}  ARM~\cite{arm_fp} (ACL2), Intel
+  (proprietary), and academic groups verify that \emph{the circuit}
+  matches a golden model.  These proofs operate on gate-level or RTL
+  structures, not mathematical specifications.
+\end{enumerate}
+
+\textbf{Nobody has connected both in one framework.}  The algorithm
+proof says ``this function computes correctly.''  The RTL proof says
+``this circuit matches this function.''  But the ``function'' in each
+case is a different artifact, verified by a different tool, and the
+gap between them is filled by trust.
+
+\textbf{Our contribution:}  A single Lean~4 proof chain from
+IEEE 754 through a CHP-3 sequential spec, through a pipelined CHP-3
+implementation, to synthesized RTL.  Every link is mechanically
+checked.
+
+%----------------------------------------------------------------------
+\subsection{Why FP is the right demonstrator}
+%----------------------------------------------------------------------
+
+\begin{itemize}
+\item \textbf{Complex enough.}  FP addition involves 7 distinct
+  phases (unpack, align, add, normalize, round, pack, special-case),
+  each with its own correctness argument.  This exercises the full
+  transformation catalog.
+\item \textbf{Standardized.}  IEEE 754 provides an unambiguous
+  specification.  The ``what is correct'' question has a definitive
+  answer.
+\item \textbf{Parameterizable.}  Half, single, double, bfloat16 ---
+  all use the same algorithm with different widths.  This exercises
+  CAST-3 generics and parameterized proofs.
+\item \textbf{Real-world.}  Every chip has FP.  A verified FP unit
+  is immediately useful.
+\end{itemize}
+
+
+%======================================================================
+\section{IEEE 754 Scope}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Operations}
+%----------------------------------------------------------------------
+
+\begin{center}
+\begin{tabular}{@{}llc@{}}
+\toprule
+\textbf{Operation} & \textbf{Description} & \textbf{Phase} \\
+\midrule
+\texttt{fadd} & Addition & 1 \\
+\texttt{fmul} & Multiplication & 5 \\
+\texttt{fma} & Fused multiply-add & 5 \\
+\texttt{fcvt\_i2f} & Integer to float & 3 \\
+\texttt{fcvt\_f2i} & Float to integer & 3 \\
+\texttt{fcmp} & Comparison & 1 \\
+\texttt{fclass} & Classify (NaN, $\pm\infty$, etc.) & 1 \\
+\midrule
+\texttt{fdiv} & Division & Deferred \\
+\texttt{fsqrt} & Square root & Deferred \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Division and square root are deferred because they require iterative
+algorithms (Newton-Raphson, SRT) with convergence proofs---a separate
+research effort.
+
+%----------------------------------------------------------------------
+\subsection{Formats}
+%----------------------------------------------------------------------
+
+The FPU is parameterized by $(E, M)$ where $E$ is the exponent width
+and $M$ is the significand width (excluding the implicit leading~1):
+
+\begin{center}
+\begin{tabular}{@{}lcccl@{}}
+\toprule
+\textbf{Format} & $E$ & $M$ & \textbf{Total bits} & \textbf{Use} \\
+\midrule
+Half (binary16) & 5 & 10 & 16 & ML inference \\
+Single (binary32) & 8 & 23 & 32 & General-purpose \\
+Double (binary64) & 11 & 52 & 64 & Scientific \\
+bfloat16 & 8 & 7 & 16 & ML training \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In CAST-3:
+\begin{lstlisting}
+generic interface FPAdd(E : nat; M : nat);
+  type packed = bits[1 + E + M];
+  type T <: process (
+    strap -DenormalSupport : bool;
+    port -A : packed;
+    port -B : packed;
+    port -Mode : nat[0..3];
+    port +R : packed;
+    port +Flags : bits[5]
+  );
+end FPAdd.
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Rounding modes}
+%----------------------------------------------------------------------
+
+IEEE 754 defines five rounding modes.  We implement four:
+
+\begin{center}
+\begin{tabular}{@{}clc@{}}
+\toprule
+\textbf{Code} & \textbf{Mode} & \textbf{Abbreviation} \\
+\midrule
+0 & Round to nearest, ties to even & RNE \\
+1 & Round toward zero & RTZ \\
+2 & Round toward $+\infty$ & RUP \\
+3 & Round toward $-\infty$ & RDN \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Round to nearest, ties away from zero (RNA) is deferred (rarely
+used in hardware).
+
+%----------------------------------------------------------------------
+\subsection{Special values and exceptions}
+%----------------------------------------------------------------------
+
+The five IEEE 754 exception flags:
+\begin{center}
+\begin{tabular}{@{}cl@{}}
+\toprule
+\textbf{Bit} & \textbf{Exception} \\
+\midrule
+0 & Invalid operation (e.g., $\infty - \infty$) \\
+1 & Division by zero \\
+2 & Overflow \\
+3 & Underflow \\
+4 & Inexact \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Special values: $+0$, $-0$, $+\infty$, $-\infty$, quiet NaN,
+signaling NaN.  The NaN payload is propagated per IEEE 754-2019
+rules.
+
+%----------------------------------------------------------------------
+\subsection{Packed representation in CAST-3}
+%----------------------------------------------------------------------
+
+\begin{lstlisting}
+(* Unpack a bits[1+E+M] value into sign, exponent, mantissa *)
+procedure unpack(x : -packed) : (sign : bits[1];
+                                  exp  : bits[E];
+                                  mant : bits[M])
+  = begin
+      sign := x{E+M : E+M};
+      exp  := x{E+M-1 : M};
+      mant := x{M-1 : 0}
+    end;
+\end{lstlisting}
+
+
+%======================================================================
+\section{The Sequential Specification}
+%======================================================================
+
+A single CHP-3 process implements \texttt{fadd}:
+
+\begin{lstlisting}
+*[ A?a; B?b; Mode?mode;
+   (* unpack *)
+   sign_a := a{E+M}; exp_a := a{E+M-1:M}; mant_a := a{M-1:0};
+   sign_b := b{E+M}; exp_b := b{E+M-1:M}; mant_b := b{M-1:0};
+   (* prepend implicit 1 for normals *)
+   #[ exp_a # 0 -> mant_a := mant_a | (1 << M) ];
+   #[ exp_b # 0 -> mant_b := mant_b | (1 << M) ];
+   (* align: shift smaller mantissa right by exp diff *)
+   exp_diff := exp_a - exp_b;
+   [ exp_diff >= 0 ->
+       mant_b_aligned := mant_b >> exp_diff;
+       sticky := (mant_b & ((1 << exp_diff) - 1)) # 0;
+       result_exp := exp_a
+   [] exp_diff < 0 ->
+       mant_a_aligned := mant_a >> (-exp_diff);
+       sticky := (mant_a & ((1 << (-exp_diff)) - 1)) # 0;
+       result_exp := exp_b
+   ];
+   (* add or subtract mantissas *)
+   [ sign_a = sign_b ->
+       result_mant := mant_a_aligned + mant_b_aligned;
+       result_sign := sign_a
+   [] sign_a # sign_b -> (* ... subtract, choose sign *) ];
+   (* normalize: shift left until leading 1 is in position M *)
+   (* round: apply guard/round/sticky bits per mode *)
+   (* pack result *)
+   R!(result_sign << (E+M)) | (result_exp << M) | result_mant;
+   Flags!flags ]
+\end{lstlisting}
+
+The full implementation is approximately 150--200 lines of CHP-3
+(comparable to a software FP library function).
+
+\textbf{This is the spec} that gets proved correct against IEEE 754.
+It is executable (the interpreter can run it on test vectors) and
+it is the starting point for the decomposition chain.
+
+
+%======================================================================
+\section{The FP Math Proof}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{What must be proved}
+%----------------------------------------------------------------------
+
+\begin{theorem}[FP addition correctness]
+For all inputs $a, b$ in the parameterized float format $(E, M)$
+and rounding mode $m$:
+\[
+  \mathtt{fadd}(a, b, m) = \mathrm{round}_m(\mathrm{real}(a) + \mathrm{real}(b))
+\]
+where $\mathrm{real} : \mathrm{Float}(E,M) \to \mathbb{R}$ is the
+interpretation function and $\mathrm{round}_m : \mathbb{R} \to
+\mathrm{Float}(E,M)$ is the IEEE~754 rounding function.
+\end{theorem}
+
+%----------------------------------------------------------------------
+\subsection{Proof decomposition}
+%----------------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Unpack/pack inverses.}
+  $\mathrm{pack}(\mathrm{unpack}(x)) = x$ for all non-NaN $x$.
+  \emph{Difficulty:} easy.  Bit-manipulation identity.
+
+\item \textbf{Alignment preserves value.}
+  $\mathrm{real}(\mathrm{aligned}) = \mathrm{real}(\mathrm{original})$
+  (up to the sticky bit approximation).
+  \emph{Difficulty:} moderate.  Requires reasoning about the sticky
+  bit as a lower bound on the discarded bits.
+
+\item \textbf{Mantissa add/sub is exact.}
+  Before rounding, the sum mantissa represents the exact real sum
+  (or the exact difference).
+  \emph{Difficulty:} easy if alignment is proved correct.
+
+\item \textbf{Normalization preserves value.}
+  Shifting left and adjusting the exponent does not change the
+  represented real value.
+  \emph{Difficulty:} easy.
+
+\item \textbf{Rounding is correct.}  The guard, round, and sticky
+  bits determine the rounding direction per the specified mode.
+  \emph{Difficulty:} hard.  This is the core IEEE 754 proof.  The
+  rounding lemma must cover all four modes, all combinations of
+  G/R/S, and the tie-breaking rule for RNE.
+
+\item \textbf{Special-case handling.}  NaN propagation, $\infty$
+  arithmetic, $\pm 0$ rules, denormal handling.
+  \emph{Difficulty:} moderate.  Many cases but each is straightforward.
+
+\item \textbf{Exception flags.}  Each flag is correctly generated
+  for the given inputs.
+  \emph{Difficulty:} moderate.  Follows from the main computation
+  proof.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{Lean infrastructure needed}
+%----------------------------------------------------------------------
+
+\begin{lstlisting}[language={}]
+-- Parameterized IEEE 754 float type
+structure Float (E M : Nat) where
+  sign : Fin 2
+  exp  : Fin (2^E)
+  mant : Fin (2^M)
+
+-- Interpretation as a real number
+noncomputable def Float.toReal (f : Float E M) : Real := ...
+
+-- IEEE 754 rounding function
+noncomputable def ieee_round (mode : RoundMode) (x : Real)
+    (E M : Nat) : Float E M := ...
+
+-- The main theorem
+theorem fadd_correct (E M : Nat) (a b : Float E M)
+    (mode : RoundMode) :
+    fadd E M a b mode =
+    ieee_round mode (a.toReal + b.toReal) E M := by sorry
+\end{lstlisting}
+
+\textbf{What Mathlib provides:}  Real numbers ($\mathbb{R}$),
+rounding to nearest integer, basic number theory.
+
+\textbf{What we must build:}  The \texttt{Float} type, the
+\texttt{toReal} interpretation, the \texttt{ieee\_round} function,
+and all the lemmas above.  Estimated: 2000--3000 lines of Lean~4.
+
+%----------------------------------------------------------------------
+\subsection{Estimated effort}
+%----------------------------------------------------------------------
+
+The rounding proof is the bottleneck.  Flocq~\cite{flocq} took
+several person-years in Coq.  We benefit from:
+\begin{itemize}
+\item Lean~4's tactic language (more automation than Coq at the time
+  Flocq was written)
+\item \texttt{omega} and \texttt{decide} for bounded arithmetic
+\item The ability to borrow proof strategies from Flocq (the
+  mathematical ideas transfer even if the syntax does not)
+\end{itemize}
+
+Estimated: \textbf{2--3 months} for a single-precision adder proof,
+assuming one full-time proof engineer.  This is aggressive but
+feasible if the proof follows Flocq's structure.
+
+
+%======================================================================
+\section{The CHP Decomposition}
+%======================================================================
+
+The transformation chain:
+
+\begin{enumerate}
+\item \textbf{Start.}  Single process: \texttt{*[A?a; B?b; R!fadd(a,b)]}.
+
+\item \textbf{Procedure extraction.}  Factor \texttt{fadd} into six
+  procedures: unpack, align, add, normalize, round, pack.  Each is
+  a pure function.  \emph{Catalog entry:} trivial structural refactoring.
+
+\item \textbf{Straight pipelining.}  Split the loop body into 6
+  stages, one per procedure.  Inter-stage channels carry the
+  intermediate values (sign, exponent, mantissa, flags).
+  \emph{Catalog entry:} T2 (straight pipelining).
+
+\item \textbf{Projection/DDD.}  Extract the exception-flag
+  accumulator as a separate server process.  Each stage sends its
+  partial flags to the server; the server combines them.
+  \emph{Catalog entry:} T1 (projection).
+
+\item \textbf{Representation.}  At the pipeline level, mantissas
+  are \texttt{bits[M+3]} (with guard/round/sticky), exponents are
+  \texttt{bits[E+1]} (with overflow bit).  The abstraction map
+  strips the extra bits.
+  \emph{Catalog entry:} T4 (representation transformation).
+\end{enumerate}
+
+\paragraph{Pipeline structure.}
+
+\begin{verbatim}
+  A,B ---> [Unpack] ---> [Align] ---> [Add] --->
+       ---> [Normalize] ---> [Round] ---> [Pack] ---> R
+                                           |
+                                      [FlagServer] ---> Flags
+\end{verbatim}
+
+6~stages, $\sim$12 inter-stage channels, 1~flag server.
+
+
+%======================================================================
+\section{The Decomposition Proof}
+%======================================================================
+
+Each transformation step is a refinement:
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Step} & \textbf{Transformation} & \textbf{Proof method} &
+  \textbf{Effort} \\
+\midrule
+$1 \to 2$ & Procedure extraction & Structural & Trivial \\
+$2 \to 3$ & Pipelining & Burch-Dill flushing & Moderate \\
+$3 \to 4$ & Projection (flags) & Forward simulation & Easy \\
+$3 \to 5$ & Representation & Galois connection & Easy \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The pipelining proof (step $2 \to 3$) is the most work.  It
+follows the same pattern as the MiniMIPS pipeline proof
+(Burch-Dill flushing): feed 6~NOPs, compare the flushed state
+to the sequential reference.  The MiniMIPS proof is practice for
+this.
+
+The Galois connection composition theorem chains all steps into
+a single end-to-end refinement.
+
+\textbf{Estimated effort:}  2--3 months (concurrent with Phase~2
+implementation).  Reuses the existing refinement framework.
+
+
+%======================================================================
+\section{Parameterization}
+%======================================================================
+
+CAST-3 generics:
+\begin{lstlisting}
+generic interface FPAdd(E : nat; M : nat);
+  (* ... *)
+end FPAdd.
+
+interface FPAdd_Single = FPAdd(8, 23) end FPAdd_Single.
+interface FPAdd_Double = FPAdd(11, 52) end FPAdd_Double.
+interface FPAdd_Half   = FPAdd(5, 10) end FPAdd_Half.
+interface FPAdd_BF16   = FPAdd(8, 7) end FPAdd_BF16.
+\end{lstlisting}
+
+Strap ports:
+\begin{lstlisting}
+strap -DenormalSupport : bool;
+(* When false: flush denormals to zero in unpack.
+   Simplifies normalize and round stages substantially. *)
+\end{lstlisting}
+
+The Lean proof must be parameterized:
+\begin{lstlisting}[language={}]
+theorem fadd_correct (E M : Nat) (hE : E > 0) (hM : M > 0) ...
+\end{lstlisting}
+
+Lean handles this naturally through dependent types and
+universe-polymorphic definitions.  The key challenge: some lemmas
+(e.g., the rounding tie-break) may need case analysis on the
+parity of $M$, which adds proof branches.
+
+
+%======================================================================
+\section{Synthesis Target}
+%======================================================================
+
+The 6-stage pipelined FPU maps to synchronous RTL via the
+synthesis pipeline described in the synchronous control study:
+
+\begin{itemize}
+\item Each stage: combinational logic + register with enable
+\item Valid/ready handshake between stages
+\item Skid buffers at stage boundaries (3~skids for a 6-stage
+  pipeline at $\sim$1\,GHz in 7\,nm)
+\item Enable: $\mathtt{en}_k = \bigwedge_{i} \mathtt{valid}_i
+  \land \bigwedge_{j} \mathtt{ready}_j$
+\end{itemize}
+
+\paragraph{Expected metrics (single precision, 7\,nm):}
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Metric} & \textbf{Estimate} \\
+\midrule
+Pipeline stages & 6 \\
+fmax & 1.5--2.0\,GHz \\
+Area (without denormals) & $\sim$3000 gate equivalents \\
+Area (with denormals) & $\sim$5500 gate equivalents \\
+Throughput & 1 fadd per cycle \\
+Latency & 6 cycles \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For comparison, Berkeley HardFloat~\cite{hardfloat} single-precision
+adder is $\sim$4000 gates (with denormals) but is not formally verified
+beyond testing.
+
+
+%======================================================================
+\section{What's Missing Today}
+%======================================================================
+
+Before we can build the FPU, these CAST-3 infrastructure gaps must
+close:
+
+\begin{enumerate}
+\item \textbf{Multi-file elaboration} (Phases 2--4 of the
+  elaboration plan).  The FPU spans 10+ files.
+
+\item \textbf{Synthesis of \texttt{par} and function calls}
+  (Phase A/B of synthesis plan).  The pipeline stages call
+  procedures like \texttt{align}, \texttt{normalize}.
+
+\item \textbf{MiniMIPS pipeline proof} (8~sorry remaining).
+  This is practice for the Burch-Dill flushing proof that the
+  FPU decomposition needs.
+
+\item \textbf{Ghost language extensions} (set, sequence).
+  The exception-flag accumulator proof needs ghost sequences
+  to track the history of flag updates.
+
+\item \textbf{Synchronous pipeline control} (enable trees,
+  skid insertion).  Needed for synthesis Phase~4.
+
+\item \textbf{Lean Float type infrastructure.}  No
+  parameterized IEEE 754 type exists in Lean~4 / Mathlib today.
+\end{enumerate}
+
+
+%======================================================================
+\section{Phased Plan}
+%======================================================================
+
+\paragraph{Phase 0: Prerequisites ($\sim$2 months, current work).}
+Close the MiniMIPS pipeline proof.  Complete multi-file elaboration.
+Complete synthesis Phase~A.  Add ghost language Phase~1.
+
+\paragraph{Phase 1: Sequential adder + math proof ($\sim$2--3 months).}
+Write the sequential \texttt{fadd} in CHP-3.  Build the Lean
+\texttt{Float} type and \texttt{toReal} interpretation.  Prove
+\texttt{fadd} correct.  The rounding lemma is the bottleneck.
+\textbf{Deliverable:} a proved-correct IEEE 754 single-precision
+fadd spec.  \emph{Publishable result.}
+
+\paragraph{Phase 2: Decomposition + proof ($\sim$2--3 months).}
+Apply 5 transformations to get a 6-stage pipeline.  Prove each step
+refines.  \textbf{Deliverable:} pipelined FP adder with end-to-end
+proof chain.  \emph{Publishable result.}
+
+\paragraph{Phase 3: Parameterize ($\sim$3--4 weeks).}
+Lift to generic $(E, M)$.  Add denormal strap.  Re-verify proofs
+under parameterization.
+
+\paragraph{Phase 4: Synthesize ($\sim$1 month).}
+Run pipelined CHP-3 through the synthesizer.  Emit SystemVerilog.
+Verify RTL in simulation.  Emit Lean refinement obligation for
+RTL-vs-CHP.
+
+\paragraph{Phase 5: Multiplier + FMA ($\sim$3 months).}
+\texttt{fmul} is simpler (no alignment step).  \texttt{fma}
+subsumes both.  Reuses rounding/packing infrastructure.
+
+\textbf{Total: $\sim$12--15 months from Phase~0 start to Phase~5 end.}
+
+
+%======================================================================
+\section{Risks}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{The rounding proof is genuinely hard.}
+  Flocq took several person-years.  We are betting that Lean~4's
+  automation reduces this, but we have no evidence yet.
+  \emph{Mitigation:} Start with RNE only (the most common mode).
+  Add other modes incrementally.
+
+\item \textbf{Lean Mathlib may lack FP infrastructure.}
+  We would need to build the \texttt{Float} type from scratch.
+  \emph{Mitigation:} Start Phase~1 early to discover gaps.
+
+\item \textbf{The MiniMIPS pipeline proof pattern may not scale.}
+  If the 8~sorry in MipsPipelineRefinement prove intractable, the
+  FPU pipeline proof will fail.
+  \emph{Mitigation:} Phase~0 closes these before Phase~2 starts.
+
+\item \textbf{Parameterization may break proofs.}
+  Lean proofs that work for $(8, 23)$ may not generalize to
+  arbitrary $(E, M)$.
+  \emph{Mitigation:} Design proofs parametrically from the start.
+
+\item \textbf{Denormal handling doubles complexity.}
+  The normalize and round stages roughly double in size when
+  denormals are supported.
+  \emph{Mitigation:} The strap port makes denormals optional.
+  Prove the denormal-off version first.
+
+\item \textbf{The synthesizer may not be ready for 6-stage
+  pipelines.}
+  \emph{Mitigation:} Phase~4 can use manual SystemVerilog as a
+  fallback.
+\end{enumerate}
+
+
+%======================================================================
+\section{Related Work}
+%======================================================================
+
+\paragraph{Flocq (Boldo \& Melquiond, Coq)~\cite{flocq}.}
+The gold standard for IEEE 754 formalization.  Proves rounding
+correctness for all operations.  In Coq, not Lean.  We would
+adopt Flocq's proof strategy but implement in Lean~4.
+
+\paragraph{Berkeley HardFloat (Hauser)~\cite{hardfloat}.}
+Parameterizable FP unit in Chisel/Verilog.  Not formally verified.
+Our parameterization strategy is inspired by HardFloat.
+
+\paragraph{CakeML verified compiler.}
+Uses HOL4 for FP compilation correctness.  Different domain
+(compiler, not hardware) but relevant proof patterns.
+
+\paragraph{ARM FP verification.}
+Commercial, proprietary, uses ACL2.  Verifies RTL against a
+golden model but does not prove the golden model correct against
+IEEE 754.
+
+\textbf{Nobody has done algorithm proof + implementation refinement
++ synthesis proof in one framework.  That is our contribution.}
+
+
+%======================================================================
+% Bibliography
+%======================================================================
+
+\begin{thebibliography}{99}
+
+\bibitem{flocq}
+S.~Boldo and G.~Melquiond,
+``Flocq: A unified library for proving floating-point algorithms
+in Coq,''
+in \emph{Proc.\ IEEE Symposium on Computer Arithmetic},
+pp.~243--252, 2011.
+
+\bibitem{harrison}
+J.~Harrison,
+``Floating-point verification using theorem proving,''
+in \emph{Formal Methods for Hardware Verification}, LNCS 3922,
+pp.~211--242, 2006.
+
+\bibitem{arm_fp}
+D.~M.~Russinoff,
+\emph{Formal Verification of Floating-Point Hardware Design:
+A Mathematical Approach},
+Springer, 2019.
+
+\bibitem{hardfloat}
+J.~Hauser,
+``Berkeley HardFloat,''
+\url{https://github.com/ucb-bar/berkeley-hardfloat}, 2020.
+
+\bibitem{lines98}
+A.~Lines,
+``Pipelined asynchronous circuits,''
+M.S.\ thesis, California Institute of Technology, 1998.
+
+\end{thebibliography}
+
+\end{document}
