@@ -2000,8 +2000,6 @@
        blocks))))
 
 ;; Type-check CHP statements
-<<<<<<< Updated upstream
-=======
 ;;; ================================================================
 ;;; Helper: unwrap port-info / ghost-info tags from env entries
 ;;; ================================================================
@@ -2269,7 +2267,6 @@
 ;;; type-check-chp! — dispatch to per-statement helpers
 ;;; ================================================================
 
->>>>>>> Stashed changes
 (define (type-check-chp! stmts type-env mod-name)
   (for-each
    (lambda (stmt)
