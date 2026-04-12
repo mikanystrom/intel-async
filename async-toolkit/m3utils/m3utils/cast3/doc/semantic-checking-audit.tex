@@ -1,0 +1,484 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{longtable}
+\usepackage{array}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape\color{gray},
+    morekeywords={interface, module, type, const, var, end, begin,
+                  chp, reveal, import, process, bits, nat, int,
+                  sbits, array, record, of, port, strap, ghost,
+                  procedure, task, assert, send, recv, probe},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3: Semantic Checking Audit}
+\rhead{Agent D}
+\cfoot{\thepage}
+
+\title{Semantic Error Checking Audit\\[6pt]
+       \large CAST-3 / CHP-3}
+\author{Agent D}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+This audit surveys every semantic check in the CAST-3 elaborator,
+cross-references each check against the language manual's claims and
+the 62~existing negative test files, and identifies the gaps.
+The elaborator has 12~checking functions covering $\sim$25 error
+categories.  We find 8~categories of errors that slip through
+unchecked, including 3~silent-correctness bugs (P0).  We recommend
+a phased plan to close the gaps.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+A type error that escapes the elaborator and reaches the synthesized
+RTL can produce a circuit that silently computes the wrong answer.
+In a hardware language, the cost of a missed error is far higher
+than in software: there is no runtime exception, no stack trace,
+no debugger.  The circuit operates silently and incorrectly until
+someone notices the wrong output---if they notice at all.
+
+CAST-3's design intent, stated in the manual (lines 346--378), is
+closer to VHDL and Bluespec than to SystemVerilog: checked types
+(\texttt{nat}, \texttt{int}) reject out-of-range values; truncating
+types (\texttt{bits}, \texttt{sbits}) silently truncate but are
+explicitly marked as ring arithmetic.  The distinction between checked
+and truncating is a core safety feature.
+
+This audit measures the gap between that intent and the
+implementation.
+
+
+%======================================================================
+\section{What Is Currently Checked}
+\label{sec:checked}
+%======================================================================
+
+The elaborator (\texttt{elaborate.scm}) contains 12~checking
+functions.  We summarize each.
+
+\subsection{Check functions}
+
+\begin{longtable}{@{}p{3.8cm} p{2cm} p{7cm}@{}}
+\toprule
+\textbf{Function} & \textbf{Line} & \textbf{What it checks} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Function} & \textbf{Line} & \textbf{What it checks} \\
+\midrule
+\endhead
+\texttt{check-strap-value!} & 1194 &
+  Strap port values are within the declared type's range
+  (nat, bits, bool, enum). \\
+\texttt{type-check-process!} & 1940 &
+  Process ports are not \texttt{+-} (VAR direction); dispatches to
+  CHP and subcells checks. \\
+\texttt{type-check-chp!} & 2001 &
+  CHP statements: undeclared identifiers, assignment type
+  compatibility, send type compatibility, init-value range. \\
+\texttt{check-proc-body-\newline{}blocking!} & 2237 &
+  Procedures do not contain \texttt{send}, \texttt{recv}, or
+  \texttt{probe} operations. \\
+\texttt{check-send-type!} & 2327 &
+  Value type is assignment-compatible with channel's data type. \\
+\texttt{check-range-init!} & 2344 &
+  Integer-literal initializer is within the declared
+  \texttt{nat}/\texttt{int} range. \\
+\texttt{check-guard-expr!} & 2362 &
+  Guard comparisons do not mix distinct enum types. \\
+\texttt{type-check-subcells!} & 2395 &
+  Channel type vs.\ port type in instance bindings;
+  direction conflicts (two senders on one channel). \\
+\texttt{check-const-purity!} & 2774 &
+  Const declarations do not call impure functions. \\
+\texttt{check-port-\newline{}bindings!} & 2810 &
+  Instance port types match channel types via \texttt{subtype?}. \\
+\texttt{check-encoding-\newline{}injective!} & 2839 &
+  Explicit enum encodings have no duplicate values. \\
+\texttt{check-reveal-ports!} & 2853 &
+  Revealed process type has at least as many ports as the
+  interface declares. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Supporting infrastructure}
+
+The type system (\texttt{types.scm}) provides three functions that
+the checkers use:
+
+\begin{itemize}[nosep]
+\item \texttt{type-equal?} (line~340): structural equality.
+\item \texttt{subtype?} (line~428): 19~subtyping rules covering all
+  type families.
+\item \texttt{assignment-compat} (line~638): returns \texttt{'ok},
+  \texttt{'checked}, \texttt{'truncating}, \texttt{'coerce}, or
+  \texttt{'error}.
+\end{itemize}
+
+
+%======================================================================
+\section{Error Test Coverage}
+\label{sec:tests}
+%======================================================================
+
+The test suite contains 62 \texttt{.expected-error} files covering
+11~categories.  We summarize the coverage.
+
+\begin{center}
+\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Category} & \textbf{Status} & \textbf{Tests} \\
+\midrule
+Range / overflow        & Checked & 6 \\
+Type mismatch           & Checked & 11 \\
+Encoding errors         & Checked & 2 \\
+Process / port errors   & Checked & 9 \\
+Procedure / task        & Checked & 2 \\
+Purity / elaboration    & Checked & 2 \\
+Scope / declaration     & Checked & 3 \\
+Module / interface      & Checked & 12 \\
+Import / circular       & Checked & 4 \\
+Access / privacy        & Checked & 3 \\
+Grammar / parser        & Parser-level & 5 \\
+Other semantic          & Checked & 3 \\
+\midrule
+\textbf{Total}          &         & \textbf{62} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{What Is NOT Currently Checked: The Gap List}
+\label{sec:gaps}
+%======================================================================
+
+\begin{longtable}{@{}p{0.5cm} p{3.5cm} p{1cm} p{7.5cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Gap} & \textbf{Sev.} & \textbf{Description} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Gap} & \textbf{Sev.} & \textbf{Description} \\
+\midrule
+\endhead
+
+G1 & Mixed checked/ring assignment & P0 &
+  Assigning \texttt{bits[8]} to \texttt{nat[0..255]} is allowed
+  (\texttt{'coerce}) but no warning is emitted.  If the
+  \texttt{bits[8]} value was produced by truncation, the
+  ``checked'' property of \texttt{nat} is violated silently.
+  Example: \texttt{var b : bits[8]; var n : nat[0..255]; b := 300; n := b;}
+  --- \texttt{n} gets 44 without any error. \\
+
+G2 & Signed/unsigned mismatch & P0 &
+  Comparing \texttt{bits[8]} (unsigned) with \texttt{sbits[8]}
+  (signed) produces no warning.  The comparison uses the raw
+  bit pattern, so $-1$ (\texttt{sbits[8]}) compares as 255
+  (\texttt{bits[8]}).
+  Example: \texttt{var u : bits[8]; var s : sbits[8]; [ u = s -> ... ]} \\
+
+G3 & Bit-range out of bounds & P0 &
+  \texttt{x\{31:24\}} where \texttt{x : bits[16]} is not rejected.
+  The elaborator does not check that the bit-range indices fit
+  within the variable's declared width. \\
+
+G4 & Compile-time div by zero & P1 &
+  \texttt{const X = 10 / 0;} is not caught.  The mscheme runtime
+  may crash or produce an error, but it is not a clean semantic
+  error from the elaborator. \\
+
+G5 & Array index bounds (const) & P1 &
+  \texttt{var a : array[0..3] of nat[8]; a[10] := 0;} is not
+  caught at elaboration time when the index is a compile-time
+  constant. \\
+
+G6 & Duplicate field names & P1 &
+  \texttt{type R = record x : nat; x : int end;} is accepted.
+  The second \texttt{x} silently shadows the first. \\
+
+G7 & Send on input port & P2 &
+  \texttt{port -In : bits[8]; In!42;} in a CHP body may not be
+  caught if the direction check only looks at the port declaration,
+  not at the usage site. \\
+
+G8 & Procedure recursion & P2 &
+  Recursive procedure calls are not detected.  An infinitely
+  recursive procedure would loop at elaboration time (timeout)
+  rather than producing a clear error. \\
+
+\bottomrule
+\end{longtable}
+
+\paragraph{P0 = silent correctness bug.}  The program compiles and
+runs but produces the wrong answer.  The designer has no indication
+that anything is wrong.
+
+\paragraph{P1 = poor error.}  An error occurs, but as a runtime
+crash or an unhelpful message rather than a clear semantic error
+from the elaborator.
+
+\paragraph{P2 = minor.}  The error is caught somewhere downstream
+(interpreter, synthesizer) but should be caught earlier.
+
+
+%======================================================================
+\section{Manual vs.\ Reality}
+\label{sec:manual}
+%======================================================================
+
+\begin{longtable}{@{}p{5cm} p{2.5cm} p{5cm}@{}}
+\toprule
+\textbf{Manual claim} & \textbf{Status} & \textbf{Notes} \\
+\midrule
+\endfirsthead
+
+``Out-of-range assignment to nat/int is a checked error''
+  (line~346)
+& \textbf{Partial}
+& Checked for init values (line~2344).  NOT checked for
+  assignments in CHP bodies where the RHS is a complex
+  expression.  The interpreter checks at runtime; the
+  elaborator does not. \\
+
+``bits/sbits truncate mod $2^W$'' (line~352)
+& \textbf{Correct}
+& Elaborator marks as \texttt{'truncating}; no error. \\
+
+``Circular imports rejected'' (line~756)
+& \textbf{Correct}
+& Cycle detection at line~134. \\
+
+``Procedures cannot block'' (line~772)
+& \textbf{Correct}
+& Enforced by \texttt{check-proc-body-blocking!} (line~2237). \\
+
+``Explicit encoding must be injective'' (line~456)
+& \textbf{Correct}
+& Enforced by \texttt{check-encoding-injective!} (line~2839). \\
+
+``Output (+) parameters: exact type match'' (line~800)
+& \textbf{Not checked}
+& The elaborator uses \texttt{subtype?} for output params, which
+  is more permissive than exact match. \\
+
+``Variables in guard branches are local'' (line~1006)
+& \textbf{Correct}
+& Scoping enforced by env stack in the elaborator. \\
+\bottomrule
+\end{longtable}
+
+
+%======================================================================
+\section{Comparison with Neighbor Languages}
+\label{sec:neighbors}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{@{}l cccc@{}}
+\toprule
+\textbf{Error category}
+  & \textbf{CAST-3} & \textbf{VHDL} & \textbf{BSV} & \textbf{SV} \\
+\midrule
+Mixed signed/unsigned  & --- & Error & Error & Warning \\
+Range overflow (const) & \checkmark & Error & Error & Silent \\
+Range overflow (var)   & Runtime & Error & Error & Silent \\
+Bit-range bounds       & --- & Error & Error & Warning \\
+Channel type mismatch  & \checkmark & Error & Error & N/A \\
+Port direction misuse  & \checkmark & Error & Error & N/A \\
+Undeclared identifier  & \checkmark & Error & Error & Error \\
+Dup field/param        & --- & Error & Error & Warning \\
+Div by zero (const)    & --- & Error & Error & Warning \\
+Procedure recursion    & --- & N/A & Error & N/A \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+(\checkmark = checked; --- = not checked; ``Runtime'' = caught at
+simulation time but not at elaboration; N/A = not applicable.)
+
+CAST-3 is closest to VHDL in intent but closer to SystemVerilog in
+what it actually enforces.  The three P0 gaps (G1, G2, G3) are all
+caught by VHDL and BSV.
+
+
+%======================================================================
+\section{Recommended Phased Plan}
+\label{sec:plan}
+%======================================================================
+
+\subsection{Phase A: Silent-bug fixes (P0)}
+
+\begin{enumerate}[nosep]
+\item \textbf{G1: Warn on checked/ring coercion.}
+  In \texttt{assignment-compat}, when the result is
+  \texttt{'coerce}, emit a warning: ``implicit coercion from
+  bits to nat may lose checked semantics.''
+  Effort: 0.5~day.  Test: add \texttt{coerce\_warning.cast3}.
+
+\item \textbf{G2: Warn on signed/unsigned comparison.}
+  In \texttt{check-guard-expr!}, detect when one operand is
+  \texttt{bits} and the other is \texttt{sbits}.  Emit a warning.
+  Effort: 0.5~day.  Test: add \texttt{signed\_unsigned\_cmp.cast3}.
+
+\item \textbf{G3: Check bit-range bounds.}
+  In \texttt{type-check-chp!}, when processing a \texttt{bit-range}
+  expression, verify that the indices fit within the operand's
+  declared width.
+  Effort: 1~day.  Test: add \texttt{bitrange\_oob.cast3}.
+\end{enumerate}
+
+\paragraph{Total Phase A effort.}  2~days.
+
+\subsection{Phase B: Error message quality (P1)}
+
+\begin{enumerate}[nosep, start=4]
+\item \textbf{G4: Const div-by-zero.}
+  In \texttt{eval-const}, catch division by zero and report as a
+  semantic error.
+  Effort: 0.5~day.
+
+\item \textbf{G5: Const array-index bounds.}
+  In \texttt{type-check-chp!}, when an array-access index is a
+  compile-time constant, check it against the array bounds.
+  Effort: 1~day.
+
+\item \textbf{G6: Duplicate field names.}
+  In the record-type elaboration pass, check for duplicate field
+  names.
+  Effort: 0.5~day.
+\end{enumerate}
+
+\paragraph{Total Phase B effort.}  2~days.
+
+\subsection{Phase C: Convenience checks (P2)}
+
+\begin{enumerate}[nosep, start=7]
+\item \textbf{G7: Send/recv direction check at usage.}
+  Cross-reference each \texttt{send}/\texttt{recv} statement against
+  the port direction.
+  Effort: 1~day.
+
+\item \textbf{G8: Recursive procedure detection.}
+  Build a call graph and detect cycles.
+  Effort: 2~days.
+\end{enumerate}
+
+\paragraph{Total Phase C effort.}  3~days.
+
+\paragraph{Grand total.}  7~days for all three phases.
+
+
+%======================================================================
+\section{Open Questions}
+\label{sec:open}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Flow-sensitive narrowing.}
+  After a guard \texttt{[ x < 256 -> ...]}, the elaborator could
+  narrow \texttt{x}'s type to \texttt{nat[0..255]} within the guard
+  body.  This would eliminate false-positive range warnings.
+  Cost: significant (adds a flow-sensitive type environment).
+  Recommendation: defer.
+
+\item \textbf{Contracts at elaboration vs.\ Lean.}
+  Ghost assertions (\texttt{assert}) and contracts
+  (\texttt{guarantee}) could be checked at elaboration time for
+  simple cases (constant-foldable predicates).  Complex cases
+  should remain Lean obligations.
+
+\item \textbf{Ghost variable type checking.}
+  Ghost variables currently use the same type system as runtime
+  variables.  The ghost-types study proposes adding sequences,
+  sets, and maps.  The elaborator will need new type-checking rules
+  for these.
+
+\item \textbf{Probe expressions.}
+  The \texttt{\#ch} probe operator reads channel state.  Should the
+  elaborator verify that probe is only used in guard positions?
+  The manual does not specify a restriction.
+\end{enumerate}
+
+
+%======================================================================
+\section{Top 10 Fixes}
+\label{sec:top10}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Bit-range bounds check (G3).}
+  Silent corruption of extracted bit fields.  Highest impact per
+  line of code.
+
+\item \textbf{Signed/unsigned comparison warning (G2).}
+  Common hardware bug.  A one-line check in \texttt{check-guard-expr!}.
+
+\item \textbf{Checked/ring coercion warning (G1).}
+  The whole point of the checked/truncating distinction is lost if
+  the boundary is invisible.
+
+\item \textbf{Const division by zero (G4).}
+  Clean error instead of runtime crash.
+
+\item \textbf{Const array-index bounds (G5).}
+  Catches obvious indexing errors at elaboration time.
+
+\item \textbf{Duplicate record field names (G6).}
+  Silent shadowing of fields is always a bug.
+
+\item \textbf{Send/recv direction check (G7).}
+  Catches port-direction mistakes at the statement level.
+
+\item \textbf{Recursive procedure detection (G8).}
+  Prevents elaboration-time infinite loops.
+
+\item \textbf{Output-param exact-type enforcement.}
+  Manual says exact match; elaborator allows subtype.  Decide which
+  is correct and enforce it.
+
+\item \textbf{Range checking for non-const init expressions.}
+  The init checker only handles \texttt{int-lit}.  Extend to
+  constant-foldable expressions.
+\end{enumerate}
+
+
+\end{document}
