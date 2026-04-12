@@ -1,0 +1,13 @@
+interface StressRevealPorts;
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
+end StressRevealPorts.
+module StressRevealPorts;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      L?x;
+      R!x
+    }
+  end;
+begin
+end StressRevealPorts.

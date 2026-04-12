@@ -1,0 +1,16 @@
+interface StressNoField;
+  type point = record x : nat[16]; y : nat[16] end;
+  type T <: process (port +R : nat[16]);
+end StressNoField.
+module StressNoField;
+  reveal T = process
+    chp {
+      var p : point;
+    begin
+      p.x := 10;
+      R!p.z
+    end
+    }
+  end;
+begin
+end StressNoField.

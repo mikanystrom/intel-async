@@ -1,0 +1,9 @@
+interface StressSendInput;
+  type T <: process (port -L : bits[8]);
+end StressSendInput.
+module StressSendInput;
+  reveal T = process
+    chp { L!42 }
+  end;
+begin
+end StressSendInput.

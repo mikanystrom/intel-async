@@ -1,0 +1,15 @@
+interface StressDupVar;
+  type T <: process (port +R : nat[8]);
+end StressDupVar.
+module StressDupVar;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      var x : bits[16];
+    begin
+      R!x
+    end
+    }
+  end;
+begin
+end StressDupVar.
