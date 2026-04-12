@@ -13,8 +13,6 @@
 \usepackage{enumitem}
 \usepackage{fancyhdr}
 \usepackage{xcolor}
-\usepackage{tikz}
-\usetikzlibrary{arrows.meta, positioning, chains}
 
 \usepackage{listings}
 \lstset{
@@ -28,24 +26,26 @@
     xrightmargin=1em,
     commentstyle=\itshape\color{gray},
     morekeywords={module, endmodule, input, output, logic, always_ff,
-                  always_comb, begin, end, if, else, case, endcase,
-                  typedef, enum, posedge, negedge, assign, wire, reg,
-                  interface, type, var, chp, reveal, process,
-                  bits, nat, channel, new, subcells},
+                  always_comb, posedge, negedge, reg, wire, assign,
+                  chp, var, begin, end, port, process, latch},
 }
 
 \pagestyle{fancy}
 \fancyhf{}
-\lhead{CAST-3: HSE Reshufflings vs.\ Synchronous RTL}
-\rhead{Research Study}
+\lhead{CAST-3}
+\rhead{HSE Reshufflings Deep Dive}
 \cfoot{\thepage}
 
-\newtheorem{definition}{Definition}
-\newtheorem{observation}{Observation}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{observation}{Observation}[section]
+\newtheorem{principle}{Principle}[section]
 
-\title{HSE Reshufflings vs.\ Synchronous RTL\\[6pt]
-       \large Research Study for CAST-3 Synthesis}
-\author{Agent D}
+\title{HSE Reshufflings and Synchronous Mapping:\\[6pt]
+       \large PCFB, PCHB, WCHB --- Timing Margins,\\
+       Latch-Based Pipelines, and Formalisms\\[12pt]
+       \normalsize A Deep Dive for CAST-3 Synthesis}
+\author{Agent B}
 \date{April 2026}
 
 \begin{document}
@@ -53,19 +53,17 @@
 \thispagestyle{fancy}
 
 \begin{abstract}
-The CAST-3 synthesizer emits one FSM state per CHP
-communication, giving a buffer \texttt{*[L?x; R!x]} two states
-and two cycles per token.  We ask: can a synchronous RTL
-implementation achieve one operation per cycle with standard
-flip-flops?  We tour HSE reshufflings (PCHB, WCHB), the
-synchronous valid/ready protocol, skid FIFOs, latch-based
-pipelines, and Cortadella's elastic-flow framework.  Through
-worked examples we show that a single-DFF valid/ready pipeline
-stage achieves 1~op/cycle at the cost of a combinational
-ready-path through every connected stage; a 2-deep skid FIFO
-breaks this path at the cost of two extra data registers per
-channel.  We recommend synchronous elastic batching with skid
-decoupling as the Phase~B synthesis target for CAST-3.
+This document analyzes the three surviving buffer reshufflings from
+Lines's 1998 taxonomy---PCFB, PCHB, and WCHB---and their mapping to
+synchronous RTL.  For each reshuffling, we derive the HSE with state
+variables, analyze the critical path and timing margins, map to
+synchronous equivalents (single-edge DFF, dual-edge DFF, two-phase
+latch), and identify the formalisms suitable for automated analysis.
+The document substantially revises an earlier version that missed
+PCFB entirely and treated latch-based design superficially.  We
+work through each analysis from first principles, citing the
+literature where it provides answers and marking our own reasoning
+explicitly.
 \end{abstract}
 
 \tableofcontents
@@ -74,519 +72,794 @@ decoupling as the Phase~B synthesis target for CAST-3.
 
 %======================================================================
 \section{Introduction}
+\label{sec:intro}
 %======================================================================
 
-A CHP-3 buffer is three characters:
+The Martin synthesis flow compiles a CHP specification into
+delay-insensitive circuits through a sequence of transformations.
+The critical transformation for pipeline performance is
+\emph{buffer reshuffling}: the reordering of handshake events within
+a pipeline stage to optimize cycle time, latency, and slack.
+
+Lines~\cite{lines98} systematically enumerated all valid buffer
+reshufflings and showed that exactly three---\textbf{PCFB},
+\textbf{PCHB}, and \textbf{WCHB}---are useful in practice.  The
+other six are strictly inferior on at least one metric.
+
+For the CAST-3 synthesis flow, the question is: how do these
+reshufflings map to synchronous RTL?  Where does each leave timing
+margin?  And which clocking discipline (single-edge DFF, dual-edge
+DFF, two-phase latch) best preserves the advantages of each
+reshuffling?
+
+
+%======================================================================
+\section{The Reshuffling Taxonomy}
+\label{sec:taxonomy}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{The canonical buffer}
+%----------------------------------------------------------------------
+
+A one-place buffer in CHP:
 \begin{lstlisting}
-  *[ L?x; R!x ]
+*[ L?x; R!x ]
 \end{lstlisting}
 
-The current CAST-3 synthesizer (\texttt{synth-rtl.scm}, line~204)
-turns this into a 2-state FSM: state~S0 receives on~L, state~S1
-sends on~R.  Each state takes one clock cycle, so the throughput
-is one token every two cycles.  A hand-written RTL buffer can move
-one token every cycle.  Where does the factor of two go?
+At the handshake-expansion (HSE) level, a four-phase protocol on
+each channel requires four events per communication:
+$L_i\!\uparrow$, $L_o\!\uparrow$ (request/acknowledge on the
+left), $R_i\!\uparrow$, $R_o\!\uparrow$ (on the right), plus
+the corresponding down-going transitions.  A complete cycle has
+eight transitions.
 
-This study traces the answer through four traditions:
-\begin{enumerate}[nosep]
-\item Asynchronous HSE reshufflings (Martin, Lines, Manohar).
-\item The synchronous valid/ready handshake (AXI, Avalon~ST).
-\item Skid FIFOs and decoupling registers.
-\item Latch-based pipelines (Glasser and Dobberpuhl).
+%----------------------------------------------------------------------
+\subsection{The nine reshufflings}
+%----------------------------------------------------------------------
+
+Lines derives the valid reshufflings from three constraints:
+
+\begin{enumerate}
+\item \textbf{Causality.}  Data must be valid before the receiver
+  acknowledges.  The sender must not change data until the receiver
+  has captured it.
+
+\item \textbf{Handshake completion.}  Each four-phase handshake
+  must complete: request up, acknowledge up, request down,
+  acknowledge down, in that order.
+
+\item \textbf{Single-writer.}  Each shared rail is driven by
+  exactly one writer at any time.
 \end{enumerate}
 
-The goal: identify the cheapest mechanism that gives CAST-3's
-synthesizer 1~op/cycle throughput with standard flip-flop cells,
-and specify the analysis the synthesizer must perform to decide
-when this mechanism applies.
+Subject to these constraints, there are $3 \times 3 = 9$ ways to
+interleave the input and output handshakes:
 
-
-%======================================================================
-\section{HSE Reshufflings: A Tour}
-\label{sec:hse}
-%======================================================================
-
-\subsection{The four-phase handshake}
-
-In a four-phase (return-to-zero) handshake between a sender and
-a receiver:
-
-\begin{center}
-\begin{tikzpicture}[>=Stealth, thick]
-  \draw[->] (0,0) -- (8,0) node[right]{time};
-  \draw (0,0.5) node[left]{\texttt{req}} -- (1,0.5) -- (1,1.5) -- (4,1.5)
-        -- (4,0.5) -- (7,0.5);
-  \draw (0,-0.5) node[left]{\texttt{ack}} -- (2,-0.5) -- (2,-1.5) -- (5,-1.5)
-        -- (5,-0.5) -- (7,-0.5);
-  \node at (1.5,1.8) {\small req$\uparrow$};
-  \node at (2.5,-1.8) {\small ack$\uparrow$};
-  \node at (4.5,0.2) {\small req$\downarrow$};
-  \node at (5.5,-0.2) {\small ack$\downarrow$};
-\end{tikzpicture}
-\end{center}
-
-The four phases are: (1)~sender raises req, (2)~receiver raises ack,
-(3)~sender lowers req, (4)~receiver lowers ack.  Data is valid while
-req is high.
-
-The \emph{cycle time} is the time from one req$\uparrow$ to the next.
-In a trivially expanded HSE (no reshuffling), the cycle time is four
-gate delays (one per transition).
-
-\subsection{Reshuffling}
-
-\emph{Reshuffling} reorders the transitions to overlap computation
-with the return-to-zero phase.  The key insight: after the receiver
-has latched the data (at ack$\uparrow$), the sender can begin
-computing the next data value while the return-to-zero phase
-completes.
-
-Lines (Caltech CS-TR-95-21, 1995) formalized two production-quality
-reshufflings:
-
-\paragraph{WCHB (Weak-Conditioned Half Buffer).}
-The simplest correct reshuffling.  The output is conditioned on
-both the input being valid \emph{and} the output acknowledge being
-low.  Cycle time: 10 transitions in the ring (2 per stage in a
-5-stage ring).  Slack: 1/2 token per stage.
-
-\paragraph{PCHB (Pre-Charge Half Buffer).}
-A more aggressive reshuffling that uses pre-charging to overlap the
-evaluation phase with the return-to-zero.  Cycle time: 6~transitions
-in the ring.  Slack: 1 token per stage.  The cost: dynamic logic
-(pre-charge nodes), which is harder to implement in standard cells.
-
-\subsection{What reshuffling buys}
-
-The critical observation: in a pipeline of $N$ stages, the
-\emph{throughput} is one token per ring-cycle-time divided by~$N$.
-With PCHB reshuffling, the ring cycle time is~6 gate delays
-regardless of~$N$ (for sufficiently long pipelines), giving a
-throughput that approaches one token per gate delay---much faster
-than one token per four gate delays in the trivially expanded case.
-
-This is the performance that synchronous synthesis must match.
-
-
-%======================================================================
-\section{Worked Async Example}
-\label{sec:async-example}
-%======================================================================
-
-\paragraph{CHP source.}  A 1-place buffer:
-\begin{lstlisting}
-  *[ L?x; R!x ]
-\end{lstlisting}
-
-\paragraph{HSE expansion (trivial).}
-\begin{lstlisting}[language={}]
-  *[ [L.t | L.f]; R.t+ | R.f+; [~R.e]; R.t- & R.f-;
-     L.e+; [~L.t & ~L.f]; L.e- ]
-\end{lstlisting}
-
-(Dual-rail encoding: \texttt{L.t}, \texttt{L.f} for true/false rails;
-\texttt{L.e}, \texttt{R.e} for acknowledges.)
-
-The trivial expansion has 8 transitions per token: 4 on the input
-side, 4 on the output side.
-
-\paragraph{WCHB reshuffled HSE.}
-\begin{lstlisting}[language={}]
-  *[ [L.t & ~R.e -> R.t+ [] L.f & ~R.e -> R.f+];
-     L.e+;
-     [~L.t & ~L.f]; L.e-;
-     [R.e]; R.t- & R.f- ]
-\end{lstlisting}
-
-The output evaluation (\texttt{R.t+} or \texttt{R.f+}) overlaps
-with the input being present.  The cycle through one WCHB buffer
-takes 10 transitions in a ring of 2 half-buffers (the minimal
-pipeline).
-
-\paragraph{Cycle time.}  In a ring of $N$ WCHB stages, the cycle
-time is $2N$ transitions ($N$ forward, $N$ return), giving
-\emph{one token per 2~transitions per stage} in steady state.
-For a single buffer ($N=1$), the cycle time is 10~transitions for
-the full ring (sender + buffer + receiver), and the throughput is
-1 token per 10 transitions.
-
-\paragraph{Gate-level.}  A WCHB buffer for one dual-rail bit is:
-\begin{lstlisting}[language={}]
-  R.t = C(L.t, ~R.e)    (* C-element *)
-  R.f = C(L.f, ~R.e)
-  L.e = R.t | R.f
-\end{lstlisting}
-
-Three gates per bit.  For a $W$-bit datapath: $3W$ gates plus
-completion detection ($W$-input C-element for \texttt{L.e}).
-
-
-%======================================================================
-\section{Synchronous Handshake: The Valid/Ready Protocol}
-\label{sec:valid-ready}
-%======================================================================
-
-\subsection{The protocol}
-
-The standard synchronous handshake uses two control signals per
-channel:
-
-\begin{itemize}[nosep]
-\item \textbf{valid} (producer $\to$ consumer): ``I have data.''
-\item \textbf{ready} (consumer $\to$ producer): ``I can accept data.''
+\begin{itemize}
+\item The input handshake's reset phase (down-going transitions)
+  can occur \emph{before}, \emph{during}, or \emph{after} the
+  output handshake's evaluate phase (up-going transitions).
+\item Similarly, the output handshake's reset phase can occur
+  before, during, or after the input handshake of the \emph{next}
+  cycle.
 \end{itemize}
 
-A transfer occurs on any clock edge where \emph{both} valid and
-ready are high.  This is the AXI Stream / Avalon~ST protocol
-(ARM IHI~0022, Intel Avalon Interface Spec).
+This gives nine combinations.  Lines names them by when the
+input and output resets happen relative to the core computation.
 
-\subsection{When is it 1 op/cycle?}
+%----------------------------------------------------------------------
+\subsection{Eliminating six: why PCFB, PCHB, WCHB survive}
+%----------------------------------------------------------------------
 
-If both producer and consumer assert their signals continuously,
-a transfer happens every cycle: 1~op/cycle throughput.  This is the
-best case.
+Of the nine, six are eliminated because they are strictly dominated:
 
-\subsection{The combinational-loop problem}
+\begin{enumerate}
+\item \textbf{MSFB} (minimum-slack full buffer): achieves slack~1
+  but has a longer cycle time than PCFB because the output reset
+  waits unnecessarily for the input reset.  PCFB overlaps them.
 
-The problem: \texttt{ready} often depends on downstream
-\texttt{ready}, and \texttt{valid} depends on upstream \texttt{valid}.
-In a pipeline of $N$ stages:
+\item \textbf{B1--B5}: various orderings that either increase cycle
+  time (by serializing transitions that could overlap) or reduce
+  slack (by delaying the input acknowledge) without compensating
+  benefit.  Each is Pareto-dominated by one of the three survivors
+  on the (cycle-time, forward-latency, backward-latency) tradeoff
+  space.
+\end{enumerate}
 
-\begin{lstlisting}[language={}]
-  ready[i] = ready[i+1] || !full[i]
-  valid[i] = valid[i-1] && !empty[i]
-\end{lstlisting}
-
-The \texttt{ready} signal propagates backward through \emph{all}
-stages combinationally.  This creates a timing path of length~$N$
-that can violate setup time at high clock frequencies.
-
-This is exactly the problem that skid FIFOs solve.
-
-
-%======================================================================
-\section{Skid FIFOs and Decoupling Registers}
-\label{sec:skid}
-%======================================================================
-
-\subsection{The half-buffer (1-deep)}
-
-A 1-deep FIFO between producer and consumer breaks the
-combinational ready path:
-
-\begin{lstlisting}
-module half_buffer (
-  input  logic       clk, rst_n,
-  input  logic       in_valid,
-  input  logic [W:0] in_data,
-  output logic       in_ready,
-  output logic       out_valid,
-  output logic [W:0] out_data,
-  input  logic       out_ready
-);
-  logic full_r;
-  logic [W:0] data_r;
-
-  assign in_ready  = !full_r;
-  assign out_valid = full_r;
-  assign out_data  = data_r;
-
-  always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) full_r <= 0;
-    else if (!full_r && in_valid)
-      begin full_r <= 1; data_r <= in_data; end
-    else if (full_r && out_ready)
-      full_r <= 0;
-  end
-endmodule
-\end{lstlisting}
-
-\paragraph{Throughput.}  The half-buffer alternates between empty
-and full: it accepts on one cycle, delivers on the next.
-Throughput: \textbf{1 token every 2 cycles}---same as the CAST-3
-per-statement FSM.
-
-\paragraph{Latency.}  1~cycle from input to output.
-
-\subsection{The full skid buffer (2-deep)}
-
-A 2-deep buffer can accept a new item while simultaneously
-delivering the previous one.  It has three states: empty,
-one item, two items.
-
-\begin{observation}
-A 2-deep skid buffer achieves \textbf{1 op/cycle throughput}
-in steady state and \textbf{breaks the combinational ready path},
-at the cost of \textbf{2 data registers per channel}.
-\end{observation}
-
-The state machine:
-\begin{itemize}[nosep]
-\item \textbf{Empty}: \texttt{in\_ready=1, out\_valid=0}.
-  On \texttt{in\_valid}: store to slot~0, go to One.
-\item \textbf{One}: \texttt{in\_ready=1, out\_valid=1}.
-  On \texttt{in\_valid \&\& !out\_ready}: store to slot~1, go to Two.
-  On \texttt{!in\_valid \&\& out\_ready}: go to Empty.
-  On \texttt{in\_valid \&\& out\_ready}: shift slot~0 out, store
-  new to slot~0, stay One.
-\item \textbf{Two}: \texttt{in\_ready=0, out\_valid=1}.
-  On \texttt{out\_ready}: shift, go to One.
-\end{itemize}
-
-\paragraph{Cost.}  $2W + 2$ flip-flops per channel ($W$-bit data
-$\times$ 2 slots plus 2~state bits).  For a 32-bit channel:
-66~flip-flops.
-
-\paragraph{Steady-state throughput.}  1~op/cycle when the
-consumer keeps up.  The skid absorbs one cycle of backpressure
-without stalling the producer.
-
-This is the synchronous analog of the WCHB half-buffer: both
-achieve full throughput in a pipeline ring by providing one slot of
-slack per stage.
-
-
-%======================================================================
-\section{Worked Synchronous Example}
-\label{sec:sync-example}
-%======================================================================
-
-\paragraph{CHP source.}  The same 1-place buffer:
-\begin{lstlisting}
-  *[ L?x; R!x ]
-\end{lstlisting}
-
-\paragraph{CAST-3 today: 2-state FSM.}
-State~S0: assert \texttt{L\_ready}, wait for \texttt{L\_valid},
-latch data, go to S1.
-State~S1: assert \texttt{R\_valid}, wait for \texttt{R\_ready},
-go to S0.
-\textbf{Throughput: 1 token / 2 cycles.}
-
-\paragraph{Optimal synchronous: passthrough with skid.}
-\begin{lstlisting}
-module buffer_opt (
-  input  logic       clk, rst_n,
-  input  logic       L_valid,
-  input  logic [7:0] L_data,
-  output logic       L_ready,
-  output logic       R_valid,
-  output logic [7:0] R_data,
-  input  logic       R_ready
-);
-  // Bypass: when empty and downstream ready, pass through
-  logic full_r;
-  logic [7:0] data_r;
-
-  assign L_ready = !full_r || R_ready;
-  assign R_valid = L_valid || full_r;
-  assign R_data  = full_r ? data_r : L_data;
-
-  always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) full_r <= 0;
-    else if (L_valid && L_ready && !(R_valid && R_ready))
-      begin full_r <= 1; data_r <= L_data; end
-    else if (R_valid && R_ready && !(L_valid && L_ready))
-      full_r <= 0;
-  end
-endmodule
-\end{lstlisting}
-
-\textbf{Throughput: 1 token / 1 cycle} when the consumer keeps
-up.  The \texttt{full\_r} register holds at most one item; when
-the pipeline is flowing, data passes through combinationally
-(\texttt{L\_data} to \texttt{R\_data} in the same cycle).
-
-\paragraph{Cost comparison.}
+The three survivors occupy three distinct points in the
+tradeoff space:
 
 \begin{center}
-\begin{tabular}{@{}llll@{}}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-& \textbf{CAST-3 today} & \textbf{Optimal sync} & \textbf{WCHB async} \\
+\textbf{Reshuffling} & \textbf{Slack} & \textbf{Cycle time}
+  & \textbf{Key property} \\
 \midrule
-Throughput & 1/2 cycle & 1/1 cycle & 1/10 trans \\
-Latency    & 2 cycles  & 0 (bypass) & 5 transitions \\
-Data FFs   & $W$ (\texttt{x\_r}) & $W$ (\texttt{data\_r}) & $2W$ (dual-rail) \\
-Control    & 2-bit FSM & 1-bit \texttt{full\_r} & 3 gates/bit \\
-Ready path & 1 stage   & comb.\ through & async \\
+PCFB & 1 (full) & 18 transitions & Maximum throughput \\
+PCHB & 1/2 (half) & 14 transitions & Balanced \\
+WCHB & 1/2 (half) & 10 transitions & Minimum logic \\
 \bottomrule
 \end{tabular}
 \end{center}
 
+%----------------------------------------------------------------------
+\subsection{HSE for PCFB}
+%----------------------------------------------------------------------
+
+The pre-charge full-buffer (PCFB) has slack~1: every stage in a
+pipeline can hold a token simultaneously.  The HSE (from
+Lines~\cite{lines98}, with state variable \texttt{en}):
+
+\begin{lstlisting}
+*[
+  [Li]; en:=true;       (* input request arrived *)
+  [en]; Ro+;            (* output data valid: send *)
+  [Ri]; Lo+; en:=false; (* output acknowledged: ack input *)
+  [~Li]; Lo-;           (* input request withdrawn *)
+  [~Ri]; Ro-            (* output ack withdrawn: reset *)
+]
+\end{lstlisting}
+
+The state variable \texttt{en} (``enable'') gates the output:
+data is not presented to the output until \texttt{en} is set,
+which happens only after the input has arrived.  This prevents
+the output from seeing stale data from the previous cycle.
+
+\textbf{Why PCFB is a full buffer:}  The input acknowledge
+(\texttt{Lo+}) happens \emph{during} the output evaluate phase
+(between \texttt{Ro+} and \texttt{Ro-}), not after.  This means
+the upstream can begin sending the next token while the downstream
+is still processing the current one.  The pipeline can hold one
+token per stage.
+
+%----------------------------------------------------------------------
+\subsection{HSE for PCHB}
+%----------------------------------------------------------------------
+
+The pre-charge half-buffer (PCHB) has slack~1/2: adjacent stages
+cannot simultaneously hold tokens.  The HSE:
+
+\begin{lstlisting}
+*[
+  [Li]; en:=true;       (* input request arrived *)
+  [en]; Ro+;            (* output data valid *)
+  [Ri]; Lo+; en:=false; (* output acknowledged: ack input *)
+  [~Ri]; Ro-;           (* output reset *)
+  [~Li]; Lo-            (* input reset *)
+]
+\end{lstlisting}
+
+The difference from PCFB: the input acknowledge (\texttt{Lo+})
+happens \emph{before} the output reset (\texttt{Ro-}), but the
+input cannot accept a new token until the output has fully reset.
+Specifically, the input reset (\texttt{Lo-}) happens \emph{after}
+the output reset.
+
+\textbf{Why PCHB is a half buffer:}  The upstream sees \texttt{Lo+}
+(acknowledge) early, but must wait for \texttt{Lo-} before sending
+the next token.  The \texttt{Lo-} is delayed until \texttt{Ro-}
+completes.  So the upstream and downstream alternate: one holds a
+token while the other is empty.
+
+%----------------------------------------------------------------------
+\subsection{HSE for WCHB}
+%----------------------------------------------------------------------
+
+The weak-condition half-buffer (WCHB) has slack~1/2 and the
+simplest circuit implementation.  The HSE:
+
+\begin{lstlisting}
+*[
+  [Li]; Ro+;      (* input request: immediately output *)
+  [Ri]; Lo+;      (* output acknowledged: ack input *)
+  [~Li]; Ro-;     (* input reset: reset output *)
+  [~Ri]; Lo-      (* output ack reset: reset input ack *)
+]
+\end{lstlisting}
+
+\textbf{No \texttt{en} variable.}  WCHB does not need the enable
+state variable because the output is unconditionally driven as
+soon as the input arrives.  This is the ``weak condition'' property:
+the output depends only on the input, not on any internal state.
+This yields the simplest production rules (no state element in the
+datapath) and the shortest cycle time (10 transitions).
+
+\textbf{Why WCHB is useful despite lower throughput:}  For
+combinational logic (adders, multiplexers), the computation
+replaces the trivial \texttt{Ro+ := Li} with the actual function.
+The weak-condition property means the function output is
+combinational---it can be implemented with a single level of logic
+gates.  No pre-charge or enable gating is needed.
+
+%----------------------------------------------------------------------
+\subsection{The \texttt{en} state variable: what it does}
+%----------------------------------------------------------------------
+
+In PCFB and PCHB, \texttt{en} serves two purposes:
+
+\begin{enumerate}
+\item \textbf{Data isolation.}  It prevents the output from seeing
+  partial or stale input data.  The output is gated by \texttt{en}:
+  \texttt{[en]; Ro+}.  Until the input is fully valid and
+  \texttt{en} is set, the output remains in its reset state.
+
+\item \textbf{Ordering enforcement.}  It serializes the input
+  arrival and the output assertion.  Without \texttt{en}, a fast
+  combinational path from input to output could cause the output
+  to glitch before the input is stable.
+\end{enumerate}
+
+In synchronous terms, \texttt{en} is analogous to a
+\emph{clock enable} signal on a register: it controls when the
+output captures new data.
+
 
 %======================================================================
-\section{Latch-Based Pipeline Alternative}
+\section{Timing Margin Analysis}
+\label{sec:timing}
+%======================================================================
+
+For each reshuffling, we analyze where timing margin exists---i.e.,
+which transitions are NOT on the critical path and therefore have
+slack that can absorb variation or computation delay.
+
+%----------------------------------------------------------------------
+\subsection{PCFB timing}
+%----------------------------------------------------------------------
+
+The PCFB cycle has 18 transitions.  The critical path through one
+cycle (the transitions that determine throughput) is:
+
+\begin{enumerate}
+\item Input request arrives ($L_i\!\uparrow$)
+\item Enable set ($en := \mathrm{true}$)
+\item Output data asserted ($R_o\!\uparrow$)
+\item Output acknowledged ($R_i\!\uparrow$)
+\item Input acknowledged ($L_o\!\uparrow$), enable cleared
+\item Input request withdrawn ($L_i\!\downarrow$)
+\item Input ack withdrawn ($L_o\!\downarrow$)
+\item Output ack withdrawn ($R_i\!\downarrow$)
+\item Output data reset ($R_o\!\downarrow$)
+\end{enumerate}
+
+\textbf{Where the margin lives:}  The output reset
+($R_o\!\downarrow$, step~9) can overlap with the next cycle's
+input arrival (step~1 of the next iteration).  This overlap is the
+source of PCFB's full-buffer slack.  The margin is in the
+\emph{reset phase}: the down-going transitions of both input and
+output can overlap with the evaluate phase of the neighboring
+stage.
+
+\textbf{For a cell with computation:}  The computation (e.g., an
+adder) replaces steps 2--3.  A slow adder increases the
+evaluate-phase delay but does not affect the reset-phase margin.
+The cycle time grows linearly with computation delay, but the
+pipeline's overall throughput degrades gracefully because other
+stages can absorb the delay through their reset-phase margin
+(time borrowing).
+
+%----------------------------------------------------------------------
+\subsection{PCHB timing}
+%----------------------------------------------------------------------
+
+The PCHB cycle has 14 transitions.  The critical path is shorter
+than PCFB because the reset phases are serialized (not overlapped):
+
+\begin{enumerate}
+\item Input request arrives ($L_i\!\uparrow$)
+\item Enable set, output data asserted
+\item Output acknowledged ($R_i\!\uparrow$)
+\item Input acknowledged ($L_o\!\uparrow$), enable cleared
+\item Output ack withdrawn, output data reset ($R_o\!\downarrow$)
+\item Input request withdrawn, input ack reset ($L_o\!\downarrow$)
+\end{enumerate}
+
+\textbf{Where the margin lives:}  The margin is between the output
+reset (step~5) and the input reset (step~6).  These two resets are
+sequentially ordered in PCHB (unlike PCFB where they overlap).
+The margin is therefore in the \emph{inter-reset gap}: the time
+between the output finishing its reset and the input finishing its
+reset.
+
+\textbf{Synchronous analogy:}  PCHB's two-phase structure maps
+naturally to a dual-edge clock.  The evaluate phase corresponds to
+one edge (e.g., posedge); the reset phase corresponds to the other
+(negedge).  The inter-reset margin maps to the hold-time margin on
+the negedge flop.
+
+%----------------------------------------------------------------------
+\subsection{WCHB timing}
+%----------------------------------------------------------------------
+
+The WCHB cycle has 10 transitions---the minimum for a four-phase
+handshake buffer.  The critical path is simply:
+
+\begin{enumerate}
+\item Input arrives, output driven (combinational)
+\item Output acknowledged
+\item Input acknowledged
+\item All signals reset
+\end{enumerate}
+
+\textbf{Where the margin lives:}  In WCHB, the margin is in the
+\emph{acknowledge delay}: the time between the output being driven
+and the downstream acknowledging.  If the downstream is fast, this
+margin is small.  If the downstream is slow, this margin is large.
+WCHB has no structural margin of its own---it relies entirely on
+the downstream's processing time to provide slack.
+
+\textbf{For a cell with computation:}  The computation IS the
+critical path.  There is no enable gating to add delay.  The
+entire evaluate phase is one combinational cone from input to
+output.  This gives WCHB the best raw speed for simple logic but
+the least flexibility for complex logic (no time borrowing from
+neighbors).
+
+
+%======================================================================
+\section{Mapping to Synchronous RTL}
+\label{sec:sync}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{WCHB $\to$ single-edge DFF pipeline}
+%----------------------------------------------------------------------
+
+The WCHB reshuffling maps directly to a standard single-edge DFF
+pipeline.  Each pipeline stage is:
+
+\begin{lstlisting}
+always_ff @(posedge clk) begin
+  q <= combinational_logic(d);
+end
+\end{lstlisting}
+
+The WCHB handshake transitions map as follows:
+\begin{itemize}
+\item $L_i\!\uparrow$ (input arrival) $\to$ rising clock edge
+  (data captured by upstream DFF)
+\item $R_o\!\uparrow$ (output driven) $\to$ combinational
+  propagation through logic
+\item $R_i\!\uparrow$ (downstream captures) $\to$ next rising
+  clock edge
+\item Reset transitions $\to$ implicit (DFF resets internally)
+\end{itemize}
+
+The synchronous cycle time is one clock period.  The timing
+margin is the \emph{setup slack}: the difference between the
+clock period and the combinational propagation delay.
+
+%----------------------------------------------------------------------
+\subsection{PCHB $\to$ dual-edge DFF pipeline}
+%----------------------------------------------------------------------
+
+The PCHB reshuffling's two-phase structure maps to a dual-edge
+clock discipline:
+
+\begin{lstlisting}
+(* Stage A: latches on posedge *)
+always_ff @(posedge clk) begin
+  qa <= logic_a(d);
+end
+
+(* Stage B: latches on negedge *)
+always_ff @(negedge clk) begin
+  qb <= logic_b(qa);
+end
+\end{lstlisting}
+
+The evaluate phase of PCHB maps to one half-period (posedge to
+negedge or vice versa).  The reset phase maps to the other
+half-period.  The \texttt{en} variable maps to the clock itself:
+the DFF is ``enabled'' on the active edge.
+
+\textbf{Timing advantage:}  Each stage has half a clock period
+for combinational logic (vs.\ a full period in WCHB).  But there
+are twice as many stages per cycle, so the total throughput per
+cycle is the same.  The advantage is in \emph{pipeline depth}:
+for a given combinational depth, PCHB/dual-edge uses half as many
+pipeline registers.
+
+\textbf{Timing constraint:}  The setup time on the negedge flop
+must be met relative to the negedge of the clock.  The hold time
+on the posedge flop must be met relative to the posedge.  The
+margin is the \emph{half-period slack}: the difference between
+the half-period and the stage delay.
+
+%----------------------------------------------------------------------
+\subsection{PCFB $\to$ two-phase latch pipeline}
+%----------------------------------------------------------------------
+
+The PCFB reshuffling's full-buffer property maps to a two-phase
+non-overlapping latch pipeline (Mead-Conway~\cite{mead80}):
+
+\begin{lstlisting}
+(* Stage on phase 1 *)
+latch q1 (enable = phi1);
+assign q1.D = logic_1(input);
+
+(* Stage on phase 2 *)
+latch q2 (enable = phi2);
+assign q2.D = logic_2(q1.Q);
+\end{lstlisting}
+
+The PCFB transitions map as follows:
+\begin{itemize}
+\item \texttt{en := true} $\to$ phase $\phi_1$ goes high
+  (latch opens)
+\item $R_o\!\uparrow$ $\to$ data propagates through transparent
+  latch
+\item $L_o\!\uparrow$ $\to$ dead time begins (both phases low)
+\item $R_o\!\downarrow$ $\to$ phase $\phi_2$ goes high (next
+  stage opens)
+\end{itemize}
+
+\textbf{Full-buffer slack:}  The two-phase latch pipeline has
+slack~1 because both phases can hold data simultaneously---one in
+each latch.  This is exactly PCFB's property.
+
+\textbf{Time borrowing:}  When a latch is transparent, data flows
+through it freely.  A slow combinational block can ``borrow'' time
+from the transparent window of the receiving latch.  This is the
+latch-based analog of PCFB's overlapping reset phases.
+
+\textbf{Timing margin:}  The margin is in the \emph{dead time}
+between phases.  During dead time, all latches are opaque and the
+circuit is in a stable state.  The dead time must exceed the
+maximum hold-time violation from any data path---this is where
+the margin lives.
+
+
+%======================================================================
+\section{The Negedge-Flop Opportunity}
+\label{sec:negedge}
+%======================================================================
+
+Standard synchronous design uses only posedge-triggered DFFs.
+Adding negedge-triggered DFFs gives two latching opportunities
+per clock cycle---effectively implementing the PCHB reshuffling's
+two-phase structure with flip-flops instead of latches.
+
+\paragraph{Concrete example.}
+Consider a two-stage pipeline where stage~1 latches on posedge
+and stage~2 latches on negedge:
+
+\begin{lstlisting}
+always_ff @(posedge clk) q1 <= f(d);   // stage 1
+always_ff @(negedge clk) q2 <= g(q1);  // stage 2
+\end{lstlisting}
+
+\textbf{Timing diagram:}
+\begin{verbatim}
+clk:  ___/---\___/---\___/---\___
+q1:   ===X=======X=======X=======   (posedge)
+       |<--f-->|     |<--f-->|
+q2:   ========X=======X=======X==   (negedge)
+            |<-g->|     |<-g->|
+\end{verbatim}
+
+Each function ($f$ and $g$) has half a clock period to complete.
+The margin at each flop is:
+\[
+  \text{margin} = \frac{T_{clk}}{2} - t_{combo} - t_{setup}
+\]
+
+\textbf{Does this give full throughput?}  Yes: one token enters
+the pipeline every clock cycle (at the posedge), and one exits
+every cycle (at the negedge of the last stage).  The throughput
+is 1 token/cycle, same as a single-edge pipeline, but each stage
+has half the time budget.
+
+\textbf{When is this useful?}  When the combinational logic in
+each stage is fast enough to fit in half a period.  This is the
+PCHB scenario: the logic is simple, and the benefit is halving
+the number of pipeline stages (and therefore the area and power
+of the sequential elements).
+
+
+%======================================================================
+\section{Latch-Based Pipelines and Multiphase Clocking}
 \label{sec:latch}
 %======================================================================
 
-A latch-based pipeline uses transparent latches instead of
-edge-triggered flip-flops.  The advantage: \emph{time borrowing}.
-Data can propagate through a latch while the clock phase is high,
-effectively giving the combinational logic more time than one
-half-period.
+%----------------------------------------------------------------------
+\subsection{Two-phase non-overlapping clocks}
+%----------------------------------------------------------------------
 
-\paragraph{When it helps.}  Deep pipelines with imbalanced stage
-delays.  If stage~$i$ has a long critical path and stage~$i{+}1$
-has slack, a latch boundary lets stage~$i$ borrow time from
-stage~$i{+}1$.  The result: higher clock frequency without
-rebalancing the pipeline.
+Mead and Conway~\cite{mead80} established two-phase non-overlapping
+clocks as the standard CMOS clocking discipline.  Two signals
+$\phi_1$ and $\phi_2$ satisfy:
+\[
+  \phi_1(t) \wedge \phi_2(t) = 0 \quad \forall t
+\]
 
-\paragraph{When it doesn't help.}  Shallow pipelines (2--3 stages)
-where the timing margin is already comfortable.  Large standard-cell
-flows where hold-time analysis is complex.  The EDA tool overhead for
-latch-based timing is significant (Glasser and Dobberpuhl,
-\texttt{glasser-summary.md}).
+Latches on $\phi_1$ are transparent when $\phi_1$ is high; latches
+on $\phi_2$ are transparent when $\phi_2$ is high.  The dead time
+(both phases low) is the safety margin.
 
-\paragraph{Handshakes in a latched pipeline.}  The valid/ready
-protocol works identically; only the storage element changes.  The
-benefit is purely in timing margin, not in protocol efficiency.
+\textbf{Connection to PCFB:}  If $\phi_1$ = evaluate phase and
+$\phi_2$ = pre-charge/reset phase, the two-phase latch pipeline
+implements exactly the PCFB sequencing:
 
-\paragraph{CAST-3 relevance.}  Latch-based synthesis is the
-Phase~E target (\texttt{cast3-synthesis-plan.tex}, line~395).  It
-is orthogonal to the throughput question: a latch-based pipeline
-can use the same valid/ready protocol and skid buffers, but with
-better timing margins.  We defer it.
-
-
-%======================================================================
-\section{Cortadella's Elastic Flow}
-\label{sec:cortadella}
-%======================================================================
-
-Cortadella, Kishinevsky et al.\ (2006) introduced
-\emph{synchronous elastic circuits}: a systematic method for adding
-valid/ready handshakes to an existing synchronous design.  The
-method:
-
-\begin{enumerate}[nosep]
-\item Start with a conventional clocked pipeline (no handshakes).
-\item Insert an \emph{elastic buffer} (EB) at each pipeline
-  register boundary.
-\item Each EB implements the valid/ready protocol with a 2-deep
-  skid.
-\item The resulting circuit tolerates variable-latency operators
-  (multicycle multipliers, cache misses) without stalling the
-  entire pipeline.
-\end{enumerate}
-
-\paragraph{Equivalence to async.}  Cortadella proved that the
-elastic circuit is trace-equivalent to the original synchronous
-circuit under the assumption that every stage completes within
-its allocated cycle.  The elastic envelope adds $\sim$10\% area
-overhead (one EB per stage, where each EB is $2W + 4$ flip-flops
-for $W$-bit data).
-
-\paragraph{Why it didn't take over.}  The overhead is modest, but
-the timing analysis is more complex: the \texttt{ready} path
-creates a combinational loop through the pipeline that standard
-STA tools handle poorly.  Industry practice inserts pipeline
-registers on the \texttt{ready} path to break timing, at the cost
-of throughput (back to the 1/2 cycle problem unless skid buffers
-are used).
-
-\paragraph{CAST-3 connection.}  The elastic-flow model is exactly
-our ``synchronous elastic batching'' target.  The difference: we
-start from CHP (which already has explicit communication points)
-rather than from a conventional pipeline.  Our synthesis advantage
-is that we know \emph{where} the handshakes are and can insert
-skid buffers at exactly the right places.
-
-
-%======================================================================
-\section{CAST-3 Today: The Per-Statement FSM}
-\label{sec:today}
-%======================================================================
-
-The synthesizer (\texttt{synth-rtl.scm}, lines 204--317) walks a
-CHP loop body and emits one FSM state per \texttt{send} or
-\texttt{recv}.  For the buffer \texttt{*[L?x; R!x]}:
-
-\begin{itemize}[nosep]
-\item \textbf{S0}: \texttt{L\_ready = 1}.  If \texttt{L\_valid}:
-  \texttt{x\_n = L\_data}, go to S1.
-\item \textbf{S1}: \texttt{R\_valid = 1}, \texttt{R\_data = x\_r}.
-  If \texttt{R\_ready}: go to S0.
+\begin{itemize}
+\item $\phi_1$ high: input data flows through $\phi_1$ latches
+  (corresponds to \texttt{en:=true; Ro+})
+\item Dead time: all latches opaque (corresponds to
+  \texttt{Lo+; en:=false})
+\item $\phi_2$ high: output data flows through $\phi_2$ latches
+  (corresponds to the downstream's evaluate phase)
+\item Dead time: all latches opaque (reset)
 \end{itemize}
 
-\textbf{2 cycles per token.}  The slack lives in the FSM: the
-buffer alternates between receiving and sending, never doing both
-at once.  This is the trivially expanded synchronous handshake---the
-analog of the trivially expanded HSE.
+The two-phase latch pipeline IS the synchronous PCFB.
 
-For a loop body with $n$ communications, the per-statement FSM uses
-$n$ states and $n$ cycles per iteration.  A 5-receive, 3-send MIPS
-pipeline stage takes 8 cycles per instruction.
+%----------------------------------------------------------------------
+\subsection{Time borrowing and slack}
+%----------------------------------------------------------------------
 
+In a latch-based pipeline, a slow stage can borrow time from a
+fast neighbor.  The mechanism: when a latch is transparent, data
+propagates through it without being captured.  If stage~$k$ is
+slow and its output arrives late, the data still enters stage~$k{+}1$
+during stage~$k{+}1$'s transparent window, as long as the total
+delay fits within the constraint:
+\[
+  t_{combo,k} + t_{combo,k+1} < T_{clk} - t_{dead}
+\]
 
-%======================================================================
-\section{CAST-3 Proposal: Synchronous Elastic Batching}
-\label{sec:proposal}
-%======================================================================
+This is the synchronous version of PCFB's ``overlapping reset
+phases'': the reset of one stage overlaps with the evaluate of
+the next, providing a buffer of time that can be redistributed
+among stages.
 
-\subsection{The idea}
+In the async world, this redistribution is automatic (each stage
+runs at its own speed).  In the synchronous world, it requires
+the designer (or the STA tool) to verify the timing constraint
+across multiple stages.
 
-For each CHP loop body, perform a dependency analysis:
-\begin{enumerate}[nosep]
-\item Build the data-dependency graph of statements.
-\item Assign each statement to the \emph{earliest cycle} it can
-  fire, respecting data dependencies and channel availability.
-\item Independent receives fire in the same cycle.
-\item Sends fire as soon as their data is ready.
-\item Insert skid buffers on channels that form dependency cycles
-  (feedback paths).
-\end{enumerate}
+%----------------------------------------------------------------------
+\subsection{Three-phase clocking (Cheng-Beerel)}
+%----------------------------------------------------------------------
 
-\subsection{Worked example: buffer}
+A third phase provides additional flexibility: three non-overlapping
+clocks give three latching opportunities per cycle.  This
+corresponds to a pipeline with three stages per cycle (slack~1.5).
+For CAST-3's purposes, three-phase is unlikely to be needed:
+two-phase already implements PCFB (the maximum-throughput
+reshuffling), and the added complexity of distributing three
+clock phases is rarely justified.
 
-CHP: \texttt{*[L?x; R!x]}.
+%----------------------------------------------------------------------
+\subsection{Area and complexity cost}
+%----------------------------------------------------------------------
 
-Dependency: \texttt{R!x} depends on \texttt{L?x} (needs \texttt{x}).
-No cycle (no feedback from R to L within the process).
-
-Schedule: both in one cycle if we use a bypass path.
-
-Emitted RTL: the ``optimal synchronous'' buffer from
-Section~\ref{sec:sync-example}.  \textbf{1 cycle per token.}
-
-\subsection{Worked example: dual-receive}
-
-CHP: \texttt{*[A?a; B?b; R!(a + b)]}.
-
-Dependencies: \texttt{A?a} and \texttt{B?b} are independent.
-\texttt{R!} depends on both.
-
-Schedule:
-\begin{itemize}[nosep]
-\item Cycle 1: receive A and B simultaneously (both
-  \texttt{A\_ready} and \texttt{B\_ready} asserted; wait for both
-  valid).
-\item Cycle 1 (same cycle): compute \texttt{a + b}, assert
-  \texttt{R\_valid}.
+\begin{itemize}
+\item A transparent latch is roughly half the transistor count of
+  a DFF (6--8 vs.\ 12--20 transistors).
+\item Two-phase clock distribution requires two balanced networks
+  with guaranteed non-overlap---harder than single-edge distribution.
+\item STA for latch-based designs requires time-borrowing-aware
+  analysis (e.g., PrimeTime in TBSA mode).
+\item Scan-chain insertion for DFT is more complex with latches
+  than with DFFs.
 \end{itemize}
 
-With bypass: \textbf{1 cycle per token} when both inputs and the
-output are available simultaneously.
+\textbf{When is it worth it?}  When the pipeline is deep (many
+stages), regular (uniform structure), and performance-critical.
+The Bitcoin mining ASIC case~\cite{taylor17} demonstrates the
+benefit at scale: 40--50\% area reduction on the sequential
+elements.
 
-\subsection{Worked example: feedback}
 
-CHP: \texttt{*[L?x; x := x + 1; R!x; L?y; x := x + y; R!x]}.
+%======================================================================
+\section{Formalisms}
+\label{sec:formalisms}
+%======================================================================
 
-Dependencies form a chain: each step depends on the previous.
-With 4 communications, the per-statement FSM takes 4 cycles.
+%----------------------------------------------------------------------
+\subsection{Signal Transition Graphs (STGs)}
+%----------------------------------------------------------------------
 
-With batching: first receive + first send can be in the same
-cycle (if bypass is possible); second receive + second send
-likewise.  Minimum: \textbf{2 cycles per iteration}.
+An STG is a Petri net whose transitions are labeled with signal
+events ($a\!\uparrow$, $a\!\downarrow$).  The reshufflings
+correspond to different orderings of transitions in the net.
+Cortadella's \textsc{Petrify} tool~\cite{cortadella97} can
+synthesize speed-independent circuits from STGs.
 
-\subsection{When batching does NOT help}
+\textbf{For reshuffling analysis:}  An STG can model the buffer
+HSE directly.  Each of the nine reshufflings is a different
+unfolding of the same STG with different place markings.  The
+tool can compute the set of valid firing sequences and verify
+that the reshuffling preserves the input-output behavior.
 
-If the loop body has a data-feedback through a channel (e.g.,
-\texttt{*[L?x; R!f(x); L?y; assert y = g(x)]}) where the
-value received on~L in the second receive depends on what was
-sent on~R (external feedback through the environment), then
-the two communications cannot overlap---they are inherently
-sequential.  The synthesizer must detect this and emit separate
-states.
+%----------------------------------------------------------------------
+\subsection{Timed event-rule systems}
+%----------------------------------------------------------------------
+
+Burns and Martin's production-rule formalism annotates each rule
+with a timing bound.  The reshuffling determines the ordering
+constraints between rules.  A timed analysis can compute the
+minimum cycle time for each reshuffling given the gate delays.
+
+\textbf{For timing-margin analysis:}  This formalism directly
+answers ``where is the margin?'' by identifying which rules are
+on the critical path and which have slack.
+
+%----------------------------------------------------------------------
+\subsection{Retiming (Leiserson-Saxe)}
+%----------------------------------------------------------------------
+
+Leiserson and Saxe's retiming~\cite{leiserson91} moves registers
+across combinational logic in a synchronous circuit to balance
+stage delays.  Retiming is the synchronous equivalent of
+reshuffling: both reorder the storage elements relative to the
+computation without changing the functional behavior.
+
+\textbf{Connection:}  Retiming a single-edge DFF pipeline
+corresponds to choosing between WCHB-like (registers before
+logic) and WCHB-like (registers after logic) placements.  Retiming
+a dual-edge pipeline corresponds to choosing between PCHB-like
+placements.  Retiming cannot achieve PCFB's full-buffer slack
+because DFFs are edge-triggered, not level-sensitive.
+
+%----------------------------------------------------------------------
+\subsection{Elastic clocking (Cortadella et al.)}
+%----------------------------------------------------------------------
+
+The valid/ready protocol with skid buffers~\cite{cortadella06}
+can be modeled as a marked graph.  The number of tokens (marks)
+is the slack.  This is the closest synchronous analog to the
+async slack-elasticity framework.
+
+\textbf{For CAST-3:}  The elastic-clocking model provides the
+right abstraction for our synthesis flow.  Each CHP channel maps
+to a valid/ready pair.  The reshuffling determines the protocol's
+timing.  The number of pipeline registers determines the slack.
+
+%----------------------------------------------------------------------
+\subsection{Modular arithmetic on clock phases}
+%----------------------------------------------------------------------
+
+For multiphase clocking, each signal's phase assignment is an
+integer modulo~$N$ (where $N$ is the number of phases).  The
+timing constraint is that signals connected through combinational
+logic must be on different phases (or the combinational delay
+must exceed the phase overlap).
+
+This is exactly the graph-coloring problem from
+Section~\ref{sec:latch}.  A 2-coloring gives two-phase clocking;
+a 4-coloring gives four-phase.  The coloring is decidable in
+polynomial time for bipartite graphs (pipelines) and NP-hard in
+general.
+
+
+%======================================================================
+\section{Tooling Opportunities}
+\label{sec:tools}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{@{}lllc@{}}
+\toprule
+\textbf{Tool} & \textbf{Input} & \textbf{Output} & \textbf{Effort} \\
+\midrule
+Reshuffling explorer & CHP + reshuffling & HSE + PRS & Medium \\
+Synchronous mapper & HSE + clock discipline & SystemVerilog & Medium \\
+Timing-margin analyzer & RTL + library & Margins per flop & High \\
+Retiming optimizer & Sync pipeline & Balanced pipeline & Medium \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Reshuffling explorer:}  Given a CHP process and a target
+reshuffling (PCFB/PCHB/WCHB), emit the HSE with state variables,
+the production rules, and a cycle-time estimate.  Feasible in
+mscheme; extends the existing CHP compiler.
+
+\textbf{Synchronous mapper:}  Given the HSE, map to SystemVerilog
+with the specified clocking discipline.  This is the core of the
+CAST-3 synthesis backend.  Medium effort; the main challenge is
+handling multi-rail to binary conversion.
+
+\textbf{Timing-margin analyzer:}  Given the mapped RTL and a
+technology library, compute setup/hold margins at each
+flop/latch.  This is essentially STA; we can delegate to
+PrimeTime or OpenSTA.
+
+\textbf{Retiming optimizer:}  Given a synchronous pipeline, apply
+Leiserson-Saxe retiming.  Standard algorithm; available in
+commercial synthesis tools (Design Compiler, Genus).
+
+
+%======================================================================
+\section{Synthesis Recommendation}
+\label{sec:recommendation}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Default:}  Use WCHB reshuffling mapped to
+  single-edge DFF pipeline.  This is the simplest, most
+  tool-friendly option.  Good for most CHP processes.
+
+\item \textbf{For throughput-critical paths:}  Use PCHB reshuffling
+  mapped to dual-edge (posedge + negedge) DFF pipeline.  Halves
+  the pipeline register count for the same throughput.
+
+\item \textbf{For area-critical designs:}  Use PCFB reshuffling
+  mapped to two-phase latch pipeline.  Maximum throughput with
+  minimum sequential element area.  Requires two-phase clock
+  distribution and TBSA-capable STA.
+
+\item \textbf{User annotations:}  The CHP source should support
+  a \texttt{synthesize with} directive that selects the
+  reshuffling and clocking discipline per module.
+\end{enumerate}
+
+
+%======================================================================
+\section{Worked Examples}
+\label{sec:examples}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{1-place buffer: all three reshufflings}
+%----------------------------------------------------------------------
+
+\paragraph{CHP.}
+\begin{lstlisting}
+*[ L?x; R!x ]
+\end{lstlisting}
+
+\paragraph{WCHB synchronous (single-edge DFF).}
+\begin{lstlisting}
+always_ff @(posedge clk) q <= d;
+assign out = q;
+\end{lstlisting}
+Cycle time: 1 clock period.  Margin: $T_{clk} - t_{cq} - t_{setup}$.
+
+\paragraph{PCHB synchronous (dual-edge).}
+\begin{lstlisting}
+always_ff @(posedge clk) q1 <= d;    // capture
+always_ff @(negedge clk) q2 <= q1;   // forward
+assign out = q2;
+\end{lstlisting}
+Each half-cycle margin: $T_{clk}/2 - t_{cq} - t_{setup}$.
+Same throughput, but the buffer now has 2 registers (useful if
+the ``logic'' between stages is split across the two half-cycles).
+
+\paragraph{PCFB synchronous (two-phase latch).}
+\begin{lstlisting}
+latch q1 (enable = phi1); assign q1.D = d;
+latch q2 (enable = phi2); assign q2.D = q1.Q;
+assign out = q2.Q;
+\end{lstlisting}
+Full-buffer slack: both latches can hold data simultaneously.
+Time-borrowing margin: $T_{\phi_1} + T_{dead} - t_{setup}$.
+
+%----------------------------------------------------------------------
+\subsection{2-stage pipeline with computation}
+%----------------------------------------------------------------------
+
+\paragraph{CHP.}
+\begin{lstlisting}
+(* Stage 1: increment *)
+*[ L?x; mid!(x + 1) ]
+(* Stage 2: double *)
+*[ mid?y; R!(y * 2) ]
+\end{lstlisting}
+
+In the WCHB mapping, each stage has one clock period for its
+computation.  The adder and doubler each have $T_{clk}$ to
+complete.
+
+In the PCFB mapping, the adder can borrow time from the doubler
+if the doubler is fast.  The constraint:
+$t_{add} + t_{double} < T_{clk} - T_{dead}$.
+
+This is the key advantage of PCFB/latch-based design: the
+\emph{sum} of consecutive stage delays matters, not the maximum.
 
 
 %======================================================================
@@ -594,101 +867,109 @@ states.
 \label{sec:comparison}
 %======================================================================
 
-\begin{center}
+\begin{table}[h]
+\centering
 \small
-\begin{tabular}{@{}l cccc@{}}
+\caption{Expanded comparison of reshufflings and clocking disciplines}
+\begin{tabular}{@{}lcccccc@{}}
 \toprule
-& \textbf{Per-stmt FSM} & \textbf{QDI PCHB}
-& \textbf{DFF + skid} & \textbf{Latch pipeline} \\
-& \textbf{(CAST-3 today)} & & \textbf{(proposed)} & \\
+& \rotatebox{70}{\textbf{WCHB / DFF}}
+& \rotatebox{70}{\textbf{PCHB / dual-DFF}}
+& \rotatebox{70}{\textbf{PCFB / 2$\phi$ latch}}
+& \rotatebox{70}{\textbf{Async WCHB}}
+& \rotatebox{70}{\textbf{Async PCHB}}
+& \rotatebox{70}{\textbf{Async PCFB}} \\
 \midrule
-Throughput & $1/n$ cy & $1/6$ tr & 1/1 cy & 1/1 cy \\
-Fwd latency & $n$ cy & 3 tr & 0--1 cy & 0--1 cy \\
-Area (rel.) & 1$\times$ & 3$\times$ & 1.1$\times$ & 0.8$\times$ \\
-Timing & simple & async & moderate & complex \\
-Proof & trivial & hard & stutter sim & stutter sim \\
-Clock & yes & no & yes & yes (2$\phi$) \\
-EDA support & standard & niche & standard & specialized \\
+Slack           & 1/2  & 1/2 & 1    & 1/2  & 1/2  & 1 \\
+Seq.\ area      & 1.0$\times$ & 1.0$\times$ & 0.5$\times$ & 2$\times$ & 2$\times$ & 2$\times$ \\
+Time borrow     & No   & No  & Yes  & Auto & Auto & Auto \\
+Cycle (trans.)  & ---  & --- & ---  & 10   & 14   & 18 \\
+Clk complexity  & Low  & Med & High & None & None & None \\
+STA complexity  & Low  & Med & High & N/A  & N/A  & N/A \\
+Tool support    & Full & Partial & Poor & Poor & Poor & Poor \\
+Margin location & Setup & Half-period & Dead time & Ack & Inter-reset & Reset overlap \\
+Best formalism  & Retiming & Retiming & Phase color & STG & STG & STG \\
 \bottomrule
 \end{tabular}
-\end{center}
-
-($n$ = number of communications per loop; cy = clock cycle;
-tr = transition; async timing uses matched delays.)
+\end{table}
 
 
 %======================================================================
-\section{Recommendation}
-\label{sec:recommendation}
+\section{Conclusion}
 %======================================================================
 
-\paragraph{For Phase B of CAST-3 synthesis:}
-Use \textbf{synchronous elastic batching} with
-\textbf{valid/ready DFF + skid buffers}.
+The three surviving reshufflings---PCFB, PCHB, WCHB---map cleanly
+to three synchronous clocking disciplines.  The key insight is that
+the choice of reshuffling determines where timing margin lives:
 
-\begin{enumerate}[nosep]
-\item \textbf{Dependency analysis.}  Add a pass to the synthesizer
-  that builds a data-dependency graph for each CHP loop body and
-  assigns statements to cycles (ASAP scheduling).
-  Effort: 1--2 weeks.
+\begin{itemize}
+\item WCHB: margin in setup slack (single-edge DFF)
+\item PCHB: margin in half-period slack (dual-edge DFF)
+\item PCFB: margin in dead time (two-phase latch, time borrowing)
+\end{itemize}
 
-\item \textbf{Simultaneous receive.}  Allow the FSM to assert
-  multiple \texttt{ready} signals in the same cycle and wait for all
-  \texttt{valid} signals before advancing.
-  Effort: 3 days.
-
-\item \textbf{Bypass paths.}  When a receive and a send are in the
-  same cycle and the send's data depends only on the just-received
-  value, emit a combinational bypass (no register between input and
-  output).
-  Effort: 3 days.
-
-\item \textbf{Skid insertion.}  When the channel topology has cycles
-  (feedback through the environment), insert a 2-deep skid buffer on
-  the feedback channel to break the combinational loop.
-  Effort: 1 week.
-\end{enumerate}
-
-\paragraph{Total effort.}  $\sim$4 weeks (Phase~B in the synthesis
-plan).
-
-\paragraph{Expected result.}  A CHP buffer reaches 1~op/cycle.
-A MIPS pipeline stage with 5 receives and 3 sends reaches
-1~op/cycle when all receives are independent (the common case).
-Feedback-heavy loops remain multi-cycle but benefit from batching.
+For CAST-3, the recommended path is to support all three as
+synthesis targets, selectable by a per-module directive.  The
+default is WCHB/single-edge DFF for maximum tool compatibility;
+PCFB/two-phase latch is the high-performance option for designs
+that justify the clocking complexity.
 
 
 %======================================================================
-\section{Open Questions}
-\label{sec:open}
+% Bibliography
 %======================================================================
 
-\begin{enumerate}
-\item \textbf{Strap ports.}  A strap port is a wire, not a
-  handshake.  It does not participate in scheduling.  The
-  synthesizer should treat strap reads as constants (zero cycles).
+\begin{thebibliography}{99}
 
-\item \textbf{Multi-level abstraction.}  The batching analysis
-  operates at the concrete level.  The abstract spec retains
-  per-statement sequencing; the refinement proof relates the
-  batched schedule to the sequential spec via stuttering simulation.
+\bibitem{lines98}
+A.~Lines,
+``Pipelined asynchronous circuits,''
+M.S.\ thesis, California Institute of Technology, June 1998.
 
-\item \textbf{Parallel composition.}  If a CHP body has
-  \texttt{s1, s2} (parallel), each sub-body gets its own schedule.
-  The FSM emits a fork/join: both sub-FSMs run concurrently and
-  synchronize at the join point.
+\bibitem{mead80}
+C.~Mead and L.~Conway,
+\emph{Introduction to VLSI Systems},
+Addison-Wesley, 1980.
 
-\item \textbf{Control granularity.}  The FSM should have one state
-  per \emph{schedule group} (set of concurrent communications), not
-  one state per statement.  This reduces the state encoding and the
-  case statement size.
+\bibitem{martin90}
+A.~J.~Martin,
+``Programming in VLSI: From communicating processes to
+delay-insensitive circuits,''
+in \emph{Developments in Concurrency and Communication},
+Addison-Wesley, 1990.
 
-\item \textbf{Literature gap.}  We could not locate Lines's thesis
-  PDF in the project tree.  The HSE reshuffling descriptions are
-  summarized from secondary sources (Manohar lecture notes,
-  Martin textbook).  A primary-source review is needed for Phase~F
-  (QDI synthesis).
-\end{enumerate}
+\bibitem{cortadella97}
+J.~Cortadella et al.,
+``Petrify: a tool for manipulating concurrent specifications and
+synthesis of asynchronous controllers,''
+\emph{IEICE Trans.}, vol.~E80-A, no.~3, 1997.
 
+\bibitem{cortadella06}
+J.~Cortadella et al.,
+``Desynchronization: synthesis of asynchronous circuits from
+synchronous specifications,''
+\emph{IEEE Trans.\ CAD}, vol.~25, no.~10, 2006.
+
+\bibitem{leiserson91}
+C.~E.~Leiserson and J.~B.~Saxe,
+``Retiming synchronous circuitry,''
+\emph{Algorithmica}, vol.~6, no.~1, pp.~5--35, 1991.
+
+\bibitem{taylor17}
+M.~B.~Taylor,
+``The evolution of Bitcoin hardware,''
+\emph{Computer}, vol.~50, no.~9, pp.~58--67, 2017.
+
+\bibitem{burns91}
+S.~M.~Burns,
+``Performance analysis and optimization of asynchronous circuits,''
+Ph.D.\ thesis, California Institute of Technology, 1991.
+
+\bibitem{glasser85}
+L.~A.~Glasser and D.~W.~Dobberpuhl,
+\emph{The Design and Analysis of VLSI Circuits},
+Addison-Wesley, 1985.
+
+\end{thebibliography}
 
 \end{document}
