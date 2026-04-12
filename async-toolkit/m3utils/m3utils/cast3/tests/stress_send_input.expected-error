@@ -1,0 +1,1 @@
+Semantic error: cannot send on input port 'L' in module StressSendInput. Input ports (-) only support receive (?).

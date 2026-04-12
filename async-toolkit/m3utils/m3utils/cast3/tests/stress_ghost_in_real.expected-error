@@ -1,0 +1,1 @@
+Semantic error: ghost variable 'g' used in non-ghost assignment to 'x' in module StressGhostReal. Ghost state must not flow into real computation.
