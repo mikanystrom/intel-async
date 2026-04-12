@@ -534,6 +534,27 @@
         ((named-arg)
          (eval-const (caddr expr) env))
 
+        ;; call: evaluate procedure call
+        ((call)
+         (let* ((proc-name (cadr expr))
+                (actuals (cddr expr))
+                (n-actuals (length actuals))
+                (proc-def (env-lookup env proc-name)))
+           ;; #13: check arg count
+           (if (and proc-def (pair? proc-def) (eq? (car proc-def) 'func-def))
+               (let* ((formals-clause (caddr proc-def))
+                      (formals (if (and (pair? formals-clause)
+                                        (eq? (car formals-clause) 'formals))
+                                   (cdr formals-clause) '()))
+                      (n-formals (length formals)))
+                 (if (not (= n-actuals n-formals))
+                     (elab-error (string-append
+                      "Semantic error: procedure '" proc-name
+                      "' expects " (number->string n-formals)
+                      " arguments, got " (number->string n-actuals) ".")))))
+           ;; Return unevaluated call (can't fold at this stage)
+           `(call ,proc-name ,@(map (lambda (a) (eval-const a env)) actuals))))
+
         ;; Anything else — try to recurse
         (else expr))))))
 
@@ -966,8 +987,25 @@
          `(nondet ,(resolve-type (cadr expr) env)))
 
         ((call)
-         `(call ,(cadr expr)
-                ,@(map (lambda (a) (resolve-expr a env)) (cddr expr))))
+         ;; #13: check procedure arg count
+         (let* ((proc-name (cadr expr))
+                (proc-def (env-lookup env proc-name))
+                (actuals (cddr expr))
+                (n-actuals (length actuals)))
+           (if (and proc-def (pair? proc-def) (eq? (car proc-def) 'func-def))
+               (let* ((formals-clause (caddr proc-def))
+                      (formals (if (and (pair? formals-clause)
+                                        (eq? (car formals-clause) 'formals))
+                                   (cdr formals-clause)
+                                   '()))
+                      (n-formals (length formals)))
+                 (if (not (= n-actuals n-formals))
+                     (elab-error (string-append
+                      "Semantic error: procedure '" proc-name
+                      "' expects " (number->string n-formals)
+                      " arguments, got " (number->string n-actuals) ".")))))
+           `(call ,proc-name
+                  ,@(map (lambda (a) (resolve-expr a env)) actuals))))
 
         ((call-qualified)
          `(call-qualified ,(cadr expr) ,(caddr expr)
@@ -2053,6 +2091,29 @@
   (let ((resolved (resolve-type-fully (caddr stmt) type-env)))
     (env-bind! type-env (cadr stmt) (list 'ghost-info resolved))))
 
+;; #16: Check if an expression uses enum values in arithmetic
+(define (check-enum-arith! expr type-env mod-name)
+  (if (pair? expr)
+      (let ((tag (car expr)))
+        (case tag
+          ((add sub mul div mod exp lshift rshift)
+           ;; Check each operand for enum type
+           (for-each (lambda (operand)
+             (if (and (pair? operand) (eq? (car operand) 'ident))
+                 (let ((info (env-lookup type-env (cadr operand))))
+                   (if info
+                       (let ((ty (resolve-type-fully (unwrap-type info) type-env)))
+                         (if (enum-type? ty)
+                             (begin
+                               (display "WARNING: enum value '")
+                               (display (cadr operand))
+                               (display "' used in arithmetic expression in module ")
+                               (display mod-name)
+                               (display ".")
+                               (newline))))))))
+             (cdr expr)))
+          (else #f)))))
+
 (define (tc-assign! stmt type-env mod-name)
   ;; Issue #11: check field-access for nonexistent record fields
   (let ((chk-field (lambda (e)
@@ -2091,6 +2152,8 @@
                            "' used in non-ghost assignment to '" lhs-name
                            "' in module " mod-name
                            ". Ghost state must not flow into real computation.")))))
+                ;; #16: enum in arithmetic warning
+                (check-enum-arith! rhs-expr type-env mod-name)
                 ;; #9: Negative constant to nat check
                 ;; Covers both (neg (int-lit N)) and (int-lit -N) forms
                 (let ((is-neg-const
@@ -2133,7 +2196,32 @@
                                   (display (type->string lt))
                                   (display " in module ") (display mod-name)
                                   (display "; truncated values will not be caught.")
-                                  (newline)))))))))))))
+                                  (newline)))
+                            ;; #17: bits width narrowing warning
+                            (if (and (bits-type? lt) (bits-type? rt))
+                                (let ((lw (if (and (pair? (cadr lt)) (eq? (car (cadr lt)) 'int-lit))
+                                               (cadr (cadr lt))
+                                               (if (number? (cadr lt)) (cadr lt) #f)))
+                                      (rw (if (and (pair? (cadr rt)) (eq? (car (cadr rt)) 'int-lit))
+                                               (cadr (cadr rt))
+                                               (if (number? (cadr rt)) (cadr rt) #f))))
+                                  (if (and lw rw (< lw rw))
+                                      (begin
+                                        (display "WARNING: assignment narrows bits[")
+                                        (display rw) (display "] to bits[")
+                                        (display lw) (display "] in module ")
+                                        (display mod-name)
+                                        (display "; value will be truncated.")
+                                        (newline)))))
+                            ;; #10: enum cross-assignment check
+                            (if (and (enum-type? lt) (enum-type? rt)
+                                     (not (equal? lt rt)))
+                                (elab-error (string-append
+                                 "Type error: cannot assign "
+                                 (type->string rt) " to " (type->string lt)
+                                 " in module " mod-name
+                                 ". Different enum types.")))
+                            ))))))))))))
 
 (define (tc-send! stmt type-env mod-name)
   ;; Issue #11: check field-access on value
