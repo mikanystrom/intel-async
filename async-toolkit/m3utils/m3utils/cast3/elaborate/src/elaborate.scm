@@ -2000,6 +2000,8 @@
        blocks))))
 
 ;; Type-check CHP statements
+<<<<<<< Updated upstream
+=======
 ;;; ================================================================
 ;;; Helper: unwrap port-info / ghost-info tags from env entries
 ;;; ================================================================
@@ -2126,7 +2128,7 @@
                                   (display (type->string lt))
                                   (display " in module ") (display mod-name)
                                   (display "; truncated values will not be caught.")
-                                  (newline))))))))))))))
+                                  (newline)))))))))))))
 
 (define (tc-send! stmt type-env mod-name)
   ;; Issue #11: check field-access on value
@@ -2267,43 +2269,227 @@
 ;;; type-check-chp! — dispatch to per-statement helpers
 ;;; ================================================================
 
+>>>>>>> Stashed changes
 (define (type-check-chp! stmts type-env mod-name)
   (for-each
    (lambda (stmt)
      (if (pair? stmt)
          (case (car stmt)
-           ((var-decl)      (tc-var-decl! stmt type-env mod-name))
-           ((var-decl-init) (tc-var-decl-init! stmt type-env mod-name))
-           ((assign)        (tc-assign! stmt type-env mod-name))
-           ((send)          (tc-send! stmt type-env mod-name))
-           ((recv)          (tc-recv! stmt type-env mod-name))
-           ((seq)           (type-check-chp! (cdr stmt) type-env mod-name))
-           ((loop)          (type-check-chp! (cdr stmt) (make-env type-env) mod-name))
+           ;; var-decl: register resolved type (preserves branded)
+           ((var-decl)
+            (env-bind! type-env (cadr stmt)
+                       (resolve-type-fully (caddr stmt) type-env)))
+           ;; var-decl-init: register type + check init value
+           ((var-decl-init)
+            (let* ((var-name (cadr stmt))
+                   (var-type (resolve-type-fully (caddr stmt) type-env))
+                   (init-val (cadddr stmt)))
+              (env-bind! type-env var-name var-type)
+              ;; Check range for nat-type with literal init
+              (check-range-init! var-name var-type init-val mod-name)))
+           ;; assign: check lhs is declared + assignment compatibility
+           ((assign)
+            (let* ((lhs-name (expr->simple-name (cadr stmt)))
+                   (rhs-name (expr->simple-name (caddr stmt))))
+              (if lhs-name
+                  (let ((lhs-type (env-lookup type-env lhs-name)))
+                    (if (not lhs-type)
+                        (elab-error (string-append
+                         "Semantic error: undeclared identifier '" lhs-name "'."))
+                        ;; If rhs is a named var, check assignment compatibility
+                        (if rhs-name
+                            (let ((rhs-type (env-lookup type-env rhs-name)))
+                              (if rhs-type
+                                  (let* ((lt (resolve-type-fully lhs-type type-env))
+                                         (rt (resolve-type-fully rhs-type type-env))
+                                         (compat (assignment-compat lt rt)))
+                                    (case compat
+                                      ((ok checked truncating) #f) ;; allowed
+                                      ((coerce)
+                                       ;; Cross-family: allowed but tracked
+                                       #f)
+                                      ((error)
+                                       (elab-error (string-append
+                                        "Type error: cannot assign "
+                                        (type->string rt) " to "
+                                        (type->string lt)
+                                        " in module " mod-name
+                                        ". Incompatible types."))))
+                                    ;; Issue #1: warn on ring -> checked assignment
+                                    (if (and (or (bits-type? rt) (sbits-type? rt))
+                                             (or (nat-type? lt) (int-type? lt)))
+                                        (begin
+                                          (display "WARNING: assigning ring type ")
+                                          (display (type->string rt))
+                                          (display " to checked type ")
+                                          (display (type->string lt))
+                                          (display " in module ")
+                                          (display mod-name)
+                                          (display "; truncated values will not be caught.")
+                                          (newline)))))))))))))
+           ;; send: check channel type vs value type
+           ((send)
+            (let* ((chan-expr (cadr stmt))
+                   (val-expr (caddr stmt))
+                   (chan-name (expr->simple-name chan-expr))
+                   (val-name (expr->simple-name val-expr)))
+              (if (and chan-name val-name)
+                  (let ((chan-type (env-lookup type-env chan-name))
+                        (val-type (env-lookup type-env val-name)))
+                    (if (and chan-type val-type)
+                        ;; Resolve named types to concrete before checking
+                        (let ((ct (resolve-type-fully chan-type type-env))
+                              (vt (resolve-type-fully val-type type-env)))
+                          (check-send-type! chan-name ct
+                                            val-name vt mod-name)))))))
+           ;; recv: register the received var's type from the channel
+           ((recv) #f)  ;; type flows from channel to var
+           ;; seq: recurse
+           ((seq) (type-check-chp! (cdr stmt) type-env mod-name))
+           ;; loop: introduces a new scope (vars inside don't leak)
+           ((loop)
+            (let ((loop-env (make-env type-env)))
+              (type-check-chp! (cdr stmt) loop-env mod-name)))
+           ;; counted-loop: runtime loop, introduces scope for loop var
            ((counted-loop)
-            (let ((le (make-env type-env)))
-              (env-bind! le (cadr stmt) '(nat-unbounded))
-              (type-check-chp! (cdddr stmt) le mod-name)))
-           ((sel det-sel ndet-sel) (tc-selection! stmt type-env mod-name))
-           ((par)                  (tc-par! stmt type-env mod-name))
-           ((abort assert print skip) #f)
+            (let ((loop-env (make-env type-env)))
+              ;; Register loop variable as nat (read-only, scoped)
+              (env-bind! loop-env (cadr stmt) '(nat-unbounded))
+              (type-check-chp! (cdddr stmt) loop-env mod-name)))
+           ;; sel/det-sel/ndet-sel: each guard branch has its own scope
+           ((sel det-sel ndet-sel)
+            (for-each
+             (lambda (g)
+               (if (and (pair? g) (eq? (car g) 'guard))
+                   (let ((branch-env (make-env type-env)))
+                     (check-guard-expr! (cadr g) type-env mod-name)
+                     (type-check-chp! (cddr g) branch-env mod-name))))
+             (cdr stmt)))
+           ;; par: each parallel branch has its own scope
+           ((par)
+            (for-each
+             (lambda (branch)
+               (let ((par-env (make-env type-env)))
+                 (if (pair? branch)
+                     (type-check-chp! (list branch) par-env mod-name))))
+             (cdr stmt)))
+           ;; abort: no type checking needed
+           ((abort) #f)
+           ;; simple-if: type-check guard and body
            ((simple-if)
-            (let ((ie (make-env type-env)))
+            (let ((if-env (make-env type-env)))
               (check-guard-expr! (cadr stmt) type-env mod-name)
-              (type-check-chp! (cddr stmt) ie mod-name)))
-           ((ghost-var-decl)      (tc-ghost-var-decl! stmt type-env mod-name))
-           ((ghost-var-decl-init) (tc-ghost-var-decl-init! stmt type-env mod-name))
-           ((ghost-assign)        #f)
-           ((chp-proc-def)  (tc-chp-proc-def! stmt type-env mod-name))
-           ((chp-task-def)  (tc-chp-task-def! stmt type-env mod-name))
-           ((chp-block)     (type-check-chp! (cdr stmt) (make-env type-env) mod-name))
-           ((block)         (tc-block! stmt type-env mod-name))
-           ((method-call)   (tc-method-call! stmt type-env mod-name))
-           ((call)          #f)
+              (type-check-chp! (cddr stmt) if-env mod-name)))
+           ;; assert: check the expression is valid
+           ((assert) #f)
+           ;; print/skip/ghost: pass through
+           ((print skip ghost-var-decl ghost-var-decl-init ghost-assign) #f)
+           ;; chp-proc-def: nested procedure declaration in CHP scope.
+           ;; Register in env and check body with blocking restriction.
+           ((chp-proc-def)
+            (let* ((name (cadr stmt))
+                   (formals (caddr stmt))
+                   (ret-type (cadddr stmt))
+                   (body (car (cddddr stmt)))
+                   (proc-env (make-env type-env)))
+              (env-bind! type-env name
+                         `(proc-def ,name ,formals ,ret-type ,body))
+              (check-proc-body-blocking! body name mod-name)
+              (type-check-chp! (list body) proc-env mod-name)))
+           ;; chp-task-def: nested task — can block, no restriction
+           ((chp-task-def)
+            (let* ((name (cadr stmt))
+                   (formals (caddr stmt))
+                   (ret-type (cadddr stmt))
+                   (body (car (cddddr stmt)))
+                   (task-env (make-env type-env)))
+              (env-bind! type-env name
+                         `(task-def ,name ,formals ,ret-type ,body))
+              (type-check-chp! (list body) task-env mod-name)))
+           ;; chp-block: begin...end statement block — new scope
+           ;; for variables declared inside (M3-style)
+           ((chp-block)
+            (let ((block-env (make-env type-env)))
+              (type-check-chp! (cdr stmt) block-env mod-name)))
+
+           ;; M3-style nested block: (block (decls ...) (body ...))
+           ;; Push environment, process declarations, check body, pop.
+           ((block)
+            (let* ((block-env (make-env type-env))
+                   (decls (cdr (cadr stmt)))
+                   (body  (cdr (caddr stmt))))
+              ;; Process declarations
+              (for-each
+               (lambda (d)
+                 (if (pair? d)
+                     (case (car d)
+                       ((var-decl)
+                        (env-bind! block-env (cadr d)
+                                   (resolve-type-fully (caddr d) block-env)))
+                       ((var-decl-init)
+                        (let ((var-type (resolve-type-fully (caddr d) block-env)))
+                          (env-bind! block-env (cadr d) var-type)
+                          (check-range-init! (cadr d) var-type (cadddr d) mod-name)))
+                       ((ghost-var-decl)
+                        (env-bind! block-env (cadr d)
+                                   (resolve-type-fully (caddr d) block-env)))
+                       ((ghost-var-decl-init)
+                        (let ((var-type (resolve-type-fully (caddr d) block-env)))
+                          (env-bind! block-env (cadr d) var-type)))
+                       ((chp-proc-def)
+                        (let* ((name (cadr d))
+                               (formals (caddr d))
+                               (ret-type (cadddr d))
+                               (body-d (car (cddddr d)))
+                               (proc-env (make-env block-env)))
+                          (env-bind! block-env name
+                                     `(proc-def ,name ,formals ,ret-type ,body-d))
+                          (check-proc-body-blocking! body-d name mod-name)
+                          (type-check-chp! (list body-d) proc-env mod-name)))
+                       ((chp-task-def)
+                        (let* ((name (cadr d))
+                               (formals (caddr d))
+                               (ret-type (cadddr d))
+                               (body-d (car (cddddr d)))
+                               (task-env (make-env block-env)))
+                          (env-bind! block-env name
+                                     `(task-def ,name ,formals ,ret-type ,body-d))
+                          (type-check-chp! (list body-d) task-env mod-name)))
+                       (else #f))))
+               decls)
+              ;; Check body
+              (type-check-chp! body block-env mod-name)))
+
+           ;; Method call: (method-call obj method-name args ...)
+           ;; Resolve the method against the process type's method table.
+           ((method-call)
+            (let* ((obj-expr (cadr stmt))
+                   (method-name (caddr stmt))
+                   (obj-name (expr->simple-name obj-expr))
+                   (obj-type (if obj-name
+                                 (resolve-type-fully
+                                  (or (env-lookup type-env obj-name) '())
+                                  type-env)
+                                 #f)))
+              ;; If we can resolve the object's type, check method exists
+              (if (and obj-type (pair? obj-type)
+                       (eq? (car obj-type) 'process-type))
+                  (let ((methods (find-process-methods obj-type)))
+                    (if (not (assoc method-name methods))
+                        (elab-error (string-append
+                         "Semantic error: process type has no method '"
+                         method-name "' in module " mod-name ".")))))))
+
+           ;; call: check if calling a task from within a procedure context
+           ;; (the context tracking is done via check-proc-body-blocking! above)
+           ((call)
+            (let* ((called-name (cadr stmt))
+                   (called-def (env-lookup type-env called-name)))
+              ;; If it's a task-def, mark it (blocking check happens elsewhere)
+              #f))
+
            (else #f))))
    stmts)
-)
-
-
 
 ;; Extract method declarations from a process-type.
 ;; Returns alist of (method-name . method-decl) from any (methods ...)
