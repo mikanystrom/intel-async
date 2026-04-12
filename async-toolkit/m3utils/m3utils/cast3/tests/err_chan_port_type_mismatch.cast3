@@ -1,0 +1,33 @@
+(* Test: channel type mismatch at subcells boundary *)
+(* Channel carries bits[8] but instance port expects bits[16] *)
+interface ErrChanPort;
+  type Narrow <: process (port +Out : bits[8]);
+  type Wide   <: process (port -In : bits[16]);
+  type T <: process ();
+end ErrChanPort.
+
+module Narrow;
+  reveal Narrow.T = process
+    chp { Out!0 }
+  end;
+begin end Narrow.
+
+module Wide;
+  reveal Wide.T = process
+    chp { var x : bits[16]; In?x }
+  end;
+begin end Wide.
+
+module ErrChanPort;
+  import Narrow;
+  import Wide;
+
+  reveal T = process
+    subcells {
+      var c : channel(bits[8]);
+      var src : new Narrow.T(c);
+      var dst : new Wide.T(c);
+    }
+  end;
+begin
+end ErrChanPort.
