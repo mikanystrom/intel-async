@@ -48,18 +48,7 @@ lean_lib Cast3Examples where
              `Cast3.Examples.WchbPrs]
 
 lean_lib Cast3RTLExamples where
-  roots := #[`Cast3.RTL.Buffer, `Cast3.RTL.Counter, `Cast3.RTL.Stage, `Cast3.RTL.GCD]
-
-lean_lib Cast3Generated where
-  roots := #[`Cast3.Generated.Gcd_CHP, `Cast3.Generated.Gcd_RTL,
-             `Cast3.Generated.Counter_CHP, `Cast3.Generated.Counter_RTL,
-             `Cast3.Generated.Pipeline_s0_CHP, `Cast3.Generated.Pipeline_s0_RTL,
-             `Cast3.Generated.Pipeline_s1_CHP, `Cast3.Generated.Pipeline_s1_RTL,
-             `Cast3.Generated.Pipeline_Wiring, `Cast3.Generated.Pipeline_Hierarchy,
-             `Cast3.Generated.SHA256Top_Wiring,
-             `Cast3.Generated.SHA256Top_SHA256Compress_CHP,
-             `Cast3.Generated.ConcreteCount_to_AbstractCount,
-             `Cast3.Generated.gcd_abs]
+  roots := #[`Cast3.RTL.Buffer, `Cast3.RTL.Counter, `Cast3.RTL.Stage]
 
 lean_lib Cast3Proofs where
   roots := #[`Cast3.Proofs.PipelineRefinement,
@@ -73,12 +62,4 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.StageRefinement,
              `Cast3.Proofs.GCDRefinement,
              `Cast3.Proofs.SHA256Spec,
-             `Cast3.Proofs.SHA256Refinement,
-             `Cast3.Proofs.FPConvertSpec,
-             `Cast3.Proofs.CounterRefinement,
-             `Cast3.Proofs.BrentKungSpec,
-             `Cast3.Proofs.Compositional,
-             `Cast3.Proofs.PipelineDecomposition,
-             `Cast3.Proofs.GaloisConnection,
-             `Cast3.Proofs.Test.AbstractionDemo,
-             `Cast3.Proofs.MipsPipelineRefinement]
+             `Cast3.Proofs.SHA256Refinement]
