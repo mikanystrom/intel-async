@@ -1,0 +1,18 @@
+(* warn_bits_to_nat.cast3 — should warn: ring type assigned to checked type *)
+
+interface WarnBitsToNat;
+  type T <: process (port +R : nat[0..255]);
+end WarnBitsToNat.
+
+module WarnBitsToNat;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var y : nat[0..255];
+      x := 200;
+      y := x;      (* WARNING: bits[8] to nat[0..255] *)
+      R!y
+    }
+  end;
+begin
+end WarnBitsToNat.

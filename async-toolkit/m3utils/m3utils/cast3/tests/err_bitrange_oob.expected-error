@@ -1,0 +1,1 @@
+Semantic error: bit-range {31:24} exceeds width of bits[16] (max index is 15).

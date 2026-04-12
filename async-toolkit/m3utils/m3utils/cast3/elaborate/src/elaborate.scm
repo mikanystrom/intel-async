@@ -1134,7 +1134,7 @@
                  (loop (cdr items) (cons item acc)))
 
                 (else
-                 (loop (cdr items) (cons item acc)))))))))
+                 (loop (cdr items) (cons item acc))))))))
 
 ;; cddddr helper
 (define (cddddr x) (cdr (cdddr x)))
@@ -1967,7 +1967,9 @@
                       "Semantic error: port '" port-name
                       "' has direction '+-' (VAR) which is only legal for"
                       " procedure parameters, not process ports.")))
-                 (env-bind! type-env port-name resolved)))
+                 ;; Store port with direction tag for send/recv checks
+                 (env-bind! type-env port-name
+                            (list (quote port-info) port-dir resolved))))
               ;; Strap ports: bind as constant in the type environment
               ((and (pair? p) (eq? (car p) 'strap-port))
                (let ((strap-name (cadr p))
@@ -2042,7 +2044,19 @@
                                         (type->string rt) " to "
                                         (type->string lt)
                                         " in module " mod-name
-                                        ". Incompatible types."))))))))))))))
+                                        ". Incompatible types."))))
+                                    ;; Issue #1: warn on ring -> checked assignment
+                                    (if (and (or (bits-type? rt) (sbits-type? rt))
+                                             (or (nat-type? lt) (int-type? lt)))
+                                        (begin
+                                          (display "WARNING: assigning ring type ")
+                                          (display (type->string rt))
+                                          (display " to checked type ")
+                                          (display (type->string lt))
+                                          (display " in module ")
+                                          (display mod-name)
+                                          (display "; truncated values will not be caught.")
+                                          (newline)))))))))))))
            ;; send: check channel type vs value type
            ((send)
             (let* ((chan-expr (cadr stmt))
@@ -2331,15 +2345,17 @@
              (vt val-type)
              (compat (assignment-compat ct vt)))
         (case compat
-          ((ok checked truncating coerce) #f) ;; allowed
+          ((ok checked coerce) #f)
+          ((truncating)
+           (elab-error (string-append
+            "Type error: sending " (type->string vt)
+            " on port " chan-name " of type " (type->string ct)
+            " would truncate in module " mod-name ".")))
           ((error)
            (elab-error (string-append
-            "Type error: value type "
-            (type->string vt)
-            " is not compatible with port type "
-            (type->string ct)
-            " in module " mod-name)))))))
-
+            "Type error: value type " (type->string vt)
+            " is not compatible with port type " (type->string ct)
+            " in module " mod-name ".")))))))
 ;; Check range for var-decl-init
 (define (check-range-init! var-name var-type init-val mod-name)
   (if (and (pair? var-type)

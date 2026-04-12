@@ -1,0 +1,18 @@
+(* warn_signed_unsigned_cmp.cast3 — should warn: unsigned vs signed comparison *)
+
+interface WarnSignedCmp;
+  type T <: process (port +R : bool);
+end WarnSignedCmp.
+
+module WarnSignedCmp;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : sbits[8];
+      a := 255;
+      b := 255;     (* sbits[8] wraps to -1 *)
+      R!(a = b)     (* WARNING: comparing bits[8] with sbits[8] *)
+    }
+  end;
+begin
+end WarnSignedCmp.
