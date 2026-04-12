@@ -458,14 +458,29 @@
                     " " (emit-type-expr-parens (caddr sexp)) ")"))
 
     ((and (pair? sexp) (eq? (car sexp) 'instance))
-     (let ((name (cadr sexp))
-           (ty (caddr sexp))
-           (actuals-sexp (cadddr sexp))
-           (bindings-sexp (car (cddddr sexp))))
+     (let* ((name (cadr sexp))
+            (ty (caddr sexp))
+            (actuals-sexp (cadddr sexp))
+            (rest (cddddr sexp))
+            (bindings-sexp (if (pair? rest) (car rest) '(bindings)))
+            ;; Check for optional strap-bindings entry
+            (strap-sexp (if (and (pair? rest) (pair? (cdr rest))
+                                (pair? (cadr rest))
+                                (eq? (car (cadr rest)) 'strap-bindings))
+                            (cadr rest) #f))
+            (strap-str (if strap-sexp
+                           (string-append " /- straps: "
+                             (apply string-append
+                               (map (lambda (sb)
+                                      (string-append (car sb) "=" (number->string (cdr sb)) " "))
+                                    (cdr strap-sexp)))
+                             "-/")
+                           "")))
        (string-append "(SubcellStmt.instance " (lean-string name)
                       " " (emit-type-expr-parens ty)
                       " " (emit-lean-list (cdr actuals-sexp) emit-expr-parens)
-                      " " (emit-lean-list (cdr bindings-sexp) emit-expr-parens) ")")))
+                      " " (emit-lean-list (cdr bindings-sexp) emit-expr-parens)
+                      strap-str ")")))
 
     ;; Elaboration-time (should not appear in elaborated output,
     ;; but handled for completeness, matching Stmt.elabLoop treatment)

@@ -1,14 +1,14 @@
 (* ERROR: strap bound to a non-constant expression *)
 (* The strap value must be a compile-time constant. *)
-interface StrapBad;
+interface StrapBadRT;
   type T <: process (
     strap -Pos : nat[0..31];
     port -In : bits[8];
     port +Out : bits[8]
   );
-end StrapBad.
+end StrapBadRT.
 
-module StrapBad;
+module StrapBadRT;
   reveal T = process
     chp {
       var x : bits[8];
@@ -18,4 +18,4 @@ module StrapBad;
     }
   end;
 begin
-end StrapBad.
+end StrapBadRT.
