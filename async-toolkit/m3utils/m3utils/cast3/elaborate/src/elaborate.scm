@@ -2091,17 +2091,24 @@
                            "' used in non-ghost assignment to '" lhs-name
                            "' in module " mod-name
                            ". Ghost state must not flow into real computation.")))))
-                ;; Negative constant to nat check
-                (if (and (pair? rhs-expr) (eq? (car rhs-expr) 'neg)
-                         (pair? (cadr rhs-expr)) (eq? (car (cadr rhs-expr)) 'int-lit))
-                    (let ((lt (unwrap-type lhs-info)))
-                      (if (and lt (pair? lt)
-                               (or (eq? (car lt) 'nat-sugar-type)
-                                   (eq? (car lt) 'nat-type)))
-                          (elab-error (string-append
-                           "Semantic error: negative value assigned to nat variable '"
-                           lhs-name "' in module " mod-name
-                           ". nat types cannot hold negative values.")))))
+                ;; #9: Negative constant to nat check
+                ;; Covers both (neg (int-lit N)) and (int-lit -N) forms
+                (let ((is-neg-const
+                       (or (and (pair? rhs-expr) (eq? (car rhs-expr) 'neg)
+                                (pair? (cadr rhs-expr))
+                                (eq? (car (cadr rhs-expr)) 'int-lit))
+                           (and (pair? rhs-expr) (eq? (car rhs-expr) 'int-lit)
+                                (number? (cadr rhs-expr))
+                                (< (cadr rhs-expr) 0)))))
+                  (if is-neg-const
+                      (let ((lt (unwrap-type lhs-info)))
+                        (if (and lt (pair? lt)
+                                 (or (eq? (car lt) 'nat-sugar-type)
+                                     (eq? (car lt) 'nat-type)))
+                            (elab-error (string-append
+                             "Semantic error: negative value assigned to nat variable '"
+                             lhs-name "' in module " mod-name
+                             ". nat types cannot hold negative values."))))))
                 ;; Type compatibility
                 (if rhs-name
                     (let ((rhs-info2 (env-lookup type-env rhs-name)))
@@ -2880,12 +2887,8 @@
              "' performs channel operations and cannot be called "
              "at elaboration time in a const declaration."))))))
 
-;; Check if a local name is already bound (for dup_ident)
-(define (env-lookup-local env name)
-  (if (and env (pair? env))
-      (let ((bindings (car env)))
-        (assoc name (if (pair? bindings) bindings '())))
-      #f))
+;; env-lookup-local is defined in env.scm — do NOT redefine here.
+;; The env is a vector, not a pair. (Removed incorrect shadowing definition.)
 
 ;; Resolve instance ports from a process type
 (define (resolve-instance-ports proc-type global-env)
