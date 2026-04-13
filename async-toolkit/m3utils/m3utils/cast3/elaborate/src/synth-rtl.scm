@@ -199,6 +199,72 @@
     (set! *state-counter* (+ *state-counter* 1))
     (string-append "S" (number->string n))))
 
+;; Check if a CHP statement is "simple" (no communication, no loops)
+(define (simple-stmt? s)
+  (if (not (pair? s)) #t
+      (case (car s)
+        ((assign ghost-assign var-decl var-decl-init skip print assert) #t)
+        ((seq) (all-simple-branches? (cdr s)))
+        ((par) (all-simple-branches? (cdr s)))
+        (else #f))))
+
+;; Check if ALL branches of a par are simple
+(define (all-simple-branches? branches)
+  (let loop ((bs branches))
+    (if (null? bs) #t
+        (if (simple-stmt? (car bs)) (loop (cdr bs)) #f))))
+
+;; Collect all assignment actions from a simple branch
+(define (collect-branch-assigns branch)
+  (cond
+    ((not (pair? branch)) '())
+    ((eq? (car branch) 'assign) (list branch))
+    ((eq? (car branch) 'seq)
+     (apply append (map collect-branch-assigns (cdr branch))))
+    ((eq? (car branch) 'par)
+     (apply append (map collect-branch-assigns (cdr branch))))
+    (else '())))
+
+;; Extract sub-FSM states for one branch of a fork/join.
+;; entry-name: the first state name for this branch
+;; exit-target: where to go when this branch finishes
+;; Returns: list of state records
+(define (extract-seq-states stmts entry-name exit-target)
+  (let loop-stmts ((remaining stmts)
+                    (cur-name entry-name)
+                    (cur-actions '())
+                    (acc '()))
+    (if (null? remaining)
+        ;; End: emit final state that transitions to exit-target
+        (if (null? cur-actions) (reverse acc)
+            (reverse (cons `(state ,cur-name ,(reverse cur-actions) #f ,exit-target)
+                           acc)))
+        (let ((stmt (car remaining)) (rest (cdr remaining)))
+          (if (not (pair? stmt))
+              (loop-stmts rest cur-name cur-actions acc)
+              (case (car stmt)
+                ((recv)
+                 (let* ((pn (expr->name (cadr stmt)))
+                        (vn (expr->name (caddr stmt)))
+                        (nn (if (null? rest) exit-target (fresh-state-name))))
+                   (loop-stmts rest nn '()
+                     (cons `(state ,cur-name ,(reverse cur-actions) (recv ,pn ,vn) ,nn) acc))))
+                ((send)
+                 (let* ((pn (expr->name (cadr stmt)))
+                        (nn (if (null? rest) exit-target (fresh-state-name))))
+                   (loop-stmts rest nn '()
+                     (cons `(state ,cur-name ,(reverse cur-actions) (send ,pn ,(caddr stmt)) ,nn) acc))))
+                ((assign)
+                 (loop-stmts rest cur-name (cons stmt cur-actions) acc))
+                ((seq)
+                 (loop-stmts (append (cdr stmt) rest) cur-name cur-actions acc))
+                ((skip print assert ghost-var-decl ghost-var-decl-init ghost-assign)
+                 (loop-stmts rest cur-name cur-actions acc))
+                ((var-decl var-decl-init)
+                 (loop-stmts rest cur-name cur-actions acc))
+                (else
+                 (loop-stmts rest cur-name cur-actions acc))))))))
+
 ;; Extract states from a sequential CHP body inside a *[...] loop.
 ;; Returns a list of state records.
 (define (extract-states stmts loop-start-name)
@@ -306,9 +372,24 @@
                 ((ghost-var-decl ghost-var-decl-init ghost-assign)
                  (loop-stmts rest cur-name cur-actions acc))
 
-                ;; par: unsupported in Phase 1 — error
+                ;; par: parallel composition
+                ;; Strategy 1: if ALL branches are simple (assignment-only,
+                ;; no sends/receives/loops), merge into current state.
+                ;; Non-simple par (with communication) is not yet supported.
                 ((par)
-                 (error "synth-rtl: parallel composition (par) not supported in Phase 1"))
+                 (let ((branches (cdr stmt)))
+                   (if (all-simple-branches? branches)
+                       ;; Strategy 1: merge all branch assignments into one cycle
+                       (let ((all-assigns
+                              (apply append
+                                (map collect-branch-assigns branches))))
+                         (loop-stmts rest cur-name
+                                     (append cur-actions all-assigns)
+                                     acc))
+                       ;; Non-simple par: error for now
+                       (error (string-append
+                               "synth-rtl: parallel composition with communication "
+                               "not yet supported (fork/join deferred to Phase C)")))))
 
                 (else
                  ;; Unknown — warn and skip
