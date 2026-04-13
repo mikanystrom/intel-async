@@ -21,6 +21,7 @@
   a proof engineer can fill them in.
 -/
 import Cast3.Proofs.GaloisConnection
+import Cast3.Generated.MipsSeq_Step
 
 namespace Cast3.Proofs.MipsPipelineRefinement
 
@@ -65,13 +66,33 @@ abbrev Instruction := Word
 /-- Instruction memory: maps word-aligned PC to instruction. -/
 abbrev InstrMem := Word → Instruction
 
-/-- Sequential step function: execute one instruction.
-    Takes the current state and instruction memory, returns the
-    next state.
+/-- Convert ArchState to generated State format. -/
+noncomputable def toGenState (s : ArchState) : Cast3.Generated.MipsSeq_Step.State where
+  reg := fun i => (s.reg i).val
+  mem := fun a => (s.mem ⟨a % 2^32, by omega⟩).val
+  pc  := s.pc.val
+  hi  := s.hi.val
+  lo  := s.lo.val
+  cp0 := fun _ => 0  -- simplified
 
-    This is the specification — the "golden model." -/
+/-- Convert generated State back to ArchState. -/
+noncomputable def fromGenState (gs : Cast3.Generated.MipsSeq_Step.State) : ArchState where
+  pc  := ⟨gs.pc % 2^32, by omega⟩
+  reg := fun i => ⟨gs.reg i % 2^32, by omega⟩
+  mem := fun a => ⟨gs.mem a.val % 256, by omega⟩
+  hi  := ⟨gs.hi % 2^32, by omega⟩
+  lo  := ⟨gs.lo % 2^32, by omega⟩
+
+/-- Sequential step function: execute one instruction.
+    Delegates to the auto-generated step function from
+    Cast3.Generated.MipsSeq_Step, with type conversion.
+
+    The generated step function body is sorry'd (200+ instruction
+    cases need to be filled in), but the type signature and
+    connection to the proof framework are correct. -/
 noncomputable def seqStep (s : ArchState) (imem : InstrMem) : ArchState :=
-  sorry  -- Full MIPS I decode-execute-memory-writeback
+  let genImem : Nat → Nat := fun addr => (imem ⟨addr % 2^32, by omega⟩).val
+  fromGenState (Cast3.Generated.MipsSeq_Step.step (toGenState s) genImem)
 
 /-! ## 3. Pipeline state
 
