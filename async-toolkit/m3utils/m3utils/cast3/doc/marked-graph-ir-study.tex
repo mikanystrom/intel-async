@@ -660,6 +660,178 @@ Lean integration & MarkedGraph type + theorems & 2 weeks \\
 
 
 %======================================================================
+\section{Complexity and Verification Scalability}
+\label{sec:complexity}
+%======================================================================
+
+The whole point of using CHP~+~Lean is to avoid exponential-time
+state-space exploration.  The marked-graph formalism must be analyzed
+through this lens: where is the analysis polynomial, and where does
+exponential blowup lurk?
+
+\subsection{What is polynomial in marked graphs}
+
+The following operations are \textbf{polynomial} in the number of
+places and transitions:
+
+\begin{center}
+\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Analysis} & \textbf{Algorithm} & \textbf{Complexity} \\
+\midrule
+Liveness check & Rank theorem: find circuits, sum tokens &
+  $O(|P| + |T|) \times c$ \\
+Boundedness & Same as liveness for marked graphs & $O(|P| + |T|) \times c$ \\
+ASAP scheduling & Topological sort + max over predecessors & $O(|P| + |T|)$ \\
+ALAP scheduling & Reverse topological sort & $O(|P| + |T|)$ \\
+Critical path & Longest path in DAG & $O(|P| + |T|)$ \\
+Skid insertion & Identify zero-token circuits & $O(|P| + |T|) \times c$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Here $c$ is the number of elementary directed circuits.  For CHP
+processes, $c$ is small: one circuit per loop back-edge plus one per
+channel feedback path.  A process with~$k$ loops and~$m$ feedback
+channels has $c = O(k + m)$.  For the MiniMIPS Fetch stage,
+$c = 2$ (one loop, one channel feedback through the instruction
+memory).
+
+These are the analyses the marked-graph IR is built for.
+
+\subsection{Where exponential blowup lurks}
+
+\paragraph{State-space reachability.}
+Enumerating all reachable markings of a Petri net with~$n$ places,
+each holding up to~$b$ tokens, has a state space of $b^n$.  For a
+32-bit pipeline with 50~places, this is $2^{50}$---intractable.
+The rank theorem \textbf{avoids this enumeration} entirely: it checks
+a structural property (tokens per circuit) without exploring states.
+
+\begin{observation}
+We must never build a reachability-based model checker for the marked
+graph.  The rank theorem provides the liveness guarantee without
+state enumeration.
+\end{observation}
+
+\paragraph{Selection and choice.}
+A pure marked graph has no choice: every place has exactly one output
+transition.  CHP selections (\texttt{sel}/\texttt{det-sel}) introduce
+choice.  In the general Petri-net taxonomy, this moves us from marked
+graphs (polynomial liveness) to free-choice nets (still polynomial
+for liveness, but NP-complete for some properties) or beyond (general
+Petri nets, where liveness is EXPSPACE-complete).
+
+CHP's \emph{structured} selection avoids the worst case.  A CHP
+selection is a single ``choose-one'' node, not an arbitrary Petri-net
+fork.  The selection resolves in one cycle (guard evaluation), and the
+pipeline proceeds along one branch.  This is a free-choice pattern,
+where liveness remains polynomial (Desel and Esparza, 1995).
+
+\paragraph{Data-dependent guards.}
+If a guard depends on data (\texttt{[x > 0 -> ...]}), the
+scheduling decision cannot be resolved statically---it depends on
+runtime values.  Exploring all possible data values is exponential in
+the data width ($2^{32}$ for a 32-bit word).
+
+We handle this by scheduling \textbf{conservatively}: the scheduler
+assumes worst-case latency for each branch and proves the abstraction
+is sound in Lean, not by enumerating data values.  The marked graph
+treats each selection as a single transition with worst-case latency
+(Section~\ref{sec:translation}).
+
+\paragraph{Composition.}
+$N$~pipeline stages with~$K$ states each produce a product state
+space of~$K^N$ if enumerated.  For a 7-stage MIPS pipeline with
+$\sim$10~states per stage, the product is $10^7 = 10$~million
+states---tractable for a model checker, but unnecessary.
+
+We use \textbf{compositional reasoning} instead: prove each stage
+correct independently (forward simulation in Lean), then compose via
+the compositional refinement theorem
+(\texttt{Compositional.lean}).  The per-stage proof is $O(K)$;
+composition is a single theorem application.  Total cost: $O(N
+\times K)$, not~$K^N$.
+
+\subsection{The design principle}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Task} & \textbf{Tool} & \textbf{Complexity} \\
+\midrule
+Scheduling & Marked graph (ASAP) & Polynomial \\
+Deadlock check & Rank theorem & Polynomial \\
+Skid insertion & Circuit analysis & Polynomial \\
+Per-stage correctness & Lean forward simulation & Proof (no enum) \\
+Composition & Lean compositional theorem & Proof (no enum) \\
+Fine-grained ALU & Lean omega/decide & $O(2^W)$; $W\leq 16$ ok \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The marked graph handles \textbf{scheduling} and \textbf{structural
+analysis} (polynomial).  Lean handles \textbf{correctness
+verification} (no state explosion; proof by induction and
+simulation).  Neither builds a product state space.
+
+\paragraph{What we must NOT build.}
+A model checker that explores all reachable markings of the marked
+graph.  The graph is for synthesis-time scheduling, not for
+verification-time correctness.  Correctness is Lean's job.
+
+\subsection{Comparison to other approaches}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Approach} & \textbf{State explosion?} & \textbf{Our use} \\
+\midrule
+Explicit model checking (SPIN) & $O(K^N)$ states & Avoid \\
+BDD-based (NuSMV) & Exponential worst case & Leaf ALUs only \\
+SAT/SMT (bounded) & Exponential in depth & Leaf ALUs only \\
+Theorem proving (Lean) & No explosion & Primary path \\
+Marked-graph analysis & Polynomial & Scheduling \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Concrete numbers: MiniMIPS Fetch}
+
+The Fetch stage CHP has 5~operations in a loop.  The marked graph:
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Places & 6 (5 inter-op + 1 loop back-edge) \\
+Transitions & 5 (LoadAddr!, LoadData?, pc:=, FD\_pc!, FD\_instr!) \\
+Arcs & 12 (one in + one out per place) \\
+Directed circuits & 2 (loop circuit + channel feedback) \\
+Rank theorem checks & 2 (sum tokens on each circuit) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The liveness check: two circuit checks, each summing $\leq 6$
+tokens.  Cost: microseconds.
+
+Compare to what a model checker would face for the \emph{full}
+7-stage MIPS pipeline: each stage has $\sim$32~bits of register
+state, so the product state space is $\sim 2^{7 \times 32} =
+2^{224}$---completely intractable.  Even with BDD compression, this
+is far beyond reach.
+
+With our approach: 7~per-stage Lean proofs (each $\sim$100~lines)
+plus one composition theorem application.  Total verification cost:
+minutes, not millennia.
+
+
+%======================================================================
 \section{Worked Example: MiniMIPS Fetch}
 \label{sec:fetch}
 %======================================================================
