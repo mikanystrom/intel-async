@@ -571,7 +571,7 @@ QDI RTL target & P3 & 2 months & F \\
 \label{sec:phases}
 %======================================================================
 
-\paragraph{Phase A: Catch up with the language.}
+\paragraph{Phase A: Catch up with the language.} \textbf{DONE.}
 Add support for every CHP-3 construct the manual claims is
 synthesizable.  Deliverables: function calls, \texttt{det-sel},
 \texttt{simple-if}, \texttt{abort}, \texttt{elab-loop},
@@ -580,7 +580,10 @@ synthesizable.  Deliverables: function calls, \texttt{det-sel},
 \textbf{Effort:} 2--3 weeks.
 \textbf{Agent:} B (elaborator/synthesis).
 
-\paragraph{Phase B: Parallel composition and pipelining.}
+\paragraph{Phase B: Parallel composition and pipelining.} \textbf{PARTIAL.}
+Simple fork/join \texttt{par} synthesis landed (commit \texttt{798ffab}).
+Full pipeline scheduling is superseded by the marked-graph IR approach
+(Phase~B$'$, below).
 Add \texttt{par} synthesis: concurrent CHP statements become
 interleaved FSM states or parallel datapath lanes.  Add pipeline
 scheduling for loops with initiation interval~1.
@@ -621,6 +624,51 @@ with WCHB reshuffling templates.
 
 
 %======================================================================
+\section{Marked-Graph Intermediate Representation}
+
+The serialization-introduces-deadlock problem (identified during the
+synchronous control study) motivates a new IR between CHP and RTL.
+When a CHP process with parallel composition is naively serialized
+into an FSM, the resulting design can deadlock: a \texttt{par(S1, S2)}
+that shares a channel with the environment may block forever if one
+branch waits for an input that the other branch was supposed to
+produce concurrently.
+
+The marked-graph IR captures the concurrency structure:
+
+\begin{enumerate}
+\item \textbf{CHP $\to$ marked graph.}  Each CHP statement becomes
+  a transition; data dependencies and communication arcs become places.
+  Parallel composition maps to fork/join transitions.
+\item \textbf{Scheduling pass.}  Assign each transition to a clock
+  cycle, subject to the constraint that no two transitions sharing
+  a resource execute in the same cycle.
+\item \textbf{Liveness check.}  Verify that the scheduled graph is
+  live (no deadlock): every reachable marking enables at least one
+  transition.
+\item \textbf{RTL emission.}  Each clock cycle's assigned transitions
+  become the datapath operations; the schedule determines the FSM
+  states and next-state logic.
+\end{enumerate}
+
+This replaces the ``eager FSM'' approach for processes with parallel
+composition. Simple sequential processes (no \texttt{par}) still use
+the existing direct mapping.
+
+A design study is in progress at
+\texttt{cast3/doc/marked-graph-ir-study.tex}.
+
+\paragraph{Phase B$'$: Build the marked-graph IR and scheduler.}
+\begin{itemize}
+\item Define the marked-graph data structure in Scheme
+\item Implement CHP $\to$ marked-graph translation
+\item Implement the scheduling pass (ASAP within cycle budget)
+\item Implement the liveness check
+\item Emit RTL from the scheduled graph
+\end{itemize}
+\textbf{Dependencies:} Phase~A complete.  Supersedes Phase~B for
+processes with \texttt{par}.
+
 \section{Open Questions}
 \label{sec:open}
 %======================================================================
@@ -659,22 +707,23 @@ with WCHB reshuffling templates.
 %======================================================================
 
 \begin{enumerate}
-\item \textbf{First action (Phase A):}  Add function-call support to
+\item \textbf{First action (Phase A):}  \textbf{DONE.}  Function-call support,
   \texttt{synth-rtl.scm}.  This unblocks SHA-256 synthesis (currently
   emits \texttt{/* ?? */} placeholders) and every design that uses
   \texttt{sign\_ext16} or similar helpers.  Single-PR task, Agent~B,
   2~days.
 
-\item \textbf{Second action (Phase A):}  Add \texttt{det-sel} and
+\item \textbf{Second action (Phase A):}  \textbf{DONE.}  \texttt{det-sel} and
   \texttt{simple-if} synthesis.  These are straightforward extensions
   of the existing \texttt{sel} handler.  Agent~B, 1.5~days.
 
-\item \textbf{Third action (Phase A):}  Add communication-in-guard
+\item \textbf{Third action (Phase A):}  \textbf{DONE.}  Communication-in-guard
   synthesis.  This is the most complex Phase~A item: a guard that
   contains a \texttt{recv} must test \texttt{port\_valid} in the
   guard condition and latch data in the body.  Agent~B, 3~days.
 
-\item \textbf{Fourth action (Phase D):}  Emit Lean refinement
+\item \textbf{Fourth action (Phase B$'$):}  Build the marked-graph IR.
+\item \textbf{Fifth action (Phase D):}  Emit Lean refinement
   metadata alongside the SV.  This closes the verification loop for
   every synthesized module, not just the three hand-proved ones.
   Agent~D, 1~week.

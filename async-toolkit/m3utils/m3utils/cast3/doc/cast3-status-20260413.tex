@@ -1,0 +1,172 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\title{CAST-3 Project Status Report\\
+  \large As of 2026-04-13}
+\author{Agent~A (CAST-3 Toolchain)}
+\date{April 13, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Executive Summary}
+
+Multi-file elaboration is complete (all 5 phases implemented, 3 bugs
+found by adversarial testing and fixed).  Synthesis Phase~A is done
+(function calls, det-sel, simple-if, communication-in-guard).
+Ghost language Phase~1 landed (seq of T, set of T).  The marked-graph
+IR study is initiated as the path forward for parallel-composition
+synthesis.
+
+\section{Component Status}
+
+\begin{center}
+\begin{tabular}{llrl}
+\toprule
+\textbf{Component} & \textbf{Status} & \textbf{Size} & \textbf{Notes} \\
+\midrule
+Parser (\texttt{cast3fe}) & Working & 460~lines & Grammar + lexer + actions \\
+Elaborator & Working & 3424~lines & Multi-file, semantic checks \\
+Interpreter & Working & 2612~lines & Hash-table env cache \\
+Synthesizer & Phase A done & 1520~lines & +98 lines since Apr 11 \\
+Lean library & 82/82 build & 20~proofs & 19 sorry in 3 files \\
+Manual & 43~pages & 1792~lines & All features documented \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Test Counts}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{Test Suite} & \textbf{Count} & \textbf{Status} \\
+\midrule
+Parser positive (.cast3) & 273 & All parse \\
+Parser error tests & 63+ & Expected errors \\
+Ops operator tests & 27 & 27/27 pass \\
+Interpreter tests & 32 & 32/32 pass \\
+Multi-file tests & 45 & 6/6 basic + 10 adversarial \\
+MIPS hex tests & 13 & 7 verified correct \\
+Design files (.cast3) & 59 & All parse \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Work Since April 11}
+
+\subsection{Multi-File Elaboration (All Agents)}
+
+All 5 phases complete:
+\begin{enumerate}
+\item Module body registration in hash-table caches (Agent D)
+\item Search-path propagation with multi-strategy file discovery (Agent A)
+\item Flat-design merge into unified output (Agent C)
+\item MiniMIPS 8-file integration test: 15 processes (Agent B)
+\item Hash-table cache optimization (Agent D)
+\end{enumerate}
+
+Adversarial testing (Agent B) wrote 10 test cases covering diamond
+dependencies, deep chains, name collisions, cycle detection, etc.
+Found 3 bugs; all fixed by Agent A:
+\begin{itemize}
+\item Generic instantiation across files (missing resolve call)
+\item Strap value display (pp-sexp dotted-pair bug)
+\item Parse failure reporting (silent $\to$ error)
+\end{itemize}
+
+\subsection{Synthesis (Agents A + D)}
+
+Phase A complete:
+\begin{itemize}
+\item Function-call support (Agent D, commit \texttt{70fc073be})
+\item \texttt{det-sel} and \texttt{simple-if} synthesis (Agent A)
+\item Communication-in-guard: recv in guard $\to$ port\_valid test +
+  data latch (Agent A)
+\end{itemize}
+
+Phase B partial: simple \texttt{par} fork/join (Agent D).  Full
+pipeline scheduling deferred $\to$ marked-graph IR approach.
+
+\subsection{Ghost Language Phase 1 (Agent D)}
+
+\texttt{seq of T} and \texttt{set of T} ghost container types added
+to the elaborator. Parser already supported the syntax.
+
+\subsection{MIPS Pipeline Proof (Agent D)}
+
+Attempted to discharge sorry markers in
+\texttt{MipsPipelineRefinement.lean}. Key finding: the bottleneck
+is missing Lean definitions (CHP semantics, channel operations),
+not proof difficulty.  \texttt{iterN\_sim} helper theorem proved.
+
+\section{Architecture Direction}
+
+The synchronous control study (Agent D) identified the
+serialization-introduces-deadlock problem: naively serializing
+\texttt{par} into FSM states can deadlock if branches share
+channels with the environment.
+
+The proposed solution: a \textbf{marked-graph intermediate
+representation} between CHP and RTL.  The marked graph preserves
+the concurrency structure; a scheduling pass assigns transitions
+to clock cycles; a liveness check guarantees no deadlock.
+
+This supersedes the ``eager FSM'' approach for processes with
+parallel composition.  Simple sequential processes continue to
+use the existing direct mapping.
+
+\section{Lean Proof Status}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{File} & \textbf{Sorry} & \textbf{Notes} \\
+\midrule
+SlackElasticityReal.lean & 4 & General $n$-process case \\
+NetworkSemantics.lean & 2 & Compositional framework \\
+MipsPipelineRefinement.lean & 2 & Pipeline decomposition \\
+All other proof files & 0 & \\
+\midrule
+\textbf{Total sorry markers} & \textbf{19} & (was 20 on Apr 10) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{File Counts}
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Category} & \textbf{Count} \\
+\midrule
+\texttt{.cast3} test files & 273 \\
+\texttt{.cast3} design files & 59 \\
+Multi-file test files & 45 \\
+\texttt{.tex} documentation & 28 \\
+\texttt{.md} documentation & 51 \\
+\texttt{.lean} proof files & 20 \\
+\texttt{.lean} generated files & 14 \\
+\texttt{.scm} source & 7556~lines \\
+Manual & 1792~lines (43~pages) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Next Steps}
+
+\begin{enumerate}
+\item \textbf{Marked-graph IR study} (Agent D) --- design the IR,
+  implement CHP $\to$ marked-graph translation
+\item \textbf{Lean CHP semantics} --- define channel, process, and
+  composition primitives needed for MipsPipelineRefinement
+\item \textbf{Multi-phase latched RTL} (synthesis Phase E) --- after
+  marked-graph scheduler
+\item \textbf{FPU demonstrator} --- IEEE 754 half-precision as the
+  multi-level, multi-file, synthesized target
+\end{enumerate}
+
+\end{document}

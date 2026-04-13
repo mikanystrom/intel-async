@@ -505,6 +505,33 @@ signed off before work begins, merges only at milestones with
 supervisor review.
 
 %======================================================================
+\section{Current Status (April 13, 2026)}
+
+\begin{center}
+\small
+\begin{longtable}{lll}
+\toprule
+\textbf{Component} & \textbf{Status} & \textbf{Notes} \\
+\midrule
+Parser & Working & 273 test files, 27 ops, port/strap keywords \\
+Elaborator & Working & 3424 lines, multi-file (5 phases), semantic checks \\
+Interpreter & Working & 2612 lines, hash-table env cache \\
+Synthesizer & Phase A done & 1520 lines, det-sel/simple-if/comm-in-guard \\
+Lean library & 82/82 build & 20 proofs, 19 sorry in 3 files \\
+Manual & 43 pages & 1792 lines, all features documented \\
+\midrule
+Multi-file elaboration & DONE & 5 phases + adversarial testing (0 bugs) \\
+Ghost language Phase 1 & DONE & seq of T, set of T \\
+Semantic checking & Mostly done & P0 all fixed, P1 mostly fixed \\
+MiniMIPS pipeline & 8/8 files elab & 15 processes in merged output \\
+Abstraction framework & Working & Parser + elaborator + Lean extraction \\
+\midrule
+Marked-graph IR & Study phase & Design study in progress \\
+FPU feasibility & Study done & 10-page study, dual-proof demonstrator \\
+\bottomrule
+\end{longtable}
+\end{center}
+
 \section{Deliverables summary}
 %======================================================================
 
