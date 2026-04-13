@@ -102,6 +102,7 @@
 (define (sbits-type? t)    (eq? (type-tag t) 'sbits-type))
 (define (record-type? t)   (eq? (type-tag t) 'record-type))
 (define (enum-type? t)     (eq? (type-tag t) 'enum-type))
+(define (seq-type? t)      (eq? (type-tag t) 'seq-type))
 (define (set-type? t)      (eq? (type-tag t) 'set-type))
 (define (array-type? t)    (eq? (type-tag t) 'array-type))
 (define (open-array-type? t) (eq? (type-tag t) 'open-array-type))
@@ -571,6 +572,7 @@
    ((bits-type? t) (format "bits[~a]" (width-of t)))
    ((sbits-type? t) (format "sbits[~a]" (width-of t)))
    ((enum-type? t) (format "{~a}" (string-join (enum-values t) ", ")))
+   ((seq-type? t) (format "seq of ~a" (type->string (cadr t))))
    ((set-type? t) (format "set of ~a" (type->string (set-base-type t))))
    ((array-type? t)
     (format "array[~a..~a] of ~a"

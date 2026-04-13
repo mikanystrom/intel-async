@@ -1,0 +1,16 @@
+(* Error: seq of nat used in a non-ghost variable *)
+interface ErrSeqReal;
+  type T <: process (port +R : nat[8]);
+end ErrSeqReal.
+
+module ErrSeqReal;
+  reveal T = process
+    chp {
+      var trace : seq of nat;
+    begin
+      R!0
+    end
+    }
+  end;
+begin
+end ErrSeqReal.

@@ -206,6 +206,7 @@ type_expr:
   record_end               T_RECORD field_list T_END
   channel                  T_CHANNEL '(' type_expr ')'
   enum                     '{' enum_list '}'
+  seq                      T_SEQ T_OF type_expr
   set                      T_SET T_OF type_expr
   array                    T_ARRAY '[' expr T_DOTDOT expr ']' T_OF type_expr
   open_array               T_ARRAY T_OF type_expr
