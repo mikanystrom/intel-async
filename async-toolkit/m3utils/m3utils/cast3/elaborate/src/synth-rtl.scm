@@ -25,6 +25,9 @@
 
 (define NL (string #\newline))
 
+;; Collector for CHP assert expressions -> SVA properties
+(define *synth-asserts* '())
+
 ;; ===================================================================
 ;; Function / type-alias tables for procedure call synthesis
 ;; ===================================================================
@@ -364,9 +367,17 @@
                 ;; skip: ignore
                 ((skip) (loop-stmts rest cur-name cur-actions acc))
 
-                ;; print/assert: ignore for synthesis
-                ((print assert)
+                ;; print: ignore for synthesis
+                ((print)
                  (loop-stmts rest cur-name cur-actions acc))
+
+                ;; assert: collect for SVA emission (not dropped)
+                ((assert)
+                 (let ((assert-expr (cadr stmt)))
+                   ;; Store in a global collector for later SVA emission
+                   (set! *synth-asserts*
+                         (cons (list cur-name assert-expr) *synth-asserts*))
+                   (loop-stmts rest cur-name cur-actions acc)))
 
                 ;; ghost variables/assignments: specification-only, drop
                 ((ghost-var-decl ghost-var-decl-init ghost-assign)
@@ -633,6 +644,7 @@
 ;; ===================================================================
 
 (define (synth-process proc-sexp output-path)
+  (set! *synth-asserts* '())  ;; reset assert collector
   ;; proc-sexp: (process "ModName" "TypeName" (ports ...) (chp ...))
   (let* ((mod-name (cadr proc-sexp))
          (ports-clause (cadddr proc-sexp))
@@ -754,8 +766,33 @@
      "  end" NL
      "end" NL
      NL
+     ;; SVA properties from CHP assert statements
+     (emit-sva-properties var-names)
      "endmodule" NL)))
 
+
+
+;; ===================================================================
+;; SVA property emission
+;; ===================================================================
+
+;; Emit SVA properties collected from CHP assert statements.
+;; Each assert is gated by its FSM state.
+(define (emit-sva-properties var-names)
+  (if (null? *synth-asserts*)
+      ""
+      (string-append
+       "// --- SVA properties from CHP assert statements ---" NL
+       (apply string-append
+              (map (lambda (a)
+                     (let ((state-name (car a))
+                           (expr (cadr a)))
+                       (string-append
+                        "assert property (@(posedge clk) disable iff (!rst_n)" NL
+                        "  (state_r == " state-name ") |-> "
+                        (emit-sv-expr-reg expr var-names) ");" NL)))
+                   (reverse *synth-asserts*)))
+       NL)))
 
 ;; ===================================================================
 ;; Port declarations
