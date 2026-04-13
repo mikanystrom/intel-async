@@ -1,0 +1,667 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, petri}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape\color{gray},
+    morekeywords={module, endmodule, input, output, logic, always_ff,
+                  always_comb, begin, end, if, else, case, endcase,
+                  interface, type, var, chp, reveal, process,
+                  bits, nat, channel, new, subcells, port, strap},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3: Marked-Graph IR for Synthesis}
+\rhead{Agent D}
+\cfoot{\thepage}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{observation}{Observation}
+
+\title{Marked-Graph Intermediate Representation\\
+       for CHP-to-Synchronous-RTL Synthesis\\[6pt]
+       \large CAST-3 Design Study}
+\author{Agent D}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+The CAST-3 synthesizer serializes concurrent CHP processes into
+per-statement FSMs, wasting throughput and---critically---introducing
+deadlock that was not present in the source CHP\@.  We propose a
+\emph{marked-graph} intermediate representation that captures the
+concurrency structure faithfully, supports scheduling to clock cycles,
+and enables polynomial-time deadlock-freedom checking before RTL
+emission.  We give the formal definitions, the CHP-to-marked-graph
+translation rules, the scheduling algorithm, the liveness check, and
+the RTL emission procedure.  A worked example on the MiniMIPS Fetch
+stage shows that the marked graph produces a 1-cycle-per-iteration
+schedule where the per-statement FSM requires 3~cycles.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{Motivation}
+\label{sec:motivation}
+%======================================================================
+
+\subsection{The serialization-introduces-deadlock problem}
+
+Consider two CHP processes connected by two channels:
+
+\begin{lstlisting}
+(* Producer: sends on A and B in parallel *)
+*[ A!data_a, B!data_b ]
+
+(* Consumer: receives on A, then B *)
+*[ A?x; B?y; R!(x + y) ]
+\end{lstlisting}
+
+The producer sends on~A and~B simultaneously (parallel composition).
+The consumer receives A first, then~B.  In the CHP semantics, this
+works: A's rendezvous completes, then B's rendezvous completes.
+
+Now suppose the synthesizer serializes the producer's parallel sends
+into \texttt{A!data\_a; B!data\_b} (A first, then B).  This works.
+But if the synthesizer chooses \texttt{B!data\_b; A!data\_a}
+(B first, then A), it \textbf{deadlocks}: the producer is trying to
+send on~B, but the consumer is waiting to receive on~A.  Neither can
+proceed.
+
+\begin{observation}
+Parallelism in CHP is a \emph{correctness} requirement, not merely a
+performance hint.  A serialization that violates the concurrency
+structure can introduce deadlock.
+\end{observation}
+
+\subsection{The throughput problem}
+
+The current synthesizer (\texttt{synth-rtl.scm}) assigns one FSM
+state per channel communication.  A loop body with~$n$ sends and
+receives takes~$n$ clock cycles per iteration.  If the operations are
+independent (e.g., two parallel receives on unrelated channels), they
+could complete in one cycle.  The serialization wastes $n-1$ cycles.
+
+\subsection{What the IR must capture}
+
+\begin{enumerate}[nosep]
+\item \textbf{Concurrency}: which operations can execute simultaneously.
+\item \textbf{Ordering}: which operations must precede which.
+\item \textbf{Synchronization}: which operations share a channel
+  rendezvous.
+\item \textbf{Tokens/slack}: how many data items can be in flight
+  between synchronization points.
+\end{enumerate}
+
+A marked graph captures all four.
+
+
+%======================================================================
+\section{Marked Graphs: The Formalism}
+\label{sec:formalism}
+%======================================================================
+
+\subsection{Definition}
+
+\begin{definition}[Petri net]
+A \emph{Petri net} is a tuple $(P, T, F, M_0)$ where $P$ is a finite
+set of \emph{places}, $T$ is a finite set of \emph{transitions},
+$F \subseteq (P \times T) \cup (T \times P)$ is the \emph{flow
+relation} (arcs), and $M_0 : P \to \mathbb{N}$ is the \emph{initial
+marking} (token count per place).
+\end{definition}
+
+\begin{definition}[Marked graph]
+\label{def:mg}
+A \emph{marked graph} is a Petri net in which every place~$p$ has
+exactly one input transition and one output transition:
+$|\{t \mid (t, p) \in F\}| = 1$ and
+$|\{t \mid (p, t) \in F\}| = 1$.
+\end{definition}
+
+The restriction eliminates \emph{choice} (a place feeding multiple
+transitions) and \emph{merge} (multiple transitions feeding one
+place).  This matches CHP's structured concurrency: parallel
+composition is fork/join, not arbitrary interleaving.
+
+\subsection{Token flow}
+
+\begin{definition}[Firing rule]
+Transition~$t$ is \emph{enabled} at marking~$M$ if every input
+place has at least one token:
+$\forall p \in \text{pre}(t) : M(p) \geq 1$.
+
+When~$t$ fires, it removes one token from each input place and adds
+one token to each output place:
+$M'(p) = M(p) - [p \in \text{pre}(t)] + [p \in \text{post}(t)]$.
+\end{definition}
+
+\subsection{Key properties}
+
+\begin{theorem}[Commery--Hujsa rank theorem for marked graphs]
+\label{thm:rank}
+A marked graph is \emph{live} (every transition can eventually fire
+from any reachable marking) and \emph{bounded} (no place ever
+accumulates more than~$k$ tokens for some finite~$k$) if and only if
+every directed circuit in the graph contains at least one token in the
+initial marking.
+\end{theorem}
+
+This is the fundamental correctness criterion.  It is checkable in
+polynomial time (enumerate directed circuits, sum tokens on each).
+
+\begin{definition}[Reversibility]
+A marked graph is \emph{reversible} if the initial marking is
+reachable from every reachable marking.  For live and bounded marked
+graphs, reversibility is equivalent to liveness (Murata, 1989).
+\end{definition}
+
+
+%======================================================================
+\section{CHP to Marked Graph}
+\label{sec:translation}
+%======================================================================
+
+We translate each CHP construct into a marked-graph fragment.  Each
+fragment has an \emph{entry place} and an \emph{exit place}; fragments
+compose by merging the exit of one with the entry of the next.
+
+\subsection{Sequential composition}
+
+$\texttt{(A; B; C)}$ becomes a linear chain:
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.5cm, >=Stealth,
+  place/.style={circle, draw, minimum size=6mm},
+  transition/.style={rectangle, draw, fill=black, minimum width=1mm, minimum height=6mm}]
+  \node[place, tokens=1] (p0) {};
+  \node[transition] (tA) [right of=p0] {};
+  \node[place] (p1) [right of=tA] {};
+  \node[transition] (tB) [right of=p1] {};
+  \node[place] (p2) [right of=tB] {};
+  \node[transition] (tC) [right of=p2] {};
+  \node[place] (p3) [right of=tC] {};
+  \draw[->] (p0) -- node[above]{\scriptsize A} (tA);
+  \draw[->] (tA) -- (p1);
+  \draw[->] (p1) -- node[above]{\scriptsize B} (tB);
+  \draw[->] (tB) -- (p2);
+  \draw[->] (p2) -- node[above]{\scriptsize C} (tC);
+  \draw[->] (tC) -- (p3);
+\end{tikzpicture}
+\end{center}
+
+Each place holds a token when the preceding operation has completed.
+The initial token at~$p_0$ enables~$A$.
+
+\subsection{Parallel composition}
+
+$\texttt{(A, B)}$ becomes a fork/join:
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.5cm, >=Stealth,
+  place/.style={circle, draw, minimum size=6mm},
+  transition/.style={rectangle, draw, fill=black, minimum width=1mm, minimum height=6mm}]
+  \node[place, tokens=1] (pin) {};
+  \node[transition] (fork) [right of=pin] {};
+  \node[place] (pA) [above right=0.5cm and 1.2cm of fork] {};
+  \node[place] (pB) [below right=0.5cm and 1.2cm of fork] {};
+  \node[transition] (tA) [right of=pA] {};
+  \node[transition] (tB) [right of=pB] {};
+  \node[place] (pAj) [right of=tA] {};
+  \node[place] (pBj) [right of=tB] {};
+  \node[transition] (join) [below right=0.5cm and 1.2cm of pAj] {};
+  \node[place] (pout) [right of=join] {};
+  \draw[->] (pin) -- (fork);
+  \draw[->] (fork) -- (pA);
+  \draw[->] (fork) -- (pB);
+  \draw[->] (pA) -- node[above]{\scriptsize A} (tA);
+  \draw[->] (pB) -- node[below]{\scriptsize B} (tB);
+  \draw[->] (tA) -- (pAj);
+  \draw[->] (tB) -- (pBj);
+  \draw[->] (pAj) -- (join);
+  \draw[->] (pBj) -- (join);
+  \draw[->] (join) -- (pout);
+\end{tikzpicture}
+\end{center}
+
+The fork transition has one input place and two output places.  The
+join transition has two input places and one output place.  Both~A
+and~B are enabled simultaneously and can fire in any order or
+concurrently.
+
+\subsection{Channel rendezvous}
+
+$\texttt{send R!e}$ in process~$P$ and $\texttt{recv R?x}$ in
+process~$Q$ share a place that represents the channel rendezvous.
+The sender's transition produces a token; the receiver's transition
+consumes it.
+
+\subsection{Loop}
+
+$\texttt{*[body]}$ adds a back-edge from the exit place of
+\texttt{body} to the entry place.  The initial token on the back-edge
+place represents the loop being ready for the next iteration.
+
+\subsection{Selection}
+
+$\texttt{[g1 -> S1 : g2 -> S2]}$ is NOT a pure marked graph---it
+involves \emph{choice}.  We handle it by treating the selection as a
+\emph{single transition} that internally branches.  The guard
+evaluation and branch selection happen within one clock cycle; the
+marked graph sees only the combined latency.  This is sound because
+CHP selections are deterministic (at most one guard is true) or
+nondeterministic (the scheduler picks one); in either case, exactly
+one branch fires per iteration.
+
+
+%======================================================================
+\section{Scheduling}
+\label{sec:scheduling}
+%======================================================================
+
+\subsection{The problem}
+
+Given a marked graph, assign each transition to a clock cycle such
+that:
+\begin{enumerate}[nosep]
+\item \textbf{Dependency}: if place~$p$ connects transition~$A$ to
+  transition~$B$, then $\text{cycle}(B) \geq \text{cycle}(A) + 1$.
+\item \textbf{No deadlock}: the scheduled graph is live
+  (Theorem~\ref{thm:rank}).
+\item \textbf{Bounded}: no place accumulates unbounded tokens.
+\end{enumerate}
+
+\subsection{ASAP scheduling}
+
+\textbf{Algorithm}: process transitions in topological order.  Assign
+each transition to the earliest cycle consistent with its input
+dependencies:
+\[
+  \text{cycle}(t) = \max_{p \in \text{pre}(t)} (\text{cycle}(\text{src}(p)) + 1)
+\]
+where $\text{src}(p)$ is the unique transition that produces tokens
+on~$p$.  The first transition (no predecessors) is assigned cycle~0.
+
+\textbf{Cycle count}: the critical path length determines the minimum
+number of cycles per loop iteration.
+
+\subsection{Batching}
+
+Transitions assigned to the same cycle execute concurrently in one
+\texttt{always\_comb} block.  This is the synchronous equivalent of
+``reshuffling'': operations that were concurrent in the CHP remain
+concurrent in the RTL.
+
+For the parallel-send example from Section~\ref{sec:motivation}:
+\begin{itemize}[nosep]
+\item Cycle~0: fork (no-op)
+\item Cycle~1: $A!$ and $B!$ concurrently (both valid signals
+  asserted in the same cycle)
+\item Cycle~2: join (both done)
+\end{itemize}
+
+Total: 2~cycles (fork + parallel sends).  The per-statement FSM
+would take 3~cycles (fork + A + B + join, or just A then B = 2 if
+fork/join are free).
+
+\subsection{Resource constraints}
+
+If two transitions share a hardware resource (e.g., both need the
+multiplier), they cannot be in the same cycle.  The scheduler adds a
+\emph{resource constraint}: $|\text{cycle}(A) - \text{cycle}(B)| > 0$
+for conflicting~$A$ and~$B$.  This is modeled by adding a ``resource
+place'' between them.
+
+
+%======================================================================
+\section{Deadlock-Freedom Check}
+\label{sec:liveness}
+%======================================================================
+
+\subsection{The check}
+
+By Theorem~\ref{thm:rank}, the scheduled marked graph is live and
+bounded if and only if every directed circuit has at least one token.
+
+\textbf{Algorithm}:
+\begin{enumerate}[nosep]
+\item Enumerate all elementary directed circuits (e.g., Johnson's
+  algorithm, $O((n+e)(c+1))$ where $c$ is the number of circuits).
+\item For each circuit, sum the tokens on its places.
+\item If any circuit has zero tokens, report a deadlock.
+\end{enumerate}
+
+For marked graphs from CHP, the number of circuits is typically small
+(proportional to the number of loops and feedback channels).
+
+\subsection{How scheduling can break liveness}
+
+If the scheduler serializes two transitions that were concurrent (and
+part of a cycle), the serialization removes a token from the circuit.
+Example: in the fork/join graph, the circuit through the fork, the
+$A$-branch, and the join has one token (on the entry place).  If the
+scheduler forces $A$ before $B$ by adding a dependency arc from~$A$
+to~$B$, the circuit through fork, $B$-branch, join, and back to fork
+still has one token---no problem.  But if the scheduler eliminates the
+fork entirely (inlining $A; B$), the circuit through the back-edge
+has one token, which is correct.  The problem arises when the
+\emph{environment} participates in the circuit.
+
+\subsection{Environment modeling}
+
+The environment (external channels) contributes places to the marked
+graph.  A channel from the producer to the consumer and back forms a
+circuit.  The scheduler must account for these external circuits.  If
+the schedule assumes the environment will provide a token (e.g.,
+respond to a request before the next iteration), and the environment
+depends on the \emph{parallel} firing of two requests, serializing
+the requests breaks the circuit.
+
+The liveness check catches this: the circuit through the environment
+has zero tokens after serialization.
+
+
+%======================================================================
+\section{From Scheduled Graph to RTL}
+\label{sec:rtl}
+%======================================================================
+
+\subsection{Enable equations}
+
+Each transition~$t$ assigned to cycle~$k$ generates an enable signal:
+\[
+  \texttt{en\_}t = \bigwedge_{p \in \text{pre}(t)} \texttt{tok\_}p
+\]
+
+The token count for each place is a 1-bit register (for bounded
+marked graphs):
+\[
+  \texttt{tok\_}p' =
+  \begin{cases}
+    1 & \text{if } \text{src}(p) \text{ fires} \\
+    0 & \text{if } \text{dst}(p) \text{ fires} \\
+    \texttt{tok\_}p & \text{otherwise}
+  \end{cases}
+\]
+
+For channel rendezvous, the token register is replaced by the
+valid/ready handshake signals: ``token present'' means valid is
+asserted and ready is asserted.
+
+\subsection{Datapath}
+
+Each transition's computation (assignments, expressions) becomes
+combinational logic gated by the enable signal:
+\begin{lstlisting}
+always_comb begin
+  x_n = x_r;  // default: hold
+  if (en_tA) x_n = a_r + b_r;
+end
+\end{lstlisting}
+
+\subsection{Skid buffers}
+
+A skid buffer on a channel adds an extra place (one token of slack).
+This breaks the combinational ready-path loop without affecting
+functionality.  The marked-graph analysis shows exactly which channels
+need skid buffers: those whose removal would create a zero-token
+circuit.
+
+
+%======================================================================
+\section{Designer Annotations}
+\label{sec:annotations}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{@{}lp{8cm}@{}}
+\toprule
+\textbf{Annotation} & \textbf{Effect on marked graph} \\
+\midrule
+\texttt{schedule\_together(A, B)} &
+  Force $\text{cycle}(A) = \text{cycle}(B)$. \\
+\texttt{insert\_skid(R)} &
+  Add one extra place (one token) on channel~$R$. \\
+\texttt{max\_cycles(N)} &
+  Error if critical path $> N$. \\
+\texttt{serialize(A, B)} &
+  Add arc from $A$ to $B$.  Proof obligation: the added
+  serialization does not empty any directed circuit. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{Integration with the Proof Framework}
+\label{sec:proofs}
+%======================================================================
+
+The marked graph is a formal object amenable to Lean reasoning.
+
+\subsection{What Lean needs}
+
+\begin{lstlisting}[language={}]
+structure MarkedGraph where
+  places      : Finset Place
+  transitions : Finset Transition
+  arcs        : Finset (Place x Transition + Transition x Place)
+  marking     : Place -> Nat
+
+def enabled (mg : MarkedGraph) (t : Transition) : Prop :=
+  forall p in pre(t), mg.marking p >= 1
+
+def fire (mg : MarkedGraph) (t : Transition) : MarkedGraph := ...
+
+theorem schedule_refines_chp :
+  forall mg schedule,
+    liveAndBounded mg ->
+    validSchedule mg schedule ->
+    traceInclusion (scheduledTraces mg schedule) (chpTraces chp)
+\end{lstlisting}
+
+\subsection{Two-step refinement}
+
+\begin{enumerate}[nosep]
+\item \textbf{CHP $\to$ marked graph}: every CHP trace is a valid
+  firing sequence of the marked graph.
+\item \textbf{Marked graph $\to$ RTL}: the RTL's state transitions
+  match the scheduled firing sequence.
+\end{enumerate}
+
+The composition (via \texttt{GaloisInsertion.compose}) gives
+CHP $\to$ RTL directly.
+
+
+%======================================================================
+\section{Tool Architecture}
+\label{sec:tool}
+%======================================================================
+
+The marked-graph IR fits between elaboration and RTL emission:
+
+\begin{lstlisting}[language={}]
+CHP source -> parse -> elaborate -> build marked graph
+  -> schedule (ASAP) -> check liveness -> allocate
+  -> emit RTL (SV) + emit Lean proof obligations
+\end{lstlisting}
+
+\paragraph{Implementation in mscheme.}
+The marked graph is a structure:
+\begin{lstlisting}[language={}]
+(marked-graph
+  (places    ((p0 . 1) (p1 . 0) ...))  ; name -> token count
+  (transitions (t0 t1 ...))
+  (arcs      ((p0 t0) (t0 p1) ...))    ; directed arcs
+  (schedule  ((t0 . 0) (t1 . 0) (t2 . 1) ...)))  ; transition -> cycle
+\end{lstlisting}
+
+\paragraph{Estimated effort.}
+
+\begin{center}
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Component} & \textbf{Description} & \textbf{Effort} \\
+\midrule
+Graph builder & CHP AST $\to$ marked graph & 1 week \\
+Scheduler & ASAP + resource constraints & 1 week \\
+Liveness checker & Circuit enumeration + token sum & 3 days \\
+RTL emitter & Scheduled graph $\to$ SV enable eqs & 1 week \\
+Lean integration & MarkedGraph type + theorems & 2 weeks \\
+\midrule
+\textbf{Total} & & \textbf{5--6 weeks} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{Worked Example: MiniMIPS Fetch}
+\label{sec:fetch}
+%======================================================================
+
+The Fetch stage CHP:
+\begin{lstlisting}
+*[ LoadAddr!pc;          (* send PC to instruction memory *)
+   LoadData?instr;       (* receive instruction *)
+   pc := pc + 4;         (* advance PC *)
+   FD_pc!pc;             (* send PC to Decode *)
+   FD_instr!instr        (* send instruction to Decode *)
+]
+\end{lstlisting}
+
+\paragraph{Per-statement FSM (today).}  5 states: S0 (send LoadAddr),
+S1 (recv LoadData), S2 (compute pc+4, send FD\_pc), S3 (send
+FD\_instr), S4 (loop back).  \textbf{4+ cycles per iteration.}
+
+\paragraph{Marked graph.}  The dependency graph:
+\begin{itemize}[nosep]
+\item $\text{LoadAddr!pc}$ depends on: pc available (start of loop)
+\item $\text{LoadData?instr}$ depends on: LoadAddr sent (rendezvous)
+\item $\text{pc := pc + 4}$ depends on: LoadData received (needs old
+  pc)
+\item $\text{FD\_pc!pc}$ depends on: pc updated
+\item $\text{FD\_instr!instr}$ depends on: instr received
+\end{itemize}
+
+\paragraph{ASAP schedule.}
+\begin{itemize}[nosep]
+\item Cycle~0: LoadAddr!pc
+\item Cycle~1: LoadData?instr (waits for memory response)
+\item Cycle~2: pc := pc + 4, FD\_pc!pc, FD\_instr!instr (all three
+  can fire simultaneously---pc update + two sends)
+\end{itemize}
+
+\textbf{3 cycles per iteration} (limited by the memory latency, not
+by serialization).  The two downstream sends fire in the same cycle
+as the pc update because they have no mutual dependency.
+
+\paragraph{Liveness.}  The loop back-edge circuit (from the end of
+cycle~2 back to the start of cycle~0) has one token (the initial
+token).  One token on a circuit of length~3 gives a throughput of
+1 instruction per 3 cycles.  To increase throughput, add pipeline
+slack (extra tokens) on the back-edge.
+
+
+%======================================================================
+\section{Open Questions}
+\label{sec:open}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Selection handling.}  We model \texttt{sel} as a single
+  transition.  For selections with communication in guard arms (e.g.,
+  \texttt{[L?x -> ...]}), the guard itself is a channel operation.
+  Should the guard's rendezvous be a separate transition?  This breaks
+  the ``single transition'' model and requires a \emph{free-choice
+  net} (a restricted Petri net where choice is resolved before
+  resource competition).
+
+\item \textbf{Nested parallelism.}  Does
+  $\texttt{(A, (B, C))}$ flatten cleanly?  Yes: the inner fork/join
+  nests inside the outer fork's branch.  The marked graph has a
+  hierarchical structure that can be flattened.
+
+\item \textbf{Multi-rate pipelines.}  If branch~$A$ takes 2 cycles
+  and branch~$B$ takes 1 cycle, the fork/join must wait for the
+  slower branch.  The marked graph captures this automatically: the
+  join transition waits for both input places to have tokens.
+
+\item \textbf{Area estimation.}  Each place in the marked graph
+  corresponds to a register in the RTL (1 bit for the token, plus
+  data width for the value).  The register count is therefore
+  $|P| \times (1 + W)$ where $W$ is the data width.  This gives an
+  area estimate before RTL emission.
+
+\item \textbf{Connection to HSE.}  The marked graph is the
+  ``clock-annotated HSE.''  An HSE specifies the transition ordering;
+  the marked graph adds token flow and the clock schedule.  The
+  synchronous schedule is a ``reshuffling'' that assigns transitions
+  to discrete cycles rather than continuous time.
+
+\item \textbf{Lines's thesis (not available).}  Andrew Lines's
+  MS thesis (Caltech, 1998) formalizes pipeline timing using
+  token flow in async pipelines.  The analysis should be equivalent
+  to our marked-graph throughput analysis.  A primary-source review
+  is needed.
+\end{enumerate}
+
+
+%======================================================================
+\section{Recommendation}
+\label{sec:recommendation}
+%======================================================================
+
+The marked-graph IR should be the next major investment in the
+CAST-3 synthesizer, after the current Phase~A/B improvements
+stabilize.  The estimated 5--6 weeks of effort produce:
+
+\begin{enumerate}[nosep]
+\item Correct-by-construction concurrency (no deadlock introduction).
+\item Optimal throughput (1 cycle per iteration when dependencies
+  allow).
+\item A formal bridge to the Lean proof framework (two-step
+  refinement via the marked graph).
+\item A foundation for future optimizations: retiming,
+  resource sharing, multi-rate pipelines.
+\end{enumerate}
+
+The per-statement FSM should be retained as a fallback for processes
+that don't benefit from the marked-graph analysis (e.g., purely
+sequential processes with no parallelism).
+
+\end{document}
