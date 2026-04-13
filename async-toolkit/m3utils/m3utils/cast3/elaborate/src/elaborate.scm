@@ -2852,85 +2852,104 @@
           (else #f)))))
 
 ;; Type-check subcells: verify channel types match + direction conflicts
+;;
+;; type-check-subcells!: thin dispatcher calling per-item helpers.
+;; Three passes: register channels, check instances, check directions.
+;;
 (define (type-check-subcells! items type-env mod-name global-env)
-  ;; First pass: register channel types
+  ;; Pass 1: register channel types
   (for-each
    (lambda (item)
      (if (and (pair? item) (eq? (car item) 'chan-decl))
-         (let ((chan-name (cadr item))
-               (chan-type (caddr item)))
-           ;; channel-type wraps data type: (channel-type (bits-type 8))
-           (if (and (pair? chan-type) (eq? (car chan-type) 'channel-type))
-               (env-bind! type-env chan-name (cadr chan-type))
-               (env-bind! type-env chan-name chan-type)))))
+         (tc-chan-decl! item type-env)))
    items)
-  ;; Second pass: check instance port bindings + track direction usage
-  ;; chan-dirs: ((chan-name (dir inst-name) ...) ...)
+  ;; Pass 2: check instances + collect direction usage
   (let ((chan-dirs '()))
     (for-each
      (lambda (item)
        (if (and (pair? item) (memq (car item) '(instance new-instance)))
-           (let* ((inst-name (cadr item))
-                  (proc-type (caddr item))
-                  (rest (cdddr item))
-                  ;; Find bindings clause: may be at position 4 or 5
-                  (bindings-clause
-                   (cond
-                    ((and (pair? rest) (pair? (car rest))
-                          (eq? (car (car rest)) 'bindings))
-                     (car rest))
-                    ((and (pair? rest) (pair? (cdr rest))
-                          (pair? (cadr rest))
-                          (eq? (car (cadr rest)) 'bindings))
-                     (cadr rest))
-                    (else '(bindings))))
-                  (ports (resolve-instance-ports proc-type global-env)))
-             (if (and ports (pair? bindings-clause)
-                      (eq? (car bindings-clause) 'bindings))
-                 (begin
-                   (check-port-bindings! inst-name ports
-                     (cdr bindings-clause) type-env mod-name)
-                   ;; Track direction usage per channel
-                   (let loop ((ps ports) (bs (cdr bindings-clause)))
-                     (if (and (pair? ps) (pair? bs))
-                         (let* ((port (car ps))
-                                (binding (car bs))
-                                (port-dir (if (and (pair? port)
-                                                    (eq? (car port) 'port))
-                                              (caddr port) #f))
-                                (bind-name (expr->simple-name binding)))
-                           (if (and bind-name port-dir)
-                               (let ((existing (assoc bind-name chan-dirs)))
-                                 (if existing
-                                     (set-cdr! existing
-                                               (cons (list port-dir inst-name)
-                                                     (cdr existing)))
-                                     (set! chan-dirs
-                                           (cons (cons bind-name
-                                                       (list (list port-dir inst-name)))
-                                                 chan-dirs)))))
-                           (loop (cdr ps) (cdr bs))))))))))
+           (set! chan-dirs
+                 (tc-instance! item type-env mod-name global-env chan-dirs))))
      items)
-    ;; Third pass: check direction conflicts
-    (for-each
-     (lambda (entry)
-       (let* ((chan-name (car entry))
-              (usages (cdr entry))
-              (outputs (filter (lambda (u) (or (eq? (car u) '+) (eq? (car u) '+-))) usages))
-              (inputs  (filter (lambda (u) (or (eq? (car u) '-) (eq? (car u) '+-))) usages)))
-         (if (> (length outputs) 1)
-             (elab-error (string-append
-              "Direction error: channel '" chan-name
-              "' has multiple senders: " (cadr (car outputs))
-              " and " (cadr (cadr outputs))
-              ". A channel must have exactly one sender.")))
-         (if (> (length inputs) 1)
-             (elab-error (string-append
-              "Direction error: channel '" chan-name
-              "' has multiple receivers: " (cadr (car inputs))
-              " and " (cadr (cadr inputs))
-              ". A channel must have exactly one receiver.")))))
-     chan-dirs)))
+    ;; Pass 3: check direction conflicts
+    (tc-check-chan-dirs! chan-dirs)))
+
+;; --- Pass 1 helper: register a channel declaration ---
+(define (tc-chan-decl! item type-env)
+  (let ((chan-name (cadr item))
+        (chan-type (caddr item)))
+    (if (and (pair? chan-type) (eq? (car chan-type) 'channel-type))
+        (env-bind! type-env chan-name (cadr chan-type))
+        (env-bind! type-env chan-name chan-type))))
+
+;; --- Pass 2 helper: check one instance's port bindings ---
+;; Returns updated chan-dirs alist.
+(define (tc-instance! item type-env mod-name global-env chan-dirs)
+  (let* ((inst-name (cadr item))
+         (proc-type (caddr item))
+         (rest (cdddr item))
+         (bindings-clause
+          (cond
+           ((and (pair? rest) (pair? (car rest))
+                 (eq? (car (car rest)) 'bindings))
+            (car rest))
+           ((and (pair? rest) (pair? (cdr rest))
+                 (pair? (cadr rest))
+                 (eq? (car (cadr rest)) 'bindings))
+            (cadr rest))
+           (else '(bindings))))
+         (ports (resolve-instance-ports proc-type global-env)))
+    (if (and ports (pair? bindings-clause)
+             (eq? (car bindings-clause) 'bindings))
+        (begin
+          (check-port-bindings! inst-name ports
+            (cdr bindings-clause) type-env mod-name)
+          ;; Track direction usage per channel
+          (let loop ((ps ports) (bs (cdr bindings-clause)) (dirs chan-dirs))
+            (if (and (pair? ps) (pair? bs))
+                (let* ((port (car ps))
+                       (binding (car bs))
+                       (port-dir (if (and (pair? port)
+                                           (eq? (car port) 'port))
+                                     (caddr port) #f))
+                       (bind-name (expr->simple-name binding)))
+                  (if (and bind-name port-dir)
+                      (let ((existing (assoc bind-name dirs)))
+                        (if existing
+                            (begin
+                              (set-cdr! existing
+                                        (cons (list port-dir inst-name)
+                                              (cdr existing)))
+                              (loop (cdr ps) (cdr bs) dirs))
+                            (loop (cdr ps) (cdr bs)
+                                  (cons (cons bind-name
+                                              (list (list port-dir inst-name)))
+                                        dirs))))
+                      (loop (cdr ps) (cdr bs) dirs)))
+                dirs)))
+        chan-dirs)))
+
+;; --- Pass 3 helper: check for direction conflicts ---
+(define (tc-check-chan-dirs! chan-dirs)
+  (for-each
+   (lambda (entry)
+     (let* ((chan-name (car entry))
+            (usages (cdr entry))
+            (outputs (filter (lambda (u) (or (eq? (car u) '+) (eq? (car u) '+-))) usages))
+            (inputs  (filter (lambda (u) (or (eq? (car u) '-) (eq? (car u) '+-))) usages)))
+       (if (> (length outputs) 1)
+           (elab-error (string-append
+            "Direction error: channel '" chan-name
+            "' has multiple senders: " (cadr (car outputs))
+            " and " (cadr (cadr outputs))
+            ". A channel must have exactly one sender.")))
+       (if (> (length inputs) 1)
+           (elab-error (string-append
+            "Direction error: channel '" chan-name
+            "' has multiple receivers: " (cadr (car inputs))
+            " and " (cadr (cadr inputs))
+            ". A channel must have exactly one receiver.")))))
+   chan-dirs))
 
 ;; Extract a simple name from an expression (ident only)
 (define (expr->simple-name expr)
