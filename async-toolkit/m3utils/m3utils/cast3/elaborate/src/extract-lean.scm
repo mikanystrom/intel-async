@@ -1315,6 +1315,348 @@
           nl "end Cast3.Generated." mn nl) p)))
     (display (string-append "Wrote: " out-path "")) (newline)))
 
+;; ============================================================
+;; Executable Lean step function generation
+;; ============================================================
+;;
+;; Given an elaborated CHP process, emit a Lean `step` function
+;; that computes one loop iteration as a pure state transition.
+;;
+;; Input:  a flat-design process with CHP body
+;; Output: Lean file with State/Inputs/Outputs structures + step function
+
+;; Emit a Lean expression from a CHP expression S-expression.
+;; Unlike emit-expr (which produces Lean AST constructors),
+;; this produces EXECUTABLE Lean code.
+(define (lean-exec-expr sexp vars)
+  (cond
+    ((number? sexp) (number->string sexp))
+    ((boolean? sexp) (if sexp "true" "false"))
+    ((string? sexp) (string-append "\"" sexp "\""))
+
+    ((not (pair? sexp)) (symbol->string sexp))
+
+    ((eq? (car sexp) 'int-lit) (number->string (cadr sexp)))
+    ((eq? (car sexp) 'hex-lit) (number->string (cadr sexp)))
+    ((eq? (car sexp) 'bool-lit) (if (cadr sexp) "true" "false"))
+
+    ((eq? (car sexp) 'ident)
+     (let ((name (cadr sexp)))
+       ;; Check if it's a state var or an input port
+       (if (member name vars)
+           (string-append "s." (lean-ident name))
+           (lean-ident name))))
+
+    ;; Binary ops
+    ((eq? (car sexp) 'add)
+     (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                    " + " (lean-exec-expr (caddr sexp) vars) ")"))
+    ((eq? (car sexp) 'sub)
+     (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                    " - " (lean-exec-expr (caddr sexp) vars) ")"))
+    ((eq? (car sexp) 'mul)
+     (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                    " * " (lean-exec-expr (caddr sexp) vars) ")"))
+    ((eq? (car sexp) 'div)
+     (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                    " / " (lean-exec-expr (caddr sexp) vars) ")"))
+    ((eq? (car sexp) 'mod)
+     (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                    " % " (lean-exec-expr (caddr sexp) vars) ")"))
+    ((eq? (car sexp) 'eq)
+     (string-append "(if " (lean-exec-expr (cadr sexp) vars)
+                    " == " (lean-exec-expr (caddr sexp) vars)
+                    " then 1 else 0)"))
+    ((eq? (car sexp) 'ne)
+     (string-append "(if " (lean-exec-expr (cadr sexp) vars)
+                    " != " (lean-exec-expr (caddr sexp) vars)
+                    " then 1 else 0)"))
+    ((eq? (car sexp) 'lt)
+     (string-append "(if " (lean-exec-expr (cadr sexp) vars)
+                    " < " (lean-exec-expr (caddr sexp) vars)
+                    " then 1 else 0)"))
+    ((eq? (car sexp) 'gt)
+     (string-append "(if " (lean-exec-expr (cadr sexp) vars)
+                    " > " (lean-exec-expr (caddr sexp) vars)
+                    " then 1 else 0)"))
+    ((eq? (car sexp) 'le)
+     (string-append "(if " (lean-exec-expr (cadr sexp) vars)
+                    " <= " (lean-exec-expr (caddr sexp) vars)
+                    " then 1 else 0)"))
+    ((eq? (car sexp) 'ge)
+     (string-append "(if " (lean-exec-expr (cadr sexp) vars)
+                    " >= " (lean-exec-expr (caddr sexp) vars)
+                    " then 1 else 0)"))
+
+    ;; Bitwise
+    ((eq? (car sexp) 'bit-and)
+     (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                    " &&& " (lean-exec-expr (caddr sexp) vars) ")"))
+    ((eq? (car sexp) 'bit-or)
+     (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                    " ||| " (lean-exec-expr (caddr sexp) vars) ")"))
+    ((eq? (car sexp) 'xor)
+     (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                    " ^^^ " (lean-exec-expr (caddr sexp) vars) ")"))
+
+    ;; Shifts
+    ((or (eq? (car sexp) 'lshift) (eq? (car sexp) 'rshift))
+     (let ((op (if (eq? (car sexp) 'lshift) "<<<" ">>>")))
+       (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                      " " op " " (lean-exec-expr (caddr sexp) vars) ")")))
+
+    ;; Unary
+    ((eq? (car sexp) 'neg)
+     (string-append "(- " (lean-exec-expr (cadr sexp) vars) ")"))
+    ((eq? (car sexp) 'not)
+     (string-append "(if " (lean-exec-expr (cadr sexp) vars)
+                    " == 0 then 1 else 0)"))
+
+    ;; Array access
+    ((eq? (car sexp) 'array-access)
+     (string-append "(" (lean-exec-expr (cadr sexp) vars)
+                    " " (lean-exec-expr (caddr sexp) vars) ")"))
+
+    ;; Bit range
+    ((eq? (car sexp) 'bit-range)
+     (string-append "(extractBits " (lean-exec-expr (cadr sexp) vars)
+                    " " (lean-exec-expr (caddr sexp) vars)
+                    " " (lean-exec-expr (cadddr sexp) vars) ")"))
+
+    ;; Procedure call
+    ((eq? (car sexp) 'call)
+     (let ((name (cadr sexp))
+           (args (cddr sexp)))
+       (string-append "(" (lean-ident name) " "
+                      (string-join-sep (map (lambda (a) (lean-exec-expr a vars)) args) " ")
+                      ")")))
+
+    ;; Fallback
+    (else (string-append "sorry /- " (symbol->string (car sexp)) " -/"))))
+
+;; Convert a CHP name to a valid Lean identifier
+(define (lean-ident name)
+  (let loop ((chars (string->list name)) (acc '()))
+    (if (null? chars)
+        (list->string (reverse acc))
+        (let ((c (car chars)))
+          (loop (cdr chars)
+                (cons (if (or (char=? c #\-) (char=? c #\space)) #\_ c)
+                      acc))))))
+
+;; Join strings with separator
+(define (string-join-sep strs sep)
+  (if (null? strs) ""
+      (let loop ((rest (cdr strs)) (acc (car strs)))
+        (if (null? rest) acc
+            (loop (cdr rest) (string-append acc sep (car rest)))))))
+
+;; Extract variable declarations from a CHP body's seq
+(define (extract-var-decls stmts)
+  (let loop ((ss stmts) (vars '()))
+    (if (null? ss) (reverse vars)
+        (let ((s (car ss)))
+          (if (and (pair? s) (memq (car s) '(var-decl var-decl-init)))
+              (loop (cdr ss) (cons (cadr s) vars))
+              (loop (cdr ss) vars))))))
+
+;; Extract the loop body from a CHP body
+;; Walks through seq/chp-block/loop to find the innermost loop body
+(define (extract-loop-body sexp)
+  (cond
+    ((not (pair? sexp)) #f)
+    ((eq? (car sexp) 'loop) (cadr sexp))
+    ((eq? (car sexp) 'seq)
+     (let loop ((items (cdr sexp)))
+       (if (null? items) #f
+           (or (extract-loop-body (car items))
+               (loop (cdr items))))))
+    ((eq? (car sexp) 'chp-block) (extract-loop-body (cadr sexp)))
+    (else #f)))
+
+;; Emit a Lean step function for a single CHP process.
+;; proc is (process "name" "type" (ports ...) (chp body))
+(define (emit-step-function proc out-path)
+  (let* ((mod-name (cadr proc))
+         (proc-type (caddr proc))
+         (ports-clause (list-ref proc 3))
+         (chp-block (list-ref proc 4))
+         (chp-body (cadr chp-block))  ; skip 'chp tag
+         ;; Separate input/output ports
+         (all-ports (if (and (pair? ports-clause) (eq? (car ports-clause) 'ports))
+                        (cdr ports-clause) '()))
+         (in-ports (filter (lambda (p) (and (pair? p)
+                                            (eq? (car p) 'port)
+                                            (eq? (caddr p) '-)))
+                           all-ports))
+         (out-ports (filter (lambda (p) (and (pair? p)
+                                             (eq? (car p) 'port)
+                                             (eq? (caddr p) '+)))
+                            all-ports))
+         ;; Extract variable names
+         (var-names (extract-var-decls (if (eq? (car chp-body) 'seq) (cdr chp-body) (list chp-body))))
+         ;; Find the loop body
+         (loop-body (extract-loop-body chp-body))
+         (nl (string (integer->char 10))))
+
+    (call-with-output-file out-path
+      (lambda (p)
+        (display (string-append
+          "/-" nl
+          "  Generated by CAST-3 extract-lean.scm" nl
+          "  Process: " mod-name nl
+          "  Step function: one iteration of the main CHP loop" nl
+          "-/" nl nl
+          "namespace Cast3.Generated." mod-name "_Step" nl nl
+
+          "-- State: local variables" nl
+          "structure State where" nl
+          (apply string-append
+            (map (lambda (v) (string-append "  " (lean-ident v) " : Nat := 0" nl))
+                 var-names))
+          nl
+
+          "-- Inputs: one field per input port" nl
+          "structure Inputs where" nl
+          (apply string-append
+            (map (lambda (p) (string-append "  " (lean-ident (cadr p)) " : Nat := 0" nl))
+                 in-ports))
+          nl
+
+          "-- Outputs: one field per output port" nl
+          "structure Outputs where" nl
+          (apply string-append
+            (map (lambda (p) (string-append "  " (lean-ident (cadr p)) " : Nat := 0" nl))
+                 out-ports))
+          nl
+
+          "-- Step function: one loop iteration" nl
+          "def step (s : State) (inp : Inputs) : State × Outputs :=" nl
+          (if loop-body
+              (emit-step-body loop-body var-names in-ports out-ports)
+              (string-append "  sorry -- no loop body found" nl))
+          nl
+          "end Cast3.Generated." mod-name "_Step" nl)
+          p)))))
+
+;; Emit the body of the step function from a CHP loop body
+(define (emit-step-body body var-names in-ports out-ports)
+  (let* ((nl (string (integer->char 10)))
+         (in-names (map cadr in-ports))
+         (out-names (map cadr out-ports))
+         (all-vars (append var-names in-names))
+         ;; Collect let-bindings from the body
+         (bindings (emit-step-stmts body all-vars in-names out-names "  ")))
+    (string-append bindings
+                   "  ({ " (string-join-sep
+                             (map (lambda (v) (string-append (lean-ident v) " := " (lean-ident v)))
+                                  var-names) ", ")
+                   " }," nl
+                   "   { " (string-join-sep
+                             (map (lambda (v) (string-append (lean-ident v) " := " (lean-ident v) "_out"))
+                                  out-names) ", ")
+                   " })" nl)))
+
+;; Emit let-bindings for CHP statements
+(define (emit-step-stmts sexp vars in-names out-names indent)
+  (let ((nl (string (integer->char 10))))
+    (cond
+      ((not (pair? sexp)) "")
+
+      ;; Sequential: process each statement in order
+      ((eq? (car sexp) 'seq)
+       (apply string-append
+         (map (lambda (s) (emit-step-stmts s vars in-names out-names indent))
+              (cdr sexp))))
+
+      ;; Receive: bind the variable to the input
+      ((eq? (car sexp) 'recv)
+       (let ((port-name (cadr (cadr sexp)))
+             (var-name (cadr (caddr sexp))))
+         (string-append indent "let " (lean-ident var-name)
+                        " := inp." (lean-ident port-name) nl)))
+
+      ;; Send: bind an output variable
+      ((eq? (car sexp) 'send)
+       (let ((port-name (cadr (cadr sexp)))
+             (val-expr (caddr sexp)))
+         (string-append indent "let " (lean-ident port-name) "_out"
+                        " := " (lean-exec-expr val-expr vars) nl)))
+
+      ;; Assignment: rebind the variable
+      ((eq? (car sexp) 'assign)
+       (let ((lhs (cadr sexp))
+             (rhs (caddr sexp)))
+         (if (and (pair? lhs) (eq? (car lhs) 'ident))
+             (string-append indent "let " (lean-ident (cadr lhs))
+                            " := " (lean-exec-expr rhs vars) nl)
+             ;; Array assignment or complex lvalue
+             (string-append indent "-- complex assign: " (symbol->string (car lhs)) nl))))
+
+      ;; Selection: if-then-else
+      ((or (eq? (car sexp) 'sel) (eq? (car sexp) 'det-sel))
+       (let ((guards (cdr sexp)))
+         (emit-step-guards guards vars in-names out-names indent)))
+
+      ;; Simple-if
+      ((eq? (car sexp) 'simple-if)
+       (let ((guards (cdr sexp)))
+         (emit-step-guards guards vars in-names out-names indent)))
+
+      ;; Skip, var-decl: no-op
+      ((memq (car sexp) '(skip var-decl var-decl-init ghost-var-decl ghost-var-decl-init))
+       "")
+
+      ;; Loop inside the body (nested): recurse into body
+      ((eq? (car sexp) 'loop)
+       (string-append indent "-- nested loop (flattened)" nl
+                      (emit-step-stmts (cadr sexp) vars in-names out-names indent)))
+
+      ;; Selection wrapper
+      ((eq? (car sexp) 'chp-block)
+       (emit-step-stmts (cadr sexp) vars in-names out-names indent))
+
+      ;; Default
+      (else (string-append indent "-- " (symbol->string (car sexp)) " (unhandled)" nl)))))
+
+;; Emit if-then-else chain from guards
+(define (emit-step-guards guards vars in-names out-names indent)
+  (let ((nl (string (integer->char 10))))
+    (if (null? guards) ""
+        (let* ((g (car guards))
+               (is-else (or (eq? (car g) 'else-guard)
+                            (and (eq? (car g) 'guard)
+                                 (pair? (cadr g))
+                                 (eq? (car (cadr g)) 'bool-lit)
+                                 (cadr (cadr g)))))
+               (guard-expr (if is-else #f (cadr g)))
+               (body (if is-else
+                         (if (eq? (car g) 'else-guard) (cdr g) (cddr g))
+                         (cddr g)))
+               (rest (cdr guards)))
+          (if is-else
+              (apply string-append
+                (map (lambda (s) (emit-step-stmts s vars in-names out-names indent)) body))
+              (string-append
+                indent "-- guard: " (if guard-expr
+                                         (lean-exec-expr guard-expr vars)
+                                         "else") nl
+                (apply string-append
+                  (map (lambda (s) (emit-step-stmts s vars in-names out-names (string-append indent "  "))) body))
+                (emit-step-guards rest vars in-names out-names indent)))))))
+
+;; Top-level: extract step function from a flat-design
+(define (extract-step-functions design dir)
+  (let ((procs (filter (lambda (item) (and (pair? item) (eq? (car item) 'process)))
+                       (cdr design))))
+    (map (lambda (proc)
+           (let* ((name (cadr proc))
+                  (out-path (string-append dir "/" name "_Step.lean")))
+             (emit-step-function proc out-path)
+             (display (string-append "Wrote step function: " out-path)) (newline)
+             out-path))
+         procs)))
+
 ;; Scan S-expression tree for (abstraction ...) nodes, emit Lean for each.
 (define (extract-abstractions-lean sexp dir)
   (cond
