@@ -171,7 +171,7 @@ $M'(p) = M(p) - [p \in \text{pre}(t)] + [p \in \text{post}(t)]$.
 
 \subsection{Key properties}
 
-\begin{theorem}[Commery--Hujsa rank theorem for marked graphs]
+\begin{theorem}[Rank theorem for marked graphs (Commoner 1971; Murata 1989)]
 \label{thm:rank}
 A marked graph is \emph{live} (every transition can eventually fire
 from any reachable marking) and \emph{bounded} (no place ever
@@ -188,6 +188,107 @@ A marked graph is \emph{reversible} if the initial marking is
 reachable from every reachable marking.  For live and bounded marked
 graphs, reversibility is equivalent to liveness (Murata, 1989).
 \end{definition}
+
+
+%======================================================================
+\section{Lines's Reshuffling Formalism and Marked Graphs}
+\label{sec:lines}
+%======================================================================
+
+Andrew Lines's MS thesis (Caltech CS-TR-98-02, 1998) derives the
+three production-quality pipeline reshufflings (PCFB, PCHB, WCHB) from
+first principles using token-flow analysis.  His framework maps
+directly to our marked-graph formalism.
+
+\subsection{Lines's pipeline model}
+
+Lines models each pipeline stage as a \emph{half buffer} that
+alternates between two phases:
+\begin{enumerate}[nosep]
+\item \textbf{Evaluate}: read input, compute output, signal output valid.
+\item \textbf{Reset}: wait for output acknowledged, release input,
+  signal input acknowledged.
+\end{enumerate}
+
+The channel protocol is a four-phase handshake.  Lines represents the
+channel state as a \emph{token}: a token on the input place means
+``data available''; a token on the output place means ``output
+consumed.''  This is exactly the marked-graph firing rule: a
+transition (computation) fires when all input places have tokens.
+
+\subsection{Reshuffling as marked-graph transformation}
+
+Lines's nine candidate reshufflings correspond to different
+\emph{orderings} of the evaluate and reset transitions around the
+pipeline loop.  Each reshuffling changes the token placement:
+\begin{itemize}[nosep]
+\item \textbf{WCHB} (Weak-Conditioned Half Buffer): the output
+  evaluation is conditioned on both the input token \emph{and} the
+  output-reset token.  In marked-graph terms, the evaluate transition
+  has two input places (data-valid and acknowledge-reset).  The
+  cycle through one WCHB stage has 2~places with 1~token: live and
+  bounded by Theorem~\ref{thm:rank}.
+
+\item \textbf{PCHB} (Pre-Charge Half Buffer): the evaluate
+  transition uses pre-charging to overlap with the reset phase.  The
+  marked graph has the same structure as WCHB but with a shorter
+  critical path through the evaluate transition (the pre-charge
+  ``borrows'' time from the reset phase).
+
+\item \textbf{PCFB} (Pre-Charge Full Buffer): adds a second data
+  latch, giving 2~tokens per stage.  In marked-graph terms, the
+  circuit has 2~tokens, doubling the throughput at the cost of area.
+\end{itemize}
+
+Lines eliminates 6~of his 9~candidates because they violate either
+\emph{liveness} (a circuit with zero tokens---deadlock) or
+\emph{constant response time} (a transition whose firing delay
+depends on the pipeline length---unbounded).  These elimination
+criteria are exactly our Theorem~\ref{thm:rank}: the marked graph
+must have at least one token on every directed circuit.
+
+\subsection{Timing analysis and throughput}
+
+Lines's Chapter~2 analyzes pipeline throughput as $T = N / C$ where
+$N$~is the number of tokens in the pipeline ring and $C$~is the ring
+cycle time (sum of transition delays around the longest circuit).
+In our synchronous marked graph, each transition takes one clock
+cycle (or $\text{latency}(t)$ cycles for multicycle operations), so
+the throughput is:
+\[
+  \text{throughput} = \frac{N_{\text{tokens}}}{C_{\text{critical path}}}
+  \quad\text{(tokens per cycle)}
+\]
+
+For a single-token ring (the common case for simple pipelines),
+throughput is $1/C$.  Adding tokens (via skid buffers) increases
+throughput up to the limit imposed by the critical path.
+
+\subsection{The synchronous-async equivalence}
+
+The marked graph unifies the synchronous and asynchronous views:
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Async (Lines)} & \textbf{Synchronous (this work)} \\
+\midrule
+Four-phase handshake & Valid/ready protocol \\
+Token on a place & Register holds valid data \\
+Transition firing & Combinational logic + clock edge \\
+Reshuffling & Scheduling (cycle assignment) \\
+Slack (extra latch) & Skid buffer (2-deep FIFO) \\
+WCHB cell & One pipeline stage with bypass \\
+Liveness & Deadlock freedom (rank theorem) \\
+Cycle time & Critical path length \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The marked graph is the common abstraction.  Lines's reshuffling
+rules constrain the async implementation; our scheduling algorithm
+constrains the synchronous implementation.  Both use the rank theorem
+to guarantee deadlock freedom.
 
 
 %======================================================================
@@ -281,10 +382,15 @@ $\texttt{[g1 -> S1 : g2 -> S2]}$ is NOT a pure marked graph---it
 involves \emph{choice}.  We handle it by treating the selection as a
 \emph{single transition} that internally branches.  The guard
 evaluation and branch selection happen within one clock cycle; the
-marked graph sees only the combined latency.  This is sound because
-CHP selections are deterministic (at most one guard is true) or
-nondeterministic (the scheduler picks one); in either case, exactly
-one branch fires per iteration.
+marked graph sees only the combined latency.
+
+\paragraph{Soundness caveat.}  This single-transition approximation
+is sound for \emph{deterministic} selections (\texttt{det-sel}, where
+at most one guard is true).  For \emph{nondeterministic} selections
+(\texttt{sel}, where multiple guards may be true simultaneously), the
+scheduler must account for the worst-case branch latency: if branch~A
+takes 2~cycles and branch~B takes~1, the single transition's latency
+is $\max(2, 1) = 2$.  This is safe but pessimistic.
 
 
 %======================================================================
@@ -298,7 +404,10 @@ Given a marked graph, assign each transition to a clock cycle such
 that:
 \begin{enumerate}[nosep]
 \item \textbf{Dependency}: if place~$p$ connects transition~$A$ to
-  transition~$B$, then $\text{cycle}(B) \geq \text{cycle}(A) + 1$.
+  transition~$B$, then $\text{cycle}(B) \geq \text{cycle}(A) +
+  \text{latency}(A)$, where $\text{latency}(A)$ is the number of
+  cycles transition~$A$ occupies (1 for simple operations, $>1$ for
+  multicycle units such as multipliers).
 \item \textbf{No deadlock}: the scheduled graph is live
   (Theorem~\ref{thm:rank}).
 \item \textbf{Bounded}: no place accumulates unbounded tokens.
@@ -310,7 +419,8 @@ that:
 each transition to the earliest cycle consistent with its input
 dependencies:
 \[
-  \text{cycle}(t) = \max_{p \in \text{pre}(t)} (\text{cycle}(\text{src}(p)) + 1)
+  \text{cycle}(t) = \max_{p \in \text{pre}(t)}
+    \bigl(\text{cycle}(\text{src}(p)) + \text{latency}(\text{src}(p))\bigr)
 \]
 where $\text{src}(p)$ is the unique transition that produces tokens
 on~$p$.  The first transition (no predecessors) is assigned cycle~0.
@@ -633,11 +743,13 @@ slack (extra tokens) on the back-edge.
   synchronous schedule is a ``reshuffling'' that assigns transitions
   to discrete cycles rather than continuous time.
 
-\item \textbf{Lines's thesis (not available).}  Andrew Lines's
-  MS thesis (Caltech, 1998) formalizes pipeline timing using
-  token flow in async pipelines.  The analysis should be equivalent
-  to our marked-graph throughput analysis.  A primary-source review
-  is needed.
+\item \textbf{Connection to Lines's reshuffling formalism.}
+  Lines (Caltech CS-TR-98-02, 1998) derives the PCFB, PCHB, and WCHB
+  reshufflings from token-flow constraints on pipeline circuits.
+  His ``constant response time'' requirement corresponds to our
+  liveness condition (Theorem~\ref{thm:rank}); his slack constraints
+  correspond to our boundedness condition.  Section~\ref{sec:lines}
+  develops this connection in detail.
 \end{enumerate}
 
 
