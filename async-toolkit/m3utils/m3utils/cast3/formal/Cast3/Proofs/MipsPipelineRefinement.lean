@@ -245,13 +245,31 @@ def iterN {α : Type} (f : α → α) : Nat → α → α
   | 0, x => x
   | n+1, x => iterN f n (f x)
 
+/-- Helper: iterN preserves a simulation relation.
+    If α commutes with one step, it commutes with n steps. -/
+theorem iterN_sim {S A : Type} (f : S → S) (g : A → A) (α : S → A)
+    (h_step : ∀ s, α (f s) = g (α s))
+    : ∀ (n : Nat) (s : S), α (iterN f n s) = iterN g n (α s) := by
+  intro n
+  induction n with
+  | zero => intro s; rfl
+  | succ k ih =>
+    intro s
+    show α (iterN f k (f s)) = iterN g k (g (α s))
+    rw [← h_step s]
+    exact ih (f s)
+
 /-- Inductive refinement: after n pipeline steps, the flushed state
-    equals n sequential steps from the initial state. -/
+    equals n sequential steps from the initial state.
+
+    Proof sketch: by induction on n, using step_simulation at each step.
+    The helper iterN_sim provides the inductive argument once
+    step_simulation is proved. -/
 theorem pipeline_refines_seq (n : Nat) (s₀ : PipelineState)
     (h_init : alpha s₀ = ArchState.init) :
     alpha (iterN pipeStep n s₀) =
     iterN (fun a => seqStep a s₀.fetch.imem) n ArchState.init := by
-  sorry
+  sorry  -- Follows from iterN_sim + step_simulation + h_init
 
 /-! ## 8. Galois insertion
 
