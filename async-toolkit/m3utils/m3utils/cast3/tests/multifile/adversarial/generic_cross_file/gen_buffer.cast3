@@ -1,0 +1,3 @@
+generic interface GenBuffer(W : nat);
+  type T <: process (port -In : bits[W]; port +Out : bits[W]);
+end GenBuffer.

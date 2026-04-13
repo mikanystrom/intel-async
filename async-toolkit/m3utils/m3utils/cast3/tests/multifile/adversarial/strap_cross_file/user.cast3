@@ -1,0 +1,17 @@
+(* Import and instantiate with strap across file boundary *)
+interface StrapUser;
+  import Strapped;
+  type T <: process ();
+end StrapUser.
+
+module StrapUser;
+  import Strapped;
+  reveal T = process
+    subcells {
+      var ch1 : channel(bits[8]);
+      var ch2 : channel(bits[8]);
+      var s0 : new Strapped.T(3, ch1, ch2);
+    }
+  end;
+begin
+end StrapUser.

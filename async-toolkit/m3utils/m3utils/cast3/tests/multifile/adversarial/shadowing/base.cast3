@@ -1,0 +1,4 @@
+interface Base;
+  type T = bits[8];
+  const N = 42;
+end Base.

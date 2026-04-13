@@ -1,0 +1,4 @@
+interface C;
+  import D;
+  type CT = D.word;
+end C.

@@ -1,0 +1,5 @@
+interface Level2;
+  import Level1;
+  type T = Level1.T;
+  const VAL = Level1.VAL + 1;
+end Level2.

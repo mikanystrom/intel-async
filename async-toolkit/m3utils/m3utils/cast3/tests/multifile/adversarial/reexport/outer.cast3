@@ -1,0 +1,6 @@
+(* Outer accesses Inner's types through Middle *)
+interface Outer;
+  import Middle;
+  type MyWord = Middle.word;  (* should resolve to bits[32] *)
+  const MySize = Middle.SIZE;
+end Outer.

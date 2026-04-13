@@ -1,0 +1,7 @@
+(* Diamond: A imports B and C, both import D *)
+(* D should be loaded once, types should unify *)
+interface A;
+  import B;
+  import C;
+  type Combined = B.BT;  (* should be same as C.CT = D.word *)
+end A.
