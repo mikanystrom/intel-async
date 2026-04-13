@@ -1,0 +1,23 @@
+(* Ghost map type — key-value lookup for abstract memory models *)
+interface GhostMapTest;
+  type T <: process (port -Addr : nat[0..255]; port -Data : bits[32]; port +Out : bits[32]);
+  ghost var mem : map from nat[0..255] to bits[32];
+end GhostMapTest.
+
+module GhostMapTest;
+  reveal T = process
+    chp {
+      var addr : nat[0..255];
+      var data : bits[32];
+      ghost var m : map from nat[0..255] to bits[32];
+    begin
+      *[ Addr?addr;
+         Data?data;
+         ghost m := map_put(m, addr, data);
+         Out!map_get(m, addr)
+       ]
+    end
+    }
+  end;
+begin
+end GhostMapTest.

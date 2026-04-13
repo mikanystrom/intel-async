@@ -1,0 +1,16 @@
+(* Error: map type used in a non-ghost variable *)
+interface ErrMapReal;
+  type T <: process (port +R : nat[8]);
+end ErrMapReal.
+
+module ErrMapReal;
+  reveal T = process
+    chp {
+      var mem : map from nat[0..255] to bits[32];
+    begin
+      R!0
+    end
+    }
+  end;
+begin
+end ErrMapReal.

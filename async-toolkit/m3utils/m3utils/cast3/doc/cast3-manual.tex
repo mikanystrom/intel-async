@@ -1282,6 +1282,11 @@ Operations: \texttt{append(s, x)}, \texttt{len(s)},
 Operations: \texttt{set\_insert(s, x)}, \texttt{set\_remove(s, x)},
 \texttt{member(x, s)}, \texttt{card(s)}, \texttt{set\_empty()}.
 
+\textbf{Maps} (\keyword{map from} $K$ \keyword{to} $V$) model key-value
+lookup structures (abstract memories, register files).
+Operations: \texttt{map\_put(m, k, v)}, \texttt{map\_get(m, k)},
+\texttt{map\_has(m, k)}, \texttt{map\_empty()}.
+
 These types may not appear in non-ghost variable declarations.
 In Lean extraction, \texttt{seq of nat} maps to \texttt{List Nat}
 and \texttt{set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.

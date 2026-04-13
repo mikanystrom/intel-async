@@ -910,9 +910,10 @@
            ;; Ghost-only type enforcement
            (if (and (pair? resolved-ty)
                     (or (eq? (car resolved-ty) 'seq-type)
-                        (eq? (car resolved-ty) 'set-type)))
+                        (eq? (car resolved-ty) 'set-type)
+                        (eq? (car resolved-ty) 'map-type)))
                (elab-error (string-append
-                "Semantic error: type '" (if (eq? (car resolved-ty) 'seq-type) "seq" "set")
+                "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") (else "map"))
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (cadr expr) "'.")))
            `(var-decl ,(cadr expr) ,resolved-ty)))
@@ -923,7 +924,7 @@
                     (or (eq? (car resolved-ty) 'seq-type)
                         (eq? (car resolved-ty) 'set-type)))
                (elab-error (string-append
-                "Semantic error: type '" (if (eq? (car resolved-ty) 'seq-type) "seq" "set")
+                "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") (else "map"))
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (cadr expr) "'.")))
            `(var-decl-init ,(cadr expr)
