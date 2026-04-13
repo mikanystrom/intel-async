@@ -1,0 +1,52 @@
+(* fp_add.cast3 — IEEE 754 floating-point adder *)
+(*
+ * Sequential specification: receives two packed fp_words and a
+ * rounding mode, produces the sum and exception flags.
+ *
+ * Phase 1 stub: pass-through (returns first operand unchanged).
+ * Phase 1b: actual IEEE 754 addition algorithm.
+ *)
+
+interface FPAdd;
+  type T <: process (
+    port -A      : bits[32];
+    port -B      : bits[32];
+    port -Mode   : nat[0..3];
+    port +Result : bits[32];
+    port +Flags  : bits[4]
+  );
+end FPAdd.
+
+module FPAdd;
+
+  reveal T = process
+    chp {
+      var a      : bits[32];
+      var b      : bits[32];
+      var mode   : nat[0..3];
+      var result : bits[32];
+      var flags  : bits[4];
+
+      *[ A?a; B?b; Mode?mode;
+
+         (* TODO Phase 1b: implement IEEE 754 addition *)
+         (* Steps: *)
+         (*   1. Unpack: extract sign, exponent, mantissa *)
+         (*   2. Align: shift smaller mantissa right *)
+         (*   3. Add: mantissa addition/subtraction *)
+         (*   4. Normalize: shift result, adjust exponent *)
+         (*   5. Round: apply rounding mode *)
+         (*   6. Pack: reassemble fp_word *)
+
+         (* Stub: pass-through first operand, no exceptions *)
+         result := a;
+         flags := 0;
+
+         Result!result;
+         Flags!flags
+       ]
+    }
+  end;
+
+begin
+end FPAdd.

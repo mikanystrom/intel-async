@@ -1,77 +1,38 @@
-(* IEEE 754 Floating-Point Types — reference specification
- *
- * Parameterized by mantissa and exponent bit widths.
- * Provides classification, unpacking, and rounding functions
- * using unbounded integers for exact intermediate computation.
- *
- * Standard instantiations:
- *   Half:    fp(10, 5)   — binary16
- *   Single:  fp(23, 8)   — binary32
- *   Double:  fp(52, 11)  — binary64
- *   Quad:    fp(112, 15) — binary128
+(* fp_types.cast3 — IEEE 754 floating-point type definitions *)
+(*
+ * Parameterized by exponent width E and mantissa width M.
+ * Single precision: E=8, M=23 (32-bit word).
+ * Half precision:   E=5, M=10 (16-bit word).
  *)
 
-interface FPTypes(mbits : nat, ebits : nat);
+interface FPTypes(E : nat, M : nat);
 
-  (* --- Derived constants per IEEE 754-2019 §3.3 --- *)
-  const TOTBITS = 1 + ebits + mbits;    (* sign + exponent + mantissa *)
-  const BIAS    = 2**(ebits - 1) - 1;   (* exponent bias *)
-  const EMAX    = BIAS;                  (* maximum biased exponent *)
-  const EMIN    = 1 - BIAS;             (* minimum normal exponent *)
+  (* Packed IEEE 754 word: sign(1) + exponent(E) + mantissa(M) *)
+  type fp_word = bits[1 + E + M];
 
-  (* --- Storage format --- *)
-  type fp_struct = record
-    sign     : bits[1];
-    exponent : bits[ebits];
-    mantissa : bits[mbits]
+  (* Unpacked internal representation *)
+  type fp_unpacked = record
+    sign : bits[1];
+    exp  : bits[E + 1];
+    mant : bits[M + 3]
   end;
 
-  (* --- Classification per §5.7.2 --- *)
-  type fp_class = { zero, denormal, normal, infinity, nan };
+  (* Rounding modes (IEEE 754) *)
+  type round_mode = { RNE, RTZ, RDN, RUP };
 
-  (* classify: determine the class of a floating-point number *)
-  procedure classify(x : -fp_struct) : fp_class
-    = ( [ x.exponent = 0 ->
-            [ x.mantissa = 0 -> classify = zero
-            : x.mantissa # 0 -> classify = denormal
-            ]
-        : x.exponent = 2**ebits - 1 ->
-            [ x.mantissa = 0 -> classify = infinity
-            : x.mantissa # 0 -> classify = nan
-            ]
-        : x.exponent # 0 ->
-            [ x.exponent # 2**ebits - 1 -> classify = normal
-            : x.exponent = 2**ebits - 1 -> classify = nan
-            ]
-        ] );
+  (* Exception flags *)
+  type fp_flags = record
+    invalid   : bool;
+    overflow  : bool;
+    underflow : bool;
+    inexact   : bool
+  end;
 
-  (* --- Unpacking to exact mathematical value ---
-     Returns the value as unbounded integers:
-       sign:     0 or 1
-       exponent: unbiased exponent (int, unbounded)
-       mantissa: significand including implicit bit (nat, unbounded)
+  (* Bias: 2^(E-1) - 1 *)
+  const BIAS = 2 ** (E - 1) - 1;
 
-     For normal numbers:   value = (-1)^sign * 2^(exp-bias) * (1.mantissa)
-     For denormals:        value = (-1)^sign * 2^(1-bias) * (0.mantissa)
-     For zero/inf/nan:     exponent and mantissa are as stored *)
-
-  procedure unpack_exp(x : -fp_struct) : int
-    = ( [ x.exponent = 0 ->
-            unpack_exp = 1 - BIAS    (* denormal: minimum exponent *)
-        : x.exponent # 0 ->
-            unpack_exp = ord(x.exponent) - BIAS
-        ] );
-
-  procedure unpack_sig(x : -fp_struct) : nat
-    = ( [ x.exponent = 0 ->
-            unpack_sig = ord(x.mantissa)   (* denormal: no implicit 1 *)
-        : x.exponent # 0 ->
-            unpack_sig = 2**mbits + ord(x.mantissa)  (* normal: implicit 1 *)
-        ] );
+  (* Standard single-precision parameters *)
+  const SP_E = 8;
+  const SP_M = 23;
 
 end FPTypes.
-
-(* Standard instantiations *)
-interface HalfFP   = FPTypes(10, 5)   end HalfFP.
-interface SingleFP = FPTypes(23, 8)   end SingleFP.
-interface DoubleFP = FPTypes(52, 11)  end DoubleFP.

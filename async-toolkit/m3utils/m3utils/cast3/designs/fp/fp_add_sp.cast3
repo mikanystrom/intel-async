@@ -1,0 +1,22 @@
+(* fp_add_sp.cast3 — single-precision FP adder instantiation *)
+(*
+ * Instantiates the generic FPTypes with single-precision parameters
+ * and re-exports the FPAdd interface for convenience.
+ *
+ * Once the generic cross-file instantiation is fully working,
+ * this will be: interface FPTypesSP = FPTypes(8, 23) end FPTypesSP.
+ * For now, we use concrete types directly.
+ *)
+
+interface FPAddSP;
+  import FPAdd;
+
+  (* Single-precision constants *)
+  const SP_E = 8;
+  const SP_M = 23;
+  const SP_BIAS = 127;  (* 2^(8-1) - 1 *)
+  const SP_WORD_BITS = 32;
+
+  type T = FPAdd.T;
+
+end FPAddSP.
