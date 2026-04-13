@@ -204,7 +204,8 @@
     (if (= ret 0)
         (call-with-input-file tmp-path (lambda (p) (read p)))
         (begin
-          (display (string-append "elaborate: parse failed for " path NL-elab))
+          (elab-error (string-append
+            "Semantic error: parse failed for imported file '" path "'.")))
           #f))))
 
 ;; system: run a shell command (mscheme provides this)
@@ -1570,6 +1571,8 @@
                   (gen-name (caddr decl))
                   (actuals-clause (cadddr decl))
                   (raw-actuals (cdr actuals-clause))
+                  ;; Try to resolve the generic name from another file
+                  (dummy (resolve-import-name! gen-name global-env))
                   ;; Prefer generic-interface over generic-module for interface-inst
                   (generic (or (env-lookup global-env
                                            (string-append "generic-interface:" gen-name))
@@ -3135,15 +3138,21 @@
 
    (else
     (display "(" port)
-    (display (car sexp) port)
+    (pp-sexp (car sexp) port indent)
     (let ((rest (cdr sexp))
           (new-indent (+ indent 2)))
-      (for-each
-       (lambda (child)
-         (newline port)
-         (display (make-indent new-indent) port)
-         (pp-sexp child port new-indent))
-       rest))
+      ;; Handle dotted pair: (a . b) where b is not a list
+      (if (and (not (pair? rest)) (not (null? rest)))
+          (begin
+            (display " . " port)
+            (pp-sexp rest port new-indent))
+          ;; Normal list: recurse into children
+          (for-each
+           (lambda (child)
+             (newline port)
+             (display (make-indent new-indent) port)
+             (pp-sexp child port new-indent))
+           rest)))
     (display ")" port))))
 
 (define (make-indent n)
