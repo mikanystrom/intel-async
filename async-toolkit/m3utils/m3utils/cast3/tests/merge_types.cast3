@@ -1,0 +1,6 @@
+(* merge_types.cast3 — shared type definitions for multi-file merge test *)
+
+interface MergeTypes;
+  type data_t = bits[8];
+  const MAX_VAL = 255;
+end MergeTypes.

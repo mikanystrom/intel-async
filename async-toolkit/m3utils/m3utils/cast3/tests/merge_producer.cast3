@@ -1,0 +1,18 @@
+(* merge_producer.cast3 — produces data, imports MergeTypes *)
+
+interface MergeProducer;
+  import MergeTypes;
+  type T <: process (port +Out : MergeTypes.data_t);
+end MergeProducer.
+
+module MergeProducer;
+  import MergeTypes;
+  reveal T = process
+    chp {
+      var n : MergeTypes.data_t;
+      n := 42;
+      Out!n
+    }
+  end;
+begin
+end MergeProducer.

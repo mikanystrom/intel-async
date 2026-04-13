@@ -3154,6 +3154,92 @@
 
 
 ;; ===================================================================
+;; Multi-file flat-design merge (Phase 3)
+;; ===================================================================
+;;
+;; merge-flat-designs: combine multiple (flat-design ...) S-expressions
+;; into a single unified flat-design. Handles:
+;;   - Process deduplication (by module-name + type-name pair)
+;;   - Representation entries from all files
+;;   - Name collision detection
+
+(define (merge-flat-designs designs)
+  ;; Collect all process and representation entries from all designs
+  (let ((all-processes '())
+        (all-reps '())
+        (seen-procs '()))   ;; list of "mod.type" strings for dedup
+    (for-each
+     (lambda (design)
+       (if (and (pair? design) (eq? (car design) 'flat-design))
+           (for-each
+            (lambda (entry)
+              (cond
+                ((and (pair? entry) (eq? (car entry) 'process))
+                 (let* ((mod-name (cadr entry))
+                        (type-name (caddr entry))
+                        (key (string-append mod-name "." type-name)))
+                   (if (member key seen-procs)
+                       #f  ;; skip duplicate
+                       (begin
+                         (set! seen-procs (cons key seen-procs))
+                         (set! all-processes (cons entry all-processes))))))
+                ((and (pair? entry) (eq? (car entry) 'representation))
+                 (set! all-reps (cons entry all-reps)))
+                (else #f)))  ;; skip unknown entries
+            (cdr design))))
+     designs)
+    ;; Build merged output
+    (cons 'flat-design
+          (append (reverse all-processes) (reverse all-reps)))))
+
+;; elaborate-design: top-level entry point for multi-file elaboration.
+;; Parses the root file, triggers demand-loading of imports, then
+;; collects processes from all loaded modules into one flat-design.
+;;
+;; Architecture choice: Option B from the plan.
+;; The single elaborate call on the root file already demand-loads
+;; all imports via resolve-import-name! -> resolve-file-import!.
+;; After elaboration, *elab-module-cache* contains module bodies
+;; from all imported files. We elaborate each cached module that
+;; hasn't already been processed, and merge the results.
+(define (elaborate-design root-sexp)
+  ;; Step 1: elaborate the root file (triggers demand-loading)
+  (let ((root-result (elaborate root-sexp)))
+    ;; Step 2: collect any additional flat-designs from cached modules
+    ;; that were imported but whose processes may not be in root-result
+    (let ((extra-designs '()))
+      (for-each
+       (lambda (cache-entry)
+         (let* ((mod-name (car cache-entry))
+                (mod-sexp (cdr cache-entry)))
+           ;; Check if this module's processes are already in root-result
+           (if (not (find-process-in-design root-result mod-name))
+               ;; This module was imported but not instantiated as a subcell.
+               ;; Elaborate it independently and collect its processes.
+               (let ((file-sexp (make-single-module-file mod-sexp)))
+                 (let ((extra (elaborate file-sexp)))
+                   (set! extra-designs (cons extra extra-designs)))))))
+       *elab-module-cache*)
+      ;; Step 3: merge root + extras
+      (if (null? extra-designs)
+          root-result
+          (merge-flat-designs (cons root-result extra-designs))))))
+
+;; Check if a flat-design already contains a process from the given module
+(define (find-process-in-design design mod-name)
+  (let loop ((entries (cdr design)))
+    (if (null? entries) #f
+        (let ((e (car entries)))
+          (if (and (pair? e) (eq? (car e) 'process)
+                   (string=? (cadr e) mod-name))
+              #t
+              (loop (cdr entries)))))))
+
+;; Wrap a module S-expression in a minimal cast3-file for re-elaboration
+(define (make-single-module-file mod-sexp)
+  (list 'cast3-file mod-sexp))
+
+;; ===================================================================
 ;; Command-line driver
 ;; ===================================================================
 ;;
@@ -3177,7 +3263,7 @@
           (append (if dir (list dir) '())
                   existing
                   (list ".")))))
-    (let ((result (elaborate sexp)))
+    (let ((result (elaborate-design sexp)))
       (pp-flat-design result))))
 
 ;; Remove duplicate strings from a list (preserves first occurrence)

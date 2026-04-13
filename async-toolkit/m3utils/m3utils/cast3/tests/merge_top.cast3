@@ -1,0 +1,19 @@
+(* merge_top.cast3 — top-level: imports types + producer, instantiates *)
+
+interface MergeTop;
+  import MergeTypes;
+  import MergeProducer;
+  type T <: process ();
+end MergeTop.
+
+module MergeTop;
+  import MergeTypes;
+  import MergeProducer;
+  reveal T = process
+    subcells {
+      var out_ch : channel(MergeTypes.data_t);
+      var prod : new MergeProducer.T(out_ch);
+    }
+  end;
+begin
+end MergeTop.
