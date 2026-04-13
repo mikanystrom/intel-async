@@ -323,17 +323,42 @@
 (define (extract-guard-arm guard-sexp next-name)
   (let ((cond-expr (cadr guard-sexp))
         (body (cddr guard-sexp)))
-    ;; Warn if guard body contains communications
-    (for-each
-     (lambda (s)
-       (if (and (pair? s) (memq (car s) '(send recv)))
-           (display (string-append
-                     "synth-rtl warning: communication in guard arm not supported in Phase 1"
-                     NL))))
-     (flatten-stmts body))
-    ;; Flatten body to get assignments
-    (let ((actions (flatten-to-assigns body)))
-      `(guard-arm ,cond-expr ,actions))))
+    ;; Check for communications in guard body
+    (let* ((flat-body (flatten-stmts body))
+           (has-recv (let loop ((ss flat-body))
+                       (if (null? ss) #f
+                           (if (and (pair? (car ss)) (eq? (car (car ss)) 'recv))
+                               (car ss)
+                               (loop (cdr ss))))))
+           (has-send (let loop ((ss flat-body))
+                       (if (null? ss) #f
+                           (if (and (pair? (car ss)) (eq? (car (car ss)) 'send))
+                               (car ss)
+                               (loop (cdr ss)))))))
+      ;; Extract assignments (skip comms — they're handled separately)
+      (let ((actions (flatten-to-assigns body)))
+        (if has-recv
+            ;; Communication-in-guard: the guard tests port_valid,
+            ;; the body latches data and asserts port_ready.
+            (let* ((recv-port (cadr has-recv))
+                   (recv-var (caddr has-recv))
+                   (port-name (if (and (pair? recv-port) (eq? (car recv-port) 'ident))
+                                  (cadr recv-port) "??"))
+                   (var-name (if (and (pair? recv-var) (eq? (car recv-var) 'ident))
+                                 (cadr recv-var) "??")))
+              ;; The guard condition becomes: original-cond && port_valid
+              ;; The body adds: var := port_data; port_ready := 1
+              `(guard-arm
+                 ,(if (and (pair? cond-expr) (eq? (car cond-expr) 'bool-lit))
+                      ;; Guard is just "true" — use port_valid directly
+                      `(ident ,(string-append port-name "_valid"))
+                      ;; Guard has a real condition — AND with port_valid
+                      `(band ,cond-expr (ident ,(string-append port-name "_valid"))))
+                 ,(cons `(assign (ident ,var-name) (ident ,(string-append port-name "_data")))
+                        (cons `(assign (ident ,(string-append port-name "_ready")) (int-lit 1))
+                              actions))))
+            ;; No communication in guard — normal case
+            `(guard-arm ,cond-expr ,actions))))))
 
 ;; Flatten nested seq for checking
 (define (flatten-stmts stmts)
@@ -844,6 +869,16 @@
        (let ((arms (cadr comm)))
          (emit-sv-sel-arms arms next var-names)))
 
+      ;; Deterministic selection: same as sel (mutual exclusion guaranteed by spec)
+      ((eq? (car comm) 'det-sel)
+       (let ((arms (cadr comm)))
+         (emit-sv-sel-arms arms next var-names)))
+
+      ;; Simple-if: #[g -> S] — if guard true execute, else skip to next
+      ((eq? (car comm) 'simple-if)
+       (let ((arms (cadr comm)))
+         (emit-sv-simple-if-arms arms next var-names)))
+
       (else
        (string-append "      // unknown comm" NL)))
 
@@ -876,6 +911,49 @@
                  "        state_n = " next ";" NL
                  "      end" NL))))))
 
+
+
+;; Emit simple-if arms: #[g -> S] — if true execute, else skip
+(define (emit-sv-simple-if-arms arms next var-names)
+  (let loop ((gs arms) (acc ""))
+    (if (null? gs)
+        (string-append acc
+         "      // simple-if: no guard true, skip to next state" NL
+         "      state_n = " next ";" NL)
+        (let* ((arm (car gs))
+               (cond-expr (cadr arm))
+               (actions (caddr arm)))
+          (loop (cdr gs)
+                (string-append acc
+                 "      if (" (emit-sv-expr-reg cond-expr var-names) ") begin" NL
+                 (apply string-append
+                        (map (lambda (a)
+                               (string-append "        "
+                                              (sv-ident (expr->name (cadr a))) "_n"
+                                              " = " (emit-sv-expr-reg (caddr a) var-names)
+                                              ";" NL))
+                             actions))
+                 "      end" NL))))))
+
+(define (emit-v2001-simple-if-arms arms next-val var-names)
+  (let loop ((gs arms) (acc ""))
+    (if (null? gs)
+        (string-append acc
+         "      state_n = " next-val ";" NL)
+        (let* ((arm (car gs))
+               (cond-expr (cadr arm))
+               (actions (caddr arm)))
+          (loop (cdr gs)
+                (string-append acc
+                 "      if (" (emit-sv-expr-reg cond-expr var-names) ") begin" NL
+                 (apply string-append
+                        (map (lambda (a)
+                               (string-append "        "
+                                              (sv-ident (expr->name (cadr a))) "_n"
+                                              " = " (emit-sv-expr-reg (caddr a) var-names)
+                                              ";" NL))
+                             actions))
+                 "      end" NL))))))
 
 ;; ===================================================================
 ;; Variable register updates (inside always_ff)
@@ -1122,6 +1200,15 @@
       ((eq? (car comm) 'sel)
        (let ((arms (cadr comm)))
          (emit-v2001-sel-arms arms next-val var-names)))
+
+      ((eq? (car comm) 'det-sel)
+       (let ((arms (cadr comm)))
+         (emit-v2001-sel-arms arms next-val var-names)))
+
+      ((eq? (car comm) 'simple-if)
+       (let ((arms (cadr comm)))
+         (emit-v2001-simple-if-arms arms next-val var-names)))
+
       (else
        (string-append "      // unknown comm" NL)))
      "    end" NL)))
