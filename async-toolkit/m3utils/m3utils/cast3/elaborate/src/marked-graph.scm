@@ -213,22 +213,35 @@
     ((not (pair? stmt)) (list (mg-add-place! mg (mg-fresh-id "p")) "??"))
 
     ((eq? (car stmt) 'seq)
-     ;; Sequential: chain of sub-translations
+     ;; Sequential: chain sub-translations, but detect independent
+     ;; consecutive statements and fork them (parallel scheduling).
+     ;; Two consecutive stmts are independent if the second doesn't
+     ;; read any variable the first writes (recv writes its var).
      (let ((stmts (cdr stmt)))
        (if (null? stmts)
            (let ((p (mg-add-place! mg (mg-fresh-id "p"))))
              (list p p))
-           (let loop ((ss stmts) (prev-exit #f) (first-entry #f))
-             (if (null? ss)
-                 (list first-entry prev-exit)
-                 (let* ((result (chp-translate! mg (car ss)))
-                       (entry (car result))
-                       (exit  (cadr result)))
-                   (if prev-exit
-                       (begin
-                         (mg-merge-places! mg prev-exit entry)
-                         (loop (cdr ss) exit (or first-entry prev-exit)))
-                       (loop (cdr ss) exit (or first-entry entry)))))))))
+           ;; Group consecutive independent statements for parallel execution
+           (let* ((groups (group-independent-stmts stmts))
+                  ;; Translate each group
+                  (results
+                   (map (lambda (group)
+                          (if (= (length group) 1)
+                              ;; Single statement: normal translation
+                              (chp-translate! mg (car group))
+                              ;; Multiple independent: fork/join
+                              (chp-translate-fork! mg group)))
+                        groups)))
+             ;; Chain the group results
+             (let chain ((rs results) (prev-exit #f) (first-entry #f))
+               (if (null? rs)
+                   (list first-entry prev-exit)
+                   (let* ((entry (car (car rs)))
+                          (exit  (cadr (car rs))))
+                     (if prev-exit
+                         (begin (mg-merge-places! mg prev-exit entry)
+                                (chain (cdr rs) exit (or first-entry prev-exit)))
+                         (chain (cdr rs) exit (or first-entry entry))))))))))
 
     ((eq? (car stmt) 'send)
      ;; Send: one transition
@@ -297,6 +310,87 @@
        (mg-add-arc! mg t p-out)
        (list p-in p-out)))))
 
+;; Group consecutive independent statements for parallel scheduling.
+;; Two statements are independent if they access different variables.
+;; Returns: list of groups, where each group is a list of statements.
+(define (group-independent-stmts stmts)
+  (if (null? stmts) '()
+      (let loop ((rest (cdr stmts))
+                 (cur-group (list (car stmts)))
+                 (cur-writes (stmt-writes (car stmts)))
+                 (acc '()))
+        (if (null? rest)
+            (reverse (cons (reverse cur-group) acc))
+            (let* ((s (car rest))
+                   (s-reads (stmt-reads s))
+                   (s-writes (stmt-writes s)))
+              ;; Independent if s doesn't read anything cur-group writes
+              ;; AND cur-group doesn't read anything s writes
+              (if (and (not (any-common? s-reads cur-writes))
+                       (not (any-common? (stmt-reads-group cur-group) s-writes)))
+                  ;; Independent: add to current group
+                  (loop (cdr rest) (cons s cur-group)
+                        (append s-writes cur-writes) acc)
+                  ;; Dependent: start new group
+                  (loop (cdr rest) (list s) s-writes
+                        (cons (reverse cur-group) acc))))))))
+
+;; Extract written variable names from a CHP statement
+(define (stmt-writes s)
+  (if (not (pair? s)) '()
+      (case (car s)
+        ((recv) (list (if (and (pair? (caddr s)) (eq? (car (caddr s)) 'ident))
+                         (cadr (caddr s)) "?")))
+        ((assign) (list (if (and (pair? (cadr s)) (eq? (car (cadr s)) 'ident))
+                            (cadr (cadr s)) "?")))
+        ((var-decl var-decl-init) (list (cadr s)))
+        (else '()))))
+
+;; Extract read variable names from a CHP statement
+(define (stmt-reads s)
+  (if (not (pair? s)) '()
+      (case (car s)
+        ((send) (expr-reads (caddr s)))
+        ((assign) (expr-reads (caddr s)))
+        (else '()))))
+
+;; Read variables from a group of statements
+(define (stmt-reads-group group)
+  (apply append (map stmt-reads group)))
+
+;; Extract variable references from an expression
+(define (expr-reads expr)
+  (cond
+    ((not (pair? expr)) '())
+    ((eq? (car expr) 'ident) (list (cadr expr)))
+    (else (apply append (map expr-reads (cdr expr))))))
+
+;; Translate a group of independent statements as a fork/join
+;; Returns (entry-place exit-place)
+(define (chp-translate-fork! mg stmts)
+  (let* ((p-fork (mg-add-place! mg (mg-fresh-id "p")))
+         (t-fork (mg-add-transition! mg (mg-fresh-id "t") "fork"))
+         (t-join (mg-add-transition! mg (mg-fresh-id "t") "join"))
+         (p-join (mg-add-place! mg (mg-fresh-id "p"))))
+    (mg-add-arc! mg p-fork t-fork)
+    ;; Translate each statement, connect fork→stmt→join
+    (for-each
+     (lambda (s)
+       (let* ((result (chp-translate! mg s))
+              (s-entry (car result))
+              (s-exit  (cadr result))
+              ;; Place from fork to this branch
+              (p-branch-in (mg-add-place! mg (mg-fresh-id "p")))
+              ;; Place from this branch to join
+              (p-branch-out (mg-add-place! mg (mg-fresh-id "p"))))
+         (mg-add-arc! mg t-fork p-branch-in)
+         (mg-merge-places! mg p-branch-in s-entry)
+         (mg-merge-places! mg s-exit p-branch-out)
+         (mg-add-arc! mg p-branch-out t-join)))
+     stmts)
+    (mg-add-arc! mg t-join p-join)
+    (list p-fork p-join)))
+
 ;; Merge two places: redirect all arcs from/to p2 to point to p1,
 ;; then remove p2.  Tokens from p2 are added to p1.
 (define (mg-merge-places! mg p1 p2)
@@ -323,7 +417,234 @@
         (else (filter pred (cdr lst)))))
 
 ;; ===================================================================
-;; 7. Display
+;; 7. ASAP Scheduler
+;; ===================================================================
+;;
+;; Assign each transition to the earliest clock cycle consistent with
+;; its data dependencies.  Back-edge arcs (those whose source place
+;; has an initial token) are NOT treated as dependencies — they
+;; represent the loop iteration boundary.
+;;
+;; Returns: list of (cycle-number . (transition-id ...)) pairs,
+;; sorted by cycle number.
+
+(define (mg-schedule-asap mg)
+  ;; Identify back-edge places (those with initial tokens > 0)
+  (let* ((back-places (filter (lambda (e) (> (cdr e) 0)) (mg-marking mg)))
+         (back-place-ids (map car back-places))
+         ;; Build the forward-only dependency: for each transition,
+         ;; what transitions must precede it?
+         ;; t2 depends on t1 if there exists a place p such that:
+         ;;   arc(t1, p) and arc(p, t2) and p is NOT a back-edge place
+         (tids (map car (mg-transitions mg)))
+         ;; Compute predecessors for each transition
+         (pred-map
+          (map (lambda (tid)
+                 (cons tid
+                   (let ((in-places (mg-pre mg tid)))
+                     (filter
+                      (lambda (src-tid) src-tid)
+                      (map (lambda (pid)
+                             (if (member pid back-place-ids) #f
+                                 (mg-place-src mg pid)))
+                           in-places)))))
+               tids))
+         ;; ASAP: assign each transition to max(pred cycles) + 1
+         ;; Process in topological order
+         (cycle-map '())  ;; alist of (tid . cycle)
+         )
+    ;; Iterative relaxation: keep assigning until stable
+    (let relax ((changed #t) (iters 0))
+      (if (or (not changed) (> iters (length tids)))
+          ;; Done — group by cycle
+          (let ((groups '()))
+            (for-each
+             (lambda (entry)
+               (let* ((tid (car entry))
+                      (cyc (cdr entry))
+                      (existing (assoc cyc groups)))
+                 (if existing
+                     (set-cdr! existing (cons tid (cdr existing)))
+                     (set! groups (cons (cons cyc (list tid)) groups)))))
+             cycle-map)
+            ;; Sort by cycle number
+            (sort-by-car groups))
+          ;; Relaxation step
+          (begin
+            (set! changed #f)
+            (for-each
+             (lambda (tid)
+               (let* ((preds (cdr (assoc tid pred-map)))
+                      (pred-cycles
+                       (map (lambda (ptid)
+                              (let ((e (assoc ptid cycle-map)))
+                                (if e (cdr e) 0)))
+                            preds))
+                      (new-cycle (if (null? pred-cycles) 0
+                                     (+ 1 (apply max pred-cycles))))
+                      (old (assoc tid cycle-map)))
+                 (if old
+                     (if (> new-cycle (cdr old))
+                         (begin (set-cdr! old new-cycle)
+                                (set! changed #t)))
+                     (begin
+                       (set! cycle-map (cons (cons tid new-cycle) cycle-map))
+                       (set! changed #t)))))
+             tids)
+            (relax changed (+ iters 1)))))))
+
+;; Sort an alist by car (numeric)
+(define (sort-by-car lst)
+  (if (or (null? lst) (null? (cdr lst))) lst
+      (let* ((pivot (caar lst))
+             (lo (filter (lambda (e) (< (car e) pivot)) (cdr lst)))
+             (eq (filter (lambda (e) (= (car e) pivot)) lst))
+             (hi (filter (lambda (e) (> (car e) pivot)) (cdr lst))))
+        (append (sort-by-car lo) eq (sort-by-car hi)))))
+
+;; Compute the cycle count (number of cycles per loop iteration)
+(define (mg-schedule-cycle-count schedule)
+  (if (null? schedule) 0
+      (+ 1 (caar (reverse schedule)))))
+
+;; Compact schedule: merge consecutive single-transition cycles
+;; when the transitions are on different channels (independent).
+;; Two transitions are independent if they share no places.
+(define (mg-schedule-compact schedule mg)
+  (if (or (null? schedule) (null? (cdr schedule)))
+      schedule
+      (let loop ((groups schedule) (acc '()))
+        (if (null? groups) (renumber-schedule (reverse acc))
+            (if (null? (cdr groups))
+                (loop '() (cons (car groups) acc))
+                ;; Try to merge current group with next
+                (let* ((g1 (car groups))
+                       (g2 (cadr groups))
+                       (t1s (cdr g1))
+                       (t2s (cdr g2)))
+                  (if (mg-transitions-independent? mg t1s t2s)
+                      ;; Merge: combine into one group
+                      (loop (cons (cons (car g1) (append t1s t2s))
+                                  (cddr groups))
+                            acc)
+                      ;; Don't merge: keep g1, continue
+                      (loop (cdr groups) (cons g1 acc)))))))))
+
+;; Check if two sets of transitions share no intermediate places
+(define (mg-transitions-independent? mg tids1 tids2)
+  (let ((out1 (apply append (map (lambda (t) (mg-post mg t)) tids1)))
+        (in2  (apply append (map (lambda (t) (mg-pre mg t)) tids2))))
+    ;; Independent if no output place of tids1 is an input of tids2
+    (not (any-common? out1 in2))))
+
+(define (any-common? lst1 lst2)
+  (let loop ((l lst1))
+    (if (null? l) #f
+        (if (member (car l) lst2) #t
+            (loop (cdr l))))))
+
+;; Renumber cycles 0, 1, 2, ... after compaction
+(define (renumber-schedule groups)
+  (let loop ((gs groups) (n 0) (acc '()))
+    (if (null? gs) (reverse acc)
+        (loop (cdr gs) (+ n 1)
+              (cons (cons n (cdr (car gs))) acc)))))
+
+;; ===================================================================
+;; 8. Schedule → Enable Equations
+;; ===================================================================
+;;
+;; For each cycle group, compute the enable condition:
+;; A transition is enabled when all its non-back-edge input places
+;; have tokens.  In RTL terms, this means all upstream valid signals
+;; are asserted and all downstream ready signals are asserted.
+
+(define (mg-schedule->enables schedule mg)
+  (map (lambda (group)
+         (let* ((cycle (car group))
+                (tids (cdr group))
+                ;; Collect all input places (non-back-edge) for this group
+                (back-places (filter (lambda (e) (> (cdr e) 0)) (mg-marking mg)))
+                (back-ids (map car back-places))
+                (input-places
+                 (apply append
+                   (map (lambda (tid)
+                          (filter (lambda (pid) (not (member pid back-ids)))
+                                  (mg-pre mg tid)))
+                        tids)))
+                ;; Map places to their source transitions' labels
+                (enable-terms
+                 (map (lambda (pid)
+                        (let ((src (mg-place-src mg pid)))
+                          (if src
+                              (let ((label (assoc src (mg-transitions mg))))
+                                (if label (cdr label) pid))
+                              pid)))
+                      input-places)))
+           (cons cycle enable-terms)))
+       schedule))
+
+;; ===================================================================
+;; 9. Schedule → FSM States (for synth-rtl.scm integration)
+;; ===================================================================
+;;
+;; Convert a scheduled marked graph into a list of FSM state records
+;; compatible with synth-rtl.scm's (state name actions comm next).
+;;
+;; Each cycle becomes one FSM state.  Transitions in the same cycle
+;; fire concurrently.  The enable equation determines when the state
+;; advances.
+
+(define (mg-schedule->fsm-states schedule mg loop-target)
+  (let ((n-cycles (length schedule)))
+    (let loop ((groups schedule) (idx 0) (acc '()))
+      (if (null? groups)
+          (reverse acc)
+          (let* ((group (car groups))
+                 (cycle (car group))
+                 (tids (cdr group))
+                 (state-name (string-append "S" (number->string idx)))
+                 (next-name (if (null? (cdr groups))
+                                (or loop-target "S0")
+                                (string-append "S" (number->string (+ idx 1)))))
+                 ;; Classify transitions: recv, send, or assign
+                 (recvs (filter (lambda (tid)
+                           (let ((l (cdr (assoc tid (mg-transitions mg)))))
+                             (and (> (string-length l) 5)
+                                  (string=? (substring l 0 5) "recv:"))))
+                         tids))
+                 (sends (filter (lambda (tid)
+                           (let ((l (cdr (assoc tid (mg-transitions mg)))))
+                             (and (> (string-length l) 5)
+                                  (string=? (substring l 0 5) "send:"))))
+                         tids))
+                 (assigns (filter (lambda (tid)
+                            (let ((l (cdr (assoc tid (mg-transitions mg)))))
+                              (and (> (string-length l) 7)
+                                   (string=? (substring l 0 7) "assign:"))))
+                          tids))
+                 ;; Build the state record
+                 ;; For now: if there are recv/send transitions, they define
+                 ;; the communication; assigns are actions
+                 (actions (map (lambda (tid)
+                                (let ((label (cdr (assoc tid (mg-transitions mg)))))
+                                  (list 'mg-action label)))
+                              assigns))
+                 ;; Communication: first recv or send (simplified)
+                 (comm (cond
+                        ((pair? recvs)
+                         (let ((label (cdr (assoc (car recvs) (mg-transitions mg)))))
+                           (list 'mg-recv label)))
+                        ((pair? sends)
+                         (let ((label (cdr (assoc (car sends) (mg-transitions mg)))))
+                           (list 'mg-send label)))
+                        (else #f))))
+            (loop (cdr groups) (+ idx 1)
+                  (cons (list 'mg-state state-name tids comm next-name actions)
+                        acc)))))))
+
+;; ===================================================================
+;; 10. Display
 ;; ===================================================================
 
 (define (mg-print mg)
