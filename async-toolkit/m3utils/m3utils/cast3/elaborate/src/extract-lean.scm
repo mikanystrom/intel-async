@@ -251,6 +251,9 @@
                     (emit-lean-list (cdr sexp)
                                    (lambda (v) (lean-string v))) ")"))
 
+    ((and (pair? sexp) (eq? (car sexp) 'seq-type))
+     (string-append "(TypeExpr.seqType " (emit-type-expr-parens (cadr sexp)) ")"))
+
     ((and (pair? sexp) (eq? (car sexp) 'set-type))
      (string-append "(TypeExpr.setType " (emit-type-expr-parens (cadr sexp)) ")"))
 

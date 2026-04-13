@@ -98,6 +98,7 @@ inductive TypeExpr : Type where
   | processType    (ports : List PortDecl)
   | recordType     (fields : List FieldDecl)
   | enumType       (vals : List String)
+  | seqType        (elem : TypeExpr)    -- ghost: seq of T
   | setType        (base : TypeExpr)
   | arrayType      (lo hi : Expr) (elem : TypeExpr)
   | channelType    (data : TypeExpr)

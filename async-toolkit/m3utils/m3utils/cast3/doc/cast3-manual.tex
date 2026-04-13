@@ -1265,6 +1265,27 @@ ghost total := total + x;      (* must have ghost prefix *)
 \textbf{Data-flow restriction.}  Real computation may never read
 ghost state.  Ghost state may freely read real variables.
 
+\subsection{Ghost Types: Sequences and Sets}
+
+Two types are available only in ghost declarations:
+
+\begin{lstlisting}
+ghost var trace   : seq of nat;       (* sequence of values *)
+ghost var pending : set of nat[0..31]; (* finite set *)
+\end{lstlisting}
+
+\textbf{Sequences} (\keyword{seq of} $T$) model ordered traces.
+Operations: \texttt{append(s, x)}, \texttt{len(s)},
+\texttt{concat(a, b)}, \texttt{seq\_empty()}.
+
+\textbf{Sets} (\keyword{set of} $T$) model unordered collections.
+Operations: \texttt{set\_insert(s, x)}, \texttt{set\_remove(s, x)},
+\texttt{member(x, s)}, \texttt{card(s)}, \texttt{set\_empty()}.
+
+These types may not appear in non-ghost variable declarations.
+In Lean extraction, \texttt{seq of nat} maps to \texttt{List Nat}
+and \texttt{set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.
+
 \section{Contracts: Formal Expressions}
 
 Contracts are formal boolean expressions over ghost variables,
