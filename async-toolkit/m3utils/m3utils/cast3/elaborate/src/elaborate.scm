@@ -2146,6 +2146,12 @@
 (define (tc-var-decl! stmt type-env mod-name)
   (let ((var-name (cadr stmt))
         (resolved (resolve-type-fully (caddr stmt) type-env)))
+    ;; Ghost-only type enforcement
+    (if (or (seq-type? resolved) (set-type? resolved))
+        (elab-error (string-append
+         "Semantic error: type '" (type->string resolved)
+         "' may only be used in ghost declarations, not for variable '"
+         var-name "' in module " mod-name ".")))
     (let ((existing (env-lookup-local type-env var-name)))
       (if existing
           (elab-error (string-append

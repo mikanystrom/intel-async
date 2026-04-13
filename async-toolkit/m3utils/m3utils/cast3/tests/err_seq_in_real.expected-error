@@ -1,0 +1,1 @@
+Semantic error: type 'seq of nat' may only be used in ghost declarations.

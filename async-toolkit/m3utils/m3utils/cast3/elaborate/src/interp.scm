@@ -335,6 +335,47 @@
 ;; 5. Expression evaluator
 ;; ====================================================================
 
+;;; ================================================================
+;;; Ghost built-in functions (seq/set operations)
+;;; Returns the result value, or #f if not a built-in.
+;;; ================================================================
+
+(define (ghost-builtin proc-name raw-args env channels)
+  (cond
+   ((string=? proc-name "append")
+    (let ((s (eval-expr (car raw-args) env channels))
+          (e (eval-expr (cadr raw-args) env channels)))
+      (if (list? s) (append s (list e)) (list e))))
+   ((string=? proc-name "len")
+    (let ((s (eval-expr (car raw-args) env channels)))
+      (if (list? s) (length s) 0)))
+   ((string=? proc-name "concat")
+    (let ((a (eval-expr (car raw-args) env channels))
+          (b (eval-expr (cadr raw-args) env channels)))
+      (if (and (list? a) (list? b)) (append a b) '())))
+   ((string=? proc-name "set_insert")
+    (let ((s (eval-expr (car raw-args) env channels))
+          (e (eval-expr (cadr raw-args) env channels)))
+      (if (and (list? s) (not (member e s)))
+          (sort (cons e s) <)
+          (if (list? s) s (list e)))))
+   ((string=? proc-name "set_remove")
+    (let ((s (eval-expr (car raw-args) env channels))
+          (e (eval-expr (cadr raw-args) env channels)))
+      (if (list? s)
+          (filter (lambda (x) (not (equal? x e))) s)
+          '())))
+   ((string=? proc-name "member")
+    (let ((e (eval-expr (car raw-args) env channels))
+          (s (eval-expr (cadr raw-args) env channels)))
+      (if (and (list? s) (member e s)) 1 0)))
+   ((string=? proc-name "card")
+    (let ((s (eval-expr (car raw-args) env channels)))
+      (if (list? s) (length s) 0)))
+   ((string=? proc-name "seq_empty") '())
+   ((string=? proc-name "set_empty") '())
+   (else #f)))
+
 (define (eval-expr expr env channels)
   (cond
     ;; Atoms
@@ -513,8 +554,11 @@
     ((eq? (car expr) 'call)
      (let* ((proc-name (cadr expr))
             (raw-args (cddr expr))
-            (proc-info (proc-table-lookup proc-name))
-            (proc-kind (proc-table-lookup-kind proc-name)))
+            (builtin (ghost-builtin proc-name raw-args env channels)))
+       (if builtin
+           builtin
+       (let* ((proc-info (proc-table-lookup proc-name))
+              (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
            (let* ((params (car proc-info))
                   (body (cadr proc-info))
@@ -589,7 +633,7 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table
-           (error (string-append "Undefined procedure: " proc-name)))))
+           (error (string-append "Undefined procedure: " proc-name)))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
