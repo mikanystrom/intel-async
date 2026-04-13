@@ -95,13 +95,90 @@
                 (loop (+ i 1) (cons lower (cons #\_ acc)))
                 (loop (+ i 1) (cons lower acc))))))))
 
-;; Find a file in the search path
+;; Find a file in the search path (exact filename)
 (define (find-file-in-path filename)
   (let loop ((dirs *elab-search-path*))
     (if (null? dirs) #f
         (let ((path (string-append (car dirs) "/" filename)))
           (if (file-exists? path) path
               (loop (cdr dirs)))))))
+
+;; Find a source file for an interface/module name.
+;; Tries multiple naming conventions:
+;;   1. snake_case.cast3 (from interface-name->filename)
+;;   2. OriginalName.cast3 (preserving case)
+;;   3. lowercase.cast3
+;;   4. One level of subdirectory: dir/*/snake_case.cast3
+;; Returns the first match, or #f.
+(define (find-source-file name)
+  (let* ((snake-file (interface-name->filename name))
+         (exact-file (string-append name ".cast3"))
+         (lower-file (string-append (string-downcase name) ".cast3")))
+    ;; Try snake_case first (most common)
+    (or (find-file-in-path snake-file)
+        ;; Try exact PascalCase
+        (find-file-in-path exact-file)
+        ;; Try all-lowercase
+        (find-file-in-path lower-file)
+        ;; Try one level of subdirectory
+        (find-file-in-subdirs snake-file)
+        (find-file-in-subdirs exact-file)
+        (find-file-in-subdirs lower-file))))
+
+;; Search one level of subdirectories for a file
+(define (find-file-in-subdirs filename)
+  (let loop ((dirs *elab-search-path*))
+    (if (null? dirs) #f
+        (let ((found (find-in-subdirs-of (car dirs) filename)))
+          (if found found
+              (loop (cdr dirs)))))))
+
+;; List subdirectories of dir and check each for filename
+(define (find-in-subdirs-of dir filename)
+  ;; Use a system call to list subdirectories
+  (let* ((tmp (string-append "/tmp/elab_ls_" (number->string (length *elab-parsed-files*)) ".txt"))
+         (cmd (string-append "ls -d " dir "/*/ 2>/dev/null > " tmp))
+         (ret (system cmd)))
+    (if (not (= ret 0))
+        (begin (system (string-append "rm -f " tmp)) #f)
+        (let ((result
+               (call-with-input-file tmp
+                 (lambda (p)
+                   (let rd-loop ((acc #f))
+                     (let ((line (read-line-elab p)))
+                       (if (not line) acc
+                           (let* ((subdir (string-trim-trailing-slash line))
+                                  (path (string-append subdir "/" filename)))
+                             (if (and (not acc) (file-exists? path))
+                                 (rd-loop path)
+                                 (rd-loop acc))))))))))
+          (system (string-append "rm -f " tmp))
+          result))))
+
+;; Read a line from port (mscheme compat)
+(define (read-line-elab port)
+  (let loop ((acc '()))
+    (let ((c (read-char port)))
+      (cond
+        ((eof-object? c) (if (null? acc) #f (list->string (reverse acc))))
+        ((char=? c (integer->char 10)) (list->string (reverse acc)))
+        (else (loop (cons c acc)))))))
+
+;; Remove trailing slash from directory path
+(define (string-trim-trailing-slash s)
+  (let ((len (string-length s)))
+    (if (and (> len 0) (char=? (string-ref s (- len 1)) #\/))
+        (substring s 0 (- len 1))
+        s)))
+
+;; Downcase a string
+(define (string-downcase s)
+  (list->string
+    (map (lambda (c)
+           (if (and (char>=? c #\A) (char<=? c #\Z))
+               (integer->char (+ (char->integer c) 32))
+               c))
+         (string->list s))))
 
 ;; Check if a file exists (mscheme-compatible)
 (define (file-exists? path)
@@ -140,9 +217,8 @@
             (begin
               (display (string-append "elaborate: import cycle detected: " name NL-elab))
               #f)
-            ;; Find and parse the file
-            (let* ((filename (interface-name->filename name))
-                   (path (find-file-in-path filename)))
+            ;; Find and parse the file using multi-strategy search
+            (let ((path (find-source-file name)))
               (if (not path)
                   #f  ;; file not found, not an error (might be in same file)
                   (begin
@@ -3086,7 +3162,7 @@
 ;;   cast3fe foo.cast3 | mscheme -e '(load "elaborate.scm") (elaborate-stdin)'
 
 (define (elaborate-file filename)
-  ;; Set search path to the directory containing the input file
+  ;; Set search path: root file's directory + existing search path + "."
   (let* ((dir (file-directory filename))
          (sexp (call-with-input-file filename
                  (lambda (p) (read p)))))
@@ -3094,9 +3170,24 @@
     (set! *elab-parsed-files* '())
     (set! *elab-loading-files* '())
     (set! *elab-module-cache* '())
-    (elab-set-search-path! (if dir (list dir ".") '(".")))
+    ;; Merge: root-dir first, then existing user-set paths, then "."
+    (let ((existing *elab-search-path*))
+      (elab-set-search-path!
+        (dedupe-strings
+          (append (if dir (list dir) '())
+                  existing
+                  (list ".")))))
     (let ((result (elaborate sexp)))
       (pp-flat-design result))))
+
+;; Remove duplicate strings from a list (preserves first occurrence)
+(define (dedupe-strings lst)
+  (let loop ((rest lst) (seen '()) (acc '()))
+    (if (null? rest) (reverse acc)
+        (let ((s (car rest)))
+          (if (member s seen)
+              (loop (cdr rest) seen acc)
+              (loop (cdr rest) (cons s seen) (cons s acc)))))))
 
 ;; Extract directory from a file path
 (define (file-directory path)
