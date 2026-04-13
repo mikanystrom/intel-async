@@ -51,7 +51,8 @@ lean_lib Cast3RTLExamples where
   roots := #[`Cast3.RTL.Buffer, `Cast3.RTL.Counter, `Cast3.RTL.Stage]
 
 lean_lib Cast3Generated where
-  roots := #[`Cast3.Generated.MipsSeq_Step]
+  roots := #[`Cast3.Generated.MipsSeq_Step,
+             `Cast3.Generated.MipsPipe_Steps]
 
 lean_lib Cast3Proofs where
   roots := #[`Cast3.Proofs.PipelineRefinement,

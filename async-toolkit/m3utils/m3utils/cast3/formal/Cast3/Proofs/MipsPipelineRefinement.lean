@@ -22,6 +22,7 @@
 -/
 import Cast3.Proofs.GaloisConnection
 import Cast3.Generated.MipsSeq_Step
+import Cast3.Generated.MipsPipe_Steps
 
 namespace Cast3.Proofs.MipsPipelineRefinement
 
@@ -176,10 +177,38 @@ computation. -/
 /-- NOP instruction: SLL $0, $0, 0 = 0x00000000. -/
 def nopInstr : Instruction := ⟨0, by omega⟩
 
+/-- Convert PipelineState to generated pipeline format. -/
+noncomputable def toGenFetch (s : PipelineState) :
+    Cast3.Generated.MipsPipe.FetchState where
+  pc          := s.fetch.pc.val
+  inDelaySlot := s.fetch.inDelaySlot
+  delayTarget := s.fetch.delayTarget.val
+
+/-- Convert generated pipeline result back to PipelineState. -/
+noncomputable def fromGenPipeResult
+    (gf : Cast3.Generated.MipsPipe.FetchState)
+    (gReg : Fin 32 → Nat) (gMem : Nat → Nat)
+    (gHi gLo : Nat) (orig : PipelineState) : PipelineState :=
+  { orig with
+    fetch := { orig.fetch with
+      pc := ⟨gf.pc % 2^32, by omega⟩
+      inDelaySlot := gf.inDelaySlot
+      delayTarget := ⟨gf.delayTarget % 2^32, by omega⟩ }
+    regfile := { reg := fun i => ⟨gReg i % 2^32, by omega⟩ }
+    datamem := { mem := fun a => ⟨gMem a.val % 256, by omega⟩ }
+    execute := { orig.execute with
+      hi := ⟨gHi % 2^32, by omega⟩
+      lo := ⟨gLo % 2^32, by omega⟩ } }
+
 /-- Feed one NOP into the pipeline and advance one cycle.
-    This is the pipeline step function with a NOP at the fetch input. -/
+    Delegates to the generated pipelineCycleNop function. -/
 noncomputable def pipeStepNop (s : PipelineState) : PipelineState :=
-  sorry  -- One pipeline cycle with NOP fetched
+  let genImem : Nat → Nat := fun a => (s.fetch.imem ⟨a % 2^32, by omega⟩).val
+  let genReg : Fin 32 → Nat := fun i => (s.regfile.reg i).val
+  let genMem : Nat → Nat := fun a => (s.datamem.mem ⟨a % 2^32, by omega⟩).val
+  let result := Cast3.Generated.MipsPipe.pipelineCycleNop
+    (toGenFetch s) genReg genMem s.execute.hi.val s.execute.lo.val
+  fromGenPipeResult result.1 result.2.1 result.2.2.1 result.2.2.2.1 result.2.2.2.2 s
 
 /-- Flush the pipeline: feed 5 NOPs to drain all in-flight instructions. -/
 noncomputable def flush (s : PipelineState) : PipelineState :=
@@ -208,9 +237,15 @@ noncomputable def alpha (s : PipelineState) : ArchState :=
 
 One cycle of the pipeline with a real instruction at the fetch input. -/
 
-/-- One pipeline cycle: fetch an instruction from imem and advance. -/
+/-- One pipeline cycle: fetch an instruction from imem and advance.
+    Delegates to the generated pipelineCycle function. -/
 noncomputable def pipeStep (s : PipelineState) : PipelineState :=
-  sorry  -- Full pipeline cycle with real instruction
+  let genImem : Nat → Nat := fun a => (s.fetch.imem ⟨a % 2^32, by omega⟩).val
+  let genReg : Fin 32 → Nat := fun i => (s.regfile.reg i).val
+  let genMem : Nat → Nat := fun a => (s.datamem.mem ⟨a % 2^32, by omega⟩).val
+  let result := Cast3.Generated.MipsPipe.pipelineCycle
+    (toGenFetch s) genReg genMem s.execute.hi.val s.execute.lo.val genImem
+  fromGenPipeResult result.1 result.2.1 result.2.2.1 result.2.2.2.1 result.2.2.2.2 s
 
 /-! ## 7. Refinement theorem (Burch-Dill)
 
