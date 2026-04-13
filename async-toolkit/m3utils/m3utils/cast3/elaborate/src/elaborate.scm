@@ -38,13 +38,18 @@
 
 (define *elab-search-path* '("."))
 (define *elab-parser-cmd* "cast3fe")   ;; overridable
-(define *elab-parsed-files* '())       ;; cache: ((name . sexp) ...)
+;;
+;; Load hash table library for O(1) cache lookups
+;;
+(load "/Users/mika/cm3/cm3/m3-scheme/scheme-lib/src/hashtable.scm")
+
+(define *elab-parsed-files* (make-string-hash-table 64))
 (define *elab-loading-files* '())      ;; cycle detection: list of names
 
 ;; Module cache: alist mapping module name -> module S-expression.
 ;; Populated when a file is imported; used by instantiate-subcell-process
 ;; to find module bodies (reveal clauses) from imported files.
-(define *elab-module-cache* '())
+(define *elab-module-cache* (make-string-hash-table 64))
 
 (define NL-elab (string #\newline))
 
@@ -136,7 +141,7 @@
 ;; List subdirectories of dir and check each for filename
 (define (find-in-subdirs-of dir filename)
   ;; Use a system call to list subdirectories
-  (let* ((tmp (string-append "/tmp/elab_ls_" (number->string (length *elab-parsed-files*)) ".txt"))
+  (let* ((tmp (string-append "/tmp/elab_ls_" (number->string (*elab-parsed-files* 'size)) ".txt"))
          (cmd (string-append "ls -d " dir "/*/ 2>/dev/null > " tmp))
          (ret (system cmd)))
     (if (not (= ret 0))
@@ -194,7 +199,7 @@
 (define (parse-cast3-file path)
   (let* ((cmd (string-append *elab-parser-cmd* " " path))
          ;; Use a temp file for the parser output
-         (tmp-path (string-append "/tmp/elab_import_" (number->string (length *elab-parsed-files*)) ".sexp"))
+         (tmp-path (string-append "/tmp/elab_import_" (number->string (*elab-parsed-files* 'size)) ".sexp"))
          (ret (system (string-append cmd " > " tmp-path " 2>/dev/null"))))
     (if (= ret 0)
         (call-with-input-file tmp-path (lambda (p) (read p)))
@@ -209,8 +214,8 @@
 ;; Returns #t if the import was resolved, #f otherwise.
 (define (resolve-file-import! name global-env)
   ;; Check if already loaded
-  (let ((cached (assoc name *elab-parsed-files*)))
-    (if cached
+  (let ((cached-val (*elab-parsed-files* 'retrieve name)))
+    (if (not (eq? cached-val '*hash-table-search-failed*))
         #t  ;; already loaded
         ;; Check for import cycle
         (if (member name *elab-loading-files*)
@@ -233,8 +238,7 @@
                           #f
                           (begin
                             ;; Cache the parsed file
-                            (set! *elab-parsed-files*
-                                  (cons (cons name sexp) *elab-parsed-files*))
+                            (*elab-parsed-files* 'add-entry! name sexp)
                             ;; Register all declarations from the file
                             (register-file-decls! sexp global-env)
                             #t))))))))))
@@ -265,8 +269,7 @@
                 ;; Register the module in *elab-module-cache* so that
                 ;; cross-file subcell instantiation can find the reveal body.
                 (let ((mod-name (cadr decl)))
-                  (set! *elab-module-cache*
-                        (cons (cons mod-name decl) *elab-module-cache*))))
+                  (*elab-module-cache* 'add-entry! mod-name decl)))
                (else #f))))
        (cdr file-sexp))))
 
@@ -1902,8 +1905,8 @@
                                      global-env decls)
   ;; Find the module declaration in decls or the cross-file module cache
   (let ((mod-decl (or (find-module-decl-in intf-name decls)
-                      (let ((cached (assoc intf-name *elab-module-cache*)))
-                        (if cached (cdr cached) #f)))))
+                      (let ((cached-mod (*elab-module-cache* 'retrieve intf-name)))
+                        (if (not (eq? cached-mod (quote *hash-table-search-failed*))) cached-mod #f)))))
     (if (not mod-decl) #f
         (let* ((is-generic (eq? (car mod-decl) 'generic-module))
                ;; For generic modules, get the formal params
@@ -3209,17 +3212,17 @@
     ;; that were imported but whose processes may not be in root-result
     (let ((extra-designs '()))
       (for-each
-       (lambda (cache-entry)
-         (let* ((mod-name (car cache-entry))
-                (mod-sexp (cdr cache-entry)))
-           ;; Check if this module's processes are already in root-result
-           (if (not (find-process-in-design root-result mod-name))
-               ;; This module was imported but not instantiated as a subcell.
-               ;; Elaborate it independently and collect its processes.
-               (let ((file-sexp (make-single-module-file mod-sexp)))
-                 (let ((extra (elaborate file-sexp)))
-                   (set! extra-designs (cons extra extra-designs)))))))
-       *elab-module-cache*)
+       (lambda (mod-name)
+         (let ((mod-sexp (*elab-module-cache* 'retrieve mod-name)))
+           (if (not (eq? mod-sexp '*hash-table-search-failed*))
+               ;; Check if this module's processes are already in root-result
+               (if (not (find-process-in-design root-result mod-name))
+                   ;; This module was imported but not instantiated as a subcell.
+                   ;; Elaborate it independently and collect its processes.
+                   (let ((file-sexp (make-single-module-file mod-sexp)))
+                     (let ((extra (elaborate file-sexp)))
+                       (set! extra-designs (cons extra extra-designs))))))))
+       (*elab-module-cache* 'keys))
       ;; Step 3: merge root + extras
       (if (null? extra-designs)
           root-result
@@ -3253,9 +3256,9 @@
          (sexp (call-with-input-file filename
                  (lambda (p) (read p)))))
     ;; Reset import state
-    (set! *elab-parsed-files* '())
+    (set! *elab-parsed-files* (make-string-hash-table 64))
     (set! *elab-loading-files* '())
-    (set! *elab-module-cache* '())
+    (set! *elab-module-cache* (make-string-hash-table 64))
     ;; Merge: root-dir first, then existing user-set paths, then "."
     (let ((existing *elab-search-path*))
       (elab-set-search-path!
