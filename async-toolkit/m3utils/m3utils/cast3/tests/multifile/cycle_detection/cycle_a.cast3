@@ -1,0 +1,4 @@
+interface CycleA;
+  import CycleB;
+  type T <: process ();
+end CycleA.

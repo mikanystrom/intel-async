@@ -1,0 +1,10 @@
+interface ModB;
+  import Types;
+  type T <: process (port +Out : Types.word);
+end ModB.
+module ModB;
+  import Types;
+  reveal T = process
+    chp { Out!1 }
+  end;
+begin end ModB.

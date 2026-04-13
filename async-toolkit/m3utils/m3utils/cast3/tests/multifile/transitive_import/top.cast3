@@ -1,0 +1,10 @@
+interface TransTop;
+  import Middle;
+  type T <: process (port +Out : Middle.pair);
+end TransTop.
+module TransTop;
+  import Middle;
+  reveal T = process
+    chp { skip }
+  end;
+begin end TransTop.

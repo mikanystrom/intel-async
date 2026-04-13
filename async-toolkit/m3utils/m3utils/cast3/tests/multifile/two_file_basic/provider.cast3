@@ -1,0 +1,8 @@
+interface Provider;
+  type T <: process (port +Out : nat[8]);
+end Provider.
+module Provider;
+  reveal T = process
+    chp { Out!42 }
+  end;
+begin end Provider.

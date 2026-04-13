@@ -1,0 +1,10 @@
+interface FromUser;
+  from SrcTypes import word;
+  type T <: process (port +R : word);
+end FromUser.
+module FromUser;
+  from SrcTypes import word;
+  reveal T = process
+    chp { R!0 }
+  end;
+begin end FromUser.

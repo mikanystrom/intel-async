@@ -1,0 +1,17 @@
+interface Top;
+  import ModA;
+  import ModB;
+  type T <: process ();
+end Top.
+module Top;
+  import ModA;
+  import ModB;
+  reveal T = process
+    subcells {
+      var ca : channel(bits[32]);
+      var cb : channel(bits[32]);
+      var a : new ModA.T(ca);
+      var b : new ModB.T(cb);
+    }
+  end;
+begin end Top.

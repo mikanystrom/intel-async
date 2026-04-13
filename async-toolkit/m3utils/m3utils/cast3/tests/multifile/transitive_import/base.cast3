@@ -1,0 +1,3 @@
+interface Base;
+  type val = nat[8];
+end Base.

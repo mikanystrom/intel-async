@@ -1,0 +1,4 @@
+interface Middle;
+  import Base;
+  type pair = record a : Base.val; b : Base.val end;
+end Middle.

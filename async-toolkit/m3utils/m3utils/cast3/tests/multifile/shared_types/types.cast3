@@ -1,0 +1,4 @@
+interface Types;
+  type word = bits[32];
+  const WIDTH = 32;
+end Types.

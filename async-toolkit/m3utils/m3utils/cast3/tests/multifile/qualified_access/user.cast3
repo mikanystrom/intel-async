@@ -1,0 +1,10 @@
+interface QualUser;
+  import Defs;
+  type T <: process (port +R : Defs.word);
+end QualUser.
+module QualUser;
+  import Defs;
+  reveal T = process
+    chp { R!Defs.ZERO }
+  end;
+begin end QualUser.

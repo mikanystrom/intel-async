@@ -1,0 +1,4 @@
+interface Defs;
+  type word = bits[16];
+  const ZERO = 0;
+end Defs.
