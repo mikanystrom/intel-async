@@ -1,0 +1,22 @@
+(* Ghost set type — set of values for ownership specifications *)
+interface GhostSetTest;
+  type T <: process (port -L : nat[0..31]; port +R : nat[0..31]);
+  ghost var pending : set of nat[0..31];
+end GhostSetTest.
+
+module GhostSetTest;
+  reveal T = process
+    chp {
+      var x : nat[0..31];
+      ghost var p : set of nat[0..31];
+    begin
+      *[ L?x;
+         ghost p := set_insert(p, x);
+         R!x;
+         ghost p := set_remove(p, x)
+       ]
+    end
+    }
+  end;
+begin
+end GhostSetTest.

@@ -222,6 +222,7 @@ After elaboration, the flat-design output includes:
 ### Set type
 
 ```scheme
+(seq-type elem-type-expr)     ;; seq of T (ghost-only)
 (set-type base-type-expr)
 ```
 

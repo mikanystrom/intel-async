@@ -1,0 +1,21 @@
+(* Ghost seq type — sequence of values for trace specifications *)
+interface GhostSeqTest;
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
+  ghost var trace : seq of nat;
+end GhostSeqTest.
+
+module GhostSeqTest;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      ghost var t : seq of nat;
+    begin
+      *[ L?x;
+         ghost t := append(t, x);
+         R!x
+       ]
+    end
+    }
+  end;
+begin
+end GhostSeqTest.
