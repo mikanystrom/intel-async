@@ -906,12 +906,29 @@
 
         ;; CHP statements — recurse
         ((var-decl)
-         `(var-decl ,(cadr expr) ,(resolve-type (caddr expr) env)))
+         (let ((resolved-ty (resolve-type (caddr expr) env)))
+           ;; Ghost-only type enforcement
+           (if (and (pair? resolved-ty)
+                    (or (eq? (car resolved-ty) 'seq-type)
+                        (eq? (car resolved-ty) 'set-type)))
+               (elab-error (string-append
+                "Semantic error: type '" (if (eq? (car resolved-ty) 'seq-type) "seq" "set")
+                " of ...' may only be used in ghost declarations, not for variable '"
+                (cadr expr) "'.")))
+           `(var-decl ,(cadr expr) ,resolved-ty)))
 
         ((var-decl-init)
-         `(var-decl-init ,(cadr expr)
-                         ,(resolve-type (caddr expr) env)
-                         ,(resolve-expr (cadddr expr) env)))
+         (let ((resolved-ty (resolve-type (caddr expr) env)))
+           (if (and (pair? resolved-ty)
+                    (or (eq? (car resolved-ty) 'seq-type)
+                        (eq? (car resolved-ty) 'set-type)))
+               (elab-error (string-append
+                "Semantic error: type '" (if (eq? (car resolved-ty) 'seq-type) "seq" "set")
+                " of ...' may only be used in ghost declarations, not for variable '"
+                (cadr expr) "'.")))
+           `(var-decl-init ,(cadr expr)
+                           ,resolved-ty
+                           ,(resolve-expr (cadddr expr) env))))
 
         ((ghost-var-decl)
          `(ghost-var-decl ,(cadr expr) ,(resolve-type (caddr expr) env)))

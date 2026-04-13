@@ -51,8 +51,23 @@ lean_lib Cast3RTLExamples where
   roots := #[`Cast3.RTL.Buffer, `Cast3.RTL.Counter, `Cast3.RTL.Stage]
 
 lean_lib Cast3Generated where
-  roots := #[`Cast3.Generated.MipsSeq_Step,
-             `Cast3.Generated.MipsPipe_Steps]
+  roots := #[`Cast3.Generated.Gcd_CHP, `Cast3.Generated.Gcd_RTL,
+             `Cast3.Generated.Counter_CHP, `Cast3.Generated.Counter_RTL,
+             `Cast3.Generated.Pipeline_s0_CHP, `Cast3.Generated.Pipeline_s0_RTL,
+             `Cast3.Generated.Pipeline_s1_CHP, `Cast3.Generated.Pipeline_s1_RTL,
+             `Cast3.Generated.Pipeline_Wiring, `Cast3.Generated.Pipeline_Hierarchy,
+             `Cast3.Generated.SHA256Top_Wiring,
+             `Cast3.Generated.SHA256Top_SHA256Compress_CHP,
+             `Cast3.Generated.ConcreteCount_to_AbstractCount,
+             `Cast3.Generated.gcd_abs,
+             `Cast3.Generated.MipsSeq_Step,
+             `Cast3.Generated.MipsPipe_Steps,
+             `Cast3.Generated.Decode_Step,
+             `Cast3.Generated.MemStage_Step,
+             `Cast3.Generated.Writeback_Step]
+-- Note: Fetch_Step, Execute_Step, RegFile_Step, DataMem_Step excluded
+-- due to extraction errors (imem reference, function application).
+-- Re-add after B fixes extraction.
 
 lean_lib Cast3Proofs where
   roots := #[`Cast3.Proofs.PipelineRefinement,
