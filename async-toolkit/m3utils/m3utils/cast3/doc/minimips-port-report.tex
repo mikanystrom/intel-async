@@ -93,7 +93,7 @@ been reached:
 \label{sec:listings}
 % ======================================================================
 
-\subsection{Shared Types: \texttt{minimips\_types.cast3} (235 lines)}
+\subsection{Shared Types: \texttt{minimips\_types.cast3} (241 lines)}
 
 The types module defines the MIPS word types, opcode and function
 code enumerations with their hardware encodings, field extraction
@@ -153,82 +153,76 @@ end MipsTypes.
 
 Full file: \texttt{cast3/designs/minimips/minimips\_types.cast3}
 
-\subsection{Sequential Spec: \texttt{minimips\_seq.cast3} (487 lines)}
+\subsection{Sequential Spec: \texttt{minimips\_seq.cast3} (285 lines)}
 
-The sequential MIPS is a single process that implements the full
-fetch--decode--execute--memory--writeback cycle in one loop iteration.
-It is the \emph{golden reference} for the pipeline decomposition.
-Every variable uses a named type; every constant is symbolic.
+The sequential MIPS is factored into procedures using \texttt{+-}
+(pass-by-reference) parameters.  The main loop fits on half a page.
 
-\begin{lstlisting}[caption={State declarations: named types throughout}]
-module MipsSeq;
-  import MipsTypes;
-  reveal T = process
-    chp {
-      (* Processor state --- named types *)
-      var reg  : array [0..31] of word;
-      var mem  : array [0..65535] of byte;
-      var imem : array [0..4095] of word;
-      var pc   : word;
-      var hi   : word;
-      var lo   : word;
-      var cp0  : array [0..31] of word;
-
-      (* Decoded fields --- typed by function *)
-      var instr : word;
-      var op    : opfield;
-      var rs    : regidx;
-      var rt    : regidx;
-      var rd    : regidx;
-      var sa    : shamt;
-      var fn    : funct;
-      var simm  : word;
+\begin{lstlisting}[caption={Factored decode procedure}]
+      procedure instr_decode(
+          instr : -word;
+          op : +-opfield; rs : +-regidx; rt : +-regidx;
+          rd : +-regidx; sa : +-shamt; fn : +-funct;
+          jtarg : +-jimm; raw_imm16 : +-word;
+          simm : +-word) : nat = begin
+        op    := (instr >> 26) & OP_MASK;
+        rs    := (instr >> 21) & REG_MASK;
+        rt    := (instr >> 16) & REG_MASK;
+        rd    := (instr >> 11) & REG_MASK;
+        sa    := (instr >> 6)  & REG_MASK;
+        fn    := instr & FUNCT_MASK;
+        jtarg := instr & JTARG_MASK;
+        raw_imm16 := instr & IMM_MASK;
+        simm  := sign_ext16(raw_imm16);
+        instr_decode := 0
+      end;
 \end{lstlisting}
 
-\begin{lstlisting}[caption={Decode: named masks, no magic numbers}]
-      (* Decode --- every mask is named *)
-      instr := imem[pc >> 2];
-      op    := (instr >> 26) & OP_MASK;
-      rs    := (instr >> 21) & REG_MASK;
-      rt    := (instr >> 16) & REG_MASK;
-      rd    := (instr >> 11) & REG_MASK;
-      sa    := (instr >> 6)  & REG_MASK;
-      fn    := instr & FUNCT_MASK;
-      jtarg := instr & JTARG_MASK;
-      simm  := sign_ext16(instr & IMM_MASK);
+\begin{lstlisting}[caption={The main loop --- half a page}]
+      *[ [ running = true ->
+        in_delay_slot := branch_pending;
+        #[ branch_pending = true -> branch_pending := false ];
+
+        instr := imem[pc >> 2];
+        dummy := instr_decode(instr, op, rs, rt, rd, sa,
+                              fn, jtarg, raw_imm16, simm);
+
+        result := 0; dest := 0; reg_write := 0;
+        memop_v := MEM_NONE; exc_code := 0;
+        taken_v := 0; target_v := 0;
+        hi_new := hi; lo_new := lo; hilo_wr := 0;
+
+        (* Execute: one procedure call per category *)
+        [ op = OP_SPECIAL ->
+          dummy := exec_rtype(fn, reg[rs], reg[rt], rd, sa,
+                    pc, hi, lo, result, dest, reg_write,
+                    taken_v, target_v, hi_new, lo_new,
+                    hilo_wr, exc_code)
+        : op >= OP_ADDI & op <= OP_LUI ->
+          dummy := exec_itype(op, reg[rs], simm, raw_imm16,
+                    rt, result, dest, reg_write, exc_code)
+        : op >= OP_REGIMM & op <= OP_BGTZ ->
+          dummy := exec_branch(op, reg[rs], reg[rt], rt,
+                    pc, simm, jtarg, result, dest,
+                    reg_write, taken_v, target_v, exc_code)
+        : op = OP_COP0 -> (* 4 inline cases *)
+          ...
+        : op >= OP_LB & op <= OP_SW ->
+          dummy := exec_loadstore(op, reg[rs], simm, rt,
+                    addr, memop_v, dest, reg_write, exc_code)
+        : else -> exc_code := EXC_RI
+        ];
+
+        (* Post-execute: branch, exception, memory, writeback, PC *)
+        ...
+      ] ]
 \end{lstlisting}
 
-\begin{lstlisting}[caption={Execute dispatch: symbolic opcodes and function codes}]
-      (* R-type: dispatch on named function codes *)
-      [ op = OP_SPECIAL ->
-        [ fn = FN_SLL ->
-          result := (reg[rt] << sa) & MASK32;
-          dest := rd; reg_write := 1
-        [] fn = FN_ADD ->
-          [ add_overflows(reg[rs], reg[rt]) = true ->
-              exc_code := EXC_OVF
-          [] else ->
-              result := (reg[rs] + reg[rt]) & MASK32;
-              dest := rd; reg_write := 1
-          ]
-        [] fn = FN_JR ->
-          taken_v := 1; target_v := reg[rs]
-        [] fn = FN_SYSCALL -> exc_code := EXC_SYSCALL
-        (* ... 28 function codes ... *)
-        [] else -> exc_code := EXC_RI
-        ]
-
-      (* I-type: dispatch on named opcodes *)
-      [] op = OP_ADDIU ->
-        result := (reg[rs] + simm) & MASK32;
-        dest := rt; reg_write := 1
-      [] op = OP_LUI ->
-        result := (raw_imm16 << 16) & MASK32;
-        dest := rt; reg_write := 1
-      (* ... loads, stores, branches, COP0 ... *)
-      [] else -> exc_code := EXC_RI
-      ];
-\end{lstlisting}
+Five factored procedures: \texttt{instr\_decode} (9 outputs),
+\texttt{exec\_rtype} (28 R-type instructions, 17 outputs),
+\texttt{exec\_itype} (8 I-type ALU, 4 outputs),
+\texttt{exec\_branch} (7 branch/jump types, 6 outputs),
+\texttt{exec\_loadstore} (8 load/store types, 5 outputs).
 
 Full file: \texttt{cast3/designs/minimips/minimips\_seq.cast3}
 
@@ -563,8 +557,8 @@ Counter & 2 & 1 ($T\!=\!3$\,ns)  & $2\times$ \\
 \textbf{File} & \textbf{Lines} \\
 \midrule
 \multicolumn{2}{l}{\textit{Top-level}} \\
-\texttt{minimips\_types.cast3}       & 235 \\
-\texttt{minimips\_seq.cast3}         & 487 \\
+\texttt{minimips\_types.cast3}       & 241 \\
+\texttt{minimips\_seq.cast3}         & 285 \\
 \texttt{mips\_seq.cast3}             & 657 \\
 \texttt{minimips\_top.cast3}         & 88 \\
 \texttt{mips\_harness.cast3}         & 121 \\
@@ -587,7 +581,7 @@ Counter & 2 & 1 ($T\!=\!3$\,ns)  & $2\times$ \\
 \texttt{levels/abstraction\_bits\_to\_math.cast3}    & 38 \\
 \texttt{levels/abstraction\_chunked\_to\_bits.cast3} & 52 \\
 \midrule
-\textbf{Total (27 files)} & \textbf{2958} \\
+\textbf{Total (27 files)} & \textbf{2768} \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -656,14 +650,16 @@ The end-to-end pipeline:
 % ======================================================================
 
 \begin{enumerate}
-\item \textbf{Full MIPS ISA subset}: All 50+ instructions execute
-  correctly through the interpreter on a 487-line CAST-3 design.
+\item \textbf{Factored procedures}: The execute dispatch is split
+  into 5~procedures (\texttt{instr\_decode}, \texttt{exec\_rtype},
+  \texttt{exec\_itype}, \texttt{exec\_branch},
+  \texttt{exec\_loadstore}) using \texttt{+-} pass-by-reference
+  parameters.  The main loop fits on half a page ($\sim$18 lines
+  of dispatch).
 
 \item \textbf{Named types and constants}: Every variable uses a
-  named type (\texttt{word}, \texttt{regidx}, \texttt{opfield},
-  \texttt{funct}, \texttt{shamt}).  Every opcode dispatch uses
-  symbolic constants (\texttt{OP\_SPECIAL}, \texttt{FN\_ADD},
-  \texttt{EXC\_SYSCALL}).  No magic numbers.
+  named type.  Every opcode dispatch uses symbolic constants.
+  No magic numbers.
 
 \item \textbf{Multi-file elaboration}: The 8-file pipeline design
   elaborates end-to-end with zero manual intervention.
