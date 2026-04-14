@@ -383,5 +383,81 @@ result := result & MANT_MASK;
 The parameterized version works for any precision.  Changing from
 SP to DP requires only changing the instantiation, not the code.
 
+% ======================================================================
+\section{Rule 11: Procedure Parameters Indicate Decomposition Granularity}
+% ======================================================================
+
+If a procedure has more than $\sim$5 parameters, it is probably two
+procedures---and those two procedures are two pipeline stages.
+
+\subsection{Symptom}
+
+\begin{lstlisting}
+procedure exec_rtype(
+    fn : -funct; rs_val : -word; rt_val : -word;
+    rd : -regidx; sa : -shamt; pc : -word;
+    hi : -word; lo : -word;
+    result : +-word; dest : +-regidx;
+    reg_write : +-bits[1]; taken : +-bits[1];
+    target : +-word; hi_new : +-word;
+    lo_new : +-word; hilo_wr : +-bits[1];
+    exc_code : +-exccode) : nat
+\end{lstlisting}
+
+This procedure has 17~parameters.  That is a design smell: the
+procedure is doing too many things (ALU, branch, HI/LO, exception).
+
+\subsection{Guideline}
+
+Keep procedure interfaces narrow ($\le$5 parameters).  Wide
+interfaces indicate that the procedure should be split, and each
+piece becomes a pipeline stage:
+
+\begin{itemize}
+\item ALU: inputs \texttt{(fn, rs\_val, rt\_val, sa)} $\to$ output
+  \texttt{result}
+\item Branch: inputs \texttt{(fn, rs\_val, pc)} $\to$ outputs
+  \texttt{(taken, target)}
+\item HI/LO: inputs \texttt{(fn, rs\_val, rt\_val)} $\to$ outputs
+  \texttt{(hi\_new, lo\_new)}
+\end{itemize}
+
+The narrow interfaces ARE the channel types for the pipeline.
+
+% ======================================================================
+\section{Rule 12: Classify Variables as Point-to-Point or Shared}
+% ======================================================================
+
+When factoring a sequential spec into procedures (and ultimately
+into pipeline stages), classify every variable:
+
+\begin{description}
+\item[Point-to-point:] One procedure writes, another reads.  These
+  become \textbf{channels} in the pipeline decomposition.
+  Example: \texttt{result} (written by Execute, read by Writeback).
+
+\item[Shared:] Multiple procedures read AND write.  These become
+  \textbf{projection server processes} in the pipeline.
+  Example: \texttt{reg[32]} (read by Decode, written by Writeback).
+\end{description}
+
+This classification IS the decomposition design:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Variable} & \textbf{Classification} & \textbf{Pipeline Form} \\
+\midrule
+\texttt{result}    & Point-to-point & Channel: Execute $\to$ Writeback \\
+\texttt{reg[32]}   & Shared         & Server: RegFile process \\
+\texttt{mem[64K]}  & Shared         & Server: DataMem process \\
+\texttt{pc}        & Shared         & Feedback: Writeback $\to$ Fetch \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The MiniMIPS pipeline uses exactly this classification:
+5~point-to-point stage channels, 2~server processes (RegFile, DataMem),
+and 2~feedback channels (branch taken/target).
 
 \end{document}

@@ -1243,6 +1243,13 @@
            (list 'error "Assertion failed")
            (list 'done env trace))))
 
+    ;; Void procedure call: (call "name" arg1 arg2 ...)
+    ;; Evaluate as an expression (which executes the procedure body
+    ;; including +- side effects), then discard the return value.
+    ((eq? (car stmt) 'call)
+     (eval-expr stmt env channels)
+     (list 'done env trace))
+
     ;; Print: (print expr)
     ;; Supports string escape sequences: \n, \t, \\, \"
     ((eq? (car stmt) 'print)

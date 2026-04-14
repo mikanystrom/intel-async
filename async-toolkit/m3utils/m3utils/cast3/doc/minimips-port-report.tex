@@ -178,38 +178,37 @@ The sequential MIPS is factored into procedures using \texttt{+-}
       end;
 \end{lstlisting}
 
-\begin{lstlisting}[caption={The main loop --- half a page}]
+\begin{lstlisting}[caption={The main loop --- half a page, void procedure calls}]
       *[ [ running = true ->
         in_delay_slot := branch_pending;
         #[ branch_pending = true -> branch_pending := false ];
 
         instr := imem[pc >> 2];
-        dummy := instr_decode(instr, op, rs, rt, rd, sa,
-                              fn, jtarg, raw_imm16, simm);
+        instr_decode(instr, op, rs, rt, rd, sa,
+                     fn, jtarg, raw_imm16, simm);
 
         result := 0; dest := 0; reg_write := 0;
         memop_v := MEM_NONE; exc_code := 0;
         taken_v := 0; target_v := 0;
-        hi_new := hi; lo_new := lo; hilo_wr := 0;
 
-        (* Execute: one procedure call per category *)
+        (* Execute: one void procedure call per category *)
         [ op = OP_SPECIAL ->
-          dummy := exec_rtype(fn, reg[rs], reg[rt], rd, sa,
-                    pc, hi, lo, result, dest, reg_write,
-                    taken_v, target_v, hi_new, lo_new,
-                    hilo_wr, exc_code)
+          exec_rtype(fn, reg[rs], reg[rt], rd, sa,
+                     pc, hi, lo, result, dest, reg_write,
+                     taken_v, target_v, hi_new, lo_new,
+                     hilo_wr, exc_code)
         : op >= OP_ADDI & op <= OP_LUI ->
-          dummy := exec_itype(op, reg[rs], simm, raw_imm16,
-                    rt, result, dest, reg_write, exc_code)
+          exec_itype(op, reg[rs], simm, raw_imm16,
+                     rt, result, dest, reg_write, exc_code)
         : op >= OP_REGIMM & op <= OP_BGTZ ->
-          dummy := exec_branch(op, reg[rs], reg[rt], rt,
-                    pc, simm, jtarg, result, dest,
-                    reg_write, taken_v, target_v, exc_code)
+          exec_branch(op, reg[rs], reg[rt], rt,
+                      pc, simm, jtarg, result, dest,
+                      reg_write, taken_v, target_v, exc_code)
         : op = OP_COP0 -> (* 4 inline cases *)
           ...
         : op >= OP_LB & op <= OP_SW ->
-          dummy := exec_loadstore(op, reg[rs], simm, rt,
-                    addr, memop_v, dest, reg_write, exc_code)
+          exec_loadstore(op, reg[rs], simm, rt,
+                         addr, memop_v, dest, reg_write, exc_code)
         : else -> exc_code := EXC_RI
         ];
 
