@@ -3,31 +3,25 @@
 
   IEEE 754 correctness proof for the fadd procedure.
 
-  Sorry audit (7 total, 5 in theorems):
+  Sorry audit (4 total, 2 in theorems):
   ──────────────────────────────────────────────────────────────────
   PROVED (0 sorry):
-    bool_and_neg_false, bool_neg_and_false     — Bool helpers
-    unpack_inf_not_nan, unpack_nan_not_inf     — mutual exclusivity
-    ne_zero_of_testBit, or_preserves_nan       — bitwise helpers
+    unpack_pack_roundtrip, pack_correct        — via BitwiseLib
+    fadd_nan_propagation, fadd_inf_finite,
+    fadd_inf_minus_inf                         — special-case proofs
     align_preserves_sum, mantissa_add_exact,
     normalize_preserves_value, round_correct   — placeholders (True)
-    fadd_nan_propagation                       — NaN branch
-    fadd_inf_finite                            — Inf branch
-    fadd_inf_minus_inf                         — Inf-opposite-sign branch
-  ──────────────────────────────────────────────────────────────────
   SORRY (definitions — need Mathlib):
     realValue, ieeeRound                       — need Real type
-  SORRY (theorems — need bitwise library):
-    unpack_pack_roundtrip                      — pack∘unpack roundtrip
-    pack_correct                               — sign recovery
-    invalid_flag_correct                       — full branch analysis
-  SORRY (main — depends on all above):
-    fadd_correct                               — main correctness
+  SORRY (theorems):
+    invalid_flag_correct                       — blocked on fadd's sorry
+    fadd_correct                               — depends on everything
   ──────────────────────────────────────────────────────────────────
 
   See cast3/doc/bitwise-lemma-spec.md for the exact lemma specs needed.
 -/
 import Cast3.Generated.FPAdd_Step
+import Cast3.Proofs.BitwiseLib
 
 namespace Cast3.Proofs.FPAddCorrectness
 
@@ -124,13 +118,31 @@ theorem fadd_correct (a b : PackedFloat) (mode : RoundMode)
 
 /-! ## 3. Decomposition into algorithm stages -/
 
-/-- Unpack correctness: pack(unpack(x)) = x for non-NaN values.
-    Blocked on: disjoint_lor_shiftLeft, shiftRight_lor_disjoint.
-    See bitwise-lemma-spec.md §B1–B4. -/
+/-- Unpack correctness: pack(unpack(x)) = x for 32-bit values.
+    The mant &&& 0x7FFFFF strips the implicit 1 that unpack prepends,
+    recovering the raw mantissa bits. Then decompose_32 reassembles. -/
 theorem unpack_pack_roundtrip (x : PackedFloat)
-    (h : ¬(unpack x).isNaN) :
+    (hx : x < 2^32) :
     pack (unpack x).sign (unpack x).exp ((unpack x).mant &&& 0x7FFFFF) = x := by
-  sorry  -- Needs bitwise field-extraction roundtrip lemmas
+  -- Step 1: (unpack x).mant &&& 0x7FFFFF = x &&& 0x7FFFFF
+  -- This strips the implicit 1 prepended for normals
+  have h_mant : (unpack x).mant &&& 0x7FFFFF = x &&& 0x7FFFFF := by
+    unfold unpack; simp only []
+    split
+    · exact Cast3.Proofs.BitwiseLib.mant_strip_or_high x
+    · exact Cast3.Proofs.BitwiseLib.and_assoc_self x 0x7FFFFF
+  rw [h_mant]
+  -- Step 2: sign and exp are just shifted/masked extractions
+  -- (unpack x).sign = (x >>> 31) &&& 1
+  -- (unpack x).exp  = (x >>> 23) &&& 0xFF
+  -- pack reconstructs: ((sign &&& 1) <<< 31) ||| ((exp &&& 0xFF) <<< 23) ||| (mant &&& 0x7FFFFF)
+  -- After substitution, AND is idempotent on the already-masked values
+  simp only [unpack, pack]
+  -- Now: ((x >>> 31 &&& 1 &&& 1) <<< 31 ||| (x >>> 23 &&& 0xFF &&& 0xFF) <<< 23 |||
+  --       (x &&& 0x7FFFFF &&& 0x7FFFFF)) = x
+  rw [Cast3.Proofs.BitwiseLib.and_assoc_self, Cast3.Proofs.BitwiseLib.and_assoc_self,
+      Cast3.Proofs.BitwiseLib.and_assoc_self]
+  exact Cast3.Proofs.BitwiseLib.decompose_32 x hx
 
 /-- Alignment correctness (placeholder — conclusion is True). -/
 theorem align_preserves_sum (sa ea ma sb eb mb : Nat)
@@ -159,13 +171,13 @@ theorem round_correct (_mant : Nat) (_guard _round _sticky : Bool) (_mode : Roun
   trivial
 
 /-- Pack correctness: sign field survives pack→unpack roundtrip.
-    Blocked on: disjoint_lor_shiftLeft for non-overlapping bit fields.
-    See bitwise-lemma-spec.md §B1–B2. -/
+    Uses BitwiseLib.sign_field_roundtrip. -/
 theorem pack_correct (sign exp mant : Nat)
-    (h_exp : exp < 255) (h_mant : mant < 2^23) :
+    (_h_exp : exp < 255) (_h_mant : mant < 2^23) :
     let packed := pack sign exp mant
     (unpack packed).sign = sign &&& 1 := by
-  sorry  -- Needs testBit-based disjointness argument
+  simp only [unpack, pack]
+  exact Cast3.Proofs.BitwiseLib.sign_field_roundtrip sign exp mant
 
 /-! ## 4. Special-case handling -/
 

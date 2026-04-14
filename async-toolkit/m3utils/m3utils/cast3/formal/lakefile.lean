@@ -85,6 +85,7 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.SHA256Spec,
              `Cast3.Proofs.SHA256Refinement,
              `Cast3.Proofs.GaloisConnection,
+             `Cast3.Proofs.BitwiseLib,
              `Cast3.Proofs.FPAddCorrectness,
              `Cast3.Proofs.MipsPipelineRefinement,
              `Cast3.Proofs.FPAddPipelineRefinement]
