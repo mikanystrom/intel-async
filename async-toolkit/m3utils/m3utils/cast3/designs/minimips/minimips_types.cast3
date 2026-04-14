@@ -167,6 +167,12 @@ interface MipsTypes;
   const MEM_SH   = 7;
   const MEM_SW   = 8;
 
+  (* Array sizes *)
+  const NUM_REGS  = 32;
+  const IMEM_SIZE = 4096;   (* instruction memory: 4K words *)
+  const DMEM_SIZE = 65536;  (* data memory: 64K bytes *)
+  const NUM_CP0   = 32;
+
   (* Word masks *)
   const MASK32 = 16_FFFFFFFF;
   const SIGN32 = 16_80000000;
