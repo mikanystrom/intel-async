@@ -5,7 +5,7 @@ interface TaskTest;
 end TaskTest.
 
 module TaskTest;
-  procedure double(x : -nat) : nat = ( double = x * 2 );
+  procedure double(-x : nat) : nat = ( double = x * 2 );
   reveal T = process
     chp {
       var x : nat[8];

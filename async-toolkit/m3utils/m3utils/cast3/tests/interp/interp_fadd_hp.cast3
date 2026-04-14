@@ -29,7 +29,7 @@ module InterpFaddHP;
   reveal T = process
     chp {
       (* Half-precision fadd: E=5, M=10 *)
-      procedure fadd_hp(a : -bits[16]; b : -bits[16]; mode : -nat) : bits[16] = begin
+      procedure fadd_hp(-a : bits[16]; -b : bits[16]; -mode : nat) : bits[16] = begin
         var EXP_MAX : nat = 31;
         var M : nat = 10;
         var a_sign : bits[1] = a{15:15};

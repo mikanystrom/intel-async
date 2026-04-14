@@ -38,8 +38,8 @@ end DetSel.
 
 (* 4. Forward procedure declaration *)
 interface ForwardTest;
-  procedure helper(x : -nat) : nat;
-  procedure main(x : -nat) : nat = ( main = helper(x) + 1 );
+  procedure helper(-x : nat) : nat;
+  procedure main(-x : nat) : nat = ( main = helper(x) + 1 );
 end ForwardTest.
 
 (* 5. Reveal with port mapping *)

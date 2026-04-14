@@ -16,12 +16,12 @@
 interface MipsSeq;
   import MipsTypes;
 
-  procedure sign_ext16(x : -word) : word;
-  procedure sign_ext8(x : -word) : word;
-  procedure signed_lt(a : -word; b : -word) : nat;
-  procedure arith_shr(x : -word; amt : -nat) : word;
-  procedure add_overflows(a : -word; b : -word) : bool;
-  procedure sub_overflows(a : -word; b : -word) : bool;
+  procedure sign_ext16(-x : word) : word;
+  procedure sign_ext8(-x : word) : word;
+  procedure signed_lt(-a : word; -b : word) : nat;
+  procedure arith_shr(-x : word; -amt : nat) : word;
+  procedure add_overflows(-a : word; -b : word) : bool;
+  procedure sub_overflows(-a : word; -b : word) : bool;
 
   type T <: process ();
 end MipsSeq.
@@ -32,37 +32,37 @@ module MipsSeq;
   (* ================================================================ *)
   (* Arithmetic helpers                                                *)
   (* ================================================================ *)
-  procedure sign_ext16(x : -word) : word = begin
+  procedure sign_ext16(-x : word) : word = begin
     [ x >= 16_8000 -> sign_ext16 := (x | 16_FFFF0000) & MASK32
     [] else -> sign_ext16 := x ]
   end;
 
-  procedure sign_ext8(x : -word) : word = begin
+  procedure sign_ext8(-x : word) : word = begin
     [ x >= 16_80 -> sign_ext8 := (x | 16_FFFFFF00) & MASK32
     [] else -> sign_ext8 := x ]
   end;
 
-  procedure signed_lt(a : -word; b : -word) : nat = begin
+  procedure signed_lt(-a : word; -b : word) : nat = begin
     [ a >= SIGN32 & b < SIGN32 -> signed_lt := 1
     [] a < SIGN32 & b >= SIGN32 -> signed_lt := 0
     [] a < b -> signed_lt := 1
     [] else -> signed_lt := 0 ]
   end;
 
-  procedure arith_shr(x : -word; amt : -nat) : word = begin
+  procedure arith_shr(-x : word; -amt : nat) : word = begin
     [ x >= SIGN32 ->
         arith_shr := ((x >> amt) | (MASK32 << (32 - amt))) & MASK32
     [] else -> arith_shr := x >> amt ]
   end;
 
-  procedure add_overflows(a : -word; b : -word) : bool = begin
+  procedure add_overflows(-a : word; -b : word) : bool = begin
     var sum : word; sum := (a + b) & MASK32;
     [ a >= SIGN32 & b >= SIGN32 & sum < SIGN32 -> add_overflows := true
     [] a < SIGN32 & b < SIGN32 & sum >= SIGN32 -> add_overflows := true
     [] else -> add_overflows := false ]
   end;
 
-  procedure sub_overflows(a : -word; b : -word) : bool = begin
+  procedure sub_overflows(-a : word; -b : word) : bool = begin
     sub_overflows := add_overflows(a, (0 - b) & MASK32)
   end;
 
@@ -73,7 +73,7 @@ module MipsSeq;
       (* Factored procedures (using +- pass-by-reference)             *)
       (* ============================================================ *)
 
-      procedure instr_decode(instr : -word;
+      procedure instr_decode(-instr : word;
                        op : +-opfield; rs : +-regidx; rt : +-regidx;
                        rd : +-regidx; sa : +-shamt; fn : +-funct;
                        jtarg : +-jimm; raw_imm16 : +-word;
@@ -91,9 +91,9 @@ module MipsSeq;
       end;
 
       (* Every branch explicitly sets all output flags — no defaults *)
-      procedure exec_rtype(fn : -funct; rs_val : -word; rt_val : -word;
-                           rd : -regidx; sa : -shamt; pc : -word;
-                           hi : -word; lo : -word;
+      procedure exec_rtype(-fn : funct; -rs_val : word; -rt_val : word;
+                           -rd : regidx; -sa : shamt; -pc : word;
+                           -hi : word; -lo : word;
                            result : +-word; dest : +-regidx;
                            reg_write : +-bits[1];
                            taken_v : +-bits[1]; target_v : +-word;
@@ -134,8 +134,8 @@ module MipsSeq;
         exec_rtype := 0
       end;
 
-      procedure exec_itype(op : -opfield; rs_val : -word; simm : -word;
-                           raw_imm16 : -word; rt : -regidx;
+      procedure exec_itype(-op : opfield; -rs_val : word; -simm : word;
+                           -raw_imm16 : word; -rt : regidx;
                            result : +-word; dest : +-regidx;
                            reg_write : +-bits[1]; exc_code : +-exccode) : nat = begin
         exc_code := 0;
@@ -151,8 +151,8 @@ module MipsSeq;
         exec_itype := 0
       end;
 
-      procedure exec_branch(op : -opfield; rs_val : -word; rt_val : -word;
-                            rt : -regidx; pc : -word; simm : -word; jtarg : -jimm;
+      procedure exec_branch(-op : opfield; -rs_val : word; -rt_val : word;
+                            -rt : regidx; -pc : word; -simm : word; -jtarg : jimm;
                             result : +-word; dest : +-regidx; reg_write : +-bits[1];
                             taken_v : +-bits[1]; target_v : +-word;
                             exc_code : +-exccode) : nat = begin
@@ -174,7 +174,7 @@ module MipsSeq;
         exec_branch := 0
       end;
 
-      procedure exec_loadstore(op : -opfield; rs_val : -word; simm : -word; rt : -regidx;
+      procedure exec_loadstore(-op : opfield; -rs_val : word; -simm : word; -rt : regidx;
                                addr : +-word; memop_v : +-memcode;
                                dest : +-regidx; reg_write : +-bits[1];
                                exc_code : +-exccode) : nat = begin

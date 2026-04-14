@@ -3,7 +3,7 @@
 (* record type, generic with value parameter, qualified access *)
 
 interface ECCLib;
-  procedure hamming_r(n : -nat) : nat
+  procedure hamming_r(-n : nat) : nat
     = ( var r : nat = 1;
         [ n > 2 -> r = 2 ];
         [ n > 4 -> r = 3 ];

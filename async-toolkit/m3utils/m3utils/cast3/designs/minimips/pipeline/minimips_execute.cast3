@@ -15,7 +15,7 @@ interface Execute;
   const MASK32 = 16_FFFFFFFF;
   const SIGN32 = 16_80000000;
 
-  procedure signed_lt(a : -nat; b : -nat) : nat
+  procedure signed_lt(-a : nat; -b : nat) : nat
     = begin
         [ a >= SIGN32 && b < SIGN32 -> signed_lt := 1
         [] a < SIGN32 && b >= SIGN32 -> signed_lt := 0
@@ -24,7 +24,7 @@ interface Execute;
         ]
       end;
 
-  procedure arith_shr(x : -nat; amt : -nat) : nat
+  procedure arith_shr(-x : nat; -amt : nat) : nat
     = begin
         [ x >= SIGN32 ->
             arith_shr := ((x >> amt) | (MASK32 << (32 - amt))) & MASK32
@@ -32,7 +32,7 @@ interface Execute;
         ]
       end;
 
-  procedure add_overflows(a : -nat; b : -nat) : bool
+  procedure add_overflows(-a : nat; -b : nat) : bool
     = begin
         var sum : nat;
         sum := (a + b) & MASK32;
@@ -44,7 +44,7 @@ interface Execute;
         ]
       end;
 
-  procedure sub_overflows(a : -nat; b : -nat) : bool
+  procedure sub_overflows(-a : nat; -b : nat) : bool
     = begin
         sub_overflows := add_overflows(a, (0 - b) & MASK32)
       end;

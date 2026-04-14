@@ -22,7 +22,7 @@ interface MipsChunked;
   );
 
   (* Assemble 16 chunks into a 32-bit word *)
-  procedure assemble(chunks : -word_chunks) : bits[32]
+  procedure assemble(-chunks : word_chunks) : bits[32]
     = begin
         var v : bits[32] = 0;
         var i : nat[0..15] = 0;
@@ -35,7 +35,7 @@ interface MipsChunked;
       end;
 
   (* Disassemble a 32-bit word into 16 chunks *)
-  procedure disassemble(w : -bits[32]) : word_chunks
+  procedure disassemble(-w : bits[32]) : word_chunks
     = begin
         var c : word_chunks;
         var i : nat[0..15] = 0;

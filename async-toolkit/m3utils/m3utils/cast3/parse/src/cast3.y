@@ -109,7 +109,7 @@ formal_list:
   cons                     formal_list ';' formal
 
 formal:
-  x                        ident_list ':' formal_direction type_expr
+  x                        formal_direction ident_list ':' type_expr
 
 process_block_list:
   empty

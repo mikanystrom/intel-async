@@ -7,7 +7,7 @@ end InterpMethodCall.
 module InterpMethodCall;
   reveal T = process
     chp {
-      procedure triple(v : -nat[8]) : nat[8] = begin
+      procedure triple(-v : nat[8]) : nat[8] = begin
         triple := v * 3
       end;
       var x : nat[8];

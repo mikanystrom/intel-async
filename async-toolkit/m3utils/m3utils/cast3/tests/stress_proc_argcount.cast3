@@ -1,5 +1,5 @@
 interface StressProcArgCount;
-  procedure add2(a : -nat; b : -nat) : nat
+  procedure add2(-a : nat; -b : nat) : nat
     = begin add2 := a + b end;
   const BAD = add2(1, 2, 3);
 end StressProcArgCount.

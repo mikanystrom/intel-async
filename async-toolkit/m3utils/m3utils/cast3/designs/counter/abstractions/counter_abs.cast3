@@ -16,8 +16,8 @@ interface CounterAbs;
 
   (* The Galois connection — using qualified type names *)
   abstraction CounterImpl.T -> CounterSpec.T by
-    procedure alpha(c : -bits[8]) : nat;
-    procedure gamma(a : -nat) : bits[8];
+    procedure alpha(-c : bits[8]) : nat;
+    procedure gamma(-a : nat) : bits[8];
     assume bounded : alpha(gamma(255)) = 255;
   end;
 
@@ -26,11 +26,11 @@ end CounterAbs.
 module CounterAbs;
 
   abstraction CounterImpl.T -> CounterSpec.T by
-    procedure alpha(c : -bits[8]) : nat = begin
+    procedure alpha(-c : bits[8]) : nat = begin
       (* Identity injection: every bits[8] value is a nat *)
       alpha := c
     end;
-    procedure gamma(a : -nat) : bits[8] = begin
+    procedure gamma(-a : nat) : bits[8] = begin
       (* Truncation: bits[8] assignment does mod 256 automatically *)
       gamma := a
     end;

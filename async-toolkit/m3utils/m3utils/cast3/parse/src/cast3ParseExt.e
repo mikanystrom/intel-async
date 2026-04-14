@@ -330,7 +330,7 @@ formal_list: { val : TEXT; }
   cons   { $$.val := $1 & " " & $2 }
 
 formal: { val : TEXT; }
-  x  { $$.val := ExpandFormals($1, $2, $3) }
+  x  { $$.val := ExpandFormals($2, $1, $3) }
 
 process_block_list: { val : TEXT; }
   empty { $$.val := "" }

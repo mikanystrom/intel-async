@@ -14,7 +14,7 @@
 interface FPAdd;
 
   (* CLZ for (M+2)-bit mantissa *)
-  procedure clz25(m : -bits[25]) : nat;
+  procedure clz25(-m : bits[25]) : nat;
 
   type T <: process (
     strap -DenormalSupport : bool;
@@ -45,7 +45,7 @@ module FPAdd;
   const CANON_QNAN = 16_7FC00000;  (* (MAXEXP << M) | QNAN_BIT *)
   const NEG_ZERO   = 16_80000000;  (* 1 << (E+M) *)
 
-  procedure clz25(m : -bits[25]) : nat = begin
+  procedure clz25(-m : bits[25]) : nat = begin
     var n : nat = 0;
     var v : bits[25] = m;
     [ v{24:9} = 0 -> n := n + 16; v := v << 16

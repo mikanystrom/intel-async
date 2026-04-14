@@ -130,7 +130,7 @@ interface MipsTypes;
   const PC_REGION  = 16_F0000000; (* upper 4 bits of PC for J/JAL *)
 
   (* Generic sign extension *)
-  procedure sign_ext16(x : -word) : word
+  procedure sign_ext16(-x : word) : word
     = begin
         [ x >= 16_8000 ->
             sign_ext16 := (x | 16_FFFF0000) & MASK32
@@ -138,7 +138,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure sign_ext8(x : -word) : word
+  procedure sign_ext8(-x : word) : word
     = begin
         [ x >= 16_80 ->
             sign_ext8 := (x | 16_FFFFFF00) & MASK32
@@ -146,7 +146,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure signed_lt(a : -word; b : -word) : nat
+  procedure signed_lt(-a : word; -b : word) : nat
     = begin
         [ a >= SIGN32 && b < SIGN32 -> signed_lt := 1
         [] a < SIGN32 && b >= SIGN32 -> signed_lt := 0
@@ -155,7 +155,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure arith_shr(x : -word; amt : -nat) : word
+  procedure arith_shr(-x : word; -amt : nat) : word
     = begin
         [ x >= SIGN32 ->
             arith_shr := ((x >> amt) | (MASK32 << (32 - amt)))
@@ -164,7 +164,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure add_overflows(a : -word; b : -word) : bool
+  procedure add_overflows(-a : word; -b : word) : bool
     = begin
         var sum : word;
         sum := (a + b) & MASK32;
@@ -176,7 +176,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure sub_overflows(a : -word; b : -word) : bool
+  procedure sub_overflows(-a : word; -b : word) : bool
     = begin
         sub_overflows := add_overflows(a, (0 - b) & MASK32)
       end;

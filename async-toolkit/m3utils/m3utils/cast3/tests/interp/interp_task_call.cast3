@@ -8,7 +8,7 @@ end InterpTaskCall.
 module InterpTaskCall;
   reveal T = process
     chp {
-      task clamp(v : -nat[8]) : nat[8] = begin
+      task clamp(-v : nat[8]) : nat[8] = begin
         [ v > 100 -> clamp := 100
         : v <= 100 -> clamp := v
         ]
