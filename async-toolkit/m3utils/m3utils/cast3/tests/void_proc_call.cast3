@@ -1,0 +1,26 @@
+(* Void procedure call as a statement *)
+interface VoidProcCall;
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
+end VoidProcCall.
+
+module VoidProcCall;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var y : bits[8];
+
+      procedure add_to(v : -bits[8]; dst : +bits[8]) : bits[8] = begin
+        add_to := v + dst
+      end;
+
+    begin
+      L?x;
+      y := 10;
+      (* Call procedure as a statement — discard return value *)
+      add_to(x, y);
+      R!y
+    end
+    }
+  end;
+begin
+end VoidProcCall.

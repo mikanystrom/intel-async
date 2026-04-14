@@ -313,6 +313,7 @@ chp_par_group:
 
 chp_atomic:
   lval_action              lvalue chp_lval_suffix
+  proc_call                T_IDENT '(' expr_list ')'
   skip                     T_SKIP
   assert_paren             T_ASSERT '(' expr ')'
   abort                    T_ABORT
