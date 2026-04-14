@@ -153,7 +153,7 @@ end MipsTypes.
 
 Full file: \texttt{cast3/designs/minimips/minimips\_types.cast3}
 
-\subsection{Sequential Spec: \texttt{minimips\_seq.cast3} (285 lines)}
+\subsection{Sequential Spec: \texttt{minimips\_seq.cast3} (260 lines)}
 
 The sequential MIPS is factored into procedures using \texttt{+-}
 (pass-by-reference) parameters.  The main loop fits on half a page.
@@ -227,13 +227,13 @@ Full file: \texttt{cast3/designs/minimips/minimips\_seq.cast3}
 
 \subsection{Pipeline Fetch Stage: \texttt{pipeline/minimips\_fetch.cast3} (66 lines)}
 
-\begin{lstlisting}[caption={Fetch stage (complete, using named types)}]
+\begin{lstlisting}[caption={Fetch stage (using named types throughout)}]
 interface Fetch;
   type word = bits[32];
   type T <: process (
     port +FdPc     : word;
     port +FdInstr  : word;
-    port -WbTaken  : bits[1];
+    port -WbTaken  : nat;
     port -WbTarget : word
   );
 end Fetch.
@@ -241,12 +241,12 @@ end Fetch.
 module Fetch;
   reveal T = process
     chp {
-      var imem          : array [0..4095] of word;
+      var imem          : array [0..IMEM_SIZE-1] of word;
       var pc            : word;
       var instr         : word;
       var in_delay_slot : bool;
       var delay_target  : word;
-      var fb_taken      : bits[1];
+      var fb_taken      : nat;
       var fb_target     : word;
     begin
       pc := 0;
@@ -284,47 +284,44 @@ end Fetch.
 
 Seven processes wired together via point-to-point channels:
 
-\begin{lstlisting}[caption={Pipeline composition (excerpt, using named types)}]
+\begin{lstlisting}[caption={Pipeline composition (named types throughout)}]
 module MiniMipsPipeline;
   import Fetch; import Decode; import Execute;
   import MemStage; import Writeback;
   import RegFile; import DataMem;
 
+  type word = bits[32];
   reveal T = process
     subcells {
-      // Pipeline data channels (word-typed)
-      var fd_pc    : channel(bits[32]);
-      var fd_instr : channel(bits[32]);
-      var de_pc     : channel(bits[32]);
-      var de_instr  : channel(bits[32]);
-      var de_rs_val : channel(bits[32]);
-      var de_rt_val : channel(bits[32]);
-      var de_imm    : channel(bits[32]);
-      // ... Execute -> MemStage, MemStage -> Writeback ...
+      (* Pipeline data channels *)
+      var fd_pc    : channel(word);
+      var fd_instr : channel(word);
+      var de_pc     : channel(word);
+      var de_instr  : channel(word);
+      var de_rs_val : channel(word);
+      var de_rt_val : channel(word);
+      var de_imm    : channel(word);
+      (* ... Execute -> MemStage, MemStage -> Writeback ... *)
 
-      // Control channels (narrow types)
-      var wb_taken  : channel(bits[1]);
-      var wb_target : channel(bits[32]);
-      var em_dest   : channel(bits[5]);  // regidx
-      var em_rw     : channel(bits[1]);
-      var em_memop  : channel(bits[4]);  // memcode
+      (* Control channels *)
+      var wb_taken  : channel(nat);
+      var wb_target : channel(word);
+      var em_dest   : channel(regidx);
+      var em_memop  : channel(memcode);
 
-      // RegFile server channels
-      var rs_req  : channel(bits[5]);  // regidx
-      var rs_resp : channel(bits[32]); // word
-      // ...
+      (* RegFile server channels *)
+      var rs_req  : channel(regidx);
+      var rs_resp : channel(word);
+      (* ... *)
 
-      // 7 process instances
+      (* 7 process instances *)
       var fetch  : new Fetch.T(fd_pc, fd_instr,
                                wb_taken, wb_target);
       var dec    : new Decode.T(fd_pc, fd_instr,
                      de_pc, de_instr, de_rs_val,
                      de_rt_val, de_imm,
                      rs_req, rs_resp, rt_req, rt_resp);
-      var exec   : new Execute.T(de_pc, de_instr,
-                     de_rs_val, de_rt_val, de_imm,
-                     em_result, em_store_data, em_dest,
-                     em_rw, em_memop, em_taken, em_target);
+      var exec   : new Execute.T(...);
       var mstage : new MemStage.T(...);
       var wback  : new Writeback.T(...);
       var rfile  : new RegFile.T(...);
@@ -556,8 +553,8 @@ Counter & 2 & 1 ($T\!=\!3$\,ns)  & $2\times$ \\
 \textbf{File} & \textbf{Lines} \\
 \midrule
 \multicolumn{2}{l}{\textit{Top-level}} \\
-\texttt{minimips\_types.cast3}       & 241 \\
-\texttt{minimips\_seq.cast3}         & 285 \\
+\texttt{minimips\_types.cast3}       & 184 \\
+\texttt{minimips\_seq.cast3}         & 260 \\
 \texttt{mips\_seq.cast3}             & 657 \\
 \texttt{minimips\_top.cast3}         & 88 \\
 \texttt{mips\_harness.cast3}         & 121 \\
