@@ -644,7 +644,134 @@
                         acc)))))))
 
 ;; ===================================================================
-;; 10. Display
+;; 10. Delay annotations
+;; ===================================================================
+;;
+;; Each transition has a combinational delay (in arbitrary units).
+;; Default delay is 1.  The retimer uses these to determine which
+;; transitions can share a clock cycle.
+
+(define *mg-delays* '())  ;; alist of (transition-id . delay)
+
+(define (mg-set-delay! mg tid delay)
+  (let ((entry (assoc tid *mg-delays*)))
+    (if entry (set-cdr! entry delay)
+        (set! *mg-delays* (cons (cons tid delay) *mg-delays*)))))
+
+(define (mg-get-delay mg tid)
+  (let ((entry (assoc tid *mg-delays*)))
+    (if entry (cdr entry) 1)))  ;; default delay = 1
+
+(define (mg-reset-delays!)
+  (set! *mg-delays* '()))
+
+;; ===================================================================
+;; 11. Retiming (Leiserson-Saxe)
+;; ===================================================================
+;;
+;; Given a target clock period T, find a retiming that minimizes the
+;; number of cycles per iteration.  Two transitions can share a cycle
+;; if the place between them has 0 tokens (after retiming) and their
+;; combined delay <= T.
+;;
+;; Simplified algorithm for marked graphs (no choice):
+;; 1. Build the constraint graph: for each place p from u to v,
+;;    the retiming must satisfy w(p) + r(v) - r(u) >= 0.
+;; 2. For each pair (u,v) that we want in the same cycle:
+;;    w(p) + r(v) - r(u) = 0 and d(u) + d(v) <= T.
+;; 3. Solve greedily: merge transitions into cycles front-to-back
+;;    while the combined delay fits.
+;;
+;; We use a simpler greedy approach rather than full Bellman-Ford:
+;; walk transitions in schedule order, merge consecutive transitions
+;; into the same cycle when their combined delay fits the target.
+
+(define (mg-retime mg target-clock)
+  ;; Get the ASAP schedule (linear order of transitions)
+  (let* ((schedule (mg-schedule-asap mg))
+         ;; Flatten to ordered list of transition IDs
+         (all-tids (apply append (map cdr schedule)))
+         ;; Identify back-edge places
+         (back-places (filter (lambda (e) (> (cdr e) 0)) (mg-marking mg)))
+         (back-ids (map car back-places)))
+    ;; Greedy merging: walk transitions, accumulate delay,
+    ;; start a new cycle when the target would be exceeded
+    (let loop ((tids all-tids)
+               (cur-cycle 0)
+               (cur-delay 0)
+               (cur-group '())
+               (result '()))
+      (if (null? tids)
+          ;; Emit final group
+          (let ((final (if (null? cur-group) result
+                          (cons (cons cur-cycle (reverse cur-group)) result))))
+            (sort-by-car (reverse final)))
+          (let* ((tid (car tids))
+                 (d (mg-get-delay mg tid))
+                 (new-delay (+ cur-delay d))
+                 ;; Check if this transition is connected to prev by a
+                 ;; non-back-edge place (i.e., they're in sequence)
+                 (can-merge
+                  (and (<= new-delay target-clock)
+                       ;; Must be forward-connected (not independent)
+                       ;; For now: always try to merge if delay fits
+                       #t)))
+            (if can-merge
+                ;; Merge into current cycle
+                (loop (cdr tids) cur-cycle new-delay
+                      (cons tid cur-group) result)
+                ;; Start new cycle
+                (loop (cdr tids) (+ cur-cycle 1) d
+                      (list tid)
+                      (if (null? cur-group) result
+                          (cons (cons cur-cycle (reverse cur-group)) result)))))))))
+
+;; Apply retiming to produce a new schedule.
+;; Returns a schedule (list of (cycle . transitions) pairs).
+(define (mg-schedule-and-retime mg target-clock)
+  (mg-retime mg target-clock))
+
+;; Compute the retimed token assignment.
+;; For transitions merged into the same cycle, the places between
+;; them effectively have 0 tokens (the data passes through
+;; combinationally within the cycle).
+(define (mg-retimed-tokens mg retimed-schedule)
+  (let* ((tids-by-cycle
+          (map (lambda (g) (cons (car g) (cdr g))) retimed-schedule))
+         ;; Build a map from tid -> cycle
+         (tid-cycle '()))
+    (for-each
+     (lambda (g)
+       (for-each
+        (lambda (tid) (set! tid-cycle (cons (cons tid (car g)) tid-cycle)))
+        (cdr g)))
+     retimed-schedule)
+    ;; For each place, compute new token count
+    ;; If src and dst are in the same cycle: tokens = 0 (merged)
+    ;; If dst cycle > src cycle: tokens = original
+    ;; Back-edge places keep their tokens
+    (let ((back-places (filter (lambda (e) (> (cdr e) 0)) (mg-marking mg)))
+          (back-ids (map car back-places)))
+      (map (lambda (p-entry)
+             (let* ((pid (car p-entry))
+                    (orig-tokens (cdr p-entry)))
+               (if (member pid back-ids)
+                   (cons pid orig-tokens)  ;; back-edge: keep
+                   (let ((src (mg-place-src mg pid))
+                         (dst (mg-place-dst mg pid)))
+                     (if (and src dst)
+                         (let ((src-cyc (let ((e (assoc src tid-cycle)))
+                                         (if e (cdr e) 0)))
+                               (dst-cyc (let ((e (assoc dst tid-cycle)))
+                                          (if e (cdr e) 0))))
+                           (if (= src-cyc dst-cyc)
+                               (cons pid 0)     ;; same cycle: merged
+                               (cons pid 1)))   ;; different cycles: register
+                         (cons pid orig-tokens))))))
+           (mg-marking mg)))))
+
+;; ===================================================================
+;; 12. Display
 ;; ===================================================================
 
 (define (mg-print mg)
