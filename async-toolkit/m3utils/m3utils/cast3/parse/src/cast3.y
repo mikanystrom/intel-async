@@ -206,6 +206,7 @@ type_expr:
   record_end               T_RECORD field_list T_END
   channel                  T_CHANNEL '(' type_expr ')'
   enum                     '{' enum_list '}'
+  option                   T_OPTION type_expr
   map                      T_MAP T_FROM type_expr T_TO type_expr
   seq                      T_SEQ T_OF type_expr
   set                      T_SET T_OF type_expr
@@ -444,6 +445,8 @@ primary_expr:
   reduce_and               '<' '&' T_IDENT ':' range ':' expr '>'
   reduce_or                '<' '|' T_IDENT ':' range ':' expr '>'
   reduce_xor               '<' '^' T_IDENT ':' range ':' expr '>'
+  none                     T_NONE
+  some                     T_SOME '(' expr ')'
 
 expr_list:
   empty

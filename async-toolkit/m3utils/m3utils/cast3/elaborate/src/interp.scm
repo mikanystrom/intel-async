@@ -390,6 +390,15 @@
           (let ((found (assoc k m)))
             (if found (cdr found) 0))
           0)))
+   ((string=? proc-name "unwrap")
+    (let ((v (eval-expr (car raw-args) env channels)))
+      (if (and (pair? v) (eq? (car v) 'some-val)) (cadr v) 0)))
+   ((string=? proc-name "is_some")
+    (let ((v (eval-expr (car raw-args) env channels)))
+      (if (and (pair? v) (eq? (car v) 'some-val)) 1 0)))
+   ((string=? proc-name "is_none")
+    (let ((v (eval-expr (car raw-args) env channels)))
+      (if (eq? v 'none-val) 1 0)))
    ((string=? proc-name "map_has")
     (let ((m (eval-expr (car raw-args) env channels))
           (k (eval-expr (cadr raw-args) env channels)))
@@ -571,6 +580,12 @@
     ;; Implementation: for +/+- params, the callee's env entry is a
     ;; ref-cell pointing to the caller's env pair.  env-lookup and
     ;; env-update! dereference ref-cells transparently.
+    ((eq? (car expr) 'none) 'none-val)
+
+    ((eq? (car expr) 'some)
+     (let ((v (eval-expr (cadr expr) env channels)))
+       (list 'some-val v)))
+
     ((eq? (car expr) 'call)
      (let* ((proc-name (cadr expr))
             (raw-args (cddr expr))

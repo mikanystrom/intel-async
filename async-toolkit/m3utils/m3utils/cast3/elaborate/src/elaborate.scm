@@ -920,9 +920,10 @@
            (if (and (pair? resolved-ty)
                     (or (eq? (car resolved-ty) 'seq-type)
                         (eq? (car resolved-ty) 'set-type)
-                        (eq? (car resolved-ty) 'map-type)))
+                        (eq? (car resolved-ty) 'map-type)
+                        (eq? (car resolved-ty) 'option-type)))
                (elab-error (string-append
-                "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") (else "map"))
+                "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") ((eq? (car resolved-ty) 'map-type) "map") (else "option"))
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (cadr expr) "'.")))
            `(var-decl ,(cadr expr) ,resolved-ty)))

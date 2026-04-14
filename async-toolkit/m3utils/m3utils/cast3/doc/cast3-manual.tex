@@ -1160,6 +1160,48 @@ Creates $N$ concurrent instances.  $N$ must be elaboration-time constant.
 \end{lstlisting}
 
 
+\section{Scheduling Pragmas}
+\label{sec:pragmas}
+
+The \keyword{pragma} statement provides hints to the synthesis
+scheduler.  Pragmas are CHP statements; they appear wherever a
+send, receive, or assignment can appear.
+
+\begin{lstlisting}
+pragma schedule_together(L, M);   (* force same cycle *)
+pragma insert_skid(R);            (* add decoupling buffer *)
+pragma max_cycles(3);             (* error if > 3 cycles *)
+pragma serialize(A, B);           (* force A before B *)
+\end{lstlisting}
+
+\begin{center}
+\begin{tabular}{lp{7cm}}
+\toprule
+Pragma & Effect \\
+\midrule
+\texttt{schedule\_together($c_1, c_2, \ldots$)} &
+  Force the listed channel operations into the same clock cycle. \\
+\texttt{insert\_skid($c$)} &
+  Insert a decoupling buffer (one token of slack) on channel~$c$.
+  Breaks combinational ready-path loops. \\
+\texttt{max\_cycles($N$)} &
+  Error if the schedule's critical path exceeds $N$ cycles per
+  loop iteration. \\
+\texttt{serialize($A, B$)} &
+  Force operation~$A$ to complete before~$B$ begins.  Creates a
+  proof obligation: the serialization must not empty any directed
+  circuit in the marked graph. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Pragmas are passed through the elaborator to the flat-design
+output.  The marked-graph scheduler consumes them; the interpreter
+ignores them.
+
+S-expression form: \texttt{(pragma "name" (arg1 arg2 \ldots))}.
+
+
 %======================================================================
 \chapter{Expressions}
 \label{ch:expr}
@@ -1286,6 +1328,10 @@ Operations: \texttt{set\_insert(s, x)}, \texttt{set\_remove(s, x)},
 lookup structures (abstract memories, register files).
 Operations: \texttt{map\_put(m, k, v)}, \texttt{map\_get(m, k)},
 \texttt{map\_has(m, k)}, \texttt{map\_empty()}.
+
+\textbf{Options} (\keyword{option} $T$) model nullable values.
+Operations: \texttt{some(x)}, \texttt{none}, \texttt{unwrap(o)},
+\texttt{is\_some(o)}, \texttt{is\_none(o)}.
 
 These types may not appear in non-ghost variable declarations.
 In Lean extraction, \texttt{seq of nat} maps to \texttt{List Nat}
