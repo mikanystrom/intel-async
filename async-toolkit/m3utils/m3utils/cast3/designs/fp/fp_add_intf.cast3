@@ -1,0 +1,166 @@
+(* fp_add_intf.cast3 — IEEE 754 FP adder, interface-parameterized *)
+(*
+ * Takes an FPTypes interface parameter instead of bare E, M values.
+ * All constants, types, and procedures come from Types.
+ *
+ * Usage:
+ *   interface SP = FPTypes(8, 23) end SP.
+ *   interface FPAddSP = FPAddIntf(SP) end FPAddSP.
+ *
+ * This is the PREFERRED form (style guide rule 5): generics take
+ * interfaces, not bare value parameters.  See also fp_add_generic.cast3
+ * for the value-parameterized form.
+ *)
+
+interface FPAddIntf(Types : interface);
+
+  type T <: process (
+    port -A      : bits[32];
+    port -B      : bits[32];
+    port -Mode   : nat[0..3];
+    port +Result : bits[32];
+    port +Flags  : bits[4]
+  );
+end FPAddIntf.
+
+module FPAddIntf(Types : interface);
+
+  reveal T = process
+    chp {
+      var a      : bits[32];
+      var b      : bits[32];
+      var mode   : nat[0..3];
+      var result : bits[32];
+      var flags  : bits[4];
+
+      *[ A?a; B?b; Mode?mode;
+
+         (* ======================================================= *)
+         (* 1. UNPACK — using Types constants                       *)
+         (* ======================================================= *)
+         var a_sign : bits[1] = a{Types.SIGN_BIT : Types.SIGN_BIT};
+         var a_exp  : nat = a{Types.EXP_HI : Types.EXP_LO};
+         var a_mant : bits[26] = a{Types.MANT_HI : Types.MANT_LO};
+         var b_sign : bits[1] = b{Types.SIGN_BIT : Types.SIGN_BIT};
+         var b_exp  : nat = b{Types.EXP_HI : Types.EXP_LO};
+         var b_mant : bits[26] = b{Types.MANT_HI : Types.MANT_LO};
+
+         [ a_exp # 0 -> a_mant := Types.IMPLICIT_ONE | a_mant
+         [] else -> skip ];
+         [ b_exp # 0 -> b_mant := Types.IMPLICIT_ONE | b_mant
+         [] else -> skip ];
+         [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
+         [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
+
+         (* ======================================================= *)
+         (* 2. SPECIAL CASES                                        *)
+         (* ======================================================= *)
+         var a_is_nan  : bool = (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+                              & (a{Types.MANT_HI : Types.MANT_LO} # 0);
+         var b_is_nan  : bool = (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+                              & (b{Types.MANT_HI : Types.MANT_LO} # 0);
+         var a_is_inf  : bool = (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+                              & (a{Types.MANT_HI : Types.MANT_LO} = 0);
+         var b_is_inf  : bool = (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+                              & (b{Types.MANT_HI : Types.MANT_LO} = 0);
+         var a_is_zero : bool = (a{Types.EXP_HI : Types.MANT_LO} = 0);
+         var b_is_zero : bool = (b{Types.EXP_HI : Types.MANT_LO} = 0);
+         var is_special : bool = false;
+         flags := 0;
+
+         [ a_is_nan = true ->
+             result := a | Types.QNAN_BIT;
+             is_special := true
+         : b_is_nan = true ->
+             result := b | Types.QNAN_BIT;
+             is_special := true
+         : a_is_inf = true & b_is_inf = true ->
+             [ a_sign = b_sign ->
+                 result := a; is_special := true
+             : else ->
+                 result := Types.CANON_QNAN;
+                 flags := flags | 8; is_special := true
+             ]
+         : a_is_inf = true ->
+             result := a; is_special := true
+         : b_is_inf = true ->
+             result := b; is_special := true
+         : a_is_zero = true & b_is_zero = true ->
+             result := 0; is_special := true
+         : a_is_zero = true ->
+             result := b; is_special := true
+         : b_is_zero = true ->
+             result := a; is_special := true
+         : else -> skip
+         ];
+
+         [ is_special = false ->
+
+         (* ======================================================= *)
+         (* 3. ALIGN                                                *)
+         (* ======================================================= *)
+         #[ a_exp < b_exp ->
+             var tmp_sign : bits[1] = a_sign;
+             var tmp_exp  : nat = a_exp;
+             var tmp_mant : bits[26] = a_mant;
+             a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
+             b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
+         ];
+
+         var exp_diff : nat = a_exp - b_exp;
+         #[ exp_diff > 24 -> b_mant := 0
+         : exp_diff > 0 -> b_mant := b_mant >> exp_diff
+         : else -> skip
+         ];
+
+         (* ======================================================= *)
+         (* 4. ADD/SUBTRACT                                         *)
+         (* ======================================================= *)
+         var r_sign : bits[1] = a_sign;
+         var r_exp  : nat = a_exp;
+         var r_mant : bits[26] = 0;
+
+         [ a_sign = b_sign ->
+             r_mant := a_mant + b_mant
+         : else ->
+             [ a_mant >= b_mant ->
+                 r_mant := a_mant - b_mant
+             : else ->
+                 r_mant := b_mant - a_mant;
+                 r_sign := b_sign
+             ]
+         ];
+
+         (* ======================================================= *)
+         (* 5. NORMALIZE (simplified — carry only)                  *)
+         (* ======================================================= *)
+         #[ r_mant = 0 -> r_exp := 0 ];
+         #[ r_mant{24:24} = 1 ->
+             r_mant := r_mant >> 1;
+             r_exp := r_exp + 1
+         ];
+
+         (* ======================================================= *)
+         (* 6. PACK                                                 *)
+         (* ======================================================= *)
+         [ r_exp >= Types.MAXEXP ->
+             result := (r_sign << Types.SIGN_BIT) | (Types.MAXEXP << Types.EXP_LO)
+         : r_exp = 0 & r_mant # 0 ->
+             result := (r_sign << Types.SIGN_BIT) | (r_mant & Types.MANT_MASK)
+         : else ->
+             result := (r_sign << Types.SIGN_BIT)
+                     | ((r_exp & Types.EXP_MASK) << Types.EXP_LO)
+                     | (r_mant & Types.MANT_MASK)
+         ]
+
+         : else -> skip
+         ];
+
+         Result!result;
+         Flags!flags
+       ]
+    }
+  end;
+
+begin
+end FPAddIntf.
