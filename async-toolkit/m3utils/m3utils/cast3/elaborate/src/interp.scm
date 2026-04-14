@@ -580,6 +580,26 @@
     ;; Implementation: for +/+- params, the callee's env entry is a
     ;; ref-cell pointing to the caller's env pair.  env-lookup and
     ;; env-update! dereference ref-cells transparently.
+    ;; pack: record → bits (combine fields with shifts)
+    ((eq? (car expr) 'pack)
+     (let ((rec-val (eval-expr (cadr expr) env channels)))
+       ;; rec-val is an alist of (field-name . value)
+       ;; Pack MSB-first by field order
+       (if (list? rec-val)
+           (let pack-loop ((fields rec-val) (result 0) (shift 0))
+             (if (null? fields) result
+                 (let ((val (cdar fields))
+                       (width 8))  ;; default width; proper impl needs type info
+                   (pack-loop (cdr fields)
+                              (bitwise-ior (arithmetic-shift result width) val)
+                              (+ shift width)))))
+           rec-val)))
+
+    ;; unpack: bits → record (extract fields with masks)
+    ;; Returns the raw value — field extraction done by field-access
+    ((eq? (car expr) 'unpack)
+     (eval-expr (cadr expr) env channels))
+
     ((eq? (car expr) 'none) 'none-val)
 
     ((eq? (car expr) 'some)

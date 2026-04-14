@@ -407,6 +407,10 @@ where each `block` is one of:
 ;; Probe
 (probe chan-expr)                    ;; #Chan
 
+;; Record/bits conversion
+(pack expr)                          ;; record → packed bits
+(unpack expr)                        ;; packed bits → record
+
 ;; Function call
 (call "funcname" expr ...)
 (call-qualified "Intf" "funcname" expr ...)

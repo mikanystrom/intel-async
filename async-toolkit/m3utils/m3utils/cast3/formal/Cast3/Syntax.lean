@@ -59,6 +59,8 @@ inductive Expr : Type where
   -- Probe
   | probe       (chan : Expr)
   -- Function call
+  | pack          (inner : Expr)        -- record → bits
+  | unpack        (inner : Expr)        -- bits → record
   | call          (func : String) (args : List Expr)
   | callQualified (intf : IntfId) (func : String) (args : List Expr)
   -- Type operations
