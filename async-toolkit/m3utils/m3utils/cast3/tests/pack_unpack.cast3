@@ -1,0 +1,32 @@
+(* pack/unpack for record ↔ bits conversion *)
+interface PackUnpack;
+  type opfield = bits[6];
+  type regidx  = bits[5];
+
+  type rtype = record
+    op : opfield;
+    rs : regidx;
+    rt : regidx;
+    rd : regidx;
+    sa : bits[5];
+    fn : opfield
+  end;
+
+  type T <: process (port -Instr : bits[32]; port +Op : opfield; port +Rs : regidx);
+end PackUnpack.
+
+module PackUnpack;
+  reveal T = process
+    chp {
+      var instr : bits[32];
+      var fields : rtype;
+    begin
+      Instr?instr;
+      fields := unpack(instr);
+      Op!fields.op;
+      Rs!fields.rs
+    end
+    }
+  end;
+begin
+end PackUnpack.

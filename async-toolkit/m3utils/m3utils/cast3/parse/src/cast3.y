@@ -448,6 +448,8 @@ primary_expr:
   reduce_xor               '<' '^' T_IDENT ':' range ':' expr '>'
   none                     T_NONE
   some                     T_SOME '(' expr ')'
+  pack                     T_PACK '(' expr ')'
+  unpack                   T_UNPACK '(' expr ')'
 
 expr_list:
   empty

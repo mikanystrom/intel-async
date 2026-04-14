@@ -695,6 +695,8 @@ primary_expr: { val : TEXT; }
   reduce_and { $$.val := "(reduce-and " & Q($1) & " " & $2 & " " & $3 & ")" }
   reduce_or  { $$.val := "(reduce-or " & Q($1) & " " & $2 & " " & $3 & ")" }
   none       { $$.val := "(none)" }
+  pack       { $$.val := "(pack " & $1 & ")" }
+  unpack     { $$.val := "(unpack " & $1 & ")" }
   some       { $$.val := "(some " & $1 & ")" }
   reduce_xor { $$.val := "(reduce-xor " & Q($1) & " " & $2 & " " & $3 & ")" }
 
