@@ -251,6 +251,9 @@
                     (emit-lean-list (cdr sexp)
                                    (lambda (v) (lean-string v))) ")"))
 
+    ((and (pair? sexp) (eq? (car sexp) 'option-type))
+     (string-append "(TypeExpr.optionType " (emit-type-expr-parens (cadr sexp)) ")"))
+
     ((and (pair? sexp) (eq? (car sexp) 'map-type))
      (string-append "(TypeExpr.mapType " (emit-type-expr-parens (cadr sexp))
                     " " (emit-type-expr-parens (caddr sexp)) ")"))

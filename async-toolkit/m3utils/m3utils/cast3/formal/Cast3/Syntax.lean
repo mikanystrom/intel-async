@@ -98,6 +98,7 @@ inductive TypeExpr : Type where
   | processType    (ports : List PortDecl)
   | recordType     (fields : List FieldDecl)
   | enumType       (vals : List String)
+  | optionType     (inner : TypeExpr)    -- ghost: option T
   | mapType        (key val : TypeExpr)  -- ghost: map from K to V
   | seqType        (elem : TypeExpr)    -- ghost: seq of T
   | setType        (base : TypeExpr)

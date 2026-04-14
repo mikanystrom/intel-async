@@ -438,6 +438,7 @@ type_expr: { val : TEXT; }
   record_end { $$.val := "(record-type\n        " & $1 & ")" }
   channel    { $$.val := "(channel-type " & $1 & ")" }
   enum       { $$.val := "(enum-type " & $1 & ")" }
+  option     { $$.val := "(option-type " & $1 & ")" }
   map        { $$.val := "(map-type " & $1 & " " & $2 & ")" }
   seq        { $$.val := "(seq-type " & $1 & ")" }
   set        { $$.val := "(set-type " & $1 & ")" }
@@ -692,6 +693,8 @@ primary_expr: { val : TEXT; }
   reduce_mul { $$.val := "(reduce-mul " & Q($1) & " " & $2 & " " & $3 & ")" }
   reduce_and { $$.val := "(reduce-and " & Q($1) & " " & $2 & " " & $3 & ")" }
   reduce_or  { $$.val := "(reduce-or " & Q($1) & " " & $2 & " " & $3 & ")" }
+  none       { $$.val := "(none)" }
+  some       { $$.val := "(some " & $1 & ")" }
   reduce_xor { $$.val := "(reduce-xor " & Q($1) & " " & $2 & " " & $3 & ")" }
 
 expr_list: { val : TEXT; }
