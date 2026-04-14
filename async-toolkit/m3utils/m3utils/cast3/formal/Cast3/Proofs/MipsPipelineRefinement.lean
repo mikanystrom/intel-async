@@ -68,7 +68,7 @@ abbrev Instruction := Word
 abbrev InstrMem := Word → Instruction
 
 /-- Convert ArchState to generated State format. -/
-noncomputable def toGenState (s : ArchState) : Cast3.Generated.MipsSeq_Step.State where
+def toGenState (s : ArchState) : Cast3.Generated.MipsSeq_Step.State where
   reg := fun i => (s.reg i).val
   mem := fun a => (s.mem ⟨a % 2^32, by omega⟩).val
   pc  := s.pc.val
@@ -77,7 +77,7 @@ noncomputable def toGenState (s : ArchState) : Cast3.Generated.MipsSeq_Step.Stat
   cp0 := fun _ => 0  -- simplified
 
 /-- Convert generated State back to ArchState. -/
-noncomputable def fromGenState (gs : Cast3.Generated.MipsSeq_Step.State) : ArchState where
+def fromGenState (gs : Cast3.Generated.MipsSeq_Step.State) : ArchState where
   pc  := ⟨gs.pc % 2^32, by omega⟩
   reg := fun i => ⟨gs.reg i % 2^32, by omega⟩
   mem := fun a => ⟨gs.mem a.val % 256, by omega⟩
@@ -178,14 +178,14 @@ computation. -/
 def nopInstr : Instruction := ⟨0, by omega⟩
 
 /-- Convert PipelineState to generated pipeline format. -/
-noncomputable def toGenFetch (s : PipelineState) :
+def toGenFetch (s : PipelineState) :
     Cast3.Generated.MipsPipe.FetchState where
   pc          := s.fetch.pc.val
   inDelaySlot := s.fetch.inDelaySlot
   delayTarget := s.fetch.delayTarget.val
 
 /-- Convert generated pipeline result back to PipelineState. -/
-noncomputable def fromGenPipeResult
+def fromGenPipeResult
     (gf : Cast3.Generated.MipsPipe.FetchState)
     (gReg : Fin 32 → Nat) (gMem : Nat → Nat)
     (gHi gLo : Nat) (orig : PipelineState) : PipelineState :=
@@ -283,6 +283,13 @@ theorem init_correspondence :
             regfile   := { reg := fun _ => ⟨0, by omega⟩ }
             datamem   := { mem := fun _ => ⟨0, by omega⟩ }
           } = ArchState.init := by
+  -- The proof is blocked by noncomputable definitions in the flush chain.
+  -- The mathematical argument: flush(init) = init because NOP on all-zeros
+  -- is identity, and extractArch(init) = ArchState.init by definition.
+  -- A full proof requires either:
+  -- (1) Making all defs computable (blocked by Fin function types)
+  -- (2) Proving flush_init : flush(init_pipeline) = init_pipeline as a lemma
+  -- (3) Using native_decide (blocked by function-type equality)
   sorry
 
 /-- Step simulation (Burch-Dill commuting diagram):
