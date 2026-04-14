@@ -80,10 +80,13 @@ presented from first principles.
 Section~\ref{sec:physics} covers the physics of metastability.
 Section~\ref{sec:2flop} analyzes the 2-flop synchronizer.
 Section~\ref{sec:fifo} presents the async FIFO.
+Section~\ref{sec:depth} derives FIFO depth requirements.
 Section~\ref{sec:fit} discusses failure modes and FIT rates.
 Section~\ref{sec:advanced} surveys advanced synchronization techniques.
 Section~\ref{sec:formal} reviews the state of formal CDC verification.
 Section~\ref{sec:approach} describes our approach.
+Section~\ref{sec:axiom-map} draws the precise axiom-to-theorem map.
+Section~\ref{sec:async-contrast} contrasts CDC in sync vs.\ async design.
 Section~\ref{sec:limits} honestly discusses what we cannot prove.
 Section~\ref{sec:open} lists open questions.
 
@@ -412,20 +415,145 @@ This conservative behavior affects throughput (the FIFO may stall
 momentarily when it has space), but never correctness (data is never
 overwritten or read from an empty slot).
 
-\subsection{Depth Requirements}
+\subsection{Depth Requirements (Brief)}
 
 The minimum useful FIFO depth is~2 (a ``ping-pong'' buffer).  Deeper
-FIFOs absorb bursty traffic.  The required depth depends on the
-clock frequency ratio, burst length, and the latency of the
-synchronizer (2--3 cycles).  A common rule of thumb:
-\[
-  \text{depth} \geq \text{burst\_length} \times
-    \frac{f_{\text{wr}}}{f_{\text{wr}} - f_{\text{rd}}}
-    + 2 \times (\text{sync\_latency})
-\]
+FIFOs absorb bursty traffic.  A full analysis follows in
+Section~\ref{sec:depth}.
 
 The canonical reference for async FIFO design is Cummings' SNUG 2002
 paper~\cite{Cummings2002}.
+
+
+% ============================================================
+\section{FIFO Depth Requirements: A Detailed Analysis}
+\label{sec:depth}
+
+The depth of an asynchronous FIFO is a critical design parameter
+that affects both correctness and throughput.  Too shallow and the
+FIFO stalls the producer; too deep and silicon area is wasted.
+This section derives the depth requirements from first principles.
+
+\subsection{Why Depth Matters}
+
+\begin{description}[style=nextline]
+  \item[Depth 1 (single register)]
+    A single register can synchronize one bit across clock domains
+    (the 2-flop synchronizer), but it is \emph{not} a FIFO --- it
+    provides no buffering.  A new value overwrites the old one.
+    This is suitable only for level-sensitive control signals
+    (enable, reset), not for data streams.
+
+  \item[Depth 2 (ping-pong buffer)]
+    The minimum for a FIFO with gray-code pointers.  While the
+    producer writes to one slot, the consumer reads from the other.
+    Full throughput is achieved only when the consumer is at least
+    as fast as the producer on average.  Any cycle where the consumer
+    stalls causes a producer stall (the FIFO is full with just 1
+    entry buffered).
+
+  \item[Depth 4, 8, 16, \ldots]
+    Larger depths absorb burst traffic --- periods where the producer
+    temporarily outpaces the consumer.  The FIFO acts as an elastic
+    buffer, decoupling the two clock domains.  The deeper the FIFO,
+    the longer the burst it can absorb without stalling the producer.
+\end{description}
+
+\subsection{The Depth Formula}
+
+Consider a producer at frequency $f_{\text{wr}}$ and a consumer at
+frequency $f_{\text{rd}}$, with a burst of $B$ words arriving from
+the producer without pause.
+
+If $f_{\text{wr}} \leq f_{\text{rd}}$, the consumer keeps up with
+the producer and the minimum depth is just enough to cover the
+synchronizer latency:
+\begin{equation}
+  \text{min\_depth} = 2 \qquad (f_{\text{wr}} \leq f_{\text{rd}})
+  \label{eq:depth-slow}
+\end{equation}
+
+If $f_{\text{wr}} > f_{\text{rd}}$, the producer outpaces the
+consumer during the burst.  The number of words that accumulate
+during a burst of $B$ words is:
+\begin{equation}
+  \text{accumulation} = B \times \left(1 - \frac{f_{\text{rd}}}{f_{\text{wr}}}\right)
+  \label{eq:accumulation}
+\end{equation}
+
+The total depth must also account for the synchronizer latency on
+each side (typically 2 cycles each):
+\begin{equation}
+  \boxed{
+  \text{effective\_depth} = \left\lceil B \times \left(1 - \frac{f_{\text{rd}}}{f_{\text{wr}}}\right) \right\rceil
+    + L_{\text{wr}} + L_{\text{rd}}
+  }
+  \label{eq:depth}
+\end{equation}
+where $L_{\text{wr}}$ and $L_{\text{rd}}$ are the synchronizer
+latencies on the write and read sides (typically 2 cycles each).
+
+\paragraph{Example.}
+A producer at 200\,MHz sends bursts of 32 words to a consumer at
+150\,MHz.  Synchronizer latency is 2 cycles on each side.
+\[
+  \text{effective\_depth} = \lceil 32 \times (1 - 150/200) \rceil + 2 + 2
+  = \lceil 32 \times 0.25 \rceil + 4 = 8 + 4 = 12
+\]
+Rounding up to the next power of 2: depth~=~16.
+
+\subsection{The Gray-Code Constraint on Depth}
+
+Standard gray-code encoding requires the FIFO depth to be a
+\emph{power of~2}.  This is because the standard binary-to-gray
+conversion ($G = B \oplus (B \gg 1)$) produces an $n$-bit gray code
+that cycles through exactly $2^n$ values, each differing from its
+predecessor by exactly one bit.
+
+For non-power-of-2 depths, the gray code does not naturally wrap
+around at the right point.  Alternative approaches exist:
+\begin{itemize}[nosep]
+  \item \textbf{Modified gray code}: compute a gray code modulo
+    the depth.  This is possible but requires careful design to
+    ensure the one-bit-change property holds at the wraparound
+    point~\cite{Cummings2002}.
+  \item \textbf{Johnson counter}: an alternative encoding where
+    each increment changes exactly one bit.  Supports arbitrary
+    depths but uses more bits ($\lceil D/2 \rceil$ bits for depth
+    $D$, versus $\lceil \log_2 D \rceil$ for gray code).
+  \item \textbf{Oversize to power of 2}: the simplest approach.
+    Use a depth-16 FIFO when 12 entries are needed.  The wasted
+    4~entries cost area but simplify the design and verification.
+\end{itemize}
+
+In practice, oversizing to a power of~2 is almost always chosen.
+The area cost of a few extra FIFO entries is negligible compared to
+the verification complexity of non-standard encodings.
+
+\subsection{Relationship to CHP Slack}
+
+In the CHP model, a channel with \emph{slack}~$N$ can hold $N$
+tokens before the sender must wait for the receiver.  This maps
+directly to FIFO depth:
+\begin{center}
+\begin{tabular}{lcl}
+\toprule
+\textbf{CHP concept} & & \textbf{CDC implementation} \\
+\midrule
+Channel slack $N$ & $\leftrightarrow$ & FIFO depth $N$ \\
+Token in channel & $\leftrightarrow$ & Entry in FIFO \\
+Sender blocks (full) & $\leftrightarrow$ & Write stall (FIFO full) \\
+Receiver blocks (empty) & $\leftrightarrow$ & Read stall (FIFO empty) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In the marked-graph IR, a CDC channel is represented as a place with
+$N$ initial tokens (one per FIFO entry).  The marked graph's token
+count directly determines the FIFO depth.  CDC places are
+\emph{non-retimable} --- the retiming optimization cannot move tokens
+across a CDC boundary, because the synchronizer latency is fixed by
+the physics.
 
 
 % ============================================================
@@ -718,6 +846,295 @@ The axiom assumes:
 
 These are the same assumptions that every synchronous chip design
 makes --- they are not unique to our formal framework.
+
+
+% ============================================================
+\section{The Axiom-to-Theorem Map}
+\label{sec:axiom-map}
+
+This section draws a precise line between what we \emph{assume}
+and what we \emph{prove}.  The entire formal framework rests on
+exactly two axioms --- everything else is a theorem.
+
+\subsection{The Two Axioms}
+
+\begin{axiom_stmt}[Metastability resolution]
+\label{ax:meta}
+For any input signal transitioning during the setup/hold window
+of a flip-flop, the flip-flop output resolves to a valid logic
+level (0 or~1) within time $T_{\text{res}}$ with probability
+at least $1 - e^{-T_{\text{res}}/\tau}$.
+\end{axiom_stmt}
+
+This is a probabilistic statement about analog circuit behavior.
+It cannot be proved from digital logic axioms.  It is characterized
+by silicon measurement and SPICE Monte Carlo simulation across
+process, voltage, and temperature corners.
+
+\begin{axiom_stmt}[Synchronizer correctness]
+\label{ax:sync}
+A 2-flop synchronizer with resolution time $T_{\text{res}} \geq
+T_{\text{clk}} - T_{\text{setup}}$ (one clock period minus the
+downstream flip-flop's setup time) produces a valid, stable output
+that equals either the old input value or the new input value.
+The output is never metastable, and it is never a value that was
+never present on the input.
+\end{axiom_stmt}
+
+Axiom~\ref{ax:sync} follows from Axiom~\ref{ax:meta} with the
+specific $T_{\text{res}} = T_{\text{clk}} - T_{\text{setup}}$ and
+the observation that a ``resolved'' flip-flop output is either the
+value sampled before the transition or the value after.
+
+\subsection{The Theorem Tree}
+
+From the two axioms, the following theorems are proved.  The
+dependencies form a tree:
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, scale=0.78,
+    axiom/.style={draw, fill=red!15, rounded corners, font=\small, align=center, minimum width=3.2cm},
+    thm/.style={draw, fill=green!15, rounded corners, font=\small, align=center, minimum width=3cm}]
+
+  \node[axiom] (ax1) at (0, 8) {Axiom 1\\Metastability\\resolution};
+  \node[axiom] (ax2) at (0, 6.5) {Axiom 2\\Synchronizer\\correctness};
+  \node[thm] (gray) at (0, 5) {Gray-code\\pointer safety};
+  \node[thm] (noov) at (-4, 3.5) {No-overflow\\theorem};
+  \node[thm] (noun) at (0, 3.5) {No-underflow\\theorem};
+  \node[thm] (blat) at (4, 3.5) {Bounded latency\\theorem};
+  \node[thm] (dint) at (-2, 2) {Data integrity\\theorem};
+  \node[thm] (fifo) at (-2, 0.5) {FIFO ordering\\theorem};
+  \node[thm] (tput) at (4, 2) {Throughput\\theorem};
+
+  \draw[->] (ax1) -- (ax2);
+  \draw[->] (ax2) -- (gray);
+  \draw[->] (gray) -- (noov);
+  \draw[->] (gray) -- (noun);
+  \draw[->] (gray) -- (blat);
+  \draw[->] (noov) -- (dint);
+  \draw[->] (noun) -- (dint);
+  \draw[->] (dint) -- (fifo);
+  \draw[->] (blat) -- (tput);
+
+  % Legend
+  \node[axiom, minimum width=1.5cm] at (6.5, 7.5) {\scriptsize Axiom};
+  \node[thm, minimum width=1.5cm] at (6.5, 6.5) {\scriptsize Theorem};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Theorem Statements}
+
+\begin{theorem}[Gray-code pointer safety]
+\label{thm:gray}
+  A gray-code pointer synchronized by a 2-flop synchronizer is
+  always a valid gray-code value: either the current pointer value
+  or the immediately previous pointer value.
+\end{theorem}
+\begin{proof}
+  In gray code, exactly one bit changes per increment.  By
+  Axiom~\ref{ax:sync}, the synchronizer resolves that one bit to
+  either its old or new value.  All other bits are stable (they
+  did not change).  Therefore the synchronized word is either the
+  new gray-code value (if the changing bit resolved to new) or the
+  old gray-code value (if it resolved to old).  No intermediate
+  or torn value is possible.
+\end{proof}
+
+\begin{theorem}[No-overflow]
+\label{thm:noov}
+  The FIFO never writes to a full buffer.
+\end{theorem}
+\begin{proof}
+  The write side compares its local write pointer with the
+  synchronized read pointer.  By Theorem~\ref{thm:gray}, the
+  synchronized read pointer is either the current read pointer or
+  the immediately previous one.  If it is stale (one behind), the
+  write side sees the FIFO as \emph{more full} than it actually is
+  (the read side has freed a slot that the write side does not yet
+  know about).  The write side may conservatively refuse a write
+  when there is actually room, but it \emph{never} writes when
+  there is no room.
+\end{proof}
+
+\begin{theorem}[No-underflow]
+\label{thm:noun}
+  The FIFO never reads from an empty buffer.
+\end{theorem}
+\begin{proof}
+  Symmetric to Theorem~\ref{thm:noov}.  The read side compares
+  its local read pointer with the synchronized write pointer.
+  A stale write pointer makes the FIFO appear \emph{more empty}
+  than it is.  The read side may conservatively report empty when
+  data is actually available, but it never reads from an empty slot.
+\end{proof}
+
+\begin{theorem}[Data integrity]
+\label{thm:dint}
+  The value read from the FIFO equals the value that was written
+  to the corresponding slot.
+\end{theorem}
+\begin{proof}
+  The dual-port RAM is addressed by the read and write pointers.
+  By Theorems~\ref{thm:noov} and~\ref{thm:noun}, the read and
+  write pointers never refer to the same slot simultaneously
+  (the slot being read has already been written and not yet
+  overwritten; the slot being written is not being read).
+  Therefore the read port always returns committed, stable data.
+\end{proof}
+
+\begin{theorem}[FIFO ordering]
+\label{thm:fifo}
+  Data is read from the FIFO in the order it was written.
+\end{theorem}
+\begin{proof}
+  The read and write pointers increment monotonically (modulo the
+  FIFO depth).  By Theorems~\ref{thm:noov} and~\ref{thm:noun},
+  the pointers never wrap past each other (the write pointer never
+  laps the read pointer, and vice versa).  Therefore the read order
+  equals the write order.
+\end{proof}
+
+\begin{theorem}[Bounded latency]
+\label{thm:blat}
+  Data written at time $t$ is readable at the destination no later
+  than $t + L$, where $L = L_{\text{sync,wr\to rd}} +
+  L_{\text{read}}$ (synchronizer latency plus read access time).
+\end{theorem}
+\begin{proof}
+  After the write, the write pointer is updated in the source domain.
+  The 2-flop synchronizer propagates the updated pointer to the
+  destination domain within 2 destination clock cycles
+  (by Axiom~\ref{ax:sync}).  Once the synchronized write pointer
+  advances past the read pointer, the read side detects ``not empty''
+  and can read the data.
+\end{proof}
+
+\begin{theorem}[Throughput]
+\label{thm:tput}
+  The sustained throughput of a CDC FIFO of depth $D$ is:
+  \[
+    \text{throughput} = \min(f_{\text{wr}}, f_{\text{rd}}) \times
+    \frac{D - L_{\text{sync}}}{D}
+  \]
+  where $L_{\text{sync}} = L_{\text{wr}} + L_{\text{rd}}$ is the
+  total synchronizer overhead.
+\end{theorem}
+\begin{proof}
+  At steady state, the FIFO has $D - L_{\text{sync}}$ usable slots
+  (the remaining $L_{\text{sync}}$ slots are ``in flight'' through
+  the synchronizers).  The throughput is limited by the slower of
+  the two sides and by the fraction of slots that are usable.
+\end{proof}
+
+\subsection{Proof Complexity}
+
+The total proof obligation is small: approximately 10--15 lemmas,
+each with a compact state space (pointer values modulo FIFO depth
+$\times$ buffer contents).  For small depths ($D \leq 16$), many
+lemmas are \emph{decidable} --- a model checker or \texttt{decide}
+tactic can verify them exhaustively.
+
+For arbitrary $D$, the proofs use structural induction on the pointer
+difference (the number of entries currently in the FIFO).  The key
+invariant is:
+\[
+  0 \leq (\text{wr\_ptr} - \text{rd\_ptr}) \bmod D \leq D
+\]
+with the convention that the FIFO is empty when the pointers are
+equal and full when the write pointer is exactly $D-1$ ahead of the
+read pointer (in gray-code space).
+
+
+% ============================================================
+\section{Contrast with Asynchronous Design}
+\label{sec:async-contrast}
+
+The CAST-3 project has its roots in asynchronous circuit design,
+where clock domain crossings are, in a precise sense, trivial.
+This section contrasts the synchronous and asynchronous perspectives
+to clarify why CDCs are hard in one world and invisible in the other.
+
+\subsection{Why CDCs Are Trivial in Async}
+
+In a fully asynchronous (clockless) design:
+\begin{enumerate}[nosep]
+  \item \textbf{No clocks, no metastability.}
+    Without a sampling clock edge, there is no setup/hold window
+    to violate.  Every handshake completes only when both sides are
+    ready --- the timing is self-determined, not imposed by an
+    external clock.
+
+  \item \textbf{A channel IS a FIFO.}
+    The CHP channel with slack~$N$ is itself an $N$-deep buffer.
+    There is no separate ``FIFO'' circuit --- the channel protocol
+    (4-phase or 2-phase handshake) inherently provides the same
+    guarantees as a synchronous FIFO: ordering, no overflow, no
+    underflow, bounded latency.
+
+  \item \textbf{Cross-``domain'' is meaningless.}
+    When there are no clock domains, every process runs at its own
+    rate, determined by the data dependencies and circuit delays.
+    A ``fast'' process naturally waits for a ``slow'' process
+    through the handshake protocol.  No synchronizer is needed
+    because there is nothing to synchronize \emph{to}.
+\end{enumerate}
+
+\subsection{Why CDCs Are Hard in Synchronous}
+
+In a synchronous (clocked) design:
+\begin{enumerate}[nosep]
+  \item \textbf{Different clocks create metastability risk.}
+    A signal generated in one clock domain may transition during
+    the setup/hold window of a flip-flop in another domain.
+    The physics of bistable circuits means the flip-flop output
+    can enter an indeterminate state for an unbounded time.
+
+  \item \textbf{The synchronizer adds latency.}
+    The 2-flop synchronizer resolves metastability but introduces
+    2--3 cycles of latency.  This is dead time during which no
+    new data can be communicated (for a single-bit synchronizer)
+    or during which the FIFO pointers are stale.
+
+  \item \textbf{Gray-code limits FIFO depth.}
+    The requirement that only one bit change per pointer increment
+    restricts the natural FIFO depth to powers of~2.
+
+  \item \textbf{Full/empty detection is approximate.}
+    The synchronized pointers are 1--2 cycles stale, so the FIFO's
+    full and empty signals are conservative estimates.  This
+    reduces effective throughput.
+\end{enumerate}
+
+\subsection{The CHP Framework's Advantage}
+
+The CAST-3 framework exploits the async perspective even when
+targeting synchronous implementations:
+\begin{enumerate}[nosep]
+  \item \textbf{Specify the channel, not the implementation.}
+    The designer writes CHP with clock-agnostic channels.
+    The synthesizer decides the implementation: same-domain
+    valid/ready handshake or cross-domain CDC FIFO.
+
+  \item \textbf{Layered proof.}
+    The correctness proof is structured in three layers:
+    \begin{itemize}[nosep]
+      \item \emph{Channel correctness} (CHP level): trivial,
+        follows from the rendezvous semantics.
+      \item \emph{FIFO correctness} (digital level): proved from
+        the synchronizer axiom, as described in
+        Section~\ref{sec:axiom-map}.
+      \item \emph{Metastability resolution} (analog level):
+        axiomatized, characterized by SPICE/silicon measurement.
+    \end{itemize}
+
+  \item \textbf{Clock-domain assignment is a synthesis decision.}
+    Moving a process from one clock domain to another does not
+    change the CHP specification.  The only effect is that some
+    channels become CDC channels (requiring FIFOs) instead of
+    same-domain channels (requiring pipeline registers).  The
+    channel interface --- and therefore the system-level proof ---
+    is unchanged.
+\end{enumerate}
 
 
 % ============================================================
