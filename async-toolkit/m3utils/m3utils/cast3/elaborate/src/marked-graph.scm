@@ -990,12 +990,45 @@
                             (mg-retime mg target-clock)
                             (mg-schedule-asap mg))))
                 (loop (cdr ps) sched)))
+           ((string=? name "clock_domain")
+            ;; clock_domain(ProcessName, clk_id)
+            ;; Record the mapping; cross-domain channels get CDC latency
+            (if (>= (length arg-vals) 2)
+                (let ((proc-name (car arg-vals))
+                      (clk-id (cadr arg-vals)))
+                  (set! *mg-clock-domains*
+                        (cons (cons proc-name clk-id) *mg-clock-domains*))
+                  (display (string-append "  clock_domain: " proc-name
+                           " → clk" (if (number? clk-id)
+                                        (number->string clk-id)
+                                        (if (string? clk-id) clk-id "?"))
+                           (string #\newline)))))
+            (loop (cdr ps) sched))
            (else
             ;; Unknown pragma: skip
             (loop (cdr ps) sched)))))))
 
+;; Clock domain map: alist of (process-name . clock-id)
+(define *mg-clock-domains* '())
+
+;; Check if two processes are in different clock domains
+(define (mg-cross-domain? proc1 proc2)
+  (let ((d1 (assoc proc1 *mg-clock-domains*))
+        (d2 (assoc proc2 *mg-clock-domains*)))
+    (and d1 d2 (not (equal? (cdr d1) (cdr d2))))))
+
+;; Mark a place as non-retimable (CDC boundary)
+;; CDC places have fixed latency (3 cycles) and cannot be retimed
+(define *mg-cdc-places* '())
+
+(define (mg-mark-cdc-place! place-id latency)
+  (set! *mg-cdc-places* (cons (cons place-id latency) *mg-cdc-places*)))
+
+(define (mg-is-cdc-place? place-id)
+  (assoc place-id *mg-cdc-places*))
+
 ;; ===================================================================
-;; 13. Display
+;; 14. Display
 ;; ===================================================================
 
 (define (mg-print mg)
