@@ -226,9 +226,8 @@ SEARCH_PATH_SCHEME="${SEARCH_PATH_SCHEME} \".\""
 
 SCHEME_EXPR="${SCHEME_EXPR}(elab-set-parser! \"${CAST3FE}\") "
 SCHEME_EXPR="${SCHEME_EXPR}(elab-set-search-path! (list ${SEARCH_PATH_SCHEME})) "
-SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-parsed-files* (quote ())) "
-SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-loading-files* (quote ())) "
-SCHEME_EXPR="${SCHEME_EXPR}(set! *elab-errors* (quote ())) "
+SCHEME_EXPR="${SCHEME_EXPR}(elab-reset-caches!) "
+
 
 # Default: just elaborate and print
 SCHEME_BODY="(elaborate-file \"${SEXP_FILE}\")"

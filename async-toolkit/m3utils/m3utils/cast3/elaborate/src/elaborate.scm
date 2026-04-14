@@ -61,6 +61,15 @@
 (define (elab-set-parser! cmd)
   (set! *elab-parser-cmd* cmd))
 
+;; Reset all elaborator caches (call before a new elaboration run).
+;; Scripts and the interpreter should use this instead of manually
+;; setting caches to '() — the caches are hash tables, not alists.
+(define (elab-reset-caches!)
+  (set! *elab-parsed-files* (make-string-hash-table 64))
+  (set! *elab-loading-files* '())
+  (set! *elab-module-cache* (make-string-hash-table 64))
+  (set! *elab-errors* '()))
+
 ;; Convert PascalCase interface name to snake_case filename
 ;; SHA256Types → sha256_types, HalfFP → half_fp, GCDTypes → gcd_types
 ;; Convert PascalCase to snake_case:
@@ -3308,9 +3317,7 @@
          (sexp (call-with-input-file filename
                  (lambda (p) (read p)))))
     ;; Reset import state
-    (set! *elab-parsed-files* (make-string-hash-table 64))
-    (set! *elab-loading-files* '())
-    (set! *elab-module-cache* (make-string-hash-table 64))
+    (elab-reset-caches!)
     ;; Merge: root-dir first, then existing user-set paths, then "."
     (let ((existing *elab-search-path*))
       (elab-set-search-path!

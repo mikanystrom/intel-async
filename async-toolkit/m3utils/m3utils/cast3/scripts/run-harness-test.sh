@@ -66,14 +66,12 @@ CPU_ELAB="/tmp/cpu_elab_$$.sexp"
 (elab-set-parser! \"${CAST3FE}\")
 (elab-set-search-path! (list \"${MIPS_DIR}\" \".\"))
 ;; Elaborate harness
-(set! *elab-parsed-files* (quote ()))
-(set! *elab-loading-files* (quote ()))
+(elab-reset-caches!)
 (set! *elab-errors* (quote ()))
 (define *h* (elaborate (call-with-input-file \"${HARNESS_PARSED}\" (lambda (p) (read p)))))
 (call-with-output-file \"${HARNESS_ELAB}\" (lambda (p) (write *h* p)))
 ;; Elaborate CPU separately
-(set! *elab-parsed-files* (quote ()))
-(set! *elab-loading-files* (quote ()))
+(elab-reset-caches!)
 (set! *elab-errors* (quote ()))
 (define *c* (elaborate (call-with-input-file \"${CPU_PARSED}\" (lambda (p) (read p)))))
 (call-with-output-file \"${CPU_ELAB}\" (lambda (p) (write *c* p)))
