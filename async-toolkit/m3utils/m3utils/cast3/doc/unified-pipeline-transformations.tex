@@ -1,0 +1,548 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, petri}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape\color{gray},
+    morekeywords={interface, module, type, var, chp, reveal, process,
+                  bits, nat, channel, new, subcells, port, strap,
+                  procedure, array, record, of},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{CAST-3: Unified Pipeline Transformations}
+\rhead{Agent D}
+\cfoot{\thepage}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{observation}{Observation}
+
+\title{Unified Pipeline Transformations:\\
+       DDD, Retiming, and Marked Graphs\\[6pt]
+       \large CAST-3 Design Study}
+\author{Agent D}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+Three CHP pipeline transformations---Data-Driven Decomposition (DDD),
+straight pipelining, and Leiserson-Saxe retiming---appear different
+but are all token-flow operations on the same marked graph, subject to
+the same liveness constraint (rank theorem: every directed circuit
+must retain at least one token).  DDD adds transitions and places
+(decomposition).  Pipelining adds places and tokens (latency for
+throughput).  Retiming moves tokens between places (redistribution for
+clock-period optimization).  This study formalizes the connection,
+works the MiniMIPS as a running example, and shows that DDD followed
+by retiming can collapse a server back into its client (the strap-port
+degenerate case).
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+The CAST-3 synthesis pipeline applies a sequence of transformations to
+turn a monolithic CHP specification into pipelined, decomposed RTL\@.
+Three transformations dominate:
+
+\begin{enumerate}[nosep]
+\item \textbf{DDD (Projection)}: extract a variable into a server
+  process connected by channels.
+\item \textbf{Pipelining}: split a sequential loop body into stages
+  with pipeline registers between them.
+\item \textbf{Retiming}: move pipeline registers to balance stage
+  delays for a target clock period.
+\end{enumerate}
+
+Each transformation has its own correctness conditions, its own proof
+technique, and its own implementation in the tool chain.  But they
+share a common substrate: the marked graph.
+
+The unification matters for three reasons.  First, \textbf{a single
+liveness check} (the rank theorem) validates all three transformations.
+Second, \textbf{the transformations compose}: DDD + pipeline + retime
+is the complete flow from spec to optimized RTL, and each step
+preserves the marked-graph invariant.  Third, \textbf{the optimizer can
+reason about all three simultaneously}: retiming can undo unnecessary
+decomposition, or merge pipeline stages, or add slack---all by moving
+tokens on the same graph.
+
+
+%======================================================================
+\section{The Marked Graph as Universal Substrate}
+\label{sec:substrate}
+%======================================================================
+
+\subsection{Review}
+
+A marked graph $(P, T, F, M_0)$ has places~$P$, transitions~$T$, flow
+arcs~$F$, and an initial marking $M_0 : P \to \mathbb{N}$.  Every
+place has exactly one input and one output transition.  A transition
+fires when all input places have tokens; firing removes one token from
+each input place and adds one to each output place.
+
+\begin{theorem}[Rank theorem (Commoner 1971; Murata 1989)]
+\label{thm:rank}
+A marked graph is live and bounded if and only if every directed
+circuit has at least one token in $M_0$.
+\end{theorem}
+
+\subsection{Every CHP process is a marked graph}
+
+Sequential composition maps to chains.  Parallel composition maps to
+fork/join.  Channel rendezvous maps to shared places.  Loops map to
+back-edges with tokens.  (See \texttt{marked-graph-ir-study.tex},
+\S3.)
+
+\subsection{The key invariant}
+
+\begin{observation}
+The total number of tokens on each directed circuit is an invariant
+of all three transformations.  DDD creates new circuits with
+well-defined initial tokens.  Pipelining adds places to existing
+circuits without changing the token count.  Retiming redistributes
+tokens while preserving the per-circuit total.
+\end{observation}
+
+This is the thread that unifies them.
+
+
+%======================================================================
+\section{DDD as a Graph Transformation}
+\label{sec:ddd}
+%======================================================================
+
+\subsection{Before DDD}
+
+Consider a process that reads and writes a register file:
+\begin{lstlisting}
+*[ Fetch; Decode(reg); Execute; Writeback(reg) ]
+\end{lstlisting}
+
+The marked graph is a linear chain with a back-edge:
+\begin{center}
+\begin{tikzpicture}[node distance=1.8cm, >=Stealth,
+  place/.style={circle, draw, minimum size=5mm},
+  transition/.style={rectangle, draw, fill=black, minimum width=1mm, minimum height=5mm}]
+  \node[place, tokens=1] (p0) {};
+  \node[transition] (tF) [right of=p0] {};
+  \node[place] (p1) [right of=tF] {};
+  \node[transition] (tD) [right of=p1] {};
+  \node[place] (p2) [right of=tD] {};
+  \node[transition] (tE) [right of=p2] {};
+  \node[place] (p3) [right of=tE] {};
+  \node[transition] (tW) [right of=p3] {};
+  \draw[->] (p0) -- node[above]{\tiny F} (tF);
+  \draw[->] (tF) -- (p1);
+  \draw[->] (p1) -- node[above]{\tiny D} (tD);
+  \draw[->] (tD) -- (p2);
+  \draw[->] (p2) -- node[above]{\tiny E} (tE);
+  \draw[->] (tE) -- (p3);
+  \draw[->] (p3) -- node[above]{\tiny W} (tW);
+  \draw[->, bend right=40] (tW) to (p0);
+\end{tikzpicture}
+\end{center}
+
+One circuit (the loop): 5~places, 1~token.  Throughput: 1
+instruction per 4~cycles.
+
+\subsection{After DDD}
+
+DDD extracts \texttt{reg} into a server process:
+
+\begin{lstlisting}
+(* Pipeline: sends read requests, receives responses *)
+*[ Fetch; RdReq!rs; RdResp?rs_val; Execute; WbReq!(dest,val) ]
+
+(* RegFile server: handles requests *)
+*[ [ RdReq?idx; RdResp!reg[idx]
+   : WbReq?(d,v); reg[d] := v ] ]
+\end{lstlisting}
+
+The marked graph now has two subgraphs (pipeline and server) connected
+by channel places:
+
+\begin{itemize}[nosep]
+\item \textbf{Read circuit}: Pipeline sends RdReq $\to$ channel place
+  $\to$ Server reads $\to$ channel place $\to$ Pipeline receives
+  RdResp $\to$ back to Pipeline's next step.
+\item \textbf{Write circuit}: Pipeline sends WbReq $\to$ channel place
+  $\to$ Server writes $\to$ channel place $\to$ acknowledgment.
+\end{itemize}
+
+Each new circuit must have at least one token.  The channel's initial
+state (empty buffer) provides one token on the ``ready'' side of each
+channel, satisfying the rank theorem.
+
+\subsection{DDD in marked-graph terms}
+
+\begin{definition}[DDD transformation]
+Given a marked graph $G$, DDD:
+\begin{enumerate}[nosep]
+\item Identifies a subset of transitions $S \subset T$ that access a
+  shared variable.
+\item Creates a new marked graph $G_\text{server}$ containing
+  transitions for the server's operations.
+\item Replaces each access in~$G$ with send/receive transitions.
+\item Adds channel places connecting $G$ and $G_\text{server}$.
+\item Initializes the channel places with one token each (on the
+  ``ready'' side).
+\end{enumerate}
+\end{definition}
+
+\begin{theorem}[DDD preserves liveness]
+If the original graph~$G$ is live, the DDD-transformed graph
+$G' = G \cup G_\text{server} \cup \text{channels}$ is live, provided
+each new channel circuit has at least one token.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Every original circuit in~$G$ retains its tokens (DDD replaces
+transitions but preserves the circuit structure).  Every new circuit
+(through channels) has at least one token by construction.  By the
+rank theorem, $G'$ is live.
+\end{proof}
+
+\subsection{When DDD can be undone}
+
+If the server's contribution is purely combinational (one cycle, no
+state), retiming can absorb the server's transitions back into the
+client's cycle.  The channel places become wires.  This happens when
+the projected variable is \textbf{constant}---the strap-port case
+(Section~\ref{sec:strap}).
+
+
+%======================================================================
+\section{Pipelining as a Graph Transformation}
+\label{sec:pipeline}
+%======================================================================
+
+\subsection{Before pipelining}
+
+A sequential loop with one compound transition:
+\begin{center}
+$t_{\text{all}}$: Fetch + Decode + Execute + Memory + Writeback
+\end{center}
+
+One transition, one back-edge place, one token.  Throughput:
+1~instruction per 1~(long) cycle.
+
+\subsection{After pipelining}
+
+Split $t_\text{all}$ into 5~transitions with places between them:
+
+\begin{center}
+$t_F \xrightarrow{p_{FD}} t_D \xrightarrow{p_{DE}} t_E
+  \xrightarrow{p_{EM}} t_M \xrightarrow{p_{MW}} t_W
+  \xrightarrow{p_{\text{back}}} t_F$
+\end{center}
+
+Each inter-stage place $p_{FD}, p_{DE}, \ldots$ is a pipeline
+register.  The back-edge place $p_\text{back}$ has one token (one
+instruction in flight).
+
+\begin{definition}[Pipelining transformation]
+Given a marked graph with transition~$t$ and places $p_\text{in}$,
+$p_\text{out}$, pipelining:
+\begin{enumerate}[nosep]
+\item Replaces $t$ with a chain $t_1, p_1, t_2, p_2, \ldots, t_k$.
+\item Preserves all arcs to $p_\text{in}$ and from $p_\text{out}$.
+\item Does NOT add tokens to the new inter-stage places.
+\end{enumerate}
+\end{definition}
+
+The circuit through the pipeline has the same number of tokens as
+before (one, on the back-edge).  Throughput: 1~instruction per
+5~cycles (one at a time, moving through the stages).
+
+\subsection{Multi-token loops}
+
+Adding tokens to the back-edge allows multiple instructions in flight:
+$M_0(p_\text{back}) = k$ means $k$~instructions can be in the
+pipeline simultaneously.  With $k = 5$ tokens (one per stage),
+throughput reaches 1~instruction per cycle.
+
+This is the ``slack introduction'' transformation from the CHP
+catalog.  In the marked graph, it is a single operation: increase the
+initial marking on the back-edge place.
+
+
+%======================================================================
+\section{Retiming as a Graph Transformation}
+\label{sec:retime}
+%======================================================================
+
+\subsection{Definition}
+
+\begin{definition}[Retiming (Leiserson and Saxe, 1991)]
+A \emph{retiming} of a marked graph is a function $r : T \to
+\mathbb{Z}$ that reassigns tokens to places:
+\[
+  M'(p) = M(p) + r(\text{dst}(p)) - r(\text{src}(p))
+\]
+subject to $M'(p) \geq 0$ for all places~$p$.
+\end{definition}
+
+\begin{theorem}[Retiming preserves circuit tokens]
+For any directed circuit $C$, the total tokens after retiming equal the
+total before:
+$\sum_{p \in C} M'(p) = \sum_{p \in C} M(p)$.
+\end{theorem}
+
+\begin{proof}
+Each transition appears exactly once as a source and once as a
+destination in any circuit.  The $r$ terms cancel:
+$\sum (r(\text{dst}) - r(\text{src})) = 0$.
+\end{proof}
+
+\begin{corollary}
+Retiming preserves liveness and boundedness.
+\end{corollary}
+
+\subsection{The optimization problem}
+
+Given transition delays $d(t)$ and a target clock period~$T$, find
+$r : T \to \mathbb{Z}$ minimizing the number of pipeline stages such
+that the combined delay of transitions in any single cycle $\leq T$.
+
+Two transitions $t_1, t_2$ can be in the same cycle if the path
+from~$t_1$ to~$t_2$ has at least one token (the token is the pipeline
+register that separates them).  Formally:
+\[
+  d(t_1) + d(t_2) \leq T
+  \quad\text{implies}\quad
+  M'(p_{t_1 \to t_2}) \geq 0
+\]
+
+\subsection{Worked example: ALU stage}
+
+Three transitions: $t_A$ (recv A, 1ns), $t_B$ (recv B, 1ns),
+$t_R$ (send R = A+B, 3ns).  Pipeline: $t_A \to p_1 \to t_B \to
+p_2 \to t_R \to p_3 \to t_A$ with 1~token on $p_3$.
+
+\paragraph{$T = 3$ns.}  Retiming with $r(t_A) = 0, r(t_B) = 0,
+r(t_R) = 0$: $t_A$ and $t_B$ merge into cycle~0 (delay 2ns $\leq$
+3ns), $t_R$ in cycle~1.  $M'(p_1) = 0 + 0 - 0 = 0$: legal (zero
+tokens means ``same cycle'').  $M'(p_2) = 0 + 0 - 0 = 0$: legal.
+$M'(p_3) = 1 + 0 - 0 = 1$: the back-edge token.  \textbf{2
+cycles/iteration.}
+
+\paragraph{$T = 5$ns.}  $r(t_A) = r(t_B) = r(t_R) = 0$: all three
+merge into one cycle (delay 5ns $\leq$ 5ns).  \textbf{1
+cycle/iteration.}
+
+
+%======================================================================
+\section{The Composition: DDD + Pipeline + Retime}
+\label{sec:composition}
+%======================================================================
+
+The complete MiniMIPS synthesis:
+
+\begin{enumerate}
+\item \textbf{Start}: sequential spec.  1~transition, 1~token, 1
+  (very long) cycle.
+
+\item \textbf{DDD}: project register file and data memory into
+  servers.  Adds 2~server subgraphs, 4~channel circuits, each with 1
+  token.
+
+\item \textbf{Pipeline}: split the main loop into 5~stages (F, D, E,
+  M, W).  Adds 4~inter-stage places.  Back-edge still has 1~token
+  (single instruction in flight).
+
+\item \textbf{Multi-token}: set back-edge token count to 5.  5
+  instructions in flight.  Throughput: 1~instruction/cycle (pipeline
+  full).
+
+\item \textbf{Retime}: balance stage delays.  If Decode takes 2~cycles
+  and Execute takes 3~cycles, retiming moves a token from the D-E
+  boundary to the E-M boundary, balancing the load.
+
+\item \textbf{Liveness check}: every circuit (main loop, read channel,
+  write channel, feedback paths) has $\geq 1$ token.  The rank
+  theorem confirms the design is deadlock-free.
+\end{enumerate}
+
+Each step is a marked-graph transformation.  Each preserves liveness
+(or establishes it for new circuits).  The composition is the complete
+synthesis flow.
+
+
+%======================================================================
+\section{The Strap Port as Degenerate DDD + Retiming}
+\label{sec:strap}
+%======================================================================
+
+When DDD projects a \textbf{constant} variable:
+
+\begin{enumerate}[nosep]
+\item The server process is trivial: \texttt{*[ Req?idx; Resp!K ]}
+  where $K$ is constant.
+\item The server's transition has zero delay (combinational).
+\item Retiming with $r(\text{server}) = r(\text{client})$ collapses
+  the server into the client's cycle.
+\item The channel places become zero-token places (wires).
+\item The channels disappear from the RTL; the constant is wired
+  directly.
+\end{enumerate}
+
+This is the \textbf{strap port} pattern: a pseudo-static input that
+the parent binds to a compile-time constant.  The formal justification:
+DDD is sound (adds live circuits), retiming is sound (preserves
+circuit tokens), and the collapsed graph is equivalent to the original
+with the constant inlined.
+
+
+%======================================================================
+\section{Implications for the Synthesizer}
+\label{sec:synth}
+%======================================================================
+
+\subsection{The synthesis flow}
+
+\begin{lstlisting}[language={}]
+CHP source
+  -> elaborate (resolve types, imports)
+  -> build marked graph (CHP -> places/transitions/arcs)
+  -> DDD (project variables -> server subgraphs)
+  -> pipeline (split transitions -> stages)
+  -> retime (balance delays, merge stages)
+  -> liveness check (rank theorem)
+  -> emit RTL (enable equations + datapath)
+  -> emit Lean (refinement proof obligations)
+\end{lstlisting}
+
+\subsection{Designer annotations}
+
+\begin{center}
+\small
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule
+\textbf{Annotation} & \textbf{Transformation} & \textbf{Effect} \\
+\midrule
+\texttt{schedule\_together(A,B)} & Retiming & $r(A) = r(B)$: same cycle \\
+\texttt{insert\_skid(ch)} & Multi-token & Add 1 token to channel circuit \\
+\texttt{max\_cycles(N)} & Retiming & Reject if critical path $> N$ \\
+\texttt{project(var)} & DDD & Extract \texttt{var} to server \\
+\texttt{strap} & DDD + Retime & Constant projection (wire) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Automated optimization}
+
+Given a clock period $T$ and an area budget, the synthesizer can
+search for the optimal DDD + pipeline + retiming configuration:
+\begin{enumerate}[nosep]
+\item Enumerate candidate DDD projections (guided by variable access
+  patterns).
+\item For each, find the minimum-cost retiming satisfying $T$.
+\item Pick the configuration with the lowest total area.
+\end{enumerate}
+
+This is a constrained optimization problem on the marked graph.  The
+rank theorem provides the feasibility check.
+
+
+%======================================================================
+\section{Connection to the Proof Framework}
+\label{sec:proofs}
+%======================================================================
+
+Each transformation is a refinement, proved in Lean:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Transformation} & \textbf{Refinement type} & \textbf{Lean file} \\
+\midrule
+DDD & Forward simulation & Compositional.lean \\
+Pipelining & Burch-Dill flushing & MipsPipelineRefinement.lean \\
+Retiming & Bisimulation & (new: RetimingEquivalence.lean) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Retiming is the strongest: it preserves the marked graph's token
+counts on every circuit, so the original and retimed graphs are
+\emph{bisimilar} (not just trace-equivalent).  This means retiming
+proofs are simpler than DDD or pipelining proofs.
+
+The three proofs compose by transitivity:
+$\text{Spec} \xrightarrow{\text{DDD}} \text{Decomposed}
+  \xrightarrow{\text{Pipeline}} \text{Pipelined}
+  \xrightarrow{\text{Retime}} \text{RTL}$.
+
+
+%======================================================================
+\section{Open Questions}
+\label{sec:open}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Single transformation.}  Can DDD, pipelining, and
+  retiming be expressed as one parameterized transformation?  DDD adds
+  nodes.  Pipelining adds tokens.  Retiming moves tokens.  A unified
+  ``graph edit + token reassignment'' operation would subsume all three.
+
+\item \textbf{Automatic decomposition.}  Can the synthesizer
+  automatically choose which variables to project?  The criterion:
+  project a variable if its access pattern creates circuits that
+  improve throughput (more parallel transitions) without violating the
+  clock period.
+
+\item \textbf{Selection and retiming.}  Retiming assumes deterministic
+  token flow.  Selection (\texttt{sel}/\texttt{det-sel}) introduces
+  data-dependent branching.  How does retiming interact with branches
+  of different latency?  Conservative approach: use worst-case latency
+  for each selection.
+
+\item \textbf{Cross-process retiming.}  Can we move a register from
+  the pipeline into the register-file server?  This is cross-boundary
+  retiming: $r(t_\text{server}) \neq r(t_\text{client})$.  The token
+  on the channel place shifts, changing the handshake timing.
+
+\item \textbf{Area model.}  Each place in the marked graph corresponds
+  to registers in the RTL\@.  A token on a data-carrying place costs
+  $W$~flip-flops (where $W$ is the data width).  Can the retiming
+  solver optimize total register count?
+\end{enumerate}
+
+
+\end{document}
