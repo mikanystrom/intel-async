@@ -23,6 +23,7 @@
 interface FPFMA;
 
   type T <: process (
+    strap -DenormalSupport : bool;
     port -A      : bits[32];
     port -B      : bits[32];
     port -C      : bits[32];

@@ -19,6 +19,7 @@ interface FPAdd;
   procedure clz25(m : -bits[25]) : nat;
 
   type T <: process (
+    strap -DenormalSupport : bool;
     port -A      : bits[32];
     port -B      : bits[32];
     port -Mode   : nat[0..3];
@@ -79,9 +80,16 @@ module FPAdd;
          [ a_exp # 0 -> a_mant := (1 << 23) | a_mant [] else -> skip ];
          [ b_exp # 0 -> b_mant := (1 << 23) | b_mant [] else -> skip ];
 
-         (* Treat denormal exponent as 1 (not 0) *)
-         [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
-         [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
+         (* Denormal handling: gate on strap *)
+         [ DenormalSupport = true ->
+           (* Full IEEE 754: treat denormal exponent as 1 *)
+           #[ a_exp = 0 -> a_exp := 1 ];
+           #[ b_exp = 0 -> b_exp := 1 ]
+         [] else ->
+           (* Flush-to-zero: denormal inputs become ±0 *)
+           #[ a_exp = 0 -> a_mant := 0 ];
+           #[ b_exp = 0 -> b_mant := 0 ]
+         ];
 
          (* Shift mantissas left by 1 to make room for rounding bits *)
          a_mant := a_mant << 1;
@@ -268,10 +276,17 @@ module FPAdd;
          [ r_exp >= EXP_MAX ->
              result := (r_sign << 31) | (EXP_MAX << 23);  (* infinity *)
              flags := flags | 4 | 1   (* overflow + inexact *)
-         (* Check for underflow *)
+         (* Check for underflow — gate denormal output on strap *)
          : r_exp = 0 & r_mant # 0 ->
-             result := (r_sign << 31) | (r_mant & 16_7FFFFF);
-             flags := flags | 2   (* underflow *)
+             [ DenormalSupport = true ->
+               (* Full IEEE 754: emit denormal result *)
+               result := (r_sign << 31) | (r_mant & 16_7FFFFF);
+               flags := flags | 2   (* underflow *)
+             [] else ->
+               (* Flush-to-zero: underflow becomes ±0 *)
+               result := (r_sign << 31);
+               flags := flags | 2 | 1   (* underflow + inexact *)
+             ]
          (* Normal result *)
          : else ->
              result := (r_sign << 31) | ((r_exp & 16_FF) << 23) | (r_mant & 16_7FFFFF)
