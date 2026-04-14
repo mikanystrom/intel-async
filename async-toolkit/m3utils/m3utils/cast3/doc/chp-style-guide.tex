@@ -460,4 +460,66 @@ The MiniMIPS pipeline uses exactly this classification:
 5~point-to-point stage channels, 2~server processes (RegFile, DataMem),
 and 2~feedback channels (branch taken/target).
 
+% ======================================================================
+\section{Rule 13: No Default Assignments}
+% ======================================================================
+
+CHP is not RTL.  Do not initialize variables to default values at the
+top of a loop body and then overwrite them in branches.  Each branch
+of a selection assigns what it produces.
+
+\subsection{Why this matters}
+
+Default assignments create \textbf{false data dependencies} in the
+marked-graph representation.  A variable that is ``assigned at the
+top'' appears to span the entire loop body, blocking the marked-graph
+scheduler from overlapping operations.  The same false dependency
+prevents pipeline decomposition: the variable looks like it flows
+from the top of the loop to every branch, when in fact only one
+branch produces it.
+
+\subsection{Bad (RTL thinking)}
+
+\begin{lstlisting}
+(* Top of loop: set all outputs to defaults *)
+result := 0; reg_write := 0;  (* false dependency *)
+exc_code := 0;
+
+[ op = OP_ADD ->
+    result := a + b; reg_write := 1
+: op = OP_SUB ->
+    result := a - b; reg_write := 1
+: else ->
+    exc_code := EXC_RI          (* relies on default reg_write := 0 *)
+];
+\end{lstlisting}
+
+\subsection{Good (CHP thinking)}
+
+\begin{lstlisting}
+(* Each branch sets ALL its outputs explicitly *)
+[ op = OP_ADD ->
+    result := a + b; reg_write := 1; exc_code := 0
+: op = OP_SUB ->
+    result := a - b; reg_write := 1; exc_code := 0
+: else ->
+    reg_write := 0; exc_code := EXC_RI   (* explicit: no writeback *)
+];
+\end{lstlisting}
+
+\subsection{Guideline}
+
+\begin{itemize}
+\item Every branch of every selection must assign every output
+  variable that the consumer reads.
+\item If a branch does not produce a value, set the corresponding
+  flag to~0 (e.g., \texttt{reg\_write := 0}) in that branch.
+\item Move flag initialization into the procedure, not the caller.
+  Flags that are always~0 for a given procedure (e.g.,
+  \texttt{taken\_v} is always~0 for \texttt{exec\_itype}) can be set
+  once at the top of the procedure body.
+\item The consumer checks the flag before using the value
+  (e.g., \texttt{\#[ reg\_write \# 0 -> reg[dest] := result ]}).
+\end{itemize}
+
 \end{document}
