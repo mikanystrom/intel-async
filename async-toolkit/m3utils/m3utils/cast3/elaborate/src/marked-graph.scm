@@ -294,6 +294,29 @@
        (mg-set-tokens! mg entry 1)
        (list entry exit)))
 
+    ;; Selection (sel, det-sel, simple-if): model as a single transition
+    ;; with worst-case latency.  Guard evaluation + one branch body
+    ;; all happen in one "selection" transition.
+    ;; The guards' sub-statements (sends/recvs inside branches) are
+    ;; NOT modeled as separate transitions — the selection is atomic.
+    ((memq (car stmt) '(sel det-sel ndet-sel simple-if))
+     (let* ((p-in  (mg-add-place! mg (mg-fresh-id "p")))
+            (t-sel (mg-add-transition! mg (mg-fresh-id "t")
+                     (string-append "sel:" (number->string (length (cdr stmt))) "arms")))
+            (p-out (mg-add-place! mg (mg-fresh-id "p"))))
+       (mg-add-arc! mg p-in t-sel)
+       (mg-add-arc! mg t-sel p-out)
+       (list p-in p-out)))
+
+    ;; chp-block: unwrap and recurse
+    ((eq? (car stmt) 'chp-block)
+     (if (pair? (cdr stmt))
+         (chp-translate! mg (if (> (length (cdr stmt)) 1)
+                                (cons 'seq (cdr stmt))
+                                (cadr stmt)))
+         (let ((p (mg-add-place! mg (mg-fresh-id "p"))))
+           (list p p))))
+
     ;; Skip, var-decl, pragma: passthrough (no transition)
     ((memq (car stmt) '(skip var-decl var-decl-init ghost-var-decl
                         ghost-var-decl-init ghost-assign print assert pragma))

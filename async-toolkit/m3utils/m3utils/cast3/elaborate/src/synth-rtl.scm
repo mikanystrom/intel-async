@@ -162,6 +162,16 @@
       (if (number? w) w 8)))
    ((and (pair? ty) (eq? (car ty) 'named-type))
     (let ((r (synth-resolve-named-type (cadr ty)))) (if r (type-width r) 32)))
+   ;; Unbounded nat/int: default to 32 bits with warning
+   ((and (pair? ty) (eq? (car ty) 'nat-unbounded))
+    (display "synth-rtl warning: unbounded nat defaults to 32 bits")
+    (display " — use nat[lo..hi] for precise width") (newline) 32)
+   ((and (pair? ty) (eq? (car ty) 'int-unbounded))
+    (display "synth-rtl warning: unbounded int defaults to 32 bits (signed)")
+    (display " — use int[lo..hi] for precise width") (newline) 32)
+   ;; Process-type (appears in port declarations): default to 0
+   ((and (pair? ty) (memq (car ty) '(process-type open-array-type)))
+    0)
    (else
     (error "type-width: unsupported type" ty))))
 
