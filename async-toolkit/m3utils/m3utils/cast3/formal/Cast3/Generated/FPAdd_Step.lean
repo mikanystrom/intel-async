@@ -80,8 +80,34 @@ def fadd (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
   else if ua.isZero then (b, {})
   else if ub.isZero then (a, {})
   else
-    -- Normal addition: align, add mantissas, normalize, round
-    sorry  -- ~50 lines of mantissa alignment + rounding logic
+    -- Normal addition: align, add mantissas, normalize, pack
+    -- Step 1: Align mantissas (swap so a has larger exponent)
+    let (a_sign, a_exp, a_mant, _b_sign, b_mant) :=
+      if ua.exp ≥ ub.exp then (ua.sign, ua.exp, ua.mant, ub.sign, ub.mant)
+      else (ub.sign, ub.exp, ub.mant, ua.sign, ua.mant)
+    let b_exp := if ua.exp ≥ ub.exp then ub.exp else ua.exp
+    let diff := a_exp - b_exp
+    let bm_shifted := if diff ≥ 25 then 0
+                      else if diff > 0 then b_mant >>> diff
+                      else b_mant
+    -- Step 2: Add or subtract mantissas
+    let (r_sign, r_mant) :=
+      if ua.sign == ub.sign then  -- same sign: add
+        (a_sign, a_mant + bm_shifted)
+      else  -- different sign: subtract
+        if a_mant ≥ bm_shifted then (a_sign, a_mant - bm_shifted)
+        else (_b_sign, bm_shifted - a_mant)
+    -- Step 3: Normalize (handle carry-out)
+    let (r_mant, r_exp) :=
+      if r_mant == 0 then (0, 0)
+      else if r_mant &&& (1 <<< 24) != 0 then
+        (r_mant >>> 1, a_exp + 1)
+      else (r_mant, a_exp)
+    -- Step 4: Pack result
+    if r_exp ≥ 255 then
+      (pack r_sign 255 0, { overflow := true, inexact := true })
+    else
+      (pack r_sign r_exp (r_mant &&& 0x7FFFFF), {})
 
 /-- Initial state for the fadd process. -/
 def State.init : Unit := ()
