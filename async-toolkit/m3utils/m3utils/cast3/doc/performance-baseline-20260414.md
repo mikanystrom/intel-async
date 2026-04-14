@@ -85,12 +85,13 @@ Times include parse + elaborate + interpret (end-to-end).
 | memory.hex | ~15 | 0.89s | 0.80s | LW/SW |
 | loop.hex | ~50 | 1.24s | 1.14s | Counted loop |
 | count10.hex | ~100 | 2.08s | 1.97s | Count to 10 |
-| sort.hex | ~5000+ | >30s | — | Timeout (bubble sort) |
-| count10k.hex | ~50000+ | >60s | — | Timeout (count to 10000) |
+| sort.hex | ~5000+ | 25m 8s | 1492s | Bubble sort, CPU-bound |
+| count10k.hex | ~50000+ | 24m 19s | 1454s | Count to 10000, CPU-bound |
 
 Interpretation overhead: ~0.65s baseline (parse + elaborate + mscheme startup).
 Per-instruction cost: ~10ms for simple instructions.
-Large programs (sort, count10k) do not complete within 60s.
+Large programs (sort, count10k) take 25 minutes — the interpreter is
+not optimized for tight loops with thousands of iterations.
 
 ## 5. Lean Build
 
