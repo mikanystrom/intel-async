@@ -1,0 +1,21 @@
+(* Scheduling annotations via pragma *)
+interface PragmaTest;
+  type T <: process (port -L : bits[8]; port -M : bits[8]; port +R : bits[8]);
+end PragmaTest.
+
+module PragmaTest;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var y : bits[8];
+    begin
+      *[ pragma schedule_together(L, M);
+         L?x, M?y;
+         pragma max_cycles(2);
+         R!(x + y)
+       ]
+    end
+    }
+  end;
+begin
+end PragmaTest.

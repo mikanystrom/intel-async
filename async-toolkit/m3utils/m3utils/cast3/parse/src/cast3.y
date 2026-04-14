@@ -315,6 +315,7 @@ chp_atomic:
   skip                     T_SKIP
   assert_paren             T_ASSERT '(' expr ')'
   abort                    T_ABORT
+  pragma                   T_PRAGMA T_IDENT '(' pragma_arg_list ')'
   print                    T_PRINT '(' expr ')'
   sel                      '[' guard_list ']'
   simple_if                T_HASHBRACKET guard_list ']'
@@ -454,6 +455,10 @@ lvalue:
   field                    lvalue '.' T_IDENT
   array                    lvalue '[' expr ']'
   bitrange                 lvalue '{' expr ':' expr '}'
+
+pragma_arg_list:
+  single                   expr
+  cons                     pragma_arg_list ',' expr
 
 range:
   range                    expr T_DOTDOT expr

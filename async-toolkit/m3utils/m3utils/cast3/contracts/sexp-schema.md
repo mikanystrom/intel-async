@@ -345,6 +345,9 @@ where each `block` is one of:
 (elab-loop "i" range-expr stmt ...)
 (elab-par-loop "i" range-expr stmt ...)
 
+;; Scheduling pragma
+(pragma "name" (arg-expr ...))
+
 ;; M3-style nested block (decls before begin...end)
 (block (decls decl ...) (body stmt ...))
 

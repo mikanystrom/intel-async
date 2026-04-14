@@ -564,6 +564,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   skip              { $$.val := "(skip)"; $$.cnt := 1 }
   assert_paren      { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
   abort             { $$.val := "(abort)"; $$.cnt := 1 }
+  pragma            { $$.val := "(pragma " & Q($1) & " (" & $2 & "))"; $$.cnt := 1 }
   print             { $$.val := "(print " & $1 & ")"; $$.cnt := 1 }
   sel               { IF $1.cnt = 2 THEN $$.val := "(det-sel\n" & $1 & ")" ELSE $$.val := "(sel\n" & $1 & ")" END; $$.cnt := 1 }
   simple_if         { $$.val := "(simple-if\n" & $1 & ")"; $$.cnt := 1 }
@@ -703,6 +704,10 @@ lvalue: { val : TEXT; }
   field    { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
   array    { $$.val := "(array-access " & $1 & " " & $2 & ")" }
   bitrange { $$.val := "(bit-range " & $1 & " " & $2 & " " & $3 & ")" }
+
+pragma_arg_list: { val : TEXT; }
+  single { $$.val := $1 }
+  cons   { $$.val := $1 & " " & $2 }
 
 range: { val : TEXT; }
   range { $$.val := "(range " & $1 & " " & $2 & ")" }
