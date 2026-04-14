@@ -294,9 +294,9 @@
        (mg-set-tokens! mg entry 1)
        (list entry exit)))
 
-    ;; Skip, var-decl: passthrough (no transition)
+    ;; Skip, var-decl, pragma: passthrough (no transition)
     ((memq (car stmt) '(skip var-decl var-decl-init ghost-var-decl
-                        ghost-var-decl-init ghost-assign print assert))
+                        ghost-var-decl-init ghost-assign print assert pragma))
      (let ((p (mg-add-place! mg (mg-fresh-id "p"))))
        (list p p)))
 
@@ -771,7 +771,208 @@
            (mg-marking mg)))))
 
 ;; ===================================================================
-;; 12. Display
+;; 12. Pragma handling
+;; ===================================================================
+;;
+;; Pragmas from the CHP body modify the marked-graph schedule:
+;;   (pragma "schedule_together" ((ident "L") (ident "M")))
+;;   (pragma "insert_skid" ((ident "ch")))
+;;   (pragma "max_cycles" ((int-lit 2)))
+;;   (pragma "serialize" ((ident "A") (ident "B")))
+
+;; Extract all pragmas from a CHP statement list.
+;; Returns: list of (pragma-name . args) pairs.
+(define (mg-extract-pragmas stmts)
+  (let loop ((ss stmts) (acc '()))
+    (if (null? ss) (reverse acc)
+        (let ((s (car ss)))
+          (cond
+           ((not (pair? s)) (loop (cdr ss) acc))
+           ((eq? (car s) 'pragma)
+            (let ((name (cadr s))
+                  (args (caddr s)))
+              (loop (cdr ss) (cons (cons name args) acc))))
+           ((memq (car s) '(seq chp-block loop))
+            (loop (append (cdr s) (cdr ss)) acc))
+           (else (loop (cdr ss) acc)))))))
+
+;; Extract a name from a pragma argument: (ident "X") → "X", (int-lit N) → N
+(define (pragma-arg-value arg)
+  (cond ((and (pair? arg) (eq? (car arg) 'ident)) (cadr arg))
+        ((and (pair? arg) (eq? (car arg) 'int-lit)) (cadr arg))
+        ((string? arg) arg)
+        ((number? arg) arg)
+        (else #f)))
+
+;; Find transitions whose labels contain a port/variable name.
+(define (mg-find-transitions-by-port mg port-name)
+  (filter (lambda (t)
+            (let ((label (cdr t)))
+              (and (string? label)
+                   (or (string-contains? label (string-append ":" port-name))
+                       (string-contains? label (string-append "->" port-name))))))
+          (mg-transitions mg)))
+
+;; Simple string-contains? for mscheme
+(define (string-contains? s sub)
+  (let ((slen (string-length s))
+        (sublen (string-length sub)))
+    (let loop ((i 0))
+      (if (> (+ i sublen) slen) #f
+          (if (string=? (substring s i (+ i sublen)) sub) #t
+              (loop (+ i 1)))))))
+
+;; Apply schedule_together: merge cycle groups containing named transitions.
+(define (mg-apply-schedule-together schedule mg names target-clock)
+  ;; Find transition IDs that match the named ports
+  (let* ((match-tids
+          (apply append
+            (map (lambda (name)
+                   (map car (mg-find-transitions-by-port mg name)))
+                 names)))
+         ;; Find the cycle numbers containing these transitions
+         (match-cycles
+          (filter (lambda (c) c)
+            (map (lambda (tid)
+                   (let loop ((groups schedule))
+                     (if (null? groups) #f
+                         (if (member tid (cdr (car groups)))
+                             (car (car groups))
+                             (loop (cdr groups))))))
+                 match-tids)))
+         (unique-cycles (unique-numbers match-cycles)))
+    (if (<= (length unique-cycles) 1)
+        schedule  ;; already in same cycle
+        ;; Merge all matching cycles into the earliest one
+        (let* ((target-cycle (apply min unique-cycles))
+               (merged-tids
+                (apply append
+                  (map (lambda (g)
+                         (if (member (car g) unique-cycles)
+                             (cdr g) '()))
+                       schedule)))
+               ;; Check combined delay
+               (total-delay
+                (apply + (map (lambda (tid) (mg-get-delay mg tid))
+                              merged-tids))))
+          (if (and target-clock (> total-delay target-clock))
+              (begin
+                (display (string-append
+                 "WARNING: schedule_together would exceed clock period ("
+                 (number->string total-delay) " > "
+                 (number->string target-clock) ")"))
+                (newline)
+                schedule)
+              ;; Rebuild schedule with merged group
+              (renumber-schedule
+               (sort-by-car
+                (cons (cons target-cycle merged-tids)
+                      (filter (lambda (g)
+                                (not (member (car g) unique-cycles)))
+                              schedule)))))))))
+
+(define (unique-numbers lst)
+  (let loop ((r lst) (acc '()))
+    (if (null? r) (reverse acc)
+        (if (member (car r) acc) (loop (cdr r) acc)
+            (loop (cdr r) (cons (car r) acc))))))
+
+;; Apply insert_skid: add an extra place with a token on a channel.
+(define (mg-apply-insert-skid mg channel-name)
+  (let ((matching (mg-find-transitions-by-port mg channel-name)))
+    (if (null? matching)
+        (begin (display (string-append "WARNING: insert_skid: no transition for "
+                                       channel-name)) (newline))
+        ;; Find the place after the first matching transition
+        (let* ((tid (car (car matching)))
+               (out-places (mg-post mg tid)))
+          (if (pair? out-places)
+              (let* ((p-orig (car out-places))
+                     (p-skid (mg-add-place! mg (mg-fresh-id "p_skid")))
+                     (t-skid (mg-add-transition! mg (mg-fresh-id "t_skid")
+                               (string-append "skid:" channel-name))))
+                ;; Insert: tid → p-skid → t-skid → p-orig (existing)
+                ;; Redirect the arc from tid to p-orig to go to p-skid
+                (mg-set-arcs! mg
+                  (map (lambda (a)
+                         (if (and (string=? (car a) tid)
+                                  (string=? (cdr a) p-orig))
+                             (cons tid p-skid)
+                             a))
+                       (mg-arcs mg)))
+                (mg-add-arc! mg p-skid t-skid)
+                (mg-add-arc! mg t-skid p-orig)
+                ;; Add a token to the skid place (the slack)
+                (mg-set-tokens! mg p-skid 1)
+                (mg-set-delay! mg t-skid 0)))))))
+
+;; Apply max_cycles: check that schedule doesn't exceed N cycles.
+(define (mg-apply-max-cycles schedule n)
+  (let ((actual (length schedule)))
+    (if (> actual n)
+        (begin
+          (display (string-append
+           "ERROR: schedule has " (number->string actual)
+           " cycles but pragma max_cycles(" (number->string n)
+           ") requires at most " (number->string n) "."))
+          (newline)
+          #f)
+        #t)))
+
+;; Apply serialize: add a dependency arc from t1 to t2.
+(define (mg-apply-serialize mg name1 name2)
+  (let ((t1s (mg-find-transitions-by-port mg name1))
+        (t2s (mg-find-transitions-by-port mg name2)))
+    (if (or (null? t1s) (null? t2s))
+        (begin (display (string-append "WARNING: serialize: can't find transitions for "
+                                       name1 " or " name2)) (newline))
+        (let* ((t1 (car (car t1s)))
+               (t2 (car (car t2s)))
+               ;; Add a place from t1 to t2 with 0 initial tokens
+               (p-dep (mg-add-place! mg (mg-fresh-id "p_dep"))))
+          (mg-add-arc! mg t1 p-dep)
+          (mg-add-arc! mg p-dep t2)
+          (mg-set-tokens! mg p-dep 0)))))
+
+;; Apply all pragmas to a schedule and marked graph.
+;; Returns the (possibly modified) schedule.
+(define (mg-apply-pragmas pragmas schedule mg target-clock)
+  (let loop ((ps pragmas) (sched schedule))
+    (if (null? ps) sched
+        (let* ((p (car ps))
+               (name (car p))
+               (args (cdr p))
+               (arg-vals (map pragma-arg-value args)))
+          (cond
+           ((string=? name "schedule_together")
+            (loop (cdr ps)
+                  (mg-apply-schedule-together sched mg arg-vals target-clock)))
+           ((string=? name "insert_skid")
+            (mg-apply-insert-skid mg (car arg-vals))
+            ;; Re-schedule after structural change
+            (loop (cdr ps)
+                  (if target-clock
+                      (mg-retime mg target-clock)
+                      (mg-schedule-asap mg))))
+           ((string=? name "max_cycles")
+            (mg-apply-max-cycles sched (car arg-vals))
+            (loop (cdr ps) sched))
+           ((string=? name "serialize")
+            (if (>= (length arg-vals) 2)
+                (begin
+                  (mg-apply-serialize mg (car arg-vals) (cadr arg-vals))
+                  ;; Re-schedule after structural change
+                  (loop (cdr ps)
+                        (if target-clock
+                            (mg-retime mg target-clock)
+                            (mg-schedule-asap mg))))
+                (loop (cdr ps) sched)))
+           (else
+            ;; Unknown pragma: skip
+            (loop (cdr ps) sched)))))))
+
+;; ===================================================================
+;; 13. Display
 ;; ===================================================================
 
 (define (mg-print mg)
