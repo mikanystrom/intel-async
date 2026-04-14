@@ -1,0 +1,55 @@
+(* fp_mul_pipeline.cast3 — 5-stage pipelined IEEE 754 FP multiplier *)
+(*
+ * STRAIGHT PIPELINING decomposition of the sequential fmul.
+ * Five stages (one fewer than fadd — no alignment step):
+ *
+ *   [Unpack] -> [Multiply] -> [Normalize] -> [Round] -> [Pack]
+ *
+ * The external interface matches the sequential FPMul:
+ *   ports -A, -B, -Mode, +Result, +Flags
+ *
+ * Special cases (NaN, Inf, zero, Inf*0) are detected in Stage 2
+ * (Multiply) and bypassed through Stages 3-4 via the is_special flag.
+ *)
+
+interface FPMulPipeline;
+  type T <: process (
+    port -A      : bits[32];
+    port -B      : bits[32];
+    port -Mode   : nat[0..3];
+    port +Result : bits[32];
+    port +Flags  : bits[4]
+  );
+end FPMulPipeline.
+
+module FPMulPipeline;
+  import FPPipelineTypes;
+  import FPMulUnpack;
+  import FPMulMultiply;
+  import FPMulNormalize;
+  import FPMulRound;
+  import FPMulPack;
+
+  reveal T = process
+    subcells {
+      (* Inter-stage data channels *)
+      var ch1 : channel(FPPipelineTypes.stage_data);
+      var ch2 : channel(FPPipelineTypes.stage_data);
+      var ch3 : channel(FPPipelineTypes.stage_data);
+      var ch4 : channel(FPPipelineTypes.stage_data);
+
+      (* Raw value channels for special-case bypass *)
+      var rawA : channel(bits[32]);
+      var rawB : channel(bits[32]);
+
+      (* Pipeline stages *)
+      var s1 : new FPMulUnpack.T(A, B, ch1, rawA, rawB);
+      var s2 : new FPMulMultiply.T(ch1, rawA, rawB, ch2);
+      var s3 : new FPMulNormalize.T(ch2, ch3);
+      var s4 : new FPMulRound.T(ch3, Mode, ch4);
+      var s5 : new FPMulPack.T(ch4, Result, Flags);
+    }
+  end;
+
+begin
+end FPMulPipeline.

@@ -1,0 +1,76 @@
+(* fp_mul_unpack.cast3 — fmul Stage 1: Unpack two IEEE 754 words *)
+(*
+ * Input:  packed fp_word for A and B
+ * Output: stage_data with unpacked sign, exponent, mantissa (implicit 1),
+ *         and special-case flags
+ *
+ * Same structure as fp_unpack.cast3 (fadd) — the unpacked pair format
+ * is shared between fadd and fmul pipelines.
+ *)
+
+interface FPMulUnpack;
+  import FPPipelineTypes;
+
+  type T <: process (
+    port -A    : bits[32];
+    port -B    : bits[32];
+    port +Out  : FPPipelineTypes.stage_data;
+    port +RawA : bits[32];
+    port +RawB : bits[32]
+  );
+end FPMulUnpack.
+
+module FPMulUnpack;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var a : bits[32];
+      var b : bits[32];
+      var out : FPPipelineTypes.stage_data;
+
+      var EXP_MAX : nat = 255;
+
+      *[ A?a; B?b;
+
+         var a_sign : bits[1] = a{31:31};
+         var a_exp  : nat     = a{30:23};
+         var a_mant : bits[26] = a{22:0};
+
+         #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
+         #[ a_exp = 0 -> a_exp := 1 ];
+
+         var b_sign : bits[1] = b{31:31};
+         var b_exp  : nat     = b{30:23};
+         var b_mant : bits[26] = b{22:0};
+
+         #[ b_exp # 0 -> b_mant := (1 << 23) | b_mant ];
+         #[ b_exp = 0 -> b_exp := 1 ];
+
+         var a_is_nan  : bits[1] = (a{30:23} = EXP_MAX) & (a{22:0} # 0) ? 1 : 0;
+         var a_is_inf  : bits[1] = (a{30:23} = EXP_MAX) & (a{22:0} = 0) ? 1 : 0;
+         var a_is_zero : bits[1] = (a{30:0} = 0) ? 1 : 0;
+         var b_is_nan  : bits[1] = (b{30:23} = EXP_MAX) & (b{22:0} # 0) ? 1 : 0;
+         var b_is_inf  : bits[1] = (b{30:23} = EXP_MAX) & (b{22:0} = 0) ? 1 : 0;
+         var b_is_zero : bits[1] = (b{30:0} = 0) ? 1 : 0;
+
+         out := (a_sign << 90)
+              | (a_exp << 81)
+              | (a_mant << 56)
+              | (b_sign << 55)
+              | (b_exp << 46)
+              | (b_mant << 21)
+              | (a_is_nan << 20)
+              | (a_is_inf << 19)
+              | (a_is_zero << 18)
+              | (b_is_nan << 17)
+              | (b_is_inf << 16)
+              | (b_is_zero << 15);
+
+         Out!out, RawA!a, RawB!b
+       ]
+    }
+  end;
+
+begin
+end FPMulUnpack.

@@ -1,0 +1,73 @@
+(* fp_mul_normalize.cast3 — fmul Stage 3: Normalize product *)
+(*
+ * Input:  stage_data (result form from multiply stage)
+ * Output: stage_data (normalized mantissa at bit 23)
+ *
+ * After the multiply stage, r_mant has 26 bits with the product's
+ * MSB at bit 25 (if product >= 2) or bit 24 (if product < 2).
+ * The multiply stage already adjusted the exponent for the >= 2 case.
+ *
+ * This stage normalizes r_mant so the implicit 1 is at bit 23:
+ *   bit 25 set: shift right 2, adjust exponent (+2 already done by mul, undo 1)
+ *   bit 24 set: shift right 1
+ *   bit 23 set: already normalized
+ *   otherwise:  zero result
+ *
+ * Simplified version: product of normals always has bit 24 or 25 set,
+ * so we just handle bit 24 carry (shift right 1, exp + 1).
+ *)
+
+interface FPMulNormalize;
+  import FPPipelineTypes;
+
+  type T <: process (
+    port -In  : FPPipelineTypes.stage_data;
+    port +Out : FPPipelineTypes.stage_data
+  );
+end FPMulNormalize.
+
+module FPMulNormalize;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var inp : FPPipelineTypes.stage_data;
+      var out : FPPipelineTypes.stage_data;
+
+      *[ In?inp;
+
+         var is_special     : bits[1]  = inp{127:127};
+         var special_result : bits[32] = inp{126:95};
+         var special_flags  : bits[4]  = inp{94:91};
+
+         var r_sign : bits[1]  = inp{90:90};
+         var r_exp  : nat      = inp{89:81};
+         var r_mant : bits[26] = inp{80:55};
+         var flags  : bits[4]  = inp{54:51};
+
+         #[ is_special = 0 ->
+             [ r_mant = 0 ->
+                 r_exp := 0
+             : r_mant{24:24} = 1 ->
+                 (* Carry: shift right 1, increment exponent *)
+                 r_mant := r_mant >> 1;
+                 r_exp := r_exp + 1
+             : else -> skip
+             ]
+         ];
+
+         out := (is_special << 127)
+              | (special_result << 95)
+              | (special_flags << 91)
+              | (r_sign << 90)
+              | (r_exp << 81)
+              | (r_mant << 55)
+              | (flags << 51);
+
+         Out!out
+       ]
+    }
+  end;
+
+begin
+end FPMulNormalize.

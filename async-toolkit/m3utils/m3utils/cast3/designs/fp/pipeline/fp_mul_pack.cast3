@@ -1,0 +1,73 @@
+(* fp_mul_pack.cast3 — fmul Stage 5: Pack result into IEEE 754 word *)
+(*
+ * Input:  stage_data (rounded result from Stage 4)
+ * Output: packed fp_word (32-bit) + exception flags (4-bit)
+ *
+ * Same logic as fp_pack.cast3 (fadd) — the result-form layout and
+ * packing algorithm are identical.  Reuses the same bit positions:
+ *   [127]      is_special
+ *   [126:95]   special_result
+ *   [94:91]    special_flags
+ *   [90]       r_sign
+ *   [89:81]    r_exp
+ *   [80:55]    r_mant (26 bits)
+ *   [54:51]    flags
+ *)
+
+interface FPMulPack;
+  import FPPipelineTypes;
+
+  type T <: process (
+    port -In     : FPPipelineTypes.stage_data;
+    port +Result : bits[32];
+    port +Flags  : bits[4]
+  );
+end FPMulPack.
+
+module FPMulPack;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var inp    : FPPipelineTypes.stage_data;
+      var result : bits[32];
+      var flags  : bits[4];
+
+      var EXP_MAX : nat = 255;
+
+      *[ In?inp;
+
+         var is_special     : bits[1]  = inp{127:127};
+         var special_result : bits[32] = inp{126:95};
+         var special_flags  : bits[4]  = inp{94:91};
+
+         [ is_special = 1 ->
+             result := special_result;
+             flags  := special_flags
+         : else ->
+             var r_sign : bits[1]  = inp{90:90};
+             var r_exp  : nat      = inp{89:81};
+             var r_mant : bits[26] = inp{80:55};
+             flags := inp{54:51};
+
+             [ r_exp >= EXP_MAX ->
+                 result := (r_sign << 31) | (EXP_MAX << 23);
+                 flags := flags | 4 | 1
+             : r_exp = 0 & r_mant # 0 ->
+                 result := (r_sign << 31) | (r_mant & 16_7FFFFF);
+                 flags := flags | 2
+             : else ->
+                 result := (r_sign << 31)
+                         | ((r_exp & 16_FF) << 23)
+                         | (r_mant & 16_7FFFFF)
+             ]
+         ];
+
+         Result!result;
+         Flags!flags
+       ]
+    }
+  end;
+
+begin
+end FPMulPack.

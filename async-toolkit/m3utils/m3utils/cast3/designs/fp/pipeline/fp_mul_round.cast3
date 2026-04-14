@@ -1,0 +1,36 @@
+(* fp_mul_round.cast3 — fmul Stage 4: Round (pass-through, simplified) *)
+(*
+ * Input:  stage_data (normalized result from Stage 3)
+ * Output: stage_data (unchanged — simplified RTZ-only pipeline)
+ *
+ * In the full version, this stage would extract guard/round/sticky
+ * bits and apply the IEEE 754 rounding mode.  The simplified pipeline
+ * truncates (RTZ), so this is a pass-through.
+ *)
+
+interface FPMulRound;
+  import FPPipelineTypes;
+
+  type T <: process (
+    port -In   : FPPipelineTypes.stage_data;
+    port -Mode : nat[0..3];
+    port +Out  : FPPipelineTypes.stage_data
+  );
+end FPMulRound.
+
+module FPMulRound;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var inp  : FPPipelineTypes.stage_data;
+      var mode : nat[0..3];
+
+      *[ In?inp; Mode?mode;
+         Out!inp
+       ]
+    }
+  end;
+
+begin
+end FPMulRound.
