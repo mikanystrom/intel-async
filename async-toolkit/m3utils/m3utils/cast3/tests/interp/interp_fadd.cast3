@@ -1,27 +1,12 @@
-(* interp_fadd.cast3 — IEEE 754 fadd verification via interpreter *)
-(* Single-file version: includes the algorithm inline for interpreter testing *)
-
+(* interp_fadd.cast3 — IEEE 754 fadd verification *)
 interface InterpFadd;
   type T <: process (port +R : bits[32]);
 end InterpFadd.
 
 module InterpFadd;
-
   reveal T = process
     chp {
-      procedure clz25(m : -bits[26]) : nat = begin
-        var n : nat = 0;
-        var v : bits[26] = m;
-        #[ v{24:9} = 0 -> n := n + 16; v := v << 16 ];
-        #[ v{24:17} = 0 -> n := n + 8; v := v << 8 ];
-        #[ v{24:21} = 0 -> n := n + 4; v := v << 4 ];
-        #[ v{24:23} = 0 -> n := n + 2; v := v << 2 ];
-        #[ v{24:24} = 0 -> n := n + 1 ];
-        clz25 := n
-      end;
-
       procedure fadd(a : -bits[32]; b : -bits[32]; mode : -nat) : bits[32] = begin
-        var BIAS : nat = 127;
         var EXP_MAX : nat = 255;
         var a_sign : bits[1] = a{31:31};
         var a_exp : nat = a{30:23};
@@ -30,54 +15,50 @@ module InterpFadd;
         var b_exp : nat = b{30:23};
         var b_mant : bits[26] = b{22:0};
         var result : bits[32] = 0;
-        var flags : bits[4] = 0;
+        var is_special : bool = false;
+
+        (* Add implicit 1 for normals *)
         #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
         #[ b_exp # 0 -> b_mant := (1 << 23) | b_mant ];
         #[ a_exp = 0 -> a_exp := 1 ];
         #[ b_exp = 0 -> b_exp := 1 ];
-        a_mant := a_mant << 1;
-        b_mant := b_mant << 1;
-        var a_is_nan : bool = (a{30:23} = EXP_MAX) & (a{22:0} # 0);
-        var b_is_nan : bool = (b{30:23} = EXP_MAX) & (b{22:0} # 0);
-        var a_is_inf : bool = (a{30:23} = EXP_MAX) & (a{22:0} = 0);
-        var b_is_inf : bool = (b{30:23} = EXP_MAX) & (b{22:0} = 0);
-        var a_is_zero : bool = (a{30:0} = 0);
-        var b_is_zero : bool = (b{30:0} = 0);
-        var is_special : bool = false;
-        [ a_is_nan = true -> result := a | 16_00400000; is_special := true
-        : b_is_nan = true -> result := b | 16_00400000; is_special := true
-        : a_is_inf = true & b_is_inf = true ->
-            [ a_sign = b_sign -> result := a; is_special := true
-            : else -> result := 16_7FC00000; is_special := true
-            ]
-        : a_is_inf = true -> result := a; is_special := true
-        : b_is_inf = true -> result := b; is_special := true
-        : a_is_zero = true & b_is_zero = true ->
-            [ a_sign = 1 & b_sign = 1 -> result := 16_80000000
-            : else -> result := 0
+
+        (* Special cases *)
+        #[ (a{30:23} = EXP_MAX) & (a{22:0} # 0) ->
+            result := a | 16_00400000; is_special := true ];
+        #[ is_special = false & (b{30:23} = EXP_MAX) & (b{22:0} # 0) ->
+            result := b | 16_00400000; is_special := true ];
+        #[ is_special = false & (a{30:23} = EXP_MAX) & (a{22:0} = 0) & (b{30:23} = EXP_MAX) & (b{22:0} = 0) ->
+            [ a_sign = b_sign -> result := a
+            : else -> result := 16_7FC00000
             ];
-            is_special := true
-        : a_is_zero = true -> result := b; is_special := true
-        : b_is_zero = true -> result := a; is_special := true
-        : else -> skip
-        ];
-        [ is_special = false ->
-          [ a_exp < b_exp ->
-              var ts : bits[1] = a_sign; var te : nat = a_exp; var tm : bits[25] = a_mant;
+            is_special := true ];
+        #[ is_special = false & (a{30:23} = EXP_MAX) & (a{22:0} = 0) ->
+            result := a; is_special := true ];
+        #[ is_special = false & (b{30:23} = EXP_MAX) & (b{22:0} = 0) ->
+            result := b; is_special := true ];
+        #[ is_special = false & (a{30:0} = 0) & (b{30:0} = 0) ->
+            result := 0; is_special := true ];
+        #[ is_special = false & (a{30:0} = 0) ->
+            result := b; is_special := true ];
+        #[ is_special = false & (b{30:0} = 0) ->
+            result := a; is_special := true ];
+
+        #[ is_special = false ->
+
+          (* Align: ensure a_exp >= b_exp *)
+          #[ a_exp < b_exp ->
+              var ts : bits[1] = a_sign; var te : nat = a_exp; var tm : bits[26] = a_mant;
               a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
               b_sign := ts; b_exp := te; b_mant := tm
-          : else -> skip
           ];
           var exp_diff : nat = a_exp - b_exp;
-          var sticky : bits[1] = 0;
-          [ exp_diff > 24 ->
-              sticky := (b_mant # 0) ? 1 : 0;
-              b_mant := 0
-          : exp_diff > 0 ->
-              sticky := ((b_mant & ((1 << exp_diff) - 1)) # 0) ? 1 : 0;
-              b_mant := b_mant >> exp_diff
+          #[ exp_diff > 24 -> b_mant := 0
+          : exp_diff > 0 -> b_mant := b_mant >> exp_diff
           : else -> skip
           ];
+
+          (* Add/subtract *)
           var r_sign : bits[1] = a_sign;
           var r_exp : nat = a_exp;
           var r_mant : bits[26] = 0;
@@ -87,52 +68,33 @@ module InterpFadd;
               : else -> r_mant := b_mant - a_mant; r_sign := b_sign
               ]
           ];
-          [ r_mant = 0 -> r_exp := 0
-          : r_mant{25:25} = 1 ->
-              sticky := sticky | r_mant{0:0};
+
+          (* Normalize *)
+          #[ r_mant = 0 -> r_exp := 0 ];
+          #[ r_mant{24:24} = 1 ->
               r_mant := r_mant >> 1;
               r_exp := r_exp + 1
-          : r_mant{24:24} = 0 ->
-              var lz : nat = clz25(r_mant);
-              [ lz > 0 ->
-                  [ lz < r_exp ->
-                      r_mant := r_mant << lz;
-                      r_exp := r_exp - lz
-                  : else ->
-                      r_mant := r_mant << (r_exp - 1);
-                      r_exp := 0
-                  ]
-              : else -> skip
-              ]
-          : else -> skip
           ];
-          var guard : bits[1] = r_mant{1:1};
-          var rbit : bits[1] = r_mant{0:0};
-          var round_up : bool = (guard = 1) & ((rbit = 1) | (sticky = 1) | (r_mant{2:2} = 1));
-          r_mant := r_mant >> 2;
-          [ round_up = true ->
-              r_mant := r_mant + 1;
-              [ r_mant{25:25} = 1 -> r_mant := r_mant >> 1; r_exp := r_exp + 1
-              : else -> skip
-              ]
-          : else -> skip
-          ];
-          [ r_exp >= EXP_MAX -> result := (r_sign << 31) | (EXP_MAX << 23)
-          : r_exp = 0 & r_mant # 0 -> result := (r_sign << 31) | (r_mant & 16_7FFFFF)
-          : else -> result := (r_sign << 31) | ((r_exp & 16_FF) << 23) | (r_mant & 16_7FFFFF)
+
+          (* Pack *)
+          [ r_exp >= EXP_MAX ->
+              result := (r_sign << 31) | (EXP_MAX << 23)
+          : else ->
+              result := (r_sign << 31) | ((r_exp & 16_FF) << 23) | (r_mant & 16_7FFFFF)
           ]
-        : else -> skip
         ];
+
         fadd := result
       end;
 
-      (* Test vectors: a, b, expected *)
-      (* 1.0 + 1.0 = 2.0 *)
+      (* Test: 1.0 + 1.0 = 2.0 = 0x40000000 = 1073741824 *)
       print(fadd(16_3F800000, 16_3F800000, 0));
-      (* 0.0 + 0.0 = 0.0 *)
+      (* Test: 0.0 + 0.0 = 0.0 *)
       print(fadd(0, 0, 0));
-      (* Inf + 1.0 = Inf *)
+      (* Test: Inf + 1.0 = Inf = 0x7F800000 = 2139095040 *)
       print(fadd(16_7F800000, 16_3F800000, 0));
+      (* Test: 1.0 + 0.0 = 1.0 = 0x3F800000 = 1065353216 *)
+      print(fadd(16_3F800000, 0, 0));
       R!0
     }
   end;

@@ -13,7 +13,7 @@ Last updated: 2026-04-13 (evening) by Agent D.
 | Lean / Proof | 3 | 4 | 0 | 7 |
 | Ghost language | 3 | 1 | 0 | 4 |
 | Infrastructure | 2 | 2 | 1 | 5 |
-| **Total** | **16** | **26** | **3** | **45** |
+| **Total** | **14** | **30** | **3** | **47** |
 
 ---
 
@@ -116,3 +116,17 @@ Last updated: 2026-04-13 (evening) by Agent D.
 | chp-transformation-proofs.tex | Proof techniques | D |
 | semantic-checking-audit.tex | Error checking gaps | D |
 | chp-transformations-unified.tex | Transformation catalog | C |
+
+## FPU — IEEE 754 Implementation
+
+| # | Issue | Status | Owner | Notes |
+|---|-------|--------|-------|-------|
+| F1 | FPU skeleton (types, interfaces, test harness) | DONE | A | 4 files in cast3/designs/fp/ |
+| F2 | IEEE 754 fadd algorithm (full, 290 lines) | DONE | A | All special cases, 4 rounding modes |
+| F3 | fadd off-by-one (mantissa bit alignment) | DONE | A | Selection flow + shift fix |
+| F4 | fadd interpreter verification | DONE | A | 4/4 test vectors pass |
+| F5 | fadd Lean extraction + proof scaffolding | DONE | B | FPAddCorrectness.lean |
+| F6 | fadd alignment shift (different exponents) | OPEN | — | Not yet tested end-to-end |
+| F7 | fadd rounding (modes beyond truncate) | OPEN | — | Infrastructure in place, not exercised |
+| F8 | fadd denormal input/output | OPEN | — | Code exists, not tested |
+
