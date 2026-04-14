@@ -84,66 +84,9 @@ interface MipsTypes;
   (* Exception handler address *)
   const EXC_VECTOR = 16_80000080;
 
-  (* ================================================================ *)
-  (* Major opcode fields (instr{31:26})                                *)
-  (* ================================================================ *)
-  const OP_SPECIAL = 16_00;
-  const OP_REGIMM  = 16_01;
-  const OP_J       = 16_02;
-  const OP_JAL     = 16_03;
-  const OP_BEQ     = 16_04;
-  const OP_BNE     = 16_05;
-  const OP_BLEZ    = 16_06;
-  const OP_BGTZ    = 16_07;
-  const OP_ADDI    = 16_08;
-  const OP_ADDIU   = 16_09;
-  const OP_SLTI    = 16_0A;
-  const OP_SLTIU   = 16_0B;
-  const OP_ANDI    = 16_0C;
-  const OP_ORI     = 16_0D;
-  const OP_XORI    = 16_0E;
-  const OP_LUI     = 16_0F;
-  const OP_COP0    = 16_10;
-  const OP_LB      = 16_20;
-  const OP_LH      = 16_21;
-  const OP_LW      = 16_23;
-  const OP_LBU     = 16_24;
-  const OP_LHU     = 16_25;
-  const OP_SB      = 16_28;
-  const OP_SH      = 16_29;
-  const OP_SW      = 16_2B;
-
-  (* ================================================================ *)
-  (* SPECIAL function codes (instr{5:0} when opcode = 0)               *)
-  (* ================================================================ *)
-  const FN_SLL     = 16_00;
-  const FN_SRL     = 16_02;
-  const FN_SRA     = 16_03;
-  const FN_SLLV    = 16_04;
-  const FN_SRLV    = 16_06;
-  const FN_SRAV    = 16_07;
-  const FN_JR      = 16_08;
-  const FN_JALR    = 16_09;
-  const FN_SYSCALL = 16_0C;
-  const FN_BREAK   = 16_0D;
-  const FN_MFHI    = 16_10;
-  const FN_MTHI    = 16_11;
-  const FN_MFLO    = 16_12;
-  const FN_MTLO    = 16_13;
-  const FN_MULT    = 16_18;
-  const FN_MULTU   = 16_19;
-  const FN_DIV     = 16_1A;
-  const FN_DIVU    = 16_1B;
-  const FN_ADD     = 16_20;
-  const FN_ADDU    = 16_21;
-  const FN_SUB     = 16_22;
-  const FN_SUBU    = 16_23;
-  const FN_AND     = 16_24;
-  const FN_OR      = 16_25;
-  const FN_XOR     = 16_26;
-  const FN_NOR     = 16_27;
-  const FN_SLT     = 16_2A;
-  const FN_SLTU    = 16_2B;
+  (* Opcode and function code values come from the represents declarations
+   * above.  Use the enum names directly: SPECIAL, ADDI, FN_ADD, etc.
+   * No const OP_* or const FN_* needed. *)
 
   (* REGIMM rt-field codes *)
   const RT_BLTZ    = 0;

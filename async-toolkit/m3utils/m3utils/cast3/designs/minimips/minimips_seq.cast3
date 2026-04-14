@@ -139,14 +139,14 @@ module MipsSeq;
                            result : +-word; dest : +-regidx;
                            reg_write : +-bits[1]; exc_code : +-exccode) : nat = begin
         exc_code := 0;
-        [ op = OP_ADDI  -> [ add_overflows(rs_val, simm) = true -> reg_write := 0; exc_code := EXC_OVF [] else -> result := (rs_val + simm) & MASK32; dest := rt; reg_write := 1 ]
-        [] op = OP_ADDIU -> result := (rs_val + simm) & MASK32; dest := rt; reg_write := 1
-        [] op = OP_SLTI  -> result := signed_lt(rs_val, simm); dest := rt; reg_write := 1
-        [] op = OP_SLTIU -> [ rs_val < simm -> result := 1 [] else -> result := 0 ]; dest := rt; reg_write := 1
-        [] op = OP_ANDI  -> result := rs_val & raw_imm16; dest := rt; reg_write := 1
-        [] op = OP_ORI   -> result := rs_val | raw_imm16; dest := rt; reg_write := 1
-        [] op = OP_XORI  -> result := rs_val ^ raw_imm16; dest := rt; reg_write := 1
-        [] op = OP_LUI   -> result := (raw_imm16 << 16) & MASK32; dest := rt; reg_write := 1
+        [ op = ADDI  -> [ add_overflows(rs_val, simm) = true -> reg_write := 0; exc_code := EXC_OVF [] else -> result := (rs_val + simm) & MASK32; dest := rt; reg_write := 1 ]
+        [] op = ADDIU -> result := (rs_val + simm) & MASK32; dest := rt; reg_write := 1
+        [] op = SLTI  -> result := signed_lt(rs_val, simm); dest := rt; reg_write := 1
+        [] op = SLTIU -> [ rs_val < simm -> result := 1 [] else -> result := 0 ]; dest := rt; reg_write := 1
+        [] op = ANDI  -> result := rs_val & raw_imm16; dest := rt; reg_write := 1
+        [] op = ORI   -> result := rs_val | raw_imm16; dest := rt; reg_write := 1
+        [] op = XORI  -> result := rs_val ^ raw_imm16; dest := rt; reg_write := 1
+        [] op = LUI   -> result := (raw_imm16 << 16) & MASK32; dest := rt; reg_write := 1
         [] else -> reg_write := 0; exc_code := EXC_RI ];
         exec_itype := 0
       end;
@@ -158,18 +158,18 @@ module MipsSeq;
                             exc_code : +-exccode) : nat = begin
         var boff : word; boff := pc + 4 + (simm << 2);
         exc_code := 0; taken_v := 0; reg_write := 0;
-        [ op = OP_REGIMM ->
+        [ op = REGIMM ->
           [ rt = RT_BLTZ    -> #[ rs_val >= SIGN32 -> taken_v := 1; target_v := boff ]
           [] rt = RT_BGEZ    -> #[ rs_val < SIGN32  -> taken_v := 1; target_v := boff ]
           [] rt = RT_BLTZAL  -> result := pc + 8; dest := 31; reg_write := 1; #[ rs_val >= SIGN32 -> taken_v := 1; target_v := boff ]
           [] rt = RT_BGEZAL  -> result := pc + 8; dest := 31; reg_write := 1; #[ rs_val < SIGN32  -> taken_v := 1; target_v := boff ]
           [] else -> exc_code := EXC_RI ]
-        [] op = OP_J    -> taken_v := 1; target_v := ((pc + 4) & PC_REGION) | (jtarg << 2)
-        [] op = OP_JAL  -> result := pc + 8; dest := 31; reg_write := 1; taken_v := 1; target_v := ((pc + 4) & PC_REGION) | (jtarg << 2)
-        [] op = OP_BEQ  -> #[ rs_val = rt_val  -> taken_v := 1; target_v := boff ]
-        [] op = OP_BNE  -> #[ rs_val # rt_val  -> taken_v := 1; target_v := boff ]
-        [] op = OP_BLEZ -> #[ rs_val = 0 | rs_val >= SIGN32 -> taken_v := 1; target_v := boff ]
-        [] op = OP_BGTZ -> #[ rs_val # 0 & rs_val < SIGN32  -> taken_v := 1; target_v := boff ]
+        [] op = J    -> taken_v := 1; target_v := ((pc + 4) & PC_REGION) | (jtarg << 2)
+        [] op = JAL  -> result := pc + 8; dest := 31; reg_write := 1; taken_v := 1; target_v := ((pc + 4) & PC_REGION) | (jtarg << 2)
+        [] op = BEQ  -> #[ rs_val = rt_val  -> taken_v := 1; target_v := boff ]
+        [] op = BNE  -> #[ rs_val # rt_val  -> taken_v := 1; target_v := boff ]
+        [] op = BLEZ -> #[ rs_val = 0 | rs_val >= SIGN32 -> taken_v := 1; target_v := boff ]
+        [] op = BGTZ -> #[ rs_val # 0 & rs_val < SIGN32  -> taken_v := 1; target_v := boff ]
         [] else -> exc_code := EXC_RI ];
         exec_branch := 0
       end;
@@ -180,14 +180,14 @@ module MipsSeq;
                                exc_code : +-exccode) : nat = begin
         addr := (rs_val + simm) & MASK32;
         exc_code := 0; memop_v := MEM_NONE; reg_write := 0;
-        [ op = OP_LB  -> memop_v := MEM_LB;  dest := rt; reg_write := 1
-        [] op = OP_LBU -> memop_v := MEM_LBU; dest := rt; reg_write := 1
-        [] op = OP_LH  -> [ addr & 1 # 0 -> exc_code := EXC_ADEL [] else -> memop_v := MEM_LH;  dest := rt; reg_write := 1 ]
-        [] op = OP_LHU -> [ addr & 1 # 0 -> exc_code := EXC_ADEL [] else -> memop_v := MEM_LHU; dest := rt; reg_write := 1 ]
-        [] op = OP_LW  -> [ addr & 3 # 0 -> exc_code := EXC_ADEL [] else -> memop_v := MEM_LW;  dest := rt; reg_write := 1 ]
-        [] op = OP_SB  -> memop_v := MEM_SB
-        [] op = OP_SH  -> [ addr & 1 # 0 -> exc_code := EXC_ADES [] else -> memop_v := MEM_SH ]
-        [] op = OP_SW  -> [ addr & 3 # 0 -> exc_code := EXC_ADES [] else -> memop_v := MEM_SW ]
+        [ op = LB  -> memop_v := MEM_LB;  dest := rt; reg_write := 1
+        [] op = LBU -> memop_v := MEM_LBU; dest := rt; reg_write := 1
+        [] op = LH  -> [ addr & 1 # 0 -> exc_code := EXC_ADEL [] else -> memop_v := MEM_LH;  dest := rt; reg_write := 1 ]
+        [] op = LHU -> [ addr & 1 # 0 -> exc_code := EXC_ADEL [] else -> memop_v := MEM_LHU; dest := rt; reg_write := 1 ]
+        [] op = LW  -> [ addr & 3 # 0 -> exc_code := EXC_ADEL [] else -> memop_v := MEM_LW;  dest := rt; reg_write := 1 ]
+        [] op = SB  -> memop_v := MEM_SB
+        [] op = SH  -> [ addr & 1 # 0 -> exc_code := EXC_ADES [] else -> memop_v := MEM_SH ]
+        [] op = SW  -> [ addr & 3 # 0 -> exc_code := EXC_ADES [] else -> memop_v := MEM_SW ]
         [] else -> exc_code := EXC_RI ];
         exec_loadstore := 0
       end;
@@ -233,26 +233,26 @@ module MipsSeq;
         instr_decode(instr, op, rs, rt, rd, sa, fn, jtarg, raw_imm16, simm);
 
         (* No default assignments — each branch sets its own outputs *)
-        [ op = OP_SPECIAL ->
+        [ op = SPECIAL ->
           memop_v := MEM_NONE;
           exec_rtype(fn, reg[rs], reg[rt], rd, sa, pc, hi, lo,
                      result, dest, reg_write, taken_v, target_v,
                      hi_new, lo_new, hilo_wr, exc_code)
-        : op >= OP_ADDI & op <= OP_LUI ->
+        : op >= ADDI & op <= LUI ->
           taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0;
           exec_itype(op, reg[rs], simm, raw_imm16, rt,
                      result, dest, reg_write, exc_code)
-        : op >= OP_REGIMM & op <= OP_BGTZ ->
+        : op >= REGIMM & op <= BGTZ ->
           memop_v := MEM_NONE; hilo_wr := 0;
           exec_branch(op, reg[rs], reg[rt], rt, pc, simm, jtarg,
                       result, dest, reg_write, taken_v, target_v, exc_code)
-        : op = OP_COP0 ->
+        : op = COP0 ->
           taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0; exc_code := 0;
           [ rs = COP0_MFC0 -> result := cp0[rd]; dest := rt; reg_write := 1
           : rs = COP0_MTC0 -> reg_write := 0; cp0[rd] := reg[rt]
           : fn = COP0_RFE -> reg_write := 0; cp0[CP0_STATUS] := (cp0[CP0_STATUS] & 16_FFFFFFC0) | ((cp0[CP0_STATUS] >> 2) & 16_0F)
           : else -> reg_write := 0; exc_code := EXC_RI ]
-        : op >= OP_LB & op <= OP_SW ->
+        : op >= LB & op <= SW ->
           taken_v := 0; hilo_wr := 0;
           exec_loadstore(op, reg[rs], simm, rt, addr, memop_v, dest, reg_write, exc_code)
         : else ->

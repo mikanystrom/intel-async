@@ -3054,7 +3054,26 @@
                      "Semantic error: identifier '" (cadr item)
                      "' already declared in interface '" name "'.")))
                 (env-bind! intf-env (cadr item) resolved)
-                (set! bindings (cons (cons (cadr item) resolved) bindings))))
+                (set! bindings (cons (cons (cadr item) resolved) bindings))
+                ;; If this is a represents-type, register enum values as constants
+                (let ((ty (caddr item)))
+                  (if (and (pair? ty) (eq? (car ty) 'represents-type))
+                      (let ((encodings (cddr ty)))
+                        (for-each
+                         (lambda (enc)
+                           (if (and (pair? enc) (eq? (car enc) 'encoding-explicit))
+                               (for-each
+                                (lambda (pair)
+                                  (if (pair? pair)
+                                      (let ((ename (car pair))
+                                            (eval  (cadr pair)))
+                                        (env-bind! intf-env ename
+                                                   `(const-def ,ename ,eval))
+                                        (set! bindings
+                                              (cons (cons ename `(const-def ,ename ,eval))
+                                                    bindings)))))
+                                (cdr enc))))
+                         encodings))))))
              ((type-opaque)
               (let ((resolved `(type-opaque ,(cadr item)
                                            ,(resolve-type (caddr item) intf-env))))
