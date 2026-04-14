@@ -171,6 +171,15 @@ interface MipsTypes;
   const MASK32 = 16_FFFFFFFF;
   const SIGN32 = 16_80000000;
 
+  (* Instruction field extraction masks *)
+  const OP_MASK    = 16_3F;       (* 6-bit opcode: instr{31:26} *)
+  const REG_MASK   = 16_1F;       (* 5-bit register: various fields *)
+  const IMM_MASK   = 16_FFFF;     (* 16-bit immediate: instr{15:0} *)
+  const JTARG_MASK = 16_3FFFFFF;  (* 26-bit jump target: instr{25:0} *)
+  const FUNCT_MASK = 16_3F;       (* 6-bit function code: instr{5:0} *)
+  const ADDR_MASK  = 16_FFFF;     (* 16-bit data memory address mask *)
+  const PC_REGION  = 16_F0000000; (* upper 4 bits of PC for J/JAL *)
+
   (* Generic sign extension *)
   procedure sign_ext16(x : -word) : word
     = begin
