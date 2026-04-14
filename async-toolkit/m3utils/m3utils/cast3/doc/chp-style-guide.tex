@@ -1,0 +1,387 @@
+% chp-style-guide.tex — CHP-3 Coding Style Guide
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    commentstyle=\itshape\color{gray},
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CHP-3 Style Guide}
+\fancyhead[R]{\small\thepage}
+
+\title{CHP-3 Coding Style Guide\\[6pt]
+       \large CAST-3 Project Convention}
+\author{}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+This document defines the coding conventions for CHP-3 source files
+in the CAST-3 project.  All agents must follow these rules.  The
+goal: CHP that reads like a specification, not a program.
+
+
+%======================================================================
+\section{Rule 1: No Magic Numbers}
+%======================================================================
+
+Every numeric constant belongs in the types interface.  Design files
+reference them by name.
+
+\subsection{Bad}
+
+\begin{lstlisting}
+result := (reg[rs] + reg[rt]) & 16_FFFFFFFF;
+pc := pc + 4;
+[ a_exp = 255 -> ... ]    (* what is 255? *)
+\end{lstlisting}
+
+\subsection{Good}
+
+\begin{lstlisting}
+(* In the types interface: *)
+const WORD_MASK = 16_FFFFFFFF;
+const INSTR_BYTES = 4;
+const EXP_MAX = 255;   (* 2**E - 1 *)
+
+(* In the design: *)
+result := (reg[rs] + reg[rt]) & WORD_MASK;
+pc := pc + INSTR_BYTES;
+[ a_exp = EXP_MAX -> ... ]
+\end{lstlisting}
+
+\textbf{Exception}: 0 and 1 need not be named.  Shift amounts that
+derive from constants (\texttt{a >> 23} where 23 = M) should use
+the named constant: \texttt{a >> M}.
+
+
+%======================================================================
+\section{Rule 2: Use Named Types Everywhere}
+%======================================================================
+
+If a type alias exists, never write the underlying representation.
+
+\subsection{Bad}
+
+\begin{lstlisting}
+var pc  : bits[32];
+var reg : array [0..31] of bits[32];
+var op  : bits[6];
+\end{lstlisting}
+
+\subsection{Good}
+
+\begin{lstlisting}
+(* In the types interface: *)
+type word    = bits[32];
+type regidx  = bits[5];
+type opfield = bits[6];
+
+(* In the design: *)
+var pc  : word;
+var reg : array [0..31] of word;
+var op  : opfield;
+\end{lstlisting}
+
+\textbf{Rule}: if you defined \texttt{word = bits[32]}, never write
+\texttt{bits[32]} again outside the definition.
+
+
+%======================================================================
+\section{Rule 3: Factor into Procedures}
+%======================================================================
+
+A process body should fit on half a page ($\sim$20~lines).  If longer,
+factor sub-computations into procedures.
+
+\subsection{Bad: monolithic main loop}
+
+\begin{lstlisting}
+*[ LoadAddr!pc; LoadData?instr;
+   op := (instr >> 26) & 16_3F;
+   rs := (instr >> 21) & 16_1F;
+   rt := (instr >> 16) & 16_1F;
+   (* ... 400 more lines of decode + execute ... *)
+]
+\end{lstlisting}
+
+\subsection{Good: factored main loop}
+
+\begin{lstlisting}
+procedure unpack_fields(instr : -word;
+    op : +opfield; rs, rt, rd : +regidx) = begin
+  op := (instr >> 26) & OP_MASK;
+  rs := (instr >> 21) & REG_MASK;
+  rt := (instr >> 16) & REG_MASK;
+  rd := (instr >> 11) & REG_MASK;
+end;
+
+*[ fetch(pc, instr);
+   unpack_fields(instr, op, rs, rt, rd);
+   execute(op, rs, rt, rd, result);
+   writeback(result, reg)
+]
+\end{lstlisting}
+
+Each procedure does ONE thing.  The main loop reads like a pipeline
+specification.
+
+
+%======================================================================
+\section{Rule 4: Parameterize, Don't Specialize}
+%======================================================================
+
+Write generic interfaces with elaboration-time parameters.
+
+\subsection{Bad}
+
+\begin{lstlisting}
+interface FPAdd32;
+  const BIAS = 127;         (* hardcoded for SP *)
+  const MANT_BITS = 23;     (* hardcoded *)
+  type T <: process (port -A : bits[32]; ...);
+end FPAdd32.
+\end{lstlisting}
+
+\subsection{Good}
+
+\begin{lstlisting}
+interface FPAdd(E : nat; M : nat);
+  const BIAS = 2**(E - 1) - 1;
+  const EXP_MAX = 2**E - 1;
+  type fp_word = bits[1 + E + M];
+  type T <: process (port -A : fp_word; ...);
+end FPAdd.
+
+(* Instantiate: *)
+interface FPAdd32 = FPAdd(8, 23) end FPAdd32.
+interface FPAdd16 = FPAdd(5, 10) end FPAdd16.
+\end{lstlisting}
+
+
+%======================================================================
+\section{Rule 5: Separate Interface from Implementation}
+%======================================================================
+
+The interface declares the contract.  The module reveals the
+implementation.  Never declare types in the module.
+
+\begin{lstlisting}
+(* Interface: types, constants, process signature *)
+interface Buffer(W : nat);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
+end Buffer.
+
+(* Module: implementation only *)
+module Buffer;
+  reveal T = process
+    chp { var x : bits[W]; *[ L?x; R!x ] }
+  end;
+begin end Buffer.
+\end{lstlisting}
+
+
+%======================================================================
+\section{Rule 6: One Process per File}
+%======================================================================
+
+Each pipeline stage gets its own file.  The composition is a
+separate file with subcells.
+
+\begin{lstlisting}
+(* fetch.cast3 *)        interface Fetch; ...
+(* decode.cast3 *)       interface Decode; ...
+(* execute.cast3 *)      interface Execute; ...
+(* pipeline_top.cast3 *) subcells { fetch, decode, execute }
+\end{lstlisting}
+
+\textbf{Exception}: helper types and small utility processes may
+share a file with the process that uses them.
+
+
+%======================================================================
+\section{Rule 7: Inter-Stage Types Are First-Class}
+%======================================================================
+
+Define record types for inter-stage data.  Don't pass 10~separate
+channels.
+
+\subsection{Bad}
+
+\begin{lstlisting}
+subcells {
+  var pc_ch : channel(word);
+  var op_ch : channel(opfield);
+  var rs_ch : channel(regidx);
+  var rt_ch : channel(regidx);
+  (* ... 6 more channels ... *)
+}
+\end{lstlisting}
+
+\subsection{Good}
+
+\begin{lstlisting}
+type decode_out = record
+  pc : word; op : opfield; rs, rt, rd : regidx;
+  imm : word; funct : bits[6]
+end;
+
+subcells {
+  var fd_ch : channel(decode_out);
+  var fetch : new Fetch.T(LoadAddr, LoadData, fd_ch);
+  var decode : new Decode.T(fd_ch, ...);
+}
+\end{lstlisting}
+
+
+%======================================================================
+\section{Rule 8: Ghost State for Invariants}
+%======================================================================
+
+Ghost variables track proof-relevant state.  They cost nothing in
+hardware.
+
+\begin{lstlisting}
+ghost var sent : seq of word;       (* trace of values sent *)
+ghost var pending : set of regidx;  (* registers being written *)
+ghost var mem : map from nat to word; (* abstract memory *)
+
+*[ L?x;
+   ghost sent := append(sent, x);
+   R!x
+]
+
+invariant fifo : sent = received;
+\end{lstlisting}
+
+
+%======================================================================
+\section{Rule 9: Strap Ports for Configuration}
+%======================================================================
+
+Use \texttt{strap} for values that affect behavior but not structure.
+Use generics for values that affect type widths or port counts.
+
+\begin{lstlisting}
+type T <: process (
+  strap -DenormalSupport : bool;  (* config: denorm on/off *)
+  strap -RoundMode : nat[0..3];  (* config: rounding mode *)
+  port -A : fp_word;              (* data *)
+  port +R : fp_word
+);
+\end{lstlisting}
+
+\textbf{Strap} $\ne$ \textbf{generic}: generics change the type
+(\texttt{bits[W]}); straps change the behavior within a fixed type.
+
+
+%======================================================================
+\section{Rule 10: Comments Say Why, Not How}
+%======================================================================
+
+The CHP says HOW.  Comments say WHY and WHAT the invariant is.
+
+\subsection{Bad}
+
+\begin{lstlisting}
+a_mant := a_mant << 1;   (* shift mantissa left by 1 *)
+\end{lstlisting}
+
+\subsection{Good}
+
+\begin{lstlisting}
+(* Guard bit: shift left to make room for rounding *)
+a_mant := a_mant << 1;
+\end{lstlisting}
+
+
+%======================================================================
+\section{Worked Example: MIPS Main Loop}
+%======================================================================
+
+\subsection{Before (monolithic, 450 lines)}
+
+\begin{lstlisting}
+*[ [ running = true ->
+  instr := imem[pc >> 2];
+  op := (instr >> 26) & 16_3F;
+  rs := (instr >> 21) & 16_1F;
+  rt := (instr >> 16) & 16_1F;
+  rd := (instr >> 11) & 16_1F;
+  ... (* 400 lines of decode, execute, memory, writeback *)
+] ]
+\end{lstlisting}
+
+\subsection{After (factored, main loop is 10 lines)}
+
+\begin{lstlisting}
+*[ [ running = true ->
+  fetch(pc, instr);
+  decode(instr, fields);
+  execute(fields, reg, hi, lo, result, exc);
+  handle_exception(exc, cp0, pc, running);
+  memory_access(fields, result, mem);
+  writeback(result, fields.dest, reg)
+] ]
+\end{lstlisting}
+
+The factored version communicates the algorithm's structure.  Each
+procedure is independently reviewable and testable.
+
+
+%======================================================================
+\section{Worked Example: FP Constants}
+%======================================================================
+
+\subsection{Before (hardcoded)}
+
+\begin{lstlisting}
+[ a_exp = 255 -> ... ]    (* what is 255? *)
+result := result & 16_7FFFFF;   (* what mask? *)
+bias := 127;                     (* why 127? *)
+\end{lstlisting}
+
+\subsection{After (parameterized)}
+
+\begin{lstlisting}
+(* In FPTypes(E, M): *)
+const EXP_MAX  = 2**E - 1;      (* 255 for SP *)
+const MANT_MASK = 2**M - 1;     (* 0x7FFFFF for SP *)
+const BIAS     = 2**(E-1) - 1;  (* 127 for SP *)
+
+(* In the design: *)
+[ a_exp = EXP_MAX -> ... ]
+result := result & MANT_MASK;
+\end{lstlisting}
+
+The parameterized version works for any precision.  Changing from
+SP to DP requires only changing the instantiation, not the code.
+
+
+\end{document}
