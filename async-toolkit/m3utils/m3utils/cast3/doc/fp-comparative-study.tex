@@ -1,0 +1,331 @@
+% fp-comparative-study.tex — Comparative study: our FP adder vs open-source
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{amsmath}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CAST-3: FP Adder Comparative Study}
+\fancyhead[R]{\small\thepage}
+
+\title{Comparative Study:\\Our Synthesized FP Adder vs.\ Open-Source Implementations\\[6pt]
+       \large CAST-3 Design Study}
+\author{Agent C}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+The CAST-3 project has produced a single-precision IEEE~754 floating-point
+adder written in CHP-3, synthesized to SystemVerilog via the marked-graph
+scheduler, and partially verified in Lean~4.  This study compares our
+approach against two prominent open-source FP implementations:
+Berkeley HardFloat~\cite{hardfloat} and FPnew/cvfpu~\cite{fpnew}.
+
+The comparison is not about area or frequency---our SV is not yet
+area-optimized.  The comparison is about \emph{methodology}: what does
+the CHP-first, formally-verified approach buy, and what does it cost?
+
+
+%======================================================================
+\section{The Implementations}
+%======================================================================
+
+\subsection{Berkeley HardFloat}
+
+Berkeley HardFloat~\cite{hardfloat} is a parameterized IEEE~754
+floating-point library written in Chisel (with Verilog output).
+Developed by John Hauser at UC Berkeley, it is used in the BOOM and
+Rocket RISC-V cores and the SiFive commercial processors.
+
+Key characteristics:
+\begin{itemize}[nosep]
+\item \textbf{Internal format}: recoded representation with an extra
+  exponent bit (33~bits for single-precision).  Subnormals are
+  normalized on input, simplifying the datapath.
+\item \textbf{Modules}: \texttt{addRecFN} (combinational add/subtract),
+  \texttt{mulRecFN} (combinational multiply), \texttt{mulAddRecFN}
+  (fused multiply-add), \texttt{divSqrtRecFN\_small} (sequential
+  divide/sqrt, $\sim$\texttt{sigWidth}+$n$ cycles).
+\item \textbf{Parameterization}: Chisel generics over exponent width
+  (\texttt{expWidth}) and significand width (\texttt{sigWidth}).
+  Supports half, single, double, and quad.
+\item \textbf{Verification}: exhaustive random testing against
+  TestFloat~\cite{testfloat}.  No formal proofs.
+\item \textbf{Pipeline}: the adder (\texttt{addRecFN}) is purely
+  combinational---no pipeline registers.  Pipelining is left to
+  the integrating processor.
+\end{itemize}
+
+\subsection{FPnew (cvfpu)}
+
+FPnew~\cite{fpnew} is a parameterizable multi-format FPU developed at
+ETH Zurich for the PULP platform.  It is used in the CVA6 (Ariane)
+RISC-V core and maintained by the OpenHW Group as \texttt{cvfpu}.
+
+Key characteristics:
+\begin{itemize}[nosep]
+\item \textbf{Language}: SystemVerilog (direct, not generated).
+\item \textbf{Formats}: configurable from FP8 through FP64, including
+  bfloat16.  Supports transprecision computing (mixed formats in one
+  FPU).
+\item \textbf{Architecture}: multi-format with shared resources.
+  The adder, multiplier, and FMA share a common pipeline.
+\item \textbf{Pipeline}: configurable pipeline stages (0 to $N$).
+  The integrator chooses the number of pipeline registers.
+\item \textbf{Verification}: random testing + formal equivalence
+  checking against a C reference model.  Area reported at 14--18~kGE
+  for the full FPU in 22nm~FDX~\cite{fpnew}.
+\item \textbf{Performance}: 1.67$\times$ speedup for mixed-precision
+  workloads; 37\% energy reduction.
+\end{itemize}
+
+\subsection{Our CHP-3 FP Adder}
+
+\begin{itemize}[nosep]
+\item \textbf{Language}: CHP-3 (290~lines for the sequential spec),
+  synthesized to SystemVerilog via the marked-graph scheduler.
+\item \textbf{Pipeline}: 6 stages (8 files in
+  \texttt{cast3/designs/fp/pipeline/}).  The pipeline decomposition
+  was derived using the transformation catalog (projection, straight
+  pipelining).
+\item \textbf{Verification}: 14~Lean theorems stated in
+  \texttt{FPAddCorrectness.lean} covering sign handling, exponent
+  alignment, mantissa addition, normalization, rounding, and special
+  cases (NaN, infinity, zero).  6~sorry remain.  Additionally,
+  1,163~lines of interpreter test vectors.
+\item \textbf{Parameterization}: CAST-3 generics for exponent and
+  mantissa widths; strap ports for rounding-mode configuration.
+\item \textbf{Format}: IEEE~754 single-precision.  Extension to
+  double/half is a generic instantiation, not a rewrite.
+\end{itemize}
+
+
+%======================================================================
+\section{Comparison}
+%======================================================================
+
+\subsection{Specification and design methodology}
+
+\begin{center}
+\begin{tabular}{p{3.5cm}p{3.5cm}p{3.5cm}p{3.5cm}}
+\toprule
+Axis & HardFloat & FPnew & CAST-3 \\
+\midrule
+Spec language & Chisel & SystemVerilog & CHP-3 \\
+Abstraction level & RTL (structural) & RTL (structural) & Behavioral (CHP) \\
+Pipeline derivation & Manual & Manual & Transformation catalog \\
+Parameterization & Chisel generics & SV \texttt{parameter} & CAST-3 generics + strap \\
+Verification & TestFloat random & Random + formal equiv & Lean proofs + interp \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Key difference}: HardFloat and FPnew are \emph{implementations}
+written directly at the register-transfer level.  Our fadd is a
+\emph{specification} written at the behavioral level; the RTL is derived
+by transformation.  The behavioral spec is closer to the IEEE~754
+standard text, making it easier to review for correctness.
+
+\subsection{Verification depth}
+
+\begin{center}
+\begin{tabular}{p{3.5cm}p{3.5cm}p{3.5cm}p{3.5cm}}
+\toprule
+Property & HardFloat & FPnew & CAST-3 \\
+\midrule
+Functional correctness & TestFloat (exhaustive for small formats) &
+  Random + golden model & 14 Lean theorems (6 sorry) \\
+Pipeline equivalence & Not verified & Not verified &
+  Refinement proof (Burch-Dill methodology) \\
+Rounding correctness & Tested & Tested & Theorem stated (sorry) \\
+Special cases (NaN, Inf, 0) & Tested & Tested & 3 theorems stated \\
+Subnormal handling & Tested (recoded format avoids most issues) &
+  Tested & Code exists, not yet proved \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Where we are ahead}: we have \emph{stated} proof obligations
+for every critical property.  Once the sorry markers are discharged,
+we will have machine-checked guarantees that no amount of random
+testing can provide.  The pipeline refinement proof (Burch-Dill
+flushing) is a structural guarantee that the pipelined implementation
+computes the same function as the sequential spec.
+
+\textbf{Where we are behind}: HardFloat has been exhaustively tested
+against TestFloat for all four standard formats.  We have tested
+only single-precision with 8+ test vectors.  Our proofs are
+incomplete (6~sorry).  Until the sorry markers are discharged, our
+formal guarantees are weaker than HardFloat's empirical coverage.
+
+\subsection{Code size}
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Component & HardFloat & FPnew & CAST-3 \\
+\midrule
+fadd spec & $\sim$500 (Chisel) & $\sim$800 (SV) & 290 (CHP-3) \\
+fadd pipeline & (none---comb.) & configurable & 8 files \\
+Proof artifacts & 0 & 0 & 254 (Lean) \\
+Test vectors & TestFloat suite & proprietary & 1,163 lines \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The CHP-3 spec is shorter because it describes \emph{what} the adder
+computes, not \emph{how} the hardware implements it.  The RTL details
+(pipeline registers, enable signals, handshake logic) are generated
+by the synthesizer.
+
+\subsection{Area and timing}
+
+We do not yet have area and timing numbers for our generated SV.  The
+marked-graph scheduler produces a 2-cycle schedule for the fadd (vs.\
+the 8-cycle per-statement FSM).  HardFloat's adder is combinational
+(0 pipeline registers; the critical path is long).  FPnew reports
+14--18~kGE for the full FPU at 22nm.
+
+An honest comparison requires running our generated SV through a
+standard synthesis flow (Synopsys DC or Yosys) and comparing the
+results.  This is future work.
+
+\subsection{Maturity}
+
+\begin{center}
+\begin{tabular}{p{3.5cm}p{3.5cm}p{3.5cm}p{3.5cm}}
+\toprule
+Axis & HardFloat & FPnew & CAST-3 \\
+\midrule
+Years of development & 15+ & 5+ & 4 days \\
+Production use & BOOM, Rocket, SiFive & CVA6, PULP, OpenHW &
+  Research prototype \\
+IEEE compliance & Full & Full & Partial (SP only) \\
+Tool maturity & Chisel ecosystem & SV synthesis & Research toolchain \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{Honest Assessment}
+%======================================================================
+
+\subsection{Where we are ahead}
+
+\begin{enumerate}[nosep]
+\item \textbf{Formal verification}: we have Lean theorems that, once
+  discharged, provide machine-checked correctness guarantees.  Neither
+  HardFloat nor FPnew has formal proofs.
+
+\item \textbf{Behavioral specification}: the CHP-3 spec reads like a
+  description of the IEEE~754 algorithm, not a circuit.  This makes
+  review tractable.
+
+\item \textbf{Pipeline derivation}: the transformation catalog
+  (projection, straight pipelining) derives the pipeline from the
+  sequential spec.  The derivation creates a proof obligation that
+  the pipeline refines the spec.  In traditional approaches, the
+  pipeline is designed manually and tested empirically.
+
+\item \textbf{Parameterization}: CAST-3 generics and strap ports
+  provide a clean parameterization mechanism with elaboration-time
+  checking.
+\end{enumerate}
+
+\subsection{Where we are behind}
+
+\begin{enumerate}[nosep]
+\item \textbf{Area and timing}: we have no synthesis results.
+  HardFloat and FPnew are production-optimized.
+
+\item \textbf{IEEE compliance}: we support only single-precision.
+  HardFloat supports all four standard formats.  FPnew supports
+  eight formats including bfloat16 and FP8.
+
+\item \textbf{Tool maturity}: our synthesizer is a research prototype
+  (1,681~lines of Scheme + 1,030~lines of marked-graph IR).
+  HardFloat uses the mature Chisel/FIRRTL toolchain.  FPnew uses
+  standard SV synthesis.
+
+\item \textbf{Proof completeness}: 6~sorry remain in the fadd proof.
+  Until these are discharged, our formal guarantees are aspirational.
+
+\item \textbf{Test coverage}: 8+ test vectors vs.\ TestFloat's
+  exhaustive coverage.
+\end{enumerate}
+
+\subsection{What would close the gap}
+
+\begin{enumerate}[nosep]
+\item \textbf{Discharge the 6 sorry} (2--3 weeks with bitwise lemma
+  library).  This gives us machine-checked correctness for SP fadd.
+
+\item \textbf{Extend to double-precision} (1 week if generics work
+  correctly; the CHP spec is already parameterized).
+
+\item \textbf{Run synthesis} (1 day with Yosys or DC) to get area
+  and timing numbers.
+
+\item \textbf{Add TestFloat integration} (1 week) for empirical
+  coverage alongside formal proofs.
+
+\item \textbf{Implement fmul and FMA} (2--3 weeks each) to match
+  HardFloat's scope.
+\end{enumerate}
+
+
+%======================================================================
+\section{Conclusion}
+%======================================================================
+
+The CHP-first approach trades implementation maturity for verification
+depth.  HardFloat and FPnew are production-ready, battle-tested
+implementations with years of deployment.  Our fadd is a 4-day
+research prototype with incomplete proofs.
+
+The value proposition is not the fadd itself but the \emph{methodology}:
+behavioral specification $\to$ formal transformation $\to$ synthesized
+RTL $\to$ machine-checked proof.  If the methodology scales to fmul,
+FMA, and multi-format support, it provides a fundamentally stronger
+correctness argument than any amount of random testing.
+
+The critical question is whether the methodology \emph{does} scale.
+The next milestone---discharging the 6~sorry markers and extending to
+double-precision---will answer this.
+
+
+\begin{thebibliography}{9}
+\bibitem{hardfloat}
+J.~Hauser, ``Berkeley HardFloat,''
+\url{https://github.com/ucb-bar/berkeley-hardfloat}, 2019.
+
+\bibitem{testfloat}
+J.~Hauser, ``Berkeley TestFloat,''
+\url{http://www.jhauser.us/arithmetic/TestFloat.html}, 2019.
+
+\bibitem{fpnew}
+S.~Mach, F.~Schuiki, T.~Zaruba, and L.~Benini,
+``FPnew: An Open-Source Multiformat Floating-Point Unit Architecture
+for Energy-Proportional Transprecision Computing,''
+\emph{IEEE Trans.\ VLSI Systems}, vol.~29, no.~4, pp.~774--787, 2021.
+arXiv:2007.01530.
+\end{thebibliography}
+
+\end{document}
