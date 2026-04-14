@@ -1555,3 +1555,117 @@
                  (let ((out-path (string-append output-dir "/" mod-name "_v2001.sv")))
                    (synth-process-v2001 proc out-path))))))
      (cdr elab))))
+
+
+;; ===================================================================
+;; Marked-graph synthesis path
+;; ===================================================================
+;;
+;; Alternative to the per-statement FSM: uses the marked-graph IR
+;; for scheduling, independence detection, and retiming.
+;;
+;; Pipeline: CHP body → marked graph → liveness check → ASAP schedule
+;;   → retime (optional) → convert to FSM states → emit SV
+
+(define *synth-use-marked-graph* #f)  ;; default: use per-statement FSM
+
+;; Synthesize a process using the marked-graph pipeline.
+;; target-clock-ns: target clock period (or #f for no retiming).
+(define (synth-mg proc-sexp output-path target-clock-ns)
+  (let* ((mod-name (cadr proc-sexp))
+         (ports-clause (cadddr proc-sexp))
+         (ports (cdr ports-clause))
+         (body-block (car (cddddr proc-sexp)))
+         (chp-stmts (cdr body-block))
+         (flat-stmts (flatten-seq chp-stmts))
+         (pre-loop (find-pre-loop flat-stmts))
+         (loop-body-raw (find-loop-body flat-stmts))
+         ;; Build the CHP body for the marked graph
+         ;; Wrap in a loop node
+         (loop-stmt (if (> (length loop-body-raw) 1)
+                        (list 'loop (cons 'seq loop-body-raw))
+                        (if (pair? loop-body-raw)
+                            (list 'loop (car loop-body-raw))
+                            '(skip))))
+         ;; Collect variables
+         (vars (collect-vars (append pre-loop loop-body-raw))))
+
+    ;; Step 1: Build marked graph
+    (mg-reset-ids!)
+    (mg-reset-delays!)
+    (let* ((mg-result (chp->marked-graph loop-stmt))
+           (mg (car mg-result)))
+
+      ;; Step 2: Set default delays (1ns per communication, 0 for control)
+      (for-each
+       (lambda (t)
+         (let ((label (cdr t)))
+           (cond
+            ((or (string=? label "fork") (string=? label "join")
+                 (string=? label "loop-back"))
+             (mg-set-delay! mg (car t) 0))
+            (else (mg-set-delay! mg (car t) 1)))))
+       (mg-transitions mg))
+
+      ;; Step 3: Check liveness
+      (let ((live-result (mg-check-liveness mg)))
+        (if (not (eq? (car live-result) 'live))
+            (begin
+              (display (string-append "ERROR: marked graph for " mod-name
+                                      " is NOT live (deadlock detected)"))
+              (newline)
+              #f)
+
+            ;; Step 4: Schedule and analyze
+            (let* ((schedule
+                    (if target-clock-ns
+                        (mg-retime mg target-clock-ns)
+                        (mg-schedule-asap mg)))
+                   (n-cycles (length schedule))
+                   ;; Filter data-only cycles for reporting
+                   (data-cycles
+                    (filter (lambda (g)
+                      (let ((labels (map (lambda (tid)
+                                          (cdr (assoc tid (mg-transitions mg))))
+                                        (cdr g))))
+                        (not (and (every-match? labels "fork")
+                                  (every-match? labels "join")
+                                  (every-match? labels "loop-back")))))
+                     schedule)))
+
+              (display (string-append "MG synth: " mod-name " — "
+                        (number->string (length data-cycles)) " data cycles, "
+                        (number->string n-cycles) " total (liveness: OK)"))
+              (newline)
+
+              ;; Step 5: Use existing FSM emitter for SV generation
+              ;; (The marked graph provides analysis; the per-statement
+              ;; FSM handles the SV emission until batched-comm emission
+              ;; is implemented.)
+              (let* ((states (extract-states loop-body-raw "S0"))
+                     (all-stmts (append pre-loop loop-body-raw))
+                     (call-names (collect-calls-from-stmts all-stmts))
+                     (func-decls
+                      (apply string-append
+                        (map (lambda (name)
+                               (let ((entry (synth-lookup-func name)))
+                                 (if entry (emit-sv-function name entry)
+                                     (string-append "  // WARNING: function "
+                                                    name " not found" NL))))
+                             call-names)))
+                     (sv (emit-sv-module mod-name ports vars states pre-loop
+                                         func-decls)))
+                (call-with-output-file output-path
+                  (lambda (p) (display sv p)))
+                (display (string-append "Wrote " output-path NL)))))))))
+
+
+;; Each cycle group becomes one (state name actions comm next) record.
+(define (every-match? labels prefix)
+  (let loop ((ls labels))
+    (if (null? ls) #f
+        (if (and (>= (string-length (car ls)) (string-length prefix))
+                 (string=? (substring (car ls) 0 (string-length prefix)) prefix))
+            #t
+            (loop (cdr ls))))))
+
