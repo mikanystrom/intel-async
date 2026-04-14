@@ -62,6 +62,7 @@ lean_lib Cast3Generated where
              `Cast3.Generated.gcd_abs,
              `Cast3.Generated.MipsSeq_Step,
              `Cast3.Generated.MipsPipe_Steps,
+             `Cast3.Generated.FPAdd_Step,
              `Cast3.Generated.Decode_Step,
              `Cast3.Generated.MemStage_Step,
              `Cast3.Generated.Writeback_Step]
@@ -83,4 +84,5 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.SHA256Spec,
              `Cast3.Proofs.SHA256Refinement,
              `Cast3.Proofs.GaloisConnection,
+             `Cast3.Proofs.FPAddCorrectness,
              `Cast3.Proofs.MipsPipelineRefinement]
