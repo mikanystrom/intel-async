@@ -68,6 +68,7 @@ lean_lib Cast3Generated where
              `Cast3.Generated.Writeback_Step,
              `Cast3.Generated.FPAddPipe_Steps,
              `Cast3.Generated.FPMul_Step,
+             `Cast3.Generated.MipsShared,
              `Cast3.Generated.FPMulPipe_Steps]
 -- Note: Fetch_Step, Execute_Step, RegFile_Step, DataMem_Step excluded
 -- due to extraction errors (imem reference, function application).
