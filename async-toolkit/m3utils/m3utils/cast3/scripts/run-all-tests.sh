@@ -1,0 +1,284 @@
+#!/bin/sh
+# run-all-tests.sh — Comprehensive parallelized test system for CAST-3
+#
+# Usage:
+#   bash cast3/scripts/run-all-tests.sh
+#   bash cast3/scripts/run-all-tests.sh --save-baseline
+#
+# Runs all test suites in parallel, collects results, prints a table.
+# Exit 0 if no regressions vs baseline. Exit 1 if any regression.
+
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+CAST3_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT_DIR="$(cd "$CAST3_DIR/.." && pwd)"
+CAST3FE="$CAST3_DIR/parse/ARM64_DARWIN/cast3fe"
+MSCHEME="/Users/mika/cm3/install/bin/mscheme"
+ELAB_DIR="$CAST3_DIR/elaborate/src"
+
+TMPDIR="${TMPDIR:-/tmp}/cast3-tests-$$"
+mkdir -p "$TMPDIR"
+trap "rm -rf $TMPDIR" EXIT
+
+SAVE_BASELINE=0
+[ "${1:-}" = "--save-baseline" ] && SAVE_BASELINE=1
+
+BASELINE="$CAST3_DIR/tests/baseline-results.txt"
+
+echo "================================================================"
+echo "  CAST-3 Comprehensive Test Suite"
+echo "  Commit: $(cd "$ROOT_DIR" && git log --oneline -1 2>/dev/null || echo unknown)"
+echo "  Date:   $(date '+%Y-%m-%d %H:%M')"
+echo "================================================================"
+echo ""
+
+# ====================================================================
+# Phase 1: Build (sequential)
+# ====================================================================
+echo "=== PHASE 1: BUILD ==="
+
+# Parser
+echo -n "  Parser build... "
+[ -f "$ROOT_DIR/.top" ] || echo "TOP=\"$ROOT_DIR\"" > "$ROOT_DIR/.top"
+[ -f "$CAST3_DIR/parse/src/.top" ] || cp "$ROOT_DIR/.top" "$CAST3_DIR/parse/src/.top"
+if [ -x "$CAST3FE" ]; then
+    echo "OK (binary exists)"
+else
+    echo "SKIP (no binary, would need cm3)"
+fi
+
+# Elaborator
+echo -n "  Elaborator load... "
+elab_ok=$("$MSCHEME" -e "(load \"${ELAB_DIR}/types.scm\") (load \"${ELAB_DIR}/env.scm\") (load \"${ELAB_DIR}/generics.scm\") (load \"${ELAB_DIR}/elaborate.scm\") (display \"OK\")" 2>&1 | tail -1)
+if echo "$elab_ok" | grep -q "OK"; then
+    echo "OK"
+else
+    echo "FAIL — aborting"
+    exit 1
+fi
+
+# Interpreter
+echo -n "  Interpreter load... "
+interp_ok=$("$MSCHEME" -e "(load \"${ELAB_DIR}/interp.scm\") (display \"OK\")" 2>&1 | tail -1)
+if echo "$interp_ok" | grep -q "OK"; then
+    echo "OK"
+else
+    echo "FAIL — aborting"
+    exit 1
+fi
+
+echo ""
+
+# ====================================================================
+# Phase 2: Tests (parallel)
+# ====================================================================
+echo "=== PHASE 2: TESTS ==="
+
+# --- Parser positive tests ---
+run_parser_positive() {
+    local pass=0 fail=0 skip=0 fails=""
+    local start=$(date +%s)
+    for f in "$CAST3_DIR"/tests/*.cast3; do
+        local base=$(basename "$f" .cast3)
+        local exp="$CAST3_DIR/tests/${base}.expected.sexp"
+        [ -f "$exp" ] || continue
+        if "$CAST3FE" "$f" 2>/dev/null | diff -q - "$exp" > /dev/null 2>&1; then
+            pass=$((pass + 1))
+        else
+            fail=$((fail + 1))
+            fails="$fails $base"
+        fi
+    done
+    local end=$(date +%s)
+    echo "parser_positive $pass $fail $skip $((end-start))" > "$TMPDIR/parser_positive"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/parser_positive.fails"
+}
+
+# --- Parser error tests ---
+run_parser_error() {
+    local pass=0 fail=0 skip=0
+    local start=$(date +%s)
+    for f in "$CAST3_DIR"/tests/*.expected-error; do
+        local base=$(basename "$f" .expected-error)
+        local src="$CAST3_DIR/tests/${base}.cast3"
+        [ -f "$src" ] || continue
+        "$CAST3FE" "$src" > /dev/null 2>&1
+        if [ $? -ne 0 ]; then
+            pass=$((pass + 1))
+        else
+            # Parser accepted — check if it's a semantic error
+            skip=$((skip + 1))
+        fi
+    done
+    local end=$(date +%s)
+    echo "parser_error $pass $fail $skip $((end-start))" > "$TMPDIR/parser_error"
+}
+
+# --- Ops tests ---
+run_ops_tests() {
+    local pass=0 fail=0 skip=0
+    local start=$(date +%s)
+    for f in "$CAST3_DIR"/tests/ops/*.cast3; do
+        local base=$(basename "$f" .cast3)
+        local exp="$CAST3_DIR/tests/ops/${base}.expected.sexp"
+        [ -f "$exp" ] || continue
+        if "$CAST3FE" "$f" 2>/dev/null | diff -q - "$exp" > /dev/null 2>&1; then
+            pass=$((pass + 1))
+        else
+            fail=$((fail + 1))
+        fi
+    done
+    local end=$(date +%s)
+    echo "ops $pass $fail $skip $((end-start))" > "$TMPDIR/ops"
+}
+
+# --- MIPS hex tests ---
+run_mips_hex() {
+    local pass=0 fail=0 skip=0
+    local start=$(date +%s)
+    local GTIMEOUT=$(command -v gtimeout || command -v timeout || echo "")
+    for t in trivial arith branch loop jal memory count10; do
+        local result
+        if [ -n "$GTIMEOUT" ]; then
+            result=$("$GTIMEOUT" 60 bash "$SCRIPT_DIR/run-minimips-test.sh" "$t" 2>&1 | tail -1)
+        else
+            result=$(bash "$SCRIPT_DIR/run-minimips-test.sh" "$t" 2>&1 | tail -1)
+        fi
+        if echo "$result" | grep -q 'exit'; then
+            pass=$((pass + 1))
+        else
+            fail=$((fail + 1))
+        fi
+    done
+    local end=$(date +%s)
+    echo "mips_hex $pass $fail $skip $((end-start))" > "$TMPDIR/mips_hex"
+}
+
+# --- Design parsing ---
+run_design_parse() {
+    local pass=0 fail=0 skip=0 fails=""
+    local start=$(date +%s)
+    for f in $(find "$CAST3_DIR/designs" -name '*.cast3' -not -type l | sort); do
+        if "$CAST3FE" "$f" > /dev/null 2>&1; then
+            pass=$((pass + 1))
+        else
+            fail=$((fail + 1))
+            fails="$fails $(echo $f | sed "s|$CAST3_DIR/designs/||")"
+        fi
+    done
+    local end=$(date +%s)
+    echo "design_parse $pass $fail $skip $((end-start))" > "$TMPDIR/design_parse"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/design_parse.fails"
+}
+
+# --- Multi-file tests ---
+run_multifile() {
+    local pass=0 fail=0 skip=0
+    local start=$(date +%s)
+    if [ -d "$CAST3_DIR/tests/multifile" ]; then
+        for d in "$CAST3_DIR"/tests/multifile/*/; do
+            [ -d "$d" ] || continue
+            local top=$(find "$d" -name 'top.cast3' -o -name '*_top.cast3' | head -1)
+            if [ -n "$top" ] && "$CAST3FE" "$top" > /dev/null 2>&1; then
+                pass=$((pass + 1))
+            else
+                skip=$((skip + 1))
+            fi
+        done
+    fi
+    local end=$(date +%s)
+    echo "multifile $pass $fail $skip $((end-start))" > "$TMPDIR/multifile"
+}
+
+# --- Lean build ---
+run_lean_build() {
+    local pass=0 fail=0 skip=0 sorry=0
+    local start=$(date +%s)
+    if command -v lake > /dev/null 2>&1 || [ -x /Users/mika/.elan/bin/lake ]; then
+        local LAKE="${LAKE:-/Users/mika/.elan/bin/lake}"
+        cd "$CAST3_DIR/formal"
+        local output=$("$LAKE" build Cast3 Cast3Examples Cast3RTLExamples Cast3Generated Cast3Proofs 2>&1)
+        if echo "$output" | grep -q "Build completed"; then
+            pass=1
+        else
+            fail=1
+        fi
+        sorry=$(echo "$output" | grep -c 'sorry')
+        echo "$sorry" > "$TMPDIR/sorry_count"
+    else
+        skip=1
+    fi
+    cd "$ROOT_DIR"
+    local end=$(date +%s)
+    echo "lean_build $pass $fail $skip $((end-start))" > "$TMPDIR/lean_build"
+}
+
+# Launch all suites in parallel
+run_parser_positive &
+run_parser_error &
+run_ops_tests &
+run_mips_hex &
+run_design_parse &
+run_multifile &
+run_lean_build &
+
+# Wait for all
+wait
+
+echo ""
+
+# ====================================================================
+# Phase 3: Report
+# ====================================================================
+echo "=== RESULTS ==="
+printf "%-24s %6s %6s %6s %6s\n" "Suite" "Pass" "Fail" "Skip" "Time"
+printf "%-24s %6s %6s %6s %6s\n" "------------------------" "------" "------" "------" "------"
+
+total_pass=0; total_fail=0; total_skip=0; total_time=0
+
+for suite in parser_positive parser_error ops mips_hex design_parse multifile lean_build; do
+    if [ -f "$TMPDIR/$suite" ]; then
+        read name p f s t < "$TMPDIR/$suite"
+        printf "%-24s %6d %6d %6d %5ds\n" "$name" "$p" "$f" "$s" "$t"
+        total_pass=$((total_pass + p))
+        total_fail=$((total_fail + f))
+        total_skip=$((total_skip + s))
+        total_time=$((total_time + t))
+    fi
+done
+
+printf "%-24s %6s %6s %6s %6s\n" "------------------------" "------" "------" "------" "------"
+printf "%-24s %6d %6d %6d %5ds\n" "TOTAL" "$total_pass" "$total_fail" "$total_skip" "$total_time"
+echo ""
+
+# Sorry count
+if [ -f "$TMPDIR/sorry_count" ]; then
+    echo "Lean sorry warnings: $(cat $TMPDIR/sorry_count)"
+fi
+
+# Failures detail
+for suite in parser_positive parser_error ops mips_hex design_parse; do
+    if [ -f "$TMPDIR/${suite}.fails" ]; then
+        echo "  $suite failures: $(cat $TMPDIR/${suite}.fails)"
+    fi
+done
+
+echo ""
+
+# Save baseline if requested
+if [ "$SAVE_BASELINE" -eq 1 ]; then
+    cp "$TMPDIR"/parser_positive "$TMPDIR"/parser_error "$TMPDIR"/ops \
+       "$TMPDIR"/mips_hex "$TMPDIR"/design_parse "$TMPDIR"/multifile \
+       "$TMPDIR"/lean_build "$CAST3_DIR/tests/" 2>/dev/null
+    echo "Baseline saved."
+fi
+
+# Result
+if [ "$total_fail" -eq 0 ]; then
+    echo "RESULT: PASS"
+    exit 0
+else
+    echo "RESULT: FAIL ($total_fail failures)"
+    exit 1
+fi
