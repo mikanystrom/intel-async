@@ -92,4 +92,5 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.MipsPipelineRefinement,
              `Cast3.Proofs.FPAddPipelineRefinement,
              `Cast3.Proofs.FPMulCorrectness,
-             `Cast3.Proofs.FPMulPipelineRefinement]
+             `Cast3.Proofs.FPMulPipelineRefinement,
+             `Cast3.Proofs.CDCFifoCorrectness]
