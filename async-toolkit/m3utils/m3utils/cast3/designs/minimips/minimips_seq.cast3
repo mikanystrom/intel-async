@@ -1,107 +1,83 @@
 (* minimips_seq.cast3 — Sequential MIPS R3000 specification *)
 (*
  * Reference model for the MiniMIPS decomposition verification.
- * Factored into procedures: the main loop fits on half a page.
+ * Factored into procedures: the main loop is ~15 lines.
  *
- * Implements MIPS I integer subset (~50 instructions) with:
- *   - Delay slot (architectural, per MIPS ISA)
- *   - Coprocessor 0 (Status, Cause, EPC, BadVAddr)
- *   - Precise exceptions (overflow, syscall, breakpoint, address error)
- *
- * All constants from MipsTypes. All types named. No magic numbers.
- * Execute dispatch factored into: exec_rtype, exec_itype,
- * exec_branch, exec_loadstore — each using +- pass-by-reference.
+ * Every procedure sets ALL its output flags in every branch.
+ * No default assignments. No inline dispatch. No magic numbers.
  *)
 
 interface MipsSeq;
   import MipsTypes;
-
   procedure sign_ext16(x : -word) : word;
   procedure sign_ext8(x : -word) : word;
   procedure signed_lt(a : -word; b : -word) : nat;
   procedure arith_shr(x : -word; amt : -nat) : word;
   procedure add_overflows(a : -word; b : -word) : bool;
   procedure sub_overflows(a : -word; b : -word) : bool;
-
   type T <: process ();
 end MipsSeq.
 
 module MipsSeq;
   import MipsTypes;
 
-  (* ================================================================ *)
-  (* Arithmetic helpers                                                *)
-  (* ================================================================ *)
   procedure sign_ext16(x : -word) : word = begin
     [ x >= 16_8000 -> sign_ext16 := (x | 16_FFFF0000) & MASK32
-    [] else -> sign_ext16 := x ]
-  end;
+    [] else -> sign_ext16 := x ] end;
 
   procedure sign_ext8(x : -word) : word = begin
     [ x >= 16_80 -> sign_ext8 := (x | 16_FFFFFF00) & MASK32
-    [] else -> sign_ext8 := x ]
-  end;
+    [] else -> sign_ext8 := x ] end;
 
   procedure signed_lt(a : -word; b : -word) : nat = begin
     [ a >= SIGN32 & b < SIGN32 -> signed_lt := 1
     [] a < SIGN32 & b >= SIGN32 -> signed_lt := 0
     [] a < b -> signed_lt := 1
-    [] else -> signed_lt := 0 ]
-  end;
+    [] else -> signed_lt := 0 ] end;
 
   procedure arith_shr(x : -word; amt : -nat) : word = begin
-    [ x >= SIGN32 ->
-        arith_shr := ((x >> amt) | (MASK32 << (32 - amt))) & MASK32
-    [] else -> arith_shr := x >> amt ]
-  end;
+    [ x >= SIGN32 -> arith_shr := ((x >> amt) | (MASK32 << (32 - amt))) & MASK32
+    [] else -> arith_shr := x >> amt ] end;
 
   procedure add_overflows(a : -word; b : -word) : bool = begin
     var sum : word; sum := (a + b) & MASK32;
     [ a >= SIGN32 & b >= SIGN32 & sum < SIGN32 -> add_overflows := true
     [] a < SIGN32 & b < SIGN32 & sum >= SIGN32 -> add_overflows := true
-    [] else -> add_overflows := false ]
-  end;
+    [] else -> add_overflows := false ] end;
 
   procedure sub_overflows(a : -word; b : -word) : bool = begin
-    sub_overflows := add_overflows(a, (0 - b) & MASK32)
-  end;
+    sub_overflows := add_overflows(a, (0 - b) & MASK32) end;
 
   reveal T = process
     chp {
 
       (* ============================================================ *)
-      (* Factored procedures (using +- pass-by-reference)             *)
+      (* Decode                                                        *)
       (* ============================================================ *)
-
       procedure instr_decode(instr : -word;
                        op : +-opfield; rs : +-regidx; rt : +-regidx;
                        rd : +-regidx; sa : +-shamt; fn : +-funct;
                        jtarg : +-jimm; raw_imm16 : +-word;
                        simm : +-word) : nat = begin
-        op        := (instr >> 26) & OP_MASK;
-        rs        := (instr >> 21) & REG_MASK;
-        rt        := (instr >> 16) & REG_MASK;
-        rd        := (instr >> 11) & REG_MASK;
-        sa        := (instr >> 6)  & REG_MASK;
-        fn        := instr & FUNCT_MASK;
-        jtarg     := instr & JTARG_MASK;
-        raw_imm16 := instr & IMM_MASK;
-        simm      := sign_ext16(raw_imm16);
-        instr_decode := 0
+        op := (instr >> 26) & OP_MASK; rs := (instr >> 21) & REG_MASK;
+        rt := (instr >> 16) & REG_MASK; rd := (instr >> 11) & REG_MASK;
+        sa := (instr >> 6) & REG_MASK; fn := instr & FUNCT_MASK;
+        jtarg := instr & JTARG_MASK; raw_imm16 := instr & IMM_MASK;
+        simm := sign_ext16(raw_imm16); instr_decode := 0
       end;
 
-      (* Every branch explicitly sets all output flags — no defaults *)
+      (* ============================================================ *)
+      (* Execute R-type — sets ALL 6 output flags                      *)
+      (* ============================================================ *)
       procedure exec_rtype(fn : -funct; rs_val : -word; rt_val : -word;
                            rd : -regidx; sa : -shamt; pc : -word;
                            hi : -word; lo : -word;
                            result : +-word; dest : +-regidx;
-                           reg_write : +-bits[1];
-                           taken_v : +-bits[1]; target_v : +-word;
-                           hi_new : +-word; lo_new : +-word;
-                           hilo_wr : +-bits[1];
-                           exc_code : +-exccode) : nat = begin
+                           reg_write : +-bits[1]; taken_v : +-bits[1]; target_v : +-word;
+                           hi_new : +-word; lo_new : +-word; hilo_wr : +-bits[1];
+                           memop_v : +-memcode; exc_code : +-exccode) : nat = begin
         var prod : bits[64];
-        exc_code := 0; taken_v := 0; hilo_wr := 0;
+        exc_code := 0; taken_v := 0; hilo_wr := 0; memop_v := MEM_NONE;
         [ fn = FN_SLL  -> result := (rt_val << sa) & MASK32; dest := rd; reg_write := 1
         [] fn = FN_SRL  -> result := rt_val >> sa; dest := rd; reg_write := 1
         [] fn = FN_SRA  -> result := arith_shr(rt_val, sa); dest := rd; reg_write := 1
@@ -134,11 +110,16 @@ module MipsSeq;
         exec_rtype := 0
       end;
 
+      (* ============================================================ *)
+      (* Execute I-type — sets ALL 6 output flags                      *)
+      (* ============================================================ *)
       procedure exec_itype(op : -opfield; rs_val : -word; simm : -word;
                            raw_imm16 : -word; rt : -regidx;
                            result : +-word; dest : +-regidx;
-                           reg_write : +-bits[1]; exc_code : +-exccode) : nat = begin
-        exc_code := 0;
+                           reg_write : +-bits[1]; taken_v : +-bits[1];
+                           memop_v : +-memcode; hilo_wr : +-bits[1];
+                           exc_code : +-exccode) : nat = begin
+        taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0; exc_code := 0;
         [ op = ADDI  -> [ add_overflows(rs_val, simm) = true -> reg_write := 0; exc_code := EXC_OVF [] else -> result := (rs_val + simm) & MASK32; dest := rt; reg_write := 1 ]
         [] op = ADDIU -> result := (rs_val + simm) & MASK32; dest := rt; reg_write := 1
         [] op = SLTI  -> result := signed_lt(rs_val, simm); dest := rt; reg_write := 1
@@ -151,13 +132,17 @@ module MipsSeq;
         exec_itype := 0
       end;
 
+      (* ============================================================ *)
+      (* Execute branch/jump — sets ALL 6 output flags                 *)
+      (* ============================================================ *)
       procedure exec_branch(op : -opfield; rs_val : -word; rt_val : -word;
                             rt : -regidx; pc : -word; simm : -word; jtarg : -jimm;
                             result : +-word; dest : +-regidx; reg_write : +-bits[1];
                             taken_v : +-bits[1]; target_v : +-word;
+                            memop_v : +-memcode; hilo_wr : +-bits[1];
                             exc_code : +-exccode) : nat = begin
         var boff : word; boff := pc + 4 + (simm << 2);
-        exc_code := 0; taken_v := 0; reg_write := 0;
+        memop_v := MEM_NONE; hilo_wr := 0; exc_code := 0; taken_v := 0; reg_write := 0;
         [ op = REGIMM ->
           [ rt = RT_BLTZ    -> #[ rs_val >= SIGN32 -> taken_v := 1; target_v := boff ]
           [] rt = RT_BGEZ    -> #[ rs_val < SIGN32  -> taken_v := 1; target_v := boff ]
@@ -174,12 +159,16 @@ module MipsSeq;
         exec_branch := 0
       end;
 
+      (* ============================================================ *)
+      (* Execute load/store setup — sets ALL 6 output flags            *)
+      (* ============================================================ *)
       procedure exec_loadstore(op : -opfield; rs_val : -word; simm : -word; rt : -regidx;
                                addr : +-word; memop_v : +-memcode;
                                dest : +-regidx; reg_write : +-bits[1];
+                               taken_v : +-bits[1]; hilo_wr : +-bits[1];
                                exc_code : +-exccode) : nat = begin
         addr := (rs_val + simm) & MASK32;
-        exc_code := 0; memop_v := MEM_NONE; reg_write := 0;
+        taken_v := 0; hilo_wr := 0; exc_code := 0; memop_v := MEM_NONE; reg_write := 0;
         [ op = LB  -> memop_v := MEM_LB;  dest := rt; reg_write := 1
         [] op = LBU -> memop_v := MEM_LBU; dest := rt; reg_write := 1
         [] op = LH  -> [ addr & 1 # 0 -> exc_code := EXC_ADEL [] else -> memop_v := MEM_LH;  dest := rt; reg_write := 1 ]
@@ -198,10 +187,8 @@ module MipsSeq;
       var reg  : array [0..NUM_REGS - 1] of word;
       var mem  : array [0..DMEM_SIZE - 1] of byte;
       var imem : array [0..IMEM_SIZE - 1] of word;
-      var pc   : word;
-      var hi   : word;
-      var lo   : word;
-      var cp0  : array [0..NUM_CP0 - 1] of word;
+      var pc : word; var hi : word; var lo : word;
+      var cp0 : array [0..NUM_CP0 - 1] of word;
 
       var instr : word; var op : opfield; var rs : regidx; var rt : regidx;
       var rd : regidx; var sa : shamt; var fn : funct; var jtarg : jimm;
@@ -214,76 +201,67 @@ module MipsSeq;
       var branch_pending : bool; var branch_target : word;
       var in_delay_slot : bool; var running : bool;
 
-      (* ============================================================ *)
-      (* Init                                                          *)
-      (* ============================================================ *)
       pc := 0; hi := 0; lo := 0; reg[0] := 0;
       cp0[CP0_STATUS] := 0; cp0[CP0_CAUSE] := 0; cp0[CP0_EPC] := 0;
       branch_pending := false; running := true;
 
       (* ============================================================ *)
-      (* Main loop — fits on half a page                               *)
+      (* Main loop — 15 lines of dispatch + post-execute               *)
       (* ============================================================ *)
       *[ [ running = true ->
-
         in_delay_slot := branch_pending;
         #[ branch_pending = true -> branch_pending := false ];
-
         instr := imem[pc >> 2];
         instr_decode(instr, op, rs, rt, rd, sa, fn, jtarg, raw_imm16, simm);
 
-        (* No default assignments — each branch sets its own outputs *)
         [ op = SPECIAL ->
-          memop_v := MEM_NONE;
-          exec_rtype(fn, reg[rs], reg[rt], rd, sa, pc, hi, lo,
-                     result, dest, reg_write, taken_v, target_v,
-                     hi_new, lo_new, hilo_wr, exc_code)
+            exec_rtype(fn, reg[rs], reg[rt], rd, sa, pc, hi, lo,
+                       result, dest, reg_write, taken_v, target_v,
+                       hi_new, lo_new, hilo_wr, memop_v, exc_code)
         : op >= ADDI & op <= LUI ->
-          taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0;
-          exec_itype(op, reg[rs], simm, raw_imm16, rt,
-                     result, dest, reg_write, exc_code)
+            exec_itype(op, reg[rs], simm, raw_imm16, rt,
+                       result, dest, reg_write, taken_v, memop_v, hilo_wr, exc_code)
         : op >= REGIMM & op <= BGTZ ->
-          memop_v := MEM_NONE; hilo_wr := 0;
-          exec_branch(op, reg[rs], reg[rt], rt, pc, simm, jtarg,
-                      result, dest, reg_write, taken_v, target_v, exc_code)
+            exec_branch(op, reg[rs], reg[rt], rt, pc, simm, jtarg,
+                        result, dest, reg_write, taken_v, target_v, memop_v, hilo_wr, exc_code)
         : op = COP0 ->
-          taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0; exc_code := 0;
-          [ rs = COP0_MFC0 -> result := cp0[rd]; dest := rt; reg_write := 1
-          : rs = COP0_MTC0 -> reg_write := 0; cp0[rd] := reg[rt]
-          : fn = COP0_RFE -> reg_write := 0; cp0[CP0_STATUS] := (cp0[CP0_STATUS] & 16_FFFFFFC0) | ((cp0[CP0_STATUS] >> 2) & 16_0F)
-          : else -> reg_write := 0; exc_code := EXC_RI ]
+            taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0; exc_code := 0;
+            [ rs = COP0_MFC0 -> result := cp0[rd]; dest := rt; reg_write := 1
+            : rs = COP0_MTC0 -> reg_write := 0; cp0[rd] := reg[rt]
+            : fn = COP0_RFE  -> reg_write := 0; cp0[CP0_STATUS] := (cp0[CP0_STATUS] & 16_FFFFFFC0) | ((cp0[CP0_STATUS] >> 2) & 16_0F)
+            : else -> reg_write := 0; exc_code := EXC_RI ]
         : op >= LB & op <= SW ->
-          taken_v := 0; hilo_wr := 0;
-          exec_loadstore(op, reg[rs], simm, rt, addr, memop_v, dest, reg_write, exc_code)
+            exec_loadstore(op, reg[rs], simm, rt, addr, memop_v, dest, reg_write, taken_v, hilo_wr, exc_code)
         : else ->
-          reg_write := 0; taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0;
-          exc_code := EXC_RI
+            reg_write := 0; taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0; exc_code := EXC_RI
         ];
 
         #[ taken_v # 0 -> branch_pending := true; branch_target := target_v ];
 
+        (* Exception: suppress writeback, redirect PC *)
         [ exc_code # 0 ->
-          [ in_delay_slot = true -> cp0[CP0_EPC] := pc - 4 [] else -> cp0[CP0_EPC] := pc ];
-          cp0[CP0_CAUSE] := exc_code << 2;
-          #[ in_delay_slot = true -> cp0[CP0_CAUSE] := cp0[CP0_CAUSE] | SIGN32 ];
-          cp0[CP0_STATUS] := (cp0[CP0_STATUS] & 16_FFFFFFC0) | ((cp0[CP0_STATUS] << 2) & 16_3C);
-          reg_write := 0; memop_v := MEM_NONE;
-          #[ branch_pending = true -> branch_pending := false ];
-          pc := EXC_VECTOR
+            [ in_delay_slot = true -> cp0[CP0_EPC] := pc - 4 [] else -> cp0[CP0_EPC] := pc ];
+            cp0[CP0_CAUSE] := exc_code << 2;
+            #[ in_delay_slot = true -> cp0[CP0_CAUSE] := cp0[CP0_CAUSE] | SIGN32 ];
+            cp0[CP0_STATUS] := (cp0[CP0_STATUS] & 16_FFFFFFC0) | ((cp0[CP0_STATUS] << 2) & 16_3C);
+            reg_write := 0; memop_v := MEM_NONE;
+            #[ branch_pending = true -> branch_pending := false ];
+            pc := EXC_VECTOR
         [] else ->
-          [ memop_v = MEM_NONE -> skip
-          [] memop_v = MEM_LB  -> result := sign_ext8(mem[addr & ADDR_MASK])
-          [] memop_v = MEM_LBU -> result := mem[addr & ADDR_MASK]
-          [] memop_v = MEM_LH  -> var tmp : word; tmp := (mem[(addr + 1) & ADDR_MASK] << 8) | mem[addr & ADDR_MASK]; [ tmp >= 16_8000 -> result := tmp | 16_FFFF0000 [] else -> result := tmp ]
-          [] memop_v = MEM_LHU -> result := (mem[(addr + 1) & ADDR_MASK] << 8) | mem[addr & ADDR_MASK]
-          [] memop_v = MEM_LW  -> result := (mem[(addr + 3) & ADDR_MASK] << 24) | (mem[(addr + 2) & ADDR_MASK] << 16) | (mem[(addr + 1) & ADDR_MASK] << 8) | mem[addr & ADDR_MASK]
-          [] memop_v = MEM_SB  -> mem[addr & ADDR_MASK] := reg[rt] & 16_FF; reg_write := 0
-          [] memop_v = MEM_SH  -> mem[addr & ADDR_MASK] := reg[rt] & 16_FF; mem[(addr + 1) & ADDR_MASK] := (reg[rt] >> 8) & 16_FF; reg_write := 0
-          [] memop_v = MEM_SW  -> var a : word; a := addr & 16_FFFC; mem[a] := reg[rt] & 16_FF; mem[a + 1] := (reg[rt] >> 8) & 16_FF; mem[a + 2] := (reg[rt] >> 16) & 16_FF; mem[a + 3] := (reg[rt] >> 24) & 16_FF; reg_write := 0
-          [] else -> skip ];
-          #[ reg_write # 0 & dest # 0 -> reg[dest] := result ];
-          #[ hilo_wr # 0 -> hi := hi_new; lo := lo_new ];
-          [ in_delay_slot = true -> pc := branch_target [] else -> pc := pc + 4 ]
+            (* Memory access — inline because it touches mem[] array *)
+            [ memop_v = MEM_NONE -> skip
+            [] memop_v = MEM_LB  -> result := sign_ext8(mem[addr & ADDR_MASK])
+            [] memop_v = MEM_LBU -> result := mem[addr & ADDR_MASK]
+            [] memop_v = MEM_LH  -> var t : word; t := (mem[(addr+1) & ADDR_MASK] << 8) | mem[addr & ADDR_MASK]; [ t >= 16_8000 -> result := t | 16_FFFF0000 [] else -> result := t ]
+            [] memop_v = MEM_LHU -> result := (mem[(addr+1) & ADDR_MASK] << 8) | mem[addr & ADDR_MASK]
+            [] memop_v = MEM_LW  -> result := (mem[(addr+3) & ADDR_MASK] << 24) | (mem[(addr+2) & ADDR_MASK] << 16) | (mem[(addr+1) & ADDR_MASK] << 8) | mem[addr & ADDR_MASK]
+            [] memop_v = MEM_SB  -> mem[addr & ADDR_MASK] := reg[rt] & 16_FF; reg_write := 0
+            [] memop_v = MEM_SH  -> mem[addr & ADDR_MASK] := reg[rt] & 16_FF; mem[(addr+1) & ADDR_MASK] := (reg[rt] >> 8) & 16_FF; reg_write := 0
+            [] memop_v = MEM_SW  -> var a : word; a := addr & 16_FFFC; mem[a] := reg[rt] & 16_FF; mem[a+1] := (reg[rt] >> 8) & 16_FF; mem[a+2] := (reg[rt] >> 16) & 16_FF; mem[a+3] := (reg[rt] >> 24) & 16_FF; reg_write := 0
+            [] else -> skip ];
+            #[ reg_write # 0 & dest # 0 -> reg[dest] := result ];
+            #[ hilo_wr # 0 -> hi := hi_new; lo := lo_new ];
+            [ in_delay_slot = true -> pc := branch_target [] else -> pc := pc + 4 ]
         ]
       ] ]
     }
