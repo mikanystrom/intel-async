@@ -7,13 +7,10 @@
  *
  * Algorithm: unpack -> special-case -> multiply -> normalize -> round -> pack
  *
- * fmul is SIMPLER than fadd: no alignment step, sign is XOR, exponents add.
- * Mantissa multiply: 24-bit × 24-bit → 48-bit (exact integer multiply).
+ * fmul is simpler than fadd: no alignment step, sign is XOR, exponents add.
+ * Mantissa multiply: (M+1)-bit * (M+1)-bit -> 2*(M+1)-bit (exact).
  *
- * Bit layout (single precision, E=8, M=23):
- *   [31]    sign
- *   [30:23] biased exponent (0..255; bias=127)
- *   [22:0]  mantissa (without implicit 1 for normals)
+ * Constants follow FPTypes(E=8, M=23) naming conventions.
  *)
 
 interface FPMul;
@@ -29,6 +26,22 @@ end FPMul.
 
 module FPMul;
 
+  (* Single-precision constants from FPTypes(8, 23) *)
+  const E        = 8;
+  const M        = 23;
+  const BIAS     = 127;
+  const MAXEXP   = 255;
+  const SIGN_BIT = 31;
+  const EXP_HI   = 30;
+  const EXP_LO   = 23;
+  const MANT_HI  = 22;
+  const MANT_LO  = 0;
+  const IMPLICIT_ONE = 16_800000;
+  const MANT_MASK = 16_7FFFFF;
+  const EXP_MASK  = 16_FF;
+  const QNAN_BIT  = 16_400000;
+  const CANON_QNAN = 16_7FC00000;
+
   reveal T = process
     chp {
       var a      : bits[32];
@@ -37,78 +50,66 @@ module FPMul;
       var result : bits[32];
       var flags  : bits[4];
 
-      (* Constants *)
-      var BIAS    : nat = 127;
-      var EXP_MAX : nat = 255;
-
       *[ A?a; B?b; Mode?mode;
 
          (* ======================================================= *)
          (* 1. UNPACK                                               *)
          (* ======================================================= *)
-         var a_sign : bits[1] = a{31:31};
-         var a_exp  : nat = a{30:23};
-         var a_mant : bits[25] = a{22:0};
-         var b_sign : bits[1] = b{31:31};
-         var b_exp  : nat = b{30:23};
-         var b_mant : bits[25] = b{22:0};
+         var a_sign : bits[1] = a{SIGN_BIT:SIGN_BIT};
+         var a_exp  : nat = a{EXP_HI:EXP_LO};
+         var a_mant : bits[M + 2] = a{MANT_HI:MANT_LO};
+         var b_sign : bits[1] = b{SIGN_BIT:SIGN_BIT};
+         var b_exp  : nat = b{EXP_HI:EXP_LO};
+         var b_mant : bits[M + 2] = b{MANT_HI:MANT_LO};
 
-         (* Add implicit 1 for normals; denormals have implicit 0 *)
-         [ a_exp # 0 -> a_mant := (1 << 23) | a_mant [] else -> skip ];
-         [ b_exp # 0 -> b_mant := (1 << 23) | b_mant [] else -> skip ];
-
-         (* Treat denormal exponent as 1 (not 0) *)
+         [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant [] else -> skip ];
+         [ b_exp # 0 -> b_mant := IMPLICIT_ONE | b_mant [] else -> skip ];
          [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
          [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
 
          (* ======================================================= *)
-         (* 2. RESULT SIGN (XOR)                                    *)
+         (* 2. RESULT SIGN                                          *)
          (* ======================================================= *)
-         var r_sign : bits[1] = a_sign xor b_sign;
+         var r_sign : bits[1] = a_sign ^ b_sign;
 
          (* ======================================================= *)
          (* 3. SPECIAL CASES                                        *)
          (* ======================================================= *)
-         var a_is_nan  : bool = (a{30:23} = EXP_MAX) & (a{22:0} # 0);
-         var b_is_nan  : bool = (b{30:23} = EXP_MAX) & (b{22:0} # 0);
-         var a_is_inf  : bool = (a{30:23} = EXP_MAX) & (a{22:0} = 0);
-         var b_is_inf  : bool = (b{30:23} = EXP_MAX) & (b{22:0} = 0);
-         var a_is_zero : bool = (a{30:0} = 0);
-         var b_is_zero : bool = (b{30:0} = 0);
+         var a_is_nan  : bool = (a{EXP_HI:EXP_LO} = MAXEXP) & (a{MANT_HI:MANT_LO} # 0);
+         var b_is_nan  : bool = (b{EXP_HI:EXP_LO} = MAXEXP) & (b{MANT_HI:MANT_LO} # 0);
+         var a_is_inf  : bool = (a{EXP_HI:EXP_LO} = MAXEXP) & (a{MANT_HI:MANT_LO} = 0);
+         var b_is_inf  : bool = (b{EXP_HI:EXP_LO} = MAXEXP) & (b{MANT_HI:MANT_LO} = 0);
+         var a_is_zero : bool = (a{EXP_HI:MANT_LO} = 0);
+         var b_is_zero : bool = (b{EXP_HI:MANT_LO} = 0);
          var is_special : bool = false;
          flags := 0;
 
          [ a_is_nan = true ->
-             result := a | 16_00400000;  (* quiet NaN *)
+             result := a | QNAN_BIT;
              is_special := true
          : b_is_nan = true ->
-             result := b | 16_00400000;
+             result := b | QNAN_BIT;
              is_special := true
          : a_is_inf = true ->
              [ b_is_zero = true ->
-                 (* Inf × 0 = NaN, invalid *)
-                 result := 16_7FC00000;
+                 result := CANON_QNAN;
                  flags := flags | 8;
                  is_special := true
              : else ->
-                 (* Inf × finite/Inf = Inf with correct sign *)
-                 result := (r_sign << 31) | 16_7F800000;
+                 result := (r_sign << SIGN_BIT) | 16_7F800000;
                  is_special := true
              ]
          : b_is_inf = true ->
              [ a_is_zero = true ->
-                 (* 0 × Inf = NaN, invalid *)
-                 result := 16_7FC00000;
+                 result := CANON_QNAN;
                  flags := flags | 8;
                  is_special := true
              : else ->
-                 (* finite × Inf = Inf with correct sign *)
-                 result := (r_sign << 31) | 16_7F800000;
+                 result := (r_sign << SIGN_BIT) | 16_7F800000;
                  is_special := true
              ]
          : a_is_zero = true | b_is_zero = true ->
-             (* anything × 0 = 0 with correct sign *)
-             result := r_sign << 31;
+             result := r_sign << SIGN_BIT;
              is_special := true
          : else -> skip
          ];
@@ -118,46 +119,38 @@ module FPMul;
          (* ======================================================= *)
          (* 4. MULTIPLY MANTISSAS                                   *)
          (* ======================================================= *)
-         (* 24-bit × 24-bit → 48-bit exact integer multiply *)
          var product : bits[48] = a_mant * b_mant;
 
          (* ======================================================= *)
          (* 5. ADD EXPONENTS                                        *)
          (* ======================================================= *)
-         (* r_exp = a_exp + b_exp - bias                           *)
-         (* Use signed intermediate to detect underflow             *)
          var r_exp_raw : int = a_exp + b_exp - BIAS;
          var r_exp : nat;
 
          (* ======================================================= *)
          (* 6. NORMALIZE                                            *)
          (* ======================================================= *)
-         (* Product of 1.xxx × 1.yyy is either 1x.yyy... or 01.yyy... *)
-         (* If bit 47 is set: product is in [2, 4), shift right 1   *)
-         (* Otherwise:        product is in [1, 2), no shift needed  *)
-         var r_mant : bits[25];
+         var r_mant : bits[M + 2];
          var sticky : bits[1] = 0;
 
-         [ product{47:47} = 1 ->
-             (* Product ≥ 2: shift right 1, increment exponent *)
-             r_mant := product{47:23};
-             sticky := (product{22:0} # 0) ? 1 : 0;
+         [ product{2 * M + 1 : 2 * M + 1} = 1 ->
+             (* Product >= 2: shift right 1 *)
+             r_mant := product{2 * M + 1 : M};
+             sticky := (product{M - 1 : 0} # 0) ? 1 : 0;
              r_exp_raw := r_exp_raw + 1
          : else ->
-             (* Product < 2: take bits 46:22 *)
-             r_mant := product{46:22};
-             sticky := (product{21:0} # 0) ? 1 : 0
+             r_mant := product{2 * M : M - 1};
+             sticky := (product{M - 2 : 0} # 0) ? 1 : 0
          ];
 
-         (* Handle exponent overflow/underflow *)
+         (* Handle exponent underflow *)
          [ r_exp_raw < 1 ->
-             (* Underflow: denormalize *)
              var shift : nat = 1 - r_exp_raw;
-             [ shift > 24 ->
+             [ shift > M + 1 ->
                  sticky := (r_mant # 0) ? 1 : 0;
                  r_mant := 0
              : shift > 0 ->
-                 var shifted_out : bits[25] = r_mant & ((1 << shift) - 1);
+                 var shifted_out : bits[M + 2] = r_mant & ((1 << shift) - 1);
                  sticky := sticky | ((shifted_out # 0) ? 1 : 0);
                  r_mant := r_mant >> shift
              : else -> skip
@@ -174,24 +167,22 @@ module FPMul;
          var round_bit : bits[1] = r_mant{0:0};
          var round_up : bool = false;
 
-         [ mode = 0 ->   (* RNE: round to nearest, ties to even *)
+         [ mode = 0 ->
              round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
-         : mode = 1 ->   (* RTZ: truncate *)
+         : mode = 1 ->
              round_up := false
-         : mode = 2 ->   (* RDN: round toward -inf *)
+         : mode = 2 ->
              round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
-         : mode = 3 ->   (* RUP: round toward +inf *)
+         : mode = 3 ->
              round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
          : else -> round_up := false
          ];
 
-         (* Remove guard/round bits *)
          r_mant := r_mant >> 2;
 
          [ round_up = true ->
              r_mant := r_mant + 1;
-             (* Rounding overflow *)
-             [ r_mant{24:24} = 1 ->
+             [ r_mant{M + 1 : M + 1} = 1 ->
                  r_mant := r_mant >> 1;
                  r_exp := r_exp + 1
              : else -> skip
@@ -199,29 +190,27 @@ module FPMul;
          : else -> skip
          ];
 
-         (* Mark inexact if any rounding bits were set *)
          [ (guard = 1) | (round_bit = 1) | (sticky = 1) ->
-             flags := flags | 1   (* inexact *)
+             flags := flags | 1
          : else -> skip
          ];
 
          (* ======================================================= *)
          (* 8. PACK                                                 *)
          (* ======================================================= *)
-         (* Check for overflow *)
-         [ r_exp >= EXP_MAX ->
-             result := (r_sign << 31) | (EXP_MAX << 23);  (* infinity *)
-             flags := flags | 4 | 1   (* overflow + inexact *)
-         (* Check for underflow *)
+         [ r_exp >= MAXEXP ->
+             result := (r_sign << SIGN_BIT) | (MAXEXP << EXP_LO);
+             flags := flags | 4 | 1
          : r_exp = 0 & r_mant # 0 ->
-             result := (r_sign << 31) | (r_mant & 16_7FFFFF);
-             flags := flags | 2   (* underflow *)
-         (* Normal result *)
+             result := (r_sign << SIGN_BIT) | (r_mant & MANT_MASK);
+             flags := flags | 2
          : else ->
-             result := (r_sign << 31) | ((r_exp & 16_FF) << 23) | (r_mant & 16_7FFFFF)
+             result := (r_sign << SIGN_BIT)
+                     | ((r_exp & EXP_MASK) << EXP_LO)
+                     | (r_mant & MANT_MASK)
          ]
 
-         : else -> skip  (* is_special was true; result already set *)
+         : else -> skip
          ];
 
          Result!result;
