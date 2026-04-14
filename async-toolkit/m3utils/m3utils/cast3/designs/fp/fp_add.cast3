@@ -1,13 +1,23 @@
-(* fp_add.cast3 — IEEE 754 floating-point adder *)
+(* fp_add.cast3 — IEEE 754 single-precision floating-point adder *)
 (*
- * Sequential specification: receives two packed fp_words and a
- * rounding mode, produces the sum and exception flags.
+ * Full implementation of binary floating-point addition.
+ * Handles: normals, denormals, zeros, infinities, NaNs.
+ * Supports all four rounding modes (RNE, RTZ, RDN, RUP).
+ * Sets all four exception flags (invalid, overflow, underflow, inexact).
  *
- * Phase 1 stub: pass-through (returns first operand unchanged).
- * Phase 1b: actual IEEE 754 addition algorithm.
+ * Algorithm: unpack -> special-case -> align -> add -> normalize -> round -> pack
+ *
+ * Bit layout (single precision, E=8, M=23):
+ *   [31]    sign
+ *   [30:23] biased exponent (0..255; bias=127)
+ *   [22:0]  mantissa (without implicit 1 for normals)
  *)
 
 interface FPAdd;
+
+  (* Helper: count leading zeros in a 25-bit mantissa *)
+  procedure clz25(m : -bits[25]) : nat;
+
   type T <: process (
     port -A      : bits[32];
     port -B      : bits[32];
@@ -19,6 +29,28 @@ end FPAdd.
 
 module FPAdd;
 
+  procedure clz25(m : -bits[25]) : nat = begin
+    var n : nat = 0;
+    var v : bits[25] = m;
+    (* Binary search CLZ *)
+    [ v{24:9} = 0 -> n := n + 16; v := v << 16
+    [] else -> skip
+    ];
+    [ v{24:17} = 0 -> n := n + 8; v := v << 8
+    [] else -> skip
+    ];
+    [ v{24:21} = 0 -> n := n + 4; v := v << 4
+    [] else -> skip
+    ];
+    [ v{24:23} = 0 -> n := n + 2; v := v << 2
+    [] else -> skip
+    ];
+    [ v{24:24} = 0 -> n := n + 1
+    [] else -> skip
+    ];
+    clz25 := n
+  end;
+
   reveal T = process
     chp {
       var a      : bits[32];
@@ -27,20 +59,226 @@ module FPAdd;
       var result : bits[32];
       var flags  : bits[4];
 
+      (* Constants *)
+      var BIAS   : nat = 127;
+      var EXP_MAX : nat = 255;
+
       *[ A?a; B?b; Mode?mode;
 
-         (* TODO Phase 1b: implement IEEE 754 addition *)
-         (* Steps: *)
-         (*   1. Unpack: extract sign, exponent, mantissa *)
-         (*   2. Align: shift smaller mantissa right *)
-         (*   3. Add: mantissa addition/subtraction *)
-         (*   4. Normalize: shift result, adjust exponent *)
-         (*   5. Round: apply rounding mode *)
-         (*   6. Pack: reassemble fp_word *)
+         (* ======================================================= *)
+         (* 1. UNPACK                                               *)
+         (* ======================================================= *)
+         var a_sign : bits[1] = a{31:31};
+         var a_exp  : nat = a{30:23};
+         var a_mant : bits[25] = a{22:0};
+         var b_sign : bits[1] = b{31:31};
+         var b_exp  : nat = b{30:23};
+         var b_mant : bits[25] = b{22:0};
 
-         (* Stub: pass-through first operand, no exceptions *)
-         result := a;
+         (* Add implicit 1 for normals; denormals have implicit 0 *)
+         [ a_exp # 0 -> a_mant := (1 << 23) | a_mant [] else -> skip ];
+         [ b_exp # 0 -> b_mant := (1 << 23) | b_mant [] else -> skip ];
+
+         (* Treat denormal exponent as 1 (not 0) *)
+         [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
+         [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
+
+         (* Shift mantissas left by 1 to make room for rounding bits *)
+         a_mant := a_mant << 1;
+         b_mant := b_mant << 1;
+
+         (* ======================================================= *)
+         (* 2. SPECIAL CASES                                        *)
+         (* ======================================================= *)
+         var a_is_nan : bool = (a{30:23} = EXP_MAX) & (a{22:0} # 0);
+         var b_is_nan : bool = (b{30:23} = EXP_MAX) & (b{22:0} # 0);
+         var a_is_inf : bool = (a{30:23} = EXP_MAX) & (a{22:0} = 0);
+         var b_is_inf : bool = (b{30:23} = EXP_MAX) & (b{22:0} = 0);
+         var a_is_zero : bool = (a{30:0} = 0);
+         var b_is_zero : bool = (b{30:0} = 0);
+         var is_special : bool = false;
          flags := 0;
+
+         [ a_is_nan = true ->
+             result := a | 16_00400000;  (* quiet NaN *)
+             is_special := true
+         : b_is_nan = true ->
+             result := b | 16_00400000;
+             is_special := true
+         : a_is_inf = true & b_is_inf = true ->
+             [ a_sign = b_sign ->
+                 result := a;
+                 is_special := true
+             : else ->
+                 result := 16_7FC00000;  (* NaN: inf - inf *)
+                 flags := flags | 8;     (* invalid *)
+                 is_special := true
+             ]
+         : a_is_inf = true ->
+             result := a;
+             is_special := true
+         : b_is_inf = true ->
+             result := b;
+             is_special := true
+         : a_is_zero = true & b_is_zero = true ->
+             (* 0 + 0: sign is positive unless both negative *)
+             [ a_sign = 1 & b_sign = 1 ->
+                 result := 16_80000000
+             : else ->
+                 [ mode = 2 ->  (* RDN: -0 *)
+                     result := 16_80000000
+                 : else ->
+                     result := 0
+                 ]
+             ];
+             is_special := true
+         : a_is_zero = true ->
+             result := b;
+             is_special := true
+         : b_is_zero = true ->
+             result := a;
+             is_special := true
+         : else -> skip
+         ];
+
+         [ is_special = false ->
+
+         (* ======================================================= *)
+         (* 3. ALIGN                                                *)
+         (* ======================================================= *)
+         (* Ensure a_exp >= b_exp (swap if needed) *)
+         var swapped : bool = false;
+         [ a_exp < b_exp ->
+             var tmp_sign : bits[1] = a_sign;
+             var tmp_exp  : nat = a_exp;
+             var tmp_mant : bits[25] = a_mant;
+             a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
+             b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant;
+             swapped := true
+         : else -> skip
+         ];
+
+         var exp_diff : nat = a_exp - b_exp;
+         var sticky : bits[1] = 0;
+
+         (* Shift b_mant right by exp_diff, collecting sticky bits *)
+         [ exp_diff > 24 ->
+             sticky := (b_mant # 0) ? 1 : 0;
+             b_mant := 0
+         : exp_diff > 0 ->
+             var shifted_out : bits[25] = b_mant & ((1 << exp_diff) - 1);
+             sticky := (shifted_out # 0) ? 1 : 0;
+             b_mant := b_mant >> exp_diff
+         : else -> skip
+         ];
+
+         (* ======================================================= *)
+         (* 4. ADD/SUBTRACT MANTISSAS                               *)
+         (* ======================================================= *)
+         var r_sign : bits[1] = a_sign;
+         var r_exp  : nat = a_exp;
+         var r_mant : bits[25];
+
+         [ a_sign = b_sign ->
+             (* Same sign: add *)
+             r_mant := a_mant + b_mant
+         : else ->
+             (* Different sign: subtract *)
+             [ a_mant >= b_mant ->
+                 r_mant := a_mant - b_mant
+             : else ->
+                 r_mant := b_mant - a_mant;
+                 r_sign := b_sign
+             ]
+         ];
+
+         (* ======================================================= *)
+         (* 5. NORMALIZE                                            *)
+         (* ======================================================= *)
+         [ r_mant = 0 ->
+             (* Result is zero *)
+             r_exp := 0;
+             [ mode = 2 -> r_sign := 1   (* RDN: -0 *)
+             : else -> r_sign := 0
+             ]
+         : r_mant{24:24} = 1 ->
+             (* Overflow: shift right 1, increment exponent *)
+             sticky := sticky | r_mant{0:0};
+             r_mant := r_mant >> 1;
+             r_exp := r_exp + 1
+         : r_mant{23:23} = 0 ->
+             (* Leading zeros: shift left until bit 23 is set *)
+             var lz : nat = clz25(r_mant);
+             [ lz > 0 ->
+                 [ lz < r_exp ->
+                     r_mant := r_mant << lz;
+                     r_exp := r_exp - lz
+                 : else ->
+                     (* Denormalize *)
+                     r_mant := r_mant << (r_exp - 1);
+                     r_exp := 0
+                 ]
+             : else -> skip
+             ]
+         : else -> skip
+         ];
+
+         (* ======================================================= *)
+         (* 6. ROUND                                                *)
+         (* ======================================================= *)
+         var guard : bits[1] = r_mant{1:1};
+         var round_bit : bits[1] = r_mant{0:0};
+         var round_up : bool = false;
+
+         [ mode = 0 ->   (* RNE: round to nearest, ties to even *)
+             round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
+         : mode = 1 ->   (* RTZ: truncate *)
+             round_up := false
+         : mode = 2 ->   (* RDN: round toward -inf *)
+             round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
+         : mode = 3 ->   (* RUP: round toward +inf *)
+             round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
+         : else -> round_up := false
+         ];
+
+         (* Remove guard/round bits *)
+         r_mant := r_mant >> 2;
+
+         [ round_up = true ->
+             r_mant := r_mant + 1;
+             (* Rounding overflow: mantissa carries into exponent *)
+             [ r_mant{24:24} = 1 ->
+                 r_mant := r_mant >> 1;
+                 r_exp := r_exp + 1
+             : else -> skip
+             ]
+         : else -> skip
+         ];
+
+         (* Mark inexact if any rounding bits were set *)
+         [ (guard = 1) | (round_bit = 1) | (sticky = 1) ->
+             flags := flags | 1   (* inexact *)
+         : else -> skip
+         ];
+
+         (* ======================================================= *)
+         (* 7. PACK                                                 *)
+         (* ======================================================= *)
+         (* Check for overflow *)
+         [ r_exp >= EXP_MAX ->
+             result := (r_sign << 31) | (EXP_MAX << 23);  (* infinity *)
+             flags := flags | 4 | 1   (* overflow + inexact *)
+         (* Check for underflow *)
+         : r_exp = 0 & r_mant # 0 ->
+             result := (r_sign << 31) | (r_mant & 16_7FFFFF);
+             flags := flags | 2   (* underflow *)
+         (* Normal result *)
+         : else ->
+             result := (r_sign << 31) | ((r_exp & 16_FF) << 23) | (r_mant & 16_7FFFFF)
+         ]
+
+         : else -> skip  (* is_special was true; result already set *)
+         ];
 
          Result!result;
          Flags!flags
