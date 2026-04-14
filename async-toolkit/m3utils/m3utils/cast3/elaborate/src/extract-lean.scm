@@ -1622,6 +1622,19 @@
        (string-append indent "-- nested loop (flattened)" nl
                       (emit-step-stmts (cadr sexp) vars in-names out-names indent)))
 
+      ;; Parallel composition: emit branches sequentially
+      ;; (safe for independent assignments; for par with communication,
+      ;; the sequential order is a valid interleaving)
+      ((eq? (car sexp) 'par)
+       (string-append indent "-- par (emitted sequentially)" nl
+         (apply string-append
+           (map (lambda (s) (emit-step-stmts s vars in-names out-names indent))
+                (cdr sexp)))))
+
+      ;; Ghost statements: skip in step function
+      ((memq (car sexp) '(ghost-assign ghost-var-decl ghost-var-decl-init pragma))
+       "")
+
       ;; Selection wrapper
       ((eq? (car sexp) 'chp-block)
        (emit-step-stmts (cadr sexp) vars in-names out-names indent))
