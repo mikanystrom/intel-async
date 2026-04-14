@@ -16,10 +16,10 @@
 interface FPMul;
 
   type T <: process (
-    port -A      : bits[32];
-    port -B      : bits[32];
+    port -A      : fp_word;
+    port -B      : fp_word;
     port -Mode   : nat[0..3];
-    port +Result : bits[32];
+    port +Result : fp_word;
     port +Flags  : bits[4]
   );
 end FPMul.
@@ -36,18 +36,18 @@ module FPMul;
   const EXP_LO   = 23;
   const MANT_HI  = 22;
   const MANT_LO  = 0;
-  const IMPLICIT_ONE = 16_800000;
-  const MANT_MASK = 16_7FFFFF;
-  const EXP_MASK  = 16_FF;
+  const IMPLICIT_ONE = IMPLICIT_ONE;
+  const MANT_MASK = MANT_MASK;
+  const EXP_MASK  = EXP_MASK;
   const QNAN_BIT  = 16_400000;
-  const CANON_QNAN = 16_7FC00000;
+  const CANON_QNAN = CANON_QNAN;
 
   reveal T = process
     chp {
-      var a      : bits[32];
-      var b      : bits[32];
+      var a      : fp_word;
+      var b      : fp_word;
       var mode   : nat[0..3];
-      var result : bits[32];
+      var result : fp_word;
       var flags  : bits[4];
 
       *[ A?a; B?b; Mode?mode;
@@ -96,7 +96,7 @@ module FPMul;
                  flags := flags | 8;
                  is_special := true
              : else ->
-                 result := (r_sign << SIGN_BIT) | 16_7F800000;
+                 result := (r_sign << SIGN_BIT) | POS_INF;
                  is_special := true
              ]
          : b_is_inf = true ->
@@ -105,7 +105,7 @@ module FPMul;
                  flags := flags | 8;
                  is_special := true
              : else ->
-                 result := (r_sign << SIGN_BIT) | 16_7F800000;
+                 result := (r_sign << SIGN_BIT) | POS_INF;
                  is_special := true
              ]
          : a_is_zero = true | b_is_zero = true ->

@@ -24,11 +24,11 @@ interface FPFMA;
 
   type T <: process (
     strap -DenormalSupport : bool;
-    port -A      : bits[32];
-    port -B      : bits[32];
-    port -C      : bits[32];
+    port -A      : fp_word;
+    port -B      : fp_word;
+    port -C      : fp_word;
     port -Mode   : nat[0..3];
-    port +Result : bits[32];
+    port +Result : fp_word;
     port +Flags  : bits[4]
   );
 end FPFMA.
@@ -37,17 +37,17 @@ module FPFMA;
 
   reveal T = process
     chp {
-      var a      : bits[32];
-      var b      : bits[32];
-      var c      : bits[32];
+      var a      : fp_word;
+      var b      : fp_word;
+      var c      : fp_word;
       var mode   : nat[0..3];
-      var result : bits[32];
+      var result : fp_word;
       var flags  : bits[4];
 
       (* Bias and masks *)
       var BIAS   : nat = 127;
-      var EXP_MASK : bits[8] = 16_FF;
-      var MANT_MASK : bits[23] = 16_7FFFFF;
+      var EXP_MASK : bits[8] = EXP_MASK;
+      var MANT_MASK : bits[23] = MANT_MASK;
 
       (* Unpacked fields *)
       var a_sign : bits[1]; var a_exp : bits[8]; var a_mant : bits[24];
@@ -81,17 +81,17 @@ module FPFMA;
         a_sign := (a >> 31) & 1;
         a_exp  := (a >> 23) & EXP_MASK;
         a_mant := a & MANT_MASK;
-        #[ a_exp # 0 -> a_mant := a_mant | 16_800000 ];
+        #[ a_exp # 0 -> a_mant := a_mant | IMPLICIT_ONE ];
 
         b_sign := (b >> 31) & 1;
         b_exp  := (b >> 23) & EXP_MASK;
         b_mant := b & MANT_MASK;
-        #[ b_exp # 0 -> b_mant := b_mant | 16_800000 ];
+        #[ b_exp # 0 -> b_mant := b_mant | IMPLICIT_ONE ];
 
         c_sign := (c >> 31) & 1;
         c_exp  := (c >> 23) & EXP_MASK;
         c_mant := c & MANT_MASK;
-        #[ c_exp # 0 -> c_mant := c_mant | 16_800000 ];
+        #[ c_exp # 0 -> c_mant := c_mant | IMPLICIT_ONE ];
 
         // Classify
         a_is_zero := (a_exp = 0) & (a_mant = 0);
@@ -109,25 +109,25 @@ module FPFMA;
         // === Step 2: Special cases ===
         [ a_is_nan = true ->
           // NaN input → NaN result
-          result := a | 16_00400000;
+          result := a | QNAN_BIT;
           flags := flags | 1
 
         [] b_is_nan = true ->
-          result := b | 16_00400000;
+          result := b | QNAN_BIT;
           flags := flags | 1
 
         [] c_is_nan = true ->
-          result := c | 16_00400000;
+          result := c | QNAN_BIT;
           flags := flags | 1
 
         [] (a_is_inf = true) & (b_is_zero = true) ->
           // Inf * 0 = NaN (invalid operation)
-          result := 16_7FC00000;
+          result := CANON_QNAN;
           flags := flags | 1
 
         [] (a_is_zero = true) & (b_is_inf = true) ->
           // 0 * Inf = NaN (invalid operation)
-          result := 16_7FC00000;
+          result := CANON_QNAN;
           flags := flags | 1
 
         [] (a_is_inf = true) | (b_is_inf = true) ->
@@ -135,11 +135,11 @@ module FPFMA;
           prod_sign := a_sign ^ b_sign;
           [ (c_is_inf = true) & (prod_sign # c_sign) ->
             // Inf + (-Inf) = NaN
-            result := 16_7FC00000;
+            result := CANON_QNAN;
             flags := flags | 1
           [] else ->
             // Result is Inf with product sign
-            result := (prod_sign << 31) | 16_7F800000
+            result := (prod_sign << 31) | POS_INF
           ]
 
         [] c_is_inf = true ->
@@ -166,7 +166,7 @@ module FPFMA;
           sum_mant := prod_mant;
 
           // Pack approximate result
-          [ sum_mant >= 16_800000000000 ->
+          [ sum_mant >= IMPLICIT_ONE000000 ->
             sum_mant := sum_mant >> 1;
             sum_exp := sum_exp + 1
           [] else -> skip
