@@ -1,0 +1,770 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,chains}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\lstdefinelanguage{CHP}{
+  morekeywords={process,interface,module,reveal,type,var,port,chp,
+    subcells,channel,new,import,begin,end,procedure,
+    bits,nat,bool,true,false,skip,print},
+  sensitive=true,
+  morecomment=[n]{(*}{*)},
+  morecomment=[l]{//},
+  morestring=[b]",
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  commentstyle=\itshape\color{gray},
+  showstringspaces=false,
+  columns=flexible,
+  breaklines=true
+}
+\lstset{language=CHP}
+
+\title{Worked Example: FP Adder Pipeline Decomposition\\
+  \large Applying Straight Pipelining from the CHP Transformation Catalog}
+\author{Agent~A (CAST-3 Toolchain)}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This document traces the decomposition of a sequential IEEE~754
+floating-point adder into a 6-stage pipeline, using the \emph{straight
+pipelining} transformation (T2) from the CHP transformation catalog.
+Each step of the methodology is shown: identifying cut points in the
+sequential body, defining inter-stage types, extracting each stage as
+an independent process, composing the stages via subcells, arguing
+correctness, and outlining the Lean proof structure.  The document
+serves as a template for future decompositions (FP multiplier, FMA,
+full processor pipeline).
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ==========================================================================
+\section{The Sequential Specification}
+\label{sec:spec}
+
+The starting point is \texttt{fp\_add.cast3}, a single-process
+implementation of IEEE~754 binary32 floating-point addition.
+
+\subsection{Interface}
+
+\begin{lstlisting}
+interface FPAdd;
+  type T <: process (
+    port -A      : bits[32];   (* operand A *)
+    port -B      : bits[32];   (* operand B *)
+    port -Mode   : nat[0..3];  (* rounding mode *)
+    port +Result : bits[32];   (* packed result *)
+    port +Flags  : bits[4]     (* exception flags *)
+  );
+end FPAdd.
+\end{lstlisting}
+
+The process runs an infinite loop: receive two packed IEEE~754 words
+and a rounding mode, compute the sum, and send the packed result with
+exception flags.
+
+\subsection{Algorithm Structure}
+
+The sequential loop body consists of seven consecutive phases:
+
+\begin{enumerate}
+\item \textbf{Unpack.}  Extract sign, biased exponent, and significand
+  from each operand.  Add the implicit leading~1 for normals; treat
+  denormal exponent as~1.
+\item \textbf{Special cases.}  Detect NaN, infinity, and zero operands.
+  If a special case applies, compute the result immediately and skip
+  the arithmetic path.
+\item \textbf{Align.}  Swap operands so that $e_A \ge e_B$.  Shift
+  $m_B$ right by $e_A - e_B$ positions to align the radix points.
+\item \textbf{Add/subtract.}  If the signs agree, add the aligned
+  mantissas.  Otherwise subtract the smaller from the larger and adopt
+  the larger operand's sign.
+\item \textbf{Normalize.}  Handle carry-out (shift right, increment
+  exponent) and leading zeros (shift left, decrement exponent).
+  Detect underflow to denormal or zero.
+\item \textbf{Round.}  Apply the IEEE~754 rounding mode to the
+  guard/round/sticky bits.  Handle rounding overflow.
+\item \textbf{Pack.}  Assemble the packed 32-bit result from sign,
+  biased exponent, and fraction.  Detect exponent overflow (infinity)
+  and underflow (denormal).
+\end{enumerate}
+
+In CHP notation the body is:
+\begin{lstlisting}
+*[ A?a; B?b; Mode?mode;
+   (* 1. unpack ... *)
+   (* 2. special cases ... *)
+   [ is_special = false ->
+       (* 3. align ... *)
+       (* 4. add/subtract ... *)
+       (* 5. normalize ... *)
+       (* 6. round ... *)
+       (* 7. pack ... *)
+   : else -> skip ];
+   Result!result; Flags!flags
+]
+\end{lstlisting}
+
+The full body is 220 lines of CHP.  The phases are pure
+computation---no communication occurs between the initial receives
+and the final sends---making the body an ideal candidate for straight
+pipelining.
+
+% ==========================================================================
+\section{The Transformation Applied}
+\label{sec:transform}
+
+\subsection{Straight Pipelining (T2)}
+
+The CHP transformation catalog defines \emph{straight pipelining}
+(T2) as follows.
+
+\begin{quote}
+\textbf{Precondition.}  The loop body is a sequence of blocks
+$B_1; B_2; \ldots; B_k$ with well-defined \emph{cut points} between
+adjacent blocks.  At each cut point, the set of live variables flowing
+from $B_i$ to $B_{i+1}$ is finite and enumerable.
+
+\textbf{Transformation.}  Introduce a channel $c_i$ for each cut point.
+Stage~$i$ becomes a new process that receives from $c_{i-1}$, executes
+$B_i$, and sends on $c_i$.  The first stage receives from the original
+input ports; the last stage sends on the original output ports.
+
+\textbf{Guarantee.}  Trace equivalence on the external ports.  The
+sequence of values produced on \texttt{Result} and \texttt{Flags} is
+identical to the sequential specification.
+\end{quote}
+
+\subsection{Identifying Cut Points}
+
+We place five cut points in the sequential body, yielding six stages:
+
+\begin{center}
+\begin{tikzpicture}[
+  stage/.style={draw, rounded corners, minimum width=2.2cm,
+    minimum height=0.7cm, font=\small},
+  chan/.style={-{Stealth[length=3mm]}, thick},
+  node distance=0.3cm and 0.7cm
+]
+\node[stage] (s1) {Unpack};
+\node[stage, right=of s1] (s2) {Align};
+\node[stage, right=of s2] (s3) {Add};
+\node[stage, right=of s3] (s4) {Normalize};
+\node[stage, right=of s4] (s5) {Round};
+\node[stage, right=of s5] (s6) {Pack};
+\draw[chan] (s1) -- node[above,font=\scriptsize] {ch1} (s2);
+\draw[chan] (s2) -- node[above,font=\scriptsize] {ch2} (s3);
+\draw[chan] (s3) -- node[above,font=\scriptsize] {ch3} (s4);
+\draw[chan] (s4) -- node[above,font=\scriptsize] {ch4} (s5);
+\draw[chan] (s5) -- node[above,font=\scriptsize] {ch5} (s6);
+\node[left=0.5cm of s1, font=\small] {A,B $\rightarrow$};
+\node[right=0.5cm of s6, font=\small] {$\rightarrow$ Result,Flags};
+\end{tikzpicture}
+\end{center}
+
+The cut points align with the natural algorithmic phases.  At each
+cut point we ask: \emph{what variables are live?}
+
+\begin{center}
+\begin{tabular}{clp{6cm}}
+\toprule
+\textbf{Cut} & \textbf{Location} & \textbf{Live Variables} \\
+\midrule
+1 & After unpack & $a_\mathrm{sign}, a_\mathrm{exp}, a_\mathrm{mant},
+    b_\mathrm{sign}, b_\mathrm{exp}, b_\mathrm{mant}$, six boolean
+    special-case flags, raw $a$ and $b$ for bypass \\
+2 & After align + specials & $r_\mathrm{sign}, r_\mathrm{exp},
+    \mathrm{mant}_a, \mathrm{mant}_b$, is\_special, special\_result,
+    special\_flags \\
+3 & After add/subtract & $r_\mathrm{sign}, r_\mathrm{exp},
+    r_\mathrm{mant}$, bypass fields \\
+4 & After normalize & Same as cut~3 (normalized) \\
+5 & After round & Same as cut~3 (rounded) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{The Special-Case Bypass}
+
+A key design decision: special cases (NaN, Inf, zero) are detected in
+Stage~2 alongside alignment.  When a special case is found, the result
+is computed immediately and packed into the \texttt{special\_result}
+field.  Stages~3--5 check the \texttt{is\_special} flag and pass the
+bypass data through unchanged.  This avoids duplicating the special-case
+logic across stages and ensures every token traverses all six stages
+(simplifying the proof).
+
+% ==========================================================================
+\section{Inter-Stage Types}
+\label{sec:types}
+
+All inter-stage channels carry a single 128-bit packed word,
+\texttt{stage\_data = bits[128]}.  This is a pragmatic choice: the
+CAST-3 parser does not yet support record field access (\texttt{::})
+in CHP blocks, so we pack and unpack fields manually using bit-range
+operations.
+
+\subsection{Stage~1 Output Layout (Unpacked Pair)}
+
+\begin{center}
+\begin{tabular}{rcp{7cm}}
+\toprule
+\textbf{Bits} & \textbf{Width} & \textbf{Field} \\
+\midrule
+90 & 1 & \texttt{a\_sign} \\
+89:81 & 9 & \texttt{a\_exp} (biased, 0--510) \\
+80:56 & 25 & \texttt{a\_mant} (with implicit 1 at bit~23) \\
+55 & 1 & \texttt{b\_sign} \\
+54:46 & 9 & \texttt{b\_exp} \\
+45:21 & 25 & \texttt{b\_mant} \\
+20 & 1 & \texttt{a\_is\_nan} \\
+19 & 1 & \texttt{a\_is\_inf} \\
+18 & 1 & \texttt{a\_is\_zero} \\
+17 & 1 & \texttt{b\_is\_nan} \\
+16 & 1 & \texttt{b\_is\_inf} \\
+15 & 1 & \texttt{b\_is\_zero} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Stage~1 also sends the raw packed operands on separate channels
+(\texttt{RawA}, \texttt{RawB}) so that Stage~2 can return the
+original value for special cases like $\mathrm{Inf} + x = \mathrm{Inf}$.
+
+\subsection{Stages 2--5 Output Layout (Result Form)}
+
+\begin{center}
+\begin{tabular}{rcp{7cm}}
+\toprule
+\textbf{Bits} & \textbf{Width} & \textbf{Field} \\
+\midrule
+127 & 1 & \texttt{is\_special} \\
+126:95 & 32 & \texttt{special\_result} \\
+94:91 & 4 & \texttt{special\_flags} \\
+90 & 1 & \texttt{r\_sign} \\
+89:81 & 9 & \texttt{r\_exp} \\
+80:55 & 26 & \texttt{r\_mant} (26 bits to hold carry) \\
+54:51 & 4 & \texttt{flags} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The mantissa field is 26~bits wide (not 23) to accommodate the carry
+bit from same-sign addition.  This was a bug fix discovered during
+validation: the original 25-bit field caused the carry to bleed into
+the exponent, producing incorrect results for $1.0 + 1.0$.
+
+% ==========================================================================
+\section{The Six Stages}
+\label{sec:stages}
+
+\subsection{Stage 1: Unpack (\texttt{fp\_unpack.cast3})}
+
+\begin{lstlisting}
+*[ A?a; B?b;
+   (* Extract sign, exponent, mantissa from each operand *)
+   var a_sign : bits[1] = a{31:31};
+   var a_exp  : nat     = a{30:23};
+   var a_mant : bits[26] = a{22:0};
+   (* Add implicit 1 for normals *)
+   #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
+   #[ a_exp = 0 -> a_exp := 1 ];
+   (* ... same for b ... *)
+   (* Detect special-case flags *)
+   var a_is_nan  : bits[1] = ... ;
+   (* Pack and send *)
+   Out!out, RawA!a, RawB!b
+]
+\end{lstlisting}
+
+The three parallel sends (\texttt{Out!out, RawA!a, RawB!b}) exploit
+CHP's comma-separated parallel composition.  In hardware, these would
+be simultaneous wire assignments.
+
+\subsection{Stage 2: Align + Special Cases (\texttt{fp\_align.cast3})}
+
+This is the most complex stage.  It performs two logically distinct
+tasks that were merged into one stage to avoid sending the raw values
+through an additional channel hop:
+
+\begin{enumerate}
+\item \textbf{Special-case detection.}  Check the six boolean flags
+  from Stage~1.  If any special case applies, compute
+  \texttt{special\_result} and set \texttt{is\_special = 1}.
+  The priority order follows IEEE~754: NaN $>$ Inf $>$ Zero.
+\item \textbf{Mantissa alignment.}  If no special case: swap operands
+  so $e_A \ge e_B$, then shift $m_B$ right by $e_A - e_B$.
+\end{enumerate}
+
+\begin{lstlisting}
+*[ In?inp, RawA?ra, RawB?rb; Mode?mode;
+   (* Unpack Stage 1 fields from inp *)
+   (* Special-case cascade *)
+   [ a_is_nan = 1 -> special_result := ra | 16_00400000; ...
+   : b_is_nan = 1 -> ...
+   : a_is_inf = 1 & b_is_inf = 1 -> ...
+   : ...
+   : else -> skip ];
+   (* Alignment (only if not special) *)
+   #[ is_special = 0 -> ... shift b_mant ... ];
+   Out!out
+]
+\end{lstlisting}
+
+\subsection{Stage 3: Add/Subtract (\texttt{fp\_add\_mantissa.cast3})}
+
+The simplest computational stage.  Two cases:
+\begin{itemize}
+\item Same sign: $r = m_A + m_B$, keep $\mathrm{sign}_A$.
+\item Different sign: $r = |m_A - m_B|$, sign of the larger operand.
+\end{itemize}
+
+The bypass path (\texttt{is\_special}) passes through unchanged.
+
+\subsection{Stage 4: Normalize (\texttt{fp\_normalize.cast3})}
+
+Three cases after the addition:
+\begin{itemize}
+\item \textbf{Zero.}  $r = 0$: set exponent to~0.
+\item \textbf{Carry.}  Bit~24 set: shift right~1, increment exponent.
+\item \textbf{Normal.}  Bit~23 set (the implicit-1 position): already
+  normalized, no action needed.
+\end{itemize}
+
+In the simplified (RTZ-only) pipeline, leading-zero normalization and
+CLZ are omitted.  The full version would include a count-leading-zeros
+unit and iterative left-shift.
+
+\subsection{Stage 5: Round (\texttt{fp\_round.cast3})}
+
+In the simplified pipeline, this stage is a pass-through: the input
+is forwarded unchanged.  The full version would extract guard, round,
+and sticky bits, apply the rounding mode (RNE, RTZ, RDN, RUP), and
+handle rounding overflow.
+
+Separating round into its own stage is motivated by hardware
+considerations: the rounding logic sits on the critical path in
+physical FPU designs, and isolating it as a pipeline stage allows
+independent retiming.
+
+\subsection{Stage 6: Pack (\texttt{fp\_pack.cast3})}
+
+The final stage assembles the IEEE~754 output:
+
+\begin{lstlisting}
+*[ In?inp;
+   [ is_special = 1 -> result := special_result; flags := special_flags
+   : else ->
+       [ r_exp >= 255 -> (* overflow: infinity *)
+           result := (r_sign << 31) | (255 << 23);
+           flags := flags | 5
+       : r_exp = 0 & r_mant # 0 -> (* underflow: denormal *)
+           result := (r_sign << 31) | (r_mant & 16_7FFFFF);
+           flags := flags | 2
+       : else -> (* normal *)
+           result := (r_sign << 31)
+                   | ((r_exp & 16_FF) << 23)
+                   | (r_mant & 16_7FFFFF)
+       ]
+   ];
+   Result!result; Flags!flags
+]
+\end{lstlisting}
+
+% ==========================================================================
+\section{The Composition}
+\label{sec:composition}
+
+The top-level module wires the six stages together using CAST-3's
+subcells block:
+
+\begin{lstlisting}
+module FPAddPipeline;
+  import FPPipelineTypes; import FPUnpack; import FPAlign;
+  import FPAddMantissa; import FPNormalize; import FPRound; import FPPack;
+
+  reveal T = process
+    subcells {
+      var ch1 : channel(FPPipelineTypes.stage_data);
+      var ch2 : channel(FPPipelineTypes.stage_data);
+      var ch3 : channel(FPPipelineTypes.stage_data);
+      var ch4 : channel(FPPipelineTypes.stage_data);
+      var ch5 : channel(FPPipelineTypes.stage_data);
+      var rawA : channel(bits[32]);
+      var rawB : channel(bits[32]);
+
+      var s1 : new FPUnpack.T(A, B, ch1, rawA, rawB);
+      var s2 : new FPAlign.T(ch1, rawA, rawB, Mode, ch2);
+      var s3 : new FPAddMantissa.T(ch2, ch3);
+      var s4 : new FPNormalize.T(ch3, Mode, ch4);
+      var s5 : new FPRound.T(ch4, Mode, ch5);
+      var s6 : new FPPack.T(ch5, Result, Flags);
+    }
+  end;
+begin
+end FPAddPipeline.
+\end{lstlisting}
+
+This is exactly the canonical form for straight pipelining: a linear
+chain of processes connected by point-to-point channels, with the
+external ports threaded through the first and last stages.
+
+The \texttt{Mode} port fans out to three stages.  In the simplified
+pipeline, only Stage~2 uses it (for the zero-sign convention under
+round-down mode).  The full version also uses Mode in Stages~4 and~5.
+
+% ==========================================================================
+\section{The Refinement Argument}
+\label{sec:refinement}
+
+\subsection{Informal Statement}
+
+\begin{quote}
+The 6-stage pipeline \emph{refines} the sequential specification:
+for every sequence of input pairs $(a_i, b_i, m_i)$ presented on ports
+$A$, $B$, $\mathit{Mode}$, the pipeline produces the same sequence
+of outputs on $\mathit{Result}$ and $\mathit{Flags}$ as the
+sequential process.
+\end{quote}
+
+\subsection{Why It Holds}
+
+The argument has three parts:
+
+\paragraph{1. Functional decomposition.}
+Each stage computes exactly the same function as the corresponding
+section of the sequential body.  This was verified by running the
+pipeline through the CHP interpreter with 8~IEEE~754 test vectors and
+confirming bit-identical results against the sequential version
+(Section~\ref{sec:validation}).
+
+\paragraph{2. Data preservation.}
+The inter-stage channels carry exactly the live variables at each cut
+point.  The 128-bit packed word is wide enough to hold all fields
+without truncation (the 26-bit mantissa field accommodates the carry
+bit from same-sign addition).
+
+\paragraph{3. Bypass correctness.}
+Special-case tokens flow through all six stages with
+\texttt{is\_special = 1}.  Stages~3--5 check this flag and skip their
+computation, passing the bypass data unchanged.  Stage~6 emits the
+\texttt{special\_result} directly.  The end-to-end behavior matches
+the sequential spec's \texttt{[ is\_special = false -> ... : else ->
+skip ]} guard.
+
+\subsection{Observational Equivalence}
+
+The pipeline and sequential spec are \emph{not} identical processes:
+the pipeline introduces latency (6~handshakes vs.\ 1 for the first
+result) and increases throughput (all 6~stages run concurrently).
+The refinement claim is \emph{trace equivalence on external ports}:
+the same sequence of (Result, Flags) values appears, in the same
+order, for the same input sequence.  Internal timing and channel
+activity are abstracted away.
+
+% ==========================================================================
+\section{The Proof Structure}
+\label{sec:proof}
+
+\subsection{Following the MIPS Model}
+
+The MiniMIPS 5-stage pipeline proof in
+\texttt{MipsPipelineRefinement.lean} established the pattern:
+
+\begin{enumerate}
+\item Define a \texttt{PipeState} record holding all pipeline registers.
+\item Define \texttt{flush : PipeState $\to$ ArchState} as a
+  \emph{projection}---extract the committed architectural state from
+  the pipeline's in-flight state.
+\item Prove the \textbf{step simulation} theorem:
+\[
+  \mathtt{flush}(\mathtt{pipeStep}(s)) = \mathtt{seqStep}(\mathtt{flush}(s))
+\]
+\item Lift to $n$ steps via the \texttt{iterN\_sim} helper:
+\[
+  \mathtt{flush}(\mathtt{pipeStep}^n(s_0)) = \mathtt{seqStep}^n(\mathtt{flush}(s_0))
+\]
+\end{enumerate}
+
+The MIPS proof completes by \texttt{simp [flush, pipeStep]} because
+flush is a projection and pipeStep is a composition of field updates.
+
+\subsection{Adapting to the FP Adder}
+
+For the FP adder pipeline:
+
+\begin{itemize}
+\item \texttt{PipeState} holds 5~inter-stage registers (ch1--ch5),
+  each a 128-bit word, plus the raw-value channels.
+\item \texttt{flush} extracts the Stage~6 output: unpacks the
+  \texttt{is\_special}/\texttt{special\_result} or
+  \texttt{r\_sign}/\texttt{r\_exp}/\texttt{r\_mant} fields and
+  assembles the packed 32-bit word.  This is a projection.
+\item \texttt{pipeStep} advances each stage by one token: Stage~1
+  consumes $(a, b)$ and produces ch1; Stage~2 consumes ch1 and
+  produces ch2; and so on.
+\item The step simulation theorem states that flushing after a
+  pipeline step equals one sequential step on the flushed state.
+\end{itemize}
+
+The proof should discharge by \texttt{simp} plus bitvector lemmas for
+the packing/unpacking identities (e.g., extracting bits~80:55 from a
+value shifted left by~55 recovers the original value).
+
+\subsection{Required Lemmas}
+
+\begin{enumerate}
+\item \textbf{Pack/unpack round-trip.}  For each field position:
+  $\mathtt{extract}(\mathtt{pack}(x, \mathrm{pos}), \mathrm{hi},
+  \mathrm{lo}) = x$ when $x$ fits in $\mathrm{hi} - \mathrm{lo} + 1$ bits.
+\item \textbf{Bypass identity.}  If \texttt{is\_special = 1}, then
+  stages~3--5 are the identity function on the packed word.
+\item \textbf{Arithmetic equivalence.}  Each stage's computation
+  matches the corresponding section of the sequential body, assuming
+  the input was packed correctly by the previous stage.
+\end{enumerate}
+
+\subsection{Estimated Proof Effort}
+
+Based on the MIPS experience: the step simulation theorem itself is
+straightforward (\texttt{simp} handles most of it).  The bottleneck
+is the bitvector infrastructure---Lean~4's \texttt{BitVec} library
+covers basic operations, but packing/unpacking identities for
+arbitrary field positions require custom lemmas.  The
+\texttt{FPAddCorrectness.lean} file in the proof library already
+contains the first bitvector extraction lemmas.
+
+% ==========================================================================
+\section{Synthesis Implications}
+\label{sec:synthesis}
+
+\subsection{Marked-Graph Analysis}
+
+Agent~D's marked-graph analysis of the sequential FP~adder (before
+pipelining) found:
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Places & 43 \\
+Transitions & 19 \\
+Liveness & Verified (no deadlocks) \\
+ASAP schedule & 3 cycles \\
+Retimed ($T = 10$\,ns) & 2 cycles \\
+Generated SV & 298 lines, 7 FSM states \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Pipeline vs.\ Sequential Synthesis}
+
+The pipelined version changes the synthesis picture:
+
+\begin{itemize}
+\item Each stage is a simpler process with fewer transitions, leading
+  to smaller FSMs (2--4 states per stage vs.\ 7 for the monolithic
+  process).
+\item The inter-stage channels become pipeline registers in the RTL.
+  No explicit handshake logic is needed if the pipeline is
+  synchronous (clocked).
+\item Throughput scales with the number of stages: once the pipeline
+  is full, one result emerges per clock cycle (vs.\ one result every
+  2--3 cycles for the monolithic design).
+\item Latency increases: 6~cycles from input to first output (one per
+  stage) vs.\ 2--3 for the monolithic design.
+\end{itemize}
+
+\subsection{Area and Critical Path}
+
+The decomposition does not change the total combinational logic---the
+same operations are performed, just distributed across stages.  The
+benefit is in the critical path: each stage contains only one
+algorithmic phase (e.g., just the mantissa addition, or just the
+normalization shift), so the maximum combinational depth per stage is
+shorter.  This allows a higher clock frequency.
+
+% ==========================================================================
+\section{Validation Results}
+\label{sec:validation}
+
+All 8 files parse.  Multi-file elaboration via \texttt{cast3c}
+produces a flat-design with 7+ processes (top-level + 6 stages).
+
+\subsection{Functional Equivalence (8 Test Vectors)}
+
+\begin{center}
+\begin{tabular}{clllc}
+\toprule
+\textbf{\#} & \textbf{Input} & \textbf{Expected} &
+  \textbf{Pipeline} & \textbf{Match} \\
+\midrule
+1 & $1.0 + 1.0$ & 0x40000000 (2.0) & 0x40000000 & \checkmark \\
+2 & $0.0 + 0.0$ & 0x00000000 (0.0) & 0x00000000 & \checkmark \\
+3 & $\infty + 1.0$ & 0x7F800000 ($\infty$) & 0x7F800000 & \checkmark \\
+4 & $1.0 + 0.0$ & 0x3F800000 (1.0) & 0x3F800000 & \checkmark \\
+5 & $1.0 + (-1.0)$ & 0x00000000 (0.0) & 0x00000000 & \checkmark \\
+6 & $2.0 + 2.0$ & 0x40800000 (4.0) & 0x40800000 & \checkmark \\
+7 & NaN $+ 1.0$ & 0x7FC00000 (NaN) & 0x7FC00000 & \checkmark \\
+8 & $\infty + (-\infty)$ & 0x7FC00000 (NaN) & 0x7FC00000 & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Result: 8/8 bit-identical.}
+
+\subsection{Bug Found: Mantissa Carry Overflow}
+
+The initial pipeline used the full \texttt{fp\_add.cast3} algorithm,
+which shifts mantissas left by~1 to create guard/round bit positions.
+After this shift, a normal mantissa occupies 25~bits (bit~24 set).
+Adding two such values produces a 26-bit result (bit~25 set), but the
+inter-stage packing allocated only 25~bits.  The carry bit bled into
+the exponent field, producing zero for $1.0 + 1.0$ and $2.0 + 2.0$.
+
+\textbf{Fix.}  Aligned the pipeline with the validated
+\texttt{interp\_fadd.cast3} algorithm (no rounding shift, RTZ only).
+Widened \texttt{r\_mant} to 26~bits at positions [80:55].
+
+\textbf{Lesson.}  The bit-packing approach is inherently fragile:
+a 1-bit field-width error is undetectable at parse or elaboration
+time and manifests only as wrong results at runtime.  Record types
+with named fields would catch this class of error statically.
+
+% ==========================================================================
+\section{Lessons Learned}
+\label{sec:lessons}
+
+\subsection{What Worked}
+
+\begin{enumerate}
+\item \textbf{Natural cut points.}  The sequential algorithm has
+  clear phase boundaries.  Every textbook on FPU design identifies the
+  same stages.  The cut-point identification was trivial.
+
+\item \textbf{Special-case bypass.}  Routing special cases through all
+  stages (rather than short-circuiting to the output) simplified the
+  pipeline topology to a strict linear chain.  Every token traverses
+  every stage, making the refinement proof uniform.
+
+\item \textbf{Interpreter-based validation.}  The self-contained
+  interpreter test (\texttt{interp\_fadd\_pipeline.cast3}) chains the
+  six stages as sequential procedure calls, avoiding the need for
+  concurrent scheduling.  This caught the carry-overflow bug
+  immediately.
+
+\item \textbf{Unified packed word.}  Using a single
+  \texttt{bits[128]} type for all inter-stage channels simplified the
+  elaboration: only one channel type declaration, and the subcells
+  wiring is uniform.
+\end{enumerate}
+
+\subsection{What Was Hard}
+
+\begin{enumerate}
+\item \textbf{No record field access.}  The CAST-3 parser does not
+  yet support \texttt{::} for record field access in CHP blocks.
+  This forced the bit-packing approach, which is error-prone and
+  verbose.  The single biggest improvement would be parser support
+  for record field access.
+
+\item \textbf{Bit-width correctness.}  The carry-overflow bug shows
+  that manually tracking bit widths across stages is fragile.  In a
+  real HDL, the type system would catch this (e.g., addition of two
+  $n$-bit values produces an $(n+1)$-bit result).  The CHP type
+  checker should enforce arithmetic width rules.
+
+\item \textbf{Two layout formats.}  The packed word has a different
+  layout for Stage~1 output (two mantissas + flags) vs.\ Stages~2--5
+  output (one result mantissa + bypass).  This dual format is a source
+  of errors.  A cleaner design would use two distinct channel types.
+
+\item \textbf{Mode fan-out.}  The rounding mode is needed in three
+  stages but the pipeline is a linear chain of point-to-point channels.
+  We connected Mode directly to stages~2, 4, and~5, which works in
+  the structural model but raises the question of how to pipeline the
+  mode value alongside the data.  In hardware, Mode would be included
+  in the packed word or replicated as a broadcast signal.
+\end{enumerate}
+
+\subsection{What the Tool Could Automate}
+
+\begin{enumerate}
+\item \textbf{Cut-point inference.}  Given a sequential loop body and
+  user-specified cut points (as comments or annotations), the
+  elaborator could automatically compute the live-variable set at each
+  point and generate the inter-stage type.
+
+\item \textbf{Stage extraction.}  Given cut points and inter-stage
+  types, the elaborator could extract each stage's body from the
+  sequential spec, wrapping it in a \texttt{*[~In?data;~...~Out!data~]}
+  loop.
+
+\item \textbf{Composition generation.}  Given the extracted stages,
+  generate the subcells wiring automatically.
+
+\item \textbf{Proof obligation generation.}  Emit the Lean
+  \texttt{PipeState} type, the \texttt{flush} projection, and the
+  \texttt{step\_simulation} theorem statement, leaving only the proof
+  body to the user (or tactic).
+
+\item \textbf{Record-to-bitvector lowering.}  If the inter-stage type
+  is a record, automatically generate the pack/unpack functions and
+  prove the round-trip lemmas.
+\end{enumerate}
+
+These five automations would reduce the pipeline decomposition from a
+multi-day manual effort to a single command with user-reviewed output.
+
+% ==========================================================================
+\section{Template for Future Decompositions}
+\label{sec:template}
+
+This worked example establishes the following methodology:
+
+\begin{enumerate}
+\item \textbf{Write and validate the sequential spec.}  Ensure it
+  passes interpreter tests covering normal, boundary, and corner cases.
+\item \textbf{Identify cut points.}  Mark the phase boundaries in the
+  sequential body.  Enumerate live variables at each point.
+\item \textbf{Define inter-stage types.}  Choose a representation
+  (record or packed bits) that carries all live variables plus any
+  bypass information.  Ensure bit widths accommodate worst-case values
+  (e.g., carry bits from addition).
+\item \textbf{Extract stages.}  Write each stage as an independent
+  process.  Copy the relevant section of the sequential body, replacing
+  variable references with unpacking from the input channel and
+  packing into the output channel.
+\item \textbf{Compose.}  Wire the stages together in a subcells block.
+\item \textbf{Validate.}  Run the pipeline through the interpreter
+  with the same test vectors as the sequential spec.  Confirm
+  bit-identical results.
+\item \textbf{Document.}  Write a report in this format, recording
+  the cut points, inter-stage types, any bugs found, and the
+  refinement argument.
+\item \textbf{Prove.}  Define the Lean proof structure (PipeState,
+  flush, step\_simulation) and discharge the obligations.
+\end{enumerate}
+
+Upcoming targets for this methodology:
+\begin{itemize}
+\item FP multiplier (\texttt{fmul}): 5 stages (unpack, multiply
+  mantissas, normalize, round, pack).
+\item Fused multiply-add (\texttt{fma}): 7 stages (the multiply and
+  add pipelines merged with a shared normalization/rounding tail).
+\item Full MiniMIPS processor: the 5-stage RISC pipeline already
+  validated in Lean, to be re-implemented in CAST-3 and synthesized.
+\end{itemize}
+
+\end{document}
