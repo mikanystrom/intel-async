@@ -115,15 +115,39 @@ theorem step_sim_fixed_imem (imem : Word → Word) (s : PipeState) (h : s.imem =
     flush (pipeStep s) = seqStep (flush s) imem := by
   rw [← h]; exact step_simulation s
 
+/-- iterN preserves imem through pipeStep. -/
+theorem iterN_pipeStep_preserves_imem (n : Nat) (s : PipeState) :
+    (iterN pipeStep n s).imem = s.imem := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ k ih => simp [iterN]; exact ih (pipeStep s)
+
+/-- Generalized induction: flush commutes with iterN pipeStep,
+    using the imem from the current state at each step. -/
+theorem flush_iterN_pipeStep (n : Nat) (s : PipeState) :
+    flush (iterN pipeStep n s) =
+    iterN (fun a => seqStep a s.imem) n (flush s) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ k ih =>
+    simp only [iterN]
+    -- After one pipeStep, imem is preserved
+    have h_imem : (pipeStep s).imem = s.imem := pipeStep_preserves_imem s
+    -- IH on the stepped state
+    rw [ih (pipeStep s)]
+    -- Now: iterN g k (flush (pipeStep s)) = iterN g k (g (flush s))
+    -- where g = fun a => seqStep a (pipeStep s).imem
+    -- and we need g = fun a => seqStep a s.imem
+    -- Since (pipeStep s).imem = s.imem, these are the same
+    rw [h_imem, step_simulation]
+
 /-- Inductive refinement: n pipeline steps = n sequential steps. -/
 theorem pipeline_refines_seq (n : Nat) (s₀ : PipeState)
     (h_init : flush s₀ = ArchState.mk 0 (fun _ => 0) (fun _ => 0) 0 0) :
     flush (iterN pipeStep n s₀) =
     iterN (fun a => seqStep a s₀.imem) n (ArchState.mk 0 (fun _ => 0) (fun _ => 0) 0 0) := by
   rw [← h_init]
-  -- Follows from step_simulation + imem preservation.
-  -- The induction needs a generalized IH that tracks imem = s₀.imem.
-  sorry
+  exact flush_iterN_pipeStep n s₀
 
 /-- Galois insertion: flushing a gamma-lifted state recovers it. -/
 def gamma (a : ArchState) (imem : Word → Word) : PipeState where
