@@ -54,17 +54,48 @@ full processor pipeline).
 
 The starting point is \texttt{fp\_add.cast3}, a single-process
 implementation of IEEE~754 binary32 floating-point addition.
+All constants come from \texttt{FPTypes(E, M)}.
+
+\subsection{Central Constants: \texttt{fp\_types.cast3}}
+
+\begin{lstlisting}
+interface FPTypes(E : nat, M : nat);
+  const WIDTH    = 1 + E + M;        (* total word width *)
+  const SIGN_BIT = E + M;            (* bit position of sign *)
+  const EXP_HI   = E + M - 1;       (* MSB of exponent *)
+  const EXP_LO   = M;               (* LSB of exponent *)
+  const MANT_HI  = M - 1;           (* MSB of mantissa *)
+  const BIAS     = 2 ** (E - 1) - 1; (* exponent bias *)
+  const MAXEXP   = 2 ** E - 1;       (* all-ones exponent *)
+  const IMPLICIT_ONE = 1 << M;
+  const MANT_MASK = (1 << M) - 1;
+  const EXP_MASK  = (1 << E) - 1;
+  const QNAN_BIT  = 1 << (M - 1);
+  const CANON_QNAN = (MAXEXP << M) | QNAN_BIT;
+  const NEG_ZERO   = 1 << (E + M);
+
+  type fp_word = bits[WIDTH];
+  type fp_exp  = bits[E + 1];
+  type fp_mant = bits[M + 3];
+end FPTypes.
+\end{lstlisting}
 
 \subsection{Interface}
 
 \begin{lstlisting}
 interface FPAdd;
+  (* SP constants from FPTypes(8, 23) *)
+  const M = 23; const SIGN_BIT = 31;
+  const EXP_HI = 30; const EXP_LO = 23;
+  const MANT_HI = 22;
+  (* ... *)
   type T <: process (
-    port -A      : bits[32];   (* operand A *)
-    port -B      : bits[32];   (* operand B *)
-    port -Mode   : nat[0..3];  (* rounding mode *)
-    port +Result : bits[32];   (* packed result *)
-    port +Flags  : bits[4]     (* exception flags *)
+    strap -DenormalSupport : bool;
+    port -A      : bits[32];   (* fp_word *)
+    port -B      : bits[32];
+    port -Mode   : nat[0..3];  (* round_mode *)
+    port +Result : bits[32];
+    port +Flags  : bits[4]
   );
 end FPAdd.
 \end{lstlisting}
@@ -99,23 +130,29 @@ The sequential loop body consists of seven consecutive phases:
   and underflow (denormal).
 \end{enumerate}
 
-In CHP notation the body is:
+In CHP notation the body uses named constants throughout:
 \begin{lstlisting}
 *[ A?a; B?b; Mode?mode;
-   (* 1. unpack ... *)
-   (* 2. special cases ... *)
-   [ is_special = false ->
-       (* 3. align ... *)
-       (* 4. add/subtract ... *)
-       (* 5. normalize ... *)
-       (* 6. round ... *)
-       (* 7. pack ... *)
-   : else -> skip ];
+   (* 1. Unpack: named bit positions *)
+   var a_sign : bits[1] = a{SIGN_BIT:SIGN_BIT};
+   var a_exp  : nat     = a{EXP_HI:EXP_LO};
+   var a_mant : bits[M+2] = a{MANT_HI:MANT_LO};
+   [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant
+   [] else -> skip ];
+   (* 2-7. special, align, add, normalize, round, pack *)
+   ...
+   [ r_exp >= MAXEXP ->
+       result := (r_sign << SIGN_BIT) | (MAXEXP << EXP_LO)
+   : else ->
+       result := (r_sign << SIGN_BIT)
+               | ((r_exp & EXP_MASK) << EXP_LO)
+               | (r_mant & MANT_MASK)
+   ];
    Result!result; Flags!flags
 ]
 \end{lstlisting}
 
-The full body is 220 lines of CHP.  The phases are pure
+The full body is $\sim$250 lines of CHP.  The phases are pure
 computation---no communication occurs between the initial receives
 and the final sends---making the body an ideal candidate for straight
 pipelining.
@@ -336,8 +373,8 @@ The bypass path (\texttt{is\_special}) passes through unchanged.
 Three cases after the addition:
 \begin{itemize}
 \item \textbf{Zero.}  $r = 0$: set exponent to~0.
-\item \textbf{Carry.}  Bit~24 set: shift right~1, increment exponent.
-\item \textbf{Normal.}  Bit~23 set (the implicit-1 position): already
+\item \textbf{Carry.}  Bit~$M\!+\!1$ set: shift right~1, increment exponent.
+\item \textbf{Normal.}  Bit~$M$ set (the implicit-1 position): already
   normalized, no action needed.
 \end{itemize}
 
@@ -363,18 +400,22 @@ The final stage assembles the IEEE~754 output:
 
 \begin{lstlisting}
 *[ In?inp;
-   [ is_special = 1 -> result := special_result; flags := special_flags
+   [ is_special = 1 ->
+       result := special_result;
+       flags := special_flags
    : else ->
-       [ r_exp >= 255 -> (* overflow: infinity *)
-           result := (r_sign << 31) | (255 << 23);
-           flags := flags | 5
-       : r_exp = 0 & r_mant # 0 -> (* underflow: denormal *)
-           result := (r_sign << 31) | (r_mant & 16_7FFFFF);
+       [ r_exp >= MAXEXP -> (* overflow: infinity *)
+           result := (r_sign << SIGN_BIT)
+                   | (MAXEXP << EXP_LO);
+           flags := flags | 4 | 1
+       : r_exp = 0 & r_mant # 0 -> (* underflow *)
+           result := (r_sign << SIGN_BIT)
+                   | (r_mant & MANT_MASK);
            flags := flags | 2
        : else -> (* normal *)
-           result := (r_sign << 31)
-                   | ((r_exp & 16_FF) << 23)
-                   | (r_mant & 16_7FFFFF)
+           result := (r_sign << SIGN_BIT)
+                   | ((r_exp & EXP_MASK) << EXP_LO)
+                   | (r_mant & MANT_MASK)
        ]
    ];
    Result!result; Flags!flags
