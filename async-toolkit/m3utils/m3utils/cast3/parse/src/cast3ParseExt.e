@@ -597,7 +597,7 @@ guard_list: { val : TEXT; cnt : INTEGER; }
 
 guard: { val : TEXT; }
   x          { $$.val := "                (guard " & $1 & "\n                  " & $2 & ")" }
-  else_guard { $$.val := "                (guard (bool-lit true)\n                  " & $1 & ")" }
+  else_guard { $$.val := "                (else-guard\n                  " & $1 & ")" }
 
 expr: { val : TEXT; }
   x  { $$.val := $1 }
@@ -673,8 +673,8 @@ primary_expr: { val : TEXT; }
   hex        { $$.val := "(hex-lit " & HexToDec($1) & ")" }
   based_lit  { $$.val := "(int-lit " & BasedToDec($1) & ")" }
   nondet     { $$.val := "(nondet)" }
-  true       { $$.val := "(bool-lit true)" }
-  false      { $$.val := "(bool-lit false)" }
+  true       { $$.val := "(bool-lit #t)" }
+  false      { $$.val := "(bool-lit #f)" }
   string_lit { $$.val := "(string-lit " & $1 & ")" }
   probe      { $$.val := "(probe " & $1 & ")" }
   paren      { $$.val := $1 }

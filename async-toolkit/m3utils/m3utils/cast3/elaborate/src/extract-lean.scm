@@ -450,9 +450,12 @@
 ;; ============================================================
 
 (define (emit-guard sexp)
-  ;; (guard expr stmt ...)
-  (string-append "(Guard.guard " (emit-expr-parens (cadr sexp))
-                 " " (emit-lean-list (cddr sexp) emit-stmt-parens) ")"))
+  ;; (guard expr stmt ...) or (else-guard stmt ...)
+  (if (eq? (car sexp) 'else-guard)
+      (string-append "(Guard.guard (Expr.boolLit true) "
+                     (emit-lean-list (cdr sexp) emit-stmt-parens) ")")
+      (string-append "(Guard.guard " (emit-expr-parens (cadr sexp))
+                     " " (emit-lean-list (cddr sexp) emit-stmt-parens) ")")))
 
 (define (emit-guard-parens sexp)
   (emit-guard sexp))

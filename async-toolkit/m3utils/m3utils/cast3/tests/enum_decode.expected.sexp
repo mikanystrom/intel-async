@@ -12,6 +12,6 @@
         (loop
           (seq (var-decl "raw" (bits-type (int-lit 2))) (recv (ident "Raw") (ident "raw")) (sel
                 (guard (le (ident "raw") (int-lit 2))
-                  (seq (send (ident "S") (decode (ident "raw") (named-type "state"))) (send (ident "Valid") (bool-lit true))))
+                  (seq (send (ident "S") (decode (ident "raw") (named-type "state"))) (send (ident "Valid") (bool-lit #t))))
                 (guard (gt (ident "raw") (int-lit 2))
-                  (send (ident "Valid") (bool-lit false)))))))))))
+                  (send (ident "Valid") (bool-lit #f)))))))))))

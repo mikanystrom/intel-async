@@ -985,9 +985,14 @@
         ;; ndet-sel: explicit nondeterministic (legacy)
         ((sel det-sel ndet-sel)
          `(,(car expr) ,@(map (lambda (g)
-                                `(guard ,(resolve-expr (cadr g) env)
-                                        ,@(map (lambda (s) (resolve-expr s env))
-                                               (cddr g))))
+                                (if (eq? (car g) 'else-guard)
+                                    ;; else-guard: no guard expression, just body
+                                    `(else-guard ,@(map (lambda (s) (resolve-expr s env))
+                                                        (cdr g)))
+                                    ;; normal guard: resolve expr + body
+                                    `(guard ,(resolve-expr (cadr g) env)
+                                            ,@(map (lambda (s) (resolve-expr s env))
+                                                   (cddr g)))))
                               (cdr expr))))
 
         ((loop)
@@ -2397,10 +2402,14 @@
 (define (tc-selection! stmt type-env mod-name)
   (for-each
    (lambda (g)
-     (if (and (pair? g) (eq? (car g) 'guard))
-         (let ((branch-env (make-env type-env)))
-           (check-guard-expr! (cadr g) type-env mod-name)
-           (type-check-chp! (cddr g) branch-env mod-name))))
+     (cond
+       ((and (pair? g) (eq? (car g) 'guard))
+        (let ((branch-env (make-env type-env)))
+          (check-guard-expr! (cadr g) type-env mod-name)
+          (type-check-chp! (cddr g) branch-env mod-name)))
+       ((and (pair? g) (eq? (car g) 'else-guard))
+        (let ((branch-env (make-env type-env)))
+          (type-check-chp! (cdr g) branch-env mod-name)))))
    (cdr stmt)))
 
 (define (tc-par! stmt type-env mod-name)
@@ -2568,10 +2577,14 @@
            ((sel det-sel ndet-sel)
             (for-each
              (lambda (g)
-               (if (and (pair? g) (eq? (car g) 'guard))
-                   (let ((branch-env (make-env type-env)))
-                     (check-guard-expr! (cadr g) type-env mod-name)
-                     (type-check-chp! (cddr g) branch-env mod-name))))
+               (cond
+                 ((and (pair? g) (eq? (car g) 'guard))
+                  (let ((branch-env (make-env type-env)))
+                    (check-guard-expr! (cadr g) type-env mod-name)
+                    (type-check-chp! (cddr g) branch-env mod-name)))
+                 ((and (pair? g) (eq? (car g) 'else-guard))
+                  (let ((branch-env (make-env type-env)))
+                    (type-check-chp! (cdr g) branch-env mod-name)))))
              (cdr stmt)))
            ;; par: each parallel branch has its own scope
            ((par)

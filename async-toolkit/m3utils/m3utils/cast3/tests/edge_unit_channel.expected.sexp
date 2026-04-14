@@ -7,4 +7,4 @@
     (reveal "T" (process
       (chp
         (seq (var-decl "t" (bool-type)) (loop
-          (seq (recv (ident "Trigger") (ident "t")) (send (ident "Ack") (bool-lit true))))))))))
+          (seq (recv (ident "Trigger") (ident "t")) (send (ident "Ack") (bool-lit #t))))))))))

@@ -10,4 +10,4 @@
   (module "Derived" (exports "Derived")
     (reveal "T" (process
       (chp
-        (chp-block (seq (var-decl "v" (bits-type (int-lit 8))) (recv (ident "X") (ident "v")) (send (ident "Y") (ident "v")))))       (reveal-proc-method "extra" (assign (ident "extra") (bool-lit true)))))))
+        (chp-block (seq (var-decl "v" (bits-type (int-lit 8))) (recv (ident "X") (ident "v")) (send (ident "Y") (ident "v")))))       (reveal-proc-method "extra" (assign (ident "extra") (bool-lit #t)))))))

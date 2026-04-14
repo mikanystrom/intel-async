@@ -418,13 +418,17 @@
                                          (stringify (car stmt)) NL))
                  (loop-stmts rest cur-name cur-actions acc))))))))
 
-;; Extract a guard arm: (guard cond-expr stmt ...)
+;; Extract a guard arm: (guard cond-expr stmt ...) or (else-guard stmt ...)
 ;; Returns: (guard-arm cond-expr actions)
 ;; where actions is a list of (assign ...) forms.
-;; (For Phase 1, guard arms contain only assigns, no nested comms.)
+;; For else-guard, cond-expr is (bool-lit #t).
 (define (extract-guard-arm guard-sexp next-name)
-  (let ((cond-expr (cadr guard-sexp))
-        (body (cddr guard-sexp)))
+  (let ((cond-expr (if (eq? (car guard-sexp) 'else-guard)
+                       '(bool-lit #t)
+                       (cadr guard-sexp)))
+        (body (if (eq? (car guard-sexp) 'else-guard)
+                  (cdr guard-sexp)
+                  (cddr guard-sexp))))
     ;; Check for communications in guard body
     (let* ((flat-body (flatten-stmts body))
            (has-recv (let loop ((ss flat-body))

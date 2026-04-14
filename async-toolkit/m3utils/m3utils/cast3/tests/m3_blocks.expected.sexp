@@ -10,4 +10,4 @@
     (reveal "T" (process
       (chp
         (seq (var-decl "x" (bits-type (int-lit 8))) (chp-proc-def "helper" (formals (formal "y" - (bits-type (int-lit 8)))) (bits-type (int-lit 8)) (assign (ident "helper") (ident "y"))) (chp-block (loop
-          (seq (recv (ident "In") (ident "x")) (send (ident "Out") (call "helper" (ident "x"))))))))       (reveal-proc-method "is_idle" (assign (ident "is_idle") (bool-lit true)))       (reveal-task-method "drain" (skip))))))
+          (seq (recv (ident "In") (ident "x")) (send (ident "Out") (call "helper" (ident "x"))))))))       (reveal-proc-method "is_idle" (assign (ident "is_idle") (bool-lit #t)))       (reveal-task-method "drain" (skip))))))

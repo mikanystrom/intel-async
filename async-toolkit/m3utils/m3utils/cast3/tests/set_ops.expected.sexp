@@ -10,5 +10,5 @@
       (chp
         (seq (var-decl "pending" (named-type "irq_set")) (var-decl "mask" (named-type "irq_set")) (var-decl "active" (named-type "irq_set")) (loop
           (sel
-                (guard (bool-lit true)
+                (guard (bool-lit #t)
                   (seq (recv (ident "Pending") (ident "pending")) (assign (ident "active") (mul (ident "pending") (ident "mask"))) (send (ident "Active") (ident "active"))))))))))))

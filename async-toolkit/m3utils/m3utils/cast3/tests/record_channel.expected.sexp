@@ -14,6 +14,6 @@
         (loop
           (seq (var-decl "h" (named-type "header")) (recv (ident "L") (ident "h")) (sel
                 (guard (ne (field-access (ident "h") "dst") (int-lit 0))
-                  (seq (send (ident "R") (ident "h")) (send (ident "Drop") (bool-lit false))))
+                  (seq (send (ident "R") (ident "h")) (send (ident "Drop") (bool-lit #f))))
                 (guard (eq (field-access (ident "h") "dst") (int-lit 0))
-                  (send (ident "Drop") (bool-lit true)))))))))))
+                  (send (ident "Drop") (bool-lit #t)))))))))))

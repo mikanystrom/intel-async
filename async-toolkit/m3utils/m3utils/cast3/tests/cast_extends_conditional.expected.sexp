@@ -21,4 +21,4 @@
           (actuals (int-lit 8))
           (bindings (ident "mid") (ident "R")))))))
   (module-extends "OptPipe" "Pipe"
-    (elab-if (bool-lit true)     (replace "s0" (qualified-type "FastCell" "T")))))
+    (elab-if (bool-lit #t)     (replace "s0" (qualified-type "FastCell" "T")))))

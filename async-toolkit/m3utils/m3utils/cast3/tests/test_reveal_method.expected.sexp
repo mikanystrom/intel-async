@@ -12,5 +12,5 @@
           (sel
                 (guard (probe (ident "L"))
                   (recv (ident "L") (ident "x")))
-                (guard (bool-lit true)
+                (else-guard
                   (skip)))))))))

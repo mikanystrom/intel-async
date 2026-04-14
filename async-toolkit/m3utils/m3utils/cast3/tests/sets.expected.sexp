@@ -10,5 +10,5 @@
       (chp
         (loop
           (sel
-                (guard (bool-lit true)
+                (guard (bool-lit #t)
                   (seq (var-decl "p" (set-type (named-type "irq"))) (var-decl "m" (set-type (named-type "irq"))) (recv (ident "Pending") (ident "p")) (recv (ident "Mask") (ident "m")) (var-decl "a" (set-type (named-type "irq"))) (assign (ident "a") (mul (ident "p") (ident "m"))) (send (ident "Active") (add (ident "a") (ident "p"))))))))))))

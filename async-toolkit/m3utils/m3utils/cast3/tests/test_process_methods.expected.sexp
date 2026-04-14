@@ -10,6 +10,6 @@
         (seq (var-decl-init "v" (nat-sugar-type (int-lit 8)) (int-lit 0)) (chp-block (seq (var-decl "b" (bool-type)) (loop
           (seq (recv (ident "Inc") (ident "b")) (assign (ident "v") (add (ident "v") (int-lit 1))) (send (ident "Val") (ident "v"))))))))       (reveal-proc-method "current_val" (assign (ident "current_val") (ident "v")))       (reveal-proc-method "is_zero" (sel
                 (guard (eq (ident "v") (int-lit 0))
-                  (assign (ident "is_zero") (bool-lit true)))
+                  (assign (ident "is_zero") (bool-lit #t)))
                 (guard (ne (ident "v") (int-lit 0))
-                  (assign (ident "is_zero") (bool-lit false)))))       (reveal-task-method "reset" (assign (ident "v") (int-lit 0)))))))
+                  (assign (ident "is_zero") (bool-lit #f)))))       (reveal-task-method "reset" (assign (ident "v") (int-lit 0)))))))

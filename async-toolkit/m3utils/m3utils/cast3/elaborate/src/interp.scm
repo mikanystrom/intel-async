@@ -1275,24 +1275,34 @@
      (interp-par (cdr stmt) env channels trace))
 
     ;; Simple-if: #[ G -> S ] — if guard true execute, else skip
-    ;; S-expression: (simple-if (guard expr body ...))
+    ;; S-expression: (simple-if (guard expr body ...) ... (else-guard body ...))
     ((eq? (car stmt) 'simple-if)
      (let ((guards (cdr stmt)))
        (let loop ((gs guards))
          (if (null? gs)
              (list 'done env trace)  ; no guard true → skip
-             (let* ((g (car gs))
-                    (guard-expr (cadr g))
-                    (guard-val (eval-expr guard-expr env channels)))
-               (if (not (= guard-val 0))
-                   ;; Guard true — execute body in new scope
-                   (let* ((marker (env-scope-marker env))
-                          (result (interp-seq (cddr g) env channels trace)))
-                     (if (eq? (car result) 'done)
-                         (list 'done (env-pop-to-marker (cadr result) marker)
-                               (caddr result))
-                         result))
-                   (loop (cdr gs))))))))
+             (let* ((g (car gs)))
+               (cond
+                 ;; else-guard: always fires if we reach it
+                 ((eq? (car g) 'else-guard)
+                  (let* ((marker (env-scope-marker env))
+                         (result (interp-seq (cdr g) env channels trace)))
+                    (if (eq? (car result) 'done)
+                        (list 'done (env-pop-to-marker (cadr result) marker)
+                              (caddr result))
+                        result)))
+                 ;; normal guard
+                 (else
+                  (let* ((guard-expr (cadr g))
+                         (guard-val (eval-expr guard-expr env channels)))
+                    (if (not (= guard-val 0))
+                        (let* ((marker (env-scope-marker env))
+                               (result (interp-seq (cddr g) env channels trace)))
+                          (if (eq? (car result) 'done)
+                              (list 'done (env-pop-to-marker (cadr result) marker)
+                                    (caddr result))
+                              result))
+                        (loop (cdr gs)))))))))))
 
     ;; Counted loop: (counted-loop var count body ...)
     ;; Produced by elaborator from <i:N:body>
