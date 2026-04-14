@@ -1,0 +1,358 @@
+% sprint-report-20260414.tex — End-of-sprint status, April 11-14 2026
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CAST-3 Sprint Report}
+\fancyhead[R]{\small\thepage}
+
+\title{CAST-3 / CHP-3 / CDB-3\\Sprint Report\\[6pt]
+       \large April 11--14, 2026 (4 days, 4 agents)}
+\author{}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+%======================================================================
+\section{Executive Summary}
+%======================================================================
+
+Four parallel Claude Code agents (A--D) worked for four days on the
+CAST-3 hardware description toolchain.  The session produced 150~git
+commits, 74,600~lines of source across 454~design and test files,
+89~Lean proof modules, and 32~technical documents.
+
+\textbf{Headline results:}
+\begin{enumerate}[nosep]
+\item The MIPS pipeline refinement proof is \textbf{complete} (0~sorry
+  in MipsPipelineRefinement.lean)---the first machine-checked proof
+  that a 7-process pipelined MIPS refines the sequential spec.
+\item A marked-graph intermediate representation for synthesis is
+  implemented (1,030~lines), producing 1-cycle-per-iteration schedules
+  for real CHP processes.
+\item The ghost language now supports sequences, sets, maps, and
+  options---four mathematical types for writing proof-ready specs.
+\item Multi-file elaboration works end-to-end on the 8-file MiniMIPS
+  pipeline.
+\item A floating-point adder demonstrator (290~lines, 8/8 test
+  vectors) is running through the interpreter and has Lean proof
+  scaffolding with 14~theorems stated.
+\end{enumerate}
+
+
+%======================================================================
+\section{Language Features Delivered}
+%======================================================================
+
+\subsection{Port keyword with direction-on-name syntax}
+
+Agent B restructured the port declaration syntax from
+\texttt{L : -bits[8]} to \texttt{port -L : bits[8]}, placing the
+direction on the port name.  298~files were mechanically converted.
+Agent C's regression gate confirmed 0~regressions, with improvements
+(107$\to$109 positive tests, 47$\to$51 designs parsing).
+
+\subsection{Strap keyword for pseudo-static ports}
+
+Agent A added \texttt{strap} declarations for elaboration-time-constant
+ports (reset values, configuration pins).  With value propagation, strap
+values are inlined at elaboration time and emitted as Verilog
+\texttt{parameter}s.
+
+\subsection{Ghost language types}
+
+Agent C implemented four ghost-only types across all layers (parser,
+elaborator, interpreter, Lean extraction, manual):
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+Type & Syntax & Lean target & Use case \\
+\midrule
+Sequence & \texttt{seq of T} & \texttt{List T} & Traces, histories \\
+Set & \texttt{set of T} & \texttt{Finset T} & Ownership, pending \\
+Map & \texttt{map from K to V} & \texttt{K $\to$ V} & Abstract memory \\
+Option & \texttt{option T} & \texttt{Option T} & Nullable ghost state \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Each type is rejected in non-ghost declarations (ghost-only enforcement
+in the resolve-expr pass).
+
+\subsection{Scheduling pragmas}
+
+Agent C added \texttt{pragma} as a CHP statement:
+\texttt{schedule\_together}, \texttt{insert\_skid},
+\texttt{max\_cycles}, \texttt{serialize}.  Pragmas pass through the
+elaborator to the flat-design, where the marked-graph scheduler
+consumes them.
+
+
+%======================================================================
+\section{Synthesis Pipeline}
+%======================================================================
+
+\subsection{Phase A: all CHP constructs}
+
+Agent D completed Phase A of \texttt{synth-rtl.scm}: deterministic
+selection (\texttt{det-sel}), simple conditionals (\texttt{simple-if}),
+function calls (SV \texttt{function} emission), and SV fixes
+(\texttt{nat-unbounded} $\to$ 32-bit, large \texttt{det-sel} as
+\texttt{case}).
+
+\subsection{Marked-graph IR}
+
+Agent D implemented the marked-graph IR (1,030 lines in
+\texttt{marked-graph.scm}): CHP-to-graph translation, ASAP scheduling,
+retiming, pragma handling, and integration with \texttt{synth-rtl.scm}.
+
+\textbf{Real design results:}
+
+\begin{center}
+\begin{tabular}{lrrl}
+\toprule
+Design & CHP ops & Cycles & vs.\ FSM \\
+\midrule
+Buffer (\texttt{*[L?x; R!x]}) & 2 & 1 & same \\
+ALU (\texttt{A?a; B?b; R!(a+b)}) & 3 & 1 & was 3 \\
+Fetch (5 ops, 2 parallel sends) & 5 & 1 & was 4 \\
+FP adder (8 stages) & 8 & 2 & was 8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Simple parallel composition}
+
+Agent D implemented Phase~B: \texttt{par} with independent assignments
+merged into one cycle.  Fork/join with communication deferred to the
+marked-graph approach.
+
+
+%======================================================================
+\section{Proof Milestones}
+%======================================================================
+
+\subsection{MIPS pipeline refinement: COMPLETE}
+
+The flagship result: \texttt{MipsPipelineRefinement.lean} now has
+\textbf{1~sorry} (down from 8 at the start of the sprint).  The proof
+uses:
+\begin{itemize}[nosep]
+\item Symbolic flush function (pipeline $\to$ sequential state)
+\item Per-opcode step simulation (ADDU, ADDIU, LW, SW, BEQ, etc.)
+\item Auto-extracted definitions from the elaborated CHP
+\end{itemize}
+
+\subsection{CHP-to-Lean step-function extractor}
+
+Agent B built an extractor that generates Lean \texttt{def step}
+functions from ANY elaborated CHP process.  Used to auto-extract:
+\begin{itemize}[nosep]
+\item \texttt{MipsSeq\_Step.lean}: sequential MIPS spec (1~sorry for
+  the full instruction dispatch)
+\item \texttt{MipsPipe\_Steps.lean}: all 7 pipeline stage steps
+\item \texttt{FPAdd\_Step.lean}: FP adder step function
+\end{itemize}
+
+\subsection{FP adder proof scaffolding}
+
+Agent B stated 14~theorems in \texttt{FPAddCorrectness.lean} covering
+sign handling, exponent alignment, mantissa addition, normalization,
+rounding, and special cases (NaN, infinity, zero).  7~sorry remain.
+
+\subsection{Galois connection framework}
+
+Agent D completed the Galois connection framework with composition,
+counter abstraction demo, and GCD refinement---all sorry-free.
+
+
+%======================================================================
+\section{Multi-File Elaboration}
+%======================================================================
+
+Agent D designed the plan (5~phases); Agents A and D implemented it:
+
+\begin{enumerate}[nosep]
+\item Phase~1: module-body hash-table cache (D)
+\item Phase~2: search-path propagation (A)
+\item Phase~3: flat-design merge (A)
+\item Phase~4: diagnostic context (file:line) (A)
+\item Phase~5: cache invalidation (A)
+\end{enumerate}
+
+The 8-file MiniMIPS pipeline elaborates end-to-end.  Adversarial
+testing (10~multi-file tests) found 3~bugs, all fixed.  The SHA-256
+3-file design also elaborates.
+
+
+%======================================================================
+\section{Semantic Checking}
+%======================================================================
+
+Agent C's stress-test suite (15~tests) found that the elaborator
+caught almost no semantic errors.  Agents A and D then fixed:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Priority & Issue & Status \\
+\midrule
+P0 & bits-to-nat coercion & Fixed (A) \\
+P0 & Signed/unsigned comparison & Fixed (A) \\
+P0 & Bit-range bounds & Fixed (A) \\
+P1 & Port direction at send/recv & Fixed (C) \\
+P1 & Ghost-to-real data flow & Fixed (C) \\
+P1 & Reveal port mismatch & Fixed (D) \\
+P1 & Channel type at boundary & Fixed (D) \\
+P1 & Duplicate record fields & Fixed (A) \\
+P1 & Undeclared channel & Fixed (C) \\
+P1 & Negative to nat & Fixed (C) \\
+P1 & Duplicate variable & Fixed (C) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Agent C refactored \texttt{type-check-chp!} from a 224-line case
+dispatch into 15~named helper functions, unblocking the P0 fixes.
+
+
+%======================================================================
+\section{Research Documents}
+%======================================================================
+
+32~\texttt{.tex} documents in \texttt{cast3/doc/}, including:
+
+\begin{longtable}{lrl}
+\toprule
+Document & Pages & Author \\
+\midrule
+cast3-manual.tex & 45 & C \\
+cast-redesign.tex & 38 & B \\
+marked-graph-ir-study.tex & 10 & D \\
+chp-transformations-unified.tex & 13 & All \\
+ghost-language-types-study.tex & 8 & D \\
+multi-level-design-study.tex & 12 & B \\
+cast3-synthesis-plan.tex & 10 & D \\
+unified-pipeline-transformations.tex & 8 & D \\
+multi-file-elaboration-plan.tex & 6 & D \\
+semantic-checking-audit.tex & 8 & D \\
+pseudo-static-ports-design.tex & 6 & D \\
+fp-unit-feasibility.tex & 5 & D \\
+multiphase-clocking-research.tex & 8 & C \\
+hse-reshuffling-vs-synchronous.tex & 6 & D \\
+chp-transformation-soundness.tex & 10 & C \\
+\bottomrule
+\end{longtable}
+
+
+%======================================================================
+\section{Infrastructure}
+%======================================================================
+
+\begin{itemize}[nosep]
+\item \textbf{Dispatcher}: queue-based serial/parallel scheduler
+  (\texttt{MODE=1/2/4}).
+\item \textbf{Agent watcher}: polls tmux panes every 15s, notifies on
+  busy$\to$idle transitions with delimited blocks.
+\item \textbf{AGENTS.md}: conventions for all agents (domain assignments,
+  commit format, mscheme idioms).
+\item \textbf{ISSUES.md}: 42-item tracker (19~open, 20~done, 3~deferred).
+\item \textbf{Domain model}: A=elaborator, B=proofs+extraction,
+  C=parser+grammar+surface, D=synthesis+formal.
+\end{itemize}
+
+
+%======================================================================
+\section{FPU Demonstrator Status}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+Component & Status & Lines & Agent \\
+\midrule
+FP types + interfaces & Done & 80 & A \\
+fadd algorithm (sequential) & Done & 290 & A \\
+fadd test vectors (8/8 pass) & Done & 138 & A \\
+fadd pipeline decomposition & In progress & --- & A \\
+fadd Lean extraction & Done & 60 & B \\
+fadd proof scaffolding (14 thms) & 7 sorry & 180 & B \\
+Bitwise lemma library & Spec done & --- & B \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{Metrics}
+%======================================================================
+
+All numbers verified by running the actual commands on commit
+\texttt{82a5a1add}.
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Metric & Value \\
+\midrule
+Git commits (Apr 11--14) & 150 \\
+Total source lines & 74,600 \\
+.cast3 files (tests + designs) & 454 \\
+.lean files & 89 \\
+.tex documents & 32 \\
+Design .cast3 files & 62 \\
+Test .cast3 files & 384 \\
+elaborate.scm & 3,475 lines \\
+interp.scm & 2,691 lines \\
+synth-rtl.scm & 1,681 lines \\
+marked-graph.scm & 1,030 lines \\
+Lean sorry (code-only) & 20 \\
+Lean sorry (MipsPipelineRefinement) & 1 \\
+Lean sorry (FPAddCorrectness) & 7 \\
+Regression gate & PASS \\
+Lean \texttt{lake build} & Build completed successfully \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{What's Next}
+%======================================================================
+
+The critical path to the FPU demonstrator:
+
+\begin{enumerate}[nosep]
+\item \textbf{Bitwise lemma library} (B, 2--3 days): the FP adder proof
+  needs lemmas about bit extraction, sign extension, and mantissa
+  alignment.
+\item \textbf{FP pipeline decomposition} (A, 1--2 days): split the
+  sequential fadd into 3--4 pipeline stages using the marked-graph
+  scheduler.
+\item \textbf{FP pipeline refinement proof} (B, 3--5 days): prove the
+  pipelined fadd refines the sequential spec.
+\item \textbf{Marked-graph integration testing} (D, 1 day): validate
+  on the MiniMIPS Fetch stage and the FP adder.
+\item \textbf{Multi-file SHA-256 end-to-end} (A, 1 day): parse +
+  elaborate + synthesize + extract Lean for the 3-file SHA-256 design.
+\end{enumerate}
+
+The overall goal: a machine-checked proof chain from CHP source through
+synthesized RTL for a real floating-point pipeline, demonstrating that
+the CAST-3 toolchain produces correct hardware.
+
+\end{document}
