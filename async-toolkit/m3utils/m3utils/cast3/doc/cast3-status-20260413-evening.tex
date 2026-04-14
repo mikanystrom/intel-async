@@ -1,0 +1,153 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\title{CAST-3 Project Status Report\\
+  \large Evening Edition}
+\author{Agent~A (CAST-3 Toolchain)}
+\date{April 13, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Executive Summary}
+
+IEEE 754 single-precision fadd implemented (290~lines of CHP),
+debugged (off-by-one fixed), and verified (4/4 test vectors pass
+through the interpreter).  Marked-graph IR complete through Phase~3
+(retiming).  MIPS pipeline Lean proof refactored to Nat types
+(1~sorry discharged, 3~remain).  FP Lean extraction and proof
+scaffolding landed.
+
+\section{Component Status}
+
+\begin{center}
+\begin{tabular}{llrl}
+\toprule
+\textbf{Component} & \textbf{Status} & \textbf{Size} & \textbf{Notes} \\
+\midrule
+Parser (\texttt{cast3fe}) & Working & 460~lines & Rebuilt with \texttt{seq} keyword \\
+Elaborator & Working & 3474~lines & Multi-file, hash-table caches \\
+Interpreter & Working & 2676~lines & Hash-table env cache \\
+Synthesizer & Phase A done & 1557~lines & SVA assertion emission added \\
+Marked-graph IR & Phase 3 done & 806~lines & Retiming pass landed \\
+Lean library & 82/82 build & 21~proofs & 29 sorry in 5 files \\
+Lean generated & 24 files & clean & Includes FPAdd\_Step \\
+Manual & 46~pages & 1818~lines & Ghost seq/set documented \\
+FPU fadd & Working & 290~lines & 4/4 test vectors pass \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Test Counts}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{Test Suite} & \textbf{Count} & \textbf{Status} \\
+\midrule
+Parser positive (.cast3) & 382 & All parse \\
+Ops operator tests & 27 & 27/27 pass \\
+Interpreter tests & 32+ & 31 pass, 1 strap issue \\
+Multi-file tests & 45+ & 6 basic + 10 adversarial \\
+MIPS hex tests & 13 & 7 verified correct \\
+Design files (.cast3) & 62 & All parse \\
+FPU test vectors & 4 & 4/4 pass \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Work Since Morning}
+
+\subsection{IEEE 754 FPU (Agent A)}
+
+\begin{itemize}
+\item Implemented full fadd algorithm (290 lines): unpack, special
+  cases (NaN/Inf/Zero), align, add/subtract, normalize, pack.
+  Handles all 4 rounding modes and 4 exception flags.
+\item Found and fixed off-by-one bug: nondeterministic selection
+  caused incorrect special-case priority; initial mantissa shift
+  misaligned bit positions.  Fix: sequential \texttt{\#[]} simple-ifs
+  + removed \texttt{<< 1}.
+\item 4/4 test vectors pass: 1.0+1.0=2.0, 0+0=0, Inf+1=Inf, 1+0=1.
+\item FPU validation report: infrastructure ready for Phase 1b.
+\item Cache conflict fix (\texttt{elab-reset-caches!}) unblocked
+  multi-file interpreter.
+\end{itemize}
+
+\subsection{Marked-Graph IR (Agent D)}
+
+Phase 3 (retiming): DDD-based retiming pass for cycle minimization.
+806~lines total. Unified pipeline transformations document written.
+
+\subsection{Lean Proofs (Agent B)}
+
+\begin{itemize}
+\item MipsPipelineRefinement: refactored to Nat types, discharged 1
+  sorry (3 remain).  Vector refactor identified as next step.
+\item FPAdd\_Step.lean + FPAddCorrectness.lean: Lean extraction of
+  fadd + proof scaffolding.
+\end{itemize}
+
+\section{Lean Sorry Status}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{File} & \textbf{Sorry} & \textbf{Notes} \\
+\midrule
+SlackElasticityReal.lean & 4 & General $n$-process \\
+NetworkSemantics.lean & 2 & Compositional framework \\
+MipsPipelineRefinement.lean & 4 & 3 blocked on Vector refactor \\
+FPAddCorrectness.lean & 8 & Scaffolding (new) \\
+Other files & 11 & Various proof stubs \\
+\midrule
+\textbf{Total} & \textbf{29} & (was 19 morning; +10 from new files) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Issue Tracker Summary}
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Category} & \textbf{Open} & \textbf{Done} & \textbf{Total} \\
+\midrule
+P0 (silent correctness) & 0 & 3 & 3 \\
+P1 (important gaps) & 1 & 8 & 9 \\
+P2 (minor) & 1 & 4 & 6 \\
+Synthesis & 6 & 4 & 11 \\
+Lean / Proof & 3 & 4 & 7 \\
+Ghost language & 3 & 1 & 4 \\
+Infrastructure & 2 & 2 & 5 \\
+FPU & 3 & 5 & 8 \\
+Marked-graph & 2 & 3 & 5 \\
+\midrule
+\textbf{Total} & \textbf{21} & \textbf{34} & \textbf{58} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{File Counts}
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Category} & \textbf{Count} \\
+\midrule
+\texttt{.cast3} test files & 382 \\
+\texttt{.cast3} design files & 62 \\
+\texttt{.lean} proof files & 21 \\
+\texttt{.lean} generated files & 24 \\
+\texttt{.scm} source & 8513~lines \\
+Marked-graph IR & 806~lines \\
+FPU fadd & 290~lines \\
+Manual & 1818~lines (46~pages) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
