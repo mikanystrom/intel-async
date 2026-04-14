@@ -1,0 +1,694 @@
+;; design-lint.scm — Semantic style checker for CHP-3 designs
+;;
+;; Runs on the parsed S-expression (from cast3fe) and flags violations
+;; of the CHP-3 Style Guide (doc/chp-style-guide.tex).
+;;
+;; Entry point: (design-lint sexp)
+;;   sexp    — parsed S-expression (cast3-file ...) from the parser
+;;   Returns a list of (severity context message) triples.
+;;
+;; This operates on PARSED output, not the elaborated flat-design,
+;; because the parser output retains the interface/module structure
+;; needed to distinguish types-interfaces from implementation modules.
+;;
+;; April 14, 2026 — Agent D
+
+;; ===================================================================
+;; 1. Violation collection
+;; ===================================================================
+
+(define *lint-violations* '())
+
+(define (lint-reset!)
+  (set! *lint-violations* '()))
+
+(define (lint-warn! context msg)
+  (set! *lint-violations*
+        (cons (list 'warning context msg) *lint-violations*)))
+
+(define (lint-error! context msg)
+  (set! *lint-violations*
+        (cons (list 'error context msg) *lint-violations*)))
+
+;; ===================================================================
+;; 2. Helper: walk S-expressions
+;; ===================================================================
+
+;; Walk all sub-expressions of an S-expression, calling visitor on each.
+;; Visitor receives (node context), returns nothing.
+(define (walk-sexp sexp visitor context)
+  (if (pair? sexp)
+      (begin
+        (visitor sexp context)
+        (for-each (lambda (child)
+                    (if (pair? child)
+                        (walk-sexp child visitor context)))
+                  (cdr sexp)))))
+
+;; Collect all nodes with a given tag from an S-expression
+(define (collect-nodes sexp tag)
+  (define result '())
+  (define (visitor node ctx)
+    (if (and (pair? node) (eq? (car node) tag))
+        (set! result (cons node result))))
+  (walk-sexp sexp visitor "")
+  (reverse result))
+
+;; ===================================================================
+;; 3. Gather context from the parsed file
+;; ===================================================================
+
+;; Determine if this file is a types-only interface (no process type, no module)
+(define (types-interface? sexp)
+  ;; A types interface has interface declarations but no module body
+  ;; and no process-type in its type definitions.
+  (define has-module #f)
+  (define has-process-type #f)
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (cond ((and (pair? node) (eq? (car node) 'module))
+                      (set! has-module #t))
+                     ((and (pair? node) (eq? (car node) 'process-type))
+                      (set! has-process-type #t))))
+             "")
+  (and (not has-module) (not has-process-type)))
+
+;; Get the interface name(s)
+(define (get-interface-names sexp)
+  (define names '())
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (or (eq? (car node) 'interface)
+                            (eq? (car node) 'generic-interface))
+                        (> (length node) 1)
+                        (string? (cadr node)))
+                   (set! names (cons (cadr node) names))))
+             "")
+  (reverse names))
+
+;; Collect all const definitions: returns alist of (name . value)
+(define (collect-consts sexp)
+  (define consts '())
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (eq? (car node) 'const-def)
+                        (> (length node) 2)
+                        (string? (cadr node)))
+                   (set! consts (cons (cons (cadr node) (caddr node)) consts))))
+             "")
+  (reverse consts))
+
+;; Collect all type definitions: returns alist of (name . type-expr)
+(define (collect-type-defs sexp)
+  (define types '())
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (eq? (car node) 'type-def)
+                        (> (length node) 2)
+                        (string? (cadr node)))
+                   (set! types (cons (cons (cadr node) (caddr node)) types))))
+             "")
+  (reverse types))
+
+;; Collect enum type definitions: returns alist of (name . (val1 val2 ...))
+(define (collect-enum-types sexp)
+  (define enums '())
+  (for-each (lambda (td)
+              (let ((name (car td))
+                    (texp (cdr td)))
+                (if (and (pair? texp) (eq? (car texp) 'enum-type))
+                    (set! enums (cons (cons name (cdr texp)) enums)))))
+            (collect-type-defs sexp))
+  (reverse enums))
+
+;; Collect represents declarations: (concrete-type abstract-type ...)
+(define (collect-represents sexp)
+  (define reps '())
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (eq? (car node) 'represents-decl)
+                        (> (length node) 2))
+                   (set! reps (cons node reps))))
+             "")
+  ;; Also check for represents-type in type-defs
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (eq? (car node) 'type-def)
+                        (> (length node) 2)
+                        (pair? (caddr node))
+                        (eq? (car (caddr node)) 'represents-type))
+                   (set! reps (cons (list 'represents-decl
+                                          (cadr node)
+                                          (caddr node))
+                                    reps))))
+             "")
+  (reverse reps))
+
+;; Build bits[N] → named-type mapping from type definitions
+;; e.g., (type-def "word" (bits-type (int-lit 32))) → ("32" . "word")
+(define (build-bits-to-name-map sexp)
+  (define mapping '())
+  (for-each (lambda (td)
+              (let ((name (car td))
+                    (texp (cdr td)))
+                (cond
+                 ;; bits-type with int-lit width
+                 ((and (pair? texp) (eq? (car texp) 'bits-type)
+                       (> (length texp) 1)
+                       (pair? (cadr texp)) (eq? (car (cadr texp)) 'int-lit))
+                  (let ((width (cadr (cadr texp))))
+                    (set! mapping (cons (cons width name) mapping))))
+                 ;; nat-sugar-type with int-lit width
+                 ((and (pair? texp) (eq? (car texp) 'nat-sugar-type)
+                       (> (length texp) 1)
+                       (pair? (cadr texp)) (eq? (car (cadr texp)) 'int-lit))
+                  (let ((width (cadr (cadr texp))))
+                    (set! mapping (cons (cons width name) mapping)))))))
+            (collect-type-defs sexp))
+  mapping)
+
+;; Collect all procedure and task definitions
+(define (collect-proc-defs sexp)
+  (define procs '())
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (or (eq? (car node) 'func-def)
+                            (eq? (car node) 'chp-proc-def)
+                            (eq? (car node) 'chp-task-def))
+                        (> (length node) 1)
+                        (string? (cadr node)))
+                   (set! procs (cons node procs))))
+             "")
+  (reverse procs))
+
+;; Collect variable declarations with their types inside a CHP body
+(define (collect-var-types sexp)
+  (define vars '())
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (or (eq? (car node) 'var-decl)
+                            (eq? (car node) 'var-decl-init))
+                        (> (length node) 2)
+                        (string? (cadr node)))
+                   (set! vars (cons (cons (cadr node) (caddr node)) vars))))
+             "")
+  (reverse vars))
+
+;; ===================================================================
+;; 4. Check 1: No numeric literals outside types interfaces
+;; ===================================================================
+
+(define (check-numeric-literals sexp context is-types-file)
+  (if is-types-file
+      '() ;; types files are exempt
+      (begin
+        ;; Walk all expressions, flag int-lit except 0 and 1
+        (walk-sexp sexp
+                   (lambda (node ctx)
+                     ;; Skip const-def bodies (constants are OK)
+                     ;; Skip represents-decl bodies
+                     ;; The context tells us if we're inside one
+                     (if (and (pair? node)
+                              (eq? (car node) 'int-lit)
+                              (> (length node) 1)
+                              (number? (cadr node))
+                              (not (= (cadr node) 0))
+                              (not (= (cadr node) 1)))
+                         (lint-warn! ctx
+                                     (string-append "numeric literal "
+                                                    (number->string (cadr node))
+                                                    " -- should be a named constant"))))
+                   context))))
+
+;; Walk but skip const-def and represents bodies
+(define (check-numeric-in-process proc-sexp context)
+  (define proc-name context)
+  ;; Find chp body inside process
+  (walk-sexp proc-sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (eq? (car node) 'int-lit)
+                        (> (length node) 1)
+                        (number? (cadr node))
+                        (not (= (cadr node) 0))
+                        (not (= (cadr node) 1)))
+                   (lint-warn! (string-append "process " proc-name)
+                               (string-append "numeric literal "
+                                              (number->string (cadr node))
+                                              " -- should be a named constant"))))
+             context))
+
+;; ===================================================================
+;; 5. Check 7: Raw bits[N] where named type exists
+;; ===================================================================
+
+(define (check-raw-bits sexp bits-map context is-types-file)
+  (if is-types-file
+      '() ;; types files define the names, they're exempt
+      (walk-sexp sexp
+                 (lambda (node ctx)
+                   (if (and (pair? node)
+                            (or (eq? (car node) 'bits-type)
+                                (eq? (car node) 'nat-sugar-type))
+                            (> (length node) 1)
+                            (pair? (cadr node))
+                            (eq? (car (cadr node)) 'int-lit)
+                            (> (length (cadr node)) 1))
+                       (let* ((width (cadr (cadr node)))
+                              (named (assoc width bits-map)))
+                         (if named
+                             (lint-warn! ctx
+                                         (string-append
+                                          (if (eq? (car node) 'bits-type) "bits[" "nat[")
+                                          (number->string width)
+                                          "] -- use '"
+                                          (cdr named) "'"))))))
+                 context)))
+
+;; ===================================================================
+;; 6. Check 8: Procedure parameter count
+;; ===================================================================
+
+(define (check-param-count sexp context)
+  (for-each
+   (lambda (proc)
+     (let* ((kind (car proc))
+            (name (cadr proc))
+            ;; Find formals node
+            (formals-node (collect-nodes proc 'formals)))
+       (if (and (pair? formals-node)
+                (pair? (car formals-node)))
+           (let ((nparams (length (cdr (car formals-node)))))
+             (if (> nparams 6)
+                 (lint-warn! (string-append (symbol->string kind) " " name)
+                             (string-append "has "
+                                            (number->string nparams)
+                                            " parameters (max 6)"
+                                            " -- consider decomposing")))))))
+   (collect-proc-defs sexp)))
+
+;; ===================================================================
+;; 7. Check 4: Parameter direction usage
+;; ===================================================================
+
+;; Collect all identifiers read in an expression
+(define (collect-reads expr)
+  (define reads '())
+  (walk-sexp expr
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (eq? (car node) 'ident)
+                        (> (length node) 1)
+                        (string? (cadr node)))
+                   (set! reads (cons (cadr node) reads))))
+             "")
+  reads)
+
+;; Collect all identifiers written (LHS of assign)
+(define (collect-writes stmt)
+  (define writes '())
+  (walk-sexp stmt
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (eq? (car node) 'assign)
+                        (> (length node) 2)
+                        (pair? (cadr node))
+                        (eq? (car (cadr node)) 'ident)
+                        (> (length (cadr node)) 1)
+                        (string? (cadr (cadr node))))
+                   (set! writes (cons (cadr (cadr node)) writes))))
+             "")
+  writes)
+
+(define (check-param-directions sexp context)
+  (for-each
+   (lambda (proc)
+     (let* ((name (cadr proc))
+            (formals-nodes (collect-nodes proc 'formals))
+            (body-rest (if (> (length proc) 3) (cdddr proc) '())))
+       (if (and (pair? formals-nodes) (pair? (car formals-nodes)))
+           (let* ((formals (cdr (car formals-nodes)))
+                  ;; Collect reads and writes in the body
+                  (all-reads (if (pair? body-rest)
+                                 (apply append (map collect-reads body-rest))
+                                 '()))
+                  (all-writes (if (pair? body-rest)
+                                  (apply append (map collect-writes body-rest))
+                                  '())))
+             (for-each
+              (lambda (formal)
+                (if (and (pair? formal)
+                         (eq? (car formal) 'formal)
+                         (> (length formal) 2)
+                         (string? (cadr formal)))
+                    (let* ((fname (cadr formal))
+                           (dir (caddr formal))
+                           (is-read (member fname all-reads))
+                           (is-written (member fname all-writes)))
+                      (cond
+                       ;; READONLY but never read
+                       ((and (eq? dir '-) (not is-read))
+                        (lint-warn! (string-append "procedure " name)
+                                    (string-append "READONLY parameter '"
+                                                   fname
+                                                   "' is never read -- dead parameter?")))
+                       ;; VAR but only read
+                       ((and (eq? dir '+-)
+                             is-read (not is-written))
+                        (lint-warn! (string-append "procedure " name)
+                                    (string-append "VAR parameter '" fname
+                                                   "' is only read -- should be READONLY (-)")))
+                       ;; VAR but only written
+                       ((and (eq? dir '+-)
+                             (not is-read) is-written)
+                        (lint-warn! (string-append "procedure " name)
+                                    (string-append "VAR parameter '" fname
+                                                   "' is only written -- should be output (+)")))))))
+              formals)))))
+   (collect-proc-defs sexp)))
+
+;; ===================================================================
+;; 8. Check 3: No numeric comparison on enum types
+;; ===================================================================
+
+(define (check-enum-comparisons sexp enum-names var-types context)
+  ;; Build a set of variable names whose type is an enum
+  (define enum-vars '())
+  (for-each (lambda (vt)
+              (let ((vname (car vt))
+                    (vtype (cdr vt)))
+                (if (and (pair? vtype)
+                         (eq? (car vtype) 'named-type)
+                         (> (length vtype) 1)
+                         (string? (cadr vtype))
+                         (assoc (cadr vtype) enum-names))
+                    (set! enum-vars (cons vname enum-vars)))))
+            var-types)
+
+  ;; Walk expressions looking for (eq (ident X) (int-lit N))
+  ;; or (ne (ident X) (int-lit N)) where X is an enum var
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (or (eq? (car node) 'eq) (eq? (car node) 'ne))
+                        (= (length node) 3))
+                   (let ((lhs (cadr node))
+                         (rhs (caddr node)))
+                     ;; Check lhs=ident, rhs=int-lit
+                     (if (and (pair? lhs) (eq? (car lhs) 'ident)
+                              (> (length lhs) 1) (string? (cadr lhs))
+                              (member (cadr lhs) enum-vars)
+                              (pair? rhs) (eq? (car rhs) 'int-lit))
+                         (lint-warn! ctx
+                                     (string-append "comparing enum '"
+                                                    (cadr lhs)
+                                                    "' to numeric "
+                                                    (number->string (cadr rhs))
+                                                    " -- use enum value")))
+                     ;; Check rhs=ident, lhs=int-lit (reversed)
+                     (if (and (pair? rhs) (eq? (car rhs) 'ident)
+                              (> (length rhs) 1) (string? (cadr rhs))
+                              (member (cadr rhs) enum-vars)
+                              (pair? lhs) (eq? (car lhs) 'int-lit))
+                         (lint-warn! ctx
+                                     (string-append "comparing enum '"
+                                                    (cadr rhs)
+                                                    "' to numeric "
+                                                    (number->string (cadr lhs))
+                                                    " -- use enum value"))))))
+             context))
+
+;; ===================================================================
+;; 9. Check 2: No manual bit extraction on represented types
+;; ===================================================================
+
+(define (check-bit-range-on-represented sexp represents-list var-types context)
+  ;; Build set of type names that have representations
+  (define represented-types '())
+  (for-each (lambda (r)
+              (if (and (pair? r) (> (length r) 1) (string? (cadr r)))
+                  (set! represented-types (cons (cadr r) represented-types))))
+            represents-list)
+
+  ;; Build set of variable names whose type has a representation
+  (define repr-vars '())
+  (for-each (lambda (vt)
+              (let ((vname (car vt))
+                    (vtype (cdr vt)))
+                (if (and (pair? vtype)
+                         (eq? (car vtype) 'named-type)
+                         (> (length vtype) 1)
+                         (string? (cadr vtype))
+                         (member (cadr vtype) represented-types))
+                    (set! repr-vars (cons (cons vname (cadr vtype)) repr-vars)))))
+            var-types)
+
+  ;; Walk looking for (bit-range (ident X) ...) or (rshift (ident X) ...)
+  ;; where X is a represented variable
+  (walk-sexp sexp
+             (lambda (node ctx)
+               (if (and (pair? node)
+                        (or (eq? (car node) 'bit-range)
+                            (eq? (car node) 'rshift))
+                        (> (length node) 1)
+                        (pair? (cadr node))
+                        (eq? (car (cadr node)) 'ident)
+                        (> (length (cadr node)) 1)
+                        (string? (cadr (cadr node))))
+                   (let ((vname (cadr (cadr node))))
+                     (let ((entry (assoc vname repr-vars)))
+                       (if entry
+                           (lint-warn! ctx
+                                       (string-append
+                                        (if (eq? (car node) 'bit-range)
+                                            "bit-range" "shift")
+                                        " on '" vname
+                                        " : " (cdr entry)
+                                        "' -- use unpack via representation")))))))
+             context))
+
+;; ===================================================================
+;; 10. Check 5: Unused abstractions
+;; ===================================================================
+
+(define (check-unused-abstractions sexp context)
+  ;; Check for represents-type in type-defs that are never referenced
+  ;; via pack/unpack/rep/abstract/decode in the rest of the file
+  (let ((type-defs (collect-type-defs sexp)))
+    ;; Find type names that have represents-type definitions
+    (for-each
+     (lambda (td)
+       (let ((name (car td))
+             (texp (cdr td)))
+         (if (and (pair? texp) (eq? (car texp) 'represents-type))
+             ;; Check if pack, unpack, rep, abstract, or decode reference this type
+             (let ((has-use #f))
+               (walk-sexp sexp
+                          (lambda (node ctx)
+                            (if (and (pair? node)
+                                     (or (eq? (car node) 'pack)
+                                         (eq? (car node) 'unpack)
+                                         (eq? (car node) 'rep)
+                                         (eq? (car node) 'abstract)
+                                         (eq? (car node) 'decode)))
+                                (set! has-use #t)))
+                          "")
+               (if (not has-use)
+                   (lint-warn! context
+                               (string-append "type '" name
+                                              "' has representation but pack/unpack "
+                                              "is never used")))))))
+     type-defs))
+
+  ;; Check for enum types that are never used in det-sel or comparisons
+  (let ((enums (collect-enum-types sexp)))
+    (for-each
+     (lambda (e)
+       (let* ((name (car e))
+              (vals (cdr e))
+              (has-use #f))
+         ;; Check if any enum value appears as (ident "val") in comparisons
+         (for-each
+          (lambda (v)
+            (walk-sexp sexp
+                       (lambda (node ctx)
+                         (if (and (pair? node)
+                                  (eq? (car node) 'ident)
+                                  (> (length node) 1)
+                                  (string? (cadr node))
+                                  (equal? (cadr node) v))
+                             (set! has-use #t)))
+                       ""))
+          vals)
+         ;; Also check for (named-type "name") references in var-decls
+         (walk-sexp sexp
+                    (lambda (node ctx)
+                      (if (and (pair? node)
+                               (eq? (car node) 'named-type)
+                               (> (length node) 1)
+                               (string? (cadr node))
+                               (equal? (cadr node) name))
+                          (set! has-use #t)))
+                    "")
+         (if (not has-use)
+             (lint-warn! context
+                         (string-append "enum type '" name
+                                        "' is defined but never used")))))
+     enums)))
+
+;; ===================================================================
+;; 11. Check 6: Local type redefinitions
+;; ===================================================================
+
+(define (check-local-type-redefs sexp imported-types context)
+  ;; imported-types: alist of (name . type-expr) from all imported interfaces
+  ;; Look for type-def in module body that duplicates an imported type
+  (let ((modules (collect-nodes sexp 'module)))
+    (for-each
+     (lambda (mod)
+       (let ((mod-name (if (> (length mod) 1) (cadr mod) "?")))
+         (for-each
+          (lambda (td)
+            (let ((name (car td))
+                  (texp (cdr td)))
+              (let ((imported (assoc name imported-types)))
+                (if imported
+                    (lint-warn! (string-append "module " mod-name)
+                                (string-append "redefines type '" name
+                                               "' -- import it instead"))))))
+          ;; Collect type-defs only within this module
+          (collect-type-defs mod))))
+     modules)))
+
+;; ===================================================================
+;; 12. Main entry point
+;; ===================================================================
+
+(define (design-lint sexp)
+  ;; sexp is a (cast3-file ...) parsed S-expression
+  (lint-reset!)
+
+  (let* ((is-types (types-interface? sexp))
+         (intf-names (get-interface-names sexp))
+         (context (if (pair? intf-names) (car intf-names) "unknown"))
+         (type-defs (collect-type-defs sexp))
+         (enum-types (collect-enum-types sexp))
+         (bits-map (build-bits-to-name-map sexp))
+         (var-types (collect-var-types sexp))
+         (represents (collect-represents sexp))
+         (procs (collect-proc-defs sexp)))
+
+    ;; Check 1: numeric literals in process bodies (not types files)
+    (if (not is-types)
+        (begin
+          ;; Walk only process/module bodies, skip const-def and type-def
+          (let ((modules (collect-nodes sexp 'module)))
+            (for-each
+             (lambda (mod)
+               (let ((mod-name (if (> (length mod) 1) (cadr mod) "?")))
+                 ;; Find reveal nodes (process bodies)
+                 (for-each
+                  (lambda (reveal)
+                    ;; Find chp bodies inside reveal
+                    (let ((chp-nodes (collect-nodes reveal 'chp)))
+                      (for-each
+                       (lambda (chp)
+                         (check-numeric-in-process chp mod-name))
+                       chp-nodes)))
+                  (collect-nodes mod 'reveal))))
+             modules))))
+
+    ;; Check 2: bit-range on represented types
+    (if (not is-types)
+        (check-bit-range-on-represented sexp represents var-types context))
+
+    ;; Check 3: numeric comparison on enum types
+    (if (not is-types)
+        (check-enum-comparisons sexp enum-types var-types context))
+
+    ;; Check 4: parameter direction usage
+    (check-param-directions sexp context)
+
+    ;; Check 5: unused abstractions
+    (check-unused-abstractions sexp context)
+
+    ;; Check 6: local type redefinitions
+    ;; (need imported types from interface; for single-file, check
+    ;;  module body vs interface definitions)
+    (let ((intf-types '()))
+      ;; Collect types from interfaces
+      (for-each
+       (lambda (intf)
+         (set! intf-types
+               (append intf-types (collect-type-defs intf))))
+       (collect-nodes sexp 'interface))
+      ;; Check module bodies
+      (check-local-type-redefs sexp intf-types context))
+
+    ;; Check 7: raw bits[N] where named type exists
+    (if (not is-types)
+        (check-raw-bits sexp bits-map context is-types))
+
+    ;; Check 8: procedure parameter count
+    (check-param-count sexp context))
+
+  ;; Return violations in order
+  (reverse *lint-violations*))
+
+;; ===================================================================
+;; 13. Output formatting
+;; ===================================================================
+
+(define (lint-print-violations violations)
+  (for-each
+   (lambda (v)
+     (let ((severity (car v))
+           (context (cadr v))
+           (msg (caddr v)))
+       (display (string-append "LINT "
+                               (if (eq? severity 'error) "ERROR" "WARN")
+                               ": " context ": " msg))
+       (newline)))
+   violations)
+  (display (string-append "--- "
+                           (number->string (length violations))
+                           " lint violation"
+                           (if (= (length violations) 1) "" "s")
+                           " ---"))
+  (newline))
+
+;; ===================================================================
+;; 14. File-level entry point
+;; ===================================================================
+
+(define (lint-file cast3-file parser-cmd)
+  ;; Parse the file, run lint, print results
+  (let* ((sexp (call-with-input-file
+                    (string-append "/tmp/lint-parse-"
+                                   (number->string (random 100000))
+                                   ".sexp")
+                  (lambda (dummy)
+                    ;; We need to parse via the external parser
+                    ;; For now, read from a pre-parsed file
+                    (display (string-append "lint-file: parsing " cast3-file))
+                    (newline)
+                    '(cast3-file)))))
+    ;; Caller should pass parsed sexp directly
+    (display "lint-file: use (design-lint sexp) with pre-parsed input")
+    (newline)))
+
+;; Convenience: lint a parsed sexp and print results
+(define (lint-and-print sexp)
+  (let ((violations (design-lint sexp)))
+    (lint-print-violations violations)
+    violations))
+
+(display "design-lint.scm loaded.")
+(newline)
