@@ -66,7 +66,8 @@ lean_lib Cast3Generated where
              `Cast3.Generated.Decode_Step,
              `Cast3.Generated.MemStage_Step,
              `Cast3.Generated.Writeback_Step,
-             `Cast3.Generated.FPAddPipe_Steps]
+             `Cast3.Generated.FPAddPipe_Steps,
+             `Cast3.Generated.FPMul_Step]
 -- Note: Fetch_Step, Execute_Step, RegFile_Step, DataMem_Step excluded
 -- due to extraction errors (imem reference, function application).
 -- Re-add after B fixes extraction.
@@ -88,4 +89,5 @@ lean_lib Cast3Proofs where
              `Cast3.Proofs.BitwiseLib,
              `Cast3.Proofs.FPAddCorrectness,
              `Cast3.Proofs.MipsPipelineRefinement,
-             `Cast3.Proofs.FPAddPipelineRefinement]
+             `Cast3.Proofs.FPAddPipelineRefinement,
+             `Cast3.Proofs.FPMulCorrectness]
