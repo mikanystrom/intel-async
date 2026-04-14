@@ -1,0 +1,71 @@
+(* fp_fma_add.cast3 — FMA Stage 4: Add aligned product and addend *)
+(*
+ * Input:  fma_data (aligned pair from Stage 3)
+ * Output: fma_data (result form — raw sum mantissa + sign)
+ *
+ * Same sign -> add mantissas.
+ * Different sign -> subtract smaller from larger, take larger's sign.
+ *)
+
+interface FPFMAAdd;
+  import FPFMATypes;
+
+  type T <: process (
+    port -In  : FPFMATypes.fma_data;
+    port +Out : FPFMATypes.fma_data
+  );
+end FPFMAAdd.
+
+module FPFMAAdd;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var inp : FPFMATypes.fma_data;
+      var out : FPFMATypes.fma_data;
+
+      *[ In?inp;
+
+         var is_special     : bits[1]  = inp{255:255};
+         var special_result : bits[32] = inp{254:223};
+         var special_flags  : bits[4]  = inp{222:219};
+
+         var sign_a : bits[1]  = inp{218:218};
+         var r_exp  : nat      = inp{217:209};
+         var mant_a : bits[26] = inp{208:183};
+         var sign_b : bits[1]  = inp{182:182};
+         var mant_b : bits[26] = inp{150:125};
+
+         var r_sign : bits[1]  = sign_a;
+         var r_mant : bits[26] = 0;
+         var flags  : bits[4]  = 0;
+
+         #[ is_special = 0 ->
+             [ sign_a = sign_b ->
+                 r_mant := mant_a + mant_b
+             : else ->
+                 [ mant_a >= mant_b ->
+                     r_mant := mant_a - mant_b
+                 : else ->
+                     r_mant := mant_b - mant_a;
+                     r_sign := sign_b
+                 ]
+             ]
+         ];
+
+         (* Pack result form *)
+         out := (is_special << 255)
+              | (special_result << 223)
+              | (special_flags << 219)
+              | (r_sign << 218)
+              | (r_exp << 209)
+              | (r_mant << 183)
+              | (flags << 179);
+
+         Out!out
+       ]
+    }
+  end;
+
+begin
+end FPFMAAdd.

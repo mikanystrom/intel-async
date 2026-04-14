@@ -1,0 +1,52 @@
+(* fp_fma_types.cast3 — inter-stage types for the FMA pipeline *)
+(*
+ * The FMA pipeline uses a 256-bit packed word (wider than fadd/fmul's 128-bit)
+ * to accommodate three operands and the 48-bit exact product.
+ *
+ * Stage 1 output (unpacked triple):
+ *   [255]       is_special
+ *   [254:223]   special_result (32 bits)
+ *   [222:219]   special_flags  (4 bits)
+ *   [218]       a_sign
+ *   [217:209]   a_exp   (9 bits)
+ *   [208:183]   a_mant  (26 bits)
+ *   [182]       b_sign
+ *   [181:173]   b_exp   (9 bits)
+ *   [172:147]   b_mant  (26 bits)
+ *   [146]       c_sign
+ *   [145:137]   c_exp   (9 bits)
+ *   [136:111]   c_mant  (26 bits)
+ *   [110]       a_is_nan  [109] a_is_inf  [108] a_is_zero
+ *   [107]       b_is_nan  [106] b_is_inf  [105] b_is_zero
+ *   [104]       c_is_nan  [103] c_is_inf  [102] c_is_zero
+ *
+ * Stage 2 output (product + addend):
+ *   [255]       is_special
+ *   [254:223]   special_result (32 bits)
+ *   [222:219]   special_flags  (4 bits)
+ *   [218]       prod_sign
+ *   [217:209]   prod_exp  (9 bits)
+ *   [208:161]   prod_mant (48 bits, exact)
+ *   [160]       c_sign
+ *   [159:151]   c_exp   (9 bits)
+ *   [150:125]   c_mant  (26 bits)
+ *
+ * Stages 3-6 output (result form):
+ *   [255]       is_special
+ *   [254:223]   special_result (32 bits)
+ *   [222:219]   special_flags  (4 bits)
+ *   [218]       r_sign
+ *   [217:209]   r_exp   (9 bits)
+ *   [208:183]   r_mant  (26 bits)
+ *   [182:179]   flags   (4 bits)
+ *)
+
+interface FPFMATypes;
+
+  type fma_data = bits[256];
+
+end FPFMATypes.
+
+module FPFMATypes;
+begin
+end FPFMATypes.

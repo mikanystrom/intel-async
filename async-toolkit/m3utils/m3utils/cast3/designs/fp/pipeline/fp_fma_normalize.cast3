@@ -1,0 +1,63 @@
+(* fp_fma_normalize.cast3 — FMA Stage 5: Normalize *)
+(*
+ * Input:  fma_data (raw result from Stage 4)
+ * Output: fma_data (normalized — implicit 1 at bit 23)
+ *
+ * Result form bit positions:
+ *   [255] is_special  [254:223] special_result  [222:219] special_flags
+ *   [218] r_sign  [217:209] r_exp  [208:183] r_mant  [182:179] flags
+ *)
+
+interface FPFMANormalize;
+  import FPFMATypes;
+
+  type T <: process (
+    port -In  : FPFMATypes.fma_data;
+    port +Out : FPFMATypes.fma_data
+  );
+end FPFMANormalize.
+
+module FPFMANormalize;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var inp : FPFMATypes.fma_data;
+      var out : FPFMATypes.fma_data;
+
+      *[ In?inp;
+
+         var is_special     : bits[1]  = inp{255:255};
+         var special_result : bits[32] = inp{254:223};
+         var special_flags  : bits[4]  = inp{222:219};
+
+         var r_sign : bits[1]  = inp{218:218};
+         var r_exp  : nat      = inp{217:209};
+         var r_mant : bits[26] = inp{208:183};
+         var flags  : bits[4]  = inp{182:179};
+
+         #[ is_special = 0 ->
+             [ r_mant = 0 ->
+                 r_exp := 0
+             : r_mant{24:24} = 1 ->
+                 r_mant := r_mant >> 1;
+                 r_exp := r_exp + 1
+             : else -> skip
+             ]
+         ];
+
+         out := (is_special << 255)
+              | (special_result << 223)
+              | (special_flags << 219)
+              | (r_sign << 218)
+              | (r_exp << 209)
+              | (r_mant << 183)
+              | (flags << 179);
+
+         Out!out
+       ]
+    }
+  end;
+
+begin
+end FPFMANormalize.

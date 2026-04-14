@@ -1,0 +1,64 @@
+(* fp_fma_pack.cast3 — FMA Stage 7: Pack result into IEEE 754 word *)
+(*
+ * Result form bit positions (fma_data = bits[256]):
+ *   [255] is_special  [254:223] special_result  [222:219] special_flags
+ *   [218] r_sign  [217:209] r_exp  [208:183] r_mant  [182:179] flags
+ *)
+
+interface FPFMAPack;
+  import FPFMATypes;
+
+  type T <: process (
+    port -In     : FPFMATypes.fma_data;
+    port +Result : bits[32];
+    port +Flags  : bits[4]
+  );
+end FPFMAPack.
+
+module FPFMAPack;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var inp    : FPFMATypes.fma_data;
+      var result : bits[32];
+      var flags  : bits[4];
+
+      var EXP_MAX : nat = 255;
+
+      *[ In?inp;
+
+         var is_special     : bits[1]  = inp{255:255};
+         var special_result : bits[32] = inp{254:223};
+         var special_flags  : bits[4]  = inp{222:219};
+
+         [ is_special = 1 ->
+             result := special_result;
+             flags  := special_flags
+         : else ->
+             var r_sign : bits[1]  = inp{218:218};
+             var r_exp  : nat      = inp{217:209};
+             var r_mant : bits[26] = inp{208:183};
+             flags := inp{182:179};
+
+             [ r_exp >= EXP_MAX ->
+                 result := (r_sign << 31) | (EXP_MAX << 23);
+                 flags := flags | 4 | 1
+             : r_exp = 0 & r_mant # 0 ->
+                 result := (r_sign << 31) | (r_mant & 16_7FFFFF);
+                 flags := flags | 2
+             : else ->
+                 result := (r_sign << 31)
+                         | ((r_exp & 16_FF) << 23)
+                         | (r_mant & 16_7FFFFF)
+             ]
+         ];
+
+         Result!result;
+         Flags!flags
+       ]
+    }
+  end;
+
+begin
+end FPFMAPack.

@@ -1,0 +1,101 @@
+(* fp_fma_align.cast3 — FMA Stage 3: Align product and addend C *)
+(*
+ * Input:  fma_data (stage 2 — product + C)
+ * Output: fma_data (aligned pair — both mantissas at common exponent)
+ *
+ * Normalizes the 48-bit product to a 26-bit mantissa (implicit 1 at bit 23),
+ * then aligns C to the product's exponent by shifting the smaller operand.
+ *
+ * Output layout reuses the stage 2 format but with aligned mantissas:
+ *   [218]       prod_sign (or swapped)
+ *   [217:209]   common exponent
+ *   [208:183]   mant_a (26 bits, the larger)
+ *   [182]       addend_sign (or swapped)
+ *   [150:125]   mant_b (26 bits, the smaller, shifted)
+ *)
+
+interface FPFMAAlign;
+  import FPFMATypes;
+
+  type T <: process (
+    port -In  : FPFMATypes.fma_data;
+    port +Out : FPFMATypes.fma_data
+  );
+end FPFMAAlign.
+
+module FPFMAAlign;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var inp : FPFMATypes.fma_data;
+      var out : FPFMATypes.fma_data;
+
+      *[ In?inp;
+
+         var is_special     : bits[1]  = inp{255:255};
+         var special_result : bits[32] = inp{254:223};
+         var special_flags  : bits[4]  = inp{222:219};
+
+         var prod_sign : bits[1]  = inp{218:218};
+         var prod_exp  : nat      = inp{217:209};
+         var prod_mant : bits[48] = inp{208:161};
+         var c_sign    : bits[1]  = inp{160:160};
+         var c_exp     : nat      = inp{159:151};
+         var c_mant    : bits[26] = inp{150:125};
+
+         (* Output fields *)
+         var sign_a : bits[1]  = prod_sign;
+         var sign_b : bits[1]  = c_sign;
+         var exp    : nat      = prod_exp;
+         var mant_a : bits[26] = 0;
+         var mant_b : bits[26] = c_mant;
+
+         #[ is_special = 0 ->
+
+             (* Normalize product: extract top 24 bits *)
+             [ prod_mant{47:47} = 1 ->
+                 mant_a := prod_mant{47:24};
+                 exp := prod_exp + 1
+             : else ->
+                 mant_a := prod_mant{46:23}
+             ];
+
+             (* Align: ensure exp_a >= exp_b *)
+             var exp_a : nat = exp;
+             var exp_b : nat = c_exp;
+
+             #[ exp_a < exp_b ->
+                 var tmp_s : bits[1]  = sign_a;
+                 var tmp_e : nat      = exp_a;
+                 var tmp_m : bits[26] = mant_a;
+                 sign_a := sign_b; exp_a := exp_b; mant_a := mant_b;
+                 sign_b := tmp_s; exp_b := tmp_e; mant_b := tmp_m
+             ];
+
+             exp := exp_a;
+             var exp_diff : nat = exp_a - exp_b;
+
+             #[ exp_diff > 24 -> mant_b := 0
+             : exp_diff > 0 -> mant_b := mant_b >> exp_diff
+             : else -> skip
+             ]
+         ];
+
+         (* Pack aligned pair into stage 2 format positions *)
+         out := (is_special << 255)
+              | (special_result << 223)
+              | (special_flags << 219)
+              | (sign_a << 218)
+              | (exp << 209)
+              | (mant_a << 183)
+              | (sign_b << 182)
+              | (mant_b << 125);
+
+         Out!out
+       ]
+    }
+  end;
+
+begin
+end FPFMAAlign.

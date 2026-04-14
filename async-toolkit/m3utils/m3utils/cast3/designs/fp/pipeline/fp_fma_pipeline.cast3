@@ -1,0 +1,66 @@
+(* fp_fma_pipeline.cast3 — 7-stage pipelined IEEE 754 fused multiply-add *)
+(*
+ * STRAIGHT PIPELINING decomposition of the sequential FMA.
+ * Computes A * B + C with a single rounding at the end.
+ *
+ * Pipeline:
+ *   [Unpack] -> [Multiply] -> [Align] -> [Add] -> [Normalize] -> [Round] -> [Pack]
+ *
+ * 7 stages (fadd has 6, fmul has 5).  Stages 2-4 are the unique FMA part;
+ * stages 1, 5-7 follow the same pattern as fadd/fmul but operate on the
+ * wider fma_data (bits[256]) type to accommodate three operands and the
+ * 48-bit exact product.
+ *
+ * The external interface:
+ *   ports -A, -B, -C, -Mode, +Result, +Flags
+ *)
+
+interface FPFMAPipeline;
+  type T <: process (
+    port -A      : bits[32];
+    port -B      : bits[32];
+    port -C      : bits[32];
+    port -Mode   : nat[0..3];
+    port +Result : bits[32];
+    port +Flags  : bits[4]
+  );
+end FPFMAPipeline.
+
+module FPFMAPipeline;
+  import FPFMATypes;
+  import FPFMAUnpack;
+  import FPFMAMultiply;
+  import FPFMAAlign;
+  import FPFMAAdd;
+  import FPFMANormalize;
+  import FPFMARound;
+  import FPFMAPack;
+
+  reveal T = process
+    subcells {
+      (* Inter-stage data channels *)
+      var ch1 : channel(FPFMATypes.fma_data);
+      var ch2 : channel(FPFMATypes.fma_data);
+      var ch3 : channel(FPFMATypes.fma_data);
+      var ch4 : channel(FPFMATypes.fma_data);
+      var ch5 : channel(FPFMATypes.fma_data);
+      var ch6 : channel(FPFMATypes.fma_data);
+
+      (* Raw value channels for special-case bypass *)
+      var rawA : channel(bits[32]);
+      var rawB : channel(bits[32]);
+      var rawC : channel(bits[32]);
+
+      (* Pipeline stages *)
+      var s1 : new FPFMAUnpack.T(A, B, C, ch1, rawA, rawB, rawC);
+      var s2 : new FPFMAMultiply.T(ch1, rawA, rawB, rawC, ch2);
+      var s3 : new FPFMAAlign.T(ch2, ch3);
+      var s4 : new FPFMAAdd.T(ch3, ch4);
+      var s5 : new FPFMANormalize.T(ch4, ch5);
+      var s6 : new FPFMARound.T(ch5, Mode, ch6);
+      var s7 : new FPFMAPack.T(ch6, Result, Flags);
+    }
+  end;
+
+begin
+end FPFMAPipeline.

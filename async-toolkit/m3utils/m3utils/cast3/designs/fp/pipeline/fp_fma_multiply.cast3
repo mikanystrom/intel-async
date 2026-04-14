@@ -1,0 +1,128 @@
+(* fp_fma_multiply.cast3 — FMA Stage 2: Multiply A*B + special cases *)
+(*
+ * Computes exact 24-bit * 24-bit = 48-bit product, XOR signs, add exponents.
+ * Passes C through unchanged for the align stage.
+ * Handles all FMA-specific special cases (NaN, Inf*0, Inf+(-Inf), etc.).
+ *)
+
+interface FPFMAMultiply;
+  import FPFMATypes;
+
+  type T <: process (
+    port -In   : FPFMATypes.fma_data;
+    port -RawA : bits[32];
+    port -RawB : bits[32];
+    port -RawC : bits[32];
+    port +Out  : FPFMATypes.fma_data
+  );
+end FPFMAMultiply.
+
+module FPFMAMultiply;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var inp : FPFMATypes.fma_data;
+      var ra  : bits[32];
+      var rb  : bits[32];
+      var rc  : bits[32];
+      var out : FPFMATypes.fma_data;
+
+      var BIAS : nat = 127;
+
+      *[ In?inp, RawA?ra, RawB?rb, RawC?rc;
+
+         var a_sign   : bits[1]  = inp{218:218};
+         var a_exp    : nat      = inp{217:209};
+         var a_mant   : bits[26] = inp{208:183};
+         var b_sign   : bits[1]  = inp{182:182};
+         var b_exp    : nat      = inp{181:173};
+         var b_mant   : bits[26] = inp{172:147};
+         var c_sign   : bits[1]  = inp{146:146};
+         var c_exp    : nat      = inp{145:137};
+         var c_mant   : bits[26] = inp{136:111};
+         var a_is_nan : bits[1]  = inp{110:110};
+         var a_is_inf : bits[1]  = inp{109:109};
+         var a_is_zero : bits[1] = inp{108:108};
+         var b_is_nan : bits[1]  = inp{107:107};
+         var b_is_inf : bits[1]  = inp{106:106};
+         var b_is_zero : bits[1] = inp{105:105};
+         var c_is_nan : bits[1]  = inp{104:104};
+         var c_is_inf : bits[1]  = inp{103:103};
+         var c_is_zero : bits[1] = inp{102:102};
+
+         var prod_sign : bits[1] = a_sign ^ b_sign;
+
+         var is_special     : bits[1]  = 0;
+         var special_result : bits[32] = 0;
+         var special_flags  : bits[4]  = 0;
+
+         (* Special cases *)
+         [ a_is_nan = 1 ->
+             special_result := ra | 16_00400000;
+             is_special := 1
+         : b_is_nan = 1 ->
+             special_result := rb | 16_00400000;
+             is_special := 1
+         : c_is_nan = 1 ->
+             special_result := rc | 16_00400000;
+             is_special := 1
+         : a_is_inf = 1 & b_is_zero = 1 ->
+             (* Inf * 0 = NaN *)
+             special_result := 16_7FC00000;
+             special_flags := 8;
+             is_special := 1
+         : a_is_zero = 1 & b_is_inf = 1 ->
+             (* 0 * Inf = NaN *)
+             special_result := 16_7FC00000;
+             special_flags := 8;
+             is_special := 1
+         : a_is_inf = 1 | b_is_inf = 1 ->
+             (* Product is Inf; check C *)
+             [ c_is_inf = 1 & prod_sign # c_sign ->
+                 (* Inf + (-Inf) = NaN *)
+                 special_result := 16_7FC00000;
+                 special_flags := 8;
+                 is_special := 1
+             : else ->
+                 special_result := (prod_sign << 31) | 16_7F800000;
+                 is_special := 1
+             ]
+         : c_is_inf = 1 ->
+             (* finite * finite + Inf = Inf *)
+             special_result := rc;
+             is_special := 1
+         : a_is_zero = 1 | b_is_zero = 1 ->
+             (* 0 * anything + C = C *)
+             special_result := rc;
+             is_special := 1
+         : else -> skip
+         ];
+
+         var prod_exp  : nat      = 0;
+         var prod_mant : bits[48] = 0;
+
+         #[ is_special = 0 ->
+             (* Exact 24-bit * 24-bit = 48-bit product *)
+             prod_mant := a_mant * b_mant;
+             prod_exp  := a_exp + b_exp - BIAS
+         ];
+
+         (* Pack Stage 2 output *)
+         out := (is_special << 255)
+              | (special_result << 223)
+              | (special_flags << 219)
+              | (prod_sign << 218)
+              | (prod_exp << 209)
+              | (prod_mant << 161)
+              | (c_sign << 160)
+              | (c_exp << 151)
+              | (c_mant << 125);
+
+         Out!out
+       ]
+    }
+  end;
+
+begin
+end FPFMAMultiply.

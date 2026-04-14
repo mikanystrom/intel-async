@@ -1,0 +1,32 @@
+(* fp_fma_round.cast3 — FMA Stage 6: Round (pass-through, simplified) *)
+(*
+ * The single rounding point of the fused multiply-add.
+ * In the simplified pipeline: pass-through (RTZ only).
+ *)
+
+interface FPFMARound;
+  import FPFMATypes;
+
+  type T <: process (
+    port -In   : FPFMATypes.fma_data;
+    port -Mode : nat[0..3];
+    port +Out  : FPFMATypes.fma_data
+  );
+end FPFMARound.
+
+module FPFMARound;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var inp  : FPFMATypes.fma_data;
+      var mode : nat[0..3];
+
+      *[ In?inp; Mode?mode;
+         Out!inp
+       ]
+    }
+  end;
+
+begin
+end FPFMARound.

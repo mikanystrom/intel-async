@@ -1,0 +1,78 @@
+(* fp_fma_unpack.cast3 — FMA Stage 1: Unpack three IEEE 754 words *)
+
+interface FPFMAUnpack;
+  import FPFMATypes;
+
+  type T <: process (
+    port -A    : bits[32];
+    port -B    : bits[32];
+    port -C    : bits[32];
+    port +Out  : FPFMATypes.fma_data;
+    port +RawA : bits[32];
+    port +RawB : bits[32];
+    port +RawC : bits[32]
+  );
+end FPFMAUnpack.
+
+module FPFMAUnpack;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var a : bits[32];
+      var b : bits[32];
+      var c : bits[32];
+      var out : FPFMATypes.fma_data;
+
+      var EXP_MAX : nat = 255;
+
+      *[ A?a; B?b; C?c;
+
+         var a_sign : bits[1] = a{31:31};
+         var a_exp  : nat     = a{30:23};
+         var a_mant : bits[26] = a{22:0};
+         #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
+         #[ a_exp = 0 -> a_exp := 1 ];
+
+         var b_sign : bits[1] = b{31:31};
+         var b_exp  : nat     = b{30:23};
+         var b_mant : bits[26] = b{22:0};
+         #[ b_exp # 0 -> b_mant := (1 << 23) | b_mant ];
+         #[ b_exp = 0 -> b_exp := 1 ];
+
+         var c_sign : bits[1] = c{31:31};
+         var c_exp  : nat     = c{30:23};
+         var c_mant : bits[26] = c{22:0};
+         #[ c_exp # 0 -> c_mant := (1 << 23) | c_mant ];
+         #[ c_exp = 0 -> c_exp := 1 ];
+
+         var a_is_nan  : bits[1] = (a{30:23} = EXP_MAX) & (a{22:0} # 0) ? 1 : 0;
+         var a_is_inf  : bits[1] = (a{30:23} = EXP_MAX) & (a{22:0} = 0) ? 1 : 0;
+         var a_is_zero : bits[1] = (a{30:0} = 0) ? 1 : 0;
+         var b_is_nan  : bits[1] = (b{30:23} = EXP_MAX) & (b{22:0} # 0) ? 1 : 0;
+         var b_is_inf  : bits[1] = (b{30:23} = EXP_MAX) & (b{22:0} = 0) ? 1 : 0;
+         var b_is_zero : bits[1] = (b{30:0} = 0) ? 1 : 0;
+         var c_is_nan  : bits[1] = (c{30:23} = EXP_MAX) & (c{22:0} # 0) ? 1 : 0;
+         var c_is_inf  : bits[1] = (c{30:23} = EXP_MAX) & (c{22:0} = 0) ? 1 : 0;
+         var c_is_zero : bits[1] = (c{30:0} = 0) ? 1 : 0;
+
+         out := (a_sign << 218)
+              | (a_exp << 209)
+              | (a_mant << 183)
+              | (b_sign << 182)
+              | (b_exp << 173)
+              | (b_mant << 147)
+              | (c_sign << 146)
+              | (c_exp << 137)
+              | (c_mant << 111)
+              | (a_is_nan << 110) | (a_is_inf << 109) | (a_is_zero << 108)
+              | (b_is_nan << 107) | (b_is_inf << 106) | (b_is_zero << 105)
+              | (c_is_nan << 104) | (c_is_inf << 103) | (c_is_zero << 102);
+
+         Out!out, RawA!a, RawB!b, RawC!c
+       ]
+    }
+  end;
+
+begin
+end FPFMAUnpack.
