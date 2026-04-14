@@ -38,10 +38,10 @@
  * Stages 2-5 output (result form), bits 90:0:
  *   [90]       r_sign
  *   [89:81]    r_exp  (9 bits)
- *   [80:56]    r_mant (25 bits)
- *   [55]       sticky
- *   [54:51]    flags  (4 bits)
- *   [50:0]     reserved
+ *   [80:55]    r_mant (26 bits)
+ *   [54]       sticky
+ *   [53:50]    flags  (4 bits)
+ *   [49:0]     reserved
  *)
 
 interface FPPipelineTypes;

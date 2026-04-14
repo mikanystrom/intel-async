@@ -7,17 +7,16 @@
  * then aligns mantissas to the larger exponent.  If a special case is
  * detected, sets is_special and special_result for downstream bypass.
  *
- * Output packing (result form):
+ * Output packing (aligned pair form):
  *   [127]      is_special
  *   [126:95]   special_result (32 bits)
  *   [94:91]    special_flags  (4 bits)
  *   [90]       sign_a (after possible swap = r_sign for stages 3+)
  *   [89:81]    common exponent (9 bits)
- *   [80:56]    mant_a (25 bits, the larger)
- *   [55]       sign_b
- *   [54:46]    (unused in result form)
- *   [45:21]    mant_b (25 bits, the smaller, shifted)
- *   [20]       sticky
+ *   [80:55]    mant_a (26 bits, the larger)
+ *   [54]       sign_b
+ *   [53:45]    (unused in aligned pair form)
+ *   [44:19]    mant_b (26 bits, the smaller, shifted)
  *)
 
 interface FPAlign;
@@ -50,10 +49,10 @@ module FPAlign;
          (* Unpack Stage 1 fields *)
          var a_sign   : bits[1]  = inp{90:90};
          var a_exp    : nat      = inp{89:81};
-         var a_mant   : bits[25] = inp{80:56};
+         var a_mant   : bits[26] = inp{80:56};
          var b_sign   : bits[1]  = inp{55:55};
          var b_exp    : nat      = inp{54:46};
-         var b_mant   : bits[25] = inp{45:21};
+         var b_mant   : bits[26] = inp{45:21};
          var a_is_nan : bits[1]  = inp{20:20};
          var a_is_inf : bits[1]  = inp{19:19};
          var a_is_zero : bits[1] = inp{18:18};
@@ -64,7 +63,6 @@ module FPAlign;
          var is_special     : bits[1]  = 0;
          var special_result : bits[32] = 0;
          var special_flags  : bits[4]  = 0;
-         var sticky         : bits[1]  = 0;
 
          (* ---- Special cases ---- *)
          [ a_is_nan = 1 ->
@@ -115,7 +113,7 @@ module FPAlign;
              [ a_exp < b_exp ->
                  var tmp_sign : bits[1]  = a_sign;
                  var tmp_exp  : nat      = a_exp;
-                 var tmp_mant : bits[25] = a_mant;
+                 var tmp_mant : bits[26] = a_mant;
                  a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
                  b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
              : else -> skip
@@ -123,12 +121,9 @@ module FPAlign;
 
              var exp_diff : nat = a_exp - b_exp;
 
-             [ exp_diff > 24 ->
-                 sticky := (b_mant # 0) ? 1 : 0;
+             [ exp_diff > 25 ->
                  b_mant := 0
              : exp_diff > 0 ->
-                 var shifted_out : bits[25] = b_mant & ((1 << exp_diff) - 1);
-                 sticky := (shifted_out # 0) ? 1 : 0;
                  b_mant := b_mant >> exp_diff
              : else -> skip
              ]
@@ -136,16 +131,15 @@ module FPAlign;
          : else -> skip
          ];
 
-         (* Pack result-form stage_data *)
+         (* Pack aligned-pair stage_data *)
          out := (is_special << 127)
               | (special_result << 95)
               | (special_flags << 91)
               | (a_sign << 90)
               | (a_exp << 81)
-              | (a_mant << 56)
-              | (b_sign << 55)
-              | (b_mant << 21)
-              | (sticky << 20);
+              | (a_mant << 55)
+              | (b_sign << 54)
+              | (b_mant << 19);
 
          Out!out
        ]

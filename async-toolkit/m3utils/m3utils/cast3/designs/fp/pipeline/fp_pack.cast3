@@ -15,9 +15,9 @@
  *   [94:91]    special_flags
  *   [90]       r_sign
  *   [89:81]    r_exp
- *   [80:56]    r_mant
- *   [55]       sticky (unused here)
- *   [54:51]    flags
+ *   [80:55]    r_mant (26 bits)
+ *   [54]       sticky (unused here)
+ *   [53:50]    flags
  *)
 
 interface FPPack;
@@ -53,8 +53,8 @@ module FPPack;
          : else ->
              var r_sign : bits[1]  = inp{90:90};
              var r_exp  : nat      = inp{89:81};
-             var r_mant : bits[25] = inp{80:56};
-             flags := inp{54:51};
+             var r_mant : bits[26] = inp{80:55};
+             flags := inp{53:50};
 
              [ r_exp >= EXP_MAX ->
                  (* Overflow: emit infinity *)

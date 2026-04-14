@@ -6,16 +6,15 @@
  * Same sign -> add mantissas.
  * Different sign -> subtract smaller from larger, take larger's sign.
  *
- * Input packing (from Stage 2):
+ * Input packing (from Stage 2, aligned pair form):
  *   [127]      is_special
  *   [126:95]   special_result
  *   [94:91]    special_flags
  *   [90]       sign_a
  *   [89:81]    common exponent
- *   [80:56]    mant_a
- *   [55]       sign_b
- *   [45:21]    mant_b
- *   [20]       sticky
+ *   [80:55]    mant_a (26 bits)
+ *   [54]       sign_b
+ *   [44:19]    mant_b (26 bits)
  *
  * Output packing (result form):
  *   [127]      is_special (pass through)
@@ -23,9 +22,9 @@
  *   [94:91]    special_flags (pass through)
  *   [90]       r_sign
  *   [89:81]    r_exp
- *   [80:56]    r_mant (25 bits)
- *   [55]       sticky
- *   [54:51]    flags (4 bits, zero at this stage)
+ *   [80:55]    r_mant (26 bits)
+ *   [54]       sticky (zero at this stage)
+ *   [53:50]    flags (4 bits, zero at this stage)
  *)
 
 interface FPAddMantissa;
@@ -54,16 +53,16 @@ module FPAddMantissa;
 
          var r_sign : bits[1]  = inp{90:90};
          var r_exp  : nat      = inp{89:81};
-         var r_mant : bits[25] = 0;
-         var sticky : bits[1]  = inp{20:20};
+         var r_mant : bits[26] = 0;
+         var sticky : bits[1]  = 0;
          var flags  : bits[4]  = 0;
 
          [ is_special = 0 ->
 
              var sign_a : bits[1]  = inp{90:90};
-             var sign_b : bits[1]  = inp{55:55};
-             var mant_a : bits[25] = inp{80:56};
-             var mant_b : bits[25] = inp{45:21};
+             var sign_b : bits[1]  = inp{54:54};
+             var mant_a : bits[26] = inp{80:55};
+             var mant_b : bits[26] = inp{44:19};
 
              r_sign := sign_a;
 
@@ -89,9 +88,9 @@ module FPAddMantissa;
               | (special_flags << 91)
               | (r_sign << 90)
               | (r_exp << 81)
-              | (r_mant << 56)
-              | (sticky << 55)
-              | (flags << 51);
+              | (r_mant << 55)
+              | (sticky << 54)
+              | (flags << 50);
 
          Out!out
        ]
