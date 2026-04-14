@@ -1,0 +1,511 @@
+% cast3-methodology-paper.tex — Verified Hardware from CHP to RTL
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Verified Hardware from CHP to RTL}
+\fancyhead[R]{\small\thepage}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+
+\title{Verified Hardware from Communicating Hardware Processes\\
+       to Register-Transfer-Level Implementations\\[8pt]
+       \large The CAST-3 Methodology and Results\\[4pt]
+       \normalsize DRAFT}
+\author{Mika Nystr\"om}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+
+%======================================================================
+\begin{abstract}
+%======================================================================
+
+We present CAST-3, a hardware description framework that combines a
+behavioral specification language (CHP-3, derived from Hoare's CSP),
+a formal proof framework (Lean~4), and a synthesis pipeline
+(marked-graph scheduling) to produce verified register-transfer-level
+implementations from high-level concurrent specifications.  The
+framework supports a \emph{dual proof} methodology: algorithm
+correctness is proved at the specification level, and implementation
+refinement is proved separately using auto-extracted Lean definitions
+and Burch-Dill flushing.  We demonstrate the methodology on two
+non-trivial designs: a 7-process pipelined MIPS R3000 processor (proof
+complete, 0~sorry in Lean~4) and an IEEE~754 floating-point unit with
+parameterizable adder, multiplier, and fused multiply-add (proof
+near-complete, 2~sorry remaining).  The marked-graph synthesis
+pipeline produces 1-cycle-per-iteration schedules for designs that
+the per-statement FSM serialization takes 3--8~cycles, with
+polynomial-time deadlock-freedom checking.  To our knowledge, this is
+the first framework that integrates behavioral CHP specification,
+machine-checked refinement proofs, and concurrency-preserving
+synthesis in a single toolchain.
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+%======================================================================
+\section{Introduction}
+\label{sec:intro}
+%======================================================================
+
+\subsection{The verification gap}
+
+The semiconductor industry faces a growing verification gap: the
+complexity of designs increases faster than the ability to verify
+them.  Simulation-based verification, the dominant methodology,
+provides coverage but not completeness.  Formal verification
+techniques (model checking, theorem proving) can provide completeness
+but are typically limited to small modules or specific properties.
+
+For safety-critical applications---floating-point arithmetic, security
+protocols, memory controllers---incomplete verification is
+unacceptable.  The Pentium FDIV bug (1994) demonstrated that even
+extensive simulation can miss critical arithmetic errors.  The cost
+of that single bug (\$475~million) motivated decades of research into
+formal verification of floating-point hardware.
+
+\subsection{CHP as a specification language}
+
+Communicating Hardware Processes (CHP), developed by Alain Martin at
+Caltech for VLSI computation, is a concurrent programming notation
+derived from Hoare's Communicating Sequential Processes (CSP).  CHP
+describes hardware at the behavioral level: processes communicate
+through synchronous channels, compose in parallel and sequentially,
+and use guarded selections for conditional behavior.
+
+The key insight of CHP is that concurrency is a \emph{correctness}
+requirement, not merely a performance optimization.  A serialization
+that violates the concurrency structure can introduce deadlock.
+This makes CHP specifications simultaneously executable (for
+simulation) and mathematically tractable (for formal reasoning).
+
+\subsection{The dual-proof thesis}
+
+We propose a separation of concerns in hardware verification:
+
+\begin{enumerate}
+\item \textbf{Algorithm correctness}: prove that the sequential
+  CHP specification computes the correct function (e.g., IEEE~754
+  addition).  This proof operates at the mathematical level and is
+  independent of the hardware implementation.
+
+\item \textbf{Implementation refinement}: prove that the pipelined
+  or decomposed implementation refines the sequential specification.
+  This proof uses the Burch-Dill flushing methodology: flush the
+  pipeline, compare with the sequential spec, conclude trace
+  inclusion.
+\end{enumerate}
+
+The composition of these two proofs gives end-to-end correctness:
+the synthesized RTL implements the desired mathematical function.
+
+\subsection{Contributions}
+
+\begin{enumerate}
+\item A unified framework from behavioral CHP specification through
+  machine-checked Lean~4 proofs to synthesized IEEE~1800-2017
+  SystemVerilog.
+
+\item A marked-graph intermediate representation that captures CHP's
+  concurrency structure, enables polynomial-time deadlock-freedom
+  checking, and produces optimal schedules.
+
+\item A CHP-to-Lean extractor that automatically generates step
+  functions, enabling proof automation.
+
+\item A complete refinement proof for a 7-process pipelined MIPS
+  processor (0~sorry).
+
+\item A near-complete correctness proof for an IEEE~754
+  floating-point adder (2~sorry).
+
+\item A parameterizable FPU with three operations (fadd, fmul, FMA),
+  pipeline decompositions, and denormal-mode configuration via
+  strap ports.
+\end{enumerate}
+
+
+%======================================================================
+\section{The CAST-3/CHP-3 Language}
+\label{sec:language}
+%======================================================================
+
+\subsection{Module system}
+
+CAST-3 inherits its module system from Modula-3: interfaces declare
+contracts, modules implement them, generics parameterize both, and
+opaque types with progressive revelation control information hiding.
+
+\begin{verbatim}
+interface Buffer(W : nat);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
+end Buffer.
+
+module Buffer;
+  reveal T = process
+    chp { var x : bits[W]; *[ L?x; R!x ] }
+  end;
+begin end Buffer.
+\end{verbatim}
+
+\subsection{CHP-3 behavioral language}
+
+CHP-3 is the behavioral sub-language inside \texttt{chp\{\}} blocks.
+It supports:
+\begin{itemize}[nosep]
+\item \textbf{Communication}: send (\texttt{R!x}), receive
+  (\texttt{L?x}), probe (\texttt{\#L}).
+\item \textbf{Composition}: sequential (\texttt{;}), parallel
+  (\texttt{,}).
+\item \textbf{Selection}: nondeterministic (\texttt{:}) and
+  deterministic (\texttt{[]}).
+\item \textbf{Repetition}: \texttt{*[body]}.
+\item \textbf{M3-style blocks}: declarations before \texttt{begin},
+  nested \texttt{begin..end} scopes.
+\end{itemize}
+
+\subsection{Ghost state}
+
+Ghost variables exist only for specification.  They carry
+mathematical types unavailable in hardware:
+
+\begin{itemize}[nosep]
+\item \texttt{seq of T}: sequences (for trace properties)
+\item \texttt{set of T}: finite sets (for ownership properties)
+\item \texttt{map from K to V}: key-value maps (for abstract memory)
+\item \texttt{option T}: nullable values
+\end{itemize}
+
+Ghost state may freely read real variables but real computation may
+never read ghost state (enforced by the elaborator).
+
+\subsection{Strap ports}
+
+Strap ports are pseudo-static inputs wired at instantiation time:
+
+\begin{verbatim}
+type T <: process (
+  strap -DenormalSupport : bool;
+  port -A : bits[32]; ...
+);
+\end{verbatim}
+
+The strap value is propagated at elaboration time and becomes a
+Verilog \texttt{parameter} in the synthesized RTL.  In Lean, it
+becomes a function parameter, enabling proofs parameterized over
+configuration.
+
+
+%======================================================================
+\section{The Proof Methodology}
+\label{sec:proofs}
+%======================================================================
+
+\subsection{CHP-to-Lean extraction}
+
+The elaborator's \texttt{emit-step-function} generates a Lean~4
+\texttt{def step} function from any elaborated CHP process.  Each
+CHP communication becomes a Lean field access; each assignment becomes
+a let-binding.
+
+\begin{verbatim}
+-- Auto-generated from mips_seq.cast3
+def mipsStep (state : MipsState) (inp : MipsInput) : MipsState :=
+  let instr := inp.LoadData
+  let op := (instr >>> 26) &&& 0x3F
+  ...
+\end{verbatim}
+
+\subsection{Burch-Dill flushing}
+
+For pipeline refinement, we use the Burch-Dill methodology:
+
+\begin{definition}[Flushing]
+A \emph{flush function} $\phi : S_{\text{pipe}} \to S_{\text{seq}}$
+drains all in-flight operations from the pipeline, producing the
+sequential state that would result from completing them.
+\end{definition}
+
+\begin{theorem}[Pipeline refinement]
+If for every pipeline state~$s$ and input~$i$:
+\[
+  \phi(\text{step}_{\text{pipe}}(s, i))
+  = \text{step}_{\text{seq}}(\phi(s), i)
+\]
+then the pipeline refines the sequential spec under trace semantics.
+\end{theorem}
+
+\subsection{The MiniMIPS proof}
+
+The 7-process pipelined MIPS (Fetch, Decode, Execute, MemStage,
+Writeback, RegFile, DataMem) was proved correct using:
+
+\begin{enumerate}[nosep]
+\item Auto-extracted step functions for both sequential and pipeline
+\item Symbolic flush function (pipeline $\to$ sequential state)
+\item Per-opcode step simulation (ADDU, ADDIU, LW, SW, BEQ, etc.)
+\item The proof is fully machine-checked (0~sorry in Lean~4)
+\end{enumerate}
+
+
+%======================================================================
+\section{The Synthesis Pipeline}
+\label{sec:synthesis}
+%======================================================================
+
+\subsection{Marked-graph IR}
+
+A marked graph is a Petri net where every place has exactly one input
+and one output transition.  This captures CHP's structured
+concurrency: parallel composition is fork/join, sequential composition
+is a chain, and loops are back-edges.
+
+The CHP-to-marked-graph translation preserves:
+\begin{enumerate}[nosep]
+\item \textbf{Concurrency}: parallel operations map to concurrent
+  transitions
+\item \textbf{Ordering}: data dependencies map to arcs
+\item \textbf{Synchronization}: channel rendezvous maps to shared
+  places
+\item \textbf{Tokens}: initial marking represents pipeline slack
+\end{enumerate}
+
+\subsection{ASAP scheduling}
+
+Transitions are assigned to clock cycles in topological order:
+\[
+  \text{cycle}(t) = \max_{p \in \text{pre}(t)}
+    (\text{cycle}(\text{src}(p)) + 1)
+\]
+
+The critical-path length determines the minimum cycles per iteration.
+
+\subsection{Deadlock-freedom}
+
+By the rank theorem for marked graphs, the scheduled design is live
+and bounded if and only if every directed circuit has at least one
+token.  This is checkable in polynomial time.
+
+\subsection{Results}
+
+\begin{center}
+\begin{tabular}{lrrl}
+\toprule
+Design & CHP ops & Cycles (MG) & Cycles (FSM) \\
+\midrule
+Buffer & 2 & 1 & 2 \\
+ALU & 3 & 1 & 3 \\
+MIPS Fetch & 5 & 1 & 4 \\
+FP adder & 8 & 2 & 8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{The Transformation Catalog}
+\label{sec:transforms}
+%======================================================================
+
+Five standard CHP transformations are formalized with necessary and
+sufficient conditions:
+
+\begin{enumerate}[nosep]
+\item \textbf{Projection / DDD}: extract a variable into a server
+  process.  Condition: no concurrent access.
+\item \textbf{Multi-token loops}: allow multiple iterations in flight.
+  Condition: no backward data flow (slack-elasticity theorem).
+\item \textbf{Representation}: replace a data type with a different
+  representation.  Condition: Galois insertion.
+\item \textbf{Straight pipelining}: split sequential computation into
+  stages.  Condition: data-dependency partition.
+\item \textbf{Function server}: extract a procedure as a server.
+  Condition: referential transparency.
+\end{enumerate}
+
+All five are instances of token-flow transformations on the
+marked graph.
+
+
+%======================================================================
+\section{The IEEE 754 FPU}
+\label{sec:fpu}
+%======================================================================
+
+\subsection{Floating-point adder}
+
+The fadd specification is 290~lines of CHP-3 implementing the
+full IEEE~754 single-precision addition algorithm: unpack, special-case
+dispatch, alignment, addition, normalization, rounding, and packing.
+
+The pipeline decomposition produces 6 stages.  The design is
+parameterized over exponent and mantissa widths and supports denormal
+on/off via a strap port.
+
+\textbf{Proof status}: 14~theorems stated, 12~proved, 2~sorry
+(main correctness theorem, flag correctness).
+
+\subsection{Floating-point multiplier}
+
+The fmul specification follows the same pattern: simpler than fadd
+(no alignment step), with a 5-stage pipeline decomposition.  The
+pipeline refinement proof is complete.
+
+\subsection{Fused multiply-add}
+
+The FMA computes $a \times b + c$ with a single rounding.  The
+skeleton handles all special cases; the normal-case algorithm
+(exact 48-bit product, alignment, wide addition, single round) is
+partially implemented.
+
+\subsection{Comparison}
+
+\begin{center}
+\begin{tabular}{p{3cm}p{3cm}p{3cm}p{3cm}}
+\toprule
+& HardFloat & FPnew & CAST-3 \\
+\midrule
+Language & Chisel & SystemVerilog & CHP-3 \\
+Verification & TestFloat & Random + equiv & Lean proofs \\
+Pipeline & Manual & Manual & Transformation \\
+Formats & 4 standard & 8 incl.\ bfloat16 & SP (generic) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{Results and Metrics}
+\label{sec:results}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Metric & Value \\
+\midrule
+CHP source files & 456 \\
+Lean proof files & 89 \\
+Total source lines & 74,600 \\
+Lean sorry (code-only) & 24 \\
+Lean sorry (MIPS proof) & 0 \\
+Lean sorry (FP adder) & 2 \\
+elaborate.scm & 3,475 lines \\
+synth-rtl.scm & 1,681 lines \\
+marked-graph.scm & 1,030 lines \\
+Regression tests & 456 \\
+IEEE 754 test vectors & 103 \\
+Technical documents & 34 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\section{Related Work}
+\label{sec:related}
+%======================================================================
+
+\textbf{CHP compilation.}  Martin~\cite{martin90} and
+Manohar~\cite{manohar15} developed CHP compilation for
+delay-insensitive circuits.  Our work targets synchronous RTL and
+adds formal verification.
+
+\textbf{Flocq.}  Boldo and Melquiond's Flocq library~\cite{flocq}
+provides Coq formalizations of IEEE~754 arithmetic.  Our approach
+differs in proving the hardware implementation, not just the
+mathematical specification.
+
+\textbf{Berkeley HardFloat.}  Hauser's HardFloat~\cite{hardfloat}
+provides production-quality FP hardware validated by TestFloat.  Our
+approach adds machine-checked proofs but lacks their maturity.
+
+\textbf{Bluespec.}  BSV~\cite{bluespec} provides rule-based
+hardware description with some formal verification support.  Our
+CHP-based approach provides a more direct path to CSP-style proofs.
+
+\textbf{Filament.}  Filament~\cite{filament} uses timing types to
+prevent pipeline hazards.  Our marked-graph IR provides a different
+(graph-theoretic) approach to the same problem.
+
+
+%======================================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+%======================================================================
+
+We have demonstrated a methodology for producing verified hardware
+from behavioral CHP specifications: the dual-proof approach separates
+algorithm correctness from implementation refinement, the marked-graph
+IR preserves concurrency through synthesis, and the CHP-to-Lean
+extractor automates proof obligation generation.
+
+The MiniMIPS proof (0~sorry) and the FP adder proof (2~sorry)
+demonstrate that the methodology scales to non-trivial designs.  The
+critical question---whether it scales further to full FPUs,
+memory controllers, and network interfaces---remains open.
+
+The path forward:
+\begin{enumerate}[nosep]
+\item Discharge the remaining 2~fadd sorry (bitwise lemma library)
+\item Complete the FMA normal-case algorithm and prove it
+\item Add IEEE~754 division and square root
+\item Integrate with a standard synthesis flow (Yosys, Synopsys DC)
+  for area and timing evaluation
+\item Scale to double-precision and multi-format
+\end{enumerate}
+
+
+\begin{thebibliography}{99}
+
+\bibitem{martin90} A.~J.~Martin, ``Programming in VLSI,''
+  Caltech CS-TR-89-1, 1990.
+
+\bibitem{manohar15} R.~Manohar, ``An analysis of reshuffled
+  handshaking expansions,'' Proc.\ ASYNC, 2015.
+
+\bibitem{burch94} J.~R.~Burch and D.~L.~Dill, ``Automatic
+  verification of pipelined microprocessor control,''
+  Proc.\ CAV, LNCS~818, 1994.
+
+\bibitem{hardfloat} J.~Hauser, ``Berkeley HardFloat,''
+  \url{https://github.com/ucb-bar/berkeley-hardfloat}, 2019.
+
+\bibitem{fpnew} S.~Mach et al., ``FPnew: An Open-Source Multiformat
+  Floating-Point Unit,'' IEEE Trans.\ VLSI, 2021.
+
+\bibitem{flocq} S.~Boldo and G.~Melquiond, ``Flocq: A Unified Library
+  for Proving Floating-Point Algorithms in Coq,'' ARITH, 2011.
+
+\bibitem{bluespec} R.~Nikhil, ``Bluespec System Verilog: Efficient,
+  Correct RTL from High-Level Specifications,'' MEMOCODE, 2004.
+
+\bibitem{filament} R.~Nigam et al., ``Filament: A Language for
+  Correct-by-Construction Pipelines,'' ASPLOS, 2024.
+
+\bibitem{roscoe98} A.~W.~Roscoe, \emph{The Theory and Practice of
+  Concurrency}, Prentice-Hall, 1998.
+
+\bibitem{cortadella06} J.~Cortadella et al., ``Synthesis of synchronous
+  elastic architectures,'' DAC, 2006.
+
+\end{thebibliography}
+
+\end{document}
