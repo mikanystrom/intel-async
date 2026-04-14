@@ -19,7 +19,7 @@ interface SignExt(N : nat);
 
   const MASK32 = 16_FFFFFFFF;
 
-  procedure sign_ext(-x : nat) : nat
+  procedure sign_ext(x : -nat) : nat
     = begin
         var mask : nat;
         var sign_bit : nat;

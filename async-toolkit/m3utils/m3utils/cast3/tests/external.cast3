@@ -1,7 +1,7 @@
 (* External function declaration and call from chp *)
 interface IOLib;
-  external procedure readWord(-addr : nat) : bits[32];
-  external procedure addWords(-a : bits[32]; -b : bits[32]) : bits[32];
+  external procedure readWord(addr : -nat) : bits[32];
+  external procedure addWords(a : -bits[32]; b : -bits[32]) : bits[32];
 end IOLib.
 
 module TestIO;

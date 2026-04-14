@@ -48,7 +48,7 @@ module InterpFaddPipeline;
       (* ============================================================ *)
       (* Stage 1: Unpack                                              *)
       (* ============================================================ *)
-      procedure stage1_unpack(-a : bits[32]; -b : bits[32]) : bits[128] = begin
+      procedure stage1_unpack(a : -bits[32]; b : -bits[32]) : bits[128] = begin
         var EXP_MAX : nat = 255;
 
         var a_sign : bits[1] = a{31:31};
@@ -91,7 +91,7 @@ module InterpFaddPipeline;
       (* ============================================================ *)
       (* Stage 2: Align + special cases                               *)
       (* ============================================================ *)
-      procedure stage2_align(-inp : bits[128]; -ra : bits[32]; -rb : bits[32]; -mode : nat) : bits[128] = begin
+      procedure stage2_align(inp : -bits[128]; ra : -bits[32]; rb : -bits[32]; mode : -nat) : bits[128] = begin
         var a_sign    : bits[1]  = inp{90:90};
         var a_exp     : nat      = inp{89:81};
         var a_mant    : bits[26] = inp{80:56};
@@ -175,7 +175,7 @@ module InterpFaddPipeline;
       (* ============================================================ *)
       (* Stage 3: Add/subtract mantissas                              *)
       (* ============================================================ *)
-      procedure stage3_add(-inp : bits[128]) : bits[128] = begin
+      procedure stage3_add(inp : -bits[128]) : bits[128] = begin
         var is_special     : bits[1]  = inp{127:127};
         var special_result : bits[32] = inp{126:95};
         var special_flags  : bits[4]  = inp{94:91};
@@ -217,7 +217,7 @@ module InterpFaddPipeline;
       (* ============================================================ *)
       (* Stage 4: Normalize                                           *)
       (* ============================================================ *)
-      procedure stage4_normalize(-inp : bits[128]; -mode : nat) : bits[128] = begin
+      procedure stage4_normalize(inp : -bits[128]; mode : -nat) : bits[128] = begin
         var is_special     : bits[1]  = inp{127:127};
         var special_result : bits[32] = inp{126:95};
         var special_flags  : bits[4]  = inp{94:91};
@@ -250,7 +250,7 @@ module InterpFaddPipeline;
       (* ============================================================ *)
       (* Stage 5: Round (RTZ only — no rounding bits in simplified)   *)
       (* ============================================================ *)
-      procedure stage5_round(-inp : bits[128]; -mode : nat) : bits[128] = begin
+      procedure stage5_round(inp : -bits[128]; mode : -nat) : bits[128] = begin
         (* Simplified: no rounding bits, pass through *)
         stage5_round := inp
       end;
@@ -258,7 +258,7 @@ module InterpFaddPipeline;
       (* ============================================================ *)
       (* Stage 6: Pack                                                *)
       (* ============================================================ *)
-      procedure stage6_pack(-inp : bits[128]) : bits[32] = begin
+      procedure stage6_pack(inp : -bits[128]) : bits[32] = begin
         var EXP_MAX : nat = 255;
 
         var is_special     : bits[1]  = inp{127:127};
@@ -290,7 +290,7 @@ module InterpFaddPipeline;
       (* ============================================================ *)
       (* Pipeline: chain all 6 stages                                 *)
       (* ============================================================ *)
-      procedure pipeline_fadd(-a : bits[32]; -b : bits[32]; -mode : nat) : bits[32] = begin
+      procedure pipeline_fadd(a : -bits[32]; b : -bits[32]; mode : -nat) : bits[32] = begin
         var s1 : bits[128] = stage1_unpack(a, b);
         var s2 : bits[128] = stage2_align(s1, a, b, mode);
         var s3 : bits[128] = stage3_add(s2);

@@ -17,9 +17,9 @@
  *)
 
 interface DataMem;
-  type word = bits[32];
+  import MipsTypes;
   type T <: process (
-    port -DmOp : bits[4];
+    port -DmOp : memcode;
     port -(* Memory operation code *)
     DmAddr : word;
     port -(* Byte address *)
@@ -32,13 +32,13 @@ end DataMem.
 module DataMem;
   reveal T = process
     chp {
-      var mem    : array [0..65535] of bits[8];
-      var op     : bits[4];
-      var addr   : bits[32];
-      var wdata  : bits[32];
-      var result : bits[32];
-      var a      : bits[32];
-      var tmp    : bits[32];
+      var mem    : array [0..65535] of byte;
+      var op     : memcode;
+      var addr   : word;
+      var wdata  : word;
+      var result : word;
+      var a      : word;
+      var tmp    : word;
     begin
       *[
         DmOp?op; DmAddr?addr; DmWdata?wdata;
@@ -65,7 +65,7 @@ module DataMem;
           result := (mem[(a + 1) & 16_FFFF] << 8) | mem[a]
 
         [] op = 5 ->       // LW (little-endian)
-          var wa : bits[32];
+          var wa : word;
           wa := a & 16_FFFC;
           result := (mem[(wa + 3) & 16_FFFF] << 24)
                   | (mem[(wa + 2) & 16_FFFF] << 16)
@@ -80,7 +80,7 @@ module DataMem;
           mem[(a + 1) & 16_FFFF]  := (wdata >> 8) & 16_FF
 
         [] op = 8 ->       // SW (little-endian)
-          var sw_a : bits[32];
+          var sw_a : word;
           sw_a := a & 16_FFFC;
           mem[sw_a]     := wdata & 16_FF;
           mem[sw_a + 1] := (wdata >> 8)  & 16_FF;

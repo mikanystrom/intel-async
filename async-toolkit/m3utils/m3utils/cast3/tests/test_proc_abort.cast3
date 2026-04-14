@@ -3,7 +3,7 @@
    inside a procedure (Dijkstra semantics), not wait. *)
 interface ProcAbort;
   (* Procedure with intentionally non-exhaustive guards *)
-  procedure classify(-x : nat) : nat
+  procedure classify(x : -nat) : nat
     = begin
         [ x = 1 -> classify := 10
         : x = 2 -> classify := 20

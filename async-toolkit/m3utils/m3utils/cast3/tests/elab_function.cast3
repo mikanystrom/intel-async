@@ -1,10 +1,10 @@
 (* Pure function with CHP body, const computed at elaboration time *)
 interface MathLib;
-  procedure min(-a : nat; -b : nat) : nat
+  procedure min(a : -nat; b : -nat) : nat
     = ( [ a <= b -> min = a
         : a > b  -> min = b
         ] );
-  procedure max(-a : nat; -b : nat) : nat
+  procedure max(a : -nat; b : -nat) : nat
     = ( [ a >= b -> max = a
         : a < b  -> max = b
         ] );

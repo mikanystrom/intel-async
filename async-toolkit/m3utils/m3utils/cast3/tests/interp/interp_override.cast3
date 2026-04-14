@@ -8,10 +8,10 @@ end InterpOverride.
 module InterpOverride;
   reveal T = process
     chp {
-      procedure compute(-v : nat[8]) : nat[8] = begin
+      procedure compute(v : -nat[8]) : nat[8] = begin
         compute := v + 1
       end;
-      procedure compute(-v : nat[8]) : nat[8] = begin
+      procedure compute(v : -nat[8]) : nat[8] = begin
         compute := v * 10
       end;
       var x : nat[8];

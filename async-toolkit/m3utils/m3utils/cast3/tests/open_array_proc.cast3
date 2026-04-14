@@ -1,6 +1,6 @@
 (* Open array as procedure parameter — sum elements of an array *)
 interface OpenArrayTest;
-  procedure sum_array(-a : array of nat[16]; -n : nat[8]) : nat[32]
+  procedure sum_array(a : -array of nat[16]; n : -nat[8]) : nat[32]
     = ( var i : nat[8] = 0;
         var s : nat[32] = 0;
         sum_array := s );

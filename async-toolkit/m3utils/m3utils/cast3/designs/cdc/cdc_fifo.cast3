@@ -20,10 +20,10 @@ interface CDCFifo;
   const PTR_W = 3;       (* pointer width = log2(DEPTH) + 1 *)
 
   (* Gray code conversion *)
-  procedure bin_to_gray(-b : bits[3]) : bits[3]
+  procedure bin_to_gray(b : -bits[3]) : bits[3]
     = ( bin_to_gray := b ^ (b >> 1) );
 
-  procedure gray_to_bin(-g : bits[3]) : bits[3]
+  procedure gray_to_bin(g : -bits[3]) : bits[3]
     = ( gray_to_bin := g ^ (g >> 1) ^ (g >> 2) );
 
   type T <: process (

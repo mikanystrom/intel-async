@@ -1,7 +1,7 @@
 (* Interpreter test: parameter passing with output *)
 (* Note: +- (VAR) not yet in parser; using - input only *)
 interface InterpVarParam;
-  procedure max3(-a : nat; -b : nat; -c : nat) : nat
+  procedure max3(a : -nat; b : -nat; c : -nat) : nat
     = ( [ a >= b -> [ a >= c -> max3 := a : a < c -> max3 := c ]
         : a < b  -> [ b >= c -> max3 := b : b < c -> max3 := c ]
         ] );

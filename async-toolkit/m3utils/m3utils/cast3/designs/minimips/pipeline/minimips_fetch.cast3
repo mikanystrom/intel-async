@@ -12,13 +12,13 @@
  *)
 
 interface Fetch;
-  type word = bits[32];
+  import MipsTypes;
   type T <: process (
     port +FdPc : word;
     port +(* PC to Decode *)
     FdInstr : word;
     port -(* Instruction to Decode *)
-    WbTaken : bits[1];
+    WbTaken : nat;
     port -(* Branch taken from Writeback *)
     WbTarget : word        (* Branch target from Writeback *)
   );
@@ -27,13 +27,13 @@ end Fetch.
 module Fetch;
   reveal T = process
     chp {
-      var imem          : array [0..4095] of bits[32];
-      var pc            : bits[32];
-      var instr         : bits[32];
+      var imem          : array [0..4095] of word;
+      var pc            : word;
+      var instr         : word;
       var in_delay_slot : bool;
-      var delay_target  : bits[32];
-      var fb_taken      : bits[1];
-      var fb_target     : bits[32];
+      var delay_target  : word;
+      var fb_taken      : nat;
+      var fb_target     : word;
     begin
       pc := 0;
       in_delay_slot := false;

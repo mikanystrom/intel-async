@@ -1,9 +1,9 @@
 (* Ring(M) generic for modular arithmetic — Mod60/Mod24 instantiation *)
 interface Ring(M : nat);
   type T = nat[0..M-1];
-  procedure add(-a : T; -b : T) : T
+  procedure add(a : -T; b : -T) : T
     = ( add = (a + b) % M );
-  procedure sub(-a : T; -b : T) : T
+  procedure sub(a : -T; b : -T) : T
     = ( sub = (a - b + M) % M );
 end Ring.
 

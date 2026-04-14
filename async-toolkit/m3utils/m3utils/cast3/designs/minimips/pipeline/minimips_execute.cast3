@@ -10,12 +10,12 @@
  *)
 
 interface Execute;
-  type word = bits[32];
+  import MipsTypes;
 
   const MASK32 = 16_FFFFFFFF;
   const SIGN32 = 16_80000000;
 
-  procedure signed_lt(-a : nat; -b : nat) : nat
+  procedure signed_lt(a : -nat; b : -nat) : nat
     = begin
         [ a >= SIGN32 && b < SIGN32 -> signed_lt := 1
         [] a < SIGN32 && b >= SIGN32 -> signed_lt := 0
@@ -24,7 +24,7 @@ interface Execute;
         ]
       end;
 
-  procedure arith_shr(-x : nat; -amt : nat) : nat
+  procedure arith_shr(x : -nat; amt : -nat) : nat
     = begin
         [ x >= SIGN32 ->
             arith_shr := ((x >> amt) | (MASK32 << (32 - amt))) & MASK32
@@ -32,7 +32,7 @@ interface Execute;
         ]
       end;
 
-  procedure add_overflows(-a : nat; -b : nat) : bool
+  procedure add_overflows(a : -nat; b : -nat) : bool
     = begin
         var sum : nat;
         sum := (a + b) & MASK32;
@@ -44,7 +44,7 @@ interface Execute;
         ]
       end;
 
-  procedure sub_overflows(-a : nat; -b : nat) : bool
+  procedure sub_overflows(a : -nat; b : -nat) : bool
     = begin
         sub_overflows := add_overflows(a, (0 - b) & MASK32)
       end;
@@ -57,10 +57,10 @@ interface Execute;
     port -DeImm : word;
     port +EmResult : word;
     port +EmStoreData : word;
-    port +EmDest : bits[5];
-    port +EmRw : bits[1];
-    port +EmMemop : bits[4];
-    port +EmTaken : bits[1];
+    port +EmDest : regidx;
+    port +EmRw : nat;
+    port +EmMemop : memcode;
+    port +EmTaken : nat;
     port +EmTarget : word
   );
 end Execute.
@@ -68,30 +68,30 @@ end Execute.
 module Execute;
   reveal T = process
     chp {
-      var pc      : bits[32];
-      var instr   : bits[32];
-      var rs_val  : bits[32];
-      var rt_val  : bits[32];
-      var imm     : bits[32];
+      var pc      : word;
+      var instr   : word;
+      var rs_val  : word;
+      var rt_val  : word;
+      var imm     : word;
 
-      var opcode  : bits[6];
-      var rs      : bits[5];
-      var rt      : bits[5];
-      var rd      : bits[5];
-      var shamt   : bits[5];
-      var funct   : bits[6];
-      var jtarget : bits[26];
+      var opcode  : opfield;
+      var rs      : regidx;
+      var rt      : regidx;
+      var rd      : regidx;
+      var shamt   : regidx;
+      var funct   : opfield;
+      var jtarget : jimm;
 
-      var result     : bits[32];
-      var store_data : bits[32];
-      var dest       : bits[5];
-      var reg_write  : bits[1];
-      var memop      : bits[4];
-      var taken      : bits[1];
-      var target     : bits[32];
+      var result     : word;
+      var store_data : word;
+      var dest       : regidx;
+      var reg_write  : nat;
+      var memop      : memcode;
+      var taken      : nat;
+      var target     : word;
 
-      var hi : bits[32];
-      var lo : bits[32];
+      var hi : word;
+      var lo : word;
       var prod : bits[64];
     begin
       hi := 0; lo := 0;
@@ -217,19 +217,19 @@ module Execute;
             ];
             dest := rt; reg_write := 1
           [] opcode = 16_0C ->  // ANDI
-            var raw16 : bits[32];
+            var raw16 : word;
             raw16 := instr & 16_FFFF;
             result := rs_val & raw16; dest := rt; reg_write := 1
           [] opcode = 16_0D ->  // ORI
-            var raw16_o : bits[32];
+            var raw16_o : word;
             raw16_o := instr & 16_FFFF;
             result := rs_val | raw16_o; dest := rt; reg_write := 1
           [] opcode = 16_0E ->  // XORI
-            var raw16_x : bits[32];
+            var raw16_x : word;
             raw16_x := instr & 16_FFFF;
             result := rs_val ^ raw16_x; dest := rt; reg_write := 1
           [] opcode = 16_0F ->  // LUI
-            var raw16_l : bits[32];
+            var raw16_l : word;
             raw16_l := instr & 16_FFFF;
             result := (raw16_l << 16) & MASK32; dest := rt; reg_write := 1
           [] else -> skip
@@ -237,7 +237,7 @@ module Execute;
 
         // === Branch/jump (opcodes 1-7) ===
         [] opcode >= 1 && opcode <= 7 ->
-          var branch_off : bits[32];
+          var branch_off : word;
           branch_off := pc + 4 + (imm << 2);
 
           [ opcode = 1 ->  // REGIMM
@@ -273,7 +273,7 @@ module Execute;
 
         // === Load/store (opcodes 0x20-0x2B) ===
         [] opcode >= 16_20 && opcode <= 16_2B ->
-          var addr : bits[32];
+          var addr : word;
           addr := (rs_val + imm) & MASK32;
           store_data := rt_val;
 

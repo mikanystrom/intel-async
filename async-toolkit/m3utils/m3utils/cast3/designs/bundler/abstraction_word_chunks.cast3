@@ -17,15 +17,15 @@ interface WordChunksAbstraction;
   type word = bits[32];
 
   abstraction word_chunks -> word by
-    procedure alpha(-c : array [0..15] of bits[2]) : bits[32];
-    procedure gamma(-a : bits[32]) : array [0..15] of bits[2];
+    procedure alpha(c : -array [0..15] of bits[2]) : bits[32];
+    procedure gamma(a : -bits[32]) : array [0..15] of bits[2];
   end;
 end WordChunksAbstraction.
 
 module WordChunksAbstraction;
 
   abstraction word_chunks -> word by
-    procedure alpha(-c : array [0..15] of bits[2]) : bits[32] = begin
+    procedure alpha(c : -array [0..15] of bits[2]) : bits[32] = begin
       var v : bits[32] = 0;
       var i : nat[0..15] = 0;
       *[ [ i < 16 ->
@@ -35,7 +35,7 @@ module WordChunksAbstraction;
        ];
       alpha := v
     end;
-    procedure gamma(-a : bits[32]) : array [0..15] of bits[2] = begin
+    procedure gamma(a : -bits[32]) : array [0..15] of bits[2] = begin
       var c : array [0..15] of bits[2];
       var i : nat[0..15] = 0;
       *[ [ i < 16 ->

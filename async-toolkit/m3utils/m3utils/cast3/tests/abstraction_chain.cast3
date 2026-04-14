@@ -20,14 +20,14 @@ interface LevelChain;
 
   (* Level 1: bits[32] -> int *)
   abstraction BitsWord -> MathWord by
-    procedure bits_alpha(-c : bits[32]) : int;
-    procedure bits_gamma(-a : int) : bits[32];
+    procedure bits_alpha(c : -bits[32]) : int;
+    procedure bits_gamma(a : -int) : bits[32];
   end;
 
   (* Level 2: chunks -> bits[32] *)
   abstraction ChunkWord -> BitsWord by
-    procedure chunk_alpha(-c : array [0..15] of bits[2]) : bits[32];
-    procedure chunk_gamma(-a : bits[32]) : array [0..15] of bits[2];
+    procedure chunk_alpha(c : -array [0..15] of bits[2]) : bits[32];
+    procedure chunk_gamma(a : -bits[32]) : array [0..15] of bits[2];
   end;
 
 end LevelChain.
@@ -36,17 +36,17 @@ module LevelChain;
 
   (* Level 1: bits[32] -> int *)
   abstraction BitsWord -> MathWord by
-    procedure bits_alpha(-c : bits[32]) : int = begin
+    procedure bits_alpha(c : -bits[32]) : int = begin
       bits_alpha := c
     end;
-    procedure bits_gamma(-a : int) : bits[32] = begin
+    procedure bits_gamma(a : -int) : bits[32] = begin
       bits_gamma := a
     end;
   end;
 
   (* Level 2: chunks -> bits[32] *)
   abstraction ChunkWord -> BitsWord by
-    procedure chunk_alpha(-c : array [0..15] of bits[2]) : bits[32] = begin
+    procedure chunk_alpha(c : -array [0..15] of bits[2]) : bits[32] = begin
       var v : bits[32] = 0;
       var i : nat[0..15] = 0;
       *[ [ i < 16 ->
@@ -56,7 +56,7 @@ module LevelChain;
        ];
       chunk_alpha := v
     end;
-    procedure chunk_gamma(-a : bits[32]) : array [0..15] of bits[2] = begin
+    procedure chunk_gamma(a : -bits[32]) : array [0..15] of bits[2] = begin
       var r : array [0..15] of bits[2];
       var i : nat[0..15] = 0;
       *[ [ i < 16 ->

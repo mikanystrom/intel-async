@@ -19,8 +19,8 @@ interface GcdAbs;
   import GcdBits;
 
   abstraction GcdBits.T -> GcdMath.T by
-    procedure alpha(-c : bits[32]) : int;
-    procedure gamma(-a : int) : bits[32];
+    procedure alpha(c : -bits[32]) : int;
+    procedure gamma(a : -int) : bits[32];
     assume inputs_bounded : alpha(gamma(4294967295)) = 4294967295;
   end;
 
@@ -29,11 +29,11 @@ end GcdAbs.
 module GcdAbs;
 
   abstraction GcdBits.T -> GcdMath.T by
-    procedure alpha(-c : bits[32]) : int = begin
+    procedure alpha(c : -bits[32]) : int = begin
       (* Identity injection: bits[32] value is a non-negative int *)
       alpha := c
     end;
-    procedure gamma(-a : int) : bits[32] = begin
+    procedure gamma(a : -int) : bits[32] = begin
       (* Truncation: bits[32] assignment does mod 2^32 *)
       gamma := a
     end;

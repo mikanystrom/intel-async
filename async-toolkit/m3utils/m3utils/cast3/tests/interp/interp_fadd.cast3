@@ -6,7 +6,7 @@ end InterpFadd.
 module InterpFadd;
   reveal T = process
     chp {
-      procedure fadd(-a : bits[32]; -b : bits[32]; -mode : nat) : bits[32] = begin
+      procedure fadd(a : -bits[32]; b : -bits[32]; mode : -nat) : bits[32] = begin
         var EXP_MAX : nat = 255;
         var a_sign : bits[1] = a{31:31};
         var a_exp : nat = a{30:23};

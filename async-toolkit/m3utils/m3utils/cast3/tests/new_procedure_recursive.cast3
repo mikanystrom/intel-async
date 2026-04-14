@@ -1,10 +1,10 @@
 (* Mutually recursive procedures — M3 scoping, no forward decls needed *)
 interface MutualRecur;
-  procedure is_even(-n : nat) : bool
+  procedure is_even(n : -nat) : bool
     = ( [ n = 0 -> is_even = true
         : n > 0 -> is_even = is_odd(n - 1)
         ] );
-  procedure is_odd(-n : nat) : bool
+  procedure is_odd(n : -nat) : bool
     = ( [ n = 0 -> is_odd = false
         : n > 0 -> is_odd = is_even(n - 1)
         ] );

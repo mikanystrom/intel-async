@@ -16,19 +16,19 @@ interface BitsToMath;
 
   (* Word-level abstraction *)
   abstraction concrete_word -> abstract_word by
-    procedure alpha(-c : bits[32]) : int;
-    procedure gamma(-a : int) : bits[32];
+    procedure alpha(c : -bits[32]) : int;
+    procedure gamma(a : -int) : bits[32];
   end;
 end BitsToMath.
 
 module BitsToMath;
 
   abstraction concrete_word -> abstract_word by
-    procedure alpha(-c : bits[32]) : int = begin
+    procedure alpha(c : -bits[32]) : int = begin
       (* Unsigned interpretation: bits[32] value is already a nat *)
       alpha := c
     end;
-    procedure gamma(-a : int) : bits[32] = begin
+    procedure gamma(a : -int) : bits[32] = begin
       (* Truncation: bits[32] assignment truncates mod 2^32 *)
       gamma := a
     end;

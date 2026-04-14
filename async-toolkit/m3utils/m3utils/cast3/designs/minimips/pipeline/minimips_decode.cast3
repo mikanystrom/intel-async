@@ -11,7 +11,7 @@
  *)
 
 interface Decode;
-  type word = bits[32];
+  import MipsTypes;
   type T <: process (
     port -FdPc : word;
     port -(* PC from Fetch *)
@@ -27,11 +27,11 @@ interface Decode;
     port +(* RT register value *)
     DeImm : word;
     port +(* Sign-extended immediate *)
-    RsReq : bits[5];
+    RsReq : regidx;
     port -(* RS register number to RegFile *)
     RsResp : word;
     port +(* RS value from RegFile *)
-    RtReq : bits[5];
+    RtReq : regidx;
     port -(* RT register number to RegFile *)
     RtResp : word        (* RT value from RegFile *)
   );
@@ -40,16 +40,16 @@ end Decode.
 module Decode;
   reveal T = process
     chp {
-      var pc     : bits[32];
-      var instr  : bits[32];
-      var opcode : bits[6];
-      var rs     : bits[5];
-      var rt     : bits[5];
-      var funct  : bits[6];
-      var rs_val : bits[32];
-      var rt_val : bits[32];
+      var pc     : word;
+      var instr  : word;
+      var opcode : opfield;
+      var rs     : regidx;
+      var rt     : regidx;
+      var funct  : opfield;
+      var rs_val : word;
+      var rt_val : word;
       var imm16  : bits[16];
-      var imm_sx : bits[32];
+      var imm_sx : word;
     begin
       *[
         FdPc?pc; FdInstr?instr;

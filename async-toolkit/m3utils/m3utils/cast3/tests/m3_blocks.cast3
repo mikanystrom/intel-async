@@ -5,7 +5,7 @@ interface Buffer;
   type T = process (port -In : bits[8]; port +Out : bits[8])
     procedure is_idle : bool;
     task drain : ();
-    procedure depth(-extra : nat) : nat;
+    procedure depth(extra : -nat) : nat;
   end;
 end Buffer.
 
@@ -25,7 +25,7 @@ module Buffer;
   reveal T = process
     chp {
       var x : bits[8];
-      procedure helper(-y : bits[8]) : bits[8] = begin
+      procedure helper(y : -bits[8]) : bits[8] = begin
         helper = y
       end;
     begin

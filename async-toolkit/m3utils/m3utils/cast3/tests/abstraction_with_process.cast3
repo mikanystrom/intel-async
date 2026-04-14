@@ -5,8 +5,8 @@ interface MemLevel;
   type AbstractMem = array [0..255] of nat;
 
   abstraction ConcreteMem -> AbstractMem by
-    procedure mem_alpha(-c : ConcreteMem) : AbstractMem;
-    procedure mem_gamma(-a : AbstractMem) : ConcreteMem;
+    procedure mem_alpha(c : -ConcreteMem) : AbstractMem;
+    procedure mem_gamma(a : -AbstractMem) : ConcreteMem;
   end;
 
   type T <: process ();
@@ -15,11 +15,11 @@ end MemLevel.
 module MemLevel;
 
   abstraction ConcreteMem -> AbstractMem by
-    procedure mem_alpha(-c : ConcreteMem) : AbstractMem = begin
+    procedure mem_alpha(c : -ConcreteMem) : AbstractMem = begin
       (* identity for this simple case *)
       mem_alpha := c
     end;
-    procedure mem_gamma(-a : AbstractMem) : ConcreteMem = begin
+    procedure mem_gamma(a : -AbstractMem) : ConcreteMem = begin
       mem_gamma := a
     end;
   end;

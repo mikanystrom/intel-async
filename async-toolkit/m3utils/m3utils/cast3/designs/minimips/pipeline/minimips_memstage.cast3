@@ -8,24 +8,24 @@
  *)
 
 interface MemStage;
-  type word = bits[32];
+  import MipsTypes;
   type T <: process (
     port -(* From Execute *)
     EmResult : word;
     port -EmStoreData : word;
-    port -EmDest : bits[5];
-    port -EmRw : bits[1];
-    port -EmMemop : bits[4];
-    port -EmTaken : bits[1];
+    port -EmDest : regidx;
+    port -EmRw : nat;
+    port -EmMemop : memcode;
+    port -EmTaken : nat;
     port -EmTarget : word;
     port +(* To Writeback *)
     MwResult : word;
-    port +MwDest : bits[5];
-    port +MwRw : bits[1];
-    port +MwTaken : bits[1];
+    port +MwDest : regidx;
+    port +MwRw : nat;
+    port +MwTaken : nat;
     port +MwTarget : word;
     port +(* To/from DataMem *)
-    DmOp : bits[4];
+    DmOp : memcode;
     port +DmAddr : word;
     port +DmWdata : word;
     port -DmRdata : word
@@ -35,14 +35,14 @@ end MemStage.
 module MemStage;
   reveal T = process
     chp {
-      var result     : bits[32];
-      var store_data : bits[32];
-      var dest       : bits[5];
-      var rw         : bits[1];
-      var memop      : bits[4];
-      var taken      : bits[1];
-      var target     : bits[32];
-      var mem_result : bits[32];
+      var result     : word;
+      var store_data : word;
+      var dest       : regidx;
+      var rw         : nat;
+      var memop      : memcode;
+      var taken      : nat;
+      var target     : word;
+      var mem_result : word;
     begin
       *[
         // Read from Execute

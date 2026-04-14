@@ -9,19 +9,19 @@
  *)
 
 interface RegFile;
-  type word = bits[32];
+  import MipsTypes;
   type T <: process (
-    port -RsReq : bits[5];
+    port -RsReq : regidx;
     port +(* RS register number from Decode *)
     RsResp : word;
     port -(* RS value to Decode *)
-    RtReq : bits[5];
+    RtReq : regidx;
     port +(* RT register number from Decode *)
     RtResp : word;
     port -(* RT value to Decode *)
-    WbWen : bits[1];
+    WbWen : nat;
     port -(* Write enable from Writeback *)
-    WbWreg : bits[5];
+    WbWreg : regidx;
     port -(* Register number from Writeback *)
     WbWval : word        (* Value from Writeback *)
   );
@@ -30,11 +30,11 @@ end RegFile.
 module RegFile;
   reveal T = process
     chp {
-      var reg   : array [0..31] of bits[32];
-      var rn    : bits[5];
-      var wreg  : bits[5];
-      var wen   : bits[1];
-      var wval  : bits[32];
+      var reg   : array [0..31] of word;
+      var rn    : regidx;
+      var wreg  : regidx;
+      var wen   : nat;
+      var wval  : word;
     begin
       reg[0] := 0;
       *[

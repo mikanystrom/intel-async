@@ -13,7 +13,7 @@ end Empty.
 
 (* 4. "procedure" keyword as synonym for "function" *)
 interface ProcTest;
-  procedure add(-x : nat; -y : nat) : nat = ( add = x + y );
+  procedure add(x : -nat; y : -nat) : nat = ( add = x + y );
   type T <: process (port -A : nat[8]; port +R : nat[8]);
 end ProcTest.
 

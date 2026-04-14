@@ -7,25 +7,25 @@
  *)
 
 interface Writeback;
-  type word = bits[32];
+  import MipsTypes;
   type T <: process (
     port -MwResult : word;
     port -(* Result from MemStage *)
-    MwDest : bits[5];
+    MwDest : regidx;
     port -(* Destination register *)
-    MwRw : bits[1];
+    MwRw : nat;
     port -(* Register write enable *)
-    MwTaken : bits[1];
+    MwTaken : nat;
     port -(* Branch taken *)
     MwTarget : word;
     port +(* Branch target *)
-    WbWen : bits[1];
+    WbWen : nat;
     port +(* Write enable to RegFile *)
-    WbWreg : bits[5];
+    WbWreg : regidx;
     port +(* Register number to RegFile *)
     WbWval : word;
     port +(* Value to RegFile *)
-    WbTaken : bits[1];
+    WbTaken : nat;
     port +(* Branch taken to Fetch *)
     WbTarget : word        (* Branch target to Fetch *)
   );
@@ -34,11 +34,11 @@ end Writeback.
 module Writeback;
   reveal T = process
     chp {
-      var result : bits[32];
-      var dest   : bits[5];
-      var rw     : bits[1];
-      var tk     : bits[1];
-      var tgt    : bits[32];
+      var result : word;
+      var dest   : regidx;
+      var rw     : nat;
+      var tk     : nat;
+      var tgt    : word;
     begin
       *[
         // Read from MemStage

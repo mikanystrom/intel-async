@@ -16,7 +16,7 @@
 interface OpenArrayFull;
 
   (* Sum the elements of a 1D open array — hardcoded length 5. *)
-  procedure sum_open(-a : array of nat[32]) : nat[64]
+  procedure sum_open(a : -array of nat[32]) : nat[64]
     = begin
         var s : nat[64];
         var i : nat[8];
@@ -30,7 +30,7 @@ interface OpenArrayFull;
       end;
 
   (* 2D sum: open in first dim, fixed [0..7] in second — 3 rows, 8 cols. *)
-  procedure sum_open_2d(-a : array of array[0..7] of nat[16]) : nat[32]
+  procedure sum_open_2d(a : -array of array[0..7] of nat[16]) : nat[32]
     = begin
         var s : nat[32];
         var i : nat[8];
@@ -49,7 +49,7 @@ interface OpenArrayFull;
       end;
 
   (* Find the max of a 1D open array — hardcoded length 5. *)
-  procedure max_open(-a : array of nat[32]) : nat[32]
+  procedure max_open(a : -array of nat[32]) : nat[32]
     = begin
         var m : nat[32];
         var i : nat[8];
