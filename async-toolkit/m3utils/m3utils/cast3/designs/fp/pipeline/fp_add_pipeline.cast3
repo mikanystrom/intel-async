@@ -1,0 +1,66 @@
+(* fp_add_pipeline.cast3 — 6-stage pipelined IEEE 754 FP adder *)
+(*
+ * STRAIGHT PIPELINING decomposition of the sequential fadd
+ * from fp_add.cast3.  Each computational step becomes its own
+ * process; inter-stage channels carry packed 128-bit data words.
+ *
+ * Pipeline:
+ *   [Unpack] -> [Align] -> [AddMantissa] -> [Normalize] -> [Round] -> [Pack]
+ *
+ * The external interface matches the sequential FPAdd:
+ *   ports -A, -B, -Mode, +Result, +Flags
+ *
+ * Special cases (NaN, Inf, Zero) are detected in Stage 2 (Align)
+ * and bypassed through Stages 3-5 via the is_special flag in the
+ * packed data word.
+ *
+ * Mode is fanned out to Stages 2 (special-case zero sign), 4
+ * (normalize zero sign), and 5 (rounding).  In a physical
+ * implementation this would be a broadcast or per-stage copy;
+ * here we model it as three separate port connections.
+ *)
+
+interface FPAddPipeline;
+  type T <: process (
+    port -A      : bits[32];
+    port -B      : bits[32];
+    port -Mode   : nat[0..3];
+    port +Result : bits[32];
+    port +Flags  : bits[4]
+  );
+end FPAddPipeline.
+
+module FPAddPipeline;
+  import FPPipelineTypes;
+  import FPUnpack;
+  import FPAlign;
+  import FPAddMantissa;
+  import FPNormalize;
+  import FPRound;
+  import FPPack;
+
+  reveal T = process
+    subcells {
+      (* Inter-stage data channels *)
+      var ch1 : channel(FPPipelineTypes.stage_data);
+      var ch2 : channel(FPPipelineTypes.stage_data);
+      var ch3 : channel(FPPipelineTypes.stage_data);
+      var ch4 : channel(FPPipelineTypes.stage_data);
+      var ch5 : channel(FPPipelineTypes.stage_data);
+
+      (* Raw value channels for special-case bypass *)
+      var rawA : channel(bits[32]);
+      var rawB : channel(bits[32]);
+
+      (* Pipeline stages *)
+      var s1 : new FPUnpack.T(A, B, ch1, rawA, rawB);
+      var s2 : new FPAlign.T(ch1, rawA, rawB, Mode, ch2);
+      var s3 : new FPAddMantissa.T(ch2, ch3);
+      var s4 : new FPNormalize.T(ch3, Mode, ch4);
+      var s5 : new FPRound.T(ch4, Mode, ch5);
+      var s6 : new FPPack.T(ch5, Result, Flags);
+    }
+  end;
+
+begin
+end FPAddPipeline.

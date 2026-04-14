@@ -1,0 +1,56 @@
+(* fp_pipeline_types.cast3 — inter-stage channel type definitions *)
+(*
+ * Defines named types for the inter-stage data in the FP adder pipeline.
+ *
+ * Since CHP does not yet support record field access, all inter-stage
+ * data is packed into single bits[] values with defined bit positions.
+ *
+ * Stage boundaries:
+ *   input       -> [Unpack] -> stage1_data (packed unpacked pair)
+ *   stage1_data -> [Align]  -> stage2_data (packed aligned pair)
+ *   stage2_data -> [AddMantissa] -> stage3_data (packed raw result)
+ *   stage3_data -> [Normalize]   -> stage4_data (packed normalized result)
+ *   stage4_data -> [Round]       -> stage5_data (packed rounded result)
+ *   stage5_data -> [Pack]        -> output
+ *
+ * Packing conventions (all stages share a common 128-bit word):
+ *
+ * Common bypass fields (bits 127:91):
+ *   [127]      is_special
+ *   [126:95]   special_result (32 bits)
+ *   [94:91]    special_flags  (4 bits)
+ *
+ * Stage 1 output (unpacked_pair), bits 90:0:
+ *   [90]       a_sign
+ *   [89:81]    a_exp  (9 bits, enough for biased+1)
+ *   [80:56]    a_mant (25 bits)
+ *   [55]       b_sign
+ *   [54:46]    b_exp  (9 bits)
+ *   [45:21]    b_mant (25 bits)
+ *   [20]       a_is_nan
+ *   [19]       a_is_inf
+ *   [18]       a_is_zero
+ *   [17]       b_is_nan
+ *   [16]       b_is_inf
+ *   [15]       b_is_zero
+ *   [14:0]     reserved
+ *
+ * Stages 2-5 output (result form), bits 90:0:
+ *   [90]       r_sign
+ *   [89:81]    r_exp  (9 bits)
+ *   [80:56]    r_mant (25 bits)
+ *   [55]       sticky
+ *   [54:51]    flags  (4 bits)
+ *   [50:0]     reserved
+ *)
+
+interface FPPipelineTypes;
+
+  (* All inter-stage data uses a 128-bit packed word *)
+  type stage_data = bits[128];
+
+end FPPipelineTypes.
+
+module FPPipelineTypes;
+begin
+end FPPipelineTypes.

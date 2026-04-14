@@ -1,0 +1,156 @@
+(* fp_align.cast3 — Stage 2: Align mantissas + detect special cases *)
+(*
+ * Input:  stage_data (unpacked pair from Stage 1) + raw A, B
+ * Output: stage_data (aligned pair, or special-case bypass)
+ *
+ * Unpacks the Stage 1 data, handles all special cases (NaN, Inf, Zero),
+ * then aligns mantissas to the larger exponent.  If a special case is
+ * detected, sets is_special and special_result for downstream bypass.
+ *
+ * Output packing (result form):
+ *   [127]      is_special
+ *   [126:95]   special_result (32 bits)
+ *   [94:91]    special_flags  (4 bits)
+ *   [90]       sign_a (after possible swap = r_sign for stages 3+)
+ *   [89:81]    common exponent (9 bits)
+ *   [80:56]    mant_a (25 bits, the larger)
+ *   [55]       sign_b
+ *   [54:46]    (unused in result form)
+ *   [45:21]    mant_b (25 bits, the smaller, shifted)
+ *   [20]       sticky
+ *)
+
+interface FPAlign;
+  import FPPipelineTypes;
+
+  type T <: process (
+    port -In   : FPPipelineTypes.stage_data;
+    port -RawA : bits[32];
+    port -RawB : bits[32];
+    port -Mode : nat[0..3];
+    port +Out  : FPPipelineTypes.stage_data
+  );
+end FPAlign.
+
+module FPAlign;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var inp  : FPPipelineTypes.stage_data;
+      var ra   : bits[32];
+      var rb   : bits[32];
+      var mode : nat[0..3];
+      var out  : FPPipelineTypes.stage_data;
+
+      var EXP_MAX : nat = 255;
+
+      *[ In?inp, RawA?ra, RawB?rb; Mode?mode;
+
+         (* Unpack Stage 1 fields *)
+         var a_sign   : bits[1]  = inp{90:90};
+         var a_exp    : nat      = inp{89:81};
+         var a_mant   : bits[25] = inp{80:56};
+         var b_sign   : bits[1]  = inp{55:55};
+         var b_exp    : nat      = inp{54:46};
+         var b_mant   : bits[25] = inp{45:21};
+         var a_is_nan : bits[1]  = inp{20:20};
+         var a_is_inf : bits[1]  = inp{19:19};
+         var a_is_zero : bits[1] = inp{18:18};
+         var b_is_nan : bits[1]  = inp{17:17};
+         var b_is_inf : bits[1]  = inp{16:16};
+         var b_is_zero : bits[1] = inp{15:15};
+
+         var is_special     : bits[1]  = 0;
+         var special_result : bits[32] = 0;
+         var special_flags  : bits[4]  = 0;
+         var sticky         : bits[1]  = 0;
+
+         (* ---- Special cases ---- *)
+         [ a_is_nan = 1 ->
+             special_result := ra | 16_00400000;
+             is_special := 1
+         : b_is_nan = 1 ->
+             special_result := rb | 16_00400000;
+             is_special := 1
+         : a_is_inf = 1 & b_is_inf = 1 ->
+             [ a_sign = b_sign ->
+                 special_result := ra;
+                 is_special := 1
+             : else ->
+                 special_result := 16_7FC00000;
+                 special_flags := 8;
+                 is_special := 1
+             ]
+         : a_is_inf = 1 ->
+             special_result := ra;
+             is_special := 1
+         : b_is_inf = 1 ->
+             special_result := rb;
+             is_special := 1
+         : a_is_zero = 1 & b_is_zero = 1 ->
+             [ a_sign = 1 & b_sign = 1 ->
+                 special_result := 16_80000000
+             : else ->
+                 [ mode = 2 ->
+                     special_result := 16_80000000
+                 : else ->
+                     special_result := 0
+                 ]
+             ];
+             is_special := 1
+         : a_is_zero = 1 ->
+             special_result := rb;
+             is_special := 1
+         : b_is_zero = 1 ->
+             special_result := ra;
+             is_special := 1
+         : else -> skip
+         ];
+
+         [ is_special = 0 ->
+
+             (* ---- Alignment ---- *)
+             (* Ensure a_exp >= b_exp *)
+             [ a_exp < b_exp ->
+                 var tmp_sign : bits[1]  = a_sign;
+                 var tmp_exp  : nat      = a_exp;
+                 var tmp_mant : bits[25] = a_mant;
+                 a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
+                 b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
+             : else -> skip
+             ];
+
+             var exp_diff : nat = a_exp - b_exp;
+
+             [ exp_diff > 24 ->
+                 sticky := (b_mant # 0) ? 1 : 0;
+                 b_mant := 0
+             : exp_diff > 0 ->
+                 var shifted_out : bits[25] = b_mant & ((1 << exp_diff) - 1);
+                 sticky := (shifted_out # 0) ? 1 : 0;
+                 b_mant := b_mant >> exp_diff
+             : else -> skip
+             ]
+
+         : else -> skip
+         ];
+
+         (* Pack result-form stage_data *)
+         out := (is_special << 127)
+              | (special_result << 95)
+              | (special_flags << 91)
+              | (a_sign << 90)
+              | (a_exp << 81)
+              | (a_mant << 56)
+              | (b_sign << 55)
+              | (b_mant << 21)
+              | (sticky << 20);
+
+         Out!out
+       ]
+    }
+  end;
+
+begin
+end FPAlign.
