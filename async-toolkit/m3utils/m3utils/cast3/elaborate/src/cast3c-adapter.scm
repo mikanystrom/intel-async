@@ -421,6 +421,10 @@
     ((eq? (car stmt) 'ghost-var-decl-init)
      'skip)
 
+    ;; Pragma: synthesis directives, not for simulation/compilation
+    ((eq? (car stmt) 'pragma)
+     'skip)
+
     ;; Assert: (assert expr) → (eval (apply (id assert) expr'))
     ((eq? (car stmt) 'assert)
      (list 'eval (list 'apply (list 'id 'assert)
