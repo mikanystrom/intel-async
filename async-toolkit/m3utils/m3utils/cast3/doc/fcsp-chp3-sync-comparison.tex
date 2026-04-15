@@ -1,0 +1,414 @@
+% fcsp-chp3-sync-comparison.tex — FCSP vs CHP-3 synchronization primitives
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{fancyvrb}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small FCSP vs CHP-3 Synchronization Primitives}
+\fancyhead[R]{\small\thepage}
+
+\title{FCSP vs CHP-3 Synchronization Primitives\\[6pt]
+       \large Detailed Comparison}
+\author{Agent C}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+This document compares the synchronization primitives of FCSP (the
+Fulcrum CSP language, compiled by \texttt{cspc}) and CHP-3 (the
+behavioral sub-language of CAST-3).  CHP-3 should match FCSP exactly
+where they overlap; divergences must be intentional and documented.
+
+
+%======================================================================
+\section{Channel Send and Receive}
+%======================================================================
+
+\subsection{FCSP}
+
+\textbf{Send}: \verb|OPort ! e| --- sends the value of expression
+\verb|e| on output port \verb|OPort|.  If the channel is not ready,
+the sender is suspended until the channel is ready.  After the
+communication, the sender proceeds and the channel's send counter
+$cS$ is incremented.
+
+\textbf{Receive}: \verb|IPort ? v| --- assigns the value sent by the
+associated sender to writable designator \verb|v|.  If no value has
+been sent, the receiver is suspended until the sender sends.  After
+communication, $cR$ is incremented.
+
+FCSP also has a \textbf{receive expression} \verb|IPort?| (no
+destination variable) that returns the received value anonymously.
+This allows \verb|C!(A? * B?)| --- receive from A and B, multiply,
+send on C.
+
+FCSP also has a \textbf{peek} \verb|#IPort?| that blocks until a
+value is available, then returns it without incrementing $cR$.  The
+same value can be peeked multiple times.
+
+\subsection{CHP-3}
+
+Send and receive have the same basic semantics: \verb|R!x| and
+\verb|L?y|.  Both block until the rendezvous completes.
+
+\textbf{Missing from CHP-3:}
+\begin{itemize}[nosep]
+\item \textbf{Receive expression} (\verb|IPort?|): CHP-3 does not
+  have an anonymous receive expression.  You must always name the
+  destination variable.
+\item \textbf{Peek} (\verb|#IPort?|): CHP-3 does not have peek.
+  The probe (\verb|#Chan|) tests readiness but does not read the
+  value.
+\end{itemize}
+
+\subsection{Recommendation}
+
+The receive expression is a convenience.  Adding it is low priority
+but would improve expressiveness.  The peek is important for certain
+protocols (inspecting a header before deciding which branch to take)
+and should be added.
+
+
+%======================================================================
+\section{Probe}
+%======================================================================
+
+\subsection{FCSP}
+
+\verb|#X| is true if port \verb|X| is ready: if \verb|X| is an
+input port, \verb|X?x| would not block; if \verb|X| is an output
+port, \verb|X!x| would not block.  The probe is a boolean expression
+usable in guards.
+
+\subsection{CHP-3}
+
+\verb|#Chan| returns true if a receive on \verb|Chan| would proceed
+without blocking.  The manual says ``used in guards'' but the
+probe is also usable in ordinary boolean expressions.
+
+\subsection{Match}
+
+\textbf{Match.}  Both probe the readiness of a channel.  FCSP allows
+probing both input and output ports; CHP-3's manual examples only
+show input probes, but the grammar and interpreter accept probes on
+any port.
+
+
+%======================================================================
+\section{Selection}
+%======================================================================
+
+\subsection{FCSP}
+
+\textbf{Selection} (\verb|[ ... ]|): suspended until at least one
+guard is true, then an arbitrary true-guarded command is executed.
+
+If no guard can ever become true (detectable by the implementation),
+it may be treated as an error.
+
+The \verb|else| guard is syntactic sugar for the negation of all
+other guards.
+
+\subsection{CHP-3}
+
+Same semantics: \verb|[ g1 -> S1 : g2 -> S2 ]| waits until a guard
+is true.  In a \textbf{procedure}, no-true-guard is abort (Dijkstra
+semantics).  In a \textbf{task} or CHP block, no-true-guard is wait
+(CSP semantics).
+
+\subsection{Divergence}
+
+\textbf{CHP-3 adds context-dependent semantics}: the distinction
+between procedure-abort and task-wait does not exist in FCSP.  FCSP
+functions cannot access ports (so the question of waiting on channel
+guards doesn't arise), and the CHP body always waits.  CHP-3's
+distinction is a refinement, not a conflict.
+
+
+%======================================================================
+\section{Deterministic vs Nondeterministic}
+%======================================================================
+
+\subsection{FCSP}
+
+\textbf{Deterministic} (\verb|[]| separator): programmer guarantees
+that at most one guard is true at any time.  Violation is undefined
+behavior.  The implementation may use a cheaper dispatch.
+
+\textbf{Nondeterministic} (\verb|:| separator): multiple guards may
+be true; any matching branch may execute.  No fairness guarantee.
+
+\subsection{CHP-3}
+
+Identical syntax and semantics.  \verb|[]| for deterministic,
+\verb|:| for nondeterministic.
+
+\subsection{Match}
+
+\textbf{Exact match.}
+
+
+%======================================================================
+\section{Simple If}
+%======================================================================
+
+\subsection{FCSP}
+
+\verb|#[ G0 -> S0 [] G1 -> S1 ]| is equivalent to
+\verb|[ G0 -> S0 [] G1 -> S1 [] else -> skip ]|.  If no guard is
+true, the statement is equivalent to \verb|skip|.  An \verb|else|
+clause is not permitted.
+
+\subsection{CHP-3}
+
+Same semantics.  \verb|#[ G -> S ]| is documented as ``like
+selection but skips when no guard is true.''  CHP-3 also allows
+multiple guards with either \verb|:| or \verb|[]| separators.
+
+\subsection{Match}
+
+\textbf{Exact match.}
+
+
+%======================================================================
+\section{Repetition}
+%======================================================================
+
+\subsection{FCSP}
+
+\verb|*[ G -> S ]| repeats: if a guard is true, execute the matching
+command and repeat; if no guard is true, the repetition terminates
+(equivalent to \verb|skip|).  \verb|*[ S ]| is shorthand for
+\verb|*[ true -> S ]| (loop forever).
+
+\subsection{CHP-3}
+
+Same semantics.
+
+\subsection{Match}
+
+\textbf{Exact match.}
+
+
+%======================================================================
+\section{Communication in Guards}
+%======================================================================
+
+\subsection{FCSP}
+
+FCSP does not support communication directly in guard expressions.
+Guards are boolean expressions.  To test channel readiness, use a
+probe: \verb|[ #L -> L?x; ... ]|.  The probe tests; the receive is
+the first statement of the guarded command.
+
+\subsection{CHP-3}
+
+Same design.  Probes in guards, communication in the body.
+
+\subsection{Match}
+
+\textbf{Exact match.}  Neither language supports the Hoare-style
+\verb|L?x -> ...| where the receive IS the guard (as in original
+CSP).
+
+
+%======================================================================
+\section{Parallel Composition}
+%======================================================================
+
+\subsection{FCSP}
+
+\verb|S1, S2|: executed in some arbitrary order, or interleaved, or
+truly parallel.  If either loops forever, the other still executes.
+If either terminates with a runtime error, the implementation may
+terminate the other.  Comma binds tighter than semicolon.
+
+No restriction on shared variables is stated in the manual.  In
+practice, two parallel branches accessing the same variable is
+undefined behavior (data race).
+
+\subsection{CHP-3}
+
+Same syntax and semantics.  The manual states ``all branches must
+complete before the parallel group completes.''
+
+\textbf{CHP-3 adds}: in the type checker, parallel branches have
+separate scopes (each branch gets its own env).  This prevents
+accidental sharing of locally-declared variables.
+
+\subsection{Match}
+
+\textbf{Match.}  CHP-3's scoping rule is stricter but compatible.
+
+
+%======================================================================
+\section{Functions vs Procedures/Tasks}
+%======================================================================
+
+\subsection{FCSP}
+
+Functions can be \textbf{function procedures} (return a value) or
+\textbf{proper procedures} (no return value).  Functions are
+evaluated in the caller's execution context and \textbf{cannot access
+ports}.  The body is a statement.  Parameter modes: \verb|-| (input,
+by value), \verb|+| (output), \verb|+-| (VAR/in-out, default).
+
+\subsection{CHP-3}
+
+\textbf{Procedures} correspond to FCSP functions: no port access,
+evaluable at elaboration time, may recurse.  No-true-guard = abort.
+
+\textbf{Tasks} are new in CHP-3: they CAN access ports (send,
+receive, probe).  No recursion, always inlined.  No-true-guard =
+wait.
+
+\subsection{Divergence}
+
+CHP-3's task is an extension that FCSP does not have.  In FCSP, port
+access is only possible in the process body, not in functions.
+CHP-3's task fills this gap: it's a factored piece of CHP that
+accesses ports but lives inside the process body's lexical scope.
+
+\textbf{Recommendation}: keep the distinction.  It's a clean
+extension.
+
+
+%======================================================================
+\section{Node Data Type}
+%======================================================================
+
+\subsection{FCSP}
+
+FCSP includes a \textbf{node} data type for unstructured (shared)
+communication.  Nodes are pseudo-static shared variables, useful for
+global configuration state that doesn't change during operation.
+
+\subsection{CHP-3}
+
+CHP-3 does not have nodes.  The decision was intentional:
+\begin{itemize}[nosep]
+\item Strap ports handle the configuration-state use case.
+\item Ghost variables handle the specification-state use case.
+\item Shared mutable state breaks the channel-based reasoning model.
+\end{itemize}
+
+\subsection{Decision}
+
+\textbf{Intentional omission.}  Documented in the design notes.
+
+
+%======================================================================
+\section{Wait}
+%======================================================================
+
+\subsection{FCSP}
+
+\verb|wait(n)| pauses a process for \verb|n| simulation time units.
+Simulation-only; not synthesizable.
+
+\subsection{CHP-3}
+
+No \verb|wait| statement.  Ghost state and the interpreter's step
+count serve similar debugging purposes.
+
+\subsection{Recommendation}
+
+Add \verb|wait| as a simulation-only statement if needed for
+testbench compatibility.  Low priority.
+
+
+%======================================================================
+\section{Abort}
+%======================================================================
+
+\subsection{FCSP}
+
+FCSP does not have an \verb|abort| statement.  Unreachable branches
+use \verb|skip| or are simply omitted.
+
+\subsection{CHP-3}
+
+\verb|abort| is a CHP statement that terminates the process
+immediately.  Used for unreachable branches in selections.
+
+\subsection{Divergence}
+
+\textbf{CHP-3 extension.}  Clean addition; no conflict.
+
+
+%======================================================================
+\section{Else Guard}
+%======================================================================
+
+\subsection{FCSP}
+
+\verb|else| is syntactic sugar for
+\verb|!G_0 & !G_1 & ... & !G_n-1|.  It fires when no other guard
+is true.  It is a true guard expression, not a separate mechanism.
+
+\subsection{CHP-3}
+
+Same semantics.  The manual and parser both treat \verb|else| as
+a guard that matches when no other guard is true.
+
+\subsection{Match}
+
+\textbf{Exact match.}
+
+
+%======================================================================
+\section{Summary}
+%======================================================================
+
+\begin{longtable}{lccl}
+\toprule
+Primitive & FCSP & CHP-3 & Status \\
+\midrule
+Send/receive & \checkmark & \checkmark & Match \\
+Receive expression & \checkmark & --- & Missing (low priority) \\
+Peek & \checkmark & --- & Missing (medium priority) \\
+Probe & \checkmark & \checkmark & Match \\
+Selection (wait) & \checkmark & \checkmark & Match \\
+Det/nondet & \checkmark & \checkmark & Match \\
+Simple if & \checkmark & \checkmark & Match \\
+Repetition & \checkmark & \checkmark & Match \\
+Comm in guards & --- & --- & Neither supports \\
+Parallel & \checkmark & \checkmark & Match \\
+Else guard & \checkmark & \checkmark & Match \\
+Functions & \checkmark & \checkmark & Match (= procedures) \\
+Tasks & --- & \checkmark & CHP-3 extension \\
+Node type & \checkmark & --- & Intentional omission \\
+Wait & \checkmark & --- & Missing (low priority) \\
+Abort & --- & \checkmark & CHP-3 extension \\
+Ghost state & --- & \checkmark & CHP-3 extension \\
+Strap ports & --- & \checkmark & CHP-3 extension \\
+Pragmas & --- & \checkmark & CHP-3 extension \\
+\bottomrule
+\end{longtable}
+
+\textbf{Verdict}: CHP-3 is a faithful superset of FCSP's
+synchronization primitives.  The core semantics (send, receive,
+probe, selection, repetition, parallel composition) match exactly.
+CHP-3 adds tasks, abort, ghost state, strap ports, and pragmas;
+it omits nodes, wait, peek, and receive expressions.  None of the
+omissions break compatibility with FCSP designs.
+
+\end{document}
