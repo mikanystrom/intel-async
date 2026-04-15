@@ -38,9 +38,12 @@
        ((boolean? expr) (if expr "TRUE" "FALSE"))
        (else "(*unknown*)")))
 
-    ;; Identifiers
+    ;; Identifiers: check if this is a known enum constant first
     ((eq? (car expr) 'ident)
-     (cadr expr))
+     (let ((enum-hit (cast3c-lookup-enum-constant (cadr expr))))
+       (if enum-hit
+           (number->string (cdr enum-hit))
+           (cadr expr))))
 
     ;; Qualified identifiers
     ((eq? (car expr) 'qualified)
@@ -201,6 +204,23 @@
                     ") + (1 - ORD(" (cast3c-emit-m3-expr (cadr expr))
                     ")) * (" (cast3c-emit-m3-expr (cadddr expr)) ")"))
 
+    ;; Field access: (field-access base-expr "field-name")
+    ;; → Word.Extract(base, offset, width) using the record registry
+    ((eq? (car expr) 'field-access)
+     (cast3c-emit-field-access-m3 (cadr expr) (caddr expr)))
+
+    ;; Pack: (pack base-expr) — pass through as identity for now;
+    ;; the real pack logic is in cast3c-pack-m3 (called from the
+    ;; adapter when full record context is available).
+    ((eq? (car expr) 'pack)
+     (cast3c-emit-m3-expr (cadr expr)))
+
+    ;; Unpack: (unpack base-expr) — identity at expression level;
+    ;; the unpack expansion happens at the statement level where
+    ;; individual field assignments are generated.
+    ((eq? (car expr) 'unpack)
+     (cast3c-emit-m3-expr (cadr expr)))
+
     ;; Default fallback
     (else
      (string-append "(*?:" (symbol->string (car expr)) "*)"))))
@@ -243,13 +263,26 @@
       ((not (pair? stmt))
        (string-append pad "(* " (if (symbol? stmt) (symbol->string stmt) "?") " *)"))
 
-      ;; Assignment: (assign (ident "x") expr)
+      ;; Assignment: (assign lhs rhs)
+      ;; Special case: (assign (field-access base "field") value)
+      ;; → base := Word.Insert(base, value, offset, width);
       ((eq? (car stmt) 'assign)
-       (string-append pad
-                      (cast3c-emit-m3-expr (cadr stmt))
-                      " := "
-                      (cast3c-emit-m3-expr (caddr stmt))
-                      ";"))
+       (let ((lhs (cadr stmt))
+             (rhs (caddr stmt)))
+         (if (and (pair? lhs) (eq? (car lhs) 'field-access))
+             ;; Field assignment: lhs is (field-access base-expr "field-name")
+             (let* ((base-sexp (cadr lhs))
+                    (field-name (caddr lhs))
+                    (base-m3 (cast3c-emit-m3-expr base-sexp))
+                    (insert-expr (cast3c-emit-field-assign-m3
+                                  base-sexp field-name rhs)))
+               (string-append pad base-m3 " := " insert-expr ";"))
+             ;; Normal assignment
+             (string-append pad
+                            (cast3c-emit-m3-expr lhs)
+                            " := "
+                            (cast3c-emit-m3-expr rhs)
+                            ";"))))
 
       ;; Sequential composition: (seq s1 s2 ...)
       ((eq? (car stmt) 'seq)
