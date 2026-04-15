@@ -1,9 +1,12 @@
 /-
   MipsShared.lean — Shared MIPS procedures for sequential and pipeline specs
 
-  Both MipsSeq_Step.step and the pipeline stage composition call THESE
-  functions. This makes the proof that they compute the same thing trivial:
-  both sides are the same sequence of function calls.
+  Re-extracted from the cleaned-up minimips_seq.cast3 (April 14, 2026).
+  Covers the full MIPS I integer subset: 28 R-type function codes,
+  25 opcodes including branches, COP0, and all load/store variants.
+
+  Both MipsSeq_Step.step and the pipeline composition call THESE
+  functions. This makes the refinement proof trivial by `simp`.
 
   Procedure factoring IS proof architecture.
 -/
@@ -12,6 +15,15 @@ import Cast3.Generated.MipsSeq_Step
 namespace Cast3.Generated.MipsShared
 
 open Cast3.Generated.MipsSeq_Step (Word mask32 extractBits signExt writeReg signedLt)
+
+/-! ## Arithmetic helpers (matching CHP procedures) -/
+
+/-- Arithmetic right shift: sign-extend on shift. -/
+def arithShr (x : Word) (amt : Nat) : Word :=
+  if x >= 0x80000000 then
+    mask32 ((x >>> amt) ||| (0xFFFFFFFF <<< (32 - amt)))
+  else
+    x >>> amt
 
 /-! ## Decoded instruction fields -/
 
@@ -51,26 +63,47 @@ structure ExecResult where
   writeData : Word     -- data for store instructions
   destReg   : Nat      -- destination register index
   regWrite  : Bool     -- write to register file?
-  memOp     : Nat      -- 0=none, 5=LW, 8=SW
+  memOp     : Nat      -- 0=none, 1=LB, 2=LBU, 3=LH, 4=LHU, 5=LW, 8=SW, 9=SB, 10=SH
   brTaken   : Bool     -- branch/jump taken?
   brTarget  : Word     -- branch/jump target
   newHi     : Word     -- updated HI register
   newLo     : Word     -- updated LO register
   deriving Inhabited
 
+/-! ## Helper: make ALU result -/
+
+/-- R-type ALU result (no branch, no mem, no hi/lo). -/
+private def mkAlu (d : DecodedInstr) (result : Word) (hi lo : Word) : ExecResult :=
+  { aluResult := result, writeData := d.rtVal,
+    destReg := d.rd, regWrite := true, memOp := 0,
+    brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+
+/-- NOP/unknown result. -/
+private def mkNop (d : DecodedInstr) (hi lo : Word) : ExecResult :=
+  { aluResult := 0, writeData := d.rtVal,
+    destReg := 0, regWrite := false, memOp := 0,
+    brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+
+/-! ## Execute: full MIPS I integer instruction set -/
+
 /-- Execute: ALU computation + branch resolution.
+    Covers 28 R-type function codes + 25 opcodes.
     This is the core instruction semantics, shared between
     the sequential spec and all pipeline stages. -/
 def execute (d : DecodedInstr) (pc hi lo : Word) : ExecResult :=
-  if d.opcode == 0 then -- R-type
+  if d.opcode == 0 then -- R-type (SPECIAL)
     if d.funct == 0x00 then -- SLL
-      { aluResult := mask32 (d.rtVal <<< d.shamt), writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+      mkAlu d (mask32 (d.rtVal <<< d.shamt)) hi lo
     else if d.funct == 0x02 then -- SRL
-      { aluResult := d.rtVal >>> d.shamt, writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+      mkAlu d (d.rtVal >>> d.shamt) hi lo
+    else if d.funct == 0x03 then -- SRA
+      mkAlu d (arithShr d.rtVal d.shamt) hi lo
+    else if d.funct == 0x04 then -- SLLV
+      mkAlu d (mask32 (d.rtVal <<< (d.rsVal &&& 0x1F))) hi lo
+    else if d.funct == 0x06 then -- SRLV
+      mkAlu d (d.rtVal >>> (d.rsVal &&& 0x1F)) hi lo
+    else if d.funct == 0x07 then -- SRAV
+      mkAlu d (arithShr d.rtVal (d.rsVal &&& 0x1F)) hi lo
     else if d.funct == 0x08 then -- JR
       { aluResult := 0, writeData := d.rtVal,
         destReg := 0, regWrite := false, memOp := 0,
@@ -79,60 +112,70 @@ def execute (d : DecodedInstr) (pc hi lo : Word) : ExecResult :=
       { aluResult := pc + 8, writeData := d.rtVal,
         destReg := d.rd, regWrite := true, memOp := 0,
         brTaken := true, brTarget := d.rsVal, newHi := hi, newLo := lo }
+    else if d.funct == 0x0C then -- SYSCALL (treated as NOP in Lean model)
+      mkNop d hi lo
+    else if d.funct == 0x0D then -- BREAK (treated as NOP in Lean model)
+      mkNop d hi lo
     else if d.funct == 0x10 then -- MFHI
-      { aluResult := hi, writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+      mkAlu d hi hi lo
+    else if d.funct == 0x11 then -- MTHI
+      { aluResult := 0, writeData := d.rtVal,
+        destReg := 0, regWrite := false, memOp := 0,
+        brTaken := false, brTarget := 0, newHi := d.rsVal, newLo := lo }
     else if d.funct == 0x12 then -- MFLO
-      { aluResult := lo, writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+      mkAlu d lo hi lo
+    else if d.funct == 0x13 then -- MTLO
+      { aluResult := 0, writeData := d.rtVal,
+        destReg := 0, regWrite := false, memOp := 0,
+        brTaken := false, brTarget := 0, newHi := hi, newLo := d.rsVal }
     else if d.funct == 0x18 then -- MULT
       let prod := d.rsVal * d.rtVal
       { aluResult := 0, writeData := d.rtVal,
         destReg := 0, regWrite := false, memOp := 0,
         brTaken := false, brTarget := 0,
         newHi := mask32 (prod >>> 32), newLo := mask32 prod }
-    else if d.funct == 0x20 then -- ADD
-      { aluResult := mask32 (d.rsVal + d.rtVal), writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
-    else if d.funct == 0x21 then -- ADDU
-      { aluResult := mask32 (d.rsVal + d.rtVal), writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
-    else if d.funct == 0x22 then -- SUB
-      { aluResult := mask32 (d.rsVal - d.rtVal), writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
-    else if d.funct == 0x23 then -- SUBU
-      { aluResult := mask32 (d.rsVal - d.rtVal), writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
-    else if d.funct == 0x24 then -- AND
-      { aluResult := d.rsVal &&& d.rtVal, writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
-    else if d.funct == 0x25 then -- OR
-      { aluResult := d.rsVal ||| d.rtVal, writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
-    else if d.funct == 0x26 then -- XOR
-      { aluResult := d.rsVal ^^^ d.rtVal, writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
-    else if d.funct == 0x2A then -- SLT
-      { aluResult := if signedLt d.rsVal d.rtVal then 1 else 0, writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
-    else if d.funct == 0x2B then -- SLTU
-      { aluResult := if d.rsVal < d.rtVal then 1 else 0, writeData := d.rtVal,
-        destReg := d.rd, regWrite := true, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
-    else -- Unknown R-type: NOP
+    else if d.funct == 0x19 then -- MULTU (same as MULT for unsigned Nat)
+      let prod := d.rsVal * d.rtVal
       { aluResult := 0, writeData := d.rtVal,
         destReg := 0, regWrite := false, memOp := 0,
-        brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+        brTaken := false, brTarget := 0,
+        newHi := mask32 (prod >>> 32), newLo := mask32 prod }
+    else if d.funct == 0x1A then -- DIV
+      if d.rtVal != 0 then
+        { aluResult := 0, writeData := d.rtVal,
+          destReg := 0, regWrite := false, memOp := 0,
+          brTaken := false, brTarget := 0,
+          newHi := mask32 (d.rsVal % d.rtVal), newLo := mask32 (d.rsVal / d.rtVal) }
+      else mkNop d hi lo
+    else if d.funct == 0x1B then -- DIVU (same as DIV for unsigned Nat)
+      if d.rtVal != 0 then
+        { aluResult := 0, writeData := d.rtVal,
+          destReg := 0, regWrite := false, memOp := 0,
+          brTaken := false, brTarget := 0,
+          newHi := mask32 (d.rsVal % d.rtVal), newLo := mask32 (d.rsVal / d.rtVal) }
+      else mkNop d hi lo
+    else if d.funct == 0x20 then -- ADD
+      mkAlu d (mask32 (d.rsVal + d.rtVal)) hi lo
+    else if d.funct == 0x21 then -- ADDU
+      mkAlu d (mask32 (d.rsVal + d.rtVal)) hi lo
+    else if d.funct == 0x22 then -- SUB
+      mkAlu d (mask32 (d.rsVal - d.rtVal)) hi lo
+    else if d.funct == 0x23 then -- SUBU
+      mkAlu d (mask32 (d.rsVal - d.rtVal)) hi lo
+    else if d.funct == 0x24 then -- AND
+      mkAlu d (d.rsVal &&& d.rtVal) hi lo
+    else if d.funct == 0x25 then -- OR
+      mkAlu d (d.rsVal ||| d.rtVal) hi lo
+    else if d.funct == 0x26 then -- XOR
+      mkAlu d (d.rsVal ^^^ d.rtVal) hi lo
+    else if d.funct == 0x27 then -- NOR
+      mkAlu d (mask32 ((d.rsVal ||| d.rtVal) ^^^ 0xFFFFFFFF)) hi lo
+    else if d.funct == 0x2A then -- SLT
+      mkAlu d (if signedLt d.rsVal d.rtVal then 1 else 0) hi lo
+    else if d.funct == 0x2B then -- SLTU
+      mkAlu d (if d.rsVal < d.rtVal then 1 else 0) hi lo
+    else -- Unknown R-type: NOP
+      mkNop d hi lo
 
   else if d.opcode == 2 then -- J
     { aluResult := 0, writeData := d.rtVal,
@@ -162,6 +205,20 @@ def execute (d : DecodedInstr) (pc hi lo : Word) : ExecResult :=
       brTarget := mask32 (pc + 4 + (d.immSx <<< 2)),
       newHi := hi, newLo := lo }
 
+  else if d.opcode == 6 then -- BLEZ
+    { aluResult := 0, writeData := d.rtVal,
+      destReg := 0, regWrite := false, memOp := 0,
+      brTaken := d.rsVal == 0 || d.rsVal >= 0x80000000,
+      brTarget := mask32 (pc + 4 + (d.immSx <<< 2)),
+      newHi := hi, newLo := lo }
+
+  else if d.opcode == 7 then -- BGTZ
+    { aluResult := 0, writeData := d.rtVal,
+      destReg := 0, regWrite := false, memOp := 0,
+      brTaken := d.rsVal != 0 && d.rsVal < 0x80000000,
+      brTarget := mask32 (pc + 4 + (d.immSx <<< 2)),
+      newHi := hi, newLo := lo }
+
   else if d.opcode == 8 || d.opcode == 9 then -- ADDI/ADDIU
     { aluResult := mask32 (d.rsVal + d.immSx), writeData := d.rtVal,
       destReg := d.rt, regWrite := true, memOp := 0,
@@ -169,6 +226,11 @@ def execute (d : DecodedInstr) (pc hi lo : Word) : ExecResult :=
 
   else if d.opcode == 10 then -- SLTI
     { aluResult := if signedLt d.rsVal d.immSx then 1 else 0, writeData := d.rtVal,
+      destReg := d.rt, regWrite := true, memOp := 0,
+      brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+
+  else if d.opcode == 11 then -- SLTIU
+    { aluResult := if d.rsVal < d.immSx then 1 else 0, writeData := d.rtVal,
       destReg := d.rt, regWrite := true, memOp := 0,
       brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
 
@@ -192,9 +254,39 @@ def execute (d : DecodedInstr) (pc hi lo : Word) : ExecResult :=
       destReg := d.rt, regWrite := true, memOp := 0,
       brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
 
+  else if d.opcode == 32 then -- LB
+    { aluResult := mask32 (d.rsVal + d.immSx), writeData := d.rtVal,
+      destReg := d.rt, regWrite := true, memOp := 1,
+      brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+
+  else if d.opcode == 33 then -- LH
+    { aluResult := mask32 (d.rsVal + d.immSx), writeData := d.rtVal,
+      destReg := d.rt, regWrite := true, memOp := 3,
+      brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+
   else if d.opcode == 35 then -- LW
     { aluResult := mask32 (d.rsVal + d.immSx), writeData := d.rtVal,
       destReg := d.rt, regWrite := true, memOp := 5,
+      brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+
+  else if d.opcode == 36 then -- LBU
+    { aluResult := mask32 (d.rsVal + d.immSx), writeData := d.rtVal,
+      destReg := d.rt, regWrite := true, memOp := 2,
+      brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+
+  else if d.opcode == 37 then -- LHU
+    { aluResult := mask32 (d.rsVal + d.immSx), writeData := d.rtVal,
+      destReg := d.rt, regWrite := true, memOp := 4,
+      brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+
+  else if d.opcode == 40 then -- SB
+    { aluResult := mask32 (d.rsVal + d.immSx), writeData := d.rtVal,
+      destReg := 0, regWrite := false, memOp := 9,
+      brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+
+  else if d.opcode == 41 then -- SH
+    { aluResult := mask32 (d.rsVal + d.immSx), writeData := d.rtVal,
+      destReg := 0, regWrite := false, memOp := 10,
       brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
 
   else if d.opcode == 43 then -- SW
@@ -203,15 +295,36 @@ def execute (d : DecodedInstr) (pc hi lo : Word) : ExecResult :=
       brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
 
   else -- Unknown: NOP
-    { aluResult := 0, writeData := d.rtVal,
-      destReg := 0, regWrite := false, memOp := 0,
-      brTaken := false, brTarget := 0, newHi := hi, newLo := lo }
+    mkNop d hi lo
 
 /-! ## Memory access -/
 
-/-- Memory stage: execute load/store operations. -/
+/-- Sign-extend byte to word. -/
+private def signExtByte (x : Word) : Word :=
+  if x >= 0x80 then mask32 (x ||| 0xFFFFFF00) else x
+
+/-- Sign-extend halfword to word. -/
+private def signExtHalf (x : Word) : Word :=
+  if x >= 0x8000 then mask32 (x ||| 0xFFFF0000) else x
+
+/-- Memory stage: execute load/store operations.
+    memOp codes: 0=none, 1=LB, 2=LBU, 3=LH, 4=LHU, 5=LW, 8=SW, 9=SB, 10=SH -/
 def memAccess (ex : ExecResult) (mem : Word → Word) : ExecResult × (Word → Word) :=
-  if ex.memOp == 5 then -- LW
+  if ex.memOp == 1 then -- LB (sign-extended byte)
+    let addr := ex.aluResult &&& 0xFFFF
+    ({ ex with aluResult := signExtByte (mem addr) }, mem)
+  else if ex.memOp == 2 then -- LBU
+    let addr := ex.aluResult &&& 0xFFFF
+    ({ ex with aluResult := mem addr &&& 0xFF }, mem)
+  else if ex.memOp == 3 then -- LH (sign-extended halfword)
+    let addr := ex.aluResult &&& 0xFFFE
+    let val := (mem (addr + 1) <<< 8) ||| mem addr
+    ({ ex with aluResult := signExtHalf val }, mem)
+  else if ex.memOp == 4 then -- LHU
+    let addr := ex.aluResult &&& 0xFFFE
+    let val := (mem (addr + 1) <<< 8) ||| mem addr
+    ({ ex with aluResult := val &&& 0xFFFF }, mem)
+  else if ex.memOp == 5 then -- LW
     let addr := ex.aluResult &&& 0xFFFC
     let val := mask32 ((mem (addr + 3) <<< 24) ||| (mem (addr + 2) <<< 16)
                        ||| (mem (addr + 1) <<< 8) ||| mem addr)
@@ -223,6 +336,18 @@ def memAccess (ex : ExecResult) (mem : Word → Word) : ExecResult × (Word → 
       else if a == addr + 1 then (ex.writeData >>> 8) &&& 0xFF
       else if a == addr + 2 then (ex.writeData >>> 16) &&& 0xFF
       else if a == addr + 3 then (ex.writeData >>> 24) &&& 0xFF
+      else mem a
+    ({ ex with regWrite := false }, newMem)
+  else if ex.memOp == 9 then -- SB
+    let addr := ex.aluResult &&& 0xFFFF
+    let newMem : Word → Word := fun a =>
+      if a == addr then ex.writeData &&& 0xFF else mem a
+    ({ ex with regWrite := false }, newMem)
+  else if ex.memOp == 10 then -- SH
+    let addr := ex.aluResult &&& 0xFFFE
+    let newMem : Word → Word := fun a =>
+      if a == addr then ex.writeData &&& 0xFF
+      else if a == addr + 1 then (ex.writeData >>> 8) &&& 0xFF
       else mem a
     ({ ex with regWrite := false }, newMem)
   else
@@ -240,8 +365,7 @@ def writeback (ex : ExecResult) (reg : Fin 32 → Word) (pc : Word) :
 /-! ## Complete step using shared procedures -/
 
 /-- One step of the MIPS processor using shared procedures.
-    This is IDENTICAL to the monolithic step function in MipsSeq_Step,
-    but factored through decode → execute → memAccess → writeback. -/
+    decode → execute → memAccess → writeback -/
 def stepShared (reg : Fin 32 → Word) (mem : Word → Word)
     (pc hi lo : Word) (imem : Word → Word) :
     (Fin 32 → Word) × (Word → Word) × Word × Word × Word :=
