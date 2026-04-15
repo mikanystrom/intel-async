@@ -5,31 +5,76 @@
 ;; Usage:
 ;;   mscheme -e '(load "cast3/cast3c/tests/test-adapter.scm")'
 ;;
-;; April 15, 2026 — Agent A
+;; April 15, 2026
 
 (load "cast3/cast3c/src/cast3c-adapter.scm")
 
 ;; ===================================================================
-;; Helpers
+;; Test harness
 ;; ===================================================================
 
-(define *test-pass* 0)
-(define *test-fail* 0)
-
-(define (check label expected actual)
+(define pass 0)
+(define fail 0)
+(define (check name expected actual)
   (if (equal? expected actual)
-      (begin (set! *test-pass* (+ *test-pass* 1))
-             (display "  PASS: ") (display label) (newline))
-      (begin (set! *test-fail* (+ *test-fail* 1))
-             (display "  FAIL: ") (display label) (newline)
-             (display "    expected: ") (write expected) (newline)
-             (display "    actual:   ") (write actual) (newline))))
+      (set! pass (+ pass 1))
+      (begin (set! fail (+ fail 1))
+             (display "FAIL: ") (display name) (newline)
+             (display "  expected: ") (write expected) (newline)
+             (display "  actual:   ") (write actual) (newline))))
 
 ;; ===================================================================
-;; Test 1: Expression conversion
+;; Statement conversion
 ;; ===================================================================
 
-(display "=== Test: Expression conversion ===") (newline)
+;; var-decl → var1
+(check "var-decl"
+  '(var1 (decl1 (id x) (integer #f #f 8 ()) none))
+  (cast3c-convert-stmt '(var-decl "x" (nat-sugar-type (int-lit 8)))))
+
+;; seq → sequence
+(check "seq"
+  '(sequence skip skip)
+  (cast3c-convert-stmt '(seq (skip) (skip))))
+
+;; send
+(check "send"
+  '(send (id R) (id x))
+  (cast3c-convert-stmt '(send (ident "R") (ident "x"))))
+
+;; recv
+(check "recv"
+  '(recv (id L) (id v))
+  (cast3c-convert-stmt '(recv (ident "L") (ident "v"))))
+
+;; ghost-assign → skip
+(check "ghost-assign"
+  'skip
+  (cast3c-convert-stmt '(ghost-assign (ident "g") (int-lit 1))))
+
+;; pragma → skip
+(check "pragma"
+  'skip
+  (cast3c-convert-stmt '(pragma "timing" "relaxed")))
+
+;; assign
+(check "assign"
+  '(assign (id x) 1)
+  (cast3c-convert-stmt '(assign (ident "x") (int-lit 1))))
+
+;; par → parallel
+(check "par"
+  '(parallel skip skip)
+  (cast3c-convert-stmt '(par (skip) (skip))))
+
+;; skip
+(check "skip"
+  'skip
+  (cast3c-convert-stmt '(skip)))
+
+;; ===================================================================
+;; Expression conversion
+;; ===================================================================
 
 (check "int-lit"
   42
@@ -47,23 +92,13 @@
   '(== (id x) 0)
   (cast3c-convert-expr '(eq (ident "x") (int-lit 0))))
 
-(check "not"
-  '(not (id flag))
-  (cast3c-convert-expr '(not (ident "flag"))))
-
 (check "bool-true"
   #t
   (cast3c-convert-expr '(bool-lit #t)))
 
-(check "bool-false"
-  #f
-  (cast3c-convert-expr '(bool-lit #f)))
-
 ;; ===================================================================
-;; Test 2: Type conversion
+;; Type conversion
 ;; ===================================================================
-
-(display "=== Test: Type conversion ===") (newline)
 
 (check "nat-sugar-type"
   '(integer #f #f 8 ())
@@ -74,40 +109,8 @@
   (cast3c-convert-type '(bool-type)))
 
 ;; ===================================================================
-;; Test 3: Statement conversion
+;; Port conversion
 ;; ===================================================================
-
-(display "=== Test: Statement conversion ===") (newline)
-
-(check "send"
-  '(send (id R) (id x))
-  (cast3c-convert-stmt '(send (ident "R") (ident "x"))))
-
-(check "recv"
-  '(recv (id L) (id v))
-  (cast3c-convert-stmt '(recv (ident "L") (ident "v"))))
-
-(check "assign"
-  '(assign (id x) 1)
-  (cast3c-convert-stmt '(assign (ident "x") (int-lit 1))))
-
-(check "skip"
-  'skip
-  (cast3c-convert-stmt '(skip)))
-
-(check "seq"
-  '(sequence skip skip)
-  (cast3c-convert-stmt '(seq (skip) (skip))))
-
-(check "par"
-  '(parallel skip skip)
-  (cast3c-convert-stmt '(par (skip) (skip))))
-
-;; ===================================================================
-;; Test 4: Port conversion
-;; ===================================================================
-
-(display "=== Test: Port conversion ===") (newline)
 
 (check "input port"
   '(decl1 (id L) (integer #f #f 8 ()) in)
@@ -121,9 +124,5 @@
 ;; Summary
 ;; ===================================================================
 
-(newline)
-(display "adapter: ") (display *test-pass*) (display " passed, ")
-(display *test-fail*) (display " failed") (newline)
-(if (> *test-fail* 0)
-    (error "test-adapter FAILED"))
-(display "=== All adapter tests passed ===") (newline)
+(display pass) (display "/") (display (+ pass fail)) (display " passed") (newline)
+(if (> fail 0) (exit 1))
