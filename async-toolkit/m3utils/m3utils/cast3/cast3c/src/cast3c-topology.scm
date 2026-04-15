@@ -513,6 +513,11 @@
   (if (not (and (pair? design) (eq? (car design) 'flat-design)))
       (error "cast3c-compile-design!: expected (flat-design ...)"))
 
+  ;; Step 0: Register functions from the design level so they persist
+  ;; across per-process compilations.
+  (set! *cast3c-func-table* '())
+  (cast3c-register-funcs! design)
+
   ;; Step 1: Extract topology
   (display "cast3c-topology: extracting topology...") (newline)
   (let* ((topology (cast3c-extract-topology design))

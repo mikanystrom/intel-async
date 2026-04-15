@@ -241,7 +241,8 @@
 (define *cast3c-func-table* '())
 
 (define (cast3c-register-funcs! sexp)
-  (set! *cast3c-func-table* '())
+  ;; Don't reset — merge with existing entries (design-level functions
+  ;; persist across per-process compilations).
   (let ((func-defs (cast3c-extract-func-defs sexp)))
     (for-each
      (lambda (fd)
@@ -347,6 +348,21 @@
                                            (list 'guard new-expr new-body)
                                            (list 'else-guard '(skip))))))))))
 
+    ;; Mode 3: statements with function calls in sub-expressions
+    ;; e.g., (send port (call "fn" args)) or (assign lhs (add x (call "fn" y)))
+    ;; Lift all calls to prelude assignments, replace with temp idents
+    ((and (pair? sexp)
+          (memq (car sexp) '(send assign print))
+          (cast3c-has-func-call? sexp))
+     (let* ((result (cast3c-lift-func-calls-from-stmt sexp))
+            (new-stmt (car result))
+            (prelude (cdr result))
+            (prelude (map cast3c-inline-func-calls prelude)))
+       (if (null? prelude)
+           (cast3c-inline-func-calls new-stmt)
+           (cast3c-inline-func-calls
+            (cons 'seq (append prelude (list new-stmt)))))))
+
     ;; Recurse
     (else (map cast3c-inline-func-calls sexp))))
 
@@ -389,6 +405,23 @@
              (loop (cdr items)
                    (cons new-item new-items)
                    (append all-prelude prelude))))))))
+
+;; Lift function calls from a statement's sub-expressions.
+;; Returns (new-stmt . prelude-stmts)
+(define (cast3c-lift-func-calls-from-stmt stmt)
+  ;; Apply cast3c-lift-func-calls to each sub-expression
+  (let loop ((items (cdr stmt)) (new-items '()) (all-prelude '()))
+    (if (null? items)
+        (cons (cons (car stmt) (reverse new-items)) all-prelude)
+        (let* ((item (car items))
+               (result (if (pair? item)
+                           (cast3c-lift-func-calls item)
+                           (cons item '())))
+               (new-item (car result))
+               (prelude (cdr result)))
+          (loop (cdr items)
+                (cons new-item new-items)
+                (append all-prelude prelude))))))
 
 ;; Rename identifiers in a sexp tree.
 ;; renames: ((old-name . new-name) ...)
