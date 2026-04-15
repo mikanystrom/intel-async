@@ -57,6 +57,15 @@ interface FPTypes(E : nat, M : nat);
     mant : fp_mant
   end;
 
+  (* Record matching the exact IEEE 754 bit layout — for pack/unpack.
+   * Total width: 1 + E + M = WIDTH.
+   * Fields are MSB-first: sign is the highest bit, mant is the lowest. *)
+  type fp_ieee_fields = record
+    sign : bits[1];
+    exp  : bits[E];
+    mant : bits[M]
+  end;
+
   (* Rounding modes (IEEE 754) *)
   type round_mode = { RNE, RTZ, RDN, RUP };
 

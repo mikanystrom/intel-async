@@ -290,6 +290,145 @@
       (last-elem (cdr lst))))
 
 ;; ====================================================================
+;; 3b. Record type registry — for pack/unpack support
+;; ====================================================================
+
+;; Maps record type name → list of (field-name . bit-width).
+;; Populated when processing type-defs from parsed S-expressions.
+(define *record-type-registry* '())
+
+(define (record-type-registry-reset!)
+  (set! *record-type-registry* '()))
+
+(define (record-type-register! name fields-with-widths)
+  ;; fields-with-widths: list of (field-name . bit-width)
+  (set! *record-type-registry*
+        (cons (cons name fields-with-widths) *record-type-registry*)))
+
+(define (record-type-lookup name)
+  (let ((entry (assoc name *record-type-registry*)))
+    (if entry (cdr entry) #f)))
+
+;; Extract bit-width from a type expression (best effort)
+(define (type-expr-bit-width ty)
+  (cond
+    ((not (pair? ty)) 32)  ; default guess
+    ((eq? (car ty) 'bits-type)
+     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+         (cadr (cadr ty))
+         (if (number? (cadr ty)) (cadr ty) 32)))
+    ((eq? (car ty) 'nat-sugar-type)
+     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+         (cadr (cadr ty))
+         (if (number? (cadr ty)) (cadr ty) 32)))
+    ((eq? (car ty) 'bool-type) 1)
+    ((eq? (car ty) 'named-type)
+     ;; Look up in registry — if it's a record, sum its fields
+     (let ((layout (record-type-lookup (cadr ty))))
+       (if layout
+           (let sum ((fs layout) (total 0))
+             (if (null? fs) total
+                 (sum (cdr fs) (+ total (cdar fs)))))
+           32)))  ; unknown named type, guess 32
+    (else 32)))
+
+;; Register a record type from a parsed (record-type (field ...) ...) node
+(define (register-record-from-type-def name type-expr)
+  (if (and (pair? type-expr) (eq? (car type-expr) 'record-type))
+      (let ((fields (cdr type-expr)))
+        (let loop ((fs fields) (result '()))
+          (if (null? fs)
+              (record-type-register! name (reverse result))
+              (let ((f (car fs)))
+                (if (and (pair? f) (eq? (car f) 'field)
+                         (> (length f) 2))
+                    (let ((fname (cadr f))
+                          (ftype (caddr f)))
+                      (loop (cdr fs)
+                            (cons (cons fname (type-expr-bit-width ftype))
+                                  result)))
+                    (loop (cdr fs) result))))))))
+
+;; Unpack bits into a record alist, given the record layout.
+;; Packing is MSB-first: first field occupies the highest bits.
+(define (unpack-bits layout bits-val)
+  ;; Compute total width
+  (let* ((total-width
+          (let sum ((fs layout) (w 0))
+            (if (null? fs) w (sum (cdr fs) (+ w (cdar fs)))))))
+    ;; Extract fields MSB-first
+    (let extract ((fs layout) (shift (- total-width (cdar (car layout)))) (result '()))
+      (if (null? fs)
+          (reverse result)
+          (let* ((fname (caar fs))
+                 (fwidth (cdar fs))
+                 (mask (- (arithmetic-shift 1 fwidth) 1))
+                 (val (bitwise-and (arithmetic-shift bits-val (- shift)) mask))
+                 (next-fs (cdr fs))
+                 (next-shift (if (null? next-fs) 0
+                                 (- shift (cdar (car next-fs))))))
+            (extract next-fs next-shift
+                     (cons (cons fname val) result)))))))
+
+;; Pack a record alist into bits, given the record layout.
+;; Packing is MSB-first: first field occupies the highest bits.
+(define (pack-record layout rec-alist)
+  (let* ((total-width
+          (let sum ((fs layout) (w 0))
+            (if (null? fs) w (sum (cdr fs) (+ w (cdar fs)))))))
+    (let pack-loop ((fs layout) (shift (- total-width (cdar (car layout)))) (result 0))
+      (if (null? fs)
+          result
+          (let* ((fname (caar fs))
+                 (fwidth (cdar fs))
+                 (mask (- (arithmetic-shift 1 fwidth) 1))
+                 (entry (assoc fname rec-alist))
+                 (val (if entry (bitwise-and (cdr entry) mask) 0))
+                 (next-fs (cdr fs))
+                 (next-shift (if (null? next-fs) 0
+                                 (- shift (cdar (car next-fs))))))
+            (pack-loop next-fs next-shift
+                       (bitwise-ior result (arithmetic-shift val shift))))))))
+
+;; Variable type environment: maps variable name → type-name (for records).
+;; Used by unpack to determine the target record layout.
+(define *var-type-env* '())
+
+(define (var-type-set! name type-name)
+  (set! *var-type-env* (cons (cons name type-name) *var-type-env*)))
+
+(define (var-type-lookup name)
+  (let ((entry (assoc name *var-type-env*)))
+    (if entry (cdr entry) #f)))
+
+;; Resolve an unpack-pending value given the target type expression.
+;; If val is (unpack-pending bits-val) and ty is a record/named record type,
+;; perform the actual field extraction.  Otherwise return val unchanged.
+(define (resolve-unpack val ty)
+  (if (and (pair? val) (eq? (car val) 'unpack-pending))
+      (let ((bits-val (cadr val)))
+        ;; Try to find record layout from the type
+        (let ((layout
+               (cond
+                 ((and (pair? ty) (eq? (car ty) 'record-type))
+                  ;; Inline record type: build layout on the fly
+                  (map (lambda (f)
+                         (if (and (pair? f) (eq? (car f) 'field) (> (length f) 2))
+                             (cons (cadr f) (type-expr-bit-width (caddr f)))
+                             (cons "?" 32)))
+                       (cdr ty)))
+                 ((and (pair? ty) (eq? (car ty) 'named-type))
+                  (record-type-lookup (cadr ty)))
+                 ((and (pair? ty) (eq? (car ty) 'qualified-type)
+                       (> (length ty) 2))
+                  (record-type-lookup (caddr ty)))
+                 (else #f))))
+          (if layout
+              (unpack-bits layout bits-val)
+              bits-val)))  ; no layout found, return raw bits
+      val))
+
+;; ====================================================================
 ;; 4. Type checking / assignment rules
 ;; ====================================================================
 
@@ -581,24 +720,40 @@
     ;; ref-cell pointing to the caller's env pair.  env-lookup and
     ;; env-update! dereference ref-cells transparently.
     ;; pack: record → bits (combine fields with shifts)
+    ;; Uses the record type registry for field widths.
     ((eq? (car expr) 'pack)
      (let ((rec-val (eval-expr (cadr expr) env channels)))
-       ;; rec-val is an alist of (field-name . value)
-       ;; Pack MSB-first by field order
-       (if (list? rec-val)
-           (let pack-loop ((fields rec-val) (result 0) (shift 0))
-             (if (null? fields) result
-                 (let ((val (cdar fields))
-                       (width 8))  ;; default width; proper impl needs type info
-                   (pack-loop (cdr fields)
-                              (bitwise-ior (arithmetic-shift result width) val)
-                              (+ shift width)))))
+       (if (and (pair? rec-val) (pair? (car rec-val))
+                (string? (caar rec-val)))
+           ;; rec-val is an alist — find matching layout
+           (let* ((field-names (map car rec-val))
+                  (layout (let search ((regs *record-type-registry*))
+                            (if (null? regs) #f
+                                (let ((reg-fields (map car (cdar regs))))
+                                  (if (equal? reg-fields field-names)
+                                      (cdar regs)
+                                      (search (cdr regs))))))))
+             (if layout
+                 (pack-record layout rec-val)
+                 ;; Fallback: 8-bit fields
+                 (let pack-loop ((fields rec-val) (result 0) (shift 0))
+                   (if (null? fields) result
+                       (let ((val (cdar fields))
+                             (width 8))
+                         (pack-loop (cdr fields)
+                                    (bitwise-ior (arithmetic-shift result width) val)
+                                    (+ shift width)))))))
            rec-val)))
 
     ;; unpack: bits → record (extract fields with masks)
-    ;; Returns the raw value — field extraction done by field-access
+    ;; If the target variable has a record type, extract fields properly.
+    ;; Otherwise returns the raw value for backward compatibility.
     ((eq? (car expr) 'unpack)
-     (eval-expr (cadr expr) env channels))
+     (let ((bits-val (eval-expr (cadr expr) env channels)))
+       ;; Try to find a record layout from context.
+       ;; The caller (var-decl-init) will check the target type.
+       ;; For now, tag the value so the assignment handler can detect it.
+       (list 'unpack-pending bits-val)))
 
     ((eq? (car expr) 'none) 'none-val)
 
@@ -1009,7 +1164,8 @@
                  ((and (pair? d) (eq? (car d) 'var-decl-init))
                   (let* ((name (cadr d))
                          (ty (caddr d))
-                         (val (eval-expr (cadddr d) e channels)))
+                         (raw-val (eval-expr (cadddr d) e channels))
+                         (val (resolve-unpack raw-val ty)))
                     (process-decls (cdr decls)
                                     (env-set e name (type-check-assign ty val)))))
                  ((and (pair? d) (or (eq? (car d) 'chp-proc-def)
@@ -1077,7 +1233,8 @@
      (let* ((name (cadr stmt))
             (ty (caddr stmt))
             (init-expr (cadddr stmt))
-            (val (eval-expr init-expr env channels)))
+            (raw-val (eval-expr init-expr env channels))
+            (val (resolve-unpack raw-val ty)))
        (list 'done (env-set env name (type-check-assign ty val)) trace)))
 
     ;; Assignment: (assign lhs rhs)
@@ -1102,6 +1259,23 @@
               ((vec-array? arr) (vec-array-set! arr idx val))
               ((and (pair? arr) (list? arr)) (list-set! arr idx val))
               (else (error (string-append "Assignment to non-array: " arr-name))))
+            (list 'done env trace)))
+         ;; Field access on record: (field-access (ident "rf") "sign")
+         ((eq? (car lhs) 'field-access)
+          (let* ((base (cadr lhs))
+                 (field-name (caddr lhs))
+                 (rec-name (if (and (pair? base) (eq? (car base) 'ident))
+                               (cadr base)
+                               (error "Complex record base in field assignment")))
+                 (rec (env-lookup env rec-name)))
+            ;; rec should be an alist: update the field entry
+            (if (and (pair? rec) (pair? (car rec)) (string? (caar rec)))
+                (let ((entry (assoc field-name rec)))
+                  (if entry
+                      (set-cdr! entry val)
+                      (error (string-append "No field '" field-name
+                                            "' in record '" rec-name "'"))))
+                (error (string-append "Field assign on non-record: " rec-name)))
             (list 'done env trace)))
          (else (error "Complex lvalue not yet supported")))))
 
@@ -1372,7 +1546,8 @@
                           (decl-loop (cdr ds) (env-set e (cadr d) init))))
                        ;; var-decl-init: bind with evaluated init
                        ((and (pair? d) (eq? (car d) 'var-decl-init))
-                        (let ((val (eval-expr (cadddr d) e channels)))
+                        (let* ((raw-val (eval-expr (cadddr d) e channels))
+                               (val (resolve-unpack raw-val (caddr d))))
                           (decl-loop (cdr ds)
                                      (env-set e (cadr d)
                                               (type-check-assign (caddr d) val)))))
@@ -1467,6 +1642,29 @@
     ((eq? (car ty) 'nat-unbounded) 0)
     ;; Enum types: default is first value (ordinal 0)
     ((eq? (car ty) 'enum-type) 0)
+    ;; Record types: default is alist of field defaults
+    ((eq? (car ty) 'record-type)
+     (let ((fields (cdr ty)))
+       (map (lambda (f)
+              (if (and (pair? f) (eq? (car f) 'field) (> (length f) 2))
+                  (cons (cadr f) (type-default (caddr f)))
+                  (cons "?" 0)))
+            fields)))
+    ;; Named types: check if it's a registered record type
+    ((eq? (car ty) 'named-type)
+     (let ((layout (record-type-lookup (cadr ty))))
+       (if layout
+           ;; Create alist with zero-initialized fields
+           (map (lambda (fw) (cons (car fw) 0)) layout)
+           0)))
+    ;; Qualified types: try the qualified name
+    ((eq? (car ty) 'qualified-type)
+     (if (> (length ty) 2)
+         (let ((layout (record-type-lookup (caddr ty))))
+           (if layout
+               (map (lambda (fw) (cons (car fw) 0)) layout)
+               0))
+         0))
     ;; Set types: default is empty set
     ((eq? (car ty) 'set-type) 0)
     ;; Open array: default is empty
@@ -2177,8 +2375,24 @@
       (cdr sexp)  ; list of process definitions
       (error "Expected (flat-design ...)")))
 
+;; Scan a parsed S-expression (cast3-file or flat-design) for type-defs
+;; and register any record types found.
+(define (register-types-from-sexp! sexp)
+  (if (pair? sexp)
+      (begin
+        (if (and (pair? sexp) (eq? (car sexp) 'type-def)
+                 (> (length sexp) 2) (string? (cadr sexp))
+                 (pair? (caddr sexp)) (eq? (car (caddr sexp)) 'record-type))
+            (register-record-from-type-def (cadr sexp) (caddr sexp)))
+        (for-each (lambda (child)
+                    (if (pair? child)
+                        (register-types-from-sexp! child)))
+                  (cdr sexp)))))
+
 (define (interp-design design channel-inputs max-steps)
   (display "=== CHP-3 Interpreter ===") (newline)
+  ;; Scan for record type definitions and register them
+  (register-types-from-sexp! design)
   (let ((procs (parse-flat-design design)))
     (for-each
      (lambda (proc-def)

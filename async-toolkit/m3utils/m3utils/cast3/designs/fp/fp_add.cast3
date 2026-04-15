@@ -33,11 +33,6 @@ module FPAdd;
   const M        = 23;
   const BIAS     = 127;       (* 2^(E-1) - 1 *)
   const MAXEXP   = 255;       (* 2^E - 1 *)
-  const SIGN_BIT = 31;        (* E + M *)
-  const EXP_HI   = 30;        (* E + M - 1 *)
-  const EXP_LO   = 23;        (* M *)
-  const MANT_HI  = 22;        (* M - 1 *)
-  const MANT_LO  = 0;
   const IMPLICIT_ONE = IMPLICIT_ONE;   (* 1 << M *)
   const MANT_MASK = MANT_MASK;     (* (1 << M) - 1 *)
   const EXP_MASK  = EXP_MASK;         (* (1 << E) - 1 *)
@@ -77,14 +72,17 @@ module FPAdd;
       *[ A?a; B?b; Mode?mode;
 
          (* ======================================================= *)
-         (* 1. UNPACK                                               *)
+         (* 1. UNPACK — extract IEEE 754 fields via record unpack   *)
          (* ======================================================= *)
-         var a_sign : bits[1] = a{SIGN_BIT:SIGN_BIT};
-         var a_exp  : nat = a{EXP_HI:EXP_LO};
-         var a_mant : bits[M + 2] = a{MANT_HI:MANT_LO};
-         var b_sign : bits[1] = b{SIGN_BIT:SIGN_BIT};
-         var b_exp  : nat = b{EXP_HI:EXP_LO};
-         var b_mant : bits[M + 2] = b{MANT_HI:MANT_LO};
+         var ua : fp_ieee_fields = unpack(a);
+         var ub : fp_ieee_fields = unpack(b);
+
+         var a_sign : bits[1] = ua.sign;
+         var a_exp  : nat = ua.exp;
+         var a_mant : bits[M + 2] = ua.mant;
+         var b_sign : bits[1] = ub.sign;
+         var b_exp  : nat = ub.exp;
+         var b_mant : bits[M + 2] = ub.mant;
 
          (* Add implicit 1 for normals *)
          [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant [] else -> skip ];
@@ -104,14 +102,14 @@ module FPAdd;
          b_mant := b_mant << 1;
 
          (* ======================================================= *)
-         (* 2. SPECIAL CASES                                        *)
+         (* 2. SPECIAL CASES — classify using unpacked fields       *)
          (* ======================================================= *)
-         var a_is_nan  : bool = (a{EXP_HI:EXP_LO} = MAXEXP) & (a{MANT_HI:MANT_LO} # 0);
-         var b_is_nan  : bool = (b{EXP_HI:EXP_LO} = MAXEXP) & (b{MANT_HI:MANT_LO} # 0);
-         var a_is_inf  : bool = (a{EXP_HI:EXP_LO} = MAXEXP) & (a{MANT_HI:MANT_LO} = 0);
-         var b_is_inf  : bool = (b{EXP_HI:EXP_LO} = MAXEXP) & (b{MANT_HI:MANT_LO} = 0);
-         var a_is_zero : bool = (a{EXP_HI:MANT_LO} = 0);
-         var b_is_zero : bool = (b{EXP_HI:MANT_LO} = 0);
+         var a_is_nan  : bool = (ua.exp = MAXEXP) & (ua.mant # 0);
+         var b_is_nan  : bool = (ub.exp = MAXEXP) & (ub.mant # 0);
+         var a_is_inf  : bool = (ua.exp = MAXEXP) & (ua.mant = 0);
+         var b_is_inf  : bool = (ub.exp = MAXEXP) & (ub.mant = 0);
+         var a_is_zero : bool = (ua.exp = 0) & (ua.mant = 0);
+         var b_is_zero : bool = (ub.exp = 0) & (ub.mant = 0);
          var is_special : bool = false;
          flags := 0;
 
@@ -260,23 +258,34 @@ module FPAdd;
          ];
 
          (* ======================================================= *)
-         (* 7. PACK                                                 *)
+         (* 7. PACK — reconstruct IEEE 754 word via record pack     *)
          (* ======================================================= *)
+         var rf : fp_ieee_fields;
          [ r_exp >= MAXEXP ->
-             result := (r_sign << SIGN_BIT) | (MAXEXP << EXP_LO);
+             rf.sign := r_sign;
+             rf.exp  := MAXEXP;
+             rf.mant := 0;
+             result := pack(rf);
              flags := flags | 4 | 1
          : r_exp = 0 & r_mant # 0 ->
              [ DenormalSupport = true ->
-               result := (r_sign << SIGN_BIT) | (r_mant & MANT_MASK);
+               rf.sign := r_sign;
+               rf.exp  := 0;
+               rf.mant := r_mant & MANT_MASK;
+               result := pack(rf);
                flags := flags | 2
              [] else ->
-               result := (r_sign << SIGN_BIT);
+               rf.sign := r_sign;
+               rf.exp  := 0;
+               rf.mant := 0;
+               result := pack(rf);
                flags := flags | 2 | 1
              ]
          : else ->
-             result := (r_sign << SIGN_BIT)
-                     | ((r_exp & EXP_MASK) << EXP_LO)
-                     | (r_mant & MANT_MASK)
+             rf.sign := r_sign;
+             rf.exp  := r_exp & EXP_MASK;
+             rf.mant := r_mant & MANT_MASK;
+             result := pack(rf)
          ]
 
          : else -> skip

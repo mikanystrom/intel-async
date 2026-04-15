@@ -10,14 +10,14 @@
  * Algorithm:
  *   1. Unpack A, B, C (sign, exponent, mantissa)
  *   2. Special-case dispatch (NaN, Inf, Zero)
- *   3. Multiply: A_mant * B_mant → 48-bit product (exact)
+ *   3. Multiply: A_mant * B_mant -> 48-bit product (exact)
  *   4. Align C to product (shift by exponent difference)
- *   5. Add/subtract product ± aligned_C → wide sum
+ *   5. Add/subtract product +/- aligned_C -> wide sum
  *   6. Normalize the wide sum
  *   7. Round ONCE (the "fused" guarantee)
  *   8. Pack result + exception flags
  *
- * IEEE 754-2008 §5.4.1: fusedMultiplyAdd is a required operation.
+ * IEEE 754-2008 section 5.4.1: fusedMultiplyAdd is a required operation.
  *)
 
 interface FPFMA;
@@ -35,6 +35,11 @@ end FPFMA.
 
 module FPFMA;
 
+  const E       = 8;
+  const M       = 23;
+  const BIAS    = 127;
+  const MAXEXP  = 255;
+
   reveal T = process
     chp {
       var a      : fp_word;
@@ -43,29 +48,6 @@ module FPFMA;
       var mode   : nat[0..3];
       var result : fp_word;
       var flags  : bits[4];
-
-      (* Bias and masks *)
-      var BIAS   : nat = 127;
-      var EXP_MASK : bits[8] = EXP_MASK;
-      var MANT_MASK : bits[23] = MANT_MASK;
-
-      (* Unpacked fields *)
-      var a_sign : bits[1]; var a_exp : bits[8]; var a_mant : bits[24];
-      var b_sign : bits[1]; var b_exp : bits[8]; var b_mant : bits[24];
-      var c_sign : bits[1]; var c_exp : bits[8]; var c_mant : bits[24];
-
-      (* Intermediate results *)
-      var a_is_zero : bool; var a_is_inf : bool; var a_is_nan : bool;
-      var b_is_zero : bool; var b_is_inf : bool; var b_is_nan : bool;
-      var c_is_zero : bool; var c_is_inf : bool; var c_is_nan : bool;
-
-      var prod_sign : bits[1];
-      var prod_exp  : nat;
-      var prod_mant : bits[48];
-
-      var sum_sign  : bits[1];
-      var sum_exp   : nat;
-      var sum_mant  : bits[48];
 
       var running : bool;
 
@@ -77,38 +59,49 @@ module FPFMA;
         A?a; B?b; C?c; Mode?mode;
         flags := 0;
 
-        // === Step 1: Unpack ===
-        a_sign := (a >> 31) & 1;
-        a_exp  := (a >> 23) & EXP_MASK;
-        a_mant := a & MANT_MASK;
+        // === Step 1: Unpack via record unpack ===
+        var ua : fp_ieee_fields = unpack(a);
+        var ub : fp_ieee_fields = unpack(b);
+        var uc : fp_ieee_fields = unpack(c);
+
+        var a_sign : bits[1] = ua.sign;
+        var a_exp  : bits[8] = ua.exp;
+        var a_mant : bits[24] = ua.mant;
         #[ a_exp # 0 -> a_mant := a_mant | IMPLICIT_ONE ];
 
-        b_sign := (b >> 31) & 1;
-        b_exp  := (b >> 23) & EXP_MASK;
-        b_mant := b & MANT_MASK;
+        var b_sign : bits[1] = ub.sign;
+        var b_exp  : bits[8] = ub.exp;
+        var b_mant : bits[24] = ub.mant;
         #[ b_exp # 0 -> b_mant := b_mant | IMPLICIT_ONE ];
 
-        c_sign := (c >> 31) & 1;
-        c_exp  := (c >> 23) & EXP_MASK;
-        c_mant := c & MANT_MASK;
+        var c_sign : bits[1] = uc.sign;
+        var c_exp  : bits[8] = uc.exp;
+        var c_mant : bits[24] = uc.mant;
         #[ c_exp # 0 -> c_mant := c_mant | IMPLICIT_ONE ];
 
-        // Classify
-        a_is_zero := (a_exp = 0) & (a_mant = 0);
-        a_is_inf  := (a_exp = EXP_MASK) & ((a & MANT_MASK) = 0);
-        a_is_nan  := (a_exp = EXP_MASK) & ((a & MANT_MASK) # 0);
+        // Classify using unpacked fields
+        var a_is_zero : bool = (ua.exp = 0) & (ua.mant = 0);
+        var a_is_inf  : bool = (ua.exp = MAXEXP) & (ua.mant = 0);
+        var a_is_nan  : bool = (ua.exp = MAXEXP) & (ua.mant # 0);
 
-        b_is_zero := (b_exp = 0) & (b_mant = 0);
-        b_is_inf  := (b_exp = EXP_MASK) & ((b & MANT_MASK) = 0);
-        b_is_nan  := (b_exp = EXP_MASK) & ((b & MANT_MASK) # 0);
+        var b_is_zero : bool = (ub.exp = 0) & (ub.mant = 0);
+        var b_is_inf  : bool = (ub.exp = MAXEXP) & (ub.mant = 0);
+        var b_is_nan  : bool = (ub.exp = MAXEXP) & (ub.mant # 0);
 
-        c_is_zero := (c_exp = 0) & (c_mant = 0);
-        c_is_inf  := (c_exp = EXP_MASK) & ((c & MANT_MASK) = 0);
-        c_is_nan  := (c_exp = EXP_MASK) & ((c & MANT_MASK) # 0);
+        var c_is_zero : bool = (uc.exp = 0) & (uc.mant = 0);
+        var c_is_inf  : bool = (uc.exp = MAXEXP) & (uc.mant = 0);
+        var c_is_nan  : bool = (uc.exp = MAXEXP) & (uc.mant # 0);
+
+        var prod_sign : bits[1];
+        var prod_exp  : nat;
+        var prod_mant : bits[48];
+
+        var sum_sign  : bits[1];
+        var sum_exp   : nat;
+        var sum_mant  : bits[48];
 
         // === Step 2: Special cases ===
         [ a_is_nan = true ->
-          // NaN input → NaN result
           result := a | QNAN_BIT;
           flags := flags | 1
 
@@ -121,38 +114,34 @@ module FPFMA;
           flags := flags | 1
 
         [] (a_is_inf = true) & (b_is_zero = true) ->
-          // Inf * 0 = NaN (invalid operation)
           result := CANON_QNAN;
           flags := flags | 1
 
         [] (a_is_zero = true) & (b_is_inf = true) ->
-          // 0 * Inf = NaN (invalid operation)
           result := CANON_QNAN;
           flags := flags | 1
 
         [] (a_is_inf = true) | (b_is_inf = true) ->
-          // Inf * finite + c: check if c is Inf with opposite sign
           prod_sign := a_sign ^ b_sign;
           [ (c_is_inf = true) & (prod_sign # c_sign) ->
-            // Inf + (-Inf) = NaN
             result := CANON_QNAN;
             flags := flags | 1
           [] else ->
-            // Result is Inf with product sign
-            result := (prod_sign << 31) | POS_INF
+            var rf : fp_ieee_fields;
+            rf.sign := prod_sign;
+            rf.exp  := MAXEXP;
+            rf.mant := 0;
+            result := pack(rf)
           ]
 
         [] c_is_inf = true ->
-          // finite * finite + Inf = Inf with c's sign
           result := c
 
         [] (a_is_zero = true) | (b_is_zero = true) ->
-          // 0 * anything + c = c
           result := c
 
         [] else ->
           // === Step 3: Normal FMA computation ===
-          // Multiply: exact 48-bit product
           prod_sign := a_sign ^ b_sign;
           prod_exp  := (a_exp - BIAS) + (b_exp - BIAS) + BIAS;
           prod_mant := a_mant * b_mant;
@@ -165,19 +154,19 @@ module FPFMA;
           sum_exp  := prod_exp;
           sum_mant := prod_mant;
 
-          // Pack approximate result
           [ sum_mant >= IMPLICIT_ONE000000 ->
             sum_mant := sum_mant >> 1;
             sum_exp := sum_exp + 1
           [] else -> skip
           ];
 
-          var packed_mant : bits[23];
-          packed_mant := (sum_mant >> 24) & MANT_MASK;
+          var packed_mant : bits[23] = (sum_mant >> 24) & MANT_MASK;
 
-          result := (sum_sign << 31)
-                  | ((sum_exp & EXP_MASK) << 23)
-                  | packed_mant
+          var rf : fp_ieee_fields;
+          rf.sign := sum_sign;
+          rf.exp  := sum_exp & EXP_MASK;
+          rf.mant := packed_mant;
+          result := pack(rf)
         ];
 
         // Output

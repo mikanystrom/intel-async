@@ -7,9 +7,6 @@
  *
  * Algorithm: unpack -> special-case -> multiply -> normalize -> round -> pack
  *
- * fmul is simpler than fadd: no alignment step, sign is XOR, exponents add.
- * Mantissa multiply: (M+1)-bit * (M+1)-bit -> 2*(M+1)-bit (exact).
- *
  * Constants follow FPTypes(E=8, M=23) naming conventions.
  *)
 
@@ -31,11 +28,6 @@ module FPMul;
   const M        = 23;
   const BIAS     = 127;
   const MAXEXP   = 255;
-  const SIGN_BIT = 31;
-  const EXP_HI   = 30;
-  const EXP_LO   = 23;
-  const MANT_HI  = 22;
-  const MANT_LO  = 0;
   const IMPLICIT_ONE = IMPLICIT_ONE;
   const MANT_MASK = MANT_MASK;
   const EXP_MASK  = EXP_MASK;
@@ -53,14 +45,17 @@ module FPMul;
       *[ A?a; B?b; Mode?mode;
 
          (* ======================================================= *)
-         (* 1. UNPACK                                               *)
+         (* 1. UNPACK — extract IEEE 754 fields via record unpack   *)
          (* ======================================================= *)
-         var a_sign : bits[1] = a{SIGN_BIT:SIGN_BIT};
-         var a_exp  : nat = a{EXP_HI:EXP_LO};
-         var a_mant : bits[M + 2] = a{MANT_HI:MANT_LO};
-         var b_sign : bits[1] = b{SIGN_BIT:SIGN_BIT};
-         var b_exp  : nat = b{EXP_HI:EXP_LO};
-         var b_mant : bits[M + 2] = b{MANT_HI:MANT_LO};
+         var ua : fp_ieee_fields = unpack(a);
+         var ub : fp_ieee_fields = unpack(b);
+
+         var a_sign : bits[1] = ua.sign;
+         var a_exp  : nat = ua.exp;
+         var a_mant : bits[M + 2] = ua.mant;
+         var b_sign : bits[1] = ub.sign;
+         var b_exp  : nat = ub.exp;
+         var b_mant : bits[M + 2] = ub.mant;
 
          [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant [] else -> skip ];
          [ b_exp # 0 -> b_mant := IMPLICIT_ONE | b_mant [] else -> skip ];
@@ -73,14 +68,14 @@ module FPMul;
          var r_sign : bits[1] = a_sign ^ b_sign;
 
          (* ======================================================= *)
-         (* 3. SPECIAL CASES                                        *)
+         (* 3. SPECIAL CASES — classify using unpacked fields       *)
          (* ======================================================= *)
-         var a_is_nan  : bool = (a{EXP_HI:EXP_LO} = MAXEXP) & (a{MANT_HI:MANT_LO} # 0);
-         var b_is_nan  : bool = (b{EXP_HI:EXP_LO} = MAXEXP) & (b{MANT_HI:MANT_LO} # 0);
-         var a_is_inf  : bool = (a{EXP_HI:EXP_LO} = MAXEXP) & (a{MANT_HI:MANT_LO} = 0);
-         var b_is_inf  : bool = (b{EXP_HI:EXP_LO} = MAXEXP) & (b{MANT_HI:MANT_LO} = 0);
-         var a_is_zero : bool = (a{EXP_HI:MANT_LO} = 0);
-         var b_is_zero : bool = (b{EXP_HI:MANT_LO} = 0);
+         var a_is_nan  : bool = (ua.exp = MAXEXP) & (ua.mant # 0);
+         var b_is_nan  : bool = (ub.exp = MAXEXP) & (ub.mant # 0);
+         var a_is_inf  : bool = (ua.exp = MAXEXP) & (ua.mant = 0);
+         var b_is_inf  : bool = (ub.exp = MAXEXP) & (ub.mant = 0);
+         var a_is_zero : bool = (ua.exp = 0) & (ua.mant = 0);
+         var b_is_zero : bool = (ub.exp = 0) & (ub.mant = 0);
          var is_special : bool = false;
          flags := 0;
 
@@ -96,7 +91,11 @@ module FPMul;
                  flags := flags | 8;
                  is_special := true
              : else ->
-                 result := (r_sign << SIGN_BIT) | POS_INF;
+                 var rf : fp_ieee_fields;
+                 rf.sign := r_sign;
+                 rf.exp  := MAXEXP;
+                 rf.mant := 0;
+                 result := pack(rf);
                  is_special := true
              ]
          : b_is_inf = true ->
@@ -105,11 +104,19 @@ module FPMul;
                  flags := flags | 8;
                  is_special := true
              : else ->
-                 result := (r_sign << SIGN_BIT) | POS_INF;
+                 var rf : fp_ieee_fields;
+                 rf.sign := r_sign;
+                 rf.exp  := MAXEXP;
+                 rf.mant := 0;
+                 result := pack(rf);
                  is_special := true
              ]
          : a_is_zero = true | b_is_zero = true ->
-             result := r_sign << SIGN_BIT;
+             var rf : fp_ieee_fields;
+             rf.sign := r_sign;
+             rf.exp  := 0;
+             rf.mant := 0;
+             result := pack(rf);
              is_special := true
          : else -> skip
          ];
@@ -196,18 +203,26 @@ module FPMul;
          ];
 
          (* ======================================================= *)
-         (* 8. PACK                                                 *)
+         (* 8. PACK — reconstruct IEEE 754 word via record pack     *)
          (* ======================================================= *)
+         var rf : fp_ieee_fields;
          [ r_exp >= MAXEXP ->
-             result := (r_sign << SIGN_BIT) | (MAXEXP << EXP_LO);
+             rf.sign := r_sign;
+             rf.exp  := MAXEXP;
+             rf.mant := 0;
+             result := pack(rf);
              flags := flags | 4 | 1
          : r_exp = 0 & r_mant # 0 ->
-             result := (r_sign << SIGN_BIT) | (r_mant & MANT_MASK);
+             rf.sign := r_sign;
+             rf.exp  := 0;
+             rf.mant := r_mant & MANT_MASK;
+             result := pack(rf);
              flags := flags | 2
          : else ->
-             result := (r_sign << SIGN_BIT)
-                     | ((r_exp & EXP_MASK) << EXP_LO)
-                     | (r_mant & MANT_MASK)
+             rf.sign := r_sign;
+             rf.exp  := r_exp & EXP_MASK;
+             rf.mant := r_mant & MANT_MASK;
+             result := pack(rf)
          ]
 
          : else -> skip

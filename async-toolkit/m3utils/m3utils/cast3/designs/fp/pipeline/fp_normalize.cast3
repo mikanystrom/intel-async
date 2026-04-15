@@ -8,15 +8,7 @@
  *   r_mant bit 24 set:   carry-out, shift right 1, increment exponent
  *   otherwise:           already normalized
  *
- * Input/output packing (result form):
- *   [127]      is_special
- *   [126:95]   special_result
- *   [94:91]    special_flags
- *   [90]       r_sign
- *   [89:81]    r_exp
- *   [80:55]    r_mant (26 bits)
- *   [54]       sticky
- *   [53:50]    flags
+ * Uses stage_result_fields for structured access to all fields.
  *)
 
 interface FPNormalize;
@@ -40,18 +32,14 @@ module FPNormalize;
 
       *[ In?inp; Mode?mode;
 
-         (* Extract fields *)
-         var is_special     : bits[1]  = inp{127:127};
-         var special_result : bits[32] = inp{126:95};
-         var special_flags  : bits[4]  = inp{94:91};
+         (* Unpack via record unpack *)
+         var sr : FPPipelineTypes.stage_result_fields = unpack(inp);
 
-         var r_sign  : bits[1]  = inp{90:90};
-         var r_exp   : nat      = inp{89:81};
-         var r_mant  : bits[26] = inp{80:55};
-         var sticky  : bits[1]  = inp{54:54};
-         var flags   : bits[4]  = inp{53:50};
+         var r_sign  : bits[1]  = sr.r_sign;
+         var r_exp   : nat      = sr.r_exp;
+         var r_mant  : bits[26] = sr.r_mant;
 
-         [ is_special = 0 ->
+         [ sr.is_special = 0 ->
 
              [ r_mant = 0 ->
                  (* Result is zero *)
@@ -69,15 +57,18 @@ module FPNormalize;
          : else -> skip
          ];
 
-         (* Pack result *)
-         out := (is_special << 127)
-              | (special_result << 95)
-              | (special_flags << 91)
-              | (r_sign << 90)
-              | (r_exp << 81)
-              | (r_mant << 55)
-              | (sticky << 54)
-              | (flags << 50);
+         (* Pack result via record pack *)
+         var ro : FPPipelineTypes.stage_result_fields;
+         ro.is_special     := sr.is_special;
+         ro.special_result := sr.special_result;
+         ro.special_flags  := sr.special_flags;
+         ro.r_sign         := r_sign;
+         ro.r_exp          := r_exp;
+         ro.r_mant         := r_mant;
+         ro.sticky         := sr.sticky;
+         ro.flags          := sr.flags;
+         ro.reserved       := 0;
+         out := pack(ro);
 
          Out!out
        ]

@@ -3,20 +3,9 @@
  * Input:  stage_data (unpacked pair from Stage 1) + raw A, B
  * Output: stage_data (aligned pair, or special-case bypass)
  *
- * Unpacks the Stage 1 data, handles all special cases (NaN, Inf, Zero),
- * then aligns mantissas to the larger exponent.  If a special case is
- * detected, sets is_special and special_result for downstream bypass.
- *
- * Output packing (aligned pair form):
- *   [127]      is_special
- *   [126:95]   special_result (32 bits)
- *   [94:91]    special_flags  (4 bits)
- *   [90]       sign_a (after possible swap = r_sign for stages 3+)
- *   [89:81]    common exponent (9 bits)
- *   [80:55]    mant_a (26 bits, the larger)
- *   [54]       sign_b
- *   [53:45]    (unused in aligned pair form)
- *   [44:19]    mant_b (26 bits, the smaller, shifted)
+ * Unpacks Stage 1 data via stage1_fields, handles all special cases
+ * (NaN, Inf, Zero), then aligns mantissas to the larger exponent.
+ * Output is packed as stage_result_fields.
  *)
 
 interface FPAlign;
@@ -42,65 +31,64 @@ module FPAlign;
       var mode : nat[0..3];
       var out  : FPPipelineTypes.stage_data;
 
-      var EXP_MAX : nat = 255;
+      var EXP_MAX    : nat = 255;
+      var QNAN_BIT   : nat = 16_00400000;
+      var CANON_QNAN : nat = 16_7FC00000;
+      var NEG_ZERO   : nat = 16_80000000;
 
       *[ In?inp, RawA?ra, RawB?rb; Mode?mode;
 
-         (* Unpack Stage 1 fields *)
-         var a_sign   : bits[1]  = inp{90:90};
-         var a_exp    : nat      = inp{89:81};
-         var a_mant   : bits[26] = inp{80:56};
-         var b_sign   : bits[1]  = inp{55:55};
-         var b_exp    : nat      = inp{54:46};
-         var b_mant   : bits[26] = inp{45:21};
-         var a_is_nan : bits[1]  = inp{20:20};
-         var a_is_inf : bits[1]  = inp{19:19};
-         var a_is_zero : bits[1] = inp{18:18};
-         var b_is_nan : bits[1]  = inp{17:17};
-         var b_is_inf : bits[1]  = inp{16:16};
-         var b_is_zero : bits[1] = inp{15:15};
+         (* Unpack Stage 1 fields via record unpack *)
+         var s1 : FPPipelineTypes.stage1_fields = unpack(inp);
+
+         var a_sign   : bits[1]  = s1.a_sign;
+         var a_exp    : nat      = s1.a_exp;
+         var a_mant   : bits[26] = s1.a_mant;
+         var b_sign   : bits[1]  = s1.b_sign;
+         var b_exp    : nat      = s1.b_exp;
+         var b_mant   : bits[26] = s1.b_mant;
 
          var is_special     : bits[1]  = 0;
          var special_result : bits[32] = 0;
          var special_flags  : bits[4]  = 0;
 
          (* ---- Special cases ---- *)
-         [ a_is_nan = 1 ->
-             special_result := ra | 16_00400000;
+         [ s1.a_is_nan = 1 ->
+             special_result := ra | QNAN_BIT;
              is_special := 1
-         : b_is_nan = 1 ->
-             special_result := rb | 16_00400000;
+         : s1.b_is_nan = 1 ->
+             special_result := rb | QNAN_BIT;
              is_special := 1
-         : a_is_inf = 1 & b_is_inf = 1 ->
+         : s1.a_is_inf = 1 & s1.b_is_inf = 1 ->
              [ a_sign = b_sign ->
                  special_result := ra;
                  is_special := 1
              : else ->
-                 special_result := 16_7FC00000;
+                 special_result := CANON_QNAN;
                  special_flags := 8;
                  is_special := 1
              ]
-         : a_is_inf = 1 ->
+         : s1.a_is_inf = 1 ->
              special_result := ra;
              is_special := 1
-         : b_is_inf = 1 ->
+         : s1.b_is_inf = 1 ->
              special_result := rb;
              is_special := 1
-         : a_is_zero = 1 & b_is_zero = 1 ->
+         : s1.a_is_zero = 1 & s1.b_is_zero = 1 ->
              [ a_sign = 1 & b_sign = 1 ->
-                 special_result := 16_80000000
+                 special_result := NEG_ZERO
              : else ->
                  [ mode = 2 ->
-                     special_result := 16_80000000
+                     special_result := NEG_ZERO
                  : else ->
                      special_result := 0
                  ]
              ];
              is_special := 1
-         : a_is_zero = 1 ->
+         : s1.a_is_zero = 1 ->
              special_result := rb;
              is_special := 1
-         : b_is_zero = 1 ->
+         : s1.b_is_zero = 1 ->
              special_result := ra;
              is_special := 1
          : else -> skip
@@ -109,7 +97,6 @@ module FPAlign;
          [ is_special = 0 ->
 
              (* ---- Alignment ---- *)
-             (* Ensure a_exp >= b_exp *)
              [ a_exp < b_exp ->
                  var tmp_sign : bits[1]  = a_sign;
                  var tmp_exp  : nat      = a_exp;
@@ -131,15 +118,24 @@ module FPAlign;
          : else -> skip
          ];
 
-         (* Pack aligned-pair stage_data *)
-         out := (is_special << 127)
-              | (special_result << 95)
-              | (special_flags << 91)
-              | (a_sign << 90)
-              | (a_exp << 81)
-              | (a_mant << 55)
-              | (b_sign << 54)
-              | (b_mant << 19);
+         (* Pack aligned-pair output via record pack *)
+         var sr : FPPipelineTypes.stage_result_fields;
+         sr.is_special     := is_special;
+         sr.special_result := special_result;
+         sr.special_flags  := special_flags;
+         sr.r_sign         := a_sign;
+         sr.r_exp          := a_exp;
+         sr.r_mant         := a_mant;
+         sr.sticky         := 0;
+         sr.flags          := 0;
+         sr.reserved       := 0;
+
+         (* NOTE: stage_result_fields doesn't carry b_sign/b_mant
+          * separately; for the aligned-pair form, b_mant is stored
+          * in the lower reserved bits.  For the pure-result stages
+          * (3+), only r_sign/r_exp/r_mant are used.
+          * We re-pack b operand into the reserved region. *)
+         out := pack(sr) | (b_sign << 54) | (b_mant << 19);
 
          Out!out
        ]
