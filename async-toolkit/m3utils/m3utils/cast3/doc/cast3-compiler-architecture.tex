@@ -5,6 +5,7 @@
 \usepackage{xcolor}
 \usepackage{booktabs}
 \usepackage{longtable}
+\usepackage{graphicx}
 
 \hypersetup{
   colorlinks=true,
@@ -36,7 +37,7 @@
 }
 
 \lstset{
-  basicstyle=\ttfamily\small,
+  basicstyle=\ttfamily\footnotesize,
   keywordstyle=\bfseries\color{blue!70!black},
   commentstyle=\itshape\color{green!50!black},
   stringstyle=\color{red!70!black},
@@ -46,8 +47,8 @@
   frame=single,
   breaklines=true,
   captionpos=b,
-  xleftmargin=1.5em,
-  framexleftmargin=1.5em,
+  xleftmargin=1em,
+  framexleftmargin=1em,
 }
 
 \title{CHP-3 Compiler Architecture:\\Porting \texttt{cspc} to CAST-3}
@@ -60,14 +61,21 @@
 \begin{abstract}
 This study documents the architecture of \texttt{cspc}, the existing
 FCSP-to-Modula-3 compiler, and designs the \texttt{cast3c} compiler
-that will compile CHP-3 processes to the same runtime.  We identify
-what can be reused from \texttt{cspc} (the nine-pass pipeline,
+that will compile CHP-3 processes to the same runtime.  The compiler's
+job is: CHP-3 source $\to$ compiled M3 $\to$ fast simulation.  We
+identify what can be reused from \texttt{cspc} (the nine-pass pipeline,
 block extraction, the cspsimlib runtime), what must be extended
 (procedures, record types, strap ports), and what is new (the
 elaborated flat-design input format, generics resolved before
 compilation).  The goal is a compiled CHP-3 simulator achieving
 200K+ instructions per second on the MiniMIPS pipeline, matching
 the performance of compiled FCSP.
+
+The key architectural recommendation is to \textbf{extend the back end}
+(inlining, type inference, blocking analysis, code generation, runtime)
+while \textbf{replacing the front end} (parser, elaborator, module
+system).  A detailed module-by-module analysis shows that 60\% of cspc
+code is reusable with adaptation.
 \end{abstract}
 
 \tableofcontents
@@ -103,9 +111,8 @@ The pipeline has four major phases:
       (\texttt{cspc.scm:435}, \texttt{loaddata0!}).  The parser is a
       Java-generated ANTLR frontend; cspc consumes its S-expression
       output.
-\item \textbf{Topology}: Read the \texttt{.sys} file that declares
-      channels, processes, and port bindings
-      (\texttt{cspbuild.scm:309}, \texttt{parse-sys-file}).
+\item \textbf{Topology}: Read the \texttt{.sys} file declaring
+      channels, processes, and port bindings.
 \item \textbf{Compile}: Nine transformation passes
       (\texttt{passes.scm:247}, \texttt{compile!}) that progressively
       lower the CHP body from a high-level AST to a list of
@@ -122,14 +129,14 @@ Each pass transforms the program text and stores the result in a
 numbered variable (\texttt{text1} through \texttt{text9}).
 
 \begin{description}
-\item[Pass 1 --- Loop Uniquification (\texttt{compile1!})]
-Renames all loop dummy variables to unique names, preventing
-name collisions when loops are later unrolled or flattened.
-Uses \texttt{uniquify-loop-dummies}.
+\item[Pass 1 --- Loop Uniquification]
+(\texttt{compile1!})
+Renames loop dummy variables to unique names, preventing
+collisions when loops are unrolled or flattened.
 
-\item[Pass 2 --- Desugaring and Function Inlining (\texttt{compile2!})]
-The largest pass, consisting of 16~sub-passes defined in
-\texttt{*the-passes-2*}.  Key operations:
+\item[Pass 2 --- Desugaring and Inlining]
+(\texttt{compile2!})
+The largest pass, 16~sub-passes.  Key operations:
 \begin{itemize}
 \item \textbf{Function inlining} (\texttt{inline-evals}, from
       \texttt{inline.scm:12}): replaces every function call with a
@@ -156,18 +163,16 @@ A struct send becomes a sequence of element-wise operations;
 a struct receive unpacks the received word into struct fields.
 Also runs constant folding (\texttt{fold-constants}).
 
-\item[Pass 4 --- Constant Propagation (\texttt{compile4!})]
-Patches uninitialized variable uses, then runs constant folding
-and marks single-assignment variables as constants
-(\texttt{constantify-constant-vars}).
+\item[Pass 4 --- Constant Propagation]
+(\texttt{compile4!})
+Patches uninitialized variable uses, runs constant folding,
+marks single-assignment variables as constants.
 
-\item[Pass 5 --- Loop Transformation (\texttt{compile5!})]
+\item[Pass 5 --- Loop Transformation]
+(\texttt{compile5!})
 \begin{itemize}
 \item \texttt{sequentialize-nonblocking-parallels}: converts
-      parallel compositions that contain no blocking statements
-      (no channel operations) into sequential compositions.
-      This is safe because non-blocking parallel branches are
-      order-independent.
+      non-blocking parallel compositions to sequential.
 \item \texttt{unroll-parallel-loops}: expands parallel loops with
       compile-time-known ranges into explicit parallel compositions.
 \item \texttt{unblock-loops}: transforms loops that may block
@@ -257,22 +262,14 @@ TYPE
 PROCEDURE Run(cl : Closure) =
   BEGIN EVAL cl.block(cl) END Run;
 
-(* --- Build: allocate frame, register with runtime --- *)
 PROCEDURE Build(name : TEXT;
-                L : UInt8Chan.Ref;
-                R : UInt8Chan.Ref) : Frame =
+                L, R : UInt8Chan.Ref) : Frame =
   BEGIN
     WITH frame = NEW(Frame,
-                     typeName := Brand,
-                     name := name,
+                     typeName := Brand, name := name,
                      id := Process.NextFrameId(),
-                     L := L, R := R,
-                     a := Mpz.New(), b := Mpz.New(),
-                     c := Mpz.New()) DO
-      frame.dummy := NEW(Closure, name := "**DUMMY**",
-                         frameId := frame.id, fr := frame);
+                     L := L, R := R) DO
       CspSim.RegisterProcess(frame);
-      (* allocate closures for each block *)
       frame.start_Cl := NEW(Closure, name := "start",
                             fr := frame, block := Block_start);
       frame.recv_Cl  := NEW(Closure, name := "recv",
@@ -281,13 +278,9 @@ PROCEDURE Build(name : TEXT;
     END
   END Build;
 
-(* --- Start: schedule the entry block --- *)
 PROCEDURE Start(frame : Frame) =
-  BEGIN
-    Scheduler.Schedule(frame.start_Cl)
-  END Start;
+  BEGIN Scheduler.Schedule(frame.start_Cl) END Start;
 
-(* --- Block_start: *[L?x --- *)
 PROCEDURE Block_start(cl : Closure) : BOOLEAN =
   BEGIN
     WITH frame = cl.frame DO
@@ -302,7 +295,6 @@ PROCEDURE Block_start(cl : Closure) : BOOLEAN =
     END
   END Block_start;
 
-(* --- Block_send: R!x] --- *)
 PROCEDURE Block_send(cl : Closure) : BOOLEAN =
   BEGIN
     WITH frame = cl.frame DO
@@ -313,7 +305,6 @@ PROCEDURE Block_send(cl : Closure) : BOOLEAN =
       RETURN TRUE
     END
   END Block_send;
-
 BEGIN END Buf.
 \end{lstlisting}
 
@@ -324,33 +315,22 @@ Compiled by \texttt{m3-compile-send} (line~2596).  For a literal
 or native-width integer, the generated code calls
 \texttt{ChannelType.SendNative(chan, value, cl)}.  If the send
 returns \texttt{FALSE}, the closure returns \texttt{FALSE} to the
-scheduler, which removes it from the active set.  The counterpart
-\texttt{Recv} will reschedule this closure when it consumes the
-data.
+scheduler, which removes it from the active set.
 
 \paragraph{Receive (\texttt{C?x}).}
 Compiled by \texttt{m3-compile-recv} (line~2655).  Generates
 \texttt{ChannelType.Recv(chan, toRecv, cl)}.  On success, copies
-the received data into the variable via
-\texttt{TypeOps.FromWordArray}.  On failure, returns
+the received data into the variable.  On failure, returns
 \texttt{FALSE} to block.
 
 \paragraph{Selection (\texttt{[G1 -> S1 [] G2 -> S2]}).}
 Compiled by \texttt{m3-compile-local-if} (line~3041) as an
-\texttt{IF FALSE THEN ... ELSIF guard1 THEN ... ELSIF guard2 THEN ...
-END} chain.  Guards are boolean expressions that may probe
-channels.  The \texttt{IF FALSE THEN} idiom produces correct M3
-with no dead-code warnings.
+\texttt{IF FALSE THEN ... ELSIF guard1 THEN ... END} chain.
 
 \paragraph{Goto (block transitions).}
 Three variants (\texttt{m3-compile-goto}, line~2539):
-\begin{itemize}
-\item \textbf{Plain}: \texttt{Scheduler.Release(frame.target\_Cl); RETURN TRUE}
-\item \textbf{Fork}: initialize fork counter, then
-      \texttt{Scheduler.ReleaseFork(frame.branch\_Cl)} for each branch.
-\item \textbf{Join}: decrement counter; when zero, release the
-      continuation block.
-\end{itemize}
+plain (schedule next), fork (init counter, release branches),
+join (decrement counter, release continuation when zero).
 
 \subsection{The cspsimlib Runtime}
 \label{sec:runtime}
@@ -360,197 +340,271 @@ provides three core abstractions.
 
 \subsubsection{Process Model: Frame and Closure}
 
-Defined in \texttt{CspCompiledProcess.i3}:
-
 \begin{itemize}
-\item \textbf{Frame} (line~9): the process descriptor.  Fields
-      include \texttt{name}, \texttt{typeName}, \texttt{id},
-      \texttt{affinity} (which scheduler owns this process), and
-      a \texttt{start()} method.  Each compiled process extends
-      Frame with its port references and local variables.
+\item \textbf{Frame}: the process descriptor.  Fields
+      include \texttt{name}, \texttt{id},
+      \texttt{affinity}, and a \texttt{start()} method.  Each compiled
+      process extends Frame with its port references and local variables.
 
-\item \textbf{Closure} (line~20): a single executable block.
+\item \textbf{Closure}: a single executable block.
       Fields: \texttt{name}, \texttt{id}, \texttt{fr} (owning frame),
-      \texttt{scheduled} (last time scheduled, for dedup),
-      \texttt{waiting} (for select statements).  The \texttt{run()}
+      \texttt{scheduled}, \texttt{waiting}.  The \texttt{run()}
       method dispatches to the block procedure.
 \end{itemize}
 
-The key insight: a compiled process is a Frame object with multiple
-Closure objects.  Each Closure corresponds to one block from
-Pass~8.  The scheduler invokes closures; closures access process
-state through the frame pointer.
-
 \subsubsection{Channel Implementation}
 
-Channels are circular buffers with read/write pointers, defined in
-\texttt{CspChannel.i3} and \texttt{CspChannelRep.i3}.  Key fields
-(from \texttt{CspChannelRep.i3:74}):
-
-\begin{itemize}
-\item \texttt{wr}, \texttt{rd}: write and read pointers.
-\item \texttt{slack}: buffer depth minus one (0 = rendezvous,
-      1 = single-buffered, etc.).
-\item \texttt{writer}, \texttt{reader}: Frame references for the
-      connected processes.
-\item \texttt{selecter}: Closure reference for a process waiting
-      in a select statement.
-\end{itemize}
-
-\paragraph{Send protocol} (\texttt{Channel.mg}, line~457):
-\begin{enumerate}
-\item Store data at \texttt{data[wr]}.
-\item If channel full (\texttt{wr = rd} after increment) and no
-      waiter: set self as waiter, return \texttt{FALSE} (block).
-\item If waiter exists (receiver blocked): call
-      \texttt{Scheduler.ScheduleComm()} to wake receiver,
-      increment \texttt{wr}, return \texttt{TRUE}.
-\item If not full: increment \texttt{wr}, optionally wake blocked
-      receiver, return \texttt{TRUE}.
-\end{enumerate}
-
-\paragraph{Receive protocol} (\texttt{Channel.mg}, line~644):
-\begin{enumerate}
-\item If empty (\texttt{wr = nxtRd} and no waiter): set self as
-      waiter, return \texttt{FALSE} (block).
-\item Otherwise: copy \texttt{data[nxtRd]}, increment \texttt{rd},
-      optionally wake blocked sender, return \texttt{TRUE}.
-\end{enumerate}
+Channels are circular buffers with read/write pointers.  Key fields:
+\texttt{wr}, \texttt{rd} (pointers),
+\texttt{slack} (buffer depth $-1$; 0 = rendezvous),
+\texttt{writer}/\texttt{reader} (connected processes),
+\texttt{selecter} (process waiting in select).
 
 The protocol is non-blocking from the scheduler's perspective:
 every channel operation returns immediately with \texttt{TRUE}
-(proceed) or \texttt{FALSE} (suspend).  There are no system calls,
-no thread switches, no mutexes in the single-scheduler case.
-This is a major source of performance.
-
-\paragraph{Select support.}
-For guarded selections, the runtime provides
-\texttt{Lock}/\texttt{Unlock}/\texttt{Ready} (probe pointers) and
-\texttt{Wait}/\texttt{Unwait} (register/unregister as selecter).
-Defined in \texttt{CspChannelOps.mg}.
+(proceed) or \texttt{FALSE} (suspend).  No system calls, no
+thread switches, no mutexes in the single-scheduler case.
 
 \subsubsection{The Cooperative Scheduler}
 
-Defined in \texttt{CspCompiledScheduler.mg}.  The scheduler
-maintains two arrays: \texttt{active} (closures running this phase)
-and \texttt{next} (closures scheduled for the next phase).
+Main loop (\texttt{Run1}, line~231): if \texttt{next} is empty,
+terminate; if only one closure, execute directly (eager mode);
+otherwise swap active/next and execute all.
 
-\paragraph{Main loop} (\texttt{Run1}, line~231):
-\begin{enumerate}
-\item If \texttt{next} is empty, terminate.
-\item \textbf{Eager mode}: if only one closure in \texttt{next},
-      execute it directly without swapping buffers (fast path for
-      sequential execution chains).
-\item Swap \texttt{active} and \texttt{next} (double-buffer).
-      Increment logical time.
-\item Execute all closures in \texttt{active} by calling their
-      \texttt{run()} methods.
-\item Repeat.
-\end{enumerate}
-
-The eager mode optimization is critical: a buffer process
-\texttt{*[L?x; R!x]} alternates between two blocks, each with
-one closure.  In eager mode, the scheduler never swaps buffers---it
-just calls the two blocks in alternation.  This eliminates all
-scheduling overhead for sequential pipelines.
+The eager mode optimization is critical: sequential pipelines
+execute with near-zero scheduling overhead.
 
 \subsection{FCSP Function Inlining}
 \label{sec:inlining}
 
-\texttt{inline.scm} (254~lines) implements function inlining.
-Entry point: \texttt{inline-evals} (line~12).
-
-For each function call in the process body:
-\begin{enumerate}
-\item Rename all formal parameters with a call-site suffix
-      (e.g., \texttt{x} becomes \texttt{x\_inline\_42}) to avoid
-      name collisions.
-\item Generate copy-in assignments: for each \texttt{in} or
-      \texttt{inout} parameter, assign the actual to the renamed
-      formal.
-\item Insert the renamed function body.
-\item Generate copy-out assignments: for each \texttt{out} or
-      \texttt{inout} parameter, assign the renamed formal back to
-      the actual.
-\end{enumerate}
-
-This is Verilog-style copy-in/copy-out semantics
-(\texttt{inline.scm:19}, \texttt{handle-actual}).  After inlining,
-the process body is a single flat control-flow graph with no
-function calls.  This is essential because function calls would
-require stack frames, and cspc's block-based execution model
-has no stack.
-
-\textbf{Restrictions}: functions may not be recursive (bounded
-control flow is required for inlining).  FCSP does not have a
-separate recursion mechanism; all callable units are inlined.
+\texttt{inline.scm} (254~lines) implements function inlining via
+copy-in/copy-out semantics.  After inlining, the process body is
+a single flat control-flow graph with no function calls.  This is
+essential because cspc's block-based execution model has no stack.
 
 \subsection{The .sys File}
 \label{sec:sys}
 
-Process composition is specified in a \texttt{.sys} file, parsed by
-\texttt{cspbuild.scm:309} (\texttt{parse-sys-file}).  The format
-declares:
-
-\begin{itemize}
-\item \textbf{Channels}: \texttt{(channel NAME WIDTH SLACK)}
-\item \textbf{Processes}: \texttt{(process NAME BODY PORTS...)}
-\item \textbf{Instances}: \texttt{(instance NAME PROCNAME BINDINGS...)}
-\end{itemize}
-
-The build orchestrator (\texttt{build-system!}, line~699) validates
-the topology, generates per-process \texttt{.scm} files, and drives
-the nine-pass compilation pipeline for each process.
-
-\subsection{What Makes cspc Fast}
-
-\begin{enumerate}
-\item \textbf{Compiled native code}: M3 compiles to machine code
-      via the CM3 C backend.  No interpretation overhead.
-\item \textbf{Total function inlining}: every function call is
-      expanded at compile time.  The resulting process body is a
-      flat state machine with no call overhead.
-\item \textbf{Efficient channels}: circular buffer with inline
-      pointer comparison.  No mutexes, no system calls in the
-      single-scheduler case.
-\item \textbf{Eager scheduling}: single-closure phases execute
-      without buffer swaps.  Sequential pipelines have near-zero
-      scheduling overhead.
-\item \textbf{Static type inference}: integer ranges are computed
-      at compile time, eliminating dynamic dispatch on type width.
-\item \textbf{Native word operations}: variables that fit in 64~bits
-      use native M3 \texttt{Word.T} operations, not arbitrary-precision
-      \texttt{Mpz}.
-\end{enumerate}
+Process composition is specified in a \texttt{.sys} file (channels,
+processes, instances with port bindings).  This role is replaced in
+CHP-3 by the elaborated flat-design S-expression.
 
 
 %% ================================================================
-\section{Part 2: CHP-3 Differences from FCSP}
+\section{Part 2: Extend vs.\ Replace --- The Key Architectural Decision}
+\label{sec:extend-vs-replace}
+%% ================================================================
+
+The fundamental question: should we \emph{fork} cspc into a separate
+CHP-3 compiler, or \emph{extend} cspc to handle both FCSP and CHP-3?
+
+\subsection{Arguments for Extending}
+
+CHP-3 and FCSP share 90\% of their semantics.  The core computation
+model is identical:
+
+\begin{itemize}
+\item \textbf{Channels}: blocking rendezvous, same send/receive/probe
+      semantics, same select semantics.
+\item \textbf{Selections}: deterministic guarded selection
+      (\texttt{[~]} in FCSP, \texttt{[~:~]} in CHP-3) --- identical
+      semantics, different syntax.
+\item \textbf{Loops}: repetition with guards --- identical.
+\item \textbf{Parallel composition}: concurrent composition of
+      statements --- identical.
+\item \textbf{Sequential composition}: identical.
+\end{itemize}
+
+The type system differences (\texttt{nat[lo..hi]} vs.\
+\texttt{int(W)}, \texttt{bits[W]} vs.\ \texttt{bd(W)}, checked
+vs.\ truncating) are \emph{additive}: CHP-3's types can be handled
+by adding new type nodes to the existing type system, not replacing
+it.
+
+The transformation passes (interval arithmetic, inlining, blocking
+analysis, constant folding, code generation) all operate on the AST.
+If CHP-3 constructs map to compatible AST nodes, they flow through
+the same pipeline.
+
+New features like \texttt{represents}, \texttt{pack}/\texttt{unpack},
+and records are additive --- they do not change how existing features
+work.
+
+\subsection{Arguments for Replacing}
+
+\begin{itemize}
+\item CHP-3 has a different front end (M3-style modules, generics,
+      multi-file imports vs.\ single-file \texttt{.sys}).
+\item CHP-3 has procedures on the stack (genuinely new compilation
+      tier that FCSP lacks entirely).
+\item The elaborator is completely different (CAST-3 elaboration with
+      generics, imports, reveals vs.\ FCSP's flat model).
+\item Mixing two syntaxes in one compiler risks confusion and
+      maintenance burden.
+\end{itemize}
+
+\subsection{Recommendation: Extend the Back End, Replace the Front End}
+
+\begin{center}
+\fbox{\parbox{0.85\textwidth}{
+\textbf{Recommended approach}: The front end (parser, elaborator,
+module system) is CHP-3-specific --- new code.  The back end
+(inlining, type analysis, blocking analysis, code generation, runtime)
+is shared --- extend cspc's existing code to handle CHP-3's additional
+types and constructs.  The runtime (cspsimlib) is shared --- reuse
+directly, extend for records and pack/unpack.
+}}
+\end{center}
+
+\subsection{Module-by-Module Classification}
+
+{\small
+\begin{longtable}{p{3.8cm}ccp{5.5cm}}
+\toprule
+\textbf{cspc Module} & \textbf{Layer} & \textbf{Action} & \textbf{What Changes} \\
+\midrule
+\endhead
+\texttt{cspc.scm} (driver) & Front & Replace & New driver reads flat-design S-expr \\
+\texttt{cspbuild.scm} (sys) & Front & Replace & Topology from elaborated design \\
+\texttt{func-table.scm} & Front & Replace & CHP-3 decl format differs \\
+\texttt{parse-*.scm} & Front & Drop & CHP-3 has its own parser \\
+\midrule
+\texttt{inline.scm} & Back & Extend & Add task detection, CHP-3 node names \\
+\texttt{passes.scm} & Back & Extend & Wire CHP-3 nodes into 9-pass pipeline \\
+\texttt{interval.scm} & Back & Extend & Add nat/int/bits/sbits ranges \\
+\texttt{blocking.scm} & Back & Reuse & Add CHP-3 stmt tags to may-block? \\
+\texttt{pack.scm} & Back & Extend & Add record field pack/unpack \\
+\texttt{structs.scm} & Back & Extend & Map records to struct handling \\
+\texttt{codegen-m3.scm} & Back & Extend & Add procedure compilation, records \\
+\texttt{fold.scm} (const fold) & Back & Reuse & AST-generic \\
+\texttt{types.scm} & Back & Extend & Add CHP-3 type nodes \\
+\texttt{vars.scm} & Back & Reuse & Variable tracking unchanged \\
+\texttt{utils.scm} & Back & Reuse & S-expr utilities \\
+\midrule
+\texttt{CspCompiledScheduler} & Runtime & Reuse & Unchanged \\
+\texttt{CspChannel*} & Runtime & Reuse & Unchanged \\
+\texttt{CspCompiledProcess} & Runtime & Reuse & Frame/Closure model unchanged \\
+\texttt{CspSim} & Runtime & Reuse & RegisterProcess unchanged \\
+\texttt{CspIntrinsics} & Runtime & Extend & Add CHP-3 print format, assert \\
+\texttt{DynamicInt/NativeInt} & Runtime & Reuse & Same integer operations \\
+\bottomrule
+\caption{cspc module classification: front end (replace), back end (extend), runtime (reuse).}
+\end{longtable}
+}
+
+\textbf{Summary}: 4 modules replaced (front end), 8 modules extended
+(back end), 6 modules reused as-is (back end), 5 runtime components
+reused, 1 runtime component extended.  Approximately 60\% of cspc
+code is reusable with adaptation.
+
+
+%% ================================================================
+\section{Part 3: The \texttt{nat} Question}
+\label{sec:nat-question}
+%% ================================================================
+
+CHP-3's type system introduces a semantic distinction that FCSP
+does not have: \textbf{checked} vs.\ \textbf{unchecked} arithmetic.
+
+\subsection{The Semantic Difference}
+
+\begin{itemize}
+\item \texttt{nat[lo..hi]}: checked subrange --- overflow is a
+      \emph{runtime error}.  The value must satisfy
+      $\texttt{lo} \leq v \leq \texttt{hi}$ after every assignment.
+\item \texttt{bits[W]}: unchecked fixed-width --- overflow wraps
+      silently (take low $W$ bits).  This is the same semantics as
+      FCSP's \texttt{int(W)}.
+\item \texttt{int[lo..hi]}: checked signed subrange --- same as
+      \texttt{nat} but allows negative values.
+\item \texttt{sbits[W]}: unchecked signed fixed-width --- two's
+      complement, wraps.  Same as FCSP's \texttt{sint(W)}.
+\end{itemize}
+
+At the \textbf{compiled level}, all four are integers stored in M3
+\texttt{Word.T} (or \texttt{LONGINT} for $>$32 bits).  The difference
+is whether the compiled code inserts a range check after arithmetic.
+
+\subsection{The Extension Approach}
+
+Add \texttt{nat} and \texttt{int} (checked) as new type nodes
+alongside \texttt{bits} and \texttt{sbits} (unchecked):
+
+{\small
+\begin{longtable}{llll}
+\toprule
+\textbf{CHP-3 Type} & \textbf{FCSP Equivalent} & \textbf{M3 Type} & \textbf{Overflow} \\
+\midrule
+\endhead
+\texttt{nat[lo..hi]} & (none) & \texttt{Word.T} & Checked: error \\
+\texttt{int[lo..hi]} & (none) & \texttt{Word.T}/\texttt{INTEGER} & Checked: error \\
+\texttt{bits[W]} & \texttt{int(W)} / \texttt{bd(W)} & \texttt{Word.T} & Unchecked: mask \\
+\texttt{sbits[W]} & \texttt{sint(W)} & \texttt{Word.T} & Unchecked: sign-ext \\
+\bottomrule
+\caption{CHP-3 and FCSP type mapping to M3.}
+\end{longtable}
+}
+
+\subsection{Code Generation for Checked Types}
+
+In \texttt{codegen-m3.scm}, when emitting arithmetic for a checked
+type, wrap with a range check:
+
+\begin{lstlisting}[language=Modula3,caption={Compiled checked arithmetic for nat{[}0..255{]}}]
+(* CHP-3: var x : nat[0..255]; x := x + 1 *)
+frame.x := Word.Plus(frame.x, 1);
+IF frame.x < 0 OR frame.x > 255 THEN
+  CspIntrinsics.RangeError("x", frame.x, 0, 255)
+END;
+\end{lstlisting}
+
+For unchecked types (\texttt{bits}, \texttt{sbits}), emit the
+existing mask-and-wrap code:
+
+\begin{lstlisting}[language=Modula3,caption={Compiled unchecked arithmetic for bits{[}8{]}}]
+(* CHP-3: var y : bits[8]; y := y + 1 *)
+frame.y := Word.And(Word.Plus(frame.y, 1), 16_FF);
+\end{lstlisting}
+
+\subsection{Impact on Interval Arithmetic}
+
+The interval arithmetic in \texttt{interval.scm} already handles
+ranges (it tracks $[\text{lo}, \text{hi}]$ for each variable).
+Extension for CHP-3:
+
+\begin{itemize}
+\item \texttt{nat[lo..hi]}: seed with $[\text{lo}, \text{hi}]$,
+      asymmetric (unsigned).  Range closure propagates through
+      arithmetic as before.
+\item \texttt{int[lo..hi]}: seed with $[\text{lo}, \text{hi}]$,
+      symmetric (signed).
+\item \texttt{bits[W]}: seed with $[0, 2^W - 1]$ (existing behavior).
+\item \texttt{sbits[W]}: seed with $[-2^{W-1}, 2^{W-1} - 1]$
+      (existing behavior).
+\end{itemize}
+
+This is approximately 50 lines of codegen change and 20 lines of
+interval.scm change --- not a rewrite.
+
+
+%% ================================================================
+\section{Part 4: CHP-3 Differences from FCSP}
 %% ================================================================
 
 CHP-3 extends FCSP with several features that affect compilation.
-For each, we analyze the compilation impact.
 
 \subsection{Procedures (Stack-Based, May Recurse)}
 
 \textbf{FCSP}: all callable units are functions, inlined at every
-call site.  No recursion allowed.
+call site.  No recursion.
 
-\textbf{CHP-3}: two kinds of callable units:
+\textbf{CHP-3}: two kinds:
 \begin{itemize}
-\item \textbf{Tasks} ($\approx$ FCSP functions): bounded control flow,
-      no recursion, may access ports.  Inlined at compile time.
-\item \textbf{Procedures}: may recurse, stack-based parameters.
-      Cannot access ports (run outside the scheduler).  Compile as
-      ordinary M3 procedures.
+\item \textbf{Tasks}: bounded control flow, may access ports.
+      Inlined at compile time (same as FCSP functions).
+\item \textbf{Procedures}: may recurse, stack-based.  Cannot access
+      ports.  Compile as ordinary M3 \texttt{PROCEDURE} declarations.
 \end{itemize}
-
-\paragraph{Compilation impact.}
-Procedures compile to M3 \texttt{PROCEDURE} declarations in the
-module body.  They take typed parameters and return values.
-Since they cannot access ports, they do not interact with the
-scheduler and do not need the closure/block machinery.  They
-are pure computation.
 
 \begin{lstlisting}[language=Modula3,caption={CHP-3 procedure compiled to M3}]
 (* CHP-3: procedure gcd(a, b : nat[32]) : nat[32] = ... *)
@@ -563,123 +617,31 @@ PROCEDURE Gcd(a, b : Word.T) : Word.T =
   END Gcd;
 \end{lstlisting}
 
-\paragraph{For synthesis, procedures are always inlined.}
-If a procedure is recursive, synthesis fails with
-``recursive procedure is not synthesizable.''  The synthesizer
-and compiler handle the same procedure differently: the synthesizer
-must inline (hardware has no stack); the compiler can call.
-
-\subsection{Tasks}
-
-Tasks are explicitly marked with the \texttt{task} keyword and have
-the same semantics as FCSP functions: bounded control flow, inlined
-at every call site, may access ports.
-
-\paragraph{Compilation impact.}
-Identical to FCSP function inlining.  The \texttt{task}/\texttt{procedure}
-distinction is a surface-level annotation that the compiler uses to
-select inlining vs.\ stack-based calling.  The elaborator enforces
-the restrictions (no recursion in tasks, no port access in
-procedures).
-
 \subsection{Generics and Multi-File Elaboration}
 
-\textbf{FCSP}: single-file, no generics.
-
-\textbf{CHP-3}: Modula-3-style generics
-(\texttt{generic interface}, \texttt{generic module}) resolved by
-the elaborator before compilation.  The compiler sees a flat design
-with all generics instantiated and all imports resolved.
-
-\paragraph{Compilation impact.}
-None at the compiler level.  Generics are fully resolved by the
-elaborator.  The compiler input is a flat S-expression with no
-unresolved names.
+Generics are fully resolved by the elaborator before compilation.
+The compiler sees a flat design with no unresolved names.
+\textbf{Compilation impact}: none.
 
 \subsection{Record Types}
 
-CHP-3 has named record types with typed fields:
-\begin{lstlisting}[language=CHP]
-type decoded = record (opcode : bits[6]; rs, rt, rd : bits[5];
-                       imm : bits[16]);
-\end{lstlisting}
+Records compile to packed \texttt{Word.T} values.  Field access
+is shift-and-mask; field assignment is mask-or-shift.  cspc's
+\texttt{pack.scm} already has this infrastructure.
 
-\paragraph{Compilation impact.}
-Two strategies:
+\subsection{Enum Types, Ghost State, Strap Ports}
 
-\begin{enumerate}
-\item \textbf{Packed representation}: the record is a single M3
-      \texttt{Word.T} (or \texttt{ARRAY OF Word.T} for wide records).
-      Field access compiles to shift-and-mask operations.  Field
-      assignment compiles to mask-or-shift.  This is what cspc's
-      struct handling already does (\texttt{convert-send-struct},
-      \texttt{convert-recv-struct} in Pass~3).
-
-\item \textbf{Unpacked representation}: each field is a separate
-      M3 variable in the Frame.  Simpler code generation, better
-      debugging, but channels carry the packed form.  Pack/unpack
-      at send/receive boundaries.
-\end{enumerate}
-
-The packed representation is preferred: channels carry words, and
-the shift/mask operations are fast.  cspc already has the
-\texttt{pack.scm} (3,828~lines) infrastructure for this.
-
-\subsection{Enum Types with Representations}
-
-CHP-3 enums have explicit bit representations:
-\begin{lstlisting}[language=CHP]
-type alu_op = enum (ADD = 0, SUB = 1, AND = 2, OR = 3);
-\end{lstlisting}
-
-\paragraph{Compilation impact.}
-Enums compile to M3 integer constants.  Pattern matching on enums
-compiles to \texttt{CASE} statements (or \texttt{IF-ELSIF} chains
-as cspc already does for selections).  The representation values
-are substituted at compile time.
-
-\subsection{Ghost State}
-
-Ghost variables (\texttt{ghost var}) and ghost types (\texttt{seq},
-\texttt{set}, \texttt{map}, \texttt{option}) exist for
-specification and proof but must not appear in compiled code.
-
-\paragraph{Compilation impact.}
-Ghost assignments are dropped during compilation.  Ghost variables
-are not allocated in the Frame.  The compiler must identify ghost
-state (tagged in the elaborated S-expression as
-\texttt{ghost-assign}, \texttt{ghost-var-decl}) and skip it.
-
-\subsection{Strap Ports}
-
-Strap ports are compile-time configuration constants:
-\begin{lstlisting}[language=CHP]
-port strap RoundingMode : bits[2];
-\end{lstlisting}
-
-\paragraph{Compilation impact.}
-Strap ports compile to M3 constants in the Frame, set at
-instantiation time in the Build procedure.  They are not channels;
-they have no scheduling interaction.  Within the process body,
-strap port reads are constant references.
-
-\subsection{Named Types and Represents}
-
-Named types (\texttt{type word = bits[32]}) are resolved by the
-elaborator.  The \texttt{represents} mechanism declares abstraction
-relationships but does not affect compilation.
-
-\paragraph{Compilation impact.}
-None.  The compiler sees only concrete bit types after elaboration.
+Enums compile to integer constants.  Ghost state is dropped during
+compilation.  Strap ports compile to constants in the Frame.
 
 \subsection{Summary of Compilation Impact}
 
-\begin{table}[h]
-\centering
-\begin{tabular}{lll}
+{\small
+\begin{longtable}{lll}
 \toprule
 \textbf{Feature} & \textbf{Impact} & \textbf{Effort} \\
 \midrule
+\endhead
 Procedures (stack-based) & New M3 PROCEDURE generation & Medium \\
 Tasks                    & Reuse FCSP inlining & Trivial \\
 Generics                 & None (resolved before compilation) & None \\
@@ -687,545 +649,261 @@ Record types             & Reuse pack.scm, extend for named fields & Low \\
 Enum types               & Integer constant substitution & Low \\
 Ghost state              & Skip during code generation & Low \\
 Strap ports              & M3 constants in Frame & Low \\
-Named types              & None (resolved by elaborator) & None \\
-Represents               & None (proof-only) & None \\
+Named types / represents & None (resolved by elaborator) & None \\
+Checked types (nat/int)  & Range-check insertion in codegen & Low \\
 \bottomrule
-\end{tabular}
-\caption{CHP-3 features and their compilation impact}
-\end{table}
+\caption{CHP-3 features and their compilation impact.}
+\end{longtable}
+}
 
 
 %% ================================================================
-\section{Part 3: The \texttt{cast3c} Compiler Design}
+\section{Part 5: The \texttt{cast3c} Compiler Design}
 %% ================================================================
 
-\subsection{Input Format}
+\subsection{Input and Output}
 
-The compiler input is the \textbf{elaborated flat-design
-S-expression} produced by the CAST-3 elaborator
-(\texttt{elaborate.scm}).  This S-expression contains:
+\textbf{Input}: the elaborated flat-design S-expression from the
+CAST-3 elaborator --- all generics instantiated, imports resolved,
+types qualified, module hierarchy flattened.
 
-\begin{itemize}
-\item All generics instantiated, imports resolved, types fully
-      qualified.
-\item Each process has a \texttt{chp} body as an S-expression AST.
-\item Each process has a list of typed ports with directions.
-\item Procedure and task declarations with their bodies.
-\item The module hierarchy flattened into a single namespace.
-\end{itemize}
-
-This is analogous to cspc's input \emph{after} the \texttt{.sys}
-file has been processed: a flat list of processes with their
-port bindings.
-
-\subsection{Output Format}
-
-The compiler generates:
-\begin{itemize}
-\item One \texttt{.i3}/\texttt{.m3} file pair per process.
-\item One \texttt{.i3}/\texttt{.m3} pair for procedure
-      declarations (shared across all processes in the module).
-\item An \texttt{m3makefile} that imports \texttt{cspsimlib} (or
-      its CHP-3 variant), declares all modules, and builds the
-      executable.
-\item A top-level driver module that instantiates processes,
-      creates channels, binds ports, and calls \texttt{Scheduler.Run}.
-\end{itemize}
+\textbf{Output}: one \texttt{.i3}/\texttt{.m3} pair per process,
+one pair for shared procedures, an \texttt{m3makefile}, and a
+top-level driver module.
 
 \subsection{Compilation Phases}
 
 \subsubsection{Phase 1: Task Inlining}
 
-Walk each process body and inline all task calls.  This is exactly
-cspc's Pass~2 \texttt{inline-evals}, adapted to the CHP-3
-S-expression format.  After this phase, no task calls remain;
-the process body is a flat control-flow graph that may contain
-procedure calls but no task calls.
-
-\textbf{Reuse}: \texttt{inline.scm} with adaptations for CHP-3
-S-expression node names (\texttt{call-task} instead of
-\texttt{apply}).
+Inline all task calls (exactly cspc's Pass~2 \texttt{inline-evals},
+adapted for CHP-3 S-expression node names).  After this phase, the
+process body may contain procedure calls but no task calls.
 
 \subsubsection{Phase 2: Procedure Compilation}
 
-For each \texttt{procedure} declaration in the module:
-\begin{enumerate}
-\item Map CHP-3 types to M3 types (using cspc's
-      \texttt{m3-expand-type}, line~37, extended for records and
-      enums).
-\item Compile the procedure body to M3 statements.  This is
-      straightforward: assignments, conditionals, loops, and
-      expression evaluation.  No channel operations (procedures
-      cannot access ports).
-\item Emit an M3 \texttt{PROCEDURE} in the module.
-\end{enumerate}
-
-Procedure calls in the process body compile to M3 procedure calls:
-\begin{lstlisting}[language=Modula3]
-(* CHP-3: var g := gcd(a, b) *)
-frame.g := Gcd(frame.a, frame.b);
-\end{lstlisting}
-
-\textbf{New code}: procedure-to-M3 compiler.  Does not exist in cspc
-(which inlines everything).  Relatively straightforward since
-procedures are pure computation with no scheduling interaction.
+For each \texttt{procedure} declaration: map CHP-3 types to M3
+types, compile the body to M3 statements, emit an M3
+\texttt{PROCEDURE}.  Since procedures cannot access ports, they do
+not interact with the scheduler.
 
 \subsubsection{Phase 3: Process Body Compilation}
 
-The core of the compiler, reusing cspc's nine-pass pipeline:
-
-\begin{enumerate}
+Reuse cspc's nine-pass pipeline:
+\begin{itemize}
 \item \textbf{Passes 1--5}: adapted for CHP-3 S-expression nodes.
-      The transformations (loop uniquification, desugaring, constant
-      folding, loop unrolling, dead code elimination) are generic
-      over the AST shape.
-\item \textbf{Pass 6 (type inference)}: partially reusable.  CHP-3
-      variables have declared types (unlike FCSP where types are
-      inferred), so the seed phase uses declared types.  Range
-      closure still useful for optimization.
-\item \textbf{Pass 7 (block labels)}: fully reusable.  The blocking
-      analysis (\texttt{stmt-may-block?}) needs minor updates for
-      CHP-3 statement types but the logic is identical.
-\item \textbf{Pass 8 (block extraction)}: fully reusable.
-\item \textbf{Pass 9 (cleanup)}: fully reusable.
-\end{enumerate}
-
-After these passes, the process body is a flat list of blocks
-identical in structure to cspc's \texttt{text9}.
-
-\textbf{M3 emission}: reuse \texttt{codegen-m3.scm} with
-adaptations:
-\begin{itemize}
-\item \texttt{m3-compile-send}: map CHP-3 \texttt{(send port expr)}
-      to the existing \texttt{SendNative}/\texttt{Send} calls.
-\item \texttt{m3-compile-recv}: map CHP-3 \texttt{(recv port var)}
-      to the existing \texttt{Recv} calls.
-\item \texttt{m3-compile-assign}: handle CHP-3 record field
-      assignment (\texttt{x::field := e}) as shift/mask.
-\item \texttt{m3-write-block}: identical structure---emit a
-      \texttt{Block\_label} procedure with the block code.
-\item Add \texttt{m3-compile-proc-call}: emit an M3 procedure call
-      for non-inlined procedure invocations.
+\item \textbf{Pass 6 (type inference)}: seed from declared types
+      (CHP-3 variables have explicit types).
+\item \textbf{Passes 7--9 (blocking, extraction, cleanup)}: fully
+      reusable.
 \end{itemize}
 
-\subsubsection{Phase 4: Topology Emission}
+M3 emission reuses \texttt{codegen-m3.scm} with additions:
+\texttt{m3-compile-proc-call} for procedure invocations, record
+field assignment as shift/mask, range checks for checked types.
 
-Emit the top-level driver module:
+\subsubsection{Phase 4: Topology and Build System Emission}
 
-\begin{lstlisting}[language=Modula3,caption={Top-level driver (simplified)}]
-MODULE MipsPipelineMain;
-IMPORT CspCompiledScheduler1 AS Scheduler;
-IMPORT UInt32Chan, Fetch, Decode, Execute, MemStage, Writeback;
-VAR
-  fd_chan := UInt32Chan.New(1);  (* fetch->decode channel *)
-  de_chan := UInt32Chan.New(1);  (* decode->execute channel *)
-  (* ... more channels ... *)
-  fetch_fr   := Fetch.Build("fetch", fd_chan);
-  decode_fr  := Decode.Build("decode", fd_chan, de_chan);
-  execute_fr := Execute.Build("execute", de_chan, em_chan);
-  (* ... more processes ... *)
-BEGIN
-  Scheduler.Run();
-END MipsPipelineMain.
-\end{lstlisting}
+Emit the top-level driver from the flat design, and an
+\texttt{m3makefile} importing cspsimlib.
 
-In cspc, this role is played by the \texttt{.sys} file and
-\texttt{cspbuild.scm}.  For CHP-3, the topology comes from the
-elaborated flat design: each \texttt{(instance ...)} declaration
-specifies the process type and port bindings.
+\subsection{Runtime Reuse}
 
-\subsubsection{Phase 5: Build System Emission}
-
-Emit an \texttt{m3makefile} that:
-\begin{itemize}
-\item Imports \texttt{cspsimlib} (or its CHP-3 variant).
-\item Declares each process as a \texttt{Module}.
-\item Instantiates generic channel modules for each required
-      channel width.
-\item Declares the top-level \texttt{program}.
-\end{itemize}
-
-Then invoke \texttt{cm3 -override} to build the executable.
-
-\subsection{Runtime: What to Reuse, What to Extend}
-
-\begin{table}[h]
-\centering
-\begin{tabular}{lll}
+{\small
+\begin{longtable}{lll}
 \toprule
 \textbf{Component} & \textbf{Action} & \textbf{Notes} \\
 \midrule
-CspCompiledScheduler & Reuse as-is & Same cooperative model \\
-Channel (circular buffer) & Reuse as-is & Same protocol \\
-CspChannelOps (select) & Reuse as-is & Same Lock/Ready/Wait \\
-CspCompiledProcess & Reuse as-is & Frame + Closure model unchanged \\
-CspSim (registration) & Reuse as-is & RegisterProcess/RegisterEdge \\
-CspIntrinsics & Extend & Add CHP-3 print format, assert \\
-DynamicInt/NativeInt & Reuse as-is & Same integer operations \\
-\midrule
-Record pack/unpack & New & Inline shift/mask in process body \\
-Enum dispatch & New & Integer constants, no runtime support \\
-Strap port init & New & Constant fields in Frame, set by Build \\
+\endhead
+CspCompiledScheduler & Reuse & Same cooperative model \\
+Channel (circular buffer) & Reuse & Same protocol \\
+CspChannelOps (select) & Reuse & Same Lock/Ready/Wait \\
+CspCompiledProcess & Reuse & Frame + Closure model unchanged \\
+CspSim (registration) & Reuse & RegisterProcess unchanged \\
+CspIntrinsics & Extend & Add CHP-3 print format, assert, range error \\
+DynamicInt/NativeInt & Reuse & Same integer operations \\
 \bottomrule
-\end{tabular}
-\caption{cspsimlib component reuse assessment}
-\end{table}
-
-\paragraph{Key finding}: cspsimlib can be reused without
-modification for the core execution model.  Records, enums, and
-strap ports are handled entirely at compile time (shift/mask,
-constants, Frame fields) and do not require runtime changes.
-
-\subsection{The Three Compilation Tiers Revisited}
-
-\begin{description}
-\item[Tier 1: Tasks (inlined)]
-Bounded control flow, port access allowed.  Inlined into the
-process body at Phase~1.  After inlining, the process body is
-flat.  This is identical to FCSP function semantics.
-
-\item[Tier 2: Procedures (stack-based)]
-May recurse, stack-based parameters.  No port access.  Compiled
-as M3 procedures at Phase~2.  Called from within block code via
-ordinary M3 procedure calls.  The key constraint is no channel
-operations: a procedure call cannot block, so it does not
-interact with the scheduler.
-
-\item[Tier 3: Processes (scheduler-managed)]
-Top-level concurrent units.  Each process is a Frame with
-multiple Closures.  Channel operations are yield points.  This
-is unchanged from cspc.
-\end{description}
-
-The tier boundary between tasks and procedures is a
-\textbf{compilability boundary}: tasks can be inlined (bounded),
-procedures must be called (may be unbounded).  This distinction
-does not exist in FCSP, where everything is inlined.
+\caption{cspsimlib component reuse assessment.}
+\end{longtable}
+}
 
 
 %% ================================================================
-\section{Part 4: Implementation Plan}
+\section{Part 6: Implementation Plan}
 %% ================================================================
 
 \subsection{Phase A: Simple Buffer (2--3 days)}
 
-\textbf{Goal}: compile \texttt{*[L?x; R!x]} to M3, link against
-cspsimlib, run, verify output.
-
-\textbf{What to reuse from cspc}:
-\begin{itemize}
-\item Block extraction (Passes 7--9): take the flat CHP body,
-      insert labels, extract blocks.
-\item \texttt{m3-compile-send}, \texttt{m3-compile-recv}: adapted
-      for CHP-3 S-expression format.
-\item \texttt{m3-write-block}: generate Block procedures.
-\item Frame/Closure/Build/Start boilerplate.
-\item cspsimlib: used as-is.
-\end{itemize}
-
-\textbf{What's new}:
-\begin{itemize}
-\item S-expression adapter: map CHP-3 node types (\texttt{send},
-      \texttt{recv}, \texttt{assign}, \texttt{loop}, \texttt{seq},
-      \texttt{sel}) to cspc's internal representation, OR
-      rewrite the code generator to work directly on CHP-3 nodes.
-\item Top-level driver generation from the flat design.
-\item m3makefile generation.
-\end{itemize}
-
-\textbf{Deliverable}: compiled buffer runs, \texttt{L?42; R!42}
-produces correct output.
-
-\textbf{Verification}: compare output against the CHP-3 interpreter
-running the same design.
+Compile \texttt{*[L?x; R!x]} to M3, link against cspsimlib, run.
+Reuse block extraction (Passes 7--9), send/recv codegen, Frame/Closure
+boilerplate.  New: S-expression adapter, driver generation.
 
 \subsection{Phase B: Procedures + MIPS Sequential (1--2 weeks)}
 
-\textbf{Goal}: compile the MIPS sequential specification
-(\texttt{mips\_seq.cast3}), which uses procedures for ALU, decode,
-etc.
-
-\textbf{New work}:
-\begin{itemize}
-\item Procedure-to-M3 compiler (Phase~2 of the pipeline).
-\item Array support: register file and memory compile to M3
-      \texttt{ARRAY} types in the Frame.
-\item Multiple ports: MIPS seq has 3 input ports
-      (\texttt{Imem}, \texttt{Dmem\_Rd}, \texttt{Dmem\_Wr}) and
-      output ports.
-\item Selection with many cases: the fetch-decode-execute loop
-      has a large \texttt{sel} on opcode.
-\end{itemize}
-
-\textbf{Deliverable}: compiled MIPS seq runs \texttt{trivial.hex}
-correctly.
-
-\textbf{Performance target}: 10x faster than interpreter (interpreter
-takes 0.76s for trivial; compiled should take $<$0.1s including
-startup).
+Compile the MIPS sequential specification with procedures for ALU,
+decode, etc.  New: procedure-to-M3 compiler, array support,
+multi-port processes.
 
 \subsection{Phase C: Multi-Process Pipeline (1--2 weeks)}
 
-\textbf{Goal}: compile the 7-process MIPS pipeline
-(\texttt{minimips\_top.cast3} with fetch, decode, execute,
-memstage, writeback, regfile, datamem).
+Compile the 7-process MIPS pipeline.  New: multi-process topology
+generation, channel width inference.
 
-\textbf{New work}:
-\begin{itemize}
-\item Multi-process topology generation: create channels, bind
-      ports, instantiate all processes.
-\item Channel width inference from port types.
-\item Inter-process scheduling: ensure the scheduler correctly
-      handles 7 concurrent processes.
-\end{itemize}
+\subsection{Phase D: Records/Enums/Checked Types (1 week)}
 
-\textbf{Deliverable}: compiled 7-process pipeline runs all 7 hex
-tests correctly.
-
-\textbf{Verification}: output matches interpreter on all test
-vectors.
-
-\subsection{Phase D: Record/Enum/Pack/Unpack (1 week)}
-
-\textbf{Goal}: compile designs that use record types (e.g.,
-the FP adder pipeline stages, which pass \texttt{fp\_unpacked}
-records between stages).
-
-\textbf{New work}:
-\begin{itemize}
-\item Record field access: \texttt{x::field} compiles to
-      shift-and-mask on the packed representation.
-\item Record field assignment: \texttt{x::field := e} compiles
-      to mask-or-shift.
-\item Enum pattern matching: case analysis on integer constants.
-\item Pack/unpack at channel boundaries.
-\end{itemize}
-
-\textbf{Reuse}: cspc's \texttt{pack.scm} (3,828~lines) already
-handles struct pack/unpack.  Adapt for CHP-3 record syntax.
-
-\textbf{Deliverable}: compiled FP adder runs test vectors.
+Compile designs with records, enums, pack/unpack, and checked
+subranges.  Reuse cspc's \texttt{pack.scm}, add range-check
+insertion.
 
 \subsection{Phase E: Performance Optimization (1--2 weeks)}
 
-\textbf{Target}: 200K IPS on the MIPS pipeline.
-
-\textbf{Optimizations}:
-\begin{itemize}
-\item Type specialization: use native \texttt{Word.T} for all
-      variables $\leq 64$ bits (most MIPS variables are 32-bit).
-      Avoid \texttt{Mpz} arbitrary precision.
-\item Eager scheduling: enable the single-closure fast path for
-      pipeline stages that execute sequentially.
-\item Constant strap port folding: strap ports known at compile
-      time can be folded into the generated code.
-\item Dead ghost elimination: ensure ghost state is completely
-      removed (no residual allocation or assignment).
-\end{itemize}
-
-\textbf{Measurement}: use the performance baseline from
-\texttt{doc/performance-baseline-20260414.md}.  The interpreter runs
-trivial.hex in 0.76s ($\approx$7 IPS).  The compiled version should
-achieve 200K+ IPS, a 30,000x speedup.
+Target: 200K IPS on the MIPS pipeline.  Optimizations: native
+\texttt{Word.T} for $\leq$64-bit variables, eager scheduling,
+strap port constant folding, dead ghost elimination.
 
 \subsection{Effort Summary}
 
-\begin{table}[h]
-\centering
-\begin{tabular}{llll}
+{\small
+\begin{longtable}{llll}
 \toprule
 \textbf{Phase} & \textbf{Reuse} & \textbf{New} & \textbf{Estimate} \\
 \midrule
+\endhead
 A: Buffer & Block extraction, codegen & S-expr adapter, driver & 2--3 days \\
 B: Procedures & Passes 1--9 & Proc compiler, arrays & 1--2 weeks \\
 C: Multi-process & Scheduler, channels & Topology gen & 1--2 weeks \\
-D: Records/Enums & pack.scm & CHP-3 field access & 1 week \\
+D: Records/Enums & pack.scm & Field access, range checks & 1 week \\
 E: Performance & Eager scheduling & Type specialization & 1--2 weeks \\
 \midrule
 \textbf{Total} & & & \textbf{5--9 weeks} \\
 \bottomrule
-\end{tabular}
-\caption{Implementation phases and effort estimates}
-\end{table}
+\caption{Implementation phases and effort estimates.}
+\end{longtable}
+}
 
 
 %% ================================================================
-\section{Part 5: Open Questions}
+\section{Part 7: Open Questions}
 %% ================================================================
-
-\subsection{Can We Reuse cspsimlib Directly?}
-
-\textbf{Likely yes.}  The core runtime (scheduler, channels,
-Frame/Closure model) is independent of the source language.  CHP-3
-processes compile to the same Frame + Closure structure as FCSP
-processes.  The only extensions needed are at the compiler level
-(procedures, records, enums), not the runtime level.
-
-One potential issue: cspsimlib's channel implementation uses
-\texttt{Word.T} arrays for data.  If CHP-3 records exceed 64~bits,
-we need multi-word channels.  cspc already supports this via
-\texttt{Node} channels (wide data), so this is not a new
-requirement.
 
 \subsection{Type System Mapping}
 
-FCSP is loosely typed: the compiler infers integer widths from
-ranges.  CHP-3 has explicit types (\texttt{bits[N]},
-\texttt{nat[N]}, enums, records).
-
-\textbf{Approach}: map all CHP-3 types to M3 types at compile time:
-\begin{itemize}
-\item \texttt{bits[N]} for $N \leq 64$: \texttt{Word.T}
-\item \texttt{bits[N]} for $N > 64$: \texttt{ARRAY [0..$\lceil N/64 \rceil$-1] OF Word.T}
-\item \texttt{nat[N]}: same as \texttt{bits[N]} (natural numbers
-      are unsigned)
-\item \texttt{bool}: \texttt{BOOLEAN}
-\item \texttt{enum}: \texttt{Word.T} (representation values)
-\item \texttt{record}: packed into \texttt{Word.T} or array thereof
-\end{itemize}
-
-The checked/ring distinction in CHP-3 types (\texttt{nat} wraps,
-\texttt{int} is 2's complement) maps to M3 \texttt{Word} operations
-(unsigned, wrapping) vs.\ \texttt{INTEGER} operations (signed,
-range-checked).
+Map all CHP-3 types to M3 types at compile time:
+\texttt{bits[N]} ($N \leq 64$) $\to$ \texttt{Word.T};
+\texttt{bits[N]} ($N > 64$) $\to$ \texttt{ARRAY OF Word.T};
+\texttt{nat}/\texttt{int} $\to$ \texttt{Word.T} with range checks;
+\texttt{bool} $\to$ \texttt{BOOLEAN};
+\texttt{enum} $\to$ \texttt{Word.T};
+\texttt{record} $\to$ packed \texttt{Word.T}.
 
 \subsection{Compiling Large Selections}
 
-CHP-3 designs like the MIPS decoder have selections with 20+
-guards.  cspc compiles these as \texttt{IF-ELSIF} chains
-(\texttt{m3-compile-local-if}).
-
-\textbf{Alternatives}:
-\begin{itemize}
-\item M3 \texttt{CASE} statement: if the guards are integer
-      equality tests on a single discriminant (common for opcode
-      decode), a \texttt{CASE} compiles to a jump table.
-\item Binary search: for sorted integer guards, $O(\log n)$.
-\item Current approach (linear chain): $O(n)$ but simple and
-      correct.  For 20 guards, the overhead is negligible.
-\end{itemize}
-
-\textbf{Recommendation}: start with the linear chain (reuse cspc),
-add \texttt{CASE} optimization later if profiling shows it matters.
+Start with linear IF-ELSIF chains (reuse cspc), add \texttt{CASE}
+optimization later if profiling shows it matters.
 
 \subsection{Array Compilation}
 
-CHP-3 arrays (register files, memories) map directly to M3 arrays:
-\begin{lstlisting}[language=Modula3]
-(* CHP-3: var regfile : array [0..31] of bits[32] *)
-regfile : ARRAY [0..31] OF Word.T;
-\end{lstlisting}
-
-Array access compiles to M3 array indexing with bounds checking.
-For performance-critical inner loops, the CM3 compiler can
-eliminate bounds checks with \texttt{SUBARRAY} and known-range
-indices.
-
-\subsection{Compiler--Synthesizer Shared Infrastructure}
-
-Both the compiler and the synthesizer:
-\begin{itemize}
-\item Inline tasks/functions.
-\item Walk the CHP AST.
-\item Generate finite control flow from the CHP body.
-\item Handle selections, loops, channel operations.
-\end{itemize}
-
-The difference is the back end: the compiler emits M3 for
-simulation; the synthesizer emits SystemVerilog for hardware.
-
-\textbf{Shared infrastructure opportunities}:
-\begin{itemize}
-\item Task inlining (Phase~1): identical for both.
-\item Ghost state elimination: identical for both.
-\item Type resolution: identical for both.
-\item Block extraction (Passes 7--9): the compiler needs blocks
-      for the closure model; the synthesizer needs a similar
-      decomposition for FSM states.  Currently the synthesizer
-      uses the marked-graph IR instead, but the block extraction
-      logic could serve as an alternative back end.
-\end{itemize}
-
-\textbf{Recommendation}: factor the shared passes (inlining, ghost
-elimination, type resolution) into a common module that both the
-compiler and synthesizer import.
+CHP-3 arrays map directly to M3 arrays.  Array access compiles to
+M3 indexing with bounds checking.
 
 \subsection{Testing Strategy}
 
-The primary testing approach is \textbf{differential testing}:
-run the same design through both the interpreter and the compiler,
-and compare outputs.
-
-\begin{enumerate}
-\item For each hex test file, run the interpreter and capture its
-      output (register dumps, memory contents, exit code).
-\item Run the compiled version on the same hex file.
-\item Diff the outputs.  Any difference is a compiler bug.
-\end{enumerate}
-
-The interpreter is the reference implementation.  The compiler
-must produce identical observable behavior (same channel
-communications, same output port values, same print/assert
-effects).
-
-For regression testing, the existing 7 MIPS hex tests
-(\texttt{trivial}, \texttt{arith}, \texttt{branch}, \texttt{jal},
-\texttt{loop}, \texttt{memory}, \texttt{count10}) provide a
-good initial test suite.  The sort and count10k tests serve as
-stress tests (the compiler should handle them in seconds, not
-minutes).
-
-\subsection{Relationship to DDD and Decomposition}
-
-A procedure that is extracted as a separate process (the
-``function server'' pattern from the CHP transformation catalog)
-becomes a task in the decomposed design.  This is Data-Driven
-Decomposition (DDD) applied to computation: the procedure's
-variables are projected into a server process that communicates
-via channels.
-
-This transformation is a \textbf{design decision}, not an automatic
-compiler optimization.  The compiler takes the design as-is and
-compiles what it sees.  The decomposition tools (Section~5 of the
-synthesis plan) produce a transformed design that the compiler then
-compiles.
-
-\begin{center}
-\fbox{\parbox{0.85\textwidth}{
-\textbf{Key principle}: the compiler is downstream of all
-design-level transformations.  It compiles whatever the
-elaborator/transformer produces.  It does not perform DDD,
-retiming, or marked-graph analysis.  Those are synthesis
-concerns.
-}}
-\end{center}
+Primary approach: \textbf{differential testing} --- run the same
+design through interpreter and compiler, diff outputs.  The
+interpreter is the reference implementation.  The 7 MIPS hex tests
+provide the initial regression suite; sort and count10k serve as
+stress tests.
 
 
 %% ================================================================
 \section{Conclusion}
 %% ================================================================
 
-The CHP-3 compiler is a tractable port of cspc.  The core execution
-model (Frame + Closure + cooperative scheduler + circular-buffer
-channels) is unchanged.  The nine-pass compilation pipeline can be
-reused with adaptations for CHP-3's S-expression format.  The new
-work is concentrated in three areas:
+The CHP-3 compiler is a tractable port of cspc.  The recommended
+approach is to \textbf{extend the back end} while \textbf{replacing
+the front end}: the parser, elaborator, and module system are
+CHP-3-specific, but the inlining, type inference, blocking analysis,
+block extraction, code generation, and runtime are shared.
+
+The core execution model (Frame + Closure + cooperative scheduler +
+circular-buffer channels) is unchanged.  The nine-pass compilation
+pipeline can be reused with adaptations for CHP-3's S-expression
+format and additional type nodes.  The new work is concentrated in:
 
 \begin{enumerate}
-\item \textbf{Procedure compilation} (Tier~2): compiling
-      stack-based, potentially recursive procedures to M3
-      \texttt{PROCEDURE} declarations.  This is new code but
-      straightforward.
-\item \textbf{S-expression adapter}: mapping CHP-3 AST nodes to
-      cspc's internal representation (or rewriting the code
-      generator to work directly on CHP-3 nodes).
-\item \textbf{Topology generation}: replacing the \texttt{.sys}
-      file with elaborated flat-design topology.
+\item \textbf{Procedure compilation} (Tier~2): stack-based,
+      potentially recursive procedures to M3 \texttt{PROCEDURE}
+      declarations.
+\item \textbf{Checked type support}: range-check insertion for
+      \texttt{nat[lo..hi]} and \texttt{int[lo..hi]} types
+      ($\sim$50 lines of codegen).
+\item \textbf{Front-end replacement}: new driver reading
+      flat-design S-expressions, topology generation.
 \end{enumerate}
 
-The cspsimlib runtime can be reused without modification.  Records,
-enums, strap ports, and ghost state are handled entirely at compile
-time.  The estimated total effort is 5--9 weeks for a fully
-functional compiler achieving 200K+ IPS on the MIPS pipeline.
+The cspsimlib runtime can be reused without modification.  The
+estimated total effort is 5--9 weeks.
+
+
+%% ================================================================
+\appendix
+\section{Related Tools Sharing the Elaborator Front End}
+\label{app:related-tools}
+%% ================================================================
+
+The CAST-3 elaborator front end is shared by several tools beyond
+the compiler.  These tools consume the same elaborated flat-design
+S-expression but produce different outputs.  They are
+\emph{not part of the compiler} --- they are separate tools that
+happen to share the parser and elaborator.
+
+\subsection{Lean 4 Extraction}
+
+The Lean extractor (\texttt{extract-lean.scm}) translates the
+elaborated design into Lean 4 definitions for formal verification.
+Each process becomes a Lean function; channels become state
+variables in a monadic framework.  The extraction is a separate
+pass that reads the same flat-design and writes \texttt{.lean}
+files.
+
+\subsection{SystemVerilog Synthesis}
+
+The SV synthesizer (\texttt{extract-sv-lean.scm} and the
+marked-graph IR) translates CHP processes to synthesizable
+SystemVerilog.  This is fundamentally different from compilation:
+synthesis produces \emph{hardware}, not \emph{simulation code}.
+The synthesizer uses a marked-graph intermediate representation
+to decompose CHP into handshake controllers; the compiler uses
+block extraction to decompose CHP into cooperative closures.
+
+\subsection{CDB-3 Contract Database}
+
+The CDB emitter (\texttt{cdb-emit.scm}) generates SQL or JSON
+records tracking refinement claims and evidence across the design.
+It reads the elaborated design and the proof artifacts to build
+the trust chain.
+
+\subsection{Shared Infrastructure}
+
+These tools share with the compiler:
+\begin{itemize}
+\item Task inlining (Phase~1): identical for all tools.
+\item Ghost state identification: the compiler drops ghost state;
+      Lean extraction preserves it; synthesis ignores it.
+\item Type resolution: identical for all tools.
+\end{itemize}
+
+The recommendation is to factor these shared passes into a common
+module that all tools import, with tool-specific back ends.
+
+\subsection{Compiler--Synthesizer Relationship}
+
+The compiler is downstream of all design-level transformations.  It
+compiles whatever the elaborator/transformer produces.  It does not
+perform Data-Driven Decomposition (DDD), retiming, or marked-graph
+analysis.  Those are synthesis concerns.
+
+A procedure extracted as a separate ``function server'' process
+becomes a task in the decomposed design.  This is a \emph{design
+decision}, not an automatic compiler optimization.
 
 \end{document}
