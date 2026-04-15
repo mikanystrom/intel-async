@@ -197,7 +197,7 @@ def convert_guard(g):
             return [convert_expr(g[1]), convert_stmt(g[2])]
         if g[0] == 'else-guard':
             return ['else', convert_stmt(g[1])]
-    return [-1, convert_stmt(g)]
+    return [True, convert_stmt(g)]
 
 
 def convert_stmt(stmt):
@@ -217,7 +217,7 @@ def convert_stmt(stmt):
         body = convert_stmt(stmt[1])
         if isinstance(body, list) and body[0] in ('if', 'local-if'):
             return ['do'] + body[1:]
-        return ['do', [-1, body]]
+        return ['do', [True, body]]
 
     if tag in ('sel', 'det-sel'):
         guards = [convert_guard(g) for g in stmt[1:]]
@@ -233,11 +233,12 @@ def convert_stmt(stmt):
         return ['assign', convert_expr(stmt[1]), convert_expr(stmt[2])]
 
     if tag == 'var-decl':
-        return ['var', [['decl', ['id', stmt[1]], convert_type(stmt[2]), 'none', []]]]
+        return ['var1', ['decl1', ['id', stmt[1]], convert_type(stmt[2]), 'none']]
 
     if tag == 'var-decl-init':
-        return ['var', [['decl', ['id', stmt[1]], convert_type(stmt[2]), 'none',
-                         convert_expr(stmt[3])]]]
+        return ['sequence',
+                ['var1', ['decl1', ['id', stmt[1]], convert_type(stmt[2]), 'none']],
+                ['assign', ['id', stmt[1]], convert_expr(stmt[3])]]
 
     if tag == 'skip':
         return 'skip'
@@ -258,13 +259,13 @@ def convert_stmt(stmt):
 
 
 def convert_port(port):
-    """Convert a CHP-3 port to cspc variable declaration."""
+    """Convert a CHP-3 port to cspc variable declaration (decl1 form)."""
     if isinstance(port, list) and port[0] == 'port':
         name = port[1]
         dir_map = {'-': 'in', '+': 'out', '+-': 'inout'}
         direction = dir_map.get(port[2], 'none')
         ty = convert_type(port[3])
-        return ['decl', ['id', name], ty, direction, []]
+        return ['decl1', ['id', name], ty, direction]
     return port
 
 
