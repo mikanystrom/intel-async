@@ -1,0 +1,789 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  columns=flexible,
+  breaklines=true,
+  showstringspaces=false
+}
+
+\title{Cast3c Implementation Plan\\
+  \large Task-Level Schedule with Dependencies}
+\author{Agent~A (CAST-3 Toolchain)}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% ======================================================================
+\section{Goal}
+% ======================================================================
+
+Produce a compiled CHP-3 simulator (\texttt{cast3c}) that:
+\begin{itemize}
+\item Takes the elaborated flat-design S-expression from the CAST-3
+  elaborator
+\item Produces Modula-3 code linking against cspsimlib
+\item Compiles with \texttt{cm3} to a native executable
+\item Runs at 200K+ IPS on the MiniMIPS pipeline (matching FCSP's
+  compiled performance)
+\end{itemize}
+
+\subsection{Non-Goals}
+
+\begin{itemize}
+\item RTL synthesis (handled by \texttt{synth-rtl.scm})
+\item Lean extraction (handled by \texttt{extract-lean.scm})
+\item Formal verification via LTS/BDD (Phase~5 of the reuse plan)
+\end{itemize}
+
+% ======================================================================
+\section{Dependency Graph}
+% ======================================================================
+
+\begin{center}
+\begin{tikzpicture}[
+  task/.style={draw, rounded corners, minimum width=2cm, minimum height=0.6cm,
+    font=\footnotesize, fill=blue!5},
+  test/.style={draw, rounded corners, minimum width=1.5cm, minimum height=0.5cm,
+    font=\footnotesize\itshape, fill=green!10},
+  dep/.style={-{Stealth[length=2mm]}, thick},
+  node distance=0.4cm and 1.2cm
+]
+% Phase A
+\node[task] (a1) {A1: S-exp adapter};
+\node[task, right=of a1] (a2) {A2: Driver};
+\node[test, right=of a2] (a3) {A3: Buffer test};
+
+% Phase B
+\node[task, below=0.8cm of a1] (b1) {B1: Type mapping};
+\node[task, right=of b1] (b2) {B2: Intervals};
+\node[task, right=of b2] (b3) {B3: Range checks};
+\node[test, right=of b3] (b4) {B4: Type test};
+
+% Phase C
+\node[task, below=0.8cm of b1] (c1) {C1: Proc compile};
+\node[task, right=of c1] (c2) {C2: Proc call};
+\node[task, right=of c2] (c3) {C3: Void call};
+\node[test, right=of c3] (c4) {C4: MIPS test};
+
+% Phase D-E
+\node[task, below=0.8cm of c1] (d1) {D1: Task detect};
+\node[task, right=of d1] (e1) {E1: Records};
+\node[task, right=of e1] (e2) {E2: Enums};
+\node[task, right=of e2] (e3) {E3: Pack/unpack};
+
+% Phase F
+\node[task, below=0.8cm of d1] (f1) {F1: Topology};
+\node[task, right=of f1] (f2) {F2: Chan types};
+\node[task, right=of f2] (f3) {F3: Straps};
+\node[test, right=of f3] (f4) {F4: Pipeline test};
+
+% Phase G-H
+\node[task, below=0.8cm of f1] (g1) {G1: Ghost elim};
+\node[task, right=of g1] (g2) {G2: Else guard};
+\node[task, right=of g2] (h1) {H1: Native int};
+\node[test, right=of h1] (h3) {H3: Perf test};
+
+% Dependencies
+\draw[dep] (a1) -- (a2);
+\draw[dep] (a2) -- (a3);
+\draw[dep] (a3) -- (b1);
+\draw[dep] (b1) -- (b2);
+\draw[dep] (b2) -- (b3);
+\draw[dep] (b3) -- (b4);
+\draw[dep] (a3) -- (c1);
+\draw[dep] (c1) -- (c2);
+\draw[dep] (c2) -- (c3);
+\draw[dep] (c3) -- (c4);
+\draw[dep] (c2) -- (d1);
+\draw[dep] (b4) -- (e1);
+\draw[dep] (e1) -- (e2);
+\draw[dep] (e2) -- (e3);
+\draw[dep] (c4) -- (f1);
+\draw[dep] (e3) -- (f1);
+\draw[dep] (f1) -- (f2);
+\draw[dep] (f2) -- (f3);
+\draw[dep] (f3) -- (f4);
+\draw[dep] (f4) -- (g1);
+\draw[dep] (g1) -- (g2);
+\draw[dep] (g2) -- (h1);
+\draw[dep] (h1) -- (h3);
+\end{tikzpicture}
+\end{center}
+
+Critical path: A1 $\to$ A2 $\to$ A3 $\to$ C1 $\to$ C2 $\to$ C3
+$\to$ C4 $\to$ F1 $\to$ F2 $\to$ F3 $\to$ F4 $\to$ H3.
+12~tasks on the critical path.
+
+% ======================================================================
+\section{Timeline}
+% ======================================================================
+
+\begin{center}
+\begin{tabular}{clp{6cm}}
+\toprule
+\textbf{Week} & \textbf{Tasks} & \textbf{Milestone} \\
+\midrule
+1 & A1, A2, A3 & Buffer compiles end-to-end \\
+2 & B1, B2, B3, B4 & Checked types work \\
+3 & C1, C2, C3 & Procedures compile \\
+4 & C4, D1 & MIPS sequential compiles \\
+5 & E1, E2, E3 & Records and enums work \\
+6 & F1, F2, F3 & Multi-process topology \\
+7 & F4, G1, G2 & MIPS pipeline runs \\
+8 & H1, H3 & 200K+ IPS achieved \\
+9 & Polish, docs & Release-ready \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ======================================================================
+\section{Phase A: Foundation}
+\label{sec:a}
+% ======================================================================
+
+\subsection{A1: S-Expression Adapter}
+
+\paragraph{What.}
+Write \texttt{cast3c-load.scm} that reads the elaborated flat-design
+S-expression and converts it to cspc's internal AST format.  The key
+mapping:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\textbf{CHP-3 S-expression} & \textbf{cspc internal} \\
+\midrule
+\texttt{(seq s1 s2 ...)} & \texttt{(sequence s1 s2 ...)} \\
+\texttt{(par s1 s2 ...)} & \texttt{(par s1 s2 ...)} \\
+\texttt{(sel g1 g2 ...)} & \texttt{(guarded-if g1 g2 ...)} \\
+\texttt{(det-sel g1 g2 ...)} & \texttt{(guarded-if g1 g2 ...)} \\
+\texttt{(loop body)} & \texttt{(loop body)} \\
+\texttt{(send ch val)} & \texttt{(send ch val)} \\
+\texttt{(recv ch var)} & \texttt{(recv ch var)} \\
+\texttt{(assign lhs rhs)} & \texttt{(assign lhs rhs)} \\
+\texttt{(var-decl name type)} & \texttt{(decl name type)} \\
+\texttt{(var-decl-init name type val)} & \texttt{(decl name type val)} \\
+\texttt{(guard expr body ...)} & \texttt{(guard expr body ...)} \\
+\texttt{(else-guard body ...)} & \texttt{(else-guard body ...)} \\
+\texttt{(simple-if g ...)} & \texttt{(guarded-if g ...)} \\
+\texttt{(chp-proc-def ...)} & \textbf{NEW}: procedure node \\
+\texttt{(call name args ...)} & \textbf{NEW}: call node \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Also extract: process name, port list (name, direction, type), strap
+declarations.
+
+\paragraph{Read.}
+\texttt{csp/src/convert.scm} (436 lines) --- the existing AST
+converter.  \texttt{csp/src/cspc.scm} lines 1--100 --- how cspc
+loads its input.
+
+\paragraph{Create.}
+\texttt{cast3/compile/src/cast3c-load.scm} ($\sim$250 lines).
+
+\paragraph{Dependencies.}  None.
+
+\paragraph{Test.}  Parse \texttt{Buffer.cast3}, elaborate, feed to
+\texttt{cast3c-load}, print the converted AST, diff against a
+manually verified reference.
+
+\paragraph{Effort.}  2 days.
+
+% ------------------------------------------------------------------
+\subsection{A2: Driver}
+
+\paragraph{What.}
+Write \texttt{cast3c.scm} --- the compiler driver that:
+\begin{enumerate}
+\item Calls \texttt{cast3c-load} to read the flat-design S-expression
+\item Initializes cspc's global tables (\texttt{setup.scm})
+\item Calls cspc's 9-pass compilation pipeline (\texttt{compile!})
+\item Calls \texttt{do-m3!} for Modula-3 code generation
+\item Emits \texttt{m3makefile} with the right imports
+\item Optionally invokes \texttt{cm3 -override}
+\end{enumerate}
+
+\paragraph{Read.}
+\texttt{csp/src/driver.scm} (45 lines), \texttt{csp/src/cspc.scm}
+(the \texttt{go!} function), \texttt{csp/src/setup.scm} (148 lines).
+
+\paragraph{Create.}
+\texttt{cast3/compile/src/cast3c.scm} ($\sim$150 lines).
+\texttt{cast3/compile/src/cast3c-m3makefile.scm} ($\sim$50 lines).
+
+\paragraph{Dependencies.}  A1.
+
+\paragraph{Test.}  Run the driver on the Buffer flat-design; verify
+M3 source files are emitted.
+
+\paragraph{Effort.}  1 day.
+
+% ------------------------------------------------------------------
+\subsection{A3: Buffer End-to-End Test}
+
+\paragraph{What.}
+Compile \texttt{*[L?x; R!x]} through the full pipeline:
+\texttt{cast3fe} $\to$ elaborator $\to$ \texttt{cast3c} $\to$
+\texttt{cm3} $\to$ run.  Feed input \texttt{[1, 2, 3]} on channel~L,
+verify output \texttt{[1, 2, 3]} on channel~R.
+
+\paragraph{Read.}
+\texttt{csp/src/codegen-m3.scm} --- understand the generated M3
+structure (Frame, Worker, Master).
+
+\paragraph{Create.}
+\texttt{cast3/compile/tests/buffer\_e2e.sh} ($\sim$30 lines).
+
+\paragraph{Dependencies.}  A1, A2.
+
+\paragraph{Test.}  The test IS the verification.
+
+\paragraph{Effort.}  1 day (mostly debugging the M3 output).
+
+% ======================================================================
+\section{Phase B: Type System}
+\label{sec:b}
+% ======================================================================
+
+\subsection{B1: Type Node Mapping}
+
+\paragraph{What.}
+Extend cspc's type representation to handle CHP-3's richer type
+system.  Add mappings in \texttt{cast3c-load.scm}:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\textbf{CHP-3 type} & \textbf{cspc/M3 type} \\
+\midrule
+\texttt{(bits-type W)} & \texttt{int(W)} \\
+\texttt{(nat-type lo hi)} & \texttt{int(bitsize(hi))} + range \\
+\texttt{(int-type lo hi)} & \texttt{sint(bitsize(max(|lo|,hi)))} + range \\
+\texttt{(bool-type)} & \texttt{int(1)} \\
+\texttt{(enum-type ...)} & \texttt{int(ceil-log2(count))} \\
+\texttt{(array-type lo hi elem)} & \texttt{array(lo,hi,elem)} \\
+\texttt{(named-type "word")} & resolve to concrete type \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Read.}
+\texttt{csp/src/type.scm} (171 lines), \texttt{csp/src/bigint.scm}
+(966 lines), \texttt{csp/src/integer-types.scm} (105 lines).
+
+\paragraph{Modify.}
+\texttt{cast3/compile/src/cast3c-load.scm} --- add type conversion
+functions ($\sim$80 lines).
+
+\paragraph{Dependencies.}  A3.
+
+\paragraph{Test.}  Convert a design with mixed types; verify the
+cspc internal types are correct.
+
+\paragraph{Effort.}  1 day.
+
+% ------------------------------------------------------------------
+\subsection{B2: Interval Arithmetic Extension}
+
+\paragraph{What.}
+Extend \texttt{interval.scm} to seed checked types with their
+declared ranges.  When a variable is declared as \texttt{nat[0..255]},
+its initial interval is $[0, 255]$.  Propagate these ranges through
+arithmetic.
+
+\paragraph{Read.}
+\texttt{csp/src/interval.scm} (453 lines) --- the existing range
+propagation.
+
+\paragraph{Modify.}
+\texttt{csp/src/interval.scm} --- add range-seeding for CHP-3 types
+($\sim$30 lines).
+
+\paragraph{Dependencies.}  B1.
+
+\paragraph{Test.}  Compile a design where constant folding depends
+on range propagation from declared types.
+
+\paragraph{Effort.}  0.5 days.
+
+% ------------------------------------------------------------------
+\subsection{B3--B4: Range Checks and Type Test}
+
+\paragraph{What.}
+In \texttt{codegen-m3.scm}, emit range-check assertions after
+arithmetic on checked types.  B4: compile a process using
+\texttt{nat[0..255]}, \texttt{bits[8]}, \texttt{int[-128..127]}.
+
+\paragraph{Modify.}
+\texttt{csp/src/codegen-m3.scm} --- add range-check emission
+($\sim$40 lines).
+
+\paragraph{Dependencies.}  B2.
+
+\paragraph{Test.}  B4: run the compiled process; verify range
+violations are caught at runtime.
+
+\paragraph{Effort.}  1 day.
+
+% ======================================================================
+\section{Phase C: Procedures}
+\label{sec:c}
+% ======================================================================
+
+\subsection{C1: Procedure Compilation}
+
+\paragraph{What.}
+For each \texttt{chp-proc-def} in the flat-design, emit an M3
+\texttt{PROCEDURE}.  Map CHP-3 parameter types to M3 types.
+Compile the body to M3 statements.  Handle \texttt{-} (VALUE),
+\texttt{+} (VAR), and \texttt{+-} (VAR) parameter modes.
+
+This is the \textbf{genuinely new feature} --- cspc inlines all
+functions; CHP-3 compiles them as real procedures.
+
+\paragraph{Read.}
+\texttt{csp/src/inline.scm} (254 lines) --- understand cspc's
+inlining model (which CHP-3 replaces with compilation).
+\texttt{csp/src/codegen-m3.scm} --- how M3 procedures are emitted.
+
+\paragraph{Create.}
+\texttt{cast3/compile/src/cast3c-proc.scm} ($\sim$200 lines).
+Procedure body compilation, parameter binding, M3 PROCEDURE
+emission.
+
+\paragraph{Dependencies.}  A3 (Buffer compiles).
+
+\paragraph{Test.}  Compile a process with a simple procedure
+(e.g., \texttt{add(a, b) = a + b}) and verify the generated M3
+compiles and produces correct output.
+
+\paragraph{Effort.}  3 days.
+
+% ------------------------------------------------------------------
+\subsection{C2--C3: Procedure Calls and Void Calls}
+
+\paragraph{What.}
+C2: In the process body, compile \texttt{(call "name" arg1 arg2 ...)}
+to M3 procedure calls.  Evaluate arguments, pass by value or reference
+depending on direction.  C3: Handle void calls (procedure called as
+a statement, return value discarded).
+
+\paragraph{Modify.}
+\texttt{cast3/compile/src/cast3c-proc.scm} --- add call compilation
+($\sim$80 lines).
+
+\paragraph{Dependencies.}  C1.
+
+\paragraph{Test.}  Compile a process with multiple procedure calls,
+including void calls.
+
+\paragraph{Effort.}  2 days.
+
+% ------------------------------------------------------------------
+\subsection{C4: MIPS Sequential Test}
+
+\paragraph{What.}
+Compile the MiniMIPS sequential spec (\texttt{minimips\_seq.cast3},
+270~lines, 8~procedures) through \texttt{cast3c}.  Run all 7~hex
+tests.  Compare output against the interpreter.
+
+\paragraph{Dependencies.}  C3.
+
+\paragraph{Test.}  7/7 hex tests produce identical output to the
+interpreter.
+
+\paragraph{Effort.}  2 days (debugging procedure compilation on
+a real design).
+
+% ======================================================================
+\section{Phase D: Tasks}
+\label{sec:d}
+% ======================================================================
+
+\subsection{D1: Task Detection and Inlining}
+
+\paragraph{What.}
+Identify CHP-3 \texttt{chp-task-def} nodes.  Tasks are bounded
+procedures that may access ports.  Unlike procedures (which compile
+to M3 PROCEDURE), tasks are \textbf{inlined} at the call site because
+they may contain blocking operations (send/receive).
+
+Reuse cspc's \texttt{inline-evals} from \texttt{inline.scm}, adapted
+for CHP-3 S-expression node names.
+
+\paragraph{Read.}
+\texttt{csp/src/inline.scm} (254 lines).
+
+\paragraph{Modify.}
+\texttt{cast3/compile/src/cast3c-load.scm} --- detect task nodes
+and mark for inlining ($\sim$40 lines).
+
+\paragraph{Dependencies.}  C2.
+
+\paragraph{Test.}  Compile a process with a task containing
+send/receive.
+
+\paragraph{Effort.}  1 day.
+
+% ======================================================================
+\section{Phase E: Records, Enums, Pack/Unpack}
+\label{sec:e}
+% ======================================================================
+
+\subsection{E1: Record Compilation}
+
+\paragraph{What.}
+CHP-3 records compile to packed \texttt{Word.T} values.  Field access
+compiles to shift+mask.  Field assignment compiles to mask+or+shift.
+
+Reuse cspc's \texttt{pack.scm} (120 lines) and \texttt{structs.scm}
+(120 lines), adapted for CHP-3 record syntax.
+
+\paragraph{Read.}
+\texttt{csp/src/pack.scm}, \texttt{csp/src/structs.scm}.
+
+\paragraph{Create.}
+\texttt{cast3/compile/src/cast3c-records.scm} ($\sim$150 lines).
+
+\paragraph{Dependencies.}  B4 (types work).
+
+\paragraph{Test.}  Compile a design that declares a record, accesses
+fields, and passes records through channels.
+
+\paragraph{Effort.}  2 days.
+
+% ------------------------------------------------------------------
+\subsection{E2: Enum Compilation}
+
+\paragraph{What.}
+Enums compile to integer constants.  The \texttt{represents}
+declaration provides the encoding.  The elaborator already resolves
+enum names to their integer values (via the \texttt{represents-type}
+processing in \texttt{build-interface-record}).
+
+\paragraph{Modify.}
+\texttt{cast3/compile/src/cast3c-load.scm} --- map enum constants
+($\sim$20 lines).
+
+\paragraph{Dependencies.}  E1.
+
+\paragraph{Test.}  Compile the MIPS with enum-based opcode dispatch.
+
+\paragraph{Effort.}  0.5 days.
+
+% ------------------------------------------------------------------
+\subsection{E3: Pack/Unpack}
+
+\paragraph{What.}
+\texttt{pack(record)} compiles to a sequence of shift+or operations.
+\texttt{unpack(word)} compiles to a sequence of shift+mask assignments.
+The field layout comes from the record type definition.
+
+\paragraph{Modify.}
+\texttt{cast3/compile/src/cast3c-records.scm} --- add pack/unpack
+($\sim$80 lines).
+
+\paragraph{Dependencies.}  E1.
+
+\paragraph{Test.}  Compile the FP pipeline with pack/unpack operations.
+
+\paragraph{Effort.}  1 day.
+
+% ======================================================================
+\section{Phase F: Multi-Process Designs}
+\label{sec:f}
+% ======================================================================
+
+\subsection{F1: Topology Generation}
+
+\paragraph{What.}
+From the flat-design's \texttt{(subcells ...)} block, emit the
+top-level M3 module that:
+\begin{enumerate}
+\item Declares all channels
+\item Creates all process instances (Workers)
+\item Binds ports to channels
+\item Creates the Master (scheduler)
+\item Starts the simulation
+\end{enumerate}
+
+This corresponds to CSPC's \texttt{cspbuild.scm} (767 lines) which
+reads \texttt{.sys} files.  For CHP-3, the topology is IN the
+flat-design, so the code is simpler.
+
+\paragraph{Read.}
+\texttt{csp/src/cspbuild.scm} (for the M3 topology format).
+\texttt{csp/cspsimlib/src/CspMaster.m3} (for the API).
+
+\paragraph{Create.}
+\texttt{cast3/compile/src/cast3c-topology.scm} ($\sim$200 lines).
+
+\paragraph{Dependencies.}  C4 (single-process MIPS works), E3
+(records work for channel types).
+
+\paragraph{Test.}  Compile a 2-process Source$\to$Sink design.
+
+\paragraph{Effort.}  2 days.
+
+% ------------------------------------------------------------------
+\subsection{F2: Channel Type Inference}
+
+\paragraph{What.}
+Determine the M3 channel type from the CHP-3 channel data type:
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\textbf{CHP-3 channel type} & \textbf{M3 channel} \\
+\midrule
+\texttt{channel(bits[1..8])} & \texttt{UInt8Chan} \\
+\texttt{channel(bits[9..16])} & \texttt{UInt16Chan} \\
+\texttt{channel(bits[17..32])} & \texttt{UInt32Chan} \\
+\texttt{channel(bits[33+])} & \texttt{DynamicIntChan} \\
+\texttt{channel(record ...)} & packed width $\to$ above \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Modify.}
+\texttt{cast3/compile/src/cast3c-topology.scm} ($\sim$40 lines).
+
+\paragraph{Dependencies.}  F1.
+
+\paragraph{Effort.}  0.5 days.
+
+% ------------------------------------------------------------------
+\subsection{F3--F4: Straps and Pipeline Test}
+
+\paragraph{What.}
+F3: Strap values become constants in the Frame object.  The
+\texttt{strap-port} declaration maps to a Frame field initialized
+from the instantiation.  F4: Compile the 7-process MIPS pipeline.
+Run all 7~hex tests.
+
+\paragraph{Modify.}
+\texttt{cast3/compile/src/cast3c-topology.scm} ($\sim$30 lines).
+
+\paragraph{Dependencies.}  F2.
+
+\paragraph{Test.}  F4: 7/7 hex tests match interpreter output.
+
+\paragraph{Effort.}  3 days (pipeline debugging).
+
+% ======================================================================
+\section{Phase G: Ghost and Else}
+\label{sec:g}
+% ======================================================================
+
+\subsection{G1--G2: Ghost Elimination and Else Guard}
+
+\paragraph{What.}
+G1: Strip all \texttt{ghost-var-decl}, \texttt{ghost-assign},
+\texttt{ghost-var-decl-init} nodes during AST loading.  They exist
+only for Lean proofs.  G2: Emit \texttt{(else-guard body ...)} as
+the final \texttt{ELSE} clause in the M3 IF chain.
+
+\paragraph{Modify.}
+\texttt{cast3/compile/src/cast3c-load.scm} --- filter ghost nodes
+($\sim$10 lines).
+\texttt{csp/src/codegen-m3.scm} --- handle \texttt{else-guard}
+($\sim$20 lines).
+
+\paragraph{Dependencies.}  F4.
+
+\paragraph{Effort.}  0.5 days each.
+
+% ======================================================================
+\section{Phase H: Performance}
+\label{sec:h}
+% ======================================================================
+
+\subsection{H1: Native Integer Optimization}
+
+\paragraph{What.}
+Use M3 \texttt{Word.T} (64-bit unsigned) directly for variables
+whose declared range fits in 64~bits.  This is the vast majority
+of variables in practice.  Use \texttt{DynamicInt} only for
+genuinely large values (e.g., \texttt{bits[128]} in the FP pipeline).
+
+cspc already does this for variables whose width is $\le 64$.
+Verify that the CHP-3 type mapping preserves this optimization.
+
+\paragraph{Read.}
+\texttt{csp/src/codegen-m3.scm} --- the \texttt{word-type?} check.
+
+\paragraph{Modify.}
+\texttt{cast3/compile/src/cast3c-load.scm} --- ensure width
+annotations are preserved ($\sim$20 lines).
+
+\paragraph{Dependencies.}  G2.
+
+\paragraph{Effort.}  1 day.
+
+% ------------------------------------------------------------------
+\subsection{H3: Performance Test}
+
+\paragraph{What.}
+Run the compiled MIPS pipeline on \texttt{count10k.hex} (200K+
+simulated MIPS instructions).  Measure wall-clock time.  Compute
+IPS.  Target: 200K+ IPS.
+
+Compare: interpreter ($\sim$2K IPS), compiled ($\ge$200K IPS),
+ratio $\ge 100\times$ speedup.
+
+\paragraph{Dependencies.}  H1.
+
+\paragraph{Test.}  \texttt{time ./minimips\_sim count10k.hex}
+$<$ 1~second.
+
+\paragraph{Effort.}  1 day (tuning if needed).
+
+% ======================================================================
+\section{File Inventory}
+\label{sec:files}
+% ======================================================================
+
+\subsection{New Files}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{File} & \textbf{Est.\ Lines} & \textbf{Task} \\
+\midrule
+\texttt{cast3c-load.scm} & 400 & A1, B1, D1, G1 \\
+\texttt{cast3c.scm} & 150 & A2 \\
+\texttt{cast3c-m3makefile.scm} & 50 & A2 \\
+\texttt{cast3c-proc.scm} & 280 & C1, C2, C3 \\
+\texttt{cast3c-records.scm} & 230 & E1, E3 \\
+\texttt{cast3c-topology.scm} & 270 & F1, F2, F3 \\
+\midrule
+\textbf{Total new} & \textbf{1,380} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Modified Files (cspc)}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{File} & \textbf{Est.\ $\Delta$} & \textbf{Task} \\
+\midrule
+\texttt{interval.scm} & +30 & B2 \\
+\texttt{codegen-m3.scm} & +60 & B3, G2 \\
+\texttt{selection.scm} & +20 & G2 \\
+\midrule
+\textbf{Total delta} & \textbf{+110} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Total new code: $\sim$1,500 lines.  Compare: cspc is $\sim$17,200
+lines.  The CHP-3 compiler adds $<$9\% to the codebase.
+
+% ======================================================================
+\section{Build and Run}
+\label{sec:build}
+% ======================================================================
+
+\subsection{Command-Line Usage}
+
+\begin{lstlisting}
+# Parse + elaborate + compile + build
+cast3fe foo.cast3 | cast3c -elaborate | cm3 -override
+
+# Or using the driver script:
+cast3/cast3c foo.cast3 --compile --run
+
+# Differential testing:
+cast3/cast3c foo.cast3 --interp > /tmp/interp.out
+cast3/cast3c foo.cast3 --compile --run > /tmp/compiled.out
+diff /tmp/interp.out /tmp/compiled.out
+\end{lstlisting}
+
+\subsection{M3 Makefile Template}
+
+\begin{lstlisting}
+import("libm3")
+import("cspsimlib")
+import("cspgrammar")
+
+Module("FooFrame")     (* process-specific frame *)
+Module("FooWorker")    (* process-specific worker *)
+Module("FooMaster")    (* top-level scheduler *)
+
+program("foo_sim")
+\end{lstlisting}
+
+% ======================================================================
+\section{Risk Assessment}
+\label{sec:risk}
+% ======================================================================
+
+\begin{center}
+\begin{tabular}{lp{4cm}p{4cm}}
+\toprule
+\textbf{Risk} & \textbf{Impact} & \textbf{Mitigation} \\
+\midrule
+cspc internals have undocumented
+  assumptions & Compilation fails on CHP-3
+  node types & Read cspc-internals.tex;
+  test each pass individually \\
+\midrule
+Procedure compilation interacts
+  badly with blocking analysis &
+  Procedures containing send/recv
+  cause incorrect block extraction &
+  Tasks (not procedures) handle
+  blocking ops; procedures are
+  non-blocking by construction \\
+\midrule
+M3 code generation produces
+  incorrect variable aliasing for
+  \texttt{+-} params & Silent data
+  corruption & Differential testing:
+  compare compiled output against
+  interpreter on 100+ test vectors \\
+\midrule
+Performance $<$ 200K IPS & Need to
+  profile and optimize & cspc already
+  achieves this; the CHP-3 overhead
+  is $<$9\% new code \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ======================================================================
+\section{Summary}
+% ======================================================================
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Total tasks & 22 \\
+Critical-path tasks & 12 \\
+New Scheme code & $\sim$1,380 lines \\
+Modified cspc code & $\sim$110 lines \\
+Estimated calendar time & 8--9 weeks \\
+Key milestone & Week 4: MIPS sequential compiles \\
+Final milestone & Week 8: 200K+ IPS on pipeline \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
