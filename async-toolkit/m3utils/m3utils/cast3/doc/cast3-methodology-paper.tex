@@ -161,6 +161,10 @@ the synthesized RTL implements the desired mathematical function.
 \item A CDC (clock-domain-crossing) model built on a single axiom
   (synchronizer resolution), from which FIFO ordering, data
   integrity, and bounded latency are proved.
+
+\item Record-based \texttt{pack}/\texttt{unpack} operations that
+  replace error-prone shift-and-mask decode with named field access,
+  used in both MIPS instruction decode and IEEE~754 field extraction.
 \end{enumerate}
 
 
@@ -203,6 +207,27 @@ It supports:
   nested \texttt{begin..end} scopes.
 \end{itemize}
 
+\subsection{Pack/unpack for record \texorpdfstring{$\leftrightarrow$}{<->} bits conversion}
+
+Record types with fixed-width fields can be converted to and from
+bit vectors using \texttt{pack} and \texttt{unpack}.  This replaces
+error-prone shift-and-mask decode with named field access:
+
+\begin{verbatim}
+type rtype_fields = record
+  op : bits[6]; rs : bits[5]; rt : bits[5];
+  rd : bits[5]; sa : bits[5]; fn : bits[6]
+end;
+...
+var rf : rtype_fields = unpack(instr);
+op := rf.op;  rs := rf.rs;  // named field access
+\end{verbatim}
+
+The MiniMIPS sequential spec uses three instruction format records
+(\texttt{rtype\_fields}, \texttt{itype\_fields}, \texttt{jtype\_fields})
+and the FP adder uses \texttt{fp\_ieee\_fields} for IEEE~754 field
+extraction and assembly.
+
 \subsection{Ghost state}
 
 Ghost variables exist only for specification.  They carry
@@ -225,7 +250,7 @@ Strap ports are pseudo-static inputs wired at instantiation time:
 \begin{verbatim}
 type T <: process (
   strap -DenormalSupport : bool;
-  port -A : bits[32]; ...
+  port -A : fp_word; ...
 );
 \end{verbatim}
 
@@ -249,9 +274,12 @@ a let-binding.
 
 \begin{verbatim}
 -- Auto-generated from mips_seq.cast3
+-- CHP unpack(instr) into rtype_fields/itype_fields/jtype_fields
+-- maps to extractBits calls in generated Lean
 def mipsStep (state : MipsState) (inp : MipsInput) : MipsState :=
   let instr := inp.LoadData
-  let op := (instr >>> 26) &&& 0x3F
+  let op := extractBits instr 31 26  -- rf.op
+  let rs := extractBits instr 25 21  -- rf.rs
   ...
 \end{verbatim}
 
@@ -432,9 +460,10 @@ marked graph.
 
 \subsection{Floating-point adder}
 
-The fadd specification is 291~lines of CHP-3 implementing the
-full IEEE~754 single-precision addition algorithm: unpack, special-case
-dispatch, alignment, addition, normalization, rounding, and packing.
+The fadd specification is 302~lines of CHP-3 implementing the
+full IEEE~754 single-precision addition algorithm: unpack (via
+\texttt{fp\_ieee\_fields} records), special-case dispatch, alignment,
+addition, normalization, rounding, and packing (via \texttt{pack}).
 
 The pipeline decomposition produces 6 stages.  The design is
 parameterized over exponent and mantissa widths and supports denormal

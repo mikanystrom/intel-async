@@ -84,17 +84,15 @@ end FPTypes.
 
 \begin{lstlisting}
 interface FPAdd;
-  (* SP constants from FPTypes(8, 23) *)
-  const M = 23; const SIGN_BIT = 31;
-  const EXP_HI = 30; const EXP_LO = 23;
-  const MANT_HI = 22;
-  (* ... *)
+  (* CLZ for (M+2)-bit mantissa *)
+  procedure clz25(m : -bits[25]) : nat;
+
   type T <: process (
     strap -DenormalSupport : bool;
-    port -A      : bits[32];   (* fp_word *)
-    port -B      : bits[32];
-    port -Mode   : nat[0..3];  (* round_mode *)
-    port +Result : bits[32];
+    port -A      : fp_word;
+    port -B      : fp_word;
+    port -Mode   : nat[0..3];
+    port +Result : fp_word;
     port +Flags  : bits[4]
   );
 end FPAdd.
@@ -130,29 +128,37 @@ The sequential loop body consists of seven consecutive phases:
   and underflow (denormal).
 \end{enumerate}
 
-In CHP notation the body uses named constants throughout:
+In CHP notation the body uses \texttt{unpack}/\texttt{pack} with
+the \texttt{fp\_ieee\_fields} record type for IEEE~754 field access:
 \begin{lstlisting}
 *[ A?a; B?b; Mode?mode;
-   (* 1. Unpack: named bit positions *)
-   var a_sign : bits[1] = a{SIGN_BIT:SIGN_BIT};
-   var a_exp  : nat     = a{EXP_HI:EXP_LO};
-   var a_mant : bits[M+2] = a{MANT_HI:MANT_LO};
+   (* 1. Unpack: record-based via unpack *)
+   var ua : fp_ieee_fields = unpack(a);
+   var ub : fp_ieee_fields = unpack(b);
+   var a_sign : bits[1] = ua.sign;
+   var a_exp  : nat     = ua.exp;
+   var a_mant : bits[M+2] = ua.mant;
    [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant
    [] else -> skip ];
-   (* 2-7. special, align, add, normalize, round, pack *)
+   (* 2-6. special, align, add, normalize, round *)
    ...
+   (* 7. Pack: record-based via pack *)
+   var rf : fp_ieee_fields;
    [ r_exp >= MAXEXP ->
-       result := (r_sign << SIGN_BIT) | (MAXEXP << EXP_LO)
+       rf.sign := r_sign; rf.exp := MAXEXP; rf.mant := 0;
+       result := pack(rf);
+       flags := flags | 4 | 1
    : else ->
-       result := (r_sign << SIGN_BIT)
-               | ((r_exp & EXP_MASK) << EXP_LO)
-               | (r_mant & MANT_MASK)
+       rf.sign := r_sign;
+       rf.exp  := r_exp & EXP_MASK;
+       rf.mant := r_mant & MANT_MASK;
+       result := pack(rf)
    ];
    Result!result; Flags!flags
 ]
 \end{lstlisting}
 
-The full body is $\sim$250 lines of CHP.  The phases are pure
+The full body is $\sim$300 lines of CHP.  The phases are pure
 computation---no communication occurs between the initial receives
 and the final sends---making the body an ideal candidate for straight
 pipelining.
@@ -246,10 +252,11 @@ logic across stages and ensures every token traverses all six stages
 \label{sec:types}
 
 All inter-stage channels carry a single 128-bit packed word,
-\texttt{stage\_data = bits[128]}.  This is a pragmatic choice: the
-CAST-3 parser does not yet support record field access (\texttt{::})
-in CHP blocks, so we pack and unpack fields manually using bit-range
-operations.
+\texttt{stage\_data = bits[128]}.  This predates the record
+\texttt{pack}/\texttt{unpack} support now available in CAST-3.
+A future revision could replace the bit-range operations with
+named record fields (as \texttt{fp\_add.cast3} now does for
+IEEE~754 field access).
 
 \subsection{Stage~1 Output Layout (Unpacked Pair)}
 
@@ -309,16 +316,18 @@ the exponent, producing incorrect results for $1.0 + 1.0$.
 
 \begin{lstlisting}
 *[ A?a; B?b;
-   (* Extract sign, exponent, mantissa from each operand *)
-   var a_sign : bits[1] = a{31:31};
-   var a_exp  : nat     = a{30:23};
-   var a_mant : bits[26] = a{22:0};
+   (* Extract IEEE fields via record unpack *)
+   var ua : fp_ieee_fields = unpack(a);
+   var ub : fp_ieee_fields = unpack(b);
+   var a_sign : bits[1] = ua.sign;
+   var a_exp  : nat     = ua.exp;
+   var a_mant : bits[M+2] = ua.mant;
    (* Add implicit 1 for normals *)
-   #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
-   #[ a_exp = 0 -> a_exp := 1 ];
+   [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant
+   [] else -> skip ];
    (* ... same for b ... *)
    (* Detect special-case flags *)
-   var a_is_nan  : bits[1] = ... ;
+   var a_is_nan : bool = (ua.exp = MAXEXP) & (ua.mant # 0);
    (* Pack and send *)
    Out!out, RawA!a, RawB!b
 ]
@@ -400,22 +409,25 @@ The final stage assembles the IEEE~754 output:
 
 \begin{lstlisting}
 *[ In?inp;
+   var rf : fp_ieee_fields;
    [ is_special = 1 ->
        result := special_result;
        flags := special_flags
    : else ->
        [ r_exp >= MAXEXP -> (* overflow: infinity *)
-           result := (r_sign << SIGN_BIT)
-                   | (MAXEXP << EXP_LO);
+           rf.sign := r_sign; rf.exp := MAXEXP; rf.mant := 0;
+           result := pack(rf);
            flags := flags | 4 | 1
        : r_exp = 0 & r_mant # 0 -> (* underflow *)
-           result := (r_sign << SIGN_BIT)
-                   | (r_mant & MANT_MASK);
+           rf.sign := r_sign; rf.exp := 0;
+           rf.mant := r_mant & MANT_MASK;
+           result := pack(rf);
            flags := flags | 2
        : else -> (* normal *)
-           result := (r_sign << SIGN_BIT)
-                   | ((r_exp & EXP_MASK) << EXP_LO)
-                   | (r_mant & MANT_MASK)
+           rf.sign := r_sign;
+           rf.exp  := r_exp & EXP_MASK;
+           rf.mant := r_mant & MANT_MASK;
+           result := pack(rf)
        ]
    ];
    Result!result; Flags!flags
@@ -714,11 +726,12 @@ with named fields would catch this class of error statically.
 \subsection{What Was Hard}
 
 \begin{enumerate}
-\item \textbf{No record field access.}  The CAST-3 parser does not
-  yet support \texttt{::} for record field access in CHP blocks.
-  This forced the bit-packing approach, which is error-prone and
-  verbose.  The single biggest improvement would be parser support
-  for record field access.
+\item \textbf{Inter-stage bit-packing.}  The pipeline stages were
+  written before record \texttt{pack}/\texttt{unpack} support was
+  added to CAST-3.  The sequential \texttt{fp\_add.cast3} now uses
+  \texttt{unpack}/\texttt{pack} with \texttt{fp\_ieee\_fields} records.
+  A future pipeline revision should adopt named record channels for
+  inter-stage data, eliminating the fragile bit-range layout.
 
 \item \textbf{Bit-width correctness.}  The carry-overflow bug shows
   that manually tracking bit widths across stages is fragile.  In a

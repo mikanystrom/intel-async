@@ -93,35 +93,43 @@ been reached:
 \label{sec:listings}
 % ======================================================================
 
-\subsection{Shared Types: \texttt{minimips\_types.cast3} (241 lines)}
+\subsection{Types and Constants: \texttt{mips\_seq.cast3} interface (687 lines total)}
 
-The types module defines the MIPS word types, opcode and function
-code enumerations with their hardware encodings, field extraction
-masks, COP0 register indices, exception codes, and arithmetic
-helper procedures.  No magic numbers --- every constant is named.
+The interface section of \texttt{mips\_seq.cast3} defines named types
+for every field width, instruction format records (used by
+\texttt{unpack} for decode), opcode and function code constants,
+exception codes, and arithmetic helper procedures.  No magic numbers
+--- every constant is named; no \texttt{bits[32]} --- the named type
+\texttt{word} is used throughout.
 
-\begin{lstlisting}[caption={Type definitions and constants (excerpt)}]
-interface MipsTypes;
+\begin{lstlisting}[caption={Type definitions, format records, and constants (excerpt)}]
+interface MipsSeq;
   (* Named types for every field width *)
   type word    = bits[32];
-  type byte    = bits[8];
-  type regidx  = bits[5];
+  type regname = nat[0..31];
   type opfield = bits[6];
+  type regidx  = bits[5];
   type funct   = bits[6];
   type shamt   = bits[5];
   type jimm    = bits[26];
-  type memcode = bits[4];
-  type exccode = nat;
 
-  (* Instruction field extraction masks *)
-  const OP_MASK    = 16_3F;       (* 6-bit opcode *)
-  const REG_MASK   = 16_1F;       (* 5-bit register *)
-  const IMM_MASK   = 16_FFFF;     (* 16-bit immediate *)
-  const JTARG_MASK = 16_3FFFFFF;  (* 26-bit jump target *)
-  const FUNCT_MASK = 16_3F;       (* 6-bit function code *)
-  const ADDR_MASK  = 16_FFFF;     (* data memory mask *)
-  const MASK32     = 16_FFFFFFFF;
-  const SIGN32     = 16_80000000;
+  (* REG_MASK still used for shift-amount masking in SLLV etc. *)
+  const REG_MASK = 16_1F;
+
+  (* Instruction format records (used by unpack for decode) *)
+  type rtype_fields = record
+    op : opfield; rs : regidx; rt : regidx;
+    rd : regidx; sa : shamt; fn : funct
+  end;
+  type itype_fields = record
+    op : opfield; rs : regidx; rt : regidx; imm : bits[16]
+  end;
+  type jtype_fields = record
+    op : opfield; target : jimm
+  end;
+
+  const MASK32 = 16_FFFFFFFF;
+  const SIGN32 = 16_80000000;
 
   (* Named opcode constants *)
   const OP_SPECIAL = 16_00;
@@ -138,92 +146,93 @@ interface MipsTypes;
   const FN_SLT  = 16_2A;
   (* ... 28 function codes total ... *)
 
-  (* Exception codes *)
-  const EXC_SYSCALL = 8;
-  const EXC_OVF     = 12;
-  const EXC_RI      = 10;
-
   (* Arithmetic helpers use named types *)
-  procedure sign_ext16(x : -word) : word;
-  procedure signed_lt(a : -word; b : -word) : nat;
-  procedure arith_shr(x : -word; amt : -nat) : word;
-  procedure add_overflows(a : -word; b : -word) : bool;
-end MipsTypes.
+  procedure sign_ext(x : -nat; n : -nat) : nat;
+  procedure signed_lt(a : -nat; b : -nat) : nat;
+  procedure arith_shr(x : -nat; amt : -nat) : nat;
+  procedure add_overflows(a : -nat; b : -nat) : bool;
+
+  type T <: process (
+    port +LoadAddr : word;
+    port -LoadData : word;
+    port +Result : word
+  );
+end MipsSeq.
 \end{lstlisting}
 
-Full file: \texttt{cast3/designs/minimips/minimips\_types.cast3}
+Full file: \texttt{cast3/designs/minimips/mips\_seq.cast3}
 
-\subsection{Sequential Spec: \texttt{minimips\_seq.cast3} (260 lines)}
+\subsection{Sequential Spec: \texttt{mips\_seq.cast3} module (687 lines)}
 
-The sequential MIPS is factored into procedures using \texttt{+-}
-(pass-by-reference) parameters.  The main loop fits on half a page.
+The sequential MIPS uses \texttt{unpack} with instruction format
+records for decode and channel-based I/O (LoadAddr/LoadData for fetch,
+Result for output).  The main loop body is a single inline decode
+followed by a dispatch selection.
 
-\begin{lstlisting}[caption={Factored decode procedure}]
-      procedure instr_decode(
-          instr : -word;
-          op : +-opfield; rs : +-regidx; rt : +-regidx;
-          rd : +-regidx; sa : +-shamt; fn : +-funct;
-          jtarg : +-jimm; raw_imm16 : +-word;
-          simm : +-word) : nat = begin
-        op    := (instr >> 26) & OP_MASK;
-        rs    := (instr >> 21) & REG_MASK;
-        rt    := (instr >> 16) & REG_MASK;
-        rd    := (instr >> 11) & REG_MASK;
-        sa    := (instr >> 6)  & REG_MASK;
-        fn    := instr & FUNCT_MASK;
-        jtarg := instr & JTARG_MASK;
-        raw_imm16 := instr & IMM_MASK;
-        simm  := sign_ext16(raw_imm16);
-        instr_decode := 0
-      end;
+\begin{lstlisting}[caption={Record-based decode via unpack}]
+      // Decode temporaries -- record-based via unpack
+      var rf        : rtype_fields;   // R-type unpack
+      var itf       : itype_fields;   // I-type unpack
+      var jtf       : jtype_fields;   // J-type unpack
+      ...
+      // Fetch (via channel)
+      LoadAddr!pc;
+      LoadData?instr;
+      // Decode -- record-based unpack
+      rf := unpack(instr);
+      itf := unpack(instr);
+      jtf := unpack(instr);
+      op      := rf.op;
+      rs      := rf.rs;
+      rt      := rf.rt;
+      rd      := rf.rd;
+      shamt_v := rf.sa;
+      funct_v := rf.fn;
+      jtarget := jtf.target;
+      raw_imm16 := itf.imm;
+      imm       := sign_ext(raw_imm16, 16);
 \end{lstlisting}
 
-\begin{lstlisting}[caption={Main loop --- no default assignments, void calls}]
+\begin{lstlisting}[caption={Main loop --- channel I/O, inline dispatch}]
       *[ [ running = true ->
         in_delay_slot := branch_pending;
         #[ branch_pending = true -> branch_pending := false ];
 
-        instr := imem[pc >> 2];
-        instr_decode(instr, op, rs, rt, rd, sa,
-                     fn, jtarg, raw_imm16, simm);
+        LoadAddr!pc;
+        LoadData?instr;
+        // ... unpack decode as above ...
 
-        (* No defaults --- each branch sets its own outputs *)
+        result := 0; dest := 0; reg_write := 0;
+        memop := MEM_NONE; exc_code := 0;
+        taken := 0; target := 0;
+        hi_new := hi; lo_new := lo; hilo_wr := 0;
+
         [ op = OP_SPECIAL ->
-          memop_v := MEM_NONE;
-          exec_rtype(fn, reg[rs], reg[rt], rd, sa,
-                     pc, hi, lo, result, dest, reg_write,
-                     taken_v, target_v, hi_new, lo_new,
-                     hilo_wr, exc_code)
-        : op >= OP_ADDI & op <= OP_LUI ->
-          taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0;
-          exec_itype(op, reg[rs], simm, raw_imm16,
-                     rt, result, dest, reg_write, exc_code)
-        : op >= OP_REGIMM & op <= OP_BGTZ ->
-          memop_v := MEM_NONE; hilo_wr := 0;
-          exec_branch(...)
-        : op = OP_COP0 -> (* 4 inline cases, all explicit *)
+          [ funct_v = FN_SLL ->
+              result := (reg[rt] << shamt_v) & MASK32;
+              dest := rd; reg_write := 1
+          [] funct_v = FN_ADD ->
+              ...
+          ]
+        [] op = OP_ADDI ->
           ...
-        : op >= OP_LB & op <= OP_SW ->
-          taken_v := 0; hilo_wr := 0;
-          exec_loadstore(...)
-        : else ->
-          reg_write := 0; taken_v := 0;
-          memop_v := MEM_NONE; hilo_wr := 0;
+        [] op >= OP_LB & op <= OP_SW ->
+          ...
+        [] else ->
           exc_code := EXC_RI
         ];
 
-        (* Post-execute: branch, exception, memory, writeback, PC *)
+        // Post-execute: branch, exception, memory, writeback, PC
         ...
       ] ]
 \end{lstlisting}
 
-Five factored procedures: \texttt{instr\_decode} (9 outputs),
-\texttt{exec\_rtype} (28 R-type instructions, 17 outputs),
-\texttt{exec\_itype} (8 I-type ALU, 4 outputs),
-\texttt{exec\_branch} (7 branch/jump types, 6 outputs),
-\texttt{exec\_loadstore} (8 load/store types, 5 outputs).
+The decode uses three record types (\texttt{rtype\_fields},
+\texttt{itype\_fields}, \texttt{jtype\_fields}) with \texttt{unpack}
+for field extraction.  The execute dispatch is inline (not factored
+into procedures in the current single-file design).
 
-Full file: \texttt{cast3/designs/minimips/minimips\_seq.cast3}
+Full file: \texttt{cast3/designs/minimips/mips\_seq.cast3}
 
 \subsection{Pipeline Fetch Stage: \texttt{pipeline/minimips\_fetch.cast3} (66 lines)}
 
@@ -441,8 +450,10 @@ structure State where
   lo   : Word
   cp0  : Fin 32 -> Word
 
-def step (s : State) (imem : Word -> Word) : State :=
-  let instr := imem (s.pc / 4)
+-- The CHP unpack(instr) into rtype_fields/itype_fields/jtype_fields
+-- maps to extractBits calls in the generated Lean
+def step (s : State) (inp : MipsInput) : State :=
+  let instr := inp.LoadData
   let opcode := extractBits instr 31 26
   let rs := extractBits instr 25 21
   let rt := extractBits instr 20 16
@@ -555,7 +566,7 @@ Counter & 2 & 1 ($T\!=\!3$\,ns)  & $2\times$ \\
 \multicolumn{2}{l}{\textit{Top-level}} \\
 \texttt{minimips\_types.cast3}       & 184 \\
 \texttt{minimips\_seq.cast3}         & 260 \\
-\texttt{mips\_seq.cast3}             & 657 \\
+\texttt{mips\_seq.cast3}             & 687 \\
 \texttt{minimips\_top.cast3}         & 88 \\
 \texttt{mips\_harness.cast3}         & 121 \\
 \texttt{sign\_ext.cast3}             & 37 \\
