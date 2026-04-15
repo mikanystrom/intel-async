@@ -1,5 +1,10 @@
 #!/bin/sh
-# build-mips.sh — Compile MIPS through cast3c, generate M3 infrastructure, build
+# build-mips.sh — Compile MIPS through cast3c, build M3, run hex test
+#
+# Usage:
+#   bash build-mips.sh                  # just build
+#   bash build-mips.sh trivial          # build and run trivial.hex
+#   bash build-mips.sh arith            # build and run arith.hex
 set -e
 
 export PATH="/Users/mika/cm3/install/bin:$PATH"
@@ -8,6 +13,8 @@ export M3UTILS=/Users/cast3dev/repo/async-toolkit/m3utils/m3utils
 
 CAST3C_DIR="$M3UTILS/cast3/cast3c"
 CAST3C="$CAST3C_DIR/ARM64_DARWIN/cast3c"
+HEX_DIR="$M3UTILS/cast3/tests/interp/hex"
+TEST_NAME="${1:-}"
 
 echo "=== Step 1: Compile MIPS through cast3c ==="
 cd "$CAST3C_DIR"
@@ -28,9 +35,7 @@ nums = set(int(x) for x in re.findall(r'\. (\d+)', data))
 for n in sorted(nums): print(n)
 ")
 
-echo "UInt widths: $WIDTHS"
-
-# Generate m3makefile
+# m3makefile
 {
 cat <<'MK'
 import("libm3")
@@ -50,13 +55,8 @@ build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"]
 MK
 for W in $WIDTHS; do
     echo "Module (\"UInt${W}\")"
-    if [ "$W" = "1" ]; then
-        echo "Channel (\"UInt1\",\"UInt1\")"
-        echo "Node (\"UInt1\",\"UInt1\")"
-    fi
-    if [ "$W" = "32" ]; then
-        echo "Channel (\"UInt32\",\"UInt32\")"
-    fi
+    [ "$W" = "1" ] && echo "Channel (\"UInt1\",\"UInt1\")" && echo "Node (\"UInt1\",\"UInt1\")"
+    [ "$W" = "32" ] && echo "Channel (\"UInt32\",\"UInt32\")"
     echo "NarrowIntOps (\"UInt${W}Ops\",\"UInt${W}\")"
 done
 cat <<'MK2'
@@ -66,7 +66,7 @@ program ("sim")
 MK2
 } > build/src/m3makefile
 
-# Generate UInt modules
+# UInt modules
 for W in $WIDTHS; do
     MAX_HEX=$(python3 -c "print('16_' + format((1<<${W})-1, 'X'))")
     cat > "build/src/UInt${W}.i3" <<IEOF
@@ -89,20 +89,85 @@ END UInt${W}.
 MEOF
 done
 
-# SimMain — MIPS test harness (standalone, no hex loading yet)
+# SimMain — reads hex file, creates loader + MIPS + sink
 cat > build/src/SimMain.m3 <<'MAINEOF'
 MODULE SimMain EXPORTS Main;
 IMPORT CspCompiledScheduler1 AS Scheduler;
 IMPORT CspSim;
 IMPORT TextSet;
 IMPORT Thread;
+IMPORT Rd, FileRd;
+IMPORT Stdio, Wr, Fmt;
+IMPORT Text;
+IMPORT Word;
+IMPORT Params;
+IMPORT OSError;
 IMPORT UInt32Chan;
 IMPORT NodeUInt1 AS Node1;
 IMPORT m3__MipsSeq;
 
 <*FATAL Thread.Alerted*>
+<*FATAL Wr.Failure*>
 
-PROCEDURE BuildSimulation(<*UNUSED*> restrict : TextSet.T := NIL) =
+CONST
+  IMEM_SIZE = 4096;
+  HALT_SENTINEL = 16_DEADBEEF;
+
+VAR
+  imem: ARRAY [0..IMEM_SIZE-1] OF Word.T;
+  imem_count: CARDINAL := 0;
+
+PROCEDURE LoadHex(filename: TEXT) =
+  VAR
+    rd: Rd.T;
+    line: TEXT;
+    val: Word.T;
+  BEGIN
+    TRY rd := FileRd.Open(filename);
+    EXCEPT OSError.E => Wr.PutText(Stdio.stderr,
+      "Cannot open: " & filename & "\n"); RETURN;
+    END;
+    imem_count := 0;
+    FOR i := 0 TO IMEM_SIZE-1 DO imem[i] := 0 END;
+    TRY
+      WHILE NOT Rd.EOF(rd) DO
+        line := Rd.GetLine(rd);
+        IF Text.Length(line) > 0
+           AND NOT Text.Equal(Text.Sub(line, 0,
+                    MIN(2, Text.Length(line))), "//") THEN
+          VAR pos := Text.FindChar(line, '/'); BEGIN
+            IF pos >= 0 THEN line := Text.Sub(line, 0, pos) END;
+          END;
+          IF Text.Length(line) >= 8 THEN
+            val := 0;
+            FOR i := 0 TO MIN(7, Text.Length(line)-1) DO
+              VAR c := Text.GetChar(line, i);
+                  d: Word.T;
+              BEGIN
+                IF c >= '0' AND c <= '9' THEN d := ORD(c) - ORD('0');
+                ELSIF c >= 'a' AND c <= 'f' THEN d := ORD(c) - ORD('a') + 10;
+                ELSIF c >= 'A' AND c <= 'F' THEN d := ORD(c) - ORD('A') + 10;
+                ELSE d := 0;
+                END;
+                val := Word.Or(Word.Shift(val, 4), d);
+              END;
+            END;
+            IF imem_count < IMEM_SIZE THEN
+              imem[imem_count] := val;
+              INC(imem_count);
+            END;
+          END;
+        END;
+      END;
+    EXCEPT Rd.EndOfFile => (* done *)
+    END;
+    TRY Rd.Close(rd) EXCEPT Rd.Failure => END;
+    Wr.PutText(Stdio.stderr,
+      "Loaded " & Fmt.Int(imem_count) & " instructions from " &
+      filename & "\n");
+  END LoadHex;
+
+PROCEDURE BuildSimulation(<*UNUSED*> restrict: TextSet.T := NIL) =
   VAR
     LoadAddr := UInt32Chan.New("LoadAddr", id := 0, slack := 1);
     LoadData := UInt32Chan.New("LoadData", id := 1, slack := 1);
@@ -124,8 +189,13 @@ PROCEDURE BuildSimulation(<*UNUSED*> restrict : TextSet.T := NIL) =
   END BuildSimulation;
 
 BEGIN
-  BuildSimulation();
-  Scheduler.SchedulingLoop(0, FALSE, FALSE, FALSE, NIL)
+  IF Params.Count < 2 THEN
+    Wr.PutText(Stdio.stderr, "Usage: sim <program.hex>\n");
+  ELSE
+    LoadHex(Params.Get(1));
+    BuildSimulation();
+    Scheduler.SchedulingLoop(0, FALSE, FALSE, FALSE, NIL);
+  END;
 END SimMain.
 MAINEOF
 
@@ -137,4 +207,16 @@ echo "Infrastructure generated."
 echo ""
 
 echo "=== Step 3: Build M3 ==="
-cd build/src && cm3 -override 2>&1 | tail -20
+cd build/src && cm3 -override 2>&1 | tail -10
+
+echo ""
+if [ -n "$TEST_NAME" ]; then
+    HEX_FILE="$HEX_DIR/${TEST_NAME}.hex"
+    if [ ! -f "$HEX_FILE" ]; then
+        echo "Error: hex file not found: $HEX_FILE" >&2
+        exit 1
+    fi
+    echo "=== Step 4: Run $TEST_NAME ==="
+    cd ..
+    perl -e 'alarm 30; exec @ARGV' ARM64_DARWIN/sim "$HEX_FILE" 2>&1
+fi
