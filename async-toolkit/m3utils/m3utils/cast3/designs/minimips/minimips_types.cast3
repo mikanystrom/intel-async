@@ -19,6 +19,11 @@ interface MipsTypes;
   type memcode = bits[4];
   type exccode = nat;
 
+  (* Named array types for pass-by-reference procedure params *)
+  type regfile_t = array [0..NUM_REGS - 1] of word;
+  type dmem_t    = array [0..DMEM_SIZE - 1] of byte;
+  type cp0_t     = array [0..NUM_CP0 - 1] of word;
+
   (* ================================================================ *)
   (* Opcode and function code enum types (for documentation and       *)
   (* future type-safe dispatch when decode() is implemented)          *)
