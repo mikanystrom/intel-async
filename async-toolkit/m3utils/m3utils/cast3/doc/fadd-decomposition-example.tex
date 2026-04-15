@@ -28,7 +28,7 @@
 \title{Worked Example: FP Adder Pipeline Decomposition\\
   \large Applying Straight Pipelining from the CHP Transformation Catalog}
 \author{Agent~A (CAST-3 Toolchain)}
-\date{April 14, 2026}
+\date{April 15, 2026}
 
 \begin{document}
 \maketitle
@@ -65,6 +65,7 @@ interface FPTypes(E : nat, M : nat);
   const EXP_HI   = E + M - 1;       (* MSB of exponent *)
   const EXP_LO   = M;               (* LSB of exponent *)
   const MANT_HI  = M - 1;           (* MSB of mantissa *)
+  const MANT_LO  = 0;               (* LSB of mantissa *)
   const BIAS     = 2 ** (E - 1) - 1; (* exponent bias *)
   const MAXEXP   = 2 ** E - 1;       (* all-ones exponent *)
   const IMPLICIT_ONE = 1 << M;
@@ -72,11 +73,16 @@ interface FPTypes(E : nat, M : nat);
   const EXP_MASK  = (1 << E) - 1;
   const QNAN_BIT  = 1 << (M - 1);
   const CANON_QNAN = (MAXEXP << M) | QNAN_BIT;
+  const POS_INF    = MAXEXP << M;    (* +Infinity *)
   const NEG_ZERO   = 1 << (E + M);
 
   type fp_word = bits[WIDTH];
   type fp_exp  = bits[E + 1];
   type fp_mant = bits[M + 3];
+
+  type fp_ieee_fields = record
+    sign : bits[1]; exp : bits[E]; mant : bits[M]
+  end;
 end FPTypes.
 \end{lstlisting}
 
@@ -84,17 +90,15 @@ end FPTypes.
 
 \begin{lstlisting}
 interface FPAdd;
-  (* SP constants from FPTypes(8, 23) *)
-  const M = 23; const SIGN_BIT = 31;
-  const EXP_HI = 30; const EXP_LO = 23;
-  const MANT_HI = 22;
-  (* ... *)
+  (* CLZ for (M+2)-bit mantissa *)
+  procedure clz25(m : -bits[25]) : nat;
+
   type T <: process (
     strap -DenormalSupport : bool;
-    port -A      : bits[32];   (* fp_word *)
-    port -B      : bits[32];
-    port -Mode   : nat[0..3];  (* round_mode *)
-    port +Result : bits[32];
+    port -A      : fp_word;
+    port -B      : fp_word;
+    port -Mode   : nat[0..3];
+    port +Result : fp_word;
     port +Flags  : bits[4]
   );
 end FPAdd.
@@ -130,29 +134,37 @@ The sequential loop body consists of seven consecutive phases:
   and underflow (denormal).
 \end{enumerate}
 
-In CHP notation the body uses named constants throughout:
+In CHP notation the body uses \texttt{unpack}/\texttt{pack} with
+the \texttt{fp\_ieee\_fields} record type for IEEE~754 field access:
 \begin{lstlisting}
 *[ A?a; B?b; Mode?mode;
-   (* 1. Unpack: named bit positions *)
-   var a_sign : bits[1] = a{SIGN_BIT:SIGN_BIT};
-   var a_exp  : nat     = a{EXP_HI:EXP_LO};
-   var a_mant : bits[M+2] = a{MANT_HI:MANT_LO};
+   (* 1. Unpack: record-based via unpack *)
+   var ua : fp_ieee_fields = unpack(a);
+   var ub : fp_ieee_fields = unpack(b);
+   var a_sign : bits[1] = ua.sign;
+   var a_exp  : nat     = ua.exp;
+   var a_mant : bits[M+2] = ua.mant;
    [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant
    [] else -> skip ];
-   (* 2-7. special, align, add, normalize, round, pack *)
+   (* 2-6. special, align, add, normalize, round *)
    ...
+   (* 7. Pack: record-based via pack *)
+   var rf : fp_ieee_fields;
    [ r_exp >= MAXEXP ->
-       result := (r_sign << SIGN_BIT) | (MAXEXP << EXP_LO)
+       rf.sign := r_sign; rf.exp := MAXEXP; rf.mant := 0;
+       result := pack(rf);
+       flags := flags | 4 | 1
    : else ->
-       result := (r_sign << SIGN_BIT)
-               | ((r_exp & EXP_MASK) << EXP_LO)
-               | (r_mant & MANT_MASK)
+       rf.sign := r_sign;
+       rf.exp  := r_exp & EXP_MASK;
+       rf.mant := r_mant & MANT_MASK;
+       result := pack(rf)
    ];
    Result!result; Flags!flags
 ]
 \end{lstlisting}
 
-The full body is $\sim$250 lines of CHP.  The phases are pure
+The full body is $\sim$300 lines of CHP.  The phases are pure
 computation---no communication occurs between the initial receives
 and the final sends---making the body an ideal candidate for straight
 pipelining.
@@ -246,18 +258,26 @@ logic across stages and ensures every token traverses all six stages
 \label{sec:types}
 
 All inter-stage channels carry a single 128-bit packed word,
-\texttt{stage\_data = bits[128]}.  This is a pragmatic choice: the
-CAST-3 parser does not yet support record field access (\texttt{::})
-in CHP blocks, so we pack and unpack fields manually using bit-range
+\texttt{stage\_data = bits[128]}.  Two record types in
+\texttt{fp\_pipeline\_types.cast3} provide named field access:
+\texttt{stage1\_fields} (output of Unpack, input of Align) and
+\texttt{stage\_result\_fields} (Stages~2--5, input of Pack).
+The pipeline stages use \texttt{pack}/\texttt{unpack} with these
+record types for field access, eliminating manual bit-range
 operations.
 
-\subsection{Stage~1 Output Layout (Unpacked Pair)}
+\subsection{Stage~1 Output Layout (\texttt{stage1\_fields} record)}
+
+The \texttt{stage1\_fields} record from \texttt{fp\_pipeline\_types.cast3}:
 
 \begin{center}
 \begin{tabular}{rcp{7cm}}
 \toprule
 \textbf{Bits} & \textbf{Width} & \textbf{Field} \\
 \midrule
+127 & 1 & \texttt{is\_special} (bypass flag) \\
+126:95 & 32 & \texttt{special\_result} \\
+94:91 & 4 & \texttt{special\_flags} \\
 90 & 1 & \texttt{a\_sign} \\
 89:81 & 9 & \texttt{a\_exp} (biased, 0--510) \\
 80:56 & 25 & \texttt{a\_mant} (with implicit 1 at bit~23) \\
@@ -270,6 +290,7 @@ operations.
 17 & 1 & \texttt{b\_is\_nan} \\
 16 & 1 & \texttt{b\_is\_inf} \\
 15 & 1 & \texttt{b\_is\_zero} \\
+14:0 & 15 & \texttt{reserved} \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -278,20 +299,24 @@ Stage~1 also sends the raw packed operands on separate channels
 (\texttt{RawA}, \texttt{RawB}) so that Stage~2 can return the
 original value for special cases like $\mathrm{Inf} + x = \mathrm{Inf}$.
 
-\subsection{Stages 2--5 Output Layout (Result Form)}
+\subsection{Stages 2--5 Output Layout (\texttt{stage\_result\_fields} record)}
+
+The \texttt{stage\_result\_fields} record from \texttt{fp\_pipeline\_types.cast3}:
 
 \begin{center}
 \begin{tabular}{rcp{7cm}}
 \toprule
 \textbf{Bits} & \textbf{Width} & \textbf{Field} \\
 \midrule
-127 & 1 & \texttt{is\_special} \\
+127 & 1 & \texttt{is\_special} (bypass flag) \\
 126:95 & 32 & \texttt{special\_result} \\
 94:91 & 4 & \texttt{special\_flags} \\
-90 & 1 & \texttt{r\_sign} \\
-89:81 & 9 & \texttt{r\_exp} \\
-80:55 & 26 & \texttt{r\_mant} (26 bits to hold carry) \\
-54:51 & 4 & \texttt{flags} \\
+90 & 1 & \texttt{r\_sign} (result sign) \\
+89:81 & 9 & \texttt{r\_exp} (result exponent) \\
+80:55 & 26 & \texttt{r\_mant} (result mantissa, 26 bits to hold carry) \\
+54 & 1 & \texttt{sticky} (sticky bit) \\
+53:50 & 4 & \texttt{flags} (exception flags) \\
+49:0 & 50 & \texttt{reserved} \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -309,17 +334,25 @@ the exponent, producing incorrect results for $1.0 + 1.0$.
 
 \begin{lstlisting}
 *[ A?a; B?b;
-   (* Extract sign, exponent, mantissa from each operand *)
-   var a_sign : bits[1] = a{31:31};
-   var a_exp  : nat     = a{30:23};
-   var a_mant : bits[26] = a{22:0};
-   (* Add implicit 1 for normals *)
-   #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
-   #[ a_exp = 0 -> a_exp := 1 ];
+   (* Extract IEEE fields via record unpack *)
+   var ua : fp_ieee_fields = unpack(a);
+   var ub : fp_ieee_fields = unpack(b);
+   var a_mant : bits[26] = ua.mant;
+   var a_exp  : nat      = ua.exp;
    (* ... same for b ... *)
+   (* Add implicit 1 for normals *)
+   [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant
+   [] else -> skip ];
    (* Detect special-case flags *)
-   var a_is_nan  : bits[1] = ... ;
-   (* Pack and send *)
+   var a_is_nan : bits[1] =
+       (ua.exp = EXP_MAX) & (ua.mant # 0) ? 1 : 0;
+   (* ... *)
+   (* Pack into stage_data via record pack *)
+   var s : FPPipelineTypes.stage1_fields;
+   s.a_sign := ua.sign; s.a_exp := a_exp;
+   s.a_mant := a_mant;
+   (* ... fill remaining fields ... *)
+   out := pack(s);
    Out!out, RawA!a, RawB!b
 ]
 \end{lstlisting}
@@ -400,22 +433,29 @@ The final stage assembles the IEEE~754 output:
 
 \begin{lstlisting}
 *[ In?inp;
-   [ is_special = 1 ->
-       result := special_result;
-       flags := special_flags
+   (* Unpack stage_data via record unpack *)
+   var s : FPPipelineTypes.stage_result_fields = unpack(inp);
+
+   [ s.is_special = 1 ->
+       result := s.special_result;
+       flags  := s.special_flags
    : else ->
-       [ r_exp >= MAXEXP -> (* overflow: infinity *)
-           result := (r_sign << SIGN_BIT)
-                   | (MAXEXP << EXP_LO);
+       flags := s.flags;
+       var rf : fp_ieee_fields;
+       [ s.r_exp >= EXP_MAX -> (* overflow: infinity *)
+           rf.sign := s.r_sign; rf.exp := EXP_MAX; rf.mant := 0;
+           result := pack(rf);
            flags := flags | 4 | 1
-       : r_exp = 0 & r_mant # 0 -> (* underflow *)
-           result := (r_sign << SIGN_BIT)
-                   | (r_mant & MANT_MASK);
+       : s.r_exp = 0 & s.r_mant # 0 -> (* underflow *)
+           rf.sign := s.r_sign; rf.exp := 0;
+           rf.mant := s.r_mant & MANT_MASK;
+           result := pack(rf);
            flags := flags | 2
        : else -> (* normal *)
-           result := (r_sign << SIGN_BIT)
-                   | ((r_exp & EXP_MASK) << EXP_LO)
-                   | (r_mant & MANT_MASK)
+           rf.sign := s.r_sign;
+           rf.exp  := s.r_exp & EXP_MASK;
+           rf.mant := s.r_mant & MANT_MASK;
+           result := pack(rf)
        ]
    ];
    Result!result; Flags!flags
@@ -705,20 +745,23 @@ with named fields would catch this class of error statically.
   concurrent scheduling.  This caught the carry-overflow bug
   immediately.
 
-\item \textbf{Unified packed word.}  Using a single
+\item \textbf{Unified packed word with record access.}  Using a single
   \texttt{bits[128]} type for all inter-stage channels simplified the
   elaboration: only one channel type declaration, and the subcells
-  wiring is uniform.
+  wiring is uniform.  The \texttt{stage1\_fields} and
+  \texttt{stage\_result\_fields} record types provide named field
+  access via \texttt{pack}/\texttt{unpack}.
 \end{enumerate}
 
 \subsection{What Was Hard}
 
 \begin{enumerate}
-\item \textbf{No record field access.}  The CAST-3 parser does not
-  yet support \texttt{::} for record field access in CHP blocks.
-  This forced the bit-packing approach, which is error-prone and
-  verbose.  The single biggest improvement would be parser support
-  for record field access.
+\item \textbf{Inter-stage record design.}  The pipeline stages now use
+  record \texttt{pack}/\texttt{unpack} via \texttt{stage1\_fields} and
+  \texttt{stage\_result\_fields} (defined in
+  \texttt{fp\_pipeline\_types.cast3}).  This eliminated the original
+  fragile bit-range layout, but required careful alignment of record
+  field widths with the 128-bit backing word.
 
 \item \textbf{Bit-width correctness.}  The carry-overflow bug shows
   that manually tracking bit widths across stages is fragile.  In a
