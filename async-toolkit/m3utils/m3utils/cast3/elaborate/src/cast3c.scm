@@ -1,7 +1,9 @@
 ;; cast3c.scm — CHP-3 to Modula-3 compiler driver
 ;;
-;; Phase A3: Load a CHP-3 flat-design S-expression and compile it
+;; Phase A3+C1+C2: Load a CHP-3 flat-design S-expression and compile it
 ;; through cspc's 9-pass pipeline to generate Modula-3 code.
+;; Procedure declarations are compiled to M3 PROCEDUREs and emitted
+;; before the process body (Phase C1+C2).
 ;;
 ;; Usage (from mscheme):
 ;;   (load "cast3c.scm")
@@ -20,6 +22,10 @@
 ;; The adapter defines cast3c-convert-stmt, cast3c-convert-expr, etc.
 ;; (prefixed to avoid collision with cspc's own convert-stmt/convert-expr).
 (load "cast3c-adapter.scm")
+
+;; Load procedure compilation (Phase C1+C2).
+;; Compiles CHP-3 procedure declarations to M3 PROCEDURE declarations.
+(load "cast3c-procedures.scm")
 
 ;; Load cspc's compilation infrastructure.
 ;; cspc.scm loads all 40+ .scm files (passes, codegen, etc.)
@@ -226,49 +232,82 @@
     (display (string-append "cast3c: compiling process " proc-name))
     (newline)
 
-    ;; Step 2: Initialize cspc globals
-    (cast3c-init-globals! proc-name)
+    ;; Step 1b: Extract and compile CHP-3 procedure declarations
+    ;; (Phase C1+C2).  Procedures are non-blocking and compile to
+    ;; M3 PROCEDURE declarations emitted before the process body.
+    (let ((proc-code (cast3c-compile-procedures sexp)))
+      (if (> (string-length proc-code) 0)
+          (begin
+            (display "cast3c: compiled procedure declarations")
+            (newline))
+          (begin
+            (display "cast3c: no procedure declarations found")
+            (newline)))
 
-    ;; Step 3: Build cellinfo
-    (set! *cellinfo* (cast3c-build-cellinfo proc-name ports))
+      ;; Step 2: Initialize cspc globals
+      (cast3c-init-globals! proc-name)
 
-    ;; Step 4: Convert CHP body to cspc format using the adapter.
-    ;; We call cast3c-convert-stmt (NOT convert-stmt, which is cspc's
-    ;; M3-object-based converter loaded from convert.scm).
-    (let ((cspc-body (cast3c-convert-stmt chp-body)))
-      (display "cast3c: adapter conversion complete")
-      (newline)
+      ;; Step 3: Build cellinfo
+      (set! *cellinfo* (cast3c-build-cellinfo proc-name ports))
 
-      ;; Step 5: Set up the program text (cspc's text0)
-      ;; Port declarations are NOT in the text; they are in *cellinfo*.
-      ;; cspc's switch-proc! only puts struct decls + process body in text.
-      ;; The adapter already produces post-desugared format (var1/decl1),
-      ;; so we just simplify (no desugar-stmt round-trip needed).
-      (set! *the-text* (simplify-stmt cspc-body))
-      (set! text0 *the-text*)
+      ;; Step 4: Convert CHP body to cspc format using the adapter.
+      ;; We call cast3c-convert-stmt (NOT convert-stmt, which is cspc's
+      ;; M3-object-based converter loaded from convert.scm).
+      (let ((cspc-body (cast3c-convert-stmt chp-body)))
+        (display "cast3c: adapter conversion complete")
+        (newline)
 
-      (display "cast3c: text0 set, ready to compile")
-      (newline)
+        ;; Step 5: Set up the program text (cspc's text0)
+        ;; Port declarations are NOT in the text; they are in *cellinfo*.
+        ;; cspc's switch-proc! only puts struct decls + process body in text.
+        ;; The adapter already produces post-desugared format (var1/decl1),
+        ;; so we just simplify (no desugar-stmt round-trip needed).
+        (set! *the-text* (simplify-stmt cspc-body))
+        (set! text0 *the-text*)
 
-      ;; Step 6: Run the 9-pass pipeline
-      (display "cast3c: running compile!...")
-      (newline)
-      (compile!)
+        (display "cast3c: text0 set, ready to compile")
+        (newline)
 
-      (display "cast3c: compile! complete — 9 passes done")
-      (newline)
+        ;; Step 6: Run the 9-pass pipeline
+        (display "cast3c: running compile!...")
+        (newline)
+        (compile!)
 
-      ;; Step 7: Ensure build directory exists for M3 output
-      (system "mkdir -p build/src")
+        (display "cast3c: compile! complete — 9 passes done")
+        (newline)
 
-      ;; Step 8: Generate M3 code
-      (display "cast3c: running do-m3!...")
-      (newline)
-      (do-m3!)
+        ;; Step 7: Ensure build directory exists for M3 output
+        (system "mkdir -p build/src")
 
-      (display (string-append "cast3c: M3 code generated for " proc-name))
-      (newline)
-      'ok)))
+        ;; Step 8: Generate M3 code (process body via cspc pipeline)
+        (display "cast3c: running do-m3!...")
+        (newline)
+        (do-m3!)
+
+        ;; Step 9: Inject compiled procedures into the M3 module file.
+        ;; Procedures are written to a separate file that the m3makefile
+        ;; can include, or appended to the module.  For Phase C, we write
+        ;; a companion _procs.m3 file.
+        (if (> (string-length proc-code) 0)
+            (let* ((root (m3-ident (string->symbol proc-name)))
+                   (pfn  (string-append (build-dir) root "_procs.m3"))
+                   (pwr  (FileWr.Open pfn)))
+              (Wr.PutText pwr
+                (string-append
+                 "MODULE " root "_procs;" (string #\newline)
+                 (string #\newline)
+                 "IMPORT Word;" (string #\newline)
+                 (string #\newline)
+                 proc-code
+                 (string #\newline)
+                 "BEGIN END " root "_procs." (string #\newline)))
+              (Wr.Close pwr)
+              (display (string-append "cast3c: procedures written to " pfn))
+              (newline)))
+
+        (display (string-append "cast3c: M3 code generated for " proc-name))
+        (newline)
+        'ok))))
 
 
 ;; Convenience: compile a .cast3 file
