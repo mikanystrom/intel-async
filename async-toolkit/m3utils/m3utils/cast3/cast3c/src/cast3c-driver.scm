@@ -122,17 +122,19 @@
                                 (else 'in)))
                         (ty   (cadddr port))
                         (width (cast3c-type-bit-width ty))
+                        ;; Channel type format: (channel standard.channel.bd (WIDTH) 1 MAXVAL f (sub-ports...))
+                        ;; The (WIDTH) is a list because cspfe writes standard.channel.bd(N)
+                        ;; which Scheme reads as the symbol followed by a list.
                         (chan-type
-                         (list 'channel
-                               (string->symbol
-                                (string-append "standard.channel.bd("
-                                               (number->string width) ")"))
-                               1
-                               (expt 2 width)
-                               'f
-                               (list (list 'port-definition 'D
-                                           (if (eq? dir 'in) 'out 'in)
-                                           (list 'node #t width))))))
+                         (list 'channel 'standard.channel.bd (list width)
+                               1 (expt 2 width) 'f
+                               (list
+                                (list 'port-definition 'C 'out
+                                      (list 'structure 'standard.channel.bdc
+                                            (list (list 'port-definition 'q 'out '(node #f 1))
+                                                  (list 'port-definition 'a 'in '(node #f 1)))))
+                                (list 'port-definition 'D 'out
+                                      (list 'node #t width))))))
                    (list 'port-definition name dir chan-type)))
                ports))
          ;; Standard system ports that cspc expects on every process
@@ -162,7 +164,11 @@
     (cond
       ((not (pair? node)) #f)
       ((eq? (car node) 'module)
-       (set! mod-name (cadr node)))
+       (set! mod-name (cadr node))
+       ;; Recurse into module children to find chp, reveal, etc.
+       (for-each (lambda (child)
+                   (if (pair? child) (walk child)))
+                 (cdr node)))
       ((eq? (car node) 'process-type)
        (set! ports (filter (lambda (p)
                              (and (pair? p) (eq? (car p) 'port)))

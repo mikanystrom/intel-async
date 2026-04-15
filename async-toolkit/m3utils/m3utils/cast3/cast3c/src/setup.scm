@@ -85,16 +85,18 @@
 
 (define *ai* #f)
 
-;; The cast3c-specific .scm files (adapter, records, rangecheck,
-;; procedures, tasks, topology) are compiled into the cast3c binary
-;; via LinkCompiledSchemeAs and are already registered.
-;;
-;; cast3c.scm defines the compilation flow (cast3c-compile-sexp!,
-;; cast3c-init-globals!, cast3c-build-cellinfo, etc.) and is also
-;; compiled into the binary.
-;;
-;; cast3c-driver.scm provides top-level entry points (cast3c-compile-file!,
-;; cast3c-compile-cast3!, cast3c-compile-design!) and is loaded at runtime.
+;; Load cast3c-specific modules.  These are loaded in dependency order:
+;; adapter first (no deps), then records and rangecheck (no cross-deps),
+;; then procedures (depends on records+rangecheck), then tasks (depends
+;; on adapter), then topology (depends on adapter+tasks).
+(load "cast3c-adapter.scm")
+(load "cast3c-records.scm")
+(load "cast3c-rangecheck.scm")
+(load "cast3c-procedures.scm")
+(load "cast3c-tasks.scm")
+(load "cast3c-topology.scm")
+
+;; cast3c-driver.scm provides the compilation flow and entry points.
 (load "cast3c-driver.scm")
 
 (display "cast3c setup complete.") (newline)
