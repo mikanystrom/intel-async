@@ -330,13 +330,13 @@
                   (seq (assign (ident "memop") (ident "MEM_LB")) (assign (ident "dest") (ident "rt")) (assign (ident "reg_write") (int-lit 1))))
                 (guard (eq (ident "op") (ident "OP_LH"))
                   (det-sel
-                (guard (bit-and (ident "addr") (ne (int-lit 1) (int-lit 0)))
+                (guard (ne (bit-and (ident "addr") (int-lit 1)) (int-lit 0))
                   (assign (ident "exc_code") (ident "EXC_ADEL")))
                 (else-guard
                   (seq (assign (ident "memop") (ident "MEM_LH")) (assign (ident "dest") (ident "rt")) (assign (ident "reg_write") (int-lit 1))))))
                 (guard (eq (ident "op") (ident "OP_LW"))
                   (det-sel
-                (guard (bit-and (ident "addr") (ne (int-lit 3) (int-lit 0)))
+                (guard (ne (bit-and (ident "addr") (int-lit 3)) (int-lit 0))
                   (assign (ident "exc_code") (ident "EXC_ADEL")))
                 (else-guard
                   (seq (assign (ident "memop") (ident "MEM_LW")) (assign (ident "dest") (ident "rt")) (assign (ident "reg_write") (int-lit 1))))))
@@ -344,7 +344,7 @@
                   (seq (assign (ident "memop") (ident "MEM_LBU")) (assign (ident "dest") (ident "rt")) (assign (ident "reg_write") (int-lit 1))))
                 (guard (eq (ident "op") (ident "OP_LHU"))
                   (det-sel
-                (guard (bit-and (ident "addr") (ne (int-lit 1) (int-lit 0)))
+                (guard (ne (bit-and (ident "addr") (int-lit 1)) (int-lit 0))
                   (assign (ident "exc_code") (ident "EXC_ADEL")))
                 (else-guard
                   (seq (assign (ident "memop") (ident "MEM_LHU")) (assign (ident "dest") (ident "rt")) (assign (ident "reg_write") (int-lit 1))))))
@@ -352,13 +352,13 @@
                   (assign (ident "memop") (ident "MEM_SB")))
                 (guard (eq (ident "op") (ident "OP_SH"))
                   (det-sel
-                (guard (bit-and (ident "addr") (ne (int-lit 1) (int-lit 0)))
+                (guard (ne (bit-and (ident "addr") (int-lit 1)) (int-lit 0))
                   (assign (ident "exc_code") (ident "EXC_ADES")))
                 (else-guard
                   (assign (ident "memop") (ident "MEM_SH")))))
                 (guard (eq (ident "op") (ident "OP_SW"))
                   (det-sel
-                (guard (bit-and (ident "addr") (ne (int-lit 3) (int-lit 0)))
+                (guard (ne (bit-and (ident "addr") (int-lit 3)) (int-lit 0))
                   (assign (ident "exc_code") (ident "EXC_ADES")))
                 (else-guard
                   (assign (ident "memop") (ident "MEM_SW")))))

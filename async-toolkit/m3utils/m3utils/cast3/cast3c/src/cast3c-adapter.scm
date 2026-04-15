@@ -76,19 +76,39 @@
     ((eq? (car expr) 'exp)
      (list '** (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
 
-    ;; Comparison operators
+    ;; Comparison operators — constant-fold when both operands are literals.
+    ;; This handles parser precedence issues like `addr & 1 # 0` being
+    ;; parsed as `addr & (ne 1 0)` instead of `(addr & 1) # 0`.
     ((eq? (car expr) 'eq)
-     (list '== (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+     (let ((a (cast3c-convert-expr (cadr expr)))
+           (b (cast3c-convert-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (if (= a b) 1 0)
+           (list '== a b))))
     ((eq? (car expr) 'ne)
-     (list '!= (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+     (let ((a (cast3c-convert-expr (cadr expr)))
+           (b (cast3c-convert-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (if (not (= a b)) 1 0)
+           (list '!= a b))))
     ((eq? (car expr) 'gt)
-     (list '> (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+     (let ((a (cast3c-convert-expr (cadr expr)))
+           (b (cast3c-convert-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (if (> a b) 1 0)
+           (list '> a b))))
     ((eq? (car expr) 'lt)
-     (list '< (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+     (let ((a (cast3c-convert-expr (cadr expr)))
+           (b (cast3c-convert-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (if (< a b) 1 0)
+           (list '< a b))))
     ((eq? (car expr) 'ge)
-     (list '>= (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+     (let ((a (cast3c-convert-expr (cadr expr)))
+           (b (cast3c-convert-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (if (>= a b) 1 0)
+           (list '>= a b))))
     ((eq? (car expr) 'le)
-     (list '<= (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+     (let ((a (cast3c-convert-expr (cadr expr)))
+           (b (cast3c-convert-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (if (<= a b) 1 0)
+           (list '<= a b))))
 
     ;; Bitwise operators
     ;; CHP-3 'and' is bitwise AND; cspc uses '&' for bitwise, '&&' for logical.
