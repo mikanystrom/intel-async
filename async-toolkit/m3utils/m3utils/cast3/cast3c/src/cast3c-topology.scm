@@ -114,7 +114,7 @@
        (let ((proc (car items)))
          ;; Check if this process has a subcells block
          (let check ((blocks (if (> (length proc) 4)
-                                 (list-tail proc 4)
+                                 (cdr (cdddr proc))
                                  '())))
            (cond
              ((null? blocks) (loop (cdr items)))
@@ -138,7 +138,7 @@
 ;; Extract the subcells block from a process.
 (define (cast3c-get-subcells proc)
   (let loop ((blocks (if (> (length proc) 4)
-                         (list-tail proc 4)
+                         (cdr (cdddr proc))
                          '())))
     (cond
       ((null? blocks) #f)
@@ -583,7 +583,7 @@
          (ports-node (cadddr proc-def))
          ;; Extract blocks (chp, subcells, etc.)
          (blocks (if (> (length proc-def) 4)
-                     (list-tail proc-def 4)
+                     (cdr (cdddr proc-def))
                      '()))
          ;; Build port list for process-type
          (port-list (if (and (pair? ports-node)
@@ -593,8 +593,11 @@
          ;; Build the process-type with ports
          (proc-type (cons 'process-type port-list)))
 
-    ;; Construct a cast3-file with a module containing a reveal
+    ;; Construct a cast3-file with an interface (for port extraction)
+    ;; and a module (for the CHP body)
     `(cast3-file
+       (interface ,mod-name
+         (type-opaque ,type-name ,proc-type))
        (module ,mod-name (exports ,mod-name)
          (reveal ,type-name
            (process ,@blocks))))))

@@ -313,15 +313,9 @@
                               (number->string ret) ")")))
     (cast3c-compile-file! tmp)))
 
-;; Compile a multi-process design
-(define (cast3c-compile-design! sexp-file)
-  (display (string-append "cast3c: compiling design from " sexp-file))
-  (newline)
-  (let ((sexp (call-with-input-file sexp-file read)))
-    (cast3c-compile-sexp! sexp)
-    (display "cast3c: design compilation complete")
-    (newline)
-    'ok))
+;; Multi-process design compilation: cast3c-compile-design! is
+;; defined in cast3c-topology.scm (takes a flat-design sexp).
+;; cast3c-compile-design-file! (also in topology) takes a filename.
 
 
 (display "cast3c-driver.scm loaded.") (newline)
