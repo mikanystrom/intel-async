@@ -455,6 +455,171 @@
                sexp))))
 
 
+;; ===================================================================
+;; Pack/unpack expansion
+;; ===================================================================
+
+;; Build a var→record-type-name map from var1 decl nodes in the body.
+;; Scans for (var1 (decl1 (id name) (structure #f record-name) ...))
+(define (cast3c-build-var-type-map body)
+  (define result '())
+  (define (walk node)
+    (cond
+      ((not (pair? node)) #f)
+      ((and (eq? (car node) 'var1)
+            (pair? (cadr node))
+            (eq? (car (cadr node)) 'decl1))
+       (let* ((decl (cadr node))
+              (id-node (cadr decl))
+              (ty (caddr decl)))
+         (if (and (pair? id-node) (eq? (car id-node) 'id)
+                  (pair? ty) (eq? (car ty) 'structure))
+             (let ((var-name (cadr id-node))
+                   (rec-name (caddr ty)))
+               (set! result
+                     (cons (cons var-name
+                                 (if (symbol? rec-name)
+                                     (symbol->string rec-name)
+                                     rec-name))
+                           result))))))
+      (else (for-each (lambda (c) (if (pair? c) (walk c))) (cdr node)))))
+  (walk body)
+  result)
+
+;; Look up which record type a variable has
+(define (cast3c-var-record-type var-name var-map)
+  (let ((entry (assoc var-name var-map)))
+    (if entry (cdr entry) #f)))
+
+;; Expand pack/unpack and member-access in a cspc body.
+(define (cast3c-expand-pack-unpack body)
+  (let ((var-map (cast3c-build-var-type-map body)))
+
+    (define (expand-stmt node)
+      (cond
+        ((not (pair? node)) node)
+
+        ;; Convert struct-typed var declarations to integer type.
+        ;; (var1 (decl1 (id p) (structure #f pair) none ...))
+        ;; → (var1 (decl1 (id p) (integer #f #f WIDTH ()) none ...))
+        ((and (eq? (car node) 'var1)
+              (pair? (cadr node))
+              (eq? (car (cadr node)) 'decl1))
+         (let* ((decl (cadr node))
+                (ty (caddr decl)))
+           (if (and (pair? ty) (eq? (car ty) 'structure))
+               (let* ((rec-name (if (symbol? (caddr ty))
+                                    (symbol->string (caddr ty))
+                                    (caddr ty)))
+                      (width (cast3c-record-total-width rec-name)))
+                 (if (> width 0)
+                     ;; Replace the type in decl1, keeping everything else
+                     (list 'var1
+                           (list 'decl1 (cadr decl)
+                                 (list 'integer #f #f width '())
+                                 'none))
+                     node))
+               node)))
+
+        ;; (eval (call-intrinsic unpack DEST SRC))
+        ;; → (assign DEST SRC) — just copy the packed word
+        ((and (eq? (car node) 'eval)
+              (pair? (cadr node))
+              (eq? (car (cadr node)) 'call-intrinsic)
+              (eq? (cadr (cadr node)) 'unpack))
+         (let ((dest (caddr (cadr node)))
+               (src  (cadddr (cadr node))))
+           (list 'assign dest (expand-expr src))))
+
+        ;; (assign (member-access (id p) field) val) → bit-field write
+        ((and (eq? (car node) 'assign)
+              (pair? (cadr node))
+              (eq? (car (cadr node)) 'member-access))
+         (let* ((ma (cadr node))
+                (base-expr (cadr ma))
+                (field-sym (caddr ma))
+                (field-name (if (symbol? field-sym) (symbol->string field-sym) field-sym))
+                (val (expand-expr (caddr node)))
+                (var-name (if (and (pair? base-expr) (eq? (car base-expr) 'id))
+                              (cadr base-expr) #f))
+                (rec-name (if var-name (cast3c-var-record-type var-name var-map) #f))
+                (field-info (if rec-name (cast3c-record-field-info rec-name field-name) #f)))
+           (if field-info
+               (let* ((offset (cadr field-info))
+                      (width (caddr field-info))
+                      (mask (- (expt 2 width) 1))
+                      (field-mask-shifted (* mask (expt 2 offset)))
+                      (total-mask (- (expt 2 (cast3c-record-total-width rec-name)) 1))
+                      (clear-mask (- total-mask field-mask-shifted)))
+                 ;; p := (p & clear-mask) | ((val & mask) << offset)
+                 (list 'assign base-expr
+                       (list '| (list '& base-expr clear-mask)
+                                (list '<< (list '& val mask) offset))))
+               ;; Fallback: leave as-is
+               (list 'assign (cadr node) val))))
+
+        ;; Regular assign with possible pack/member-access in RHS
+        ((eq? (car node) 'assign)
+         (list 'assign (expand-expr (cadr node)) (expand-expr (caddr node))))
+
+        ;; Send with possible pack in value
+        ((eq? (car node) 'send)
+         (list 'send (expand-expr (cadr node)) (expand-expr (caddr node))))
+
+        ;; Recurse into compound statements
+        ((memq (car node) '(sequence if do while local-if))
+         (cons (car node) (map expand-stmt (cdr node))))
+
+        ;; Guard: (guard expr body) or (else body)
+        ((eq? (car node) 'guard)
+         (cons 'guard (map expand-stmt (cdr node))))
+        ((eq? (car node) 'else)
+         (cons 'else (map expand-stmt (cdr node))))
+
+        ;; Everything else: expand sub-expressions
+        (else
+         (map (lambda (s) (if (pair? s) (expand-stmt s) s)) node))))
+
+    (define (expand-expr node)
+      (cond
+        ((not (pair? node)) node)
+
+        ;; (member-access (id p) field) → bit extraction
+        ((eq? (car node) 'member-access)
+         (let* ((base-expr (cadr node))
+                (field-sym (caddr node))
+                (field-name (if (symbol? field-sym) (symbol->string field-sym) field-sym))
+                (var-name (if (and (pair? base-expr) (eq? (car base-expr) 'id))
+                              (cadr base-expr) #f))
+                (rec-name (if var-name (cast3c-var-record-type var-name var-map) #f))
+                (field-info (if rec-name (cast3c-record-field-info rec-name field-name) #f)))
+           (if field-info
+               (let* ((offset (cadr field-info))
+                      (width (caddr field-info))
+                      (mask (- (expt 2 width) 1)))
+                 ;; (p >> offset) & mask
+                 (if (= offset 0)
+                     (list '& base-expr mask)
+                     (list '& (list '>> base-expr offset) mask)))
+               ;; Fallback: leave as-is
+               node)))
+
+        ;; (call-intrinsic pack (id p)) → just (id p) — the value is already packed
+        ((and (eq? (car node) 'call-intrinsic)
+              (eq? (cadr node) 'pack))
+         (expand-expr (caddr node)))
+
+        ;; (call-intrinsic unpack ...) in expr context → just the source
+        ((and (eq? (car node) 'call-intrinsic)
+              (eq? (cadr node) 'unpack))
+         (expand-expr (caddr node)))
+
+        ;; Recurse into sub-expressions
+        (else (map expand-expr node))))
+
+    (expand-stmt body)))
+
+
 (define (cast3c-compile-sexp! sexp)
   ;; sexp is a (cast3-file ...) from cast3fe
 
@@ -469,7 +634,8 @@
                   (cast3c-inline-func-calls sexp))))
 
   ;; Step 0b: Process type definitions (Phase E).
-  (cast3c-reset-records!)
+  ;; Don't reset if design-level types are already registered
+  ;; (topology driver pre-registers them).
   (cast3c-process-type-defs! sexp)
 
   ;; Step 1: Extract process info
@@ -501,6 +667,19 @@
       (let ((cspc-body (cast3c-convert-stmt chp-body)))
         (display "cast3c: adapter conversion complete")
         (newline)
+
+        ;; Step 4b: Expand pack/unpack to pure bit operations.
+        ;; After adapter conversion, the body may contain:
+        ;;   (eval (call-intrinsic unpack DEST SRC))
+        ;;   (call-intrinsic pack SRC) [in expressions]
+        ;;   (member-access (id p) field) [field read]
+        ;;   (assign (member-access (id p) field) val) [field write]
+        ;; Expand these using the cast3c record registry.
+        (if (not (null? *cast3c-record-types*))
+            (begin
+              (set! cspc-body (cast3c-expand-pack-unpack cspc-body))
+              (display "cast3c: pack/unpack expanded to bit operations")
+              (newline)))
 
         ;; Step 5: Set up program text
         ;; Prepend structdecl nodes for record types so codegen-m3's

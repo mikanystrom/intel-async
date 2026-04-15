@@ -1,0 +1,27 @@
+interface StructTest;
+  type pair = record
+    hi : bits[4]; lo : bits[4]
+  end;
+
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
+end StructTest.
+
+module StructTest;
+  reveal T = process
+    chp {
+      *[
+        var x : bits[8];
+        var p : pair;
+        L?x;
+        p := unpack(x);
+        // swap hi and lo nibbles
+        var tmp : bits[4];
+        tmp := p.hi;
+        p.hi := p.lo;
+        p.lo := tmp;
+        R!pack(p)
+      ]
+    }
+  end;
+begin
+end StructTest.
