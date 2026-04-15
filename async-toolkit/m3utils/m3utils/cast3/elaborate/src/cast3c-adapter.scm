@@ -192,53 +192,66 @@
     ((not (pair? ty)) ty)
 
     ;; nat[N] (sugar): (nat-sugar-type (int-lit N))
-    ;;   → (integer #f #f N (0 2^N-1))
+    ;;   → (integer #f #f N ())
+    ;; cspc type format: (integer CONST? SIGNED? WIDTH INTERVAL)
+    ;; where WIDTH is an exact integer (bits) and INTERVAL is () or (lo hi).
+    ;; Interval arithmetic (interval.scm) uses WIDTH to compute ranges
+    ;; via make-uint-range/make-sint-range; the INTERVAL slot is used
+    ;; only during M3 AST construction in convert.scm (not in the
+    ;; 9-pass pipeline that cast3c uses).
     ((eq? (car ty) 'nat-sugar-type)
      (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
                       (cadr (cadr ty))
                       (cadr ty))))
-       (list 'integer #f #f width
-             (list 0 (- (expt 2 width) 1)))))
+       (list 'integer #f #f width '())))
 
     ;; bits[N]: (bits-type (int-lit N))
-    ;;   → (integer #f #f N (0 2^N-1))
+    ;;   → (integer #f #f N ())
     ((eq? (car ty) 'bits-type)
      (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
                       (cadr (cadr ty))
                       (cadr ty))))
-       (list 'integer #f #f width
-             (list 0 (- (expt 2 width) 1)))))
+       (list 'integer #f #f width '())))
 
     ;; sbits[N]: (sbits-type (int-lit N))
-    ;;   → (integer #f #t N (-2^(N-1) 2^(N-1)-1))
+    ;;   → (integer #f #t N ())
     ((eq? (car ty) 'sbits-type)
      (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
                       (cadr (cadr ty))
                       (cadr ty))))
-       (list 'integer #f #t width
-             (list (- (expt 2 (- width 1)))
-                   (- (expt 2 (- width 1)) 1)))))
+       (list 'integer #f #t width '())))
 
     ;; nat[lo..hi]: (nat-type lo hi)
-    ;;   → (integer #f #f width (lo hi))
-    ;; Width is computed from range.
+    ;;   → (integer #f #f width ())
+    ;; Width is computed from the range: ceiling-log2(hi+1) bits
+    ;; are needed to represent values 0..hi.  For ranges not starting
+    ;; at 0, the width still covers the full unsigned range 0..2^W-1;
+    ;; the subrange lower bound is enforced only at the CHP level
+    ;; (runtime checks or proof obligations), not by the type width.
     ((eq? (car ty) 'nat-type)
      (let* ((lo (if (pair? (cadr ty)) (cast3c-convert-expr (cadr ty)) (cadr ty)))
             (hi (if (pair? (caddr ty)) (cast3c-convert-expr (caddr ty)) (caddr ty)))
             (width (if (and (number? lo) (number? hi))
                        (cast3c-ceiling-log2 (+ hi 1))
                        '())))
-       (list 'integer #f #f width (list lo hi))))
+       (list 'integer #f #f width '())))
 
     ;; int[lo..hi]: (int-type lo hi)
+    ;;   → (integer #f #t width ())
+    ;; Width for signed: need enough bits to represent both lo and hi
+    ;; in two's complement.  ceiling-log2(max(|lo|, |hi|+1)) + 1.
     ((eq? (car ty) 'int-type)
      (let* ((lo (if (pair? (cadr ty)) (cast3c-convert-expr (cadr ty)) (cadr ty)))
             (hi (if (pair? (caddr ty)) (cast3c-convert-expr (caddr ty)) (caddr ty)))
-            (width '()))
-       (list 'integer #f #t width (list lo hi))))
+            (width (if (and (number? lo) (number? hi))
+                       (cast3c-signed-width lo hi)
+                       '())))
+       (list 'integer #f #t width '())))
 
-    ;; bool: (bool-type) → boolean
-    ((eq? (car ty) 'bool-type) 'boolean)
+    ;; bool: (bool-type) → (boolean #f)
+    ;; cspc expects boolean types as (boolean CONST?) — a list, not
+    ;; a bare symbol.  boolean-type? in type.scm checks (eq? 'boolean (car t)).
+    ((eq? (car ty) 'bool-type) '(boolean #f))
 
     ;; Unbounded nat/int → infinite precision
     ((eq? (car ty) 'nat-unbounded)
@@ -248,13 +261,25 @@
 
     ;; Named type: (named-type "X") → pass through for now
     ;; The elaborator should have resolved these, but if not,
-    ;; treat as unbounded integer.
+    ;; treat as unbounded integer with a warning.
     ((eq? (car ty) 'named-type)
-     '(integer #f #f () ()))
+     (begin
+       (display "cast3c warning: unresolved named type '")
+       (display (cadr ty))
+       (display "', treating as unbounded integer")
+       (newline)
+       '(integer #f #f () ())))
 
     ;; Qualified type: (qualified-type "Mod" "Name") → unbounded
     ((eq? (car ty) 'qualified-type)
-     '(integer #f #f () ()))
+     (begin
+       (display "cast3c warning: unresolved qualified type '")
+       (display (cadr ty))
+       (display ".")
+       (display (caddr ty))
+       (display "', treating as unbounded integer")
+       (newline)
+       '(integer #f #f () ())))
 
     ;; Record type → structure (handled later in pack pass)
     ((eq? (car ty) 'record-type)
@@ -270,6 +295,9 @@
        (list 'structure #f 'anon fields)))
 
     ;; Array type
+    ;; cspc array format: (array extent elemtype)
+    ;; where extent is a range pair used by codegen-m3: (cadr extent) = lo,
+    ;; (caddr extent) = hi.  We use (range lo hi) to match this convention.
     ((eq? (car ty) 'array-type)
      (let ((lo (cast3c-convert-expr (cadr ty)))
            (hi (cast3c-convert-expr (caddr ty)))
@@ -285,6 +313,16 @@
       (let loop ((bits 0) (val 1))
         (if (>= val n) bits
             (loop (+ bits 1) (* val 2))))))
+
+;; Helper: compute two's-complement bit width for signed range [lo..hi].
+;; Negative values need |lo| representable (two's complement: -2^(W-1)),
+;; positive values need hi+1 representable (two's complement: 2^(W-1)-1).
+;; Result: smallest W such that -2^(W-1) <= lo and hi <= 2^(W-1)-1.
+(define (cast3c-signed-width lo hi)
+  (let* ((neg-need (if (< lo 0) (cast3c-ceiling-log2 (- lo)) 0))
+         (pos-need (if (> hi 0) (cast3c-ceiling-log2 (+ hi 1)) 0))
+         (data-bits (max neg-need pos-need)))
+    (max 1 (+ data-bits 1))))
 
 
 ;; ===================================================================
