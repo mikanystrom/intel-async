@@ -1,0 +1,319 @@
+% chp3-compiler-reuse.tex — CHP-3 Compiler: Reuse Analysis from cspc
+% April 14, 2026
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\title{CHP-3 Compiler: Reuse Analysis from \texttt{cspc}\\[6pt]
+  \large CAST-3 / CHP-3 Project}
+\author{Agent~B (Proofs + Lean Extraction)}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% ============================================================
+\section{Introduction}
+
+This document analyzes how subsystems from the existing \texttt{cspc}
+compiler can be reused in the CHP-3 compiler.  For the baseline
+description of each subsystem, see the companion document
+\emph{``The cspc Compiler: Internal Architecture and Compilation
+Pipeline''} (\texttt{csp/doc/csp/cspc-internals.tex}).
+
+The analysis classifies each subsystem into one of three categories:
+\begin{description}[nosep]
+  \item[DIRECT] Import unchanged.  No modifications needed.
+  \item[ADAPT] Same algorithm, but types, AST nodes, or interfaces
+    need updating for CHP-3.
+  \item[NEW] Does not exist in \texttt{cspc}; must be written from scratch.
+\end{description}
+
+
+% ============================================================
+\section{What CHP-3 Adds Over FCSP}
+\label{sec:delta}
+
+CHP-3 extends FCSP with the following features that affect the
+compiler:
+
+\begin{enumerate}
+  \item \textbf{Module system.}  Interfaces, modules, and generics
+    in the style of Modula-3.  FCSP has no module system; processes
+    are composed via \texttt{.sys} topology files.
+
+  \item \textbf{Multi-file elaboration.}  CHP-3 designs span multiple
+    files with import dependencies.  The elaborator resolves imports
+    on demand and caches parsed modules.
+
+  \item \textbf{Named types.}  \texttt{word}, \texttt{regidx},
+    \texttt{opfield}, etc.\ are first-class types, not just aliases.
+
+  \item \textbf{Enum types with representations.}  \texttt{type
+    opcode\_enum = \{SPECIAL, ADDI, ...\}} with explicit integer
+    representations.
+
+  \item \textbf{\texttt{represents} types.}  Record types with
+    explicit pack/unpack between record fields and bit vectors.
+
+  \item \textbf{Strap ports.}  Pseudo-static configuration ports
+    (\texttt{strap -DenormalSupport : bool}).
+
+  \item \textbf{Ghost variables and assertions.}  Variables and
+    assertions that exist only for verification, elided from synthesis.
+
+  \item \textbf{Procedure directions on names.}  \texttt{(-x : word)}
+    rather than \texttt{(x : -word)}.
+
+  \item \textbf{Lean extraction.}  The elaborator can emit Lean~4
+    definitions for formal verification.
+
+  \item \textbf{RTL synthesis.}  SystemVerilog output via the
+    marked-graph IR.
+\end{enumerate}
+
+
+% ============================================================
+\section{Reusability Classification}
+\label{sec:classification}
+
+\subsection{Direct Reuse (import unchanged)}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{Subsystem} & \textbf{Lines} & \textbf{Notes} \\
+\midrule
+Runtime (\texttt{cspsimlib}) & 2,412 & Same execution model \\
+LTS construction (\texttt{lts.scm}) & 441 & Language-agnostic \\
+Partial order reduction (\texttt{por.scm}) & 362 & Language-agnostic \\
+Product construction (\texttt{product.scm}) & 375 & Language-agnostic \\
+Saturation (\texttt{saturation.scm}) & 430 & Language-agnostic \\
+Dead code elimination (\texttt{dead.scm}) & 106 & AST-level, generic \\
+Big integer arithmetic (\texttt{bigint.scm}) & 966 & Pure math \\
+Set operations (\texttt{set-ops.scm}) & 36 & Utility \\
+Name generator & 41 & Utility \\
+Symbol utilities & 13 & Utility \\
+\midrule
+\textbf{Total directly reusable} & \textbf{5,182} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Adapt (same algorithm, CHP-3 types)}
+
+\begin{center}
+\begin{tabular}{lrp{7cm}}
+\toprule
+\textbf{Subsystem} & \textbf{Lines} & \textbf{What changes} \\
+\midrule
+Code generation (\texttt{codegen-m3.scm}) & 4,241 &
+  CHP-3 types (\texttt{nat[N]}, \texttt{bits[N]}); module
+  system; enum dispatch; \texttt{represents} pack/unpack \\
+Blocking analysis (\texttt{blocking.scm}) & 682 &
+  Same algorithm; CHP-3 AST node names \\
+Selection compilation (\texttt{selection.scm}) & 439 &
+  Same local/waiting split; CHP-3 guard syntax \\
+Interval arithmetic (\texttt{interval.scm} + \texttt{integer-types.scm}) & 558 &
+  \texttt{checked} vs \texttt{ring} distinction: checked
+  types trap on overflow; ring types wrap \\
+Constant folding (\texttt{fold-constants.scm} + \texttt{fold.scm}) & 706 &
+  Same, adapted for CHP-3 operators \\
+Function inlining (\texttt{inline.scm} + \texttt{functions.scm}) & 344 &
+  CHP-3 tasks; \texttt{+-} direction maps to copy-in/copy-out \\
+Loop compilation (\texttt{loops.scm}) & 185 &
+  Same; CHP-3 \texttt{*[...]} syntax identical \\
+AST walker (\texttt{visit.scm}) & 523 &
+  CHP-3 AST structure (same pattern, different node types) \\
+Pack/unpack (\texttt{pack.scm} + \texttt{structs.scm}) & 240 &
+  CHP-3 \texttt{represents} type is more expressive \\
+Variable handling (\texttt{vars.scm}) & 654 &
+  CHP-3 named types; strap ports \\
+Symbolic execution (\texttt{symbolic.scm}) & 441 &
+  Same algorithms, CHP-3 types \\
+Handle assignment (\texttt{handle-assign.scm}) & 460 &
+  CHP-3 expression syntax \\
+Type analysis (\texttt{type.scm}) & 171 &
+  CHP-3 type system (richer than FCSP) \\
+Conversion (\texttt{convert.scm}) & 436 &
+  CHP-3 type coercions \\
+\midrule
+\textbf{Total adaptable} & \textbf{10,080} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{New for CHP-3}
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+\textbf{Feature} & \textbf{Notes} \\
+\midrule
+Module system & Interfaces, modules, generics (M3-style).
+  cspc has no module system. \\
+Multi-file elaboration & Demand-loading, hash-table caching,
+  diamond dependency resolution. \\
+Lean~4 extraction & Emit Lean definitions for formal verification.
+  \texttt{extract-lean.scm}. \\
+RTL synthesis & SystemVerilog output via marked-graph IR.
+  Valid/ready protocol, FSM encoding. \\
+Marked-graph IR & Places, transitions, token flow.  ASAP scheduling,
+  retiming, critical path analysis. \\
+Strap ports & Pseudo-static configuration.  Elaboration-time binding,
+  type-range checking. \\
+Ghost variables & Verification-only variables and assertions.
+  Elided from synthesis output. \\
+Enum types & First-class enums with \texttt{represents} mapping
+  to integer encodings. \\
+CDC FIFO synthesis & Cross-domain FIFO with gray-code pointers
+  and 2-flop synchronizers. \\
+Design linting & Named-type checking, magic-number detection,
+  default-assignment warnings. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+% ============================================================
+\section{The Compiler Architecture Delta}
+\label{sec:delta-arch}
+
+\subsection{Procedures on the Stack}
+
+The most significant architectural difference between cspc and the
+CHP-3 compiler is how procedures are handled:
+
+\begin{description}[style=nextline]
+  \item[cspc (FCSP)]
+    Functions are inlined at compile time.  The inliner walks the AST,
+    substitutes the function body at each call site, and renames local
+    variables.  No stack frames; no call/return overhead.  This works
+    because FCSP functions are simple (no recursion, no statics).
+
+  \item[CHP-3]
+    Procedures (\texttt{procedure}) are also inlined, with
+    copy-in/copy-out semantics via \texttt{+-} direction.  The
+    mechanism is identical to cspc's.  However, CHP-3 adds:
+    \begin{itemize}[nosep]
+      \item Procedures declared at module level (not just process level).
+      \item Procedures shared across the sequential spec and pipeline
+        stages (the ``shared procedures'' pattern from the MIPS proof).
+      \item Void procedures (no return value) --- used for side-effecting
+        operations.
+    \end{itemize}
+\end{description}
+
+The inlining algorithm from cspc (\texttt{inline.scm}) maps directly
+to CHP-3 tasks.  The only adaptation needed is handling the
+module-level scope (cspc only has process-level scope).
+
+\subsection{The S-Expression Bridge}
+
+Both cspc and the CHP-3 toolchain use S-expressions as the
+intermediate representation between parsing and compilation:
+
+\begin{description}[style=nextline]
+  \item[cspc] Java parser $\to$ S-expressions $\to$ Scheme compiler
+    $\to$ M3 AST $\to$ M3 source.
+  \item[CHP-3] M3 parser (\texttt{cast3fe}) $\to$ S-expressions $\to$
+    Scheme elaborator $\to$ flat design $\to$ various backends
+    (interpreter, Lean extractor, RTL synthesizer).
+\end{description}
+
+The S-expression schemas differ (cspc's nodes have different names
+and structures than CHP-3's), but the overall architecture is the
+same.  The adaptation work is primarily in updating node names and
+field accessors.
+
+
+% ============================================================
+\section{Recommended Integration Path}
+\label{sec:integration}
+
+\begin{enumerate}
+  \item \textbf{Runtime library} (\texttt{cspsimlib}, 2,412~lines).
+    Import unchanged.  This gives CHP-3 designs compiled execution
+    speed immediately.  The runtime is process/channel-model agnostic.
+
+  \item \textbf{Code generation} (\texttt{codegen-m3.scm}, 4,241~lines).
+    Adapt for CHP-3 types and the module system.  This is the largest
+    module but is well-structured: each CHP construct has its own
+    code-generation function.
+
+  \item \textbf{Function inlining} (\texttt{inline.scm}, 344~lines).
+    Adapt for CHP-3 tasks and the \texttt{+-} direction syntax.
+    The copy-in/copy-out semantics are identical.
+
+  \item \textbf{Interval arithmetic} (\texttt{interval.scm}, 558~lines).
+    Adapt for the \texttt{checked} vs \texttt{ring} type distinction.
+    Checked types must propagate overflow information; ring types
+    wrap silently.
+
+  \item \textbf{Blocking analysis, selection, loops}
+    (\texttt{blocking.scm}, \texttt{selection.scm},
+    \texttt{loops.scm}, 1,306~lines).
+    Mostly unchanged --- the blocking model is the same in CHP-3.
+
+  \item \textbf{LTS / POR / saturation} (1,608~lines).
+    Import unchanged.  These operate on the compiled block structure,
+    which is language-agnostic.  This gives CHP-3 designs formal
+    model-checking capability.
+\end{enumerate}
+
+\subsection{Estimated Effort}
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Phase} & \textbf{Lines to adapt} & \textbf{Estimated weeks} \\
+\midrule
+Runtime import & 0 (direct) & 0.5 \\
+Codegen adaptation & 4,241 & 4--6 \\
+Inliner adaptation & 344 & 1 \\
+Interval arithmetic & 558 & 1--2 \\
+Blocking/selection/loops & 1,306 & 2--3 \\
+LTS/POR import & 0 (direct) & 0.5 \\
+\midrule
+\textbf{Total} & \textbf{6,449} & \textbf{9--13} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The total effort is approximately 10--13 engineering-weeks, with the
+code generation adaptation being the dominant task.  The payoff is
+significant: compiled CHP-3 designs running at $>$200K~IPS, plus
+LTS-based formal verification, with no new algorithmic development
+required.
+
+\subsection{Summary}
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Category} & \textbf{Lines} & \textbf{\% of cspc} \\
+\midrule
+Direct reuse & 5,182 & 30\% \\
+Adapt & 10,080 & 59\% \\
+New for CHP-3 & (estimated 5,000--8,000) & --- \\
+\midrule
+cspc total & 17,193 & 100\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+89\% of cspc is either directly reusable or adaptable.  The new
+features (module system, Lean extraction, RTL synthesis, marked-graph
+IR) account for the remaining development effort but do not require
+rethinking any existing algorithms.
+
+\end{document}
