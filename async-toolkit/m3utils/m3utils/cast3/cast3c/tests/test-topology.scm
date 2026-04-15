@@ -25,7 +25,7 @@
     ((eq? (car ty) 'bool-type) 1)
     (else 32)))
 
-(load "cast3/elaborate/src/cast3c-topology.scm")
+(load "cast3/cast3c/src/cast3c-topology.scm")
 
 ;; ===================================================================
 ;; Test flat-design: source -> buffer -> sink pipeline
