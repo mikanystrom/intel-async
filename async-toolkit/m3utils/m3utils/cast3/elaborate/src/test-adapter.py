@@ -159,32 +159,86 @@ def convert_expr(expr):
     return [expr[0]] + [convert_expr(e) for e in expr[1:]]
 
 
+def _extract_int_lit(expr):
+    """Extract integer value from (int-lit N) or bare number."""
+    if isinstance(expr, (int, float)):
+        return int(expr)
+    if isinstance(expr, list) and len(expr) > 1 and expr[0] == 'int-lit':
+        return expr[1]
+    return None
+
 def convert_type(ty):
-    """Convert a CHP-3 type to cspc format."""
+    """Convert a CHP-3 type to cspc format.
+
+    Key distinction:
+      bits[W]     → (integer #f #f W ())         — unchecked, wrapping
+      sbits[W]    → (integer #f #t W ())          — unchecked signed
+      nat[W]      → (integer #f #f W (0 2^W-1 #t)) — checked, full range
+      nat[lo..hi] → (integer #f #f W (lo hi #t))   — checked subrange
+      int[lo..hi] → (integer #f #t W (lo hi #t))   — checked signed
+      bool        → (boolean #f)
+    """
     if not isinstance(ty, list) or len(ty) == 0:
         return ty
 
     tag = ty[0]
 
     if tag == 'nat-sugar-type':
-        width = ty[1][1] if isinstance(ty[1], list) and ty[1][0] == 'int-lit' else ty[1]
-        if isinstance(width, int):
-            return ['integer', False, False, width, [0, 2**width - 1]]
+        width = _extract_int_lit(ty[1])
+        if width is not None:
+            return ['integer', False, False, width, [0, 2**width - 1, True]]
         return ['integer', False, False, [], []]
 
     if tag == 'bits-type':
-        width = ty[1][1] if isinstance(ty[1], list) and ty[1][0] == 'int-lit' else ty[1]
-        if isinstance(width, int):
-            return ['integer', False, False, width, [0, 2**width - 1]]
+        width = _extract_int_lit(ty[1])
+        if width is not None:
+            return ['integer', False, False, width, []]  # unchecked
         return ['integer', False, False, [], []]
+
+    if tag == 'sbits-type':
+        width = _extract_int_lit(ty[1])
+        if width is not None:
+            return ['integer', False, True, width, []]  # unchecked signed
+        return ['integer', False, True, [], []]
+
+    if tag == 'nat-type':
+        lo = _extract_int_lit(ty[1])
+        hi = _extract_int_lit(ty[2])
+        if lo is not None and hi is not None:
+            # ceiling log2: bits needed to represent [0..hi]
+            width = max(1, (hi).bit_length()) if hi > 0 else 1
+            return ['integer', False, False, width, [lo, hi, True]]
+        return ['integer', False, False, [], []]
+
+    if tag == 'int-type':
+        lo = _extract_int_lit(ty[1])
+        hi = _extract_int_lit(ty[2])
+        if lo is not None and hi is not None:
+            # Signed range: need enough bits for two's complement
+            # [-2^(W-1), 2^(W-1)-1] requires W bits
+            neg_bits = ((-lo).bit_length() if lo < 0 else 0)
+            pos_bits = ((hi + 1).bit_length() if hi >= 0 else 0)
+            width = max(1, 1 + max(neg_bits, pos_bits) - (1 if neg_bits > 0 or pos_bits > 0 else 0))
+            # Simpler: W bits for [-2^(W-1), 2^(W-1)-1]
+            # Find smallest W where -2^(W-1) <= lo and hi <= 2^(W-1)-1
+            width = 1
+            while width < 64:
+                if -(2**(width-1)) <= lo and hi <= 2**(width-1) - 1:
+                    break
+                width += 1
+            return ['integer', False, True, width, [lo, hi, True]]
+        return ['integer', False, True, [], []]
 
     if tag == 'bool-type':
-        return 'boolean'
+        return ['boolean', False]
 
     if tag in ('nat-unbounded', 'int-unbounded'):
-        return ['integer', False, False, [], []]
+        return ['integer', False, tag == 'int-unbounded', [], []]
 
     if tag == 'named-type':
+        return ['integer', False, False, [], []]
+
+    if tag == 'qualified-type':
         return ['integer', False, False, [], []]
 
     return ty

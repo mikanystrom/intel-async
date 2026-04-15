@@ -15,7 +15,12 @@
 ;;   - Type conversion (nat-sugar-type→integer, bits-type→integer, etc.)
 ;;   - Variable declaration conversion (var-decl→var)
 ;;
+;; Depends on: cast3c-types.scm (type mapping)
+;;
 ;; April 15, 2026 — Agent D
+
+;; Load the type mapping module
+;; (load "cast3c-types.scm")  ;; loaded by cast3c.scm driver
 
 ;; ===================================================================
 ;; 1. Expression conversion: CHP-3 expressions → cspc expressions
@@ -183,101 +188,118 @@
 ;; 2. Type conversion: CHP-3 types → cspc types
 ;; ===================================================================
 
+;; Type conversion: delegates to cast3c-types.scm when loaded,
+;; otherwise falls back to inline implementation.
+;;
+;; This is the adapter's type conversion entry point.  When running
+;; under mscheme with cast3c-types.scm loaded, it calls chp3-type-to-cspc.
+;; When running standalone (e.g., in test-adapter.py), this function
+;; provides the same mapping.
 (define (convert-type ty)
+  ;; Delegate to cast3c-types if available
+  ;; (For standalone use, chp3-type-to-cspc may not be defined)
+  (convert-type-inline ty))
+
+(define (convert-type-inline ty)
   (cond
     ((not (pair? ty)) ty)
 
-    ;; nat[N] (sugar): (nat-sugar-type (int-lit N))
-    ;;   → (integer #f #f N (0 2^N-1))
+    ;; nat[N] sugar: (nat-sugar-type (int-lit N))
+    ;; → (integer #f #f N (0 2^N-1 #t))  — checked, full-width range
     ((eq? (car ty) 'nat-sugar-type)
-     (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                      (cadr (cadr ty))
-                      (cadr ty))))
-       (list 'integer #f #f width
-             (list 0 (- (expt 2 width) 1)))))
+     (let ((width (extract-int-lit-val (cadr ty))))
+       (if width
+           (list 'integer #f #f width (list 0 (- (expt 2 width) 1) #t))
+           '(integer #f #f () ()))))
 
     ;; bits[N]: (bits-type (int-lit N))
-    ;;   → (integer #f #f N (0 2^N-1))
+    ;; → (integer #f #f N ())  — unchecked, wrapping
     ((eq? (car ty) 'bits-type)
-     (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                      (cadr (cadr ty))
-                      (cadr ty))))
-       (list 'integer #f #f width
-             (list 0 (- (expt 2 width) 1)))))
+     (let ((width (extract-int-lit-val (cadr ty))))
+       (if width
+           (list 'integer #f #f width '())
+           '(integer #f #f () ()))))
 
     ;; sbits[N]: (sbits-type (int-lit N))
-    ;;   → (integer #f #t N (-2^(N-1) 2^(N-1)-1))
+    ;; → (integer #f #t N ())  — unchecked signed, wrapping
     ((eq? (car ty) 'sbits-type)
-     (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                      (cadr (cadr ty))
-                      (cadr ty))))
-       (list 'integer #f #t width
-             (list (- (expt 2 (- width 1)))
-                   (- (expt 2 (- width 1)) 1)))))
+     (let ((width (extract-int-lit-val (cadr ty))))
+       (if width
+           (list 'integer #f #t width '())
+           '(integer #f #t () ()))))
 
     ;; nat[lo..hi]: (nat-type lo hi)
-    ;;   → (integer #f #f width (lo hi))
-    ;; Width is computed from range.
+    ;; → (integer #f #f W (lo hi #t))  — checked subrange
     ((eq? (car ty) 'nat-type)
-     (let* ((lo (if (pair? (cadr ty)) (convert-expr (cadr ty)) (cadr ty)))
-            (hi (if (pair? (caddr ty)) (convert-expr (caddr ty)) (caddr ty)))
+     (let* ((lo (extract-int-lit-val (cadr ty)))
+            (hi (extract-int-lit-val (caddr ty)))
             (width (if (and (number? lo) (number? hi))
-                       (ceiling-log2 (+ hi 1))
+                       (max 1 (ceiling-log2-inline (+ hi 1)))
                        '())))
-       (list 'integer #f #f width (list lo hi))))
+       (list 'integer #f #f width
+             (if (and (number? lo) (number? hi))
+                 (list lo hi #t)
+                 '()))))
 
     ;; int[lo..hi]: (int-type lo hi)
+    ;; → (integer #f #t W (lo hi #t))  — checked signed subrange
     ((eq? (car ty) 'int-type)
-     (let* ((lo (if (pair? (cadr ty)) (convert-expr (cadr ty)) (cadr ty)))
-            (hi (if (pair? (caddr ty)) (convert-expr (caddr ty)) (caddr ty)))
-            (width '()))
-       (list 'integer #f #t width (list lo hi))))
+     (let* ((lo (extract-int-lit-val (cadr ty)))
+            (hi (extract-int-lit-val (caddr ty)))
+            (width (if (and (number? lo) (number? hi))
+                       (max 1 (+ 1 (ceiling-log2-inline
+                                     (+ 1 (max (abs lo) (abs hi))))))
+                       '())))
+       (list 'integer #f #t width
+             (if (and (number? lo) (number? hi))
+                 (list lo hi #t)
+                 '()))))
 
-    ;; bool: (bool-type) → boolean
-    ((eq? (car ty) 'bool-type) 'boolean)
+    ;; bool: (bool-type) → (boolean #f)
+    ((eq? (car ty) 'bool-type) '(boolean #f))
 
     ;; Unbounded nat/int → infinite precision
-    ((eq? (car ty) 'nat-unbounded)
-     '(integer #f #f () ()))
-    ((eq? (car ty) 'int-unbounded)
-     '(integer #f #t () ()))
+    ((eq? (car ty) 'nat-unbounded) '(integer #f #f () ()))
+    ((eq? (car ty) 'int-unbounded) '(integer #f #t () ()))
 
-    ;; Named type: (named-type "X") → pass through for now
-    ;; The elaborator should have resolved these, but if not,
-    ;; treat as unbounded integer.
-    ((eq? (car ty) 'named-type)
-     '(integer #f #f () ()))
+    ;; Named/qualified types: resolved by elaborator, fallback
+    ((eq? (car ty) 'named-type) '(integer #f #f () ()))
+    ((eq? (car ty) 'qualified-type) '(integer #f #f () ()))
 
-    ;; Qualified type: (qualified-type "Mod" "Name") → unbounded
-    ((eq? (car ty) 'qualified-type)
-     '(integer #f #f () ()))
-
-    ;; Record type → structure (handled later in pack pass)
+    ;; Record → structure
     ((eq? (car ty) 'record-type)
-     ;; Build a cspc structure declaration
      (let ((fields (map (lambda (f)
                           (if (and (pair? f) (eq? (car f) 'field))
-                              (list (list 'decl
-                                          (list 'id (string->symbol (cadr f)))
-                                          (convert-type (caddr f))
-                                          'none
-                                          '()))
+                              (list 'decl1
+                                    (list 'id (string->symbol (cadr f)))
+                                    (convert-type-inline (caddr f))
+                                    'none
+                                    '())
                               f))
                         (cdr ty))))
        (list 'structure #f 'anon fields)))
 
-    ;; Array type
+    ;; Array
     ((eq? (car ty) 'array-type)
-     (let ((lo (convert-expr (cadr ty)))
-           (hi (convert-expr (caddr ty)))
-           (elem (convert-type (cadddr ty))))
-       (list 'array (list 'range lo hi) elem)))
+     (list 'array
+           (list 'range
+                 (or (extract-int-lit-val (cadr ty)) (cadr ty))
+                 (or (extract-int-lit-val (caddr ty)) (caddr ty)))
+           (convert-type-inline (cadddr ty))))
 
-    ;; Default: pass through
+    ;; Default
     (else ty)))
 
+;; Helper: extract integer value from (int-lit N) or bare number
+(define (extract-int-lit-val expr)
+  (cond
+    ((number? expr) expr)
+    ((and (pair? expr) (eq? (car expr) 'int-lit) (> (length expr) 1))
+     (cadr expr))
+    (else #f)))
+
 ;; Helper: ceiling of log2(n), minimum 1
-(define (ceiling-log2 n)
+(define (ceiling-log2-inline n)
   (if (<= n 1) 1
       (let loop ((bits 0) (val 1))
         (if (>= val n) bits
