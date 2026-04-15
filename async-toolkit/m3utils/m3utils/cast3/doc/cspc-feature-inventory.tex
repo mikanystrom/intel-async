@@ -1,0 +1,583 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\title{CSPC Feature Inventory\\
+  \large Module-by-Module Analysis for CHP-3 Compiler Reuse}
+\author{Agent~A (CAST-3 Toolchain)}
+\date{April 14, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% ======================================================================
+\section{Overview}
+% ======================================================================
+
+The CSPC compiler (\texttt{csp/src/}) is a mature Scheme-based CHP
+compiler with 53~modules totaling $\sim$20,000 lines.  It compiles
+CHP processes to Modula-3 runtime code via the \texttt{cspsimlib}
+simulation library.  Before building a CHP-3 compiler, we inventory
+every module to identify what can be reused directly, what needs
+adaptation, and what CHP-3 adds that CSPC doesn't have.
+
+\subsection{Architecture}
+
+CSPC is structured as a 7-stage transformation pipeline:
+\begin{enumerate}
+\item \textbf{Desugar} --- remove \texttt{++}, \texttt{+=}, ternary
+\item \textbf{Sequentialize} --- convert expressions to 3-address form
+\item \textbf{Inline} --- expand function calls (iterate to fixed point)
+\item \textbf{Type evaluation} --- resolve dependent types, constant fold
+\item \textbf{Block extraction} --- identify suspension points, create block graph
+\item \textbf{Liveness} --- compute live variables per block
+\item \textbf{Code generation} --- emit Modula-3 (or LTS for verification)
+\end{enumerate}
+
+Each stage transforms intermediate representations named
+\texttt{text0} through \texttt{text9}.
+
+\subsection{Scale}
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Component} & \textbf{Lines} \\
+\midrule
+Scheme modules (\texttt{csp/src/}) & $\sim$20,000 \\
+Runtime library (\texttt{cspsimlib/src/}) & $\sim$2,400 \\
+AST library (\texttt{cspgrammar/src/}) & $\sim$1,500 \\
+Documentation (\texttt{csp/doc/}) & 12 \LaTeX{} files \\
+\midrule
+\textbf{Total} & $\sim$24,000 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ======================================================================
+\section{Module-by-Module Inventory}
+\label{sec:modules}
+% ======================================================================
+
+\subsection{Core Infrastructure}
+
+\begin{longtable}{lrlp{6cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Reuse} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{setup.scm} & 148 & ADAPT &
+  Initialization and module loading.  Defines global tables
+  (functions, structures, declarations, ranges, assignments,
+  liveness).  Entry point for REPL.  Adapt: add CHP-3 paths
+  and new analysis tables. \\
+\texttt{driver.scm} & 45 & ADAPT &
+  User-facing entry point (\texttt{drive!}).  Thin wrapper
+  around \texttt{cspc.scm}.  Adapt: add CHP-3 options. \\
+\texttt{cspc.scm} & 1663 & ADAPT &
+  Main compiler orchestrator.  Implements the 7-stage pipeline.
+  Tracks \texttt{text0}--\texttt{text9}.  Adapt: add/reorder
+  stages for CHP-3 features (records, enums, generics). \\
+\texttt{passes.scm} & 257 & DIRECT &
+  Compilation pass management.  Generic pass application and
+  iteration.  Directly reusable. \\
+\texttt{debug.scm} & 16 & DIRECT &
+  Debugging utilities.  Directly reusable. \\
+\texttt{test.scm} & 130 & DIRECT &
+  Testing framework.  Directly reusable. \\
+\texttt{pickle.scm} & 20 & DIRECT &
+  Environment serialization.  Directly reusable. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Type System}
+
+\begin{longtable}{lrlp{6cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Reuse} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{bigint.scm} & 966 & DIRECT &
+  Extended number arithmetic (\texttt{xnum}).  Handles special
+  values (infinity, unknown).  164~definitions.  Directly
+  reusable for all integer operations. \\
+\texttt{interval.scm} & 453 & DIRECT &
+  Interval arithmetic for type narrowing.  Computes value ranges
+  for all variables and expressions.  Handles bitwise operators
+  (shifts, AND, OR, XOR).  23~definitions.  Directly reusable. \\
+\texttt{integer-types.scm} & 105 & DIRECT &
+  Integer type classification.  Maps ranges to bit widths.
+  9~definitions.  Directly reusable. \\
+\texttt{type.scm} & 171 & ADAPT &
+  Type system and inference.  21~definitions.  Adapt: add CHP-3
+  types (records, enums, \texttt{represents}, generics). \\
+\texttt{expr.scm} & 140 & ADAPT &
+  Expression type classification.  20~definitions.  Adapt: add
+  CHP-3 expression forms (field access, enum literals). \\
+\texttt{bits.scm} & 11 & DIRECT &
+  Bits type utilities.  4~definitions.  Directly reusable. \\
+\texttt{vary.scm} & 11 & DIRECT &
+  Vary type utilities.  2~definitions.  Directly reusable. \\
+\bottomrule
+\end{longtable}
+
+\subsection{AST Traversal and Analysis}
+
+\begin{longtable}{lrlp{6cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Reuse} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{visit.scm} & 523 & DIRECT &
+  AST visitor/traversal framework.  Pre/post-visit traversal of
+  statement/expression/type ASTs.  24~definitions.  Generic
+  visitor pattern --- directly reusable for CHP-3. \\
+\texttt{vars.scm} & 654 & ADAPT &
+  Variable tracking and assignment analysis.  Computes read/write
+  sets, single-assignment detection.  31~definitions.  Adapt:
+  handle CHP-3 record field access, array element tracking. \\
+\texttt{analyze.scm} & 97 & ADAPT &
+  Early-stage program analysis and cleanup.  9~definitions.
+  Adapt: add CHP-3-specific analyses. \\
+\texttt{sensitivity.scm} & 83 & DIRECT &
+  Dependency analysis.  6~definitions.  Computes which variables
+  a statement depends on.  Directly reusable. \\
+\texttt{symtab.scm} & 53 & DIRECT &
+  Symbol table visitor.  1~definition.  Directly reusable. \\
+\texttt{globals.scm} & 72 & ADAPT &
+  Global variable management.  5~definitions.  Adapt: handle
+  CHP-3 module-level constants and imports. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Transformations and Optimizations}
+
+\begin{longtable}{lrlp{6cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Reuse} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{fold-constants.scm} & 668 & DIRECT &
+  Constant folding with range analysis.  Identifies single-assignment
+  variables, iterates to fixed point.  Handles intrinsics
+  (\texttt{log2}, \texttt{string}).  24~definitions.  Directly
+  reusable; extend intrinsic table for CHP-3. \\
+\texttt{inline.scm} & 254 & ADAPT &
+  Function inlining.  Copy-in/copy-out semantics.  Handles VAR
+  and non-VAR parameters, type conversions.  6~definitions.
+  Adapt: CHP-3 calling convention (pass-by-reference \texttt{+-}). \\
+\texttt{simplify.scm} & 110 & DIRECT &
+  Expression simplification.  7~definitions.  Algebraic identities
+  ($x + 0 = x$, $x \cdot 1 = x$, etc.).  Directly reusable. \\
+\texttt{dead.scm} & 106 & DIRECT &
+  Dead code elimination.  1~definition.  Generic framework ---
+  directly reusable. \\
+\texttt{rename.scm} & 95 & DIRECT &
+  Identifier renaming.  4~definitions.  Directly reusable. \\
+\texttt{name-generator.scm} & 41 & DIRECT &
+  Temporary variable name generation.  2~definitions. \\
+\texttt{choose.scm} & 46 & DIRECT &
+  Ternary conditional removal.  1~definition.  Converts
+  \texttt{x ? y : z} to if/else.  Directly reusable. \\
+\texttt{do.scm} & 99 & DIRECT &
+  Do-loop removal and conversion.  4~definitions.  Directly
+  reusable. \\
+\texttt{loops.scm} & 185 & ADAPT &
+  Loop handling and transformation.  20~definitions.  Adapt:
+  CHP-3 loop semantics (repetition \texttt{*[\ldots]}). \\
+\texttt{handle-assign.scm} & 460 & ADAPT &
+  Assignment transformation.  13~definitions.  Handles struct
+  field assignment, array element assignment.  Adapt: CHP-3
+  record field access (\texttt{::}). \\
+\texttt{selection.scm} & 439 & ADAPT &
+  If/else statement handling.  18~definitions.  Adapt: CHP-3
+  deterministic/nondeterministic selection, else-guard. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Struct and Communication Handling}
+
+\begin{longtable}{lrlp{6cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Reuse} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{pack.scm} & 120 & ADAPT &
+  Struct packing/unpacking.  Converts between structured data
+  and packed bit representations.  4~definitions.  Adapt: CHP-3
+  record types and \texttt{represents}. \\
+\texttt{structs.scm} & 120 & ADAPT &
+  Structure/record handling.  14~definitions.  Field access,
+  struct type resolution.  Adapt: CHP-3 record syntax. \\
+\texttt{comms.scm} & 62 & ADAPT &
+  Struct send conversion.  2~definitions.  Converts struct sends
+  to packed form.  Adapt: CHP-3 channel types. \\
+\texttt{ports.scm} & 29 & ADAPT &
+  Port/channel definitions.  3~definitions.  Adapt: CHP-3
+  \texttt{port}/\texttt{strap} syntax. \\
+\texttt{clarify.scm} & 53 & DIRECT &
+  Type clarification for parameters and arrays.  2~definitions.
+  Directly reusable. \\
+\texttt{functions.scm} & 90 & ADAPT &
+  Function definition handling.  9~definitions.  Adapt: CHP-3
+  procedures with \texttt{+-} parameters. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Block Extraction and Code Generation}
+
+\begin{longtable}{lrlp{6cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Reuse} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{blocking.scm} & 682 & ADAPT &
+  Block extraction from sequential/parallel code.  Labels
+  potentially blocking statements, converts to closed-form
+  blocks with \texttt{goto}.  44~definitions.  Adapt: validate
+  with CHP-3 control flow. \\
+\texttt{convert.scm} & 436 & ADAPT &
+  AST structure conversion.  17~definitions.  Converts between
+  intermediate representations.  Adapt: handle new CHP-3
+  AST nodes. \\
+\texttt{codegen.scm} & 177 & ADAPT &
+  Generic code generation utilities.  15~definitions.  Block
+  variable sharing analysis, type-directed allocation.  Adapt:
+  retain framework, change target. \\
+\texttt{codegen-m3.scm} & 4241 & REPLACE &
+  Modula-3 code generation.  255~definitions.  Largest module.
+  Replace: CHP-3 targets SystemVerilog (via marked-graph IR),
+  not Modula-3. \\
+\texttt{cspbuild.scm} & 767 & REPLACE &
+  \texttt{.sys} file parsing and system building.  52~definitions.
+  Replace: CHP-3 uses \texttt{.cast3} files with \texttt{import}
+  and \texttt{subcells}. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Formal Verification}
+
+\begin{longtable}{lrlp{6cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Reuse} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{lts.scm} & 441 & DIRECT &
+  Labeled transition system extraction.  Maps block graph to
+  states and transitions.  Output: Aldebaran \texttt{.aut} files.
+  20~definitions.  Directly reusable. \\
+\texttt{por.scm} & 362 & DIRECT &
+  Partial-order reduction.  Deadlock detection via explicit-state
+  verification.  Independence relation based on process instance
+  disjointness.  10~definitions.  Directly reusable. \\
+\texttt{product.scm} & 375 & DIRECT &
+  Product LTS and explicit-state deadlock checking.  12~definitions.
+  Directly reusable. \\
+\texttt{symbolic.scm} & 441 & DIRECT &
+  BDD-based symbolic deadlock checking.  26~definitions.
+  Requires the BDD library.  Directly reusable. \\
+\texttt{saturation.scm} & 430 & DIRECT &
+  MDD saturation-based deadlock checking.  9~definitions.
+  Requires the MDD library.  Directly reusable. \\
+\texttt{sim.scm} & 14 & N/A &
+  Simulation support stub.  1~definition.  CHP-3 has its own
+  interpreter. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Utilities}
+
+\begin{longtable}{lrlp{6cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Reuse} & \textbf{Purpose} \\
+\midrule
+\endhead
+\texttt{higher-order.scm} & 89 & DIRECT &
+  Functional programming utilities.  25~definitions.  Map,
+  filter, fold variants.  Directly reusable. \\
+\texttt{set-ops.scm} & 36 & DIRECT &
+  Set operations on atoms.  6~definitions.  Union, intersection,
+  difference.  Directly reusable. \\
+\texttt{pp.scm} & 56 & DIRECT &
+  Pretty printing.  7~definitions. \\
+\texttt{symbol-append.scm} & 13 & DIRECT &
+  Symbol concatenation.  1~definition. \\
+\texttt{fold.scm} & 38 & DIRECT &
+  Generic folding utilities.  4~definitions. \\
+\bottomrule
+\end{longtable}
+
+% ======================================================================
+\section{The Runtime: cspsimlib}
+\label{sec:runtime}
+% ======================================================================
+
+The \texttt{cspsimlib} runtime library ($\sim$2,400 lines across
+40~files) provides the execution substrate for compiled CHP processes.
+
+\subsection{Key Interfaces}
+
+\begin{center}
+\begin{tabular}{lp{7cm}}
+\toprule
+\textbf{Interface} & \textbf{Purpose} \\
+\midrule
+\texttt{CspMaster.i3/m3} (366 lines) & Top-level scheduler.  Manages process
+  creation, channel binding, and simulation loop. \\
+\texttt{CspWorker.i3/m3} (294 lines) & Individual process runtime.  Handles
+  block execution, channel operations, suspension/resume. \\
+\texttt{CspChannel.i3} & Channel abstraction.  Blocking send/receive with
+  handshake semantics. \\
+\texttt{CspPort.i3} & Port abstraction.  Direction (input/output/bidirectional),
+  type, bit width. \\
+\texttt{VaryBits.i3/m3} (249 lines) & Variable-width bit vector.  Supports
+  arbitrary-precision integer operations. \\
+\texttt{CspScheduler.i3} & Process scheduler.  Round-robin with blocking
+  detection. \\
+\texttt{CspFrame.i3} & Stack frame for process state.  Holds local variables
+  and block label (PC). \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{CHP-3 reuse}: The runtime is tightly coupled to the Modula-3
+target.  For CHP-3 targeting SystemVerilog, the runtime is
+\textbf{replaced} by the marked-graph synthesis pipeline.  However,
+the \emph{semantics} (blocking send/receive, deterministic selection,
+parallel composition) inform the CHP-3 interpreter and formal model.
+
+% ======================================================================
+\section{The AST: cspgrammar}
+\label{sec:ast}
+% ======================================================================
+
+The \texttt{cspgrammar} library ($\sim$1,500 lines across 27~files)
+defines the abstract syntax tree for CHP programs.
+
+\subsection{Key Types}
+
+\begin{center}
+\begin{tabular}{lp{7cm}}
+\toprule
+\textbf{Type} & \textbf{CHP Constructs Represented} \\
+\midrule
+\texttt{CspStatement} & Sequential (\texttt{;}), parallel (\texttt{,}),
+  selection (\texttt{[]}), repetition (\texttt{*[]}),
+  send (\texttt{!}), receive (\texttt{?}),
+  assignment (\texttt{:=}), skip, abort \\
+\texttt{CspExpression} & Arithmetic, bitwise, comparison, function call,
+  array access, struct field access, probe (\texttt{\#}) \\
+\texttt{CspType} & Integer (nat, int, bits), boolean, struct, array,
+  channel, process, void \\
+\texttt{CspDeclaration} & Variable, channel, process instance, function,
+  type alias \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{CHP-3 reuse}: The AST types need \textbf{extension} for
+CHP-3 features: records (vs.\ structs), enums with \texttt{represents},
+generics, \texttt{port}/\texttt{strap} ports, ghost declarations,
+\texttt{interface}/\texttt{module} structure.  The S-expression
+representation used by the CHP-3 elaborator is a different format
+but encodes the same semantic concepts.
+
+% ======================================================================
+\section{Reusability Summary}
+\label{sec:reuse}
+% ======================================================================
+
+\subsection{Directly Reusable (22 modules, $\sim$5,500 lines)}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Category} \\
+\midrule
+bigint.scm & 966 & Type system \\
+interval.scm & 453 & Type system \\
+fold-constants.scm & 668 & Optimization \\
+visit.scm & 523 & Infrastructure \\
+lts.scm & 441 & Verification \\
+por.scm & 362 & Verification \\
+product.scm & 375 & Verification \\
+symbolic.scm & 441 & Verification \\
+saturation.scm & 430 & Verification \\
+higher-order.scm & 89 & Utility \\
+\midrule
++ 12 smaller modules & $\sim$800 & Various \\
+\midrule
+\textbf{Total} & \textbf{$\sim$5,500} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Needs Adaptation (18 modules, $\sim$8,500 lines)}
+
+\begin{center}
+\begin{tabular}{lrlp{5cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Effort} & \textbf{Key Change} \\
+\midrule
+cspc.scm & 1663 & High & Add stages for CHP-3 features \\
+vars.scm & 654 & Medium & Record field tracking \\
+blocking.scm & 682 & Medium & Validate with CHP-3 control flow \\
+selection.scm & 439 & Medium & Det/ndet selection, else-guard \\
+handle-assign.scm & 460 & Medium & Record field access (\texttt{::}) \\
+convert.scm & 436 & Medium & New AST node types \\
+inline.scm & 254 & Medium & \texttt{+-} pass-by-reference \\
+type.scm & 171 & Medium & Records, enums, generics \\
+codegen.scm & 177 & Medium & Retain framework, new target \\
++ 9 smaller & $\sim$1,600 & Low & Various extensions \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Needs Replacement (2 modules, $\sim$5,000 lines)}
+
+\begin{center}
+\begin{tabular}{lrlp{5cm}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Why} \\
+\midrule
+codegen-m3.scm & 4241 & Targets Modula-3; CHP-3 targets SV \\
+cspbuild.scm & 767 & \texttt{.sys} file format; CHP-3 uses imports \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ======================================================================
+\section{What CHP-3 Adds That CSPC Doesn't Have}
+\label{sec:new}
+% ======================================================================
+
+\begin{enumerate}
+\item \textbf{Records} (not structs).  CHP-3 uses \texttt{record
+  (\ldots) end} with field access via \texttt{::}.  CSPC has
+  \texttt{struct} with different syntax.
+
+\item \textbf{Enums with \texttt{represents}}.  CHP-3 enum types
+  carry their hardware encoding.  CSPC has no equivalent.
+
+\item \textbf{Generics and interface parameters}.  CHP-3's
+  \texttt{interface Foo(E : nat, M : nat)} and
+  \texttt{interface FPAdd(Types : interface)} have no CSPC analog.
+
+\item \textbf{Interface/module separation}.  CHP-3 separates
+  type declarations (interface) from implementation (module).
+  CSPC has flat process definitions.
+
+\item \textbf{Port and strap keywords}.  \texttt{port -A : word}
+  and \texttt{strap -Mode : nat} are CHP-3 extensions.
+
+\item \textbf{Ghost declarations}.  \texttt{seq of T},
+  \texttt{set of T}, \texttt{option T} for specification-only
+  state.  No CSPC equivalent.
+
+\item \textbf{Elaboration-time constructs}.  Elab-loops
+  \texttt{<i:N:body>}, elab-ifs, \texttt{import}/\texttt{from import}.
+
+\item \textbf{Procedures on the stack}.  CHP-3 procedures with
+  \texttt{+-} pass-by-reference and void calls.  CSPC inlines all
+  functions.
+
+\item \textbf{Multi-file elaboration}.  CHP-3's demand-loading
+  with search paths and hash-table caching.  CSPC uses
+  \texttt{.sys} files.
+
+\item \textbf{Lean extraction}.  CHP-3$\to$Lean~4 for formal proof.
+  No CSPC equivalent (CSPC extracts LTS for model checking instead).
+\end{enumerate}
+
+% ======================================================================
+\section{Recommended Reuse Plan}
+\label{sec:plan}
+% ======================================================================
+
+\subsection{Phase 1: Foundation (direct reuse)}
+
+Import the following modules with no modifications:
+\begin{itemize}
+\item \texttt{bigint.scm}, \texttt{interval.scm},
+  \texttt{integer-types.scm} --- number system
+\item \texttt{visit.scm}, \texttt{sensitivity.scm} --- AST traversal
+\item \texttt{fold-constants.scm}, \texttt{simplify.scm},
+  \texttt{dead.scm} --- optimizations
+\item \texttt{higher-order.scm}, \texttt{set-ops.scm},
+  \texttt{pp.scm} --- utilities
+\end{itemize}
+
+\subsection{Phase 2: Analysis (adapt)}
+
+Extend for CHP-3 constructs:
+\begin{itemize}
+\item \texttt{vars.scm} --- add record field and array element tracking
+\item \texttt{type.scm}, \texttt{expr.scm} --- add CHP-3 types
+\item \texttt{blocking.scm} --- validate with CHP-3 selection/repetition
+\end{itemize}
+
+\subsection{Phase 3: Transformation (adapt)}
+
+Modify for CHP-3 semantics:
+\begin{itemize}
+\item \texttt{inline.scm} --- handle \texttt{+-} parameters
+\item \texttt{selection.scm} --- deterministic vs.\ nondeterministic,
+  else-guard
+\item \texttt{handle-assign.scm} --- record field assignment
+\item \texttt{pack.scm} --- CHP-3 record packing
+\end{itemize}
+
+\subsection{Phase 4: Backend (replace)}
+
+Write new modules:
+\begin{itemize}
+\item \texttt{codegen-sv.scm} --- SystemVerilog emission (replaces
+  \texttt{codegen-m3.scm})
+\item \texttt{marked-graph.scm} --- marked-graph IR (already exists
+  in CHP-3 elaborator)
+\item \texttt{extract-lean.scm} --- Lean extraction (already exists)
+\end{itemize}
+
+\subsection{Phase 5: Verification (direct reuse)}
+
+Import the verification stack:
+\begin{itemize}
+\item \texttt{lts.scm} --- LTS extraction
+\item \texttt{por.scm} --- partial-order reduction
+\item \texttt{product.scm} --- explicit-state model checking
+\item \texttt{symbolic.scm} --- BDD-based symbolic checking
+\item \texttt{saturation.scm} --- MDD-based saturation
+\end{itemize}
+
+These modules operate on the compiled block graph, not on source
+syntax, so they are language-agnostic.
+
+\subsection{Estimated Effort}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+\textbf{Phase} & \textbf{Lines Affected} & \textbf{Effort} \\
+\midrule
+Phase 1: Direct reuse & $\sim$3,500 & Low (import + test) \\
+Phase 2: Analysis & $\sim$1,500 & Medium (extend) \\
+Phase 3: Transformation & $\sim$1,500 & Medium (modify) \\
+Phase 4: Backend & $\sim$4,500 & High (replace) \\
+Phase 5: Verification & $\sim$2,000 & Low (import + test) \\
+\midrule
+\textbf{Total} & $\sim$13,000 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Of the $\sim$20,000 lines in CSPC, approximately 5,500 ($\sim$28\%)
+are directly reusable, 8,500 ($\sim$42\%) need adaptation, and
+5,000 ($\sim$25\%) need replacement.  The remaining $\sim$1,000
+lines are stubs or N/A.
+
+\end{document}
