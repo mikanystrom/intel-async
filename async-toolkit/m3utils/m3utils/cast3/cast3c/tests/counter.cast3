@@ -1,0 +1,14 @@
+interface Counter;
+  type T <: process (port +R : nat[8]);
+end Counter.
+
+module Counter;
+  reveal T = process
+    chp {
+      var i : nat[8];
+      i := 0;
+      *[ [ i < 10 -> R!i; i := i + 1 ] ]
+    }
+  end;
+begin
+end Counter.
