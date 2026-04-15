@@ -35,7 +35,7 @@
 
 \title{The \texttt{cspc} Compiler:\\
   Internal Architecture and Compilation Pipeline}
-\author{Intel Async Design Group}
+\author{Mika Nystr\"om}
 \date{April 14, 2026}
 
 \begin{document}
@@ -47,17 +47,28 @@
 \section{Overview}
 
 \texttt{cspc} is a compiler from Fulcrum-CSP (FCSP), Intel's dialect of
-Martin's Communicating Hardware Processes (CHP), to compiled Modula-3
+Martin's Communicating Sequential Processes for hardware design (CSP), to compiled Modula-3
 executables.  The compiled output links against \texttt{cspsimlib}, a
 cooperative-scheduling runtime library that implements channels,
-processes, and the CHP rendezvous semantics.
+processes, and the CSP rendezvous semantics.
 
 The compiler is written in Scheme (approximately 17,200~lines across
 48~modules in \texttt{csp/src/}) and runs inside the \texttt{mscheme}
-interpreter embedded in Modula-3.  Despite the double interpretation
-(Scheme interpreting a CHP compiler), the resulting compiled executables
-achieve over 200,000 simulated instructions per second---two to three
-orders of magnitude faster than interpretation.
+interpreter embedded in Modula-3.  The compiler generates Modula-3
+source code directly; the generated code is then compiled by
+\texttt{cm3} and linked against the \texttt{cspsimlib} runtime.
+The resulting executables achieve over 200,000 simulated instructions
+per second on an ARM processor using the C-based Modula-3 back end.
+This figure is for a \emph{decomposed} design: the full 32-bit
+MiniMIPS pipelined processor (seven or eight concurrent processes
+communicating via channels), not a simple sequential program.  The
+scheduler sustains approximately 9~million context switches per
+second---each ``switch'' is simply a procedure return followed by a
+procedure call through a continuation pointer, with no stack
+save/restore or OS involvement.  On an x86-64 server with the
+GCC-based Modula-3 back end (which generates assembly directly,
+avoiding the extra C compilation layer), throughput would
+approximately double.
 
 \subsection{The Big Picture}
 
@@ -88,7 +99,7 @@ The compilation pipeline has three major phases:
     \texttt{m3makefile}, and builds the executable via \texttt{cm3}.
 \end{enumerate}
 
-The result is a standalone executable that simulates the CHP design
+The result is a standalone executable that simulates the CSP design
 at compiled speed.
 
 \subsection{Source Organization}
@@ -116,7 +127,7 @@ which generates the Modula-3 output.  The main compiler driver is
 \section{The Compilation Pipeline}
 \label{sec:pipeline}
 
-The compiler transforms CHP source through nine numbered passes.
+The compiler transforms CSP source through nine numbered passes.
 Each pass is defined in \texttt{passes.scm} and stores its result
 in a global variable (\texttt{text1} through \texttt{text9}).
 
@@ -231,11 +242,46 @@ Remove empty blocks and produce the final program listing.
 
 \subsection{After the Passes: Code Generation}
 
-After \texttt{compile!}, the program is a list of basic blocks.
-\texttt{do-m3!} (in \texttt{codegen-m3.scm}) converts each block
-to a Modula-3 procedure, generates the process class, the scheduler
-integration, the \texttt{m3makefile}, and optionally runs \texttt{cm3}
-to produce the executable.
+After \texttt{compile!}, the program is a graph of basic blocks.
+Each block is a segment of sequential code between two channel
+operations (sends, receives, or selections with communication).
+Channel operations are the \emph{only} points where control
+leaves the process; between them, the code is straight-line
+Modula-3.
+
+\texttt{do-m3!} (in \texttt{codegen-m3.scm}) converts this block
+graph to Modula-3 as follows:
+
+\begin{itemize}[nosep]
+\item Each basic block becomes a Modula-3 \textbf{procedure}.  The
+  procedure body is ordinary sequential M3 code: assignments,
+  conditionals, array accesses, arithmetic.
+\item At the end of each block, the procedure calls the runtime to
+  perform the channel operation (send or receive).  The runtime
+  records which block to execute \emph{next} (the continuation)
+  and returns control to the scheduler.
+\item When the channel rendezvous completes (the partner process has
+  executed the matching operation), the scheduler resumes the
+  process by calling the next block's procedure.
+\item There is no thread switching, no stack save/restore, no
+  context switch in the OS sense.  The ``scheduler'' is simply a
+  loop that calls M3 procedures.  Each procedure runs to
+  completion (up to the next channel operation), records its
+  continuation, and returns.
+\item The process state (local variables) is stored in a
+  heap-allocated frame object, not on the M3 call stack.  This
+  allows the scheduler to interleave processes without stack
+  manipulation.
+\end{itemize}
+
+The result is a graph of M3 procedures connected by continuation
+pointers, driven by a simple dispatch loop.  This architecture
+avoids all interpretation overhead: the inner loop of each process
+is compiled, optimized M3 code.
+
+\texttt{do-m3!} also generates the process class (which holds the
+frame and continuation state), the \texttt{m3makefile}, and
+optionally runs \texttt{cm3} to produce the executable.
 
 
 % ============================================================
@@ -248,8 +294,8 @@ to produce the executable.
 \textbf{Module}: \texttt{inline.scm} (254~lines) + \texttt{functions.scm}
 (90~lines).
 
-CHP functions must be inlined because they can contain blocking
-operations (sends, receives, selections).  A CHP ``function'' is
+CSP functions must be inlined because they can contain blocking
+operations (sends, receives, selections).  A CSP ``function'' is
 really a macro with copy-in/copy-out semantics, similar to Verilog
 tasks.
 
@@ -308,7 +354,7 @@ of an expression given the ranges of its operands:
 
 The range operations (\texttt{range-+}, \texttt{range-*},
 \texttt{range-\&}, etc.) implement interval arithmetic for each
-CHP operator.  Bitwise operations require special handling:
+CSP operator.  Bitwise operations require special handling:
 \texttt{range-\&} computes the tightest interval for $[a,b]
 \mathbin{\&} [c,d]$, which is non-trivial for arbitrary intervals.
 
@@ -373,7 +419,7 @@ of forking and joining threads.
 \textbf{Module}: \texttt{selection.scm} (439~lines) +
 \texttt{choose.scm} (46~lines).
 
-CHP selections (\texttt{[~G1 -> S1 [] G2 -> S2~]}) are the most
+CSP selections (\texttt{[~G1 -> S1 [] G2 -> S2~]}) are the most
 complex construct to compile.  The compiler distinguishes two cases:
 
 \begin{description}[style=nextline]
@@ -408,7 +454,7 @@ catches all cases, so no blocking is needed).
 
 \textbf{Module}: \texttt{loops.scm} (185~lines).
 
-CHP's \texttt{*[~...~]} (infinite loop) compiles to a label at the
+CSP's \texttt{*[~...~]} (infinite loop) compiles to a label at the
 top of the loop body with a goto at the bottom.  If the loop body
 contains blocking points, the loop becomes part of the block
 structure (the top-of-loop label is a block entry point).
@@ -422,7 +468,7 @@ the overhead of the block/continuation mechanism.
 \textbf{Module}: \texttt{pack.scm} (120~lines) +
 \texttt{structs.scm} (120~lines).
 
-CHP structs are communicated over channels as packed bit vectors.
+CSP structs are communicated over channels as packed bit vectors.
 The compiler inserts explicit pack (struct $\to$ bits) and unpack
 (bits $\to$ struct) operations around channel sends and receives.
 
@@ -493,7 +539,7 @@ tracks variable declarations and types as it descends into scopes.
 \label{sec:runtime}
 
 The runtime library \texttt{cspsimlib} (2,412~lines of Modula-3)
-implements the CHP execution model: processes, channels, and
+implements the CSP execution model: processes, channels, and
 cooperative scheduling.
 
 \subsection{Channel Implementation}
@@ -550,7 +596,7 @@ the frame and yields.
 \texttt{NativeInt.i3/m3} (94~lines), \texttt{VaryBits.i3/m3}
 (290~lines).
 
-CHP supports arbitrary-width integers.  The runtime provides three
+CSP supports arbitrary-width integers.  The runtime provides three
 representations:
 \begin{itemize}[nosep]
   \item \texttt{NativeInt}: fits in a machine word (fast path).
@@ -565,7 +611,7 @@ representations:
 \label{sec:ast}
 
 The AST library \texttt{cspgrammar} (1,788~lines of Modula-3)
-defines the Modula-3 object types for CHP programs.
+defines the Modula-3 object types for CSP programs.
 
 \subsection{Core Types}
 
@@ -589,7 +635,7 @@ Statements are classified by \texttt{CspStatementClass.i3}:
   \item \texttt{If}, \texttt{NondetIf}: deterministic and nondeterministic
     selection.
   \item \texttt{Sequence}, \texttt{Parallel}: composition.
-  \item \texttt{Loop}: CHP's \texttt{*[...]}.
+  \item \texttt{Loop}: CSP's \texttt{*[...]}.
   \item \texttt{Skip}, \texttt{Wait}: control flow.
 \end{itemize}
 
@@ -605,7 +651,7 @@ objects.
 \section{The .sys Topology File}
 \label{sec:sys}
 
-Multi-process CHP designs are composed via \texttt{.sys} topology
+Multi-process CSP designs are composed via \texttt{.sys} topology
 files.  The \texttt{cspbuild} system (\texttt{cspbuild.scm},
 767~lines) reads these files and:
 
@@ -615,5 +661,100 @@ files.  The \texttt{cspbuild} system (\texttt{cspbuild.scm},
   \item Generates the top-level M3 module that creates all processes
     and channels, connects them, and starts the scheduler.
 \end{enumerate}
+
+% ============================================================
+\section{Related Work}
+\label{sec:related}
+% ============================================================
+
+The compilation pattern used by \texttt{cspc}---splitting process
+bodies at channel operations into separate procedures, storing
+local state in a heap-allocated frame, and dispatching via
+continuation pointers---has appeared in several systems.
+
+\paragraph{Nystr\"om (2001).}
+The compilation model documented here was first described in the
+author's PhD thesis~\cite{nystrom2001}, which presented the
+compilation of CSP programs to sequential code blocks connected
+by continuations, with channel operations as the sole suspension
+points.  The \texttt{cspc} compiler is a direct descendant of
+this work.
+
+\paragraph{CPC: Continuation-Passing C (2010--2012).}
+Kerneis and Chroboczek~\cite{cpc2011} independently developed
+the same pattern for C programs: a source-to-source compiler
+splits functions at blocking I/O points into separate
+``continuation functions,'' lambda-lifts live locals to
+heap-allocated records, and dispatches via a trampoline.  CPC
+was used in production (the Hekate BitTorrent seeder).
+
+\paragraph{Transputer (1985).}
+The Inmos transputer~\cite{may1987} used a related but distinct
+model: each \texttt{occam} process has a statically-allocated
+``workspace'' holding its local variables and a saved instruction
+pointer.  At channel operations, only the instruction pointer is
+saved; no stack is preserved.  The workspace model is the direct
+ancestor of the frame-based approach used here, though the
+transputer does not decompose the process into separate
+procedures.
+
+\paragraph{Modern language runtimes.}
+Kotlin coroutines (2017), Rust \texttt{async/await} (2019), and
+Nim CPS (2020) all use variants of this pattern: the compiler
+transforms suspendable functions into state machines or
+continuation chains.  These systems target general-purpose
+concurrency rather than hardware simulation, but the underlying
+compilation technique is structurally identical.
+
+\paragraph{Hardware synthesis.}
+Martin's CHP-to-circuit compilation~\cite{martin1990} performs an
+analogous decomposition: the process body is split at channel
+operations during Handshake Expansion (HSE), with the
+``continuation'' encoded in boolean state variables rather than
+function pointers.  Manohar's \texttt{chp2prs}~\cite{manohar2019}
+and the ACT framework provide explicit control over the
+decomposition granularity.
+
+% ============================================================
+\begin{thebibliography}{9}
+
+\bibitem{nystrom2001}
+  M.~Nystr\"om,
+  ``Asynchronous Pulse Logic,''
+  PhD thesis, California Institute of Technology, 2001.
+
+\bibitem{cpc2011}
+  G.~Kerneis and J.~Chroboczek,
+  ``Continuation-Passing C: compiling threads to events through
+  continuations,''
+  \emph{Higher-Order and Symbolic Computation}, vol.~24, no.~3,
+  pp.~239--279, 2011.
+
+\bibitem{may1987}
+  D.~May,
+  ``Occam and the Transputer,''
+  in \emph{Proc.\ PARLE: Parallel Architectures and Languages
+  Europe}, LNCS vol.~258, Springer, 1987.
+
+\bibitem{martin1990}
+  A.~J.~Martin,
+  ``Programming in VLSI: From communicating processes to
+  delay-insensitive circuits,''
+  in \emph{Developments in Concurrency and Communication}
+  (C.~A.~R.~Hoare, ed.), UT Year of Programming Series,
+  Addison-Wesley, 1990.
+
+\bibitem{manohar2019}
+  R.~Manohar,
+  ``An Open-Source Design Flow for Asynchronous Logic,''
+  in \emph{Proc.\ IEEE International Symposium on Asynchronous
+  Circuits and Systems (ASYNC)}, 2019.
+
+\bibitem{cspmanual}
+  M.~Nystr\"om,
+  ``The CSP Language Reference Manual,''
+  \texttt{csp/doc/csp/csp.tex}, Intel Labs / async-toolkit, 2024.
+
+\end{thebibliography}
 
 \end{document}
