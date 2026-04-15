@@ -41,11 +41,10 @@ def get_stmt_type(stmt):
 
 # Statements that cspc's blocking.scm recognizes
 CSPC_STMT_TYPES = {
-    'sequence', 'parallel', 'send', 'recv', 'assign', 'var', 'var1',
-    'do', 'nondet-do', 'while', 'if', 'nondet-if', 'local-if', 'waiting-if',
+    'sequence', 'parallel', 'send', 'recv', 'assign', 'var1',
+    'do', 'while', 'if', 'nondet-if', 'local-if', 'waiting-if',
     'eval', 'goto', 'label', 'skip', 'lock', 'unlock', 'waitfor',
     'sequential-loop', 'parallel-loop', 'structdecl',
-    'decl1',  # var1 child — treated as part of var1, not standalone
 }
 
 # Expression operators cspc recognizes
@@ -96,8 +95,8 @@ def validate_stmt(stmt, path="root", errors=None):
         elif tag == 'assign':
             validate_expr(stmt[1], f"{path}/assign/lhs", errors)
             validate_expr(stmt[2], f"{path}/assign/rhs", errors)
-        elif tag == 'var':
-            pass  # var declarations validated separately
+        elif tag == 'var1':
+            pass  # var1 declarations validated separately
         elif tag == 'eval':
             validate_expr(stmt[1], f"{path}/eval/expr", errors)
     elif isinstance(tag, str) and tag not in CSPC_EXPR_OPS:

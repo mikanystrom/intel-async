@@ -128,6 +128,9 @@
     (list 'cellinfo proc-name proc-name '() all-ports)))
 
 ;; Extract bit-width from a CHP-3 type expression (best effort).
+;; This operates on the RAW CHP-3 type (before cast3c-convert-type),
+;; since it is called from cast3c-build-cellinfo which receives the
+;; original port type from the parsed S-expression.
 (define (cast3c-type-bit-width ty)
   (cond
     ((not (pair? ty)) 32)
@@ -144,6 +147,24 @@
          (cadr (cadr ty))
          32))
     ((eq? (car ty) 'bool-type) 1)
+    ;; nat[lo..hi]: width from range
+    ((eq? (car ty) 'nat-type)
+     (let ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+                   (cadr (cadr ty)) (cadr ty)))
+           (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
+                   (cadr (caddr ty)) (caddr ty))))
+       (if (and (number? lo) (number? hi))
+           (cast3c-ceiling-log2 (+ hi 1))
+           32)))
+    ;; int[lo..hi]: signed width from range
+    ((eq? (car ty) 'int-type)
+     (let ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+                   (cadr (cadr ty)) (cadr ty)))
+           (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
+                   (cadr (caddr ty)) (caddr ty))))
+       (if (and (number? lo) (number? hi))
+           (cast3c-signed-width lo hi)
+           32)))
     (else 32)))
 
 
