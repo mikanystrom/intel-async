@@ -456,6 +456,49 @@
 
 
 ;; ===================================================================
+;; Constant substitution
+;; ===================================================================
+
+;; Extract const-def nodes from a sexp tree
+(define *cast3c-constants* '())
+
+(define (cast3c-extract-const-defs sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((eq? (car sexp) 'const-def)
+     (list (cons (cadr sexp)
+                 (if (and (pair? (caddr sexp)) (eq? (car (caddr sexp)) 'int-lit))
+                     (cadr (caddr sexp))
+                     (caddr sexp)))))
+    (else (apply append (map cast3c-extract-const-defs (cdr sexp))))))
+
+(define (cast3c-register-constants! sexp)
+  (let ((consts (cast3c-extract-const-defs sexp)))
+    (set! *cast3c-constants* (append consts *cast3c-constants*))
+    (if (not (null? consts))
+        (begin
+          (display (string-append "cast3c: registered "
+                                  (number->string (length consts))
+                                  " constant(s)"))
+          (newline)))))
+
+;; Substitute (ident "NAME") with constant value where NAME is a known constant
+(define (cast3c-substitute-constants sexp)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ;; (ident "NAME") where NAME is a constant → (int-lit value)
+    ((and (eq? (car sexp) 'ident)
+          (string? (cadr sexp))
+          (assoc (cadr sexp) *cast3c-constants*))
+     (let ((val (cdr (assoc (cadr sexp) *cast3c-constants*))))
+       (if (number? val)
+           (list 'int-lit val)
+           sexp)))
+    ;; Recurse
+    (else (map cast3c-substitute-constants sexp))))
+
+
+;; ===================================================================
 ;; Pack/unpack expansion
 ;; ===================================================================
 
@@ -626,7 +669,13 @@
   ;; Step 0: Inline task calls (Phase D1+D2).
   (let ((sexp (cast3c-inline-tasks sexp)))
 
-  ;; Step 0a: Register and inline function calls.
+  ;; Step 0a: Register constants (const-def) and substitute references.
+  (cast3c-register-constants! sexp)
+  (let ((sexp (if (null? *cast3c-constants*)
+                  sexp
+                  (cast3c-substitute-constants sexp))))
+
+  ;; Step 0a2: Register and inline function calls.
   ;; Extract func-def nodes and inline (call ...) at call sites.
   (cast3c-register-funcs! sexp)
   (let ((sexp (if (null? *cast3c-func-table*)
@@ -755,7 +804,7 @@
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
-        'ok))))))
+        'ok)))))))
 
 
 ;; ===================================================================

@@ -513,10 +513,12 @@
   (if (not (and (pair? design) (eq? (car design) 'flat-design)))
       (error "cast3c-compile-design!: expected (flat-design ...)"))
 
-  ;; Step 0: Register functions and type definitions from the design
-  ;; level so they persist across per-process compilations.
+  ;; Step 0: Register functions, constants, and type definitions from
+  ;; the design level so they persist across per-process compilations.
   (set! *cast3c-func-table* '())
+  (set! *cast3c-constants* '())
   (cast3c-register-funcs! design)
+  (cast3c-register-constants! design)
   (cast3c-reset-records!)
   (cast3c-process-type-defs! design)
 
