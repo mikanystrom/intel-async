@@ -52,7 +52,7 @@
 }
 
 \title{CHP-3 Compiler Architecture:\\Porting \texttt{cspc} to CAST-3}
-\author{Agent D}
+\author{Mika Nystr\"om}
 \date{April 14, 2026}
 
 \begin{document}
@@ -82,7 +82,7 @@ code is reusable with adaptation.
 \newpage
 
 %% ================================================================
-\section{Part 1: The \texttt{cspc} Architecture}
+\section{The \texttt{cspc} Architecture}
 %% ================================================================
 
 \subsection{Overview}
@@ -108,9 +108,12 @@ The pipeline has four major phases:
 
 \begin{enumerate}
 \item \textbf{Load}: Parse the CSP source into an S-expression AST
-      (\texttt{cspc.scm:435}, \texttt{loaddata0!}).  The parser is a
-      Java-generated ANTLR frontend; cspc consumes its S-expression
-      output.
+      (\texttt{cspc.scm:435}, \texttt{loaddata0!}).  Two parser front
+      ends exist: the original Java-generated ANTLR parser (still in
+      use at Intel) and a Modula-3 parser built with the
+      \texttt{parserlib} toolkit (\texttt{cspparse/}).  Both emit
+      S-expressions; \texttt{cspc} consumes the S-expression output
+      from either.
 \item \textbf{Topology}: Read the \texttt{.sys} file declaring
       channels, processes, and port bindings.
 \item \textbf{Compile}: Nine transformation passes
@@ -172,7 +175,10 @@ marks single-assignment variables as constants.
 (\texttt{compile5!})
 \begin{itemize}
 \item \texttt{sequentialize-nonblocking-parallels}: converts
-      non-blocking parallel compositions to sequential.
+      non-blocking parallel compositions to sequential.  This is safe
+      when none of the parallel branches perform channel operations
+      (no sends, receives, or probes), since the branches cannot
+      observe the order of execution.
 \item \texttt{unroll-parallel-loops}: expands parallel loops with
       compile-time-known ranges into explicit parallel compositions.
 \item \texttt{unblock-loops}: transforms loops that may block
@@ -391,7 +397,7 @@ CHP-3 by the elaborated flat-design S-expression.
 
 
 %% ================================================================
-\section{Part 2: Extend vs.\ Replace --- The Key Architectural Decision}
+\section{Extend vs.\ Replace --- The Key Architectural Decision}
 \label{sec:extend-vs-replace}
 %% ================================================================
 
@@ -456,6 +462,26 @@ directly, extend for records and pack/unpack.
 }}
 \end{center}
 
+\subsection{The 10/20\% Rule}
+
+A practical guideline for the extend-vs-replace decision at the
+module level: if extending a module adds less than $\sim$10\% to
+its line count, extend it (the CHP-3 additions are minor enough to
+fit naturally in the existing structure).  If it adds 10--20\%,
+extend with care (the additions are significant but the module's
+architecture still works).  If it would add more than $\sim$20\%,
+the module is doing too much CHP-3-specific work and should be
+forked into a separate module, or the CHP-3-specific logic should
+be factored into a helper that the existing module calls.
+
+For example, \texttt{interval.scm} (adding \texttt{nat}/\texttt{int}
+ranges alongside existing \texttt{int(W)}/\texttt{sint(W)}) is a
+$\sim$5\% change --- clearly extend.  \texttt{codegen-m3.scm}
+(adding procedure compilation, record field access, range checks)
+is a $\sim$15\% change --- extend with a new helper module for
+the CHP-3-specific codegen.  The driver \texttt{cspc.scm} would
+require $>$50\% change for CHP-3's different input format --- replace.
+
 \subsection{Module-by-Module Classification}
 
 {\small
@@ -499,7 +525,7 @@ code is reusable with adaptation.
 
 
 %% ================================================================
-\section{Part 3: The \texttt{nat} Question}
+\section{The \texttt{nat} Question}
 \label{sec:nat-question}
 %% ================================================================
 
@@ -588,7 +614,7 @@ interval.scm change --- not a rewrite.
 
 
 %% ================================================================
-\section{Part 4: CHP-3 Differences from FCSP}
+\section{CHP-3 Differences from FCSP}
 %% ================================================================
 
 CHP-3 extends FCSP with several features that affect compilation.
@@ -607,11 +633,14 @@ call site.  No recursion.
 \end{itemize}
 
 \begin{lstlisting}[language=Modula3,caption={CHP-3 procedure compiled to M3}]
-(* CHP-3: procedure gcd(a, b : nat[32]) : nat[32] = ... *)
+(* CHP-3: procedure gcd(-a : nat[32]; -b : nat[32]) : nat[32] = ... *)
 PROCEDURE Gcd(a, b : Word.T) : Word.T =
+  VAR t : Word.T;
   BEGIN
     WHILE b # 0 DO
-      VAR t := b; BEGIN b := Word.And(a, b-1); a := t END
+      t := b;
+      b := Word.Mod(a, b);
+      a := t
     END;
     RETURN a
   END Gcd;
@@ -633,6 +662,32 @@ is shift-and-mask; field assignment is mask-or-shift.  cspc's
 
 Enums compile to integer constants.  Ghost state is dropped during
 compilation.  Strap ports compile to constants in the Frame.
+
+\subsection{The \texttt{else} Guard}
+
+CHP-3 distinguishes \texttt{else} from \texttt{true} in selection
+guards.  An \texttt{else} guard fires only when \emph{no other guard
+is true}; a \texttt{true} guard always fires (competing with other
+true guards).  The compiler must generate different code:
+
+\begin{itemize}
+\item \textbf{\texttt{true} guard}: evaluate alongside other guards;
+      may fire even when other guards are also true.
+\item \textbf{\texttt{else} guard}: evaluate \emph{after} all other
+      guards.  If none fired, execute the else branch.
+\end{itemize}
+
+The S-expression tags are distinct: \texttt{(guard expr body)} vs.\
+\texttt{(else-guard body)}.  The code generator must check for
+\texttt{else-guard} and emit it as the final \texttt{ELSE} clause
+in the M3 \texttt{IF} chain, not as another \texttt{ELSIF}.
+
+\subsection{Void Procedure Calls}
+
+CHP-3 supports calling procedures as statements (discarding any
+return value).  The compiler emits \texttt{EVAL Proc(args)} in M3
+for void calls.  Procedures that have no return type at all compile
+to M3 procedures with no \texttt{RETURN} statement.
 
 \subsection{Summary of Compilation Impact}
 
@@ -658,7 +713,7 @@ Checked types (nat/int)  & Range-check insertion in codegen & Low \\
 
 
 %% ================================================================
-\section{Part 5: The \texttt{cast3c} Compiler Design}
+\section{The \texttt{cast3c} Compiler Design}
 %% ================================================================
 
 \subsection{Input and Output}
@@ -728,7 +783,7 @@ DynamicInt/NativeInt & Reuse & Same integer operations \\
 
 
 %% ================================================================
-\section{Part 6: Implementation Plan}
+\section{Implementation Plan}
 %% ================================================================
 
 \subsection{Phase A: Simple Buffer (2--3 days)}
@@ -782,7 +837,7 @@ E: Performance & Eager scheduling & Type specialization & 1--2 weeks \\
 
 
 %% ================================================================
-\section{Part 7: Open Questions}
+\section{Open Questions}
 %% ================================================================
 
 \subsection{Type System Mapping}
