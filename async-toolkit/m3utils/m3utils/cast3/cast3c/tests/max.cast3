@@ -1,0 +1,19 @@
+interface Max;
+  type T <: process (port -A : nat[8]; port -B : nat[8]; port +R : nat[8]);
+end Max.
+
+module Max;
+  reveal T = process
+    chp {
+      *[
+        var a : nat[8];
+        var b : nat[8];
+        A?a; B?b;
+        [ a >= b -> R!a
+        [] else -> R!b
+        ]
+      ]
+    }
+  end;
+begin
+end Max.
