@@ -166,9 +166,9 @@ mapping:
 \textbf{CHP-3 S-expression} & \textbf{cspc internal} \\
 \midrule
 \texttt{(seq s1 s2 ...)} & \texttt{(sequence s1 s2 ...)} \\
-\texttt{(par s1 s2 ...)} & \texttt{(par s1 s2 ...)} \\
-\texttt{(sel g1 g2 ...)} & \texttt{(guarded-if g1 g2 ...)} \\
-\texttt{(det-sel g1 g2 ...)} & \texttt{(guarded-if g1 g2 ...)} \\
+\texttt{(par s1 s2 ...)} & \texttt{(parallel s1 s2 ...)} \\
+\texttt{(sel g1 g2 ...)} & \texttt{(nondet-if g1 g2 ...)} \\
+\texttt{(det-sel g1 g2 ...)} & \texttt{(if g1 g2 ...)} \\
 \texttt{(loop body)} & \texttt{(loop body)} \\
 \texttt{(send ch val)} & \texttt{(send ch val)} \\
 \texttt{(recv ch var)} & \texttt{(recv ch var)} \\
@@ -176,8 +176,8 @@ mapping:
 \texttt{(var-decl name type)} & \texttt{(decl name type)} \\
 \texttt{(var-decl-init name type val)} & \texttt{(decl name type val)} \\
 \texttt{(guard expr body ...)} & \texttt{(guard expr body ...)} \\
-\texttt{(else-guard body ...)} & \texttt{(else-guard body ...)} \\
-\texttt{(simple-if g ...)} & \texttt{(guarded-if g ...)} \\
+\texttt{(else-guard body ...)} & \texttt{(else body ...)} \\
+\texttt{(simple-if g ...)} & \texttt{(if g ...)} \\
 \texttt{(chp-proc-def ...)} & \textbf{NEW}: procedure node \\
 \texttt{(call name args ...)} & \textbf{NEW}: call node \\
 \bottomrule
