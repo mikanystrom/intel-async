@@ -266,23 +266,30 @@
       ;; Assignment: (assign lhs rhs)
       ;; Special case: (assign (field-access base "field") value)
       ;; → base := Word.Insert(base, value, offset, width);
+      ;; Phase B3: After assignment, emit range check for checked types.
       ((eq? (car stmt) 'assign)
        (let ((lhs (cadr stmt))
              (rhs (caddr stmt)))
-         (if (and (pair? lhs) (eq? (car lhs) 'field-access))
-             ;; Field assignment: lhs is (field-access base-expr "field-name")
-             (let* ((base-sexp (cadr lhs))
-                    (field-name (caddr lhs))
-                    (base-m3 (cast3c-emit-m3-expr base-sexp))
-                    (insert-expr (cast3c-emit-field-assign-m3
-                                  base-sexp field-name rhs)))
-               (string-append pad base-m3 " := " insert-expr ";"))
-             ;; Normal assignment
-             (string-append pad
-                            (cast3c-emit-m3-expr lhs)
-                            " := "
-                            (cast3c-emit-m3-expr rhs)
-                            ";"))))
+         (let ((assign-text
+                (if (and (pair? lhs) (eq? (car lhs) 'field-access))
+                    ;; Field assignment: lhs is (field-access base-expr "field-name")
+                    (let* ((base-sexp (cadr lhs))
+                           (field-name (caddr lhs))
+                           (base-m3 (cast3c-emit-m3-expr base-sexp))
+                           (insert-expr (cast3c-emit-field-assign-m3
+                                         base-sexp field-name rhs)))
+                      (string-append pad base-m3 " := " insert-expr ";"))
+                    ;; Normal assignment
+                    (string-append pad
+                                   (cast3c-emit-m3-expr lhs)
+                                   " := "
+                                   (cast3c-emit-m3-expr rhs)
+                                   ";")))
+               ;; Phase B3: range check for checked-type variables
+               (range-check (cast3c-maybe-range-check lhs indent)))
+           (if range-check
+               (string-append assign-text (string #\newline) range-check)
+               assign-text))))
 
       ;; Sequential composition: (seq s1 s2 ...)
       ((eq? (car stmt) 'seq)
@@ -346,6 +353,9 @@
 ;;   body)
 
 (define (cast3c-compile-procedure proc-def)
+  ;; Reset per-procedure variable type table for range checking.
+  (cast3c-reset-proc-var-types!)
+
   (let* ((name    (cadr proc-def))
          (formals-node (caddr proc-def))
          ;; ret-type is (cadddr proc-def) -- void-type for statements
@@ -354,35 +364,51 @@
          (formals (if (and (pair? formals-node)
                            (eq? (car formals-node) 'formals))
                       (cdr formals-node)
-                      '()))
-         ;; Build parameter string
-         (param-strs (map cast3c-compile-formal formals))
-         (param-text (cast3c-join-strings param-strs "; "))
-         ;; Collect var-decls from body for hoisting
-         (var-decls (cast3c-collect-var-decls body))
-         (stripped-body (cast3c-strip-var-decls body))
-         ;; Emit var declarations
-         (var-text (if (null? var-decls)
-                       ""
-                       (string-append
-                        (cast3c-join-strings
-                         (map (lambda (vd)
-                                (string-append "  VAR " (cadr vd) ": INTEGER;"))
-                              var-decls)
-                         (string #\newline))
-                        (string #\newline))))
-         ;; Emit body
-         (body-text (cast3c-emit-m3-stmt stripped-body 1)))
-    (string-append
-     "PROCEDURE " name "(" param-text ") ="
-     (string #\newline)
-     var-text
-     "BEGIN"
-     (string #\newline)
-     body-text
-     (string #\newline)
-     "END " name ";"
-     (string #\newline))))
+                      '())))
+
+    ;; Register formal parameter types for range checking (Phase B3).
+    (for-each
+     (lambda (f)
+       (if (and (pair? f) (eq? (car f) 'formal) (>= (length f) 4))
+           (cast3c-register-proc-var-type! (cadr f) (cadddr f))))
+     formals)
+
+    (let* (;; Build parameter string
+           (param-strs (map cast3c-compile-formal formals))
+           (param-text (cast3c-join-strings param-strs "; "))
+           ;; Collect var-decls from body for hoisting
+           (var-decls (cast3c-collect-var-decls body))
+           (stripped-body (cast3c-strip-var-decls body)))
+
+      ;; Register local variable types for range checking (Phase B3).
+      (for-each
+       (lambda (vd)
+         (if (and (pair? vd) (eq? (car vd) 'var-decl) (>= (length vd) 3))
+             (cast3c-register-proc-var-type! (cadr vd) (caddr vd))))
+       var-decls)
+
+      (let* (;; Emit var declarations
+             (var-text (if (null? var-decls)
+                           ""
+                           (string-append
+                            (cast3c-join-strings
+                             (map (lambda (vd)
+                                    (string-append "  VAR " (cadr vd) ": INTEGER;"))
+                                  var-decls)
+                             (string #\newline))
+                            (string #\newline))))
+             ;; Emit body
+             (body-text (cast3c-emit-m3-stmt stripped-body 1)))
+        (string-append
+         "PROCEDURE " name "(" param-text ") ="
+         (string #\newline)
+         var-text
+         "BEGIN"
+         (string #\newline)
+         body-text
+         (string #\newline)
+         "END " name ";"
+         (string #\newline))))))
 
 ;; Compile a single formal parameter.
 ;; (formal "name" direction type)

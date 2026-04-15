@@ -34,6 +34,12 @@
 ;; cast3c-lookup-enum-constant and cast3c-emit-field-access-m3.
 (load "cast3c-records.scm")
 
+;; Load range-check insertion (Phase B3).
+;; Type predicates and range-check emission for checked types
+;; (nat[lo..hi], int[lo..hi]).  Must be loaded before
+;; cast3c-procedures.scm, which calls cast3c-maybe-range-check.
+(load "cast3c-rangecheck.scm")
+
 ;; Load procedure compilation (Phase C1+C2).
 ;; Compiles CHP-3 procedure declarations to M3 PROCEDURE declarations.
 (load "cast3c-procedures.scm")
