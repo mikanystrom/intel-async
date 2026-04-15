@@ -1,6 +1,6 @@
 ;; cast3c.scm — CHP-3 to Modula-3 compiler driver
 ;;
-;; Phase A2: Load a CHP-3 flat-design S-expression and compile it
+;; Phase A3: Load a CHP-3 flat-design S-expression and compile it
 ;; through cspc's 9-pass pipeline to generate Modula-3 code.
 ;;
 ;; Usage (from mscheme):
@@ -16,12 +16,16 @@
 ;; 1. Load dependencies
 ;; ===================================================================
 
-;; Load the adapter (CHP-3 → cspc format converter)
+;; Load the adapter (CHP-3 → cspc format converter).
+;; The adapter defines cast3c-convert-stmt, cast3c-convert-expr, etc.
+;; (prefixed to avoid collision with cspc's own convert-stmt/convert-expr).
 (load "cast3c-adapter.scm")
 
 ;; Load cspc's compilation infrastructure.
 ;; cspc.scm loads all 40+ .scm files (passes, codegen, etc.)
-;; We load it via setup.scm which sets up the load path.
+;; IMPORTANT: cspc defines convert-stmt, convert-expr, convert-type
+;; in convert.scm.  These WILL overwrite any same-named functions.
+;; That is why the adapter uses the cast3c- prefix.
 (define *m3utils* (Env.Get "M3UTILS"))
 (define *cspc-path* (string-append *m3utils* "/csp/src"))
 
@@ -84,35 +88,47 @@
 ;;   (port "Name" direction type)
 
 (define (cast3c-build-cellinfo proc-name ports)
-  (let ((port-defs
-         (map (lambda (port)
-                (let* ((name (string->symbol (cadr port)))
-                       (dir  (case (caddr port)
-                               ((-) 'in)
-                               ((+) 'out)
-                               ((+-) 'inout)
-                               (else 'in)))
-                       (ty   (cadddr port))
-                       ;; Convert CHP-3 type to cspc channel type
-                       ;; For nat[N]/bits[N], use (channel standard.channel.bd(N) ...)
-                       (width (type-bit-width ty))
-                       (chan-type
-                        (list 'channel
-                              (string->symbol
-                               (string-append "standard.channel.bd("
-                                              (number->string width) ")"))
-                              1
-                              (expt 2 width)
-                              'f
-                              (list (list 'port-definition 'D
-                                          (if (eq? dir 'in) 'out 'in)
-                                          (list 'node #t width))))))
-                  (list 'port-definition name dir chan-type)))
-              ports)))
-    (list 'cellinfo proc-name proc-name '() port-defs)))
+  ;; Build cellinfo matching cspc's expected format.
+  ;; Each port-def: (port-definition Name dir (channel type ...))
+  ;; System ports are always appended (matching real cspc test files).
+  (let* ((user-port-defs
+          (map (lambda (port)
+                 (let* ((name (string->symbol (cadr port)))
+                        (dir  (case (caddr port)
+                                ((-) 'in)
+                                ((+) 'out)
+                                ((+-) 'inout)
+                                (else 'in)))
+                        (ty   (cadddr port))
+                        (width (cast3c-type-bit-width ty))
+                        (chan-type
+                         (list 'channel
+                               (string->symbol
+                                (string-append "standard.channel.bd("
+                                               (number->string width) ")"))
+                               1
+                               (expt 2 width)
+                               'f
+                               (list (list 'port-definition 'D
+                                           (if (eq? dir 'in) 'out 'in)
+                                           (list 'node #t width))))))
+                   (list 'port-definition name dir chan-type)))
+               ports))
+         ;; Standard system ports that cspc expects on every process
+         (sys-ports
+          (list (list 'port-definition 'Vdd 'in '(node #f 1))
+                (list 'port-definition 'GND 'in '(node #f 1))
+                (list 'port-definition '_RESET 'in '(node #f 1))
+                (list 'port-definition 'START 'in '(node #f 1))
+                (list 'port-definition 'DLY 'in '(node #f 1))
+                (list 'port-definition 'CAPTURE 'in '(node #f 1))
+                (list 'port-definition 'PASSTHRU 'in '(node #f 1))
+                (list 'port-definition 'INJECT 'in '(node #f 1))))
+         (all-ports (append user-port-defs sys-ports)))
+    (list 'cellinfo proc-name proc-name '() all-ports)))
 
 ;; Extract bit-width from a CHP-3 type expression (best effort).
-(define (type-bit-width ty)
+(define (cast3c-type-bit-width ty)
   (cond
     ((not (pair? ty)) 32)
     ((eq? (car ty) 'nat-sugar-type)
@@ -195,45 +211,43 @@
     ;; Step 3: Build cellinfo
     (set! *cellinfo* (cast3c-build-cellinfo proc-name ports))
 
-    ;; Step 4: Convert CHP body to cspc format
-    (let ((cspc-body (convert-stmt chp-body)))
+    ;; Step 4: Convert CHP body to cspc format using the adapter.
+    ;; We call cast3c-convert-stmt (NOT convert-stmt, which is cspc's
+    ;; M3-object-based converter loaded from convert.scm).
+    (let ((cspc-body (cast3c-convert-stmt chp-body)))
       (display "cast3c: adapter conversion complete")
       (newline)
 
       ;; Step 5: Set up the program text (cspc's text0)
-      ;; Wrap port declarations + body, same as switch-proc!
-      (let* ((port-vars
-              (map (lambda (port)
-                     (list 'var (list (convert-port port))))
-                   ports))
-             (full-body
-              (if (null? port-vars)
-                  cspc-body
-                  (cons 'sequence (append port-vars (list cspc-body))))))
+      ;; Port declarations are NOT in the text; they are in *cellinfo*.
+      ;; cspc's switch-proc! only puts struct decls + process body in text.
+      ;; The adapter already produces post-desugared format (var1/decl1),
+      ;; so we just simplify (no desugar-stmt round-trip needed).
+      (set! *the-text* (simplify-stmt cspc-body))
+      (set! text0 *the-text*)
 
-        ;; Simplify and set as *the-text*
-        (set! *the-text* (simplify-stmt full-body))
-        (set! text0 *the-text*)
+      (display "cast3c: text0 set, ready to compile")
+      (newline)
 
-        (display "cast3c: text0 set, ready to compile")
-        (newline)
+      ;; Step 6: Run the 9-pass pipeline
+      (display "cast3c: running compile!...")
+      (newline)
+      (compile!)
 
-        ;; Step 6: Run the 9-pass pipeline
-        (display "cast3c: running compile!...")
-        (newline)
-        (compile!)
+      (display "cast3c: compile! complete — 9 passes done")
+      (newline)
 
-        (display "cast3c: compile! complete — 9 passes done")
-        (newline)
+      ;; Step 7: Ensure build directory exists for M3 output
+      (system "mkdir -p build/src")
 
-        ;; Step 7: Generate M3 code
-        (display "cast3c: running do-m3!...")
-        (newline)
-        (do-m3!)
+      ;; Step 8: Generate M3 code
+      (display "cast3c: running do-m3!...")
+      (newline)
+      (do-m3!)
 
-        (display (string-append "cast3c: M3 code generated for " proc-name))
-        (newline)
-        'ok))))
+      (display (string-append "cast3c: M3 code generated for " proc-name))
+      (newline)
+      'ok)))
 
 
 ;; Convenience: compile a .cast3 file
