@@ -1,9 +1,14 @@
 ;; cast3c.scm — CHP-3 to Modula-3 compiler driver
 ;;
-;; Phase A3+C1+C2: Load a CHP-3 flat-design S-expression and compile it
-;; through cspc's 9-pass pipeline to generate Modula-3 code.
-;; Procedure declarations are compiled to M3 PROCEDUREs and emitted
-;; before the process body (Phase C1+C2).
+;; Phase A3+C1+C2+D1+D2+E+F: Load a CHP-3 flat-design S-expression
+;; and compile it through cspc's 9-pass pipeline to generate Modula-3
+;; code.  Procedure declarations are compiled to M3 PROCEDUREs and
+;; emitted before the process body (Phase C1+C2).
+;; Task definitions are inlined at the call site before adapter
+;; conversion (Phase D1+D2).
+;; Multi-process topology (Phase F) extracts channel and instance
+;; declarations from subcells blocks and generates a top-level M3
+;; module that wires processes together.
 ;;
 ;; Usage (from mscheme):
 ;;   (load "cast3c.scm")
@@ -23,9 +28,32 @@
 ;; (prefixed to avoid collision with cspc's own convert-stmt/convert-expr).
 (load "cast3c-adapter.scm")
 
+;; Load record/enum type compilation (Phase E).
+;; Handles record field layout, pack/unpack, and enum constants.
+;; Must be loaded before cast3c-procedures.scm, which calls
+;; cast3c-lookup-enum-constant and cast3c-emit-field-access-m3.
+(load "cast3c-records.scm")
+
+;; Load range-check insertion (Phase B3).
+;; Type predicates and range-check emission for checked types
+;; (nat[lo..hi], int[lo..hi]).  Must be loaded before
+;; cast3c-procedures.scm, which calls cast3c-maybe-range-check.
+(load "cast3c-rangecheck.scm")
+
 ;; Load procedure compilation (Phase C1+C2).
 ;; Compiles CHP-3 procedure declarations to M3 PROCEDURE declarations.
 (load "cast3c-procedures.scm")
+
+;; Load task inlining (Phase D1+D2).
+;; Inlines chp-task-def bodies at call sites before adapter conversion.
+;; Tasks may contain blocking operations (send/recv/select).
+(load "cast3c-tasks.scm")
+
+;; Load multi-process topology extraction and top-level M3 generation
+;; (Phase F).  Extracts channels, instances, and port bindings from
+;; the flat-design subcells block and generates a BuildSimulation()
+;; procedure that wires everything together.
+(load "cast3c-topology.scm")
 
 ;; Load cspc's compilation infrastructure.
 ;; cspc.scm loads all 40+ .scm files (passes, codegen, etc.)
@@ -171,6 +199,23 @@
        (if (and (number? lo) (number? hi))
            (cast3c-signed-width lo hi)
            32)))
+    ;; Named type: look up in the Phase E type-width table
+    ((eq? (car ty) 'named-type)
+     (let ((entry (assoc (cadr ty) *cast3c-type-widths*)))
+       (if entry (cdr entry) 32)))
+
+    ;; Enum type: width from value count
+    ((eq? (car ty) 'enum-type)
+     (let ((count (length (cdr ty))))
+       (cast3c-ceiling-log2 count)))
+
+    ;; Record type: sum of field widths
+    ((eq? (car ty) 'record-type)
+     (let ((fields (filter (lambda (f)
+                             (and (pair? f) (eq? (car f) 'field)))
+                           (cdr ty))))
+       (apply + (map (lambda (f) (cast3c-type-bit-width (caddr f))) fields))))
+
     (else 32)))
 
 
@@ -222,6 +267,18 @@
 
 (define (cast3c-compile-sexp! sexp)
   ;; sexp is a (cast3-file ...) from cast3fe
+
+  ;; Step 0: Inline task calls (Phase D1+D2).
+  ;; This rewrites the S-expression, replacing (call "task_name" args...)
+  ;; with the task body (formals substituted with actuals) for every
+  ;; chp-task-def in the file.  After this step, no task calls remain.
+  (let ((sexp (cast3c-inline-tasks sexp)))
+
+  ;; Step 0b: Process type definitions (Phase E).
+  ;; Extract record and enum type-defs, register them in the global
+  ;; tables for field layout, pack/unpack, and enum constant resolution.
+  (cast3c-reset-records!)
+  (cast3c-process-type-defs! sexp)
 
   ;; Step 1: Extract process info
   (let* ((info (cast3c-extract-process sexp))
@@ -307,7 +364,7 @@
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
-        'ok))))
+        'ok)))))
 
 
 ;; Convenience: compile a .cast3 file

@@ -246,6 +246,9 @@ def convert_stmt(stmt):
     if tag in ('ghost-assign', 'ghost-var-decl', 'ghost-var-decl-init'):
         return 'skip'
 
+    if tag == 'pragma':
+        return 'skip'
+
     if tag == 'chp':
         return convert_stmt(stmt[1])
 

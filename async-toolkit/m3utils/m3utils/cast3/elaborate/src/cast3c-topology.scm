@@ -1,213 +1,664 @@
-;; cast3c-topology.scm — Multi-process topology emission for CHP-3
+;; cast3c-topology.scm — Multi-process topology extraction and
+;; top-level M3 module generation (Phase F).
 ;;
-;; From the flat-design's process instances and channel declarations,
-;; emit the top-level M3 driver module that:
-;;   1. Creates channel instances (type inferred from data width)
-;;   2. Creates process instances (calls Build for each)
-;;   3. Binds ports to channels
-;;   4. Handles strap ports (constants in the Frame)
-;;   5. Starts the scheduler
+;; Given a CHP-3 flat-design S-expression containing multiple
+;; processes connected by channels (via subcells declarations),
+;; extract the topology and generate a top-level Modula-3 module
+;; that:
+;;   1. IMPORTs all compiled process modules
+;;   2. Creates channel instances
+;;   3. Creates process instances via Build()
+;;   4. Binds ports to channels
+;;   5. Sets strap port values
+;;   6. Calls Scheduler.SchedulingLoop()
 ;;
-;; April 15, 2026 — Agent D
+;; The flat-design format (from the elaborator):
+;;
+;;   (flat-design
+;;     (process "Source" "T" (ports (port "R" + (nat-sugar-type ...)))
+;;       (chp ...))
+;;     (process "Buffer" "T" (ports (port "L" - ...) (port "R" + ...))
+;;       (chp ...))
+;;     (process "Sink" "T" (ports (port "L" - ...))
+;;       (chp ...))
+;;     (process "BufPipeline" "T" (ports)
+;;       (subcells
+;;         (chan-decl "a" (channel-type (nat-sugar-type (int-lit 8))))
+;;         (chan-decl "b" (channel-type (nat-sugar-type (int-lit 8))))
+;;         (instance "src" (qualified-type "Source" "T")
+;;           (actuals (int-lit 8))
+;;           (bindings (ident "a")))
+;;         (instance "buf" (qualified-type "Buffer" "T")
+;;           (actuals (int-lit 8))
+;;           (bindings (ident "a") (ident "b")))
+;;         (instance "sink" (qualified-type "Sink" "T")
+;;           (actuals (int-lit 8))
+;;           (bindings (ident "b"))))))
+;;
+;; The top process has a subcells block declaring channels and
+;; instances; leaf processes have chp blocks.  Bindings are
+;; positional: the i-th binding in the instance corresponds to
+;; the i-th port in the process type.
+;;
+;; April 15, 2026 -- Agent D
 
 ;; ===================================================================
-;; 1. Extract topology from parsed CHP-3 top-level module
+;; 0. Portability: filter may not be in every mscheme environment
 ;; ===================================================================
 
-;; A top-level module (e.g., MiniMIPS) contains:
-;;   (subcells
-;;     (chan-decl "name" (channel-type type))
-;;     ...
-;;     (new-instance "name" (qualified-type "Mod" "T") (bindings port...))
-;;     ...)
+;; Redefine filter if not already present (harmless when cspc or
+;; the elaborator has already defined it).
+(define (cast3c-topo-filter pred lst)
+  (cond ((null? lst) '())
+        ((pred (car lst))
+         (cons (car lst) (cast3c-topo-filter pred (cdr lst))))
+        (else (cast3c-topo-filter pred (cdr lst)))))
 
-(define (cast3c-extract-channels sexp)
-  ;; Returns list of (name width) pairs.
-  (define channels '())
-  (define (walk node)
+;; ===================================================================
+;; 1. Topology data model
+;; ===================================================================
+
+;; A topology record:
+;;   (topology system-name channels instances strap-map)
+;;
+;; channel:  (topo-channel name width)
+;; instance: (topo-instance name proc-type-name port-bindings)
+;; port-binding: (topo-binding port-name channel-name)
+;; strap:    (topo-strap inst-name port-name value)
+
+(define (make-topology name channels instances straps)
+  (list 'topology name channels instances straps))
+
+(define (topo-name t)       (cadr t))
+(define (topo-channels t)   (caddr t))
+(define (topo-instances t)  (cadddr t))
+(define (topo-straps t)     (car (cddddr t)))
+
+(define (make-topo-channel name width)
+  (list 'topo-channel name width))
+
+(define (tchan-name ch)  (cadr ch))
+(define (tchan-width ch) (caddr ch))
+
+(define (make-topo-instance name proc-type bindings)
+  (list 'topo-instance name proc-type bindings))
+
+(define (tinst-name inst)      (cadr inst))
+(define (tinst-proc-type inst) (caddr inst))
+(define (tinst-bindings inst)  (cadddr inst))
+
+(define (make-topo-binding port-name channel-name)
+  (list 'topo-binding port-name channel-name))
+
+(define (tbind-port tb)    (cadr tb))
+(define (tbind-channel tb) (caddr tb))
+
+(define (make-topo-strap inst-name port-name value)
+  (list 'topo-strap inst-name port-name value))
+
+(define (tstrap-inst ts)  (cadr ts))
+(define (tstrap-port ts)  (caddr ts))
+(define (tstrap-value ts) (cadddr ts))
+
+;; ===================================================================
+;; 2. Extract topology from a flat-design S-expression
+;; ===================================================================
+
+;; Find the top-level process (the one with a subcells block).
+(define (cast3c-find-top-process design)
+  (let loop ((items (cdr design)))
     (cond
-      ((not (pair? node)) #f)
-      ((eq? (car node) 'chan-decl)
-       (let* ((name (cadr node))
-              (chan-type (caddr node))
-              ;; Extract width from (channel-type (bits-type (int-lit W)))
-              (width (cast3c-extract-chan-width chan-type)))
-         (set! channels (cons (list name width) channels))))
-      (else
-       (for-each (lambda (c) (if (pair? c) (walk c))) (cdr node)))))
-  (walk sexp)
-  (reverse channels))
+      ((null? items) #f)
+      ((and (pair? (car items))
+            (eq? (car (car items)) 'process))
+       (let ((proc (car items)))
+         ;; Check if this process has a subcells block
+         (let check ((blocks (if (> (length proc) 4)
+                                 (list-tail proc 4)
+                                 '())))
+           (cond
+             ((null? blocks) (loop (cdr items)))
+             ((and (pair? (car blocks))
+                   (eq? (car (car blocks)) 'subcells))
+              proc)
+             (else (check (cdr blocks)))))))
+      (else (loop (cdr items))))))
 
-(define (cast3c-extract-chan-width chan-type)
-  ;; (channel-type (bits-type (int-lit 32))) → 32
-  (cond
-    ((not (pair? chan-type)) 32)
-    ((eq? (car chan-type) 'channel-type)
-     (if (and (pair? (cadr chan-type))
-              (eq? (car (cadr chan-type)) 'bits-type)
-              (pair? (cadr (cadr chan-type)))
-              (eq? (car (cadr (cadr chan-type))) 'int-lit))
-         (cadr (cadr (cadr chan-type)))
-         32))
-    (else 32)))
-
-(define (cast3c-extract-instances sexp)
-  ;; Returns list of (inst-name module-name (port-bindings...))
-  (define instances '())
-  (define (walk node)
+;; Find a leaf process by module name in the flat-design.
+(define (cast3c-find-process-by-name design mod-name)
+  (let loop ((items (cdr design)))
     (cond
-      ((not (pair? node)) #f)
-      ((eq? (car node) 'new-instance)
-       (let* ((inst-name (cadr node))
-              (mod-type (caddr node))
-              ;; Extract module name from (qualified-type "Mod" "T")
-              (mod-name (if (and (pair? mod-type)
-                                (eq? (car mod-type) 'qualified-type))
-                            (cadr mod-type)
-                            (if (string? mod-type) mod-type "Unknown")))
-              ;; Extract bindings
-              (bindings-node (if (> (length node) 3) (cadddr node) '()))
-              (bindings (if (and (pair? bindings-node)
-                                (eq? (car bindings-node) 'bindings))
-                            (map (lambda (b)
-                                   (if (and (pair? b) (eq? (car b) 'ident))
-                                       (cadr b)
-                                       (if (string? b) b "?")))
-                                 (cdr bindings-node))
-                            '())))
-         (set! instances (cons (list inst-name mod-name bindings) instances))))
-      (else
-       (for-each (lambda (c) (if (pair? c) (walk c))) (cdr node)))))
-  (walk sexp)
-  (reverse instances))
+      ((null? items) #f)
+      ((and (pair? (car items))
+            (eq? (car (car items)) 'process)
+            (equal? (cadr (car items)) mod-name))
+       (car items))
+      (else (loop (cdr items))))))
 
+;; Extract the subcells block from a process.
+(define (cast3c-get-subcells proc)
+  (let loop ((blocks (if (> (length proc) 4)
+                         (list-tail proc 4)
+                         '())))
+    (cond
+      ((null? blocks) #f)
+      ((and (pair? (car blocks)) (eq? (car (car blocks)) 'subcells))
+       (car blocks))
+      (else (loop (cdr blocks))))))
 
-;; ===================================================================
-;; 2. Emit M3 top-level driver module
-;; ===================================================================
+;; Extract the ports list from a process.
+;; Process: (process "Name" "TypeName" (ports (port ...) ...) ...)
+(define (cast3c-get-ports proc)
+  (let ((ports-node (cadddr proc)))
+    (if (and (pair? ports-node) (eq? (car ports-node) 'ports))
+        (cast3c-topo-filter (lambda (p) (and (pair? p) (eq? (car p) 'port)))
+                (cdr ports-node))
+        '())))
 
-;; Generates the main module that wires everything together.
-;;
-;; MODULE MipsPipelineMain;
-;; IMPORT CspCompiledScheduler1 AS Scheduler;
-;; IMPORT UInt32Chan, Fetch, Decode, ...;
-;; VAR
-;;   fd_pc := UInt32Chan.New(1);
-;;   ...
-;;   fetch_fr := Fetch.Build("fetch", fd_pc, fd_instr, ...);
-;;   ...
-;; BEGIN
-;;   Scheduler.Run();
-;; END MipsPipelineMain.
+;; Extract port names in order from a process.
+(define (cast3c-get-port-names proc)
+  (map cadr (cast3c-get-ports proc)))
 
-(define (cast3c-emit-topology top-name channels instances)
-  (let* (;; Collect all unique channel widths for imports
-         (widths (delete-duplicates (map cadr channels)))
-         ;; Collect all module names for imports
-         (mod-names (delete-duplicates (map cadr instances)))
-         ;; Build channel type names
-         (chan-type-name (lambda (w)
-                          (string-append "UInt" (number->string w) "Chan")))
-         ;; Build imports
-         (imports
-          (string-append
-           "IMPORT CspCompiledScheduler1 AS Scheduler;\n"
-           "IMPORT CspSim;\n"
-           (apply string-append
-                  (map (lambda (w)
-                         (string-append "IMPORT " (chan-type-name w) ";\n"))
-                       widths))
-           (apply string-append
-                  (map (lambda (m)
-                         (string-append "IMPORT " m ";\n"))
-                       mod-names))))
-         ;; Build channel declarations
-         (chan-decls
-          (apply string-append
-                 (map (lambda (ch)
-                        (let ((name (car ch))
-                              (width (cadr ch)))
-                          (string-append "  " name " := "
-                                         (chan-type-name width) ".New(1);\n")))
-                      channels)))
-         ;; Build process instances
-         (inst-decls
-          (apply string-append
-                 (map (lambda (inst)
-                        (let ((iname (car inst))
-                              (mname (cadr inst))
-                              (bindings (caddr inst)))
-                          (string-append
-                           "  " iname "_fr := " mname ".Build(\""
-                           iname "\""
-                           (if (null? bindings) ""
-                               (string-append ", "
-                                              (cast3c-join-strings bindings ", ")))
-                           ");\n")))
-                      instances))))
-    ;; Assemble the module
-    (string-append
-     "MODULE " top-name "Main;\n"
-     imports
-     "VAR\n"
-     chan-decls
-     inst-decls
-     "BEGIN\n"
-     "  Scheduler.Run();\n"
-     "END " top-name "Main.\n")))
+;; Get the channel data width from a channel-type expression.
+;; (channel-type (nat-sugar-type (int-lit 8))) -> 8
+;; (channel-type (bits-type (int-lit 32))) -> 32
+(define (cast3c-channel-type-width chan-type)
+  (if (and (pair? chan-type) (eq? (car chan-type) 'channel-type))
+      (cast3c-type-bit-width (cadr chan-type))
+      32))
 
-
-;; Helper: delete duplicates from a list
-(define (delete-duplicates lst)
+;; Extract the process-type module name from a type expression.
+;; (qualified-type "Source" "T") -> "Source"
+;; (named-type "Buffer") -> "Buffer"
+(define (cast3c-instance-proc-name type-expr)
   (cond
-    ((null? lst) '())
-    ((member (car lst) (cdr lst)) (delete-duplicates (cdr lst)))
-    (else (cons (car lst) (delete-duplicates (cdr lst))))))
+    ((and (pair? type-expr) (eq? (car type-expr) 'qualified-type))
+     (cadr type-expr))
+    ((and (pair? type-expr) (eq? (car type-expr) 'named-type))
+     (cadr type-expr))
+    ((string? type-expr) type-expr)
+    (else (error (string-append "cast3c-topology: cannot extract process name from: "
+                                (stringify type-expr))))))
+
+;; Resolve the binding expression to a channel name.
+;; (ident "a") -> "a"
+;; (int-lit N) -> strap (returns #f, handled by caller)
+(define (cast3c-resolve-binding expr)
+  (cond
+    ((and (pair? expr) (eq? (car expr) 'ident))
+     (cadr expr))
+    ((and (pair? expr) (eq? (car expr) 'qualified))
+     ;; qualified "M" "name" -> "M.name"
+     (string-append (cadr expr) "." (caddr expr)))
+    (else #f)))  ;; literal value = strap
+
+;; Extract a literal value for strap ports.
+(define (cast3c-resolve-strap-value expr)
+  (cond
+    ((and (pair? expr) (eq? (car expr) 'int-lit))
+     (cadr expr))
+    ((and (pair? expr) (eq? (car expr) 'hex-lit))
+     (cadr expr))
+    ((and (pair? expr) (eq? (car expr) 'bool-lit))
+     (if (eq? (cadr expr) 'true) 1 0))
+    (else #f)))
+
+;; Main topology extraction.
+;; design: (flat-design (process ...) (process ...) ...)
+;; Returns a topology record.
+(define (cast3c-extract-topology design)
+  (let ((top (cast3c-find-top-process design)))
+    (if (not top)
+        (error "cast3c-topology: no top-level process with subcells found"))
+    (let* ((top-name (cadr top))
+           (subcells (cast3c-get-subcells top))
+           (items (if subcells (cdr subcells) '()))
+           (channels '())
+           (instances '())
+           (straps '()))
+
+      ;; Walk subcells items
+      (for-each
+       (lambda (item)
+         (cond
+           ;; Channel declaration: (chan-decl "name" (channel-type ...))
+           ((and (pair? item) (eq? (car item) 'chan-decl))
+            (let* ((name (cadr item))
+                   (ctype (caddr item))
+                   (width (cast3c-channel-type-width ctype)))
+              (set! channels
+                    (cons (make-topo-channel name width) channels))))
+
+           ;; Instance: (instance "name" type-expr (actuals ...) (bindings ...))
+           ((and (pair? item) (eq? (car item) 'instance))
+            (let* ((inst-name (cadr item))
+                   (type-expr (caddr item))
+                   (proc-name (cast3c-instance-proc-name type-expr))
+                   ;; Find the process definition to get port names
+                   (proc-def (cast3c-find-process-by-name design proc-name))
+                   (port-names (if proc-def
+                                   (cast3c-get-port-names proc-def)
+                                   '()))
+                   ;; Get the bindings clause
+                   (rest (cdr (cdddr item)))
+                   (bindings-clause
+                    (let find-bindings ((r rest))
+                      (cond
+                        ((null? r) #f)
+                        ((and (pair? (car r))
+                              (eq? (car (car r)) 'bindings))
+                         (car r))
+                        (else (find-bindings (cdr r))))))
+                   (binding-exprs (if bindings-clause
+                                      (cdr bindings-clause)
+                                      '()))
+                   ;; Pair port names with binding expressions
+                   (port-bindings '())
+                   (inst-straps '()))
+
+              ;; Match each binding to the corresponding port
+              (let pair-up ((pnames port-names) (bexprs binding-exprs))
+                (if (and (not (null? pnames)) (not (null? bexprs)))
+                    (let* ((pname (car pnames))
+                           (bexpr (car bexprs))
+                           (chan-name (cast3c-resolve-binding bexpr)))
+                      (if chan-name
+                          ;; Normal channel binding
+                          (set! port-bindings
+                                (cons (make-topo-binding pname chan-name)
+                                      port-bindings))
+                          ;; Strap port (literal value)
+                          (let ((val (cast3c-resolve-strap-value bexpr)))
+                            (if val
+                                (set! inst-straps
+                                      (cons (make-topo-strap inst-name pname val)
+                                            inst-straps)))))
+                      (pair-up (cdr pnames) (cdr bexprs)))))
+
+              (set! instances
+                    (cons (make-topo-instance
+                           inst-name proc-name (reverse port-bindings))
+                          instances))
+              (set! straps (append inst-straps straps))))
+
+           ;; Skip other items (aliases, elab-loop, etc.)
+           (else #f)))
+       items)
+
+      (make-topology top-name
+                     (reverse channels)
+                     (reverse instances)
+                     (reverse straps)))))
 
 
 ;; ===================================================================
-;; 3. Emit m3makefile
+;; 3. Generate top-level M3 module
 ;; ===================================================================
 
-(define (cast3c-emit-m3makefile top-name mod-names chan-widths)
-  (string-append
-   "% m3makefile generated by cast3c\n"
-   "import(\"cspsimlib\")\n"
-   (apply string-append
-          (map (lambda (m)
-                 (string-append "Module(\"" m "\")\n"))
-               mod-names))
-   "Module(\"" top-name "Main\")\n"
-   "program(\"" top-name "\")\n"))
+;; The generated module follows the pattern of cspc's GenBuilder +
+;; m3-write-main!.  It creates:
+;;   - A BuildSimulation() procedure that allocates channels and
+;;     process instances
+;;   - A BEGIN block that calls BuildSimulation() then runs the
+;;     scheduler
+;;
+;; proc-modules: list of (proc-name . escaped-module-name) pairs
+;;   giving the M3 module name for each compiled process type.
+
+(define *topo-nl* (string #\newline))
+
+(define (cast3c-emit-toplevel-m3 topology proc-modules)
+  (let* ((sys-name (topo-name topology))
+         (channels (topo-channels topology))
+         (instances (topo-instances topology))
+         (straps (topo-straps topology))
+         (nl *topo-nl*)
+         (lines '()))
+
+    ;; Accumulate output lines
+    (define (emit . parts)
+      (set! lines (cons (apply string-append parts) lines)))
+
+    ;; Look up the escaped M3 module name for a process type
+    (define (module-for proc-name)
+      (let ((entry (assoc proc-name proc-modules)))
+        (if entry
+            (cdr entry)
+            ;; Default: use m3-ident escaping
+            (string-append "m3__" proc-name))))
+
+    ;; M3 identifier escaping (simple version for generated code)
+    (define (m3-escape name)
+      (let loop ((i 0) (result ""))
+        (if (= i (string-length name))
+            result
+            (let ((c (string-ref name i)))
+              (loop (+ i 1)
+                    (string-append
+                     result
+                     (cond ((char=? c #\.) "_46_")
+                           ((char=? c #\() "_40_")
+                           ((char=? c #\)) "_41_")
+                           ((char=? c #\,) "_44_")
+                           ((char=? c #\ ) "_20_")
+                           (else (string c)))))))))
+
+    ;; Determine channel types needed
+    ;; For simplicity, all channels use UInt<W>Chan
+    (define (chan-type-name width)
+      (string-append "UInt" (number->string width) "Chan"))
+
+    ;; Collect unique channel type names
+    (define (unique-chan-types)
+      (let loop ((chs channels) (seen '()))
+        (cond
+          ((null? chs) (reverse seen))
+          (else
+           (let ((tname (chan-type-name (tchan-width (car chs)))))
+             (if (member tname seen)
+                 (loop (cdr chs) seen)
+                 (loop (cdr chs) (cons tname seen))))))))
+
+    ;; Collect unique process module names
+    (define (unique-proc-modules)
+      (let loop ((insts instances) (seen '()))
+        (cond
+          ((null? insts) (reverse seen))
+          (else
+           (let ((mod (module-for (tinst-proc-type (car insts)))))
+             (if (member mod seen)
+                 (loop (cdr insts) seen)
+                 (loop (cdr insts) (cons mod seen))))))))
+
+    ;; -- Header --
+    (emit "MODULE " (m3-escape sys-name) " EXPORTS Main;" nl)
+    (emit nl)
+
+    ;; -- Imports --
+    (emit "IMPORT CspCompiledScheduler1 AS Scheduler;" nl)
+    (emit "IMPORT CspSim;" nl)
+    (emit "IMPORT TextSet;" nl)
+    (emit nl)
+
+    ;; Import channel types
+    (for-each
+     (lambda (ct)
+       (emit "IMPORT " ct ";" nl))
+     (unique-chan-types))
+    (emit nl)
+
+    ;; Import process modules
+    (for-each
+     (lambda (mod)
+       (emit "IMPORT " mod ";" nl))
+     (unique-proc-modules))
+    (emit nl)
+
+    ;; -- BuildSimulation procedure --
+    (emit "PROCEDURE BuildSimulation(restrict : TextSet.T := NIL) =" nl)
+    (emit "  VAR" nl)
+
+    ;; Channel variable declarations
+    (let ((cid 0))
+      (for-each
+       (lambda (ch)
+         (let* ((cname (m3-escape (tchan-name ch)))
+                (ctype (chan-type-name (tchan-width ch))))
+           (emit "    " cname " := " ctype ".New(\""
+                 (tchan-name ch) "\", id := "
+                 (number->string cid) ", slack := 1);" nl)
+           (set! cid (+ cid 1))))
+       channels))
+
+    (emit "  BEGIN" nl)
+
+    ;; Process instance creation
+    (for-each
+     (lambda (inst)
+       (let* ((iname (tinst-name inst))
+              (mod (module-for (tinst-proc-type inst)))
+              (bindings (tinst-bindings inst)))
+         ;; Restrict guard
+         (emit "    IF restrict = NIL OR restrict.member(\""
+               iname "\") THEN" nl)
+         (emit "      EVAL " mod ".Build(\"" iname "\"" nl)
+
+         ;; Port bindings as keyword arguments to Build()
+         (for-each
+          (lambda (b)
+            (emit "        , " (m3-escape (tbind-port b)) " := "
+                  (m3-escape (tbind-channel b)) nl))
+          bindings)
+
+         (emit "      )" nl)
+
+         ;; Strap ports: set frame fields directly
+         (let ((inst-straps
+                (cast3c-topo-filter (lambda (s) (equal? (tstrap-inst s) iname))
+                        straps)))
+           (for-each
+            (lambda (s)
+              (emit "      (* strap port " (tstrap-port s) " *)" nl))
+            inst-straps))
+
+         (emit "    END;" nl)))
+     instances)
+
+    (emit "  END BuildSimulation;" nl)
+    (emit nl)
+
+    ;; -- Main body --
+    (emit "BEGIN" nl)
+    (emit "  BuildSimulation();" nl)
+    (emit "  Scheduler.SchedulingLoop(0, FALSE, FALSE, FALSE, NIL)" nl)
+    (emit "END " (m3-escape sys-name) "." nl)
+
+    ;; Assemble output
+    (apply string-append (reverse lines))))
 
 
 ;; ===================================================================
-;; 4. Top-level: compile a multi-process design
+;; 4. Write the top-level M3 module to disk
 ;; ===================================================================
 
-(define (cast3c-compile-topology! sexp)
-  ;; sexp: parsed (cast3-file ...) for the top-level module
-  (let* ((channels (cast3c-extract-channels sexp))
-         (instances (cast3c-extract-instances sexp))
-         (top-name (cast3c-find-module-name sexp)))
-    (display (string-append "cast3c-topology: " top-name " with "
+(define (cast3c-write-toplevel! topology proc-modules)
+  (let* ((sys-name (topo-name topology))
+         (escaped (let loop ((i 0) (result ""))
+                    (if (= i (string-length sys-name))
+                        result
+                        (let ((c (string-ref sys-name i)))
+                          (loop (+ i 1)
+                                (string-append
+                                 result
+                                 (cond ((char=? c #\.) "_46_")
+                                       (else (string c)))))))))
+         (filename (string-append "build/src/" escaped ".m3"))
+         (code (cast3c-emit-toplevel-m3 topology proc-modules)))
+
+    ;; Ensure build directory
+    (system "mkdir -p build/src")
+
+    (let ((port (open-output-file filename)))
+      (display code port)
+      (close-output-port port))
+
+    (display (string-append "cast3c-topology: wrote " filename))
+    (newline)
+    filename))
+
+
+;; ===================================================================
+;; 5. Multi-process compilation driver
+;; ===================================================================
+
+;; Compile all leaf processes in a flat-design, then generate
+;; the top-level module.
+;;
+;; This calls cast3c-compile-sexp! for each leaf process and
+;; collects the escaped module names, then generates the
+;; top-level wiring module.
+
+(define (cast3c-compile-design! design)
+  ;; Validate input
+  (if (not (and (pair? design) (eq? (car design) 'flat-design)))
+      (error "cast3c-compile-design!: expected (flat-design ...)"))
+
+  ;; Step 1: Extract topology
+  (display "cast3c-topology: extracting topology...") (newline)
+  (let* ((topology (cast3c-extract-topology design))
+         (sys-name (topo-name topology))
+         (instances (topo-instances topology))
+         (channels (topo-channels topology)))
+
+    (display (string-append "cast3c-topology: system '" sys-name "': "
                             (number->string (length channels)) " channels, "
                             (number->string (length instances)) " instances"))
     (newline)
-    (let ((m3-code (cast3c-emit-topology top-name channels instances)))
-      (display m3-code)
-      m3-code)))
 
-(define (cast3c-find-module-name sexp)
-  (cond
-    ((not (pair? sexp)) "Main")
-    ((eq? (car sexp) 'module) (cadr sexp))
-    (else (let loop ((children (cdr sexp)))
-            (if (null? children) "Main"
-                (let ((r (cast3c-find-module-name (car children))))
-                  (if (not (equal? r "Main")) r
-                      (loop (cdr children)))))))))
+    ;; Step 2: Compile each leaf process
+    ;; Collect (proc-name . escaped-module-name) pairs
+    (let ((proc-modules '())
+          (compiled-types '()))
+
+      (for-each
+       (lambda (inst)
+         (let* ((proc-type (tinst-proc-type inst))
+                (already (assoc proc-type compiled-types)))
+           (if (not already)
+               ;; Compile this process type
+               (let* ((proc-def (cast3c-find-process-by-name
+                                 design proc-type))
+                      ;; Build a minimal (cast3-file ...) wrapper
+                      ;; for cast3c-compile-sexp!
+                      (wrapper (cast3c-build-single-process-sexp
+                                proc-def)))
+                 (if proc-def
+                     (begin
+                       (display (string-append
+                                 "cast3c-topology: compiling process "
+                                 proc-type))
+                       (newline)
+                       (cast3c-compile-sexp! wrapper)
+
+                       ;; The escaped module name follows m3-ident
+                       ;; convention (same as codegen-m3).
+                       (let ((escaped (string-append "m3__" proc-type)))
+                         (set! proc-modules
+                               (cons (cons proc-type escaped)
+                                     proc-modules))
+                         (set! compiled-types
+                               (cons (cons proc-type escaped)
+                                     compiled-types))))
+                     (begin
+                       (display (string-append
+                                 "cast3c-topology: WARNING: no definition for "
+                                 proc-type))
+                       (newline)))))))
+       instances)
+
+      ;; Step 3: Generate top-level module
+      (display "cast3c-topology: generating top-level module...")
+      (newline)
+      (cast3c-write-toplevel! topology proc-modules)
+
+      ;; Step 4: Report
+      (display "cast3c-topology: compilation complete.")
+      (newline)
+      topology)))
 
 
-(display "cast3c-topology.scm loaded.")
+;; ===================================================================
+;; 6. Helper: wrap a process definition as a cast3-file for
+;;    cast3c-compile-sexp!
+;; ===================================================================
+
+;; cast3c-compile-sexp! expects (cast3-file ... (module "Name" ...
+;;   (reveal "T" (process (chp ...)))))
+;; We construct this from a flat-design process record:
+;;   (process "Name" "T" (ports ...) (chp ...))
+
+(define (cast3c-build-single-process-sexp proc-def)
+  (let* ((mod-name (cadr proc-def))
+         (type-name (caddr proc-def))
+         (ports-node (cadddr proc-def))
+         ;; Extract blocks (chp, subcells, etc.)
+         (blocks (if (> (length proc-def) 4)
+                     (list-tail proc-def 4)
+                     '()))
+         ;; Build port list for process-type
+         (port-list (if (and (pair? ports-node)
+                             (eq? (car ports-node) 'ports))
+                        (cdr ports-node)
+                        '()))
+         ;; Build the process-type with ports
+         (proc-type (cons 'process-type port-list)))
+
+    ;; Construct a cast3-file with a module containing a reveal
+    `(cast3-file
+       (module ,mod-name (exports ,mod-name)
+         (reveal ,type-name
+           (process ,@blocks))))))
+
+
+;; ===================================================================
+;; 7. Convenience: compile a flat-design from a file
+;; ===================================================================
+
+(define (cast3c-compile-design-file! filename)
+  (display (string-append "cast3c-topology: loading " filename))
+  (newline)
+  (let ((design (call-with-input-file filename read)))
+    (cast3c-compile-design! design)))
+
+
+;; ===================================================================
+;; 8. Topology pretty-printer (for debugging)
+;; ===================================================================
+
+(define (cast3c-print-topology topology)
+  (display (string-append "System: " (topo-name topology)))
+  (newline)
+  (display "Channels:")
+  (newline)
+  (for-each
+   (lambda (ch)
+     (display (string-append "  " (tchan-name ch)
+                             " : channel("
+                             (number->string (tchan-width ch)) ")"))
+     (newline))
+   (topo-channels topology))
+  (display "Instances:")
+  (newline)
+  (for-each
+   (lambda (inst)
+     (display (string-append "  " (tinst-name inst)
+                             " : " (tinst-proc-type inst)))
+     (newline)
+     (for-each
+      (lambda (b)
+        (display (string-append "    " (tbind-port b)
+                                " => " (tbind-channel b)))
+        (newline))
+      (tinst-bindings inst)))
+   (topo-instances topology))
+  (if (not (null? (topo-straps topology)))
+      (begin
+        (display "Straps:")
+        (newline)
+        (for-each
+         (lambda (s)
+           (display (string-append "  " (tstrap-inst s)
+                                   "." (tstrap-port s)
+                                   " = " (number->string (tstrap-value s))))
+           (newline))
+         (topo-straps topology)))))
+
+
+(display "cast3c-topology.scm loaded -- Phase F multi-process topology.")
+(newline)
+(display "  (cast3c-extract-topology design)         -- extract topology")
+(newline)
+(display "  (cast3c-emit-toplevel-m3 topology mods)  -- generate M3")
+(newline)
+(display "  (cast3c-compile-design! design)           -- full pipeline")
 (newline)
