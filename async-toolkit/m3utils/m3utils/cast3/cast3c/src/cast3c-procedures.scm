@@ -17,7 +17,8 @@
 (define (cast3c-extract-procedures sexp)
   (cond
     ((not (pair? sexp)) '())
-    ((eq? (car sexp) 'chp-proc-def)
+    ((or (eq? (car sexp) 'chp-proc-def)
+         (eq? (car sexp) 'func-def))
      (list sexp))
     (else
      (apply append (map cast3c-extract-procedures (cdr sexp))))))

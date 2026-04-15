@@ -50,7 +50,42 @@
 
   ;; Stage tracking
   (set! *stage* 'init)
+
+  ;; Register struct declarations
+  (cast3c-register-structs-with-cspc!)
+
   'ok)
+
+;; Transfer cast3c record types to cspc's *the-struct-decls*.
+;; cspc format: ((index . (name (decl1 (id field) type none) ...)) ...)
+;; cast3c format: (name . ((field-name offset width) ...))
+;; Can be called multiple times (idempotent — resets *the-struct-decls*).
+(define (cast3c-register-structs-with-cspc!)
+  (set! *the-struct-decls* '())
+  (let ((idx 0))
+    (for-each
+     (lambda (entry)
+       (let* ((name (car entry))
+              (sym-name (if (string? name) (string->symbol name) name))
+              (fields (cdr entry))
+              (cspc-fields
+               (map (lambda (f)
+                      (let ((fname (car f))
+                            (width (caddr f)))
+                        ;; cspc decl1 format: (decl1 (id name) type dir init)
+                        ;; dir=none, init=() (empty list = no initializer)
+                        ;; get-decl1-init uses caddddr which needs 5 elements
+                        (list 'decl1
+                              (list 'id (if (string? fname) (string->symbol fname) fname))
+                              (list 'integer #f #f width '())
+                              'none
+                              '())))
+                    fields)))
+         (set! *the-struct-decls*
+               (cons (cons idx (cons sym-name cspc-fields))
+                     *the-struct-decls*))
+         (set! idx (+ idx 1))))
+     *cast3c-record-types*)))
 
 
 ;; ===================================================================
@@ -194,11 +229,211 @@
 ;; 4. Main compilation flow
 ;; ===================================================================
 
+;; Extract func-def nodes from a sexp tree
+(define (cast3c-extract-func-defs sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((eq? (car sexp) 'func-def) (list sexp))
+    (else (apply append (map cast3c-extract-func-defs (cdr sexp))))))
+
+;; Build a function table: name → (formals return-type body)
+;; func-def: (func-def "name" (formals (formal "x" type) ...) ret-type body)
+(define *cast3c-func-table* '())
+
+(define (cast3c-register-funcs! sexp)
+  (set! *cast3c-func-table* '())
+  (let ((func-defs (cast3c-extract-func-defs sexp)))
+    (for-each
+     (lambda (fd)
+       (let* ((name (cadr fd))
+              (formals-node (caddr fd))
+              (ret-type (cadddr fd))
+              (body (car (cdr (cdddr fd)))))
+         (set! *cast3c-func-table*
+               (cons (list name formals-node ret-type body)
+                     *cast3c-func-table*))))
+     func-defs)
+    (if (not (null? *cast3c-func-table*))
+        (begin
+          (display (string-append "cast3c: registered "
+                                  (number->string (length *cast3c-func-table*))
+                                  " function(s) for inlining"))
+          (newline)))))
+
+;; Inline function calls in a sexp tree.
+;; Two modes:
+;;   1. (assign LHS (call "name" args...)) at statement level:
+;;      → (seq decls param-assigns body (assign LHS (ident "ret-var")))
+;;   2. (call "name" args...) in expression context:
+;;      Creates a temp variable and wraps the containing statement
+;;      with the inlined body prelude.
+;;
+;; Expression-level calls are handled by lifting them to a temp variable.
+;; We first walk the sexp to find (call ...) in expr context and replace
+;; them with (ident "temp"), collecting prelude statements.
+(define *cast3c-inline-counter* 0)
+
+(define (cast3c-make-inline-block name args sfx)
+  ;; Build the inline prelude for a function call.
+  ;; Returns (ret-var-ident . prelude-stmts) where prelude-stmts is a
+  ;; list of statements to prepend before use.
+  (let* ((entry (assoc name *cast3c-func-table*))
+         (formals-node (cadr entry))
+         (ret-type (caddr entry))
+         (body (cadddr entry))
+         (formals (filter (lambda (f) (and (pair? f) (eq? (car f) 'formal)))
+                           (cdr formals-node)))
+         (param-names (map cadr formals))
+         (ret-var (string-append name sfx))
+         (all-renames (cons (cons name ret-var)
+                             (map (lambda (p) (cons p (string-append p sfx)))
+                                  param-names)))
+         (subst-body (cast3c-rename-in-sexp body all-renames))
+         (param-assigns
+          (map (lambda (formal arg)
+                 (list 'assign (list 'ident (string-append (cadr formal) sfx)) arg))
+               formals args))
+         (param-decls
+          (map (lambda (formal)
+                 (list 'var-decl (string-append (cadr formal) sfx)
+                       (caddr formal)))
+               formals))
+         (ret-decl (list 'var-decl ret-var ret-type)))
+    (cons ret-var
+          (append (list ret-decl) param-decls param-assigns (list subst-body)))))
+
+(define (cast3c-inline-func-calls sexp)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ;; Mode 1: (assign LHS (call "name" args...))
+    ((and (eq? (car sexp) 'assign)
+          (pair? (caddr sexp))
+          (eq? (car (caddr sexp)) 'call)
+          (string? (cadr (caddr sexp)))
+          (assoc (cadr (caddr sexp)) *cast3c-func-table*))
+     (let* ((lhs (cadr sexp))
+            (call-expr (caddr sexp))
+            (name (cadr call-expr))
+            (args (cddr call-expr))
+            (sfx (begin (set! *cast3c-inline-counter*
+                              (+ *cast3c-inline-counter* 1))
+                        (string-append "_il" (number->string *cast3c-inline-counter*))))
+            (block (cast3c-make-inline-block name args sfx))
+            (ret-var (car block))
+            (prelude (cdr block)))
+       (cast3c-inline-func-calls
+        (cons 'seq (append prelude
+                           (list (list 'assign lhs (list 'ident ret-var))))))))
+
+    ;; Mode 2: (guard (eq (call "name" args...) val) body)
+    ;; Lift the call to a temp, insert prelude before the guard context
+    ;; Generic: any (call ...) in a guard expression → lift to prelude
+    ((and (eq? (car sexp) 'guard)
+          (cast3c-has-func-call? (cadr sexp)))
+     (let* ((result (cast3c-lift-func-calls (cadr sexp)))
+            (new-expr (car result))
+            (prelude (cdr result))
+            ;; Recursively inline in prelude (handles nested calls like
+            ;; sub_overflows calling add_overflows)
+            (prelude (map cast3c-inline-func-calls prelude))
+            (new-body (cast3c-inline-func-calls (caddr sexp))))
+       (if (null? prelude)
+           (list 'guard new-expr new-body)
+           ;; Wrap: guard becomes (guard #t (seq prelude (sel (guard expr body) (else skip))))
+           (list 'guard #t
+                 (cons 'seq
+                       (append prelude
+                               (list (list 'sel
+                                           (list 'guard new-expr new-body)
+                                           (list 'else-guard '(skip))))))))))
+
+    ;; Recurse
+    (else (map cast3c-inline-func-calls sexp))))
+
+;; Check if a sexp contains a (call ...) to a known function
+(define (cast3c-has-func-call? sexp)
+  (cond
+    ((not (pair? sexp)) #f)
+    ((and (eq? (car sexp) 'call)
+          (string? (cadr sexp))
+          (assoc (cadr sexp) *cast3c-func-table*))
+     #t)
+    (else (or (cast3c-has-func-call? (car sexp))
+              (cast3c-has-func-call? (cdr sexp))))))
+
+;; Lift function calls from an expression to prelude statements.
+;; Returns (new-expr . prelude-stmts)
+(define (cast3c-lift-func-calls expr)
+  (cond
+    ((not (pair? expr)) (cons expr '()))
+    ((and (eq? (car expr) 'call)
+          (string? (cadr expr))
+          (assoc (cadr expr) *cast3c-func-table*))
+     (let* ((name (cadr expr))
+            (args (cddr expr))
+            (sfx (begin (set! *cast3c-inline-counter*
+                              (+ *cast3c-inline-counter* 1))
+                        (string-append "_il" (number->string *cast3c-inline-counter*))))
+            (block (cast3c-make-inline-block name args sfx))
+            (ret-var (car block))
+            (prelude (cdr block)))
+       (cons (list 'ident ret-var) prelude)))
+    (else
+     ;; Recurse into sub-expressions, collecting preludes
+     (let loop ((items (cdr expr)) (new-items '()) (all-prelude '()))
+       (if (null? items)
+           (cons (cons (car expr) (reverse new-items)) all-prelude)
+           (let* ((result (cast3c-lift-func-calls (car items)))
+                  (new-item (car result))
+                  (prelude (cdr result)))
+             (loop (cdr items)
+                   (cons new-item new-items)
+                   (append all-prelude prelude))))))))
+
+;; Rename identifiers in a sexp tree.
+;; renames: ((old-name . new-name) ...)
+(define (cast3c-rename-in-sexp sexp renames)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ;; (ident "name") → (ident "new-name")
+    ((and (eq? (car sexp) 'ident)
+          (string? (cadr sexp))
+          (assoc (cadr sexp) renames))
+     (list 'ident (cdr (assoc (cadr sexp) renames))))
+    ;; Recurse
+    (else (map (lambda (s) (cast3c-rename-in-sexp s renames))
+               sexp))))
+
+;; Substitute formal parameter names with actual argument expressions
+(define (cast3c-subst-in-sexp sexp param-names actuals)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ;; (ident "param") → actual
+    ((and (eq? (car sexp) 'ident)
+          (string? (cadr sexp))
+          (member (cadr sexp) param-names))
+     (let loop ((ps param-names) (as actuals))
+       (cond
+         ((null? ps) sexp)
+         ((equal? (car ps) (cadr sexp)) (car as))
+         (else (loop (cdr ps) (cdr as))))))
+    ;; Recurse
+    (else (map (lambda (s) (cast3c-subst-in-sexp s param-names actuals))
+               sexp))))
+
+
 (define (cast3c-compile-sexp! sexp)
   ;; sexp is a (cast3-file ...) from cast3fe
 
   ;; Step 0: Inline task calls (Phase D1+D2).
   (let ((sexp (cast3c-inline-tasks sexp)))
+
+  ;; Step 0a: Register and inline function calls.
+  ;; Extract func-def nodes and inline (call ...) at call sites.
+  (cast3c-register-funcs! sexp)
+  (let ((sexp (if (null? *cast3c-func-table*)
+                  sexp
+                  (cast3c-inline-func-calls sexp))))
 
   ;; Step 0b: Process type definitions (Phase E).
   (cast3c-reset-records!)
@@ -235,6 +470,30 @@
         (newline)
 
         ;; Step 5: Set up program text
+        ;; Prepend structdecl nodes for record types so codegen-m3's
+        ;; find-structdecls can find them in the compiled blocks.
+        (let ((struct-decls
+               (map (lambda (entry)
+                      (let* ((name (car entry))
+                             (sym-name (if (string? name) (string->symbol name) name))
+                             (fields (cdr entry)))
+                        (cons 'structdecl
+                              (cons sym-name
+                                    (map (lambda (f)
+                                           (let ((fname (car f))
+                                                 (width (caddr f)))
+                                             (list 'decl1
+                                                   (list 'id (if (string? fname)
+                                                                 (string->symbol fname) fname))
+                                                   (list 'integer #f #f width '())
+                                                   'none
+                                                   '())))
+                                         fields)))))
+                    *cast3c-record-types*)))
+          (set! cspc-body
+                (if (null? struct-decls)
+                    cspc-body
+                    (cons 'sequence (append struct-decls (list cspc-body))))))
         (set! *the-text* (simplify-stmt cspc-body))
         (set! text0 *the-text*)
 
@@ -248,6 +507,13 @@
 
         (display "cast3c: compile! complete")
         (newline)
+
+        ;; Step 6b: Re-register struct declarations.
+        ;; compile! (passes.scm compile5!) overwrites *the-struct-decls*
+        ;; with find-structdecls, which finds nothing since we don't emit
+        ;; structure-decl nodes in the program text.  Re-populate from
+        ;; the cast3c record registry.
+        (cast3c-register-structs-with-cspc!)
 
         ;; Step 7: Ensure build directory exists
         (system "mkdir -p build/src")
@@ -277,7 +543,7 @@
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
-        'ok)))))
+        'ok))))))
 
 
 ;; ===================================================================

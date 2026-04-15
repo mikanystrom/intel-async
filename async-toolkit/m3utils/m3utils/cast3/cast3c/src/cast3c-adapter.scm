@@ -161,13 +161,13 @@
            (cons (list 'id (string->symbol (cadr expr)))
                  (map cast3c-convert-expr (cddr expr)))))
 
-    ;; Pack/unpack: pass through as intrinsic calls
-    ;; The compiler will need to handle these specially, but for now
-    ;; convert to function-call form so the pipeline doesn't choke.
+    ;; Pack/unpack: these are handled at the statement level (assign)
+    ;; where they become (call-intrinsic ...).  If encountered here as
+    ;; bare expressions, convert to call-intrinsic form directly.
     ((eq? (car expr) 'pack)
-     (list 'apply (list 'id 'pack) (cast3c-convert-expr (cadr expr))))
+     (list 'call-intrinsic 'pack (cast3c-convert-expr (cadr expr))))
     ((eq? (car expr) 'unpack)
-     (list 'apply (list 'id 'unpack) (cast3c-convert-expr (cadr expr))))
+     (list 'call-intrinsic 'unpack (cast3c-convert-expr (cadr expr))))
 
     ;; Reduction expressions
     ((eq? (car expr) 'reduce-add)
@@ -268,12 +268,20 @@
     ;; The elaborator should have resolved these, but if not,
     ;; treat as unbounded integer with a warning.
     ((eq? (car ty) 'named-type)
-     (begin
-       (display "cast3c warning: unresolved named type '")
-       (display (cadr ty))
-       (display "', treating as unbounded integer")
-       (newline)
-       '(integer #f #f () ())))
+     (let ((name (cadr ty)))
+       ;; Check if it's a registered record type
+       (if (assoc name *cast3c-record-types*)
+           (list 'structure #f (if (string? name) (string->symbol name) name))
+           ;; Check if it's a known type alias (width table)
+           (let ((width-entry (assoc name *cast3c-type-widths*)))
+             (if width-entry
+                 (list 'integer #f #f (cdr width-entry) '())
+                 (begin
+                   (display "cast3c warning: unresolved named type '")
+                   (display name)
+                   (display "', treating as unbounded integer")
+                   (newline)
+                   '(integer #f #f () ())))))))
 
     ;; Qualified type: (qualified-type "Mod" "Name") → unbounded
     ((eq? (car ty) 'qualified-type)
@@ -355,24 +363,24 @@
        ;; If the body is a sel (now converted to if), wrap it in (do ...)
        ;; with the guards from the if.  If it's just a sequence, wrap as
        ;; (do (#t body)).
-       (if (and (pair? body) (eq? (car body) 'local-if))
+       (if (and (pair? body) (eq? (car body) 'if))
            ;; *[g1 -> s1 [] g2 -> s2] → (do (g1 s1) (g2 s2))
            (cons 'do (cdr body))
            ;; *[body] → (do (#t body))
            (list 'do (list #t body)))))
 
     ;; Deterministic selection: (sel (guard cond body) ...)
-    ;;   → (local-if (cond body') ...)
-    ;; or (if (cond body') ...) depending on whether guards may block.
-    ;; For Phase A, use local-if (non-blocking deterministic selection).
+    ;;   → (if (cond body') ...)
+    ;; Use 'if' (not local-if) so cspc's m3-compile-if handles compound
+    ;; guard expressions properly (local-if only supports simple values).
     ((eq? (car stmt) 'sel)
      (let ((guards (map cast3c-convert-guard (cdr stmt))))
-       (cons 'local-if guards)))
+       (cons 'if guards)))
 
     ;; det-sel: same as sel for our purposes
     ((eq? (car stmt) 'det-sel)
      (let ((guards (map cast3c-convert-guard (cdr stmt))))
-       (cons 'local-if guards)))
+       (cons 'if guards)))
 
     ;; simple-if: #[ guard -> body ] — one guarded arm, else skip
     ;; (simple-if (guard cond body...))
@@ -395,10 +403,29 @@
            (cast3c-convert-expr (caddr stmt))))
 
     ;; Assignment: (assign lhs rhs) → (assign lhs' rhs')
+    ;; Special case: (assign lhs (unpack rhs)) → (eval (call-intrinsic unpack lhs' rhs'))
+    ;; Special case: (assign lhs (pack rhs))   → (assign lhs' (call-intrinsic pack rhs'))
+    ;; cspc's codegen-m3 expects unpack as (call-intrinsic unpack STRUCT-DEST RAW-SRC)
+    ;; and pack as (call-intrinsic pack ...).
     ((eq? (car stmt) 'assign)
-     (list 'assign
-           (cast3c-convert-expr (cadr stmt))
-           (cast3c-convert-expr (caddr stmt))))
+     (let ((rhs (caddr stmt)))
+       (cond
+         ;; unpack: emit as (eval (call-intrinsic unpack dest src))
+         ((and (pair? rhs) (eq? (car rhs) 'unpack))
+          (list 'eval (list 'call-intrinsic 'unpack
+                            (cast3c-convert-expr (cadr stmt))
+                            (cast3c-convert-expr (cadr rhs)))))
+         ;; pack: emit as (assign lhs (call-intrinsic pack src))
+         ((and (pair? rhs) (eq? (car rhs) 'pack))
+          (list 'assign
+                (cast3c-convert-expr (cadr stmt))
+                (list 'call-intrinsic 'pack
+                      (cast3c-convert-expr (cadr rhs)))))
+         ;; Normal assignment
+         (else
+          (list 'assign
+                (cast3c-convert-expr (cadr stmt))
+                (cast3c-convert-expr (caddr stmt)))))))
 
     ;; Variable declaration: (var-decl "name" type)
     ;;   → (var1 (decl1 (id name) type' none))
