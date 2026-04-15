@@ -71,9 +71,12 @@ PROCEDURE InitScheme(extra : TextSeq.T) : SchemeM3.T
   END InitScheme;
 
 PROCEDURE LoadSetup(scm : SchemeM3.T) RAISES { Scheme.E } =
+  VAR m3u := Env.Get("M3UTILS");
   BEGIN
+    IF m3u = NIL THEN m3u := "." END;
     EVAL scm.loadPort(NEW(SchemeInputPort.T).init(
-           NEW(TextRd.T).init("(load \"setup.scm\")")))
+           NEW(TextRd.T).init(
+             "(load \"" & m3u & "/cast3/cast3c/src/setup.scm\")")))
   END LoadSetup;
 
 PROCEDURE SchemeEval(scm : SchemeM3.T; expr : TEXT) RAISES { Scheme.E } =
