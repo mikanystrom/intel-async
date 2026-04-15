@@ -1,0 +1,16 @@
+(* fcsp-simple.cast3 — Equivalent of cspc simple_p.scm
+   CHP: *[ L?x; print(x) ]
+   A basic receive-and-print loop. *)
+
+interface FcspSimple;
+  type T <: process (port -L : nat[32]);
+end FcspSimple.
+
+module FcspSimple;
+  reveal T = process
+    chp {
+      *[ var x : nat[32]; L?x; print(x) ]
+    }
+  end;
+begin
+end FcspSimple.

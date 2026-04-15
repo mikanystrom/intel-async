@@ -1,0 +1,28 @@
+(* fcsp-expr.cast3 — Equivalent of cspc expressions_p.scm (simplified)
+   Tests arithmetic expressions and variable assignments.
+   The original uses 3-D arrays and loop-expressions; we simplify
+   to the core expression patterns that cast3c handles. *)
+
+interface FcspExpr;
+  type T <: process ();
+end FcspExpr.
+
+module FcspExpr;
+  reveal T = process
+    chp {
+      var x : nat[32];
+      var y : nat[32];
+      var z : nat[32];
+      var t : nat[32];
+      x := 10;
+      y := 20;
+      t := x + y + z + t;
+      z := x * 2;
+      y := z + x - 3;
+      print(t);
+      print(y);
+      print(z)
+    }
+  end;
+begin
+end FcspExpr.

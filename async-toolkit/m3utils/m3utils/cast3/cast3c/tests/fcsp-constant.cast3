@@ -1,0 +1,20 @@
+(* fcsp-constant.cast3 — Equivalent of cspc constant_p.scm
+   CHP: var x : nat[W]; var y; y := W; x := y; print(x)
+   Tests constant propagation. *)
+
+interface FcspConstant;
+  type T <: process ();
+end FcspConstant.
+
+module FcspConstant;
+  reveal T = process
+    chp {
+      var x : nat[32];
+      var y : nat[32];
+      y := 32;
+      x := y;
+      print(x)
+    }
+  end;
+begin
+end FcspConstant.
