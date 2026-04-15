@@ -41,7 +41,7 @@ def get_stmt_type(stmt):
 
 # Statements that cspc's blocking.scm recognizes
 CSPC_STMT_TYPES = {
-    'sequence', 'parallel', 'send', 'recv', 'assign', 'var', 'var1',
+    'sequence', 'parallel', 'send', 'recv', 'assign', 'var1',
     'do', 'while', 'if', 'nondet-if', 'local-if', 'waiting-if',
     'eval', 'goto', 'label', 'skip', 'lock', 'unlock', 'waitfor',
     'sequential-loop', 'parallel-loop', 'structdecl',
@@ -95,8 +95,8 @@ def validate_stmt(stmt, path="root", errors=None):
         elif tag == 'assign':
             validate_expr(stmt[1], f"{path}/assign/lhs", errors)
             validate_expr(stmt[2], f"{path}/assign/rhs", errors)
-        elif tag == 'var':
-            pass  # var declarations validated separately
+        elif tag == 'var1':
+            pass  # var1 declarations validated separately
         elif tag == 'eval':
             validate_expr(stmt[1], f"{path}/eval/expr", errors)
     elif isinstance(tag, str) and tag not in CSPC_EXPR_OPS:
@@ -238,7 +238,7 @@ def main():
     # Step 3: Convert via adapter
     print("\n--- Step 3: Convert CHP-3 → cspc via adapter ---")
     cspc_body = adapter.convert_stmt(chp_body)
-    port_decls = [['var', [adapter.convert_port(p)]] for p in ports]
+    port_decls = [['var1', adapter.convert_port(p)] for p in ports]
     full_body = ['sequence'] + port_decls + [cspc_body]
     print("PASS: adapter conversion complete")
     print(f"\ncspc text0:")

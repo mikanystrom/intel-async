@@ -350,7 +350,7 @@ def test_file(filepath, parser_cmd):
 
     # Convert
     cspc_body = convert_stmt(chp_body)
-    port_decls = [['var', [convert_port(p)]] for p in ports]
+    port_decls = [['var1', convert_port(p)] for p in ports]
 
     if port_decls:
         full_body = ['sequence'] + port_decls + [cspc_body]
