@@ -1,0 +1,22 @@
+(* fcsp-select.cast3 — Equivalent of cspc select_p.scm (simplified)
+   CHP: *[ #L -> L?x; R!x [] #M -> M?x; R!x ]
+   Deterministic selection on two input channels.
+   The original uses nondet-if and probe-wrapping functions.
+   This uses CHP-3 probe guards directly. *)
+
+interface FcspSelect;
+  type T <: process (port -L : nat[32]; port -M : nat[32]; port +R : nat[32]);
+end FcspSelect.
+
+module FcspSelect;
+  reveal T = process
+    chp {
+      *[
+        var x : nat[32];
+        #[ #L -> L?x; R!x
+        [] #M -> M?x; R!x ]
+      ]
+    }
+  end;
+begin
+end FcspSelect.

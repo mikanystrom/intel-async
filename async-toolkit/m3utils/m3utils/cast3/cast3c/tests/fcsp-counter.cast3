@@ -1,0 +1,18 @@
+(* fcsp-counter.cast3 — Equivalent of cspc simple_p0.scm
+   CHP: var x; *[ R!x; x := x + 1 ]
+   A counter that sends incrementing values. *)
+
+interface FcspCounter;
+  type T <: process (port +R : nat[32]);
+end FcspCounter.
+
+module FcspCounter;
+  reveal T = process
+    chp {
+      var x : nat[32];
+      x := 0;
+      *[ R!x; x := x + 1 ]
+    }
+  end;
+begin
+end FcspCounter.
