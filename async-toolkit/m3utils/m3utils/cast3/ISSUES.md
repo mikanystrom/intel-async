@@ -1,6 +1,6 @@
 # CAST-3 Issue Tracker
 
-Last updated: 2026-04-15 by Agent A (consolidation pass).
+Last updated: 2026-04-15 by Agent A (cast3c status update).
 
 ## Summary
 
@@ -14,9 +14,9 @@ Last updated: 2026-04-15 by Agent A (consolidation pass).
 | Ghost language | 0 | 4 | 0 | 4 |
 | Infrastructure | 0 | 5 | 1 | 6 |
 | FPU | 2 | 8 | 0 | 10 |
-| Compiler | 1 | 1 | 0 | 2 |
+| Compiler | 6 | 8 | 1 | 15 |
 | Style / Refactoring | 1 | 5 | 0 | 6 |
-| **Total** | **11** | **50** | **3** | **64** |
+| **Total** | **16** | **57** | **4** | **77** |
 
 ---
 
@@ -121,10 +121,60 @@ Last updated: 2026-04-15 by Agent A (consolidation pass).
 
 ## Compiler (cast3c)
 
+### cspclib split
+
+The cspc Scheme runtime has been factored into a standalone `csp/cspclib/` library
+(53 symlinked .scm files, own m3makefile). This allows cast3c to link against cspc's
+9-pass pipeline without depending on the full cspc program.
+
+### cast3c source layout
+
+Cast3c source lives in two locations:
+- `cast3/cast3c/src/` — adapter, procedures, records, rangecheck, tasks, topology, driver (3,299 lines)
+- `cast3/elaborate/src/` — types, cleanup, codegen, optimize (904 lines, newer phases)
+- `cast3/cast3c/cast3c-driver` — shell driver script
+- Total: 4,203 lines of Scheme
+
+### Test status (56 unit tests)
+
+| Suite | Tests | Status |
+|-------|-------|--------|
+| test-adapter.scm | 17 | ALL PASS |
+| test-procedures.scm | 12 | ALL PASS |
+| test-records.scm | 27 | ALL PASS |
+| test-topology.scm | 4 groups | ALL PASS |
+| Buffer compilation (end-to-end) | 1 | PASS (requires cast3fe) |
+
+Tests are integrated into `cast3/scripts/run-all-tests.sh` (cast3c_unit + cast3c_buffer suites).
+
+### Known incompatibilities (from compiler-review-20260415.md)
+
+1. **var vs var1**: Adapter emits `(var ((decl ...)))` but cspc expects `(var1 (decl1 ...))`.
+   May be desugared by early passes but fragile.
+2. **Selection classification**: All selections map to `local-if`; probe-based selections
+   should use `if` or `waiting-if`.
+3. **No `nondet-sel`**: Nondeterministic selection (`[:`) not mapped to `nondet-if`.
+4. **Cellinfo channel format**: Not verified against working cspc examples.
+
+### Issue tracker
+
 | # | Issue | Status | Owner | Notes |
 |---|-------|--------|-------|-------|
-| CC1 | S-expression adapter (Phase A1) | DONE | A | cast3c-adapter.scm, 568 lines |
+| CC1 | S-expression adapter (Phase A1) | DONE | D | cast3c-adapter.scm, 598 lines |
 | CC2 | Implementation plan | DONE | A | 13-page plan, 22 tasks |
+| CC3 | Procedure compilation (Phase C1+C2) | DONE | D | cast3c-procedures.scm, 462 lines |
+| CC4 | Record/enum compilation (Phase E) | DONE | D | cast3c-records.scm, 648 lines |
+| CC5 | Task inlining (Phase D1+D2) | DONE | D | cast3c-tasks.scm, 398 lines |
+| CC6 | Topology extraction (Phase F) | DONE | D | cast3c-topology.scm, 664 lines |
+| CC7 | Range-check insertion (Phase B3) | DONE | D | cast3c-rangecheck.scm, 135 lines |
+| CC8 | cspclib split | DONE | D | 53 .scm files, own m3makefile |
+| CC9 | Test suite integration | DONE | A | 56 unit tests, run-all-tests.sh |
+| CC10 | var → var1 adapter fix | OPEN | — | See incompatibility #1 above |
+| CC11 | Probe-based selection classification | OPEN | — | See incompatibility #2 above |
+| CC12 | nondet-sel mapping | OPEN | — | Low priority |
+| CC13 | MIPS compilation end-to-end | OPEN | — | Full minimips through cast3c pipeline |
+| CC14 | Differential testing vs cspc | OPEN | — | Compare cast3c output against native cspc |
+| CC15 | Performance benchmarking | DEFERRED | — | Target 200K+ IPS per Phase H plan |
 
 ## Style / Refactoring
 

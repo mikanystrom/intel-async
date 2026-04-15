@@ -16,6 +16,7 @@ ROOT_DIR="$(cd "$CAST3_DIR/.." && pwd)"
 CAST3FE="$CAST3_DIR/parse/ARM64_DARWIN/cast3fe"
 MSCHEME="/Users/mika/cm3/install/bin/mscheme"
 ELAB_DIR="$CAST3_DIR/elaborate/src"
+CAST3C_DIR="$CAST3_DIR/cast3c"
 
 TMPDIR="${TMPDIR:-/tmp}/cast3-tests-$$"
 mkdir -p "$TMPDIR"
@@ -214,6 +215,59 @@ run_lean_build() {
     echo "lean_build $pass $fail $skip $((end-start))" > "$TMPDIR/lean_build"
 }
 
+# --- cast3c unit tests ---
+run_cast3c_unit() {
+    local pass=0 fail=0 skip=0 fails=""
+    local start=$(date +%s)
+    for t in test-adapter test-procedures test-records test-topology; do
+        local scm="$CAST3C_DIR/tests/${t}.scm"
+        if [ ! -f "$scm" ]; then
+            skip=$((skip + 1))
+            continue
+        fi
+        local out=$("$MSCHEME" -e "(load \"${scm}\")" 2>&1)
+        if echo "$out" | grep -q "All.*tests passed"; then
+            pass=$((pass + 1))
+        else
+            fail=$((fail + 1))
+            fails="$fails $t"
+        fi
+    done
+    local end=$(date +%s)
+    echo "cast3c_unit $pass $fail $skip $((end-start))" > "$TMPDIR/cast3c_unit"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/cast3c_unit.fails"
+}
+
+# --- cast3c buffer compilation test ---
+run_cast3c_buffer() {
+    local pass=0 fail=0 skip=0
+    local start=$(date +%s)
+    if [ ! -x "$CAST3FE" ]; then
+        skip=1
+    else
+        local sexp=$("$CAST3FE" "$CAST3_DIR/tests/buffer.cast3" 2>/dev/null)
+        if [ -z "$sexp" ]; then
+            fail=1
+        else
+            local out=$(echo "$sexp" | "$MSCHEME" -e "
+                (load \"${CAST3C_DIR}/src/cast3c-adapter.scm\")
+                (define sexp (read))
+                (define result (chp3-to-cspc sexp))
+                (if (pair? result)
+                    (display \"OK\")
+                    (display \"FAIL\"))
+            " 2>&1)
+            if echo "$out" | grep -q "OK"; then
+                pass=1
+            else
+                fail=1
+            fi
+        fi
+    fi
+    local end=$(date +%s)
+    echo "cast3c_buffer $pass $fail $skip $((end-start))" > "$TMPDIR/cast3c_buffer"
+}
+
 # Launch all suites in parallel
 run_parser_positive &
 run_parser_error &
@@ -222,6 +276,8 @@ run_mips_hex &
 run_design_parse &
 run_multifile &
 run_lean_build &
+run_cast3c_unit &
+run_cast3c_buffer &
 
 # Wait for all
 wait
@@ -237,7 +293,7 @@ printf "%-24s %6s %6s %6s %6s\n" "------------------------" "------" "------" "-
 
 total_pass=0; total_fail=0; total_skip=0; total_time=0
 
-for suite in parser_positive parser_error ops mips_hex design_parse multifile lean_build; do
+for suite in parser_positive parser_error ops mips_hex design_parse multifile lean_build cast3c_unit cast3c_buffer; do
     if [ -f "$TMPDIR/$suite" ]; then
         read name p f s t < "$TMPDIR/$suite"
         printf "%-24s %6d %6d %6d %5ds\n" "$name" "$p" "$f" "$s" "$t"
@@ -258,7 +314,7 @@ if [ -f "$TMPDIR/sorry_count" ]; then
 fi
 
 # Failures detail
-for suite in parser_positive parser_error ops mips_hex design_parse; do
+for suite in parser_positive parser_error ops mips_hex design_parse cast3c_unit cast3c_buffer; do
     if [ -f "$TMPDIR/${suite}.fails" ]; then
         echo "  $suite failures: $(cat $TMPDIR/${suite}.fails)"
     fi
@@ -270,7 +326,8 @@ echo ""
 if [ "$SAVE_BASELINE" -eq 1 ]; then
     cp "$TMPDIR"/parser_positive "$TMPDIR"/parser_error "$TMPDIR"/ops \
        "$TMPDIR"/mips_hex "$TMPDIR"/design_parse "$TMPDIR"/multifile \
-       "$TMPDIR"/lean_build "$CAST3_DIR/tests/" 2>/dev/null
+       "$TMPDIR"/lean_build "$TMPDIR"/cast3c_unit "$TMPDIR"/cast3c_buffer \
+       "$CAST3_DIR/tests/" 2>/dev/null
     echo "Baseline saved."
 fi
 
