@@ -426,9 +426,19 @@
          ;; Port bindings as keyword arguments to Build()
          (for-each
           (lambda (b)
-            (emit "        , " (m3-escape (tbind-port b)) " := "
+            (emit "        , m3__" (m3-escape (tbind-port b)) " := "
                   (m3-escape (tbind-channel b)) nl))
           bindings)
+
+         ;; System ports (always NIL for top-level simulation)
+         (emit "        , m3__Vdd := NIL" nl)
+         (emit "        , m3__GND := NIL" nl)
+         (emit "        , m3___95_RESET := NIL" nl)
+         (emit "        , m3__START := NIL" nl)
+         (emit "        , m3__DLY := NIL" nl)
+         (emit "        , m3__CAPTURE := NIL" nl)
+         (emit "        , m3__PASSTHRU := NIL" nl)
+         (emit "        , m3__INJECT := NIL" nl)
 
          (emit "      )" nl)
 
