@@ -221,6 +221,8 @@ override("cspparse", TOP & "/csp")
 override("cspclib", TOP & "/csp")
 override("mdd", TOP & "/csp")
 
+override("cast3c", TOP & "/cast3")
+
 %override("mpz", TOP & "/gmp") % moved to cm3 m3-libs/mpz
 
 override("micdellib", TOP & "/micdel")

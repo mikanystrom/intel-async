@@ -1,0 +1,239 @@
+(* Copyright (c) 2025 Intel Corporation.  All rights reserved.  See the file COPYRIGHT for more information. *)
+(* SPDX-License-Identifier: Apache-2.0 *)
+
+MODULE Main;
+
+IMPORT Env;
+IMPORT ParseParams;
+IMPORT Pathname;
+IMPORT Process;
+IMPORT Stdio;
+IMPORT SchemeM3;
+IMPORT SchemeStubs;
+IMPORT ReadLine, SchemeReadLine;
+IMPORT Debug;
+IMPORT Scheme;
+IMPORT Text;
+IMPORT Thread;
+IMPORT TextSeq;
+IMPORT TextRd, SchemeInputPort;
+IMPORT Wr;
+
+(* Force compiled Scheme modules to be linked and registered *)
+IMPORT Cast3cCompiled; <*NOWARN*>
+<*FATAL Thread.Alerted*>
+<*FATAL Wr.Failure*>
+
+CONST
+  Usage =
+    "usage: cast3c <command> [options]\n" &
+    "\n" &
+    "commands:\n" &
+    "  compile <file.cast3> [--verbose]\n" &
+    "                       compile CAST-3 source\n" &
+    "  repl  [PATH...]      interactive Scheme REPL (compiler loaded)\n" &
+    "  eval  <expr>         evaluate Scheme expression (compiler loaded)\n" &
+    "\n" &
+    "legacy flags (no auto-load):\n" &
+    "  -scm                 raw Scheme REPL\n" &
+    "  -e <expr>            evaluate Scheme expression\n";
+
+PROCEDURE GetPaths(extras : TextSeq.T) : REF ARRAY OF Pathname.T =
+  CONST
+    fixed = ARRAY OF Pathname.T { "require", "m3" };
+  VAR
+    res := NEW(REF ARRAY OF Pathname.T, NUMBER(fixed) + extras.size());
+  BEGIN
+    FOR i := 0 TO NUMBER(fixed) - 1 DO
+      res[i] := fixed[i]
+    END;
+    FOR i := NUMBER(fixed) TO extras.size() + NUMBER(fixed) - 1 DO
+      res[i] := extras.remlo()
+    END;
+    RETURN res
+  END GetPaths;
+
+PROCEDURE EnsureM3UTILS() =
+  BEGIN
+    IF Env.Get("M3UTILS") # NIL THEN RETURN END;
+    Debug.Error("M3UTILS environment variable is not set.\n" &
+                "Set it to the m3utils directory, e.g.:\n" &
+                "  export M3UTILS=/path/to/m3utils")
+  END EnsureM3UTILS;
+
+PROCEDURE InitScheme(extra : TextSeq.T) : SchemeM3.T
+    RAISES { Scheme.E } =
+  VAR scm : SchemeM3.T;
+  BEGIN
+    SchemeStubs.RegisterStubs();
+    scm := NEW(SchemeM3.T).init(GetPaths(extra)^);
+    RETURN scm
+  END InitScheme;
+
+PROCEDURE LoadSetup(scm : SchemeM3.T) RAISES { Scheme.E } =
+  BEGIN
+    EVAL scm.loadPort(NEW(SchemeInputPort.T).init(
+           NEW(TextRd.T).init("(load \"setup.scm\")")))
+  END LoadSetup;
+
+PROCEDURE SchemeEval(scm : SchemeM3.T; expr : TEXT) RAISES { Scheme.E } =
+  BEGIN
+    EVAL scm.loadPort(NEW(SchemeInputPort.T).init(
+           NEW(TextRd.T).init(expr)))
+  END SchemeEval;
+
+PROCEDURE DoCompile(pp : ParseParams.T) =
+  VAR
+    castFile : TEXT;
+    verbose  : BOOLEAN := FALSE;
+    scm      : SchemeM3.T;
+    extra    := NEW(TextSeq.T).init();
+  BEGIN
+    TRY
+      IF pp.keywordPresent("--verbose") THEN
+        verbose := TRUE
+      END;
+      pp.skipParsed();
+      castFile := pp.getNext();
+      IF pp.next < NUMBER(pp.arg^) THEN
+        pp.error("unknown option: " & pp.arg[pp.next])
+      END
+    EXCEPT
+      ParseParams.Error => PrintUsage(); Process.Exit(1)
+    END;
+
+    (* suppress unused variable warning *)
+    EVAL castFile;
+    EVAL verbose;
+
+    EnsureM3UTILS();
+    TRY
+      scm := InitScheme(extra);
+      LoadSetup(scm);
+      SchemeEval(scm,
+        "(display \"cast3c compile: not yet implemented\")" &
+        "(newline)")
+    EXCEPT
+      Scheme.E(err) => Debug.Error("cast3c compile: " & err)
+    END
+  END DoCompile;
+
+PROCEDURE DoRepl(pp : ParseParams.T) =
+  VAR
+    scm   : SchemeM3.T;
+    extra := NEW(TextSeq.T).init();
+  BEGIN
+    TRY
+      pp.skipParsed();
+      WITH n = NUMBER(pp.arg^) - pp.next DO
+        FOR i := 0 TO n - 1 DO
+          extra.addhi(pp.getNext())
+        END
+      END
+    EXCEPT
+      ParseParams.Error => PrintUsage(); Process.Exit(1)
+    END;
+
+    EnsureM3UTILS();
+    TRY
+      scm := InitScheme(extra);
+      LoadSetup(scm);
+      SchemeReadLine.MainLoop(NEW(ReadLine.Default).init(), scm)
+    EXCEPT
+      Scheme.E(err) => Debug.Error("cast3c repl: " & err)
+    END
+  END DoRepl;
+
+PROCEDURE DoEval(pp : ParseParams.T) =
+  VAR
+    expr  : TEXT;
+    scm   : SchemeM3.T;
+    extra := NEW(TextSeq.T).init();
+  BEGIN
+    TRY
+      expr := pp.getNext()
+    EXCEPT
+      ParseParams.Error => PrintUsage(); Process.Exit(1)
+    END;
+
+    EnsureM3UTILS();
+    TRY
+      scm := InitScheme(extra);
+      LoadSetup(scm);
+      SchemeEval(scm, expr)
+    EXCEPT
+      Scheme.E(err) => Debug.Error("cast3c eval: " & err)
+    END
+  END DoEval;
+
+PROCEDURE PrintUsage() =
+  BEGIN
+    Wr.PutText(Stdio.stderr, Usage)
+  END PrintUsage;
+
+PROCEDURE Dispatch(pp : ParseParams.T) : BOOLEAN =
+  VAR subcmd : TEXT;
+  BEGIN
+    IF NUMBER(pp.arg^) < 2 THEN RETURN FALSE END;
+    subcmd := pp.arg[1];
+    IF Text.Equal(subcmd, "compile") THEN
+      pp.parsed[1] := TRUE; pp.next := 2;
+      DoCompile(pp); RETURN TRUE
+    ELSIF Text.Equal(subcmd, "repl") THEN
+      pp.parsed[1] := TRUE; pp.next := 2;
+      DoRepl(pp); RETURN TRUE
+    ELSIF Text.Equal(subcmd, "eval") THEN
+      pp.parsed[1] := TRUE; pp.next := 2;
+      DoEval(pp); RETURN TRUE
+    ELSE
+      RETURN FALSE
+    END
+  END Dispatch;
+
+VAR
+  pp := NEW(ParseParams.T).init(Stdio.stderr);
+
+BEGIN
+  IF NOT Dispatch(pp) THEN
+    (* Legacy mode: -scm / -e flags (no setup.scm auto-load) *)
+    VAR
+      doScheme := FALSE;
+      evalExpr : TEXT := NIL;
+      extra := NEW(TextSeq.T).init();
+    BEGIN
+      TRY
+        doScheme := pp.keywordPresent("-scm");
+        IF pp.keywordPresent("-e") THEN
+          evalExpr := pp.getNext()
+        END;
+        pp.skipParsed();
+        WITH n = NUMBER(pp.arg^) - pp.next DO
+          FOR i := 0 TO n - 1 DO
+            extra.addhi(pp.getNext())
+          END
+        END;
+        pp.finish()
+      EXCEPT
+        ParseParams.Error => PrintUsage(); Process.Exit(1)
+      END;
+
+      IF doScheme OR evalExpr # NIL THEN
+        SchemeStubs.RegisterStubs();
+        TRY
+          WITH scm = NEW(SchemeM3.T).init(GetPaths(extra)^) DO
+            IF evalExpr # NIL THEN
+              EVAL scm.loadPort(NEW(SchemeInputPort.T).init(NEW(TextRd.T).init(evalExpr)))
+            END;
+            IF doScheme THEN
+              SchemeReadLine.MainLoop(NEW(ReadLine.Default).init(), scm)
+            END
+          END
+        EXCEPT
+          Scheme.E(err) => Debug.Error("Caught Scheme.E : " & err)
+        END
+      ELSE
+        PrintUsage()
+      END
+    END
+  END
+END Main.
