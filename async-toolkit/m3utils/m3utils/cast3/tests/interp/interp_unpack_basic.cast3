@@ -1,0 +1,32 @@
+(* Basic unpack test: extract fields from a 32-bit word *)
+interface UnpackBasic;
+  type word = bits[32];
+  type fields = record
+    a : bits[6];
+    b : bits[5];
+    c : bits[5];
+    d : bits[16]
+  end;
+  type T <: process (port +R : word);
+end UnpackBasic.
+
+module UnpackBasic;
+  reveal T = process
+    chp {
+      var w : word;
+      var f : fields;
+    begin
+      (* 0xFC000000 has top 6 bits = 0x3F = 63 *)
+      w := 16_FC000000;
+      f := unpack(w);
+      print(f.a);
+      (* 0x03E00000 has bits[25:21] = 0x1F = 31 *)
+      w := 16_03E00000;
+      f := unpack(w);
+      print(f.b);
+      R!0
+    end
+    }
+  end;
+begin
+end UnpackBasic.

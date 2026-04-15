@@ -305,6 +305,7 @@
   (set! *record-type-registry*
         (cons (cons name fields-with-widths) *record-type-registry*)))
 
+
 (define (record-type-lookup name)
   (let ((entry (assoc name *record-type-registry*)))
     (if entry (cdr entry) #f)))
@@ -328,7 +329,7 @@
        (if layout
            (let sum ((fs layout) (total 0))
              (if (null? fs) total
-                 (sum (cdr fs) (+ total (cdar fs)))))
+                 (sum (cdr fs) (+ total (cdr (car fs))))))
            32)))  ; unknown named type, guess 32
     (else 32)))
 
@@ -353,40 +354,42 @@
 ;; Packing is MSB-first: first field occupies the highest bits.
 (define (unpack-bits layout bits-val)
   ;; Compute total width
+  ;; NOTE: use (cdr (car x)) instead of (cdar x) — mscheme bug with cdar
   (let* ((total-width
           (let sum ((fs layout) (w 0))
-            (if (null? fs) w (sum (cdr fs) (+ w (cdar fs)))))))
+            (if (null? fs) w (sum (cdr fs) (+ w (cdr (car fs))))))))
     ;; Extract fields MSB-first
-    (let extract ((fs layout) (shift (- total-width (cdar (car layout)))) (result '()))
+    (let extract ((fs layout) (shift (- total-width (cdr (car layout)))) (result '()))
       (if (null? fs)
           (reverse result)
-          (let* ((fname (caar fs))
-                 (fwidth (cdar fs))
+          (let* ((fname (car (car fs)))
+                 (fwidth (cdr (car fs)))
                  (mask (- (arithmetic-shift 1 fwidth) 1))
                  (val (bitwise-and (arithmetic-shift bits-val (- shift)) mask))
                  (next-fs (cdr fs))
                  (next-shift (if (null? next-fs) 0
-                                 (- shift (cdar (car next-fs))))))
+                                 (- shift (cdr (car next-fs))))))
             (extract next-fs next-shift
                      (cons (cons fname val) result)))))))
 
 ;; Pack a record alist into bits, given the record layout.
 ;; Packing is MSB-first: first field occupies the highest bits.
 (define (pack-record layout rec-alist)
+  ;; NOTE: use (cdr (car x)) instead of (cdar x) — mscheme bug with cdar
   (let* ((total-width
           (let sum ((fs layout) (w 0))
-            (if (null? fs) w (sum (cdr fs) (+ w (cdar fs)))))))
-    (let pack-loop ((fs layout) (shift (- total-width (cdar (car layout)))) (result 0))
+            (if (null? fs) w (sum (cdr fs) (+ w (cdr (car fs))))))))
+    (let pack-loop ((fs layout) (shift (- total-width (cdr (car layout)))) (result 0))
       (if (null? fs)
           result
-          (let* ((fname (caar fs))
-                 (fwidth (cdar fs))
+          (let* ((fname (car (car fs)))
+                 (fwidth (cdr (car fs)))
                  (mask (- (arithmetic-shift 1 fwidth) 1))
                  (entry (assoc fname rec-alist))
                  (val (if entry (bitwise-and (cdr entry) mask) 0))
                  (next-fs (cdr fs))
                  (next-shift (if (null? next-fs) 0
-                                 (- shift (cdar (car next-fs))))))
+                                 (- shift (cdr (car next-fs))))))
             (pack-loop next-fs next-shift
                        (bitwise-ior result (arithmetic-shift val shift))))))))
 
@@ -408,7 +411,7 @@
   (if (and (pair? val) (eq? (car val) 'unpack-pending))
       (let ((bits-val (cadr val)))
         ;; Try to find record layout from the type
-        (let ((layout
+        (let* ((layout
                (cond
                  ((and (pair? ty) (eq? (car ty) 'record-type))
                   ;; Inline record type: build layout on the fly
@@ -767,6 +770,24 @@
             (builtin (ghost-builtin proc-name raw-args env channels)))
        (if builtin
            builtin
+       ;; Handle pack/unpack as built-in calls (parser emits them as call nodes)
+       (if (string=? proc-name "unpack")
+           (let ((bits-val (eval-expr (car raw-args) env channels)))
+             (list 'unpack-pending bits-val))
+       (if (string=? proc-name "pack")
+           (let ((rec-val (eval-expr (car raw-args) env channels)))
+             ;; Pack: record → bits (shift-and-or fields)
+             (if (and (pair? rec-val) (eq? (car rec-val) 'record-val))
+                 (let ((fields (cdr rec-val)))
+                   (let pack-loop ((fs (reverse fields)) (result 0) (shift 0))
+                     (if (null? fs)
+                         result
+                         (let ((val (cdar fs))
+                               (width 8))
+                           (pack-loop (cdr fs)
+                                      (bitwise-ior (arithmetic-shift result width) val)
+                                      (+ shift width))))))
+                 rec-val))
        (let* ((proc-info (proc-table-lookup proc-name))
               (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
@@ -843,7 +864,7 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table
-           (error (string-append "Undefined procedure: " proc-name)))))))
+           (error (string-append "Undefined procedure: " proc-name)))))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
@@ -1226,6 +1247,7 @@
      (let* ((name (cadr stmt))
             (ty (caddr stmt))
             (init (type-default ty)))
+       (var-type-set! name ty)
        (list 'done (env-set env name init) trace)))
 
     ;; Variable declaration with init: (var-decl-init name type val)
@@ -1242,7 +1264,13 @@
     ((eq? (car stmt) 'assign)
      (let* ((lhs (cadr stmt))
             (rhs (caddr stmt))
-            (val (eval-expr rhs env channels)))
+            (raw-val (eval-expr rhs env channels))
+            ;; Resolve unpack-pending if target has a known record type
+            (val (if (and (pair? raw-val) (eq? (car raw-val) 'unpack-pending)
+                         (pair? lhs) (eq? (car lhs) 'ident))
+                     (let ((ty (var-type-lookup (cadr lhs))))
+                       (if ty (resolve-unpack raw-val ty) raw-val))
+                     raw-val)))
        (cond
          ((eq? (car lhs) 'ident)
           (env-update! env (cadr lhs) val)
@@ -2391,7 +2419,9 @@
 
 (define (interp-design design channel-inputs max-steps)
   (display "=== CHP-3 Interpreter ===") (newline)
-  ;; Scan for record type definitions and register them
+  ;; Reset registries and scan for record type definitions
+  (record-type-registry-reset!)
+  (set! *var-type-env* '())
   (register-types-from-sexp! design)
   (let ((procs (parse-flat-design design)))
     (for-each

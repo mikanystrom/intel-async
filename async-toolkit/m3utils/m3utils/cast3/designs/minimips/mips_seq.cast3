@@ -30,14 +30,10 @@ interface MipsSeq;
   type shamt   = bits[5];
   type jimm    = bits[26];
 
-  // Field extraction masks
-  const OP_MASK    = 16_3F;       // 6-bit opcode mask
+  // Field masks (REG_MASK still used for shift-amount masking in SLLV etc.)
   const REG_MASK   = 16_1F;       // 5-bit register mask
-  const FUNCT_MASK = 16_3F;       // 6-bit funct mask
-  const IMM16_MASK = 16_FFFF;     // 16-bit immediate mask
-  const JTARG_MASK = 16_3FFFFFF;  // 26-bit jump target mask
 
-  // Instruction format records (for documentation and future pack/unpack)
+  // Instruction format records (used by unpack for decode)
   type rtype_fields = record
     op : opfield; rs : regidx; rt : regidx;
     rd : regidx; sa : shamt; fn : funct
@@ -233,8 +229,11 @@ module MipsSeq;
       var lo   : bits[32];
       var cp0  : array [0..31] of bits[32];     // coprocessor 0 regs
 
-      // Decode temporaries (named types from interface)
+      // Decode temporaries — record-based via unpack
       var instr     : bits[32];
+      var rf        : rtype_fields;   // R-type unpack (covers op/rs/rt/rd/sa/fn)
+      var itf       : itype_fields;   // I-type unpack (covers op/rs/rt/imm)
+      var jtf       : jtype_fields;   // J-type unpack (covers op/target)
       var op        : opfield;
       var rs        : regidx;
       var rt        : regidx;
@@ -287,16 +286,18 @@ module MipsSeq;
         // --- Fetch (via channel) ---
         LoadAddr!pc;
         LoadData?instr;
-        // Decode — named constants (pack/unpack deferred until
-        // interpreter record-type resolution is integrated)
-        op        := (instr >> 26) & OP_MASK;
-        rs        := (instr >> 21) & REG_MASK;
-        rt        := (instr >> 16) & REG_MASK;
-        rd        := (instr >> 11) & REG_MASK;
-        shamt_v   := (instr >> 6)  & REG_MASK;
-        funct_v   := instr & FUNCT_MASK;
-        jtarget   := instr & JTARG_MASK;
-        raw_imm16 := instr & IMM16_MASK;
+        // Decode — record-based unpack
+        rf := unpack(instr);              // R-type: op/rs/rt/rd/sa/fn
+        itf := unpack(instr);             // I-type: op/rs/rt/imm
+        jtf := unpack(instr);             // J-type: op/target
+        op      := rf.op;
+        rs      := rf.rs;
+        rt      := rf.rt;
+        rd      := rf.rd;
+        shamt_v := rf.sa;
+        funct_v := rf.fn;
+        jtarget := jtf.target;
+        raw_imm16 := itf.imm;
         imm       := sign_ext(raw_imm16, 16);
 
         // --- Defaults ---
