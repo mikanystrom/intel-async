@@ -107,8 +107,8 @@ M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e '
 echo ""
 echo "=== Step 2: Generate M3 infrastructure ==="
 
-# Generate all UInt/SInt modules using the Python generator
-python3 "$CAST3C_DIR/tests/gen-int-modules.py" build/src/
+# Generate all UInt/SInt modules
+mscheme -e "(define *build-src-dir* \"build/src/\") (load \"$CAST3C_DIR/tests/gen-int-modules.scm\")"
 
 # Build m3makefile
 {
