@@ -1,11 +1,14 @@
 ;; cast3c.scm — CHP-3 to Modula-3 compiler driver
 ;;
-;; Phase A3+C1+C2+D1+D2+E: Load a CHP-3 flat-design S-expression and
-;; compile it through cspc's 9-pass pipeline to generate Modula-3 code.
-;; Procedure declarations are compiled to M3 PROCEDUREs and emitted
-;; before the process body (Phase C1+C2).
+;; Phase A3+C1+C2+D1+D2+E+F: Load a CHP-3 flat-design S-expression
+;; and compile it through cspc's 9-pass pipeline to generate Modula-3
+;; code.  Procedure declarations are compiled to M3 PROCEDUREs and
+;; emitted before the process body (Phase C1+C2).
 ;; Task definitions are inlined at the call site before adapter
 ;; conversion (Phase D1+D2).
+;; Multi-process topology (Phase F) extracts channel and instance
+;; declarations from subcells blocks and generates a top-level M3
+;; module that wires processes together.
 ;;
 ;; Usage (from mscheme):
 ;;   (load "cast3c.scm")
@@ -39,6 +42,12 @@
 ;; Inlines chp-task-def bodies at call sites before adapter conversion.
 ;; Tasks may contain blocking operations (send/recv/select).
 (load "cast3c-tasks.scm")
+
+;; Load multi-process topology extraction and top-level M3 generation
+;; (Phase F).  Extracts channels, instances, and port bindings from
+;; the flat-design subcells block and generates a BuildSimulation()
+;; procedure that wires everything together.
+(load "cast3c-topology.scm")
 
 ;; Load cspc's compilation infrastructure.
 ;; cspc.scm loads all 40+ .scm files (passes, codegen, etc.)
