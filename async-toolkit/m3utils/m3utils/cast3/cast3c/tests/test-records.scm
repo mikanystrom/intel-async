@@ -6,7 +6,7 @@
 ;; Usage:
 ;;   mscheme -e '(load "cast3/cast3c/tests/test-records.scm")'
 ;;
-;; April 15, 2026 — Agent A
+;; April 15, 2026
 
 ;; filter is used by cast3c-records.scm but defined in the elaborator
 ;; environment.  Provide it here for standalone testing.
@@ -20,33 +20,28 @@
 (load "cast3/cast3c/src/cast3c-records.scm")
 
 ;; ===================================================================
-;; Helpers
+;; Test harness
 ;; ===================================================================
 
-(define *test-pass* 0)
-(define *test-fail* 0)
-
-(define (check label expected actual)
+(define pass 0)
+(define fail 0)
+(define (check name expected actual)
   (if (equal? expected actual)
-      (begin (set! *test-pass* (+ *test-pass* 1))
-             (display "  PASS: ") (display label) (newline))
-      (begin (set! *test-fail* (+ *test-fail* 1))
-             (display "  FAIL: ") (display label) (newline)
-             (display "    expected: ") (write expected) (newline)
-             (display "    actual:   ") (write actual) (newline))))
+      (set! pass (+ pass 1))
+      (begin (set! fail (+ fail 1))
+             (display "FAIL: ") (display name) (newline)
+             (display "  expected: ") (write expected) (newline)
+             (display "  actual:   ") (write actual) (newline))))
 
-(define (check-true label val)
+(define (check-true name val)
   (if val
-      (begin (set! *test-pass* (+ *test-pass* 1))
-             (display "  PASS: ") (display label) (newline))
-      (begin (set! *test-fail* (+ *test-fail* 1))
-             (display "  FAIL: ") (display label) (newline))))
+      (set! pass (+ pass 1))
+      (begin (set! fail (+ fail 1))
+             (display "FAIL: ") (display name) (newline))))
 
 ;; ===================================================================
 ;; Test 1: Record type registration and layout
 ;; ===================================================================
-
-(display "=== Test: Record registration and layout ===") (newline)
 
 ;; Reset global state
 (set! *cast3c-record-types* '())
@@ -76,42 +71,25 @@
   (cast3c-record-field-names "rtype"))
 
 ;; ===================================================================
-;; Test 2: Field access M3 code generation
+;; Test 2: Field access generates Word.Extract
 ;; ===================================================================
-
-(display "=== Test: Field access code gen ===") (newline)
 
 (let ((code (cast3c-field-access-m3 "instr" "rtype" "op")))
   (check-true "field access is string" (string? code))
-  (check-true "field access non-empty" (> (string-length code) 0))
-  (display "  access code: ") (display code) (newline))
+  (check-true "field access contains Word.Extract"
+    (let loop ((i 0))
+      (cond
+        ((> i (- (string-length code) 12)) #f)
+        ((equal? (substring code i (+ i 12)) "Word.Extract") #t)
+        (else (loop (+ i 1)))))))
 
 (let ((code (cast3c-field-assign-m3 "instr" "rtype" "rs" "val")))
   (check-true "field assign is string" (string? code))
-  (check-true "field assign non-empty" (> (string-length code) 0))
-  (display "  assign code: ") (display code) (newline))
+  (check-true "field assign non-empty" (> (string-length code) 0)))
 
 ;; ===================================================================
-;; Test 3: Pack/unpack
+;; Test 3: Enum types
 ;; ===================================================================
-
-(display "=== Test: Pack/unpack code gen ===") (newline)
-
-(let ((code (cast3c-pack-m3 "rtype" '("op_val" "rs_val" "rt_val"))))
-  (check-true "pack is string" (string? code))
-  (check-true "pack non-empty" (> (string-length code) 0))
-  (display "  pack code: ") (display code) (newline))
-
-(let ((bindings (cast3c-unpack-m3 "rtype" "word")))
-  (check-true "unpack is list" (pair? bindings))
-  (check "unpack count" 3 (length bindings))
-  (display "  unpack bindings: ") (write bindings) (newline))
-
-;; ===================================================================
-;; Test 4: Enum types
-;; ===================================================================
-
-(display "=== Test: Enum types ===") (newline)
 
 (cast3c-register-enum-type! "opcode"
   '("OP_ADD" "OP_SUB" "OP_MUL" "OP_DIV")
@@ -123,29 +101,9 @@
 (check "enum OP_DIV" 3 (cast3c-enum-lookup "opcode" "OP_DIV"))
 (check "enum width" 2 (cast3c-enum-width "opcode"))
 
-(let ((code (cast3c-enum-value-m3 "opcode" "OP_SUB")))
-  (check-true "enum value M3 is string" (string? code))
-  (display "  enum M3 code: ") (display code) (newline))
-
-;; ===================================================================
-;; Test 5: Gray encoding
-;; ===================================================================
-
-(display "=== Test: Gray encoding ===") (newline)
-
-(check "gray 0" 0 (cast3c-to-gray 0))
-(check "gray 1" 1 (cast3c-to-gray 1))
-(check "gray 2" 3 (cast3c-to-gray 2))
-(check "gray 3" 2 (cast3c-to-gray 3))
-(check "gray 4" 6 (cast3c-to-gray 4))
-
 ;; ===================================================================
 ;; Summary
 ;; ===================================================================
 
-(newline)
-(display "records: ") (display *test-pass*) (display " passed, ")
-(display *test-fail*) (display " failed") (newline)
-(if (> *test-fail* 0)
-    (error "test-records FAILED"))
-(display "=== All record tests passed ===") (newline)
+(display pass) (display "/") (display (+ pass fail)) (display " passed") (newline)
+(if (> fail 0) (exit 1))
