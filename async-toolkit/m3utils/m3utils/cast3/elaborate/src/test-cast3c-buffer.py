@@ -42,9 +42,10 @@ def get_stmt_type(stmt):
 # Statements that cspc's blocking.scm recognizes
 CSPC_STMT_TYPES = {
     'sequence', 'parallel', 'send', 'recv', 'assign', 'var', 'var1',
-    'do', 'while', 'if', 'nondet-if', 'local-if', 'waiting-if',
+    'do', 'nondet-do', 'while', 'if', 'nondet-if', 'local-if', 'waiting-if',
     'eval', 'goto', 'label', 'skip', 'lock', 'unlock', 'waitfor',
     'sequential-loop', 'parallel-loop', 'structdecl',
+    'decl1',  # var1 child — treated as part of var1, not standalone
 }
 
 # Expression operators cspc recognizes
@@ -238,7 +239,7 @@ def main():
     # Step 3: Convert via adapter
     print("\n--- Step 3: Convert CHP-3 → cspc via adapter ---")
     cspc_body = adapter.convert_stmt(chp_body)
-    port_decls = [['var', [adapter.convert_port(p)]] for p in ports]
+    port_decls = [['var1', adapter.convert_port(p)] for p in ports]
     full_body = ['sequence'] + port_decls + [cspc_body]
     print("PASS: adapter conversion complete")
     print(f"\ncspc text0:")

@@ -190,6 +190,18 @@ def convert_type(ty):
     return ty
 
 
+def _guard_has_probe(g):
+    """Check if a CHP-3 guard contains a probe expression."""
+    def _has_probe(sexp):
+        if not isinstance(sexp, list) or len(sexp) == 0:
+            return False
+        if sexp[0] == 'probe':
+            return True
+        return any(_has_probe(child) for child in sexp[1:] if isinstance(child, list))
+    if isinstance(g, list) and g[0] == 'guard' and len(g) > 1:
+        return _has_probe(g[1])
+    return False
+
 def convert_guard(g):
     """Convert a CHP-3 guard to cspc format."""
     if isinstance(g, list):
@@ -217,11 +229,19 @@ def convert_stmt(stmt):
         body = convert_stmt(stmt[1])
         if isinstance(body, list) and body[0] in ('if', 'local-if'):
             return ['do'] + body[1:]
+        if isinstance(body, list) and body[0] == 'nondet-if':
+            return ['nondet-do'] + body[1:]
         return ['do', [-1, body]]
 
     if tag in ('sel', 'det-sel'):
         guards = [convert_guard(g) for g in stmt[1:]]
-        return ['local-if'] + guards
+        has_probe = any(_guard_has_probe(g) for g in stmt[1:])
+        sel_tag = 'if' if has_probe else 'local-if'
+        return [sel_tag] + guards
+
+    if tag == 'nondet-sel':
+        guards = [convert_guard(g) for g in stmt[1:]]
+        return ['nondet-if'] + guards
 
     if tag == 'send':
         return ['send', convert_expr(stmt[1]), convert_expr(stmt[2])]
@@ -233,11 +253,11 @@ def convert_stmt(stmt):
         return ['assign', convert_expr(stmt[1]), convert_expr(stmt[2])]
 
     if tag == 'var-decl':
-        return ['var', [['decl', ['id', stmt[1]], convert_type(stmt[2]), 'none', []]]]
+        return ['var1', ['decl1', ['id', stmt[1]], convert_type(stmt[2]), 'none', []]]
 
     if tag == 'var-decl-init':
-        return ['var', [['decl', ['id', stmt[1]], convert_type(stmt[2]), 'none',
-                         convert_expr(stmt[3])]]]
+        return ['var1', ['decl1', ['id', stmt[1]], convert_type(stmt[2]), 'none',
+                         convert_expr(stmt[3])]]
 
     if tag == 'skip':
         return 'skip'
@@ -264,7 +284,7 @@ def convert_port(port):
         dir_map = {'-': 'in', '+': 'out', '+-': 'inout'}
         direction = dir_map.get(port[2], 'none')
         ty = convert_type(port[3])
-        return ['decl', ['id', name], ty, direction, []]
+        return ['decl1', ['id', name], ty, direction, []]
     return port
 
 
@@ -350,7 +370,7 @@ def test_file(filepath, parser_cmd):
 
     # Convert
     cspc_body = convert_stmt(chp_body)
-    port_decls = [['var', [convert_port(p)]] for p in ports]
+    port_decls = [['var1', convert_port(p)] for p in ports]
 
     if port_decls:
         full_body = ['sequence'] + port_decls + [cspc_body]

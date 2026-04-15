@@ -306,27 +306,39 @@
     ;; cspc's (do (guard body)...) with guard=-1 (true) is the same.
     ((eq? (car stmt) 'loop)
      (let ((body (convert-stmt (cadr stmt))))
-       ;; If the body is a sel (now converted to if), wrap it in (do ...)
-       ;; with the guards from the if.  If it's just a sequence, wrap as
-       ;; (do (-1 body)).
-       (if (and (pair? body) (eq? (car body) 'if))
-           ;; *[g1 -> s1 : g2 -> s2] → (do (g1 s1) (g2 s2))
-           (cons 'do (cdr body))
-           ;; *[body] → (do (-1 body))
-           (list 'do (list -1 body)))))
+       ;; If the body is a selection (if, local-if, nondet-if), lift
+       ;; the guards into a do/nondet-do.
+       ;; *[g1 -> s1 : g2 -> s2] → (do (g1 s1) (g2 s2))
+       ;; *[body] → (do (-1 body))
+       (cond
+         ((and (pair? body) (eq? (car body) 'if))
+          (cons 'do (cdr body)))
+         ((and (pair? body) (eq? (car body) 'local-if))
+          ;; local-if inside a loop → do with the same guards
+          (cons 'do (cdr body)))
+         ((and (pair? body) (eq? (car body) 'nondet-if))
+          (cons 'nondet-do (cdr body)))
+         (else
+          (list 'do (list -1 body))))))
 
     ;; Deterministic selection: (sel (guard cond body) ...)
-    ;;   → (local-if (cond body') ...)
-    ;; or (if (cond body') ...) depending on whether guards may block.
-    ;; For Phase A, use local-if (non-blocking deterministic selection).
+    ;; If any guard contains a probe, use 'if (blocking selection).
+    ;; Otherwise use 'local-if (non-blocking deterministic selection).
     ((eq? (car stmt) 'sel)
-     (let ((guards (map convert-guard (cdr stmt))))
-       (cons 'local-if guards)))
+     (let ((guards (map convert-guard (cdr stmt)))
+           (tag (if (any-guard-has-probe? (cdr stmt)) 'if 'local-if)))
+       (cons tag guards)))
 
-    ;; det-sel: same as sel for our purposes
+    ;; det-sel: same classification as sel
     ((eq? (car stmt) 'det-sel)
+     (let ((guards (map convert-guard (cdr stmt)))
+           (tag (if (any-guard-has-probe? (cdr stmt)) 'if 'local-if)))
+       (cons tag guards)))
+
+    ;; Nondeterministic selection: (nondet-sel ...) → (nondet-if ...)
+    ((eq? (car stmt) 'nondet-sel)
      (let ((guards (map convert-guard (cdr stmt))))
-       (cons 'local-if guards)))
+       (cons 'nondet-if guards)))
 
     ;; Send: (send port-expr val-expr) → (send port' val')
     ((eq? (car stmt) 'send)
@@ -347,19 +359,20 @@
            (convert-expr (caddr stmt))))
 
     ;; Variable declaration: (var-decl "name" type)
-    ;;   → (var ((decl (id name) type' none ())))
+    ;;   → (var1 (decl1 (id name) type' none ()))
+    ;; cspc uses var1/decl1, not var/decl.
     ((eq? (car stmt) 'var-decl)
      (let ((name (string->symbol (cadr stmt)))
            (ty   (convert-type (caddr stmt))))
-       (list 'var (list (list 'decl (list 'id name) ty 'none '())))))
+       (list 'var1 (list 'decl1 (list 'id name) ty 'none '()))))
 
     ;; Variable declaration with init: (var-decl-init "name" type val)
-    ;;   → (var ((decl (id name) type' none val')))
+    ;;   → (var1 (decl1 (id name) type' none val'))
     ((eq? (car stmt) 'var-decl-init)
      (let ((name (string->symbol (cadr stmt)))
            (ty   (convert-type (caddr stmt)))
            (val  (convert-expr (cadddr stmt))))
-       (list 'var (list (list 'decl (list 'id name) ty 'none val)))))
+       (list 'var1 (list 'decl1 (list 'id name) ty 'none val))))
 
     ;; Skip
     ((eq? (car stmt) 'skip)
@@ -429,6 +442,28 @@
     (else
      (list -1 (convert-stmt g)))))
 
+;; Check if any guard in a selection contains a probe expression.
+;; A probe means the selection may block → use 'if instead of 'local-if.
+(define (any-guard-has-probe? guards)
+  (define (has-probe? sexp)
+    (cond
+      ((not (pair? sexp)) #f)
+      ((eq? (car sexp) 'probe) #t)
+      (else (let loop ((children (cdr sexp)))
+              (cond
+                ((null? children) #f)
+                ((has-probe? (car children)) #t)
+                (else (loop (cdr children))))))))
+  (let loop ((gs guards))
+    (cond
+      ((null? gs) #f)
+      ((and (pair? (car gs))
+            (eq? (caar gs) 'guard)
+            (> (length (car gs)) 1)
+            (has-probe? (cadr (car gs))))
+       #t)
+      (else (loop (cdr gs))))))
+
 ;; Helper: find the first element in a list whose car matches tag
 (define (assq-from-list lst tag)
   (cond
@@ -445,7 +480,7 @@
 
 ;; Convert a CHP-3 port to cspc variable declaration format.
 ;; CHP-3: (port "Name" direction type)
-;; cspc:  (decl (id Name) type' direction ())
+;; cspc:  (decl1 (id Name) type' direction ())
 (define (convert-port port)
   (if (and (pair? port) (eq? (car port) 'port))
       (let ((name (string->symbol (cadr port)))
@@ -455,7 +490,7 @@
                     ((+-) 'inout)
                     (else 'none)))
             (ty   (convert-type (cadddr port))))
-        (list 'decl (list 'id name) ty dir '()))
+        (list 'decl1 (list 'id name) ty dir '()))
       port))
 
 
@@ -481,7 +516,7 @@
                            (else (find (cdr items))))))
              ;; Convert ports to variable declarations
              (port-vars (map (lambda (p)
-                               (list 'var (list (convert-port p))))
+                               (list 'var1 (convert-port p)))
                              (if (pair? ports-node) (cdr ports-node) '())))
              ;; Convert the CHP body
              (body (convert-stmt chp-body)))
@@ -539,7 +574,7 @@
   (let ((chp-body (find-chp-body sexp))
         (ports (find-ports sexp)))
     (if chp-body
-        (let* ((port-vars (map (lambda (p) (list 'var (list (convert-port p))))
+        (let* ((port-vars (map (lambda (p) (list 'var1 (convert-port p)))
                                ports))
                (body (convert-stmt chp-body)))
           (if (null? port-vars)

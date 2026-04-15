@@ -204,7 +204,7 @@
       ;; Wrap port declarations + body, same as switch-proc!
       (let* ((port-vars
               (map (lambda (port)
-                     (list 'var (list (convert-port port))))
+                     (list 'var1 (convert-port port)))
                    ports))
              (full-body
               (if (null? port-vars)
