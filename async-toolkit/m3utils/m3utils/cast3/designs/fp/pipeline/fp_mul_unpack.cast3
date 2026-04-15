@@ -1,11 +1,7 @@
 (* fp_mul_unpack.cast3 — fmul Stage 1: Unpack two IEEE 754 words *)
 (*
- * Input:  packed fp_word for A and B
- * Output: stage_data with unpacked sign, exponent, mantissa (implicit 1),
- *         and special-case flags
- *
- * Same structure as fp_unpack.cast3 (fadd) — the unpacked pair format
- * is shared between fadd and fmul pipelines.
+ * Uses fp_ieee_fields to unpack inputs and stage1_fields to pack output.
+ * Same structure as fp_unpack.cast3 (fadd).
  *)
 
 interface FPMulUnpack;
@@ -30,42 +26,49 @@ module FPMulUnpack;
       var out : FPPipelineTypes.stage_data;
 
       var EXP_MAX : nat = 255;
+      var IMPLICIT_ONE : nat = 1 << 23;
 
       *[ A?a; B?b;
 
-         var a_sign : bits[1] = a{31:31};
-         var a_exp  : nat     = a{30:23};
-         var a_mant : bits[26] = a{22:0};
+         var ua : fp_ieee_fields = unpack(a);
+         var ub : fp_ieee_fields = unpack(b);
 
-         #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
+         var a_mant : bits[26] = ua.mant;
+         var a_exp  : nat = ua.exp;
+         var b_mant : bits[26] = ub.mant;
+         var b_exp  : nat = ub.exp;
+
+         #[ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant ];
          #[ a_exp = 0 -> a_exp := 1 ];
 
-         var b_sign : bits[1] = b{31:31};
-         var b_exp  : nat     = b{30:23};
-         var b_mant : bits[26] = b{22:0};
-
-         #[ b_exp # 0 -> b_mant := (1 << 23) | b_mant ];
+         #[ b_exp # 0 -> b_mant := IMPLICIT_ONE | b_mant ];
          #[ b_exp = 0 -> b_exp := 1 ];
 
-         var a_is_nan  : bits[1] = (a{30:23} = EXP_MAX) & (a{22:0} # 0) ? 1 : 0;
-         var a_is_inf  : bits[1] = (a{30:23} = EXP_MAX) & (a{22:0} = 0) ? 1 : 0;
-         var a_is_zero : bits[1] = (a{30:0} = 0) ? 1 : 0;
-         var b_is_nan  : bits[1] = (b{30:23} = EXP_MAX) & (b{22:0} # 0) ? 1 : 0;
-         var b_is_inf  : bits[1] = (b{30:23} = EXP_MAX) & (b{22:0} = 0) ? 1 : 0;
-         var b_is_zero : bits[1] = (b{30:0} = 0) ? 1 : 0;
+         var a_is_nan  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant # 0) ? 1 : 0;
+         var a_is_inf  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant = 0) ? 1 : 0;
+         var a_is_zero : bits[1] = (ua.exp = 0) & (ua.mant = 0) ? 1 : 0;
+         var b_is_nan  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant # 0) ? 1 : 0;
+         var b_is_inf  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant = 0) ? 1 : 0;
+         var b_is_zero : bits[1] = (ub.exp = 0) & (ub.mant = 0) ? 1 : 0;
 
-         out := (a_sign << 90)
-              | (a_exp << 81)
-              | (a_mant << 56)
-              | (b_sign << 55)
-              | (b_exp << 46)
-              | (b_mant << 21)
-              | (a_is_nan << 20)
-              | (a_is_inf << 19)
-              | (a_is_zero << 18)
-              | (b_is_nan << 17)
-              | (b_is_inf << 16)
-              | (b_is_zero << 15);
+         var s : FPPipelineTypes.stage1_fields;
+         s.is_special     := 0;
+         s.special_result := 0;
+         s.special_flags  := 0;
+         s.a_sign         := ua.sign;
+         s.a_exp          := a_exp;
+         s.a_mant         := a_mant;
+         s.b_sign         := ub.sign;
+         s.b_exp          := b_exp;
+         s.b_mant         := b_mant;
+         s.a_is_nan       := a_is_nan;
+         s.a_is_inf       := a_is_inf;
+         s.a_is_zero      := a_is_zero;
+         s.b_is_nan       := b_is_nan;
+         s.b_is_inf       := b_is_inf;
+         s.b_is_zero      := b_is_zero;
+         s.reserved       := 0;
+         out := pack(s);
 
          Out!out, RawA!a, RawB!b
        ]

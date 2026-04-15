@@ -1,8 +1,6 @@
 (* fp_fma_pack.cast3 — FMA Stage 7: Pack result into IEEE 754 word *)
 (*
- * Result form bit positions (fma_data = bits[256]):
- *   [255] is_special  [254:223] special_result  [222:219] special_flags
- *   [218] r_sign  [217:209] r_exp  [208:183] r_mant  [182:179] flags
+ * Uses fma_result_fields to unpack fma_data, fp_ieee_fields to pack output.
  *)
 
 interface FPFMAPack;
@@ -24,33 +22,38 @@ module FPFMAPack;
       var result : bits[32];
       var flags  : bits[4];
 
-      var EXP_MAX : nat = 255;
+      var EXP_MAX   : nat = 255;
+      var MANT_MASK : nat = 16_7FFFFF;
+      var EXP_MASK  : nat = 16_FF;
 
       *[ In?inp;
 
-         var is_special     : bits[1]  = inp{255:255};
-         var special_result : bits[32] = inp{254:223};
-         var special_flags  : bits[4]  = inp{222:219};
+         var rr : FPFMATypes.fma_result_fields = unpack(inp);
 
-         [ is_special = 1 ->
-             result := special_result;
-             flags  := special_flags
+         [ rr.is_special = 1 ->
+             result := rr.special_result;
+             flags  := rr.special_flags
          : else ->
-             var r_sign : bits[1]  = inp{218:218};
-             var r_exp  : nat      = inp{217:209};
-             var r_mant : bits[26] = inp{208:183};
-             flags := inp{182:179};
+             flags := rr.flags;
 
-             [ r_exp >= EXP_MAX ->
-                 result := (r_sign << 31) | (EXP_MAX << 23);
+             var rf : fp_ieee_fields;
+             [ rr.r_exp >= EXP_MAX ->
+                 rf.sign := rr.r_sign;
+                 rf.exp  := EXP_MAX;
+                 rf.mant := 0;
+                 result := pack(rf);
                  flags := flags | 4 | 1
-             : r_exp = 0 & r_mant # 0 ->
-                 result := (r_sign << 31) | (r_mant & 16_7FFFFF);
+             : rr.r_exp = 0 & rr.r_mant # 0 ->
+                 rf.sign := rr.r_sign;
+                 rf.exp  := 0;
+                 rf.mant := rr.r_mant & MANT_MASK;
+                 result := pack(rf);
                  flags := flags | 2
              : else ->
-                 result := (r_sign << 31)
-                         | ((r_exp & 16_FF) << 23)
-                         | (r_mant & 16_7FFFFF)
+                 rf.sign := rr.r_sign;
+                 rf.exp  := rr.r_exp & EXP_MASK;
+                 rf.mant := rr.r_mant & MANT_MASK;
+                 result := pack(rf)
              ]
          ];
 

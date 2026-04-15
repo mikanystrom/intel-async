@@ -1,10 +1,8 @@
 (* fp_fma_add.cast3 — FMA Stage 4: Add aligned product and addend *)
 (*
- * Input:  fma_data (aligned pair from Stage 3)
- * Output: fma_data (result form — raw sum mantissa + sign)
- *
- * Same sign -> add mantissas.
- * Different sign -> subtract smaller from larger, take larger's sign.
+ * Uses fma_result_fields to unpack the result-form fields.
+ * The addend sign_b (bit 182) and mant_b (bits 150:125) live outside
+ * the standard result record and are extracted from the raw word.
  *)
 
 interface FPFMAAdd;
@@ -26,13 +24,12 @@ module FPFMAAdd;
 
       *[ In?inp;
 
-         var is_special     : bits[1]  = inp{255:255};
-         var special_result : bits[32] = inp{254:223};
-         var special_flags  : bits[4]  = inp{222:219};
+         var rr : FPFMATypes.fma_result_fields = unpack(inp);
 
-         var sign_a : bits[1]  = inp{218:218};
-         var r_exp  : nat      = inp{217:209};
-         var mant_a : bits[26] = inp{208:183};
+         var sign_a : bits[1]  = rr.r_sign;
+         var r_exp  : nat      = rr.r_exp;
+         var mant_a : bits[26] = rr.r_mant;
+         (* Addend fields stored outside the result record *)
          var sign_b : bits[1]  = inp{182:182};
          var mant_b : bits[26] = inp{150:125};
 
@@ -40,7 +37,7 @@ module FPFMAAdd;
          var r_mant : bits[26] = 0;
          var flags  : bits[4]  = 0;
 
-         #[ is_special = 0 ->
+         #[ rr.is_special = 0 ->
              [ sign_a = sign_b ->
                  r_mant := mant_a + mant_b
              : else ->
@@ -54,13 +51,16 @@ module FPFMAAdd;
          ];
 
          (* Pack result form *)
-         out := (is_special << 255)
-              | (special_result << 223)
-              | (special_flags << 219)
-              | (r_sign << 218)
-              | (r_exp << 209)
-              | (r_mant << 183)
-              | (flags << 179);
+         var ro : FPFMATypes.fma_result_fields;
+         ro.is_special     := rr.is_special;
+         ro.special_result := rr.special_result;
+         ro.special_flags  := rr.special_flags;
+         ro.r_sign         := r_sign;
+         ro.r_exp          := r_exp;
+         ro.r_mant         := r_mant;
+         ro.flags          := flags;
+         ro.reserved       := 0;
+         out := pack(ro);
 
          Out!out
        ]
