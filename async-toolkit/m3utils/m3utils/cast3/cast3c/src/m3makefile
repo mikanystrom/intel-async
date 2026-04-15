@@ -1,9 +1,5 @@
 import("cspclib")
 import("parseparams")
 
-include("scms")
-
-LinkCompiledSchemeAs("Cast3cCompiled")
-
 implementation("Main")
 program("cast3c")

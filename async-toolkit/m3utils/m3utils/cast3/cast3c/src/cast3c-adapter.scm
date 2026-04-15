@@ -53,9 +53,10 @@
     ((eq? (car expr) 'hex-lit)
      (cadr expr))
 
-    ;; Boolean literals: (bool-lit #t) → #t
+    ;; Boolean literals: (bool-lit #t) → 1, (bool-lit #f) → 0
+    ;; We convert bool to bits[1], so true=1, false=0
     ((eq? (car expr) 'bool-lit)
-     (cadr expr))
+     (if (cadr expr) 1 0))
 
     ;; String literals: (string-lit "s") → "s"
     ((eq? (car expr) 'string-lit)
@@ -103,6 +104,10 @@
      (list '& (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
     ((eq? (car expr) 'bit-or)
      (list '| (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+    ((eq? (car expr) 'bit-xor)
+     (list '^ (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+    ((eq? (car expr) 'bit-not)
+     (list '^ (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
 
     ;; Shift operators
     ((eq? (car expr) 'lshift)
@@ -248,10 +253,10 @@
                        '())))
        (list 'integer #f #t width '())))
 
-    ;; bool: (bool-type) → (boolean #f)
-    ;; cspc expects boolean types as (boolean CONST?) — a list, not
-    ;; a bare symbol.  boolean-type? in type.scm checks (eq? 'boolean (car t)).
-    ((eq? (car ty) 'bool-type) '(boolean #f))
+    ;; bool: (bool-type) → (integer #f #f 1 ())
+    ;; Convert boolean to 1-bit unsigned integer so cspc can compile
+    ;; boolean comparisons as integer operations (true=1, false=0).
+    ((eq? (car ty) 'bool-type) '(integer #f #f 1 ()))
 
     ;; Unbounded nat/int → infinite precision
     ((eq? (car ty) 'nat-unbounded)
@@ -368,6 +373,14 @@
     ((eq? (car stmt) 'det-sel)
      (let ((guards (map cast3c-convert-guard (cdr stmt))))
        (cons 'local-if guards)))
+
+    ;; simple-if: #[ guard -> body ] — one guarded arm, else skip
+    ;; (simple-if (guard cond body...))
+    ;; Use 'if' (not local-if) so cspc's m3-compile-if handles the guard
+    ;; expression properly (local-if only supports simple value guards).
+    ((eq? (car stmt) 'simple-if)
+     (let ((guards (map cast3c-convert-guard (cdr stmt))))
+       (cons 'if (append guards (list (list 'else '(skip)))))))
 
     ;; Send: (send port-expr val-expr) → (send port' val')
     ((eq? (car stmt) 'send)

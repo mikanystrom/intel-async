@@ -1,8 +1,11 @@
-scheme("cast3c-adapter")
-scheme("cast3c-procedures")
-scheme("cast3c-records")
-scheme("cast3c-tasks")
-% cast3c-topology uses named let, quasiquote, and list-tail which the
-% scheme compiler cannot handle.  Load at runtime via setup.scm instead.
+% All cast3c Scheme modules are loaded at runtime via setup.scm.
+% The mscheme compiled-scheme mechanism registers compiled closures
+% that shadow runtime (define ...) redefinitions, making iterative
+% development impossible.  Runtime-only loading avoids this.
+%
+% scheme("cast3c-adapter")
+% scheme("cast3c-procedures")
+% scheme("cast3c-records")
+% scheme("cast3c-tasks")
 % scheme("cast3c-topology")
-scheme("cast3c-rangecheck")
+% scheme("cast3c-rangecheck")

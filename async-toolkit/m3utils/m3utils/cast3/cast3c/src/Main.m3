@@ -19,8 +19,7 @@ IMPORT TextSeq;
 IMPORT TextRd, SchemeInputPort;
 IMPORT Wr;
 
-(* Force compiled Scheme modules to be linked and registered *)
-IMPORT Cast3cCompiled; <*NOWARN*>
+(* Cast3c Scheme modules are loaded at runtime via setup.scm *)
 <*FATAL Thread.Alerted*>
 <*FATAL Wr.Failure*>
 
