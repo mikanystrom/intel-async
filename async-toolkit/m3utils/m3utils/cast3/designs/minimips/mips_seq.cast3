@@ -233,15 +233,15 @@ module MipsSeq;
       var lo   : bits[32];
       var cp0  : array [0..31] of bits[32];     // coprocessor 0 regs
 
-      // Decode temporaries
+      // Decode temporaries (named types from interface)
       var instr     : bits[32];
-      var op        : bits[6];
-      var rs        : bits[5];
-      var rt        : bits[5];
-      var rd        : bits[5];
-      var shamt_v   : bits[5];
-      var funct_v   : bits[6];
-      var jtarget   : bits[26];
+      var op        : opfield;
+      var rs        : regidx;
+      var rt        : regidx;
+      var rd        : regidx;
+      var shamt_v   : shamt;
+      var funct_v   : funct;
+      var jtarget   : jimm;
       var imm       : bits[32];
       var raw_imm16 : bits[32];
 
@@ -287,6 +287,8 @@ module MipsSeq;
         // --- Fetch (via channel) ---
         LoadAddr!pc;
         LoadData?instr;
+        // Decode — named constants (pack/unpack deferred until
+        // interpreter record-type resolution is integrated)
         op        := (instr >> 26) & OP_MASK;
         rs        := (instr >> 21) & REG_MASK;
         rt        := (instr >> 16) & REG_MASK;
