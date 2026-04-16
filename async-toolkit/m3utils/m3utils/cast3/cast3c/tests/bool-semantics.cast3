@@ -1,0 +1,26 @@
+(* bool-semantics.cast3 — verify CHP-3 boolean semantics match FCSP.
+   Per FCSP manual §Boolean (csp.tex line 716):
+     "false is interpreted as 0 and true is interpreted as -1"
+   (when implicitly converted to int).
+   cspc's CspBoolean.ToInteger(TRUE) returns -1, matching the spec.
+
+   Sends R!255 iff cast3c honors FCSP semantics:
+     true & 0xFF = (-1) & 0xFF = 0xFF (if true=-1, FCSP-correct)
+     true & 0xFF = 1    & 0xFF = 1    (if true=1, WRONG)
+*)
+interface BoolSem;
+  type T <: process (port +R : bits[8]);
+end BoolSem.
+
+module BoolSem;
+  reveal T = process
+    chp {
+      var b : bool;
+      var x : bits[8];
+      b := true;
+      x := b & 16_FF;
+      R!x
+    }
+  end;
+begin
+end BoolSem.
