@@ -42,11 +42,17 @@ for TEST in $TESTS; do
     mkdir -p build/src
 
     # Read hex data: strip comments, take first 8 hex chars per line, convert
-    # to decimal integer.  awk builtin strtonum() handles hex with "0x" prefix.
-    HEX_DATA=$(awk '
-        { sub(/\/\/.*/, ""); gsub(/[[:space:]]/, "") }
-        length >= 8 { printf "%s%d", sep, strtonum("0x" substr($0, 1, 8)); sep = " " }
-    ' "$HEX_FILE")
+    # to decimal integer.  Use python3 for portability (BSD awk on macOS
+    # lacks strtonum).
+    HEX_DATA=$(python3 -c "
+import sys, re
+words = []
+for line in open('$HEX_FILE'):
+    line = re.sub(r'//.*', '', line).strip()
+    if len(line) >= 8:
+        words.append(str(int(line[:8], 16)))
+print(' '.join(words))
+")
     WORD_COUNT=$(echo $HEX_DATA | wc -w | tr -d ' ')
 
     # Build flat-design via cast3c
@@ -194,11 +200,13 @@ OV
     RESULT=""
     for V in $VALUES; do
         # V is a hex string (e.g. "0x1234..." or "deadbeef").  Convert via
-        # awk strtonum, treating the sentinel 0xdeadbeef as "HALT".
-        DEC=$(awk -v v="$V" 'BEGIN {
-            n = (v ~ /^0x/) ? strtonum(v) : strtonum("0x" v)
-            print (n == 3735928559) ? "HALT" : n
-        }')
+        # python3 (BSD awk lacks strtonum).  Sentinel 0xdeadbeef -> "HALT".
+        DEC=$(python3 -c "
+v = '$V'
+v = v[2:] if v.startswith('0x') else v
+n = int(v, 16)
+print('HALT' if n == 0xdeadbeef else n)
+")
         if [ -n "$RESULT" ]; then RESULT="$RESULT $DEC"; else RESULT="$DEC"; fi
     done
 
