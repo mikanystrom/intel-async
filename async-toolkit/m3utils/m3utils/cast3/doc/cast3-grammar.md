@@ -298,7 +298,21 @@ ghost_var_chp_decl =
     GHOST VAR ident_list ':' type_expr [ '=' expr ] .
 
 assign_stmt =
-    lvalue ':' '=' expr .
+    lvalue ':' '=' expr
+  | lvalue compound_assign_op expr .
+
+compound_assign_op =
+    '+' '=' | '-' '=' | '*' '=' | '/' '=' | '%' '='
+  | '&' '=' | '|' '=' | '^' '=' | '<' '<' '=' | '>' '>' '=' .
+
+(* Compound assignment follows FCSP exactly (csp/doc/csp/csp.tex
+   §Assignment by operation shorthands): the statement
+     v Op= e
+   is equivalent to
+     v := v Op e
+   with the caveat that v is notionally evaluated only once.  CHP-3
+   lvalues are side-effect-free, so this is desugared at parse time
+   (no distinct AST node is produced). *)
 
 ghost_assign_stmt =
     GHOST lvalue ':' '=' expr .
