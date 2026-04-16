@@ -1,7 +1,7 @@
 # Differential Test Results
 
-Date: April 15, 2026.
-Agent: A.
+Date: April 16, 2026.
+Agent: D.
 
 ## Test: buffer
 
@@ -56,9 +56,14 @@ Multi-process flat-design (producer -> buffer -> consumer).
 - Interpreter: 1000 events (R!0 through R!999)
 - Compiler: 6 M3 files generated
 
-## Summary
+## Full battery (April 16, 2026)
 
-| Test | Interp | Compiler | Status |
-|------|--------|----------|--------|
-| buffer | 7 events | 3 M3 files | PASS |
-| prodcons | 1000 events | 6 M3 files | PASS |
+| Status | Count | Tests |
+|--------|-------|-------|
+| PASS   | 14    | buffer, counter, max, proc-test, struct-test, prodcons, fcsp-arrays, fcsp-arraytypes, fcsp-bits, fcsp-blocking, fcsp-counter, fcsp-loops, fcsp-parallel, fcsp-simple |
+| PARTIAL | 8   | hello, fcsp-constant, fcsp-expr, fcsp-functions, fcsp-math, fcsp-select, fcsp-structs, fcsp-unpack |
+| FAIL   | 0     | — |
+| MIPS   | 7/7   | trivial, arith, branch, loop, jal, memory, count10 |
+
+**Zero divergences.**  PARTIAL = interpreter coverage gaps (print-
+only, no input-spec, missing struct/unpack), not semantic disagreements.

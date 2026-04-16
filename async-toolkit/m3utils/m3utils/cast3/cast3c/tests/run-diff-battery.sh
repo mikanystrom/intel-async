@@ -131,7 +131,9 @@ for tst in $MIPS_HEX_TESTS; do
     out=$(bash "$SCRIPT_DIR/run-all-mips.sh" "$tst" 2>&1 || true)
     # run-all-mips.sh prints "<test>: <result>  (expected: <expected>)"
     last=$(echo "$out" | tail -1)
-    if echo "$last" | grep -q "RESULT: OK\|RESULT: PASS\|expected:" \
+    # Match "RESULT: OK", "expected:", or run-all-mips.sh's actual
+    # output format "Results: N ran, 0 failed, 0 skipped".
+    if echo "$last" | grep -qE "RESULT: OK|RESULT: PASS|expected:|0 failed, 0 skipped" \
         && ! echo "$last" | grep -qi "FAIL\|ERROR\|deadlock"; then
         # Check if it ran without crashing
         if echo "$out" | grep -q "expected:"; then
