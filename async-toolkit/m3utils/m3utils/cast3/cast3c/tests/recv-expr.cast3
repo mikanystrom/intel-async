@@ -1,0 +1,20 @@
+(* recv-expr.cast3 — Test receive expression recv(L).
+   Equivalent to FCSP's `L?`: receives a value from L without binding a
+   named variable, and uses it directly as a subexpression.
+   Per FCSP manual §receive-expression:
+     "R!(recv(A))" is equivalent to "var tmp : T; A?tmp; R!tmp".
+   Here we use it inside a send: a producer-buffer-consumer where the
+   buffer forwards values using recv() inside send. *)
+
+interface RecvExprTest;
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
+end RecvExprTest.
+
+module RecvExprTest;
+  reveal T = process
+    chp {
+      *[ R!recv(L) ]
+    }
+  end;
+begin
+end RecvExprTest.

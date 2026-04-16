@@ -167,6 +167,20 @@
     ((eq? (car expr) 'probe)
      (list 'probe (cast3c-convert-expr (cadr expr))))
 
+    ;; Receive expression: (recv-expr port) → cspc's (recv-expression port).
+    ;; Per FCSP manual §receive-expression, `IPort?` performs a receive
+    ;; into an anonymous location and returns that as a value.
+    ;; cspc uses `recv-expression` as the canonical node name.
+    ((eq? (car expr) 'recv-expr)
+     (list 'recv-expression (cast3c-convert-expr (cadr expr))))
+
+    ;; Peek expression: (peek-expr port) → cspc's (peek port).
+    ;; Per FCSP manual §peek, `#IPort?` reads the next value without
+    ;; consuming it (cR is not incremented).  Same as receive-expression
+    ;; but the implementation does not advance the channel counter.
+    ((eq? (car expr) 'peek-expr)
+     (list 'peek (cast3c-convert-expr (cadr expr))))
+
     ;; Conditional expression: (if-expr cond then else) → (apply choose cond then else)
     ;; cspc uses the 'choose' intrinsic for conditional expressions.
     ((eq? (car expr) 'if-expr)

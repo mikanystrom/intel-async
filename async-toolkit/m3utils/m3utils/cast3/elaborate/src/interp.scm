@@ -678,6 +678,19 @@
        (env-update! env name (- old-val 1))
        old-val))
 
+    ;; recv-expr / peek-expr: receive and peek as expression values.
+    ;; Per FCSP manual §receive-expression and §peek, these block on a
+    ;; channel from within an expression context.  The CPS-style
+    ;; interpreter evaluates expressions synchronously, so a blocking
+    ;; channel operation in expression context needs to be hoisted to
+    ;; the statement level before interpretation.  Callers should
+    ;; desugar `(send P (recv-expr Q))` to `(seq (var-decl t) (recv Q t) (send P t))`.
+    ;; For now, raise a clear error.
+    ((eq? (car expr) 'recv-expr)
+     (error "interp: recv-expr not supported in expression context; hoist to (recv port var) statement before interp"))
+    ((eq? (car expr) 'peek-expr)
+     (error "interp: peek-expr not supported in expression context; peek is a channel primitive without a direct interp model"))
+
     ;; Probe: #channel — true if communication would not block
     ((eq? (car expr) 'probe)
      (let* ((port-name (if (eq? (car (cadr expr)) 'ident)

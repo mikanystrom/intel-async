@@ -441,6 +441,8 @@ primary_expr:
   last                     T_LAST '(' type_expr ')'
   bitsize                  T_BITSIZE '(' type_expr ')'
   bytesize                 T_BYTESIZE '(' type_expr ')'
+  recv_expr                T_RECV '(' lvalue ')'
+  peek_expr                T_PEEK '(' lvalue ')'
   reduce_add               '<' '+' T_IDENT ':' range ':' expr '>'
   reduce_mul               '<' '*' T_IDENT ':' range ':' expr '>'
   reduce_and               '<' '&' T_IDENT ':' range ':' expr '>'

@@ -1270,6 +1270,51 @@ Evaluates to \nonterminal{then} if guard is true,
 Returns \keyword{true} if a receive on \texttt{Chan} would
 proceed without blocking.  Used in guards.
 
+\section{Receive Expression}
+\label{sec:recv-expr}
+
+\begin{lstlisting}
+recv(L)
+\end{lstlisting}
+
+The receive expression \keyword{recv}(L) blocks until a value is
+available on input port \texttt{L}, receives it into an anonymous
+location, and returns the received value.  Equivalent to FCSP's
+\texttt{L?}; the compiler introduces a fresh temporary for the
+received value and hoists the receive to a statement before the
+surrounding expression is evaluated.
+
+\begin{lstlisting}
+R!recv(L);            (* forward one message *)
+R!(recv(A) + recv(B)) (* sum two received values *)
+x := recv(L);         (* equivalent to L?x *)
+\end{lstlisting}
+
+The function-call syntax \keyword{recv}(L) is CHP-3's equivalent of
+FCSP's postfix \texttt{L?}.  The postfix syntax is unavailable in
+CHP-3 because \texttt{?} is already the ternary operator.
+
+\section{Peek Expression}
+\label{sec:peek-expr}
+
+\begin{lstlisting}
+peek(L)
+\end{lstlisting}
+
+The peek expression \keyword{peek}(L) blocks until a value is
+available on input port \texttt{L} and returns it \emph{without}
+consuming the channel token.  A subsequent \texttt{L?x} (or another
+\keyword{peek}) will see the same value.  Equivalent to FCSP's
+\texttt{\#L?}.
+
+\begin{lstlisting}
+x := peek(L);         (* inspect next value without consuming *)
+L?x;                  (* now consume it *)
+\end{lstlisting}
+
+Peek is useful for multi-way arbiters that need to decide which
+channel to commit to based on the pending value.
+
 \section{Type Operations}
 
 \begin{center}

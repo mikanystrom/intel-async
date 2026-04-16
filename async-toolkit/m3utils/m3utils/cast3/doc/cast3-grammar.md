@@ -385,6 +385,8 @@ primary_expr =
   | REP '(' expr ',' type_expr ')'
   | ABSTRACT '(' expr ')'
   | DECODE '(' expr ',' type_expr ')'
+  | RECV '(' lvalue ')'                 (* receive expression *)
+  | PEEK '(' lvalue ')'                 (* peek expression *)
   | '{' expr_list '}'
   | '(' expr ')'
   | reduce_loop .
@@ -437,8 +439,8 @@ generic    ghost      gray       guarantee
 import     int        interface  invariant
 last       mod        module     nat
 of         onehot     ord
-pred       print      process    prs
-record     rep        replace    represents reveal
+peek       pred       print      process    prs
+record     recv       rep        replace    represents reveal
 sbits      set        skip       subcells   succ
 true       type       val        var
 ```
