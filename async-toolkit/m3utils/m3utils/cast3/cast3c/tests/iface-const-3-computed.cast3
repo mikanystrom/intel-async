@@ -1,0 +1,26 @@
+(* iface-const-3-computed.cast3
+   One const referencing another within the same interface, all
+   non-generic.  Importer uses the chained constant. *)
+
+interface SizeChain;
+  const BYTE = 8;
+  const HALF = BYTE * 2;       (* 16 *)
+  const WORD = HALF * 2;       (* 32 *)
+  const DWORD = WORD * 2;      (* 64 *)
+end SizeChain.
+
+interface UseChain;
+  type T <: process (port +R : bits[SizeChain.WORD]);
+end UseChain.
+
+module UseChain;
+  import SizeChain;
+  reveal T = process
+    chp {
+      var x : bits[SizeChain.WORD];
+      x := SizeChain.DWORD - SizeChain.HALF;
+      R!x
+    }
+  end;
+begin
+end UseChain.

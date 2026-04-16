@@ -1,0 +1,30 @@
+(* iface-const-5-exprs.cast3
+   Constants used purely as values in chp expressions: arithmetic,
+   guards, and shifts. *)
+
+interface FPC;
+  const BIAS    = 127;
+  const MAX_EXP = 254;
+end FPC.
+
+interface BiasShift;
+  type T <: process (port -L : nat[8]; port +R : nat[16]);
+end BiasShift.
+
+module BiasShift;
+  import FPC;
+  reveal T = process
+    chp {
+      var raw : nat[8];
+      var biased : nat[16];
+      *[
+        L?raw;
+        [ raw < FPC.MAX_EXP -> biased := raw + FPC.BIAS
+        : else              -> biased := FPC.MAX_EXP + FPC.BIAS
+        ];
+        R!biased
+      ]
+    }
+  end;
+begin
+end BiasShift.

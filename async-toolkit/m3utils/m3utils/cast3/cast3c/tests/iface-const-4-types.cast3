@@ -1,0 +1,26 @@
+(* iface-const-4-types.cast3
+   Constants used in multiple type-expression positions: bits[N],
+   nat[lo..hi], and array bound. *)
+
+interface Bus;
+  const W   = 16;             (* word width                *)
+  const D   = 4;              (* depth (entries)           *)
+  const MAX = 65535;          (* upper bound on payload    *)
+end Bus.
+
+interface UseBus;
+  type T <: process (port -L : bits[Bus.W]; port +R : nat[0..Bus.MAX]);
+end UseBus.
+
+module UseBus;
+  import Bus;
+  reveal T = process
+    chp {
+      var ring : array [0..Bus.D - 1] of bits[Bus.W];
+      var x    : bits[Bus.W];
+      var y    : nat[0..Bus.MAX];
+      L?x; ring[0] := x; y := ring[0]; R!y
+    }
+  end;
+begin
+end UseBus.

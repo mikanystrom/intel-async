@@ -1,0 +1,21 @@
+(* iface-const-1-basic.cast3
+   Const declared in non-generic interface, used by an importing
+   module via Width.W qualifier — both in a type and in an expression. *)
+
+interface Width;
+  const W = 8;
+end Width.
+
+interface UseWidth;
+  type T <: process (port -L : bits[Width.W]; port +R : bits[Width.W]);
+end UseWidth.
+
+module UseWidth;
+  import Width;
+  reveal T = process
+    chp {
+      *[ var x : bits[Width.W]; L?x; R!(x + 1) ]
+    }
+  end;
+begin
+end UseWidth.

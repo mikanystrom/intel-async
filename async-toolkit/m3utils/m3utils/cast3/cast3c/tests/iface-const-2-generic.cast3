@@ -1,0 +1,28 @@
+(* iface-const-2-generic.cast3
+   Generic interface declares constants computed from generic
+   parameters (E, M).  Aliased instantiation gives concrete values
+   to the consts.  An importer references via the alias. *)
+
+interface FPParams(E : nat, M : nat);
+  const BIAS    = 2 ** (E - 1) - 1;
+  const MAX_EXP = 2 ** E - 2;
+  const TOTAL   = E + M + 1;
+end FPParams.
+
+interface SP = FPParams(8, 23) end SP.
+
+interface UseFP;
+  type T <: process (port +R : bits[SP.TOTAL]);
+end UseFP.
+
+module UseFP;
+  import SP;
+  reveal T = process
+    chp {
+      var x : bits[SP.TOTAL];
+      x := SP.BIAS;
+      R!x
+    }
+  end;
+begin
+end UseFP.

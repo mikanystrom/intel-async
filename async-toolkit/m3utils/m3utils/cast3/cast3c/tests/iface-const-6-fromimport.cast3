@@ -1,0 +1,22 @@
+(* iface-const-6-fromimport.cast3
+   Use `from X import C` to bring a const in unqualified.
+   Tests whether the elaborator folds the bare-name reference
+   even if it doesn't fold the qualified Width.W form. *)
+
+interface Width;
+  const W = 8;
+end Width.
+
+interface UseW;
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
+end UseW.
+
+module UseW;
+  from Width import W;
+  reveal T = process
+    chp {
+      *[ var x : bits[8]; L?x; R!(x + W) ]
+    }
+  end;
+begin
+end UseW.
