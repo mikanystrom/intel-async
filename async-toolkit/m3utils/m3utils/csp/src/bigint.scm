@@ -770,7 +770,20 @@
     (make-range rmin rmax)))
 
 (define (range-not a)
-  (negate-range (range-- a *range1*)))
+  ;; FCSP unary ~ is polymorphic (csp.tex §Unary ~): bitwise NOT on
+  ;; integers (two's-complement), logical NOT on booleans.
+  ;;
+  ;; invert-range gives the correct signed range for both kinds:
+  ;;   [0,1]   ~ -> [-2,-1]    masked to UInt1.Mask  -> [0,1]
+  ;;   [0,255] ~ -> [-256,-1]  masked to UInt8.Mask  -> [0,255]
+  ;; The final mask happens in m3-compile-native-int-assign via
+  ;; m3-mask-native-assign; the resulting out-of-target-range
+  ;; signal tells `builder` to wrap the rhs with Word.And(_, Mask),
+  ;; which recovers the correct FCSP bits.  Without the invert-range
+  ;; signal, the codegen would skip the mask and emit a raw
+  ;; Word.Not(x) whose 64-bit all-ones pattern would not match the
+  ;; width-limited target.
+  (invert-range a))
 
 (define (range-pos-& a b)
   ;; a and b are positive ranges

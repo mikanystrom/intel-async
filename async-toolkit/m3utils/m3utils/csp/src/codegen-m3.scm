@@ -1639,6 +1639,18 @@
 (define (m3-compile-native-unop cat builder op a-arg)
   (cond ((member op m3-unary-ops)
          (builder (sa "( " (m3-map-symbol-op op) " " a-arg " )")))
+        ;; Bitwise NOT for native integer operands.  FCSP's unary ~
+        ;; (csp.tex §Unary ~) is polymorphic: on integers it is the
+        ;; bitwise inversion interpreted as a two's-complement number.
+        ;; The parser (csp/cspparse/src/cspParseExt.e:542) emits `(not x)`
+        ;; for the `~` token, so this unop table entry serves both
+        ;; cspc's own `~x` and cast3c-adapter's (bit-not x) lowering.
+        ;; Word.Not(x) flips all 64 bits; the caller's `builder` wraps
+        ;; the result in Word.And(_, UIntN.Mask) when the target width
+        ;; is narrower, which handles the "bits discarded" clause of
+        ;; the FCSP two's-complement semantics.
+        ((eq? op 'not)
+         (builder (sa "Word.Not( " a-arg " )")))
         (else (sa (m3-mpz-op op) "( frame.c , "
                    a-arg " ); " (builder "Mpz.ToInteger(frame.c)")))
         )

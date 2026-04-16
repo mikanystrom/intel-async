@@ -132,15 +132,14 @@
      (list '| (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
     ((eq? (car expr) 'bit-xor)
      (list '^ (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
-    ;; Unary logical/bitwise NOT.  CHP-3's ~ is unary; the parser
-    ;; emits (bit-not x).  cspc's only generic NOT is the boolean-
-    ;; assignment path; for an integer-typed LHS there is no unop
-    ;; that flips bits, so we lower to (1 - x), giving the correct
-    ;; boolean complement for 1-bit values.  Bit-vector users who
-    ;; need true width-aware bitwise NOT should write x ^ MASK
-    ;; explicitly, which cspc's binop path handles directly.
+    ;; Unary NOT.  CHP-3's ~ is FCSP's ~: polymorphic — bitwise NOT
+    ;; for integers, logical NOT for booleans (csp.tex §Unary ~).
+    ;; The parser emits (bit-not x); cspc's native node for both
+    ;; kinds is (not x).  The integer codegen for `not` is supplied
+    ;; alongside this commit in csp/src/codegen-m3.scm via a
+    ;; Word.Not emission in m3-compile-native-unop.
     ((eq? (car expr) 'bit-not)
-     (list '- 1 (cast3c-convert-expr (cadr expr))))
+     (list 'not (cast3c-convert-expr (cadr expr))))
 
     ;; Shift operators
     ((eq? (car expr) 'lshift)
