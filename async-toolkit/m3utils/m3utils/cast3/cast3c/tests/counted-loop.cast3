@@ -1,0 +1,23 @@
+(* counted-loop.cast3 — compile smoke test for CHP-3 counted loops.
+   See cast3/doc/cast3-manual.tex §Counted Loops.
+
+   <i : N : body>  — sequential counted loop (M3 FOR semantics)
+   <,i : N : body> — parallel replication (elaboration-time)
+*)
+interface CountedLoop;
+  type T <: process (port +R : nat[32]);
+end CountedLoop.
+
+module CountedLoop;
+  reveal T = process
+    chp {
+      var sum : nat[32];
+      sum := 0;
+      <i : 10 : sum := sum + i>;
+      R!sum;
+      (* parallel replication — each iteration is independent *)
+      <,j : 4 : print(j)>
+    }
+  end;
+begin
+end CountedLoop.

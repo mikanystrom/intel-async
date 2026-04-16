@@ -555,6 +555,36 @@
     ((eq? (car stmt) 'par)
      (cons 'parallel (map cast3c-convert-stmt (cdr stmt))))
 
+    ;; Sequential counted loop: <i : N : body> (runtime M3 FOR).
+    ;; Parser emits (elab-loop "i" (range lo hi) body).  cspc has a
+    ;; native (sequential-loop idxvar range stmt) form; translate
+    ;; straight through, giving cspc's loops.scm + convert.scm the
+    ;; shape they expect (idxvar is a bare symbol, not (id x)).
+    ((eq? (car stmt) 'elab-loop)
+     (let* ((idx-name (string->symbol (cadr stmt)))
+            (range    (caddr stmt))
+            (body     (cadddr stmt)))
+       (list 'sequential-loop
+             idx-name
+             (list 'range
+                   (cast3c-convert-expr (cadr range))
+                   (cast3c-convert-expr (caddr range)))
+             (cast3c-convert-stmt body))))
+
+    ;; Parallel replication: <,i : N : body>.  Elaboration-time expansion;
+    ;; cspc unrolls (parallel-loop idxvar range stmt) into N parallel
+    ;; instances at compile time (cspc/src/loops.scm + blocking.scm).
+    ((eq? (car stmt) 'elab-par-loop)
+     (let* ((idx-name (string->symbol (cadr stmt)))
+            (range    (caddr stmt))
+            (body     (cadddr stmt)))
+       (list 'parallel-loop
+             idx-name
+             (list 'range
+                   (cast3c-convert-expr (cadr range))
+                   (cast3c-convert-expr (caddr range)))
+             (cast3c-convert-stmt body))))
+
     ;; Repetition: (loop body) → (do (#t body'))
     ;; CHP-3's *[body] is an infinite loop with exit via guards.
     ;; cspc's (do (guard body)...) with guard=#t (always true) is the same.
