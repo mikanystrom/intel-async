@@ -1,6 +1,6 @@
 (* Runtime counted loop <i:N:body> — N need not be constant *)
 interface RuntimeLoop;
-  type T <: process (port -Count : nat[8]; port +Sum : nat[16]);
+  type T <: process (-Count : port nat[8]; +Sum : port nat[16]);
 end RuntimeLoop.
 
 module RuntimeLoop;

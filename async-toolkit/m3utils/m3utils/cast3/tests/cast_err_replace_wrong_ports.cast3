@@ -1,14 +1,14 @@
 (* ERROR: replacement has incompatible ports in extends *)
 interface Cell(W : nat);
-  type T <: process (port -L : bits[W]; port +R : bits[W]);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Cell.
 
 interface Wide(W : nat);
-  type T <: process (port -L : bits[W]; port +R : bits[W]; port +Extra : bool);
+  type T <: process (-L : port bits[W]; +R : port bits[W]; +Extra : port bool);
 end Wide.
 
 interface Pipe;
-  type T <: process (port -L : bits[8]; port +R : bits[8]);
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
 end Pipe.
 
 module Pipe;

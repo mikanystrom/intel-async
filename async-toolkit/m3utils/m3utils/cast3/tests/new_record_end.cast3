@@ -3,7 +3,7 @@ interface RecordEnd;
   type point = record x : nat[16]; y : nat[16] end;
   type color = record r : nat[8]; g : nat[8]; b : nat[8] end;
   type pixel = record pos : point; col : color; alpha : nat[8] end;
-  type T <: process (port -In : pixel; port +Out : pixel);
+  type T <: process (-In : port pixel; +Out : port pixel);
 end RecordEnd.
 
 module RecordEnd;

@@ -9,8 +9,8 @@
 
 interface ChunksToWord;
   type T <: process (
-    port -    In : array [0..15] of bits[2];
-    port +Out : bits[32]
+    -In : array [0..15] of bits[2];
+    +Out : port bits[32]
   );
 end ChunksToWord.
 

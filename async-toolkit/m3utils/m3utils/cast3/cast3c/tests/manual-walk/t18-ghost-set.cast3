@@ -1,5 +1,5 @@
 interface T18GhostSet;
-  type T <: process (port -L : nat[8]);
+  type T <: process (-L : port nat[8]);
 end T18GhostSet.
 
 module T18GhostSet;

@@ -517,38 +517,39 @@ type_expr: { val : TEXT; }
   array      { $$.val := "(array-type " & $1 & " " & $2 & " " & $3 & ")" }
   open_array { $$.val := "(open-array-type " & $1 & ")" }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
+  port_type  { $$.val := "(port-type " & $1 & ")" }
+  strap_type { $$.val := "(strap-type " & $1 & ")" }
   named      { $$.val := "(named-type " & Q($1) & ")" }
   qualified       { $$.val := "(qualified-type " & Q($1) & " " & Q($2) & ")" }
   inst_qualified  { $$.val := "(inst-type " & Q($1) & " (actuals " & $2 & ") " & Q($3) & ")" }
 
 port_list: { val : TEXT; }
   empty  { $$.val := "" }
-  single_port  { $$.val := $1 }
-  single_strap { $$.val := $1 }
-  cons_port    { $$.val := $1 & "\n        " & $2 }
-  cons_strap   { $$.val := $1 & "\n        " & $2 }
-
-port_group: { val : TEXT; }
-  grp  { $$.val := ExpandPortGroup($1, $2) }
-
-strap_group: { val : TEXT; }
-  grp  { $$.val := ExpandStrapGroup($1, $2) }
-
-named_port_list: { val : TEXT; }
   single { $$.val := $1 }
-  cons   { $$.val := $1 & "\001" & $2 }
+  cons   { $$.val := $1 & "\n        " & $2 }
 
-named_port: { val : TEXT; }
-  scalar { $$.val := "(port " & Q($2) & " " & $1 & " " }
-  array  { $$.val := "(port-array " & Q($2) & " " & $3 & " " & $1 & " " }
-
-named_strap_list: { val : TEXT; }
-  single { $$.val := $1 }
-  cons   { $$.val := $1 & "\001" & $2 }
-
-named_strap: { val : TEXT; }
-  scalar { $$.val := "(strap-port " & Q($1) & " - " }
-  array  { $$.val := "(strap-port-array " & Q($1) & " " & $2 & " - " }
+port_decl: { val : TEXT; }
+  port_binding {
+    (* Type may be (port-type INNER) or (strap-type INNER).
+       Unwrap to emit (port NAME DIR INNER) or (strap-port NAME - INNER)
+       to keep S-expression backward compatible. *)
+    VAR ty := $3; inner := ty; tag := "port"; BEGIN
+      IF Text.Length(ty) > 11
+         AND Text.Equal(Text.Sub(ty, 0, 11), "(port-type ") THEN
+        inner := Text.Sub(ty, 11, Text.Length(ty) - 12);
+        tag := "port"
+      ELSIF Text.Length(ty) > 12
+         AND Text.Equal(Text.Sub(ty, 0, 12), "(strap-type ") THEN
+        inner := Text.Sub(ty, 12, Text.Length(ty) - 13);
+        tag := "strap-port"
+      END;
+      IF Text.Equal(tag, "strap-port") THEN
+        $$.val := "(" & tag & " " & Q($2) & " - " & inner & ")"
+      ELSE
+        $$.val := "(" & tag & " " & Q($2) & " " & $1 & " " & inner & ")"
+      END
+    END
+  }
 
 method_decl_list: { val : TEXT; }
   empty { $$.val := "" }
@@ -571,6 +572,7 @@ ident_list: { val : TEXT; }
 port_direction: { val : TEXT; }
   port_input   { $$.val := "-" }
   port_output  { $$.val := "+" }
+  port_inout   { $$.val := "+-" }
 
 formal_direction: { val : TEXT; }
   formal_input   { $$.val := "-" }

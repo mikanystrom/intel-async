@@ -1,7 +1,7 @@
 (* Test 7: Generic interface — interface with value parameter *)
 interface Channel(W : nat);
   type datatype = bits[W];
-  type T <: process (port -In : datatype; port +Out : datatype);
+  type T <: process (-In : port datatype; +Out : port datatype);
 end Channel.
 
 module Channel(W : nat);

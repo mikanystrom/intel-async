@@ -1,6 +1,6 @@
 (* Test: bit range extraction x{hi:lo} *)
 interface BitRange;
-  type T <: process (port -A : bits[32]; port +Lo : bits[8]; port +Hi : bits[8]);
+  type T <: process (-A : port bits[32]; +Lo : port bits[8]; +Hi : port bits[8]);
 end BitRange.
 
 module BitRange;

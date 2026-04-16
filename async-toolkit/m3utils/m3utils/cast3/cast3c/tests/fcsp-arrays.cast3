@@ -4,7 +4,7 @@
    declarations directly; array-of-ports requires generics). *)
 
 interface FcspArrays;
-  type T <: process (port +R0 : nat[32]; port +R1 : nat[32]);
+  type T <: process (+R0 : port nat[32]; +R1 : port nat[32]);
 end FcspArrays.
 
 module FcspArrays;

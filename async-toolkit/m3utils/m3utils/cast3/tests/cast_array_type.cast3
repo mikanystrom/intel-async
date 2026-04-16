@@ -3,5 +3,5 @@ interface Schedule(N : nat, W : nat);
   type word = bits[W];
   type table = array [0..N-1] of word;
   const SIZE = N;
-  type T <: process (port -In : table; port +Out : word);
+  type T <: process (-In : port table; +Out : port word);
 end Schedule.

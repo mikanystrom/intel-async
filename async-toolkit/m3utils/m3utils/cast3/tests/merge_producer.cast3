@@ -2,7 +2,7 @@
 
 interface MergeProducer;
   import MergeTypes;
-  type T <: process (port +Out : MergeTypes.data_t);
+  type T <: process (+Out : port MergeTypes.data_t);
 end MergeProducer.
 
 module MergeProducer;

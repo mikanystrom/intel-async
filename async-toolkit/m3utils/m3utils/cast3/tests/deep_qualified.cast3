@@ -6,7 +6,7 @@ end Types.
 
 interface ALU(D : interface);
   type op = { alu_add, alu_sub, alu_xor, alu_and };
-  type T <: process (port -A : D.T; port -B : D.T; port -Op : op; port +R : D.T);
+  type T <: process (-A : port D.T; -B : port D.T; -Op : port op; +R : port D.T);
 end ALU.
 
 interface WordALU = ALU(Types) end WordALU.
@@ -15,10 +15,10 @@ interface TestALU;
   import Types;
   import WordALU;
   type T <: process (
-    port -A : Types.word;
-    port -B : Types.word;
-    port -Op : WordALU.op;
-    port +R : Types.word
+    -A : port Types.word;
+    -B : port Types.word;
+    -Op : port WordALU.op;
+    +R : port Types.word
   );
 end TestALU.
 

@@ -24,7 +24,7 @@ not a per-test E2E integration.
 | 08 | `08-deep-nested-sel` | PASS | PASS |  |
 | 09 | `09-many-vars` | PASS | PASS |  |
 | 10 | `10-large-array` | PASS | PASS |  |
-| 11 | `11-empty-record` | FAIL | skip | line 3:23: syntax error near 'end' |
+| 11 | `11-empty-record` | PASS | PASS |  |
 | 12 | `12-single-field-record` | PASS | PASS |  |
 | 13 | `13-array-in-record` | PASS | PASS |  |
 | 14 | `14-enum-one-value` | PASS | PASS |  |
@@ -38,8 +38,8 @@ not a per-test E2E integration.
 
 ## Summary
 
-- Parse:   18 passed / 21 total
-- Compile: 18 passed / 18 attempted
+- Parse:   19 passed / 21 total
+- Compile: 19 passed / 19 attempted
 
 Logs in `cast3/cast3c/tests/edge/logs/`.
 

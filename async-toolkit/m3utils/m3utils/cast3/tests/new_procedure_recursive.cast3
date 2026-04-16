@@ -10,7 +10,7 @@ interface MutualRecur;
         ] );
   const FOUR_EVEN = is_even(4);
   const THREE_ODD = is_odd(3);
-  type T <: process (port -N : nat[8]; port +R : bool);
+  type T <: process (-N : port nat[8]; +R : port bool);
 end MutualRecur.
 
 module MutualRecur;

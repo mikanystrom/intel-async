@@ -1,5 +1,5 @@
 interface E02Compare;
-  type T <: process (port +R : bool);
+  type T <: process (+R : port bool);
 end E02Compare.
 
 module E02Compare;

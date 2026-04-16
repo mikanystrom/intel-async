@@ -2,12 +2,12 @@
 interface ReduceLoops;
   const N = 8;
   type T <: process (
-    port -In : nat[8];
-    port +Sum : nat[32];
-    port +Prod : nat[32];
-    port +AllSet : bool;
-    port +AnySet : bool;
-    port +Par : nat[8]
+    -In : port nat[8];
+    +Sum : port nat[32];
+    +Prod : port nat[32];
+    +AllSet : port bool;
+    +AnySet : port bool;
+    +Par : port nat[8]
   );
 end ReduceLoops.
 

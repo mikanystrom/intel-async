@@ -1,6 +1,6 @@
 interface ModA;
   import Types;
-  type T <: process (port +Out : Types.word);
+  type T <: process (+Out : port Types.word);
 end ModA.
 module ModA;
   import Types;

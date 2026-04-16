@@ -1,6 +1,6 @@
 (* Elaboration-time loop <i:N:...> in subcells — parameterized ring *)
 interface Node(W : nat);
-  type T <: process (port -L : bits[W]; port +R : bits[W]);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Node.
 
 module Node(W : nat);

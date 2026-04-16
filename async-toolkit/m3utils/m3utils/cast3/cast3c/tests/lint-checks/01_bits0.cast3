@@ -3,7 +3,7 @@
    Also: nat[5..5] degenerate single-value range. *)
 
 interface Bits0;
-  type T <: process (port +R : bits[0]);
+  type T <: process (+R : port bits[0]);
 end Bits0.
 
 module Bits0;

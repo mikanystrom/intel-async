@@ -2,7 +2,7 @@
 (* <+ i:5: i>   = 0+1+2+3+4 = 10 *)
 (* <* i:5: i+1> = 1*2*3*4*5 = 120 *)
 interface InterpReduce;
-  type T <: process (port +R : nat[16]);
+  type T <: process (+R : port nat[16]);
 end InterpReduce.
 
 module InterpReduce;

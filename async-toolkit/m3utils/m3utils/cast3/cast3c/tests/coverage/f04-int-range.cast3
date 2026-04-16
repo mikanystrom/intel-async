@@ -1,6 +1,6 @@
 (* Feature 4: int[lo..hi] checked signed subrange. *)
 interface F04IntRange;
-  type T <: process (port +R : int[-50..50]);
+  type T <: process (+R : port int[-50..50]);
 end F04IntRange.
 
 module F04IntRange;

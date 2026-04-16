@@ -1,29 +1,29 @@
 (* Edge case: process type with 24 ports *)
 interface ManyPorts;
   type T <: process (
-    port -P00 : nat[8];
-    port -P01 : nat[8];
-    port -P02 : nat[8];
-    port -P03 : nat[8];
-    port -P04 : nat[8];
-    port -P05 : nat[8];
-    port -P06 : nat[8];
-    port -P07 : nat[8];
-    port -P08 : nat[8];
-    port -P09 : nat[8];
-    port -P10 : nat[8];
-    port -P11 : nat[8];
-    port +P12 : nat[8];
-    port +P13 : nat[8];
-    port +P14 : nat[8];
-    port +P15 : nat[8];
-    port +P16 : nat[8];
-    port +P17 : nat[8];
-    port +P18 : nat[8];
-    port +P19 : nat[8];
-    port +P20 : nat[8];
-    port +P21 : nat[8];
-    port +P22 : nat[8];
-    port +P23 : nat[8]
+    -P00 : port nat[8];
+    -P01 : port nat[8];
+    -P02 : port nat[8];
+    -P03 : port nat[8];
+    -P04 : port nat[8];
+    -P05 : port nat[8];
+    -P06 : port nat[8];
+    -P07 : port nat[8];
+    -P08 : port nat[8];
+    -P09 : port nat[8];
+    -P10 : port nat[8];
+    -P11 : port nat[8];
+    +P12 : port nat[8];
+    +P13 : port nat[8];
+    +P14 : port nat[8];
+    +P15 : port nat[8];
+    +P16 : port nat[8];
+    +P17 : port nat[8];
+    +P18 : port nat[8];
+    +P19 : port nat[8];
+    +P20 : port nat[8];
+    +P21 : port nat[8];
+    +P22 : port nat[8];
+    +P23 : port nat[8]
   );
 end ManyPorts.

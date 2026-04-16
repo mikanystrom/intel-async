@@ -1,6 +1,6 @@
 (* ERROR: two processes sending on the same channel *)
 interface TwoSenders;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end TwoSenders.
 
 module TwoSenders;

@@ -1,6 +1,6 @@
 (* Edge case 10: large array [0..1023] of bits[32] — 1024 entries, 4 KB. *)
 interface EdgeLargeArray;
-  type T <: process (port -Idx : nat[10]; port +R : bits[32]);
+  type T <: process (-Idx : port nat[10]; +R : port bits[32]);
 end EdgeLargeArray.
 
 module EdgeLargeArray;

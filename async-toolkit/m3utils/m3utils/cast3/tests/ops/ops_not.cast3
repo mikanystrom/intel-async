@@ -1,6 +1,6 @@
 (* Test: ~ (logical NOT) — CAST-3 uses ~ for both bitwise and logical *)
 interface OpsNot;
-  type T <: process (port +R : bool);
+  type T <: process (+R : port bool);
 end OpsNot.
 
 module OpsNot;

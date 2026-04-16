@@ -1,6 +1,6 @@
 (* Test: ++ (postfix increment) *)
 interface OpsPostinc;
-  type T <: process (port +R : nat[16]);
+  type T <: process (+R : port nat[16]);
 end OpsPostinc.
 
 module OpsPostinc;

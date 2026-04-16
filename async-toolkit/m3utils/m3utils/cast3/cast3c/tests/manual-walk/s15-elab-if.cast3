@@ -1,5 +1,5 @@
 interface S15ElabIf(N : nat);
-  type T <: process (port -L : nat[8]; port +R : nat[8]);
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
 end S15ElabIf.
 
 module S15ElabIf(N : nat);

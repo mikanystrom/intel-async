@@ -14,13 +14,13 @@
 interface Fetch;
   import MipsTypes;
   type T <: process (
-    port +FdPc : word;
-    port +(* PC to Decode *)
-    FdInstr : word;
-    port -(* Instruction to Decode *)
-    WbTaken : nat;
-    port -(* Branch taken from Writeback *)
-    WbTarget : word        (* Branch target from Writeback *)
+    +FdPc : port word;
+    +(* PC to Decode *)
+    FdInstr : port word;
+    -(* Instruction to Decode *)
+    WbTaken : port nat;
+    -(* Branch taken from Writeback *)
+    WbTarget : port word        (* Branch target from Writeback *)
   );
 end Fetch.
 

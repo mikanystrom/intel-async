@@ -1,7 +1,7 @@
 (* Task with send — should be ACCEPTED (tasks can block) *)
 interface TaskBlocking;
   type T <: process (
-    port +Out : nat[8]
+    +Out : port nat[8]
   );
 end TaskBlocking.
 

@@ -9,7 +9,7 @@
    the consumer before it suspends. *)
 
 interface SlackSource;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end SlackSource.
 
 module SlackSource;
@@ -24,7 +24,7 @@ begin
 end SlackSource.
 
 interface SlackSink;
-  type T <: process (port -L : nat[8]);
+  type T <: process (-L : port nat[8]);
 end SlackSink.
 
 module SlackSink;

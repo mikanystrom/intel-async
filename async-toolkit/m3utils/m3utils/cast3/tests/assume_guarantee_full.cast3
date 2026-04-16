@@ -1,6 +1,6 @@
 (* Test: full assume/guarantee/invariant contract specification *)
 interface AGFull;
-  type T <: process (port -A : nat[8]; port -B : nat[8]; port +S : nat[9]);
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +S : port nat[9]);
   ghost var sum_total : nat;
   assume a_range : "values on A are in [0..200]";
   assume b_range : "values on B are in [0..55]";

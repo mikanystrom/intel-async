@@ -1,6 +1,6 @@
 (* Interpreter test: mixed operators in a single expression *)
 interface InterpMixedOps;
-  type T <: process (port +R : nat[16]);
+  type T <: process (+R : port nat[16]);
 end InterpMixedOps.
 
 module InterpMixedOps;

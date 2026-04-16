@@ -2,9 +2,9 @@
 (* Process adds a constant offset (strap) to each input value *)
 interface StrapAdder;
   type T <: process (
-    strap -Offset : nat[0..255];
-    port -In : nat[0..255];
-    port +Out : nat[0..255]
+    -Offset : strap nat[0..255];
+    -In : port nat[0..255];
+    +Out : port nat[0..255]
   );
 end StrapAdder.
 

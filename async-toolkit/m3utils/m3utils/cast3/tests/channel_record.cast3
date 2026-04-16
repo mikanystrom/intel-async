@@ -5,7 +5,7 @@ interface ChannelRecord;
     dst  : nat[8];
     data : bits[32]
   end;
-  type T <: process (port -In : packet; port +Out : packet);
+  type T <: process (-In : port packet; +Out : port packet);
 end ChannelRecord.
 
 module ChannelRecord;

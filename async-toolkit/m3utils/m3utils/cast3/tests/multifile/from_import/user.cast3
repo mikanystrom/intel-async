@@ -1,6 +1,6 @@
 interface FromUser;
   from SrcTypes import word;
-  type T <: process (port +R : word);
+  type T <: process (+R : port word);
 end FromUser.
 module FromUser;
   from SrcTypes import word;

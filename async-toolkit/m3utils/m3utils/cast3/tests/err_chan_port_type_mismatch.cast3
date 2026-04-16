@@ -1,8 +1,8 @@
 (* Test: channel type mismatch at subcells boundary *)
 (* Channel carries bits[8] but instance port expects bits[16] *)
 interface ErrChanPort;
-  type Narrow <: process (port +Out : bits[8]);
-  type Wide   <: process (port -In : bits[16]);
+  type Narrow <: process (+Out : port bits[8]);
+  type Wide   <: process (-In : port bits[16]);
   type T <: process ();
 end ErrChanPort.
 

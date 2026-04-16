@@ -19,13 +19,13 @@
 interface DataMem;
   import MipsTypes;
   type T <: process (
-    port -DmOp : memcode;
-    port -(* Memory operation code *)
-    DmAddr : word;
-    port -(* Byte address *)
-    DmWdata : word;
-    port +(* Write data *)
-    DmRdata : word        (* Read result *)
+    -DmOp : port memcode;
+    -(* Memory operation code *)
+    DmAddr : port word;
+    -(* Byte address *)
+    DmWdata : port word;
+    +(* Write data *)
+    DmRdata : port word        (* Read result *)
   );
 end DataMem.
 

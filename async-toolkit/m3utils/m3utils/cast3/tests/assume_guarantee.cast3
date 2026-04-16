@@ -1,6 +1,6 @@
 (* Interface with assume and guarantee declarations *)
 interface SaturatingAdder;
-  type T <: process (port -A, -B : nat[8]; port +S : nat[8]);
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +S : port nat[8]);
   assume A_valid : "values on A are in [0..200]";
   assume B_valid : "values on B are in [0..55]";
   guarantee no_overflow : "values on S are in [0..255]";

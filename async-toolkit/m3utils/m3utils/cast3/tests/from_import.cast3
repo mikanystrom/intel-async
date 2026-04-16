@@ -6,7 +6,7 @@ end DataTypes.
 
 interface FromImport;
   from DataTypes import word;
-  type T <: process (port -L : word; port +R : word);
+  type T <: process (-L : port word; +R : port word);
 end FromImport.
 
 module FromImport;

@@ -2,7 +2,7 @@
 (* In a task or chp block, no-true-guard means the process blocks
    until the environment makes a guard true (CSP semantics). *)
 interface TaskWait;
-  type T <: process (port -A : bits[8]; port -B : bits[8]; port +Out : bits[8]);
+  type T <: process (-A : port bits[8]; -B : port bits[8]; +Out : port bits[8]);
 end TaskWait.
 
 module TaskWait;

@@ -5,7 +5,7 @@
 interface InterpOpenArray;
   procedure double(x : -nat[8]) : nat[8]
     = ( double := x + x );
-  type T <: process (port +R : nat[16]);
+  type T <: process (+R : port nat[16]);
 end InterpOpenArray.
 
 module InterpOpenArray;

@@ -258,7 +258,7 @@ interface EdgeEnum256;
     E254,
     E255
   };
-  type T <: process (port -L : big; port +R : big);
+  type T <: process (-L : port big; +R : port big);
 end EdgeEnum256.
 
 module EdgeEnum256;

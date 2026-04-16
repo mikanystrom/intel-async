@@ -1,7 +1,7 @@
 (* ERROR: strap port with output direction — not allowed *)
 interface StrapBad;
   type T <: process (
-    strap +BadOut : bits[8];
-    port -In : bits[8]
+    +BadOut : strap bits[8];
+    -In : port bits[8]
   );
 end StrapBad.

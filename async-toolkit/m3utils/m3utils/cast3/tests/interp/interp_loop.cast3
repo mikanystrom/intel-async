@@ -1,6 +1,6 @@
 (* Interpreter test: *[] repetition with termination *)
 interface InterpLoop;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end InterpLoop.
 
 module InterpLoop;

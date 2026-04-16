@@ -1,7 +1,7 @@
 interface StressEnumCross;
   type color = { red, green, blue };
   type size = { small, medium, large };
-  type T <: process (port +R : bool);
+  type T <: process (+R : port bool);
 end StressEnumCross.
 module StressEnumCross;
   reveal T = process

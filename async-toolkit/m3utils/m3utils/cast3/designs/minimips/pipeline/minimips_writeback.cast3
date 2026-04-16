@@ -9,25 +9,25 @@
 interface Writeback;
   import MipsTypes;
   type T <: process (
-    port -MwResult : word;
-    port -(* Result from MemStage *)
-    MwDest : regidx;
-    port -(* Destination register *)
-    MwRw : nat;
-    port -(* Register write enable *)
-    MwTaken : nat;
-    port -(* Branch taken *)
-    MwTarget : word;
-    port +(* Branch target *)
-    WbWen : nat;
-    port +(* Write enable to RegFile *)
-    WbWreg : regidx;
-    port +(* Register number to RegFile *)
-    WbWval : word;
-    port +(* Value to RegFile *)
-    WbTaken : nat;
-    port +(* Branch taken to Fetch *)
-    WbTarget : word        (* Branch target to Fetch *)
+    -MwResult : port word;
+    -(* Result from MemStage *)
+    MwDest : port regidx;
+    -(* Destination register *)
+    MwRw : port nat;
+    -(* Register write enable *)
+    MwTaken : port nat;
+    -(* Branch taken *)
+    MwTarget : port word;
+    +(* Branch target *)
+    WbWen : port nat;
+    +(* Write enable to RegFile *)
+    WbWreg : port regidx;
+    +(* Register number to RegFile *)
+    WbWval : port word;
+    +(* Value to RegFile *)
+    WbTaken : port nat;
+    +(* Branch taken to Fetch *)
+    WbTarget : port word        (* Branch target to Fetch *)
   );
 end Writeback.
 

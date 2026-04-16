@@ -1,7 +1,7 @@
 (* Edge case 04: sbits[8] signed underflow: -128 - 1 should wrap or trap.
    Range of sbits[8] is [-128..127]. *)
 interface EdgeSbitsOverflow;
-  type T <: process (port +R : sbits[8]);
+  type T <: process (+R : port sbits[8]);
 end EdgeSbitsOverflow.
 
 module EdgeSbitsOverflow;

@@ -1,6 +1,6 @@
 (* Merger tree — hierarchical composition with probe-guarded selection *)
 interface Merge(W : nat);
-  type T <: process (port -A : bits[W]; port -B : bits[W]; port +R : bits[W]);
+  type T <: process (-A : port bits[W]; -B : port bits[W]; +R : port bits[W]);
 end Merge.
 
 module Merge(W : nat);
@@ -17,11 +17,11 @@ end Merge.
 
 interface Merge4x8;
   type T <: process (
-    port -A : bits[8];
-    port -B : bits[8];
-    port -C : bits[8];
-    port -D : bits[8];
-    port +R : bits[8]
+    -A : port bits[8];
+    -B : port bits[8];
+    -C : port bits[8];
+    -D : port bits[8];
+    +R : port bits[8]
   );
 end Merge4x8.
 

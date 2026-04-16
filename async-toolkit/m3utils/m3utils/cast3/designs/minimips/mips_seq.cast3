@@ -196,9 +196,9 @@ interface MipsSeq;
 
   // The process type: I/O via channels
   type T <: process (
-    port +LoadAddr : word;
-    port -LoadData : word;
-    port +Result : word
+    +LoadAddr : port word;
+    -LoadData : port word;
+    +Result : port word
   );
 
 end MipsSeq.

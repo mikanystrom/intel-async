@@ -1,6 +1,6 @@
 (* ERROR: instantiating generic with wrong number of parameters *)
 interface Pair(W : nat, D : nat);
-  type T <: process (port -L : bits[W]; port +R : bits[D]);
+  type T <: process (-L : port bits[W]; +R : port bits[D]);
 end Pair.
 
 interface WrongCount = Pair(8) end WrongCount.

@@ -1,5 +1,5 @@
 interface B17Print;
-  type T <: process (port -L : nat[8]);
+  type T <: process (-L : port nat[8]);
 end B17Print.
 
 module B17Print;

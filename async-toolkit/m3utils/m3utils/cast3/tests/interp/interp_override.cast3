@@ -2,7 +2,7 @@
 (* A later procedure registration with the same name shadows the earlier one. *)
 (* The second definition of compute (multiply by 10) replaces the first (add 1). *)
 interface InterpOverride;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end InterpOverride.
 
 module InterpOverride;

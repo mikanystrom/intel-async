@@ -370,10 +370,17 @@
           (map (lambda (formal arg)
                  (list 'assign (list 'ident (string-append (cadr formal) sfx)) arg))
                formals args))
+         ;; Extract formal type: (formal name type) → type is 3rd elem,
+         ;; but (formal name dir type) with a direction marker (-, +, +-)
+         ;; means type is 4th elem.  Direction markers are symbols like
+         ;; -, +, +- from `procedure f(x : -word)`.
          (param-decls
           (map (lambda (formal)
-                 (list 'var-decl (string-append (cadr formal) sfx)
-                       (caddr formal)))
+                 (let ((ty (if (and (= (length formal) 4)
+                                    (memq (caddr formal) '(- + +-)))
+                               (cadddr formal)   ;; skip direction
+                               (caddr formal)))) ;; no direction
+                   (list 'var-decl (string-append (cadr formal) sfx) ty)))
                formals))
          (ret-decl (list 'var-decl ret-var ret-type)))
     (cons ret-var

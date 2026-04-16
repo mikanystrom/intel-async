@@ -24,8 +24,8 @@ interface ECCEncoder(D : nat, C : nat);
     check  : bits[C]
   end;
   type T <: process (
-    port -DataIn : bits[D];
-    port +CodeOut : codeword
+    -DataIn : port bits[D];
+    +CodeOut : port codeword
   );
 end ECCEncoder.
 

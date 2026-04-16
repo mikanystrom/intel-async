@@ -1,8 +1,8 @@
 (* Test: FCSP utility functions min, max, abs, log2 *)
 interface UtilFns;
-  type T <: process (port -A : nat[8]; port -B : nat[8];
-                     port +MinR : nat[8]; port +MaxR : nat[8];
-                     port +AbsR : nat[8]; port +LogR : nat[8]);
+  type T <: process (-A : port nat[8]; -B : port nat[8];
+                     +MinR : port nat[8]; +MaxR : port nat[8];
+                     +AbsR : port nat[8]; +LogR : port nat[8]);
 end UtilFns.
 
 module UtilFns;

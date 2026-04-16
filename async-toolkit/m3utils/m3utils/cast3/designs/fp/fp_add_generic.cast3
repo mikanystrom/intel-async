@@ -20,11 +20,11 @@
 interface FPAddGeneric(E : nat, M : nat);
 
   type T <: process (
-    port -A      : bits[1 + E + M];
-    port -B      : bits[1 + E + M];
-    port -Mode   : nat[0..3];
-    port +Result : bits[1 + E + M];
-    port +Flags  : bits[4]
+    -A : port bits[1 + E + M];
+    -B : port bits[1 + E + M];
+    -Mode : port nat[0..3];
+    +Result : port bits[1 + E + M];
+    +Flags : port bits[4]
   );
 end FPAddGeneric.
 

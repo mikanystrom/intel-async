@@ -2,7 +2,7 @@
 interface AddrTypes;
   type raw_addr = nat[32];
   type virt_addr = nat[32];
-  type T <: process (port -R : raw_addr; port +V : virt_addr);
+  type T <: process (-R : port raw_addr; +V : port virt_addr);
 end AddrTypes.
 
 module AddrTypes;

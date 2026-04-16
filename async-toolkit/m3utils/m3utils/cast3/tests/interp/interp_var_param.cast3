@@ -5,7 +5,7 @@ interface InterpVarParam;
     = ( [ a >= b -> [ a >= c -> max3 := a : a < c -> max3 := c ]
         : a < b  -> [ b >= c -> max3 := b : b < c -> max3 := c ]
         ] );
-  type T <: process (port +R : nat[16]);
+  type T <: process (+R : port nat[16]);
 end InterpVarParam.
 
 module InterpVarParam;

@@ -1,5 +1,5 @@
 interface E09Bitsize;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end E09Bitsize.
 
 module E09Bitsize;

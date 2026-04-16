@@ -13,7 +13,7 @@
  *)
 
 interface Source(W : nat);
-  type T <: process (port +R : nat[W]);
+  type T <: process (+R : port nat[W]);
 end Source.
 
 module Source(W : nat);
@@ -26,7 +26,7 @@ begin
 end Source.
 
 interface Buffer(W : nat);
-  type T <: process (port -L : nat[W]; port +R : nat[W]);
+  type T <: process (-L : port nat[W]; +R : port nat[W]);
 end Buffer.
 
 module Buffer(W : nat);
@@ -42,7 +42,7 @@ begin
 end Buffer.
 
 interface Sink(W : nat);
-  type T <: process (port -L : nat[W]);
+  type T <: process (-L : port nat[W]);
 end Sink.
 
 module Sink(W : nat);

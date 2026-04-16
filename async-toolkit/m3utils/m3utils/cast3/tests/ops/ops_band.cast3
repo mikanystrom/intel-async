@@ -1,6 +1,6 @@
 (* Test: & (bitwise AND) operator *)
 interface OpsBand;
-  type T <: process (port +R : bits[16]);
+  type T <: process (+R : port bits[16]);
 end OpsBand.
 
 module OpsBand;

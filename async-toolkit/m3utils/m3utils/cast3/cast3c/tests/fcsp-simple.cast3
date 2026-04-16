@@ -3,7 +3,7 @@
    A basic receive-and-print loop. *)
 
 interface FcspSimple;
-  type T <: process (port -L : nat[32]);
+  type T <: process (-L : port nat[32]);
 end FcspSimple.
 
 module FcspSimple;

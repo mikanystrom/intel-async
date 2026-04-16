@@ -1,6 +1,6 @@
 (* Feature 2: sbits[N] type — signed N-bit truncating ring. *)
 interface F02Sbits;
-  type T <: process (port +R : sbits[8]);
+  type T <: process (+R : port sbits[8]);
 end F02Sbits.
 
 module F02Sbits;

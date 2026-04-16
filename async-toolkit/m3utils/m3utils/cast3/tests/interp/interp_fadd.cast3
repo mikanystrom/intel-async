@@ -1,6 +1,6 @@
 (* interp_fadd.cast3 — IEEE 754 fadd verification *)
 interface InterpFadd;
-  type T <: process (port +R : bits[32]);
+  type T <: process (+R : port bits[32]);
 end InterpFadd.
 
 module InterpFadd;

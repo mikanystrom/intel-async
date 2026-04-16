@@ -10,7 +10,7 @@ interface FcspUnpack;
     d : bits[8]
   end;
 
-  type T <: process (port +R : bits[32]);
+  type T <: process (+R : port bits[32]);
 end FcspUnpack.
 
 module FcspUnpack;

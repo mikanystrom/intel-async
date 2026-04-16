@@ -1,5 +1,5 @@
 interface T05IntSubrange;
-  type T <: process (port +R : int[-50..50]);
+  type T <: process (+R : port int[-50..50]);
 end T05IntSubrange.
 
 module T05IntSubrange;

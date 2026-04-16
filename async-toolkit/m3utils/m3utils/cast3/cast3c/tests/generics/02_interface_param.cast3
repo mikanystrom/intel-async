@@ -5,8 +5,8 @@ end ByteTypes.
 
 interface Relay(Types : interface);
   type T <: process (
-    port -In : Types.elem;
-    port +Out : Types.elem
+    -In : port Types.elem;
+    +Out : port Types.elem
   );
 end Relay.
 

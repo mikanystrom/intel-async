@@ -4,5 +4,5 @@ interface Arith(W : nat);
   const MASK = 2 ** W - 1;
   const ZERO = 0;
   procedure saturate(x : -nat; max : -nat) : nat = ( saturate = x );
-  type T <: process (port -A : word; port -B : word; port +S : word);
+  type T <: process (-A : port word; -B : port word; +S : port word);
 end Arith.

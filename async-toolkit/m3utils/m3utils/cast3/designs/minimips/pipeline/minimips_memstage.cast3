@@ -10,25 +10,25 @@
 interface MemStage;
   import MipsTypes;
   type T <: process (
-    port -(* From Execute *)
-    EmResult : word;
-    port -EmStoreData : word;
-    port -EmDest : regidx;
-    port -EmRw : nat;
-    port -EmMemop : memcode;
-    port -EmTaken : nat;
-    port -EmTarget : word;
-    port +(* To Writeback *)
-    MwResult : word;
-    port +MwDest : regidx;
-    port +MwRw : nat;
-    port +MwTaken : nat;
-    port +MwTarget : word;
-    port +(* To/from DataMem *)
-    DmOp : memcode;
-    port +DmAddr : word;
-    port +DmWdata : word;
-    port -DmRdata : word
+    -(* From Execute *)
+    EmResult : port word;
+    -EmStoreData : port word;
+    -EmDest : port regidx;
+    -EmRw : port nat;
+    -EmMemop : port memcode;
+    -EmTaken : port nat;
+    -EmTarget : port word;
+    +(* To Writeback *)
+    MwResult : port word;
+    +MwDest : port regidx;
+    +MwRw : port nat;
+    +MwTaken : port nat;
+    +MwTarget : port word;
+    +(* To/from DataMem *)
+    DmOp : port memcode;
+    +DmAddr : port word;
+    +DmWdata : port word;
+    -DmRdata : port word
   );
 end MemStage.
 

@@ -1,6 +1,6 @@
 (* ERROR: module used as type — modules are not types *)
 interface Cell;
-  type T <: process (port -L : nat[8]; port +R : nat[8]);
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
 end Cell.
 
 module Cell;
@@ -12,6 +12,6 @@ end Cell.
 
 interface Top;
   type U <: process (
-    port -c : Cell
+    -c : port Cell
   );
 end Top.

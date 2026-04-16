@@ -1,6 +1,6 @@
 (* Feature 15: Multiple receives in sequence/parallel in a guard. *)
 interface F15MultiRecv;
-  type T <: process (port -A : bits[8]; port -B : bits[8]; port +R : bits[8]);
+  type T <: process (-A : port bits[8]; -B : port bits[8]; +R : port bits[8]);
 end F15MultiRecv.
 
 module F15MultiRecv;

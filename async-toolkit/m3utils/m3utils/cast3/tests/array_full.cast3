@@ -6,8 +6,8 @@ interface ArrayFull;
   type schedule = array [0..N-1] of word;
   const INIT0 = 0x6a09e667;
   type T <: process (
-    port -In : schedule;
-    port +Out : word
+    -In : port schedule;
+    +Out : port word
   );
 end ArrayFull.
 

@@ -1,6 +1,6 @@
 interface T07NamedType;
   type word = bits[32];
-  type T <: process (port -L : word; port +R : word);
+  type T <: process (-L : port word; +R : port word);
 end T07NamedType.
 
 module T07NamedType;

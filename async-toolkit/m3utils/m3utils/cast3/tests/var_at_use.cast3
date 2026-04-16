@@ -1,6 +1,6 @@
 (* Test: variable declaration at point of use inside CHP *)
 interface VarAtUse;
-  type T <: process (port -L : nat[16]; port +R : nat[8]);
+  type T <: process (-L : port nat[16]; +R : port nat[8]);
 end VarAtUse.
 
 module VarAtUse;

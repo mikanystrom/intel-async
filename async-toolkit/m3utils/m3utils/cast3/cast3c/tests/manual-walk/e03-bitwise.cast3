@@ -1,5 +1,5 @@
 interface E03Bitwise;
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end E03Bitwise.
 
 module E03Bitwise;

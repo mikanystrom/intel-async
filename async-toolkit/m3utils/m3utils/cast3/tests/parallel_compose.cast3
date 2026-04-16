@@ -1,11 +1,11 @@
 (* Test: parallel composition with comma operator *)
 interface ParallelCompose;
   type T <: process (
-    port -A : nat[8];
-    port -B : nat[8];
-    port -C : nat[8];
-    port +X : nat[8];
-    port +Y : nat[8]
+    -A : port nat[8];
+    -B : port nat[8];
+    -C : port nat[8];
+    +X : port nat[8];
+    +Y : port nat[8]
   );
 end ParallelCompose.
 

@@ -15,9 +15,9 @@
 
 interface UartTx(ClksPerBit : nat);
   type T <: process (
-    port -Data : nat[8];
-    port +(* byte to transmit *)
-    TX : bits[1]       (* serial output, active low start *)
+    -Data : port nat[8];
+    +(* byte to transmit *)
+    TX : port bits[1]       (* serial output, active low start *)
   );
 end UartTx.
 

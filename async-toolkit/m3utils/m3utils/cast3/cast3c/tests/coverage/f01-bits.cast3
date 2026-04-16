@@ -1,6 +1,6 @@
 (* Feature 1: bits[N] type — unsigned N-bit truncating ring. *)
 interface F01Bits;
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end F01Bits.
 
 module F01Bits;

@@ -11,7 +11,7 @@ end WidgetTypes.
 interface CrossBrand;
   import TokenTypes;
   import WidgetTypes;
-  type T <: process (port -A : TokenTypes.token_a; port +B : WidgetTypes.token_b);
+  type T <: process (-A : port TokenTypes.token_a; +B : port WidgetTypes.token_b);
 end CrossBrand.
 
 module CrossBrand;

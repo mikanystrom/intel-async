@@ -1,7 +1,7 @@
 (* Test: enum built-in functions ord/val/succ/pred/first/last *)
 interface EnumFuncs;
   type day = { mon, tue, wed, thu, fri, sat, sun };
-  type T <: process (port -D : day; port +R : nat[8]);
+  type T <: process (-D : port day; +R : port nat[8]);
 end EnumFuncs.
 
 module EnumFuncs;

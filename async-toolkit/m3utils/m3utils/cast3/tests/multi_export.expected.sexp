@@ -1,7 +1,8 @@
 (cast3-file
   (interface "Adder"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 32))) (port "B" - (nat-sugar-type (int-lit 32)))
+        (port "A" - (nat-sugar-type (int-lit 32)))
+        (port "B" - (nat-sugar-type (int-lit 32)))
         (port "S" + (nat-sugar-type (int-lit 32))))))
   (interface "AdderSpec"
     (ghost-var "total" (nat-unbounded))

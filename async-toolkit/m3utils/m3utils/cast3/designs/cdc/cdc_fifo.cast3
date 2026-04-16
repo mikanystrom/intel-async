@@ -28,11 +28,11 @@ interface CDCFifo;
 
   type T <: process (
     (* Write side *)
-    port -WrData  : bits[32];
-    port +WrFull  : bool;
+    -WrData : port bits[32];
+    +WrFull : port bool;
     (* Read side *)
-    port +RdData  : bits[32];
-    port +RdEmpty : bool
+    +RdData : port bits[32];
+    +RdEmpty : port bool
   );
 end CDCFifo.
 

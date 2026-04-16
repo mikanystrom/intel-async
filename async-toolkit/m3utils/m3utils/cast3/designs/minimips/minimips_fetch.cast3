@@ -2,9 +2,9 @@
 interface Fetch;
   import MipsTypes;
   type T <: process (
-    port +FD_pc : bits[32];
-    port +FD_instr : bits[32];
-    port -WB_taken : bits[1];
-    port -WB_target : bits[32]
+    +FD_pc : port bits[32];
+    +FD_instr : port bits[32];
+    -WB_taken : port bits[1];
+    -WB_target : port bits[32]
   );
 end Fetch.

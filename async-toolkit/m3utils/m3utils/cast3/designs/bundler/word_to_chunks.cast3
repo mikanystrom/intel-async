@@ -20,8 +20,8 @@
 
 interface WordToChunks;
   type T <: process (
-    port -    In : bits[32];
-    port +Out : array [0..15] of bits[2]
+    -In : bits[32];
+    +Out : port array [0..15] of bits[2]
   );
 end WordToChunks.
 

@@ -8,7 +8,7 @@ end Types.
 
 interface Counter(Cfg : interface);
   const LIMIT = Cfg.WIDTH;
-  type T <: process (port +R : Cfg.T);
+  type T <: process (+R : port Cfg.T);
 end Counter.
 
 module Counter(Cfg : interface);

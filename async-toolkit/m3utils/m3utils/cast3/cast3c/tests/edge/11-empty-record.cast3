@@ -1,7 +1,7 @@
 (* Edge case 11: empty record — should error (no fields). *)
 interface EdgeEmptyRecord;
   type empty = record end;
-  type T <: process (port -L : empty; port +R : empty);
+  type T <: process (-L : port empty; +R : port empty);
 end EdgeEmptyRecord.
 
 module EdgeEmptyRecord;

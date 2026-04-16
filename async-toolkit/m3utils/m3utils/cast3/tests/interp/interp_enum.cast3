@@ -2,7 +2,7 @@
 (* Enum {idle, running, done} has ordinals 0, 1, 2. *)
 interface InterpEnum;
   type State = {idle, running, done};
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end InterpEnum.
 
 module InterpEnum;

@@ -5,7 +5,7 @@ interface PacketRouter;
     dst  : nat[8];
     data : bits[32]
   end;
-  type T <: process (port -L : header; port +R : header; port +Drop : bool);
+  type T <: process (-L : port header; +R : port header; +Drop : port bool);
 end PacketRouter.
 
 module PacketRouter;

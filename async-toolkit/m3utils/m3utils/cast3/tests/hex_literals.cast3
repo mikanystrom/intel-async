@@ -3,7 +3,7 @@ interface HexLiterals;
   const DEADBEEF = 0xDEADBEEF;
   const BYTE_MASK = 0xFF;
   const WORD_MASK = 0xFFFFFFFF;
-  type T <: process (port -L : bits[32]; port +R : bits[32]);
+  type T <: process (-L : port bits[32]; +R : port bits[32]);
 end HexLiterals.
 
 module HexLiterals;

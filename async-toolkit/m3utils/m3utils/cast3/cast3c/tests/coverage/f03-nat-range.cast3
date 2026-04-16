@@ -1,6 +1,6 @@
 (* Feature 3: nat[lo..hi] checked subrange. *)
 interface F03NatRange;
-  type T <: process (port +R : nat[0..99]);
+  type T <: process (+R : port nat[0..99]);
 end F03NatRange.
 
 module F03NatRange;

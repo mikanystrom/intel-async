@@ -12,7 +12,7 @@ interface PackUnpack;
     fn : opfield
   end;
 
-  type T <: process (port -Instr : bits[32]; port +Op : opfield; port +Rs : regidx);
+  type T <: process (-Instr : port bits[32]; +Op : port opfield; +Rs : port regidx);
 end PackUnpack.
 
 module PackUnpack;

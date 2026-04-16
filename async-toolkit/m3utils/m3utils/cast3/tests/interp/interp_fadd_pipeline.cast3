@@ -38,7 +38,7 @@
  *)
 
 interface InterpFaddPipeline;
-  type T <: process (port +R : bits[32]);
+  type T <: process (+R : port bits[32]);
 end InterpFaddPipeline.
 
 module InterpFaddPipeline;

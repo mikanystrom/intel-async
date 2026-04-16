@@ -1,9 +1,9 @@
 (* Test 10: Parameterized FP — fp_add with (E, M) for exponent/mantissa widths *)
 interface FPAdd(E : nat, M : nat);
   type T <: process (
-    port -A : bits[E + M + 1];
-    port -B : bits[E + M + 1];
-    port +R : bits[E + M + 1]
+    -A : port bits[E + M + 1];
+    -B : port bits[E + M + 1];
+    +R : port bits[E + M + 1]
   );
 end FPAdd.
 

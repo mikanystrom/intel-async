@@ -2,7 +2,7 @@
 
 (* 1. Process type with method declarations (object form) *)
 interface Buffer;
-  type T = process (port -In : bits[8]; port +Out : bits[8])
+  type T = process (-In : port bits[8]; +Out : port bits[8])
     procedure is_idle : bool;
     task drain : ();
     procedure depth(extra : -nat) : nat;

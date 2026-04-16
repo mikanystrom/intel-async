@@ -1,7 +1,7 @@
 (* Edge case 12: record with a single field. *)
 interface EdgeSingleFieldRecord;
   type wrap = record v : bits[8] end;
-  type T <: process (port -L : wrap; port +R : wrap);
+  type T <: process (-L : port wrap; +R : port wrap);
 end EdgeSingleFieldRecord.
 
 module EdgeSingleFieldRecord;

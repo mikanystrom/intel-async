@@ -14,9 +14,9 @@ interface DP = FPTypes(11, 52) end DP.
 
 interface FPAdd(Types : interface);
   type T <: process (
-    port -A : Types.T;
-    port -B : Types.T;
-    port +R : Types.T
+    -A : port Types.T;
+    -B : port Types.T;
+    +R : port Types.T
   );
 end FPAdd.
 

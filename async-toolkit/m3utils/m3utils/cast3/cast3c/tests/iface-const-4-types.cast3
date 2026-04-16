@@ -9,7 +9,7 @@ interface Bus;
 end Bus.
 
 interface UseBus;
-  type T <: process (port -L : bits[Bus.W]; port +R : nat[0..Bus.MAX]);
+  type T <: process (-L : port bits[Bus.W]; +R : port nat[0..Bus.MAX]);
 end UseBus.
 
 module UseBus;

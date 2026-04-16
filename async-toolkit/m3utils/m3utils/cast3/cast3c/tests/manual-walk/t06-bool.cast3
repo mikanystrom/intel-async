@@ -1,5 +1,5 @@
 interface T06Bool;
-  type T <: process (port +R : bool);
+  type T <: process (+R : port bool);
 end T06Bool.
 
 module T06Bool;

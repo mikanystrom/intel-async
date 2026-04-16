@@ -2,7 +2,7 @@
 (* The ? : operator is documented in the manual but not yet in the parser. *)
 (* Use selection as workaround. *)
 interface OpsTernary;
-  type T <: process (port +R : nat[16]);
+  type T <: process (+R : port nat[16]);
 end OpsTernary.
 
 module OpsTernary;

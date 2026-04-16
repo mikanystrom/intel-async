@@ -5,7 +5,7 @@
    <,i : N : body> — parallel replication (elaboration-time)
 *)
 interface CountedLoop;
-  type T <: process (port +R : nat[32]);
+  type T <: process (+R : port nat[32]);
 end CountedLoop.
 
 module CountedLoop;

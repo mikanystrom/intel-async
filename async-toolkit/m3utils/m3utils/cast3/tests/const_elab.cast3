@@ -13,7 +13,7 @@ interface ConstElab;
 
   const LIMIT = max(100, 255);
 
-  type T <: process (port -L : nat[N]; port +R : nat[N]);
+  type T <: process (-L : port nat[N]; +R : port nat[N]);
 end ConstElab.
 
 module ConstElab;

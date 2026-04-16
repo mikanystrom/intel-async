@@ -18,8 +18,8 @@ interface BundlerTest;
   import WordToChunks;
   import ChunksToWord;
 
-  type Source <: process (port +Out : bits[32]);
-  type Sink   <: process (port -In : bits[32]);
+  type Source <: process (+Out : port bits[32]);
+  type Sink   <: process (-In : port bits[32]);
 
   type Top <: process ();
 end BundlerTest.

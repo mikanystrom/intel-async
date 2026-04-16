@@ -1,6 +1,6 @@
 (* Feature 16: Ghost variable (stripped from real computation). *)
 interface F16Ghost;
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end F16Ghost.
 
 module F16Ghost;

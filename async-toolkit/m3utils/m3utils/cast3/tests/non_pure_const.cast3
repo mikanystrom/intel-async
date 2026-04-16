@@ -1,6 +1,6 @@
 (* ERROR: const calling a function that performs channel operations *)
 interface BadConst;
-  type T <: process (port -L : nat[8]);
+  type T <: process (-L : port nat[8]);
   procedure impure(x : -nat) : nat
     = ( L!x; impure = x );
   const BAD = impure(42);

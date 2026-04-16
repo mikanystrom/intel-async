@@ -1,6 +1,6 @@
 (* Edge case 16: two sends in parallel — R1!x , R2!y *)
 interface EdgeParSend;
-  type T <: process (port +R1 : nat[8]; port +R2 : nat[8]);
+  type T <: process (+R1 : port nat[8]; +R2 : port nat[8]);
 end EdgeParSend.
 
 module EdgeParSend;

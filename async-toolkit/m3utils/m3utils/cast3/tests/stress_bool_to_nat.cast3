@@ -1,5 +1,5 @@
 interface StressBoolNat;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end StressBoolNat.
 module StressBoolNat;
   reveal T = process

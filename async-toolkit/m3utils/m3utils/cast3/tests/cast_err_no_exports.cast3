@@ -1,10 +1,10 @@
 (* ERROR: module reveals type from non-exported interface *)
 interface A;
-  type T <: process (port -L : nat[8]; port +R : nat[8]);
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
 end A.
 
 interface B;
-  type S <: process (port -X : nat[8]);
+  type S <: process (-X : port nat[8]);
 end B.
 
 module Impl exports B;

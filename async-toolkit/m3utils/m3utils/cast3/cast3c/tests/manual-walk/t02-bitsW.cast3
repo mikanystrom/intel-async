@@ -1,5 +1,5 @@
 interface T02BitsW;
-  type T <: process (port -L : bits[16]);
+  type T <: process (-L : port bits[16]);
 end T02BitsW.
 
 module T02BitsW;

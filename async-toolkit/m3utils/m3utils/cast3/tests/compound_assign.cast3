@@ -2,7 +2,7 @@
    by operation shorthands).  Each "v Op= e" desugars to "v := v Op e".
    CHP-3 lvalues are side-effect-free, so evaluation order is irrelevant. *)
 interface CompoundAssign;
-  type T <: process (port +R : nat[16]);
+  type T <: process (+R : port nat[16]);
 end CompoundAssign.
 
 module CompoundAssign;

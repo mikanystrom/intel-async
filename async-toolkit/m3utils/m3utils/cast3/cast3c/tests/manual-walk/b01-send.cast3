@@ -1,5 +1,5 @@
 interface B01Send;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end B01Send.
 
 module B01Send;

@@ -1,6 +1,6 @@
 (* Edge case 19: back-to-back sends on the same channel — R!x; R!y; R!z *)
 interface EdgeBtbSends;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end EdgeBtbSends.
 
 module EdgeBtbSends;

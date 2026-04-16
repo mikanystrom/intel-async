@@ -1,6 +1,6 @@
 (* ERROR: passing interface where value (nat) expected *)
 interface Sized(W : nat);
-  type T <: process (port -D : bits[W]);
+  type T <: process (-D : port bits[W]);
 end Sized.
 
 interface Other;

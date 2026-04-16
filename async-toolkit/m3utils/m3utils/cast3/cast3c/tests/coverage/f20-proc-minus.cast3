@@ -1,7 +1,7 @@
 (* Feature 20: Procedure with - (value) parameter. *)
 interface F20ProcMinus;
   procedure incr(x : -bits[8]) : bits[8];
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end F20ProcMinus.
 
 module F20ProcMinus;

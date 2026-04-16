@@ -50,18 +50,18 @@ interface Execute;
       end;
 
   type T <: process (
-    port -DePc : word;
-    port -DeInstr : word;
-    port -DeRsVal : word;
-    port -DeRtVal : word;
-    port -DeImm : word;
-    port +EmResult : word;
-    port +EmStoreData : word;
-    port +EmDest : regidx;
-    port +EmRw : nat;
-    port +EmMemop : memcode;
-    port +EmTaken : nat;
-    port +EmTarget : word
+    -DePc : port word;
+    -DeInstr : port word;
+    -DeRsVal : port word;
+    -DeRtVal : port word;
+    -DeImm : port word;
+    +EmResult : port word;
+    +EmStoreData : port word;
+    +EmDest : port regidx;
+    +EmRw : port nat;
+    +EmMemop : port memcode;
+    +EmTaken : port nat;
+    +EmTarget : port word
   );
 end Execute.
 
@@ -93,10 +93,12 @@ module Execute;
       var hi : word;
       var lo : word;
       var prod : bits[64];
+      var running : bool;     (* halt mechanism per FCSP execute.csp *)
     begin
       hi := 0; lo := 0;
+      running := true;
 
-      *[
+      *[ [ running = true ->
         DePc?pc; DeInstr?instr;
         DeRsVal?rs_val; DeRtVal?rt_val; DeImm?imm;
 
@@ -136,9 +138,11 @@ module Execute;
           [] funct = 16_0C ->  // SYSCALL
             // Decode already read $v0 and $a0 for us
             // rs_val = $v0, rt_val = $a0
+            // Per FCSP execute.csp: print on v0=1, halt on v0=10.
             [ rs_val = 1 ->   // print_int
-              result := rt_val; reg_write := 0
+              print(rt_val); result := rt_val; reg_write := 0
             [] rs_val = 10 ->  // exit
+              print(16_DEADBEEF); running := false;
               result := 16_DEADBEEF; reg_write := 0
             [] else -> skip
             ]
@@ -295,7 +299,7 @@ module Execute;
         EmResult!result; EmStoreData!store_data;
         EmDest!dest; EmRw!reg_write; EmMemop!memop;
         EmTaken!taken; EmTarget!target
-      ]
+      ] ]
     end
     }
   end;

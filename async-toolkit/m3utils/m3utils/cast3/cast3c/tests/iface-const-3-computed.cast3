@@ -10,7 +10,7 @@ interface SizeChain;
 end SizeChain.
 
 interface UseChain;
-  type T <: process (port +R : bits[SizeChain.WORD]);
+  type T <: process (+R : port bits[SizeChain.WORD]);
 end UseChain.
 
 module UseChain;

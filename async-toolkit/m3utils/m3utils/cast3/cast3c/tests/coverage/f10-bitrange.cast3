@@ -1,6 +1,6 @@
 (* Feature 10: Bit extraction {hi:lo}. *)
 interface F10BitRange;
-  type T <: process (port +R : bits[4]);
+  type T <: process (+R : port bits[4]);
 end F10BitRange.
 
 module F10BitRange;

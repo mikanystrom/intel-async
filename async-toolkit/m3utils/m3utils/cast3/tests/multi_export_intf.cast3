@@ -1,10 +1,10 @@
 (* Test: single module exporting multiple interfaces *)
 interface Compute;
-  type T <: process (port -A : nat[8]; port -B : nat[8]; port +S : nat[8]);
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +S : port nat[8]);
 end Compute.
 
 interface Debug;
-  type T <: process (port -A : nat[8]; port -B : nat[8]; port +S : nat[8]);
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +S : port nat[8]);
 end Debug.
 
 module ComputeImpl exports Compute, Debug;

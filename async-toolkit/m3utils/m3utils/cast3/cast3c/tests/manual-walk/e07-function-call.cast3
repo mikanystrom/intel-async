@@ -1,6 +1,6 @@
 interface E07FunctionCall;
   procedure sq(x : nat[16]) : nat[32] = begin sq := x * x end;
-  type T <: process (port +R : nat[32]);
+  type T <: process (+R : port nat[32]);
 end E07FunctionCall.
 
 module E07FunctionCall;

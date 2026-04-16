@@ -1,6 +1,6 @@
 (* PASS (bits/nat are mutual subtypes): adding bits[8] and nat[8] without explicit conversion *)
 interface BitsNatArith;
-  type T <: process (port -A : bits[8]; port -B : nat[8]; port +R : bits[8]);
+  type T <: process (-A : port bits[8]; -B : port nat[8]; +R : port bits[8]);
 end BitsNatArith.
 
 module BitsNatArith;

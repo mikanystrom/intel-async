@@ -1,6 +1,6 @@
 (* Test: bidirectional ports +- *)
 interface BidirPort;
-  type T <: process (port +-IO : nat[8]; port -Ctl : bool);
+  type T <: process (+-IO : port nat[8]; -Ctl : port bool);
 end BidirPort.
 
 module BidirPort;

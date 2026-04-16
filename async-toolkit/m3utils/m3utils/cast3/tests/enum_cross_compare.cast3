@@ -2,7 +2,7 @@
 interface EnumCrossCompare;
   type color = { red, green, blue };
   type fruit = { apple, banana, cherry };
-  type T <: process (port -C : color; port -F : fruit; port +R : bool);
+  type T <: process (-C : port color; -F : port fruit; +R : port bool);
 end EnumCrossCompare.
 
 module EnumCrossCompare;

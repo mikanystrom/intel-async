@@ -1,6 +1,6 @@
 (* Edge case 17: two receives in parallel — L1?x , L2?y *)
 interface EdgeParRecv;
-  type T <: process (port -L1 : nat[8]; port -L2 : nat[8]; port +R : nat[8]);
+  type T <: process (-L1 : port nat[8]; -L2 : port nat[8]; +R : port nat[8]);
 end EdgeParRecv.
 
 module EdgeParRecv;

@@ -18,9 +18,9 @@
 
 interface GCD;
   type T <: process (
-    port -A : nat[32];
-    port -B : nat[32];
-    port +R : nat[32]
+    -A : port nat[32];
+    -B : port nat[32];
+    +R : port nat[32]
   );
 end GCD.
 

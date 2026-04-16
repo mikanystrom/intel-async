@@ -5,7 +5,7 @@
    Also includes a fitting case (in-range) that should NOT warn. *)
 
 interface SignedOver;
-  type T <: process (port +R : sbits[8]);
+  type T <: process (+R : port sbits[8]);
 end SignedOver.
 
 module SignedOver;

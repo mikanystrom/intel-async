@@ -1,6 +1,6 @@
 (* Test 1: Generic with value parameter — Counter(Max : nat) *)
 interface Counter(Max : nat);
-  type T <: process (port +Out : nat[0..Max]);
+  type T <: process (+Out : port nat[0..Max]);
 end Counter.
 
 module Counter(Max : nat);

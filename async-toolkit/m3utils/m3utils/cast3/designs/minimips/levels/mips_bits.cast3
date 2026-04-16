@@ -13,9 +13,9 @@ interface MipsBits;
   const MASK32 = 16_FFFFFFFF;
 
   type T <: process (
-    port +LoadAddr : bits[32];
-    port -LoadData : bits[32];
-    port +Result : bits[32]
+    +LoadAddr : port bits[32];
+    -LoadData : port bits[32];
+    +Result : port bits[32]
   );
 end MipsBits.
 

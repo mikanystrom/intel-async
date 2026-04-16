@@ -7,7 +7,7 @@
    buffer forwards values using recv() inside send. *)
 
 interface RecvExprTest;
-  type T <: process (port -L : bits[8]; port +R : bits[8]);
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
 end RecvExprTest.
 
 module RecvExprTest;

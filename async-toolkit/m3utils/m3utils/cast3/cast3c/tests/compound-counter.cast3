@@ -3,7 +3,7 @@
    the cast3c adapter (the adapter sees the already-desugared assign,
    so no adapter changes needed). *)
 interface CompoundCounter;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end CompoundCounter.
 
 module CompoundCounter;

@@ -1,6 +1,6 @@
 (* ERROR: variable of empty subrange type *)
 interface EmptyVar;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end EmptyVar.
 
 module EmptyVar;

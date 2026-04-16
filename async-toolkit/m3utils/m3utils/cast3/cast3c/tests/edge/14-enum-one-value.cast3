@@ -1,7 +1,7 @@
 (* Edge case 14: enum with exactly one value. *)
 interface EdgeEnumOne;
   type only = { ONLY };
-  type T <: process (port -L : only; port +R : only);
+  type T <: process (-L : port only; +R : port only);
 end EdgeEnumOne.
 
 module EdgeEnumOne;

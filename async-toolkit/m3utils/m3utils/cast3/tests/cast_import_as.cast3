@@ -1,9 +1,9 @@
 (* 23. IMPORT Intf AS alias *)
 interface Narrow;
-  type T <: process (port -L : bits[8]; port +R : bits[8]);
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
 end Narrow.
 
 interface Wide;
   import Narrow as N;
-  type T <: process (port -L : bits[16]; port +R : bits[16]);
+  type T <: process (-L : port bits[16]; +R : port bits[16]);
 end Wide.

@@ -3,8 +3,8 @@ interface ArrayRecordEnum;
   type color = { red, green, blue };
   type pixel = record c : color; alpha : nat[8] end;
   type T <: process (
-    port -Idx : nat[4];
-    port +Pix : pixel
+    -Idx : port nat[4];
+    +Pix : port pixel
   );
 end ArrayRecordEnum.
 
