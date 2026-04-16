@@ -214,7 +214,7 @@
         (call-with-input-file tmp-path (lambda (p) (read p)))
         (begin
           (elab-error (string-append
-            "Semantic error: parse failed for imported file '" path "'.")))
+            "Semantic error: parse failed for imported file '" path "'."))
           #f))))
 
 ;; system: run a shell command (mscheme provides this)
@@ -420,6 +420,25 @@
                    (eval-const (caddr v) env)
                    (if (number? v) v
                        (if (boolean? v) v v)))
+               expr)))
+
+        ;; field-access: parser emits (field-access (ident "I") "c")
+        ;; for the qualified-name syntax I.c.  Try resolving the base
+        ;; as an interface-record; if found, look up the member.
+        ((field-access)
+         (let* ((base (cadr expr))
+                (field (caddr expr))
+                (base-name (and (pair? base) (eq? (car base) 'ident)
+                                (cadr base)))
+                (ir (and base-name (env-lookup env base-name))))
+           (if (and ir (interface-record? ir))
+               (let ((member (interface-record-lookup ir field)))
+                 (cond
+                   ((and member (pair? member) (eq? (car member) 'const-def))
+                    (eval-const (caddr member) env))
+                   ((and member (number? member)) member)
+                   ((and member (boolean? member)) member)
+                   (else expr)))
                expr)))
 
         ((add)
@@ -1079,9 +1098,35 @@
         ((post-inc post-dec)
          `(,tag ,(resolve-expr (cadr expr) env)))
 
-        ;; Access ops
+        ;; Access ops — field-access is overloaded (manual §Qualified Names):
+        ;;   Interface.const  →  resolve to the const-def value
+        ;;   Interface.type   →  resolve to the type
+        ;;   record.field     →  leave as field-access for runtime
+        ;; The parser cannot distinguish these; we resolve here by
+        ;; checking whether the base is an interface-record in the env.
         ((field-access)
-         `(field-access ,(resolve-expr (cadr expr) env) ,(caddr expr)))
+         (let* ((base (cadr expr))
+                (field (caddr expr))
+                (base-name (and (pair? base) (eq? (car base) 'ident)
+                                (cadr base)))
+                (ir (and base-name (env-lookup env base-name))))
+           (if (and ir (interface-record? ir))
+               ;; Qualified access: Interface.member
+               (let ((member (interface-record-lookup ir field)))
+                 (if member
+                     ;; Found: unwrap const-def/type-def to get the value
+                     (cond
+                       ((and (pair? member) (eq? (car member) 'const-def))
+                        (caddr member))   ;; const-def value
+                       ((and (pair? member) (eq? (car member) 'type-def))
+                        (caddr member))   ;; type body
+                       ((and (pair? member) (eq? (car member) 'type-opaque))
+                        (caddr member))
+                       (else member))
+                     ;; Member not found — leave as field-access
+                     `(field-access ,(resolve-expr base env) ,field)))
+               ;; Not an interface — runtime record field access
+               `(field-access ,(resolve-expr base env) ,field))))
 
         ((array-access)
          `(array-access ,(resolve-expr (cadr expr) env)
@@ -2357,7 +2402,7 @@
                                  (type->string rt) " to " (type->string lt)
                                  " in module " mod-name
                                  ". Different enum types.")))
-                            ))))))))))))
+                            ))))))))))
 
 (define (tc-send! stmt type-env mod-name)
   ;; Issue #11: check field-access on value
