@@ -1,0 +1,33 @@
+(* T4: 4-channel ring topology built with elaboration-time loops in
+   subcells.  Combines:
+     - `var c[i] : channel(...)` — indexed channel decl (chan-array-decl)
+     - `var p[i] : Cell.T(...)(...)` — indexed instance (array_inst)
+     - `<i : N : ...>` elab-loop scoping
+     - `[ guard -> ... ]` elab-if scoping
+   Mirrors the manual's §"Elaboration-Time Loops in Subcells" example
+   and the cast_extends_loop test pattern. *)
+
+interface Cell(W : nat);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
+end Cell.
+
+interface Ring(N : nat);
+  type T <: process ();
+end Ring.
+
+module Ring(N : nat);
+  import Cell;
+  reveal T = process
+    subcells {
+      <i : N :
+        var c[i] : channel(bits[8]);
+      >
+      <i : N :
+        var p[i] : Cell.T(8)(c[i], c[(i + 1) % N]);
+      >
+      [ N = 0 ->
+        var dummy : channel(bits[8]);
+      ]
+    }
+  end;
+begin end Ring.

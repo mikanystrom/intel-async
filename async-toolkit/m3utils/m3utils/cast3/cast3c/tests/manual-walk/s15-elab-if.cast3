@@ -5,7 +5,7 @@ end S15ElabIf.
 module S15ElabIf(N : nat);
   reveal T = process
     subcells {
-      [ N = 1 -> var buf : channel(nat[8]) ]
+      [ N = 1 -> var buf : channel(nat[8]); ]
     }
   end;
 begin
