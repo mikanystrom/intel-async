@@ -161,8 +161,28 @@
         '())))
 
 ;; Extract port names in order from a process.
+;; Port arrays `(array-type lo hi elem-type)` are expanded to
+;; individual names: L -> L_0, L_1, ..., L_{M-1}.
 (define (cast3c-get-port-names proc)
-  (map cadr (cast3c-get-ports proc)))
+  (apply append
+    (map (lambda (port)
+           (let ((name (cadr port))
+                 (ty   (cadddr port)))
+             (if (and (pair? ty) (eq? (car ty) 'array-type))
+                 ;; Port array: expand
+                 (let* ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+                               (cadr (cadr ty)) (cadr ty)))
+                        (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
+                               (cadr (caddr ty)) (caddr ty))))
+                   (if (and (number? lo) (number? hi))
+                       (let loop ((idx lo) (acc '()))
+                         (if (> idx hi) (reverse acc)
+                             (loop (+ idx 1)
+                                   (cons (string-append name "_" (number->string idx)) acc))))
+                       (list name)))   ;; non-constant bounds: leave as-is
+                 ;; Scalar port
+                 (list name))))
+         (cast3c-get-ports proc))))
 
 ;; Get the channel data width from a channel-type expression.
 ;; (channel-type (nat-sugar-type (int-lit 8))) -> 8
@@ -363,7 +383,8 @@
             ;; Default: use m3-ident escaping
             (string-append "m3__" proc-name))))
 
-    ;; M3 identifier escaping (simple version for generated code)
+    ;; M3 identifier escaping — must match cspc's codegen-m3.scm
+    ;; m3-ident convention: underscore → _95_, dot → _46_, etc.
     (define (m3-escape name)
       (let loop ((i 0) (result ""))
         (if (= i (string-length name))
@@ -372,10 +393,12 @@
               (loop (+ i 1)
                     (string-append
                      result
-                     (cond ((char=? c #\.) "_46_")
+                     (cond ((char=? c #\_) "_95_")
+                           ((char=? c #\.) "_46_")
                            ((char=? c #\() "_40_")
                            ((char=? c #\)) "_41_")
                            ((char=? c #\,) "_44_")
+                           ((char=? c #\-) "_45_")
                            ((char=? c #\ ) "_20_")
                            (else (string c)))))))))
 

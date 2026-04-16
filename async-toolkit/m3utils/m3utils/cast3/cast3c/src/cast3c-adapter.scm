@@ -635,15 +635,19 @@
        (cons 'if (append guards (list (list 'else '(skip)))))))
 
     ;; Send: (send port-expr val-expr) → (send port' val')
+    ;; Port-array: (send (array-access (ident "R") (int-lit K)) val)
+    ;;   → (send (id R_K) val')
     ((eq? (car stmt) 'send)
      (list 'send
-           (cast3c-convert-expr (cadr stmt))
+           (cast3c-convert-port-designator (cadr stmt))
            (cast3c-convert-expr (caddr stmt))))
 
     ;; Receive: (recv port-expr var-expr) → (recv port' var')
+    ;; Port-array: (recv (array-access (ident "L") (int-lit K)) var)
+    ;;   → (recv (id L_K) var')
     ((eq? (car stmt) 'recv)
      (list 'recv
-           (cast3c-convert-expr (cadr stmt))
+           (cast3c-convert-port-designator (cadr stmt))
            (cast3c-convert-expr (caddr stmt))))
 
     ;; Assignment: (assign lhs rhs) → (assign lhs' rhs')
@@ -751,6 +755,23 @@
     ;; Default: try to convert as expression wrapped in eval
     (else
      (list 'eval (cast3c-convert-expr stmt)))))
+
+;; Convert a port designator expression.  For port arrays,
+;; (array-access (ident "R") (int-lit K)) → (id R_K) matching the
+;; expanded port-definitions from cast3c-build-cellinfo.  For scalar
+;; ports, falls through to the normal cast3c-convert-expr.
+(define (cast3c-convert-port-designator expr)
+  (if (and (pair? expr) (eq? (car expr) 'array-access)
+           (pair? (cadr expr)) (eq? (car (cadr expr)) 'ident)
+           (string? (cadr (cadr expr)))
+           (pair? (caddr expr)) (eq? (car (caddr expr)) 'int-lit)
+           (number? (cadr (caddr expr))))
+      ;; Port-array with constant index → expanded name
+      (list 'id (string->symbol
+                 (string-append (cadr (cadr expr)) "_"
+                                (number->string (cadr (caddr expr))))))
+      ;; Scalar port or non-constant index
+      (cast3c-convert-expr expr)))
 
 ;; Convert a guard clause from CHP-3 to cspc format.
 ;; CHP-3: (guard cond-expr body-stmt) or (else-guard body-stmt)

@@ -145,33 +145,52 @@
     (else 32)))
 
 
+;; Build a single port-definition entry for cellinfo.
+(define (cast3c-make-port-def name dir width)
+  (list 'port-definition name dir
+        (list 'channel 'standard.channel.bd (list width)
+              1 (expt 2 width) 'f
+              (list
+               (list 'port-definition 'C 'out
+                     (list 'structure 'standard.channel.bdc
+                           (list (list 'port-definition 'q 'out '(node #f 1))
+                                 (list 'port-definition 'a 'in '(node #f 1)))))
+               (list 'port-definition 'D 'out
+                     (list 'node #t width))))))
+
 (define (cast3c-build-cellinfo proc-name ports)
   ;; Build cellinfo matching cspc's expected format.
+  ;; Port arrays `(array-type lo hi elem-type)` are expanded into
+  ;; M individual port-definitions L_0, L_1, ..., L_{M-1}.
   (let* ((user-port-defs
-          (map (lambda (port)
-                 (let* ((name (string->symbol (cadr port)))
-                        (dir  (case (caddr port)
-                                ((-) 'in)
-                                ((+) 'out)
-                                ((+-) 'inout)
-                                (else 'in)))
-                        (ty   (cadddr port))
-                        (width (cast3c-type-bit-width ty))
-                        ;; Channel type format: (channel standard.channel.bd (WIDTH) 1 MAXVAL f (sub-ports...))
-                        ;; The (WIDTH) is a list because cspfe writes standard.channel.bd(N)
-                        ;; which Scheme reads as the symbol followed by a list.
-                        (chan-type
-                         (list 'channel 'standard.channel.bd (list width)
-                               1 (expt 2 width) 'f
-                               (list
-                                (list 'port-definition 'C 'out
-                                      (list 'structure 'standard.channel.bdc
-                                            (list (list 'port-definition 'q 'out '(node #f 1))
-                                                  (list 'port-definition 'a 'in '(node #f 1)))))
-                                (list 'port-definition 'D 'out
-                                      (list 'node #t width))))))
-                   (list 'port-definition name dir chan-type)))
-               ports))
+          (apply append
+            (map (lambda (port)
+                   (let* ((name-str (cadr port))
+                          (dir  (case (caddr port)
+                                  ((-) 'in)
+                                  ((+) 'out)
+                                  ((+-) 'inout)
+                                  (else 'in)))
+                          (ty   (cadddr port)))
+                     ;; Check for array port type
+                     (if (and (pair? ty) (eq? (car ty) 'array-type))
+                         ;; Port array: expand to individual ports
+                         (let* ((lo   (cast3c-lit-value (cadr ty) 0))
+                                (hi   (cast3c-lit-value (caddr ty) 0))
+                                (elem (cadddr ty))
+                                (width (cast3c-type-bit-width elem)))
+                           (let loop ((idx lo) (acc '()))
+                             (if (> idx hi)
+                                 (reverse acc)
+                                 (let ((pname (string->symbol
+                                               (string-append name-str "_"
+                                                              (number->string idx)))))
+                                   (loop (+ idx 1)
+                                         (cons (cast3c-make-port-def pname dir width) acc))))))
+                         ;; Scalar port
+                         (let ((width (cast3c-type-bit-width ty)))
+                           (list (cast3c-make-port-def (string->symbol name-str) dir width))))))
+                 ports)))
          ;; Standard system ports that cspc expects on every process
          (sys-ports
           (list (list 'port-definition 'Vdd 'in '(node #f 1))
