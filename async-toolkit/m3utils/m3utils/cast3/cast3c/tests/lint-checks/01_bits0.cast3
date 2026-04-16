@@ -1,0 +1,21 @@
+(* 01_bits0.cast3 — should trigger Check 9 (bits[0] zero-width warning).
+   Three offenders: bits[0] in port type, sbits[0] in var, nat[0] in var-init.
+   Also: nat[5..5] degenerate single-value range. *)
+
+interface Bits0;
+  type T <: process (port +R : bits[0]);
+end Bits0.
+
+module Bits0;
+  reveal T = process
+    chp {
+      var x : sbits[0];
+      var y : nat[0] = 0;
+      var z : nat[5..5];
+      x := 0;
+      z := 5;
+      R!0
+    }
+  end;
+begin
+end Bits0.

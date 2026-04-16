@@ -568,6 +568,240 @@
      modules)))
 
 ;; ===================================================================
+;; Helpers for static range checks
+;; ===================================================================
+
+;; Try to evaluate an expression as a constant integer.  Returns the
+;; integer value, or #f if the expression isn't a recognizable
+;; literal.  Handles the common forms produced by the parser:
+;;   (int-lit N)
+;;   (hex-lit N)
+;;   (neg <expr>)            -- unary minus
+;;   (sub (int-lit 0) <e>)   -- "0 - X" idiom for negative literals
+(define (eval-literal-int expr)
+  (cond
+   ((not (pair? expr)) #f)
+   ((eq? (car expr) 'int-lit)
+    (if (and (> (length expr) 1) (number? (cadr expr))) (cadr expr) #f))
+   ((eq? (car expr) 'hex-lit)
+    (if (and (> (length expr) 1) (number? (cadr expr))) (cadr expr) #f))
+   ((eq? (car expr) 'neg)
+    (let ((v (eval-literal-int (cadr expr))))
+      (if v (- v) #f)))
+   ((and (eq? (car expr) 'sub)
+         (= (length expr) 3)
+         (pair? (cadr expr))
+         (eq? (car (cadr expr)) 'int-lit)
+         (= (cadr (cadr expr)) 0))
+    (let ((v (eval-literal-int (caddr expr))))
+      (if v (- v) #f)))
+   (else #f)))
+
+;; Get the constant width of a bits/sbits/nat-sugar type, or #f if
+;; non-constant (e.g., (bits-type (ident "W")) for a generic param).
+(define (type-bit-width type-expr)
+  (cond
+   ((not (pair? type-expr)) #f)
+   ((or (eq? (car type-expr) 'bits-type)
+        (eq? (car type-expr) 'sbits-type)
+        (eq? (car type-expr) 'nat-sugar-type))
+    (and (> (length type-expr) 1) (eval-literal-int (cadr type-expr))))
+   (else #f)))
+
+;; Get the constant (lo . hi) range of a nat-type/int-type, or #f.
+(define (type-range type-expr)
+  (cond
+   ((not (pair? type-expr)) #f)
+   ((or (eq? (car type-expr) 'nat-type)
+        (eq? (car type-expr) 'int-type))
+    (if (>= (length type-expr) 3)
+        (let ((lo (eval-literal-int (cadr type-expr)))
+              (hi (eval-literal-int (caddr type-expr))))
+          (if (and lo hi) (cons lo hi) #f))
+        #f))
+   (else #f)))
+
+;; ===================================================================
+;; Check 9: bits[0] / sbits[0] / nat[0..0] zero-width warning
+;; ===================================================================
+
+;; CHP-3 doesn't define semantics for a zero-bit type and cspc's
+;; codegen silently coerces it to width 1.  Per the task brief, this
+;; should warn rather than silently succeed.
+
+(define (check-zero-width sexp context)
+  (walk-sexp
+   sexp
+   (lambda (node ctx)
+     (cond
+      ;; bits[0] / sbits[0] / nat[0]
+      ((and (pair? node)
+            (or (eq? (car node) 'bits-type)
+                (eq? (car node) 'sbits-type)
+                (eq? (car node) 'nat-sugar-type))
+            (> (length node) 1))
+       (let ((w (eval-literal-int (cadr node))))
+         (if (and w (= w 0))
+             (lint-warn! ctx
+                         (string-append
+                          (case (car node)
+                            ((bits-type) "bits[0]")
+                            ((sbits-type) "sbits[0]")
+                            ((nat-sugar-type) "nat[0]"))
+                          " has zero width -- silently coerced to 1 bit; remove or use a non-zero width")))))
+      ;; nat[N..N] / int[N..N]: degenerate (only one value)
+      ((and (pair? node)
+            (or (eq? (car node) 'nat-type)
+                (eq? (car node) 'int-type)))
+       (let ((r (type-range node)))
+         (if (and r (= (car r) (cdr r)))
+             (lint-warn! ctx
+                         (string-append
+                          (if (eq? (car node) 'nat-type) "nat[" "int[")
+                          (number->string (car r)) ".."
+                          (number->string (cdr r))
+                          "] is a degenerate (single-value) range -- prefer a const")))))))
+   context))
+
+;; ===================================================================
+;; Check 10: Static signed overflow detection
+;; ===================================================================
+
+;; For sbits[N] declarations and assigns, check that any literal RHS
+;; fits in the signed range [-2^(N-1), 2^(N-1)-1].  Same for
+;; int[lo..hi].  Walks the parsed sexp, tracks variable->type pairs,
+;; and flags any (assign (ident X) <literal>) or var-decl-init that
+;; would overflow.
+
+(define (signed-min-max width)
+  (let ((bound (expt 2 (- width 1))))
+    (cons (- bound) (- bound 1))))
+
+(define (check-signed-overflow sexp context)
+  ;; Pass 1: build var-name -> type-expr map (vars defined in chp).
+  (let ((var-types (collect-var-types sexp)))
+
+    ;; Helper: check if `val` fits in the sbits/int type.  Emits a
+    ;; warning to lint-warn! if it doesn't.
+    (define (check-fit ctx vname type-expr val)
+      (cond
+       ;; sbits[N] — skip if width <= 0 (handled by Check 9)
+       ((let ((w (and (pair? type-expr)
+                      (eq? (car type-expr) 'sbits-type)
+                      (type-bit-width type-expr))))
+          (if (and w (> w 0))
+              (let* ((mm (signed-min-max w))
+                     (lo (car mm)) (hi (cdr mm)))
+                (if (or (< val lo) (> val hi))
+                    (lint-warn! ctx
+                                (string-append
+                                 "sbits[" (number->string w)
+                                 "] " vname " := " (number->string val)
+                                 " overflows signed range ["
+                                 (number->string lo) ".."
+                                 (number->string hi) "]"))))
+              #f)))
+       ;; int[lo..hi]
+       ((let ((r (and (pair? type-expr)
+                      (eq? (car type-expr) 'int-type)
+                      (type-range type-expr))))
+          (if r
+              (let ((lo (car r)) (hi (cdr r)))
+                (if (or (< val lo) (> val hi))
+                    (lint-warn! ctx
+                                (string-append
+                                 "int[" (number->string lo) ".."
+                                 (number->string hi) "] " vname
+                                 " := " (number->string val)
+                                 " is out of range"))))
+              #f)))))
+
+    ;; Pass 2: walk for var-decl-init and assign nodes.
+    (walk-sexp
+     sexp
+     (lambda (node ctx)
+       (cond
+        ;; var-decl-init: type is part of the node.
+        ((and (pair? node)
+              (eq? (car node) 'var-decl-init)
+              (>= (length node) 4)
+              (string? (cadr node)))
+         (let ((vname (cadr node))
+               (type-expr (caddr node))
+               (init (cadddr node)))
+           (let ((val (eval-literal-int init)))
+             (if val (check-fit ctx vname type-expr val)))))
+
+        ;; assign: look up the var in the type map.
+        ((and (pair? node)
+              (eq? (car node) 'assign)
+              (>= (length node) 3)
+              (pair? (cadr node))
+              (eq? (car (cadr node)) 'ident)
+              (string? (cadr (cadr node))))
+         (let* ((vname (cadr (cadr node)))
+                (rhs (caddr node))
+                (type-pair (assoc vname var-types))
+                (val (eval-literal-int rhs)))
+           (if (and type-pair val)
+               (check-fit ctx vname (cdr type-pair) val))))))
+     context)))
+
+;; ===================================================================
+;; Check 11: Compile-time nat subrange checks
+;; ===================================================================
+
+;; For nat[lo..hi] declarations with constant bounds, check that any
+;; literal RHS (in var-decl-init or assign) is within [lo..hi].  This
+;; catches static violations the runtime check would also catch, but
+;; at elaboration time.
+
+(define (check-nat-subrange sexp context)
+  (let ((var-types (collect-var-types sexp)))
+
+    (define (check-fit ctx vname type-expr val)
+      (let ((r (and (pair? type-expr)
+                    (eq? (car type-expr) 'nat-type)
+                    (type-range type-expr))))
+        (if r
+            (let ((lo (car r)) (hi (cdr r)))
+              (if (or (< val lo) (> val hi))
+                  (lint-warn! ctx
+                              (string-append
+                               "nat[" (number->string lo) ".."
+                               (number->string hi) "] " vname
+                               " := " (number->string val)
+                               " is out of subrange")))))))
+
+    (walk-sexp
+     sexp
+     (lambda (node ctx)
+       (cond
+        ((and (pair? node)
+              (eq? (car node) 'var-decl-init)
+              (>= (length node) 4)
+              (string? (cadr node)))
+         (let ((vname (cadr node))
+               (type-expr (caddr node))
+               (init (cadddr node)))
+           (let ((val (eval-literal-int init)))
+             (if val (check-fit ctx vname type-expr val)))))
+
+        ((and (pair? node)
+              (eq? (car node) 'assign)
+              (>= (length node) 3)
+              (pair? (cadr node))
+              (eq? (car (cadr node)) 'ident)
+              (string? (cadr (cadr node))))
+         (let* ((vname (cadr (cadr node)))
+                (rhs (caddr node))
+                (type-pair (assoc vname var-types))
+                (val (eval-literal-int rhs)))
+           (if (and type-pair val)
+               (check-fit ctx vname (cdr type-pair) val))))))
+     context)))
+
+;; ===================================================================
 ;; 12. Main entry point
 ;; ===================================================================
 
@@ -637,7 +871,16 @@
         (check-raw-bits sexp bits-map context is-types))
 
     ;; Check 8: procedure parameter count
-    (check-param-count sexp context))
+    (check-param-count sexp context)
+
+    ;; Check 9: bits[0] / sbits[0] / nat[0..0] zero-width warning
+    (check-zero-width sexp context)
+
+    ;; Check 10: signed overflow at compile time
+    (check-signed-overflow sexp context)
+
+    ;; Check 11: nat subrange checks at compile time
+    (check-nat-subrange sexp context))
 
   ;; Return violations in order
   (reverse *lint-violations*))
