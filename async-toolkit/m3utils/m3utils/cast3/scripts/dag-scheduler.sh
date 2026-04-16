@@ -71,106 +71,130 @@ log() {
 
 # --- DAG parser ---
 # Produces one file per task in $STATE_DIR/tasks/
+#
+# Each task becomes a JSON file with fields: name, agent, depends, prompt,
+# verify, max_retries, status, retries, last_commit.  We use awk to split
+# the DAG into per-task bodies, then jq to assemble each JSON object.
 parse_dag() {
     local dag_file="$1"
     mkdir -p "$STATE_DIR/tasks"
+    local bodies_dir="$STATE_DIR/_bodies"
+    mkdir -p "$bodies_dir"
+    rm -f "$bodies_dir"/*
 
-    python3 -c "
-import sys, re, json
+    # Split the DAG on "^task:" lines.  awk emits one file per task
+    # containing the task name on the first line and the body after.
+    awk -v dir="$bodies_dir" '
+        /^task:/ {
+            close(out);
+            n = $0; sub(/^task:[[:space:]]*/, "", n);
+            out = dir "/" n ".body";
+            print n > out;
+            next;
+        }
+        out { print > out; }
+    ' "$dag_file"
 
-with open('$dag_file') as f:
-    content = f.read()
+    local body name agent deps_str prompt_file verify_file max_retries_val
+    for body in "$bodies_dir"/*.body; do
+        name=$(head -1 "$body")
+        agent=$(awk -F: '$1 ~ /^[[:space:]]*agent[[:space:]]*$/ { sub(/^[[:space:]]*/, "", $2); sub(/[[:space:]]*$/, "", $2); print $2; exit }' "$body")
 
-# Split on 'task:' at the start of a line
-blocks = re.split(r'^task:', content, flags=re.MULTILINE)[1:]
+        # depends: [a, b, c] -> "a b c"
+        deps_str=$(awk -F: '$1 ~ /^[[:space:]]*depends[[:space:]]*$/ { sub(/^[[:space:]]*/, "", $2); sub(/[[:space:]]*$/, "", $2); gsub(/[][]/, "", $2); print $2; exit }' "$body")
 
-for block in blocks:
-    lines = block.strip().split('\n')
-    name = lines[0].strip()
+        max_retries_val=$(awk -F: '$1 ~ /^[[:space:]]*max_retries[[:space:]]*$/ { sub(/^[[:space:]]*/, "", $2); sub(/[[:space:]]*$/, "", $2); print $2; exit }' "$body")
+        [ -z "$max_retries_val" ] && max_retries_val=$MAX_RETRIES
 
-    task = {
-        'name': name,
-        'agent': '',
-        'depends': [],
-        'prompt': '',
-        'verify': [],
-        'max_retries': $MAX_RETRIES,
-        'status': 'pending',
-        'retries': 0,
-        'last_commit': ''
-    }
+        # prompt: multi-line indented block following "prompt:"
+        prompt_file="$bodies_dir/${name}.prompt"
+        awk '
+            /^[[:space:]]*prompt[[:space:]]*:/ { in_prompt = 1; next }
+            in_prompt {
+                if (/^[[:space:]]*verify[[:space:]]*:/ || /^[[:space:]]*agent[[:space:]]*:/ ||
+                    /^[[:space:]]*depends[[:space:]]*:/ || /^[[:space:]]*max_retries[[:space:]]*:/) {
+                    exit
+                }
+                # Strip one level of indentation (4 spaces or a tab)
+                sub(/^    /, ""); sub(/^\t/, "");
+                print
+            }
+        ' "$body" > "$prompt_file"
 
-    i = 1
-    while i < len(lines):
-        line = lines[i].strip()
+        # verify: list of "- check" lines following "verify:"
+        verify_file="$bodies_dir/${name}.verify"
+        awk '
+            /^[[:space:]]*verify[[:space:]]*:/ { in_verify = 1; next }
+            in_verify {
+                if (/^[^[:space:]-]/) exit
+                line = $0
+                sub(/^[[:space:]]*-[[:space:]]*/, "", line)
+                if (line != "") print line
+            }
+        ' "$body" > "$verify_file"
 
-        if line.startswith('agent:'):
-            task['agent'] = line.split(':',1)[1].strip()
+        # Build deps JSON array
+        local deps_json="[]"
+        if [ -n "$deps_str" ]; then
+            deps_json=$(echo "$deps_str" | awk -F, '
+                { for (i = 1; i <= NF; i++) {
+                    gsub(/^[[:space:]]+|[[:space:]]+$/, "", $i)
+                    if ($i != "") a[++n] = $i
+                  }
+                }
+                END {
+                    printf "["
+                    for (i = 1; i <= n; i++) printf "%s\"%s\"", (i > 1 ? "," : ""), a[i]
+                    printf "]"
+                }')
+        fi
 
-        elif line.startswith('depends:'):
-            deps_str = line.split(':',1)[1].strip()
-            deps_str = deps_str.strip('[]')
-            if deps_str:
-                task['depends'] = [d.strip() for d in deps_str.split(',')]
+        # Assemble JSON via jq using --slurpfile for the prompt/verify contents.
+        jq -n \
+            --arg name "$name" \
+            --arg agent "$agent" \
+            --argjson depends "$deps_json" \
+            --rawfile prompt "$prompt_file" \
+            --rawfile verify_raw "$verify_file" \
+            --argjson max_retries "$max_retries_val" \
+            '{
+                name: $name,
+                agent: $agent,
+                depends: $depends,
+                prompt: ($prompt | sub("\\s+$"; "")),
+                verify: ($verify_raw | split("\n") | map(select(length > 0))),
+                max_retries: $max_retries,
+                status: "pending",
+                retries: 0,
+                last_commit: ""
+            }' > "$STATE_DIR/tasks/${name}.json"
 
-        elif line.startswith('prompt:'):
-            # Collect multi-line prompt (indented lines)
-            prompt_lines = []
-            i += 1
-            while i < len(lines) and (lines[i].startswith('    ') or lines[i].startswith('\t') or lines[i].strip() == ''):
-                prompt_lines.append(lines[i].rstrip())
-                i += 1
-            task['prompt'] = '\n'.join(prompt_lines).strip()
-            continue
-
-        elif line.startswith('verify:'):
-            i += 1
-            while i < len(lines) and lines[i].strip().startswith('- '):
-                check = lines[i].strip()[2:]  # strip '- '
-                task['verify'].append(check)
-                i += 1
-            continue
-
-        elif line.startswith('max_retries:'):
-            task['max_retries'] = int(line.split(':',1)[1].strip())
-
-        i += 1
-
-    with open('$STATE_DIR/tasks/' + name + '.json', 'w') as out:
-        json.dump(task, out, indent=2)
-
-    print(f'Parsed task: {name} (agent={task[\"agent\"]}, deps={task[\"depends\"]})')
-"
+        echo "Parsed task: $name (agent=$agent, deps=$deps_str)"
+    done
 }
 
-# --- Task state helpers ---
+# --- Task state helpers (all use jq) ---
 get_task_field() {
     local task="$1" field="$2"
-    python3 -c "import json; t=json.load(open('$STATE_DIR/tasks/$task.json')); print(t.get('$field',''))"
+    # Fields may be scalar or array; stringify arrays for shell iteration.
+    jq -r --arg f "$field" '
+        if has($f) then (.[$f] | if type == "array" then join(" ") else (. // "") end)
+        else "" end
+    ' "$STATE_DIR/tasks/$task.json"
 }
 
 set_task_field() {
     local task="$1" field="$2" value="$3"
-    python3 -c "
-import json
-with open('$STATE_DIR/tasks/$task.json') as f:
-    t = json.load(f)
-t['$field'] = '$value'
-with open('$STATE_DIR/tasks/$task.json', 'w') as f:
-    json.dump(t, f, indent=2)
-"
+    local tmp="$STATE_DIR/tasks/$task.json.tmp"
+    jq --arg f "$field" --arg v "$value" '.[$f] = $v' \
+       "$STATE_DIR/tasks/$task.json" > "$tmp" && mv "$tmp" "$STATE_DIR/tasks/$task.json"
 }
 
 increment_retries() {
     local task="$1"
-    python3 -c "
-import json
-with open('$STATE_DIR/tasks/$task.json') as f:
-    t = json.load(f)
-t['retries'] = t.get('retries', 0) + 1
-with open('$STATE_DIR/tasks/$task.json', 'w') as f:
-    json.dump(t, f, indent=2)
-"
+    local tmp="$STATE_DIR/tasks/$task.json.tmp"
+    jq '.retries = ((.retries // 0) + 1)' \
+       "$STATE_DIR/tasks/$task.json" > "$tmp" && mv "$tmp" "$STATE_DIR/tasks/$task.json"
 }
 
 get_task_list() {
@@ -211,12 +235,7 @@ send_to_agent() {
 run_verify() {
     local task="$1"
     local checks
-    checks=$(python3 -c "
-import json
-t = json.load(open('$STATE_DIR/tasks/$task.json'))
-for v in t.get('verify', []):
-    print(v)
-")
+    checks=$(jq -r '.verify[]? // empty' "$STATE_DIR/tasks/$task.json")
 
     if [ -z "$checks" ]; then
         log "  No verify checks for $task — auto-pass"
@@ -313,7 +332,7 @@ schedule() {
                     # Check dependencies
                     local deps_met=true
                     local deps
-                    deps=$(python3 -c "import json; t=json.load(open('$STATE_DIR/tasks/$task.json')); print(' '.join(t.get('depends',[])))")
+                    deps=$(jq -r '(.depends // []) | join(" ")' "$STATE_DIR/tasks/$task.json")
 
                     for dep in $deps; do
                         if [ -z "$dep" ]; then continue; fi
@@ -335,7 +354,7 @@ schedule() {
 
                     if agent_is_idle "$agent"; then
                         local prompt
-                        prompt=$(python3 -c "import json; print(json.load(open('$STATE_DIR/tasks/$task.json'))['prompt'])")
+                        prompt=$(jq -r '.prompt' "$STATE_DIR/tasks/$task.json")
 
                         # Prepend git merge
                         local full_prompt="git fetch origin && git checkout cast3-agent-${agent} && git merge origin/csp-decomposition

@@ -844,8 +844,9 @@ toolchain based on LLVM:
 \item \textbf{ld.lld} (LLD): LLVM linker with a custom linker script
   placing \texttt{.text} at address~0 and \texttt{.data} at
   \texttt{0x10000}.  MIPS metadata sections are discarded.
-\item \textbf{mips2hex.py}: Python script parsing ELF32 binaries,
-  extracting \texttt{.text} and \texttt{.data} into hex files.
+\item \textbf{mips2hex.sh}: Shell script (wrapping \texttt{llvm-objcopy}
+  and \texttt{hexdump}) that extracts \texttt{.text} and
+  \texttt{.data} from ELF32 binaries into hex files.
   Fetch loads \texttt{program.hex}; DataMem loads \texttt{data.hex}.
 \item \textbf{crt0.s}: Startup code that initializes the stack pointer
   (\texttt{\$sp = 0xFFFC}), calls \texttt{main}, and issues a halt syscall
@@ -992,7 +993,7 @@ programs and C programs cross-compiled via LLVM.
 A complete MIPS cross-compilation toolchain enables writing test programs in C,
 with a startup runtime (\texttt{crt0.s}), syscall wrappers
 (\texttt{syscalls.c}), a custom linker script, and an ELF-to-hex converter
-(\texttt{mips2hex.py}).  Three C programs---iterative Fibonacci, Collatz
+(\texttt{mips2hex.sh}).  Three C programs---iterative Fibonacci, Collatz
 sequence, and bubble sort---exercise function calls, stack frames, loops,
 multiply/divide, and array access with initialized data sections, all
 producing correct results.

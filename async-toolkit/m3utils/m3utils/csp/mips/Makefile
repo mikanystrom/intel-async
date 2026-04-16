@@ -18,7 +18,6 @@ CFLAGS   := -target mipsel-unknown-elf -mcpu=mips1 -msoft-float \
 LDFLAGS  := -T link.ld --oformat elf
 
 MIPSDIR  := $(dir $(lastword $(MAKEFILE_LIST)))
-PYTHON   := python3
 
 # Test programs
 TESTS    := fibonacci collatz sort count10k
@@ -41,7 +40,7 @@ tests/%.elf: tests/crt0.o tests/%.o tests/syscalls.o
 
 # Convert ELF to hex (text + data)
 tests/%.hex: tests/%.elf
-	$(PYTHON) mips2hex.py $< --text $@ --data tests/$*_data.hex
+	sh mips2hex.sh $< --text $@ --data tests/$*_data.hex
 
 # Disassemble (for debugging)
 tests/%.dis: tests/%.elf

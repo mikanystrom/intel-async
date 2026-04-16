@@ -58,13 +58,13 @@ make run-fibonacci          # compile and run
 ```
 
 The toolchain: clang (mipsel-unknown-elf, `-mcpu=mips1`) -> ld.lld
-(custom `link.ld`) -> `mips2hex.py` (ELF to hex).
+(custom `link.ld`) -> `mips2hex.sh` (ELF to hex).
 
 Support files:
 - `crt0.s` -- startup code (init `$sp`, call `main`, halt)
 - `syscalls.c` -- `print_int()`, `print_char()`, `halt()` via MIPS SYSCALL
 - `link.ld` -- linker script (.text at 0, .data at 0x10000)
-- `mips2hex.py` -- extracts .text and .data sections to hex files
+- `mips2hex.sh` -- extracts .text and .data sections to hex files
 
 ## Test programs
 

@@ -41,18 +41,12 @@ for TEST in $TESTS; do
     rm -rf build/src build/ARM64_DARWIN
     mkdir -p build/src
 
-    # Read hex data
-    HEX_DATA=$(python3 -c "
-words = []
-for line in open('$HEX_FILE'):
-    line = line.strip()
-    if not line or line.startswith('//'): continue
-    if '//' in line: line = line[:line.index('//')]
-    line = line.strip()
-    if len(line) >= 8:
-        words.append(str(int(line[:8], 16)))
-print(' '.join(words))
-")
+    # Read hex data: strip comments, take first 8 hex chars per line, convert
+    # to decimal integer.  awk builtin strtonum() handles hex with "0x" prefix.
+    HEX_DATA=$(awk '
+        { sub(/\/\/.*/, ""); gsub(/[[:space:]]/, "") }
+        length >= 8 { printf "%s%d", sep, strtonum("0x" substr($0, 1, 8)); sep = " " }
+    ' "$HEX_FILE")
     WORD_COUNT=$(echo $HEX_DATA | wc -w | tr -d ' ')
 
     # Build flat-design via cast3c
@@ -199,7 +193,12 @@ OV
     # Convert to decimal, filter halt sentinel
     RESULT=""
     for V in $VALUES; do
-        DEC=$(python3 -c "v=$V; print('HALT' if v==0xdeadbeef else str(v))")
+        # V is a hex string (e.g. "0x1234..." or "deadbeef").  Convert via
+        # awk strtonum, treating the sentinel 0xdeadbeef as "HALT".
+        DEC=$(awk -v v="$V" 'BEGIN {
+            n = (v ~ /^0x/) ? strtonum(v) : strtonum("0x" v)
+            print (n == 3735928559) ? "HALT" : n
+        }')
         if [ -n "$RESULT" ]; then RESULT="$RESULT $DEC"; else RESULT="$DEC"; fi
     done
 
