@@ -1,10 +1,7 @@
-(* peek-expr.cast3 — Test peek expression peek(L).
-   Equivalent to FCSP's `#L?`: reads the next value on L without
-   consuming it.  The same token can be peeked multiple times before
-   the real receive advances the channel counter.
-   Per FCSP manual §peek: peek blocks until a sender has provided a
-   value; it then evaluates to that value; cR (receive count) is not
-   incremented — only an actual receive advances cR. *)
+(* peek-expr.cast3 — FCSP peek expression: #L?
+   Per FCSP §peek: blocks until sender provides a value, evaluates to
+   that value; cR is NOT incremented — the same value can be peeked
+   multiple times before the actual receive. *)
 
 interface PeekExprTest;
   type T <: process (-L : port bits[8]; +R : port bits[8]);
@@ -15,7 +12,7 @@ module PeekExprTest;
     chp {
       var x : bits[8];
       *[
-        x := peek(L);   (* inspect value without consuming *)
+        x := L#?;       (* inspect value without consuming *)
         L?x;            (* actually consume *)
         R!x
       ]

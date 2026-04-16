@@ -362,11 +362,7 @@ guard:
   else_guard               T_ELSE T_ARROW chp_stmt_seq
 
 expr:
-  x                        ternary_expr
-
-ternary_expr:
-  single                   lor_expr
-  ternary                  lor_expr '?' expr ':' ternary_expr
+  x                        lor_expr
 
 lor_expr:
   single                   land_expr
@@ -429,6 +425,8 @@ postfix_expr:
   call                     lvalue '(' expr_list ')'
   post_inc                 lvalue T_PLUS_PLUS
   post_dec                 lvalue T_MINUS_MINUS
+  recv_expression          lvalue '?'
+  peek_expression          lvalue T_PEEK_OP
 
 primary_expr:
   integer                  T_INTEGER
@@ -439,6 +437,7 @@ primary_expr:
   string_lit               T_STRING_LIT
   nondet                   T_WILDCARD
   probe                    '#' expr
+  cond_expr                T_COND_OPEN expr T_ARROW expr ':' T_ELSE T_ARROW expr '>'
   paren                    '(' expr ')'
   ord                      T_ORD '(' expr ')'
   val                      T_VAL '(' expr ',' type_expr ')'
@@ -451,8 +450,6 @@ primary_expr:
   last                     T_LAST '(' type_expr ')'
   bitsize                  T_BITSIZE '(' type_expr ')'
   bytesize                 T_BYTESIZE '(' type_expr ')'
-  recv_expr                T_RECV '(' lvalue ')'
-  peek_expr                T_PEEK '(' lvalue ')'
   reduce_add               '<' '+' T_IDENT ':' range ':' expr '>'
   reduce_mul               '<' '*' T_IDENT ':' range ':' expr '>'
   reduce_and               '<' '&' T_IDENT ':' range ':' expr '>'
