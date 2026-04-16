@@ -1,0 +1,39 @@
+=== Differential test battery ===
+(cast3 .sexp tests run through diff-test.sh: interp + cast3c-compile)
+
+PARTIAL hello                      PARTIAL hello                compiler OK (3 M3), interp: no output
+PASS    buffer                     PASS buffer               interp:   7 events    compiler: 3 M3 files
+PASS    counter                    PASS counter              interp:  10 events    compiler: 3 M3 files
+PASS    max                        PASS max                  interp:  10 events    compiler: 3 M3 files
+PASS    proc-test                  PASS proc-test            interp:   1 events    compiler: 4 M3 files
+PASS    struct-test                PASS struct-test          interp:   1 events    compiler: 3 M3 files
+PASS    prodcons                   PASS prodcons             interp: 1000 events    compiler: 6 M3 files
+PASS    fcsp-arrays                PASS fcsp-arrays          interp: 1000 events    compiler: 3 M3 files
+PASS    fcsp-arraytypes            PASS fcsp-arraytypes      interp:   4 events    compiler: 3 M3 files
+PASS    fcsp-bits                  PASS fcsp-bits            interp:   1 events    compiler: 3 M3 files
+PASS    fcsp-blocking              PASS fcsp-blocking        interp:   1 events    compiler: 3 M3 files
+PARTIAL fcsp-constant              PARTIAL fcsp-constant        compiler OK (3 M3), interp: no output
+PASS    fcsp-counter               PASS fcsp-counter         interp: 1000 events    compiler: 3 M3 files
+PARTIAL fcsp-expr                  PARTIAL fcsp-expr            compiler OK (3 M3), interp: no output
+PARTIAL fcsp-functions             PARTIAL fcsp-functions       compiler OK (4 M3), interp: no output
+PASS    fcsp-loops                 PASS fcsp-loops           interp: 1000 events    compiler: 3 M3 files
+PARTIAL fcsp-math                  PARTIAL fcsp-math            compiler OK (4 M3), interp: no output
+PASS    fcsp-parallel              PASS fcsp-parallel        interp:   1 events    compiler: 3 M3 files
+PARTIAL fcsp-select                PARTIAL fcsp-select          compiler OK (3 M3), interp: no output
+PASS    fcsp-simple                PASS fcsp-simple          interp:   1 events    compiler: 3 M3 files
+PARTIAL fcsp-structs               PARTIAL fcsp-structs         compiler OK (3 M3), interp: no output
+PARTIAL fcsp-unpack                PARTIAL fcsp-unpack          compiler OK (3 M3), interp: no output
+
+=== MIPS hex tests (build + run) ===
+MIPS    trivial         FAIL  === Results: 1 ran, 0 failed, 0 skipped ===
+MIPS    arith           FAIL  FAIL arith — M3 build failed
+MIPS    branch          FAIL  ERROR: Caught Scheme.E : Error opening "build/src/m3__Loader.imports" :  errno=2
+MIPS    loop            FAIL  ERROR: Caught Scheme.E : Error opening "build/src/m3__Loader.imports" :  errno=2
+MIPS    jal             FAIL  ERROR: Caught Scheme.E : Error opening "build/src/m3__Loader.imports" :  errno=2
+MIPS    memory          FAIL  ERROR: Caught Scheme.E : Error opening "build/src/m3__Loader.imports" :  errno=2
+MIPS    count10         FAIL  ERROR: Caught Scheme.E : Error opening "build/src/m3__Loader.imports" :  errno=2
+
+=== Summary ===
+  CAST3:  14 pass, 8 fail / 22
+  MIPS:   0 pass, 7 fail / 7
+  TOTAL:  14 pass / 29
