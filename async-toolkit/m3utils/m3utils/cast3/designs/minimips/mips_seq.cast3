@@ -48,106 +48,96 @@ interface MipsSeq;
   end;
 
   // =================================================================
-  // Opcode constants
+  // Enumerated instruction-encoding types.  Per memory feedback
+  // (feedback_mips_use_enums_not_consts.md): opcode/funct/exception/
+  // mem-op/CP0-reg/REGIMM-rt/COP0-rs/syscall constants MUST be enum
+  // representations, not const declarations.  This gives type safety,
+  // lint enforcement, and clear closed-set intent.
   // =================================================================
-  const OP_SPECIAL = 16_00;
-  const OP_REGIMM  = 16_01;
-  const OP_J       = 16_02;
-  const OP_JAL     = 16_03;
-  const OP_BEQ     = 16_04;
-  const OP_BNE     = 16_05;
-  const OP_BLEZ    = 16_06;
-  const OP_BGTZ    = 16_07;
-  const OP_ADDI    = 16_08;
-  const OP_ADDIU   = 16_09;
-  const OP_SLTI    = 16_0A;
-  const OP_SLTIU   = 16_0B;
-  const OP_ANDI    = 16_0C;
-  const OP_ORI     = 16_0D;
-  const OP_XORI    = 16_0E;
-  const OP_LUI     = 16_0F;
-  const OP_COP0    = 16_10;
-  const OP_LB      = 16_20;
-  const OP_LH      = 16_21;
-  const OP_LW      = 16_23;
-  const OP_LBU     = 16_24;
-  const OP_LHU     = 16_25;
-  const OP_SB      = 16_28;
-  const OP_SH      = 16_29;
-  const OP_SW      = 16_2B;
 
-  // Function codes (SPECIAL)
-  const FN_SLL     = 16_00;
-  const FN_SRL     = 16_02;
-  const FN_SRA     = 16_03;
-  const FN_SLLV    = 16_04;
-  const FN_SRLV    = 16_06;
-  const FN_SRAV    = 16_07;
-  const FN_JR      = 16_08;
-  const FN_JALR    = 16_09;
-  const FN_SYSCALL = 16_0C;
-  const FN_BREAK   = 16_0D;
-  const FN_MFHI    = 16_10;
-  const FN_MTHI    = 16_11;
-  const FN_MFLO    = 16_12;
-  const FN_MTLO    = 16_13;
-  const FN_MULT    = 16_18;
-  const FN_MULTU   = 16_19;
-  const FN_DIV     = 16_1A;
-  const FN_DIVU    = 16_1B;
-  const FN_ADD     = 16_20;
-  const FN_ADDU    = 16_21;
-  const FN_SUB     = 16_22;
-  const FN_SUBU    = 16_23;
-  const FN_AND     = 16_24;
-  const FN_OR      = 16_25;
-  const FN_XOR     = 16_26;
-  const FN_NOR     = 16_27;
-  const FN_SLT     = 16_2A;
-  const FN_SLTU    = 16_2B;
+  // Opcodes (instr{31:26}).  Hex value is the architectural encoding.
+  type opcode_enum = { OP_SPECIAL, OP_REGIMM, OP_J, OP_JAL,
+                       OP_BEQ, OP_BNE, OP_BLEZ, OP_BGTZ,
+                       OP_ADDI, OP_ADDIU, OP_SLTI, OP_SLTIU,
+                       OP_ANDI, OP_ORI, OP_XORI, OP_LUI, OP_COP0,
+                       OP_LB, OP_LH, OP_LW, OP_LBU, OP_LHU,
+                       OP_SB, OP_SH, OP_SW };
+  type opcode_repr = represents opcode_enum as {
+    OP_SPECIAL = 0,  OP_REGIMM = 1,  OP_J = 2,    OP_JAL = 3,
+    OP_BEQ = 4,      OP_BNE = 5,     OP_BLEZ = 6, OP_BGTZ = 7,
+    OP_ADDI = 8,     OP_ADDIU = 9,   OP_SLTI = 10, OP_SLTIU = 11,
+    OP_ANDI = 12,    OP_ORI = 13,    OP_XORI = 14, OP_LUI = 15,
+    OP_COP0 = 16,
+    OP_LB = 32, OP_LH = 33, OP_LW = 35, OP_LBU = 36, OP_LHU = 37,
+    OP_SB = 40, OP_SH = 41, OP_SW = 43
+  };
 
-  // REGIMM/COP0/exception constants
-  const RT_BLTZ    = 0;
-  const RT_BGEZ    = 1;
-  const RT_BLTZAL  = 16_10;
-  const RT_BGEZAL  = 16_11;
-  const COP0_MFC0  = 0;
-  const COP0_MTC0  = 4;
-  const COP0_RFE   = 16_10;
+  // Function codes (SPECIAL opcode, instr{5:0})
+  type funct_enum = { FN_SLL, FN_SRL, FN_SRA, FN_SLLV, FN_SRLV, FN_SRAV,
+                      FN_JR, FN_JALR, FN_SYSCALL, FN_BREAK,
+                      FN_MFHI, FN_MTHI, FN_MFLO, FN_MTLO,
+                      FN_MULT, FN_MULTU, FN_DIV, FN_DIVU,
+                      FN_ADD, FN_ADDU, FN_SUB, FN_SUBU,
+                      FN_AND, FN_OR, FN_XOR, FN_NOR, FN_SLT, FN_SLTU };
+  type funct_repr = represents funct_enum as {
+    FN_SLL = 0, FN_SRL = 2, FN_SRA = 3,
+    FN_SLLV = 4, FN_SRLV = 6, FN_SRAV = 7,
+    FN_JR = 8, FN_JALR = 9, FN_SYSCALL = 12, FN_BREAK = 13,
+    FN_MFHI = 16, FN_MTHI = 17, FN_MFLO = 18, FN_MTLO = 19,
+    FN_MULT = 24, FN_MULTU = 25, FN_DIV = 26, FN_DIVU = 27,
+    FN_ADD = 32, FN_ADDU = 33, FN_SUB = 34, FN_SUBU = 35,
+    FN_AND = 36, FN_OR = 37, FN_XOR = 38, FN_NOR = 39,
+    FN_SLT = 42, FN_SLTU = 43
+  };
 
-  // CP0 register indices
-  const CP0_STATUS = 12;
-  const CP0_CAUSE  = 13;
-  const CP0_EPC    = 14;
+  // REGIMM rt-field codes (instr{20:16} when opcode = OP_REGIMM)
+  type regimm_rt_enum = { RT_BLTZ, RT_BGEZ, RT_BLTZAL, RT_BGEZAL };
+  type regimm_rt_repr = represents regimm_rt_enum as {
+    RT_BLTZ = 0, RT_BGEZ = 1, RT_BLTZAL = 16, RT_BGEZAL = 17
+  };
 
-  // Exception codes
-  const EXC_ADEL    = 4;
-  const EXC_ADES    = 5;
-  const EXC_SYSCALL = 8;
-  const EXC_BREAK   = 9;
-  const EXC_RI      = 10;
-  const EXC_OVF     = 12;
-  const EXC_VECTOR  = 16_80000080;
+  // COP0 rs-field codes (instr{25:21} when opcode = OP_COP0)
+  type cop0_rs_enum = { COP0_MFC0, COP0_MTC0, COP0_RFE };
+  type cop0_rs_repr = represents cop0_rs_enum as {
+    COP0_MFC0 = 0, COP0_MTC0 = 4, COP0_RFE = 16
+  };
+
+  // CP0 register indices (rd field of MFC0/MTC0)
+  type cp0_reg_enum = { CP0_STATUS, CP0_CAUSE, CP0_EPC };
+  type cp0_reg_repr = represents cp0_reg_enum as {
+    CP0_STATUS = 12, CP0_CAUSE = 13, CP0_EPC = 14
+  };
+
+  // Exception codes (CP0 Cause register ExcCode field)
+  type exception_enum = { EXC_ADEL, EXC_ADES, EXC_SYSCALL,
+                          EXC_BREAK, EXC_RI, EXC_OVF };
+  type exception_repr = represents exception_enum as {
+    EXC_ADEL = 4, EXC_ADES = 5, EXC_SYSCALL = 8,
+    EXC_BREAK = 9, EXC_RI = 10, EXC_OVF = 12
+  };
 
   // Syscall numbers (SPIM convention)
-  const SYS_PRINT_INT = 1;
-  const SYS_EXIT      = 10;
-  const HALT_SENTINEL = 16_DEADBEEF;
+  type syscall_enum = { SYS_PRINT_INT, SYS_EXIT };
+  type syscall_repr = represents syscall_enum as {
+    SYS_PRINT_INT = 1, SYS_EXIT = 10
+  };
 
-  // Memory operation codes
-  const MEM_NONE = 0;
-  const MEM_LB   = 1;
-  const MEM_LBU  = 2;
-  const MEM_LH   = 3;
-  const MEM_LHU  = 4;
-  const MEM_LW   = 5;
-  const MEM_SB   = 6;
-  const MEM_SH   = 7;
-  const MEM_SW   = 8;
+  // Memory operation codes (internal pipeline encoding, not architectural)
+  type mem_op_enum = { MEM_NONE, MEM_LB, MEM_LBU, MEM_LH,
+                       MEM_LHU, MEM_LW, MEM_SB, MEM_SH, MEM_SW };
+  type mem_op_repr = represents mem_op_enum as {
+    MEM_NONE = 0, MEM_LB = 1, MEM_LBU = 2, MEM_LH = 3, MEM_LHU = 4,
+    MEM_LW = 5, MEM_SB = 6, MEM_SH = 7, MEM_SW = 8
+  };
 
-  // Word masks
-  const MASK32 = 16_FFFFFFFF;
-  const SIGN32 = 16_80000000;
+  // =================================================================
+  // True constants — bit masks, sizes, sentinel addresses.  These are
+  // not enumerated values and stay as const per the task spec.
+  // =================================================================
+  const EXC_VECTOR    = 16_80000080;  // exception handler entry address
+  const HALT_SENTINEL = 16_DEADBEEF;  // syscall arg meaning "halt sim"
+  const MASK32        = 16_FFFFFFFF;  // 32-bit word mask
+  const SIGN32        = 16_80000000;  // sign bit of 32-bit word
 
   // =================================================================
   // Arithmetic helper procedures
