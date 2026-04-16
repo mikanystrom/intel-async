@@ -72,9 +72,11 @@ If `exports` is omitted, it defaults to `(exports "Name")`.
 
 ```scheme
 (interface-inst "Name" "Generic" (actuals actual ...))
+(module-inst    "Name" "Generic" (actuals actual ...))
 ```
 
-Equivalent to `interface Name = Generic(actual, ...) end Name.`
+Equivalent to `interface Name = Generic(actual, ...) end Name.` and
+`module Name = Generic(actual, ...) end Name.` respectively.
 
 ## Extends
 
@@ -207,6 +209,7 @@ After elaboration, the flat-design output includes:
   (field "Name" type-expr)
   (field "Name" type-expr)
   ...)
+(record-type)                  ;; empty record (zero cardinality)
 ```
 
 ### Enumeration
@@ -320,6 +323,7 @@ where each `block` is one of:
 ```scheme
 (chan-decl "Name" type-expr)
 (chan-decl "Name" type-expr (slack expr))   ;; FCSP slack, Σ >= 0; default 1
+(chan-array-decl "Name" "Index" type-expr)  ;; `var c[i] : channel(...)` in elab loops
 (instance "Name" process-type-expr (actuals actual ...) (bindings port-expr ...))
 (elab-loop "i" range-expr subcell-stmt ...)
 (elab-if guard-expr subcell-stmt ...)

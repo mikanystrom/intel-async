@@ -22,6 +22,7 @@ top_level =
   | generic_interface_decl
   | generic_module_decl
   | interface_inst
+  | module_inst
   | module_extends .
 ```
 
@@ -70,6 +71,9 @@ generic_module_decl =
 
 interface_inst =
     INTERFACE ident '=' ident '(' actual_list ')' END ident '.' .
+
+module_inst =
+    MODULE ident '=' ident '(' actual_list ')' END ident '.' .
 
 param_list = param { ',' param } .
 
@@ -185,7 +189,8 @@ type_expr =
   | INT
   | NAT
   | PROCESS '(' port_list ')'
-  | RECORD '(' field_list ')'
+  | RECORD field_list END
+  | RECORD END                    (* empty record, zero cardinality *)
   | '{' enum_list '}'
   | SET OF type_expr
   | ARRAY '[' expr '..' expr ']' OF type_expr
@@ -247,11 +252,26 @@ named_env =
 ```
 subcells_stmt =
     VAR ident ':' CHANNEL '(' type_expr ')' [ SLACK expr ] ';'
+  | VAR ident '[' ident ']' ':' CHANNEL '(' type_expr ')' ';'
   | VAR ident ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
   | VAR ident '[' expr ']' ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
+  | VAR ident ':' NEW type_expr '(' port_binding_list ')' [ '.' ident '(' port_binding_list ')' ] ';'
+  | VAR ident '[' expr ']' ':' NEW type_expr '(' port_binding_list ')' [ '.' ident '(' port_binding_list ')' ] ';'
   | elab_loop
   | elab_if
   | ident '=' ident ';' .
+
+(* `var c[i] : channel(...)` declares element i of a channel array
+   in elaboration-time loops, e.g.,
+       <i : N : var c[i] : channel(bits[8]); >
+   The complement form `var c : array [0..N-1] of channel(...)` declares
+   the whole array in one go and is preferred when the array is dense. *)
+
+(* The optional `.ident '(' port_binding_list ')'` tail enables inline
+   generic instantiation: `var b : new Buf(8).T(c, d);`.  When present,
+   the leading port_binding_list is reinterpreted as the actuals to
+   the generic, and the second port_binding_list holds the actual
+   port bindings.  Without the tail it is a plain new instance. *)
 
 (* Slack follows FCSP semantics (see csp/doc/csp/csp.tex §Slack):
    for a channel with slack Σ, the difference between completed sends

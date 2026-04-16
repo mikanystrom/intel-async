@@ -1302,8 +1302,33 @@ Evaluates to \nonterminal{then} if guard is true,
 #Chan
 \end{lstlisting}
 
-Returns \keyword{true} if a receive on \texttt{Chan} would
-proceed without blocking.  Used in guards.
+Matches FCSP (\texttt{csp.tex \S Probe}): if \texttt{Chan} is an
+input port, \texttt{\#Chan} is \keyword{true} exactly when the
+receive statement \texttt{Chan?x} would execute without blocking;
+if \texttt{Chan} is an output port, \texttt{\#Chan} is
+\keyword{true} exactly when the send statement \texttt{Chan!x}
+would execute without blocking.
+
+Output probe is only meaningfully \keyword{true} when the channel
+has available slack (buffer space) or when a matching receive is
+already suspended waiting.  On a slack-zero channel with no
+partner ready, \texttt{\#OutChan} is \keyword{false}.
+
+Probe is most commonly used as a selection guard to express a
+reactive process that services whichever port is ready:
+
+\begin{lstlisting}
+*[ [ #A -> A?x; handle_a(x)
+   [] #B -> B?y; handle_b(y) ] ]
+\end{lstlisting}
+
+An output-side example waiting for any of several downstream
+consumers to drain:
+
+\begin{lstlisting}
+*[ [ #P -> P!v
+   [] #Q -> Q!v ] ]
+\end{lstlisting}
 
 \section{Receive Expression}
 \label{sec:recv-expr}

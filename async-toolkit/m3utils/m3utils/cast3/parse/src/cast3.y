@@ -14,6 +14,7 @@ top_level:
   module                   T_MODULE T_IDENT ';' decl_list T_BEGIN T_END T_IDENT '.'
   module_exp               T_MODULE T_IDENT T_EXPORTS ident_list ';' decl_list T_BEGIN T_END T_IDENT '.'
   intf_inst                T_INTERFACE T_IDENT '=' T_IDENT '(' actual_list ')' T_END T_IDENT '.'
+  mod_inst                 T_MODULE T_IDENT '=' T_IDENT '(' actual_list ')' T_END T_IDENT '.'
   mod_extends              T_MODULE T_IDENT T_EXTENDS T_IDENT ';' extends_body T_END T_IDENT '.'
   implicit_generic_intf    T_INTERFACE T_IDENT '(' param_list ')' ';' decl_list T_END T_IDENT '.'
   implicit_generic_mod     T_MODULE T_IDENT '(' param_list ')' ';' decl_list T_BEGIN T_END T_IDENT '.'
@@ -160,17 +161,22 @@ subcells_stmt_list:
 
 subcells_stmt:
   chan_decl                 T_VAR T_IDENT ':' type_expr ';'
+  chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr ';'
   chan_decl_slack           T_VAR T_IDENT ':' type_expr T_SLACK expr ';'
   instance                 T_VAR T_IDENT ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
   array_inst               T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
-  new_instance             T_VAR T_IDENT ':' T_NEW type_expr '(' port_binding_list ')' ';'
-  new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW type_expr '(' port_binding_list ')' ';'
+  new_instance             T_VAR T_IDENT ':' T_NEW type_expr '(' port_binding_list ')' new_inst_tail ';'
+  new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW type_expr '(' port_binding_list ')' new_inst_tail ';'
   elab_loop                '<' T_IDENT ':' range ':' elab_body '>'
   elab_if                  '[' expr T_ARROW elab_if_body ']'
 
 elab_body:
   single                   subcells_stmt
   cons                     elab_body subcells_stmt
+
+new_inst_tail:
+  empty
+  qualified                '.' T_IDENT '(' port_binding_list ')'
 
 port_binding_list:
   single                   port_binding
@@ -213,6 +219,7 @@ type_expr:
   process_methods          T_PROCESS '(' port_list ')' method_decl_list T_END
   subtype_process          T_IDENT '.' T_IDENT T_PROCESS method_decl_list T_END
   record_end               T_RECORD field_list T_END
+  record_empty             T_RECORD T_END
   channel                  T_CHANNEL '(' type_expr ')'
   enum                     '{' enum_list '}'
   option                   T_OPTION type_expr

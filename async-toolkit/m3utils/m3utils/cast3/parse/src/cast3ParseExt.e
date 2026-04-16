@@ -6,6 +6,22 @@ IMPORT Text, Fmt;
 PROCEDURE Q(s : TEXT) : TEXT =
   BEGIN RETURN "\"" & s & "\"" END Q;
 
+(* Extract NAME from "(named-type \"NAME\")".  Returns the input
+   unchanged if it does not match that exact wrapping form.  Used
+   by new_instance's inline-instantiation path to match the bare-
+   string convention of the existing inst_qualified rule's output. *)
+PROCEDURE UnwrapNamedType(s : TEXT) : TEXT =
+  CONST Prefix = "(named-type \"";
+  VAR len, plen : INTEGER;
+  BEGIN
+    plen := Text.Length(Prefix);
+    len := Text.Length(s);
+    IF len < plen + 2 THEN RETURN s END;
+    IF NOT Text.Equal(Text.Sub(s, 0, plen), Prefix) THEN RETURN s END;
+    IF NOT Text.Equal(Text.Sub(s, len - 2, 2), "\")") THEN RETURN s END;
+    RETURN Text.Sub(s, plen, len - plen - 2)
+  END UnwrapNamedType;
+
 PROCEDURE Seq(a, b : TEXT) : TEXT =
   BEGIN
     IF Text.Empty(a) THEN RETURN b
@@ -218,6 +234,7 @@ top_level: { val : TEXT; }
   module        { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
   module_exp    { $$.val := "  (module " & Q($1) & " (exports " & SepToSpace($2) & ")\n" & $3 & ")" }
   intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
+  mod_inst      { $$.val := "  (module-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
   mod_extends   { $$.val := "  (module-extends " & Q($1) & " " & Q($2) & "\n" & $3 & ")" }
   implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
   implicit_generic_mod  { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
@@ -381,13 +398,58 @@ subcells_stmt_list: { val : TEXT; }
 
 subcells_stmt: { val : TEXT; }
   chan_decl       { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
+  chan_array_decl { $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   chan_decl_slack { $$.val := "        (chan-decl " & Q($1) & " " & $2 & " (slack " & $3 & "))" }
   instance   { $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))" }
   array_inst     { $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))" }
-  new_instance   { $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))" }
-  new_array_inst { $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (bindings " & $4 & "))" }
+  new_instance   {
+    (* If new_inst_tail is empty, $4 = ""; emit standard new-instance.
+       Otherwise $4 = "MEMBER\001BINDINGS" — the type was generic and
+       we got `new G(actuals).MEMBER(bindings)` form.  Reinterpret $3
+       (was parsed as port_binding_list) as actuals.  Extract the bare
+       generic name from the (named-type "X") wrapper to match the
+       existing inst-type schema (see inst_qualified). *)
+    IF Text.Empty($4) THEN
+      $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))"
+    ELSE
+      VAR
+        sep := Text.FindChar($4, '\001');
+        member := Text.Sub($4, 0, sep);
+        bindings := Text.Sub($4, sep + 1);
+        gen_name := UnwrapNamedType($2);
+      BEGIN
+        $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
+                  & Q(gen_name) & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
+                  & bindings & "))"
+      END
+    END
+  }
+  new_array_inst {
+    IF Text.Empty($5) THEN
+      $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (bindings " & $4 & "))"
+    ELSE
+      VAR
+        sep := Text.FindChar($5, '\001');
+        member := Text.Sub($5, 0, sep);
+        bindings := Text.Sub($5, sep + 1);
+        gen_name := UnwrapNamedType($3);
+      BEGIN
+        $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
+                  & Q(gen_name) & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings "
+                  & bindings & "))"
+      END
+    END
+  }
   elab_loop  { $$.val := "        (elab-loop " & Q($1) & " " & $2 & "\n" & $3 & ")" }
   elab_if    { $$.val := "        (elab-if " & $1 & " " & $2 & ")" }
+
+(* new_inst_tail encodes ".MEMBER(BINDINGS)" as "MEMBER\001BINDINGS"
+   so the new_instance action can split it back out and reinterpret
+   the leading port_binding_list as actuals.  Empty means no inline
+   qualifier — the new_instance form is the standard `new T(p)`. *)
+new_inst_tail: { val : TEXT; }
+  empty     { $$.val := "" }
+  qualified { $$.val := $1 & "\001" & $2 }
 
 elab_body: { val : TEXT; }
   single { $$.val := $1 }
@@ -444,8 +506,9 @@ type_expr: { val : TEXT; }
     END
   }
   subtype_process { $$.val := "(subtype-process (parent " & Q($1) & " " & Q($2) & ") (methods " & $3 & "))" }
-  record_end { $$.val := "(record-type\n        " & $1 & ")" }
-  channel    { $$.val := "(channel-type " & $1 & ")" }
+  record_end   { $$.val := "(record-type\n        " & $1 & ")" }
+  record_empty { $$.val := "(record-type)" }
+  channel      { $$.val := "(channel-type " & $1 & ")" }
   enum       { $$.val := "(enum-type " & $1 & ")" }
   option     { $$.val := "(option-type " & $1 & ")" }
   map        { $$.val := "(map-type " & $1 & " " & $2 & ")" }
