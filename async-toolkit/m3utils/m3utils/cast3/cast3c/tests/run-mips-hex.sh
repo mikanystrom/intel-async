@@ -23,18 +23,14 @@ if [ ! -f "$HEX_FILE" ]; then
 fi
 
 # Read hex file into a list of Scheme integers
-HEX_DATA=$(python3 -c "
-import sys
-words = []
-for line in open('$HEX_FILE'):
-    line = line.strip()
-    if not line or line.startswith('//'): continue
-    if '//' in line: line = line[:line.index('//')]
-    line = line.strip()
-    if len(line) >= 8:
-        words.append(int(line[:8], 16))
-print(' '.join(str(w) for w in words))
-")
+HEX_DATA=""
+while IFS= read -r line; do
+    line="${line%%//*}"
+    line="$(echo "$line" | tr -d '[:space:]')"
+    [ -z "$line" ] && continue
+    [ ${#line} -ge 8 ] && HEX_DATA="$HEX_DATA $((16#${line:0:8}))"
+done < "$HEX_FILE"
+HEX_DATA="${HEX_DATA# }"
 WORD_COUNT=$(echo "$HEX_DATA" | wc -w | tr -d ' ')
 echo "=== Loading $TEST_NAME: $WORD_COUNT instructions ==="
 
@@ -186,13 +182,10 @@ M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
 echo ""
 echo "=== Step 2: Generate M3 build infrastructure ==="
 
-# Generate all UInt/SInt modules using gen-int-modules.scm
-# Define `defined?` as a no-op since mscheme doesn't have it natively
-NOM3READLINE=1 /Users/mika/cm3/install/bin/mscheme -e \
-  "(define (defined? x) #t) (define *build-src-dir* \"build/src/\") (load \"$CAST3C_DIR/tests/gen-int-modules.scm\")" 2>&1 \
-  | grep "Generated"
+# Extract widths from .imports files
+WIDTHS=$(awk '/\. [0-9]+\)/{gsub(/.*\. /,""); gsub(/\).*/,""); print}' build/src/*.imports 2>/dev/null | sort -un)
 
-# Build m3makefile
+# m3makefile
 {
 cat <<'MK'
 import("libm3")
@@ -210,15 +203,44 @@ build_generic_impl("CspChannelOps1", "CspChannelOps", ["CspDebug"])
 build_generic_intf("CspCompiledScheduler1", "CspCompiledScheduler", [], VISIBLE)
 build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
 MK
-cat build/src/int-types.mk
+for W in $WIDTHS; do
+    echo "Module (\"UInt${W}\")"
+    [ "$W" = "1" ] && echo "Channel (\"UInt1\",\"UInt1\")" && echo "Node (\"UInt1\",\"UInt1\")"
+    [ "$W" = "32" ] && echo "Channel (\"UInt32\",\"UInt32\")"
+    echo "NarrowIntOps (\"UInt${W}Ops\",\"UInt${W}\")"
+done
+# List all process modules
 for f in build/src/m3__*.m3; do
     base=$(basename "$f" .m3)
-    echo "$base" | grep -q "_procs" && continue
+    [ "$base" = "m3__MipsSeq_procs" ] && continue
     echo "Module (\"$base\")"
 done
 echo "implementation (\"MipsTest\")"
 echo "program (\"sim\")"
 } > build/src/m3makefile
+
+# UInt modules
+for W in $WIDTHS; do
+    MAX_HEX=$(awk "BEGIN{printf \"16_%X\", lshift(1,$W)-1}")
+    cat > "build/src/UInt${W}.i3" <<IEOF
+INTERFACE UInt${W};
+IMPORT Mpz; IMPORT NativeInt, DynamicInt; <*NOWARN*>IMPORT Word;
+CONST Width = ${W}; CONST Signed = FALSE;
+VAR(*CONST*) Min, Max : Mpz.T; TYPE T = [ 16_0 .. ${MAX_HEX} ];
+CONST Wide = FALSE; CONST Mask = Word.Minus(Word.Shift(1, Width), 1);
+CONST NotMask = Word.Not(Mask); CONST Brand = "UInt${W}";
+PROCEDURE ForceRange(VAR tgt : T; src : T);
+END UInt${W}.
+IEOF
+    cat > "build/src/UInt${W}.m3" <<MEOF
+MODULE UInt${W}; IMPORT Mpz; IMPORT Word; IMPORT CspDebug, Debug; IMPORT NativeInt, DynamicInt;
+PROCEDURE ForceRange(VAR tgt : T; src : T) = BEGIN tgt := Word.And(src, Mask) END ForceRange;
+VAR One : T;
+BEGIN Min := Mpz.New(); Max := Mpz.New();
+  Mpz.init_set_si(Min, 16_0); Mpz.init_set_si(Max, ${MAX_HEX}); One := 1;
+END UInt${W}.
+MEOF
+done
 
 cat > build/src/m3overrides <<'OVEOF'
 include("../../../../m3overrides")
