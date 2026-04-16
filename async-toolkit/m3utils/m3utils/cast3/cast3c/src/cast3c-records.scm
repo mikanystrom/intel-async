@@ -195,6 +195,21 @@
               (filter (lambda (e) (not (equal? (car e) name)))
                       *cast3c-type-widths*))))
 
+;; Table mapping type names to their underlying raw type S-expression.
+;; Needed by the type intrinsics (first, last, bitsize, ...) to unwrap
+;; named types (type word = bits[32]) back to their structural form.
+(define *cast3c-type-defs-table* '())
+
+(define (cast3c-register-type-def! name ty-sexp)
+  (set! *cast3c-type-defs-table*
+        (cons (cons name ty-sexp)
+              (filter (lambda (e) (not (equal? (car e) name)))
+                      *cast3c-type-defs-table*))))
+
+(define (cast3c-lookup-type-def name)
+  (let ((p (assoc name *cast3c-type-defs-table*)))
+    (if p (cdr p) #f)))
+
 ;; Resolve the bit width of a type expression.
 ;; Works on raw CHP-3 type S-expressions (before adapter conversion).
 (define (cast3c-resolve-type-width ty)
@@ -583,6 +598,9 @@
      (lambda (td)
        (let ((name (cadr td))
              (ty   (caddr td)))
+         ;; Remember the raw type sexp so the type intrinsics
+         ;; (first, last, bitsize...) can unwrap named types.
+         (cast3c-register-type-def! name ty)
          (let ((width (cast3c-resolve-type-width ty)))
            (if (number? width)
                (cast3c-register-type-width! name width)))))
@@ -738,6 +756,7 @@
   (set! *cast3c-record-types* '())
   (set! *cast3c-enum-types* '())
   (set! *cast3c-type-widths* '())
+  (set! *cast3c-type-defs-table* '())
   (set! *cast3c-var-types* '())
   'ok)
 

@@ -1,0 +1,48 @@
+(* type-intrin.cast3 — CHP-3 type intrinsics compile test.
+   Exercises bitsize, bytesize, first, last, succ, pred, val on
+   bit/nat/enum types.  See cast3c/src/cast3c-adapter.scm for the
+   implementation; expected literal values are in the comments.
+*)
+
+interface TypeIntrin;
+  type word  = bits[32];
+  type byte  = bits[8];
+  type color = { RED, GREEN, BLUE, YELLOW };
+  type T <: process (port +R : bits[32]);
+end TypeIntrin.
+
+module TypeIntrin;
+  reveal T = process
+    chp {
+      var x : bits[32];
+      x := bitsize(word);       (* 32  *)
+      R!x;
+      x := bytesize(word);      (* 4   *)
+      R!x;
+      x := bitsize(byte);       (* 8   *)
+      R!x;
+      x := bytesize(byte);      (* 1   *)
+      R!x;
+      x := last(bits[8]);       (* 255 *)
+      R!x;
+      x := first(nat[4..10]);   (* 4   *)
+      R!x;
+      x := last(nat[4..10]);    (* 10  *)
+      R!x;
+      x := succ(x);             (* x+1 *)
+      R!x;
+      x := pred(x);             (* x-1 *)
+      R!x;
+      x := val(3, bits[32]);    (* 3   *)
+      R!x;
+      x := first(color);        (* 0   RED   *)
+      R!x;
+      x := last(color);         (* 3   YELLOW *)
+      R!x;
+      x := val(2, color);       (* 2   BLUE  *)
+      R!x;
+      x := bitsize(color)       (* 2   (ceil log2 4) *)
+    }
+  end;
+begin
+end TypeIntrin.

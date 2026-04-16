@@ -223,9 +223,169 @@
            '&
            (cast3c-convert-expr (cadddr expr))))
 
+    ;; -----------------------------------------------------------------
+    ;; Type intrinsics (CHP-3 manual §Type Operations).  Evaluated here
+    ;; — cspc doesn't know about these constructs, so we reduce each to
+    ;; an integer literal (or an arithmetic expression on one) before
+    ;; shared code sees the sexp.  Unresolvable cases fall back to
+    ;; passing the original sexp through.
+    ;; -----------------------------------------------------------------
+
+    ;; (bitsize T) — bit width of type T
+    ((eq? (car expr) 'bitsize)
+     (cast3c-type-bit-width (cadr expr)))
+
+    ;; (bytesize T) — ceiling(bitsize / 8)
+    ((eq? (car expr) 'bytesize)
+     (let ((bits (cast3c-type-bit-width (cadr expr))))
+       (if (number? bits) (quotient (+ bits 7) 8) bits)))
+
+    ;; (first T) — first value of ordinal type T
+    ((eq? (car expr) 'first)
+     (cast3c-type-first (cadr expr)))
+
+    ;; (last T) — last value of ordinal type T
+    ((eq? (car expr) 'last)
+     (cast3c-type-last (cadr expr)))
+
+    ;; (succ e) — e + 1 on the underlying integer representation
+    ((eq? (car expr) 'succ)
+     (let ((v (cast3c-convert-expr (cadr expr))))
+       (if (number? v) (+ v 1) (list '+ v 1))))
+
+    ;; (pred e) — e - 1 on the underlying integer representation
+    ((eq? (car expr) 'pred)
+     (let ((v (cast3c-convert-expr (cadr expr))))
+       (if (number? v) (- v 1) (list '- v 1))))
+
+    ;; (val n T) — integer n converted to ordinal of type T.
+    ;; For an enum, the position-n value name resolves to its encoding;
+    ;; for plain integer types, val is the identity.
+    ((eq? (car expr) 'val)
+     (cast3c-eval-val (cast3c-convert-expr (cadr expr)) (caddr expr)))
+
     ;; Default: try to convert children
     (else
      (cons (car expr) (map cast3c-convert-expr (cdr expr))))))
+
+
+;; ===================================================================
+;; Type intrinsic helpers
+;; ===================================================================
+;;
+;; These unwrap the raw CHP-3 type sexp (nat-sugar-type, bits-type,
+;; nat-type, int-type, enum-type, named-type) to produce integer
+;; literals for `first`, `last`, and `val`.  cast3c-type-bit-width
+;; already exists in cast3c-driver.scm for `bitsize`.
+
+;; First value of a type.  Returns an integer or falls back to the
+;; original sexp when the type is not resolvable at compile time.
+(define (cast3c-type-first ty)
+  (cond
+    ((not (pair? ty)) 0)
+    ((memq (car ty) '(nat-sugar-type bits-type bool-type)) 0)
+    ((eq? (car ty) 'sbits-type)
+     (let ((w (cast3c-type-width-of ty)))
+       (if (number? w) (- (expt 2 (- w 1))) 0)))
+    ((eq? (car ty) 'nat-type)
+     (cast3c-lit-value (cadr ty) 0))
+    ((eq? (car ty) 'int-type)
+     (cast3c-lit-value (cadr ty) 0))
+    ((eq? (car ty) 'enum-type)
+     ;; Anonymous enum-type sexp: (enum-type "V1" "V2" ...).  Resolve
+     ;; via the first value name if it's a registered enum constant.
+     (let ((vals (cdr ty)))
+       (if (null? vals) 0
+           (let ((hit (cast3c-lookup-enum-constant (car vals))))
+             (if hit (cdr hit) 0)))))
+    ((eq? (car ty) 'represents-type)
+     (cast3c-type-first (cadr ty)))
+    ((eq? (car ty) 'named-type)
+     (let ((ud (cast3c-lookup-type-def (cadr ty))))
+       (if ud (cast3c-type-first ud)
+           ;; Fall back: if it's a registered enum, use first encoding.
+           (let ((entry (assoc (cadr ty) *cast3c-enum-types*)))
+             (if (and entry (pair? (cdr entry)))
+                 (cdr (car (cdr entry)))
+                 0)))))
+    (else 0)))
+
+(define (cast3c-type-last ty)
+  (cond
+    ((not (pair? ty)) 0)
+    ((memq (car ty) '(nat-sugar-type bits-type))
+     (let ((w (cast3c-type-width-of ty)))
+       (if (number? w) (- (expt 2 w) 1) 0)))
+    ((eq? (car ty) 'sbits-type)
+     (let ((w (cast3c-type-width-of ty)))
+       (if (number? w) (- (expt 2 (- w 1)) 1) 0)))
+    ((eq? (car ty) 'bool-type) 1)
+    ((eq? (car ty) 'nat-type)
+     (cast3c-lit-value (caddr ty) 0))
+    ((eq? (car ty) 'int-type)
+     (cast3c-lit-value (caddr ty) 0))
+    ((eq? (car ty) 'enum-type)
+     (let* ((vals (cdr ty)))
+       (if (null? vals) 0
+           (let ((hit (cast3c-lookup-enum-constant
+                       (car (reverse vals)))))
+             (if hit (cdr hit) (- (length vals) 1))))))
+    ((eq? (car ty) 'represents-type)
+     (cast3c-type-last (cadr ty)))
+    ((eq? (car ty) 'named-type)
+     (let ((ud (cast3c-lookup-type-def (cadr ty))))
+       (if ud (cast3c-type-last ud)
+           (let ((entry (assoc (cadr ty) *cast3c-enum-types*)))
+             (if (and entry (pair? (cdr entry)))
+                 (let loop ((vs (cdr entry)) (last-v 0))
+                   (if (null? vs) last-v
+                       (loop (cdr vs) (cdr (car vs)))))
+                 0)))))
+    (else 0)))
+
+;; val(n, T): integer n → ordinal of type T.
+;; For enum types, n is the position (0-based) and we return the
+;; encoded integer at that position.  For integer types it's the
+;; identity.  Non-resolvable cases pass through.
+(define (cast3c-eval-val n ty)
+  (cond
+    ((not (number? n)) n)
+    ((and (pair? ty) (eq? (car ty) 'enum-type))
+     (let ((vals (cdr ty)))
+       (if (and (>= n 0) (< n (length vals)))
+           (let ((hit (cast3c-lookup-enum-constant (list-ref vals n))))
+             (if hit (cdr hit) n))
+           n)))
+    ((and (pair? ty) (eq? (car ty) 'represents-type))
+     (cast3c-eval-val n (cadr ty)))
+    ((and (pair? ty) (eq? (car ty) 'named-type))
+     (let ((ud (cast3c-lookup-type-def (cadr ty))))
+       (if ud (cast3c-eval-val n ud)
+           ;; If the named type is a registered enum (perhaps with
+           ;; a represents encoding), use the position-n value's
+           ;; encoding.
+           (let ((entry (assoc (cadr ty) *cast3c-enum-types*)))
+             (if (and entry (>= n 0) (< n (length (cdr entry))))
+                 (cdr (list-ref (cdr entry) n))
+                 n)))))
+    (else n)))
+
+;; Common width extraction for sized-integer types (bits-type,
+;; nat-sugar-type, sbits-type).  Returns a number or #f.
+(define (cast3c-type-width-of ty)
+  (let ((w (cadr ty)))
+    (cond
+      ((number? w) w)
+      ((and (pair? w) (eq? (car w) 'int-lit) (number? (cadr w))) (cadr w))
+      (else #f))))
+
+;; Extract numeric value from a (int-lit N) sexp or a bare number.
+;; Returns default when neither shape matches.
+(define (cast3c-lit-value x default)
+  (cond
+    ((number? x) x)
+    ((and (pair? x) (eq? (car x) 'int-lit) (number? (cadr x))) (cadr x))
+    (else default)))
 
 
 ;; ===================================================================
