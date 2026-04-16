@@ -338,6 +338,16 @@ chp_atomic:
 chp_lval_suffix:
   assign                   T_ASSIGN expr
   eq_assign                '=' expr
+  plus_assign              T_PLUS_ASSIGN expr
+  minus_assign             T_MINUS_ASSIGN expr
+  mul_assign               T_MUL_ASSIGN expr
+  div_assign               T_DIV_ASSIGN expr
+  mod_assign               T_MOD_ASSIGN expr
+  and_assign               T_AND_ASSIGN expr
+  or_assign                T_OR_ASSIGN expr
+  xor_assign               T_XOR_ASSIGN expr
+  lshift_assign            T_LSHIFT_ASSIGN expr
+  rshift_assign            T_RSHIFT_ASSIGN expr
   send                     '!' expr
   recv                     '?' lvalue
   inc                      T_PLUS_PLUS

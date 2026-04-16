@@ -1,0 +1,27 @@
+(* Test: all 10 FCSP compound assignment operators (csp.tex §Assignment
+   by operation shorthands).  Each "v Op= e" desugars to "v := v Op e".
+   CHP-3 lvalues are side-effect-free, so evaluation order is irrelevant. *)
+interface CompoundAssign;
+  type T <: process (port +R : nat[16]);
+end CompoundAssign.
+
+module CompoundAssign;
+  reveal T = process
+    chp {
+      var x : nat[16];
+      x := 10;
+      x +=  1;
+      x -=  2;
+      x *=  3;
+      x /=  4;
+      x %=  5;
+      x &=  6;
+      x |=  7;
+      x ^=  8;
+      x <<= 1;
+      x >>= 1;
+      R!x
+    }
+  end;
+begin
+end CompoundAssign.

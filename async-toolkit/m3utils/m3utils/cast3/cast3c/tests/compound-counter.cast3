@@ -1,0 +1,18 @@
+(* compound-counter — a Counter process using += compound assignment
+   instead of "i := i + 1".  Exercises desugaring through parse and
+   the cast3c adapter (the adapter sees the already-desugared assign,
+   so no adapter changes needed). *)
+interface CompoundCounter;
+  type T <: process (port +R : nat[8]);
+end CompoundCounter.
+
+module CompoundCounter;
+  reveal T = process
+    chp {
+      var i : nat[8];
+      i := 0;
+      *[ [ i < 10 -> R!i; i += 1 ] ]
+    }
+  end;
+begin
+end CompoundCounter.

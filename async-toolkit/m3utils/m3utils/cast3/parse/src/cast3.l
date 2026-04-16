@@ -105,6 +105,17 @@ T_DOTDOT        ".."
 T_ASSIGN        ":="
 T_EXP           "**"
 
+T_PLUS_ASSIGN   "+="
+T_MINUS_ASSIGN  "-="
+T_MUL_ASSIGN    "*="
+T_DIV_ASSIGN    "/="
+T_MOD_ASSIGN    "%="
+T_AND_ASSIGN    "&="
+T_OR_ASSIGN     "|="
+T_XOR_ASSIGN    "^="
+T_LSHIFT_ASSIGN "<<="
+T_RSHIFT_ASSIGN ">>="
+
 T_WILDCARD      "_"
 T_IDENT         {ALPHA}({ALPHA}|{DIGIT})*
 T_BASED_LIT     {DIGIT}+"_"{ALNUM}+

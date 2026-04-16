@@ -554,12 +554,25 @@ chp_par_group: { val : TEXT; cnt : INTEGER; }
 
 chp_atomic: { val : TEXT; cnt : INTEGER; }
   lval_action {
+    (* Compound assignments (FCSP csp.tex §Assignment by operation shorthands):
+       v Op= e desugars to v := v Op e.  CHP-3 lvalues are side-effect-free
+       so duplicating $1 is safe. *)
     CASE $2.cnt OF
-    | 1 => $$.val := "(assign " & $1 & " " & $2 & ")"
-    | 2 => $$.val := "(send " & $1 & " " & $2 & ")"
-    | 3 => $$.val := "(recv " & $1 & " " & $2 & ")"
-    | 4 => $$.val := "(post-inc " & $1 & ")"
-    | 5 => $$.val := "(post-dec " & $1 & ")"
+    | 1  => $$.val := "(assign " & $1 & " " & $2 & ")"
+    | 2  => $$.val := "(send " & $1 & " " & $2 & ")"
+    | 3  => $$.val := "(recv " & $1 & " " & $2 & ")"
+    | 4  => $$.val := "(post-inc " & $1 & ")"
+    | 5  => $$.val := "(post-dec " & $1 & ")"
+    | 6  => $$.val := "(assign " & $1 & " (add "    & $1 & " " & $2 & "))"
+    | 7  => $$.val := "(assign " & $1 & " (sub "    & $1 & " " & $2 & "))"
+    | 8  => $$.val := "(assign " & $1 & " (mul "    & $1 & " " & $2 & "))"
+    | 9  => $$.val := "(assign " & $1 & " (div "    & $1 & " " & $2 & "))"
+    | 10 => $$.val := "(assign " & $1 & " (mod "    & $1 & " " & $2 & "))"
+    | 11 => $$.val := "(assign " & $1 & " (and "    & $1 & " " & $2 & "))"
+    | 12 => $$.val := "(assign " & $1 & " (or "     & $1 & " " & $2 & "))"
+    | 13 => $$.val := "(assign " & $1 & " (xor "    & $1 & " " & $2 & "))"
+    | 14 => $$.val := "(assign " & $1 & " (lshift " & $1 & " " & $2 & "))"
+    | 15 => $$.val := "(assign " & $1 & " (rshift " & $1 & " " & $2 & "))"
     ELSE <* ASSERT FALSE *> END;
     $$.cnt := 1
   }
@@ -585,12 +598,22 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   chp_task_def      { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
 
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
-  assign    { $$.val := $1; $$.cnt := 1 }
-  eq_assign { $$.val := $1; $$.cnt := 1 }
-  send      { $$.val := $1; $$.cnt := 2 }
-  recv      { $$.val := $1; $$.cnt := 3 }
-  inc       { $$.val := ""; $$.cnt := 4 }
-  dec       { $$.val := ""; $$.cnt := 5 }
+  assign        { $$.val := $1; $$.cnt := 1 }
+  eq_assign     { $$.val := $1; $$.cnt := 1 }
+  send          { $$.val := $1; $$.cnt := 2 }
+  recv          { $$.val := $1; $$.cnt := 3 }
+  inc           { $$.val := ""; $$.cnt := 4 }
+  dec           { $$.val := ""; $$.cnt := 5 }
+  plus_assign   { $$.val := $1; $$.cnt := 6 }
+  minus_assign  { $$.val := $1; $$.cnt := 7 }
+  mul_assign    { $$.val := $1; $$.cnt := 8 }
+  div_assign    { $$.val := $1; $$.cnt := 9 }
+  mod_assign    { $$.val := $1; $$.cnt := 10 }
+  and_assign    { $$.val := $1; $$.cnt := 11 }
+  or_assign     { $$.val := $1; $$.cnt := 12 }
+  xor_assign    { $$.val := $1; $$.cnt := 13 }
+  lshift_assign { $$.val := $1; $$.cnt := 14 }
+  rshift_assign { $$.val := $1; $$.cnt := 15 }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }
