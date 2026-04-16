@@ -1,0 +1,494 @@
+% Copyright (c) 2026 Intel Corporation.  All rights reserved.  See the file COPYRIGHT for more information.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{array}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, urlcolor=blue, citecolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{Coinduction: A Precise Introduction}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{\textbf{Coinduction: A Precise Introduction}}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\vspace{1em}
+
+\noindent
+ Copyright \copyright\ 2026 Intel Corporation
+
+ Licensed under the Apache License, Version 2.0 (the ``License'');
+ you may not use this file except in compliance with the License.
+
+\vspace{1em}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{The Statement}
+%======================================================================
+
+Recursive definitions are circular: the rules that define a set
+refer to the very set being defined.  (``A list is nil, or a value
+followed by a list.'')  The question is: \emph{which} set satisfies
+those rules?  In general there may be many --- and the two extreme
+answers give rise to the two concepts in this note.
+
+The \textbf{least fixed point} takes the ``guilty until proven
+innocent'' reading: an object is in the set only if you can produce
+a finite, bottoming-out chain of rule applications that builds it
+from scratch.  This is an \textbf{inductive} definition.
+
+The \textbf{greatest fixed point} takes the ``innocent until proven
+guilty'' reading: an object is in the set unless you can produce a
+finite demonstration that the rules fail to justify it.  If every
+prefix checks out --- if every finite unfolding is consistent with
+the rules, even though the justification chain never terminates ---
+the object is in.  This is a \textbf{coinductive} definition.
+
+For finite objects (natural numbers, finite lists), both readings
+agree: there is nothing ambiguous to adjudicate.  The gap opens up
+when the universe contains infinite objects.  An infinite stream has
+no finite derivation, so the least fixed point excludes it.  But it
+also has no finite refutation --- every prefix is a legitimate
+application of the rules --- so the greatest fixed point includes it.
+
+The Knaster--Tarski theorem guarantees that these two extreme sets
+always exist, for any set of rules.  Without the theorem, every
+recursive definition would require a separate argument that a
+satisfying set exists at all.  With it, existence is free --- you
+just have to say which of the two fixed points you mean.
+
+More precisely:
+\begin{quote}
+An \textbf{inductive} definition is a \emph{least} fixed point of a
+monotone operator.
+
+A \textbf{coinductive} definition is a \emph{greatest} fixed point
+of the same kind of operator.
+\end{quote}
+
+Everything else in this note unpacks that sentence.  The two words
+doing the work are ``fixed point'' and ``monotone operator.''
+Neither is exotic; both come from lattice theory, and the relevant
+results are more than a century old.  The material here is standard
+and appears (in various forms) in any textbook on denotational
+semantics, operational semantics, or type theory.  This note is
+self-contained and assumes only that the reader is comfortable with
+ordinary inductive definitions --- natural numbers, finite lists,
+structural recursion.
+
+%======================================================================
+\section{Monotone Operators on Power Sets}
+%======================================================================
+
+Fix a set $U$, the ``universe'' of objects we intend to define.  Examples:
+\begin{itemize}
+\item The set of finite-or-infinite list-shaped terms over a value
+type $V$.
+\item The set of finite-or-infinite sequences of configurations of
+some transition system.
+\item The set of pairs $(s_1, s_2)$ of states in a labelled
+transition system --- the ambient universe for a bisimulation
+relation.
+\end{itemize}
+A \textbf{monotone operator} on $U$ is a function
+$F : \mathcal{P}(U) \to \mathcal{P}(U)$ that respects inclusion:
+\[
+    X \subseteq Y \;\Longrightarrow\; F(X) \subseteq F(Y).
+\]
+In practice, $F$ is given by a set of \textbf{inference rules}.  Each
+rule has some premises and one conclusion, and $F(X)$ is the set of
+all conclusions you can reach by one application of a rule whose
+premises lie in $X$.  Monotonicity is automatic whenever the rules
+are ``positive,'' i.e.\ the premises appear unnegated --- which is
+the case for essentially every rule system written in the usual
+style.
+
+Before the first example, a word on notation.  Throughout this note,
+rules are written in the standard \textbf{inference-rule} format used
+in logic and programming-language theory:
+\[
+    \frac{\text{premise}_1 \qquad \text{premise}_2 \qquad \cdots}
+         {\text{conclusion}}
+\]
+The horizontal bar means ``implies'': \emph{if} every premise above
+the bar holds, \emph{then} the conclusion below the bar holds.
+Multiple premises side by side are read as a conjunction (``and''):
+all of them must hold simultaneously.  A rule with \emph{nothing}
+above the bar has no conditions at all --- its conclusion holds
+unconditionally:
+\[
+    \frac{}{\text{conclusion}}
+    \qquad\text{means}\qquad
+    \text{conclusion is always true (an axiom).}
+\]
+When there are several rules for the same notion, they represent
+alternatives: the conclusion holds if \emph{any one} of the rules
+applies.  So layout itself serves as punctuation: the bar is
+``if\ldots then,'' horizontal juxtaposition is ``and,'' and multiple
+rules are ``or.''
+
+A small concrete example.  Let $V$ be a value type and let
+\[
+    F(X) \;=\; \{\mathsf{nil}\}
+           \;\cup\; \{\mathsf{cons}\,v\,xs : v \in V,\; xs \in X\}.
+\]
+This $F$ encodes the two rules
+\[
+    \frac{}{\;\mathsf{nil}\; \text{is a list}\;}
+    \qquad
+    \frac{v \in V \qquad xs \;\text{is a list}}{\mathsf{cons}\,v\,xs \;\text{is a list}}
+\]
+The left rule is an axiom: $\mathsf{nil}$ is a list unconditionally
+(nothing above the bar).  The right rule has two premises: $v$ must
+be a value in $V$, \emph{and} $xs$ must already be a list; if both
+hold, then $\mathsf{cons}\,v\,xs$ is a list.  $F$ is monotone:
+enlarging $X$ enlarges $F(X)$.
+
+%======================================================================
+\section{Fixed Points, Least and Greatest}
+%======================================================================
+
+A \textbf{fixed point} of $F$ is a set $X \subseteq U$ with
+$F(X) = X$.  In general there are many.  The two we care about are
+the smallest and the largest.
+
+\subsection{Knaster--Tarski}
+
+Knaster's theorem, sometimes called Knaster--Tarski, states that
+every monotone operator on a complete lattice has both a least and
+a greatest fixed point.  Specialized to the power-set lattice
+$(\mathcal{P}(U), \subseteq)$, the explicit descriptions are:
+\[
+    \mu F \;=\; \bigcap\,\{X \subseteq U : F(X) \subseteq X\},
+    \qquad
+    \nu F \;=\; \bigcup\,\{X \subseteq U : X \subseteq F(X)\}.
+\]
+The set $\mu F$ is the least fixed point: the intersection of all
+\textbf{prefixed points} (sets closed \emph{downward} under the
+rules, i.e.\ sets $X$ such that applying the rules inside $X$ does
+not produce anything outside $X$).  The set $\nu F$ is the greatest
+fixed point: the union of all \textbf{postfixed points} (sets
+consistent \emph{upward} with the rules, i.e.\ sets $X$ every
+element of which can be justified by a single rule application whose
+premises are themselves in $X$).
+
+Both are fixed points: $F(\mu F) = \mu F$ and $F(\nu F) = \nu F$.
+Always $\mu F \subseteq \nu F$, and the interesting cases are those
+where the inclusion is strict.
+
+\subsection{What These Sets Contain}
+
+An element $x \in U$ belongs to $\mu F$ iff there is a
+\textbf{finite derivation} of $x$: a finite tree of rule applications
+with $x$ at the root and no unjustified leaves.  Every element of
+$\mu F$ is ``built from the bottom up.''  There can be no infinite
+branches, because a prefixed point not containing any would itself
+be closed.
+
+An element $x \in U$ belongs to $\nu F$ iff $x$ cannot be
+\textbf{refuted} --- there is no finite reason why the rules fail to
+justify $x$.  A witness of membership is not a finite derivation but
+a set $R$ containing $x$ in which every element is justified by
+\emph{some} rule application whose premises are again in $R$.  The
+derivation may be infinite, and indeed the characteristic examples of
+things in $\nu F \setminus \mu F$ are objects with no finite
+derivation at all.
+
+\subsection{The List Example, Both Fixed Points}
+
+Return to the operator
+\[
+    F(X) \;=\; \{\mathsf{nil}\} \cup \{\mathsf{cons}\,v\,xs : v \in V,\; xs \in X\}.
+\]
+\begin{itemize}
+\item $\mu F$ is the set of \textbf{finite lists} over $V$.  Every
+element has a finite derivation bottoming out at \texttt{nil}.
+Structural recursion --- the familiar induction on the length of a
+list --- is sound exactly because of this bottoming-out property.
+
+\item $\nu F$ is the set of finite lists \emph{together with} all
+\textbf{infinite streams} $v_0, v_1, v_2, \ldots$\ over $V$.  An
+infinite stream lives in $\nu F$ because the singleton
+$\{v_0, v_1, v_2, \ldots\}$ (treating the whole stream as one
+element; more carefully, the set of all its tails) is a postfixed
+point: each tail is $\mathsf{cons}\,v_i\,(\text{next tail})$, and
+the next tail is again in the set.  No base case is ever reached.
+\end{itemize}
+
+This is the prototype of the inductive/coinductive contrast.
+Inductive = finite, well-founded, built upward from base cases.
+Coinductive = possibly infinite, not well-founded, constrained only
+by being internally consistent.
+
+%======================================================================
+\section{The Proof Principles}
+%======================================================================
+
+Each fixed point comes with its own reasoning principle, each
+justified directly by the Knaster--Tarski construction.
+
+\subsection{Induction}
+
+To show that every element of $\mu F$ has some property $P$ ---
+equivalently, that $\mu F \subseteq P$ when we view $P$ as a subset
+of $U$ --- it suffices to show that $P$ is closed under the rules:
+\[
+    F(P) \;\subseteq\; P.
+\]
+If this holds, $P$ is itself a prefixed point, so $P$ belongs to the
+intersection that defines $\mu F$, giving $\mu F \subseteq P$.  In
+practice, proving $F(P) \subseteq P$ reduces to a case analysis: for
+each rule, assume its premises satisfy $P$ and show the conclusion
+does.  This is the ordinary induction-on-structure or
+induction-on-derivation that every reader has seen many times.
+
+\subsection{Coinduction}
+
+To show that a specific element $x \in U$ belongs to $\nu F$, it
+suffices to \emph{exhibit} any set $R \subseteq U$ with
+\[
+    x \in R
+    \qquad\text{and}\qquad
+    R \;\subseteq\; F(R).
+\]
+If this holds, $R$ is a postfixed point, so $R$ belongs to the union
+that defines $\nu F$, giving $R \subseteq \nu F$ and in particular
+$x \in \nu F$.
+
+The set $R$ is the creative ingredient of a coinductive proof.  It
+plays the role of an \textbf{invariant}: a collection of objects,
+possibly larger than just $\{x\}$, every member of which is
+self-sustaining under the rules.  Finding a good $R$ is analogous to
+finding a good loop invariant in a Hoare-logic proof --- and indeed
+that is not an analogy, it is a special case, as the next section
+shows.
+
+In the context of labelled transition systems, when $\nu F$ is a
+relation expressing equivalence of processes (i.e., when $F$ encodes
+the rules ``$s_1 \sim s_2$ if every action of $s_1$ can be matched
+by an action of $s_2$ with matching results, and vice versa''), the
+postfixed-point witness $R$ is called a \textbf{bisimulation}.  The
+coinduction principle in that setting is Milner--Park bisimulation,
+which has become one of the standard tools of concurrency theory.
+
+%======================================================================
+\section{Three More Illustrations}
+%======================================================================
+
+\subsection{Natural Numbers vs.\ Conaturals}
+
+Consider
+\[
+    F(X) \;=\; \{0\} \cup \{\mathsf{succ}\,n : n \in X\}.
+\]
+\begin{itemize}
+\item $\mu F = \mathbb{N}$, the usual natural numbers.  Every
+element has a finite derivation: $0$ is justified by the base rule,
+and $\mathsf{succ}\,n$ is justified by the rule applied to the finite
+derivation of $n$.
+
+\item $\nu F = \mathbb{N} \cup \{\infty\}$, the \textbf{conatural
+numbers}.  The extra element $\infty$ satisfies
+$\infty = \mathsf{succ}\,\infty$, and the singleton $\{\infty\}$ is
+a postfixed point witnessing its membership.  There is no finite
+derivation of $\infty$.
+\end{itemize}
+
+Ordinary induction on $\mathbb{N}$ proves universally quantified
+facts over finite naturals by going from $0$ upward.  Coinduction on
+conaturals proves facts about $\infty$ by showing the fact is
+self-sustaining under one application of $\mathsf{succ}$.  In a
+programming language with infinite types, the conaturals are useful
+as the termination measure for possibly non-terminating computations:
+a computation has ``conatural cost,'' and a computation with cost
+$\infty$ is one that diverges.
+
+\subsection{Even Naturals, Inductively and Coinductively}
+
+Consider the unary rules
+\[
+    \frac{}{\mathsf{even}(0)}
+    \qquad
+    \frac{\mathsf{even}(n)}{\mathsf{even}(n+2)}
+\]
+over the universe $\mathbb{N}$.  The corresponding operator is
+$F(X) = \{0\} \cup \{n+2 : n \in X\}$.
+\begin{itemize}
+\item $\mu F = \{0, 2, 4, 6, \ldots\}$, the even naturals.  Every
+element has a finite derivation of length $n/2$.
+\item $\nu F$ is the same set.  Because the universe $\mathbb{N}$
+contains no ``infinite'' elements, there is nothing extra for the
+greatest fixed point to catch.
+\end{itemize}
+
+This is worth noting because it shows that the difference between
+$\mu F$ and $\nu F$ depends on the \emph{universe}, not on the
+rules alone.  On a universe of finite-only objects the two fixed
+points collapse; the distinction is only visible when the universe
+is rich enough to contain infinite objects, such as streams,
+conaturals, infinite trees, or infinite computation traces.
+
+\subsection{Bisimulation Between Two Processes}
+
+Let $\to$ be a labelled transition relation on states.  Define
+\[
+    F(R) \;=\; \{(s_1, s_2) :
+       \forall a, s_1'.\; s_1 \stackrel{a}{\to} s_1' \Rightarrow
+           \exists s_2'.\; s_2 \stackrel{a}{\to} s_2' \wedge (s_1', s_2') \in R,
+       \;\text{and symmetrically}\}.
+\]
+This $F$ is monotone on $\mathcal{P}(U \times U)$, where $U$ is the
+set of states.  Its greatest fixed point $\nu F$ is the standard
+\textbf{bisimilarity} relation: two states are bisimilar iff every
+action of each can be matched by an action of the other, forever.
+
+To prove that two specific states $s_1$ and $s_2$ are bisimilar, one
+exhibits a bisimulation: a concrete relation $R$ containing
+$(s_1, s_2)$ and satisfying $R \subseteq F(R)$.  The relation $R$
+need not be the whole bisimilarity --- it only needs to be a
+postfixed point witnessing this one pair.  This is the Park--Milner
+proof technique, and it is the paradigmatic example of a coinductive
+proof in practice.
+
+%======================================================================
+\section{Definitions vs.\ Proofs: A Subtlety}
+%======================================================================
+
+The words ``inductive'' and ``coinductive'' apply both to
+\emph{definitions} (what set of objects you are defining: a least or
+greatest fixed point) and to \emph{proofs} (what principle you are
+using: structural induction or postfixed-point exhibition).  The two
+usages can mix.  The most common pairing is inductive proofs about
+inductively-defined objects, and coinductive proofs about
+coinductively-defined objects, but you can:
+\begin{itemize}
+\item Use induction to prove a property of a coinductive object,
+when the property happens to be ``stratifiable'' --- expressible as
+a limit of inductive approximations.  For example, ``stream $s$
+contains only positive values'' can be proved inductively on the
+positions, without invoking coinduction.
+\item Use coinduction to prove a property of an inductive object,
+when the property is expressed as a greatest fixed point.  For
+example, ``this finite tree simulates that one'' can be proved via
+a coinductive simulation relation even though the trees themselves
+are finite.
+\end{itemize}
+
+The choice of principle follows the shape of the \emph{property}
+being proved, not the shape of the object.  If the property is a
+universal quantification over finite unfoldings, induction suffices.
+If it is an assertion about an infinite process, coinduction is
+usually needed.
+
+%======================================================================
+\section{In a Proof Assistant}
+%======================================================================
+
+In Lean~4 and similar systems, inductive definitions are primitive:
+the \texttt{inductive} keyword introduces a type and gives the
+elaborator a structural-recursion principle.  Functions out of an
+inductive type must terminate on every input, and every closed term
+reduces to a constructor in finitely many steps.  This matches the
+mathematical picture of $\mu F$ exactly.
+
+Coinductive definitions are also supported but less frequently used.
+In Lean~4 one writes a \texttt{coinductive} declaration (or, more
+commonly, a \texttt{structure} with a lazy field), and the associated
+principle is corecursion: a function \emph{into} a coinductive type
+must be \textbf{productive}, meaning each recursive call produces an
+observable constructor before any further recursion.  Productivity is
+the dual of termination.  Proofs of equality or bisimilarity on
+coinductive types proceed by exhibiting a postfixed-point witness
+explicitly --- Lean does not magically guess the invariant for you,
+any more than it guesses a Hoare invariant.
+
+Informally: inductive machinery is cheap and ubiquitous; coinductive
+machinery is more expensive to set up and more expensive to use, so
+it tends to be reserved for situations where it is genuinely
+required --- typically when reasoning directly about infinite
+traces, streams, or non-terminating processes.
+
+%======================================================================
+\section{Summary Table}
+%======================================================================
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{p{0.25\textwidth} p{0.33\textwidth} p{0.33\textwidth}}
+\toprule
+                    & \textbf{Inductive} ($\mu F$) & \textbf{Coinductive} ($\nu F$) \\
+\midrule
+Definition           & Smallest set closed under the rules
+                     & Largest set consistent with the rules \\
+Explicit form        & $\bigcap\{X : F(X) \subseteq X\}$
+                     & $\bigcup\{X : X \subseteq F(X)\}$ \\
+Typical members      & Finite, well-founded objects
+                     & Possibly infinite, non-well-founded objects \\
+Membership certificate & A finite derivation tree
+                     & A postfixed-point witness (invariant $R$) \\
+Proof principle      & Induction: show $F(P) \subseteq P$
+                     & Coinduction: exhibit $R$ with $x \in R$ and $R \subseteq F(R)$ \\
+Canonical examples   & Finite lists, $\mathbb{N}$, finite trees, derivation relations
+                     & Streams, conaturals, infinite trees, bisimulations \\
+In a proof assistant & Cheap, primitive, pervasive
+                     & More expensive; reserved for genuinely infinite reasoning \\
+Collapses when       & The universe has no infinite objects (then $\mu F = \nu F$)
+                     & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{The One-Sentence Takeaway}
+%======================================================================
+
+Induction builds objects from the bottom up by finite derivations
+and proves properties by case analysis on how they were built.
+Coinduction describes objects from the outside by consistency
+constraints and proves membership by exhibiting a self-sustaining
+witness.  The same operator $F$ gives rise to both; which of
+$\mu F$ or $\nu F$ you want depends on whether the thing you are
+defining is finite or possibly infinite, and which of induction or
+coinduction you use to reason about it depends on whether the
+property you are proving is a finite-case analysis or a statement
+about unbounded unfolding.
+
+\end{document}

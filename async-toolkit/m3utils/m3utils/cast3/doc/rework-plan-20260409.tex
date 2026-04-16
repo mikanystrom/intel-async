@@ -1,0 +1,625 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{longtable}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CAST-3 / CHP-3 Rework Plan}
+\fancyhead[R]{\small\thepage}
+
+\title{CAST-3 / CHP-3 Rework Plan\\[4pt]
+       \large Response to Human Review of 2026-04-09}
+\author{Working Document}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Overview}
+%======================================================================
+
+A human expert review of the CAST-3/CHP-3 language manual
+identified deep issues requiring a thorough reworking of
+the language design, the manual, the grammar, the parser,
+and the elaborator.  This document organizes the required
+changes, records decisions made, and provides a plan for
+implementation.
+
+The review's overall principles:
+
+\begin{enumerate}
+\item CAST-3 = FCSP + a more expressive elaboration language
+      than FCAST.
+\item CAST hews closely to Modula-3; CHP hews closely to FCSP.
+\item Pascal conventions over C conventions, except where
+      terseness helps in CHP expression syntax.
+\item Zero is always legal as a cardinality.
+\item Language features should be stated as instances of
+      general rules, not special cases.
+\end{enumerate}
+
+\paragraph{New priority.}  Build an \emph{interpreter} (or
+simple, inefficient compiler) for CAST-3/CHP-3 to demonstrate
+that the language is well defined and interpretable.  The cspc
+port is deferred.
+
+%======================================================================
+\section{Resolved design decisions}
+\label{sec:resolved}
+%======================================================================
+
+These questions were raised by the review and resolved through
+discussion.  Full notes are in \texttt{open-decisions.md}.
+
+%----------------------------------------------------------------------
+\subsection{Types and assignment semantics (OPEN-1)}
+%----------------------------------------------------------------------
+
+All expressions compute in \emph{unbounded int}.  Always.  There
+is no ``bits arithmetic'' vs ``nat arithmetic.''  The expression
+\texttt{a + b} means mathematical addition regardless of the
+types of \texttt{a} and \texttt{b}.
+
+The distinction between checked and truncating happens ONLY at
+the point of assignment (including send/receive):
+
+\begin{itemize}
+\item Assigning to \texttt{nat[lo..hi]} or \texttt{int[lo..hi]}:
+      check that the unbounded result is in range.  Error if not.
+\item Assigning to \texttt{bits[W]} or \texttt{sbits[W]}: take
+      the low $W$ bits.  No check.  Always succeeds.
+\end{itemize}
+
+Four concrete storage types:
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Type & Values & Assignment \\
+\midrule
+\texttt{nat[lo..hi]} & unsigned subrange & checked \\
+\texttt{int[lo..hi]} & signed subrange & checked \\
+\texttt{bits[W]} & unsigned $W$-bit & truncating \\
+\texttt{sbits[W]} & signed $W$-bit & truncating \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\texttt{bits[W]} and \texttt{nat[0..2\^{}W-1]} have the same
+values but different assignment rules; they are distinct types.
+Conversion between them is always safe in both directions.
+
+\paragraph{Procedure parameter passing.}  Call-by-reference for
+output (\texttt{+}) parameters, following Modula-3's VAR rule.
+Types must match exactly.  You cannot pass a \texttt{bits[8]}
+variable to a \texttt{nat[0..255]} parameter.
+
+\paragraph{Ports and channels.}  Ports and channels are NOT
+passable to procedures.  Port type and channel type must agree;
+no mixing checked and truncating types on the same channel.
+
+%----------------------------------------------------------------------
+\subsection{Module parameters (OPEN-2)}
+%----------------------------------------------------------------------
+
+Modules inherit the parameter list of the interface they export.
+Modules may also have their own additional parameters:
+
+\begin{lstlisting}
+interface Buffer(W : nat);
+  type T <: process (...);
+end Buffer.
+
+module BufferImpl exports Buffer (pipeline_depth : nat);
+  (* W inherited from Buffer; pipeline_depth is own *)
+end BufferImpl.
+\end{lstlisting}
+
+Name collisions between interface parameters and module
+parameters are errors (duplicate identifier).
+
+Interfaces are for types and parameters; modules are for
+instantiation.  You can pass an interface as a generic
+parameter, but you cannot instantiate a process from an
+interface alone.
+
+%----------------------------------------------------------------------
+\subsection{Named parameters and currying (OPEN-3)}
+%----------------------------------------------------------------------
+
+Named parameters are supported throughout.  Positional and
+named may be freely mixed in any order (we drop the M3 rule
+that named must follow positional).  Each parameter is bound
+exactly once.
+
+Currying is syntactic sugar.  Leaving parameters unbound
+produces a new parameterized entity:
+
+\begin{lstlisting}
+interface Buffer(W : nat; depth : nat);
+
+interface Buffer8 = Buffer(W := 8);
+(* equivalent to: interface Buffer8(depth : nat) = Buffer(8, depth); *)
+\end{lstlisting}
+
+No special currying mechanism; it falls out of named
+parameters and partial application.
+
+%----------------------------------------------------------------------
+\subsection{Branded types dropped (OPEN-4)}
+%----------------------------------------------------------------------
+
+Branding is dropped from the language.  It is not needed for
+the nat/bits distinction (resolved by assignment semantics).
+For the Ada-style derived-types use case (virtual address vs
+physical address), the protection leaks through intermediate
+unbounded-int expressions and is not worth the complexity.
+
+\textbf{Future work:} a units-of-measure checker in mscheme
+as a lint-like tool over the AST.
+
+%----------------------------------------------------------------------
+\subsection{Dot unification (OPEN-5)}
+%----------------------------------------------------------------------
+
+Drop \texttt{::}.  Use \texttt{.} for both qualified name
+access (\texttt{Intf.T}) and record field access
+(\texttt{x.field}).  The elaborator resolves from the symbol
+table.  Requires M3's single-namespace-per-scope rule.
+
+%----------------------------------------------------------------------
+\subsection{Multiple inheritance (OPEN-6)}
+%----------------------------------------------------------------------
+
+Multiple inheritance of interfaces is allowed.  A process type
+declares its own port list; subtype relationships to parent
+types are stated with \texttt{reveal}:
+
+\begin{lstlisting}
+interface RWCell;
+  type T <: process (ReadPort : +bits[8]; WritePort : -bits[8]);
+
+  reveal T <: Readable.T (R => ReadPort);
+  reveal T <: Writable.T (W => WritePort);
+end RWCell.
+\end{lstlisting}
+
+TYPE declares T in exactly one place (M3 rule).  REVEAL
+statements reveal additional subtype relationships, with
+explicit port mappings when names differ.
+
+Ghost invariants and contracts from parents are applied
+through the port mapping.
+
+Multiple inheritance of implementations is not allowed.
+A module has exactly one implementation.  extends/replace
+refines one parent at a time.
+
+The \texttt{<:} declaration carries semantic weight beyond
+port compatibility: it is a refinement claim that may involve
+ghost invariants, contracts, and behavioral refinement under
+the relevant process algebra.
+
+%----------------------------------------------------------------------
+\subsection{Formalized contracts (OPEN-7)}
+%----------------------------------------------------------------------
+
+Contracts (assume/guarantee) are formalized as boolean
+expressions over ghost variables, port values, and procedure
+calls.  They are specifications for the proof system, not
+runtime checks.
+
+\begin{lstlisting}
+ghost var sent_count : nat;
+ghost var recv_count : nat;
+
+guarantee no_loss : sent_count = recv_count;
+guarantee sorted : forall(i : nat[0..N-2], buf[i] <= buf[i+1]);
+\end{lstlisting}
+
+The proof system discharges each guarantee.  CDB-3 tracks
+proof status and trust level.
+
+The interpreter does not check contracts by default.  Cheap,
+evaluable contracts may optionally be checked at simulation
+time as a sanity check, but this is never required.
+
+%----------------------------------------------------------------------
+\subsection{Foreign interfaces}
+%----------------------------------------------------------------------
+
+Two foreign interfaces:
+\begin{enumerate}
+\item \textbf{Modula-3}: \texttt{external} procedure
+      declarations for calling M3 at runtime.  FCSP already has
+      this.  Manual must document type mapping.
+\item \textbf{Scheme (mscheme)}: the elaboration layer is
+      programmable.  Whether to expose Scheme as a user-facing
+      extension point is noted for future consideration.
+\end{enumerate}
+
+%======================================================================
+\section{Language changes required by the review}
+\label{sec:changes}
+%======================================================================
+
+These changes are decided.  Each must be reflected in the
+manual, grammar, parser, elaborator, and test suite.
+
+%----------------------------------------------------------------------
+\subsection{Module system rewrite}
+%----------------------------------------------------------------------
+
+\begin{itemize}
+\item Rewrite chapters on interfaces and modules to match M3.
+\item Interfaces are namespaces and groups of declarations.
+      Modules are private namespaces that export the functionality
+      of interfaces.
+\item ``Multiple modules per interface'' means visibility
+      control, NOT multiple implementations.  Multiple
+      implementations are handled through the type system
+      (process subtypes via extends/replace).
+\item TYPE is declared in exactly one place.  REVEAL reveals
+      subtype relationships.
+\item Modules are NOT types.
+\item Processes must have port lists.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\subsection{Remove ``generic'' keyword}
+%----------------------------------------------------------------------
+
+Every interface and module can be generic by having a parameter
+list.  No parameter list means non-generic.  The grammar must
+allow zero parameters: \texttt{interface Foo()}.
+
+%----------------------------------------------------------------------
+\subsection{Functions $\to$ procedures + tasks}
+%----------------------------------------------------------------------
+
+\textbf{Procedures} (M3-style):
+\begin{itemize}
+\item Keyword: \texttt{procedure}.
+\item Can recurse (mutually, via forward declarations).
+\item Cannot access ports.
+\item Body: \texttt{begin}$\ldots$\texttt{end}.
+\item Available in both CAST and CHP.
+\end{itemize}
+
+\textbf{Tasks} (FCSP-function-style):
+\begin{itemize}
+\item Keyword: \texttt{task}.
+\item Cannot recurse.  No forward declarations.
+\item CAN access ports (send, receive, probe).
+\item Must be fully inlinable.
+\item Body: \texttt{begin}$\ldots$\texttt{end}.
+\item Available in CHP blocks only.
+\end{itemize}
+
+Remove ``pure function'' terminology everywhere.  Remove
+``most parameters are input.''
+
+%----------------------------------------------------------------------
+\subsection{Unbounded int; drop ``Bounded''}
+%----------------------------------------------------------------------
+
+\begin{itemize}
+\item Remove ``Bounded'' from ``Bounded Naturals'' and
+      ``Bounded Integers.''
+\item Unbounded \texttt{int} and \texttt{nat} may appear in CHP
+      code (not synthesizable, but legal for simulation, ghosts,
+      proofs).
+\item Every intermediate expression has type unbounded int.
+\item Subrange checking happens only at assignment, send,
+      and receive.
+\item The interpreter must use arbitrary-precision integers.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\subsection{Ports vs.\ channels}
+%----------------------------------------------------------------------
+
+\begin{itemize}
+\item \textbf{Port}: named endpoint in a process's interface.
+      Has direction ($+$/$-$) and data type.
+\item \textbf{Channel}: communication medium connecting two
+      ports.  Declared in subcells.
+\item No bidirectional ports.
+\item Consult FCSP reference for exact semantics.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\subsection{Record syntax}
+%----------------------------------------------------------------------
+
+Switch to M3 record syntax:
+
+\begin{lstlisting}
+type header = record
+  version : nat[0..255];
+  length  : nat[0..65535];
+end;
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Operators: \texttt{\%} and \texttt{/}}
+%----------------------------------------------------------------------
+
+\begin{itemize}
+\item \texttt{a / b} for integer division.
+\item \texttt{a \% b} for modulus.
+\item Add ternary \texttt{? :} operator.
+\end{itemize}
+
+(Reversal of earlier decision to use \texttt{div}/\texttt{mod}.
+Since we have no floating point, \texttt{/} is unambiguous.)
+
+%----------------------------------------------------------------------
+\subsection{Integer literals: bases 2--36, 0x}
+%----------------------------------------------------------------------
+
+M3 syntax: \texttt{16\_FF}, \texttt{2\_1010}, \texttt{8\_177}.
+Also \texttt{0xFF} (C hex prefix).  For bases 11--36, letters
+may be either case.  Lexer must handle arbitrary-precision
+literals.
+
+%----------------------------------------------------------------------
+\subsection{\texttt{<:}\ as single token}
+%----------------------------------------------------------------------
+
+Lex \texttt{<:}\ as one token.  Not legal as two separate
+tokens.
+
+%----------------------------------------------------------------------
+\subsection{Scoping: forward visibility}
+%----------------------------------------------------------------------
+
+Declarations are available throughout their scope, including
+before the declaration point (as in M3).
+
+%----------------------------------------------------------------------
+\subsection{Selections: copy FCSP exactly}
+%----------------------------------------------------------------------
+
+\begin{itemize}
+\item Deterministic: \texttt{[ g1 -> S1 : g2 -> S2 ]}.
+\item Nondeterministic: \texttt{[ g1 -> S1 [] g2 -> S2 ]}.
+\item In CAST (outside CHP): \texttt{[]} is nondeterministic.
+\item Copy FCSP rules for guard evaluation, blocking, fairness.
+\item Fix repetitions to match FCSP (current description is
+      wrong).
+\end{itemize}
+
+%----------------------------------------------------------------------
+\subsection{Add abort statement}
+%----------------------------------------------------------------------
+
+CHP gets \texttt{abort}.  Semantics: process halts with error.
+
+%----------------------------------------------------------------------
+\subsection{CHP loops are runtime}
+%----------------------------------------------------------------------
+
+\begin{itemize}
+\item \texttt{*[ S ]} is a runtime loop, NOT elaboration-time.
+\item \texttt{<i:N: S>} (sequential loop): $N$ may be
+      non-constant.  Runs at runtime.
+\item \texttt{<,i:N: S>} (parallel loop): $N$ must be
+      elaboration-time constant (creates $N$ parallel processes).
+\end{itemize}
+
+%----------------------------------------------------------------------
+\subsection{Syntax details}
+%----------------------------------------------------------------------
+
+\begin{itemize}
+\item \texttt{assert(expr)} with parentheses, not
+      \texttt{assert expr}.
+\item \texttt{begin}$\ldots$\texttt{end} for procedure and task
+      bodies.  Only exception: language-body braces
+      (\texttt{chp \{ \}}, \texttt{subcells \{ \}}, etc.).
+\item \texttt{env} blocks have the opposite interface to the
+      process under test.
+\item No anonymous types in expressions (copy M3).
+\item \texttt{FROM I IMPORT X} supported.
+\item Zero cardinality everywhere: zero-element sets, arrays,
+      records, parameter lists, port lists.
+\item No duplicate process-body blocks: at most one chp, one
+      subcells, one prs, one env per process.
+\item ``Heritage'' section: soften Lean reference (tool choice,
+      not part of the language).
+\item Chapter~16 (PRS/HSE): keep as stub.
+\item Chapter~10 (extends/replace): ``replacement type must
+      refine original'' --- need precise process-algebraic
+      definition.
+\end{itemize}
+
+%======================================================================
+\section{Phase 0: Read reference documents}
+\label{sec:phase0}
+%======================================================================
+
+Before implementation:
+
+\begin{enumerate}
+\item \textbf{Modula-3 Language Definition} (DEC SRC
+      Report~31).  Interface vs.\ module, TYPE vs.\ REVEAL,
+      opaque types, structural equivalence, generic
+      instantiation, scoping, VAR parameters.
+
+\item \textbf{FCSP Reference Manual}
+      (\texttt{csp/doc/csp/csp.tex}).  Types, ports and
+      channels, selections, repetitions, functions, abort,
+      expressions.
+
+\item \textbf{``How the Language Got Its Spots''} (M3 design
+      rationale).
+\end{enumerate}
+
+%======================================================================
+\section{Phase 1: Grammar and parser rework}
+\label{sec:phase1}
+%======================================================================
+
+\begin{enumerate}
+\item Tokens: \texttt{<:}\ as one token, add \texttt{procedure},
+      \texttt{task}, \texttt{abort}, \texttt{begin}, remove
+      \texttt{generic}, add \texttt{?} and \texttt{:} as ternary,
+      update integer literals for bases 2--36, \texttt{0x}.
+
+\item Lexer: multi-base literals, arbitrary precision,
+      \texttt{<:}\ as single token.
+
+\item Grammar: procedure/task declarations, begin/end bodies,
+      record syntax, FCSP-style selections, abort, ternary,
+      FROM IMPORT, parameter-list-optional interfaces, named
+      parameters, \texttt{.} unification (drop \texttt{::}),
+      currying syntax.
+
+\item Semantic actions: S-expression emission for all changed
+      constructs.
+\end{enumerate}
+
+Every grammar change must have a corresponding test file.
+
+%======================================================================
+\section{Phase 2: Elaborator rework}
+\label{sec:phase2}
+%======================================================================
+
+\begin{enumerate}
+\item Arbitrary-precision integer arithmetic throughout.
+\item Unbounded int/nat as legal types in CHP bodies.
+\item Checked vs.\ truncating assignment (four storage types).
+\item Subrange checking only at assignment/send/receive.
+\item Forward-visibility scoping.
+\item Procedure vs.\ task distinction.
+\item Task inlining.
+\item Port/channel distinction in type checking.
+\item Call-by-reference for output parameters (exact type match).
+\item Module parameter inheritance from exported interface.
+\item Named parameters and currying in generic instantiation.
+\item Reveal and port-mapping for subtype declarations.
+\item Formalized contracts (boolean expressions, not strings).
+\end{enumerate}
+
+%======================================================================
+\section{Phase 3: Interpreter}
+\label{sec:phase3}
+%======================================================================
+
+New priority.  Build a CHP-3 interpreter to demonstrate
+the language is well defined.
+
+\begin{itemize}
+\item Input: elaborated S-expression.
+\item Execution: CSP-style concurrent processes on channels.
+\item Scheduling: round-robin or random interleaving.
+\item Channels: blocking rendezvous (as in FCSP).
+\item Supports: send, receive, selection (deterministic and
+      nondeterministic), repetition, parallel, sequential,
+      variables, expressions, probes, abort, tasks.
+\item Arbitrary-precision integers.
+\item Checked and truncating assignment.
+\item Ghost variables in trace output.
+\item Error messages on abort, deadlock, subrange violation.
+\end{itemize}
+
+Implementation: Scheme (mscheme).  Not a compiler --- directly
+evaluates CHP-3 S-expressions.
+
+First targets: buffer, counter, GCD, pipeline.  Compare output
+against FCSP simulation.
+
+%======================================================================
+\section{Phase 4: Tests and manual}
+\label{sec:phase4}
+%======================================================================
+
+For EACH item in the review, construct:
+\begin{itemize}
+\item A positive language test (parses, elaborates, interprets).
+\item A negative/error test where applicable.
+\item A tricky-combination test.
+\end{itemize}
+
+The existing 130+ test files must be updated to the new syntax.
+
+Rewrite \texttt{cast3-manual.tex} as the authoritative language
+definition.  Code follows the manual.
+
+%======================================================================
+\section{Dependency graph}
+%======================================================================
+
+\begin{verbatim}
+Phase 0 (read M3/FCSP) -------> Phase 1 (grammar/parser)
+                                       |
+                                       v
+                                 Phase 2 (elaborator)
+                                       |
+                                       v
+                                 Phase 3 (interpreter)
+                                       |
+                                       v
+                                 Phase 4 (tests + manual)
+
+Manual rewrite runs in parallel with all phases.
+\end{verbatim}
+
+%======================================================================
+\section{Estimated effort}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{llc}
+\toprule
+Phase & Description & Estimate \\
+\midrule
+0 & Read M3 report, FCSP reference & 1 day \\
+1 & Grammar and parser rework & 1--2 weeks \\
+2 & Elaborator rework & 1--2 weeks \\
+3 & Interpreter & 2--3 weeks \\
+4 & Tests and manual rewrite & 1--2 weeks \\
+\midrule
+  & \textbf{Total} & \textbf{5--9 weeks} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Phases 1 and 2 overlap.  Phase~3 can start as soon as Phase~2
+has basic functionality.  Manual rewrite runs continuously.
+
+\end{document}

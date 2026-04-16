@@ -1,0 +1,899 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!10},
+  columns=fullflexible
+}
+
+\title{cast3c Build Plan:\\Standalone CHP-3 Compiler}
+\author{Mika Nystr\"om}
+\date{April 15, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%% ====================================================================
+\section{Overview}
+
+\texttt{cast3c} is a standalone compiler for CHP-3 (the behavioral
+subset of CAST-3).  It reuses cspc's back end---the 9-pass
+compilation pipeline, code generation, and \texttt{cspsimlib}
+runtime---but replaces the front end.  Where cspc reads FCSP
+\texttt{.csp} files via \texttt{cspfe} and wires processes via
+\texttt{.sys} topology files, cast3c reads \texttt{.cast3} files
+via \texttt{cast3fe}, elaborates them, and feeds the result through
+an S-expression adapter into the shared compilation passes.
+
+The key architectural decision is to split cspc into a
+\emph{library} (containing all SchemeStubs, compiled Scheme modules,
+and supporting M3 code) and a thin \emph{executable} (just
+\texttt{Main.m3}).  cast3c then imports the library and adds its
+own \texttt{Main.m3} and cast3c-specific Scheme files.  This avoids
+duplicating the $\sim$80 SchemeStubs declarations and the compiled
+Scheme module registry, and ensures both compilers share the same
+M3 type bindings at link time.
+
+No cspc source files are modified in ways that break existing cspc
+tests.
+
+%% ====================================================================
+\section{Sharing code between cspc and cast3c}
+
+\subsection{The problem}
+
+cspc is currently a monolithic program: its \texttt{m3makefile}
+contains $\sim$80 \texttt{SchemeStubs} declarations, 3 \texttt{Module}/\texttt{Smodule}
+declarations, 53 compiled Scheme modules (via \texttt{scheme()} in
+\texttt{scms}), and one \texttt{program("cspc")} target.  If cast3c
+were built as a completely independent program, it would need to
+duplicate all of these declarations---and any future change to a
+SchemeStub or compiled Scheme module would need to be applied in
+two places.
+
+\subsection{Solution: split cspc into library + executable}
+
+Factor cspc into two packages:
+
+\begin{description}
+\item[\texttt{csp/cspclib/}] A Modula-3 \emph{library} containing
+  everything except \texttt{Main.m3}:
+  \begin{itemize}
+  \item All \texttt{import} declarations (cspgrammar, cspsimlib,
+        mscheme, sstubgen, mpfr, bdd, mdd, etc.)
+  \item All \texttt{SchemeStubs} declarations ($\sim$80)
+  \item \texttt{Module("FileFinder")}, \texttt{Module("MakeConstant")}
+  \item \texttt{Smodule("CspCompilerDriver")},
+        \texttt{Smodule("M3Ident")},
+        \texttt{Smodule("FingerprintFinder")}
+  \item \texttt{include("scms")} --- all 53 compiled Scheme modules
+  \item \texttt{ExportSchemeStubs("cspclib")}
+  \item \texttt{importSchemeStubs()}
+  \item \texttt{LinkCompiledSchemeAs("CspcCompiled")}
+  \item \texttt{library("cspclib")}
+  \end{itemize}
+
+\item[\texttt{csp/src/}] A thin executable:
+  \begin{itemize}
+  \item \texttt{import("cspclib")}
+  \item \texttt{implementation("Main")}
+  \item \texttt{program("cspc")}
+  \end{itemize}
+\end{description}
+
+\noindent
+The Scheme source files (\texttt{.scm}) stay in \texttt{csp/src/}
+where they are today.  The \texttt{cspclib} \texttt{m3makefile}
+references them via relative path (the \texttt{scheme()} quake macro
+takes a source path argument, or the \texttt{scms} file can use
+\texttt{scheme\_in()}).  Alternatively, the \texttt{.scm} files can
+move to \texttt{csp/cspclib/src/} if cleaner, with \texttt{csp/src/}
+retaining only \texttt{Main.m3} and \texttt{m3makefile}.
+
+\subsection{How cast3c uses the library}
+
+cast3c's \texttt{m3makefile}:
+
+\begin{lstlisting}
+import ("cspclib")      % gets all SchemeStubs, compiled Scheme, etc.
+import ("parseparams")  % for command-line parsing
+include ("scms")        % cast3c-specific compiled Scheme modules
+implementation ("Main")
+program ("cast3c")
+\end{lstlisting}
+
+\noindent
+One \texttt{import} gives cast3c everything cspc has: the M3 type
+bindings for all CSP AST nodes, the compiled Scheme module registry
+(so \texttt{require-modules} works), the runtime support modules.
+cast3c's \texttt{scms} lists only the cast3c-specific Scheme files
+(adapter, procedures, records, etc.).
+
+\subsection{Runtime Scheme file sharing}
+
+At runtime, both cspc and cast3c load Scheme files via
+\texttt{(load "filename.scm")} which searches
+\texttt{**scheme-load-path**}.  cast3c's \texttt{setup.scm} adds
+\texttt{csp/src/} (or \texttt{csp/cspclib/src/}) to the load path:
+
+\begin{lstlisting}[language=lisp]
+(set! **scheme-load-path**
+  (cons (string-append *m3utils* "/csp/src")
+        **scheme-load-path**))
+\end{lstlisting}
+
+\noindent
+This lets cast3c load the same \texttt{cspc.scm} (which loads
+all 40 shared files) without copying any files.  cast3c's setup
+then loads its own files on top.
+
+If a Scheme file ever needs a cast3c-compatible change that would
+break cspc, the file should be \emph{forked}: copied to
+\texttt{cast3/cast3c/src/} and modified there.  But the goal is
+to avoid this---changes should be backward-compatible.
+
+\subsection{Regression safety}
+
+The split must not regress cspc.  Verification:
+\begin{enumerate}
+\item Build cspc after the split: \texttt{cd csp/src \&\& cm3 -override}.
+\item Run \texttt{csp/tests/run-test.sh} --- HelloWorld must compile.
+\item Run \texttt{csp/tests/run-test.sh ../mips/MiniMIPS.procs} if
+      available.
+\end{enumerate}
+
+%% ====================================================================
+\section{Architecture}
+
+\subsection{Directory layout}
+
+\begin{lstlisting}
+cast3/cast3c/
+  src/
+    Main.m3                 -- command-line driver
+    m3makefile              -- build file (same imports as cspc)
+    scms                    -- compiled Scheme module list
+    setup.scm               -- loads shared + cast3c-specific files
+    cast3c-driver.scm       -- top-level compilation flow
+    cast3c-adapter.scm      -- CHP-3 S-expr -> cspc format
+    cast3c-procedures.scm   -- procedure -> M3 PROCEDURE
+    cast3c-records.scm      -- record/enum/pack/unpack
+    cast3c-tasks.scm        -- task inlining at S-expr level
+    cast3c-topology.scm     -- multi-process wiring
+    cast3c-rangecheck.scm   -- range checks for checked types
+  tests/
+    run-test.sh             -- test driver (modeled on csp/tests/run-test.sh)
+    buffer.cast3            -- simplest: one process, one channel op
+    prodcons/               -- two-process: producer -> consumer
+    ...
+\end{lstlisting}
+
+\subsection{Compilation flow}
+
+The end-to-end path for a single-process design:
+
+\begin{enumerate}
+\item \texttt{cast3fe} parses \texttt{.cast3} file $\to$ CHP-3 S-expression.
+\item The elaborator resolves imports, instantiates generics, type-checks,
+      and produces a flat-design S-expression.
+\item \texttt{cast3c-tasks.scm} inlines task calls at the S-expression level.
+\item \texttt{cast3c-adapter.scm} converts CHP-3 nodes to cspc format
+      (\texttt{seq}$\to$\texttt{sequence}, \texttt{par}$\to$\texttt{parallel},
+      \texttt{var-decl}$\to$\texttt{var1}/\texttt{decl1}, etc.).
+\item \texttt{cast3c-records.scm} registers record and enum type definitions.
+\item \texttt{cast3c-procedures.scm} compiles CHP-3 procedures to M3
+      \texttt{PROCEDURE} declarations (emitted to a companion file).
+\item The adapted S-expression is set as \texttt{*the-text*}, cellinfo
+      is constructed, and cspc's \texttt{compile!} runs the 9-pass pipeline.
+\item cspc's \texttt{do-m3!} generates the Modula-3 process module.
+\item For multi-process designs, \texttt{cast3c-topology.scm} generates the
+      top-level wiring module.
+\end{enumerate}
+
+For a multi-process design (e.g., the MIPS pipeline), steps 3--8 are
+repeated for each leaf process, then step~9 wires them together.
+
+\subsection{How cspc is run today}
+
+For reference, cspc's existing flow (from \texttt{csp/tests/run-test.sh}):
+
+\begin{lstlisting}[language=sh]
+cspc -scm <<EOF
+(load "setup.scm")
+(drive! "simple_46_HELLOWORLD.procs" 'force)
+(exit 0)
+EOF
+\end{lstlisting}
+
+\noindent
+The \texttt{-scm} flag starts a raw Scheme REPL reading from stdin.
+\texttt{setup.scm} loads \texttt{cspc.scm} which loads all 40+
+shared Scheme files.  \texttt{drive!} (defined in \texttt{driver.scm})
+reads a \texttt{.procs} file, calls \texttt{switch-proc!} to set up
+global state, then calls \texttt{compile!} and \texttt{do-m3!}.
+
+cast3c will follow the same pattern but with its own setup and driver.
+
+%% ====================================================================
+\section{Shared vs.\ forked vs.\ new Scheme files}
+
+\subsection{Shared from \texttt{csp/src/} (no changes needed)}
+
+These files implement the compilation passes, code generation, and
+supporting infrastructure.  cast3c loads them from \texttt{csp/src/}
+via the Scheme load path.  They must not be copied or forked.
+
+\begin{center}
+\small
+\begin{tabular}{llll}
+\toprule
+\texttt{pickle.scm} & \texttt{higher-order.scm} & \texttt{name-generator.scm} & \texttt{set-ops.scm} \\
+\texttt{pp.scm} & \texttt{bigint.scm} & \texttt{loops.scm} & \texttt{visit.scm} \\
+\texttt{simplify.scm} & \texttt{expr.scm} & \texttt{analyze.scm} & \texttt{rename.scm} \\
+\texttt{type.scm} & \texttt{bits.scm} & \texttt{handle-assign.scm} & \texttt{clarify.scm} \\
+\texttt{inline.scm} & \texttt{symtab.scm} & \texttt{sensitivity.scm} & \texttt{selection.scm} \\
+\texttt{do.scm} & \texttt{choose.scm} & \texttt{dead.scm} & \texttt{fold-constants.scm} \\
+\texttt{vars.scm} & \texttt{pack.scm} & \texttt{blocking.scm} & \texttt{globals.scm} \\
+\texttt{convert.scm} & \texttt{ports.scm} & \texttt{codegen.scm} & \texttt{comms.scm} \\
+\texttt{functions.scm} & \texttt{structs.scm} & \texttt{codegen-m3.scm} & \texttt{passes.scm} \\
+\texttt{interval.scm} & \texttt{integer-types.scm} & \texttt{vary.scm} & \texttt{symbol-append.scm} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Not needed by cast3c}
+
+These are cspc-specific and not loaded by cast3c:
+
+\begin{itemize}
+\item \texttt{cspbuild.scm} --- \texttt{.sys} file parsing and
+      \texttt{build-system!} entry point.
+\item \texttt{lts.scm}, \texttt{product.scm}, \texttt{symbolic.scm},
+      \texttt{saturation.scm}, \texttt{por.scm} --- formal verification
+      (LTS, BDD, MDD, POR).  Not needed initially; can be added later.
+\item \texttt{sim.scm}, \texttt{test.scm}, \texttt{debug.scm} ---
+      cspc simulation and debug utilities.
+\item \texttt{setup.scm} --- cast3c has its own.
+\item \texttt{driver.scm} --- contains \texttt{drive!} which is
+      cspc-specific.  cast3c has its own driver.
+\end{itemize}
+
+\subsection{May need compatible changes}
+
+If the adapter's output does not perfectly match what a shared pass
+expects, the shared file may need a small, backward-compatible change.
+This must be verified empirically (Step~4 in the task list).
+Candidates:
+
+\begin{itemize}
+\item \texttt{convert.scm} --- used by cspc's desugar path; cast3c
+      bypasses it, but other passes may call helpers defined here.
+\item \texttt{codegen-m3.scm} --- if cast3c introduces node types
+      that the code generator doesn't handle (e.g., range-checked
+      assignments).
+\end{itemize}
+
+Any such change must be verified against cspc's existing test suite
+(\texttt{csp/tests/run-test.sh}) to ensure no regression.
+
+\subsection{New (cast3c-specific)}
+
+\begin{center}
+\small
+\begin{tabular}{lp{8cm}}
+\toprule
+File & Purpose \\
+\midrule
+\texttt{setup.scm} & Sets load path to \texttt{csp/src/}, loads shared files
+                      (same sequence as \texttt{cspc.scm}), then loads cast3c files. \\
+\texttt{cast3c-driver.scm} & Top-level entry: parse, elaborate, adapt, compile, emit. \\
+\texttt{cast3c-adapter.scm} & CHP-3 $\to$ cspc S-expression conversion. \\
+\texttt{cast3c-procedures.scm} & CHP-3 procedure $\to$ M3 \texttt{PROCEDURE}. \\
+\texttt{cast3c-records.scm} & Record/enum type registry, pack/unpack, field access. \\
+\texttt{cast3c-tasks.scm} & Task inlining at S-expression level (pre-adapter). \\
+\texttt{cast3c-topology.scm} & Multi-process wiring module generation. \\
+\texttt{cast3c-rangecheck.scm} & Range-check insertion for \texttt{nat[lo..hi]}. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%% ====================================================================
+\section{Build scaffolding}
+
+\subsection{\texttt{m3makefile}}
+
+Because cast3c imports \texttt{cspclib}, the \texttt{m3makefile} is
+minimal:
+
+\begin{lstlisting}
+import ("cspclib")        % all SchemeStubs, compiled Scheme, etc.
+import ("parseparams")    % command-line parsing
+
+include ("scms")          % cast3c-specific compiled Scheme only
+
+ExportSchemeStubs ("cast3c")
+importSchemeStubs ()
+LinkCompiledSchemeAs ("Cast3cCompiled")
+
+implementation ("Main")
+program ("cast3c")
+\end{lstlisting}
+
+\noindent
+The \texttt{scms} file lists only the cast3c-specific Scheme modules
+(adapter, procedures, records, tasks, topology, rangecheck, driver).
+All cspc modules are inherited from \texttt{cspclib}.
+
+\subsection{\texttt{Main.m3}}
+
+Copied from \texttt{csp/src/Main.m3} with these changes:
+
+\begin{itemize}
+\item Usage string updated for cast3c commands.
+\item \texttt{IMPORT Cast3cCompiled} instead of \texttt{CspcCompiled}.
+\item Subcommands:
+  \begin{itemize}
+  \item \texttt{cast3c compile <file.cast3>} --- full pipeline to M3 code.
+  \item \texttt{cast3c repl} --- interactive REPL with compiler loaded.
+  \item \texttt{cast3c eval <expr>} --- evaluate Scheme expression.
+  \item \texttt{-scm} --- raw REPL (legacy, same as cspc).
+  \end{itemize}
+\item \texttt{LoadSetup} loads \texttt{cast3c/src/setup.scm} instead
+      of \texttt{src/setup.scm}.
+\end{itemize}
+
+\subsection{\texttt{m3overrides}}
+
+Add a line to the top-level \texttt{m3overrides}:
+\begin{lstlisting}
+override("cast3c", TOP & "/cast3/cast3c")
+\end{lstlisting}
+
+%% ====================================================================
+\section{Test infrastructure}
+
+\subsection{\texttt{run-test.sh}}
+
+Modeled directly on \texttt{csp/tests/run-test.sh}.  The key
+difference: instead of passing a \texttt{.procs} file to
+\texttt{drive!}, it passes a \texttt{.cast3} file to the cast3c
+driver:
+
+\begin{lstlisting}[language=sh]
+cast3c -scm <<EOF
+(require-modules "time" "display")
+(define t-start (Time.Now))
+(load "setup.scm")
+(cast3c-compile-file! "$CAST3_FILE")
+(define t-done (Time.Now))
+(dis "Total: " (number->string (- t-done t-start)) "s" dnl)
+(exit 0)
+EOF
+\end{lstlisting}
+
+\subsection{Test cases}
+
+\begin{center}
+\begin{tabular}{llp{7cm}}
+\toprule
+Test & Type & What it exercises \\
+\midrule
+\texttt{buffer.cast3} & Single process & Simplest: \texttt{*[L?x; R!x]}.
+    Exercises adapter, cellinfo, \texttt{compile!}, \texttt{do-m3!}. \\
+\texttt{counter.cast3} & Single process & Variable, arithmetic, loop.
+    Exercises type mapping, interval analysis. \\
+\texttt{prodcons/} & Two processes & Producer $\to$ consumer via channel.
+    Exercises topology wiring, multi-process compilation. \\
+\texttt{pipeline/} & Three processes & Source $\to$ buffer $\to$ sink.
+    Exercises pipeline topology. \\
+\texttt{minimips\_seq} & Single process & Full MIPS sequential spec.
+    Exercises procedures, records, enums, pack/unpack,
+    7 hex test vectors.  The primary correctness test. \\
+\texttt{minimips\_pipe} & Seven processes & MIPS pipeline.
+    Exercises everything.  200K+ IPS target. \\
+\texttt{fp\_add} & Single process & IEEE 754 FP adder.
+    103 test vectors.  The most sensitive test. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Differential testing}
+
+For every test, the script runs the same design through both the
+CHP-3 interpreter and the cast3c compiler, then diffs the output.
+Any divergence is a bug.
+
+\begin{lstlisting}[language=sh]
+# Interpreter path:
+cast3fe file.cast3 | mscheme -e '(load "interp.scm") ...'
+# Compiler path:
+cast3c compile file.cast3 && cm3 -build && ./build/program
+# Compare:
+diff interp.out compiled.out
+\end{lstlisting}
+
+%% ====================================================================
+\section{Steps}
+
+\subsection{Step $-$1: Split cspc into library + executable}
+
+Create \texttt{csp/cspclib/src/} with a \texttt{m3makefile} that
+contains everything from \texttt{csp/src/m3makefile} except
+\texttt{implementation("Main")} and \texttt{program("cspc")}.
+Replace those with \texttt{library("cspclib")}.
+
+Reduce \texttt{csp/src/m3makefile} to just:
+\begin{lstlisting}
+import ("cspclib")
+implementation ("Main")
+program ("cspc")
+\end{lstlisting}
+
+Add \texttt{override("cspclib", TOP \& "/csp/cspclib")} to the
+top-level \texttt{m3overrides}.
+
+Build cspc and verify it still works:
+\begin{lstlisting}[language=sh]
+cd csp/cspclib/src && cm3 -override       # build library
+cd csp/src && cm3 -override               # build executable
+cd csp/tests && bash run-test.sh          # verify HelloWorld
+\end{lstlisting}
+
+This step is a prerequisite for everything else and must not
+regress cspc.
+
+\subsection{Step 0: Cleanup and file moves}
+
+Delete all Python files from \texttt{cast3/elaborate/src/}:
+\texttt{test-adapter.py}, \texttt{test-cast3c-buffer.py},
+\texttt{test-cast3c-procedures.py}, \texttt{test-cast3c-rangecheck.py},
+\texttt{test-cast3c-tasks.py}, \texttt{test-phase-g.py},
+\texttt{run-design-lint.py}, \texttt{run-design-lint-compare.py}.
+
+Move the cast3c Scheme files from \texttt{cast3/elaborate/src/} to
+\texttt{cast3/cast3c/src/}: \texttt{cast3c-adapter.scm},
+\texttt{cast3c-procedures.scm}, \texttt{cast3c-records.scm},
+\texttt{cast3c-tasks.scm}, \texttt{cast3c-topology.scm},
+\texttt{cast3c-rangecheck.scm}, \texttt{cast3c.scm}.
+
+\subsection{Step 0b: Re-implement useful Python tests in Scheme}
+
+The deleted Python files contained unit tests for the adapter,
+procedures, records, tasks, range checks, and ghost/pragma handling.
+The test \emph{logic} is valuable even though the implementation
+language is wrong.  Re-implement the essential tests as Scheme
+scripts that can be run under \texttt{cast3c -scm} (or
+\texttt{mscheme}).
+
+Each test file should be a self-contained Scheme script that loads
+the module under test, runs assertions, and prints a pass/fail
+summary.  Pattern:
+
+\begin{lstlisting}[language=lisp]
+;; test-adapter.scm
+(load "cast3c-adapter.scm")
+
+(define pass 0)
+(define fail 0)
+
+(define (check name expected actual)
+  (if (equal? expected actual)
+      (set! pass (+ pass 1))
+      (begin (set! fail (+ fail 1))
+             (dis "FAIL: " name dnl)
+             (dis "  expected: " (pp-to-string expected) dnl)
+             (dis "  actual:   " (pp-to-string actual) dnl))))
+
+(check "var-decl -> var1"
+  '(var1 (decl1 (id x) (integer #f #f 8 ()) none))
+  (cast3c-convert-stmt '(var-decl "x" (nat-sugar-type (int-lit 8)))))
+
+;; ... more checks ...
+
+(dis pass "/" (+ pass fail) " passed" dnl)
+(if (> fail 0) (exit 1))
+\end{lstlisting}
+
+Minimum coverage: adapter conversion (5 tests), procedure emission
+(3 tests), record field access (3 tests), task inlining (2 tests),
+range check insertion (2 tests), ghost/pragma stripping (2 tests).
+These tests will be run as part of \texttt{run-test.sh --unit}.
+
+\subsection{Step 1: Build scaffolding}
+
+Create \texttt{cast3/cast3c/src/m3makefile} and
+\texttt{cast3/cast3c/src/Main.m3} as described in Section~4.
+Create \texttt{cast3/cast3c/src/scms}.
+Add override to top-level \texttt{m3overrides}.
+Build with \texttt{cm3 -override} and verify the binary appears
+at \texttt{cast3/cast3c/ARM64\_DARWIN/cast3c}.
+
+\subsection{Step 2: Setup and driver}
+
+Write \texttt{cast3/cast3c/src/setup.scm} that:
+\begin{enumerate}
+\item Sets \texttt{**scheme-load-path**} to include \texttt{csp/src/}.
+\item Loads the same sequence of shared files as \texttt{cspc.scm}
+      (pickle through passes), excluding
+      \texttt{driver.scm}, \texttt{cspbuild.scm}, and the formal
+      verification files.
+\item Loads the cast3c-specific files (adapter, procedures, records,
+      tasks, topology, rangecheck).
+\end{enumerate}
+
+Write \texttt{cast3/cast3c/src/cast3c-driver.scm} with entry points:
+\begin{itemize}
+\item \texttt{(cast3c-compile-file! "file.cast3")} --- full pipeline
+      for a single-process design.
+\item \texttt{(cast3c-compile-design! "top.cast3")} --- multi-process
+      design with topology.
+\end{itemize}
+
+\subsection{Step 3: Smoke test}
+
+Run \texttt{cast3c -scm} with a heredoc that loads \texttt{setup.scm}
+and prints ``OK''.  Fix any load errors (missing files, name
+collisions, undefined variables).
+
+\subsection{Step 4: Compatibility audit}
+
+For each of the $\sim$35 shared cspc Scheme files, verify that the
+adapter's output format is compatible with what the file expects.
+In particular:
+
+\begin{itemize}
+\item Does \texttt{visit.scm}'s \texttt{visit-stmt} handle all node
+      types emitted by the adapter?
+\item Does \texttt{analyze.scm}'s \texttt{find-declared-vars} find
+      \texttt{var1} declarations?
+\item Does \texttt{blocking.scm}'s \texttt{stmt-may-block?} handle
+      all adapter node types?
+\item Does \texttt{codegen-m3.scm} handle all node types that survive
+      the 9-pass pipeline?
+\end{itemize}
+
+List any incompatibilities.  For each, determine whether to:
+(a)~fix the adapter output, (b)~make a compatible change to the
+shared file, or (c)~add a cast3c-specific post-pass.
+
+\subsection{Step 5: Buffer end-to-end}
+
+Write \texttt{cast3/cast3c/tests/run-test.sh} and
+\texttt{buffer.cast3}.  Run the buffer through cast3c.  Verify M3
+files appear in \texttt{build/src/}.  Optionally build with
+\texttt{cm3} and run.
+
+\subsection{Step 6: Two-process end-to-end}
+
+Producer $\to$ consumer test.  Exercises topology wiring, channel
+creation, multi-process compilation.
+
+\subsection{Step 7: Compatibility fixes}
+
+Apply any fixes identified in Step~4.  For changes to shared cspc
+files, verify no regression by running
+\texttt{csp/tests/run-test.sh} on the HelloWorld example and at
+least one other test.
+
+\subsection{Step 8: MIPS sequential}
+
+Compile \texttt{minimips\_seq.cast3} through cast3c.  Run all 7
+hex tests.  Compare output against the CHP-3 interpreter.
+
+\subsection{Step 9: Differential test framework}
+
+Write a script that automates the interpreter-vs-compiler comparison
+for all test cases.  Integrate into
+\texttt{cast3/scripts/run-all-tests.sh}.
+
+%% ====================================================================
+\section{Agent task assignments}
+
+\begin{longtable}{clp{8.5cm}c}
+\toprule
+\# & Agent & Task & Depends \\
+\midrule
+\endhead
+$-$1 & D & \textbf{Split cspc into library + executable.}  Create
+        \texttt{csp/cspclib/src/m3makefile} with all SchemeStubs,
+        Modules, compiled Scheme, producing \texttt{library("cspclib")}.
+        Reduce \texttt{csp/src/m3makefile} to \texttt{import("cspclib")}
+        + \texttt{Main.m3} + \texttt{program("cspc")}.  Add
+        \texttt{m3overrides} entry.  Build both.  Verify cspc still
+        passes \texttt{csp/tests/run-test.sh}. & --- \\
+\addlinespace
+0 & A & \textbf{Cleanup.}  Delete all \texttt{.py} files from
+        \texttt{cast3/elaborate/src/}.  Move cast3c \texttt{.scm}
+        files to \texttt{cast3/cast3c/src/}.  Remove stale
+        \texttt{cast3c.scm} from \texttt{elaborate/src/}. & $-$1 \\
+\addlinespace
+0b & C & \textbf{Re-implement tests.}  Re-implement the essential
+         Python unit tests as Scheme scripts (adapter, procedures,
+         records, tasks, range checks, ghost/pragma).  17+ checks
+         total, runnable under \texttt{cast3c -scm} or
+         \texttt{mscheme}. & 0 \\
+\addlinespace
+1 & D & \textbf{Build scaffolding.}  Create
+        \texttt{cast3/cast3c/src/m3makefile} with
+        \texttt{import("cspclib")}, cast3c-specific \texttt{scms},
+        \texttt{Main.m3}.  Add \texttt{m3overrides} entry.  Build and
+        verify \texttt{cast3c} binary appears. & $-$1, 0 \\
+\addlinespace
+2 & D & \textbf{Setup + driver.}  Write \texttt{setup.scm} and
+        \texttt{cast3c-driver.scm}.  The setup must load shared cspc
+        files from \texttt{csp/src/} via the load path, then load
+        cast3c-specific files. & 1 \\
+\addlinespace
+3 & D & \textbf{Smoke test.}  Run \texttt{cast3c -scm}, load
+        \texttt{setup.scm}, print ``OK''.  Fix any load errors. & 2 \\
+\addlinespace
+4 & B & \textbf{Compatibility audit.}  For each shared cspc
+        \texttt{.scm} file, verify adapter output compatibility.
+        List incompatibilities with fix recommendations. & 0 \\
+\addlinespace
+5 & D & \textbf{Buffer end-to-end.}  Write
+        \texttt{tests/run-test.sh} and \texttt{buffer.cast3}.
+        Compile buffer through full pipeline.  Verify M3 output. & 3 \\
+\addlinespace
+6 & D & \textbf{ProdCons end-to-end.}  Two-process topology test.
+        Verify channel wiring and multi-process compilation. & 5 \\
+\addlinespace
+7 & B & \textbf{Compatibility fixes.}  Apply fixes from task~4
+        to shared cspc files (backward-compatible only).  Verify
+        no regression with \texttt{csp/tests/run-test.sh}. & 4, 5 \\
+\addlinespace
+8 & D & \textbf{MIPS sequential.}  Compile \texttt{minimips\_seq},
+        run 7 hex tests, compare against interpreter output. & 6, 7 \\
+\addlinespace
+9 & D & \textbf{Differential test framework.}  Script that runs
+        interpreter and compiler on same design, diffs output.
+        Integrate into \texttt{run-all-tests.sh}. & 8 \\
+\bottomrule
+\end{longtable}
+
+Task~$-$1 (library split) is the prerequisite for everything and
+must land first.  Tasks~0 and 0b follow sequentially.
+Tasks~1--3 (build, setup, smoke test) are sequential and depend
+on the library split.  Task~4 (compatibility audit) can run in
+parallel with tasks~1--3.  Task~0b (re-implement tests in Scheme)
+can also run in parallel with tasks~1--3 once the file moves are
+done.  Tasks~5--6 (buffer, prodcons) are sequential.  Task~7
+(compatibility fixes) depends on both the audit~(4) and the first
+working end-to-end test~(5).  Tasks~8--9 (MIPS, differential
+testing) are sequential and come last.
+
+The critical path is:
+$-$1 $\to$ 0 $\to$ 1 $\to$ 2 $\to$ 3 $\to$ 5 $\to$ 6 $\to$ 8 $\to$ 9,
+with task~7 joining at~8 via the parallel audit path
+$-$1 $\to$ 0 $\to$ 4 $\to$ 7 $\to$ 8.
+
+%% ====================================================================
+\section{Success criteria}
+
+\begin{enumerate}
+\item \texttt{cast3c} builds from source with \texttt{cm3 -override}.
+\item \texttt{cast3c -scm} loads all Scheme files without error.
+\item Buffer compiles through the full pipeline and produces valid M3.
+\item cspc's existing tests still pass (no regression).
+\item MIPS sequential compiles and passes all 7 hex tests.
+\item Differential testing shows zero divergence on all test cases.
+\end{enumerate}
+
+%% ====================================================================
+\section{Getting started: agent environment reference}
+
+Agents run as the \texttt{cast3dev} user.  This section documents
+every path, tool, and setup step an agent needs.  \textbf{Agents
+must not guess paths.  Use the exact paths listed here.}
+
+\subsection{Repository}
+
+\begin{lstlisting}
+/Users/cast3dev/repo/
+  async-toolkit/m3utils/m3utils/     # ROOT of m3utils
+    m3overrides                       # build overrides (exists)
+    .top                              # TOP="/Users/cast3dev/repo/..."
+    csp/                              # cspc and runtime
+      src/                            # cspc Scheme sources + Main.m3
+      cspgrammar/src/                 # CSP AST library
+      cspsimlib/src/                  # simulation runtime
+      cspparse/src/                   # FCSP parser (cspfe)
+      ARM64_DARWIN/                   # cspc binary (AFTER build)
+    cast3/                            # CAST-3 / CHP-3
+      parse/ARM64_DARWIN/cast3fe      # parser binary (exists)
+      elaborate/src/                  # elaborator + interpreter
+      cast3c/src/                     # cast3c compiler (TO CREATE)
+\end{lstlisting}
+
+\subsection{Tool locations}
+
+All tools are accessible by \texttt{cast3dev} via the \texttt{staff}
+group.
+
+\begin{center}
+\begin{tabular}{lp{9cm}}
+\toprule
+Tool & Path \\
+\midrule
+\texttt{cm3} & \texttt{/Users/mika/cm3/install/bin/cm3} \\
+\texttt{sstubgen} & \texttt{/Users/mika/cm3/install/bin/sstubgen} \\
+\texttt{mscheme} & \texttt{/Users/mika/cm3/install/bin/mscheme} \\
+\texttt{cast3fe} & \texttt{\$ROOT/cast3/parse/ARM64\_DARWIN/cast3fe} \\
+\texttt{cspc} & \texttt{\$ROOT/csp/ARM64\_DARWIN/cspc} (after build) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+where \texttt{\$ROOT} is
+\texttt{/Users/cast3dev/repo/async-toolkit/m3utils/m3utils}.
+
+\subsection{Environment setup}
+
+Every agent task must begin with:
+
+\begin{lstlisting}[language=sh]
+# 1. Set up environment FIRST (before anything else)
+export PATH="/Users/mika/cm3/install/bin:$PATH"
+export RTA_CM3_HOME=/Users/mika/cm3/install
+export CM3=yes
+export M3UTILS="/Users/cast3dev/repo/async-toolkit/m3utils/m3utils"
+
+# 2. Go to the repository
+cd /Users/cast3dev/repo/async-toolkit/m3utils/m3utils
+
+# 3. Ensure .top exists (needed by m3overrides)
+echo 'TOP="/Users/cast3dev/repo/async-toolkit/m3utils/m3utils"' > .top
+
+# 4. Check out the right branch and merge latest
+git fetch origin
+git checkout <branch>
+git merge origin/csp-decomposition --no-edit
+\end{lstlisting}
+
+\noindent
+\textbf{PATH must be set before any build commands.}  Shell scripts
+in the build (e.g., \texttt{stage1.sh}) invoke \texttt{sstubgen},
+\texttt{ktok}, and other tools directly.  They will not be found
+without PATH.
+
+\subsection{Building}
+
+\subsubsection{Full tree build (all of m3utils)}
+
+\begin{lstlisting}[language=sh]
+export PATH="/Users/mika/cm3/install/bin:$PATH"
+export RTA_CM3_HOME=/Users/mika/cm3/install
+export CM3=yes
+cd /Users/cast3dev/repo/async-toolkit/m3utils/m3utils
+make                # builds std target (libraries + programs)
+make regress        # builds regress target (includes csp packages)
+\end{lstlisting}
+
+\noindent
+Notes:
+\begin{itemize}
+\item macOS has \texttt{make} (GNU Make 3.81), not \texttt{gmake}.
+\item \texttt{PATH} must include \texttt{/Users/mika/cm3/install/bin}
+      --- shell scripts in the build (\texttt{stage1.sh}) invoke
+      \texttt{sstubgen} and \texttt{ktok} directly.
+\item \texttt{RTA\_CM3\_HOME} must be set --- without it,
+      \texttt{Make.defs} resolves cm3 to a nonexistent Intel-internal
+      path.
+\item CSP packages are in \texttt{REGSUBS}, which is built by the
+      \texttt{regress} target (after \texttt{std}).
+\item The full build takes a long time (hundreds of packages).
+\end{itemize}
+
+\subsubsection{CSP-only build (verified, fast)}
+
+For building just cspc and its dependencies from a clean checkout:
+
+\begin{lstlisting}[language=sh]
+ROOT=/Users/cast3dev/repo/async-toolkit/m3utils/m3utils
+B="env PATH=/Users/mika/cm3/install/bin:\$PATH cm3 -override"
+
+# Ensure .top exists
+echo "TOP=\"$ROOT\"" > $ROOT/.top
+
+# Build in dependency order:
+(cd $ROOT/simpletoken/src      && $B)   # dep of cspgrammar
+(cd $ROOT/csp/cspgrammar/src   && $B)   # CSP AST library
+(cd $ROOT/csp/cspsimlib/src    && $B)   # simulation runtime
+(cd $ROOT/csp/mdd/src          && $B)   # MDD library
+(cd $ROOT/csp/src              && $B)   # cspc binary
+\end{lstlisting}
+
+\noindent
+This produces the cspc binary at
+\texttt{\$ROOT/csp/ARM64\_DARWIN/cspc}.  After the library split,
+\texttt{cspclib} is inserted between \texttt{mdd} and \texttt{cspc}
+in this sequence, and \texttt{cast3c} is appended.
+
+\subsubsection{Single package rebuild (iterative development)}
+
+After the tree has been built once:
+
+\begin{lstlisting}[language=sh]
+cd <package>/src
+env PATH="/Users/mika/cm3/install/bin:$PATH" cm3 -override
+\end{lstlisting}
+
+New packages (\texttt{cspclib}, \texttt{cast3c}) must be added to
+the \texttt{Makefile}'s \texttt{REGSUBS} list for the full build
+to include them.
+
+\subsection{Verifying cspc works}
+
+After building, run the test script:
+
+\begin{lstlisting}[language=sh]
+cd $ROOT/csp/tests
+bash run-test.sh
+# Expected: HelloWorld compiles, "DONE" banner printed
+\end{lstlisting}
+
+\subsection{Git configuration}
+
+The cast3dev account has:
+\begin{lstlisting}
+git remote: origin -> /Users/mika/cm3/intel-async (local)
+git user.name: (misconfigured, needs fixing)
+git user.email: cast3-agent@localhost
+\end{lstlisting}
+
+Agents should use \texttt{csp-decomposition} as the merge base.
+Branch names: \texttt{cast3-agent-a} through \texttt{cast3-agent-d}.
+
+\subsection{What does NOT exist yet}
+
+The following must be created by the agent tasks:
+\begin{itemize}
+\item \texttt{csp/cspclib/} --- does not exist (Task~$-$1 creates it)
+\item \texttt{cast3/cast3c/} --- does not exist (Task~0 creates it)
+\item \texttt{cspc} binary in cast3dev's repo --- not yet built
+      (the \texttt{ARM64\_DARWIN/} directory under \texttt{csp/} is
+      empty)
+\item \texttt{cspgrammar}, \texttt{cspsimlib} libraries --- not yet
+      built in cast3dev's repo
+\end{itemize}
+
+\subsection{Common pitfalls}
+
+\begin{enumerate}
+\item \textbf{Missing \texttt{.top} file.}  cm3 will fail with
+      ``cannot find .top'' if the file doesn't exist.  Always
+      create it first (step~4 above).
+\item \textbf{Wrong branch.}  The agent branches track
+      \texttt{cast3dev} remote, not \texttt{origin}.  Use local
+      branch names.  Merge \texttt{csp-decomposition} (local), not
+      \texttt{origin/csp-decomposition}.
+\item \textbf{Tools not in PATH.}  Build scripts invoke
+      \texttt{sstubgen}, \texttt{ktok}, and other tools directly.
+      Always \texttt{export PATH} \emph{before} running
+      \texttt{make} or \texttt{cm3}.  Using \texttt{env PATH=...
+      make} is not sufficient --- child shell scripts do not
+      inherit it reliably.
+\item \textbf{Build order.}  \texttt{cspclib} depends on
+      \texttt{cspgrammar} and \texttt{cspsimlib}.  Build those first.
+\item \textbf{No Python.}  Do not write Python scripts.  Use
+      shell (\texttt{sh}), Scheme (\texttt{.scm}), or Modula-3.
+\item \textbf{File ownership.}  All files in
+      \texttt{/Users/cast3dev/repo/} must be owned by
+      \texttt{cast3dev:cast3team}.  If \texttt{cm3} fails with
+      \texttt{errno=13} (permission denied) on a build directory,
+      the ownership is wrong.  Report it --- do not attempt to fix
+      it.
+\end{enumerate}
+
+\end{document}

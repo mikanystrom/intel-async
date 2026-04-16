@@ -1,0 +1,357 @@
+A human expert has reviewed the document "The CAST-3 and CHP-3
+Languages" and has the following findings.
+
+Each finding is important to follow and implement exactly as stated.
+If something is impossible to implement because of contradictions or
+things unclear, DO NOT GUESS.  Stop and ask questions.
+
+In this review, "CAST" and "CHP" all caps or lower case will mean
+CAST3 and CHP3.  Fulcrum's CAST and CSP will be called FCAST and FCSP.
+
+The report has deep issues and is going to need a THOROUGH REWORKING.
+These changes will cascade through many thousands of lines of code but
+that is just the way it is.
+
+For EACH item in this review, we will need to construct a language
+parsing, interpretation, and compilation test.
+
+NEW BIG TASK: create an *interpreter* for the CAST3/CHP3 language, as a
+demonstration that the language is interpretable.  Let's put porting cspc
+on the back burner.  It must be done eventually, but the interpreter is
+needed to demonstrate that the language makes any sense at all.  An
+alternative would be a simple, inefficient compiler.  But cspc is a very
+highly optimizing compiler and we should not use it as our test bench.
+
+Other big open: the report is almost silent on the TYPES of ports and
+channels.
+
+We need to distinguish ports from channels, again, consult FCSP reference.
+
+Overall principles
+==================
+
+1. What we are trying to do is to take FCSP and combine it with a more
+expressive elaboration language than FCAST.
+
+2. Our new CAST is to be based on Modula-3 (M3).  DOWNLOAD and READ
+the Modula-3 report from DEC SRC.  Apply its principles IN DETAIL when
+appropriate.
+
+3. IN GENERAL, CHP should hew as closely to FCSP as possible, and CAST should
+hew as closely to M3 as possible.
+
+4. Most of the time, Pascal conventions should be preferred over C
+conventions, except sometimes within CHP bodies where terseness is
+valuable in expression syntax.
+
+Examples.  ALWAYS use := instead of = for assignment.  Use begin..end
+in code blocks, with only one exception, language bodies in CAST.  chp
+{ ... } subcells { ... } etc. are accepted.
+
+5. Zero is a number and should always be legal as a cardinality.  Sets
+with zero members, procedures with zero parameters, lists with zero
+members, types with zero members, arrays with zero elements.  All
+these are sound and must be supported.
+
+6. Generally follow Modula-3 in not special casing semantic rules.
+Language features should be stated as instances of more general
+rules whenever possible.  The report does a good job at this when
+talking about concrete parameters to interfaces as coming as anonymous
+imports.
+
+Higher-level issues
+===================
+
+The document author has misunderstood the Modula-3 module system
+AGAIN.  Review the Modula-3 report and understand the relationship
+between a Modula-3 INTERFACE and a Modula-3 MODULE.  Technically these
+are both modules of two kinds (interface modules and implementation
+modules) but we call them somewhat loosely interface and module.
+Beyond this point in the document I'm going to use the words as
+meaning the two separate things interface -> interface module ; module
+-> implementation module.
+
+An interface is a group of declarations and a namespace.  A module
+exports an interface.  modules are private namespaces that export
+the functionality of interfaces.  Read and understand this WELL in the
+modula-3 report.
+
+One change we may want to make is to get rid of the keyword "generic".
+Every interface and every module can be generic simply by having an
+argument list.  If the argument list is empty, it's not generic.
+
+There is a problem, however, and we will need to research this, and that is:
+how do we get the argument list to a module?  The simplest method is to force
+a module to have the argument list of the interfaces it exports (in sequence
+I suppose? can we figure this out?)
+
+The use of a concrete type as the parameter type of an interface or module
+is something we have to support.
+
+FROM I IMPORT X; must be supported!
+
+The language designer has misunderstood the role of TYPE vs REVEAL in
+Modula-3.  The idea is that a TYPE is only declared in exactly
+one place.  REVEAL is used to reveal something about a type by
+saying it is a subtype of another type.  Read this section of the Modula-3
+report and apply it to our case.  This distinction is related to but
+fundamentally somewhat orthogonal to interface/module.  We may have to discuss
+this more.
+
+Processes must have port lists.  And that's what they are called: PORT lists.
+A process without a port list makes no sense.  FCAST metalanguage parameters,
+however, can definitely be pushed up as interface parameters.
+
+Declarations must have scope as in M3; that is that procedures and
+variables are lexically scoped but are generally available all over their
+scope (including before they are declared).
+
+Functions should be renamed "procedures" as in Pascal---consistently.
+Procedures should follow standard Modula-3 rules.
+The concept of "pure function" is a good one but that we need to allow to
+be just a "procedure".  A "pure procedure" means something specific in programming and it's not what we mean here so we need to stop using the nomenclature "pure function".
+
+Note that FCSP has "functions" that cannot access static variables (they
+are pure in the sense that all their parameters come from parameter lists),
+and they cannot recurse, because of no forward declarations.  The FCSP compiler
+cspc implements functions *strictly* through inlining.
+
+We need to *add* "tasks" to CHP.  These should have essentially the
+functionality of FCSP functions, and must be fully inlinable.  They can
+access ports, but cannot recurse.  So no forward declarations.
+
+We then continue using procedures as in Modula-3 within CAST and CHP.
+These procedures cannot be inlined, cannot access ports, but CAN be
+recursive (even mutually recursive).
+
+Detailed paper review
+=====================
+
+Heritage.  Do not mention Lean here; that's just an arbitrary choice for now (hopefully a good one).  Well you can mention it but it's not part of our system per se.
+
+Lexical structure.  Integer literals.  There is absolutely no reason not
+to support numbers of bases 2-36 using M3 syntax, everywhere.  Also
+support 0x and be clear that for bases 11-36, letters can be either case.
+
+Why is <: two tokens?  That makes no sense, that character combination is
+not legal in any other context.
+
+Be clear that this section applies to both CAST and CHP.
+
+Interfaces. Switch to M3 syntax for records.
+
+type header = record
+   version : ...;
+end;
+
+
+
+Module Body Items: N could be computed in module Ring (not just passed in).
+
+Multiple Modules per Interface: This totally misunderstands the M3
+module system. The idea is NOT that you have multiple module
+implementations of an interface.  The idea is that you use the
+interface/module mechanism to control visibility of your symbols.
+Multiple implementations of something we handle through the type
+system, not through the module system.  Please review some M3 examples
+from our (extensive) M3 code base.
+
+In Multiple Interfaces Per Module, channel communications appear in T
+on A and B without their being declared anywhere.  Fix.
+
+The Gotcha is ... wrong.  You've misunderstood modules.  Modules are not
+types.
+
+Value parameters: binds an elaboration-time constant?  Isn't it just that
+if the value is elaboration-time computable where it appears in the
+instantiaton it is OK?
+
+Also we need to have interface values.  For example, probably the below
+should be valid:
+
+interface Array(elem : interface; size : nat);
+  type t = array [0..size - 1] of elem.T;
+end Array.
+
+procedure fact(-n : nat) : nat =
+  begin
+    [ n = 0 -> fact := 1 [] n > 0 -> fact := n * fact(n - 1) ]
+  end fact;
+
+interface myArray = Array(csr_msg, fact(3));
+
+(* end example *)
+
+get rid of "pure function" everywhere.
+
+5.7 again how do you bind module parameters when you just instantiate an
+interface.  Look at how cm3 does it with m3makefiles but don't feel compelled
+to copy that solution.  We would likely want to get the module params
+from the interface params ------- somehow!!!!  NOT SURE HOW.
+
+5.8 Edge cases
+
+Get rid of the ridciulous restriction that the grammar requires at least
+one parameter.
+
+Parameter mismatch.  Currying MIGHT be ok..?  You can always say it's
+syntactic sugar:
+
+given
+
+interface stuff(a, b : nat);
+,,,
+end stuff.
+
+you can imagine that
+
+interface stuff3 = stuff(3);
+
+could mean
+
+interface stuff3(b : nat) = stuff(3, b);
+
+Or something along these lines.  THIS SYNTAX IS NOT AUTHORITATIVE.
+
+Chapter 6, Imports.
+
+Do we really need to distinguish between . and :: ?
+
+What about separate compilation?
+
+Chapter 7 Types
+
+Get rid of "Bounded" in "Bounded Naturals" and "Bounded Integers".
+These are not bounded.
+
+Unbounded forms ABSOLUTELY may occur in CHP code.  They just won't be
+synthesizable to hardware.  REVIEW THE FCSP REFERENCE here.
+
+"A common pattern uses unbounded int" -- no!  unbounded int IS the type of
+EVERY intermediate expression in the language.  Read that again until it
+sinks in.
+
+Ring Arithmetic.  It doesn't really make sense that the values of nat
+and bits are different from each other.  They are the same values.
+Also in light of the above ... bits don't really make sense.  This is a
+SERIOUS OPEN that we have to discuss in question-and-answer form.
+
+Yes, boolean is distinct from nat[1] or bits[1], absolutely.  We do need
+to able to convert.
+
+One C-ism that should be supported in expressions is the ternary ? :
+
+7.9 Branded Types.  Read "How the Language Got its Spots" (M3).
+
+7.10 *can* we support multi-dot identifiers?  (As in Java)
+
+8 Process types and process bodies
+
+"A process may contain any combination of these blocks" -- what if it
+contains the same kind of block repeatedly?  I don't think this is legal.
+
+9 I think will be superseded, a bit.
+
+10 "the replacement type must refine the original type" (under WHAT process
+algebra.. this is tricky!)
+
+11 missing the abort statement.
+
+11.7 selections need to read the FCSP manual and copy what it has, including
+deterministic and nondeterminstic selections.
+
+Repetitions are completely wrong here.  Need to fix.  The FCSP manual
+goes into this stuff in intricate detail.
+
+Note that in CAST, [] must be nondeterministic.  This is a language quirk...
+
+assert shouldn't use special syntax.  Use parentheses.
+
+12 Expressions: Just use FCSP.  I was wrong earlier when I introduced
+div and mod, we should just use % / since we don't have floating point.
+
+12.9 copy Modula-3 and state the type name, don't allow "anonymous types"
+to appear (what would that even mean?)
+
+12.10 state the zero elements.  Or better yet just reference the FCSP
+reference, this is clear there.
+
+Chapter 13.  Rename to procedures throughout.
+
+Use begin/end, not parens.
+
+Important to understand functions in FCSP may absolutely perform channel
+ops.  We will support that with tasks, which are otherwise the same
+as functions except as described above.  Need a new chatper for tasks.
+
+Get rid of "most parametrs are input" huh???
+
+In the foreign interface to M3 need to talk about type mapping.
+
+Chapter 14.  Ghost state
+
+This chapter needs to talk about control flow and functions.  Both should
+be allowable and available for ghosts.  Also foreign procedures (M3)
+should be.
+
+Chapter 15.
+
+Do we need this stuff, it's in CDB3.  If we DO need it, we should review
+
+1. Eiffel (read manual)
+
+2. SVA
+
+3. TLA+
+
+etc.
+
+I do tend to agree though that we do want the guarantees to be stated
+so they can be mapped into and out of CDB.  Can they be formalized
+and not just strings?  Can we allow both?
+
+Chpater 16.  Can leave this as just a stub for PRS and HSE.
+
+Chapter 17.  This is tricky.  The stuff that goes in the "env"
+should be stated as having the "opposite interface" to the process.
+(Because it does---it's a process with an inverted interface.)
+
+18.4
+loop syntax in CHP is JUST a loop.  It does NOT create elaboration
+time unrolling.  That's just how the compiler does it if it can (? does
+it even do that ?)  N is not required to be constant except for < , i : N :..>
+which DOES have to be unrolled at elab time.
+
+Chapter 19 subtype relationship
+
+This is a SUPER important chapter and needs to be handled with GREAT care.
+
+Read the Modula-3 report.  Types are sets, sets of members.
+
+It's contradicting itself in many ways.
+
+bits and nat have the same members so they are the same types.
+
+19.3 branded types, i'm really not sure this will work.  In fact I think
+it won't and we'll have to abandon it.  Explain why.
+
+19.4 port compatibility; bidirectional port? No such thing...  (I mean
+FCSP may have it but we probably shouldn't)
+
+Need a discussion of multiple inheritance.  Yes or no?  Can we do the
+Java rule sensibly, multiple inheritance of interfaces?  Why is this better
+or easier than C++'s complicated rules?
+
+This review obviously will lead to lots of changes to the grammar but
+I won't list them here.
+
+
+
+
+
+
+
+
+
+
+

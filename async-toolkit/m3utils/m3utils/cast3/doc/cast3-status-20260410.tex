@@ -1,0 +1,331 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{verbatim}
+\usepackage{xcolor}
+\usepackage{listings}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  breaklines=true,
+  frame=single,
+  framesep=4pt,
+  xleftmargin=8pt,
+}
+
+\title{CAST-3 / CHP-3 / CDB-3 \\ Project Status Report}
+\author{}
+\date{April 10, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The CAST-3 project --- a redesign of the FCAST/FCSP hardware
+description toolchain into three co-designed pieces (CAST-3
+structural, CHP-3 behavioral, CDB-3 contract database) --- has
+moved from language-design notes to a working compiler, an
+elaborator, an interpreter, and a Lean proof framework.  The
+seven-process pipelined MiniMIPS now runs end-to-end through the
+CHP-3 interpreter, executing 1168 instructions across 74{,}000+
+rendezvous events in 120 seconds.  A consolidated CHP
+transformation catalog covering literature, soundness conditions,
+and proof methods has been delivered as a 13-page integrated
+report.
+
+The focus over the next phase is to discharge the Lean refinement
+obligations for the MIPS pipeline, broaden multi-level
+representation beyond the counter and GCD demos, and start the
+synthesis-to-RTL path.
+
+\section{Component status}
+
+\begin{longtable}{lll}
+\toprule
+Component & State & Notes \\
+\midrule
+Lexer / parser     & Working   & 240 test inputs across the grammar \\
+Elaborator         & Working   & generics, subcells, abstractions, ghost vars \\
+Interpreter        & Working   & 31 interp tests, 27 ops tests, 7 MIPS hex programs \\
+Lean extraction    & Working   & CHP, RTL, wiring, abstractions emitted \\
+Lean proof library & Partial   & 20 proof modules; sorry markers in 8 \\
+CDB-3 database     & Stub      & schema sketched, no implementation \\
+RTL synthesis      & Not started & dehandshaking + scheduling deferred \\
+Old-CAST translator & Not started & deferred per plan \\
+\bottomrule
+\end{longtable}
+
+\section{Test coverage}
+
+\begin{longtable}{lr}
+\toprule
+Suite & Cases \\
+\midrule
+Parser / elaborator (\texttt{cast3/tests/}) & 240 \\
+Operator semantics (\texttt{cast3/tests/ops/}) & 27 \\
+Interpreter end-to-end (\texttt{cast3/tests/interp/}) & 31 \\
+MiniMIPS hex programs, hand-written (\texttt{cast3/tests/interp/hex/}) & 7 \\
+Additional hex files (data segments, larger programs) & 6 \\
+Design files under \texttt{cast3/designs/} & 58 \\
+Lean proof modules (\texttt{cast3/formal/Cast3/Proofs/}) & 20 \\
+Generated Lean files (\texttt{cast3/formal/Cast3/Generated/}) & 14 \\
+\bottomrule
+\end{longtable}
+
+The 7 hand-written MiniMIPS hex programs (trivial, arith,
+branch, loop, jal, memory, count10) all pass on the sequential
+model, and the pipelined model runs the full count10 trace
+through the seven-process composition without deadlock.  Six
+additional hex files (count10k, count100k, sort and their data
+segments) exercise the model at larger scale.
+
+\section{The MiniMIPS milestone}
+
+The seven-process pipelined MiniMIPS lives in
+\texttt{cast3/designs/minimips/pipeline/} as a set of CAST-3
+modules:
+
+\begin{itemize}
+\item \texttt{minimips\_fetch.cast3} --- PC, instruction-memory port,
+      branch-target merge
+\item \texttt{minimips\_decode.cast3} --- field extraction, register
+      requests
+\item \texttt{minimips\_execute.cast3} --- ALU, branch evaluator
+\item \texttt{minimips\_memstage.cast3} --- LD/ST issue
+\item \texttt{minimips\_writeback.cast3} --- register-file writes
+\item \texttt{minimips\_regfile.cast3} --- 32-entry projection server
+\item \texttt{minimips\_datamem.cast3} --- data-memory projection server
+\item \texttt{minimips\_pipeline\_top.cast3} --- subcells composition
+\end{itemize}
+
+The composition demonstrates the projection / DDD transformation
+in concrete form: the register file and the data memory are
+extracted as separate processes communicating with the pipeline
+over channels, exactly as in Martin et al.\ 1997.  All eight
+files parse and elaborate; the pipeline runs through the
+interpreter to completion on the count10 program.
+
+\section{Multi-level representation}
+
+The Galois-connection-style abstraction framework (Phase 1--3 of
+the multi-level plan) is in place:
+
+\begin{itemize}
+\item Surface syntax: \texttt{abstraction Foo : Concrete -> Abstract by
+      alpha(\ldots) \ldots\ gamma(\ldots) \ldots\ end Foo;}
+\item Parser support, elaborator support, and Lean extraction
+\item Worked example: counter (concrete bit vector to abstract
+      natural) end-to-end through Lean
+\item Worked example: GCD at three levels (math, bits, abstract)
+      with extracted Lean files in
+      \texttt{cast3/formal/Cast3/Generated/gcd\_abs.lean}
+\end{itemize}
+
+The framework still needs concrete alpha/gamma function bodies
+in Lean (currently only metadata is preserved across the
+extraction boundary), and a wider set of demonstrators.
+
+\section{Lean proof library}
+
+\begin{longtable}{ll}
+\toprule
+Module & Purpose \\
+\midrule
+\texttt{Refinement.lean} & Forward-simulation framework \\
+\texttt{Compositional.lean} & Compositional refinement (sorry) \\
+\texttt{PipelineDecomposition.lean} & Pipeline-stage refinement (sorry) \\
+\texttt{PipelineRefinement.lean} & Concrete pipeline obligations \\
+\texttt{StageRefinement.lean} & Single-stage refinement \\
+\texttt{BufferRefinement.lean} & Slack-introduction proof \\
+\texttt{BufferInsertion.lean} & Buffer-insertion lemmas \\
+\texttt{ElasticBuffer.lean} & Elastic buffer model \\
+\texttt{GaloisConnection.lean} & Abstraction lattices, composition \\
+\texttt{SlackElasticity.lean} & Cortadella--Manohar slack lemma \\
+\texttt{SlackElasticityReal.lean} & Concrete instance (sorry) \\
+\texttt{NetworkSemantics.lean} & Channel-network model (sorry) \\
+\texttt{CounterRefinement.lean} & Counter abstraction proof \\
+\texttt{GCDRefinement.lean} & GCD multi-level refinement \\
+\texttt{SHA256Refinement.lean} & SHA256 refinement \\
+\texttt{SHA256Spec.lean} & SHA256 specification \\
+\texttt{MipsPipelineRefinement.lean} & Burch--Dill flushing for MIPS (sorry) \\
+\texttt{FPConvertSpec.lean} & Floating-point converter spec (sorry) \\
+\texttt{BrentKungSpec.lean} & Brent--Kung adder spec (sorry) \\
+\texttt{Test/AbstractionDemo.lean} & Counter abstraction demo (sorry) \\
+\bottomrule
+\end{longtable}
+
+Eight modules contain \texttt{sorry} markers.  Discharging these,
+in particular the MIPS pipeline obligation, is the main proof
+work for the next phase.
+
+\section{CHP transformation catalog}
+
+A four-track parallel investigation produced four documents and
+one consolidated report on CHP transformations used to derive
+real hardware:
+
+\begin{itemize}
+\item \texttt{transformation-literature-review.tex} --- survey of
+      Martin, Manohar, Lines, Davies--Lines, Burns--Martin
+\item \texttt{chp-transformation-catalog.tex} --- five named
+      transformations with CHP-3 examples and MIPS instances
+\item \texttt{chp-transformation-soundness.tex} --- necessary
+      and sufficient conditions, counterexamples
+\item \texttt{chp-transformation-proofs.tex} --- simulation,
+      prophecy/history, flushing, invariants, coupling
+\item \texttt{chp-transformations-unified.tex} --- 13-page
+      integrated report (16 references)
+\end{itemize}
+
+The five named transformations are projection / DDD, multi-token
+loops, representation transformation, straight pipelining, and
+function server.  Each entry in the unified report carries its
+example, soundness conditions, and proof method together rather
+than scattered across far-apart sections.
+
+\section{Multi-phase clocking research}
+
+A side investigation collected references on multi-phase clocking
+strategies relevant to async-friendly synchronous design:
+
+\begin{itemize}
+\item Mead--Conway 1980 --- two-phase non-overlapping
+\item Glasser \& Dobberpuhl 1985, \textit{The Design and Analysis
+      of VLSI Circuits} --- chapter on clocking
+\item Cheng PhD thesis (2020), Beerel group, USC --- three-phase
+      latch-based pipelining
+\item Cheng et al.\ DATE 2020, TCAD 2022, arXiv:1906.10666
+\item Leiserson--Saxe retiming
+\end{itemize}
+
+This material informs the eventual RTL synthesis path; the
+clock-discipline choice is not yet locked in.
+
+\section{Multi-agent orchestration}
+
+The project has been using four parallel Claude Code agents
+(\texttt{cast3-agent-a/b/c/d}) running as a separate Unix user in
+tmux sessions, dispatched through scripts in
+\texttt{cast3/scripts/}:
+
+\begin{itemize}
+\item \texttt{tmux-agents.sh} --- start, send, attach, kill
+\item \texttt{agent-watcher.sh} --- polls each agent's pane every
+      15 seconds for the ``esc to interrupt'' indicator and
+      notifies the supervisor on busy$\to$idle transitions
+\item \texttt{run-agent.sh}, \texttt{dag-scheduler.sh},
+      \texttt{dag-phase2b.yaml} --- DAG-driven multi-agent task
+      scheduling
+\end{itemize}
+
+The catalog work, the multi-level abstraction work, and several
+audit/fix passes have all been done with this orchestration.
+
+\section{Documents in \texttt{cast3/doc/}}
+
+\begin{longtable}{ll}
+\toprule
+Document & Topic \\
+\midrule
+\texttt{cast-redesign.tex}            & Language design (38 pages) \\
+\texttt{cast3-examples.tex}           & Examples booklet (17 pages) \\
+\texttt{cast3-manual.tex}             & Reference manual \\
+\texttt{cast3-tutorial.tex}           & User-facing tutorial \\
+\texttt{cast3-master.tex}             & Master document \\
+\texttt{cast3-part1-language.tex}     & Language definition (book part) \\
+\texttt{cast3-part2-vision.tex}       & Vision statement (book part) \\
+\texttt{cast3-comparison.tex}         & vs.\ FCAST / FCSP / ACT \\
+\texttt{cast3-formal-report.tex}      & Formal-verification report \\
+\texttt{cast3-status-report.tex}      & Earlier status snapshot \\
+\texttt{cast3-project-plan.tex}       & Long-range plan \\
+\texttt{cast3-synthesis.tex}          & Synthesis-to-RTL plan \\
+\texttt{cast-implementation-plan.tex} & Compiler implementation plan \\
+\texttt{comparative-study.tex}        & vs.\ ACT, BSV, TLA+, Filament \\
+\texttt{multi-level-design-study.tex} & Phase 0 multi-level design \\
+\texttt{multi-level-representation-plan.tex} & Multi-level plan \\
+\texttt{multiphase-clocking-research.tex} & Clocking discipline survey \\
+\texttt{channel-refinement-issue.tex} & Channel-structure refinement \\
+\texttt{minimips-port-report.tex}     & MIPS port writeup \\
+\texttt{transformation-literature-review.tex} & CHP transformation lit \\
+\texttt{chp-transformation-catalog.tex} & Transformation catalog \\
+\texttt{chp-transformation-soundness.tex} & Soundness conditions \\
+\texttt{chp-transformation-proofs.tex} & Proof methods \\
+\texttt{chp-transformations-unified.tex} & Consolidated catalog \\
+\texttt{agent-orchestration-report.tex} & Multi-agent setup \\
+\texttt{rework-plan-20260409.tex}     & Recent rework plan \\
+\bottomrule
+\end{longtable}
+
+\section{Source code metrics}
+
+\begin{longtable}{lr}
+\toprule
+Module & Lines \\
+\midrule
+\texttt{cast3/elaborate/src/elaborate.scm} & 2719 \\
+\texttt{cast3/elaborate/src/interp.scm}    & 2570 \\
+\bottomrule
+\end{longtable}
+
+The parser is in Modula-3 in \texttt{cast3/parse/src/} and uses
+the kyacc / klex toolchain from the parserlib package.  The
+elaborator and interpreter are in mscheme (the Modula-3-hosted
+Scheme interpreter).  The Lean files live in
+\texttt{cast3/formal/} and build with Lake.
+
+\section{Open priorities}
+
+\begin{enumerate}
+\item Discharge the \texttt{sorry} markers in
+      \texttt{MipsPipelineRefinement.lean}
+      (Burch--Dill flushing for the seven-process pipeline)
+\item Bind concrete alpha/gamma function bodies through the
+      multi-level extraction so the Lean proofs can use them
+\item Start the synthesis-to-RTL path: dehandshaking and
+      pipeline scheduling
+\item Build out CDB-3 from schema sketch to working contract DB
+\item Manual review pass after the recent grammar/elaborator
+      changes (audit reports flagged a handful of small drifts)
+\item Expand the CHP transformation catalog with at least one
+      additional non-trivial transformation tied to a real
+      design (probably the function-server pattern on a shared
+      multiplier)
+\item Old-CAST translator (deferred but still on the list)
+\end{enumerate}
+
+\section{Recent commit highlights}
+
+The most informative recent commits, newest first:
+
+\begin{verbatim}
+1d4d12769 cast3: unified CHP transformations report (13 pages, 16 refs)
+abff5fc22 Merge: cast3-agent-a (literature review)
+28bd42b0b Merge: cast3-agent-d (proof methods)
+cea2c8de0 Merge: cast3-agent-b (transformation catalog)
+abd603689 cast3: fix citations in CHP transformation literature review
+e39caf44d cast3: fix backslash-n in all Scheme display calls
+d53684b6e cast3: generic sign extension + opcode enum types for MiniMIPS
+504f5e913 cast3: summary of Glasser & Dobberpuhl clocking chapter
+35cb895f8 cast3: MiniMIPS pipeline refinement proof scaffolding (Burch-Dill)
+80e9d889d cast3: MIPS pipeline RUNS - 1168 instructions in 120s
+b63aa8a37 cast3: fix 3 abstraction declaration gaps
+d94e54e4e cast3: bridge elaborator abstractions to Lean - extract-lean
+960f7fd39 cast3: add port arrays - separate indexed channels per FCSP
+c0d942994 cast3: pipeline elaboration report - 8/8 parse, 8/8 elaborate
+\end{verbatim}
+
+\section{Closing}
+
+The three components (CAST-3, CHP-3, CDB-3) have reached the
+point where the design language compiles, the behavioral
+language runs, and the proof framework can talk about both.  The remaining work is
+mostly about pulling the formal layer up to the level of the
+implementation layer --- discharging proof obligations on real
+designs, and pushing the multi-level abstraction story past
+toy examples.
+
+\end{document}

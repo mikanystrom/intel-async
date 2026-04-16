@@ -1,0 +1,35 @@
+review of MiniMIPS port to CHP3
+
+I'd like us to brainstorm a very basic question.  What is our formalization
+target?  If we are formally going to prove the MiniMIPS's actions against
+its memory, then we need to expose the memory.
+
+Perhaps this does lead to a language change after all.  It might be OK to
+expose ghosts in the interface to a process.  (There's an abstract state
+of the process, its history, or something like that that we can expose and
+reason about.)
+
+Otherwise.  Reading the code,
+
+I don't understand why sign_ext16 and 8 take nat and return nat.
+These are the wrong data types.  It should probably be something like
+word = nat[32], then use that.
+
+sign_ext16 and 8 are great examples of something I'd like to use generics
+for.  Make the word in a MipsType interface (say), then import that
+into a generic that takes N and does sign_ext.  Or even better pass
+the MipsWord interface to a generic of the described kind.  Include whatever's
+necessary, use the features of the language, demonstrate them well.
+
+As for the sequential spec, it should be broken down (we already did
+this before in another example) such that it consists of just a few
+functions, with all the decoding complexity swept under the rug.
+
+The instruction opcodes should be a... what do we call a concrete enum
+again?  Do that.
+
+Yeah we could use readhexIntFromFile or similar but it seems to
+comport more with our design style to read a program from a channel,
+write it to the memory, run the program until a specific halt
+instruction, and return the memory state at end of run.  That's
+something we can deal with formally, right?

@@ -1,0 +1,632 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{longtable}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Channel-Structure Refinement}
+\fancyhead[R]{\small\thepage}
+
+\title{Channel-Structure Refinement\\[4pt]
+       \large When the Number of Channels Changes Across Levels}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{April 10, 2026}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{The problem}
+%======================================================================
+
+The four-level FIFO worked example in
+\texttt{comparative-study.tex} stops at Level~3, where the
+concrete representation is an \texttt{array [0..(W/2)-1] of
+bits[2]} carried on \emph{one} channel.  The abstraction is
+\emph{value-level}: each value-transfer event on the concrete
+channel maps one-to-one to a value-transfer event on the
+abstract channel.  Both sides have the same channel structure;
+only the carried type changes.
+
+This is the easy case.
+
+The hard case --- and the one that matches real hardware --- is
+when the concrete level has \emph{multiple physical channels}
+that together carry one logical word.  Instead of one channel
+carrying an array of 16 chunks, the concrete level has 16
+channels each carrying one chunk.  In CAST-3 syntax (proposed):
+
+\begin{lstlisting}
+type T = process (port L[0..15] : -bits[2];
+                  port R[0..15] : +bits[2]);
+\end{lstlisting}
+
+There are 16 ports, 16 channels, 16 independent handshakes.
+Each chunk transfers when its own sender and receiver are both
+ready.  Different chunks may complete at different times;
+the chunks of one logical word may interleave with the chunks
+of the next.  This is what the asynchronous synthesis tools
+actually generate.
+
+Now the relationship to the abstract level (one channel, one
+word per transfer) is no longer a value mapping.  It is a
+\emph{structural} relationship between protocols.  One word
+transfer at the abstract level corresponds to 16 chunk
+transfers at the concrete level, possibly interleaved,
+possibly in arbitrary order.
+
+This is the channel-structure refinement problem.
+
+%======================================================================
+\section{Two framings}
+%======================================================================
+
+\subsection{Framing A: Channel-level abstraction}
+
+The abstraction declaration itself describes the structural
+relationship.  Beyond the value-level $\alpha$ and $\gamma$
+functions, we add a \emph{protocol clause} that says how the
+concrete channels relate to the abstract channel.
+
+\begin{lstlisting}
+abstraction ChunkedToBits :
+    (chunks : array [0..15] of channel(bits[2]))
+  -> (word : channel(bits[32]))
+by
+  alpha(c : -array [0..15] of bits[2]) : bits[32] = begin
+    var v : bits[32] = 0;
+    var i : nat[0..15] = 0;
+    *[ i < 16 -> v := v | (c[i] << (2*i));
+                 i := i + 1 ];
+    alpha := v
+  end;
+  gamma(a : -bits[32]) : array [0..15] of bits[2] = begin ... end;
+  protocol:
+    (par i:16: chunks[i] ! v[i*2 : i*2+1]) <=> (word ! v)
+end ChunkedToBits;
+\end{lstlisting}
+
+The \texttt{protocol} clause states that 16 parallel chunk
+transfers (one per element of the array of channels) constitute
+one word transfer on the abstract side.
+
+\paragraph{Pros.}
+\begin{itemize}
+\item One declaration captures both the value mapping and the
+      structural relationship.
+\item The system can synthesize converters from the protocol
+      clause.
+\item Composability: an abstract spec sees only the word
+      channel; the implementation can use chunks freely.
+\end{itemize}
+
+\paragraph{Cons.}
+\begin{itemize}
+\item The protocol clause is a small process algebra of its
+      own.  We need to specify what operators are allowed
+      (parallel, sequential, choice?), what variables are in
+      scope (positional bit slices?), and how to type-check
+      the clause.
+\item The proof obligation is now a \emph{trace} property:
+      every legal trace of the concrete protocol corresponds
+      to a legal trace of the abstract protocol via the
+      mapping.  This is where the literature gets serious
+      (\S\ref{sec:literature}).
+\item It is not obvious how to encode this in Lean without
+      reinventing CSP refinement.
+\end{itemize}
+
+\subsection{Framing B: Auxiliary bundler process}
+
+Push the structural change out of the abstraction declaration
+and into a \emph{bundler process}.  The bundler is an ordinary
+CHP process whose job is to read 16 chunks and emit one word
+(or vice versa).  The abstraction declaration is then purely
+value-level, between the bundler's output channel
+(\texttt{bits[32]}) and the abstract \texttt{int} channel.
+
+\begin{lstlisting}
+process ChunkBundler =
+  process (port chunks[0..15] : -bits[2];
+           port word : +bits[32])
+  chp {
+    *[ var w : bits[32] = 0;
+       var i : nat[0..15] = 0;
+       *[ i < 16 -> chunks[i] ? var c : bits[2];
+                    w := w | (c << (2*i));
+                    i := i + 1 ];
+       word ! w
+     ]
+  }
+end;
+
+(* Then the value-level abstraction: *)
+abstraction BitsToInt : bits[32] -> int by
+  alpha(c : -bits[32]) : int = begin alpha := c end;
+  gamma(a : -int) : bits[32] = begin gamma := a end;
+end BitsToInt;
+\end{lstlisting}
+
+\paragraph{Pros.}
+\begin{itemize}
+\item The abstraction declaration stays simple: pure value
+      mapping with a Galois connection on a single type.
+\item The bundler is an ordinary CHP process that the existing
+      proof framework can reason about.  Refinement is by
+      composition: ``the system with the bundler is equivalent
+      to the system without it.''
+\item The bundler is reusable across designs.
+\end{itemize}
+
+\paragraph{Cons.}
+\begin{itemize}
+\item The bundler is a real process at runtime.  In the proof
+      world, that means an extra process to reason about.
+\item The bundler must be \emph{trusted} to faithfully convert
+      between the two representations.  Either the framework
+      gives us a way to generate it from a declaration, or we
+      hand-write it and it sits in the TCB.
+\item Composing many systems with bundlers between them
+      becomes verbose: if every interface boundary needs a
+      bundler, the design becomes mostly converters.
+\item It does not capture the optimisation opportunity of
+      eliding the bundler at synthesis time when both sides
+      already use the chunked representation.
+\end{itemize}
+
+%======================================================================
+\section{Worked examples}
+%======================================================================
+
+\subsection{Example 1: A simple transfer}
+
+A test source process sends one word.  A test sink receives
+it.  The intermediate is a chunked-channel FIFO.
+
+\paragraph{Framing A version:}
+
+\begin{lstlisting}
+module TestA;
+begin
+  reveal T = process
+    subcells {
+      var word_chan : channel(bits[32]);
+      var chunk_chans[0..15] : channel(bits[2]);
+
+      var src : new Source.T(word_chan);
+      var fifo : new ChunkedFifo.T(chunk_chans, ...);
+      var sink : new Sink.T(word_chan);
+
+      (* abstraction declared elsewhere: *)
+      use abstraction ChunkedToBits
+        connecting word_chan to chunk_chans;
+    }
+  end;
+end TestA.
+\end{lstlisting}
+
+The \texttt{use abstraction ... connecting} clause tells the
+elaborator to bridge between \texttt{word\_chan} (used by
+\texttt{src} and \texttt{sink}) and \texttt{chunk\_chans}
+(used by \texttt{fifo}).  Whether the elaborator inserts a
+real converter or proves them equivalent at synthesis time is
+implementation-defined.
+
+\paragraph{Framing B version:}
+
+\begin{lstlisting}
+module TestB;
+begin
+  reveal T = process
+    subcells {
+      var word_in   : channel(bits[32]);
+      var chunks[0..15] : channel(bits[2]);
+      var word_out  : channel(bits[32]);
+
+      var src    : new Source.T(word_in);
+      var fwdsplit : new ChunkBundler.T(chunks, word_in);
+      var fifo   : new ChunkedFifo.T(chunks, ...);
+      (* and a backward bundler to recombine *)
+      var bwdjoin : new ChunkBundler.T(chunks, word_out);
+      var sink   : new Sink.T(word_out);
+    }
+  end;
+end TestB.
+\end{lstlisting}
+
+The bundler processes are real processes in the design.  The
+abstraction declaration relates only the bundler's output
+type to the abstract type, which is a trivial value mapping.
+
+\subsection{Example 2: Pipeline with mixed representations}
+
+A pipeline where the first half operates at the bits[32] level
+and the second half operates at the chunked level.  This is
+the interesting case --- a mixed-level system.
+
+\paragraph{Framing A:}  The pipeline declares two channel
+groups (one word channel, one chunked channel array) and uses
+the abstraction at the boundary.  The system reasons about the
+pipeline as if it were uniformly at one level by applying the
+abstraction at the boundary.
+
+\paragraph{Framing B:}  The pipeline has an explicit
+\texttt{ChunkBundler} between the two halves.  The bundler is
+a real process; the proof reasons about the pipeline as a
+composition of processes including the bundler.
+
+In both framings, the proof goal is the same: the pipeline as
+a whole satisfies its abstract specification.  The difference
+is in how the mid-pipeline boundary is described.
+
+%======================================================================
+\section{Why this is hard: the proof carries through}
+\label{sec:proof}
+%======================================================================
+
+We need proofs to transfer from the abstract level (where they
+are written) to the concrete level (where the hardware lives).
+A correctness proof at the abstract level says ``the FIFO
+preserves order and value.''  At the concrete level, this must
+mean ``the chunked FIFO preserves order and value of the
+\emph{words it represents}.''
+
+For the value-level case (Levels 0--3 of the FIFO example),
+this is straightforward: each abstract value-transfer event
+corresponds to exactly one concrete value-transfer event, and
+the value mapping handles the rest.  The proof at the abstract
+level lifts directly.
+
+For the channel-structure case, things break.  At the concrete
+level there are \emph{intermediate states} where, say, 5 of
+the 16 chunks have arrived but 11 have not.  At the abstract
+level, there is no such state: either the word transferred or
+it did not.  The abstraction function must:
+
+\begin{itemize}
+\item Map the ``no chunks yet'' state to ``before the abstract
+      transfer.''
+\item Map the ``all 16 chunks done'' state to ``after the
+      abstract transfer.''
+\item Map intermediate states to either ``before'' or
+      ``after.''
+\item Argue that the choice of intermediate-state mapping is
+      consistent: every step in the concrete world corresponds
+      to a step or a stutter in the abstract world.
+\end{itemize}
+
+This is exactly the structure of TLA+ refinement mappings.
+A concrete step is either:
+\begin{itemize}
+\item A \emph{stutter step} at the abstract level (the
+      abstract state does not change), or
+\item A real abstract step (corresponding to the moment in the
+      concrete protocol where the word transfer is considered
+      to have occurred --- e.g., the moment the 16th chunk
+      arrives).
+\end{itemize}
+
+Pinpointing the moment of the abstract step is the
+\emph{linearization point} in the linearizability literature.
+For our case, it is the natural choice of ``when the last
+chunk transfers,'' but this requires that the implementation
+guarantees no stale chunks remain.
+
+%======================================================================
+\section{Literature}
+\label{sec:literature}
+%======================================================================
+
+The channel-structure refinement problem is central to a
+substantial body of formal verification literature.  This
+section summarises the most relevant work.
+
+\subsection{TLA+ refinement mappings}
+
+Lamport's TLA+ (1994 onward) is the closest match to what we
+want.  A specification $S_2$ refines $S_1$ if there is a
+\emph{refinement mapping} $f$ from states of $S_2$ to states
+of $S_1$ such that:
+
+\begin{itemize}
+\item $f$ maps initial states of $S_2$ to initial states of
+      $S_1$.
+\item For every step of $S_2$, the corresponding pair of $f$-mapped
+      states is either an $S_1$-step or a stutter (the same
+      $S_1$ state).
+\end{itemize}
+
+The famous Abadi-Lamport paper ``The Existence of Refinement
+Mappings'' (TCS~82, 1991) shows that under reasonable
+conditions, refinement mappings exist whenever one
+specification implements another.  For cases where direct
+refinement mappings do not exist, one can introduce
+\emph{prophecy variables} (predicting the future) and
+\emph{history variables} (recording the past).  These are
+exactly what we would need for the chunked-channel case ---
+either a prophecy variable predicting which chunk will arrive
+next, or a history variable recording which chunks have
+already arrived.
+
+\paragraph{What we can borrow.}  The TLA+ refinement-mapping
+formalism is the cleanest formal foundation.  Lean has libraries
+that can express it.  We could adopt the model directly: each
+abstraction declaration generates a proof obligation in the
+form of a refinement mapping.
+
+\subsection{CSP failures-divergences refinement}
+
+Hoare's CSP (1978) and the FDR2 model checker (Roscoe et al.)
+use a refinement relation based on observable behaviours
+(traces, failures, divergences).  $P \sqsubseteq Q$ holds if
+every behaviour of $Q$ is also a behaviour of $P$.
+
+\paragraph{Strengths.}  CSP refinement handles concurrency
+naturally.  Channel hiding (\texttt{P $\setminus$ a}) lets
+internal channels disappear, which is exactly what we want for
+the chunk channels at the abstract level.
+
+\paragraph{Limitation.}  CSP works with a fixed channel
+alphabet.  Refining 1~channel into 16~channels is not
+expressed natively; one models it as the 16 channels being
+\emph{hidden} after the abstract one is exposed via a
+renaming.  This is technically possible but requires careful
+machinery.
+
+\paragraph{What we can borrow.}  The trace-inclusion semantics
+gives us a clean criterion: the concrete system, after hiding
+the chunk channels, must produce the same word-channel traces
+as the abstract system.  This is provable in our framework if
+we have hiding.
+
+\subsection{I/O Automata (Lynch \& Tuttle)}
+
+I/O automata, developed by Nancy Lynch and Mark Tuttle (1989),
+provide a model where each automaton has \emph{input},
+\emph{output}, and \emph{internal} actions.  Composition is
+defined via shared input/output actions.  Refinement is via
+\emph{forward simulation}: a relation between concrete and
+abstract states, with the requirement that every concrete step
+has a corresponding abstract step (or stutter).
+
+\paragraph{Strengths.}  I/O Automata explicitly distinguish
+internal from external actions, which fits the
+\emph{abstract = external interface, concrete = internal
+implementation} pattern.  Composition is well-defined and
+proved sound.
+
+\paragraph{What we can borrow.}  The forward-simulation
+methodology gives us the proof obligation structure.  Each
+abstraction in CAST-3 is essentially a forward simulation
+between the concrete and abstract automata.
+
+\subsection{Linearizability}
+
+Herlihy and Wing (1990) defined linearizability for
+concurrent objects: every operation on a concurrent data
+structure appears to take effect at a single \emph{linearization
+point} between its invocation and its return.
+
+\paragraph{Relevance.}  In the chunked-channel case, the
+linearization point of an abstract word transfer is some
+moment during the 16 chunk transfers --- conventionally, the
+moment the last chunk arrives.  Linearizability proofs show
+how to identify such points and prove they exist.
+
+\paragraph{What we can borrow.}  The linearization-point
+technique gives us a way to map intermediate concrete states
+to either ``before'' or ``after'' the abstract step.  For our
+case, the linearization point is mechanically computable from
+the protocol clause.
+
+\subsection{Session types}
+
+Session types (Honda 1993, Honda et al.\ 1998 onwards) give
+types to communication protocols.  A session type describes
+the sequence of messages on a channel; subtyping on session
+types gives a refinement relation.  Modern work (Yoshida and
+collaborators) extends to multi-party sessions and refinement
+through type-level rewriting.
+
+\paragraph{Relevance.}  Multi-party session types could
+describe the chunked-channel protocol formally: ``16 chunk
+transfers in parallel, then the word is considered
+transferred.''  Subtyping rules then say when one session type
+refines another.
+
+\paragraph{What we can borrow.}  Session-type subtyping
+provides a typed framework for protocol refinement.  However,
+session types are usually associated with theorem-proving
+frameworks for the lambda calculus with channels (e.g., the
+$\pi$-calculus), which is one step removed from CHP.
+
+\subsection{B method and Z data refinement}
+
+The B method (Abrial) and Z (Spivey) define
+\emph{data refinement}: a concrete operation refines an
+abstract operation if it produces ``compatible'' results when
+the values are projected through an abstraction relation.
+
+\paragraph{Strengths.}  Data refinement is the closest analog
+to our value-level abstractions.  The B method has a mature
+theory and tooling.
+
+\paragraph{Limitation.}  B and Z work on sequential
+state-based specifications.  They do not handle the
+concurrent-channel composition story.
+
+\subsection{Burch et al.\ on equivalence checking}
+
+Burch and Dill (1994) gave an algorithmic technique for
+equivalence checking of pipelined microprocessors against
+their sequential specifications.  The proof obligation is
+exactly: the pipelined implementation produces the same
+visible state as the sequential spec, after a flush.
+
+\paragraph{Relevance.}  This is the Mips pipeline problem we
+will face in MiniMIPS Phase 7.  The Burch--Dill technique uses
+\emph{flushing functions} to map a partially-executed
+pipelined state to the corresponding sequential state.  This
+is conceptually similar to the chunk-bundler problem: bring
+the concrete system to a quiescent point and then compare to
+the abstract.
+
+\paragraph{What we can borrow.}  The flushing-function
+technique applies directly to channel-structure refinement.
+For chunked channels, the analogous operation is: bring the
+chunked transfer to a known state (e.g., between word
+transfers), then compare.
+
+%======================================================================
+\section{Comparison}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lp{4cm}p{4cm}}
+\toprule
+Concept & Framing A (channel-level) & Framing B (bundler process) \\
+\midrule
+Declaration site & abstraction declaration with protocol clause & ordinary process + value-level abstraction \\
+\midrule
+What is in TCB & the protocol clause and its semantics & the bundler process body \\
+\midrule
+Proof obligation & trace inclusion via the protocol & process refinement (existing CSP machinery) \\
+\midrule
+Closest literature & TLA+ refinement mappings, multi-party session types & I/O Automata composition, CSP failures refinement \\
+\midrule
+Composability & tight: abstraction is a single named entity & loose: bundlers stack up at boundaries \\
+\midrule
+Expressiveness & high: any protocol the clause can describe & medium: limited by what a CHP process can express \\
+\midrule
+Implementation effort (estimated) & high: new sub-language & medium: reuse existing CHP \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Recommendation (tentative)}
+%======================================================================
+
+The literature suggests two complementary approaches:
+
+\paragraph{Short term: Framing B, with help from prophecy/history.}
+Use bundler processes for the channel-structure aspect.  The
+abstraction declarations handle pure value mappings.  For the
+proof, use forward simulation (Lynch--Tuttle) augmented with
+history variables (Abadi--Lamport) where needed.
+
+\paragraph{Long term: Framing A, once the protocol clause is
+designed.}
+The protocol clause is the right way to express channel-structure
+refinement when we are willing to design a small protocol algebra
+and its semantics.  Multi-party session types are the closest
+existing model.  This is a research-level effort.
+
+\paragraph{For now: defer.}
+Both framings require substantial design work.  The
+Framing-B path has the advantage of needing no new language
+constructs --- just bundler processes and the existing
+abstraction declarations.  We can prototype it without
+committing to the deeper Framing-A design.
+
+%======================================================================
+\section{Open questions}
+%======================================================================
+
+\begin{enumerate}
+\item Can we express ``the bundler is correct'' as a CHP-level
+      proof obligation, without dropping into Lean for every
+      bundler?  Probably yes, if the bundler is generated
+      from the abstraction declaration rather than hand-written.
+
+\item How does this interact with elastic channels (the
+      handshake protocol)?  Each chunk channel has its own
+      handshake; the abstract word channel has one handshake.
+      Are these compatible at the protocol level?
+
+\item Should the language have a notion of ``port array''
+      (\texttt{port L[0..15] : -bits[2]}) as a first-class
+      construct, or is it always a nested generic
+      instantiation?
+
+\item Can we leverage Lean's existing libraries for
+      bisimulation/refinement (such as the LeanFP library) or
+      do we need to build the proof framework from scratch?
+
+\item How does the synthesis tool know when to elide the
+      bundlers?  For two adjacent components both using the
+      chunked representation, the bundlers should be optimised
+      away.  Is this a separate pass, or part of the
+      abstraction interpretation?
+\end{enumerate}
+
+%======================================================================
+\section{References (informal)}
+%======================================================================
+
+\begin{itemize}
+\item M.\ Abadi and L.\ Lamport.  ``The Existence of Refinement
+      Mappings.''  \emph{Theoretical Computer Science}, 82(2):
+      253--284, 1991.
+
+\item L.\ Lamport.  ``How to Write a Long Formula.''
+      \emph{Formal Aspects of Computing}, 6(5): 580--584, 1994.
+      And the TLA+ corpus generally.
+
+\item C.\ A.\ R.\ Hoare.  \emph{Communicating Sequential Processes.}
+      Prentice Hall, 1985.  Plus Roscoe's \emph{Theory and Practice
+      of Concurrency}, 1997.
+
+\item N.\ Lynch and M.\ Tuttle.  ``An Introduction to Input/Output
+      Automata.''  \emph{CWI Quarterly}, 2(3): 219--246, 1989.
+
+\item M.\ Herlihy and J.\ Wing.  ``Linearizability: A Correctness
+      Condition for Concurrent Objects.''  \emph{ACM TOPLAS},
+      12(3): 463--492, 1990.
+
+\item K.\ Honda.  ``Types for dyadic interaction.''
+      \emph{CONCUR 1993}, LNCS 715, 1993.  Plus subsequent
+      work on session types by Yoshida and collaborators.
+
+\item J.-R.\ Abrial.  \emph{The B-Book: Assigning Programs to
+      Meanings.}  Cambridge University Press, 1996.
+
+\item J.\ R.\ Burch and D.\ L.\ Dill.  ``Automatic Verification
+      of Pipelined Microprocessor Control.''  \emph{CAV 1994},
+      LNCS 818, 1994.
+\end{itemize}
+
+\end{document}

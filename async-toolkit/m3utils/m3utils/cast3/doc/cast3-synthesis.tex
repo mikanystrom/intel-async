@@ -1,0 +1,669 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{longtable}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CAST-3 Synthesis to Synchronous RTL}
+\fancyhead[R]{\small\thepage}
+
+\title{CAST-3 Synthesis to Synchronous RTL\\[4pt]
+       \large Elastic Channels and Multi-Cycle Processes}
+\author{Mika Nystr\"om}
+\date{April 2026\\DRAFT}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{The goal}
+%======================================================================
+
+Given a verified CHP-3 process, generate a synchronous RTL
+module (SystemVerilog) that implements the process's behavior on
+a clock.  The generated module uses valid/ready handshake signals
+on its external ports and a conventional clocked FSM internally.
+The module may take multiple cycles per communication --- the
+elastic protocol handles back-pressure.
+
+The designer writes CHP-3.  The tool generates the RTL.  The
+proof (already done in Lean) shows the generated RTL refines the
+CHP-3 spec.  No DV needed.
+
+%======================================================================
+\section{The elastic channel protocol}
+%======================================================================
+
+Every CHP-3 channel becomes an elastic channel at the RTL level.
+An elastic channel consists of:
+
+\begin{itemize}
+\item \textbf{Forward signals}: \texttt{valid} (1~bit) and
+      \texttt{data} ($W$~bits), driven by the sender.
+\item \textbf{Backward signal}: \texttt{ready} (1~bit), driven
+      by the receiver.
+\end{itemize}
+
+A \emph{transfer} occurs on a clock edge when both
+\texttt{valid} and \texttt{ready} are asserted.  This is the
+synchronous equivalent of CHP's rendezvous: the sender offers
+data, the receiver accepts it, and the handshake completes in
+one cycle.
+
+\begin{lstlisting}[language=Verilog]
+// A transfer happens when:
+wire transfer = valid & ready;
+\end{lstlisting}
+
+The protocol rules:
+
+\begin{enumerate}
+\item The sender may assert \texttt{valid} and hold \texttt{data}
+      stable until \texttt{ready} is seen.
+\item The receiver may assert \texttt{ready} independently of
+      \texttt{valid}.
+\item Once \texttt{valid} is asserted, the sender must not
+      deassert it until a transfer occurs.
+\item \texttt{data} must be stable while \texttt{valid} is
+      asserted.
+\end{enumerate}
+
+These rules match the AXI handshake protocol, which is the
+industry standard for on-chip communication.  A CHP-3 design
+synthesized to elastic channels is natively AXI-compatible at
+the port level.
+
+%======================================================================
+\section{The elastic buffer}
+%======================================================================
+
+The elastic buffer is the fundamental building block.  It holds
+one value and implements slack-1 semantics: the upstream can push
+while the downstream is pulling, without stalling.
+
+\begin{lstlisting}[language=Verilog]
+module ElasticBuffer #(parameter W = 8) (
+  input  logic         clk, rst,
+  // upstream (input channel)
+  input  logic         L_valid,
+  input  logic [W-1:0] L_data,
+  output logic         L_ready,
+  // downstream (output channel)
+  output logic         R_valid,
+  output logic [W-1:0] R_data,
+  input  logic         R_ready
+);
+  logic         full;
+  logic [W-1:0] buf;
+
+  assign L_ready = ~full | R_ready;
+  assign R_valid = full;
+  assign R_data  = buf;
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      full <= 0;
+    end else begin
+      if (L_valid & L_ready) begin
+        buf  <= L_data;
+        full <= 1;
+      end else if (R_ready) begin
+        full <= 0;
+      end
+    end
+  end
+endmodule
+\end{lstlisting}
+
+The elastic buffer corresponds to the CHP-3 process:
+
+\begin{lstlisting}
+*[ var x : nat[W]; L?x; R!x ]
+\end{lstlisting}
+
+This is not just wires --- it has state (\texttt{full},
+\texttt{buf}) and takes one or two cycles per transfer depending
+on back-pressure.  Inserting elastic buffers into a pipeline adds
+slack without changing functional behavior --- this is
+Cortadella's slack-elasticity
+theorem~\cite{cortadella06,manohar98}.
+
+%======================================================================
+\section{Pipeline stages and throughput}
+\label{sec:pipeline}
+%======================================================================
+
+The fundamental requirement: a pipeline stage must be able to
+accept one input and produce one output on every clock cycle.
+The synthesis tool must schedule the CHP operations to achieve
+throughput~=~1.
+
+\subsection{Single-cycle processes}
+
+Consider:
+
+\begin{lstlisting}
+interface Adder;
+  type T <: process (L : -nat[32]; R : -nat[32]; S : +nat[32]);
+end Adder.
+
+module Adder;
+  reveal T = process
+    chp {
+      *[ var a, b : nat[32];
+         L?a; R?b;
+         S!(a + b)
+       ]
+    }
+  end;
+begin
+end Adder.
+\end{lstlisting}
+
+Although the CHP lists three operations sequentially (\texttt{L?a},
+\texttt{R?b}, \texttt{S!(a+b)}), there is no data dependency
+between the two receives: they can execute in the same cycle.
+The send depends on both receives but can also execute in the
+same cycle if the addition is combinational.  The compiler
+recognizes this and schedules everything into a single cycle:
+
+\begin{lstlisting}[language=Verilog]
+module Adder (
+  input  logic         clk, rst,
+  input  logic         L_valid,
+  input  logic [31:0]  L_data,
+  output logic         L_ready,
+  input  logic         R_valid,
+  input  logic [31:0]  R_data,
+  output logic         R_ready,
+  output logic         S_valid,
+  output logic [31:0]  S_data,
+  input  logic         S_ready
+);
+  // All three operations in one cycle: no FSM needed
+  assign L_ready = S_ready;
+  assign R_ready = S_ready;
+  assign S_valid = L_valid & R_valid;
+  assign S_data  = L_data + R_data;
+endmodule
+\end{lstlisting}
+
+No FSM, no registers, no state.  One transfer per cycle.
+The module accepts both inputs and produces the output on the
+same clock edge.  This is the common case for simple pipeline
+stages.
+
+\subsection{Scheduling}
+
+The compiler analyzes the CHP body for data dependencies and
+schedules operations into clock cycles:
+
+\begin{enumerate}
+\item \textbf{Build the dependency graph.}  Each operation
+      (receive, send, assignment, expression) is a node.
+      Edges represent data dependencies (a send depends on the
+      expressions it uses; an expression depends on the receives
+      that provide its variables) and sequencing constraints
+      (a send must follow the receives it depends on).
+
+\item \textbf{Schedule into cycles.}  Independent operations
+      execute in the same cycle.  The target is throughput~=~1:
+      one complete iteration of the loop body per clock cycle.
+      If all operations fit in one cycle (combinational path is
+      short enough), no pipeline registers are needed.
+
+\item \textbf{Insert pipeline registers if needed.}  If the
+      combinational path is too long for a single cycle, the
+      compiler splits the body into multiple pipeline stages
+      separated by registers.  Each stage still has
+      throughput~=~1.  The pipeline accepts a new input every
+      cycle; results emerge after a latency of $N$~cycles.
+
+\item \textbf{Generate the datapath.}  Combinational logic
+      for each cycle, pipeline registers between cycles.
+\end{enumerate}
+
+\subsection{Multi-cycle processes}
+
+Some processes have inherently variable latency.  The GCD
+algorithm loops a data-dependent number of times:
+
+\begin{lstlisting}
+*[ var a, b : nat[32];
+   A?a; B?b;
+   *[ [ a # b ->
+        [ a > b -> a := a - b
+        : b > a -> b := b - a
+        ]
+      ]
+    ];
+   Result!a
+ ]
+\end{lstlisting}
+
+This cannot achieve throughput~=~1 because the inner loop
+iterates a variable number of times.  The compiler generates
+an FSM for such processes:
+
+\begin{itemize}
+\item The two receives (\texttt{A?a}, \texttt{B?b}) are
+      scheduled in the same cycle (no dependency between them).
+\item Each iteration of the inner loop is one cycle.
+\item The send executes when the loop terminates.
+\item The module stalls (deasserts \texttt{ready} on inputs)
+      while the loop is running.
+\end{itemize}
+
+The handshake wrapper provides back-pressure: upstream processes
+wait while the GCD computes.  This is correct (the elastic
+protocol handles it) but reduces throughput.
+
+\subsection{The key property}
+
+The generated module is \emph{externally elastic, internally
+synchronous}.  From the outside, it participates in the
+valid/ready protocol and can be composed with other elastic
+modules.  From the inside, it is a conventional clocked datapath
+with pipeline registers --- the same kind of RTL that synthesis
+tools, timing analyzers, and place-and-route tools already
+understand.
+
+No valid/ready signals exist inside the module.  The elastic
+protocol is at the boundary only.
+
+%======================================================================
+\section{Selection}
+%======================================================================
+
+CHP-3 selection maps to a conditional FSM.
+
+\begin{lstlisting}
+*[ var x : nat[8];
+   L?x;
+   [ x < 128 -> R0!x
+   : x >= 128 -> R1!x
+   ]
+ ]
+\end{lstlisting}
+
+The FSM receives on \texttt{L}, evaluates the guard, and
+transitions to one of two send states:
+
+\begin{lstlisting}[language=Verilog]
+  ST_RECV:
+    if (L_valid & L_ready) begin
+      x_reg <= L_data;
+      if (L_data < 128)
+        state <= ST_SEND_R0;
+      else
+        state <= ST_SEND_R1;
+    end
+  ST_SEND_R0:
+    if (R0_valid & R0_ready) state <= ST_RECV;
+  ST_SEND_R1:
+    if (R1_valid & R1_ready) state <= ST_RECV;
+\end{lstlisting}
+
+Each branch sends on a different channel.  The module asserts
+\texttt{valid} on only one output at a time.  The other output
+is idle (\texttt{valid = 0}).
+
+%======================================================================
+\section{Probes}
+%======================================================================
+
+A CHP-3 probe (\texttt{\#L}) tests whether a channel has data
+available without consuming it.  In the elastic model, a probe
+maps directly to the \texttt{valid} signal:
+
+\begin{lstlisting}[language=Verilog]
+  wire probe_L = L_valid;  // #L in CHP
+\end{lstlisting}
+
+A guarded selection with probes:
+
+\begin{lstlisting}
+*[ [ #L -> L?x; R!x
+   : #M -> M?y; R!y
+   ]
+ ]
+\end{lstlisting}
+
+becomes a priority mux on the valid signals:
+
+\begin{lstlisting}[language=Verilog]
+  ST_SELECT:
+    if (L_valid) begin
+      L_ready_r <= 1;
+      state <= ST_FWD_L;
+    end else if (M_valid) begin
+      M_ready_r <= 1;
+      state <= ST_FWD_M;
+    end
+\end{lstlisting}
+
+Nondeterministic selection requires an arbiter, which introduces
+metastability --- this is the one place where asynchronous
+circuit techniques are needed even in a synchronous design.
+
+%======================================================================
+\section{Parallel composition}
+%======================================================================
+
+CHP-3 parallel composition (\texttt{S1 , S2}) means: start both,
+wait for both to finish.  In the elastic model, this is a
+fork/join:
+
+\begin{lstlisting}
+*[ var a, b : nat[8];
+   L?a;
+   ( R0!a , R1!a )    (* parallel: send to both *)
+ ]
+\end{lstlisting}
+
+The fork asserts \texttt{valid} on both outputs simultaneously.
+The join waits for both \texttt{ready} signals before
+transitioning:
+
+\begin{lstlisting}[language=Verilog]
+  ST_FORK:
+    begin
+      R0_valid_r = 1;
+      R1_valid_r = 1;
+      if (R0_ready & R1_ready)
+        state <= ST_RECV;
+    end
+\end{lstlisting}
+
+This is a simplification; in general, fork/join requires tracking
+which branches have completed independently, to avoid
+re-transferring data to a branch that has already accepted.  The
+full implementation uses a ``done'' bitmask per branch.
+
+%======================================================================
+\section{Dehandshaking: composing pipeline stages}
+\label{sec:dehandshake}
+%======================================================================
+
+The real power of the elastic model emerges when adjacent
+pipeline stages are composed.  Consider a pipeline of three
+stages:
+
+\begin{lstlisting}
+module Pipeline;
+  reveal T = process
+    subcells {
+      var c1 : channel(bits[8]);
+      var c2 : channel(bits[8]);
+      var s0 : Stage.T(8)(L, c1);
+      var s1 : Stage.T(8)(c1, c2);
+      var s2 : Stage.T(8)(c2, R);
+    }
+  end;
+begin
+end Pipeline.
+\end{lstlisting}
+
+A naive implementation would instantiate three elastic modules
+with valid/ready handshakes on every internal channel.  This
+wastes area and adds latency: each internal handshake requires
+its own protocol logic.
+
+\subsection{Dehandshaking}
+
+\emph{Dehandshaking} strips the valid/ready protocol from
+internal channels, replacing it with plain pipeline registers.
+The handshake exists only at the outer boundary of the
+composite.  Internally, data flows through pipeline registers
+on every clock edge --- conventional synchronous pipelining.
+
+The dehandshaked pipeline:
+
+\begin{lstlisting}[language=Verilog]
+module Pipeline (
+  input  logic       clk, rst,
+  input  logic       L_valid,
+  input  logic [7:0] L_data,
+  output logic       L_ready,
+  output logic       R_valid,
+  output logic [7:0] R_data,
+  input  logic       R_ready
+);
+  // Pipeline registers (no valid/ready internally)
+  logic [7:0] r0, r1, r2;
+
+  // Boundary handshake: accept when pipeline can advance
+  wire advance = ~R_valid | R_ready;
+  assign L_ready = advance;
+  assign R_valid = rst ? 0 : 1;  // valid after pipeline fills
+
+  always_ff @(posedge clk) begin
+    if (advance) begin
+      r0 <= L_data;             // stage 0: capture input
+      r1 <= stage0_fn(r0);      // stage 1: transform
+      r2 <= stage1_fn(r1);      // stage 2: transform
+    end
+  end
+
+  assign R_data = stage2_fn(r2);
+endmodule
+\end{lstlisting}
+
+Each stage's combinational logic (\texttt{stage0\_fn},
+\texttt{stage1\_fn}, etc.)\ is inlined directly.  No module
+boundaries, no handshake overhead.  The pipeline accepts one
+input per cycle and produces one output per cycle (after an
+initial fill latency of $N$~cycles).
+
+\subsection{When dehandshaking applies}
+
+Dehandshaking applies when all stages in a group are
+single-cycle (throughput~=~1) and there are no data-dependent
+stalls.  The compiler identifies maximal groups of adjacent
+single-cycle stages and dehandshakes each group into a single
+pipeline block with boundary-only handshakes.
+
+Stages with variable latency (such as the GCD loop) cannot be
+dehandshaked.  They keep their elastic wrapper and participate
+in the valid/ready protocol.  A pipeline that contains both
+fixed- and variable-latency stages is split into dehandshaked
+groups separated by elastic interfaces at the variable-latency
+boundaries.
+
+\subsection{Extra pipeline registers}
+
+Dehandshaking may require additional registers.  If two adjacent
+stages both need the same input value but in different cycles,
+the compiler inserts a holding register.  This is analogous to
+pipeline register insertion in conventional RTL design.  The
+number of extra registers depends on the schedule and the
+dependency pattern; in the common case of a linear pipeline
+with no cross-stage dependencies, no extra registers are needed.
+
+%======================================================================
+\section{Slack insertion}
+%======================================================================
+
+The slack-elasticity theorem~\cite{cortadella06} states:
+inserting an elastic buffer on any channel does not change the
+functional behavior of the system --- it only adds latency.  This
+means:
+
+\begin{enumerate}
+\item The CHP-3 proof of correctness (which ignores timing) is
+      preserved regardless of where buffers are inserted.
+\item Buffer insertion is a physical-design optimization, not a
+      functional change.
+\item The CDB-3 records the buffer-insertion step at trust level
+      \texttt{verified} (by the slack-elasticity theorem) without
+      requiring a per-instance proof.
+\end{enumerate}
+
+This is the core of the Cortadella synthesis model: separate
+functional correctness (proved at the CHP-3 level) from timing
+optimization (done by buffer insertion at the RTL level).
+
+%======================================================================
+\section{The synthesis pipeline}
+%======================================================================
+
+The complete path from CHP-3 to silicon:
+
+\begin{enumerate}
+\item \textbf{Write CHP-3.}  The designer writes the process
+      in CAST-3 with a \texttt{chp} block.
+
+\item \textbf{Prove correctness.}  The Lean extraction tool
+      produces a Lean term; the proof engineer writes the
+      refinement proof; \texttt{lake build} confirms it.
+
+\item \textbf{Synthesize to elastic RTL.}  The CHP-to-RTL
+      compiler generates a SystemVerilog module with valid/ready
+      ports and an internal FSM.
+
+\item \textbf{Insert elastic buffers.}  An optimization pass
+      adds buffers on channels where timing requires it.  This
+      step is functionally neutral (by the slack-elasticity
+      theorem).
+
+\item \textbf{Run standard EDA flow.}  The generated
+      SystemVerilog is fed to Synopsys DC / Cadence Genus for
+      logic synthesis, then to place-and-route.  The tools see
+      conventional clocked RTL --- they do not need to know it
+      was generated from CHP.
+
+\item \textbf{Record in CDB-3.}  Each step is an edge in the
+      transformation DAG, with a trust level:
+      \begin{itemize}
+      \item CHP $\to$ Lean: \texttt{verified} (extraction tool,
+            translation-validatable)
+      \item Lean proof: \texttt{verified} (kernel-checked)
+      \item CHP $\to$ RTL: \texttt{checked} (compiler tested) or
+            \texttt{verified} (if formally proved)
+      \item Buffer insertion: \texttt{verified} (by
+            slack-elasticity theorem)
+      \item RTL $\to$ gates: \texttt{assumed} (EDA vendor)
+      \end{itemize}
+\end{enumerate}
+
+%======================================================================
+\section{What the compiler needs to handle}
+%======================================================================
+
+For a first implementation, the compiler must handle:
+
+\begin{center}
+\begin{tabular}{llc}
+\toprule
+CHP construct & RTL mapping & Priority \\
+\midrule
+\texttt{L?x} (receive) & state + ready assert & 1 \\
+\texttt{R!e} (send) & state + valid assert & 1 \\
+\texttt{S1 ; S2} (seq) & FSM state chain & 1 \\
+\texttt{x := e} (assign) & combinational / registered & 1 \\
+\texttt{*[ S ]} (loop) & FSM loop-back & 1 \\
+\texttt{[ g -> S ]} (sel) & conditional FSM branch & 2 \\
+\texttt{\#L} (probe) & \texttt{valid} signal read & 2 \\
+\texttt{S1 , S2} (par) & fork/join & 3 \\
+\texttt{var x : T} (decl) & register declaration & 1 \\
+Expressions & combinational datapath & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Priority 1 covers the common case: sequential processes that
+receive, compute, and send.  This is enough for the buffer,
+counter, pipeline, FP converter, and most of the test suite.
+Priority 2 adds selection and probes.  Priority 3 adds parallel
+composition, which requires fork/join logic.
+
+%======================================================================
+\section{Implementation plan}
+%======================================================================
+
+The synthesis backend is a new Scheme module:
+
+\begin{lstlisting}
+cast3/elaborate/src/synth-rtl.scm
+\end{lstlisting}
+
+It reads an elaborated S-expression (the same format the Lean
+extraction tool reads) and emits a SystemVerilog file.
+
+\paragraph{Phase 1: Single-cycle processes (1--2~weeks).}
+Dependency analysis and scheduling for processes whose loop body
+fits in one cycle.  Generate pure combinational or single-register
+datapath with boundary handshake.  Test on: buffer, adder,
+pipeline stage.
+
+\paragraph{Phase 2: Dehandshaking (1--2~weeks).}
+Identify groups of adjacent single-cycle stages in a subcells
+composition.  Merge them into a single pipeline block with
+boundary-only handshakes and internal pipeline registers.
+Test on: two-stage pipeline, three-stage pipeline, ring.
+
+\paragraph{Phase 3: Multi-cycle and variable-latency (1--2~weeks).}
+Generate FSMs for processes with data-dependent loops.
+Concurrent receives scheduled in the same cycle where possible.
+Test on: GCD, divider, FP converter.
+
+\paragraph{Phase 4: Selection, probes, and parallel composition (1~week).}
+Add conditional branches, probe-guarded selection (priority mux
+on valid signals), and fork/join for parallel sends.
+
+\paragraph{Phase 5: Slack insertion (1~week).}
+Optional pass that inserts elastic buffers on channels between
+dehandshaked groups.  Parameterize by target frequency and
+pipeline depth.
+
+%======================================================================
+\begin{thebibliography}{99}
+%======================================================================
+
+\bibitem{cortadella06}
+J.~Cortadella, M.~Kishinevsky, and B.~Grundmann.
+``Synthesis of Synchronous Elastic Architectures.''
+In \emph{Proceedings of the 43rd Design Automation Conference
+(DAC)}, pp.~657--662, ACM, 2006.
+
+\bibitem{manohar98}
+R.~Manohar and A.~J.~Martin.
+``Slack Elasticity in Concurrent Computing.''
+In J.~Jeuring (ed.), \emph{MPC 1998}, LNCS~1422,
+pp.~272--285, Springer, 1998.
+
+\end{thebibliography}
+
+\end{document}

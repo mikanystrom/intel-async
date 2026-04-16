@@ -1,0 +1,902 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{longtable}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit, calc}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Multi-Agent AI Orchestration}
+\fancyhead[R]{\small\thepage}
+
+\title{Multi-Agent AI Orchestration:\\[4pt]
+       \large Lessons from a Hardware Language Design Project,\\
+       with Notes on Paralegal Applications}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{April 9, 2026\\[12pt] \large\itshape For Shamime\, \ensuremath{\heartsuit}}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+This report describes the practical orchestration of four
+concurrent AI agents (instances of Claude Code running in
+terminal sessions) for a hardware language design project
+(CAST-3/CHP-3).  Over the course of two days, the system
+executed approximately fifteen rounds of four-agent work,
+producing roughly 10,000 lines of code, 200+ test files,
+formal proofs, a language reference manual, an interpreter,
+and a synthesis pipeline.
+
+The report covers the infrastructure, the prompting patterns
+that worked (and those that did not), the supervision model,
+and the bugs encountered.  It then discusses how this
+architecture could be adapted for paralegal research tasks.
+
+%======================================================================
+\section{Architecture}
+%======================================================================
+
+\subsection{The physical setup}
+
+Four AI agents run as separate processes on a single macOS
+workstation.  Each agent is an instance of Claude Code (the
+Anthropic CLI tool) running inside a \texttt{tmux} terminal
+session.  A fifth session (the ``supervisor'') is the human's
+primary Claude Code instance, which orchestrates the other four.
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Session & Role & Branch \\
+\midrule
+\texttt{agent-a} & Parser / grammar & \texttt{cast3-agent-a} \\
+\texttt{agent-b} & Elaborator / Scheme & \texttt{cast3-agent-b} \\
+\texttt{agent-c} & Testing / documentation & \texttt{cast3-agent-c} \\
+\texttt{agent-d} & Proofs / interpreter & \texttt{cast3-agent-d} \\
+supervisor & Human + orchestrator & \texttt{csp-decomposition} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Isolation}
+
+The agents run under a dedicated Unix user (\texttt{cast3dev})
+with its own home directory and a clone of the repository.
+The agents have full filesystem access within their clone
+(``YOLO mode'' --- all tool calls auto-approved) but cannot
+write to the human's tree.  Each agent works on its own git
+branch.
+
+This isolation serves two purposes:
+\begin{enumerate}
+\item \textbf{Safety.}  An agent cannot corrupt the human's
+      working tree or accidentally push to a shared branch.
+\item \textbf{Parallelism.}  Four agents can edit the same
+      logical files without merge conflicts during their work
+      session.  Conflicts are resolved at merge time by the
+      supervisor.
+\end{enumerate}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+    agent/.style={draw, rounded corners, fill=blue!12,
+        minimum width=2.4cm, minimum height=1.6cm, align=center,
+        font=\small},
+    human/.style={draw, rounded corners, fill=orange!20,
+        minimum width=3cm, minimum height=1.8cm, align=center,
+        font=\small},
+    repo/.style={draw, rounded corners, fill=green!12,
+        minimum width=2.4cm, minimum height=1.2cm, align=center,
+        font=\small\ttfamily},
+    arr/.style={-{Stealth[length=2.5mm]}, thick},
+    darr/.style={{Stealth[length=2.5mm]}-{Stealth[length=2.5mm]}, thick},
+]
+
+% Human + supervisor
+\node[human] (sup) at (0, 0) {\textbf{Human}\\+\\Supervisor\\(Claude)};
+
+% Agents
+\node[agent] (a) at (-5, -3.5) {\textbf{Agent A}\\Parser\\{\scriptsize\texttt{tmux: agent-a}}};
+\node[agent] (b) at (-1.7, -3.5) {\textbf{Agent B}\\Elaborator\\{\scriptsize\texttt{tmux: agent-b}}};
+\node[agent] (c) at (1.7, -3.5) {\textbf{Agent C}\\Tests/Docs\\{\scriptsize\texttt{tmux: agent-c}}};
+\node[agent] (d) at (5, -3.5) {\textbf{Agent D}\\Proofs/Interp\\{\scriptsize\texttt{tmux: agent-d}}};
+
+% Git repos
+\node[repo] (main) at (0, -6.5) {csp-decomposition\\(main branch)};
+\node[repo, font=\scriptsize\ttfamily] (ra) at (-5, -6.5) {cast3-agent-a};
+\node[repo, font=\scriptsize\ttfamily] (rb) at (-1.7, -6.5) {cast3-agent-b};
+\node[repo, font=\scriptsize\ttfamily] (rc) at (1.7, -6.5) {cast3-agent-c};
+\node[repo, font=\scriptsize\ttfamily] (rd) at (5, -6.5) {cast3-agent-d};
+
+% Prompts down
+\draw[arr, blue!60] (sup) -- node[left, font=\scriptsize, pos=0.4] {prompt} (a);
+\draw[arr, blue!60] (sup) -- node[left, font=\scriptsize, pos=0.5] {prompt} (b);
+\draw[arr, blue!60] (sup) -- node[right, font=\scriptsize, pos=0.5] {prompt} (c);
+\draw[arr, blue!60] (sup) -- node[right, font=\scriptsize, pos=0.4] {prompt} (d);
+
+% Agents to their branches
+\draw[arr] (a) -- node[left, font=\scriptsize] {commit} (ra);
+\draw[arr] (b) -- node[left, font=\scriptsize] {commit} (rb);
+\draw[arr] (c) -- node[left, font=\scriptsize] {commit} (rc);
+\draw[arr] (d) -- node[left, font=\scriptsize] {commit} (rd);
+
+% Branches to main (merge)
+\draw[arr, green!50!black] (ra) -- node[below, font=\scriptsize] {merge} (main);
+\draw[arr, green!50!black] (rb) -- (main);
+\draw[arr, green!50!black] (rc) -- (main);
+\draw[arr, green!50!black] (rd) -- node[below, font=\scriptsize] {merge} (main);
+
+% Main back to supervisor
+\draw[arr, orange!70!black] (main) -- node[right, font=\scriptsize, pos=0.3] {review} (sup);
+
+% Isolation boundary
+\node[draw, dashed, gray, fit=(a)(b)(c)(d)(ra)(rb)(rc)(rd),
+    inner sep=8pt, label={[font=\scriptsize\itshape, gray]above left:cast3dev user}] {};
+
+\end{tikzpicture}
+\caption{Multi-agent architecture.  The human supervisor dispatches
+prompts via \texttt{tmux}; agents commit to isolated git branches;
+the supervisor merges and reviews.  No agent-to-agent communication.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Communication}
+
+The supervisor communicates with agents by pasting prompts
+into their \texttt{tmux} sessions via a shell script
+(\texttt{tmux-agents.sh}).  The script uses per-agent named
+\texttt{tmux} buffers to avoid a race condition where rapid
+sequential pastes would clobber a shared global buffer.
+
+Agents communicate their results by committing to their git
+branches.  The supervisor polls for new commits using
+\texttt{git fetch}.  There is no direct agent-to-agent
+communication; all coordination flows through the supervisor.
+
+%======================================================================
+\section{The supervision model}
+%======================================================================
+
+\subsection{Tall thin, short fat}
+
+The human supervisor operates as a ``tall thin'' designer:
+broad knowledge, architectural judgment, taste.  The AI agents
+are ``short fat'' implementors: deep focus on a specific task,
+high output volume, limited judgment about the overall design.
+
+The supervisor:
+\begin{itemize}
+\item Decides \emph{what} to do next (task selection).
+\item Writes the prompts (task specification).
+\item Reviews the output (quality control).
+\item Resolves conflicts and makes design decisions.
+\item Merges approved work into the main branch.
+\end{itemize}
+
+The agents:
+\begin{itemize}
+\item Execute the specified task.
+\item Read reference documents as directed.
+\item Write code, tests, documentation, or proofs.
+\item Commit their work.
+\item Do not communicate with other agents.
+\item Do not make architectural decisions.
+\end{itemize}
+
+\subsection{The prompt cycle}
+
+Each round follows a fixed pattern:
+
+\begin{enumerate}
+\item \textbf{Dispatch.}  The supervisor writes four prompts
+      (one per agent) and sends them.  Each prompt specifies:
+      \begin{itemize}
+      \item Which branch to work on.
+      \item What reference documents to read.
+      \item What to produce.
+      \item What to commit.
+      \end{itemize}
+
+\item \textbf{Wait.}  The agents work concurrently.  The
+      supervisor monitors progress by checking \texttt{tmux}
+      pane status (idle vs.\ active) and polling for new git
+      commits.
+
+\item \textbf{Merge.}  When all agents are idle, the supervisor
+      fetches their branches and merges into the main branch,
+      resolving any conflicts.
+
+\item \textbf{Review.}  The supervisor examines the merged
+      output: reads key files, builds PDFs, runs tests,
+      checks for consistency with the design decisions.
+
+\item \textbf{Iterate.}  Based on the review, the supervisor
+      either dispatches the next round or asks the human for
+      decisions on open questions.
+\end{enumerate}
+
+A typical round takes 5--15 minutes of agent wall-clock time
+and 2--5 minutes of supervisor review.  Fifteen rounds in a
+day produce a substantial body of work.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+    step/.style={draw, rounded corners, fill=blue!8,
+        minimum width=2.6cm, minimum height=1cm, align=center,
+        font=\small},
+    decision/.style={draw, diamond, fill=orange!15,
+        minimum width=2cm, minimum height=1cm, align=center,
+        font=\small, inner sep=2pt},
+    arr/.style={-{Stealth[length=2.5mm]}, thick},
+]
+
+\node[step] (dispatch) at (0, 0) {Dispatch\\4 prompts};
+\node[step] (wait) at (3.5, 0) {Agents\\work};
+\node[step] (merge) at (7, 0) {Merge\\branches};
+\node[decision] (review) at (10.5, 0) {Review\\OK?};
+\node[step] (decide) at (10.5, -2.2) {Human\\decision};
+
+\draw[arr] (dispatch) -- (wait);
+\draw[arr] (wait) -- node[above, font=\scriptsize] {all idle} (merge);
+\draw[arr] (merge) -- (review);
+\draw[arr] (review) -- node[above, font=\scriptsize] {yes} ++(0, 1.5) -| node[above, font=\scriptsize, pos=0.25] {next round} (dispatch);
+\draw[arr] (review) -- node[right, font=\scriptsize] {open Q} (decide);
+\draw[arr] (decide) -| node[below, font=\scriptsize, pos=0.3] {resolved} (dispatch);
+
+\end{tikzpicture}
+\caption{The prompt cycle.  Each round dispatches four tasks,
+waits for completion, merges, and reviews.  Open questions
+escalate to the human; resolved decisions feed the next round.}
+\label{fig:cycle}
+\end{figure}
+
+%======================================================================
+\section{Prompting patterns}
+%======================================================================
+
+\subsection{What works}
+
+\paragraph{Specific, bounded tasks.}  ``Fix the 3 remaining
+type-check gaps in elaborate.scm.  The 3 tests are:
+bits\_nat\_assign, enum\_guard\_mismatch,
+port\_direction\_connect.  Run tests.  Target: 27/27.''
+This prompt has a clear deliverable, specific files, and a
+measurable success criterion.
+
+\paragraph{Reference documents first.}  ``FIRST: Read
+cast3/doc/m3-reference/SRC-RR-52.pdf.  Focus on interfaces,
+modules, generics.  THEN: start updating the grammar.''
+Agents that read references before coding produce better
+output than agents that dive in immediately.
+
+\paragraph{One task per agent per round.}  Agents that receive
+a single focused task produce cleaner output than agents
+given multiple tasks.  If an agent finishes early, the
+supervisor dispatches a new task in the next round.
+
+\paragraph{Git discipline in the prompt.}  Every prompt ends
+with ``Commit on cast3-agent-X.''  The prompt begins with
+\texttt{git fetch origin \&\& git checkout cast3-agent-X
+\&\& git merge origin/csp-decomposition} to ensure the agent
+starts from the latest merged state.
+
+\paragraph{Incremental progress.}  ``Do NOT try to do
+everything at once.  Start with the token and keyword
+changes, rebuild, and verify existing tests still parse.
+Commit incremental progress.''  This prevents agents from
+attempting overly ambitious changes that break everything.
+
+\subsection{What does not work}
+
+\paragraph{Abstract algorithm proofs.}  ``Prove that the
+Brent-Kung tree is correct.''  This produces Lean proofs
+that compile but prove abstract mathematical properties
+disconnected from the actual hardware.  The proofs are easy
+for the agent but useless for the project.  Better: ``Prove
+that the mechanically-extracted RTL refines the
+mechanically-extracted CHP for the counter design.''
+
+\paragraph{Stacking prompts.}  Pasting a second prompt into
+an agent's terminal while it is still processing the first
+prompt causes the second prompt to be inserted into the
+input buffer and processed after the first task completes,
+often with garbled context.  The rule: one task at a time,
+wait for idle, then dispatch.
+
+\paragraph{Vague scope.}  ``Improve the type system'' produces
+unpredictable output.  ``Implement checked assignment for
+nat/int and truncating assignment for bits/sbits, following
+the rules in open-decisions.md'' produces exactly what is
+needed.
+
+\paragraph{Assuming prior context.}  Each agent session
+starts fresh.  References to ``what you did last time'' or
+``the approach we discussed'' fail because the agent does
+not have the supervisor's conversation history.  All
+relevant context must be in the prompt or in files the
+agent can read.
+
+%======================================================================
+\section{Bugs and lessons learned}
+%======================================================================
+
+\subsection{The tmux paste-buffer race}
+
+The original dispatch script used a single global
+\texttt{tmux} paste buffer.  When four prompts were sent in
+rapid succession, the buffer was overwritten before the
+previous paste completed, causing agents to receive the wrong
+prompt.  The fix: per-agent named buffers
+(\texttt{buf-a}, \texttt{buf-b}, etc.).
+
+\subsection{The Enter key timing}
+
+Claude Code's terminal interface buffers multi-line pastes
+and displays them as ``[Pasted text \#1 +N lines]''.  The
+paste is not submitted until the user presses Enter.  The
+dispatch script sends Enter after a 2-second delay, but
+occasionally the paste is not yet fully loaded.  A manual
+Enter from the supervisor is sometimes needed.
+
+\subsection{The DAG scheduler verification bug}
+
+A DAG-based scheduler was built to automate multi-round
+dispatching with dependency tracking and post-task
+verification.  The verification step had two bugs:
+\begin{enumerate}
+\item Shell variable expansion: \texttt{\$CAST3\_ROOT} in
+      YAML verify commands was wrapped in quotes that
+      \texttt{eval} treated as part of the filename.
+\item Merge timing: the scheduler verified output before
+      the git merge had fully propagated to the working tree.
+\end{enumerate}
+Both bugs caused valid agent work to be marked as failed.
+The fixes were straightforward (strip outer quotes; add
+\texttt{sync} after merge), but the lesson is that
+automated verification of AI output requires careful
+engineering of the verification harness itself.
+
+\subsection{Agent cross-contamination}
+
+Despite the named-buffer fix, agents occasionally produced
+identical commit messages for different tasks, causing alarm.
+Investigation showed these were coincidences (two agents
+independently chose the same wording), not actual prompt
+cross-contamination.  The lesson: identical commit messages
+do not necessarily indicate a bug; check the actual diffs.
+
+\subsection{Vacuous proofs}
+
+Agents producing Lean proofs will naturally gravitate toward
+proofs that compile easily: \texttt{rfl}, identity proofs,
+hand-written models that match the spec by definition.
+These are technically correct but useless.  The countermeasure:
+require proofs to import from \texttt{Generated/} (mechanically
+extracted models) and forbid hand-written Lean models in the
+proof chain.
+
+%======================================================================
+\section{The DAG scheduler}
+%======================================================================
+
+For complex multi-step workflows, a DAG scheduler
+(\texttt{dag-scheduler.sh}) automates the dispatch-wait-verify
+cycle.  Tasks are specified in a YAML file:
+
+\begin{lstlisting}
+task: fix-type-errors
+  agent: a
+  depends: []
+  prompt: |
+    Fix the 12 remaining type-error checks...
+  verify:
+    - run: "bash run-tests.sh | grep '22/22'"
+
+task: verify-type-checker
+  agent: c
+  depends: [fix-type-errors, write-gap-tests]
+  prompt: |
+    Run ALL error tests through the elaborator...
+  verify:
+    - run: "test -f doc/validation-report.md"
+\end{lstlisting}
+
+The scheduler:
+\begin{enumerate}
+\item Parses the DAG.
+\item Finds tasks with all dependencies satisfied.
+\item Checks if the assigned agent is idle.
+\item Dispatches the prompt via \texttt{tmux}.
+\item Waits for the agent to commit.
+\item Runs verification checks.
+\item If pass: marks complete.  If fail: re-dispatches with
+      failure feedback.
+\end{enumerate}
+
+The DAG scheduler is useful for well-defined multi-step
+workflows but requires reliable verification checks.  For
+exploratory or design-decision work, the human-in-the-loop
+cycle is more appropriate.
+
+%======================================================================
+\section{Metrics}
+%======================================================================
+
+Over approximately 15 rounds of four-agent work (two days):
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Metric & Count \\
+\midrule
+Total agent-rounds & $\sim$60 \\
+Lines of code produced & $\sim$10{,}000 \\
+Test files & 216 \\
+Lean proof files & 17 \\
+SystemVerilog files & 14 \\
+LaTeX documents & 8 \\
+Technical opens closed & 12/12 \\
+Manual pages & 40 \\
+Interpreter (Scheme) & 1{,}000+ lines \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Agent utilization was high (all four agents busy most rounds)
+but not perfect.  Occasionally one agent finished much faster
+than the others and sat idle.  The DAG scheduler helps with
+this by auto-dispatching the next available task.
+
+%======================================================================
+\section{Adaptation for paralegal research}
+\label{sec:paralegal}
+%======================================================================
+
+The orchestration model described above is not specific to
+hardware design.  Its core pattern---a human supervisor
+dispatching focused tasks to parallel AI agents, reviewing
+their output, and iterating---applies to any research-heavy
+knowledge work.  Paralegal research is a natural fit.
+
+\subsection{The analogy}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Hardware project & Paralegal research \\
+\midrule
+Language manual & Legal brief or memo \\
+Test files & Case citations \\
+Parser / elaborator & Document analysis tools \\
+Lean proofs & Citation verification \\
+Design decisions (OPENs) & Legal strategy questions \\
+Supervisor review & Attorney review \\
+Agent specialization & Research topic specialization \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Proposed paralegal architecture}
+
+Four agents, each with a research specialty:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Agent & Role \\
+\midrule
+A & Statute and regulation research \\
+B & Case law research (precedent) \\
+C & Document review and extraction \\
+D & Citation verification and Shepardizing \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{The workflow}
+
+\begin{enumerate}
+\item \textbf{Attorney frames the question.}  ``Find all
+      Ninth Circuit cases from 2015--2025 where a software
+      patent was invalidated under \emph{Alice} \S101, and
+      the patent claimed a method of data transformation.''
+
+\item \textbf{Supervisor dispatches.}
+      \begin{itemize}
+      \item Agent A: research the statutory framework
+            (\S101, \S102, \S103) and relevant USPTO guidance.
+      \item Agent B: find the case law --- search for Ninth
+            Circuit \emph{Alice} decisions, extract holdings.
+      \item Agent C: review the client's patent claims and
+            compare to the invalidated patents Agent B found.
+      \item Agent D: verify every citation Agent B produces
+            (check that the case exists, the holding is
+            accurately stated, the case has not been
+            overruled).
+      \end{itemize}
+
+\item \textbf{Merge and review.}  The supervisor combines
+      the agents' output into a draft memo.  The attorney
+      reviews for accuracy, strategy, and completeness.
+
+\item \textbf{Iterate.}  ``Agent B, the attorney wants more
+      cases from the Federal Circuit, not just the Ninth.
+      Agent D, re-verify the expanded list.''
+\end{enumerate}
+
+\subsection{Key adaptations from the hardware model}
+
+\paragraph{Citation verification replaces test suites.}
+In the hardware project, tests verify that code is correct.
+In paralegal work, citation verification serves the same
+role: every factual claim must trace to a verifiable source.
+Agent D's sole job is verification, analogous to the
+``zero sorry'' requirement for Lean proofs.
+
+\paragraph{Document isolation replaces code isolation.}
+Each agent works on its own set of documents and produces
+its own output files.  The supervisor merges.  No agent
+edits another agent's work directly.
+
+\paragraph{The attorney is the ``tall thin'' supervisor.}
+The attorney makes strategic decisions, frames the legal
+questions, and reviews the output.  The AI agents perform
+the voluminous research that would otherwise take a team
+of junior associates days or weeks.
+
+\paragraph{Formalized verification is essential.}
+The most dangerous failure mode is hallucinated citations:
+cases that do not exist, holdings that are misstated, or
+citations to overruled decisions.  Agent D must verify
+every citation against an authoritative source (Westlaw,
+LexisNexis, or court records).  This is the paralegal
+equivalent of ``proofs must import from Generated/, not
+hand-written models.''
+
+\paragraph{Prompts must include jurisdiction and date
+constraints.}  Legal research is jurisdiction-specific and
+time-sensitive.  Prompts must specify: which courts, which
+date range, which legal standard.  This is analogous to
+specifying which reference documents an agent must read
+before coding.
+
+\subsection{What does not transfer}
+
+\paragraph{Git branching.}  Legal documents do not benefit
+from git-style branching and merging.  A shared document
+with tracked changes (or a structured output format like
+JSON citations) is more appropriate.
+
+\paragraph{Automated re-dispatch on failure.}  The DAG
+scheduler re-dispatches a task when verification fails.
+In legal research, a failed verification (bad citation)
+requires human judgment: is the citation simply wrong, or
+is the legal theory unsupported?  Automated re-dispatch
+could waste cycles on a dead-end research path.
+
+\paragraph{YOLO mode.}  Agents with unrestricted tool access
+are appropriate for a code project with version control.
+For legal research involving confidential client documents,
+agents must operate under strict access controls and audit
+logging.
+
+\subsection{Ethical and professional considerations}
+
+\begin{itemize}
+\item AI agents perform \emph{research}, not legal analysis.
+      All legal opinions and strategy decisions remain with
+      the licensed attorney.
+\item Every citation must be independently verified against
+      an authoritative legal database.  AI-generated citations
+      are not trustworthy by default (the ``hallucinated
+      citation'' problem is well documented).
+\item Client confidentiality must be maintained.  Agents
+      must not send client documents to external services
+      without appropriate safeguards.
+\item The attorney bears professional responsibility for
+      the accuracy of all work product, regardless of
+      whether AI agents assisted in its preparation.
+\item Work product should disclose AI assistance where
+      required by court rules or bar ethics opinions.
+\end{itemize}
+
+%======================================================================
+\section{Getting started: Claude Code and filesystem access}
+\label{sec:beginner}
+%======================================================================
+
+This section is a practical guide for a Claude Code beginner
+who wants to set up the multi-agent system described in this
+report.
+
+\subsection{What Claude Code is}
+
+Claude Code is Anthropic's CLI tool for using Claude as a
+software engineering assistant.  It runs in a terminal, has
+access to the local filesystem, and can execute shell commands.
+It is available as a standalone CLI (\texttt{brew install
+claude-code} on macOS), as IDE extensions (VS Code, JetBrains),
+and as a web application.
+
+\subsection{Permission modes}
+
+By default, Claude Code asks permission before reading files,
+writing files, or running shell commands.  This is the
+``normal'' mode, suitable for interactive use where the human
+reviews each action.
+
+For the multi-agent setup, the agents must operate
+autonomously.  Claude Code provides three permission levels:
+
+\begin{enumerate}
+\item \textbf{Normal mode} (default).  Every file read, file
+      write, and shell command requires explicit human
+      approval.  Too slow for autonomous agents.
+
+\item \textbf{Bypass mode} (\texttt{shift+tab} to toggle in
+      the CLI).  Approves all tool calls automatically.  The
+      status bar shows ``bypass permissions on.''  Suitable
+      for trusted environments where the human is monitoring
+      via \texttt{tmux}.
+
+\item \textbf{YOLO mode}
+      (\texttt{--dangerously-skip-permissions} flag at
+      launch).  Starts with all permissions bypassed.  No
+      approval prompts at all.  This is what the agents use.
+      \emph{Use only for isolated accounts with restricted
+      filesystem access.}
+\end{enumerate}
+
+\subsection{Setting up the agent user}
+
+The agents should run under a dedicated Unix user, not
+your own account.  This prevents agents from modifying your
+files or reading sensitive data outside the project.
+
+\begin{lstlisting}[language=bash]
+# Create the agent user (macOS)
+sudo dscl . -create /Users/cast3dev
+sudo dscl . -create /Users/cast3dev UserShell /bin/zsh
+sudo dscl . -create /Users/cast3dev RealName "CAST3 Dev Agent"
+sudo dscl . -create /Users/cast3dev UniqueID 503
+sudo dscl . -create /Users/cast3dev PrimaryGroupID 20
+sudo dscl . -create /Users/cast3dev NFSHomeDirectory /Users/cast3dev
+sudo mkdir -p /Users/cast3dev
+sudo chown cast3dev:staff /Users/cast3dev
+
+# Clone the repository for the agent
+sudo -u cast3dev git clone /path/to/repo /Users/cast3dev/repo
+
+# Allow your user to sudo as the agent without a password
+echo "mika ALL=(cast3dev) NOPASSWD: ALL" | \
+    sudo tee /etc/sudoers.d/cast3dev
+\end{lstlisting}
+
+\subsection{Launching an agent}
+
+Each agent is launched in a \texttt{tmux} session:
+
+\begin{lstlisting}[language=bash]
+# Create a tmux session for agent A
+tmux new-session -d -s agent-a
+
+# Launch Claude Code as the agent user, in YOLO mode
+tmux send-keys -t agent-a \
+    "sudo -u cast3dev claude --dangerously-skip-permissions" Enter
+\end{lstlisting}
+
+The \texttt{tmux-agents.sh} script automates this for all
+four agents.
+
+\subsection{Filesystem access}
+
+Claude Code can read and write any file that the Unix user
+running it has permission to access.  The key controls:
+
+\begin{itemize}
+\item \textbf{The agent user's home directory}
+      (\texttt{/Users/cast3dev/}) is the primary workspace.
+      The agent has full read/write access here.
+
+\item \textbf{Your home directory} should be mode 700 or 750
+      so the agent cannot read your files.
+
+\item \textbf{Shared reference documents} (e.g., the M3
+      language report) should be placed in a location readable
+      by both users, such as inside the repository clone.
+
+\item \textbf{Git safe.directory}:  because the agent user
+      runs git in a repository owned by your user (or vice
+      versa), you may need:
+\begin{lstlisting}[language=bash]
+sudo -u cast3dev git config --global \
+    --add safe.directory /Users/cast3dev/repo
+\end{lstlisting}
+\end{itemize}
+
+\subsection{Sending prompts to agents}
+
+The supervisor sends prompts by pasting text into the agent's
+\texttt{tmux} pane:
+
+\begin{lstlisting}[language=bash]
+# Write the prompt to a per-agent named buffer and paste
+BUF="buf-a"
+echo "$PROMPT" | tmux load-buffer -b "$BUF" -
+tmux paste-buffer -b "$BUF" -t agent-a
+tmux delete-buffer -b "$BUF"
+sleep 2
+tmux send-keys -t agent-a Enter
+\end{lstlisting}
+
+The 2-second delay before Enter ensures the paste is fully
+loaded.  Named buffers prevent cross-contamination when
+dispatching to multiple agents.
+
+\subsection{Monitoring agents}
+
+\begin{lstlisting}[language=bash]
+# Watch an agent's terminal
+tmux attach -t agent-a
+
+# Check if an agent is working or idle
+tmux capture-pane -t agent-a -p | \
+    grep -o "esc to interrupt\|bypass permissions"
+# "esc to interrupt" = working
+# "bypass permissions" = idle
+
+# Check the latest commit
+git fetch cast3dev
+git log cast3dev/cast3-agent-a --oneline -1
+\end{lstlisting}
+
+\subsection{Merging agent work}
+
+\begin{lstlisting}[language=bash]
+git fetch cast3dev
+git merge cast3dev/cast3-agent-a --no-edit
+git merge cast3dev/cast3-agent-b --no-edit
+git merge cast3dev/cast3-agent-c --no-edit
+git merge cast3dev/cast3-agent-d --no-edit
+\end{lstlisting}
+
+Resolve any merge conflicts manually.  The agents work on
+separate files most of the time, so conflicts are rare.
+
+\subsection{Safety checklist}
+
+\begin{itemize}
+\item[$\square$] Agent user created with restricted home directory.
+\item[$\square$] Your home directory not readable by agent user.
+\item[$\square$] Repository cloned separately for agents.
+\item[$\square$] Sudoers rule allows passwordless \texttt{sudo -u}.
+\item[$\square$] Git \texttt{safe.directory} configured.
+\item[$\square$] YOLO mode used only for the agent user, never
+      your own account.
+\item[$\square$] No API keys or credentials in the repository.
+\item[$\square$] Agents cannot push to remote (only commit locally).
+\end{itemize}
+
+%======================================================================
+\section{Conclusion}
+%======================================================================
+
+The multi-agent orchestration model is effective for
+high-volume, parallelizable knowledge work.  The key
+ingredients are:
+
+\begin{enumerate}
+\item \textbf{Isolation.}  Each agent works independently;
+      the supervisor merges.
+\item \textbf{Specific prompts.}  Bounded tasks with clear
+      deliverables and measurable success criteria.
+\item \textbf{Reference-first.}  Agents read authoritative
+      sources before producing output.
+\item \textbf{Verification.}  Every output is checked against
+      an external standard (tests, citation databases,
+      formal proofs).
+\item \textbf{Human judgment at decision points.}  The
+      supervisor makes architectural and strategic choices;
+      the agents execute.
+\end{enumerate}
+
+The model scales naturally: more agents, more specialization,
+more rounds per day.  The bottleneck is the supervisor's
+review capacity, not the agents' production capacity.  This
+is the intended design: a human supervisor directing
+AI workers, with verification gates at every
+merge point.
+
+The analogy to Brooks's surgical team~\cite{brooks75} is
+deliberate: one lead (the surgeon/supervisor) makes all
+design decisions; specialists (the agents) execute at high
+speed in their areas of competence.  The difference is that
+AI agents are disposable --- a round's output can be
+discarded and re-done with a better prompt, at negligible
+cost.  This changes the economics of exploratory work:
+the supervisor can try multiple approaches in parallel and
+keep the best result.
+
+%======================================================================
+\begin{thebibliography}{99}
+%======================================================================
+
+\bibitem{brooks75}
+F.~P.~Brooks, Jr.
+\emph{The Mythical Man-Month: Essays on Software Engineering.}
+Addison-Wesley, 1975.
+The ``surgical team'' model (Chapter~3) is the direct ancestor
+of the supervisor/agent pattern described here.
+
+\bibitem{mata23}
+Mata v.\ Avianca, Inc., No.~22-cv-1461 (S.D.N.Y.\ 2023).
+Sanctions imposed after counsel submitted a brief containing
+six fictitious case citations generated by ChatGPT.
+Demonstrates the critical need for citation verification
+(Agent~D's role in the paralegal model).
+
+\bibitem{mco99}
+Mars Climate Orbiter Mishap Investigation Board.
+\emph{Phase I Report.}
+NASA, November~10, 1999.
+The \$125M loss caused by a units mismatch (pound-force
+seconds vs.\ newton-seconds) motivates the discussion of
+type safety in \S\ref{sec:paralegal}.
+
+\bibitem{dijkstra72}
+E.~W.~Dijkstra.
+``The Humble Programmer.''
+\emph{Communications of the ACM}, 15(10):859--866, 1972.
+Turing Award Lecture (EWD340).
+
+\bibitem{martin90}
+A.~J.~Martin.
+``Programming in VLSI: From Communicating Processes to
+Delay-Insensitive Circuits.''
+In C.~A.~R.~Hoare (ed.), \emph{Developments in Concurrency
+and Communication}, UT Year of Programming Series,
+pp.~1--64, Addison-Wesley, 1990.
+The ``tall thin designer'' concept for VLSI.
+
+\end{thebibliography}
+
+\end{document}

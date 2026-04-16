@@ -1,0 +1,351 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{longtable}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Multi-Level Representation and Refinement}
+\fancyhead[R]{\small\thepage}
+
+\title{Multi-Level Representation and Refinement\\[4pt]
+       \large Design Plan for CAST-3 / CHP-3}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{April 10, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{center}
+\itshape Priority: HIGH --- central to the project. Status:
+design study, no implementation yet.
+\end{center}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{What problem we are solving}
+%======================================================================
+
+CAST-3/CHP-3 must support describing the same conceptual hardware
+system at multiple levels of abstraction simultaneously, and
+formally relating those levels through verified refinement steps.
+
+This is the heart of the project's value proposition: write the
+spec at a high level, refine it through provably-correct steps to
+RTL, and have a continuous chain of trust from spec to silicon.
+
+%======================================================================
+\section{What we have today}
+%======================================================================
+
+\begin{itemize}
+\item \textbf{Types}: \texttt{nat}, \texttt{int}, \texttt{bits},
+      \texttt{sbits}, records, arrays, etc.  All concrete first-class
+      types.  No subtyping confusion (per OPEN-1 resolution).
+\item \textbf{Process types}: opaque type \texttt{T <: process(...)}
+      revealed in the module.  M3-style.
+\item \textbf{Generic instantiation}: parametric polymorphism over
+      interfaces and values.
+\item \textbf{Refinement claims}: extends/replace mechanism, recorded
+      in CDB-3 with trust levels.
+\end{itemize}
+
+What is missing: a way to express that \emph{the same channel exists
+at multiple abstraction levels} with explicit conversion maps,
+and to compose processes that operate at different levels.
+
+%======================================================================
+\section{The insight}
+%======================================================================
+
+Subtyping (Liskov-style) is the wrong tool.  The relationship
+between an abstract \texttt{int} channel and a concrete
+\texttt{bits[32]} channel is not ``X is a kind of Y.''  It is a
+\textbf{representation mapping}: a Galois connection consisting
+of an abstraction function (concrete to abstract) and a
+concretization function (abstract to concrete).
+
+\textbf{Ghost-ness is relative.}  When we run the concrete level,
+the abstract values are ghosts.  When we prove at the abstract
+level, the concrete values do not yet exist.
+
+A system can be at mixed levels.  Two processes connected by a
+channel can be at different abstraction levels, with the
+representation map applied at the boundary.
+
+%======================================================================
+\section{Design questions}
+%======================================================================
+
+\subsection{Q1.\ How is a representation declared?}
+
+Tentative:
+\begin{lstlisting}
+abstraction concrete_pc -> abstract_pc by
+  alpha(c : -bits[32]) : int = ...;
+  gamma(a : -int) : bits[32] = ...;
+end;
+\end{lstlisting}
+
+Where does the declaration live?  In an interface that imports
+both types?  As a separate file?  As part of CDB-3 metadata?
+
+\subsection{Q2.\ What proof obligation does it carry?}
+
+A Galois connection requires that $\alpha$ and $\gamma$ form an
+adjunction.  Specifically:
+\[
+\forall c \in \text{concrete},\ \gamma(\alpha(c)) \ge c
+\quad \text{(extensiveness)}
+\]
+\[
+\forall a \in \text{abstract},\ \alpha(\gamma(a)) \le a
+\quad \text{(reductiveness)}
+\]
+
+For our purposes (where the abstract type is usually a strict
+generalisation), often:
+\[
+\alpha(\gamma(a)) = a
+\quad \text{($\gamma$ is right-inverse of $\alpha$)}
+\]
+
+The proof obligation is to discharge these.  For simple cases
+like sign-extension, the proofs are trivial.  For lossy
+abstractions, they are non-trivial.
+
+\subsection{Q3.\ How does a channel know its level?}
+
+Options:
+\begin{itemize}
+\item \textbf{Static}: each channel is declared at one level
+      only.  The level is part of the type.
+      \texttt{channel(concrete\_pc)} and
+      \texttt{channel(abstract\_pc)} are different types.
+\item \textbf{Polymorphic}: a single channel can be viewed at any
+      level in the abstraction chain.  The level is selected by
+      context.
+\end{itemize}
+
+The static option is simpler.  The polymorphic option is more
+expressive but requires a level inference system.
+
+\paragraph{Recommendation.}  Start with static.  Each channel is
+at one level.  If you need a system at a different level, you
+write it at that level.  Composition of levels happens at the
+process/instance boundary, not at the channel.
+
+\subsection{Q4.\ How does process composition handle level boundaries?}
+
+If process $P$ sends \texttt{concrete\_pc} and process $Q$ expects
+\texttt{abstract\_pc}, they cannot connect directly.  Options:
+\begin{itemize}
+\item \textbf{Explicit converter process}: write a process that
+      reads concrete and sends abstract via $\gamma$.  Verbose
+      but clear.
+\item \textbf{Implicit conversion}: the elaborator inserts the
+      $\gamma$/$\alpha$ call automatically when connecting
+      channels of related types.  Concise but magical.
+\end{itemize}
+
+\paragraph{Recommendation.}  Explicit converter for now.  An
+optimisation pass can elide them or insert them automatically
+later.
+
+\subsection{Q5.\ How does the interpreter handle multiple levels?}
+
+The interpreter runs at one level at a time.  When it encounters
+a process at a higher level than the rest, it must use the
+abstract semantics for that process and the maps at the
+boundaries.
+
+For now, the interpreter runs everything at the lowest concrete
+level.  The abstract semantics are for proof, not simulation.
+
+\subsection{Q6.\ How does the proof system reference the level?}
+
+Lean proofs work with mechanical extractions of CHP and RTL.
+The abstraction map is a function in Lean.  The proof obligations
+are propositions about the function.
+
+The Lean side already supports this in principle (functions and
+proofs about functions).  What is missing is the connection from
+CAST-3 to Lean: the elaborator needs to emit the abstraction
+function and the proof obligation.
+
+\subsection{Q7.\ How does CDB-3 record the chain?}
+
+Each refinement step is a typed edge in CDB-3:
+\begin{lstlisting}
+{
+  "from": "MipsAbstract.T",
+  "to": "MipsConcrete.T",
+  "via": "abstraction MipsAbstract -> MipsConcrete",
+  "trust": "verified",
+  "proof": "Cast3.Proofs.MipsAbstraction"
+}
+\end{lstlisting}
+
+The chain is queryable: ``what concrete implementations exist for
+this abstract spec?'', ``what proofs verify this refinement step?''.
+
+\subsection{Q8.\ Multiple-step chains}
+
+If $A$ refines $B$ refines $C$, you should be able to:
+\begin{itemize}
+\item Reason about $A$ directly
+\item Reason about $C$ directly
+\item Reason about $A$ vs $C$ by composing the maps
+\item Replace any concrete with any of its abstractions in proof
+      contexts
+\end{itemize}
+
+The composition of Galois connections is itself a Galois
+connection.  The system should compose them automatically.
+
+%======================================================================
+\section{Phased implementation plan}
+%======================================================================
+
+\subsection*{Phase 0: Design write-up (1 week)}
+
+\begin{itemize}
+\item Write a complete design document
+\item Worked examples: \texttt{bits[32]} PC vs \texttt{int} PC;
+      array of \texttt{bits[8]} memory vs ghost mathematical state
+\item Decide on syntax
+\item Identify the proof obligations
+\item Get human approval
+\end{itemize}
+
+\subsection*{Phase 1: Syntax in parser (1 week)}
+
+\begin{itemize}
+\item Add \texttt{abstraction} keyword and grammar production
+\item Parse \texttt{abstraction X -> Y by \dots end}
+\item Emit S-expression
+\end{itemize}
+
+\subsection*{Phase 2: Elaborator support (2 weeks)}
+
+\begin{itemize}
+\item Validate abstraction declarations
+\item Type-check the $\alpha$ and $\gamma$ procedures
+\item Build a representation registry
+\item Emit metadata for CDB-3 and Lean
+\end{itemize}
+
+\subsection*{Phase 3: Proof obligations in Lean (1 week)}
+
+\begin{itemize}
+\item Emit Galois-connection lemmas as Lean theorems
+\item Discharge them where possible
+\item Mark as \texttt{axiom} where deferred
+\end{itemize}
+
+\subsection*{Phase 4: Interpreter awareness (1 week)}
+
+\begin{itemize}
+\item Allow the interpreter to run at a specified level
+\item Apply the abstraction/concretization at boundaries
+\item Trace output shows which level each value is at
+\end{itemize}
+
+\subsection*{Phase 5: Compositional proof framework (2 weeks)}
+
+\begin{itemize}
+\item Lean lemmas for composition of refinement steps
+\item Compositional Lean tactics for multi-level systems
+\item Apply to a real example: the MiniMIPS pipeline at three
+      levels (sequential spec, dehandshaked RTL, gate-level)
+\end{itemize}
+
+\subsection*{Phase 6: Real-design demonstration (2 weeks)}
+
+\begin{itemize}
+\item Pick one design (probably the sequential MiniMIPS)
+\item Express it at three abstraction levels
+\item Prove the refinement chain
+\item Run all three levels through the interpreter
+\item Run the concrete level through synthesis to RTL
+\item Demonstrate the trust chain end-to-end
+\end{itemize}
+
+\textbf{Total estimated effort: 10 weeks.}
+
+%======================================================================
+\section{Why this is the priority}
+%======================================================================
+
+Without multi-level representation, the project produces
+single-level artifacts: a CHP description and a separate Lean
+proof, with no formal connection between abstract specs and
+concrete implementations.  That is the same as conventional
+verification --- useful but not differentiated.
+
+With multi-level representation, the project produces a
+\textbf{continuous trust chain}: write the spec at any level,
+refine through verified steps, run at any level, prove at any
+level.  This is the project's unique value proposition.
+
+Every other priority depends on this.  The cspc port, the
+synthesis pipeline, the MiniMIPS milestone --- all of them are
+more compelling if they sit inside a multi-level framework.
+
+%======================================================================
+\section{Open questions for the human}
+%======================================================================
+
+\begin{enumerate}
+\item Is the term ``abstraction'' right, or should it be
+      ``representation,'' ``refinement,'' or something else?
+\item Do we need full Galois connections, or is a simpler
+      bisimulation/refinement relation enough?
+\item Should the maps be procedures (executable) or formulas
+      (declarative)?  Or both?
+\item Should level boundaries be explicit converter processes,
+      or should the elaborator insert them?
+\item How does this interact with elastic channels and the
+      handshake protocol?  Are valid/ready signals at a different
+      level than the data they carry?
+\end{enumerate}
+
+%======================================================================
+\section{Next step}
+%======================================================================
+
+Get human approval on the design direction, then start Phase 0
+with a focused write-up and worked examples.
+
+\end{document}

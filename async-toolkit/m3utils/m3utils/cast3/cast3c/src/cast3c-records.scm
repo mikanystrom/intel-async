@@ -57,18 +57,25 @@
     entry))
 
 ;; Compute field layout from a list of (field "name" type-expr) nodes.
-;; Returns ((field-name offset width) ...) with LSB-first packing.
+;; Returns ((field-name offset width) ...) with MSB-first packing.
+;; The first field in the record declaration occupies the most
+;; significant bits, matching hardware bit-field conventions (MIPS ISA).
 (define (cast3c-compute-layout fields)
-  (let loop ((fs fields) (offset 0) (acc '()))
-    (if (null? fs)
-        (reverse acc)
-        (let* ((f (car fs))
-               (fname (cadr f))
-               (ftype (caddr f))
-               (width (cast3c-resolve-type-width ftype)))
-          (loop (cdr fs)
-                (+ offset width)
-                (cons (list fname offset width) acc))))))
+  ;; First compute total width
+  (let* ((widths (map (lambda (f)
+                        (cast3c-resolve-type-width (caddr f)))
+                      fields))
+         (total (apply + widths)))
+    ;; Then assign offsets MSB-first: first field at (total - width)
+    (let loop ((fs fields) (ws widths) (offset total) (acc '()))
+      (if (null? fs)
+          (reverse acc)
+          (let* ((f (car fs))
+                 (fname (cadr f))
+                 (width (car ws))
+                 (field-offset (- offset width)))
+            (loop (cdr fs) (cdr ws) field-offset
+                  (cons (list fname field-offset width) acc)))))))
 
 ;; Total width of a record type.
 (define (cast3c-record-total-width name)
@@ -77,8 +84,8 @@
         (let ((fields (cdr entry)))
           (if (null? fields)
               0
-              (let ((last-field (car (reverse fields))))
-                (+ (cadr last-field) (caddr last-field)))))
+              ;; Max of (offset + width) across all fields
+              (apply max (map (lambda (f) (+ (cadr f) (caddr f))) fields))))
         0)))
 
 ;; Look up a field in a record type.

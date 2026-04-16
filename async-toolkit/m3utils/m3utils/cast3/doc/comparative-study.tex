@@ -1,0 +1,991 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{array}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Comparative Study: CAST-3 vs ACT, FCAST, others}
+\fancyhead[R]{\small\thepage}
+
+\title{Comparative Study\\[4pt]
+       \large CAST-3 / CHP-3 vs ACT, FCAST, and Related Systems}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{April 10, 2026}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Scope}
+%======================================================================
+
+This document compares CAST-3/CHP-3 (the language under
+construction) with several existing systems for asynchronous and
+synchronous hardware design, focused on:
+
+\begin{itemize}
+\item Process and channel models
+\item Type systems
+\item Refinement and abstraction mechanisms
+\item Module/namespace structure
+\item Verification story
+\end{itemize}
+
+The systems surveyed:
+
+\begin{itemize}
+\item \textbf{ACT} (Asynchronous Circuit/Compiler Tools, Yale,
+      Manohar's group) --- the spiritual successor to FCSP/FCAST,
+      maintained as open source.
+\item \textbf{FCAST/FCSP} (Fulcrum Microsystems CAST and CSP) ---
+      our direct ancestor.
+\item \textbf{Bluespec SystemVerilog (BSV)} --- commercial,
+      rule-based, synthesizable.
+\item \textbf{TLA+ refinement mappings} (Lamport) --- formal
+      refinement framework.
+\item \textbf{Filament} (Cornell) --- recent academic work on
+      timed-accelerator refinement.
+\end{itemize}
+
+%======================================================================
+\section{ACT}
+\label{sec:act}
+%======================================================================
+
+\subsection{Origin}
+
+ACT is developed at Yale by Rajit Manohar's Asynchronous VLSI
+group.  It is the most direct lineal descendant of the
+Caltech/Fulcrum CHP tradition.  Open source, written in C/C++,
+actively maintained, with a wiki and tutorial materials.
+
+\subsection{Language overview}
+
+ACT uses \texttt{defproc} for process declarations, \texttt{chan}
+for channels, and embeds CHP, PRS, and dataflow as sub-languages
+within the same file.  Example from the official tutorial:
+
+\begin{lstlisting}
+defproc one_place_buffer (chan?(int) L; chan!(int) R)
+{
+   int x;
+   chp {
+       *[ L?x; R!x ]
+   }
+}
+\end{lstlisting}
+
+The width-parameterized version uses angle brackets for type
+parameters:
+
+\begin{lstlisting}
+defproc one_place_buffer (chan?(int<8>) L; chan!(int<8>) R)
+{
+   int<8> x;
+   chp { *[ L?x; R!x ] }
+}
+\end{lstlisting}
+
+The composition uses `=' for channel binding, accessed via dot
+notation:
+
+\begin{lstlisting}
+defproc tenplace_buffer (chan?(int) L; chan!(int) R)
+{
+   one_place_buffer b[10];
+   (i : 9 : b[i].R = b[i+1].L;)
+   b[0].L = L;
+   b[9].R = R;
+}
+\end{lstlisting}
+
+Templates (generics):
+
+\begin{lstlisting}
+template<pint N>
+defproc buffer (chan?(int) L; chan!(int) R)
+{
+   one_place_buffer b[N];
+   (i : N-1 : b[i].R = b[i+1].L;)
+   b[0].L = L;
+   b[N-1].R = R;
+}
+\end{lstlisting}
+
+\subsection{Type system}
+
+\begin{itemize}
+\item \texttt{int} (unbounded), \texttt{int<W>} (W-bit)
+\item \texttt{bool}
+\item User-defined data types
+\item \texttt{chan} types parameterized by carried type
+\item \texttt{pint} for parameter integers (compile-time)
+\end{itemize}
+
+ACT distinguishes ``physical'' types (signals) from ``data''
+types (computed values).
+
+\subsection{Refinement}
+
+ACT has \emph{implementation relations}: a type can implement
+another type, allowing reusing components at multiple levels of
+abstraction.  The exact mechanism is sparsely documented in the
+public wiki.  From the source examples, ACT supports:
+
+\begin{itemize}
+\item Multiple kinds of body (\texttt{chp}, \texttt{prs},
+      \texttt{hse}, dataflow) in the same process
+\item Type implementations via constructors
+\item Hierarchical composition with parameterized templates
+\end{itemize}
+
+The abstraction levels (CHP, HSE, PRS, dataflow) are not
+connected by automatic refinement maps; the designer must
+ensure consistency manually or via the synthesis tools.
+
+\subsection{Verification story}
+
+ACT itself has limited formal verification.  The synthesis tools
+(syntax-directed translation, decomposition) are trusted.
+Manohar's group has published proofs of correctness for the
+synthesis methods, but those are external to the language.
+
+\subsection{Strengths}
+
+\begin{itemize}
+\item Mature, real, in active use
+\item Multiple abstraction levels in one language
+\item Strong tool chain for asynchronous synthesis
+\item Direct continuity with Caltech CHP tradition
+\end{itemize}
+
+\subsection{Weaknesses (relative to our goals)}
+
+\begin{itemize}
+\item Refinement is informal --- no Galois-connection-style maps
+\item No integrated proof system (no Lean, Coq, or similar)
+\item Type system is simpler --- no records with overflow
+      semantics, no separate checked vs truncating types
+\item No multi-file module system in the M3 sense
+\item Refinement targets ASYNCHRONOUS circuits primarily;
+      synchronous RTL is a secondary path
+\end{itemize}
+
+%======================================================================
+\section{FCAST / FCSP (Fulcrum)}
+\label{sec:fcast}
+%======================================================================
+
+\subsection{Origin}
+
+FCAST is the meta-language and FCSP is the behavioral
+language used inside Fulcrum Microsystems for asynchronous chip
+design.  The cspc compiler is approximately 22{,}000 lines of
+Scheme.  Documented in
+\texttt{csp/doc/csp/cast.tex} (1668~lines).
+
+\subsection{Language overview}
+
+A FCAST cell:
+
+\begin{lstlisting}
+define Name(metaParams)(portList) <+ Attr1 Attr2 <: Parent {
+   csp { ... }
+   subcells { ... }
+   prs { ... }
+   env { ... }
+}
+\end{lstlisting}
+
+The header has three parts:
+\begin{itemize}
+\item Metaparameters (compile-time constants)
+\item Port list (channels)
+\item Inheritance and refinement clauses (\verb!<+! for
+      attributes, \verb!<:! for refinement)
+\end{itemize}
+
+The body is one or more blocks (csp, subcells, prs, env), all
+optional.  A cell can have multiple bodies that describe the
+same cell at different levels (for example, csp and prs).
+
+\subsection{Refinement}
+
+FCAST has explicit refinement via the \verb!<:! clause:
+
+\begin{lstlisting}
+define P1(int W1) <: P0(2 * W1) { csp { ... } }
+\end{lstlisting}
+
+This declares P1 as a refinement of P0(2*W1).  Refinement is
+``a first-class relationship in the design hierarchy, tracked
+by the tools.''  But the manual is candid:
+
+\begin{quote}
+\itshape The precise semantics of refinement---in particular
+the rules that govern the visibility of functions, structure
+types, and subcells declared in the parent from within the
+refining cell---is implemented by the reference tools but is
+not fully described here.
+\end{quote}
+
+So FCAST has refinement as a structural notion (one cell
+relates to another) but not as a semantic notion (with
+abstraction maps and proof obligations).
+
+\subsection{Type system}
+
+FCSP has \texttt{int} (unbounded), \texttt{int(W)} (W-bit
+unsigned, wraps), \texttt{sint(W)} (W-bit signed), \texttt{bool},
+records (`structure'), enumerations.  Procedures called
+``functions'' that may access ports.  Silent truncation on
+assignment to a finite-width variable.
+
+\subsection{Verification story}
+
+FCSP has assertions, and the simulator can run designs with
+assertions enabled.  No integrated theorem prover.  The
+trust comes from simulation, code review, and the asynchronous
+synthesis methodology.
+
+\subsection{Strengths}
+
+\begin{itemize}
+\item Rich language features (records, sets, enums)
+\item Multiple body kinds in one cell
+\item Real refinement mechanism
+\item Mature compiler that has been used to ship real chips
+\item Excellent metalanguage for hierarchical composition
+\end{itemize}
+
+\subsection{Weaknesses (relative to our goals)}
+
+\begin{itemize}
+\item Refinement semantics are informal
+\item No separation of checked/truncating arithmetic --- silent
+      truncation
+\item No integrated proof system
+\item Module system is per-file, not M3-style
+\item Functions and ports are tangled (functions can access
+      ports via call-by-name --- the user dislikes this)
+\end{itemize}
+
+%======================================================================
+\section{Bluespec SystemVerilog (BSV)}
+\label{sec:bsv}
+%======================================================================
+
+\subsection{Origin}
+
+Bluespec Inc., commercial.  Designed by Arvind (MIT) and
+collaborators.  Compiles to synthesizable SystemVerilog.  Used
+in industry for IP design, RISC-V cores, accelerators.
+
+\subsection{Language overview}
+
+BSV is built on Haskell-style functional programming with rules
+that fire atomically when their guards are satisfied.  Modules
+have interfaces (collections of methods) and rules (atomic
+state transitions).
+
+\begin{lstlisting}[language=Haskell]
+interface Counter;
+   method Action increment;
+   method Bit#(8) value;
+endinterface
+
+module mkCounter(Counter);
+   Reg#(Bit#(8)) count <- mkReg(0);
+   method Action increment;
+      count <= count + 1;
+   endmethod
+   method Bit#(8) value = count;
+endmodule
+\end{lstlisting}
+
+Methods are the only way modules communicate; there are no
+free-standing channels.  Concurrency is handled by the
+scheduler, which serializes rule firings.
+
+\subsection{Refinement}
+
+BSV has implicit refinement through abstraction:
+
+\begin{itemize}
+\item Polymorphic interfaces with type parameters
+\item Type classes for ad-hoc polymorphism
+\item Modules can be parameterized by other modules
+\end{itemize}
+
+But there is no formal refinement mapping or proof obligation
+in the language.  Refinement is informal.  The verification
+story relies on simulation and external tools.
+
+\subsection{Strengths}
+
+\begin{itemize}
+\item Strong type system (Hindley--Milner with classes)
+\item Hardware semantics built into the language
+\item Atomic rules give clean concurrency semantics
+\item Compiles to synthesizable RTL
+\item Commercial tool support
+\end{itemize}
+
+\subsection{Weaknesses (relative to our goals)}
+
+\begin{itemize}
+\item Methods, not channels --- different abstraction model
+\item Synchronous, rule-firing semantics (not async or
+      blocking-rendezvous)
+\item No formal refinement maps
+\item Closed source compiler
+\item Verification story is conventional (simulation, BMC)
+\end{itemize}
+
+%======================================================================
+\section{TLA+ refinement mappings}
+\label{sec:tlaplus}
+%======================================================================
+
+\subsection{Origin}
+
+Lamport's TLA+ (Temporal Logic of Actions, plus a specification
+language).  Used at Amazon, Microsoft, and others for
+distributed system specification and model checking.
+
+\subsection{Refinement model}
+
+TLA+ has a precise notion of refinement:
+
+\begin{quote}
+A specification $S_1$ implements (refines) a specification
+$S_2$ via a refinement mapping if every behavior of $S_1$,
+when projected through the mapping, is a behavior of $S_2$.
+\end{quote}
+
+The refinement mapping is a function from $S_1$'s state to
+$S_2$'s state.  The proof obligation is to show that every
+$S_1$-step corresponds to an $S_2$-step (or a stutter step) in
+the mapped state.
+
+This is exactly the Galois-connection model in spirit, applied
+to states rather than data values.
+
+\subsection{Verification}
+
+TLC (the model checker) verifies refinement claims for finite
+instances.  TLAPS (the proof system) supports machine-checked
+refinement proofs.
+
+\subsection{What we can borrow}
+
+\begin{itemize}
+\item The notion of a state-level refinement mapping
+\item The proof obligation: every step refines a step or stutters
+\item The compositional refinement theorem: if $A$ refines $B$
+      and $B$ refines $C$, then $A$ refines $C$ via the
+      composition of mappings
+\item The model: $A$ is a closer-to-implementation version of $B$,
+      and the mapping is from $A$'s state to $B$'s state
+\end{itemize}
+
+TLA+ does not address hardware-specific concerns (timing, power,
+RTL generation), but its refinement framework is the closest
+match to what we want.
+
+%======================================================================
+\section{Filament (Cornell)}
+\label{sec:filament}
+%======================================================================
+
+\subsection{Origin}
+
+Recent academic work (Nigam et al.\ 2023+) on a language for
+accelerator design with timing-aware refinement.  Built on
+top of Calyx (an intermediate language for accelerators).
+
+\subsection{Refinement model}
+
+Filament uses ``timeline types'' to express when signals are
+valid.  Refinement is explicit: a high-level Filament
+description can be refined to a more detailed one with stricter
+timing constraints, and the type system enforces consistency.
+
+\subsection{What we can borrow}
+
+\begin{itemize}
+\item The idea of types that express timing properties, not
+      just data types
+\item The compositional refinement story
+\item The integration with an intermediate language (Calyx) for
+      lowering
+\end{itemize}
+
+\subsection{Differences from our model}
+
+\begin{itemize}
+\item Filament is synchronous; we are dual (handshake at the
+      boundary, sync inside)
+\item Filament focuses on accelerator scheduling; we focus on
+      general CHP refinement
+\item Filament does not have an integrated theorem prover
+\end{itemize}
+
+%======================================================================
+\section{Comparison matrix}
+%======================================================================
+
+\begin{center}
+\small
+\begin{tabular}{p{2.7cm}p{1.6cm}p{1.6cm}p{1.6cm}p{1.6cm}p{1.6cm}}
+\toprule
+Feature & ACT & FCAST/FCSP & BSV & TLA+ & CAST-3 \\
+\midrule
+Process model & CHP & CHP & rules & state machines & CHP \\
+Channels & yes & yes & no (methods) & N/A & yes \\
+Multiple body kinds & yes & yes & no & N/A & yes \\
+M3 module system & no & partial & no & partial & yes \\
+Generics & templates & meta-params & poly+classes & polymorphic & full \\
+Records & yes & yes & yes & yes & yes \\
+Enums & yes & yes & yes & yes & yes \\
+Subranges & no & no & no & yes & yes \\
+Checked vs trunc & no & no (silent) & no & N/A & \textbf{yes} \\
+Refinement maps & informal & structural & no & \textbf{formal} & \emph{planned} \\
+Multi-level types & informal & informal & no & state-only & \emph{planned} \\
+Proof system & external & no & external & TLAPS & Lean 4 \\
+Mech.\ extraction & no & no & no & no & \textbf{yes} \\
+Synth target & async & async & RTL & N/A & both \\
+Open source & yes & yes & no & yes & yes \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Bold} = unique strength of CAST-3 (or shared with TLA+).
+\emph{Italic} = planned feature in CAST-3.
+
+%======================================================================
+\section{Where CAST-3 fits}
+%======================================================================
+
+CAST-3 occupies a unique position in this landscape:
+
+\begin{enumerate}
+\item \textbf{The CHP / async tradition with channels}, like
+      ACT and FCAST.
+\item \textbf{The M3 module system}, unlike any of the others.
+      Real interfaces, opaque types, generic instantiation,
+      visibility control.
+\item \textbf{Checked vs.\ truncating arithmetic} as a type
+      distinction.  None of the others has this.  FCAST silently
+      truncates.
+\item \textbf{Integrated Lean 4 proofs} via mechanical extraction.
+      No other system in this list has a fully integrated proof
+      pipeline.
+\item \textbf{Multi-level representation} (planned).  TLA+ has
+      this for states; CAST-3 will have it for hardware
+      types and processes.
+\end{enumerate}
+
+The closest analog in spirit is TLA+, but TLA+ is a
+specification language with no synthesis story.  CAST-3 aims to
+combine TLA+'s refinement rigor with ACT's synthesis pipeline,
+on top of M3's module system.
+
+%======================================================================
+\section{Worked example: a FIFO at four levels}
+\label{sec:fifo-levels}
+%======================================================================
+
+To make the multi-level representation idea concrete, this
+section walks through one example --- a one-place FIFO --- at
+four progressively concrete levels of representation.  All four
+descriptions are the same conceptual hardware; what differs is
+the language-visible representation of the carried value.
+
+\subsection{Level 0: mathematical integers}
+
+The most abstract description carries unbounded mathematical
+integers.  This is what a system designer might write when
+reasoning about the algorithm before committing to hardware
+sizes.
+
+\begin{lstlisting}
+interface FifoMath;
+  type T <: process (port L : -int; port R : +int);
+end FifoMath.
+
+module FifoMath;
+begin
+  reveal T = process
+    chp {
+      var x : int;
+    begin
+      *[ L?x; R!x ]
+    end
+  end
+end FifoMath.
+\end{lstlisting}
+
+\paragraph{What we can prove at level 0.}  Functional
+correctness properties about ordering and value preservation.
+``If we send 5 then 7, we receive 5 then 7.''  No questions
+about hardware widths, encodings, or wires.
+
+\paragraph{What we cannot do at level 0.}  Run it on real
+hardware.  The carried value is unbounded, so the channel has
+no implementable width.  This level exists only for
+specification and proof.
+
+\subsection{Level 1: width-parameterized bounded naturals}
+
+The next level commits to a finite range, parameterized by a
+generic.  The values are still abstract naturals, but bounded.
+
+\begin{lstlisting}
+interface FifoNat(W : nat);
+  type T <: process (port L : -nat[0..2**W - 1];
+                     port R : +nat[0..2**W - 1]);
+end FifoNat.
+
+module FifoNat;
+begin
+  reveal T = process
+    chp {
+      var x : nat[0..2**W - 1];
+    begin
+      *[ L?x; R!x ]
+    end
+  end
+end FifoNat.
+\end{lstlisting}
+
+\paragraph{What changed.}  The unbounded \texttt{int} became
+\texttt{nat[0..2\^{}W - 1]}.  Generic instantiation: a user
+writes \texttt{FifoNat(W := 8).T} or \texttt{FifoNat(W := 32).T}
+to get specific instances.
+
+\paragraph{The relationship to level 0.}  For a fixed W, the
+level-1 values are a subset of the level-0 values --- the
+naturals from 0 to $2^W-1$.  The abstraction map is identity:
+
+\begin{lstlisting}
+abstraction FifoNat(W) -> FifoMath by
+  alpha(c : -nat[0..2**W - 1]) : int = begin alpha := c end;
+  gamma(a : -int) : nat[0..2**W - 1] = begin
+    [ a >= 0 & a < 2**W -> gamma := a
+    [] else -> abort
+    ]
+  end;
+end;
+\end{lstlisting}
+
+The proof obligation is straightforward: $\alpha$ and $\gamma$
+form a Galois connection on the subset of integers in range.
+Concretization aborts when the abstract value is out of range
+--- this is the bound check.
+
+\paragraph{What we can prove at level 1.}  Everything we proved
+at level 0, transferred via the abstraction map, plus new
+facts about overflow behavior.  Contracts can now state
+``input is always less than $2^W$.''
+
+\subsection{Level 2: hardware bits}
+
+The same width, but the storage is now \texttt{bits[W]} instead
+of \texttt{nat[0..2\^{}W - 1]}.  The values are the same; what
+changes is the assignment semantics: assignment to a
+\texttt{bits[W]} truncates instead of checking.
+
+\begin{lstlisting}
+interface FifoBits(W : nat);
+  type T <: process (port L : -bits[W]; port R : +bits[W]);
+end FifoBits.
+
+module FifoBits;
+begin
+  reveal T = process
+    chp {
+      var x : bits[W];
+    begin
+      *[ L?x; R!x ]
+    end
+  end
+end FifoBits.
+\end{lstlisting}
+
+\paragraph{What changed.}  The type \texttt{nat[0..2\^{}W - 1]}
+became \texttt{bits[W]}.  Same range of values, different
+storage discipline.  In hardware terms: this is a W-bit
+register file.
+
+\paragraph{The relationship to level 1.}  The values are
+identical; only the assignment semantics differ.  The
+abstraction map is purely the identity on values.
+
+\begin{lstlisting}
+abstraction FifoBits(W) -> FifoNat(W) by
+  alpha(c : -bits[W]) : nat[0..2**W - 1] = begin alpha := c end;
+  gamma(a : -nat[0..2**W - 1]) : bits[W] = begin gamma := a end;
+end;
+\end{lstlisting}
+
+Both directions succeed unconditionally because the value
+ranges are equal.  This is a degenerate Galois connection:
+$\alpha \circ \gamma = \text{id}$ and $\gamma \circ \alpha =
+\text{id}$.  An isomorphism, not just a connection.
+
+\paragraph{What we can prove at level 2.}  Everything from
+level~1, plus reasoning about overflow that wraps instead of
+trapping.  At this level, the spec author commits to whether
+the design is checked or wrapping.
+
+\subsection{Level 3: 2-bit chunk decomposition}
+
+The most concrete level decomposes the W-bit channel into
+W$/$2 parallel 2-bit channels (assuming W is even).  Each
+chunk carries two bits.  In MiniMIPS, this is the
+representation actually used in practice: 32-bit data words
+become 16~parallel channels, each carrying 2~bits.
+
+\paragraph{Why 2 bits per channel.}  At the asynchronous wire
+level, each channel needs handshake signals (request, ack).
+A 1-bit dual-rail channel pays the handshake cost for every
+single bit, which is wasteful when the channel is wide.
+Grouping bits into 2-bit chunks halves the handshake overhead
+without complicating the dual-rail encoding (1-of-4 codes
+naturally express 2 bits).  This is the encoding the
+asynchronous synthesis tools target.
+
+\begin{lstlisting}
+interface FifoChunked(W : nat);
+  (* requires W mod 2 = 0 *)
+  type T <: process (port L : -array [0..(W / 2) - 1] of bits[2];
+                     port R : +array [0..(W / 2) - 1] of bits[2]);
+end FifoChunked.
+
+module FifoChunked;
+begin
+  reveal T = process
+    chp {
+      var x : array [0..(W / 2) - 1] of bits[2];
+    begin
+      *[ L?x; R!x ]
+    end
+  end
+end FifoChunked.
+\end{lstlisting}
+
+\paragraph{What changed.}  The single \texttt{bits[W]} value
+became an array of W$/$2 two-bit values.  In hardware terms:
+W$/$2 parallel chunks instead of one W-bit bus.  For W~=~32,
+the array has 16 elements, one per 2-bit slot.
+
+\paragraph{The relationship to level 2.}  The information
+content is the same.  The abstraction map packs the array of
+2-bit chunks into a single \texttt{bits[W]}; the
+concretization map slices a \texttt{bits[W]} into 2-bit
+chunks.
+
+\begin{lstlisting}
+abstraction FifoChunked(W) -> FifoBits(W) by
+  alpha(c : -array [0..(W / 2) - 1] of bits[2]) : bits[W] = begin
+    var v : bits[W] = 0;
+    var i : nat[0..(W / 2) - 1] = 0;
+    *[ i < W / 2 ->
+        v := v | (c[i] << (2 * i));
+        i := i + 1
+     ];
+    alpha := v
+  end;
+  gamma(a : -bits[W]) : array [0..(W / 2) - 1] of bits[2] = begin
+    var r : array [0..(W / 2) - 1] of bits[2];
+    var i : nat[0..(W / 2) - 1] = 0;
+    *[ i < W / 2 ->
+        r[i] := (a >> (2 * i)) & 3;
+        i := i + 1
+     ];
+    gamma := r
+  end;
+end;
+\end{lstlisting}
+
+\paragraph{The proof obligations.}  We need
+$\alpha(\gamma(a)) = a$ for all $a \in \texttt{bits}[W]$ and
+$\gamma(\alpha(c)) = c$ for all
+$c \in \texttt{array}[0..(W/2)-1]\;\text{of bits}[2]$.  Both
+follow by induction on $W/2$ from the bit-pack/unpack
+identities.  These would be discharged once at extraction
+time and stand for all $W$.
+
+\paragraph{What we can prove at level 3.}  Everything from
+levels 0--2, plus facts about wire-level signaling.  This is
+the level at which a synchronous synthesizer would generate
+RTL.
+
+\subsection{Where the chain stops}
+
+Level~3 is the bottom of what CAST-3/CHP-3 expresses
+naturally.  Going lower --- to a 4-phase handshake on
+1-of-4 rails, for example --- requires modeling continuous
+shared-variable wires and trace inclusion, which is what HSE
+(Handshaking Expansions) is designed for.  Forcing CHP to
+model HSE is fighting the language: the abstraction map
+becomes a trace abstraction (sequences of events to a single
+value) rather than a point-wise value map.  The proof
+obligation changes shape: instead of $\alpha \circ \gamma =
+\text{id}$ on values, it becomes a trace inclusion that
+already requires HSE-style reasoning.
+
+Below Level~3 the right tool is HSE itself, generated by an
+external pass.  Note that FCSP's cspc compiler does NOT
+generate HSE --- it compiles CHP into a simulation runtime,
+not into circuits.  HSE/PRS generation is a separate
+toolchain (ACT, or earlier Caltech tools).  CAST-3 stops at
+the highest level where each abstraction map is a function
+on values, and hands off to whichever asynchronous-circuit
+synthesis tool the designer chooses.
+
+This is a deliberate scope choice.  Stopping at the chunk
+level gives a clean compositional story all the way down to
+the input of the synthesis tool, without dragging
+shared-variable semantics into the language.
+
+\subsection{Composition of the chain}
+
+The four levels form a chain:
+\[
+\text{FifoChunked} \xrightarrow{\alpha_3} \text{FifoBits}
+   \xrightarrow{\alpha_2} \text{FifoNat}
+   \xrightarrow{\alpha_1} \text{FifoMath}
+\]
+
+Each arrow is an abstraction map.  Composing them gives a
+direct map from FifoChunked all the way up to FifoMath.  A
+proof about FifoMath transfers down to FifoChunked via the
+composition of the maps.
+
+\subsection{Mixed-level composition}
+
+The real value of the framework comes when a system has
+processes at different levels.  Suppose a test harness wants
+to send a sequence of mathematical integers into a real
+hardware FIFO:
+
+\begin{lstlisting}
+module TestHarness;
+begin
+  reveal T = process
+    subcells {
+      var math_chan : channel(int);
+      var hw_chan : channel(bits[8]);
+
+      var src : new MathSource.T(math_chan);
+      var conv_in : new MathToBits.T(math_chan, hw_chan);
+      var fifo : new FifoBits(W := 8).T(hw_chan, ...);
+    }
+  end
+end TestHarness.
+\end{lstlisting}
+
+The \texttt{MathToBits} converter is generated automatically
+from the abstraction declaration.  It reads
+\texttt{int} on \texttt{math\_chan} and writes \texttt{bits[8]}
+on \texttt{hw\_chan}, applying $\gamma$.  The user does not
+have to write the converter by hand --- the elaborator
+synthesizes it from the registered abstraction.
+
+This is the key composability win: we can mix specification-level
+and implementation-level processes in the same system, with the
+language handling the impedance match.
+
+\subsection{What this example shows}
+
+\begin{itemize}
+\item \textbf{Refinement is layered}, not monolithic.  Each
+      level commits to a little more.
+\item \textbf{Most abstraction maps are simple}.  The Level 1
+      $\to$ Level 0 map is just bound-checking.  The Level 2
+      $\to$ Level 1 map is the identity.
+\item \textbf{The non-trivial map is the one that changes the
+      shape of data} (Level 3 $\to$ Level 2: pack 2-bit chunks
+      into a single word).
+\item \textbf{Generics interact with refinement}.  The
+      width parameter $W$ is shared across all levels;
+      instantiating at $W=8$ specializes the entire chain.
+\item \textbf{Proofs transfer downward}.  A correctness proof
+      written at Level 0 (``the FIFO is order-preserving'')
+      transfers to Level 3 (``the chunked encoding is
+      order-preserving'') via the composition of abstraction
+      maps.
+\end{itemize}
+
+\subsection{How other systems would handle this}
+
+\paragraph{ACT.}  ACT can describe all four levels as
+separate processes (\texttt{defproc}).  ACT distinguishes
+\texttt{int} (unbounded) from \texttt{int<W>} (W-bit), so
+Level 0 is expressible.  A \texttt{template$<$pint W$>$}
+parameterizes by width.  But there is no language-level
+relationship between the levels --- the designer must write
+each one independently and externally believe they are
+consistent.
+
+\paragraph{FCAST.}  FCAST has the \verb!<:! refinement
+relation, so the designer could write
+\texttt{define FifoBits(W) <: FifoMath \{ csp \{ ... \} \}}.
+But the relation is structural only; there is no abstraction
+function and no proof obligation.  The designer asserts that
+FifoBits refines FifoMath; nothing checks it.
+
+\paragraph{BSV.}  Bluespec would express each level as a
+\texttt{module} with an \texttt{interface}.  A polymorphic
+interface
+\texttt{Fifo\#(type t)} could be instantiated at \texttt{Int},
+\texttt{Bit\#(8)}, or a vector of \texttt{Bit\#(1)}.  But
+``polymorphism'' here is type-level; there is no semantic
+mapping between the instantiations.  And BSV does not have
+unbounded integers in synthesizable code, so Level 0 is again
+not naturally expressible.
+
+\paragraph{TLA+.}  TLA+ would express each level as a
+specification with state and actions, and write explicit
+refinement mappings between them.  This is the closest match
+to what CAST-3 wants.  But TLA+ has no synthesis story ---
+you cannot turn a TLA+ spec into a chip.
+
+\paragraph{CAST-3 (planned).}  Express each level as an
+interface plus module, with explicit \texttt{abstraction}
+declarations between adjacent levels.  The proof obligations
+are emitted to Lean.  The Lean proofs can be discharged once
+and reused.  The interpreter can run any level.  The
+synthesizer turns Level~3 into RTL.  All the pieces are in
+one language and one toolchain.
+
+%======================================================================
+\section{Lessons for the design}
+%======================================================================
+
+\subsection{From ACT}
+
+\begin{itemize}
+\item Multiple body kinds (chp/prs/hse) in one process is
+      proven and useful.  Keep this.
+\item \texttt{chan} type with carried-type parameter.
+      We do this with \texttt{channel(T)}.
+\item Templates with type and value parameters.  Our generics
+      are richer (interface parameters) but the spirit is the
+      same.
+\end{itemize}
+
+\subsection{From FCAST}
+
+\begin{itemize}
+\item Refinement as a first-class relationship.  Keep this.
+\item Attributes inheritance (\verb!<+!) for sharing
+      declarations.  We replaced this with M3 imports, which
+      is cleaner.
+\item Multiple bodies per cell --- consistent at multiple
+      levels of abstraction.  Keep.
+\item \emph{Avoid:} silent truncation, call-by-name port
+      access in functions, lack of formal refinement.
+\end{itemize}
+
+\subsection{From BSV}
+
+\begin{itemize}
+\item Strong static type system pays off.
+\item Atomic rules are not what we want (we are async, not
+      synchronous), but the design discipline is sound.
+\item Polymorphism with type classes is powerful but adds
+      complexity.  We achieve similar power through generics.
+\end{itemize}
+
+\subsection{From TLA+}
+
+\begin{itemize}
+\item Refinement mappings are the right model.  Adopt the
+      formalism.
+\item Proof obligations should be machine-checkable.  We have
+      Lean for this.
+\item Compositional refinement: $A$ refines $B$, $B$ refines
+      $C$, therefore $A$ refines $C$.  This is what the
+      multi-level representation plan is about.
+\end{itemize}
+
+\subsection{From Filament}
+
+\begin{itemize}
+\item Types that carry temporal/representational information
+      are powerful.  Our \texttt{represents} types are a step
+      in this direction.
+\item Refinement should be expressed in the type system, not
+      just as metadata.
+\end{itemize}
+
+%======================================================================
+\section{Open question we should address}
+%======================================================================
+
+ACT, FCAST, and BSV all have multiple abstraction levels but
+none of them has a formal refinement story.  TLA+ has the
+formal story but no synthesis story.  Our differentiator is
+combining them.
+
+The risk: we end up with a language too complex to use.  The
+lesson from BSV's market position is that even a clean,
+well-designed language struggles to displace incumbents
+(Verilog, VHDL).  Our value proposition has to be that the
+verification story is compelling enough to justify the
+learning curve.
+
+The multi-level representation plan
+(\texttt{multi-level-representation-plan.tex}) is the key
+design effort.  Without it, we are just another CHP variant
+with prettier syntax.  With it, we are the first system that
+combines:
+
+\begin{itemize}
+\item M3's module system
+\item CHP's process/channel model
+\item TLA+'s refinement mappings
+\item Lean's proof checking
+\item Async/sync hybrid synthesis
+\end{itemize}
+
+That combination does not exist anywhere else.
+
+\end{document}

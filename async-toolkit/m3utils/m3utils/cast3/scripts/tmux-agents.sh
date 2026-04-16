@@ -89,9 +89,14 @@ send)
         exit 1
     fi
     # Send the prompt as keystrokes
-    # Use tmux load-buffer + paste to handle multi-line prompts
+    # Use tmux load-buffer + paste to handle multi-line prompts.
+    # Claude Code intercepts multi-line pastes and shows them as
+    # "[Pasted text +N lines]" requiring Enter to confirm.
+    # We need a delay between paste and Enter so Claude Code has
+    # time to process the paste event.
     echo "$PROMPT" | tmux load-buffer -
     tmux paste-buffer -t "$SESSION"
+    sleep 3
     tmux send-keys -t "$SESSION" Enter
     echo "Sent prompt to Agent ${AGENT^^}"
     ;;

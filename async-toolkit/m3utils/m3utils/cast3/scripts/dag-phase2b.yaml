@@ -1,0 +1,134 @@
+# Phase 2B task DAG — parser gaps + import resolution + verification
+#
+# Run with: bash scripts/dag-scheduler.sh scripts/dag-phase2b.yaml
+#
+# All four agents work in parallel on independent tasks, then
+# final-validation runs after C and D complete their gated tasks.
+
+task: fix-parser-xfail
+  agent: a
+  depends: []
+  prompt: |
+    You are Agent A (parser owner). Fix the 4 XFAIL parser tests
+    and add chp elab-loop support. The gaps are:
+
+    1. elab_if_extends: [guard -> replace] inside extends blocks
+       (conditional replacement in extends)
+    2. elab_if_subcells: [guard -> instance] inside subcells blocks
+       (conditional instantiation)
+    3. signed_bitsize: bitsize(T) as a primary expression
+    4. extends_with_loop: <i:N: replace> inside extends blocks
+       (loop-based replacement)
+    5. CHP elab loops: <i : N : body> inside chp blocks is not
+       in the chp_atomic production (technical-opens #6)
+
+    The grammar is in cast3/parse/src/cast3.y, semantic actions in
+    cast3/parse/src/cast3ParseExt.e. The test files are in
+    cast3/tests/ (look for the XFAIL names). After fixing, run
+    the parser on all test files to confirm no regressions.
+
+    Rebuild the parser: cd cast3/parse/src && cm3 -override
+
+    Commit on cast3-agent-a. Target: 0 XFAIL tests remaining.
+  verify:
+    - run: cd $CAST3_ROOT/parse/src && cm3 -override 2>&1 | tail -1
+    - run: cd $CAST3_ROOT && bash run-tests.sh 2>&1 | grep -v XFAIL | tail -5
+  max_retries: 3
+
+task: multi-file-import
+  agent: b
+  depends: []
+  prompt: |
+    You are Agent B (elaborator owner). Implement multi-file import
+    resolution (technical-opens #1). Currently the elaborator
+    processes one file at a time; `import SHA256Types` does not
+    find sha256_types.cast3.
+
+    The elaborator is in cast3/elaborate/src/elaborate.scm.
+    The parser is the cast3fe binary built from cast3/parse/.
+
+    Requirements:
+    1. Given a design directory (e.g., cast3/designs/sha256/),
+       parse ALL .cast3 files in the directory
+    2. Build a module registry mapping interface names to their
+       parsed S-expressions
+    3. When elaborating a module that says `import X`, look up X
+       in the registry
+    4. Handle `import X as Y` (aliased imports)
+    5. Detect and report circular imports
+
+    Test on cast3/designs/gcd/ (2 files) and cast3/designs/sha256/
+    (3 files). The GCD design should elaborate with cross-file
+    imports working.
+
+    Commit on cast3-agent-b.
+  verify:
+    - run: test -f $CAST3_ROOT/elaborate/src/elaborate.scm
+    - run: grep -q "import" $CAST3_ROOT/elaborate/src/elaborate.scm
+  max_retries: 3
+
+task: verify-type-checker
+  agent: c
+  depends: []
+  prompt: |
+    You are Agent C (testing/validation). Agent A previously
+    implemented 22/22 type-error checks in the elaborator.
+    Your job: run ALL error tests through the elaborator and
+    verify the score.
+
+    1. cd cast3/ && bash run-tests.sh
+    2. Count how many .expected-error tests correctly produce
+       errors vs how many are missed
+    3. Update cast3/doc/validation-report.md with the results
+    4. If any tests fail unexpectedly, document which ones and why
+
+    Commit on cast3-agent-c.
+  verify:
+    - run: test -f $CAST3_ROOT/doc/validation-report.md
+    - run: grep -q "error tests" $CAST3_ROOT/doc/validation-report.md
+
+task: gcd-mechanical-proof
+  agent: d
+  depends: []
+  prompt: |
+    You are Agent D (proofs). Agent B previously built
+    verify-design.sh and generated cast3/formal/Cast3/Generated/
+    with Gcd_CHP.lean and Gcd_RTL.lean.
+
+    Your job: rewrite GCDRefinement.lean to import ONLY from
+    Generated/. The proof must work against the mechanically-
+    produced Lean models, not hand-written ones.
+
+    1. Read cast3/formal/Cast3/Generated/Gcd_CHP.lean and
+       Gcd_RTL.lean to understand the generated models
+    2. Rewrite cast3/formal/Cast3/Proofs/GCDRefinement.lean to
+       import from Generated.Gcd_CHP and Generated.Gcd_RTL
+    3. Prove refinement with zero sorry
+    4. Run: cd cast3/formal && lake build Cast3Proofs
+
+    Commit on cast3-agent-d.
+  verify:
+    - lake-build: Cast3Proofs
+    - zero-sorry: formal/Cast3/Proofs/GCDRefinement.lean
+    - grep: "Generated.Gcd_CHP" formal/Cast3/Proofs/GCDRefinement.lean
+    - grep: "Generated.Gcd_RTL" formal/Cast3/Proofs/GCDRefinement.lean
+    - no-grep: "hand-written\|Hand-written\|handwritten" formal/Cast3/Proofs/GCDRefinement.lean
+
+task: final-validation
+  agent: c
+  depends: [fix-parser-xfail, multi-file-import, verify-type-checker, gcd-mechanical-proof]
+  prompt: |
+    You are Agent C. All agents have completed their tasks.
+    Run the complete validation suite:
+    1. cd cast3/ && bash run-tests.sh — report pass/fail/xfail
+    2. cd cast3/formal && lake build Cast3Proofs — must succeed
+    3. Check for sorry markers in cast3/formal/Cast3/Proofs/*.lean
+    4. Update cast3/doc/validation-report.md with final results
+    5. Update cast3/doc/technical-opens.md — mark items that are
+       now CLOSED or PARTIAL based on the new work
+
+    Commit on cast3-agent-c.
+  verify:
+    - run: test -f $CAST3_ROOT/doc/validation-report.md
+    - run: test -f $CAST3_ROOT/doc/technical-opens.md
+    - lake-build: Cast3Proofs
