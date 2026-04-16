@@ -221,7 +221,7 @@ echo "program (\"sim\")"
 
 # UInt modules
 for W in $WIDTHS; do
-    MAX_HEX=$(awk "BEGIN{printf \"16_%X\", lshift(1,$W)-1}")
+    MAX_HEX=$(printf "16_%X" $(( (1 << W) - 1 )))
     cat > "build/src/UInt${W}.i3" <<IEOF
 INTERFACE UInt${W};
 IMPORT Mpz; IMPORT NativeInt, DynamicInt; <*NOWARN*>IMPORT Word;

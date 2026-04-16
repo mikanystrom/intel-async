@@ -67,7 +67,7 @@ MKEOF
 
 # Write the UInt interface + module files
 for W in 1 8 9; do
-  MAX_HEX=$(awk "BEGIN{printf \"16_%X\", lshift(1,$W)-1}")
+  MAX_HEX=$(printf "16_%X" $(( (1 << W) - 1 )))
   # Interface
   cat > "build/src/UInt${W}.i3" <<IEOF
 INTERFACE UInt${W};

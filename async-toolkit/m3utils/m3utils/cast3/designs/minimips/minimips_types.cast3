@@ -72,48 +72,55 @@ interface MipsTypes;
     FN_SLT = 42, FN_SLTU = 43
   };
 
+  (* ================================================================ *)
+  (* Enumerated types for instruction-encoding constants.  Per the     *)
+  (* memory feedback_mips_use_enums_not_consts.md: opcode/funct/       *)
+  (* exception/mem-op/CP0-reg/REGIMM-rt/COP0-rs/syscall constants MUST *)
+  (* be enum representations, never const declarations.  Keeps type    *)
+  (* safety, lint enforcement, and clear intent.                       *)
+  (* ================================================================ *)
+
   (* CP0 register indices *)
-  const CP0_BADVADDR = 8;
-  const CP0_STATUS   = 12;
-  const CP0_CAUSE    = 13;
-  const CP0_EPC      = 14;
+  type cp0_reg_enum = { CP0_BADVADDR, CP0_STATUS, CP0_CAUSE, CP0_EPC };
+  type cp0_reg_repr = represents cp0_reg_enum as {
+    CP0_BADVADDR = 8, CP0_STATUS = 12, CP0_CAUSE = 13, CP0_EPC = 14
+  };
 
-  (* Exception codes *)
-  const EXC_ADEL    = 4;
-  const EXC_ADES    = 5;
-  const EXC_SYSCALL = 8;
-  const EXC_BREAK   = 9;
-  const EXC_RI      = 10;
-  const EXC_OVF     = 12;
+  (* Exception codes (CP0 Cause register ExcCode field) *)
+  type exception_enum = { EXC_ADEL, EXC_ADES, EXC_SYSCALL,
+                          EXC_BREAK, EXC_RI, EXC_OVF };
+  type exception_repr = represents exception_enum as {
+    EXC_ADEL = 4, EXC_ADES = 5, EXC_SYSCALL = 8,
+    EXC_BREAK = 9, EXC_RI = 10, EXC_OVF = 12
+  };
 
-  (* Exception handler address *)
+  (* REGIMM rt-field codes *)
+  type regimm_rt_enum = { RT_BLTZ, RT_BGEZ, RT_BLTZAL, RT_BGEZAL };
+  type regimm_rt_repr = represents regimm_rt_enum as {
+    RT_BLTZ = 0, RT_BGEZ = 1, RT_BLTZAL = 16, RT_BGEZAL = 17
+  };
+
+  (* COP0 rs-field codes *)
+  type cop0_rs_enum = { COP0_MFC0, COP0_MTC0, COP0_RFE };
+  type cop0_rs_repr = represents cop0_rs_enum as {
+    COP0_MFC0 = 0, COP0_MTC0 = 4, COP0_RFE = 16
+  };
+
+  (* Memory operation codes (internal to execute) *)
+  type mem_op_enum = { MEM_NONE, MEM_LB, MEM_LBU, MEM_LH,
+                       MEM_LHU, MEM_LW, MEM_SB, MEM_SH, MEM_SW };
+  type mem_op_repr = represents mem_op_enum as {
+    MEM_NONE = 0, MEM_LB = 1, MEM_LBU = 2, MEM_LH = 3, MEM_LHU = 4,
+    MEM_LW = 5, MEM_SB = 6, MEM_SH = 7, MEM_SW = 8
+  };
+
+  (* Exception handler address — true address constant, not enumerated *)
   const EXC_VECTOR = 16_80000080;
 
   (* Opcode and function code values come from the represents declarations
-   * above.  Use the enum names directly: SPECIAL, ADDI, FN_ADD, etc.
-   * No const OP_* or const FN_* needed. *)
-
-  (* REGIMM rt-field codes *)
-  const RT_BLTZ    = 0;
-  const RT_BGEZ    = 1;
-  const RT_BLTZAL  = 16_10;
-  const RT_BGEZAL  = 16_11;
-
-  (* COP0 rs-field codes *)
-  const COP0_MFC0  = 0;
-  const COP0_MTC0  = 4;
-  const COP0_RFE   = 16_10;
-
-  (* Memory operation codes (internal to execute) *)
-  const MEM_NONE = 0;
-  const MEM_LB   = 1;
-  const MEM_LBU  = 2;
-  const MEM_LH   = 3;
-  const MEM_LHU  = 4;
-  const MEM_LW   = 5;
-  const MEM_SB   = 6;
-  const MEM_SH   = 7;
-  const MEM_SW   = 8;
+   * above.  Use the enum names directly: SPECIAL, ADDI, FN_ADD, EXC_OVF,
+   * MEM_LW, etc.  No const OP_* / FN_* / EXC_* / MEM_* / CP0_* / RT_* /
+   * COP0_* declarations are needed or permitted. *)
 
   (* Array sizes *)
   const NUM_REGS  = 32;

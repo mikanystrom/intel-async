@@ -534,6 +534,24 @@
 ;; ===================================================================
 ;; Constant substitution
 ;; ===================================================================
+;;
+;; OBSOLESCENCE NOTE (April 16, 2026): the const-def substitution path
+;; below was originally added to handle 85 const declarations of MIPS
+;; opcodes/funct/exception/syscall/memop codes (commit beddc9a50).
+;;
+;; Per memory feedback_mips_use_enums_not_consts.md, those 85 consts
+;; have been refactored to enum representations.  MIPS no longer has
+;; any const declarations of enumerated values — only true scalar
+;; constants (REG_MASK, MASK32, SIGN32, EXC_VECTOR, HALT_SENTINEL).
+;;
+;; The const-def path stays because:
+;;   - other (non-MIPS) tests may still use const-def for true scalars
+;;   - it correctly handles the 5 remaining sentinel/mask consts in MIPS
+;;
+;; A new enum-ref substitution pass (cast3c-substitute-enum-refs) below
+;; handles the enum case — it replaces (ident "OP_SPECIAL") with
+;; (int-lit 0) etc. using the value table built by cast3c-process-type-
+;; defs! when it sees a represents-type declaration.
 
 ;; Extract const-def nodes from a sexp tree
 (define *cast3c-constants* '())
@@ -572,6 +590,25 @@
            sexp)))
     ;; Recurse
     (else (map cast3c-substitute-constants sexp))))
+
+;; Substitute (ident "NAME") with enum value where NAME is a member of a
+;; known enum (registered via cast3c-process-type-defs!).  This is what
+;; lets MIPS specs use OP_SPECIAL etc. as bare names in the body rather
+;; than as raw const declarations.  Run AFTER type-defs are registered.
+;;
+;; The lookup uses cast3c-lookup-enum-constant which prefers the LAST
+;; registered enum (so represents-types win over the bare enum-type they
+;; reference, giving the explicit encoding rather than the ordinal one).
+(define (cast3c-substitute-enum-refs sexp)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ((and (eq? (car sexp) 'ident)
+          (string? (cadr sexp)))
+     (let ((hit (cast3c-lookup-enum-constant (cadr sexp))))
+       (if hit
+           (list 'int-lit (cdr hit))
+           sexp)))
+    (else (map cast3c-substitute-enum-refs sexp))))
 
 
 ;; ===================================================================
@@ -763,6 +800,14 @@
   ;; (topology driver pre-registers them).
   (cast3c-process-type-defs! sexp)
 
+  ;; Step 0c: Substitute enum-value references.  After type-defs are
+  ;; processed, *cast3c-enum-types* knows every enum member's encoded
+  ;; integer value.  Replace bare (ident "OP_SPECIAL") refs in the body
+  ;; with (int-lit 0) etc. so cspc sees concrete numeric constants.
+  ;; This is what allows MIPS specs to use enum representations rather
+  ;; than 85 const declarations.
+  (let ((sexp (cast3c-substitute-enum-refs sexp)))
+
   ;; Step 1: Extract process info
   (let* ((info (cast3c-extract-process sexp))
          (proc-name (car info))
@@ -880,7 +925,7 @@
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
-        'ok)))))))
+        'ok))))))))
 
 
 ;; ===================================================================
