@@ -573,6 +573,7 @@ statement: { val : TEXT; cnt : INTEGER; }
   labeled_cover_stmt      { $$.val := "(labeled " & $1 & " (cover " & $2 & "))" }
   labeled_assert_deferred { $$.val := "(labeled " & $1 & " (assert-deferred " & $2 & " " & $3 & " " & $4 & "))" }
   labeled_assert_final    { $$.val := "(labeled " & $1 & " (assert-final " & $2 & " " & $3 & "))" }
+  translate_off_stmt      { $$.val := "(translate_off " & $2 & ")" }
 
 opt_block_name: { val : TEXT; cnt : INTEGER; }
   yes    { $$.val := $1 }
@@ -867,6 +868,12 @@ generate_item: { val : TEXT; cnt : INTEGER; }
   for_gen      { $$.val := "(for-generate " & $1 & " " & $2 & " " & $3 & " " & $4 & ")" }
   begin_gen    { $$.val := "(begin " & $1 & " " & $2 & " " & $3 & ")" }
   sys_call     { $$.val := $1 }
+  labeled_assert_gen     { $$.val := "(labeled " & $1 & " (assert-property " & $2 & " " & $3 & "))" }
+  labeled_assume_gen     { $$.val := "(labeled " & $1 & " (assume-property " & $2 & " " & $3 & "))" }
+  labeled_cover_gen      { $$.val := "(labeled " & $1 & " (cover-property " & $2 & "))" }
+  labeled_assert_imm_gen { $$.val := "(labeled " & $1 & " (assert-deferred " & $2 & " " & $3 & " " & $4 & "))" }
+  labeled_assume_imm_gen { $$.val := "(labeled " & $1 & " (assume-deferred " & $2 & " " & $3 & " " & $4 & "))" }
+  labeled_cover_imm_gen  { $$.val := "(labeled " & $1 & " (cover-deferred " & $2 & " " & $3 & "))" }
 
 opt_gen_else: { val : TEXT; cnt : INTEGER; }
   yes    { $$.val := $1 }

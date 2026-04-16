@@ -1,7 +1,7 @@
 (* Copyright (c) 2026 Mika Nystrom.  All rights reserved. *)
 
 MODULE Main;
-IMPORT Params, FileRd, Rd, Wr, Thread, OSError, Text, Pathname, Env, FmtTime, Time;
+IMPORT Params, FileRd, Rd, Wr, Thread, OSError, Text, Pathname, Env, FmtTime, Time, Process;
 IMPORT svTok, svLexExt, svParseExt;
 FROM Stdio IMPORT stdout, stderr;
 <* FATAL Wr.Failure, Thread.Alerted *>
@@ -131,7 +131,15 @@ BEGIN
       IF doLex THEN
         svTok.Test(lexer);
       ELSE
-        parser.setLex(lexer).parse().discard();
+        VAR result := parser.setLex(lexer).parse();
+        BEGIN
+          IF result # NIL THEN result.discard() END;
+        END;
+        IF lexer.errored THEN
+          Wr.PutText(stderr, "svfe: " & fname & ": parse failed\n");
+          Wr.Flush(stderr);
+          Process.Exit(1);
+        END;
         IF doScm THEN
           EmitScmHeader(stdout);
           PrettyPrintScm(stdout, parser.scmResult);
@@ -145,6 +153,7 @@ BEGIN
     | OSError.E =>
         Wr.PutText(stderr, "svfe: cannot open " & fname & "\n");
         Wr.Flush(stderr);
+        Process.Exit(1);
     END;
   END;
 END Main.

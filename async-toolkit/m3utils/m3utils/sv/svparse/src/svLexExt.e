@@ -5,15 +5,23 @@
   curLine : INTEGER := 1;
   curFile : TEXT := "";
   prevEnd : INTEGER := 0;
+  errored : BOOLEAN := FALSE;
 }
 
 %overrides {
-  get := MyGet;
+  get   := MyGet;
+  error := MyError;
 }
 
 %module{
-IMPORT svTok, Text, Rd;
+IMPORT svTok, Text, Rd, SeekRd;
 <* FATAL Rd.EndOfFile *>
+
+PROCEDURE MyError(self: T; message: TEXT) =
+  BEGIN
+    self.errored := TRUE;
+    SeekRd.E(self.getRd(), message, fatal := FALSE);
+  END MyError;
 
 PROCEDURE CountNewlines(self: T; from, to: INTEGER) =
   VAR rd := self.getRd();
