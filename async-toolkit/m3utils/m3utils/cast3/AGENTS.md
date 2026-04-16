@@ -54,6 +54,41 @@ Summary of the 10 rules:
 - US spelling in all prose and comments.
 - Full dates in all documents (April 14, 2026, not April 2026).
 
+## THE MODE ISOLATION PRINCIPLE
+
+If you modify any file shared between cspc and cast3c (anything in
+`csp/src/` that cast3c also loads), you must follow Mode Isolation:
+
+1. **Do not regress cspc.** After any change to a shared file, run
+   `cd csp/tests && bash run-test.sh` and verify HelloWorld
+   compiles to the same output as before.
+
+2. **Do not silently extend FCSP.** If your change adds new
+   semantics (a new intrinsic, a new statement form, a new
+   operator), gate it behind `*language-mode*`:
+
+   ```scheme
+   (if (eq? *language-mode* 'chp3)
+       (chp3-specific-behavior)
+       (existing-fcsp-behavior))
+   ```
+
+3. **Default to FCSP behavior.** `*language-mode*` defaults to
+   `'fcsp`. cast3c sets it to `'chp3` in its setup.scm. cspc
+   leaves it alone.
+
+4. **Verify both modes.** Test the FCSP path AND the CHP-3 path.
+
+5. **Document the mode dependency.** In a comment in the modified
+   file, note which behavior is gated by which mode.
+
+If your task description doesn't tell you to modify a shared cspc
+file but you find yourself wanting to, STOP and reconsider. The
+preferred fix is in cast3c-specific code (under `cast3/cast3c/src/`),
+not in shared cspc code.
+
+See memory: `feedback_no_silent_fcsp_extension.md`.
+
 ## Before reporting a language gap: CHECK THE MANUAL
 
 If a `.cast3` file fails to parse or compile, do NOT immediately
@@ -103,3 +138,32 @@ that the issue is OPEN and not assigned to another agent.
 | `doc/cast3-manual.tex` | Language reference manual |
 | `doc/chp-style-guide.tex` | CHP coding conventions |
 | `ISSUES.md` | Issue tracker |
+
+## Debugging Tools
+
+### Scheme paren checker
+
+When a `.scm` file fails to load with a cryptic error like
+"unexpected end of input" or when merging leaves stray
+`<<<<<<<` markers, use:
+
+```sh
+bash cast3/scripts/check-scm-parens.sh path/to/file.scm
+```
+
+Or check every `.scm` file:
+
+```sh
+bash cast3/scripts/check-scm-parens.sh --all
+```
+
+Output:
+- `BALANCED file.scm` — paren count is zero
+- `UNBALANCED +N file.scm` — N extra open parens; reports the
+  line where depth was last increased
+- `UNBALANCED -N file.scm` — N extra close parens; reports the
+  line where depth first went negative
+
+Use this whenever you edit Scheme by hand, before loading into
+`cspc` or `cast3c`. It's much faster than waiting for mscheme to
+fail mid-load with a misleading error.

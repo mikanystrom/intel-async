@@ -21,7 +21,14 @@
 #
 # Logs to /tmp/cast3-queue-runner.log
 #
-# Per-agent queue files live at /tmp/cast3-queue-{a,b,c,d}.
+# Per-agent queue files live at $TMPDIR/cast3-queue-{a,b,c,d}.
+# Edit them directly with $EDITOR to reorder, remove, or insert tasks.
+#
+# Dependencies: a prompt file may declare dependencies via a header:
+#   # DEPENDS: /tmp/prompt-foo.txt /tmp/prompt-bar.txt
+# The queue runner will NOT dispatch that prompt until none of its
+# dependencies remain in any queue (i.e., they have all been
+# dispatched or were never queued).
 
 set -euo pipefail
 
@@ -84,6 +91,31 @@ cooldown_ok() {
     (( elapsed >= COOLDOWN ))
 }
 
+# Check whether a prompt file's dependencies are satisfied.
+# A prompt may declare dependencies via a header line:
+#   # DEPENDS: /tmp/prompt-foo.txt /tmp/prompt-bar.txt
+# A dependency is "satisfied" when it is NOT in any queue any longer
+# (either already dispatched or never queued).  Returns 0 if satisfied,
+# 1 if blocked.
+deps_satisfied() {
+    local prompt_file="$1"
+    local deps dep q
+    deps=$(grep -E '^#[[:space:]]*DEPENDS:' "$prompt_file" 2>/dev/null \
+           | sed 's/^#[[:space:]]*DEPENDS:[[:space:]]*//')
+    if [[ -z "$deps" ]]; then
+        return 0   # no dependencies
+    fi
+    for dep in $deps; do
+        for q in $TMP/cast3-queue-a $TMP/cast3-queue-b \
+                 $TMP/cast3-queue-c $TMP/cast3-queue-d; do
+            if [[ -f "$q" ]] && grep -Fxq "$dep" "$q"; then
+                return 1   # dep still queued somewhere
+            fi
+        done
+    done
+    return 0
+}
+
 dispatch_one() {
     local agent="$1"
     local queue="$TMP/cast3-queue-$agent"
@@ -107,6 +139,13 @@ dispatch_one() {
 
     local prompt_file
     prompt_file=$(head -1 "$queue")
+
+    # Check dependencies BEFORE popping
+    if [[ -f "$prompt_file" ]] && ! deps_satisfied "$prompt_file"; then
+        # Front of queue has unsatisfied dependencies; wait.
+        return 1
+    fi
+
     # Pop front (BSD sed needs '' after -i)
     sed -i '' '1d' "$queue"
 
