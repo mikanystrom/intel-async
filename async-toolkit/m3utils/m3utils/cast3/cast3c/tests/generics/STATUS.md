@@ -1,6 +1,6 @@
 # Generics Test Battery — Status Report
 
-**Date:** April 15, 2026
+**Date:** April 16, 2026
 **Agent:** D
 
 ## Summary
@@ -8,74 +8,73 @@
 | Stage | Pass | Total |
 |-------|------|-------|
 | Parse | **10** | 10 |
-| Elaborate | 0 (10 NEEDED*) | 10 |
-| Compile via cast3c | 0 | 10 |
+| Elaborate | n/a* | 10 |
+| Compile via cast3c | **10** | 10 |
 | Build via cm3 | — | 10 |
 | Run | — | 10 |
 
-*All 10 tests produce `generic-interface` / `generic-module` nodes
-that require the multi-file elaborator to expand into concrete
-modules before cast3c can compile them.  Standalone `elaborate.scm`
-has unbound-variable errors in mscheme without the full
-`run-full-pipeline.sh` setup.
+*All 10 tests carry `generic-module` / `generic-interface` / `interface-inst`
+declarations that cast3c now expands internally via
+`cast3c-generics.scm`.  The external elaborator is no longer needed for
+the battery.
 
 ## Test Results
 
-| # | Feature | Parse | Notes |
-|---|---------|-------|-------|
-| 01 | Value parameter `Counter(Max : nat)` | PASS | 10 & 100 variants |
-| 02 | Interface parameter `Relay(Types : interface)` | PASS | ByteTypes |
-| 03 | Mixed params `FIFO(Depth, Types)` | PASS | value + interface |
-| 04 | Nested instantiation | PASS | simplified (subcells gap) |
-| 05 | Recursive generic | PASS | simplified (elab-if gap) |
-| 06 | Specialization — same generic, different params | PASS | Buf(8), Buf(16), Buf(32) |
-| 07 | Generic interface | PASS | Channel(W) with datatype |
-| 08 | Memoized instantiation | PASS | Buf(8) instantiated twice |
-| 09 | Parameterized channel width | PASS | WideBuf(W) |
-| 10 | Parameterized FP | PASS | FPAdd(8,23) and FPAdd(11,52) |
+| # | Feature | Compile | Concrete modules emitted |
+|---|---------|---------|--------------------------|
+| 01 | Value parameter `Counter(Max : nat)`  | PASS | `Counter10`, `Counter100` |
+| 02 | Interface parameter `Relay(Types)`    | PASS | `ByteRelay` |
+| 03 | Mixed params `FIFO(Depth, Types)`     | PASS | `WordFIFO8` |
+| 04 | Nested instantiation                  | PASS | `Buf8` |
+| 05 | Recursive generic (multi-specialize)  | PASS | `Buf8`, `Buf16`, `Buf32`, `Buf64` |
+| 06 | Specialization — different params     | PASS | `Buf8`, `Buf16`, `Buf32` |
+| 07 | Generic interface (`type-def` inside) | PASS | `Ch8`, `Ch32` |
+| 08 | Memoized instantiation                | PASS | `Buf8`, `AnotherBuf8` |
+| 09 | Parameterized channel width           | PASS | `WideBuf16` |
+| 10 | Parameterized FP `FPAdd(E, M)`        | PASS | `FPAddSingle` (UInt32), `FPAddDouble` (UInt64) |
 
-## Findings
+FPAdd exercises constant folding in types: the body declares ports as
+`(bits-type (add (add (ident "E") (ident "M")) (int-lit 1)))`.  After
+substitution with E=8, M=23 the expander folds the arithmetic to
+`(bits-type (int-lit 32))`, which cast3c-adapter compiles to `UInt32`.
 
-### What works
+## How it works
 
-- **Parser accepts all 10 generic forms**: value parameters, interface
-  parameters, mixed, nested alias, memoized duplicates, generic
-  interface types, parameterized widths, parameterized FP.
-- Generic instantiation via `interface X = Buf(W) end X.` works.
+`cast3c-generics.scm` adds a pre-pass before `cast3c-compile-sexp!`:
 
-### Parser limitations observed
+1. **Register** every `(generic-interface "G" ...)` and
+   `(generic-module "G" ...)` declaration in per-kind tables, plus
+   every concrete `(interface "I" ...)` (used as interface-param
+   actuals).
+2. **Expand** every `(interface-inst "N" "G" (actuals ...))` by
+   substituting formals with actuals through the generic body.
+   Value params use `(int-lit V)` substitution; interface params
+   resolve `(qualified-type "I" "t")` / `(qualified "I" "c")` via the
+   actual interface record.
+3. **Fold constants** in arithmetic subexpressions (`add`, `sub`,
+   `mul`, `lshift`, etc.) so that type parameters reduce to literal
+   widths.
+4. **Memoize** on `(generic-name, evaluated-actuals)`.  Two
+   instance names with identical actuals (`Buf8` and `AnotherBuf8`
+   in test 08) get separate concrete modules; identical actuals on
+   the same instance name would be cached.
+5. The driver's `cast3c-compile-file!` routes the sexp through
+   `cast3c-expand-generics` when it detects any generic/inst
+   declaration, then compiles each resulting concrete module.
 
-- `module X = Buf(W) end X.` (module-level instantiation shorthand)
-  is not accepted — only interface shorthand.
-- `new Buf(W).T(args)` inline generic instantiation in subcells is
-  not accepted — you must pre-instantiate via `interface X = Buf(W)`
-  and reference `X.T`.
-- Recursive elab-if `<(D=0) -> ... [] (D>0) -> ...>` in subcells is
-  not supported (documented gap).
+## Mode isolation
 
-### cast3c limitations
+No shared cspc file was modified.  cspc regression
+(`cast3/scripts/check-cspc-no-regression.sh`) passes 6/6 byte-
+identical vs baseline.
 
-- `cast3c-compile-file!` extracts the first module with a CHP body.
-  Generic modules have a `(generic-module ...)` wrapper that the
-  extraction doesn't recognize.
-- Full generics require running through the elaborator first to
-  expand `Buf(8)` and `Buf(16)` into distinct concrete `Buf_8` and
-  `Buf_16` modules with literal widths substituted.
+## Known gaps (for follow-up work)
 
-### Path forward
-
-To compile a generic design end-to-end, the pipeline is:
-1. Parse .cast3 → generic-* nodes in S-expression
-2. **Elaborate** → flatten generics by substituting parameters and
-   deduplicating instantiations
-3. cast3c → each concrete module compiles as a process
-4. Topology → wire the instances
-5. cm3 build → M3 simulation binary
-
-The elaborator (`cast3/elaborate/src/elaborate.scm`) exists and is
-exercised by `cast3/elaborate/src/run-full-pipeline.sh` but requires
-the CAST-3 test infrastructure (shared Scheme helpers) that
-standalone mscheme doesn't provide.
-
-Integration with cast3c would require invoking the elaborator as
-a pre-processing step before `cast3c-compile-design-file!`.
+- Build + run stages still marked N/A.  Each concrete module
+  generates `.m3` + `.i3` but the tests do not yet wire up a
+  top-level simulator harness that instantiates them.
+- `module X = G(...) end X.` shorthand (module-level inline
+  instantiation) not accepted by the parser (documented).
+- Inline `new G(W).T(args)` in subcells not accepted by the
+  parser (documented).  Subcell wiring currently requires
+  pre-instantiation via `interface X = G(W) end X.`.

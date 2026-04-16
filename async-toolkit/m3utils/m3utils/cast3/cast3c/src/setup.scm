@@ -105,6 +105,7 @@
 (load "cast3c-rangecheck.scm")
 (load "cast3c-procedures.scm")
 (load "cast3c-tasks.scm")
+(load "cast3c-generics.scm")
 (load "cast3c-topology.scm")
 
 ;; cast3c-driver.scm provides the compilation flow and entry points.
