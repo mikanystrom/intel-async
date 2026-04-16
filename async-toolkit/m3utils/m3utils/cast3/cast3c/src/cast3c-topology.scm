@@ -230,7 +230,9 @@
                     (cons (make-topo-channel name width) channels))))
 
            ;; Instance: (instance "name" type-expr (actuals ...) (bindings ...))
-           ((and (pair? item) (eq? (car item) 'instance))
+           ;; Also: (new-instance "name" type-expr (bindings ...))
+           ((and (pair? item) (or (eq? (car item) 'instance)
+                                  (eq? (car item) 'new-instance)))
             (let* ((inst-name (cadr item))
                    (type-expr (caddr item))
                    (proc-name (cast3c-instance-proc-name type-expr))
@@ -240,9 +242,12 @@
                                    (cast3c-get-port-names proc-def)
                                    '()))
                    ;; Get the bindings clause
-                   (rest (cdr (cdddr item)))
+                   ;; For (instance): after actuals in (cdr (cdddr item))
+                   ;; For (new-instance): 3rd element directly
                    (bindings-clause
-                    (let find-bindings ((r rest))
+                    (let find-bindings ((r (if (eq? (car item) 'new-instance)
+                                              (cdr (cddr item))
+                                              (cdr (cdddr item)))))
                       (cond
                         ((null? r) #f)
                         ((and (pair? (car r))
