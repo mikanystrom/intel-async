@@ -518,6 +518,7 @@ statement:
   labeled_cover_stmt        T_IDENT ':' T_COVER '(' expression ')' ';'
   labeled_assert_deferred   T_IDENT ':' T_ASSERT '#' T_NUMBER '(' expression ')' opt_assert_else
   labeled_assert_final      T_IDENT ':' T_ASSERT T_FINAL '(' expression ')' opt_assert_else
+  translate_off_stmt        T_TRANSLATE_OFF statement_list T_TRANSLATE_ON
 
 opt_block_name:
   yes                       ':' T_IDENT
@@ -815,6 +816,12 @@ generate_item:
   for_gen                   T_FOR '(' genvar_init ';' expression ';' genvar_step ')' generate_block
   begin_gen                 T_BEGIN opt_block_name generate_body T_END opt_end_name
   sys_call                  subroutine_call ';'
+  labeled_assert_gen        T_IDENT ':' T_ASSERT T_PROPERTY '(' property_expr ')' opt_assert_else
+  labeled_assume_gen        T_IDENT ':' T_ASSUME T_PROPERTY '(' property_expr ')' opt_assert_else
+  labeled_cover_gen         T_IDENT ':' T_COVER T_PROPERTY '(' property_expr ')' ';'
+  labeled_assert_imm_gen    T_IDENT ':' T_ASSERT '#' T_NUMBER '(' expression ')' opt_assert_else
+  labeled_assume_imm_gen    T_IDENT ':' T_ASSUME '#' T_NUMBER '(' expression ')' opt_assert_else
+  labeled_cover_imm_gen     T_IDENT ':' T_COVER '#' T_NUMBER '(' expression ')' ';'
 
 opt_gen_else:
   yes                       T_ELSE generate_block
