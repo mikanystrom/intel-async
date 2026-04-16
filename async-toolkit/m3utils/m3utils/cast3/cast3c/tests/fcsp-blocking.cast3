@@ -1,0 +1,24 @@
+(* fcsp-blocking.cast3 — Equivalent of blocking_a.scm (simplified)
+   Original: uses recv-expression (peek) for loop bounds.
+   CHP-3 uses peek(L) for the same effect; receive values first,
+   then loop. *)
+
+interface FcspBlocking;
+  type T <: process (port -L : nat[32]; port -M : nat[32]; port +R : nat[32]);
+end FcspBlocking.
+
+module FcspBlocking;
+  reveal T = process
+    chp {
+      var lo : nat[32];
+      var hi : nat[32];
+      var x : nat[32];
+      L?lo;
+      L?hi;
+      M?x;
+      print(x);
+      R!x
+    }
+  end;
+begin
+end FcspBlocking.

@@ -1,0 +1,22 @@
+(* fcsp-arrays.cast3 — Equivalent of arrays_p0.scm (simplified)
+   Original: array of output channels, sends multiple values.
+   Simplified to two separate ports (CHP-3 supports single-port
+   declarations directly; array-of-ports requires generics). *)
+
+interface FcspArrays;
+  type T <: process (port +R0 : nat[32]; port +R1 : nat[32]);
+end FcspArrays.
+
+module FcspArrays;
+  reveal T = process
+    chp {
+      *[
+        R0!12;
+        R1!13;
+        R0!14;
+        R1!0
+      ]
+    }
+  end;
+begin
+end FcspArrays.

@@ -1,0 +1,26 @@
+(* fcsp-structs.cast3 — Equivalent of structs_p.scm
+   Original: struct with member access, multiplication.
+   Uses CHP-3 record type. *)
+
+interface FcspStructs;
+  type s_type = record
+    a : bits[4];
+    c : bits[4]
+  end;
+
+  type T <: process (port +R : nat[32]);
+end FcspStructs.
+
+module FcspStructs;
+  reveal T = process
+    chp {
+      var x : s_type;
+      var y : nat[32];
+      x.c := 7;
+      y := 2 * x.c;
+      print(y);
+      R!y
+    }
+  end;
+begin
+end FcspStructs.

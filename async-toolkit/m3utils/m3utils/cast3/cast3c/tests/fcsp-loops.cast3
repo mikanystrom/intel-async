@@ -1,0 +1,24 @@
+(* fcsp-loops.cast3 — Equivalent of loops_p.scm (simplified)
+   Original: indexed loops over array of channels.
+   Simplified to basic counted loop pattern with variable updates. *)
+
+interface FcspLoops;
+  type T <: process (port +R : nat[32]);
+end FcspLoops.
+
+module FcspLoops;
+  reveal T = process
+    chp {
+      var i : nat[32];
+      var sum : nat[32];
+      i := 0;
+      sum := 0;
+      *[
+        i := i + 1;
+        sum := sum + i;
+        R!sum
+      ]
+    }
+  end;
+begin
+end FcspLoops.

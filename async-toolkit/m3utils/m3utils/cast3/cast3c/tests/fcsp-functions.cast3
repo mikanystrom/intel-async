@@ -1,0 +1,29 @@
+(* fcsp-functions.cast3 — Equivalent of functions_p00.scm
+   Original: function definitions and calls with side effects.
+   Uses CHP-3 procedure declarations. *)
+
+interface FcspFunctions;
+  procedure dbl(x : nat[32]) : nat[32]
+    = begin
+        dbl := x + x
+      end;
+
+  procedure add3(a : nat[32]; b : nat[32]; c : nat[32]) : nat[32]
+    = begin
+        add3 := a + b + c
+      end;
+
+  type T <: process (port +R : nat[32]);
+end FcspFunctions.
+
+module FcspFunctions;
+  reveal T = process
+    chp {
+      var x : nat[32];
+      x := 131531;
+      R!dbl(x);
+      R!add3(x, 100, 200)
+    }
+  end;
+begin
+end FcspFunctions.

@@ -1,0 +1,36 @@
+(* fcsp-unpack.cast3 — Equivalent of unpack_p.scm
+   Original: pack/unpack operations on structs.
+   Tests CHP-3 pack/unpack with records. *)
+
+interface FcspUnpack;
+  type s_type = record
+    a : bits[8];
+    b : bits[8];
+    c : bits[8];
+    d : bits[8]
+  end;
+
+  type T <: process (port +R : bits[32]);
+end FcspUnpack.
+
+module FcspUnpack;
+  reveal T = process
+    chp {
+      var x : s_type;
+      var y : bits[32];
+      x.a := 2;
+      x.b := 0;
+      x.c := 0;
+      x.d := 0;
+      y := pack(x);
+      print(y);
+      R!y;
+      y := 16_c0edbabe;
+      x := unpack(y);
+      y := pack(x);
+      print(y);
+      R!y
+    }
+  end;
+begin
+end FcspUnpack.

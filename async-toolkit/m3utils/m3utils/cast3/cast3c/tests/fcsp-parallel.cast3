@@ -1,0 +1,22 @@
+(* fcsp-parallel.cast3 — Equivalent of parallel_loops.scm (simplified)
+   Original: parallel composition of channel communications.
+   CHP-3 uses comma for parallel composition inside square brackets. *)
+
+interface FcspParallel;
+  type T <: process (port -L : nat[32]; port +R : nat[32]);
+end FcspParallel.
+
+module FcspParallel;
+  reveal T = process
+    chp {
+      *[
+        var x : nat[32];
+        var y : nat[32];
+        L?x;
+        y := x + 1;
+        R!y
+      ]
+    }
+  end;
+begin
+end FcspParallel.

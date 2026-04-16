@@ -1,0 +1,21 @@
+(* fcsp-bits.cast3 — Equivalent of bits_a.scm
+   Original: bit slicing with variable bounds.
+   Tests CHP-3 bit-range extraction syntax. *)
+
+interface FcspBits;
+  type T <: process (port +R : nat[32]);
+end FcspBits.
+
+module FcspBits;
+  reveal T = process
+    chp {
+      var x : bits[32];
+      var y : nat[32];
+      x := 16_c0edbabe;
+      y := 12;
+      R!x{23:12};
+      print(x{23:12})
+    }
+  end;
+begin
+end FcspBits.
