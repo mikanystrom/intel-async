@@ -1,0 +1,16 @@
+(* Feature 14: Parallel composition `,`. *)
+interface F14Par;
+  type T <: process (port +A : bits[8]; port +B : bits[8]);
+end F14Par.
+
+module F14Par;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var y : bits[8];
+      x := 16_11; y := 16_22;
+      A!x, B!y
+    }
+  end;
+begin
+end F14Par.

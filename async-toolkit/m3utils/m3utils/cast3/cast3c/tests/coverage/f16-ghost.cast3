@@ -1,0 +1,17 @@
+(* Feature 16: Ghost variable (stripped from real computation). *)
+interface F16Ghost;
+  type T <: process (port +R : bits[8]);
+end F16Ghost.
+
+module F16Ghost;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      ghost var total : nat;
+      x := 7;
+      ghost total := total + x;
+      R!x
+    }
+  end;
+begin
+end F16Ghost.

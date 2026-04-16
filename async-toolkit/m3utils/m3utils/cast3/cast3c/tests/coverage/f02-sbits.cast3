@@ -1,0 +1,15 @@
+(* Feature 2: sbits[N] type — signed N-bit truncating ring. *)
+interface F02Sbits;
+  type T <: process (port +R : sbits[8]);
+end F02Sbits.
+
+module F02Sbits;
+  reveal T = process
+    chp {
+      var x : sbits[8];
+      x := 0 - 5;
+      R!x
+    }
+  end;
+begin
+end F02Sbits.

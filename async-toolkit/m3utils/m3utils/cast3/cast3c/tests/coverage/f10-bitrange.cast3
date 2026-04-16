@@ -1,0 +1,17 @@
+(* Feature 10: Bit extraction {hi:lo}. *)
+interface F10BitRange;
+  type T <: process (port +R : bits[4]);
+end F10BitRange.
+
+module F10BitRange;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      var y : bits[4];
+      x := 16_ABCD;
+      y := x{7:4};
+      R!y
+    }
+  end;
+begin
+end F10BitRange.

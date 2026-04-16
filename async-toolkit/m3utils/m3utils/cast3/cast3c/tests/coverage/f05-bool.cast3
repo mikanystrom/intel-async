@@ -1,0 +1,17 @@
+(* Feature 5: bool type, true/false literals. *)
+interface F05Bool;
+  type T <: process (port +R : bits[1]);
+end F05Bool.
+
+module F05Bool;
+  reveal T = process
+    chp {
+      var b : bool;
+      var x : bits[1];
+      b := true;
+      [ b -> x := 1 : else -> x := 0 ];
+      R!x
+    }
+  end;
+begin
+end F05Bool.

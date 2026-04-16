@@ -1,0 +1,16 @@
+(* Feature 18: Named type (type alias). *)
+interface F18NamedType;
+  type word = bits[32];
+  type T <: process (port +R : word);
+end F18NamedType.
+
+module F18NamedType;
+  reveal T = process
+    chp {
+      var x : word;
+      x := 16_DEADBEEF;
+      R!x
+    }
+  end;
+begin
+end F18NamedType.

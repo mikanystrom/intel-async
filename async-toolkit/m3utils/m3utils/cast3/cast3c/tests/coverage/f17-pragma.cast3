@@ -1,0 +1,18 @@
+(* Feature 17: Pragma (stripped from compilation). *)
+interface F17Pragma;
+  type T <: process (port -L : bits[8]; port +R : bits[8]);
+end F17Pragma.
+
+module F17Pragma;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      *[
+        L?x;
+        pragma schedule_together(L, R);
+        R!x
+      ]
+    }
+  end;
+begin
+end F17Pragma.

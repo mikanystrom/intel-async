@@ -1,0 +1,16 @@
+(* Feature 15: Multiple receives in sequence/parallel in a guard. *)
+interface F15MultiRecv;
+  type T <: process (port -A : bits[8]; port -B : bits[8]; port +R : bits[8]);
+end F15MultiRecv.
+
+module F15MultiRecv;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      A?a, B?b;
+      R!(a + b)
+    }
+  end;
+begin
+end F15MultiRecv.

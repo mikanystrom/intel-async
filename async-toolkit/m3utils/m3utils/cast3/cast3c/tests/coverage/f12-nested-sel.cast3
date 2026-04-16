@@ -1,0 +1,23 @@
+(* Feature 12: Nested selection. *)
+interface F12NestedSel;
+  type T <: process (port +R : bits[8]);
+end F12NestedSel.
+
+module F12NestedSel;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      var r : bits[8];
+      a := 2; b := 5;
+      [ a < b ->
+          [ a + b > 6 -> r := 16_11
+          : else       -> r := 16_10
+          ]
+      : else -> r := 16_22
+      ];
+      R!r
+    }
+  end;
+begin
+end F12NestedSel.

@@ -1,0 +1,16 @@
+(* Feature 19: Enum with ord encoding. *)
+interface F19Enum;
+  type color = { red, green, blue };
+  type T <: process (port +R : bits[8]);
+end F19Enum.
+
+module F19Enum;
+  reveal T = process
+    chp {
+      var c : color;
+      c := green;
+      R!ord(c)
+    }
+  end;
+begin
+end F19Enum.

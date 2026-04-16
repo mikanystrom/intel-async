@@ -1,0 +1,19 @@
+(* Feature 8: Bitwise &, |, ^, ~. *)
+interface F08Bitwise;
+  type T <: process (port +R : bits[8]);
+end F08Bitwise.
+
+module F08Bitwise;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      x := 16_AA;
+      x := x & 16_0F;
+      x := x | 16_30;
+      x := x ^ 16_05;
+      x := ~x;
+      R!x
+    }
+  end;
+begin
+end F08Bitwise.

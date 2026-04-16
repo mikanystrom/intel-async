@@ -1,0 +1,23 @@
+(* Feature 7: Comparison =, #, <, >, <=, >=. *)
+interface F07Compare;
+  type T <: process (port +R : bits[8]);
+end F07Compare.
+
+module F07Compare;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      var r : bits[8];
+      a := 5; b := 7; r := 0;
+      [ a = b -> r := 1 : else -> r := r + 1 ];
+      [ a # b -> r := r + 2 : else -> skip ];
+      [ a < b -> r := r + 4 : else -> skip ];
+      [ a > b -> skip : else -> r := r + 8 ];
+      [ a <= b -> r := r + 16 : else -> skip ];
+      [ a >= b -> skip : else -> r := r + 32 ];
+      R!r
+    }
+  end;
+begin
+end F07Compare.

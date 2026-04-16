@@ -1,0 +1,15 @@
+(* Feature 4: int[lo..hi] checked signed subrange. *)
+interface F04IntRange;
+  type T <: process (port +R : int[-50..50]);
+end F04IntRange.
+
+module F04IntRange;
+  reveal T = process
+    chp {
+      var x : int[-50..50];
+      x := 0 - 7;
+      R!x
+    }
+  end;
+begin
+end F04IntRange.

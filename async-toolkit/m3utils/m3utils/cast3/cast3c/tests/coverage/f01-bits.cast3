@@ -1,0 +1,15 @@
+(* Feature 1: bits[N] type — unsigned N-bit truncating ring. *)
+interface F01Bits;
+  type T <: process (port +R : bits[8]);
+end F01Bits.
+
+module F01Bits;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      x := 16_2A;
+      R!x
+    }
+  end;
+begin
+end F01Bits.

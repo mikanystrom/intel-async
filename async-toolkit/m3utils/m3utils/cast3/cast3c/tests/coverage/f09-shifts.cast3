@@ -1,0 +1,18 @@
+(* Feature 9: Shifts <<, >>. *)
+interface F09Shifts;
+  type T <: process (port +R : bits[16]);
+end F09Shifts.
+
+module F09Shifts;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      x := 1;
+      x := x << 4;
+      x := x | 16_A0;
+      x := x >> 2;
+      R!x
+    }
+  end;
+begin
+end F09Shifts.

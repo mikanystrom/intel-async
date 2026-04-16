@@ -1,0 +1,19 @@
+(* Feature 6: Binary arithmetic +, -, *, /, %. *)
+interface F06Arith;
+  type T <: process (port +R : bits[16]);
+end F06Arith.
+
+module F06Arith;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      x := 2 + 3;
+      x := x * 4;
+      x := x - 1;
+      x := x / 2;
+      x := x % 5;
+      R!x
+    }
+  end;
+begin
+end F06Arith.

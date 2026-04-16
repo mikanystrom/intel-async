@@ -1,0 +1,21 @@
+(* Feature 11: Deterministic selection with else. *)
+interface F11DetSelElse;
+  type T <: process (port +R : bits[8]);
+end F11DetSelElse.
+
+module F11DetSelElse;
+  reveal T = process
+    chp {
+      var n : bits[8];
+      var r : bits[8];
+      n := 3;
+      [ n = 0 -> r := 16_A0
+      [] n = 1 -> r := 16_A1
+      [] n = 2 -> r := 16_A2
+      [] else  -> r := 16_FF
+      ];
+      R!r
+    }
+  end;
+begin
+end F11DetSelElse.

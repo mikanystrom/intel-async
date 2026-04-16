@@ -1,0 +1,15 @@
+(* Feature 3: nat[lo..hi] checked subrange. *)
+interface F03NatRange;
+  type T <: process (port +R : nat[0..99]);
+end F03NatRange.
+
+module F03NatRange;
+  reveal T = process
+    chp {
+      var x : nat[0..99];
+      x := 42;
+      R!x
+    }
+  end;
+begin
+end F03NatRange.
