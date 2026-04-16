@@ -266,6 +266,34 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;
+;; Language mode
+;; -------------
+;;
+;; Shared infrastructure (this file, interval.scm, codegen-m3.scm,
+;; etc.) is used by two front ends:
+;;
+;;   - cspc   compiles FCSP (Fulcrum-CSP, the original dialect)
+;;   - cast3c compiles CHP-3 (the CAST-3 behavioral sub-language)
+;;
+;; Most code is shared verbatim.  Where the two dialects diverge,
+;; behavior is gated by the *language-mode* variable defined here.
+;;
+;; Default is 'fcsp so cspc needs no change.  cast3c's setup.scm
+;; sets it to 'chp3 after loading cspc.scm.  Gate new semantics with
+;;
+;;   (if (chp3-mode?) <chp3-behavior> <existing-fcsp-behavior>)
+;;
+;; Never silently extend FCSP — the FCSP path must remain unchanged.
+;; See cast3/AGENTS.md "MODE ISOLATION PRINCIPLE" for full rules.
+;;
+(define *language-mode* 'fcsp)
+(define (chp3-mode?) (eq? *language-mode* 'chp3))
+(define (fcsp-mode?) (eq? *language-mode* 'fcsp))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;
 ;; component Scheme modules to load:
 ;; 
 
