@@ -1,0 +1,15 @@
+(* Edge case 05: nat[0..10] assigned 11 — out of subrange, runtime check expected. *)
+interface EdgeNatSubrangeOverflow;
+  type T <: process (port +R : nat[0..10]);
+end EdgeNatSubrangeOverflow.
+
+module EdgeNatSubrangeOverflow;
+  reveal T = process
+    chp {
+      var x : nat[0..10];
+      x := 11;
+      R!x
+    }
+  end;
+begin
+end EdgeNatSubrangeOverflow.

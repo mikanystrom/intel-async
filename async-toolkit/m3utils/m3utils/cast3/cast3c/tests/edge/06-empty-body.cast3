@@ -1,0 +1,13 @@
+(* Edge case 06: empty body — just skip, no ports. *)
+interface EdgeEmptyBody;
+  type T <: process ();
+end EdgeEmptyBody.
+
+module EdgeEmptyBody;
+  reveal T = process
+    chp {
+      skip
+    }
+  end;
+begin
+end EdgeEmptyBody.

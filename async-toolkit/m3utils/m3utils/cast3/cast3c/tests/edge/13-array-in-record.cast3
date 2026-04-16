@@ -1,0 +1,17 @@
+(* Edge case 13: record containing an array field. *)
+interface EdgeArrayInRecord;
+  type packet = record
+    hdr : bits[8];
+    data : array [0..3] of bits[8]
+  end;
+  type T <: process (port -L : packet; port +R : packet);
+end EdgeArrayInRecord.
+
+module EdgeArrayInRecord;
+  reveal T = process
+    chp {
+      *[ var p : packet; L?p; R!p ]
+    }
+  end;
+begin
+end EdgeArrayInRecord.

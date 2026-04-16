@@ -1,0 +1,13 @@
+(* Edge case 07: infinite empty loop *[skip] — should loop forever doing nothing. *)
+interface EdgeEmptyLoop;
+  type T <: process ();
+end EdgeEmptyLoop.
+
+module EdgeEmptyLoop;
+  reveal T = process
+    chp {
+      *[ skip ]
+    }
+  end;
+begin
+end EdgeEmptyLoop.
