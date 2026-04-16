@@ -1,0 +1,16 @@
+// bench10k.hex — Count to 10000 (for IPS measurement)
+// Expected output: 10000 HALT
+// Dynamic instructions: ~50000 (5 per iteration × 10000)
+24080000
+24092710
+0109502A
+11400004
+00000000
+25080001
+08000002
+00000000
+00082021
+24020001
+0000000C
+2402000A
+0000000C
