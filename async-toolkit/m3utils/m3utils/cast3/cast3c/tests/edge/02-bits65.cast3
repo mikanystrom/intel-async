@@ -1,0 +1,13 @@
+(* Edge case 02: bits[65] — past native boundary, must use DynamicInt wide path. *)
+interface EdgeBits65;
+  type T <: process (port -L : bits[65]; port +R : bits[65]);
+end EdgeBits65.
+
+module EdgeBits65;
+  reveal T = process
+    chp {
+      *[ var x : bits[65]; L?x; R!x ]
+    }
+  end;
+begin
+end EdgeBits65.

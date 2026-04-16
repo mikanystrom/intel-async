@@ -1,0 +1,15 @@
+(* Edge case 20b: unicode identifier — not supported, should error gracefully. *)
+interface EdgeUnicodeId;
+  type T <: process (port +R : nat[8]);
+end EdgeUnicodeId.
+
+module EdgeUnicodeId;
+  reveal T = process
+    chp {
+      var α : nat[8];
+      α := 42;
+      R!α
+    }
+  end;
+begin
+end EdgeUnicodeId.

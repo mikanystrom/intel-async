@@ -1,0 +1,15 @@
+(* Edge case 19: back-to-back sends on the same channel — R!x; R!y; R!z *)
+interface EdgeBtbSends;
+  type T <: process (port +R : nat[8]);
+end EdgeBtbSends.
+
+module EdgeBtbSends;
+  reveal T = process
+    chp {
+      var x, y, z : nat[8];
+      x := 1; y := 2; z := 3;
+      *[ R!x; R!y; R!z ]
+    }
+  end;
+begin
+end EdgeBtbSends.

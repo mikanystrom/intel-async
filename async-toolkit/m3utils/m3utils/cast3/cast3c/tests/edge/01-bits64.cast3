@@ -1,0 +1,14 @@
+(* Edge case 01: bits[64] — native boundary, should fit in M3 INTEGER (64-bit signed).
+   UInt64 is on the boundary: width <= 63 for unsigned native, so 64 requires wide. *)
+interface EdgeBits64;
+  type T <: process (port -L : bits[64]; port +R : bits[64]);
+end EdgeBits64.
+
+module EdgeBits64;
+  reveal T = process
+    chp {
+      *[ var x : bits[64]; L?x; R!x ]
+    }
+  end;
+begin
+end EdgeBits64.

@@ -1,0 +1,17 @@
+(* Edge case 18: mixed send/recv in parallel — L?x , R!y *)
+interface EdgeParMixed;
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
+end EdgeParMixed.
+
+module EdgeParMixed;
+  reveal T = process
+    chp {
+      var x, y : nat[8];
+      y := 42;
+      *[ L?x , R!y;
+         y := x
+       ]
+    }
+  end;
+begin
+end EdgeParMixed.

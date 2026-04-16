@@ -1,0 +1,14 @@
+(* Edge case 11: empty record — should error (no fields). *)
+interface EdgeEmptyRecord;
+  type empty = record end;
+  type T <: process (port -L : empty; port +R : empty);
+end EdgeEmptyRecord.
+
+module EdgeEmptyRecord;
+  reveal T = process
+    chp {
+      *[ var e : empty; L?e; R!e ]
+    }
+  end;
+begin
+end EdgeEmptyRecord.
