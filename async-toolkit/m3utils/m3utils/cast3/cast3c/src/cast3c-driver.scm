@@ -556,27 +556,111 @@
 ;; Extract const-def nodes from a sexp tree
 (define *cast3c-constants* '())
 
+;; Interface-qualified constants: alist of ("IntfName" . (("member" . value) ...))
+;; Populated by cast3c-register-constants! from (interface "Name" (const-def ...)).
+(define *cast3c-iface-constants* '())
+
+(define (cast3c-extract-const-value sexp)
+  ;; Get the numeric value from a const-def value sexp.
+  (cond
+    ((number? sexp) sexp)
+    ((and (pair? sexp) (eq? (car sexp) 'int-lit)) (cadr sexp))
+    ((and (pair? sexp) (eq? (car sexp) 'hex-lit)) (cadr sexp))
+    ((and (pair? sexp) (eq? (car sexp) 'bool-lit)) (cadr sexp))
+    (else sexp)))
+
 (define (cast3c-extract-const-defs sexp)
   (cond
     ((not (pair? sexp)) '())
     ((eq? (car sexp) 'const-def)
-     (list (cons (cadr sexp)
-                 (if (and (pair? (caddr sexp)) (eq? (car (caddr sexp)) 'int-lit))
-                     (cadr (caddr sexp))
-                     (caddr sexp)))))
+     (list (cons (cadr sexp) (cast3c-extract-const-value (caddr sexp)))))
     (else (apply append (map cast3c-extract-const-defs (cdr sexp))))))
 
+;; Extract interface-level constants: for each (interface "Name" ...)
+;; collect its const-def children into the qualified lookup table.
+;; Handles computed constants (HALF = BYTE * 2) by iteratively
+;; substituting earlier consts from the same interface scope.
+(define (cast3c-extract-iface-constants sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((eq? (car sexp) 'interface)
+     (let* ((name (cadr sexp))
+            (body (cddr sexp))
+            (consts (filter (lambda (item)
+                              (and (pair? item) (eq? (car item) 'const-def)))
+                            body))
+            ;; Build alist iteratively: each const can reference
+            ;; earlier ones from the same interface.
+            (alist (let loop ((remaining consts) (acc '()))
+                     (if (null? remaining)
+                         (reverse acc)
+                         (let* ((cd (car remaining))
+                                (cname (cadr cd))
+                                (raw-val (caddr cd))
+                                ;; Substitute earlier consts into this value
+                                (subst-val (cast3c-fold-iface-const raw-val acc))
+                                (val (cast3c-extract-const-value subst-val)))
+                           (loop (cdr remaining)
+                                 (cons (cons cname val) acc)))))))
+       (if (null? alist) '()
+           (list (cons name alist)))))
+    (else (apply append (map cast3c-extract-iface-constants (cdr sexp))))))
+
+;; Substitute known constants (from an alist of name→value) into an
+;; expression sexp.  Also folds simple arithmetic if both sides are
+;; literal after substitution.
+(define (cast3c-fold-iface-const expr scope)
+  (cond
+    ((not (pair? expr)) expr)
+    ;; (ident "X") → (int-lit val) if X is in scope
+    ((and (eq? (car expr) 'ident) (string? (cadr expr)))
+     (let ((hit (assoc (cadr expr) scope)))
+       (if (and hit (number? (cdr hit)))
+           (list 'int-lit (cdr hit))
+           expr)))
+    ;; Arithmetic: fold if both sides are literal after recursion
+    ((memq (car expr) '(add sub mul div mod exp lshift rshift))
+     (let ((a (cast3c-fold-iface-const (cadr expr) scope))
+           (b (cast3c-fold-iface-const (caddr expr) scope)))
+       (let ((av (cast3c-extract-const-value a))
+             (bv (cast3c-extract-const-value b)))
+         (if (and (number? av) (number? bv))
+             (list 'int-lit
+                   (case (car expr)
+                     ((add) (+ av bv))
+                     ((sub) (- av bv))
+                     ((mul) (* av bv))
+                     ((div) (if (= bv 0) 0 (quotient av bv)))
+                     ((mod) (if (= bv 0) 0 (remainder av bv)))
+                     ((exp) (expt av bv))
+                     ((lshift) (* av (expt 2 bv)))
+                     ((rshift) (quotient av (expt 2 bv)))))
+             (list (car expr) a b)))))
+    ;; Recurse
+    (else (map (lambda (x) (cast3c-fold-iface-const x scope)) expr))))
+
 (define (cast3c-register-constants! sexp)
-  (let ((consts (cast3c-extract-const-defs sexp)))
+  (let ((consts (cast3c-extract-const-defs sexp))
+        (iface-consts (cast3c-extract-iface-constants sexp)))
     (set! *cast3c-constants* (append consts *cast3c-constants*))
+    (set! *cast3c-iface-constants*
+          (append iface-consts *cast3c-iface-constants*))
     (if (not (null? consts))
         (begin
           (display (string-append "cast3c: registered "
                                   (number->string (length consts))
                                   " constant(s)"))
+          (newline)))
+    (if (not (null? iface-consts))
+        (begin
+          (display (string-append "cast3c: registered "
+                                  (number->string (length iface-consts))
+                                  " interface constant scope(s)"))
           (newline)))))
 
-;; Substitute (ident "NAME") with constant value where NAME is a known constant
+;; Substitute (ident "NAME") with constant value where NAME is a known constant.
+;; Also resolve (field-access (ident "Intf") "member") for interface-qualified
+;; constants: `Width.W` → (int-lit 8).
 (define (cast3c-substitute-constants sexp)
   (cond
     ((not (pair? sexp)) sexp)
@@ -588,6 +672,21 @@
        (if (number? val)
            (list 'int-lit val)
            sexp)))
+    ;; (field-access (ident "Intf") "member") — qualified constant
+    ((and (eq? (car sexp) 'field-access)
+          (pair? (cadr sexp))
+          (eq? (car (cadr sexp)) 'ident)
+          (string? (cadr (cadr sexp)))
+          (string? (caddr sexp)))
+     (let* ((intf-name (cadr (cadr sexp)))
+            (member    (caddr sexp))
+            (intf-entry (assoc intf-name *cast3c-iface-constants*)))
+       (if intf-entry
+           (let ((member-entry (assoc member (cdr intf-entry))))
+             (if (and member-entry (number? (cdr member-entry)))
+                 (list 'int-lit (cdr member-entry))
+                 (map cast3c-substitute-constants sexp)))
+           (map cast3c-substitute-constants sexp))))
     ;; Recurse
     (else (map cast3c-substitute-constants sexp))))
 
@@ -1004,6 +1103,14 @@
                              (equal? (cadr (car rest)) mod-name))
                         (car rest))
                        (else (loop (cdr rest))))))
+         ;; Include ALL interfaces (not just the matching one) so
+         ;; that qualified constant references like `Width.W` can be
+         ;; resolved by cast3c-register-constants! even when they
+         ;; come from a DIFFERENT interface in the same file.
+         (all-ifaces (filter
+                      (lambda (d)
+                        (and (pair? d) (eq? (car d) 'interface)))
+                      decls))
          (shared   (filter
                     (lambda (d)
                       (and (pair? d)
@@ -1012,7 +1119,7 @@
                     decls)))
     (append (list 'cast3-file)
             shared
-            (if iface (list iface) '())
+            all-ifaces
             (list mod))))
 
 ;; Compile by process name (looks for <name>.sexp)
