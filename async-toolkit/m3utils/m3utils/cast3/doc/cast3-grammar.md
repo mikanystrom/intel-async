@@ -127,11 +127,15 @@ const_decl =
     CONST ident '=' expr ';' .
 
 func_decl =
-    FUNCTION ident '(' formal_list ')' ':' type_expr
+    FUNCTION ident '(' formal_list ')' [ ':' type_expr ]
       '=' '(' chp_body ')' ';' .
 
 external_func_decl =
-    EXTERNAL FUNCTION ident '(' formal_list ')' ':' type_expr ';' .
+    EXTERNAL FUNCTION ident '(' formal_list ')' [ ':' type_expr ] ';' .
+
+(* A procedure/task declaration with no return-type annotation is a
+   void-returning procedure (manual §7.4 "Return Value").  Output is
+   communicated exclusively via '+' or '+-' formal parameters. *)
 
 assume_decl =
     ASSUME ident ':' string_lit ';' .
