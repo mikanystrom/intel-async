@@ -1,6 +1,22 @@
 ; Copyright (c) 2025 Intel Corporation.  All rights reserved.  See the file COPYRIGHT for more information.
 ; SPDX-License-Identifier: Apache-2.0
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;
+;; setup.scm — cspc entry point
+;;
+;; Loads the shared cspc compiler infrastructure for the FCSP front
+;; end.  The variable *language-mode* (defined in cspc.scm) governs
+;; dialect-specific behavior; it defaults to 'fcsp which is what cspc
+;; wants, so this file leaves it alone.  cast3c's setup.scm does
+;; (set! *language-mode* 'chp3) after loading cspc.scm.
+;;
+;; Helpers: (fcsp-mode?) and (chp3-mode?) are defined in cspc.scm.
+;; See the "Language mode" block near the top of cspc.scm, and
+;; cast3/AGENTS.md "MODE ISOLATION PRINCIPLE" for the contract
+;; shared code must satisfy.
+;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (require-modules "basic-defs" "m3" "hashtable" "set" "display")
 

@@ -3,6 +3,12 @@
 ;; Loads the shared cspc compiler infrastructure and then the
 ;; cast3c-specific modules.  This is the file loaded by Main.m3's
 ;; LoadSetup procedure.
+;;
+;; Language mode: after loading cspc.scm (which defines
+;; *language-mode* with default 'fcsp), we set it to 'chp3 so that
+;; any dialect-gated behavior in shared code takes the CHP-3 branch.
+;; See the "Language mode" block near the top of csp/src/cspc.scm
+;; and cast3/AGENTS.md "MODE ISOLATION PRINCIPLE" for the contract.
 
 (require-modules "basic-defs" "m3" "hashtable" "set" "display")
 
@@ -21,6 +27,11 @@
 (dis "=====  LOADING CSPC INFRASTRUCTURE ..." dnl dnl)
 (load "cspc.scm")
 (dis "=====  CSPC INFRASTRUCTURE LOADED." dnl dnl)
+
+;; Switch shared infrastructure into CHP-3 mode.  cspc leaves the
+;; default ('fcsp) alone; cast3c overrides here so that any mode-gated
+;; behavior downstream takes the CHP-3 branch.
+(set! *language-mode* 'chp3)
 
 ;; cspc's setup.scm defines these globals; we need them too.
 (define debug #f)
