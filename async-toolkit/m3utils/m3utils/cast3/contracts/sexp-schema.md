@@ -313,6 +313,7 @@ where each `block` is one of:
 
 ```scheme
 (chan-decl "Name" type-expr)
+(chan-decl "Name" type-expr (slack expr))   ;; FCSP slack, Σ >= 0; default 1
 (instance "Name" process-type-expr (actuals actual ...) (bindings port-expr ...))
 (elab-loop "i" range-expr subcell-stmt ...)
 (elab-if guard-expr subcell-stmt ...)

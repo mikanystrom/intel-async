@@ -372,7 +372,8 @@ subcells_stmt_list: { val : TEXT; }
   cons  { $$.val := NlSeq($1, $2) }
 
 subcells_stmt: { val : TEXT; }
-  chan_decl   { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
+  chan_decl       { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
+  chan_decl_slack { $$.val := "        (chan-decl " & Q($1) & " " & $2 & " (slack " & $3 & "))" }
   instance   { $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))" }
   array_inst     { $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))" }
   new_instance   { $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))" }

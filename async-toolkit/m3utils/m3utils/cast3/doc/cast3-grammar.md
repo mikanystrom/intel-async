@@ -242,12 +242,18 @@ named_env =
 
 ```
 subcells_stmt =
-    VAR ident ':' CHANNEL '(' type_expr ')' ';'
+    VAR ident ':' CHANNEL '(' type_expr ')' [ SLACK expr ] ';'
   | VAR ident ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
   | VAR ident '[' expr ']' ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
   | elab_loop
   | elab_if
   | ident '=' ident ';' .
+
+(* Slack follows FCSP semantics (see csp/doc/csp/csp.tex §Slack):
+   for a channel with slack Σ, the difference between completed sends
+   and completed receives must satisfy 0 ≤ cS - cR ≤ Σ.  When omitted,
+   slack defaults to 1, matching cspc's cspbuild.scm.  Σ = 0 makes the
+   channel slack-zero (fully synchronous rendezvous). *)
 
 port_binding_list = port_binding { ',' port_binding } .
 
@@ -441,7 +447,7 @@ last       mod        module     nat
 of         onehot     ord
 peek       pred       print      process    prs
 record     recv       rep        replace    represents reveal
-sbits      set        skip       subcells   succ
+sbits      set        skip       slack      subcells   succ
 true       type       val        var
 ```
 

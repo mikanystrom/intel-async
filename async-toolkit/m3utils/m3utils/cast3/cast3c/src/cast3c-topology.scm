@@ -61,7 +61,7 @@
 ;; A topology record:
 ;;   (topology system-name channels instances strap-map)
 ;;
-;; channel:  (topo-channel name width)
+;; channel:  (topo-channel name width slack)
 ;; instance: (topo-instance name proc-type-name port-bindings)
 ;; port-binding: (topo-binding port-name channel-name)
 ;; strap:    (topo-strap inst-name port-name value)
@@ -72,13 +72,18 @@
 (define (topo-name t)       (cadr t))
 (define (topo-channels t)   (caddr t))
 (define (topo-instances t)  (cadddr t))
+
+;; Default slack matches FCSP's cspbuild.scm default (slack = 1 when
+;; omitted from the source).  See csp/src/cspbuild.scm line 360.
+(define *cast3c-default-slack* 1)
 (define (topo-straps t)     (car (cddddr t)))
 
-(define (make-topo-channel name width)
-  (list 'topo-channel name width))
+(define (make-topo-channel name width slack)
+  (list 'topo-channel name width slack))
 
 (define (tchan-name ch)  (cadr ch))
 (define (tchan-width ch) (caddr ch))
+(define (tchan-slack ch) (cadddr ch))
 
 (define (make-topo-instance name proc-type bindings)
   (list 'topo-instance name proc-type bindings))
@@ -167,6 +172,18 @@
       (cast3c-type-bit-width (cadr chan-type))
       32))
 
+;; Extract an integer slack value from a constant expression.  The
+;; elaborator is expected to have already reduced it to (int-lit N)
+;; by evaluating any parameter references.  We still accept a bare
+;; int-lit or a raw number to be robust against unelaborated input.
+(define (cast3c-extract-slack-value expr)
+  (cond
+    ((number? expr) expr)
+    ((and (pair? expr) (eq? (car expr) 'int-lit)) (cadr expr))
+    ((and (pair? expr) (eq? (car expr) 'hex-lit)) (cadr expr))
+    (else (error (string-append "cast3c-topology: slack is not a constant; "
+                                "elaborator must reduce it first")))))
+
 ;; Extract the process-type module name from a type expression.
 ;; (qualified-type "Source" "T") -> "Source"
 ;; (named-type "Buffer") -> "Buffer"
@@ -221,13 +238,27 @@
       (for-each
        (lambda (item)
          (cond
-           ;; Channel declaration: (chan-decl "name" (channel-type ...))
+           ;; Channel declaration:
+           ;;   (chan-decl "name" (channel-type ...))
+           ;;   (chan-decl "name" (channel-type ...) (slack expr))
+           ;; Slack follows FCSP semantics: Σ >= 0 is the max unconsumed
+           ;; messages.  Σ = 0 is slack-zero (synchronous).  Default is 1
+           ;; when omitted, matching cspc's cspbuild.scm.
            ((and (pair? item) (eq? (car item) 'chan-decl))
             (let* ((name (cadr item))
                    (ctype (caddr item))
-                   (width (cast3c-channel-type-width ctype)))
+                   (width (cast3c-channel-type-width ctype))
+                   (slack-clause (cdddr item))
+                   (slack (if (and (not (null? slack-clause))
+                                   (pair? (car slack-clause))
+                                   (eq? (caar slack-clause) 'slack))
+                              (cast3c-extract-slack-value (cadr (car slack-clause)))
+                              *cast3c-default-slack*)))
+              (if (< slack 0)
+                  (error (string-append "chan-decl '" name "': slack must be non-negative, got "
+                                        (number->string slack))))
               (set! channels
-                    (cons (make-topo-channel name width) channels))))
+                    (cons (make-topo-channel name width slack) channels))))
 
            ;; Instance: (instance "name" type-expr (actuals ...) (bindings ...))
            ;; Also: (new-instance "name" type-expr (bindings ...))
@@ -411,7 +442,8 @@
                 (ctype (chan-type-name (tchan-width ch))))
            (emit "    " cname " := " ctype ".New(\""
                  (tchan-name ch) "\", id := "
-                 (number->string cid) ", slack := 1);" nl)
+                 (number->string cid) ", slack := "
+                 (number->string (tchan-slack ch)) ");" nl)
            (set! cid (+ cid 1))))
        channels))
 

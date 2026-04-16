@@ -1190,9 +1190,24 @@
               (loop (cdr items) acc)
               (case (car item)
                 ((chan-decl)
-                 ;; (chan-decl "name" type-expr)
-                 (let ((resolved `(chan-decl ,(cadr item)
-                                            ,(resolve-type (caddr item) env))))
+                 ;; (chan-decl "name" type-expr [(slack expr)])
+                 ;; Slack expression is evaluated in the current env so
+                 ;; generic parameters like S resolve to a literal.
+                 (let* ((slack-clause (cdddr item))
+                        (slack-evaled
+                         (if (and (not (null? slack-clause))
+                                  (pair? (car slack-clause))
+                                  (eq? (caar slack-clause) 'slack))
+                             (let ((v (eval-const (cadr (car slack-clause)) env)))
+                               (list (list 'slack
+                                           (if (number? v)
+                                               (list 'int-lit v)
+                                               v))))
+                             '()))
+                        (resolved (cons 'chan-decl
+                                        (cons (cadr item)
+                                              (cons (resolve-type (caddr item) env)
+                                                    slack-evaled)))))
                    (loop (cdr items) (cons resolved acc))))
 
                 ((instance new-instance)
