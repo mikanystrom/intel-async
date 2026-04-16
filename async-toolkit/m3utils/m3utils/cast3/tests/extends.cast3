@@ -1,6 +1,6 @@
 (* Module extends with replace — swap a subcell implementation *)
 interface Stage(W : nat);
-  type T <: process (port -L : bits[W]; port +R : bits[W]);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Stage.
 
 module Stage(W : nat);
@@ -18,7 +18,7 @@ begin
 end FastStage.
 
 interface Pipeline;
-  type T <: process (port -L : bits[8]; port +R : bits[8]);
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
 end Pipeline.
 
 module Pipeline;

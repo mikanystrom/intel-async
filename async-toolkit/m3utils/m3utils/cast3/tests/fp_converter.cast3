@@ -17,8 +17,8 @@ interface SingleFP = fp(23, 8)  end SingleFP.
 interface HalfToSingle;
   import HalfFP, SingleFP;
   type T <: process (
-    port -L : HalfFP.fp_struct;
-    port +R : SingleFP.fp_struct
+    -L : port HalfFP.fp_struct;
+    +R : port SingleFP.fp_struct
   );
 end HalfToSingle.
 

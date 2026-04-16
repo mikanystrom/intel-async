@@ -1,6 +1,6 @@
 (* Feature 9: Shifts <<, >>. *)
 interface F09Shifts;
-  type T <: process (port +R : bits[16]);
+  type T <: process (+R : port bits[16]);
 end F09Shifts.
 
 module F09Shifts;

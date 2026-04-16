@@ -1,6 +1,6 @@
 (* Ghost option type — nullable values for specification *)
 interface GhostOptionTest;
-  type T <: process (port -L : bits[32]; port +R : bits[32]);
+  type T <: process (-L : port bits[32]; +R : port bits[32]);
   ghost var pending : option bits[32];
 end GhostOptionTest.
 

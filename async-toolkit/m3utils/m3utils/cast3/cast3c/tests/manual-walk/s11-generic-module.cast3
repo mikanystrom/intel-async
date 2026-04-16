@@ -1,5 +1,5 @@
 interface S11GenericModule(W : nat);
-  type T <: process (port -L : nat[W]; port +R : nat[W]);
+  type T <: process (-L : port nat[W]; +R : port nat[W]);
 end S11GenericModule.
 
 module S11GenericModule(W : nat);

@@ -24,9 +24,9 @@ interface FPConvert(
   DstMbits : nat, DstEbits : nat
 );
   type T <: process (
-    port -Src : bits[1 + SrcEbits + SrcMbits];
-    port +(* packed source *)
-    Dst : bits[1 + DstEbits + DstMbits]     (* packed destination *)
+    -Src : port bits[1 + SrcEbits + SrcMbits];
+    +(* packed source *)
+    Dst : port bits[1 + DstEbits + DstMbits]     (* packed destination *)
   );
 end FPConvert.
 

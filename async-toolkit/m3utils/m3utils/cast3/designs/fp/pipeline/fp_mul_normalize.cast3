@@ -8,8 +8,8 @@ interface FPMulNormalize;
   import FPPipelineTypes;
 
   type T <: process (
-    port -In  : FPPipelineTypes.stage_data;
-    port +Out : FPPipelineTypes.stage_data
+    -In : port FPPipelineTypes.stage_data;
+    +Out : port FPPipelineTypes.stage_data
   );
 end FPMulNormalize.
 

@@ -3,7 +3,7 @@ interface T08Record;
     a : nat[8];
     b : nat[8]
   end;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end T08Record.
 
 module T08Record;

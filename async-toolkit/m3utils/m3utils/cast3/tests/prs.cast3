@@ -1,6 +1,6 @@
 (* Process with both chp and prs blocks — AndGate pattern *)
 interface AndGate;
-  type T <: process (port -A : bool; port -B : bool; port +Y : bool);
+  type T <: process (-A : port bool; -B : port bool; +Y : port bool);
 end AndGate.
 
 (* Behavioral spec *)

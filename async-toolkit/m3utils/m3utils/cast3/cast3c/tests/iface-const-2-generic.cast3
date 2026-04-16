@@ -12,7 +12,7 @@ end FPParams.
 interface SP = FPParams(8, 23) end SP.
 
 interface UseFP;
-  type T <: process (port +R : bits[SP.TOTAL]);
+  type T <: process (+R : port bits[SP.TOTAL]);
 end UseFP.
 
 module UseFP;

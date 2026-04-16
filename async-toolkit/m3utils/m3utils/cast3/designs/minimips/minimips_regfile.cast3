@@ -2,12 +2,12 @@
 interface RegFile;
   import MipsTypes;
   type T <: process (
-    port -RS_req : bits[5];
-    port +RS_resp : bits[32];
-    port -RT_req : bits[5];
-    port +RT_resp : bits[32];
-    port -WB_wen : bits[1];
-    port -WB_wreg : bits[5];
-    port -WB_wval : bits[32]
+    -RS_req : port bits[5];
+    +RS_resp : port bits[32];
+    -RT_req : port bits[5];
+    +RT_resp : port bits[32];
+    -WB_wen : port bits[1];
+    -WB_wreg : port bits[5];
+    -WB_wval : port bits[32]
   );
 end RegFile.

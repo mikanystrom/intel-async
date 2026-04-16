@@ -22,7 +22,7 @@
  *)
 
 interface InterpFaddHP;
-  type T <: process (port +R : bits[16]);
+  type T <: process (+R : port bits[16]);
 end InterpFaddHP.
 
 module InterpFaddHP;

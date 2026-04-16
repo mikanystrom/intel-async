@@ -1,6 +1,6 @@
 (* Ghost set type — set of values for ownership specifications *)
 interface GhostSetTest;
-  type T <: process (port -L : nat[0..31]; port +R : nat[0..31]);
+  type T <: process (-L : port nat[0..31]; +R : port nat[0..31]);
   ghost var pending : set of nat[0..31];
 end GhostSetTest.
 

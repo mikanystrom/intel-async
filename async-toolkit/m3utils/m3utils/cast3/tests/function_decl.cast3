@@ -15,7 +15,7 @@ interface FunctionDecl;
 
   const CLAMPED = clamp(500, 0, 255);
 
-  type T <: process (port -L : nat[8]; port +R : nat[8]);
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
 end FunctionDecl.
 
 module FunctionDecl;

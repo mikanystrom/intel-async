@@ -1,6 +1,6 @@
 (* ERROR: passing value where interface expected *)
 interface Wrapper(I : interface);
-  type T <: process (port -D : I.data);
+  type T <: process (-D : port I.data);
 end Wrapper.
 
 interface Bad = Wrapper(42) end Bad.

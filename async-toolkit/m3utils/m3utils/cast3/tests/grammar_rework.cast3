@@ -2,7 +2,7 @@
 
 (* 1. <: as single token *)
 interface Arith;
-  type T <: process (port -A : nat[8]; port -B : nat[8]; port +R : nat[8]);
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +R : port nat[8]);
 end Arith.
 
 (* 2. assert(expr) — required parens *)
@@ -20,7 +20,7 @@ end Arith.
 
 (* 3. Deterministic selection with [] separator *)
 interface DetSel;
-  type T <: process (port -X : nat[8]; port +R : nat[8]);
+  type T <: process (-X : port nat[8]; +R : port nat[8]);
 end DetSel.
 
 module DetSel;
@@ -44,18 +44,18 @@ end ForwardTest.
 
 (* 5. Reveal with port mapping *)
 interface Super;
-  type T <: process (port -In : nat[8]; port +Out : nat[8]);
+  type T <: process (-In : port nat[8]; +Out : port nat[8]);
 end Super.
 
 interface Sub;
   import Super;
-  type T <: process (port -L : nat[8]; port +R : nat[8]);
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
   reveal T <: Super.T (In => L, Out => R);
 end Sub.
 
 (* 6. abort statement *)
 interface AbortDemo;
-  type T <: process (port -X : nat[8]);
+  type T <: process (-X : port nat[8]);
 end AbortDemo.
 
 module AbortDemo;

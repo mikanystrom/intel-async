@@ -1,5 +1,5 @@
 interface T04NatSubrange;
-  type T <: process (port +R : nat[0..99]);
+  type T <: process (+R : port nat[0..99]);
 end T04NatSubrange.
 
 module T04NatSubrange;

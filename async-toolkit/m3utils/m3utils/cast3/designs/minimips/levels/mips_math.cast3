@@ -13,11 +13,11 @@ interface MipsMath;
   type regfile = array [0..31] of int;
 
   type T <: process (
-    port +LoadAddr : nat;
-    port -(* unbounded address *)
-    LoadData : int;
-    port +(* unbounded instruction word *)
-    Result : int        (* unbounded result *)
+    +LoadAddr : port nat;
+    -(* unbounded address *)
+    LoadData : port int;
+    +(* unbounded instruction word *)
+    Result : port int        (* unbounded result *)
   );
 
   ghost var abstract_pc : nat;

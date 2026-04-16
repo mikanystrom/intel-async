@@ -1,6 +1,6 @@
 (* Edge case 20b: unicode identifier — not supported, should error gracefully. *)
 interface EdgeUnicodeId;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end EdgeUnicodeId.
 
 module EdgeUnicodeId;

@@ -1,5 +1,5 @@
 interface T15Array;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end T15Array.
 
 module T15Array;

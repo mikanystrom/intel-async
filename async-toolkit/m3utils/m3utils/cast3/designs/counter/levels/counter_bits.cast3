@@ -9,7 +9,7 @@
  *)
 
 interface CounterImpl;
-  type T <: process (port +Count : bits[8]);
+  type T <: process (+Count : port bits[8]);
 end CounterImpl.
 
 module CounterImpl;

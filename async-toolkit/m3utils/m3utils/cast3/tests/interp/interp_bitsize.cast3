@@ -1,7 +1,7 @@
 (* Interpreter test: bitsize and bytesize builtins *)
 (* bitsize(bits[32]) = 32, bitsize(nat[8]) = 8, bytesize(bits[32]) = 4 *)
 interface InterpBitsize;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end InterpBitsize.
 
 module InterpBitsize;

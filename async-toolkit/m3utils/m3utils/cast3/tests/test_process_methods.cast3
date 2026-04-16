@@ -1,6 +1,6 @@
 (* Process type with procedure and task method declarations *)
 interface Counter;
-  type T = process (port -Inc : bool; port +Val : nat[8])
+  type T = process (-Inc : port bool; +Val : port nat[8])
     procedure current_val : nat[8];
     procedure is_zero : bool;
     task reset : ();

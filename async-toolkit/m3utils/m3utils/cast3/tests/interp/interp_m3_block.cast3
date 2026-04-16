@@ -2,7 +2,7 @@
 (* Variables declared inside a block die at the block boundary. *)
 (* Nested blocks shadow outer variables correctly. *)
 interface InterpM3Block;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end InterpM3Block.
 
 module InterpM3Block;

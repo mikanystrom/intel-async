@@ -12,9 +12,9 @@ interface Mod24 = Ring(24) end Mod24.
 
 interface Clock;
   type T <: process (
-    port +Seconds : nat[0..59];
-    port +Minutes : nat[0..59];
-    port +Hours : nat[0..23]
+    +Seconds : port nat[0..59];
+    +Minutes : port nat[0..59];
+    +Hours : port nat[0..23]
   );
 end Clock.
 

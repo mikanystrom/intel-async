@@ -9,7 +9,7 @@
      true & 0xFF = 1    & 0xFF = 1    (if true=1, WRONG)
 *)
 interface BoolSem;
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end BoolSem.
 
 module BoolSem;

@@ -1,5 +1,5 @@
 interface T19GhostMap;
-  type T <: process (port -L : nat[8]);
+  type T <: process (-L : port nat[8]);
 end T19GhostMap.
 
 module T19GhostMap;

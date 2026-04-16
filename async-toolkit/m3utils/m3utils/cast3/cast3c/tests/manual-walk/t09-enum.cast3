@@ -1,6 +1,6 @@
 interface T09Enum;
   type state = { idle, busy, done };
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end T09Enum.
 
 module T09Enum;

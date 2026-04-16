@@ -3,7 +3,7 @@
    Simplified to basic counted loop pattern with variable updates. *)
 
 interface FcspLoops;
-  type T <: process (port +R : nat[32]);
+  type T <: process (+R : port nat[32]);
 end FcspLoops.
 
 module FcspLoops;

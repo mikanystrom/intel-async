@@ -3,7 +3,7 @@
  * see tests/ops/ops_and_short.cast3 and ops_or_short.cast3.
  * The interpreter currently lacks ghost var update support. *)
 interface InterpLogical;
-  type T <: process (port +R : bool);
+  type T <: process (+R : port bool);
 end InterpLogical.
 
 module InterpLogical;

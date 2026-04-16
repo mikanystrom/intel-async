@@ -1,6 +1,6 @@
 (* Feature 8: Bitwise &, |, ^, ~. *)
 interface F08Bitwise;
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end F08Bitwise.
 
 module F08Bitwise;

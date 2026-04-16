@@ -19,7 +19,7 @@ interface OpsOrShort;
         side_effect := true
       end;
 
-  type T <: process (port +R : bool);
+  type T <: process (+R : port bool);
 end OpsOrShort.
 
 module OpsOrShort;

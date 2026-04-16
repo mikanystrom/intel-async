@@ -1,10 +1,10 @@
 (* 6. One module exports two interfaces *)
 interface Reader;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end Reader.
 
 interface Writer;
-  type T <: process (port -W : nat[8]);
+  type T <: process (-W : port nat[8]);
 end Writer.
 
 module RW exports Reader, Writer;

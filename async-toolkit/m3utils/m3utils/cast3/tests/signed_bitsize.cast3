@@ -6,10 +6,10 @@ interface SignedBitsize;
   const NARROW_BITS = bitsize(narrow);
   const BYTE_BITS = bitsize(byte);
   type T <: process (
-    port -A : narrow;
-    port -B : byte;
-    port +NarrowSize : nat[8];
-    port +ByteSize : nat[8]
+    -A : port narrow;
+    -B : port byte;
+    +NarrowSize : port nat[8];
+    +ByteSize : port nat[8]
   );
 end SignedBitsize.
 

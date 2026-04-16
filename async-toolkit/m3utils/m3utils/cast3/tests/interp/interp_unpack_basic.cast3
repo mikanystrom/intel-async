@@ -7,7 +7,7 @@ interface UnpackBasic;
     c : bits[5];
     d : bits[16]
   end;
-  type T <: process (port +R : word);
+  type T <: process (+R : port word);
 end UnpackBasic.
 
 module UnpackBasic;

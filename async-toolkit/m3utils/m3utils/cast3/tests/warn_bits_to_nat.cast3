@@ -1,7 +1,7 @@
 (* warn_bits_to_nat.cast3 — should warn: ring type assigned to checked type *)
 
 interface WarnBitsToNat;
-  type T <: process (port +R : nat[0..255]);
+  type T <: process (+R : port nat[0..255]);
 end WarnBitsToNat.
 
 module WarnBitsToNat;

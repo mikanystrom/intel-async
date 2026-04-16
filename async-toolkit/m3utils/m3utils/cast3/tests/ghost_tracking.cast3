@@ -1,6 +1,6 @@
 (* Test: ghost variable tracking non-ghost state *)
 interface GhostTracking;
-  type T <: process (port -In : nat[8]; port +Out : nat[8]);
+  type T <: process (-In : port nat[8]; +Out : port nat[8]);
   ghost var total : nat;
   ghost var count : nat;
   invariant sum_correct : "total = sum of all inputs";

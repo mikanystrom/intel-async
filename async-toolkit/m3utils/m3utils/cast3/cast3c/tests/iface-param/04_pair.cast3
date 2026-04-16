@@ -14,9 +14,9 @@ end Full.
 
 interface Pair(A : interface, B : interface);
   type T <: process (
-    port -InA : A.T;
-    port -InB : B.T;
-    port +Out : nat[A.W + B.W]
+    -InA : port A.T;
+    -InB : port B.T;
+    +Out : port nat[A.W + B.W]
   );
 end Pair.
 

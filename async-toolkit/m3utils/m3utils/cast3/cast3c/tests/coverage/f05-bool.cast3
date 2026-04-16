@@ -1,6 +1,6 @@
 (* Feature 5: bool type, true/false literals. *)
 interface F05Bool;
-  type T <: process (port +R : bits[1]);
+  type T <: process (+R : port bits[1]);
 end F05Bool.
 
 module F05Bool;

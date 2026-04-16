@@ -1,6 +1,6 @@
 (* Error: map type used in a non-ghost variable *)
 interface ErrMapReal;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end ErrMapReal.
 
 module ErrMapReal;

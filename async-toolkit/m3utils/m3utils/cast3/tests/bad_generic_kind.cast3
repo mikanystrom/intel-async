@@ -1,6 +1,6 @@
 (* ERROR: passing a nat value where : interface is expected *)
 interface FIFO(Elem : interface);
-  type T <: process (port -Enq : Elem.T; port +Deq : Elem.T);
+  type T <: process (-Enq : port Elem.T; +Deq : port Elem.T);
 end FIFO.
 
 interface BadInst = FIFO(42) end BadInst.

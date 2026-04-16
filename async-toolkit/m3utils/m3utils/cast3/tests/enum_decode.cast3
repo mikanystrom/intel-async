@@ -2,7 +2,7 @@
 interface FSMDecode;
   type state = { idle, run, halt };
   type state_bits = represents state as ord;
-  type T <: process (port -Raw : bits[2]; port +S : state; port +Valid : bool);
+  type T <: process (-Raw : port bits[2]; +S : port state; +Valid : port bool);
 end FSMDecode.
 
 module FSMDecode;

@@ -1,5 +1,5 @@
 interface E16Shift;
-  type T <: process (port +R : bits[32]);
+  type T <: process (+R : port bits[32]);
 end E16Shift.
 
 module E16Shift;

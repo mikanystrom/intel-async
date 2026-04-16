@@ -1,5 +1,5 @@
 interface Producer;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end Producer.
 
 module Producer;
@@ -13,7 +13,7 @@ begin
 end Producer.
 
 interface Consumer;
-  type T <: process (port -L : nat[8]);
+  type T <: process (-L : port nat[8]);
 end Consumer.
 
 module Consumer;

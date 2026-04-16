@@ -4,7 +4,7 @@
 (*   x{15:8}  = 0xBE = 190 *)
 (*   x{31:24} = 0xDE = 222 *)
 interface InterpBitRange;
-  type T <: process (port +R : nat[16]);
+  type T <: process (+R : port nat[16]);
 end InterpBitRange.
 
 module InterpBitRange;

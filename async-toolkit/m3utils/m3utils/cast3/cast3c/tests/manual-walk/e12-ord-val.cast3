@@ -1,6 +1,6 @@
 interface E12OrdVal;
   type state = { a, b, c };
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end E12OrdVal.
 
 module E12OrdVal;

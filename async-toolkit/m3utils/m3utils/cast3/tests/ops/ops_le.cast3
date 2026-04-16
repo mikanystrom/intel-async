@@ -1,6 +1,6 @@
 (* Test: <= (less or equal) relational operator *)
 interface OpsLe;
-  type T <: process (port +R : bool);
+  type T <: process (+R : port bool);
 end OpsLe.
 
 module OpsLe;

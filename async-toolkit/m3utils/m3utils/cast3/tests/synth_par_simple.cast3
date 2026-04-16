@@ -2,10 +2,10 @@
 (* Both branches are assignment-only — should synthesize to one cycle *)
 interface SynthParSimple;
   type T <: process (
-    port -A : bits[8];
-    port -B : bits[8];
-    port +SumOut : bits[8];
-    port +DiffOut : bits[8]
+    -A : port bits[8];
+    -B : port bits[8];
+    +SumOut : port bits[8];
+    +DiffOut : port bits[8]
   );
 end SynthParSimple.
 

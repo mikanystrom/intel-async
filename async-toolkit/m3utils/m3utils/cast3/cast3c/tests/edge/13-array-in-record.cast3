@@ -4,7 +4,7 @@ interface EdgeArrayInRecord;
     hdr : bits[8];
     data : array [0..3] of bits[8]
   end;
-  type T <: process (port -L : packet; port +R : packet);
+  type T <: process (-L : port packet; +R : port packet);
 end EdgeArrayInRecord.
 
 module EdgeArrayInRecord;

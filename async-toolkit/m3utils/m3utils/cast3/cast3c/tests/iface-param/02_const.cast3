@@ -6,7 +6,7 @@ interface Width;
 end Width.
 
 interface Buf(Cfg : interface);
-  type T <: process (port -L : bits[Cfg.W]; port +R : bits[Cfg.W]);
+  type T <: process (-L : port bits[Cfg.W]; +R : port bits[Cfg.W]);
 end Buf.
 
 module Buf(Cfg : interface);

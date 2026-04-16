@@ -1,6 +1,6 @@
 (* Ghost variable, ghost assignment, assert inside chp *)
 interface Accumulator;
-  type T <: process (port -L : nat[16]; port +R : nat[32]);
+  type T <: process (-L : port nat[16]; +R : port nat[32]);
 end Accumulator.
 
 module Accumulator;

@@ -1,7 +1,8 @@
 (cast3-file
   (interface "SaturatingAdder"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8))) (port "B" - (nat-sugar-type (int-lit 8)))
+        (port "A" - (nat-sugar-type (int-lit 8)))
+        (port "B" - (nat-sugar-type (int-lit 8)))
         (port "S" + (nat-sugar-type (int-lit 8)))))
     (assume "A_valid" (string-lit "values on A are in [0..200]"))
     (assume "B_valid" (string-lit "values on B are in [0..55]"))

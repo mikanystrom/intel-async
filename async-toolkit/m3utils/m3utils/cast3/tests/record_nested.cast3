@@ -2,7 +2,7 @@
 interface RecordNested;
   type point = record x : nat[16]; y : nat[16] end;
   type rect = record origin : point; width : nat[16]; height : nat[16] end;
-  type T <: process (port -R : rect; port +Area : nat[32]);
+  type T <: process (-R : port rect; +Area : port nat[32]);
 end RecordNested.
 
 module RecordNested;

@@ -1,7 +1,7 @@
 (* warn_signed_unsigned_cmp.cast3 — should warn: unsigned vs signed comparison *)
 
 interface WarnSignedCmp;
-  type T <: process (port +R : bool);
+  type T <: process (+R : port bool);
 end WarnSignedCmp.
 
 module WarnSignedCmp;

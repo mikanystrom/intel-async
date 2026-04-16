@@ -5,8 +5,8 @@ end WordTypes.
 
 interface FIFO(Depth : nat, Types : interface);
   type T <: process (
-    port -Enq : Types.word;
-    port +Deq : Types.word
+    -Enq : port Types.word;
+    +Deq : port Types.word
   );
 end FIFO.
 

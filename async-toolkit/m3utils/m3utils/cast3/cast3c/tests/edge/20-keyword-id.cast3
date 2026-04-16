@@ -1,6 +1,6 @@
 (* Edge case 20a: variable named 'chp' — keyword collision. *)
 interface EdgeKeywordId;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end EdgeKeywordId.
 
 module EdgeKeywordId;

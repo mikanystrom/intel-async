@@ -4,7 +4,7 @@
    then loop. *)
 
 interface FcspBlocking;
-  type T <: process (port -L : nat[32]; port -M : nat[32]; port +R : nat[32]);
+  type T <: process (-L : port nat[32]; -M : port nat[32]; +R : port nat[32]);
 end FcspBlocking.
 
 module FcspBlocking;

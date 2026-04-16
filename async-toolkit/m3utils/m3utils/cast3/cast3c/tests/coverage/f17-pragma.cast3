@@ -1,6 +1,6 @@
 (* Feature 17: Pragma (stripped from compilation). *)
 interface F17Pragma;
-  type T <: process (port -L : bits[8]; port +R : bits[8]);
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
 end F17Pragma.
 
 module F17Pragma;

@@ -2,9 +2,9 @@
 interface DataMem;
   import MipsTypes;
   type T <: process (
-    port -DM_op : bits[4];
-    port -DM_addr : bits[32];
-    port -DM_wdata : bits[32];
-    port +DM_rdata : bits[32]
+    -DM_op : port bits[4];
+    -DM_addr : port bits[32];
+    -DM_wdata : port bits[32];
+    +DM_rdata : port bits[32]
   );
 end DataMem.

@@ -1,6 +1,6 @@
 (* Edge case 09: 50 local variables. *)
 interface EdgeManyVars;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end EdgeManyVars.
 
 module EdgeManyVars;

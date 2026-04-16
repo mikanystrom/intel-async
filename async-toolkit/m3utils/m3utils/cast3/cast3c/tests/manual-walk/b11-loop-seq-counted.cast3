@@ -1,5 +1,5 @@
 interface B11LoopSeqCounted;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end B11LoopSeqCounted.
 
 module B11LoopSeqCounted;

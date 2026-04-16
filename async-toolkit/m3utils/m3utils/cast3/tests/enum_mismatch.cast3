@@ -2,7 +2,7 @@
 interface EnumMismatch;
   type color = { red, green, blue };
   type fruit = { apple, banana, cherry };
-  type T <: process (port -C : color; port +F : fruit);
+  type T <: process (-C : port color; +F : port fruit);
 end EnumMismatch.
 
 module EnumMismatch;

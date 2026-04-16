@@ -1,7 +1,7 @@
 interface E13RepAbstract;
   type state = { a, b, c };
   type s_oh = represents state as onehot;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end E13RepAbstract.
 
 module E13RepAbstract;

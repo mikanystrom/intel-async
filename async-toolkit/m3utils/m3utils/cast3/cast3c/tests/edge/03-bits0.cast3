@@ -1,6 +1,6 @@
 (* Edge case 03: bits[0] — zero-width type, should error. *)
 interface EdgeBits0;
-  type T <: process (port -L : bits[0]; port +R : bits[0]);
+  type T <: process (-L : port bits[0]; +R : port bits[0]);
 end EdgeBits0.
 
 module EdgeBits0;

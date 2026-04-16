@@ -1,5 +1,5 @@
 interface E05ArrayIndex;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end E05ArrayIndex.
 
 module E05ArrayIndex;

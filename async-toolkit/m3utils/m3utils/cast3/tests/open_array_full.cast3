@@ -65,9 +65,9 @@ interface OpenArrayFull;
       end;
 
   type T <: process (
-    port +Total1D : nat[64];
-    port +Total2D : nat[32];
-    port +MaxVal : nat[32]
+    +Total1D : port nat[64];
+    +Total2D : port nat[32];
+    +MaxVal : port nat[32]
   );
 end OpenArrayFull.
 

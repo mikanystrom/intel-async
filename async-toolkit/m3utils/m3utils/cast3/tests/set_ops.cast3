@@ -2,7 +2,7 @@
 interface SetOps;
   type irq = { timer, uart, spi, i2c, dma };
   type irq_set = set of irq;
-  type T <: process (port -Pending : irq_set; port +Active : irq_set);
+  type T <: process (-Pending : port irq_set; +Active : port irq_set);
 end SetOps.
 
 module SetOps;

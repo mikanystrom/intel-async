@@ -1,6 +1,6 @@
 (* 2. Module exports interface, reveals process type *)
 interface Doubler;
-  type T <: process (port -In : nat[8]; port +Out : nat[8]);
+  type T <: process (-In : port nat[8]; +Out : port nat[8]);
 end Doubler.
 
 module Doubler;

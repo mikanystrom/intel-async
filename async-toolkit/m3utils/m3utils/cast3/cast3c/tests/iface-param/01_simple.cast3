@@ -7,7 +7,7 @@ interface Int;
 end Int.
 
 interface List(Elem : interface);
-  type T <: process (port -L : Elem.T; port +R : Elem.T);
+  type T <: process (-L : port Elem.T; +R : port Elem.T);
 end List.
 
 module List(Elem : interface);
@@ -25,7 +25,7 @@ interface IntList = List(Int) end IntList.
    top-level subcells block the elaborator's flat-design output is
    empty.  This top has no real ports and just wires src->buf->sink. *)
 interface Producer(W : nat);
-  type T <: process (port +R : nat[W]);
+  type T <: process (+R : port nat[W]);
 end Producer.
 
 module Producer(W : nat);
@@ -36,7 +36,7 @@ begin
 end Producer.
 
 interface Consumer(W : nat);
-  type T <: process (port -L : nat[W]);
+  type T <: process (-L : port nat[W]);
 end Consumer.
 
 module Consumer(W : nat);

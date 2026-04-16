@@ -5,8 +5,8 @@
 interface GCDUnit(W : nat);
   type pair = record a : nat[W]; b : nat[W] end;
   type T <: process (
-    port -In : pair;
-    port +Result : nat[W]
+    -In : port pair;
+    +Result : port nat[W]
   );
 end GCDUnit.
 
@@ -34,9 +34,9 @@ end GCDUnit.
 interface DualGCD(W : nat);
   type pair = record a : nat[W]; b : nat[W] end;
   type T <: process (
-    port -In0 : pair;
-    port -In1 : pair;
-    port +Result : nat[W]
+    -In0 : port pair;
+    -In1 : port pair;
+    +Result : port nat[W]
   );
 end DualGCD.
 

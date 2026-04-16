@@ -11,19 +11,19 @@
 interface RegFile;
   import MipsTypes;
   type T <: process (
-    port -RsReq : regidx;
-    port +(* RS register number from Decode *)
-    RsResp : word;
-    port -(* RS value to Decode *)
-    RtReq : regidx;
-    port +(* RT register number from Decode *)
-    RtResp : word;
-    port -(* RT value to Decode *)
-    WbWen : nat;
-    port -(* Write enable from Writeback *)
-    WbWreg : regidx;
-    port -(* Register number from Writeback *)
-    WbWval : word        (* Value from Writeback *)
+    -RsReq : port regidx;
+    +(* RS register number from Decode *)
+    RsResp : port word;
+    -(* RS value to Decode *)
+    RtReq : port regidx;
+    +(* RT register number from Decode *)
+    RtResp : port word;
+    -(* RT value to Decode *)
+    WbWen : port nat;
+    -(* Write enable from Writeback *)
+    WbWreg : port regidx;
+    -(* Register number from Writeback *)
+    WbWval : port word        (* Value from Writeback *)
   );
 end RegFile.
 

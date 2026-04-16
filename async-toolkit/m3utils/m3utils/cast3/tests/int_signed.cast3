@@ -2,7 +2,7 @@
 interface IntSigned;
   type small = int[-128..127];
   type wide = int[32];
-  type T <: process (port -A : small; port +B : wide);
+  type T <: process (-A : port small; +B : port wide);
 end IntSigned.
 
 module IntSigned;

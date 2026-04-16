@@ -1,6 +1,6 @@
 (* Test: all logical/bitwise operators including shifts *)
 interface AllLogical;
-  type T <: process (port -A : bits[16]; port -B : bits[16]; port +R : bits[16]);
+  type T <: process (-A : port bits[16]; -B : port bits[16]; +R : port bits[16]);
 end AllLogical.
 
 module AllLogical;

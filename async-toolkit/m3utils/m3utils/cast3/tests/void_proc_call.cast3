@@ -1,6 +1,6 @@
 (* Void procedure call as a statement *)
 interface VoidProcCall;
-  type T <: process (port -L : bits[8]; port +R : bits[8]);
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
 end VoidProcCall.
 
 module VoidProcCall;

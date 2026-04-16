@@ -1,6 +1,6 @@
 interface StressNoField;
   type point = record x : nat[16]; y : nat[16] end;
-  type T <: process (port +R : nat[16]);
+  type T <: process (+R : port nat[16]);
 end StressNoField.
 module StressNoField;
   reveal T = process

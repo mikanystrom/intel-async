@@ -4,7 +4,7 @@
    Assigning 50 should not. *)
 
 interface NatRange;
-  type T <: process (port +R : nat[10..99]);
+  type T <: process (+R : port nat[10..99]);
 end NatRange.
 
 module NatRange;

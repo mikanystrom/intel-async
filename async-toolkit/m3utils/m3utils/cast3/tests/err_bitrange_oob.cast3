@@ -1,7 +1,7 @@
 (* err_bitrange_oob.cast3 — should error: bit-range exceeds type width *)
 
 interface ErrBitrangeOob;
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end ErrBitrangeOob.
 
 module ErrBitrangeOob;

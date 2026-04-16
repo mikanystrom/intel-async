@@ -2,9 +2,9 @@
 (* The strap value must be a compile-time constant. *)
 interface StrapBadRT;
   type T <: process (
-    strap -Pos : nat[0..31];
-    port -In : bits[8];
-    port +Out : bits[8]
+    -Pos : strap nat[0..31];
+    -In : port bits[8];
+    +Out : port bits[8]
   );
 end StrapBadRT.
 

@@ -50,18 +50,18 @@ interface Execute;
       end;
 
   type T <: process (
-    port -DePc : word;
-    port -DeInstr : word;
-    port -DeRsVal : word;
-    port -DeRtVal : word;
-    port -DeImm : word;
-    port +EmResult : word;
-    port +EmStoreData : word;
-    port +EmDest : regidx;
-    port +EmRw : nat;
-    port +EmMemop : memcode;
-    port +EmTaken : nat;
-    port +EmTarget : word
+    -DePc : port word;
+    -DeInstr : port word;
+    -DeRsVal : port word;
+    -DeRtVal : port word;
+    -DeImm : port word;
+    +EmResult : port word;
+    +EmStoreData : port word;
+    +EmDest : port regidx;
+    +EmRw : port nat;
+    +EmMemop : port memcode;
+    +EmTaken : port nat;
+    +EmTarget : port word
   );
 end Execute.
 

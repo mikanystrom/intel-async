@@ -8,7 +8,7 @@ interface ByteData;
 end ByteData.
 
 interface FIFO(Elem : interface);
-  type T <: process (port -Enq : Elem.T; port +Deq : Elem.T);
+  type T <: process (-Enq : port Elem.T; +Deq : port Elem.T);
 end FIFO.
 
 module FIFO(Elem : interface);

@@ -7,7 +7,7 @@ interface Width;
 end Width.
 
 interface UseWidth;
-  type T <: process (port -L : bits[Width.W]; port +R : bits[Width.W]);
+  type T <: process (-L : port bits[Width.W]; +R : port bits[Width.W]);
 end UseWidth.
 
 module UseWidth;

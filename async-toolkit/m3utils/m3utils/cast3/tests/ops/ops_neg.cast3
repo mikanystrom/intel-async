@@ -1,6 +1,6 @@
 (* Test: unary - (negation) operator *)
 interface OpsNeg;
-  type T <: process (port +R : int[16]);
+  type T <: process (+R : port int[16]);
 end OpsNeg.
 
 module OpsNeg;

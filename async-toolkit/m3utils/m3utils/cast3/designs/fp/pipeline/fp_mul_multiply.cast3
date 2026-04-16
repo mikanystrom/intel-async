@@ -8,10 +8,10 @@ interface FPMulMultiply;
   import FPPipelineTypes;
 
   type T <: process (
-    port -In   : FPPipelineTypes.stage_data;
-    port -RawA : bits[32];
-    port -RawB : bits[32];
-    port +Out  : FPPipelineTypes.stage_data
+    -In : port FPPipelineTypes.stage_data;
+    -RawA : port bits[32];
+    -RawB : port bits[32];
+    +Out : port FPPipelineTypes.stage_data
   );
 end FPMulMultiply.
 

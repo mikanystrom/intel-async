@@ -10,7 +10,7 @@ interface FiniteInt(N : nat);
 end FiniteInt.
 
 interface List(Elem : interface);
-  type T <: process (port -L : Elem.T; port +R : Elem.T);
+  type T <: process (-L : port Elem.T; +R : port Elem.T);
 end List.
 
 module List(Elem : interface);

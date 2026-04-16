@@ -1,5 +1,5 @@
 interface T01NatW;
-  type T <: process (port -L : nat[8]);
+  type T <: process (-L : port nat[8]);
 end T01NatW.
 
 module T01NatW;

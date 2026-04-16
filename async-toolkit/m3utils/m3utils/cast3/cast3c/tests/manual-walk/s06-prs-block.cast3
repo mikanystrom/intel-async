@@ -1,5 +1,5 @@
 interface S06PrsBlock;
-  type T <: process (port -A : bool; port -B : bool; port +Y : bool);
+  type T <: process (-A : port bool; -B : port bool; +Y : port bool);
 end S06PrsBlock.
 
 module S06PrsBlock;

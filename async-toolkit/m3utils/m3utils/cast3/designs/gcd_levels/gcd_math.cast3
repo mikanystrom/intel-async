@@ -8,9 +8,9 @@
 
 interface GcdMath;
   type T <: process (
-    port -A : int;
-    port -B : int;
-    port +Result : int
+    -A : port int;
+    -B : port int;
+    +Result : port int
   );
 end GcdMath.
 

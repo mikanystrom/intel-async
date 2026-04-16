@@ -13,27 +13,27 @@
 interface Decode;
   import MipsTypes;
   type T <: process (
-    port -FdPc : word;
-    port -(* PC from Fetch *)
-    FdInstr : word;
-    port +(* Instruction from Fetch *)
-    DePc : word;
-    port +(* PC to Execute *)
-    DeInstr : word;
-    port +(* Raw instruction to Execute *)
-    DeRsVal : word;
-    port +(* RS register value *)
-    DeRtVal : word;
-    port +(* RT register value *)
-    DeImm : word;
-    port +(* Sign-extended immediate *)
-    RsReq : regidx;
-    port -(* RS register number to RegFile *)
-    RsResp : word;
-    port +(* RS value from RegFile *)
-    RtReq : regidx;
-    port -(* RT register number to RegFile *)
-    RtResp : word        (* RT value from RegFile *)
+    -FdPc : port word;
+    -(* PC from Fetch *)
+    FdInstr : port word;
+    +(* Instruction from Fetch *)
+    DePc : port word;
+    +(* PC to Execute *)
+    DeInstr : port word;
+    +(* Raw instruction to Execute *)
+    DeRsVal : port word;
+    +(* RS register value *)
+    DeRtVal : port word;
+    +(* RT register value *)
+    DeImm : port word;
+    +(* Sign-extended immediate *)
+    RsReq : port regidx;
+    -(* RS register number to RegFile *)
+    RsResp : port word;
+    +(* RS value from RegFile *)
+    RtReq : port regidx;
+    -(* RT register number to RegFile *)
+    RtResp : port word        (* RT value from RegFile *)
   );
 end Decode.
 

@@ -370,10 +370,17 @@
           (map (lambda (formal arg)
                  (list 'assign (list 'ident (string-append (cadr formal) sfx)) arg))
                formals args))
+         ;; Extract formal type: (formal name type) → type is 3rd elem,
+         ;; but (formal name dir type) with a direction marker (-, +, +-)
+         ;; means type is 4th elem.  Direction markers are symbols like
+         ;; -, +, +- from `procedure f(x : -word)`.
          (param-decls
           (map (lambda (formal)
-                 (list 'var-decl (string-append (cadr formal) sfx)
-                       (caddr formal)))
+                 (let ((ty (if (and (= (length formal) 4)
+                                    (memq (caddr formal) '(- + +-)))
+                               (cadddr formal)   ;; skip direction
+                               (caddr formal)))) ;; no direction
+                   (list 'var-decl (string-append (cadr formal) sfx) ty)))
                formals))
          (ret-decl (list 'var-decl ret-var ret-type)))
     (cons ret-var
@@ -535,23 +542,26 @@
 ;; Constant substitution
 ;; ===================================================================
 ;;
-;; OBSOLESCENCE NOTE (April 16, 2026): the const-def substitution path
-;; below was originally added to handle 85 const declarations of MIPS
-;; opcodes/funct/exception/syscall/memop codes (commit beddc9a50).
+;; STATUS ASSESSMENT (April 16, 2026):
 ;;
-;; Per memory feedback_mips_use_enums_not_consts.md, those 85 consts
-;; have been refactored to enum representations.  MIPS no longer has
-;; any const declarations of enumerated values — only true scalar
-;; constants (REG_MASK, MASK32, SIGN32, EXC_VECTOR, HALT_SENTINEL).
+;; The const-def substitution path IS STILL NEEDED.  After the MIPS
+;; enum refactor (commit e3db73dda), 5 MIPS scalar constants remain
+;; (REG_MASK, MASK32, SIGN32, EXC_VECTOR, HALT_SENTINEL) with 42
+;; body references in mips-seq.sexp.  Without this pass, cspc would
+;; see (ident "MASK32") as an undefined variable defaulting to 0,
+;; breaking all MIPS computation.
 ;;
-;; The const-def path stays because:
-;;   - other (non-MIPS) tests may still use const-def for true scalars
-;;   - it correctly handles the 5 remaining sentinel/mask consts in MIPS
+;; Additionally, 96 FP design constants (BIAS, MAXEXP, MANT_MASK,
+;; etc.) and 18 cast3c test constants would be affected if those
+;; designs are compiled through cast3c.
 ;;
-;; A new enum-ref substitution pass (cast3c-substitute-enum-refs) below
-;; handles the enum case — it replaces (ident "OP_SPECIAL") with
-;; (int-lit 0) etc. using the value table built by cast3c-process-type-
-;; defs! when it sees a represents-type declaration.
+;; cspc's fold-constants pass does NOT replace this: it operates on
+;; the already-compiled internal representation, not on the raw
+;; S-expression input.  The cast3c substitution happens BEFORE the
+;; cspc pipeline starts, converting (ident "X") → (int-lit N).
+;;
+;; The companion enum-ref substitution pass handles enum member
+;; references (e.g., OP_SPECIAL → 0) and coexists with this pass.
 
 ;; Extract const-def nodes from a sexp tree
 (define *cast3c-constants* '())

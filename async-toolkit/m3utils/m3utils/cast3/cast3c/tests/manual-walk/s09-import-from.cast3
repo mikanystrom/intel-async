@@ -1,4 +1,4 @@
 interface S09ImportFrom;
   from Buffer import T;
-  type S <: process (port -L : nat[8]; port +R : nat[8]);
+  type S <: process (-L : port nat[8]; +R : port nat[8]);
 end S09ImportFrom.

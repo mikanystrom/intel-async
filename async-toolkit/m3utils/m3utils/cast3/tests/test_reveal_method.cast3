@@ -1,6 +1,6 @@
 (* Reveal procedure and reveal task inside a process body *)
 interface Pipe;
-  type T <: process (port -L : bits[16]; port +R : bits[16])
+  type T <: process (-L : port bits[16]; +R : port bits[16])
     procedure width : nat;
     task flush : ();
   end;

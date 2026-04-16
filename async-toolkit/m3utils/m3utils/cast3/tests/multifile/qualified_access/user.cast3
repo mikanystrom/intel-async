@@ -1,6 +1,6 @@
 interface QualUser;
   import Defs;
-  type T <: process (port +R : Defs.word);
+  type T <: process (+R : port Defs.word);
 end QualUser.
 module QualUser;
   import Defs;

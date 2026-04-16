@@ -8,7 +8,7 @@ interface TypeIntrin;
   type word  = bits[32];
   type byte  = bits[8];
   type color = { RED, GREEN, BLUE, YELLOW };
-  type T <: process (port +R : bits[32]);
+  type T <: process (+R : port bits[32]);
 end TypeIntrin.
 
 module TypeIntrin;

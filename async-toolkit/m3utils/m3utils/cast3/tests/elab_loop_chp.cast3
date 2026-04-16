@@ -1,7 +1,7 @@
 (* Test: elaboration-time loops in CHP — sequential and parallel *)
 interface ElabLoopChp;
   const N = 4;
-  type T <: process (port +Out : nat[8]);
+  type T <: process (+Out : port nat[8]);
 end ElabLoopChp.
 
 module ElabLoopChp;

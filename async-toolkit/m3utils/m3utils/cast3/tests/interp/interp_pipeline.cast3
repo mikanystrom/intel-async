@@ -1,6 +1,6 @@
 (* Interpreter test: simple pipeline (single process emulating two stages) *)
 interface InterpPipeline;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end InterpPipeline.
 
 module InterpPipeline;

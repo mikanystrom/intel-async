@@ -6,8 +6,8 @@ end Addr.
 interface AddrSpec;
   import Addr;
   type T <: process (
-    port -A : Addr.T;
-    port +R : Addr.T
+    -A : port Addr.T;
+    +R : port Addr.T
   );
 end AddrSpec.
 

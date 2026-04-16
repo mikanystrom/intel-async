@@ -1,5 +1,5 @@
 interface StressSendInput;
-  type T <: process (port -L : bits[8]);
+  type T <: process (-L : port bits[8]);
 end StressSendInput.
 module StressSendInput;
   reveal T = process

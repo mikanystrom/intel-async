@@ -1,7 +1,7 @@
 (* Feature 19: Enum with ord encoding. *)
 interface F19Enum;
   type color = { red, green, blue };
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end F19Enum.
 
 module F19Enum;

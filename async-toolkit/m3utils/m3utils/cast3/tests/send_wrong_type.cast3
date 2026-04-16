@@ -1,6 +1,6 @@
 (* ERROR: sending bits[16] on a channel that carries bits[8] *)
 interface SendWrongType;
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end SendWrongType.
 
 module SendWrongType;

@@ -1,10 +1,10 @@
 (* 5. Reveal T <: Supertype with port mapping *)
 interface Readable;
-  type T <: process (port +R : nat[8]);
+  type T <: process (+R : port nat[8]);
 end Readable.
 
 interface BiDir;
   import Readable;
-  type T <: process (port +ReadPort : nat[8]; port -WritePort : nat[8]);
+  type T <: process (+ReadPort : port nat[8]; -WritePort : port nat[8]);
   reveal T <: Readable.T (R => ReadPort);
 end BiDir.

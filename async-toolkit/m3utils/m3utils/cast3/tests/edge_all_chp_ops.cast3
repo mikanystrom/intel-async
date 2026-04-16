@@ -1,11 +1,11 @@
 (* Edge case: many CHP operators combined in a single process *)
 interface AllCHPOps;
   type T <: process (
-    port -In1 : nat[16];
-    port -In2 : nat[16];
-    port +Out1 : nat[16];
-    port +Out2 : nat[16];
-    port +Flag : bool
+    -In1 : port nat[16];
+    -In2 : port nat[16];
+    +Out1 : port nat[16];
+    +Out2 : port nat[16];
+    +Flag : port bool
   );
 end AllCHPOps.
 

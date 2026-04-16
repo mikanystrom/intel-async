@@ -1,6 +1,6 @@
 (* PASS (bits/nat are mutual subtypes): assigning bits value to nat local variable *)
 interface BitsNatLocal;
-  type T <: process (port -L : bits[8]);
+  type T <: process (-L : port bits[8]);
 end BitsNatLocal.
 
 module BitsNatLocal;

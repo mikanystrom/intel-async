@@ -8,9 +8,9 @@ interface FPMulPack;
   import FPPipelineTypes;
 
   type T <: process (
-    port -In     : FPPipelineTypes.stage_data;
-    port +Result : bits[32];
-    port +Flags  : bits[4]
+    -In : port FPPipelineTypes.stage_data;
+    +Result : port bits[32];
+    +Flags : port bits[4]
   );
 end FPMulPack.
 

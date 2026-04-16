@@ -1,5 +1,5 @@
 interface StressBitsNarrow;
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end StressBitsNarrow.
 module StressBitsNarrow;
   reveal T = process

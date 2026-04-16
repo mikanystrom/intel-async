@@ -6,7 +6,7 @@
    `C!(A? * B?)` receives from A and B, multiplies, sends on C. *)
 
 interface RecvExprTest;
-  type T <: process (port -L : bits[8]; port +R : bits[8]);
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
 end RecvExprTest.
 
 module RecvExprTest;

@@ -16,15 +16,15 @@ interface FPFMATest;
   import FPFMA;
 
   type Src <: process (
-    port +A    : bits[32];
-    port +B    : bits[32];
-    port +C    : bits[32];
-    port +Mode : nat[0..3]
+    +A : port bits[32];
+    +B : port bits[32];
+    +C : port bits[32];
+    +Mode : port nat[0..3]
   );
 
   type Sink <: process (
-    port -Result : bits[32];
-    port -Flags  : bits[4]
+    -Result : port bits[32];
+    -Flags : port bits[4]
   );
 
   type Top <: process ();

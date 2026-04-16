@@ -1,6 +1,6 @@
 (* Feature 7: Comparison =, #, <, >, <=, >=. *)
 interface F07Compare;
-  type T <: process (port +R : bits[8]);
+  type T <: process (+R : port bits[8]);
 end F07Compare.
 
 module F07Compare;

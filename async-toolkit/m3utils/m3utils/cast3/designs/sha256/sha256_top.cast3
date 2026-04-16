@@ -14,9 +14,9 @@
 interface SHA256Top;
   import SHA256Types;
   type T <: process (
-    port -Block : SHA256Types.word;   (* simplified: one word per block *)
-    port -Done : bool;                (* true = no more blocks *)
-    port +Hash : SHA256Types.word     (* simplified: one word of hash *)
+    -Block : port SHA256Types.word;   (* simplified: one word per block *)
+    -Done : port bool;                (* true = no more blocks *)
+    +Hash : port SHA256Types.word     (* simplified: one word of hash *)
   );
 end SHA256Top.
 
