@@ -320,18 +320,21 @@
          (gen-module kind width dir)
          (set! mk-lines (append mk-lines (gen-makefile-entries kind width)))
 
-         ;; Channel and Node for UInt1
+         ;; Node for UInt1
          (if (and (equal? kind "UInt") (= width 1))
-             (begin
-               (set! mk-lines (append mk-lines
-                 (list "Channel (\"UInt1\", \"UInt1\")"
-                       "Node (\"UInt1\", \"UInt1\")")))))
-
-         ;; Channel for UInt32
-         (if (and (equal? kind "UInt") (= width 32))
              (set! mk-lines (append mk-lines
-               (list "Channel (\"UInt32\", \"UInt32\")"))))))
+               (list "Node (\"UInt1\", \"UInt1\")"))))))
      types)
+
+    ;; Channel for each UIntChan width found in imports
+    (for-each
+     (lambda (t)
+       (let ((kind (car t)) (width (cdr t)))
+         (if (equal? kind "UIntChan")
+             (let ((name (string-append "UInt" (number->string width))))
+               (set! mk-lines (append mk-lines
+                 (list (string-append "Channel (\"" name "\", \"" name "\")"))))))))
+     raw-types)
 
     ;; Write makefile fragment
     (call-with-output-file (string-append dir "int-types.mk")
@@ -347,8 +350,5 @@
                              ", ")))
     (newline)))
 
-;; Run with *build-src-dir* if defined.
-(if (defined? '*build-src-dir*)
-    (gen-int-modules *build-src-dir*)
-    (display "gen-int-modules: set *build-src-dir* before loading"))
-(newline)
+;; Run with *build-src-dir* if set before loading this file.
+;; Usage: (define *build-src-dir* "build/src/") (load "gen-int-modules.scm") (gen-int-modules *build-src-dir*)
