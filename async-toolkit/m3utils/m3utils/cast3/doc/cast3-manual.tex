@@ -126,16 +126,33 @@ The following decisions supersede the original draft manual:
   All expressions compute in unbounded integer; assignment to a
   storage location performs range check or truncation depending on
   the target type.
+  \emph{Rationale:} FCSP's \texttt{int(W)}/\texttt{sint(W)} model
+  conflates representation with arithmetic.  The four-type split
+  separates \emph{what bit pattern is stored} (\keyword{bits},
+  \keyword{sbits}) from \emph{what value range is meaningful}
+  (\keyword{nat}, \keyword{int}).  Verification benefits from
+  explicit subranges; synthesis benefits from unchecked truncation.
 
 \item \textbf{No \keyword{generic} keyword.}
   A parameter list on an interface or module makes it generic.
   No separate keyword.
+  \emph{Rationale:} Modula-3 requires a separate \texttt{GENERIC}
+  module file.  CAST-3 unifies generic and non-generic declarations
+  for clarity.  An interface or module with a parameter list is
+  generic; without one, it is concrete.
 
 \item \textbf{Procedures and tasks replace functions.}
   \keyword{procedure} is a pure computation (no port access,
   recursive, elaboration-time evaluable).
   \keyword{task} can access ports (send, receive, probe)
   and cannot recurse.
+  \emph{Rationale:} FCSP's single \texttt{function} construct mixes
+  two distinct call styles: tail-call inlining (for short
+  computations) and direct compilation (for non-blocking helpers).
+  Splitting them gives the compiler clearer compilation choices and
+  the programmer clearer intent.  Procedures compile to Modula-3
+  \texttt{PROCEDURE} on the runtime stack; tasks inline at the call
+  site (FCSP-style).
 
 \item \textbf{Branding removed.}  The Modula-3 \keyword{branded}
   keyword has been removed.  Use opaque types (\keyword{type T <: U})
@@ -159,9 +176,19 @@ The following decisions supersede the original draft manual:
   \keyword{assume}, \keyword{guarantee}, \keyword{invariant}
   take boolean expressions over ghost variables, not strings.
 
-\item \textbf{\op{\%} \op{/} not \keyword{mod} \keyword{div}.}
-  Integer remainder is~\op{\%}, integer quotient is~\op{/}.
-  Add ternary~\op{? :}.  Add~\keyword{abort}.
+\item \textbf{Symbolic operators per FCSP.}
+  CHP-3 uses FCSP's symbolic operators throughout:
+  \op{/}~(division), \op{\%}~(remainder), \op{\&}~(bit AND),
+  \op{|}~(bit OR), \op{\^}~(bit XOR), \op{\~{}}~(bit NOT).
+  Pascal/M3-style word operators (\texttt{div}, \texttt{mod},
+  \texttt{and}, \texttt{or}, \texttt{xor}, \texttt{not}) are
+  \emph{not} in CHP-3.  Add ternary~\op{? :}.  Add~\keyword{abort}.
+  \emph{Rationale:} CHP-3 inherits FCSP expression syntax exactly
+  (per the ``follow FCSP'' principle).  The only intentional
+  deltas from FCSP expression syntax are \op{=} (equality in
+  CHP-3, assignment in FCSP) and \op{\#} (not-equal in CHP-3).
+  Using M3-style word operators would split the syntax in two
+  inconsistent directions and break porting from FCSP.
 
 \item \textbf{\keyword{begin}..\keyword{end} for procedure/task
   bodies.}  Braces only for \keyword{chp\{\}},
@@ -183,6 +210,14 @@ The following decisions supersede the original draft manual:
   Ports belong to process interfaces.  Channels are declared in
   \keyword{subcells} blocks to connect instances.
   No bidirectional ports: use separate input and output ports.
+  \emph{Rationale:} FCSP describes channels externally to the
+  language, in a separate \texttt{.sys} file.  CAST-3 brings them
+  into the language as first-class declarations inside
+  \keyword{subcells}, which is more uniform and supports
+  parameterization through generics.  Bidirectional ports were
+  removed because they cannot be synthesized cleanly: a single
+  port carrying two directions imposes hidden synchronization
+  that the formal semantics cannot express clearly.
 
 \item \textbf{Call-by-reference for \op{+} parameters.}
   Output parameters (\op{+}) are passed by reference.

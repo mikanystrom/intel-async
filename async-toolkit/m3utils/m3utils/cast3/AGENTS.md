@@ -54,6 +54,41 @@ Summary of the 10 rules:
 - US spelling in all prose and comments.
 - Full dates in all documents (April 14, 2026, not April 2026).
 
+## Before reporting a language gap: CHECK THE MANUAL
+
+If a `.cast3` file fails to parse or compile, do NOT immediately
+declare it a "language gap" or "missing feature." Most reported
+gaps are bad tests, not language problems.
+
+**Required steps before claiming a gap:**
+
+1. **Read the manual** (`cast3/doc/cast3-manual.tex`) for the
+   feature in question. The manual is the spec.
+2. **Check the grammar** (`cast3/parse/src/cast3.y`) for the actual
+   accepted syntax.
+3. **Check FCSP** (`csp/doc/csp/csp.tex`). CHP-3 inherits FCSP
+   syntax for shared features. The only intentional deltas are
+   `=` for equality (FCSP uses it for assignment) and `#` for
+   not-equal.
+4. **Compare the failing test against working tests** in the
+   same directory. If your test uses different syntax than other
+   tests that work, your test is wrong.
+5. **If the manual and grammar disagree**, the manual is more
+   likely wrong (it has drifted in the past). Report the
+   discrepancy explicitly.
+
+**Common false-positive gaps:**
+
+- `div`, `mod`, `and`, `or`, `xor`, `not` as operators — these
+  are NOT CHP-3 operators. CHP-3 uses symbolic operators
+  per FCSP: `/`, `%`, `&`, `|`, `^`, `~`. (See memory:
+  `feedback_chp3_symbolic_operators.md`.)
+- `=` for assignment — this is FCSP syntax. CHP-3 uses `:=`
+  for assignment, `=` for equality.
+
+A "language gap" report that turns out to be a bad test wastes
+agent time and confuses future work. Verify before reporting.
+
 ## Issue Tracker
 
 See `cast3/ISSUES.md` for the full list. Before starting work, check
