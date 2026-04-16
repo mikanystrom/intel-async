@@ -1690,7 +1690,12 @@
         
                 ((bigint? rhs)
                  (builder (number->string rhs 10)))
-                
+
+                ;; Boolean literals: true=1, false=0 in native int context.
+                ;; Matches the range analysis (interval.scm) convention.
+                ((boolean? rhs)
+                 (builder (if rhs "1" "0")))
+
                 ((binary-expr? rhs)
                  (m3-compile-typed-binop pc
                                          builder
@@ -1698,16 +1703,16 @@
                                          (cadr rhs)
                                          (caddr rhs)
                                          ))
-                
+
                 ((unary-expr? rhs)
                  (m3-compile-typed-unop pc
                                         builder
                                         (car rhs)
                                         (cadr rhs)))
-                
+
                 ((bits? rhs)
                  (builder (m3-compile-native-bits pc rhs)))
-                
+
                 (else (error "m3-compile-native-int-assign"))
                 );;dnoc
           )
@@ -1791,6 +1796,10 @@
 (define (m3-set-dynamic-value pc m3id expr)
   (cond ((bigint? expr)
          (sa "Mpz.set(" m3id ", " (make-dynamic-constant! pc expr) ")"))
+
+        ;; Boolean literals: true=1, false=0 (consistent with range analysis)
+        ((boolean? expr)
+         (sa "Mpz.set_si(" m3id ", " (if expr "1" "0") ")"))
 
         ((and (ident? expr) (dynamic-type-expr? pc expr)) #f)
 

@@ -48,6 +48,12 @@
   
   (cond ((bigint? expr) (make-point-range expr))
 
+        ;; Boolean literals: false=0, true=1 in range analysis.
+        ;; FCSP's -1-for-true codegen convention is handled by codegen;
+        ;; here we only need a valid integer range for close-integer-ranges!.
+        ((eq? expr #t) (make-point-range *big1*))
+        ((eq? expr #f) (make-point-range *big0*))
+
         ((not (pair? expr))
          (error "expr-range : not an integer expression : " expr))
 

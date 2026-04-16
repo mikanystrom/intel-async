@@ -107,14 +107,22 @@
     (const-def "MEM_SW" (int-lit 8))
     (const-def "MASK32" (int-lit 4294967295))
     (const-def "SIGN32" (int-lit 2147483648))
-    (func-def "sign_ext"
-      (formals (formal "x"  (nat-unbounded)) (formal "n"  (nat-unbounded)))
-      (nat-unbounded)
-      (seq (var-decl "mask" (nat-unbounded)) (var-decl "sign_bit" (nat-unbounded)) (assign (ident "mask") (sub (lshift (int-lit 1) (ident "n")) (int-lit 1))) (assign (ident "sign_bit") (lshift (int-lit 1) (sub (ident "n") (int-lit 1)))) (det-sel
-                (guard (ne (bit-and (ident "x") (ident "sign_bit")) (int-lit 0))
-                  (assign (ident "sign_ext") (bit-and (bit-or (ident "x") (bit-xor (ident "MASK32") (ident "mask"))) (ident "MASK32"))))
-                (guard (eq (bit-and (ident "x") (ident "sign_bit")) (int-lit 0))
-                  (assign (ident "sign_ext") (bit-and (ident "x") (ident "mask")))))))
+    (func-def "sign_ext16"
+      (formals (formal "x"  (bits-type (int-lit 32))))
+      (bits-type (int-lit 32))
+      (det-sel
+        (guard (ne (bit-and (ident "x") (int-lit 32768)) (int-lit 0))
+          (assign (ident "sign_ext16") (bit-or (ident "x") (int-lit 4294901760))))
+        (guard (eq (bit-and (ident "x") (int-lit 32768)) (int-lit 0))
+          (assign (ident "sign_ext16") (bit-and (ident "x") (int-lit 65535))))))
+    (func-def "sign_ext8"
+      (formals (formal "x"  (bits-type (int-lit 32))))
+      (bits-type (int-lit 32))
+      (det-sel
+        (guard (ne (bit-and (ident "x") (int-lit 128)) (int-lit 0))
+          (assign (ident "sign_ext8") (bit-or (ident "x") (int-lit 4294967040))))
+        (guard (eq (bit-and (ident "x") (int-lit 128)) (int-lit 0))
+          (assign (ident "sign_ext8") (bit-and (ident "x") (int-lit 255))))))
     (func-def "signed_lt"
       (formals (formal "a"  (nat-unbounded)) (formal "b"  (nat-unbounded)))
       (nat-unbounded)
@@ -161,7 +169,7 @@
                 (guard (eq (ident "running") (bool-lit #t))
                   (seq (assign (ident "in_delay_slot") (ident "branch_pending")) (simple-if
                 (guard (eq (ident "branch_pending") (bool-lit #t))
-                  (assign (ident "branch_pending") (bool-lit #f)))) (send (ident "LoadAddr") (ident "pc")) (recv (ident "LoadData") (ident "instr")) (assign (ident "rf") (unpack (ident "instr"))) (assign (ident "itf") (unpack (ident "instr"))) (assign (ident "jtf") (unpack (ident "instr"))) (assign (ident "op") (field-access (ident "rf") "op")) (assign (ident "rs") (field-access (ident "rf") "rs")) (assign (ident "rt") (field-access (ident "rf") "rt")) (assign (ident "rd") (field-access (ident "rf") "rd")) (assign (ident "shamt_v") (field-access (ident "rf") "sa")) (assign (ident "funct_v") (field-access (ident "rf") "fn")) (assign (ident "jtarget") (field-access (ident "jtf") "target")) (assign (ident "raw_imm16") (field-access (ident "itf") "imm")) (assign (ident "imm") (call "sign_ext" (ident "raw_imm16") (int-lit 16))) (assign (ident "result") (int-lit 0)) (assign (ident "dest") (int-lit 0)) (assign (ident "reg_write") (int-lit 0)) (assign (ident "memop") (ident "MEM_NONE")) (assign (ident "exc_code") (int-lit 0)) (assign (ident "taken") (int-lit 0)) (assign (ident "target") (int-lit 0)) (assign (ident "hi_new") (ident "hi")) (assign (ident "lo_new") (ident "lo")) (assign (ident "hilo_wr") (int-lit 0)) (det-sel
+                  (assign (ident "branch_pending") (bool-lit #f)))) (send (ident "LoadAddr") (ident "pc")) (recv (ident "LoadData") (ident "instr")) (assign (ident "rf") (unpack (ident "instr"))) (assign (ident "itf") (unpack (ident "instr"))) (assign (ident "jtf") (unpack (ident "instr"))) (assign (ident "op") (field-access (ident "rf") "op")) (assign (ident "rs") (field-access (ident "rf") "rs")) (assign (ident "rt") (field-access (ident "rf") "rt")) (assign (ident "rd") (field-access (ident "rf") "rd")) (assign (ident "shamt_v") (field-access (ident "rf") "sa")) (assign (ident "funct_v") (field-access (ident "rf") "fn")) (assign (ident "jtarget") (field-access (ident "jtf") "target")) (assign (ident "raw_imm16") (field-access (ident "itf") "imm")) (assign (ident "imm") (call "sign_ext16" (ident "raw_imm16"))) (assign (ident "result") (int-lit 0)) (assign (ident "dest") (int-lit 0)) (assign (ident "reg_write") (int-lit 0)) (assign (ident "memop") (ident "MEM_NONE")) (assign (ident "exc_code") (int-lit 0)) (assign (ident "taken") (int-lit 0)) (assign (ident "target") (int-lit 0)) (assign (ident "hi_new") (ident "hi")) (assign (ident "lo_new") (ident "lo")) (assign (ident "hilo_wr") (int-lit 0)) (det-sel
                 (guard (eq (ident "op") (ident "OP_SPECIAL"))
                   (det-sel
                 (guard (eq (ident "funct_v") (ident "FN_SLL"))
@@ -401,7 +409,7 @@
                 (guard (&& (ge (ident "memop") (ident "MEM_LB")) (le (ident "memop") (ident "MEM_LW")))
                   (det-sel
                 (guard (eq (ident "memop") (ident "MEM_LB"))
-                  (assign (ident "result") (call "sign_ext" (array-access (ident "mem") (bit-and (ident "addr") (int-lit 65535))) (int-lit 8))))
+                  (assign (ident "result") (call "sign_ext8" (array-access (ident "mem") (bit-and (ident "addr") (int-lit 65535))))))
                 (guard (eq (ident "memop") (ident "MEM_LBU"))
                   (assign (ident "result") (array-access (ident "mem") (bit-and (ident "addr") (int-lit 65535)))))
                 (guard (eq (ident "memop") (ident "MEM_LH"))
