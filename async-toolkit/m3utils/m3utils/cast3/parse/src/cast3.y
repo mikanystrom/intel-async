@@ -65,13 +65,21 @@ decl:
   invariant_expr           T_INVARIANT T_IDENT ':' expr ';'
   ghost_var                T_GHOST T_VAR T_IDENT ':' type_expr ';'
   ext_proc                 T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
+  ext_proc_void            T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ';'
   proc_decl                T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
+  proc_decl_void           T_PROCEDURE T_IDENT '(' formal_list ')' '=' '(' func_body ')' ';'
   forward_proc             T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
+  forward_proc_void        T_PROCEDURE T_IDENT '(' formal_list ')' ';'
   proc_begin               T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
+  proc_begin_void          T_PROCEDURE T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END ';'
   task_decl                T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
+  task_decl_void           T_TASK T_IDENT '(' formal_list ')' '=' '(' func_body ')' ';'
   task_begin               T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
+  task_begin_void          T_TASK T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END ';'
   forward_task             T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
+  forward_task_void        T_TASK T_IDENT '(' formal_list ')' ';'
   ext_task                 T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
+  ext_task_void            T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ';'
   abstraction_full         T_ABSTRACTION type_name T_ARROW type_name T_BY T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';' T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';' abs_contract_list T_END ';'
   abstraction_forward      T_ABSTRACTION type_name T_ARROW type_name T_BY T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';' T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';' abs_contract_list T_END ';'
 
@@ -109,7 +117,7 @@ formal_list:
   cons                     formal_list ';' formal
 
 formal:
-  x                        formal_direction ident_list ':' type_expr
+  x                        ident_list ':' formal_direction type_expr
 
 process_block_list:
   empty
@@ -333,7 +341,9 @@ chp_atomic:
   chp_elab_par_loop        '<' ',' T_IDENT ':' range ':' chp_body '>'
   chp_block                T_BEGIN chp_body T_END
   chp_proc_def             T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END
+  chp_proc_def_void        T_PROCEDURE T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END
   chp_task_def             T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END
+  chp_task_def_void        T_TASK T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END
 
 chp_lval_suffix:
   assign                   T_ASSIGN expr

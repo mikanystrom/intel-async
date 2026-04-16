@@ -160,6 +160,12 @@ Method kinds:
 ```scheme
 (func-def "Name" (formals formal ...) return-type body-expr)
 (func-external "Name" (formals formal ...) return-type)
+
+;; Void procedures omit the return-type annotation in source.  The
+;; parser emits (void-type) in the return-type slot so downstream
+;; consumers always see a 4-element node.
+(func-def "Name" (formals formal ...) (void-type) body-expr)
+(func-external "Name" (formals formal ...) (void-type))
 ```
 
 ### Function formal
