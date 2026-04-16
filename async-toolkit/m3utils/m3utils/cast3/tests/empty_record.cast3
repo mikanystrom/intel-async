@@ -1,0 +1,11 @@
+(* T4: empty record (zero cardinality everywhere, per manual). *)
+interface EmptyRecord;
+  type empty = record end;
+  type T <: process ();
+end EmptyRecord.
+
+module EmptyRecord;
+  reveal T = process
+    chp { skip }
+  end;
+begin end EmptyRecord.
