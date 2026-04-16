@@ -20,7 +20,14 @@
 
 ;; Global table of record types.
 ;; Each entry: (name . ((field-name offset width) ...))
-;; Fields are packed LSB-first: field 0 starts at bit 0.
+;;
+;; Default packing convention: MSB-first by declaration order.  The
+;; first field in the record occupies the most-significant bits, the
+;; last field occupies the least-significant bits.  This matches the
+;; FCSP manual (section 5.2.8): "Structures are packed into higher-
+;; order bits first, lower-order bits later."  It also matches the
+;; standard hardware bit-field layout for instruction encodings
+;; (MIPS R-type: op at [31:26], fn at [5:0], first field at MSB).
 (define *cast3c-record-types* '())
 
 ;; Register a record type from its S-expression.
@@ -36,6 +43,17 @@
 ;;     (field "op" (named-type "opfield"))
 ;;     (field "rs" (named-type "regidx"))
 ;;     ...)
+;;
+;; Optional explicit bit positions (represents-style extension, for
+;; forward compatibility with future CHP-3 syntax):
+;;   (record-type
+;;     (field "op" (bits-type (int-lit 6)) (position 26))
+;;     (field "fn" (bits-type (int-lit 6)) (position 0))
+;;     ...)
+;; where (position OFFSET) gives the LSB of the field.  When any
+;; field carries an explicit position, ALL fields must, and the
+;; layout is taken directly from those annotations.  Otherwise the
+;; default MSB-first packing is used.
 ;;
 ;; Named types are resolved via *cast3c-type-widths* (populated during
 ;; type-def processing).
@@ -56,17 +74,71 @@
       (newline))
     entry))
 
-;; Compute field layout from a list of (field "name" type-expr) nodes.
-;; Returns ((field-name offset width) ...) with MSB-first packing.
-;; The first field in the record declaration occupies the most
-;; significant bits, matching hardware bit-field conventions (MIPS ISA).
+;; Extract an explicit bit position from a field sexp if present.
+;; Returns the LSB offset (integer) or #f if the field has no
+;; explicit position annotation.
+;;
+;; Field sexp forms accepted:
+;;   (field "name" type-expr)                          → #f
+;;   (field "name" type-expr (position N))             → N
+;;   (field "name" type-expr (bits HI LO))             → LO
+(define (cast3c-field-explicit-position field)
+  (let loop ((rest (cdddr field)))
+    (cond
+      ((null? rest) #f)
+      ((not (pair? (car rest))) (loop (cdr rest)))
+      ((eq? (caar rest) 'position)
+       (let ((n (cadar rest)))
+         (if (and (pair? n) (eq? (car n) 'int-lit))
+             (cadr n) n)))
+      ((eq? (caar rest) 'bits)
+       ;; (bits HI LO) — LO is the LSB offset
+       (let ((lo (caddar rest)))
+         (if (and (pair? lo) (eq? (car lo) 'int-lit))
+             (cadr lo) lo)))
+      (else (loop (cdr rest))))))
+
+;; Compute field layout from a list of (field "name" type-expr ...) nodes.
+;; Returns ((field-name offset width) ...).
+;;
+;; Behavior:
+;;   1. If ANY field has an explicit (position N) annotation, ALL
+;;      fields must have one — the layout is read directly from
+;;      those annotations.
+;;   2. Otherwise, default to MSB-first packing: the first field
+;;      occupies the highest bits, the last field occupies bit 0.
+;;      This matches the FCSP manual (higher-order bits first for
+;;      fields) — see section 5.2.8 of csp/doc/csp/csp.tex.
 (define (cast3c-compute-layout fields)
-  ;; First compute total width
   (let* ((widths (map (lambda (f)
                         (cast3c-resolve-type-width (caddr f)))
                       fields))
-         (total (apply + widths)))
-    ;; Then assign offsets MSB-first: first field at (total - width)
+         (positions (map cast3c-field-explicit-position fields))
+         (any-explicit? (exists (lambda (p) p) positions))
+         (all-explicit? (forall (lambda (p) p) positions)))
+    (cond
+      ;; Some fields have explicit positions but not all — error
+      ((and any-explicit? (not all-explicit?))
+       (display "cast3c-records: ERROR — partial explicit positions;")
+       (display " either all fields must have (position N) or none")
+       (newline)
+       (cast3c-default-msb-layout fields widths))
+
+      ;; All fields have explicit positions — use them
+      (all-explicit?
+       (map (lambda (f pos width)
+              (list (cadr f) pos width))
+            fields positions widths))
+
+      ;; Default: MSB-first by declaration order (FCSP convention)
+      (else
+       (cast3c-default-msb-layout fields widths)))))
+
+;; Default MSB-first layout: first field at highest bits, matching
+;; FCSP's "structures are packed into higher-order bits first" rule.
+;; (forall/exists come from cspc's higher-order.scm.)
+(define (cast3c-default-msb-layout fields widths)
+  (let ((total (apply + widths)))
     (let loop ((fs fields) (ws widths) (offset total) (acc '()))
       (if (null? fs)
           (reverse acc)
@@ -193,6 +265,25 @@
                            (cdr ty))))
        (apply + (map (lambda (f) (cast3c-resolve-type-width (caddr f)))
                      fields))))
+
+    ;; Array type: element_width * length.
+    ;; Format: (array-type lo-expr hi-expr elem-type)
+    ;; FCSP convention for arrays within structures: lower indices go
+    ;; to lower-order bits (LSB-first for array elements within the
+    ;; field's bit range).  This affects pack/unpack code generation,
+    ;; not the total width computed here.
+    ((eq? (car ty) 'array-type)
+     (let* ((lo-node (cadr ty))
+            (hi-node (caddr ty))
+            (elem    (cadddr ty))
+            (lo (if (and (pair? lo-node) (eq? (car lo-node) 'int-lit))
+                    (cadr lo-node) lo-node))
+            (hi (if (and (pair? hi-node) (eq? (car hi-node) 'int-lit))
+                    (cadr hi-node) hi-node))
+            (elem-width (cast3c-resolve-type-width elem)))
+       (if (and (number? lo) (number? hi) (number? elem-width))
+           (* elem-width (+ 1 (- hi lo)))
+           32)))
 
     (else 32)))
 
