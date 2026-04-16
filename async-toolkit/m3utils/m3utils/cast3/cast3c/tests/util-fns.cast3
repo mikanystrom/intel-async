@@ -1,0 +1,28 @@
+(* Test: FCSP utility functions min, max, abs, log2 *)
+interface UtilFns;
+  type T <: process (port -A : nat[8]; port -B : nat[8];
+                     port +MinR : nat[8]; port +MaxR : nat[8];
+                     port +AbsR : nat[8]; port +LogR : nat[8]);
+end UtilFns.
+
+module UtilFns;
+  reveal T = process
+    chp {
+      *[
+        var a : nat[8];
+        var b : nat[8];
+        var mn : nat[8];
+        var mx : nat[8];
+        var ab : nat[8];
+        var lg : nat[8];
+        A?a; B?b;
+        mn := min(a, b);
+        mx := max(a, b);
+        ab := abs(a);
+        lg := log2(a);
+        MinR!mn; MaxR!mx; AbsR!ab; LogR!lg
+      ]
+    }
+  end;
+begin
+end UtilFns.
