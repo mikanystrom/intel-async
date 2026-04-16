@@ -53,7 +53,13 @@ fi
 
 # --- 2. Discover runnable tests ---
 # A test is runnable iff foo.procs and foo.scm exist in the same dir.
-# Search both csp/tests/ and csp/src/tests/.
+# Search:
+#   - csp/tests/                 — top-level cspc test cells
+#   - csp/src/tests/             — source-tree cspc test cells
+#   - csp/tests/corpus/<name>/   — per-test bundle dirs.  Used for
+#                                  multi-module tests (collatz, first.SYSTEM)
+#                                  and any test that needs a private cwd
+#                                  to avoid polluting other tests' state.
 echo ""
 echo "=== Discovering tests ==="
 TMPDIR_BASE="${TMPDIR:-/tmp}/cspc-regress-$$"
@@ -72,6 +78,22 @@ for dir in "$CSPC_DIR/tests" "$CSPC_DIR/src/tests"; do
         fi
     done
 done
+# Corpus subdirs: each subdir is one self-contained test bundle.
+# We accept *.procs without requiring a matching .scm — multi-module
+# bundles (e.g., first.SYSTEM, collatz) have a top-level .procs that
+# names submodules whose .scm files live alongside under different
+# names (drive! finds them by walking the bundle).
+if [ -d "$CSPC_DIR/tests/corpus" ]; then
+    for sub in "$CSPC_DIR/tests/corpus"/*/; do
+        [ -d "$sub" ] || continue
+        sub="${sub%/}"
+        for procs in "$sub"/*.procs; do
+            [ -f "$procs" ] || continue
+            base=$(basename "$procs" .procs)
+            echo "$sub|$base" >> "$TEST_LIST"
+        done
+    done
+fi
 total=$(wc -l < "$TEST_LIST" | tr -d ' ')
 echo "  found $total runnable test(s)"
 

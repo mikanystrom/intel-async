@@ -1,0 +1,22 @@
+(* 03_nat_subrange.cast3 — should trigger Check 11 (nat subrange).
+   nat[10..99] holds [10..99].
+   Assigning 5 (below lo) and 200 (above hi) should warn.
+   Assigning 50 should not. *)
+
+interface NatRange;
+  type T <: process (port +R : nat[10..99]);
+end NatRange.
+
+module NatRange;
+  reveal T = process
+    chp {
+      var x : nat[10..99] = 5;    (* OUT OF RANGE: 5 < 10 *)
+      var y : nat[10..99] = 200;  (* OUT OF RANGE: 200 > 99 *)
+      var z : nat[10..99] = 50;   (* OK *)
+      x := 200;                   (* OUT OF RANGE *)
+      x := 50;                    (* OK *)
+      R!x
+    }
+  end;
+begin
+end NatRange.

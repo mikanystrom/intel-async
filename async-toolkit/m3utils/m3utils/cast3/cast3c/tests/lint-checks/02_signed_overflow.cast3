@@ -1,0 +1,25 @@
+(* 02_signed_overflow.cast3 — should trigger Check 10 (signed overflow).
+   sbits[8] holds [-128 .. 127].  Initializing with 200 overflows.
+   int[-50..50] holds [-50..50].  Assigning 100 is out-of-range.
+   sbits[8] := 0 - 200 also overflows (negative direction).
+   Also includes a fitting case (in-range) that should NOT warn. *)
+
+interface SignedOver;
+  type T <: process (port +R : sbits[8]);
+end SignedOver.
+
+module SignedOver;
+  reveal T = process
+    chp {
+      var a : sbits[8] = 200;     (* OVERFLOW: 200 > 127 *)
+      var b : sbits[8] = 0 - 200; (* OVERFLOW: -200 < -128 *)
+      var c : sbits[8] = 100;     (* OK: in [-128..127] *)
+      var d : int[-50..50];
+      d := 100;                   (* OUT OF RANGE: 100 > 50 *)
+      d := 0 - 60;                (* OUT OF RANGE: -60 < -50 *)
+      d := 25;                    (* OK *)
+      R!a
+    }
+  end;
+begin
+end SignedOver.

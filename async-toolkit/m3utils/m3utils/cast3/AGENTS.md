@@ -89,6 +89,33 @@ not in shared cspc code.
 
 See memory: `feedback_no_silent_fcsp_extension.md`.
 
+### Regression gate
+
+Before committing any change to `csp/src/*.scm`, run:
+
+```sh
+bash cast3/scripts/check-cspc-no-regression.sh
+```
+
+This rebuilds cspc and checksums the M3 output of every test in:
+
+- `csp/tests/` and `csp/src/tests/` — same-name `.procs`+`.scm` pairs
+- `csp/tests/corpus/<name>/` — self-contained per-test bundles
+
+The baseline lives at `csp/tests/regression-baseline.txt`.  A `DIFF`
+result means cspc's M3 output for some test has changed — silently
+extending FCSP or breaking a passing test.  Either roll the change
+back, or, if the change is intentional, gate it behind
+`*language-mode*` and update the baseline with `--save-baseline`
+**only after** confirming the new output is the desired behavior
+across all baselined tests.
+
+To add new tests to the baseline:
+
+1. Drop a same-name `.procs`+`.scm` pair under `csp/src/tests/`, OR
+2. Drop a self-contained bundle directory under `csp/tests/corpus/`
+3. Re-run with `--save-baseline`.
+
 ## Before reporting a language gap: CHECK THE MANUAL
 
 If a `.cast3` file fails to parse or compile, do NOT immediately
