@@ -161,6 +161,7 @@ subcells_stmt_list:
 
 subcells_stmt:
   chan_decl                 T_VAR T_IDENT ':' type_expr ';'
+  chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr ';'
   chan_decl_slack           T_VAR T_IDENT ':' type_expr T_SLACK expr ';'
   instance                 T_VAR T_IDENT ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
   array_inst               T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr '(' actual_list ')' '(' port_binding_list ')' ';'
