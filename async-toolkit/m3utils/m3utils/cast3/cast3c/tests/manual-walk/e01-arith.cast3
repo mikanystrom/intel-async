@@ -10,8 +10,8 @@ module E01Arith;
       R!(a + b);
       R!(a - b);
       R!(a * b);
-      R!(a div b);
-      R!(a mod b);
+      R!(a / b);
+      R!(a % b);
       R!(a ** 2)
     }
   end;

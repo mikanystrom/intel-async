@@ -6,7 +6,7 @@ module E03Bitwise;
   reveal T = process
     chp {
       var a, b : bits[8]; a := 0xFF; b := 0x0F;
-      R!(a and b); R!(a or b); R!(a xor b); R!(not a)
+      R!(a & b); R!(a | b); R!(a ^ b); R!(~a)
     }
   end;
 begin
