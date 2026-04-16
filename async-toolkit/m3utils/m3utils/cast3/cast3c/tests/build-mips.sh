@@ -27,13 +27,7 @@ echo ""
 echo "=== Step 2: Generate build infrastructure ==="
 
 # Extract unique widths
-WIDTHS=$(python3 -c "
-import re
-with open('build/src/m3__MipsSeq.imports') as f:
-    data = f.read()
-nums = set(int(x) for x in re.findall(r'\. (\d+)', data))
-for n in sorted(nums): print(n)
-")
+WIDTHS=$(awk '/\. [0-9]+\)/{gsub(/.*\. /,""); gsub(/\).*/,""); print}' build/src/m3__MipsSeq.imports | sort -un)
 
 # m3makefile
 {
@@ -68,7 +62,7 @@ MK2
 
 # UInt modules
 for W in $WIDTHS; do
-    MAX_HEX=$(python3 -c "print('16_' + format((1<<${W})-1, 'X'))")
+    MAX_HEX=$(awk "BEGIN{printf \"16_%X\", lshift(1,$W)-1}")
     cat > "build/src/UInt${W}.i3" <<IEOF
 INTERFACE UInt${W};
 IMPORT Mpz; IMPORT NativeInt, DynamicInt; <*NOWARN*>IMPORT Word;

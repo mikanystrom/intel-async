@@ -23,18 +23,14 @@ if [ ! -f "$HEX_FILE" ]; then
 fi
 
 # Read hex file into a list of Scheme integers
-HEX_DATA=$(python3 -c "
-import sys
-words = []
-for line in open('$HEX_FILE'):
-    line = line.strip()
-    if not line or line.startswith('//'): continue
-    if '//' in line: line = line[:line.index('//')]
-    line = line.strip()
-    if len(line) >= 8:
-        words.append(int(line[:8], 16))
-print(' '.join(str(w) for w in words))
-")
+HEX_DATA=""
+while IFS= read -r line; do
+    line="${line%%//*}"
+    line="$(echo "$line" | tr -d '[:space:]')"
+    [ -z "$line" ] && continue
+    [ ${#line} -ge 8 ] && HEX_DATA="$HEX_DATA $((16#${line:0:8}))"
+done < "$HEX_FILE"
+HEX_DATA="${HEX_DATA# }"
 WORD_COUNT=$(echo "$HEX_DATA" | wc -w | tr -d ' ')
 echo "=== Loading $TEST_NAME: $WORD_COUNT instructions ==="
 
@@ -186,16 +182,8 @@ M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
 echo ""
 echo "=== Step 2: Generate M3 build infrastructure ==="
 
-# Extract widths
-WIDTHS=$(python3 -c "
-import re, glob
-nums = set()
-for f in glob.glob('build/src/*.imports'):
-    with open(f) as fh:
-        for m in re.findall(r'\. (\d+)', fh.read()):
-            nums.add(int(m))
-for n in sorted(nums): print(n)
-")
+# Extract widths from .imports files
+WIDTHS=$(awk '/\. [0-9]+\)/{gsub(/.*\. /,""); gsub(/\).*/,""); print}' build/src/*.imports 2>/dev/null | sort -un)
 
 # m3makefile
 {
@@ -233,7 +221,7 @@ echo "program (\"sim\")"
 
 # UInt modules
 for W in $WIDTHS; do
-    MAX_HEX=$(python3 -c "print('16_' + format((1<<${W})-1, 'X'))")
+    MAX_HEX=$(awk "BEGIN{printf \"16_%X\", lshift(1,$W)-1}")
     cat > "build/src/UInt${W}.i3" <<IEOF
 INTERFACE UInt${W};
 IMPORT Mpz; IMPORT NativeInt, DynamicInt; <*NOWARN*>IMPORT Word;

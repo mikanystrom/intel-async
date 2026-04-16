@@ -67,8 +67,7 @@ MKEOF
 
 # Write the UInt interface + module files
 for W in 1 8 9; do
-  MASK_DEC=$(python3 -c "print((1<<$W)-1)")
-  MAX_HEX=$(python3 -c "print('16_' + format((1<<$W)-1, 'X'))")
+  MAX_HEX=$(awk "BEGIN{printf \"16_%X\", lshift(1,$W)-1}")
   # Interface
   cat > "build/src/UInt${W}.i3" <<IEOF
 INTERFACE UInt${W};
