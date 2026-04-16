@@ -1,0 +1,11 @@
+interface E04FieldAccess;
+  type pair = record a : nat[8]; b : nat[8] end;
+  type T <: process (port +R : nat[8]);
+end E04FieldAccess.
+
+module E04FieldAccess;
+  reveal T = process
+    chp { var p : pair; p.a := 42; R!p.a }
+  end;
+begin
+end E04FieldAccess.

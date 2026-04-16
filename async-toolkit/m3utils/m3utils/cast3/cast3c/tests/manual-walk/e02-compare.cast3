@@ -1,0 +1,13 @@
+interface E02Compare;
+  type T <: process (port +R : bool);
+end E02Compare.
+
+module E02Compare;
+  reveal T = process
+    chp {
+      var a, b : nat[8]; a := 1; b := 2;
+      R!(a = b); R!(a # b); R!(a < b); R!(a > b); R!(a <= b); R!(a >= b)
+    }
+  end;
+begin
+end E02Compare.

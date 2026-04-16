@@ -1,0 +1,10 @@
+interface B11LoopSeqCounted;
+  type T <: process (port +R : nat[8]);
+end B11LoopSeqCounted.
+
+module B11LoopSeqCounted;
+  reveal T = process
+    chp { <i : 4 : R!i> }
+  end;
+begin
+end B11LoopSeqCounted.

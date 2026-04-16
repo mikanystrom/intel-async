@@ -1,0 +1,10 @@
+interface T16Channel;
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
+end T16Channel.
+
+module T16Channel;
+  reveal T = process
+    subcells { var c : channel(nat[8]); }
+  end;
+begin
+end T16Channel.

@@ -1,0 +1,10 @@
+interface E06BitRange;
+  type T <: process (port +R : bits[8]);
+end E06BitRange.
+
+module E06BitRange;
+  reveal T = process
+    chp { var x : bits[32]; x := 0xDEADBEEF; R!x{7:0} }
+  end;
+begin
+end E06BitRange.

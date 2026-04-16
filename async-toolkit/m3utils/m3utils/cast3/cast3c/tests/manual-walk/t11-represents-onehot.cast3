@@ -1,0 +1,12 @@
+interface T11RepresentsOnehot;
+  type state = { idle, busy, done };
+  type s_oh = represents state as onehot;
+  type T <: process (port +R : nat[8]);
+end T11RepresentsOnehot.
+
+module T11RepresentsOnehot;
+  reveal T = process
+    chp { var s : state; s := idle; R!ord(s) }
+  end;
+begin
+end T11RepresentsOnehot.

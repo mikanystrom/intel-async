@@ -1,0 +1,10 @@
+interface T05IntSubrange;
+  type T <: process (port +R : int[-50..50]);
+end T05IntSubrange.
+
+module T05IntSubrange;
+  reveal T = process
+    chp { var x : int[-50..50]; x := 0; R!x }
+  end;
+begin
+end T05IntSubrange.

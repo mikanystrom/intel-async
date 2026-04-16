@@ -1,0 +1,13 @@
+interface E03Bitwise;
+  type T <: process (port +R : bits[8]);
+end E03Bitwise.
+
+module E03Bitwise;
+  reveal T = process
+    chp {
+      var a, b : bits[8]; a := 0xFF; b := 0x0F;
+      R!(a and b); R!(a or b); R!(a xor b); R!(not a)
+    }
+  end;
+begin
+end E03Bitwise.

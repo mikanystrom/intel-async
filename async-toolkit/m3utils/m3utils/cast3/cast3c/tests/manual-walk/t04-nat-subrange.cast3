@@ -1,0 +1,10 @@
+interface T04NatSubrange;
+  type T <: process (port +R : nat[0..99]);
+end T04NatSubrange.
+
+module T04NatSubrange;
+  reveal T = process
+    chp { var x : nat[0..99]; x := 42; R!x }
+  end;
+begin
+end T04NatSubrange.

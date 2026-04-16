@@ -1,0 +1,15 @@
+interface B08SelNondet;
+  type T <: process (port -A : nat[8]; port -B : nat[8]; port +R : nat[8]);
+end B08SelNondet.
+
+module B08SelNondet;
+  reveal T = process
+    chp { var x : nat[8];
+          *[
+            [ #A -> A?x : #B -> B?x ];
+            R!x
+          ]
+        }
+  end;
+begin
+end B08SelNondet.

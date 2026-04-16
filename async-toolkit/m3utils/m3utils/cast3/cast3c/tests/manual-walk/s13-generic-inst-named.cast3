@@ -1,0 +1,5 @@
+interface Stage(W : nat);
+  type T <: process (port -L : nat[W]; port +R : nat[W]);
+end Stage.
+
+interface S13GenericInstNamed = Stage(W := 8) end S13GenericInstNamed.

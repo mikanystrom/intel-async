@@ -1,0 +1,13 @@
+interface E17ShortCircuit;
+  type T <: process (port +R : bool);
+end E17ShortCircuit.
+
+module E17ShortCircuit;
+  reveal T = process
+    chp {
+      var a, b : bool; a := true; b := false;
+      R!(a && b); R!(a || b)
+    }
+  end;
+begin
+end E17ShortCircuit.

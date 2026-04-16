@@ -1,0 +1,10 @@
+interface T06Bool;
+  type T <: process (port +R : bool);
+end T06Bool.
+
+module T06Bool;
+  reveal T = process
+    chp { var x : bool; x := true; R!x }
+  end;
+begin
+end T06Bool.

@@ -1,0 +1,10 @@
+interface B05Seq;
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
+end B05Seq.
+
+module B05Seq;
+  reveal T = process
+    chp { var x : nat[8]; L?x; R!x }
+  end;
+begin
+end B05Seq.

@@ -1,0 +1,10 @@
+interface B03Assign;
+  type T <: process (port +R : nat[8]);
+end B03Assign.
+
+module B03Assign;
+  reveal T = process
+    chp { var x : nat[8]; x := 42; R!x }
+  end;
+begin
+end B03Assign.

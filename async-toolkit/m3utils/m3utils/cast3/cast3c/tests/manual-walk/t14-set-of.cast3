@@ -1,0 +1,12 @@
+interface T14SetOf;
+  type state = { idle, busy, done };
+  type s_set = set of state;
+  type T <: process (port +R : nat[8]);
+end T14SetOf.
+
+module T14SetOf;
+  reveal T = process
+    chp { R!0 }
+  end;
+begin
+end T14SetOf.

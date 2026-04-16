@@ -1,0 +1,10 @@
+interface T03SbitsW;
+  type T <: process (port -L : sbits[16]);
+end T03SbitsW.
+
+module T03SbitsW;
+  reveal T = process
+    chp { var x : sbits[16]; L?x }
+  end;
+begin
+end T03SbitsW.

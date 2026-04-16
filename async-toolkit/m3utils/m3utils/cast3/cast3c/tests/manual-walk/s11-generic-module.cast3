@@ -1,0 +1,10 @@
+interface S11GenericModule(W : nat);
+  type T <: process (port -L : nat[W]; port +R : nat[W]);
+end S11GenericModule.
+
+module S11GenericModule(W : nat);
+  reveal T = process
+    chp { *[ var x : nat[W]; L?x; R!x ] }
+  end;
+begin
+end S11GenericModule.

@@ -1,0 +1,10 @@
+interface B01Send;
+  type T <: process (port +R : nat[8]);
+end B01Send.
+
+module B01Send;
+  reveal T = process
+    chp { R!42 }
+  end;
+begin
+end B01Send.

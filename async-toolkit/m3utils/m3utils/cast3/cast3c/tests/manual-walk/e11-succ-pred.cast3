@@ -1,0 +1,11 @@
+interface E11SuccPred;
+  type state = { a, b, c };
+  type T <: process (port +R : nat[8]);
+end E11SuccPred.
+
+module E11SuccPred;
+  reveal T = process
+    chp { var s : state; s := a; R!ord(succ(s)); R!ord(pred(succ(s))) }
+  end;
+begin
+end E11SuccPred.

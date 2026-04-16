@@ -1,0 +1,11 @@
+interface T09Enum;
+  type state = { idle, busy, done };
+  type T <: process (port +R : nat[8]);
+end T09Enum.
+
+module T09Enum;
+  reveal T = process
+    chp { var s : state; s := idle; R!ord(s) }
+  end;
+begin
+end T09Enum.

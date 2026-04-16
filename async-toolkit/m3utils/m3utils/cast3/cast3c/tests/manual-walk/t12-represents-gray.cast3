@@ -1,0 +1,12 @@
+interface T12RepresentsGray;
+  type state = { idle, busy, done };
+  type s_gray = represents state as gray;
+  type T <: process (port +R : nat[8]);
+end T12RepresentsGray.
+
+module T12RepresentsGray;
+  reveal T = process
+    chp { var s : state; s := idle; R!ord(s) }
+  end;
+begin
+end T12RepresentsGray.

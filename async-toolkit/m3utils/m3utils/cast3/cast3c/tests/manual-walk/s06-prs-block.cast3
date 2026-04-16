@@ -1,0 +1,13 @@
+interface S06PrsBlock;
+  type T <: process (port -A : bool; port -B : bool; port +Y : bool);
+end S06PrsBlock.
+
+module S06PrsBlock;
+  reveal T = process
+    prs {
+      A & B -> Y+
+      ~A | ~B -> Y-
+    }
+  end;
+begin
+end S06PrsBlock.

@@ -1,0 +1,14 @@
+interface S14ElabLoop;
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
+end S14ElabLoop.
+
+module S14ElabLoop;
+  reveal T = process
+    subcells {
+      <i : 4 :
+        var c[i] : channel(nat[8]);
+      >
+    }
+  end;
+begin
+end S14ElabLoop.

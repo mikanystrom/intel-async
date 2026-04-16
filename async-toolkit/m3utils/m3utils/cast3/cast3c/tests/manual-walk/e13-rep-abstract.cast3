@@ -1,0 +1,12 @@
+interface E13RepAbstract;
+  type state = { a, b, c };
+  type s_oh = represents state as onehot;
+  type T <: process (port +R : nat[8]);
+end E13RepAbstract.
+
+module E13RepAbstract;
+  reveal T = process
+    chp { var s : state; s := a; R!ord(abstract(rep(s, s_oh))) }
+  end;
+begin
+end E13RepAbstract.

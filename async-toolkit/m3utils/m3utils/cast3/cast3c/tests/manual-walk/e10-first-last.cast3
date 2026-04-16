@@ -1,0 +1,11 @@
+interface E10FirstLast;
+  type state = { a, b, c };
+  type T <: process (port +R : nat[8]);
+end E10FirstLast.
+
+module E10FirstLast;
+  reveal T = process
+    chp { R!ord(first(state)); R!ord(last(state)) }
+  end;
+begin
+end E10FirstLast.

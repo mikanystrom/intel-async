@@ -1,0 +1,4 @@
+interface S08ImportAs;
+  import Buffer as B;
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
+end S08ImportAs.

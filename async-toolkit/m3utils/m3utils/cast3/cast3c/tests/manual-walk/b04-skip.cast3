@@ -1,0 +1,10 @@
+interface B04Skip;
+  type T <: process (port +R : nat[8]);
+end B04Skip.
+
+module B04Skip;
+  reveal T = process
+    chp { skip; R!0 }
+  end;
+begin
+end B04Skip.

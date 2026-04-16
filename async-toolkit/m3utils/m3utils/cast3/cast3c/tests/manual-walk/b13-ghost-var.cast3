@@ -1,0 +1,14 @@
+interface B13GhostVar;
+  type T <: process (port -L : nat[8]);
+end B13GhostVar.
+
+module B13GhostVar;
+  reveal T = process
+    chp {
+      ghost var total : nat;
+      var x : nat[8]; L?x;
+      ghost total := total + x
+    }
+  end;
+begin
+end B13GhostVar.

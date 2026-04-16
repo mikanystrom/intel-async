@@ -1,0 +1,10 @@
+interface E14AnonArray;
+  type T <: process (port +R : nat[8]);
+end E14AnonArray.
+
+module E14AnonArray;
+  reveal T = process
+    chp { var a : array [0..2] of nat[8]; a := {1, 2, 3}; R!a[0] }
+  end;
+begin
+end E14AnonArray.

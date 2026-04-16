@@ -1,0 +1,19 @@
+interface E01Arith;
+  type T <: process (port +R : nat[32]);
+end E01Arith.
+
+module E01Arith;
+  reveal T = process
+    chp {
+      var a, b : nat[32];
+      a := 10; b := 3;
+      R!(a + b);
+      R!(a - b);
+      R!(a * b);
+      R!(a div b);
+      R!(a mod b);
+      R!(a ** 2)
+    }
+  end;
+begin
+end E01Arith.

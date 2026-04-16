@@ -1,0 +1,10 @@
+interface E09Bitsize;
+  type T <: process (port +R : nat[8]);
+end E09Bitsize.
+
+module E09Bitsize;
+  reveal T = process
+    chp { R!bitsize(nat[8]) }
+  end;
+begin
+end E09Bitsize.

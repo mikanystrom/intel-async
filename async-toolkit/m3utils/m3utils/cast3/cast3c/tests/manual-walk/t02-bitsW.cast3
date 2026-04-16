@@ -1,0 +1,10 @@
+interface T02BitsW;
+  type T <: process (port -L : bits[16]);
+end T02BitsW.
+
+module T02BitsW;
+  reveal T = process
+    chp { var x : bits[16]; L?x }
+  end;
+begin
+end T02BitsW.

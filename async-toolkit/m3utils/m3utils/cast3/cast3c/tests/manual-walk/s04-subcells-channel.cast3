@@ -1,0 +1,12 @@
+interface S04SubcellsChannel;
+  type T <: process (port -L : nat[8]; port +R : nat[8]);
+end S04SubcellsChannel.
+
+module S04SubcellsChannel;
+  reveal T = process
+    subcells {
+      var mid : channel(nat[8]);
+    }
+  end;
+begin
+end S04SubcellsChannel.

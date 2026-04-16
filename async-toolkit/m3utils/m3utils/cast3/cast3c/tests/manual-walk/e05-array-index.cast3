@@ -1,0 +1,10 @@
+interface E05ArrayIndex;
+  type T <: process (port +R : nat[8]);
+end E05ArrayIndex.
+
+module E05ArrayIndex;
+  reveal T = process
+    chp { var a : array [0..3] of nat[8]; a[2] := 42; R!a[2] }
+  end;
+begin
+end E05ArrayIndex.

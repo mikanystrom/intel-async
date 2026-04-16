@@ -1,0 +1,10 @@
+interface E15ReduceSum;
+  type T <: process (port +R : nat[32]);
+end E15ReduceSum.
+
+module E15ReduceSum;
+  reveal T = process
+    chp { R!<+ i : 4 : i> }
+  end;
+begin
+end E15ReduceSum.

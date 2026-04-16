@@ -1,0 +1,3 @@
+interface S10GenericInterface(W : nat);
+  type T <: process (port -L : nat[W]; port +R : nat[W]);
+end S10GenericInterface.

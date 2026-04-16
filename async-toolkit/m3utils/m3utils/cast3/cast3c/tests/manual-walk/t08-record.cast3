@@ -1,0 +1,14 @@
+interface T08Record;
+  type pair = record
+    a : nat[8];
+    b : nat[8]
+  end;
+  type T <: process (port +R : nat[8]);
+end T08Record.
+
+module T08Record;
+  reveal T = process
+    chp { var p : pair; p.a := 1; p.b := 2; R!(p.a + p.b) }
+  end;
+begin
+end T08Record.

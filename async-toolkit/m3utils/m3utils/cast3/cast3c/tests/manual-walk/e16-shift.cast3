@@ -1,0 +1,10 @@
+interface E16Shift;
+  type T <: process (port +R : bits[32]);
+end E16Shift.
+
+module E16Shift;
+  reveal T = process
+    chp { var x : bits[32]; x := 1; R!(x << 4); R!(x >> 1) }
+  end;
+begin
+end E16Shift.
