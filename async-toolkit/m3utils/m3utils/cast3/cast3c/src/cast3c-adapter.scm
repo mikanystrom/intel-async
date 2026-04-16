@@ -132,8 +132,15 @@
      (list '| (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
     ((eq? (car expr) 'bit-xor)
      (list '^ (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+    ;; Unary logical/bitwise NOT.  CHP-3's ~ is unary; the parser
+    ;; emits (bit-not x).  cspc's only generic NOT is the boolean-
+    ;; assignment path; for an integer-typed LHS there is no unop
+    ;; that flips bits, so we lower to (1 - x), giving the correct
+    ;; boolean complement for 1-bit values.  Bit-vector users who
+    ;; need true width-aware bitwise NOT should write x ^ MASK
+    ;; explicitly, which cspc's binop path handles directly.
     ((eq? (car expr) 'bit-not)
-     (list '^ (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+     (list '- 1 (cast3c-convert-expr (cadr expr))))
 
     ;; Shift operators
     ((eq? (car expr) 'lshift)
@@ -263,6 +270,14 @@
     ;; for plain integer types, val is the identity.
     ((eq? (car expr) 'val)
      (cast3c-eval-val (cast3c-convert-expr (cadr expr)) (caddr expr)))
+
+    ;; (ord e) — enum to integer.  In cast3c enum values are already
+    ;; stored as their encoded integers (registered via
+    ;; cast3c-enum-types; bare value-name idents are substituted to
+    ;; int-lit by cast3c-substitute-enum-refs), so ord is the
+    ;; identity on the integer underlying the enum value.
+    ((eq? (car expr) 'ord)
+     (cast3c-convert-expr (cadr expr)))
 
     ;; Default: try to convert children
     (else

@@ -1,0 +1,28 @@
+(* bool-ord.cast3 — compile smoke test for bool assign, ~bool, and ord(enum).
+   See manual §Type Operations for `ord` and §Boolean for bool lowering.
+*)
+interface BoolOrd;
+  type state = { idle, busy, done };
+  type T <: process (port -A : bool;
+                     port +R : bool;
+                     port +O : nat[8]);
+end BoolOrd.
+
+module BoolOrd;
+  reveal T = process
+    chp {
+      var a : bool;
+      var b : bool;
+      var s : state;
+      *[ A?a;
+         b := a;
+         R!b;
+         b := ~ a;
+         R!b;
+         s := val(1, state);
+         O!ord(s)            (* 1: busy *)
+      ]
+    }
+  end;
+begin
+end BoolOrd.
