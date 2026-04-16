@@ -59,12 +59,12 @@ module FPUnpack;
          ];
 
          (* Detect special cases using unpacked fields *)
-         var a_is_nan  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant # 0) ? 1 : 0;
-         var a_is_inf  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant = 0) ? 1 : 0;
-         var a_is_zero : bits[1] = (ua.exp = 0) & (ua.mant = 0) ? 1 : 0;
-         var b_is_nan  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant # 0) ? 1 : 0;
-         var b_is_inf  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant = 0) ? 1 : 0;
-         var b_is_zero : bits[1] = (ub.exp = 0) & (ub.mant = 0) ? 1 : 0;
+         var a_is_nan  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant # 0);
+         var a_is_inf  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant = 0);
+         var a_is_zero : bits[1] = (ua.exp = 0) & (ua.mant = 0);
+         var b_is_nan  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant # 0);
+         var b_is_inf  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant = 0);
+         var b_is_zero : bits[1] = (ub.exp = 0) & (ub.mant = 0);
 
          (* Pack into stage_data via record pack *)
          var s : FPPipelineTypes.stage1_fields;

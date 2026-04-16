@@ -7,4 +7,4 @@
     (reveal "T" (process
       (chp
         (loop
-          (send (ident "R") (recv-expr (ident "L")))))))))
+          (send (ident "R") (recv-expression (ident "L")))))))))

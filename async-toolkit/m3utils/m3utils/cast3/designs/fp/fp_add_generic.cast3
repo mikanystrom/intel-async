@@ -148,11 +148,11 @@ module FPAddGeneric(E : nat, M : nat);
          var sticky : bits[1] = 0;
 
          [ exp_diff > M + 1 ->
-             sticky := (b_mant # 0) ? 1 : 0;
+             sticky := (b_mant # 0);
              b_mant := 0
          : exp_diff > 0 ->
              var shifted_out : bits[M + 2] = b_mant & ((1 << exp_diff) - 1);
-             sticky := (shifted_out # 0) ? 1 : 0;
+             sticky := (shifted_out # 0);
              b_mant := b_mant >> exp_diff
          : else -> skip
          ];

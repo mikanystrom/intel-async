@@ -143,22 +143,22 @@ module FPMul;
          [ product{2 * M + 1 : 2 * M + 1} = 1 ->
              (* Product >= 2: shift right 1 *)
              r_mant := product{2 * M + 1 : M};
-             sticky := (product{M - 1 : 0} # 0) ? 1 : 0;
+             sticky := (product{M - 1 : 0} # 0);
              r_exp_raw := r_exp_raw + 1
          : else ->
              r_mant := product{2 * M : M - 1};
-             sticky := (product{M - 2 : 0} # 0) ? 1 : 0
+             sticky := (product{M - 2 : 0} # 0)
          ];
 
          (* Handle exponent underflow *)
          [ r_exp_raw < 1 ->
              var shift : nat = 1 - r_exp_raw;
              [ shift > M + 1 ->
-                 sticky := (r_mant # 0) ? 1 : 0;
+                 sticky := (r_mant # 0);
                  r_mant := 0
              : shift > 0 ->
                  var shifted_out : bits[M + 2] = r_mant & ((1 << shift) - 1);
-                 sticky := sticky | ((shifted_out # 0) ? 1 : 0);
+                 sticky := sticky | ((shifted_out # 0));
                  r_mant := r_mant >> shift
              : else -> skip
              ];

@@ -7,4 +7,4 @@
     (reveal "T" (process
       (chp
         (seq (var-decl "x" (bits-type (int-lit 8))) (loop
-          (seq (assign (ident "x") (peek-expr (ident "L"))) (recv (ident "L") (ident "x")) (send (ident "R") (ident "x"))))))))))
+          (seq (assign (ident "x") (peek (ident "L"))) (recv (ident "L") (ident "x")) (send (ident "R") (ident "x"))))))))))

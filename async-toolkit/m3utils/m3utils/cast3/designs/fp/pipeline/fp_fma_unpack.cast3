@@ -51,15 +51,15 @@ module FPFMAUnpack;
          #[ c_exp # 0 -> c_mant := IMPLICIT_ONE | c_mant ];
          #[ c_exp = 0 -> c_exp := 1 ];
 
-         var a_is_nan  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant # 0) ? 1 : 0;
-         var a_is_inf  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant = 0) ? 1 : 0;
-         var a_is_zero : bits[1] = (ua.exp = 0) & (ua.mant = 0) ? 1 : 0;
-         var b_is_nan  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant # 0) ? 1 : 0;
-         var b_is_inf  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant = 0) ? 1 : 0;
-         var b_is_zero : bits[1] = (ub.exp = 0) & (ub.mant = 0) ? 1 : 0;
-         var c_is_nan  : bits[1] = (uc.exp = EXP_MAX) & (uc.mant # 0) ? 1 : 0;
-         var c_is_inf  : bits[1] = (uc.exp = EXP_MAX) & (uc.mant = 0) ? 1 : 0;
-         var c_is_zero : bits[1] = (uc.exp = 0) & (uc.mant = 0) ? 1 : 0;
+         var a_is_nan  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant # 0);
+         var a_is_inf  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant = 0);
+         var a_is_zero : bits[1] = (ua.exp = 0) & (ua.mant = 0);
+         var b_is_nan  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant # 0);
+         var b_is_inf  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant = 0);
+         var b_is_zero : bits[1] = (ub.exp = 0) & (ub.mant = 0);
+         var c_is_nan  : bits[1] = (uc.exp = EXP_MAX) & (uc.mant # 0);
+         var c_is_inf  : bits[1] = (uc.exp = EXP_MAX) & (uc.mant = 0);
+         var c_is_zero : bits[1] = (uc.exp = 0) & (uc.mant = 0);
 
          var s : FPFMATypes.fma_stage1_fields;
          s.is_special     := 0;

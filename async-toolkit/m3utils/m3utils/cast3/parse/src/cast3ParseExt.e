@@ -700,10 +700,6 @@ guard: { val : TEXT; }
 expr: { val : TEXT; }
   x  { $$.val := $1 }
 
-ternary_expr: { val : TEXT; }
-  single  { $$.val := $1 }
-  ternary { $$.val := "(if-expr " & $1 & " " & $2 & " " & $3 & ")" }
-
 lor_expr: { val : TEXT; }
   single { $$.val := $1 }
   lor    { $$.val := "(|| " & $1 & " " & $2 & ")" }
@@ -765,6 +761,8 @@ postfix_expr: { val : TEXT; }
   call     { $$.val := EmitCall($1, $2) }
   post_inc { $$.val := "(post-inc " & $1 & ")" }
   post_dec { $$.val := "(post-dec " & $1 & ")" }
+  recv_expression { $$.val := "(recv-expression " & $1 & ")" }
+  peek_expression { $$.val := "(peek " & $1 & ")" }
 
 primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
@@ -775,6 +773,7 @@ primary_expr: { val : TEXT; }
   false      { $$.val := "(bool-lit #f)" }
   string_lit { $$.val := "(string-lit " & $1 & ")" }
   probe      { $$.val := "(probe " & $1 & ")" }
+  cond_expr  { $$.val := "(cond-expr " & $1 & " " & $2 & " " & $3 & ")" }
   paren      { $$.val := $1 }
   ord        { $$.val := "(ord " & $1 & ")" }
   val        { $$.val := "(val " & $1 & " " & $2 & ")" }
@@ -787,8 +786,6 @@ primary_expr: { val : TEXT; }
   last       { $$.val := "(last " & $1 & ")" }
   bitsize    { $$.val := "(bitsize " & $1 & ")" }
   bytesize   { $$.val := "(bytesize " & $1 & ")" }
-  recv_expr  { $$.val := "(recv-expr " & $1 & ")" }
-  peek_expr  { $$.val := "(peek-expr " & $1 & ")" }
   reduce_add { $$.val := "(reduce-add " & Q($1) & " " & $2 & " " & $3 & ")" }
   reduce_mul { $$.val := "(reduce-mul " & Q($1) & " " & $2 & " " & $3 & ")" }
   reduce_and { $$.val := "(reduce-and " & Q($1) & " " & $2 & " " & $3 & ")" }
