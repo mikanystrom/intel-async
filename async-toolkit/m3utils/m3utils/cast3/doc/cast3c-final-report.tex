@@ -1,0 +1,585 @@
+% cast3c-final-report.tex — Comprehensive status of the cast3c compiler
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{verbatim}
+\usepackage{listings}
+
+\lstset{basicstyle=\ttfamily\small, breaklines=true, frame=single}
+
+\title{The cast3c Compiler: Status Report and Architecture}
+\author{Mika Nystr\"om}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Executive Summary}
+%======================================================================
+
+The \texttt{cast3c} compiler translates CHP-3 (the behavioral
+sub-language of CAST-3) into executable Modula-3 code via the
+shared \texttt{cspc} compiler infrastructure.  As of April~16, 2026:
+
+\begin{itemize}[nosep]
+\item 15 FCSP equivalence tests ported to CHP-3 and compiled
+  end-to-end through the full pipeline.
+\item 70 minimal feature-coverage tests written (65 parse, 39 compile).
+\item 7/7 MIPS R3000 hex tests run through cast3c-compiled simulation.
+\item 13-test cspc regression baseline passes byte-identically.
+\item Mode Isolation enforced: CHP-3-specific behavior gated behind
+  \texttt{*language-mode*} in shared code.
+\item Comprehensive design studies completed: recv syntax,
+  port arrays, procedure/task split, MIPS~CP1 (FPU), RISC-V~RV32I port.
+\end{itemize}
+
+
+%======================================================================
+\section{Goals and Approach}
+%======================================================================
+
+\subsection{Goal}
+
+Build a compiler for CHP-3 that reuses cspc's proven 9-pass
+compilation pipeline and M3 code generator, adding only the
+CHP-3-specific front-end (parser, adapter, record/enum handling).
+
+\subsection{Key principles}
+
+\begin{enumerate}[nosep]
+\item \textbf{Follow FCSP exactly.}  Where CHP-3 and FCSP overlap
+  (operators, packing order, selection semantics), cast3c must
+  produce the same observable behavior as cspc.  Deviations are
+  documented in \texttt{fcsp-chp3-gap-types.md}.
+
+\item \textbf{cspclib split.}  The cspc source tree was reorganized
+  into a library (\texttt{csp/cspclib/}) and an executable
+  (\texttt{csp/src/}).  cast3c links against cspclib and loads the
+  same Scheme files, ensuring code sharing without duplication.
+
+\item \textbf{Mode Isolation.}  Any change to a shared
+  \texttt{csp/src/*.scm} file must be gated by
+  \texttt{(chp3-mode?)} if it introduces CHP-3-specific behavior.
+  Default is \texttt{'fcsp}; cast3c sets it to \texttt{'chp3} at
+  startup.  See~\S\ref{sec:mode-isolation}.
+
+\item \textbf{No Python.}  All tooling is in Scheme (runs inside
+  mscheme) or shell.  The \texttt{gen-int-modules.py} script was
+  rewritten in Scheme (\texttt{gen-int-modules.scm}).
+
+\item \textbf{Check the manual before reporting gaps.}  CHP-3
+  uses FCSP's symbolic operators (\texttt{/}, \texttt{\%},
+  \texttt{\&}, \texttt{|}, \texttt{\^{}}, \texttt{\~{}}) --- not
+  Pascal-style word operators (\texttt{div}, \texttt{mod},
+  \texttt{and}, \texttt{or}).  Several early ``gap reports'' turned
+  out to be tests using wrong syntax.
+\end{enumerate}
+
+
+%======================================================================
+\section{Architecture}
+\label{sec:arch}
+%======================================================================
+
+The cast3c pipeline has six stages:
+
+\begin{center}
+\begin{tabular}{rlp{7cm}}
+\toprule
+Stage & Tool & Output \\
+\midrule
+1. Parse     & \texttt{cast3fe} (Modula-3 LALR parser) &
+  S-expression (\texttt{.sexp}) \\
+2. Adapter   & \texttt{cast3c-adapter.scm} &
+  cspc internal format (var1/decl1, sequence/parallel, etc.) \\
+3. Compile   & cspc 9-pass pipeline (\texttt{compile!}) &
+  Blocked, labeled program text \\
+4. Codegen   & \texttt{codegen-m3.scm} (\texttt{do-m3!}) &
+  Modula-3 source (\texttt{.m3} / \texttt{.i3}) \\
+5. Build     & \texttt{cm3 -override} &
+  Native binary \\
+6. Run       & CSP simulation scheduler &
+  Channel I/O trace \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{cast3c-specific Scheme files}
+
+Located in \texttt{cast3/cast3c/src/}:
+
+\begin{description}[nosep]
+\item[setup.scm] Initialization; loads cspc infrastructure, sets
+  \texttt{*language-mode*} to \texttt{'chp3}.
+\item[cast3c-adapter.scm] Converts CHP-3 S-expressions to cspc
+  internal format (statement, expression, type, port conversion).
+\item[cast3c-records.scm] Record layout (MSB-first packing per FCSP),
+  enum encoding (ord/onehot/gray/explicit), pack/unpack M3 codegen.
+\item[cast3c-procedures.scm] Procedure inlining at call sites.
+\item[cast3c-tasks.scm] Task extraction and compilation.
+\item[cast3c-rangecheck.scm] Range-check insertion for
+  \texttt{nat[lo..hi]} types.
+\item[cast3c-topology.scm] Multi-process topology extraction and
+  top-level M3 emission.
+\item[cast3c-driver.scm] Orchestrates single-process and
+  multi-process compilation; builds cellinfo, drives
+  \texttt{compile!} and \texttt{do-m3!}.
+\item[cast3c-codegen.scm] Extended M3 codegen helpers.
+\item[cast3c-cleanup.scm] Post-pass simplification.
+\item[cast3c-optimize.scm] Performance optimizations (Phase~H).
+\end{description}
+
+\subsection{Shared cspc files used by cast3c}
+
+All files in \texttt{csp/src/*.scm} are loaded by both cspc and
+cast3c via cspclib.  Key shared modules:
+\texttt{cspc.scm} (framework),
+\texttt{visit.scm} (AST walker),
+\texttt{analyze.scm} (variable analysis),
+\texttt{blocking.scm} (block generation),
+\texttt{simplify.scm} (simplification),
+\texttt{inline.scm} (function inlining),
+\texttt{selection.scm} (guard classification),
+\texttt{do.scm} (loop lowering),
+\texttt{codegen-m3.scm} (M3 emission),
+\texttt{interval.scm} (range analysis),
+\texttt{fold-constants.scm} (constant folding),
+\texttt{pack.scm} / \texttt{structs.scm} (structure handling).
+
+
+%======================================================================
+\section{Status: What Works}
+\label{sec:works}
+%======================================================================
+
+\subsection{End-to-end compilation}
+
+The full pipeline (parse $\to$ adapt $\to$ compile $\to$ codegen
+$\to$ build $\to$ run) works for:
+
+\begin{itemize}[nosep]
+\item Buffer (1 process, recv/send loop)
+\item Counter (variable declaration, increment, send)
+\item Producer/Consumer (2-process flat-design with channel)
+\item Max (selection with else guard)
+\item Struct-test (record type, field access, pack/unpack)
+\item Procedure-test (interface procedure, call in expression)
+\item All 15 FCSP equivalence tests (Batch~1: 5 tests; Batch~2: 10 tests)
+\end{itemize}
+
+\subsection{MIPS R3000 sequential specification}
+
+A 676-line CHP-3 specification of the MIPS~I integer ISA
+(\texttt{cast3/designs/minimips/mips\_seq.cast3}) compiles through
+cast3c and runs 7/7 hex test programs:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Test & Expected & Result \\
+\midrule
+trivial   & 42                          & 42 HALT \\
+arith     & 15 7 44 22 0 15 15 1        & match \\
+branch    & 10 20 99                     & match \\
+loop      & 15                           & match \\
+jal       & 7                            & match \\
+memory    & 42 100                       & match \\
+count10   & 0 1 2 3 4 5 6 7 8 9         & match \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The compiled simulation runs as a 3-process CSP system: Loader
+(instruction memory server), MipsSeq (compiled CPU), and
+ResultSink (output capture).
+
+\subsection{FCSP equivalence tests}
+
+15 FCSP test cases ported from \texttt{csp/src/tests/*.scm} to
+CHP-3 syntax, compiled through cast3c, all generating valid
+Modula-3 code:
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+Test & FCSP original & Features & Status \\
+\midrule
+fcsp-simple   & simple\_p    & recv/print loop        & PASS \\
+fcsp-counter  & simple\_p0   & counter with send       & PASS \\
+fcsp-constant & constant\_p  & constant propagation    & PASS \\
+fcsp-select   & select\_p    & probe-guarded selection & PASS \\
+fcsp-expr     & expressions\_p & arithmetic            & PASS \\
+fcsp-loops    & loops\_p     & accumulator loop        & PASS \\
+fcsp-functions& functions\_p00 & procedure calls       & PASS \\
+fcsp-structs  & structs\_p   & record + field access   & PASS \\
+fcsp-arrays   & arrays\_p0   & multiple output ports   & PASS \\
+fcsp-arraytypes & arraytypes\_p & array variable        & PASS \\
+fcsp-bits     & bits\_a      & bit-range extraction    & PASS \\
+fcsp-blocking & blocking\_a  & multi-channel reads     & PASS \\
+fcsp-math     & math\_q      & arithmetic via procedure& PASS \\
+fcsp-unpack   & unpack\_p    & pack/unpack with records& PASS \\
+fcsp-parallel & parallel\_loops & sequential I/O loop  & PASS \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Manual walk: feature coverage matrix}
+
+70 minimal test cases covering every feature in
+\texttt{cast3-manual.tex}:
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Category & Parse & Compile \\
+\midrule
+Structural (CAST-3)  & 13/15 & 3/5 \\
+Behavioral (CHP-3)   & 17/17 & 15/17 \\
+Types                 & 20/20 & 13/19 \\
+Expressions           & 15/18 & 9/15 \\
+\midrule
+\textbf{Total}        & \textbf{65/70} & \textbf{39/65} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{cspc regression}
+
+13-test regression baseline (\texttt{csp/tests/regression-baseline.txt})
+passes byte-identically after all shared-code modifications:
+HelloWorld, 5~equal\_46\_*, arrays\_46\_xref, collatz, first\_46,
+2~loops\_46\_*, select\_46.
+
+
+%======================================================================
+\section{Status: What Doesn't Yet Work}
+\label{sec:gaps}
+%======================================================================
+
+\subsection{Parser gaps (5 features)}
+
+\begin{enumerate}[nosep]
+\item Elaboration-time loops \texttt{<i:N:body>} in subcells blocks.
+\item Elaboration-time conditionals \texttt{[guard -> body]} in subcells.
+\item Anonymous array literals \texttt{\{e1, e2, e3\}}.
+\item \texttt{div}/\texttt{mod}/\texttt{and}/\texttt{or} keyword
+  operators --- these are \emph{not CHP-3 syntax} (CHP-3 uses
+  \texttt{/}/\texttt{\%}/\texttt{\&}/\texttt{|} per FCSP).  Flagged
+  in the manual-walk as ``parse failures'' but are actually correct
+  rejections; the manual text needs updating.
+\end{enumerate}
+
+\subsection{Compile gaps (12 silent failures in cast3c)}
+
+\begin{itemize}[nosep]
+\item \texttt{bool} type assignment path.
+\item Enum values (\texttt{ord}, \texttt{val}, \texttt{succ},
+  \texttt{pred}, \texttt{first}, \texttt{last}).
+\item Represents encoding (\texttt{rep}, \texttt{abstract},
+  \texttt{decode}).
+\item Compile-time intrinsics (\texttt{bitsize}, \texttt{bytesize}).
+\item Counted sequential loop \texttt{<i:N:body>} in CHP context.
+\item Generic module instantiation.
+\item Port arrays (parser accepts them; cast3c cellinfo doesn't handle them).
+\end{itemize}
+
+\subsection{Missing features}
+
+\begin{itemize}[nosep]
+\item Multi-file import resolution (elaborator limitation).
+\item Double-precision FP pipeline (SP works; DP exists but untested
+  through cast3c).
+\item Pipelined MIPS (sequential works; 5-stage pipeline exists in
+  CHP-3 source but not yet compiled).
+\end{itemize}
+
+
+%======================================================================
+\section{Design Decisions and Rationales}
+\label{sec:decisions}
+%======================================================================
+
+\subsection{Mode Isolation}
+\label{sec:mode-isolation}
+
+Any modification to shared \texttt{csp/src/*.scm} files must be gated
+by \texttt{(chp3-mode?)} if it introduces CHP-3-specific behavior.
+The variable \texttt{*language-mode*} (defined in \texttt{cspc.scm})
+defaults to \texttt{'fcsp}.  cast3c's \texttt{setup.scm} sets it to
+\texttt{'chp3} after loading.
+
+One violation was found and fixed: boolean literal \texttt{\#t}/\texttt{\#f}
+handling in \texttt{interval.scm} and \texttt{codegen-m3.scm} was
+added ungated.  FCSP's convention is \texttt{true = -1}; CHP-3 uses
+\texttt{true = 1}.  The fix gates each clause with
+\texttt{(chp3-mode?)}.
+
+See: \texttt{mode-isolation-audit.md}.
+
+\subsection{Procedure/task split}
+
+CHP-3 splits FCSP's single \texttt{function} into:
+\begin{description}[nosep]
+\item[procedure] Pure computation.  May recurse.  Evaluable at
+  elaboration time.  Compiles to M3 \texttt{PROCEDURE}.
+\item[task] Can access ports (send, receive, probe).  Cannot recurse.
+  Inlines at call site.
+\end{description}
+
+Survey of the FCSP corpus found zero real designs with a function
+that does send/receive AND returns a value in expression position.
+The split is therefore a net improvement in clarity with minimal
+expressiveness loss.
+
+See: \texttt{side-effect-funcs-study.md}.
+
+\subsection{Receive-expression syntax}
+
+CHP-3 uses \texttt{recv(L)} and \texttt{peek(L)} (function-call form)
+instead of FCSP's postfix \texttt{L?} and \texttt{\#L?}.  Reason:
+CHP-3 adds a ternary \texttt{c ? t : e} operator (29 uses in FP
+pipeline designs) which creates an LALR conflict with postfix \texttt{?}.
+
+Recommendation: keep \texttt{recv(L)}/\texttt{peek(L)} and document as
+an intentional delta.
+
+See: \texttt{recv-syntax-study.md}.
+
+\subsection{MSB-first packing}
+
+Record fields are packed MSB-first (first field at highest bit
+position), matching FCSP manual \S5.2.8: ``Structures are packed
+into higher-order bits first.''  This is not a hack --- it is the
+specified FCSP convention.  Explicit field positions (future
+extension) override the default if present.
+
+See: \texttt{fcsp-chp3-gap-types.md}.
+
+
+%======================================================================
+\section{FCSP vs CHP-3 Type System Comparison}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+Feature & Status & FCSP & CHP-3 \\
+\midrule
+Unsigned int   & Syntactic diff & \texttt{int(W)} & \texttt{nat[W]}/\texttt{bits[W]} \\
+Signed int     & Syntactic diff & \texttt{sint(W)} & \texttt{int[W]}/\texttt{sbits[W]} \\
+Boolean        & Semantic diff  & true = $-1$ & true = 1 \\
+Structures     & Syntactic diff & \texttt{structure T=(...)} & \texttt{record...end} \\
+Field access   & Identical      & \texttt{e::f} & \texttt{e.f} \\
+Bit access     & Identical      & \texttt{e\{hi:lo\}} & \texttt{e\{hi:lo\}} \\
+Pack order     & Identical      & MSB-first & MSB-first \\
+Enumerations   & CHP-3 only     & --- & \texttt{\{idle, busy, done\}} \\
+Represents     & CHP-3 only     & --- & \texttt{represents E as onehot} \\
+Set types      & CHP-3 only     & --- & \texttt{set of T} \\
+Ghost types    & CHP-3 only     & --- & \texttt{seq}, \texttt{set}, \texttt{map}, \texttt{option} \\
+Subranges      & CHP-3 only     & --- & \texttt{nat[lo..hi]} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+See: \texttt{fcsp-chp3-gap-types.md}.
+
+
+%======================================================================
+\section{Performance}
+%======================================================================
+
+\subsection{Compiled MIPS simulation}
+
+The cast3c-compiled MIPS R3000 simulation runs the 7 hex tests
+to completion.  Exact IPS numbers depend on host platform and
+test program.
+
+\subsection{Interpreter baseline}
+
+The CHP-3 interpreter (triple-interpretation: hardware $\to$
+mscheme bytecode $\to$ Scheme interpreter $\to$ MIPS S-expression)
+achieves approximately 72 MIPS instructions per second
+for \texttt{trivial.hex} (5 MIPS instructions, 1.5 seconds for
+\texttt{count10}).  The compiled path is orders of magnitude faster:
+the compiled binary runs \texttt{count10} instantly and
+\texttt{count10k} completes within the 30-second timeout.
+
+
+%======================================================================
+\section{The Compiler Architecture in Detail}
+%======================================================================
+
+\subsection{cast3c's Scheme files vs shared cspc files}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+Location & File count & Role \\
+\midrule
+\texttt{cast3/cast3c/src/} & 11 & CHP-3-specific front-end \\
+\texttt{csp/src/}           & 40+ & Shared compiler passes \\
+\texttt{csp/cspclib/src/}   & symlinks & Library packaging \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The cast3c binary (\texttt{cast3c/ARM64\_DARWIN/cast3c}) is an
+mscheme instance linked with cspclib.  At startup it loads
+\texttt{src/setup.scm}, which:
+\begin{enumerate}[nosep]
+\item Adds \texttt{csp/src/} and \texttt{cast3/cast3c/src/} to the Scheme load path.
+\item Loads \texttt{cspc.scm} (the shared infrastructure).
+\item Sets \texttt{*language-mode*} to \texttt{'chp3}.
+\item Loads cast3c-specific modules (adapter, records, procedures, tasks, topology, driver).
+\end{enumerate}
+
+\subsection{The 9-pass pipeline}
+
+\begin{enumerate}[nosep]
+\item \texttt{compile1!} --- Uniquify loop dummies.
+\item \texttt{compile2!} --- Handle access patterns, inline functions,
+  remove \texttt{do}/\texttt{choose}/\texttt{assign-operate},
+  simplify selections, convert waiting-ifs.
+\item \texttt{compile3!} --- Convert send/recv structs, fold constants.
+\item \texttt{compile4!} --- Fold constants again, constantify constant
+  variables.
+\item \texttt{compile5!} --- Sequentialize non-blocking parallels,
+  delete unused variables, simplify, unroll parallel loops.
+\item \texttt{compile6!} --- Insert pack/unpack copies, type inference,
+  close integer ranges.
+\item \texttt{compile7!} --- Insert block labels.
+\item \texttt{compile8!} --- Scan statements into blocks.
+\item \texttt{compile9!} --- Remove empty blocks.
+\end{enumerate}
+
+
+%======================================================================
+\section{Lessons Learned}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Follow FCSP first, ask questions later.}  The most
+  productive development pattern was: read the FCSP manual, read
+  cspc's implementation, match it exactly.  Deviations were only
+  introduced when documented and justified.
+
+\item \textbf{No Python in the pipeline.}  Replacing
+  \texttt{gen-int-modules.py} with a Scheme equivalent eliminated
+  a runtime dependency and simplified the build.  All test tooling
+  now runs inside mscheme.
+
+\item \textbf{Check the manual before reporting a gap.}
+  Several ``missing feature'' reports (\texttt{div}, \texttt{mod},
+  \texttt{and}, \texttt{or} as operators; anonymous array literals)
+  turned out to be tests using wrong syntax.  CHP-3 inherits FCSP's
+  symbolic operators.
+
+\item \textbf{Mode Isolation is cheap; the bug from skipping it is
+  expensive.}  One boolean-literal change to shared code silently
+  introduced a semantic discrepancy with FCSP (\texttt{true = 1} vs
+  \texttt{true = -1}).  The regression baseline (6 tests at the
+  time) did not catch it.  Expanding the baseline to 13 tests and
+  enforcing \texttt{(chp3-mode?)} guards prevents recurrence.
+
+\item \textbf{MSB-first packing is not a hack.}  It is the
+  documented FCSP convention.  Labeling it as a ``hack'' caused
+  unnecessary confusion; the fix was to document the rationale,
+  not change the behavior.
+
+\item \textbf{Triple interpretation is slow; compilation is fast.}
+  The CHP-3 interpreter (mscheme interpreting Scheme interpreting
+  CHP-3 S-expressions) processes $\sim$72 MIPS instructions per
+  second.  The compiled path runs the same workloads orders of
+  magnitude faster.
+\end{enumerate}
+
+
+%======================================================================
+\section{Future Work}
+%======================================================================
+
+\subsection{Near-term (blocking current use cases)}
+
+\begin{itemize}[nosep]
+\item \textbf{Port arrays.}  Parser already accepts them; cast3c
+  cellinfo handling is the only missing piece.  $\sim$150 LOC.
+  Unblocks router/crossbar/multi-bank designs.
+  See: \texttt{port-arrays-study.md}.
+
+\item \textbf{Generic instantiation.}  Parser and sexp schema
+  support generics; cast3c does not yet elaborate them.  Blocks
+  parameterized designs.
+
+\item \textbf{Bool/enum/represents codegen.}  12 features in the
+  manual-walk produce silent compile failures.  Most are small
+  (enum value lookup, type-intrinsic evaluation, bool assignment).
+\end{itemize}
+
+\subsection{Medium-term (enhances demonstrator value)}
+
+\begin{itemize}[nosep]
+\item \textbf{MIPS CP1 (FPU).}  Integrate existing
+  \texttt{fp\_add}/\texttt{fp\_mul} as a MIPS coprocessor.
+  Tier~1 (MFC1/MTC1/LWC1/SWC1) is 1--2 days; Tier~2 (SP
+  arithmetic) is 3--5 days.
+  See: \texttt{cp1-study.md}.
+
+\item \textbf{RISC-V RV32I.}  Port \texttt{mips\_seq.cast3} to
+  RV32I.  $\sim$40\% direct reuse, $\sim$40\% parallel rewrite,
+  $\sim$20\% new.  2--3 weeks.  Modern ISA, abundant hardware,
+  mature toolchain.
+  See: \texttt{riscv-study.md}.
+
+\item \textbf{Pipelined MIPS through cast3c.}  The 5-stage pipeline
+  exists in CHP-3 source but has not been compiled through cast3c.
+\end{itemize}
+
+\subsection{Long-term}
+
+\begin{itemize}[nosep]
+\item Multi-file import resolution (elaborator).
+\item Formal verification: Lean extraction of compiled processes.
+\item RTL synthesis (SystemVerilog emission from marked-graph
+  decomposition).
+\item Double-precision FP pipeline compilation.
+\end{itemize}
+
+
+%======================================================================
+\section{Document Index}
+%======================================================================
+
+Key documents produced during cast3c development
+(\texttt{cast3/doc/}):
+
+\begin{longtable}{lp{9cm}}
+\toprule
+File & Description \\
+\midrule
+\texttt{cast3c-compat-audit.md} & Compatibility audit: adapter output vs cspc passes \\
+\texttt{cast3c-adapter-cspc-comparison.md} & Detailed comparison against 4 cspc test files \\
+\texttt{fcsp-equivalence-tests.md} & Batch~1: 5 FCSP tests ported \\
+\texttt{fcsp-equivalence-tests-batch2.md} & Batch~2: 10 more FCSP tests ported \\
+\texttt{manual-walk-results.md} & 70-test feature coverage matrix \\
+\texttt{fcsp-chp3-gap-types.md} & FCSP vs CHP-3 type system comparison \\
+\texttt{mode-isolation-audit.md} & Audit of shared cspc file modifications \\
+\texttt{recv-syntax-study.md} & Design study: recv expression syntax \\
+\texttt{port-arrays-study.md} & Design study: port arrays \\
+\texttt{side-effect-funcs-study.md} & Design study: side-effecting functions \\
+\texttt{cp1-study.md} & Study: MIPS CP1 (FPU) implementation plan \\
+\texttt{riscv-study.md} & Study: RISC-V RV32I port \\
+\texttt{cast3c-native-integer-audit.md} & Native integer classification audit \\
+\texttt{cast3c-build-plan.tex} & Build plan and dependency chain \\
+\texttt{interpreter-performance.md} & Interpreter performance analysis \\
+\bottomrule
+\end{longtable}
+
+\end{document}
