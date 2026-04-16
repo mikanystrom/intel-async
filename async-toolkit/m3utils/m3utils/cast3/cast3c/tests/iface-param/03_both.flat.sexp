@@ -1,0 +1,1 @@
+(flat-design (process "Top" "T" (ports) (subcells (chan-decl "c" (channel-type (nat-type 0 65535))) (instance "ct" (process-type (port "R" + (nat-type 0 65535))) (actuals) (bindings (ident "c")) (source-intf "CounterTypes")))))

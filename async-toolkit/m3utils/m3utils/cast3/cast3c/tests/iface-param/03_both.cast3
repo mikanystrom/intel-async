@@ -1,0 +1,39 @@
+(* 03_both.cast3 — interface carrying both a type AND a constant.
+   The generic uses both Types.T and Types.WIDTH. *)
+
+interface Types;
+  type T = nat[16];
+  const WIDTH = 16;
+end Types.
+
+interface Counter(Cfg : interface);
+  const LIMIT = Cfg.WIDTH;
+  type T <: process (port +R : Cfg.T);
+end Counter.
+
+module Counter(Cfg : interface);
+  reveal T = process
+    chp {
+      var i : Cfg.T;
+      i := 0;
+      *[ [ i < LIMIT -> R!i; i := i + 1 ] ]
+    }
+  end;
+begin
+end Counter.
+
+interface CounterTypes = Counter(Types) end CounterTypes.
+
+interface Top;
+  type T <: process ();
+end Top.
+
+module Top;
+  reveal T = process
+    subcells {
+      var c : channel(nat[16]);
+      var ct : new CounterTypes.T(c);
+    }
+  end;
+begin
+end Top.

@@ -1,0 +1,36 @@
+(* 02_const.cast3 — interface as parameter carrying a constant.
+   Width(W) interface; generic Buf(Cfg : interface) uses Cfg.W. *)
+
+interface Width;
+  const W = 32;
+end Width.
+
+interface Buf(Cfg : interface);
+  type T <: process (port -L : bits[Cfg.W]; port +R : bits[Cfg.W]);
+end Buf.
+
+module Buf(Cfg : interface);
+  reveal T = process
+    chp {
+      *[ var x : bits[Cfg.W]; L?x; R!x ]
+    }
+  end;
+begin
+end Buf.
+
+interface Buf32 = Buf(Width) end Buf32.
+
+interface Top;
+  type T <: process ();
+end Top.
+
+module Top;
+  reveal T = process
+    subcells {
+      var c : channel(bits[32]);
+      var d : channel(bits[32]);
+      var b : new Buf32.T(c, d);
+    }
+  end;
+begin
+end Top.

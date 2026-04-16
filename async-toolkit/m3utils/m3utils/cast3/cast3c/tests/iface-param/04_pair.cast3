@@ -1,0 +1,51 @@
+(* 04_pair.cast3 — generic with two interface parameters.
+   Pair(A, B) accepts two type/const interfaces.
+   Output is the sum a + b where a: A.T and b: B.T. *)
+
+interface Half;
+  type T = nat[8];
+  const W = 8;
+end Half.
+
+interface Full;
+  type T = nat[16];
+  const W = 16;
+end Full.
+
+interface Pair(A : interface, B : interface);
+  type T <: process (
+    port -InA : A.T;
+    port -InB : B.T;
+    port +Out : nat[A.W + B.W]
+  );
+end Pair.
+
+module Pair(A : interface, B : interface);
+  reveal T = process
+    chp {
+      var a : A.T;
+      var b : B.T;
+      var s : nat[A.W + B.W];
+      InA?a; InB?b; s := a + b; Out!s
+    }
+  end;
+begin
+end Pair.
+
+interface HalfFull = Pair(Half, Full) end HalfFull.
+
+interface Top;
+  type T <: process ();
+end Top.
+
+module Top;
+  reveal T = process
+    subcells {
+      var ca : channel(nat[8]);
+      var cb : channel(nat[16]);
+      var co : channel(nat[24]);
+      var p  : new HalfFull.T(ca, cb, co);
+    }
+  end;
+begin
+end Top.

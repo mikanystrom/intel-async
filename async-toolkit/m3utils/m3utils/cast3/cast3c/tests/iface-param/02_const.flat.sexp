@@ -1,0 +1,1 @@
+(flat-design (process "Top" "T" (ports) (subcells (chan-decl "c" (channel-type (bits-type 32))) (chan-decl "d" (channel-type (bits-type 32))) (instance "b" (process-type (port "L" - (bits-type (field-access (ident "Cfg") "W"))) (port "R" + (bits-type (field-access (ident "Cfg") "W")))) (actuals) (bindings (ident "c") (ident "d")) (source-intf "Buf32")))))

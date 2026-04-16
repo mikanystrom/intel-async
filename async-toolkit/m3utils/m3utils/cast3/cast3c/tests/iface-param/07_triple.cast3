@@ -1,0 +1,46 @@
+(* 07_triple.cast3 — triple nesting of generics.
+   List(Pair(FiniteInt(8), FiniteInt(8))).  Pair is parameterized
+   over two interfaces; each is FiniteInt(8).  The List then takes
+   the resulting Pair instance as its element interface. *)
+
+interface FiniteInt(N : nat);
+  type T = nat[N];
+  const WIDTH = N;
+end FiniteInt.
+
+interface Pair(A : interface, B : interface);
+  type T = nat[A.WIDTH + B.WIDTH];
+  const WIDTH = A.WIDTH + B.WIDTH;
+end Pair.
+
+interface List(Elem : interface);
+  type T <: process (port -L : Elem.T; port +R : Elem.T);
+end List.
+
+module List(Elem : interface);
+  reveal T = process
+    chp {
+      *[ var x : Elem.T; L?x; R!x ]
+    }
+  end;
+begin
+end List.
+
+interface Int8     = FiniteInt(8)            end Int8.
+interface IntPair  = Pair(Int8, Int8)        end IntPair.
+interface PairList = List(IntPair)           end PairList.
+
+interface Top;
+  type T <: process ();
+end Top.
+
+module Top;
+  reveal T = process
+    subcells {
+      var c : channel(nat[16]);
+      var d : channel(nat[16]);
+      var p : new PairList.T(c, d);
+    }
+  end;
+begin
+end Top.

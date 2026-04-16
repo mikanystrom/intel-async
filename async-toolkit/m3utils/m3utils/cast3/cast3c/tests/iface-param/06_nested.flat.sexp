@@ -1,0 +1,1 @@
+(flat-design (process "Top" "T" (ports) (subcells (chan-decl "c" (channel-type (nat-type 0 255))) (chan-decl "d" (channel-type (nat-type 0 255))) (instance "lst" (process-type (port "L" - (nat-type 0 255)) (port "R" + (nat-type 0 255))) (actuals) (bindings (ident "c") (ident "d")) (source-intf "Finite8List")))))

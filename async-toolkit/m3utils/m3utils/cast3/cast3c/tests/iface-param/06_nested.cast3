@@ -1,0 +1,41 @@
+(* 06_nested.cast3 — generic taking the result of another generic.
+   FiniteInt(N : nat) is itself parameterized.
+   List(FiniteInt(8)) instantiates List with the inline-applied
+   FiniteInt(8).  Tests that an interface actual can be a generic
+   application, not only a bare interface name. *)
+
+interface FiniteInt(N : nat);
+  type T = nat[N];
+  const WIDTH = N;
+end FiniteInt.
+
+interface List(Elem : interface);
+  type T <: process (port -L : Elem.T; port +R : Elem.T);
+end List.
+
+module List(Elem : interface);
+  reveal T = process
+    chp {
+      *[ var x : Elem.T; L?x; R!x ]
+    }
+  end;
+begin
+end List.
+
+interface FiniteInt8 = FiniteInt(8) end FiniteInt8.
+interface Finite8List = List(FiniteInt8) end Finite8List.
+
+interface Top;
+  type T <: process ();
+end Top.
+
+module Top;
+  reveal T = process
+    subcells {
+      var c : channel(nat[8]);
+      var d : channel(nat[8]);
+      var lst : new Finite8List.T(c, d);
+    }
+  end;
+begin
+end Top.

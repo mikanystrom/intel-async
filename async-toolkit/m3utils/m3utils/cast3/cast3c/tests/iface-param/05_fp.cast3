@@ -1,0 +1,51 @@
+(* 05_fp.cast3 — recreate the FP pipeline pattern.
+   FPTypes(E, M) defines exponent width E, mantissa width M, total
+   bit width WIDTH=1+E+M, and the bias.  FPAdd(Types : interface)
+   is parameterized over an FPTypes instance. *)
+
+interface FPTypes(E : nat, M : nat);
+  const WIDTH = 1 + E + M;
+  const BIAS  = 2 ** (E - 1) - 1;
+  type T = bits[WIDTH];
+end FPTypes.
+
+interface SP = FPTypes(8, 23) end SP.
+interface DP = FPTypes(11, 52) end DP.
+
+interface FPAdd(Types : interface);
+  type T <: process (
+    port -A : Types.T;
+    port -B : Types.T;
+    port +R : Types.T
+  );
+end FPAdd.
+
+module FPAdd(Types : interface);
+  reveal T = process
+    chp {
+      var a : Types.T;
+      var b : Types.T;
+      *[ A?a; B?b; R!(a + b) ]
+    }
+  end;
+begin
+end FPAdd.
+
+interface FPAddSP = FPAdd(SP) end FPAddSP.
+interface FPAddDP = FPAdd(DP) end FPAddDP.
+
+interface Top;
+  type T <: process ();
+end Top.
+
+module Top;
+  reveal T = process
+    subcells {
+      var a : channel(bits[32]);
+      var b : channel(bits[32]);
+      var r : channel(bits[32]);
+      var add : new FPAddSP.T(a, b, r);
+    }
+  end;
+begin
+end Top.
