@@ -161,6 +161,7 @@ def main():
 
     # Read all .imports files
     types = set()  # (kind, width)
+    chan_widths = set()  # widths that need Channel instantiation
     for f in glob.glob(os.path.join(outdir, '*.imports')):
         with open(f) as fh:
             data = fh.read()
@@ -174,6 +175,9 @@ def main():
                 types.add(('SInt', width))
             elif kind == 'UIntChan':
                 types.add(('UInt', width))
+                chan_widths.add(width)
+            elif kind == 'Node':
+                types.add(('UInt', width))
 
     # Always need UInt1 for Node
     types.add(('UInt', 1))
@@ -185,12 +189,12 @@ def main():
         gen_module(kind, width, outdir)
         mk_lines.extend(gen_makefile_entries(kind, width))
 
-        # Channel and Node for UInt1 and UInt32
+        # Channel for widths that need it
+        if kind == 'UInt' and width in chan_widths:
+            mk_lines.append(f'Channel ("UInt{width}", "UInt{width}")')
+        # Node for UInt1
         if kind == 'UInt' and width == 1:
-            mk_lines.append(f'Channel ("UInt1", "UInt1")')
             mk_lines.append(f'Node ("UInt1", "UInt1")')
-        if kind == 'UInt' and width == 32:
-            mk_lines.append(f'Channel ("UInt32", "UInt32")')
 
     # Write makefile fragment
     with open(os.path.join(outdir, 'int-types.mk'), 'w') as f:
