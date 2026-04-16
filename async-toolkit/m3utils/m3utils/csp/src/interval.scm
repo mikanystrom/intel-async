@@ -48,11 +48,20 @@
   
   (cond ((bigint? expr) (make-point-range expr))
 
-        ;; Boolean literals: false=0, true=1 in range analysis.
-        ;; FCSP's -1-for-true codegen convention is handled by codegen;
-        ;; here we only need a valid integer range for close-integer-ranges!.
-        ((eq? expr #t) (make-point-range *big1*))
-        ((eq? expr #f) (make-point-range *big0*))
+        ;; CHP-3 MODE ONLY: Scheme #t/#f boolean literals may reach this
+        ;; function via cast3c's adapter output.  Map them to 0/1 point
+        ;; ranges so close-integer-ranges! has a valid integer range.
+        ;;
+        ;; FCSP mode: leave #t/#f to fall through to the error below.
+        ;; FCSP's true=-1 codegen convention applies elsewhere; within
+        ;; FCSP, #t/#f shouldn't reach expr-range at all (fold-constants
+        ;; produces them during folding but they're expected to be
+        ;; converted before this point).
+        ;;
+        ;; Gated by *language-mode* per MODE ISOLATION PRINCIPLE
+        ;; (cast3/AGENTS.md, feedback_no_silent_fcsp_extension.md).
+        ((and (chp3-mode?) (eq? expr #t)) (make-point-range *big1*))
+        ((and (chp3-mode?) (eq? expr #f)) (make-point-range *big0*))
 
         ((not (pair? expr))
          (error "expr-range : not an integer expression : " expr))

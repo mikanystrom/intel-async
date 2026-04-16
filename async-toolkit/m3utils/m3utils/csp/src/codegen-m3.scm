@@ -1691,9 +1691,15 @@
                 ((bigint? rhs)
                  (builder (number->string rhs 10)))
 
-                ;; Boolean literals: true=1, false=0 in native int context.
-                ;; Matches the range analysis (interval.scm) convention.
-                ((boolean? rhs)
+                ;; CHP-3 MODE ONLY: Scheme #t/#f boolean literals reach this
+                ;; via cast3c's adapter.  Map to 1/0 for native int assign.
+                ;;
+                ;; FCSP mode: #t/#f falls through to the final error below.
+                ;; FCSP's true=-1 is handled by the boolean-typed assignment
+                ;; path (m3-compile-boolean-assign), not this native-int path.
+                ;;
+                ;; Gated per MODE ISOLATION PRINCIPLE (cast3/AGENTS.md).
+                ((and (chp3-mode?) (boolean? rhs))
                  (builder (if rhs "1" "0")))
 
                 ((binary-expr? rhs)
@@ -1797,8 +1803,15 @@
   (cond ((bigint? expr)
          (sa "Mpz.set(" m3id ", " (make-dynamic-constant! pc expr) ")"))
 
-        ;; Boolean literals: true=1, false=0 (consistent with range analysis)
-        ((boolean? expr)
+        ;; CHP-3 MODE ONLY: Scheme #t/#f boolean literals from cast3c's
+        ;; adapter.  Map to 1/0 for dynamic integer assign.
+        ;;
+        ;; FCSP mode: #t/#f falls through to subsequent cases (which
+        ;; will produce no-op #f or an error — preserving the original
+        ;; pre-patch behavior).
+        ;;
+        ;; Gated per MODE ISOLATION PRINCIPLE (cast3/AGENTS.md).
+        ((and (chp3-mode?) (boolean? expr))
          (sa "Mpz.set_si(" m3id ", " (if expr "1" "0") ")"))
 
         ((and (ident? expr) (dynamic-type-expr? pc expr)) #f)
