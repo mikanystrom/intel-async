@@ -534,12 +534,33 @@ one sender (output port) to one receiver (input port).
 \section{Process Types}
 
 \begin{lstlisting}
-type T <: process (port -L : nat[8]; port +R : nat[8]);
+type T <: process (-L : port nat[8]; +R : port nat[8]);
 \end{lstlisting}
 
-Port directions: \op{-}~(input), \op{+}~(output).
-No bidirectional ports.  The process type declaration is opaque:
-it declares a port signature without specifying behavior.
+The keyword \keyword{port} is a \emph{type constructor}, not a
+declaration prefix.  \texttt{port T} is the type of a port carrying
+values of type T.  Port directions: \op{-}~(input), \op{+}~(output)
+appear with the binding name.  No bidirectional ports.  The process
+type declaration is opaque: it declares a port signature without
+specifying behavior.
+
+\subsection{Arrays of ports}
+
+Because \keyword{port} is a type constructor, an array of ports is
+expressed with the standard \keyword{array of} syntax:
+
+\begin{lstlisting}
+type T <: process (
+  -L : array [0..M-1] of port nat[8];   (* M input ports *)
+  +R : port nat[8]
+);
+\end{lstlisting}
+
+This is the same \texttt{array [...] of T} construct used for
+variables and record fields.  No special port-array syntax exists.
+Single-port carrying array data is also \texttt{array of T}, but
+applied to the data type (not to \texttt{port T}); ports normally
+carry scalars or records, so this is uncommon.
 
 \section{Named and Qualified Types}
 
@@ -890,8 +911,11 @@ const CHECK_BITS = hamming_r(64);
 In an interface:
 
 \begin{lstlisting}
-type T <: process (port -L : nat[8]; port +R : nat[8]);
+type T <: process (-L : port nat[8]; +R : port nat[8]);
 \end{lstlisting}
+
+The keyword \keyword{port} appears in the type expression, not
+before the binding name.  See~\S\ref{ch:types} for arrays of ports.
 
 \section{Process Implementation}
 
