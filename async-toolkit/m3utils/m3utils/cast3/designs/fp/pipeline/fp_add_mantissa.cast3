@@ -15,8 +15,8 @@ interface FPAddMantissa;
   import FPPipelineTypes;
 
   type T <: process (
-    -In : port FPPipelineTypes.stage_data;
-    +Out : port FPPipelineTypes.stage_data
+    port -In : FPPipelineTypes.stage_data;
+    port +Out : FPPipelineTypes.stage_data
   );
 end FPAddMantissa.
 

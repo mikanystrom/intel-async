@@ -8,11 +8,11 @@ interface FPMulUnpack;
   import FPPipelineTypes;
 
   type T <: process (
-    -A : port bits[32];
-    -B : port bits[32];
-    +Out : port FPPipelineTypes.stage_data;
-    +RawA : port bits[32];
-    +RawB : port bits[32]
+    port -A : bits[32];
+    port -B : bits[32];
+    port +Out : FPPipelineTypes.stage_data;
+    port +RawA : bits[32];
+    port +RawB : bits[32]
   );
 end FPMulUnpack.
 
