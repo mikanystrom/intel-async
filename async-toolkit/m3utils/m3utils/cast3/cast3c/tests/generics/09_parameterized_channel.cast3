@@ -1,0 +1,15 @@
+(* Test 9: Parameterized channel width — internal channel width is W *)
+interface WideBuf(W : nat);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
+end WideBuf.
+
+module WideBuf(W : nat);
+  reveal T = process
+    chp {
+      *[ var x : bits[W]; L?x; R!x ]
+    }
+  end;
+begin
+end WideBuf.
+
+interface WideBuf16 = WideBuf(16) end WideBuf16.

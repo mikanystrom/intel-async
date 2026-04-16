@@ -1,0 +1,17 @@
+(* Test 7: Generic interface — interface with value parameter *)
+interface Channel(W : nat);
+  type datatype = bits[W];
+  type T <: process (port -In : datatype; port +Out : datatype);
+end Channel.
+
+module Channel(W : nat);
+  reveal T = process
+    chp {
+      *[ var x : datatype; In?x; Out!x ]
+    }
+  end;
+begin
+end Channel.
+
+interface Ch8 = Channel(8) end Ch8.
+interface Ch32 = Channel(32) end Ch32.

@@ -1,0 +1,20 @@
+(* Test 5: Recursive generic — multiple instantiations of the same generic *)
+(* (True recursive generic with elab-if is a known parser gap) *)
+interface Buf(W : nat);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
+end Buf.
+
+module Buf(W : nat);
+  reveal T = process
+    chp {
+      *[ var x : bits[W]; L?x; R!x ]
+    }
+  end;
+begin
+end Buf.
+
+(* Instantiate with a sequence of widths (simulated recursion) *)
+interface Buf8 = Buf(8) end Buf8.
+interface Buf16 = Buf(16) end Buf16.
+interface Buf32 = Buf(32) end Buf32.
+interface Buf64 = Buf(64) end Buf64.

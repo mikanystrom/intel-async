@@ -1,0 +1,19 @@
+(* Test 8: Memoized instantiation — Buf(8) referenced twice *)
+(* The elaborator should deduplicate: same (generic, actuals) = same module *)
+interface Buf(W : nat);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
+end Buf.
+
+module Buf(W : nat);
+  reveal T = process
+    chp {
+      *[ var x : bits[W]; L?x; R!x ]
+    }
+  end;
+begin
+end Buf.
+
+interface Buf8 = Buf(8) end Buf8.
+
+(* Instantiate Buf(8) a second time — should be memoized *)
+interface AnotherBuf8 = Buf(8) end AnotherBuf8.

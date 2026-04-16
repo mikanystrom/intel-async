@@ -1,0 +1,17 @@
+(* Test 6: Specialization — same generic instantiated with different widths *)
+interface Buf(W : nat);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
+end Buf.
+
+module Buf(W : nat);
+  reveal T = process
+    chp {
+      *[ var x : bits[W]; L?x; R!x ]
+    }
+  end;
+begin
+end Buf.
+
+interface Buf8 = Buf(8) end Buf8.
+interface Buf16 = Buf(16) end Buf16.
+interface Buf32 = Buf(32) end Buf32.

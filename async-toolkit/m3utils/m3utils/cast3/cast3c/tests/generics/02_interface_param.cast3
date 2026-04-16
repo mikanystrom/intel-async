@@ -1,0 +1,22 @@
+(* Test 2: Generic with interface parameter — Wrapper takes a types interface *)
+interface ByteTypes;
+  type elem = nat[8];
+end ByteTypes.
+
+interface Relay(Types : interface);
+  type T <: process (
+    port -In : Types.elem;
+    port +Out : Types.elem
+  );
+end Relay.
+
+module Relay(Types : interface);
+  reveal T = process
+    chp {
+      *[ var x : Types.elem; In?x; Out!x ]
+    }
+  end;
+begin
+end Relay.
+
+interface ByteRelay = Relay(ByteTypes) end ByteRelay.

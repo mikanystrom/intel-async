@@ -1,0 +1,16 @@
+(* Test 4: Nested instantiation — two buffers chained via channel *)
+(* (No actual subcells — just interfaces; CAST3 parser limitation) *)
+interface Buf(W : nat);
+  type T <: process (port -L : bits[W]; port +R : bits[W]);
+end Buf.
+
+module Buf(W : nat);
+  reveal T = process
+    chp {
+      *[ var x : bits[W]; L?x; R!x ]
+    }
+  end;
+begin
+end Buf.
+
+interface Buf8 = Buf(8) end Buf8.

@@ -1,0 +1,24 @@
+(* Test 10: Parameterized FP — fp_add with (E, M) for exponent/mantissa widths *)
+interface FPAdd(E : nat, M : nat);
+  type T <: process (
+    port -A : bits[E + M + 1];
+    port -B : bits[E + M + 1];
+    port +R : bits[E + M + 1]
+  );
+end FPAdd.
+
+module FPAdd(E : nat, M : nat);
+  reveal T = process
+    chp {
+      var a : bits[E + M + 1];
+      var b : bits[E + M + 1];
+      *[ A?a; B?b; R!a ]  (* Stub: just pass through a *)
+    }
+  end;
+begin
+end FPAdd.
+
+(* Single-precision: E=8, M=23 → 32-bit *)
+interface FPAddSingle = FPAdd(8, 23) end FPAddSingle.
+(* Double-precision: E=11, M=52 → 64-bit *)
+interface FPAddDouble = FPAdd(11, 52) end FPAddDouble.

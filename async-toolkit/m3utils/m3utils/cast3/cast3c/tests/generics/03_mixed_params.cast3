@@ -1,0 +1,23 @@
+(* Test 3: Generic with mixed value + interface parameters *)
+interface WordTypes;
+  type word = bits[32];
+end WordTypes.
+
+interface FIFO(Depth : nat, Types : interface);
+  type T <: process (
+    port -Enq : Types.word;
+    port +Deq : Types.word
+  );
+end FIFO.
+
+module FIFO(Depth : nat, Types : interface);
+  reveal T = process
+    chp {
+      var buf : array [0..Depth-1] of Types.word;
+      *[ var x : Types.word; Enq?x; Deq!x ]
+    }
+  end;
+begin
+end FIFO.
+
+interface WordFIFO8 = FIFO(8, WordTypes) end WordFIFO8.

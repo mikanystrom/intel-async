@@ -1,0 +1,19 @@
+(* Test 1: Generic with value parameter — Counter(Max : nat) *)
+interface Counter(Max : nat);
+  type T <: process (port +Out : nat[0..Max]);
+end Counter.
+
+module Counter(Max : nat);
+  reveal T = process
+    chp {
+      var i : nat[0..Max];
+      i := 0;
+      *[ [ i < Max -> Out!i; i := i + 1 ] ]
+    }
+  end;
+begin
+end Counter.
+
+(* Instantiate with different Max values *)
+interface Counter10 = Counter(10) end Counter10.
+interface Counter100 = Counter(100) end Counter100.
