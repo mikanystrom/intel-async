@@ -70,44 +70,10 @@
   (set! *elab-module-cache* (make-string-hash-table 64))
   (set! *elab-errors* '()))
 
-;; Convert PascalCase interface name to snake_case filename
-;; SHA256Types → sha256_types, HalfFP → half_fp, GCDTypes → gcd_types
-;; Convert PascalCase to snake_case:
-;;   SHA256Types → sha256_types
-;;   HalfFP → half_fp
-;;   GCDTypes → gcd_types
-;; Rule: insert _ before an uppercase letter if either:
-;;   (a) the previous char was lowercase/digit, OR
-;;   (b) the previous char was uppercase AND the next char is lowercase
-;;       (handles "GCDTypes" → "GCD_Types" → "gcd_types")
+;; Map module name to filename: just append .cast3.
+;; No case conversion. The file is named after the module.
 (define (interface-name->filename name)
-  (let* ((chars (string->list name))
-         (len (length chars)))
-    (let loop ((i 0) (acc '()))
-      (if (>= i len)
-          (string-append (list->string (reverse acc)) ".cast3")
-          (let* ((c (list-ref chars i))
-                 (is-upper (and (char>=? c #\A) (char<=? c #\Z)))
-                 (lower (if is-upper
-                            (integer->char (+ (char->integer c) 32))
-                            c))
-                 (prev-lower (and (> i 0)
-                                  (let ((p (list-ref chars (- i 1))))
-                                    (or (and (char>=? p #\a) (char<=? p #\z))
-                                        (and (char>=? p #\0) (char<=? p #\9))))))
-                 (next-lower (and (< (+ i 1) len)
-                                  (let ((n (list-ref chars (+ i 1))))
-                                    (and (char>=? n #\a) (char<=? n #\z)))))
-                 (prev-upper (and (> i 0)
-                                  (let ((p (list-ref chars (- i 1))))
-                                    (and (char>=? p #\A) (char<=? p #\Z)))))
-                 (need-sep (and is-upper
-                                (> i 0)
-                                (or prev-lower
-                                    (and prev-upper next-lower)))))
-            (if need-sep
-                (loop (+ i 1) (cons lower (cons #\_ acc)))
-                (loop (+ i 1) (cons lower acc))))))))
+  (string-append name ".cast3"))
 
 ;; Find a file in the search path (exact filename)
 (define (find-file-in-path filename)
