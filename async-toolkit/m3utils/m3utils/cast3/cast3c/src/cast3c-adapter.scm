@@ -278,6 +278,41 @@
     ((eq? (car expr) 'ord)
      (cast3c-convert-expr (cadr expr)))
 
+    ;; Conditional expression: (cond-expr guard then else)
+    ;;   → (apply (id choose) guard' then' else')
+    ;; cspc uses the 'choose' intrinsic for conditional expressions.
+    ;; This is the bracketed conditional <? g -> t [] else -> e >.
+    ((eq? (car expr) 'cond-expr)
+     (list 'apply (list 'id 'choose)
+           (cast3c-convert-expr (cadr expr))
+           (cast3c-convert-expr (caddr expr))
+           (cast3c-convert-expr (cadddr expr))))
+
+    ;; Floored division: (floored-div a b) → (/ a b)
+    ;; CHP-3's `div` keyword produces floored division.
+    ;; cspc's `/` is truncated.  For non-negative operands they agree;
+    ;; for hardware designs operands are unsigned, so we map directly.
+    ;; TODO: if signed floored semantics are needed, emit a helper call.
+    ((eq? (car expr) 'floored-div)
+     (list '/ (cast3c-convert-expr (cadr expr))
+              (cast3c-convert-expr (caddr expr))))
+
+    ;; Floored modulo: (floored-mod a b) → (% a b)
+    ;; Same caveat as floored-div for negative operands.
+    ((eq? (car expr) 'floored-mod)
+     (list '% (cast3c-convert-expr (cadr expr))
+              (cast3c-convert-expr (caddr expr))))
+
+    ;; Boolean-to-integer: (b2i expr) → choose(expr, 1, 0)
+    ((eq? (car expr) 'b2i)
+     (list 'apply (list 'id 'choose)
+           (cast3c-convert-expr (cadr expr))
+           1 0))
+
+    ;; Integer-to-boolean: (i2b expr) → (!= expr 0)
+    ((eq? (car expr) 'i2b)
+     (list '!= (cast3c-convert-expr (cadr expr)) 0))
+
     ;; Default: try to convert children
     (else
      (cons (car expr) (map cast3c-convert-expr (cdr expr))))))
@@ -471,6 +506,10 @@
     ;; Convert boolean to 1-bit unsigned integer so cspc can compile
     ;; boolean comparisons as integer operations (true=1, false=0).
     ((eq? (car ty) 'bool-type) '(integer #f #f 1 ()))
+
+    ;; nil: (nil-type) → (integer #f #f 0 ())
+    ;; Synchronization-only channels carry no data.  Width 0.
+    ((eq? (car ty) 'nil-type) '(integer #f #f 0 ()))
 
     ;; Unbounded nat/int → infinite precision
     ((eq? (car ty) 'nat-unbounded)

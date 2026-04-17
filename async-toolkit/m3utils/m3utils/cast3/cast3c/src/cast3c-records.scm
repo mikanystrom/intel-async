@@ -257,6 +257,9 @@
     ;; bool: 1 bit
     ((eq? (car ty) 'bool-type) 1)
 
+    ;; nil: 0 bits (synchronization-only channel)
+    ((eq? (car ty) 'nil-type) 0)
+
     ;; Named type: look up in the type-widths table
     ((eq? (car ty) 'named-type)
      (let ((entry (assoc (cadr ty) *cast3c-type-widths*)))
