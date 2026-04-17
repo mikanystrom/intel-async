@@ -1,10 +1,13 @@
 #!/bin/sh
-# run-factored-mips.sh — Compile factored MIPS through cast3c multifile,
-#                         build M3, run all 7 hex tests
+# run-factored-mips.sh — Compile factored MIPS (4 files) through
+# cast3c-compile-multifile!, build M3 with topology, run hex tests.
+#
+# Approach: compile multifile → extract sexp → build flat-design
+# with Loader + MipsSeq + ResultSink → compile topology → cm3 → run.
 #
 # Usage:
-#   bash run-factored-mips.sh           # compile + build + test all 7
-#   bash run-factored-mips.sh trivial   # compile + build + test one
+#   bash run-factored-mips.sh           # all 7 tests
+#   bash run-factored-mips.sh trivial   # one test
 set -u
 
 export PATH="/Users/mika/cm3/install/bin:$PATH"
@@ -21,64 +24,176 @@ else
     TESTS="trivial arith branch loop jal memory count10"
 fi
 
-echo "=== Step 1: Compile factored MIPS via cast3c-compile-multifile! ==="
-cd "$CAST3C_DIR"
-rm -rf build/src build/ARM64_DARWIN
-mkdir -p build/src
+pass=0
+fail=0
+skip=0
 
-M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
+for TEST in $TESTS; do
+    HEX_FILE="$HEX_DIR/${TEST}.hex"
+    if [ ! -f "$HEX_FILE" ]; then
+        echo "SKIP $TEST — hex file not found"
+        skip=$((skip + 1))
+        continue
+    fi
+
+    EXPECTED=$(head -2 "$HEX_FILE" | grep "Expected" | sed 's/.*Expected output: //' || true)
+
+    cd "$CAST3C_DIR"
+    rm -rf build
+    mkdir -p build/src
+
+    # Read hex data
+    HEX_DATA=$(python3 -c "
+import sys, re
+words = []
+for line in open('$HEX_FILE'):
+    line = re.sub(r'//.*', '', line).strip()
+    if len(line) >= 8:
+        words.append(str(int(line[:8], 16)))
+print(' '.join(words))
+")
+    WORD_COUNT=$(echo $HEX_DATA | wc -w | tr -d ' ')
+
+    # Step 1: Compile multifile, then build flat-design topology with Loader/Sink
+    M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
 (load \"src/setup.scm\")
+
+;; Step 1a: Compile factored MIPS (multifile)
+;; This produces m3__MipsSeq.m3 in build/src/
+;; Intercept to capture the merged sexp
+(define merged-sexp #f)
+(let ((orig cast3c-compile-sexp!))
+  (set! cast3c-compile-sexp!
+    (lambda (sexp) (set! merged-sexp sexp) (orig sexp))))
 (cast3c-compile-multifile! \"$M3UTILS/cast3/designs/minimips/mips_seq.cast3\")
+
+;; Step 1b: Extract info from merged sexp
+(define chp-body #f) (define mips-ports (quote ())) (define mod-name #f)
+(define (walk node)
+  (cond ((not (pair? node)) #f)
+        ((eq? (car node) (quote module)) (set! mod-name (cadr node))
+         (for-each (lambda (c) (if (pair? c) (walk c))) (cdr node)))
+        ((eq? (car node) (quote process-type))
+         (set! mips-ports (filter (lambda (p) (and (pair? p) (eq? (car p) (quote port)))) (cdr node))))
+        ((eq? (car node) (quote chp)) (set! chp-body (cadr node)))
+        (else (for-each (lambda (c) (if (pair? c) (walk c))) (cdr node)))))
+(walk merged-sexp)
+
+;; Step 1c: Extract type/func/const defs for the topology
+(define (extract-defs sexp tag)
+  (cond ((not (pair? sexp)) (quote ()))
+        ((eq? (car sexp) tag) (list sexp))
+        (else (apply append (map (lambda (s) (extract-defs s tag)) (cdr sexp))))))
+(define type-defs (extract-defs merged-sexp (quote type-def)))
+(define func-defs (extract-defs merged-sexp (quote func-def)))
+(define const-defs (extract-defs merged-sexp (quote const-def)))
+
+;; Step 1d: Build flat-design with Loader + MipsSeq + ResultSink + MipsTest
+(define hex-words (list $HEX_DATA))
+(define (build-imem-init words)
+  (let loop ((ws words) (idx 0) (acc (quote ())))
+    (if (null? ws) (reverse acc)
+        (loop (cdr ws) (+ idx 1)
+              (cons (list (quote assign) (list (quote array-access) (list (quote ident) \"imem\") (list (quote int-lit) idx))
+                    (list (quote int-lit) (car ws))) acc)))))
+(define imem-init (build-imem-init hex-words))
+(define loader-chp
+  (cons (quote seq) (append
+    (list (list (quote var-decl) \"imem\" (list (quote array-type) (list (quote int-lit) 0) (list (quote int-lit) 4095) (list (quote bits-type) (list (quote int-lit) 32)))))
+    imem-init
+    (list (list (quote loop) (list (quote seq)
+      (list (quote var-decl) \"addr\" (list (quote bits-type) (list (quote int-lit) 32)))
+      (list (quote recv) (list (quote ident) \"A\") (list (quote ident) \"addr\"))
+      (list (quote send) (list (quote ident) \"D\") (list (quote array-access) (list (quote ident) \"imem\") (list (quote rshift) (list (quote ident) \"addr\") (list (quote int-lit) 2))))))))))
+(define sink-chp
+  (list (quote loop) (list (quote seq)
+    (list (quote var-decl) \"v\" (list (quote bits-type) (list (quote int-lit) 32)))
+    (list (quote recv) (list (quote ident) \"R\") (list (quote ident) \"v\"))
+    (list (quote print) (list (quote ident) \"v\")))))
+(define flat-design
+  (append (list (quote flat-design)) type-defs func-defs const-defs
+   (list
+    (list (quote process) \"Loader\" \"T\"
+          (list (quote ports) (list (quote port) \"A\" (quote -) (list (quote bits-type) (list (quote int-lit) 32)))
+                              (list (quote port) \"D\" (quote +) (list (quote bits-type) (list (quote int-lit) 32))))
+          (list (quote chp) loader-chp))
+    (list (quote process) mod-name \"T\" (cons (quote ports) mips-ports) (list (quote chp) chp-body))
+    (list (quote process) \"ResultSink\" \"T\"
+          (list (quote ports) (list (quote port) \"R\" (quote -) (list (quote bits-type) (list (quote int-lit) 32))))
+          (list (quote chp) sink-chp))
+    (list (quote process) \"MipsTest\" \"T\" (list (quote ports))
+          (list (quote subcells)
+                (list (quote chan-decl) \"la\" (list (quote channel-type) (list (quote bits-type) (list (quote int-lit) 32))))
+                (list (quote chan-decl) \"ld\" (list (quote channel-type) (list (quote bits-type) (list (quote int-lit) 32))))
+                (list (quote chan-decl) \"res\" (list (quote channel-type) (list (quote bits-type) (list (quote int-lit) 32))))
+                (list (quote instance) \"loader\" (list (quote named-type) \"Loader\") (list (quote actuals)) (list (quote bindings) (list (quote ident) \"la\") (list (quote ident) \"ld\")))
+                (list (quote instance) \"cpu\" (list (quote named-type) mod-name) (list (quote actuals)) (list (quote bindings) (list (quote ident) \"la\") (list (quote ident) \"ld\") (list (quote ident) \"res\")))
+                (list (quote instance) \"sink\" (list (quote named-type) \"ResultSink\") (list (quote actuals)) (list (quote bindings) (list (quote ident) \"res\"))))))))
+
+;; Step 1e: Write flat-design and compile topology.
+;; Pre-seed compiled-types so the topology driver SKIPS recompiling
+;; MipsSeq (already compiled by multifile above).  Only Loader and
+;; ResultSink need topology compilation.
+(let ((p (open-output-file \"build/src/mips-test.sexp\"))) (write flat-design p) (newline p) (close-output-port p))
+;; Load the design, register constants/types/funcs, then compile
+;; only the NON-MipsSeq processes.
+(let ((design (call-with-input-file \"build/src/mips-test.sexp\" read)))
+  ;; Topology step 0: register constants, funcs, types from design
+  (set! *cast3c-func-table* (quote ()))
+  (set! *cast3c-constants* (quote ()))
+  (set! *cast3c-iface-constants* (quote ()))
+  (cast3c-register-constants! design)
+  (let ((design (if (null? *cast3c-constants*) design (cast3c-substitute-constants design))))
+    (cast3c-register-funcs! design)
+    (cast3c-reset-records!)
+    (cast3c-process-type-defs! design)
+    ;; Extract topology
+    (let* ((topology (cast3c-extract-topology design)))
+      ;; Compile only Loader and ResultSink (skip MipsSeq)
+      (for-each
+       (lambda (inst)
+         (let ((proc-type (tinst-proc-type inst)))
+           (if (not (equal? proc-type mod-name))
+               (let ((proc-def (cast3c-find-process-by-name design proc-type)))
+                 (if proc-def
+                     (begin
+                       (display (string-append \"cast3c-topology: compiling \" proc-type)) (newline)
+                       (cast3c-compile-sexp! (cast3c-build-single-process-sexp proc-def))))))))
+       (topo-instances topology))
+      ;; Generate top-level module (MipsTest)
+      (let ((proc-modules
+             (map (lambda (inst)
+                    (cons (tinst-proc-type inst) (string-append \"m3__\" (tinst-proc-type inst))))
+                  (topo-instances topology))))
+        (cast3c-write-toplevel! topology proc-modules)))))
 (exit 0)
-" 2>&1 | grep -E "cast3c:|ERROR|M3 code|written"
+" > /dev/null 2>&1
 
-if [ ! -f build/src/m3__MipsSeq.m3 ]; then
-    echo "FAIL: M3 code not generated"
-    exit 1
-fi
-echo "M3 code generated: $(wc -l < build/src/m3__MipsSeq.m3) lines"
-echo ""
+    # Step 2: Generate int modules
+    M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
+(load \"src/setup.scm\")
+(define needed-types (quote ()))
+(define (read-imports-file fn)
+  (let ((data (call-with-input-file fn read)))
+    (for-each (lambda (entry)
+      (if (pair? entry)
+          (set! needed-types (cons entry needed-types))))
+      data)))
+(for-each read-imports-file
+  (list \"build/src/m3__Loader.imports\"
+        \"build/src/m3__MipsSeq.imports\"
+        \"build/src/m3__ResultSink.imports\"))
+(define mkwr (FileWr.Open \"build/src/int-types.mk\"))
+(define (mkfile-write . x) (Wr.PutText mkwr (apply string-append x)))
+(for-each (lambda (intf) (m3-make-intf mkfile-write intf)) needed-types)
+(Wr.Close mkwr)
+(display \"Generated int types from imports.\") (newline)
+(exit 0)
+" 2>&1 | grep "Generated\|ERROR" || echo "  gen failed"
 
-echo "=== Step 2: Generate build infrastructure ==="
-
-# Generate UInt modules needed for the simulation
-# The factored MIPS uses UInt32 (32-bit words) and UInt1 (booleans)
-for W in 1 32; do
-    MAX_HEX=$(printf "16_%X" $(( (1 << W) - 1 )))
-    cat > "build/src/UInt${W}.i3" <<IEOF
-INTERFACE UInt${W};
-IMPORT Mpz; IMPORT NativeInt, DynamicInt; <*NOWARN*>IMPORT Word;
-CONST Width = ${W}; CONST Signed = FALSE;
-VAR(*CONST*) Min, Max : Mpz.T; TYPE T = [ 16_0 .. ${MAX_HEX} ];
-CONST Wide = FALSE; CONST Mask = Word.Minus(Word.Shift(1, Width), 1);
-CONST NotMask = Word.Not(Mask); CONST Brand = "UInt${W}";
-PROCEDURE ForceRange(VAR tgt : T; src : T);
-END UInt${W}.
-IEOF
-    cat > "build/src/UInt${W}.m3" <<MEOF
-MODULE UInt${W}; IMPORT Mpz; IMPORT Word; IMPORT CspDebug, Debug; IMPORT NativeInt, DynamicInt;
-PROCEDURE ForceRange(VAR tgt : T; src : T) = BEGIN tgt := Word.And(src, Mask) END ForceRange;
-VAR One : T;
-BEGIN Min := Mpz.New(); Max := Mpz.New();
-  Mpz.init_set_si(Min, 16_0); Mpz.init_set_si(Max, ${MAX_HEX}); One := 1;
-END UInt${W}.
-MEOF
-done
-
-# CspDebug interface
-cat > build/src/CspDebug.i3 <<'CSPDEOF'
-INTERFACE CspDebug;
-CONST DebugSelect   = FALSE;
-CONST DebugRecv     = FALSE;
-CONST DebugSend     = FALSE;
-CONST DebugProbe    = FALSE;
-CONST DebugSchedule = FALSE;
-CONST DebugLock     = FALSE;
-END CspDebug.
-CSPDEOF
-
-# m3makefile
-cat > build/src/m3makefile <<'MK'
+    # Step 3: Build m3makefile
+    {
+    cat <<'MK'
 import("libm3")
 import("cit_util")
 import("parseparams")
@@ -93,160 +208,49 @@ build_generic_intf("CspChannelOps1", "CspChannelOps", [], VISIBLE)
 build_generic_impl("CspChannelOps1", "CspChannelOps", ["CspDebug"])
 build_generic_intf("CspCompiledScheduler1", "CspCompiledScheduler", [], VISIBLE)
 build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
-Module ("UInt1")
-Channel ("UInt1","UInt1")
-Node ("UInt1","UInt1")
-Module ("UInt32")
-Channel ("UInt32","UInt32")
-NarrowIntOps ("UInt1Ops","UInt1")
-NarrowIntOps ("UInt32Ops","UInt32")
-Module ("m3__MipsSeq")
-implementation ("SimMain")
-program ("sim")
 MK
+    grep -v "SchemeStubs" build/src/int-types.mk
+    for f in build/src/m3__*.m3; do
+        base=$(basename "$f" .m3)
+        echo "$base" | grep -q "_procs" && continue
+        echo "Module (\"$base\")"
+    done
+    echo "implementation (\"MipsTest\")"
+    echo "program (\"sim\")"
+    } > build/src/m3makefile
 
-# SimMain — reads hex file, creates loader + MIPS + sink
-cat > build/src/SimMain.m3 <<'MAINEOF'
-MODULE SimMain EXPORTS Main;
-IMPORT CspCompiledScheduler1 AS Scheduler;
-IMPORT CspSim;
-IMPORT TextSet;
-IMPORT Thread;
-IMPORT Rd, FileRd;
-IMPORT Stdio, Wr, Fmt;
-IMPORT Text;
-IMPORT Word;
-IMPORT Params;
-IMPORT OSError;
-IMPORT UInt32Chan;
-IMPORT NodeUInt1 AS Node1;
-IMPORT m3__MipsSeq;
+    cat > build/src/CspDebug.i3 <<'CSPDEOF'
+INTERFACE CspDebug;
+CONST DebugSelect   = FALSE;
+CONST DebugRecv     = FALSE;
+CONST DebugSend     = FALSE;
+CONST DebugProbe    = FALSE;
+CONST DebugSchedule = FALSE;
+CONST DebugLock     = FALSE;
+END CspDebug.
+CSPDEOF
 
-<*FATAL Thread.Alerted*>
-<*FATAL Wr.Failure*>
-
-CONST
-  IMEM_SIZE = 4096;
-  HALT_SENTINEL = 16_DEADBEEF;
-
-VAR
-  imem: ARRAY [0..IMEM_SIZE-1] OF Word.T;
-  imem_count: CARDINAL := 0;
-
-PROCEDURE LoadHex(filename: TEXT) =
-  VAR
-    rd: Rd.T;
-    line: TEXT;
-    val: Word.T;
-  BEGIN
-    TRY rd := FileRd.Open(filename);
-    EXCEPT OSError.E => Wr.PutText(Stdio.stderr,
-      "Cannot open: " & filename & "\n"); RETURN;
-    END;
-    imem_count := 0;
-    FOR i := 0 TO IMEM_SIZE-1 DO imem[i] := 0 END;
-    TRY
-      WHILE NOT Rd.EOF(rd) DO
-        line := Rd.GetLine(rd);
-        IF Text.Length(line) > 0
-           AND NOT Text.Equal(Text.Sub(line, 0,
-                    MIN(2, Text.Length(line))), "//") THEN
-          VAR pos := Text.FindChar(line, '/'); BEGIN
-            IF pos >= 0 THEN line := Text.Sub(line, 0, pos) END;
-          END;
-          IF Text.Length(line) >= 8 THEN
-            val := 0;
-            FOR i := 0 TO MIN(7, Text.Length(line)-1) DO
-              VAR c := Text.GetChar(line, i);
-                  d: Word.T;
-              BEGIN
-                IF c >= '0' AND c <= '9' THEN d := ORD(c) - ORD('0');
-                ELSIF c >= 'a' AND c <= 'f' THEN d := ORD(c) - ORD('a') + 10;
-                ELSIF c >= 'A' AND c <= 'F' THEN d := ORD(c) - ORD('A') + 10;
-                ELSE d := 0;
-                END;
-                val := Word.Or(Word.Shift(val, 4), d);
-              END;
-            END;
-            IF imem_count < IMEM_SIZE THEN
-              imem[imem_count] := val;
-              INC(imem_count);
-            END;
-          END;
-        END;
-      END;
-    EXCEPT Rd.EndOfFile => (* done *)
-    END;
-    TRY Rd.Close(rd) EXCEPT Rd.Failure => END;
-    Wr.PutText(Stdio.stderr,
-      "Loaded " & Fmt.Int(imem_count) & " instructions from " &
-      filename & "\n");
-  END LoadHex;
-
-PROCEDURE BuildSimulation(<*UNUSED*> restrict: TextSet.T := NIL) =
-  VAR
-    LoadAddr := UInt32Chan.New("LoadAddr", id := 0, slack := 1);
-    LoadData := UInt32Chan.New("LoadData", id := 1, slack := 1);
-    Result   := UInt32Chan.New("Result",   id := 2, slack := 1);
-  BEGIN
-    EVAL m3__MipsSeq.Build("mips"
-      , m3__LoadAddr := LoadAddr
-      , m3__LoadData := LoadData
-      , m3__Result   := Result
-      , m3__Vdd := NIL
-      , m3__GND := NIL
-      , m3___95_RESET := NIL
-      , m3__START := NIL
-      , m3__DLY := NIL
-      , m3__CAPTURE := NIL
-      , m3__PASSTHRU := NIL
-      , m3__INJECT := NIL
-    );
-  END BuildSimulation;
-
-BEGIN
-  IF Params.Count < 2 THEN
-    Wr.PutText(Stdio.stderr, "Usage: sim <program.hex>\n");
-  ELSE
-    LoadHex(Params.Get(1));
-    BuildSimulation();
-    Scheduler.SchedulingLoop(0, FALSE, FALSE, FALSE, NIL);
-  END;
-END SimMain.
-MAINEOF
-
-cat > build/src/m3overrides <<'OVEOF'
+    cat > build/src/m3overrides <<'OV'
 include("../../../../m3overrides")
-OVEOF
+OV
 
-echo "Build infrastructure generated."
-echo ""
+    # Step 4: Build
+    cd build/src
+    BUILD_OK=0
+    if cm3 -override > /tmp/cm3-$TEST.log 2>&1; then
+        BUILD_OK=1
+    fi
+    cd ../..
 
-echo "=== Step 3: Build with CM3 ==="
-cd build/src
-if cm3 -override > /tmp/cm3-factored.log 2>&1; then
-    echo "Build succeeded."
-else
-    echo "Build FAILED. Last errors:"
-    grep "error" /tmp/cm3-factored.log | grep -v "warning\|already\|ignoring" | tail -5
-    exit 1
-fi
-cd ../..
-echo ""
-
-echo "=== Step 4: Run hex tests ==="
-pass=0
-fail=0
-for TEST in $TESTS; do
-    HEX_FILE="$HEX_DIR/${TEST}.hex"
-    if [ ! -f "$HEX_FILE" ]; then
-        echo "SKIP $TEST — hex file not found"
+    if [ "$BUILD_OK" -eq 0 ]; then
+        echo "FAIL $TEST — M3 build failed"
+        grep -v "warning" /tmp/cm3-$TEST.log | grep "line\|error" | head -3
+        fail=$((fail + 1))
         continue
     fi
 
-    EXPECTED=$(head -2 "$HEX_FILE" | grep "Expected" | sed 's/.*Expected output: //' || true)
-
-    OUTPUT=$(perl -e 'alarm 30; exec @ARGV' build/ARM64_DARWIN/sim "$HEX_FILE" 2>&1 || true)
+    # Step 5: Run
+    OUTPUT=$(perl -e 'alarm 30; exec @ARGV' build/ARM64_DARWIN/sim 2>&1 || true)
     VALUES=$(echo "$OUTPUT" | grep "sink:" | sed 's/.*sink: //')
     RESULT=""
     for V in $VALUES; do
@@ -274,5 +278,5 @@ print('HALT' if n == 0xdeadbeef else n)
 done
 
 echo ""
-echo "=== Results: $pass passed, $fail failed ==="
+echo "=== Results: $pass passed, $fail failed, $skip skipped ==="
 [ $fail -eq 0 ] || exit 1

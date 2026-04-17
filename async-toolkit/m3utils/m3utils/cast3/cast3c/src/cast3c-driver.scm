@@ -843,10 +843,14 @@
 
 ;; CHP-3 boolean normalization: convert all (boolean ...) type
 ;; declarations to (integer #f #f 1 ()) and all bare #t/#f values
-;; in assignments to 1/0.  This ensures the M3 codegen uses Word.*
-;; operations uniformly (avoiding BOOLEAN/INTEGER type mismatches).
+;; anywhere in the tree to 1/0.  This ensures the M3 codegen uses
+;; Word.* operations uniformly (avoiding BOOLEAN/INTEGER type
+;; mismatches like CspBoolean.T := UInt*.T, AND on integers, etc.).
 (define (cast3c-normalize-booleans body)
   (cond
+   ;; Bare booleans → integers (handles nested occurrences)
+   ((eq? body #t) 1)
+   ((eq? body #f) 0)
    ((not (pair? body)) body)
    ;; (var1 (decl1 (id X) (boolean ...) none)) → (integer #f #f 1 ())
    ((and (eq? (car body) 'var1)
@@ -857,15 +861,10 @@
       (if (and (pair? ty) (eq? (car ty) 'boolean))
           (list 'var1 (list 'decl1 (cadr decl)
                             (list 'integer #f #f 1 '())
-                            (cadddr decl)))
+                            (if (> (length decl) 3) (cadddr decl) 'none)))
           (cons (car body)
                 (map cast3c-normalize-booleans (cdr body))))))
-   ;; (assign (id X) #t) → (assign (id X) 1)
-   ;; (assign (id X) #f) → (assign (id X) 0)
-   ((and (eq? (car body) 'assign)
-         (boolean? (caddr body)))
-    (list 'assign (cadr body) (if (caddr body) 1 0)))
-   ;; Recurse
+   ;; Recurse into all sub-expressions
    (else (map cast3c-normalize-booleans body))))
 
 ;; Expand pack/unpack and member-access in a cspc body.
@@ -1081,17 +1080,6 @@
               (display "cast3c: pack/unpack expanded to bit operations")
               (newline)))
 
-        ;; Step 4c: CHP-3 boolean normalization.
-        ;; In CHP-3, booleans are 0/1 integers.  cspc's comparison operators
-        ;; and boolean variables produce (boolean #f) type declarations, but
-        ;; the M3 codegen can't mix BOOLEAN and INTEGER operations (Word.And
-        ;; on booleans → M3 type error, AND on integers → M3 type error).
-        ;; Fix: convert all boolean var-decls to 1-bit unsigned integers and
-        ;; all bare #t/#f values in assignments to 1/0.  This ensures the
-        ;; M3 codegen uses Word.* uniformly.
-        (if (chp3-mode?)
-            (set! cspc-body (cast3c-normalize-booleans cspc-body)))
-
         ;; Step 5: Set up program text
         ;; Prepend structdecl nodes for record types so codegen-m3's
         ;; find-structdecls can find them in the compiled blocks.
@@ -1130,6 +1118,19 @@
 
         (display "cast3c: compile! complete")
         (newline)
+
+        ;; Step 6a: CHP-3 boolean normalization (post-compile!).
+        ;; cspc's compile! introduces (boolean #f) typed variables for
+        ;; comparison results, remove-do guards, and implement-local-if
+        ;; flags.  These cause M3 type errors (CspBoolean.T vs UInt*.T).
+        ;; Convert them to (integer #f #f 1 ()) so M3 codegen uses UInt1.
+        (if (chp3-mode?)
+            (begin
+              (set! text10 (cast3c-normalize-booleans text10))
+              ;; Also normalize the intermediate texts that do-m3! reads
+              (if text9  (set! text9  (cast3c-normalize-booleans text9)))
+              (if text8  (set! text8  (cast3c-normalize-booleans text8)))
+              (if text7  (set! text7  (cast3c-normalize-booleans text7)))))
 
         ;; Step 6b: Re-register struct declarations.
         ;; compile! (passes.scm compile5!) overwrites *the-struct-decls*
