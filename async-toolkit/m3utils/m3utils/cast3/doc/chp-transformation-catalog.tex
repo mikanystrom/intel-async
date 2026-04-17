@@ -470,154 +470,10 @@ T4e: Arbitration & Mutual exclusion & $\forall$ schedules \\
 \end{tabular}
 \end{center}
 
-\bigskip\noindent\hrule\bigskip
+% Old duplicate T4 discussion removed (reviewed and subsumed
+% by the T4a--T4e framework above).
 
-\noindent\emph{The remainder of this section preserves the
-original T4 (More Tokens) discussion for reference.  It will
-be removed once the restructured treatment above is reviewed.}
-
-%======================================================================
-%% ORIGINAL T4 BELOW — to be removed after review
-\subsection{Original T4: More Tokens in Loop (detail)}
-\label{sec:moretokens}
-
-\paragraph{Short name.}\leavevmode More tokens in loop.
-
-\paragraph{Long name.}\leavevmode Multiple-Instruction-in-Flight Pipeline
-Transformation with Hazard Resolution.
-
-\paragraph{Description.}\leavevmode
-Transform a sequential loop body into a pipeline where multiple
-iterations execute concurrently.  This is THE transformation that
-provides throughput: without it, a pipeline processes one instruction
-at a time (lock-step); with it, $k$ instructions are in flight
-simultaneously across $k$ stages.
-
-T3 (above) adds \emph{buffer capacity} between existing stages.
-T3b is more fundamental: it transforms a sequential loop
-\begin{lstlisting}
-*[ S1; S2; S3; S4 ]     (* one token: one iteration at a time *)
-\end{lstlisting}
-into a parallel composition of loops with channels between them:
-\begin{lstlisting}
-*[ S1; c1!x ] , *[ c1?x; S2; c2!y ] , *[ c2?y; S3; c3!z ] , *[ c3?z; S4 ]
-(* k tokens: k iterations in flight simultaneously *)
-\end{lstlisting}
-
-This is not merely adding buffers---it creates new processes with
-independent control flow.  The correctness challenge arises because
-concurrent iterations may interfere through shared state.
-
-\paragraph{Precondition.}\leavevmode
-\begin{enumerate}[nosep]
-\item The loop body can be partitioned into stages at blocking
-  points (send/recv operations).
-\item Data dependencies between stages are identified.
-\item For each data hazard (read-after-write, write-after-write),
-  a resolution mechanism is specified: forwarding, stalling,
-  or pipeline bubble insertion.
-\end{enumerate}
-
-\paragraph{The hazard problem.}\leavevmode
-In the sequential spec, instruction $n$ completes entirely before
-instruction $n{+}1$ begins.  All register writes from $n$ are
-visible to $n{+}1$'s reads.  In the pipeline, instruction $n{+}1$'s
-decode overlaps instruction $n$'s execute.  A register written by
-$n$ may not yet have its new value when $n{+}1$ reads it.
-
-The hazard resolution logic (forwarding paths, stall signals,
-pipeline bubbles) is \textbf{new code} that does not appear in the
-sequential spec.  It is added by the transformation to preserve
-correctness under concurrent execution.  This logic is the hardest
-part of the transformation to get right and the most important
-part to verify.
-
-\paragraph{Proof obligation.}\leavevmode
-\emph{Flush-based refinement.}  Define a \emph{flush function}
-$\phi$ that drains the pipeline to its architectural state
-(completing all in-flight instructions without starting new ones).
-Then for all $n$:
-\[
-\phi(\textit{pipeStep}^n(\textit{init}))
-= \textit{seqStep}^n(\textit{init})
-\]
-That is: running $n$ instructions through the pipeline and then
-flushing produces the same architectural state as running $n$
-instructions through the sequential spec.
-
-\paragraph{Proof strategy.}\leavevmode
-The proof becomes tractable when the sequential spec and the
-pipeline stages share the same factored procedures.  If
-\texttt{exec\_rtype}, \texttt{exec\_branch}, etc.\ are shared
-Lean functions called by both \texttt{seqStep} and
-\texttt{pipeStep}, then the refinement reduces to showing that
-the pipeline's scheduling (with forwarding and stalling) feeds
-the same inputs to the same functions.
-
-In the MIPS pipeline proof (0~sorry), this strategy yields a
-proof discharged by \texttt{simp [flush, pipeStep, seqStep,
-stepShared]}.  The shared-procedure discipline is what makes
-the proof trivial.
-
-\paragraph{Mechanical derivation of hazard logic.}\leavevmode
-An open question: can the forwarding/stalling logic be derived
-\emph{mechanically} from the sequential spec by analyzing data
-dependencies?  If so, the transformation becomes fully automatic:
-\begin{enumerate}[nosep]
-\item Identify read/write sets per stage (from the sequential body).
-\item For each RAW dependency across stages, insert a forwarding
-  path or a stall condition.
-\item For each WAW dependency, ensure write ordering is preserved.
-\item Generate the pipeline with hazard logic.
-\item Generate the Lean proof obligation (flush-based refinement).
-\end{enumerate}
-
-The MIPS pipeline's hazard logic was hand-written.  Automating
-this derivation is a goal for the transformation handbook.
-
-\paragraph{MiniMIPS instance.}\leavevmode
-The sequential spec
-\texttt{*[ fetch; decode; execute; memory; writeback ]}
-becomes a 5-stage pipeline with forwarding from execute$\to$decode
-(register values) and stalling on load-use hazards.  The
-\texttt{branch\_pending}/\texttt{branch\_target} signals provide
-the feedback path from execute to fetch.  The flush function
-extracts the register file, PC, and memory state from the pipeline
-registers.
-
-\paragraph{Relationship to T1, T2, T3.}\leavevmode
-\begin{itemize}[nosep]
-\item T1 (DDD/Projection) decomposes a process into sub-processes
-  that communicate.  T4 is a specific application of T1 where the
-  decomposition follows the loop body's sequential structure.
-\item T2 (Straight Pipelining) cuts the body at blocking points.
-  T4 goes further: it allows multiple iterations to overlap.
-\item T3 (Slack) and T6 are \textbf{complementary, not nested}.
-  T4 creates the concurrent structure (multiple stages as separate
-  processes).  T3 adds buffer capacity between them so they can
-  run at different speeds.  A pipeline needs both: T4 for
-  throughput, T3 for timing flexibility.  You can apply T6 without
-  T3 (lock-step pipeline) or T3 without T4 (buffered channels,
-  single iteration in flight).  Neither subsumes the other.
-\end{itemize}
-
-\paragraph{For the AI handbook.}\leavevmode
-An agent applying T3b needs:
-\begin{enumerate}[nosep]
-\item The sequential spec with identified stage boundaries.
-\item The data-dependency graph (which stages read/write which state).
-\item A template for forwarding/stalling logic per hazard class.
-\item The flush function template.
-\item The Lean proof skeleton: show flush~$\circ$~pipeStep$^n$ =
-  seqStep$^n$ using shared procedures.
-\end{enumerate}
-
-If the sequential spec follows the factored-procedure discipline
-(REFERENCE\_STRUCTURE pattern), items 1--4 are derivable from
-the code structure.  Item~5 is auto-discharged by \texttt{simp}
-when the procedures are shared.
-
-
+% (Original T4 detail removed — subsumed by T4a--T4e above.)
 %======================================================================
 \section{T5: Representation Transformation (Abstraction)}
 \label{sec:repr}
@@ -803,6 +659,66 @@ pattern where the server is parameterized by the operation width.
 
 
 %======================================================================
+\section{Broader Theoretical Foundations}
+\label{sec:foundations}
+%======================================================================
+
+The transformations in this catalog draw on several independent
+lines of work beyond the Martin synthesis tradition.
+
+\paragraph{Dataflow semantics.}\leavevmode
+Kahn~\cite{kahn74} proved that the input-output function of a
+process network is independent of scheduling, provided each
+process is continuous (monotone on partial histories).  This is
+the theoretical basis for slack elasticity: adding buffers changes
+scheduling but not the function.  Manohar and
+Martin~\cite{manohar-martin98} specialized this to CHP.
+
+\paragraph{Retiming.}\leavevmode
+Leiserson and Saxe~\cite{leiserson91} introduced retiming for
+synchronous circuits: moving registers across combinational logic
+to optimize clock period.  For slack-elastic CHP, the analogous
+operation is moving computation across a channel boundary---if
+process~A computes $f(x)$ and sends it to~B, retiming moves the
+$f$ computation into~B (which now receives~$x$ and computes $f$
+itself).  The channel value sequence changes, but the end-to-end
+behavior is preserved.
+
+\paragraph{Synchronous dataflow.}\leavevmode
+Lee and Messerschmitt~\cite{lee87} formalized static scheduling
+and buffer sizing for dataflow graphs with fixed token rates.
+Their results on buffer-bound computation apply directly to our
+slack analysis: given a pipeline with known stage latencies,
+the minimum buffering for full throughput can be computed
+statically.
+
+\paragraph{Refinement calculus.}\leavevmode
+Back and von Wright~\cite{back98} and Morgan~\cite{morgan94}
+formalized correctness-preserving program transformation as
+\emph{refinement}: each transformation step narrows the set of
+permitted behaviors.  Our T5 (representation transformation via
+Galois insertion) is a direct application.  Roscoe~\cite{roscoe98}
+extended refinement to CSP, providing the theoretical basis for
+our flush-based pipeline proofs.
+
+\paragraph{Verified compilation.}\leavevmode
+Leroy~\cite{leroy09} demonstrated that every compiler pass can be
+a proved-correct transformation (CompCert).  Our cast3c compilation
+pipeline follows the same principle: each transformation
+(adapter, 9-pass optimization, codegen) should preserve the
+observable behavior of the CHP source.
+
+\paragraph{Classical foundations.}\leavevmode
+Hoare~\cite{hoare85} established the algebraic laws of CSP that
+underpin our process transformations.  Dijkstra~\cite{dijkstra76}
+introduced predicate transformers and the weakest-precondition
+calculus, which provides the semantic framework for reasoning about
+sequential refinement.  Chandy and Misra~\cite{chandy88}
+extended this to parallel program derivation through the UNITY
+framework.
+
+
+%======================================================================
 \section{Cross-Reference Matrix}
 \label{sec:xref}
 %======================================================================
@@ -906,6 +822,57 @@ analysis of programs by construction or approximation of
 fixpoints,''
 in \emph{Proc.\ 4th ACM SIGPLAN--SIGACT Symposium on Principles
 of Programming Languages (POPL)}, pp.~238--252, 1977.
+
+\bibitem{kahn74}
+G.~Kahn,
+``The semantics of a simple language for parallel programming,''
+in \emph{Information Processing~74: Proc.\ IFIP Congress~74},
+pp.~471--475, North-Holland, 1974.
+
+\bibitem{leiserson91}
+C.~E.~Leiserson and J.~B.~Saxe,
+``Retiming synchronous circuitry,''
+\emph{Algorithmica}, 6(1):5--35, 1991.
+
+\bibitem{lee87}
+E.~A.~Lee and D.~G.~Messerschmitt,
+``Synchronous data flow,''
+\emph{Proc.\ IEEE}, 75(9):1235--1245, 1987.
+
+\bibitem{back98}
+R.-J.~Back and J.~von Wright,
+\emph{Refinement Calculus: A Systematic Introduction},
+Springer-Verlag, 1998.
+
+\bibitem{morgan94}
+C.~Morgan,
+\emph{Programming from Specifications}, 2nd~ed.,
+Prentice Hall, 1994.
+
+\bibitem{roscoe98}
+A.~W.~Roscoe,
+\emph{The Theory and Practice of Concurrency},
+Prentice Hall, 1998.
+
+\bibitem{leroy09}
+X.~Leroy,
+``Formal verification of a realistic compiler,''
+\emph{Communications of the ACM}, 52(7):107--115, 2009.
+
+\bibitem{hoare85}
+C.~A.~R.~Hoare,
+\emph{Communicating Sequential Processes},
+Prentice Hall, 1985.
+
+\bibitem{dijkstra76}
+E.~W.~Dijkstra,
+\emph{A Discipline of Programming},
+Prentice-Hall, 1976.
+
+\bibitem{chandy88}
+K.~M.~Chandy and J.~Misra,
+\emph{Parallel Program Design: A Foundation},
+Addison-Wesley, 1988.
 
 \end{thebibliography}
 
