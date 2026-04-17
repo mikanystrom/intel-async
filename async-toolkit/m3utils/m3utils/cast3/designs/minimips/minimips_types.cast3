@@ -174,7 +174,7 @@ interface MipsTypes;
   const EXP_MAX = 255;
 
   (* Generic sign extension *)
-  procedure sign_ext16(x : -word) : word
+  procedure sign_ext16(-x : word) : word
     = begin
         [ x >= SIGN16 ->
             sign_ext16 := (x | UPPER16) & MASK32
@@ -182,7 +182,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure sign_ext8(x : -word) : word
+  procedure sign_ext8(-x : word) : word
     = begin
         [ x >= SIGN8 ->
             sign_ext8 := (x | UPPER8) & MASK32
@@ -190,7 +190,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure signed_lt(a : -word; b : -word) : nat
+  procedure signed_lt(-a : word; -b : word) : nat
     = begin
         [ a >= SIGN32 && b < SIGN32 -> signed_lt := 1
         [] a < SIGN32 && b >= SIGN32 -> signed_lt := 0
@@ -199,7 +199,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure arith_shr(x : -word; amt : -nat) : word
+  procedure arith_shr(-x : word; -amt : nat) : word
     = begin
         [ x >= SIGN32 ->
             arith_shr := ((x >> amt) | (MASK32 << (WORD_WIDTH - amt)))
@@ -208,7 +208,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure add_overflows(a : -word; b : -word) : bool
+  procedure add_overflows(-a : word; -b : word) : bool
     = begin
         var sum : word;
         sum := (a + b) & MASK32;
@@ -220,7 +220,7 @@ interface MipsTypes;
         ]
       end;
 
-  procedure sub_overflows(a : -word; b : -word) : bool
+  procedure sub_overflows(-a : word; -b : word) : bool
     = begin
         sub_overflows := add_overflows(a, (0 - b) & MASK32)
       end;
