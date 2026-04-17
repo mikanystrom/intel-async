@@ -396,21 +396,22 @@ interface MipsSeq;
   import MipsTypes;
 
   type T <: process (
-    +LoadAddr : port MipsTypes.word;
-    -LoadData : port MipsTypes.word;
-    +Result   : port MipsTypes.word
+    +LoadAddr  : port MipsTypes.addr;
+    -LoadData  : port MipsTypes.word;
+    +Result    : port MipsTypes.word;
+    -Interrupt : port bool
   );
 end MipsSeq.
 
 module MipsSeq;
   import MipsTypes;
-  import MipsExecute;
-  interface MipsArith = ArithOps(MipsTypes.wordsize);
+  import MipsExecute, MipsArith;
 
   reveal T = process (
-    +LoadAddr : port MipsTypes.word;
-    -LoadData : port MipsTypes.word;
-    +Result   : port MipsTypes.word
+    +LoadAddr  : port MipsTypes.addr;
+    -LoadData  : port MipsTypes.word;
+    +Result    : port MipsTypes.word;
+    -Interrupt : port bool
   ) =
   chp {
     var
@@ -429,11 +430,10 @@ module MipsSeq;
       branch_pending := false;
       *[ running ->
         var
-          instr             : MipsTypes.word;
-          op                : MipsTypes.opfield;
-          in_delay_slot     : bool;
-          exc_code          : exception_enum;
-          interrupt_pending : bool;
+          instr         : MipsTypes.word;
+          op            : MipsTypes.opfield;
+          in_delay_slot : bool;
+          exc_code      : exception_enum;
         begin
           (* Delay slot bookkeeping *)
           in_delay_slot := branch_pending;
@@ -442,13 +442,20 @@ module MipsSeq;
           ];
 
           (* Check for pending interrupts before fetch.
+             Probe the Interrupt channel: if the environment has
+             sent something, read it and take the interrupt.
              This is the ONE nondeterministic selection in the design:
              the environment decides when interrupts arrive. *)
-          MipsExecute.check_interrupts(cp0, interrupt_pending);
-          [ interrupt_pending ->
-              exc_code := EXC_INT
-          :  else ->
-              exc_code := EXC_NONE
+          exc_code := EXC_NONE;
+          [ #Interrupt ->
+              var irq : bool;
+              begin
+                Interrupt ? irq;
+                [ irq -> exc_code := EXC_INT
+                [] else -> skip
+                ]
+              end
+          :  else -> skip
           ];
 
           (* Fetch *)
