@@ -176,23 +176,31 @@ The following decisions supersede the original draft manual:
   \keyword{assume}, \keyword{guarantee}, \keyword{invariant}
   take boolean expressions over ghost variables, not strings.
 
-\item \textbf{Symbolic operators per FCSP.}
-  CHP-3 uses FCSP's symbolic operators throughout:
-  \op{/}~(division), \op{\%}~(remainder), \op{\&}~(bit AND),
-  \op{|}~(bit OR), \op{\^}~(bit XOR), \op{\~{}}~(bit NOT).
-  Pascal/M3-style word operators (\texttt{div}, \texttt{mod},
-  \texttt{and}, \texttt{or}, \texttt{xor}, \texttt{not}) are
-  \emph{not} in CHP-3.  Add bracketed conditional~\op{<? c -> e1 : else -> e2 >}.
-  Add~\keyword{abort}.  Add floored~\op{div}/\op{mod} (distinct from
-  truncating~\op{/}/\op{\%}).
-  \emph{Rationale:} CHP-3 inherits FCSP expression syntax exactly
-  (per the ``follow FCSP'' principle).  The only intentional
-  deltas from FCSP expression syntax are \op{=} (equality in
-  CHP-3, assignment in FCSP) and \op{\#} (not-equal in CHP-3).
+\item \textbf{Operators: symbolic for bitwise, both forms for division.}
+  CHP-3 uses FCSP's symbolic operators for bitwise operations:
+  \op{\&}~(AND), \op{|}~(OR), \op{\^}~(XOR), \op{\~{}}~(NOT).
+  Pascal/M3-style word operators (\texttt{and}, \texttt{or},
+  \texttt{xor}, \texttt{not}) are \emph{not} in CHP-3.
+
+  CHP-3 has \emph{both} forms of integer division:
+  \begin{itemize}[nosep]
+  \item \op{/}~\op{\%} --- truncated (toward zero) per FCSP.
+        Division by zero returns~0.
+  \item \keyword{div}~\keyword{mod} --- floored (toward $-\infty$) per M3.
+        Division by zero is an error.
+  \end{itemize}
+
+  Conditional expression: \op{<?}~\nonterminal{cond}~\op{->}~%
+  \nonterminal{then}~\op{[]}~\keyword{else}~\op{->}~%
+  \nonterminal{else}~\op{>}.
+
   FCSP's postfix~\texttt{L?} (receive-expression) and
-  \texttt{L\#?} (peek) are preserved.  Using M3-style word operators
-  would split the syntax in two inconsistent directions and break
-  porting from FCSP.
+  \texttt{\#L?} (peek) are preserved.
+  \emph{Rationale:} CHP-3 inherits FCSP expression syntax
+  exactly where the features overlap.  The only intentional
+  deltas are \op{=} (equality in CHP-3, assignment in FCSP)
+  and \op{\#} (not-equal in CHP-3), plus the addition of
+  \keyword{div}/\keyword{mod} and \op{<?~?>}.
 
 \item \textbf{\keyword{begin}..\keyword{end} for procedure/task
   bodies.}  Braces only for \keyword{chp\{\}},
@@ -290,11 +298,11 @@ Identifiers are case-sensitive.  By convention:
 abort       abstract    abstraction array     as        assert
 assume      begin       bitsize     bits      bool      by
 bytesize    channel     chp         const
-decode      else        end         env       exports   extends
-external    false       first       from
+decode      div         else        end       env       exports
+extends     external    false       first     from
 ghost       gray        guarantee
-import      int         interface   invariant
-last        module      nat         new
+import      in          int         interface invariant
+last        mod         module      nat       new       nil
 of          onehot      ord         override
 port        pred        print       procedure process   prs
 record      rep         replace     represents reveal
@@ -332,17 +340,19 @@ Double-quoted: \texttt{"hello"}.  Standard C escape sequences:
 \toprule
 Token & Meaning \\
 \midrule
-\op{+} \op{-} \op{*} \op{/} \op{\%} & Arithmetic \\
+\op{+} \op{-} \op{*} \op{/} \op{\%} & Arithmetic (truncated division) \\
+\keyword{div} \keyword{mod} & Floored division / remainder \\
 \op{**} & Exponentiation (right-associative) \\
 \op{=} \op{\#} \op{<} \op{>} \op{<=} \op{>=} & Comparison \\
-\op{\&} \op{|} \op{\^{}} \op{\~{}} & Bitwise/logical \\
+\op{\&} \op{|} \op{\^{}} \op{\~{}} & Bitwise \\
 \op{<<} \op{>>} & Shift \\
 \op{\&\&} \op{||} & Short-circuit logical and/or \\
-\op{++} \op{--} & Post-increment / post-decrement \\
-\op{?} (ternary) & \nonterminal{guard}~\op{?}~\nonterminal{then}~\op{:}~\nonterminal{else} \\
+\op{<? ... >} & Conditional expression \\
 \op{!} & Send \\
-\op{?} (receive) & Receive \\
-\op{\#} (probe) & Probe (prefix) \\
+\op{?} (postfix) & Receive expression (FCSP) \\
+\op{\#} (prefix) & Probe \\
+\op{\#?} & Peek (probe + read without consuming) \\
+\keyword{in} & Set membership \\
 \op{:=} & Assignment \\
 \op{..} & Range \\
 \op{->} & Guard arrow \\
