@@ -75,8 +75,8 @@ module NICFront;
   import RxPkt;
   reveal T = process
     subcells {
-      var txq : NFIFO.T(16, TxPkt)(TxIn, TxOut);
-      var rxq : NFIFO.T(16, RxPkt)(RxIn, RxOut);
+      var txq : NFIFO(16, TxPkt).T(TxIn, TxOut);
+      var rxq : NFIFO(16, RxPkt).T(RxIn, RxOut);
     }
   end;
 begin

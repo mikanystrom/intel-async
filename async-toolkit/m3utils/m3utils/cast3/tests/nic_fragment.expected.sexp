@@ -45,11 +45,9 @@
     (import "RxPkt")
     (reveal "T" (process
       (subcells
-        (instance "txq"
-          (qualified-type "NFIFO" "T")
-          (actuals (int-lit 16) (ident "TxPkt"))
+        (new-instance "txq"
+          (inst-type "NFIFO" (actuals (int-lit 16) (ident "TxPkt")) "T")
           (bindings (ident "TxIn") (ident "TxOut")))
-        (instance "rxq"
-          (qualified-type "NFIFO" "T")
-          (actuals (int-lit 16) (ident "RxPkt"))
+        (new-instance "rxq"
+          (inst-type "NFIFO" (actuals (int-lit 16) (ident "RxPkt")) "T")
           (bindings (ident "RxIn") (ident "RxOut"))))))))

@@ -12,13 +12,11 @@
     (reveal "T" (process
       (subcells
         (chan-decl "mid" (channel-type (bits-type (ident "W"))))
-        (instance "s0"
-          (qualified-type "Stage" "T")
-          (actuals (ident "W") (int-lit 1))
+        (new-instance "s0"
+          (inst-type "Stage" (actuals (ident "W") (int-lit 1)) "T")
           (bindings (ident "L") (ident "mid")))
-        (instance "s1"
-          (qualified-type "Stage" "T")
-          (actuals (ident "W") (int-lit 0))
+        (new-instance "s1"
+          (inst-type "Stage" (actuals (ident "W") (int-lit 0)) "T")
           (bindings (ident "mid") (ident "R")))))))
   (interface-inst "TwoStage8" "TwoStage" (actuals (int-lit 8)))
   (interface-inst "TwoStage16" "TwoStage" (actuals (int-lit 16))))

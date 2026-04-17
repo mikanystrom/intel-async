@@ -21,8 +21,8 @@ module DoublerImpl exports Doubler;
   reveal T = process
     subcells {
       var mid : channel(nat[8]);
-      var s0 : AddK.T(8, 0)(L, mid);
-      var s1 : AddK.T(8, 0)(mid, R);
+      var s0 : AddK(8, 0).T(L, mid);
+      var s1 : AddK(8, 0).T(mid, R);
     }
   end;
 begin

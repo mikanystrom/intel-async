@@ -20,8 +20,8 @@ module Pipeline;
   reveal T = process
     subcells {
       var mid : channel(bits[8]);
-      var s0 : Stage.T(8, 1)(L, mid);
-      var s1 : Stage.T(8, 0)(mid, R);
+      var s0 : Stage(8, 1).T(L, mid);
+      var s1 : Stage(8, 0).T(mid, R);
     }
   end;
 begin

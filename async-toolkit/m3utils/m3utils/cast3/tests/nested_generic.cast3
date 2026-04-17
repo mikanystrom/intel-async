@@ -12,8 +12,8 @@ module TwoStage(W : nat);
   reveal T = process
     subcells {
       var mid : channel(bits[W]);
-      var s0 : Stage.T(W, 1)(L, mid);
-      var s1 : Stage.T(W, 0)(mid, R);
+      var s0 : Stage(W, 1).T(L, mid);
+      var s1 : Stage(W, 0).T(mid, R);
     }
   end;
 begin

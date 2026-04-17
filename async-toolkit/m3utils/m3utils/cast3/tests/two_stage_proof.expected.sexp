@@ -17,13 +17,11 @@
     (reveal "T" (process
       (subcells
         (chan-decl "mid" (channel-type (nat-sugar-type (int-lit 8))))
-        (instance "s0"
-          (qualified-type "AddK" "T")
-          (actuals (int-lit 8) (int-lit 0))
+        (new-instance "s0"
+          (inst-type "AddK" (actuals (int-lit 8) (int-lit 0)) "T")
           (bindings (ident "L") (ident "mid")))
-        (instance "s1"
-          (qualified-type "AddK" "T")
-          (actuals (int-lit 8) (int-lit 0))
+        (new-instance "s1"
+          (inst-type "AddK" (actuals (int-lit 8) (int-lit 0)) "T")
           (bindings (ident "mid") (ident "R")))))))
   (module-extends "DoublerProof" "DoublerImpl"
     (replace "s0" (qualified-type "AddKVerified" "T"))
