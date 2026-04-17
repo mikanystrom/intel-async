@@ -3,8 +3,9 @@
 // This file is the template. Agents: make the real code match this.
 // ====================================================================
 
+
 // ====================================================================
-// FILE 1: arith_ops.cast3 — Generic N-bit arithmetic helpers
+// FILE 1: arith_ops.cast3 — N-bit arithmetic helpers
 // ====================================================================
 
 interface ArithOps(N : nat);
@@ -80,39 +81,45 @@ end ArithOps.
 // ====================================================================
 
 interface MipsTypes;
-  // Named types — NEVER write bits[32] in process code
-  type word   = bits[32];
-  type half   = bits[16];
+  (* Named types — NEVER write bits[32] in process code *)
+  const wordsize = 32;
+  type word   = bits[wordsize];
+  type half   = bits[wordsize / 2];
   type byte   = bits[8];
-  type regidx = bits[5];
-  type opfield = bits[6];
-  type shamt  = bits[5];
-  type funct  = bits[6];
-  type jimm   = bits[26];
 
-  // Instruction format records
-  type rtype_fields = structure
+  const numregs = 32;
+  type regidx = bits[log2(numregs)];
+
+  type opfield = bits[6];
+  type sa_field = bits[5];   (* shift amount *)
+  type funct   = bits[6];
+
+  const jimmsize = wordsize - bitsize(opfield);
+  type jimm = bits[jimmsize];
+
+  (* Instruction format records *)
+  type rtype_fields = record
     op : opfield;
     rs : regidx;
     rt : regidx;
     rd : regidx;
-    sa : shamt;
+    sa : sa_field;
     fn : funct;
   end;
 
-  type itype_fields = structure
+  type itype_fields = record
     op  : opfield;
     rs  : regidx;
     rt  : regidx;
     imm : half;
   end;
 
-  type jtype_fields = structure
+  type jtype_fields = record
     op     : opfield;
     target : jimm;
   end;
 
-  // Enum representations — NEVER use const for enumerated values
+  (* Opcode enum with encoding *)
   type opcode_enum = { OP_SPECIAL, OP_REGIMM, OP_J, OP_JAL,
                        OP_BEQ, OP_BNE, OP_BLEZ, OP_BGTZ,
                        OP_ADDIU, OP_SLTI, OP_SLTIU,
@@ -130,171 +137,160 @@ interface MipsTypes;
     OP_SB = 40, OP_SH = 41, OP_SW = 43
   };
 
-  // ... funct_enum, exception_enum, etc. same pattern ...
+  (* Opcode classification sets *)
+  const rtype_ops  = set of opfield { OP_SPECIAL };
 
-  // True scalar constants (NOT enumerated values)
-  const NUM_REGS  = 32;
+  const branch_ops = set of opfield { OP_BEQ, OP_BNE, OP_BLEZ,
+                                      OP_BGTZ };
+
+  const jump_ops   = set of opfield { OP_J, OP_JAL };
+
+  const load_ops   = set of opfield { OP_LB, OP_LH, OP_LW,
+                                      OP_LBU, OP_LHU };
+
+  const store_ops  = set of opfield { OP_SB, OP_SH, OP_SW };
+
+  const itype_ops  = set of opfield { OP_ADDIU, OP_SLTI, OP_SLTIU,
+                                      OP_ANDI, OP_ORI, OP_XORI,
+                                      OP_LUI };
+
+  (* ... funct_enum, exception_enum, etc. same pattern ... *)
+
+  (* True scalar constants *)
   const IMEM_SIZE = 4096;
   const DMEM_SIZE = 65536;
   const EXC_VECTOR = 16_80000080;
   const HALT_SENTINEL = 16_DEADBEEF;
 
-  // Array types
-  type regfile_t = array [0..NUM_REGS - 1] of word;
+  (* Array types *)
+  type regfile_t = array [0..numregs - 1] of word;
   type dmem_t    = array [0..DMEM_SIZE - 1] of byte;
-  type cp0_t     = array [0..NUM_REGS - 1] of word;
+  type cp0_t     = array [0..numregs - 1] of word;
 end MipsTypes.
 
 
 // ====================================================================
-// FILE 3: minimips_decode.cast3 — Instruction decode
-// ====================================================================
-
-interface MipsDecode;
-  import MipsTypes;
-
-  // Decode an instruction word into fields.
-  // All outputs via + parameters.
-  procedure instr_decode(
-    -instr   : MipsTypes.word,
-    +op      : MipsTypes.opfield,
-    +rs      : MipsTypes.regidx,
-    +rt      : MipsTypes.regidx,
-    +rd      : MipsTypes.regidx,
-    +shamt_v : MipsTypes.shamt,
-    +funct_v : MipsTypes.funct,
-    +imm     : MipsTypes.word,
-    +jtarget : MipsTypes.jimm
-  );
-end MipsDecode.
-
-module MipsDecode;
-  import MipsTypes;
-
-  procedure instr_decode(
-    -instr   : MipsTypes.word,
-    +op      : MipsTypes.opfield,
-    +rs      : MipsTypes.regidx,
-    +rt      : MipsTypes.regidx,
-    +rd      : MipsTypes.regidx,
-    +shamt_v : MipsTypes.shamt,
-    +funct_v : MipsTypes.funct,
-    +imm     : MipsTypes.word,
-    +jtarget : MipsTypes.jimm
-  )
-  var
-    rf  : MipsTypes.rtype_fields;
-    itf : MipsTypes.itype_fields;
-    jtf : MipsTypes.jtype_fields;
-  begin
-    rf  := unpack(instr);
-    itf := unpack(instr);
-    jtf := unpack(instr);
-    op      := rf.op;
-    rs      := rf.rs;
-    rt      := rf.rt;
-    rd      := rf.rd;
-    shamt_v := rf.sa;
-    funct_v := rf.fn;
-    imm     := MipsArith.sign_ext(itf.imm, 16);
-    jtarget := jtf.target
-  end instr_decode;
-
-end MipsDecode.
-
-
-// ====================================================================
-// FILE 4: minimips_execute.cast3 — Execute procedures
+// FILE 3: minimips_execute.cast3 — Execute procedures
+//
+// No instr_decode procedure needed — decode is just an unpack
+// into the right record format, done inline at the call site.
+//
+// Each procedure returns a result record — no + parameters.
 // ====================================================================
 
 interface MipsExecute;
   import MipsTypes;
 
+  (* Result types — one per instruction class *)
+
+  type alu_result = record
+    value     : MipsTypes.word;
+    dest      : MipsTypes.regidx;
+    reg_write : bool;
+    exc_code  : exception_enum;
+  end;
+
+  type branch_result = record
+    taken  : bool;
+    target : MipsTypes.word;
+  end;
+
+  type jump_result = record
+    target    : MipsTypes.word;
+    link_val  : MipsTypes.word;
+    link_reg  : MipsTypes.regidx;
+    do_link   : bool;
+  end;
+
+  type load_result = record
+    value : MipsTypes.word;
+    dest  : MipsTypes.regidx;
+  end;
+
   procedure exec_rtype(
-    -funct_v  : MipsTypes.funct,
-    -rs_val   : MipsTypes.word,
-    -rt_val   : MipsTypes.word,
-    -shamt_v  : MipsTypes.shamt,
-    +result   : MipsTypes.word,
-    +dest     : MipsTypes.regidx,
-    -rd       : MipsTypes.regidx,
-    +reg_write : bool,
-    +exc_code : exception_enum
-  );
+    -instr  : MipsTypes.rtype_fields,
+    -rs_val : MipsTypes.word,
+    -rt_val : MipsTypes.word
+  ) : alu_result;
 
   procedure exec_itype(
-    -op       : MipsTypes.opfield,
-    -rs_val   : MipsTypes.word,
-    -rt_val   : MipsTypes.word,
-    -imm      : MipsTypes.word,
-    +result   : MipsTypes.word,
-    +dest     : MipsTypes.regidx,
-    -rt       : MipsTypes.regidx,
-    +reg_write : bool
-  );
+    -instr  : MipsTypes.itype_fields,
+    -rs_val : MipsTypes.word
+  ) : alu_result;
 
   procedure exec_branch(
-    -op       : MipsTypes.opfield,
-    -rs_val   : MipsTypes.word,
-    -rt_val   : MipsTypes.word,
-    -imm      : MipsTypes.word,
-    -pc       : MipsTypes.word,
-    -jtarget  : MipsTypes.jimm,
-    +taken    : bool,
-    +target   : MipsTypes.word
-  );
+    -instr  : MipsTypes.itype_fields,
+    -rs_val : MipsTypes.word,
+    -rt_val : MipsTypes.word,
+    -pc     : MipsTypes.word
+  ) : branch_result;
 
-  // ... exec_memory, exec_cop0, handle_exception ...
+  procedure exec_jump(
+    -instr : MipsTypes.jtype_fields,
+    -pc    : MipsTypes.word
+  ) : jump_result;
+
+  procedure exec_load(
+    -instr  : MipsTypes.itype_fields,
+    -rs_val : MipsTypes.word,
+    -mem    : MipsTypes.dmem_t
+  ) : load_result;
+
+  procedure exec_store(
+    -instr  : MipsTypes.itype_fields,
+    -rs_val : MipsTypes.word,
+    -rt_val : MipsTypes.word,
+    +-mem   : MipsTypes.dmem_t
+  );
 end MipsExecute.
 
 module MipsExecute;
   import MipsTypes;
-  import MipsArith;
+  interface MipsArith = ArithOps(MipsTypes.wordsize);
 
   procedure exec_rtype(
-    -funct_v  : MipsTypes.funct,
-    -rs_val   : MipsTypes.word,
-    -rt_val   : MipsTypes.word,
-    -shamt_v  : MipsTypes.shamt,
-    +result   : MipsTypes.word,
-    +dest     : MipsTypes.regidx,
-    -rd       : MipsTypes.regidx,
-    +reg_write : bool,
-    +exc_code : exception_enum
-  )
+    -instr  : MipsTypes.rtype_fields,
+    -rs_val : MipsTypes.word,
+    -rt_val : MipsTypes.word
+  ) : alu_result =
+  (* Dispatch on funct field for R-type instructions. *)
+  var
+    r : alu_result;
   begin
-    reg_write := true;
-    exc_code := EXC_NONE;
-    dest := rd;
-    [ funct_v = FN_ADD ->
-        result := (rs_val + rt_val) & MipsArith.MASK;
+    r.reg_write := true;
+    r.exc_code := EXC_NONE;
+    r.dest := instr.rd;
+    [ instr.fn = FN_ADDU ->
+        r.value := (rs_val + rt_val) & MipsArith.MASK
+    : instr.fn = FN_ADD ->
+        r.value := (rs_val + rt_val) & MipsArith.MASK;
         [ MipsArith.add_overflows(rs_val, rt_val) ->
-            exc_code := EXC_OVF; reg_write := false
+            r.exc_code := EXC_OVF; r.reg_write := false
         : else -> skip
         ]
-    : funct_v = FN_ADDU ->
-        result := (rs_val + rt_val) & MipsArith.MASK
-    : funct_v = FN_SUB ->
-        result := (rs_val - rt_val) & MipsArith.MASK;
-        [ MipsArith.sub_overflows(rs_val, rt_val) ->
-            exc_code := EXC_OVF; reg_write := false
-        : else -> skip
-        ]
-    : funct_v = FN_SLT ->
-        result := b2i(MipsArith.signed_lt(rs_val, rt_val) = 1)
-    // ... remaining R-type instructions ...
+    : instr.fn = FN_SLT ->
+        r.value := b2i(MipsArith.signed_lt(rs_val, rt_val) = 1)
+    : instr.fn = FN_SLL ->
+        r.value := (rt_val << instr.sa) & MipsArith.MASK
+    (* ... remaining R-type instructions ... *)
     : else ->
-        exc_code := EXC_RI; reg_write := false
-    ]
+        r.exc_code := EXC_RI; r.reg_write := false
+    ];
+    exec_rtype := r
   end exec_rtype;
 
-  // ... exec_itype, exec_branch, exec_memory, etc. same pattern ...
+  (* ... exec_itype, exec_branch, exec_jump, exec_load, exec_store ... *)
 
 end MipsExecute.
 
 
 // ====================================================================
-// FILE 5: minimips_seq.cast3 — Sequential spec (~20 line main loop)
+// FILE 4: minimips_seq.cast3 — Sequential spec
+//
+// The main loop is short because:
+//   - Decode is just unpack (no procedure call)
+//   - Execute dispatches to procedures by opcode class
+//   - Sets classify opcodes, eliminating long guard chains
 // ====================================================================
 
 interface MipsSeq;
@@ -309,11 +305,8 @@ end MipsSeq.
 
 module MipsSeq;
   import MipsTypes;
-  import MipsDecode;
   import MipsExecute;
-
-  // Instantiate generic arithmetic for 32-bit
-  interface MipsArith = ArithOps(32);
+  interface MipsArith = ArithOps(MipsTypes.wordsize);
 
   reveal T = process (
     +LoadAddr : port MipsTypes.word;
@@ -321,64 +314,101 @@ module MipsSeq;
     +Result   : port MipsTypes.word
   )
   chp {
-    // Architectural state
     var
-      reg : MipsTypes.regfile_t;
-      mem : MipsTypes.dmem_t;
-      pc  : MipsTypes.word;
-      hi  : MipsTypes.word;
-      lo  : MipsTypes.word;
-      cp0 : MipsTypes.cp0_t;
+      reg     : MipsTypes.regfile_t;
+      mem     : MipsTypes.dmem_t;
+      pc      : MipsTypes.word;
+      hi      : MipsTypes.word;
+      lo      : MipsTypes.word;
+      cp0     : MipsTypes.cp0_t;
+      running : bool;
     begin
       pc := 0;
-      *[
-        // Decode temporaries — local to each iteration
+      running := true;
+      *[ running ->
         var
-          instr    : MipsTypes.word;
-          op       : MipsTypes.opfield;
-          rs, rt, rd : MipsTypes.regidx;
-          shamt_v  : MipsTypes.shamt;
-          funct_v  : MipsTypes.funct;
-          imm      : MipsTypes.word;
-          jtarget  : MipsTypes.jimm;
-          result   : MipsTypes.word;
-          dest     : MipsTypes.regidx;
-          reg_write : bool;
-          exc_code : exception_enum;
-          taken    : bool;
-          target   : MipsTypes.word;
+          instr      : MipsTypes.word;
+          op         : MipsTypes.opfield;
+          result     : MipsTypes.word;
+          dest       : MipsTypes.regidx;
+          reg_write  : bool;
+          exc_code   : exception_enum;
+          taken      : bool;
+          target     : MipsTypes.word;
         begin
-          // Fetch
+          (* Fetch *)
           LoadAddr ! pc;
           LoadData ? instr;
+          op := unpack(instr).op;    (* extract just the opfield *)
 
-          // Decode
-          MipsDecode.instr_decode(instr, op, rs, rt, rd,
-                                 shamt_v, funct_v, imm, jtarget);
+          (* Decode + execute: dispatch on opcode class.
+             Each arm: unpack into the right record, call procedure,
+             use the returned result record. *)
+          [ op in MipsTypes.rtype_ops ->
+              var ri : MipsTypes.rtype_fields := unpack(instr);
+                  ar : MipsExecute.alu_result;
+              begin
+                ar := MipsExecute.exec_rtype(ri, reg[ri.rs], reg[ri.rt]);
+                [ ar.reg_write & (ar.dest # 0) -> reg[ar.dest] := ar.value
+                : else -> skip
+                ];
+                pc := (pc + 4) & MipsArith.MASK
+              end
 
-          // Execute (dispatch on opcode)
-          [ op = OP_SPECIAL ->
-              MipsExecute.exec_rtype(funct_v, reg[rs], reg[rt],
-                                     shamt_v, result, dest, rd,
-                                     reg_write, exc_code)
-          : op = OP_BEQ | op = OP_BNE | op = OP_BLEZ |
-            op = OP_BGTZ | op = OP_J | op = OP_JAL ->
-              MipsExecute.exec_branch(op, reg[rs], reg[rt],
-                                      imm, pc, jtarget,
-                                      taken, target)
+          : op in MipsTypes.branch_ops ->
+              var ii : MipsTypes.itype_fields := unpack(instr);
+                  br : MipsExecute.branch_result;
+              begin
+                br := MipsExecute.exec_branch(ii, reg[ii.rs], reg[ii.rt], pc);
+                [ br.taken -> pc := br.target
+                : else -> pc := (pc + 4) & MipsArith.MASK
+                ]
+              end
+
+          : op in MipsTypes.jump_ops ->
+              var ji : MipsTypes.jtype_fields := unpack(instr);
+                  jr : MipsExecute.jump_result;
+              begin
+                jr := MipsExecute.exec_jump(ji, pc);
+                [ jr.do_link & (jr.link_reg # 0) ->
+                    reg[jr.link_reg] := jr.link_val
+                : else -> skip
+                ];
+                pc := jr.target
+              end
+
+          : op in MipsTypes.load_ops ->
+              var ii : MipsTypes.itype_fields := unpack(instr);
+                  lr : MipsExecute.load_result;
+              begin
+                lr := MipsExecute.exec_load(ii, reg[ii.rs], mem);
+                [ lr.dest # 0 -> reg[lr.dest] := lr.value
+                : else -> skip
+                ];
+                pc := (pc + 4) & MipsArith.MASK
+              end
+
+          : op in MipsTypes.store_ops ->
+              var ii : MipsTypes.itype_fields := unpack(instr);
+              begin
+                MipsExecute.exec_store(ii, reg[ii.rs], reg[ii.rt], mem);
+                pc := (pc + 4) & MipsArith.MASK
+              end
+
+          : op in MipsTypes.itype_ops ->
+              var ii : MipsTypes.itype_fields := unpack(instr);
+                  ar : MipsExecute.alu_result;
+              begin
+                ar := MipsExecute.exec_itype(ii, reg[ii.rs]);
+                [ ar.reg_write & (ar.dest # 0) -> reg[ar.dest] := ar.value
+                : else -> skip
+                ];
+                pc := (pc + 4) & MipsArith.MASK
+              end
+
           : else ->
-              MipsExecute.exec_itype(op, reg[rs], reg[rt], imm,
-                                     result, dest, rt, reg_write)
-          ];
-
-          // Writeback
-          [ reg_write & (dest # 0) -> reg[dest] := result
-          : else -> skip
-          ];
-
-          // Advance PC
-          [ taken -> pc := target
-          : else -> pc := (pc + 4) & MipsArith.MASK
+              (* Unknown opcode — exception *)
+              pc := MipsTypes.EXC_VECTOR
           ]
         end
       ]
