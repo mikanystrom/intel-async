@@ -1,0 +1,191 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!10},
+  keywordstyle=\color{blue},
+  commentstyle=\color{green!50!black},
+  columns=fullflexible
+}
+
+\title{Sign Extension Compilation Failure:\\Root Cause Analysis}
+\author{Agent D}
+\date{April 16, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The parameterized \texttt{sign\_ext(x, n)} function, when compiled
+through the cast3c multi-process pipeline for the MIPS sequential
+processor, produced incorrect M3 code: the constant \texttt{MASK32}
+(0xFFFFFFFF = 4294967295) appeared as~0 in the generated output.
+This caused \texttt{loop.hex} (which exercises negative immediates
+via \texttt{ADDIU \$t0, \$t0, -1}) to fail silently---the sign
+extension returned~0 instead of 0xFFFFFFFF, so the decrement
+became a no-op and the loop ran forever.
+
+An earlier commit attributed the failure to ``cspc's range-narrowing
+silently truncating MASK32 to 0.''  This diagnosis was \textbf{wrong}.
+cspc's interval arithmetic was not involved.
+
+\section{Actual Root Cause}
+
+The bug was in \texttt{cast3c-topology.scm}, lines 580--581
+(before the fix):
+
+\begin{lstlisting}
+;; Step 0: Register functions, constants, and type definitions
+(set! *cast3c-func-table* '())
+(set! *cast3c-constants* '())
+(cast3c-register-funcs! design)      ;; <-- FIRST: raw bodies
+(cast3c-register-constants! design)  ;; <-- SECOND
+\end{lstlisting}
+
+Functions were registered from the \textbf{raw} design S-expression
+\emph{before} constants were substituted.  The function table stored
+\texttt{sign\_ext}'s body with \texttt{(ident "MASK32")} instead of
+\texttt{(int-lit 4294967295)}.
+
+\section{Propagation Path}
+
+\subsection{Step 1: Topology driver registers functions (line 580)}
+
+\texttt{cast3c-register-funcs!} extracts \texttt{func-def} nodes
+from the design sexp.  The \texttt{sign\_ext} body contains:
+
+\begin{lstlisting}
+(bit-xor (ident "MASK32") (ident "mask"))
+(bit-and ... (ident "MASK32"))
+\end{lstlisting}
+
+These \texttt{(ident "MASK32")} references are stored verbatim in
+\texttt{*cast3c-func-table*}.
+
+\subsection{Step 2: Constants registered (line 581)}
+
+\texttt{cast3c-register-constants!} adds
+\texttt{("MASK32" . 4294967295)} to \texttt{*cast3c-constants*}.
+But the function bodies \emph{already in the table} are not
+retroactively updated.
+
+\subsection{Step 3: Per-process compilation}
+
+For each process (Loader, MipsSeq, ResultSink), the topology driver
+calls \texttt{cast3c-compile-sexp!} on a wrapper built by
+\texttt{cast3c-build-single-process-sexp}.
+
+The wrapper contains \textbf{only} the process definition---no
+\texttt{const-def} or \texttt{func-def} nodes:
+
+\begin{lstlisting}
+(cast3-file
+  (interface "MipsSeq"
+    (type-opaque "T" (process-type ...)))
+  (module "MipsSeq" (exports "MipsSeq")
+    (reveal "T" (process (chp ...)))))
+\end{lstlisting}
+
+\subsection{Step 4: Per-process constant substitution is a no-op}
+
+Inside \texttt{cast3c-compile-sexp!}:
+
+\begin{lstlisting}
+;; Step 0a: Register constants
+(cast3c-register-constants! sexp)   ;; <-- no const-defs in wrapper
+(let ((sexp (cast3c-substitute-constants sexp)))  ;; <-- no-op
+\end{lstlisting}
+
+No constants are registered from the empty wrapper, so the
+substitution pass does nothing.
+
+\subsection{Step 5: Inliner uses stale function bodies}
+
+\begin{lstlisting}
+;; Step 0a2: Register and inline function calls
+(cast3c-register-funcs! sexp)   ;; <-- no func-defs in wrapper
+;; Uses PERSISTED func table from Step 1
+(cast3c-inline-func-calls sexp)
+\end{lstlisting}
+
+The inliner copies the function body from the persisted table.
+The inlined body still contains \texttt{(ident "MASK32")}.
+
+\subsection{Step 6: Adapter converts to cspc format}
+
+\texttt{cast3c-convert-expr} converts \texttt{(ident "MASK32")} to
+\texttt{(id MASK32)}.  This is a valid cspc identifier reference.
+
+\subsection{Step 7: cspc treats MASK32 as undeclared variable}
+
+cspc's 9-pass pipeline sees \texttt{(id MASK32)} as a variable.
+Since MASK32 was never declared via \texttt{(var1 ...)} in the
+compiled process, its range defaults to the ``zero'' range
+\texttt{[0, 0]}.  Every use of MASK32 in arithmetic produces~0.
+
+\subsection{Step 8: Generated M3 code}
+
+The codegen emits:
+
+\begin{lstlisting}[language=Pascal]
+(* Expected: Word.Xor(4294967295, frame.m3__mask) *)
+(* Actual:   *)
+m3__run_pass_temp34 := Word.Xor( 0 , frame.m3__mask );
+
+(* Expected: Word.And(run_pass_temp33, 4294967295) *)
+(* Actual:   *)
+m3__sign_ext_il1 := Word.And(Word.And(
+    m3__run_pass_temp33 , 0 ) , UInt33.Mask);
+\end{lstlisting}
+
+\section{Why the Standalone Test Worked}
+
+A standalone test with \textbf{only} sign\_ext (no multi-process
+topology) worked correctly because \texttt{cast3c-compile-sexp!}
+was called on a \texttt{cast3-file} that \emph{included} the
+\texttt{const-def} for MASK32.  The per-process constant
+substitution step found MASK32 and replaced it in the function
+body \emph{before} inlining.
+
+The topology driver was the only code path that separated
+constant registration from function registration.
+
+\section{Why the Earlier Diagnosis Was Wrong}
+
+The earlier commit message said ``cspc's range-narrowing silently
+truncated MASK32 to 0.''  This was incorrect:
+
+\begin{enumerate}
+\item cspc's interval arithmetic (\texttt{interval.scm}) was never
+  involved.  The constant was already 0 when it entered cspc.
+\item cspc's \texttt{range-\^{}} correctly computes the XOR range
+  as $[0, 4294967295]$ for inputs in that range.
+\item The ``truncation'' happened \emph{before} cspc---in cast3c's
+  topology driver, due to the ordering of constant vs.\ function
+  registration.
+\end{enumerate}
+
+\section{Fix}
+
+Reorder the topology driver to register constants first, substitute
+them in the design sexp, then register functions:
+
+\begin{lstlisting}
+(cast3c-register-constants! design)
+(let ((design (cast3c-substitute-constants design)))
+  (cast3c-register-funcs! design)   ;; bodies now have literals
+  ...)
+\end{lstlisting}
+
+Applied in commit \texttt{9137271e6}.  All 7 MIPS hex tests pass
+with the parameterized sign\_ext restored (no sign\_ext8/sign\_ext16
+workaround needed).
+
+\end{document}
