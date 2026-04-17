@@ -46,6 +46,7 @@ module FPAddGeneric(E : nat, M : nat);
       var MANT_MASK : bits[1 + E + M] = (1 << M) - 1;
       var EXP_MASK  : bits[1 + E + M] = (1 << E) - 1;
 
+      begin
       *[ A?a; B?b; Mode?mode;
 
          (* ======================================================= *)
@@ -249,6 +250,7 @@ module FPAddGeneric(E : nat, M : nat);
          Result!result;
          Flags!flags
        ]
+      end
     }
   end;
 

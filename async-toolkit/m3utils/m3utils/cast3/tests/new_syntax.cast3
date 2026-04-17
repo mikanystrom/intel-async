@@ -30,10 +30,12 @@ module ArithTest;
       var x : nat[8];
       var q : nat[8];
       var r : nat[8];
+      begin
       X?x;
       q := x / 10;
       r := x % 10;
       Q!q; R!r
+      end
     }
   end;
 begin

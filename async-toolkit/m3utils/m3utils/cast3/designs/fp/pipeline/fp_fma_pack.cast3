@@ -26,6 +26,7 @@ module FPFMAPack;
       var MANT_MASK : nat = 16_7FFFFF;
       var EXP_MASK  : nat = 16_FF;
 
+      begin
       *[ In?inp;
 
          var rr : FPFMATypes.fma_result_fields = unpack(inp);
@@ -60,6 +61,7 @@ module FPFMAPack;
          Result!result;
          Flags!flags
        ]
+      end
     }
   end;
 

@@ -30,6 +30,7 @@ module FPFMAUnpack;
       var EXP_MAX : nat = 255;
       var IMPLICIT_ONE : nat = 1 << 23;
 
+      begin
       *[ A?a; B?b; C?c;
 
          var ua : fp_ieee_fields = unpack(a);
@@ -88,6 +89,7 @@ module FPFMAUnpack;
 
          Out!out, RawA!a, RawB!b, RawC!c
        ]
+      end
     }
   end;
 

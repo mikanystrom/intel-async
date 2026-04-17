@@ -28,6 +28,7 @@ module FPMulUnpack;
       var EXP_MAX : nat = 255;
       var IMPLICIT_ONE : nat = 1 << 23;
 
+      begin
       *[ A?a; B?b;
 
          var ua : fp_ieee_fields = unpack(a);
@@ -72,6 +73,7 @@ module FPMulUnpack;
 
          Out!out, RawA!a, RawB!b
        ]
+      end
     }
   end;
 

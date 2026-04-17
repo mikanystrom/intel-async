@@ -32,6 +32,7 @@ module FPUnpack;
       var EXP_MAX : nat = 255;
       var IMPLICIT_ONE : nat = 1 << 23;
 
+      begin
       *[ A?a; B?b;
 
          (* Unpack A and B via record unpack *)
@@ -88,6 +89,7 @@ module FPUnpack;
 
          Out!out, RawA!a, RawB!b
        ]
+      end
     }
   end;
 

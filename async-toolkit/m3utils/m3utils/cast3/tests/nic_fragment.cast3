@@ -40,6 +40,7 @@ module NFIFO(Depth : nat, Elem : interface);
       var head : nat[0..Depth-1] = 0;
       var tail : nat[0..Depth-1] = 0;
       var count : nat[0..Depth] = 0;
+      begin
       *[ [ count < Depth -> Enq?buf[tail];
                             tail := (tail + 1) % Depth;
                             count := count + 1
@@ -48,6 +49,7 @@ module NFIFO(Depth : nat, Elem : interface);
                             count := count - 1
          ]
        ]
+      end
     }
   end;
 begin

@@ -36,6 +36,7 @@ module FPPack;
       var MANT_MASK : nat = 16_7FFFFF;
       var EXP_MASK  : nat = 16_FF;
 
+      begin
       *[ In?inp;
 
          (* Unpack stage_data via record unpack *)
@@ -73,6 +74,7 @@ module FPPack;
          Result!result;
          Flags!flags
        ]
+      end
     }
   end;
 

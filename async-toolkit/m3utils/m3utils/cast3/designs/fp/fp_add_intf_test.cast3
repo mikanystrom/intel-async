@@ -34,6 +34,7 @@ module FPAddIntf(Types : interface);
       var a : bits[32]; var b : bits[32];
       var mode : nat[0..3];
       var result : bits[32]; var flags : bits[4];
+      begin
       *[ A?a; B?b; Mode?mode;
          var a_sign : bits[1] = a{Types.SIGN_BIT : Types.SIGN_BIT};
          var a_exp  : nat = a{Types.EXP_HI : Types.EXP_LO};
@@ -101,6 +102,7 @@ module FPAddIntf(Types : interface);
          ];
          Result!result; Flags!flags
        ]
+      end
     }
   end;
 begin
