@@ -42,7 +42,7 @@ FCSP equivalence tests & 15/15 compile \\
 Multifile parse scenarios & 7/7 \\
 MIPS R3000 hex tests (sequential) & 7/7 pass \\
 MIPS sequential IPS & 850K \\
-MIPS pipelined 7-process build & PASS (runtime blocked) \\
+MIPS pipelined 7-process hex tests & 7/7 pass (commit 8a838303e) \\
 cspc regression (byte-identical) & 13/13 \\
 Lean proof sorry count & 5 (in proofs), 0 in MIPS refinement \\
 \bottomrule
@@ -67,7 +67,7 @@ Stage & Tool & Output \\
 2. Adapt    & \texttt{cast3c-adapter.scm} &
   cspc internal format (var1/decl1, seq/par, etc.) \\
 3. Compile  & cspc 9-pass (\texttt{compile!}) &
-  Blocked program \\
+  Labeled block program \\
 4. Codegen  & \texttt{codegen-m3.scm} (\texttt{do-m3!}) &
   Modula-3 \texttt{.m3} / \texttt{.i3} \\
 5. Build    & \texttt{cm3 -override} &
@@ -182,14 +182,16 @@ hardware $\to$ mscheme bytecode $\to$ Scheme interpreter $\to$
 MIPS S-expression) achieves approximately 72 MIPS instructions per
 second.  The compiled path is $\sim$12,000$\times$ faster.
 
-\subsection{Pipelined MIPS: compiles, runtime blocked}
+\subsection{Pipelined MIPS: 7/7 hex tests pass}
 
-The 7-process pipelined MIPS compiles through cast3c and builds
-with cm3 (commit \texttt{a590d4f33} and following).  Generated
-files: 7~process modules + 1~topology module, 2.5~MB binary.
-Runtime crashes with ``array subscript out of range'' in
-\texttt{Fetch.m3}~--- \texttt{pc >> 2} exceeds the 4096-entry
-instruction memory array.  Fix: mask the index.  IPS not
+The 7-process pipelined MIPS (Fetch, Decode, Execute, MemStage,
+Writeback, RegFile, DataMem, 32~channels) compiles through cast3c,
+builds with cm3 (2.5~MB binary), and runs all 7~hex tests to
+completion (commit \texttt{8a838303e}).  All outputs match the
+sequential MIPS reference.  Root causes of the earlier runtime
+crash were a missing halt mechanism (FCSP pipeline had a
+\texttt{running} flag the CHP-3 port dropped) and a formal-parameter
+direction marker that the inliner misread as a type.  IPS not
 yet measured.
 
 \subsection{FP pipeline: parse OK, compile blocked}
