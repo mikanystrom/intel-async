@@ -141,6 +141,17 @@ interface MipsTypes;
   const ADDR_MASK  = 16_FFFF;     (* 16-bit data memory address mask *)
   const PC_REGION  = 16_F0000000; (* upper 4 bits of PC for J/JAL *)
 
+
+  (* Named constants for otherwise-magic numbers *)
+  const WORD_WIDTH = 32;
+  const PROD_WIDTH = 64;
+  const REG_RA = 31;
+  const PC_INCR = 4;
+  const DELAY_OFFSET = 8;
+  const WORD_ALIGN_MASK = 16_FFFC;  (* word-aligned address mask *)
+  const LUI_SHIFT = 16;             (* LUI shifts raw_imm16 left by 16 *)
+  const BRANCH_SHIFT = 2;
+
   (* Instruction field extraction — shift amounts *)
   const OP_SHIFT   = 26;          (* instr{31:26} *)
   const RS_SHIFT   = 21;          (* instr{25:21} *)
@@ -160,11 +171,6 @@ interface MipsTypes;
   const STATUS_SHIFT   = 2;
 
   (* Other named constants *)
-  const PROD_WIDTH = 64;
-  const WORD_WIDTH = 32;
-  const REG_RA = 31;
-  const PC_INCR = 4;
-  const DELAY_OFFSET = 8;
   const EXP_MAX = 255;
 
   (* Generic sign extension *)
