@@ -78,10 +78,12 @@ tests.
 All 7 hex tests compile, build, and run correctly:
 trivial, arith, branch, loop, jal, memory, count10.
 
+Sample output (count10):
 ```
 count10: 0 1 2 3 4 5 6 7 8 9 HALT
-=== Results: 7 ran, 0 failed, 0 skipped ===
 ```
+
+Results: 7 ran, 0 failed, 0 skipped.
 
 ## What Changed Since Last Ground Truth
 
