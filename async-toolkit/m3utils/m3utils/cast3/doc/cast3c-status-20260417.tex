@@ -1,0 +1,371 @@
+% cast3c-status-20260417.tex — Comprehensive status report
+% All numbers from ground-truth-20260416b.md, performance-final.md,
+% lean-extraction-report.md, and current commit history.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\small, breaklines=true, frame=single}
+
+\title{CAST-3 / CHP-3 Compiler Status\\[4pt]\large Comprehensive Report}
+\author{Mika Nystr\"om}
+\date{April 17, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Executive Summary}
+%======================================================================
+
+The CAST-3/CHP-3 toolchain compiles hardware process specifications
+through a shared compiler infrastructure (cspc) into executable
+Modula-3 simulation code.  As of April~17, 2026:
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Metric & Value \\
+\midrule
+Full parse sweep & 657/668 files OK \\
+Manual-walk tests (parse / compile) & 69/70 / 50/69 \\
+Coverage tests (parse / compile) & 22/22 / 20/22 \\
+FCSP equivalence tests & 15/15 compile \\
+REFERENCE files acceptance & 2/2 parse OK \\
+MIPS sequential hex tests & 7/7 PASS \\
+MIPS pipeline hex tests & 7/7 PASS (old sexp path) \\
+Sequential IPS & 850K \\
+Pipeline IPS & 167K \\
+cspc regression baseline & 13/13 byte-identical \\
+Lean proof sorry count & 5 (in built targets) \\
+MIPS refinement proof sorry & 0 \\
+MIPS factored design files & 12 (4 sequential + 8 pipeline) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Architecture}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{rlp{7cm}}
+\toprule
+Stage & Tool & Output \\
+\midrule
+1. Parse & \texttt{cast3fe} (LALR parser) &
+  S-expression (\texttt{.sexp}) \\
+2. Elaborate & \texttt{elaborate.scm} (multi-file) &
+  Flat-design with resolved imports \\
+3. Adapt & \texttt{cast3c-adapter.scm} &
+  cspc internal format \\
+4. Compile & cspc 9-pass pipeline &
+  Labeled block program \\
+5. Codegen & \texttt{codegen-m3.scm} &
+  Modula-3 \texttt{.m3} / \texttt{.i3} \\
+6. Build & \texttt{cm3 -override} &
+  Native binary \\
+7. Run & CSP scheduler &
+  Channel I/O trace \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Stage~2 (multi-file elaboration) resolves \texttt{import} statements
+across files, substitutes generic parameters, and produces a
+flat-design S-expression.  This is new infrastructure (April~17) that
+enables the factored MIPS design.
+
+cast3c links against cspclib and loads 40+ shared Scheme pass files.
+CHP-3-specific behavior is gated by \texttt{*language-mode*}
+(default \texttt{'fcsp}; cast3c sets \texttt{'chp3}).
+
+%======================================================================
+\section{Language Status}
+%======================================================================
+
+\subsection{Parse sweep}
+
+657 of 668 \texttt{.cast3} files parse successfully.  The 11
+failures are: 7~expected-error tests (deliberate negative tests),
+4~other (anonymous array literal not implemented; keyword-as-identifier;
+unicode-id).  Source: \texttt{ground-truth-20260416b.md}.
+
+\subsection{REFERENCE files}
+
+Both golden reference files parse:
+
+\begin{itemize}[nosep]
+\item \texttt{REFERENCE\_STRUCTURE.cast3} --- sequential MIPS template
+  (556~lines, all conventions)
+\item \texttt{REFERENCE\_GENERICS.cast3} --- generic buffer hierarchy
+  (269~lines, subtyping, interface parameters)
+\end{itemize}
+
+Parser fixes applied: qualified procedure calls in CHP statements
+(\texttt{Module.proc(args)}).
+
+\subsection{Feature coverage}
+
+From the manual-walk test suite (70 tests, one per language feature):
+69/70 parse, 50/69 compile.  The 19 compile failures cluster in
+structural features (imports, generics, elaboration-time constructs)
+and a few expression gaps (\texttt{ne} mapping, \texttt{rep}/\texttt{abstract}).
+
+From the coverage suite (22 tests): 22/22 parse, 20/22 compile.
+2~failures: procedure output-parameter direction markers in adapter.
+
+%======================================================================
+\section{Compiler Status}
+%======================================================================
+
+\subsection{What compiles end-to-end}
+
+\begin{itemize}[nosep]
+\item Single-process CHP designs (buffer, counter, max, struct-test,
+  procedure-test, 15 FCSP equivalence tests)
+\item MIPS R3000 sequential specification (via old single-file sexp)
+\item MIPS R3000 7-process pipeline (via pipeline-merged sexp)
+\item All 7 MIPS hex tests: trivial, arith, branch, loop, jal,
+  memory, count10
+\end{itemize}
+
+\subsection{What doesn't yet compile}
+
+\begin{itemize}[nosep]
+\item \textbf{Factored MIPS via multi-file path.} The
+  \texttt{cast3c-compile-multifile!} path fails with ``can't assign
+  to array element'' on 64KB byte-array memory.  The old single-file
+  sexp paths work.
+\item \textbf{FP pipeline.} Blocked on multi-file import resolution
+  for 7 pipeline-stage modules.
+\item \textbf{Generic instantiation materialization.}
+  \texttt{interface X = G(args)} records the alias but doesn't
+  materialize the body.
+\item \textbf{\texttt{rep}/\texttt{abstract} type intrinsics.}
+  Not yet in cspc.
+\end{itemize}
+
+\subsection{cspc regression}
+
+13/13 PASS, byte-identical SHAs.  All shared-file modifications
+mode-isolated behind \texttt{(chp3-mode?)}.
+
+%======================================================================
+\section{MIPS Results}
+%======================================================================
+
+\subsection{Factored design}
+
+The MIPS specification is factored into 12 files across
+4~sequential and 8~pipeline modules:
+
+\begin{center}
+\begin{tabular}{llr}
+\toprule
+File & Role & Lines \\
+\midrule
+\texttt{arith\_ops.cast3} & ArithOps(N) generic & 76 \\
+\texttt{minimips\_types.cast3} & MipsTypes (enums, records, sets) & 133 \\
+\texttt{mips\_execute.cast3} & MipsExecute (shared procedures) & 268 \\
+\texttt{mips\_seq.cast3} & Sequential spec (main loop) & 213 \\
+\midrule
+\texttt{pipeline/*.cast3} (8 files) & 7-process pipeline & 799 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The pipeline Execute stage calls the \textbf{same MipsExecute
+procedures} as the sequential spec: \texttt{exec\_rtype},
+\texttt{exec\_itype}, \texttt{exec\_branch}, \texttt{exec\_jump}.
+This shared-procedure architecture makes the Lean refinement proof
+trivial.
+
+\subsection{Sequential hex tests}
+
+7/7 PASS (via old single-file sexp path):
+trivial (42), arith (15 7 44 22 0 15 15 1), branch (10 20 99),
+loop (15), jal (7), memory (42 100), count10 (0--9).
+
+\subsection{Pipeline hex tests}
+
+7/7 PASS (via pipeline-merged sexp path):
+same expected outputs as sequential.
+
+%======================================================================
+\section{FP Pipeline}
+%======================================================================
+
+The FP adder pipeline (\texttt{fp\_add\_pipeline.cast3}, 6 stages)
+parses cleanly.  Compilation is blocked on multi-file import
+resolution: 7 pipeline-stage modules (\texttt{FPUnpack},
+\texttt{FPAlign}, \texttt{FPAddMantissa}, \texttt{FPNormalize},
+\texttt{FPRound}, \texttt{FPPack}, \texttt{FPPipelineTypes}) are
+not resolved in single-file mode.  The monolithic FP adder
+(\texttt{fp\_add.cast3}) compiles through cast3c.
+
+%======================================================================
+\section{Lean Proof Status}
+%======================================================================
+
+\subsection{Build}
+
+All 5 Lean library targets build successfully:
+\texttt{Cast3}, \texttt{Cast3Examples}, \texttt{Cast3RTLExamples},
+\texttt{Cast3Generated}, \texttt{Cast3Proofs}.
+
+\subsection{Sorry count: 5 in built targets}
+
+\begin{center}
+\begin{tabular}{llrl}
+\toprule
+File & Sorry & Category & Closeable? \\
+\midrule
+MipsPipelineRefinement & \textbf{0} & --- & Complete \\
+FPAddCorrectness & 1 & Algorithm & 1--2 weeks \\
+FPMulCorrectness & 2 & Algorithm & 1--2 weeks \\
+FPAddPipelineRefinement & 1 & Blocked & Auto when FPAdd done \\
+FPMulPipelineRefinement & 1 & Structural & 2--3 days \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+3 additional sorry in \texttt{Execute\_Step.lean} (excluded from build;
+XOR extraction gap).
+
+\subsection{Re-extraction}
+
+Blocked on multi-file elaboration.  The factored source uses
+imports (\texttt{MipsTypes}, \texttt{MipsExecute}, \texttt{MipsArith})
+that the single-file extraction can't resolve.  The existing
+extracted files (from the old monolithic source) are semantically
+equivalent and all proofs hold.
+
+%======================================================================
+\section{Performance}
+%======================================================================
+
+\subsection{Sequential MIPS: 850K IPS}
+
+Measured on Apple Silicon (ARM64\_DARWIN) with the old single-file
+sexp path.  Exceeds the 200K IPS target by $4.25\times$.
+
+\subsection{Pipeline MIPS: 167K IPS}
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Benchmark & Instructions & Wall clock & IPS \\
+\midrule
+bench10k & $\sim$50K & 0.30s & 167K \\
+bench100k & $\sim$500K & 3.03s & 165K \\
+bench1m & $\sim$5M & 29.94s & 167K \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Stable across 3 orders of magnitude.  The $5\times$ slowdown
+vs sequential is due to $\sim$15 channel rendezvous per
+instruction (CSP scheduler overhead in 7-process, 32-channel
+simulation).
+
+\subsection{Compilation time}
+
+Cast3c compilation: $\sim$90s.  cm3 build: $\sim$20s.
+Total: $\sim$110s.  Dominates for short benchmarks; becomes
+insignificant for bench1m (30s simulation).
+
+%======================================================================
+\section{Design Decisions}
+%======================================================================
+
+\begin{enumerate}[nosep]
+\item \textbf{Mode Isolation.} CHP-3 behavior in shared cspc files
+  gated by \texttt{(chp3-mode?)}.  One violation found, fixed, and
+  overcorrected, then re-fixed.  FCSP's \texttt{true = -1} vs
+  CHP-3's \texttt{true = 1} properly mode-separated.
+
+\item \textbf{Port as type constructor.}
+  \texttt{-L : port nat[8]} (direction on name, \texttt{port} in type).
+  Enables \texttt{array [...] of port T} for port arrays.
+
+\item \textbf{Bracketed conditional.}
+  \verb|<? g -> t [] else -> e >| replaces C-style ternary,
+  freeing \texttt{?} for FCSP's postfix receive-expression.
+
+\item \textbf{Procedure/task split.}  Pure \texttt{procedure}
+  (recursive, elaboration-evaluable) + side-effecting \texttt{task}
+  (inlined, channel ops).
+
+\item \textbf{MSB-first packing.}  Record fields packed MSB-first
+  per FCSP manual \S5.2.8.
+
+\item \textbf{Shared procedures for refinement.}  Sequential and
+  pipeline call the same \texttt{MipsExecute} procedures, making
+  the Lean refinement proof trivial.
+
+\item \textbf{\texttt{div}/\texttt{mod} as floored operators.}
+  Distinct from \texttt{/}/\texttt{\%} (truncated).
+\end{enumerate}
+
+%======================================================================
+\section{Open Work}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Multi-file compile path.}
+  \texttt{cast3c-compile-multifile!} fails on byte-array memory
+  assignment.  Blocks factored MIPS E2E and FP pipeline.
+
+\item \textbf{Generic instantiation materialization.}
+  \texttt{interface X = G(args)} not yet expanded.
+
+\item \textbf{FP pipeline E2E.}  7 pipeline-stage imports not
+  resolved.
+
+\item \textbf{Lean re-extraction.}  Blocked on multi-file
+  elaboration.
+
+\item \textbf{5 FP proof sorry.}  Need IEEE 754 algorithm chain
+  proofs ($\sim$2--4 weeks).
+
+\item \textbf{\texttt{rep}/\texttt{abstract} type intrinsics.}
+
+\item \textbf{Pipeline IPS optimization.}  167K vs 200K target;
+  possible via scheduler optimization.
+\end{enumerate}
+
+%======================================================================
+\section{Document Index}
+%======================================================================
+
+\begin{longtable}{lp{9cm}}
+\toprule
+File & Description \\
+\midrule
+\texttt{ground-truth-20260416b.md} & Definitive test survey (supersedes all) \\
+\texttt{performance-final.md} & IPS: 850K seq, 167K pipe \\
+\texttt{lean-extraction-report.md} & Lean status: 5 sorry, 0 in MIPS \\
+\texttt{factored-mips-test-results.md} & Factored MIPS test results \\
+\texttt{mode-isolation-audit.md} & Shared-code audit \\
+\texttt{contradictions.txt} & Parser vs REFERENCE issues \\
+\texttt{fcsp-chp3-gap-types.md} & Type system comparison \\
+\texttt{recv-syntax-study.md} & Recv syntax study \\
+\texttt{port-arrays-study.md} & Port arrays study \\
+\texttt{side-effect-funcs-study.md} & Proc/task split study \\
+\texttt{cp1-study.md} & MIPS FPU plan \\
+\texttt{riscv-study.md} & RISC-V RV32I plan \\
+\texttt{multifile-compilation-plan.md} & Multi-file elaboration design \\
+\texttt{sign-ext-bug-report.tex} & Range-narrowing workaround \\
+\texttt{chp-transformation-catalog.tex} & CHP transformation reference \\
+\bottomrule
+\end{longtable}
+
+\end{document}
