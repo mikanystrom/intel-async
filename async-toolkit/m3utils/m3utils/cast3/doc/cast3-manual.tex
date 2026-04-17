@@ -911,6 +911,9 @@ Rules:
   interface with the same name (M3 default).
 \item A module may export multiple interfaces.
 \item Only one module may export a given interface in a program.
+\item If no module exports a given interface, elaboration fails.
+  The elaborator verifies that every interface has a backing
+  module before elaboration completes.
 \item The module must provide bodies for all procedures declared
   in the exported interfaces, and definitive revelations for all
   opaque types.
