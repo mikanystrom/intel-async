@@ -65,7 +65,7 @@ print(' '.join(words))
 (let ((orig cast3c-compile-sexp!))
   (set! cast3c-compile-sexp!
     (lambda (sexp) (set! merged-sexp sexp) (orig sexp))))
-(cast3c-compile-multifile! \"$M3UTILS/cast3/designs/minimips/mips_seq.cast3\")
+(cast3c-compile-multifile! \"$M3UTILS/cast3/designs/minimips/MipsSeq.cast3\")
 
 ;; Step 1b: Extract info from merged sexp
 (define chp-body #f) (define mips-ports (quote ())) (define mod-name #f)
@@ -263,12 +263,14 @@ print('HALT' if n == 0xdeadbeef else n)
         if [ -n "$RESULT" ]; then RESULT="$RESULT $DEC"; else RESULT="$DEC"; fi
     done
 
-    if [ -n "$EXPECTED" ]; then
-        if [ "$RESULT" = "$EXPECTED" ]; then
+    # Normalize expected format: [exit] → HALT, with space separation
+    NORM_EXPECTED=$(echo "$EXPECTED" | sed 's/\[exit\]/ HALT/g' | sed 's/^  *//' | sed 's/  */ /g')
+    if [ -n "$NORM_EXPECTED" ]; then
+        if [ "$RESULT" = "$NORM_EXPECTED" ]; then
             echo "PASS $TEST: $RESULT"
             pass=$((pass + 1))
         else
-            echo "FAIL $TEST: got '$RESULT', expected '$EXPECTED'"
+            echo "FAIL $TEST: got '$RESULT', expected '$NORM_EXPECTED'"
             fail=$((fail + 1))
         fi
     else
