@@ -1,0 +1,13 @@
+interface TestMod;
+  type T <: process (+R : port nat[32]);
+end TestMod.
+module TestMod;
+  reveal T = process (+R : port nat[32]) =
+  chp {
+    var x : nat[32];
+    x := 17;
+    x := x mod 5;
+    R!x
+  }
+  end;
+end TestMod.

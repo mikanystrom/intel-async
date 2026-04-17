@@ -1,0 +1,14 @@
+interface TestB2I;
+  type T <: process (+R : port nat[32]);
+end TestB2I.
+module TestB2I;
+  reveal T = process (+R : port nat[32]) =
+  chp {
+    var x : nat[32];
+    x := b2i(true);
+    R!x;
+    x := b2i(false);
+    R!x
+  }
+  end;
+end TestB2I.
