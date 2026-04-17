@@ -1,0 +1,13 @@
+interface TestDiv;
+  type T <: process (+R : port nat[32]);
+end TestDiv.
+module TestDiv;
+  reveal T = process (+R : port nat[32]) =
+  chp {
+    var x : nat[32];
+    x := 17;
+    x := x div 5;
+    R!x
+  }
+  end;
+end TestDiv.
