@@ -20,7 +20,8 @@ end ArithOps.
 
 module ArithOps(N : nat);
 
-  procedure sign_ext(-x : nat, -n : nat) : nat
+  procedure sign_ext(-x : nat, -n : nat) : nat =
+  (* Sign-extend the low n bits of x to N bits. *)
   var
     mask     : nat;
     sign_bit : nat;
@@ -32,7 +33,8 @@ module ArithOps(N : nat);
     ]
   end sign_ext;
 
-  procedure signed_lt(-a : nat, -b : nat) : nat
+  procedure signed_lt(-a : nat, -b : nat) : nat =
+  (* Signed less-than: return 1 if a <_s b, else 0. *)
   begin
     [ a >= SIGN_BIT & b < SIGN_BIT -> signed_lt := 1
     : a < SIGN_BIT & b >= SIGN_BIT -> signed_lt := 0
@@ -41,7 +43,8 @@ module ArithOps(N : nat);
     ]
   end signed_lt;
 
-  procedure arith_shr(-x : nat, -amt : nat) : nat
+  procedure arith_shr(-x : nat, -amt : nat) : nat =
+  (* Arithmetic right shift: sign-extend if bit N-1 is set. *)
   begin
     [ x >= SIGN_BIT ->
         arith_shr := ((x >> amt) | (MASK << (N - amt))) & MASK
@@ -49,7 +52,8 @@ module ArithOps(N : nat);
     ]
   end arith_shr;
 
-  procedure add_overflows(-a : nat, -b : nat) : bool
+  procedure add_overflows(-a : nat, -b : nat) : bool =
+  (* Two's complement signed addition overflow detection. *)
   var
     sum : nat;
   begin
@@ -62,7 +66,8 @@ module ArithOps(N : nat);
     ]
   end add_overflows;
 
-  procedure sub_overflows(-a : nat, -b : nat) : bool
+  procedure sub_overflows(-a : nat, -b : nat) : bool =
+  (* Signed subtraction overflow: sub(a,b) overflows iff add(a,-b) does. *)
   begin
     sub_overflows := add_overflows(a, (0 - b) & MASK)
   end sub_overflows;
