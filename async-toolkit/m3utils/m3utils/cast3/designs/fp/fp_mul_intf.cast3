@@ -66,18 +66,18 @@ module FPMulIntf(Types : interface);
          : a_is_inf = true ->
              [ b_is_zero = true ->
                  result := Types.CANON_QNAN; flags := 8; is_special := true
-             : else ->
+             [] else ->
                  result := (r_sign << Types.SIGN_BIT) | Types.POS_INF; is_special := true
              ]
          : b_is_inf = true ->
              [ a_is_zero = true ->
                  result := Types.CANON_QNAN; flags := 8; is_special := true
-             : else ->
+             [] else ->
                  result := (r_sign << Types.SIGN_BIT) | Types.POS_INF; is_special := true
              ]
          : a_is_zero = true | b_is_zero = true ->
              result := r_sign << Types.SIGN_BIT; is_special := true
-         : else -> skip
+         [] else -> skip
          ];
 
          [ is_special = false ->
@@ -90,7 +90,7 @@ module FPMulIntf(Types : interface);
          [ product{47:47} = 1 ->
              r_mant := product{47:24};
              r_exp := r_exp + 1
-         : else ->
+         [] else ->
              r_mant := product{46:23}
          ];
 
@@ -106,13 +106,13 @@ module FPMulIntf(Types : interface);
              result := (r_sign << Types.SIGN_BIT) | (Types.MAXEXP << Types.EXP_LO)
          : r_exp = 0 & r_mant # 0 ->
              result := (r_sign << Types.SIGN_BIT) | (r_mant & Types.MANT_MASK)
-         : else ->
+         [] else ->
              result := (r_sign << Types.SIGN_BIT)
                      | ((r_exp & Types.EXP_MASK) << Types.EXP_LO)
                      | (r_mant & Types.MANT_MASK)
          ]
 
-         : else -> skip
+         [] else -> skip
          ];
 
          Result!result;

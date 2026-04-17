@@ -98,7 +98,7 @@ module FPAddGeneric(E : nat, M : nat);
              [ a_sign = b_sign ->
                  result := a;
                  is_special := true
-             : else ->
+             [] else ->
                  result := CANON_NAN;
                  flags := flags | 8;
                  is_special := true
@@ -112,10 +112,10 @@ module FPAddGeneric(E : nat, M : nat);
          : a_is_zero = true & b_is_zero = true ->
              [ a_sign = 1 & b_sign = 1 ->
                  result := NEG_ZERO
-             : else ->
+             [] else ->
                  [ mode = 2 ->
                      result := NEG_ZERO
-                 : else ->
+                 [] else ->
                      result := 0
                  ]
              ];
@@ -126,7 +126,7 @@ module FPAddGeneric(E : nat, M : nat);
          : b_is_zero = true ->
              result := a;
              is_special := true
-         : else -> skip
+         [] else -> skip
          ];
 
          [ is_special = false ->
@@ -142,7 +142,7 @@ module FPAddGeneric(E : nat, M : nat);
              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
              b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant;
              swapped := true
-         : else -> skip
+         [] else -> skip
          ];
 
          var exp_diff : nat = a_exp - b_exp;
@@ -155,7 +155,7 @@ module FPAddGeneric(E : nat, M : nat);
              var shifted_out : bits[M + 2] = b_mant & ((1 << exp_diff) - 1);
              sticky := (shifted_out # 0);
              b_mant := b_mant >> exp_diff
-         : else -> skip
+         [] else -> skip
          ];
 
          (* ======================================================= *)
@@ -167,10 +167,10 @@ module FPAddGeneric(E : nat, M : nat);
 
          [ a_sign = b_sign ->
              r_mant := a_mant + b_mant
-         : else ->
+         [] else ->
              [ a_mant >= b_mant ->
                  r_mant := a_mant - b_mant
-             : else ->
+             [] else ->
                  r_mant := b_mant - a_mant;
                  r_sign := b_sign
              ]
@@ -182,14 +182,14 @@ module FPAddGeneric(E : nat, M : nat);
          [ r_mant = 0 ->
              r_exp := 0;
              [ mode = 2 -> r_sign := 1
-             : else -> r_sign := 0
+             [] else -> r_sign := 0
              ]
          : r_mant{M + 1 : M + 1} = 1 ->
              (* Carry: shift right 1, increment exponent *)
              sticky := sticky | r_mant{0:0};
              r_mant := r_mant >> 1;
              r_exp := r_exp + 1
-         : else -> skip
+         [] else -> skip
              (* Note: leading-zero normalization omitted in this version.
               * The full version would use a CLZ parameterized by M. *)
          ];
@@ -209,7 +209,7 @@ module FPAddGeneric(E : nat, M : nat);
              round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
          : mode = 3 ->
              round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
-         : else -> round_up := false
+         [] else -> round_up := false
          ];
 
          r_mant := r_mant >> 2;
@@ -219,14 +219,14 @@ module FPAddGeneric(E : nat, M : nat);
              [ r_mant{M + 1 : M + 1} = 1 ->
                  r_mant := r_mant >> 1;
                  r_exp := r_exp + 1
-             : else -> skip
+             [] else -> skip
              ]
-         : else -> skip
+         [] else -> skip
          ];
 
          [ (guard = 1) | (round_bit = 1) | (sticky = 1) ->
              flags := flags | 1
-         : else -> skip
+         [] else -> skip
          ];
 
          (* ======================================================= *)
@@ -238,13 +238,13 @@ module FPAddGeneric(E : nat, M : nat);
          : r_exp = 0 & r_mant # 0 ->
              result := (r_sign << (E + M)) | (r_mant & MANT_MASK);
              flags := flags | 2
-         : else ->
+         [] else ->
              result := (r_sign << (E + M))
                      | ((r_exp & EXP_MASK) << M)
                      | (r_mant & MANT_MASK)
          ]
 
-         : else -> skip
+         [] else -> skip
          ];
 
          Result!result;

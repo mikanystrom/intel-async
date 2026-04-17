@@ -35,7 +35,7 @@ module FPMulPack;
          [ sr.is_special = 1 ->
              result := sr.special_result;
              flags  := sr.special_flags
-         : else ->
+         [] else ->
              flags := sr.flags;
 
              var rf : fp_ieee_fields;
@@ -51,7 +51,7 @@ module FPMulPack;
                  rf.mant := sr.r_mant & MANT_MASK;
                  result := pack(rf);
                  flags := flags | 2
-             : else ->
+             [] else ->
                  rf.sign := sr.r_sign;
                  rf.exp  := sr.r_exp & EXP_MASK;
                  rf.mant := sr.r_mant & MANT_MASK;

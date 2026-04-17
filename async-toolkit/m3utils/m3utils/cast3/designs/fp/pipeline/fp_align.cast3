@@ -64,7 +64,7 @@ module FPAlign;
              [ a_sign = b_sign ->
                  special_result := ra;
                  is_special := 1
-             : else ->
+             [] else ->
                  special_result := CANON_QNAN;
                  special_flags := 8;
                  is_special := 1
@@ -78,10 +78,10 @@ module FPAlign;
          : s1.a_is_zero = 1 & s1.b_is_zero = 1 ->
              [ a_sign = 1 & b_sign = 1 ->
                  special_result := NEG_ZERO
-             : else ->
+             [] else ->
                  [ mode = 2 ->
                      special_result := NEG_ZERO
-                 : else ->
+                 [] else ->
                      special_result := 0
                  ]
              ];
@@ -92,7 +92,7 @@ module FPAlign;
          : s1.b_is_zero = 1 ->
              special_result := ra;
              is_special := 1
-         : else -> skip
+         [] else -> skip
          ];
 
          [ is_special = 0 ->
@@ -104,7 +104,7 @@ module FPAlign;
                  var tmp_mant : bits[26] = a_mant;
                  a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
                  b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
-             : else -> skip
+             [] else -> skip
              ];
 
              var exp_diff : nat = a_exp - b_exp;
@@ -113,10 +113,10 @@ module FPAlign;
                  b_mant := 0
              : exp_diff > 0 ->
                  b_mant := b_mant >> exp_diff
-             : else -> skip
+             [] else -> skip
              ]
 
-         : else -> skip
+         [] else -> skip
          ];
 
          (* Pack aligned-pair output via record pack *)

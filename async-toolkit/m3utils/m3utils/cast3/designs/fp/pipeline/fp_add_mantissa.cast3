@@ -50,16 +50,16 @@ module FPAddMantissa;
 
              [ sign_a = sign_b ->
                  r_mant := mant_a + mant_b
-             : else ->
+             [] else ->
                  [ mant_a >= mant_b ->
                      r_mant := mant_a - mant_b
-                 : else ->
+                 [] else ->
                      r_mant := mant_b - mant_a;
                      r_sign := sign_b
                  ]
              ]
 
-         : else -> skip
+         [] else -> skip
          ];
 
          (* Pack result via record pack *)

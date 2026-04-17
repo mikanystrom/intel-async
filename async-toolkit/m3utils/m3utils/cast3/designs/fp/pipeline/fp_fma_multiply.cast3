@@ -68,7 +68,7 @@ module FPFMAMultiply;
                  special_result := CANON_QNAN;
                  special_flags := 8;
                  is_special := 1
-             : else ->
+             [] else ->
                  special_result := (prod_sign << 31) | POS_INF;
                  is_special := 1
              ]
@@ -78,7 +78,7 @@ module FPFMAMultiply;
          : s1.a_is_zero = 1 | s1.b_is_zero = 1 ->
              special_result := rc;
              is_special := 1
-         : else -> skip
+         [] else -> skip
          ];
 
          var prod_exp  : nat      = 0;

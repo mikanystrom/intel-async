@@ -46,16 +46,16 @@ module FPNormalize;
                  (* Result is zero *)
                  r_exp := 0;
                  [ mode = 2 -> r_sign := 1
-                 : else -> r_sign := 0
+                 [] else -> r_sign := 0
                  ]
              : r_mant{24:24} = 1 ->
                  (* Carry-out: shift right 1, increment exponent *)
                  r_mant := r_mant >> 1;
                  r_exp  := r_exp + 1
-             : else -> skip
+             [] else -> skip
              ]
 
-         : else -> skip
+         [] else -> skip
          ];
 
          (* Pack result via record pack *)

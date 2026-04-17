@@ -124,7 +124,7 @@ module FPAdd;
              [ a_sign = b_sign ->
                  result := a;
                  is_special := true
-             : else ->
+             [] else ->
                  result := CANON_QNAN;
                  flags := flags | 8;
                  is_special := true
@@ -136,9 +136,9 @@ module FPAdd;
          : a_is_zero = true & b_is_zero = true ->
              [ a_sign = 1 & b_sign = 1 ->
                  result := NEG_ZERO
-             : else ->
+             [] else ->
                  [ mode = 2 -> result := NEG_ZERO
-                 : else -> result := 0
+                 [] else -> result := 0
                  ]
              ];
              is_special := true
@@ -146,7 +146,7 @@ module FPAdd;
              result := b; is_special := true
          : b_is_zero = true ->
              result := a; is_special := true
-         : else -> skip
+         [] else -> skip
          ];
 
          [ is_special = false ->
@@ -162,7 +162,7 @@ module FPAdd;
              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
              b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant;
              swapped := true
-         : else -> skip
+         [] else -> skip
          ];
 
          var exp_diff : nat = a_exp - b_exp;
@@ -175,7 +175,7 @@ module FPAdd;
              var shifted_out : bits[M + 2] = b_mant & ((1 << exp_diff) - 1);
              sticky := (shifted_out # 0);
              b_mant := b_mant >> exp_diff
-         : else -> skip
+         [] else -> skip
          ];
 
          (* ======================================================= *)
@@ -187,10 +187,10 @@ module FPAdd;
 
          [ a_sign = b_sign ->
              r_mant := a_mant + b_mant
-         : else ->
+         [] else ->
              [ a_mant >= b_mant ->
                  r_mant := a_mant - b_mant
-             : else ->
+             [] else ->
                  r_mant := b_mant - a_mant;
                  r_sign := b_sign
              ]
@@ -202,7 +202,7 @@ module FPAdd;
          [ r_mant = 0 ->
              r_exp := 0;
              [ mode = 2 -> r_sign := 1
-             : else -> r_sign := 0
+             [] else -> r_sign := 0
              ]
          : r_mant{M + 1 : M + 1} = 1 ->
              sticky := sticky | r_mant{0:0};
@@ -214,13 +214,13 @@ module FPAdd;
                  [ lz < r_exp ->
                      r_mant := r_mant << lz;
                      r_exp := r_exp - lz
-                 : else ->
+                 [] else ->
                      r_mant := r_mant << (r_exp - 1);
                      r_exp := 0
                  ]
-             : else -> skip
+             [] else -> skip
              ]
-         : else -> skip
+         [] else -> skip
          ];
 
          (* ======================================================= *)
@@ -238,7 +238,7 @@ module FPAdd;
              round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
          : mode = 3 ->
              round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
-         : else -> round_up := false
+         [] else -> round_up := false
          ];
 
          r_mant := r_mant >> 2;
@@ -248,14 +248,14 @@ module FPAdd;
              [ r_mant{M + 1 : M + 1} = 1 ->
                  r_mant := r_mant >> 1;
                  r_exp := r_exp + 1
-             : else -> skip
+             [] else -> skip
              ]
-         : else -> skip
+         [] else -> skip
          ];
 
          [ (guard = 1) | (round_bit = 1) | (sticky = 1) ->
              flags := flags | 1
-         : else -> skip
+         [] else -> skip
          ];
 
          (* ======================================================= *)
@@ -282,14 +282,14 @@ module FPAdd;
                result := pack(rf);
                flags := flags | 2 | 1
              ]
-         : else ->
+         [] else ->
              rf.sign := r_sign;
              rf.exp  := r_exp & EXP_MASK;
              rf.mant := r_mant & MANT_MASK;
              result := pack(rf)
          ]
 
-         : else -> skip
+         [] else -> skip
          ];
 
          Result!result;

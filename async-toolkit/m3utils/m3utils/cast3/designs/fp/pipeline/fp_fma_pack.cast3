@@ -34,7 +34,7 @@ module FPFMAPack;
          [ rr.is_special = 1 ->
              result := rr.special_result;
              flags  := rr.special_flags
-         : else ->
+         [] else ->
              flags := rr.flags;
 
              var rf : fp_ieee_fields;
@@ -50,7 +50,7 @@ module FPFMAPack;
                  rf.mant := rr.r_mant & MANT_MASK;
                  result := pack(rf);
                  flags := flags | 2
-             : else ->
+             [] else ->
                  rf.sign := rr.r_sign;
                  rf.exp  := rr.r_exp & EXP_MASK;
                  rf.mant := rr.r_mant & MANT_MASK;

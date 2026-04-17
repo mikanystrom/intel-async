@@ -58,14 +58,14 @@ module FPAddIntf(Types : interface);
          : b_is_nan = true -> result := b | Types.QNAN_BIT; is_special := true
          : a_is_inf = true & b_is_inf = true ->
              [ a_sign = b_sign -> result := a; is_special := true
-             : else -> result := Types.CANON_QNAN; flags := 8; is_special := true
+             [] else -> result := Types.CANON_QNAN; flags := 8; is_special := true
              ]
          : a_is_inf = true -> result := a; is_special := true
          : b_is_inf = true -> result := b; is_special := true
          : a_is_zero = true & b_is_zero = true -> result := 0; is_special := true
          : a_is_zero = true -> result := b; is_special := true
          : b_is_zero = true -> result := a; is_special := true
-         : else -> skip
+         [] else -> skip
          ];
          [ is_special = false ->
            #[ a_exp < b_exp ->
@@ -76,15 +76,15 @@ module FPAddIntf(Types : interface);
            var exp_diff : nat = a_exp - b_exp;
            #[ exp_diff > 24 -> b_mant := 0
            : exp_diff > 0 -> b_mant := b_mant >> exp_diff
-           : else -> skip
+           [] else -> skip
            ];
            var r_sign : bits[1] = a_sign;
            var r_exp : nat = a_exp;
            var r_mant : bits[26] = 0;
            [ a_sign = b_sign -> r_mant := a_mant + b_mant
-           : else ->
+           [] else ->
                [ a_mant >= b_mant -> r_mant := a_mant - b_mant
-               : else -> r_mant := b_mant - a_mant; r_sign := b_sign
+               [] else -> r_mant := b_mant - a_mant; r_sign := b_sign
                ]
            ];
            #[ r_mant = 0 -> r_exp := 0 ];
@@ -93,12 +93,12 @@ module FPAddIntf(Types : interface);
                result := (r_sign << Types.SIGN_BIT) | (Types.MAXEXP << Types.EXP_LO)
            : r_exp = 0 & r_mant # 0 ->
                result := (r_sign << Types.SIGN_BIT) | (r_mant & Types.MANT_MASK)
-           : else ->
+           [] else ->
                result := (r_sign << Types.SIGN_BIT)
                        | ((r_exp & Types.EXP_MASK) << Types.EXP_LO)
                        | (r_mant & Types.MANT_MASK)
            ]
-         : else -> skip
+         [] else -> skip
          ];
          Result!result; Flags!flags
        ]

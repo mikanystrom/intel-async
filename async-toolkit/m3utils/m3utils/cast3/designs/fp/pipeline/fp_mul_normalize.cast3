@@ -35,7 +35,7 @@ module FPMulNormalize;
              : r_mant{24:24} = 1 ->
                  r_mant := r_mant >> 1;
                  r_exp := r_exp + 1
-             : else -> skip
+             [] else -> skip
              ]
          ];
 

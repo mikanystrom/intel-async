@@ -78,7 +78,7 @@ module FPAddIntf(Types : interface);
          : a_is_inf = true & b_is_inf = true ->
              [ a_sign = b_sign ->
                  result := a; is_special := true
-             : else ->
+             [] else ->
                  result := Types.CANON_QNAN;
                  flags := flags | 8; is_special := true
              ]
@@ -92,7 +92,7 @@ module FPAddIntf(Types : interface);
              result := b; is_special := true
          : b_is_zero = true ->
              result := a; is_special := true
-         : else -> skip
+         [] else -> skip
          ];
 
          [ is_special = false ->
@@ -111,7 +111,7 @@ module FPAddIntf(Types : interface);
          var exp_diff : nat = a_exp - b_exp;
          #[ exp_diff > 24 -> b_mant := 0
          : exp_diff > 0 -> b_mant := b_mant >> exp_diff
-         : else -> skip
+         [] else -> skip
          ];
 
          (* ======================================================= *)
@@ -123,10 +123,10 @@ module FPAddIntf(Types : interface);
 
          [ a_sign = b_sign ->
              r_mant := a_mant + b_mant
-         : else ->
+         [] else ->
              [ a_mant >= b_mant ->
                  r_mant := a_mant - b_mant
-             : else ->
+             [] else ->
                  r_mant := b_mant - a_mant;
                  r_sign := b_sign
              ]
@@ -148,13 +148,13 @@ module FPAddIntf(Types : interface);
              result := (r_sign << Types.SIGN_BIT) | (Types.MAXEXP << Types.EXP_LO)
          : r_exp = 0 & r_mant # 0 ->
              result := (r_sign << Types.SIGN_BIT) | (r_mant & Types.MANT_MASK)
-         : else ->
+         [] else ->
              result := (r_sign << Types.SIGN_BIT)
                      | ((r_exp & Types.EXP_MASK) << Types.EXP_LO)
                      | (r_mant & Types.MANT_MASK)
          ]
 
-         : else -> skip
+         [] else -> skip
          ];
 
          Result!result;

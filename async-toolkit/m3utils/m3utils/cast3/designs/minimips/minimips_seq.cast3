@@ -190,7 +190,7 @@ module MipsSeq;
         [ rs = COP0_MFC0 -> result := cp0[rd]; dest := rt; reg_write := 1
         : rs = COP0_MTC0 -> reg_write := 0; cp0[rd] := reg[rt]
         : fn = COP0_RFE  -> reg_write := 0; cp0[CP0_STATUS] := (cp0[CP0_STATUS] & STATUS_MASK_LO) | ((cp0[CP0_STATUS] >> BRANCH_SHIFT) & 16_0F)
-        : else -> reg_write := 0; exc_code := EXC_RI ];
+        [] else -> reg_write := 0; exc_code := EXC_RI ];
         exec_cop0 := 0
       end;
 
@@ -266,7 +266,7 @@ module MipsSeq;
         : op >= REGIMM & op <= BGTZ -> exec_branch(op, reg[rs], reg[rt], rt, pc, simm, jtarg, result, dest, reg_write, taken_v, target_v, memop_v, hilo_wr, exc_code)
         : op = COP0       -> exec_cop0(cp0, reg, rs, rd, rt, fn, result, dest, reg_write, taken_v, memop_v, hilo_wr, exc_code)
         : op >= LB & op <= SW -> exec_loadstore(op, reg[rs], simm, rt, addr, memop_v, dest, reg_write, taken_v, hilo_wr, exc_code)
-        : else -> reg_write := 0; taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0; exc_code := EXC_RI
+        [] else -> reg_write := 0; taken_v := 0; memop_v := MEM_NONE; hilo_wr := 0; exc_code := EXC_RI
         ];
 
         #[ taken_v # 0 -> branch_pending := true; branch_target := target_v ];

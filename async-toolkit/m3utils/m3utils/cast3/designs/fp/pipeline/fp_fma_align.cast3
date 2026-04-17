@@ -40,7 +40,7 @@ module FPFMAAlign;
              [ s2.prod_mant{47:47} = 1 ->
                  mant_a := s2.prod_mant{47:24};
                  exp := s2.prod_exp + 1
-             : else ->
+             [] else ->
                  mant_a := s2.prod_mant{46:23}
              ];
 
@@ -61,7 +61,7 @@ module FPFMAAlign;
 
              #[ exp_diff > 24 -> mant_b := 0
              : exp_diff > 0 -> mant_b := mant_b >> exp_diff
-             : else -> skip
+             [] else -> skip
              ]
          ];
 
