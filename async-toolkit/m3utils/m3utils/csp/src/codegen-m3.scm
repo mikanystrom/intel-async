@@ -1395,7 +1395,8 @@
   (and (integer-type? t) (caddr t)))
 
 (define (m3-uint-type? t)
-  (and (integer-type? t) (not (caddr t)) (bigint? (cadddr t))))
+  (and (integer-type? t) (not (caddr t))
+       (or (bigint? (cadddr t)) (and (number? (cadddr t)) (integer? (cadddr t))))))
 
 (define (m3-dynamic-int-type? t)
 
@@ -1485,6 +1486,8 @@
          (res (cond ((m3-natively-representable-type? ty) 'native)
                     ((m3-dynamic-int-type? ty)            'dynamic)
                     ((integer-type? ty)                   'wide)
+                    ;; CHP-3: boolean types are native (0/1 fits in INTEGER)
+                    ((and (pair? ty) (eq? (car ty) 'boolean)) 'native)
                     (else (error "not an integer : " expr))
                     )
               )
@@ -1499,7 +1502,9 @@
          (res (cond ((m3-natively-representable-type? ty) 'native)
                     ((m3-dynamic-int-type? ty)            'dynamic)
                     ((integer-type? ty)                   'wide)
-                    (else (error "not an integer : " expr))
+                    ;; CHP-3: boolean types are native (0/1 fits in INTEGER)
+                    ((and (pair? ty) (eq? (car ty) 'boolean)) 'native)
+                    (else (error "not an integer : " ty))
                     )
               )
          )
@@ -1598,9 +1603,27 @@
 
 (define m3-unary-ops '(-))
 
+;; CHP-3: comparison operators in value context (from b2i inlining).
+;; Comparisons produce 0 or 1 via ORD(a op b).
+(define m3-binary-cmp-ops '(< > <= >= == !=))
+
+(define (m3-map-cmp-op op)
+  (case op
+    ((<) "<")
+    ((>) ">")
+    ((<=) "<=")
+    ((>=) ">=")
+    ((==) "=")
+    ((!=) "#")
+    ))
+
 (define (m3-compile-native-binop cat builder op a-arg b-arg)
   (dis "m3-compile-native-binop : " cat " " op " " a-arg " " b-arg dnl)
-  (cond ((and (eq? 'native cat) (member op m3-binary-infix-ops))
+  (cond ;; CHP-3: comparison operators → ORD(a op b)
+        ((and (eq? 'native cat) (member op m3-binary-cmp-ops))
+         (builder (sa "ORD( " a-arg " " (m3-map-cmp-op op) " " b-arg " )")))
+
+        ((and (eq? 'native cat) (member op m3-binary-infix-ops))
          (builder (sa "( " a-arg " " (m3-map-symbol-op op) " " b-arg " )")))
         
         ((and (eq? 'native cat) (eq? '>> op))
@@ -1733,6 +1756,11 @@
 
                 ((bits? rhs)
                  (builder (m3-compile-native-bits pc rhs)))
+
+                ;; CHP-3: regular Scheme integers (from pack/unpack
+                ;; bit masks and constant folding)
+                ((and (number? rhs) (integer? rhs))
+                 (builder (number->string rhs)))
 
                 (else (error "m3-compile-native-int-assign"))
                 );;dnoc
@@ -2129,6 +2157,13 @@
         ((and (boolean? x) (not x)) "FALSE")
 
         ((designator? x) (m3-format-designator pc x))
+
+        ;; CHP-3: regular integers (from pack/unpack bit masks)
+        ((and (number? x) (integer? x) (eq? int-class 'native))
+         (number->string x))
+
+        ((and (number? x) (integer? x))
+         (number->string x))
 
         (else (error "cannot compile value : " x))
         )

@@ -711,6 +711,16 @@
     );tel
   )
 
+;; Comparison operator ranges: comparisons return 0 or 1.
+;; These are used when comparisons appear in value context
+;; (e.g., b2i(a < b) in CHP-3).  Mode: CHP-3 only.
+(define (range-<  a b) *range-bit*)
+(define (range->  a b) *range-bit*)
+(define (range-<= a b) *range-bit*)
+(define (range->= a b) *range-bit*)
+(define (range-== a b) *range-bit*)
+(define (range-!= a b) *range-bit*)
+
 (define (range-| a b) ;; both pos
   (define xop xnum-|) ;; |)
 
