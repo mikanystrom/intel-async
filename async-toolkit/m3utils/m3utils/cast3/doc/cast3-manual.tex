@@ -64,7 +64,7 @@
        \large Language Reference Manual\\[4pt]
        \normalsize REWORK EDITION}
 \author{Mika Nystr\"om}
-\date{April 13, 2026\\DRAFT --- Rework}
+\date{April 16, 2026\\DRAFT --- Revised to match \textsc{REFERENCE\_STRUCTURE}}
 
 \begin{document}
 
@@ -182,13 +182,17 @@ The following decisions supersede the original draft manual:
   \op{|}~(bit OR), \op{\^}~(bit XOR), \op{\~{}}~(bit NOT).
   Pascal/M3-style word operators (\texttt{div}, \texttt{mod},
   \texttt{and}, \texttt{or}, \texttt{xor}, \texttt{not}) are
-  \emph{not} in CHP-3.  Add ternary~\op{? :}.  Add~\keyword{abort}.
+  \emph{not} in CHP-3.  Add bracketed conditional~\op{<? c -> e1 : else -> e2 >}.
+  Add~\keyword{abort}.  Add floored~\op{div}/\op{mod} (distinct from
+  truncating~\op{/}/\op{\%}).
   \emph{Rationale:} CHP-3 inherits FCSP expression syntax exactly
   (per the ``follow FCSP'' principle).  The only intentional
   deltas from FCSP expression syntax are \op{=} (equality in
   CHP-3, assignment in FCSP) and \op{\#} (not-equal in CHP-3).
-  Using M3-style word operators would split the syntax in two
-  inconsistent directions and break porting from FCSP.
+  FCSP's postfix~\texttt{L?} (receive-expression) and
+  \texttt{L\#?} (peek) are preserved.  Using M3-style word operators
+  would split the syntax in two inconsistent directions and break
+  porting from FCSP.
 
 \item \textbf{\keyword{begin}..\keyword{end} for procedure/task
   bodies.}  Braces only for \keyword{chp\{\}},
@@ -507,6 +511,28 @@ Operations: \op{+}~(union), \op{-}~(difference),
 \texttt{in}~(membership test), \texttt{\{\}}~(empty set).
 All array/record/set type combinations are legal.
 
+\subsection{Set constants for opcode classification}
+
+The \keyword{set of}~$T$~\verb|{ ... }| syntax with an inline
+enumeration of values is useful for classifying opcodes:
+
+\begin{lstlisting}
+const branch_ops = set of opfield { OP_BEQ, OP_BNE, OP_BLEZ, OP_BGTZ };
+const load_ops   = set of opfield { OP_LB, OP_LH, OP_LW, OP_LBU, OP_LHU };
+\end{lstlisting}
+
+In guards, the \keyword{in} operator tests membership:
+
+\begin{lstlisting}
+[ op in branch_ops -> handle_branch(...)
+[] op in load_ops   -> handle_load(...)
+[] else             -> skip
+]
+\end{lstlisting}
+
+This replaces long chains of
+\texttt{op = X [] op = Y [] op = Z ->~...}.
+
 \section{Array Types}
 
 \begin{lstlisting}
@@ -521,6 +547,19 @@ whose bounds are determined at runtime.  Use \texttt{first(a)} and
 \texttt{last(a)} to query bounds.  Multi-dimensional arrays may
 be open in some dimensions and fixed in others:
 \texttt{array of array [0..3] of nat[8]}.
+
+\section{Nil Type}
+
+The type \keyword{nil} carries no data.  It is used for
+synchronization-only channels where the handshake itself is the
+signal, not any data value:
+
+\begin{lstlisting}
+-Interrupt : port nil         (* interrupt request: sync only *)
+\end{lstlisting}
+
+A receive on a \texttt{nil} channel consumes the token but yields
+no value: \texttt{Interrupt?} completes the handshake.
 
 \section{Channel Types}
 
@@ -833,32 +872,54 @@ evaluable at elaboration time.
 \subsection{Declaration (Interface)}
 
 \begin{lstlisting}
-procedure min(a : -nat; b : -nat) : nat;
+procedure min(-a : nat, -b : nat) : nat;
 \end{lstlisting}
+
+Direction markers (\op{-}, \op{+}, \op{+-}) precede the parameter name,
+following the same convention as port declarations.  Commas separate
+parameters (semicolons separate parameter groups of different types
+in Modula-3; CHP-3 uses commas uniformly).
 
 \subsection{Implementation (Module)}
 
 \begin{lstlisting}
-procedure min(a : -nat; b : -nat) : nat =
+procedure min(-a : nat, -b : nat) : nat =
+var
+  r : nat;
 begin
-  [ a <= b -> min := a
-  : a > b  -> min := b
-  ]
-end;
+  [ a <= b -> r := a
+  [] a > b -> r := b
+  ];
+  min := r
+end min;
 \end{lstlisting}
 
-Note: body uses \keyword{begin}..\keyword{end}, not braces.
+Body uses \keyword{var}~...~\keyword{begin}~...~\keyword{end}~\emph{name}\texttt{;}.
+The procedure's name is repeated after \keyword{end} (Modula-3 convention).
+Local variables are declared in the \keyword{var} block before
+\keyword{begin}; the executable statements follow.
+Braces are only for \keyword{chp\{\}}, \keyword{subcells\{\}},
+\keyword{prs\{\}}, \keyword{env\{\}}.
 
 \subsection{Parameter Directions}
 
+Direction markers precede the parameter name, not the type:
+
+\begin{lstlisting}
+procedure foo(-a : nat, +result : nat, +-mem : dmem_t) : bool;
+\end{lstlisting}
+
 \begin{itemize}
-\item \op{-} (value): passed by value.  Callee gets a local copy
+\item \op{-} (value / in): passed by value.  Callee gets a local copy
   and \emph{can} modify it (changes do not affect the caller).
 \item \op{+} (out): passed by reference.  Callee must assign
   before returning.  Exact type match required.
 \item \op{+-} (VAR / in-out): passed by reference.  Callee may
   read and modify.  Exact type match required.
 \end{itemize}
+
+The preferred style is to return \emph{result records} rather than
+\texttt{+}~parameters for multi-valued results.
 
 \subsection{Return Value}
 
@@ -876,11 +937,11 @@ visible throughout their scope (M3 rule), so mutual recursion
 works without forward declarations.
 
 \begin{lstlisting}
-task drain(L : -nat[8]; count : +nat) =
+task drain(-L : port nat[8], +count : nat) =
 begin
   count := 0;
   *[ #L -> var x : nat[8]; L?x; count := count + 1 ]
-end;
+end drain;
 \end{lstlisting}
 
 \section{External Procedures}
@@ -941,17 +1002,21 @@ is needed.
 
 \begin{lstlisting}
 type T <: process (
-  strap -Pos : nat[0..31];
-  port  -L   : bits[8];
-  port  +R   : bits[8]
+  -Pos : strap nat[0..31];
+  -L   : port bits[8];
+  +R   : port bits[8]
 );
 \end{lstlisting}
 
-\paragraph{Direction.}  Only input (\texttt{-}) is legal for strap
-ports.  The grammar rejects \texttt{strap +X}.
+Like \keyword{port}, the keyword \keyword{strap} is a type constructor:
+\texttt{strap~T}.  Direction markers precede the binding name.
 
-\paragraph{Array form.}  Strap ports support arrays:
-\verb|strap -lookup[0..15] : bits[8]|.
+\paragraph{Direction.}  Only input (\texttt{-}) is legal for strap
+ports.  The grammar rejects \texttt{+X~:~strap~T}.
+
+\paragraph{Array form.}  Strap ports support arrays via
+\texttt{array~[...]~of~strap~T}:
+\verb|-lookup : array [0..15] of strap bits[8]|.
 
 \paragraph{Parent-side binding.}  The parent binds a strap port to
 a compile-time constant expression in the type-argument position:
@@ -1297,20 +1362,44 @@ except \op{**} (right-associative).
 
 \section{Arithmetic Operators}
 
-\op{+}, \op{-}, \op{*}, \op{/}~(integer quotient),
-\op{\%}~(integer remainder), \op{**}~(exponentiation).
+\op{+}, \op{-}, \op{*}, \op{/}~(truncated integer quotient),
+\op{\%}~(truncated integer remainder), \op{**}~(exponentiation).
 
-Note: \op{/} and \op{\%} replace the old \keyword{div} and
-\keyword{mod} keywords.
+CHP-3 also provides \keyword{div}~(floored quotient) and
+\keyword{mod}~(floored remainder).  These differ from \op{/}/\op{\%}
+when the dividend is negative:
 
-\section{Ternary Conditional}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Expression & Truncated & Floored \\
+\midrule
+\texttt{7 / 2} & 3 & 3 \\
+\texttt{7 \% 2} & 1 & 1 \\
+\texttt{-7 / 2} & -3 & -4 \\
+\texttt{-7 \% 2} & -1 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Hardware designs typically use truncated division (\op{/}, \op{\%}).
+Use \keyword{div}/\keyword{mod} only when floored semantics are needed
+(e.g., modular arithmetic on signed values).
+
+\section{Bracketed Conditional Expression}
 
 \begin{lstlisting}
-x := (a > b) ? a : b;
+x := <? a > b -> a : else -> b >;
 \end{lstlisting}
 
-Evaluates to \nonterminal{then} if guard is true,
-\nonterminal{else} otherwise.
+A bracketed conditional expression \verb|<? guard -> e1 : else -> e2 >|
+evaluates \texttt{e1} if \texttt{guard} is true, \texttt{e2} otherwise.
+The syntax uses \verb|<?| and \verb|>| delimiters to avoid conflict
+with FCSP's postfix~\texttt{?} for receive-expressions.
+
+\emph{Note:} this replaces the C-style ternary \texttt{c~?~t~:~e} from
+earlier drafts.  The postfix \texttt{?} is now reserved for
+receive-expressions (\S\ref{sec:recv-expr}).
 
 \section{Postfix Operators}
 
@@ -1358,42 +1447,40 @@ consumers to drain:
 \label{sec:recv-expr}
 
 \begin{lstlisting}
-recv(L)
+L?
 \end{lstlisting}
 
-The receive expression \keyword{recv}(L) blocks until a value is
+The receive expression \texttt{L?} blocks until a value is
 available on input port \texttt{L}, receives it into an anonymous
-location, and returns the received value.  Equivalent to FCSP's
-\texttt{L?}; the compiler introduces a fresh temporary for the
+location, and returns the received value.  This is FCSP's
+\texttt{L?} syntax (\texttt{csp.tex} \S Receive Expression).
+The compiler introduces a fresh temporary for the
 received value and hoists the receive to a statement before the
 surrounding expression is evaluated.
 
 \begin{lstlisting}
-R!recv(L);            (* forward one message *)
-R!(recv(A) + recv(B)) (* sum two received values *)
-x := recv(L);         (* equivalent to L?x *)
+R!L?;               (* forward one message from L to R *)
+R!(A? + B?)         (* sum two received values *)
+x := L?;            (* equivalent to L?x *)
 \end{lstlisting}
-
-The function-call syntax \keyword{recv}(L) is CHP-3's equivalent of
-FCSP's postfix \texttt{L?}.  The postfix syntax is unavailable in
-CHP-3 because \texttt{?} is already the ternary operator.
 
 \section{Peek Expression}
 \label{sec:peek-expr}
 
 \begin{lstlisting}
-peek(L)
+L#?
 \end{lstlisting}
 
-The peek expression \keyword{peek}(L) blocks until a value is
+The peek expression \texttt{L\#?} blocks until a value is
 available on input port \texttt{L} and returns it \emph{without}
 consuming the channel token.  A subsequent \texttt{L?x} (or another
-\keyword{peek}) will see the same value.  Equivalent to FCSP's
-\texttt{\#L?}.
+peek) will see the same value.  Equivalent to FCSP's \texttt{\#L?};
+CHP-3 uses the merged token \texttt{\#?} (placed after the port name)
+to avoid an LALR conflict with the prefix probe \texttt{\#L}.
 
 \begin{lstlisting}
-x := peek(L);         (* inspect next value without consuming *)
-L?x;                  (* now consume it *)
+x := L#?;            (* inspect next value without consuming *)
+L?x;                 (* now consume it *)
 \end{lstlisting}
 
 Peek is useful for multi-way arbiters that need to decide which
@@ -1416,6 +1503,65 @@ channel to commit to based on the pending value.
 \op{decode(e, T)} & Raw bits to abstract \\
 \end{tabular}
 \end{center}
+
+\section{Pack and Unpack}
+
+\keyword{pack} converts a record instance to a packed integer word:
+
+\begin{lstlisting}
+packed_word := pack(my_record);  (* type implied from argument *)
+\end{lstlisting}
+
+\keyword{unpack} converts a packed integer to a record, with an
+\emph{explicit type parameter} (Modula-3 VAL pattern):
+
+\begin{lstlisting}
+var rf : rtype_fields;
+rf := unpack(instr, rtype_fields);  (* explicit record type *)
+\end{lstlisting}
+
+The explicit type is required because the packed integer carries no
+runtime type tag.  Field layout is MSB-first: the first field in the
+record declaration occupies the most significant bits (per FCSP manual
+\S5.2.8: ``Structures are packed into higher-order bits first.'').
+
+\section{Boolean/Integer Conversion}
+
+CHP-3 provides explicit conversion between \keyword{bool} and integer:
+
+\begin{lstlisting}
+b2i(flag)       (* bool -> int: true -> 1, false -> 0 *)
+i2b(n)          (* int -> bool: nonzero -> true, 0 -> false *)
+\end{lstlisting}
+
+Implicit conversion is intentionally absent: guards require
+\keyword{bool}, arithmetic requires integers.  Use \texttt{b2i}/
+\texttt{i2b} at the boundary.
+
+\section{Inline Variable Declarations (\keyword{var} ... \keyword{begin} ... \keyword{end})}
+
+CHP-3 uses Modula-3-style block structure for inline variable
+declarations within CHP bodies:
+
+\begin{lstlisting}
+*[ running ->
+  var
+    instr : word;
+    op    : opfield;
+  begin
+    LoadAddr!pc;
+    LoadData?instr;
+    op := unpack(instr, rtype_fields).op;
+    (* ... *)
+  end
+]
+\end{lstlisting}
+
+\keyword{var} introduces local variables; \keyword{begin} starts the
+executable body; \keyword{end} closes the block.  Variables declared
+in a \keyword{var}...\keyword{begin}...\keyword{end} block are scoped
+to that block.  This is the same structure used in procedure bodies
+(\S\ref{ch:procs}).
 
 
 %======================================================================
