@@ -378,7 +378,7 @@ var_block_item:
   init                     ident_list ':' type_expr '=' expr ';'
   with_var                 T_VAR ident_list ':' type_expr ';'
   with_var_init            T_VAR ident_list ':' type_expr '=' expr ';'
-  init_no_semi             ident_list T_ASSIGN expr ';'
+  init_assign              ident_list T_ASSIGN expr ';'
 
 guard_list:
   single                   guard
