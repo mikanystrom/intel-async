@@ -12,16 +12,16 @@ interface ArithOps(N : nat);
   const MASK = 2**N - 1;
   const SIGN_BIT = 2**(N - 1);
 
-  procedure sign_ext(-x : nat, -n : nat) : nat;
-  procedure signed_lt(-a : nat, -b : nat) : nat;
-  procedure arith_shr(-x : nat, -amt : nat) : nat;
-  procedure add_overflows(-a : nat, -b : nat) : bool;
-  procedure sub_overflows(-a : nat, -b : nat) : bool;
+  procedure sign_ext(-x : nat; -n : nat) : nat;
+  procedure signed_lt(-a : nat; -b : nat) : nat;
+  procedure arith_shr(-x : nat; -amt : nat) : nat;
+  procedure add_overflows(-a : nat; -b : nat) : bool;
+  procedure sub_overflows(-a : nat; -b : nat) : bool;
 end ArithOps.
 
 module ArithOps(N : nat);
 
-  procedure sign_ext(-x : nat, -n : nat) : nat =
+  procedure sign_ext(-x : nat; -n : nat) : nat =
   (* Sign-extend the low n bits of x to N bits. *)
   var
     mask     : nat;
@@ -34,7 +34,7 @@ module ArithOps(N : nat);
     ]
   end sign_ext;
 
-  procedure signed_lt(-a : nat, -b : nat) : nat =
+  procedure signed_lt(-a : nat; -b : nat) : nat =
   (* Signed less-than: return 1 if a <_s b, else 0. *)
   begin
     [ a >= SIGN_BIT & b < SIGN_BIT -> signed_lt := 1
@@ -44,7 +44,7 @@ module ArithOps(N : nat);
     ]
   end signed_lt;
 
-  procedure arith_shr(-x : nat, -amt : nat) : nat =
+  procedure arith_shr(-x : nat; -amt : nat) : nat =
   (* Arithmetic right shift: sign-extend if bit N-1 is set. *)
   begin
     [ x >= SIGN_BIT ->
@@ -53,7 +53,7 @@ module ArithOps(N : nat);
     ]
   end arith_shr;
 
-  procedure add_overflows(-a : nat, -b : nat) : bool =
+  procedure add_overflows(-a : nat; -b : nat) : bool =
   (* Two's complement signed addition overflow detection. *)
   var
     sum : nat;
@@ -67,7 +67,7 @@ module ArithOps(N : nat);
     ]
   end add_overflows;
 
-  procedure sub_overflows(-a : nat, -b : nat) : bool =
+  procedure sub_overflows(-a : nat; -b : nat) : bool =
   (* Signed subtraction overflow: sub(a,b) overflows iff add(a,-b) does. *)
   begin
     sub_overflows := add_overflows(a, (0 - b) & MASK)
@@ -248,52 +248,52 @@ interface MipsExecute;
   end;
 
   procedure exec_rtype(
-    -instr  : MipsTypes.rtype_fields,
-    -rs_val : MipsTypes.word,
+    -instr  : MipsTypes.rtype_fields;
+    -rs_val : MipsTypes.word;
     -rt_val : MipsTypes.word
   ) : alu_result;
 
   procedure exec_itype(
-    -instr  : MipsTypes.itype_fields,
+    -instr  : MipsTypes.itype_fields;
     -rs_val : MipsTypes.word
   ) : alu_result;
 
   procedure exec_branch(
-    -instr  : MipsTypes.itype_fields,
-    -rs_val : MipsTypes.word,
-    -rt_val : MipsTypes.word,
+    -instr  : MipsTypes.itype_fields;
+    -rs_val : MipsTypes.word;
+    -rt_val : MipsTypes.word;
     -pc     : MipsTypes.word
   ) : branch_result;
 
   procedure exec_jump(
-    -instr : MipsTypes.jtype_fields,
+    -instr : MipsTypes.jtype_fields;
     -pc    : MipsTypes.word
   ) : jump_result;
 
   procedure exec_load(
-    -instr  : MipsTypes.itype_fields,
-    -rs_val : MipsTypes.word,
+    -instr  : MipsTypes.itype_fields;
+    -rs_val : MipsTypes.word;
     -mem    : MipsTypes.dmem_t
   ) : load_result;
 
   procedure exec_store(
-    -instr  : MipsTypes.itype_fields,
-    -rs_val : MipsTypes.word,
-    -rt_val : MipsTypes.word,
+    -instr  : MipsTypes.itype_fields;
+    -rs_val : MipsTypes.word;
+    -rt_val : MipsTypes.word;
     +-mem   : MipsTypes.dmem_t
   );
 
   procedure handle_exception(
-    -exc_code      : exception_enum,
-    -pc            : MipsTypes.addr,
-    -in_delay_slot : bool,
-    +-cp0          : MipsTypes.cp0_t,
-    +branch_pending : bool,
+    -exc_code      : exception_enum;
+    -pc            : MipsTypes.addr;
+    -in_delay_slot : bool;
+    +-cp0          : MipsTypes.cp0_t;
+    +branch_pending : bool;
     +branch_target  : MipsTypes.addr
   );
 
   procedure check_interrupts(
-    -cp0 : MipsTypes.cp0_t,
+    -cp0 : MipsTypes.cp0_t;
     +interrupt_pending : bool
   );
 end MipsExecute.
@@ -304,8 +304,8 @@ module MipsExecute;
   import MipsTypes, MipsArith;
 
   procedure exec_rtype(
-    -instr  : MipsTypes.rtype_fields,
-    -rs_val : MipsTypes.word,
+    -instr  : MipsTypes.rtype_fields;
+    -rs_val : MipsTypes.word;
     -rt_val : MipsTypes.word
   ) : alu_result =
   (* Dispatch on funct field for R-type instructions. *)
@@ -337,11 +337,11 @@ module MipsExecute;
   (* ... exec_itype, exec_branch, exec_jump, exec_load, exec_store ... *)
 
   procedure handle_exception(
-    -exc_code      : exception_enum,
-    -pc            : MipsTypes.addr,
-    -in_delay_slot : bool,
-    +-cp0          : MipsTypes.cp0_t,
-    +branch_pending : bool,
+    -exc_code      : exception_enum;
+    -pc            : MipsTypes.addr;
+    -in_delay_slot : bool;
+    +-cp0          : MipsTypes.cp0_t;
+    +branch_pending : bool;
     +branch_target  : MipsTypes.addr
   ) =
   (* Save state to CP0, redirect to exception vector.
@@ -368,7 +368,7 @@ module MipsExecute;
   end handle_exception;
 
   procedure check_interrupts(
-    -cp0 : MipsTypes.cp0_t,
+    -cp0 : MipsTypes.cp0_t;
     +interrupt_pending : bool
   ) =
   (* An interrupt is pending when IE is set, EXL is clear,

@@ -23,12 +23,12 @@ end Buffer.
 // FILE 2: skid_buffer.cast3 — Skid buffer with configurable depth
 // ====================================================================
 
-interface SkidBuffer(W : nat, Depth : nat);
+interface SkidBuffer(W : nat; Depth : nat);
   import Buffer;
   reveal T <: Buffer(W).T;
 end SkidBuffer.
 
-module SkidBuffer(W : nat, Depth : nat);
+module SkidBuffer(W : nat; Depth : nat);
   import Buffer;
   interface Arith = ArithOps(W);
 
@@ -55,12 +55,12 @@ end SkidBuffer.
 // FILE 3: fifo_buffer.cast3 — FIFO with configurable depth
 // ====================================================================
 
-interface FIFOBuffer(W : nat, Depth : nat);
+interface FIFOBuffer(W : nat; Depth : nat);
   import Buffer;
   reveal T <: Buffer(W).T;
 end FIFOBuffer.
 
-module FIFOBuffer(W : nat, Depth : nat);
+module FIFOBuffer(W : nat; Depth : nat);
 
   type T = process (-L : port bits[W]; +R : port bits[W]) =
   chp {
@@ -150,11 +150,11 @@ module Sink(W : nat);
   end;
 end Sink.
 
-interface Pipeline(W : nat, Buf : interface);
+interface Pipeline(W : nat; Buf : interface);
   type T <: process ();
 end Pipeline.
 
-module Pipeline(W : nat, Buf : interface);
+module Pipeline(W : nat; Buf : interface);
   import Source, Sink;
 
   type T = process () =
@@ -213,12 +213,12 @@ end TypedBuffer.
 // FILE 8: typed_skid_buffer.cast3 — Skid buffer for any element type
 // ====================================================================
 
-interface TypedSkidBuffer(Elem : interface, Depth : nat);
+interface TypedSkidBuffer(Elem : interface; Depth : nat);
   import TypedBuffer;
   reveal T <: TypedBuffer(Elem).T;
 end TypedSkidBuffer.
 
-module TypedSkidBuffer(Elem : interface, Depth : nat);
+module TypedSkidBuffer(Elem : interface; Depth : nat);
 
   type T = process (-L : port Elem.T; +R : port Elem.T) =
   chp {
