@@ -2166,6 +2166,16 @@
 
         ((designator? x) (m3-format-designator pc x))
 
+        ;; CHP-3: comparison expressions in value context → ORD(a op b)
+        ((and (pair? x)
+              (memq (car x) '(< > <= >= == !=)))
+         (let ((a (m3-compile-value pc int-class (cadr x)))
+               (b (m3-compile-value pc int-class (caddr x)))
+               (op (case (car x)
+                     ((<) "<") ((>) ">") ((<=) "<=") ((>=) ">=")
+                     ((==) "=") ((!=) "#"))))
+           (sa "ORD( " a " " op " " b " )")))
+
         ;; CHP-3: regular integers (from pack/unpack bit masks)
         ((and (number? x) (integer? x) (eq? int-class 'native))
          (number->string x))

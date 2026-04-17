@@ -836,6 +836,47 @@
   (walk body)
   result)
 
+;; Lift comparison operators out of assignment RHS.
+;; Converts (assign x (< a b)) → (sequence (assign x 0)
+;;   (local-if ((< a b) (assign x 1)) (else skip)))
+;; This keeps comparisons in guard context where cspc's M3 codegen
+;; can handle them.
+(define *cast3c-cmp-ops* '(< > <= >= == !=))
+
+(define (cast3c-lift-comparisons body)
+  (cond
+   ((not (pair? body)) body)
+   ;; (assign lhs (cmp-op a b)) → conditional assignment
+   ((and (eq? (car body) 'assign)
+         (pair? (caddr body))
+         (memq (car (caddr body)) *cast3c-cmp-ops*))
+    (let ((lhs (cadr body))
+          (cmp (caddr body)))
+      (list 'sequence
+            (list 'assign lhs 0)
+            (list 'local-if
+                  (list cmp (list 'assign lhs 1))
+                  (list 'else (list 'skip))))))
+   ;; Recurse
+   (else (map cast3c-lift-comparisons body))))
+
+;; Convert (boolean #f) type declarations to (integer #f #f 1 ())
+;; so the M3 codegen handles everything uniformly as integers.
+(define (cast3c-booleans-to-integers body)
+  (cond
+   ((not (pair? body)) body)
+   ;; (var1 (decl1 (id X) (boolean #f) none)) → integer 1-bit
+   ((and (eq? (car body) 'var1)
+         (pair? (cadr body))
+         (eq? (car (cadr body)) 'decl1)
+         (pair? (caddr (cadr body)))
+         (eq? (car (caddr (cadr body))) 'boolean))
+    (let ((decl (cadr body)))
+      (list 'var1 (list 'decl1 (cadr decl)
+                        (list 'integer #f #f 1 '())
+                        (cadddr decl)))))
+   (else (map cast3c-booleans-to-integers body))))
+
 ;; Look up which record type a variable has
 (define (cast3c-var-record-type-map var-name var-map)
   (let ((entry (assoc var-name var-map)))
@@ -1053,6 +1094,22 @@
               (set! cspc-body (cast3c-expand-pack-unpack cspc-body))
               (display "cast3c: pack/unpack expanded to bit operations")
               (newline)))
+
+        ;; Step 4c: Lift comparisons out of value context.
+        ;; CHP-3 b2i(a < b) produces (assign x (< a b)) after inlining.
+        ;; cspc's M3 codegen can't handle comparisons as values.
+        ;; Convert: (assign x (< a b)) → (sequence (assign x 0)
+        ;;                                   (local-if ((< a b) (assign x 1))
+        ;;                                             (else skip)))
+        (set! cspc-body (cast3c-lift-comparisons cspc-body))
+
+        ;; Step 4d: Convert boolean-typed declarations to 1-bit integers.
+        ;; CHP-3 comparison operators and boolean variables produce
+        ;; (boolean #f) type in cspc.  The M3 codegen can't handle
+        ;; mixed boolean/integer operations (Word.And on booleans, etc.).
+        ;; Convert all boolean var-decls to (integer #f #f 1 ()) so the
+        ;; codegen treats everything uniformly as integers.
+        (set! cspc-body (cast3c-booleans-to-integers cspc-body))
 
         ;; Step 5: Set up program text
         ;; Prepend structdecl nodes for record types so codegen-m3's
