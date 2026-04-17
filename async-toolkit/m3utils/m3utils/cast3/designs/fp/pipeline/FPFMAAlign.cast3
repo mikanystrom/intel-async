@@ -1,0 +1,88 @@
+(* fp_fma_align.cast3 — FMA Stage 3: Align product and addend C *)
+(*
+ * Uses fma_stage2_fields to unpack input.
+ * Normalizes the 48-bit product to 26 bits, aligns C to common exponent.
+ * Packs output using fma_result_fields for the result fields, plus
+ * the addend sign/mant stored outside the result record.
+ *)
+
+interface FPFMAAlign;
+  import FPFMATypes;
+
+  type T <: process (
+    -In : port FPFMATypes.fma_data;
+    +Out : port FPFMATypes.fma_data
+  );
+end FPFMAAlign.
+
+module FPFMAAlign;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var inp : FPFMATypes.fma_data;
+      var out : FPFMATypes.fma_data;
+
+      *[ In?inp;
+
+         var s2 : FPFMATypes.fma_stage2_fields = unpack(inp);
+
+         (* Output fields *)
+         var sign_a : bits[1]  = s2.prod_sign;
+         var sign_b : bits[1]  = s2.c_sign;
+         var exp    : nat      = s2.prod_exp;
+         var mant_a : bits[26] = 0;
+         var mant_b : bits[26] = s2.c_mant;
+
+         #[ s2.is_special = 0 ->
+
+             (* Normalize product: extract top 24 bits *)
+             [ s2.prod_mant{47:47} = 1 ->
+                 mant_a := s2.prod_mant{47:24};
+                 exp := s2.prod_exp + 1
+             [] else ->
+                 mant_a := s2.prod_mant{46:23}
+             ];
+
+             (* Align: ensure exp_a >= exp_b *)
+             var exp_a : nat = exp;
+             var exp_b : nat = s2.c_exp;
+
+             #[ exp_a < exp_b ->
+                 var tmp_s : bits[1]  = sign_a;
+                 var tmp_e : nat      = exp_a;
+                 var tmp_m : bits[26] = mant_a;
+                 sign_a := sign_b; exp_a := exp_b; mant_a := mant_b;
+                 sign_b := tmp_s; exp_b := tmp_e; mant_b := tmp_m
+             ];
+
+             exp := exp_a;
+             var exp_diff : nat = exp_a - exp_b;
+
+             #[ exp_diff > 24 -> mant_b := 0
+             : exp_diff > 0 -> mant_b := mant_b >> exp_diff
+             [] else -> skip
+             ]
+         ];
+
+         (* Pack as result form with addend stored in lower bits.
+          * The result fields carry sign_a/exp/mant_a; sign_b and mant_b
+          * are stored in the reserved region via raw bit-OR. *)
+         var rr : FPFMATypes.fma_result_fields;
+         rr.is_special     := s2.is_special;
+         rr.special_result := s2.special_result;
+         rr.special_flags  := s2.special_flags;
+         rr.r_sign         := sign_a;
+         rr.r_exp          := exp;
+         rr.r_mant         := mant_a;
+         rr.flags          := 0;
+         rr.reserved       := 0;
+         out := pack(rr) | (sign_b << 182) | (mant_b << 125);
+
+         Out!out
+       ]
+    }
+  end;
+
+begin
+end FPFMAAlign.

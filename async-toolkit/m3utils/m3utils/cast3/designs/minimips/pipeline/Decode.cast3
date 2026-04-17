@@ -1,0 +1,93 @@
+// minimips_decode.cast3 — Decode stage (pipelined MIPS)
+// Receives instruction from Fetch, unpacks, reads registers, sends to Execute.
+// Imports MipsTypes for record types and named types.
+
+interface Decode;
+  import MipsTypes;
+
+  type T <: process (
+    -fd_instr  : port MipsTypes.word;
+    -fd_pc     : port MipsTypes.addr;
+    -fd_delay  : port bool;
+    +rf_rd_idx : port MipsTypes.regidx;
+    -rf_rd_val : port MipsTypes.word;
+    +de_op     : port MipsTypes.opfield;
+    +de_rs     : port MipsTypes.regidx;
+    +de_rt     : port MipsTypes.regidx;
+    +de_rd     : port MipsTypes.regidx;
+    +de_sa     : port MipsTypes.sa_field;
+    +de_fn     : port MipsTypes.funct;
+    +de_imm    : port MipsTypes.word;
+    +de_target : port MipsTypes.jimm;
+    +de_rs_val : port MipsTypes.word;
+    +de_rt_val : port MipsTypes.word;
+    +de_pc     : port MipsTypes.addr;
+    +de_delay  : port bool
+  );
+end Decode.
+
+module Decode;
+  import MipsTypes;
+  import MipsArith;
+
+  reveal T = process (
+    -fd_instr  : port MipsTypes.word;
+    -fd_pc     : port MipsTypes.addr;
+    -fd_delay  : port bool;
+    +rf_rd_idx : port MipsTypes.regidx;
+    -rf_rd_val : port MipsTypes.word;
+    +de_op     : port MipsTypes.opfield;
+    +de_rs     : port MipsTypes.regidx;
+    +de_rt     : port MipsTypes.regidx;
+    +de_rd     : port MipsTypes.regidx;
+    +de_sa     : port MipsTypes.sa_field;
+    +de_fn     : port MipsTypes.funct;
+    +de_imm    : port MipsTypes.word;
+    +de_target : port MipsTypes.jimm;
+    +de_rs_val : port MipsTypes.word;
+    +de_rt_val : port MipsTypes.word;
+    +de_pc     : port MipsTypes.addr;
+    +de_delay  : port bool
+  ) =
+  chp {
+    var
+      var instr : MipsTypes.word;
+      var pc    : MipsTypes.addr;
+      var delay : bool;
+      var rf    : MipsTypes.rtype_fields;
+      var rs_v  : MipsTypes.word;
+      var rt_v  : MipsTypes.word;
+    begin
+      *[
+        fd_instr ? instr;
+        fd_pc    ? pc;
+        fd_delay ? delay;
+
+        // Unpack as R-type to get all fields
+        rf := unpack(instr, MipsTypes.rtype_fields);
+
+        // Read rs from register file
+        rf_rd_idx ! rf.rs;
+        rf_rd_val ? rs_v;
+        // Read rt from register file
+        rf_rd_idx ! rf.rt;
+        rf_rd_val ? rt_v;
+
+        // Send decoded fields to Execute
+        de_op     ! rf.op;
+        de_rs     ! rf.rs;
+        de_rt     ! rf.rt;
+        de_rd     ! rf.rd;
+        de_sa     ! rf.sa;
+        de_fn     ! rf.fn;
+        de_imm    ! MipsArith.sign_ext(instr & 16_FFFF, 16);
+        de_target ! instr & 16_3FFFFFF;
+        de_rs_val ! rs_v;
+        de_rt_val ! rt_v;
+        de_pc     ! pc;
+        de_delay  ! delay
+      ]
+    end
+  }
+  end;
+end Decode.

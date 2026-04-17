@@ -1,0 +1,60 @@
+(* fp_mul_normalize.cast3 — fmul Stage 3: Normalize product *)
+(*
+ * Uses stage_result_fields for structured access.
+ * Normalizes r_mant so the implicit 1 is at bit 23.
+ *)
+
+interface FPMulNormalize;
+  import FPPipelineTypes;
+
+  type T <: process (
+    -In : port FPPipelineTypes.stage_data;
+    +Out : port FPPipelineTypes.stage_data
+  );
+end FPMulNormalize.
+
+module FPMulNormalize;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var inp : FPPipelineTypes.stage_data;
+      var out : FPPipelineTypes.stage_data;
+
+      *[ In?inp;
+
+         var sr : FPPipelineTypes.stage_result_fields = unpack(inp);
+
+         var r_sign : bits[1]  = sr.r_sign;
+         var r_exp  : nat      = sr.r_exp;
+         var r_mant : bits[26] = sr.r_mant;
+
+         #[ sr.is_special = 0 ->
+             [ r_mant = 0 ->
+                 r_exp := 0
+             : r_mant{24:24} = 1 ->
+                 r_mant := r_mant >> 1;
+                 r_exp := r_exp + 1
+             [] else -> skip
+             ]
+         ];
+
+         var ro : FPPipelineTypes.stage_result_fields;
+         ro.is_special     := sr.is_special;
+         ro.special_result := sr.special_result;
+         ro.special_flags  := sr.special_flags;
+         ro.r_sign         := r_sign;
+         ro.r_exp          := r_exp;
+         ro.r_mant         := r_mant;
+         ro.sticky         := sr.sticky;
+         ro.flags          := sr.flags;
+         ro.reserved       := 0;
+         out := pack(ro);
+
+         Out!out
+       ]
+    }
+  end;
+
+begin
+end FPMulNormalize.

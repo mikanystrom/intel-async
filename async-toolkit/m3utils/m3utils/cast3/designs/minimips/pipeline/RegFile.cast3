@@ -1,0 +1,58 @@
+// minimips_regfile.cast3 — Register file server (pipelined MIPS)
+// 32 x 32-bit GPRs. $0 hardwired to zero.
+// Services read and write requests from Decode and Writeback.
+
+interface RegFile;
+  import MipsTypes;
+
+  type T <: process (
+    -rf_rd_idx : port MipsTypes.regidx;
+    +rf_rd_val : port MipsTypes.word;
+    -rf_wr_idx : port MipsTypes.regidx;
+    -rf_wr_val : port MipsTypes.word;
+    -rf_wr_en  : port bool
+  );
+end RegFile.
+
+module RegFile;
+  import MipsTypes;
+
+  reveal T = process (
+    -rf_rd_idx : port MipsTypes.regidx;
+    +rf_rd_val : port MipsTypes.word;
+    -rf_wr_idx : port MipsTypes.regidx;
+    -rf_wr_val : port MipsTypes.word;
+    -rf_wr_en  : port bool
+  ) =
+  chp {
+    var
+      var reg : MipsTypes.regfile_t;
+      var idx : MipsTypes.regidx;
+      var wval : MipsTypes.word;
+      var en  : bool;
+    begin
+      // $0 always reads as 0
+      reg[0] := 0;
+
+      *[
+        // Phase 1: two reads for Decode (rs, rt)
+        rf_rd_idx ? idx;
+        rf_rd_val ! reg[idx];
+        rf_rd_idx ? idx;
+        rf_rd_val ! reg[idx];
+
+        // Phase 2: conditional write from Writeback
+        rf_wr_en  ? en;
+        rf_wr_idx ? idx;
+        rf_wr_val ? wval;
+        [ en & (idx # 0) -> reg[idx] := wval
+        [] else -> skip
+        ];
+
+        // Maintain $0 = 0
+        reg[0] := 0
+      ]
+    end
+  }
+  end;
+end RegFile.

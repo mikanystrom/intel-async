@@ -115,12 +115,12 @@ sequential process (540 lines) to a 7-process pipelined design
 \label{sec:projection}
 %======================================================================
 
-\paragraph{Short name.} Projection.
+\paragraph{Short name.}\leavevmode Projection.
 
-\paragraph{Long name.} Data-Dependence Decomposition (DDD), also
+\paragraph{Long name.}\leavevmode Data-Dependence Decomposition (DDD), also
 called Variable Projection or Server Extraction.
 
-\paragraph{Description.}
+\paragraph{Description.}\leavevmode
 Project a variable out of a process by replacing in-line reads and
 writes with communications to a separate server process.  The variable
 becomes the private state of the server; the original process
@@ -128,21 +128,21 @@ accesses it through request/response channels.  The server runs in
 parallel with the original process, and the two synchronize only
 when the variable is accessed.
 
-\paragraph{Precondition.}
+\paragraph{Precondition.}\leavevmode
 The variable must be \emph{separable}: every read and write of the
 variable must be expressible as a channel communication without
 introducing deadlock.  Formally, the set of program points where
 the variable is accessed must admit a consistent serialization with
 the rest of the process's communication structure.
 
-\paragraph{Guarantee.}
+\paragraph{Guarantee.}\leavevmode
 \emph{Observational equivalence} on channel value sequences.  The
 projected design produces the same sequence of values on every
 external channel as the original, for all environments.  Under
-slack-elastic semantics~\cite{papadantonakis04}, the projection
+slack-elastic semantics~\cite{manohar-martin98}, the projection
 preserves this equivalence even when pipeline buffering is added.
 
-\paragraph{Before (sequential).}
+\paragraph{Before (sequential).}\leavevmode
 \begin{lstlisting}
 chp {
   var reg : array [0..31] of bits[32];
@@ -152,7 +152,7 @@ chp {
 }
 \end{lstlisting}
 
-\paragraph{After (projected).}
+\paragraph{After (projected).}\leavevmode
 \begin{lstlisting}
 (* Original process: reads/writes become channel ops *)
 chp {
@@ -172,7 +172,7 @@ chp {
 }
 \end{lstlisting}
 
-\paragraph{MiniMIPS instance.}
+\paragraph{MiniMIPS instance.}\leavevmode
 The sequential MIPS has a 32-entry register file (\texttt{reg[0..31]})
 and a 64KB data memory (\texttt{mem[0..65535]}) as local variables.
 Projection yields two server processes:
@@ -186,10 +186,10 @@ Projection yields two server processes:
   See \texttt{minimips\_datamem.cast3}.
 \end{itemize}
 
-\paragraph{Literature.}
+\paragraph{Literature.}\leavevmode
 Wong~\cite{wong04} formalized DDD for asynchronous circuits.
 Martin~\cite{martin90} introduced projection as the primary
-decomposition technique.  Burns~\cite{burns96} extended it
+decomposition technique.  Burns~\cite{burns91} extended it
 to handle nondeterministic selections.
 
 
@@ -198,31 +198,31 @@ to handle nondeterministic selections.
 \label{sec:pipeline}
 %======================================================================
 
-\paragraph{Short name.} Pipeline.
+\paragraph{Short name.}\leavevmode Pipeline.
 
-\paragraph{Long name.} Straight Pipelining / Pipeline Cut.
+\paragraph{Long name.}\leavevmode Straight Pipelining / Pipeline Cut.
 
-\paragraph{Description.}
+\paragraph{Description.}\leavevmode
 Split a sequential loop body into multiple stages by introducing
 channels at cut points.  Each stage becomes a separate process.
 Stage~$i$ reads from the channel connecting it to stage~$i{-}1$,
 performs its computation, and writes to the channel connecting it
 to stage~$i{+}1$.
 
-\paragraph{Precondition.}
+\paragraph{Precondition.}\leavevmode
 The loop body must be expressible as a sequence of blocks with
 well-defined cut points: each cut point divides the body into
 a prefix (stage $i$) and a suffix (stage $i{+}1$) such that the
 data flowing from prefix to suffix is finite and enumerable.
 The live variables at each cut point become the channel payload.
 
-\paragraph{Guarantee.}
+\paragraph{Guarantee.}\leavevmode
 \emph{Trace equivalence}: the sequence of values produced on
 external output channels is identical.  The pipeline introduces
 latency (each value takes $k$ cycles to traverse $k$ stages instead
 of 1) but preserves throughput per stage.
 
-\paragraph{Before (sequential).}
+\paragraph{Before (sequential).}\leavevmode
 \begin{lstlisting}
 chp {
   var x, y, z : bits[32];
@@ -233,7 +233,7 @@ chp {
 }
 \end{lstlisting}
 
-\paragraph{After (pipelined).}
+\paragraph{After (pipelined).}\leavevmode
 \begin{lstlisting}
 (* Stage 1 *)
 chp { var x, y : bits[32];
@@ -244,7 +244,7 @@ chp { var y, z : bits[32];
       *[ Mid?y; z := g(y); R!z ] }
 \end{lstlisting}
 
-\paragraph{MiniMIPS instance.}
+\paragraph{MiniMIPS instance.}\leavevmode
 The sequential MIPS loop body is split at four cut points into
 five pipeline stages:
 
@@ -265,23 +265,22 @@ Writeback & Register write, feedback & wb\_taken, wb\_target \\
 The live variables at each cut point determine the channel widths.
 See \texttt{minimips\_pipeline\_top.cast3} for the wiring.
 
-\paragraph{Literature.}
+\paragraph{Literature.}\leavevmode
 Martin~\cite{martin90} describes pipeline decomposition.
-Lines~\cite{lines98} applied it to the MiniMIPS.
-Nystr\"om~\cite{nystrom02} extended it to elastic pipelines.
+Lines~\cite{lines95} applied it to the MiniMIPS.
+Nystr\"om~\cite{nystrom01} extended it to elastic pipelines.
 
 
 %======================================================================
-\section{T3: Multiple Tokens (Slack Introduction)}
+\section{T3: Slack Introduction (Channel Buffering)}
 \label{sec:tokens}
 %======================================================================
 
-\paragraph{Short name.} Multiple tokens.
+\paragraph{Short name.}\leavevmode Slack.
 
-\paragraph{Long name.} Slack Introduction at the Loop Level / Multiple
-Tokens in Flight.
+\paragraph{Long name.}\leavevmode Channel Buffering / Slack Introduction.
 
-\paragraph{Description.}
+\paragraph{Description.}\leavevmode
 Allow multiple iterations of a loop to be in flight simultaneously
 by adding buffer capacity (slack) to the channels connecting
 pipeline stages.  Without slack, each stage must complete before
@@ -289,18 +288,18 @@ the next iteration can begin (lock-step pipeline).  With slack,
 stage~$i$ can start iteration $n{+}1$ while stage~$i{+}1$ is still
 processing iteration~$n$.
 
-\paragraph{Precondition.}
+\paragraph{Precondition.}\leavevmode
 The pipeline stages must be \emph{slack-elastic}: the observable
 behavior (sequence of values on each channel) must be invariant
 under changes in buffer depth.  This is the fundamental property
-of CHP-based designs~\cite{papadantonakis04}.
+of CHP-based designs~\cite{manohar-martin98}.
 
-\paragraph{Guarantee.}
+\paragraph{Guarantee.}\leavevmode
 \emph{Observational equivalence} on channel value sequences.
 Adding or removing buffer tokens does not change the values
 produced, only the timing.
 
-\paragraph{Before (lock-step).}
+\paragraph{Before (lock-step).}\leavevmode
 \begin{lstlisting}
 subcells {
   var mid : channel(bits[32]);
@@ -309,7 +308,7 @@ subcells {
 }
 \end{lstlisting}
 
-\paragraph{After (2 tokens).}
+\paragraph{After (2 tokens).}\leavevmode
 \begin{lstlisting}
 subcells {
   var mid  : channel(bits[32]);
@@ -320,7 +319,7 @@ subcells {
 }
 \end{lstlisting}
 
-\paragraph{MiniMIPS instance.}
+\paragraph{MiniMIPS instance.}\leavevmode
 The 5-stage pipeline with 2 server processes naturally admits
 multiple tokens: instruction $n{+}1$ enters Fetch while instruction
 $n$ is in Decode.  The channel rendezvous between stages acts as
@@ -328,40 +327,181 @@ the synchronization mechanism.  Adding explicit buffer processes
 between stages increases throughput by decoupling the stages
 further.
 
-\paragraph{Literature.}
-Papadantonakis~\cite{papadantonakis04} proved that CHP processes
-are slack-elastic.  Nystr\"om~\cite{nystrom02} showed how to
-compute the optimal slack assignment.
+\paragraph{Literature.}\leavevmode
+Manohar and Martin~\cite{manohar-martin98} proved that CHP processes
+are slack-elastic.
 
 
 %======================================================================
-\section{T4: Representation Transformation}
+\section{T4: Introduction of Parallelism}
+\label{sec:parallelism}
+%======================================================================
+
+This is a \emph{framework}, not a single transformation.  It covers
+every case where sequential operations are restructured to execute
+concurrently.  The sub-cases differ in what is known about data
+dependencies and how conflicts are resolved.
+
+\subsection{T4a: Independent Parallelism}
+
+\paragraph{Description.}\leavevmode
+Transform \texttt{S1; S2} into \texttt{S1 , S2} when S1 and S2
+have provably disjoint read/write sets.
+
+\paragraph{Proof obligation.}\leavevmode
+Commutativity: \texttt{S1; S2} and \texttt{S2; S1} produce the
+same state.
+
+\subsection{T4b: Parallelism with Dynamic Conflict Resolution}
+
+\paragraph{Description.}\leavevmode
+Operations whose independence cannot be proved statically.
+Execute in parallel, resolve conflicts dynamically via one of:
+\emph{stalling} (serialize on potential conflict),
+\emph{forwarding} (wire producer's result into consumer), or
+\emph{speculation with rollback} (execute, discard if wrong).
+
+\paragraph{Proof obligation.}\leavevmode
+Conditional commutativity: S1 and S2 commute when their effects
+don't interfere, and the resolution mechanism handles the case
+when they do.
+
+\subsection{T4c: More Tokens in Loop}
+
+\paragraph{Description.}\leavevmode
+THE throughput transformation.  Transform a sequential loop body
+into concurrent stages with multiple iterations in flight:
+\begin{lstlisting}
+(* Before: one token *)
+*[ S1; S2; S3; S4 ]
+(* After: k tokens in flight *)
+*[ S1; c1!x ] , *[ c1?x; S2; c2!y ] ,
+*[ c2?y; S3; c3!z ] , *[ c3?z; S4 ]
+\end{lstlisting}
+
+This is T4b applied to successive loop iterations.  The hazard
+logic (forwarding, stalling, bubbles) resolves inter-iteration
+data dependencies.
+
+\paragraph{The hazard problem.}\leavevmode
+Iteration $n{+}1$'s decode overlaps iteration $n$'s execute.
+Values written by $n$ may not be visible when $n{+}1$ reads them.
+The hazard resolution logic is \textbf{new code} not in the
+sequential spec.
+
+\paragraph{Proof obligation.}\leavevmode
+Flush-based refinement:
+$\phi(\textit{pipeStep}^n(\textit{init})) = \textit{seqStep}^n(\textit{init})$
+for all $n$.  Tractable when sequential and pipeline share
+factored procedures.
+
+\paragraph{Relationship to T3 (Slack).}\leavevmode
+T4c and T3 are complementary.  T4c creates concurrent structure;
+T3 adds buffer capacity.  Neither subsumes the other.
+
+\subsection{T4d: Speculative Execution}
+
+\paragraph{Description.}\leavevmode
+Execute before knowing whether the result is needed.  Commit if
+correct, discard if wrong.  A specific case of T4b where the
+``conflict'' is between speculated execution and the control
+decision that determines validity.
+
+\paragraph{MiniMIPS instance.}\leavevmode
+The pipeline speculatively executes the branch delay slot.
+The writeback stage is the commit point: it either writes the
+result to the register file (commit) or discards it (on
+exception).
+
+\paragraph{Proof obligation.}\leavevmode
+Flush-based refinement accounting for in-flight speculative
+results not yet committed.
+
+\subsection{T4e: Arbitration (Decision Points)}
+
+\paragraph{Description.}\leavevmode
+When multiple processes compete for a shared resource, an
+arbiter decides which proceeds.  This is the hardware realization
+of nondeterministic selection in CHP:
+\begin{lstlisting}
+*[ [ #A -> A?x; process(x); R!result
+   :  #B -> B?y; process(y); R!result
+   ]
+]
+\end{lstlisting}
+
+The colon (\texttt{:}) denotes nondeterministic choice.  A
+\emph{decision point} (Manohar~\cite{manohar98}, Definition~2.1)
+is a point where a process selects a guard when several guards
+are true---the nondeterministic choice that requires an arbiter
+in hardware.
+
+Corollary~2.12 of~\cite{manohar98} establishes the key design
+guideline: if all nondeterministic selections exhibit
+\emph{maximal nondeterminism} (every guard that could ever be
+true IS true whenever the selection executes), the system is
+\emph{slack elastic}---slack can be freely added or removed on
+any channel without changing behavior.  This is the precondition
+that makes T3 (slack) and T4c (more tokens) safe to apply.
+
+\paragraph{Proof obligation.}\leavevmode
+\emph{Safety}: at most one alternative selected per evaluation.
+\emph{Fairness}: no starvation.
+\emph{Functional correctness}: correct result regardless of
+which alternative was chosen---the proof must hold for
+\emph{all possible} arbiter decisions.
+
+\subsection{Summary: Classification for the AI Handbook}
+
+An agent introducing parallelism classifies each case and
+applies the corresponding proof strategy:
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Case & Resolution & Proof strategy \\
+\midrule
+T4a: Independent & None & Commutativity \\
+T4b: Dynamic & Stall/forward/rollback & Conditional commut.\ \\
+T4c: More tokens & Hazard logic & Flush refinement \\
+T4d: Speculation & Commit/discard & Flush + speculation \\
+T4e: Arbitration & Mutual exclusion & $\forall$ schedules \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% Old duplicate T4 discussion removed (reviewed and subsumed
+% by the T4a--T4e framework above).
+
+% (Original T4 detail removed — subsumed by T4a--T4e above.)
+%======================================================================
+\section{T5: Representation Transformation (Abstraction)}
 \label{sec:repr}
 %======================================================================
 
-\paragraph{Short name.} Representation.
+\paragraph{Short name.}\leavevmode Representation.
 
-\paragraph{Long name.} Data Representation Transformation /
+\paragraph{Long name.}\leavevmode Data Representation Transformation /
 Multi-Level Abstraction.
 
-\paragraph{Description.}
+\paragraph{Description.}\leavevmode
 Change how data is encoded: from one type to another, from a record
 to a packed bit vector, from an unbounded integer to a fixed-width
 word.  The transformation is formalized as a Galois insertion
 $(\alpha, \gamma)$ between the abstract and concrete domains.
 
-\paragraph{Precondition.}
+\paragraph{Precondition.}\leavevmode
 The abstraction and concretization functions must form a Galois
 insertion: $\alpha(\gamma(a)) = a$ for all abstract values in the
 domain of interest.  The proof obligation is stated in the
 \texttt{abstraction} declaration's \texttt{guarantee} clause.
 
-\paragraph{Guarantee.}
+\paragraph{Guarantee.}\leavevmode
 \emph{Trace refinement through $\alpha$}: every concrete trace,
 mapped element-wise through $\alpha$, is a valid abstract trace.
 See the multi-level design study for the formal treatment.
 
-\paragraph{Before (abstract).}
+\paragraph{Before (abstract).}\leavevmode
 \begin{lstlisting}
 interface PacketSpec;
   type header = record
@@ -371,7 +511,7 @@ interface PacketSpec;
 end PacketSpec.
 \end{lstlisting}
 
-\paragraph{After (concrete).}
+\paragraph{After (concrete).}\leavevmode
 \begin{lstlisting}
 interface PacketImpl;
   type packed = bits[48];
@@ -392,7 +532,7 @@ abstraction PacketImpl.T -> PacketSpec.T by
 end;
 \end{lstlisting}
 
-\paragraph{MiniMIPS instance.}
+\paragraph{MiniMIPS instance.}\leavevmode
 The sequential specification uses \texttt{nat} (unbounded) for
 intermediate computations and \texttt{bits[32]} for storage.
 The representation transformation maps between these:
@@ -403,7 +543,7 @@ The multi-level design (in \texttt{designs/minimips/levels/})
 expresses the MIPS at three abstraction levels: mathematical
 integers, 32-bit words, and chunked bit fields.
 
-\paragraph{Literature.}
+\paragraph{Literature.}\leavevmode
 Cousot and Cousot~\cite{cousot77} introduced Galois connections
 for abstract interpretation.  The multi-level design study
 (Section~2 of \texttt{multi-level-design-study.tex}) formalizes
@@ -411,15 +551,15 @@ the application to hardware.
 
 
 %======================================================================
-\section{T5: Function Server}
+\section{T6: Function Server}
 \label{sec:funcserver}
 %======================================================================
 
-\paragraph{Short name.} Function server.
+\paragraph{Short name.}\leavevmode Function server.
 
-\paragraph{Long name.} Computation Server Extraction.
+\paragraph{Long name.}\leavevmode Computation Server Extraction.
 
-\paragraph{Description.}
+\paragraph{Description.}\leavevmode
 Extract a procedure or computation into a separate process that
 responds to call-channel requests.  Unlike projection (T1), which
 separates \emph{data} (variables), the function server separates
@@ -427,17 +567,17 @@ separates \emph{data} (variables), the function server separates
 channel and receives the result on a response channel.  Multiple
 callers can share the server if the protocol includes arbitration.
 
-\paragraph{Precondition.}
+\paragraph{Precondition.}\leavevmode
 The computation must be \emph{pure} (no side effects on the
 caller's state) or its side effects must be expressible as
 channel communications.  The function must be callable from a
 well-defined set of program points.
 
-\paragraph{Guarantee.}
+\paragraph{Guarantee.}\leavevmode
 \emph{Observational equivalence}: the caller produces the same
 values as if the computation were inlined, modulo timing.
 
-\paragraph{Before (inlined).}
+\paragraph{Before (inlined).}\leavevmode
 \begin{lstlisting}
 chp {
   var a, b : bits[32]; var prod : bits[64];
@@ -447,7 +587,7 @@ chp {
 }
 \end{lstlisting}
 
-\paragraph{After (server).}
+\paragraph{After (server).}\leavevmode
 \begin{lstlisting}
 (* Caller *)
 chp {
@@ -466,16 +606,16 @@ chp {
 }
 \end{lstlisting}
 
-\paragraph{MiniMIPS instance.}
+\paragraph{MiniMIPS instance.}\leavevmode
 In the current MiniMIPS pipeline, multiply and divide are
 implemented inline in Execute.  A function-server transformation
 would extract them into a shared multiplier/divider unit.  This
 is a future optimization---the current pipeline does not apply
 this transformation.
 
-\paragraph{Literature.}
+\paragraph{Literature.}\leavevmode
 Martin~\cite{martin90} describes resource sharing through server
-processes.  Burns~\cite{burns96} formalizes the correctness of
+processes.  Burns~\cite{burns91} formalizes the correctness of
 shared servers in CHP.
 
 
@@ -487,35 +627,95 @@ shared servers in CHP.
 CAST-3/CHP-3 provides language features that make these
 transformations more natural than in FCSP:
 
-\paragraph{M3-style modules for encapsulation.}
+\paragraph{M3-style modules for encapsulation.}\leavevmode
 Each process (server or pipeline stage) is a module exporting a
 process type through an interface.  The interface declares the
 port types; the module reveals the CHP body.  This separation
 makes it clear what is visible to the environment and what is
 private implementation.
 
-\paragraph{Subcells for wiring.}
+\paragraph{Subcells for wiring.}\leavevmode
 The top-level module uses a \texttt{subcells} block to declare
 channels and instantiate processes.  The channel types are checked
 against the port types of the instantiated processes.  This catches
 wiring errors at elaboration time.
 
-\paragraph{Abstraction declarations for representation.}
+\paragraph{Abstraction declarations for representation.}\leavevmode
 The \texttt{abstraction} declaration (T4) is a first-class
 language construct.  The $\alpha$ and $\gamma$ functions are
 executable procedures, type-checked by the elaborator, and
 emitted as Lean definitions for proof.
 
-\paragraph{Ghost state for refinement.}
+\paragraph{Ghost state for refinement.}\leavevmode
 Ghost variables track the abstract state alongside the concrete
 implementation.  Ghost invariants express the simulation relation.
 These are invisible to synthesis but visible to the proof system.
 
-\paragraph{Generic interfaces for parameterization.}
+\paragraph{Generic interfaces for parameterization.}\leavevmode
 Generic interfaces (e.g., \texttt{SignExt(N : nat)}) factor out
 common patterns.  Instantiation produces a concrete interface
 with the parameter substituted.  This supports the function-server
 pattern where the server is parameterized by the operation width.
+
+
+%======================================================================
+\section{Broader Theoretical Foundations}
+\label{sec:foundations}
+%======================================================================
+
+The transformations in this catalog draw on several independent
+lines of work beyond the Martin synthesis tradition.
+
+\paragraph{Dataflow semantics.}\leavevmode
+Kahn~\cite{kahn74} proved that the input-output function of a
+process network is independent of scheduling, provided each
+process is continuous (monotone on partial histories).  This is
+the theoretical basis for slack elasticity: adding buffers changes
+scheduling but not the function.  Manohar and
+Martin~\cite{manohar-martin98} specialized this to CHP.
+
+\paragraph{Retiming.}\leavevmode
+Leiserson and Saxe~\cite{leiserson91} introduced retiming for
+synchronous circuits: moving registers across combinational logic
+to optimize clock period.  For slack-elastic CHP, the analogous
+operation is moving computation across a channel boundary---if
+process~A computes $f(x)$ and sends it to~B, retiming moves the
+$f$ computation into~B (which now receives~$x$ and computes $f$
+itself).  The channel value sequence changes, but the end-to-end
+behavior is preserved.
+
+\paragraph{Synchronous dataflow.}\leavevmode
+Lee and Messerschmitt~\cite{lee87} formalized static scheduling
+and buffer sizing for dataflow graphs with fixed token rates.
+Their results on buffer-bound computation apply directly to our
+slack analysis: given a pipeline with known stage latencies,
+the minimum buffering for full throughput can be computed
+statically.
+
+\paragraph{Refinement calculus.}\leavevmode
+Back and von Wright~\cite{back98} and Morgan~\cite{morgan94}
+formalized correctness-preserving program transformation as
+\emph{refinement}: each transformation step narrows the set of
+permitted behaviors.  Our T5 (representation transformation via
+Galois insertion) is a direct application.  Roscoe~\cite{roscoe98}
+extended refinement to CSP, providing the theoretical basis for
+our flush-based pipeline proofs.
+
+\paragraph{Verified compilation.}\leavevmode
+Leroy~\cite{leroy09} demonstrated that every compiler pass can be
+a proved-correct transformation (CompCert).  Our cast3c compilation
+pipeline follows the same principle: each transformation
+(adapter, 9-pass optimization, codegen) should preserve the
+observable behavior of the CHP source.
+
+\paragraph{Classical foundations.}\leavevmode
+Hoare~\cite{hoare85} established the algebraic laws of CSP that
+underpin our process transformations.  Dijkstra~\cite{dijkstra76}
+introduced predicate transformers and the weakest-precondition
+calculus, which provides the semantic framework for reasoning about
+sequential refinement.  Chandy and Misra~\cite{chandy88}
+extended this to parallel program derivation through the UNITY
+framework.
 
 
 %======================================================================
@@ -561,52 +761,118 @@ T5: Function server &
 % Bibliography
 %======================================================================
 
+\newpage
 \begin{thebibliography}{99}
+% All entries verified against Caltech thesis repository,
+% Google Scholar, ACM DL, and Springer on April 17, 2026.
 
 \bibitem{martin90}
 A.~J.~Martin,
-``Programming in VLSI: From communicating processes to delay-insensitive
-circuits,''
-in \emph{Developments in Concurrency and Communication},
+``Programming in VLSI: From communicating processes to
+delay-insensitive circuits,''
+in C.~A.~R.~Hoare (ed.), \emph{Developments in Concurrency
+and Communication}, UT Year of Programming Series,
 Addison-Wesley, 1990.
 
-\bibitem{martin93}
+\bibitem{martin91}
 A.~J.~Martin,
 ``Synthesis of asynchronous VLSI circuits,''
-Caltech Computer Science Technical Report CS-TR-93-28, 1993.
+Caltech Computer Science Technical Report CS-TR-93-28, 1991.
 
 \bibitem{wong04}
 C.~G.~Wong,
-``Decomposition of delay-insensitive circuits,''
+``High-level synthesis and rapid prototyping of asynchronous
+VLSI systems,''
 Ph.D.\ thesis, California Institute of Technology, 2004.
 
-\bibitem{burns96}
+\bibitem{burns91}
 S.~M.~Burns,
 ``Performance analysis and optimization of asynchronous circuits,''
 Ph.D.\ thesis, California Institute of Technology, 1991.
 
-\bibitem{lines98}
+\bibitem{lines95}
 A.~Lines,
 ``Pipelined asynchronous circuits,''
-M.S.\ thesis, California Institute of Technology, 1998.
+M.S.\ thesis (CS-TR-95-21), California Institute of Technology,
+1995.
 
-\bibitem{nystrom02}
+\bibitem{manohar98}
+R.~Manohar,
+``The impact of asynchrony on computer architecture,''
+Ph.D.\ thesis, California Institute of Technology, 1998.
+Definition~2.1 (decision points), Corollary~2.12 (maximal
+nondeterminism implies slack elasticity).
+
+\bibitem{nystrom01}
 M.~Nystr{\"o}m,
 ``Asynchronous pulse logic,''
-Ph.D.\ thesis, California Institute of Technology, 2002.
+Ph.D.\ thesis, California Institute of Technology, 2001.
 
-\bibitem{papadantonakis04}
-K.~Papadantonakis, M.~Nystr{\"o}m, and A.~J.~Martin,
+\bibitem{manohar-martin98}
+R.~Manohar and A.~J.~Martin,
 ``Slack elasticity in concurrent computing,''
-in \emph{Proc.\ 10th International Symposium on Asynchronous
-Circuits and Systems}, pp.~148--157, 2004.
+in \emph{Proc.\ 4th International Conference on Mathematics
+of Program Construction (MPC)}, LNCS~1422, pp.~272--285,
+Springer, 1998.
 
 \bibitem{cousot77}
 P.~Cousot and R.~Cousot,
 ``Abstract interpretation: a unified lattice model for static
 analysis of programs by construction or approximation of
 fixpoints,''
-in \emph{Proc.\ 4th POPL}, pp.~238--252, 1977.
+in \emph{Proc.\ 4th ACM SIGPLAN--SIGACT Symposium on Principles
+of Programming Languages (POPL)}, pp.~238--252, 1977.
+
+\bibitem{kahn74}
+G.~Kahn,
+``The semantics of a simple language for parallel programming,''
+in \emph{Information Processing~74: Proc.\ IFIP Congress~74},
+pp.~471--475, North-Holland, 1974.
+
+\bibitem{leiserson91}
+C.~E.~Leiserson and J.~B.~Saxe,
+``Retiming synchronous circuitry,''
+\emph{Algorithmica}, 6(1):5--35, 1991.
+
+\bibitem{lee87}
+E.~A.~Lee and D.~G.~Messerschmitt,
+``Synchronous data flow,''
+\emph{Proc.\ IEEE}, 75(9):1235--1245, 1987.
+
+\bibitem{back98}
+R.-J.~Back and J.~von Wright,
+\emph{Refinement Calculus: A Systematic Introduction},
+Springer-Verlag, 1998.
+
+\bibitem{morgan94}
+C.~Morgan,
+\emph{Programming from Specifications}, 2nd~ed.,
+Prentice Hall, 1994.
+
+\bibitem{roscoe98}
+A.~W.~Roscoe,
+\emph{The Theory and Practice of Concurrency},
+Prentice Hall, 1998.
+
+\bibitem{leroy09}
+X.~Leroy,
+``Formal verification of a realistic compiler,''
+\emph{Communications of the ACM}, 52(7):107--115, 2009.
+
+\bibitem{hoare85}
+C.~A.~R.~Hoare,
+\emph{Communicating Sequential Processes},
+Prentice Hall, 1985.
+
+\bibitem{dijkstra76}
+E.~W.~Dijkstra,
+\emph{A Discipline of Programming},
+Prentice-Hall, 1976.
+
+\bibitem{chandy88}
+K.~M.~Chandy and J.~Misra,
+\emph{Parallel Program Design: A Foundation},
+Addison-Wesley, 1988.
 
 \end{thebibliography}
 

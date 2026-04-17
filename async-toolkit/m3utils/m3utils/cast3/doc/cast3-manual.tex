@@ -51,7 +51,6 @@
 
 % Section formatting
 \usepackage{titlesec}
-\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
 \titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
 \titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
 
@@ -61,10 +60,9 @@
 \newcommand{\op}[1]{\texttt{#1}}
 
 \title{\textbf{The CAST-3 and CHP-3 Languages}\\[6pt]
-       \large Language Reference Manual\\[4pt]
-       \normalsize REWORK EDITION}
+       \large Language Reference Manual}
 \author{Mika Nystr\"om}
-\date{April 16, 2026\\DRAFT --- Revised to match \textsc{REFERENCE\_STRUCTURE}}
+\date{April 17, 2026\\DRAFT}
 
 \begin{document}
 
@@ -163,10 +161,13 @@ The following decisions supersede the original draft manual:
   (\texttt{Intf.T}) and record field access (\texttt{r.field}).
   Context resolves ambiguity.
 
-\item \textbf{TYPE declared once, REVEAL for subtypes.}
-  A type name is declared once in an interface with optional
-  opaque bound.  A \keyword{reveal} in a module establishes
-  the concrete type, with port mapping for process types.
+\item \textbf{TYPE declares names; REVEAL provides information.}
+  Every type name is introduced exactly once by a \keyword{type}
+  declaration, either concretely (\texttt{type~T~=~U}) or
+  opaquely (\texttt{type~T~<:~U}).  A \keyword{reveal} never
+  introduces a name --- it tells the compiler more about an
+  opaque type that was already declared.  This follows Modula-3
+  exactly (SRC-RR-52~\S4, ``Opaque types'' and ``Revelations'').
 
 \item \textbf{Named parameters anywhere, currying.}
   All call sites (instantiation, procedure, task) accept named
@@ -184,10 +185,12 @@ The following decisions supersede the original draft manual:
 
   CHP-3 has \emph{both} forms of integer division:
   \begin{itemize}[nosep]
-  \item \op{/}~\op{\%} --- truncated (toward zero) per FCSP.
+  \item \op{/}~\op{\%} --- truncated (toward zero) per FCSP
+        (FCSP manual~\S2, ``Arithmetic and string operators'').
         Division by zero returns~0.
-  \item \keyword{div}~\keyword{mod} --- floored (toward $-\infty$) per M3.
-        Division by zero is an error.
+  \item \keyword{div}~\keyword{mod} --- floored (toward $-\infty$) per
+        Modula-3 (SRC-RR-52~\S6, ``Arithmetic operations'').
+        Division by zero is a checked runtime error.
   \end{itemize}
 
   Conditional expression: \op{<?}~\nonterminal{cond}~\op{->}~%
@@ -265,6 +268,92 @@ Throughout this manual:
 \end{itemize}
 
 %======================================================================
+\chapter{Elaboration and Execution}
+\label{ch:phases}
+%======================================================================
+
+A CAST-3 program has two phases of life: \emph{elaboration} and
+\emph{execution}.  Understanding this distinction is essential to
+understanding the language.
+
+\section{Elaboration}
+
+Elaboration is what the compiler does.  It processes the source
+text, resolves imports, instantiates generics, evaluates constant
+expressions, checks types, and produces a \emph{flat design}: a
+fully resolved network of processes connected by channels, with
+no remaining parameters, generics, or symbolic references.
+
+The elaborator begins with an externally specified \emph{root
+module} (given on the command line or by a build script).  Only
+modules and interfaces reachable from the root --- via imports
+and parameter expressions --- are elaborated.
+
+Elaboration is demand-driven.  When the elaborator encounters a
+reference to an interface or a call to a procedure defined in
+another module, it elaborates that module before continuing.
+Parameter expressions (e.g., \texttt{Bar(factorial(6))}) may
+trigger elaboration of the modules that define the called
+procedures.  Circular dependencies are elaboration errors.
+
+Everything outside \keyword{chp\{\}} blocks is elaboration-time:
+\begin{itemize}[nosep]
+\item Type declarations and type expressions.
+\item Constant declarations (\keyword{const}).
+\item Generic parameters and instantiation.
+\item Import resolution.
+\item Opaque-type revelation.
+\item Procedure evaluation (procedures are pure and may be
+  called in constant expressions).
+\item Loop and conditional constructs in \keyword{subcells}
+  and \keyword{extends} blocks.
+\item Parallel replication (\verb|<,i:N:body>|) and reduce
+  expressions --- the bound $N$ must be an elaboration-time
+  constant.
+\end{itemize}
+
+The elaboration language is Turing-complete: procedures may
+recurse, use selections and loops, and call external functions.
+This enables computation of ECC check-bit counts, CRC polynomials,
+address-decode tables, and other compile-time values.
+
+\section{Execution}
+
+Execution is what the hardware does (or what the simulator
+models).  It is the runtime behavior of the CHP processes
+produced by elaboration.
+
+Everything inside \keyword{chp\{\}} blocks is execution-time:
+\begin{itemize}[nosep]
+\item Variable declarations and assignments.
+\item Channel communication: send (\op{!}) and receive (\op{?}).
+\item Sequential composition (\op{;}), parallel composition (\op{,}).
+\item Guarded selection (\op{[~]}) and repetition (\op{*[~]}).
+\item Runtime counted loops (\verb|<i:N:body>|) --- here $N$ is
+  evaluated once at loop entry and need not be a constant.
+\item Probes, assertions, print statements.
+\end{itemize}
+
+\section{The Boundary}
+
+The two phases do not mix.  Values cannot cross from execution
+back to elaboration:
+\begin{itemize}[nosep]
+\item A \keyword{const} may not reference a CHP variable.
+\item A type expression may not depend on a runtime value.
+\item A generic parameter may not be a runtime expression.
+\end{itemize}
+
+The boundary is syntactically clear: the braces of
+\keyword{chp\{\}} mark the transition.  Everything outside is
+elaboration; everything inside is execution.  The only
+elaboration-time constructs permitted inside \keyword{chp\{\}}
+are parallel replication (\verb|<,i:N:body>|) and reduce
+expressions, both of which require constant bounds and are
+fully unrolled before execution begins.
+
+
+%======================================================================
 \chapter{Lexical Structure}
 \label{ch:lex}
 %======================================================================
@@ -304,8 +393,8 @@ ghost       gray        guarantee
 import      in          int         interface invariant
 last        mod         module      nat       new       nil
 of          onehot      ord         override
-port        pred        print       procedure process   prs
-record      rep         replace     represents reveal
+port        pragma      pred        print     procedure process
+prs         record      rep         replace   represents reveal
 sbits       set         skip        strap     subcells  succ
 task        true        type        val       var
 \end{lstlisting}
@@ -575,10 +664,20 @@ no value: \texttt{Interrupt?} completes the handshake.
 
 \begin{lstlisting}
 var c : channel(bits[8]);
+var d : channel(bits[8]) slack 2;
+var e : channel(bits[8]) slack 0;
 \end{lstlisting}
 
 Declared in \keyword{subcells} blocks.  A channel connects exactly
 one sender (output port) to one receiver (input port).
+
+The optional \keyword{slack} annotation sets the channel's buffer
+depth (following FCSP semantics, see FCSP manual~\S2,
+``Slack''): for a channel with slack~$\Sigma$, the difference
+between completed sends and completed receives satisfies
+$0 \le c_S - c_R \le \Sigma$.  When omitted, slack defaults to~1.
+\texttt{slack~0} makes the channel fully synchronous (rendezvous:
+sender and receiver must be simultaneously ready).
 
 \section{Process Types}
 
@@ -650,15 +749,40 @@ followed by a period.
 
 \section{Declarations in Interfaces}
 
+An interface may contain:
+
 \begin{enumerate}
-\item \keyword{type} declarations (full or opaque)
+\item \keyword{type} declarations --- concrete or opaque
 \item \keyword{const} declarations
+\item \keyword{reveal} --- partial revelations (see~\S\ref{sec:reveal})
 \item \keyword{procedure} signatures (no body)
 \item \keyword{task} signatures (no body)
 \item \keyword{external procedure} / \keyword{external task}
 \item \keyword{assume}, \keyword{guarantee}, \keyword{invariant}
 \item \keyword{ghost var} declarations
 \end{enumerate}
+
+\subsection{Type Declarations}
+
+A \keyword{type} declaration introduces a type name.  Every type
+name in the program is introduced by exactly one \keyword{type}
+declaration.  There are two forms:
+
+\begin{lstlisting}
+type word = bits[32];                        (* concrete *)
+type T <: process (-L : port bits[W]; +R : port bits[W]);  (* opaque *)
+\end{lstlisting}
+
+A \emph{concrete} declaration (\texttt{type~T~=~U}) makes T
+a fully known type --- its structure is visible wherever T is
+visible.
+
+An \emph{opaque} declaration (\texttt{type~T~<:~U}) declares T as
+a name for some unspecified subtype of U.  The concrete definition
+of T is hidden; clients can use T only through the operations that
+U permits.  The concrete definition is supplied elsewhere by a
+\keyword{reveal} (see~\S\ref{sec:reveal}).  This is the standard
+Modula-3 mechanism for information hiding.
 
 \section{Example}
 
@@ -670,6 +794,10 @@ interface Adder(W : nat);
   guarantee correct : S = A + B;
 end Adder.
 \end{lstlisting}
+
+Here \texttt{T} is opaque: the interface declares its port
+signature but not its behavior.  A module implementing Adder
+will reveal the concrete process body.
 
 
 %======================================================================
@@ -685,7 +813,7 @@ types, provides procedure/task bodies, and contains the
 \section{Syntax}
 
 \begin{lstlisting}
-module Name(extra_param : nat) exports InterfaceName;
+module Name(W : nat; Depth : nat) exports InterfaceName(W);
   imports
   reveals
   private declarations
@@ -693,20 +821,29 @@ begin
 end Name.
 \end{lstlisting}
 
-A module inherits the parameters of its exported interface(s)
-and may declare additional parameters of its own.
+A module declares all its parameters explicitly --- there is
+no silent inheritance from the exported interface.  The
+\keyword{exports} clause passes the module's parameters to
+each exported interface (see~\S\ref{sec:exports}).
 
 If \keyword{exports} is omitted, the module exports an interface
-of the same name.
+of the same name (with matching parameters, if any).
 
 \section{Reveal}
+\label{sec:reveal}
 
-Four forms:
+A \keyword{reveal} provides information about an opaque type.
+Unlike \keyword{type}, a reveal \emph{never introduces a new
+name} --- it tells the compiler more about a name that already
+exists (following Modula-3, SRC-RR-52~\S4).
+
+There are two kinds of revelation: \emph{definitive} and
+\emph{partial}.
+
+\subsection{Definitive Revelation}
 
 \begin{lstlisting}
-reveal T = concrete_type;              (* full type *)
-reveal T <: supertype;                 (* partial *)
-reveal T <: X.T (R => ReadPort);       (* partial with port mapping *)
+reveal T = concrete_type;              (* non-process *)
 reveal T = process                     (* process body *)
   chp { ... }
   subcells { ... }
@@ -715,29 +852,108 @@ reveal T = process                     (* process body *)
 end;
 \end{lstlisting}
 
-A \keyword{reveal} establishes the concrete definition of an
-opaque type.  For process types, it provides the implementation.
-Port names in the reveal must match the interface declaration.
-Port mapping (\texttt{R => ReadPort}) allows renaming when a partial
-reveal claims subtype relationship with different port names.
+A definitive revelation establishes the concrete definition of
+an opaque type.  There must be exactly one definitive revelation
+for each opaque type in the program.  For process types, the
+revelation provides the behavioral implementation.
 
-\section{Visibility Control via Exports}
-
-A module's \keyword{exports} clause determines which interface's names
-it implements (visibility control, following M3).  Alternative
-implementations use the type system (\keyword{extends}/\keyword{replace}).
-Only one module may export a given interface in a program.
-
-\section{Multiple Interfaces per Module}
+\subsection{Partial Revelation}
 
 \begin{lstlisting}
-module Impl exports Compute, Debug;
+reveal T <: supertype;
+reveal T <: X.T (R => ReadPort);       (* with port mapping *)
+\end{lstlisting}
+
+A partial revelation asserts that T is a subtype of the given
+type.  There may be any number of partial revelations for the
+same opaque type.  Within the scope of the revelation, T is known
+to be a subtype, which allows T to be used wherever the supertype
+is expected.
+
+Port mapping (\texttt{R => ReadPort}) allows renaming when the
+partial reveal claims subtype relationship with different port
+names.
+
+\subsection{Where Revelations Appear}
+
+Revelations are allowed at the top level of both interfaces and
+modules.  A revelation in an interface can be imported into any
+scope where the additional type information is needed.  The
+typical pattern is:
+
+\begin{enumerate}
+\item An interface declares an opaque type:
+  \texttt{type T <: process (...);}
+\item A module reveals the concrete process body:
+  \texttt{reveal T = process chp \{ ... \} end;}
+\item Optionally, another interface provides a partial revelation
+  to establish a subtype relationship:
+  \texttt{reveal T <: Parent.T;}
+\end{enumerate}
+
+\section{Exports}
+\label{sec:exports}
+
+A module's \keyword{exports} clause declares which interfaces the
+module implements (following M3).  The clause carries parameter
+bindings: the module's own parameters are passed to each exported
+interface.
+
+\begin{lstlisting}
+module SkidBuffer(W : nat; Depth : nat) exports Buffer(W);
+  reveal T <: Buffer(W).T;
   reveal T = process
     chp { ... }
   end;
 begin
-end Impl.
+end SkidBuffer.
 \end{lstlisting}
+
+Here \texttt{SkidBuffer} has two parameters (\texttt{W} and
+\texttt{Depth}) but exports \texttt{Buffer} with only \texttt{W}.
+The \texttt{exports Buffer(W)} clause binds the module's \texttt{W}
+to the interface's \texttt{W}.
+
+Rules:
+\begin{itemize}[nosep]
+\item \keyword{exports} goes on the module, not the interface.
+\item Parameters in \keyword{exports} must come from the module's
+  own parameter list.
+\item If \keyword{exports} is omitted, the module exports the
+  interface with the same name (M3 default).
+\item A module may export multiple interfaces.
+\item Only one module may export a given interface in a program.
+\item If no module exports a given interface, elaboration fails.
+  After all demand-driven elaboration has completed, the
+  elaborator verifies that every interface reachable from the
+  root has a backing module.
+\item The module must provide bodies for all procedures declared
+  in the exported interfaces, and definitive revelations for all
+  opaque types.
+\end{itemize}
+
+\subsection{Multiple Interfaces}
+
+\begin{lstlisting}
+module MipsCore(W : nat)
+  exports MipsDecode(W), MipsExecute(W);
+  (* procedure bodies for both interfaces *)
+begin
+end MipsCore.
+\end{lstlisting}
+
+\subsection{Exports vs.\ Reveal}
+
+\keyword{exports} and \keyword{reveal} serve different purposes:
+\begin{itemize}[nosep]
+\item \texttt{exports IntfA(W)} --- ``I provide procedure bodies
+  for IntfA(W).''
+\item \texttt{reveal T <: IntfA(W).T} --- ``my type T is a
+  subtype of IntfA's T.''
+\end{itemize}
+
+Both may be needed when a module implements an interface that
+declares both procedures and opaque types.
 
 
 %======================================================================
@@ -764,13 +980,20 @@ end FIFO.
 Syntax & Kind & Example \\
 \midrule
 \texttt{W : nat} & Natural number & Bit width \\
+\texttt{W : nat[1..64]} & Bounded natural & Constrained width \\
 \texttt{N : int} & Integer & Signed constant \\
+\texttt{N : int[-128..127]} & Bounded integer & Constrained range \\
 \texttt{B : bool} & Boolean & Feature flag \\
 \texttt{E : interface} & Interface & Element type \\
-\texttt{F : procedure(...) : T} & Procedure & Transform function \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+Value parameters (\keyword{nat}, \keyword{int}, \keyword{bool})
+are elaboration-time constants.  Interface parameters carry types
+and operations: when a generic is parameterized on an interface,
+the generic body can use that interface's exported types,
+constants, and procedures.
 
 \section{Instantiation}
 
@@ -786,46 +1009,87 @@ interface WordFIFO = FIFO(Elem := WordData, Depth := 4)
   end WordFIFO.
 \end{lstlisting}
 
-\section{Currying (Partial Application)}
+Every instantiation must be complete: all parameters must be
+provided.
 
-Supplying fewer actuals than formals produces a partially
-instantiated generic that still requires the remaining parameters:
+\subsection{Interface Parameters and Implementation Polymorphism}
+
+An interface parameter lets a generic be parameterized on an
+\emph{implementation}.  The pipeline below takes a buffer
+implementation as a parameter:
 
 \begin{lstlisting}
-interface FIFO4 = FIFO(Depth := 4) end FIFO4.
-(* FIFO4 still needs Elem *)
-interface WordFIFO4 = FIFO4(WordData) end WordFIFO4.
+interface Pipeline(W : nat; Buf : interface);
+  type T <: process ();
+end Pipeline.
 \end{lstlisting}
 
-\section{Module Parameter Inheritance}
-
-A module implementing a parameterized interface inherits those
-parameters automatically:
+Instantiating a generic with parameters produces a concrete
+interface, which can then be passed as an interface parameter
+to another generic.  This composes naturally:
 
 \begin{lstlisting}
-interface Stage(W : nat);
+interface FastPipe    = Pipeline(8, SkidBuffer(8, 2))
+  end FastPipe.
+interface DeepPipe    = Pipeline(8, FIFOBuffer(8, 16))
+  end DeepPipe.
+interface MinimalPipe = Pipeline(8, WireBuffer(8))
+  end MinimalPipe.
+\end{lstlisting}
+
+Here \texttt{SkidBuffer(8, 2)} is an instantiation that produces
+a concrete interface; that concrete interface is passed as the
+\texttt{Buf} parameter to \texttt{Pipeline}.  No special nesting
+mechanism is needed --- it follows from the rule that instantiation
+produces a concrete interface and interface parameters accept
+concrete interfaces.
+
+\section{Module Parameters}
+
+A module declares its own parameters explicitly.  There is no
+silent inheritance from the exported interface.  If a module
+exports a parameterized interface, the module must have its own
+parameter list and pass parameters through the \keyword{exports}
+clause:
+
+\begin{lstlisting}
+interface Buffer(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
-end Stage.
+end Buffer.
 
-module Stage;  (* inherits W from interface *)
+module Buffer(W : nat);    (* W declared explicitly *)
   reveal T = process
-    chp { var x : bits[W]; *[ L?x; R!x ] }
+    chp {
+      var x : bits[W];
+      begin
+        *[ L?x; R!x ]
+      end
+    }
   end;
 begin
-end Stage.
+end Buffer.
 \end{lstlisting}
 
-A module may add its own parameters:
+A module may have more parameters than its exported interface:
 
 \begin{lstlisting}
-module FastStage(K : nat) exports Stage;
-  (* inherits W from Stage; adds K *)
-  reveal T = process
-    chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
+module SkidBuffer(W : nat; Depth : nat) exports Buffer(W);
+  reveal T <: Buffer(W).T;          (* subtype claim *)
+  reveal T = process                (* concrete definition *)
+    chp {
+      var stage : array [0..Depth-1] of bits[W];
+      begin
+        (* ... pipeline of Depth stages ... *)
+      end
+    }
   end;
 begin
-end FastStage.
+end SkidBuffer.
 \end{lstlisting}
+
+Here \texttt{SkidBuffer} has two parameters but exports
+\texttt{Buffer} with only \texttt{W}.  The extra parameter
+\texttt{Depth} is private to the implementation.
 
 
 %======================================================================
@@ -861,6 +1125,9 @@ Brings a single name into scope without qualification.
 \section{Import Semantics}
 
 \begin{itemize}
+\item \texttt{import X} looks for a file named \texttt{X.cast3}.
+  No case conversion is applied: the file name must match the
+  interface or module name exactly.
 \item Imports are resolved at elaboration time.
 \item Circular imports are rejected.
 \item Dot~\op{.} is used for both interface qualification and
@@ -882,20 +1149,18 @@ evaluable at elaboration time.
 \subsection{Declaration (Interface)}
 
 \begin{lstlisting}
-procedure min(-a : nat, -b : nat) : nat;
+procedure min(-a : nat; -b : nat) : nat;
 \end{lstlisting}
 
 Direction markers (\op{-}, \op{+}, \op{+-}) precede the parameter name,
-following the same convention as port declarations.  Commas separate
-parameters (semicolons separate parameter groups of different types
-in Modula-3; CHP-3 uses commas uniformly).
+following the same convention as port declarations.  Semicolons separate
+parameters (following Modula-3).
 
 \subsection{Implementation (Module)}
 
 \begin{lstlisting}
-procedure min(-a : nat, -b : nat) : nat =
-var
-  r : nat;
+procedure min(-a : nat; -b : nat) : nat =
+var r : nat;
 begin
   [ a <= b -> r := a
   [] a > b -> r := b
@@ -916,7 +1181,7 @@ Braces are only for \keyword{chp\{\}}, \keyword{subcells\{\}},
 Direction markers precede the parameter name, not the type:
 
 \begin{lstlisting}
-procedure foo(-a : nat, +result : nat, +-mem : dmem_t) : bool;
+procedure foo(-a : nat; +result : nat; +-mem : dmem_t) : bool;
 \end{lstlisting}
 
 \begin{itemize}
@@ -947,7 +1212,7 @@ visible throughout their scope (M3 rule), so mutual recursion
 works without forward declarations.
 
 \begin{lstlisting}
-task drain(-L : port nat[8], +count : nat) =
+task drain(-L : port nat[8]; +count : nat) =
 begin
   count := 0;
   *[ #L -> var x : nat[8]; L?x; count := count + 1 ]
@@ -957,7 +1222,7 @@ end drain;
 \section{External Procedures}
 
 \begin{lstlisting}
-external procedure log2(n : -nat) : nat;
+external procedure log2(-n : nat) : nat;
 \end{lstlisting}
 
 Signature only; implementation provided by the host environment.
@@ -1024,9 +1289,11 @@ Like \keyword{port}, the keyword \keyword{strap} is a type constructor:
 \paragraph{Direction.}  Only input (\texttt{-}) is legal for strap
 ports.  The grammar rejects \texttt{+X~:~strap~T}.
 
-\paragraph{Array form.}  Strap ports support arrays via
-\texttt{array~[...]~of~strap~T}:
-\verb|-lookup : array [0..15] of strap bits[8]|.
+\paragraph{Array form.}\leavevmode
+
+\begin{lstlisting}
+-lookup : array [0..15] of strap bits[8]
+\end{lstlisting}
 
 \paragraph{Parent-side binding.}  The parent binds a strap port to
 a compile-time constant expression in the type-argument position:
@@ -1152,6 +1419,10 @@ mem[i] := val;
 
 Operator: \op{:=}.  Lvalue: variable, field access (\op{.}),
 array access (\op{[]}), bit range (\op{\{\}}).
+
+The postfix operators \op{++} and \op{--} are statement-level
+sugar: \texttt{x++} is equivalent to \texttt{x := x + 1} and
+\texttt{x--} to \texttt{x := x - 1}.
 
 \section{Send and Receive}
 
@@ -1350,34 +1621,43 @@ From lowest to highest:
 \toprule
 Prec & Operators & Description \\
 \midrule
-1 & \op{? :} & Ternary conditional \\
-2 & \op{||} & Short-circuit logical or \\
-3 & \op{\&\&} & Short-circuit logical and \\
-4 & \op{|} & Bitwise or \\
-5 & \op{\^{}} & Bitwise xor \\
-6 & \op{\&} & Bitwise and \\
-7 & \op{= \# < > <= >=} & Relational \\
-8 & \op{<< >>} & Shift \\
-9 & \op{+ -} & Additive \\
-10 & \op{* / \%} & Multiplicative \\
-11 & \op{+ - \~{}} (unary) & Unary \\
-12 & \op{**} & Exponentiation (right-assoc.) \\
-13 & \op{. [] \{\} ++ --} & Postfix: field, index, bit-range \\
+1 & \op{||} & Short-circuit logical or \\
+2 & \op{\&\&} & Short-circuit logical and \\
+3 & \op{|} & Bitwise or \\
+4 & \op{\^{}} & Bitwise xor \\
+5 & \op{\&} & Bitwise and \\
+6 & \op{= \# < > <= >=} \keyword{in} & Relational, set membership \\
+7 & \op{<< >>} & Shift \\
+8 & \op{+ -} & Additive \\
+9 & \op{* / \%} \keyword{div} \keyword{mod} & Multiplicative \\
+10 & \op{+ - \~{}} (unary) & Unary \\
+11 & \op{**} & Exponentiation (right-assoc.) \\
+12 & \op{. [] \{\} ++ -- ? \#?} & Postfix: field, index, bit-range, \\
+   &                               & \quad increment, receive, peek \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 All binary operators at the same level are left-associative,
-except \op{**} (right-associative).
+except \op{**} (right-associative).  The conditional expression
+\verb|<? ... >| is a primary (bracketed) expression, not an
+infix operator; see~\S\ref{sec:cond-expr}.
 
 \section{Arithmetic Operators}
 
 \op{+}, \op{-}, \op{*}, \op{/}~(truncated integer quotient),
 \op{\%}~(truncated integer remainder), \op{**}~(exponentiation).
+The \op{/} and \op{\%} operators follow FCSP semantics
+(FCSP manual~\S2, ``Arithmetic and string operators''):
+truncated toward zero, with division by zero returning~0.
 
 CHP-3 also provides \keyword{div}~(floored quotient) and
-\keyword{mod}~(floored remainder).  These differ from \op{/}/\op{\%}
-when the dividend is negative:
+\keyword{mod}~(floored remainder), following
+Modula-3 (SRC-RR-52~\S6, ``Arithmetic operations''):
+\texttt{x div y} is the floor of the real quotient;
+\texttt{x mod y} is defined as \texttt{x - y * (x div y)}.
+Division by zero is a checked runtime error.
+These differ from \op{/}/\op{\%} when the dividend is negative:
 
 \begin{center}
 \begin{tabular}{lll}
@@ -1386,17 +1666,23 @@ Expression & Truncated & Floored \\
 \midrule
 \texttt{7 / 2} & 3 & 3 \\
 \texttt{7 \% 2} & 1 & 1 \\
-\texttt{-7 / 2} & -3 & -4 \\
-\texttt{-7 \% 2} & -1 & 1 \\
+\texttt{-7 / 2} & $-3$ & $-4$ \\
+\texttt{-7 \% 2} & $-1$ & 1 \\
+\texttt{7 / -2} & $-3$ & $-4$ \\
+\texttt{7 \% -2} & 1 & $-1$ \\
+\texttt{-7 / -2} & 3 & 3 \\
+\texttt{-7 \% -2} & $-1$ & $-1$ \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Hardware designs typically use truncated division (\op{/}, \op{\%}).
-Use \keyword{div}/\keyword{mod} only when floored semantics are needed
-(e.g., modular arithmetic on signed values).
+Hardware designs typically use truncated division (\op{/}, \op{\%})
+since it matches the behavior of Verilog and most ALUs.
+Use \keyword{div}/\keyword{mod} only when floored semantics are
+needed (e.g., modular arithmetic on signed values).
 
 \section{Bracketed Conditional Expression}
+\label{sec:cond-expr}
 
 \begin{lstlisting}
 x := <? a > b -> a : else -> b >;
@@ -1404,8 +1690,10 @@ x := <? a > b -> a : else -> b >;
 
 A bracketed conditional expression \verb|<? guard -> e1 : else -> e2 >|
 evaluates \texttt{e1} if \texttt{guard} is true, \texttt{e2} otherwise.
-The syntax uses \verb|<?| and \verb|>| delimiters to avoid conflict
-with FCSP's postfix~\texttt{?} for receive-expressions.
+The syntax uses \verb|<?| and \verb|>| as delimiters to avoid conflict
+with FCSP's postfix~\texttt{?} for receive-expressions.  The
+conditional is a \emph{primary} expression (fully bracketed), not
+an infix operator, so it does not participate in precedence.
 
 \emph{Note:} this replaces the C-style ternary \texttt{c~?~t~:~e} from
 earlier drafts.  The postfix \texttt{?} is now reserved for
@@ -1547,6 +1835,9 @@ i2b(n)          (* int -> bool: nonzero -> true, 0 -> false *)
 Implicit conversion is intentionally absent: guards require
 \keyword{bool}, arithmetic requires integers.  Use \texttt{b2i}/
 \texttt{i2b} at the boundary.
+
+\emph{Note:} CHP-3 uses \texttt{b2i(true) = 1}.  FCSP uses
+\texttt{true = -1}; this is an intentional difference.
 
 \section{Inline Variable Declarations (\keyword{var} ... \keyword{begin} ... \keyword{end})}
 
@@ -1706,8 +1997,8 @@ In an interface (signatures only):
 
 \begin{lstlisting}
 abstraction CounterImpl.T -> CounterSpec.T by
-  procedure alpha(c : -bits[8]) : nat;
-  procedure gamma(a : -nat) : bits[8];
+  procedure alpha(-c : bits[8]) : nat;
+  procedure gamma(-a : nat) : bits[8];
   assume bounded : alpha(gamma(255)) = 255;
 end;
 \end{lstlisting}
@@ -1716,12 +2007,14 @@ In a module (with bodies):
 
 \begin{lstlisting}
 abstraction CounterImpl.T -> CounterSpec.T by
-  procedure alpha(c : -bits[8]) : nat = begin
+  procedure alpha(-c : bits[8]) : nat =
+  begin
     alpha := c
-  end;
-  procedure gamma(a : -nat) : bits[8] = begin
+  end alpha;
+  procedure gamma(-a : nat) : bits[8] =
+  begin
     gamma := a
-  end;
+  end gamma;
   assume bounded : alpha(gamma(255)) = 255;
   guarantee roundtrip : gamma(alpha(42)) = 42;
 end;
@@ -1781,44 +2074,10 @@ Types & Rule \\
 \end{center}
 
 
-%======================================================================
-\chapter{Static and Dynamic Evaluation}
-\label{ch:static}
-%======================================================================
-
-\section{The Boundary}
-
-Everything outside \keyword{chp\{\}} blocks is static
-(elaboration-time): \keyword{const} declarations, type
-expressions, generic parameters, loop/conditional in
-\keyword{subcells} and \keyword{extends}.
-
-Everything inside \keyword{chp\{\}} blocks is dynamic (runtime),
-except parallel replication (\verb|<,i:N:body>|) and reduce
-expressions (which require elaboration-time~$N$).  The sequential
-counted loop \verb|<i:N:body>| is runtime.
-
-\section{Elaboration-Time Constants}
-
-\begin{lstlisting}
-const BIAS = 2**(ebits - 1) - 1;
-const LIMIT = min(100, 255);
-\end{lstlisting}
-
-Procedures are fully evaluated at elaboration time.  The
-elaboration language is Turing-complete: procedures may recurse,
-use loops and conditionals, and call external functions via
-the Modula-3 FFI.  This enables computation of ECC check-bit
-counts, CRC polynomials, address-decode tables, and other
-compile-time values.
-
-\section{What Cannot Cross the Boundary}
-
-\begin{itemize}
-\item A \keyword{const} may not reference a CHP variable.
-\item A type expression may not depend on a runtime value.
-\item A generic parameter may not be a runtime expression.
-\end{itemize}
+% Static and Dynamic Evaluation material is now in Chapter 2
+% (Elaboration and Execution).  The label is retained for
+% backward compatibility of cross-references.
+\phantomsection\label{ch:static}
 
 
 %======================================================================
@@ -1849,21 +2108,22 @@ is deferred to the compilation phase.
 abort       abstract    abstraction array     as        assert
 assume      begin       bitsize     bits      bool      by
 bytesize    channel     chp         const
-decode      else        end         env       exports   extends
-external    false       first       from
+decode      div         else        end       env       exports
+extends     external    false       first     from
 ghost       gray        guarantee
-import      int         interface   invariant
-last        module      nat         new
+import      in          int         interface invariant
+last        mod         module      nat       new       nil
 of          onehot      ord         override
-port        pred        print       procedure process   prs
-record      rep         replace     represents reveal
+port        pragma      pred        print     procedure process
+prs         record      rep         replace   represents reveal
 sbits       set         skip        strap     subcells  succ
 task        true        type        val       var
 \end{lstlisting}
 
-Note: \keyword{generic}, \keyword{function}, \keyword{mod},
-\keyword{div}, \keyword{branded} are \emph{not} reserved in
-this revision.
+Note: \keyword{generic}, \keyword{function}, and
+\keyword{branded} are \emph{not} reserved in this revision.
+The keywords \keyword{div} and \keyword{mod} are reserved
+(they are floored division/remainder operators).
 
 
 %======================================================================
@@ -1898,7 +2158,7 @@ non-terminals in \nonterminal{italic}.
 
 \begin{grammar}
 <module\_decl> ::= `module' <ident> [ `(' <param\_list> `)' ]
-  [ `exports' <ident\_list> ] `;'
+  [ `exports' <exports\_list> ] `;'
   \{ <import\_stmt> \}
   \{ <module\_body\_item> \}
   `begin'
@@ -1909,6 +2169,10 @@ non-terminals in \nonterminal{italic}.
 \alt <type\_decl>
 \alt <proc\_decl>
 \alt <task\_decl>
+
+<exports\_list> ::= <exports\_item> \{ `,' <exports\_item> \}
+
+<exports\_item> ::= <ident> [ `(' <actual\_list> `)' ]
 \end{grammar}
 
 \section{Generics and Instantiation}
@@ -1917,10 +2181,9 @@ non-terminals in \nonterminal{italic}.
 <param\_list> ::= <param> \{ `,' <param> \}
 
 <param> ::= <ident> `:' `interface'
-\alt <ident> `:' `nat'
-\alt <ident> `:' `int'
+\alt <ident> `:' `nat' [ `[' <expr> `..' <expr> `]' ]
+\alt <ident> `:' `int' [ `[' <expr> `..' <expr> `]' ]
 \alt <ident> `:' `bool'
-\alt <ident> `:' `procedure' `(' <formal\_list> `)' `:' <type\_expr>
 
 <interface\_inst> ::= `interface' <ident>
   `=' <ident> `(' <actual\_list> `)'
@@ -1936,8 +2199,12 @@ non-terminals in \nonterminal{italic}.
 
 \begin{grammar}
 <module\_extends> ::= `module' <ident> `extends' <ident> `;'
-  \{ <replace\_stmt> | <elab\_loop> | <elab\_if> \}
+  \{ <extends\_item> \}
   `end' <ident> `.'
+
+<extends\_item> ::= <replace\_stmt>
+\alt <elab\_loop>
+\alt <elab\_if>
 
 <replace\_stmt> ::= `replace' <ident> `:' <type\_expr> `;'
 \end{grammar}
@@ -1957,11 +2224,15 @@ non-terminals in \nonterminal{italic}.
 
 <const\_decl> ::= `const' <ident> `=' <expr> `;'
 
-<proc\_decl> ::= `procedure' <ident> `(' <formal\_list> `)' `:' <type\_expr>
-  `=' `begin' <chp\_body> `end' `;'
+<proc\_decl> ::= `procedure' <ident> `(' <formal\_list> `)' [ `:' <type\_expr> ]
+  `=' <proc\_body> `;'
 
-<task\_decl> ::= `task' <ident> `(' <formal\_list> `)' `:' <type\_expr>
-  `=' `begin' <chp\_body> `end' `;'
+<task\_decl> ::= `task' <ident> `(' <formal\_list> `)' [ `:' <type\_expr> ]
+  `=' <proc\_body> `;'
+
+<proc\_body> ::= `var' <var\_block> `begin' <chp\_body> `end' <ident>
+\alt `begin' <chp\_body> `end' [ <ident> ]
+\alt `(' <chp\_body> `)'
 
 <extern\_decl> ::= `external' `procedure' <ident>
   `(' <formal\_list> `)' `:' <type\_expr> `;'
@@ -1992,20 +2263,36 @@ non-terminals in \nonterminal{italic}.
 \begin{grammar}
 <type\_expr> ::= `nat' `[' <expr> `]'
 \alt `nat' `[' <expr> `..' <expr> `]'
+\alt `nat'
 \alt `int' `[' <expr> `]'
 \alt `int' `[' <expr> `..' <expr> `]'
+\alt `int'
 \alt `bits' `[' <expr> `]'
 \alt `sbits' `[' <expr> `]'
 \alt `bool'
+\alt `nil'
 \alt `process' `(' <port\_list> `)'
 \alt `record' <field\_list> `end'
 \alt `\{' <enum\_list> `\}'
 \alt `set' `of' <type\_expr>
 \alt `array' `[' <expr> `..' <expr> `]' `of' <type\_expr>
+\alt `array' `of' <type\_expr>
 \alt `channel' `(' <type\_expr> `)'
 \alt `represents' <type\_expr> `as' <encoding>
+\alt `port' <type\_expr>
+\alt `strap' <type\_expr>
 \alt <ident>
 \alt <ident> `.' <ident>
+\end{grammar}
+
+\section{Port List}
+
+\begin{grammar}
+<port\_list> ::= [ <port\_decl> \{ `;' <port\_decl> \} ]
+
+<port\_decl> ::= <port\_direction> <ident> `:' <type\_expr>
+
+<port\_direction> ::= `-' | `+'
 \end{grammar}
 
 \section{Formal Parameters}
@@ -2013,9 +2300,9 @@ non-terminals in \nonterminal{italic}.
 \begin{grammar}
 <formal\_list> ::= [ <formal> \{ `;' <formal> \} ]
 
-<formal> ::= <ident\_list> `:' <direction> <type\_expr>
+<formal> ::= <direction> <ident\_list> `:' <type\_expr>
 
-<direction> ::= `-' | `+' | $\epsilon$
+<direction> ::= `-' | `+' | `+-' | $\epsilon$
 \end{grammar}
 
 \section{CHP Statements}
@@ -2037,10 +2324,11 @@ non-terminals in \nonterminal{italic}.
 \alt `abort'
 \alt `assert' `(' <expr> `)'
 \alt `print' `(' <expr> `)'
+\alt `pragma' <ident> `(' <expr\_list> `)'
 \alt <selection>
 \alt <repetition>
 \alt `(' <chp\_stmt\_seq> `)'
-\alt `begin' <chp\_body> `end'
+\alt `var' <var\_block> `begin' <chp\_body> `end'
 \alt <elab\_loop>
 \alt <elab\_par\_loop>
 
@@ -2060,9 +2348,7 @@ non-terminals in \nonterminal{italic}.
 \section{Expressions}
 
 \begin{grammar}
-<expr> ::= <ternary\_expr>
-
-<ternary\_expr> ::= <lor\_expr> [ `?' <expr> `:' <ternary\_expr> ]
+<expr> ::= <lor\_expr>
 
 <lor\_expr> ::= <land\_expr> \{ `||' <land\_expr> \}
 
@@ -2076,11 +2362,13 @@ non-terminals in \nonterminal{italic}.
 
 <rel\_expr> ::= <shift\_expr> [ <rel\_op> <shift\_expr> ]
 
-<shift\_expr> ::= <add\_expr> \{ <shift\_op> <add\_expr> \}
+<rel\_op> ::= `=' | `\#' | `<' | `>' | `<=' | `>=' | `in'
 
-<add\_expr> ::= <mul\_expr> \{ <add\_op> <mul\_expr> \}
+<shift\_expr> ::= <add\_expr> \{ ( `<<' | `>>' ) <add\_expr> \}
 
-<mul\_expr> ::= <unary\_expr> \{ <mul\_op> <unary\_expr> \}
+<add\_expr> ::= <mul\_expr> \{ ( `+' | `-' ) <mul\_expr> \}
+
+<mul\_expr> ::= <unary\_expr> \{ ( `*' | `/' | `\%' | `div' | `mod' ) <unary\_expr> \}
 
 <unary\_expr> ::= `+' <unary\_expr>
 \alt `-' <unary\_expr>
@@ -2090,12 +2378,15 @@ non-terminals in \nonterminal{italic}.
 <exp\_expr> ::= <postfix\_expr> [ `**' <exp\_expr> ]
 
 <postfix\_expr> ::= <primary\_expr> \{ <postfix\_op> \}
+\alt <lvalue> `?'
+\alt <lvalue> `\#?'
+\alt <lvalue> `(' <expr\_list> `)'
+\alt <lvalue> `++'
+\alt <lvalue> `--'
 
 <postfix\_op> ::= `.' <ident>
 \alt `[' <expr> `]'
 \alt `\{' <expr> `:' <expr> `\}'
-\alt `++'
-\alt `--'
 
 <primary\_expr> ::= <integer\_lit> | <hex\_lit>
 \alt `true' | `false'
@@ -2118,6 +2409,7 @@ non-terminals in \nonterminal{italic}.
 \alt `decode' `(' <expr> `,' <type\_expr> `)'
 \alt `\{' <expr\_list> `\}'
 \alt `(' <expr> `)'
+\alt `<?' <expr> `->' <expr> `:' `else' `->' <expr> `>'
 \alt <reduce\_loop>
 
 <reduce\_loop> ::= `<' `+' <ident> `:' <range> `:' <expr> `>'

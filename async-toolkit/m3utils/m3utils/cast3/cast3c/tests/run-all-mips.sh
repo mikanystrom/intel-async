@@ -118,13 +118,8 @@ print(' '.join(words))
                 (list (quote instance) \"sink\" (list (quote named-type) \"ResultSink\") (list (quote actuals)) (list (quote bindings) (list (quote ident) \"res\"))))))))
 (let ((p (open-output-file \"build/src/mips-test.sexp\"))) (write flat-design p) (newline p) (close-output-port p))
 (cast3c-compile-design-file! \"build/src/mips-test.sexp\")
-(exit 0)
-" > /dev/null 2>&1
-
-    # Generate int modules: read imports, call cspc's m3-make-intf
-    M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
-(load \"src/setup.scm\")
-;; Read all .imports files to find needed types
+;; Generate int-type modules in the same process (avoids a second
+;; cast3c invocation that would need to re-load setup.scm).
 (define needed-types (quote ()))
 (define (read-imports-file fn)
   (let ((data (call-with-input-file fn read)))
@@ -136,7 +131,6 @@ print(' '.join(words))
   (list \"build/src/m3__Loader.imports\"
         \"build/src/m3__MipsSeq.imports\"
         \"build/src/m3__ResultSink.imports\"))
-;; Use cspc's m3-make-intf to generate all type modules
 (define mkwr (FileWr.Open \"build/src/int-types.mk\"))
 (define (mkfile-write . x) (Wr.PutText mkwr (apply string-append x)))
 (for-each (lambda (intf) (m3-make-intf mkfile-write intf)) needed-types)
@@ -173,8 +167,8 @@ MK
     echo "program (\"sim\")"
     } > build/src/m3makefile
 
-    cat > build/src/m3overrides <<'OV'
-include("../../../../m3overrides")
+    cat > build/src/m3overrides <<OV
+include("$M3UTILS/m3overrides")
 OV
 
     # Build

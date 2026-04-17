@@ -1,0 +1,69 @@
+(* fp_fma_pack.cast3 — FMA Stage 7: Pack result into IEEE 754 word *)
+(*
+ * Uses fma_result_fields to unpack fma_data, fp_ieee_fields to pack output.
+ *)
+
+interface FPFMAPack;
+  import FPFMATypes;
+
+  type T <: process (
+    -In : port FPFMATypes.fma_data;
+    +Result : port bits[32];
+    +Flags : port bits[4]
+  );
+end FPFMAPack.
+
+module FPFMAPack;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var inp    : FPFMATypes.fma_data;
+      var result : bits[32];
+      var flags  : bits[4];
+
+      var EXP_MAX   : nat = 255;
+      var MANT_MASK : nat = 16_7FFFFF;
+      var EXP_MASK  : nat = 16_FF;
+
+      begin
+      *[ In?inp;
+
+         var rr : FPFMATypes.fma_result_fields = unpack(inp);
+
+         [ rr.is_special = 1 ->
+             result := rr.special_result;
+             flags  := rr.special_flags
+         [] else ->
+             flags := rr.flags;
+
+             var rf : fp_ieee_fields;
+             [ rr.r_exp >= EXP_MAX ->
+                 rf.sign := rr.r_sign;
+                 rf.exp  := EXP_MAX;
+                 rf.mant := 0;
+                 result := pack(rf);
+                 flags := flags | 4 | 1
+             : rr.r_exp = 0 & rr.r_mant # 0 ->
+                 rf.sign := rr.r_sign;
+                 rf.exp  := 0;
+                 rf.mant := rr.r_mant & MANT_MASK;
+                 result := pack(rf);
+                 flags := flags | 2
+             [] else ->
+                 rf.sign := rr.r_sign;
+                 rf.exp  := rr.r_exp & EXP_MASK;
+                 rf.mant := rr.r_mant & MANT_MASK;
+                 result := pack(rf)
+             ]
+         ];
+
+         Result!result;
+         Flags!flags
+       ]
+      end
+    }
+  end;
+
+begin
+end FPFMAPack.

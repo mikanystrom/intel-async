@@ -1,0 +1,8 @@
+interface TestRecvExpr;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TestRecvExpr.
+module TestRecvExpr;
+  reveal T = process (-L : port nat[8]; +R : port nat[8]) =
+  chp { *[ R!L? ] }
+  end;
+end TestRecvExpr.
