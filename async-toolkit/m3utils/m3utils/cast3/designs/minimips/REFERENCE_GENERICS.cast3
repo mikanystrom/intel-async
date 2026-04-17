@@ -179,3 +179,96 @@ end Pipeline.
 interface FastPipe    = Pipeline(8, SkidBuffer(8, 2));
 interface DeepPipe    = Pipeline(8, FIFOBuffer(8, 16));
 interface MinimalPipe = Pipeline(8, WireBuffer(8));
+
+
+// ====================================================================
+// FILE 7: typed_buffer.cast3 — Buffer parameterized on element type
+//
+// Instead of bits[W], the channel carries Elem.T where Elem is
+// an interface providing the element type.  This lets you buffer
+// records, enums, or any named type — not just raw bit vectors.
+// ====================================================================
+
+interface Elem8;
+  type T = bits[8];
+end Elem8.
+
+interface ElemWord;
+  type T = MipsTypes.word;
+end ElemWord.
+
+interface ElemPair;
+  type T = record
+    first  : bits[8];
+    second : bits[8];
+  end;
+end ElemPair.
+
+interface TypedBuffer(Elem : interface);
+  type T <: process (-L : port Elem.T; +R : port Elem.T);
+end TypedBuffer.
+
+
+// ====================================================================
+// FILE 8: typed_skid_buffer.cast3 — Skid buffer for any element type
+// ====================================================================
+
+interface TypedSkidBuffer(Elem : interface, Depth : nat);
+  import TypedBuffer;
+  reveal T <: TypedBuffer(Elem).T;
+end TypedSkidBuffer.
+
+module TypedSkidBuffer(Elem : interface, Depth : nat);
+
+  type T = process (-L : port Elem.T; +R : port Elem.T) =
+  chp {
+    var
+      stage : array [0..Depth-1] of Elem.T;
+      i     : nat;
+    begin
+      *[ L ? stage[0];
+         <i : 1..Depth-1 : stage[i] := stage[i-1] >;
+         R ! stage[Depth-1]
+      ]
+    end
+  }
+  end;
+end TypedSkidBuffer.
+
+
+// ====================================================================
+// FILE 9: typed_wire_buffer.cast3 — Zero-latency passthrough
+// ====================================================================
+
+interface TypedWireBuffer(Elem : interface);
+  import TypedBuffer;
+  reveal T <: TypedBuffer(Elem).T;
+end TypedWireBuffer.
+
+module TypedWireBuffer(Elem : interface);
+
+  type T = process (-L : port Elem.T; +R : port Elem.T) =
+  chp {
+    var x : Elem.T;
+    begin
+      *[ L?x; R!x ]
+    end
+  }
+  end;
+end TypedWireBuffer.
+
+
+// ====================================================================
+// FILE 10: typed instantiations
+// ====================================================================
+
+(* Buffer bytes with 4-deep skid *)
+interface ByteSkid = TypedSkidBuffer(Elem8, 4);
+
+(* Buffer words with wire *)
+interface WordWire = TypedWireBuffer(ElemWord);
+
+(* Buffer pairs with 2-deep skid *)
+interface PairSkid = TypedSkidBuffer(ElemPair, 2);
+
+(* All three are TypedBuffer(X).T for their respective element types *)
