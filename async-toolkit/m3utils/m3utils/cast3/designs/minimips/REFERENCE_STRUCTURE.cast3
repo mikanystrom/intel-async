@@ -441,11 +441,13 @@ module MipsSeq;
           [] else -> skip
           ];
 
-          (* Check for pending interrupts before fetch *)
+          (* Check for pending interrupts before fetch.
+             This is the ONE nondeterministic selection in the design:
+             the environment decides when interrupts arrive. *)
           MipsExecute.check_interrupts(cp0, interrupt_pending);
           [ interrupt_pending ->
               exc_code := EXC_INT
-          [] else ->
+          :  else ->
               exc_code := EXC_NONE
           ];
 
