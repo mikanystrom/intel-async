@@ -2,107 +2,57 @@ CONTRADICTIONS BETWEEN REFERENCE FILES AND PARSER
 =================================================
 Date: April 16, 2026
 Agent: B
-Status: STOP — parser does not accept REFERENCE syntax
+Status: WORKAROUND FOUND — rewrite proceeding
 
-Both REFERENCE_STRUCTURE.cast3 and REFERENCE_GENERICS.cast3 fail
-to parse with the current cast3fe (built from cast3/parse/src/cast3.y
-at HEAD of csp-decomposition).
+RESOLVED CONTRADICTIONS (fixed in parser or worked around):
 
-CONTRADICTION 1: Formal parameter direction placement
------------------------------------------------------
-REFERENCE (REFERENCE_STRUCTURE.cast3 line 15):
-  procedure sign_ext(-x : nat; -n : nat) : nat;
-  Direction BEFORE name: -x
+1. FORMAL PARAMETER DIRECTION — RESOLVED
+   Parser now accepts both `-x : nat` (dir before name) and
+   `x : -nat` (dir after colon). Grammar has both productions.
 
-Parser (cast3.y line 128-129):
-  formal:
-    x    ident_list ':' formal_direction type_expr
-  Direction AFTER colon, before type: x : -nat
+2. GENERIC PARAMETER SEPARATOR — RESOLVED
+   Parser now accepts both `;` and `,` in param_list.
 
-Both cannot be right. The direction-before-name style matches
-port declarations (cast3.y line 244: port_direction T_IDENT ':'
-type_expr), which IS the current parser behavior for ports.
-Procedure formals do NOT follow the same pattern.
+3. END-NAME IN PROCEDURES — RESOLVED
+   Parser now accepts `end name;` after procedure bodies.
 
-To fix: change formal rule to:
-  formal_direction ident_list ':' type_expr
-AND update cast3ParseExt.e to swap the parameter order in the
-ExpandFormal semantic action.
+4. QUALIFIED PROCEDURE CALLS — RESOLVED (commit dbc3809d9)
+   Parser now accepts `Module.proc(args)` in CHP statement
+   context (proc_call uses lvalue instead of T_IDENT).
 
-CONTRADICTION 2: Generic parameter list separator
---------------------------------------------------
-REFERENCE (REFERENCE_GENERICS.cast3 line 26):
-  interface SkidBuffer(W : nat; Depth : nat);
-  Semicolons separate parameters.
+REMAINING CONTRADICTION:
 
-Parser (cast3.y line 199):
-  param_list:
-    cons    param_list ',' param
-  Commas separate parameters.
+5. VAR-BEGIN-END BLOCK WITH MULTIPLE PLAIN ITEMS
+   REFERENCE (REFERENCE_STRUCTURE.cast3 lines 417-427):
+     var
+       reg : MipsTypes.regfile_t;
+       mem : MipsTypes.dmem_t;
+       pc  : MipsTypes.addr;
+     begin
+       ...
+     end
 
-To fix: change ',' to ';' in the param_list cons rule. The actual
-argument list (actual_list, line 208) continues to use commas, which
-is correct (REFERENCE line 178: Pipeline(8, SkidBuffer(8, 2))).
+   Parser: LALR shift/reduce conflict between chp_atomic:var_decl
+   and var_block_item:plain after `T_VAR ident_list ':' type_expr ';'`.
+   The parser can't decide if the semicolon ends a standalone var
+   declaration (chp statement) or a var-block item (expecting more
+   items or T_BEGIN).
 
-CONTRADICTION 3: Procedure body end-name
------------------------------------------
-REFERENCE (REFERENCE_STRUCTURE.cast3 line 35):
-  end sign_ext;
-  Procedure name repeated after 'end'.
+   WORKAROUND: prefix each item with `var`:
+     var
+       var reg : MipsTypes.regfile_t;
+       var mem : MipsTypes.dmem_t;
+       var pc  : MipsTypes.addr;
+     begin
+       ...
+     end
 
-Parser (cast3.y line 74):
-  proc_begin    ... T_END ';'
-  No T_IDENT after T_END.
+   This uses the `with_var` production in var_block_item, which
+   is unambiguous because the second T_VAR token cannot start a
+   chp_atomic:var_decl (var_decl doesn't start with T_VAR T_VAR).
 
-To fix: add optional T_IDENT before ';' in proc_begin and
-task_begin rules. The cast3ParseExt.e handler for proc_begin_decl
-needs a new parameter position. This requires updating both the
-grammar, the template file (.t), and the extension (.e).
-
-CONTRADICTION 4: var ... begin ... end block in procedures
-----------------------------------------------------------
-REFERENCE (REFERENCE_STRUCTURE.cast3 lines 26-35):
-  procedure sign_ext(-x : nat; -n : nat) : nat =
-  var
-    mask     : nat;
-    sign_bit : nat;
-  begin
-    ...
-  end sign_ext;
-
-Parser (cast3.y lines 74, 110-112):
-  proc_begin: ... '=' T_BEGIN func_body T_END ';'
-  No T_VAR block before T_BEGIN in procedure body.
-
-The chp_atomic rule (line 339) has chp_block: T_BEGIN chp_body T_END
-but no chp_var_block: T_VAR ... T_BEGIN chp_body T_END.
-
-To fix: add proc_begin_var rules with T_VAR var_decl_list T_BEGIN
-... T_END pattern, and add chp_var_block to chp_atomic. A new
-var_decl_list rule is needed.
-
-CONTRADICTION 5: reveal T <: Parent(args).T in interfaces
----------------------------------------------------------
-REFERENCE (REFERENCE_GENERICS.cast3 line 28):
-  reveal T <: Buffer(W).T;
-  Inside an INTERFACE (not a module).
-
-Parser: reveal is a decl, accepted in interfaces.
-The type_expr Buffer(W).T requires parsing a generic instantiation
-followed by a dot and a type name. This may work if type_expr
-already handles qualified names with generic arguments. Needs
-testing once parser accepts the other syntax.
-
-IMPACT ASSESSMENT
-=================
-These 4 parser contradictions (excluding #5 which may already work)
-prevent ALL .cast3 files from being rewritten to REFERENCE style.
-The grammar changes are mechanically small (2 token swaps, 2 rule
-additions) but require corresponding updates to the semantic action
-code in cast3ParseExt.e (Modula-3 generated code), which is a
-substantial effort.
-
-Recommended approach: the supervisor should assign this parser
-work as a dedicated task to Agent A (parser/elaborator owner).
-Once the parser accepts REFERENCE syntax, Agent B can proceed
-with the rewrite.
+   PROPER FIX (FUTURE): Resolve the LALR conflict by either:
+   a) Requiring a keyword (e.g., `in`) between var items and begin
+   b) Removing plain items from var_block_item entirely
+   c) Using GLR parsing
+   d) Merging var_decl and var_block_item into a single construct
