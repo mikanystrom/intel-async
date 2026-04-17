@@ -54,6 +54,27 @@ Summary of the 10 rules:
 - US spelling in all prose and comments.
 - Full dates in all documents (April 14, 2026, not April 2026).
 
+## NO WORKAROUNDS — FIX AT THE SOURCE
+
+We are building foundational tooling. Workarounds are NOT
+acceptable. Every workaround becomes permanent debt.
+
+If something breaks:
+1. **Find the root cause.** Trace it. Don't guess.
+2. **Fix it where it's broken.** Parser bug? Fix the parser.
+   Adapter emitting wrong S-expression? Fix the adapter. cspc
+   pass producing wrong output? Fix that pass.
+3. **Never patch around a bug.** Don't add special cases in
+   downstream code to compensate for upstream mistakes. Don't
+   split a parameterized function into hardcoded variants because
+   the inliner misbehaves. Don't add `var var` syntax because
+   the grammar has a conflict.
+4. **If you can't fix it, STOP and report.** Write exactly what
+   breaks, where, and why. Do not ship the workaround.
+
+A workaround that "works" today becomes 500 files of technical
+debt tomorrow. We fix bugs. We don't hide them.
+
 ## THE MODE ISOLATION PRINCIPLE
 
 If you modify any file shared between cspc and cast3c (anything in
