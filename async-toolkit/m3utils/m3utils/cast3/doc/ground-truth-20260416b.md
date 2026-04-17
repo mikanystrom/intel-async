@@ -16,7 +16,7 @@ Every number below is from a fresh run on the current commit
 | Coverage (22) | **20/22** | f21-proc-plus, f22-proc-inout fail compile |
 | Diff battery core (4) | **3 PASS, 1 PARTIAL** | hello is print-only |
 | cspc regression (13) | **13/13 PASS** | byte-identical SHAs |
-| MIPS sequential (7) | IN PROGRESS | cast3c compiling... |
+| MIPS sequential (7) | **7/7 PASS** | all hex tests run correctly |
 
 ## 1. Full Parse Sweep
 
@@ -73,11 +73,15 @@ Improvement: f20-proc-minus now passes (was 19/22 → now 20/22).
 13/13 PASS, 0 DIFF, 0 FAIL.  Byte-identical SHAs for all baselined
 tests.
 
-## 6. MIPS Sequential Hex Tests
+## 6. MIPS Sequential Hex Tests — 7/7 PASS
 
-Status: IN PROGRESS at time of report.  cast3c is compiling the
-first test (trivial.hex).  Each test takes ~3-4 minutes to compile
-+ build + run.  Results will be appended when available.
+All 7 hex tests compile, build, and run correctly:
+trivial, arith, branch, loop, jal, memory, count10.
+
+```
+count10: 0 1 2 3 4 5 6 7 8 9 HALT
+=== Results: 7 ran, 0 failed, 0 skipped ===
+```
 
 ## What Changed Since Last Ground Truth
 
