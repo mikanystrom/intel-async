@@ -7,13 +7,13 @@ interface FPFMAUnpack;
   import FPFMATypes;
 
   type T <: process (
-    port -A : bits[32];
-    port -B : bits[32];
-    port -C : bits[32];
-    port +Out : FPFMATypes.fma_data;
-    port +RawA : bits[32];
-    port +RawB : bits[32];
-    port +RawC : bits[32]
+    -A : port bits[32];
+    -B : port bits[32];
+    -C : port bits[32];
+    +Out : port FPFMATypes.fma_data;
+    +RawA : port bits[32];
+    +RawB : port bits[32];
+    +RawC : port bits[32]
   );
 end FPFMAUnpack.
 

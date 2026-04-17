@@ -7,8 +7,8 @@ interface FPFMANormalize;
   import FPFMATypes;
 
   type T <: process (
-    port -In : FPFMATypes.fma_data;
-    port +Out : FPFMATypes.fma_data
+    -In : port FPFMATypes.fma_data;
+    +Out : port FPFMATypes.fma_data
   );
 end FPFMANormalize.
 

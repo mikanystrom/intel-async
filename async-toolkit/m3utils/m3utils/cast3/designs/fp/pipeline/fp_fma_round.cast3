@@ -8,9 +8,9 @@ interface FPFMARound;
   import FPFMATypes;
 
   type T <: process (
-    port -In : FPFMATypes.fma_data;
-    port -Mode : nat[0..3];
-    port +Out : FPFMATypes.fma_data
+    -In : port FPFMATypes.fma_data;
+    -Mode : port nat[0..3];
+    +Out : port FPFMATypes.fma_data
   );
 end FPFMARound.
 
