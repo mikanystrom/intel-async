@@ -30,7 +30,6 @@ end SkidBuffer.
 
 module SkidBuffer(W : nat; Depth : nat);
   import Buffer;
-  interface Arith = ArithOps(W);
 
   type T = process (-L : port bits[W]; +R : port bits[W]) =
   chp {
