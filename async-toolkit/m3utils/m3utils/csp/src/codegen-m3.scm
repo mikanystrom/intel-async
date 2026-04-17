@@ -1405,11 +1405,14 @@
   ;; check on that)
 
   ;; also.. do the uses want the "stripped" type or the array type?
-  
+
   (or
    (and (integer-type? t)
         ;;(not (caddr t))  ;; would be sint  ;; can have signed big ints from CAST
-        (not (bigint? (cadddr t))))
+        (not (bigint? (cadddr t)))
+        ;; CHP-3: pack/unpack expansion produces regular Scheme integers
+        ;; for bit widths.  These are NOT dynamic — they're native.
+        (not (and (number? (cadddr t)) (integer? (cadddr t)))))
    (and (array-type? t)
         (m3-dynamic-int-type? (array-elemtype t)))
    );;ro
@@ -1553,14 +1556,19 @@
   )
 
 (define (m3-force-type pc cat m3scratch x)
-  (if (literal? x)
-      (format-int-literal pc cat x)
-      (let ((x-category (classify-expr-type pc x)))
-        (m3-compile-convert-type x-category
-                                 cat
-                                 m3scratch
-                                 (m3-format-designator pc x)
-                                 ))))
+  (cond
+   ;; CHP-3: boolean literals folded by cspc → convert to 0/1
+   ((boolean? x)
+    (if x (if (chp3-mode?) "1" "-1") "0"))
+   ((literal? x)
+    (format-int-literal pc cat x))
+   (else
+    (let ((x-category (classify-expr-type pc x)))
+      (m3-compile-convert-type x-category
+                               cat
+                               m3scratch
+                               (m3-format-designator pc x)
+                               )))))
 
 (define m3-binary-infix-ops '(+ / % * - 
                                 )
@@ -2535,23 +2543,31 @@
     (sa lhs-txt " := " rhs-txt)
     )
 
-  (cond ((boolean-type? lty) (simple))
-        ((string-type? lty) (simple))
-        ((m3-natively-representable-type? lty) (simple))
-        ((m3-dynamic-int-type? lty)
+  ;; If lty is an array type, use the element type for classification
+  (let ((ety (if (array-type? lty) (array-elemtype lty) lty)))
+  (cond ((boolean-type? ety) (simple))
+        ((string-type? ety) (simple))
+        ((m3-natively-representable-type? ety) (simple))
+        ((m3-dynamic-int-type? ety)
          (sa "Mpz.set( " lhs-txt " , " rhs-txt ")")
          )
 
-        ((struct-type? lty)
-         (let* ((snm    (struct-type-name lty))
+        ((struct-type? ety)
+         (let* ((snm    (struct-type-name ety))
                 (m3snm  (m3-struct snm))
                )
           (sa m3snm "_assign(" lhs-txt " , " rhs-txt ")")
           );;tel*
          )
-        
-         (else (error "can't assign to array element " lhs-txt " of type " lty))
-        )
+
+         ;; CHP-3: if the element type is an integer with a regular
+         ;; Scheme width (from pack/unpack), treat as natively representable.
+         ((and (integer-type? ety)
+               (number? (cadddr ety))
+               (integer? (cadddr ety)))
+          (simple))
+         (else (error "can't assign to array element " lhs-txt " of type " ety))
+        ))
   )
 
 (define (m3-compile-assign pc stmt)

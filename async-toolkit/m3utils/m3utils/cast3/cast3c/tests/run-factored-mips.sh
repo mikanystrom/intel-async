@@ -41,30 +41,6 @@ echo ""
 
 echo "=== Step 2: Generate build infrastructure ==="
 
-# Generate UInt modules needed for the simulation
-# The factored MIPS uses UInt32 (32-bit words) and UInt1 (booleans)
-for W in 1 32; do
-    MAX_HEX=$(printf "16_%X" $(( (1 << W) - 1 )))
-    cat > "build/src/UInt${W}.i3" <<IEOF
-INTERFACE UInt${W};
-IMPORT Mpz; IMPORT NativeInt, DynamicInt; <*NOWARN*>IMPORT Word;
-CONST Width = ${W}; CONST Signed = FALSE;
-VAR(*CONST*) Min, Max : Mpz.T; TYPE T = [ 16_0 .. ${MAX_HEX} ];
-CONST Wide = FALSE; CONST Mask = Word.Minus(Word.Shift(1, Width), 1);
-CONST NotMask = Word.Not(Mask); CONST Brand = "UInt${W}";
-PROCEDURE ForceRange(VAR tgt : T; src : T);
-END UInt${W}.
-IEOF
-    cat > "build/src/UInt${W}.m3" <<MEOF
-MODULE UInt${W}; IMPORT Mpz; IMPORT Word; IMPORT CspDebug, Debug; IMPORT NativeInt, DynamicInt;
-PROCEDURE ForceRange(VAR tgt : T; src : T) = BEGIN tgt := Word.And(src, Mask) END ForceRange;
-VAR One : T;
-BEGIN Min := Mpz.New(); Max := Mpz.New();
-  Mpz.init_set_si(Min, 16_0); Mpz.init_set_si(Max, ${MAX_HEX}); One := 1;
-END UInt${W}.
-MEOF
-done
-
 # CspDebug interface
 cat > build/src/CspDebug.i3 <<'CSPDEOF'
 INTERFACE CspDebug;
@@ -77,8 +53,28 @@ CONST DebugLock     = FALSE;
 END CspDebug.
 CSPDEOF
 
-# m3makefile
-cat > build/src/m3makefile <<'MK'
+# Generate all UInt/SInt modules from imports file using cspc's m3-make-intf
+M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
+(load \"src/setup.scm\")
+(define needed-types (quote ()))
+(define (read-imports-file fn)
+  (let ((data (call-with-input-file fn read)))
+    (for-each (lambda (entry)
+      (if (pair? entry)
+          (set! needed-types (cons entry needed-types))))
+      data)))
+(read-imports-file \"build/src/m3__MipsSeq.imports\")
+(define mkwr (FileWr.Open \"build/src/int-types.mk\"))
+(define (mkfile-write . x) (Wr.PutText mkwr (apply string-append x)))
+(for-each (lambda (intf) (m3-make-intf mkfile-write intf)) needed-types)
+(Wr.Close mkwr)
+(display \"Generated int types from imports.\") (newline)
+(exit 0)
+" 2>&1 | grep "Generated\|ERROR" || echo "  int-type gen failed"
+
+# Build m3makefile
+{
+cat <<'MK'
 import("libm3")
 import("cit_util")
 import("parseparams")
@@ -93,17 +89,16 @@ build_generic_intf("CspChannelOps1", "CspChannelOps", [], VISIBLE)
 build_generic_impl("CspChannelOps1", "CspChannelOps", ["CspDebug"])
 build_generic_intf("CspCompiledScheduler1", "CspCompiledScheduler", [], VISIBLE)
 build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
-Module ("UInt1")
-Channel ("UInt1","UInt1")
-Node ("UInt1","UInt1")
-Module ("UInt32")
-Channel ("UInt32","UInt32")
-NarrowIntOps ("UInt1Ops","UInt1")
-NarrowIntOps ("UInt32Ops","UInt32")
-Module ("m3__MipsSeq")
-implementation ("SimMain")
-program ("sim")
 MK
+grep -v "SchemeStubs" build/src/int-types.mk
+for f in build/src/m3__*.m3; do
+    base=$(basename "$f" .m3)
+    echo "$base" | grep -q "_procs" && continue
+    echo "Module (\"$base\")"
+done
+echo "implementation (\"SimMain\")"
+echo "program (\"sim\")"
+} > build/src/m3makefile
 
 # SimMain — reads hex file, creates loader + MIPS + sink
 cat > build/src/SimMain.m3 <<'MAINEOF'
