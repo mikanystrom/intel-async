@@ -312,103 +312,114 @@ module MipsSeq;
     +LoadAddr : port MipsTypes.word;
     -LoadData : port MipsTypes.word;
     +Result   : port MipsTypes.word
-  )
+  ) =
   chp {
     var
-      reg     : MipsTypes.regfile_t;
-      mem     : MipsTypes.dmem_t;
-      pc      : MipsTypes.word;
-      hi      : MipsTypes.word;
-      lo      : MipsTypes.word;
-      cp0     : MipsTypes.cp0_t;
-      running : bool;
+      reg            : MipsTypes.regfile_t;
+      mem            : MipsTypes.dmem_t;
+      pc             : MipsTypes.addr;
+      hi             : MipsTypes.word;
+      lo             : MipsTypes.word;
+      cp0            : MipsTypes.cp0_t;
+      running        : bool;
+      branch_pending : bool;
+      branch_target  : MipsTypes.addr;
     begin
       pc := 0;
       running := true;
+      branch_pending := false;
       *[ running ->
         var
-          instr      : MipsTypes.word;
-          op         : MipsTypes.opfield;
-          result     : MipsTypes.word;
-          dest       : MipsTypes.regidx;
-          reg_write  : bool;
-          exc_code   : exception_enum;
-          taken      : bool;
-          target     : MipsTypes.word;
+          instr         : MipsTypes.word;
+          op            : MipsTypes.opfield;
+          in_delay_slot : bool;
         begin
+          (* Remember if we are executing a delay slot instruction *)
+          in_delay_slot := branch_pending;
+          [ branch_pending -> branch_pending := false
+          [] else -> skip
+          ];
+
           (* Fetch *)
           LoadAddr ! pc;
           LoadData ? instr;
-          op := unpack(instr, MipsTypes.rtype_fields).op;    (* extract just the opfield *)
+          op := unpack(instr, MipsTypes.rtype_fields).op;
 
           (* Decode + execute: dispatch on opcode class.
-             Each arm: unpack into the right record, call procedure,
-             use the returned result record. *)
+             Each arm unpacks into the right record, calls a procedure,
+             and performs writeback from the returned result record.
+             No arm touches pc — control flow is handled below. *)
           [ op in MipsTypes.rtype_ops ->
-              var ri : MipsTypes.rtype_fields := unpack(instr, MipsTypes.rtype_fields);
+              var ri := unpack(instr, MipsTypes.rtype_fields);
                   ar : MipsExecute.alu_result;
               begin
                 ar := MipsExecute.exec_rtype(ri, reg[ri.rs], reg[ri.rt]);
                 [ ar.reg_write & (ar.dest # 0) -> reg[ar.dest] := ar.value
-                : else -> skip
-                ];
-                pc := (pc + 4) & MipsArith.MASK
-              end
-
-          : op in MipsTypes.branch_ops ->
-              var ii : MipsTypes.itype_fields := unpack(instr, MipsTypes.itype_fields);
-                  br : MipsExecute.branch_result;
-              begin
-                br := MipsExecute.exec_branch(ii, reg[ii.rs], reg[ii.rt], pc);
-                [ br.taken -> pc := br.target
-                : else -> pc := (pc + 4) & MipsArith.MASK
+                [] else -> skip
                 ]
               end
 
-          : op in MipsTypes.jump_ops ->
-              var ji : MipsTypes.jtype_fields := unpack(instr, MipsTypes.jtype_fields);
+          [] op in MipsTypes.branch_ops ->
+              var ii := unpack(instr, MipsTypes.itype_fields);
+                  br : MipsExecute.branch_result;
+              begin
+                br := MipsExecute.exec_branch(ii, reg[ii.rs], reg[ii.rt], pc);
+                [ br.taken ->
+                    branch_pending := true;
+                    branch_target := br.target
+                [] else -> skip
+                ]
+              end
+
+          [] op in MipsTypes.jump_ops ->
+              var ji := unpack(instr, MipsTypes.jtype_fields);
                   jr : MipsExecute.jump_result;
               begin
                 jr := MipsExecute.exec_jump(ji, pc);
+                branch_pending := true;
+                branch_target := jr.target;
                 [ jr.do_link & (jr.link_reg # 0) ->
                     reg[jr.link_reg] := jr.link_val
-                : else -> skip
-                ];
-                pc := jr.target
+                [] else -> skip
+                ]
               end
 
-          : op in MipsTypes.load_ops ->
-              var ii : MipsTypes.itype_fields := unpack(instr, MipsTypes.itype_fields);
+          [] op in MipsTypes.load_ops ->
+              var ii := unpack(instr, MipsTypes.itype_fields);
                   lr : MipsExecute.load_result;
               begin
                 lr := MipsExecute.exec_load(ii, reg[ii.rs], mem);
                 [ lr.dest # 0 -> reg[lr.dest] := lr.value
-                : else -> skip
-                ];
-                pc := (pc + 4) & MipsArith.MASK
+                [] else -> skip
+                ]
               end
 
-          : op in MipsTypes.store_ops ->
-              var ii : MipsTypes.itype_fields := unpack(instr, MipsTypes.itype_fields);
+          [] op in MipsTypes.store_ops ->
+              var ii := unpack(instr, MipsTypes.itype_fields);
               begin
-                MipsExecute.exec_store(ii, reg[ii.rs], reg[ii.rt], mem);
-                pc := (pc + 4) & MipsArith.MASK
+                MipsExecute.exec_store(ii, reg[ii.rs], reg[ii.rt], mem)
               end
 
-          : op in MipsTypes.itype_ops ->
-              var ii : MipsTypes.itype_fields := unpack(instr, MipsTypes.itype_fields);
+          [] op in MipsTypes.itype_ops ->
+              var ii := unpack(instr, MipsTypes.itype_fields);
                   ar : MipsExecute.alu_result;
               begin
                 ar := MipsExecute.exec_itype(ii, reg[ii.rs]);
                 [ ar.reg_write & (ar.dest # 0) -> reg[ar.dest] := ar.value
-                : else -> skip
-                ];
-                pc := (pc + 4) & MipsArith.MASK
+                [] else -> skip
+                ]
               end
 
-          : else ->
-              (* Unknown opcode — exception *)
-              pc := MipsTypes.EXC_VECTOR
+          [] else ->
+              branch_pending := true;
+              branch_target := MipsTypes.EXC_VECTOR
+          ];
+
+          (* Advance PC: apply pending branch from PREVIOUS cycle,
+             or fall through sequentially.  This is the fetch-stage
+             mux in the pipeline decomposition. *)
+          [ in_delay_slot -> pc := branch_target
+          [] else -> pc := (pc + 4) & MipsArith.MASK
           ]
         end
       ]
