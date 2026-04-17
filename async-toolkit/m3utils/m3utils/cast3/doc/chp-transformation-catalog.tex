@@ -335,7 +335,7 @@ compute the optimal slack assignment.
 
 
 %======================================================================
-\section{T3b: More Tokens in Loop (Pipeline Concurrency)}
+\section{T6: More Tokens in Loop (Pipeline Concurrency)}
 \label{sec:moretokens}
 %======================================================================
 
@@ -446,12 +446,17 @@ registers.
 \paragraph{Relationship to T1, T2, T3.}
 \begin{itemize}[nosep]
 \item T1 (DDD/Projection) decomposes a process into sub-processes
-  that communicate.  T3b is a specific application of T1 where the
+  that communicate.  T6 is a specific application of T1 where the
   decomposition follows the loop body's sequential structure.
 \item T2 (Straight Pipelining) cuts the body at blocking points.
-  T3b goes further: it allows multiple iterations to overlap.
-\item T3 (Slack) adds buffer capacity.  T3b creates the concurrent
-  structure that benefits from that capacity.
+  T6 goes further: it allows multiple iterations to overlap.
+\item T3 (Slack) and T6 are \textbf{complementary, not nested}.
+  T6 creates the concurrent structure (multiple stages as separate
+  processes).  T3 adds buffer capacity between them so they can
+  run at different speeds.  A pipeline needs both: T6 for
+  throughput, T3 for timing flexibility.  You can apply T6 without
+  T3 (lock-step pipeline) or T3 without T6 (buffered channels,
+  single iteration in flight).  Neither subsumes the other.
 \end{itemize}
 
 \paragraph{For the AI handbook.}
