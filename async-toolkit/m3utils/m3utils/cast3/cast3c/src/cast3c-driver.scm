@@ -836,51 +836,36 @@
   (walk body)
   result)
 
-;; Lift comparison operators out of assignment RHS.
-;; Converts (assign x (< a b)) → (sequence (assign x 0)
-;;   (local-if ((< a b) (assign x 1)) (else skip)))
-;; This keeps comparisons in guard context where cspc's M3 codegen
-;; can handle them.
-(define *cast3c-cmp-ops* '(< > <= >= == !=))
-
-(define (cast3c-lift-comparisons body)
-  (cond
-   ((not (pair? body)) body)
-   ;; (assign lhs (cmp-op a b)) → conditional assignment
-   ((and (eq? (car body) 'assign)
-         (pair? (caddr body))
-         (memq (car (caddr body)) *cast3c-cmp-ops*))
-    (let ((lhs (cadr body))
-          (cmp (caddr body)))
-      (list 'sequence
-            (list 'assign lhs 0)
-            (list 'local-if
-                  (list cmp (list 'assign lhs 1))
-                  (list 'else (list 'skip))))))
-   ;; Recurse
-   (else (map cast3c-lift-comparisons body))))
-
-;; Convert (boolean #f) type declarations to (integer #f #f 1 ())
-;; so the M3 codegen handles everything uniformly as integers.
-(define (cast3c-booleans-to-integers body)
-  (cond
-   ((not (pair? body)) body)
-   ;; (var1 (decl1 (id X) (boolean #f) none)) → integer 1-bit
-   ((and (eq? (car body) 'var1)
-         (pair? (cadr body))
-         (eq? (car (cadr body)) 'decl1)
-         (pair? (caddr (cadr body)))
-         (eq? (car (caddr (cadr body))) 'boolean))
-    (let ((decl (cadr body)))
-      (list 'var1 (list 'decl1 (cadr decl)
-                        (list 'integer #f #f 1 '())
-                        (cadddr decl)))))
-   (else (map cast3c-booleans-to-integers body))))
-
 ;; Look up which record type a variable has
 (define (cast3c-var-record-type-map var-name var-map)
   (let ((entry (assoc var-name var-map)))
     (if entry (cdr entry) #f)))
+
+;; CHP-3 boolean normalization: convert all (boolean ...) type
+;; declarations to (integer #f #f 1 ()) and all bare #t/#f values
+;; anywhere in the tree to 1/0.  This ensures the M3 codegen uses
+;; Word.* operations uniformly (avoiding BOOLEAN/INTEGER type
+;; mismatches like CspBoolean.T := UInt*.T, AND on integers, etc.).
+(define (cast3c-normalize-booleans body)
+  (cond
+   ;; Bare booleans → integers (handles nested occurrences)
+   ((eq? body #t) 1)
+   ((eq? body #f) 0)
+   ((not (pair? body)) body)
+   ;; (var1 (decl1 (id X) (boolean ...) none)) → (integer #f #f 1 ())
+   ((and (eq? (car body) 'var1)
+         (pair? (cadr body))
+         (eq? (car (cadr body)) 'decl1))
+    (let* ((decl (cadr body))
+           (ty (caddr decl)))
+      (if (and (pair? ty) (eq? (car ty) 'boolean))
+          (list 'var1 (list 'decl1 (cadr decl)
+                            (list 'integer #f #f 1 '())
+                            (if (> (length decl) 3) (cadddr decl) 'none)))
+          (cons (car body)
+                (map cast3c-normalize-booleans (cdr body))))))
+   ;; Recurse into all sub-expressions
+   (else (map cast3c-normalize-booleans body))))
 
 ;; Expand pack/unpack and member-access in a cspc body.
 (define (cast3c-expand-pack-unpack body)
@@ -1095,22 +1080,6 @@
               (display "cast3c: pack/unpack expanded to bit operations")
               (newline)))
 
-        ;; Step 4c: Lift comparisons out of value context.
-        ;; CHP-3 b2i(a < b) produces (assign x (< a b)) after inlining.
-        ;; cspc's M3 codegen can't handle comparisons as values.
-        ;; Convert: (assign x (< a b)) → (sequence (assign x 0)
-        ;;                                   (local-if ((< a b) (assign x 1))
-        ;;                                             (else skip)))
-        (set! cspc-body (cast3c-lift-comparisons cspc-body))
-
-        ;; Step 4d: Convert boolean-typed declarations to 1-bit integers.
-        ;; CHP-3 comparison operators and boolean variables produce
-        ;; (boolean #f) type in cspc.  The M3 codegen can't handle
-        ;; mixed boolean/integer operations (Word.And on booleans, etc.).
-        ;; Convert all boolean var-decls to (integer #f #f 1 ()) so the
-        ;; codegen treats everything uniformly as integers.
-        (set! cspc-body (cast3c-booleans-to-integers cspc-body))
-
         ;; Step 5: Set up program text
         ;; Prepend structdecl nodes for record types so codegen-m3's
         ;; find-structdecls can find them in the compiled blocks.
@@ -1149,6 +1118,19 @@
 
         (display "cast3c: compile! complete")
         (newline)
+
+        ;; Step 6a: CHP-3 boolean normalization (post-compile!).
+        ;; cspc's compile! introduces (boolean #f) typed variables for
+        ;; comparison results, remove-do guards, and implement-local-if
+        ;; flags.  These cause M3 type errors (CspBoolean.T vs UInt*.T).
+        ;; Convert them to (integer #f #f 1 ()) so M3 codegen uses UInt1.
+        (if (chp3-mode?)
+            (begin
+              (set! text10 (cast3c-normalize-booleans text10))
+              ;; Also normalize the intermediate texts that do-m3! reads
+              (if text9  (set! text9  (cast3c-normalize-booleans text9)))
+              (if text8  (set! text8  (cast3c-normalize-booleans text8)))
+              (if text7  (set! text7  (cast3c-normalize-booleans text7)))))
 
         ;; Step 6b: Re-register struct declarations.
         ;; compile! (passes.scm compile5!) overwrites *the-struct-decls*
@@ -1678,6 +1660,78 @@
    ;; Recurse
    (else (map mf-expand-sets sexp))))
 
+;; --- Topology detection and flat-design construction ---
+
+;; Check if a (cast3-file ...) has a root module with subcells.
+(define (mf-has-subcells? sexp)
+  (let loop ((decls (cdr sexp)))
+    (cond
+     ((null? decls) #f)
+     ((and (pair? (car decls)) (eq? (car (car decls)) 'module))
+      (let inner ((items (cdr (car decls))))
+        (cond
+         ((null? items) (loop (cdr decls)))
+         ((and (pair? (car items)) (eq? (car (car items)) 'reveal))
+          (let ((body (caddr (car items))))
+            (if (and (pair? body)
+                     (let check ((bs (cdr body)))
+                       (cond ((null? bs) #f)
+                             ((and (pair? (car bs)) (eq? (car (car bs)) 'subcells)) #t)
+                             (else (check (cdr bs))))))
+                #t
+                (inner (cdr items)))))
+         (else (inner (cdr items))))))
+     (else (loop (cdr decls))))))
+
+;; Convert a (cast3-file ...) with multiple modules into a
+;; (flat-design ...) that cast3c-compile-design! expects.
+;; Each module with a reveal/process → a process entry.
+;; The root module (with subcells) → the top process.
+(define (mf-to-flat-design sexp)
+  (let ((processes '())
+        (top-level-decls '()))
+    (for-each
+     (lambda (decl)
+       (cond
+        ((not (pair? decl)) #f)
+        ((eq? (car decl) 'module)
+         (let* ((mod-name (cadr decl))
+                (mod-body (cdr decl)))
+           ;; Find the reveal/process or reveal/subcells
+           (for-each
+            (lambda (item)
+              (if (and (pair? item) (eq? (car item) 'reveal))
+                  (let* ((type-name (cadr item))
+                         (body (caddr item)))
+                    (if (pair? body)
+                        (let ((ports-clause
+                               (let find-ports ((bs (cdr body)))
+                                 (cond ((null? bs) '(ports))
+                                       ((and (pair? (car bs))
+                                             (eq? (car (car bs)) 'process-type))
+                                        (car bs))
+                                       (else (find-ports (cdr bs))))))
+                              (blocks (filter (lambda (b)
+                                               (and (pair? b)
+                                                    (memq (car b) '(chp subcells))))
+                                             (cdr body))))
+                          (set! processes
+                                (cons (append (list 'process mod-name type-name
+                                                    (cons 'ports
+                                                          (if (eq? (car ports-clause) 'ports)
+                                                              (cdr ports-clause)
+                                                              (cdr ports-clause))))
+                                              blocks)
+                                      processes)))))))
+            mod-body)))
+        ;; Collect non-module top-level decls (interfaces, type-defs, etc.)
+        (else (set! top-level-decls (cons decl top-level-decls)))))
+     (cdr sexp))
+    ;; Build the flat-design
+    (append (list 'flat-design)
+            (reverse top-level-decls)
+            (reverse processes))))
+
 ;; --- Post-generics processing ---
 
 (define (mf-hoist-and-wrap expanded-sexp)
@@ -1999,8 +2053,18 @@
                   (display "cast3c-multifile: compiling flattened design...")
                   (newline)
 
-                  ;; Step 11: Compile
-                  (cast3c-compile-sexp! final)))))))))))))
+                  ;; Step 11: Compile — detect single-process vs topology.
+                  ;; If the root module has subcells, this is a multi-process
+                  ;; design: build a flat-design from the MERGED sexp (before
+                  ;; hoist-and-wrap, which discards non-root modules).
+                  (let ((is-topology (mf-has-subcells? final)))
+                    (if is-topology
+                        (begin
+                          (display "cast3c-multifile: topology detected — using design compiler")
+                          (newline)
+                          (let ((flat (mf-to-flat-design gen-expanded)))
+                            (cast3c-compile-design! flat)))
+                        (cast3c-compile-sexp! final)))))))))))))))
 
 
 (display "cast3c-driver.scm loaded.") (newline)
