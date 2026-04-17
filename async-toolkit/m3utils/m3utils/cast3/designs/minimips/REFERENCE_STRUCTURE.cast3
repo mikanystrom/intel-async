@@ -7,7 +7,7 @@
 // FILE 1: arith_ops.cast3 — Generic N-bit arithmetic helpers
 // ====================================================================
 
-generic interface ArithOps(N : nat);
+interface ArithOps(N : nat);
   const MASK = 2**N - 1;
   const SIGN_BIT = 2**(N - 1);
 
@@ -18,7 +18,7 @@ generic interface ArithOps(N : nat);
   procedure sub_overflows(-a : nat, -b : nat) : bool;
 end ArithOps.
 
-generic module ArithOps(N : nat);
+module ArithOps(N : nat);
 
   procedure sign_ext(-x : nat, -n : nat) : nat
   var
