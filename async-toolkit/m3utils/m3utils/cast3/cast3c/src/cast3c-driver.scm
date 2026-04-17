@@ -841,6 +841,33 @@
   (let ((entry (assoc var-name var-map)))
     (if entry (cdr entry) #f)))
 
+;; CHP-3 boolean normalization: convert all (boolean ...) type
+;; declarations to (integer #f #f 1 ()) and all bare #t/#f values
+;; in assignments to 1/0.  This ensures the M3 codegen uses Word.*
+;; operations uniformly (avoiding BOOLEAN/INTEGER type mismatches).
+(define (cast3c-normalize-booleans body)
+  (cond
+   ((not (pair? body)) body)
+   ;; (var1 (decl1 (id X) (boolean ...) none)) → (integer #f #f 1 ())
+   ((and (eq? (car body) 'var1)
+         (pair? (cadr body))
+         (eq? (car (cadr body)) 'decl1))
+    (let* ((decl (cadr body))
+           (ty (caddr decl)))
+      (if (and (pair? ty) (eq? (car ty) 'boolean))
+          (list 'var1 (list 'decl1 (cadr decl)
+                            (list 'integer #f #f 1 '())
+                            (cadddr decl)))
+          (cons (car body)
+                (map cast3c-normalize-booleans (cdr body))))))
+   ;; (assign (id X) #t) → (assign (id X) 1)
+   ;; (assign (id X) #f) → (assign (id X) 0)
+   ((and (eq? (car body) 'assign)
+         (boolean? (caddr body)))
+    (list 'assign (cadr body) (if (caddr body) 1 0)))
+   ;; Recurse
+   (else (map cast3c-normalize-booleans body))))
+
 ;; Expand pack/unpack and member-access in a cspc body.
 (define (cast3c-expand-pack-unpack body)
   (let ((var-map (cast3c-build-var-type-map body)))
@@ -1053,6 +1080,17 @@
               (set! cspc-body (cast3c-expand-pack-unpack cspc-body))
               (display "cast3c: pack/unpack expanded to bit operations")
               (newline)))
+
+        ;; Step 4c: CHP-3 boolean normalization.
+        ;; In CHP-3, booleans are 0/1 integers.  cspc's comparison operators
+        ;; and boolean variables produce (boolean #f) type declarations, but
+        ;; the M3 codegen can't mix BOOLEAN and INTEGER operations (Word.And
+        ;; on booleans → M3 type error, AND on integers → M3 type error).
+        ;; Fix: convert all boolean var-decls to 1-bit unsigned integers and
+        ;; all bare #t/#f values in assignments to 1/0.  This ensures the
+        ;; M3 codegen uses Word.* uniformly.
+        (if (chp3-mode?)
+            (set! cspc-body (cast3c-normalize-booleans cspc-body)))
 
         ;; Step 5: Set up program text
         ;; Prepend structdecl nodes for record types so codegen-m3's
@@ -1621,6 +1659,78 @@
    ;; Recurse
    (else (map mf-expand-sets sexp))))
 
+;; --- Topology detection and flat-design construction ---
+
+;; Check if a (cast3-file ...) has a root module with subcells.
+(define (mf-has-subcells? sexp)
+  (let loop ((decls (cdr sexp)))
+    (cond
+     ((null? decls) #f)
+     ((and (pair? (car decls)) (eq? (car (car decls)) 'module))
+      (let inner ((items (cdr (car decls))))
+        (cond
+         ((null? items) (loop (cdr decls)))
+         ((and (pair? (car items)) (eq? (car (car items)) 'reveal))
+          (let ((body (caddr (car items))))
+            (if (and (pair? body)
+                     (let check ((bs (cdr body)))
+                       (cond ((null? bs) #f)
+                             ((and (pair? (car bs)) (eq? (car (car bs)) 'subcells)) #t)
+                             (else (check (cdr bs))))))
+                #t
+                (inner (cdr items)))))
+         (else (inner (cdr items))))))
+     (else (loop (cdr decls))))))
+
+;; Convert a (cast3-file ...) with multiple modules into a
+;; (flat-design ...) that cast3c-compile-design! expects.
+;; Each module with a reveal/process → a process entry.
+;; The root module (with subcells) → the top process.
+(define (mf-to-flat-design sexp)
+  (let ((processes '())
+        (top-level-decls '()))
+    (for-each
+     (lambda (decl)
+       (cond
+        ((not (pair? decl)) #f)
+        ((eq? (car decl) 'module)
+         (let* ((mod-name (cadr decl))
+                (mod-body (cdr decl)))
+           ;; Find the reveal/process or reveal/subcells
+           (for-each
+            (lambda (item)
+              (if (and (pair? item) (eq? (car item) 'reveal))
+                  (let* ((type-name (cadr item))
+                         (body (caddr item)))
+                    (if (pair? body)
+                        (let ((ports-clause
+                               (let find-ports ((bs (cdr body)))
+                                 (cond ((null? bs) '(ports))
+                                       ((and (pair? (car bs))
+                                             (eq? (car (car bs)) 'process-type))
+                                        (car bs))
+                                       (else (find-ports (cdr bs))))))
+                              (blocks (filter (lambda (b)
+                                               (and (pair? b)
+                                                    (memq (car b) '(chp subcells))))
+                                             (cdr body))))
+                          (set! processes
+                                (cons (append (list 'process mod-name type-name
+                                                    (cons 'ports
+                                                          (if (eq? (car ports-clause) 'ports)
+                                                              (cdr ports-clause)
+                                                              (cdr ports-clause))))
+                                              blocks)
+                                      processes)))))))
+            mod-body)))
+        ;; Collect non-module top-level decls (interfaces, type-defs, etc.)
+        (else (set! top-level-decls (cons decl top-level-decls)))))
+     (cdr sexp))
+    ;; Build the flat-design
+    (append (list 'flat-design)
+            (reverse top-level-decls)
+            (reverse processes))))
+
 ;; --- Post-generics processing ---
 
 (define (mf-hoist-and-wrap expanded-sexp)
@@ -1942,8 +2052,18 @@
                   (display "cast3c-multifile: compiling flattened design...")
                   (newline)
 
-                  ;; Step 11: Compile
-                  (cast3c-compile-sexp! final)))))))))))))
+                  ;; Step 11: Compile — detect single-process vs topology.
+                  ;; If the root module has subcells, this is a multi-process
+                  ;; design: build a flat-design from the MERGED sexp (before
+                  ;; hoist-and-wrap, which discards non-root modules).
+                  (let ((is-topology (mf-has-subcells? final)))
+                    (if is-topology
+                        (begin
+                          (display "cast3c-multifile: topology detected — using design compiler")
+                          (newline)
+                          (let ((flat (mf-to-flat-design gen-expanded)))
+                            (cast3c-compile-design! flat)))
+                        (cast3c-compile-sexp! final)))))))))))))))
 
 
 (display "cast3c-driver.scm loaded.") (newline)
