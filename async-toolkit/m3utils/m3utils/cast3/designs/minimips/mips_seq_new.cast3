@@ -1,0 +1,238 @@
+// mips_seq_new.cast3 — Sequential MIPS R3000 spec per REFERENCE_STRUCTURE.
+// Factored: ArithOps for arithmetic, MipsExecute for decode/execute.
+// Main loop uses opcode sets, local unpack, result records.
+
+interface MipsSeq;
+  import MipsTypes;
+
+  type T <: process (
+    +LoadAddr  : port MipsTypes.addr;
+    -LoadData  : port MipsTypes.word;
+    +Result    : port MipsTypes.word
+  );
+end MipsSeq.
+
+module MipsSeq;
+  import MipsTypes;
+  import MipsExecute;
+  import MipsArith;
+
+  reveal T = process (
+    +LoadAddr  : port MipsTypes.addr;
+    -LoadData  : port MipsTypes.word;
+    +Result    : port MipsTypes.word
+  ) =
+  chp {
+    var
+      var reg            : MipsTypes.regfile_t;
+      var mem            : MipsTypes.dmem_t;
+      var pc             : MipsTypes.addr;
+      var hi             : MipsTypes.word;
+      var lo             : MipsTypes.word;
+      var cp0            : MipsTypes.cp0_t;
+      var running        : bool;
+      var branch_pending : bool;
+      var branch_target  : MipsTypes.addr;
+    begin
+      pc := 0;
+      running := true;
+      branch_pending := false;
+
+      *[ running ->
+        var
+          var instr         : MipsTypes.word;
+          var op            : MipsTypes.opfield;
+          var in_delay_slot : bool;
+          var exc_code      : exception_enum;
+        begin
+          // Delay slot bookkeeping
+          in_delay_slot := branch_pending;
+          [ branch_pending -> branch_pending := false
+          [] else -> skip
+          ];
+
+          exc_code := EXC_NONE;
+
+          // Fetch
+          LoadAddr ! pc;
+          LoadData ? instr;
+          op := unpack(instr, MipsTypes.rtype_fields).op;
+
+          // Decode + execute: dispatch on opcode class
+          [ exc_code # EXC_NONE ->
+              skip
+
+          [] op in MipsTypes.rtype_ops ->
+              var
+                var ri : MipsTypes.rtype_fields;
+                var ar : MipsExecute.alu_result;
+              begin
+                ri := unpack(instr, MipsTypes.rtype_fields);
+
+                // Handle JR/JALR/MULT/DIV/MFHI/MFLO specially
+                [ ri.fn = FN_JR ->
+                    branch_pending := true;
+                    branch_target := reg[ri.rs]
+                [] ri.fn = FN_JALR ->
+                    branch_pending := true;
+                    branch_target := reg[ri.rs];
+                    [ ri.rd # 0 -> reg[ri.rd] := (pc + 8) & MipsArith.MASK
+                    [] else -> skip
+                    ]
+                [] ri.fn = FN_MULT ->
+                    var
+                      prod : bits[64];
+                    begin
+                      prod := reg[ri.rs] * reg[ri.rt];
+                      lo := prod & MipsArith.MASK;
+                      hi := (prod >> 32) & MipsArith.MASK
+                    end
+                [] ri.fn = FN_MULTU ->
+                    var
+                      prod : bits[64];
+                    begin
+                      prod := reg[ri.rs] * reg[ri.rt];
+                      lo := prod & MipsArith.MASK;
+                      hi := (prod >> 32) & MipsArith.MASK
+                    end
+                [] ri.fn = FN_DIV ->
+                    [ reg[ri.rt] # 0 ->
+                        lo := reg[ri.rs] / reg[ri.rt];
+                        hi := reg[ri.rs] % reg[ri.rt]
+                    [] else -> skip
+                    ]
+                [] ri.fn = FN_DIVU ->
+                    [ reg[ri.rt] # 0 ->
+                        lo := reg[ri.rs] / reg[ri.rt];
+                        hi := reg[ri.rs] % reg[ri.rt]
+                    [] else -> skip
+                    ]
+                [] ri.fn = FN_MFHI ->
+                    [ ri.rd # 0 -> reg[ri.rd] := hi
+                    [] else -> skip
+                    ]
+                [] ri.fn = FN_MFLO ->
+                    [ ri.rd # 0 -> reg[ri.rd] := lo
+                    [] else -> skip
+                    ]
+                [] ri.fn = FN_SYSCALL ->
+                    // Syscall: $v0 in reg[2], $a0 in reg[4]
+                    [ reg[2] = 1 -> Result ! reg[4]   // print_int
+                    [] reg[2] = 10 -> running := false  // exit
+                    [] else -> skip
+                    ]
+                [] else ->
+                    // All other R-type: use exec_rtype
+                    ar := MipsExecute.exec_rtype(ri, reg[ri.rs], reg[ri.rt]);
+                    exc_code := ar.exc_code;
+                    [ ar.reg_write & (ar.dest # 0) & (exc_code = EXC_NONE) ->
+                        reg[ar.dest] := ar.value
+                    [] else -> skip
+                    ]
+                ]
+              end
+
+          [] op in MipsTypes.branch_ops ->
+              var
+                var ii : MipsTypes.itype_fields;
+                var br : MipsExecute.branch_result;
+              begin
+                ii := unpack(instr, MipsTypes.itype_fields);
+                br := MipsExecute.exec_branch(ii, reg[ii.rs], reg[ii.rt], pc);
+                [ br.taken ->
+                    branch_pending := true;
+                    branch_target := br.target
+                [] else -> skip
+                ]
+              end
+
+          [] op in MipsTypes.jump_ops ->
+              var
+                var ji : MipsTypes.jtype_fields;
+                var jr : MipsExecute.jump_result;
+              begin
+                ji := unpack(instr, MipsTypes.jtype_fields);
+                jr := MipsExecute.exec_jump(ji, pc);
+                branch_pending := true;
+                branch_target := jr.target;
+                [ jr.do_link & (jr.link_reg # 0) ->
+                    reg[jr.link_reg] := jr.link_val
+                [] else -> skip
+                ]
+              end
+
+          [] op in MipsTypes.load_ops ->
+              var
+                var ii : MipsTypes.itype_fields;
+                var lr : MipsExecute.load_result;
+              begin
+                ii := unpack(instr, MipsTypes.itype_fields);
+                lr := MipsExecute.exec_load(ii, reg[ii.rs], mem);
+                [ lr.dest # 0 -> reg[lr.dest] := lr.value
+                [] else -> skip
+                ]
+              end
+
+          [] op in MipsTypes.store_ops ->
+              var
+                var ii : MipsTypes.itype_fields;
+              begin
+                ii := unpack(instr, MipsTypes.itype_fields);
+                MipsExecute.exec_store(ii, reg[ii.rs], reg[ii.rt], mem)
+              end
+
+          [] op in MipsTypes.itype_ops ->
+              var
+                var ii : MipsTypes.itype_fields;
+                var ar : MipsExecute.alu_result;
+              begin
+                ii := unpack(instr, MipsTypes.itype_fields);
+                ar := MipsExecute.exec_itype(ii, reg[ii.rs]);
+                [ ar.reg_write & (ar.dest # 0) ->
+                    reg[ar.dest] := ar.value
+                [] else -> skip
+                ]
+              end
+
+          [] op = OP_COP0 ->
+              var
+                var ri : MipsTypes.rtype_fields;
+              begin
+                ri := unpack(instr, MipsTypes.rtype_fields);
+                [ ri.rs = 0 ->   // MFC0
+                    [ ri.rd # 0 -> reg[ri.rt] := cp0[ri.rd]
+                    [] else -> skip
+                    ]
+                [] ri.rs = 4 ->  // MTC0
+                    cp0[ri.rd] := reg[ri.rt]
+                [] ri.fn = 16 -> // RFE (instr{5:0} = 16_10)
+                    cp0[MipsTypes.CP0_STATUS] :=
+                      cp0[MipsTypes.CP0_STATUS] &
+                      (~(1 << MipsTypes.STATUS_EXL) & MipsArith.MASK)
+                [] else -> skip
+                ]
+              end
+
+          [] else ->
+              exc_code := EXC_RI
+          ];
+
+          // Exception handling
+          [ exc_code # EXC_NONE ->
+              MipsExecute.handle_exception(
+                exc_code, pc, in_delay_slot, cp0,
+                branch_pending, branch_target)
+          [] else -> skip
+          ];
+
+          // Advance PC
+          [ in_delay_slot -> pc := branch_target
+          [] else -> pc := (pc + 4) & MipsArith.MASK
+          ]
+        end
+      ]
+    end
+  }
+  end;
+
+end MipsSeq.

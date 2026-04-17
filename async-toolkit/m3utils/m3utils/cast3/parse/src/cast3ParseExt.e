@@ -679,7 +679,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
     ELSE <* ASSERT FALSE *> END;
     $$.cnt := 1
   }
-  proc_call         { IF Text.Empty($2) THEN $$.val := "(call " & Q($1) & ")" ELSE $$.val := "(call " & Q($1) & " " & $2 & ")" END; $$.cnt := 1 }
+  proc_call         { IF Text.Empty($2) THEN $$.val := "(call " & $1 & ")" ELSE $$.val := "(call " & $1 & " " & $2 & ")" END; $$.cnt := 1 }
   skip              { $$.val := "(skip)"; $$.cnt := 1 }
   assert_paren      { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
   abort             { $$.val := "(abort)"; $$.cnt := 1 }
