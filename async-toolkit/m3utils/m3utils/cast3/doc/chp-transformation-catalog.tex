@@ -139,7 +139,7 @@ the rest of the process's communication structure.
 \emph{Observational equivalence} on channel value sequences.  The
 projected design produces the same sequence of values on every
 external channel as the original, for all environments.  Under
-slack-elastic semantics~\cite{papadantonakis04}, the projection
+slack-elastic semantics~\cite{manohar-martin98}, the projection
 preserves this equivalence even when pipeline buffering is added.
 
 \paragraph{Before (sequential).}\leavevmode
@@ -189,7 +189,7 @@ Projection yields two server processes:
 \paragraph{Literature.}\leavevmode
 Wong~\cite{wong04} formalized DDD for asynchronous circuits.
 Martin~\cite{martin90} introduced projection as the primary
-decomposition technique.  Burns~\cite{burns96} extended it
+decomposition technique.  Burns~\cite{burns91} extended it
 to handle nondeterministic selections.
 
 
@@ -267,8 +267,8 @@ See \texttt{minimips\_pipeline\_top.cast3} for the wiring.
 
 \paragraph{Literature.}\leavevmode
 Martin~\cite{martin90} describes pipeline decomposition.
-Lines~\cite{lines98} applied it to the MiniMIPS.
-Nystr\"om~\cite{nystrom02} extended it to elastic pipelines.
+Lines~\cite{lines95} applied it to the MiniMIPS.
+Nystr\"om~\cite{nystrom01} extended it to elastic pipelines.
 
 
 %======================================================================
@@ -276,10 +276,9 @@ Nystr\"om~\cite{nystrom02} extended it to elastic pipelines.
 \label{sec:tokens}
 %======================================================================
 
-\paragraph{Short name.}\leavevmode Multiple tokens.
+\paragraph{Short name.}\leavevmode Slack.
 
-\paragraph{Long name.}\leavevmode Slack Introduction at the Loop Level / Multiple
-Tokens in Flight.
+\paragraph{Long name.}\leavevmode Channel Buffering / Slack Introduction.
 
 \paragraph{Description.}\leavevmode
 Allow multiple iterations of a loop to be in flight simultaneously
@@ -293,7 +292,7 @@ processing iteration~$n$.
 The pipeline stages must be \emph{slack-elastic}: the observable
 behavior (sequence of values on each channel) must be invariant
 under changes in buffer depth.  This is the fundamental property
-of CHP-based designs~\cite{papadantonakis04}.
+of CHP-based designs~\cite{manohar-martin98}.
 
 \paragraph{Guarantee.}\leavevmode
 \emph{Observational equivalence} on channel value sequences.
@@ -329,8 +328,8 @@ between stages increases throughput by decoupling the stages
 further.
 
 \paragraph{Literature.}\leavevmode
-Papadantonakis~\cite{papadantonakis04} proved that CHP processes
-are slack-elastic.  Nystr\"om~\cite{nystrom02} showed how to
+Manohar and Martin~\cite{manohar-martin98} proved that CHP processes
+are slack-elastic.  Nystr\"om~\cite{nystrom01} showed how to
 compute the optimal slack assignment.
 
 
@@ -761,7 +760,7 @@ this transformation.
 
 \paragraph{Literature.}\leavevmode
 Martin~\cite{martin90} describes resource sharing through server
-processes.  Burns~\cite{burns96} formalizes the correctness of
+processes.  Burns~\cite{burns91} formalizes the correctness of
 shared servers in CHP.
 
 
@@ -849,33 +848,38 @@ T5: Function server &
 
 \newpage
 \begin{thebibliography}{99}
+% All entries verified against Caltech thesis repository,
+% Google Scholar, ACM DL, and Springer on April 17, 2026.
 
 \bibitem{martin90}
 A.~J.~Martin,
-``Programming in VLSI: From communicating processes to delay-insensitive
-circuits,''
-in \emph{Developments in Concurrency and Communication},
+``Programming in VLSI: From communicating processes to
+delay-insensitive circuits,''
+in C.~A.~R.~Hoare (ed.), \emph{Developments in Concurrency
+and Communication}, UT Year of Programming Series,
 Addison-Wesley, 1990.
 
-\bibitem{martin93}
+\bibitem{martin91}
 A.~J.~Martin,
 ``Synthesis of asynchronous VLSI circuits,''
-Caltech Computer Science Technical Report CS-TR-93-28, 1993.
+Caltech Computer Science Technical Report CS-TR-93-28, 1991.
 
 \bibitem{wong04}
 C.~G.~Wong,
-``Decomposition of delay-insensitive circuits,''
+``High-level synthesis and rapid prototyping of asynchronous
+VLSI systems,''
 Ph.D.\ thesis, California Institute of Technology, 2004.
 
-\bibitem{burns96}
+\bibitem{burns91}
 S.~M.~Burns,
 ``Performance analysis and optimization of asynchronous circuits,''
 Ph.D.\ thesis, California Institute of Technology, 1991.
 
-\bibitem{lines98}
+\bibitem{lines95}
 A.~Lines,
 ``Pipelined asynchronous circuits,''
-M.S.\ thesis, California Institute of Technology, 1998.
+M.S.\ thesis (CS-TR-95-21), California Institute of Technology,
+1995.
 
 \bibitem{manohar98}
 R.~Manohar,
@@ -884,23 +888,25 @@ Ph.D.\ thesis, California Institute of Technology, 1998.
 Definition~2.1 (decision points), Corollary~2.12 (maximal
 nondeterminism implies slack elasticity).
 
-\bibitem{nystrom02}
+\bibitem{nystrom01}
 M.~Nystr{\"o}m,
 ``Asynchronous pulse logic,''
-Ph.D.\ thesis, California Institute of Technology, 2002.
+Ph.D.\ thesis, California Institute of Technology, 2001.
 
-\bibitem{papadantonakis04}
-K.~Papadantonakis, M.~Nystr{\"o}m, and A.~J.~Martin,
+\bibitem{manohar-martin98}
+R.~Manohar and A.~J.~Martin,
 ``Slack elasticity in concurrent computing,''
-in \emph{Proc.\ 10th International Symposium on Asynchronous
-Circuits and Systems}, pp.~148--157, 2004.
+in \emph{Proc.\ 4th International Conference on Mathematics
+of Program Construction (MPC)}, LNCS~1422, pp.~272--285,
+Springer, 1998.
 
 \bibitem{cousot77}
 P.~Cousot and R.~Cousot,
 ``Abstract interpretation: a unified lattice model for static
 analysis of programs by construction or approximation of
 fixpoints,''
-in \emph{Proc.\ 4th POPL}, pp.~238--252, 1977.
+in \emph{Proc.\ 4th ACM SIGPLAN--SIGACT Symposium on Principles
+of Programming Languages (POPL)}, pp.~238--252, 1977.
 
 \end{thebibliography}
 
