@@ -174,11 +174,17 @@ print(' '.join(words))
 (load \"src/setup.scm\")
 (define needed-types (quote ()))
 (define (read-imports-file fn)
-  (let ((data (call-with-input-file fn read)))
-    (for-each (lambda (entry)
-      (if (pair? entry)
-          (set! needed-types (cons entry needed-types))))
-      data)))
+  (call-with-input-file fn
+    (lambda (p)
+      (let loop ()
+        (let ((data (read p)))
+          (if (not (eof-object? data))
+              (begin
+                (for-each (lambda (entry)
+                  (if (pair? entry)
+                      (set! needed-types (cons entry needed-types))))
+                  data)
+                (loop))))))))
 (for-each read-imports-file
   (list \"build/src/m3__Loader.imports\"
         \"build/src/m3__MipsSeq.imports\"
