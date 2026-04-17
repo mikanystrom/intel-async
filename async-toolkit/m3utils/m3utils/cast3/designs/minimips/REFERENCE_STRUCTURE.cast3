@@ -339,13 +339,13 @@ module MipsSeq;
           (* Fetch *)
           LoadAddr ! pc;
           LoadData ? instr;
-          op := unpack(instr).op;    (* extract just the opfield *)
+          op := unpack(instr, MipsTypes.rtype_fields).op;    (* extract just the opfield *)
 
           (* Decode + execute: dispatch on opcode class.
              Each arm: unpack into the right record, call procedure,
              use the returned result record. *)
           [ op in MipsTypes.rtype_ops ->
-              var ri : MipsTypes.rtype_fields := unpack(instr);
+              var ri : MipsTypes.rtype_fields := unpack(instr, MipsTypes.rtype_fields);
                   ar : MipsExecute.alu_result;
               begin
                 ar := MipsExecute.exec_rtype(ri, reg[ri.rs], reg[ri.rt]);
@@ -356,7 +356,7 @@ module MipsSeq;
               end
 
           : op in MipsTypes.branch_ops ->
-              var ii : MipsTypes.itype_fields := unpack(instr);
+              var ii : MipsTypes.itype_fields := unpack(instr, MipsTypes.itype_fields);
                   br : MipsExecute.branch_result;
               begin
                 br := MipsExecute.exec_branch(ii, reg[ii.rs], reg[ii.rt], pc);
@@ -366,7 +366,7 @@ module MipsSeq;
               end
 
           : op in MipsTypes.jump_ops ->
-              var ji : MipsTypes.jtype_fields := unpack(instr);
+              var ji : MipsTypes.jtype_fields := unpack(instr, MipsTypes.jtype_fields);
                   jr : MipsExecute.jump_result;
               begin
                 jr := MipsExecute.exec_jump(ji, pc);
@@ -378,7 +378,7 @@ module MipsSeq;
               end
 
           : op in MipsTypes.load_ops ->
-              var ii : MipsTypes.itype_fields := unpack(instr);
+              var ii : MipsTypes.itype_fields := unpack(instr, MipsTypes.itype_fields);
                   lr : MipsExecute.load_result;
               begin
                 lr := MipsExecute.exec_load(ii, reg[ii.rs], mem);
@@ -389,14 +389,14 @@ module MipsSeq;
               end
 
           : op in MipsTypes.store_ops ->
-              var ii : MipsTypes.itype_fields := unpack(instr);
+              var ii : MipsTypes.itype_fields := unpack(instr, MipsTypes.itype_fields);
               begin
                 MipsExecute.exec_store(ii, reg[ii.rs], reg[ii.rt], mem);
                 pc := (pc + 4) & MipsArith.MASK
               end
 
           : op in MipsTypes.itype_ops ->
-              var ii : MipsTypes.itype_fields := unpack(instr);
+              var ii : MipsTypes.itype_fields := unpack(instr, MipsTypes.itype_fields);
                   ar : MipsExecute.alu_result;
               begin
                 ar := MipsExecute.exec_itype(ii, reg[ii.rs]);
