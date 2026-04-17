@@ -192,11 +192,26 @@
   ;; Check if already loaded
   (let ((cached-val (*elab-parsed-files* 'retrieve name)))
     (if (not (eq? cached-val '*hash-table-search-failed*))
-        #t  ;; already loaded
+        ;; File was already parsed and cached.  Re-register its
+        ;; declarations in global-env if the name isn't bound there
+        ;; yet (happens when a fresh global-env is created per
+        ;; elaborate call but the file cache persists).
+        (begin
+          (if (not (or (env-lookup global-env name)
+                       (env-lookup-import global-env name)))
+              (register-file-decls! cached-val global-env))
+          #t)
         ;; Check for import cycle
         (if (member name *elab-loading-files*)
             (begin
-              (display (string-append "elaborate: import cycle detected: " name NL-elab))
+              (elab-error (string-append
+               "Semantic error: circular import detected: '" name
+               "' is already being loaded (cycle in: "
+               (let loop ((fs *elab-loading-files*) (s ""))
+                 (if (null? fs) s
+                     (loop (cdr fs)
+                           (string-append s (if (= (string-length s) 0) "" " -> ") (car fs)))))
+               " -> " name ")."))
               #f)
             ;; Find and parse the file using multi-strategy search
             (let ((path (find-source-file name)))
@@ -206,48 +221,94 @@
                     ;; Mark as loading (cycle detection)
                     (set! *elab-loading-files* (cons name *elab-loading-files*))
                     (let ((sexp (parse-cast3-file path)))
-                      ;; Remove from loading stack
-                      (set! *elab-loading-files*
-                            (filter (lambda (x) (not (string=? x name)))
-                                    *elab-loading-files*))
                       (if (not sexp)
-                          #f
+                          (begin
+                            ;; Remove from loading stack on failure
+                            (set! *elab-loading-files*
+                                  (filter (lambda (x) (not (string=? x name)))
+                                          *elab-loading-files*))
+                            #f)
                           (begin
                             ;; Cache the parsed file
                             (*elab-parsed-files* 'add-entry! name sexp)
-                            ;; Register all declarations from the file
+                            ;; Register all declarations from the file.
+                            ;; Keep name on the loading stack during
+                            ;; registration so that cyclic imports from
+                            ;; this file's dependencies are detected.
                             (register-file-decls! sexp global-env)
+                            ;; NOW remove from loading stack
+                            (set! *elab-loading-files*
+                                  (filter (lambda (x) (not (string=? x name)))
+                                          *elab-loading-files*))
                             #t))))))))))
 
 ;; Register all top-level declarations from a parsed file into env
 (define (register-file-decls! file-sexp global-env)
   (if (and (pair? file-sexp) (eq? (car file-sexp) 'cast3-file))
-      (for-each
-       (lambda (decl)
-         (if (pair? decl)
-             (case (car decl)
-               ((interface)
-                (let ((ir (build-interface-record decl global-env)))
-                  (env-bind! global-env (cadr decl) ir)
-                  (env-import! global-env ir)))
-               ((generic-interface)
-                (env-bind! global-env
-                           (string-append "generic-interface:" (cadr decl)) decl)
-                (env-bind! global-env (cadr decl) decl))
-               ((generic-module)
-                (env-bind! global-env
-                           (string-append "generic-module:" (cadr decl)) decl)
-                (env-bind! global-env (cadr decl) decl))
-               ((interface-inst)
-                ;; Process generic instantiation from imported file
-                (process-interface-inst! decl global-env))
-               ((module)
-                ;; Register the module in *elab-module-cache* so that
-                ;; cross-file subcell instantiation can find the reveal body.
-                (let ((mod-name (cadr decl)))
-                  (*elab-module-cache* 'add-entry! mod-name decl)))
-               (else #f))))
-       (cdr file-sexp))))
+      (begin
+        ;; First pass: process import and interface-inst declarations
+        ;; to trigger demand-loading of dependencies.  This ensures
+        ;; that when an imported file contains an interface-inst
+        ;; (e.g., MipsArith = ArithOps(32)), the generic source
+        ;; (ArithOps) is already loaded before we try to instantiate.
+        (for-each
+         (lambda (decl)
+           (if (pair? decl)
+               (case (car decl)
+                 ((import import-as from-import)
+                  (resolve-import-name! (cadr decl) global-env))
+                 ((interface-inst)
+                  ;; (interface-inst "MipsArith" "ArithOps" (actuals ...))
+                  ;; Demand-load the generic source name (3rd element)
+                  (resolve-import-name! (caddr decl) global-env))
+                 ((interface generic-interface module generic-module)
+                  ;; Process imports nested inside bodies
+                  (for-each
+                   (lambda (item)
+                     (if (and (pair? item)
+                              (memq (car item) '(import import-as from-import)))
+                         (resolve-import-name! (cadr item) global-env)))
+                   (cddr decl)))
+                 (else #f))))
+         (cdr file-sexp))
+        ;; Second pass: register generics first
+        (for-each
+         (lambda (decl)
+           (if (pair? decl)
+               (case (car decl)
+                 ((generic-interface)
+                  (env-bind! global-env
+                             (string-append "generic-interface:" (cadr decl)) decl)
+                  (env-bind! global-env (cadr decl) decl))
+                 ((generic-module)
+                  (env-bind! global-env
+                             (string-append "generic-module:" (cadr decl)) decl)
+                  (env-bind! global-env (cadr decl) decl))
+                 (else #f))))
+         (cdr file-sexp))
+        ;; Third pass: instantiate generics (interface-inst) before
+        ;; processing interfaces, since interfaces may import the
+        ;; instantiated names (e.g., import MipsArith after
+        ;; interface MipsArith = ArithOps(32))
+        (for-each
+         (lambda (decl)
+           (if (and (pair? decl) (eq? (car decl) 'interface-inst))
+               (process-interface-inst! decl global-env)))
+         (cdr file-sexp))
+        ;; Fourth pass: register interfaces and modules
+        (for-each
+         (lambda (decl)
+           (if (pair? decl)
+               (case (car decl)
+                 ((interface)
+                  (let ((ir (build-interface-record decl global-env)))
+                    (env-bind! global-env (cadr decl) ir)
+                    (env-import! global-env ir)))
+                 ((module)
+                  (let ((mod-name (cadr decl)))
+                    (*elab-module-cache* 'add-entry! mod-name decl)))
+                 (else #f))))
+         (cdr file-sexp)))))
 
 ;; Process an interface-inst from an imported file
 ;; Resolve named-arg in actuals: (named-arg "W" (int-lit 8)) → position by name
@@ -1695,7 +1756,33 @@
                       ((import)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
-                         (let ((ir (env-lookup global-env name)))
+                         ;; Look up the interface record: first try
+                         ;; bindings, then imports.  register-file-decls!
+                         ;; may have bound the name in global-env via
+                         ;; env-bind! + env-import!.
+                         (let ((ir (or (env-lookup global-env name)
+                                       (env-lookup-import global-env name)
+                                       ;; Fall back: re-run registration
+                                       ;; if the file was cached but the
+                                       ;; name isn't in THIS global-env.
+                                       (let ((cached (*elab-parsed-files* 'retrieve name)))
+                                         (if (not (eq? cached '*hash-table-search-failed*))
+                                             (begin
+                                               (register-file-decls! cached global-env)
+                                               (or (env-lookup global-env name)
+                                                   (env-lookup-import global-env name)))
+                                             ;; Not a cached file — try re-registering
+                                             ;; ALL cached files (the name might be an
+                                             ;; interface-inst created by a different file)
+                                             (begin
+                                               (for-each
+                                                (lambda (key)
+                                                  (let ((fsexp (*elab-parsed-files* 'retrieve key)))
+                                                    (if (not (eq? fsexp '*hash-table-search-failed*))
+                                                        (register-file-decls! fsexp global-env))))
+                                                (*elab-parsed-files* 'keys))
+                                               (or (env-lookup global-env name)
+                                                   (env-lookup-import global-env name))))))))
                            (if ir (env-import! mod-env ir)
                                (display (string-append
                                 "elaborate warning: import not found: "
@@ -1703,7 +1790,8 @@
                       ((import-as)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
-                         (let ((ir (env-lookup global-env name)))
+                         (let ((ir (or (env-lookup global-env name)
+                                       (env-lookup-import global-env name))))
                            (if ir (env-import! mod-env ir (caddr item))
                                (display (string-append
                                 "elaborate warning: import not found: "
@@ -1711,7 +1799,8 @@
                       ((from-import)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
-                         (let ((ir (env-lookup global-env name)))
+                         (let ((ir (or (env-lookup global-env name)
+                                       (env-lookup-import global-env name))))
                            (if ir (env-from-import! mod-env ir (caddr item))
                                (display (string-append
                                 "elaborate warning: import not found: "
@@ -1719,7 +1808,8 @@
                       ((from-import-as)
                        (let ((name (cadr item)))
                          (resolve-import-name! name global-env)
-                         (let ((ir (env-lookup global-env name)))
+                         (let ((ir (or (env-lookup global-env name)
+                                       (env-lookup-import global-env name))))
                            (if ir (env-from-import! mod-env ir
                                                     (caddr item) (cadddr item))))))
                       (else #f))))
