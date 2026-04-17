@@ -284,6 +284,18 @@ expressions, checks types, and produces a \emph{flat design}: a
 fully resolved network of processes connected by channels, with
 no remaining parameters, generics, or symbolic references.
 
+The elaborator begins with an externally specified \emph{root
+module} (given on the command line or by a build script).  Only
+modules and interfaces reachable from the root --- via imports
+and parameter expressions --- are elaborated.
+
+Elaboration is demand-driven.  When the elaborator encounters a
+reference to an interface or a call to a procedure defined in
+another module, it elaborates that module before continuing.
+Parameter expressions (e.g., \texttt{Bar(factorial(6))}) may
+trigger elaboration of the modules that define the called
+procedures.  Circular dependencies are elaboration errors.
+
 Everything outside \keyword{chp\{\}} blocks is elaboration-time:
 \begin{itemize}[nosep]
 \item Type declarations and type expressions.
@@ -912,8 +924,9 @@ Rules:
 \item A module may export multiple interfaces.
 \item Only one module may export a given interface in a program.
 \item If no module exports a given interface, elaboration fails.
-  The elaborator verifies that every interface has a backing
-  module before elaboration completes.
+  After all demand-driven elaboration has completed, the
+  elaborator verifies that every interface reachable from the
+  root has a backing module.
 \item The module must provide bodies for all procedures declared
   in the exported interfaces, and definitive revelations for all
   opaque types.
