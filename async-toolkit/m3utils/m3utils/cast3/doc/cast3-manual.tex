@@ -920,13 +920,20 @@ end FIFO.
 Syntax & Kind & Example \\
 \midrule
 \texttt{W : nat} & Natural number & Bit width \\
+\texttt{W : nat[1..64]} & Bounded natural & Constrained width \\
 \texttt{N : int} & Integer & Signed constant \\
+\texttt{N : int[-128..127]} & Bounded integer & Constrained range \\
 \texttt{B : bool} & Boolean & Feature flag \\
 \texttt{E : interface} & Interface & Element type \\
-\texttt{F : procedure(...) : T} & Procedure & Transform function \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+Value parameters (\keyword{nat}, \keyword{int}, \keyword{bool})
+are elaboration-time constants.  Interface parameters carry types
+and operations: when a generic is parameterized on an interface,
+the generic body can use that interface's exported types,
+constants, and procedures.
 
 \section{Instantiation}
 
@@ -942,17 +949,6 @@ interface WordFIFO = FIFO(Elem := WordData, Depth := 4)
   end WordFIFO.
 \end{lstlisting}
 
-\section{Currying (Partial Application)}
-
-Supplying fewer actuals than formals produces a partially
-instantiated generic that still requires the remaining parameters:
-
-\begin{lstlisting}
-interface FIFO4 = FIFO(Depth := 4) end FIFO4.
-(* FIFO4 still needs Elem *)
-interface WordFIFO4 = FIFO4(WordData) end WordFIFO4.
-\end{lstlisting}
-
 \section{Module Parameter Inheritance}
 
 A module implementing a parameterized interface inherits those
@@ -965,7 +961,12 @@ end Stage.
 
 module Stage;  (* inherits W from interface *)
   reveal T = process
-    chp { var x : bits[W]; *[ L?x; R!x ] }
+    chp {
+      var x : bits[W];
+      begin
+        *[ L?x; R!x ]
+      end
+    }
   end;
 begin
 end Stage.
@@ -977,7 +978,12 @@ A module may add its own parameters:
 module FastStage(K : nat) exports Stage;
   (* inherits W from Stage; adds K *)
   reveal T = process
-    chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
+    chp {
+      var x : bits[W];
+      begin
+        *[ L?x; R!(x + K) ]
+      end
+    }
   end;
 begin
 end FastStage.
@@ -2069,10 +2075,9 @@ non-terminals in \nonterminal{italic}.
 <param\_list> ::= <param> \{ `,' <param> \}
 
 <param> ::= <ident> `:' `interface'
-\alt <ident> `:' `nat'
-\alt <ident> `:' `int'
+\alt <ident> `:' `nat' [ `[' <expr> `..' <expr> `]' ]
+\alt <ident> `:' `int' [ `[' <expr> `..' <expr> `]' ]
 \alt <ident> `:' `bool'
-\alt <ident> `:' `procedure' `(' <formal\_list> `)' `:' <type\_expr>
 
 <interface\_inst> ::= `interface' <ident>
   `=' <ident> `(' <actual\_list> `)'
