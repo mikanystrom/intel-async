@@ -7,9 +7,9 @@ interface FPFMAPack;
   import FPFMATypes;
 
   type T <: process (
-    port -In : FPFMATypes.fma_data;
-    port +Result : bits[32];
-    port +Flags : bits[4]
+    -In : port FPFMATypes.fma_data;
+    +Result : port bits[32];
+    +Flags : port bits[4]
   );
 end FPFMAPack.
 
