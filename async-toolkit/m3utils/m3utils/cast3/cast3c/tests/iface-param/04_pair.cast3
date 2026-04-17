@@ -26,7 +26,9 @@ module Pair(A : interface, B : interface);
       var a : A.T;
       var b : B.T;
       var s : nat[A.W + B.W];
+      begin
       InA?a; InB?b; s := a + b; Out!s
+      end
     }
   end;
 begin

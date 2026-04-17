@@ -254,6 +254,8 @@ module MipsSeq;
       var in_delay_slot  : bool;
       var running        : bool;
 
+      begin
+
       // =============================================================
       // Initialization
       // =============================================================
@@ -670,6 +672,7 @@ module MipsSeq;
           ]
         ]
       ] ]
+      end
     }
   end;
 begin

@@ -33,6 +33,7 @@ module FPFMAMultiply;
       var CANON_QNAN : nat = 16_7FC00000;
       var POS_INF    : nat = 16_7F800000;
 
+      begin
       *[ In?inp, RawA?ra, RawB?rb, RawC?rc;
 
          (* Unpack stage 1 fields *)
@@ -104,6 +105,7 @@ module FPFMAMultiply;
 
          Out!out
        ]
+      end
     }
   end;
 

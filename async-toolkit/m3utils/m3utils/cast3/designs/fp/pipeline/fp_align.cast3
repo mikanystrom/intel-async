@@ -36,6 +36,7 @@ module FPAlign;
       var CANON_QNAN : nat = 16_7FC00000;
       var NEG_ZERO   : nat = 16_80000000;
 
+      begin
       *[ In?inp, RawA?ra, RawB?rb; Mode?mode;
 
          (* Unpack Stage 1 fields via record unpack *)
@@ -139,6 +140,7 @@ module FPAlign;
 
          Out!out
        ]
+      end
     }
   end;
 

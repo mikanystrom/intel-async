@@ -27,6 +27,7 @@ module FPMulPack;
       var MANT_MASK : nat = 16_7FFFFF;
       var EXP_MASK  : nat = 16_FF;
 
+      begin
       *[ In?inp;
 
          var sr : FPPipelineTypes.stage_result_fields = unpack(inp);
@@ -61,6 +62,7 @@ module FPMulPack;
          Result!result;
          Flags!flags
        ]
+      end
     }
   end;
 

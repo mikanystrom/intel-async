@@ -27,6 +27,7 @@ module FPMulIntf(Types : interface);
       var result : bits[32];
       var flags  : bits[4];
 
+      begin
       *[ A?a; B?b; Mode?mode;
 
          (* Unpack *)
@@ -117,6 +118,7 @@ module FPMulIntf(Types : interface);
          Result!result;
          Flags!flags
        ]
+      end
     }
   end;
 

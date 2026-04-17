@@ -69,6 +69,7 @@ module MipsChunked;
 
       var running : bool;
 
+      begin
       pc := 0;
       reg[0] := 0;
       running := true;
@@ -104,6 +105,7 @@ module MipsChunked;
 
         pc := (pc + 4) & 16_FFFFFFFF
       ] ]
+      end
     }
   end;
 begin

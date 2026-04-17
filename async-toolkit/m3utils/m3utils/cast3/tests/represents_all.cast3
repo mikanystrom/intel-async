@@ -16,6 +16,7 @@ module RepresentsAll;
       var o  : s_ord;
       var g  : s_gray;
       var c  : s_custom;
+      begin
       *[ S?s;
          oh := rep(s, s_onehot);
          o  := rep(s, s_ord);
@@ -23,6 +24,7 @@ module RepresentsAll;
          c  := rep(s, s_custom);
          R!ord(abstract(oh))
        ]
+      end
     }
   end;
 begin

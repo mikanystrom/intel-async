@@ -42,6 +42,7 @@ module FPMul;
       var result : fp_word;
       var flags  : bits[4];
 
+      begin
       *[ A?a; B?b; Mode?mode;
 
          (* ======================================================= *)
@@ -231,6 +232,7 @@ module FPMul;
          Result!result;
          Flags!flags
        ]
+      end
     }
   end;
 

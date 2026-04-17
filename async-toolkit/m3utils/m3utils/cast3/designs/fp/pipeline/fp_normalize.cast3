@@ -30,6 +30,7 @@ module FPNormalize;
       var mode : nat[0..3];
       var out  : FPPipelineTypes.stage_data;
 
+      begin
       *[ In?inp; Mode?mode;
 
          (* Unpack via record unpack *)
@@ -72,6 +73,7 @@ module FPNormalize;
 
          Out!out
        ]
+      end
     }
   end;
 

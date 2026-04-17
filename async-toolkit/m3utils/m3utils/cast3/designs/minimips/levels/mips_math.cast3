@@ -44,6 +44,7 @@ module MipsMath;
 
       var running : bool;
 
+      begin
       pc := 0;
       reg[0] := 0;
       running := true;
@@ -81,6 +82,7 @@ module MipsMath;
         // Advance PC (no truncation — unbounded)
         pc := pc + 4
       ] ]
+      end
     }
   end;
 begin

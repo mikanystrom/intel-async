@@ -69,6 +69,7 @@ module FPAdd;
       var result : fp_word;
       var flags  : bits[4];
 
+      begin
       *[ A?a; B?b; Mode?mode;
 
          (* ======================================================= *)
@@ -294,6 +295,7 @@ module FPAdd;
          Result!result;
          Flags!flags
        ]
+      end
     }
   end;
 
