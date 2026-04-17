@@ -188,13 +188,9 @@ interface MinimalPipe = Pipeline(8, WireBuffer(8));
 // records, enums, or any named type — not just raw bit vectors.
 // ====================================================================
 
-interface Elem8;
-  type T = bits[8];
-end Elem8.
-
-interface ElemWord;
-  type T = MipsTypes.word;
-end ElemWord.
+interface Elem(W : nat);
+  type T = bits[W];
+end Elem.
 
 interface ElemPair;
   type T = record
@@ -262,10 +258,10 @@ end TypedWireBuffer.
 // ====================================================================
 
 (* Buffer bytes with 4-deep skid *)
-interface ByteSkid = TypedSkidBuffer(Elem8, 4);
+interface ByteSkid = TypedSkidBuffer(Elem(8), 4);
 
-(* Buffer words with wire *)
-interface WordWire = TypedWireBuffer(ElemWord);
+(* Buffer 32-bit words with wire *)
+interface WordWire = TypedWireBuffer(Elem(32));
 
 (* Buffer pairs with 2-deep skid *)
 interface PairSkid = TypedSkidBuffer(ElemPair, 2);
