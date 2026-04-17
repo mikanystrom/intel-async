@@ -1,0 +1,181 @@
+// ====================================================================
+// REFERENCE GENERICS — Parameterized buffers with subtyping.
+//
+// Demonstrates:
+//   - Generic interface with opaque process type
+//   - Multiple modules implementing the same interface
+//   - reveal T <: Parent.T across generic instantiation
+//   - Module with parameters beyond the interface's
+//   - Subcells wiring with interchangeable implementations
+// ====================================================================
+
+
+// ====================================================================
+// FILE 1: buffer.cast3 — Abstract buffer interface
+// ====================================================================
+
+interface Buffer(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Buffer.
+
+
+// ====================================================================
+// FILE 2: skid_buffer.cast3 — Skid buffer with configurable depth
+// ====================================================================
+
+interface SkidBuffer(W : nat, Depth : nat);
+  import Buffer;
+  reveal T <: Buffer(W).T;
+end SkidBuffer.
+
+module SkidBuffer(W : nat, Depth : nat);
+  import Buffer;
+  interface Arith = ArithOps(W);
+
+  type T = process (-L : port bits[W]; +R : port bits[W]) =
+  chp {
+    (* Pipeline of Depth stages, each a simple latch.
+       Stage 0 reads from L, stage Depth-1 writes to R. *)
+    var
+      stage : array [0..Depth-1] of bits[W];
+      i     : nat;
+    begin
+      i := 0;
+      *[ L ? stage[0];
+         <i : 1..Depth-1 : stage[i] := stage[i-1] >;
+         R ! stage[Depth-1]
+      ]
+    end
+  }
+  end;
+end SkidBuffer.
+
+
+// ====================================================================
+// FILE 3: fifo_buffer.cast3 — FIFO with configurable depth
+// ====================================================================
+
+interface FIFOBuffer(W : nat, Depth : nat);
+  import Buffer;
+  reveal T <: Buffer(W).T;
+end FIFOBuffer.
+
+module FIFOBuffer(W : nat, Depth : nat);
+
+  type T = process (-L : port bits[W]; +R : port bits[W]) =
+  chp {
+    var
+      buf  : array [0..Depth-1] of bits[W];
+      head : nat;
+      tail : nat;
+      cnt  : nat;
+    begin
+      head := 0;
+      tail := 0;
+      cnt := 0;
+      *[ [ cnt < Depth ->
+             L ? buf[tail];
+             tail := (tail + 1) mod Depth;
+             cnt++
+         [] cnt > 0 ->
+             R ! buf[head];
+             head := (head + 1) mod Depth;
+             cnt--
+         ]
+      ]
+    end
+  }
+  end;
+end FIFOBuffer.
+
+
+// ====================================================================
+// FILE 4: wire_buffer.cast3 — Zero-latency passthrough (Depth=0)
+// ====================================================================
+
+interface WireBuffer(W : nat);
+  import Buffer;
+  reveal T <: Buffer(W).T;
+end WireBuffer.
+
+module WireBuffer(W : nat);
+
+  type T = process (-L : port bits[W]; +R : port bits[W]) =
+  chp {
+    var x : bits[W];
+    begin
+      *[ L?x; R!x ]
+    end
+  }
+  end;
+end WireBuffer.
+
+
+// ====================================================================
+// FILE 5: pipeline.cast3 — Three-stage pipeline using Buffer as glue
+//
+// Demonstrates that any Buffer(W).T implementation can be used
+// as inter-stage buffering.  The pipeline is parameterized on
+// the buffer implementation via its interface.
+// ====================================================================
+
+interface Source(W : nat);
+  type T <: process (+R : port bits[W]);
+end Source.
+
+module Source(W : nat);
+  type T = process (+R : port bits[W]) =
+  chp {
+    var i : bits[W];
+    begin
+      i := 0;
+      *[ R!i; i := (i + 1) & (2**W - 1) ]
+    end
+  }
+  end;
+end Source.
+
+interface Sink(W : nat);
+  type T <: process (-L : port bits[W]);
+end Sink.
+
+module Sink(W : nat);
+  type T = process (-L : port bits[W]) =
+  chp {
+    var x : bits[W];
+    begin
+      *[ L?x; print(x) ]
+    end
+  }
+  end;
+end Sink.
+
+interface Pipeline(W : nat, Buf : interface);
+  type T <: process ();
+end Pipeline.
+
+module Pipeline(W : nat, Buf : interface);
+  import Source, Sink;
+
+  type T = process () =
+  subcells {
+    var c1 : channel(bits[W]);
+    var c2 : channel(bits[W]);
+
+    var src : Source(W).T(R => c1);
+    var mid : Buf.T(L => c1, R => c2);
+    var snk : Sink(W).T(L => c2);
+  }
+  end;
+end Pipeline.
+
+
+// ====================================================================
+// FILE 6: instantiation.cast3 — Concrete systems
+// ====================================================================
+
+(* Three pipelines, same structure, different buffer implementations *)
+
+interface FastPipe    = Pipeline(8, SkidBuffer(8, 2));
+interface DeepPipe    = Pipeline(8, FIFOBuffer(8, 16));
+interface MinimalPipe = Pipeline(8, WireBuffer(8));
