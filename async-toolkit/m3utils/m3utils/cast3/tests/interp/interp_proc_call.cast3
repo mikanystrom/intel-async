@@ -1,8 +1,8 @@
 (* Interpreter test: procedure call *)
 interface InterpProcCall;
-  procedure double(x : -nat) : nat
+  procedure double(-x : nat) : nat
     = ( double := x * 2 );
-  procedure inc(x : -nat) : nat
+  procedure inc(-x : nat) : nat
     = ( inc := x + 1 );
   type T <: process (+R : port nat[16]);
 end InterpProcCall.

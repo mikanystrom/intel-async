@@ -1,0 +1,12 @@
+// bench5.hex — Count to 5 (BNE loop verification)
+// Expected output: 5 HALT
+24080000
+24090005
+25080001
+1509FFFE
+00000000
+25040000
+24020001
+0000000C
+2402000A
+0000000C

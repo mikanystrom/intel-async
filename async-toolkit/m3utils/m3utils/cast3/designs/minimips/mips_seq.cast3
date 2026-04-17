@@ -146,7 +146,7 @@ interface MipsSeq;
   // If bit (N-1) is set, fill upper bits with ones; else with zeros.
   // N is passed as a runtime parameter (8 or 16 in practice).
 
-  procedure sign_ext(x : -nat; n : -nat) : nat
+  procedure sign_ext(-x : nat; -n : nat) : nat
     = begin
         var mask : nat;
         var sign_bit : nat;
@@ -159,7 +159,7 @@ interface MipsSeq;
         ]
       end;
 
-  procedure signed_lt(a : -nat; b : -nat) : nat
+  procedure signed_lt(-a : nat; -b : nat) : nat
     = begin
         [ a >= SIGN32 && b < SIGN32 -> signed_lt := 1
         [] a < SIGN32 && b >= SIGN32 -> signed_lt := 0
@@ -168,7 +168,7 @@ interface MipsSeq;
         ]
       end;
 
-  procedure arith_shr(x : -nat; amt : -nat) : nat
+  procedure arith_shr(-x : nat; -amt : nat) : nat
     = begin
         [ x >= SIGN32 ->
             arith_shr := ((x >> amt) | (MASK32 << (32 - amt)))
@@ -177,7 +177,7 @@ interface MipsSeq;
         ]
       end;
 
-  procedure add_overflows(a : -nat; b : -nat) : bool
+  procedure add_overflows(-a : nat; -b : nat) : bool
     = begin
         var sum : nat;
         sum := (a + b) & MASK32;
@@ -189,7 +189,7 @@ interface MipsSeq;
         ]
       end;
 
-  procedure sub_overflows(a : -nat; b : -nat) : bool
+  procedure sub_overflows(-a : nat; -b : nat) : bool
     = begin
         sub_overflows := add_overflows(a, (0 - b) & MASK32)
       end;

@@ -25,7 +25,7 @@ module InterpFmaPipeline;
     chp {
 
       (* Stage 1: Unpack three operands *)
-      procedure stage1(a : -bits[32]; b : -bits[32]; c : -bits[32]) : bits[256] = begin
+      procedure stage1(-a : bits[32]; -b : bits[32]; -c : bits[32]) : bits[256] = begin
         var EXP_MAX : nat = 255;
         var a_sign : bits[1] = a{31:31};
         var a_exp  : nat     = a{30:23};
@@ -42,15 +42,15 @@ module InterpFmaPipeline;
         var c_mant : bits[26] = c{22:0};
         #[ c_exp # 0 -> c_mant := (1 << 23) | c_mant ];
         #[ c_exp = 0 -> c_exp := 1 ];
-        var a_is_nan  : bits[1] = (a{30:23} = EXP_MAX) & (a{22:0} # 0) ? 1 : 0;
-        var a_is_inf  : bits[1] = (a{30:23} = EXP_MAX) & (a{22:0} = 0) ? 1 : 0;
-        var a_is_zero : bits[1] = (a{30:0} = 0) ? 1 : 0;
-        var b_is_nan  : bits[1] = (b{30:23} = EXP_MAX) & (b{22:0} # 0) ? 1 : 0;
-        var b_is_inf  : bits[1] = (b{30:23} = EXP_MAX) & (b{22:0} = 0) ? 1 : 0;
-        var b_is_zero : bits[1] = (b{30:0} = 0) ? 1 : 0;
-        var c_is_nan  : bits[1] = (c{30:23} = EXP_MAX) & (c{22:0} # 0) ? 1 : 0;
-        var c_is_inf  : bits[1] = (c{30:23} = EXP_MAX) & (c{22:0} = 0) ? 1 : 0;
-        var c_is_zero : bits[1] = (c{30:0} = 0) ? 1 : 0;
+        var a_is_nan  : bits[1] = <? (a{30:23} = EXP_MAX) & (a{22:0} # 0) -> 1 : else -> 0 >;
+        var a_is_inf  : bits[1] = <? (a{30:23} = EXP_MAX) & (a{22:0} = 0) -> 1 : else -> 0 >;
+        var a_is_zero : bits[1] = <? (a{30:0} = 0) -> 1 : else -> 0 >;
+        var b_is_nan  : bits[1] = <? (b{30:23} = EXP_MAX) & (b{22:0} # 0) -> 1 : else -> 0 >;
+        var b_is_inf  : bits[1] = <? (b{30:23} = EXP_MAX) & (b{22:0} = 0) -> 1 : else -> 0 >;
+        var b_is_zero : bits[1] = <? (b{30:0} = 0) -> 1 : else -> 0 >;
+        var c_is_nan  : bits[1] = <? (c{30:23} = EXP_MAX) & (c{22:0} # 0) -> 1 : else -> 0 >;
+        var c_is_inf  : bits[1] = <? (c{30:23} = EXP_MAX) & (c{22:0} = 0) -> 1 : else -> 0 >;
+        var c_is_zero : bits[1] = <? (c{30:0} = 0) -> 1 : else -> 0 >;
         stage1 := (a_sign << 218) | (a_exp << 209) | (a_mant << 183)
               | (b_sign << 182) | (b_exp << 173) | (b_mant << 147)
               | (c_sign << 146) | (c_exp << 137) | (c_mant << 111)
@@ -60,7 +60,7 @@ module InterpFmaPipeline;
       end;
 
       (* Stage 2: Multiply + special cases *)
-      procedure stage2(inp : -bits[256]; ra : -bits[32]; rb : -bits[32]; rc : -bits[32]) : bits[256] = begin
+      procedure stage2(-inp : bits[256]; -ra : bits[32]; -rb : bits[32]; -rc : bits[32]) : bits[256] = begin
         var BIAS : nat = 127;
         var a_sign   : bits[1]  = inp{218:218};
         var a_exp    : nat      = inp{217:209};
@@ -97,7 +97,7 @@ module InterpFmaPipeline;
       end;
 
       (* Stage 3: Align *)
-      procedure stage3(inp : -bits[256]) : bits[256] = begin
+      procedure stage3(-inp : bits[256]) : bits[256] = begin
         var is_special : bits[1] = inp{255:255}; var special_result : bits[32] = inp{254:223}; var special_flags : bits[4] = inp{222:219};
         var prod_sign : bits[1] = inp{218:218}; var prod_exp : nat = inp{217:209}; var prod_mant : bits[48] = inp{208:161};
         var c_sign : bits[1] = inp{160:160}; var c_exp : nat = inp{159:151}; var c_mant : bits[26] = inp{150:125};
@@ -125,7 +125,7 @@ module InterpFmaPipeline;
       end;
 
       (* Stage 4: Add *)
-      procedure stage4(inp : -bits[256]) : bits[256] = begin
+      procedure stage4(-inp : bits[256]) : bits[256] = begin
         var is_special : bits[1] = inp{255:255}; var special_result : bits[32] = inp{254:223}; var special_flags : bits[4] = inp{222:219};
         var sign_a : bits[1] = inp{218:218}; var r_exp : nat = inp{217:209}; var mant_a : bits[26] = inp{208:183};
         var sign_b : bits[1] = inp{182:182}; var mant_b : bits[26] = inp{150:125};
@@ -143,7 +143,7 @@ module InterpFmaPipeline;
       end;
 
       (* Stage 5: Normalize *)
-      procedure stage5(inp : -bits[256]) : bits[256] = begin
+      procedure stage5(-inp : bits[256]) : bits[256] = begin
         var is_special : bits[1] = inp{255:255}; var special_result : bits[32] = inp{254:223}; var special_flags : bits[4] = inp{222:219};
         var r_sign : bits[1] = inp{218:218}; var r_exp : nat = inp{217:209}; var r_mant : bits[26] = inp{208:183}; var flags : bits[4] = inp{182:179};
         #[ is_special = 0 ->
@@ -157,12 +157,12 @@ module InterpFmaPipeline;
       end;
 
       (* Stage 6: Round — pass-through *)
-      procedure stage6(inp : -bits[256]; mode : -nat) : bits[256] = begin
+      procedure stage6(-inp : bits[256]; -mode : nat) : bits[256] = begin
         stage6 := inp
       end;
 
       (* Stage 7: Pack *)
-      procedure stage7(inp : -bits[256]) : bits[32] = begin
+      procedure stage7(-inp : bits[256]) : bits[32] = begin
         var EXP_MAX : nat = 255;
         var is_special : bits[1] = inp{255:255}; var special_result : bits[32] = inp{254:223};
         var result : bits[32] = 0;
@@ -178,7 +178,7 @@ module InterpFmaPipeline;
       end;
 
       (* Pipeline: chain all 7 stages *)
-      procedure fma(a : -bits[32]; b : -bits[32]; c : -bits[32]; mode : -nat) : bits[32] = begin
+      procedure fma(-a : bits[32]; -b : bits[32]; -c : bits[32]; -mode : nat) : bits[32] = begin
         var s1 : bits[256] = stage1(a, b, c);
         var s2 : bits[256] = stage2(s1, a, b, c);
         var s3 : bits[256] = stage3(s2);

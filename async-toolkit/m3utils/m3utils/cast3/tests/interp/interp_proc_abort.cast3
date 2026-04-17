@@ -7,7 +7,7 @@ end InterpProcAbort.
 module InterpProcAbort;
   reveal T = process
     chp {
-      procedure classify(v : -nat[8]) : nat[8] = begin
+      procedure classify(-v : nat[8]) : nat[8] = begin
         [ v > 100 -> classify := 1
         : v > 200 -> classify := 2
         ]

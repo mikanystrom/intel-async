@@ -41,107 +41,107 @@ module FPMulTest;
       (* ---- Test 1: 1.0 × 1.0 = 1.0 ---- *)
       A!16_3F800000; B!16_3F800000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_3F800000;
-      assert flags = 0;
-      print "Test 1 PASS: 1.0 * 1.0 = 1.0";
+      assert(result = 16_3F800000);
+      assert(flags = 0);
+      print("Test 1 PASS: 1.0 * 1.0 = 1.0");
 
       (* ---- Test 2: 2.0 × 3.0 = 6.0 ---- *)
       A!16_40000000; B!16_40400000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_40C00000;
-      assert flags = 0;
-      print "Test 2 PASS: 2.0 * 3.0 = 6.0";
+      assert(result = 16_40C00000);
+      assert(flags = 0);
+      print("Test 2 PASS: 2.0 * 3.0 = 6.0");
 
       (* ---- Test 3: -1.0 × 1.0 = -1.0 ---- *)
       A!16_BF800000; B!16_3F800000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_BF800000;
-      assert flags = 0;
-      print "Test 3 PASS: -1.0 * 1.0 = -1.0";
+      assert(result = 16_BF800000);
+      assert(flags = 0);
+      print("Test 3 PASS: -1.0 * 1.0 = -1.0");
 
       (* ---- Test 4: -1.0 × -1.0 = +1.0 ---- *)
       A!16_BF800000; B!16_BF800000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_3F800000;
-      assert flags = 0;
-      print "Test 4 PASS: -1.0 * -1.0 = +1.0";
+      assert(result = 16_3F800000);
+      assert(flags = 0);
+      print("Test 4 PASS: -1.0 * -1.0 = +1.0");
 
       (* ---- Test 5: 2.0 × 0.5 = 1.0 ---- *)
       A!16_40000000; B!16_3F000000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_3F800000;
-      assert flags = 0;
-      print "Test 5 PASS: 2.0 * 0.5 = 1.0";
+      assert(result = 16_3F800000);
+      assert(flags = 0);
+      print("Test 5 PASS: 2.0 * 0.5 = 1.0");
 
       (* ---- Test 6: 0.0 × 3.0 = +0.0 ---- *)
       A!16_00000000; B!16_40400000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_00000000;
-      assert flags = 0;
-      print "Test 6 PASS: 0.0 * 3.0 = +0.0";
+      assert(result = 16_00000000);
+      assert(flags = 0);
+      print("Test 6 PASS: 0.0 * 3.0 = +0.0");
 
       (* ---- Test 7: -0.0 × 1.0 = -0.0 ---- *)
       A!16_80000000; B!16_3F800000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_80000000;
-      assert flags = 0;
-      print "Test 7 PASS: -0.0 * 1.0 = -0.0";
+      assert(result = 16_80000000);
+      assert(flags = 0);
+      print("Test 7 PASS: -0.0 * 1.0 = -0.0");
 
       (* ---- Test 8: Inf × 2.0 = Inf ---- *)
       A!16_7F800000; B!16_40000000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_7F800000;
-      assert flags = 0;
-      print "Test 8 PASS: Inf * 2.0 = Inf";
+      assert(result = 16_7F800000);
+      assert(flags = 0);
+      print("Test 8 PASS: Inf * 2.0 = Inf");
 
       (* ---- Test 9: -Inf × 2.0 = -Inf ---- *)
       A!16_FF800000; B!16_40000000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_FF800000;
-      assert flags = 0;
-      print "Test 9 PASS: -Inf * 2.0 = -Inf";
+      assert(result = 16_FF800000);
+      assert(flags = 0);
+      print("Test 9 PASS: -Inf * 2.0 = -Inf");
 
       (* ---- Test 10: Inf × 0.0 = NaN (invalid) ---- *)
       A!16_7F800000; B!16_00000000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_7FC00000;
-      assert flags = 8;
-      print "Test 10 PASS: Inf * 0.0 = NaN (invalid)";
+      assert(result = 16_7FC00000);
+      assert(flags = 8);
+      print("Test 10 PASS: Inf * 0.0 = NaN (invalid)");
 
       (* ---- Test 11: 0.0 × Inf = NaN (invalid) ---- *)
       A!16_00000000; B!16_7F800000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_7FC00000;
-      assert flags = 8;
-      print "Test 11 PASS: 0.0 * Inf = NaN (invalid)";
+      assert(result = 16_7FC00000);
+      assert(flags = 8);
+      print("Test 11 PASS: 0.0 * Inf = NaN (invalid)");
 
       (* ---- Test 12: NaN × 1.0 = NaN ---- *)
       A!16_7FC00000; B!16_3F800000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_7FC00000;
-      assert flags = 0;
-      print "Test 12 PASS: NaN * 1.0 = NaN";
+      assert(result = 16_7FC00000);
+      assert(flags = 0);
+      print("Test 12 PASS: NaN * 1.0 = NaN");
 
       (* ---- Test 13: 1.0 × NaN = NaN ---- *)
       A!16_3F800000; B!16_7FC00000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_7FC00000;
-      assert flags = 0;
-      print "Test 13 PASS: 1.0 * NaN = NaN";
+      assert(result = 16_7FC00000);
+      assert(flags = 0);
+      print("Test 13 PASS: 1.0 * NaN = NaN");
 
       (* ---- Test 14: Inf × Inf = Inf ---- *)
       A!16_7F800000; B!16_7F800000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_7F800000;
-      assert flags = 0;
-      print "Test 14 PASS: Inf * Inf = Inf";
+      assert(result = 16_7F800000);
+      assert(flags = 0);
+      print("Test 14 PASS: Inf * Inf = Inf");
 
       (* ---- Test 15: -Inf × Inf = -Inf ---- *)
       A!16_FF800000; B!16_7F800000; Mode!0;
       Result?result; Flags?flags;
-      assert result = 16_FF800000;
-      assert flags = 0;
-      print "Test 15 PASS: -Inf * Inf = -Inf"
+      assert(result = 16_FF800000);
+      assert(flags = 0);
+      print("Test 15 PASS: -Inf * Inf = -Inf")
     }
   end;
 

@@ -16,15 +16,15 @@ interface ChunkedToBits;
 
   (* Word-level abstraction: chunks -> bits[32] *)
   abstraction word_chunks -> concrete_word by
-    procedure alpha(c : -array [0..15] of bits[2]) : bits[32];
-    procedure gamma(a : -bits[32]) : array [0..15] of bits[2];
+    procedure alpha(-c : array [0..15] of bits[2]) : bits[32];
+    procedure gamma(-a : bits[32]) : array [0..15] of bits[2];
   end;
 end ChunkedToBits.
 
 module ChunkedToBits;
 
   abstraction word_chunks -> concrete_word by
-    procedure alpha(c : -array [0..15] of bits[2]) : bits[32] = begin
+    procedure alpha(-c : array [0..15] of bits[2]) : bits[32] = begin
       (* Assemble chunks LSB-first into a 32-bit word *)
       var v : bits[32] = 0;
       var i : nat[0..15] = 0;
@@ -35,7 +35,7 @@ module ChunkedToBits;
        ];
       alpha := v
     end;
-    procedure gamma(a : -bits[32]) : array [0..15] of bits[2] = begin
+    procedure gamma(-a : bits[32]) : array [0..15] of bits[2] = begin
       (* Disassemble a 32-bit word into 16 LSB-first chunks *)
       var c : array [0..15] of bits[2];
       var i : nat[0..15] = 0;
