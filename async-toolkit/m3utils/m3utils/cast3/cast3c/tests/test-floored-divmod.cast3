@@ -1,0 +1,17 @@
+(* Test floored division and remainder with negative operands.
+   Per M3 SRC-RR-52 §6 and cast3-manual.tex §Arithmetic Operators. *)
+interface FlooredDivMod;
+  type T <: process (+R : port int);
+end FlooredDivMod.
+
+module FlooredDivMod;
+  reveal T = process
+    chp {
+      R ! ((-7) div 2);     (* expect -4 *)
+      R ! ((-7) mod 2);     (* expect 1 *)
+      R ! (7 div (-2));     (* expect -4 *)
+      R ! (7 mod (-2))      (* expect -1 *)
+    }
+  end;
+begin
+end FlooredDivMod.

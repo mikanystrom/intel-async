@@ -288,20 +288,16 @@
            (cast3c-convert-expr (caddr expr))
            (cast3c-convert-expr (cadddr expr))))
 
-    ;; Floored division: (floored-div a b) → (/ a b)
-    ;; CHP-3's `div` keyword produces floored division.
-    ;; cspc's `/` is truncated.  For non-negative operands they agree;
-    ;; for hardware designs operands are unsigned, so we map directly.
-    ;; TODO: if signed floored semantics are needed, emit a helper call.
+    ;; Floored division/modulo: pass through to cspc unchanged.
+    ;; cspc handles these as distinct operators (mode-gated for CHP-3)
+    ;; with M3 floored semantics and div-by-zero runtime error.
     ((eq? (car expr) 'floored-div)
-     (list '/ (cast3c-convert-expr (cadr expr))
-              (cast3c-convert-expr (caddr expr))))
+     (list 'floored-div (cast3c-convert-expr (cadr expr))
+                        (cast3c-convert-expr (caddr expr))))
 
-    ;; Floored modulo: (floored-mod a b) → (% a b)
-    ;; Same caveat as floored-div for negative operands.
     ((eq? (car expr) 'floored-mod)
-     (list '% (cast3c-convert-expr (cadr expr))
-              (cast3c-convert-expr (caddr expr))))
+     (list 'floored-mod (cast3c-convert-expr (cadr expr))
+                        (cast3c-convert-expr (caddr expr))))
 
     ;; Boolean-to-integer: (b2i expr) → choose(expr, 1, 0)
     ((eq? (car expr) 'b2i)
