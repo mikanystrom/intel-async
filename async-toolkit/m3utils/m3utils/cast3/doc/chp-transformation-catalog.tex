@@ -335,9 +335,144 @@ compute the optimal slack assignment.
 
 
 %======================================================================
-\section{T4: More Tokens in Loop (Pipeline Concurrency)}
-\label{sec:moretokens}
+\section{T4: Introduction of Parallelism}
+\label{sec:parallelism}
 %======================================================================
+
+This is a \emph{framework}, not a single transformation.  It covers
+every case where sequential operations are restructured to execute
+concurrently.  The sub-cases differ in what is known about data
+dependencies and how conflicts are resolved.
+
+\subsection{T4a: Independent Parallelism}
+
+\paragraph{Description.}\leavevmode
+Transform \texttt{S1; S2} into \texttt{S1 , S2} when S1 and S2
+have provably disjoint read/write sets.
+
+\paragraph{Proof obligation.}\leavevmode
+Commutativity: \texttt{S1; S2} and \texttt{S2; S1} produce the
+same state.
+
+\subsection{T4b: Parallelism with Dynamic Conflict Resolution}
+
+\paragraph{Description.}\leavevmode
+Operations whose independence cannot be proved statically.
+Execute in parallel, resolve conflicts dynamically via one of:
+\emph{stalling} (serialize on potential conflict),
+\emph{forwarding} (wire producer's result into consumer), or
+\emph{speculation with rollback} (execute, discard if wrong).
+
+\paragraph{Proof obligation.}\leavevmode
+Conditional commutativity: S1 and S2 commute when their effects
+don't interfere, and the resolution mechanism handles the case
+when they do.
+
+\subsection{T4c: More Tokens in Loop}
+
+\paragraph{Description.}\leavevmode
+THE throughput transformation.  Transform a sequential loop body
+into concurrent stages with multiple iterations in flight:
+\begin{lstlisting}
+(* Before: one token *)
+*[ S1; S2; S3; S4 ]
+(* After: k tokens in flight *)
+*[ S1; c1!x ] , *[ c1?x; S2; c2!y ] ,
+*[ c2?y; S3; c3!z ] , *[ c3?z; S4 ]
+\end{lstlisting}
+
+This is T4b applied to successive loop iterations.  The hazard
+logic (forwarding, stalling, bubbles) resolves inter-iteration
+data dependencies.
+
+\paragraph{The hazard problem.}\leavevmode
+Iteration $n{+}1$'s decode overlaps iteration $n$'s execute.
+Values written by $n$ may not be visible when $n{+}1$ reads them.
+The hazard resolution logic is \textbf{new code} not in the
+sequential spec.
+
+\paragraph{Proof obligation.}\leavevmode
+Flush-based refinement:
+$\phi(\textit{pipeStep}^n(\textit{init})) = \textit{seqStep}^n(\textit{init})$
+for all $n$.  Tractable when sequential and pipeline share
+factored procedures.
+
+\paragraph{Relationship to T3 (Slack).}\leavevmode
+T4c and T3 are complementary.  T4c creates concurrent structure;
+T3 adds buffer capacity.  Neither subsumes the other.
+
+\subsection{T4d: Speculative Execution}
+
+\paragraph{Description.}\leavevmode
+Execute before knowing whether the result is needed.  Commit if
+correct, discard if wrong.  A specific case of T4b where the
+``conflict'' is between speculated execution and the control
+decision that determines validity.
+
+\paragraph{MiniMIPS instance.}\leavevmode
+The pipeline speculatively executes the branch delay slot.
+The writeback stage is the commit point: it either writes the
+result to the register file (commit) or discards it (on
+exception).
+
+\paragraph{Proof obligation.}\leavevmode
+Flush-based refinement accounting for in-flight speculative
+results not yet committed.
+
+\subsection{T4e: Arbitration (Decision Points)}
+
+\paragraph{Description.}\leavevmode
+When multiple processes compete for a shared resource, an
+arbiter decides which proceeds.  This is the hardware realization
+of nondeterministic selection in CHP:
+\begin{lstlisting}
+*[ [ #A -> A?x; process(x); R!result
+   :  #B -> B?y; process(y); R!result
+   ]
+]
+\end{lstlisting}
+
+The colon (\texttt{:}) denotes nondeterministic choice.  The
+\emph{decision point} (Manohar~\cite{manohar98}) is where the
+process resolves nondeterminism, requiring an arbiter circuit
+in hardware.
+
+\paragraph{Proof obligation.}\leavevmode
+\emph{Safety}: at most one alternative selected per evaluation.
+\emph{Fairness}: no starvation.
+\emph{Functional correctness}: correct result regardless of
+which alternative was chosen---the proof must hold for
+\emph{all possible} arbiter decisions.
+
+\subsection{Summary: Classification for the AI Handbook}
+
+An agent introducing parallelism classifies each case and
+applies the corresponding proof strategy:
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Case & Resolution & Proof strategy \\
+\midrule
+T4a: Independent & None & Commutativity \\
+T4b: Dynamic & Stall/forward/rollback & Conditional commut.\ \\
+T4c: More tokens & Hazard logic & Flush refinement \\
+T4d: Speculation & Commit/discard & Flush + speculation \\
+T4e: Arbitration & Mutual exclusion & $\forall$ schedules \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\bigskip\noindent\hrule\bigskip
+
+\noindent\emph{The remainder of this section preserves the
+original T4 (More Tokens) discussion for reference.  It will
+be removed once the restructured treatment above is reviewed.}
+
+%======================================================================
+%% ORIGINAL T4 BELOW — to be removed after review
+\subsection{Original T4: More Tokens in Loop (detail)}
+\label{sec:moretokens}
 
 \paragraph{Short name.}\leavevmode More tokens in loop.
 
@@ -477,7 +612,7 @@ when the procedures are shared.
 
 
 %======================================================================
-\section{T5: Representation Transformation}
+\section{T5: Representation Transformation (Abstraction)}
 \label{sec:repr}
 %======================================================================
 
@@ -731,6 +866,12 @@ Ph.D.\ thesis, California Institute of Technology, 1991.
 A.~Lines,
 ``Pipelined asynchronous circuits,''
 M.S.\ thesis, California Institute of Technology, 1998.
+
+\bibitem{manohar98}
+R.~Manohar,
+``The analysis of handshake systems,''
+Ph.D.\ thesis, California Institute of Technology, 1998.
+See especially Corollary~2.12 on decision points.
 
 \bibitem{nystrom02}
 M.~Nystr{\"o}m,
