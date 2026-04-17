@@ -1055,6 +1055,146 @@
      modules)))
 
 ;; ===================================================================
+;; Check 16: Nondeterministic selection where deterministic is provable
+;; ===================================================================
+
+;; A `(sel ...)` (`:` separator) should be `(det-sel ...)` (`[]`)
+;; when the guards are statically provably disjoint.
+;;
+;; Heuristic patterns that trigger the warning:
+;;
+;; 1. Else guard present — if there's an `(else-guard ...)` arm, the
+;;    selection is inherently deterministic.
+;;
+;; 2. All non-else guards are equality tests on the SAME discriminant
+;;    against distinct constants:
+;;      (guard (eq (ident "x") (int-lit C1)) ...)
+;;      (guard (eq (ident "x") (int-lit C2)) ...)
+;;    The guards are mutually exclusive by construction.
+;;
+;; 3. Complementary comparisons on the same discriminant:
+;;      (guard (ge (ident "x") (int-lit K)) ...)
+;;      (guard (lt (ident "x") (int-lit K)) ...)
+
+;; Helper: extract the discriminant ident from a guard expression if
+;; it is a simple equality/comparison test against a constant.
+;; Returns (disc-name . test-tag) or #f.
+;;   test-tag is one of: (eq . val), (ne . val), (lt . val),
+;;   (gt . val), (le . val), (ge . val).
+(define (guard-discriminant guard-expr)
+  (if (and (pair? guard-expr) (>= (length guard-expr) 3))
+      (let ((op (car guard-expr))
+            (lhs (cadr guard-expr))
+            (rhs (caddr guard-expr)))
+        (cond
+         ;; (op (ident X) (int-lit N))
+         ((and (memq op '(eq ne lt gt le ge))
+               (pair? lhs) (eq? (car lhs) 'ident) (string? (cadr lhs))
+               (pair? rhs) (eq? (car rhs) 'int-lit) (number? (cadr rhs)))
+          (cons (cadr lhs) (cons op (cadr rhs))))
+         ;; (op (int-lit N) (ident X))  — reversed
+         ((and (memq op '(eq ne lt gt le ge))
+               (pair? rhs) (eq? (car rhs) 'ident) (string? (cadr rhs))
+               (pair? lhs) (eq? (car lhs) 'int-lit) (number? (cadr lhs)))
+          (cons (cadr rhs) (cons op (cadr lhs))))
+         (else #f)))
+      #f))
+
+;; Check if a list of guard discriminants all share the same
+;; discriminant name and are all equality tests against distinct values.
+(define (all-eq-on-same-disc discs)
+  (if (or (null? discs) (not (pair? (car discs)))) #f
+      (let ((disc-name (caar discs)))
+        (let loop ((ds discs) (vals '()))
+          (cond
+           ((null? ds) #t)
+           ((not (and (pair? (car ds)) (pair? (cdar ds)))) #f)
+           ((not (equal? (caar ds) disc-name)) #f)
+           ((not (eq? (car (cdar ds)) 'eq)) #f)
+           ((member (cdr (cdar ds)) vals) #f)  ;; duplicate const
+           (else (loop (cdr ds) (cons (cdr (cdar ds)) vals))))))))
+
+;; Check for complementary comparison pairs on the same discriminant:
+;; (ge X K) + (lt X K), or (gt X K) + (le X K), etc.
+(define (has-complementary-pair discs)
+  (if (or (< (length discs) 2) (not (pair? (car discs)))) #f
+      (let ((disc-name (caar discs)))
+        (if (not (let loop ((ds discs))
+                   (cond ((null? ds) #t)
+                         ((not (pair? (car ds))) #f)
+                         ((equal? (caar ds) disc-name) (loop (cdr ds)))
+                         (else #f))))
+            #f  ;; not all same discriminant
+            ;; Collect (op . val) pairs and look for complements.
+            (let ((tests (map (lambda (d) (if (pair? d) (cdr d) (cons 'unknown 0))) discs)))
+              (let check ((ts tests))
+                (cond
+                 ((null? ts) #f)
+                 ;; ge+lt on same K, gt+le on same K, lt+ge, le+gt
+                 ((let ((t (car ts)))
+                    (let seek ((rest (cdr ts)))
+                      (cond
+                       ((null? rest) #f)
+                       ((and (equal? (cdr t) (cdr (car rest)))
+                             (or (and (eq? (car t) 'ge) (eq? (car (car rest)) 'lt))
+                                 (and (eq? (car t) 'lt) (eq? (car (car rest)) 'ge))
+                                 (and (eq? (car t) 'gt) (eq? (car (car rest)) 'le))
+                                 (and (eq? (car t) 'le) (eq? (car (car rest)) 'gt))))
+                        #t)
+                       (else (seek (cdr rest))))))
+                  #t)
+                 (else (check (cdr ts))))))))))
+
+(define (check-nondet-should-be-det sexp context)
+  (walk-sexp
+   sexp
+   (lambda (node ctx)
+     (if (and (pair? node) (eq? (car node) 'sel))
+         (let* ((arms (cdr node))
+                (has-else (let loop ((a arms))
+                            (cond ((null? a) #f)
+                                  ((and (pair? (car a))
+                                        (eq? (car (car a)) 'else-guard))
+                                   #t)
+                                  (else (loop (cdr a))))))
+                (guard-exprs
+                 (let loop ((a arms) (acc '()))
+                   (cond ((null? a) (reverse acc))
+                         ((and (pair? (car a))
+                               (eq? (car (car a)) 'guard)
+                               (>= (length (car a)) 2))
+                          (loop (cdr a) (cons (cadr (car a)) acc)))
+                         (else (loop (cdr a) acc)))))
+                (discs (let loop ((gs guard-exprs) (acc '()))
+                         (cond ((null? gs) (reverse acc))
+                               ((guard-discriminant (car gs))
+                                => (lambda (d) (loop (cdr gs) (cons d acc))))
+                               (else '())))))  ;; unknown guard → bail
+           ;; Reason 1: else guard present
+           (if has-else
+               (lint-warn! ctx
+                           "nondeterministic selection (:) has else guard — use deterministic ([])")
+               ;; Reason 2: all guards are eq on same discriminant with distinct constants
+               (if (and (not (null? discs))
+                        (= (length discs) (length guard-exprs))
+                        (all-eq-on-same-disc discs))
+                   (lint-warn! ctx
+                               (string-append
+                                "nondeterministic selection (:) on '"
+                                (caar discs)
+                                "' against distinct constants — use deterministic ([])"))
+                   ;; Reason 3: complementary comparison pair
+                   (if (and (not (null? discs))
+                            (= (length discs) (length guard-exprs))
+                            (has-complementary-pair discs))
+                       (lint-warn! ctx
+                                   (string-append
+                                    "nondeterministic selection (:) on '"
+                                    (caar discs)
+                                    "' with complementary guards — use deterministic ([])"))))))))
+   context))
+
+;; ===================================================================
 ;; 12. Main entry point
 ;; ===================================================================
 
@@ -1148,7 +1288,11 @@
 
     ;; Check 15: temporaries at process scope
     (if (not is-types)
-        (check-temp-at-process-scope sexp context)))
+        (check-temp-at-process-scope sexp context))
+
+    ;; Check 16: nondeterministic selection where deterministic is provable
+    (if (not is-types)
+        (check-nondet-should-be-det sexp context)))
 
   ;; Return violations in order
   (reverse *lint-violations*))
