@@ -802,6 +802,259 @@
      context)))
 
 ;; ===================================================================
+;; Check 12: bits[1] should be bool for boolean flags
+;; ===================================================================
+
+;; Heuristic: variable names matching boolean-sounding patterns that
+;; are declared bits[1] should be bool.  Warning, not hard error.
+(define *bool-name-patterns*
+  '("flag" "write" "read" "taken" "pending" "running" "done"
+    "valid" "ready" "enable" "active" "busy" "halt" "is_" "has_"
+    "stall" "flush" "reset" "empty" "full"))
+
+(define (looks-boolean? name)
+  ;; Check if name matches any of the boolean-sounding patterns.
+  ;; A name matches if it equals a pattern, ends with _pattern,
+  ;; starts with pattern_, or starts with is_/has_.
+  (define lname name)
+  (define (has-suffix pat)
+    (let ((plen (string-length pat))
+          (nlen (string-length lname)))
+      (and (>= nlen plen)
+           (equal? (substring lname (- nlen plen) nlen) pat))))
+  (define (has-prefix pat)
+    (let ((plen (string-length pat))
+          (nlen (string-length lname)))
+      (and (>= nlen plen)
+           (equal? (substring lname 0 plen) pat))))
+  (define (check pats)
+    (cond ((null? pats) #f)
+          ((equal? lname (car pats)) #t)
+          ((has-suffix (string-append "_" (car pats))) #t)
+          ((has-prefix (string-append (car pats) "_")) #t)
+          ((has-prefix (car pats)) (has-prefix (car pats)))
+          (else (check (cdr pats)))))
+  (check *bool-name-patterns*))
+
+(define (check-bits1-should-be-bool sexp context)
+  (let ((var-types (collect-var-types sexp)))
+    (for-each
+     (lambda (vt)
+       (let ((name (car vt))
+             (type-expr (cdr vt)))
+         ;; bits[1] check
+         (if (and (pair? type-expr)
+                  (or (eq? (car type-expr) 'bits-type)
+                      (eq? (car type-expr) 'nat-sugar-type))
+                  (> (length type-expr) 1)
+                  (pair? (cadr type-expr))
+                  (eq? (car (cadr type-expr)) 'int-lit)
+                  (= (cadr (cadr type-expr)) 1)
+                  (looks-boolean? name))
+             (lint-warn! context
+                         (string-append
+                          "bits[1] variable '" name
+                          "' has boolean-sounding name — use bool instead")))))
+     var-types)))
+
+;; ===================================================================
+;; Check 13: Enum values must use enum types, not bare nat/bits
+;; ===================================================================
+
+;; If a types interface defines an enum and the process uses a variable
+;; carrying values from that set, the variable should use the enum type.
+;; Heuristic: look for assigns `(assign (ident V) (ident EnumValue))`
+;; where EnumValue is one of the enum's values but V has a non-enum type.
+
+(define (check-enum-value-types sexp enum-types var-types context)
+  ;; Build a reverse map: enum-value-name → enum-type-name
+  (define val-to-enum '())
+  (for-each
+   (lambda (et)
+     (let ((ename (car et))
+           (vals (cdr et)))
+       (for-each (lambda (v)
+                   (if (string? v)
+                       (set! val-to-enum (cons (cons v ename) val-to-enum))))
+                 vals)))
+   enum-types)
+
+  ;; Walk for (assign (ident V) (ident EnumValue)) patterns
+  (walk-sexp
+   sexp
+   (lambda (node ctx)
+     (if (and (pair? node)
+              (eq? (car node) 'assign)
+              (>= (length node) 3)
+              (pair? (cadr node))
+              (eq? (car (cadr node)) 'ident)
+              (string? (cadr (cadr node)))
+              (pair? (caddr node))
+              (eq? (car (caddr node)) 'ident)
+              (string? (cadr (caddr node))))
+         (let* ((vname (cadr (cadr node)))
+                (rhs-name (cadr (caddr node)))
+                (enum-entry (assoc rhs-name val-to-enum))
+                (var-entry (assoc vname var-types)))
+           (if (and enum-entry var-entry)
+               (let ((vtype (cdr var-entry))
+                     (etype-name (cdr enum-entry)))
+                 ;; Variable should be the enum type, not bits/nat
+                 (if (and (pair? vtype)
+                          (or (eq? (car vtype) 'bits-type)
+                              (eq? (car vtype) 'nat-sugar-type)
+                              (eq? (car vtype) 'nat-type)))
+                     (lint-warn! ctx
+                                 (string-append
+                                  "variable '" vname "' assigned enum value '"
+                                  rhs-name "' but declared as "
+                                  (symbol->string (car vtype))
+                                  " — use '" etype-name "'"))))))))
+   context))
+
+;; ===================================================================
+;; Check 14: No executable code in interfaces
+;; ===================================================================
+
+;; Interfaces should only declare types, constants, procedure/task
+;; signatures (forward declarations), and process type signatures.
+;; A procedure/task body (func-def with a body, not func-forward)
+;; inside an interface is a violation.
+
+(define (check-no-code-in-interface sexp context)
+  (let ((interfaces (collect-nodes sexp 'interface)))
+    (for-each
+     (lambda (intf)
+       (let ((iname (if (and (> (length intf) 1) (string? (cadr intf)))
+                        (cadr intf) "?")))
+         ;; Check for func-def (has body) vs func-forward (signature only)
+         (walk-sexp
+          intf
+          (lambda (node ctx)
+            (if (and (pair? node)
+                     (or (eq? (car node) 'func-def)
+                         (eq? (car node) 'chp-proc-def)
+                         (eq? (car node) 'chp-task-def)))
+                (let ((pname (if (and (> (length node) 1)
+                                      (string? (cadr node)))
+                                 (cadr node) "?")))
+                  (lint-error! (string-append "interface " iname)
+                               (string-append "executable code: procedure '"
+                                              pname
+                                              "' has a body — move to module")))))
+          iname)))
+     interfaces)
+    ;; Also check generic-interface
+    (let ((gintfs (collect-nodes sexp 'generic-interface)))
+      (for-each
+       (lambda (intf)
+         (let ((iname (if (and (> (length intf) 1) (string? (cadr intf)))
+                          (cadr intf) "?")))
+           (walk-sexp
+            intf
+            (lambda (node ctx)
+              (if (and (pair? node)
+                       (or (eq? (car node) 'func-def)
+                           (eq? (car node) 'chp-proc-def)
+                           (eq? (car node) 'chp-task-def)))
+                  (let ((pname (if (and (> (length node) 1)
+                                        (string? (cadr node)))
+                                   (cadr node) "?")))
+                    (lint-error! (string-append "interface " iname)
+                                 (string-append "executable code: procedure '"
+                                                pname
+                                                "' has a body — move to module")))))
+            iname)))
+       gintfs))))
+
+;; ===================================================================
+;; Check 15: Temporaries declared at process scope
+;; ===================================================================
+
+;; Variables that are assigned inside a loop body but never need their
+;; value across iterations should be declared at point of use (inside
+;; the loop).  Heuristic: a var-decl at the top of a seq that contains
+;; a loop, where the first use inside the loop is a write (assign LHS
+;; or recv LHS), is a candidate for moving inside the loop.
+;;
+;; We only flag variables in the outermost seq that precede a loop;
+;; we don't descend into nested procedures or tasks.
+
+(define (check-temp-at-process-scope sexp context)
+  (let ((modules (collect-nodes sexp 'module)))
+    (for-each
+     (lambda (mod)
+       (let ((mod-name (if (> (length mod) 1) (cadr mod) "?")))
+         (for-each
+          (lambda (reveal)
+            (for-each
+             (lambda (chp-node)
+               (let ((body (if (> (length chp-node) 1) (cadr chp-node) '())))
+                 ;; body should be a seq with var-decls then statements
+                 (if (and (pair? body) (eq? (car body) 'seq))
+                     (let loop ((stmts (cdr body))
+                                (outer-vars '())
+                                (found-loop #f))
+                       (cond
+                        ((null? stmts) #f)
+                        ;; Collect outer var-decl names
+                        ((and (not found-loop)
+                              (pair? (car stmts))
+                              (or (eq? (car (car stmts)) 'var-decl)
+                                  (eq? (car (car stmts)) 'var-decl-init))
+                              (string? (cadr (car stmts))))
+                         (loop (cdr stmts)
+                               (cons (cadr (car stmts)) outer-vars)
+                               #f))
+                        ;; Found a loop — check if outer vars are
+                        ;; only used inside
+                        ((and (not found-loop)
+                              (pair? (car stmts))
+                              (eq? (car (car stmts)) 'loop))
+                         (let ((loop-body (car stmts)))
+                           ;; For each outer var, check if it's first
+                           ;; touched by a write inside the loop
+                           (for-each
+                            (lambda (vname)
+                              ;; Check if var is read before written
+                              ;; inside the loop — simple heuristic:
+                              ;; just check if var appears in the loop
+                              ;; at all as an assign LHS or recv LHS
+                              (let ((has-write #f))
+                                (walk-sexp
+                                 loop-body
+                                 (lambda (n c)
+                                   (cond
+                                    ((and (pair? n)
+                                          (eq? (car n) 'assign)
+                                          (>= (length n) 3)
+                                          (pair? (cadr n))
+                                          (eq? (car (cadr n)) 'ident)
+                                          (equal? (cadr (cadr n)) vname))
+                                     (set! has-write #t))
+                                    ((and (pair? n)
+                                          (eq? (car n) 'recv)
+                                          (>= (length n) 3)
+                                          (pair? (caddr n))
+                                          (eq? (car (caddr n)) 'ident)
+                                          (equal? (cadr (caddr n)) vname))
+                                     (set! has-write #t))))
+                                 "")
+                                (if has-write
+                                    (lint-warn!
+                                     (string-append "process " mod-name)
+                                     (string-append
+                                      "variable '" vname
+                                      "' declared at process scope but written inside loop"
+                                      " — declare at point of use")))))
+                            outer-vars))
+                         (loop (cdr stmts) outer-vars #t))
+                        (else (loop (cdr stmts) outer-vars found-loop)))))))
+             (collect-nodes reveal 'chp)))
+          (collect-nodes mod 'reveal))))
+     modules)))
+
+;; ===================================================================
 ;; 12. Main entry point
 ;; ===================================================================
 
@@ -880,7 +1133,22 @@
     (check-signed-overflow sexp context)
 
     ;; Check 11: nat subrange checks at compile time
-    (check-nat-subrange sexp context))
+    (check-nat-subrange sexp context)
+
+    ;; Check 12: bits[1] should be bool for boolean flags
+    (if (not is-types)
+        (check-bits1-should-be-bool sexp context))
+
+    ;; Check 13: enum values must use enum types
+    (if (not is-types)
+        (check-enum-value-types sexp enum-types var-types context))
+
+    ;; Check 14: no executable code in interfaces
+    (check-no-code-in-interface sexp context)
+
+    ;; Check 15: temporaries at process scope
+    (if (not is-types)
+        (check-temp-at-process-scope sexp context)))
 
   ;; Return violations in order
   (reverse *lint-violations*))
