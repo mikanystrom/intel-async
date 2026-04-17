@@ -993,6 +993,41 @@ interface WordFIFO = FIFO(Elem := WordData, Depth := 4)
   end WordFIFO.
 \end{lstlisting}
 
+Every instantiation must be complete: all parameters must be
+provided.
+
+\subsection{Interface Parameters and Implementation Polymorphism}
+
+An interface parameter lets a generic be parameterized on an
+\emph{implementation}.  The pipeline below takes a buffer
+implementation as a parameter:
+
+\begin{lstlisting}
+interface Pipeline(W : nat; Buf : interface);
+  type T <: process ();
+end Pipeline.
+\end{lstlisting}
+
+Instantiating a generic with parameters produces a concrete
+interface, which can then be passed as an interface parameter
+to another generic.  This composes naturally:
+
+\begin{lstlisting}
+interface FastPipe    = Pipeline(8, SkidBuffer(8, 2))
+  end FastPipe.
+interface DeepPipe    = Pipeline(8, FIFOBuffer(8, 16))
+  end DeepPipe.
+interface MinimalPipe = Pipeline(8, WireBuffer(8))
+  end MinimalPipe.
+\end{lstlisting}
+
+Here \texttt{SkidBuffer(8, 2)} is an instantiation that produces
+a concrete interface; that concrete interface is passed as the
+\texttt{Buf} parameter to \texttt{Pipeline}.  No special nesting
+mechanism is needed --- it follows from the rule that instantiation
+produces a concrete interface and interface parameters accept
+concrete interfaces.
+
 \section{Module Parameters}
 
 A module declares its own parameters explicitly.  There is no
