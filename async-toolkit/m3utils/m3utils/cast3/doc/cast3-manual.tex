@@ -1582,6 +1582,9 @@ Implicit conversion is intentionally absent: guards require
 \keyword{bool}, arithmetic requires integers.  Use \texttt{b2i}/
 \texttt{i2b} at the boundary.
 
+\emph{Note:} CHP-3 uses \texttt{b2i(true) = 1}.  FCSP uses
+\texttt{true = -1}; this is an intentional difference.
+
 \section{Inline Variable Declarations (\keyword{var} ... \keyword{begin} ... \keyword{end})}
 
 CHP-3 uses Modula-3-style block structure for inline variable
