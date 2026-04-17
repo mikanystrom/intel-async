@@ -1,0 +1,47 @@
+CONTRADICTION: Parser build broken after merge
+
+Date: April 16, 2026
+Agent: A
+
+Summary:
+  After merging origin/csp-decomposition (which includes commits
+  a5255e576 "port becomes a type constructor" and a590d4f33 "replace
+  C-style ternary"), the parser (cast3fe) fails to build with:
+
+    cast3ParseExt.m3:400 — Method default must be compatible with
+      method signature (instance_simple_subcells_stmt)
+    cast3ParseExt.m3:3018 — too many actual parameters
+
+  The grammar (.y) and extension (.e) files are out of sync.
+  Commit a5255e576 modified both cast3.y and cast3ParseExt.e but
+  the generated cast3Parse.m3/cast3ParseExt.m3 don't compile.
+
+Impact:
+  - cast3fe binary cannot be rebuilt
+  - The PREVIOUSLY-built binary was deleted (possibly by cm3
+    clean or a side effect)
+  - No .cast3 file can be parsed until this is fixed
+  - The test rewrite task cannot proceed
+
+What was already done:
+  - 285 test files in cast3/tests/ were already rewritten to
+    the new port-type-constructor syntax by commit a5255e576
+    (part of the merge from csp-decomposition)
+  - Procedure direction markers were already fixed from
+    (x : -type) to (-x : type) by the same commit
+  - .expected.sexp files were regenerated in that commit
+
+Sides of the contradiction:
+  1. The grammar (.y) defines subcells_stmt with
+     instance_simple: T_VAR T_IDENT ':' type_expr ';'
+     but cast3ParseExt.e's handler for instance_simple expects
+     a different number of children than the .y production provides.
+  2. The generated ParseExt has "too many actual parameters" at
+     line 3018 — likely a new production that was added to .y but
+     whose .e handler wasn't updated (or vice versa).
+
+Resolution needed:
+  - Either revert the merge that broke the build
+  - Or fix cast3ParseExt.e to match the updated cast3.y
+  - The supervisor should verify whether the grammar or the
+    extension is authoritative
