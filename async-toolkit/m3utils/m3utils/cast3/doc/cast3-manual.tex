@@ -801,7 +801,7 @@ types, provides procedure/task bodies, and contains the
 \section{Syntax}
 
 \begin{lstlisting}
-module Name(extra_param : nat) exports InterfaceName;
+module Name(W : nat; Depth : nat) exports InterfaceName(W);
   imports
   reveals
   private declarations
@@ -809,11 +809,13 @@ begin
 end Name.
 \end{lstlisting}
 
-A module inherits the parameters of its exported interface(s)
-and may declare additional parameters of its own.
+A module declares all its parameters explicitly --- there is
+no silent inheritance from the exported interface.  The
+\keyword{exports} clause passes the module's parameters to
+each exported interface (see~\S\ref{sec:exports}).
 
 If \keyword{exports} is omitted, the module exports an interface
-of the same name.
+of the same name (with matching parameters, if any).
 
 \section{Reveal}
 \label{sec:reveal}
@@ -877,23 +879,65 @@ typical pattern is:
   \texttt{reveal T <: Parent.T;}
 \end{enumerate}
 
-\section{Visibility Control via Exports}
+\section{Exports}
+\label{sec:exports}
 
-A module's \keyword{exports} clause determines which interface's names
-it implements (visibility control, following M3).  Alternative
-implementations use the type system (\keyword{extends}/\keyword{replace}).
-Only one module may export a given interface in a program.
-
-\section{Multiple Interfaces per Module}
+A module's \keyword{exports} clause declares which interfaces the
+module implements (following M3).  The clause carries parameter
+bindings: the module's own parameters are passed to each exported
+interface.
 
 \begin{lstlisting}
-module Impl exports Compute, Debug;
+module SkidBuffer(W : nat; Depth : nat) exports Buffer(W);
+  reveal T <: Buffer(W).T;
   reveal T = process
     chp { ... }
   end;
 begin
-end Impl.
+end SkidBuffer.
 \end{lstlisting}
+
+Here \texttt{SkidBuffer} has two parameters (\texttt{W} and
+\texttt{Depth}) but exports \texttt{Buffer} with only \texttt{W}.
+The \texttt{exports Buffer(W)} clause binds the module's \texttt{W}
+to the interface's \texttt{W}.
+
+Rules:
+\begin{itemize}[nosep]
+\item \keyword{exports} goes on the module, not the interface.
+\item Parameters in \keyword{exports} must come from the module's
+  own parameter list.
+\item If \keyword{exports} is omitted, the module exports the
+  interface with the same name (M3 default).
+\item A module may export multiple interfaces.
+\item Only one module may export a given interface in a program.
+\item The module must provide bodies for all procedures declared
+  in the exported interfaces, and definitive revelations for all
+  opaque types.
+\end{itemize}
+
+\subsection{Multiple Interfaces}
+
+\begin{lstlisting}
+module MipsCore(W : nat)
+  exports MipsDecode(W), MipsExecute(W);
+  (* procedure bodies for both interfaces *)
+begin
+end MipsCore.
+\end{lstlisting}
+
+\subsection{Exports vs.\ Reveal}
+
+\keyword{exports} and \keyword{reveal} serve different purposes:
+\begin{itemize}[nosep]
+\item \texttt{exports IntfA(W)} --- ``I provide procedure bodies
+  for IntfA(W).''
+\item \texttt{reveal T <: IntfA(W).T} --- ``my type T is a
+  subtype of IntfA's T.''
+\end{itemize}
+
+Both may be needed when a module implements an interface that
+declares both procedures and opaque types.
 
 
 %======================================================================
@@ -949,17 +993,20 @@ interface WordFIFO = FIFO(Elem := WordData, Depth := 4)
   end WordFIFO.
 \end{lstlisting}
 
-\section{Module Parameter Inheritance}
+\section{Module Parameters}
 
-A module implementing a parameterized interface inherits those
-parameters automatically:
+A module declares its own parameters explicitly.  There is no
+silent inheritance from the exported interface.  If a module
+exports a parameterized interface, the module must have its own
+parameter list and pass parameters through the \keyword{exports}
+clause:
 
 \begin{lstlisting}
-interface Stage(W : nat);
+interface Buffer(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
-end Stage.
+end Buffer.
 
-module Stage;  (* inherits W from interface *)
+module Buffer(W : nat);    (* W declared explicitly *)
   reveal T = process
     chp {
       var x : bits[W];
@@ -969,25 +1016,29 @@ module Stage;  (* inherits W from interface *)
     }
   end;
 begin
-end Stage.
+end Buffer.
 \end{lstlisting}
 
-A module may add its own parameters:
+A module may have more parameters than its exported interface:
 
 \begin{lstlisting}
-module FastStage(K : nat) exports Stage;
-  (* inherits W from Stage; adds K *)
-  reveal T = process
+module SkidBuffer(W : nat; Depth : nat) exports Buffer(W);
+  reveal T <: Buffer(W).T;          (* subtype claim *)
+  reveal T = process                (* concrete definition *)
     chp {
-      var x : bits[W];
+      var stage : array [0..Depth-1] of bits[W];
       begin
-        *[ L?x; R!(x + K) ]
+        (* ... pipeline of Depth stages ... *)
       end
     }
   end;
 begin
-end FastStage.
+end SkidBuffer.
 \end{lstlisting}
+
+Here \texttt{SkidBuffer} has two parameters but exports
+\texttt{Buffer} with only \texttt{W}.  The extra parameter
+\texttt{Depth} is private to the implementation.
 
 
 %======================================================================
@@ -2056,7 +2107,7 @@ non-terminals in \nonterminal{italic}.
 
 \begin{grammar}
 <module\_decl> ::= `module' <ident> [ `(' <param\_list> `)' ]
-  [ `exports' <ident\_list> ] `;'
+  [ `exports' <exports\_list> ] `;'
   \{ <import\_stmt> \}
   \{ <module\_body\_item> \}
   `begin'
@@ -2067,6 +2118,10 @@ non-terminals in \nonterminal{italic}.
 \alt <type\_decl>
 \alt <proc\_decl>
 \alt <task\_decl>
+
+<exports\_list> ::= <exports\_item> \{ `,' <exports\_item> \}
+
+<exports\_item> ::= <ident> [ `(' <actual\_list> `)' ]
 \end{grammar}
 
 \section{Generics and Instantiation}
