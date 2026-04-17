@@ -791,6 +791,8 @@ mul_expr: { val : TEXT; }
   mul    { $$.val := "(mul " & $1 & " " & $2 & ")" }
   slash_div { $$.val := "(div " & $1 & " " & $2 & ")" }
   pct_mod   { $$.val := "(mod " & $1 & " " & $2 & ")" }
+  div_kw    { $$.val := "(floored-div " & $1 & " " & $2 & ")" }
+  mod_kw    { $$.val := "(floored-mod " & $1 & " " & $2 & ")" }
 
 unary_expr: { val : TEXT; }
   single { $$.val := $1 }

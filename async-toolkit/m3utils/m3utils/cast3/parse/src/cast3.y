@@ -437,6 +437,8 @@ mul_expr:
   mul                      mul_expr '*' unary_expr
   slash_div                mul_expr '/' unary_expr
   pct_mod                  mul_expr '%' unary_expr
+  div_kw                   mul_expr T_DIV_KW unary_expr
+  mod_kw                   mul_expr T_MOD_KW unary_expr
 
 unary_expr:
   single                   exp_expr
