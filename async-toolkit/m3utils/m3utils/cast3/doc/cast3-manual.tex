@@ -268,6 +268,80 @@ Throughout this manual:
 \end{itemize}
 
 %======================================================================
+\chapter{Elaboration and Execution}
+\label{ch:phases}
+%======================================================================
+
+A CAST-3 program has two phases of life: \emph{elaboration} and
+\emph{execution}.  Understanding this distinction is essential to
+understanding the language.
+
+\section{Elaboration}
+
+Elaboration is what the compiler does.  It processes the source
+text, resolves imports, instantiates generics, evaluates constant
+expressions, checks types, and produces a \emph{flat design}: a
+fully resolved network of processes connected by channels, with
+no remaining parameters, generics, or symbolic references.
+
+Everything outside \keyword{chp\{\}} blocks is elaboration-time:
+\begin{itemize}[nosep]
+\item Type declarations and type expressions.
+\item Constant declarations (\keyword{const}).
+\item Generic parameters and instantiation.
+\item Import resolution.
+\item Opaque-type revelation.
+\item Procedure evaluation (procedures are pure and may be
+  called in constant expressions).
+\item Loop and conditional constructs in \keyword{subcells}
+  and \keyword{extends} blocks.
+\item Parallel replication (\verb|<,i:N:body>|) and reduce
+  expressions --- the bound $N$ must be an elaboration-time
+  constant.
+\end{itemize}
+
+The elaboration language is Turing-complete: procedures may
+recurse, use selections and loops, and call external functions.
+This enables computation of ECC check-bit counts, CRC polynomials,
+address-decode tables, and other compile-time values.
+
+\section{Execution}
+
+Execution is what the hardware does (or what the simulator
+models).  It is the runtime behavior of the CHP processes
+produced by elaboration.
+
+Everything inside \keyword{chp\{\}} blocks is execution-time:
+\begin{itemize}[nosep]
+\item Variable declarations and assignments.
+\item Channel communication: send (\op{!}) and receive (\op{?}).
+\item Sequential composition (\op{;}), parallel composition (\op{,}).
+\item Guarded selection (\op{[~]}) and repetition (\op{*[~]}).
+\item Runtime counted loops (\verb|<i:N:body>|) --- here $N$ is
+  evaluated once at loop entry and need not be a constant.
+\item Probes, assertions, print statements.
+\end{itemize}
+
+\section{The Boundary}
+
+The two phases do not mix.  Values cannot cross from execution
+back to elaboration:
+\begin{itemize}[nosep]
+\item A \keyword{const} may not reference a CHP variable.
+\item A type expression may not depend on a runtime value.
+\item A generic parameter may not be a runtime expression.
+\end{itemize}
+
+The boundary is syntactically clear: the braces of
+\keyword{chp\{\}} mark the transition.  Everything outside is
+elaboration; everything inside is execution.  The only
+elaboration-time constructs permitted inside \keyword{chp\{\}}
+are parallel replication (\verb|<,i:N:body>|) and reduce
+expressions, both of which require constant bounds and are
+fully unrolled before execution begins.
+
+
+%======================================================================
 \chapter{Lexical Structure}
 \label{ch:lex}
 %======================================================================
@@ -1892,44 +1966,10 @@ Types & Rule \\
 \end{center}
 
 
-%======================================================================
-\chapter{Static and Dynamic Evaluation}
-\label{ch:static}
-%======================================================================
-
-\section{The Boundary}
-
-Everything outside \keyword{chp\{\}} blocks is static
-(elaboration-time): \keyword{const} declarations, type
-expressions, generic parameters, loop/conditional in
-\keyword{subcells} and \keyword{extends}.
-
-Everything inside \keyword{chp\{\}} blocks is dynamic (runtime),
-except parallel replication (\verb|<,i:N:body>|) and reduce
-expressions (which require elaboration-time~$N$).  The sequential
-counted loop \verb|<i:N:body>| is runtime.
-
-\section{Elaboration-Time Constants}
-
-\begin{lstlisting}
-const BIAS = 2**(ebits - 1) - 1;
-const LIMIT = min(100, 255);
-\end{lstlisting}
-
-Procedures are fully evaluated at elaboration time.  The
-elaboration language is Turing-complete: procedures may recurse,
-use loops and conditionals, and call external functions via
-the Modula-3 FFI.  This enables computation of ECC check-bit
-counts, CRC polynomials, address-decode tables, and other
-compile-time values.
-
-\section{What Cannot Cross the Boundary}
-
-\begin{itemize}
-\item A \keyword{const} may not reference a CHP variable.
-\item A type expression may not depend on a runtime value.
-\item A generic parameter may not be a runtime expression.
-\end{itemize}
+% Static and Dynamic Evaluation material is now in Chapter 2
+% (Elaboration and Execution).  The label is retained for
+% backward compatibility of cross-references.
+\phantomsection\label{ch:static}
 
 
 %======================================================================
