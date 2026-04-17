@@ -573,12 +573,21 @@
   (if (not (and (pair? design) (eq? (car design) 'flat-design)))
       (error "cast3c-compile-design!: expected (flat-design ...)"))
 
-  ;; Step 0: Register functions, constants, and type definitions from
-  ;; the design level so they persist across per-process compilations.
+  ;; Step 0: Register constants FIRST, substitute them in the design,
+  ;; THEN register functions.  This ensures func-def bodies have
+  ;; constants resolved (e.g. MASK32 → 4294967295) before they go
+  ;; into the persisted func table.  Without this ordering, the
+  ;; inlined function bodies retain (ident "MASK32") references that
+  ;; the per-process compilation can't resolve (the per-process
+  ;; wrapper has no const-defs).
   (set! *cast3c-func-table* '())
   (set! *cast3c-constants* '())
-  (cast3c-register-funcs! design)
+  (set! *cast3c-iface-constants* '())
   (cast3c-register-constants! design)
+  (let ((design (if (null? *cast3c-constants*)
+                    design
+                    (cast3c-substitute-constants design))))
+  (cast3c-register-funcs! design)
   (cast3c-reset-records!)
   (cast3c-process-type-defs! design)
 
@@ -643,7 +652,7 @@
       ;; Step 4: Report
       (display "cast3c-topology: compilation complete.")
       (newline)
-      topology)))
+      topology))))
 
 
 ;; ===================================================================
