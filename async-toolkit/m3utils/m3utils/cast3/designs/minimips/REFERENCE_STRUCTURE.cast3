@@ -399,7 +399,7 @@ interface MipsSeq;
     +LoadAddr  : port MipsTypes.addr;
     -LoadData  : port MipsTypes.word;
     +Result    : port MipsTypes.word;
-    -Interrupt : port bool
+    -Interrupt : port nil
   );
 end MipsSeq.
 
@@ -411,7 +411,7 @@ module MipsSeq;
     +LoadAddr  : port MipsTypes.addr;
     -LoadData  : port MipsTypes.word;
     +Result    : port MipsTypes.word;
-    -Interrupt : port bool
+    -Interrupt : port nil
   ) =
   chp {
     var
@@ -447,14 +447,7 @@ module MipsSeq;
              This is the ONE nondeterministic selection in the design:
              the environment decides when interrupts arrive. *)
           exc_code := EXC_NONE;
-          [ #Interrupt ->
-              var irq : bool;
-              begin
-                Interrupt ? irq;
-                [ irq -> exc_code := EXC_INT
-                [] else -> skip
-                ]
-              end
+          [ #Interrupt -> Interrupt?; exc_code := EXC_INT
           :  else -> skip
           ];
 
