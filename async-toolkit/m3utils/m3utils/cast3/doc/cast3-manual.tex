@@ -861,6 +861,9 @@ Brings a single name into scope without qualification.
 \section{Import Semantics}
 
 \begin{itemize}
+\item \texttt{import X} looks for a file named \texttt{X.cast3}.
+  No case conversion is applied: the file name must match the
+  interface or module name exactly.
 \item Imports are resolved at elaboration time.
 \item Circular imports are rejected.
 \item Dot~\op{.} is used for both interface qualification and
@@ -1399,8 +1402,12 @@ Expression & Truncated & Floored \\
 \midrule
 \texttt{7 / 2} & 3 & 3 \\
 \texttt{7 \% 2} & 1 & 1 \\
-\texttt{-7 / 2} & -3 & -4 \\
-\texttt{-7 \% 2} & -1 & 1 \\
+\texttt{-7 / 2} & $-3$ & $-4$ \\
+\texttt{-7 \% 2} & $-1$ & 1 \\
+\texttt{7 / -2} & $-3$ & $-4$ \\
+\texttt{7 \% -2} & 1 & $-1$ \\
+\texttt{-7 / -2} & 3 & 3 \\
+\texttt{-7 \% -2} & $-1$ & $-1$ \\
 \bottomrule
 \end{tabular}
 \end{center}
