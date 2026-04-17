@@ -161,10 +161,13 @@ The following decisions supersede the original draft manual:
   (\texttt{Intf.T}) and record field access (\texttt{r.field}).
   Context resolves ambiguity.
 
-\item \textbf{TYPE declared once, REVEAL for subtypes.}
-  A type name is declared once in an interface with optional
-  opaque bound.  A \keyword{reveal} in a module establishes
-  the concrete type, with port mapping for process types.
+\item \textbf{TYPE declares names; REVEAL provides information.}
+  Every type name is introduced exactly once by a \keyword{type}
+  declaration, either concretely (\texttt{type~T~=~U}) or
+  opaquely (\texttt{type~T~<:~U}).  A \keyword{reveal} never
+  introduces a name --- it tells the compiler more about an
+  opaque type that was already declared.  This follows Modula-3
+  exactly (SRC-RR-52~\S4, ``Opaque types'' and ``Revelations'').
 
 \item \textbf{Named parameters anywhere, currying.}
   All call sites (instantiation, procedure, task) accept named
@@ -660,15 +663,40 @@ followed by a period.
 
 \section{Declarations in Interfaces}
 
+An interface may contain:
+
 \begin{enumerate}
-\item \keyword{type} declarations (full or opaque)
+\item \keyword{type} declarations --- concrete or opaque
 \item \keyword{const} declarations
+\item \keyword{reveal} --- partial revelations (see~\S\ref{sec:reveal})
 \item \keyword{procedure} signatures (no body)
 \item \keyword{task} signatures (no body)
 \item \keyword{external procedure} / \keyword{external task}
 \item \keyword{assume}, \keyword{guarantee}, \keyword{invariant}
 \item \keyword{ghost var} declarations
 \end{enumerate}
+
+\subsection{Type Declarations}
+
+A \keyword{type} declaration introduces a type name.  Every type
+name in the program is introduced by exactly one \keyword{type}
+declaration.  There are two forms:
+
+\begin{lstlisting}
+type word = bits[32];                        (* concrete *)
+type T <: process (-L : port bits[W]; +R : port bits[W]);  (* opaque *)
+\end{lstlisting}
+
+A \emph{concrete} declaration (\texttt{type~T~=~U}) makes T
+a fully known type --- its structure is visible wherever T is
+visible.
+
+An \emph{opaque} declaration (\texttt{type~T~<:~U}) declares T as
+a name for some unspecified subtype of U.  The concrete definition
+of T is hidden; clients can use T only through the operations that
+U permits.  The concrete definition is supplied elsewhere by a
+\keyword{reveal} (see~\S\ref{sec:reveal}).  This is the standard
+Modula-3 mechanism for information hiding.
 
 \section{Example}
 
@@ -680,6 +708,10 @@ interface Adder(W : nat);
   guarantee correct : S = A + B;
 end Adder.
 \end{lstlisting}
+
+Here \texttt{T} is opaque: the interface declares its port
+signature but not its behavior.  A module implementing Adder
+will reveal the concrete process body.
 
 
 %======================================================================
@@ -710,13 +742,20 @@ If \keyword{exports} is omitted, the module exports an interface
 of the same name.
 
 \section{Reveal}
+\label{sec:reveal}
 
-Four forms:
+A \keyword{reveal} provides information about an opaque type.
+Unlike \keyword{type}, a reveal \emph{never introduces a new
+name} --- it tells the compiler more about a name that already
+exists (following Modula-3, SRC-RR-52~\S4).
+
+There are two kinds of revelation: \emph{definitive} and
+\emph{partial}.
+
+\subsection{Definitive Revelation}
 
 \begin{lstlisting}
-reveal T = concrete_type;              (* full type *)
-reveal T <: supertype;                 (* partial *)
-reveal T <: X.T (R => ReadPort);       (* partial with port mapping *)
+reveal T = concrete_type;              (* non-process *)
 reveal T = process                     (* process body *)
   chp { ... }
   subcells { ... }
@@ -725,11 +764,44 @@ reveal T = process                     (* process body *)
 end;
 \end{lstlisting}
 
-A \keyword{reveal} establishes the concrete definition of an
-opaque type.  For process types, it provides the implementation.
-Port names in the reveal must match the interface declaration.
-Port mapping (\texttt{R => ReadPort}) allows renaming when a partial
-reveal claims subtype relationship with different port names.
+A definitive revelation establishes the concrete definition of
+an opaque type.  There must be exactly one definitive revelation
+for each opaque type in the program.  For process types, the
+revelation provides the behavioral implementation.
+
+\subsection{Partial Revelation}
+
+\begin{lstlisting}
+reveal T <: supertype;
+reveal T <: X.T (R => ReadPort);       (* with port mapping *)
+\end{lstlisting}
+
+A partial revelation asserts that T is a subtype of the given
+type.  There may be any number of partial revelations for the
+same opaque type.  Within the scope of the revelation, T is known
+to be a subtype, which allows T to be used wherever the supertype
+is expected.
+
+Port mapping (\texttt{R => ReadPort}) allows renaming when the
+partial reveal claims subtype relationship with different port
+names.
+
+\subsection{Where Revelations Appear}
+
+Revelations are allowed at the top level of both interfaces and
+modules.  A revelation in an interface can be imported into any
+scope where the additional type information is needed.  The
+typical pattern is:
+
+\begin{enumerate}
+\item An interface declares an opaque type:
+  \texttt{type T <: process (...);}
+\item A module reveals the concrete process body:
+  \texttt{reveal T = process chp \{ ... \} end;}
+\item Optionally, another interface provides a partial revelation
+  to establish a subtype relationship:
+  \texttt{reveal T <: Parent.T;}
+\end{enumerate}
 
 \section{Visibility Control via Exports}
 
