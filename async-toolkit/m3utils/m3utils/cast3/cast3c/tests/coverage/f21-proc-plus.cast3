@@ -1,11 +1,11 @@
 (* Feature 21: Procedure with + (out) parameter. *)
 interface F21ProcPlus;
-  procedure setv(r : +bits[8]);
+  procedure setv(+r : bits[8]);
   type T <: process (+R : port bits[8]);
 end F21ProcPlus.
 
 module F21ProcPlus;
-  procedure setv(r : +bits[8]) =
+  procedure setv(+r : bits[8]) =
   begin
     r := 16_5A
   end;

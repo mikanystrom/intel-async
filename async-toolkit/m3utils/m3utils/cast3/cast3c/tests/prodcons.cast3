@@ -5,7 +5,7 @@ end Producer.
 module Producer;
   reveal T = process
     chp {
-      var i : nat[8] := 0;
+      var i : nat[8] = 0;
       *[ R!i; i := i + 1 ]
     }
   end;

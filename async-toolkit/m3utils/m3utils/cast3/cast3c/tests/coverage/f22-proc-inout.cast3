@@ -1,11 +1,11 @@
 (* Feature 22: Procedure with +- (in-out / VAR) parameter. *)
 interface F22ProcInOut;
-  procedure bump(x : +-bits[8]);
+  procedure bump(+-x : bits[8]);
   type T <: process (+R : port bits[8]);
 end F22ProcInOut.
 
 module F22ProcInOut;
-  procedure bump(x : +-bits[8]) =
+  procedure bump(+-x : bits[8]) =
   begin
     x := x + 1
   end;
