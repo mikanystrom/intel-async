@@ -115,7 +115,9 @@
 (define (m3-map-decltype type)
   ;; returns interface
   (cond ((string-type?  type) "CspString")
-        ((boolean-type? type) "CspBoolean")
+        ;; CHP-3: booleans are 0/1 integers, use UInt1 to avoid
+        ;; M3 BOOLEAN/INTEGER type clashes in Word.And, ORD, etc.
+        ((boolean-type? type) (if (chp3-mode?) "UInt1" "CspBoolean"))
 
         ((array-type?   type)
          (m3-map-decltype (array-elemtype type)))
@@ -127,11 +129,17 @@
         
         ((integer-type? type)
          (let ((width (cadddr type)))
-           (cond ((not (bigint? width)) "DynamicInt")
-                 ((caddr type)
-                  (string-append "SInt" (bf width)))
+           (cond ;; CHP-3: pack/unpack produces regular Scheme integers for widths
+                 ((and (not (bigint? width))
+                       (not (and (number? width) (integer? width))))
+                  "DynamicInt")
+                 ;; Signed check: (caddr type) is the signed flag.
+                 ;; Use eq? #t to avoid treating 0 (the integer zero,
+                 ;; sometimes used as "false" by the pipeline) as signed.
+                 ((eq? (caddr type) #t)
+                  (string-append "SInt" (if (bigint? width) (bf width) (number->string width))))
                  (else
-                  (string-append "UInt" (bf width)))
+                  (string-append "UInt" (if (bigint? width) (bf width) (number->string width))))
                  );;dnoc
            );;tel
          )
@@ -142,14 +150,16 @@
 (define (m3-mask-native-assign lhs-type rhs)
   (if (not (integer-type? lhs-type)) (error))
 
-  (let* ((signed  (caddr lhs-type))
+  (let* ((signed  (eq? (caddr lhs-type) #t))
          (width   (cadddr lhs-type))
          (m3-type (m3-map-decltype lhs-type))
          (sx0    (if signed (sa m3-type "Ops.SignExtend") ""))
          )
-         
 
-    (cond ((not (bigint? width)) (error))
+
+    (cond ((and (not (bigint? width))
+                (not (and (number? width) (integer? width))))
+           (error))
 
           (else (sa sx0
                     "(Word.And("
@@ -1553,14 +1563,19 @@
   )
 
 (define (m3-force-type pc cat m3scratch x)
-  (if (literal? x)
-      (format-int-literal pc cat x)
-      (let ((x-category (classify-expr-type pc x)))
-        (m3-compile-convert-type x-category
-                                 cat
-                                 m3scratch
+  (cond
+   ;; CHP-3: boolean literals folded by cspc → convert to 0/1
+   ((boolean? x)
+    (if x (if (chp3-mode?) "1" "-1") "0"))
+   ((literal? x)
+    (format-int-literal pc cat x))
+   (else
+    (let ((x-category (classify-expr-type pc x)))
+      (m3-compile-convert-type x-category
+                               cat
+                               m3scratch
                                  (m3-format-designator pc x)
-                                 ))))
+                                 )))))
 
 (define m3-binary-infix-ops '(+ / % * - 
                                 )
@@ -1620,7 +1635,8 @@
 (define (m3-compile-native-binop cat builder op a-arg b-arg)
   (dis "m3-compile-native-binop : " cat " " op " " a-arg " " b-arg dnl)
   (cond ;; CHP-3: comparison operators → ORD(a op b)
-        ((and (eq? 'native cat) (member op m3-binary-cmp-ops))
+        ;; Comparisons always produce 0/1, so handle for ALL categories.
+        ((member op m3-binary-cmp-ops)
          (builder (sa "ORD( " a-arg " " (m3-map-cmp-op op) " " b-arg " )")))
 
         ((and (eq? 'native cat) (member op m3-binary-infix-ops))
@@ -1706,12 +1722,20 @@
                   
          (in-range (range-contains? tgt-rng ass-rng))
 
-         (comp-lhs 
+         ;; CHP-3: after boolean normalization, formerly-boolean
+         ;; variables are UInt1 (1-bit).  Word.Not on these produces
+         ;; a full-width result that MUST be masked.  Force mask for
+         ;; narrow targets when the RHS is a unary 'not expression.
+         (force-mask (and (chp3-mode?)
+                          (unary-expr? rhs)
+                          (eq? (car rhs) 'not)))
+
+         (comp-lhs
           (sa (m3-format-designator pc lhs) " := "))
 
          (builder
           (lambda(rhs)
-            (if in-range
+            (if (and in-range (not force-mask))
                 (sa comp-lhs rhs)
                 (sa comp-lhs (m3-mask-native-assign tgt-type rhs))
                 )))
@@ -2535,23 +2559,26 @@
     (sa lhs-txt " := " rhs-txt)
     )
 
-  (cond ((boolean-type? lty) (simple))
-        ((string-type? lty) (simple))
-        ((m3-natively-representable-type? lty) (simple))
-        ((m3-dynamic-int-type? lty)
+  ;; If lty is an array type, classify using the element type.
+  ;; m3-compile-array-assign passes the full array type, not the element.
+  (let ((ety (if (array-type? lty) (array-elemtype lty) lty)))
+  (cond ((boolean-type? ety) (simple))
+        ((string-type? ety) (simple))
+        ((m3-natively-representable-type? ety) (simple))
+        ((m3-dynamic-int-type? ety)
          (sa "Mpz.set( " lhs-txt " , " rhs-txt ")")
          )
 
-        ((struct-type? lty)
-         (let* ((snm    (struct-type-name lty))
+        ((struct-type? ety)
+         (let* ((snm    (struct-type-name ety))
                 (m3snm  (m3-struct snm))
                )
           (sa m3snm "_assign(" lhs-txt " , " rhs-txt ")")
           );;tel*
          )
-        
-         (else (error "can't assign to array element " lhs-txt " of type " lty))
-        )
+
+         (else (error "can't assign to array element " lhs-txt " of type " ety))
+        ))
   )
 
 (define (m3-compile-assign pc stmt)
@@ -3132,8 +3159,13 @@
            (loop (cdr p))
            )
           
-          (else          
-           (w "ELSIF " (m3-compile-value pc 'x (caar p)) " THEN" dnl)
+          (else
+           ;; CHP-3: after boolean normalization, guard values are integers.
+           ;; M3's ELSIF requires BOOLEAN, so wrap with "# 0".
+           (let ((guard-val (m3-compile-value pc 'x (caar p))))
+             (w "ELSIF " (if (chp3-mode?)
+                             (sa "( " guard-val " # 0 )")
+                             guard-val) " THEN" dnl))
            (command)
            (loop (cdr p))
            )
