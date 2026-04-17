@@ -30,7 +30,7 @@ module ArithOps(N : nat);
     mask := (1 << n) - 1;
     sign_bit := 1 << (n - 1);
     [ (x & sign_bit) # 0 -> sign_ext := (x | (MASK ^ mask)) & MASK
-    : else -> sign_ext := x & mask
+    [] else -> sign_ext := x & mask
     ]
   end sign_ext;
 
@@ -38,9 +38,9 @@ module ArithOps(N : nat);
   (* Signed less-than: return 1 if a <_s b, else 0. *)
   begin
     [ a >= SIGN_BIT & b < SIGN_BIT -> signed_lt := 1
-    : a < SIGN_BIT & b >= SIGN_BIT -> signed_lt := 0
-    : a < b -> signed_lt := 1
-    : else -> signed_lt := 0
+    [] a < SIGN_BIT & b >= SIGN_BIT -> signed_lt := 0
+    [] a < b -> signed_lt := 1
+    [] else -> signed_lt := 0
     ]
   end signed_lt;
 
@@ -49,7 +49,7 @@ module ArithOps(N : nat);
   begin
     [ x >= SIGN_BIT ->
         arith_shr := ((x >> amt) | (MASK << (N - amt))) & MASK
-    : else -> arith_shr := x >> amt
+    [] else -> arith_shr := x >> amt
     ]
   end arith_shr;
 
@@ -61,9 +61,9 @@ module ArithOps(N : nat);
     sum := (a + b) & MASK;
     [ a >= SIGN_BIT & b >= SIGN_BIT & sum < SIGN_BIT ->
         add_overflows := true
-    : a < SIGN_BIT & b < SIGN_BIT & sum >= SIGN_BIT ->
+    [] a < SIGN_BIT & b < SIGN_BIT & sum >= SIGN_BIT ->
         add_overflows := true
-    : else -> add_overflows := false
+    [] else -> add_overflows := false
     ]
   end add_overflows;
 
@@ -298,9 +298,10 @@ interface MipsExecute;
   );
 end MipsExecute.
 
+interface MipsArith = ArithOps(MipsTypes.wordsize);
+
 module MipsExecute;
-  import MipsTypes;
-  interface MipsArith = ArithOps(MipsTypes.wordsize);
+  import MipsTypes, MipsArith;
 
   procedure exec_rtype(
     -instr  : MipsTypes.rtype_fields,
@@ -316,18 +317,18 @@ module MipsExecute;
     r.dest := instr.rd;
     [ instr.fn = FN_ADDU ->
         r.value := (rs_val + rt_val) & MipsArith.MASK
-    : instr.fn = FN_ADD ->
+    [] instr.fn = FN_ADD ->
         r.value := (rs_val + rt_val) & MipsArith.MASK;
         [ MipsArith.add_overflows(rs_val, rt_val) ->
             r.exc_code := EXC_OVF; r.reg_write := false
-        : else -> skip
+        [] else -> skip
         ]
-    : instr.fn = FN_SLT ->
+    [] instr.fn = FN_SLT ->
         r.value := b2i(MipsArith.signed_lt(rs_val, rt_val) = 1)
-    : instr.fn = FN_SLL ->
+    [] instr.fn = FN_SLL ->
         r.value := (rt_val << instr.sa) & MipsArith.MASK
     (* ... remaining R-type instructions ... *)
-    : else ->
+    [] else ->
         r.exc_code := EXC_RI; r.reg_write := false
     ];
     exec_rtype := r
