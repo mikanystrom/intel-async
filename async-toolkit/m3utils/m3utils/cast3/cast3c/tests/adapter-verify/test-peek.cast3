@@ -1,0 +1,15 @@
+interface TestPeek;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TestPeek.
+module TestPeek;
+  reveal T = process (-L : port nat[8]; +R : port nat[8]) =
+  chp {
+    var x : nat[8];
+    *[
+      x := L#?;
+      L?x;
+      R!x
+    ]
+  }
+  end;
+end TestPeek.

@@ -1,0 +1,12 @@
+interface TestCond;
+  type T <: process (+R : port nat[32]);
+end TestCond.
+module TestCond;
+  reveal T = process (+R : port nat[32]) =
+  chp {
+    var x : nat[32];
+    x := 42;
+    R! <? x > 10 -> x : else -> 0 >
+  }
+  end;
+end TestCond.

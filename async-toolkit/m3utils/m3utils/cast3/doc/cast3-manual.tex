@@ -182,10 +182,12 @@ The following decisions supersede the original draft manual:
 
   CHP-3 has \emph{both} forms of integer division:
   \begin{itemize}[nosep]
-  \item \op{/}~\op{\%} --- truncated (toward zero) per FCSP.
+  \item \op{/}~\op{\%} --- truncated (toward zero) per FCSP
+        (FCSP manual~\S2, ``Arithmetic and string operators'').
         Division by zero returns~0.
-  \item \keyword{div}~\keyword{mod} --- floored (toward $-\infty$) per M3.
-        Division by zero is an error.
+  \item \keyword{div}~\keyword{mod} --- floored (toward $-\infty$) per
+        Modula-3 (SRC-RR-52~\S6, ``Arithmetic operations'').
+        Division by zero is a checked runtime error.
   \end{itemize}
 
   Conditional expression: \op{<?}~\nonterminal{cond}~\op{->}~%
@@ -1374,10 +1376,17 @@ infix operator; see~\S\ref{sec:cond-expr}.
 
 \op{+}, \op{-}, \op{*}, \op{/}~(truncated integer quotient),
 \op{\%}~(truncated integer remainder), \op{**}~(exponentiation).
+The \op{/} and \op{\%} operators follow FCSP semantics
+(FCSP manual~\S2, ``Arithmetic and string operators''):
+truncated toward zero, with division by zero returning~0.
 
 CHP-3 also provides \keyword{div}~(floored quotient) and
-\keyword{mod}~(floored remainder).  These differ from \op{/}/\op{\%}
-when the dividend is negative:
+\keyword{mod}~(floored remainder), following
+Modula-3 (SRC-RR-52~\S6, ``Arithmetic operations''):
+\texttt{x div y} is the floor of the real quotient;
+\texttt{x mod y} is defined as \texttt{x - y * (x div y)}.
+Division by zero is a checked runtime error.
+These differ from \op{/}/\op{\%} when the dividend is negative:
 
 \begin{center}
 \begin{tabular}{lll}
@@ -1392,9 +1401,10 @@ Expression & Truncated & Floored \\
 \end{tabular}
 \end{center}
 
-Hardware designs typically use truncated division (\op{/}, \op{\%}).
-Use \keyword{div}/\keyword{mod} only when floored semantics are needed
-(e.g., modular arithmetic on signed values).
+Hardware designs typically use truncated division (\op{/}, \op{\%})
+since it matches the behavior of Verilog and most ALUs.
+Use \keyword{div}/\keyword{mod} only when floored semantics are
+needed (e.g., modular arithmetic on signed values).
 
 \section{Bracketed Conditional Expression}
 \label{sec:cond-expr}
