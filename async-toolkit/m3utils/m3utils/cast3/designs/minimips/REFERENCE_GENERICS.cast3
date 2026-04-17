@@ -35,9 +35,8 @@ module SkidBuffer(W : nat; Depth : nat);
   chp {
     (* Pipeline of Depth stages, each a simple latch.
        Stage 0 reads from L, stage Depth-1 writes to R. *)
-    var
-      stage : array [0..Depth-1] of bits[W];
-      i     : nat;
+    var stage : array [0..Depth-1] of bits[W];
+    var i     : nat;
     begin
       i := 0;
       *[ L ? stage[0];
@@ -63,22 +62,21 @@ module FIFOBuffer(W : nat; Depth : nat);
 
   type T = process (-L : port bits[W]; +R : port bits[W]) =
   chp {
-    var
-      buf  : array [0..Depth-1] of bits[W];
-      head : nat;
-      tail : nat;
-      cnt  : nat;
+    var buf  : array [0..Depth-1] of bits[W];
+    var head : nat;
+    var tail : nat;
+    var cnt  : nat;
     begin
       head := 0;
       tail := 0;
       cnt := 0;
       *[ [ cnt < Depth ->
              L ? buf[tail];
-             tail := (tail + 1) mod Depth;
+             tail := (tail + 1) % Depth;
              cnt++
          [] cnt > 0 ->
              R ! buf[head];
-             head := (head + 1) mod Depth;
+             head := (head + 1) % Depth;
              cnt--
          ]
       ]
@@ -161,9 +159,9 @@ module Pipeline(W : nat; Buf : interface);
     var c1 : channel(bits[W]);
     var c2 : channel(bits[W]);
 
-    var src : Source(W).T(R => c1);
-    var mid : Buf.T(L => c1, R => c2);
-    var snk : Sink(W).T(L => c2);
+    var src : new Source(W).T(R => c1);
+    var mid : new Buf.T(L => c1, R => c2);
+    var snk : new Sink(W).T(L => c2);
   }
   end;
 end Pipeline.
@@ -194,8 +192,8 @@ end Elem.
 
 interface ElemPair;
   type T = record
-    first  : bits[8];
-    second : bits[8];
+    fst    : bits[8];
+    snd    : bits[8];
   end;
 end ElemPair.
 
@@ -217,9 +215,8 @@ module TypedSkidBuffer(Elem : interface; Depth : nat);
 
   type T = process (-L : port Elem.T; +R : port Elem.T) =
   chp {
-    var
-      stage : array [0..Depth-1] of Elem.T;
-      i     : nat;
+    var stage : array [0..Depth-1] of Elem.T;
+    var i     : nat;
     begin
       *[ L ? stage[0];
          <i : 1..Depth-1 : stage[i] := stage[i-1] >;

@@ -24,7 +24,7 @@
   (module "ArithTest" (exports "ArithTest")
     (reveal "T" (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (var-decl "q" (nat-sugar-type (int-lit 8))) (var-decl "r" (nat-sugar-type (int-lit 8))) (recv (ident "X") (ident "x")) (assign (ident "q") (div (ident "x") (int-lit 10))) (assign (ident "r") (mod (ident "x") (int-lit 10))) (send (ident "Q") (ident "q")) (send (ident "R") (ident "r")))))))
+        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (var-decl "q" (nat-sugar-type (int-lit 8))) (var-decl "r" (nat-sugar-type (int-lit 8))) (chp-block (seq (recv (ident "X") (ident "x")) (assign (ident "q") (div (ident "x") (int-lit 10))) (assign (ident "r") (mod (ident "x") (int-lit 10))) (send (ident "Q") (ident "q")) (send (ident "R") (ident "r")))))))))
   (interface "BaseLit"
     (const-def "MASK" (int-lit 255))
     (const-def "BITS" (int-lit 10))

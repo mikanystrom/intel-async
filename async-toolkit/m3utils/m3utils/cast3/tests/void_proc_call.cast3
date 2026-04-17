@@ -9,7 +9,7 @@ module VoidProcCall;
       var x : bits[8];
       var y : bits[8];
 
-      procedure add_to(v : -bits[8]; dst : +bits[8]) : bits[8] = begin
+      procedure add_to(-v : bits[8]; +dst : bits[8]) : bits[8] = begin
         add_to := v + dst
       end;
 

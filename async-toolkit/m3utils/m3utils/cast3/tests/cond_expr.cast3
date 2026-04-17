@@ -2,7 +2,7 @@
    Follows the FCSP reduction-expression family syntax (<+ i:N:e> etc.).
    The conditional evaluates to t if c is true, e otherwise. *)
 interface CondExpr;
-  type T <: process (port -L : nat[8]; port +R : nat[8]);
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
 end CondExpr.
 
 module CondExpr;

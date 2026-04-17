@@ -23,9 +23,8 @@ module ArithOps(N : nat);
 
   procedure sign_ext(-x : nat; -n : nat) : nat =
   (* Sign-extend the low n bits of x to N bits. *)
-  var
-    mask     : nat;
-    sign_bit : nat;
+  var mask     : nat;
+  var sign_bit : nat;
   begin
     mask := (1 << n) - 1;
     sign_bit := 1 << (n - 1);
@@ -55,8 +54,7 @@ module ArithOps(N : nat);
 
   procedure add_overflows(-a : nat; -b : nat) : bool =
   (* Two's complement signed addition overflow detection. *)
-  var
-    sum : nat;
+  var sum : nat;
   begin
     sum := (a + b) & MASK;
     [ a >= SIGN_BIT & b >= SIGN_BIT & sum < SIGN_BIT ->
@@ -309,8 +307,7 @@ module MipsExecute;
     -rt_val : MipsTypes.word
   ) : alu_result =
   (* Dispatch on funct field for R-type instructions. *)
-  var
-    r : alu_result;
+  var r : alu_result;
   begin
     r.reg_write := true;
     r.exc_code := EXC_NONE;
@@ -414,26 +411,24 @@ module MipsSeq;
     -Interrupt : port nil
   ) =
   chp {
-    var
-      reg            : MipsTypes.regfile_t;
-      mem            : MipsTypes.dmem_t;
-      pc             : MipsTypes.addr;
-      hi             : MipsTypes.word;
-      lo             : MipsTypes.word;
-      cp0            : MipsTypes.cp0_t;
-      running        : bool;
-      branch_pending : bool;
-      branch_target  : MipsTypes.addr;
+    var reg            : MipsTypes.regfile_t;
+    var mem            : MipsTypes.dmem_t;
+    var pc             : MipsTypes.addr;
+    var hi             : MipsTypes.word;
+    var lo             : MipsTypes.word;
+    var cp0            : MipsTypes.cp0_t;
+    var running        : bool;
+    var branch_pending : bool;
+    var branch_target  : MipsTypes.addr;
     begin
       pc := 0;
       running := true;
       branch_pending := false;
       *[ running ->
-        var
-          instr         : MipsTypes.word;
-          op            : MipsTypes.opfield;
-          in_delay_slot : bool;
-          exc_code      : exception_enum;
+        var instr         : MipsTypes.word;
+        var op            : MipsTypes.opfield;
+        var in_delay_slot : bool;
+        var exc_code      : exception_enum;
         begin
           (* Delay slot bookkeeping *)
           in_delay_slot := branch_pending;

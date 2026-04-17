@@ -11,7 +11,7 @@ interface UartTypes;
   const DATA_BITS = 8;
 
   (* Parity mode *)
-  type parity = { none, even, odd };
+  type parity = { PAR_NONE, PAR_EVEN, PAR_ODD };
 
   (* A UART frame: idle-high line, start bit (0), 8 data bits LSB-first,
      optional parity, stop bit (1).  We represent the wire as bits[1]. *)

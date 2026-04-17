@@ -232,12 +232,15 @@ top_list: { val : TEXT; }
 top_level: { val : TEXT; }
   interface     { $$.val := "  (interface " & Q($1) & "\n" & $2 & ")" }
   module        { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
+  module_no_begin { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
   module_exp    { $$.val := "  (module " & Q($1) & " (exports " & SepToSpace($2) & ")\n" & $3 & ")" }
   intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
+  intf_inst_short { $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
   mod_inst      { $$.val := "  (module-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
   mod_extends   { $$.val := "  (module-extends " & Q($1) & " " & Q($2) & "\n" & $3 & ")" }
   implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
   implicit_generic_mod  { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
+  implicit_gmod_no_begin { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
   implicit_gmod_exp     { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & SepToSpace($3) & ")\n" & $4 & ")" }
 
 extends_body: { val : TEXT; }
@@ -275,12 +278,13 @@ decl: { val : TEXT; }
   from_import    { $$.val := "    (from-import " & Q($1) & " " & Q($2) & ")" }
   from_import_as { $$.val := "    (from-import-as " & Q($1) & " " & Q($2) & " " & Q($3) & ")" }
   type_def    { $$.val := "    (type-def " & Q($1) & " " & $2 & ")" }
+  type_proc_def { $$.val := "    (reveal " & Q($1) & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
   const       { $$.val := "    (const-def " & Q($1) & " " & $2 & ")" }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
+  reveal_proc_ports { $$.val := "    (reveal " & Q($1) & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
   reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
-  reveal_portmap { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & "\n      (port-map " & $3 & "))" }
   assume_expr     { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
   guarantee_expr  { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
   invariant_expr  { $$.val := "    (invariant " & Q($1) & " " & $2 & ")" }
@@ -291,8 +295,12 @@ decl: { val : TEXT; }
   proc_decl_void    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
   forward_proc      { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   forward_proc_void { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type))" }
-  proc_begin        { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
-  proc_begin_void   { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
+  proc_begin             { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
+  proc_begin_named       { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
+  proc_begin_void        { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
+  proc_begin_void_named  { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
+  proc_var_begin         { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      (seq " & $4 & " " & $5 & "))" }
+  proc_var_begin_void    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      (seq " & $3 & " " & $4 & "))" }
   task_decl         { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_decl_void    { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
   task_begin        { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
@@ -350,12 +358,14 @@ func_body: { val : TEXT; }
   chp    { $$.val := $1 }
 
 formal_list: { val : TEXT; }
-  empty  { $$.val := "" }
-  single { $$.val := $1 }
-  cons   { $$.val := $1 & " " & $2 }
+  empty      { $$.val := "" }
+  single     { $$.val := $1 }
+  semi_cons  { $$.val := $1 & " " & $2 }
+  comma_cons { $$.val := $1 & " " & $2 }
 
 formal: { val : TEXT; }
-  x  { $$.val := ExpandFormals($1, $2, $3) }
+  dir_after_colon  { $$.val := ExpandFormals($1, $2, $3) }
+  dir_before_ident { $$.val := ExpandFormals($2, $1, $3) }
 
 process_block_list: { val : TEXT; }
   empty { $$.val := "" }
@@ -401,6 +411,22 @@ subcells_stmt: { val : TEXT; }
   chan_array_decl { $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   chan_decl_slack { $$.val := "        (chan-decl " & Q($1) & " " & $2 & " (slack " & $3 & "))" }
   instance   { $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))" }
+  instance_simple {
+    IF Text.Empty($4) THEN
+      $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))"
+    ELSE
+      VAR
+        sep := Text.FindChar($4, '\001');
+        member := Text.Sub($4, 0, sep);
+        bindings := Text.Sub($4, sep + 1);
+        gen_name := UnwrapNamedType($2);
+      BEGIN
+        $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
+                  & Q(gen_name) & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
+                  & bindings & "))"
+      END
+    END
+  }
   array_inst     { $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))" }
   new_instance   {
     (* If new_inst_tail is empty, $4 = ""; emit standard new-instance.
@@ -460,7 +486,8 @@ port_binding_list: { val : TEXT; }
   cons   { $$.val := $1 & " " & $2 }
 
 port_binding: { val : TEXT; }
-  x  { $$.val := $1 }
+  x     { $$.val := $1 }
+  named { $$.val := "(named-binding " & Q($1) & " " & $2 & ")" }
 
 import_ident_list: { val : TEXT; }
   simple { $$.val := "    (import " & Q($1) & ")" }
@@ -468,9 +495,10 @@ import_ident_list: { val : TEXT; }
   multi  { $$.val := $1 & "\n    (import " & Q($2) & ")" }
 
 param_list: { val : TEXT; }
-  empty  { $$.val := "" }
-  single { $$.val := $1 }
-  cons   { $$.val := $1 & " " & $2 }
+  empty      { $$.val := "" }
+  single     { $$.val := $1 }
+  comma_cons { $$.val := $1 & " " & $2 }
+  semi_cons  { $$.val := $1 & " " & $2 }
 
 param: { val : TEXT; }
   nat  { $$.val := "(param-nat " & Q($1) & ")" }
@@ -519,6 +547,7 @@ type_expr: { val : TEXT; }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   port_type  { $$.val := "(port-type " & $1 & ")" }
   strap_type { $$.val := "(strap-type " & $1 & ")" }
+  nil_type   { $$.val := "(nil-type)" }
   named      { $$.val := "(named-type " & Q($1) & ")" }
   qualified       { $$.val := "(qualified-type " & Q($1) & " " & Q($2) & ")" }
   inst_qualified  { $$.val := "(inst-type " & Q($1) & " (actuals " & $2 & ") " & Q($3) & ")" }
@@ -646,6 +675,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
     | 13 => $$.val := "(assign " & $1 & " (xor "    & $1 & " " & $2 & "))"
     | 14 => $$.val := "(assign " & $1 & " (lshift " & $1 & " " & $2 & "))"
     | 15 => $$.val := "(assign " & $1 & " (rshift " & $1 & " " & $2 & "))"
+    | 16 => $$.val := "(recv-discard " & $1 & ")"
     ELSE <* ASSERT FALSE *> END;
     $$.cnt := 1
   }
@@ -658,6 +688,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   sel               { IF $1.cnt = 2 THEN $$.val := "(det-sel\n" & $1 & ")" ELSE $$.val := "(sel\n" & $1 & ")" END; $$.cnt := 1 }
   simple_if         { $$.val := "(simple-if\n" & $1 & ")"; $$.cnt := 1 }
   loop              { $$.val := "(loop\n          " & $1 & ")"; $$.cnt := 1 }
+  loop_guarded      { $$.val := "(loop\n          (det-sel\n                (guard " & $1 & "\n                  " & $2 & ")))"; $$.cnt := 1 }
   paren             { $$.val := $1; $$.cnt := 1 }
   var_decl          { $$.val := ExpandVarDecls($1, $2); $$.cnt := 1 }
   var_decl_init     { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
@@ -667,6 +698,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
+  chp_var_block     { $$.val := "(seq " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   chp_proc_def      { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
   chp_proc_def_void { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") (void-type) " & $3 & ")"; $$.cnt := 1 }
   chp_task_def      { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
@@ -677,6 +709,7 @@ chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   eq_assign     { $$.val := $1; $$.cnt := 1 }
   send          { $$.val := $1; $$.cnt := 2 }
   recv          { $$.val := $1; $$.cnt := 3 }
+  recv_discard  { $$.val := ""; $$.cnt := 16 }
   inc           { $$.val := ""; $$.cnt := 4 }
   dec           { $$.val := ""; $$.cnt := 5 }
   plus_assign   { $$.val := $1; $$.cnt := 6 }
@@ -689,6 +722,17 @@ chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   xor_assign    { $$.val := $1; $$.cnt := 13 }
   lshift_assign { $$.val := $1; $$.cnt := 14 }
   rshift_assign { $$.val := $1; $$.cnt := 15 }
+
+var_block_items: { val : TEXT; }
+  single { $$.val := $1 }
+  cons   { $$.val := $1 & " " & $2 }
+
+var_block_item: { val : TEXT; }
+  plain        { $$.val := ExpandVarDecls($1, $2) }
+  init         { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
+  with_var     { $$.val := ExpandVarDecls($1, $2) }
+  with_var_init { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
+  init_no_semi { $$.val := "(assign " & $1 & " " & $2 & ")" }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }
@@ -730,6 +774,7 @@ rel_expr: { val : TEXT; }
   gt     { $$.val := "(gt " & $1 & " " & $2 & ")" }
   le     { $$.val := "(le " & $1 & " " & $2 & ")" }
   ge     { $$.val := "(ge " & $1 & " " & $2 & ")" }
+  set_in { $$.val := "(set-member " & $1 & " " & $2 & ")" }
 
 shift_expr: { val : TEXT; }
   single { $$.val := $1 }
@@ -765,6 +810,7 @@ postfix_expr: { val : TEXT; }
   post_dec { $$.val := "(post-dec " & $1 & ")" }
   recv_expression { $$.val := "(recv-expression " & $1 & ")" }
   peek_expression { $$.val := "(peek " & $1 & ")" }
+  expr_field      { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
 
 primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
@@ -795,6 +841,9 @@ primary_expr: { val : TEXT; }
   none       { $$.val := "(none)" }
   pack       { $$.val := "(pack " & $1 & ")" }
   unpack     { $$.val := "(unpack " & $1 & ")" }
+  unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
+  log2       { $$.val := "(log2 " & $1 & ")" }
+  set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
   some       { $$.val := "(some " & $1 & ")" }
   reduce_xor { $$.val := "(reduce-xor " & Q($1) & " " & $2 & " " & $3 & ")" }
 
