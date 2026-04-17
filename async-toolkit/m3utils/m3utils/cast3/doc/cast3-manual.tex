@@ -1153,6 +1153,10 @@ mem[i] := val;
 Operator: \op{:=}.  Lvalue: variable, field access (\op{.}),
 array access (\op{[]}), bit range (\op{\{\}}).
 
+The postfix operators \op{++} and \op{--} are statement-level
+sugar: \texttt{x++} is equivalent to \texttt{x := x + 1} and
+\texttt{x--} to \texttt{x := x - 1}.
+
 \section{Send and Receive}
 
 \begin{lstlisting}
@@ -1719,8 +1723,8 @@ In an interface (signatures only):
 
 \begin{lstlisting}
 abstraction CounterImpl.T -> CounterSpec.T by
-  procedure alpha(c : -bits[8]) : nat;
-  procedure gamma(a : -nat) : bits[8];
+  procedure alpha(-c : bits[8]) : nat;
+  procedure gamma(-a : nat) : bits[8];
   assume bounded : alpha(gamma(255)) = 255;
 end;
 \end{lstlisting}
@@ -1729,12 +1733,14 @@ In a module (with bodies):
 
 \begin{lstlisting}
 abstraction CounterImpl.T -> CounterSpec.T by
-  procedure alpha(c : -bits[8]) : nat = begin
+  procedure alpha(-c : bits[8]) : nat =
+  begin
     alpha := c
-  end;
-  procedure gamma(a : -nat) : bits[8] = begin
+  end alpha;
+  procedure gamma(-a : nat) : bits[8] =
+  begin
     gamma := a
-  end;
+  end gamma;
   assume bounded : alpha(gamma(255)) = 255;
   guarantee roundtrip : gamma(alpha(42)) = 42;
 end;
