@@ -1,307 +1,239 @@
-(* minimips_execute.cast3 — Execute stage *)
-(* Ported from csp/mips/execute.csp *)
-(*
- * Receives decoded values from Decode.
- * Performs ALU operations, branch resolution.
- * Sends results per-field to MemStage.
- *
- * Contains HI/LO registers (multiply/divide local state).
- * Full MIPS I integer instruction set.
- *)
+// minimips_execute.cast3 — Execute stage (pipelined MIPS)
+// Calls MipsExecute procedures — SAME code as sequential spec.
+// This is the whole point: shared procedures, different compositions.
 
 interface Execute;
   import MipsTypes;
 
-  const MASK32 = 16_FFFFFFFF;
-  const SIGN32 = 16_80000000;
-
-  procedure signed_lt(-a : nat; -b : nat) : nat
-    = begin
-        [ a >= SIGN32 && b < SIGN32 -> signed_lt := 1
-        [] a < SIGN32 && b >= SIGN32 -> signed_lt := 0
-        [] a < b -> signed_lt := 1
-        [] else -> signed_lt := 0
-        ]
-      end;
-
-  procedure arith_shr(-x : nat; -amt : nat) : nat
-    = begin
-        [ x >= SIGN32 ->
-            arith_shr := ((x >> amt) | (MASK32 << (32 - amt))) & MASK32
-        [] else -> arith_shr := x >> amt
-        ]
-      end;
-
-  procedure add_overflows(-a : nat; -b : nat) : bool
-    = begin
-        var sum : nat;
-        sum := (a + b) & MASK32;
-        [ a >= SIGN32 && b >= SIGN32 && sum < SIGN32 ->
-            add_overflows := true
-        [] a < SIGN32 && b < SIGN32 && sum >= SIGN32 ->
-            add_overflows := true
-        [] else -> add_overflows := false
-        ]
-      end;
-
-  procedure sub_overflows(-a : nat; -b : nat) : bool
-    = begin
-        sub_overflows := add_overflows(a, (0 - b) & MASK32)
-      end;
-
   type T <: process (
-    -DePc : port word;
-    -DeInstr : port word;
-    -DeRsVal : port word;
-    -DeRtVal : port word;
-    -DeImm : port word;
-    +EmResult : port word;
-    +EmStoreData : port word;
-    +EmDest : port regidx;
-    +EmRw : port nat;
-    +EmMemop : port memcode;
-    +EmTaken : port nat;
-    +EmTarget : port word
+    -de_op     : port MipsTypes.opfield;
+    -de_rs     : port MipsTypes.regidx;
+    -de_rt     : port MipsTypes.regidx;
+    -de_rd     : port MipsTypes.regidx;
+    -de_sa     : port MipsTypes.sa_field;
+    -de_fn     : port MipsTypes.funct;
+    -de_imm    : port MipsTypes.word;
+    -de_target : port MipsTypes.jimm;
+    -de_rs_val : port MipsTypes.word;
+    -de_rt_val : port MipsTypes.word;
+    -de_pc     : port MipsTypes.addr;
+    -de_delay  : port bool;
+    +em_result : port MipsTypes.word;
+    +em_dest   : port MipsTypes.regidx;
+    +em_write  : port bool;
+    +em_memop  : port MipsTypes.opfield;
+    +em_addr   : port MipsTypes.word;
+    +em_rt_val : port MipsTypes.word;
+    +em_taken  : port bool;
+    +em_target : port MipsTypes.addr;
+    +em_exc    : port bool;
+    +em_halt   : port bool;
+    +em_pc     : port MipsTypes.addr;
+    +em_delay  : port bool
   );
 end Execute.
 
 module Execute;
-  reveal T = process
-    chp {
-      var pc      : word;
-      var instr   : word;
-      var rs_val  : word;
-      var rt_val  : word;
-      var imm     : word;
+  import MipsTypes;
+  import MipsExecute;
+  import MipsArith;
 
-      var opcode  : opfield;
-      var rs      : regidx;
-      var rt      : regidx;
-      var rd      : regidx;
-      var shamt   : regidx;
-      var funct   : opfield;
-      var jtarget : jimm;
-
-      var result     : word;
-      var store_data : word;
-      var dest       : regidx;
-      var reg_write  : nat;
-      var memop      : memcode;
-      var taken      : nat;
-      var target     : word;
-
-      var hi : word;
-      var lo : word;
-      var prod : bits[64];
-      var running : bool;     (* halt mechanism per FCSP execute.csp *)
+  reveal T = process (
+    -de_op     : port MipsTypes.opfield;
+    -de_rs     : port MipsTypes.regidx;
+    -de_rt     : port MipsTypes.regidx;
+    -de_rd     : port MipsTypes.regidx;
+    -de_sa     : port MipsTypes.sa_field;
+    -de_fn     : port MipsTypes.funct;
+    -de_imm    : port MipsTypes.word;
+    -de_target : port MipsTypes.jimm;
+    -de_rs_val : port MipsTypes.word;
+    -de_rt_val : port MipsTypes.word;
+    -de_pc     : port MipsTypes.addr;
+    -de_delay  : port bool;
+    +em_result : port MipsTypes.word;
+    +em_dest   : port MipsTypes.regidx;
+    +em_write  : port bool;
+    +em_memop  : port MipsTypes.opfield;
+    +em_addr   : port MipsTypes.word;
+    +em_rt_val : port MipsTypes.word;
+    +em_taken  : port bool;
+    +em_target : port MipsTypes.addr;
+    +em_exc    : port bool;
+    +em_halt   : port bool;
+    +em_pc     : port MipsTypes.addr;
+    +em_delay  : port bool
+  ) =
+  chp {
+    var
+      var hi : MipsTypes.word;
+      var lo : MipsTypes.word;
     begin
-      hi := 0; lo := 0;
-      running := true;
+      *[
+        var
+          var op     : MipsTypes.opfield;
+          var rs     : MipsTypes.regidx;
+          var rt     : MipsTypes.regidx;
+          var rd     : MipsTypes.regidx;
+          var sa     : MipsTypes.sa_field;
+          var fn     : MipsTypes.funct;
+          var imm    : MipsTypes.word;
+          var target : MipsTypes.jimm;
+          var rs_v   : MipsTypes.word;
+          var rt_v   : MipsTypes.word;
+          var pc     : MipsTypes.addr;
+          var delay  : bool;
+          var result : MipsTypes.word;
+          var dest   : MipsTypes.regidx;
+          var do_write : bool;
+          var taken  : bool;
+          var br_target : MipsTypes.addr;
+          var exc    : bool;
+          var halt   : bool;
+        begin
+          // Receive decoded fields
+          de_op     ? op;
+          de_rs     ? rs;
+          de_rt     ? rt;
+          de_rd     ? rd;
+          de_sa     ? sa;
+          de_fn     ? fn;
+          de_imm    ? imm;
+          de_target ? target;
+          de_rs_val ? rs_v;
+          de_rt_val ? rt_v;
+          de_pc     ? pc;
+          de_delay  ? delay;
 
-      *[ [ running = true ->
-        DePc?pc; DeInstr?instr;
-        DeRsVal?rs_val; DeRtVal?rt_val; DeImm?imm;
+          // Defaults
+          result := 0;
+          dest := 0;
+          do_write := false;
+          taken := false;
+          br_target := 0;
+          exc := false;
+          halt := false;
 
-        // Extract fields
-        opcode  := (instr >> 26) & 16_3F;
-        rs      := (instr >> 21) & 16_1F;
-        rt      := (instr >> 16) & 16_1F;
-        rd      := (instr >> 11) & 16_1F;
-        shamt   := (instr >> 6)  & 16_1F;
-        funct   := instr & 16_3F;
-        jtarget := instr & 16_3FFFFFF;
+          // Dispatch using MipsExecute shared procedures
+          [ op in MipsTypes.rtype_ops ->
+              var
+                var ri : MipsTypes.rtype_fields;
+                var ar : MipsExecute.alu_result;
+              begin
+                ri.op := op; ri.rs := rs; ri.rt := rt;
+                ri.rd := rd; ri.sa := sa; ri.fn := fn;
 
-        // Defaults
-        result := 0; store_data := 0; dest := 0;
-        reg_write := 0; memop := 0;
-        taken := 0; target := 0;
+                // Handle JR/JALR/MULT/DIV/syscall specially
+                [ fn = FN_JR ->
+                    taken := true; br_target := rs_v
+                [] fn = FN_JALR ->
+                    taken := true; br_target := rs_v;
+                    do_write := true; dest := rd;
+                    result := (pc + 8) & MipsArith.MASK
+                [] fn = FN_MULT ->
+                    var var prod : bits[64];
+                    begin
+                      prod := rs_v * rt_v;
+                      lo := prod & MipsArith.MASK;
+                      hi := (prod >> 32) & MipsArith.MASK
+                    end
+                [] fn = FN_MULTU ->
+                    var var prod : bits[64];
+                    begin
+                      prod := rs_v * rt_v;
+                      lo := prod & MipsArith.MASK;
+                      hi := (prod >> 32) & MipsArith.MASK
+                    end
+                [] fn = FN_DIV ->
+                    [ rt_v # 0 ->
+                        lo := rs_v / rt_v;
+                        hi := rs_v % rt_v
+                    [] else -> skip
+                    ]
+                [] fn = FN_DIVU ->
+                    [ rt_v # 0 ->
+                        lo := rs_v / rt_v;
+                        hi := rs_v % rt_v
+                    [] else -> skip
+                    ]
+                [] fn = FN_MFHI ->
+                    do_write := true; dest := rd; result := hi
+                [] fn = FN_MFLO ->
+                    do_write := true; dest := rd; result := lo
+                [] fn = FN_SYSCALL ->
+                    // Handled in writeback via Result channel
+                    halt := true
+                [] else ->
+                    // All other R-type: use MipsExecute.exec_rtype
+                    ar := MipsExecute.exec_rtype(ri, rs_v, rt_v);
+                    result := ar.value;
+                    dest := ar.dest;
+                    do_write := ar.reg_write;
+                    [ ar.exc_code # EXC_NONE -> exc := true
+                    [] else -> skip
+                    ]
+                ]
+              end
 
-        // === SPECIAL (opcode 0): R-type ===
-        [ opcode = 0 ->
-          [ funct = 16_00 ->   // SLL
-            result := (rt_val << shamt) & MASK32; dest := rd; reg_write := 1
-          [] funct = 16_02 ->  // SRL
-            result := rt_val >> shamt; dest := rd; reg_write := 1
-          [] funct = 16_03 ->  // SRA
-            result := arith_shr(rt_val, shamt); dest := rd; reg_write := 1
-          [] funct = 16_04 ->  // SLLV
-            result := (rt_val << (rs_val & 16_1F)) & MASK32; dest := rd; reg_write := 1
-          [] funct = 16_06 ->  // SRLV
-            result := rt_val >> (rs_val & 16_1F); dest := rd; reg_write := 1
-          [] funct = 16_07 ->  // SRAV
-            result := arith_shr(rt_val, rs_val & 16_1F); dest := rd; reg_write := 1
-          [] funct = 16_08 ->  // JR
-            taken := 1; target := rs_val
-          [] funct = 16_09 ->  // JALR
-            result := pc + 8; dest := rd; reg_write := 1;
-            taken := 1; target := rs_val
-          [] funct = 16_0C ->  // SYSCALL
-            // Decode already read $v0 and $a0 for us
-            // rs_val = $v0, rt_val = $a0
-            // Per FCSP execute.csp: print on v0=1, halt on v0=10.
-            [ rs_val = 1 ->   // print_int
-              print(rt_val); result := rt_val; reg_write := 0
-            [] rs_val = 10 ->  // exit
-              print(16_DEADBEEF); running := false;
-              result := 16_DEADBEEF; reg_write := 0
-            [] else -> skip
-            ]
-          [] funct = 16_0D ->  // BREAK
-            skip
-          [] funct = 16_10 ->  // MFHI
-            result := hi; dest := rd; reg_write := 1
-          [] funct = 16_11 ->  // MTHI
-            hi := rs_val
-          [] funct = 16_12 ->  // MFLO
-            result := lo; dest := rd; reg_write := 1
-          [] funct = 16_13 ->  // MTLO
-            lo := rs_val
-          [] funct = 16_18 ->  // MULT
-            prod := rs_val * rt_val;
-            lo := prod & MASK32; hi := (prod >> 32) & MASK32
-          [] funct = 16_19 ->  // MULTU
-            prod := rs_val * rt_val;
-            lo := prod & MASK32; hi := (prod >> 32) & MASK32
-          [] funct = 16_1A ->  // DIV
-            [ rt_val # 0 ->
-              lo := rs_val / rt_val; hi := rs_val % rt_val
-            [] else -> skip
-            ]
-          [] funct = 16_1B ->  // DIVU
-            [ rt_val # 0 ->
-              lo := rs_val / rt_val; hi := rs_val % rt_val
-            [] else -> skip
-            ]
-          [] funct = 16_20 ->  // ADD (trapping)
-            [ add_overflows(rs_val, rt_val) = true -> skip
-            [] else ->
-              result := (rs_val + rt_val) & MASK32; dest := rd; reg_write := 1
-            ]
-          [] funct = 16_21 ->  // ADDU
-            result := (rs_val + rt_val) & MASK32; dest := rd; reg_write := 1
-          [] funct = 16_22 ->  // SUB (trapping)
-            [ sub_overflows(rs_val, rt_val) = true -> skip
-            [] else ->
-              result := (rs_val - rt_val) & MASK32; dest := rd; reg_write := 1
-            ]
-          [] funct = 16_23 ->  // SUBU
-            result := (rs_val - rt_val) & MASK32; dest := rd; reg_write := 1
-          [] funct = 16_24 ->  // AND
-            result := rs_val & rt_val; dest := rd; reg_write := 1
-          [] funct = 16_25 ->  // OR
-            result := rs_val | rt_val; dest := rd; reg_write := 1
-          [] funct = 16_26 ->  // XOR
-            result := rs_val ^ rt_val; dest := rd; reg_write := 1
-          [] funct = 16_27 ->  // NOR
-            result := (rs_val | rt_val) ^ MASK32; dest := rd; reg_write := 1
-          [] funct = 16_2A ->  // SLT
-            result := signed_lt(rs_val, rt_val); dest := rd; reg_write := 1
-          [] funct = 16_2B ->  // SLTU
-            [ rs_val < rt_val -> result := 1
-            [] else -> result := 0
-            ];
-            dest := rd; reg_write := 1
+          [] op in MipsTypes.branch_ops ->
+              var
+                var ii : MipsTypes.itype_fields;
+                var br : MipsExecute.branch_result;
+              begin
+                ii.op := op; ii.rs := rs; ii.rt := rt; ii.imm := imm;
+                br := MipsExecute.exec_branch(ii, rs_v, rt_v, pc);
+                taken := br.taken;
+                br_target := br.target
+              end
+
+          [] op in MipsTypes.jump_ops ->
+              var
+                var ji : MipsTypes.jtype_fields;
+                var jr : MipsExecute.jump_result;
+              begin
+                ji.op := op; ji.target := target;
+                jr := MipsExecute.exec_jump(ji, pc);
+                taken := true;
+                br_target := jr.target;
+                [ jr.do_link ->
+                    do_write := true;
+                    dest := jr.link_reg;
+                    result := jr.link_val
+                [] else -> skip
+                ]
+              end
+
+          [] op in MipsTypes.itype_ops ->
+              var
+                var ii : MipsTypes.itype_fields;
+                var ar : MipsExecute.alu_result;
+              begin
+                ii.op := op; ii.rs := rs; ii.rt := rt; ii.imm := imm;
+                ar := MipsExecute.exec_itype(ii, rs_v);
+                result := ar.value;
+                dest := ar.dest;
+                do_write := ar.reg_write
+              end
+
           [] else -> skip
-          ]
+          ];
 
-        // === I-type ALU (opcodes 08-0F) ===
-        [] opcode >= 16_08 && opcode <= 16_0F ->
-          [ opcode = 16_08 ->  // ADDI
-            [ add_overflows(rs_val, imm) = true -> skip
-            [] else ->
-              result := (rs_val + imm) & MASK32; dest := rt; reg_write := 1
-            ]
-          [] opcode = 16_09 ->  // ADDIU
-            result := (rs_val + imm) & MASK32; dest := rt; reg_write := 1
-          [] opcode = 16_0A ->  // SLTI
-            result := signed_lt(rs_val, imm); dest := rt; reg_write := 1
-          [] opcode = 16_0B ->  // SLTIU
-            [ rs_val < imm -> result := 1
-            [] else -> result := 0
-            ];
-            dest := rt; reg_write := 1
-          [] opcode = 16_0C ->  // ANDI
-            var raw16 : word;
-            raw16 := instr & 16_FFFF;
-            result := rs_val & raw16; dest := rt; reg_write := 1
-          [] opcode = 16_0D ->  // ORI
-            var raw16_o : word;
-            raw16_o := instr & 16_FFFF;
-            result := rs_val | raw16_o; dest := rt; reg_write := 1
-          [] opcode = 16_0E ->  // XORI
-            var raw16_x : word;
-            raw16_x := instr & 16_FFFF;
-            result := rs_val ^ raw16_x; dest := rt; reg_write := 1
-          [] opcode = 16_0F ->  // LUI
-            var raw16_l : word;
-            raw16_l := instr & 16_FFFF;
-            result := (raw16_l << 16) & MASK32; dest := rt; reg_write := 1
-          [] else -> skip
-          ]
-
-        // === Branch/jump (opcodes 1-7) ===
-        [] opcode >= 1 && opcode <= 7 ->
-          var branch_off : word;
-          branch_off := pc + 4 + (imm << 2);
-
-          [ opcode = 1 ->  // REGIMM
-            [ rt = 0 ->    // BLTZ
-              #[ rs_val >= SIGN32 -> taken := 1; target := branch_off ]
-            [] rt = 1 ->   // BGEZ
-              #[ rs_val < SIGN32 -> taken := 1; target := branch_off ]
-            [] rt = 16_10 -> // BLTZAL
-              result := pc + 8; dest := 31; reg_write := 1;
-              #[ rs_val >= SIGN32 -> taken := 1; target := branch_off ]
-            [] rt = 16_11 -> // BGEZAL
-              result := pc + 8; dest := 31; reg_write := 1;
-              #[ rs_val < SIGN32 -> taken := 1; target := branch_off ]
-            [] else -> skip
-            ]
-          [] opcode = 2 ->  // J
-            taken := 1;
-            target := ((pc + 4) & 16_F0000000) | (jtarget << 2)
-          [] opcode = 3 ->  // JAL
-            result := pc + 8; dest := 31; reg_write := 1;
-            taken := 1;
-            target := ((pc + 4) & 16_F0000000) | (jtarget << 2)
-          [] opcode = 4 ->  // BEQ
-            #[ rs_val = rt_val -> taken := 1; target := branch_off ]
-          [] opcode = 5 ->  // BNE
-            #[ rs_val # rt_val -> taken := 1; target := branch_off ]
-          [] opcode = 6 ->  // BLEZ
-            #[ rs_val = 0 || rs_val >= SIGN32 -> taken := 1; target := branch_off ]
-          [] opcode = 7 ->  // BGTZ
-            #[ rs_val # 0 && rs_val < SIGN32 -> taken := 1; target := branch_off ]
-          [] else -> skip
-          ]
-
-        // === Load/store (opcodes 0x20-0x2B) ===
-        [] opcode >= 16_20 && opcode <= 16_2B ->
-          var addr : word;
-          addr := (rs_val + imm) & MASK32;
-          store_data := rt_val;
-
-          [ opcode = 16_20 -> memop := 1; result := addr; dest := rt; reg_write := 1  // LB
-          [] opcode = 16_21 -> memop := 3; result := addr; dest := rt; reg_write := 1 // LH
-          [] opcode = 16_23 -> memop := 5; result := addr; dest := rt; reg_write := 1 // LW
-          [] opcode = 16_24 -> memop := 2; result := addr; dest := rt; reg_write := 1 // LBU
-          [] opcode = 16_25 -> memop := 4; result := addr; dest := rt; reg_write := 1 // LHU
-          [] opcode = 16_28 -> memop := 6; result := addr                              // SB
-          [] opcode = 16_29 -> memop := 7; result := addr                              // SH
-          [] opcode = 16_2B -> memop := 8; result := addr                              // SW
-          [] else -> skip
-          ]
-
-        [] else -> skip
-        ];
-
-        // Send results to MemStage
-        EmResult!result; EmStoreData!store_data;
-        EmDest!dest; EmRw!reg_write; EmMemop!memop;
-        EmTaken!taken; EmTarget!target
-      ] ]
+          // Send results to MemStage
+          em_result ! result;
+          em_dest   ! dest;
+          em_write  ! do_write;
+          em_memop  ! op;
+          em_addr   ! (rs_v + imm) & MipsArith.MASK;
+          em_rt_val ! rt_v;
+          em_taken  ! taken;
+          em_target ! br_target;
+          em_exc    ! exc;
+          em_halt   ! halt;
+          em_pc     ! pc;
+          em_delay  ! delay
+        end
+      ]
     end
-    }
+  }
   end;
-begin
 end Execute.

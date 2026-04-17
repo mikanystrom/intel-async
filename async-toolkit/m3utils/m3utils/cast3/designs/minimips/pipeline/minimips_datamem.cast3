@@ -1,99 +1,70 @@
-(* minimips_datamem.cast3 — Data memory server *)
-(* Ported from csp/mips/dmem.csp *)
-(*
- * 64KB byte-addressed memory.  Little-endian byte order.
- * Receives (op, addr, wdata) from MemStage, responds with rdata.
- *
- * Memory operations:
- *   0 = NOP  (return 0)
- *   1 = LB   (load signed byte)
- *   2 = LBU  (load unsigned byte)
- *   3 = LH   (load signed halfword, little-endian)
- *   4 = LHU  (load unsigned halfword)
- *   5 = LW   (load word, little-endian)
- *   6 = SB   (store byte)
- *   7 = SH   (store halfword)
- *   8 = SW   (store word)
- *)
+// minimips_datamem.cast3 — Data memory server (pipelined MIPS)
+// 64KB byte-addressable. Services load/store from MemStage.
 
 interface DataMem;
   import MipsTypes;
+
   type T <: process (
-    -DmOp : port memcode;
-    -(* Memory operation code *)
-    DmAddr : port word;
-    -(* Byte address *)
-    DmWdata : port word;
-    +(* Write data *)
-    DmRdata : port word        (* Read result *)
+    -dm_addr   : port MipsTypes.word;
+    -dm_wdata  : port MipsTypes.word;
+    -dm_wen    : port bool;
+    -dm_size   : port nat[2];
+    +dm_rdata  : port MipsTypes.word
   );
 end DataMem.
 
 module DataMem;
-  reveal T = process
-    chp {
-      var mem    : array [0..65535] of byte;
-      var op     : memcode;
-      var addr   : word;
-      var wdata  : word;
-      var result : word;
-      var a      : word;
-      var tmp    : word;
+  import MipsTypes;
+  import MipsArith;
+
+  reveal T = process (
+    -dm_addr   : port MipsTypes.word;
+    -dm_wdata  : port MipsTypes.word;
+    -dm_wen    : port bool;
+    -dm_size   : port nat[2];
+    +dm_rdata  : port MipsTypes.word
+  ) =
+  chp {
+    var
+      var mem  : MipsTypes.dmem_t;
+      var addr : MipsTypes.word;
+      var wdata : MipsTypes.word;
+      var wen  : bool;
+      var size : nat[2];
     begin
       *[
-        DmOp?op; DmAddr?addr; DmWdata?wdata;
-        result := 0;
-        a := addr & 16_FFFF;
+        dm_addr  ? addr;
+        dm_wdata ? wdata;
+        dm_wen   ? wen;
+        dm_size  ? size;
 
-        [ op = 0 -> skip   // NOP
-
-        [] op = 1 ->       // LB (signed byte)
-          result := mem[a];
-          #[ result >= 16_80 ->
-             result := result | 16_FFFFFF00 ]
-
-        [] op = 2 ->       // LBU
-          result := mem[a]
-
-        [] op = 3 ->       // LH (signed halfword, little-endian)
-          tmp := (mem[(a + 1) & 16_FFFF] << 8) | mem[a];
-          [ tmp >= 16_8000 -> result := tmp | 16_FFFF0000
-          [] else -> result := tmp
-          ]
-
-        [] op = 4 ->       // LHU
-          result := (mem[(a + 1) & 16_FFFF] << 8) | mem[a]
-
-        [] op = 5 ->       // LW (little-endian)
-          var wa : word;
-          wa := a & 16_FFFC;
-          result := (mem[(wa + 3) & 16_FFFF] << 24)
-                  | (mem[(wa + 2) & 16_FFFF] << 16)
-                  | (mem[(wa + 1) & 16_FFFF] << 8)
-                  | mem[wa]
-
-        [] op = 6 ->       // SB
-          mem[a] := wdata & 16_FF
-
-        [] op = 7 ->       // SH (little-endian)
-          mem[a]                   := wdata & 16_FF;
-          mem[(a + 1) & 16_FFFF]  := (wdata >> 8) & 16_FF
-
-        [] op = 8 ->       // SW (little-endian)
-          var sw_a : word;
-          sw_a := a & 16_FFFC;
-          mem[sw_a]     := wdata & 16_FF;
-          mem[sw_a + 1] := (wdata >> 8)  & 16_FF;
-          mem[sw_a + 2] := (wdata >> 16) & 16_FF;
-          mem[sw_a + 3] := (wdata >> 24) & 16_FF
-
-        [] else -> skip
-        ];
-
-        DmRdata!result
+        [ wen ->
+            // Store: big-endian byte write
+            [ size = 2 ->
+                mem[addr]     := (wdata >> 24) & 16_FF;
+                mem[addr + 1] := (wdata >> 16) & 16_FF;
+                mem[addr + 2] := (wdata >> 8) & 16_FF;
+                mem[addr + 3] := wdata & 16_FF
+            [] size = 1 ->
+                mem[addr]     := (wdata >> 8) & 16_FF;
+                mem[addr + 1] := wdata & 16_FF
+            [] else ->
+                mem[addr] := wdata & 16_FF
+            ];
+            dm_rdata ! 0
+        [] else ->
+            // Load: big-endian byte read
+            [ size = 2 ->
+                dm_rdata ! ((mem[addr] << 24) | (mem[addr + 1] << 16) |
+                            (mem[addr + 2] << 8) | mem[addr + 3])
+            [] size = 1 ->
+                dm_rdata ! ((mem[addr] << 8) | mem[addr + 1])
+            [] else ->
+                dm_rdata ! mem[addr]
+            ]
+        ]
       ]
     end
-    }
+  }
   end;
-begin
 end DataMem.

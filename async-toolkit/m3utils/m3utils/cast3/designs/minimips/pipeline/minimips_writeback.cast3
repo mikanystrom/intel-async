@@ -1,56 +1,89 @@
-(* minimips_writeback.cast3 — Writeback stage *)
-(* Ported from csp/mips/writeback.csp *)
-(*
- * Receives result/dest/rw/taken/target from MemStage.
- * Sends register write to RegFile.
- * Sends branch feedback to Fetch.
- *)
+// minimips_writeback.cast3 — Writeback stage (pipelined MIPS)
+// Writes results to register file, sends branch feedback to Fetch.
 
 interface Writeback;
   import MipsTypes;
+
   type T <: process (
-    -MwResult : port word;
-    -(* Result from MemStage *)
-    MwDest : port regidx;
-    -(* Destination register *)
-    MwRw : port nat;
-    -(* Register write enable *)
-    MwTaken : port nat;
-    -(* Branch taken *)
-    MwTarget : port word;
-    +(* Branch target *)
-    WbWen : port nat;
-    +(* Write enable to RegFile *)
-    WbWreg : port regidx;
-    +(* Register number to RegFile *)
-    WbWval : port word;
-    +(* Value to RegFile *)
-    WbTaken : port nat;
-    +(* Branch taken to Fetch *)
-    WbTarget : port word        (* Branch target to Fetch *)
+    -mw_result : port MipsTypes.word;
+    -mw_dest   : port MipsTypes.regidx;
+    -mw_write  : port bool;
+    -mw_taken  : port bool;
+    -mw_target : port MipsTypes.addr;
+    -mw_exc    : port bool;
+    -mw_halt   : port bool;
+    -mw_pc     : port MipsTypes.addr;
+    -mw_delay  : port bool;
+    +rf_wr_idx : port MipsTypes.regidx;
+    +rf_wr_val : port MipsTypes.word;
+    +rf_wr_en  : port bool;
+    +wb_taken  : port bool;
+    +wb_target : port MipsTypes.addr;
+    +wb_halt   : port bool;
+    +Result    : port MipsTypes.word
   );
 end Writeback.
 
 module Writeback;
-  reveal T = process
-    chp {
-      var result : word;
-      var dest   : regidx;
-      var rw     : nat;
-      var tk     : nat;
-      var tgt    : word;
-    begin
-      *[
-        // Read from MemStage
-        MwResult?result; MwDest?dest; MwRw?rw;
-        MwTaken?tk; MwTarget?tgt;
-        // Write to RegFile
-        WbWen!rw; WbWreg!dest; WbWval!result;
-        // Branch feedback to Fetch
-        WbTaken!tk; WbTarget!tgt
-      ]
-    end
-    }
+  import MipsTypes;
+
+  reveal T = process (
+    -mw_result : port MipsTypes.word;
+    -mw_dest   : port MipsTypes.regidx;
+    -mw_write  : port bool;
+    -mw_taken  : port bool;
+    -mw_target : port MipsTypes.addr;
+    -mw_exc    : port bool;
+    -mw_halt   : port bool;
+    -mw_pc     : port MipsTypes.addr;
+    -mw_delay  : port bool;
+    +rf_wr_idx : port MipsTypes.regidx;
+    +rf_wr_val : port MipsTypes.word;
+    +rf_wr_en  : port bool;
+    +wb_taken  : port bool;
+    +wb_target : port MipsTypes.addr;
+    +wb_halt   : port bool;
+    +Result    : port MipsTypes.word
+  ) =
+  chp {
+    *[
+      var
+        var result : MipsTypes.word;
+        var dest   : MipsTypes.regidx;
+        var wr     : bool;
+        var taken  : bool;
+        var tgt    : MipsTypes.addr;
+        var exc    : bool;
+        var halt   : bool;
+        var pc     : MipsTypes.addr;
+        var delay  : bool;
+      begin
+        mw_result ? result;
+        mw_dest   ? dest;
+        mw_write  ? wr;
+        mw_taken  ? taken;
+        mw_target ? tgt;
+        mw_exc    ? exc;
+        mw_halt   ? halt;
+        mw_pc     ? pc;
+        mw_delay  ? delay;
+
+        // Write to register file (never write $0)
+        rf_wr_en  ! (wr & (dest # 0));
+        rf_wr_idx ! dest;
+        rf_wr_val ! result;
+
+        // Send branch feedback to Fetch
+        wb_taken  ! taken;
+        wb_target ! tgt;
+        wb_halt   ! halt;
+
+        // Syscall output
+        [ halt -> Result ! result
+        [] else -> skip
+        ]
+      end
+    ]
+  }
   end;
-begin
 end Writeback.

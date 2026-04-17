@@ -1,66 +1,77 @@
-(* minimips_fetch.cast3 — Fetch stage *)
-(* Ported from csp/mips/fetch.csp *)
-(*
- * Holds instruction memory and PC.
- * Sends (PC, instruction) downstream to Decode.
- * Receives branch feedback from Writeback.
- *
- * Delay-slot handling: when a branch is taken, the instruction at
- * PC+4 is already in the pipeline.  Fetch saves the branch target
- * and applies it one cycle later (after the delay-slot instruction
- * has been sent).
- *)
+// minimips_fetch.cast3 — Fetch stage (pipelined MIPS)
+// Imports MipsTypes for named types. Uses MipsArith for MASK.
+// Receives branch feedback from Writeback.
 
 interface Fetch;
   import MipsTypes;
+
   type T <: process (
-    +FdPc : port word;
-    +(* PC to Decode *)
-    FdInstr : port word;
-    -(* Instruction to Decode *)
-    WbTaken : port nat;
-    -(* Branch taken from Writeback *)
-    WbTarget : port word        (* Branch target from Writeback *)
+    +LoadAddr  : port MipsTypes.addr;
+    -LoadData  : port MipsTypes.word;
+    +fd_instr  : port MipsTypes.word;
+    +fd_pc     : port MipsTypes.addr;
+    +fd_delay  : port bool;
+    -wb_taken  : port bool;
+    -wb_target : port MipsTypes.addr;
+    -wb_halt   : port bool
   );
 end Fetch.
 
 module Fetch;
-  reveal T = process
-    chp {
-      var imem          : array [0..4095] of word;
-      var pc            : word;
-      var instr         : word;
-      var in_delay_slot : bool;
-      var delay_target  : word;
-      var fb_taken      : nat;
-      var fb_target     : word;
+  import MipsTypes;
+  import MipsArith;
+
+  reveal T = process (
+    +LoadAddr  : port MipsTypes.addr;
+    -LoadData  : port MipsTypes.word;
+    +fd_instr  : port MipsTypes.word;
+    +fd_pc     : port MipsTypes.addr;
+    +fd_delay  : port bool;
+    -wb_taken  : port bool;
+    -wb_target : port MipsTypes.addr;
+    -wb_halt   : port bool
+  ) =
+  chp {
+    var
+      var pc             : MipsTypes.addr;
+      var branch_pending : bool;
+      var branch_target  : MipsTypes.addr;
+      var running        : bool;
+      var instr          : MipsTypes.word;
+      var in_delay_slot  : bool;
     begin
       pc := 0;
-      in_delay_slot := false;
-      delay_target := 0;
+      running := true;
+      branch_pending := false;
 
-      *[
-        // Fetch instruction
-        instr := imem[pc >> 2];
-        FdPc!pc; FdInstr!instr;
-
-        // Get branch feedback from Writeback
-        WbTaken?fb_taken; WbTarget?fb_target;
-
-        // Apply delay slot
-        [ in_delay_slot = true ->
-          pc := delay_target;
-          in_delay_slot := false
-        [] else ->
-          #[ fb_taken # 0 ->
-             delay_target := fb_target;
-             in_delay_slot := true
+      *[ running ->
+        var var halt_flag : bool;
+        begin
+          in_delay_slot := branch_pending;
+          [ branch_pending -> branch_pending := false
+          [] else -> skip
           ];
-          pc := pc + 4
-        ]
+
+          LoadAddr ! pc;
+          LoadData ? instr;
+
+          fd_instr ! instr;
+          fd_pc    ! pc;
+          fd_delay ! in_delay_slot;
+
+          wb_taken  ? branch_pending;
+          wb_target ? branch_target;
+          wb_halt   ? halt_flag;
+          [ halt_flag -> running := false
+          [] else -> skip
+          ];
+
+          [ in_delay_slot -> pc := branch_target
+          [] else -> pc := (pc + 4) & MipsArith.MASK
+          ]
+        end
       ]
     end
-    }
+  }
   end;
-begin
 end Fetch.

@@ -1,52 +1,58 @@
-(* minimips_regfile.cast3 — Register file server *)
-(* Ported from csp/mips/regfile.csp *)
-(*
- * Two-phase operation per pipeline cycle:
- *   Phase 1 (Read):  Decode reads rs and rt register values
- *   Phase 2 (Write): Writeback writes destination register
- *
- * reg[0] is hardwired to zero (writes to $0 are ignored).
- *)
+// minimips_regfile.cast3 — Register file server (pipelined MIPS)
+// 32 x 32-bit GPRs. $0 hardwired to zero.
+// Services read and write requests from Decode and Writeback.
 
 interface RegFile;
   import MipsTypes;
+
   type T <: process (
-    -RsReq : port regidx;
-    +(* RS register number from Decode *)
-    RsResp : port word;
-    -(* RS value to Decode *)
-    RtReq : port regidx;
-    +(* RT register number from Decode *)
-    RtResp : port word;
-    -(* RT value to Decode *)
-    WbWen : port nat;
-    -(* Write enable from Writeback *)
-    WbWreg : port regidx;
-    -(* Register number from Writeback *)
-    WbWval : port word        (* Value from Writeback *)
+    -rf_rd_idx : port MipsTypes.regidx;
+    +rf_rd_val : port MipsTypes.word;
+    -rf_wr_idx : port MipsTypes.regidx;
+    -rf_wr_val : port MipsTypes.word;
+    -rf_wr_en  : port bool
   );
 end RegFile.
 
 module RegFile;
-  reveal T = process
-    chp {
-      var reg   : array [0..31] of word;
-      var rn    : regidx;
-      var wreg  : regidx;
-      var wen   : nat;
-      var wval  : word;
+  import MipsTypes;
+
+  reveal T = process (
+    -rf_rd_idx : port MipsTypes.regidx;
+    +rf_rd_val : port MipsTypes.word;
+    -rf_wr_idx : port MipsTypes.regidx;
+    -rf_wr_val : port MipsTypes.word;
+    -rf_wr_en  : port bool
+  ) =
+  chp {
+    var
+      var reg : MipsTypes.regfile_t;
+      var idx : MipsTypes.regidx;
+      var wval : MipsTypes.word;
+      var en  : bool;
     begin
+      // $0 always reads as 0
       reg[0] := 0;
+
       *[
-        // Phase 1: read rs, rt
-        RsReq?rn; RsResp!reg[rn];
-        RtReq?rn; RtResp!reg[rn];
-        // Phase 2: write from Writeback
-        WbWen?wen; WbWreg?wreg; WbWval?wval;
-        #[ wen # 0 && wreg # 0 -> reg[wreg] := wval ]
+        // Phase 1: two reads for Decode (rs, rt)
+        rf_rd_idx ? idx;
+        rf_rd_val ! reg[idx];
+        rf_rd_idx ? idx;
+        rf_rd_val ! reg[idx];
+
+        // Phase 2: conditional write from Writeback
+        rf_wr_en  ? en;
+        rf_wr_idx ? idx;
+        rf_wr_val ? wval;
+        [ en & (idx # 0) -> reg[idx] := wval
+        [] else -> skip
+        ];
+
+        // Maintain $0 = 0
+        reg[0] := 0
       ]
     end
-    }
+  }
   end;
-begin
 end RegFile.

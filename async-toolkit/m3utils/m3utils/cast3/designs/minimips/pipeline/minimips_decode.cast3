@@ -1,88 +1,93 @@
-(* minimips_decode.cast3 — Decode stage *)
-(* Ported from csp/mips/decode.csp *)
-(*
- * Receives (PC, instruction) from Fetch.
- * Extracts opcode, rs, rt, funct fields.
- * Reads register values from RegFile via request/response channels.
- * Sends decoded values downstream to Execute.
- *
- * Special case: SYSCALL (opcode=0, funct=0x0C) reads $v0 and $a0
- * instead of the instruction's rs/rt fields.
- *)
+// minimips_decode.cast3 — Decode stage (pipelined MIPS)
+// Receives instruction from Fetch, unpacks, reads registers, sends to Execute.
+// Imports MipsTypes for record types and named types.
 
 interface Decode;
   import MipsTypes;
+
   type T <: process (
-    -FdPc : port word;
-    -(* PC from Fetch *)
-    FdInstr : port word;
-    +(* Instruction from Fetch *)
-    DePc : port word;
-    +(* PC to Execute *)
-    DeInstr : port word;
-    +(* Raw instruction to Execute *)
-    DeRsVal : port word;
-    +(* RS register value *)
-    DeRtVal : port word;
-    +(* RT register value *)
-    DeImm : port word;
-    +(* Sign-extended immediate *)
-    RsReq : port regidx;
-    -(* RS register number to RegFile *)
-    RsResp : port word;
-    +(* RS value from RegFile *)
-    RtReq : port regidx;
-    -(* RT register number to RegFile *)
-    RtResp : port word        (* RT value from RegFile *)
+    -fd_instr  : port MipsTypes.word;
+    -fd_pc     : port MipsTypes.addr;
+    -fd_delay  : port bool;
+    +rf_rd_idx : port MipsTypes.regidx;
+    -rf_rd_val : port MipsTypes.word;
+    +de_op     : port MipsTypes.opfield;
+    +de_rs     : port MipsTypes.regidx;
+    +de_rt     : port MipsTypes.regidx;
+    +de_rd     : port MipsTypes.regidx;
+    +de_sa     : port MipsTypes.sa_field;
+    +de_fn     : port MipsTypes.funct;
+    +de_imm    : port MipsTypes.word;
+    +de_target : port MipsTypes.jimm;
+    +de_rs_val : port MipsTypes.word;
+    +de_rt_val : port MipsTypes.word;
+    +de_pc     : port MipsTypes.addr;
+    +de_delay  : port bool
   );
 end Decode.
 
 module Decode;
-  reveal T = process
-    chp {
-      var pc     : word;
-      var instr  : word;
-      var opcode : opfield;
-      var rs     : regidx;
-      var rt     : regidx;
-      var funct  : opfield;
-      var rs_val : word;
-      var rt_val : word;
-      var imm16  : bits[16];
-      var imm_sx : word;
+  import MipsTypes;
+  import MipsArith;
+
+  reveal T = process (
+    -fd_instr  : port MipsTypes.word;
+    -fd_pc     : port MipsTypes.addr;
+    -fd_delay  : port bool;
+    +rf_rd_idx : port MipsTypes.regidx;
+    -rf_rd_val : port MipsTypes.word;
+    +de_op     : port MipsTypes.opfield;
+    +de_rs     : port MipsTypes.regidx;
+    +de_rt     : port MipsTypes.regidx;
+    +de_rd     : port MipsTypes.regidx;
+    +de_sa     : port MipsTypes.sa_field;
+    +de_fn     : port MipsTypes.funct;
+    +de_imm    : port MipsTypes.word;
+    +de_target : port MipsTypes.jimm;
+    +de_rs_val : port MipsTypes.word;
+    +de_rt_val : port MipsTypes.word;
+    +de_pc     : port MipsTypes.addr;
+    +de_delay  : port bool
+  ) =
+  chp {
+    var
+      var instr : MipsTypes.word;
+      var pc    : MipsTypes.addr;
+      var delay : bool;
+      var rf    : MipsTypes.rtype_fields;
+      var rs_v  : MipsTypes.word;
+      var rt_v  : MipsTypes.word;
     begin
       *[
-        FdPc?pc; FdInstr?instr;
+        fd_instr ? instr;
+        fd_pc    ? pc;
+        fd_delay ? delay;
 
-        // Extract fields
-        opcode := (instr >> 26) & 16_3F;
-        rs     := (instr >> 21) & 16_1F;
-        rt     := (instr >> 16) & 16_1F;
-        funct  := instr & 16_3F;
-        imm16  := instr & 16_FFFF;
+        // Unpack as R-type to get all fields
+        rf := unpack(instr, MipsTypes.rtype_fields);
 
-        // Sign-extend immediate
-        [ imm16 >= 16_8000 ->
-          imm_sx := imm16 | 16_FFFF0000
-        [] else ->
-          imm_sx := imm16
-        ];
+        // Read rs from register file
+        rf_rd_idx ! rf.rs;
+        rf_rd_val ? rs_v;
+        // Read rt from register file
+        rf_rd_idx ! rf.rt;
+        rf_rd_val ? rt_v;
 
-        // Register read: special case SYSCALL reads $v0, $a0
-        [ opcode = 0 && funct = 16_0C ->
-          RsReq!2; RsResp?rs_val;    // $v0
-          RtReq!4; RtResp?rt_val     // $a0
-        [] else ->
-          RsReq!rs; RsResp?rs_val;
-          RtReq!rt; RtResp?rt_val
-        ];
-
-        // Send decoded values to Execute
-        DePc!pc; DeInstr!instr;
-        DeRsVal!rs_val; DeRtVal!rt_val; DeImm!imm_sx
+        // Send decoded fields to Execute
+        de_op     ! rf.op;
+        de_rs     ! rf.rs;
+        de_rt     ! rf.rt;
+        de_rd     ! rf.rd;
+        de_sa     ! rf.sa;
+        de_fn     ! rf.fn;
+        de_imm    ! MipsArith.sign_ext(instr & 16_FFFF, 16);
+        de_target ! instr & 16_3FFFFFF;
+        de_rs_val ! rs_v;
+        de_rt_val ! rt_v;
+        de_pc     ! pc;
+        de_delay  ! delay
       ]
     end
-    }
+  }
   end;
-begin
 end Decode.
