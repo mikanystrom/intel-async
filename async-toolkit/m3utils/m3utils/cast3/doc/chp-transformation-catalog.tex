@@ -432,10 +432,19 @@ of nondeterministic selection in CHP:
 ]
 \end{lstlisting}
 
-The colon (\texttt{:}) denotes nondeterministic choice.  The
-\emph{decision point} (Manohar~\cite{manohar98}) is where the
-process resolves nondeterminism, requiring an arbiter circuit
+The colon (\texttt{:}) denotes nondeterministic choice.  A
+\emph{decision point} (Manohar~\cite{manohar98}, Definition~2.1)
+is a point where a process selects a guard when several guards
+are true---the nondeterministic choice that requires an arbiter
 in hardware.
+
+Corollary~2.12 of~\cite{manohar98} establishes the key design
+guideline: if all nondeterministic selections exhibit
+\emph{maximal nondeterminism} (every guard that could ever be
+true IS true whenever the selection executes), the system is
+\emph{slack elastic}---slack can be freely added or removed on
+any channel without changing behavior.  This is the precondition
+that makes T3 (slack) and T4c (more tokens) safe to apply.
 
 \paragraph{Proof obligation.}\leavevmode
 \emph{Safety}: at most one alternative selected per evaluation.
@@ -838,6 +847,7 @@ T5: Function server &
 % Bibliography
 %======================================================================
 
+\newpage
 \begin{thebibliography}{99}
 
 \bibitem{martin90}
@@ -869,9 +879,10 @@ M.S.\ thesis, California Institute of Technology, 1998.
 
 \bibitem{manohar98}
 R.~Manohar,
-``The analysis of handshake systems,''
+``The impact of asynchrony on computer architecture,''
 Ph.D.\ thesis, California Institute of Technology, 1998.
-See especially Corollary~2.12 on decision points.
+Definition~2.1 (decision points), Corollary~2.12 (maximal
+nondeterminism implies slack elasticity).
 
 \bibitem{nystrom02}
 M.~Nystr{\"o}m,
