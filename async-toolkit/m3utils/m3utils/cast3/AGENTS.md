@@ -166,6 +166,39 @@ that the issue is OPEN and not assigned to another agent.
 | `doc/chp-style-guide.tex` | CHP coding conventions |
 | `ISSUES.md` | Issue tracker |
 
+## Pre-commit: design-lint gate
+
+Before committing ANY `.cast3` file, run the design lint:
+
+```sh
+mscheme -e '(load "cast3/elaborate/src/design-lint.scm") \
+  (lint-and-print (call-with-input-file "path/to/file.sexp" read))'
+```
+
+(where `file.sexp` is the `cast3fe` parser output of your `.cast3` file.)
+
+Fix ALL violations before committing. The lint enforces:
+
+| # | Check | Severity |
+|---|-------|----------|
+| 1 | No magic numbers in process bodies | warn |
+| 2 | No manual bit extraction on represented types | warn |
+| 3 | No numeric comparison on enums | warn |
+| 4 | Parameter direction usage (dead `-`, write-only `+-`) | warn |
+| 5 | No unused abstractions | warn |
+| 6 | No local type redefinitions (import instead) | warn |
+| 7 | No raw `bits[N]` where named type exists | warn |
+| 8 | Procedure parameter count (> 5 params) | warn |
+| 9 | No zero-width types (`bits[0]`, `sbits[0]`) | warn |
+| 10 | Static signed overflow on literal assigns | warn |
+| 11 | Static nat subrange checks on literal assigns | warn |
+| 12 | `bits[1]` should be `bool` for boolean flags | warn |
+| 13 | Enum values must use enum types, not bare `nat`/`bits` | warn |
+| 14 | No executable code in interfaces (move to module) | error |
+| 15 | Temporaries at point of use, not process scope | warn |
+
+A commit that introduces lint violations will be rejected in review.
+
 ## Debugging Tools
 
 ### Scheme paren checker
