@@ -664,7 +664,7 @@ followed by a period.
 
 \begin{lstlisting}
 interface Adder(W : nat);
-  type T <: process (A : -nat[W]; B : -nat[W]; S : +nat[W]);
+  type T <: process (-A : port nat[W]; -B : port nat[W]; +S : port nat[W]);
   ghost var total : nat;
   assume inputs_valid : total >= 0;
   guarantee correct : S = A + B;
@@ -752,7 +752,7 @@ separate \keyword{generic} keyword.
 
 \begin{lstlisting}
 interface FIFO(Elem : interface; Depth : nat);
-  type T <: process (Enq : -Elem.T; Deq : +Elem.T);
+  type T <: process (-Enq : port Elem.T; +Deq : port Elem.T);
 end FIFO.
 \end{lstlisting}
 
@@ -804,7 +804,7 @@ parameters automatically:
 
 \begin{lstlisting}
 interface Stage(W : nat);
-  type T <: process (L : -bits[W]; R : +bits[W]);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Stage.
 
 module Stage;  (* inherits W from interface *)
@@ -1629,7 +1629,7 @@ not strings.  They are tracked in CDB-3 and formalized in Lean.
 
 \begin{lstlisting}
 interface Counter(W : nat);
-  type T <: process (Count : +nat[W]);
+  type T <: process (+Count : port nat[W]);
   ghost var n : nat;
   assume start_zero : n = 0;
   guarantee monotone : n >= 0;
