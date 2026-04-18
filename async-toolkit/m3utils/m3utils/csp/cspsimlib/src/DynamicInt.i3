@@ -29,4 +29,9 @@ PROCEDURE ToWordArray(READONLY t : T; VAR a : ARRAY OF Word.T);
 PROCEDURE Remainder (f0 : T; f1 : T; f2 : T);
 PROCEDURE Quotient (f0 : T; f1 : T; f2 : T);
 
+(* Floored division per M3 SRC-RR-52 §6.  Division by zero is a
+   checked runtime error (assert failure), NOT return-zero like CSP. *)
+PROCEDURE FlooredQuotient  (f0 : T; f1 : T; f2 : T);
+PROCEDURE FlooredRemainder (f0 : T; f1 : T; f2 : T);
+
 END DynamicInt.

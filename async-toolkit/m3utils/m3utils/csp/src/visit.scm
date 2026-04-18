@@ -324,6 +324,12 @@
                   ((probe array-access - not
                     + / % * == != < > >= <= & && | || ^ << >> ** ) ;; | )
                    (map expr args))
+
+                  ;; CHP-3 floored division/remainder (mode-gated)
+                  ((floored-div floored-mod)
+                   (if (chp3-mode?)
+                       (map expr args)
+                       (error "floored-div/floored-mod only in CHP-3 mode")))
                   
                   ((apply call-intrinsic)
 ;;                   (dis "visit apply expr : " (map stringify args) dnl)

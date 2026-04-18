@@ -54,6 +54,18 @@ PROCEDURE Quotient (f0 : T; f1 : T; f2 : T) =
     END
   END Quotient;
 
+PROCEDURE FlooredQuotient (f0 : T; f1 : T; f2 : T) =
+  BEGIN
+    <*ASSERT Mpz.cmp(f2, Zero) # 0*>
+    Mpz.fdiv_q(f0, f1, f2)
+  END FlooredQuotient;
+
+PROCEDURE FlooredRemainder (f0 : T; f1 : T; f2 : T) =
+  BEGIN
+    <*ASSERT Mpz.cmp(f2, Zero) # 0*>
+    Mpz.fdiv_r(f0, f1, f2)
+  END FlooredRemainder;
+
 VAR
   Zero := Mpz.NewInt(0);
 BEGIN

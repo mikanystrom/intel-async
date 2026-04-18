@@ -1577,7 +1577,8 @@
                                  (m3-format-designator pc x)
                                  )))))
 
-(define m3-binary-infix-ops '(+ / % * - 
+(define m3-binary-infix-ops '(+ / % * -
+                                floored-div floored-mod
                                 )
   )
 
@@ -1596,6 +1597,9 @@
   (case op
     ((/) "DIV")
     ((%) "MOD")
+    ;; CHP-3 floored division/remainder — M3's DIV/MOD are natively floored
+    ((floored-div) "DIV")
+    ((floored-mod) "MOD")
     ((+) "+")
     ((*) "*")
     ((-) "-")
@@ -1828,6 +1832,9 @@
     ((*)    "Mpz.mul")
     ((/)    "DynamicInt.Quotient")
     ((%)    "DynamicInt.Remainder")
+    ;; CHP-3 floored division/remainder — div-by-zero is checked runtime error
+    ((floored-div) "DynamicInt.FlooredQuotient")
+    ((floored-mod) "DynamicInt.FlooredRemainder")
     ((&)    "Mpz.and")
     ((|)    "Mpz.ior") ;|))
     ((^)    "Mpz.xor")
@@ -1835,7 +1842,7 @@
     ((<<)   "Mpz.ShiftMpz")
     ((>>)   "Mpz.ShiftNegMpz")
 
-    ;; unary ops: 
+    ;; unary ops:
     ((uneg) "Mpz.neg")
     ((~)    "Mpz.com")
     (else (error))

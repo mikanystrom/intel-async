@@ -1650,6 +1650,8 @@
     ((+ / % * == != < > >= <= & ^ == << >> ** | ; |
         )
      #t)
+    ;; CHP-3 floored division/remainder (M3 semantics, mode-gated)
+    ((floored-div floored-mod) (chp3-mode?))
     (else #f)))
 
 (define (unary-expr? x)
