@@ -1,0 +1,4 @@
+interface TypeConcrete;
+  type word = bits[32];
+  type half = bits[16];
+end TypeConcrete.

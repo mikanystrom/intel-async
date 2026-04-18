@@ -1,0 +1,5 @@
+interface Stage(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Stage.
+
+interface Stage16 = Stage(W := 16);

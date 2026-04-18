@@ -1,0 +1,3 @@
+interface GenIntf(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end GenIntf.

@@ -1,0 +1,3 @@
+interface ParamBool(EN : bool);
+  type T <: process (+R : port nat[8]);
+end ParamBool.

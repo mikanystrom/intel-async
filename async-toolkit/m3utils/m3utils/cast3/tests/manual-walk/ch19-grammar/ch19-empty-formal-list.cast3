@@ -1,0 +1,4 @@
+interface EmptyFormal;
+  procedure nop();
+  type T <: process (+R : port nat[8]);
+end EmptyFormal.

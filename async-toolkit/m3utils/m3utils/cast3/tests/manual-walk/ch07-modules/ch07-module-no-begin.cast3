@@ -1,0 +1,9 @@
+interface NoBegin;
+  type T <: process (+R : port nat[8]);
+end NoBegin.
+
+module NoBegin;
+  reveal T = process (+R : port nat[8]) =
+  chp { R!0 }
+  end;
+end NoBegin.

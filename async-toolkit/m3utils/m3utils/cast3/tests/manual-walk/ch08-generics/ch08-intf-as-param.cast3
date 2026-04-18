@@ -1,0 +1,7 @@
+interface Elem(W : nat);
+  type T = bits[W];
+end Elem.
+
+interface TypedBuf(E : interface);
+  type T <: process (-L : port E.T; +R : port E.T);
+end TypedBuf.

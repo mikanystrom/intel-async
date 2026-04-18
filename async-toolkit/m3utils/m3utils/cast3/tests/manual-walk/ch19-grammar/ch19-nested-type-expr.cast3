@@ -1,0 +1,3 @@
+interface NestedType;
+  type T = array [0..3] of array [0..7] of bits[8];
+end NestedType.

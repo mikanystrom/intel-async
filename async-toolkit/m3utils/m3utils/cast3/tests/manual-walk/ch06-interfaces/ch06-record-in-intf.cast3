@@ -1,0 +1,7 @@
+interface RecordIntf;
+  type pair = record
+    fst : nat[8];
+    snd : nat[8]
+  end;
+  type T <: process (-L : port pair; +R : port pair);
+end RecordIntf.

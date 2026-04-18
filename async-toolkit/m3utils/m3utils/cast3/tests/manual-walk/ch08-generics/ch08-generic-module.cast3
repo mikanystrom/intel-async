@@ -1,0 +1,9 @@
+interface GenMod(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end GenMod.
+
+module GenMod(W : nat);
+  reveal T = process (-L : port bits[W]; +R : port bits[W]) =
+  chp { *[ var x : bits[W]; L?x; R!x ] }
+  end;
+end GenMod.

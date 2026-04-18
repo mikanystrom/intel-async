@@ -1,0 +1,10 @@
+interface WithBegin;
+  type T <: process (+R : port nat[8]);
+end WithBegin.
+
+module WithBegin;
+  reveal T = process (+R : port nat[8]) =
+  chp { R!0 }
+  end;
+begin
+end WithBegin.

@@ -1,0 +1,8 @@
+interface Lib;
+  const VAL = 42;
+end Lib.
+
+interface User;
+  import Lib;
+  type T <: process (+R : port nat[8]);
+end User.

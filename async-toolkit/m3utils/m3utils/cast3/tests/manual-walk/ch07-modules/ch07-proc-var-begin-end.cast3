@@ -1,0 +1,18 @@
+interface ProcVarBegin;
+  procedure compute(-x : nat) : nat;
+  type T <: process (+R : port nat[8]);
+end ProcVarBegin.
+
+module ProcVarBegin;
+  procedure compute(-x : nat) : nat =
+  var
+    var temp : nat;
+  begin
+    temp := x * 2;
+    compute := temp
+  end compute;
+
+  reveal T = process (+R : port nat[8]) =
+  chp { R!compute(21) }
+  end;
+end ProcVarBegin.

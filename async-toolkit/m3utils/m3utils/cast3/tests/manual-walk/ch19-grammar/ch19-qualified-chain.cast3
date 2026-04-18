@@ -1,0 +1,8 @@
+interface A;
+  type T = bits[8];
+end A.
+
+interface B;
+  import A;
+  type S = A.T;
+end B.

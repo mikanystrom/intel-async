@@ -1,0 +1,3 @@
+interface ParamNat(N : nat);
+  const DOUBLE = N * 2;
+end ParamNat.

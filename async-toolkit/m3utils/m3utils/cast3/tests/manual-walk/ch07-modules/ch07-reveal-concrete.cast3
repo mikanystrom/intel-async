@@ -1,0 +1,10 @@
+interface RevealConc;
+  type word = bits[32];
+  type T <: process (+R : port word);
+end RevealConc.
+
+module RevealConc;
+  reveal T = process (+R : port bits[32]) =
+  chp { R!0 }
+  end;
+end RevealConc.

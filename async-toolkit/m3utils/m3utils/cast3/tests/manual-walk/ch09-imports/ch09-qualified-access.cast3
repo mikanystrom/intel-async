@@ -1,0 +1,8 @@
+interface Types;
+  type word = bits[32];
+end Types.
+
+interface User;
+  import Types;
+  type T <: process (-L : port Types.word);
+end User.

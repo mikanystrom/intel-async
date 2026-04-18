@@ -1,0 +1,14 @@
+interface IfA;
+  type T <: process (+R : port nat[8]);
+end IfA.
+
+interface IfB;
+  const VAL = 42;
+end IfB.
+
+module Multi;
+  reveal T = process (+R : port nat[8]) =
+  chp { R!0 }
+  end;
+begin
+end Multi.

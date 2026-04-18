@@ -1,0 +1,7 @@
+interface Contracts;
+  ghost var n : nat;
+  assume bounded : n < 256;
+  guarantee positive : n >= 0;
+  invariant stable : n = n;
+  type T <: process (-L : port nat[8]);
+end Contracts.

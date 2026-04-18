@@ -1,0 +1,12 @@
+interface ConstMod;
+  const WIDTH = 8;
+  type T <: process (+R : port nat[WIDTH]);
+end ConstMod.
+
+module ConstMod;
+  const HALF = WIDTH / 2;
+
+  reveal T = process (+R : port nat[WIDTH]) =
+  chp { R!HALF }
+  end;
+end ConstMod.

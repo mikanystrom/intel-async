@@ -1,0 +1,12 @@
+interface A;
+  const X = 1;
+end A.
+
+interface B;
+  const Y = 2;
+end B.
+
+interface User;
+  import A, B;
+  type T <: process (+R : port nat[8]);
+end User.

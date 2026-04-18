@@ -1,0 +1,9 @@
+interface Lib;
+  const A = 1;
+  const B = 2;
+end Lib.
+
+interface User;
+  from Lib import A;
+  type T <: process (+R : port nat[8]);
+end User.
