@@ -70,6 +70,18 @@ PROCEDURE ExpandFields(names, typeExpr : TEXT) : TEXT =
     RETURN Seq(r, "(field " & Text.Sub(names, start) & " " & typeExpr & ")")
   END ExpandFields;
 
+PROCEDURE ExpandFieldInit(names, typeExpr, initExpr : TEXT) : TEXT =
+  VAR r := ""; len := Text.Length(names); start := 0;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      IF Text.GetChar(names, i) = '\001' THEN
+        r := Seq(r, "(field " & Text.Sub(names, start, i - start) & " " & typeExpr & " " & initExpr & ")");
+        start := i + 1
+      END
+    END;
+    RETURN Seq(r, "(field " & Text.Sub(names, start) & " " & typeExpr & " " & initExpr & ")")
+  END ExpandFieldInit;
+
 PROCEDURE ExpandFormals(names, dir, typeExpr : TEXT) : TEXT =
   VAR r := ""; len := Text.Length(names); start := 0;
   BEGIN
@@ -506,6 +518,8 @@ param: { val : TEXT; }
   bool { $$.val := "(param-bool " & Q($1) & ")" }
   intf { $$.val := "(param-interface " & Q($1) & ")" }
   proc { $$.val := "(param-procedure " & Q($1) & " (formals " & $2 & ") " & $3 & ")" }
+  nat_bounded { $$.val := "(param-nat-bounded " & Q($1) & " " & $2 & " " & $3 & ")" }
+  int_bounded { $$.val := "(param-int-bounded " & Q($1) & " " & $2 & " " & $3 & ")" }
 
 actual_list: { val : TEXT; }
   single { $$.val := $1 }
@@ -538,6 +552,8 @@ type_expr: { val : TEXT; }
   record_empty { $$.val := "(record-type)" }
   channel      { $$.val := "(channel-type " & $1 & ")" }
   enum       { $$.val := "(enum-type " & $1 & ")" }
+  enum_empty { $$.val := "(enum-type)" }
+  string_type { $$.val := "(string-type)" }
   option     { $$.val := "(option-type " & $1 & ")" }
   map        { $$.val := "(map-type " & $1 & " " & $2 & ")" }
   seq        { $$.val := "(seq-type " & $1 & ")" }
@@ -546,7 +562,8 @@ type_expr: { val : TEXT; }
   open_array { $$.val := "(open-array-type " & $1 & ")" }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   port_type  { $$.val := "(port-type " & $1 & ")" }
-  strap_type { $$.val := "(strap-type " & $1 & ")" }
+  shared_type { $$.val := "(shared-type " & $1 & ")" }
+  strap_compat { $$.val := "(shared-type " & $1 & ")" }
   nil_type   { $$.val := "(nil-type)" }
   named      { $$.val := "(named-type " & Q($1) & ")" }
   qualified       { $$.val := "(qualified-type " & Q($1) & " " & Q($2) & ")" }
@@ -559,7 +576,7 @@ port_list: { val : TEXT; }
 
 port_decl: { val : TEXT; }
   port_binding {
-    (* Type may be (port-type INNER) or (strap-type INNER).
+    (* Type may be (port-type INNER) or (shared-type INNER).
        Unwrap to emit (port NAME DIR INNER) or (strap-port NAME - INNER)
        to keep S-expression backward compatible. *)
     VAR ty := $3; inner := ty; tag := "port"; BEGIN
@@ -567,9 +584,9 @@ port_decl: { val : TEXT; }
          AND Text.Equal(Text.Sub(ty, 0, 11), "(port-type ") THEN
         inner := Text.Sub(ty, 11, Text.Length(ty) - 12);
         tag := "port"
-      ELSIF Text.Length(ty) > 12
-         AND Text.Equal(Text.Sub(ty, 0, 12), "(strap-type ") THEN
-        inner := Text.Sub(ty, 12, Text.Length(ty) - 13);
+      ELSIF Text.Length(ty) > 13
+         AND Text.Equal(Text.Sub(ty, 0, 13), "(shared-type ") THEN
+        inner := Text.Sub(ty, 13, Text.Length(ty) - 14);
         tag := "strap-port"
       END;
       IF Text.Equal(tag, "strap-port") THEN
@@ -615,7 +632,8 @@ field_list: { val : TEXT; }
   trail  { $$.val := $1 }
 
 field_decl: { val : TEXT; }
-  x  { $$.val := ExpandFields($1, $2) }
+  x     { $$.val := ExpandFields($1, $2) }
+  init  { $$.val := ExpandFieldInit($1, $2, $3) }
 
 enum_list: { val : TEXT; }
   single { $$.val := Q($1) }
@@ -632,7 +650,9 @@ enum_binding_list: { val : TEXT; }
   cons   { $$.val := $1 & " " & $2 }
 
 enum_binding: { val : TEXT; }
-  x  { $$.val := "(" & Q($1) & " " & $2 & ")" }
+  int_val   { $$.val := "(" & Q($1) & " " & $2 & ")" }
+  hex_val   { $$.val := "(" & Q($1) & " " & $2 & ")" }
+  based_val { $$.val := "(" & Q($1) & " " & $2 & ")" }
 
 chp_body: { val : TEXT; cnt : INTEGER; }
   empty { $$.val := "(skip)"; $$.cnt := 1 }

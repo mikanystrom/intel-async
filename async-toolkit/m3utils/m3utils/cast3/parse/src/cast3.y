@@ -209,6 +209,8 @@ param:
   bool                     T_IDENT ':' T_BOOL
   intf                     T_IDENT ':' T_INTERFACE
   proc                     T_IDENT ':' T_PROCEDURE '(' formal_list ')' ':' type_expr
+  nat_bounded              T_IDENT ':' T_NAT '[' expr T_DOTDOT expr ']'
+  int_bounded              T_IDENT ':' T_INT '[' expr T_DOTDOT expr ']'
 
 actual_list:
   single                   actual
@@ -235,6 +237,8 @@ type_expr:
   record_empty             T_RECORD T_END
   channel                  T_CHANNEL '(' type_expr ')'
   enum                     '{' enum_list '}'
+  enum_empty               '{' '}'
+  string_type              T_STRING_KW
   option                   T_OPTION type_expr
   map                      T_MAP T_FROM type_expr T_TO type_expr
   seq                      T_SEQ T_OF type_expr
@@ -243,7 +247,8 @@ type_expr:
   open_array               T_ARRAY T_OF type_expr
   represents               T_REPRESENTS type_expr T_AS encoding
   port_type                T_PORT type_expr
-  strap_type               T_STRAP type_expr
+  shared_type              T_SHARED type_expr
+  strap_compat             T_STRAP type_expr
   nil_type                 T_NIL
   named                    T_IDENT
   qualified                T_IDENT '.' T_IDENT
@@ -293,6 +298,7 @@ field_list:
 
 field_decl:
   x                        ident_list ':' type_expr
+  init                     ident_list ':' type_expr T_ASSIGN expr
 
 enum_list:
   single                   T_IDENT
@@ -309,7 +315,9 @@ enum_binding_list:
   cons                     enum_binding_list ',' enum_binding
 
 enum_binding:
-  x                        T_IDENT '=' T_INTEGER
+  int_val                  T_IDENT '=' T_INTEGER
+  hex_val                  T_IDENT '=' T_HEX_LIT
+  based_val                T_IDENT '=' T_BASED_LIT
 
 chp_body:
   empty
