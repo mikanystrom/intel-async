@@ -1,0 +1,18 @@
+(* Two-argument assert with message string *)
+interface AssertMsg;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end AssertMsg.
+
+module AssertMsg;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x;
+           assert(x < 100, "input too large");
+           R!x ]
+      end
+    }
+  end;
+begin
+end AssertMsg.

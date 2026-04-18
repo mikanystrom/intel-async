@@ -1,0 +1,24 @@
+(* Module-level procedure + const: forward reference across declarations *)
+interface ClosureForward;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ClosureForward.
+
+module ClosureForward;
+  const BIAS = 10;
+  const OFFSET = 5;
+
+  procedure get_adjust() : nat =
+  begin
+    get_adjust := BIAS + OFFSET
+  end get_adjust;
+
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x; R!(x + get_adjust()) ]
+      end
+    }
+  end;
+begin
+end ClosureForward.

@@ -1,0 +1,17 @@
+interface ProcModBody;
+  type T <: process (+R : port nat[8]);
+end ProcModBody.
+
+module ProcModBody;
+  procedure double(-x : nat) : nat =
+  begin
+    double := x + x
+  end double;
+
+  reveal T = process
+    chp {
+      R!double(21)
+    }
+  end;
+begin
+end ProcModBody.

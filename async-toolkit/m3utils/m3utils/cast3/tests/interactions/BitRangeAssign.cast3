@@ -1,0 +1,20 @@
+(* Bit range as lvalue *)
+interface BitRangeAssign;
+  type T <: process (-L : port bits[4]; +R : port bits[8]);
+end BitRangeAssign.
+
+module BitRangeAssign;
+  reveal T = process
+    chp {
+      var x : bits[8] = 0;
+      var nibble : bits[4];
+      begin
+        *[ L?nibble;
+           x{3:0} := nibble;
+           x{7:4} := nibble;
+           R!x ]
+      end
+    }
+  end;
+begin
+end BitRangeAssign.

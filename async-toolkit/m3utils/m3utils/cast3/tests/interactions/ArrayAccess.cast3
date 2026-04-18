@@ -1,0 +1,18 @@
+(* Array access in expressions *)
+interface ArrayAccess;
+  type T <: process (-L : port nat[0..7]; +R : port nat[8]);
+end ArrayAccess.
+
+module ArrayAccess;
+  reveal T = process
+    chp {
+      var table : array [0..7] of nat[8];
+      var idx : nat[0..7];
+      begin
+        <i : 8 : table[i] := i * 10 >;
+        *[ L?idx; R!table[idx] ]
+      end
+    }
+  end;
+begin
+end ArrayAccess.

@@ -1,0 +1,11 @@
+interface ProcVoid;
+  procedure do_nothing(-x : nat);
+end ProcVoid.
+
+module ProcVoid;
+  procedure do_nothing(-x : nat) =
+  begin
+    skip
+  end do_nothing;
+begin
+end ProcVoid.

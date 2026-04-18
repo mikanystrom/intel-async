@@ -1,0 +1,19 @@
+interface SharedWriteOnly;
+  type T <: process (
+    +status : shared nat[0..3];
+    -L      : port nat[8]
+  );
+end SharedWriteOnly.
+
+module SharedWriteOnly;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        status := 1;
+        *[ L?x; status := 2 ]
+      end
+    }
+  end;
+begin
+end SharedWriteOnly.

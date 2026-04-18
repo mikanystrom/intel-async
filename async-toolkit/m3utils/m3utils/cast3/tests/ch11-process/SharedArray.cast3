@@ -1,0 +1,19 @@
+interface SharedArray;
+  type T <: process (
+    -lookup : array [0..15] of shared bits[8];
+    -L      : port nat[0..15];
+    +R      : port bits[8]
+  );
+end SharedArray.
+
+module SharedArray;
+  reveal T = process
+    chp {
+      var idx : nat[0..15];
+      begin
+        *[ L?idx; R!lookup[idx] ]
+      end
+    }
+  end;
+begin
+end SharedArray.

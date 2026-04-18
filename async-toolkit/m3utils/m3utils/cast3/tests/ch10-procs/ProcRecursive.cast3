@@ -1,0 +1,17 @@
+interface ProcRecursive;
+  type T <: process (+R : port nat);
+end ProcRecursive.
+
+module ProcRecursive;
+  procedure factorial(-n : nat) : nat =
+  begin
+    factorial := <? n = 0 -> 1 : else -> n * factorial(n - 1) >
+  end factorial;
+
+  reveal T = process
+    chp {
+      R!factorial(5)
+    }
+  end;
+begin
+end ProcRecursive.

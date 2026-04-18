@@ -1,0 +1,16 @@
+interface TaskProbeNondet;
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +R : port nat[8]);
+end TaskProbeNondet.
+
+module TaskProbeNondet;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ [ #A -> A?x; R!x
+           : #B -> B?x; R!x ] ]
+      end
+    }
+  end;
+begin
+end TaskProbeNondet.

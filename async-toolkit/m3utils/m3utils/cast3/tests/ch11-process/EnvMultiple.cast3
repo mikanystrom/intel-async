@@ -1,0 +1,27 @@
+interface EnvMultiple;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end EnvMultiple.
+
+module EnvMultiple;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x; R!x ]
+      end
+    }
+    env {
+      test_zero {
+        chp {
+          L!0; R?
+        }
+      }
+      test_max {
+        chp {
+          L!255; R?
+        }
+      }
+    }
+  end;
+begin
+end EnvMultiple.

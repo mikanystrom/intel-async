@@ -1,0 +1,18 @@
+interface ContractGuarantee;
+  type T <: process (+Count : port nat[8]);
+  ghost var n : nat;
+  guarantee monotone : n >= 0;
+end ContractGuarantee.
+
+module ContractGuarantee;
+  reveal T = process
+    chp {
+      ghost n := 0;
+      var i : nat[8] = 0;
+      begin
+        *[ [ i < 10 -> ghost n := n + 1; Count!i; i := i + 1 ] ]
+      end
+    }
+  end;
+begin
+end ContractGuarantee.

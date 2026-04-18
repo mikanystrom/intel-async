@@ -1,0 +1,19 @@
+interface SharedReadOnly;
+  type T <: process (
+    -cfg : shared nat[0..31];
+    -L   : port bits[8];
+    +R   : port bits[8]
+  );
+end SharedReadOnly.
+
+module SharedReadOnly;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        *[ L?x; R!(x + cfg) ]
+      end
+    }
+  end;
+begin
+end SharedReadOnly.

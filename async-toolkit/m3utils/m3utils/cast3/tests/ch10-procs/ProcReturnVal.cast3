@@ -1,0 +1,22 @@
+interface ProcReturnVal;
+  type T <: process (+R : port nat[8]);
+end ProcReturnVal.
+
+module ProcReturnVal;
+  procedure clamp(-x : nat; -lo : nat; -hi : nat) : nat =
+  var r : nat;
+  begin
+    [ x < lo -> r := lo
+    [] x > hi -> r := hi
+    [] else -> r := x
+    ];
+    clamp := r
+  end clamp;
+
+  reveal T = process
+    chp {
+      R!clamp(200, 10, 100)
+    }
+  end;
+begin
+end ProcReturnVal.

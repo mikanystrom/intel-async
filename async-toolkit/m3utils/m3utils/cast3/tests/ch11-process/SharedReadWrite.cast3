@@ -1,0 +1,18 @@
+interface SharedReadWrite;
+  type T <: process (
+    +-counter : shared nat;
+    -L        : port nat[8]
+  );
+end SharedReadWrite.
+
+module SharedReadWrite;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x; counter := counter + 1 ]
+      end
+    }
+  end;
+begin
+end SharedReadWrite.

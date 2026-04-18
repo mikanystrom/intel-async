@@ -1,0 +1,23 @@
+interface ProcessChpEnv;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcessChpEnv.
+
+module ProcessChpEnv;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x; R!(x + 1) ]
+      end
+    }
+    env {
+      driver {
+        chp {
+          var i : nat[8] = 0;
+          *[ [ i < 5 -> L!i; R?; i := i + 1 ] ]
+        }
+      }
+    }
+  end;
+begin
+end ProcessChpEnv.

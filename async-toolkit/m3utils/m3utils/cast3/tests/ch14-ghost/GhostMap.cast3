@@ -1,0 +1,17 @@
+interface GhostMap;
+  type T <: process (-Addr : port nat[0..15]; -Data : port nat[8]);
+  ghost var mem : map from nat[0..15] to nat[8];
+end GhostMap.
+
+module GhostMap;
+  reveal T = process
+    chp {
+      var a : nat[0..15];
+      var d : nat[8];
+      begin
+        *[ Addr?a, Data?d; ghost mem := map_put(mem, a, d) ]
+      end
+    }
+  end;
+begin
+end GhostMap.

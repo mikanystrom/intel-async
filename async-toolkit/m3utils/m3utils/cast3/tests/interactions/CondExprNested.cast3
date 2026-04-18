@@ -1,0 +1,18 @@
+(* Nested conditional expressions *)
+interface CondExprNested;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end CondExprNested.
+
+module CondExprNested;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x;
+           R! <? x < 10 -> 0
+              :  else -> <? x < 100 -> 1 : else -> 2 > > ]
+      end
+    }
+  end;
+begin
+end CondExprNested.

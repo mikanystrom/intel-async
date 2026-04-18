@@ -1,0 +1,17 @@
+(* Ghost state may read real variables but real may not read ghost *)
+interface GhostDataFlow;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  ghost var shadow : nat;
+end GhostDataFlow.
+
+module GhostDataFlow;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x; ghost shadow := x; R!x ]
+      end
+    }
+  end;
+begin
+end GhostDataFlow.

@@ -1,0 +1,15 @@
+(* Receive expression: L? as expression *)
+interface RecvExpr;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end RecvExpr.
+
+module RecvExpr;
+  reveal T = process
+    chp {
+      begin
+        *[ R!L? ]
+      end
+    }
+  end;
+begin
+end RecvExpr.

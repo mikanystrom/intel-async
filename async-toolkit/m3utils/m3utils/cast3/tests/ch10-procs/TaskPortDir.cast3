@@ -1,0 +1,18 @@
+interface TaskPortDir;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskPortDir.
+
+module TaskPortDir;
+  reveal T = process
+    chp {
+      task do_work(-In : port nat[8]; +Out : port nat[8]) = begin
+        var x : nat[8];
+        begin In?x; Out!(x + 1) end
+      end;
+      begin
+        *[ do_work(L, R) ]
+      end
+    }
+  end;
+begin
+end TaskPortDir.

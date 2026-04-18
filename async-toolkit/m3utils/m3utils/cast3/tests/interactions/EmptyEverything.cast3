@@ -1,0 +1,14 @@
+(* Empty record, empty enum, empty chp *)
+interface EmptyEverything;
+  type empty_rec = record end;
+  type empty_enum = {};
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end EmptyEverything.
+
+module EmptyEverything;
+  reveal T = process
+    chp {
+    }
+  end;
+begin
+end EmptyEverything.

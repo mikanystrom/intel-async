@@ -1,0 +1,20 @@
+interface ClosureRead;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ClosureRead.
+
+module ClosureRead;
+  reveal T = process
+    chp {
+      procedure add_bias(-x : nat; -b : nat) : nat = begin
+        add_bias := x + b
+      end;
+      var bias : nat[8];
+      var v : nat[8];
+      begin
+        bias := 10;
+        *[ L?v; R!add_bias(v, bias) ]
+      end
+    }
+  end;
+begin
+end ClosureRead.

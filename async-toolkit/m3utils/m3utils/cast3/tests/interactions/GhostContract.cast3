@@ -1,0 +1,25 @@
+interface GhostContract;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  ghost var sent : nat;
+  ghost var recv_count : nat;
+  assume valid_input : sent >= 0;
+  guarantee output_count : recv_count >= 0;
+  invariant flow : sent >= recv_count;
+end GhostContract.
+
+module GhostContract;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        ghost sent := 0;
+        ghost recv_count := 0;
+        *[ L?x;
+           ghost recv_count := recv_count + 1;
+           R!x;
+           ghost sent := sent + 1 ]
+      end
+    }
+  end;
+begin
+end GhostContract.

@@ -1,0 +1,25 @@
+interface ContractAll;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  ghost var total : nat;
+  ghost var count : nat;
+  assume nonneg_input : total >= 0;
+  guarantee output_valid : count >= 0;
+  invariant consistency : total >= count;
+end ContractAll.
+
+module ContractAll;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        ghost total := 0;
+        ghost count := 0;
+        *[ L?x;
+           ghost total := total + x;
+           ghost count := count + 1;
+           R!x ]
+      end
+    }
+  end;
+begin
+end ContractAll.

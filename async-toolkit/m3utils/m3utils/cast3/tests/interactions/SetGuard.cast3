@@ -1,0 +1,21 @@
+(* Set + selection guards: in operator in guard *)
+interface SetGuard;
+  type opcode = { ADD, SUB, MUL, DIV, NOP };
+  type T <: process (-L : port opcode; +R : port nat[8]);
+end SetGuard.
+
+module SetGuard;
+  const arith_ops = set of opcode { ADD, SUB, MUL, DIV };
+
+  reveal T = process
+    chp {
+      var op : opcode;
+      begin
+        *[ L?op;
+           [ op in arith_ops -> R!1
+           [] else -> R!0 ] ]
+      end
+    }
+  end;
+begin
+end SetGuard.

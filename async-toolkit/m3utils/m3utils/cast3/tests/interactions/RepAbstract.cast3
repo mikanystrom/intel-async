@@ -1,0 +1,18 @@
+(* Represents type with rep/abstract/decode *)
+interface RepAbstract;
+  type color = { red, green, blue };
+  type color_enc = represents color as onehot;
+  type T <: process (-L : port color_enc; +R : port color);
+end RepAbstract.
+
+module RepAbstract;
+  reveal T = process
+    chp {
+      var c : color_enc;
+      begin
+        *[ L?c; R!abstract(c) ]
+      end
+    }
+  end;
+begin
+end RepAbstract.

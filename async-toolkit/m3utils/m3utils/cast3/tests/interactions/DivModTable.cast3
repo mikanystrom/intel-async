@@ -1,0 +1,21 @@
+(* All 8 rows of the truncated vs floored division table *)
+interface DivModTable;
+  type T <: process (+R : port int);
+end DivModTable.
+
+module DivModTable;
+  reveal T = process
+    chp {
+      (* Truncated *)
+      R!(7 / 2);         (* 3 *)
+      R!(7 % 2);         (* 1 *)
+      R!((-7) / 2);      (* -3 *)
+      R!((-7) % 2);      (* -1 *)
+      R!(7 / (-2));      (* -3 *)
+      R!(7 % (-2));      (* 1 *)
+      R!((-7) / (-2));   (* 3 *)
+      R!((-7) % (-2))    (* -1 *)
+    }
+  end;
+begin
+end DivModTable.

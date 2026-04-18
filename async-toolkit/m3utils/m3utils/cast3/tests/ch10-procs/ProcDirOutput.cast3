@@ -1,0 +1,11 @@
+interface ProcDirOutput;
+  procedure fill(+result : nat);
+end ProcDirOutput.
+
+module ProcDirOutput;
+  procedure fill(+result : nat) =
+  begin
+    result := 42
+  end fill;
+begin
+end ProcDirOutput.

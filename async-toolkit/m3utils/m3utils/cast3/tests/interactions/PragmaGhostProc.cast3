@@ -1,0 +1,24 @@
+(* Pragma + ghost + procedure in same process *)
+interface PragmaGhostProc;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  ghost var ops : nat;
+end PragmaGhostProc.
+
+module PragmaGhostProc;
+  reveal T = process
+    chp {
+      procedure scale(-x : nat) : nat = begin
+        scale := x * 2
+      end;
+      var v : nat[8];
+      begin
+        ghost ops := 0;
+        *[ L?v;
+           ghost ops := ops + 1;
+           pragma max_cycles(2);
+           R!scale(v) ]
+      end
+    }
+  end;
+begin
+end PragmaGhostProc.

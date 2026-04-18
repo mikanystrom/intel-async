@@ -1,0 +1,13 @@
+(* Parallel replication — elaboration-time N *)
+interface ParReplication;
+  type T <: process (+R : array [0..3] of port nat[8]);
+end ParReplication.
+
+module ParReplication;
+  reveal T = process
+    chp {
+      <,i : 4 : R[i]!i >
+    }
+  end;
+begin
+end ParReplication.

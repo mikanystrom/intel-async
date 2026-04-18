@@ -1,0 +1,11 @@
+interface ProcDirInput;
+  procedure id(-x : nat) : nat;
+end ProcDirInput.
+
+module ProcDirInput;
+  procedure id(-x : nat) : nat =
+  begin
+    id := x
+  end id;
+begin
+end ProcDirInput.

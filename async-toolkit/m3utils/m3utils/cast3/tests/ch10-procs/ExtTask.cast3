@@ -1,0 +1,3 @@
+interface ExtTask;
+  external task dump(-L : port nat[8]) : nat;
+end ExtTask.

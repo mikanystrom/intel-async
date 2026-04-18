@@ -1,0 +1,17 @@
+interface ContractAssume;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  ghost var n : nat;
+  assume positive_input : n > 0;
+end ContractAssume.
+
+module ContractAssume;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x; R!x ]
+      end
+    }
+  end;
+begin
+end ContractAssume.

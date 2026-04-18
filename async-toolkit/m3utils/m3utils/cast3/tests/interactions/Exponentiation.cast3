@@ -1,0 +1,14 @@
+(* Exponentiation: right-associative *)
+interface Exponentiation;
+  type T <: process (+R : port nat);
+end Exponentiation.
+
+module Exponentiation;
+  reveal T = process
+    chp {
+      R!(2 ** 3 ** 2);     (* right-assoc: 2 ** (3 ** 2) = 2 ** 9 = 512 *)
+      R!(2 ** 10)          (* 1024 *)
+    }
+  end;
+begin
+end Exponentiation.

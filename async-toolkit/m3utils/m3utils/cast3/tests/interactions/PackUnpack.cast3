@@ -1,0 +1,24 @@
+(* Pack and unpack operations *)
+interface PackUnpack;
+  type header = record
+    opcode : bits[6];
+    rs     : bits[5];
+    rt     : bits[5];
+  end;
+  type T <: process (-L : port bits[16]; +R : port bits[16]);
+end PackUnpack.
+
+module PackUnpack;
+  reveal T = process
+    chp {
+      var raw : bits[16];
+      var h : header;
+      begin
+        *[ L?raw;
+           h := unpack(raw, header);
+           R!pack(h) ]
+      end
+    }
+  end;
+begin
+end PackUnpack.

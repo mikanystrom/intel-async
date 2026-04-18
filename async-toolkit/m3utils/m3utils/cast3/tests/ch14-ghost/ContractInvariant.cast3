@@ -1,0 +1,5 @@
+interface ContractInvariant(W : nat);
+  type T <: process (+Count : port nat[W]);
+  ghost var n : nat;
+  invariant bounded : n < 2 ** W;
+end ContractInvariant.
