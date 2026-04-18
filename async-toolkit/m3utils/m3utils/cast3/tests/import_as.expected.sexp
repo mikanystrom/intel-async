@@ -9,7 +9,7 @@
         (port "R" + (qualified-type "T" "word")))))
   (interface "UseFromImport"
     (from-import "Types" "word")
-    (from-import-as "Types" "W" "WIDTH")
+    (from-import "Types" (as "W" "WIDTH"))
     (type-opaque "MyProc" (process-type
         (port "L" - (named-type "word"))
         (port "R" + (named-type "word"))))))
