@@ -169,9 +169,9 @@ The following decisions supersede the original draft manual:
   opaque type that was already declared.  This follows Modula-3
   exactly (SRC-RR-52~\S4, ``Opaque types'' and ``Revelations'').
 
-\item \textbf{Named parameters anywhere, currying.}
+\item \textbf{Named parameters anywhere.}
   All call sites (instantiation, procedure, task) accept named
-  parameters.  Partial application produces a curried result.
+  parameters.
 
 \item \textbf{Contracts are formal expressions.}
   \keyword{assume}, \keyword{guarantee}, \keyword{invariant}
@@ -238,10 +238,10 @@ The following decisions supersede the original draft manual:
   Output parameters (\op{+}) are passed by reference.
   Exact type match required (no coercion).
 
-\item \textbf{Module inherits interface params, may add own.}
-  A module implementing an interface automatically inherits
-  the interface's parameters.  It may declare additional
-  parameters of its own.
+\item \textbf{Module declares its own parameters explicitly.}
+  No silent inheritance from the exported interface.  The
+  \keyword{exports} clause passes the module's parameters
+  to each exported interface.
 
 \item \textbf{Env blocks have opposite interface.}
   The CHP inside an \keyword{env} block sees port directions
@@ -752,6 +752,63 @@ var y : HalfFP.fp_struct;  (* qualified type *)
 \end{lstlisting}
 
 Qualified types access exports of imported interfaces via dot.
+
+
+%======================================================================
+\chapter{The Subtype Relationship}
+\label{ch:subtype}
+%======================================================================
+
+\section{Subrange Containment}
+
+\begin{lstlisting}
+nat[0..99]    <: nat[0..255]     (* legal *)
+int[-10..10]  <: int[-128..127]  (* legal *)
+nat[0..255]   <: nat[0..99]      (* NOT *)
+\end{lstlisting}
+
+Narrower range is subtype of wider range.
+
+\section{The bits/nat Relationship}
+
+The types \texttt{bits[W]} and \texttt{nat[W]} contain the
+same values ($0$ through $2^W - 1$).
+A value of either type is assignable to a variable of the
+other.  The difference is overflow behavior:
+\begin{itemize}[nosep]
+\item \keyword{bits[W]} truncates (wraps) on overflow.
+\item \keyword{nat[0..2\^{}W-1]} checks (runtime error) on overflow.
+\end{itemize}
+For subtyping purposes they are compatible: either can appear
+where the other is expected.  The overflow semantics depend on
+the target variable's type, not the source.
+
+\section{Port Compatibility}
+\label{sec:port-compat}
+
+Process type $P$ is subtype of $Q$ if $P$ has exactly the same
+ports as $Q$, with matching directions and compatible types.
+No extra ports are allowed --- unconnected ports are dangling
+wires, which is an error in hardware.
+
+Port renaming is handled by explicit mapping in partial
+revelations: \texttt{reveal T <: Q.T (R => ReadPort)}.
+
+\section{Summary}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Types & Rule \\
+\midrule
+\texttt{nat[a..b] <: nat[c..d]} & Iff $c \le a$ and $b \le d$ \\
+\texttt{int[a..b] <: int[c..d]} & Iff $c \le a$ and $b \le d$ \\
+\texttt{bits[W] <: nat[0..2\^{}W-1]} & Always (same value set) \\
+\texttt{nat[0..2\^{}W-1] <: bits[W]} & Always (same value set) \\
+\texttt{process(P) <: process(Q)} & Ports match exactly \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 
 %======================================================================
@@ -1304,7 +1361,7 @@ reveal T = process
 
   begin
     bias := 3;
-    *[ var x : nat; L?x; R!(double(x)) ]
+    *[ var x : nat; begin L?x; R!(double(x)) end ]
   end;
 \end{lstlisting}
 
@@ -2388,7 +2445,7 @@ non-terminals in \nonterminal{italic}.
 
 <port\_decl> ::= <port\_direction> <ident> `:' <type\_expr>
 
-<port\_direction> ::= `-' | `+'
+<port\_direction> ::= `-' | `+' | `+-'
 \end{grammar}
 
 \section{Formal Parameters}
@@ -2516,6 +2573,7 @@ non-terminals in \nonterminal{italic}.
 \alt `<' `\&' <ident> `:' <range> `:' <expr> `>'
 \alt `<' `|' <ident> `:' <range> `:' <expr> `>'
 \alt `<' `\textasciicircum' <ident> `:' <range> `:' <expr> `>'
+\alt `<' `;' <ident> `:' <range> `:' <chp\_body> `>'
 \end{grammar}
 
 \section{Lvalue}
