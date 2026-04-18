@@ -1352,6 +1352,8 @@ Rules:
   This differs from M3 (SRC-RR-52~\S5), where a module may
   omit self-export.
 \item \keyword{exports} adds to, does not replace, the self-export.
+  (This differs from M3, where \texttt{EXPORTS} replaces the
+  default same-named export; see SRC-RR-52~\S2.5.2.)
 \item A module may export multiple interfaces.
 \item Only one module may export a given interface in a program.
 \item If no module exports a given interface, elaboration fails.

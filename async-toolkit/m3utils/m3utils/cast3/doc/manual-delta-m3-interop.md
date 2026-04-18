@@ -83,12 +83,12 @@ where `<lang>` is one of:
 | C | `c` | `void *` pointers; caller unwraps |
 | Python | `python` | PyObject* wrappers via CPython API |
 
-The ABI at the foreign function boundary depends on the
-target language.  Each language tag implies a specific
-calling convention and argument representation.  The
-elaborator generates the appropriate marshalling code
-for the selected language.  Additional language tags
-may be added in future.
+For now, all language targets receive M3 `Cast*` types —
+this is the universal ABI.  M3 and Scheme (via mscheme)
+handle these natively.  C and Python receive them as
+opaque pointers.  Per-language native ABIs are a possible
+future optimization.  Additional language tags may be
+added.
 
 ### M3 Implementation Example
 
