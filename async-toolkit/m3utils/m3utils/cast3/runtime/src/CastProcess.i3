@@ -9,26 +9,30 @@
 
    The foreign code writes straight-line blocking calls:
 
-     PROCEDURE MyProcess(ports: CastPort.Table) =
+     PROCEDURE MyProcess(ports: AtomCastPortTbl.T) =
      VAR cmd: CastObject.T;
+         p  : CastPort.T;
      BEGIN
        LOOP
-         cmd := CastPort.Recv(ports.get(CmdPort));
-         CastPort.Send(ports.get(RespPort), result);
+         EVAL ports.get(CmdPort, p);
+         cmd := CastPort.Recv(p);
+         EVAL ports.get(RespPort, p);
+         CastPort.Send(p, result);
        END;
      END MyProcess;
 
    Send and Recv block from the foreign code's perspective.
    The runtime handles suspend/resume with the CHP scheduler
-   behind the scenes.  Port operations are in CastPort. *)
+   behind the scenes.  Port operations are in CastPort.
+   Port lookup uses AtomCastPortTbl (generic Table). *)
 
 INTERFACE CastProcess;
-IMPORT CastPort;
+IMPORT AtomCastPortTbl;
 
 CONST Brand = "CastProcess";
 
 TYPE
   (* Entry point signature for a foreign process body. *)
-  Entry = PROCEDURE (ports : CastPort.Table);
+  Entry = PROCEDURE (ports : AtomCastPortTbl.T);
 
 END CastProcess.

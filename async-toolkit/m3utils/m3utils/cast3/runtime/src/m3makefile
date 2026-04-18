@@ -32,6 +32,8 @@ interface("CastOption")
 
 % Foreign function boundary
 interface("CastM3")
+interface("CastPort")
+Table("AtomCastPort", "Atom", "CastPort")
 interface("CastProcess")
 interface("CastChannel")
 

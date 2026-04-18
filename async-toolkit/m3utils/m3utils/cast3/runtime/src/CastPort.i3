@@ -4,26 +4,17 @@
 (* CastPort — Port handle for foreign processes.
 
    A port is one end of a channel, with a direction and a name.
-   Foreign code uses ports for blocking send/recv/probe/peek. *)
+   Foreign code uses ports for blocking send/recv/probe/peek.
+
+   Port lookup by name: use AtomCastPortTbl.T (generic Table
+   instantiation in m3makefile). *)
 
 INTERFACE CastPort;
-IMPORT Atom;
 IMPORT CastObject;
 
 CONST Brand = "CastPort";
 
-TYPE
-  T <: ROOT;
-
-  (* Port table — maps Atom.T names to ports. *)
-  Table <: PublicTable;
-
-  PublicTable = OBJECT METHODS
-    get   (name : Atom.T) : T;   (* aborts if not found *)
-    count () : CARDINAL;
-    nth   (i : CARDINAL) : T;
-    name  (i : CARDINAL) : Atom.T;
-  END;
+TYPE T <: ROOT;
 
 (* --- Blocking channel operations --- *)
 
