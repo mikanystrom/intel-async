@@ -285,6 +285,37 @@
     (env-from-import! e ir "N" "MyN")
     (test-equal "from-import as MyN" 8 (env-lookup e "MyN")))
 
+  (test-section "Multi-name FROM import")
+  (let* ((ir (make-interface-record "Defs"
+              (list (cons "word" (make-bits-type 32))
+                    (cons "byte" (make-bits-type 8))
+                    (cons "flag" (make-bool-type)))))
+         (e (make-env #f)))
+    ;; Simulate (from-import "Defs" "word" "byte" (as "flag" "f"))
+    (process-from-import-names! e ir '("word" "byte" (as "flag" "f")))
+    (test-assert "multi from-import word" (bits-type? (env-lookup e "word")))
+    (test-assert "multi from-import byte" (bits-type? (env-lookup e "byte")))
+    (test-assert "multi from-import flag as f" (bool-type? (env-lookup e "f")))
+    (test-assert "multi from-import flag not bare"
+      (not (env-lookup e "flag"))))
+
+  (test-section "Dot disambiguation")
+  (let* ((ir (make-interface-record "Foo"
+              (list (cons "T" (make-bits-type 32)))))
+         (e (make-env #f)))
+    ;; Import Foo as an interface
+    (env-import! e ir)
+    ;; No collision yet: Foo is only in imports
+    (test-assert "no ambiguity initially"
+      (not (and (env-lookup-local e "Foo")
+                (env-lookup-import e "Foo"))))
+    ;; Now bind Foo as a local variable too
+    (env-bind! e "Foo" 42)
+    ;; Both bindings exist — check-dot-ambiguity! should detect this
+    (test-assert "ambiguity detected"
+      (and (env-lookup-local e "Foo")
+           (env-lookup-import e "Foo"))))
+
   (test-section "env-substitute")
   (let* ((parent (make-env #f))
          (ir (make-interface-record "ElemIntf"

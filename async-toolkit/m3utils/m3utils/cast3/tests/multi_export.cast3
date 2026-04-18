@@ -1,0 +1,12 @@
+(* Test: module exporting multiple interfaces *)
+interface Main;
+  type word = bits[32];
+end Main.
+
+interface Extra;
+  type byte = bits[8];
+end Extra.
+
+module Main exports Main, Extra;
+  import Extra;
+begin end Main.
