@@ -49,12 +49,14 @@ end CrcUtils.
 ```
 
 The module provides the external binding using the
-`external` keyword and a qualified M3 procedure name:
+`external` keyword, a language tag, and a procedure name:
 
 ```
 module CrcUtils;
   external procedure crc32(-data : bits[32]; -poly : bits[32]) : bits[32]
-    = Modula3CrcInterface.Crc32;
+    = m3 "CrcInterface.Crc32";
+  external procedure hamming_r(-n : nat) : nat
+    = scheme "hamming-r";
 begin
 end CrcUtils.
 ```
@@ -65,9 +67,28 @@ module-level implementation detail, invisible to clients.
 
 ### Binding Mechanism
 
-The `= QualifiedM3Name` syntax binds the CHP-3 procedure
-to a specific M3 `PROCEDURE`.  The M3 procedure's
-parameter and return types use the `Cast*` interfaces:
+The binding syntax is:
+
+```
+external procedure <name>(<formals>) : <type>
+  = <lang> "<proc-name>";
+```
+
+where `<lang>` is one of:
+
+| Language | Tag | Arguments passed as | Notes |
+|----------|-----|---------------------|-------|
+| Modula-3 | `m3` | `Cast*` M3 object types | Full type safety |
+| Scheme | `scheme` | Same M3 objects (mscheme handles) | Dynamic typing, unbounded integers free |
+| C | `c` | `void *` pointers | Caller unwraps; minimal type safety |
+
+The arguments are always the M3 `Cast*` types — that is
+the ABI at the foreign function boundary.  Scheme receives
+them as M3 objects (which mscheme already handles natively).
+C receives them as `void *` (the C implementation is
+responsible for unwrapping).
+
+### M3 Implementation Example
 
 ```modula3
 PROCEDURE Crc32(data, poly: CastBits.T): CastBits.T =
@@ -75,6 +96,16 @@ BEGIN
   (* ... *)
   RETURN result;
 END Crc32;
+```
+
+### Scheme Implementation Example
+
+```scheme
+(define (hamming-r n)
+  ;; n is an unbounded integer — no overflow concerns
+  (let loop ((r 0) (k 1))
+    (if (>= k (+ n r 1)) r
+        (loop (+ r 1) (* k 2)))))
 ```
 
 ### M3 Library Imports and Build Integration
@@ -123,13 +154,26 @@ These are used when external procedures operate on
 ghost state (e.g., trace analysis, specification
 checking).
 
-### Example
+### End-to-End Example
+
+Interface (normal — no mention of external):
 
 ```
 interface CrcUtils;
-  external procedure crc32(
-    -data : bits[32]; -poly : bits[32]
-  ) : bits[32];
+  procedure crc32(-data : bits[32]; -poly : bits[32]) : bits[32];
+  procedure hamming_r(-n : nat) : nat;
+end CrcUtils.
+```
+
+Module (binds to foreign implementations):
+
+```
+module CrcUtils;
+  external procedure crc32(-data : bits[32]; -poly : bits[32]) : bits[32]
+    = m3 "CrcInterface.Crc32";
+  external procedure hamming_r(-n : nat) : nat
+    = scheme "hamming-r";
+begin
 end CrcUtils.
 ```
 
@@ -147,13 +191,9 @@ chp {
 }
 ```
 
-The M3 side:
+Used at elaboration time:
 
-```modula3
-PROCEDURE Crc32(data, poly: CastBits.T): CastBits.T =
-VAR result: CastBits.T;
-BEGIN
-  (* CRC computation using CastBits methods *)
-  RETURN result;
-END Crc32;
+```
+import CrcUtils;
+const CHECK_BITS = CrcUtils.hamming_r(64);
 ```

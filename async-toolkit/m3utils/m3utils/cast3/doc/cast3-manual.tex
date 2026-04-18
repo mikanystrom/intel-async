@@ -3038,6 +3038,95 @@ When a single expression $N$ is given, the range is $0..N-1$.
 
 
 %======================================================================
+\chapter{Modula-3 Interoperability}
+\label{ch:m3interop}
+%======================================================================
+
+CHP/CAST code can call M3 procedures.  M3 code does not call
+CHP.  The binding is one-way.
+
+\section{External Procedure Binding}
+
+The interface declares a normal procedure signature --- it does
+not know or care that the implementation is in M3:
+
+\begin{lstlisting}
+interface CrcUtils;
+  external procedure crc32(
+    -data : bits[32]; -poly : bits[32]
+  ) : bits[32];
+end CrcUtils.
+\end{lstlisting}
+
+The module provides the external binding using the
+\keyword{external} keyword and a qualified M3 procedure name:
+
+\begin{lstlisting}
+module CrcUtils;
+  external procedure crc32(
+    -data : bits[32]; -poly : bits[32]
+  ) : bits[32]
+    = Modula3CrcInterface.Crc32;
+begin
+end CrcUtils.
+\end{lstlisting}
+
+Clients import \texttt{CrcUtils} and call
+\texttt{CrcUtils.crc32(...)} like any other procedure.  The
+external binding is a module-level implementation detail,
+invisible to clients.
+
+\section{M3 Type Interfaces}
+
+Each CHP-3 type has a corresponding M3 interface.  All share
+a common parent \texttt{CastType} (M3 object type):
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+M3 Type & CHP-3 Type \\
+\midrule
+\texttt{CastNat} & \keyword{nat[lo..hi]} \\
+\texttt{CastInt} & \keyword{int[lo..hi]} \\
+\texttt{CastBits} & \keyword{bits[W]} \\
+\texttt{CastSbits} & \keyword{sbits[W]} \\
+\texttt{CastBool} & \keyword{bool} \\
+\texttt{CastString} & \keyword{string} \\
+\texttt{CastRecord} & record types \\
+\texttt{CastArray} & array types \\
+\texttt{CastEnum} & enumeration types \\
+\texttt{CastSet} & set types \\
+\texttt{CastSeq} & \keyword{seq of} (ghost) \\
+\texttt{CastMap} & \keyword{map from}...\keyword{to} (ghost) \\
+\texttt{CastOption} & \keyword{option} (ghost) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Elaboration-Time and Execution-Time}
+
+External procedures are callable at both elaboration time
+(in \keyword{const} expressions, module initialization) and
+execution time (from CHP process bodies).  The M3
+implementation must be available at elaboration time if the
+procedure is used in constant expressions.
+
+\section{Restrictions}
+
+\begin{itemize}[nosep]
+\item External procedures must not access ports (no send,
+  receive, or probe).  They are pure computations.
+\item Side effects in M3 (I/O, logging) are permitted but
+  invisible to the formal semantics.
+\item External tasks (with port access) are legal but the M3
+  implementation must interact with the channel runtime ---
+  rarely needed.
+\item The elaborator reports an error if an external procedure
+  is declared but not found in the registry.
+\end{itemize}
+
+
+%======================================================================
 \chapter{Conventions}
 \label{ch:conventions}
 %======================================================================
