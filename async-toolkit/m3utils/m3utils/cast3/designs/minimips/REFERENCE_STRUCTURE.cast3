@@ -19,7 +19,7 @@ interface ArithOps(N : nat);
   procedure sub_overflows(-a : nat; -b : nat) : bool;
 end ArithOps.
 
-module ArithOps(N : nat);
+module ArithOps;
 
   procedure sign_ext(-x : nat; -n : nat) : nat =
   (* Sign-extend the low n bits of x to N bits. *)

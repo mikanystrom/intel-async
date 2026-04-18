@@ -5,7 +5,7 @@
 //   - Generic interface with opaque process type
 //   - Multiple modules implementing the same interface
 //   - reveal T <: Parent.T across generic instantiation
-//   - Module with parameters beyond the interface's
+//   - Modules with no parameter list (params from interface)
 //   - Subcells wiring with interchangeable implementations
 // ====================================================================
 
@@ -28,7 +28,7 @@ interface SkidBuffer(W : nat; Depth : nat);
   reveal T <: Buffer(W).T;
 end SkidBuffer.
 
-module SkidBuffer(W : nat; Depth : nat);
+module SkidBuffer;
   import Buffer;
 
   type T = process (-L : port bits[W]; +R : port bits[W]) =
@@ -58,7 +58,7 @@ interface FIFOBuffer(W : nat; Depth : nat);
   reveal T <: Buffer(W).T;
 end FIFOBuffer.
 
-module FIFOBuffer(W : nat; Depth : nat);
+module FIFOBuffer;
 
   type T = process (-L : port bits[W]; +R : port bits[W]) =
   chp {
@@ -95,7 +95,7 @@ interface WireBuffer(W : nat);
   reveal T <: Buffer(W).T;
 end WireBuffer.
 
-module WireBuffer(W : nat);
+module WireBuffer;
 
   type T = process (-L : port bits[W]; +R : port bits[W]) =
   chp {
@@ -120,7 +120,7 @@ interface Source(W : nat);
   type T <: process (+R : port bits[W]);
 end Source.
 
-module Source(W : nat);
+module Source;
   type T = process (+R : port bits[W]) =
   chp {
     var i : bits[W];
@@ -136,7 +136,7 @@ interface Sink(W : nat);
   type T <: process (-L : port bits[W]);
 end Sink.
 
-module Sink(W : nat);
+module Sink;
   type T = process (-L : port bits[W]) =
   chp {
     var x : bits[W];
@@ -151,7 +151,7 @@ interface Pipeline(W : nat; Buf : interface);
   type T <: process ();
 end Pipeline.
 
-module Pipeline(W : nat; Buf : interface);
+module Pipeline;
   import Source, Sink;
 
   type T = process () =
@@ -211,7 +211,7 @@ interface TypedSkidBuffer(Elem : interface; Depth : nat);
   reveal T <: TypedBuffer(Elem).T;
 end TypedSkidBuffer.
 
-module TypedSkidBuffer(Elem : interface; Depth : nat);
+module TypedSkidBuffer;
 
   type T = process (-L : port Elem.T; +R : port Elem.T) =
   chp {
@@ -237,7 +237,7 @@ interface TypedWireBuffer(Elem : interface);
   reveal T <: TypedBuffer(Elem).T;
 end TypedWireBuffer.
 
-module TypedWireBuffer(Elem : interface);
+module TypedWireBuffer;
 
   type T = process (-L : port Elem.T; +R : port Elem.T) =
   chp {
