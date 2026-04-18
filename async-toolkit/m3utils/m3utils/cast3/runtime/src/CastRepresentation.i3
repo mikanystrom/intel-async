@@ -1,37 +1,24 @@
 (* Copyright (c) 2026 Mika Nyström.  All rights reserved. *)
 (* SPDX-License-Identifier: Apache-2.0 *)
 
-(* CastRepresentation — Enumeration encoding: represents E as enc.
+(* CastRepresentation — Represents encoding.
 
-   Maps abstract enumeration values to concrete bit patterns
-   and back.  Encodings: ord, onehot, gray, explicit. *)
+   Maps between abstract enum values and concrete bit
+   patterns (onehot, ord, gray, or custom). *)
 
 INTERFACE CastRepresentation;
-IMPORT CastType, CastEnum, CastBits;
-IMPORT Atom;
+IMPORT CastObject;
+IMPORT CastEnum;
+IMPORT CastBits;
 
 CONST Brand = "CastRepresentation";
 
 TYPE
-  Encoding = { Ord, Onehot, Gray, Explicit };
-
   T <: Public;
 
-  Public = CastType.T OBJECT METHODS
-    encoding  ()                    : Encoding;
-    width     ()                    : CARDINAL;   (* bits needed *)
-    enumDesc  ()                    : CastEnum.TypeDesc;
-    encode    (abstract : CastEnum.T) : CastBits.T;
-    decode    (concrete : CastBits.T) : CastEnum.T;
+  Public = CastObject.T OBJECT METHODS
+    encode (abstract : CastEnum.T) : CastBits.T;
+    decode (concrete : CastBits.T) : CastEnum.T;  (* aborts on invalid *)
   END;
-
-PROCEDURE NewOrd    (desc : CastEnum.TypeDesc) : T;
-PROCEDURE NewOnehot (desc : CastEnum.TypeDesc) : T;
-PROCEDURE NewGray   (desc : CastEnum.TypeDesc) : T;
-PROCEDURE NewExplicit (desc    : CastEnum.TypeDesc;
-                       mapping : REF ARRAY OF RECORD
-                                   name : Atom.T;
-                                   bits : CARDINAL;
-                                 END) : T;
 
 END CastRepresentation.

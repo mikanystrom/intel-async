@@ -3,25 +3,20 @@
 
 (* CastMap — Ghost map: map from K to V.
 
-   Finite mapping from CHP-3 values to CHP-3 values.
-   Ghost-only: erased at synthesis, available at simulation. *)
+   Key-value lookup for specification.  Not synthesizable. *)
 
 INTERFACE CastMap;
-IMPORT CastType;
+IMPORT CastObject;
 
 CONST Brand = "CastMap";
 
 TYPE
   T <: Public;
 
-  Public = CastType.T OBJECT METHODS
-    has (key : CastType.T)                    : BOOLEAN;
-    get (key : CastType.T)                    : CastType.T;  (* aborts if !has *)
-    put (key : CastType.T; val : CastType.T);
-    size ()                                   : CARDINAL;
+  Public = CastObject.T OBJECT METHODS
+    has (key : CastObject.T) : BOOLEAN;
+    get (key : CastObject.T) : CastObject.T;
+    put (key : CastObject.T; val : CastObject.T);
   END;
-
-PROCEDURE New () : T;
-  (* Returns an empty map. *)
 
 END CastMap.

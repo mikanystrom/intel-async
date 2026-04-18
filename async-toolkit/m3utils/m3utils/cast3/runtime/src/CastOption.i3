@@ -1,26 +1,25 @@
 (* Copyright (c) 2026 Mika Nyström.  All rights reserved. *)
 (* SPDX-License-Identifier: Apache-2.0 *)
 
-(* CastOption — Ghost option: option T.
+(* CastOption — Ghost option: nullable value.
 
-   Either some(val) or none.
-   Ghost-only: erased at synthesis, available at simulation. *)
+   Not synthesizable. *)
 
 INTERFACE CastOption;
-IMPORT CastType;
+IMPORT CastObject;
 
 CONST Brand = "CastOption";
 
 TYPE
   T <: Public;
 
-  Public = CastType.T OBJECT METHODS
+  Public = CastObject.T OBJECT METHODS
     isSome () : BOOLEAN;
     isNone () : BOOLEAN;
-    unwrap () : CastType.T;     (* aborts if none *)
+    unwrap () : CastObject.T;  (* aborts if none *)
   END;
 
-PROCEDURE Some (val : CastType.T) : T;
-PROCEDURE None ()                 : T;
+PROCEDURE Some (val : CastObject.T) : T;
+PROCEDURE None () : T;
 
 END CastOption.

@@ -6,28 +6,10 @@
    Assignment truncates to W bits (mod 2^W).  No runtime error. *)
 
 INTERFACE CastBits;
-IMPORT Mpz;
-IMPORT Word;
-IMPORT CastType;
+IMPORT CastNumeric;
 
 CONST Brand = "CastBits";
 
-TYPE
-  T <: Public;
-
-  Public = CastType.T OBJECT
-    width : CARDINAL;
-  METHODS
-    get () : Mpz.T;
-    set (v : Mpz.T);            (* truncates to width bits *)
-  END;
-
-PROCEDURE New (width : CARDINAL; val : Mpz.T) : T;
-
-PROCEDURE ToCardinal (b : T) : Word.T;
-  (* Aborts if width > BITSIZE(Word.T). *)
-
-PROCEDURE ToInteger (b : T) : INTEGER;
-  (* Unsigned interpretation; aborts on overflow. *)
+TYPE T <: CastNumeric.T;
 
 END CastBits.

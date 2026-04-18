@@ -3,17 +3,13 @@
 
 (* CastNil — Nil type for synchronization-only channels.
 
-   Carries no data.  A receive on a nil channel completes the
-   handshake without yielding a value. *)
+   Carries no data. *)
 
 INTERFACE CastNil;
-IMPORT CastType;
+IMPORT CastObject;
 
 CONST Brand = "CastNil";
 
-TYPE
-  T <: CastType.T;
-
-PROCEDURE New () : T;
+TYPE T <: CastObject.T;
 
 END CastNil.

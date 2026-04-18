@@ -1,17 +1,13 @@
 (* Copyright (c) 2026 Mika Nyström.  All rights reserved. *)
 (* SPDX-License-Identifier: Apache-2.0 *)
 
-(* CastChannel — Channel handle.
-
-   Opaque handle to a point-to-point communication channel.
-   The channel itself is managed by the CSP scheduler;
-   this type exists so external procedures can reference
-   channels by handle. *)
+(* CastChannel — Channel handle.  Opaque. *)
 
 INTERFACE CastChannel;
+IMPORT CastObject;
 
 CONST Brand = "CastChannel";
 
-TYPE T <: ROOT;
+TYPE T <: CastObject.T;
 
 END CastChannel.

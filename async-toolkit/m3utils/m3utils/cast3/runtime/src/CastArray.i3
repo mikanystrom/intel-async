@@ -1,28 +1,27 @@
 (* Copyright (c) 2026 Mika Nyström.  All rights reserved. *)
 (* SPDX-License-Identifier: Apache-2.0 *)
 
-(* CastArray — Fixed-range array: array [lo..hi] of T.
+(* CastArray — Array indexed by CastOrdinal.
 
-   Bounds checking: accessing out-of-bounds is fatal.
-   Elements are CastType.T (homogeneous element type). *)
+   Bounds are CHP-3 ordinal values (nat, int, or enum).
+   Out-of-bounds access aborts.  Internally normalizes
+   index by subtracting lo to get a zero-based offset. *)
 
 INTERFACE CastArray;
-IMPORT CastType;
+IMPORT CastOrdinal;
+IMPORT CastObject;
 
 CONST Brand = "CastArray";
 
 TYPE
   T <: Public;
 
-  Public = CastType.T OBJECT METHODS
-    lo      () : INTEGER;
-    hi      () : INTEGER;
-    length  () : CARDINAL;
-    get     (i : INTEGER) : CastType.T;  (* aborts if out of bounds *)
-    set     (i : INTEGER; val : CastType.T);
+  Public = CastObject.T OBJECT METHODS
+    lo     () : CastOrdinal.T;
+    hi     () : CastOrdinal.T;
+    length () : CARDINAL;
+    get    (idx : CastOrdinal.T) : CastObject.T;
+    set    (idx : CastOrdinal.T; val : CastObject.T);
   END;
-
-PROCEDURE New (lo, hi : INTEGER) : T;
-  (* Creates array with elements initialized to NIL. *)
 
 END CastArray.
