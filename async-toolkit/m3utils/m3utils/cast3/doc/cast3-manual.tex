@@ -238,10 +238,10 @@ The following decisions supersede the original draft manual:
   Output parameters (\op{+}) are passed by reference.
   Exact type match required (no coercion).
 
-\item \textbf{Module declares its own parameters explicitly.}
-  No silent inheritance from the exported interface.  The
-  \keyword{exports} clause passes the module's parameters
-  to each exported interface.
+\item \textbf{Modules have no parameter list.}
+  Parameters come from the like-named interface.
+  A module always exports its like-named interface;
+  \keyword{exports} adds additional interfaces.
 
 \item \textbf{Env blocks have opposite interface.}
   The CHP inside an \keyword{env} block sees port directions
@@ -614,9 +614,13 @@ When types differ, the following rules apply
 (following FCSP~\S2, ``Assignment''):
 
 \begin{itemize}[nosep]
-\item \textbf{Integer types} are mutually assignable.  The target
-  type determines overflow behavior: checked for \keyword{nat}/\keyword{int},
-  truncating (two's-complement bitwise) for \keyword{bits}/\keyword{sbits}.
+\item \textbf{Integer types} are mutually assignable.  The RHS
+  is interpreted as a two's-complement number; assignment performs
+  a bitwise copy into the target locations, discarding bits that
+  do not fit (following FCSP).  The target type determines overflow
+  behavior: \keyword{nat}/\keyword{int} check the range (runtime
+  error if out of bounds); \keyword{bits}/\keyword{sbits} silently
+  truncate.
 \item \textbf{Bool} is not implicitly assignable to or from
   integer.  Use \texttt{b2i()}/\texttt{i2b()} explicitly.
 \item \textbf{Integer to string}: an integer value is assignable
@@ -650,7 +654,21 @@ end;
 \end{lstlisting}
 
 Records are sequences of named, typed fields.  Empty records are
-legal.  Fields are accessed with dot notation:
+legal.  Fields may have default initializers using \op{:=}:
+
+\begin{lstlisting}
+type header = record
+  opcode : bits[6] := 0;
+  funct  : bits[6] := 0;
+  rs     : bits[5] := 0;
+end;
+\end{lstlisting}
+
+If no initializer is given, the field gets the type's default
+(0 for integers, \keyword{false} for bool, \texttt{""} for string,
+\texttt{first(T)} for enumerations).
+
+Fields are accessed with dot notation:
 
 \begin{lstlisting}
 var h : header;
@@ -973,7 +991,7 @@ types, provides procedure/task bodies, and contains the
 \section{Syntax}
 
 \begin{lstlisting}
-module Name(W : nat; Depth : nat) exports InterfaceName(W);
+module Name exports InterfaceName(W);
   imports
   reveals
   private declarations
@@ -981,13 +999,16 @@ begin
 end Name.
 \end{lstlisting}
 
-A module declares all its parameters explicitly --- there is
-no silent inheritance from the exported interface.  The
-\keyword{exports} clause passes the module's parameters to
-each exported interface (see~\S\ref{sec:exports}).
+Modules have no parameter list.  Parameters come from the
+like-named interface (every module has a like-named interface;
+see~\S\ref{sec:exports}).
 
-If \keyword{exports} is omitted, the module exports an interface
-of the same name (with matching parameters, if any).
+The \keyword{begin}...\keyword{end} section contains
+elaboration-time initialization code (following M3,
+SRC-RR-52~\S5).  It is executed exactly once, before the
+first access to any name in the module's exported interfaces.
+It may call procedures, assign to module-level variables,
+and run assertions.  If empty, write \texttt{begin end}.
 
 \section{Reveal}
 \label{sec:reveal}
@@ -1059,13 +1080,26 @@ The typical pattern is:
 \section{Exports}
 \label{sec:exports}
 
-A module's \keyword{exports} clause declares which interfaces the
-module implements (following M3).  The clause carries parameter
-bindings: the module's own parameters are passed to each exported
-interface.
+A module \emph{always} exports its like-named interface.
+The \keyword{exports} clause adds additional interfaces;
+it does not replace the implicit self-export.
 
 \begin{lstlisting}
-module SkidBuffer(W : nat; Depth : nat) exports Buffer(W);
+module MipsCore exports MipsDecode(W), MipsExecute(W);
+  (* MipsCore also exports interface MipsCore implicitly *)
+begin
+end MipsCore.
+\end{lstlisting}
+
+Parameters in \keyword{exports} come from the module's
+like-named interface:
+
+\begin{lstlisting}
+interface SkidBuffer(W : nat; Depth : nat);
+end SkidBuffer.
+
+module SkidBuffer exports Buffer(W);
+  (* W and Depth come from interface SkidBuffer *)
   reveal T <: Buffer(W).T;
   reveal T = process
     chp { ... }
@@ -1074,18 +1108,10 @@ begin
 end SkidBuffer.
 \end{lstlisting}
 
-Here \texttt{SkidBuffer} has two parameters (\texttt{W} and
-\texttt{Depth}) but exports \texttt{Buffer} with only \texttt{W}.
-The \texttt{exports Buffer(W)} clause binds the module's \texttt{W}
-to the interface's \texttt{W}.
-
 Rules:
 \begin{itemize}[nosep]
-\item \keyword{exports} goes on the module, not the interface.
-\item Parameters in \keyword{exports} must come from the module's
-  own parameter list.
-\item If \keyword{exports} is omitted, the module exports the
-  interface with the same name (M3 default).
+\item A module always exports its like-named interface (implicit).
+\item \keyword{exports} adds to, does not replace, the self-export.
 \item A module may export multiple interfaces.
 \item Only one module may export a given interface in a program.
 \item If no module exports a given interface, elaboration fails.
@@ -1097,28 +1123,17 @@ Rules:
   opaque types.
 \end{itemize}
 
-\subsection{Multiple Interfaces}
-
-\begin{lstlisting}
-module MipsCore(W : nat)
-  exports MipsDecode(W), MipsExecute(W);
-  (* procedure bodies for both interfaces *)
-begin
-end MipsCore.
-\end{lstlisting}
-
 \subsection{Exports vs.\ Reveal}
 
 \keyword{exports} and \keyword{reveal} serve different purposes:
 \begin{itemize}[nosep]
-\item \texttt{exports IntfA(W)} --- ``I provide procedure bodies
-  for IntfA(W).''
-\item \texttt{reveal T <: IntfA(W).T} --- ``my type T is a
-  subtype of IntfA's T.''
+\item \texttt{exports I(W)} --- ``I provide procedure bodies
+  and type revelations for I(W).  I am I's backing module.
+  No one else may export I.''
+\item \texttt{reveal T <: I(W).T} --- ``my type T has compatible
+  ports with I's T.  I am not I's backing module.  Many modules
+  may claim this.''
 \end{itemize}
-
-Both may be needed when a module implements an interface that
-declares both procedures and opaque types.
 
 
 %======================================================================
@@ -1209,20 +1224,17 @@ mechanism is needed --- it follows from the rule that instantiation
 produces a concrete interface and interface parameters accept
 concrete interfaces.
 
-\section{Module Parameters}
+\section{Modules and Parameters}
 
-A module declares its own parameters explicitly.  There is no
-silent inheritance from the exported interface.  If a module
-exports a parameterized interface, the module must have its own
-parameter list and pass parameters through the \keyword{exports}
-clause:
+Modules have no parameter list.  A module's parameters come
+from its like-named interface:
 
 \begin{lstlisting}
 interface Buffer(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Buffer.
 
-module Buffer(W : nat);    (* W declared explicitly *)
+module Buffer;              (* W comes from interface Buffer *)
   reveal T = process
     chp {
       var x : bits[W];
@@ -1235,12 +1247,18 @@ begin
 end Buffer.
 \end{lstlisting}
 
-A module may have more parameters than its exported interface:
+For extra parameters, declare them on a new interface:
 
 \begin{lstlisting}
-module SkidBuffer(W : nat; Depth : nat) exports Buffer(W);
-  reveal T <: Buffer(W).T;          (* subtype claim *)
-  reveal T = process                (* concrete definition *)
+interface SkidBuffer(W : nat; Depth : nat);
+  import Buffer(W);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+  reveal T <: Buffer(W).T;
+end SkidBuffer.
+
+module SkidBuffer exports Buffer(W);
+  (* W and Depth from interface SkidBuffer *)
+  reveal T = process
     chp {
       var stage : array [0..Depth-1] of bits[W];
       begin
@@ -1252,9 +1270,16 @@ begin
 end SkidBuffer.
 \end{lstlisting}
 
-Here \texttt{SkidBuffer} has two parameters but exports
-\texttt{Buffer} with only \texttt{W}.  The extra parameter
-\texttt{Depth} is private to the implementation.
+This eliminates the parameter inheritance question entirely.
+No repetition, no renaming, no ambiguity.
+
+\subsection{Generic Substitution}
+
+CHP-3 uses semantic substitution (not textual substitution as
+in M3).  Actual parameters are bound to formals; the resulting
+scope is type-checked.  This is necessary because CHP-3 allows
+parameterized interfaces as actuals, which requires semantic
+handling.
 
 
 %======================================================================
@@ -1676,6 +1701,8 @@ Each named environment is a self-contained testbench.
 %======================================================================
 
 CHP-3 statements appear inside \keyword{chp\{\}} blocks.
+Executing a statement either terminates normally, causes a
+checked runtime error, or loops forever (following FCSP).
 
 \section{Variable Declaration}
 
@@ -1705,6 +1732,7 @@ mem[i] := val;
 
 Operator: \op{:=}.  Lvalue: variable, field access (\op{.}),
 array access (\op{[]}), bit range (\op{\{\}}).
+The lvalue is evaluated before the expression (following FCSP).
 
 The postfix operators \op{++} and \op{--} are statement-level
 sugar: \texttt{x++} is equivalent to \texttt{x := x + 1} and
@@ -1862,6 +1890,15 @@ multiple guards may be true simultaneously and the implementation
 chooses one.  The implementation is permitted to use a more expensive
 mechanism for nondeterministic than for deterministic guarded commands.
 
+\textbf{No fairness guarantee.}  When multiple guards are true in a
+nondeterministic selection or repetition, the implementation may
+always choose the same guard (following FCSP).
+
+\textbf{No-guard-true detection.}  If the implementation can detect
+that no guard in a selection will ever become true (e.g., because
+guards reference only local variables), it may treat this as a
+runtime error (following FCSP).
+
 \section{Deadlock}
 
 A \emph{deadlock} is a state in which some number of processes
@@ -1945,6 +1982,12 @@ no operator is given, \verb|<i : N : body>| is equivalent to
 Reduce expressions are runtime constructs.  $N$ is evaluated
 once at entry and need not be an elaboration-time constant.
 (Only parallel replication \verb|<,i:N:body>| requires constant~$N$.)
+
+For an empty range ($N = 0$), the result is the identity element
+of the operator (following FCSP): 0 for \op{+}, 1 for \op{*},
+$-1$ (all ones) for \op{\&} on integers, \keyword{true} for
+\op{\&} on booleans, 0 for \op{|} and \op{\^{}} on integers,
+\keyword{false} for \op{|} and \op{\^{}} on booleans.
 
 \section{Scheduling Pragmas}
 \label{sec:pragmas}
@@ -2099,14 +2142,27 @@ Operator & Integer & Boolean \\
 \end{tabular}
 \end{center}
 
+\section{Relational Operators}
+
+All relational operators return \keyword{bool} (following FCSP).
+\op{=}~and \op{\#} accept integer or boolean operands.
+\op{<}, \op{>}, \op{<=}, \op{>=} accept only integer operands.
+
 \section{Short-Circuit Operators}
 \label{sec:shortcircuit}
 
 \op{\&\&} and \op{||} are short-circuit logical operators
-(following FCSP).  For boolean operands: \texttt{x~\&\&~y}
+(following FCSP).  They accept \keyword{bool} or integer
+operands and return \keyword{bool}.
+
+For boolean operands: \texttt{x~\&\&~y}
 is \keyword{false} if \texttt{x} is \keyword{false} (\texttt{y}
 is not evaluated); \texttt{x~||~y} is \keyword{true} if
 \texttt{x} is \keyword{true} (\texttt{y} is not evaluated).
+
+For integer operands: nonzero is treated as true, zero as false.
+If \texttt{x} is zero, \texttt{x~\&\&~y} is \keyword{false}
+without evaluating \texttt{y}.
 
 \section{Postfix Operators}
 
@@ -2476,7 +2532,7 @@ non-terminals in \nonterminal{italic}.
 \section{Modules}
 
 \begin{grammar}
-<module\_decl> ::= `module' <ident> [ `(' <param\_list> `)' ]
+<module\_decl> ::= `module' <ident>
   [ `exports' <exports\_list> ] `;'
   \{ <import\_stmt> \}
   \{ <module\_body\_item> \}
