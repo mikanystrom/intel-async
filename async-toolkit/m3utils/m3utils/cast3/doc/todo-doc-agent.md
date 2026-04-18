@@ -28,6 +28,22 @@ Re-verified against current manual — 8 items remaining.
   SRC-RR-52 §2.5.2 noting that in M3, EXPORTS replaces the
   default; in CHP-3, self-export is always implicit.
 
+## Appendix: Cast* Runtime Interfaces
+
+- [ ] Write brief sections documenting each Cast* M3 interface.
+  **First read** `cast3/doc/SRC-RR-113.pdf` (Horning, Kalsow,
+  McJones, Nelson: "Some Useful Modula-3 Interfaces", DEC SRC
+  Research Report 113, 1993).  Follow that style exactly: one
+  paragraph of context, then the interface listing with one-line
+  comments per procedure/method.  Terse, precise, no fluff.
+  Interfaces are in `cast3/runtime/src/`:
+  CastType, CastNat, CastInt, CastBits, CastSbits, CastBool,
+  CastString, CastRecord, CastArray, CastEnum,
+  CastRepresentation, CastSet, CastProcess, CastChannel,
+  CastSeq, CastMap, CastOption.
+  Include the type hierarchy diagram (CastType as root).
+  This goes in the M3 Interop appendix.
+
 ## BNF Chapter
 
 - [ ] Add `none`, `some(expr)` to `<primary_expr>` production.
