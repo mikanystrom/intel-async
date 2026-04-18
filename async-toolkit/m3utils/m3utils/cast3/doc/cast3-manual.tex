@@ -3554,32 +3554,55 @@ Tag & Language & Arguments \\
 The arguments are always the M3 \texttt{Cast*} types --- that
 is the ABI at the foreign function boundary.
 
-\section{M3 Type Interfaces}
+\section{Cast* Type Hierarchy}
 
-Each CHP-3 type has a corresponding M3 interface.  All share
-a common parent \texttt{CastType} (M3 object type):
+The runtime type hierarchy is rooted at \texttt{CastObject}:
 
-\begin{center}
-\begin{tabular}{ll}
-\toprule
-M3 Type & CHP-3 Type \\
-\midrule
-\texttt{CastNat} & \keyword{nat[lo..hi]} \\
-\texttt{CastInt} & \keyword{int[lo..hi]} \\
-\texttt{CastBits} & \keyword{bits[W]} \\
-\texttt{CastSbits} & \keyword{sbits[W]} \\
-\texttt{CastBool} & \keyword{bool} \\
-\texttt{CastString} & \keyword{string} \\
-\texttt{CastRecord} & record types \\
-\texttt{CastArray} & array types \\
-\texttt{CastEnum} & enumeration types \\
-\texttt{CastSet} & set types \\
-\texttt{CastSeq} & \keyword{seq of} (ghost) \\
-\texttt{CastMap} & \keyword{map from}...\keyword{to} (ghost) \\
-\texttt{CastOption} & \keyword{option} (ghost) \\
-\bottomrule
-\end{tabular}
-\end{center}
+\begin{lstlisting}
+CastObject                  (* root; typeName(), toText() *)
+  CastOrdinal               (* ord, val, succ, pred, comparison *)
+    CastEnum                (* name (Atom.T), ordinal position *)
+    CastNumeric             (* arithmetic, bitwise, shifts *)
+      CastInt               (* unbounded or ranged signed *)
+        CastNat             (* unbounded or ranged, lo >= 0 *)
+      CastBits              (* truncating unsigned *)
+      CastSbits             (* truncating signed *)
+  CastBool                  (* true, false *)
+  CastString                (* immutable string *)
+  CastRecord                (* named fields, Atom.T keys *)
+  CastArray                 (* indexed by CastOrdinal.T *)
+  CastSet                   (* subset of enumeration *)
+  CastNil                   (* no data, sync-only channels *)
+  CastSeq                   (* ghost: ordered sequence *)
+  CastMap                   (* ghost: key-value map *)
+  CastOption                (* ghost: nullable value *)
+\end{lstlisting}
+
+Note: \texttt{CastNat~<:~CastInt} (a nat is an int).
+
+\subsection{Design Principles}
+
+\begin{itemize}[nosep]
+\item CHP-3 types throughout the base interfaces.  No M3
+  \texttt{INTEGER} or \texttt{Mpz.T} in the base layer.
+\item \texttt{CastM3} is the one interface where M3 native
+  types (\texttt{INTEGER}, \texttt{TEXT}, \texttt{BOOLEAN})
+  cross the boundary.
+\item Unbounded arithmetic: all \texttt{CastNumeric} operations
+  return unbounded results.  Truncation at assignment only.
+\item Arrays indexed by \texttt{CastOrdinal.T}, not M3
+  \texttt{INTEGER}.
+\item All name lookups (record fields, enum values, port names)
+  use \texttt{Atom.T}.
+\end{itemize}
+
+\subsection{Compiler/Interpreter Relationship}
+
+The compiler and interpreter are free to use optimized internal
+representations (e.g., native integers, word-sized bitvectors)
+for performance.  Conversion to Cast* types happens at the
+foreign function boundary only.  The Cast* types are the
+canonical representation, not the fast path.
 
 \section{Elaboration-Time and Execution-Time}
 
@@ -3606,46 +3629,43 @@ procedure is used in constant expressions.
 
 \section{Cast* Runtime Interfaces}
 
-The runtime type hierarchy is rooted at \texttt{CastType.T}
-(a Modula-3 object type).  Every CHP-3 value at the foreign
-function boundary is a \texttt{CastType.T}; subtypes provide
-type-specific access.  All numeric types use \texttt{Mpz.T}
-(arbitrary precision).  All errors are fatal --- no exceptions.
-
-The interfaces are in \texttt{cast3/runtime/src/}.  Style
-follows SRC-RR-113~\cite{srcrr113}.
+The interfaces are in \texttt{cast3/runtime/src/}.
+All errors are fatal --- no exceptions.
 
 \begin{center}
 \begin{tabular}{lp{7.5cm}}
 \toprule
-Interface & Description \\
+Interface & Purpose \\
 \midrule
-\texttt{CastType} & Root.  Methods: \texttt{typeName()},
-  \texttt{toText()}.  Procedures: \texttt{ToInteger},
-  \texttt{ToMpz}, \texttt{IsNumeric}, \texttt{Width},
-  \texttt{IsTrue}. \\
-\texttt{CastNat} & Checked natural \texttt{nat[lo..hi]}.
-  Range checked on assignment; unbounded if \texttt{hi=NIL}. \\
-\texttt{CastInt} & Checked integer \texttt{int[lo..hi]}.
-  Signed variant of \texttt{CastNat}. \\
-\texttt{CastBits} & Truncating unsigned \texttt{bits[W]}.
-  Silent truncation to $W$ bits on assignment. \\
-\texttt{CastSbits} & Truncating signed \texttt{sbits[W]}.
-  Two's-complement wrapping. \\
-\texttt{CastBool} & Boolean.  \texttt{get()}, \texttt{set()},
-  \texttt{FromBool()}. \\
+\texttt{CastObject} & Root type.  \texttt{typeName()},
+  \texttt{toText()}. \\
+\texttt{CastOrdinal} & Ordinal ops: \texttt{Ord}, \texttt{Val},
+  \texttt{Succ}, \texttt{Pred}, comparison. \\
+\texttt{CastNumeric} & Arithmetic, bitwise, shifts.  All
+  return unbounded results. \\
+\texttt{CastM3} & M3 boundary conversions: \texttt{ToInteger},
+  \texttt{FromInteger}, \texttt{IsTrue}, \texttt{ToText}, etc.
+  The one place M3 native types appear. \\
+\texttt{CastProcess} & Foreign process facade.  Blocking
+  \texttt{Send}, \texttt{Recv}, \texttt{Probe}, \texttt{Peek}.
+  Port table with \texttt{Atom.T} keys. \\
+\midrule
+\texttt{CastInt} & Unbounded or ranged signed integer. \\
+\texttt{CastNat} & Unbounded or ranged natural
+  (\texttt{<:~CastInt}). \\
+\texttt{CastBits} & Truncating unsigned bitvector. \\
+\texttt{CastSbits} & Truncating signed bitvector. \\
+\texttt{CastBool} & Boolean. \\
 \texttt{CastString} & Immutable string. \\
-\texttt{CastRecord} & Named fields.  Access by
-  \texttt{Atom.T}.  MSB-first for \texttt{pack}. \\
-\texttt{CastArray} & Fixed-range array.
-  Bounds-checked access. \\
-\texttt{CastEnum} & Enumeration.  0-based ordinals.
-  \texttt{TypeDesc} for ordinal/name mapping. \\
-\texttt{CastSet} & Set of enumeration.
-  Bit-vector backed.  Union, intersection, difference. \\
-\texttt{CastNil} & Nil type.  Carries no data. \\
-\texttt{CastGhost} & Ghost types: \texttt{seq}, \texttt{map},
-  \texttt{option}.  Simulation-only. \\
+\texttt{CastEnum} & Enumeration (\texttt{Atom.T} names). \\
+\texttt{CastRecord} & Named fields (\texttt{Atom.T} keys). \\
+\texttt{CastArray} & Array indexed by \texttt{CastOrdinal}. \\
+\texttt{CastSet} & Set of enumeration. \\
+\texttt{CastNil} & Nil (sync-only channels). \\
+\midrule
+\texttt{CastSeq} & Ghost: ordered sequence. \\
+\texttt{CastMap} & Ghost: key-value map. \\
+\texttt{CastOption} & Ghost: nullable value. \\
 \bottomrule
 \end{tabular}
 \end{center}
