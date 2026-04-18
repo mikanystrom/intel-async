@@ -422,6 +422,7 @@ letters, digits, or underscores:
 ident = [a-zA-Z_][a-zA-Z0-9_]*
 \end{lstlisting}
 
+\index[syntax]{by@\texttt{by}}
 Identifiers are case-sensitive.
 
 \section{Reserved Words}
@@ -488,40 +489,40 @@ Escape sequences (following FCSP):
 \verb|\OOO|~(octal byte 0--255).
 
 \section{Operators and Punctuation}
-\index[syntax]{+@\texttt{+}!addition}
-\index[syntax]{-@\texttt{-}!subtraction}
-\index[syntax]{*@\texttt{*}!multiplication}
-\index[syntax]{/@\texttt{/}!truncated division}
-\index[syntax]{\%@\texttt{\%}!truncated remainder}
-\index[syntax]{div@\texttt{div}!floored division}
-\index[syntax]{mod@\texttt{mod}!floored remainder}
-\index[syntax]{**@\texttt{**}!exponentiation}
-\index[syntax]{=@\texttt{=}!equality}
-\index[syntax]{\#@\texttt{\#}!not-equal}
-\index[syntax]{<@\texttt{<}!less than}
-\index[syntax]{>@\texttt{>}!greater than}
+!addition}
+!subtraction}
+!multiplication}
+!truncated division}
+!truncated remainder}
+!floored division}
+!floored remainder}
+!exponentiation}
+!equality}
+!not-equal}
+!less than}
+!greater than}
 \index[syntax]{<=@\texttt{<=}}
 \index[syntax]{>=@\texttt{>=}}
-\index[syntax]{\&@\texttt{\&}!bitwise and}
-\index[syntax]{|@\texttt{|}!bitwise or}
-\index[syntax]{\^@\texttt{\^{}}!bitwise xor}
-\index[syntax]{\~@\texttt{\~{}}!bitwise not}
-\index[syntax]{<<@\texttt{<<}!shift left}
-\index[syntax]{>>@\texttt{>>}!shift right}
-\index[syntax]{\&\&@\texttt{\&\&}!short-circuit and}
-\index[syntax]{||@\texttt{||}!short-circuit or}
-\index[syntax]{<?@\texttt{<? ... >}!conditional expression}
-\index[syntax]{!@\texttt{!}!send}
-\index[syntax]{?@\texttt{?}!receive expression}
-\index[syntax]{\#@\texttt{\#}!probe (prefix)}
-\index[syntax]{\#?@\texttt{\#?}!peek}
+!bitwise and}
+!bitwise or}
+}!bitwise xor}
+}!bitwise not}
+!shift left}
+!shift right}
+!short-circuit and}
+!short-circuit or}
+!conditional expression}
+!send}
+!receive expression}
+!probe (prefix)}
+!peek}
 \index[syntax]{in@\texttt{in}!set membership}
-\index[syntax]{:=@\texttt{:=}!assignment}
+!assignment}
 \index[syntax]{..@\texttt{..}!range}
 \index[syntax]{->@\texttt{->}!guard arrow}
-\index[syntax]{.@\texttt{.}!field access}
-\index[syntax]{;@\texttt{;}!sequential composition}
-\index[syntax]{,@\texttt{,}!parallel composition}
+!field access}
+!sequential composition}
+!parallel composition}
 
 \begin{center}
 \begin{tabular}{ll}
@@ -655,7 +656,7 @@ Operators: \op{\&}~(and), \op{|}~(or), \op{\^{}}~(xor),
 \subsection{String: \keyword{string}}
 \index[general]{type!string}
 \index[general]{string}
-\index[syntax]{string@\texttt{string}!type}
+!type}
 \index[syntax]{type!string}
 
 The type \keyword{string} contains all sequences of characters,
@@ -791,7 +792,7 @@ structurally like any other types.
 \index[general]{record}
 \index[syntax]{record@\texttt{record}}
 \index[syntax]{type!record}
-\index[syntax]{end@\texttt{end}!record}
+!record}
 
 \begin{lstlisting}
 type header = record
@@ -829,12 +830,12 @@ h.data := 0xDEADBEEF;
 \index[general]{type!enumeration}
 \index[general]{enumeration}
 \index[syntax]{type!enumeration}
-\index[syntax]{first@\texttt{first}}
-\index[syntax]{last@\texttt{last}}
-\index[syntax]{succ@\texttt{succ}}
-\index[syntax]{pred@\texttt{pred}}
-\index[syntax]{ord@\texttt{ord}}
-\index[syntax]{val@\texttt{val}}
+}
+}
+}
+}
+}
+}
 
 \begin{lstlisting}
 type state = { idle, fetch, execute, writeback };
@@ -1004,8 +1005,8 @@ sender and receiver must be simultaneously ready).
 \index[syntax]{process@\texttt{process}}
 \index[syntax]{type!process}
 \index[syntax]{port@\texttt{port}!type constructor}
-\index[syntax]{-@\texttt{-}!input port direction}
-\index[syntax]{+@\texttt{+}!output port direction}
+!input port direction}
+!output port direction}
 
 \begin{lstlisting}
 type T <: process (-L : port nat[8]; +R : port nat[8]);
@@ -1116,7 +1117,7 @@ Types & Rule \\
 \chapter{Interfaces}
 \index[general]{interface}
 \index[syntax]{interface@\texttt{interface}}
-\index[syntax]{end@\texttt{end}!interface}
+!interface}
 \label{ch:interfaces}
 %======================================================================
 
@@ -1213,8 +1214,8 @@ will reveal the concrete process body.
 \chapter{Modules}
 \index[general]{module}
 \index[syntax]{module@\texttt{module}}
-\index[syntax]{begin@\texttt{begin}!module body}
-\index[syntax]{end@\texttt{end}!module}
+!module body}
+!module}
 \label{ch:modules}
 %======================================================================
 
@@ -1247,8 +1248,8 @@ and run assertions.  If empty, write \texttt{begin end}.
 
 \section{Reveal}
 \index[general]{reveal}
-\index[syntax]{reveal@\texttt{reveal}}
-\index[syntax]{reveal@\texttt{reveal}!definitive}
+}
+!definitive}
 \index[syntax]{reveal@\texttt{reveal}!partial}
 \label{sec:reveal}
 
@@ -1359,6 +1360,8 @@ Rules:
   This differs from M3 (SRC-RR-52~\S5), where a module may
   omit self-export.
 \item \keyword{exports} adds to, does not replace, the self-export.
+  (This differs from M3, where \texttt{EXPORTS} replaces the
+  default same-named export; see SRC-RR-52~\S2.5.2.)
 \item A module may export multiple interfaces.
 \item Only one module may export a given interface in a program.
 \index[general]{completeness check}
@@ -1816,7 +1819,7 @@ language targets (M3, Scheme, C), and type mapping.
 \chapter{Process Bodies}
 \index[general]{process!body}
 \index[syntax]{chp@\texttt{chp}}
-\index[syntax]{subcells@\texttt{subcells}}
+}
 \index[syntax]{prs@\texttt{prs}}
 \index[syntax]{env@\texttt{env}}
 \label{ch:process}
@@ -2002,7 +2005,7 @@ elaboration to fail; execution does not occur.
 
 \section{Variable Declaration}
 \index[general]{variable!declaration}
-\index[syntax]{var@\texttt{var}!declaration}
+!declaration}
 \index[syntax]{statement!variable declaration}
 
 \begin{lstlisting}
@@ -2332,7 +2335,7 @@ Creates $N$ concurrent instances.  $N$ must be elaboration-time constant.
 \index[syntax]{<+@\texttt{<+}!sum reduce}
 \index[syntax]{<*@\texttt{<*}!product reduce}
 \index[syntax]{<\&@\texttt{<\&}!and reduce}
-\index[syntax]{<|@\texttt{<|}!or reduce}
+\index[syntax]{<"|@\texttt{<"|}!or reduce}
 \index[syntax]{<\^@\texttt{<\^{}}!xor reduce}
 
 \begin{lstlisting}
@@ -2449,7 +2452,7 @@ infix operator; see~\S\ref{sec:cond-expr}.
 \index[general]{operator!arithmetic}
 \index[general]{division!truncated}
 \index[general]{division!floored}
-\index[syntax]{+@\texttt{+}!arithmetic}
+!arithmetic}
 \index[syntax]{-@\texttt{-}!arithmetic}
 \index[syntax]{*@\texttt{*}!arithmetic}
 \index[syntax]{/@\texttt{/}!truncated division}
@@ -2531,7 +2534,7 @@ The identifier \op{\_} (underscore) serves two purposes:
 \index[general]{operator!bitwise}
 \index[general]{operator!logical}
 \index[syntax]{\&@\texttt{\&}!bitwise/logical and}
-\index[syntax]{|@\texttt{|}!bitwise/logical or}
+\index[syntax]{"|@\texttt{"|}!bitwise/logical or}
 \index[syntax]{\^@\texttt{\^{}}!bitwise/logical xor}
 \index[syntax]{\~@\texttt{\~{}}!bitwise/logical not}
 
@@ -2585,7 +2588,7 @@ Right-associative: \texttt{a ** b ** c} is \texttt{a ** (b ** c)}.
 
 \section{Relational Operators}
 \index[syntax]{=@\texttt{=}!equality}
-\index[syntax]{\#@\texttt{\#}!not-equal}
+!not-equal}
 \index[syntax]{<@\texttt{<}!less than}
 \index[syntax]{>@\texttt{>}!greater than}
 
@@ -2596,7 +2599,7 @@ All relational operators return \keyword{bool} (following FCSP).
 \section{Short-Circuit Operators}
 \index[general]{short-circuit evaluation}
 \index[syntax]{\&\&@\texttt{\&\&}!short-circuit and}
-\index[syntax]{||@\texttt{||}!short-circuit or}
+\index[syntax]{"||@\texttt{"|}!short-circuit or}
 \label{sec:shortcircuit}
 
 \op{\&\&} and \op{||} are short-circuit logical operators
@@ -2649,6 +2652,7 @@ writable designator if \texttt{e} is a writable designator.
 \op{bitsize(T)} & Number of bits in an object of type $T$ \\
 \op{bytesize(T)} & Number of bytes in an object of type $T$ \\
 \op{first(T)} & First value of ordinal type $T$ \\
+\index[syntax]{to@\texttt{to}}
 \op{last(T)} & Last value \\
 \op{succ(e)} & Successor \\
 \op{pred(e)} & Predecessor \\
@@ -2663,7 +2667,9 @@ writable designator if \texttt{e} is a writable designator.
 \section{Pack and Unpack}
 \index[general]{pack}
 \index[general]{unpack}
+\index[syntax]{none@\texttt{none}}
 \index[syntax]{pack@\texttt{pack}}
+\index[syntax]{some@\texttt{some}}
 \index[syntax]{unpack@\texttt{unpack}}
 
 \keyword{pack} converts a record instance to a packed integer word:
@@ -2848,8 +2854,8 @@ elaboration time.
 \index[general]{send}
 \index[general]{receive}
 \index[general]{rendezvous}
-\index[syntax]{!@\texttt{!}!send statement}
-\index[syntax]{?@\texttt{?}!receive statement}
+\index[syntax]{"!@\texttt{"!}!send statement}
+!receive statement}
 \index[syntax]{statement!send}
 \index[syntax]{statement!receive}
 
@@ -3628,10 +3634,9 @@ Interface & Description \\
   Two's-complement wrapping. \\
 \texttt{CastBool} & Boolean.  \texttt{get()}, \texttt{set()},
   \texttt{FromBool()}. \\
-\texttt{CastString} & Variable-length string.
-  Uses M3 \texttt{TEXT} internally. \\
-\texttt{CastRecord} & Named fields.  Access by name
-  (\texttt{TEXT}).  MSB-first for \texttt{pack}. \\
+\texttt{CastString} & Immutable string. \\
+\texttt{CastRecord} & Named fields.  Access by
+  \texttt{Atom.T}.  MSB-first for \texttt{pack}. \\
 \texttt{CastArray} & Fixed-range array.
   Bounds-checked access. \\
 \texttt{CastEnum} & Enumeration.  0-based ordinals.
@@ -3644,6 +3649,46 @@ Interface & Description \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\section{External Processes}
+
+An external process has a normal CHP-3 port signature but its
+body is implemented in a foreign language.  From the rest of the
+system it is indistinguishable from a CHP process --- it
+participates in channels, is scheduled by the simulator, and can
+be wired into subcells like any other process.
+
+The interface is normal:
+
+\begin{lstlisting}
+interface HostModel;
+  type T <: process (-Cmd : port bits[32]; +Resp : port bits[32]);
+end HostModel.
+\end{lstlisting}
+
+The module reveals an external process with a language tag:
+
+\begin{lstlisting}
+module HostModel;
+  reveal T = external process = scheme "host-model-loop";
+begin
+end HostModel.
+\end{lstlisting}
+
+Wiring in subcells is normal --- no special syntax.  The
+scheduler calls the foreign entry point when a pending channel
+operation completes; the foreign code does computation, then
+returns with the next channel operation it wants to perform
+(send, receive, or probe).  Same yield/resume mechanism as
+compiled CHP.
+
+Use cases: hardware-software co-simulation, external world
+modeling (sensors, host interfaces), complex testbenches,
+firmware modeling.
+
+The language tag and ABI are the same as external procedures
+(\keyword{m3}, \keyword{scheme}, \keyword{c}).  Port values
+are \texttt{CastType.T} at the foreign function boundary.
 
 
 %======================================================================
