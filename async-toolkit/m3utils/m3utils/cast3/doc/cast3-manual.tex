@@ -262,6 +262,12 @@ The following decisions supersede the original draft manual:
 \end{enumerate}
 
 \section{Intentional Departures from M3 and FCSP}
+\index[general]{intentional departures}
+\index[general]{extends|see{intentional departures}}
+\index[general]{replace|see{intentional departures}}
+\index[general]{choose|see{intentional departures}}
+\index[general]{exception|see{intentional departures}}
+\index[general]{object type|see{intentional departures}}
 
 The following M3 features are intentionally absent from CHP-3:
 \begin{itemize}[nosep]
@@ -1049,6 +1055,7 @@ see~\S\ref{ch:ghost}.
 %======================================================================
 \chapter{The Subtype Relationship}
 \index[general]{subtype}
+\index[general]{subrange containment|see{subtype}}
 \label{ch:subtype}
 %======================================================================
 
@@ -1356,6 +1363,8 @@ Rules:
   default same-named export; see SRC-RR-52~\S2.5.2.)
 \item A module may export multiple interfaces.
 \item Only one module may export a given interface in a program.
+\index[general]{completeness check}
+\index[general]{backing module}
 \item If no module exports a given interface, elaboration fails.
   After all demand-driven elaboration has completed, the
   elaborator verifies that every interface reachable from the
@@ -2101,6 +2110,7 @@ terminate the others.  Comma binds tighter than semicolon;
 see Parenthesization below.
 
 \section{Parenthesization}
+\index[general]{parenthesization}
 
 Parentheses \op{(}~\op{)} can be used around statements and
 statement compositions to override the default grouping
@@ -2750,6 +2760,7 @@ in the least significant bits; earlier indexes change slowest for
 multidimensional arrays (following FCSP).
 
 \subsection{Simulation-Only Functions}
+\index[general]{simulation-only function}
 
 The following are available in simulation and test environments
 but are not synthesizable (following FCSP):
@@ -2859,6 +2870,7 @@ semantics in~\S\ref{ch:types} for the synchronization constraint.
 
 \section{Receive-Discard}
 \index[syntax]{?@\texttt{?}!receive-discard}
+\index[general]{receive!discard}
 
 \begin{lstlisting}
 L?_             (* receive and discard *)
@@ -2970,6 +2982,7 @@ subcells {
 \end{lstlisting}
 
 \section{Channel Creation}
+\index[general]{channel!creation}
 
 \begin{lstlisting}
 var c := new(channel);
@@ -2977,6 +2990,8 @@ var d := new(channel) slack 4;
 \end{lstlisting}
 
 \section{Process Instantiation}
+\index[general]{process!instantiation}
+\index[general]{port binding}
 
 \begin{lstlisting}
 var inst : Module(generic_args).T(port_bindings);
@@ -3102,6 +3117,7 @@ end Counter.
 %======================================================================
 \chapter{Compilation Unit}
 \index[general]{compilation unit}
+\index[general]{source file|see{compilation unit}}
 \label{ch:compile}
 %======================================================================
 
@@ -3513,6 +3529,7 @@ other.  The external binding is a module-level implementation
 detail, invisible to clients.
 
 \section{Language Targets}
+\index[general]{external procedure!language target}
 
 The binding syntax is:
 \verb|external procedure name(formals) : type = lang "proc-name";|
@@ -3529,6 +3546,7 @@ Tag & Language & Arguments \\
 \end{tabular}
 \end{center}
 
+\index[general]{foreign function interface}
 The arguments are always the M3 \texttt{Cast*} types --- that
 is the ABI at the foreign function boundary.
 
@@ -3568,6 +3586,7 @@ implementation must be available at elaboration time if the
 procedure is used in constant expressions.
 
 \section{Restrictions}
+\index[general]{external procedure!restrictions}
 
 \begin{itemize}[nosep]
 \item External procedures must not access ports (no send,
