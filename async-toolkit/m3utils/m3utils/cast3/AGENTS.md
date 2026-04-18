@@ -1,6 +1,20 @@
 # AGENTS.md — Multi-Agent Conventions
 
-Last updated: April 14, 2026.
+Last updated: April 18, 2026.
+
+## The Language Spec Is Law
+
+The language reference manual (`cast3/doc/cast3-manual.tex`)
+is the authoritative specification.  **Do not question the spec.**
+
+- If the parser disagrees with the manual, fix the parser.
+- If the elaborator disagrees with the manual, fix the elaborator.
+- If a test disagrees with the manual, fix the test.
+- If the manual contradicts itself, **STOP and report** the
+  contradiction to the supervisor.  Do not guess which side
+  is correct.
+- Do not invent language features.  Do not "improve" the spec.
+  Do not add workarounds.  Implement what the manual says.
 
 ## Agent Domains
 
