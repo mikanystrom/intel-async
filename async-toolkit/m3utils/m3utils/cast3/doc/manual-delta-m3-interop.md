@@ -76,17 +76,19 @@ external procedure <name>(<formals>) : <type>
 
 where `<lang>` is one of:
 
-| Language | Tag | Arguments passed as | Notes |
-|----------|-----|---------------------|-------|
-| Modula-3 | `m3` | `Cast*` M3 object types | Full type safety |
-| Scheme | `scheme` | Same M3 objects (mscheme handles) | Dynamic typing, unbounded integers free |
-| C | `c` | `void *` pointers | Caller unwraps; minimal type safety |
+| Language | Tag | Notes |
+|----------|-----|-------|
+| Modula-3 | `m3` | Full type safety via Cast* M3 object types |
+| Scheme | `scheme` | M3 objects via mscheme; dynamic typing, unbounded integers free |
+| C | `c` | `void *` pointers; caller unwraps |
+| Python | `python` | PyObject* wrappers via CPython API |
 
-The arguments are always the M3 `Cast*` types — that is
-the ABI at the foreign function boundary.  Scheme receives
-them as M3 objects (which mscheme already handles natively).
-C receives them as `void *` (the C implementation is
-responsible for unwrapping).
+The ABI at the foreign function boundary depends on the
+target language.  Each language tag implies a specific
+calling convention and argument representation.  The
+elaborator generates the appropriate marshalling code
+for the selected language.  Additional language tags
+may be added in future.
 
 ### M3 Implementation Example
 
