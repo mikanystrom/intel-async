@@ -857,9 +857,11 @@
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
 
-        ;; inst-qualified-type: Interface(params).T — instantiate then look up
-        ((inst-qualified-type)
-         ;; (inst-qualified-type "Intf" (actuals ...) "TypeName")
+        ;; inst-qualified-type / inst-type: Interface(params).T
+        ;; Parser emits (inst-type "Intf" (actuals ...) "TypeName")
+        ;; for the qualified_name production G(args).T.
+        ((inst-qualified-type inst-type)
+         ;; (inst-type "Intf" (actuals ...) "TypeName")
          ;; Instantiate the generic interface with actuals, then look up type
          (let* ((intf-name (cadr texpr))
                 (actuals-sexp (caddr texpr))
