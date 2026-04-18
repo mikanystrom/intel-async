@@ -256,6 +256,35 @@ The following decisions supersede the original draft manual:
   Selective import brings a single name into scope unqualified.
 \end{enumerate}
 
+\section{Intentional Departures from M3 and FCSP}
+
+The following M3 features are intentionally absent from CHP-3:
+\begin{itemize}[nosep]
+\item No exceptions.  Errors are handled via \keyword{abort},
+  \keyword{assert}, and checked runtime errors.
+\item No \texttt{READONLY} parameter mode.  The \op{-} mode
+  serves both M3's \texttt{VALUE} and \texttt{READONLY} roles.
+\item No \texttt{UNSAFE} modules.  All code is checked.
+\item No object types.  Process types and channel-based
+  communication replace M3's object system.
+\item No module \keyword{extends}/\keyword{replace}.
+\item No implicit variable declarations.  All variables must
+  be explicitly declared with \keyword{var}.
+\item Direction markers (\op{-}, \op{+}, \op{+-}) are required
+  on all parameters and ports.  Omitting the direction is a
+  parse error.
+\end{itemize}
+
+The following FCSP features are intentionally different:
+\begin{itemize}[nosep]
+\item FCSP node ports are replaced by \keyword{shared} variables.
+\item FCSP \texttt{int(W)} maps to CHP-3 \keyword{bits[W]};
+  FCSP \texttt{sint(W)} maps to CHP-3 \keyword{sbits[W]}.
+  CHP-3's \keyword{nat[lo..hi]} and \keyword{int[lo..hi]}
+  have no FCSP equivalents.
+\item \texttt{b2i(true) = 1} in CHP-3; FCSP uses \texttt{true = -1}.
+\end{itemize}
+
 \section{Notation}
 
 Throughout this manual:
@@ -928,6 +957,9 @@ An interface may contain:
 \begin{enumerate}
 \item \keyword{type} declarations --- concrete or opaque
 \item \keyword{const} declarations
+\item \keyword{var} declarations (elaboration-time variables,
+  accessible to importers; initialized in the module's
+  \keyword{begin}...\keyword{end} body)
 \item \keyword{reveal} --- partial revelations (see~\S\ref{sec:reveal})
 \item \keyword{procedure} signatures (no body)
 \item \keyword{task} signatures (no body)
@@ -1135,6 +1167,20 @@ Rules:
   may claim this.''
 \end{itemize}
 
+\subsection{Constant and Procedure Visibility}
+
+A \keyword{const} defined only in a module is private to that
+module.  Interface constants have their value at the declaration
+site; a module cannot provide a value for a \keyword{const}
+declared in an exported interface.  For computed elaboration-time
+values, use \keyword{var} in the interface and assign in the
+module's \keyword{begin}...\keyword{end} body.
+
+Procedure signatures in the module must match the exported
+interface exactly: same parameter types, same directions, same
+return type.  Procedures not declared in any exported interface
+are module-private.
+
 
 %======================================================================
 \chapter{Generics and Parameters}
@@ -1291,6 +1337,7 @@ handling.
 
 \begin{lstlisting}
 import HalfFP;
+import MipsTypes, MipsExecute;     (* multiple in one statement *)
 \end{lstlisting}
 
 Exports available as \texttt{HalfFP.T}, \texttt{HalfFP.BIAS}, etc.
@@ -1307,10 +1354,11 @@ Exports available as \texttt{H.T}, \texttt{H.BIAS}, etc.
 
 \begin{lstlisting}
 from HalfFP import fp_struct;
+from HalfFP import fp_struct, BIAS;       (* multiple names *)
 from HalfFP import BIAS as HALF_BIAS;
 \end{lstlisting}
 
-Brings a single name into scope without qualification.
+Brings names into scope without qualification.
 
 \section{Import Semantics}
 
@@ -2573,8 +2621,12 @@ non-terminals in \nonterminal{italic}.
 \section{Imports}
 
 \begin{grammar}
-<import\_stmt> ::= `import' <ident> [ `as' <ident> ] `;'
-\alt `from' <ident> `import' <ident> [ `as' <ident> ] `;'
+<import\_stmt> ::= `import' <import\_item> \{ `,' <import\_item> \} `;'
+\alt `from' <ident> `import' <import\_name> \{ `,' <import\_name> \} `;'
+
+<import\_item> ::= <ident> [ `as' <ident> ]
+
+<import\_name> ::= <ident> [ `as' <ident> ]
 \end{grammar}
 
 \section{Declarations}
@@ -2664,7 +2716,7 @@ non-terminals in \nonterminal{italic}.
 
 <formal> ::= <direction> <ident\_list> `:' <type\_expr>
 
-<direction> ::= `-' | `+' | `+-' | $\epsilon$
+<direction> ::= `-' | `+' | `+-'
 \end{grammar}
 
 \section{CHP Statements}
