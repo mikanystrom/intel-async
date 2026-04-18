@@ -15,3 +15,20 @@
 4. No type descriptors — Cast* is runtime values only.
    Type information lives in the elaborator and CAST-3 source.
 5. Use Atom.T for all name lookups (done for CastEnum, CastRecord)
+6. Type hierarchy:
+   CastObject
+     CastOrdinal — compare, succ, pred, ord, val, toInteger
+       CastEnum
+       CastNumeric — arithmetic, bitwise, intValue()
+         CastInt — unbounded or ranged signed
+           CastNat — unbounded or ranged, lo >= 0
+         CastBits — truncating unsigned
+         CastSbits — truncating signed
+     CastBool, CastString, CastRecord, CastArray, CastSet,
+     CastNil, CastSeq, CastMap, CastOption
+7. All CastNumeric operations return unbounded CastInt (as T)
+8. All CastNumeric have intValue() returning unbounded value
+9. CastNumeric.intValue() return type: circular import issue
+   (CastNumeric needs CastInt for return type, CastInt <:
+   CastNumeric). Fix with opaque type or return T.
+10. CastOrdinal has ord()/val() — not same as toInteger
