@@ -330,6 +330,13 @@
                    (if (chp3-mode?)
                        (map expr args)
                        (error "floored-div/floored-mod only in CHP-3 mode")))
+
+                  ;; CHP-3 string-conv: (string-conv expr base) — visit children.
+                  ;; Only appears in CHP-3 S-expressions; FCSP path unaffected.
+                  ((string-conv)
+                   (if (chp3-mode?)
+                       (map expr args)
+                       (error "string-conv only in CHP-3 mode")))
                   
                   ((apply call-intrinsic)
 ;;                   (dis "visit apply expr : " (map stringify args) dnl)
@@ -455,20 +462,26 @@
                          stmt-previsit stmt-postvisit
                          expr-previsit expr-postvisit
                          type-previsit type-postvisit)
-                 
+
                  (type (caddr t))))
           ((eq? 'integer (car t))
            (let ((is-const  (cadr t))
                  (is-signed (caddr t))
                  (dw        (cadddr t))
                  (the-range (caddddr t)))
-                           
+
              `(integer ,is-const
                        ,is-signed
                        ,(expr dw)
                        ,(if (null? the-range) '() (range the-range)))
            ))
-           
+
+          ;; CHP-3 mode: string type (string CONST?) — no sub-expressions
+          ;; to visit, pass through unchanged.  FCSP already falls through
+          ;; to the else branch, but explicit handling avoids surprises.
+          ((eq? 'string (car t)) t)
+          ((eq? 'boolean (car t)) t)
+
           (else t))
         )
 
