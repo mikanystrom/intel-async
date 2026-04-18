@@ -5,28 +5,24 @@
 % Dependencies:
 %   m3core  — for REFANY, TEXT, Word
 %   libm3   — for Atom, Fmt
-%   mpz     — for Mpz.T (GMP arbitrary-precision integers)
 
 import("libm3")
-import("mpz")
 
-% Root type
-Module("CastType")
-
-% Scalar types
-Module("CastNat")
-Module("CastInt")
-Module("CastBits")
-Module("CastSbits")
-Module("CastBool")
-Module("CastString")
-Module("CastNil")
-
-% Composite types
-Module("CastRecord")
-Module("CastEnum")
-Module("CastArray")
-Module("CastSet")
+% Type hierarchy (interfaces only until .m3 implementations exist)
+interface("CastObject")
+interface("CastOrdinal")
+interface("CastNumeric")
+interface("CastInt")
+interface("CastNat")
+interface("CastBits")
+interface("CastSbits")
+interface("CastBool")
+interface("CastString")
+interface("CastNil")
+interface("CastEnum")
+interface("CastRecord")
+interface("CastArray")
+interface("CastSet")
 interface("CastRepresentation")
 
 % Ghost types
@@ -34,7 +30,8 @@ interface("CastSeq")
 interface("CastMap")
 interface("CastOption")
 
-% Process and channel
+% Foreign function boundary
+interface("CastM3")
 interface("CastProcess")
 interface("CastChannel")
 

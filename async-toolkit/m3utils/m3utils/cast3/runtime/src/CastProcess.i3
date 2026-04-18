@@ -10,7 +10,7 @@
    The foreign code writes straight-line blocking calls:
 
      PROCEDURE MyProcess(ports: CastProcess.PortTable) =
-     VAR cmd: CastType.T;
+     VAR cmd: CastObject.T;
      BEGIN
        LOOP
          cmd := CastProcess.Recv(ports.get(CmdPort));
@@ -25,7 +25,7 @@
 
 INTERFACE CastProcess;
 IMPORT Atom;
-IMPORT CastType;
+IMPORT CastObject;
 
 CONST Brand = "CastProcess";
 
@@ -53,10 +53,10 @@ TYPE
    channel partner is ready.  From the caller's perspective
    they are ordinary blocking procedure calls. *)
 
-PROCEDURE Send  (p : Port; val : CastType.T);
+PROCEDURE Send  (p : Port; val : CastObject.T);
   (* Send val on output port p.  Blocks until receiver ready. *)
 
-PROCEDURE Recv  (p : Port) : CastType.T;
+PROCEDURE Recv  (p : Port) : CastObject.T;
   (* Receive from input port p.  Blocks until sender ready.
      Returns the received value. *)
 
@@ -64,7 +64,7 @@ PROCEDURE Probe (p : Port) : BOOLEAN;
   (* TRUE if the corresponding send/recv would complete
      without blocking.  Does not consume data. *)
 
-PROCEDURE Peek  (p : Port) : CastType.T;
+PROCEDURE Peek  (p : Port) : CastObject.T;
   (* Returns the pending value without consuming it.
      Blocks until a value is available. *)
 
