@@ -1,0 +1,13 @@
+(* External process test: Scheme entry point.
+   The Scheme procedure "ext-printer" receives values from
+   port L and prints them.  The CHP source sends 3 numbers. *)
+interface ExternalScheme;
+  type T <: process (
+    -L : port nat[8]
+  );
+end ExternalScheme.
+
+module ExternalScheme;
+  reveal T = external process = scheme "ext-printer";
+begin
+end ExternalScheme.
