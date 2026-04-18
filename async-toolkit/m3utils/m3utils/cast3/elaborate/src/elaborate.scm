@@ -256,7 +256,7 @@
            (if (pair? decl)
                (case (car decl)
                  ((import import-as from-import)
-                  (resolve-import-name! (cadr decl) global-env))
+                  (resolve-import-name! (qname-base-name (cadr decl)) global-env))
                  ((interface-inst)
                   ;; (interface-inst "MipsArith" "ArithOps" (actuals ...))
                   ;; Demand-load the generic source name (3rd element)
@@ -267,7 +267,7 @@
                    (lambda (item)
                      (if (and (pair? item)
                               (memq (car item) '(import import-as from-import)))
-                         (resolve-import-name! (cadr item) global-env)))
+                         (resolve-import-name! (qname-base-name (cadr item)) global-env)))
                    (cddr decl)))
                  (else #f))))
          (cdr file-sexp))
@@ -408,6 +408,26 @@
 
 
 ;; ===================================================================
+;; Qualified-name helpers
+;; ===================================================================
+;;
+;; Extract the base interface name from any qualified_name form.
+;; The parser produces these forms:
+;;   "Foo"                                   — plain string
+;;   (qualified "Foo" "T")                   — Foo.T
+;;   (instantiated "Foo" (actuals ...))      — Foo(W)
+;;   (inst-qualified "Foo" (actuals ...) "T") — Foo(W).T
+;; In all cases, the base name is "Foo".
+
+(define (qname-base-name qname)
+  (cond
+   ((string? qname) qname)
+   ((and (pair? qname)
+         (memq (car qname) '(qualified instantiated inst-qualified)))
+    (cadr qname))
+   (else qname)))
+
+;; ===================================================================
 ;; Constant expression evaluator
 ;; ===================================================================
 ;;
@@ -448,6 +468,34 @@
                    (if (number? v) v
                        (if (boolean? v) v v)))
                expr)))
+
+        ;; inst-qualified: G(args).member — instantiate generic, look up member
+        ((inst-qualified)
+         (let* ((intf-name (cadr expr))
+                (actuals-sexp (caddr expr))
+                (member-name (cadddr expr)))
+           ;; Try direct qualified lookup first
+           (let ((v (env-lookup-qualified env intf-name member-name)))
+             (if v
+                 (if (and (pair? v) (eq? (car v) 'const-def))
+                     (eval-const (caddr v) env)
+                     (if (number? v) v
+                         (if (boolean? v) v v)))
+                 ;; Try instantiating the generic on-the-fly
+                 (let ((resolved (resolve-type
+                                  `(inst-type ,intf-name ,actuals-sexp ,member-name) env)))
+                   (if (equal? resolved `(inst-type ,intf-name ,actuals-sexp ,member-name))
+                       expr
+                       (eval-const resolved env)))))))
+
+        ;; instantiated: G(args) — used in value position (e.g., call)
+        ((instantiated)
+         (let* ((intf-name (cadr expr))
+                (actuals-sexp (caddr expr)))
+           ;; Look up the interface and return it — primarily used
+           ;; as an interface-param actual
+           (let ((ir (env-lookup env intf-name)))
+             (if ir ir expr))))
 
         ;; field-access: parser emits (field-access (ident "I") "c")
         ;; for the qualified-name syntax I.c.  Try resolving the base
@@ -866,9 +914,71 @@
          (let* ((intf-name (cadr texpr))
                 (actuals-sexp (caddr texpr))
                 (type-name (cadddr texpr)))
-           ;; For now, try direct qualified lookup (works if already instantiated)
+           ;; First try direct qualified lookup (works if already instantiated)
            (let ((v (env-lookup-qualified env intf-name type-name)))
              (if v (resolve-type v env)
+                 ;; Not found: try to instantiate the generic on-the-fly.
+                 ;; Look up the generic interface and its formals.
+                 (let ((generic (or (env-lookup env
+                                      (string-append "generic-interface:" intf-name))
+                                    (env-lookup env intf-name))))
+                   (if (and generic (pair? generic)
+                            (eq? (car generic) 'generic-interface))
+                       ;; Instantiate generic, look up the type member
+                       (let* ((params-clause (caddr generic))
+                              (formals (cdr params-clause))
+                              (raw-actuals (cdr actuals-sexp))
+                              (evaled-actuals (map (lambda (a) (eval-const a env))
+                                                   raw-actuals))
+                              (subst-env (make-env env)))
+                         ;; Bind each formal to its actual
+                         (for-each
+                          (lambda (formal actual)
+                            (let ((kind (car formal))
+                                  (name (cadr formal)))
+                              (case kind
+                                ((param-interface)
+                                 (if (interface-record? actual)
+                                     (env-import! subst-env actual name)
+                                     (let ((ir (env-lookup env
+                                                 (if (string? actual) actual
+                                                     (if (and (pair? actual)
+                                                              (eq? (car actual) 'ident))
+                                                         (cadr actual) "")))))
+                                       (if (and ir (interface-record? ir))
+                                           (env-import! subst-env ir name)
+                                           (env-bind! subst-env name actual)))))
+                                (else (env-bind! subst-env name actual)))))
+                          formals evaled-actuals)
+                         ;; Resolve the generic body and look up the type
+                         (let* ((body (cdddr generic))
+                                (resolved-body (resolve-generic-body body subst-env))
+                                ;; Find the type member in the resolved body
+                                (found-type
+                                 (let find-loop ((items resolved-body))
+                                   (cond
+                                    ((null? items) #f)
+                                    ((and (pair? (car items))
+                                          (memq (caar items) '(type-def type-opaque type-branded))
+                                          (string=? (cadr (car items)) type-name))
+                                     (caddr (car items)))
+                                    (else (find-loop (cdr items)))))))
+                           (if found-type
+                               (resolve-type found-type subst-env)
+                               texpr)))
+                       texpr))))))
+
+        ;; instantiated-type: Foo(args) used as a type (no .T member access)
+        ;; Parser emits (instantiated-type "Intf" (actuals ...))
+        ;; Treated as the instantiated generic interface itself — typically
+        ;; used as an interface-param actual, not directly as a concrete type.
+        ((instantiated-type)
+         (let* ((intf-name (cadr texpr))
+                (actuals-sexp (caddr texpr)))
+           ;; Try to look up as an already-instantiated name
+           (let ((ir (env-lookup env intf-name)))
+             (if (and ir (interface-record? ir))
+                 ir   ;; return the interface record
                  texpr))))
 
         ;; Value that's been substituted (a raw number) — return as-is
@@ -1325,9 +1435,15 @@
                    ;; Extract the original interface name for cross-file
                    ;; module body lookup (D's multi-file Phase 1 work).
                    (let ((orig-intf-name
-                           (if (and (pair? proc-type-expr)
-                                    (eq? (car proc-type-expr) 'qualified-type))
-                               (cadr proc-type-expr) #f)))
+                           (cond
+                            ((and (pair? proc-type-expr)
+                                  (eq? (car proc-type-expr) 'qualified-type))
+                             (cadr proc-type-expr))
+                            ((and (pair? proc-type-expr)
+                                  (memq (car proc-type-expr)
+                                        '(inst-type inst-qualified-type)))
+                             (cadr proc-type-expr))
+                            (else #f))))
                    (loop (cdr items)
                          (cons `(instance ,inst-name
                                          ,resolved-proc-type
@@ -1799,7 +1915,8 @@
                                 "elaborate warning: import not found: "
                                 name NL-elab))))))
                       ((from-import)
-                       (let ((name (cadr item)))
+                       (let* ((raw-name (cadr item))
+                              (name (qname-base-name raw-name)))
                          (resolve-import-name! name global-env)
                          (let ((ir (or (env-lookup global-env name)
                                        (env-lookup-import global-env name))))
@@ -1808,7 +1925,8 @@
                                 "elaborate warning: import not found: "
                                 name NL-elab))))))
                       ((from-import-as)
-                       (let ((name (cadr item)))
+                       (let* ((raw-name (cadr item))
+                              (name (qname-base-name raw-name)))
                          (resolve-import-name! name global-env)
                          (let ((ir (or (env-lookup global-env name)
                                        (env-lookup-import global-env name))))
@@ -1821,14 +1939,28 @@
              (let ((exports-clause (find-exports decl)))
                (if exports-clause
                    (for-each
-                    (lambda (intf-name)
-                      (let ((ir (env-lookup global-env intf-name)))
-                        (if (and ir (interface-record? ir))
-                            ;; Bind each name from the interface into mod-env
-                            (for-each
-                             (lambda (binding)
-                               (env-bind! mod-env (car binding) (cdr binding)))
-                             (interface-record-bindings ir)))))
+                    (lambda (export-entry)
+                      ;; export-entry may be:
+                      ;;   "Name"                  — plain string
+                      ;;   (qualified "I" "T")     — qualified name
+                      ;;   (instantiated "I" (actuals ...))
+                      ;;   (inst-qualified "I" (actuals ...) "T")
+                      ;; Extract the base interface name for lookup.
+                      (let ((intf-name
+                             (cond
+                              ((string? export-entry) export-entry)
+                              ((and (pair? export-entry)
+                                    (memq (car export-entry)
+                                          '(qualified instantiated inst-qualified)))
+                               (cadr export-entry))
+                              (else export-entry))))
+                        (let ((ir (env-lookup global-env intf-name)))
+                          (if (and ir (interface-record? ir))
+                              ;; Bind each name from the interface into mod-env
+                              (for-each
+                               (lambda (binding)
+                                 (env-bind! mod-env (car binding) (cdr binding)))
+                               (interface-record-bindings ir))))))
                     (cdr exports-clause))))
 
              ;; Process reveals and other body items
@@ -1854,13 +1986,19 @@
                                                      ,@resolved-blocks)
                                            processes))))))
 
-                      ;; reveal-partial: (reveal-partial "T" (qualified-type I T)
-                      ;;                   (port-map ("R" "ReadPort") ...))
+                      ;; reveal-partial: (reveal-partial "T" qualified_name_type)
+                      ;; qualified_name_type may be:
+                      ;;   (qualified-type "I" "T")
+                      ;;   (inst-type "I" (actuals ...) "T")
+                      ;;   (named-type "T")
                       ;; Records subtype relationship for CDB-3 / proof chain.
                       ;; No code generation — it's a refinement claim.
                       ((reveal-partial)
                        (let* ((type-name (cadr item))
-                              (super-type (caddr item))
+                              (super-type-raw (caddr item))
+                              ;; Resolve the super-type so inst-type gets
+                              ;; expanded if the generic is available.
+                              (super-type (resolve-type super-type-raw mod-env))
                               (port-map (if (> (length item) 3) (cadddr item) '())))
                          ;; Store the refinement claim in the module env
                          (env-bind! mod-env
@@ -2943,6 +3081,15 @@
        ((and (pair? v) (eq? (car v) 'type-branded)) v)
        ((concrete-type? v) v)
        (else ty))))
+   ;; inst-type / inst-qualified-type: G(args).T — delegate to resolve-type
+   ;; which handles generic instantiation
+   ((and (pair? ty) (memq (car ty) '(inst-type inst-qualified-type)))
+    (let ((resolved (resolve-type ty env)))
+      (if (equal? resolved ty) ty
+          (resolve-type-fully resolved env))))
+   ;; instantiated-type: G(args) used as a type
+   ((and (pair? ty) (eq? (car ty) 'instantiated-type))
+    (resolve-type ty env))
    (else ty)))
 
 ;; Check that a send's value type matches the channel/port type.
@@ -3148,13 +3295,15 @@
                       (cons (cons (cadr item) `(const-def ,(cadr item) ,val))
                             bindings))))
              ((import)
-              (resolve-import-name! (cadr item) env)
-              (let ((ir (env-lookup env (cadr item))))
-                (if ir (env-import! intf-env ir))))
+              (let ((iname (qname-base-name (cadr item))))
+                (resolve-import-name! iname env)
+                (let ((ir (env-lookup env iname)))
+                  (if ir (env-import! intf-env ir)))))
              ((import-as)
-              (resolve-import-name! (cadr item) env)
-              (let ((ir (env-lookup env (cadr item))))
-                (if ir (env-import! intf-env ir (caddr item)))))
+              (let ((iname (qname-base-name (cadr item))))
+                (resolve-import-name! iname env)
+                (let ((ir (env-lookup env iname)))
+                  (if ir (env-import! intf-env ir (caddr item))))))
              (else #f))))
      body)
 
@@ -3255,6 +3404,19 @@
              ((task-def task-forward task-external)
               (set! bindings (cons (cons (cadr item) item) bindings))
               (env-bind! intf-env (cadr item) item))
+             ;; reveal-partial: subtype claim in interfaces
+             ;; (reveal-partial "T" super-type-expr)
+             ((reveal-partial)
+              (let* ((type-name (cadr item))
+                     (super-type-raw (caddr item))
+                     (super-type (resolve-type super-type-raw intf-env))
+                     (port-map (if (> (length item) 3) (cadddr item) '()))
+                     (key (string-append "__subtype__" type-name)))
+                (env-bind! intf-env key
+                           `(subtype-claim ,type-name ,super-type ,port-map))
+                (set! bindings (cons (cons key
+                                     `(subtype-claim ,type-name ,super-type ,port-map))
+                                    bindings))))
              ;; consts already handled in first pass
              ((const-def) #f)
              (else #f))))
@@ -3286,8 +3448,12 @@
                 (env-bind! env (cadr item) item)
                 item)
                ((reveal-partial)
-                ;; Subtype claims pass through
-                item)
+                ;; Subtype claims: resolve the super-type expression
+                (let* ((type-name (cadr item))
+                       (super-type-raw (caddr item))
+                       (super-type (resolve-type super-type-raw env))
+                       (port-map (if (> (length item) 3) (cadddr item) '())))
+                  `(reveal-partial ,type-name ,super-type ,@(if (null? port-map) '() (list port-map)))))
                (else item))))
        body))
 
@@ -3296,7 +3462,8 @@
 (define (get-port-info mod-name type-name global-env mod-decl)
   ;; Try to find the interface that this module exports
   (let* ((exports-clause (find-exports mod-decl))
-         (intf-names (if exports-clause (cdr exports-clause)
+         (intf-names (if exports-clause
+                        (map qname-base-name (cdr exports-clause))
                         (list mod-name))))
     ;; Look through each exported interface for the type
     (let loop ((names intf-names))
