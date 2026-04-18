@@ -7,6 +7,7 @@
    stored in the type descriptor, not in each value. *)
 
 INTERFACE CastEnum;
+IMPORT Atom;
 IMPORT CastType;
 
 CONST Brand = "CastEnum";
@@ -16,21 +17,21 @@ TYPE
 
   Public = CastType.T OBJECT METHODS
     ord       () : CARDINAL;       (* ordinal position *)
-    name      () : TEXT;           (* enum value name *)
+    name      () : Atom.T;        (* enum value name *)
     setByOrd  (i : CARDINAL);     (* aborts if out of range *)
-    setByName (n : TEXT);          (* aborts if not a member *)
+    setByName (n : Atom.T);       (* aborts if not a member *)
   END;
 
   TypeDesc <: PublicTypeDesc;
 
   PublicTypeDesc = OBJECT METHODS
     count     () : CARDINAL;
-    valueName (i : CARDINAL) : TEXT;
-    ordOf     (name : TEXT)  : CARDINAL;  (* aborts if not found *)
+    valueName (i : CARDINAL) : Atom.T;
+    ordOf     (name : Atom.T) : CARDINAL;  (* aborts if not found *)
   END;
 
-PROCEDURE NewType (typeName : TEXT;
-                   values   : REF ARRAY OF TEXT) : TypeDesc;
+PROCEDURE NewType (typeName : Atom.T;
+                   values   : REF ARRAY OF Atom.T) : TypeDesc;
 
 PROCEDURE New (desc : TypeDesc; initial : CARDINAL) : T;
 
