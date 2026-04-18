@@ -607,3 +607,152 @@ their bodies from MipsCore.
 - **`reveal T <: I.T`**: "My process type T has compatible
   ports with I.T.  I am NOT I's backing module.  Many
   modules may claim this."
+
+
+---
+
+# LOW Priority Findings
+
+---
+
+## L1. VAR in interfaces — NOT a departure
+
+**Source**: D-1.
+
+**Gap**: Agent said CHP-3 doesn't allow `var` in interfaces.
+
+**Decision**: VAR in interfaces IS legal.  Elaboration-time
+variables in interfaces are accessible to any importer.
+A module's `begin...end` body initializes them.  Follow M3.
+
+This is NOT an intentional departure — strike from the
+departures list.
+
+---
+
+## L2. No exceptions
+
+**Source**: D-2.
+
+**Decision**: Note as intentional departure.  CHP-3 does not
+support exceptions.  Errors are handled via `abort`,
+`assert`, and checked runtime errors (overflow, bounds,
+division by zero for `div`/`mod`).
+
+---
+
+## L3. Module extends removed
+
+**Source**: D-3.
+
+**Decision**: Already decided — remove from manual and
+reserved words.  Also remove from parser.  Design preserved
+in `cast-redesign.tex` §3.6.
+
+---
+
+## L4. No READONLY parameter mode
+
+**Source**: D-6.
+
+**Decision**: Note as intentional departure.  The `-` mode
+serves both M3's VALUE and READONLY roles.
+
+---
+
+## L5. No UNSAFE modules
+
+**Source**: D-7.
+
+**Decision**: Note as intentional departure.  All code is
+checked.  No LOOPHOLE, ADDRESS, or UNTRACED REF.
+
+---
+
+## L6. No object types
+
+**Source**: D-13.
+
+**Decision**: Note as intentional departure.  Process types
+and channel-based communication replace M3's object system.
+
+---
+
+## L7. Multi-name FROM import
+
+**Source**: D-8.
+
+**Decision**: Supported.  `from I import x, y, z;` brings
+multiple names from one interface.  Update grammar if needed.
+
+---
+
+## L8. Multi-module IMPORT list
+
+**Source**: D-9.
+
+**Decision**: Supported.  `import A, B, C;` imports multiple
+interfaces in one statement.  Update grammar if needed.
+
+---
+
+## L9. Omitting direction is an error
+
+**Source**: D-10.
+
+**Decision**: Direction markers (`-`, `+`, `+-`) are required
+on all parameters and ports.  Omitting the direction is a
+parse error.  Update grammar to remove the epsilon
+production.
+
+---
+
+## L10. Const visibility in modules
+
+**Source**: D-19.
+
+**Decision**: A `const` defined only in a module is private
+to that module.  A module cannot provide a value for a
+`const` declared in an exported interface (interface consts
+have their value at the declaration site).  For computed
+elaboration-time values, use `var` in the interface and
+assign in the module's `begin...end` body.
+
+---
+
+## L11. Procedure signature matching
+
+**Source**: D-20.
+
+**Decision**: Procedure signatures in the module must match
+the exported interface exactly — same parameter types, same
+directions, same return type.  Procedures not declared in
+any exported interface are module-private.
+
+---
+
+## L12. FCSP type naming mapping
+
+**Source**: A-1.
+
+**Decision**: Add a mapping table: FCSP `int(W)` → CHP-3
+`bits[W]`, FCSP `sint(W)` → CHP-3 `sbits[W]`.  CHP-3's
+`nat[lo..hi]` and `int[lo..hi]` have no FCSP equivalents.
+
+---
+
+## L13. No FCSP node ports
+
+**Source**: A-11.
+
+**Decision**: Note as intentional departure.  CHP-3 uses
+`shared` variables instead of FCSP's node ports.
+
+---
+
+## L14. No implicit variable declarations
+
+**Source**: A-12.
+
+**Decision**: Note as intentional departure.  All variables
+must be explicitly declared with `var`.
