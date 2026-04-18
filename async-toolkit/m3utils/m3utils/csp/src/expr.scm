@@ -18,7 +18,9 @@
 
 (define *string-ops*
   ;; these create strings all on their own
-  '())
+  ;; CHP-3 adds string-conv (int-to-string conversion);
+  ;; it only appears in CHP-3 S-expressions so FCSP is unaffected.
+  '(string-conv))
 
 (define *polymorphic-ops*
   ;; these create objects whose types depend on operands

@@ -394,6 +394,12 @@
       )
     )
 
+   ;; CHP-3 mode: string and boolean types have no numeric range;
+   ;; return complete range to avoid errors during interval analysis.
+   ;; FCSP never reaches here because callers guard with integer-type?.
+   ((boolean-type? declared-type) (make-point-range (if (chp3-mode?) *big1* (- *big1*))))
+   ((string-type? declared-type)  *range-complete*)
+
    (else
     (error "get-type-range : not an rangeable type : " declared-type))
 

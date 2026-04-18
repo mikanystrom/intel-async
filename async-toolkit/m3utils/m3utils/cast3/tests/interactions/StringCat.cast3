@@ -1,0 +1,17 @@
+(* String concatenation test — demonstrates string type and print *)
+interface StringCat;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end StringCat.
+
+module StringCat;
+  reveal T = process (-L : port nat[8]; +R : port nat[8]) =
+  chp {
+    var x : nat[8];
+    begin
+      *[ L?x;
+         print("received: " + "value");
+         R!x ]
+    end
+  }
+  end;
+end StringCat.
