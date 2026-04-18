@@ -1,0 +1,16 @@
+(* Ch4: string type — variable declaration and assignment *)
+interface StringVar;
+end StringVar.
+
+module StringVar;
+  reveal T = process
+    chp {
+      var msg : string;
+      begin
+        msg := "hello";
+        msg := msg + " world"
+      end
+    }
+  end;
+begin
+end StringVar.

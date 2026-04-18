@@ -1,7 +1,7 @@
 (cast3-file
   (interface "SharedReadWrite"
     (type-opaque "T" (process-type
-        (strap-port "counter" - (nat-unbounded))
+        (strap-port "counter" +- (nat-unbounded))
         (port "L" - (nat-sugar-type (int-lit 8))))))
   (module "SharedReadWrite" (exports "SharedReadWrite")
     (reveal "T" (process

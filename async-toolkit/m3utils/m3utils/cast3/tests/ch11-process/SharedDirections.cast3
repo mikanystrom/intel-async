@@ -1,0 +1,22 @@
+(* Ch11: shared variable — all three directions *)
+interface SharedDirections;
+  type Config <: process (
+    -rdonly : shared nat[0..255];
+    +wronly : shared nat[0..3];
+    +-rdwr  : shared bits[8]
+  );
+end SharedDirections.
+
+module SharedDirections;
+  reveal Config = process
+    chp {
+      var x : bits[8];
+      begin
+        x := rdonly;
+        wronly := 1;
+        rdwr := rdwr + 1
+      end
+    }
+  end;
+begin
+end SharedDirections.

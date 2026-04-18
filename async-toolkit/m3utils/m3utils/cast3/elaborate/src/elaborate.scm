@@ -642,11 +642,15 @@
         ;; bitsize / bytesize on a type expression
         ((bitsize)
          (let ((ty (resolve-type (cadr expr) env)))
+           (if (string-type? ty)
+               (elab-error "Type error: bitsize(string) is undefined. String type has no fixed bit width."))
            (let ((bs (bitsize ty)))
              (if bs bs `(bitsize ,ty)))))
 
         ((bytesize)
          (let ((ty (resolve-type (cadr expr) env)))
+           (if (string-type? ty)
+               (elab-error "Type error: bytesize(string) is undefined. String type has no fixed bit width."))
            (let ((bs (bytesize ty)))
              (if bs bs `(bytesize ,ty)))))
 
@@ -783,11 +787,16 @@
          `(open-array-type ,(resolve-type (cadr texpr) env)))
 
         ((channel-type)
-         ;; Validate channel data type is not open array
-         (let ((data-type (resolve-type (cadr texpr) env)))
-           (if (and (pair? data-type) (eq? (car data-type) 'open-array-type))
-               (elab-error "Type error: channel data type must be fixed-width. Open arrays are not allowed in channel types."))
-           `(channel-type ,data-type)))
+         ;; Untyped channel: (channel-type) with no data type — defer
+         ;; inference to subcells type checking, which infers from
+         ;; connected port types.
+         (if (null? (cdr texpr))
+             texpr  ;; pass through untyped; inferred later
+             ;; Validate channel data type is not open array
+             (let ((data-type (resolve-type (cadr texpr) env)))
+               (if (and (pair? data-type) (eq? (car data-type) 'open-array-type))
+                   (elab-error "Type error: channel data type must be fixed-width. Open arrays are not allowed in channel types."))
+               `(channel-type ,data-type))))
 
         ((process-type)
          ;; process-type children are (port ...), (strap-port ...), or (methods ...).
@@ -818,6 +827,13 @@
                                       (resolve-methods p env))
                                      (else p)))
                                   (cdr texpr))))
+
+        ;; String type: pass through (no parameters to resolve)
+        ((string-type) texpr)
+
+        ;; Shared type: resolve the inner data type
+        ((shared-type)
+         `(shared-type ,(resolve-type (cadr texpr) env)))
 
         ((branded-type)
          `(branded-type ,(resolve-type (cadr texpr) env)))
@@ -2006,6 +2022,40 @@
       ;; Append instantiated processes to the main list
       (set! processes (append inst-procs processes)))
 
+    ;; === Pass 4.8: Module self-export enforcement ===
+    ;; Every module must export its like-named interface.
+    (for-each
+     (lambda (decl)
+       (if (and (pair? decl) (eq? (car decl) 'module))
+           (let* ((mod-name (cadr decl))
+                  (exports-clause (find-exports decl)))
+             (if exports-clause
+                 (let ((exported-names (cdr exports-clause)))
+                   ;; Check that the module's own name is among its exports
+                   (if (not (member mod-name exported-names))
+                       (elab-warning (string-append
+                        "Module '" mod-name
+                        "' does not export its like-named interface."))))))))
+     decls)
+
+    ;; === Pass 4.9: Completeness check ===
+    ;; Verify every reachable interface has a backing module.
+    (let ((module-names
+           (map cadr (filter (lambda (d)
+                               (and (pair? d) (eq? (car d) 'module)))
+                             decls)))
+          (interface-names
+           (map cadr (filter (lambda (d)
+                               (and (pair? d) (eq? (car d) 'interface)))
+                             decls))))
+      (for-each
+       (lambda (intf-name)
+         (if (not (member intf-name module-names))
+             (elab-warning (string-append
+              "Completeness: interface '" intf-name
+              "' has no backing module in this compilation unit."))))
+       interface-names))
+
     ;; === Pass 5: Type checking ===
     ;; Each process is checked with its module-env (which has exports
     ;; and imports visible).  We store the env alongside the process
@@ -2238,6 +2288,11 @@
                       "Semantic error: port '" port-name
                       "' has direction '+-' (VAR) which is only legal for"
                       " procedure parameters, not process ports.")))
+                 ;; Warn if port type is string (not synthesizable)
+                 (if (string-type? resolved)
+                     (elab-warning (string-append
+                      "Warning: port '" port-name
+                      "' has type 'string' which is not synthesizable.")))
                  ;; Store port with direction tag for send/recv checks
                  (env-bind! type-env port-name
                             (list (quote port-info) port-dir resolved))))
@@ -3029,27 +3084,39 @@
          (tc-chan-decl! item type-env)))
    items)
   ;; Pass 2: check instances + collect direction usage
-  (let ((chan-dirs '()))
+  ;; dirs-pair is (chan-dirs . shared-dirs)
+  (let ((dirs-pair (cons '() '())))
     (for-each
      (lambda (item)
        (if (and (pair? item) (memq (car item) '(instance new-instance)))
-           (set! chan-dirs
-                 (tc-instance! item type-env mod-name global-env chan-dirs))))
+           (set! dirs-pair
+                 (tc-instance! item type-env mod-name global-env dirs-pair))))
      items)
-    ;; Pass 3: check direction conflicts
-    (tc-check-chan-dirs! chan-dirs)))
+    ;; Pass 3: check channel direction conflicts
+    (tc-check-chan-dirs! (car dirs-pair))
+    ;; Pass 4: check shared variable direction constraints
+    (tc-check-shared-dirs! (cdr dirs-pair))))
 
 ;; --- Pass 1 helper: register a channel declaration ---
 (define (tc-chan-decl! item type-env)
   (let ((chan-name (cadr item))
         (chan-type (caddr item)))
-    (if (and (pair? chan-type) (eq? (car chan-type) 'channel-type))
-        (env-bind! type-env chan-name (cadr chan-type))
-        (env-bind! type-env chan-name chan-type))))
+    (cond
+     ;; Typed channel: (channel-type data-type)
+     ((and (pair? chan-type) (eq? (car chan-type) 'channel-type)
+           (not (null? (cdr chan-type))))
+      (env-bind! type-env chan-name (cadr chan-type)))
+     ;; Untyped channel: (channel-type) — mark as untyped, infer later
+     ((and (pair? chan-type) (eq? (car chan-type) 'channel-type)
+           (null? (cdr chan-type)))
+      (env-bind! type-env chan-name '(untyped-channel)))
+     ;; Other type expression (direct type, not wrapped in channel-type)
+     (else
+      (env-bind! type-env chan-name chan-type)))))
 
 ;; --- Pass 2 helper: check one instance's port bindings ---
-;; Returns updated chan-dirs alist.
-(define (tc-instance! item type-env mod-name global-env chan-dirs)
+;; Returns (chan-dirs . shared-dirs) pair.
+(define (tc-instance! item type-env mod-name global-env dirs-pair)
   (let* ((inst-name (cadr item))
          (proc-type (caddr item))
          (rest (cdddr item))
@@ -3063,36 +3130,43 @@
                  (eq? (car (cadr rest)) 'bindings))
             (cadr rest))
            (else '(bindings))))
-         (ports (resolve-instance-ports proc-type global-env)))
+         (ports (resolve-instance-ports proc-type global-env))
+         (chan-dirs (car dirs-pair))
+         (shared-dirs (cdr dirs-pair)))
     (if (and ports (pair? bindings-clause)
              (eq? (car bindings-clause) 'bindings))
         (begin
           (check-port-bindings! inst-name ports
             (cdr bindings-clause) type-env mod-name)
-          ;; Track direction usage per channel
-          (let loop ((ps ports) (bs (cdr bindings-clause)) (dirs chan-dirs))
+          ;; Track direction usage per channel and per shared variable
+          (let loop ((ps ports) (bs (cdr bindings-clause))
+                     (cdirs chan-dirs) (sdirs shared-dirs))
             (if (and (pair? ps) (pair? bs))
                 (let* ((port (car ps))
                        (binding (car bs))
+                       (port-tag (if (pair? port) (car port) #f))
                        (port-dir (if (and (pair? port)
-                                           (eq? (car port) 'port))
+                                          (memq port-tag '(port strap-port)))
                                      (caddr port) #f))
-                       (bind-name (expr->simple-name binding)))
+                       (bind-name (expr->simple-name binding))
+                       (is-shared (eq? port-tag 'strap-port)))
                   (if (and bind-name port-dir)
-                      (let ((existing (assoc bind-name dirs)))
+                      (let* ((target-dirs (if is-shared sdirs cdirs))
+                             (existing (assoc bind-name target-dirs)))
                         (if existing
                             (begin
                               (set-cdr! existing
                                         (cons (list port-dir inst-name)
                                               (cdr existing)))
-                              (loop (cdr ps) (cdr bs) dirs))
-                            (loop (cdr ps) (cdr bs)
-                                  (cons (cons bind-name
-                                              (list (list port-dir inst-name)))
-                                        dirs))))
-                      (loop (cdr ps) (cdr bs) dirs)))
-                dirs)))
-        chan-dirs)))
+                              (loop (cdr ps) (cdr bs) cdirs sdirs))
+                            (let ((new-entry (cons bind-name
+                                                   (list (list port-dir inst-name)))))
+                              (if is-shared
+                                  (loop (cdr ps) (cdr bs) cdirs (cons new-entry sdirs))
+                                  (loop (cdr ps) (cdr bs) (cons new-entry cdirs) sdirs)))))
+                      (loop (cdr ps) (cdr bs) cdirs sdirs)))
+                (cons cdirs sdirs))))
+        dirs-pair)))
 
 ;; --- Pass 3 helper: check for direction conflicts ---
 (define (tc-check-chan-dirs! chan-dirs)
@@ -3115,6 +3189,33 @@
             " and " (cadr (cadr inputs))
             ". A channel must have exactly one receiver.")))))
    chan-dirs))
+
+;; --- Pass 4 helper: check shared variable direction constraints ---
+;; Per manual: must have at least one writer, at least one reader.
+;; Multiple writers are legal but noted (proof obligation).
+(define (tc-check-shared-dirs! shared-dirs)
+  (for-each
+   (lambda (entry)
+     (let* ((var-name (car entry))
+            (usages (cdr entry))
+            (writers (filter (lambda (u) (or (eq? (car u) '+) (eq? (car u) '+-))) usages))
+            (readers (filter (lambda (u) (or (eq? (car u) '-) (eq? (car u) '+-))) usages)))
+       (if (null? writers)
+           (elab-error (string-append
+            "Shared variable error: '" var-name
+            "' has no writer. A shared variable must have "
+            "at least one writer (+ or +-) connection.")))
+       (if (null? readers)
+           (elab-error (string-append
+            "Shared variable error: '" var-name
+            "' has no reader. A shared variable must have "
+            "at least one reader (- or +-) connection.")))
+       (if (> (length writers) 1)
+           (elab-warning (string-append
+            "Shared variable note: '" var-name
+            "' has multiple writers (" (number->string (length writers))
+            "). This creates a proof obligation for race freedom.")))))
+   shared-dirs))
 
 ;; Extract a simple name from an expression (ident only)
 (define (expr->simple-name expr)

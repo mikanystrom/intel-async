@@ -82,6 +82,12 @@
 (define (make-encoding-named name)       `(encoding-named ,name))
 (define (make-encoding-explicit pairs)   `(encoding-explicit ,@pairs))
 
+;; --- String type ---
+(define (make-string-type)              '(string-type))
+
+;; --- Shared type (wraps an inner data type) ---
+(define (make-shared-type inner)        `(shared-type ,inner))
+
 ;; --- Named type reference ---
 (define (make-named-type name)           `(named-type ,name))
 (define (make-qualified-type intf name)  `(qualified-type ,intf ,name))
@@ -112,6 +118,8 @@
 (define (process-type? t)  (eq? (type-tag t) 'process-type))
 (define (branded-type? t)  (eq? (type-tag t) 'branded-type))
 (define (represents-type? t) (eq? (type-tag t) 'represents-type))
+(define (string-type? t)   (eq? (type-tag t) 'string-type))
+(define (shared-type? t)   (eq? (type-tag t) 'shared-type))
 (define (named-type? t)    (eq? (type-tag t) 'named-type))
 (define (qualified-type? t)(eq? (type-tag t) 'qualified-type))
 
@@ -122,7 +130,8 @@
                         nat-type int-type bits-type sbits-type
                         record-type enum-type set-type array-type
                         open-array-type channel-type process-type
-                        branded-type represents-type))))
+                        branded-type represents-type
+                        string-type shared-type))))
 
 
 ;; ===================================================================
@@ -183,6 +192,9 @@
 (define (port-name p)      (cadr p))
 (define (port-dir p)       (caddr p))
 (define (port-type p)      (cadddr p))
+
+;; shared-type
+(define (shared-inner-type t) (cadr t))
 
 ;; branded-type
 (define (branded-inner t)  (cadr t))
@@ -281,6 +293,11 @@
 
    ((channel-type? t)
     (bitsize (channel-data-type t)))
+
+   ((string-type? t)   #f)   ;; string has no fixed bit width
+
+   ((shared-type? t)
+    (bitsize (shared-inner-type t)))
 
    ((process-type? t)  #f)   ;; processes have no fixed bit width
 
@@ -396,6 +413,11 @@
    ((represents-type? a)
     (and (type-equal? (represents-abs a) (represents-abs b))
          (equal? (represents-encoding a) (represents-encoding b))))
+
+   ((string-type? a) #t)  ;; both are string-type, so equal
+
+   ((shared-type? a)
+    (type-equal? (shared-inner-type a) (shared-inner-type b)))
 
    ((named-type? a)
     (equal? (named-type-name a) (named-type-name b)))
@@ -601,6 +623,8 @@
                             (type->string (port-type p))))
                   (process-ports t))
              "; ")))
+   ((string-type? t) "string")
+   ((shared-type? t) (format "shared ~a" (type->string (shared-inner-type t))))
    ((branded-type? t) (format "branded ~a" (type->string (branded-inner t))))
    ((represents-type? t)
     (format "represents ~a as ~a"
@@ -688,6 +712,16 @@
      ((or (nat-type? target-type) (int-type? target-type)) 'ok)
      ((or (bits-type? target-type) (sbits-type? target-type)) 'ok)
      ((bool-type? target-type) 'ok)
+     (else 'error)))
+
+   ;; String type — string := string is ok, int := string is error
+   ;; Per manual: integer is assignable to string (decimal representation)
+   ((string-type? target-type)
+    (cond
+     ((string-type? source-type) 'ok)
+     ((or (nat-type? source-type) (int-type? source-type)
+          (nat-unbounded? source-type) (int-unbounded? source-type)
+          (bits-type? source-type) (sbits-type? source-type)) 'coerce)
      (else 'error)))
 
    ;; Everything else
