@@ -153,6 +153,13 @@
     ((eq? (car expr) 'bit-not)
      (list 'not (cast3c-convert-expr (cadr expr))))
 
+    ;; Logical operators: (|| a b) → (|| a b), (&& a b) → (&& a b)
+    ;; cspc handles these natively.
+    ((eq? (car expr) '||)
+     (list '|| (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+    ((eq? (car expr) '&&)
+     (list '&& (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
+
     ;; Shift operators
     ((eq? (car expr) 'lshift)
      (list '<< (cast3c-convert-expr (cadr expr)) (cast3c-convert-expr (caddr expr))))
@@ -191,18 +198,19 @@
     ((eq? (car expr) 'probe)
      (list 'probe (cast3c-convert-expr (cadr expr))))
 
-    ;; Receive expression: (recv-expr port) → cspc's (recv-expression port).
+    ;; Receive expression: (recv-expression port) → cspc's (recv-expression port).
     ;; Per FCSP manual §receive-expression, `IPort?` performs a receive
     ;; into an anonymous location and returns that as a value.
     ;; cspc uses `recv-expression` as the canonical node name.
-    ((eq? (car expr) 'recv-expr)
+    ;; The parser emits 'recv-expression'; handle both names for compat.
+    ((memq (car expr) '(recv-expression recv-expr))
      (list 'recv-expression (cast3c-convert-expr (cadr expr))))
 
-    ;; Peek expression: (peek-expr port) → cspc's (peek port).
+    ;; Peek expression: (peek port) → cspc's (peek port).
     ;; Per FCSP manual §peek, `#IPort?` reads the next value without
-    ;; consuming it (cR is not incremented).  Same as receive-expression
-    ;; but the implementation does not advance the channel counter.
-    ((eq? (car expr) 'peek-expr)
+    ;; consuming it (cR is not incremented).
+    ;; The parser emits 'peek'; handle both names for compat.
+    ((memq (car expr) '(peek peek-expr))
      (list 'peek (cast3c-convert-expr (cadr expr))))
 
     ;; Conditional expression: (if-expr cond then else) → (apply choose cond then else)
@@ -214,9 +222,30 @@
            (cast3c-convert-expr (cadddr expr))))
 
     ;; Function call: (call "name" arg...) → (apply (id name) arg...)
+    ;; Also handles: (call (ident "name") arg...) from CHP statement context
     ((eq? (car expr) 'call)
+     (let ((callee (cadr expr)))
+       (cons 'apply
+             (cons (cond
+                     ((string? callee) (list 'id (string->symbol callee)))
+                     ((and (pair? callee) (eq? (car callee) 'ident))
+                      (list 'id (string->symbol (cadr callee))))
+                     (else (cast3c-convert-expr callee)))
+                   (map cast3c-convert-expr (cddr expr))))))
+
+    ;; Qualified function call: (call-qualified "Mod" "name" arg...)
+    ;;   → (apply (id Mod.name) arg...)
+    ((eq? (car expr) 'call-qualified)
      (cons 'apply
-           (cons (list 'id (string->symbol (cadr expr)))
+           (cons (list 'id (string->symbol
+                            (string-append (cadr expr) "." (caddr expr))))
+                 (map cast3c-convert-expr (cdddr expr)))))
+
+    ;; Lvalue function call: (call-lvalue lvalue arg...)
+    ;;   → (apply lvalue' arg...)
+    ((eq? (car expr) 'call-lvalue)
+     (cons 'apply
+           (cons (cast3c-convert-expr (cadr expr))
                  (map cast3c-convert-expr (cddr expr)))))
 
     ;; Pack/unpack: these are handled at the statement level (assign)
@@ -597,18 +626,6 @@
        (newline)
        '(integer #f #f () ())))
 
-    ;; Shared type: (shared-type inner) → convert inner type
-    ;; Shared (formerly strap) ports carry the data type directly;
-    ;; no channel protocol wrapping needed.
-    ((eq? (car ty) 'shared-type)
-     (cast3c-convert-type (cadr ty)))
-
-    ;; String type: (string-type) → unbounded integer (placeholder)
-    ;; Strings are elaboration-time only; at the hardware level
-    ;; they don't exist.  Pass through as unbounded.
-    ((eq? (car ty) 'string-type)
-     '(integer #f #f () ()))
-
     ;; Record type → structure (handled later in pack pass)
     ((eq? (car ty) 'record-type)
      ;; Build a cspc structure declaration
@@ -798,6 +815,23 @@
              (list 'var1 (list 'decl1 (list 'id name) ty 'none))
              (list 'assign (list 'id name) val))))
 
+    ;; Receive-discard: (recv-discard port) → (recv port (id _discard))
+    ;; CHP-3: `Chan?` discards the received value.  cspc needs a target.
+    ((eq? (car stmt) 'recv-discard)
+     (list 'recv
+           (cast3c-convert-port-designator (cadr stmt))
+           (list 'id '_discard)))
+
+    ;; Post-increment: (post-inc lv) → (assign lv (+ lv 1))
+    ((eq? (car stmt) 'post-inc)
+     (let ((lv (cast3c-convert-expr (cadr stmt))))
+       (list 'assign lv (list '+ lv 1))))
+
+    ;; Post-decrement: (post-dec lv) → (assign lv (- lv 1))
+    ((eq? (car stmt) 'post-dec)
+     (let ((lv (cast3c-convert-expr (cadr stmt))))
+       (list 'assign lv (list '- lv 1))))
+
     ;; Skip
     ((eq? (car stmt) 'skip)
      'skip)
@@ -813,6 +847,10 @@
     ;; Pragma: synthesis directives, not for simulation/compilation
     ((eq? (car stmt) 'pragma)
      'skip)
+
+    ;; Abort: (abort) → (eval (apply (id abort)))
+    ((eq? (car stmt) 'abort)
+     (list 'eval (list 'apply (list 'id 'abort))))
 
     ;; Assert: (assert expr) → (eval (apply (id assert) expr'))
     ((eq? (car stmt) 'assert)
@@ -847,11 +885,11 @@
 
     ;; Procedure/task call as statement:
     ;; (call "name" arg...) → (eval (apply (id name) arg...))
-    ((eq? (car stmt) 'call)
-     (list 'eval
-           (cons 'apply
-                 (cons (list 'id (string->symbol (cadr stmt)))
-                       (map cast3c-convert-expr (cddr stmt))))))
+    ;; Also handles: (call (ident "name") arg...) from CHP parser
+    ;; and (call-qualified "Mod" "name" arg...)
+    ;; and (call-lvalue lvalue arg...)
+    ((memq (car stmt) '(call call-qualified call-lvalue))
+     (list 'eval (cast3c-convert-expr stmt)))
 
     ;; Default: try to convert as expression wrapped in eval
     (else
