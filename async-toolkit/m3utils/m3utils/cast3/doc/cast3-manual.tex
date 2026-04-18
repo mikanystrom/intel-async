@@ -1704,47 +1704,6 @@ A shared variable synthesizes as a plain wire or bus --- no
 handshake logic.  If all connections are read-only except one
 constant writer, the synthesizer may optimize it to a constant.
 
-\section{Subcells: Hierarchical Composition}
-
-\begin{lstlisting}
-subcells {
-  var mid := new(channel);
-  var s0 : Stage(8).T(L, mid);
-  var s1 : Stage(8).T(mid, R);
-}
-\end{lstlisting}
-
-\subsection{Channel Declarations}
-
-\begin{lstlisting}
-var c := new(channel);
-\end{lstlisting}
-
-\subsection{Instance Declarations}
-
-\begin{lstlisting}
-var inst : Module(generic_args).T(port_bindings);
-\end{lstlisting}
-
-Generic arguments parameterize the interface
-(\texttt{Module(generic\_args)}); port bindings follow the type
-name (\texttt{.T(port\_bindings)}).  Types are not parameterized ---
-interfaces are.  Named port bindings are also supported.
-
-\subsection{Elaboration-Time Loops in Subcells}
-
-\begin{lstlisting}
-<i : N :
-  var p[i] : Node(W).T(c[i], c[(i + 1) % N]);
->
-\end{lstlisting}
-
-\subsection{Elaboration-Time Conditionals in Subcells}
-
-\begin{lstlisting}
-[ N = 1 -> var buf : Buffer(W).T(L, R) ]
-\end{lstlisting}
-
 \section{PRS Blocks}
 
 \begin{lstlisting}
@@ -1779,13 +1738,26 @@ Each named environment is a self-contained testbench.
 
 
 %======================================================================
-\chapter{CHP Statements}
-\label{ch:chp}
+\chapter{Statements}
+\label{ch:stmts}
 %======================================================================
 
-CHP-3 statements appear inside \keyword{chp\{\}} blocks.
+The statement sublanguage is shared between CAST (elaboration)
+and CHP (execution).  The same constructs --- assignment,
+selection, repetition, blocks, procedure calls --- work in
+module \keyword{begin}...\keyword{end} initialization,
+\keyword{const} evaluation, procedure bodies, task bodies,
+and CHP process bodies.  The context determines \emph{when}
+the statement runs (elaboration or execution), not \emph{what}
+it can express.
+
+The only constructs exclusive to CHP are channel operations
+(send, receive, probe, peek); see Chapter~\ref{ch:chanops}.
+
 Executing a statement either terminates normally, causes a
 checked runtime error, or loops forever (following FCSP).
+An abort or assert failure during elaboration causes
+elaboration to fail; execution does not occur.
 
 \section{Variable Declaration}
 
@@ -1828,21 +1800,6 @@ Compound assignment operators (\op{+=}, \op{-=}, \op{*=},
 The postfix operators \op{++} and \op{--} are statement-level
 sugar: \texttt{x++} is equivalent to \texttt{x := x + 1} and
 \texttt{x--} to \texttt{x := x - 1}.
-
-\section{Send and Receive}
-
-\begin{lstlisting}
-R!x;          (* send x on output port R *)
-L?y;          (* receive into y from input port L *)
-\end{lstlisting}
-
-The send expression must be assignable to the port's type
-(see~\S\ref{sec:assignability}).  The receive target must be a
-writable designator whose type is assignable from the port's type.
-
-If the channel is not ready, the sender or receiver is suspended
-until the other end is ready (rendezvous).  See the slack
-semantics in~\S\ref{ch:types} for the synchronization constraint.
 
 \section{Skip}
 
@@ -2326,83 +2283,6 @@ of the two's-complement representation of \texttt{e}
 (\texttt{Hi < Lo}), the value is zero.  The expression is a
 writable designator if \texttt{e} is a writable designator.
 
-\section{Probe}
-
-\begin{lstlisting}
-#Chan
-\end{lstlisting}
-
-Matches FCSP (\texttt{csp.tex \S Probe}): if \texttt{Chan} is an
-input port, \texttt{\#Chan} is \keyword{true} exactly when the
-receive statement \texttt{Chan?x} would execute without blocking;
-if \texttt{Chan} is an output port, \texttt{\#Chan} is
-\keyword{true} exactly when the send statement \texttt{Chan!x}
-would execute without blocking.
-
-Output probe is only meaningfully \keyword{true} when the channel
-has available slack (buffer space) or when a matching receive is
-already suspended waiting.  On a slack-zero channel with no
-partner ready, \texttt{\#OutChan} is \keyword{false}.
-
-Probe is most commonly used as a selection guard to express a
-reactive process that services whichever port is ready:
-
-\begin{lstlisting}
-*[ [ #A -> A?x; handle_a(x)
-   [] #B -> B?y; handle_b(y) ] ]
-\end{lstlisting}
-
-An output-side example waiting for any of several downstream
-consumers to drain:
-
-\begin{lstlisting}
-*[ [ #P -> P!v
-   [] #Q -> Q!v ] ]
-\end{lstlisting}
-
-\section{Receive Expression}
-\label{sec:recv-expr}
-
-\begin{lstlisting}
-L?
-\end{lstlisting}
-
-The receive expression \texttt{L?} blocks until a value is
-available on input port \texttt{L}, receives it into an anonymous
-location, and returns the received value.  This is FCSP's
-\texttt{L?} syntax (\texttt{csp.tex} \S Receive Expression).
-The compiler introduces a fresh temporary for the
-received value and hoists the receive to a statement before the
-surrounding expression is evaluated.
-
-\begin{lstlisting}
-R!L?;               (* forward one message from L to R *)
-R!(A? + B?)         (* sum two received values *)
-x := L?;            (* equivalent to L?x *)
-\end{lstlisting}
-
-\section{Peek Expression}
-\label{sec:peek-expr}
-
-\begin{lstlisting}
-L#?
-\end{lstlisting}
-
-The peek expression \texttt{L\#?} blocks until a value is
-available on input port \texttt{L} and returns it \emph{without}
-consuming the channel token.  A subsequent \texttt{L?x} (or another
-peek) will see the same value.  Equivalent to FCSP's \texttt{\#L?};
-CHP-3 uses the merged token \texttt{\#?} (placed after the port name)
-to avoid an LALR conflict with the prefix probe \texttt{\#L}.
-
-\begin{lstlisting}
-x := L#?;            (* inspect next value without consuming *)
-L?x;                 (* now consume it *)
-\end{lstlisting}
-
-Peek is useful for multi-way arbiters that need to decide which
-channel to commit to based on the pending value.
-
 \section{Type Operations}
 
 \begin{center}
@@ -2550,6 +2430,166 @@ The inline form is the primary scoping mechanism in CHP:
 Variables and procedures declared in a block are scoped to that
 block.  Blocks nest freely: a block's statement section may contain
 further blocks, each introducing its own scope.
+
+
+%======================================================================
+\chapter{Channel Operations}
+\label{ch:chanops}
+%======================================================================
+
+Channel operations are the only constructs exclusive to CHP
+process bodies and task bodies.  They are not available at
+elaboration time.
+
+\section{Send and Receive}
+
+\begin{lstlisting}
+R!x;          (* send x on output port R *)
+L?y;          (* receive into y from input port L *)
+\end{lstlisting}
+
+The send expression must be assignable to the port's type
+(see~\S\ref{sec:assignability}).  The receive target must be a
+writable designator whose type is assignable from the port's type.
+
+If the channel is not ready, the sender or receiver is suspended
+until the other end is ready (rendezvous).  See the slack
+semantics in~\S\ref{ch:types} for the synchronization constraint.
+
+\section{Receive-Discard}
+
+\begin{lstlisting}
+L?_             (* receive and discard *)
+L?              (* standalone: same effect *)
+\end{lstlisting}
+
+For \keyword{nil} channels or when the value is not needed.
+
+\section{Probe}
+
+\begin{lstlisting}
+#Chan
+\end{lstlisting}
+
+Matches FCSP (\texttt{csp.tex} \S Probe): if \texttt{Chan} is an
+input port, \texttt{\#Chan} is \keyword{true} exactly when the
+receive statement \texttt{Chan?x} would execute without blocking;
+if \texttt{Chan} is an output port, \texttt{\#Chan} is
+\keyword{true} exactly when the send statement \texttt{Chan!x}
+would execute without blocking.
+
+Output probe is only meaningfully \keyword{true} when the channel
+has available slack (buffer space) or when a matching receive is
+already suspended waiting.  On a slack-zero channel with no
+partner ready, \texttt{\#OutChan} is \keyword{false}.
+
+Probe is most commonly used as a selection guard to express a
+reactive process that services whichever port is ready:
+
+\begin{lstlisting}
+*[ [ #A -> A?x; handle_a(x)
+   [] #B -> B?y; handle_b(y) ] ]
+\end{lstlisting}
+
+\section{Receive Expression}
+\label{sec:recv-expr}
+
+\begin{lstlisting}
+L?
+\end{lstlisting}
+
+The receive expression \texttt{L?} blocks until a value is
+available on input port \texttt{L}, receives it into an anonymous
+location, and returns the received value.  This is FCSP's
+\texttt{L?} syntax (\texttt{csp.tex} \S Receive Expression).
+The compiler introduces a fresh temporary for the
+received value and hoists the receive to a statement before the
+surrounding expression is evaluated.
+
+\begin{lstlisting}
+R!L?;               (* forward one message from L to R *)
+R!(A? + B?)         (* sum two received values *)
+x := L?;            (* equivalent to L?x *)
+\end{lstlisting}
+
+\section{Peek Expression}
+\label{sec:peek-expr}
+
+\begin{lstlisting}
+L#?
+\end{lstlisting}
+
+The peek expression \texttt{L\#?} blocks until a value is
+available on input port \texttt{L} and returns it \emph{without}
+consuming the channel token.  A subsequent \texttt{L?x} (or another
+peek) will see the same value.  Equivalent to FCSP's \texttt{\#L?};
+CHP-3 uses the merged token \texttt{\#?} (placed after the port name)
+to avoid an LALR conflict with the prefix probe \texttt{\#L}.
+
+\begin{lstlisting}
+x := L#?;            (* inspect next value without consuming *)
+L?x;                 (* now consume it *)
+\end{lstlisting}
+
+Peek is useful for multi-way arbiters that need to decide which
+channel to commit to based on the pending value.
+
+
+%======================================================================
+\chapter{Subcells: Structural Wiring}
+\label{ch:subcells}
+%======================================================================
+
+A \keyword{subcells} block is a structural description of how
+processes and channels are connected.  It runs at elaboration
+time but is not general-purpose computation --- it is a
+wiring language with its own restricted set of constructs.
+General statements (assignment, procedure calls, etc.) are
+not legal inside \keyword{subcells}.
+
+\begin{lstlisting}
+subcells {
+  var mid := new(channel);
+  var s0 : Stage(8).T(L, mid);
+  var s1 : Stage(8).T(mid, R);
+}
+\end{lstlisting}
+
+\section{Channel Creation}
+
+\begin{lstlisting}
+var c := new(channel);
+var d := new(channel) slack 4;
+\end{lstlisting}
+
+\section{Process Instantiation}
+
+\begin{lstlisting}
+var inst : Module(generic_args).T(port_bindings);
+\end{lstlisting}
+
+Generic arguments parameterize the interface
+(\texttt{Module(generic\_args)}); port bindings follow the type
+name (\texttt{.T(port\_bindings)}).  Types are not parameterized ---
+interfaces are.  Named port bindings are also supported:
+\texttt{Module(W).T(L => c1, R => c2)}.
+
+Instance declarations require the \keyword{new} keyword when
+creating a new process instance.
+
+\section{Elaboration-Time Loops}
+
+\begin{lstlisting}
+<i : N :
+  var p[i] : Node(W).T(c[i], c[(i + 1) % N]);
+>
+\end{lstlisting}
+
+\section{Elaboration-Time Conditionals}
+
+\begin{lstlisting}
+[ N = 1 -> var buf : Buffer(W).T(L, R) ]
+\end{lstlisting}
 
 
 %======================================================================
