@@ -1,0 +1,8 @@
+interface G(W : nat);
+  type T <: process (-L : port bits[W]);
+end G.
+
+interface User;
+  import G;
+  type S = G(8).T;
+end User.

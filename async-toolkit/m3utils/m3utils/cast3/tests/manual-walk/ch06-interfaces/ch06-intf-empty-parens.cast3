@@ -1,0 +1,3 @@
+interface EmptyParens();
+  type T <: process (-L : port nat[8]);
+end EmptyParens.

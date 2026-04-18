@@ -1,0 +1,9 @@
+interface G(W : nat);
+  type T <: process (-L : port bits[W]);
+end G.
+
+interface Outer(W : nat; B : interface);
+  type T <: process ();
+end Outer.
+
+interface C = Outer(8, G(16));

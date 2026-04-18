@@ -1,0 +1,3 @@
+interface EmptyPortList;
+  type T <: process ();
+end EmptyPortList.

@@ -1,0 +1,3 @@
+interface TwoParam(W : nat; D : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end TwoParam.

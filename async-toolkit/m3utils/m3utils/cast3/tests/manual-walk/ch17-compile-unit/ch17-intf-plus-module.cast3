@@ -1,0 +1,9 @@
+interface IP;
+  type T <: process (+R : port nat[8]);
+end IP.
+
+module IP;
+  reveal T = process (+R : port nat[8]) =
+  chp { R!0 }
+  end;
+end IP.

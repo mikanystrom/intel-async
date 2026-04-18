@@ -1,0 +1,9 @@
+interface Lib;
+  const VAL = 42;
+  type word = bits[32];
+end Lib.
+
+interface User;
+  from Lib import VAL;
+  type T <: process (+R : port nat[8]);
+end User.

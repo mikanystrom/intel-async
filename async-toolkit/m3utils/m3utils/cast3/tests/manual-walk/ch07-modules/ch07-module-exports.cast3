@@ -1,0 +1,10 @@
+interface ModExports;
+  type T <: process (+R : port nat[8]);
+end ModExports.
+
+module ModExports;
+  reveal T = process (+R : port nat[8]) =
+  chp { R!42 }
+  end;
+begin
+end ModExports.

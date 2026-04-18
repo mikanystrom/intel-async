@@ -1,0 +1,3 @@
+interface SemiParams(W : nat; D : nat; E : interface);
+  type T <: process (-L : port bits[W]);
+end SemiParams.

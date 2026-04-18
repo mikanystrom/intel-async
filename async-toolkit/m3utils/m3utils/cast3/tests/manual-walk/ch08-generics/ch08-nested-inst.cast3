@@ -1,0 +1,9 @@
+interface Inner(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Inner.
+
+interface Outer(W : nat; B : interface);
+  type T <: process ();
+end Outer.
+
+interface Concrete = Outer(8, Inner(8));

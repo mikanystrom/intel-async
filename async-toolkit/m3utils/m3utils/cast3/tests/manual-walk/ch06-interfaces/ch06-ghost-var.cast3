@@ -1,0 +1,4 @@
+interface GhostVarIntf;
+  ghost var total : nat;
+  type T <: process (-L : port nat[8]);
+end GhostVarIntf.

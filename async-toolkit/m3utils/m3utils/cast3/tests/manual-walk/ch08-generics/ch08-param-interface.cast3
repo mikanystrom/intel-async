@@ -1,0 +1,3 @@
+interface ParamIntf(Types : interface);
+  type T <: process (-L : port Types.T; +R : port Types.T);
+end ParamIntf.

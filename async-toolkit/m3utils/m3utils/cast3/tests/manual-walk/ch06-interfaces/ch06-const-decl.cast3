@@ -1,0 +1,4 @@
+interface ConstDecl;
+  const WIDTH = 32;
+  const MASK = 2**WIDTH - 1;
+end ConstDecl.

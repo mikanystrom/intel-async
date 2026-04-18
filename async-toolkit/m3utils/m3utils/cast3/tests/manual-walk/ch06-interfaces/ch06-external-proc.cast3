@@ -1,0 +1,3 @@
+interface ExtProc;
+  external procedure bitcount(-n : nat) : nat;
+end ExtProc.

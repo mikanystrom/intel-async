@@ -1,0 +1,3 @@
+interface EmptyRecord;
+  type T = record end;
+end EmptyRecord.

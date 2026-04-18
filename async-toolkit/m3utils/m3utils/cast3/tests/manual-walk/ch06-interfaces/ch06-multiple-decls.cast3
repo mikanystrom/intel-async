@@ -1,0 +1,6 @@
+interface MultiDecl;
+  const W = 8;
+  type word = bits[W];
+  type T <: process (-L : port word; +R : port word);
+  procedure id(-x : word) : word;
+end MultiDecl.

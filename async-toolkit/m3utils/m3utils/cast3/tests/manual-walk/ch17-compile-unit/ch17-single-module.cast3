@@ -1,0 +1,9 @@
+interface SM;
+  type T <: process (+R : port nat[8]);
+end SM.
+
+module SM;
+  reveal T = process (+R : port nat[8]) =
+  chp { R!0 }
+  end;
+end SM.

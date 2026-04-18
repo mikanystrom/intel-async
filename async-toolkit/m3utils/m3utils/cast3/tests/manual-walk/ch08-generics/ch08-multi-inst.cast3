@@ -1,0 +1,7 @@
+interface G(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end G.
+
+interface G8 = G(8);
+interface G16 = G(16);
+interface G32 = G(32);

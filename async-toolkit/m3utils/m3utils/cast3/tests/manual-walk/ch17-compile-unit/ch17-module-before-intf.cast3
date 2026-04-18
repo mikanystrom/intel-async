@@ -1,0 +1,9 @@
+module MBI;
+  reveal T = process (+R : port nat[8]) =
+  chp { R!0 }
+  end;
+end MBI.
+
+interface MBI;
+  type T <: process (+R : port nat[8]);
+end MBI.

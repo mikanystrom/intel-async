@@ -1,0 +1,3 @@
+interface ExtTask;
+  external task monitor(-L : port nat[8]);
+end ExtTask.

@@ -1,0 +1,8 @@
+interface LongName;
+  const VAL = 99;
+end LongName.
+
+interface User;
+  import LongName as L;
+  type T <: process (+R : port nat[8]);
+end User.

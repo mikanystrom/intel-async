@@ -1,0 +1,15 @@
+interface ProcImpl;
+  procedure dbl(-x : nat[8]) : nat[8];
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcImpl.
+
+module ProcImpl;
+  procedure dbl(-x : nat[8]) : nat[8] =
+  begin
+    dbl := x + x
+  end dbl;
+
+  reveal T = process (-L : port nat[8]; +R : port nat[8]) =
+  chp { var x : nat[8]; L?x; R!dbl(x) }
+  end;
+end ProcImpl.

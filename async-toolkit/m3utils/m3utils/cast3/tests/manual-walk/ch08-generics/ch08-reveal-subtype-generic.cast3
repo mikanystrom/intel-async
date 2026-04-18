@@ -1,0 +1,8 @@
+interface Base(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Base.
+
+interface Derived(W : nat);
+  import Base;
+  reveal T <: Base(W).T;
+end Derived.

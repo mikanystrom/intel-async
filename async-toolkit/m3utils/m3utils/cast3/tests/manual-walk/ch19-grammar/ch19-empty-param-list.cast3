@@ -1,0 +1,3 @@
+interface EmptyParamList();
+  type T <: process (+R : port nat[8]);
+end EmptyParamList.

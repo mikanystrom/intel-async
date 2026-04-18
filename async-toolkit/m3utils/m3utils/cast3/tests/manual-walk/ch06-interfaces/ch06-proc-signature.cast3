@@ -1,0 +1,4 @@
+interface ProcSig;
+  procedure add(-a : nat; -b : nat) : nat;
+  procedure nop();
+end ProcSig.

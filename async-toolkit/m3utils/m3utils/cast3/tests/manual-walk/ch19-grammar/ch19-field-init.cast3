@@ -1,0 +1,6 @@
+interface FieldInit;
+  type T = record
+    x : nat[8] := 0;
+    y : nat[8] := 255
+  end;
+end FieldInit.

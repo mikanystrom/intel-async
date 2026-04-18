@@ -1,0 +1,4 @@
+interface TaskSig;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  task drain(-L : port nat[8]);
+end TaskSig.

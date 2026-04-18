@@ -1,0 +1,3 @@
+interface SingleIntf;
+  type T <: process (+R : port nat[8]);
+end SingleIntf.

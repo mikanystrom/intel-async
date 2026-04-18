@@ -1,0 +1,3 @@
+interface BoundedParam(W : nat[1..64]);
+  type T <: process (-L : port bits[W]);
+end BoundedParam.

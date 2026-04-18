@@ -1,0 +1,10 @@
+interface PrsBlock;
+  type T <: process ();
+end PrsBlock.
+
+module PrsBlock;
+  reveal T = process () =
+  prs {
+  }
+  end;
+end PrsBlock.
