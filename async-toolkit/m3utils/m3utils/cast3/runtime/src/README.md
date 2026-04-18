@@ -8,19 +8,34 @@ external procedures receive and return `CastType.T` values.
 
 ```
 CastType.T (root)
-├── CastNat.T       — nat[lo..hi], checked natural
-├── CastInt.T       — int[lo..hi], checked signed integer
-├── CastBits.T      — bits[W], truncating unsigned
-├── CastSbits.T     — sbits[W], truncating signed
-├── CastBool.T      — bool (true/false)
-├── CastString.T    — string (variable-length TEXT)
-├── CastRecord.T    — record with named fields
-├── CastEnum.T      — enumeration value
-├── CastArray.T     — array [lo..hi] of T
-├── CastNil.T       — nil (sync-only channels)
-├── CastSet.T       — set of enumeration
-└── CastGhost.*     — ghost types (seq, set, map, option)
+├── CastNat.T             — nat[lo..hi], checked natural
+├── CastInt.T             — int[lo..hi], checked signed integer
+├── CastBits.T            — bits[W], truncating unsigned
+├── CastSbits.T           — sbits[W], truncating signed
+├── CastBool.T            — bool (true/false)
+├── CastString.T          — string (variable-length TEXT)
+├── CastRecord.T          — record with named fields (Atom.T keys)
+├── CastEnum.T            — enumeration value
+├── CastArray.T           — array [lo..hi] of T
+├── CastNil.T             — nil (sync-only channels)
+├── CastSet.T             — set of enumeration
+├── CastRepresentation.T  — represents E as encoding
+├── CastSeq.T             — ghost: seq of T
+├── CastMap.T             — ghost: map from K to V
+├── CastOption.T          — ghost: option T (some/none)
+└── CastProcess.T         — external process handle
+
+CastChannel.T <: ROOT     — channel handle (opaque)
+CastEnum.TypeDesc          — enum type descriptor
 ```
+
+## Build
+
+```sh
+cd cast3/runtime/src && cm3 -override
+```
+
+Produces `libcast3runtime.a`.  Depends on `libm3` and `mpz`.
 
 ## Usage
 
@@ -40,14 +55,14 @@ PROCEDURE MyExtProc(args : REF ARRAY OF CastType.T) : CastType.T =
 ## Conventions
 
 - All numeric values use `Mpz.T` (GMP arbitrary-precision integer)
+- All name parameters use `Atom.T` (interned strings for O(1) compare)
+- Display strings (`toText()`, `typeName()`) use `TEXT`
 - `set(v)` on checked types (nat, int) aborts on range violation
 - `set(v)` on truncating types (bits, sbits) wraps silently
-- `get()` always returns the current value
-- `toText()` returns a human-readable string representation
 - No exceptions — all errors are fatal (Process.Crash)
 - BRANDED objects prevent accidental structural equivalence
 
-## Files
+## Files (18 interfaces)
 
 | Interface | CHP-3 type | Key methods |
 |-----------|-----------|-------------|
@@ -58,9 +73,14 @@ PROCEDURE MyExtProc(args : REF ARRAY OF CastType.T) : CastType.T =
 | CastSbits.i3 | sbits[W] | get, set (signed truncating) |
 | CastBool.i3 | bool | get, set, IsTrue |
 | CastString.i3 | string | get, set, FromText |
-| CastRecord.i3 | record | getField, setField, numFields |
-| CastEnum.i3 | enum | ord, name, setByOrd, setByName |
+| CastRecord.i3 | record | getField, setField (Atom.T keys) |
+| CastEnum.i3 | enum | ord, name, TypeDesc |
 | CastArray.i3 | array | get, set (bounds checked) |
 | CastNil.i3 | nil | (no data) |
-| CastSet.i3 | set of E | contains, insert, remove, Union/Inter/Diff |
-| CastGhost.i3 | seq/set/map/option | per-type operations |
+| CastSet.i3 | set of E | contains, Union, Inter, Diff |
+| CastRepresentation.i3 | represents | encode, decode |
+| CastSeq.i3 | seq of T | len, nth, append, concat |
+| CastMap.i3 | map from K to V | has, get, put, size |
+| CastOption.i3 | option T | isSome, isNone, unwrap, Some, None |
+| CastProcess.i3 | external process | handle for foreign code |
+| CastChannel.i3 | channel | opaque handle |

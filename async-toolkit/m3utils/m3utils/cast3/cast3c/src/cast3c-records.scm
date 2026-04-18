@@ -260,6 +260,9 @@
     ;; nil: 0 bits (synchronization-only channel)
     ((eq? (car ty) 'nil-type) 0)
 
+    ;; string: not fixed-width
+    ((eq? (car ty) 'string-type) -1)
+
     ;; Named type: look up in the type-widths table
     ((eq? (car ty) 'named-type)
      (let ((entry (assoc (cadr ty) *cast3c-type-widths*)))
