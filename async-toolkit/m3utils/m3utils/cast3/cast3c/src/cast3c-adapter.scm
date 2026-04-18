@@ -519,6 +519,16 @@
     ;; Synchronization-only channels carry no data.  Width 0.
     ((eq? (car ty) 'nil-type) '(integer #f #f 0 ()))
 
+    ;; string: (string-type) → (string #f)
+    ;; cspc uses (string CONST?) for string types.
+    ((eq? (car ty) 'string-type) '(string #f))
+
+    ;; shared: (shared-type inner) → convert inner type
+    ;; Shared variables are M3 variables directly read/written
+    ;; (no channel protocol).  The type is just the inner type.
+    ((eq? (car ty) 'shared-type)
+     (cast3c-convert-type (cadr ty)))
+
     ;; Unbounded nat/int → infinite precision
     ((eq? (car ty) 'nat-unbounded)
      '(integer #f #f () ()))
