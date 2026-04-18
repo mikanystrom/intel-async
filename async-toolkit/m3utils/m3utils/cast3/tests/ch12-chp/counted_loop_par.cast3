@@ -1,0 +1,15 @@
+(* <,i:N:body> parallel replication *)
+interface CountedLoopPar;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end CountedLoopPar.
+module CountedLoopPar;
+  reveal T = process
+    chp {
+      var a : array [0..3] of bits[8];
+      begin
+        <,i : 4 : a[i] := 0>;
+        R!a[0]
+      end
+    }
+  end;
+begin end CountedLoopPar.

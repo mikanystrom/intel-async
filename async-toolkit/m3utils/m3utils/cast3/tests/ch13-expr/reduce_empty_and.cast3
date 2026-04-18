@@ -1,0 +1,9 @@
+(* empty range &: identity = -1 (all ones) for int, true for bool *)
+interface ReduceEmptyAnd;
+  type T <: process (+R : port bits[8]);
+end ReduceEmptyAnd.
+module ReduceEmptyAnd;
+  reveal T = process
+    chp { begin R!(<& i : 0 : i>) end }
+  end;
+begin end ReduceEmptyAnd.

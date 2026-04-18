@@ -1,0 +1,15 @@
+(* <, >, <=, >= return bool *)
+interface RelCompare;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end RelCompare.
+module RelCompare;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        L?x;
+        R!(b2i(x < 10) + b2i(x > 5) * 2 + b2i(x <= 10) * 4 + b2i(x >= 5) * 8)
+      end
+    }
+  end;
+begin end RelCompare.

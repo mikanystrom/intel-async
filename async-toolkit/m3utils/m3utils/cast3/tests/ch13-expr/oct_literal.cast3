@@ -1,0 +1,9 @@
+(* 0o octal literal *)
+interface OctLiteral;
+  type T <: process (+R : port bits[8]);
+end OctLiteral.
+module OctLiteral;
+  reveal T = process
+    chp { begin R!(0o77) end }
+  end;
+begin end OctLiteral.

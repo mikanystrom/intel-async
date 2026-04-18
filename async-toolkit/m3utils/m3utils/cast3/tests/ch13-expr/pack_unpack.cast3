@@ -1,0 +1,18 @@
+(* pack(record) and unpack(word, RecordType) *)
+interface PackUnpack;
+  type fields = record a : bits[4]; b : bits[4] end;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PackUnpack.
+module PackUnpack;
+  reveal T = process
+    chp {
+      var f : fields; var w : bits[8];
+      begin
+        L?w;
+        f := unpack(w, fields);
+        f.a := f.a + 1;
+        R!(pack(f))
+      end
+    }
+  end;
+begin end PackUnpack.

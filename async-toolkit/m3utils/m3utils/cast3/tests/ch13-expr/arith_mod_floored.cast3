@@ -1,0 +1,9 @@
+(* mod floored remainder *)
+interface ArithModFloored;
+  type T <: process (+R : port bits[16]);
+end ArithModFloored.
+module ArithModFloored;
+  reveal T = process
+    chp { var r : bits[16]; begin r := 7 mod 2; R!r end }
+  end;
+begin end ArithModFloored.

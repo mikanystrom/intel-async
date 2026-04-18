@@ -1,0 +1,8 @@
+interface PrintString;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PrintString.
+module PrintString;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; print("hello"); R!x end }
+  end;
+begin end PrintString.

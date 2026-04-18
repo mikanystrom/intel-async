@@ -1,0 +1,9 @@
+(* + binds looser than * *)
+interface PrecAddMul;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PrecAddMul.
+module PrecAddMul;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(x + 2 * 3) end }
+  end;
+begin end PrecAddMul.

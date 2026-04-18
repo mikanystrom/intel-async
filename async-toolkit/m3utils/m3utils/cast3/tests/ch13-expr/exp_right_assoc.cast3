@@ -1,0 +1,9 @@
+(* ** is right-associative: 2**3**2 = 2**(3**2) = 2**9 = 512 *)
+interface ExpRightAssoc;
+  type T <: process (+R : port bits[16]);
+end ExpRightAssoc.
+module ExpRightAssoc;
+  reveal T = process
+    chp { begin R!(2 ** 3 ** 2) end }
+  end;
+begin end ExpRightAssoc.

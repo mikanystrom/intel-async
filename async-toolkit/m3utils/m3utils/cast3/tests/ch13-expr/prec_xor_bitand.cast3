@@ -1,0 +1,9 @@
+(* ^ binds looser than & *)
+interface PrecXorBitand;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PrecXorBitand.
+module PrecXorBitand;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(x ^ 0xFF & 0x0F) end }
+  end;
+begin end PrecXorBitand.

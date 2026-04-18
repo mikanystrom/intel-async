@@ -1,0 +1,18 @@
+(* &, |, ^, ~ on integers *)
+interface BitwiseInt;
+  type T <: process (+R : port bits[8]);
+end BitwiseInt.
+module BitwiseInt;
+  reveal T = process
+    chp {
+      var r : bits[8];
+      begin
+        r := 0xAA & 0x0F;
+        r := r | 0x50;
+        r := r ^ 0xFF;
+        r := ~r;
+        R!r
+      end
+    }
+  end;
+begin end BitwiseInt.

@@ -1,0 +1,16 @@
+(* #L in guard: probe for ready *)
+interface ProbeGuard;
+  type T <: process (-A : port bits[8]; -B : port bits[8]; +R : port bits[8]);
+end ProbeGuard.
+module ProbeGuard;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        *[ [ #A -> A?x; R!x
+           [] #B -> B?x; R!x
+        ] ]
+      end
+    }
+  end;
+begin end ProbeGuard.

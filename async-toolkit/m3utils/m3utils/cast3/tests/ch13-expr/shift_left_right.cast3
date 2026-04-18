@@ -1,0 +1,12 @@
+(* << and >> shift operators *)
+interface ShiftLeftRight;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ShiftLeftRight.
+module ShiftLeftRight;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin L?x; R!((x << 2) >> 1) end
+    }
+  end;
+begin end ShiftLeftRight.

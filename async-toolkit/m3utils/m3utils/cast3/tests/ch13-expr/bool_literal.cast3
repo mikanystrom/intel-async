@@ -1,0 +1,9 @@
+(* true and false literals *)
+interface BoolLiteral;
+  type T <: process (+R : port bits[8]);
+end BoolLiteral.
+module BoolLiteral;
+  reveal T = process
+    chp { begin R!(b2i(true) + b2i(false)) end }
+  end;
+begin end BoolLiteral.

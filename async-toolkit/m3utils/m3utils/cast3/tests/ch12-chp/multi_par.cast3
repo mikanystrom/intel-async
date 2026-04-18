@@ -1,0 +1,12 @@
+(* more than two parallel branches *)
+interface MultiPar;
+  type T <: process (-A : port bits[8]; -B : port bits[8]; -C : port bits[8]; +R : port bits[8]);
+end MultiPar.
+module MultiPar;
+  reveal T = process
+    chp {
+      var a : bits[8]; var b : bits[8]; var c : bits[8];
+      begin A?a, B?b, C?c; R!(a + b + c) end
+    }
+  end;
+begin end MultiPar.

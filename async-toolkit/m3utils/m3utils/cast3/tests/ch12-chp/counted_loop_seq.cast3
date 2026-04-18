@@ -1,0 +1,15 @@
+interface CountedLoopSeq;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end CountedLoopSeq.
+module CountedLoopSeq;
+  reveal T = process
+    chp {
+      var sum : bits[8];
+      begin
+        sum := 0;
+        <i : 8 : sum := sum + 1>;
+        R!sum
+      end
+    }
+  end;
+begin end CountedLoopSeq.

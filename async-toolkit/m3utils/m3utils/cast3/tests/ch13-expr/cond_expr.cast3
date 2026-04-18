@@ -1,0 +1,12 @@
+(* <? guard -> e1 : else -> e2 > bracketed conditional *)
+interface CondExpr;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end CondExpr.
+module CondExpr;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin L?x; R!(<? x > 10 -> x : else -> 0 >) end
+    }
+  end;
+begin end CondExpr.

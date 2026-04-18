@@ -1,0 +1,18 @@
+(* *[guard -> body] repetition terminates when no guard true *)
+interface LoopGuarded;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end LoopGuarded.
+module LoopGuarded;
+  reveal T = process
+    chp {
+      var a : bits[8]; var b : bits[8];
+      begin
+        L?a; L?b;
+        *[ [ a > b -> a := a - b
+           : b > a -> b := b - a
+        ] ];
+        R!a
+      end
+    }
+  end;
+begin end LoopGuarded.

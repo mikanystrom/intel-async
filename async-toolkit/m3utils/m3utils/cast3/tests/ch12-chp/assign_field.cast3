@@ -1,0 +1,9 @@
+interface AssignField;
+  type h = record src : nat[8]; dst : nat[8] end;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end AssignField.
+module AssignField;
+  reveal T = process
+    chp { var r : h; var x : bits[8]; begin L?x; r.dst := 0; R!x end }
+  end;
+begin end AssignField.

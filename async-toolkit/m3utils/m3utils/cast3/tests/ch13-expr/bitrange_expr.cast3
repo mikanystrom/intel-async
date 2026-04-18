@@ -1,0 +1,9 @@
+(* x{hi:lo} bit-range access *)
+interface BitrangeExpr;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end BitrangeExpr.
+module BitrangeExpr;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(x{7:4}) end }
+  end;
+begin end BitrangeExpr.

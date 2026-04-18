@@ -1,0 +1,9 @@
+(* empty range reduce: + identity = 0 *)
+interface ReduceEmptyAdd;
+  type T <: process (+R : port bits[8]);
+end ReduceEmptyAdd.
+module ReduceEmptyAdd;
+  reveal T = process
+    chp { begin R!(<+ i : 0 : i>) end }
+  end;
+begin end ReduceEmptyAdd.

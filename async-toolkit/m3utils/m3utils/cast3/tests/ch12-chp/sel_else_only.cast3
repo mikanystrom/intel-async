@@ -1,0 +1,17 @@
+(* selection with else as only branch *)
+interface SelElseOnly;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end SelElseOnly.
+module SelElseOnly;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        L?x;
+        [ x > 100 -> R!100
+        [] else -> R!x
+        ]
+      end
+    }
+  end;
+begin end SelElseOnly.

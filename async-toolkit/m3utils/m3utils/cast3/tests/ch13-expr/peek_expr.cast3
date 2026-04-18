@@ -1,0 +1,12 @@
+(* L#? peek: inspect without consuming *)
+interface PeekExpr;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PeekExpr.
+module PeekExpr;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin *[ x := L#?; L?x; R!x ] end
+    }
+  end;
+begin end PeekExpr.

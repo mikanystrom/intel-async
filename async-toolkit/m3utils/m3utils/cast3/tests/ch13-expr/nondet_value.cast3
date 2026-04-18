@@ -1,0 +1,9 @@
+(* _ as nondeterministic value *)
+interface NondetValue;
+  type T <: process (+R : port bits[8]);
+end NondetValue.
+module NondetValue;
+  reveal T = process
+    chp { begin R!_ end }
+  end;
+begin end NondetValue.

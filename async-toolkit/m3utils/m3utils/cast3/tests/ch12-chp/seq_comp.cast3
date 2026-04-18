@@ -1,0 +1,8 @@
+interface SeqComp;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end SeqComp.
+module SeqComp;
+  reveal T = process
+    chp { var x : bits[8]; var y : bits[8]; begin L?x; y := x + 1; R!y end }
+  end;
+begin end SeqComp.

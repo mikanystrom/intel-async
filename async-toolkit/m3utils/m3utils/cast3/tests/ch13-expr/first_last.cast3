@@ -1,0 +1,10 @@
+(* first(T) and last(T) *)
+interface FirstLast;
+  type state = { idle, running, done };
+  type T <: process (+R : port bits[8]);
+end FirstLast.
+module FirstLast;
+  reveal T = process
+    chp { begin R!(ord(first(state)) + ord(last(state))) end }
+  end;
+begin end FirstLast.

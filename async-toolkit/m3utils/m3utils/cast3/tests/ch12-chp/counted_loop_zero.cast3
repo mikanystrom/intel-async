@@ -1,0 +1,16 @@
+(* N=0 means zero iterations *)
+interface CountedLoopZero;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end CountedLoopZero.
+module CountedLoopZero;
+  reveal T = process
+    chp {
+      var sum : bits[8];
+      begin
+        sum := 42;
+        <i : 0 : sum := 0>;
+        R!sum
+      end
+    }
+  end;
+begin end CountedLoopZero.

@@ -1,0 +1,18 @@
+(* output probe: #OutChan *)
+interface ProbeOutput;
+  type T <: process (-L : port bits[8]; +P : port bits[8]; +Q : port bits[8]);
+end ProbeOutput.
+module ProbeOutput;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        *[ L?x;
+           [ #P -> P!x
+           [] #Q -> Q!x
+           ]
+        ]
+      end
+    }
+  end;
+begin end ProbeOutput.

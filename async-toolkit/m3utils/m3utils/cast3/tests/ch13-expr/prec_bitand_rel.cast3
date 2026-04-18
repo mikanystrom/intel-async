@@ -1,0 +1,9 @@
+(* & binds looser than relational *)
+interface PrecBitandRel;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PrecBitandRel.
+module PrecBitandRel;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(b2i(x > 5) & b2i(x < 20)) end }
+  end;
+begin end PrecBitandRel.

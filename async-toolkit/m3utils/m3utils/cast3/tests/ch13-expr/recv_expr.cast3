@@ -1,0 +1,9 @@
+(* L? as expression: receive into anonymous, return value *)
+interface RecvExpr;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end RecvExpr.
+module RecvExpr;
+  reveal T = process
+    chp { begin *[ R!L? ] end }
+  end;
+begin end RecvExpr.

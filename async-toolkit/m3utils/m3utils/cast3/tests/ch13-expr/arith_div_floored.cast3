@@ -1,0 +1,9 @@
+(* div floored quotient *)
+interface ArithDivFloored;
+  type T <: process (+R : port bits[16]);
+end ArithDivFloored.
+module ArithDivFloored;
+  reveal T = process
+    chp { var r : bits[16]; begin r := 7 div 2; R!r end }
+  end;
+begin end ArithDivFloored.

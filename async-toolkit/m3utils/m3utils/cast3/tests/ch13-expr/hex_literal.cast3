@@ -1,0 +1,9 @@
+(* 0x hex literal *)
+interface HexLiteral;
+  type T <: process (+R : port bits[8]);
+end HexLiteral.
+module HexLiteral;
+  reveal T = process
+    chp { begin R!(0xFF) end }
+  end;
+begin end HexLiteral.

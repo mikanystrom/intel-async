@@ -1,0 +1,8 @@
+interface SendBasic;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end SendBasic.
+module SendBasic;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(x + 1) end }
+  end;
+begin end SendBasic.

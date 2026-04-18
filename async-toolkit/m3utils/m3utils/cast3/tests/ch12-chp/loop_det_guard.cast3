@@ -1,0 +1,20 @@
+(* repetition with deterministic guards *)
+interface LoopDetGuard;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end LoopDetGuard.
+module LoopDetGuard;
+  reveal T = process
+    chp {
+      var x : bits[8]; var done : bool;
+      begin
+        done := false;
+        *[ done = false ->
+           L?x;
+           [ x = 0 -> done := true
+           [] else -> R!x
+           ]
+        ]
+      end
+    }
+  end;
+begin end LoopDetGuard.

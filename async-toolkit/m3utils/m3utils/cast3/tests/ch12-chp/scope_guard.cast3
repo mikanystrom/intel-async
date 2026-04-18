@@ -1,0 +1,20 @@
+(* var in guard branch scoped to that branch *)
+interface ScopeGuard;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ScopeGuard.
+module ScopeGuard;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        L?x;
+        [ x > 10 ->
+            var tmp : bits[8];
+            begin tmp := x - 10; R!tmp end
+        [] else ->
+            R!x
+        ]
+      end
+    }
+  end;
+begin end ScopeGuard.

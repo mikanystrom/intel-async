@@ -1,0 +1,8 @@
+interface RecvDiscard;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end RecvDiscard.
+module RecvDiscard;
+  reveal T = process
+    chp { begin L?; R!0 end }
+  end;
+begin end RecvDiscard.

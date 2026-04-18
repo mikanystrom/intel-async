@@ -1,0 +1,22 @@
+interface BlockNested;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end BlockNested.
+module BlockNested;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        L?x;
+        var a : bits[8];
+        begin
+          a := x;
+          var b : bits[8];
+          begin
+            b := a + 1;
+            R!b
+          end
+        end
+      end
+    }
+  end;
+begin end BlockNested.

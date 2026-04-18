@@ -1,0 +1,14 @@
+interface ReduceAnd;
+  type T <: process (+R : port bits[8]);
+end ReduceAnd.
+module ReduceAnd;
+  reveal T = process
+    chp {
+      var a : array [0..3] of bits[8];
+      begin
+        a[0] := 0xFF; a[1] := 0x0F; a[2] := 0xF0; a[3] := 0x55;
+        R!(<& i : 4 : a[i]>)
+      end
+    }
+  end;
+begin end ReduceAnd.

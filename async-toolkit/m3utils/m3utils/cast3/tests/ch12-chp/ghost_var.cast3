@@ -1,0 +1,17 @@
+interface GhostVar;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end GhostVar.
+module GhostVar;
+  reveal T = process
+    chp {
+      ghost var count : nat;
+      var x : bits[8];
+      begin
+        ghost count := 0;
+        L?x;
+        ghost count := count + 1;
+        R!x
+      end
+    }
+  end;
+begin end GhostVar.
