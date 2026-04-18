@@ -1,0 +1,12 @@
+interface SubcellElabLoop(N : nat);
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end SubcellElabLoop.
+
+module SubcellElabLoop;
+  reveal T = process
+    subcells {
+      var c : channel(nat[8]);
+    }
+  end;
+begin
+end SubcellElabLoop.

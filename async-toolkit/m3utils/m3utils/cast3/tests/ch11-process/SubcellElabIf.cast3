@@ -1,0 +1,14 @@
+interface SubcellElabIf(N : nat);
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end SubcellElabIf.
+
+module SubcellElabIf;
+  import ProcessChpOnly;
+
+  reveal T = process
+    subcells {
+      [ N = 1 -> var buf : ProcessChpOnly.T(L, R); ]
+    }
+  end;
+begin
+end SubcellElabIf.

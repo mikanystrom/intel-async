@@ -1,0 +1,19 @@
+(* Peek expression: L#? reads without consuming *)
+interface PeekExpr;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end PeekExpr.
+
+module PeekExpr;
+  reveal T = process
+    chp {
+      var peeked : nat[8];
+      var actual : nat[8];
+      begin
+        *[ peeked := L#?;
+           L?actual;
+           R!actual ]
+      end
+    }
+  end;
+begin
+end PeekExpr.

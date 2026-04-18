@@ -1,0 +1,3 @@
+interface ProcIntfSig;
+  procedure min(-a : nat; -b : nat) : nat;
+end ProcIntfSig.

@@ -1,0 +1,17 @@
+interface PragmaMaxCycles;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end PragmaMaxCycles.
+
+module PragmaMaxCycles;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x;
+           pragma max_cycles(3);
+           R!(x + 1) ]
+      end
+    }
+  end;
+begin
+end PragmaMaxCycles.

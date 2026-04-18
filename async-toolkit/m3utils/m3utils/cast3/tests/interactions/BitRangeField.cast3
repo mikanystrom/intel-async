@@ -1,0 +1,20 @@
+(* Bit-range + field access chain *)
+interface BitRangeField;
+  type word = record
+    hi : bits[16];
+    lo : bits[16];
+  end;
+  type T <: process (-L : port word; +R : port bits[8]);
+end BitRangeField.
+
+module BitRangeField;
+  reveal T = process
+    chp {
+      var w : word;
+      begin
+        *[ L?w; R!w.lo{7:0} ]
+      end
+    }
+  end;
+begin
+end BitRangeField.

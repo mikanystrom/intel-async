@@ -1,0 +1,34 @@
+(* Deep nesting: block in guard in loop in parallel *)
+interface DeepNesting;
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +X : port nat[8]; +Y : port nat[8]);
+end DeepNesting.
+
+module DeepNesting;
+  reveal T = process
+    chp {
+      begin
+        *[ [ #A ->
+               var a : nat[8];
+               begin
+                 A?a;
+                 X!a
+               end
+           [] #B ->
+               var b : nat[8];
+               begin
+                 B?b;
+                 Y!b
+               end
+           ] ],
+        *[ [ #A ->
+               var a2 : nat[8];
+               begin
+                 A?a2;
+                 Y!a2
+               end
+           ] ]
+      end
+    }
+  end;
+begin
+end DeepNesting.

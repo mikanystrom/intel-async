@@ -1,0 +1,22 @@
+interface ClosureForwardRef;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ClosureForwardRef.
+
+module ClosureForwardRef;
+  const MASK = 255;
+
+  procedure get_mask() : nat =
+  begin
+    get_mask := MASK
+  end get_mask;
+
+  reveal T = process
+    chp {
+      var v : nat[8];
+      begin
+        *[ L?v; R!(v & get_mask()) ]
+      end
+    }
+  end;
+begin
+end ClosureForwardRef.

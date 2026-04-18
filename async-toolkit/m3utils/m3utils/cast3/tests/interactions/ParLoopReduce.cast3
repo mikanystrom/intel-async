@@ -1,0 +1,14 @@
+(* Parallel + counted loop + reduce: nested runtime constructs *)
+interface ParLoopReduce;
+  type T <: process (+R : port nat; +S : port nat);
+end ParLoopReduce.
+
+module ParLoopReduce;
+  reveal T = process
+    chp {
+      R! <+ i : 10 : i>,
+      S! <* i : 1..5 : i>
+    }
+  end;
+begin
+end ParLoopReduce.

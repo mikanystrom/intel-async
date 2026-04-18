@@ -1,0 +1,20 @@
+(* Qualified type access + record field access in one expression *)
+interface QualFieldChain;
+  type header = record
+    opcode : bits[6];
+    funct  : bits[6];
+  end;
+  type T <: process (-L : port header; +R : port bits[6]);
+end QualFieldChain.
+
+module QualFieldChain;
+  reveal T = process
+    chp {
+      var h : header;
+      begin
+        *[ L?h; R!h.opcode ]
+      end
+    }
+  end;
+begin
+end QualFieldChain.

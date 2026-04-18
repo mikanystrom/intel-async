@@ -1,0 +1,30 @@
+(* Different var types in different guard branches *)
+interface GuardScoping;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end GuardScoping.
+
+module GuardScoping;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x;
+           [ x < 128 ->
+             var lo : nat[8];
+             begin
+               lo := x * 2;
+               R!lo
+             end
+           [] else ->
+             var hi : bits[8];
+             begin
+               hi := x{7:0};
+               R!hi
+             end
+           ]
+        ]
+      end
+    }
+  end;
+begin
+end GuardScoping.

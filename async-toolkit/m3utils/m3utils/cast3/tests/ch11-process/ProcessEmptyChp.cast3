@@ -1,0 +1,11 @@
+interface ProcessEmptyChp;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcessEmptyChp.
+
+module ProcessEmptyChp;
+  reveal T = process
+    chp {
+    }
+  end;
+begin
+end ProcessEmptyChp.

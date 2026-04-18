@@ -1,0 +1,17 @@
+interface PragmaSerialize;
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +R : port nat[8]);
+end PragmaSerialize.
+
+module PragmaSerialize;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      begin
+        *[ A?a; B?b;
+           pragma serialize(A, B);
+           R!(a + b) ]
+      end
+    }
+  end;
+begin
+end PragmaSerialize.

@@ -1,0 +1,11 @@
+interface ProcMultiParam;
+  procedure combine(-a : nat; -b : nat; -c : nat; +out : nat);
+end ProcMultiParam.
+
+module ProcMultiParam;
+  procedure combine(-a : nat; -b : nat; -c : nat; +out : nat) =
+  begin
+    out := a + b + c
+  end combine;
+begin
+end ProcMultiParam.

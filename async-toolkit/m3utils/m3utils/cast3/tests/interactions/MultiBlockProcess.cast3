@@ -1,0 +1,30 @@
+(* Multiple block types in one process: chp + subcells + env *)
+interface MultiBlockProcess;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end MultiBlockProcess.
+
+module MultiBlockProcess;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x; R!(x + 1) ]
+      end
+    }
+    subcells {
+    }
+    env {
+      basic_test {
+        chp {
+          L!10;
+          var y : nat[8];
+          begin
+            R?y;
+            assert(y = 11)
+          end
+        }
+      }
+    }
+  end;
+begin
+end MultiBlockProcess.

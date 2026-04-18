@@ -1,0 +1,22 @@
+interface MutualRecursion;
+  type T <: process (+R : port nat[8]);
+end MutualRecursion.
+
+module MutualRecursion;
+  procedure is_even(-n : nat) : bool =
+  begin
+    is_even := <? n = 0 -> true : else -> is_odd(n - 1) >
+  end is_even;
+
+  procedure is_odd(-n : nat) : bool =
+  begin
+    is_odd := <? n = 0 -> false : else -> is_even(n - 1) >
+  end is_odd;
+
+  reveal T = process
+    chp {
+      R!b2i(is_even(6))
+    }
+  end;
+begin
+end MutualRecursion.

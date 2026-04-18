@@ -1,0 +1,17 @@
+interface GhostOption;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  ghost var last_val : option nat[8];
+end GhostOption.
+
+module GhostOption;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        ghost last_val := none;
+        *[ L?x; ghost last_val := some(x); R!x ]
+      end
+    }
+  end;
+begin
+end GhostOption.

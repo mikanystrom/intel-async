@@ -1,0 +1,14 @@
+(* b2i(true) = 1, not -1 *)
+interface B2iTrue;
+  type T <: process (+R : port nat[8]);
+end B2iTrue.
+
+module B2iTrue;
+  reveal T = process
+    chp {
+      R!b2i(true);    (* 1 *)
+      R!b2i(false)    (* 0 *)
+    }
+  end;
+begin
+end B2iTrue.

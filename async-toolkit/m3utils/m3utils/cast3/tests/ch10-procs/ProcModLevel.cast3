@@ -1,0 +1,19 @@
+interface ProcModLevel;
+  type T <: process (+R : port nat[8]);
+end ProcModLevel.
+
+module ProcModLevel;
+  procedure bits_needed(-n : nat) : nat =
+  begin
+    bits_needed := log2(n)
+  end bits_needed;
+
+  const WIDTH = bits_needed(256);
+
+  reveal T = process
+    chp {
+      R!WIDTH
+    }
+  end;
+begin
+end ProcModLevel.

@@ -1,0 +1,15 @@
+interface TaskWithProbe;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskWithProbe.
+
+module TaskWithProbe;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ [ #L -> L?x; R!x ] ]
+      end
+    }
+  end;
+begin
+end TaskWithProbe.

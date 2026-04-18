@@ -1,0 +1,12 @@
+interface ProcMultiName;
+  procedure swap(-a, b : nat; +x, y : nat);
+end ProcMultiName.
+
+module ProcMultiName;
+  procedure swap(-a, b : nat; +x, y : nat) =
+  begin
+    x := b;
+    y := a
+  end swap;
+begin
+end ProcMultiName.

@@ -1,0 +1,17 @@
+(* Type operations: first, last, ord, val, succ, pred *)
+interface TypeOps;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end TypeOps.
+
+module TypeOps;
+  reveal T = process
+    chp {
+      R!ord(first(color));
+      R!ord(last(color));
+      R!ord(succ(first(color)));
+      R!ord(pred(last(color)))
+    }
+  end;
+begin
+end TypeOps.

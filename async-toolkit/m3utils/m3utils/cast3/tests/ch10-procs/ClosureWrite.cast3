@@ -1,0 +1,17 @@
+interface ClosureWrite;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ClosureWrite.
+
+module ClosureWrite;
+  reveal T = process
+    chp {
+      var count : nat[8];
+      var v : nat[8];
+      begin
+        count := 0;
+        *[ L?v; count := count + 1; R!count ]
+      end
+    }
+  end;
+begin
+end ClosureWrite.

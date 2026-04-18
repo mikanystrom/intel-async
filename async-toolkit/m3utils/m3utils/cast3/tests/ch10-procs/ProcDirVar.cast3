@@ -1,0 +1,11 @@
+interface ProcDirVar;
+  procedure increment(+-x : nat);
+end ProcDirVar.
+
+module ProcDirVar;
+  procedure increment(+-x : nat) =
+  begin
+    x := x + 1
+  end increment;
+begin
+end ProcDirVar.

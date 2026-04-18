@@ -1,0 +1,18 @@
+interface PragmaMultiple;
+  type T <: process (-L : port nat[8]; -M : port nat[8]; +R : port nat[8]);
+end PragmaMultiple.
+
+module PragmaMultiple;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      begin
+        *[ L?a, M?b;
+           pragma schedule_together(L, M);
+           pragma max_cycles(2);
+           R!(a + b) ]
+      end
+    }
+  end;
+begin
+end PragmaMultiple.

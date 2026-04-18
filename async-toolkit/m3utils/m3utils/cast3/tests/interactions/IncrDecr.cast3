@@ -1,0 +1,19 @@
+(* Increment and decrement operators *)
+interface IncrDecr;
+  type T <: process (+R : port nat[8]);
+end IncrDecr.
+
+module IncrDecr;
+  reveal T = process
+    chp {
+      var x : nat[8] = 5;
+      begin
+        x++;
+        R!x;
+        x--;
+        R!x
+      end
+    }
+  end;
+begin
+end IncrDecr.

@@ -1,0 +1,18 @@
+(* String conversion and concatenation *)
+interface StringConv;
+  type T <: process (-L : port nat[8]);
+end StringConv.
+
+module StringConv;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x;
+           print("hex: " + string(x, 16));
+           print("dec: " + string(x, 10)) ]
+      end
+    }
+  end;
+begin
+end StringConv.

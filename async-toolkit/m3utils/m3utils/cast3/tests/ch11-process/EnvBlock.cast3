@@ -1,0 +1,27 @@
+interface EnvBlock;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end EnvBlock.
+
+module EnvBlock;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x; R!(x * 2) ]
+      end
+    }
+    env {
+      test_double {
+        chp {
+          L!5;
+          var y : nat[8];
+          begin
+            R?y;
+            assert(y = 10)
+          end
+        }
+      }
+    }
+  end;
+begin
+end EnvBlock.

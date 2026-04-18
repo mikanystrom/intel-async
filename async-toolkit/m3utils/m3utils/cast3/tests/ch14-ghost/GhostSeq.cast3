@@ -1,0 +1,16 @@
+interface GhostSeq;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  ghost var trace : seq of nat;
+end GhostSeq.
+
+module GhostSeq;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L?x; ghost trace := append(trace, x); R!x ]
+      end
+    }
+  end;
+begin
+end GhostSeq.

@@ -1,0 +1,21 @@
+interface ProcInBlock;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcInBlock.
+
+module ProcInBlock;
+  procedure scale(-v : nat) : nat =
+  begin
+    scale := v * 3
+  end scale;
+
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        L?x;
+        R!scale(x)
+      end
+    }
+  end;
+begin
+end ProcInBlock.

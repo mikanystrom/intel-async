@@ -1,0 +1,6 @@
+(* Generic + enum + represents: parameterized enum encoding *)
+interface GenericEnumRepr(W : nat);
+  type color = { red, green, blue };
+  type color_enc = represents color as onehot;
+  type T <: process (-L : port color_enc; +R : port color_enc);
+end GenericEnumRepr.

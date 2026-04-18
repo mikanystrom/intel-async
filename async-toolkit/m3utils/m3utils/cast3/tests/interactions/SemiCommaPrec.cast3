@@ -1,0 +1,16 @@
+(* Semicolon vs comma precedence: S1; S2, S3; S4 = S1; (S2,S3); S4 *)
+interface SemiCommaPrec;
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +X : port nat[8]; +Y : port nat[8]);
+end SemiCommaPrec.
+
+module SemiCommaPrec;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      begin
+        A?a; X!a, Y!a; B?b
+      end
+    }
+  end;
+begin
+end SemiCommaPrec.

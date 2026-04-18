@@ -1,0 +1,19 @@
+interface ProcVarBegin;
+  procedure median(-a : nat; -b : nat; -c : nat) : nat;
+end ProcVarBegin.
+
+module ProcVarBegin;
+  procedure median(-a : nat; -b : nat; -c : nat) : nat =
+  var lo, hi, mid : nat;
+  begin
+    [ a <= b -> lo := a; hi := b
+    [] else -> lo := b; hi := a
+    ];
+    [ c <= lo -> mid := lo
+    [] c >= hi -> mid := hi
+    [] else -> mid := c
+    ];
+    median := mid
+  end median;
+begin
+end ProcVarBegin.

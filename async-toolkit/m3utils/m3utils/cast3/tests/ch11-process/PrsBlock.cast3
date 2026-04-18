@@ -1,0 +1,13 @@
+interface PrsBlock;
+  type T <: process (-A : port bits[1]; -B : port bits[1]; +Y : port bits[1]);
+end PrsBlock.
+
+module PrsBlock;
+  reveal T = process
+    prs {
+      A & B -> Y+
+      ~A | ~B -> Y-
+    }
+  end;
+begin
+end PrsBlock.

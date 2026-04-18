@@ -1,0 +1,18 @@
+interface ProcLocal;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcLocal.
+
+module ProcLocal;
+  reveal T = process
+    chp {
+      procedure inc(-x : nat) : nat = begin
+        inc := x + 1
+      end;
+      var v : nat[8];
+      begin
+        *[ L?v; R!inc(v) ]
+      end
+    }
+  end;
+begin
+end ProcLocal.

@@ -1,0 +1,17 @@
+(* Sequential counted loop *)
+interface CountedLoop;
+  type T <: process (+R : port nat[8]);
+end CountedLoop.
+
+module CountedLoop;
+  reveal T = process
+    chp {
+      var sum : nat[8] = 0;
+      begin
+        <i : 10 : sum := sum + 1 >;
+        R!sum
+      end
+    }
+  end;
+begin
+end CountedLoop.

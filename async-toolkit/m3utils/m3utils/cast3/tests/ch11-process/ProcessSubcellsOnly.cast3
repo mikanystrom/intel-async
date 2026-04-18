@@ -1,0 +1,16 @@
+interface ProcessSubcellsOnly;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcessSubcellsOnly.
+
+module ProcessSubcellsOnly;
+  import ProcessChpOnly;
+
+  reveal T = process
+    subcells {
+      var c : channel(nat[8]);
+      var s0 : ProcessChpOnly.T(L, c);
+      var s1 : ProcessChpOnly.T(c, R);
+    }
+  end;
+begin
+end ProcessSubcellsOnly.

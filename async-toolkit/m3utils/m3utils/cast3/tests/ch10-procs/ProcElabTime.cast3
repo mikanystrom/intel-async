@@ -1,0 +1,19 @@
+interface ProcElabTime;
+  type T <: process (+R : port nat[8]);
+end ProcElabTime.
+
+module ProcElabTime;
+  procedure square(-x : nat) : nat =
+  begin
+    square := x * x
+  end square;
+
+  const LIMIT = square(10);
+
+  reveal T = process
+    chp {
+      R!LIMIT
+    }
+  end;
+begin
+end ProcElabTime.

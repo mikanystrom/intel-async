@@ -1,0 +1,17 @@
+(* Reduce identity elements: each operator with N=0 *)
+interface ReduceIdentity;
+  type T <: process (+R : port nat);
+end ReduceIdentity.
+
+module ReduceIdentity;
+  reveal T = process
+    chp {
+      R! <+ i : 0 : i>;     (* 0 *)
+      R! <* i : 0 : i>;     (* 1 *)
+      R! <& i : 0 : i>;     (* -1 *)
+      R! <| i : 0 : i>;     (* 0 *)
+      R! <^ i : 0 : i>      (* 0 *)
+    }
+  end;
+begin
+end ReduceIdentity.

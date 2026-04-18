@@ -1,0 +1,12 @@
+interface ProcAllDirs;
+  procedure transform(-input : nat; +output : nat; +-state : nat);
+end ProcAllDirs.
+
+module ProcAllDirs;
+  procedure transform(-input : nat; +output : nat; +-state : nat) =
+  begin
+    output := input + state;
+    state := state + 1
+  end transform;
+begin
+end ProcAllDirs.

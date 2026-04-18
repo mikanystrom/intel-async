@@ -1,0 +1,4 @@
+interface ExtProc;
+  external procedure compute_log(-n : nat) : nat;
+  external procedure magnitude(-n : int) : nat;
+end ExtProc.
