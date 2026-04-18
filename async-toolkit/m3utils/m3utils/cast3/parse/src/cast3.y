@@ -65,7 +65,6 @@ decl:
   reveal_proc_ports        T_REVEAL T_IDENT '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
   reveal_type              T_REVEAL T_IDENT '=' type_expr ';'
   reveal_partial           T_REVEAL T_IDENT T_SUBTYPE type_expr ';'
-  reveal_partial_map       T_REVEAL T_IDENT T_SUBTYPE type_expr '(' port_map_list ')' ';'
   assume_expr              T_ASSUME T_IDENT ':' expr ';'
   guarantee_expr           T_GUARANTEE T_IDENT ':' expr ';'
   invariant_expr           T_INVARIANT T_IDENT ':' expr ';'
