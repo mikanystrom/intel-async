@@ -1850,7 +1850,8 @@ semantics in~\S\ref{ch:types} for the synchronization constraint.
 skip
 \end{lstlisting}
 
-Does nothing; completes immediately.
+The no-op \keyword{skip} statement, when activated in any state,
+terminates in the same state.
 
 \section{Abort}
 
@@ -1858,8 +1859,9 @@ Does nothing; completes immediately.
 abort
 \end{lstlisting}
 
-Abnormal termination.  The process stops immediately.
-Used for unreachable branches in selections.
+The \keyword{abort} statement, when activated in any state, causes
+a checked runtime error and does not terminate.  (Called
+\emph{error} in FCSP.)
 
 \section{Sequential Composition}
 
@@ -1881,9 +1883,21 @@ Commas separate statements executing in parallel
 (following FCSP).  Branches may be interleaved or truly
 parallel.  If one branch loops forever, the others still
 execute.  If one branch aborts, the implementation may
-terminate the others.  Comma binds tighter than semicolon:
-\texttt{S0;~S1,~S2;~S3} means ``first S0, then S1 and S2
-in parallel, then S3.''
+terminate the others.  Comma binds tighter than semicolon;
+see Parenthesization below.
+
+\section{Parenthesization}
+
+Parentheses \op{(}~\op{)} can be used around statements and
+statement compositions to override the default grouping
+(following FCSP).  Since comma binds tighter than semicolon,
+parentheses are needed to express sequential composition
+within a parallel branch:
+
+\begin{lstlisting}
+S0; S1, S2; S3        (* S0, then S1||S2, then S3 *)
+(S0; S1), (S2; S3)    (* (S0 then S1) || (S2 then S3) *)
+\end{lstlisting}
 
 \section{Guarded Commands}
 
