@@ -1,0 +1,56 @@
+CONTRADICTION: Module parameter lists
+======================================
+Date: April 17, 2026
+Agent: A
+Status: STOP — supervisor must decide
+
+The task says to REMOVE `implicit_generic_mod` (modules with parameter
+lists) from the grammar, based on the manual statement:
+
+  cast3-manual.tex line 1273:
+    "Modules have no parameter list."
+
+However, REFERENCE_STRUCTURE.cast3 line 22 contains:
+
+  module ArithOps(N : nat);
+
+This is a module WITH a parameter list.  If we remove
+`implicit_generic_mod` from the grammar, REFERENCE_STRUCTURE.cast3
+will fail to parse.
+
+Both sides of the contradiction:
+
+1. Manual (line 1273): "Modules have no parameter list.  A module's
+   parameters come from its like-named interface."
+
+2. REFERENCE_STRUCTURE (line 22): `module ArithOps(N : nat);` — this
+   is a module declaration WITH explicit parameters.  Also:
+   - REFERENCE_STRUCTURE line 72: `module ArithOps(N : nat);`
+     (module body repeats the params from the interface)
+   - The module `ArithOps` IS backed by `interface ArithOps(N : nat)`
+     at line 11, so the params are redundant but present.
+
+Resolution options:
+
+A. The manual is right: remove params from `module` declarations.
+   Fix REFERENCE_STRUCTURE to use `module ArithOps;` (no params).
+   This is M3's convention — modules inherit params from their
+   interface.
+
+B. The REFERENCE is right: modules CAN have parameter lists (which
+   must match their interface).  Update the manual to say "Modules
+   may optionally repeat the parameter list from their like-named
+   interface.  The parameters must match exactly."
+
+C. REFERENCE uses params on modules as documentation (informally
+   showing which interface the module belongs to).  The parser
+   accepts it; the manual should document that it's optional.
+
+The task also asked to remove `module_no_begin` (modules without
+begin...end), `mod_inst` (module instantiation), `mod_extends`
+(module extends), and abstraction productions.  These removals
+are not blocked by this contradiction — they can proceed
+independently.
+
+Supervisor action: choose A, B, or C.  Then the parser cleanup
+can be completed.
