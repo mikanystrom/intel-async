@@ -9,6 +9,7 @@
 
 import("libm3")
 import("mpz")
+import("cspsimlib")
 
 % Root type
 interface("CastType")
@@ -35,7 +36,8 @@ interface("CastMap")
 interface("CastOption")
 
 % Process and channel
-interface("CastProcess")
+Interface("CastProcessRep")
+Module("CastProcess")
 interface("CastChannel")
 
 library("cast3runtime")

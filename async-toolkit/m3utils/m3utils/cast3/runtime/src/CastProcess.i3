@@ -26,6 +26,7 @@
 INTERFACE CastProcess;
 IMPORT Atom;
 IMPORT CastType;
+IMPORT Mpz;
 
 CONST Brand = "CastProcess";
 
@@ -67,5 +68,15 @@ PROCEDURE Probe (p : Port) : BOOLEAN;
 PROCEDURE Peek  (p : Port) : CastType.T;
   (* Returns the pending value without consuming it.
      Blocks until a value is available. *)
+
+(* --- Value constructors for Send ---
+
+   Foreign code uses these to create CastType.T values
+   suitable for Send.  Recv returns values of the same kind. *)
+
+PROCEDURE FromInteger (val : INTEGER) : CastType.T;
+PROCEDURE FromMpz     (val : Mpz.T; width : CARDINAL) : CastType.T;
+PROCEDURE ToInteger   (val : CastType.T) : INTEGER;
+PROCEDURE ToMpz       (val : CastType.T) : Mpz.T;
 
 END CastProcess.
