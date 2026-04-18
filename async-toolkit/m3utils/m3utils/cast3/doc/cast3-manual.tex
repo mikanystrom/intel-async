@@ -566,8 +566,13 @@ is the decimal string representation of the integer.
 
 \subsection{Expression Semantics}
 
-All numerical expression evaluation is in unbounded integer.
-The target type of an assignment determines truncation or checking:
+All integer subexpressions evaluate in unbounded integer
+arithmetic (following FCSP).  No intermediate result overflows
+or truncates.  The operand types (\keyword{nat}, \keyword{int},
+\keyword{bits}, \keyword{sbits}) do not affect expression
+evaluation --- only assignment to a storage location applies
+the target type's semantics (range check for \keyword{nat}/\keyword{int},
+truncation for \keyword{bits}/\keyword{sbits}).
 
 \begin{lstlisting}
 var a : nat[8];     (* range [0..255], checked *)
@@ -575,6 +580,64 @@ var b : bits[8];    (* range [0..255], truncating *)
 a := 200 + 100;     (* ERROR: 300 > 255, checked overflow *)
 b := 200 + 100;     (* OK: 300 mod 256 = 44 *)
 \end{lstlisting}
+
+The order of evaluation is left-to-right at equal precedence,
+and every subexpression is evaluated exactly once, except the
+second operand of \op{\&\&}/\op{||} which may be skipped
+(short-circuit evaluation, see~\S\ref{sec:shortcircuit}).
+
+\subsection{Fixed-Width Types}
+
+A type is \emph{fixed-width} if its bitsize is statically known
+(following FCSP~\S2, ``Packed and fixed-width types''):
+\begin{itemize}[nosep]
+\item \keyword{bits[W]}, \keyword{sbits[W]}, \keyword{nat[lo..hi]},
+  \keyword{int[lo..hi]}, \keyword{bool}, enumeration types.
+\item Records and arrays composed entirely of fixed-width types.
+\end{itemize}
+
+Not fixed-width: \keyword{string}, unbounded \keyword{nat},
+unbounded \keyword{int}.
+
+\keyword{pack}/\keyword{unpack} and \keyword{represents}
+encodings require fixed-width types.  Synthesis requires all
+port types to be fixed-width.  The language does not restrict
+ports and channels to fixed-width types --- a specification-level
+design may use unbounded integers on channels.  The synthesizer
+enforces the restriction, not the elaborator.
+
+\section{Assignability}
+\label{sec:assignability}
+
+A value is assignable to a variable of the same type.
+When types differ, the following rules apply
+(following FCSP~\S2, ``Assignment''):
+
+\begin{itemize}[nosep]
+\item \textbf{Integer types} are mutually assignable.  The target
+  type determines overflow behavior: checked for \keyword{nat}/\keyword{int},
+  truncating (two's-complement bitwise) for \keyword{bits}/\keyword{sbits}.
+\item \textbf{Bool} is not implicitly assignable to or from
+  integer.  Use \texttt{b2i()}/\texttt{i2b()} explicitly.
+\item \textbf{Integer to string}: an integer value is assignable
+  to a string variable (decimal representation).
+\item \textbf{Records}: same type only (field names and types
+  must match).
+\item \textbf{Arrays}: same shape and assignable element types.
+  Overlapping subarray assignment behaves as if a temporary
+  copy is made.
+\item \textbf{Enumerations}: same enum type only.
+\end{itemize}
+
+\section{Type Equivalence}
+
+CHP-3 uses structural equivalence: two types with the same
+structure are the same type.  There is no \keyword{branded}
+keyword, so structural equivalence is the only rule.
+
+Generics are not types --- generics produce types.  Types
+produced by different generic instantiations are compared
+structurally like any other types.
 
 \section{Record Types}
 
@@ -694,16 +757,18 @@ signal, not any data value:
 A receive on a \texttt{nil} channel consumes the token but yields
 no value: \texttt{Interrupt?} completes the handshake.
 
-\section{Channel Types}
+\section{Channels}
+
+A channel is an untyped connection handle.  It connects exactly
+one sender (output port) to one receiver (input port).  The type
+lives on the ports, not on the channel --- the elaborator checks
+that the two port ends are compatible.
 
 \begin{lstlisting}
-var c : channel(bits[8]);
-var d : channel(bits[8]) slack 2;
-var e : channel(bits[8]) slack 0;
+var c := new(channel);
+var d := new(channel) slack 2;
+var e := new(channel) slack 0;
 \end{lstlisting}
-
-Declared in \keyword{subcells} blocks.  A channel connects exactly
-one sender (output port) to one receiver (input port).
 
 The optional \keyword{slack} annotation sets the channel's buffer
 depth (following FCSP semantics, see FCSP manual~\S2,
@@ -875,6 +940,9 @@ U permits.  The concrete definition is supplied elsewhere by a
 \keyword{reveal} (see~\S\ref{sec:reveal}).  This is the standard
 Modula-3 mechanism for information hiding.
 
+The only legal opaque type bound is \texttt{process(...)}.
+Non-process opaque types are not supported.
+
 \section{Example}
 
 \begin{lstlisting}
@@ -970,8 +1038,13 @@ names.
 
 Revelations are allowed at the top level of both interfaces and
 modules.  A revelation in an interface can be imported into any
-scope where the additional type information is needed.  The
-typical pattern is:
+scope where the additional type information is needed.
+
+Revelations are not transitive (following M3): if interface A
+imports interface B which reveals T, A sees the revelation only
+if A imports B directly.
+
+The typical pattern is:
 
 \begin{enumerate}
 \item An interface declares an opaque type:
@@ -1527,7 +1600,7 @@ constant writer, the synthesizer may optimize it to a constant.
 
 \begin{lstlisting}
 subcells {
-  var mid : channel(bits[8]);
+  var mid := new(channel);
   var s0 : Stage(8).T(L, mid);
   var s1 : Stage(8).T(mid, R);
 }
@@ -1536,7 +1609,7 @@ subcells {
 \subsection{Channel Declarations}
 
 \begin{lstlisting}
-var c : channel(T);
+var c := new(channel);
 \end{lstlisting}
 
 \subsection{Instance Declarations}
@@ -1644,7 +1717,13 @@ R!x;          (* send x on output port R *)
 L?y;          (* receive into y from input port L *)
 \end{lstlisting}
 
-Both block until the other end is ready (rendezvous).
+The send expression must be assignable to the port's type
+(see~\S\ref{sec:assignability}).  The receive target must be a
+writable designator whose type is assignable from the port's type.
+
+If the channel is not ready, the sender or receiver is suspended
+until the other end is ready (rendezvous).  See the slack
+semantics in~\S\ref{ch:types} for the synchronization constraint.
 
 \section{Skip}
 
@@ -1677,8 +1756,13 @@ Semicolons separate statements executing in sequence.
 A?a, B?b, C?c
 \end{lstlisting}
 
-Commas separate statements executing in parallel.  All branches
-must complete before the parallel group completes.
+Commas separate statements executing in parallel
+(following FCSP).  Branches may be interleaved or truly
+parallel.  If one branch loops forever, the others still
+execute.  If one branch aborts, the implementation may
+terminate the others.  Comma binds tighter than semicolon:
+\texttt{S0;~S1,~S2;~S3} means ``first S0, then S1 and S2
+in parallel, then S3.''
 
 \section{Guarded Commands}
 
@@ -1761,12 +1845,31 @@ CHP loops are runtime constructs, not elaboration-time.
 \subsection{Deterministic vs.\ Nondeterministic}
 \label{sec:det-sel}
 
+\subsection{Guard Evaluation Order}
+
+The order in which guards are evaluated is indeterminate, and the
+number of times guards are evaluated is also indeterminate.  The
+only guarantee: if command $S_i$ executes, guard $G_i$ has been
+evaluated at least once, and that evaluation preceded the
+execution of $S_i$ (following FCSP).
+
+\subsection{Deterministic vs.\ Nondeterministic}
+
 When the separator is \op{[]}, the statement is \emph{deterministic}:
 the programmer guarantees that at most one guard is true at any time.
 When the separator is \op{:}, the statement is \emph{nondeterministic}:
 multiple guards may be true simultaneously and the implementation
 chooses one.  The implementation is permitted to use a more expensive
 mechanism for nondeterministic than for deterministic guarded commands.
+
+\section{Deadlock}
+
+A \emph{deadlock} is a state in which some number of processes
+are permanently blocked from making progress (following FCSP).
+The implementation is permitted but not required to treat a
+deadlock as a runtime error.  If the implementation detects a
+\emph{partial deadlock} (involving only a subset of processes),
+it should offer an option not to treat it as an error.
 
 \section{Assert}
 
@@ -1977,13 +2080,50 @@ an infix operator, so it does not participate in precedence.
 earlier drafts.  The postfix \texttt{?} is now reserved for
 receive-expressions (\S\ref{sec:recv-expr}).
 
+\section{Bitwise and Logical Operators}
+
+The operators \op{\&}, \op{|}, \op{\^{}}, \op{\~{}} are
+overloaded for both integer and boolean operands
+(following FCSP):
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Operator & Integer & Boolean \\
+\midrule
+\op{\&} & Bitwise AND & Logical AND \\
+\op{|} & Bitwise OR & Logical OR \\
+\op{\^{}} & Bitwise XOR & Logical XOR (not-equal) \\
+\op{\~{}} & Bitwise NOT (two's complement) & Logical NOT \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Short-Circuit Operators}
+\label{sec:shortcircuit}
+
+\op{\&\&} and \op{||} are short-circuit logical operators
+(following FCSP).  For boolean operands: \texttt{x~\&\&~y}
+is \keyword{false} if \texttt{x} is \keyword{false} (\texttt{y}
+is not evaluated); \texttt{x~||~y} is \keyword{true} if
+\texttt{x} is \keyword{true} (\texttt{y} is not evaluated).
+
 \section{Postfix Operators}
 
-\begin{itemize}
+\begin{itemize}[nosep]
 \item Field access: \texttt{x.field}
 \item Array access: \texttt{x[i]}
 \item Bit range: \texttt{x\{hi:lo\}}
 \end{itemize}
+
+\subsection{Bit-Range Semantics}
+
+\texttt{e\{Hi:Lo\}} accesses bits \texttt{Hi} through \texttt{Lo}
+of the two's-complement representation of \texttt{e}
+(following FCSP).  The result type is
+\texttt{bits[Hi - Lo + 1]}.  If the range is empty
+(\texttt{Hi < Lo}), the value is zero.  The expression is a
+writable designator if \texttt{e} is a writable designator.
 
 \section{Probe}
 
@@ -2116,6 +2256,19 @@ Implicit conversion is intentionally absent: guards require
 
 \emph{Note:} CHP-3 uses \texttt{b2i(true) = 1}.  FCSP uses
 \texttt{true = -1}; this is an intentional difference.
+
+\section{Built-In Functions}
+
+The following functions are inherited from FCSP:
+
+\begin{center}
+\begin{tabular}{ll}
+\texttt{min(-x : int; -y : int) : int} & Lesser of \texttt{x} and \texttt{y} \\
+\texttt{max(-x : int; -y : int) : int} & Greater of \texttt{x} and \texttt{y} \\
+\texttt{abs(-x : int) : int} & Absolute value \\
+\texttt{log2(-x : int) : int} & $\lceil \log_2 x \rceil$ (bits to represent \texttt{0..x-1}) \\
+\end{tabular}
+\end{center}
 
 \section{Blocks}
 \label{sec:blocks}
@@ -2430,7 +2583,7 @@ non-terminals in \nonterminal{italic}.
 \alt `set' `of' <type\_expr>
 \alt `array' `[' <expr> `..' <expr> `]' `of' <type\_expr>
 \alt `array' `of' <type\_expr>
-\alt `channel' `(' <type\_expr> `)'
+\alt `channel'
 \alt `represents' <type\_expr> `as' <encoding>
 \alt `port' <type\_expr>
 \alt `shared' <type\_expr>
