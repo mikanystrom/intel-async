@@ -1579,11 +1579,21 @@ end drain;
 
 \section{External Procedures}
 
+An external procedure has a normal signature in the interface.
+The module binds it to a foreign implementation using the
+\keyword{external} keyword with a language tag:
+
 \begin{lstlisting}
-external procedure log2(-n : nat) : nat;
+(* in interface: normal signature *)
+procedure log2(-n : nat) : nat;
+
+(* in module: external binding *)
+external procedure log2(-n : nat) : nat
+  = scheme "log2";
 \end{lstlisting}
 
-Signature only; implementation provided by the host environment.
+See Chapter~\ref{ch:m3interop} for the full binding mechanism,
+language targets (M3, Scheme, C), and type mapping.
 
 
 %======================================================================
@@ -3042,39 +3052,58 @@ When a single expression $N$ is given, the range is $0..N-1$.
 \label{ch:m3interop}
 %======================================================================
 
-CHP/CAST code can call M3 procedures.  M3 code does not call
-CHP.  The binding is one-way.
+CHP/CAST code can call foreign procedures implemented in
+Modula-3, Scheme, or C.  The binding is one-way: foreign
+code does not call CHP.
 
 \section{External Procedure Binding}
 
 The interface declares a normal procedure signature --- it does
-not know or care that the implementation is in M3:
+not know or care that the implementation is foreign:
 
 \begin{lstlisting}
 interface CrcUtils;
-  external procedure crc32(
-    -data : bits[32]; -poly : bits[32]
-  ) : bits[32];
+  procedure crc32(-data : bits[32]; -poly : bits[32]) : bits[32];
+  procedure hamming_r(-n : nat) : nat;
 end CrcUtils.
 \end{lstlisting}
 
 The module provides the external binding using the
-\keyword{external} keyword and a qualified M3 procedure name:
+\keyword{external} keyword, a language tag, and a procedure name:
 
 \begin{lstlisting}
 module CrcUtils;
-  external procedure crc32(
-    -data : bits[32]; -poly : bits[32]
-  ) : bits[32]
-    = Modula3CrcInterface.Crc32;
+  external procedure crc32(-data : bits[32]; -poly : bits[32]) : bits[32]
+    = m3 "CrcInterface.Crc32";
+  external procedure hamming_r(-n : nat) : nat
+    = scheme "hamming-r";
 begin
 end CrcUtils.
 \end{lstlisting}
 
-Clients import \texttt{CrcUtils} and call
-\texttt{CrcUtils.crc32(...)} like any other procedure.  The
-external binding is a module-level implementation detail,
-invisible to clients.
+Clients import \texttt{CrcUtils} and call procedures like any
+other.  The external binding is a module-level implementation
+detail, invisible to clients.
+
+\section{Language Targets}
+
+The binding syntax is:
+\verb|external procedure name(formals) : type = lang "proc-name";|
+
+\begin{center}
+\begin{tabular}{llp{5cm}}
+\toprule
+Tag & Language & Arguments \\
+\midrule
+\keyword{m3} & Modula-3 & \texttt{Cast*} M3 object types \\
+\keyword{scheme} & Scheme (mscheme) & Same M3 objects (mscheme handles natively) \\
+\keyword{c} & C & \texttt{void *} pointers (caller unwraps) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The arguments are always the M3 \texttt{Cast*} types --- that
+is the ABI at the foreign function boundary.
 
 \section{M3 Type Interfaces}
 
@@ -3107,7 +3136,7 @@ M3 Type & CHP-3 Type \\
 
 External procedures are callable at both elaboration time
 (in \keyword{const} expressions, module initialization) and
-execution time (from CHP process bodies).  The M3
+execution time (from CHP process bodies).  The foreign
 implementation must be available at elaboration time if the
 procedure is used in constant expressions.
 
@@ -3116,11 +3145,11 @@ procedure is used in constant expressions.
 \begin{itemize}[nosep]
 \item External procedures must not access ports (no send,
   receive, or probe).  They are pure computations.
-\item Side effects in M3 (I/O, logging) are permitted but
-  invisible to the formal semantics.
-\item External tasks (with port access) are legal but the M3
-  implementation must interact with the channel runtime ---
-  rarely needed.
+\item Side effects (I/O, logging) are permitted but invisible
+  to the formal semantics.
+\item External tasks (with port access) are legal but the
+  foreign implementation must interact with the channel
+  runtime --- rarely needed.
 \item The elaborator reports an error if an external procedure
   is declared but not found in the registry.
 \end{itemize}
