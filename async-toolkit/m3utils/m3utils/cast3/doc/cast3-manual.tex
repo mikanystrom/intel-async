@@ -275,7 +275,7 @@ The following M3 features are intentionally absent from CHP-3:
   parse error.
 \end{itemize}
 
-The following FCSP features are intentionally different:
+The following FCSP features are absent or different:
 \begin{itemize}[nosep]
 \item FCSP node ports are replaced by \keyword{shared} variables.
 \item FCSP \texttt{int(W)} maps to CHP-3 \keyword{bits[W]};
@@ -283,6 +283,10 @@ The following FCSP features are intentionally different:
   CHP-3's \keyword{nat[lo..hi]} and \keyword{int[lo..hi]}
   have no FCSP equivalents.
 \item \texttt{b2i(true) = 1} in CHP-3; FCSP uses \texttt{true = -1}.
+\item No \texttt{choose(x,y,z)}; use \verb|<? x -> y : else -> z >|.
+\item No \texttt{log4}.
+\item \texttt{log2(0)} and \texttt{log2(negative)} are errors
+  (FCSP returns values).
 \end{itemize}
 
 \section{Notation}
@@ -635,6 +639,23 @@ ports and channels to fixed-width types --- a specification-level
 design may use unbounded integers on channels.  The synthesizer
 enforces the restriction, not the elaborator.
 
+\section{Default Initializers}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Type & Default \\
+\midrule
+\keyword{nat}, \keyword{int}, \keyword{bits}, \keyword{sbits} & 0 \\
+\keyword{bool} & \keyword{false} \\
+\keyword{string} & \texttt{""} \\
+Enumeration & \texttt{first(T)} \\
+Record & Per-field defaults \\
+Array & Per-element defaults \\
+\bottomrule
+\end{tabular}
+\end{center}
+
 \section{Assignability}
 \label{sec:assignability}
 
@@ -697,7 +718,8 @@ If no initializer is given, the field gets the type's default
 (0 for integers, \keyword{false} for bool, \texttt{""} for string,
 \texttt{first(T)} for enumerations).
 
-Fields are accessed with dot notation:
+Fields are accessed with dot notation.
+\texttt{e.f} is a writable designator if \texttt{e} is writable:
 
 \begin{lstlisting}
 var h : header;
@@ -783,7 +805,10 @@ var mem : array [0..1023] of bits[32];
 \end{lstlisting}
 
 Fixed-range indexing.  Bounds are elaboration-time constants.
-Access: \texttt{mem[i]}.  Empty arrays (zero-length) are legal.
+Access: \texttt{mem[i]}.  Out-of-bounds access is a checked
+runtime error.  Empty arrays (zero-length) are legal.
+The \emph{rank} of an array is its number of dimensions.
+The \emph{shape} is the sequence of lengths in each dimension.
 
 Open arrays (M3 \S2.2.3): \texttt{array of T} declares an array
 whose bounds are determined at runtime.  Use \texttt{first(a)} and
@@ -864,6 +889,11 @@ var y : HalfFP.fp_struct;  (* qualified type *)
 \end{lstlisting}
 
 Qualified types access exports of imported interfaces via dot.
+
+Additional types (\keyword{seq of}, \keyword{set of},
+\keyword{map from}~$K$~\keyword{to}~$V$, \keyword{option})
+are available only for ghost variables;
+see~\S\ref{ch:ghost}.
 
 
 %======================================================================
@@ -1362,14 +1392,19 @@ Brings names into scope without qualification.
 
 \section{Import Semantics}
 
-\begin{itemize}
+\begin{itemize}[nosep]
 \item \texttt{import X} looks for a file named \texttt{X.cast3}.
   No case conversion is applied: the file name must match the
   interface or module name exactly.
 \item Imports are resolved at elaboration time.
 \item Circular imports are rejected.
+\item Imports appear only at the top level of interfaces and modules.
+\item When you instantiate an interface, the backing module is
+  automatically instantiated by the elaborator.
 \item Dot~\op{.} is used for both interface qualification and
-  record field access; context resolves.
+  record field access.  If \texttt{a} names both an interface
+  and a variable in the same scope, it is an elaboration error.
+\item Inner scopes shadow outer scopes (M3 rule).
 \end{itemize}
 
 
@@ -1761,6 +1796,8 @@ var count : nat[0..99] = 0;    (* with initializer *)
 \end{lstlisting}
 
 Variables may be declared at point of use, inside loop bodies.
+A \keyword{var} inside \texttt{*[...]} gets a fresh instance
+each iteration.
 If no initializer is given, the variable is initialized to the
 \emph{first} value of its type (0 for naturals, \texttt{first(T)}
 for enumerations).  For ranges not including~0, an explicit
@@ -1780,7 +1817,13 @@ mem[i] := val;
 
 Operator: \op{:=}.  Lvalue: variable, field access (\op{.}),
 array access (\op{[]}), bit range (\op{\{\}}).
-The lvalue is evaluated before the expression (following FCSP).
+The lvalue is evaluated before the expression; the target is
+updated after the expression is fully evaluated (following FCSP).
+
+Compound assignment operators (\op{+=}, \op{-=}, \op{*=},
+\op{/=}, \op{\%=}, \op{\&=}, \op{|=}, \op{\^{}=}, \op{<<=},
+\op{>>=}) are sugar: \texttt{v Op= e} is equivalent to
+\texttt{v := v Op e} with \texttt{v} evaluated only once.
 
 The postfix operators \op{++} and \op{--} are statement-level
 sugar: \texttt{x++} is equivalent to \texttt{x := x + 1} and
@@ -1825,6 +1868,8 @@ S1; S2; S3
 \end{lstlisting}
 
 Semicolons separate statements executing in sequence.
+If $S_1$ causes a runtime error or loops forever, $S_2$ is
+not executed.
 
 \section{Parallel Composition}
 
@@ -2167,9 +2212,20 @@ with FCSP's postfix~\texttt{?} for receive-expressions.  The
 conditional is a \emph{primary} expression (fully bracketed), not
 an infix operator, so it does not participate in precedence.
 
+The non-taken branch is not evaluated.
+
 \emph{Note:} this replaces the C-style ternary \texttt{c~?~t~:~e} from
 earlier drafts.  The postfix \texttt{?} is now reserved for
 receive-expressions (\S\ref{sec:recv-expr}).
+
+\section{Nondeterministic Value}
+
+The identifier \op{\_} (underscore) serves two purposes:
+\begin{itemize}[nosep]
+\item As a receive target: \texttt{L?\_} discards the received value.
+\item As an expression: \texttt{R!\_} sends an arbitrary
+  (nondeterministic) value.
+\end{itemize}
 
 \section{Bitwise and Logical Operators}
 
@@ -2189,6 +2245,33 @@ Operator & Integer & Boolean \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\section{The \op{+} Operator}
+
+\op{+} is overloaded (following FCSP):
+
+\begin{center}
+\begin{tabular}{ll}
+\texttt{+(-x : int; -y : int) : int} & Addition \\
+\texttt{+(-x : string; -y : string) : string} & Concatenation \\
+\texttt{+(-x : int; -y : string) : string} & Int to decimal + concat \\
+\texttt{+(-x : string; -y : int) : string} & Concat + int to decimal \\
+\end{tabular}
+\end{center}
+
+\section{Shift Operators}
+
+\op{<<} and \op{>>} interpret the first operand as a
+two's-complement number (following FCSP).  \texttt{x << y}
+shifts left by \texttt{y} positions (zero-fill).
+\texttt{x >> y} shifts right with sign extension if \texttt{x}
+is negative.  If \texttt{y} is negative, \texttt{x >> y} is
+\texttt{x << (-y)} and vice versa.
+
+\section{Exponentiation}
+
+\texttt{x ** y} is \texttt{x} raised to the \texttt{y}th power.
+Right-associative: \texttt{a ** b ** c} is \texttt{a ** (b ** c)}.
 
 \section{Relational Operators}
 
@@ -2371,6 +2454,32 @@ The following functions are inherited from FCSP:
 \texttt{max(-x : int; -y : int) : int} & Greater of \texttt{x} and \texttt{y} \\
 \texttt{abs(-x : int) : int} & Absolute value \\
 \texttt{log2(-x : int) : int} & $\lceil \log_2 x \rceil$ (bits to represent \texttt{0..x-1}) \\
+\end{tabular}
+\end{center}
+
+\texttt{log2(0)} and \texttt{log2} of a negative number are
+checked runtime errors (intentional departure from FCSP, which
+returns values for these cases).
+
+\texttt{bitsize(T)} and \texttt{bytesize(T)} accept only
+fixed-width types.  \texttt{bytesize(T)} $= \lceil
+\texttt{bitsize(T)} / 8 \rceil$.
+
+Type operations: \texttt{succ(last(T))} and
+\texttt{pred(first(T))} are checked runtime errors (per M3).
+\texttt{decode(e, T)} with an invalid bit pattern is a
+checked runtime error.
+
+\subsection{Simulation-Only Functions}
+
+The following are available in simulation and test environments
+but are not synthesizable (following FCSP):
+
+\begin{center}
+\begin{tabular}{ll}
+\texttt{random(-x : int) : int} & Random \texttt{x}-bit value \\
+\texttt{simtime() : int} & Simulation time \\
+\texttt{walltime() : int} & Wall-clock time \\
 \end{tabular}
 \end{center}
 
@@ -2695,8 +2804,12 @@ non-terminals in \nonterminal{italic}.
 \alt `represents' <type\_expr> `as' <encoding>
 \alt `port' <type\_expr>
 \alt `shared' <type\_expr>
+\alt `seq' `of' <type\_expr>
+\alt `map' `from' <type\_expr> `to' <type\_expr>
+\alt `option' <type\_expr>
 \alt <ident>
 \alt <ident> `.' <ident>
+\alt <ident> `(' <actual\_list> `)' `.' <ident>
 \end{grammar}
 
 \section{Port List}
@@ -2759,6 +2872,11 @@ non-terminals in \nonterminal{italic}.
 <elab\_loop> ::= `<' <ident> `:' <range> `:' <chp\_body> `>'
 
 <elab\_par\_loop> ::= `<' `,' <ident> `:' <range> `:' <chp\_body> `>'
+
+<send\_stmt> ::= <expr> `!' <expr>
+
+<recv\_stmt> ::= <expr> `?' <lvalue>
+\alt <expr> `?' `\_'
 \end{grammar}
 
 \section{Expressions}
@@ -2824,6 +2942,15 @@ non-terminals in \nonterminal{italic}.
 \alt `abstract' `(' <expr> `)'
 \alt `decode' `(' <expr> `,' <type\_expr> `)'
 \alt `string' `(' <expr> `,' <expr> `)'
+\alt `pack' `(' <expr> `)'
+\alt `unpack' `(' <expr> `,' <type\_expr> `)'
+\alt `log2' `(' <expr> `)'
+\alt `min' `(' <expr> `,' <expr> `)'
+\alt `max' `(' <expr> `,' <expr> `)'
+\alt `abs' `(' <expr> `)'
+\alt `b2i' `(' <expr> `)'
+\alt `i2b' `(' <expr> `)'
+\alt `\_'
 \alt `\{' <expr\_list> `\}'
 \alt `(' <expr> `)'
 \alt `<?' <expr> `->' <expr> `:' `else' `->' <expr> `>'
