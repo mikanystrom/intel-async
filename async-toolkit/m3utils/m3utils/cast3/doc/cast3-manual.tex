@@ -3634,10 +3634,9 @@ Interface & Description \\
   Two's-complement wrapping. \\
 \texttt{CastBool} & Boolean.  \texttt{get()}, \texttt{set()},
   \texttt{FromBool()}. \\
-\texttt{CastString} & Variable-length string.
-  Uses M3 \texttt{TEXT} internally. \\
-\texttt{CastRecord} & Named fields.  Access by name
-  (\texttt{TEXT}).  MSB-first for \texttt{pack}. \\
+\texttt{CastString} & Immutable string. \\
+\texttt{CastRecord} & Named fields.  Access by
+  \texttt{Atom.T}.  MSB-first for \texttt{pack}. \\
 \texttt{CastArray} & Fixed-range array.
   Bounds-checked access. \\
 \texttt{CastEnum} & Enumeration.  0-based ordinals.
