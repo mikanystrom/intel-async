@@ -1,0 +1,39 @@
+(* Ch5: port compatibility — directions must match *)
+interface PortCompatSource;
+  type T <: process (+Out : port nat[8]);
+end PortCompatSource.
+
+interface PortCompatSink;
+  type T <: process (-In : port nat[8]);
+end PortCompatSink.
+
+interface PortCompatTop;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end PortCompatTop.
+
+module PortCompatSource;
+  reveal T = process
+    chp { Out!42 }
+  end;
+begin
+end PortCompatSource.
+
+module PortCompatSink;
+  reveal T = process
+    chp { var x : nat[8]; In?x; skip }
+  end;
+begin
+end PortCompatSink.
+
+module PortCompatTop;
+  import PortCompatSource;
+  import PortCompatSink;
+  reveal T = process
+    subcells {
+      var c : channel(nat[8]);
+      var src : new PortCompatSource.T(c);
+      var snk : new PortCompatSink.T(c);
+    }
+  end;
+begin
+end PortCompatTop.

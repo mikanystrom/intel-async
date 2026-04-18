@@ -1,0 +1,6 @@
+(* Ch4: nat[lo..hi] explicit range *)
+interface NatRange;
+  type small = nat[0..99];
+  type percent = nat[0..100];
+  type nibble = nat[0..15];
+end NatRange.

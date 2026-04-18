@@ -1,0 +1,8 @@
+(* Ch4: basic record type with field access *)
+interface RecordBasic;
+  type header = record
+    src  : nat[8];
+    dst  : nat[8];
+    data : bits[32];
+  end;
+end RecordBasic.

@@ -1,0 +1,5 @@
+(* Ch4: int[W] sugar — int[-2**(W-1) .. 2**(W-1)-1] *)
+interface IntSugar;
+  type sbyte = int[8];
+  type sword = int[32];
+end IntSugar.

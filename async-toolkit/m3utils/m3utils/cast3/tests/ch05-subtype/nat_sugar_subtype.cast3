@@ -1,0 +1,18 @@
+(* Ch5: nat[8] and nat[0..255] — same range, same type *)
+interface NatSugarSubtype;
+  type T <: process (+R : port nat[8]);
+end NatSugarSubtype.
+
+module NatSugarSubtype;
+  reveal T = process
+    chp {
+      var a : nat[8];
+      var b : nat[0..255];
+      a := 100;
+      b := a;
+      a := b;
+      R!a
+    }
+  end;
+begin
+end NatSugarSubtype.

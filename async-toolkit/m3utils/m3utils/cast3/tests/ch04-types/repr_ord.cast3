@@ -1,0 +1,5 @@
+(* Ch4: represents — ord encoding *)
+interface ReprOrd;
+  type state = { idle, run, done };
+  type s_ord = represents state as ord;
+end ReprOrd.

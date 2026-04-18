@@ -1,0 +1,6 @@
+(* Ch4: bits[W] — basic declaration *)
+interface BitsBasic;
+  type byte = bits[8];
+  type word = bits[32];
+  type wide = bits[128];
+end BitsBasic.

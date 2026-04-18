@@ -1,0 +1,5 @@
+(* Ch4: int[lo..hi] explicit range *)
+interface IntRange;
+  type temp = int[-40..85];
+  type offset = int[-128..127];
+end IntRange.

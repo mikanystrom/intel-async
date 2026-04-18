@@ -1,0 +1,9 @@
+(* Ch3: string literal escape sequences supported by lexer *)
+interface StringLitEscapes;
+  const nl = "line1\nline2";
+  const tab = "col1\tcol2";
+  const bsl = "back\\slash";
+  const dq = "double\"quote";
+  const hex = "\x41\x42\x43";
+  const nul = "null\0byte";
+end StringLitEscapes.

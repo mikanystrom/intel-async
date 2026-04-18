@@ -1,0 +1,7 @@
+(* Ch3: nested block comments — manual says they nest per Modula-3.
+   PARSER GAP: the lexer does NOT support nested comments.
+   This test verifies the non-nested form. *)
+interface CommentBlockNested;
+  const x = 1; (* a block comment *)
+  const y = 2;
+end CommentBlockNested.

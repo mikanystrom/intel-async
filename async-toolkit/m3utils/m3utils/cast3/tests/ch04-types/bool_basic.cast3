@@ -1,0 +1,20 @@
+(* Ch4: bool — true, false, operators &, |, ^, ~ *)
+interface BoolBasic;
+  type T <: process (+R : port bool);
+end BoolBasic.
+
+module BoolBasic;
+  reveal T = process
+    chp {
+      var a : bool;
+      var b : bool;
+      a := true;
+      b := false;
+      R!(a & b);
+      R!(a | b);
+      R!(a ^ b);
+      R!(~a)
+    }
+  end;
+begin
+end BoolBasic.

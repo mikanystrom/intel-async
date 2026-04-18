@@ -1,0 +1,11 @@
+(* Ch4: nested record *)
+interface RecordNested;
+  type point = record
+    x : nat[16];
+    y : nat[16];
+  end;
+  type rect = record
+    origin : point;
+    size   : point;
+  end;
+end RecordNested.

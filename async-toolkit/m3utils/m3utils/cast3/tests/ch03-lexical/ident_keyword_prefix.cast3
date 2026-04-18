@@ -1,0 +1,8 @@
+(* Ch3: identifier that has a keyword as prefix — not reserved *)
+interface IdentKeywordPrefix;
+  const nat_val = 1;
+  const int_range = 2;
+  const boolean = 3;
+  const types = 4;
+  const imported = 5;
+end IdentKeywordPrefix.

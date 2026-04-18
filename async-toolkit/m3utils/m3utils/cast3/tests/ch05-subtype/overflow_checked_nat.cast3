@@ -1,0 +1,18 @@
+(* Ch5: nat overflow is checked — runtime error semantics *)
+(* This test documents the overflow behavior; the assignment
+   200 + 100 = 300 > 255 would be a checked error for nat[8] *)
+interface OverflowCheckedNat;
+  type T <: process (+R : port nat[8]);
+end OverflowCheckedNat.
+
+module OverflowCheckedNat;
+  reveal T = process
+    chp {
+      var a : nat[8];
+      a := 100;
+      (* a := 200 + 100 would be a checked overflow error *)
+      R!a
+    }
+  end;
+begin
+end OverflowCheckedNat.

@@ -1,0 +1,5 @@
+(* Ch4: represents — onehot encoding *)
+interface ReprOnehot;
+  type state = { idle, run, done };
+  type s_oh = represents state as onehot;
+end ReprOnehot.

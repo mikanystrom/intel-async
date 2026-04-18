@@ -1,0 +1,14 @@
+(* Ch5: process subtype — exact port match *)
+interface ProcessExactMatch;
+  type Base <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcessExactMatch.
+
+module ProcessExactMatch;
+  reveal Base = process
+    chp {
+      var x : nat[8];
+      *[ L?x; R!x ]
+    }
+  end;
+begin
+end ProcessExactMatch.

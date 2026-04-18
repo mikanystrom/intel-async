@@ -1,0 +1,6 @@
+(* Ch3: identifier starting with underscore *)
+interface IdentUnderscoreStart;
+  const _foo = 1;
+  const __bar = 2;
+  const _Baz42 = 3;
+end IdentUnderscoreStart.

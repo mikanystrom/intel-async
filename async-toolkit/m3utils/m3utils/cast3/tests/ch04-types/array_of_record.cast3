@@ -1,0 +1,8 @@
+(* Ch4: array of records — composite fixed-width type *)
+interface ArrayOfRecord;
+  type entry = record
+    key   : bits[16];
+    value : bits[16];
+  end;
+  type table = array [0..15] of entry;
+end ArrayOfRecord.

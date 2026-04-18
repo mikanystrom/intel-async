@@ -1,0 +1,23 @@
+(* Ch4: set operations — +, -, * *)
+interface SetOperations;
+  type irq = { timer, uart, dma, spi };
+  type irq_set = set of irq;
+  type T <: process (+R : port bool);
+end SetOperations.
+
+module SetOperations;
+  const group_a = set of irq { timer, uart };
+  const group_b = set of irq { uart, dma };
+  reveal T = process
+    chp {
+      var u : irq_set;
+      var i : irq_set;
+      var d : irq_set;
+      u := group_a + group_b;
+      i := group_a * group_b;
+      d := group_a - group_b;
+      R!(u = group_a + group_b)
+    }
+  end;
+begin
+end SetOperations.

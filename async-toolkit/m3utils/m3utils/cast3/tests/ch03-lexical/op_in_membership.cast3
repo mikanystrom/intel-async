@@ -1,0 +1,17 @@
+(* Ch3: 'in' operator for set membership *)
+interface OpInMembership;
+  type op = { add, sub, mul };
+  type T <: process (+R : port bool);
+end OpInMembership.
+
+module OpInMembership;
+  const arith = set of op { add, sub };
+  reveal T = process
+    chp {
+      var o : op;
+      o := add;
+      R!(o in arith)
+    }
+  end;
+begin
+end OpInMembership.

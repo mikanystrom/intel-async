@@ -1,0 +1,4 @@
+(* Ch3: M3-style based literal, base 36 *)
+interface IntLitBased36;
+  const z = 36_ZZ;
+end IntLitBased36.

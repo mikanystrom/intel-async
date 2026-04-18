@@ -1,0 +1,5 @@
+// Ch3: line comment — // to end of line
+interface CommentLine;
+  const x = 1; // this is a line comment
+  const y = 2;
+end CommentLine.

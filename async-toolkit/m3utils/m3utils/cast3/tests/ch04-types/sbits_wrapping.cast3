@@ -1,0 +1,16 @@
+(* Ch4: sbits wraps on overflow *)
+interface SbitsWrapping;
+  type T <: process (+R : port sbits[8]);
+end SbitsWrapping.
+
+module SbitsWrapping;
+  reveal T = process
+    chp {
+      var s : sbits[8];
+      s := 200;
+      (* wraps: 200 is outside signed 8-bit range *)
+      R!s
+    }
+  end;
+begin
+end SbitsWrapping.

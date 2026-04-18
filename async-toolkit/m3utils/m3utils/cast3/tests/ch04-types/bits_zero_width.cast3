@@ -1,0 +1,4 @@
+(* Ch4: bits[0] — zero-width type, legal per manual *)
+interface BitsZeroWidth;
+  type empty_bits = bits[0];
+end BitsZeroWidth.

@@ -1,0 +1,4 @@
+(* Ch3: M3-style based literal, base 2 *)
+interface IntLitBasedBinary;
+  const b = 2_1010;
+end IntLitBasedBinary.

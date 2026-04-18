@@ -1,0 +1,5 @@
+(* Ch4: set of enum — basic declaration *)
+interface SetBasic;
+  type irq = { timer, uart, dma, spi };
+  type irq_set = set of irq;
+end SetBasic.

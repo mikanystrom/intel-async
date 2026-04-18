@@ -1,0 +1,6 @@
+(* Ch3: decimal integer literals *)
+interface IntLitDecimal;
+  const small = 42;
+  const medium = 255;
+  const large = 1000000;
+end IntLitDecimal.

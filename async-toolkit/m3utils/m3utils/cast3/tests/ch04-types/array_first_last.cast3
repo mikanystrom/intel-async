@@ -1,0 +1,15 @@
+(* Ch4: first(a) and last(a) for array bounds *)
+interface ArrayFirstLast;
+  type T <: process (+R : port nat[8]);
+end ArrayFirstLast.
+
+module ArrayFirstLast;
+  reveal T = process
+    chp {
+      var a : array [0..7] of nat[8];
+      R!(first(a));
+      R!(last(a))
+    }
+  end;
+begin
+end ArrayFirstLast.

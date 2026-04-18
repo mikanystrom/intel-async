@@ -1,0 +1,4 @@
+(* Ch4: empty record — legal *)
+interface RecordEmpty;
+  type empty = record end;
+end RecordEmpty.

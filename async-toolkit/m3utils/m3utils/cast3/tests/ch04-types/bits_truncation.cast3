@@ -1,0 +1,16 @@
+(* Ch4: bits assignment truncates — wraps on overflow *)
+interface BitsTruncation;
+  type T <: process (+R : port bits[8]);
+end BitsTruncation.
+
+module BitsTruncation;
+  reveal T = process
+    chp {
+      var b : bits[8];
+      b := 300;
+      (* 300 mod 256 = 44 *)
+      R!b
+    }
+  end;
+begin
+end BitsTruncation.

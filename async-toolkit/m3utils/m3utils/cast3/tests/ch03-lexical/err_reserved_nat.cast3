@@ -1,0 +1,4 @@
+(* Ch3 ERROR: reserved word 'nat' used as identifier *)
+interface ErrReservedNat;
+  const nat = 42;
+end ErrReservedNat.

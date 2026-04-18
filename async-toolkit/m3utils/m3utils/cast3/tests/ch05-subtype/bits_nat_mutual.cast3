@@ -1,0 +1,18 @@
+(* Ch5: bits[W] <: nat[W] and nat[W] <: bits[W] — mutual subtypes *)
+interface BitsNatMutual;
+  type T <: process (+R : port nat[8]);
+end BitsNatMutual.
+
+module BitsNatMutual;
+  reveal T = process
+    chp {
+      var b : bits[8];
+      var n : nat[8];
+      b := 42;
+      n := b;
+      b := n;
+      R!n
+    }
+  end;
+begin
+end BitsNatMutual.

@@ -1,0 +1,4 @@
+(* Ch4: enumeration with a single member *)
+interface EnumSingle;
+  type singleton = { only_one };
+end EnumSingle.

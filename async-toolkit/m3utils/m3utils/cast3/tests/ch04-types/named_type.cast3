@@ -1,0 +1,5 @@
+(* Ch4: named type reference *)
+interface NamedType;
+  type word = bits[32];
+  type T <: process (-L : port word; +R : port word);
+end NamedType.

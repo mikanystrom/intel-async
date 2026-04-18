@@ -1,0 +1,4 @@
+(* Ch4: basic enumeration type *)
+interface EnumBasic;
+  type state = { idle, fetch, execute, writeback };
+end EnumBasic.

@@ -1,0 +1,6 @@
+(* Ch3: identifiers are case-sensitive — Foo, foo, FOO are distinct *)
+interface IdentCaseSensitive;
+  const Foo = 1;
+  const foo = 2;
+  const FOO = 3;
+end IdentCaseSensitive.

@@ -1,0 +1,16 @@
+(* Ch3: short-circuit logical operators &&, || *)
+interface OpLogical;
+  type T <: process (-L : port nat[8]; +R : port bool);
+end OpLogical.
+
+module OpLogical;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      L?x;
+      R!(x > 0 && x < 100);
+      R!(x = 0 || x = 255)
+    }
+  end;
+begin
+end OpLogical.

@@ -1,0 +1,6 @@
+(* Ch4: set type — empty set declaration.
+   PARSER GAP: no empty set literal syntax (set of T {} is not supported). *)
+interface SetEmpty;
+  type color = { red, green, blue };
+  type color_set = set of color;
+end SetEmpty.

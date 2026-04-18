@@ -1,0 +1,15 @@
+(* Ch4: unbounded nat — no brackets *)
+interface NatUnbounded;
+  type T <: process (+R : port nat[8]);
+end NatUnbounded.
+
+module NatUnbounded;
+  reveal T = process
+    chp {
+      var x : nat;
+      x := 999999;
+      R!(x % 256)
+    }
+  end;
+begin
+end NatUnbounded.

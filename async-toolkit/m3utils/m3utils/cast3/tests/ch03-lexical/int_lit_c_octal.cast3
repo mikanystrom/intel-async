@@ -1,0 +1,5 @@
+(* Ch3: C-style octal literal *)
+interface IntLitCOctal;
+  const o1 = 0o177;
+  const o2 = 0o777;
+end IntLitCOctal.

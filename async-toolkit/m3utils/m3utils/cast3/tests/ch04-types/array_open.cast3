@@ -1,0 +1,4 @@
+(* Ch4: open array — array of T *)
+interface ArrayOpen;
+  type regfile = array of bits[32];
+end ArrayOpen.

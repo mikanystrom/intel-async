@@ -1,0 +1,15 @@
+(* Ch4: nat default initializer is 0 *)
+interface NatDefaultInit;
+  type T <: process (+R : port nat[8]);
+end NatDefaultInit.
+
+module NatDefaultInit;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      (* x defaults to 0 *)
+      R!x
+    }
+  end;
+begin
+end NatDefaultInit.

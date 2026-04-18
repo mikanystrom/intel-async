@@ -1,0 +1,4 @@
+(* Ch3: M3-style based literal, base 8 *)
+interface IntLitBasedOctal;
+  const o = 8_177;
+end IntLitBasedOctal.

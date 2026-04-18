@@ -1,0 +1,5 @@
+(* Ch4: nat[W] sugar — nat[0..2**W - 1] *)
+interface NatSugar;
+  type byte = nat[8];
+  type word = nat[32];
+end NatSugar.

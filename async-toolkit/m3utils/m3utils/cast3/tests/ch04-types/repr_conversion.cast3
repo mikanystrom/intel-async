@@ -1,0 +1,22 @@
+(* Ch4: rep/abstract/decode conversion functions *)
+interface ReprConversion;
+  type color = { red, green, blue };
+  type color_enc = represents color as ord;
+  type T <: process (+R : port bits[8]);
+end ReprConversion.
+
+module ReprConversion;
+  reveal T = process
+    chp {
+      var c : color;
+      var e : color_enc;
+      var raw : bits[8];
+      c := green;
+      e := rep(c, color_enc);
+      c := abstract(e);
+      c := decode(raw, color);
+      R!(ord(c))
+    }
+  end;
+begin
+end ReprConversion.

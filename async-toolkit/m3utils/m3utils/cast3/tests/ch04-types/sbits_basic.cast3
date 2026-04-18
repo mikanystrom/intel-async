@@ -1,0 +1,6 @@
+(* Ch4: sbits[W] — signed truncating ring *)
+interface SbitsBasic;
+  type s8 = sbits[8];
+  type s16 = sbits[16];
+  type s32 = sbits[32];
+end SbitsBasic.

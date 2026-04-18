@@ -1,0 +1,4 @@
+(* Ch4: empty enumeration — legal *)
+interface EnumEmpty;
+  type empty_enum = { };
+end EnumEmpty.

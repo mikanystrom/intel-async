@@ -1,0 +1,5 @@
+(* Ch4: string type — declaration and empty string *)
+interface StringBasic;
+  const s1 = "hello";
+  const s2 = "";
+end StringBasic.

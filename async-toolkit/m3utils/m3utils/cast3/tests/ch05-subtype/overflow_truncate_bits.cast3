@@ -1,0 +1,16 @@
+(* Ch5: bits overflow truncates — no error *)
+interface OverflowTruncateBits;
+  type T <: process (+R : port bits[8]);
+end OverflowTruncateBits.
+
+module OverflowTruncateBits;
+  reveal T = process
+    chp {
+      var b : bits[8];
+      b := 200 + 100;
+      (* 300 mod 256 = 44: truncation, no error *)
+      R!b
+    }
+  end;
+begin
+end OverflowTruncateBits.

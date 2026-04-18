@@ -1,0 +1,4 @@
+(* Ch3 ERROR: reserved word 'process' used as identifier *)
+interface ErrReservedProcess;
+  const process = 99;
+end ErrReservedProcess.

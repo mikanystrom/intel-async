@@ -1,0 +1,8 @@
+(* Ch4: record with trailing semicolon after last field *)
+interface RecordTrailingSemi;
+  type packet = record
+    src  : nat[8];
+    dst  : nat[8];
+    data : bits[32];
+  end;
+end RecordTrailingSemi.

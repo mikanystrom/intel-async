@@ -1,0 +1,19 @@
+(* Ch4: assignability — cross-integer-type assignment *)
+interface AssignCrossInt;
+  type T <: process (+R : port bits[8]);
+end AssignCrossInt.
+
+module AssignCrossInt;
+  reveal T = process
+    chp {
+      var n : nat[8];
+      var b : bits[8];
+      var s : sbits[8];
+      n := 42;
+      b := n;
+      s := b;
+      R!s
+    }
+  end;
+begin
+end AssignCrossInt.

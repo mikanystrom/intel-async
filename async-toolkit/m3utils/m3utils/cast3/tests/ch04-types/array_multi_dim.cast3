@@ -1,0 +1,5 @@
+(* Ch4: multi-dimensional array — nested array of *)
+interface ArrayMultiDim;
+  type matrix = array [0..3] of array [0..3] of nat[8];
+  type open_2d = array of array [0..3] of nat[8];
+end ArrayMultiDim.

@@ -1,0 +1,7 @@
+(* Ch4: process type with port arrays *)
+interface ProcessPortArray;
+  type Merge <: process (
+    -L : array [0..3] of port nat[8];
+    +R : port nat[8]
+  );
+end ProcessPortArray.

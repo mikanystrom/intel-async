@@ -1,0 +1,5 @@
+(* Ch3: floored division and remainder — div, mod *)
+interface OpFlooredDiv;
+  const a = 10 div 3;
+  const b = 10 mod 3;
+end OpFlooredDiv.

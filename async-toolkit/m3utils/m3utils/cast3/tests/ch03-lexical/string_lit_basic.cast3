@@ -1,0 +1,5 @@
+(* Ch3: basic string literals *)
+interface StringLitBasic;
+  const greeting = "hello";
+  const empty_str = "";
+end StringLitBasic.

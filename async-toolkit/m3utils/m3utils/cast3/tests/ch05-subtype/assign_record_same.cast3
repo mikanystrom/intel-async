@@ -1,0 +1,22 @@
+(* Ch5: assignability — records: same type only *)
+interface AssignRecordSame;
+  type pair = record
+    a : nat[8];
+    b : nat[8];
+  end;
+  type T <: process (+R : port nat[8]);
+end AssignRecordSame.
+
+module AssignRecordSame;
+  reveal T = process
+    chp {
+      var p : pair;
+      var q : pair;
+      p.a := 1;
+      p.b := 2;
+      q := p;
+      R!(q.a + q.b)
+    }
+  end;
+begin
+end AssignRecordSame.

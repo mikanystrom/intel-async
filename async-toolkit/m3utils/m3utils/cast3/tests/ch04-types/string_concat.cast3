@@ -1,0 +1,6 @@
+(* Ch4: string concatenation — string + string, int + string *)
+interface StringConcat;
+  const s1 = "hello" + " " + "world";
+  const s2 = 42 + " is the answer";
+  const s3 = "value: " + 99;
+end StringConcat.

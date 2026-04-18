@@ -1,0 +1,27 @@
+(* Ch4: structural type equivalence — same structure = same type *)
+interface TypeEquivalence;
+  type pair1 = record
+    x : nat[8];
+    y : nat[8];
+  end;
+  type pair2 = record
+    x : nat[8];
+    y : nat[8];
+  end;
+  type T <: process (+R : port nat[8]);
+end TypeEquivalence.
+
+module TypeEquivalence;
+  reveal T = process
+    chp {
+      (* pair1 and pair2 have same structure — structurally equivalent *)
+      var a : pair1;
+      var b : pair2;
+      a.x := 1;
+      a.y := 2;
+      b := a;
+      R!(b.x + b.y)
+    }
+  end;
+begin
+end TypeEquivalence.

@@ -1,0 +1,16 @@
+(* Ch4: expression semantics — unbounded intermediate, no overflow *)
+interface ExprUnbounded;
+  type T <: process (+R : port bits[8]);
+end ExprUnbounded.
+
+module ExprUnbounded;
+  reveal T = process
+    chp {
+      var b : bits[8];
+      (* intermediate (200 + 100) = 300, then truncate to bits[8] *)
+      b := 200 + 100;
+      R!b
+    }
+  end;
+begin
+end ExprUnbounded.

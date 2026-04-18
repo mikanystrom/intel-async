@@ -1,0 +1,17 @@
+(* Ch3: boolean literals true and false *)
+interface BoolLiterals;
+  type T <: process (-L : port bool; +R : port bool);
+end BoolLiterals.
+
+module BoolLiterals;
+  reveal T = process
+    chp {
+      var a : bool;
+      var b : bool;
+      a := true;
+      b := false;
+      R!a
+    }
+  end;
+begin
+end BoolLiterals.

@@ -1,0 +1,9 @@
+(* Ch3: arithmetic operators +, -, *, /, %, ** *)
+interface OpArithmetic;
+  const a = 10 + 3;
+  const b = 10 - 3;
+  const c = 10 * 3;
+  const d = 10 / 3;
+  const e = 10 % 3;
+  const f = 2 ** 8;
+end OpArithmetic.

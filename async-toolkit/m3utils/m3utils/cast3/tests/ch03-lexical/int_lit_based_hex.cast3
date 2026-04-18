@@ -1,0 +1,5 @@
+(* Ch3: M3-style based literal, base 16 *)
+interface IntLitBasedHex;
+  const h = 16_FF;
+  const h2 = 16_DEADBEEF;
+end IntLitBasedHex.

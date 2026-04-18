@@ -1,0 +1,6 @@
+(* Ch3: C-style hex literal *)
+interface IntLitCHex;
+  const h1 = 0xFF;
+  const h2 = 0xff;
+  const h3 = 0xDEADBEEF;
+end IntLitCHex.

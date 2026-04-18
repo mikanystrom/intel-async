@@ -1,0 +1,4 @@
+(* Ch3: block comment — basic *)
+interface CommentBlock;
+  const x = 1; (* this is a block comment *)
+end CommentBlock.

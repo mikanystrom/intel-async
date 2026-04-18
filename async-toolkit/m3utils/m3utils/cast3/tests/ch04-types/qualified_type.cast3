@@ -1,0 +1,9 @@
+(* Ch4: qualified type — Intf.Name *)
+interface QualifiedTypeLib;
+  type word = bits[32];
+end QualifiedTypeLib.
+
+interface QualifiedTypeUser;
+  import QualifiedTypeLib;
+  type T <: process (-L : port QualifiedTypeLib.word; +R : port QualifiedTypeLib.word);
+end QualifiedTypeUser.

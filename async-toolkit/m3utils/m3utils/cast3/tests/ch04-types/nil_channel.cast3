@@ -1,0 +1,10 @@
+(* Ch4: nil-typed channel in subcells *)
+(* PARSER GAP: no nil-send/nil-recv production —
+   Sync! without expr and Sync? without lvalue are unsupported *)
+interface NilChannelSender;
+  type T <: process (+Sync : port nil);
+end NilChannelSender.
+
+interface NilChannelReceiver;
+  type T <: process (-Sync : port nil);
+end NilChannelReceiver.

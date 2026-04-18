@@ -1,0 +1,6 @@
+(* Ch3: identifier with digits in the middle and at the end *)
+interface IdentDigitsMiddle;
+  const a1b2c3 = 10;
+  const x99 = 20;
+  const reg32bit = 30;
+end IdentDigitsMiddle.

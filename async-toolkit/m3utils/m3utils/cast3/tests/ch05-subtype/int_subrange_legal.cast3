@@ -1,0 +1,19 @@
+(* Ch5: int[-10..10] <: int[-128..127] — signed subrange containment *)
+interface IntSubrangeLegal;
+  type small = int[-10..10];
+  type large = int[-128..127];
+  type T <: process (+R : port large);
+end IntSubrangeLegal.
+
+module IntSubrangeLegal;
+  reveal T = process
+    chp {
+      var s : small;
+      var l : large;
+      s := -5;
+      l := s;
+      R!l
+    }
+  end;
+begin
+end IntSubrangeLegal.

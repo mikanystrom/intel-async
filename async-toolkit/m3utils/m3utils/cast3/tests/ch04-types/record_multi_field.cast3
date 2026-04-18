@@ -1,0 +1,6 @@
+(* Ch4: record with multiple fields of same type on one line *)
+interface RecordMultiField;
+  type pair = record
+    x, y : nat[8];
+  end;
+end RecordMultiField.

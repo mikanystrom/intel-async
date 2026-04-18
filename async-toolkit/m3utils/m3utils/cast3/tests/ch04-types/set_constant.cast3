@@ -1,0 +1,7 @@
+(* Ch4: set constant with inline enumeration *)
+interface SetConstant;
+  type opfield = { OP_BEQ, OP_BNE, OP_BLEZ, OP_BGTZ,
+                   OP_LB, OP_LH, OP_LW, OP_LBU, OP_LHU };
+  const branch_ops = set of opfield { OP_BEQ, OP_BNE, OP_BLEZ, OP_BGTZ };
+  const load_ops   = set of opfield { OP_LB, OP_LH, OP_LW, OP_LBU, OP_LHU };
+end SetConstant.

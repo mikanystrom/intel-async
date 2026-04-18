@@ -1,0 +1,7 @@
+(* Ch4: nil type — synchronization-only channel *)
+interface NilType;
+  type T <: process (
+    -Interrupt : port nil;
+    +Ack : port nil
+  );
+end NilType.

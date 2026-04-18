@@ -1,0 +1,5 @@
+(* Ch4: represents — gray encoding *)
+interface ReprGray;
+  type state = { idle, run, done };
+  type s_gray = represents state as gray;
+end ReprGray.

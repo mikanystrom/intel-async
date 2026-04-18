@@ -1,0 +1,26 @@
+(* Ch5: structural equivalence — same structure = same type *)
+interface StructEquivSame;
+  type point_a = record
+    x : nat[16];
+    y : nat[16];
+  end;
+  type point_b = record
+    x : nat[16];
+    y : nat[16];
+  end;
+  type T <: process (+R : port nat[16]);
+end StructEquivSame.
+
+module StructEquivSame;
+  reveal T = process
+    chp {
+      var a : point_a;
+      var b : point_b;
+      a.x := 10;
+      a.y := 20;
+      b := a;
+      R!(b.x + b.y)
+    }
+  end;
+begin
+end StructEquivSame.

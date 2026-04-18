@@ -1,0 +1,5 @@
+(* Ch3: integer literal exceeding 2^64 — unbounded precision *)
+interface IntLitLarge;
+  const big = 18446744073709551616;
+  const bigger = 99999999999999999999999999999999;
+end IntLitLarge.

@@ -1,0 +1,19 @@
+(* Ch5: nat[0..99] <: nat[0..255] — narrower is subtype of wider *)
+interface NatSubrangeLegal;
+  type narrow = nat[0..99];
+  type wide = nat[0..255];
+  type T <: process (+R : port wide);
+end NatSubrangeLegal.
+
+module NatSubrangeLegal;
+  reveal T = process
+    chp {
+      var n : narrow;
+      var w : wide;
+      n := 50;
+      w := n;
+      R!w
+    }
+  end;
+begin
+end NatSubrangeLegal.

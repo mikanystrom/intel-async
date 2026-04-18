@@ -1,0 +1,4 @@
+(* Ch3: integer literal zero *)
+interface IntLitZero;
+  const z = 0;
+end IntLitZero.

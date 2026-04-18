@@ -1,0 +1,5 @@
+(* Ch3: shift operators <<, >> *)
+interface OpShift;
+  const a = 1 << 8;
+  const b = 256 >> 4;
+end OpShift.

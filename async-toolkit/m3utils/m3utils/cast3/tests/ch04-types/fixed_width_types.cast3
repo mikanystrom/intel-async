@@ -1,0 +1,17 @@
+(* Ch4: fixed-width types — all port types must be fixed-width *)
+interface FixedWidthTypes;
+  type byte = bits[8];
+  type flag = bool;
+  type state = { idle, run, done };
+  type header = record
+    tag : bits[4];
+    data : bits[12];
+  end;
+  type T <: process (
+    -A : port byte;
+    -B : port flag;
+    -C : port state;
+    -D : port header;
+    +R : port bits[16]
+  );
+end FixedWidthTypes.

@@ -1,0 +1,4 @@
+(* Ch3 ERROR: reserved word 'begin' used as identifier *)
+interface ErrReservedBegin;
+  const begin = 1;
+end ErrReservedBegin.

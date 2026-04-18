@@ -1,0 +1,20 @@
+(* Ch3: comparison operators =, #, <, >, <=, >= *)
+interface OpComparison;
+  type T <: process (-L : port nat[8]; +R : port bool);
+end OpComparison.
+
+module OpComparison;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      L?x;
+      R!(x = 0);
+      R!(x # 0);
+      R!(x < 128);
+      R!(x > 0);
+      R!(x <= 255);
+      R!(x >= 0)
+    }
+  end;
+begin
+end OpComparison.

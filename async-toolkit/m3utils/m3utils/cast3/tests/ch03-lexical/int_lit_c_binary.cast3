@@ -1,0 +1,5 @@
+(* Ch3: C-style binary literal *)
+interface IntLitCBinary;
+  const b1 = 0b1010;
+  const b2 = 0b11110000;
+end IntLitCBinary.

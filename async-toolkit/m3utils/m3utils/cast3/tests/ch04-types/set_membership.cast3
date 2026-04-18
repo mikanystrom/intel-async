@@ -1,0 +1,19 @@
+(* Ch4: set membership test — x in S *)
+interface SetMembership;
+  type op = { add, sub, mul, halt };
+  type T <: process (-L : port nat[8]; +R : port bool);
+end SetMembership.
+
+module SetMembership;
+  const arith_ops = set of op { add, sub, mul };
+  reveal T = process
+    chp {
+      var code : op;
+      var x : nat[8];
+      L?x;
+      code := val(x, op);
+      R!(code in arith_ops)
+    }
+  end;
+begin
+end SetMembership.

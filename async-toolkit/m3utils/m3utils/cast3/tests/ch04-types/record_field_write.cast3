@@ -1,0 +1,20 @@
+(* Ch4: record field writability — assign to r.field *)
+interface RecordFieldWrite;
+  type pair = record
+    x : nat[8];
+    y : nat[8];
+  end;
+  type T <: process (+R : port nat[8]);
+end RecordFieldWrite.
+
+module RecordFieldWrite;
+  reveal T = process
+    chp {
+      var p : pair;
+      p.x := 10;
+      p.y := 20;
+      R!(p.x + p.y)
+    }
+  end;
+begin
+end RecordFieldWrite.

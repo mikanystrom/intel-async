@@ -1,0 +1,18 @@
+(* Ch5: assignability — enumerations: same enum type only *)
+interface AssignEnumSame;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end AssignEnumSame.
+
+module AssignEnumSame;
+  reveal T = process
+    chp {
+      var a : color;
+      var b : color;
+      a := green;
+      b := a;
+      R!(ord(b))
+    }
+  end;
+begin
+end AssignEnumSame.

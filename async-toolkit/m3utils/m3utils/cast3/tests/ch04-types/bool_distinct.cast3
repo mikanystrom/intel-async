@@ -1,0 +1,19 @@
+(* Ch4: bool is distinct from nat[0..1] — not implicitly assignable *)
+interface BoolDistinct;
+  type T <: process (+R : port bool);
+end BoolDistinct.
+
+module BoolDistinct;
+  reveal T = process
+    chp {
+      var flag : bool;
+      flag := true;
+      (* b2i and i2b are explicit conversions *)
+      var n : nat[8];
+      n := b2i(flag);
+      flag := i2b(n);
+      R!flag
+    }
+  end;
+begin
+end BoolDistinct.

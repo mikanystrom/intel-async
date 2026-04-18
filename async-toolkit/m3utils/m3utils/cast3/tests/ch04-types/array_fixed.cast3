@@ -1,0 +1,15 @@
+(* Ch4: fixed-bounds array *)
+interface ArrayFixed;
+  type T <: process (+R : port bits[32]);
+end ArrayFixed.
+
+module ArrayFixed;
+  reveal T = process
+    chp {
+      var mem : array [0..1023] of bits[32];
+      mem[0] := 0xDEADBEEF;
+      R!(mem[0])
+    }
+  end;
+begin
+end ArrayFixed.

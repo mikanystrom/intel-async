@@ -1,0 +1,24 @@
+(* Ch4: default initializers — 0 for ints, false for bool *)
+interface DefaultInitAll;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end DefaultInitAll.
+
+module DefaultInitAll;
+  reveal T = process
+    chp {
+      var n : nat[8];
+      var b : bits[8];
+      var s : sbits[8];
+      var flag : bool;
+      var c : color;
+      (* all should be at their defaults *)
+      R!(n);
+      R!(b);
+      R!(s);
+      R!(b2i(flag));
+      R!(ord(c))
+    }
+  end;
+begin
+end DefaultInitAll.

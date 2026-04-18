@@ -1,0 +1,6 @@
+(* Ch3: identifier starting with a letter *)
+interface IdentLetterStart;
+  const alpha = 1;
+  const Beta = 2;
+  const zulu = 3;
+end IdentLetterStart.

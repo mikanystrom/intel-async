@@ -1,0 +1,4 @@
+(* Ch3 ERROR: reserved word 'true' used as identifier *)
+interface ErrReservedTrue;
+  const true = 1;
+end ErrReservedTrue.
