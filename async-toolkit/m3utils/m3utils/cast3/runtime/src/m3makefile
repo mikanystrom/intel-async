@@ -1,0 +1,41 @@
+% cast3/runtime/src/m3makefile — CHP-3 runtime type library
+%
+% Builds library("cast3runtime") containing the Cast* type hierarchy.
+%
+% Dependencies:
+%   m3core  — for REFANY, TEXT, Word
+%   libm3   — for Atom, Fmt
+%   mpz     — for Mpz.T (GMP arbitrary-precision integers)
+
+import("libm3")
+import("mpz")
+
+% Root type
+interface("CastType")
+
+% Scalar types
+interface("CastNat")
+interface("CastInt")
+interface("CastBits")
+interface("CastSbits")
+interface("CastBool")
+interface("CastString")
+interface("CastNil")
+
+% Composite types
+interface("CastRecord")
+interface("CastEnum")
+interface("CastArray")
+interface("CastSet")
+interface("CastRepresentation")
+
+% Ghost types
+interface("CastSeq")
+interface("CastMap")
+interface("CastOption")
+
+% Process and channel
+interface("CastProcess")
+interface("CastChannel")
+
+library("cast3runtime")
