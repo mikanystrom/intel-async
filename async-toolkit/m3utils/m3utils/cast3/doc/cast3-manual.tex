@@ -307,9 +307,8 @@ Everything outside \keyword{chp\{\}} blocks is elaboration-time:
   called in constant expressions).
 \item Loop and conditional constructs in \keyword{subcells}
   and \keyword{extends} blocks.
-\item Parallel replication (\verb|<,i:N:body>|) and reduce
-  expressions --- the bound $N$ must be an elaboration-time
-  constant.
+\item Parallel replication (\verb|<,i:N:body>|) --- the bound
+  $N$ must be an elaboration-time constant.
 \end{itemize}
 
 The elaboration language is Turing-complete: procedures may
@@ -348,9 +347,10 @@ The boundary is syntactically clear: the braces of
 \keyword{chp\{\}} mark the transition.  Everything outside is
 elaboration; everything inside is execution.  The only
 elaboration-time constructs permitted inside \keyword{chp\{\}}
-are parallel replication (\verb|<,i:N:body>|) and reduce
-expressions, both of which require constant bounds and are
-fully unrolled before execution begins.
+is parallel replication (\verb|<,i:N:body>|), which requires
+a constant bound and is fully unrolled before execution begins.
+Reduce expressions (\verb|<+ i:N:expr>|, etc.) are runtime
+and do not require constant~$N$.
 
 
 %======================================================================
@@ -1467,45 +1467,72 @@ A?a, B?b, C?c
 Commas separate statements executing in parallel.  All branches
 must complete before the parallel group completes.
 
-\section{Selection (Nondeterministic)}
+\section{Guarded Commands}
+
+A guarded command list has the general form (following FCSP):
 
 \begin{lstlisting}
-[ g1 -> S1 : g2 -> S2 : g3 -> S3 ]
+Start G0 -> S0 Sep G1 -> S1 Sep ... Gn -> Sn [Sep else -> Se] End
 \end{lstlisting}
 
-Dijkstra's guarded-command selection.  If multiple guards are true,
-one is chosen nondeterministically.  If none true, waits.
-This is the default form used in specifications.
+where:
+\begin{itemize}[nosep]
+\item \texttt{Start} is a starting bracket: \op{[}, \op{\#[}, or \op{*[}.
+\item The $G_i$ are boolean expressions called \emph{guards}.
+\item The $S_i$ are statements called \emph{guarded commands}.
+\item \texttt{Sep} is a separator: \op{[]} (deterministic) or
+  \op{:} (nondeterministic).
+\item \texttt{End} is the closing bracket \op{]}.
+\end{itemize}
 
-An \keyword{else} guard fires when no other guard is true:
+\subsection{Selection Statement}
+
+When \texttt{Start} is \op{[}, the statement is a \emph{selection
+statement}.  Execution suspends until at least one $G_i$ is true,
+at which time a $S_j$ for which $G_j$ is true is executed, after
+which the selection terminates.
+
+The shorthand \texttt{[ G ]} is short for \texttt{[ G -> skip ]}
+and means ``wait until \texttt{G} holds.''
+
+\keyword{else} may be omitted.  If present, \keyword{else} is
+interpreted as the expression $\lnot G_0 \land \lnot G_1 \land
+\cdots \land \lnot G_n$.
 
 \begin{lstlisting}
-[ g1 -> S1 : g2 -> S2 : else -> S3 ]
+[ g1 -> S1 : g2 -> S2 : else -> S3 ]     (* nondeterministic *)
+[ g1 -> S1 [] g2 -> S2 [] else -> S3 ]   (* deterministic *)
 \end{lstlisting}
 
-\section{Selection (Deterministic)}
-\label{sec:det-sel}
+\subsection{Simple If Statement}
+
+When \texttt{Start} is \op{\#[}, the statement is a \emph{simple
+if statement}.  A $S_j$ for which $G_j$ is true is executed,
+after which the statement terminates.  If no $G_j$ is true,
+the simple if statement is equivalent to \keyword{skip}.
 
 \begin{lstlisting}
-[ g1 -> S1 [] g2 -> S2 [] g3 -> S3 ]
+#[ G0 -> S0 [] G1 -> S1 [] ... [] Gn -> Sn ]
 \end{lstlisting}
 
-Deterministic selection (\op{[]} separator, Martin/FCSP).  Guards
-must be mutually exclusive; overlap is undefined behavior.
-An \keyword{else} guard may appear as the last alternative:
+is equivalent to:
 
 \begin{lstlisting}
-[ g1 -> S1 [] g2 -> S2 [] else -> S3 ]
+[ G0 -> S0 [] G1 -> S1 [] ... [] Gn -> Sn [] else -> skip ]
 \end{lstlisting}
 
-\section{Repetition}
+An \keyword{else} clause is not permitted in the simple if
+statement (it is implied).
 
-\begin{lstlisting}
-*[ body ]
-\end{lstlisting}
+\subsection{Repetition Statement}
 
-Executes \nonterminal{body} forever.  When \nonterminal{body}
-is a selection, the loop terminates when no guard is true:
+When \texttt{Start} is \op{*[}, the statement is a \emph{repetition
+statement}.  If no $G_i$ is true, the repetition is equivalent to
+\keyword{skip} (the loop terminates).  Otherwise a $S_j$ for which
+$G_j$ is true is executed, after which the repetition is repeated.
+
+The shorthand \texttt{*[ S ]} is short for \texttt{*[ true -> S ]}
+and means ``repeat \texttt{S} forever.''
 
 \begin{lstlisting}
 *[ [ a # b ->
@@ -1517,6 +1544,16 @@ is a selection, the loop terminates when no guard is true:
 \end{lstlisting}
 
 CHP loops are runtime constructs, not elaboration-time.
+
+\subsection{Deterministic vs.\ Nondeterministic}
+\label{sec:det-sel}
+
+When the separator is \op{[]}, the statement is \emph{deterministic}:
+the programmer guarantees that at most one guard is true at any time.
+When the separator is \op{:}, the statement is \emph{nondeterministic}:
+multiple guards may be true simultaneously and the implementation
+chooses one.  The implementation is permitted to use a more expensive
+mechanism for nondeterministic than for deterministic guarded commands.
 
 \section{Assert}
 
@@ -1562,8 +1599,16 @@ Creates $N$ concurrent instances.  $N$ must be elaboration-time constant.
 <& i : N : b[i]>       (* and-reduce *)
 <| i : N : b[i]>       (* or-reduce *)
 <^ i : N : b[i]>       (* xor-reduce *)
+<; i : N : body>        (* sequential, same as <i : N : body> *)
 \end{lstlisting}
 
+The sequential form \verb|<; i : N : body>| is the default: when
+no operator is given, \verb|<i : N : body>| is equivalent to
+\verb|<; i : N : body>|.
+
+Reduce expressions are runtime constructs.  $N$ is evaluated
+once at entry and need not be an elaboration-time constant.
+(Only parallel replication \verb|<,i:N:body>| requires constant~$N$.)
 
 \section{Scheduling Pragmas}
 \label{sec:pragmas}
@@ -2334,6 +2379,8 @@ non-terminals in \nonterminal{italic}.
 
 <selection> ::= `[' <guard> \{ `:' <guard> \} `]'
 \alt `[' <guard> \{ `[]' <guard> \} `]'
+\alt `\#[' <guard> \{ `:' <guard> \} `]'
+\alt `\#[' <guard> \{ `[]' <guard> \} `]'
 
 <guard> ::= <expr> `->' <chp\_stmt\_seq>
 \alt `else' `->' <chp\_stmt\_seq>
