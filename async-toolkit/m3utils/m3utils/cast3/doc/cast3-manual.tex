@@ -2757,6 +2757,7 @@ but are not synthesizable (following FCSP):
 \texttt{random(-x : int) : int} & Random \texttt{x}-bit value \\
 \texttt{simtime() : int} & Simulation time \\
 \texttt{walltime() : int} & Wall-clock time \\
+\texttt{time() : int} & Current time (implementation-defined) \\
 \end{tabular}
 \end{center}
 
@@ -3577,6 +3578,53 @@ procedure is used in constant expressions.
 \item The elaborator reports an error if an external procedure
   is declared but not found in the registry.
 \end{itemize}
+
+\section{Cast* Runtime Interfaces}
+
+The runtime type hierarchy is rooted at \texttt{CastType.T}
+(a Modula-3 object type).  Every CHP-3 value at the foreign
+function boundary is a \texttt{CastType.T}; subtypes provide
+type-specific access.  All numeric types use \texttt{Mpz.T}
+(arbitrary precision).  All errors are fatal --- no exceptions.
+
+The interfaces are in \texttt{cast3/runtime/src/}.  Style
+follows SRC-RR-113~\cite{srcrr113}.
+
+\begin{center}
+\begin{tabular}{lp{7.5cm}}
+\toprule
+Interface & Description \\
+\midrule
+\texttt{CastType} & Root.  Methods: \texttt{typeName()},
+  \texttt{toText()}.  Procedures: \texttt{ToInteger},
+  \texttt{ToMpz}, \texttt{IsNumeric}, \texttt{Width},
+  \texttt{IsTrue}. \\
+\texttt{CastNat} & Checked natural \texttt{nat[lo..hi]}.
+  Range checked on assignment; unbounded if \texttt{hi=NIL}. \\
+\texttt{CastInt} & Checked integer \texttt{int[lo..hi]}.
+  Signed variant of \texttt{CastNat}. \\
+\texttt{CastBits} & Truncating unsigned \texttt{bits[W]}.
+  Silent truncation to $W$ bits on assignment. \\
+\texttt{CastSbits} & Truncating signed \texttt{sbits[W]}.
+  Two's-complement wrapping. \\
+\texttt{CastBool} & Boolean.  \texttt{get()}, \texttt{set()},
+  \texttt{FromBool()}. \\
+\texttt{CastString} & Variable-length string.
+  Uses M3 \texttt{TEXT} internally. \\
+\texttt{CastRecord} & Named fields.  Access by name
+  (\texttt{TEXT}).  MSB-first for \texttt{pack}. \\
+\texttt{CastArray} & Fixed-range array.
+  Bounds-checked access. \\
+\texttt{CastEnum} & Enumeration.  0-based ordinals.
+  \texttt{TypeDesc} for ordinal/name mapping. \\
+\texttt{CastSet} & Set of enumeration.
+  Bit-vector backed.  Union, intersection, difference. \\
+\texttt{CastNil} & Nil type.  Carries no data. \\
+\texttt{CastGhost} & Ghost types: \texttt{seq}, \texttt{map},
+  \texttt{option}.  Simulation-only. \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 
 %======================================================================
