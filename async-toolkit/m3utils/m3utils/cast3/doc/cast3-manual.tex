@@ -37,6 +37,11 @@
 \setlength{\grammarparsep}{4pt}
 \setlength{\grammarindent}{10em}
 
+% Index support
+\usepackage{imakeidx}
+\makeindex[name=syntax, title={Syntax Index}]
+\makeindex[name=general, title={General Index}]
+
 % Hyperlinks
 \usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
             urlcolor=blue]{hyperref}
@@ -398,6 +403,7 @@ CAST-3 source files are ASCII text.  Only printable characters
 return (13) are permitted.
 
 \section{Identifiers}
+\index[syntax]{identifier}
 
 An identifier is a letter or underscore followed by zero or more
 letters, digits, or underscores:
@@ -409,6 +415,7 @@ ident = [a-zA-Z_][a-zA-Z0-9_]*
 Identifiers are case-sensitive.
 
 \section{Reserved Words}
+\index[syntax]{reserved words}
 
 \begin{lstlisting}
 abort       abstract    array       as        assert
@@ -429,6 +436,10 @@ succ        task        true        type      val       var
 \section{Literals}
 
 \subsection{Integer Literals}
+\index[syntax]{literal!integer}
+\index[syntax]{0x@\texttt{0x} (hex literal)}
+\index[syntax]{0b@\texttt{0b} (binary literal)}
+\index[syntax]{0o@\texttt{0o} (octal literal)}
 
 \begin{itemize}
 \item Decimal: \texttt{0}, \texttt{42}, \texttt{255}
@@ -442,10 +453,14 @@ Integer literals have unbounded precision.  The parser and elaborator
 must handle values exceeding $2^{64}$.
 
 \subsection{Boolean Literals}
+\index[syntax]{literal!boolean}
+\index[syntax]{true@\texttt{true}}
+\index[syntax]{false@\texttt{false}}
 
 \keyword{true} and \keyword{false}.
 
 \subsection{String Literals}
+\index[syntax]{literal!string}
 
 A string literal is a pair of double quotes enclosing a sequence
 of printing characters (excluding unescaped double quote) and
@@ -463,6 +478,40 @@ Escape sequences (following FCSP):
 \verb|\OOO|~(octal byte 0--255).
 
 \section{Operators and Punctuation}
+\index[syntax]{+@\texttt{+}!addition}
+\index[syntax]{-@\texttt{-}!subtraction}
+\index[syntax]{*@\texttt{*}!multiplication}
+\index[syntax]{/@\texttt{/}!truncated division}
+\index[syntax]{\%@\texttt{\%}!truncated remainder}
+\index[syntax]{div@\texttt{div}!floored division}
+\index[syntax]{mod@\texttt{mod}!floored remainder}
+\index[syntax]{**@\texttt{**}!exponentiation}
+\index[syntax]{=@\texttt{=}!equality}
+\index[syntax]{\#@\texttt{\#}!not-equal}
+\index[syntax]{<@\texttt{<}!less than}
+\index[syntax]{>@\texttt{>}!greater than}
+\index[syntax]{<=@\texttt{<=}}
+\index[syntax]{>=@\texttt{>=}}
+\index[syntax]{\&@\texttt{\&}!bitwise and}
+\index[syntax]{|@\texttt{|}!bitwise or}
+\index[syntax]{\^@\texttt{\^{}}!bitwise xor}
+\index[syntax]{\~@\texttt{\~{}}!bitwise not}
+\index[syntax]{<<@\texttt{<<}!shift left}
+\index[syntax]{>>@\texttt{>>}!shift right}
+\index[syntax]{\&\&@\texttt{\&\&}!short-circuit and}
+\index[syntax]{||@\texttt{||}!short-circuit or}
+\index[syntax]{<?@\texttt{<? ... >}!conditional expression}
+\index[syntax]{!@\texttt{!}!send}
+\index[syntax]{?@\texttt{?}!receive expression}
+\index[syntax]{\#@\texttt{\#}!probe (prefix)}
+\index[syntax]{\#?@\texttt{\#?}!peek}
+\index[syntax]{in@\texttt{in}!set membership}
+\index[syntax]{:=@\texttt{:=}!assignment}
+\index[syntax]{..@\texttt{..}!range}
+\index[syntax]{->@\texttt{->}!guard arrow}
+\index[syntax]{.@\texttt{.}!field access}
+\index[syntax]{;@\texttt{;}!sequential composition}
+\index[syntax]{,@\texttt{,}!parallel composition}
 
 \begin{center}
 \begin{tabular}{ll}
@@ -497,6 +546,8 @@ Note: \op{\#} is overloaded: binary not-equal (\texttt{a \# b})
 and unary probe (\texttt{\#Chan}).
 
 \section{Comments}
+\index[syntax]{comment!block \texttt{(* ... *)}}
+\index[syntax]{comment!line \texttt{//}}
 
 \begin{itemize}
 \item Block comments: \texttt{(* ... *)} --- nest, following Modula-3.
@@ -516,6 +567,8 @@ type determines what happens at assignment.
 \section{Storage Types}
 
 \subsection{Checked Naturals: \keyword{nat[lo..hi]}}
+\index[syntax]{nat@\texttt{nat}!checked natural type}
+\index[syntax]{type!nat}
 
 \begin{lstlisting}
 nat[lo..hi]     (* explicit range, lo >= 0 *)
@@ -531,6 +584,8 @@ All expressions compute in unbounded integer; the storage type
 at assignment determines checking.
 
 \subsection{Checked Integers: \keyword{int[lo..hi]}}
+\index[syntax]{int@\texttt{int}!checked integer type}
+\index[syntax]{type!int}
 
 \begin{lstlisting}
 int[lo..hi]     (* explicit signed range *)
@@ -540,6 +595,8 @@ int[W]          (* sugar for int[-2**(W-1) .. 2**(W-1)-1] *)
 Signed variant of \keyword{nat}.  Same checked overflow behavior.
 
 \subsection{Truncating Unsigned Ring: \keyword{bits[W]}}
+\index[syntax]{bits@\texttt{bits}!truncating unsigned type}
+\index[syntax]{type!bits}
 
 \begin{lstlisting}
 bits[W]         (* W-bit unsigned, wraps on overflow *)
@@ -557,6 +614,8 @@ annotation}: checked (nat) vs.\ truncating (bits).  In
 expressions, both use unbounded arithmetic.
 
 \subsection{Truncating Signed Ring: \keyword{sbits[W]}}
+\index[syntax]{sbits@\texttt{sbits}!truncating signed type}
+\index[syntax]{type!sbits}
 
 \begin{lstlisting}
 sbits[W]        (* W-bit signed two's complement, wraps *)
@@ -565,12 +624,16 @@ sbits[W]        (* W-bit signed two's complement, wraps *)
 Signed variant of \keyword{bits}.  Wraps on overflow.
 
 \subsection{Boolean: \keyword{bool}}
+\index[syntax]{bool@\texttt{bool}}
+\index[syntax]{type!bool}
 
 Two values: \keyword{true} and \keyword{false}.
 Operators: \op{\&}~(and), \op{|}~(or), \op{\^{}}~(xor),
 \op{\~{}}~(not).  Distinct from \keyword{nat[0..1]}.
 
 \subsection{String: \keyword{string}}
+\index[syntax]{string@\texttt{string}!type}
+\index[syntax]{type!string}
 
 The type \keyword{string} contains all sequences of characters,
 where a character is one of 256 values (following FCSP).
@@ -640,6 +703,7 @@ design may use unbounded integers on channels.  The synthesizer
 enforces the restriction, not the elaborator.
 
 \section{Default Initializers}
+\index[general]{default initializer}
 
 \begin{center}
 \begin{tabular}{ll}
@@ -657,6 +721,7 @@ Array & Per-element defaults \\
 \end{center}
 
 \section{Assignability}
+\index[general]{assignability}
 \label{sec:assignability}
 
 A value is assignable to a variable of the same type.
@@ -684,6 +749,8 @@ When types differ, the following rules apply
 \end{itemize}
 
 \section{Type Equivalence}
+\index[general]{type equivalence}
+\index[general]{structural equivalence}
 
 CHP-3 uses structural equivalence: two types with the same
 structure are the same type.  There is no \keyword{branded}
@@ -694,6 +761,9 @@ produced by different generic instantiations are compared
 structurally like any other types.
 
 \section{Record Types}
+\index[syntax]{record@\texttt{record}}
+\index[syntax]{type!record}
+\index[syntax]{end@\texttt{end}!record}
 
 \begin{lstlisting}
 type header = record
@@ -728,6 +798,13 @@ h.data := 0xDEADBEEF;
 \end{lstlisting}
 
 \section{Enumeration Types}
+\index[syntax]{type!enumeration}
+\index[syntax]{first@\texttt{first}}
+\index[syntax]{last@\texttt{last}}
+\index[syntax]{succ@\texttt{succ}}
+\index[syntax]{pred@\texttt{pred}}
+\index[syntax]{ord@\texttt{ord}}
+\index[syntax]{val@\texttt{val}}
 
 \begin{lstlisting}
 type state = { idle, fetch, execute, writeback };
@@ -748,6 +825,13 @@ are legal.  Built-in operations:
 \end{center}
 
 \section{Representation Types}
+\index[syntax]{represents@\texttt{represents}}
+\index[syntax]{type!represents}
+\index[syntax]{onehot@\texttt{onehot}}
+\index[syntax]{gray@\texttt{gray}}
+\index[syntax]{rep@\texttt{rep}}
+\index[syntax]{abstract@\texttt{abstract}}
+\index[syntax]{decode@\texttt{decode}}
 
 \begin{lstlisting}
 type s_oh   = represents state as onehot;
@@ -765,6 +849,8 @@ Conversion: \op{rep(e, T)} (abstract to representation),
 \op{decode(bits, T)} (raw bits to abstract).
 
 \section{Set Types}
+\index[syntax]{set@\texttt{set of}}
+\index[syntax]{type!set}
 
 \begin{lstlisting}
 type irq_set = set of irq;
@@ -799,6 +885,9 @@ This replaces long chains of
 \texttt{op = X [] op = Y [] op = Z ->~...}.
 
 \section{Array Types}
+\index[syntax]{array@\texttt{array}}
+\index[syntax]{type!array}
+\index[syntax]{of@\texttt{of}}
 
 \begin{lstlisting}
 var mem : array [0..1023] of bits[32];
@@ -817,6 +906,8 @@ be open in some dimensions and fixed in others:
 \texttt{array of array [0..3] of nat[8]}.
 
 \section{Nil Type}
+\index[syntax]{nil@\texttt{nil}}
+\index[syntax]{type!nil}
 
 The type \keyword{nil} carries no data.  It is used for
 synchronization-only channels where the handshake itself is the
@@ -830,6 +921,9 @@ A receive on a \texttt{nil} channel consumes the token but yields
 no value: \texttt{Interrupt?} completes the handshake.
 
 \section{Channels}
+\index[syntax]{channel@\texttt{channel}}
+\index[syntax]{slack@\texttt{slack}}
+\index[syntax]{new@\texttt{new}}
 
 A channel is an untyped connection handle.  It connects exactly
 one sender (output port) to one receiver (input port).  The type
@@ -851,6 +945,11 @@ $0 \le c_S - c_R \le \Sigma$.  When omitted, slack defaults to~1.
 sender and receiver must be simultaneously ready).
 
 \section{Process Types}
+\index[syntax]{process@\texttt{process}}
+\index[syntax]{type!process}
+\index[syntax]{port@\texttt{port}!type constructor}
+\index[syntax]{-@\texttt{-}!input port direction}
+\index[syntax]{+@\texttt{+}!output port direction}
 
 \begin{lstlisting}
 type T <: process (-L : port nat[8]; +R : port nat[8]);
@@ -955,6 +1054,8 @@ Types & Rule \\
 
 %======================================================================
 \chapter{Interfaces}
+\index[syntax]{interface@\texttt{interface}}
+\index[syntax]{end@\texttt{end}!interface}
 \label{ch:interfaces}
 %======================================================================
 
@@ -981,6 +1082,9 @@ The closing \keyword{end} must repeat the interface name,
 followed by a period.
 
 \section{Declarations in Interfaces}
+\index[syntax]{type@\texttt{type}!declaration}
+\index[syntax]{const@\texttt{const}!declaration}
+\index[syntax]{<:@\texttt{<:}!opaque type bound}
 
 An interface may contain:
 
@@ -1042,6 +1146,9 @@ will reveal the concrete process body.
 
 %======================================================================
 \chapter{Modules}
+\index[syntax]{module@\texttt{module}}
+\index[syntax]{begin@\texttt{begin}!module body}
+\index[syntax]{end@\texttt{end}!module}
 \label{ch:modules}
 %======================================================================
 
@@ -1073,6 +1180,9 @@ It may call procedures, assign to module-level variables,
 and run assertions.  If empty, write \texttt{begin end}.
 
 \section{Reveal}
+\index[syntax]{reveal@\texttt{reveal}}
+\index[syntax]{reveal@\texttt{reveal}!definitive}
+\index[syntax]{reveal@\texttt{reveal}!partial}
 \label{sec:reveal}
 
 A \keyword{reveal} provides information about an opaque type.
@@ -1140,6 +1250,7 @@ The typical pattern is:
 \end{enumerate}
 
 \section{Exports}
+\index[syntax]{exports@\texttt{exports}}
 \label{sec:exports}
 
 A module \emph{always} exports its like-named interface.
@@ -1214,6 +1325,8 @@ are module-private.
 
 %======================================================================
 \chapter{Generics and Parameters}
+\index[syntax]{generics}
+\index[syntax]{parameter!generic}
 \label{ch:generics}
 %======================================================================
 
@@ -1360,6 +1473,9 @@ handling.
 
 %======================================================================
 \chapter{Imports}
+\index[syntax]{import@\texttt{import}}
+\index[syntax]{from@\texttt{from}!\texttt{from ... import}}
+\index[syntax]{as@\texttt{as}!import renaming}
 \label{ch:imports}
 %======================================================================
 
@@ -1410,6 +1526,9 @@ Brings names into scope without qualification.
 
 %======================================================================
 \chapter{Procedures and Tasks}
+\index[syntax]{procedure@\texttt{procedure}}
+\index[syntax]{task@\texttt{task}}
+\index[syntax]{external@\texttt{external}}
 \label{ch:procs}
 %======================================================================
 
@@ -1598,6 +1717,10 @@ language targets (M3, Scheme, C), and type mapping.
 
 %======================================================================
 \chapter{Process Bodies}
+\index[syntax]{chp@\texttt{chp}}
+\index[syntax]{subcells@\texttt{subcells}}
+\index[syntax]{prs@\texttt{prs}}
+\index[syntax]{env@\texttt{env}}
 \label{ch:process}
 %======================================================================
 
@@ -1628,6 +1751,8 @@ end;
 A process body may contain at most one of each block type: at most one \keyword{chp}, one \keyword{subcells}, one \keyword{prs}, and one \keyword{env}.
 
 \section{Shared Variables}
+\index[syntax]{shared@\texttt{shared}!type constructor}
+\index[syntax]{+-@\texttt{+-}!read-write direction}
 
 A \emph{shared variable} is a variable accessible by multiple
 processes without channel protocol.  The keyword \keyword{shared}
@@ -1749,6 +1874,7 @@ Each named environment is a self-contained testbench.
 
 %======================================================================
 \chapter{Statements}
+\index[syntax]{statement}
 \label{ch:stmts}
 %======================================================================
 
@@ -1770,6 +1896,8 @@ An abort or assert failure during elaboration causes
 elaboration to fail; execution does not occur.
 
 \section{Variable Declaration}
+\index[syntax]{var@\texttt{var}!declaration}
+\index[syntax]{statement!variable declaration}
 
 \begin{lstlisting}
 var x : nat[8];
@@ -1790,6 +1918,13 @@ parenthesized groups introduce scopes.  Variables in a guard branch
 are local to that branch (FCSP rules).
 
 \section{Assignment}
+\index[syntax]{:=@\texttt{:=}!assignment statement}
+\index[syntax]{statement!assignment}
+\index[syntax]{+=@\texttt{+=}!compound assignment}
+\index[syntax]{-=@\texttt{-=}!compound assignment}
+\index[syntax]{*=@\texttt{*=}!compound assignment}
+\index[syntax]{++@\texttt{++}!increment}
+\index[syntax]{--@\texttt{-{}-}!decrement}
 
 \begin{lstlisting}
 x := x + 1;
@@ -1812,6 +1947,8 @@ sugar: \texttt{x++} is equivalent to \texttt{x := x + 1} and
 \texttt{x--} to \texttt{x := x - 1}.
 
 \section{Skip}
+\index[syntax]{skip@\texttt{skip}}
+\index[syntax]{statement!skip}
 
 \begin{lstlisting}
 skip
@@ -1821,6 +1958,8 @@ The no-op \keyword{skip} statement, when activated in any state,
 terminates in the same state.
 
 \section{Abort}
+\index[syntax]{abort@\texttt{abort}}
+\index[syntax]{statement!abort}
 
 \begin{lstlisting}
 abort
@@ -1831,6 +1970,8 @@ a checked runtime error and does not terminate.  (Called
 \emph{error} in FCSP.)
 
 \section{Sequential Composition}
+\index[syntax]{;@\texttt{;}!sequential composition}
+\index[syntax]{statement!sequential composition}
 
 \begin{lstlisting}
 S1; S2; S3
@@ -1841,6 +1982,8 @@ If $S_1$ causes a runtime error or loops forever, $S_2$ is
 not executed.
 
 \section{Parallel Composition}
+\index[syntax]{,@\texttt{,}!parallel composition}
+\index[syntax]{statement!parallel composition}
 
 \begin{lstlisting}
 A?a, B?b, C?c
@@ -1867,6 +2010,10 @@ S0; S1, S2; S3        (* S0, then S1||S2, then S3 *)
 \end{lstlisting}
 
 \section{Guarded Commands}
+\index[syntax]{guarded command}
+\index[syntax]{[]@\texttt{[]}!deterministic separator}
+\index[syntax]{:@\texttt{:}!nondeterministic separator}
+\index[syntax]{else@\texttt{else}!guard}
 
 A guarded command list has the general form (following FCSP):
 
@@ -1885,6 +2032,8 @@ where:
 \end{itemize}
 
 \subsection{Selection Statement}
+\index[syntax]{[@\texttt{[...]}!selection}
+\index[syntax]{statement!selection}
 
 When \texttt{Start} is \op{[}, the statement is a \emph{selection
 statement}.  Execution suspends until at least one $G_i$ is true,
@@ -1904,6 +2053,8 @@ interpreted as the expression $\lnot G_0 \land \lnot G_1 \land
 \end{lstlisting}
 
 \subsection{Simple If Statement}
+\index[syntax]{\#[@\texttt{\#[...]}!simple if}
+\index[syntax]{statement!simple if}
 
 When \texttt{Start} is \op{\#[}, the statement is a \emph{simple
 if statement}.  A $S_j$ for which $G_j$ is true is executed,
@@ -1924,6 +2075,8 @@ An \keyword{else} clause is not permitted in the simple if
 statement (it is implied).
 
 \subsection{Repetition Statement}
+\index[syntax]{*[@\texttt{*[...]}!repetition}
+\index[syntax]{statement!repetition}
 
 When \texttt{Start} is \op{*[}, the statement is a \emph{repetition
 statement}.  If no $G_i$ is true, the repetition is equivalent to
@@ -1974,6 +2127,7 @@ guards reference only local variables), it may treat this as a
 runtime error (following FCSP).
 
 \section{Deadlock}
+\index[general]{deadlock}
 
 A \emph{deadlock} is a state in which some number of processes
 are permanently blocked from making progress (following FCSP).
@@ -1983,6 +2137,8 @@ deadlock as a runtime error.  If the implementation detects a
 it should offer an option not to treat it as an error.
 
 \section{Assert}
+\index[syntax]{assert@\texttt{assert}}
+\index[syntax]{statement!assert}
 
 Two forms (following FCSP):
 
@@ -1999,6 +2155,8 @@ by the implementation for error messages.  If the boolean is
 to skip evaluation of the string argument.
 
 \section{Print}
+\index[syntax]{print@\texttt{print}}
+\index[syntax]{statement!print}
 
 Three overloads (following FCSP):
 
@@ -2019,6 +2177,8 @@ For booleans: \keyword{false} prints \texttt{0x0};
 \keyword{true} prints \texttt{0x1}.
 
 \section{Counted Loops}
+\index[syntax]{<i:N:body>@\texttt{<i:N:body>}!counted loop}
+\index[syntax]{statement!counted loop}
 
 \subsection{Sequential Counted Loop (Runtime)}
 
@@ -2031,6 +2191,7 @@ Runtime counted loop (M3 FOR semantics).  $N$ evaluated once at entry;
 $N$ need not be elaboration-time constant.
 
 \subsection{Parallel Replication (Elaboration-Time)}
+\index[syntax]{<,i:N:body>@\texttt{<,i:N:body>}!parallel replication}
 
 \begin{lstlisting}
 <,i : N : body>
@@ -2039,6 +2200,12 @@ $N$ need not be elaboration-time constant.
 Creates $N$ concurrent instances.  $N$ must be elaboration-time constant.
 
 \section{Reduce Expressions}
+\index[syntax]{reduce expression}
+\index[syntax]{<+@\texttt{<+}!sum reduce}
+\index[syntax]{<*@\texttt{<*}!product reduce}
+\index[syntax]{<\&@\texttt{<\&}!and reduce}
+\index[syntax]{<|@\texttt{<|}!or reduce}
+\index[syntax]{<\^@\texttt{<\^{}}!xor reduce}
 
 \begin{lstlisting}
 <+ i : N : a[i]>       (* sum *)
@@ -2064,6 +2231,8 @@ $-1$ (all ones) for \op{\&} on integers, \keyword{true} for
 \keyword{false} for \op{|} and \op{\^{}} on booleans.
 
 \section{Scheduling Pragmas}
+\index[syntax]{pragma@\texttt{pragma}}
+\index[syntax]{statement!pragma}
 \label{sec:pragmas}
 
 The \keyword{pragma} statement provides hints to the synthesis
@@ -2107,10 +2276,12 @@ S-expression form: \texttt{(pragma "name" (arg1 arg2 \ldots))}.
 
 %======================================================================
 \chapter{Expressions}
+\index[syntax]{expression}
 \label{ch:expr}
 %======================================================================
 
 \section{Operator Precedence}
+\index[syntax]{precedence}
 
 From lowest to highest:
 
@@ -2142,6 +2313,13 @@ except \op{**} (right-associative).  The conditional expression
 infix operator; see~\S\ref{sec:cond-expr}.
 
 \section{Arithmetic Operators}
+\index[syntax]{+@\texttt{+}!arithmetic}
+\index[syntax]{-@\texttt{-}!arithmetic}
+\index[syntax]{*@\texttt{*}!arithmetic}
+\index[syntax]{/@\texttt{/}!truncated division}
+\index[syntax]{\%@\texttt{\%}!truncated remainder}
+\index[syntax]{div@\texttt{div}}
+\index[syntax]{mod@\texttt{mod}}
 
 \op{+}, \op{-}, \op{*}, \op{/}~(truncated integer quotient),
 \op{\%}~(truncated integer remainder), \op{**}~(exponentiation).
@@ -2180,6 +2358,8 @@ Use \keyword{div}/\keyword{mod} when floored semantics are
 needed (e.g., modular arithmetic on signed values).
 
 \section{Bracketed Conditional Expression}
+\index[syntax]{<?@\texttt{<? ... >}!conditional expression}
+\index[syntax]{expression!conditional}
 \label{sec:cond-expr}
 
 \begin{lstlisting}
@@ -2200,6 +2380,7 @@ earlier drafts.  The postfix \texttt{?} is now reserved for
 receive-expressions (\S\ref{sec:recv-expr}).
 
 \section{Nondeterministic Value}
+\index[syntax]{\_@\texttt{\_}!nondeterministic value}
 
 The identifier \op{\_} (underscore) serves two purposes:
 \begin{itemize}[nosep]
@@ -2209,6 +2390,10 @@ The identifier \op{\_} (underscore) serves two purposes:
 \end{itemize}
 
 \section{Bitwise and Logical Operators}
+\index[syntax]{\&@\texttt{\&}!bitwise/logical and}
+\index[syntax]{|@\texttt{|}!bitwise/logical or}
+\index[syntax]{\^@\texttt{\^{}}!bitwise/logical xor}
+\index[syntax]{\~@\texttt{\~{}}!bitwise/logical not}
 
 The operators \op{\&}, \op{|}, \op{\^{}}, \op{\~{}} are
 overloaded for both integer and boolean operands
@@ -2228,6 +2413,7 @@ Operator & Integer & Boolean \\
 \end{center}
 
 \section{The \op{+} Operator}
+\index[syntax]{+@\texttt{+}!string concatenation}
 
 \op{+} is overloaded (following FCSP):
 
@@ -2241,6 +2427,8 @@ Operator & Integer & Boolean \\
 \end{center}
 
 \section{Shift Operators}
+\index[syntax]{<<@\texttt{<<}!shift left}
+\index[syntax]{>>@\texttt{>>}!shift right}
 
 \op{<<} and \op{>>} interpret the first operand as a
 two's-complement number (following FCSP).  \texttt{x << y}
@@ -2250,17 +2438,24 @@ is negative.  If \texttt{y} is negative, \texttt{x >> y} is
 \texttt{x << (-y)} and vice versa.
 
 \section{Exponentiation}
+\index[syntax]{**@\texttt{**}!exponentiation}
 
 \texttt{x ** y} is \texttt{x} raised to the \texttt{y}th power.
 Right-associative: \texttt{a ** b ** c} is \texttt{a ** (b ** c)}.
 
 \section{Relational Operators}
+\index[syntax]{=@\texttt{=}!equality}
+\index[syntax]{\#@\texttt{\#}!not-equal}
+\index[syntax]{<@\texttt{<}!less than}
+\index[syntax]{>@\texttt{>}!greater than}
 
 All relational operators return \keyword{bool} (following FCSP).
 \op{=}~and \op{\#} accept integer or boolean operands.
 \op{<}, \op{>}, \op{<=}, \op{>=} accept only integer operands.
 
 \section{Short-Circuit Operators}
+\index[syntax]{\&\&@\texttt{\&\&}!short-circuit and}
+\index[syntax]{||@\texttt{||}!short-circuit or}
 \label{sec:shortcircuit}
 
 \op{\&\&} and \op{||} are short-circuit logical operators
@@ -2277,6 +2472,9 @@ If \texttt{x} is zero, \texttt{x~\&\&~y} is \keyword{false}
 without evaluating \texttt{y}.
 
 \section{Postfix Operators}
+\index[syntax]{.@\texttt{.}!field access}
+\index[syntax]{[@\texttt{[]}!array access}
+\index[syntax]{\{:\}@\texttt{\{hi:lo\}}!bit range}
 
 \begin{itemize}[nosep]
 \item Field access: \texttt{x.field}
@@ -2294,6 +2492,14 @@ of the two's-complement representation of \texttt{e}
 writable designator if \texttt{e} is a writable designator.
 
 \section{Type Operations}
+\index[syntax]{bitsize@\texttt{bitsize}}
+\index[syntax]{bytesize@\texttt{bytesize}}
+\index[syntax]{first@\texttt{first}}
+\index[syntax]{last@\texttt{last}}
+\index[syntax]{succ@\texttt{succ}}
+\index[syntax]{pred@\texttt{pred}}
+\index[syntax]{ord@\texttt{ord}}
+\index[syntax]{val@\texttt{val}}
 
 \begin{center}
 \begin{tabular}{ll}
@@ -2312,6 +2518,8 @@ writable designator if \texttt{e} is a writable designator.
 \end{center}
 
 \section{Pack and Unpack}
+\index[syntax]{pack@\texttt{pack}}
+\index[syntax]{unpack@\texttt{unpack}}
 
 \keyword{pack} converts a record instance to a packed integer word:
 
@@ -2333,6 +2541,8 @@ record declaration occupies the most significant bits (per FCSP manual
 \S5.2.8: ``Structures are packed into higher-order bits first.'').
 
 \section{Boolean/Integer Conversion}
+\index[syntax]{b2i@\texttt{b2i}!bool to int}
+\index[syntax]{i2b@\texttt{i2b}!int to bool}
 
 CHP-3 provides explicit conversion between \keyword{bool} and integer:
 
@@ -2349,6 +2559,11 @@ Implicit conversion is intentionally absent: guards require
 \texttt{true = -1}; this is an intentional difference.
 
 \section{Built-In Functions}
+\index[syntax]{min@\texttt{min}}
+\index[syntax]{max@\texttt{max}}
+\index[syntax]{abs@\texttt{abs}}
+\index[syntax]{log2@\texttt{log2}}
+\index[syntax]{string@\texttt{string}!conversion function}
 
 The following functions are inherited from FCSP:
 
@@ -2388,6 +2603,10 @@ but are not synthesizable (following FCSP):
 \end{center}
 
 \section{Blocks}
+\index[syntax]{var@\texttt{var}!block}
+\index[syntax]{begin@\texttt{begin}!block}
+\index[syntax]{end@\texttt{end}!block}
+\index[syntax]{block}
 \label{sec:blocks}
 
 A \emph{block} consists of a declaration section followed by
@@ -2444,6 +2663,7 @@ further blocks, each introducing its own scope.
 
 %======================================================================
 \chapter{Channel Operations}
+\index[syntax]{channel!operations}
 \label{ch:chanops}
 %======================================================================
 
@@ -2452,6 +2672,10 @@ process bodies and task bodies.  They are not available at
 elaboration time.
 
 \section{Send and Receive}
+\index[syntax]{!@\texttt{!}!send statement}
+\index[syntax]{?@\texttt{?}!receive statement}
+\index[syntax]{statement!send}
+\index[syntax]{statement!receive}
 
 \begin{lstlisting}
 R!x;          (* send x on output port R *)
@@ -2467,6 +2691,7 @@ until the other end is ready (rendezvous).  See the slack
 semantics in~\S\ref{ch:types} for the synchronization constraint.
 
 \section{Receive-Discard}
+\index[syntax]{?@\texttt{?}!receive-discard}
 
 \begin{lstlisting}
 L?_             (* receive and discard *)
@@ -2476,6 +2701,8 @@ L?              (* standalone: same effect *)
 For \keyword{nil} channels or when the value is not needed.
 
 \section{Probe}
+\index[syntax]{\#@\texttt{\#}!probe}
+\index[syntax]{expression!probe}
 
 \begin{lstlisting}
 #Chan
@@ -2502,6 +2729,8 @@ reactive process that services whichever port is ready:
 \end{lstlisting}
 
 \section{Receive Expression}
+\index[syntax]{?@\texttt{?}!receive expression}
+\index[syntax]{expression!receive}
 \label{sec:recv-expr}
 
 \begin{lstlisting}
@@ -2523,6 +2752,8 @@ x := L?;            (* equivalent to L?x *)
 \end{lstlisting}
 
 \section{Peek Expression}
+\index[syntax]{\#?@\texttt{\#?}!peek expression}
+\index[syntax]{expression!peek}
 \label{sec:peek-expr}
 
 \begin{lstlisting}
@@ -2547,6 +2778,7 @@ channel to commit to based on the pending value.
 
 %======================================================================
 \chapter{Subcells: Structural Wiring}
+\index[syntax]{subcells@\texttt{subcells}!structural wiring}
 \label{ch:subcells}
 %======================================================================
 
@@ -2604,6 +2836,13 @@ creating a new process instance.
 
 %======================================================================
 \chapter{Ghost State and Contracts}
+\index[syntax]{ghost@\texttt{ghost}!variable}
+\index[syntax]{assume@\texttt{assume}}
+\index[syntax]{guarantee@\texttt{guarantee}}
+\index[syntax]{invariant@\texttt{invariant}}
+\index[syntax]{option@\texttt{option}!ghost type}
+\index[syntax]{seq@\texttt{seq of}!ghost type}
+\index[syntax]{map@\texttt{map from ... to}!ghost type}
 \label{ch:ghost}
 %======================================================================
 
@@ -3170,5 +3409,9 @@ but are recommended for consistency across CAST-3 codebases:
 \item Variables and ports: camelCase or snake\_case
 \end{itemize}
 
+
+\clearpage
+\printindex[syntax]
+\printindex[general]
 
 \end{document}
