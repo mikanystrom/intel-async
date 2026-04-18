@@ -905,6 +905,19 @@ whose bounds are determined at runtime.  Use \texttt{first(a)} and
 be open in some dimensions and fixed in others:
 \texttt{array of array [0..3] of nat[8]}.
 
+For multidimensional arrays, \texttt{a[i, j]} is shorthand for
+\texttt{a[i][j]} (partial indexing returns a sub-array).
+
+Arrays may be indexed by an enumeration type (following M3):
+
+\begin{lstlisting}
+var tbl : array state of bits[8];
+tbl[idle] := 0xFF;
+\end{lstlisting}
+
+The enum provides the index range; no brackets are needed.
+Not available for representation types.
+
 \section{Nil Type}
 \index[syntax]{nil@\texttt{nil}}
 \index[syntax]{type!nil}
@@ -1284,6 +1297,8 @@ end SkidBuffer.
 Rules:
 \begin{itemize}[nosep]
 \item A module always exports its like-named interface (implicit).
+  This differs from M3 (SRC-RR-52~\S5), where a module may
+  omit self-export.
 \item \keyword{exports} adds to, does not replace, the self-export.
 \item A module may export multiple interfaces.
 \item Only one module may export a given interface in a program.
@@ -2183,12 +2198,13 @@ For booleans: \keyword{false} prints \texttt{0x0};
 \subsection{Sequential Counted Loop (Runtime)}
 
 \begin{lstlisting}
-<i : N : body>
+<i : N : body>          (* i ranges over 0..N-1 *)
+<i : Lo..Hi : body>     (* i ranges over Lo..Hi *)
 \end{lstlisting}
 
-Runtime counted loop (M3 FOR semantics).  $N$ evaluated once at entry;
-\texttt{i} is read-only, scoped to body.  $N=0$ means zero iterations.
-$N$ need not be elaboration-time constant.
+Runtime counted loop (M3 FOR semantics).  Bounds evaluated once at
+entry; \texttt{i} is read-only, scoped to body.  Empty range means
+zero iterations.  Bounds need not be elaboration-time constants.
 
 \subsection{Parallel Replication (Elaboration-Time)}
 \index[syntax]{<,i:N:body>@\texttt{<,i:N:body>}!parallel replication}
@@ -2584,10 +2600,29 @@ returns values for these cases).
 fixed-width types.  \texttt{bytesize(T)} $= \lceil
 \texttt{bitsize(T)} / 8 \rceil$.
 
-Type operations: \texttt{succ(last(T))} and
-\texttt{pred(first(T))} are checked runtime errors (per M3).
-\texttt{decode(e, T)} with an invalid bit pattern is a
-checked runtime error.
+Type operation signatures:
+
+\begin{center}
+\begin{tabular}{ll}
+\texttt{first(-T : type) : T} & First value of ordinal type \\
+\texttt{last(-T : type) : T} & Last value \\
+\texttt{succ(-e : T) : T} & Successor \\
+\texttt{pred(-e : T) : T} & Predecessor \\
+\texttt{ord(-e : T) : int} & Ordinal to integer \\
+\texttt{val(-n : int; -T : type) : T} & Integer to ordinal \\
+\texttt{rep(-e : T; -R : type) : R} & Abstract to representation \\
+\texttt{abstract(-e : R) : T} & Representation to abstract \\
+\texttt{decode(-e : int; -T : type) : T} & Raw bits to abstract \\
+\end{tabular}
+\end{center}
+
+Edge cases: \texttt{succ(last(T))} and \texttt{pred(first(T))}
+are checked runtime errors (per M3).  \texttt{decode(e, T)} with
+an invalid bit pattern is a checked runtime error.
+
+\texttt{pack} packing order for arrays within records: element~0
+in the least significant bits; earlier indexes change slowest for
+multidimensional arrays (following FCSP).
 
 \subsection{Simulation-Only Functions}
 
@@ -3102,6 +3137,7 @@ non-terminals in \nonterminal{italic}.
 \alt `\{' <enum\_list> `\}'
 \alt `set' `of' <type\_expr>
 \alt `array' `[' <expr> `..' <expr> `]' `of' <type\_expr>
+\alt `array' <ident> `of' <type\_expr>
 \alt `array' `of' <type\_expr>
 \alt `channel'
 \alt `represents' <type\_expr> `as' <encoding>
@@ -3253,8 +3289,10 @@ non-terminals in \nonterminal{italic}.
 \alt `abs' `(' <expr> `)'
 \alt `b2i' `(' <expr> `)'
 \alt `i2b' `(' <expr> `)'
+\alt `none'
+\alt `some' `(' <expr> `)'
 \alt `\_'
-\alt `\{' <expr\_list> `\}'
+\alt `set' `of' <type\_expr> `\{' <expr\_list> `\}'
 \alt `(' <expr> `)'
 \alt `<?' <expr> `->' <expr> `:' `else' `->' <expr> `>'
 \alt <reduce\_loop>
