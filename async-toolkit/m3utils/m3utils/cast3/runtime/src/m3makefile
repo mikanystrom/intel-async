@@ -11,22 +11,22 @@ import("libm3")
 import("mpz")
 
 % Root type
-interface("CastType")
+Module("CastType")
 
 % Scalar types
-interface("CastNat")
-interface("CastInt")
-interface("CastBits")
-interface("CastSbits")
-interface("CastBool")
-interface("CastString")
-interface("CastNil")
+Module("CastNat")
+Module("CastInt")
+Module("CastBits")
+Module("CastSbits")
+Module("CastBool")
+Module("CastString")
+Module("CastNil")
 
 % Composite types
-interface("CastRecord")
-interface("CastEnum")
-interface("CastArray")
-interface("CastSet")
+Module("CastRecord")
+Module("CastEnum")
+Module("CastArray")
+Module("CastSet")
 interface("CastRepresentation")
 
 % Ghost types
