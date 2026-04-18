@@ -331,8 +331,6 @@ top_level: { val : TEXT; }
   intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
   intf_inst_short { $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
   implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
-  implicit_generic_mod  { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
-  implicit_gmod_exp     { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & $3 & ")\n" & $4 & ")" }
 
 qualified_name: { val : TEXT; cnt : INTEGER; }
   plain          { $$.val := $1; $$.cnt := 1 }
@@ -364,7 +362,6 @@ decl: { val : TEXT; }
   type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
   const       { $$.val := "    (const-def " & Q($1) & " " & $2 & ")" }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
-  reveal_proc_ports { $$.val := "    (reveal " & Q($1) & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
   reveal_partial     { $$.val := "    (reveal-partial " & Q($1) & " " & QNameToType($2, $2.cnt) & ")" }
   reveal_partial_map { $$.val := "    (reveal-partial " & Q($1) & " " & QNameToType($2, $2.cnt) & "\n      (port-map " & $3 & "))" }
@@ -376,8 +373,6 @@ decl: { val : TEXT; }
   ext_proc_void     { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type))" }
   proc_decl         { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   proc_decl_void    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
-  proc_signature      { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  proc_signature_void { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type))" }
   proc_begin             { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   proc_begin_named       { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   proc_begin_void        { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
@@ -388,8 +383,6 @@ decl: { val : TEXT; }
   task_decl_void    { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
   task_begin        { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_begin_void   { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
-  task_signature      { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  task_signature_void { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type))" }
   ext_task          { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   ext_task_void     { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type))" }
   ext_proc_bind      { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      (binding " & Q($4) & " " & Q($5) & "))" }
@@ -591,14 +584,6 @@ type_expr: { val : TEXT; }
   int_sugar  { $$.val := "(int-sugar-type " & $1 & ")" }
   int_range  { $$.val := "(int-type " & $1 & " " & $2 & ")" }
   process    { IF Text.Empty($1) THEN $$.val := "(process-type)" ELSE $$.val := "(process-type\n        " & $1 & ")" END }
-  process_methods {
-    IF Text.Empty($1) THEN
-      $$.val := "(process-type (methods " & $2 & "))"
-    ELSE
-      $$.val := "(process-type\n        " & $1 & "\n        (methods " & $2 & "))"
-    END
-  }
-  subtype_process { $$.val := "(subtype-process (parent " & QNameRaw($1, $1.cnt) & ") (methods " & $2 & "))" }
   record_end   { $$.val := "(record-type\n        " & $1 & ")" }
   record_empty { $$.val := "(record-type)" }
   channel      { $$.val := "(channel-type " & $1 & ")" }
@@ -614,7 +599,6 @@ type_expr: { val : TEXT; }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   port_type  { $$.val := "(port-type " & $1 & ")" }
   shared_type { $$.val := "(shared-type " & $1 & ")" }
-  strap_compat { $$.val := "(shared-type " & $1 & ")" }
   nil_type   { $$.val := "(nil-type)" }
   qname      { $$.val := QNameToType($1, $1.cnt) }
 
@@ -642,20 +626,6 @@ port_decl: { val : TEXT; }
       END
     END
   }
-
-method_decl_list: { val : TEXT; }
-  empty { $$.val := "" }
-  one  { $$.val := $1 }
-  cons { IF Text.Empty($1) THEN $$.val := $2 ELSE $$.val := $1 & " " & $2 END }
-
-method_decl: { val : TEXT; }
-  proc_method        { $$.val := "(proc-method " & Q($1) & " (formals) " & $2 & ")" }
-  proc_method_args   { $$.val := "(proc-method " & Q($1) & " (formals " & $2 & ") " & $3 & ")" }
-  proc_method_unit   { $$.val := "(proc-method " & Q($1) & " (formals) (unit-type))" }
-  task_method        { $$.val := "(task-method " & Q($1) & " (formals) " & $2 & ")" }
-  task_method_args   { $$.val := "(task-method " & Q($1) & " (formals " & $2 & ") " & $3 & ")" }
-  task_method_unit   { $$.val := "(task-method " & Q($1) & " (formals) (unit-type))" }
-  override_def       { $$.val := "(method-override " & Q($1) & " " & $2 & ")" }
 
 ident_list: { val : TEXT; }
   single { $$.val := Q($1) }

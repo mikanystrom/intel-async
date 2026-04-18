@@ -16,8 +16,6 @@ top_level:
   intf_inst                T_INTERFACE T_IDENT '=' T_IDENT '(' actual_list ')' T_END T_IDENT '.'
   intf_inst_short          T_INTERFACE T_IDENT '=' T_IDENT '(' actual_list ')' ';'
   implicit_generic_intf    T_INTERFACE T_IDENT '(' param_list ')' ';' decl_list T_END T_IDENT '.'
-  implicit_generic_mod     T_MODULE T_IDENT '(' param_list ')' ';' decl_list T_BEGIN T_END T_IDENT '.'
-  implicit_gmod_exp        T_MODULE T_IDENT '(' param_list ')' T_EXPORTS export_list ';' decl_list T_BEGIN T_END T_IDENT '.'
 
 qualified_name:
   plain                    T_IDENT
@@ -49,7 +47,6 @@ decl:
   type_opaque              T_TYPE T_IDENT T_SUBTYPE type_expr ';'
   const                    T_CONST T_IDENT '=' expr ';'
   reveal_proc              T_REVEAL T_IDENT '=' T_PROCESS process_block_list T_END ';'
-  reveal_proc_ports        T_REVEAL T_IDENT '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
   reveal_type              T_REVEAL T_IDENT '=' type_expr ';'
   reveal_partial           T_REVEAL T_IDENT T_SUBTYPE qualified_name ';'
   reveal_partial_map       T_REVEAL T_IDENT T_SUBTYPE qualified_name '(' port_map_list ')' ';'
@@ -61,8 +58,6 @@ decl:
   ext_proc_void            T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ';'
   proc_decl                T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
   proc_decl_void           T_PROCEDURE T_IDENT '(' formal_list ')' '=' '(' func_body ')' ';'
-  proc_signature           T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
-  proc_signature_void      T_PROCEDURE T_IDENT '(' formal_list ')' ';'
   proc_begin               T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
   proc_begin_named         T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END T_IDENT ';'
   proc_begin_void          T_PROCEDURE T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END ';'
@@ -73,8 +68,6 @@ decl:
   task_decl_void           T_TASK T_IDENT '(' formal_list ')' '=' '(' func_body ')' ';'
   task_begin               T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
   task_begin_void          T_TASK T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END ';'
-  task_signature           T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
-  task_signature_void      T_TASK T_IDENT '(' formal_list ')' ';'
   ext_task                 T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
   ext_task_void            T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ';'
   ext_proc_bind            T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_IDENT T_STRING_LIT ';'
@@ -216,8 +209,6 @@ type_expr:
   int_sugar                T_INT '[' expr ']'
   int_range                T_INT '[' expr T_DOTDOT expr ']'
   process                  T_PROCESS '(' port_list ')'
-  process_methods          T_PROCESS '(' port_list ')' method_decl_list T_END
-  subtype_process          qualified_name T_PROCESS method_decl_list T_END
   record_end               T_RECORD field_list T_END
   record_empty             T_RECORD T_END
   channel                  T_CHANNEL '(' type_expr ')'
@@ -233,7 +224,6 @@ type_expr:
   represents               T_REPRESENTS type_expr T_AS encoding
   port_type                T_PORT type_expr
   shared_type              T_SHARED type_expr
-  strap_compat             T_STRAP type_expr
   nil_type                 T_NIL
   qname                    qualified_name
 
@@ -244,20 +234,6 @@ port_list:
 
 port_decl:
   port_binding             port_direction T_IDENT ':' type_expr
-
-method_decl_list:
-  empty
-  one                      method_decl
-  cons                     method_decl_list method_decl
-
-method_decl:
-  proc_method              T_PROCEDURE T_IDENT ':' type_expr ';'
-  proc_method_args         T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
-  proc_method_unit         T_PROCEDURE T_IDENT ':' '(' ')' ';'
-  task_method              T_TASK T_IDENT ':' type_expr ';'
-  task_method_args         T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
-  task_method_unit         T_TASK T_IDENT ':' '(' ')' ';'
-  override_def             T_OVERRIDE T_IDENT '=' T_BEGIN func_body T_END ';'
 
 ident_list:
   single                   T_IDENT
