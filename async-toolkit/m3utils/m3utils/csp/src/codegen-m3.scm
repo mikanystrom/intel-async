@@ -2122,12 +2122,14 @@
             ((string-type? type)
              (m3-format-varid pc (cadr x)))
 
+            ;; CHP-3 mode: booleans are UInt1 integers, format directly.
+            ;; FCSP mode: use CspBoolean.ToInteger wrapper.
             ((boolean-type? type)
-             (sa "NativeInt.Format(CspBoolean.ToInteger("
-                 (m3-format-varid pc (cadr x))
-                 ") )"
-                 )
-             )
+             (if (chp3-mode?)
+                 (sa "Fmt.Int(" (m3-format-varid pc (cadr x)) ")")
+                 (sa "NativeInt.Format(CspBoolean.ToInteger("
+                     (m3-format-varid pc (cadr x))
+                     ") )")))
 
             (else (err))
             )
@@ -2140,17 +2142,29 @@
 
         ((string? x) (stringify x))
         
+        ;; CHP-3 mode: use Text.Cat for string concatenation;
+        ;; FCSP mode: use CspString.Cat (existing behavior).
         ((+? x)      (string-append
-                      "CspString.Cat( "
+                      (if (chp3-mode?) "Text.Cat( " "CspString.Cat( ")
                       (m3-compile-string-expr pc (cadr x))
                       " , "
                       (m3-compile-string-expr pc (caddr x))
                       " )"))
 
+        ;; CHP-3 mode: (string-conv expr base) — convert integer to string.
+        ;; Emits Fmt.Int(expr, base) for base 10, Fmt.Unsigned(expr, base)
+        ;; for other bases.  FCSP does not use this node.
+        ((and (pair? x) (eq? 'string-conv (car x)) (chp3-mode?))
+         (let ((val-expr (m3-compile-value pc 'x (cadr x)))
+               (base     (caddr x)))
+           (if (and (number? base) (= base 10))
+               (sa "Fmt.Int(" val-expr ")")
+               (sa "Fmt.Int(" val-expr ", " (number->string base) ")"))))
+
         ((bigint? x)
 ;;         (error) ;; shouldnt happen...
          (sa "\"" (number->string x 10) "\""))
-        
+
         (else (err))
         );;dnoc
   )
@@ -2807,12 +2821,18 @@
   ;; the rules for printing a value are different from
   ;; the rules for adding a value to a string
   (cond ((string? x) (stringify x))
-        
+
         ((bigint? x)
-         (sa "\"0x" (number->string (abs x) 16) "\""))
-        
-        ((and (boolean? x) x)       (m3-compile-print-value pc *bigm1*))
-        
+         ;; CHP-3 mode: print decimal by default (not hex).
+         ;; FCSP mode: print hex (existing behavior).
+         (if (chp3-mode?)
+             (sa "\"" (number->string x 10) "\"")
+             (sa "\"0x" (number->string (abs x) 16) "\"")))
+
+        ((and (boolean? x) x)
+         ;; CHP-3 mode: true = 1; FCSP mode: true = -1
+         (m3-compile-print-value pc (if (chp3-mode?) *big1* *bigm1*)))
+
         ((and (boolean? x) (not x)) (m3-compile-print-value pc *big0*))
 
         ;; if we get here, x is not a literal
@@ -2820,8 +2840,16 @@
         ;; we can print variables of the following CSP types:
         ;; bool, string, int
 
+        ;; CHP-3 mode: string-conv expression in print context
+        ((and (chp3-mode?) (pair? x) (eq? 'string-conv (car x)))
+         (m3-compile-string-expr pc x))
+
         ((boolean-value? pc x)
-         (sa "\"0x\" & NativeInt.Format(CspBoolean.ToInteger(" (m3-format-designator pc x) "), 16)")
+         ;; CHP-3 mode: booleans are UInt1, format as decimal.
+         ;; FCSP mode: use CspBoolean.ToInteger, format as hex.
+         (if (chp3-mode?)
+             (sa "Fmt.Int(" (m3-format-designator pc x) ")")
+             (sa "\"0x\" & NativeInt.Format(CspBoolean.ToInteger(" (m3-format-designator pc x) "), 16)"))
          )
 
         ((string-value? pc x)
@@ -2833,13 +2861,17 @@
         
 
         ((native-integer-value? pc x)
-         (sa "\"0x\" & NativeInt.Format(" (m3-format-designator pc x) ", 16)")
-         )
-        
+         ;; CHP-3 mode: print decimal; FCSP mode: print hex (existing).
+         (if (chp3-mode?)
+             (sa "Fmt.Int(" (m3-format-designator pc x) ")")
+             (sa "\"0x\" & NativeInt.Format(" (m3-format-designator pc x) ", 16)")))
+
         ((dynamic-integer-value? pc x)
-         (sa "\"0x\" & DynamicInt.FormatHexadecimal(" (m3-format-designator pc x) ")")
-         )
-        
+         ;; CHP-3 mode: print decimal; FCSP mode: print hex (existing).
+         (if (chp3-mode?)
+             (sa "Fmt.Int(DynamicInt.IsNat(" (m3-format-designator pc x) "))")
+             (sa "\"0x\" & DynamicInt.FormatHexadecimal(" (m3-format-designator pc x) ")")))
+
         (else (error "cannot compile print-value : " x))
         )
   )

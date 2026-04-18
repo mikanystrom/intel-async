@@ -309,6 +309,15 @@
     ((eq? (car expr) 'i2b)
      (list '!= (cast3c-convert-expr (cadr expr)) 0))
 
+    ;; String conversion: (string-conv expr base) → (string-conv expr' base')
+    ;; CHP-3 only: converts an integer value to a string representation
+    ;; in the given base (10, 16, etc.).  Passed through to codegen-m3.scm
+    ;; which emits the appropriate M3 formatting call.
+    ((eq? (car expr) 'string-conv)
+     (list 'string-conv
+           (cast3c-convert-expr (cadr expr))
+           (cast3c-convert-expr (caddr expr))))
+
     ;; Default: try to convert children
     (else
      (cons (car expr) (map cast3c-convert-expr (cdr expr))))))
