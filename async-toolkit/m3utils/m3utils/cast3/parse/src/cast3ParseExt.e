@@ -327,18 +327,14 @@ top_list: { val : TEXT; }
 top_level: { val : TEXT; }
   interface     { $$.val := "  (interface " & Q($1) & "\n" & $2 & ")" }
   module        { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
-  module_no_begin { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
   module_exp    { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
-  module_exp_no_begin { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
-  intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
-  intf_inst_short { $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
+  intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
+  intf_inst_short { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
   implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
 
 qualified_name: { val : TEXT; cnt : INTEGER; }
   plain          { $$.val := $1; $$.cnt := 1 }
   qualified      { $$.val := $1 & "\001" & $2; $$.cnt := 2 }
-  instantiated   { $$.val := $1 & "\001" & $2; $$.cnt := 3 }
-  inst_qualified { $$.val := $1 & "\001" & $2 & "\001" & $3; $$.cnt := 4 }
 
 export_list: { val : TEXT; }
   single { $$.val := QNameRaw($1, $1.cnt) }
@@ -350,7 +346,6 @@ elab_if_body: { val : TEXT; }
 
 elab_if_item: { val : TEXT; }
   subcell { $$.val := $1 }
-  replace { $$.val := "    (replace " & Q($1) & " " & $2 & ")" }
 
 decl_list: { val : TEXT; }
   empty { $$.val := "" }
@@ -363,10 +358,13 @@ decl: { val : TEXT; }
   type_proc_def { $$.val := "    (reveal " & Q($1) & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
   const       { $$.val := "    (const-def " & Q($1) & " " & $2 & ")" }
+  var_decl    { $$.val := "    " & ExpandVarDecls($1, $2) }
+  var_decl_init { $$.val := "    (var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
   reveal_proc_ports { $$.val := "    (reveal " & Q($1) & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
-  reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & $2 & ")" }
+  reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & QNameToType($2, $2.cnt) & ")" }
+  reveal_ext_proc { $$.val := "    (reveal " & Q($1) & " (external-process (binding " & Q($2) & " " & $3 & ")))" }
   assume_expr     { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
   guarantee_expr  { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
   invariant_expr  { $$.val := "    (invariant " & Q($1) & " " & $2 & ")" }
@@ -385,8 +383,6 @@ decl: { val : TEXT; }
   proc_var_begin_void    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      (seq " & $3 & " " & $4 & "))" }
   task_decl         { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_decl_void    { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
-  task_signature      { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  task_signature_void { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type))" }
   task_begin        { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_begin_void   { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
   ext_task          { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
@@ -395,13 +391,6 @@ decl: { val : TEXT; }
   ext_proc_bind_void { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      (binding " & Q($3) & " " & Q($4) & "))" }
   ext_task_bind      { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      (binding " & Q($4) & " " & Q($5) & "))" }
   ext_task_bind_void { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      (binding " & Q($3) & " " & Q($4) & "))" }
-
-port_map_list: { val : TEXT; }
-  single { $$.val := $1 }
-  cons   { $$.val := $1 & " " & $2 }
-
-port_map_entry: { val : TEXT; }
-  x  { $$.val := "(" & Q($1) & " " & Q($2) & ")" }
 
 func_body: { val : TEXT; }
   assign { $$.val := "(assign (ident " & Q($1) & ") " & $2 & ")" }
@@ -472,16 +461,16 @@ subcells_stmt: { val : TEXT; }
   chan_decl       { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
   chan_array_decl { $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   chan_decl_slack { $$.val := "        (chan-decl " & Q($1) & " " & $2 & " (slack " & $3 & "))" }
-  instance   { $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))" }
+  instance   { $$.val := "        (instance " & Q($1) & "\n          " & QNameToType($2, $2.cnt) & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))" }
   instance_simple {
     IF Text.Empty($4) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))"
+      $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($2, $2.cnt) & "\n          (bindings " & $3 & "))"
     ELSE
       VAR
         sep := Text.FindChar($4, '\001');
         member := Text.Sub($4, 0, sep);
         bindings := Text.Sub($4, sep + 1);
-        gen_name := UnwrapQName($2);
+        gen_name := UnwrapQName(QNameToType($2, $2.cnt));
       BEGIN
         $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
                   & Q(gen_name) & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
@@ -489,16 +478,16 @@ subcells_stmt: { val : TEXT; }
       END
     END
   }
-  array_inst     { $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))" }
+  array_inst     { $$.val := "        (instance " & Q($1) & "\n          " & QNameToType($3, $3.cnt) & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))" }
   array_inst_simple {
     IF Text.Empty($5) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (bindings " & $4 & "))"
+      $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($3, $3.cnt) & "\n          (bindings " & $4 & "))"
     ELSE
       VAR
         sep := Text.FindChar($5, '\001');
         member := Text.Sub($5, 0, sep);
         bindings := Text.Sub($5, sep + 1);
-        gen_name := UnwrapQName($3);
+        gen_name := UnwrapQName(QNameToType($3, $3.cnt));
       BEGIN
         $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
                   & Q(gen_name) & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings "
@@ -508,13 +497,13 @@ subcells_stmt: { val : TEXT; }
   }
   new_instance   {
     IF Text.Empty($4) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))"
+      $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($2, $2.cnt) & "\n          (bindings " & $3 & "))"
     ELSE
       VAR
         sep := Text.FindChar($4, '\001');
         member := Text.Sub($4, 0, sep);
         bindings := Text.Sub($4, sep + 1);
-        gen_name := UnwrapQName($2);
+        gen_name := UnwrapQName(QNameToType($2, $2.cnt));
       BEGIN
         $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
                   & Q(gen_name) & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
@@ -524,13 +513,13 @@ subcells_stmt: { val : TEXT; }
   }
   new_array_inst {
     IF Text.Empty($5) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (bindings " & $4 & "))"
+      $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($3, $3.cnt) & "\n          (bindings " & $4 & "))"
     ELSE
       VAR
         sep := Text.FindChar($5, '\001');
         member := Text.Sub($5, 0, sep);
         bindings := Text.Sub($5, sep + 1);
-        gen_name := UnwrapQName($3);
+        gen_name := UnwrapQName(QNameToType($3, $3.cnt));
       BEGIN
         $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
                   & Q(gen_name) & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings "
@@ -602,6 +591,7 @@ type_expr: { val : TEXT; }
   set        { $$.val := "(set-type " & $1 & ")" }
   array      { $$.val := "(array-type " & $1 & " " & $2 & " " & $3 & ")" }
   open_array { $$.val := "(open-array-type " & $1 & ")" }
+  array_enum { $$.val := "(array-type " & QNameToType($1, $1.cnt) & " " & $2 & ")" }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   port_type  { $$.val := "(port-type " & $1 & ")" }
   shared_type { $$.val := "(shared-type " & $1 & ")" }
@@ -625,11 +615,7 @@ port_decl: { val : TEXT; }
         inner := Text.Sub(ty, 13, Text.Length(ty) - 14);
         tag := "strap-port"
       END;
-      IF Text.Equal(tag, "strap-port") THEN
-        $$.val := "(" & tag & " " & Q($2) & " - " & inner & ")"
-      ELSE
-        $$.val := "(" & tag & " " & Q($2) & " " & $1 & " " & inner & ")"
-      END
+      $$.val := "(" & tag & " " & Q($2) & " " & $1 & " " & inner & ")"
     END
   }
 
@@ -848,7 +834,6 @@ postfix_expr: { val : TEXT; }
   call     { $$.val := EmitCall($1, $2) }
   recv_expression { $$.val := "(recv-expression " & $1 & ")" }
   peek_expression { $$.val := "(peek " & $1 & ")" }
-  expr_field      { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
 
 primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
