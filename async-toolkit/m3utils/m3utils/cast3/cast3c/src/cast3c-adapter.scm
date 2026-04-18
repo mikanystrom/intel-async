@@ -43,6 +43,18 @@
      (list 'id (string->symbol
                 (string-append (cadr expr) "." (caddr expr)))))
 
+    ;; Instantiated name: (instantiated "Gen" (actuals ...))
+    ;; In expression context, this is a generic reference.  Convert to
+    ;; a dotted id; the elaborator resolves instantiation before cspc.
+    ((eq? (car expr) 'instantiated)
+     (list 'id (string->symbol (cadr expr))))
+
+    ;; Inst-qualified name: (inst-qualified "Gen" (actuals ...) "T")
+    ;; Generic instantiation + member access.  Convert to dotted id.
+    ((eq? (car expr) 'inst-qualified)
+     (list 'id (string->symbol
+                (string-append (cadr expr) "." (cadddr expr)))))
+
     ;; Integer literals: (int-lit N) → N
     ;; cspc uses raw numbers with radix prefix (10_N), but in
     ;; S-expression form they're just Scheme numbers.
@@ -543,6 +555,41 @@
        (newline)
        '(integer #f #f () ())))
 
+    ;; Instantiated type: (instantiated-type "Gen" (actuals ...))
+    ;; The elaborator should resolve generic instantiations before cspc
+    ;; sees them.  If one reaches the adapter, warn and pass through.
+    ((eq? (car ty) 'instantiated-type)
+     (begin
+       (display "cast3c warning: unresolved instantiated type '")
+       (display (cadr ty))
+       (display "', treating as unbounded integer")
+       (newline)
+       '(integer #f #f () ())))
+
+    ;; Inst-type: (inst-type "Gen" (actuals ...) "Member")
+    ;; Same: should be resolved by the elaborator before reaching cspc.
+    ((eq? (car ty) 'inst-type)
+     (begin
+       (display "cast3c warning: unresolved inst-type '")
+       (display (cadr ty))
+       (display ".")
+       (display (cadddr ty))
+       (display "', treating as unbounded integer")
+       (newline)
+       '(integer #f #f () ())))
+
+    ;; Shared type: (shared-type inner) → convert inner type
+    ;; Shared (formerly strap) ports carry the data type directly;
+    ;; no channel protocol wrapping needed.
+    ((eq? (car ty) 'shared-type)
+     (cast3c-convert-type (cadr ty)))
+
+    ;; String type: (string-type) → unbounded integer (placeholder)
+    ;; Strings are elaboration-time only; at the hardware level
+    ;; they don't exist.  Pass through as unbounded.
+    ((eq? (car ty) 'string-type)
+     '(integer #f #f () ()))
+
     ;; Record type → structure (handled later in pack pass)
     ((eq? (car ty) 'record-type)
      ;; Build a cspc structure declaration
@@ -839,16 +886,23 @@
 ;; CHP-3: (port "Name" direction type)
 ;; cspc:  (decl1 (id Name) type' direction)
 (define (cast3c-convert-port port)
-  (if (and (pair? port) (eq? (car port) 'port))
-      (let ((name (string->symbol (cadr port)))
-            (dir  (case (caddr port)
-                    ((-) 'in)
-                    ((+) 'out)
-                    ((+-) 'inout)
-                    (else 'none)))
-            (ty   (cast3c-convert-type (cadddr port))))
-        (list 'decl1 (list 'id name) ty dir))
-      port))
+  (cond
+    ((and (pair? port) (eq? (car port) 'port))
+     (let ((name (string->symbol (cadr port)))
+           (dir  (case (caddr port)
+                   ((-) 'in)
+                   ((+) 'out)
+                   ((+-) 'inout)
+                   (else 'none)))
+           (ty   (cast3c-convert-type (cadddr port))))
+       (list 'decl1 (list 'id name) ty dir)))
+    ;; Strap port: (strap-port "Name" - type)
+    ;; Treated as a shared (pseudo-static) input in cspc.
+    ((and (pair? port) (eq? (car port) 'strap-port))
+     (let ((name (string->symbol (cadr port)))
+           (ty   (cast3c-convert-type (cadddr port))))
+       (list 'decl1 (list 'id name) ty 'in)))
+    (else port)))
 
 
 ;; ===================================================================
