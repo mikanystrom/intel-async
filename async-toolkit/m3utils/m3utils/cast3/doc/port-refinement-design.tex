@@ -1,0 +1,644 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  commentstyle=\color{gray},
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+  literate={->}{$\rightarrow$}1 {<:}{$<\!:$}2 {<=}{$\leq$}1
+           {>=}{$\geq$}1 {<,}{$\langle$,}1
+}
+
+\title{Port Refinement in CHP-3\\[4pt]
+\large First-Class Port Types with Conversion Bodies}
+\author{Mika Nystr\"om}
+\date{April 17, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+%======================================================================
+\section{Problem}
+%======================================================================
+
+A central requirement of the CAST-3/CHP-3 system is expressing
+the same design at multiple levels of abstraction and formally
+relating those levels.  The multi-level representation plan
+(2026-04-10) established Galois connections as the mathematical
+framework.  What remains is a concrete language mechanism for
+\emph{port refinement}: the case where a refinement step changes
+not just the data encoding on a port but the port topology itself.
+
+Examples:
+\begin{itemize}
+\item A single 32-bit port becomes 32 one-bit ports
+      (bit-parallel decomposition).
+\item A single 32-bit port becomes a single 8-bit port with
+      4$\times$ communication (serialization).
+\item A port carrying an abstract \texttt{command\_t} enum becomes
+      a port carrying \texttt{bits[16]} with an encoding map.
+\item A bundled-data port becomes a dual-rail or 1-of-4 encoded
+      port array (asynchronous protocol refinement).
+\end{itemize}
+
+These transformations are fundamental to hardware design.  The
+language must express the relationship so that:
+\begin{enumerate}
+\item The elaborator can automatically insert adapter processes
+      when connecting ports of related types.
+\item The cosimulation tool can run spec and implementation
+      side by side with automatic conversion at the boundary.
+\item The proof system can generate the refinement obligation
+      from the declared conversion.
+\item The designer retains full control over the conversion
+      protocol (parallel vs.\ serial, packing order, handshake
+      style).
+\end{enumerate}
+
+%======================================================================
+\section{Design Principles}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{No new mechanism.}  Port refinement reuses the
+      existing interface/module/reveal machinery.  Port types
+      are first-class types; their subtype relationships are
+      declared with \keyword{reveal}; conversion bodies are CHP.
+
+\item \textbf{Separation of concerns.}  The two port types are
+      declared independently.  Neither knows about the other.
+      A third interface declares the refinement relationship and
+      provides the conversion bodies.
+
+\item \textbf{Slack elasticity.}  Inserting an adapter process
+      adds a pipeline stage.  In a slack-elastic system
+      (Manohar, Cor.~2.12), this does not change functional
+      behavior.  The adapter is semantically invisible.
+
+\item \textbf{Designer control.}  The conversion bodies are
+      explicit CHP (or PRS, or other body languages).  The
+      designer specifies the protocol --- parallel receive,
+      serial receive, packing order --- not the tool.
+
+\item \textbf{Multi-language.}  The same conversion can be
+      specified at multiple abstraction levels: a CHP body for
+      simulation, a PRS body for synthesis, both verified
+      against the same refinement obligation.
+\end{enumerate}
+
+\newcommand{\keyword}[1]{\texttt{\textbf{#1}}}
+
+%======================================================================
+\section{Port Types as First-Class Types}
+%======================================================================
+
+A port type can be declared as a named type in an interface,
+parameterized by generics, and used wherever a type is expected:
+
+\begin{lstlisting}
+interface WordPort(N : nat);
+  type P = port bits[N];
+end WordPort.
+
+interface BitPort(N : nat);
+  type Q = array [0..N-1] of port bits[1];
+end BitPort.
+\end{lstlisting}
+
+\texttt{WordPort(32).P} is a type: a port carrying 32-bit words.
+\texttt{BitPort(32).Q} is a type: an array of 32 ports, each
+carrying a single bit.  Both are first-class; both can appear
+in process type signatures:
+
+\begin{lstlisting}
+interface WordBuffer(N : nat);
+  import WordPort(N);
+  type T <: process (-L : WordPort(N).P; +R : WordPort(N).P);
+end WordBuffer.
+
+interface BitBuffer(N : nat);
+  import BitPort(N);
+  type T <: process (-L : BitPort(N).Q; +R : BitPort(N).Q);
+end BitBuffer.
+\end{lstlisting}
+
+These two buffer interfaces are independent.  Neither references
+the other.  A \texttt{WordBuffer(32).T} has two 32-bit ports; a
+\texttt{BitBuffer(32).T} has two arrays of 32 one-bit ports.
+
+%======================================================================
+\section{Refinement Interfaces}
+%======================================================================
+
+The relationship between two port types is declared in a separate
+\emph{refinement interface} that imports both and reveals the
+subtype relationship with conversion bodies:
+
+\begin{lstlisting}
+interface WordToBit(N : nat);
+  import WordPort(N), BitPort(N);
+
+  reveal BitPort(N).Q <: WordPort(N).P
+
+    (* Receive from Q, produce P value *)
+    Q? : chp {
+      var x : bits[N];
+      begin
+        <,i : N : Q[i]?x{i}>; (* parallel receive, all N bits *)
+        P!x                    (* send packed word *)
+      end
+    };
+
+    (* Send to Q, consuming P value *)
+    Q! : chp {
+      var x : bits[N];
+      begin
+        P?x;                   (* receive packed word *)
+        <,i : N : Q[i]!x{i}>  (* parallel send, all N bits *)
+      end
+    };
+
+    (* Probe Q, produce P probe result *)
+    #Q : chp {
+      begin
+        (* all Q[i] must be ready *)
+        [<& i : N : #Q[i]>]   (* wait until all probes true *)
+      end
+    };
+
+    (* Peek Q, produce P peek result *)
+    #Q? : chp {
+      var x : bits[N];
+      begin
+        <,i : N : x{i} := #Q[i]?>; (* peek all bits *)
+        P := x                      (* expose as word *)
+      end
+    };
+
+  end; (* reveal *)
+
+end WordToBit.
+\end{lstlisting}
+
+\subsection{Structure of a Reveal with Conversion Bodies}
+
+The \keyword{reveal} block contains four labeled CHP bodies:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Label & Meaning & When used \\
+\midrule
+\texttt{Q?}  & Receive from Q-side, send to P-side
+             & Adapter for input direction \\
+\texttt{Q!}  & Receive from P-side, send to Q-side
+             & Adapter for output direction \\
+\texttt{\#Q} & Probe the Q-side as if it were a P
+             & Guard evaluation \\
+\texttt{\#Q?} & Peek the Q-side as if it were a P
+              & Non-destructive read \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Each body is a CHP process.  The elaborator selects the
+appropriate body based on the port direction at the connection
+site.
+
+\subsection{No Circular Imports}
+
+The two port types (\texttt{P} and \texttt{Q}) are declared in
+independent interfaces.  The refinement interface imports both.
+No circular dependencies arise.
+
+Multiple refinement interfaces can exist for the same pair of
+port types, providing different conversion protocols (serial
+vs.\ parallel, different packing orders).  The elaborator uses
+the one that is in scope at the connection site.
+
+%======================================================================
+\section{Elaborator Behavior}
+%======================================================================
+
+When the elaborator connects two ports whose types differ, it
+searches the in-scope \keyword{reveal} declarations for a subtype
+chain relating the two types.
+
+\subsection{Greatest Common Type}
+
+If process~$A$ has output port of type~$P$ and process~$B$ has
+input port of type~$Q$, and $Q <: P$ is revealed in scope, the
+elaborator inserts an adapter process between them.  The adapter's
+body is the \texttt{Q!} conversion (P-side to Q-side) for the
+output, and the \texttt{Q?} conversion (Q-side to P-side) for
+the input.
+
+The elaborator chooses the \emph{greatest} common type --- the
+most concrete type in the subtype chain that both port types
+relate to.  This preserves the maximum information at the
+connection point.
+
+If neither $Q <: P$ nor $P <: Q$ is in scope, and no common
+type exists in the subtype chain, elaboration fails with a
+type error.
+
+\subsection{Adapter Insertion}
+
+The inserted adapter is a CHP process --- a pipeline stage.
+In a slack-elastic system, this stage is functionally invisible
+(Manohar, Cor.~2.12: maximal nondeterminism implies slack
+elasticity).  The adapter does not change the system's
+functional behavior.
+
+The adapter is inserted automatically.  The designer does not
+write it; the elaborator generates it from the conversion body
+in the \keyword{reveal} declaration.
+
+\subsection{Identity Conversion}
+
+When two ports have the same type, no adapter is needed.  This
+is the common case and incurs no overhead.
+
+When two ports have types related by a \keyword{represents}
+declaration (data encoding change on the same port topology),
+the adapter applies the encoding/decoding functions but does not
+change the port structure.
+
+%======================================================================
+\section{Examples}
+%======================================================================
+
+\subsection{Bit-Parallel Decomposition}
+
+A 32-bit buffer refined to 32 single-bit buffers.  The
+\texttt{WordToBit(32)} interface (Section~3) provides the
+conversion.  The elaborator inserts adapters that pack/unpack
+in parallel.
+
+\subsection{Serialization}
+
+A 32-bit port refined to an 8-bit port with 4$\times$
+communication:
+
+\begin{lstlisting}
+interface BytePort(N : nat);
+  type S = port bits[N/4];
+end BytePort.
+
+interface WordToSerial(N : nat);
+  import WordPort(N), BytePort(N);
+
+  reveal BytePort(N).S <: WordPort(N).P
+
+    S? : chp {
+      var x : bits[N];
+      begin
+        <i : N/4 :                     (* sequential, 4 receives *)
+          S?x{i*(N/4)+N/4-1 : i*(N/4)} (* receive one byte *)
+        >;
+        P!x                            (* send full word *)
+      end
+    };
+
+    S! : chp {
+      var x : bits[N];
+      begin
+        P?x;                           (* receive full word *)
+        <i : N/4 :                     (* sequential, 4 sends *)
+          S!x{i*(N/4)+N/4-1 : i*(N/4)} (* send one byte *)
+        >
+      end
+    };
+
+    #S : chp { begin [#S] end };       (* probe is on single port *)
+
+  end;
+
+end WordToSerial.
+\end{lstlisting}
+
+Note the sequential loop (\texttt{<i:N/4:...>}) vs.\ the
+parallel loop (\texttt{<,i:N:...>}) in the bit-parallel case.
+The designer controls the protocol.
+
+\subsection{Data Encoding (Same Topology)}
+
+An abstract command type refined to a bit vector:
+
+\begin{lstlisting}
+interface CmdPort;
+  type P = port command_t;
+end CmdPort.
+
+interface RawPort;
+  type Q = port bits[16];
+end RawPort.
+
+interface CmdEncoding;
+  import CmdPort, RawPort;
+
+  reveal RawPort.Q <: CmdPort.P
+
+    Q? : chp {
+      var raw : bits[16];
+      begin Q?raw; P!decode(raw, command_t) end
+    };
+
+    Q! : chp {
+      var cmd : command_t;
+      begin P?cmd; Q!encode(cmd) end
+    };
+
+    #Q : chp { begin [#Q] end };
+
+  end;
+
+end CmdEncoding.
+\end{lstlisting}
+
+Here \texttt{decode} and \texttt{encode} are procedures from
+a \keyword{represents} declaration.  The port topology is
+unchanged; only the data encoding differs.
+
+\subsection{Dual-Rail Encoding}
+
+A single-bit port refined to a dual-rail pair (two wires,
+one-hot encoding):
+
+\begin{lstlisting}
+interface SingleBit;
+  type P = port bits[1];
+end SingleBit.
+
+interface DualRail;
+  type D = port bits[2];   (* {true_rail, false_rail} *)
+end DualRail.
+
+interface SingleToDual;
+  import SingleBit, DualRail;
+
+  reveal DualRail.D <: SingleBit.P
+
+    D? : chp {
+      var r : bits[2];
+      begin
+        D?r;
+        [ r = 0b01 -> P!0
+        [] r = 0b10 -> P!1
+        ]
+      end
+    };
+
+    D! : chp {
+      var b : bits[1];
+      begin
+        P?b;
+        [ b = 0 -> D!0b01
+        [] b = 1 -> D!0b10
+        ]
+      end
+    };
+
+    #D : chp { begin [#D] end };
+
+  end;
+
+end SingleToDual.
+\end{lstlisting}
+
+%======================================================================
+\section{Abstraction Declarations (Galois Connections on Data Types)}
+\label{sec:abstraction}
+%======================================================================
+
+Port refinement (Section~3) handles topology changes ---
+one port becoming many, serialization, protocol changes.
+A simpler but equally important case is \emph{data-type
+refinement on the same port topology}: the port structure
+is unchanged, but the type carried on the port changes
+(e.g., \texttt{nat} to \texttt{bits[8]}).
+
+An \keyword{abstraction} declaration defines a Galois
+connection between a concrete type and an abstract type.
+It names two conversion procedures: alpha (concrete to
+abstract) and gamma (abstract to concrete).
+
+\subsection{Syntax}
+
+In an interface (signatures only):
+
+\begin{lstlisting}
+abstraction CounterImpl.T -> CounterSpec.T by
+  procedure alpha(-c : bits[8]) : nat;
+  procedure gamma(-a : nat) : bits[8];
+  assume bounded : alpha(gamma(255)) = 255;
+end;
+\end{lstlisting}
+
+In a module (with bodies):
+
+\begin{lstlisting}
+abstraction CounterImpl.T -> CounterSpec.T by
+  procedure alpha(-c : bits[8]) : nat =
+  begin
+    alpha := c
+  end alpha;
+  procedure gamma(-a : nat) : bits[8] =
+  begin
+    gamma := a
+  end gamma;
+  assume bounded : alpha(gamma(255)) = 255;
+  guarantee roundtrip : gamma(alpha(42)) = 42;
+end;
+\end{lstlisting}
+
+The type names may be plain identifiers or qualified
+(\texttt{Intf.T}).  The \keyword{assume} and
+\keyword{guarantee} clauses are optional; they record
+proof obligations for the Lean extraction phase.
+
+\subsection{Proof Obligations}
+
+A Galois connection requires that alpha and gamma form
+an adjunction:
+\begin{align*}
+\forall c &: \text{concrete},\quad \gamma(\alpha(c)) \ge c
+  & \text{(extensiveness)} \\
+\forall a &: \text{abstract},\quad \alpha(\gamma(a)) \le a
+  & \text{(reductiveness)}
+\end{align*}
+
+For our typical case (where the abstract type is a strict
+generalization), often $\alpha(\gamma(a)) = a$ ---
+gamma is a right-inverse of alpha.  The proof obligations
+are discharged in Lean and recorded in CDB-3.
+
+\subsection{Relationship to Port Refinement}
+
+An abstraction declaration is the degenerate case of port
+refinement where the port topology is unchanged.  The
+conversion bodies (Section~3) reduce to simple function
+application: the \texttt{Q?} body just applies alpha after
+receiving, the \texttt{Q!} body just applies gamma before
+sending.
+
+When port refinement is implemented, abstraction declarations
+may become syntactic sugar for a \keyword{reveal} with trivial
+conversion bodies.  Until then, they stand as an independent
+mechanism for data-type Galois connections.
+
+%======================================================================
+\section{Interaction with Existing Mechanisms}
+%======================================================================
+
+\subsection{Represents}
+
+The \keyword{represents} declaration handles data-type encoding
+on the same port topology.  Port refinement with conversion
+bodies handles topology changes.  When a refinement involves
+both (different topology AND different encoding), the conversion
+body applies both transformations.
+
+Abstraction declarations (Section~\ref{sec:abstraction})
+generalize \keyword{represents} by supporting lossy
+abstractions (where alpha discards information) and by
+carrying explicit proof obligations.  For lossless
+encoding/decoding, \keyword{represents} and abstraction
+declarations are interchangeable.
+
+\subsection{Extends / Replace}
+
+The \keyword{extends}/\keyword{replace} mechanism substitutes
+one process for another.  If the replacement has different port
+types, the elaborator uses the in-scope \keyword{reveal}
+declarations to insert adapters.  The \keyword{replace} statement
+does not change; the port-type compatibility check becomes:
+``are the port types identical, or related by a revealed
+refinement chain?''
+
+\subsection{Cosimulation}
+
+The spec process and implementation process connect through
+adapter processes generated from the \keyword{reveal} bodies.
+The cosimulation harness:
+\begin{enumerate}
+\item Instantiates both processes.
+\item For each port pair with different types, inserts the
+      appropriate adapter.
+\item Runs both processes and the adapters concurrently.
+\item Checks that the abstract-side behavior matches the spec.
+\end{enumerate}
+
+The adapters are standard CHP processes; no special cosimulation
+infrastructure is needed beyond the normal simulator.
+
+\subsection{Proof Obligations}
+
+Each \keyword{reveal} with conversion bodies creates a proof
+obligation: the adapter processes correctly implement the
+Galois connection between the two port types.  Specifically:
+\begin{itemize}
+\item The \texttt{Q?} body followed by the \texttt{Q!} body
+      is the identity on P-typed values (round-trip correctness).
+\item The \texttt{Q!} body followed by the \texttt{Q?} body
+      is the identity on Q-typed values.
+\end{itemize}
+These are discharged in Lean, recorded in CDB-3.
+
+%======================================================================
+\section{Syntax Summary}
+%======================================================================
+
+\begin{lstlisting}
+(* Independent port type declarations *)
+type P = port <type>;
+type Q = <port-type-expr>;   (* port T, array of port T, etc. *)
+
+(* Refinement reveal with conversion bodies *)
+reveal Q <: P
+  Q?  : chp { <recv-from-Q-send-to-P> };
+  Q!  : chp { <recv-from-P-send-to-Q> };
+  #Q  : chp { <probe-Q-as-P> };
+  #Q? : chp { <peek-Q-as-P> };
+end;
+\end{lstlisting}
+
+The \keyword{reveal} may appear in any interface.  The
+interface must import the interfaces declaring~P and~Q.
+The conversion bodies are CHP (extensible to PRS or other
+body languages in future).
+
+%======================================================================
+\section{Open Questions}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Transitivity.}  If $R <: Q$ and $Q <: P$, the
+      elaborator must compose the adapters automatically.
+      Composition of CHP adapter processes is straightforward:
+      chain the two conversion bodies.  This adds two pipeline
+      stages instead of one, but slack elasticity guarantees
+      functional correctness.  \emph{Decision: resolved ---
+      transitivity is required.}
+
+\item \textbf{Multi-language bodies.}  The same conversion at
+      CHP and PRS levels --- how are they related?  Is the PRS
+      body a refinement of the CHP body?  If so, the same
+      port-refinement mechanism applies recursively.
+      \emph{Open.}
+
+\item \textbf{Naming convention.}  The labels \texttt{Q?},
+      \texttt{Q!}, \texttt{\#Q}, \texttt{\#Q?} use existing
+      operator symbols as part of identifiers.  Is this
+      syntactically clean, or should we use a different naming
+      scheme (e.g., \texttt{recv\_Q}, \texttt{send\_Q},
+      \texttt{probe\_Q}, \texttt{peek\_Q})?
+      \emph{Open.}
+
+\item \textbf{Efficiency.}  In cases where the adapter is
+      trivially simple (e.g., just a type cast with no protocol
+      change), can the elaborator elide the adapter entirely
+      rather than inserting a pipeline stage?
+      \emph{Open.}
+
+\item \textbf{Scope selection.}  At most one refinement
+      relationship may exist between any two port types in
+      a given scope.  If the designer needs a different
+      conversion protocol for the same pair, they must
+      introduce distinct port types (e.g., \texttt{Q\_serial}
+      vs.\ \texttt{Q\_parallel}) so that each relationship
+      is unambiguous.  The elaborator rejects programs where
+      more than one reveal relates the same pair.
+      \emph{Decision: resolved --- exactly one match, fix the
+      types if ambiguous.}
+\end{enumerate}
+
+\newpage
+\begin{thebibliography}{99}
+\bibitem{manohar-thesis}
+R.~Manohar, \emph{The Impact of Asynchrony on Computer
+Architecture}, Ph.D.\ thesis, California Institute of
+Technology, 1998.
+
+\bibitem{m3report}
+L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+and G.~Nelson, ``Modula-3 language definition,''
+DEC Systems Research Center Report~52, November 1989.
+
+\bibitem{cousot77}
+P.~Cousot and R.~Cousot, ``Abstract interpretation: a unified
+lattice model for static analysis of programs by construction
+or approximation of fixpoints,'' in \emph{Proc.\ 4th ACM
+POPL}, 1977, pp.~238--252.
+\end{thebibliography}
+
+\end{document}
