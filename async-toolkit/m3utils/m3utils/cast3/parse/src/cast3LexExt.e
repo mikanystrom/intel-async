@@ -10,6 +10,12 @@ T_INTEGER { RETURN NEW(T_INTEGER, val := $) }
 T_HEX_LIT: { val : TEXT }
 T_HEX_LIT { RETURN NEW(T_HEX_LIT, val := $) }
 
+T_BIN_LIT: { val : TEXT }
+T_BIN_LIT { RETURN NEW(T_BIN_LIT, val := $) }
+
+T_OCT_LIT: { val : TEXT }
+T_OCT_LIT { RETURN NEW(T_OCT_LIT, val := $) }
+
 T_STRING_LIT: { val : TEXT }
 T_STRING_LIT { RETURN NEW(T_STRING_LIT, val := $) }
 

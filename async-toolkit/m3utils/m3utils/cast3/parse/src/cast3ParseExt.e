@@ -161,6 +161,26 @@ PROCEDURE BasedToDec(s : TEXT) : TEXT =
     RETURN Fmt.Int(val)
   END BasedToDec;
 
+PROCEDURE BinToDec(s : TEXT) : TEXT =
+  VAR val := 0; len := Text.Length(s); c : CHAR;
+  BEGIN
+    FOR i := 2 TO len - 1 DO
+      c := Text.GetChar(s, i);
+      val := val * 2 + (ORD(c) - ORD('0'))
+    END;
+    RETURN Fmt.Int(val)
+  END BinToDec;
+
+PROCEDURE OctToDec(s : TEXT) : TEXT =
+  VAR val := 0; len := Text.Length(s); c : CHAR;
+  BEGIN
+    FOR i := 2 TO len - 1 DO
+      c := Text.GetChar(s, i);
+      val := val * 8 + (ORD(c) - ORD('0'))
+    END;
+    RETURN Fmt.Int(val)
+  END OctToDec;
+
 PROCEDURE EmitCall(lvText, args : TEXT) : TEXT =
   (* Detect (ident "X") -> (call "X" args)
      Detect (field-access (ident "I") "N") -> (call-qualified "I" "N" args)
@@ -682,6 +702,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   proc_call         { IF Text.Empty($2) THEN $$.val := "(call " & $1 & ")" ELSE $$.val := "(call " & $1 & " " & $2 & ")" END; $$.cnt := 1 }
   skip              { $$.val := "(skip)"; $$.cnt := 1 }
   assert_paren      { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
+  assert_msg        { $$.val := "(assert " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   abort             { $$.val := "(abort)"; $$.cnt := 1 }
   pragma            { $$.val := "(pragma " & Q($1) & " (" & $2 & "))"; $$.cnt := 1 }
   print             { $$.val := "(print " & $1 & ")"; $$.cnt := 1 }
@@ -706,7 +727,6 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
 
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   assign        { $$.val := $1; $$.cnt := 1 }
-  eq_assign     { $$.val := $1; $$.cnt := 1 }
   send          { $$.val := $1; $$.cnt := 2 }
   recv          { $$.val := $1; $$.cnt := 3 }
   recv_discard  { $$.val := ""; $$.cnt := 16 }
@@ -808,8 +828,6 @@ postfix_expr: { val : TEXT; }
   single   { $$.val := $1 }
   lvalue   { $$.val := $1 }
   call     { $$.val := EmitCall($1, $2) }
-  post_inc { $$.val := "(post-inc " & $1 & ")" }
-  post_dec { $$.val := "(post-dec " & $1 & ")" }
   recv_expression { $$.val := "(recv-expression " & $1 & ")" }
   peek_expression { $$.val := "(peek " & $1 & ")" }
   expr_field      { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
@@ -817,6 +835,8 @@ postfix_expr: { val : TEXT; }
 primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
   hex        { $$.val := "(hex-lit " & HexToDec($1) & ")" }
+  bin_lit    { $$.val := "(int-lit " & BinToDec($1) & ")" }
+  oct_lit    { $$.val := "(int-lit " & OctToDec($1) & ")" }
   based_lit  { $$.val := "(int-lit " & BasedToDec($1) & ")" }
   nondet     { $$.val := "(nondet)" }
   true       { $$.val := "(bool-lit #t)" }
@@ -846,6 +866,7 @@ primary_expr: { val : TEXT; }
   unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
   log2       { $$.val := "(log2 " & $1 & ")" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
+  string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
   some       { $$.val := "(some " & $1 & ")" }
   reduce_xor { $$.val := "(reduce-xor " & Q($1) & " " & $2 & " " & $3 & ")" }
 

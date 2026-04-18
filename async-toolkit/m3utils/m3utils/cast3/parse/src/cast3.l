@@ -83,6 +83,7 @@ T_SKIP          "skip"
 T_SLACK         "slack"
 T_SOME          "some"
 T_STRAP         "strap"
+T_STRING_KW     "string"
 T_SUBCELLS      "subcells"
 T_SUCC          "succ"
 T_TASK          "task"
@@ -127,6 +128,8 @@ T_WILDCARD      "_"
 T_IDENT         {ALPHA}({ALPHA}|{DIGIT})*
 T_BASED_LIT     {DIGIT}+"_"{ALNUM}+
 T_HEX_LIT       "0x"{HEX}+
+T_BIN_LIT       "0b"[01]+
+T_OCT_LIT       "0o"[0-7]+
 T_INTEGER       {DIGIT}+
 T_STRING_LIT    \"({ESCQ}|{ESCBSL}|{ESCN}|{ESCT}|{ESCZ}|{ESCX}|[^"\\])*\"
 
