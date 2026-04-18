@@ -283,3 +283,327 @@ keyword, so structural equivalence is the only rule.  This
 is independent of generics — generics are not types.  A
 generic produces types; those types are compared
 structurally like any other.
+
+
+---
+
+# MEDIUM Priority Findings
+
+---
+
+## M1. Overflow semantics — two's-complement language
+
+**Source**: A-2.
+
+**Decision**: Lift precise wording from FCSP.  Assignment to
+`bits[W]`/`sbits[W]` interprets the RHS as two's-complement
+and performs bitwise assignment, discarding bits that do not
+fit.  Assignment to `nat[lo..hi]`/`int[lo..hi]` is a checked
+runtime error if the value falls outside the range.
+
+---
+
+## M2. Bool-to-int conversion
+
+**Source**: A-3.
+
+**Decision**: Document explicitly: CHP-3 `b2i(true) = 1`
+(intentional delta from FCSP's `true = -1`).  No implicit
+conversion — must use `b2i()`/`i2b()`.
+
+---
+
+## M3. Default initializers and record field defaults
+
+**Source**: A-6, A-4.
+
+**Decision**: Add a single table of default initializers:
+`nat`→0, `int`→0, `bits`→0, `sbits`→0, `bool`→false,
+`string`→`""`, `enum`→first value, `record`→per-field
+defaults, `array`→per-element defaults.
+
+Records support per-field default initializers using `:=`:
+
+```
+type header = record
+  opcode : bits[6] := 0;
+  funct  : bits[6] := 0;
+  rs     : bits[5] := 0;
+end;
+```
+
+`:=` (not `=`) because these are initial values, not constant
+definitions.  If no initializer is given, the field gets the
+type's default.  Lifted from FCSP's `Type fieldName = initial`
+syntax, adapted to CHP-3's `:=` convention.
+
+---
+
+## M4. Division by zero for / and %
+
+**Source**: B-2.
+
+**Decision**: State that `/` and `%` by zero return 0,
+following FCSP exactly.  Already documented for `div`/`mod`
+(runtime error).  The two pairs have different zero-division
+semantics — this must be explicit.
+
+---
+
+## M5. Relational result type
+
+**Source**: B-4.
+
+**Decision**: Lift from FCSP.  All relational operators return
+`bool`.  `=` and `#` accept integer or boolean operands.
+`<`, `>`, `<=`, `>=` accept only integer operands.
+
+---
+
+## M6. Reduction identity elements
+
+**Source**: B-14.
+
+**Decision**: Lift the identity-element table from FCSP.
+Documents what value a reduction loop produces for an empty
+range: 0 for `+`, 1 for `*`, -1 for `&` on int, `true` for
+`&` on bool, 0 for `|` on int, `false` for `|` on bool,
+0 for `^` on int, `false` for `^` on bool.
+
+---
+
+## M7. Short-circuit &&/|| type rules
+
+**Source**: B-18.
+
+**Decision**: Lift from FCSP.  `&&` and `||` accept `bool` or
+integer operands.  For integers, nonzero is treated as true.
+Second operand not evaluated if first determines result.
+Return type is `bool`.
+
+---
+
+## M8. Assignment evaluation order
+
+**Source**: C-1.
+
+**Decision**: Lift from FCSP.  Lvalue evaluated before
+expression.  Overlapping subarray assignment behaves as if a
+temporary copy is made.
+
+---
+
+## M9. No-guard-true error case
+
+**Source**: C-6.
+
+**Decision**: Lift from FCSP.  Execution suspends if no guard
+is true.  If the implementation can detect that no guard will
+ever become true (e.g., guards reference only local variables),
+it may treat this as an error.
+
+---
+
+## M10. Nondeterministic fairness
+
+**Source**: C-8.
+
+**Decision**: Lift from FCSP.  No fairness guarantee.  The
+implementation may always choose the same guard if multiple
+are true.
+
+---
+
+## M11. Statement outcomes
+
+**Source**: C-18.
+
+**Decision**: Lift from FCSP.  A statement either terminates
+normally, causes a checked runtime error, or loops forever.
+
+---
+
+## M12. Generic substitution rule
+
+**Source**: D-5.
+
+**Decision**: Add a paragraph explaining that CHP-3 uses
+semantic substitution (not M3's textual substitution).
+Actual parameters are bound to formals; the resulting scope
+is type-checked.  This is necessary because CHP-3 allows
+parameterized interfaces as actuals, which requires semantic
+(not textual) handling.
+
+---
+
+## M13. Module begin..end body
+
+**Source**: D-15.
+
+**Decision**: Document that the `begin...end` section of a
+module contains elaboration-time initialization code.  Rules
+(following M3 exactly):
+
+- Executed exactly once.
+- Runs before the first access to any object in the module's
+  exported interface(s).
+- Not re-executed on subsequent imports of the same
+  interface.
+- May call procedures, assign to module-level variables,
+  run assertions.
+- If empty, write `begin end`.
+
+Procedures in a module are NOT pure in the functional sense —
+they can read and write module-level variables (e.g.,
+initialize caches).  They are pure in the channel sense
+(no port access).
+
+---
+
+## M14. Module always exports its like-named interface
+
+**Source**: design discussion.
+
+**Gap**: The manual says "if exports is omitted, the module
+exports the interface with the same name."  This implies
+exports *replaces* the default.
+
+**Decision**: A module ALWAYS exports its like-named interface.
+`module M exports A, B` exports M, A, and B — not just A and
+B.  The like-named interface is implicit and cannot be removed.
+
+There is no purpose for a module M that doesn't export
+interface M.  The like-named interface may be empty (serving
+only as an instantiation target), but it always exists and is
+always exported.
+
+---
+
+## M15. Modules have no parameter list
+
+**Source**: design discussion (follows from M14).
+
+**Gap**: The manual shows `module Buffer(W : nat)` repeating
+the interface's parameters.  The delta document
+(manual-delta-interfaces-modules.md) says modules declare
+their own parameters explicitly.
+
+**Decision**: Modules have no parameter list.  Parameters
+come from the like-named interface, always.
+
+```
+interface Buffer(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Buffer.
+
+module Buffer;              (* W comes from interface Buffer *)
+  reveal T = process ...
+end Buffer.
+```
+
+For extra parameters, declare a new interface:
+
+```
+interface SkidBuffer(W : nat; Depth : nat);
+end SkidBuffer.
+
+module SkidBuffer exports Buffer(W);
+  (* W and Depth from interface SkidBuffer *)
+end SkidBuffer.
+```
+
+This eliminates the parameter inheritance question entirely.
+No repetition, no renaming, no ambiguity.
+
+---
+
+## M16. Worked examples: exports vs subtype
+
+**Source**: design discussion.
+
+These examples clarify the difference between `exports`
+(providing procedure/type bodies for an interface) and
+`reveal T <: ...` (claiming port compatibility).
+
+### Example 1: Subtype — SkidBuffer compatible with Buffer
+
+SkidBuffer is a different design with the same port signature
+as Buffer.  It does NOT export Buffer — it has its own
+interface and claims subtype compatibility via reveal.
+
+```
+interface Buffer(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Buffer.
+
+interface SkidBuffer(W : nat; Depth : nat);
+  import Buffer(W);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+  reveal T <: Buffer(W).T;
+end SkidBuffer.
+
+module SkidBuffer;
+  reveal T = process
+    chp { ... }
+  end;
+end SkidBuffer.
+```
+
+Both Buffer and SkidBuffer have their own modules.
+SkidBuffer can be used wherever Buffer is expected
+(by the subtype claim), but it doesn't own Buffer's
+implementation.  Multiple modules (WireBuffer, FIFOBuffer,
+etc.) can all claim `<: Buffer(W).T` without conflict.
+
+### Example 2: Exports — one module backs multiple interfaces
+
+MipsCore provides procedure bodies for two interfaces that
+declare only signatures.  MipsDecode and MipsExecute have
+no modules of their own — MipsCore is their backing module.
+
+```
+interface MipsDecode(W : nat);
+  procedure decode_opclass(-instr : bits[W]) : opclass_t;
+  procedure decode_rtype(-instr : bits[W]) : rtype_fields;
+end MipsDecode.
+
+interface MipsExecute(W : nat);
+  procedure exec_rtype(-f : rtype_fields) : alu_result;
+  procedure exec_branch(-f : itype_fields; -pc : bits[W])
+    : branch_result;
+end MipsExecute.
+
+interface MipsCore(W : nat);
+  (* may be empty — exists as instantiation target *)
+end MipsCore.
+
+module MipsCore exports MipsDecode(W), MipsExecute(W);
+  procedure decode_opclass(-instr : bits[W]) : opclass_t =
+  begin ... end decode_opclass;
+
+  procedure decode_rtype(-instr : bits[W]) : rtype_fields =
+  begin ... end decode_rtype;
+
+  procedure exec_rtype(-f : rtype_fields) : alu_result =
+  begin ... end exec_rtype;
+
+  procedure exec_branch(-f : itype_fields; -pc : bits[W])
+    : branch_result =
+  begin ... end exec_branch;
+begin
+end MipsCore.
+```
+
+MipsCore exports MipsCore (implicit, M14), MipsDecode(W),
+and MipsExecute(W).  No other module may export MipsDecode
+or MipsExecute.  The procedures in those interfaces get
+their bodies from MipsCore.
+
+### Summary
+
+- **`exports I`**: "I provide procedure bodies and type
+  revelations for interface I.  I am I's backing module.
+  No one else may export I."
+- **`reveal T <: I.T`**: "My process type T has compatible
+  ports with I.T.  I am NOT I's backing module.  Many
+  modules may claim this."
