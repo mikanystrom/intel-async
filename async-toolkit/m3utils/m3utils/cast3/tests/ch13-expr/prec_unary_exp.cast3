@@ -1,0 +1,9 @@
+(* unary binds looser than ** *)
+interface PrecUnaryExp;
+  type T <: process (+R : port bits[16]);
+end PrecUnaryExp.
+module PrecUnaryExp;
+  reveal T = process
+    chp { begin R!(-2 ** 3 + 12) end }
+  end;
+begin end PrecUnaryExp.

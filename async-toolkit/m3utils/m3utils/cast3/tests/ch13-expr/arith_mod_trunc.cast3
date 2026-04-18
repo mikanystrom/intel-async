@@ -1,0 +1,9 @@
+(* % truncated remainder: 7%2 = 1 *)
+interface ArithModTrunc;
+  type T <: process (+R : port bits[16]);
+end ArithModTrunc.
+module ArithModTrunc;
+  reveal T = process
+    chp { var r : bits[16]; begin r := 7 % 2; R!r end }
+  end;
+begin end ArithModTrunc.

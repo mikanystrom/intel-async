@@ -1,0 +1,14 @@
+interface ReduceMul;
+  type T <: process (+R : port bits[16]);
+end ReduceMul.
+module ReduceMul;
+  reveal T = process
+    chp {
+      var a : array [0..3] of bits[16];
+      begin
+        a[0] := 1; a[1] := 2; a[2] := 3; a[3] := 4;
+        R!(<* i : 4 : a[i]>)
+      end
+    }
+  end;
+begin end ReduceMul.

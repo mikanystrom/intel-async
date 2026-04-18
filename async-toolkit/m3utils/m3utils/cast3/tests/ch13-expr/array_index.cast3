@@ -1,0 +1,11 @@
+interface ArrayIndex;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ArrayIndex.
+module ArrayIndex;
+  reveal T = process
+    chp {
+      var mem : array [0..7] of bits[8]; var x : bits[8];
+      begin L?x; mem[0] := x; R!(mem[0]) end
+    }
+  end;
+begin end ArrayIndex.

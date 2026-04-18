@@ -1,0 +1,15 @@
+(* false && y: y not evaluated *)
+interface ShortCircuitAnd;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ShortCircuitAnd.
+module ShortCircuitAnd;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        L?x;
+        R!(b2i(false && x > 0))
+      end
+    }
+  end;
+begin end ShortCircuitAnd.

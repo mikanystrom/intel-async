@@ -1,0 +1,9 @@
+(* base_digits literal: 16_FF, 2_1010 *)
+interface BasedLiteral;
+  type T <: process (+R : port bits[8]);
+end BasedLiteral.
+module BasedLiteral;
+  reveal T = process
+    chp { begin R!(16_FF) end }
+  end;
+begin end BasedLiteral.

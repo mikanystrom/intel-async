@@ -1,0 +1,9 @@
+(* R!(A? + B?) sum two received values *)
+interface RecvExprArith;
+  type T <: process (-A : port bits[8]; -B : port bits[8]; +R : port bits[8]);
+end RecvExprArith.
+module RecvExprArith;
+  reveal T = process
+    chp { begin *[ R!(A? + B?) ] end }
+  end;
+begin end RecvExprArith.

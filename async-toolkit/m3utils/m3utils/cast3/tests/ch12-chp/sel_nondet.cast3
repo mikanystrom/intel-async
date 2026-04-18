@@ -1,0 +1,17 @@
+interface SelNondet;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end SelNondet.
+module SelNondet;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        L?x;
+        [ x > 5 -> R!1
+        : x > 3 -> R!2
+        : else -> R!0
+        ]
+      end
+    }
+  end;
+begin end SelNondet.

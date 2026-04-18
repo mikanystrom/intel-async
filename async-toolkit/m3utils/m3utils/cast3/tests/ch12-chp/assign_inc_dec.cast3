@@ -1,0 +1,8 @@
+interface AssignIncDec;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end AssignIncDec.
+module AssignIncDec;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; x++; x--; R!x end }
+  end;
+begin end AssignIncDec.

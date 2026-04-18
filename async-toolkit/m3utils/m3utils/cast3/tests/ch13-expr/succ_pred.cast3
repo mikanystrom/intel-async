@@ -1,0 +1,19 @@
+(* succ and pred on enum values *)
+interface SuccPred;
+  type color = { red, green, blue };
+  type T <: process (+R : port bits[8]);
+end SuccPred.
+module SuccPred;
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := first(color);
+        c := succ(c);
+        c := succ(c);
+        c := pred(c);
+        R!(ord(c))
+      end
+    }
+  end;
+begin end SuccPred.

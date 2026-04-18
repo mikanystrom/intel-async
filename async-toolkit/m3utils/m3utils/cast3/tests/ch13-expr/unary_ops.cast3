@@ -1,0 +1,9 @@
+(* unary +, -, ~ *)
+interface UnaryOps;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end UnaryOps.
+module UnaryOps;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(+x + -1 + ~0 + 2) end }
+  end;
+begin end UnaryOps.

@@ -1,0 +1,8 @@
+interface AssignSimple;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end AssignSimple.
+module AssignSimple;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; x := x + 1; R!x end }
+  end;
+begin end AssignSimple.

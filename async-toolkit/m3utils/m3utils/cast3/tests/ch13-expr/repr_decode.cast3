@@ -1,0 +1,19 @@
+(* rep(e, T) and decode(e, T) *)
+interface ReprDecode;
+  type state = { idle, running, done };
+  type srep = represents state as ord;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ReprDecode.
+module ReprDecode;
+  reveal T = process
+    chp {
+      var s : state; var r : srep; var x : bits[8];
+      begin
+        L?x;
+        s := val(x & 3, state);
+        r := rep(s, srep);
+        R!(ord(s))
+      end
+    }
+  end;
+begin end ReprDecode.

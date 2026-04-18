@@ -1,0 +1,14 @@
+(* env block as testbench *)
+interface EnvBlock;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end EnvBlock.
+module EnvBlock;
+  reveal T = process
+    chp { var x : bits[8]; begin *[ L?x; R!(x + 1) ] end }
+  env {
+    driver {
+      chp { begin R!42; L?; print("done") end }
+    }
+  }
+  end;
+begin end EnvBlock.

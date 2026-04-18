@@ -1,0 +1,9 @@
+(* log2(x) = ceil(log2(x)) *)
+interface BuiltinLog2;
+  type T <: process (+R : port bits[8]);
+end BuiltinLog2.
+module BuiltinLog2;
+  reveal T = process
+    chp { begin R!(log2(256)) end }
+  end;
+begin end BuiltinLog2.

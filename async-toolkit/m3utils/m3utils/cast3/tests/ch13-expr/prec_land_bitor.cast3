@@ -1,0 +1,9 @@
+(* && binds looser than | *)
+interface PrecLandBitor;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PrecLandBitor.
+module PrecLandBitor;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(b2i(x = 1 && (x | 2) = 3)) end }
+  end;
+begin end PrecLandBitor.

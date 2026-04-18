@@ -1,0 +1,9 @@
+(* * binds looser than unary - *)
+interface PrecMulUnary;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PrecMulUnary.
+module PrecMulUnary;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(2 * -3 + 10) end }
+  end;
+begin end PrecMulUnary.

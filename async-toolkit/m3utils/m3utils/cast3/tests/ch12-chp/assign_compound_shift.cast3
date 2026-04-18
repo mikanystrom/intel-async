@@ -1,0 +1,8 @@
+interface AssignCompoundShift;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end AssignCompoundShift.
+module AssignCompoundShift;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; x <<= 2; x >>= 1; R!x end }
+  end;
+begin end AssignCompoundShift.

@@ -1,0 +1,9 @@
+(* string literal with escapes *)
+interface StringLiteral;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end StringLiteral.
+module StringLiteral;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; print("hello\nworld"); R!x end }
+  end;
+begin end StringLiteral.

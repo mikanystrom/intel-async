@@ -1,0 +1,17 @@
+interface SelNested;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end SelNested.
+module SelNested;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        L?x;
+        [ x > 10 ->
+            [ x > 20 -> R!2 [] else -> R!1 ]
+        [] else -> R!0
+        ]
+      end
+    }
+  end;
+begin end SelNested.

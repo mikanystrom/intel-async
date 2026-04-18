@@ -1,0 +1,15 @@
+(* nested conditional expressions *)
+interface CondNested;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end CondNested.
+module CondNested;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        L?x;
+        R!(<? x > 10 -> <? x > 20 -> 2 : else -> 1 > : else -> 0 >)
+      end
+    }
+  end;
+begin end CondNested.

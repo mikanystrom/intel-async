@@ -1,0 +1,20 @@
+(* abstract(e) representation to abstract enum *)
+interface AbstractFn;
+  type color = { red, green, blue };
+  type crep = represents color as ord;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end AbstractFn.
+module AbstractFn;
+  reveal T = process
+    chp {
+      var c : color; var r : crep; var x : bits[8];
+      begin
+        L?x;
+        c := val(x & 3, color);
+        r := rep(c, crep);
+        c := abstract(r);
+        R!(ord(c))
+      end
+    }
+  end;
+begin end AbstractFn.

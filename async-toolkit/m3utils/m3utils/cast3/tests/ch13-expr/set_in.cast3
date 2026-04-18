@@ -1,0 +1,19 @@
+(* in operator for set membership *)
+interface SetIn;
+  type opfield = { ADD, SUB, MUL, DIV };
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end SetIn.
+module SetIn;
+  reveal T = process
+    chp {
+      var x : bits[8]; var op : opfield;
+      begin
+        L?x;
+        op := val(x & 3, opfield);
+        [ op in set of opfield { ADD, SUB } -> R!1
+        [] else -> R!0
+        ]
+      end
+    }
+  end;
+begin end SetIn.

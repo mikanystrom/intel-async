@@ -1,0 +1,16 @@
+(* <;i:N:body> sequential reduce, same as <i:N:body> *)
+interface ReduceSeq;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ReduceSeq.
+module ReduceSeq;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 0;
+        <i : 4 : x := x + 1>;
+        R!x
+      end
+    }
+  end;
+begin end ReduceSeq.

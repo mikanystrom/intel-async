@@ -1,0 +1,8 @@
+interface VarMulti;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end VarMulti.
+module VarMulti;
+  reveal T = process
+    chp { var a, b : bool; var x : bits[8]; begin L?x; R!x end }
+  end;
+begin end VarMulti.

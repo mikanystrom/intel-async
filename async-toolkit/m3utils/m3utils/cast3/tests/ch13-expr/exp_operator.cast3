@@ -1,0 +1,9 @@
+(* ** exponentiation *)
+interface ExpOperator;
+  type T <: process (+R : port bits[16]);
+end ExpOperator.
+module ExpOperator;
+  reveal T = process
+    chp { begin R!(2 ** 10) end }
+  end;
+begin end ExpOperator.

@@ -1,0 +1,15 @@
+(* ** binds looser than postfix *)
+interface PrecExpPostfix;
+  type T <: process (+R : port bits[16]);
+end PrecExpPostfix.
+module PrecExpPostfix;
+  reveal T = process
+    chp {
+      var a : array [0..3] of bits[16];
+      begin
+        a[0] := 2; a[1] := 3; a[2] := 4; a[3] := 5;
+        R!(a[0] ** 3)
+      end
+    }
+  end;
+begin end PrecExpPostfix.

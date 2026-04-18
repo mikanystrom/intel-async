@@ -1,0 +1,9 @@
+(* shift binds looser than + *)
+interface PrecShiftAdd;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PrecShiftAdd.
+module PrecShiftAdd;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(x + 1 << 2) end }
+  end;
+begin end PrecShiftAdd.

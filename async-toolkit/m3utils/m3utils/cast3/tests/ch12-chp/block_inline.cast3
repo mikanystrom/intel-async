@@ -1,0 +1,20 @@
+(* var...begin...end inline block introducing nested scope *)
+interface BlockInline;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end BlockInline.
+module BlockInline;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        L?x;
+        var
+          tmp : bits[8];
+        begin
+          tmp := x + 1;
+          R!tmp
+        end
+      end
+    }
+  end;
+begin end BlockInline.

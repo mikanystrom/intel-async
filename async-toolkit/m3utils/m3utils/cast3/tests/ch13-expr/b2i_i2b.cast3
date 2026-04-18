@@ -1,0 +1,16 @@
+(* b2i(true) = 1, i2b(0) = false *)
+interface B2iI2b;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end B2iI2b.
+module B2iI2b;
+  reveal T = process
+    chp {
+      var x : bits[8]; var f : bool;
+      begin
+        L?x;
+        f := i2b(x);
+        R!(b2i(f) + b2i(true))
+      end
+    }
+  end;
+begin end B2iI2b.

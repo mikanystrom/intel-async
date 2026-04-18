@@ -1,0 +1,8 @@
+interface AssignCompoundAdd;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end AssignCompoundAdd.
+module AssignCompoundAdd;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; x += 1; R!x end }
+  end;
+begin end AssignCompoundAdd.

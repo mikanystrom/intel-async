@@ -1,0 +1,12 @@
+interface FieldAccess;
+  type hdr = record a : bits[4]; b : bits[4] end;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end FieldAccess.
+module FieldAccess;
+  reveal T = process
+    chp {
+      var h : hdr; var x : bits[8];
+      begin L?x; h.a := x{7:4}; h.b := x{3:0}; R!(h.a + h.b) end
+    }
+  end;
+begin end FieldAccess.

@@ -1,0 +1,9 @@
+(* | binds looser than ^ *)
+interface PrecBitorXor;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PrecBitorXor.
+module PrecBitorXor;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(x | 1 ^ 3) end }
+  end;
+begin end PrecBitorXor.

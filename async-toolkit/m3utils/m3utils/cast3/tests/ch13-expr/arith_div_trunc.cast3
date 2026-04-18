@@ -1,0 +1,15 @@
+(* / truncated toward zero: -7/2 = -3, 7/-2 = -3 *)
+interface ArithDivTrunc;
+  type T <: process (+R : port bits[16]);
+end ArithDivTrunc.
+module ArithDivTrunc;
+  reveal T = process
+    chp {
+      var r : bits[16];
+      begin
+        r := 7 / 2;
+        R!r
+      end
+    }
+  end;
+begin end ArithDivTrunc.

@@ -1,0 +1,9 @@
+(* 0b binary literal *)
+interface BinLiteral;
+  type T <: process (+R : port bits[8]);
+end BinLiteral.
+module BinLiteral;
+  reveal T = process
+    chp { begin R!(0b10101010) end }
+  end;
+begin end BinLiteral.

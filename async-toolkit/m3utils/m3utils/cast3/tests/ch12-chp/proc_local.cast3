@@ -1,0 +1,14 @@
+(* procedure declared locally in CHP *)
+interface ProcLocal;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ProcLocal.
+module ProcLocal;
+  procedure double(-x : bits[8]) : bits[8] =
+  begin double = x + x end;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin L?x; R!(double(x)) end
+    }
+  end;
+begin end ProcLocal.

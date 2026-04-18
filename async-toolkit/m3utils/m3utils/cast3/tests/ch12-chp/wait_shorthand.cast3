@@ -1,0 +1,12 @@
+(* [G] is short for [G -> skip] *)
+interface WaitShorthand;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end WaitShorthand.
+module WaitShorthand;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin L?x; [#R -> skip]; R!x end
+    }
+  end;
+begin end WaitShorthand.

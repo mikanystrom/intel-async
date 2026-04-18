@@ -1,0 +1,9 @@
+(* # returns bool *)
+interface RelNe;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end RelNe.
+module RelNe;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!(b2i(x # 0)) end }
+  end;
+begin end RelNe.

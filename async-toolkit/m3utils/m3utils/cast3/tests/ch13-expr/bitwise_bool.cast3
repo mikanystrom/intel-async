@@ -1,0 +1,15 @@
+(* &, |, ^, ~ on booleans *)
+interface BitwiseBool;
+  type T <: process (+R : port bits[8]);
+end BitwiseBool.
+module BitwiseBool;
+  reveal T = process
+    chp {
+      var a : bool; var b : bool;
+      begin
+        a := true; b := false;
+        R!(b2i(a & b) + b2i(a | b) * 2 + b2i(a ^ b) * 4 + b2i(~a) * 8)
+      end
+    }
+  end;
+begin end BitwiseBool.

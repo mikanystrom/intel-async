@@ -1,0 +1,12 @@
+interface AssignArray;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end AssignArray.
+module AssignArray;
+  reveal T = process
+    chp {
+      var mem : array [0..3] of bits[8];
+      var x : bits[8];
+      begin L?x; mem[0] := x; R!mem[0] end
+    }
+  end;
+begin end AssignArray.

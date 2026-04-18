@@ -1,0 +1,13 @@
+(* val(n, T) integer to enum *)
+interface ValExpr;
+  type color = { red, green, blue };
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ValExpr.
+module ValExpr;
+  reveal T = process
+    chp {
+      var x : bits[8]; var c : color;
+      begin L?x; c := val(x & 3, color); R!(ord(c)) end
+    }
+  end;
+begin end ValExpr.

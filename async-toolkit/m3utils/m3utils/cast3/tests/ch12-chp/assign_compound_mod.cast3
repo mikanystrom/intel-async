@@ -1,0 +1,8 @@
+interface AssignCompoundMod;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end AssignCompoundMod.
+module AssignCompoundMod;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; x %= 3; R!x end }
+  end;
+begin end AssignCompoundMod.
