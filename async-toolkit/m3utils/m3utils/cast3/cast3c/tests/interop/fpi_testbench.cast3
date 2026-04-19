@@ -1,0 +1,54 @@
+// Demo 5: FPI — M3 testbench driving CHP hardware
+//
+// The DUT is a pure CHP 8-bit adder.  The testbench is an M3
+// foreign process that generates stimulus, drives the DUT via
+// CHP channels, and checks results against a reference model.
+//
+// The testbench module uses:
+//   reveal T = external process = m3 "AdderTbM3.Run";
+// (pending parser support for reveal_ext_proc)
+
+interface AdderTypes;
+  const width = 8;
+  type operand = bits[width];
+  type result  = bits[width + 1];
+end AdderTypes.
+
+// DUT: pure CHP adder.
+interface Adder;
+  import AdderTypes;
+  type T <: process (
+    -A : port AdderTypes.operand;
+    -B : port AdderTypes.operand;
+    +S : port AdderTypes.result
+  );
+end Adder.
+
+module Adder;
+  import AdderTypes;
+
+  reveal T = process (
+    -A : port AdderTypes.operand;
+    -B : port AdderTypes.operand;
+    +S : port AdderTypes.result
+  ) =
+  chp {
+    var a : AdderTypes.operand;
+    var b : AdderTypes.operand;
+    begin
+      *[ A?a, B?b;
+         S ! a + b ]
+    end
+  }
+  end;
+end Adder.
+
+// Testbench interface (M3 foreign process).
+interface AdderTestbench;
+  import AdderTypes;
+  type T <: process (
+    +A : port AdderTypes.operand;
+    +B : port AdderTypes.operand;
+    -S : port AdderTypes.result
+  );
+end AdderTestbench.

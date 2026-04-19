@@ -1,0 +1,41 @@
+// Demo 2: FFI — Scheme external procedure
+//
+// Same Hamming weight function, but implemented in Scheme.
+//
+// Binding (intended, pending parser support):
+//   external procedure hamming_weight(-n : bits[32]) : nat
+//     = scheme "hamming-weight";
+
+interface HammingScheme;
+  const wordsize = 32;
+  type word = bits[wordsize];
+
+  external procedure hamming_weight(-n : word) : nat;
+end HammingScheme.
+
+interface HammingSchemeProc;
+  import HammingScheme;
+  type T <: process (
+    -In  : port HammingScheme.word;
+    +Out : port nat[6]
+  );
+end HammingSchemeProc.
+
+module HammingSchemeProc;
+  import HammingScheme;
+
+  reveal T = process (
+    -In  : port HammingScheme.word;
+    +Out : port nat[6]
+  ) =
+  chp {
+    var x : HammingScheme.word;
+    var w : nat[6];
+    begin
+      *[ In?x;
+         w := HammingScheme.hamming_weight(x);
+         Out!w ]
+    end
+  }
+  end;
+end HammingSchemeProc.
