@@ -283,7 +283,7 @@ chp_par_group:
   par                      chp_par_group ',' chp_atomic
 
 chp_atomic:
-  qname_action             postfix_expr chp_lval_suffix
+  lval_action              lvalue chp_lval_suffix
   skip                     T_SKIP
   assert_paren             T_ASSERT '(' expr ')'
   assert_msg               T_ASSERT '(' expr ',' expr ')'
@@ -299,7 +299,7 @@ chp_atomic:
   var_decl_init            T_VAR ident_list ':' type_expr T_ASSIGN expr
   ghost_var_decl           T_GHOST T_VAR ident_list ':' type_expr
   ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr
-  ghost_assign             T_GHOST postfix_expr T_ASSIGN expr
+  ghost_assign             T_GHOST lvalue T_ASSIGN expr
   chp_elab_loop            '<' T_IDENT ':' range ':' chp_body '>'
   chp_elab_par_loop        '<' ',' T_IDENT ':' range ':' chp_body '>'
   chp_block                T_BEGIN chp_body T_END
@@ -322,7 +322,7 @@ chp_lval_suffix:
   lshift_assign            T_LSHIFT_ASSIGN expr
   rshift_assign            T_RSHIFT_ASSIGN expr
   send                     '!' expr
-  recv                     '?' postfix_expr
+  recv                     '?' lvalue
   recv_discard             '?'
   inc                      T_PLUS_PLUS
   dec                      T_MINUS_MINUS
@@ -409,13 +409,18 @@ exp_expr:
   single                   postfix_expr
   exp                      postfix_expr T_EXP exp_expr
 
+lvalue:
+  ident                    T_IDENT
+  field                    lvalue '.' T_IDENT
+  array                    lvalue '[' expr ']'
+  bitrange                 lvalue '{' expr ':' expr '}'
+
 postfix_expr:
   single                   primary_expr
-  qname                    qualified_name
-  array_access             postfix_expr '[' expr ']'
-  bitrange_access          postfix_expr '{' expr ':' expr '}'
-  recv_expression          qualified_name '?'
-  peek_expression          qualified_name T_PEEK_OP
+  lvalue                   lvalue
+  call                     lvalue '(' expr_list ')'
+  recv_expression          lvalue '?'
+  peek_expression          lvalue T_PEEK_OP
 
 primary_expr:
   integer                  T_INTEGER
