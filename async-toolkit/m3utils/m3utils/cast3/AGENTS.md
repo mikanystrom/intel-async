@@ -14,7 +14,21 @@ is the authoritative specification.  **Do not question the spec.**
   contradiction to the supervisor.  Do not guess which side
   is correct.
 - Do not invent language features.  Do not "improve" the spec.
-  Do not add workarounds.  Implement what the manual says.
+  Implement what the manual says.
+
+## NO WORKAROUNDS
+
+**DO NOT ATTEMPT WORKAROUNDS.**  If a test fails to compile
+or parse, **report the failure and stop**.  Do NOT:
+
+- Change correct syntax to wrong syntax to satisfy a broken parser
+- Replace enum values with integers to avoid adapter gaps
+- Rewrite a test to avoid a language feature the toolchain
+  doesn't handle yet
+- "Fix" a test by making it test something different
+
+If the toolchain rejects correct code, that is a **toolchain bug**.
+Report it.  Do not hide it by changing the code.
 
 ## Agent Domains
 
