@@ -129,3 +129,6 @@ crossing into Cast* land.
 | CastSeq.i3 | Ghost sequence |
 | CastMap.i3 | Ghost map |
 | CastOption.i3 | Ghost option |
+| CastPort.i3 | Port handle + multi-port Select for guarded choice |
+| CastProcessRep.i3 | Internal process construction API |
+| CastScheme.i3 | Scheme bridge: ToScheme, FromScheme, Call |

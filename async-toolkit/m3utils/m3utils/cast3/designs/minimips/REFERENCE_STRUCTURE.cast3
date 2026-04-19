@@ -71,6 +71,7 @@ module ArithOps;
     sub_overflows := add_overflows(a, (0 - b) & MASK)
   end sub_overflows;
 
+begin
 end ArithOps.
 
 
@@ -377,6 +378,7 @@ module MipsExecute;
       (* ... check pending & enabled interrupt bits ... *)
   end check_interrupts;
 
+begin
 end MipsExecute.
 
 
@@ -548,4 +550,5 @@ module MipsSeq;
   }
   end;
 
+begin
 end MipsSeq.
