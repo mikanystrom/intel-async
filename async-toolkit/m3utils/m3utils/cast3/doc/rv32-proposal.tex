@@ -1,0 +1,565 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  commentstyle=\color{gray},
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+}
+
+\title{MiniRV: A RISC-V Sequential Model in CHP-3\\[4pt]
+\large Design Proposal}
+\author{Mika Nystr\"om}
+\date{April 19, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Goals}
+%======================================================================
+
+Build a complete, verified RISC-V RV32I sequential model in CHP-3
+that demonstrates every major language feature.  The model serves
+as:
+
+\begin{enumerate}
+\item A \textbf{language demonstrator} exercising generics, derived
+  interfaces, records, enumerations, representations, sets,
+  external processes, the module system, ghost state, and contracts.
+\item A \textbf{verification target} with Lean-extractable
+  specifications and a transformation path from sequential spec
+  to pipelined implementation.
+\item A \textbf{practical ISA simulator} capable of running
+  compiled C programs (via the RISC-V GCC toolchain) at
+  interactive speed.
+\item A \textbf{hardware-software co-simulation} platform where
+  the FPU (RV32F extension) is an M3 external process
+  communicating with the CHP-3 integer pipeline through channels.
+\end{enumerate}
+
+%======================================================================
+\section{Why RISC-V, Not MIPS}
+%======================================================================
+
+\begin{itemize}
+\item \textbf{No delay slots.}  MIPS's branch delay slot
+  complicates the sequential spec and every pipeline stage.
+  RISC-V branches take effect immediately.
+\item \textbf{No HI/LO registers.}  MIPS multiply writes to
+  hidden HI/LO registers requiring \texttt{mfhi}/\texttt{mflo}
+  moves.  RV32M \texttt{mul}/\texttt{mulh} write directly to
+  \texttt{rd} --- no hidden state, no extra hazards.
+\item \textbf{Fixed field positions.}  \texttt{rd} is always
+  bits [11:7], \texttt{rs1} always [19:15], \texttt{rs2} always
+  [24:20].  Decode is field extraction, not procedural.
+\item \textbf{Clean CSR interface.}  \texttt{mcause} encodes
+  exception type and code in one field.  No scattered bit
+  fields like MIPS CP0.
+\item \textbf{Modular extensions.}  I (integer), M (multiply),
+  F (float), Zicsr (CSRs) use disjoint opcodes.  Each maps
+  to a CHP-3 interface naturally.
+\item \textbf{Modern relevance.}  RISC-V is the active ISA
+  for open hardware.
+\end{itemize}
+
+%======================================================================
+\section{Architecture}
+%======================================================================
+
+\subsection{Module Structure}
+
+The design is factored into interfaces and modules following
+Modula-3 principles.  Each interface declares types, procedures,
+and contracts; each module provides implementations.
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+Interface & Purpose \\
+\midrule
+\texttt{RvTypes} & Word type, register index, address type,
+  instruction format records, opcode/funct enumerations with
+  \texttt{represents} encodings \\
+\texttt{RvArith(N : nat)} & Generic arithmetic helpers:
+  sign extension, signed comparison, overflow detection.
+  Parameterized on word width \\
+\texttt{RvDecode} & Decode procedures: instruction format
+  extraction, opcode classification sets \\
+\texttt{RvExecute} & Execute procedures: one per instruction
+  class, returning result records \\
+\texttt{RvCSR} & CSR read/write procedures, trap entry/return \\
+\texttt{RvSeq} & Sequential spec process: the main
+  fetch-decode-execute loop \\
+\texttt{RvMem} & Memory interface (load/store with width
+  and sign extension) \\
+\texttt{RvFPU(W : nat)} & FPU interface --- backed by an
+  M3 external process \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Type Design}
+
+All types follow M3 conventions: PascalCase for type names,
+UPPER\_CASE for constants, camelCase for fields and variables.
+No magic numbers --- every width derives from a named constant.
+
+\paragraph{Core types (in RvTypes).}  Parameterized on
+\texttt{XLEN} so the same design serves RV32 and RV64:
+
+\begin{lstlisting}
+interface RvTypes(XLEN : nat);
+  const NUM_REGS    = 32;
+  const REG_BITS    = log2(NUM_REGS);    (* 5 *)
+  const OPCODE_BITS = 7;
+  const FUNCT3_BITS = 3;
+  const FUNCT7_BITS = 7;
+
+  type Word    = bits[XLEN];
+  type Addr    = bits[XLEN];
+  type RegIdx  = bits[REG_BITS];
+  type OpField = bits[OPCODE_BITS];
+  type Funct3  = bits[FUNCT3_BITS];
+  type Funct7  = bits[FUNCT7_BITS];
+  type RegFile = array [0..NUM_REGS-1] of Word;
+  ...
+end RvTypes.
+
+interface RvTypes32 = RvTypes(32);
+end RvTypes32.
+\end{lstlisting}
+
+\paragraph{Enumerations with representations.}
+Every opcode, funct3, and funct7 value is an enumeration
+with an explicit bit encoding via \texttt{represents}:
+
+\begin{lstlisting}
+type Opcode = { OP, OP_IMM, LUI, AUIPC, JAL, JALR,
+                BRANCH, LOAD, STORE, SYSTEM, MISC_MEM };
+
+type OpcodeEnc = represents Opcode as {
+  OP       = 0b0110011,
+  OP_IMM   = 0b0010011,
+  LUI      = 0b0110111,
+  AUIPC    = 0b0010111,
+  JAL      = 0b1101111,
+  JALR     = 0b1100111,
+  BRANCH   = 0b1100011,
+  LOAD     = 0b0000011,
+  STORE    = 0b0100011,
+  SYSTEM   = 0b1110011,
+  MISC_MEM = 0b0001111
+};
+\end{lstlisting}
+
+Opcode classification uses sets:
+
+\begin{lstlisting}
+const ALU_OPS     = set of Opcode { OP, OP_IMM };
+const BRANCH_OPS  = set of Opcode { BRANCH };
+const LOAD_OPS    = set of Opcode { LOAD };
+const STORE_OPS   = set of Opcode { STORE };
+const JUMP_OPS    = set of Opcode { JAL, JALR };
+const UPPER_OPS   = set of Opcode { LUI, AUIPC };
+const SYSTEM_OPS  = set of Opcode { SYSTEM };
+\end{lstlisting}
+
+\paragraph{Instruction format records.}  One record per
+format.  Field names follow the RISC-V ISA manual
+verbatim (\texttt{funct3}, \texttt{funct7}, etc.):
+
+\begin{lstlisting}
+type RType = record
+  funct7 : Funct7;
+  rs2    : RegIdx;
+  rs1    : RegIdx;
+  funct3 : Funct3;
+  rd     : RegIdx;
+  opcode : OpField;
+end;
+\end{lstlisting}
+
+Decode is just \texttt{unpack(instr, RType)}.  No procedural
+decode needed (unlike MIPS where field positions vary).
+
+\paragraph{Result records.}  Each execute procedure returns
+a result record capturing all side effects:
+
+\begin{lstlisting}
+type AluResult = record
+  value    : Word;
+  dest     : RegIdx;
+  regWrite : bool;
+  exc      : ExcCode;
+end;
+
+type BranchResult = record
+  taken    : bool;
+  target   : Addr;
+  linkReg  : RegIdx;
+  linkVal  : Word;
+  exc      : ExcCode;
+end;
+
+type MemResult = record
+  value    : Word;
+  dest     : RegIdx;
+  regWrite : bool;
+  exc      : ExcCode;
+end;
+\end{lstlisting}
+
+The main loop inspects the result record and applies
+side effects uniformly --- no code duplication.
+
+\paragraph{Array indexed by enumeration.}
+The CSR file uses enum-indexed arrays:
+
+\begin{lstlisting}
+type CsrId = { MSTATUS, MIE, MTVEC, MSCRATCH,
+                MEPC, MCAUSE, MTVAL };
+
+type CsrFile = array CsrId of Word;
+\end{lstlisting}
+
+\subsection{Generic Arithmetic}
+
+\begin{lstlisting}
+interface RvArith(N : nat);
+  const MASK     = 2**N - 1;
+  const SIGN_BIT = 2**(N-1);
+
+  procedure sign_ext(-x : nat; -n : nat) : nat;
+  procedure signed_lt(-a : nat; -b : nat) : bool;
+  procedure arith_shr(-x : nat; -amt : nat) : nat;
+end RvArith.
+
+interface RvArith32 = RvArith(32);
+end RvArith32.
+\end{lstlisting}
+
+The derived interface \texttt{RvArith32} binds $N = 32$.
+The same generic serves a future RV64 model.
+
+\subsection{The Sequential Spec}
+
+The main loop is short --- factored into procedures:
+
+\begin{lstlisting}
+module RvSeq;
+  import RvTypes32, RvArith32, RvDecode, RvExecute;
+
+  reveal T = process
+    chp {
+      var regs  : RvTypes32.RegFile;
+      var pc    : RvTypes32.Addr;
+      var csrs  : RvTypes32.CsrFile;
+      var instr : RvTypes32.Word;
+      var op    : RvTypes32.Opcode;
+
+      begin
+        pc := RESET_VECTOR;
+        *[ var
+             rAlu    : RvExecute.AluResult;
+             rBranch : RvExecute.BranchResult;
+             rMem    : RvExecute.MemResult;
+           begin
+             (* Fetch *)
+             LoadAddr!pc;
+             LoadData?instr;
+
+             op := RvDecode.decodeOpcode(instr);
+
+             (* Dispatch *)
+             [ op in RvDecode.ALU_OPS    ->
+                 rAlu := RvExecute.execAlu(instr, regs)
+             [] op in RvDecode.BRANCH_OPS ->
+                 rBranch := RvExecute.execBranch(instr, regs, pc)
+             [] op in RvDecode.LOAD_OPS   ->
+                 rMem := RvExecute.execLoad(instr, regs)
+             [] op in RvDecode.STORE_OPS  ->
+                 RvExecute.execStore(instr, regs)
+             [] op in RvDecode.JUMP_OPS   ->
+                 rBranch := RvExecute.execJump(instr, regs, pc)
+             [] op in RvDecode.UPPER_OPS  ->
+                 rAlu := RvExecute.execUpper(instr, pc)
+             [] op in RvDecode.SYSTEM_OPS ->
+                 RvExecute.execSystem(instr, regs, csrs)
+             ];
+
+             (* Writeback *)
+             #[ rAlu.regWrite    -> regs[rAlu.dest] := rAlu.value ];
+             #[ rBranch.taken    -> pc := rBranch.target ];
+             #[ rMem.regWrite    -> regs[rMem.dest] := rMem.value ];
+
+             (* Protect x0 *)
+             regs[0] := 0;
+
+             (* Default: next instruction *)
+             #[ ~rBranch.taken -> pc := (pc + 4) & RvArith32.MASK ]
+           end
+        ]
+      end
+    }
+  end;
+begin
+end RvSeq.
+\end{lstlisting}
+
+Note: no delay slot handling (RISC-V has none).  No HI/LO
+registers.  The dispatch is a single deterministic selection
+on opcode sets.  Result records make writeback uniform.
+All types and constants are qualified through their
+interfaces --- no bare numbers, no unqualified names.
+
+%======================================================================
+\section{FPU as External Process}
+%======================================================================
+
+The RV32F floating-point unit is an M3 external process.
+The integer pipeline communicates with it through channels:
+
+\begin{lstlisting}
+interface RvFPU(W : nat);
+  type T <: process (
+    -Cmd     : port fp_command;    (* opcode + register indices *)
+    -DataIn  : port bits[W];       (* from integer RF or memory *)
+    +DataOut : port bits[W];       (* to integer RF or memory *)
+    +Done    : port nil            (* operation complete *)
+  );
+end RvFPU.
+
+module RvFPU;
+  reveal T = external process = m3 "RvFPU_M3.Run";
+begin
+end RvFPU.
+\end{lstlisting}
+
+The M3 implementation uses \texttt{CastPort.Send}/\texttt{Recv}:
+
+\begin{lstlisting}[language={[Objective]Caml}]
+(* Modula-3 *)
+PROCEDURE Run(ports: AtomCastPortTbl.T) =
+VAR cmd_port, din_port, dout_port, done_port: CastPort.T;
+    cmd: CastObject.T;
+BEGIN
+  EVAL ports.get(Atom.FromText("Cmd"), cmd_port);
+  EVAL ports.get(Atom.FromText("DataIn"), din_port);
+  EVAL ports.get(Atom.FromText("DataOut"), dout_port);
+  EVAL ports.get(Atom.FromText("Done"), done_port);
+  LOOP
+    cmd := CastPort.Recv(cmd_port);
+    (* Decode FP operation, execute using LONGREAL *)
+    (* ... IEEE 754 arithmetic ... *)
+    CastPort.Send(dout_port, result);
+    CastPort.Send(done_port, CastNil.New());
+  END;
+END Run;
+\end{lstlisting}
+
+This demonstrates:
+\begin{itemize}
+\item External process wired into subcells alongside CHP processes
+\item M3 code participating in CHP channel protocol
+\item The \texttt{CastPort} blocking API in action
+\item Mixed CHP/M3 co-simulation
+\end{itemize}
+
+%======================================================================
+\section{Ghost State and Contracts}
+%======================================================================
+
+\begin{lstlisting}
+interface RvSeq;
+  type T <: process (
+    -LoadAddr : port addr;
+    +LoadData : port word;
+    (* ... memory ports ... *)
+  );
+
+  ghost var instr_count : nat;
+  ghost var trace : seq of word;
+
+  guarantee progress : instr_count >= 0;
+  invariant x0_zero  : regs[0] = 0;
+end RvSeq.
+\end{lstlisting}
+
+Ghost state tracks instruction count and execution trace
+for specification.  Contracts express invariants the
+implementation must maintain.  Both are extracted to Lean.
+
+%======================================================================
+\section{Transformation Path}
+%======================================================================
+
+The sequential spec is the starting point for verified
+decomposition using the transformation catalog:
+
+\begin{enumerate}
+\item \textbf{T1 (Projection/DDD):} Extract register file
+  and data memory into server processes.  Communications
+  replace direct array access.
+\item \textbf{T2 (Straight Pipelining):} Introduce pipeline
+  stages (Fetch, Decode, Execute, Memory, Writeback).
+  Each stage processes a different instruction.
+\item \textbf{T3 (Slack Introduction):} Add pipeline registers
+  (channels with slack) between stages.
+\item \textbf{T4 (Parallelism):} The FPU already runs in
+  parallel (external process).  Extend to parallel
+  execution units (integer ALU, branch unit, memory unit).
+\end{enumerate}
+
+Each transformation is a refinement step recorded in CDB-3
+with a Lean proof obligation.
+
+%======================================================================
+\section{Software Demonstrators}
+%======================================================================
+
+\subsection{Test Suite}
+
+Use the RISC-V GCC toolchain to compile test programs:
+
+\begin{center}
+\begin{tabular}{llp{6cm}}
+\toprule
+Test & Source & What it exercises \\
+\midrule
+\texttt{trivial} & assembly & \texttt{addi}, \texttt{ecall} (exit) \\
+\texttt{arith} & assembly & All R-type and I-type arithmetic \\
+\texttt{branch} & assembly & All 6 branch conditions \\
+\texttt{loop} & C & Simple counted loop \\
+\texttt{fib} & C & Fibonacci (recursive, exercises JAL/JALR) \\
+\texttt{sort} & C & Bubble sort (exercises memory) \\
+\texttt{printf} & C & Formatted output (exercises ECALL) \\
+\texttt{dhrystone} & C & Standard benchmark (IPS measurement) \\
+\texttt{coremark} & C & Standard benchmark \\
+\texttt{fpadd} & C & FP addition (exercises FPU external process) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Toolchain}
+
+\begin{lstlisting}
+# Cross-compile
+riscv32-unknown-elf-gcc -march=rv32im -mabi=ilp32 -O2 \
+    -nostdlib -T link.ld test.c -o test.elf
+
+# Extract hex for simulator
+riscv32-unknown-elf-objcopy -O ihex test.elf test.hex
+\end{lstlisting}
+
+The simulator reads \texttt{.hex} files via an external
+\texttt{readHexInts} procedure (inherited from FCSP/cspc).
+
+\subsection{Pseudo-Syscalls}
+
+Like the MiniMIPS model, \texttt{ecall} with specific
+\texttt{a7} values provides I/O:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\texttt{a7} & Name & Action \\
+\midrule
+1 & print\_int & Print \texttt{a0} as integer \\
+4 & print\_string & Print string at address \texttt{a0} \\
+10 & exit & Halt simulation \\
+11 & print\_char & Print \texttt{a0} as character \\
+93 & exit2 & Halt with exit code \texttt{a0} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Language Features Exercised}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+Feature & Where used \\
+\midrule
+\texttt{interface} / \texttt{module} & Every ISA unit \\
+Derived interfaces & \texttt{RvArith32 = RvArith(32)} \\
+Generics (\texttt{nat}, \texttt{interface}) & \texttt{RvArith(N)}, \texttt{RvFPU(W)} \\
+\texttt{record} / \texttt{unpack} & Instruction formats, result records \\
+\texttt{enum} / \texttt{represents} & Opcodes, funct3, funct7, exceptions \\
+\texttt{set of} / \texttt{in} & Opcode classification \\
+\texttt{array enum of} & CSR file indexed by \texttt{csr\_id} \\
+Procedures (factored) & exec\_alu, exec\_branch, etc. \\
+Closures & Helpers referencing enclosing scope \\
+External process & FPU in M3 \\
+\texttt{CastPort} / \texttt{CastProcess} & FPU blocking API \\
+\texttt{shared} variables & Configuration registers \\
+Ghost state & Instruction count, trace \\
+Contracts & \texttt{x0 = 0} invariant \\
+\texttt{chp} / \texttt{subcells} & Sequential spec / pipelined version \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Deliverables}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{RV32I sequential spec} in CHP-3 (all 47
+  instructions), factored into interfaces and modules.
+\item \textbf{RV32M extension} (8 multiply/divide instructions)
+  as a separate module.
+\item \textbf{RV32F FPU} as an M3 external process.
+\item \textbf{10 test programs} compiled with RISC-V GCC,
+  running end-to-end in simulation.
+\item \textbf{Dhrystone/CoreMark} benchmarks with IPS numbers.
+\item \textbf{Ghost state and contracts} extracted to Lean.
+\item \textbf{Transformation roadmap} showing how to pipeline
+  the sequential spec using T1--T4.
+\item \textbf{Design document} (this proposal, expanded).
+\end{enumerate}
+
+%======================================================================
+\section{Estimated Effort}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+Phase & Effort & Dependencies \\
+\midrule
+Types and arithmetic (RvTypes, RvArith) & 1 day & None \\
+Decode (RvDecode) & 1 day & Types \\
+Execute (RvExecute) & 2 days & Decode \\
+CSR and exceptions (RvCSR) & 1 day & Execute \\
+Sequential spec (RvSeq) & 2 days & All above \\
+Memory interface (RvMem) & 1 day & Execute \\
+FPU external process (RvFPU) & 2 days & CastPort \\
+Test programs (assembly) & 1 day & RvSeq \\
+Test programs (C, toolchain) & 2 days & RvSeq \\
+Benchmarks (Dhrystone, CoreMark) & 1 day & RvSeq \\
+Ghost state and Lean extraction & 2 days & RvSeq \\
+Pipeline transformation plan & 1 day & RvSeq \\
+\midrule
+\textbf{Total} & \textbf{17 days} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Phases overlap: test programs can begin once the basic ALU
+and branch instructions work.
+
+\end{document}
