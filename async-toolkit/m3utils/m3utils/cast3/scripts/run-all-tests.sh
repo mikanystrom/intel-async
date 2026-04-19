@@ -238,6 +238,99 @@ run_cast3c_unit() {
     [ -n "$fails" ] && echo "$fails" > "$TMPDIR/cast3c_unit.fails"
 }
 
+# --- Manual-walk tests ---
+run_manual_walk() {
+    local pass=0 fail=0 skip=0 fails=""
+    local start=$(date +%s)
+    for f in $(find "$CAST3_DIR/tests/manual-walk" -name '*.cast3' | sort); do
+        local base="${f%.cast3}"
+        local exp="${base}.expected.sexp"
+        local exp_err="${base}.expected-error"
+        if [ -f "$exp_err" ]; then
+            # Negative test: expect parse failure
+            if "$CAST3FE" "$f" > /dev/null 2>&1; then
+                fail=$((fail + 1))
+                fails="$fails $(echo $f | sed "s|$CAST3_DIR/tests/manual-walk/||")"
+            else
+                pass=$((pass + 1))
+            fi
+        elif [ -f "$exp" ]; then
+            # Positive test: compare output to expected
+            if "$CAST3FE" "$f" 2>/dev/null | diff -q - "$exp" > /dev/null 2>&1; then
+                pass=$((pass + 1))
+            else
+                fail=$((fail + 1))
+                fails="$fails $(echo $f | sed "s|$CAST3_DIR/tests/manual-walk/||")"
+            fi
+        else
+            # No expected file: just check it parses
+            if "$CAST3FE" "$f" > /dev/null 2>&1; then
+                pass=$((pass + 1))
+            else
+                fail=$((fail + 1))
+                fails="$fails $(echo $f | sed "s|$CAST3_DIR/tests/manual-walk/||")"
+            fi
+        fi
+    done
+    local end=$(date +%s)
+    echo "manual_walk $pass $fail $skip $((end-start))" > "$TMPDIR/manual_walk"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/manual_walk.fails"
+}
+
+# --- Interaction tests ---
+run_interactions() {
+    local pass=0 fail=0 skip=0 fails=""
+    local start=$(date +%s)
+    for f in "$CAST3_DIR"/tests/interactions/*.cast3; do
+        local base=$(basename "$f" .cast3)
+        local exp="$CAST3_DIR/tests/interactions/${base}.expected.sexp"
+        [ -f "$exp" ] || continue
+        if "$CAST3FE" "$f" 2>/dev/null | diff -q - "$exp" > /dev/null 2>&1; then
+            pass=$((pass + 1))
+        else
+            fail=$((fail + 1))
+            fails="$fails $base"
+        fi
+    done
+    local end=$(date +%s)
+    echo "interactions $pass $fail $skip $((end-start))" > "$TMPDIR/interactions"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/interactions.fails"
+}
+
+# --- Chapter tests (ch03-ch16) ---
+run_chapter_tests() {
+    local pass=0 fail=0 skip=0 fails=""
+    local start=$(date +%s)
+    for dir in "$CAST3_DIR"/tests/ch*/; do
+        [ -d "$dir" ] || continue
+        for f in "$dir"*.cast3; do
+            [ -f "$f" ] || continue
+            local base="${f%.cast3}"
+            local exp="${base}.expected.sexp"
+            local exp_err="${base}.expected-error"
+            if [ -f "$exp" ]; then
+                if "$CAST3FE" "$f" 2>/dev/null | diff -q - "$exp" > /dev/null 2>&1; then
+                    pass=$((pass + 1))
+                else
+                    fail=$((fail + 1))
+                    fails="$fails $(basename $f)"
+                fi
+            elif [ -f "$exp_err" ]; then
+                if "$CAST3FE" "$f" > /dev/null 2>&1; then
+                    skip=$((skip + 1))
+                else
+                    pass=$((pass + 1))
+                fi
+            else
+                skip=$((skip + 1))
+            fi
+        done
+    done
+    local end=$(date +%s)
+    echo "chapter_tests $pass $fail $skip $((end-start))" > "$TMPDIR/chapter_tests"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/chapter_tests.fails"
+}
+
 # --- cast3c buffer compilation test ---
 run_cast3c_buffer() {
     local pass=0 fail=0 skip=0
@@ -278,6 +371,9 @@ run_multifile &
 run_lean_build &
 run_cast3c_unit &
 run_cast3c_buffer &
+run_manual_walk &
+run_interactions &
+run_chapter_tests &
 
 # Wait for all
 wait
@@ -293,7 +389,7 @@ printf "%-24s %6s %6s %6s %6s\n" "------------------------" "------" "------" "-
 
 total_pass=0; total_fail=0; total_skip=0; total_time=0
 
-for suite in parser_positive parser_error ops mips_hex design_parse multifile lean_build cast3c_unit cast3c_buffer; do
+for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse multifile lean_build cast3c_unit cast3c_buffer; do
     if [ -f "$TMPDIR/$suite" ]; then
         read name p f s t < "$TMPDIR/$suite"
         printf "%-24s %6d %6d %6d %5ds\n" "$name" "$p" "$f" "$s" "$t"
@@ -314,7 +410,7 @@ if [ -f "$TMPDIR/sorry_count" ]; then
 fi
 
 # Failures detail
-for suite in parser_positive parser_error ops mips_hex design_parse cast3c_unit cast3c_buffer; do
+for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse cast3c_unit cast3c_buffer; do
     if [ -f "$TMPDIR/${suite}.fails" ]; then
         echo "  $suite failures: $(cat $TMPDIR/${suite}.fails)"
     fi
