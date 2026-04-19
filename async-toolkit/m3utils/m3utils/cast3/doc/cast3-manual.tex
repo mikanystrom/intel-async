@@ -3275,7 +3275,7 @@ non-terminals in \nonterminal{italic}.
 <task\_decl> ::= `task' <ident> `(' <formal\_list> `)' [ `:' <type\_expr> ]
   `=' <proc\_body> `;'
 
-<proc\_body> ::= `var' <var\_block> `begin' <chp\_body> `end' <ident>
+<proc\_body> ::= <block\_decls> `begin' <chp\_body> `end' <ident>
 \alt `begin' <chp\_body> `end' [ <ident> ]
 \alt `(' <chp\_body> `)'
 
@@ -3283,6 +3283,14 @@ non-terminals in \nonterminal{italic}.
   `(' <formal\_list> `)' `:' <type\_expr> `;'
 \alt `external' `task' <ident>
   `(' <formal\_list> `)' `:' <type\_expr> `;'
+
+<ext\_proc\_bind> ::= `external' `procedure' <ident>
+  `(' <formal\_list> `)' [ `:' <type\_expr> ]
+  `=' <ident> <string\_lit> `;'
+
+<ext\_task\_bind> ::= `external' `task' <ident>
+  `(' <formal\_list> `)' [ `:' <type\_expr> ]
+  `=' <ident> <string\_lit> `;'
 
 <assume\_decl> ::= `assume' <ident> `:' <expr> `;'
 
@@ -3301,6 +3309,36 @@ non-terminals in \nonterminal{italic}.
 \alt `reveal' <ident> `=' `process' <process\_body> `end' `;'
 
 <port\_map> ::= `(' <ident> `=>' <ident> \{ `,' <ident> `=>' <ident> \} `)'
+
+<reveal\_ext\_proc> ::= `reveal' <ident> `='
+  `external' `process' `=' <ident> <string\_lit> `;'
+\end{grammar}
+
+\section{Process Body}
+
+\begin{grammar}
+<process\_body> ::= \{ <process\_block> \}
+
+<process\_block> ::= `chp' `\{' <chp\_body> `\}'
+\alt `subcells' `\{' \{ <subcells\_stmt> \} `\}'
+\alt `prs' `\{' <prs\_items> `\}'
+\alt `env' `\{' \{ <named\_env> \} `\}'
+
+<subcells\_stmt> ::= `var' <ident> `:=' `new' `(' `channel' `)'
+  [ `slack' <expr> ] `;'
+\alt `var' <ident> `:=' `new' <qualified\_name>
+  `(' <port\_binding\_list> `)' `;'
+\alt `<' <ident> `:' <range> `:' \{ <subcells\_stmt> \} `>'
+\alt `[' <expr> `->' \{ <subcells\_stmt> \} `]'
+
+<port\_binding\_list> ::= <port\_binding> \{ `,' <port\_binding> \}
+
+<port\_binding> ::= <expr>
+\alt <ident> `=>' <expr>
+
+<named\_env> ::= <ident> `\{' \{ <process\_block> \} `\}'
+
+<prs\_items> ::= \emph{opaque brace-matched text}
 \end{grammar}
 
 \section{Type Expressions}
@@ -3379,7 +3417,7 @@ non-terminals in \nonterminal{italic}.
 \alt <selection>
 \alt <repetition>
 \alt `(' <chp\_stmt\_seq> `)'
-\alt `var' <var\_block> `begin' <chp\_body> `end'
+\alt <block\_decls> `begin' <chp\_body> `end'
 \alt <elab\_loop>
 \alt <elab\_par\_loop>
 
@@ -3397,10 +3435,56 @@ non-terminals in \nonterminal{italic}.
 
 <elab\_par\_loop> ::= `<' `,' <ident> `:' <range> `:' <chp\_body> `>'
 
+<var\_decl> ::= `var' <ident\_list> `:' <type\_expr> [ `=' <expr> ]
+
+<assign\_stmt> ::= <lvalue> `:=' <expr>
+\alt <compound\_assign>
+
+<compound\_assign> ::= <lvalue> `+=' <expr>
+\alt <lvalue> `-=' <expr>
+\alt <lvalue> `*=' <expr>
+\alt <lvalue> `/=' <expr>
+\alt <lvalue> `\%=' <expr>
+\alt <lvalue> `\&=' <expr>
+\alt <lvalue> `\textbar=' <expr>
+\alt <lvalue> `\textasciicircum=' <expr>
+\alt <lvalue> `<<=' <expr>
+\alt <lvalue> `>>=' <expr>
+
+<ghost\_var\_chp> ::= `ghost' `var' <ident\_list> `:' <type\_expr> [ `=' <expr> ]
+
+<ghost\_assign> ::= `ghost' <lvalue> `:=' <expr>
+
 <send\_stmt> ::= <expr> `!' <expr>
 
 <recv\_stmt> ::= <expr> `?' <lvalue>
 \alt <expr> `?' `\_'
+
+<block\_decls> ::= \{ <block\_decl> \}
+
+<block\_decl> ::= <var\_decl>
+\alt <proc\_decl>
+\alt <task\_decl>
+\alt <type\_decl>
+\alt <const\_decl>
+
+<field\_list> ::= <field\_decl> \{ `;' <field\_decl> \} [ `;' ]
+
+<field\_decl> ::= <ident\_list> `:' <type\_expr> [ `:=' <expr> ]
+
+<enum\_list> ::= <ident> \{ `,' <ident> \}
+
+<encoding> ::= `onehot' | `ord' | `gray'
+\alt `\{' <enum\_binding> \{ `,' <enum\_binding> \} `\}'
+
+<enum\_binding> ::= <ident> `=' <expr>
+
+<expr\_list> ::= [ <expr> \{ `,' <expr> \} ]
+
+<ident\_list> ::= <ident> \{ `,' <ident> \}
+
+<qualified\_name> ::= <ident>
+\alt <ident> `.' <ident>
 \end{grammar}
 
 \section{Expressions}
