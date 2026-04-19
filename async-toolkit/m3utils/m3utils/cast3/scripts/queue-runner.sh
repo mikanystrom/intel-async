@@ -154,6 +154,11 @@ dispatch_one() {
         return 1
     fi
 
+    # Archive the prompt
+    local ts
+    ts=$(date '+%Y%m%d@%H:%M:%S')
+    cp "$prompt_file" "$PROMPT_LOG_DIR/prompt.agent-${agent}.${ts}"
+
     log "agent $agent: dispatching $(basename "$prompt_file") (mode=$(get_mode), busy=$busy)"
     bash "$SCRIPT_DIR/tmux-agents.sh" send "$agent" "$(cat "$prompt_file")" >>"$LOG_FILE" 2>&1
     date +%s > "$LAST_DISPATCH_FILE"
@@ -165,6 +170,8 @@ dispatch_one() {
 }
 
 NOTIFY_INTERVAL="${NOTIFY_INTERVAL:-3600}"  # seconds between supervisor pings
+PROMPT_LOG_DIR="$TMP/cast3-prompt-log"
+mkdir -p "$PROMPT_LOG_DIR"
 LAST_NOTIFY_FILE="$TMP/cast3-queue-last-notify"
 
 notify_supervisor() {
