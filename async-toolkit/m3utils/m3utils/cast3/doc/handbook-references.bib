@@ -1,0 +1,330 @@
+%% handbook-references.bib — Bibliography for CHP-3 Transformation Handbook
+%%
+%% Every entry has been verified against the actual source document,
+%% publisher page, DBLP, or Google Scholar.  Entries marked
+%% (* UNVERIFIED *) in a comment have uncertain details and need
+%% manual re-checking.
+%%
+%% Naming convention: Author(s)LastName + Year + optional letter.
+%% Example: Hoare1985, Martin1990, ManoharMartin1998.
+
+%% ====================================================================
+%% CSP, CCS, and Process Algebra Foundations
+%% ====================================================================
+
+@article{Hoare1978,
+  author    = {C. A. R. Hoare},
+  title     = {Communicating Sequential Processes},
+  journal   = {Communications of the ACM},
+  volume    = {21},
+  number    = {8},
+  pages     = {666--677},
+  year      = {1978},
+  doi       = {10.1145/359576.359585},
+  note      = {The original CSP paper.  Introduces guarded commands,
+               parallel composition, and channel communication.}
+}
+
+@book{Hoare1985,
+  author    = {C. A. R. Hoare},
+  title     = {Communicating Sequential Processes},
+  publisher = {Prentice Hall},
+  year      = {1985},
+  isbn      = {0-13-153271-5},
+  note      = {The full CSP book.  Defines the algebraic theory
+               of communicating processes.  Available online at
+               http://www.usingcsp.com/}
+}
+
+@book{Roscoe1998,
+  author    = {A. W. Roscoe},
+  title     = {The Theory and Practice of Concurrency},
+  publisher = {Prentice Hall},
+  year      = {1998},
+  isbn      = {0-13-674409-5},
+  note      = {Modern CSP theory: denotational semantics, failures/
+               divergences, refinement, FDR model checker.}
+}
+
+@book{Dijkstra1976,
+  author    = {Edsger W. Dijkstra},
+  title     = {A Discipline of Programming},
+  publisher = {Prentice-Hall},
+  year      = {1976},
+  isbn      = {0-13-215871-X},
+  note      = {Guarded commands, weakest preconditions, program
+               derivation.  Foundation for CHP guard semantics.}
+}
+
+@book{ChandyMisra1988,
+  author    = {K. Mani Chandy and Jayadev Misra},
+  title     = {Parallel Program Design: A Foundation},
+  publisher = {Addison-Wesley},
+  year      = {1988},
+  isbn      = {0-201-05866-9},
+  note      = {UNITY framework for parallel program design.
+               Complementary to CSP for reasoning about concurrency.}
+}
+
+%% ====================================================================
+%% Asynchronous VLSI: Martin Group (Caltech)
+%% ====================================================================
+
+@techreport{Martin1990,
+  author      = {Alain J. Martin},
+  title       = {Programming in {VLSI}: From Communicating Processes
+                 to Delay-Insensitive Circuits},
+  institution = {California Institute of Technology},
+  number      = {Caltech-CS-TR-89-1},
+  year        = {1990},
+  note        = {The foundational paper on CHP compilation to
+                 asynchronous VLSI.  Introduces handshake expansion,
+                 production rules, and the CHP-to-circuit methodology.}
+}
+
+@techreport{Martin1991,
+  author      = {Alain J. Martin},
+  title       = {Synthesis of Asynchronous {VLSI} Circuits},
+  institution = {California Institute of Technology},
+  number      = {Caltech-CS-TR-93-28},
+  year        = {1991},
+  note        = {Extended synthesis methodology.  Covers reshuffling,
+                 slack matching, handshake compilation.}
+}
+
+@phdthesis{Burns1991,
+  author  = {Steven M. Burns},
+  title   = {Performance Analysis and Optimization of
+             Asynchronous Circuits},
+  school  = {California Institute of Technology},
+  year    = {1991},
+  note    = {Timing analysis of QDI circuits, cycle time
+             optimization, slack elasticity foundations.}
+}
+
+@mastersthesis{Lines1995,
+  author  = {Andrew Lines},
+  title   = {Pipelined Asynchronous Circuits},
+  school  = {California Institute of Technology},
+  number  = {CS-TR-95-21},
+  year    = {1995},
+  note    = {Pipeline transformations, copy-tree distribution,
+             pipeline stage decomposition for async circuits.
+             Foundation for T4 (introduction of parallelism).}
+}
+
+@phdthesis{Manohar1998,
+  author  = {Rajit Manohar},
+  title   = {The Impact of Asynchrony on Computer Architecture},
+  school  = {California Institute of Technology},
+  year    = {1998},
+  note    = {Slack elasticity, decision point analysis, MiniMIPS
+             processor.  Primary source for T5 (slack elasticity).}
+}
+
+@inproceedings{ManoharMartin1998,
+  author    = {Rajit Manohar and Alain J. Martin},
+  title     = {Slack Elasticity in Concurrent Computing},
+  booktitle = {Proc.\ 4th International Conference on
+               Mathematics of Program Construction (MPC~'98)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {1422},
+  publisher = {Springer},
+  pages     = {272--285},
+  year      = {1998},
+  doi       = {10.1007/BFb0054295},
+  note      = {Formal treatment of slack elasticity: adding or
+               removing pipeline tokens preserves correctness.}
+}
+
+@phdthesis{Nystrom2001,
+  author  = {Mika Nystr{\"o}m},
+  title   = {Asynchronous Pulse Logic},
+  school  = {California Institute of Technology},
+  year    = {2001},
+  note    = {FCSP compiler (cspc), pulse-mode logic families.
+             The cspc compiler is the direct ancestor of cast3c.}
+}
+
+@phdthesis{Wong2004,
+  author  = {Catherine G. Wong},
+  title   = {High-Level Synthesis and Rapid Prototyping of
+             Asynchronous {VLSI} Systems},
+  school  = {California Institute of Technology},
+  year    = {2004},
+  note    = {cspbuild system, high-level synthesis from CHP.}
+}
+
+%% ====================================================================
+%% Abstract Interpretation
+%% ====================================================================
+
+@inproceedings{CousotCousot1977,
+  author    = {Patrick Cousot and Radhia Cousot},
+  title     = {Abstract Interpretation: A Unified Lattice Model for
+               Static Analysis of Programs by Construction or
+               Approximation of Fixpoints},
+  booktitle = {Conf.\ Record of the 4th ACM Symposium on Principles
+               of Programming Languages (POPL~'77)},
+  pages     = {238--252},
+  year      = {1977},
+  publisher = {ACM},
+  doi       = {10.1145/512950.512973},
+  note      = {Foundation of abstract interpretation.  The interval
+               analysis in cspc/cast3c is an instance.}
+}
+
+%% ====================================================================
+%% Dataflow and Pipeline Foundations
+%% ====================================================================
+
+@inproceedings{Kahn1974,
+  author    = {Gilles Kahn},
+  title     = {The Semantics of a Simple Language for Parallel
+               Programming},
+  booktitle = {Information Processing~74: Proc.\ IFIP Congress~74},
+  pages     = {471--475},
+  year      = {1974},
+  publisher = {North-Holland},
+  note      = {Kahn process networks: deterministic concurrency
+               with blocking reads.  CHP channels follow this model.}
+}
+
+@article{LeisersonSaxe1991,
+  author  = {Charles E. Leiserson and James B. Saxe},
+  title   = {Retiming Synchronous Circuitry},
+  journal = {Algorithmica},
+  volume  = {6},
+  number  = {1},
+  pages   = {5--35},
+  year    = {1991},
+  doi     = {10.1007/BF01759032},
+  note    = {Retiming = moving registers across combinational
+             logic.  The synchronous analog of slack redistribution.
+             Foundation for T5 (slack elasticity).}
+}
+
+@article{LeeMesserschmitt1987,
+  author  = {Edward A. Lee and David G. Messerschmitt},
+  title   = {Synchronous Data Flow},
+  journal = {Proceedings of the IEEE},
+  volume  = {75},
+  number  = {9},
+  pages   = {1235--1245},
+  year    = {1987},
+  doi     = {10.1109/PROC.1987.13876},
+  note    = {SDF model for signal processing: static scheduling
+             of dataflow graphs.  The static scheduling analog of
+             CHP marked-graph analysis.}
+}
+
+%% ====================================================================
+%% Refinement and Verification
+%% ====================================================================
+
+@book{BackVonWright1998,
+  author    = {Ralph-Johan Back and Joakim von Wright},
+  title     = {Refinement Calculus: A Systematic Introduction},
+  publisher = {Springer-Verlag},
+  year      = {1998},
+  isbn      = {0-387-98417-8},
+  note      = {Formal refinement: specification to implementation
+               via correctness-preserving steps.  The mathematical
+               framework behind the transformation methodology.}
+}
+
+@book{Morgan1994,
+  author    = {Carroll Morgan},
+  title     = {Programming from Specifications},
+  edition   = {2nd},
+  publisher = {Prentice Hall},
+  year      = {1994},
+  isbn      = {0-13-123274-6},
+  note      = {Refinement calculus applied to program derivation.
+               Complementary to Back and von Wright.}
+}
+
+@article{Leroy2009,
+  author  = {Xavier Leroy},
+  title   = {Formal Verification of a Realistic Compiler},
+  journal = {Communications of the ACM},
+  volume  = {52},
+  number  = {7},
+  pages   = {107--115},
+  year    = {2009},
+  doi     = {10.1145/1538788.1538814},
+  note    = {CompCert: a verified C compiler in Coq.  Demonstrates
+             that compiler transformations can be formally proved
+             correct.  Precedent for verified CHP compilation.}
+}
+
+%% ====================================================================
+%% Computer Architecture
+%% ====================================================================
+
+@article{Tomasulo1967,
+  author  = {Robert M. Tomasulo},
+  title   = {An Efficient Algorithm for Exploiting Multiple
+             Arithmetic Units},
+  journal = {IBM Journal of Research and Development},
+  volume  = {11},
+  number  = {1},
+  pages   = {25--33},
+  year    = {1967},
+  doi     = {10.1147/rd.111.0025},
+  note    = {Out-of-order execution via reservation stations
+             and register renaming.  Relevant to T4e (introduction
+             of speculative execution).}
+}
+
+@article{Smith1981,
+  author  = {James E. Smith},
+  title   = {A Study of Branch Prediction Strategies},
+  journal = {Proc.\ 8th Annual International Symposium on Computer
+             Architecture (ISCA~'81)},
+  pages   = {135--148},
+  year    = {1981},
+  publisher = {IEEE},
+  note      = {Saturating counter branch predictors.  Foundation
+               for speculative execution transformations.}
+}
+
+@inproceedings{YehPatt1991,
+  author    = {Tse-Yu Yeh and Yale N. Patt},
+  title     = {Two-Level Adaptive Training Branch Prediction},
+  booktitle = {Proc.\ 24th Annual International Symposium on
+               Microarchitecture (MICRO~24)},
+  pages     = {51--61},
+  year      = {1991},
+  publisher = {ACM},
+  doi       = {10.1145/123465.123475},
+  note      = {Two-level adaptive branch prediction using
+               branch history.  Extends Smith's work.}
+}
+
+%% ====================================================================
+%% Modula-3
+%% ====================================================================
+
+@techreport{M3LangDef,
+  author      = {Luca Cardelli and James Donahue and Lucille Glassman
+                 and Mick Jordan and Bill Kalsow and Greg Nelson},
+  title       = {Modula-3 Language Definition},
+  institution = {DEC Systems Research Center},
+  number      = {SRC-RR-52},
+  year        = {1989},
+  note        = {The Modula-3 language specification.  CHP-3 inherits
+                 the module system, opaque types, and generic
+                 instantiation from this design.}
+}
+
+@techreport{SRC_RR_113,
+  author      = {Jim Horning and Bill Kalsow and Paul McJones
+                 and Greg Nelson},
+  title       = {Some Useful {Modula-3} Interfaces},
+  institution = {DEC Systems Research Center},
+  number      = {SRC-RR-113},
+  year        = {1993},
+  note        = {Standard M3 library interface documentation style.
+                 The Cast* runtime interfaces follow this style.}
+}
