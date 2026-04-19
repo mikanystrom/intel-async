@@ -175,7 +175,7 @@ The following decisions supersede the original draft manual:
   exactly (SRC-RR-52~\S4, ``Opaque types'' and ``Revelations'').
 
 \item \textbf{Named parameters anywhere.}
-  All call sites (instantiation, procedure, task) accept named
+  All call sites (derived interfaces, procedure calls, task calls) accept named
   parameters.
 
 \item \textbf{Contracts are formal expressions.}
@@ -327,7 +327,7 @@ understanding the language.
 \index[general]{root module}
 
 The compiler processes the source
-text, resolves imports, instantiates generics, evaluates constant
+text, resolves imports, derives interfaces, evaluates constant
 expressions, checks types, and produces a \emph{flat design}: a
 fully resolved network of processes connected by channels, with
 no remaining parameters, generics, or symbolic references.
@@ -348,7 +348,7 @@ Everything outside \keyword{chp\{\}} blocks is elaboration-time:
 \begin{itemize}[nosep]
 \item Type declarations and type expressions.
 \item Constant declarations (\keyword{const}).
-\item Generic parameters and instantiation.
+\item Generic parameters and derived interfaces.
 \item Import resolution.
 \item Opaque-type revelation.
 \item Procedure evaluation (procedures are pure and may be
@@ -752,7 +752,7 @@ structure are the same type.  There is no \keyword{branded}
 keyword, so structural equivalence is the only rule.
 
 Generics are not types --- they produce types.  Types
-produced by different generic instantiations are compared
+produced by different derived interfaces are compared
 structurally like any other types.
 
 \section{Record Types}
@@ -1359,7 +1359,7 @@ are module-private.
 %======================================================================
 \chapter{Generics and Parameters}
 \index[general]{generic}
-\index[general]{instantiation}
+\index[general]{derived interface}
 \index[syntax]{generics}
 \index[syntax]{parameter!generic}
 \label{ch:generics}
@@ -1467,8 +1467,8 @@ end MinimalPipe.
 Here \texttt{SkidBuffer(8, 2)} is a derivation that produces
 a concrete interface; that concrete interface is passed as the
 \texttt{Buf} parameter to \texttt{Pipeline}.  No special nesting
-mechanism is needed --- it follows from the rule that instantiation
-produces a concrete interface and interface parameters accept
+mechanism is needed --- it follows from the rule that a derived
+interface is a concrete interface and interface parameters accept
 concrete interfaces.
 
 \section{Modules and Parameters}
@@ -1579,7 +1579,7 @@ This form brings names into scope without qualification.
 \item Imports are resolved at elaboration time.
 \item Circular imports are rejected.
 \item Imports appear only at the top level of interfaces and modules.
-\item Instantiating an interface causes the elaborator to
+\item Deriving an interface causes the elaborator to
   instantiate the backing module.
 \item Dot~\op{.} is used for both interface qualification and
   record field access.  If \texttt{a} names both an interface
