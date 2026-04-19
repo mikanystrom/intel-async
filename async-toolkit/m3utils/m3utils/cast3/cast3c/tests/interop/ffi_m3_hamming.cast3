@@ -1,0 +1,49 @@
+// Demo 1: FFI — M3 external procedure
+//
+// Hamming weight (popcount) implemented in M3, called from CHP.
+// The external procedure is declared in the interface; the binding
+// to the M3 implementation is specified separately (not yet parsed).
+//
+// Binding (intended, pending parser support):
+//   external procedure hamming_weight(-n : bits[32]) : nat
+//     = m3 "HammingM3.Weight";
+//
+// Current parser accepts only the declaration without binding.
+
+interface HammingTypes;
+  const wordsize = 32;
+  type word = bits[wordsize];
+end HammingTypes.
+
+interface HammingLib;
+  import HammingTypes;
+
+  external procedure hamming_weight(-n : HammingTypes.word) : nat;
+end HammingLib.
+
+interface HammingProc;
+  import HammingTypes;
+  type T <: process (
+    -In  : port HammingTypes.word;
+    +Out : port nat[6]
+  );
+end HammingProc.
+
+module HammingProc;
+  import HammingTypes, HammingLib;
+
+  reveal T = process (
+    -In  : port HammingTypes.word;
+    +Out : port nat[6]
+  ) =
+  chp {
+    var x : HammingTypes.word;
+    var w : nat[6];
+    begin
+      *[ In?x;
+         w := HammingLib.hamming_weight(x);
+         Out!w ]
+    end
+  }
+  end;
+end HammingProc.

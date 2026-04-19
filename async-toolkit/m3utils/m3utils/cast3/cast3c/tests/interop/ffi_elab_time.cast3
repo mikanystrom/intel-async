@@ -1,0 +1,54 @@
+// Demo 3: FFI — M3 elaboration-time procedure
+//
+// An external procedure called at elaboration time to compute
+// a compile-time constant.  Hamming redundancy formula gives the
+// number of check bits needed for SEC-DED ECC.
+//
+// Binding (intended, pending parser support):
+//   external procedure hamming_r(-n : nat) : nat
+//     = m3 "HammingM3.Redundancy";
+//
+// The elaborator would call the M3 procedure during const evaluation,
+// so the result folds into the design at compile time.
+
+interface EccTypes;
+  const datawidth = 64;
+
+  external procedure hamming_r(-n : nat) : nat;
+
+  // With the binding, the elaborator would evaluate:
+  //   const CHECK_BITS = hamming_r(datawidth);
+  // For now, hardcode the result (hamming_r(64) = 7):
+  const CHECK_BITS = 7;
+
+  const codeword_width = datawidth + CHECK_BITS;
+
+  type data_word = bits[datawidth];
+  type code_word = bits[codeword_width];
+end EccTypes.
+
+interface EccEncoder;
+  import EccTypes;
+
+  type T <: process (
+    -D : port EccTypes.data_word;
+    +C : port EccTypes.code_word
+  );
+end EccEncoder.
+
+module EccEncoder;
+  import EccTypes;
+
+  reveal T = process (
+    -D : port EccTypes.data_word;
+    +C : port EccTypes.code_word
+  ) =
+  chp {
+    var d : EccTypes.data_word;
+    begin
+      *[ D?d;
+         C ! d ]
+    end
+  }
+  end;
+end EccEncoder.

@@ -1,0 +1,59 @@
+// Demo 4: FPI — M3 foreign process (host model)
+//
+// A CHP process whose body is M3 code.  The intended syntax is:
+//   reveal T = external process = m3 "HostModelM3.Run";
+// This syntax is defined in the grammar (reveal_ext_proc rule)
+// but currently has a parser conflict.
+//
+// This file contains the interface and the CHP requester.
+// The module with the external reveal is in the .sexp file.
+
+interface HostTypes;
+  const wordsize = 32;
+  type word = bits[wordsize];
+end HostTypes.
+
+interface HostModel;
+  import HostTypes;
+
+  type T <: process (
+    -Cmd  : port HostTypes.word;
+    +Resp : port HostTypes.word
+  );
+end HostModel.
+
+// The requester is pure CHP — it sends commands and receives responses.
+interface Requester;
+  import HostTypes;
+
+  type T <: process (
+    +Cmd  : port HostTypes.word;
+    -Resp : port HostTypes.word
+  );
+end Requester.
+
+module Requester;
+  import HostTypes;
+
+  reveal T = process (
+    +Cmd  : port HostTypes.word;
+    -Resp : port HostTypes.word
+  ) =
+  chp {
+    var r : HostTypes.word;
+    begin
+      Cmd ! 16_00000001;
+      Resp ? r;
+      print(r);
+
+      Cmd ! 16_00000002;
+      Resp ? r;
+      print(r);
+
+      Cmd ! 16_FFFFFFFF;
+      Resp ? r;
+      print(r)
+    end
+  }
+  end;
+end Requester.
