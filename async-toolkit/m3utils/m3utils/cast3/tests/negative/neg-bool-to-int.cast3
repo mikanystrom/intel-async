@@ -1,0 +1,9 @@
+(* Must use b2i() — implicit bool→int coercion is not allowed *)
+interface NegBoolToInt;
+  type T <: process (-L : port bool; +R : port nat[8]);
+end NegBoolToInt.
+module NegBoolToInt;
+  reveal T = process
+    chp { var x : nat[8]; begin L?x; R!x end }
+  end;
+begin end NegBoolToInt.

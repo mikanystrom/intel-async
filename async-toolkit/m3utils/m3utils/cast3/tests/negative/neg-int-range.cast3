@@ -1,0 +1,9 @@
+(* Value 11 exceeds int[-10..10] range *)
+interface NegIntRange;
+  type T <: process ();
+end NegIntRange.
+module NegIntRange;
+  reveal T = process
+    chp { var x : int[-10..10]; begin x := 11; print(x) end }
+  end;
+begin end NegIntRange.

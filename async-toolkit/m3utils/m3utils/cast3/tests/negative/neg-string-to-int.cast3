@@ -1,0 +1,9 @@
+(* String is not an integer *)
+interface NegStringToInt;
+  type T <: process ();
+end NegStringToInt.
+module NegStringToInt;
+  reveal T = process
+    chp { var x : nat[8]; begin x := "hello"; print(x) end }
+  end;
+begin end NegStringToInt.

@@ -1,0 +1,4 @@
+(* Variables are not allowed in interfaces *)
+interface NegVarInInterface;
+  var x : nat[8];
+end NegVarInInterface.

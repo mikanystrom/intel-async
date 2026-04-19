@@ -1,0 +1,5 @@
+(* Two types with the same name in the same scope *)
+interface NegDuplicateName;
+  type X = nat[8];
+  type X = bool;
+end NegDuplicateName.

@@ -1,0 +1,9 @@
+(* Cannot receive on an output port *)
+interface NegRecvOnOutput;
+  type T <: process (+R : port nat[8]);
+end NegRecvOnOutput.
+module NegRecvOnOutput;
+  reveal T = process
+    chp { var x : nat[8]; begin R?x; print(x) end }
+  end;
+begin end NegRecvOnOutput.

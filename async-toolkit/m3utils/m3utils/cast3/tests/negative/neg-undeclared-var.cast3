@@ -1,0 +1,9 @@
+(* Using a variable without declaring it *)
+interface NegUndeclaredVar;
+  type T <: process ();
+end NegUndeclaredVar.
+module NegUndeclaredVar;
+  reveal T = process
+    chp { y := 42; print(y) }
+  end;
+begin end NegUndeclaredVar.

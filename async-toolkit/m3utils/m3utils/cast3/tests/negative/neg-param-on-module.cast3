@@ -1,0 +1,9 @@
+(* Modules cannot have generic parameters — only interfaces can *)
+interface NegParamOnModule;
+  type T <: process ();
+end NegParamOnModule.
+module NegParamOnModule(W : nat);
+  reveal T = process
+    chp { print(W) }
+  end;
+begin end NegParamOnModule.

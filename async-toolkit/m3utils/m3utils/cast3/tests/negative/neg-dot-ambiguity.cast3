@@ -1,0 +1,14 @@
+(* Name collision: interface and local variable with same name *)
+interface Types;
+  type Word = bits[32];
+end Types.
+interface NegDotAmbiguity;
+  import Types;
+  type T <: process ();
+end NegDotAmbiguity.
+module NegDotAmbiguity;
+  import Types;
+  reveal T = process
+    chp { var Types : nat[8]; begin Types := 0; print(Types) end }
+  end;
+begin end NegDotAmbiguity.

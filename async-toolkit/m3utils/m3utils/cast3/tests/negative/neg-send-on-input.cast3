@@ -1,0 +1,9 @@
+(* Cannot send on an input port *)
+interface NegSendOnInput;
+  type T <: process (-L : port nat[8]);
+end NegSendOnInput.
+module NegSendOnInput;
+  reveal T = process
+    chp { var x : nat[8]; begin x := 0; L!x end }
+  end;
+begin end NegSendOnInput.
