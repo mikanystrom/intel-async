@@ -453,6 +453,11 @@ primary_expr:
   unpack                   T_UNPACK '(' expr ')'
   unpack_typed             T_UNPACK '(' expr ',' type_expr ')'
   log2                     T_LOG2 '(' expr ')'
+  b2i                      T_B2I '(' expr ')'
+  i2b                      T_I2B '(' expr ')'
+  min_func                 T_MIN '(' expr ',' expr ')'
+  max_func                 T_MAX '(' expr ',' expr ')'
+  abs_func                 T_ABS '(' expr ')'
   set_literal              T_SET T_OF type_expr '{' enum_list '}'
   string_conv              T_STRING_KW '(' expr ',' expr ')'
 

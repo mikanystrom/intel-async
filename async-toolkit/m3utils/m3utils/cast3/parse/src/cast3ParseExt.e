@@ -1094,6 +1094,11 @@ primary_expr: { val : TEXT; }
   unpack     { $$.val := "(unpack " & $1 & ")" }
   unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
   log2       { $$.val := "(log2 " & $1 & ")" }
+  b2i        { $$.val := "(b2i " & $1 & ")" }
+  i2b        { $$.val := "(i2b " & $1 & ")" }
+  min_func   { $$.val := "(min " & $1 & " " & $2 & ")" }
+  max_func   { $$.val := "(max " & $1 & " " & $2 & ")" }
+  abs_func   { $$.val := "(abs " & $1 & ")" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
 
