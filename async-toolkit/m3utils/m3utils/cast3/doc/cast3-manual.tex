@@ -109,7 +109,7 @@ names things and describes structure; CHP-3 describes behavior.
 CAST-3 inherits its module system from Modula-3: interfaces declare
 contracts, modules implement them, generics parameterize both, and
 progressive revelation of opaque types controls information hiding.
-The behavioral language CHP-3 descends from Hoare's CSP as adapted by
+The behavioral language CHP-3 descends from Hoare's CSP~\cite{hoare} as adapted by
 Alain Martin for VLSI computation, via the Fulcrum/Caltech CSP
 compiler (\texttt{cspc}).
 
@@ -172,10 +172,10 @@ The following decisions supersede the original draft manual:
   opaquely (\texttt{type~T~<:~U}).  A \keyword{reveal} never
   introduces a name --- it tells the compiler more about an
   opaque type that was already declared.  This follows Modula-3
-  exactly (SRC-RR-52~\S4, ``Opaque types'' and ``Revelations'').
+  exactly (SRC-RR-52~\cite{srcrr52}~\S4, ``Opaque types'' and ``Revelations'').
 
 \item \textbf{Named parameters anywhere.}
-  All call sites (instantiation, procedure, task) accept named
+  All call sites (derived interfaces, procedure calls, task calls) accept named
   parameters.
 
 \item \textbf{Contracts are formal expressions.}
@@ -191,15 +191,15 @@ The following decisions supersede the original draft manual:
   CHP-3 has \emph{both} forms of integer division:
   \begin{itemize}[nosep]
   \item \op{/}~\op{\%} --- truncated (toward zero) per FCSP
-        (FCSP manual~\S2, ``Arithmetic and string operators'').
+        (FCSP manual~\cite{fcsp}~\S2, ``Arithmetic and string operators'').
         Division by zero returns~0.
   \item \keyword{div}~\keyword{mod} --- floored (toward $-\infty$) per
-        Modula-3 (SRC-RR-52~\S6, ``Arithmetic operations'').
+        Modula-3 (SRC-RR-52~\cite{srcrr52}~\S6, ``Arithmetic operations'').
         Division by zero is a checked runtime error.
   \end{itemize}
 
   Conditional expression: \op{<?}~\nonterminal{cond}~\op{->}~%
-  \nonterminal{then}~\op{[]}~\keyword{else}~\op{->}~%
+  \nonterminal{then}~\op{:}~%
   \nonterminal{else}~\op{>}.
 
   FCSP's postfix~\texttt{L?} (receive-expression) and
@@ -286,7 +286,7 @@ The following M3 features are intentionally absent from CHP-3:
   parse error.
 \end{itemize}
 
-The following FCSP features are absent or different:
+The following FCSP~\cite{fcsp} features are absent or different:
 \begin{itemize}[nosep]
 \item FCSP node ports are replaced by \keyword{shared} variables.
 \item FCSP \texttt{int(W)} maps to CHP-3 \keyword{bits[W]};
@@ -294,7 +294,7 @@ The following FCSP features are absent or different:
   CHP-3's \keyword{nat[lo..hi]} and \keyword{int[lo..hi]}
   have no FCSP equivalents.
 \item \texttt{b2i(true) = 1} in CHP-3; FCSP uses \texttt{true = -1}.
-\item No \texttt{choose(x,y,z)}; use \verb|<? x -> y : else -> z >|.
+\item No \texttt{choose(x,y,z)}; use \verb|<? x -> y : z >|.
 \item No \texttt{log4}.
 \item \texttt{log2(0)} and \texttt{log2(negative)} are errors
   (FCSP returns values).
@@ -327,7 +327,7 @@ understanding the language.
 \index[general]{root module}
 
 The compiler processes the source
-text, resolves imports, instantiates generics, evaluates constant
+text, resolves imports, derives interfaces, evaluates constant
 expressions, checks types, and produces a \emph{flat design}: a
 fully resolved network of processes connected by channels, with
 no remaining parameters, generics, or symbolic references.
@@ -348,7 +348,7 @@ Everything outside \keyword{chp\{\}} blocks is elaboration-time:
 \begin{itemize}[nosep]
 \item Type declarations and type expressions.
 \item Constant declarations (\keyword{const}).
-\item Generic parameters and instantiation.
+\item Generic parameters and derived interfaces.
 \item Import resolution.
 \item Opaque-type revelation.
 \item Procedure evaluation (procedures are pure and may be
@@ -479,7 +479,7 @@ double quotes) and escape sequences.  The type of a string literal is \keyword{s
 "hello"    ""    "line 1\nline 2"
 \end{lstlisting}
 
-Escape sequences (following FCSP):
+Escape sequences (following FCSP~\cite{fcsp}):
 \verb|\n|~(newline), \verb|\r|~(carriage return), \verb|\t|~(tab),
 \verb|\b|~(backspace), \verb|\f|~(form feed), \verb|\"|~(double quote),
 \verb|\'|~(single quote), \verb|\\|~(backslash),
@@ -628,7 +628,7 @@ Operators: \op{\&}~(and), \op{|}~(or), \op{\^{}}~(xor),
 \index[syntax]{type!string}
 
 The type \keyword{string} contains all sequences of characters,
-where a character is one of 256 values, following FCSP.
+where a character is one of 256 values, following FCSP~\cite{fcsp}.
 The shortest string is the empty string \texttt{""}.  There is
 no ``null string.''
 
@@ -656,7 +656,7 @@ is the decimal string representation of the integer.
 \index[general]{expression!unbounded arithmetic}
 
 All integer subexpressions evaluate in unbounded integer
-arithmetic (following FCSP).  No intermediate result overflows
+arithmetic (following FCSP~\cite{fcsp}).  No intermediate result overflows
 or truncates.  The operand types (\keyword{nat}, \keyword{int},
 \keyword{bits}, \keyword{sbits}) do not affect expression
 evaluation.  Only assignment to a storage location applies
@@ -680,7 +680,7 @@ second operand of \op{\&\&}/\op{||} which may be skipped
 \index[general]{fixed-width type}
 
 A type is \emph{fixed-width} if its bitsize is statically known
-(following FCSP~\S2, ``Packed and fixed-width types''):
+(following FCSP~\cite{fcsp}~\S2, ``Packed and fixed-width types''):
 \begin{itemize}[nosep]
 \item \keyword{bits[W]}, \keyword{sbits[W]}, \keyword{nat[lo..hi]},
   \keyword{int[lo..hi]}, \keyword{bool}, enumeration types.
@@ -721,13 +721,13 @@ Array & Per-element defaults \\
 
 A value is assignable to a variable of the same type.
 When types differ, the following rules apply
-(following FCSP~\S2, ``Assignment''):
+(following FCSP~\cite{fcsp}~\S2, ``Assignment''):
 
 \begin{itemize}[nosep]
 \item \textbf{Integer types} are mutually assignable.  The RHS
   is interpreted as a two's-complement number; assignment performs
   a bitwise copy into the target locations, discarding bits that
-  do not fit (following FCSP).  The target type determines overflow
+  do not fit (following FCSP~\cite{fcsp}).  The target type determines overflow
   behavior: \keyword{nat}/\keyword{int} check the range (runtime
   error if out of bounds); \keyword{bits}/\keyword{sbits} silently
   truncate.
@@ -752,7 +752,7 @@ structure are the same type.  There is no \keyword{branded}
 keyword, so structural equivalence is the only rule.
 
 Generics are not types --- they produce types.  Types
-produced by different generic instantiations are compared
+produced by different derived interfaces are compared
 structurally like any other types.
 
 \section{Record Types}
@@ -953,7 +953,7 @@ var e := new(channel) slack 0;
 \end{lstlisting}
 
 The optional \keyword{slack} annotation sets the channel's buffer
-depth (following FCSP semantics, see FCSP manual~\S2,
+depth (following FCSP semantics, see FCSP manual~\cite{fcsp}~\S2,
 ``Slack''): for a channel with slack~$\Sigma$, the difference
 between completed sends and completed receives satisfies
 $0 \le c_S - c_R \le \Sigma$.  When omitted, slack defaults to~1.
@@ -1197,7 +1197,7 @@ see~\S\ref{sec:exports}).
 
 The \keyword{begin}...\keyword{end} section contains
 elaboration-time initialization code (following M3,
-SRC-RR-52~\S5).  It is executed exactly once, before the
+SRC-RR-52~\cite{srcrr52}~\S5).  It is executed exactly once, before the
 first access to any name in the module's exported interfaces.
 It may call procedures, assign to module-level variables,
 and run assertions.  If empty, write \texttt{begin end}.
@@ -1210,7 +1210,7 @@ and run assertions.  If empty, write \texttt{begin end}.
 A \keyword{reveal} provides information about an opaque type.
 Unlike \keyword{type}, a reveal \emph{never introduces a new
 name} --- it tells the compiler more about a name that already
-exists (following Modula-3, SRC-RR-52~\S4).
+exists (following Modula-3, SRC-RR-52~\cite{srcrr52}~\S4).
 
 There are two kinds of revelation: \emph{definitive} and
 \emph{partial}.
@@ -1311,11 +1311,11 @@ end SkidBuffer.
 Rules:
 \begin{itemize}[nosep]
 \item A module always exports its like-named interface (implicit).
-  This differs from M3 (SRC-RR-52~\S5), where a module may
+  This differs from M3 (SRC-RR-52~\cite{srcrr52}~\S5), where a module may
   omit self-export.
 \item \keyword{exports} adds to, does not replace, the self-export.
   (This differs from M3, where \texttt{EXPORTS} replaces the
-  default same-named export; see SRC-RR-52~\S2.5.2.)
+  default same-named export; see SRC-RR-52~\cite{srcrr52}~\S2.5.2.)
 \item A module may export multiple interfaces.
 \item Only one module may export a given interface in a program.
 \index[general]{completeness check}
@@ -1359,7 +1359,7 @@ are module-private.
 %======================================================================
 \chapter{Generics and Parameters}
 \index[general]{generic}
-\index[general]{instantiation}
+\index[general]{derived interface}
 \index[syntax]{generics}
 \index[syntax]{parameter!generic}
 \label{ch:generics}
@@ -1400,22 +1400,44 @@ and operations: when a generic is parameterized on an interface,
 the generic body can use that interface's exported types,
 constants, and procedures.
 
-\section{Instantiation}
+\section{Derived Interfaces}
+
+A \emph{derived interface} binds a new name to an existing
+interface with specific parameter values, and optionally adds
+declarations:
 
 \begin{lstlisting}
-interface WordFIFO = FIFO(WordData, 4) end WordFIFO.
+interface WordFIFO = FIFO(WordData, 4);
+end WordFIFO.
 \end{lstlisting}
 
-Instantiation substitutes actual parameters for formals throughout
-the generic body.  Named parameters are supported:
+This defines \texttt{WordFIFO} as \texttt{FIFO} with
+\texttt{Elem} bound to \texttt{WordData} and \texttt{Depth}
+bound to~4.  The body of \texttt{WordFIFO} is the body of
+\texttt{FIFO} with those bindings applied.  Named parameters
+are supported:
 
 \begin{lstlisting}
-interface WordFIFO = FIFO(Elem := WordData, Depth := 4)
-  end WordFIFO.
+interface WordFIFO = FIFO(Elem := WordData, Depth := 4);
+end WordFIFO.
 \end{lstlisting}
 
-Every instantiation must be complete: all parameters must be
-provided.
+Every derived interface must bind all parameters (no partial
+application).
+
+The body between the semicolon and \keyword{end} may contain
+additional declarations, extending the parent:
+
+\begin{lstlisting}
+interface WordFIFO = FIFO(WordData, 4);
+  const MAX_OCCUPANCY = 3;
+  type status = { empty, partial, full };
+end WordFIFO.
+\end{lstlisting}
+
+The additional declarations are merged with the parent's exports.
+The body sees the parent's types, constants, and procedure
+signatures with parameters fully resolved.
 
 \subsection{Interface Parameters and Implementation Polymorphism}
 
@@ -1429,24 +1451,24 @@ interface Pipeline(W : nat; Buf : interface);
 end Pipeline.
 \end{lstlisting}
 
-Instantiating a generic with parameters produces a concrete
+Deriving from a generic with parameters produces a concrete
 interface, which can then be passed as an interface parameter
 to another generic.  This composes naturally:
 
 \begin{lstlisting}
-interface FastPipe    = Pipeline(8, SkidBuffer(8, 2))
-  end FastPipe.
-interface DeepPipe    = Pipeline(8, FIFOBuffer(8, 16))
-  end DeepPipe.
-interface MinimalPipe = Pipeline(8, WireBuffer(8))
-  end MinimalPipe.
+interface FastPipe    = Pipeline(8, SkidBuffer(8, 2));
+end FastPipe.
+interface DeepPipe    = Pipeline(8, FIFOBuffer(8, 16));
+end DeepPipe.
+interface MinimalPipe = Pipeline(8, WireBuffer(8));
+end MinimalPipe.
 \end{lstlisting}
 
-Here \texttt{SkidBuffer(8, 2)} is an instantiation that produces
+Here \texttt{SkidBuffer(8, 2)} is a derivation that produces
 a concrete interface; that concrete interface is passed as the
 \texttt{Buf} parameter to \texttt{Pipeline}.  No special nesting
-mechanism is needed --- it follows from the rule that instantiation
-produces a concrete interface and interface parameters accept
+mechanism is needed --- it follows from the rule that a derived
+interface is a concrete interface and interface parameters accept
 concrete interfaces.
 
 \section{Modules and Parameters}
@@ -1557,7 +1579,7 @@ This form brings names into scope without qualification.
 \item Imports are resolved at elaboration time.
 \item Circular imports are rejected.
 \item Imports appear only at the top level of interfaces and modules.
-\item Instantiating an interface causes the elaborator to
+\item Deriving an interface causes the elaborator to
   instantiate the backing module.
 \item Dot~\op{.} is used for both interface qualification and
   record field access.  If \texttt{a} names both an interface
@@ -1677,19 +1699,19 @@ const CHECK_BITS = hamming_r(64);  (* module-level: OK *)
 \index[general]{scope!unordered declarations}
 
 All declarations in a scope are visible throughout that scope
-regardless of textual order (M3 rule, SRC-RR-52~\S4).  Two
+regardless of textual order (M3 rule, SRC-RR-52~\cite{srcrr52}~\S4).  Two
 procedures declared in the same block can call each other
 without forward declarations:
 
 \begin{lstlisting}
 procedure is_even(-n : nat) : bool =
 begin
-  is_even := <? n = 0 -> true : else -> is_odd(n - 1) >
+  is_even := <? n = 0 -> true : is_odd(n - 1) >
 end is_even;
 
 procedure is_odd(-n : nat) : bool =
 begin
-  is_odd := <? n = 0 -> false : else -> is_even(n - 1) >
+  is_odd := <? n = 0 -> false : is_even(n - 1) >
 end is_odd;
 \end{lstlisting}
 
@@ -1805,6 +1827,54 @@ end;
 
 A process body may contain at most one \keyword{chp}, one \keyword{subcells}, one \keyword{prs}, and one \keyword{env} block.
 
+\section{Concrete and Revealed Process Definitions}
+
+CHP-3's type system follows the principles described by
+Cardelli et al.~\cite{cardelli89}: \keyword{type} introduces a
+name (concrete or opaque); \keyword{reveal} provides information
+about an opaque name; structural equivalence determines type
+identity.  Two forms of process definition follow naturally from
+these rules.
+
+\subsection{Concrete Type with Inline Body}
+
+When a module defines a process type that is not declared opaquely
+in any interface, it uses a concrete type definition with an
+inline body:
+
+\begin{lstlisting}
+type T = process (-L : port bits[W]; +R : port bits[W]) =
+  chp {
+    var x : bits[W];
+    begin *[ L?x; R!x ] end
+  }
+end;
+\end{lstlisting}
+
+This is an ordinary \texttt{type~T~=~U} declaration where
+\texttt{U} happens to be a process with its body.  No opacity,
+no separate \keyword{reveal}.
+
+\subsection{Reveal with Inline Port List}
+
+When the type was declared opaquely in an interface
+(\texttt{type~T~<:~process(...)}), the module provides the
+concrete definition via \keyword{reveal}.  The ports may be
+restated at the reveal site for readability:
+
+\begin{lstlisting}
+reveal T = process (-L : port bits[W]; +R : port bits[W]) =
+  chp { ... }
+end;
+\end{lstlisting}
+
+The restated ports are verified by the elaborator to match the
+opaque declaration.  They add no new information; they serve
+only as documentation at the definition site.
+
+Both forms are natural consequences of the type/reveal
+distinction --- no additional mechanism is needed.
+
 \section{Shared Variables}
 \index[general]{shared variable}
 \index[general]{variable!shared}
@@ -1917,7 +1987,7 @@ separate PRS parser handles the body.
 env {
   test_count {
     chp {
-      var i : nat[8] = 0;
+      var i : nat[8] := 0;
       *[ [ i < 10 -> L!i; i := i + 1 ] ]
     }
   }
@@ -1951,7 +2021,7 @@ The only constructs exclusive to CHP are channel operations
 (send, receive, probe, peek); see Chapter~\ref{ch:chanops}.
 
 Executing a statement either terminates normally, causes a
-checked runtime error, or loops forever (following FCSP).
+checked runtime error, or loops forever (following FCSP~\cite{fcsp}).
 An abort or assert failure during elaboration causes
 elaboration to fail; execution does not occur.
 
@@ -1962,7 +2032,7 @@ elaboration to fail; execution does not occur.
 \begin{lstlisting}
 var x : nat[8];
 var a, b : bool;
-var count : nat[0..99] = 0;    (* with initializer *)
+var count : nat[0..99] := 0;    (* with initializer *)
 \end{lstlisting}
 
 Variables may be declared at the point of use, inside loop bodies.
@@ -1975,7 +2045,7 @@ initializer is required.
 
 \textbf{Scoping.}  Selections, repetitions, counted loops, and
 parenthesized groups introduce scopes.  Variables in a guard branch
-are local to that branch (FCSP rules).
+are local to that branch (FCSP rules~\cite{fcsp}).
 
 \section{Assignment}
 \index[general]{assignment}
@@ -1996,7 +2066,7 @@ mem[i] := val;
 Operator: \op{:=}.  Lvalue: variable, field access (\op{.}),
 array access (\op{[]}), bit range (\op{\{\}}).
 The lvalue is evaluated before the expression; the target is
-updated after the expression is fully evaluated (following FCSP).
+updated after the expression is fully evaluated (following FCSP~\cite{fcsp}).
 
 Compound assignment operators (\op{+=}, \op{-=}, \op{*=},
 \op{/=}, \op{\%=}, \op{\&=}, \op{|=}, \op{\^{}=}, \op{<<=},
@@ -2030,7 +2100,7 @@ abort
 
 The \keyword{abort} statement, when activated in any state, causes
 a checked runtime error and does not terminate.  (Called
-\emph{error} in FCSP.)
+\emph{error} in FCSP~\cite{fcsp}.)
 
 \section{Sequential Composition}
 \index[general]{sequential composition}
@@ -2055,7 +2125,7 @@ A?a, B?b, C?c
 \end{lstlisting}
 
 Commas separate statements that execute in parallel
-(following FCSP).  Branches may be interleaved or run
+(following FCSP~\cite{fcsp}).  Branches may be interleaved or run
 concurrently.  If one branch loops forever, the others still
 execute.  If one branch aborts, the implementation may
 terminate the others.  Comma binds tighter than semicolon;
@@ -2066,7 +2136,7 @@ see Parenthesization below.
 
 Parentheses \op{(}~\op{)} can be used around statements and
 statement compositions to override the default grouping
-(following FCSP).  Since comma binds tighter than semicolon,
+(following FCSP~\cite{fcsp}).  Since comma binds tighter than semicolon,
 parentheses are needed to express sequential composition
 within a parallel branch:
 
@@ -2082,7 +2152,7 @@ S0; S1, S2; S3        (* S0, then S1||S2, then S3 *)
 \index[syntax]{:@\texttt{:}!nondeterministic separator}
 \index[syntax]{else@\texttt{else}!guard}
 
-A guarded command list has the general form (following FCSP):
+A guarded command list has the general form (following FCSP~\cite{fcsp}):
 
 \begin{lstlisting}
 Start G0 -> S0 Sep G1 -> S1 Sep ... Gn -> Sn [Sep else -> Se] End
@@ -2180,7 +2250,7 @@ The order in which guards are evaluated is indeterminate, and the
 number of times guards are evaluated is also indeterminate.  The
 only guarantee: if command $S_i$ executes, guard $G_i$ has been
 evaluated at least once, and that evaluation preceded the
-execution of $S_i$ (following FCSP).
+execution of $S_i$ (following FCSP~\cite{fcsp}).
 
 \subsection{Deterministic vs.\ Nondeterministic}
 
@@ -2193,18 +2263,18 @@ mechanism for nondeterministic than for deterministic guarded commands.
 
 \textbf{No fairness guarantee.}  When multiple guards are true in a
 nondeterministic selection or repetition, the implementation may
-always choose the same guard (following FCSP).
+always choose the same guard (following FCSP~\cite{fcsp}).
 
 \textbf{No-guard-true detection.}  If the implementation can detect
 that no guard in a selection will ever become true (e.g., because
 the guards depend only on local variables whose values cannot change), it may treat this as a
-runtime error (following FCSP).
+runtime error (following FCSP~\cite{fcsp}).
 
 \section{Deadlock}
 \index[general]{deadlock}
 
 A \emph{deadlock} is a state in which two or more processes
-are permanently blocked from making progress (following FCSP).
+are permanently blocked from making progress (following FCSP~\cite{fcsp}).
 The implementation is permitted but not required to treat a
 deadlock as a runtime error.  If the implementation detects a
 \emph{partial deadlock} (involving only a subset of processes),
@@ -2215,7 +2285,7 @@ it should offer an option not to treat it as an error.
 \index[syntax]{assert@\texttt{assert}}
 \index[syntax]{statement!assert}
 
-Two forms (following FCSP):
+Two forms (following FCSP~\cite{fcsp}):
 
 \begin{lstlisting}
 assert(sum = total);
@@ -2233,7 +2303,7 @@ to skip evaluation of the string argument.
 \index[syntax]{print@\texttt{print}}
 \index[syntax]{statement!print}
 
-Three overloads (following FCSP):
+Three overloads (following FCSP~\cite{fcsp}):
 
 \begin{lstlisting}
 print(string  -x)     (* prints the string *)
@@ -2285,7 +2355,7 @@ Creates $N$ concurrent instances.  $N$ must be an elaboration-time constant.
 \index[syntax]{<+@\texttt{<+}!sum reduce}
 \index[syntax]{<*@\texttt{<*}!product reduce}
 \index[syntax]{<\&@\texttt{<\&}!and reduce}
-\index[syntax]{<"|@\texttt{<"|}!or reduce}
+\index[syntax]{<bar@\texttt{<\textbar}!or reduce}
 \index[syntax]{<\^@\texttt{<\^{}}!xor reduce}
 
 \begin{lstlisting}
@@ -2306,7 +2376,7 @@ once at entry and need not be an elaboration-time constant.
 (Only parallel replication \verb|<,i:N:body>| requires constant~$N$.)
 
 For an empty range ($N = 0$), the result is the identity element
-of the operator (following FCSP): 0 for \op{+}, 1 for \op{*},
+of the operator (following FCSP~\cite{fcsp}): 0 for \op{+}, 1 for \op{*},
 $-1$ (all ones) for \op{\&} on integers, \keyword{true} for
 \op{\&} on booleans, 0 for \op{|} and \op{\^{}} on integers,
 \keyword{false} for \op{|} and \op{\^{}} on booleans.
@@ -2411,13 +2481,13 @@ infix operator; see~\S\ref{sec:cond-expr}.
 
 \op{+}, \op{-}, \op{*}, \op{/}~(truncated integer quotient),
 \op{\%}~(truncated integer remainder), \op{**}~(exponentiation).
-The \op{/} and \op{\%} operators follow FCSP semantics
-(FCSP manual~\S2, ``Arithmetic and string operators''):
+The \op{/} and \op{\%} operators follow FCSP semantics~\cite{fcsp}
+(FCSP manual~\cite{fcsp}~\S2, ``Arithmetic and string operators''):
 truncated toward zero, with division by zero returning~0.
 
 CHP-3 also provides \keyword{div}~(floored quotient) and
 \keyword{mod}~(floored remainder), following
-Modula-3 (SRC-RR-52~\S6, ``Arithmetic operations''):
+Modula-3 (SRC-RR-52~\cite{srcrr52}~\S6, ``Arithmetic operations''):
 \texttt{x div y} is the floor of the real quotient;
 \texttt{x mod y} is defined as \texttt{x - y * (x div y)}.
 Division by zero is a checked runtime error.
@@ -2452,10 +2522,10 @@ needed (e.g., modular arithmetic on signed values).
 \label{sec:cond-expr}
 
 \begin{lstlisting}
-x := <? a > b -> a : else -> b >;
+x := <? a > b -> a : b >;
 \end{lstlisting}
 
-A bracketed conditional expression \verb|<? guard -> e1 : else -> e2 >|
+A bracketed conditional expression \verb|<? guard -> e1 : e2 >|
 evaluates \texttt{e1} if \texttt{guard} is true, \texttt{e2} otherwise.
 The syntax uses \verb|<?| and \verb|>| as delimiters to avoid conflict
 with FCSP's postfix~\texttt{?} for receive-expressions.  The
@@ -2483,13 +2553,13 @@ The identifier \op{\_} (underscore) serves two purposes:
 \index[general]{operator!bitwise}
 \index[general]{operator!logical}
 \index[syntax]{\&@\texttt{\&}!bitwise/logical and}
-\index[syntax]{"|@\texttt{"|}!bitwise/logical or}
+\index[syntax]{bar@\texttt{\textbar}!bitwise/logical or}
 \index[syntax]{\^@\texttt{\^{}}!bitwise/logical xor}
 \index[syntax]{\~@\texttt{\~{}}!bitwise/logical not}
 
 The operators \op{\&}, \op{|}, \op{\^{}}, \op{\~{}} are
 overloaded for both integer and boolean operands
-(following FCSP):
+(following FCSP~\cite{fcsp}):
 
 \begin{center}
 \begin{tabular}{lll}
@@ -2507,7 +2577,7 @@ Operator & Integer & Boolean \\
 \section{The \op{+} Operator}
 \index[syntax]{+@\texttt{+}!string concatenation}
 
-\op{+} is overloaded (following FCSP):
+\op{+} is overloaded (following FCSP~\cite{fcsp}):
 
 \begin{center}
 \begin{tabular}{ll}
@@ -2523,7 +2593,7 @@ Operator & Integer & Boolean \\
 \index[syntax]{>>@\texttt{>>}!shift right}
 
 \op{<<} and \op{>>} interpret the first operand as a
-two's-complement number (following FCSP).  \texttt{x << y}
+two's-complement number (following FCSP~\cite{fcsp}).  \texttt{x << y}
 shifts left by \texttt{y} positions (zero-fill).
 \texttt{x >> y} shifts right with sign extension if \texttt{x}
 is negative.  If \texttt{y} is negative, \texttt{x >> y} is
@@ -2540,18 +2610,18 @@ Right-associative: \texttt{a ** b ** c} is \texttt{a ** (b ** c)}.
 \index[syntax]{<@\texttt{<}!less than}
 \index[syntax]{>@\texttt{>}!greater than}
 
-All relational operators return \keyword{bool} (following FCSP).
+All relational operators return \keyword{bool} (following FCSP~\cite{fcsp}).
 \op{=}~and \op{\#} accept integer or boolean operands.
 \op{<}, \op{>}, \op{<=}, \op{>=} accept only integer operands.
 
 \section{Short-Circuit Operators}
 \index[general]{short-circuit evaluation}
 \index[syntax]{\&\&@\texttt{\&\&}!short-circuit and}
-\index[syntax]{"||@\texttt{"|}!short-circuit or}
+\index[syntax]{barbar@\texttt{\textbar\textbar}!short-circuit or}
 \label{sec:shortcircuit}
 
 \op{\&\&} and \op{||} are short-circuit logical operators
-(following FCSP).  They accept \keyword{bool} or integer
+(following FCSP~\cite{fcsp}).  They accept \keyword{bool} or integer
 operands and return \keyword{bool}.
 
 For boolean operands: \texttt{x~\&\&~y}
@@ -2579,7 +2649,7 @@ without evaluating \texttt{y}.
 
 \texttt{e\{Hi:Lo\}} accesses bits \texttt{Hi} through \texttt{Lo}
 of the two's-complement representation of \texttt{e}
-(following FCSP).  The result type is
+(following FCSP~\cite{fcsp}).  The result type is
 \texttt{bits[Hi - Lo + 1]}.  If the range is empty
 (\texttt{Hi < Lo}), the value is zero.  The expression is a
 writable designator if \texttt{e} is a writable designator.
@@ -2636,7 +2706,7 @@ rf := unpack(instr, rtype_fields);  (* explicit record type *)
 
 The explicit type is required because the packed integer carries no
 runtime type tag.  Field layout is MSB-first: the first field in the
-record declaration occupies the most significant bits (per FCSP manual
+record declaration occupies the most significant bits (per FCSP manual~\cite{fcsp}
 \S5.2.8: ``Structures are packed into higher-order bits first.'').
 
 \section{Boolean/Integer Conversion}
@@ -2668,7 +2738,7 @@ Implicit conversion is intentionally absent: guards require
 \index[syntax]{log2@\texttt{log2}}
 \index[syntax]{string@\texttt{string}!conversion function}
 
-The following functions are inherited from FCSP:
+The following functions are inherited from FCSP~\cite{fcsp}:
 
 \begin{center}
 \begin{tabular}{ll}
@@ -2709,13 +2779,13 @@ an invalid bit pattern is a checked runtime error.
 
 The \texttt{pack} packing order for arrays within records places element~0
 in the least significant bits; earlier indexes change slowest for
-multidimensional arrays (following FCSP).
+multidimensional arrays (following FCSP~\cite{fcsp}).
 
 \subsection{Simulation-Only Functions}
 \index[general]{simulation-only function}
 
 The following are available in simulation and test environments
-but are not synthesizable (following FCSP):
+but are not synthesizable (following FCSP~\cite{fcsp}):
 
 \begin{center}
 \begin{tabular}{ll}
@@ -2737,7 +2807,7 @@ but are not synthesizable (following FCSP):
 
 A \emph{block} consists of a declaration section followed by
 \keyword{begin}...\keyword{end}, following Modula-3 exactly
-(SRC-RR-52~\S4):
+(SRC-RR-52~\cite{srcrr52}~\S4):
 
 \begin{lstlisting}
   declarations
@@ -2839,7 +2909,7 @@ This form is used for \keyword{nil} channels or when the value is not needed.
 #Chan
 \end{lstlisting}
 
-The semantics match FCSP (\texttt{csp.tex} \S Probe): if \texttt{Chan} is an
+The semantics match FCSP~\cite{fcsp} (\texttt{csp.tex} \S Probe): if \texttt{Chan} is an
 input port, \texttt{\#Chan} is \keyword{true} exactly when the
 receive statement \texttt{Chan?x} would execute without blocking;
 if \texttt{Chan} is an output port, \texttt{\#Chan} is
@@ -2871,7 +2941,7 @@ L?
 
 The receive expression \texttt{L?} blocks until a value is
 available on input port \texttt{L}, receives it into an anonymous
-location and returns the received value.  This is FCSP's
+location and returns the received value.  This is FCSP's~\cite{fcsp}
 \texttt{L?} syntax (\texttt{csp.tex} \S Receive Expression).
 The compiler introduces a fresh temporary for the
 received value and hoists the receive to a statement before the
@@ -2896,7 +2966,7 @@ L#?
 The peek expression \texttt{L\#?} blocks until a value is
 available on input port \texttt{L} and returns it \emph{without}
 consuming the channel token.  A subsequent \texttt{L?x} (or another
-peek) will see the same value.  This is equivalent to FCSP's \texttt{\#L?};
+peek) will see the same value.  This is equivalent to FCSP's~\cite{fcsp} \texttt{\#L?};
 CHP-3 uses the merged token \texttt{\#?} (placed after the port name)
 to avoid an LALR conflict with the prefix probe \texttt{\#L}.
 
@@ -2992,7 +3062,7 @@ Ghost variables exist only for specification and are never
 synthesized.
 
 \begin{lstlisting}
-ghost var total : nat = 0;     (* unbounded: never overflows *)
+ghost var total : nat := 0;     (* unbounded: never overflows *)
 ghost total := total + x;      (* must have ghost prefix *)
 \end{lstlisting}
 
@@ -3075,7 +3145,7 @@ A CAST-3 source file contains zero or more top-level declarations:
 
 \begin{lstlisting}
 file = { interface_decl | module_decl
-       | interface_inst } .
+       | derived_intf } .
 \end{lstlisting}
 
 Multiple interfaces and modules may appear in the same file.
@@ -3126,7 +3196,7 @@ non-terminals in \nonterminal{italic}.
 
 <top\_level> ::= <interface\_decl>
 \alt <module\_decl>
-\alt <interface\_inst>
+\alt <derived\_intf>
 \end{grammar}
 
 \section{Interfaces}
@@ -3159,7 +3229,7 @@ non-terminals in \nonterminal{italic}.
 <exports\_item> ::= <ident> [ `(' <actual\_list> `)' ]
 \end{grammar}
 
-\section{Generics and Instantiation}
+\section{Generics and Derived Interfaces}
 
 \begin{grammar}
 <param\_list> ::= <param> \{ `,' <param> \}
@@ -3169,8 +3239,9 @@ non-terminals in \nonterminal{italic}.
 \alt <ident> `:' `int' [ `[' <expr> `..' <expr> `]' ]
 \alt <ident> `:' `bool'
 
-<interface\_inst> ::= `interface' <ident>
-  `=' <ident> `(' <actual\_list> `)'
+<derived\_intf> ::= `interface' <ident>
+  `=' <qualified\_name> `(' <actual\_list> `)' `;'
+  \{ <intf\_decl> \}
   `end' <ident> `.'
 
 <actual\_list> ::= [ <actual> \{ `,' <actual> \} ]
@@ -3408,7 +3479,7 @@ non-terminals in \nonterminal{italic}.
 \alt `\_'
 \alt `set' `of' <type\_expr> `\{' <expr\_list> `\}'
 \alt `(' <expr> `)'
-\alt `<?' <expr> `->' <expr> `:' `else' `->' <expr> `>'
+\alt `<?' <expr> `->' <expr> `:' <expr> `>'
 \alt <reduce\_loop>
 
 <reduce\_loop> ::= `<' `+' <ident> `:' <range> `:' <expr> `>'
@@ -3685,5 +3756,52 @@ but are recommended for consistency across CAST-3 codebases:
 \clearpage
 \printindex[syntax]
 \printindex[general]
+
+\newpage
+\begin{thebibliography}{99}
+
+\bibitem{fcsp}
+M.~Nystr\"om.
+\emph{The FCSP Language Reference Manual}.
+Intel Labs, 2026.
+The authority on FCSP semantics.  CHP-3 inherits FCSP expression
+syntax, channel semantics, guarded commands, and operator
+definitions where the two languages overlap.
+
+\bibitem{srcrr52}
+L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+and G.~Nelson.
+Modula-3 report (revised).
+\emph{DEC Systems Research Center}, Research Report~52, 1989.
+The Modula-3 language definition.  CHP-3 inherits its module
+system, block structure, scope rules, and type/reveal semantics.
+
+\bibitem{cardelli89}
+L.~Cardelli, J.~Donahue, M.~Jordan, B.~Kalsow, and G.~Nelson.
+The Modula-3 type system.
+In \emph{Proc.\ 16th ACM Symposium on Principles of Programming
+Languages}, pp.~202--212, 1989.
+Describes the subtype relation, structural equivalence, and
+assignment rules that CHP-3 adopts.
+
+\bibitem{srcrr113}
+J.~Horning, B.~Kalsow, P.~McJones, and G.~Nelson.
+Some useful Modula-3 interfaces.
+\emph{DEC Systems Research Center}, Research Report~113, 1993.
+Style reference for the Cast* runtime interface documentation.
+
+\bibitem{hoare}
+C.A.R.~Hoare.
+\emph{Communicating Sequential Processes}.
+Prentice Hall, 1985.
+The theoretical foundation for CSP-based hardware design.
+
+\bibitem{roscoe}
+A.W.~Roscoe.
+\emph{The Theory and Practice of Concurrency}.
+Prentice Hall, 1998.
+Failures--divergences model for CSP refinement.
+
+\end{thebibliography}
 
 \end{document}

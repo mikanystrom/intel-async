@@ -1,0 +1,17 @@
+(* E2E test: adder — reads A and B, sends A+B *)
+interface E2eAdder;
+  type T <: process (-A : port bits[8]; -B : port bits[8]; +S : port bits[8]);
+end E2eAdder.
+
+module E2eAdder;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      begin
+        *[ A?a, B?b; S!(a + b) ]
+      end
+    }
+  end;
+begin
+end E2eAdder.

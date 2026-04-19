@@ -46,6 +46,7 @@ module SkidBuffer;
     end
   }
   end;
+begin
 end SkidBuffer.
 
 
@@ -83,6 +84,7 @@ module FIFOBuffer;
     end
   }
   end;
+begin
 end FIFOBuffer.
 
 
@@ -105,6 +107,7 @@ module WireBuffer;
     end
   }
   end;
+begin
 end WireBuffer.
 
 
@@ -130,6 +133,7 @@ module Source;
     end
   }
   end;
+begin
 end Source.
 
 interface Sink(W : nat);
@@ -145,6 +149,7 @@ module Sink;
     end
   }
   end;
+begin
 end Sink.
 
 interface Pipeline(W : nat; Buf : interface);
@@ -164,6 +169,7 @@ module Pipeline;
     var snk : new Sink(W).T(L => c2);
   }
   end;
+begin
 end Pipeline.
 
 
@@ -225,6 +231,7 @@ module TypedSkidBuffer;
     end
   }
   end;
+begin
 end TypedSkidBuffer.
 
 
@@ -247,6 +254,7 @@ module TypedWireBuffer;
     end
   }
   end;
+begin
 end TypedWireBuffer.
 
 

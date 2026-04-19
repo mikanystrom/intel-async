@@ -18,7 +18,7 @@
 
 MODULE CastProcess EXPORTS CastProcess, CastProcessRep;
 IMPORT Atom, Thread, Mpz;
-<*NOWARN*>IMPORT CastType;
+IMPORT CastObject;
 IMPORT CspCompiledProcess AS Process;
 IMPORT CspScheduler;
 <*NOWARN*>IMPORT DynamicInt;
@@ -29,7 +29,7 @@ IMPORT RTProcess;
    ================================================================ *)
 
 TYPE
-  OpKind = { None, Send, Recv, SendProbe, RecvProbe };
+  OpKind = { None, Send, Recv, SendProbe, RecvProbe, Peek };
 
 REVEAL
   Port = ROOT BRANDED Brand & ".Port" OBJECT
@@ -46,6 +46,8 @@ REVEAL
     opKind   : OpKind := OpKind.None;
     sendBuf  : Mpz.T;               (* value for Send *)
     recvBuf  : Mpz.T;               (* value from Recv *)
+    peekBuf  : Mpz.T;               (* buffered value from Peek *)
+    peekValid: BOOLEAN := FALSE;     (* TRUE if peekBuf holds a value *)
     probeRes : BOOLEAN := FALSE;     (* result of Probe *)
     schedFn  : ScheduleProc;        (* set by Start *)
   END;
@@ -153,6 +155,23 @@ PROCEDURE PortClosureRun (self : PortClosure) =
         p.wakeup := TRUE;
         Thread.Signal(p.cond);
       END;
+    | OpKind.Peek =>
+      (* Peek: read the value but mark it as buffered so a
+         subsequent Recv returns the same value without another
+         channel operation.  The channel token IS consumed here
+         (cspc channels don't support non-consuming read), but
+         the value is cached in peekBuf so the foreign code sees
+         non-consuming semantics. *)
+      ok := p.ops.recvDynamic(p.recvBuf, self);
+      IF ok THEN
+        LOCK p.mu DO
+          Mpz.set(p.peekBuf, p.recvBuf);
+          p.peekValid := TRUE;
+          p.opKind := OpKind.None;
+          p.wakeup := TRUE;
+          Thread.Signal(p.cond);
+        END;
+      END;
     | OpKind.None =>
       (* Spurious run — nothing to do *)
     END;
@@ -168,7 +187,8 @@ TYPE
     ports        : PortTable;
     scheduleProc : ScheduleProc;
     startCl      : StartClosure := NIL;
-    alive        : BOOLEAN := TRUE;  (* foreign thread still running *)
+    aliveMu      : Thread.Mutex;      (* protects alive flag *)
+    alive        : BOOLEAN := TRUE;   (* foreign thread still running *)
   OVERRIDES
     start := ForeignStart;
   END;
@@ -220,8 +240,10 @@ PROCEDURE StartRun (self : StartClosure) =
 
 PROCEDURE MonitorRun (self : MonitorClosure) =
   VAR pending : BOOLEAN;
+      isAlive : BOOLEAN;
   BEGIN
-    IF self.ff.alive THEN
+    LOCK self.ff.aliveMu DO isAlive := self.ff.alive END;
+    IF isAlive THEN
       (* Check each port for pending operations *)
       FOR i := 0 TO self.ff.ports.nPorts - 1 DO
         VAR p := self.ff.ports.entries[i].port; BEGIN
@@ -239,15 +261,15 @@ PROCEDURE MonitorRun (self : MonitorClosure) =
 PROCEDURE ForeignApply (self : ForeignThread) : REFANY =
   BEGIN
     self.ff.entry(self.ff.ports);
-    self.ff.alive := FALSE;
+    LOCK self.ff.aliveMu DO self.ff.alive := FALSE END;
     RETURN NIL;
   END ForeignApply;
 
 (* ================================================================
-   Type conversion: CastType.T -> Mpz.T for sending
+   Type conversion: CastObject.T -> Mpz.T for sending
    ================================================================ *)
 
-PROCEDURE TypeToMpz (val : CastType.T; buf : Mpz.T) =
+PROCEDURE TypeToMpz (val : CastObject.T; buf : Mpz.T) =
   BEGIN
     TYPECASE val OF
     | NULL =>
@@ -263,11 +285,11 @@ PROCEDURE TypeToMpz (val : CastType.T; buf : Mpz.T) =
   END TypeToMpz;
 
 (* ================================================================
-   MpzValue — minimal CastType.T wrapper for Mpz values
+   MpzValue — minimal CastObject.T wrapper for Mpz values
    ================================================================ *)
 
 TYPE
-  MpzValue = CastType.T OBJECT
+  MpzValue = CastObject.T OBJECT
     mpz : Mpz.T;
     w   : CARDINAL;
   OVERRIDES
@@ -298,7 +320,7 @@ PROCEDURE SubmitAndWait (p : Port) =
     END;
   END SubmitAndWait;
 
-PROCEDURE Send (p : Port; val : CastType.T) =
+PROCEDURE Send (p : Port; val : CastObject.T) =
   BEGIN
     <*ASSERT p.dir = Direction.Output*>
     TypeToMpz(val, p.sendBuf);
@@ -306,9 +328,25 @@ PROCEDURE Send (p : Port; val : CastType.T) =
     SubmitAndWait(p);
   END Send;
 
-PROCEDURE Recv (p : Port) : CastType.T =
+PROCEDURE Recv (p : Port) : CastObject.T =
   BEGIN
     <*ASSERT p.dir = Direction.Input*>
+    (* If a Peek buffered a value, return that instead of
+       doing another channel receive.  This ensures Peek
+       followed by Recv returns the same value. *)
+    LOCK p.mu DO
+      IF p.peekValid THEN
+        p.peekValid := FALSE;
+        IF p.maker # NIL THEN
+          RETURN p.maker(p.peekBuf, p.width);
+        ELSE
+          VAR copy := Mpz.New(); BEGIN
+            Mpz.set(copy, p.peekBuf);
+            RETURN NEW(MpzValue, mpz := copy, w := p.width);
+          END;
+        END;
+      END;
+    END;
     LOCK p.mu DO p.opKind := OpKind.Recv END;
     SubmitAndWait(p);
     IF p.maker # NIL THEN
@@ -322,20 +360,54 @@ PROCEDURE Recv (p : Port) : CastType.T =
   END Recv;
 
 PROCEDURE Probe (p : Port) : BOOLEAN =
+  (* Non-blocking: check channel state directly.
+     For input ports: TRUE if a value is available (or peeked).
+     For output ports: TRUE if the receiver is ready.
+     Does NOT block the foreign thread. *)
   BEGIN
+    (* If a peeked value is buffered, input probe is TRUE *)
     IF p.dir = Direction.Input THEN
-      p.opKind := OpKind.RecvProbe;
+      LOCK p.mu DO
+        IF p.peekValid THEN RETURN TRUE END;
+      END;
+      RETURN p.ops.recvProbe(p.closure);
     ELSE
-      p.opKind := OpKind.SendProbe;
+      RETURN p.ops.sendProbe(p.closure);
     END;
-    SubmitAndWait(p);
-    RETURN p.probeRes;
   END Probe;
 
-PROCEDURE Peek (p : Port) : CastType.T =
+PROCEDURE Peek (p : Port) : CastObject.T =
+  (* Read the next value WITHOUT consuming it.  The value is
+     buffered in peekBuf so a subsequent Recv returns the same
+     value.  If a peek is already buffered, return it directly. *)
   BEGIN
     <*ASSERT p.dir = Direction.Input*>
-    RETURN Recv(p);
+    LOCK p.mu DO
+      IF p.peekValid THEN
+        (* Already peeked — return buffered value *)
+        IF p.maker # NIL THEN
+          RETURN p.maker(p.peekBuf, p.width);
+        ELSE
+          VAR copy := Mpz.New(); BEGIN
+            Mpz.set(copy, p.peekBuf);
+            RETURN NEW(MpzValue, mpz := copy, w := p.width);
+          END;
+        END;
+      END;
+    END;
+    (* No buffered value — do a real receive via the scheduler,
+       but buffer the result so Recv can return it later. *)
+    LOCK p.mu DO p.opKind := OpKind.Peek END;
+    SubmitAndWait(p);
+    (* peekBuf and peekValid are now set by PortClosureRun *)
+    IF p.maker # NIL THEN
+      RETURN p.maker(p.peekBuf, p.width);
+    ELSE
+      VAR copy := Mpz.New(); BEGIN
+        Mpz.set(copy, p.peekBuf);
+        RETURN NEW(MpzValue, mpz := copy, w := p.width);
+      END;
+    END;
   END Peek;
 
 (* ================================================================
@@ -358,6 +430,7 @@ PROCEDURE NewPort (name  : Atom.T;
                closure  := NIL,
                sendBuf  := Mpz.New(),
                recvBuf  := Mpz.New(),
+               peekBuf  := Mpz.New(),
                mu       := NEW(Thread.Mutex),
                cond     := NEW(Thread.Condition));
   END NewPort;
@@ -393,7 +466,8 @@ PROCEDURE Start (name     : TEXT;
                    affinity     := sched,
                    entry        := entry,
                    ports        := ports,
-                   scheduleProc := schedule);
+                   scheduleProc := schedule,
+                   aliveMu      := NEW(Thread.Mutex));
   BEGIN
     (* Create the dummy closure for the frame *)
     frame.dummy := NEW(Process.DummyClosure,
@@ -432,21 +506,21 @@ PROCEDURE Start (name     : TEXT;
    Value constructors and extractors (exported via CastProcess)
    ================================================================ *)
 
-PROCEDURE FromInteger (val : INTEGER) : CastType.T =
+PROCEDURE FromInteger (val : INTEGER) : CastObject.T =
   BEGIN
     RETURN NEW(MpzValue,
                mpz := Mpz.NewInt(val),
                w   := BITSIZE(INTEGER));
   END FromInteger;
 
-PROCEDURE FromMpz (val : Mpz.T; width : CARDINAL) : CastType.T =
+PROCEDURE FromMpz (val : Mpz.T; width : CARDINAL) : CastObject.T =
   VAR copy := Mpz.New();
   BEGIN
     Mpz.set(copy, val);
     RETURN NEW(MpzValue, mpz := copy, w := width);
   END FromMpz;
 
-PROCEDURE ToInteger (val : CastType.T) : INTEGER =
+PROCEDURE ToInteger (val : CastObject.T) : INTEGER =
   BEGIN
     TYPECASE val OF
     | MpzValue(mv) => RETURN Mpz.ToInteger(mv.mpz);
@@ -456,7 +530,7 @@ PROCEDURE ToInteger (val : CastType.T) : INTEGER =
     END;
   END ToInteger;
 
-PROCEDURE ToMpz (val : CastType.T) : Mpz.T =
+PROCEDURE ToMpz (val : CastObject.T) : Mpz.T =
   BEGIN
     TYPECASE val OF
     | MpzValue(mv) => RETURN mv.mpz;

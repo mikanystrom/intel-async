@@ -1,0 +1,18 @@
+(* E2E test: accumulator — running sum *)
+interface E2eAccumulator;
+  type T <: process (-L : port bits[8]; +R : port bits[16]);
+end E2eAccumulator.
+
+module E2eAccumulator;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var sum : bits[16];
+      begin
+        sum := 0;
+        *[ L?x; sum := (sum + x) & 65535; R!sum ]
+      end
+    }
+  end;
+begin
+end E2eAccumulator.

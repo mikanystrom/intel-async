@@ -1,24 +1,25 @@
-(* External function evaluation — built-in registry *)
-(* Note: log2 is a built-in keyword, not an external procedure. *)
+(* Built-in function evaluation *)
+(* Note: log2, min, max, abs, b2i, i2b are built-in keywords. *)
 interface BuiltinTest;
-  external procedure max(-a : nat; -b : nat) : nat;
-  external procedure min(-a : nat; -b : nat) : nat;
-
-  (* Test log2 — built-in, no external declaration needed *)
+  (* Test log2 — built-in *)
   const LOG2_8    = log2(8);      (* should be 3 *)
   const LOG2_1024 = log2(1024);   (* should be 10 *)
   const LOG2_1    = log2(1);      (* should be 0 *)
 
-  (* Test max/min *)
+  (* Test max/min — built-in *)
   const MAX_VAL = max(42, 99);    (* should be 99 *)
   const MIN_VAL = min(42, 99);    (* should be 42 *)
 
-  (* Test pow *)
+  (* Test abs — built-in *)
+  const ABS_VAL = abs(-7);        (* should be 7 *)
+
+  (* Test pow — external (not a keyword) *)
   external procedure pow(-base : nat; -exp : nat) : nat;
   const TWO_TO_8 = pow(2, 8);    (* should be 256 *)
 
-  (* Test abs *)
-  external procedure abs(-n : int) : nat;
+  (* Test b2i/i2b — built-in *)
+  const B2I_TRUE = b2i(true);    (* should be 1 *)
+  const I2B_ONE  = i2b(1);       (* should be true *)
 
   (* Derived: use built-ins in expressions *)
   const ADDR_BITS = log2(4096);   (* should be 12 *)

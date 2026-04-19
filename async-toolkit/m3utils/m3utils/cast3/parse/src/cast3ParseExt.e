@@ -363,65 +363,22 @@ top_level: { val : TEXT; }
   interface     { $$.val := "  (interface " & Q($1) & "\n" & $2 & ")" }
   module        { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
   module_exp    { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
-  intf_inst     {
-    IF $2.cnt = 3 THEN
-      VAR j := Text.FindChar($2, '\001');
-          gen := Text.Sub($2, 0, j);
-          act := Text.Sub($2, j + 1);
-      BEGIN
-        $$.val := "  (interface-inst " & Q($1) & " " & Q(gen) & " (actuals " & act & "))"
-      END
-    ELSIF $2.cnt = 1 THEN
-      $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals))"
-    ELSE
-      $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & ")"
-    END
-  }
-  intf_inst_short {
-    IF $2.cnt = 3 THEN
-      VAR j := Text.FindChar($2, '\001');
-          gen := Text.Sub($2, 0, j);
-          act := Text.Sub($2, j + 1);
-      BEGIN
-        $$.val := "  (interface-inst " & Q($1) & " " & Q(gen) & " (actuals " & act & "))"
-      END
-    ELSIF $2.cnt = 1 THEN
-      $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals))"
-    ELSE
-      $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & ")"
-    END
-  }
+  intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
+  intf_inst_short { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
+  module_no_begin      { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
+  module_exp_no_begin  { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
   implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
+  implicit_generic_mod     { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
+  implicit_generic_mod_nb  { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
+  implicit_generic_mod_exp { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & $3 & ")\n" & $4 & ")" }
+  implicit_generic_mod_exp_nb { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & $3 & ")\n" & $4 & ")" }
+  module_inst           { $$.val := "  (module-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
+  module_inst_short     { $$.val := "  (module-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
+  module_extends        { $$.val := "  (module-extends " & Q($1) & " " & QNameRaw($2, $2.cnt) & "\n" & $3 & ")" }
 
 qualified_name: { val : TEXT; cnt : INTEGER; }
   plain          { $$.val := $1; $$.cnt := 1 }
-  qualified      {
-    IF $1.cnt = 3 THEN
-      $$.val := $1 & "\001" & $2; $$.cnt := 4
-    ELSIF $1.cnt >= 5 THEN
-      $$.val := "(field-access " & $1 & " " & Q($2) & ")"; $$.cnt := 5
-    ELSE
-      $$.val := $1 & "\001" & $2; $$.cnt := 2
-    END
-  }
-  instantiated   {
-    IF $1.cnt = 1 THEN
-      $$.val := $1 & "\001" & $2; $$.cnt := 3
-    ELSIF $1.cnt = 2 THEN
-      VAR j := Text.FindChar($1, '\001');
-          intf := Text.Sub($1, 0, j);
-          name := Text.Sub($1, j + 1);
-      BEGIN
-        $$.val := intf & "\001" & $2 & "\001" & name; $$.cnt := 4
-      END
-    ELSE
-      VAR base := QNameToExpr($1, $1.cnt); BEGIN
-        $$.val := EmitCall(base, $2); $$.cnt := 5
-      END
-    END
-  }
-  array_access   { $$.val := "(array-access " & QNameToExpr($1, $1.cnt) & " " & $2 & ")"; $$.cnt := 5 }
-  bitrange_access { $$.val := "(bit-range " & QNameToExpr($1, $1.cnt) & " " & $2 & " " & $3 & ")"; $$.cnt := 6 }
+  qualified      { $$.val := $1 & "\001" & $2; $$.cnt := 2 }
 
 export_list: { val : TEXT; }
   single { $$.val := QNameRaw($1, $1.cnt) }
@@ -451,6 +408,7 @@ decl: { val : TEXT; }
   reveal_proc_ports { $$.val := "    (reveal " & Q($1) & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
   reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & QNameToType($2, $2.cnt) & ")" }
+  reveal_partial_inst { $$.val := "    (reveal-partial " & Q($1) & " (inst-type " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & ") " & Q($4) & "))" }
   reveal_ext_proc { $$.val := "    (reveal " & Q($1) & " (external-process (binding " & Q($2) & " " & $3 & ")))" }
   assume_expr     { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
   guarantee_expr  { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
@@ -470,6 +428,8 @@ decl: { val : TEXT; }
   proc_var_begin_void    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      (seq " & $3 & " " & $4 & "))" }
   task_decl         { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_decl_void    { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
+  task_signature      { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
+  task_signature_void { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type))" }
   task_begin        { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_begin_void   { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
   ext_task          { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
@@ -548,7 +508,7 @@ subcells_stmt: { val : TEXT; }
   chan_decl       { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
   chan_array_decl { $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   chan_decl_slack { $$.val := "        (chan-decl " & Q($1) & " " & $2 & " (slack " & $3 & "))" }
-  instance {
+  instance_simple {
     IF $2.cnt = 3 THEN
       VAR j := Text.FindChar($2, '\001');
           gen := Text.Sub($2, 0, j);
@@ -598,7 +558,7 @@ subcells_stmt: { val : TEXT; }
       END
     END
   }
-  array_inst {
+  array_inst_simple {
     IF $3.cnt = 3 THEN
       VAR j := Text.FindChar($3, '\001');
           gen := Text.Sub($3, 0, j);
@@ -754,6 +714,7 @@ subcells_stmt: { val : TEXT; }
 new_inst_tail: { val : TEXT; }
   empty     { $$.val := "" }
   qualified { $$.val := $1 & "\001" & $2 }
+  bindings  { $$.val := "" }
 
 elab_body: { val : TEXT; }
   single { $$.val := $1 }
@@ -770,6 +731,7 @@ port_binding: { val : TEXT; }
 param_list: { val : TEXT; }
   empty      { $$.val := "" }
   single     { $$.val := $1 }
+  comma_cons { $$.val := $1 & " " & $2 }
   semi_cons  { $$.val := $1 & " " & $2 }
 
 param: { val : TEXT; }
@@ -817,6 +779,8 @@ type_expr: { val : TEXT; }
   shared_type { $$.val := "(shared-type " & $1 & ")" }
   nil_type   { $$.val := "(nil-type)" }
   qname      { $$.val := QNameToType($1, $1.cnt) }
+  inst_type  { $$.val := "(inst-type " & QNameRaw($1, $1.cnt) & " (actuals " & $2 & "))" }
+  inst_qual_type { $$.val := "(inst-type " & QNameRaw($1, $1.cnt) & " (actuals " & $2 & ") " & Q($3) & ")" }
 
 port_list: { val : TEXT; }
   empty  { $$.val := "" }
@@ -902,8 +866,8 @@ chp_par_group: { val : TEXT; cnt : INTEGER; }
   }
 
 chp_atomic: { val : TEXT; cnt : INTEGER; }
-  qname_action {
-    VAR lv := QNameToExpr($1, $1.cnt); BEGIN
+  lval_action {
+    VAR lv := $1; BEGIN
     CASE $2.cnt OF
     | 1  => $$.val := "(assign " & lv & " " & $2 & ")"
     | 2  => $$.val := "(send " & lv & " " & $2 & ")"
@@ -921,8 +885,14 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
     | 14 => $$.val := "(assign " & lv & " (lshift " & lv & " " & $2 & "))"
     | 15 => $$.val := "(assign " & lv & " (rshift " & lv & " " & $2 & "))"
     | 16 => $$.val := "(recv-discard " & lv & ")"
-    | 17 => IF Text.Empty($2) THEN $$.val := "(call " & lv & ")" ELSE $$.val := "(call " & lv & " " & $2 & ")" END
     ELSE <* ASSERT FALSE *> END;
+    $$.cnt := 1
+    END
+  }
+  proc_call {
+    VAR lv := $1; BEGIN
+    IF Text.Empty($2) THEN $$.val := EmitCall(lv, "")
+    ELSE $$.val := EmitCall(lv, $2) END;
     $$.cnt := 1
     END
   }
@@ -941,8 +911,9 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   var_decl_init     { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   ghost_var_decl    { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   ghost_var_decl_init { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
-  ghost_assign      { $$.val := "(ghost-assign " & QNameToExpr($1, $1.cnt) & " " & $2 & ")"; $$.cnt := 1 }
+  ghost_assign      { $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
+  chp_seq_reduce    { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
   chp_var_block     { $$.val := "(chp-block (seq " & $1 & " " & $2 & "))"; $$.cnt := 1 }
@@ -954,7 +925,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   assign        { $$.val := $1; $$.cnt := 1 }
   send          { $$.val := $1; $$.cnt := 2 }
-  recv          { $$.val := QNameToExpr($1, $1.cnt); $$.cnt := 3 }
+  recv          { $$.val := $1; $$.cnt := 3 }
   recv_discard  { $$.val := ""; $$.cnt := 16 }
   inc           { $$.val := ""; $$.cnt := 4 }
   dec           { $$.val := ""; $$.cnt := 5 }
@@ -968,7 +939,6 @@ chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   xor_assign    { $$.val := $1; $$.cnt := 13 }
   lshift_assign { $$.val := $1; $$.cnt := 14 }
   rshift_assign { $$.val := $1; $$.cnt := 15 }
-  call          { $$.val := $1; $$.cnt := 17 }
 
 var_block_items: { val : TEXT; }
   single { $$.val := $1 }
@@ -1053,9 +1023,10 @@ exp_expr: { val : TEXT; }
 
 postfix_expr: { val : TEXT; }
   single   { $$.val := $1 }
-  qname    { $$.val := QNameToExpr($1, $1.cnt) }
-  recv_expression { $$.val := "(recv-expression " & QNameToExpr($1, $1.cnt) & ")" }
-  peek_expression { $$.val := "(peek " & QNameToExpr($1, $1.cnt) & ")" }
+  lvalue   { $$.val := $1 }
+  call     { $$.val := EmitCall($1, $2) }
+  recv_expression { $$.val := "(recv-expression " & $1 & ")" }
+  peek_expression { $$.val := "(peek " & $1 & ")" }
 
 primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
@@ -1090,6 +1061,11 @@ primary_expr: { val : TEXT; }
   unpack     { $$.val := "(unpack " & $1 & ")" }
   unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
   log2       { $$.val := "(log2 " & $1 & ")" }
+  min        { $$.val := "(min " & $1 & " " & $2 & ")" }
+  max        { $$.val := "(max " & $1 & " " & $2 & ")" }
+  abs_expr   { $$.val := "(abs " & $1 & ")" }
+  b2i        { $$.val := "(b2i " & $1 & ")" }
+  i2b        { $$.val := "(i2b " & $1 & ")" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
   some       { $$.val := "(some " & $1 & ")" }
@@ -1099,6 +1075,12 @@ expr_list: { val : TEXT; }
   empty  { $$.val := "" }
   single { $$.val := $1 }
   cons   { $$.val := $1 & " " & $2 }
+
+lvalue: { val : TEXT; }
+  ident    { $$.val := "(ident " & Q($1) & ")" }
+  field    { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
+  array    { $$.val := "(array-access " & $1 & " " & $2 & ")" }
+  bitrange { $$.val := "(bit-range " & $1 & " " & $2 & " " & $3 & ")" }
 
 pragma_arg_list: { val : TEXT; }
   single { $$.val := $1 }

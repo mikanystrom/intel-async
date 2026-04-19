@@ -359,8 +359,50 @@
            (cast3c-convert-expr (cadr expr))
            (cast3c-convert-expr (caddr expr))))
 
-    ;; Default: try to convert children
+    ;; Representation conversion: (rep expr type) → identity
+    ;; Converts a value to its underlying representation type.
+    ;; At the hardware level, the value IS the representation, so
+    ;; this is the identity function.
+    ((eq? (car expr) 'rep)
+     (cast3c-convert-expr (cadr expr)))
+
+    ;; Abstraction: (abstract expr) → identity
+    ;; Returns the abstract view of a concrete value.  The abstraction
+    ;; function (alpha) was applied at elaboration time; at compilation
+    ;; level, the value is unchanged.
+    ((eq? (car expr) 'abstract)
+     (cast3c-convert-expr (cadr expr)))
+
+    ;; Decode: (decode expr type) → identity
+    ;; Converts an encoded representation back to the logical type.
+    ;; At the hardware level, all values are already their encodings,
+    ;; so decode is the identity.
+    ((eq? (car expr) 'decode)
+     (cast3c-convert-expr (cadr expr)))
+
+    ;; Nondet: (nondet) → 0 (arbitrary value)
+    ;; Nondeterministic value.  For simulation, default to 0.
+    ((eq? (car expr) 'nondet) 0)
+
+    ;; None: (none) → 0 (ghost option empty)
+    ((eq? (car expr) 'none) 0)
+
+    ;; Some: (some expr) → expr (ghost option with value)
+    ((eq? (car expr) 'some)
+     (cast3c-convert-expr (cadr expr)))
+
+    ;; Set-member: (set-member expr set-expr) → pass through
+    ((eq? (car expr) 'set-member)
+     (list 'set-member
+           (cast3c-convert-expr (cadr expr))
+           (cast3c-convert-expr (caddr expr))))
+
+    ;; Default: unknown expression node — warn and convert children
     (else
+     (display "cast3c warning: unknown expression node '")
+     (display (car expr))
+     (display "'")
+     (newline)
      (cons (car expr) (map cast3c-convert-expr (cdr expr))))))
 
 
@@ -649,8 +691,53 @@
            (elem (cast3c-convert-type (cadddr ty))))
        (list 'array (list 'range lo hi) elem)))
 
-    ;; Default: pass through
-    (else ty)))
+    ;; Open array: (open-array-type elem) → unbounded integer (placeholder)
+    ((eq? (car ty) 'open-array-type)
+     '(integer #f #f () ()))
+
+    ;; Enum type: (enum-type "V1" "V2" ...) → integer with width = ceil-log2(count)
+    ;; cspc treats enums as integers with width sufficient for the value count.
+    ((eq? (car ty) 'enum-type)
+     (let ((count (length (cdr ty))))
+       (list 'integer #f #f
+             (if (= count 0) 1 (cast3c-ceiling-log2 count)) '())))
+
+    ;; Int sugar: (int-sugar-type (int-lit N)) → signed integer N bits wide
+    ((eq? (car ty) 'int-sugar-type)
+     (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+                      (cadr (cadr ty))
+                      (cadr ty))))
+       (list 'integer #f #t width '())))
+
+    ;; Represents type: (represents-type inner encoding) → convert inner
+    ;; The representation is how the type is stored; convert the inner type.
+    ((eq? (car ty) 'represents-type)
+     (cast3c-convert-type (cadr ty)))
+
+    ;; Channel type: (channel-type data) → convert data type
+    ;; cspc uses the channel data type directly.
+    ((eq? (car ty) 'channel-type)
+     (cast3c-convert-type (cadr ty)))
+
+    ;; Process type: (process-type port...) → pass through
+    ((eq? (car ty) 'process-type) ty)
+
+    ;; Port type: (port-type inner) → convert inner
+    ((eq? (car ty) 'port-type)
+     (cast3c-convert-type (cadr ty)))
+
+    ;; Ghost types: option, map, seq, set → unbounded integer (placeholder)
+    ;; Ghost state is not compiled; these are elaboration-time only.
+    ((memq (car ty) '(option-type map-type seq-type set-type))
+     '(integer #f #f () ()))
+
+    ;; Default: unknown type node — warn and pass through
+    (else
+     (display "cast3c warning: unknown type node '")
+     (display (car ty))
+     (display "'")
+     (newline)
+     ty)))
 
 ;; Helper: ceiling of log2(n), minimum 1
 (define (cast3c-ceiling-log2 n)
@@ -891,8 +978,12 @@
     ((memq (car stmt) '(call call-qualified call-lvalue))
      (list 'eval (cast3c-convert-expr stmt)))
 
-    ;; Default: try to convert as expression wrapped in eval
+    ;; Default: unknown statement node — warn and try as expression
     (else
+     (display "cast3c warning: unknown statement node '")
+     (display (car stmt))
+     (display "'")
+     (newline)
      (list 'eval (cast3c-convert-expr stmt)))))
 
 ;; Convert a port designator expression.  For port arrays,
