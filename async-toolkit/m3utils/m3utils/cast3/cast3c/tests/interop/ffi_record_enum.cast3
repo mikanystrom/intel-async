@@ -1,0 +1,54 @@
+(* FFI demo: record and enum types crossing the foreign function boundary.
+
+   Demonstrates:
+   1. CHP-3 enum type passed to an external Scheme procedure.
+   2. CHP-3 record type passed to an external M3 procedure.
+   3. External procedure returning a record value.
+
+   The external procedure decodes an instruction word into a
+   record of fields (opcode, rs, rt, rd, funct).  This pattern
+   is common in processor models where decode logic lives in
+   a foreign language. *)
+
+interface InstrTypes;
+  type opcode = { ADD, SUB, AND, OR, XOR, SLT, NOP };
+
+  type decoded_instr = record
+    op    : opcode;
+    rs    : nat[5];
+    rt    : nat[5];
+    rd    : nat[5];
+    funct : bits[6];
+  end;
+
+  (* Decode a 32-bit instruction word into fields. *)
+  procedure decode_instr(-word : bits[32]) : decoded_instr;
+
+  type T <: process (
+    -Instr  : port bits[32];
+    +Opcode : port opcode;
+    +Rd     : port nat[5]
+  );
+end InstrTypes.
+
+module InstrTypes;
+  (* External binding: M3 implementation does the decode. *)
+  external procedure decode_instr(-word : bits[32]) : decoded_instr
+    = m3 "InstrDecodeM3.Decode";
+
+  reveal T = process
+    chp {
+      *[
+        var w : bits[32];
+        var d : decoded_instr;
+        begin
+          Instr?w;
+          d := decode_instr(w);
+          Opcode!d.op;
+          Rd!d.rd
+        end
+      ]
+    }
+  end;
+begin
+end InstrTypes.
