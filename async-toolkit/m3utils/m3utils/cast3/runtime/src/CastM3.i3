@@ -12,6 +12,7 @@
 
 INTERFACE CastM3;
 IMPORT CastOrdinal, CastNumeric, CastObject;
+IMPORT CastRecord, CastArray, CastBits;
 
 CONST Brand = "CastM3";
 
@@ -33,5 +34,23 @@ PROCEDURE FromBool (b : BOOLEAN) : CastObject.T;
 
 PROCEDURE ToText   (a : CastObject.T) : TEXT;           (* aborts if not string *)
 PROCEDURE FromText (t : TEXT) : CastObject.T;
+
+(* --- Record conversions --- *)
+PROCEDURE PackRecord   (r : CastRecord.T) : CastBits.T;
+  (* Pack record fields MSB-first into a bitvector.
+     Field order is the declaration order from the record type. *)
+
+PROCEDURE UnpackRecord (bits : CastBits.T; template : CastRecord.T)
+  : CastRecord.T;
+  (* Unpack a bitvector into record fields using template's layout. *)
+
+(* --- Array conversions --- *)
+PROCEDURE PackArray   (a : CastArray.T) : CastBits.T;
+  (* Pack array elements into a bitvector.
+     Element [lo] occupies the MSB positions. *)
+
+PROCEDURE UnpackArray (bits : CastBits.T; template : CastArray.T)
+  : CastArray.T;
+  (* Unpack a bitvector into array elements using template's layout. *)
 
 END CastM3.

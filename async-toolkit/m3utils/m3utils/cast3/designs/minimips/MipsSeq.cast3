@@ -80,10 +80,28 @@ module MipsSeq;
                     [] else -> skip
                     ]
                 [] ri.fn = FN_MULT ->
+                    // Signed multiply: convert to absolute values,
+                    // multiply, negate 64-bit result if signs differ.
                     var
-                      prod : bits[64];
+                      prod  : bits[64];
+                      a_neg : bool;
+                      b_neg : bool;
+                      a_abs : MipsTypes.word;
+                      b_abs : MipsTypes.word;
                     begin
-                      prod := reg[ri.rs] * reg[ri.rt];
+                      a_neg := reg[ri.rs] >= MipsArith.SIGN_BIT;
+                      b_neg := reg[ri.rt] >= MipsArith.SIGN_BIT;
+                      [ a_neg -> a_abs := (0 - reg[ri.rs]) & MipsArith.MASK
+                      [] else -> a_abs := reg[ri.rs]
+                      ];
+                      [ b_neg -> b_abs := (0 - reg[ri.rt]) & MipsArith.MASK
+                      [] else -> b_abs := reg[ri.rt]
+                      ];
+                      prod := a_abs * b_abs;
+                      [ a_neg # b_neg ->
+                          prod := ((1 << 64) - prod) & ((1 << 64) - 1)
+                      [] else -> skip
+                      ];
                       lo := prod & MipsArith.MASK;
                       hi := (prod >> 32) & MipsArith.MASK
                     end
@@ -96,9 +114,35 @@ module MipsSeq;
                       hi := (prod >> 32) & MipsArith.MASK
                     end
                 [] ri.fn = FN_DIV ->
+                    // Signed division (truncated toward zero).
+                    // Quotient negated if signs differ;
+                    // remainder has sign of dividend.
                     [ reg[ri.rt] # 0 ->
-                        lo := reg[ri.rs] / reg[ri.rt];
-                        hi := reg[ri.rs] % reg[ri.rt]
+                        var
+                          a_neg : bool;
+                          b_neg : bool;
+                          a_abs : MipsTypes.word;
+                          b_abs : MipsTypes.word;
+                          q     : MipsTypes.word;
+                          r     : MipsTypes.word;
+                        begin
+                          a_neg := reg[ri.rs] >= MipsArith.SIGN_BIT;
+                          b_neg := reg[ri.rt] >= MipsArith.SIGN_BIT;
+                          [ a_neg -> a_abs := (0 - reg[ri.rs]) & MipsArith.MASK
+                          [] else -> a_abs := reg[ri.rs]
+                          ];
+                          [ b_neg -> b_abs := (0 - reg[ri.rt]) & MipsArith.MASK
+                          [] else -> b_abs := reg[ri.rt]
+                          ];
+                          q := a_abs / b_abs;
+                          r := a_abs % b_abs;
+                          [ a_neg # b_neg -> lo := (0 - q) & MipsArith.MASK
+                          [] else -> lo := q
+                          ];
+                          [ a_neg -> hi := (0 - r) & MipsArith.MASK
+                          [] else -> hi := r
+                          ]
+                        end
                     [] else -> skip
                     ]
                 [] ri.fn = FN_DIVU ->
@@ -201,8 +245,8 @@ module MipsSeq;
                 var ri : MipsTypes.rtype_fields;
               begin
                 ri := unpack(instr, MipsTypes.rtype_fields);
-                [ ri.rs = 0 ->   // MFC0
-                    [ ri.rd # 0 -> reg[ri.rt] := cp0[ri.rd]
+                [ ri.rs = 0 ->   // MFC0: move FROM cp0[rd] TO gpr[rt]
+                    [ ri.rt # 0 -> reg[ri.rt] := cp0[ri.rd]
                     [] else -> skip
                     ]
                 [] ri.rs = 4 ->  // MTC0

@@ -313,9 +313,9 @@ chp_atomic:
   loop_guarded             '*' '[' expr T_ARROW chp_body ']'
   paren                    '(' chp_stmt_seq ')'
   var_decl                 T_VAR ident_list ':' type_expr
-  var_decl_init            T_VAR ident_list ':' type_expr '=' expr
+  var_decl_init            T_VAR ident_list ':' type_expr T_ASSIGN expr
   ghost_var_decl           T_GHOST T_VAR ident_list ':' type_expr
-  ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr '=' expr
+  ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr
   ghost_assign             T_GHOST lvalue T_ASSIGN expr
   chp_elab_loop            '<' T_IDENT ':' range ':' chp_body '>'
   chp_elab_par_loop        '<' ',' T_IDENT ':' range ':' chp_body '>'
@@ -350,9 +350,9 @@ var_block_items:
 
 var_block_item:
   plain                    ident_list ':' type_expr ';'
-  init                     ident_list ':' type_expr '=' expr ';'
+  init                     ident_list ':' type_expr T_ASSIGN expr ';'
   with_var                 T_VAR ident_list ':' type_expr ';'
-  with_var_init            T_VAR ident_list ':' type_expr '=' expr ';'
+  with_var_init            T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
   init_assign              ident_list T_ASSIGN expr ';'
 
 guard_list:
@@ -443,7 +443,7 @@ primary_expr:
   string_lit               T_STRING_LIT
   nondet                   T_WILDCARD
   probe                    '#' expr
-  cond_expr                T_COND_OPEN expr T_ARROW expr ':' T_ELSE T_ARROW expr '>'
+  cond_expr                T_COND_OPEN expr T_ARROW expr ':' expr '>'
   paren                    '(' expr ')'
   ord                      T_ORD '(' expr ')'
   val                      T_VAL '(' expr ',' type_expr ')'
