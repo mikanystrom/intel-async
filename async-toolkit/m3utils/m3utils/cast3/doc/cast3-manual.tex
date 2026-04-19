@@ -199,7 +199,7 @@ The following decisions supersede the original draft manual:
   \end{itemize}
 
   Conditional expression: \op{<?}~\nonterminal{cond}~\op{->}~%
-  \nonterminal{then}~\op{[]}~\keyword{else}~\op{->}~%
+  \nonterminal{then}~\op{:}~%
   \nonterminal{else}~\op{>}.
 
   FCSP's postfix~\texttt{L?} (receive-expression) and
@@ -294,7 +294,7 @@ The following FCSP features are absent or different:
   CHP-3's \keyword{nat[lo..hi]} and \keyword{int[lo..hi]}
   have no FCSP equivalents.
 \item \texttt{b2i(true) = 1} in CHP-3; FCSP uses \texttt{true = -1}.
-\item No \texttt{choose(x,y,z)}; use \verb|<? x -> y : else -> z >|.
+\item No \texttt{choose(x,y,z)}; use \verb|<? x -> y : z >|.
 \item No \texttt{log4}.
 \item \texttt{log2(0)} and \texttt{log2(negative)} are errors
   (FCSP returns values).
@@ -1684,12 +1684,12 @@ without forward declarations:
 \begin{lstlisting}
 procedure is_even(-n : nat) : bool =
 begin
-  is_even := <? n = 0 -> true : else -> is_odd(n - 1) >
+  is_even := <? n = 0 -> true : is_odd(n - 1) >
 end is_even;
 
 procedure is_odd(-n : nat) : bool =
 begin
-  is_odd := <? n = 0 -> false : else -> is_even(n - 1) >
+  is_odd := <? n = 0 -> false : is_even(n - 1) >
 end is_odd;
 \end{lstlisting}
 
@@ -1917,7 +1917,7 @@ separate PRS parser handles the body.
 env {
   test_count {
     chp {
-      var i : nat[8] = 0;
+      var i : nat[8] := 0;
       *[ [ i < 10 -> L!i; i := i + 1 ] ]
     }
   }
@@ -1962,7 +1962,7 @@ elaboration to fail; execution does not occur.
 \begin{lstlisting}
 var x : nat[8];
 var a, b : bool;
-var count : nat[0..99] = 0;    (* with initializer *)
+var count : nat[0..99] := 0;    (* with initializer *)
 \end{lstlisting}
 
 Variables may be declared at the point of use, inside loop bodies.
@@ -2452,10 +2452,10 @@ needed (e.g., modular arithmetic on signed values).
 \label{sec:cond-expr}
 
 \begin{lstlisting}
-x := <? a > b -> a : else -> b >;
+x := <? a > b -> a : b >;
 \end{lstlisting}
 
-A bracketed conditional expression \verb|<? guard -> e1 : else -> e2 >|
+A bracketed conditional expression \verb|<? guard -> e1 : e2 >|
 evaluates \texttt{e1} if \texttt{guard} is true, \texttt{e2} otherwise.
 The syntax uses \verb|<?| and \verb|>| as delimiters to avoid conflict
 with FCSP's postfix~\texttt{?} for receive-expressions.  The
@@ -2992,7 +2992,7 @@ Ghost variables exist only for specification and are never
 synthesized.
 
 \begin{lstlisting}
-ghost var total : nat = 0;     (* unbounded: never overflows *)
+ghost var total : nat := 0;     (* unbounded: never overflows *)
 ghost total := total + x;      (* must have ghost prefix *)
 \end{lstlisting}
 
@@ -3408,7 +3408,7 @@ non-terminals in \nonterminal{italic}.
 \alt `\_'
 \alt `set' `of' <type\_expr> `\{' <expr\_list> `\}'
 \alt `(' <expr> `)'
-\alt `<?' <expr> `->' <expr> `:' `else' `->' <expr> `>'
+\alt `<?' <expr> `->' <expr> `:' <expr> `>'
 \alt <reduce\_loop>
 
 <reduce\_loop> ::= `<' `+' <ident> `:' <range> `:' <expr> `>'
