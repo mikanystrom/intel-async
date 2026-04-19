@@ -10,7 +10,8 @@
 
 INTERFACE CastProcessRep;
 IMPORT Atom, Mpz;
-IMPORT CastProcess, CastType;
+IMPORT CastObject, CastPort, CastProcess;
+IMPORT AtomCastPortTbl;
 IMPORT CspCompiledProcess AS Process;
 IMPORT CspScheduler;
 IMPORT DynamicInt;
@@ -39,11 +40,11 @@ TYPE
     recvProbe   (cl : Process.Closure) : BOOLEAN;
   END;
 
-  (* Factory: builds a CastType.T from a received Mpz value.
+  (* Factory: builds a CastObject.T from a received Mpz value.
      Called after a successful RecvDynamic to wrap the raw Mpz
      in the correct CHP-3 type (CastBits, CastNat, etc.).
      If NIL, Recv returns a MpzValue with the port's width. *)
-  RecvFactory = PROCEDURE (val : Mpz.T; width : CARDINAL) : CastType.T;
+  RecvFactory = PROCEDURE (val : Mpz.T; width : CARDINAL) : CastObject.T;
 
   (* Callback for scheduling a closure.  The caller passes
      the scheduler's Schedule procedure (e.g., Scheduler.Schedule)
@@ -57,21 +58,21 @@ PROCEDURE NewPort (name  : Atom.T;
                    dir   : Direction;
                    ops   : ChannelOps;
                    width : CARDINAL;
-                   maker : RecvFactory := NIL) : CastProcess.Port;
+                   maker : RecvFactory := NIL) : CastPort.T;
   (* Create a port bound to a channel via ops.
      width is the channel bit-width (0 for CastNil sync channels).
      maker constructs the CastType for received values. *)
 
 (* --- Port-table construction --- *)
 
-PROCEDURE NewPortTable (READONLY ports : ARRAY OF CastProcess.Port)
-  : CastProcess.PortTable;
+PROCEDURE NewPortTable (READONLY ports : ARRAY OF CastPort.T)
+  : AtomCastPortTbl.T;
 
 (* --- Foreign process lifecycle --- *)
 
 PROCEDURE Start (name     : TEXT;
                  entry    : CastProcess.Entry;
-                 ports    : CastProcess.PortTable;
+                 ports    : AtomCastPortTbl.T;
                  sched    : CspScheduler.T;
                  schedule : ScheduleProc);
   (* Create a process Frame with the given scheduler affinity,
@@ -82,7 +83,7 @@ PROCEDURE Start (name     : TEXT;
 
 (* --- Port frame access --- *)
 
-PROCEDURE GetFrame (port : CastProcess.Port) : Process.Frame;
+PROCEDURE GetFrame (port : CastPort.T) : Process.Frame;
   (* Return the Process.Frame associated with a port.
      Only valid after Start() has been called.  Useful for
      marking channel endpoints (chan.markReader/markWriter). *)
