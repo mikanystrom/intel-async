@@ -489,40 +489,11 @@ Escape sequences (following FCSP):
 \verb|\OOO|~(octal byte 0--255).
 
 \section{Operators and Punctuation}
-!addition}
-!subtraction}
-!multiplication}
-!truncated division}
-!truncated remainder}
-!floored division}
-!floored remainder}
-!exponentiation}
-!equality}
-!not-equal}
-!less than}
-!greater than}
 \index[syntax]{<=@\texttt{<=}}
 \index[syntax]{>=@\texttt{>=}}
-!bitwise and}
-!bitwise or}
-}!bitwise xor}
-}!bitwise not}
-!shift left}
-!shift right}
-!short-circuit and}
-!short-circuit or}
-!conditional expression}
-!send}
-!receive expression}
-!probe (prefix)}
-!peek}
 \index[syntax]{in@\texttt{in}!set membership}
-!assignment}
 \index[syntax]{..@\texttt{..}!range}
 \index[syntax]{->@\texttt{->}!guard arrow}
-!field access}
-!sequential composition}
-!parallel composition}
 
 \begin{center}
 \begin{tabular}{ll}
@@ -656,7 +627,6 @@ Operators: \op{\&}~(and), \op{|}~(or), \op{\^{}}~(xor),
 \subsection{String: \keyword{string}}
 \index[general]{type!string}
 \index[general]{string}
-!type}
 \index[syntax]{type!string}
 
 The type \keyword{string} contains all sequences of characters,
@@ -792,7 +762,6 @@ structurally like any other types.
 \index[general]{record}
 \index[syntax]{record@\texttt{record}}
 \index[syntax]{type!record}
-!record}
 
 \begin{lstlisting}
 type header = record
@@ -830,12 +799,6 @@ h.data := 0xDEADBEEF;
 \index[general]{type!enumeration}
 \index[general]{enumeration}
 \index[syntax]{type!enumeration}
-}
-}
-}
-}
-}
-}
 
 \begin{lstlisting}
 type state = { idle, fetch, execute, writeback };
@@ -1005,8 +968,6 @@ sender and receiver must be simultaneously ready).
 \index[syntax]{process@\texttt{process}}
 \index[syntax]{type!process}
 \index[syntax]{port@\texttt{port}!type constructor}
-!input port direction}
-!output port direction}
 
 \begin{lstlisting}
 type T <: process (-L : port nat[8]; +R : port nat[8]);
@@ -1117,7 +1078,6 @@ Types & Rule \\
 \chapter{Interfaces}
 \index[general]{interface}
 \index[syntax]{interface@\texttt{interface}}
-!interface}
 \label{ch:interfaces}
 %======================================================================
 
@@ -1214,8 +1174,6 @@ will reveal the concrete process body.
 \chapter{Modules}
 \index[general]{module}
 \index[syntax]{module@\texttt{module}}
-!module body}
-!module}
 \label{ch:modules}
 %======================================================================
 
@@ -1248,8 +1206,6 @@ and run assertions.  If empty, write \texttt{begin end}.
 
 \section{Reveal}
 \index[general]{reveal}
-}
-!definitive}
 \index[syntax]{reveal@\texttt{reveal}!partial}
 \label{sec:reveal}
 
@@ -1818,7 +1774,6 @@ language targets (M3, Scheme, C), and type mapping.
 \chapter{Process Bodies}
 \index[general]{process!body}
 \index[syntax]{chp@\texttt{chp}}
-}
 \index[syntax]{prs@\texttt{prs}}
 \index[syntax]{env@\texttt{env}}
 \label{ch:process}
@@ -2004,7 +1959,6 @@ elaboration to fail; execution does not occur.
 
 \section{Variable Declaration}
 \index[general]{variable!declaration}
-!declaration}
 \index[syntax]{statement!variable declaration}
 
 \begin{lstlisting}
@@ -2451,7 +2405,6 @@ infix operator; see~\S\ref{sec:cond-expr}.
 \index[general]{operator!arithmetic}
 \index[general]{division!truncated}
 \index[general]{division!floored}
-!arithmetic}
 \index[syntax]{-@\texttt{-}!arithmetic}
 \index[syntax]{*@\texttt{*}!arithmetic}
 \index[syntax]{/@\texttt{/}!truncated division}
@@ -2587,7 +2540,6 @@ Right-associative: \texttt{a ** b ** c} is \texttt{a ** (b ** c)}.
 
 \section{Relational Operators}
 \index[syntax]{=@\texttt{=}!equality}
-!not-equal}
 \index[syntax]{<@\texttt{<}!less than}
 \index[syntax]{>@\texttt{>}!greater than}
 
@@ -2854,7 +2806,6 @@ elaboration time.
 \index[general]{receive}
 \index[general]{rendezvous}
 \index[syntax]{"!@\texttt{"!}!send statement}
-!receive statement}
 \index[syntax]{statement!send}
 \index[syntax]{statement!receive}
 
