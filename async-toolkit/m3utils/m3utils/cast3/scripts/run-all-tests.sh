@@ -331,6 +331,137 @@ run_chapter_tests() {
     [ -n "$fails" ] && echo "$fails" > "$TMPDIR/chapter_tests.fails"
 }
 
+# --- Elaborator unit tests ---
+run_elab_unit() {
+    local pass=0 fail=0 skip=0
+    local start=$(date +%s)
+    if [ ! -x "$MSCHEME" ]; then
+        skip=1
+    else
+        local out=$("$MSCHEME" -e "
+(load \"${ELAB_DIR}/types.scm\")
+(load \"${ELAB_DIR}/env.scm\")
+(load \"${ELAB_DIR}/generics.scm\")
+(load \"${ELAB_DIR}/elaborate.scm\")
+(load \"${ELAB_DIR}/test-elaborate.scm\")
+(run-all-tests)
+" 2>&1)
+        pass=$(echo "$out" | grep -c "PASS:")
+        fail=$(echo "$out" | grep -c "FAIL:")
+    fi
+    local end=$(date +%s)
+    echo "elab_unit $pass $fail $skip $((end-start))" > "$TMPDIR/elab_unit"
+}
+
+# --- Interpreter tests ---
+run_interp_tests() {
+    local pass=0 fail=0 skip=0 fails=""
+    local start=$(date +%s)
+    local CAST3C_BIN="$CAST3C_DIR/ARM64_DARWIN/cast3c"
+    if [ ! -x "$CAST3C_BIN" ]; then
+        skip=1
+    else
+        for f in "$CAST3_DIR"/tests/interp/*.cast3; do
+            [ -f "$f" ] || continue
+            local base=$(basename "$f" .cast3)
+            local expected="$CAST3_DIR/tests/interp/${base}.expected-output"
+            [ -f "$expected" ] || { skip=$((skip + 1)); continue; }
+
+            local raw=$("$CAST3C_BIN" "$f" --interp 2>&1 || true)
+            local actual=$(echo "$raw" | sed -n '/=== CHP-3 Interpreter ===/,$ p' | tail -n +2 | \
+                          sed -e '/^Process: /d' -e '/^step limit/d' -e 's/[[:space:]]*$//')
+
+            if [ "$(echo "$actual")" = "$(cat "$expected")" ]; then
+                pass=$((pass + 1))
+            else
+                fail=$((fail + 1))
+                fails="$fails $base"
+            fi
+        done
+    fi
+    local end=$(date +%s)
+    echo "interp $pass $fail $skip $((end-start))" > "$TMPDIR/interp"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/interp.fails"
+}
+
+# --- cspc regression ---
+run_cspc_regression() {
+    local pass=0 fail=0 skip=0
+    local start=$(date +%s)
+    local CSPC="$ROOT_DIR/csp/ARM64_DARWIN/cspc"
+    if [ ! -x "$CSPC" ]; then
+        skip=1
+    else
+        local out=$(bash "$SCRIPT_DIR/check-cspc-no-regression.sh" 2>&1)
+        local rc=$?
+        if [ $rc -eq 0 ]; then
+            # Count individual test passes from the output
+            pass=$(echo "$out" | grep -c "^  PASS ")
+            fail=$(echo "$out" | grep -c "^  DIFF \|^  FAIL ")
+        elif [ $rc -eq 2 ]; then
+            skip=1  # build failed
+        else
+            fail=1
+        fi
+    fi
+    local end=$(date +%s)
+    echo "cspc_regression $pass $fail $skip $((end-start))" > "$TMPDIR/cspc_regression"
+}
+
+# --- cast3runtime build verification ---
+run_runtime_build() {
+    local pass=0 fail=0 skip=0
+    local start=$(date +%s)
+    if ! command -v cm3 > /dev/null 2>&1; then
+        skip=1
+    else
+        local RUNTIME_SRC="$CAST3_DIR/runtime/src"
+        if [ ! -f "$RUNTIME_SRC/m3makefile" ]; then
+            skip=1
+        else
+            # Ensure .top and m3overrides are accessible
+            [ -f "$ROOT_DIR/.top" ] || echo "TOP=\"$ROOT_DIR\"" > "$ROOT_DIR/.top"
+            [ -f "$RUNTIME_SRC/.top" ] || ln -sf "$ROOT_DIR/.top" "$RUNTIME_SRC/.top" 2>/dev/null
+            [ -f "$RUNTIME_SRC/m3overrides" ] || ln -sf "$ROOT_DIR/m3overrides" "$RUNTIME_SRC/m3overrides" 2>/dev/null
+
+            local out=$(cd "$RUNTIME_SRC" && cm3 -override 2>&1)
+            if echo "$out" | grep -q "Fatal Error\|compilation failed"; then
+                fail=1
+            else
+                pass=1
+            fi
+        fi
+    fi
+    local end=$(date +%s)
+    echo "runtime_build $pass $fail $skip $((end-start))" > "$TMPDIR/runtime_build"
+}
+
+# --- E2E MIPS compiled tests ---
+run_e2e_mips() {
+    local pass=0 fail=0 skip=0 fails=""
+    local start=$(date +%s)
+    local CAST3C_BIN="$CAST3C_DIR/ARM64_DARWIN/cast3c"
+    local MIPS_RUNNER="$CAST3C_DIR/tests/run-all-mips.sh"
+    if [ ! -x "$CAST3C_BIN" ] || [ ! -f "$MIPS_RUNNER" ]; then
+        skip=1
+    elif ! command -v cm3 > /dev/null 2>&1; then
+        skip=1
+    else
+        local out=$(bash "$MIPS_RUNNER" 2>&1)
+        # Parse "Results: N ran, M failed, K skipped"
+        local ran=$(echo "$out" | grep "Results:" | sed 's/.*: \([0-9]*\) ran.*/\1/')
+        local failed=$(echo "$out" | grep "Results:" | sed 's/.*, \([0-9]*\) failed.*/\1/')
+        if [ -n "$ran" ] && [ -n "$failed" ]; then
+            pass=$((ran - failed))
+            fail=$failed
+        else
+            fail=1
+        fi
+    fi
+    local end=$(date +%s)
+    echo "e2e_mips $pass $fail $skip $((end-start))" > "$TMPDIR/e2e_mips"
+}
+
 # --- cast3c buffer compilation test ---
 run_cast3c_buffer() {
     local pass=0 fail=0 skip=0
@@ -374,6 +505,11 @@ run_cast3c_buffer &
 run_manual_walk &
 run_interactions &
 run_chapter_tests &
+run_elab_unit &
+run_interp_tests &
+run_cspc_regression &
+run_runtime_build &
+run_e2e_mips &
 
 # Wait for all
 wait
@@ -389,7 +525,7 @@ printf "%-24s %6s %6s %6s %6s\n" "------------------------" "------" "------" "-
 
 total_pass=0; total_fail=0; total_skip=0; total_time=0
 
-for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse multifile lean_build cast3c_unit cast3c_buffer; do
+for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse multifile lean_build cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
     if [ -f "$TMPDIR/$suite" ]; then
         read name p f s t < "$TMPDIR/$suite"
         printf "%-24s %6d %6d %6d %5ds\n" "$name" "$p" "$f" "$s" "$t"
@@ -410,7 +546,7 @@ if [ -f "$TMPDIR/sorry_count" ]; then
 fi
 
 # Failures detail
-for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse cast3c_unit cast3c_buffer; do
+for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
     if [ -f "$TMPDIR/${suite}.fails" ]; then
         echo "  $suite failures: $(cat $TMPDIR/${suite}.fails)"
     fi
