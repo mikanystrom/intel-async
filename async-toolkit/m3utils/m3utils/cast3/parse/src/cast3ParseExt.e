@@ -527,6 +527,8 @@ subcells_stmt: { val : TEXT; }
   chan_decl       { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
   chan_array_decl { $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   chan_decl_slack { $$.val := "        (chan-decl " & Q($1) & " " & $2 & " (slack " & $3 & "))" }
+  new_chan        { $$.val := "        (chan-decl " & Q($1) & " (channel-type))" }
+  new_chan_slack  { $$.val := "        (chan-decl " & Q($1) & " (channel-type) (slack " & $2 & "))" }
   instance_simple {
     IF $2.cnt = 3 THEN
       VAR j := Text.FindChar($2, '\001');
@@ -724,6 +726,19 @@ subcells_stmt: { val : TEXT; }
         BEGIN
           $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen_name) & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
         END
+      END
+    END
+  }
+  new_inst_assign {
+    IF Text.Empty($4) THEN
+      $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($2, $2.cnt) & "\n          (bindings " & $3 & "))"
+    ELSE
+      VAR sep := Text.FindChar($4, '\001');
+          member := Text.Sub($4, 0, sep);
+          bindings := Text.Sub($4, sep + 1);
+          gen_name := UnwrapQName(QNameToType($2, $2.cnt));
+      BEGIN
+        $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen_name) & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
       END
     END
   }
@@ -994,6 +1009,8 @@ var_block_item: { val : TEXT; }
   with_var     { $$.val := ExpandVarDecls($1, $2) }
   with_var_init { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
   init_assign  { $$.val := "(assign " & $1 & " " & $2 & ")" }
+  block_type   { $$.val := "(type-def " & Q($1) & " " & $2 & ")" }
+  block_const  { $$.val := "(const-def " & Q($1) & " " & $2 & ")" }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }
