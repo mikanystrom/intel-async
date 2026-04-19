@@ -1071,6 +1071,7 @@ postfix_expr: { val : TEXT; }
   call     { IF Text.Empty($2) THEN $$.val := "(call " & $1 & ")" ELSE $$.val := "(call " & $1 & " " & $2 & ")" END }
   recv_expression { $$.val := "(recv-expression " & $1 & ")" }
   peek_expression { $$.val := "(peek " & $1 & ")" }
+  expr_field { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
 
 primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
