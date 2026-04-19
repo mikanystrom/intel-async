@@ -1,40 +1,46 @@
 % cast3/runtime/src/m3makefile — CHP-3 runtime type library
-%
-% Builds library("cast3runtime") containing the Cast* type hierarchy.
-%
-% Dependencies:
-%   m3core  — for REFANY, TEXT, Word
-%   libm3   — for Atom, Fmt
 
 import("libm3")
+import("mpz")
 
-% Type hierarchy (interfaces only until .m3 implementations exist)
-interface("CastObject")
-interface("CastOrdinal")
-interface("CastNumeric")
-interface("CastInt")
-interface("CastNat")
-interface("CastBits")
-interface("CastSbits")
-interface("CastBool")
-interface("CastString")
-interface("CastNil")
-interface("CastEnum")
-interface("CastRecord")
-interface("CastArray")
-interface("CastSet")
-interface("CastRepresentation")
+% Type hierarchy
+Module("CastObject")
+interface("CastOrdinalRep")
+Module("CastOrdinal")
+Module("CastNumeric")
+interface("CastIntRep")
+Module("CastInt")
+Module("CastNat")
+interface("CastBitsRep")
+Module("CastBits")
+Module("CastSbits")
+interface("CastBoolRep")
+Module("CastBool")
+interface("CastStringRep")
+Module("CastString")
+Module("CastNil")
+Module("CastEnum")
+Module("CastRecord")
+Module("CastArray")
+Module("CastSet")
+Module("CastRepresentation")
 
 % Ghost types
-interface("CastSeq")
-interface("CastMap")
-interface("CastOption")
+Module("CastSeq")
+Module("CastMap")
+Module("CastOption")
 
 % Foreign function boundary
-interface("CastM3")
+Module("CastM3")
 interface("CastPort")
 Table("AtomCastPort", "Atom", "CastPort")
-interface("CastProcess")
 interface("CastChannel")
+
+% CastProcess requires CspCompiledProcess, CspScheduler, DynamicInt
+% which are not available in this library.  The process facade
+% will be compiled in a separate package that imports cast3runtime
+% and the cspc simulation libraries.
+% interface("CastProcessRep")
+% Module("CastProcess")
 
 library("cast3runtime")
