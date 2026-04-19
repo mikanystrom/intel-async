@@ -122,18 +122,18 @@ No magic numbers --- every width derives from a named constant.
 \begin{lstlisting}
 interface RvTypes(XLEN : nat);
   const NUM_REGS    = 32;
-  const REG_BITS    = log2(NUM_REGS);    (* 5 *)
+  const REG_BITS    = log2(NUM_REGS);   (* 5 *)
   const OPCODE_BITS = 7;
   const FUNCT3_BITS = 3;
   const FUNCT7_BITS = 7;
 
-  type Word    = bits[XLEN];
-  type Addr    = bits[XLEN];
-  type RegIdx  = bits[REG_BITS];
-  type OpField = bits[OPCODE_BITS];
-  type Funct3  = bits[FUNCT3_BITS];
-  type Funct7  = bits[FUNCT7_BITS];
-  type RegFile = array [0..NUM_REGS-1] of Word;
+  type Word      = bits[XLEN];
+  type Addr      = bits[XLEN];
+  type RegIdx    = bits[REG_BITS];
+  type OpField   = bits[OPCODE_BITS];
+  type Funct3    = bits[FUNCT3_BITS];
+  type Funct7    = bits[FUNCT7_BITS];
+  type RegFile   = array [0..NUM_REGS-1] of Word;
   ...
 end RvTypes.
 
@@ -150,30 +150,30 @@ type Opcode = { OP, OP_IMM, LUI, AUIPC, JAL, JALR,
                 BRANCH, LOAD, STORE, SYSTEM, MISC_MEM };
 
 type OpcodeEnc = represents Opcode as {
-  OP       = 0b0110011,
-  OP_IMM   = 0b0010011,
-  LUI      = 0b0110111,
-  AUIPC    = 0b0010111,
-  JAL      = 0b1101111,
-  JALR     = 0b1100111,
-  BRANCH   = 0b1100011,
-  LOAD     = 0b0000011,
-  STORE    = 0b0100011,
-  SYSTEM   = 0b1110011,
-  MISC_MEM = 0b0001111
+  OP       = 0b0110011,         (* register-register ALU *)
+  OP_IMM   = 0b0010011,         (* immediate ALU         *)
+  LUI      = 0b0110111,         (* load upper immediate  *)
+  AUIPC    = 0b0010111,         (* add upper to PC       *)
+  JAL      = 0b1101111,         (* jump and link         *)
+  JALR     = 0b1100111,         (* jump and link reg     *)
+  BRANCH   = 0b1100011,         (* conditional branch    *)
+  LOAD     = 0b0000011,         (* load from memory      *)
+  STORE    = 0b0100011,         (* store to memory       *)
+  SYSTEM   = 0b1110011,         (* CSR / ecall / ebreak  *)
+  MISC_MEM = 0b0001111          (* fence                 *)
 };
 \end{lstlisting}
 
 Opcode classification uses sets:
 
 \begin{lstlisting}
-const ALU_OPS     = set of Opcode { OP, OP_IMM };
-const BRANCH_OPS  = set of Opcode { BRANCH };
-const LOAD_OPS    = set of Opcode { LOAD };
-const STORE_OPS   = set of Opcode { STORE };
-const JUMP_OPS    = set of Opcode { JAL, JALR };
-const UPPER_OPS   = set of Opcode { LUI, AUIPC };
-const SYSTEM_OPS  = set of Opcode { SYSTEM };
+const ALU_OPS    = set of Opcode { OP, OP_IMM };
+const BRANCH_OPS = set of Opcode { BRANCH };
+const LOAD_OPS   = set of Opcode { LOAD };
+const STORE_OPS  = set of Opcode { STORE };
+const JUMP_OPS   = set of Opcode { JAL, JALR };
+const UPPER_OPS  = set of Opcode { LUI, AUIPC };
+const SYSTEM_OPS = set of Opcode { SYSTEM };
 \end{lstlisting}
 
 \paragraph{Instruction format records.}  One record per
@@ -182,12 +182,12 @@ verbatim (\texttt{funct3}, \texttt{funct7}, etc.):
 
 \begin{lstlisting}
 type RType = record
-  funct7 : Funct7;
-  rs2    : RegIdx;
-  rs1    : RegIdx;
-  funct3 : Funct3;
-  rd     : RegIdx;
-  opcode : OpField;
+  funct7 : Funct7;              (* [31:25] *)
+  rs2    : RegIdx;              (* [24:20] *)
+  rs1    : RegIdx;              (* [19:15] *)
+  funct3 : Funct3;              (* [14:12] *)
+  rd     : RegIdx;              (* [11:7]  *)
+  opcode : OpField;             (* [6:0]   *)
 end;
 \end{lstlisting}
 
@@ -199,25 +199,25 @@ a result record capturing all side effects:
 
 \begin{lstlisting}
 type AluResult = record
-  value    : Word;
-  dest     : RegIdx;
-  regWrite : bool;
-  exc      : ExcCode;
+  value    : Word;              (* computed value        *)
+  dest     : RegIdx;            (* destination register  *)
+  regWrite : bool;              (* write to register?    *)
+  exc      : ExcCode;           (* exception if any      *)
 end;
 
 type BranchResult = record
-  taken    : bool;
-  target   : Addr;
-  linkReg  : RegIdx;
-  linkVal  : Word;
-  exc      : ExcCode;
+  taken    : bool;              (* branch taken?         *)
+  target   : Addr;              (* branch target address *)
+  linkReg  : RegIdx;            (* link register (JAL)   *)
+  linkVal  : Word;              (* link value (pc + 4)   *)
+  exc      : ExcCode;           (* exception if any      *)
 end;
 
 type MemResult = record
-  value    : Word;
-  dest     : RegIdx;
-  regWrite : bool;
-  exc      : ExcCode;
+  value    : Word;              (* loaded value          *)
+  dest     : RegIdx;            (* destination register  *)
+  regWrite : bool;              (* write to register?    *)
+  exc      : ExcCode;           (* exception if any      *)
 end;
 \end{lstlisting}
 
@@ -228,8 +228,13 @@ side effects uniformly --- no code duplication.
 The CSR file uses enum-indexed arrays:
 
 \begin{lstlisting}
-type CsrId = { MSTATUS, MIE, MTVEC, MSCRATCH,
-                MEPC, MCAUSE, MTVAL };
+type CsrId = { MSTATUS,         (* machine status         *)
+                MIE,             (* interrupt enable       *)
+                MTVEC,           (* trap vector base       *)
+                MSCRATCH,        (* scratch register       *)
+                MEPC,            (* exception PC           *)
+                MCAUSE,          (* exception cause        *)
+                MTVAL };         (* trap value             *)
 
 type CsrFile = array CsrId of Word;
 \end{lstlisting}
@@ -238,12 +243,12 @@ type CsrFile = array CsrId of Word;
 
 \begin{lstlisting}
 interface RvArith(N : nat);
-  const MASK     = 2**N - 1;
-  const SIGN_BIT = 2**(N-1);
+  const MASK     = 2**N - 1;   (* all-ones mask          *)
+  const SIGN_BIT = 2**(N-1);   (* MSB position           *)
 
-  procedure sign_ext(-x : nat; -n : nat) : nat;
-  procedure signed_lt(-a : nat; -b : nat) : bool;
-  procedure arith_shr(-x : nat; -amt : nat) : nat;
+  procedure sign_ext  (-x : nat; -n : nat) : nat;
+  procedure signed_lt (-a : nat; -b : nat) : bool;
+  procedure arith_shr (-x : nat; -amt : nat) : nat;
 end RvArith.
 
 interface RvArith32 = RvArith(32);
@@ -252,6 +257,76 @@ end RvArith32.
 
 The derived interface \texttt{RvArith32} binds $N = 32$.
 The same generic serves a future RV64 model.
+
+\subsection{Decode Interface}
+
+\begin{lstlisting}
+interface RvDecode;
+  import RvTypes32;
+
+  procedure decodeOpcode (-instr : RvTypes32.Word) : RvTypes32.Opcode;
+  procedure decodeRType  (-instr : RvTypes32.Word) : RvTypes32.RType;
+  procedure decodeIType  (-instr : RvTypes32.Word) : RvTypes32.IType;
+  procedure decodeSType  (-instr : RvTypes32.Word) : RvTypes32.SType;
+  procedure decodeBType  (-instr : RvTypes32.Word) : RvTypes32.BType;
+  procedure decodeUType  (-instr : RvTypes32.Word) : RvTypes32.UType;
+  procedure decodeJType  (-instr : RvTypes32.Word) : RvTypes32.JType;
+end RvDecode.
+\end{lstlisting}
+
+Decode is mostly \texttt{unpack} --- the procedures extract
+fields and sign-extend immediates where needed.
+
+\subsection{Execute Interface}
+
+\begin{lstlisting}
+interface RvExecute;
+  import RvTypes32;
+
+  type AluResult;               (* defined above *)
+  type BranchResult;
+  type MemResult;
+
+  procedure execAlu    (-instr : RvTypes32.Word;
+                        -regs  : RvTypes32.RegFile) : AluResult;
+  procedure execBranch (-instr : RvTypes32.Word;
+                        -regs  : RvTypes32.RegFile;
+                        -pc    : RvTypes32.Addr)     : BranchResult;
+  procedure execJump   (-instr : RvTypes32.Word;
+                        -regs  : RvTypes32.RegFile;
+                        -pc    : RvTypes32.Addr)     : BranchResult;
+  procedure execLoad   (-instr : RvTypes32.Word;
+                        -regs  : RvTypes32.RegFile)  : MemResult;
+  procedure execStore  (-instr : RvTypes32.Word;
+                        -regs  : RvTypes32.RegFile);
+  procedure execUpper  (-instr : RvTypes32.Word;
+                        -pc    : RvTypes32.Addr)     : AluResult;
+  procedure execSystem (-instr : RvTypes32.Word;
+                        +-regs : RvTypes32.RegFile;
+                        +-csrs : RvTypes32.CsrFile);
+end RvExecute.
+\end{lstlisting}
+
+Each procedure returns a result record; the main loop
+applies side effects uniformly.
+
+\subsection{CSR Interface}
+
+\begin{lstlisting}
+interface RvCSR;
+  import RvTypes32;
+
+  procedure csrRead  (-csrs : RvTypes32.CsrFile;
+                       -id   : RvTypes32.CsrId)     : RvTypes32.Word;
+  procedure csrWrite (+-csrs : RvTypes32.CsrFile;
+                       -id   : RvTypes32.CsrId;
+                       -val  : RvTypes32.Word);
+  procedure trapEntry(+-csrs : RvTypes32.CsrFile;
+                       -pc   : RvTypes32.Addr;
+                       -cause : RvTypes32.Word)      : RvTypes32.Addr;
+  procedure trapReturn(+-csrs : RvTypes32.CsrFile)   : RvTypes32.Addr;
+end RvCSR.
+\end{lstlisting}
 
 \subsection{The Sequential Spec}
 
