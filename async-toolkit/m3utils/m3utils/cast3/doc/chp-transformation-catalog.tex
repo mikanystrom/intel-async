@@ -48,7 +48,7 @@
 \thispagestyle{fancy}
 
 \begin{abstract}
-This catalog documents the five principal CHP-level transformations
+This catalog documents seven CHP-level transformations
 used to derive concurrent hardware implementations from sequential
 specifications.  For each transformation, we give the name,
 description, preconditions, guarantees, a worked example in CHP-3,
@@ -73,7 +73,7 @@ imposed by the notation rather than by genuine data
 dependencies---and exposes parallelism that the hardware can
 exploit.
 
-The five transformations in this catalog are:
+The seven transformations in this catalog are:
 
 \begin{enumerate}
 \item \textbf{Projection (DDD)}: Separate a variable into its own
@@ -82,10 +82,14 @@ The five transformations in this catalog are:
   into pipeline stages.
 \item \textbf{Multiple Tokens}: Allow multiple loop iterations to
   be in flight simultaneously.
+\item \textbf{Introduction of Parallelism}: Framework for
+  sequential-to-concurrent restructuring (T4a--T4e).
 \item \textbf{Representation Transformation}: Change how data is
   encoded across an abstraction boundary.
 \item \textbf{Function Server}: Extract a computation into a shared
   server process.
+\item \textbf{State Replication}: Duplicate a server's state for
+  concurrent read access.
 \end{enumerate}
 
 Together, these transformations take the MiniMIPS from a single
@@ -620,6 +624,184 @@ shared servers in CHP.
 
 
 %======================================================================
+\section{T7: State Replication}
+\label{sec:replication}
+%======================================================================
+
+\paragraph{Short name.}\leavevmode Replication.
+
+\paragraph{Long name.}\leavevmode State Replication / Read Replication.
+
+\paragraph{Description.}\leavevmode
+Given a process~$P$ that owns state~$S$ and services read requests
+from multiple clients, introduce a replica~$S'$ that mirrors~$S$.
+Clients read from~$S'$ instead of~$S$.  Writes to~$S$ are propagated
+to~$S'$ via a coherence channel.  When the state is read-mostly,
+replication eliminates the read bottleneck at the single server:
+multiple replicas can serve reads in parallel, each maintaining its
+own copy.
+
+This is a specialization of T1~(Projection):  projection separates
+a variable into a server; replication \emph{duplicates} the server
+so that concurrent readers do not contend.  The write path becomes
+more expensive (every write must update all replicas), but the read
+path becomes faster (each consumer reads its own local copy).
+
+\paragraph{Precondition.}\leavevmode
+\begin{enumerate}[nosep]
+\item The state is \emph{read-mostly}: writes are infrequent relative
+  to reads, so the coherence overhead is amortized.
+\item Each consumer either tolerates stale reads (the
+  replica reflects some past write, not necessarily the most
+  recent), or a coherence protocol guarantees that reads
+  after a write see the updated value (\emph{sequential
+  consistency} on the replicated variable).
+\item The coherence channel between the write master and each
+  replica must be deadlock-free in the composed system.
+\end{enumerate}
+
+\paragraph{Guarantee.}\leavevmode
+\emph{Linearizability}: for every execution of the replicated system,
+there exists a linearization of the read and write operations such
+that every read returns the value of the most recent preceding write
+in the linearization.  This is the standard correctness criterion
+for replicated state.
+
+When the coherence protocol is \emph{write-through} (every write
+immediately propagates to all replicas before the writer proceeds),
+the guarantee strengthens to sequential consistency: every read
+returns the value of the most recent write in program order.
+
+\paragraph{Before (single server).}\leavevmode
+\begin{lstlisting}
+(* Single register file server — all reads go through one process *)
+chp {
+  var reg : array [0..31] of bits[32];
+  var rn : bits[5]; var wen : bits[1];
+  var wreg : bits[5]; var wval : bits[32];
+  *[ (* Serve Decode's read of rs *)
+     DecReq_rs?rn; DecResp_rs!reg[rn];
+     (* Serve Decode's read of rt *)
+     DecReq_rt?rn; DecResp_rt!reg[rn];
+     (* Serve Execute's read (forwarding check) *)
+     ExReq?rn; ExResp!reg[rn];
+     (* Serve Writeback's write *)
+     WbWen?wen; WbWreg?wreg; WbWval?wval;
+     #[ wen # 0 & wreg # 0 -> reg[wreg] := wval ]
+  ]
+}
+\end{lstlisting}
+
+\paragraph{After (replicated).}\leavevmode
+\begin{lstlisting}
+(* Replica 1: serves Decode reads *)
+chp {
+  var reg : array [0..31] of bits[32];
+  var rn : bits[5]; var wen : bits[1];
+  var wreg : bits[5]; var wval : bits[32];
+  *[ DecReq_rs?rn; DecResp_rs!reg[rn];
+     DecReq_rt?rn; DecResp_rt!reg[rn];
+     (* Coherence: receive write updates *)
+     CohWen1?wen; CohWreg1?wreg; CohWval1?wval;
+     #[ wen # 0 & wreg # 0 -> reg[wreg] := wval ]
+  ]
+}
+
+(* Replica 2: serves Execute reads *)
+chp {
+  var reg : array [0..31] of bits[32];
+  var rn : bits[5]; var wen : bits[1];
+  var wreg : bits[5]; var wval : bits[32];
+  *[ ExReq?rn; ExResp!reg[rn];
+     CohWen2?wen; CohWreg2?wreg; CohWval2?wval;
+     #[ wen # 0 & wreg # 0 -> reg[wreg] := wval ]
+  ]
+}
+
+(* Write master: broadcasts writes to all replicas *)
+chp {
+  var wen : bits[1]; var wreg : bits[5]; var wval : bits[32];
+  *[ WbWen?wen; WbWreg?wreg; WbWval?wval;
+     CohWen1!wen, CohWen2!wen;
+     CohWreg1!wreg, CohWreg2!wreg;
+     CohWval1!wval, CohWval2!wval ]
+}
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}\leavevmode
+The sequential MIPS has a single register file.  After projection (T1),
+it becomes a server process.  After pipelining (T2), both the Decode
+stage (reads rs, rt) and the Execute stage (forwarding check) need
+register values.  With a single server, these reads must serialize.
+
+State replication duplicates the register file: one replica serves
+Decode, another serves Execute.  Writeback sends each write to both
+replicas via coherence channels.  The reads proceed in parallel without
+contention.  See \texttt{designs/minimips/RegFile.cast3} for the
+current single-server implementation that would be the input to this
+transformation.
+
+Similarly, the instruction memory can be viewed as a replicated
+read-only copy of the main program store.  Since instruction memory
+is read-only during execution, the coherence protocol degenerates
+to initial loading (no runtime writes).
+
+\paragraph{Proof obligation.}\leavevmode
+The replicated system refines the single-server system: every read
+returns a value that the single-server system could have returned at
+some serialization point.  Formally, define a simulation relation~$R$
+between the single-server state~$s$ and the replicated state
+$(r_1, r_2, \ldots)$:
+\[
+  R(s, r_1, r_2, \ldots) \iff \forall i.\; r_i = s
+\]
+after each completed write propagation.  The proof shows that
+every step of the replicated system maintains~$R$ (after flush).
+
+For write-through coherence, this is straightforward: every write
+updates all replicas before the writer proceeds, so all replicas
+are always consistent.  For lazy coherence, the proof must account
+for the window where replicas diverge and show that no client
+observes an inconsistent read.
+
+\paragraph{Relationship to other transformations.}\leavevmode
+\begin{itemize}[nosep]
+\item \textbf{T1 (Projection)}: creates the server.  T7 replicates it.
+  T1 is a prerequisite for T7.
+\item \textbf{T3 (Slack)}: may be needed on the coherence channels
+  between the write master and replicas.  If the coherence channels
+  are slack-elastic (and the replicas exhibit maximal nondeterminism
+  per~\cite{manohar98}), buffers can be added freely.
+\item \textbf{T4 (Parallelism)}: benefits directly from replication.
+  Parallel readers that previously contended for a single server now
+  have independent read paths.  T7 enables T4a (independent
+  parallelism) for the read side.
+\item \textbf{T6 (Function Server)}: a function server with
+  read-only lookup tables can be replicated per client.  Each
+  replica holds a copy of the table and serves lookups locally.
+\end{itemize}
+
+\paragraph{Literature.}\leavevmode
+Martin~\cite{martin90} discusses variable projection; replication
+is a natural extension when a projected server has multiple readers.
+Manohar~\cite{manohar98} establishes that slack elasticity is
+preserved under process replication when the coherence protocol
+satisfies the maximal-nondeterminism condition.
+Manohar and Martin~\cite{manohar-martin98} prove the slack-elasticity
+theorem that underpins the safety of adding buffers on coherence
+channels.
+
+(* UNVERIFIED — general cache coherence background:
+   The MSI/MESI/MOESI protocols are standard material covered
+   in Hennessy and Patterson, "Computer Architecture: A
+   Quantitative Approach," and Culler, Singh, and Gupta,
+   "Parallel Computer Architecture."  These are textbook
+   references, not cited formally because the specific
+   application to CHP state replication is original to
+   this catalog. *)
+
+
+%======================================================================
 \section{Writing Transformations in CHP-3}
 \label{sec:chp3}
 %======================================================================
@@ -748,10 +930,14 @@ T4: Representation &
   (independent) &
   All &
   levels/ \\
-T5: Function server &
+T6: Function server &
   T1 (projection) &
   T2 (pipeline) &
   (future: multiplier) \\
+T7: Replication &
+  T1 (projection) &
+  T3 (slack), T4 (parallel) &
+  regfile replication \\
 \bottomrule
 \end{tabular}
 \end{table}
