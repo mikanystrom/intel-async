@@ -10,16 +10,12 @@ export M3UTILS=/Users/cast3dev/repo/async-toolkit/m3utils/m3utils
 CAST3C_DIR="$M3UTILS/cast3/cast3c"
 CAST3C="$CAST3C_DIR/ARM64_DARWIN/cast3c"
 HEX_DIR="$M3UTILS/cast3/tests/interp/hex"
-HALT="0xdeadbeef"
 
 if [ "${1:-}" != "" ]; then
     TESTS="$1"
 else
     TESTS="trivial arith branch loop jal memory count10"
 fi
-
-# Step 1: Build once (with trivial.hex — the loader will be different per test)
-# Actually, need to rebuild per test since the loader is embedded in the flat-design
 
 pass=0
 fail=0
@@ -36,14 +32,15 @@ for TEST in $TESTS; do
     # Expected output (from hex file comment)
     EXPECTED=$(head -2 "$HEX_FILE" | grep "Expected" | sed 's/.*Expected output: //' || true)
 
-    # Build flat-design and compile
+    # ================================================================
+    # CLEAN: remove ALL build artifacts from previous test
+    # ================================================================
     cd "$CAST3C_DIR"
     rm -rf build/src build/ARM64_DARWIN
     mkdir -p build/src
 
-    # Read hex data: strip comments, take first 8 hex chars per line, convert
-    # to decimal integer.  Use python3 for portability (BSD awk on macOS
-    # lacks strtonum).
+    # Read hex data: strip comments, take first 8 hex chars per line,
+    # convert to decimal integer.
     HEX_DATA=$(python3 -c "
 import sys, re
 words = []
@@ -55,7 +52,9 @@ print(' '.join(words))
 ")
     WORD_COUNT=$(echo $HEX_DATA | wc -w | tr -d ' ')
 
-    # Build flat-design via cast3c
+    # ================================================================
+    # Step 1: Generate flat-design, compile to M3, generate int types
+    # ================================================================
     M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
 (load \"src/setup.scm\")
 (define mips-sexp (call-with-input-file \"tests/mips-seq.sexp\" read))
@@ -118,14 +117,24 @@ print(' '.join(words))
                 (list (quote instance) \"sink\" (list (quote named-type) \"ResultSink\") (list (quote actuals)) (list (quote bindings) (list (quote ident) \"res\"))))))))
 (let ((p (open-output-file \"build/src/mips-test.sexp\"))) (write flat-design p) (newline p) (close-output-port p))
 (cast3c-compile-design-file! \"build/src/mips-test.sexp\")
-;; Generate int-type modules in the same process (avoids a second
-;; cast3c invocation that would need to re-load setup.scm).
+
+;; Generate int-type modules.  Deduplicate entries across all
+;; .imports files so the m3makefile has no duplicate Module/Channel
+;; declarations (cm3 rejects duplicate generic instantiations).
 (define needed-types (quote ()))
+(define (type-key entry)
+  ;; Return a string key for dedup: e.g. \"UInt.32\" or \"UIntChan.32\"
+  (string-append (symbol->string (car entry)) \".\" (number->string (cdr entry))))
+(define seen-keys (quote ()))
 (define (read-imports-file fn)
   (let ((data (call-with-input-file fn read)))
     (for-each (lambda (entry)
       (if (pair? entry)
-          (set! needed-types (cons entry needed-types))))
+          (let ((key (type-key entry)))
+            (if (not (member key seen-keys))
+                (begin
+                  (set! seen-keys (cons key seen-keys))
+                  (set! needed-types (cons entry needed-types)))))))
       data)))
 (for-each read-imports-file
   (list \"build/src/m3__Loader.imports\"
@@ -137,9 +146,11 @@ print(' '.join(words))
 (Wr.Close mkwr)
 (display \"Generated int types from imports.\") (newline)
 (exit 0)
-" 2>&1 | grep "Generated\|m3-make-intf\|ERROR" || echo "  gen failed"
+" 2>&1 | grep "Generated\|ERROR" || echo "  gen failed"
 
-    # Build m3makefile
+    # ================================================================
+    # Step 2: Build m3makefile (with deduplicated int types)
+    # ================================================================
     {
     cat <<'MK'
 import("libm3")
@@ -157,6 +168,7 @@ build_generic_impl("CspChannelOps1", "CspChannelOps", ["CspDebug"])
 build_generic_intf("CspCompiledScheduler1", "CspCompiledScheduler", [], VISIBLE)
 build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
 MK
+    # Include int types without SchemeStubs (already deduplicated)
     grep -v "SchemeStubs" build/src/int-types.mk
     for f in build/src/m3__*.m3; do
         base=$(basename "$f" .m3)
@@ -171,7 +183,9 @@ MK
 include("$M3UTILS/m3overrides")
 OV
 
-    # Build
+    # ================================================================
+    # Step 3: Build M3
+    # ================================================================
     cd build/src
     BUILD_OK=0
     if cm3 -override > /tmp/cm3-$TEST.log 2>&1; then
@@ -186,21 +200,24 @@ OV
         continue
     fi
 
-    # Run
+    # ================================================================
+    # Step 4: Run and extract results
+    # ================================================================
     OUTPUT=$(perl -e 'alarm 30; exec @ARGV' build/ARM64_DARWIN/sim 2>&1 || true)
-    # Extract sink values (hex)
+
+    # Extract sink values.  The simulator prints lines like:
+    #   18: sink: 42
+    # where values are DECIMAL integers.
     VALUES=$(echo "$OUTPUT" | grep "sink:" | sed 's/.*sink: //')
-    # Convert to decimal, filter halt sentinel
+
+    # Format results: filter halt sentinel (0xdeadbeef = 3735928559)
     RESULT=""
     for V in $VALUES; do
-        # V is a hex string (e.g. "0x1234..." or "deadbeef").  Convert via
-        # python3 (BSD awk lacks strtonum).  Sentinel 0xdeadbeef -> "HALT".
-        DEC=$(python3 -c "
-v = '$V'
-v = v[2:] if v.startswith('0x') else v
-n = int(v, 16)
-print('HALT' if n == 0xdeadbeef else n)
-")
+        if [ "$V" = "3735928559" ]; then
+            DEC="HALT"
+        else
+            DEC="$V"
+        fi
         if [ -n "$RESULT" ]; then RESULT="$RESULT $DEC"; else RESULT="$DEC"; fi
     done
 

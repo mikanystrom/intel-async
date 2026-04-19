@@ -1,0 +1,19 @@
+(* Test: from-import brings names into scope for type resolution *)
+interface Defs;
+  type word = bits[32];
+  type byte = bits[8];
+end Defs.
+
+interface Sender;
+  import Defs;
+  type T <: process (+out : port Defs.word);
+end Sender.
+
+module Sender;
+  from Defs import word;
+  reveal T = process
+    chp {
+      out!42
+    }
+  end;
+begin end Sender.

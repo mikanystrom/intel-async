@@ -1,0 +1,10 @@
+(* Test: parameterized exports with generic instantiation *)
+interface Buffer(N : nat);
+  type data = bits[N];
+end Buffer.
+
+interface Buffer32 = Buffer(32);
+
+module Main exports Main, Buffer32;
+  import Buffer32;
+begin end Main.

@@ -1,0 +1,16 @@
+(* Test: multi-name import and from-import *)
+interface Defs;
+  type word = bits[32];
+  type byte = bits[8];
+  type flag = bool;
+end Defs.
+
+interface Aux;
+  type addr = bits[16];
+end Aux.
+
+module Main;
+  import Defs, Aux;
+  from Defs import word;
+  from Defs import byte;
+begin end Main.

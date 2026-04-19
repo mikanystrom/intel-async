@@ -1765,6 +1765,45 @@
           (resolve-file-import! name global-env))))
 
 ;; ===================================================================
+;; Multi-name from-import helper
+;; ===================================================================
+;;
+;; The parser produces multi-name from-imports as:
+;;   (from-import "Intf" "name1" "name2" (as "name3" "alias") ...)
+;; Each element after position 1 (the interface name) is either:
+;;   - a string: import that name unqualified
+;;   - (as "orig" "local"): import orig as local
+
+(define (process-from-import-names! env ir names)
+  ;; ir: interface record; names: list of name-specs after intf name
+  (for-each
+   (lambda (name-spec)
+     (cond
+      ((string? name-spec)
+       (env-from-import! env ir name-spec))
+      ((and (pair? name-spec) (eq? (car name-spec) 'as))
+       (env-from-import! env ir (cadr name-spec) (caddr name-spec)))
+      (else
+       (elab-warning (string-append
+        "elaborate warning: unrecognized from-import name spec")))))
+   names))
+
+;; ===================================================================
+;; Dot disambiguation check
+;; ===================================================================
+;;
+;; M3 rule: if a name refers to both an imported interface and a
+;; variable/type in the same scope, it is an elaboration error.
+
+(define (check-dot-ambiguity! env name context)
+  (let ((binding (env-lookup-local env name))
+        (import  (env-lookup-import env name)))
+    (if (and binding import)
+        (elab-error (string-append
+         "Semantic error: '" name "' is ambiguous in " context
+         " — it names both an imported interface and a local binding.")))))
+
+;; ===================================================================
 ;; Main elaboration pipeline
 ;; ===================================================================
 
@@ -1931,12 +1970,16 @@
                                 "elaborate warning: import not found: "
                                 name NL-elab))))))
                       ((from-import)
+                       ;; Multi-name from-import:
+                       ;;   (from-import "Intf" "x" "y" (as "z" "w") ...)
                        (let* ((raw-name (cadr item))
-                              (name (qname-base-name raw-name)))
+                              (name (qname-base-name raw-name))
+                              (names (cddr item)))
                          (resolve-import-name! name global-env)
                          (let ((ir (or (env-lookup global-env name)
                                        (env-lookup-import global-env name))))
-                           (if ir (env-from-import! mod-env ir (caddr item))
+                           (if ir
+                               (process-from-import-names! mod-env ir names)
                                (display (string-append
                                 "elaborate warning: import not found: "
                                 name NL-elab))))))
@@ -1978,6 +2021,14 @@
                                  (env-bind! mod-env (car binding) (cdr binding)))
                                (interface-record-bindings ir))))))
                     (cdr exports-clause))))
+
+             ;; Dot disambiguation: check that no imported interface
+             ;; name collides with a local binding.
+             (for-each
+              (lambda (imp-pair)
+                (check-dot-ambiguity! mod-env (car imp-pair)
+                                      (string-append "module '" mod-name "'")))
+              (env-imports mod-env))
 
              ;; Process reveals and other body items
              (for-each
@@ -2162,15 +2213,18 @@
 
     ;; === Pass 4.8: Module self-export enforcement ===
     ;; Every module must export its like-named interface.
+    ;; Export entries may be plain strings or qualified/instantiated
+    ;; names; use qname-base-name to extract the base name.
     (for-each
      (lambda (decl)
        (if (and (pair? decl) (eq? (car decl) 'module))
            (let* ((mod-name (cadr decl))
                   (exports-clause (find-exports decl)))
              (if exports-clause
-                 (let ((exported-names (cdr exports-clause)))
+                 (let ((exported-base-names
+                        (map qname-base-name (cdr exports-clause))))
                    ;; Check that the module's own name is among its exports
-                   (if (not (member mod-name exported-names))
+                   (if (not (member mod-name exported-base-names))
                        (elab-warning (string-append
                         "Module '" mod-name
                         "' does not export its like-named interface."))))))))
@@ -2193,6 +2247,55 @@
               "Completeness: interface '" intf-name
               "' has no backing module in this compilation unit."))))
        interface-names))
+
+    ;; === Pass 4.95: Export completeness verification ===
+    ;; Every exported opaque type must have a revelation in the
+    ;; module body.  Every exported procedure must have a body.
+    (for-each
+     (lambda (decl)
+       (if (and (pair? decl) (eq? (car decl) 'module))
+           (let* ((mod-name (cadr decl))
+                  (exports-clause (find-exports decl))
+                  (intf-names (if exports-clause
+                                  (map qname-base-name (cdr exports-clause))
+                                  (list mod-name)))
+                  (body-items (cddr decl))
+                  ;; Collect revealed names from module body
+                  (revealed-names
+                   (let loop ((items body-items) (acc '()))
+                     (if (null? items) acc
+                         (let ((item (car items)))
+                           (if (and (pair? item) (eq? (car item) 'reveal))
+                               (loop (cdr items) (cons (cadr item) acc))
+                               (loop (cdr items) acc)))))))
+             (for-each
+              (lambda (intf-name)
+                (let ((ir (env-lookup global-env intf-name)))
+                  (if (and ir (interface-record? ir))
+                      (for-each
+                       (lambda (binding)
+                         (let ((bname (car binding))
+                               (bdecl (cdr binding)))
+                           (if (pair? bdecl)
+                               (case (car bdecl)
+                                 ((type-opaque)
+                                  (if (not (member bname revealed-names))
+                                      (elab-warning (string-append
+                                       "Export completeness: opaque type '"
+                                       bname "' in interface '" intf-name
+                                       "' has no revelation in module '"
+                                       mod-name "'."))))
+                                 ((func-external)
+                                  (if (not (member bname revealed-names))
+                                      (elab-warning (string-append
+                                       "Export completeness: external procedure '"
+                                       bname "' in interface '" intf-name
+                                       "' has no body in module '"
+                                       mod-name "'."))))
+                                 (else #f)))))
+                       (interface-record-bindings ir)))))
+              intf-names))))
+     decls)
 
     ;; === Pass 5: Type checking ===
     ;; Each process is checked with its module-env (which has exports
@@ -3405,6 +3508,21 @@
                 (resolve-import-name! iname env)
                 (let ((ir (env-lookup env iname)))
                   (if ir (env-import! intf-env ir (caddr item))))))
+             ((from-import)
+              ;; Multi-name from-import in interfaces
+              (let* ((iname (qname-base-name (cadr item)))
+                     (names (cddr item)))
+                (resolve-import-name! iname env)
+                (let ((ir (or (env-lookup env iname)
+                              (env-lookup-import env iname))))
+                  (if ir (process-from-import-names! intf-env ir names)))))
+             ((from-import-as)
+              (let ((iname (qname-base-name (cadr item))))
+                (resolve-import-name! iname env)
+                (let ((ir (or (env-lookup env iname)
+                              (env-lookup-import env iname))))
+                  (if ir (env-from-import! intf-env ir
+                                           (caddr item) (cadddr item))))))
              (else #f))))
      body)
 

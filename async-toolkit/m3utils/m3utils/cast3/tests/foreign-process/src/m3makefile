@@ -1,0 +1,28 @@
+% cast3/tests/foreign-process/src/m3makefile
+% Test: CHP sender + foreign M3 receiver
+
+import("libm3")
+import("mpz")
+import("cspsimlib")
+import("runtime")
+
+% Debug flags for Channel/Scheduler generics
+interface("CspDebug")
+
+% Channel type: 64-bit integers
+interface("TestType")
+
+% Instantiate Channel generic for TestType
+build_generic_intf("TestChan", "Channel", ["TestType"], VISIBLE)
+build_generic_impl("TestChan", "Channel", ["TestType", "CspDebug"])
+
+% Instantiate channel ops and scheduler generics
+build_generic_intf("CspChannelOps1", "CspChannelOps", [], VISIBLE)
+build_generic_impl("CspChannelOps1", "CspChannelOps", ["CspDebug"])
+
+build_generic_intf("CspCompiledScheduler1", "CspCompiledScheduler", [], VISIBLE)
+build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
+
+implementation("Main")
+
+program("foreigntest")
