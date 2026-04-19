@@ -2244,12 +2244,12 @@ print(bool    -x)     (* prints 0x0 or 0x1 *)
 \keyword{print} is a statement, not an expression.  It has no effect on
 behavior and is ignored by the synthesizer.
 
-For strings: prints using the normal character representation.
-For integers: prints the absolute value in hexadecimal
-(\texttt{0..9,a..f}), preceded by \texttt{0x} if non-negative,
-\texttt{-0x} if negative.
-For booleans: \keyword{false} prints \texttt{0x0};
-\keyword{true} prints \texttt{0x1}.
+A string argument is printed using the normal character
+representation.  An integer argument is printed as the absolute
+value in hexadecimal (\texttt{0..9,a..f}), preceded by \texttt{0x}
+if non-negative, \texttt{-0x} if negative.  A Boolean argument
+prints \texttt{0x0} for \keyword{false} and \texttt{0x1} for
+\keyword{true}.
 
 \section{Counted Loops}
 \index[general]{loop!counted}
