@@ -742,6 +742,78 @@
            ;; Return unevaluated call (can't fold at this stage)
            `(call ,proc-name ,@(map (lambda (a) (eval-const a env)) actuals))))
 
+        ;; ----- Type operations (§13 of manual) -----
+
+        ;; succ(e) — next value of ordinal type.
+        ;; At elaboration time, fold constants: succ(N) = N+1.
+        ((succ)
+         (let ((v (eval-const (cadr expr) env)))
+           (if (number? v) (+ v 1) `(succ ,v))))
+
+        ;; pred(e) — previous value of ordinal type.
+        ((pred)
+         (let ((v (eval-const (cadr expr) env)))
+           (if (number? v) (- v 1) `(pred ,v))))
+
+        ;; ord(e) — ordinal position of enum value.
+        ;; Enum values are already integers at elaboration time
+        ;; (registered via enum encoding tables), so ord is identity.
+        ((ord)
+         (eval-const (cadr expr) env))
+
+        ;; val(n, T) — the ordinal-n value of type T.
+        ;; For enum types: position-n value's encoding.
+        ;; For integer types: identity (the integer IS the value).
+        ((val)
+         (let ((n (eval-const (cadr expr) env))
+               (ty (resolve-type (caddr expr) env)))
+           (cond
+            ;; For enums, could look up position n, but at elab time
+            ;; the enum encoding table may not be available.  Return
+            ;; as integer if n is a number.
+            ((number? n) n)
+            (else `(val ,n ,ty)))))
+
+        ;; rep(e, T) — representation of value e in encoding T.
+        ;; At the hardware level, values ARE their representations;
+        ;; rep is the identity function.
+        ((rep)
+         (eval-const (cadr expr) env))
+
+        ;; abstract(e) — abstract view of a concrete value.
+        ;; Identity at elaboration time (the abstraction function
+        ;; alpha is applied semantically, not computationally).
+        ((abstract)
+         (eval-const (cadr expr) env))
+
+        ;; decode(e, T) — decode encoded representation back to
+        ;; logical type.  Identity at elaboration time.
+        ((decode)
+         (eval-const (cadr expr) env))
+
+        ;; b2i(e) — boolean to integer: true → 1, false → 0.
+        ((b2i)
+         (let ((v (eval-const (cadr expr) env)))
+           (cond
+            ((eq? v #t) 1)
+            ((eq? v #f) 0)
+            (else `(b2i ,v)))))
+
+        ;; i2b(e) — integer to boolean: 0 → false, nonzero → true.
+        ((i2b)
+         (let ((v (eval-const (cadr expr) env)))
+           (cond
+            ((and (number? v) (= v 0)) #f)
+            ((number? v) #t)
+            (else `(i2b ,v)))))
+
+        ;; log2(e) — ceiling log base 2.
+        ((log2)
+         (let ((v (eval-const (cadr expr) env)))
+           (if (and (number? v) (> v 0))
+               (ceiling-log2 v)
+               `(log2 ,v))))
+
         ;; Anything else — try to recurse
         (else expr))))))
 
@@ -875,6 +947,9 @@
                                       (resolve-methods p env))
                                      (else p)))
                                   (cdr texpr))))
+
+        ;; Nil type: zero-width (synchronization-only channels)
+        ((nil-type) texpr)
 
         ;; String type: pass through (no parameters to resolve)
         ((string-type) texpr)

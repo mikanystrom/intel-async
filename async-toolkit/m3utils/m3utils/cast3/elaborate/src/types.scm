@@ -82,6 +82,9 @@
 (define (make-encoding-named name)       `(encoding-named ,name))
 (define (make-encoding-explicit pairs)   `(encoding-explicit ,@pairs))
 
+;; --- Nil type (synchronization-only channels, zero data) ---
+(define (make-nil-type)                '(nil-type))
+
 ;; --- String type ---
 (define (make-string-type)              '(string-type))
 
@@ -118,6 +121,7 @@
 (define (process-type? t)  (eq? (type-tag t) 'process-type))
 (define (branded-type? t)  (eq? (type-tag t) 'branded-type))
 (define (represents-type? t) (eq? (type-tag t) 'represents-type))
+(define (nil-type? t)      (eq? (type-tag t) 'nil-type))
 (define (string-type? t)   (eq? (type-tag t) 'string-type))
 (define (shared-type? t)   (eq? (type-tag t) 'shared-type))
 (define (named-type? t)    (eq? (type-tag t) 'named-type))
@@ -131,7 +135,7 @@
                         record-type enum-type set-type array-type
                         open-array-type channel-type process-type
                         branded-type represents-type
-                        string-type shared-type))))
+                        nil-type string-type shared-type))))
 
 
 ;; ===================================================================
@@ -294,6 +298,7 @@
    ((channel-type? t)
     (bitsize (channel-data-type t)))
 
+   ((nil-type? t)      0)    ;; nil has zero bit width (sync-only)
    ((string-type? t)   #f)   ;; string has no fixed bit width
 
    ((shared-type? t)
@@ -367,6 +372,7 @@
 
    ;; Dispatch by tag
    ((bool-type? a) #t)
+   ((nil-type? a)  #t)
    ((int-unbounded? a) #t)
    ((nat-unbounded? a) #t)
 
@@ -589,6 +595,7 @@
   (cond
    ((not (pair? t)) (format "~a" t))
    ((bool-type? t) "bool")
+   ((nil-type? t)  "nil")
    ((int-unbounded? t) "int")
    ((nat-unbounded? t) "nat")
    ((nat-type? t) (format "nat[~a..~a]" (range-lo t) (range-hi t)))
