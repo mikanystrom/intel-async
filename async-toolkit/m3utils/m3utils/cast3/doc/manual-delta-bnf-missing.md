@@ -1,14 +1,12 @@
-# Manual Delta: BNF Missing Productions
+# Manual Delta: BNF Missing Productions (revised)
 
 Date: April 19, 2026.
 For: doc agent.
+Revised per bnf-contradictions.md — all forms match prose.
 
 ---
 
-The BNF chapter (Grammar) is missing productions that exist
-in the actual grammar (cast3.y).  Add them.
-
-## Missing production groups
+## Process blocks
 
 ```
 <process_block_list> ::= { <process_block> }
@@ -17,24 +15,31 @@ in the actual grammar (cast3.y).  Add them.
                   | 'subcells' '{' <subcells_stmt_list> '}'
                   | 'prs' '{' <prs_items> '}'
                   | 'env' '{' <named_env_list> '}'
+```
 
+## Subcells
+
+Channels are untyped handles.  Instances require `new`.
+
+```
 <subcells_stmt_list> ::= { <subcells_stmt> }
 
-<subcells_stmt> ::= 'var' <ident> ':' <type_expr> ';'
-                  | 'var' <ident> ':' <qualified_name>
-                    '(' <port_binding_list> ')' [ <new_inst_tail> ] ';'
-                  | 'var' <ident> ':' 'new' <qualified_name>
-                    '(' <port_binding_list> ')' [ <new_inst_tail> ] ';'
+<subcells_stmt> ::= 'var' <ident> ':=' 'new' '(' 'channel' ')'
+                    [ 'slack' <expr> ] ';'
+                  | 'var' <ident> ':=' 'new' <qualified_name>
+                    '(' <port_binding_list> ')' ';'
                   | '<' <ident> ':' <range> ':' { <subcells_stmt> } '>'
                   | '[' <expr> '->' { <subcells_stmt> } ']'
-
-<new_inst_tail> ::= '.' <ident> '(' <port_binding_list> ')'
 
 <port_binding_list> ::= <port_binding> { ',' <port_binding> }
 
 <port_binding> ::= <expr>
                  | <ident> '=>' <expr>
+```
 
+## PRS and env
+
+```
 <prs_items> ::= { <prs_token> }
 
 <named_env_list> ::= { <named_env> }
@@ -42,7 +47,7 @@ in the actual grammar (cast3.y).  Add them.
 <named_env> ::= <ident> '{' <process_block_list> '}'
 ```
 
-## Missing statement forms
+## Compound assignments
 
 ```
 <compound_assign> ::= <lvalue> '+=' <expr>
@@ -56,11 +61,11 @@ in the actual grammar (cast3.y).  Add them.
                     | <lvalue> '<<=' <expr>
                     | <lvalue> '>>=' <expr>
 
-<postfix_stmt> ::= <lvalue> '++'
-                 | <lvalue> '--'
+<postfix_sugar> ::= <lvalue> '++'
+                  | <lvalue> '--'
 ```
 
-## Missing built-in function productions
+## Built-in functions
 
 ```
 <primary_expr> ::= ...
@@ -71,7 +76,7 @@ in the actual grammar (cast3.y).  Add them.
                  | 'i2b' '(' <expr> ')'
 ```
 
-## Missing external binding syntax
+## External bindings
 
 ```
 <ext_proc_bind> ::= 'external' 'procedure' <ident>
@@ -86,19 +91,24 @@ in the actual grammar (cast3.y).  Add them.
   'external' 'process' '=' <ident> <string_lit> ';'
 ```
 
-The `<ident>` after `=` is the language tag (m3, scheme,
-c, python).  The `<string_lit>` is the foreign name.
+## Block declarations (replaces var_block_items)
 
-## Undefined non-terminals to define
+Per manual Ch. 12 (Blocks): any mix of var, procedure,
+type, const.
 
 ```
-<var_block_items> ::= { <var_block_item> }
+<block_decls> ::= { <block_decl> }
 
-<var_block_item> ::= <ident_list> ':' <type_expr> ';'
-                   | <ident_list> ':' <type_expr> ':=' <expr> ';'
-                   | 'var' <ident_list> ':' <type_expr> ';'
-                   | 'var' <ident_list> ':' <type_expr> ':=' <expr> ';'
+<block_decl> ::= <var_decl>
+               | <proc_decl>
+               | <task_decl>
+               | <type_decl>
+               | <const_decl>
+```
 
+## Other undefined non-terminals
+
+```
 <field_list> ::= <field_decl> { ';' <field_decl> } [ ';' ]
 
 <field_decl> ::= <ident_list> ':' <type_expr>
@@ -120,10 +130,3 @@ c, python).  The `<string_lit>` is the foreign name.
 
 <pragma_arg_list> ::= <expr> { ',' <expr> }
 ```
-
-## Also fix
-
-- Index entries using bare `|` character: replace with
-  `\textbar` in index sort keys to avoid makeindex errors.
-  Affected entries: `<|` (or reduce), `|` (bitwise or),
-  `||` (short-circuit or).
