@@ -1,0 +1,16 @@
+(* E2E test: string operations and print.
+   Print string literals. *)
+interface E2eStringConcat;
+  type T <: process ();
+end E2eStringConcat.
+
+module E2eStringConcat;
+  reveal T = process
+    chp {
+      print("hello");
+      print("world");
+      print("done")
+    }
+  end;
+begin
+end E2eStringConcat.

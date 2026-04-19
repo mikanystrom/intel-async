@@ -1,0 +1,20 @@
+(* E2E test: exponentiation operator **.
+   2 ** 0 = 1
+   2 ** 8 = 256
+   3 ** 3 = 27
+   10 ** 1 = 10 *)
+interface E2eExponent;
+  type T <: process ();
+end E2eExponent.
+
+module E2eExponent;
+  reveal T = process
+    chp {
+      print(2 ** 0);
+      print(2 ** 8);
+      print(3 ** 3);
+      print(10 ** 1)
+    }
+  end;
+begin
+end E2eExponent.

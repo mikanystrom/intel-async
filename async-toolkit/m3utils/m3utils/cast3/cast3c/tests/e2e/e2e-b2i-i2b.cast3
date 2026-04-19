@@ -1,0 +1,20 @@
+(* E2E test: boolean/integer conversion.
+   b2i(true) = 1
+   b2i(false) = 0
+   b2i(3 > 1) = 1
+   b2i(1 > 3) = 0 *)
+interface E2eB2iI2b;
+  type T <: process ();
+end E2eB2iI2b.
+
+module E2eB2iI2b;
+  reveal T = process
+    chp {
+      print(b2i(true));
+      print(b2i(false));
+      print(b2i(3 > 1));
+      print(b2i(1 > 3))
+    }
+  end;
+begin
+end E2eB2iI2b.

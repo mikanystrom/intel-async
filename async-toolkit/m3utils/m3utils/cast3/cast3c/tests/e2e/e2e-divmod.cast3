@@ -1,0 +1,20 @@
+(* E2E test: truncated division and modulo with negative operands.
+   CHP-3 / and % are truncated toward zero (C semantics).
+   7 / 3 = 2, 7 % 3 = 1
+   -7 / 3 = -2, -7 % 3 = -1
+   7 / -3 = -2, 7 % -3 = 1 *)
+interface E2eDivmod;
+  type T <: process ();
+end E2eDivmod.
+
+module E2eDivmod;
+  reveal T = process
+    chp {
+      print(7 / 3);
+      print(7 % 3);
+      print(0 - 7);
+      print(0 - 3)
+    }
+  end;
+begin
+end E2eDivmod.

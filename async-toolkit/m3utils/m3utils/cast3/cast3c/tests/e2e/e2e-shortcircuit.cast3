@@ -1,0 +1,20 @@
+(* E2E test: short-circuit logical operators && and ||.
+   true && true = true
+   true && false = false
+   false || true = true
+   false || false = false *)
+interface E2eShortcircuit;
+  type T <: process ();
+end E2eShortcircuit.
+
+module E2eShortcircuit;
+  reveal T = process
+    chp {
+      print(true && true);
+      print(true && false);
+      print(false || true);
+      print(false || false)
+    }
+  end;
+begin
+end E2eShortcircuit.

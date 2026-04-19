@@ -1,0 +1,20 @@
+(* E2E test: bitwise operators &, |, ^, ~.
+   0xFF & 0x0F = 0x0F = 15
+   0xF0 | 0x0F = 0xFF = 255
+   0xFF ^ 0xAA = 0x55 = 85
+   ~0 & 0xFF = 0xFF = 255 *)
+interface E2eBitwise;
+  type T <: process ();
+end E2eBitwise.
+
+module E2eBitwise;
+  reveal T = process
+    chp {
+      print(255 & 15);
+      print(240 | 15);
+      print(255 ^ 170);
+      print((~0) & 255)
+    }
+  end;
+begin
+end E2eBitwise.
