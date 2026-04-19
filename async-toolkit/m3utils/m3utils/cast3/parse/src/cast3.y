@@ -432,6 +432,7 @@ postfix_expr:
   call                     lvalue '(' expr_list ')'
   recv_expression          lvalue '?'
   peek_expression          lvalue T_PEEK_OP
+  expr_field               postfix_expr '.' T_IDENT
 
 primary_expr:
   integer                  T_INTEGER
