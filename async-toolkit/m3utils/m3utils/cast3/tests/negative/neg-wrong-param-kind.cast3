@@ -1,0 +1,6 @@
+(* NEGATIVE: pass a nat value where an interface is expected. *)
+interface FIFO(Elem : interface);
+  type T <: process (-L : port nat[8]);
+end FIFO.
+
+interface Bad = FIFO(42);

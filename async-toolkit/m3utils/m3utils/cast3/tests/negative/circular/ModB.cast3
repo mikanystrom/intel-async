@@ -1,0 +1,5 @@
+(* NEGATIVE: circular import — ModB imports ModA *)
+interface ModB;
+  import ModA;
+  type T <: process (+R : port nat[8]);
+end ModB.

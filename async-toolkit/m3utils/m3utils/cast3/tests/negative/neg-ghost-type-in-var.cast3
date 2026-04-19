@@ -1,0 +1,14 @@
+(* NEGATIVE: using ghost-only type in a regular variable.
+   seq of T is only for ghost vars. *)
+interface BadGhost;
+  type T <: process (+R : port nat[8]);
+end BadGhost.
+
+module BadGhost;
+  reveal T = process
+    chp {
+      var trace : seq of nat;
+      R!0
+    }
+  end;
+begin end BadGhost.

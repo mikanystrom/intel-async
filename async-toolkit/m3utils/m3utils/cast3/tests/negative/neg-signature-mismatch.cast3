@@ -1,0 +1,14 @@
+(* NEGATIVE: procedure body return type doesn't match interface. *)
+interface Lib;
+  procedure compute(-x : nat[8]) : nat[16];
+  type T <: process (+R : port nat[8]);
+end Lib.
+
+module Lib;
+  procedure compute(-x : nat[16]) : nat[8] = begin
+    compute := x
+  end compute;
+  reveal T = process
+    chp { R!0 }
+  end;
+begin end Lib.

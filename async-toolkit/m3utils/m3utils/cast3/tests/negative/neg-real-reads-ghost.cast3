@@ -1,0 +1,17 @@
+(* NEGATIVE: real computation reads ghost variable.
+   Ghost state may not influence real computation. *)
+interface GhostRead;
+  type T <: process (+R : port nat[8]);
+end GhostRead.
+
+module GhostRead;
+  reveal T = process
+    chp {
+      ghost var count : nat;
+      ghost count := 42;
+      var x : nat[8];
+      x := count;
+      R!x
+    }
+  end;
+begin end GhostRead.

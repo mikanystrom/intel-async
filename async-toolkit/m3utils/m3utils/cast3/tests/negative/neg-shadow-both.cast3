@@ -1,0 +1,17 @@
+(* NEGATIVE: name is both imported interface and local binding.
+   Dot disambiguation: this is an elaboration error. *)
+interface Defs;
+  const VAL = 42;
+end Defs.
+
+module Main;
+  import Defs;
+  const Defs = 99;
+  reveal T = process
+    chp { R!0 }
+  end;
+begin end Main.
+
+interface Main;
+  type T <: process (+R : port nat[8]);
+end Main.

@@ -1,0 +1,22 @@
+(* NEGATIVE: two modules both claim to export the same interface. *)
+interface Shared;
+  type T <: process (+R : port nat[8]);
+end Shared.
+
+module Impl1 exports Shared;
+  reveal T = process
+    chp { R!1 }
+  end;
+begin end Impl1.
+
+interface Impl1;
+end Impl1.
+
+module Impl2 exports Shared;
+  reveal T = process
+    chp { R!2 }
+  end;
+begin end Impl2.
+
+interface Impl2;
+end Impl2.

@@ -1,0 +1,10 @@
+(* NEGATIVE: reveal with ports that don't match the interface. *)
+interface WrongPorts;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end WrongPorts.
+
+module WrongPorts;
+  reveal T = process (-A : port nat[16]; +B : port nat[16]) =
+    chp { *[ var x : nat[16]; A?x; B!x ] }
+  end;
+begin end WrongPorts.

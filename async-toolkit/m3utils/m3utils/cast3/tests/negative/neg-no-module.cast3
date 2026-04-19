@@ -1,0 +1,5 @@
+(* NEGATIVE: interface exists but no backing module.
+   The elaborator should reject this. *)
+interface Orphan;
+  type T <: process (+R : port nat[8]);
+end Orphan.

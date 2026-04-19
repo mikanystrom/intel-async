@@ -1,0 +1,7 @@
+(* NEGATIVE: instantiate with wrong parameter count.
+   Buffer takes 1 param (W), we provide 2. *)
+interface Buffer(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Buffer.
+
+interface Bad = Buffer(8, 16);

@@ -1,0 +1,7 @@
+(* NEGATIVE: not all parameters provided.
+   TwoParam takes W and D; we only provide W. *)
+interface TwoParam(W : nat; D : nat);
+  type T <: process (-L : port bits[W]);
+end TwoParam.
+
+interface Bad = TwoParam(8);

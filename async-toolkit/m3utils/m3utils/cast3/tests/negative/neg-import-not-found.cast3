@@ -1,0 +1,6 @@
+(* NEGATIVE: import a module that does not exist.
+   Elaboration must report an error. *)
+interface User;
+  import NonexistentModule;
+  type T <: process (+R : port nat[8]);
+end User.

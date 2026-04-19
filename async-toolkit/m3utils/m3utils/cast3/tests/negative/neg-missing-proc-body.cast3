@@ -1,0 +1,12 @@
+(* NEGATIVE: interface declares procedure but module has no body. *)
+interface Lib;
+  procedure compute(-x : nat) : nat;
+  type T <: process (+R : port nat[8]);
+end Lib.
+
+module Lib;
+  (* Missing: procedure compute body *)
+  reveal T = process
+    chp { R!0 }
+  end;
+begin end Lib.
