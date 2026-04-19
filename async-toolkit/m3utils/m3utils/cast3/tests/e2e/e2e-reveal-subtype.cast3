@@ -1,0 +1,26 @@
+(* e2e-reveal-subtype: partial revelation for subtype.
+   Tests reveal T <: Parent.T with matching ports. *)
+
+interface Parent;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end Parent.
+
+interface Child;
+  import Parent;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  reveal T <: Parent.T;
+end Child.
+
+module Child;
+  reveal T = process
+    chp {
+      *[ var x : nat[8];
+         L?x;
+         var y : nat[8];
+         y := x + 1;
+         assert(y = x + 1, "increment correct");
+         R!y
+       ]
+    }
+  end;
+begin end Child.

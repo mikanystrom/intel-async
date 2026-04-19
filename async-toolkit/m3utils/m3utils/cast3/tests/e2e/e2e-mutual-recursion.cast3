@@ -1,0 +1,37 @@
+(* e2e-mutual-recursion: is_even/is_odd mutual recursion.
+   Tests M3 scoping rule — all decls visible regardless of order. *)
+
+interface MutRecTest;
+  procedure is_even(-n : nat) : bool;
+  procedure is_odd(-n : nat) : bool;
+  type T <: process (+R : port nat[8]);
+end MutRecTest.
+
+module MutRecTest;
+  procedure is_even(-n : nat) : bool = begin
+    [ n = 0 -> is_even := true
+    : n > 0 -> is_even := is_odd(n - 1)
+    ]
+  end is_even;
+
+  procedure is_odd(-n : nat) : bool = begin
+    [ n = 0 -> is_odd := false
+    : n > 0 -> is_odd := is_even(n - 1)
+    ]
+  end is_odd;
+
+  reveal T = process
+    chp {
+      assert(is_even(0), "0 is even");
+      assert(is_odd(1), "1 is odd");
+      assert(is_even(4), "4 is even");
+      assert(is_odd(7), "7 is odd");
+      assert(~is_even(3), "3 is not even");
+      assert(~is_odd(6), "6 is not odd");
+      var result : nat[8];
+      result := 1;
+      print(result);
+      R!result
+    }
+  end;
+begin end MutRecTest.

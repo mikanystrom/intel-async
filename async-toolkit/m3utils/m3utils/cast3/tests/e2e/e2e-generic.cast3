@@ -1,0 +1,20 @@
+(* e2e-generic: generic interface instantiation.
+   Tests parameterized interface + instantiation + type substitution. *)
+
+interface Buffer(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Buffer.
+
+interface Buffer8 = Buffer(8);
+
+module Buffer;
+  reveal T = process
+    chp {
+      *[ var x : bits[W];
+         L?x;
+         assert(x >= 0, "received value non-negative");
+         R!x
+       ]
+    }
+  end;
+begin end Buffer.

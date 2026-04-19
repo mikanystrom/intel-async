@@ -1,0 +1,26 @@
+(* e2e-import: qualified access to imported interface.
+   Tests import + qualified name resolution + const/type usage. *)
+
+interface Defs;
+  const WIDTH = 8;
+  const MASK = 2**WIDTH - 1;
+  type word = bits[WIDTH];
+end Defs.
+
+interface ImportTest;
+  import Defs;
+  type T <: process (+R : port Defs.word);
+end ImportTest.
+
+module ImportTest;
+  import Defs;
+  reveal T = process
+    chp {
+      var x : Defs.word;
+      x := Defs.MASK;
+      assert(x = 255, "MASK should be 255");
+      print(x);
+      R!x
+    }
+  end;
+begin end ImportTest.

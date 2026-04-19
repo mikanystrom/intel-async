@@ -1,0 +1,25 @@
+(* e2e-multi-export: module exporting multiple interfaces.
+   Tests exports clause + multiple interface backing. *)
+
+interface MultiExp;
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +S : port nat[16]);
+end MultiExp.
+
+interface MultiExpSpec;
+  ghost var sum_count : nat;
+  guarantee counted : sum_count >= 0;
+end MultiExpSpec.
+
+module MultiExp exports MultiExp, MultiExpSpec;
+  reveal T = process
+    chp {
+      *[ var a, b : nat[8];
+         A?a; B?b;
+         var result : nat[16];
+         result := a + b;
+         assert(result = a + b, "sum correct");
+         S!result
+       ]
+    }
+  end;
+begin end MultiExp.

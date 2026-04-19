@@ -1,0 +1,25 @@
+(* e2e-task: task with port access.
+   Tests task declaration + port send from task body. *)
+
+interface TaskTest;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskTest.
+
+module TaskTest;
+  reveal T = process
+    chp {
+      task forward_doubled() = begin
+        var x : nat[8];
+        L?x;
+        var y : nat[8];
+        y := x * 2;
+        assert(y = x * 2, "double correct");
+        R!y
+      end;
+
+      begin
+        *[ forward_doubled() ]
+      end
+    }
+  end;
+begin end TaskTest.

@@ -1,0 +1,79 @@
+(* e2e-multi-process: 3 processes wired in subcells.
+   Tests subcells + channel declarations + port bindings + pipeline. *)
+
+interface Source;
+  type T <: process (+Out : port nat[8]);
+end Source.
+
+interface Stage;
+  type T <: process (-In : port nat[8]; +Out : port nat[8]);
+end Stage.
+
+interface Sink;
+  type T <: process (-In : port nat[8]; +R : port nat[8]);
+end Sink.
+
+interface Pipeline;
+  type T <: process (+R : port nat[8]);
+end Pipeline.
+
+module Source;
+  reveal T = process
+    chp {
+      var i : nat[8];
+      i := 10;
+      Out!i;
+      i := 20;
+      Out!i;
+      i := 30;
+      Out!i
+    }
+  end;
+begin end Source.
+
+module Stage;
+  reveal T = process
+    chp {
+      *[ var x : nat[8];
+         In?x;
+         var y : nat[8];
+         y := x + 1;
+         assert(y = x + 1, "stage increment");
+         Out!y
+       ]
+    }
+  end;
+begin end Stage.
+
+module Sink;
+  reveal T = process
+    chp {
+      var v1, v2, v3 : nat[8];
+      In?v1;
+      assert(v1 = 11, "first value 10+1=11");
+      print(v1);
+
+      In?v2;
+      assert(v2 = 21, "second value 20+1=21");
+      print(v2);
+
+      In?v3;
+      assert(v3 = 31, "third value 30+1=31");
+      print(v3);
+
+      R!v3
+    }
+  end;
+begin end Sink.
+
+module Pipeline;
+  reveal T = process
+    subcells {
+      var c1 : channel(nat[8]);
+      var c2 : channel(nat[8]);
+      var src  : new Source.T(c1);
+      var mid  : new Stage.T(c1, c2);
+      var sink : new Sink.T(c2, R);
+    }
+  end;
+begin end Pipeline.

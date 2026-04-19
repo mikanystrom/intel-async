@@ -1,0 +1,34 @@
+(* e2e-procedure: procedure with result record return.
+   Tests procedure body + record type + field access. *)
+
+interface ProcTest;
+  type result = record
+    lo : nat[8];
+    hi : nat[8]
+  end;
+
+  procedure split(-x : nat[16]) : result;
+
+  type T <: process (-L : port nat[16]; +Lo : port nat[8]; +Hi : port nat[8]);
+end ProcTest.
+
+module ProcTest;
+  procedure split(-x : nat[16]) : result = begin
+    split.lo := x & 255;
+    split.hi := (x >> 8) & 255
+  end split;
+
+  reveal T = process
+    chp {
+      *[ var x : nat[16];
+         L?x;
+         var r : result;
+         r := split(x);
+         assert(r.lo = (x & 255), "lo byte correct");
+         assert(r.hi = ((x >> 8) & 255), "hi byte correct");
+         Lo!r.lo;
+         Hi!r.hi
+       ]
+    }
+  end;
+begin end ProcTest.
