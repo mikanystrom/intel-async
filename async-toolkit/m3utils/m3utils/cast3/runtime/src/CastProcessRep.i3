@@ -10,7 +10,7 @@
 
 INTERFACE CastProcessRep;
 IMPORT Atom, Mpz;
-IMPORT CastProcess, CastType;
+IMPORT CastProcess, CastObject;
 IMPORT CspCompiledProcess AS Process;
 IMPORT CspScheduler;
 IMPORT DynamicInt;
@@ -39,11 +39,11 @@ TYPE
     recvProbe   (cl : Process.Closure) : BOOLEAN;
   END;
 
-  (* Factory: builds a CastType.T from a received Mpz value.
+  (* Factory: builds a CastObject.T from a received Mpz value.
      Called after a successful RecvDynamic to wrap the raw Mpz
      in the correct CHP-3 type (CastBits, CastNat, etc.).
      If NIL, Recv returns a MpzValue with the port's width. *)
-  RecvFactory = PROCEDURE (val : Mpz.T; width : CARDINAL) : CastType.T;
+  RecvFactory = PROCEDURE (val : Mpz.T; width : CARDINAL) : CastObject.T;
 
   (* Callback for scheduling a closure.  The caller passes
      the scheduler's Schedule procedure (e.g., Scheduler.Schedule)
@@ -60,7 +60,7 @@ PROCEDURE NewPort (name  : Atom.T;
                    maker : RecvFactory := NIL) : CastProcess.Port;
   (* Create a port bound to a channel via ops.
      width is the channel bit-width (0 for CastNil sync channels).
-     maker constructs the CastType for received values. *)
+     maker constructs the CastObject for received values. *)
 
 (* --- Port-table construction --- *)
 
