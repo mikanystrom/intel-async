@@ -23,7 +23,7 @@
 interface FPFMA;
 
   type T <: process (
-    -DenormalSupport : strap bool;
+    -DenormalSupport : shared bool;
     -A : port fp_word;
     -B : port fp_word;
     -C : port fp_word;

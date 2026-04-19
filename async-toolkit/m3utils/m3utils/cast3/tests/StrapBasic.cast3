@@ -1,7 +1,7 @@
-(* Test: basic strap port — pseudo-static input *)
+(* Test: basic shared port — pseudo-static input *)
 interface StrapBasic;
   type T <: process (
-    -Pos : strap nat[0..31];
+    -Pos : shared nat[0..31];
     -In : port bits[8];
     +Out : port bits[8]
   );

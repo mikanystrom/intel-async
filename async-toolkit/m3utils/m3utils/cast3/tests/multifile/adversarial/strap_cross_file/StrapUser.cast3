@@ -1,4 +1,4 @@
-(* Import and instantiate with strap across file boundary *)
+(* Import and instantiate with shared across file boundary *)
 interface StrapUser;
   import Strapped;
   type T <: process ();

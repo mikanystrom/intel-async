@@ -1,7 +1,7 @@
-(* Test: strap port array *)
+(* Test: shared port array *)
 interface StrapArray;
   type T <: process (
-    -lookup : strap array [0..3] of bits[8];
+    -lookup : shared array [0..3] of bits[8];
     -Idx : port nat[0..3];
     +Out : port bits[8]
   );

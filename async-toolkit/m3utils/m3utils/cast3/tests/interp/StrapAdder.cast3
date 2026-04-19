@@ -1,8 +1,8 @@
-(* Interpreter test: strap port with different values per instance *)
-(* Process adds a constant offset (strap) to each input value *)
+(* Interpreter test: shared port with different values per instance *)
+(* Process adds a constant offset (shared) to each input value *)
 interface StrapAdder;
   type T <: process (
-    -Offset : strap nat[0..255];
+    -Offset : shared nat[0..255];
     -In : port nat[0..255];
     +Out : port nat[0..255]
   );

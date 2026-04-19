@@ -1,8 +1,8 @@
-(* ERROR: strap bound to a non-constant expression *)
-(* The strap value must be a compile-time constant. *)
+(* ERROR: shared bound to a non-constant expression *)
+(* The shared value must be a compile-time constant. *)
 interface StrapBadRT;
   type T <: process (
-    -Pos : strap nat[0..31];
+    -Pos : shared nat[0..31];
     -In : port bits[8];
     +Out : port bits[8]
   );

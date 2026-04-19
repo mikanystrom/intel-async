@@ -1,4 +1,4 @@
-(* ERROR: port with invalid direction annotation *)
+(* ERROR: port with invalid direction annotation — * is not valid *)
 interface BadDir;
-  type T <: process (L : *nat[8]);
+  type T <: process (* L : port nat[8]);
 end BadDir.

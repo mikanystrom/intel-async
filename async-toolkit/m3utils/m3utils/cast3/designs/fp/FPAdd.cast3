@@ -17,7 +17,7 @@ interface FPAdd;
   procedure clz25(-m : bits[25]) : nat;
 
   type T <: process (
-    -DenormalSupport : strap bool;
+    -DenormalSupport : shared bool;
     -A : port fp_word;
     -B : port fp_word;
     -Mode : port nat[0..3];

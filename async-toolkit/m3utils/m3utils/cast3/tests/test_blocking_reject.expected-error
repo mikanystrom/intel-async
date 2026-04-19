@@ -1,1 +1,1 @@
-Semantic error: procedure 'bad_recv' contains a recv operation. Procedures cannot block on channels; use a task instead.
+syntax
