@@ -18,7 +18,6 @@
       (subcells
         (chan-decl "c" (array-type (int-lit 0) (sub (ident "N") (int-lit 1)) (channel-type (bits-type (ident "W")))))
         (elab-loop "i" (range (int-lit 0) (sub (ident "N") (int-lit 1)))
-        (instance "p"
-          (qualified-type "Node" "T")
-          (actuals (ident "W"))
+        (new-instance "p"
+          (inst-type "(qualified-type "Node" "T")" (actuals (ident "W")) "")
           (bindings (array-access (ident "c") (ident "i")) (array-access (ident "c") (mod (add (ident "i") (int-lit 1)) (ident "N")))))))))))

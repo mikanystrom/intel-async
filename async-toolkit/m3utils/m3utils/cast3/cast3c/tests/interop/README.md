@@ -1,8 +1,8 @@
 # FFI + FPI Interop Demos
 
-Date: April 18, 2026.
+Date: April 19, 2026.
 
-Five demos showing how CHP-3 code interoperates with M3 and
+Six demos showing how CHP-3 code interoperates with M3 and
 Scheme through the foreign function interface (FFI) and
 foreign process interface (FPI).
 
@@ -61,6 +61,19 @@ stimulus, drives a CHP adder DUT, and checks results against
 a reference model.  Demonstrates testbench-in-M3 driving
 CHP hardware.
 
+## Demo 6: FFI — Record and Enum types
+
+`ffi_record_enum.cast3` + `InstrDecodeM3.{i3,m3}`
+
+An M3 procedure that decodes a 32-bit instruction word into a
+CHP-3 record containing enum and nat fields.  Demonstrates:
+- CastRecord.T construction from M3 (field-by-field)
+- CastEnum.T creation from ordinal position
+- CastOrdinal.T field extraction at the M3 boundary
+
+The M3 implementation uses Word.Extract for bit-field extraction
+and builds the result record using CastRecord methods.
+
 ## Status
 
 | Demo | Parse | Elaborate | Compile | Run |
@@ -70,6 +83,7 @@ CHP hardware.
 | 3    | OK    | OK        | blocked | -   |
 | 4    | OK    | OK        | blocked | -   |
 | 5    | OK    | OK        | blocked | -   |
+| 6    | OK    | OK        | blocked | -   |
 
 All five demos parse and elaborate without errors.
 
@@ -121,4 +135,9 @@ fpi_testbench.cast3           Demo 5 CHP source (DUT + TB interface)
 fpi_testbench.expected.sexp   Demo 5 expected S-expression (with ext process)
 AdderTbM3.i3                  Demo 5 M3 testbench interface
 AdderTbM3.m3                  Demo 5 M3 testbench implementation
+
+ffi_record_enum.cast3         Demo 6 CHP source (record + enum FFI)
+ffi_record_enum.expected.sexp Demo 6 expected S-expression
+InstrDecodeM3.i3              Demo 6 M3 interface
+InstrDecodeM3.m3              Demo 6 M3 implementation
 ```

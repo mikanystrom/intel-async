@@ -7,4 +7,4 @@
     (reveal "T" (process
       (chp
         (seq (chp-proc-def "add_bias" (formals (formal "x" - (nat-unbounded)) (formal "b" - (nat-unbounded))) (nat-unbounded) (assign (ident "add_bias") (add (ident "x") (ident "b")))) (var-decl "bias" (nat-sugar-type (int-lit 8))) (var-decl "v" (nat-sugar-type (int-lit 8))) (chp-block (seq (assign (ident "bias") (int-lit 10)) (loop
-          (seq (recv (ident "L") (ident "v")) (send (ident "R") (call "add_bias" (ident "v") (ident "bias")))))))))))))
+          (seq (recv (ident "L") (ident "v")) (send (ident "R") (call (ident "add_bias") (ident "v") (ident "bias")))))))))))))

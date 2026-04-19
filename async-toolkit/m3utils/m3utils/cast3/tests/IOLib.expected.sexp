@@ -10,4 +10,4 @@
     (import "IOLib")
     (reveal "T" (process
       (chp
-        (seq (var-decl "x" (bits-type (int-lit 32))) (assign (ident "x") (call-qualified "IOLib" "readWord" (int-lit 0))) (var-decl "y" (bits-type (int-lit 32))) (assign (ident "y") (call-qualified "IOLib" "addWords" (ident "x") (ident "x"))) (print (ident "y"))))))))
+        (seq (var-decl "x" (bits-type (int-lit 32))) (assign (ident "x") (call (field-access (ident "IOLib") "readWord") (int-lit 0))) (var-decl "y" (bits-type (int-lit 32))) (assign (ident "y") (call (field-access (ident "IOLib") "addWords") (ident "x") (ident "x"))) (print (ident "y"))))))))

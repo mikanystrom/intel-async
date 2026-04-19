@@ -21,18 +21,7 @@ TYPE
 
   (* Polymorphic channel operations.  A concrete subtype captures
      a reference to a specific Channel(Type) instantiation and
-     forwards calls to the corresponding generic procedures.
-
-     Example concrete subtype (in generated or bridge code):
-
-       TYPE MyChanOps = ChannelOps OBJECT
-         chan : MyTypeChan.T;
-       OVERRIDES
-         sendDynamic := MySendDynamic;
-         recvDynamic := MyRecvDynamic;
-         sendProbe   := MySendProbe;
-         recvProbe   := MyRecvProbe;
-       END;                                                    *)
+     forwards calls to the corresponding generic procedures. *)
   ChannelOps = OBJECT METHODS
     sendDynamic (val : DynamicInt.T; cl : Process.Closure) : BOOLEAN;
     recvDynamic (val : DynamicInt.T; cl : Process.Closure) : BOOLEAN;
@@ -61,7 +50,7 @@ PROCEDURE NewPort (name  : Atom.T;
                    maker : RecvFactory := NIL) : CastPort.T;
   (* Create a port bound to a channel via ops.
      width is the channel bit-width (0 for CastNil sync channels).
-     maker constructs the CastType for received values. *)
+     maker constructs the CastObject for received values. *)
 
 (* --- Port-table construction --- *)
 

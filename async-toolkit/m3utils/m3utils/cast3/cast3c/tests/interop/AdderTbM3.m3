@@ -13,7 +13,7 @@
    3. Print PASS/FAIL summary. *)
 
 MODULE AdderTbM3;
-IMPORT AtomCastPortTbl, CastPort, CastObject, CastM3;
+IMPORT AtomCastPortTbl, CastPort, CastObject, CastOrdinal, CastM3;
 IMPORT Atom, IO, Fmt, Word;
 
 CONST NumTests = 100;
@@ -61,7 +61,7 @@ PROCEDURE Run (ports : AtomCastPortTbl.T) =
 
       (* Receive result *)
       result := CastPort.Recv(sPort);
-      got := CastM3.ToCardinal(NARROW(result, CastObject.T));
+      got := CastM3.ToCardinal(NARROW(result, CastOrdinal.T));
 
       IF got # expect THEN
         IO.Put("FAIL test " & Fmt.Int(i)

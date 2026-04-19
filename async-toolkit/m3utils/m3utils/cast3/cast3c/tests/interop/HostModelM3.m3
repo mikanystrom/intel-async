@@ -11,7 +11,7 @@
    including file I/O, network access, etc. *)
 
 MODULE HostModelM3;
-IMPORT AtomCastPortTbl, CastPort, CastObject, CastM3;
+IMPORT AtomCastPortTbl, CastPort, CastObject, CastOrdinal, CastM3;
 IMPORT Atom, IO, Fmt, Word;
 
 VAR
@@ -34,7 +34,7 @@ PROCEDURE Run (ports : AtomCastPortTbl.T) =
     LOOP
       (* Block-receive a 32-bit command *)
       cmd := CastPort.Recv(cmdPort);
-      val := CastM3.ToCardinal(NARROW(cmd, CastObject.T));
+      val := CastM3.ToCardinal(NARROW(cmd, CastOrdinal.T));
 
       IO.Put("HostModel: received command 0x"
              & Fmt.Unsigned(val, 16) & "\n");

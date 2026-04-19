@@ -2152,11 +2152,14 @@
                       " )"))
 
         ;; CHP-3 mode: (string-conv expr base) — convert integer to string.
-        ;; Emits Fmt.Int(expr, base) for base 10, Fmt.Unsigned(expr, base)
-        ;; for other bases.  FCSP does not use this node.
+        ;; M3's Fmt.Int supports bases 2..16 only.  The manual allows
+        ;; bases 2..36; bases > 16 are a runtime error until a helper
+        ;; is added to the runtime library.  FCSP does not use this node.
         ((and (pair? x) (eq? 'string-conv (car x)) (chp3-mode?))
          (let ((val-expr (m3-compile-value pc 'x (cadr x)))
                (base     (caddr x)))
+           (if (and (number? base) (> base 16))
+               (error "string-conv: base " base " > 16 not supported by M3 Fmt.Int"))
            (if (and (number? base) (= base 10))
                (sa "Fmt.Int(" val-expr ")")
                (sa "Fmt.Int(" val-expr ", " (number->string base) ")"))))
@@ -2869,7 +2872,7 @@
         ((dynamic-integer-value? pc x)
          ;; CHP-3 mode: print decimal; FCSP mode: print hex (existing).
          (if (chp3-mode?)
-             (sa "Fmt.Int(DynamicInt.IsNat(" (m3-format-designator pc x) "))")
+             (sa "DynamicInt.Format(" (m3-format-designator pc x) ")")
              (sa "\"0x\" & DynamicInt.FormatHexadecimal(" (m3-format-designator pc x) ")")))
 
         (else (error "cannot compile print-value : " x))

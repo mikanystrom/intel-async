@@ -26,15 +26,12 @@
       (subcells
         (chan-decl "x" (channel-type (bits-type (int-lit 8))))
         (chan-decl "y" (channel-type (bits-type (int-lit 8))))
-        (instance "m0"
-          (qualified-type "Merge" "T")
-          (actuals (int-lit 8))
+        (new-instance "m0"
+          (inst-type "(qualified-type "Merge" "T")" (actuals (int-lit 8)) "")
           (bindings (ident "A") (ident "B") (ident "x")))
-        (instance "m1"
-          (qualified-type "Merge" "T")
-          (actuals (int-lit 8))
+        (new-instance "m1"
+          (inst-type "(qualified-type "Merge" "T")" (actuals (int-lit 8)) "")
           (bindings (ident "C") (ident "D") (ident "y")))
-        (instance "top"
-          (qualified-type "Merge" "T")
-          (actuals (int-lit 8))
+        (new-instance "top"
+          (inst-type "(qualified-type "Merge" "T")" (actuals (int-lit 8)) "")
           (bindings (ident "x") (ident "y") (ident "R"))))))))

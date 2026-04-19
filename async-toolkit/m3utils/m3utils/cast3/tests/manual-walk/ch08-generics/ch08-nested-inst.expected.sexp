@@ -5,4 +5,4 @@
         (port "R" + (bits-type (ident "W"))))))
   (generic-interface "Outer" (params (param-nat "W") (param-interface "B"))
     (type-opaque "T" (process-type)))
-  (interface-inst "Concrete" "Outer" (actuals (int-lit 8) (call "Inner" (int-lit 8)))))
+  (interface-inst "Concrete" "Outer" (actuals (int-lit 8) (call (ident "Inner") (int-lit 8)))))

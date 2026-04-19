@@ -9,4 +9,4 @@
       (assign (ident "double") (add (ident "x") (ident "x"))))
     (reveal "T" (process
       (chp
-        (send (ident "R") (call "double" (int-lit 21))))))))
+        (send (ident "R") (call (ident "double") (int-lit 21))))))))

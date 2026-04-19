@@ -10,4 +10,4 @@
   (module "OpsOrShort" (exports "OpsOrShort")
     (reveal "T" (process
       (chp
-        (seq (var-decl "r" (bool-type)) (ghost-assign (ident "call_count") (int-lit 0)) (assign (ident "r") (|| (bool-lit #t) (call "side_effect" (int-lit 42)))) (assert (eq (ident "r") (bool-lit #t))) (assert (eq (ident "call_count") (int-lit 0))) (assign (ident "r") (|| (bool-lit #f) (call "side_effect" (int-lit 99)))) (assert (eq (ident "r") (bool-lit #t))) (assert (eq (ident "call_count") (int-lit 1))) (send (ident "R") (ident "r"))))))))
+        (seq (var-decl "r" (bool-type)) (ghost-assign (ident "call_count") (int-lit 0)) (assign (ident "r") (|| (bool-lit #t) (call (ident "side_effect") (int-lit 42)))) (assert (eq (ident "r") (bool-lit #t))) (assert (eq (ident "call_count") (int-lit 0))) (assign (ident "r") (|| (bool-lit #f) (call (ident "side_effect") (int-lit 99)))) (assert (eq (ident "r") (bool-lit #t))) (assert (eq (ident "call_count") (int-lit 1))) (send (ident "R") (ident "r"))))))))
