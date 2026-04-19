@@ -1,0 +1,17 @@
+(* E2E test: counter — sends 0, 1, 2, ... *)
+interface E2eCounter;
+  type T <: process (+R : port bits[8]);
+end E2eCounter.
+
+module E2eCounter;
+  reveal T = process
+    chp {
+      var i : bits[8];
+      begin
+        i := 0;
+        *[ R!i; i := (i + 1) & 255 ]
+      end
+    }
+  end;
+begin
+end E2eCounter.
