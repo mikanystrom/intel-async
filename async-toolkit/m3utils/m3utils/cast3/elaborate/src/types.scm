@@ -461,21 +461,9 @@
    ;; Identity
    ((type-equal? sub sup) #t)
 
-   ;; bool <: nat[0..1]
-   ((and (bool-type? sub) (nat-type? sup))
-    (and (number? (range-lo sup)) (number? (range-hi sup))
-         (<= (range-lo sup) 0) (>= (range-hi sup) 1)))
-
-   ;; bool <: int[0..1]
-   ((and (bool-type? sub) (int-type? sup))
-    (and (number? (range-lo sup)) (number? (range-hi sup))
-         (<= (range-lo sup) 0) (>= (range-hi sup) 1)))
-
-   ;; bool <: nat-unbounded
-   ((and (bool-type? sub) (nat-unbounded? sup)) #t)
-
-   ;; bool <: int-unbounded
-   ((and (bool-type? sub) (int-unbounded? sup)) #t)
+   ;; Per manual §4.3: "Bool is not implicitly assignable to or
+   ;; from integer."  bool is NOT a subtype of any integer type.
+   ;; Use b2i()/i2b() for explicit conversion.
 
    ;; nat[a..b] <: nat[c..d]
    ((and (nat-type? sub) (nat-type? sup))
@@ -683,7 +671,9 @@
      ((or (nat-type? target-type) (int-type? target-type)) 'checked)
      ((or (bits-type? target-type) (sbits-type? target-type)) 'truncating)
      ((or (nat-unbounded? target-type) (int-unbounded? target-type)) 'ok)
-     ((bool-type? target-type) 'checked)
+     ;; Per manual §4.3: "Bool is not implicitly assignable to or
+     ;; from integer."  int → bool requires explicit i2b().
+     ((bool-type? target-type) 'error)
      (else 'error)))
 
    ;; Target is unbounded — always ok if source is numeric
@@ -691,8 +681,8 @@
     (cond
      ((or (nat-type? source-type) (int-type? source-type)
           (nat-unbounded? source-type) (int-unbounded? source-type)
-          (bool-type? source-type)
           (bits-type? source-type) (sbits-type? source-type)) 'ok)
+     ;; Per manual §4.3: bool → int requires explicit b2i().
      (else 'error)))
 
    ;; Target is checked (nat/int) — source can be any numeric
@@ -702,6 +692,7 @@
      ((subtype? source-type target-type) 'ok)
      ((or (nat-type? source-type) (int-type? source-type)
           (bits-type? source-type) (sbits-type? source-type)) 'checked)
+     ;; Per manual §4.3: bool → int requires explicit b2i().
      (else 'error)))
 
    ;; Target is ring (bits/sbits) — truncate from any numeric
@@ -711,13 +702,14 @@
      ((subtype? source-type target-type) 'ok)
      ((or (bits-type? source-type) (sbits-type? source-type)
           (nat-type? source-type) (int-type? source-type)) 'truncating)
+     ;; Per manual §4.3: bool → bits requires explicit b2i().
      (else 'error)))
 
-   ;; Bool source to numeric targets
+   ;; Bool: only bool := bool is ok.
+   ;; Per manual §4.3: "Bool is not implicitly assignable to or
+   ;; from integer.  Use b2i()/i2b() explicitly."
    ((bool-type? source-type)
     (cond
-     ((or (nat-type? target-type) (int-type? target-type)) 'ok)
-     ((or (bits-type? target-type) (sbits-type? target-type)) 'ok)
      ((bool-type? target-type) 'ok)
      (else 'error)))
 

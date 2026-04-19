@@ -2243,6 +2243,72 @@
                                processes)))))))
      decls)
 
+    ;; === Pass 3.5: Process imported module bodies ===
+    ;; Modules from demand-loaded files were cached in
+    ;; *elab-module-cache* but their reveal'd process bodies
+    ;; were not processed.  Walk the cache and emit processes
+    ;; for any module that has a reveal with a process body.
+    ;; Skip modules already processed in Pass 3 (they appear
+    ;; in the current file's decls).
+    (let ((local-mod-names
+           (map cadr (filter (lambda (d)
+                               (and (pair? d) (eq? (car d) 'module)))
+                             decls))))
+      (for-each
+       (lambda (mod-name)
+         (if (not (member mod-name local-mod-names))
+             (let ((mod-decl (*elab-module-cache* 'retrieve mod-name)))
+               (if (and (not (eq? mod-decl (quote *hash-table-search-failed*)))
+                        (pair? mod-decl)
+                        (eq? (car mod-decl) 'module))
+                   ;; Process this imported module's body
+                   (let* ((mod-body (cddr mod-decl))
+                          (mod-env (make-env global-env)))
+                     ;; Process imports within the module
+                     (for-each
+                      (lambda (item)
+                        (if (and (pair? item)
+                                 (eq? (car item) 'import))
+                            (let ((name (cadr item)))
+                              (resolve-import-name! name global-env)
+                              (let ((ir (or (env-lookup global-env name)
+                                            (env-lookup-import global-env name))))
+                                (if ir (env-import! mod-env ir))))))
+                      mod-body)
+                     ;; Make exported interface names visible
+                     (let ((exports-clause (find-exports mod-decl)))
+                       (if exports-clause
+                           (for-each
+                            (lambda (export-entry)
+                              (let ((intf-name (qname-base-name export-entry)))
+                                (let ((ir (env-lookup global-env intf-name)))
+                                  (if (and ir (interface-record? ir))
+                                      (for-each
+                                       (lambda (binding)
+                                         (env-bind! mod-env (car binding) (cdr binding)))
+                                       (interface-record-bindings ir))))))
+                            (cdr exports-clause))))
+                     ;; Process reveals
+                     (for-each
+                      (lambda (item)
+                        (if (and (pair? item) (eq? (car item) 'reveal))
+                            (let* ((type-name (cadr item))
+                                   (body (caddr item)))
+                              (if (and (pair? body) (eq? (car body) 'process))
+                                  (let* ((blocks (cdr body))
+                                         (resolved-blocks
+                                          (resolve-process-body blocks mod-env))
+                                         (port-info
+                                          (get-port-info mod-name type-name
+                                                         global-env mod-decl)))
+                                    (set! processes
+                                          (cons `(process ,mod-name ,type-name
+                                                          ,port-info
+                                                          ,@resolved-blocks)
+                                                processes)))))))
+                      mod-body))))))
+       (*elab-module-cache* 'keys)))
+
     ;; === Pass 4.5: Instantiate subcell processes ===
     ;; For each process with subcells, look up each subcell's
     ;; generic module, instantiate it with the actuals, and emit
