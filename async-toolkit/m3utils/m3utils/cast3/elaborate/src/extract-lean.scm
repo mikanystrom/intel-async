@@ -85,7 +85,9 @@
     ;; Binary operators
     ((and (pair? sexp) (memq (car sexp)
            '(add sub mul div mod exp eq ne lt gt le ge
-             and or xor lshift rshift)))
+             and or xor lshift rshift
+             bit-and bit-or bit-xor
+             && ||)))
      (let ((op (symbol->string (car sexp)))
            ;; Map sexp names to Lean constructor names
            (lean-name (case (car sexp)
@@ -93,7 +95,8 @@
                         ((div) "div") ((mod) "mod") ((exp) "exp")
                         ((eq) "eq") ((ne) "ne") ((lt) "lt")
                         ((gt) "gt") ((le) "le") ((ge) "ge")
-                        ((and) "and") ((or) "or") ((xor) "xor")
+                        ((and bit-and &&) "and") ((or bit-or ||) "or")
+                        ((xor bit-xor) "xor")
                         ((lshift) "lshift") ((rshift) "rshift"))))
        (string-append "(Expr." lean-name " "
                       (emit-expr-parens (cadr sexp)) " "
@@ -102,7 +105,7 @@
     ;; Unary operators
     ((and (pair? sexp) (eq? (car sexp) 'neg))
      (string-append "(Expr.neg " (emit-expr-parens (cadr sexp)) ")"))
-    ((and (pair? sexp) (eq? (car sexp) 'not))
+    ((and (pair? sexp) (or (eq? (car sexp) 'not) (eq? (car sexp) 'bit-not)))
      (string-append "(Expr.not " (emit-expr-parens (cadr sexp)) ")"))
     ((and (pair? sexp) (eq? (car sexp) 'pos))
      (string-append "(Expr.pos " (emit-expr-parens (cadr sexp)) ")"))
@@ -120,6 +123,13 @@
      (string-append "(Expr.bitRange " (emit-expr-parens (cadr sexp))
                     " " (emit-expr-parens (caddr sexp))
                     " " (emit-expr-parens (cadddr sexp)) ")"))
+
+    ;; Pack/unpack
+    ((and (pair? sexp) (eq? (car sexp) 'unpack))
+     (string-append "(Expr.unpack " (emit-expr-parens (cadr sexp)) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'pack))
+     (string-append "(Expr.pack " (emit-expr-parens (cadr sexp)) ")"))
 
     ;; Probe
     ((and (pair? sexp) (eq? (car sexp) 'probe))
@@ -410,6 +420,19 @@
      (string-append "(Stmt.sel "
                     (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
 
+    ((and (pair? sexp) (eq? (car sexp) 'det-sel))
+     (string-append "(Stmt.sel "
+                    (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
+
+    ((and (pair? sexp) (eq? (car sexp) 'ndet-sel))
+     (string-append "(Stmt.sel "
+                    (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
+
+    ;; simple-if: (simple-if (guard cond body)) — single-arm selection
+    ((and (pair? sexp) (eq? (car sexp) 'simple-if))
+     (string-append "(Stmt.sel "
+                    (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
+
     ((and (pair? sexp) (eq? (car sexp) 'loop))
      (string-append "(Stmt.loop "
                     (emit-lean-list (cdr sexp) emit-stmt-parens) ")"))
@@ -588,10 +611,18 @@
 ;; ============================================================
 
 (define (emit-formal sexp)
-  ;; (formal "Name" dir type-expr)
-  (string-append "(FormalParam.formal " (lean-string (cadr sexp))
-                 " " (emit-direction (caddr sexp))
-                 " " (emit-type-expr-parens (cadddr sexp)) ")"))
+  ;; Two formats:
+  ;;   (formal "Name" dir type-expr)  — with direction
+  ;;   (formal "Name" type-expr)      — without direction (default: -)
+  (if (null? (cdddr sexp))
+      ;; 3-element: no direction
+      (string-append "(FormalParam.formal " (lean-string (cadr sexp))
+                     " Direction.In"
+                     " " (emit-type-expr-parens (caddr sexp)) ")")
+      ;; 4-element: has direction
+      (string-append "(FormalParam.formal " (lean-string (cadr sexp))
+                     " " (emit-direction (caddr sexp))
+                     " " (emit-type-expr-parens (cadddr sexp)) ")")))
 
 ;; ============================================================
 ;; Declaration emitter
