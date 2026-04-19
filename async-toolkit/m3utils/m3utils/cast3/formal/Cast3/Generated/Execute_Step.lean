@@ -167,11 +167,11 @@ def step (s : State) (inp : Inputs) : State × Outputs :=
       let dest := s.rd
       let reg_write := 1
     -- guard: (if s.funct == 38 then 1 else 0)
-      let result := sorry /- bit-xor -/
+      let result := (s.rs_val ^^^ s.rt_val)
       let dest := s.rd
       let reg_write := 1
     -- guard: (if s.funct == 39 then 1 else 0)
-      let result := sorry /- bit-xor -/
+      let result := ((~~~(s.rs_val ||| s.rt_val)) &&& mask32)
       let dest := s.rd
       let reg_write := 1
     -- guard: (if s.funct == 42 then 1 else 0)
@@ -216,7 +216,7 @@ def step (s : State) (inp : Inputs) : State × Outputs :=
       let reg_write := 1
     -- guard: (if s.opcode == 14 then 1 else 0)
       let raw16_x := (s.instr &&& 65535)
-      let result := sorry /- bit-xor -/
+      let result := (s.rs_val ^^^ raw16_x)
       let dest := s.rt
       let reg_write := 1
     -- guard: (if s.opcode == 15 then 1 else 0)
