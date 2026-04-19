@@ -4,7 +4,7 @@
 import("libm3")
 import("mpz")
 import("cspsimlib")
-import("runtime")
+import("cast3runtime")
 
 % Debug flags for Channel/Scheduler generics
 interface("CspDebug")
