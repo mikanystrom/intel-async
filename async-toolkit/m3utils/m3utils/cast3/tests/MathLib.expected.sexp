@@ -16,5 +16,5 @@
                   (assign (ident "max") (ident "a")))
                 (guard (lt (ident "a") (ident "b"))
                   (assign (ident "max") (ident "b")))))
-    (const-def "LIMIT" (call "min" (int-lit 100) (int-lit 255)))
-    (const-def "RANGE" (call "max" (int-lit 0) (sub (ident "LIMIT") (int-lit 50))))))
+    (const-def "LIMIT" (call (ident "min") (int-lit 100) (int-lit 255)))
+    (const-def "RANGE" (call (ident "max") (int-lit 0) (sub (ident "LIMIT") (int-lit 50))))))

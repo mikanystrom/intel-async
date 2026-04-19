@@ -8,4 +8,4 @@
     (reveal "T" (process
       (chp
         (seq (var-decl "a" (nat-type (int-lit 0) (int-lit 15))) (var-decl "d" (nat-sugar-type (int-lit 8))) (chp-block (loop
-          (seq (par (recv (ident "Addr") (ident "a")) (recv (ident "Data") (ident "d"))) (ghost-assign (ident "mem") (call "map_put" (ident "mem") (ident "a") (ident "d"))))))))))))
+          (seq (par (recv (ident "Addr") (ident "a")) (recv (ident "Data") (ident "d"))) (ghost-assign (ident "mem") (call (ident "map_put") (ident "mem") (ident "a") (ident "d"))))))))))))

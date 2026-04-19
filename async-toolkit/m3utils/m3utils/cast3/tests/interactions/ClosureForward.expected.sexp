@@ -13,4 +13,4 @@
     (reveal "T" (process
       (chp
         (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (add (ident "x") (call "get_adjust"))))))))))))
+          (seq (recv (ident "L") (ident "x")) (send (ident "R") (add (ident "x") (call (ident "get_adjust")))))))))))))

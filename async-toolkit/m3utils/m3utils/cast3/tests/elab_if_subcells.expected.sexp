@@ -11,11 +11,9 @@
     (import "Buf")
     (reveal "T" (process
       (subcells
-        (elab-if (eq (ident "UseFast") (bool-lit #t))         (instance "b"
-          (qualified-type "FastBuf" "T")
-          (actuals (ident "W"))
+        (elab-if (eq (ident "UseFast") (bool-lit #t))         (new-instance "b"
+          (inst-type "(qualified-type "FastBuf" "T")" (actuals (ident "W")) "")
           (bindings (ident "L") (ident "R"))))
-        (elab-if (eq (ident "UseFast") (bool-lit #f))         (instance "b"
-          (qualified-type "Buf" "T")
-          (actuals (ident "W"))
+        (elab-if (eq (ident "UseFast") (bool-lit #f))         (new-instance "b"
+          (inst-type "(qualified-type "Buf" "T")" (actuals (ident "W")) "")
           (bindings (ident "L") (ident "R")))))))))

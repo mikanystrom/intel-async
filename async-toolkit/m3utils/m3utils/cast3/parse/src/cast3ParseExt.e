@@ -363,22 +363,39 @@ top_level: { val : TEXT; }
   interface     { $$.val := "  (interface " & Q($1) & "\n" & $2 & ")" }
   module        { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
   module_exp    { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
-  intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
-  intf_inst_short { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
-  module_no_begin      { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
-  module_exp_no_begin  { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
+  intf_inst     {
+    (* $1=name, $2=qualified_name (gen), $3=actual_list *)
+    $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))"
+  }
+  intf_inst_short {
+    (* $1=name, $2=qualified_name (gen), $3=actual_list *)
+    $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))"
+  }
   implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
-  implicit_generic_mod     { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
-  implicit_generic_mod_nb  { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
+  module_no_begin { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
+  module_exp_no_begin { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
+  implicit_generic_mod { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
+  implicit_generic_mod_nb { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
   implicit_generic_mod_exp { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & $3 & ")\n" & $4 & ")" }
   implicit_generic_mod_exp_nb { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & $3 & ")\n" & $4 & ")" }
-  module_inst           { $$.val := "  (module-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
-  module_inst_short     { $$.val := "  (module-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))" }
-  module_extends        { $$.val := "  (module-extends " & Q($1) & " " & QNameRaw($2, $2.cnt) & "\n" & $3 & ")" }
+  module_inst {
+    $$.val := "  (module-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))"
+  }
+  module_inst_short {
+    $$.val := "  (module-inst " & Q($1) & " " & Q($2) & " (actuals " & $3 & "))"
+  }
+  module_extends { $$.val := "  (module-extends " & Q($1) & " " & QNameRaw($2, $2.cnt) & "\n" & $3 & ")" }
 
 qualified_name: { val : TEXT; cnt : INTEGER; }
   plain          { $$.val := $1; $$.cnt := 1 }
-  qualified      { $$.val := $1 & "\001" & $2; $$.cnt := 2 }
+  qualified      {
+    (* T_IDENT '.' T_IDENT — simple two-component qualified name *)
+    $$.val := $1 & "\001" & $2; $$.cnt := 2
+  }
+  (* instantiated, array_access, bitrange_access: removed from
+     qualified_name.  Parameterized type references are now
+     inst_type / inst_qual_type in type_expr.  Array/bitrange
+     access is in lvalue. *)
 
 export_list: { val : TEXT; }
   single { $$.val := QNameRaw($1, $1.cnt) }
@@ -408,7 +425,6 @@ decl: { val : TEXT; }
   reveal_proc_ports { $$.val := "    (reveal " & Q($1) & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
   reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & QNameToType($2, $2.cnt) & ")" }
-  reveal_partial_inst { $$.val := "    (reveal-partial " & Q($1) & " (inst-type " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & ") " & Q($4) & "))" }
   reveal_ext_proc { $$.val := "    (reveal " & Q($1) & " (external-process (binding " & Q($2) & " " & $3 & ")))" }
   assume_expr     { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
   guarantee_expr  { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
@@ -428,8 +444,6 @@ decl: { val : TEXT; }
   proc_var_begin_void    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      (seq " & $3 & " " & $4 & "))" }
   task_decl         { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_decl_void    { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
-  task_signature      { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  task_signature_void { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type))" }
   task_begin        { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_begin_void   { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      " & $3 & ")" }
   ext_task          { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
@@ -438,6 +452,11 @@ decl: { val : TEXT; }
   ext_proc_bind_void { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      (binding " & Q($3) & " " & Q($4) & "))" }
   ext_task_bind      { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      (binding " & Q($4) & " " & Q($5) & "))" }
   ext_task_bind_void { $$.val := "    (task-external " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type)\n      (binding " & Q($3) & " " & Q($4) & "))" }
+  task_signature      { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
+  task_signature_void { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      (void-type))" }
+  reveal_partial_inst {
+    $$.val := "    (reveal-partial " & Q($1) & " (inst-type " & Q($2) & " (actuals " & $3 & ") " & Q($4) & "))"
+  }
 
 func_body: { val : TEXT; }
   assign { $$.val := "(assign (ident " & Q($1) & ") " & $2 & ")" }
@@ -714,7 +733,7 @@ subcells_stmt: { val : TEXT; }
 new_inst_tail: { val : TEXT; }
   empty     { $$.val := "" }
   qualified { $$.val := $1 & "\001" & $2 }
-  bindings  { $$.val := "" }
+  bindings  { $$.val := "\001" & $1 }
 
 elab_body: { val : TEXT; }
   single { $$.val := $1 }
@@ -773,14 +792,40 @@ type_expr: { val : TEXT; }
   set        { $$.val := "(set-type " & $1 & ")" }
   array      { $$.val := "(array-type " & $1 & " " & $2 & " " & $3 & ")" }
   open_array { $$.val := "(open-array-type " & $1 & ")" }
-  array_enum { $$.val := "(array-type " & QNameToType($1, $1.cnt) & " " & $2 & ")" }
+  array_enum {
+    (* Enum-indexed array: array E of T — distinct from integer-indexed.
+       The elaborator needs to know the index is an enum type name. *)
+    $$.val := "(array-enum-type " & QNameToType($1, $1.cnt) & " " & $2 & ")"
+  }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   port_type  { $$.val := "(port-type " & $1 & ")" }
   shared_type { $$.val := "(shared-type " & $1 & ")" }
   nil_type   { $$.val := "(nil-type)" }
   qname      { $$.val := QNameToType($1, $1.cnt) }
-  inst_type  { $$.val := "(inst-type " & QNameRaw($1, $1.cnt) & " (actuals " & $2 & "))" }
-  inst_qual_type { $$.val := "(inst-type " & QNameRaw($1, $1.cnt) & " (actuals " & $2 & ") " & Q($3) & ")" }
+  inst_type  {
+    (* Gen(args) as a type — emit (instantiated-type "Gen" (actuals ...)) *)
+    IF $1.cnt = 1 THEN
+      $$.val := "(instantiated-type " & Q($1) & " (actuals " & $2 & "))"
+    ELSIF $1.cnt = 2 THEN
+      (* Intf.Gen(args) — treat as inst-type with qualified base *)
+      VAR j := Text.FindChar($1, '\001');
+          intf := Text.Sub($1, 0, j);
+          name := Text.Sub($1, j + 1);
+      BEGIN
+        $$.val := "(inst-type " & Q(intf) & " (actuals " & $2 & ") " & Q(name) & ")"
+      END
+    ELSE
+      $$.val := "(instantiated-type " & QNameRaw($1, $1.cnt) & " (actuals " & $2 & "))"
+    END
+  }
+  inst_qual_type {
+    (* Gen(args).T as a type — emit (inst-type "Gen" (actuals ...) "T") *)
+    IF $1.cnt = 1 THEN
+      $$.val := "(inst-type " & Q($1) & " (actuals " & $2 & ") " & Q($3) & ")"
+    ELSE
+      $$.val := "(inst-type " & QNameRaw($1, $1.cnt) & " (actuals " & $2 & ") " & Q($3) & ")"
+    END
+  }
 
 port_list: { val : TEXT; }
   empty  { $$.val := "" }
@@ -867,6 +912,7 @@ chp_par_group: { val : TEXT; cnt : INTEGER; }
 
 chp_atomic: { val : TEXT; cnt : INTEGER; }
   lval_action {
+    (* $1 is lvalue (already an S-expression), $2 is chp_lval_suffix *)
     VAR lv := $1; BEGIN
     CASE $2.cnt OF
     | 1  => $$.val := "(assign " & lv & " " & $2 & ")"
@@ -890,11 +936,10 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
     END
   }
   proc_call {
-    VAR lv := $1; BEGIN
-    IF Text.Empty($2) THEN $$.val := EmitCall(lv, "")
-    ELSE $$.val := EmitCall(lv, $2) END;
+    (* $1 is lvalue (S-expression), $2 is expr_list *)
+    IF Text.Empty($2) THEN $$.val := "(call " & $1 & ")"
+    ELSE $$.val := "(call " & $1 & " " & $2 & ")" END;
     $$.cnt := 1
-    END
   }
   skip              { $$.val := "(skip)"; $$.cnt := 1 }
   assert_paren      { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
@@ -913,7 +958,6 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   ghost_var_decl_init { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   ghost_assign      { $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
-  chp_seq_reduce    { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
   chp_var_block     { $$.val := "(chp-block (seq " & $1 & " " & $2 & "))"; $$.cnt := 1 }
@@ -1024,7 +1068,7 @@ exp_expr: { val : TEXT; }
 postfix_expr: { val : TEXT; }
   single   { $$.val := $1 }
   lvalue   { $$.val := $1 }
-  call     { $$.val := EmitCall($1, $2) }
+  call     { IF Text.Empty($2) THEN $$.val := "(call " & $1 & ")" ELSE $$.val := "(call " & $1 & " " & $2 & ")" END }
   recv_expression { $$.val := "(recv-expression " & $1 & ")" }
   peek_expression { $$.val := "(peek " & $1 & ")" }
 
@@ -1061,11 +1105,6 @@ primary_expr: { val : TEXT; }
   unpack     { $$.val := "(unpack " & $1 & ")" }
   unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
   log2       { $$.val := "(log2 " & $1 & ")" }
-  min        { $$.val := "(min " & $1 & " " & $2 & ")" }
-  max        { $$.val := "(max " & $1 & " " & $2 & ")" }
-  abs_expr   { $$.val := "(abs " & $1 & ")" }
-  b2i        { $$.val := "(b2i " & $1 & ")" }
-  i2b        { $$.val := "(i2b " & $1 & ")" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
   some       { $$.val := "(some " & $1 & ")" }

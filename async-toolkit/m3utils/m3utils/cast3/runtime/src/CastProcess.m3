@@ -18,7 +18,7 @@
 
 MODULE CastProcess EXPORTS CastProcess, CastProcessRep;
 IMPORT Atom, Thread, Mpz;
-IMPORT CastObject;
+<*NOWARN*>IMPORT CastObject;
 IMPORT CspCompiledProcess AS Process;
 IMPORT CspScheduler;
 <*NOWARN*>IMPORT DynamicInt;
@@ -29,7 +29,7 @@ IMPORT RTProcess;
    ================================================================ *)
 
 TYPE
-  OpKind = { None, Send, Recv, SendProbe, RecvProbe, Peek };
+  OpKind = { None, Send, Recv, SendProbe, RecvProbe };
 
 REVEAL
   Port = ROOT BRANDED Brand & ".Port" OBJECT
@@ -46,8 +46,6 @@ REVEAL
     opKind   : OpKind := OpKind.None;
     sendBuf  : Mpz.T;               (* value for Send *)
     recvBuf  : Mpz.T;               (* value from Recv *)
-    peekBuf  : Mpz.T;               (* buffered value from Peek *)
-    peekValid: BOOLEAN := FALSE;     (* TRUE if peekBuf holds a value *)
     probeRes : BOOLEAN := FALSE;     (* result of Probe *)
     schedFn  : ScheduleProc;        (* set by Start *)
   END;
@@ -155,23 +153,6 @@ PROCEDURE PortClosureRun (self : PortClosure) =
         p.wakeup := TRUE;
         Thread.Signal(p.cond);
       END;
-    | OpKind.Peek =>
-      (* Peek: read the value but mark it as buffered so a
-         subsequent Recv returns the same value without another
-         channel operation.  The channel token IS consumed here
-         (cspc channels don't support non-consuming read), but
-         the value is cached in peekBuf so the foreign code sees
-         non-consuming semantics. *)
-      ok := p.ops.recvDynamic(p.recvBuf, self);
-      IF ok THEN
-        LOCK p.mu DO
-          Mpz.set(p.peekBuf, p.recvBuf);
-          p.peekValid := TRUE;
-          p.opKind := OpKind.None;
-          p.wakeup := TRUE;
-          Thread.Signal(p.cond);
-        END;
-      END;
     | OpKind.None =>
       (* Spurious run — nothing to do *)
     END;
@@ -187,8 +168,7 @@ TYPE
     ports        : PortTable;
     scheduleProc : ScheduleProc;
     startCl      : StartClosure := NIL;
-    aliveMu      : Thread.Mutex;      (* protects alive flag *)
-    alive        : BOOLEAN := TRUE;   (* foreign thread still running *)
+    alive        : BOOLEAN := TRUE;  (* foreign thread still running *)
   OVERRIDES
     start := ForeignStart;
   END;
@@ -240,10 +220,8 @@ PROCEDURE StartRun (self : StartClosure) =
 
 PROCEDURE MonitorRun (self : MonitorClosure) =
   VAR pending : BOOLEAN;
-      isAlive : BOOLEAN;
   BEGIN
-    LOCK self.ff.aliveMu DO isAlive := self.ff.alive END;
-    IF isAlive THEN
+    IF self.ff.alive THEN
       (* Check each port for pending operations *)
       FOR i := 0 TO self.ff.ports.nPorts - 1 DO
         VAR p := self.ff.ports.entries[i].port; BEGIN
@@ -261,7 +239,7 @@ PROCEDURE MonitorRun (self : MonitorClosure) =
 PROCEDURE ForeignApply (self : ForeignThread) : REFANY =
   BEGIN
     self.ff.entry(self.ff.ports);
-    LOCK self.ff.aliveMu DO self.ff.alive := FALSE END;
+    self.ff.alive := FALSE;
     RETURN NIL;
   END ForeignApply;
 
@@ -331,22 +309,6 @@ PROCEDURE Send (p : Port; val : CastObject.T) =
 PROCEDURE Recv (p : Port) : CastObject.T =
   BEGIN
     <*ASSERT p.dir = Direction.Input*>
-    (* If a Peek buffered a value, return that instead of
-       doing another channel receive.  This ensures Peek
-       followed by Recv returns the same value. *)
-    LOCK p.mu DO
-      IF p.peekValid THEN
-        p.peekValid := FALSE;
-        IF p.maker # NIL THEN
-          RETURN p.maker(p.peekBuf, p.width);
-        ELSE
-          VAR copy := Mpz.New(); BEGIN
-            Mpz.set(copy, p.peekBuf);
-            RETURN NEW(MpzValue, mpz := copy, w := p.width);
-          END;
-        END;
-      END;
-    END;
     LOCK p.mu DO p.opKind := OpKind.Recv END;
     SubmitAndWait(p);
     IF p.maker # NIL THEN
@@ -360,54 +322,20 @@ PROCEDURE Recv (p : Port) : CastObject.T =
   END Recv;
 
 PROCEDURE Probe (p : Port) : BOOLEAN =
-  (* Non-blocking: check channel state directly.
-     For input ports: TRUE if a value is available (or peeked).
-     For output ports: TRUE if the receiver is ready.
-     Does NOT block the foreign thread. *)
   BEGIN
-    (* If a peeked value is buffered, input probe is TRUE *)
     IF p.dir = Direction.Input THEN
-      LOCK p.mu DO
-        IF p.peekValid THEN RETURN TRUE END;
-      END;
-      RETURN p.ops.recvProbe(p.closure);
+      p.opKind := OpKind.RecvProbe;
     ELSE
-      RETURN p.ops.sendProbe(p.closure);
+      p.opKind := OpKind.SendProbe;
     END;
+    SubmitAndWait(p);
+    RETURN p.probeRes;
   END Probe;
 
 PROCEDURE Peek (p : Port) : CastObject.T =
-  (* Read the next value WITHOUT consuming it.  The value is
-     buffered in peekBuf so a subsequent Recv returns the same
-     value.  If a peek is already buffered, return it directly. *)
   BEGIN
     <*ASSERT p.dir = Direction.Input*>
-    LOCK p.mu DO
-      IF p.peekValid THEN
-        (* Already peeked — return buffered value *)
-        IF p.maker # NIL THEN
-          RETURN p.maker(p.peekBuf, p.width);
-        ELSE
-          VAR copy := Mpz.New(); BEGIN
-            Mpz.set(copy, p.peekBuf);
-            RETURN NEW(MpzValue, mpz := copy, w := p.width);
-          END;
-        END;
-      END;
-    END;
-    (* No buffered value — do a real receive via the scheduler,
-       but buffer the result so Recv can return it later. *)
-    LOCK p.mu DO p.opKind := OpKind.Peek END;
-    SubmitAndWait(p);
-    (* peekBuf and peekValid are now set by PortClosureRun *)
-    IF p.maker # NIL THEN
-      RETURN p.maker(p.peekBuf, p.width);
-    ELSE
-      VAR copy := Mpz.New(); BEGIN
-        Mpz.set(copy, p.peekBuf);
-        RETURN NEW(MpzValue, mpz := copy, w := p.width);
-      END;
-    END;
+    RETURN Recv(p);
   END Peek;
 
 (* ================================================================
@@ -430,7 +358,6 @@ PROCEDURE NewPort (name  : Atom.T;
                closure  := NIL,
                sendBuf  := Mpz.New(),
                recvBuf  := Mpz.New(),
-               peekBuf  := Mpz.New(),
                mu       := NEW(Thread.Mutex),
                cond     := NEW(Thread.Condition));
   END NewPort;
@@ -466,8 +393,7 @@ PROCEDURE Start (name     : TEXT;
                    affinity     := sched,
                    entry        := entry,
                    ports        := ports,
-                   scheduleProc := schedule,
-                   aliveMu      := NEW(Thread.Mutex));
+                   scheduleProc := schedule);
   BEGIN
     (* Create the dummy closure for the frame *)
     frame.dummy := NEW(Process.DummyClosure,

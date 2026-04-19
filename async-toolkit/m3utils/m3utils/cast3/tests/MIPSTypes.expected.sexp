@@ -51,11 +51,9 @@
     (reveal "T" (process
       (subcells
         (chan-decl "ibus" (channel-type (qualified-type "MIPSTypes" "instr")))
-        (instance "f"
-          (qualified-type "Fetch" "T")
-          (actuals (int-lit 4))
+        (new-instance "f"
+          (inst-type "(qualified-type "Fetch" "T")" (actuals (int-lit 4)) "")
           (bindings (ident "PC") (ident "IMem") (ident "ibus")))
-        (instance "d"
-          (qualified-type "Decode" "T")
-          (actuals (int-lit 4))
+        (new-instance "d"
+          (inst-type "(qualified-type "Decode" "T")" (actuals (int-lit 4)) "")
           (bindings (ident "ibus") (ident "RsAddr") (ident "RtAddr") (ident "Opcode"))))))))

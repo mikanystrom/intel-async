@@ -6,7 +6,7 @@
     (func-def "factorial"
       (formals (formal "n" - (nat-unbounded)))
       (nat-unbounded)
-      (assign (ident "factorial") (cond-expr (eq (ident "n") (int-lit 0)) (int-lit 1) (mul (ident "n") (call "factorial" (sub (ident "n") (int-lit 1)))))))
+      (assign (ident "factorial") (cond-expr (eq (ident "n") (int-lit 0)) (int-lit 1) (mul (ident "n") (call (ident "factorial") (sub (ident "n") (int-lit 1)))))))
     (reveal "T" (process
       (chp
-        (send (ident "R") (call "factorial" (int-lit 5))))))))
+        (send (ident "R") (call (ident "factorial") (int-lit 5))))))))
