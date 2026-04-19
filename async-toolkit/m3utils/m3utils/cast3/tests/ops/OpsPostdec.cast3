@@ -8,8 +8,8 @@ module OpsPostdec;
     chp {
       var x : nat[16];
       x := 100;
-      x := x--;
-      x := x--;
+      x--;
+      x--;
       R!x
     }
   end;

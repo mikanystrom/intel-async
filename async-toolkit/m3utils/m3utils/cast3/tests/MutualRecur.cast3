@@ -1,12 +1,12 @@
 (* Mutually recursive procedures — M3 scoping, no forward decls needed *)
 interface MutualRecur;
   procedure is_even(-n : nat) : bool
-    = ( [ n = 0 -> is_even = true
-        : n > 0 -> is_even = is_odd(n - 1)
+    = ( [ n = 0 -> is_even := true
+        : n > 0 -> is_even := is_odd(n - 1)
         ] );
   procedure is_odd(-n : nat) : bool
-    = ( [ n = 0 -> is_odd = false
-        : n > 0 -> is_odd = is_even(n - 1)
+    = ( [ n = 0 -> is_odd := false
+        : n > 0 -> is_odd := is_even(n - 1)
         ] );
   const FOUR_EVEN = is_even(4);
   const THREE_ODD = is_odd(3);

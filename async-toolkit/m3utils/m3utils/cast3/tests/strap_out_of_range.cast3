@@ -1,8 +1,8 @@
-(* ERROR: strap value out of declared type range *)
+(* ERROR: shared value out of declared type range *)
 (* Pos is nat[0..31] but binding is 32 — should fail at elaboration *)
 interface StrapOOR;
   type T <: process (
-    -Pos : strap nat[0..31];
+    -Pos : shared nat[0..31];
     -In : port bits[8];
     +Out : port bits[8]
   );

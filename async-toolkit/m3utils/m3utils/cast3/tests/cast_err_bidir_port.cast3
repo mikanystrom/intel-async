@@ -1,4 +1,4 @@
 (* ERROR: bidirectional port — not legal in CHP *)
 interface Bidir;
-  type T <: process (D : *nat[8]);
+  type T <: process (* D : port nat[8]);
 end Bidir.

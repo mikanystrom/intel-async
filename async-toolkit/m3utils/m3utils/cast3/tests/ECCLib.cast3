@@ -5,13 +5,13 @@
 interface ECCLib;
   procedure hamming_r(-n : nat) : nat
     = ( var r : nat = 1;
-        [ n > 2 -> r = 2 ];
-        [ n > 4 -> r = 3 ];
-        [ n > 11 -> r = 4 ];
-        [ n > 26 -> r = 5 ];
-        [ n > 57 -> r = 6 ];
-        [ n > 120 -> r = 7 ];
-        hamming_r = r
+        [ n > 2 -> r := 2 ];
+        [ n > 4 -> r := 3 ];
+        [ n > 11 -> r := 4 ];
+        [ n > 26 -> r := 5 ];
+        [ n > 57 -> r := 6 ];
+        [ n > 120 -> r := 7 ];
+        hamming_r := r
       );
   const DATA_BITS = 64;
   const CHECK_BITS = hamming_r(DATA_BITS);

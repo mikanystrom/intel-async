@@ -20,13 +20,13 @@ interface OpenArrayFull;
     = begin
         var s : nat[64];
         var i : nat[8];
-        s = 0;
-        i = 0;
+        s := 0;
+        i := 0;
         <,k : 5 :
-          s = s + a[i];
-          i = i + 1
+          s := s + a[i];
+          i := i + 1
         >;
-        sum_open = s
+        sum_open := s
       end;
 
   (* 2D sum: open in first dim, fixed [0..7] in second — 3 rows, 8 cols. *)
@@ -35,17 +35,17 @@ interface OpenArrayFull;
         var s : nat[32];
         var i : nat[8];
         var j : nat[8];
-        s = 0;
-        i = 0;
+        s := 0;
+        i := 0;
         <,r : 3 :
-          j = 0;
+          j := 0;
           <,c : 8 :
-            s = s + a[i][j];
-            j = j + 1
+            s := s + a[i][j];
+            j := j + 1
           >;
-          i = i + 1
+          i := i + 1
         >;
-        sum_open_2d = s
+        sum_open_2d := s
       end;
 
   (* Find the max of a 1D open array — hardcoded length 5. *)
@@ -53,15 +53,15 @@ interface OpenArrayFull;
     = begin
         var m : nat[32];
         var i : nat[8];
-        m = 0;
-        i = 0;
+        m := 0;
+        i := 0;
         <,k : 5 :
-          [ a[i] > m -> m = a[i]
+          [ a[i] > m -> m := a[i]
           [] a[i] <= m -> skip
           ];
-          i = i + 1
+          i := i + 1
         >;
-        max_open = m
+        max_open := m
       end;
 
   type T <: process (

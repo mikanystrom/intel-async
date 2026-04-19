@@ -1,16 +1,16 @@
-(* ripple_carry.cast3 — 4-bit ripple-carry adder using strap ports *)
+(* ripple_carry.cast3 — 4-bit ripple-carry adder using shared ports *)
 (*
- * Demonstrates the strap keyword: a single BitSlice process is
+ * Demonstrates the shared keyword: a single BitSlice process is
  * instantiated 4 times, each with a different position constant
  * that selects which bit of the input operands to process.
  *
- * The position is a strap port — wired at instantiation, constant
+ * The position is a shared port — wired at instantiation, constant
  * during operation, no handshake overhead.
  *)
 
 interface BitSlice;
   type T <: process (
-    -Pos : strap nat[0..3];
+    -Pos : shared nat[0..3];
     -A : port bits[4];
     -B : port bits[4];
     -Cin : port bool;

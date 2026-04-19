@@ -7,8 +7,8 @@ interface ConstElab;
   const BIG = 2**128;
 
   procedure max(-a : nat; -b : nat) : nat
-    = ( [ a >= b -> max = a
-        : a < b  -> max = b
+    = ( [ a >= b -> max := a
+        : a < b  -> max := b
         ] );
 
   const LIMIT = max(100, 255);
