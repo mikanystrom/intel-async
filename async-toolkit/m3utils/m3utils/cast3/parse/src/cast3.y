@@ -19,7 +19,7 @@ top_level:
 
 qualified_name:
   plain                    T_IDENT
-  qualified                qualified_name '.' T_IDENT
+  qualified                T_IDENT '.' T_IDENT
 
 export_list:
   single                   qualified_name
