@@ -114,7 +114,7 @@ Alain Martin for VLSI computation, via the Fulcrum/Caltech CSP
 compiler (\texttt{cspc}).
 
 This manual is the authoritative language definition.  Code follows
-the manual, not the other way around.
+the manual, not the reverse.
 
 \section{Key Design Decisions (Rework)}
 
@@ -146,11 +146,11 @@ The following decisions supersede the original draft manual:
 
 \item \textbf{Procedures and tasks replace functions.}
   \keyword{procedure} is a pure computation (no port access,
-  recursive, elaboration-time evaluable).
+  recursive, evaluable at elaboration time).
   \keyword{task} can access ports (send, receive, probe)
   and cannot recurse.
-  \emph{Rationale:} FCSP's single \texttt{function} construct mixes
-  two distinct call styles: tail-call inlining (for short
+  \emph{Rationale:} FCSP's single \texttt{function} construct serves
+  two distinct purposes: tail-call inlining (for short
   computations) and direct compilation (for non-blocking helpers).
   Splitting them gives the compiler clearer compilation choices and
   the programmer clearer intent.  Procedures compile to Modula-3
@@ -210,7 +210,7 @@ The following decisions supersede the original draft manual:
   and \op{\#} (not-equal in CHP-3), plus the addition of
   \keyword{div}/\keyword{mod} and \op{<?~>}.
 
-\item \textbf{\keyword{begin}..\keyword{end} for procedure/task
+\item \textbf{\keyword{begin}..\keyword{end} for procedure and task
   bodies.}  Braces only for \keyword{chp\{\}},
   \keyword{subcells\{\}}, \keyword{prs\{\}}, \keyword{env\{\}}.
 
@@ -237,7 +237,7 @@ The following decisions supersede the original draft manual:
   parameterization through generics.  Bidirectional ports were
   removed because they cannot be synthesized cleanly: a single
   port carrying two directions imposes hidden synchronization
-  that the formal semantics cannot express clearly.
+  that the formal semantics cannot capture.
 
 \item \textbf{Call-by-reference for \op{+} parameters.}
   Output parameters (\op{+}) are passed by reference.
@@ -326,7 +326,7 @@ understanding the language.
 \index[general]{elaboration!demand-driven}
 \index[general]{root module}
 
-Elaboration is what the compiler does.  It processes the source
+The compiler processes the source
 text, resolves imports, instantiates generics, evaluates constant
 expressions, checks types, and produces a \emph{flat design}: a
 fully resolved network of processes connected by channels, with
@@ -366,8 +366,7 @@ address-decode tables, and other compile-time values.
 
 \section{Execution}
 
-Execution is what the hardware does (or what the simulator
-models).  It is the runtime behavior of the CHP processes
+Execution is the runtime phase: the behavior of the CHP processes
 produced by elaboration.
 
 Everything inside \keyword{chp\{\}} blocks is execution-time:
@@ -383,7 +382,7 @@ Everything inside \keyword{chp\{\}} blocks is execution-time:
 
 \section{The Boundary}
 
-The two phases do not mix.  Values cannot cross from execution
+The two phases are strictly separated.  Values cannot cross from execution
 back to elaboration:
 \begin{itemize}[nosep]
 \item A \keyword{const} may not reference a CHP variable.
@@ -460,8 +459,7 @@ succ        task        true        type      val       var
 \item C-style octal: \texttt{0o177}, \texttt{0o777}
 \end{itemize}
 
-Integer literals have unbounded precision.  The parser and elaborator
-must handle values exceeding $2^{64}$.
+Integer literals have unbounded precision.
 
 \subsection{Boolean Literals}
 \index[syntax]{literal!boolean}
@@ -473,9 +471,9 @@ must handle values exceeding $2^{64}$.
 \subsection{String Literals}
 \index[syntax]{literal!string}
 
-A string literal is a pair of double quotes enclosing a sequence
-of printing characters (excluding unescaped double quote) and
-escape sequences.  The type of a string literal is \keyword{string}.
+A string literal is a sequence of characters enclosed in double
+quotes.  It may contain printing characters (other than unescaped
+double quotes) and escape sequences.  The type of a string literal is \keyword{string}.
 
 \begin{lstlisting}
 "hello"    ""    "line 1\nline 2"
@@ -599,7 +597,7 @@ the width parameter is always required.
 
 \keyword{bits[W]} and \keyword{nat[W]} have the same value set
 and are mutual subtypes.  The difference is a \emph{storage
-annotation}: checked (nat) vs.\ truncating (bits).  In
+annotation}: \keyword{nat} checks the range, while \keyword{bits} truncates.  In
 expressions, both use unbounded arithmetic.
 
 \subsection{Truncating Signed Ring: \keyword{sbits[W]}}
@@ -630,7 +628,7 @@ Operators: \op{\&}~(and), \op{|}~(or), \op{\^{}}~(xor),
 \index[syntax]{type!string}
 
 The type \keyword{string} contains all sequences of characters,
-where a character is one of 256 values (following FCSP).
+where a character is one of 256 values, following FCSP.
 The shortest string is the empty string \texttt{""}.  There is
 no ``null string.''
 
@@ -661,7 +659,7 @@ All integer subexpressions evaluate in unbounded integer
 arithmetic (following FCSP).  No intermediate result overflows
 or truncates.  The operand types (\keyword{nat}, \keyword{int},
 \keyword{bits}, \keyword{sbits}) do not affect expression
-evaluation --- only assignment to a storage location applies
+evaluation.  Only assignment to a storage location applies
 the target type's semantics (range check for \keyword{nat}/\keyword{int},
 truncation for \keyword{bits}/\keyword{sbits}).
 
@@ -1052,7 +1050,7 @@ the target variable's type, not the source.
 Process type $P$ is subtype of $Q$ if $P$ has exactly the same
 ports as $Q$, with matching directions and compatible types.
 No extra ports are allowed --- unconnected ports are dangling
-wires, which is an error in hardware.
+wires, which is a design error.
 
 Port renaming is handled by explicit mapping in partial
 revelations: \texttt{reveal T <: Q.T (R => ReadPort)}.
@@ -1178,7 +1176,7 @@ will reveal the concrete process body.
 %======================================================================
 
 A module implements one or more interfaces.  It reveals opaque
-types, provides procedure/task bodies, and contains the
+types, provides procedure and task bodies, and contains the
 \keyword{chp}, \keyword{subcells}, \keyword{prs}, and
 \keyword{env} blocks.
 
@@ -1422,7 +1420,7 @@ provided.
 \subsection{Interface Parameters and Implementation Polymorphism}
 
 An interface parameter lets a generic be parameterized on an
-\emph{implementation}.  The pipeline below takes a buffer
+\emph{implementation}.  The following pipeline takes a buffer
 implementation as a parameter:
 
 \begin{lstlisting}
@@ -1497,7 +1495,7 @@ begin
 end SkidBuffer.
 \end{lstlisting}
 
-This eliminates the parameter inheritance question entirely.
+This eliminates the parameter-inheritance question.
 No repetition, no renaming, no ambiguity.
 
 \subsection{Generic Substitution}
@@ -1649,8 +1647,8 @@ The preferred style is to return \emph{result records} rather than
 \subsection{Return Value}
 \index[general]{procedure!return value}
 
-Assign to the procedure's own name (Pascal/M3 convention):
-\texttt{min := a}.  No early return; procedure runs to completion.
+The return value is assigned to the procedure's own name (Pascal/M3 convention):
+\texttt{min := a}.  There is no early return; the procedure runs to completion.
 Void procedures omit the return type annotation.
 
 \subsection{Elaboration-Time Evaluation}
@@ -1660,7 +1658,7 @@ Whether a procedure is evaluable at elaboration time depends on
 where it is declared:
 
 \begin{itemize}[nosep]
-\item \textbf{Module-level procedures} are elaboration-time evaluable.
+\item \textbf{Module-level procedures} are evaluable at elaboration time.
   They can appear in \keyword{const} expressions and can also be
   called at execution time from CHP process bodies.
 \item \textbf{Procedures declared inside CHP} are not elaboration-time
@@ -1878,10 +1876,10 @@ The elaborator verifies basic wiring sanity:
 \subsection{No Stability Guarantee}
 
 The language does not enforce that a shared variable is stable.
-If the writer changes it while a reader is using it, the behavior
-depends on the implementation.  Proving that shared variables are
+If the writer changes it while a reader is using it, the result
+is implementation-defined.  Proving that shared variables are
 used correctly (no races, stability when needed) is the designer's
-responsibility, discharged in Lean.
+responsibility and is discharged in Lean.
 
 \subsection{Array Form}
 
@@ -1967,7 +1965,7 @@ var a, b : bool;
 var count : nat[0..99] = 0;    (* with initializer *)
 \end{lstlisting}
 
-Variables may be declared at point of use, inside loop bodies.
+Variables may be declared at the point of use, inside loop bodies.
 A \keyword{var} inside \texttt{*[...]} gets a fresh instance
 each iteration.
 If no initializer is given, the variable is initialized to the
@@ -2187,7 +2185,7 @@ execution of $S_i$ (following FCSP).
 \subsection{Deterministic vs.\ Nondeterministic}
 
 When the separator is \op{[]}, the statement is \emph{deterministic}:
-the programmer guarantees that at most one guard is true at any time.
+the programmer guarantees that at most one guard is true at a time.
 When the separator is \op{:}, the statement is \emph{nondeterministic}:
 multiple guards may be true simultaneously and the implementation
 chooses one.  The implementation is permitted to use a more expensive
@@ -2199,7 +2197,7 @@ always choose the same guard (following FCSP).
 
 \textbf{No-guard-true detection.}  If the implementation can detect
 that no guard in a selection will ever become true (e.g., because
-guards reference only local variables), it may treat this as a
+the guards depend only on local variables whose values cannot change), it may treat this as a
 runtime error (following FCSP).
 
 \section{Deadlock}
@@ -2226,8 +2224,7 @@ assert(idx < N, "index " + idx + " out of bounds");
 
 When the boolean argument is \keyword{true}, \keyword{assert} is
 equivalent to \keyword{skip}.  When \keyword{false}, it is a
-checked runtime error.  The optional string argument may be used
-by the implementation for error messages.  If the boolean is
+checked runtime error.  The implementation may use the optional string argument for error messages.  If the boolean is
 \keyword{true}, the implementation is permitted (but not required)
 to skip evaluation of the string argument.
 
@@ -2244,8 +2241,8 @@ print(Integer -x)     (* prints hex: 0x... or -0x... *)
 print(bool    -x)     (* prints 0x0 or 0x1 *)
 \end{lstlisting}
 
-\keyword{print} is a statement, not an expression.  No effect on
-behavior; ignored by synthesizer.
+\keyword{print} is a statement, not an expression.  It has no effect on
+behavior and is ignored by the synthesizer.
 
 For strings: prints using the normal character representation.
 For integers: prints the absolute value in hexadecimal
@@ -2321,7 +2318,7 @@ $-1$ (all ones) for \op{\&} on integers, \keyword{true} for
 \index[syntax]{statement!pragma}
 \label{sec:pragmas}
 
-The \keyword{pragma} statement provides hints to the synthesis
+The \keyword{pragma} statement guides the synthesis
 scheduler.  Pragmas are CHP statements; they appear wherever a
 send, receive, or assignment can appear.
 
@@ -2445,7 +2442,7 @@ Expression & Truncated & Floored \\
 
 Hardware designs typically use truncated division (\op{/}, \op{\%})
 since it matches the behavior of Verilog and most ALUs.
-Use \keyword{div}/\keyword{mod} when floored semantics are
+The \keyword{div}/\keyword{mod} operators are appropriate when floored semantics are
 needed (e.g., modular arithmetic on signed values).
 
 \section{Bracketed Conditional Expression}
@@ -2831,7 +2828,7 @@ L?_             (* receive and discard *)
 L?              (* standalone: same effect *)
 \end{lstlisting}
 
-For \keyword{nil} channels or when the value is not needed.
+This form is used for \keyword{nil} channels or when the value is not needed.
 
 \section{Probe}
 \index[general]{probe}
@@ -2842,7 +2839,7 @@ For \keyword{nil} channels or when the value is not needed.
 #Chan
 \end{lstlisting}
 
-Matches FCSP (\texttt{csp.tex} \S Probe): if \texttt{Chan} is an
+The semantics match FCSP (\texttt{csp.tex} \S Probe): if \texttt{Chan} is an
 input port, \texttt{\#Chan} is \keyword{true} exactly when the
 receive statement \texttt{Chan?x} would execute without blocking;
 if \texttt{Chan} is an output port, \texttt{\#Chan} is
@@ -2899,7 +2896,7 @@ L#?
 The peek expression \texttt{L\#?} blocks until a value is
 available on input port \texttt{L} and returns it \emph{without}
 consuming the channel token.  A subsequent \texttt{L?x} (or another
-peek) will see the same value.  Equivalent to FCSP's \texttt{\#L?};
+peek) will see the same value.  This is equivalent to FCSP's \texttt{\#L?};
 CHP-3 uses the merged token \texttt{\#?} (placed after the port name)
 to avoid an LALR conflict with the prefix probe \texttt{\#L}.
 
@@ -3000,7 +2997,7 @@ ghost total := total + x;      (* must have ghost prefix *)
 \end{lstlisting}
 
 \textbf{Data-flow restriction.}  Real computation may never read
-ghost state.  Ghost state may freely read real variables.
+ghost state.  Ghost assignments may freely read real variables.
 
 \subsection{Ghost Types: Sequences and Sets}
 \index[general]{ghost type}
@@ -3041,7 +3038,7 @@ and \texttt{set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.
 \index[general]{contract!guarantee}
 \index[general]{contract!invariant}
 
-Contracts are formal boolean expressions over ghost variables,
+Contracts are formal Boolean expressions over ghost variables,
 not strings.  They are tracked in CDB-3 and formalized in Lean.
 
 \begin{lstlisting}
@@ -3447,15 +3444,14 @@ When a single expression $N$ is given, the range is $0..N-1$.
 \label{ch:m3interop}
 %======================================================================
 
-CHP/CAST code can call foreign procedures implemented in
+CHP and CAST code can call foreign procedures implemented in
 Modula-3, Scheme, or C.  The binding is one-way: foreign
 code does not call CHP.
 
 \section{External Procedure Binding}
 \index[general]{external procedure!binding}
 
-The interface declares a normal procedure signature --- it does
-not know or care that the implementation is foreign:
+The interface declares a normal procedure signature --- nothing in the declaration indicates that the implementation is foreign:
 
 \begin{lstlisting}
 interface CrcUtils;
@@ -3571,7 +3567,7 @@ procedure is used in constant expressions.
   to the formal semantics.
 \item External tasks (with port access) are legal but the
   foreign implementation must interact with the channel
-  runtime --- rarely needed.
+  runtime --- this arrangement is rarely needed.
 \item The elaborator reports an error if an external procedure
   is declared but not found in the registry.
 \end{itemize}
@@ -3579,7 +3575,7 @@ procedure is used in constant expressions.
 \section{Cast* Runtime Interfaces}
 
 The interfaces are in \texttt{cast3/runtime/src/}.
-All errors are fatal --- no exceptions.
+All errors are fatal; the interfaces do not raise exceptions.
 
 \begin{center}
 \begin{tabular}{lp{7.5cm}}
@@ -3644,17 +3640,17 @@ begin
 end HostModel.
 \end{lstlisting}
 
-Wiring in subcells is normal --- no special syntax.  The
+Wiring in subcells uses the same syntax as for CHP processes --- no special syntax.  The
 scheduler calls the foreign entry point when a pending channel
 operation completes; the foreign code does computation, then
 returns with the next channel operation it wants to perform
 (send, receive, or probe).  The yield/resume mechanism is the same as for compiled CHP.
 
-Use cases: hardware-software co-simulation, external world
+Use cases: hardware-software co-simulation, external-world
 modeling (sensors, host interfaces), complex testbenches,
 firmware modeling.
 
-The language tag and ABI are the same as external procedures
+The language tag and ABI are the same as those of external procedures
 (\keyword{m3}, \keyword{scheme}, \keyword{c}).  Port values
 are \texttt{CastType.T} at the foreign function boundary.
 
