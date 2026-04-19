@@ -18,7 +18,7 @@
 
 MODULE CastProcess EXPORTS CastProcess, CastProcessRep;
 IMPORT Atom, Thread, Mpz;
-<*NOWARN*>IMPORT CastType;
+<*NOWARN*>IMPORT CastObject;
 IMPORT CspCompiledProcess AS Process;
 IMPORT CspScheduler;
 <*NOWARN*>IMPORT DynamicInt;
@@ -244,10 +244,10 @@ PROCEDURE ForeignApply (self : ForeignThread) : REFANY =
   END ForeignApply;
 
 (* ================================================================
-   Type conversion: CastType.T -> Mpz.T for sending
+   Type conversion: CastObject.T -> Mpz.T for sending
    ================================================================ *)
 
-PROCEDURE TypeToMpz (val : CastType.T; buf : Mpz.T) =
+PROCEDURE TypeToMpz (val : CastObject.T; buf : Mpz.T) =
   BEGIN
     TYPECASE val OF
     | NULL =>
@@ -263,11 +263,11 @@ PROCEDURE TypeToMpz (val : CastType.T; buf : Mpz.T) =
   END TypeToMpz;
 
 (* ================================================================
-   MpzValue — minimal CastType.T wrapper for Mpz values
+   MpzValue — minimal CastObject.T wrapper for Mpz values
    ================================================================ *)
 
 TYPE
-  MpzValue = CastType.T OBJECT
+  MpzValue = CastObject.T OBJECT
     mpz : Mpz.T;
     w   : CARDINAL;
   OVERRIDES
@@ -298,7 +298,7 @@ PROCEDURE SubmitAndWait (p : Port) =
     END;
   END SubmitAndWait;
 
-PROCEDURE Send (p : Port; val : CastType.T) =
+PROCEDURE Send (p : Port; val : CastObject.T) =
   BEGIN
     <*ASSERT p.dir = Direction.Output*>
     TypeToMpz(val, p.sendBuf);
@@ -306,7 +306,7 @@ PROCEDURE Send (p : Port; val : CastType.T) =
     SubmitAndWait(p);
   END Send;
 
-PROCEDURE Recv (p : Port) : CastType.T =
+PROCEDURE Recv (p : Port) : CastObject.T =
   BEGIN
     <*ASSERT p.dir = Direction.Input*>
     LOCK p.mu DO p.opKind := OpKind.Recv END;
@@ -332,7 +332,7 @@ PROCEDURE Probe (p : Port) : BOOLEAN =
     RETURN p.probeRes;
   END Probe;
 
-PROCEDURE Peek (p : Port) : CastType.T =
+PROCEDURE Peek (p : Port) : CastObject.T =
   BEGIN
     <*ASSERT p.dir = Direction.Input*>
     RETURN Recv(p);
@@ -432,21 +432,21 @@ PROCEDURE Start (name     : TEXT;
    Value constructors and extractors (exported via CastProcess)
    ================================================================ *)
 
-PROCEDURE FromInteger (val : INTEGER) : CastType.T =
+PROCEDURE FromInteger (val : INTEGER) : CastObject.T =
   BEGIN
     RETURN NEW(MpzValue,
                mpz := Mpz.NewInt(val),
                w   := BITSIZE(INTEGER));
   END FromInteger;
 
-PROCEDURE FromMpz (val : Mpz.T; width : CARDINAL) : CastType.T =
+PROCEDURE FromMpz (val : Mpz.T; width : CARDINAL) : CastObject.T =
   VAR copy := Mpz.New();
   BEGIN
     Mpz.set(copy, val);
     RETURN NEW(MpzValue, mpz := copy, w := width);
   END FromMpz;
 
-PROCEDURE ToInteger (val : CastType.T) : INTEGER =
+PROCEDURE ToInteger (val : CastObject.T) : INTEGER =
   BEGIN
     TYPECASE val OF
     | MpzValue(mv) => RETURN Mpz.ToInteger(mv.mpz);
@@ -456,7 +456,7 @@ PROCEDURE ToInteger (val : CastType.T) : INTEGER =
     END;
   END ToInteger;
 
-PROCEDURE ToMpz (val : CastType.T) : Mpz.T =
+PROCEDURE ToMpz (val : CastObject.T) : Mpz.T =
   BEGIN
     TYPECASE val OF
     | MpzValue(mv) => RETURN mv.mpz;
