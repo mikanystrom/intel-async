@@ -34,27 +34,27 @@
 \pagestyle{fancy}
 \fancyhf{}
 \lhead{CAST-3}
-\rhead{CHP Transformation Catalog}
+\rhead{CHP Transformation Handbook}
 \cfoot{\thepage}
 
-\title{CHP Transformation Catalog \\[6pt]
+\title{CHP Transformation Handbook \\[6pt]
        \large Semantics-Preserving Transformations from \\
        Sequential Specification to Hardware Implementation}
-\author{Agent B}
-\date{April 12, 2026}
+\author{Mika Nystr{\"o}m}
+\date{April 19, 2026}
 
 \begin{document}
 \maketitle
 \thispagestyle{fancy}
 
 \begin{abstract}
-This catalog documents the five principal CHP-level transformations
+This handbook documents the eleven principal CHP-level transformations
 used to derive concurrent hardware implementations from sequential
 specifications.  For each transformation, we give the name,
 description, preconditions, guarantees, a worked example in CHP-3,
-the corresponding MiniMIPS instance, and literature references.
-The catalog serves as a reference for designers applying these
-transformations and as a requirements document for tool support
+the corresponding MiniMIPS instance, and literature references where
+available.  The handbook serves as a reference for designers applying
+these transformations and as a requirements document for tool support
 in the CAST-3 synthesis flow.
 \end{abstract}
 
@@ -62,8 +62,8 @@ in the CAST-3 synthesis flow.
 \newpage
 
 %======================================================================
-\section{Overview}
-\label{sec:overview}
+\section{Introduction}
+\label{sec:intro}
 %======================================================================
 
 The Martin synthesis flow compiles a sequential CHP specification
@@ -73,41 +73,107 @@ imposed by the notation rather than by genuine data
 dependencies---and exposes parallelism that the hardware can
 exploit.
 
-The five transformations in this catalog are:
+\paragraph{The refinement framework.}\leavevmode
+Every transformation in this handbook takes a CHP program $P$ and
+produces a program $P'$ such that $P'$ \emph{refines} $P$: the
+observable behavior on external channels is preserved.  The precise
+notion of ``observable behavior'' depends on the transformation---some
+preserve trace equivalence, others preserve observational equivalence
+under slack-elastic semantics---but in every case, the designer can
+reason about correctness by checking a small, local precondition
+rather than re-verifying the entire system.
 
-\begin{enumerate}
-\item \textbf{Projection (DDD)}: Separate a variable into its own
-  server process.
-\item \textbf{Straight Pipelining}: Split a sequential loop body
-  into pipeline stages.
-\item \textbf{Multiple Tokens}: Allow multiple loop iterations to
-  be in flight simultaneously.
-\item \textbf{Representation Transformation}: Change how data is
-  encoded across an abstraction boundary.
-\item \textbf{Function Server}: Extract a computation into a shared
-  server process.
-\end{enumerate}
+\paragraph{How to use this handbook.}\leavevmode
+Start with the Quick Reference (Section~\ref{sec:quickref}) to
+identify which transformation applies to your situation.  Then
+consult the detailed section for that transformation.  The
+Composition section (Section~\ref{sec:composition}) describes
+how transformations chain together, and the MiniMIPS walkthrough
+(Section~\ref{sec:minimips}) shows a complete example.
 
-Together, these transformations take the MiniMIPS from a single
-sequential process (540 lines) to a 7-process pipelined design
-(794 lines) that executes instructions concurrently.
+\paragraph{Notation.}\leavevmode
+We use CHP-3 syntax throughout:
+\begin{itemize}[nosep]
+\item \texttt{;} for sequential composition, \texttt{,} for parallel
+\item \texttt{L?x} for receive, \texttt{L!v} for send
+\item \texttt{*[~\ldots~]} for repetition
+\item \texttt{[~g1~->~S1~[]~g2~->~S2~]} for deterministic selection
+\item \texttt{[~g1~->~S1~:~g2~->~S2~]} for nondeterministic selection
+\item \texttt{:=} for assignment, \texttt{=} for equality
+\item \texttt{\&} \texttt{|} \texttt{\^{}} \texttt{\~{}} for bitwise operators
+\item \texttt{<? cond -> e1 : e2 >} for conditional expressions
+\item \texttt{-L : port nat[8]} for port declarations (direction on name)
+\end{itemize}
 
-\begin{figure}[h]
+
+%======================================================================
+\section{Quick Reference}
+\label{sec:quickref}
+%======================================================================
+
+\subsection{Summary of Transformations}
+
+\begin{table}[h]
 \centering
-\begin{tabular}{@{}lcl@{}}
-\textbf{Sequential spec} & $\xrightarrow{\text{Projection}}$ &
-  Register file \& data memory become servers \\
-  & $\xrightarrow{\text{Pipeline}}$ &
-  Fetch $\to$ Decode $\to$ Execute $\to$ Mem $\to$ WB \\
-  & $\xrightarrow{\text{Tokens}}$ &
-  Multiple instructions in flight \\
-  & $\xrightarrow{\text{Repr.}}$ &
-  bits[32] encoding of abstract values \\
-  & $\xrightarrow{\text{Server}}$ &
-  Shared multiplier, divider \\
+\small
+\caption{All eleven transformations at a glance.}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{ID} & \textbf{Name} & \textbf{What it does} & \textbf{Guarantee} \\
+\midrule
+T1 & Projection (DDD) & Separate variable into server & Obs.\ equivalence \\
+T2 & Straight Pipelining & Split loop into stages & Trace equivalence \\
+T3 & Slack Introduction & Add buffer capacity & Obs.\ equivalence \\
+T4 & Intro.\ of Parallelism & Concurrentize sequential ops & (per sub-case) \\
+T5 & Representation & Change data encoding & Trace refinement \\
+T6 & Function Server & Extract computation to server & Obs.\ equivalence \\
+T7 & State Replication & Duplicate state for readers & Obs.\ equivalence \\
+T8 & Resource Virtualization & Mux/demux shared resource & Obs.\ equivalence \\
+T9 & Speculation & Execute before outcome known & Flush refinement \\
+T10 & Prefetching & Move request earlier in loop & Trace equivalence \\
+T11 & Reordering & Swap/parallelize indep.\ stmts & Commutativity \\
+\bottomrule
 \end{tabular}
-\caption{Transformation sequence for MiniMIPS.}
-\end{figure}
+\end{table}
+
+\subsection{Decision Flowchart}
+
+Use this flowchart to select a transformation:
+
+\begin{description}[style=nextline, leftmargin=2em]
+\item[Is a variable accessed from multiple pipeline stages?]
+  Yes $\to$ \textbf{T1 (Projection)}: extract it into a server process.
+
+\item[Is a loop body doing too much work per iteration?]
+  Yes $\to$ \textbf{T2 (Pipeline)}: split at cut points into stages.
+
+\item[Are pipeline stages stalling on each other?]
+  Yes $\to$ \textbf{T3 (Slack)}: add channel buffers between stages.
+
+\item[Are two sequential operations independent?]
+  Yes $\to$ \textbf{T4a/T11 (Parallelism/Reordering)}: run them concurrently.
+
+\item[Do dependent operations overlap across iterations?]
+  Yes $\to$ \textbf{T4b--T4e}: apply hazard resolution (stall/forward/speculate).
+
+\item[Is a data type too abstract for hardware?]
+  Yes $\to$ \textbf{T5 (Representation)}: refine through $(\alpha, \gamma)$.
+
+\item[Is a computation used by multiple callers?]
+  Yes $\to$ \textbf{T6 (Function Server)}: extract and share it.
+
+\item[Is a shared server a read bottleneck?]
+  Yes $\to$ \textbf{T7 (State Replication)}: duplicate state for readers.
+
+\item[Do multiple units need exclusive access to one resource?]
+  Yes $\to$ \textbf{T8 (Resource Virtualization)}: add mux/arbiter.
+
+\item[Is a control decision on the critical path?]
+  Yes $\to$ \textbf{T9 (Speculation)}: execute speculatively, commit or rollback.
+
+\item[Is a memory access latency dominating cycle time?]
+  Yes $\to$ \textbf{T10 (Prefetching)}: overlap fetch with prior computation.
+\end{description}
 
 
 %======================================================================
@@ -470,10 +536,7 @@ T4e: Arbitration & Mutual exclusion & $\forall$ schedules \\
 \end{tabular}
 \end{center}
 
-% Old duplicate T4 discussion removed (reviewed and subsumed
-% by the T4a--T4e framework above).
 
-% (Original T4 detail removed — subsumed by T4a--T4e above.)
 %======================================================================
 \section{T5: Representation Transformation (Abstraction)}
 \label{sec:repr}
@@ -620,7 +683,342 @@ shared servers in CHP.
 
 
 %======================================================================
-\section{Writing Transformations in CHP-3}
+\section{T7: State Replication}
+\label{sec:replication}
+%======================================================================
+
+\paragraph{Short name.}\leavevmode Replication.
+
+\paragraph{Long name.}\leavevmode State Replication / Read-Path Duplication.
+
+\paragraph{Description.}\leavevmode
+When multiple processes need to read the same state, and the
+single server holding that state becomes a throughput bottleneck,
+replicate the state into multiple copies.  The writer broadcasts
+updates to all replicas; each reader uses its own local copy.
+This trades storage (duplicated state) for concurrency (readers
+never contend with each other).
+
+\paragraph{Precondition.}\leavevmode
+Writes must be infrequent relative to reads, so that the
+broadcast cost is amortized.  All replicas must receive every
+write in the same order, ensuring they remain consistent.
+Formally: the write channel must have a well-defined total order,
+and each replica must consume writes in that order before
+servicing any subsequent read.
+
+\paragraph{Guarantee.}\leavevmode
+\emph{Observational equivalence}: each reader sees the same value
+sequence it would see from the single original server, for all
+interleavings of reads and writes.
+
+\paragraph{Before (single server).}\leavevmode
+\begin{lstlisting}
+(* One RegFile server, two readers contend *)
+chp {
+  var reg : array [0..31] of bits[32];
+  var rn : bits[5]; var wn : bits[5];
+  var wv : bits[32];
+  *[ [ #RdA -> RdA?rn; RespA!reg[rn]
+     :  #RdB -> RdB?rn; RespB!reg[rn]
+     :  #Wr  -> Wr?wn; WrV?wv; reg[wn] := wv
+     ]
+  ]
+}
+\end{lstlisting}
+
+\paragraph{After (replicated).}\leavevmode
+\begin{lstlisting}
+(* Replica A: serves reader A *)
+chp {
+  var reg : array [0..31] of bits[32];
+  var rn : bits[5]; var wn : bits[5];
+  var wv : bits[32];
+  *[ [ #RdA -> RdA?rn; RespA!reg[rn]
+     :  #WrA -> WrA?wn; WrVA?wv; reg[wn] := wv
+     ]
+  ]
+}
+
+(* Replica B: serves reader B --- same structure *)
+
+(* Writer broadcasts to both replicas *)
+chp {
+  var wn : bits[5]; var wv : bits[32];
+  *[ Wr?wn; WrV?wv;
+     WrA!wn, WrB!wn; WrVA!wv, WrVB!wv ]
+}
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}\leavevmode
+The register file is read by Decode (for rs and rt) and by
+Writeback (for forwarding checks).  If the single RegFile server
+becomes a bottleneck, replicate it: one copy serves Decode reads,
+one serves Writeback reads.  Writeback broadcasts every register
+write to both copies.  Not applied in the current baseline design.
+
+
+%======================================================================
+\section{T8: Resource Virtualization}
+\label{sec:virtualization}
+%======================================================================
+
+\paragraph{Short name.}\leavevmode Virtualization.
+
+\paragraph{Long name.}\leavevmode Resource Virtualization / Multiplexed Sharing.
+
+\paragraph{Description.}\leavevmode
+Multiple logical resources share one physical resource through
+time-division multiplexing.  A multiplexer gathers requests from
+multiple clients, an arbiter selects one, the physical resource
+processes it, and a demultiplexer routes the result back to the
+correct client.  This is the inverse of T7: where T7 trades
+area for throughput, T8 trades throughput for area.
+
+\paragraph{Precondition.}\leavevmode
+The physical resource must be reusable: after serving one
+request, it must be ready for the next with no residual state
+(or residual state must be explicitly saved and restored).
+The arbiter must be fair to prevent starvation.
+
+\paragraph{Guarantee.}\leavevmode
+\emph{Observational equivalence}: each client sees the same
+request-response behavior as if it had a dedicated resource,
+modulo timing.
+
+\paragraph{Before (dedicated resources).}\leavevmode
+\begin{lstlisting}
+(* Two separate memory ports *)
+chp {
+  var a1 : bits[16]; var d1 : bits[32];
+  *[ Req1?a1; Resp1!mem[a1] ]
+}
+chp {
+  var a2 : bits[16]; var d2 : bits[32];
+  *[ Req2?a2; Resp2!mem[a2] ]
+}
+\end{lstlisting}
+
+\paragraph{After (virtualized).}\leavevmode
+\begin{lstlisting}
+(* Arbiter + mux: selects one requester *)
+chp {
+  var a : bits[16]; var tag : bits[1];
+  *[ [ #Req1 -> Req1?a; tag := 0
+     :  #Req2 -> Req2?a; tag := 1
+     ];
+     MemReq!a; MemResp?d;
+     [ tag = 0 -> Resp1!d
+     [] tag = 1 -> Resp2!d
+     ]
+  ]
+}
+
+(* Single physical memory *)
+chp {
+  var a : bits[16]; var d : bits[32];
+  *[ MemReq?a; d := mem[a]; MemResp!d ]
+}
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}\leavevmode
+Multiple functional units (ALU, multiplier, divider) could share
+a single result-write port to the register file.  The arbiter
+ensures only one writes per cycle.  Not applied in the current
+baseline design, where each unit has a dedicated path.
+
+
+%======================================================================
+\section{T9: Speculation}
+\label{sec:speculation}
+%======================================================================
+
+\paragraph{Short name.}\leavevmode Speculation.
+
+\paragraph{Long name.}\leavevmode Speculative Execution with Commit/Rollback.
+
+\paragraph{Description.}\leavevmode
+Execute a computation before its controlling condition is known.
+Fork the speculative work in parallel with the condition
+evaluation.  When the condition resolves, either commit the
+speculative result (if correct) or discard it (rollback).
+This removes the condition evaluation from the critical path.
+
+This is closely related to T4d (speculative execution within the
+parallelism framework), but presented here as a standalone
+transformation with explicit commit/rollback channels.
+
+\paragraph{Precondition.}\leavevmode
+The speculative computation must be \emph{side-effect free} or its
+side effects must be reversible.  Specifically: no channel sends
+on external ports, no irreversible state mutation.  The
+confirmation signal must eventually arrive (no deadlock on the
+commit/rollback channel).
+
+\paragraph{Guarantee.}\leavevmode
+\emph{Flush-based refinement}: after draining all in-flight
+speculative operations, the state matches what the sequential
+(non-speculative) execution would have produced.
+
+\paragraph{Before (sequential).}\leavevmode
+\begin{lstlisting}
+chp {
+  var cond : bits[1]; var x, r : bits[32];
+  *[ CondEval?cond; In?x;
+     [ cond = 1 -> r := f(x); Out!r
+     [] cond = 0 -> skip
+     ]
+  ]
+}
+\end{lstlisting}
+
+\paragraph{After (speculative).}\leavevmode
+\begin{lstlisting}
+chp {
+  var cond : bits[1]; var x, r : bits[32];
+  *[ (* fork: speculate f(x) while evaluating cond *)
+     In?x;
+     r := f(x),         (* speculative computation *)
+     CondEval?cond;      (* condition arrives *)
+     [ cond = 1 -> Out!r (* commit *)
+     [] cond = 0 -> skip (* discard *)
+     ]
+  ]
+}
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}\leavevmode
+Branch prediction: the pipeline speculatively fetches and
+decodes the instruction at the predicted target while the
+branch condition is still being evaluated in Execute.  The
+Writeback stage acts as the commit point---if the branch was
+mispredicted, the speculatively fetched instructions are
+discarded and the pipeline is refilled from the correct target.
+
+
+%======================================================================
+\section{T10: Prefetching}
+\label{sec:prefetching}
+%======================================================================
+
+\paragraph{Short name.}\leavevmode Prefetch.
+
+\paragraph{Long name.}\leavevmode Communication Prefetching / Request Hoisting.
+
+\paragraph{Description.}\leavevmode
+Move a data request (channel send for a read request) earlier in
+the loop body so that the response arrives before it is needed.
+This overlaps the communication latency of the request with
+useful computation, hiding the access delay.
+
+\paragraph{Precondition.}\leavevmode
+The prefetch request must not depend on any computation that
+follows the original request point.  The request must be
+idempotent or the protocol must tolerate early requests (i.e.,
+the server does not change state upon receiving the request
+until explicitly told to commit).
+
+\paragraph{Guarantee.}\leavevmode
+\emph{Trace equivalence}: the sequence of values on every
+external channel is identical.  Only the timing changes---the
+response arrives earlier, overlapping with prior computation.
+
+\paragraph{Before (request in place).}\leavevmode
+\begin{lstlisting}
+chp {
+  var pc : bits[32]; var instr, result : bits[32];
+  *[ (* compute on current instruction *)
+     result := execute(instr);
+     Out!result;
+     (* then fetch next *)
+     IMem_req!pc; IMem_resp?instr;
+     pc := pc + 4 ]
+}
+\end{lstlisting}
+
+\paragraph{After (prefetched).}\leavevmode
+\begin{lstlisting}
+chp {
+  var pc : bits[32]; var instr, result : bits[32];
+  (* initial fetch *)
+  IMem_req!pc; IMem_resp?instr; pc := pc + 4;
+  *[ (* prefetch next while executing current *)
+     IMem_req!pc,
+     result := execute(instr);
+     Out!result;
+     IMem_resp?instr;
+     pc := pc + 4 ]
+}
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}\leavevmode
+The Fetch stage prefetches the next instruction: it sends the
+next PC to instruction memory while the current instruction is
+being forwarded to Decode.  This hides the instruction memory
+access latency behind the Decode/Execute pipeline work.
+
+
+%======================================================================
+\section{T11: Reordering}
+\label{sec:reordering}
+%======================================================================
+
+\paragraph{Short name.}\leavevmode Reorder.
+
+\paragraph{Long name.}\leavevmode Statement Reordering / Independent Parallelization.
+
+\paragraph{Description.}\leavevmode
+Two sequential statements that are provably independent---their
+read and write sets do not overlap---can be reordered or executed
+in parallel.  This is T4a applied at the individual-statement
+level within a single process body.  Replace \texttt{S1; S2} with
+\texttt{S1, S2} (parallel) or \texttt{S2; S1} (reordered) when
+the independence condition holds.
+
+\paragraph{Precondition.}\leavevmode
+Let $R(S)$ be the read set and $W(S)$ the write set of statement
+$S$.  The statements are independent when:
+\[
+W(S_1) \cap R(S_2) = \emptyset \quad \wedge \quad
+R(S_1) \cap W(S_2) = \emptyset \quad \wedge \quad
+W(S_1) \cap W(S_2) = \emptyset
+\]
+
+\paragraph{Guarantee.}\leavevmode
+\emph{Commutativity}: both orderings (and parallel execution)
+produce the same final state and the same values on all channels.
+
+\paragraph{Before (sequential).}\leavevmode
+\begin{lstlisting}
+chp {
+  var a, b, c, d : bits[32];
+  *[ In1?a; In2?b;
+     c := a + 1;   (* writes c, reads a *)
+     d := b + 2;   (* writes d, reads b *)
+     Out1!c; Out2!d ]
+}
+\end{lstlisting}
+
+\paragraph{After (parallelized).}\leavevmode
+\begin{lstlisting}
+chp {
+  var a, b, c, d : bits[32];
+  *[ In1?a; In2?b;
+     c := a + 1,   (* parallel: disjoint sets *)
+     d := b + 2;
+     Out1!c; Out2!d ]
+}
+\end{lstlisting}
+
+\paragraph{MiniMIPS instance.}\leavevmode
+In the Decode stage, reading the rs and rt register values are
+independent operations (they read different register indices into
+different variables).  These can be performed in parallel:
+\texttt{RsReq!rs, RtReq!rt; RsResp?rs\_val, RtResp?rt\_val}.
+
+
+%======================================================================
+\section{CHP-3 Language Support}
 \label{sec:chp3}
 %======================================================================
 
@@ -641,7 +1039,7 @@ against the port types of the instantiated processes.  This catches
 wiring errors at elaboration time.
 
 \paragraph{Abstraction declarations for representation.}\leavevmode
-The \texttt{abstraction} declaration (T4) is a first-class
+The \texttt{abstraction} declaration (T5) is a first-class
 language construct.  The $\alpha$ and $\gamma$ functions are
 executable procedures, type-checked by the elaborator, and
 emitted as Lean definitions for proof.
@@ -659,7 +1057,127 @@ pattern where the server is parameterized by the operation width.
 
 
 %======================================================================
-\section{Broader Theoretical Foundations}
+\section{Composition}
+\label{sec:composition}
+%======================================================================
+
+Transformations rarely appear in isolation.  This section
+describes how they compose and identifies common sequences.
+
+\paragraph{T1 + T7: Project then Replicate.}\leavevmode
+First extract a variable into a server (T1), then replicate that
+server for multiple readers (T7).  The projection creates a clean
+server interface; the replication duplicates it.  This is the
+standard path for high-fanout state like the register file.
+
+\paragraph{T2 + T3: Pipeline then Slack.}\leavevmode
+First split a loop body into stages (T2), then add buffering
+between stages (T3).  T2 creates the concurrent structure;
+T3 adds the buffer capacity needed for throughput.  Almost every
+pipeline applies this pair.
+
+\paragraph{T1 + T2 + T3: Standard Pipeline Decomposition.}\leavevmode
+The canonical three-step sequence for deriving a pipeline from a
+sequential spec:
+\begin{enumerate}[nosep]
+\item T1: Project shared state (register file, data memory) into
+  servers.
+\item T2: Cut the remaining loop body into pipeline stages.
+\item T3: Add slack for multi-token operation.
+\end{enumerate}
+This is precisely the transformation chain applied to MiniMIPS
+(Section~\ref{sec:minimips}).
+
+\paragraph{T8 + T9: Virtualize then Speculate.}\leavevmode
+When a virtualized resource (T8) is on the critical path,
+speculation (T9) can hide the arbitration latency.  The client
+speculatively computes with a predicted result while waiting
+for the actual response from the shared resource.
+
+\paragraph{T2 + T11: Pipeline then Reorder.}\leavevmode
+After pipelining (T2), individual stages may contain sequential
+operations that are independent.  Applying T11 within each stage
+parallelizes them, reducing the stage's cycle time.
+
+\paragraph{Composability guarantee.}\leavevmode
+Each transformation preserves observational equivalence (or trace
+refinement for T5).  Since refinement is transitive, any sequence
+of valid transformations produces a correct result.  The order
+matters for applicability (preconditions may depend on prior
+transformations) but not for correctness of the final design.
+
+
+%======================================================================
+\section{Applying to MiniMIPS}
+\label{sec:minimips}
+%======================================================================
+
+This section walks through the MiniMIPS sequential specification
+to show how the transformations produce the 5-stage pipeline.
+
+\paragraph{Starting point: MipsSeq.cast3.}\leavevmode
+The sequential specification is a single process with a register
+file (\texttt{reg[0..31]}), data memory, and a loop body that
+fetches, decodes, executes, accesses memory, and writes back---all
+sequentially.  Approximately 540 lines.
+
+\paragraph{Step 1: T1 (Projection).}\leavevmode
+Project the register file and data memory into server processes:
+\begin{itemize}[nosep]
+\item \texttt{RegFile.cast3}: Owns \texttt{reg[0..31]}.  Serves
+  read requests from Decode and write requests from Writeback.
+\item \texttt{DataMem.cast3}: Owns the data memory array.  Serves
+  load/store requests from MemStage.
+\end{itemize}
+The main process now communicates with these servers through
+channels instead of accessing variables directly.
+
+\paragraph{Step 2: T2 (Pipeline).}\leavevmode
+Cut the remaining loop body at four points, yielding five stages:
+\begin{itemize}[nosep]
+\item \texttt{Fetch.cast3}: PC management, instruction memory read.
+\item \texttt{Decode.cast3}: Instruction field extraction, register
+  read via RegFile.
+\item \texttt{Execute.cast3}: ALU operations, branch resolution.
+\item \texttt{MemStage.cast3}: Data memory access via DataMem.
+\item \texttt{Writeback.cast3}: Register write via RegFile, branch
+  feedback to Fetch.
+\end{itemize}
+
+\paragraph{Step 3: T3 (Slack).}\leavevmode
+Add channel buffers between stages to allow multiple instructions
+in flight.  The inter-stage channels carry the live variables
+at each cut point.
+
+\paragraph{Step 4: T6 (Function Server)---future.}\leavevmode
+Extract the multiplier and divider from Execute into a shared
+server process.  This is planned but not yet applied in the
+current baseline.
+
+\paragraph{Result.}\leavevmode
+The final design comprises 7 concurrent processes (5 stages + 2
+servers), totaling approximately 794 lines.  Every transformation
+preserves the observable behavior: the same instruction sequence
+produces the same register and memory state.
+
+\begin{figure}[h]
+\centering
+\begin{tabular}{@{}lcl@{}}
+\textbf{Sequential spec} & $\xrightarrow{\text{T1: Projection}}$ &
+  Register file \& data memory become servers \\
+  & $\xrightarrow{\text{T2: Pipeline}}$ &
+  Fetch $\to$ Decode $\to$ Execute $\to$ Mem $\to$ WB \\
+  & $\xrightarrow{\text{T3: Slack}}$ &
+  Multiple instructions in flight \\
+  & $\xrightarrow{\text{T6: Server}}$ &
+  Shared multiplier, divider (future) \\
+\end{tabular}
+\caption{Transformation chain for MiniMIPS.}
+\end{figure}
+
+
+%======================================================================
+\section{Broader Foundations}
 \label{sec:foundations}
 %======================================================================
 
@@ -733,25 +1251,49 @@ framework.
   \textbf{MIPS files} \\
 \midrule
 T1: Projection &
-  T5 (server) &
+  T6 (server), T7 (replication) &
   T2 (pipeline) &
-  regfile, datamem \\
+  RegFile, DataMem \\
 T2: Pipeline &
-  T3 (tokens) &
-  T1 (projection) &
-  fetch--writeback \\
-T3: Tokens &
+  T3 (slack) &
+  T1 (projection), T11 (reorder) &
+  Fetch--Writeback \\
+T3: Slack &
   T2 (pipeline) &
   T1 (projection) &
   (buffer insertion) \\
-T4: Representation &
+T4: Parallelism &
+  T9 (speculation), T11 (reorder) &
+  All &
+  (hazard logic) \\
+T5: Representation &
   (independent) &
   All &
   levels/ \\
-T5: Function server &
+T6: Function server &
   T1 (projection) &
-  T2 (pipeline) &
+  T2 (pipeline), T8 (virtual.) &
   (future: multiplier) \\
+T7: Replication &
+  T1 (projection) &
+  T1 (projection) &
+  (future: RegFile) \\
+T8: Virtualization &
+  T6 (server), T4e (arbiter) &
+  T9 (speculation) &
+  (future: mem port) \\
+T9: Speculation &
+  T4d (spec.\ exec.) &
+  T8 (virtualization) &
+  (branch prediction) \\
+T10: Prefetching &
+  T11 (reordering) &
+  T2 (pipeline) &
+  Fetch \\
+T11: Reordering &
+  T4a (indep.\ parallel.) &
+  T2 (pipeline) &
+  Decode \\
 \bottomrule
 \end{tabular}
 \end{table}
