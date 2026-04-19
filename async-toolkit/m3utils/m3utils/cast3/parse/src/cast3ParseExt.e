@@ -913,6 +913,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   ghost_var_decl_init { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   ghost_assign      { $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
+  chp_seq_reduce    { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
   chp_var_block     { $$.val := "(chp-block (seq " & $1 & " " & $2 & "))"; $$.cnt := 1 }
@@ -1060,6 +1061,11 @@ primary_expr: { val : TEXT; }
   unpack     { $$.val := "(unpack " & $1 & ")" }
   unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
   log2       { $$.val := "(log2 " & $1 & ")" }
+  min        { $$.val := "(min " & $1 & " " & $2 & ")" }
+  max        { $$.val := "(max " & $1 & " " & $2 & ")" }
+  abs_expr   { $$.val := "(abs " & $1 & ")" }
+  b2i        { $$.val := "(b2i " & $1 & ")" }
+  i2b        { $$.val := "(i2b " & $1 & ")" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
   some       { $$.val := "(some " & $1 & ")" }

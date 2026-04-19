@@ -10,4 +10,4 @@
     (reveal "T" (process
       (chp
         (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (loop
-          (seq (assign (ident "x") (peek (ident "L"))) (send (ident "R") (recv-expression (ident "L"))) (send (ident "R") (cond-expr (gt (ident "x") (int-lit 10)) (ident "x") (int-lit 0))) (send (ident "R") (call "b2i" (gt (ident "x") (int-lit 5)))))))))))))
+          (seq (assign (ident "x") (peek (ident "L"))) (send (ident "R") (recv-expression (ident "L"))) (send (ident "R") (cond-expr (gt (ident "x") (int-lit 10)) (ident "x") (int-lit 0))) (send (ident "R") (b2i (gt (ident "x") (int-lit 5)))))))))))))

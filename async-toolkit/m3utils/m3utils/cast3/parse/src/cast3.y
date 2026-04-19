@@ -318,6 +318,7 @@ chp_atomic:
   ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr '=' expr
   ghost_assign             T_GHOST lvalue T_ASSIGN expr
   chp_elab_loop            '<' T_IDENT ':' range ':' chp_body '>'
+  chp_seq_reduce           '<' ';' T_IDENT ':' range ':' chp_body '>'
   chp_elab_par_loop        '<' ',' T_IDENT ':' range ':' chp_body '>'
   chp_block                T_BEGIN chp_body T_END
   chp_var_block            T_VAR var_block_items T_BEGIN chp_body T_END
@@ -467,6 +468,11 @@ primary_expr:
   unpack                   T_UNPACK '(' expr ')'
   unpack_typed             T_UNPACK '(' expr ',' type_expr ')'
   log2                     T_LOG2 '(' expr ')'
+  min                      T_MIN '(' expr ',' expr ')'
+  max                      T_MAX '(' expr ',' expr ')'
+  abs_expr                 T_ABS '(' expr ')'
+  b2i                      T_B2I '(' expr ')'
+  i2b                      T_I2B '(' expr ')'
   set_literal              T_SET T_OF type_expr '{' enum_list '}'
   string_conv              T_STRING_KW '(' expr ',' expr ')'
 
