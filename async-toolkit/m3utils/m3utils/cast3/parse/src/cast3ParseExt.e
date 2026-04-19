@@ -61,6 +61,7 @@ PROCEDURE QNameRaw(val : TEXT; cnt : INTEGER) : TEXT =
         actuals := Text.Sub(rest, 0, j);
         member := Text.Sub(rest, j + 1);
         RETURN "(inst-qualified " & Q(name) & " (actuals " & actuals & ") " & Q(member) & ")"
+    | 5, 6 => RETURN val
     ELSE RETURN val END
   END QNameRaw;
 
@@ -93,6 +94,7 @@ PROCEDURE QNameToType(val : TEXT; cnt : INTEGER) : TEXT =
         actuals := Text.Sub(rest, 0, j);
         member := Text.Sub(rest, j + 1);
         RETURN "(inst-type " & Q(name) & " (actuals " & actuals & ") " & Q(member) & ")"
+    | 5, 6 => RETURN val
     ELSE RETURN val END
   END QNameToType;
 
@@ -292,6 +294,39 @@ PROCEDURE EmitCall(lvText, args : TEXT) : TEXT =
     RETURN "(call-lvalue " & lvText & argTail & ")"
   END EmitCall;
 
+(* Convert qualified_name to an expression S-expression:
+     cnt=1: (ident "Foo")
+     cnt=2: (field-access (ident "A") "B")
+     cnt=3: EmitCall on simple name
+     cnt=4: field-access on inst-qualified
+     cnt=5,6: already S-expression *)
+PROCEDURE QNameToExpr(val : TEXT; cnt : INTEGER) : TEXT =
+  VAR j : INTEGER; name, rest, actuals, member : TEXT;
+  BEGIN
+    CASE cnt OF
+    | 1 => RETURN "(ident " & Q(val) & ")"
+    | 2 =>
+        j := Text.FindChar(val, '\001');
+        name := Text.Sub(val, 0, j);
+        rest := Text.Sub(val, j + 1);
+        RETURN "(field-access (ident " & Q(name) & ") " & Q(rest) & ")"
+    | 3 =>
+        j := Text.FindChar(val, '\001');
+        name := Text.Sub(val, 0, j);
+        actuals := Text.Sub(val, j + 1);
+        RETURN EmitCall("(ident " & Q(name) & ")", actuals)
+    | 4 =>
+        j := Text.FindChar(val, '\001');
+        name := Text.Sub(val, 0, j);
+        rest := Text.Sub(val, j + 1);
+        j := Text.FindChar(rest, '\001');
+        actuals := Text.Sub(rest, 0, j);
+        member := Text.Sub(rest, j + 1);
+        RETURN EmitCall("(field-access (ident " & Q(name) & ") " & Q(member) & ")", actuals)
+    | 5, 6 => RETURN val
+    ELSE RETURN val END
+  END QNameToExpr;
+
 PROCEDURE PrsJoin(prev, tok : TEXT) : TEXT =
   VAR plen := Text.Length(prev); lastch, tokch : CHAR;
   BEGIN
@@ -328,13 +363,65 @@ top_level: { val : TEXT; }
   interface     { $$.val := "  (interface " & Q($1) & "\n" & $2 & ")" }
   module        { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
   module_exp    { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
-  intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
-  intf_inst_short { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
+  intf_inst     {
+    IF $2.cnt = 3 THEN
+      VAR j := Text.FindChar($2, '\001');
+          gen := Text.Sub($2, 0, j);
+          act := Text.Sub($2, j + 1);
+      BEGIN
+        $$.val := "  (interface-inst " & Q($1) & " " & Q(gen) & " (actuals " & act & "))"
+      END
+    ELSIF $2.cnt = 1 THEN
+      $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals))"
+    ELSE
+      $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & ")"
+    END
+  }
+  intf_inst_short {
+    IF $2.cnt = 3 THEN
+      VAR j := Text.FindChar($2, '\001');
+          gen := Text.Sub($2, 0, j);
+          act := Text.Sub($2, j + 1);
+      BEGIN
+        $$.val := "  (interface-inst " & Q($1) & " " & Q(gen) & " (actuals " & act & "))"
+      END
+    ELSIF $2.cnt = 1 THEN
+      $$.val := "  (interface-inst " & Q($1) & " " & Q($2) & " (actuals))"
+    ELSE
+      $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & ")"
+    END
+  }
   implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
 
 qualified_name: { val : TEXT; cnt : INTEGER; }
   plain          { $$.val := $1; $$.cnt := 1 }
-  qualified      { $$.val := $1 & "\001" & $2; $$.cnt := 2 }
+  qualified      {
+    IF $1.cnt = 3 THEN
+      $$.val := $1 & "\001" & $2; $$.cnt := 4
+    ELSIF $1.cnt >= 5 THEN
+      $$.val := "(field-access " & $1 & " " & Q($2) & ")"; $$.cnt := 5
+    ELSE
+      $$.val := $1 & "\001" & $2; $$.cnt := 2
+    END
+  }
+  instantiated   {
+    IF $1.cnt = 1 THEN
+      $$.val := $1 & "\001" & $2; $$.cnt := 3
+    ELSIF $1.cnt = 2 THEN
+      VAR j := Text.FindChar($1, '\001');
+          intf := Text.Sub($1, 0, j);
+          name := Text.Sub($1, j + 1);
+      BEGIN
+        $$.val := intf & "\001" & $2 & "\001" & name; $$.cnt := 4
+      END
+    ELSE
+      VAR base := QNameToExpr($1, $1.cnt); BEGIN
+        $$.val := EmitCall(base, $2); $$.cnt := 5
+      END
+    END
+  }
+  array_access   { $$.val := "(array-access " & QNameToExpr($1, $1.cnt) & " " & $2 & ")"; $$.cnt := 5 }
+  bitrange_access { $$.val := "(bit-range " & QNameToExpr($1, $1.cnt) & " " & $2 & " " & $3 & ")"; $$.cnt := 6 }
 
 export_list: { val : TEXT; }
   single { $$.val := QNameRaw($1, $1.cnt) }
@@ -461,69 +548,203 @@ subcells_stmt: { val : TEXT; }
   chan_decl       { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
   chan_array_decl { $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " " & $3 & ")" }
   chan_decl_slack { $$.val := "        (chan-decl " & Q($1) & " " & $2 & " (slack " & $3 & "))" }
-  instance   { $$.val := "        (instance " & Q($1) & "\n          " & QNameToType($2, $2.cnt) & "\n          (actuals " & $3 & ")\n          (bindings " & $4 & "))" }
-  instance_simple {
-    IF Text.Empty($4) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($2, $2.cnt) & "\n          (bindings " & $3 & "))"
-    ELSE
-      VAR
-        sep := Text.FindChar($4, '\001');
-        member := Text.Sub($4, 0, sep);
-        bindings := Text.Sub($4, sep + 1);
-        gen_name := UnwrapQName(QNameToType($2, $2.cnt));
+  instance {
+    IF $2.cnt = 3 THEN
+      VAR j := Text.FindChar($2, '\001');
+          gen := Text.Sub($2, 0, j);
+          act := Text.Sub($2, j + 1);
       BEGIN
-        $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
-                  & Q(gen_name) & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
-                  & bindings & "))"
+        IF Text.Empty($4) THEN
+          $$.val := "        (instance " & Q($1) & "\n          (named-type " & Q(gen) & ")\n          (actuals " & act & ")\n          (bindings " & $3 & "))"
+        ELSE
+          VAR sep := Text.FindChar($4, '\001');
+              member := Text.Sub($4, 0, sep);
+              bindings := Text.Sub($4, sep + 1);
+          BEGIN
+            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen) & " (actuals " & act & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+          END
+        END
+      END
+    ELSIF $2.cnt = 4 THEN
+      VAR j := Text.FindChar($2, '\001');
+          intf := Text.Sub($2, 0, j);
+          rest := Text.Sub($2, j + 1);
+          k := Text.FindChar(rest, '\001');
+          act := Text.Sub(rest, 0, k);
+          name := Text.Sub(rest, k + 1);
+      BEGIN
+        IF Text.Empty($4) THEN
+          $$.val := "        (instance " & Q($1) & "\n          (qualified-type " & Q(intf) & " " & Q(name) & ")\n          (actuals " & act & ")\n          (bindings " & $3 & "))"
+        ELSE
+          VAR sep := Text.FindChar($4, '\001');
+              member := Text.Sub($4, 0, sep);
+              bindings := Text.Sub($4, sep + 1);
+          BEGIN
+            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(intf) & " (actuals " & act & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+          END
+        END
+      END
+    ELSE
+      IF Text.Empty($4) THEN
+        $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($2, $2.cnt) & "\n          (bindings " & $3 & "))"
+      ELSE
+        VAR sep := Text.FindChar($4, '\001');
+            member := Text.Sub($4, 0, sep);
+            bindings := Text.Sub($4, sep + 1);
+            gen_name := UnwrapQName(QNameToType($2, $2.cnt));
+        BEGIN
+          $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen_name) & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+        END
       END
     END
   }
-  array_inst     { $$.val := "        (instance " & Q($1) & "\n          " & QNameToType($3, $3.cnt) & "\n          (actuals " & $4 & ")\n          (bindings " & $5 & "))" }
-  array_inst_simple {
-    IF Text.Empty($5) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($3, $3.cnt) & "\n          (bindings " & $4 & "))"
-    ELSE
-      VAR
-        sep := Text.FindChar($5, '\001');
-        member := Text.Sub($5, 0, sep);
-        bindings := Text.Sub($5, sep + 1);
-        gen_name := UnwrapQName(QNameToType($3, $3.cnt));
+  array_inst {
+    IF $3.cnt = 3 THEN
+      VAR j := Text.FindChar($3, '\001');
+          gen := Text.Sub($3, 0, j);
+          act := Text.Sub($3, j + 1);
       BEGIN
-        $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
-                  & Q(gen_name) & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings "
-                  & bindings & "))"
+        IF Text.Empty($5) THEN
+          $$.val := "        (instance " & Q($1) & "\n          (named-type " & Q(gen) & ")\n          (actuals " & act & ")\n          (bindings " & $4 & "))"
+        ELSE
+          VAR sep := Text.FindChar($5, '\001');
+              member := Text.Sub($5, 0, sep);
+              bindings := Text.Sub($5, sep + 1);
+          BEGIN
+            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen) & " (actuals " & act & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+          END
+        END
+      END
+    ELSIF $3.cnt = 4 THEN
+      VAR j := Text.FindChar($3, '\001');
+          intf := Text.Sub($3, 0, j);
+          rest := Text.Sub($3, j + 1);
+          k := Text.FindChar(rest, '\001');
+          act := Text.Sub(rest, 0, k);
+          name := Text.Sub(rest, k + 1);
+      BEGIN
+        IF Text.Empty($5) THEN
+          $$.val := "        (instance " & Q($1) & "\n          (qualified-type " & Q(intf) & " " & Q(name) & ")\n          (actuals " & act & ")\n          (bindings " & $4 & "))"
+        ELSE
+          VAR sep := Text.FindChar($5, '\001');
+              member := Text.Sub($5, 0, sep);
+              bindings := Text.Sub($5, sep + 1);
+          BEGIN
+            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(intf) & " (actuals " & act & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+          END
+        END
+      END
+    ELSE
+      IF Text.Empty($5) THEN
+        $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($3, $3.cnt) & "\n          (bindings " & $4 & "))"
+      ELSE
+        VAR sep := Text.FindChar($5, '\001');
+            member := Text.Sub($5, 0, sep);
+            bindings := Text.Sub($5, sep + 1);
+            gen_name := UnwrapQName(QNameToType($3, $3.cnt));
+        BEGIN
+          $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen_name) & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+        END
       END
     END
   }
-  new_instance   {
-    IF Text.Empty($4) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($2, $2.cnt) & "\n          (bindings " & $3 & "))"
-    ELSE
-      VAR
-        sep := Text.FindChar($4, '\001');
-        member := Text.Sub($4, 0, sep);
-        bindings := Text.Sub($4, sep + 1);
-        gen_name := UnwrapQName(QNameToType($2, $2.cnt));
+  new_instance {
+    IF $2.cnt = 3 THEN
+      VAR j := Text.FindChar($2, '\001');
+          gen := Text.Sub($2, 0, j);
+          act := Text.Sub($2, j + 1);
       BEGIN
-        $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
-                  & Q(gen_name) & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
-                  & bindings & "))"
+        IF Text.Empty($4) THEN
+          $$.val := "        (instance " & Q($1) & "\n          (named-type " & Q(gen) & ")\n          (actuals " & act & ")\n          (bindings " & $3 & "))"
+        ELSE
+          VAR sep := Text.FindChar($4, '\001');
+              member := Text.Sub($4, 0, sep);
+              bindings := Text.Sub($4, sep + 1);
+          BEGIN
+            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen) & " (actuals " & act & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+          END
+        END
+      END
+    ELSIF $2.cnt = 4 THEN
+      VAR j := Text.FindChar($2, '\001');
+          intf := Text.Sub($2, 0, j);
+          rest := Text.Sub($2, j + 1);
+          k := Text.FindChar(rest, '\001');
+          act := Text.Sub(rest, 0, k);
+          name := Text.Sub(rest, k + 1);
+      BEGIN
+        IF Text.Empty($4) THEN
+          $$.val := "        (instance " & Q($1) & "\n          (qualified-type " & Q(intf) & " " & Q(name) & ")\n          (actuals " & act & ")\n          (bindings " & $3 & "))"
+        ELSE
+          VAR sep := Text.FindChar($4, '\001');
+              member := Text.Sub($4, 0, sep);
+              bindings := Text.Sub($4, sep + 1);
+          BEGIN
+            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(intf) & " (actuals " & act & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+          END
+        END
+      END
+    ELSE
+      IF Text.Empty($4) THEN
+        $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($2, $2.cnt) & "\n          (bindings " & $3 & "))"
+      ELSE
+        VAR sep := Text.FindChar($4, '\001');
+            member := Text.Sub($4, 0, sep);
+            bindings := Text.Sub($4, sep + 1);
+            gen_name := UnwrapQName(QNameToType($2, $2.cnt));
+        BEGIN
+          $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen_name) & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+        END
       END
     END
   }
   new_array_inst {
-    IF Text.Empty($5) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($3, $3.cnt) & "\n          (bindings " & $4 & "))"
-    ELSE
-      VAR
-        sep := Text.FindChar($5, '\001');
-        member := Text.Sub($5, 0, sep);
-        bindings := Text.Sub($5, sep + 1);
-        gen_name := UnwrapQName(QNameToType($3, $3.cnt));
+    IF $3.cnt = 3 THEN
+      VAR j := Text.FindChar($3, '\001');
+          gen := Text.Sub($3, 0, j);
+          act := Text.Sub($3, j + 1);
       BEGIN
-        $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
-                  & Q(gen_name) & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings "
-                  & bindings & "))"
+        IF Text.Empty($5) THEN
+          $$.val := "        (instance " & Q($1) & "\n          (named-type " & Q(gen) & ")\n          (actuals " & act & ")\n          (bindings " & $4 & "))"
+        ELSE
+          VAR sep := Text.FindChar($5, '\001');
+              member := Text.Sub($5, 0, sep);
+              bindings := Text.Sub($5, sep + 1);
+          BEGIN
+            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen) & " (actuals " & act & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+          END
+        END
+      END
+    ELSIF $3.cnt = 4 THEN
+      VAR j := Text.FindChar($3, '\001');
+          intf := Text.Sub($3, 0, j);
+          rest := Text.Sub($3, j + 1);
+          k := Text.FindChar(rest, '\001');
+          act := Text.Sub(rest, 0, k);
+          name := Text.Sub(rest, k + 1);
+      BEGIN
+        IF Text.Empty($5) THEN
+          $$.val := "        (new-instance " & Q($1) & "\n          (qualified-type " & Q(intf) & " " & Q(name) & ")\n          (actuals " & act & ")\n          (bindings " & $4 & "))"
+        ELSE
+          VAR sep := Text.FindChar($5, '\001');
+              member := Text.Sub($5, 0, sep);
+              bindings := Text.Sub($5, sep + 1);
+          BEGIN
+            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(intf) & " (actuals " & act & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+          END
+        END
+      END
+    ELSE
+      IF Text.Empty($5) THEN
+        $$.val := "        (new-instance " & Q($1) & "\n          " & QNameToType($3, $3.cnt) & "\n          (bindings " & $4 & "))"
+      ELSE
+        VAR sep := Text.FindChar($5, '\001');
+            member := Text.Sub($5, 0, sep);
+            bindings := Text.Sub($5, sep + 1);
+            gen_name := UnwrapQName(QNameToType($3, $3.cnt));
+        BEGIN
+          $$.val := "        (new-instance " & Q($1) & "\n          (inst-type " & Q(gen_name) & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings " & bindings & "))"
+        END
       END
     END
   }
@@ -549,7 +770,6 @@ port_binding: { val : TEXT; }
 param_list: { val : TEXT; }
   empty      { $$.val := "" }
   single     { $$.val := $1 }
-  comma_cons { $$.val := $1 & " " & $2 }
   semi_cons  { $$.val := $1 & " " & $2 }
 
 param: { val : TEXT; }
@@ -682,28 +902,30 @@ chp_par_group: { val : TEXT; cnt : INTEGER; }
   }
 
 chp_atomic: { val : TEXT; cnt : INTEGER; }
-  lval_action {
+  qname_action {
+    VAR lv := QNameToExpr($1, $1.cnt); BEGIN
     CASE $2.cnt OF
-    | 1  => $$.val := "(assign " & $1 & " " & $2 & ")"
-    | 2  => $$.val := "(send " & $1 & " " & $2 & ")"
-    | 3  => $$.val := "(recv " & $1 & " " & $2 & ")"
-    | 4  => $$.val := "(post-inc " & $1 & ")"
-    | 5  => $$.val := "(post-dec " & $1 & ")"
-    | 6  => $$.val := "(assign " & $1 & " (add "    & $1 & " " & $2 & "))"
-    | 7  => $$.val := "(assign " & $1 & " (sub "    & $1 & " " & $2 & "))"
-    | 8  => $$.val := "(assign " & $1 & " (mul "    & $1 & " " & $2 & "))"
-    | 9  => $$.val := "(assign " & $1 & " (div "    & $1 & " " & $2 & "))"
-    | 10 => $$.val := "(assign " & $1 & " (mod "    & $1 & " " & $2 & "))"
-    | 11 => $$.val := "(assign " & $1 & " (and "    & $1 & " " & $2 & "))"
-    | 12 => $$.val := "(assign " & $1 & " (or "     & $1 & " " & $2 & "))"
-    | 13 => $$.val := "(assign " & $1 & " (xor "    & $1 & " " & $2 & "))"
-    | 14 => $$.val := "(assign " & $1 & " (lshift " & $1 & " " & $2 & "))"
-    | 15 => $$.val := "(assign " & $1 & " (rshift " & $1 & " " & $2 & "))"
-    | 16 => $$.val := "(recv-discard " & $1 & ")"
+    | 1  => $$.val := "(assign " & lv & " " & $2 & ")"
+    | 2  => $$.val := "(send " & lv & " " & $2 & ")"
+    | 3  => $$.val := "(recv " & lv & " " & $2 & ")"
+    | 4  => $$.val := "(post-inc " & lv & ")"
+    | 5  => $$.val := "(post-dec " & lv & ")"
+    | 6  => $$.val := "(assign " & lv & " (add " & lv & " " & $2 & "))"
+    | 7  => $$.val := "(assign " & lv & " (sub " & lv & " " & $2 & "))"
+    | 8  => $$.val := "(assign " & lv & " (mul " & lv & " " & $2 & "))"
+    | 9  => $$.val := "(assign " & lv & " (div " & lv & " " & $2 & "))"
+    | 10 => $$.val := "(assign " & lv & " (mod " & lv & " " & $2 & "))"
+    | 11 => $$.val := "(assign " & lv & " (and " & lv & " " & $2 & "))"
+    | 12 => $$.val := "(assign " & lv & " (or " & lv & " " & $2 & "))"
+    | 13 => $$.val := "(assign " & lv & " (xor " & lv & " " & $2 & "))"
+    | 14 => $$.val := "(assign " & lv & " (lshift " & lv & " " & $2 & "))"
+    | 15 => $$.val := "(assign " & lv & " (rshift " & lv & " " & $2 & "))"
+    | 16 => $$.val := "(recv-discard " & lv & ")"
+    | 17 => IF Text.Empty($2) THEN $$.val := "(call " & lv & ")" ELSE $$.val := "(call " & lv & " " & $2 & ")" END
     ELSE <* ASSERT FALSE *> END;
     $$.cnt := 1
+    END
   }
-  proc_call         { IF Text.Empty($2) THEN $$.val := "(call " & $1 & ")" ELSE $$.val := "(call " & $1 & " " & $2 & ")" END; $$.cnt := 1 }
   skip              { $$.val := "(skip)"; $$.cnt := 1 }
   assert_paren      { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
   assert_msg        { $$.val := "(assert " & $1 & " " & $2 & ")"; $$.cnt := 1 }
@@ -719,7 +941,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   var_decl_init     { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   ghost_var_decl    { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   ghost_var_decl_init { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
-  ghost_assign      { $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1 }
+  ghost_assign      { $$.val := "(ghost-assign " & QNameToExpr($1, $1.cnt) & " " & $2 & ")"; $$.cnt := 1 }
   chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
@@ -732,7 +954,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   assign        { $$.val := $1; $$.cnt := 1 }
   send          { $$.val := $1; $$.cnt := 2 }
-  recv          { $$.val := $1; $$.cnt := 3 }
+  recv          { $$.val := QNameToExpr($1, $1.cnt); $$.cnt := 3 }
   recv_discard  { $$.val := ""; $$.cnt := 16 }
   inc           { $$.val := ""; $$.cnt := 4 }
   dec           { $$.val := ""; $$.cnt := 5 }
@@ -746,6 +968,7 @@ chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   xor_assign    { $$.val := $1; $$.cnt := 13 }
   lshift_assign { $$.val := $1; $$.cnt := 14 }
   rshift_assign { $$.val := $1; $$.cnt := 15 }
+  call          { $$.val := $1; $$.cnt := 17 }
 
 var_block_items: { val : TEXT; }
   single { $$.val := $1 }
@@ -830,10 +1053,9 @@ exp_expr: { val : TEXT; }
 
 postfix_expr: { val : TEXT; }
   single   { $$.val := $1 }
-  lvalue   { $$.val := $1 }
-  call     { $$.val := EmitCall($1, $2) }
-  recv_expression { $$.val := "(recv-expression " & $1 & ")" }
-  peek_expression { $$.val := "(peek " & $1 & ")" }
+  qname    { $$.val := QNameToExpr($1, $1.cnt) }
+  recv_expression { $$.val := "(recv-expression " & QNameToExpr($1, $1.cnt) & ")" }
+  peek_expression { $$.val := "(peek " & QNameToExpr($1, $1.cnt) & ")" }
 
 primary_expr: { val : TEXT; }
   integer    { $$.val := "(int-lit " & $1 & ")" }
@@ -877,12 +1099,6 @@ expr_list: { val : TEXT; }
   empty  { $$.val := "" }
   single { $$.val := $1 }
   cons   { $$.val := $1 & " " & $2 }
-
-lvalue: { val : TEXT; }
-  ident    { $$.val := "(ident " & Q($1) & ")" }
-  field    { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
-  array    { $$.val := "(array-access " & $1 & " " & $2 & ")" }
-  bitrange { $$.val := "(bit-range " & $1 & " " & $2 & " " & $3 & ")" }
 
 pragma_arg_list: { val : TEXT; }
   single { $$.val := $1 }
