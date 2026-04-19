@@ -1,0 +1,11 @@
+(cast3-file
+  (interface "SetMembership"
+    (type-def "op" (enum-type "add" "sub" "mul" "halt"))
+    (type-opaque "T" (process-type
+        (port "L" - (nat-sugar-type (int-lit 8)))
+        (port "R" + (bool-type)))))
+  (module "SetMembership" (exports "SetMembership")
+    (const-def "arith_ops" (set-literal (named-type "op") "add" "sub" "mul"))
+    (reveal "T" (process
+      (chp
+        (seq (var-decl "code" (named-type "op")) (var-decl "x" (nat-sugar-type (int-lit 8))) (recv (ident "L") (ident "x")) (assign (ident "code") (val (ident "x") (named-type "op"))) (send (ident "R") (set-member (ident "code") (ident "arith_ops")))))))))
