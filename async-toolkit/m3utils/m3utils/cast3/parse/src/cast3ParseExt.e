@@ -404,23 +404,6 @@ qualified_name: { val : TEXT; cnt : INTEGER; }
       $$.val := $1 & "\001" & $2; $$.cnt := 2
     END
   }
-  instantiated   {
-    IF $1.cnt = 1 THEN
-      $$.val := $1 & "\001" & $2; $$.cnt := 3
-    ELSIF $1.cnt = 2 THEN
-      VAR j := Text.FindChar($1, '\001');
-          intf := Text.Sub($1, 0, j);
-          name := Text.Sub($1, j + 1);
-      BEGIN
-        $$.val := intf & "\001" & $2 & "\001" & name; $$.cnt := 4
-      END
-    ELSE
-      VAR base := QNameToExpr($1, $1.cnt); BEGIN
-        $$.val := EmitCall(base, $2); $$.cnt := 5
-      END
-    END
-  }
-
 export_list: { val : TEXT; }
   single { $$.val := QNameRaw($1, $1.cnt) }
   cons   { $$.val := $1 & " " & QNameRaw($2, $2.cnt) }

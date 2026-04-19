@@ -20,7 +20,6 @@ top_level:
 qualified_name:
   plain                    T_IDENT
   qualified                qualified_name '.' T_IDENT
-  instantiated             qualified_name '(' actual_list ')'
 
 export_list:
   single                   qualified_name
