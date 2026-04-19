@@ -4,4 +4,4 @@
     (type-def "byte" (bits-type (int-lit 8))))
   (module "Main" (exports "Main")
     (import-as "Types" "T")
-    (from-import-as "Types" "word" "w")))
+    (from-import "Types" (as "word" "w"))))

@@ -12,4 +12,4 @@
     (reveal "T" (process
       (chp
         (seq (var-decl "v" (nat-sugar-type (int-lit 8))) (chp-block (loop
-          (seq (recv (ident "L") (ident "v")) (send (ident "R") (bit-and (ident "v") (call "get_mask"))))))))))))
+          (seq (recv (ident "L") (ident "v")) (send (ident "R") (bit-and (ident "v") (call (ident "get_mask")))))))))))))

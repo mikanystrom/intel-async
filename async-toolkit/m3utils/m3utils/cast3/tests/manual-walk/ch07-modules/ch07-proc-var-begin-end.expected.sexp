@@ -14,4 +14,4 @@
       (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))
       (chp
-        (send (ident "R") (call "compute" (int-lit 21))))))))
+        (send (ident "R") (call (ident "compute") (int-lit 21))))))))

@@ -17,7 +17,7 @@
                 (guard (gt (ident "n") (int-lit 120))
                   (assign (ident "r") (int-lit 7)))) (assign (ident "hamming_r") (ident "r"))))
     (const-def "DATA_BITS" (int-lit 64))
-    (const-def "CHECK_BITS" (call "hamming_r" (ident "DATA_BITS")))
+    (const-def "CHECK_BITS" (call (ident "hamming_r") (ident "DATA_BITS")))
     (const-def "TOTAL_BITS" (add (ident "DATA_BITS") (ident "CHECK_BITS"))))
   (generic-interface "ECCEncoder" (params (param-nat "D") (param-nat "C"))
     (type-def "codeword" (record-type

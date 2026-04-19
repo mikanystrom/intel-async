@@ -32,13 +32,11 @@
       (subcells
         (chan-decl "r0" (channel-type (nat-sugar-type (ident "W"))))
         (chan-decl "r1" (channel-type (nat-sugar-type (ident "W"))))
-        (instance "g0"
-          (qualified-type "GCDUnit" "T")
-          (actuals (ident "W"))
+        (new-instance "g0"
+          (inst-type "(qualified-type "GCDUnit" "T")" (actuals (ident "W")) "")
           (bindings (ident "In0") (ident "r0")))
-        (instance "g1"
-          (qualified-type "GCDUnit" "T")
-          (actuals (ident "W"))
+        (new-instance "g1"
+          (inst-type "(qualified-type "GCDUnit" "T")" (actuals (ident "W")) "")
           (bindings (ident "In1") (ident "r1"))))       (chp
         (loop
           (sel

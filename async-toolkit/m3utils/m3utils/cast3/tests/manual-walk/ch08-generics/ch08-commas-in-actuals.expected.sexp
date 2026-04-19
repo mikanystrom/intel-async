@@ -4,4 +4,4 @@
         (port "L" - (bits-type (ident "W"))))))
   (generic-interface "Outer" (params (param-nat "W") (param-interface "B"))
     (type-opaque "T" (process-type)))
-  (interface-inst "C" "Outer" (actuals (int-lit 8) (call "G" (int-lit 16)))))
+  (interface-inst "C" "Outer" (actuals (int-lit 8) (call (ident "G") (int-lit 16)))))

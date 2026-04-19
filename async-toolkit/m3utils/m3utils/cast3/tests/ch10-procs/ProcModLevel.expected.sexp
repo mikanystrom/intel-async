@@ -7,7 +7,7 @@
       (formals (formal "n" - (nat-unbounded)))
       (nat-unbounded)
       (assign (ident "bits_needed") (log2 (ident "n"))))
-    (const-def "WIDTH" (call "bits_needed" (int-lit 256)))
+    (const-def "WIDTH" (call (ident "bits_needed") (int-lit 256)))
     (reveal "T" (process
       (chp
         (send (ident "R") (ident "WIDTH")))))))

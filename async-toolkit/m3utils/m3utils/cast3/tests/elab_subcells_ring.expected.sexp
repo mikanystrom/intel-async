@@ -12,8 +12,7 @@
         (elab-loop "i" (range (int-lit 0) (sub (ident "N") (int-lit 1)))
         (chan-array-decl "c" "i" (channel-type (bits-type (int-lit 8)))))
         (elab-loop "i" (range (int-lit 0) (sub (ident "N") (int-lit 1)))
-        (instance "p"
-          (qualified-type "Cell" "T")
-          (actuals (int-lit 8))
+        (new-instance "p"
+          (inst-type "(qualified-type "Cell" "T")" (actuals (int-lit 8)) "")
           (bindings (array-access (ident "c") (ident "i")) (array-access (ident "c") (mod (add (ident "i") (int-lit 1)) (ident "N"))))))
         (elab-if (eq (ident "N") (int-lit 0))         (chan-decl "dummy" (channel-type (bits-type (int-lit 8))))))))))
