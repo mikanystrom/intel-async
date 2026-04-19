@@ -108,7 +108,7 @@ names things and describes structure; CHP-3 describes behavior.
 
 CAST-3 inherits its module system from Modula-3: interfaces declare
 contracts, modules implement them, generics parameterize both, and
-opaque types with progressive revelation control information hiding.
+progressive revelation of opaque types controls information hiding.
 The behavioral language CHP-3 descends from Hoare's CSP as adapted by
 Alain Martin for VLSI computation, via the Fulcrum/Caltech CSP
 compiler (\texttt{cspc}).
@@ -127,7 +127,7 @@ The following decisions supersede the original draft manual:
   \keyword{bits[W]} (truncating/wrapping),
   \keyword{sbits[W]} (truncating/wrapping, signed).
   All expressions compute in unbounded integer; assignment to a
-  storage location performs range check or truncation depending on
+  storage location performs a range check or truncation depending on
   the target type.
   \emph{Rationale:} FCSP's \texttt{int(W)}/\texttt{sint(W)} model
   conflates representation with arithmetic.  The four-type split
@@ -394,7 +394,7 @@ back to elaboration:
 The boundary is syntactically clear: the braces of
 \keyword{chp\{\}} mark the transition.  Everything outside is
 elaboration; everything inside is execution.  The only
-elaboration-time constructs permitted inside \keyword{chp\{\}}
+elaboration-time construct permitted inside \keyword{chp\{\}}
 is parallel replication (\verb|<,i:N:body>|), which requires
 a constant bound and is fully unrolled before execution begins.
 Reduce expressions (\verb|<+ i:N:expr>|, etc.) are runtime
@@ -561,8 +561,8 @@ and unary probe (\texttt{\#Chan}).
 \index[syntax]{comment!line \texttt{//}}
 
 \begin{itemize}
-\item Block comments: \texttt{(* ... *)} --- nest, following Modula-3.
-\item Line comments: \texttt{// ...} to end of line.
+\item Block comments use \texttt{(* ... *)} and nest, following Modula-3.
+\item Line comments use \texttt{//} and extend to the end of the line.
 \end{itemize}
 
 
@@ -573,7 +573,7 @@ and unary probe (\texttt{\#Chan}).
 %======================================================================
 
 CAST-3 has four families of storage types, plus composite types.
-All numerical expression evaluation is in unbounded integer; the storage
+All numerical expressions evaluate in unbounded integer arithmetic; the storage
 type determines what happens at assignment.
 
 \section{Storage Types}
@@ -783,7 +783,7 @@ CHP-3 uses structural equivalence: two types with the same
 structure are the same type.  There is no \keyword{branded}
 keyword, so structural equivalence is the only rule.
 
-Generics are not types --- generics produce types.  Types
+Generics are not types --- they produce types.  Types
 produced by different generic instantiations are compared
 structurally like any other types.
 
@@ -917,7 +917,7 @@ In guards, the \keyword{in} operator tests membership:
 ]
 \end{lstlisting}
 
-This replaces long chains of
+This replaces long chains of comparisons:
 \texttt{op = X [] op = Y [] op = Z ->~...}.
 
 \section{Array Types}
@@ -982,8 +982,8 @@ no value: \texttt{Interrupt?} completes the handshake.
 
 A channel is an untyped connection handle.  It connects exactly
 one sender (output port) to one receiver (input port).  The type
-lives on the ports, not on the channel --- the elaborator checks
-that the two port ends are compatible.
+belongs to the ports, not the channel; the elaborator checks
+that connected ports have compatible types.
 
 \begin{lstlisting}
 var c := new(channel);
@@ -1550,9 +1550,8 @@ No repetition, no renaming, no ambiguity.
 
 CHP-3 uses semantic substitution (not textual substitution as
 in M3).  Actual parameters are bound to formals; the resulting
-scope is type-checked.  This is necessary because CHP-3 allows
-parameterized interfaces as actuals, which requires semantic
-handling.
+scope is type-checked.  Semantic substitution is necessary because CHP-3 allows
+parameterized interfaces as actuals.
 
 
 %======================================================================
@@ -1573,7 +1572,7 @@ import HalfFP;
 import MipsTypes, MipsExecute;     (* multiple in one statement *)
 \end{lstlisting}
 
-Exports available as \texttt{HalfFP.T}, \texttt{HalfFP.BIAS}, etc.
+The exports are available as \texttt{HalfFP.T}, \texttt{HalfFP.BIAS}, etc.
 
 \section{Import with Renaming}
 \index[general]{import!renaming}
@@ -1582,7 +1581,7 @@ Exports available as \texttt{HalfFP.T}, \texttt{HalfFP.BIAS}, etc.
 import HalfFP as H;
 \end{lstlisting}
 
-Exports available as \texttt{H.T}, \texttt{H.BIAS}, etc.
+The exports are available as \texttt{H.T}, \texttt{H.BIAS}, etc.
 
 \section{Selective Import}
 \index[general]{import!selective}
@@ -1593,7 +1592,7 @@ from HalfFP import fp_struct, BIAS;       (* multiple names *)
 from HalfFP import BIAS as HALF_BIAS;
 \end{lstlisting}
 
-Brings names into scope without qualification.
+This form brings names into scope without qualification.
 
 \section{Import Semantics}
 
@@ -1604,11 +1603,11 @@ Brings names into scope without qualification.
 \item Imports are resolved at elaboration time.
 \item Circular imports are rejected.
 \item Imports appear only at the top level of interfaces and modules.
-\item When you instantiate an interface, the backing module is
-  automatically instantiated by the elaborator.
+\item Instantiating an interface causes the elaborator to
+  instantiate the backing module.
 \item Dot~\op{.} is used for both interface qualification and
   record field access.  If \texttt{a} names both an interface
-  and a variable in the same scope, it is an elaboration error.
+  and a variable in the same scope, the ambiguity is an elaboration error.
 \item Inner scopes shadow outer scopes (M3 rule).
 \end{itemize}
 
@@ -1776,8 +1775,8 @@ A \keyword{task} can access ports (send, receive, probe).
 Tasks are not evaluable at elaboration time.
 
 \textbf{No recursion.}  Tasks cannot recurse, either directly
-or mutually.  A task may only call tasks that appear earlier
-in the source file (reverse textual order).  This constraint
+or mutually.  A task may call only tasks declared before it
+in the source file.  This constraint
 is necessary because tasks are inlined at the call site; the
 compiler must be able to fully expand every task call without
 encountering a cycle.
@@ -1851,7 +1850,7 @@ reveal T = process
 end;
 \end{lstlisting}
 
-A process body may contain at most one of each block type: at most one \keyword{chp}, one \keyword{subcells}, one \keyword{prs}, and one \keyword{env}.
+A process body may contain at most one \keyword{chp}, one \keyword{subcells}, one \keyword{prs}, and one \keyword{env} block.
 
 \section{Shared Variables}
 \index[general]{shared variable}
@@ -1894,7 +1893,7 @@ grammar.)
 \subsection{No Protocol}
 
 Unlike \keyword{port}, a \keyword{shared} variable has no
-handshake, no send/receive, no probe.  The process reads or
+handshake, no send/receive, and no probe.  The process reads or
 writes it like a local variable:
 
 \begin{lstlisting}
@@ -2090,7 +2089,7 @@ a checked runtime error and does not terminate.  (Called
 S1; S2; S3
 \end{lstlisting}
 
-Semicolons separate statements executing in sequence.
+Semicolons separate statements that execute in sequence.
 If $S_1$ causes a runtime error or loops forever, $S_2$ is
 not executed.
 
@@ -2103,9 +2102,9 @@ not executed.
 A?a, B?b, C?c
 \end{lstlisting}
 
-Commas separate statements executing in parallel
-(following FCSP).  Branches may be interleaved or truly
-parallel.  If one branch loops forever, the others still
+Commas separate statements that execute in parallel
+(following FCSP).  Branches may be interleaved or run
+concurrently.  If one branch loops forever, the others still
 execute.  If one branch aborts, the implementation may
 terminate the others.  Comma binds tighter than semicolon;
 see Parenthesization below.
@@ -2154,7 +2153,7 @@ where:
 
 When \texttt{Start} is \op{[}, the statement is a \emph{selection
 statement}.  Execution suspends until at least one $G_i$ is true,
-at which time a $S_j$ for which $G_j$ is true is executed, after
+at which time an $S_j$ for which $G_j$ is true is executed, after
 which the selection terminates.
 
 The shorthand \texttt{[ G ]} is short for \texttt{[ G -> skip ]}
@@ -2175,7 +2174,7 @@ interpreted as the expression $\lnot G_0 \land \lnot G_1 \land
 \index[syntax]{statement!simple if}
 
 When \texttt{Start} is \op{\#[}, the statement is a \emph{simple
-if statement}.  A $S_j$ for which $G_j$ is true is executed,
+if statement}.  An $S_j$ for which $G_j$ is true is executed,
 after which the statement terminates.  If no $G_j$ is true,
 the simple if statement is equivalent to \keyword{skip}.
 
@@ -2199,7 +2198,7 @@ statement (it is implied).
 
 When \texttt{Start} is \op{*[}, the statement is a \emph{repetition
 statement}.  If no $G_i$ is true, the repetition is equivalent to
-\keyword{skip} (the loop terminates).  Otherwise a $S_j$ for which
+\keyword{skip} (the loop terminates).  Otherwise an $S_j$ for which
 $G_j$ is true is executed, after which the repetition is repeated.
 
 The shorthand \texttt{*[ S ]} is short for \texttt{*[ true -> S ]}
@@ -2252,7 +2251,7 @@ runtime error (following FCSP).
 \section{Deadlock}
 \index[general]{deadlock}
 
-A \emph{deadlock} is a state in which some number of processes
+A \emph{deadlock} is a state in which two or more processes
 are permanently blocked from making progress (following FCSP).
 The implementation is permitted but not required to treat a
 deadlock as a runtime error.  If the implementation detects a
@@ -2326,7 +2325,7 @@ zero iterations.  Bounds need not be elaboration-time constants.
 <,i : N : body>
 \end{lstlisting}
 
-Creates $N$ concurrent instances.  $N$ must be elaboration-time constant.
+Creates $N$ concurrent instances.  $N$ must be an elaboration-time constant.
 
 \section{Reduce Expressions}
 \index[general]{reduce expression}
@@ -2759,7 +2758,7 @@ Edge cases: \texttt{succ(last(T))} and \texttt{pred(first(T))}
 are checked runtime errors (per M3).  \texttt{decode(e, T)} with
 an invalid bit pattern is a checked runtime error.
 
-\texttt{pack} packing order for arrays within records: element~0
+The \texttt{pack} packing order for arrays within records places element~0
 in the least significant bits; earlier indexes change slowest for
 multidimensional arrays (following FCSP).
 
@@ -2864,7 +2863,7 @@ R!x;          (* send x on output port R *)
 L?y;          (* receive into y from input port L *)
 \end{lstlisting}
 
-The send expression must be assignable to the port's type
+The send expression must be assignment-compatible with the port's type
 (see~\S\ref{sec:assignability}).  The receive target must be a
 writable designator whose type is assignable from the port's type.
 
@@ -2924,7 +2923,7 @@ L?
 
 The receive expression \texttt{L?} blocks until a value is
 available on input port \texttt{L}, receives it into an anonymous
-location, and returns the received value.  This is FCSP's
+location and returns the received value.  This is FCSP's
 \texttt{L?} syntax (\texttt{csp.tex} \S Receive Expression).
 The compiler introduces a fresh temporary for the
 received value and hoists the receive to a statement before the
@@ -3003,12 +3002,11 @@ var inst : Module(generic_args).T(port_bindings);
 
 Generic arguments parameterize the interface
 (\texttt{Module(generic\_args)}); port bindings follow the type
-name (\texttt{.T(port\_bindings)}).  Types are not parameterized ---
-interfaces are.  Named port bindings are also supported:
+name (\texttt{.T(port\_bindings)}).  Interfaces are parameterized,
+not types.  Named port bindings are also supported:
 \texttt{Module(W).T(L => c1, R => c2)}.
 
-Instance declarations require the \keyword{new} keyword when
-creating a new process instance.
+Instance declarations require the \keyword{new} keyword.
 
 \section{Elaboration-Time Loops}
 
@@ -3042,7 +3040,7 @@ creating a new process instance.
 \section{Ghost Variables}
 \index[general]{ghost variable!data-flow restriction}
 
-Ghost variables exist only for specification.  They are not
+Ghost variables exist only for specification and are never
 synthesized.
 
 \begin{lstlisting}
@@ -3617,7 +3615,7 @@ procedure is used in constant expressions.
 
 \begin{itemize}[nosep]
 \item External procedures must not access ports (no send,
-  receive, or probe).  They are pure computations.
+  receive, or probe).  They perform pure computation.
 \item Side effects (I/O, logging) are permitted but invisible
   to the formal semantics.
 \item External tasks (with port access) are legal but the
@@ -3674,7 +3672,7 @@ Interface & Purpose \\
 
 An external process has a normal CHP-3 port signature but its
 body is implemented in a foreign language.  From the rest of the
-system it is indistinguishable from a CHP process --- it
+system, it is indistinguishable from a CHP process --- it
 participates in channels, is scheduled by the simulator, and can
 be wired into subcells like any other process.
 
@@ -3699,8 +3697,7 @@ Wiring in subcells is normal --- no special syntax.  The
 scheduler calls the foreign entry point when a pending channel
 operation completes; the foreign code does computation, then
 returns with the next channel operation it wants to perform
-(send, receive, or probe).  Same yield/resume mechanism as
-compiled CHP.
+(send, receive, or probe).  The yield/resume mechanism is the same as for compiled CHP.
 
 Use cases: hardware-software co-simulation, external world
 modeling (sensors, host interfaces), complex testbenches,
