@@ -158,10 +158,13 @@ subcells_stmt:
   chan_decl                 T_VAR T_IDENT ':' type_expr ';'
   chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr ';'
   chan_decl_slack           T_VAR T_IDENT ':' type_expr T_SLACK expr ';'
+  new_chan                  T_VAR T_IDENT T_ASSIGN T_NEW '(' T_CHANNEL ')' ';'
+  new_chan_slack            T_VAR T_IDENT T_ASSIGN T_NEW '(' T_CHANNEL ')' T_SLACK expr ';'
   instance_simple          T_VAR T_IDENT ':' qualified_name '(' port_binding_list ')' new_inst_tail ';'
   array_inst_simple        T_VAR T_IDENT '[' T_IDENT ']' ':' qualified_name '(' port_binding_list ')' new_inst_tail ';'
   new_instance             T_VAR T_IDENT ':' T_NEW qualified_name '(' port_binding_list ')' new_inst_tail ';'
   new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW qualified_name '(' port_binding_list ')' new_inst_tail ';'
+  new_inst_assign          T_VAR T_IDENT T_ASSIGN T_NEW qualified_name '(' port_binding_list ')' new_inst_tail ';'
   elab_loop                '<' T_IDENT ':' range ':' elab_body '>'
   elab_if                  '[' expr T_ARROW elab_if_body ']'
 
@@ -355,6 +358,8 @@ var_block_item:
   with_var                 T_VAR ident_list ':' type_expr ';'
   with_var_init            T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
   init_assign              ident_list T_ASSIGN expr ';'
+  block_type               T_TYPE T_IDENT '=' type_expr ';'
+  block_const              T_CONST T_IDENT '=' expr ';'
 
 guard_list:
   single                   guard
