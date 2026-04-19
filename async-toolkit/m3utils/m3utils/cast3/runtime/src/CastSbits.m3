@@ -1,7 +1,7 @@
 (* Copyright (c) 2026 Mika Nyström.  All rights reserved. *)
 (* SPDX-License-Identifier: Apache-2.0 *)
 
-MODULE CastSbits EXPORTS CastSbits;
+MODULE CastSbits EXPORTS CastSbits, CastSbitsRep;
 <*NOWARN*>IMPORT CastOrdinalRep;
 IMPORT CastNumeric, Mpz, Fmt;
 

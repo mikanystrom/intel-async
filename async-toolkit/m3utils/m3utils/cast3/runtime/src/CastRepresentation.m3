@@ -3,7 +3,7 @@
 
 MODULE CastRepresentation EXPORTS CastRepresentation;
 <*NOWARN*>IMPORT CastOrdinalRep;
-IMPORT CastEnum, CastBits, CastBitsRep, Mpz, Process, Fmt;
+IMPORT CastEnum, CastEnumRep, CastBits, CastBitsRep, Mpz, Process, Fmt;
 
 TYPE
   MapEntry = RECORD
@@ -44,7 +44,7 @@ PROCEDURE Decode (self : T; concrete : CastBits.T) : CastEnum.T =
   BEGIN
     FOR i := 0 TO self.nvals - 1 DO
       IF Mpz.cmp(v, self.fwd[i].bits) = 0 THEN
-        RETURN NEW(CastEnum.T);
+        RETURN CastEnumRep.NewBareOrd(self.fwd[i].ordinal);
       END;
     END;
     Process.Crash("CastRepresentation.decode: no match for "

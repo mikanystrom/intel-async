@@ -40,6 +40,22 @@ PROCEDURE NewI (n : INTEGER) : T =
     RETURN NEW(T, val := Mpz.NewInt(n), hasLo := TRUE, lo := Mpz.NewInt(0));
   END NewI;
 
+PROCEDURE NewRanged (v : Mpz.T; hi : Mpz.T) : T =
+  VAR r := NEW(T);
+  BEGIN
+    r.val := Mpz.New(); Mpz.set(r.val, v);
+    r.hasLo := TRUE; r.lo := Mpz.NewInt(0);
+    r.hasHi := TRUE; r.hi := Mpz.New(); Mpz.set(r.hi, hi);
+    IF Mpz.IsNeg(r.val) THEN
+      Process.Crash("CastNat: negative value " & Mpz.Format(r.val));
+    END;
+    IF Mpz.cmp(r.val, r.hi) > 0 THEN
+      Process.Crash("CastNat: value " & Mpz.Format(r.val)
+                    & " > hi " & Mpz.Format(r.hi));
+    END;
+    RETURN r;
+  END NewRanged;
+
 BEGIN
   (* Ensure CastIntRep is linked for the REVEAL chain *)
   EVAL CastIntRep.NewI;

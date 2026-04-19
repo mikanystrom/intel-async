@@ -32,6 +32,16 @@ PROCEDURE New (v : Mpz.T) : T =
 PROCEDURE NewI (n : INTEGER) : T =
   BEGIN RETURN NEW(T, val := Mpz.NewInt(n)); END NewI;
 
+PROCEDURE NewRanged (v : Mpz.T; lo, hi : Mpz.T) : T =
+  VAR r := NEW(T);
+  BEGIN
+    r.val := Mpz.New(); Mpz.set(r.val, v);
+    r.hasLo := TRUE; r.lo := Mpz.New(); Mpz.set(r.lo, lo);
+    r.hasHi := TRUE; r.hi := Mpz.New(); Mpz.set(r.hi, hi);
+    CheckRange(r);
+    RETURN r;
+  END NewRanged;
+
 PROCEDURE CheckRange (self : T) =
   BEGIN
     IF self.hasLo AND Mpz.cmp(self.val, self.lo) < 0 THEN

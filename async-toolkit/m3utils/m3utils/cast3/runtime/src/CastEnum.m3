@@ -1,7 +1,7 @@
 (* Copyright (c) 2026 Mika Nyström.  All rights reserved. *)
 (* SPDX-License-Identifier: Apache-2.0 *)
 
-MODULE CastEnum EXPORTS CastEnum;
+MODULE CastEnum EXPORTS CastEnum, CastEnumRep;
 <*NOWARN*>IMPORT CastOrdinalRep;
 IMPORT CastOrdinal, Atom, Mpz, Process, Fmt;
 
@@ -68,6 +68,9 @@ PROCEDURE NewByName (desc : TypeDesc; name : TEXT) : T =
     Process.Crash("CastEnum.NewByName: '" & name & "' not in " & desc.tname);
     RETURN NIL;
   END NewByName;
+
+PROCEDURE NewBareOrd (ordinal : INTEGER) : T =
+  BEGIN RETURN NEW(T, desc := NIL, ordVal := ordinal); END NewBareOrd;
 
 PROCEDURE OrdOf (self : T) : INTEGER =
   BEGIN RETURN self.ordVal; END OrdOf;

@@ -20,7 +20,8 @@ PROCEDURE TN     (self : CastInt.T) : TEXT;
 PROCEDURE TT     (self : CastInt.T) : TEXT;
 PROCEDURE GetMpz (self : CastInt.T) : Mpz.T;
 
-PROCEDURE New  (v : Mpz.T) : CastInt.T;
-PROCEDURE NewI (n : INTEGER) : CastInt.T;
+PROCEDURE New       (v : Mpz.T) : CastInt.T;
+PROCEDURE NewI      (n : INTEGER) : CastInt.T;
+PROCEDURE NewRanged (v : Mpz.T; lo, hi : Mpz.T) : CastInt.T;
 
 END CastIntRep.
