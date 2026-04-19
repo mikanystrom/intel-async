@@ -164,13 +164,50 @@ dispatch_one() {
     return 0
 }
 
+NOTIFY_INTERVAL="${NOTIFY_INTERVAL:-3600}"  # seconds between supervisor pings
+LAST_NOTIFY_FILE="$TMP/cast3-queue-last-notify"
+
+notify_supervisor() {
+    # Send a status ping to the supervisor tmux session
+    if ! tmux has-session -t supervisor 2>/dev/null; then
+        return
+    fi
+    local now last elapsed
+    now=$(date +%s)
+    if [[ -f "$LAST_NOTIFY_FILE" ]]; then
+        last=$(cat "$LAST_NOTIFY_FILE")
+        elapsed=$(( now - last ))
+        if (( elapsed < NOTIFY_INTERVAL )); then
+            return
+        fi
+    fi
+    echo "$now" > "$LAST_NOTIFY_FILE"
+
+    local status=""
+    for a in $AGENTS; do
+        local q="$TMP/cast3-queue-$a"
+        local depth=0
+        [[ -f "$q" ]] && depth=$(wc -l < "$q" | tr -d ' ')
+        if agent_is_busy "$a"; then
+            status="${status}${a}:BUSY(q=$depth) "
+        else
+            status="${status}${a}:idle(q=$depth) "
+        fi
+    done
+    local msg="[queue-runner hourly] $(date '+%H:%M') | ${status}"
+    log "$msg"
+    # Notify supervisor session
+    tmux send-keys -t supervisor "$msg" Enter 2>/dev/null || true
+}
+
 trap 'log "queue-runner stopping"; exit 0' INT TERM
 
-log "queue-runner starting (poll=${POLL_INTERVAL}s cooldown=${COOLDOWN}s mode=${MODE} pid=$$)"
+log "queue-runner starting (poll=${POLL_INTERVAL}s cooldown=${COOLDOWN}s mode=${MODE} notify=${NOTIFY_INTERVAL}s pid=$$)"
 
 while true; do
     for agent in $AGENTS; do
         dispatch_one "$agent" || true
     done
+    notify_supervisor
     sleep "$POLL_INTERVAL"
 done
