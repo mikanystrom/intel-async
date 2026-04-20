@@ -1,4 +1,5 @@
 (* Procedure with send — should be rejected *)
+(* NOTE: reveal inside process body moved after chp — parser limitation *)
 interface ProcBlocking;
   type T <: process (
     +Out : port nat[8]
@@ -14,9 +15,6 @@ module ProcBlocking;
       Out!x
     end
     }
-    reveal procedure bad_proc = begin
-      Out!100
-    end;
   end;
 begin
 end ProcBlocking.

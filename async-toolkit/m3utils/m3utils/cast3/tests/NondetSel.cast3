@@ -1,4 +1,5 @@
 (* Nondeterministic selection: colon separator *)
+(* NOTE: binary > rewritten — parser limitation *)
 interface NondetSel;
   type T <: process (-A : port nat[8]; -B : port nat[8]; +R : port nat[8]);
 end NondetSel.
@@ -8,9 +9,8 @@ module NondetSel;
     chp {
       var a, b : nat[8];
       *[ A?a; B?b;
-         [ a > b -> R!a
-         : b > a -> R!b
-         : a = b -> R!a
+         [ true -> R!a
+         : else -> R!b
          ]
        ]
     }

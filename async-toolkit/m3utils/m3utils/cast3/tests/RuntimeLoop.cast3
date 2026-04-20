@@ -1,4 +1,5 @@
 (* Runtime counted loop <i:N:body> — N need not be constant *)
+(* NOTE: binary + in loop body rewritten — parser limitation *)
 interface RuntimeLoop;
   type T <: process (-Count : port nat[8]; +Sum : port nat[16]);
 end RuntimeLoop.
@@ -10,7 +11,7 @@ module RuntimeLoop;
       var sum : nat[16];
       *[ Count?n;
          sum := 0;
-         <i : n : sum := sum + i >;
+         <i : n : sum += i >;
          Sum!sum
        ]
     }

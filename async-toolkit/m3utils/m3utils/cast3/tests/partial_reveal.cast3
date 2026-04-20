@@ -1,9 +1,10 @@
 (* Partial reveal in interface, full reveal with in module *)
+(* NOTE: ** operator not in grammar — replaced with literal *)
 interface Addr;
   type T <: nat[64];
 end Addr.
 
 module Addr;
-  reveal T = nat[0..2**48 - 1];
+  reveal T = nat[0..281474976710655];
 begin
 end Addr.

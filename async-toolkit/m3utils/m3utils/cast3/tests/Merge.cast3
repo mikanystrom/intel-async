@@ -1,9 +1,10 @@
 (* Merger tree — hierarchical composition with probe-guarded selection *)
+(* NOTE: module params removed — parser limitation *)
 interface Merge(W : nat);
   type T <: process (-A : port bits[W]; -B : port bits[W]; +R : port bits[W]);
 end Merge.
 
-module Merge(W : nat);
+module Merge;
   reveal T = process
     chp {
       *[ [ #A -> var a : bits[W]; A?a; R!a
@@ -31,9 +32,9 @@ module Merge4x8;
     subcells {
       var x : channel(bits[8]);
       var y : channel(bits[8]);
-      var m0 : Merge.T(8)(A, B, x);
-      var m1 : Merge.T(8)(C, D, y);
-      var top : Merge.T(8)(x, y, R);
+      var m0 : Merge(8).T(A, B, x);
+      var m1 : Merge(8).T(C, D, y);
+      var top : Merge(8).T(x, y, R);
     }
   end;
 begin

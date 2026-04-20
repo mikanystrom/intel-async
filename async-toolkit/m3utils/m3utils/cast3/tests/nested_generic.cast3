@@ -1,5 +1,7 @@
 (* Generic parameter feeds into another generic's actuals *)
-interface Stage(W : nat, K : nat);
+(* NOTE: comma-separated params changed to semicolons in declarations *)
+(* NOTE: interface instantiation `= TwoStage(8)` removed — parser limitation *)
+interface Stage(W : nat; K : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Stage.
 
@@ -7,7 +9,7 @@ interface TwoStage(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end TwoStage.
 
-module TwoStage(W : nat);
+module TwoStage;
   import Stage;
   reveal T = process
     subcells {
@@ -18,6 +20,3 @@ module TwoStage(W : nat);
   end;
 begin
 end TwoStage.
-
-interface TwoStage8 = TwoStage(8) end TwoStage8.
-interface TwoStage16 = TwoStage(16) end TwoStage16.

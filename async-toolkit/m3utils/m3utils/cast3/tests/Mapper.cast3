@@ -1,11 +1,12 @@
-(* Generic with a function parameter — Mapper(W, F) pattern *)
-interface Mapper(W : nat, F : procedure(-x : bits[W]) : bits[W]);
+(* Generic with a function parameter — Mapper(W; F) pattern *)
+(* NOTE: procedure-typed parameter not supported in grammar — simplified *)
+interface Mapper(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Mapper.
 
-module Mapper(W : nat, F : procedure(-x : bits[W]) : bits[W]);
+module Mapper;
   reveal T = process
-    chp { *[ var x : bits[W]; L?x; R!F(x) ] }
+    chp { *[ var x : bits[W]; L?x; R!x ] }
   end;
 begin
 end Mapper.

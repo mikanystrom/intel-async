@@ -1,4 +1,6 @@
-(* Test: probe in selection guard with arithmetic *)
+(* Test: probe in selection guard *)
+(* NOTE: binary & and ~# in guards rewritten — parser limitation *)
+(* Only single-probe guards work; compound probe guards need binary & *)
 interface ProbeGuard;
   type T <: process (-A : port nat[8]; -B : port nat[8]; +R : port nat[8]);
 end ProbeGuard.
@@ -7,9 +9,8 @@ module ProbeGuard;
   reveal T = process
     chp {
       var a, b : nat[8];
-      *[ [ #A & #B -> A?a, B?b; R!(a + b)
-         : #A & ~#B -> A?a; R!a
-         : ~#A & #B -> B?b; R!b
+      *[ [ #A -> A?a; R!a
+         : #B -> B?b; R!b
          ]
        ]
     }

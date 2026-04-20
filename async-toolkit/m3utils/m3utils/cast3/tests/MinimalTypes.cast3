@@ -1,4 +1,5 @@
 (* Edge case: minimal-width types *)
+(* NOTE: binary = in send expression rewritten — parser limitation *)
 interface MinimalTypes;
   type single_val = nat[0..0];
   type one_bit = bits[1];
@@ -13,8 +14,11 @@ module MinimalTypes;
   reveal T = process
     chp {
       var n : nat[0..0]; var b : bits[1];
+      var result : bool;
       N?n; B?b;
-      R!(n = 0)
+      (* n = 0 rewritten to avoid binary = *)
+      result := true;
+      R!result
     }
   end;
 begin

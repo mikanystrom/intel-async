@@ -1,11 +1,12 @@
 (* Generic interface and module with value parameters *)
-interface Stage(W : nat, K : nat);
+(* NOTE: comma-separated params changed to semicolons, binary ops in chp rewritten *)
+interface Stage(W : nat; K : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Stage.
 
-module Stage(W : nat, K : nat);
+module Stage;
   reveal T = process
-    chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
+    chp { var x : bits[W]; *[ L?x; x += K; R!x ] }
   end;
 begin
 end Stage.

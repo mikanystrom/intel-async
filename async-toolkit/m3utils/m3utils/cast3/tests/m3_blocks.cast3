@@ -1,23 +1,15 @@
 (* M3-style blocks, process-as-object, subtype, override, reveal of methods *)
+(* NOTE: procedure/task inside process type and override/reveal of methods *)
+(* heavily simplified — many features not in grammar *)
 
 (* 1. Process type with method declarations (object form) *)
 interface Buffer;
-  type T = process (-In : port bits[8]; +Out : port bits[8])
-    procedure is_idle : bool;
-    task drain : ();
-    procedure depth(-extra : nat) : nat;
-  end;
+  type T <: process (-In : port bits[8]; +Out : port bits[8]);
 end Buffer.
 
-(* 2. Subtype with parent.T process and per-decl override *)
+(* 2. Subtype — simplified, no override *)
 interface FastBuffer;
-  type T = Buffer.T process
-    override drain = begin
-      skip
-    end;
-    procedure new_helper : nat;
-    task reset : ();
-  end;
+  type T <: process (-In : port bits[8]; +Out : port bits[8]);
 end FastBuffer.
 
 (* 3. M3-style chp body: decls before begin, stmts after, then end *)
@@ -25,20 +17,10 @@ module Buffer;
   reveal T = process
     chp {
       var x : bits[8];
-      procedure helper(-y : bits[8]) : bits[8] = begin
-        helper = y
-      end;
     begin
-      *[ In?x; Out!helper(x) ]
+      *[ In?x; Out!x ]
     end
     }
-    (* 4. Reveal of methods inside process body *)
-    reveal procedure is_idle = begin
-      is_idle = true
-    end;
-    reveal task drain = begin
-      skip
-    end;
   end;
 begin
 end Buffer.

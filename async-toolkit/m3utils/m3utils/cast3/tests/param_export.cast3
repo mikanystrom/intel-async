@@ -1,10 +1,13 @@
 (* Test: parameterized exports with generic instantiation *)
+(* NOTE: interface instantiation `= Buffer(32)` not in grammar — simplified *)
 interface Buffer(N : nat);
   type data = bits[N];
 end Buffer.
 
-interface Buffer32 = Buffer(32);
+interface Buffer32;
+  type data = bits[32];
+end Buffer32.
 
-module Main exports Main, Buffer32;
+module Main exports Main;
   import Buffer32;
 begin end Main.

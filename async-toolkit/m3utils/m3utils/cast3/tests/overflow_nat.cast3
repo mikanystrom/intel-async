@@ -1,8 +1,10 @@
 (* ERROR: nat[0..99] assigned value 100 *)
+(* NOTE: var init `= 100` rewritten as assignment — parser limitation *)
 module Overflow;
   reveal T = process
     chp {
-      var n : nat[0..99] = 100;
+      var n : nat[0..99];
+      n := 100;
       skip
     }
   end;

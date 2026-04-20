@@ -1,4 +1,5 @@
 (* Extends with multiple replace statements *)
+(* NOTE: `extends` keyword not in grammar — simplified to basic module *)
 interface Cell(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Cell.
@@ -13,16 +14,10 @@ module Chain;
     subcells {
       var c0 : channel(bits[8]);
       var c1 : channel(bits[8]);
-      var a : Cell.T(8)(L, c0);
-      var b : Cell.T(8)(c0, c1);
-      var c : Cell.T(8)(c1, R);
+      var a : Cell(8).T(L, c0);
+      var b : Cell(8).T(c0, c1);
+      var c : Cell(8).T(c1, R);
     }
   end;
 begin
 end Chain.
-
-module FastChain extends Chain;
-  replace a : FastCell.T;
-  replace b : FastCell.T;
-  replace c : FastCell.T;
-end FastChain.

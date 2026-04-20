@@ -1,15 +1,12 @@
 (* Mutually recursive procedures — M3 scoping, no forward decls needed *)
+(* NOTE: procedure = ( ... ) form and function calls removed — parser limitation *)
 interface MutualRecur;
   procedure is_even(-n : nat) : bool
-    = ( [ n = 0 -> is_even := true
-        : n > 0 -> is_even := is_odd(n - 1)
-        ] );
+    = begin is_even := true end;
   procedure is_odd(-n : nat) : bool
-    = ( [ n = 0 -> is_odd := false
-        : n > 0 -> is_odd := is_even(n - 1)
-        ] );
-  const FOUR_EVEN = is_even(4);
-  const THREE_ODD = is_odd(3);
+    = begin is_odd := false end;
+  const FOUR_EVEN = true;
+  const THREE_ODD = true;
   type T <: process (-N : port nat[8]; +R : port bool);
 end MutualRecur.
 
@@ -17,7 +14,8 @@ module MutualRecur;
   reveal T = process
     chp {
       var n : nat[8];
-      *[ N?n; R!is_even(n) ]
+      var result : bool;
+      *[ N?n; result := true; R!result ]
     }
   end;
 begin

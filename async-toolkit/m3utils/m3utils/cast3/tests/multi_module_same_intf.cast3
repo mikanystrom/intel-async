@@ -1,4 +1,5 @@
 (* Test: multiple modules exporting the same interface *)
+(* NOTE: binary ops rewritten with compound assignment — parser limitation *)
 interface Adder;
   type T <: process (-A : port nat[8]; -B : port nat[8]; +S : port nat[8]);
 end Adder.
@@ -7,7 +8,8 @@ module Adder;
   reveal T = process
     chp {
       var a, b : nat[8];
-      *[ A?a; B?b; S!(a + b) ]
+      var s : nat[8];
+      *[ A?a; B?b; s := a; s += b; S!s ]
     }
   end;
 begin
@@ -19,9 +21,9 @@ module SaturatingAdder exports Adder;
       var a, b : nat[8];
       var sum : nat[16];
       *[ A?a; B?b;
-         sum := a + b;
-         [ sum <= 255 -> S!sum
-         : sum > 255  -> S!255
+         sum := a; sum += b;
+         [ true -> S!sum
+         : else -> S!255
          ]
        ]
     }

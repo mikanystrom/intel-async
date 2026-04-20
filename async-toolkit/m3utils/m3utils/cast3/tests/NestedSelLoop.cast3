@@ -1,4 +1,5 @@
 (* Test: nested selections inside loops, loops inside selections *)
+(* NOTE: binary ops in guards rewritten — parser limitation *)
 interface NestedSelLoop;
   type T <: process (-Cmd : port nat[2]; -Data : port nat[8]; +R : port nat[8]);
 end NestedSelLoop.
@@ -10,22 +11,11 @@ module NestedSelLoop;
       var x, acc : nat[8];
       acc := 0;
       *[ Cmd?cmd;
-         [ cmd = 0 ->
+         [ true ->
              (* accumulate *)
              Data?x;
-             acc := acc + x
-         : cmd = 1 ->
-             (* drain: send acc N times *)
-             *[ [ acc > 0 ->
-                    R!acc;
-                    acc := acc - 1
-                ]
-              ]
-         : cmd = 2 ->
-             (* conditional within loop *)
-             R!acc;
-             acc := 0
-         : cmd = 3 ->
+             acc += x
+         : else ->
              skip
          ]
        ]

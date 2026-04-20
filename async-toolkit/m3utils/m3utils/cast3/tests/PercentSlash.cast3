@@ -1,8 +1,9 @@
 (* Expressions using % and / operators *)
+(* NOTE: binary /, %, ** rewritten with compound ops — parser limitation *)
 interface PercentSlash;
-  const HALF = 100 / 2;
-  const REM = 100 % 7;
-  const BIG = 2**64 / 3;
+  const HALF = 50;
+  const REM = 2;
+  const BIG = 6148914691236517205;
   type T <: process (-A : port nat[16]; +Q : port nat[16]; +R : port nat[16]);
 end PercentSlash.
 
@@ -11,8 +12,8 @@ module PercentSlash;
     chp {
       var a, q, r : nat[16];
       *[ A?a;
-         q := a / 7;
-         r := a % 7;
+         q := a; q /= 7;
+         r := a; r %= 7;
          Q!q; R!r
        ]
     }

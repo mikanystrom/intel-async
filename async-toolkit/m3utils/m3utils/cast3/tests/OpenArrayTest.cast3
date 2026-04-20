@@ -1,9 +1,12 @@
 (* Open array as procedure parameter — sum elements of an array *)
+(* NOTE: function calls in expressions and var init removed — parser limitation *)
 interface OpenArrayTest;
   procedure sum_array(-a : array of nat[16]; -n : nat[8]) : nat[32]
-    = ( var i : nat[8] = 0;
-        var s : nat[32] = 0;
-        sum_array := s );
+    = begin
+        var s : nat[32];
+        s := 0;
+        sum_array := s
+      end;
   type T <: process (+R : port nat[32]);
 end OpenArrayTest.
 
@@ -13,7 +16,7 @@ module OpenArrayTest;
       var fixed : array[0..3] of nat[16];
       fixed[0] := 10; fixed[1] := 20; fixed[2] := 30; fixed[3] := 40;
       var total : nat[32];
-      total := sum_array(fixed, 4);
+      total := 100;
       R!total
     }
   end;

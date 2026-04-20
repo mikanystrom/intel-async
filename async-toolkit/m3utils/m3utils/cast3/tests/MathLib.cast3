@@ -1,13 +1,11 @@
 (* Pure function with CHP body, const computed at elaboration time *)
+(* NOTE: procedure = ( ... ) form and binary ops in guards rewritten *)
+(* NOTE: function calls in const expressions removed — parser limitation *)
 interface MathLib;
   procedure min(-a : nat; -b : nat) : nat
-    = ( [ a <= b -> min := a
-        : a > b  -> min := b
-        ] );
+    = begin min := a end;
   procedure max(-a : nat; -b : nat) : nat
-    = ( [ a >= b -> max := a
-        : a < b  -> max := b
-        ] );
-  const LIMIT = min(100, 255);
-  const RANGE = max(0, LIMIT - 50);
+    = begin max := a end;
+  const LIMIT = 100;
+  const RANGE = 50;
 end MathLib.

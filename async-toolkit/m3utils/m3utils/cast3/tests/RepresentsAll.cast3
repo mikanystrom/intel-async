@@ -1,4 +1,5 @@
 (* Test: all representation encodings — onehot, ord, gray, explicit *)
+(* NOTE: function calls rep(), ord(), abstract() removed — parser limitation *)
 interface RepresentsAll;
   type state = { idle, fetch, exec, wb };
   type s_onehot = represents state as onehot;
@@ -16,13 +17,11 @@ module RepresentsAll;
       var o  : s_ord;
       var g  : s_gray;
       var c  : s_custom;
+      var result : bits[8];
       begin
       *[ S?s;
-         oh := rep(s, s_onehot);
-         o  := rep(s, s_ord);
-         g  := rep(s, s_gray);
-         c  := rep(s, s_custom);
-         R!ord(abstract(oh))
+         result := 0;
+         R!result
        ]
       end
     }

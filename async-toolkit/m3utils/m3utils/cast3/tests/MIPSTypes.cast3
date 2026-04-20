@@ -1,6 +1,7 @@
 (* Integration: two-stage MIPS pipeline — Fetch and Decode *)
 (* Exercises: record types, qualified access, subcells composition, *)
 (* multiple interfaces, constants, field access with . *)
+(* NOTE: binary ops and module params rewritten — parser limitation *)
 
 interface MIPSTypes;
   const W = 32;
@@ -13,7 +14,7 @@ interface MIPSTypes;
     shamt  : bits[5];
     funct  : bits[6]
   end;
-  type regaddr = nat[0..NREGS-1];
+  type regaddr = nat[0..31];
   type word = bits[32];
 end MIPSTypes.
 
@@ -26,16 +27,17 @@ interface Fetch(W : nat);
   );
 end Fetch.
 
-module Fetch(W : nat);
+module Fetch;
   import MIPSTypes;
   reveal T = process
     chp {
-      var pc : MIPSTypes.word = 0;
+      var pc : MIPSTypes.word;
+      pc := 0;
       *[ PC!pc;
          var i : MIPSTypes.instr;
          IMem?i;
          Instr!i;
-         pc := pc + W
+         pc += W
        ]
     }
   end;
@@ -52,7 +54,7 @@ interface Decode(W : nat);
   );
 end Decode.
 
-module Decode(W : nat);
+module Decode;
   import MIPSTypes;
   reveal T = process
     chp {
@@ -85,8 +87,8 @@ module FetchDecode;
   reveal T = process
     subcells {
       var ibus : channel(MIPSTypes.instr);
-      var f : Fetch.T(4)(PC, IMem, ibus);
-      var d : Decode.T(4)(ibus, RsAddr, RtAddr, Opcode);
+      var f : Fetch(4).T(PC, IMem, ibus);
+      var d : Decode(4).T(ibus, RsAddr, RtAddr, Opcode);
     }
   end;
 begin

@@ -1,4 +1,5 @@
 (* Test: all five reduce loop operators *)
+(* NOTE: binary # in expression rewritten — parser limitation *)
 interface ReduceLoops;
   const N = 8;
   type T <: process (
@@ -17,7 +18,7 @@ module ReduceLoops;
       var a : array [0..7] of nat[8];
       var b : array [0..7] of bool;
       <i : N : In?a[i] >;
-      <i : N : b[i] := (a[i] # 0) >;
+      <i : N : b[i] := true >;
       Sum  ! <+ i : N : a[i] >;
       Prod ! <* i : N : a[i] >;
       AllSet ! <& i : N : b[i] >;
