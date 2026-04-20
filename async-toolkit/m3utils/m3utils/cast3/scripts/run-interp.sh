@@ -78,4 +78,4 @@ EXPR="${EXPR}(define *flat* (elaborate (call-with-input-file \"${SEXP_FILE}\" (l
 EXPR="${EXPR}(load \"${ELAB_DIR}/interp.scm\") "
 EXPR="${EXPR}(interp-design *flat* (quote ()) ${MAX_STEPS}) "
 
-"$MSCHEME" -e "$EXPR" 2>&1 | grep -v "^WARNING:\|^CHP-3 interpreter\|^  (test-\|^=== CHP-3\|^Process: "
+"$MSCHEME" -e "$EXPR" 2>&1 | grep -v "^WARNING:\|^CHP-3 interpreter\|^  (test-\|^=== CHP-3\|^=== Multi-process\|^Process: \|^  \[.*\]\|^All processes\|^DEADLOCK\|^Step limit"

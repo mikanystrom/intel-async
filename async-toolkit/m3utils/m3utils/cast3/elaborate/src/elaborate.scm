@@ -1660,6 +1660,12 @@
                                   (memq (car proc-type-expr)
                                         '(inst-type inst-qualified-type)))
                              (cadr proc-type-expr))
+                            ;; Structured name: (field-access (ident "Mod") "T")
+                            ((and (pair? proc-type-expr)
+                                  (eq? (car proc-type-expr) 'field-access)
+                                  (pair? (cadr proc-type-expr))
+                                  (eq? (car (cadr proc-type-expr)) 'ident))
+                             (cadr (cadr proc-type-expr)))
                             (else #f))))
                    (loop (cdr items)
                          (cons `(instance ,inst-name

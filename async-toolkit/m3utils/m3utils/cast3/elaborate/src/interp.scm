@@ -2386,22 +2386,281 @@
               processes))))))))
 
 ;; ====================================================================
-;; 9. Simpler approach: step-based simulation
+;; 9. Multi-process design interpreter (from elaborated flat-designs)
 ;; ====================================================================
+;;
+;; Bridges the elaborated flat-design format (with subcells) to the
+;; multi-process scheduler above.  The flow:
+;;   1. Find top-level process (has subcells, not chp)
+;;   2. Parse subcells: extract chan-decls and instances
+;;   3. For each instance: find leaf process, build port→channel map,
+;;      rename ports in CHP body, create sproc
+;;   4. Run scheduler with parent port auto-acceptance
 
-;; Instead of coroutines, use a simpler event-driven model:
-;; Each process has a "program counter" (the remaining statement list)
-;; and an environment. The scheduler picks processes and steps them.
+;; Rename port references in an S-expression tree.
+;; mapping is alist of ("OldName" . "NewName").
+;; (ident "Old") → (ident "New") throughout the tree.
+(define (rename-ports sexp mapping)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ((and (eq? (car sexp) 'ident)
+          (string? (cadr sexp)))
+     (let ((m (assoc (cadr sexp) mapping)))
+       (if m (list 'ident (cdr m)) sexp)))
+    (else (map (lambda (x) (rename-ports x mapping)) sexp))))
 
-(define (make-sim-proc name ports chp-body)
-  (list 'sim-proc name ports chp-body (env-empty) '() 'ready))
+;; Find the top-level process (the one with subcells instead of chp).
+(define (find-proc-with-subcells procs)
+  (let loop ((ps procs))
+    (cond
+      ((null? ps) #f)
+      ((and (pair? (car ps)) (eq? (car (car ps)) 'process)
+            (find-tagged-child (car ps) 'subcells))
+       (car ps))
+      (else (loop (cdr ps))))))
 
-(define (sim-proc-name p) (list-ref p 1))
-(define (sim-proc-ports p) (list-ref p 2))
-(define (sim-proc-body p) (list-ref p 3))
-(define (sim-proc-env p) (list-ref p 4))
-(define (sim-proc-trace p) (list-ref p 5))
-(define (sim-proc-status p) (list-ref p 6))
+;; Find the leaf process matching an instance.
+;; Strategy: first try (source-intf "ModName") to match by module name,
+;; then fall back to port-signature matching.
+(define (find-leaf-proc procs inst)
+  (let* ((source-intf-node (find-tagged-child inst 'source-intf))
+         (source-name (if source-intf-node (cadr source-intf-node) #f)))
+    (if source-name
+        ;; Match by source interface/module name
+        (let loop ((ps procs))
+          (cond
+            ((null? ps)
+             (error (string-append "No leaf process for instance: "
+                                   (cadr inst) " (source: " source-name ")")))
+            ((and (pair? (car ps)) (eq? (car (car ps)) 'process)
+                  (string=? (cadr (car ps)) source-name)
+                  (find-tagged-child (car ps) 'chp))
+             (car ps))
+            (else (loop (cdr ps)))))
+        ;; Fallback: match by port signature
+        (let* ((inst-ptype (caddr inst))
+               (inst-ports (if (and (pair? inst-ptype)
+                                    (eq? (car inst-ptype) 'process-type))
+                               (cdr inst-ptype) '())))
+          (let loop ((ps procs))
+            (cond
+              ((null? ps)
+               (error (string-append "No leaf process for instance: "
+                                     (cadr inst))))
+              (else
+               (let* ((proc (car ps))
+                      (proc-ports-node (find-tagged-child proc 'ports))
+                      (proc-ports (if proc-ports-node (cdr proc-ports-node) '()))
+                      (proc-chp (find-tagged-child proc 'chp)))
+                 (if (and proc-chp
+                          (= (length proc-ports) (length inst-ports))
+                          (ports-match? proc-ports inst-ports))
+                     proc
+                     (loop (cdr ps)))))))))))
+
+;; Check if two port lists match (same names, same directions).
+(define (ports-match? proc-ports inst-ports)
+  (if (null? proc-ports) #t
+      (let ((pp (car proc-ports))
+            (ip (car inst-ports)))
+        (and (pair? pp) (pair? ip)
+             (eq? (car pp) 'port) (eq? (car ip) 'port)
+             (string=? (cadr pp) (cadr ip))
+             (eq? (caddr pp) (caddr ip))
+             (ports-match? (cdr proc-ports) (cdr inst-ports))))))
+
+;; Build port→channel rename mapping from leaf ports and instance bindings.
+;; bindings map positionally to leaf ports.
+(define (build-port-mapping leaf-ports bindings)
+  (let loop ((ports leaf-ports) (binds bindings) (acc '()))
+    (if (or (null? ports) (null? binds))
+        acc
+        (let* ((port (car ports))
+               (port-name (cadr port))
+               (binding (car binds))
+               (chan-name (cond
+                          ((and (pair? binding) (eq? (car binding) 'ident))
+                           (cadr binding))
+                          ((string? binding) binding)
+                          (else (error "Unrecognized binding in subcells")))))
+          (if (string=? port-name chan-name)
+              (loop (cdr ports) (cdr binds) acc)
+              (loop (cdr ports) (cdr binds)
+                    (cons (cons port-name chan-name) acc)))))))
+
+;; Check if a name is a parent port (not an internal channel).
+(define (parent-port? name parent-port-names)
+  (let loop ((ps parent-port-names))
+    (cond
+      ((null? ps) #f)
+      ((string=? (car ps) name) #t)
+      (else (loop (cdr ps))))))
+
+;; Auto-accept sends/recvs on parent ports.
+;; Parent output ports: silently accept the send.
+;; Parent input ports: feed from input queues.
+;; Returns #t if any progress was made.
+(define (auto-accept-parent-ports! sprocs parent-port-names input-queues)
+  (let ((progress #f))
+    (for-each
+     (lambda (p)
+       (if (and (eq? (sproc-status p) 'blocked)
+                (pair? (sproc-pending p)))
+           (let ((action (sproc-pending p)))
+             (cond
+               ;; Send on parent output port → silently accept
+               ((and (eq? (car action) 'send)
+                     (parent-port? (cadr action) parent-port-names))
+                (sproc-set-status! p 'ready)
+                (let ((k (sproc-k p)))
+                  (sproc-set-k! p (lambda () (k (sproc-env p)))))
+                (sproc-set-pending! p #f)
+                (set! progress #t))
+               ;; Recv on parent input port → feed from queue
+               ((and (eq? (car action) 'recv)
+                     (parent-port? (cadr action) parent-port-names))
+                (let ((queue-entry (assoc (cadr action) input-queues)))
+                  (if (and queue-entry (pair? (cdr queue-entry)))
+                      (let ((val (cadr queue-entry)))
+                        (set-cdr! queue-entry (cddr queue-entry))
+                        (sproc-set-status! p 'ready)
+                        (let ((k (sproc-k p)))
+                          (sproc-set-k! p (lambda () (k (sproc-env p) val))))
+                        (sproc-set-pending! p #f)
+                        (set! progress #t)))))))))
+     sprocs)
+    progress))
+
+;; Multi-process scheduler with parent port handling.
+;; essential-names: list of instance names that must complete for success.
+(define (run-multi-scheduler sprocs parent-port-names essential-names
+                             channel-inputs max-steps)
+  (let ((input-queues (map (lambda (inp) (cons (car inp) (list (cdr inp))))
+                           channel-inputs)))
+    (let loop ((step 0))
+      (cond
+        ((>= step max-steps)
+         (display (string-append "Step limit reached ("
+                                 (number->string max-steps) ")")) (newline)
+         sprocs)
+        (else
+         ;; Phase 1: step every ready process
+         (let ((any-stepped #f))
+           (for-each
+            (lambda (p)
+              (if (step-sproc! p '())
+                  (set! any-stepped #t)))
+            sprocs)
+           ;; Phase 2: auto-accept parent port operations
+           (let ((parent-progress
+                  (auto-accept-parent-ports! sprocs parent-port-names
+                                             input-queues)))
+             ;; Phase 3: try rendezvous
+             (let ((rv (try-rendezvous! sprocs)))
+               (cond
+                 ;; Made progress — continue
+                 ((or any-stepped parent-progress rv)
+                  (loop (+ step 1)))
+                 ;; All essential processes done?
+                 ((let check ((names essential-names))
+                    (if (null? names) #t
+                        (let ((sp (let find ((ss sprocs))
+                                    (cond ((null? ss) #f)
+                                          ((string=? (sproc-name (car ss))
+                                                     (car names))
+                                           (car ss))
+                                          (else (find (cdr ss)))))))
+                          (and sp
+                               (or (eq? (sproc-status sp) 'done)
+                                   (eq? (sproc-status sp) 'error))
+                               (check (cdr names))))))
+                  sprocs)
+                 ;; True deadlock
+                 (else
+                  (display "DEADLOCK: no progress possible.") (newline)
+                  (for-each
+                   (lambda (p)
+                     (if (not (eq? (sproc-status p) 'done))
+                         (begin
+                           (display (string-append "  [" (sproc-name p) "] "
+                                    (symbol->string (sproc-status p))))
+                           (if (sproc-pending p)
+                               (display (string-append " on "
+                                        (symbol->string (car (sproc-pending p)))
+                                        " " (cadr (sproc-pending p)))))
+                           (newline))))
+                   sprocs)
+                  sprocs))))))))))
+
+;; Main entry point for multi-process designs.
+(define (run-design-multi-process design channel-inputs max-steps)
+  (let* ((procs (parse-flat-design design))
+         (top-proc (find-proc-with-subcells procs))
+         (top-ports-node (find-tagged-child top-proc 'ports))
+         (top-ports (if top-ports-node (cdr top-ports-node) '()))
+         (subcells-node (find-tagged-child top-proc 'subcells))
+         (subcells-items (cdr subcells-node))
+         ;; Separate chan-decls from instances
+         (chan-decls (filter (lambda (x) (and (pair? x) (eq? (car x) 'chan-decl)))
+                            subcells-items))
+         (instances (filter (lambda (x) (and (pair? x) (eq? (car x) 'instance)))
+                            subcells-items))
+         ;; Parent port names (for auto-accept)
+         (parent-port-names (map cadr top-ports))
+         ;; Internal channel names
+         (chan-names (map cadr chan-decls)))
+    ;; Build sprocs from instances
+    (let ((sprocs
+           (map
+            (lambda (inst)
+              (let* ((inst-name (cadr inst))
+                     ;; Find the leaf process with matching ports
+                     (leaf-proc (find-leaf-proc procs inst))
+                     (leaf-ports-node (find-tagged-child leaf-proc 'ports))
+                     (leaf-ports (if leaf-ports-node (cdr leaf-ports-node) '()))
+                     (leaf-chp-node (find-tagged-child leaf-proc 'chp))
+                     (leaf-chp (if leaf-chp-node (cadr leaf-chp-node)
+                                   (error (string-append
+                                           "No CHP body for " inst-name))))
+                     ;; Build port→channel rename mapping
+                     (bindings-clause (find-tagged-child inst 'bindings))
+                     (bindings (if bindings-clause (cdr bindings-clause) '()))
+                     (mapping (build-port-mapping leaf-ports bindings))
+                     ;; Rename ports in the CHP body
+                     (renamed-chp (rename-ports leaf-chp mapping)))
+                (make-sproc inst-name renamed-chp)))
+            instances))
+          ;; Essential processes: those that bind to parent ports
+          (essential-names
+           (let loop ((insts instances) (acc '()))
+             (if (null? insts) acc
+                 (let* ((inst (car insts))
+                        (bindings-clause (find-tagged-child inst 'bindings))
+                        (bindings (if bindings-clause (cdr bindings-clause) '()))
+                        (has-parent
+                         (let bloop ((bs bindings))
+                           (cond
+                             ((null? bs) #f)
+                             ((and (pair? (car bs)) (eq? (car (car bs)) 'ident)
+                                   (parent-port? (cadr (car bs))
+                                                 parent-port-names))
+                              #t)
+                             (else (bloop (cdr bs)))))))
+                   (loop (cdr insts)
+                         (if has-parent
+                             (cons (cadr inst) acc)
+                             acc)))))))
+      (display (string-append "=== Multi-process: "
+                              (number->string (length sprocs))
+                              " processes, "
+                              (number->string (length chan-names))
+                              " channels ===")) (newline)
+      (for-each
+       (lambda (sp)
+         (display (string-append "  [" (sproc-name sp) "]")) (newline))
+       sprocs)
+      (run-multi-scheduler sprocs parent-port-names essential-names
+                            channel-inputs max-steps))))
 
 ;; ====================================================================
 ;; 10. Simple single-process executor (for testing)
@@ -2429,14 +2688,25 @@
                  (benv (caddr result))
                  (k (cadddr result)))
              (list 'blocked action benv
-                   (lambda args
-                     (let ((resumed (apply k args)))
-                       (if (eq? (car resumed) 'done)
-                           (interp-elab-loop var-name n body (+ start 1)
-                                             (cadr resumed) channels
-                                             (caddr resumed))
-                           resumed))))))
+                   (make-elab-loop-cont k var-name n body start channels))))
           (else result)))))
+
+;; Continuation wrapper for interp-elab-loop — preserves loop context
+;; across nested blocking operations (same pattern as make-loop-cont).
+(define (make-elab-loop-cont k var-name n body start channels)
+  (lambda args
+    (let ((resumed (apply k args)))
+      (cond
+        ((eq? (car resumed) 'done)
+         (interp-elab-loop var-name n body (+ start 1)
+                           (cadr resumed) channels (caddr resumed)))
+        ((eq? (car resumed) 'blocked)
+         (let ((a2 (cadr resumed))
+               (e2 (caddr resumed))
+               (k2 (cadddr resumed)))
+           (list 'blocked a2 e2
+                 (make-elab-loop-cont k2 var-name n body start channels))))
+        (else resumed)))))
 
 (define (run-single-process design channel-inputs max-steps . opt-strap-bindings)
   (let* ((proc (cadr design))  ; first (process ...) in flat-design
@@ -2577,7 +2847,11 @@
        (let ((name (cadr proc-def)))
          (display (string-append "Process: " name)) (newline)))
      procs)
-    (run-single-process design channel-inputs max-steps)))
+    ;; Dispatch: if top-level process has subcells, run multi-process
+    (let ((top (find-proc-with-subcells procs)))
+      (if top
+          (run-design-multi-process design channel-inputs max-steps)
+          (run-single-process design channel-inputs max-steps)))))
 
 ;; Convenience: run buffer with specific inputs
 (define (test-buffer inputs)
