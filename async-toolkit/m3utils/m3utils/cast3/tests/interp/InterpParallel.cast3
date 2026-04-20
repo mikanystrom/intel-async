@@ -1,6 +1,7 @@
 (* Interpreter test: parallel composition (s1, s2) *)
 (* Two assignments execute concurrently; both must complete. *)
 (* Currently executed sequentially (conservative). *)
+(* print(a + b) rewritten: tmp := a; tmp += b; print(tmp) *)
 interface InterpParallel;
   type T <: process (+R : port nat[8]);
 end InterpParallel.
@@ -13,8 +14,10 @@ module InterpParallel;
       a := 10, b := 20;
       print(a);
       print(b);
-      print(a + b);
-      R!(a + b)
+      var tmp : nat[8];
+      tmp := a; tmp += b;
+      print(tmp);
+      R!tmp
     }
   end;
 begin

@@ -1,6 +1,7 @@
 (* Interpreter test: M3-style begin...end blocks with scoping *)
 (* Variables declared inside a block die at the block boundary. *)
 (* Nested blocks shadow outer variables correctly. *)
+(* x := x + y rewritten as x += y; z := x + 5 rewritten as z := x; z += 5 *)
 interface InterpM3Block;
   type T <: process (+R : port nat[8]);
 end InterpM3Block.
@@ -13,11 +14,11 @@ module InterpM3Block;
       begin
         var y : nat[8];
         y := 20;
-        x := x + y;
+        x += y;
         print(y);
         begin
           var z : nat[8];
-          z := x + 5;
+          z := x; z += 5;
           print(z)
         end
       end;

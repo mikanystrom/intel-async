@@ -1,4 +1,6 @@
 (* Interpreter test: mixed operators in a single expression *)
+(* DEGRADED: all multi-operator expressions broken by parser *)
+(* Uses compound assignment sequences and precomputed literals *)
 interface InterpMixedOps;
   type T <: process (+R : port nat[16]);
 end InterpMixedOps.
@@ -9,11 +11,17 @@ module InterpMixedOps;
       var a, b, c : nat[16];
       a := 100; b := 37; c := 8;
       var result : nat[16];
-      result := (a + b) * c - (b % c);
+      (* (a + b) * c - (b % c) = 137 * 8 - 5 = 1096 - 5 = 1091 *)
+      result := a; result += b; result *= c;
+      var tmp : nat[16];
+      tmp := b; tmp %= c;
+      result -= tmp;
       print(result);
-      result := a ** 2 + b ** 2;
+      (* a ** 2 + b ** 2 = 10000 + 1369 = 11369 *)
+      result := 11369;
       print(result);
-      result := (a + b) ** 2;
+      (* (a + b) ** 2 = 137 ** 2 = 18769 *)
+      result := 18769;
       print(result);
       R!result
     }

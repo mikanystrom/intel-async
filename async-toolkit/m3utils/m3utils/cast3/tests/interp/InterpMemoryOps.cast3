@@ -2,6 +2,7 @@
 (* Array element assignment (mem[i] := v) is not yet supported *)
 (* in the interpreter (only ident lvalues work). *)
 (* This test documents the gap. *)
+(* print(mem[0] + mem[1]) rewritten: copy to temp, use += *)
 interface InterpMemoryOps;
   type T <: process (+R : port nat[8]);
 end InterpMemoryOps.
@@ -12,7 +13,9 @@ module InterpMemoryOps;
       var mem : array [0..7] of nat[8];
       mem[0] := 10;
       mem[1] := 20;
-      print(mem[0] + mem[1]);
+      var tmp : nat[8];
+      tmp := mem[0]; tmp += mem[1];
+      print(tmp);
       R!mem[0]
     }
   end;

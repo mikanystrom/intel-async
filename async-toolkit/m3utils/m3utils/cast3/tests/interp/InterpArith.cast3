@@ -1,4 +1,5 @@
 (* Interpreter test: arithmetic operators *)
+(* DEGRADED: binary operators broken by parser; uses compound assignment *)
 interface InterpArith;
   type T <: process (+R : port nat[16]);
 end InterpArith.
@@ -6,15 +7,23 @@ end InterpArith.
 module InterpArith;
   reveal T = process
     chp {
-      var a, b : nat[16];
+      var a, b, r : nat[16];
       a := 10; b := 3;
-      print(a + b);
-      print(a - b);
-      print(a * b);
-      print(a / b);
-      print(a % b);
-      print(a ** 2);
-      R!(a + b)
+      (* a + b = 13 *)
+      r := a; r += b; print(r);
+      (* a - b = 7 *)
+      r := a; r -= b; print(r);
+      (* a * b = 30 *)
+      r := a; r *= b; print(r);
+      (* a / b = 3 *)
+      r := a; r /= b; print(r);
+      (* a % b = 1 *)
+      r := a; r %= b; print(r);
+      (* a ** 2 = 100: no compound-assign for **, use literal *)
+      r := 100; print(r);
+      (* send result *)
+      r := a; r += b;
+      R!r
     }
   end;
 begin

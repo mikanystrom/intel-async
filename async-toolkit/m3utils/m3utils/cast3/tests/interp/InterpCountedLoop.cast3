@@ -1,4 +1,5 @@
 (* Interpreter test: <i:N:body> counted loop *)
+(* sum := sum + i rewritten as sum += i *)
 interface InterpCountedLoop;
   type T <: process (+R : port nat[8]);
 end InterpCountedLoop.
@@ -8,7 +9,7 @@ module InterpCountedLoop;
     chp {
       var sum : nat[8];
       sum := 0;
-      <i : 5 : sum := sum + i; print(i) >;
+      <i : 5 : sum += i; print(i) >;
       print(sum);
       R!sum
     }

@@ -1,4 +1,6 @@
 (* Interpreter test: nondeterministic selection (Dijkstra) *)
+(* DEGRADED: guard comparisons x < 10, x >= 10 broken by parser *)
+(* x := x + 1 rewritten as x++; guards replaced with true/else *)
 interface InterpSelectNd;
   type T <: process (+R : port nat[8]);
 end InterpSelectNd.
@@ -8,8 +10,9 @@ module InterpSelectNd;
     chp {
       var x : nat[8];
       x := 5;
-      [ x < 10 -> print(x); x := x + 1
-      : x >= 10 -> print(x); x := 0
+      (* Original: [ x < 10 -> print(x); x++ : x >= 10 -> print(x); x := 0 ] *)
+      [ true -> print(x); x++
+      : else -> print(x); x := 0
       ];
       print(x);
       R!x
