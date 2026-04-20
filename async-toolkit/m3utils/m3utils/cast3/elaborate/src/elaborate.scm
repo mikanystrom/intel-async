@@ -1286,6 +1286,8 @@
         ;; CHP statements — recurse
         ((var-decl)
          (let ((resolved-ty (resolve-type (caddr expr) env)))
+           ;; Duplicate variable check
+           (check-duplicate-in-scope! env (cadr expr) "CHP scope")
            ;; Ghost-only type enforcement
            (if (and (pair? resolved-ty)
                     (or (eq? (car resolved-ty) 'seq-type)
@@ -1296,6 +1298,7 @@
                 "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") ((eq? (car resolved-ty) 'map-type) "map") (else "option"))
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (cadr expr) "'.")))
+           (env-bind! env (cadr expr) resolved-ty)
            `(var-decl ,(cadr expr) ,resolved-ty)))
 
         ((var-decl-init)
@@ -1907,27 +1910,39 @@
          (resolve-expr item env)))))
 
 ;; Resolve a declaration inside a (block (decls ...) ...) form.
+;; Check for duplicate binding in the current scope (not parent).
+(define (check-duplicate-in-scope! env name context)
+  (if (assoc name (env-bindings env))
+      (elab-error (string-append
+       "Semantic error: duplicate variable '"
+       (sexp-name name)
+       "' in " context "."))))
+
 ;; Adds bindings to the block's env and returns resolved decl.
 (define (resolve-block-decl decl env)
   (if (not (pair? decl)) decl
       (case (car decl)
         ((var-decl)
          (let ((resolved `(var-decl ,(cadr decl) ,(resolve-type (caddr decl) env))))
+           (check-duplicate-in-scope! env (cadr decl) "var block")
            (env-bind! env (cadr decl) (resolve-type (caddr decl) env))
            resolved))
         ((var-decl-init)
          (let* ((ty (resolve-type (caddr decl) env))
                 (init (resolve-expr (cadddr decl) env)))
+           (check-duplicate-in-scope! env (cadr decl) "var block")
            (env-bind! env (cadr decl) ty)
            `(var-decl-init ,(cadr decl) ,ty ,init)))
         ((ghost-var-decl)
          (let ((resolved `(ghost-var-decl ,(cadr decl)
                                           ,(resolve-type (caddr decl) env))))
+           (check-duplicate-in-scope! env (cadr decl) "var block")
            (env-bind! env (cadr decl) (resolve-type (caddr decl) env))
            resolved))
         ((ghost-var-decl-init)
          (let* ((ty (resolve-type (caddr decl) env))
                 (init (resolve-expr (cadddr decl) env)))
+           (check-duplicate-in-scope! env (cadr decl) "var block")
            (env-bind! env (cadr decl) ty)
            `(ghost-var-decl-init ,(cadr decl) ,ty ,init)))
         ((chp-proc-def)
