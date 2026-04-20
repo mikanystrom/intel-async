@@ -13,9 +13,18 @@ top_level:
   interface                T_INTERFACE T_IDENT ';' decl_list T_END T_IDENT '.'
   module                   T_MODULE T_IDENT ';' decl_list T_BEGIN T_END T_IDENT '.'
   module_exp               T_MODULE T_IDENT T_EXPORTS export_list ';' decl_list T_BEGIN T_END T_IDENT '.'
-  intf_inst                T_INTERFACE T_IDENT '=' qualified_name T_END T_IDENT '.'
-  intf_inst_short          T_INTERFACE T_IDENT '=' qualified_name ';'
+  intf_inst                T_INTERFACE T_IDENT '=' qualified_name '(' actual_list ')' T_END T_IDENT '.'
+  intf_inst_short          T_INTERFACE T_IDENT '=' qualified_name '(' actual_list ')' ';'
+  module_no_begin          T_MODULE T_IDENT ';' decl_list T_END T_IDENT '.'
+  module_exp_no_begin      T_MODULE T_IDENT T_EXPORTS export_list ';' decl_list T_END T_IDENT '.'
   implicit_generic_intf    T_INTERFACE T_IDENT '(' param_list ')' ';' decl_list T_END T_IDENT '.'
+  implicit_generic_mod     T_MODULE T_IDENT '(' param_list ')' ';' decl_list T_BEGIN T_END T_IDENT '.'
+  implicit_generic_mod_nb  T_MODULE T_IDENT '(' param_list ')' ';' decl_list T_END T_IDENT '.'
+  implicit_generic_mod_exp T_MODULE T_IDENT '(' param_list ')' T_EXPORTS export_list ';' decl_list T_BEGIN T_END T_IDENT '.'
+  implicit_generic_mod_exp_nb T_MODULE T_IDENT '(' param_list ')' T_EXPORTS export_list ';' decl_list T_END T_IDENT '.'
+  module_inst              T_MODULE T_IDENT '=' qualified_name '(' actual_list ')' T_END T_IDENT '.'
+  module_inst_short        T_MODULE T_IDENT '=' qualified_name '(' actual_list ')' ';'
+  module_extends           T_MODULE T_IDENT T_EXTENDS qualified_name ';' elab_if_body T_END T_IDENT '.'
 
 qualified_name:
   plain                    T_IDENT
@@ -49,6 +58,7 @@ decl:
   reveal_proc_ports        T_REVEAL T_IDENT '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
   reveal_type              T_REVEAL T_IDENT '=' type_expr ';'
   reveal_partial           T_REVEAL T_IDENT T_SUBTYPE qualified_name ';'
+  reveal_partial_inst      T_REVEAL T_IDENT T_SUBTYPE qualified_name '(' actual_list ')' '.' T_IDENT ';'
   reveal_ext_proc          T_REVEAL T_IDENT '=' T_EXTERNAL T_PROCESS '=' T_IDENT T_STRING_LIT ';'
   assume_expr              T_ASSUME T_IDENT ':' expr ';'
   guarantee_expr           T_GUARANTEE T_IDENT ':' expr ';'
@@ -70,6 +80,8 @@ decl:
   task_begin_void          T_TASK T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END ';'
   ext_proc                 T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
   ext_proc_void            T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ';'
+  task_signature           T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
+  task_signature_void      T_TASK T_IDENT '(' formal_list ')' ';'
   ext_task                 T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
   ext_task_void            T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ';'
   ext_proc_bind            T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_IDENT T_STRING_LIT ';'
@@ -146,8 +158,8 @@ subcells_stmt:
   chan_decl                 T_VAR T_IDENT ':' type_expr ';'
   chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr ';'
   chan_decl_slack           T_VAR T_IDENT ':' type_expr T_SLACK expr ';'
-  instance                 T_VAR T_IDENT ':' qualified_name '(' port_binding_list ')' new_inst_tail ';'
-  array_inst               T_VAR T_IDENT '[' T_IDENT ']' ':' qualified_name '(' port_binding_list ')' new_inst_tail ';'
+  instance_simple          T_VAR T_IDENT ':' qualified_name '(' port_binding_list ')' new_inst_tail ';'
+  array_inst_simple        T_VAR T_IDENT '[' T_IDENT ']' ':' qualified_name '(' port_binding_list ')' new_inst_tail ';'
   new_instance             T_VAR T_IDENT ':' T_NEW qualified_name '(' port_binding_list ')' new_inst_tail ';'
   new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW qualified_name '(' port_binding_list ')' new_inst_tail ';'
   elab_loop                '<' T_IDENT ':' range ':' elab_body '>'
@@ -160,6 +172,7 @@ elab_body:
 new_inst_tail:
   empty
   qualified                '.' T_IDENT '(' port_binding_list ')'
+  bindings                 '(' port_binding_list ')'
 
 port_binding_list:
   single                   port_binding
@@ -172,6 +185,7 @@ port_binding:
 param_list:
   empty
   single                   param
+  comma_cons               param_list ',' param
   semi_cons                param_list ';' param
 
 param:
@@ -219,6 +233,8 @@ type_expr:
   shared_type              T_SHARED type_expr
   nil_type                 T_NIL
   qname                    qualified_name
+  inst_type                qualified_name '(' actual_list ')'
+  inst_qual_type           qualified_name '(' actual_list ')' '.' T_IDENT
 
 port_list:
   empty
@@ -284,6 +300,7 @@ chp_par_group:
 
 chp_atomic:
   lval_action              lvalue chp_lval_suffix
+  proc_call                lvalue '(' expr_list ')'
   skip                     T_SKIP
   assert_paren             T_ASSERT '(' expr ')'
   assert_msg               T_ASSERT '(' expr ',' expr ')'
@@ -296,9 +313,9 @@ chp_atomic:
   loop_guarded             '*' '[' expr T_ARROW chp_body ']'
   paren                    '(' chp_stmt_seq ')'
   var_decl                 T_VAR ident_list ':' type_expr
-  var_decl_init            T_VAR ident_list ':' type_expr T_ASSIGN expr
+  var_decl_init            T_VAR ident_list ':' type_expr '=' expr
   ghost_var_decl           T_GHOST T_VAR ident_list ':' type_expr
-  ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr
+  ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr '=' expr
   ghost_assign             T_GHOST lvalue T_ASSIGN expr
   chp_elab_loop            '<' T_IDENT ':' range ':' chp_body '>'
   chp_elab_par_loop        '<' ',' T_IDENT ':' range ':' chp_body '>'
@@ -326,7 +343,6 @@ chp_lval_suffix:
   recv_discard             '?'
   inc                      T_PLUS_PLUS
   dec                      T_MINUS_MINUS
-  call                     '(' expr_list ')'
 
 var_block_items:
   single                   var_block_item
@@ -409,12 +425,6 @@ exp_expr:
   single                   postfix_expr
   exp                      postfix_expr T_EXP exp_expr
 
-lvalue:
-  ident                    T_IDENT
-  field                    lvalue '.' T_IDENT
-  array                    lvalue '[' expr ']'
-  bitrange                 lvalue '{' expr ':' expr '}'
-
 postfix_expr:
   single                   primary_expr
   lvalue                   lvalue
@@ -464,6 +474,12 @@ expr_list:
   empty
   single                   expr
   cons                     expr_list ',' expr
+
+lvalue:
+  ident                    T_IDENT
+  field                    lvalue '.' T_IDENT
+  array                    lvalue '[' expr ']'
+  bitrange                 lvalue '{' expr ':' expr '}'
 
 pragma_arg_list:
   single                   expr
