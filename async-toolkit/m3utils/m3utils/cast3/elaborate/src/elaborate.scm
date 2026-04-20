@@ -2051,7 +2051,8 @@
                 (if (pair? item)
                     (case (car item)
                       ((import)
-                       (let ((name (cadr item)))
+                       (let* ((raw-name (cadr item))
+                              (name (sexp-name raw-name)))
                          (resolve-import-name! name global-env)
                          ;; Look up the interface record: first try
                          ;; bindings, then imports.  register-file-decls!
@@ -2085,7 +2086,8 @@
                                 "elaborate warning: import not found: "
                                 name NL-elab))))))
                       ((import-as)
-                       (let ((name (cadr item)))
+                       (let* ((raw-name (cadr item))
+                              (name (sexp-name raw-name)))
                          (resolve-import-name! name global-env)
                          (let ((ir (or (env-lookup global-env name)
                                        (env-lookup-import global-env name))))

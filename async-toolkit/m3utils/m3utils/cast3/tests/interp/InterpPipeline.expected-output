@@ -1,7 +1,5 @@
-<<<<<<< HEAD
 ERROR: Caught Scheme.E : ("Unknown statement: post-inc")
+(called from) eval (interp-stmt (car stmts) env channels trace)
 (called from) eval (interp-stmt (car stmts) env channels trace)
 (called from) eval (interp-stmt chp env channels '())
 (called from) eval (interp-design *flat* '() 1000)
-=======
->>>>>>> origin/csp-decomposition

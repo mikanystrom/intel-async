@@ -1,10 +1,1 @@
-<<<<<<< HEAD
-3
-ERROR: Caught Scheme.E : ("Unknown statement: post-dec")
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt body scoped-env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt chp env channels '())
-(called from) eval (interp-design *flat* '() 1000)
-=======
->>>>>>> origin/csp-decomposition
+/Users/cast3dev/repo/async-toolkit/m3utils/m3utils/cast3/scripts/run-interp.sh: parse failed: /Users/cast3dev/repo/async-toolkit/m3utils/m3utils/cast3/tests/interp/InterpLoop.cast3
