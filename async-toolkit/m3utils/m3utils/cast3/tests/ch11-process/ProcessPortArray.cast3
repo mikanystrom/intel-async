@@ -8,7 +8,7 @@ end ProcessPortArray.
 module ProcessPortArray;
   reveal T = process
     chp {
-      var sum : nat[8] = 0;
+      var sum : nat[8] := 0;
       var x : nat[8];
       begin
         <i : 4 : L[i]?x; sum := sum + x >;

@@ -8,7 +8,7 @@ end ProcessNilPort.
 module ProcessNilPort;
   reveal T = process
     chp {
-      var count : nat[8] = 0;
+      var count : nat[8] := 0;
       begin
         *[ Trigger?; count := count + 1; R!count ]
       end

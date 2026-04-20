@@ -4,8 +4,8 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "ProcessSubcellsOnly" (exports "ProcessSubcellsOnly")
-    (import "ProcessChpOnly")
-    (reveal "T" (process
+    (import (ident "ProcessChpOnly"))
+    (reveal (ident "T") (process
       (subcells
         (chan-decl "c" (channel-type (nat-sugar-type (int-lit 8))))
         (new-instance "s0"
