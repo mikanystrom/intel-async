@@ -8,11 +8,13 @@ module PrintAssert;
   reveal T = process
     chp {
       var x : nat[8];
-      *[ L?x;
+      begin
+        *[ L?x;
          print(x);
          assert(x);
          R!x
        ]
+      end
     }
   end;
 begin

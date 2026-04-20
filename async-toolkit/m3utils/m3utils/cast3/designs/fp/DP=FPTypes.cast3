@@ -1,4 +1,5 @@
 (* fp_add_intf_dp.cast3 — DP adder via interface parameter *)
+<<<<<<< HEAD
 (* NOTE: generic instantiation syntax broken by LALR reduce-default bug.
  * Original: interface DP = FPTypes(11, 52);
  *           interface FPAddIntfDP = FPAddIntf(DP);
@@ -13,3 +14,7 @@ end DP.
 interface FPAddIntfDP;
   (* Placeholder for FPAddIntf(DP) *)
 end FPAddIntfDP.
+=======
+interface DP = FPTypes(11, 52); end DP.
+interface FPAddIntfDP = FPAddIntf(DP); end FPAddIntfDP.
+>>>>>>> origin/csp-decomposition

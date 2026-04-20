@@ -4,7 +4,7 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "Sub" (exports "Sub")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (process-type
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))

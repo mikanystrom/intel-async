@@ -7,6 +7,7 @@ end InterpArith.
 module InterpArith;
   reveal T = process
     chp {
+<<<<<<< HEAD
       var a, b, r : nat[16];
       a := 10; b := 3;
       (* a + b = 13 *)
@@ -24,6 +25,19 @@ module InterpArith;
       (* send result *)
       r := a; r += b;
       R!r
+=======
+      var a, b : nat[16];
+    begin
+      a := 10; b := 3;
+      print(a + b);
+      print(a - b);
+      print(a * b);
+      print(a / b);
+      print(a % b);
+      print(a ** 2);
+      R!(a + b)
+    end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

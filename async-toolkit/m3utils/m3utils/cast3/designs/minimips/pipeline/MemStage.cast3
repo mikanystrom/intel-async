@@ -69,20 +69,19 @@ module MemStage;
   ) =
   chp {
     *[
-      var
-        var result : MipsTypes.word;
-        var dest   : MipsTypes.regidx;
-        var wr     : bool;
-        var memop  : MipsTypes.opfield;
-        var addr   : MipsTypes.word;
-        var rt_v   : MipsTypes.word;
-        var taken  : bool;
-        var tgt    : MipsTypes.addr;
-        var exc    : bool;
-        var halt   : bool;
-        var pc     : MipsTypes.addr;
-        var delay  : bool;
-        var rdata  : MipsTypes.word;
+      var result : MipsTypes.word;
+      var dest   : MipsTypes.regidx;
+      var wr     : bool;
+      var memop  : MipsTypes.opfield;
+      var addr   : MipsTypes.word;
+      var rt_v   : MipsTypes.word;
+      var taken  : bool;
+      var tgt    : MipsTypes.addr;
+      var exc    : bool;
+      var halt   : bool;
+      var pc     : MipsTypes.addr;
+      var delay  : bool;
+      var rdata  : MipsTypes.word;
       begin
         em_result ? result;
         em_dest   ? dest;
@@ -135,4 +134,5 @@ module MemStage;
     ]
   }
   end;
+begin
 end MemStage.

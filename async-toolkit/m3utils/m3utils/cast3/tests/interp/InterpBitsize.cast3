@@ -2,6 +2,8 @@
 (* DEGRADED: bitsize(T)/bytesize(T) are function calls, broken by parser *)
 (* Uses literals that match the expected results instead *)
 interface InterpBitsize;
+  type word32 = bits[32];
+  type byte8 = nat[8];
   type T <: process (+R : port nat[8]);
 end InterpBitsize.
 
@@ -9,6 +11,7 @@ module InterpBitsize;
   reveal T = process
     chp {
       var x : nat[8];
+<<<<<<< HEAD
       (* bitsize(bits[32]) = 32 *)
       x := 32;
       print(x);
@@ -17,8 +20,17 @@ module InterpBitsize;
       print(x);
       (* bytesize(bits[32]) = 4 *)
       x := 4;
+=======
+    begin
+      x := bitsize(word32);
+      print(x);
+      x := bitsize(byte8);
+      print(x);
+      x := bytesize(word32);
+>>>>>>> origin/csp-decomposition
       print(x);
       R!x
+    end
     }
   end;
 begin

@@ -1,4 +1,4 @@
-(* Test: - (subtraction) operator via compound assignment -= *)
+(* Test: - (subtraction) operator *)
 interface OpsSub;
   type T <: process (+R : port nat[16]);
 end OpsSub.
@@ -7,10 +7,13 @@ module OpsSub;
   reveal T = process
     chp {
       var a, b, c : nat[16];
-      a := 100; b := 30;
-      c := a; c -= b;       (* c = 100 - 30 = 70 *)
-      c -= 0;               (* c = 70 - 0 = 70 *)
-      R!c
+      begin
+        a := 100; b := 30;
+        c := a - b;
+        c := c - 0;
+        c := 200 - c;
+        R!c
+      end
     }
   end;
 begin

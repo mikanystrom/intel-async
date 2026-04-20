@@ -7,10 +7,12 @@ module OpsPostdec;
   reveal T = process
     chp {
       var x : nat[16];
-      x := 100;
-      x--;
-      x--;
-      R!x
+      begin
+        x := 100;
+        x--;
+        x--;
+        R!x
+      end
     }
   end;
 begin

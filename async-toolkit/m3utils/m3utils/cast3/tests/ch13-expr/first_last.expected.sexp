@@ -4,6 +4,6 @@
     (type-opaque "T" (process-type
         (port "R" + (bits-type (int-lit 8))))))
   (module "FirstLast" (exports "FirstLast")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (chp-block (send (ident "R") (add (ord (first (named-type "state"))) (ord (last (named-type "state")))))))))))
+        (chp-block (send (ident "R") (add (call "ord" (first (ident "state"))) (call "ord" (last (ident "state")))))))))))

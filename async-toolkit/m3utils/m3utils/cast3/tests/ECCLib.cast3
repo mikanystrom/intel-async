@@ -3,22 +3,24 @@
 (* record type, generic with value parameter, qualified access *)
 
 interface ECCLib;
-  procedure hamming_r(-n : nat) : nat
-    = ( var r : nat = 1;
-        [ n > 2 -> r := 2 ];
-        [ n > 4 -> r := 3 ];
-        [ n > 11 -> r := 4 ];
-        [ n > 26 -> r := 5 ];
-        [ n > 57 -> r := 6 ];
-        [ n > 120 -> r := 7 ];
-        hamming_r := r
-      );
+  procedure hamming_r(-n : nat) : nat =
+    var r : nat;
+    begin
+      r := 1;
+      [ n > 2 -> r := 2 ];
+      [ n > 4 -> r := 3 ];
+      [ n > 11 -> r := 4 ];
+      [ n > 26 -> r := 5 ];
+      [ n > 57 -> r := 6 ];
+      [ n > 120 -> r := 7 ];
+      hamming_r := r
+    end hamming_r;
   const DATA_BITS = 64;
   const CHECK_BITS = hamming_r(DATA_BITS);
   const TOTAL_BITS = DATA_BITS + CHECK_BITS;
 end ECCLib.
 
-interface ECCEncoder(D : nat, C : nat);
+interface ECCEncoder(D : nat; C : nat);
   type codeword = record
     data   : bits[D];
     check  : bits[C]
@@ -29,15 +31,17 @@ interface ECCEncoder(D : nat, C : nat);
   );
 end ECCEncoder.
 
-module ECCEncoder(D : nat, C : nat);
+module ECCEncoder;
   reveal T = process
     chp {
       *[ var din : bits[D];
-         DataIn?din;
          var cw : codeword;
-         cw.data := din;
-         cw.check := din{C-1:0} ^ din{D-1:D-C};
-         CodeOut!cw
+         begin
+           DataIn?din;
+           cw.data := din;
+           cw.check := din{C-1:0} ^ din{D-1:D-C};
+           CodeOut!cw
+         end
        ]
     }
   end;

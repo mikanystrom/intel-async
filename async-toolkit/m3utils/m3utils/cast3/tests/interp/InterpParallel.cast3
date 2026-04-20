@@ -10,14 +10,21 @@ module InterpParallel;
   reveal T = process
     chp {
       var a, b : nat[8];
+    begin
       a := 0; b := 0;
       a := 10, b := 20;
       print(a);
       print(b);
+<<<<<<< HEAD
       var tmp : nat[8];
       tmp := a; tmp += b;
       print(tmp);
       R!tmp
+=======
+      print(a + b);
+      R!(a + b)
+    end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

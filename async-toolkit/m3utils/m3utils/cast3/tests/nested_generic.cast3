@@ -1,6 +1,9 @@
 (* Generic parameter feeds into another generic's actuals *)
+<<<<<<< HEAD
 (* NOTE: comma-separated params changed to semicolons in declarations *)
 (* NOTE: interface instantiation `= TwoStage(8)` removed — parser limitation *)
+=======
+>>>>>>> origin/csp-decomposition
 interface Stage(W : nat; K : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Stage.
@@ -14,9 +17,17 @@ module TwoStage;
   reveal T = process
     subcells {
       var mid : channel(bits[W]);
-      var s0 : Stage(W, 1).T(L, mid);
-      var s1 : Stage(W, 0).T(mid, R);
+      var s0 : new Stage(W, 1).T(L, mid);
+      var s1 : new Stage(W, 0).T(mid, R);
     }
   end;
 begin
 end TwoStage.
+<<<<<<< HEAD
+=======
+
+interface TwoStage8 = TwoStage(8);
+end TwoStage8.
+interface TwoStage16 = TwoStage(16);
+end TwoStage16.
+>>>>>>> origin/csp-decomposition

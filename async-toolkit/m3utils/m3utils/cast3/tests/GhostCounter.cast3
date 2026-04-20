@@ -6,19 +6,27 @@ end GhostCounter.
 module GhostCounter;
   reveal T = process
     chp {
-      var n : nat[8] = 0;
-      ghost var total : nat = 0;
-      *[ var cmd : bool;
-         Inc?cmd;
-         [ cmd = true ->
-           ghost total := total + 1;
-           n := n + 1;
-           assert(n = total)
-         : cmd = false ->
-           skip
-         ];
-         Count!n
-       ]
+      var n : nat[8];
+      begin
+        n := 0;
+        ghost var total : nat;
+        begin
+        ghost total := 0;
+        *[ var cmd : bool;
+           begin
+             Inc?cmd;
+             [ cmd = true ->
+               ghost total := total + 1;
+               n := n + 1;
+               assert(n = total)
+             : cmd = false ->
+               skip
+             ];
+             Count!n
+           end
+         ]
+        end
+      end
     }
   end;
 begin

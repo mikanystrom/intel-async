@@ -5,7 +5,7 @@
         (port "R" + (nat-sugar-type (ident "WIDTH"))))))
   (module "ConstMod" (exports "ConstMod")
     (const-def "HALF" (div (ident "WIDTH") (int-lit 2)))
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (process-type
         (port "R" + (nat-sugar-type (ident "WIDTH"))))
       (chp

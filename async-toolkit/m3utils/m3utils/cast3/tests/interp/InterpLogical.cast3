@@ -9,7 +9,9 @@ module InterpLogical;
   reveal T = process
     chp {
       var a, b : bool;
+    begin
       a := true; b := false;
+<<<<<<< HEAD
       (* a && b = false *)
       print(false);
       (* a && a = true *)
@@ -19,6 +21,14 @@ module InterpLogical;
       (* b || b = false *)
       print(false);
       R!true
+=======
+      print(a && b);
+      print(a && a);
+      print(b || a);
+      print(b || b);
+      R!(a || b)
+    end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

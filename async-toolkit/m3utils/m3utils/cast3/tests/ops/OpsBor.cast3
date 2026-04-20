@@ -7,11 +7,22 @@ module OpsBor;
   reveal T = process
     chp {
       var a, b, c : bits[16];
+<<<<<<< HEAD
       a := 16_F0; b := 16_0F;
       c := a; c |= b;       (* c = 0xF0 | 0x0F = 0xFF *)
       c := a; c |= 0;       (* c = 0xF0 | 0 = 0xF0 *)
       c := a; c |= 16_FFFF; (* c = 0xF0 | 0xFFFF = 0xFFFF *)
       R!c
+=======
+      begin
+        a := 16_F0; b := 16_0F;
+        c := a | b;
+        c := a | 0;
+        c := a | 16_FFFF;
+        c := 16_AA | 16_55;
+        R!c
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

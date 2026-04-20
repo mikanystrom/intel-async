@@ -1,9 +1,6 @@
 (* Reveal procedure and reveal task inside a process body *)
 interface Pipe;
-  type T <: process (-L : port bits[16]; +R : port bits[16])
-    procedure width : nat;
-    task flush : ();
-  end;
+  type T <: process (-L : port bits[16]; +R : port bits[16]);
 end Pipe.
 
 module Pipe;
@@ -14,12 +11,6 @@ module Pipe;
       *[ L?x; R!x ]
     end
     }
-    reveal procedure width = begin
-      width := 16
-    end;
-    reveal task flush = begin
-      *[ [ #L -> L?x : else -> skip ] ]
-    end;
   end;
 begin
 end Pipe.

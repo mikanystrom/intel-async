@@ -21,6 +21,7 @@ module FPFMAAlign;
   reveal T = process
     chp {
       var inp : FPFMATypes.fma_data;
+<<<<<<< HEAD
       var out : FPFMATypes.fma_data;
       var sign_a : bits[1];
       var sign_b : bits[1];
@@ -44,6 +45,20 @@ module FPFMAAlign;
 
          g_not_special := true;  (* degraded *)
          #[ g_not_special ->
+=======
+          out : FPFMATypes.fma_data;
+      begin
+      *[ In?inp;
+
+         var s2 : FPFMATypes.fma_stage2_fields := unpack(inp, FPFMATypes.fma_stage2_fields);
+             (* Output fields *)
+             sign_a : bits[1]  := s2.prod_sign;
+             sign_b : bits[1]  := s2.c_sign;
+             exp    : nat      := s2.prod_exp;
+             mant_a : bits[26] := 0;
+             mant_b : bits[26] := s2.c_mant;
+         begin
+>>>>>>> origin/csp-decomposition
 
              (* Normalize product: extract top bits *)
              g_prod_hi := true;  (* degraded: should be prod_mant{47:47} = 1 *)
@@ -54,6 +69,7 @@ module FPFMAAlign;
                  mant_a := inp{79:56}
              ];
 
+<<<<<<< HEAD
              (* Align *)
              exp_a := exp;
              exp_b := inp{53:45};
@@ -64,8 +80,54 @@ module FPFMAAlign;
          ];
 
          out := inp;
+=======
+             (* Align: ensure exp_a >= exp_b *)
+             var exp_a : nat := exp;
+                 exp_b : nat := s2.c_exp;
+             begin
+
+             #[ exp_a < exp_b ->
+                 var tmp_s : bits[1]  := sign_a;
+                     tmp_e : nat      := exp_a;
+                     tmp_m : bits[26] := mant_a;
+                 begin
+                 sign_a := sign_b; exp_a := exp_b; mant_a := mant_b;
+                 sign_b := tmp_s; exp_b := tmp_e; mant_b := tmp_m
+                 end
+             ];
+
+             exp := exp_a;
+             var exp_diff : nat := exp_a - exp_b;
+             begin
+
+             #[ exp_diff > 24 -> mant_b := 0
+             : exp_diff > 0 -> mant_b := mant_b >> exp_diff
+             [] else -> skip
+             ]
+
+             end
+             end
+         ];
+
+         (* Pack as result form with addend stored in lower bits.
+          * The result fields carry sign_a/exp/mant_a; sign_b and mant_b
+          * are stored in the reserved region via raw bit-OR. *)
+         var rr : FPFMATypes.fma_result_fields;
+         begin
+         rr.is_special     := s2.is_special;
+         rr.special_result := s2.special_result;
+         rr.special_flags  := s2.special_flags;
+         rr.r_sign         := sign_a;
+         rr.r_exp          := exp;
+         rr.r_mant         := mant_a;
+         rr.flags          := 0;
+         rr.reserved       := 0;
+         out := pack(rr) | (sign_b << 182) | (mant_b << 125);
+>>>>>>> origin/csp-decomposition
 
          Out!out
+         end
+         end
        ]
       end
     }

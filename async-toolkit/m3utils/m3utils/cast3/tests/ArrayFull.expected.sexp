@@ -8,6 +8,10 @@
         (port "In" - (ident "schedule"))
         (port "Out" + (ident "word")))))
   (module "ArrayFull" (exports "ArrayFull")
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
+=======
+    (reveal (ident "T") (process
+>>>>>>> origin/csp-decomposition
       (chp
         (chp-block (seq (var-decl "w" (ident "schedule")) (var-decl "acc" (ident "word")) (seq (recv (ident "In") (ident "w")) (assign (ident "acc") (array-access (ident "w") (int-lit 0))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 1)))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 2)))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 3)))) (send (ident "Out") (ident "acc"))))))))))

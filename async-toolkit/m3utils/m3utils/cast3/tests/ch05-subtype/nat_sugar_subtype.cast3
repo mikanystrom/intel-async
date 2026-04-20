@@ -6,8 +6,14 @@ end NatSugarSubtype.
 module NatSugarSubtype;
   reveal T = process
     chp {
+<<<<<<< HEAD
       var a : nat[8];
       var b : nat[0..255];
+=======
+      var
+        a : nat[8];
+        b : nat[0..255];
+>>>>>>> origin/csp-decomposition
       begin
         a := 100;
         b := a;

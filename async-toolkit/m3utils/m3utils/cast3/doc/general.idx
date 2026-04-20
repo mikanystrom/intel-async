@@ -1,0 +1,180 @@
+\indexentry{intentional departures|hyperpage}{9}
+\indexentry{extends|hyperindexformat{\see{intentional departures}}}{9}
+\indexentry{replace|hyperindexformat{\see{intentional departures}}}{9}
+\indexentry{choose|hyperindexformat{\see{intentional departures}}}{9}
+\indexentry{exception|hyperindexformat{\see{intentional departures}}}{9}
+\indexentry{object type|hyperindexformat{\see{intentional departures}}}{9}
+\indexentry{elaboration|hyperpage}{11}
+\indexentry{execution|hyperpage}{11}
+\indexentry{elaboration!demand-driven|hyperpage}{11}
+\indexentry{root module|hyperpage}{11}
+\indexentry{type|hyperpage}{16}
+\indexentry{type!nat|hyperpage}{16}
+\indexentry{nat|hyperpage}{16}
+\indexentry{type!int|hyperpage}{16}
+\indexentry{int|hyperpage}{16}
+\indexentry{type!bits|hyperpage}{16}
+\indexentry{bits|hyperpage}{16}
+\indexentry{type!sbits|hyperpage}{17}
+\indexentry{sbits|hyperpage}{17}
+\indexentry{type!bool|hyperpage}{17}
+\indexentry{bool|hyperpage}{17}
+\indexentry{type!string|hyperpage}{17}
+\indexentry{string|hyperpage}{17}
+\indexentry{expression!unbounded arithmetic|hyperpage}{17}
+\indexentry{type!fixed-width|hyperpage}{17}
+\indexentry{fixed-width type|hyperpage}{17}
+\indexentry{default initializer|hyperpage}{18}
+\indexentry{assignability|hyperpage}{18}
+\indexentry{type equivalence|hyperpage}{18}
+\indexentry{structural equivalence|hyperpage}{18}
+\indexentry{type!record|hyperpage}{18}
+\indexentry{record|hyperpage}{18}
+\indexentry{type!enumeration|hyperpage}{19}
+\indexentry{enumeration|hyperpage}{19}
+\indexentry{type!representation|hyperpage}{19}
+\indexentry{representation type|hyperpage}{19}
+\indexentry{encoding|hyperpage}{19}
+\indexentry{type!set|hyperpage}{19}
+\indexentry{set|hyperpage}{19}
+\indexentry{type!array|hyperpage}{20}
+\indexentry{array|hyperpage}{20}
+\indexentry{type!nil|hyperpage}{20}
+\indexentry{nil|hyperpage}{20}
+\indexentry{channel|hyperpage}{20}
+\indexentry{slack|hyperpage}{20}
+\indexentry{type!process|hyperpage}{21}
+\indexentry{process type|hyperpage}{21}
+\indexentry{port!array|hyperpage}{21}
+\indexentry{subtype|hyperpage}{22}
+\indexentry{subrange containment|hyperindexformat{\see{subtype}}}{22}
+\indexentry{port!compatibility|hyperpage}{22}
+\indexentry{interface|hyperpage}{24}
+\indexentry{type!opaque|hyperpage}{25}
+\indexentry{opaque type|hyperpage}{25}
+\indexentry{type!concrete|hyperpage}{25}
+\indexentry{concrete type|hyperpage}{25}
+\indexentry{module|hyperpage}{26}
+\indexentry{reveal|hyperpage}{26}
+\indexentry{reveal!definitive|hyperpage}{26}
+\indexentry{definitive revelation|hyperpage}{26}
+\indexentry{reveal!partial|hyperpage}{27}
+\indexentry{partial revelation|hyperpage}{27}
+\indexentry{exports|hyperpage}{27}
+\indexentry{completeness check|hyperpage}{28}
+\indexentry{backing module|hyperpage}{28}
+\indexentry{generic|hyperpage}{29}
+\indexentry{derived interface|hyperpage}{29}
+\indexentry{parameter!kind|hyperpage}{29}
+\indexentry{generic!substitution|hyperpage}{31}
+\indexentry{substitution!semantic|hyperpage}{31}
+\indexentry{import|hyperpage}{32}
+\indexentry{import!qualified|hyperpage}{32}
+\indexentry{qualified name|hyperpage}{32}
+\indexentry{import!renaming|hyperpage}{32}
+\indexentry{import!selective|hyperpage}{32}
+\indexentry{procedure|hyperpage}{33}
+\indexentry{task|hyperpage}{33}
+\indexentry{parameter!direction|hyperpage}{34}
+\indexentry{procedure!return value|hyperpage}{34}
+\indexentry{procedure!elaboration-time|hyperpage}{34}
+\indexentry{mutual recursion|hyperpage}{34}
+\indexentry{scope!unordered declarations|hyperpage}{34}
+\indexentry{closure|hyperpage}{34}
+\indexentry{static link|hyperpage}{34}
+\indexentry{task!no recursion|hyperpage}{35}
+\indexentry{external procedure|hyperpage}{35}
+\indexentry{process!body|hyperpage}{36}
+\indexentry{process!type declaration|hyperpage}{36}
+\indexentry{process!implementation|hyperpage}{36}
+\indexentry{shared variable|hyperpage}{37}
+\indexentry{variable!shared|hyperpage}{37}
+\indexentry{PRS|hyperpage}{38}
+\indexentry{production rule set|hyperpage}{38}
+\indexentry{environment block|hyperpage}{38}
+\indexentry{variable!declaration|hyperpage}{40}
+\indexentry{assignment|hyperpage}{40}
+\indexentry{skip|hyperpage}{41}
+\indexentry{abort|hyperpage}{41}
+\indexentry{sequential composition|hyperpage}{41}
+\indexentry{parallel composition|hyperpage}{41}
+\indexentry{parenthesization|hyperpage}{41}
+\indexentry{guarded command|hyperpage}{41}
+\indexentry{selection|hyperpage}{42}
+\indexentry{selection!simple if|hyperpage}{42}
+\indexentry{repetition|hyperpage}{42}
+\indexentry{selection!deterministic|hyperpage}{43}
+\indexentry{selection!nondeterministic|hyperpage}{43}
+\indexentry{fairness|hyperpage}{43}
+\indexentry{guard!evaluation order|hyperpage}{43}
+\indexentry{deadlock|hyperpage}{43}
+\indexentry{assert|hyperpage}{43}
+\indexentry{print|hyperpage}{43}
+\indexentry{loop!counted|hyperpage}{44}
+\indexentry{parallel replication|hyperpage}{44}
+\indexentry{replication|hyperpage}{44}
+\indexentry{reduce expression|hyperpage}{44}
+\indexentry{identity element|hyperpage}{44}
+\indexentry{pragma|hyperpage}{45}
+\indexentry{scheduling pragma|hyperpage}{45}
+\indexentry{expression|hyperpage}{46}
+\indexentry{precedence|hyperpage}{46}
+\indexentry{associativity|hyperpage}{46}
+\indexentry{operator!arithmetic|hyperpage}{46}
+\indexentry{division!truncated|hyperpage}{46}
+\indexentry{division!floored|hyperpage}{46}
+\indexentry{conditional expression|hyperpage}{47}
+\indexentry{nondeterministic value|hyperpage}{47}
+\indexentry{operator!bitwise|hyperpage}{47}
+\indexentry{operator!logical|hyperpage}{47}
+\indexentry{short-circuit evaluation|hyperpage}{48}
+\indexentry{bit-range|hyperpage}{48}
+\indexentry{type operation|hyperpage}{49}
+\indexentry{pack|hyperpage}{49}
+\indexentry{unpack|hyperpage}{49}
+\indexentry{b2i|hyperpage}{49}
+\indexentry{i2b|hyperpage}{49}
+\indexentry{conversion!bool to int|hyperpage}{49}
+\indexentry{built-in function|hyperpage}{49}
+\indexentry{simulation-only function|hyperpage}{50}
+\indexentry{block|hyperpage}{50}
+\indexentry{scope|hyperpage}{50}
+\indexentry{channel!operation|hyperpage}{52}
+\indexentry{send|hyperpage}{52}
+\indexentry{receive|hyperpage}{52}
+\indexentry{rendezvous|hyperpage}{52}
+\indexentry{receive!discard|hyperpage}{52}
+\indexentry{probe|hyperpage}{52}
+\indexentry{receive expression|hyperpage}{53}
+\indexentry{peek|hyperpage}{53}
+\indexentry{subcells|hyperpage}{54}
+\indexentry{hierarchical composition|hyperpage}{54}
+\indexentry{channel!creation|hyperpage}{54}
+\indexentry{process!instantiation|hyperpage}{54}
+\indexentry{port binding|hyperpage}{54}
+\indexentry{ghost variable|hyperpage}{55}
+\indexentry{contract|hyperpage}{55}
+\indexentry{ghost variable!data-flow restriction|hyperpage}{55}
+\indexentry{ghost type|hyperpage}{55}
+\indexentry{type!seq|hyperpage}{55}
+\indexentry{type!map|hyperpage}{55}
+\indexentry{type!option|hyperpage}{55}
+\indexentry{contract!assume|hyperpage}{55}
+\indexentry{contract!guarantee|hyperpage}{55}
+\indexentry{contract!invariant|hyperpage}{55}
+\indexentry{compilation unit|hyperpage}{57}
+\indexentry{source file|hyperindexformat{\see{compilation unit}}}{57}
+\indexentry{Modula-3!interoperability|hyperpage}{66}
+\indexentry{external procedure!binding|hyperpage}{66}
+\indexentry{external procedure!language target|hyperpage}{66}
+\indexentry{foreign function interface|hyperpage}{67}
+\indexentry{external procedure!restrictions|hyperpage}{68}
+\indexentry{guard|hyperindexformat{\see{guarded command}}}{70}
+\indexentry{deterministic selection|hyperindexformat{\see{selection, deterministic}}}{70}
+\indexentry{nondeterministic selection|hyperindexformat{\see{selection, nondeterministic}}}{70}
+\indexentry{loop|hyperindexformat{\see{repetition}}}{70}
+\indexentry{forward declaration|hyperindexformat{\see{scope, unordered declarations}}}{70}
+\indexentry{information hiding|hyperindexformat{\see{opaque type}}}{70}
+\indexentry{rendezvous|hyperindexformat{\see{channel, operation}}}{70}
+\indexentry{wire|hyperindexformat{\see{shared variable}}}{70}
+\indexentry{testbench|hyperindexformat{\see{environment block}}}{70}

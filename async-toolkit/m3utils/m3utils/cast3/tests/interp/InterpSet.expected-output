@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 3
 ERROR: Caught Scheme.E : ("Undefined variable: Flags")
 (called from) eval (eval-expr ty env channels)
@@ -5,3 +6,5 @@ ERROR: Caught Scheme.E : ("Undefined variable: Flags")
 (called from) eval (interp-stmt (car stmts) env channels trace)
 (called from) eval (interp-stmt chp env channels '())
 (called from) eval (interp-design *flat* '() 1000)
+=======
+>>>>>>> origin/csp-decomposition

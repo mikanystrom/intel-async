@@ -5,6 +5,10 @@
     (type-opaque "T" (process-type
         (port "R" + (ident "large")))))
   (module "IntSubrangeLegal" (exports "IntSubrangeLegal")
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
+=======
+    (reveal (ident "T") (process
+>>>>>>> origin/csp-decomposition
       (chp
         (chp-block (seq (var-decl "s" (ident "small")) (var-decl "l" (ident "large")) (seq (assign (ident "s") (neg (int-lit 5))) (assign (ident "l") (ident "s")) (send (ident "R") (ident "l"))))))))))

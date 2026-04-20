@@ -13,10 +13,19 @@ module PacketRouter;
   reveal T = process
     chp {
       *[ var h : header;
+<<<<<<< HEAD
          L?h;
          [ true -> R!h; Drop!false
          : else -> Drop!true
          ]
+=======
+         begin
+           L?h;
+           [ h.dst # 0 -> R!h; Drop!false
+           : h.dst = 0 -> Drop!true
+           ]
+         end
+>>>>>>> origin/csp-decomposition
        ]
     }
   end;

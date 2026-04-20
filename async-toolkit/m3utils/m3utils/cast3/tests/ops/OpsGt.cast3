@@ -9,6 +9,7 @@ module OpsGt;
   reveal T = process
     chp {
       var r : bool;
+<<<<<<< HEAD
 
       (* 10 > 5 -> true *)
       r := true;
@@ -17,6 +18,15 @@ module OpsGt;
       (* 5 > 5 -> false: would need runtime *)
 
       R!r
+=======
+      begin
+        a := 10; b := 5;
+        r := a > b;
+        r := b > a;
+        r := a > a;
+        R!r
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

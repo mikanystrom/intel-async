@@ -14,8 +14,12 @@ end Empty.
 (* 4. "procedure" keyword as synonym for "function" *)
 (* NOTE: = ( ... ) form and binary ops removed — parser limitation *)
 interface ProcTest;
+<<<<<<< HEAD
   procedure add(-x : nat; -y : nat) : nat
     = begin add := x end;
+=======
+  procedure add(-x : nat; -y : nat) : nat = begin add := x + y end;
+>>>>>>> origin/csp-decomposition
   type T <: process (-A : port nat[8]; +R : port nat[8]);
 end ProcTest.
 
@@ -34,9 +38,15 @@ module ArithTest;
       var q : nat[8];
       var r : nat[8];
       begin
+<<<<<<< HEAD
       X?x;
       q := x; q /= 10;
       r := x; r %= 10;
+=======
+        X?x;
+      q := x / 10;
+      r := x % 10;
+>>>>>>> origin/csp-decomposition
       Q!q; R!r
       end
     }
@@ -60,10 +70,19 @@ module AbortTest;
   reveal T = process
     chp {
       var x : nat[8];
+<<<<<<< HEAD
       L?x;
       [ true -> abort
       : else -> skip
       ]
+=======
+      begin
+        L?x;
+        [ x > 200 -> abort
+        : x <= 200 -> skip
+        ]
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin
@@ -78,8 +97,15 @@ module AssertParen;
   reveal T = process
     chp {
       var x : nat[8];
+<<<<<<< HEAD
       L?x;
       assert(x)
+=======
+      begin
+        L?x;
+        assert(x <= 255)
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

@@ -5,9 +5,9 @@
         (port "P" + (bits-type (int-lit 8)))
         (port "Q" + (bits-type (int-lit 8))))))
   (module "ProbeOutput" (exports "ProbeOutput")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (bits-type (int-lit 8))) (chp-block (loop
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (loop
           (seq (recv (ident "L") (ident "x")) (det-sel
                 (guard (probe (ident "P"))
                   (send (ident "P") (ident "x")))

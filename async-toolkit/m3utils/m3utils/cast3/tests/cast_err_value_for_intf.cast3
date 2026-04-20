@@ -3,4 +3,5 @@ interface Wrapper(I : interface);
   type T <: process (-D : port I.data);
 end Wrapper.
 
-interface Bad = Wrapper(42) end Bad.
+interface Bad = Wrapper(42);
+end Bad.

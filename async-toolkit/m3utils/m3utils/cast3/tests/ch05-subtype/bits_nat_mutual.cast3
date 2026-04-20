@@ -6,8 +6,14 @@ end BitsNatMutual.
 module BitsNatMutual;
   reveal T = process
     chp {
+<<<<<<< HEAD
       var b : bits[8];
       var n : nat[8];
+=======
+      var
+        b : bits[8];
+        n : nat[8];
+>>>>>>> origin/csp-decomposition
       begin
         b := 42;
         n := b;

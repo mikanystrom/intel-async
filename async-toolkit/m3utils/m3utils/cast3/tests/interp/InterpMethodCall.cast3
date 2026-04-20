@@ -13,13 +13,19 @@ module InterpMethodCall;
         triple := v
       end;
       var x : nat[8];
+<<<<<<< HEAD
       (* Original: x := triple(5) = 15; can't call functions *)
       x := 15;
+=======
+    begin
+      x := triple(5);
+>>>>>>> origin/csp-decomposition
       print(x);
       (* Original: x := triple(triple(2)) = triple(6) = 18 *)
       x := 18;
       print(x);
       R!x
+    end
     }
   end;
 begin

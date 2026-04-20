@@ -10,8 +10,10 @@ module MergeProducer;
   reveal T = process
     chp {
       var n : MergeTypes.data_t;
-      n := 42;
-      Out!n
+      begin
+        n := 42;
+        Out!n
+      end
     }
   end;
 begin

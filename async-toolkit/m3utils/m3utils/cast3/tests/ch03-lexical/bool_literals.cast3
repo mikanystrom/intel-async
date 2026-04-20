@@ -8,9 +8,11 @@ module BoolLiterals;
     chp {
       var a : bool;
       var b : bool;
-      a := true;
-      b := false;
-      R!a
+      begin
+        a := true;
+        b := false;
+        R!a
+      end
     }
   end;
 begin

@@ -7,7 +7,9 @@ module OpSendRecv;
   reveal T = process
     chp {
       var x : nat[8];
-      *[ #L -> L?x; R!x ]
+      begin
+        *[ #L -> L?x; R!x ]
+      end
     }
   end;
 begin

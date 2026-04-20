@@ -4,6 +4,6 @@ interface ReduceEmptyAnd;
 end ReduceEmptyAnd.
 module ReduceEmptyAnd;
   reveal T = process
-    chp { begin R!(<& i : 0 : i>) end }
+    chp { begin R!((& i : 0 : i)) end }
   end;
 begin end ReduceEmptyAnd.

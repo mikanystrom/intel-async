@@ -8,10 +8,12 @@ module ElabLoopChp;
   reveal T = process
     chp {
       var buf : array [0..3] of nat[8];
-      (* Sequential elab loop: initialize array *)
-      <i : N : buf[i] := i >;
-      (* Send all values *)
-      <i : N : Out!buf[i] >
+      begin
+        (* Sequential elab loop: initialize array *)
+        (; i : N : buf[i] := i);
+        (* Send all values *)
+        (; i : N : Out!buf[i])
+      end
     }
   end;
 begin

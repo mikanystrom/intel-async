@@ -7,4 +7,5 @@ interface Other;
   type X = nat[8];
 end Other.
 
-interface Bad = Sized(Other) end Bad.
+interface Bad = Sized(Other);
+end Bad.

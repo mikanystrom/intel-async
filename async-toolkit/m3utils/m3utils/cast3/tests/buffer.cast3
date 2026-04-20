@@ -7,10 +7,14 @@ end Buffer.
 module Buffer;
   reveal T = process
     chp {
+<<<<<<< HEAD
       var x : nat[8];
       begin
       *[ L?x; R!x ]
       end
+=======
+      *[ var x : nat[8]; begin L?x; R!x end ]
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

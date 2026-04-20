@@ -10,6 +10,7 @@ module OpsNe;
     chp {
       var a, b, diff : nat[16];
       var r : bool;
+<<<<<<< HEAD
       a := 5; b := 7;
 
       (* Test a # b (5 # 7 -> true): nonzero diff *)
@@ -22,6 +23,15 @@ module OpsNe;
       [ diff -> r := false [] else -> skip ];
 
       R!r
+=======
+      begin
+        a := 5; b := 7;
+        r := a # b;
+        r := a # 5;
+        r := 0 # 1;
+        R!r
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

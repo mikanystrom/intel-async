@@ -8,7 +8,7 @@
       (formals (formal "x" - (nat-unbounded)))
       (nat-unbounded)
       (assign (ident "double") (mul (ident "x") (int-lit 2))))
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (call "double" (ident "x")))))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
+          (seq (recv (ident "L") (ident "x")) (send (ident "R") (call "double" (ident "x"))))))))))))

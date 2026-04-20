@@ -76,6 +76,7 @@ interface MipsExecute;
 end MipsExecute.
 
 interface MipsArith = ArithOps(MipsTypes.wordsize);
+end MipsArith.
 
 module MipsExecute;
   import MipsTypes;
@@ -86,8 +87,7 @@ module MipsExecute;
     -rs_val : MipsTypes.word;
     -rt_val : MipsTypes.word
   ) : alu_result =
-  var
-    r : alu_result;
+  var r : alu_result;
   begin
     r.reg_write := true;
     r.exc_code := EXC_NONE;
@@ -148,9 +148,8 @@ module MipsExecute;
     -instr  : MipsTypes.itype_fields;
     -rs_val : MipsTypes.word
   ) : alu_result =
-  var
-    r   : alu_result;
-    imm : MipsTypes.word;
+  var r   : alu_result;
+  var imm : MipsTypes.word;
   begin
     r.reg_write := true;
     r.exc_code := EXC_NONE;
@@ -182,9 +181,8 @@ module MipsExecute;
     -rt_val : MipsTypes.word;
     -pc     : MipsTypes.word
   ) : branch_result =
-  var
-    br  : branch_result;
-    off : MipsTypes.word;
+  var br  : branch_result;
+  var off : MipsTypes.word;
   begin
     off := MipsArith.sign_ext(instr.imm, 16) << 2;
     br.target := (pc + 4 + off) & MipsArith.MASK;
@@ -206,8 +204,7 @@ module MipsExecute;
     -instr : MipsTypes.jtype_fields;
     -pc    : MipsTypes.word
   ) : jump_result =
-  var
-    jr : jump_result;
+  var jr : jump_result;
   begin
     jr.do_link := false;
     [ instr.op = OP_J ->
@@ -227,9 +224,8 @@ module MipsExecute;
     -rs_val : MipsTypes.word;
     -mem    : MipsTypes.dmem_t
   ) : load_result =
-  var
-    lr   : load_result;
-    base : MipsTypes.word;
+  var lr   : load_result;
+  var base : MipsTypes.word;
   begin
     base := (rs_val + MipsArith.sign_ext(instr.imm, 16)) & MipsArith.MASK;
     lr.dest := instr.rt;
@@ -255,8 +251,7 @@ module MipsExecute;
     -rt_val : MipsTypes.word;
     +-mem   : MipsTypes.dmem_t
   ) =
-  var
-    base : MipsTypes.word;
+  var base : MipsTypes.word;
   begin
     base := (rs_val + MipsArith.sign_ext(instr.imm, 16)) & MipsArith.MASK;
     [ instr.op = OP_SW ->
@@ -298,4 +293,5 @@ module MipsExecute;
     branch_target := MipsTypes.EXC_VECTOR
   end handle_exception;
 
+begin
 end MipsExecute.

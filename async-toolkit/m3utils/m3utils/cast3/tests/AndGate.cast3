@@ -6,7 +6,11 @@ end AndGate.
 (* Behavioral spec *)
 module AndGateBeh exports AndGate;
   reveal T = process
+<<<<<<< HEAD
     chp { var a, b : bool; begin *[ A?a, B?b; Y!(a & b) ] end }
+=======
+    chp { *[ var a, b : bool; begin A?a, B?b; Y!(a & b) end ] }
+>>>>>>> origin/csp-decomposition
   end;
 begin
 end AndGateBeh.

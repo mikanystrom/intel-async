@@ -31,49 +31,84 @@ module UartTx;
       *[
         (* Wait for a byte *)
         var byte : nat[8];
+<<<<<<< HEAD
         var clk_count : nat[0..ClksPerBit];
         var bit_idx : nat[0..7];
         var cur_bit : bits[1];
         var tick : nat[0..ClksPerBit];
         var stop_tick : nat[0..ClksPerBit];
+=======
+>>>>>>> origin/csp-decomposition
         begin
         Data?byte;
 
         (* === Start bit === *)
         TX!0;
+<<<<<<< HEAD
         clk_count := ClksPerBit - 1;
+=======
+        var clk_count : nat[0..ClksPerBit] := ClksPerBit - 1;
+        begin
+>>>>>>> origin/csp-decomposition
         *[ [ clk_count > 0 -> TX!0; clk_count := clk_count - 1
            : clk_count = 0 -> skip
            ]
          ];
 
         (* === 8 data bits, LSB first === *)
+<<<<<<< HEAD
         bit_idx := 0;
         *[ [ bit_idx <= 7 ->
                (* Extract bit: (byte >> bit_idx) & 1 *)
+=======
+        var bit_idx : nat[0..7] := 0;
+        begin
+        *[ [ bit_idx <= 7 ->
+               (* Extract bit: (byte >> bit_idx) & 1 *)
+               var cur_bit : bits[1];
+               begin
+>>>>>>> origin/csp-decomposition
                cur_bit := (byte >> bit_idx) & 1;
                TX!cur_bit;
 
                (* Hold for ClksPerBit clock ticks *)
+<<<<<<< HEAD
                tick := ClksPerBit - 1;
+=======
+               var tick : nat[0..ClksPerBit] := ClksPerBit - 1;
+               begin
+>>>>>>> origin/csp-decomposition
                *[ [ tick > 0 -> TX!cur_bit; tick := tick - 1
                   : tick = 0 -> skip
                   ]
-                ];
-
+                ]
+               end (* tick *);
                bit_idx := bit_idx + 1
+               end (* cur_bit *)
            : bit_idx > 7 -> skip
            ]
-         ];
+         ]
+        end (* bit_idx *);
 
         (* === Stop bit === *)
         TX!1;
+<<<<<<< HEAD
         stop_tick := ClksPerBit - 1;
+=======
+        var stop_tick : nat[0..ClksPerBit] := ClksPerBit - 1;
+        begin
+>>>>>>> origin/csp-decomposition
         *[ [ stop_tick > 0 -> TX!1; stop_tick := stop_tick - 1
            : stop_tick = 0 -> skip
            ]
          ]
+<<<<<<< HEAD
         end
+=======
+        end (* stop_tick *)
+        end (* clk_count *)
+        end (* byte *)
+>>>>>>> origin/csp-decomposition
        ]
     }
   end;
@@ -82,5 +117,9 @@ begin
 end UartTx.
 
 (* Instantiation at 115200 baud with 50 MHz clock *)
+<<<<<<< HEAD
 interface UartTx115200 = UartTx(434);
 end UartTx115200.
+=======
+interface UartTx115200 = UartTx(434); end UartTx115200.
+>>>>>>> origin/csp-decomposition

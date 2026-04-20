@@ -10,20 +10,27 @@ module InterpM3Block;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       x := 10;
+      var y : nat[8];
       begin
-        var y : nat[8];
         y := 20;
         x += y;
         print(y);
+        var z : nat[8];
         begin
+<<<<<<< HEAD
           var z : nat[8];
           z := x; z += 5;
+=======
+          z := x + 5;
+>>>>>>> origin/csp-decomposition
           print(z)
         end
       end;
       print(x);
       R!x
+    end
     }
   end;
 begin

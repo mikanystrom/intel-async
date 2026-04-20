@@ -4,7 +4,7 @@
         (port "Push" - (nat-sugar-type (int-lit 8)))
         (port "Pop" + (nat-sugar-type (int-lit 8))))))
   (module "Stack" (exports "Stack")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "top" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "Push") (ident "top")) (send (ident "Pop") (ident "top"))))))))))
+        (chp-block (seq (var-decl "top" (nat-sugar-type (int-lit 8))) (loop
+          (seq (recv (ident "Push") (ident "top")) (send (ident "Pop") (ident "top")))))))))))

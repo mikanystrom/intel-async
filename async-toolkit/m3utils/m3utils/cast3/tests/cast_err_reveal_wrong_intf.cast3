@@ -5,7 +5,7 @@ end Iface.
 
 module Iface;
   reveal T = process
-    chp { var x : nat[8]; L?x; R!x }
+    chp { var x : nat[8]; begin L?x; R!x end }
   end;
 begin
 end Iface.

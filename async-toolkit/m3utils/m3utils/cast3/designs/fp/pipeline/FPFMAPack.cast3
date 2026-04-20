@@ -22,6 +22,7 @@ module FPFMAPack;
   reveal T = process
     chp {
       var inp    : FPFMATypes.fma_data;
+<<<<<<< HEAD
       var result : bits[32];
       var flags  : bits[4];
       var r_sign : bits[1];
@@ -36,6 +37,18 @@ module FPFMAPack;
          r_sign := inp{90:90};
          r_exp := inp{89:81};
          r_mant := inp{80:55};
+=======
+          result : bits[32];
+          flags  : bits[4];
+          EXP_MAX   : nat := 255;
+          MANT_MASK : nat := 16_7FFFFF;
+          EXP_MASK  : nat := 16_FF;
+      begin
+      *[ In?inp;
+
+         var rr : FPFMATypes.fma_result_fields := unpack(inp, FPFMATypes.fma_result_fields);
+         begin
+>>>>>>> origin/csp-decomposition
 
          g_special := false;  (* degraded: should be (is_special = 1) *)
 
@@ -45,13 +58,38 @@ module FPFMAPack;
          [] else ->
              flags := inp{53:50};
 
+<<<<<<< HEAD
              (* Pack — degraded: sign only *)
              result := r_sign;
              result <<= 31
+=======
+             var rf : fp_ieee_fields;
+             begin
+             [ rr.r_exp >= EXP_MAX ->
+                 rf.sign := rr.r_sign;
+                 rf.exp  := EXP_MAX;
+                 rf.mant := 0;
+                 result := pack(rf);
+                 flags := flags | 4 | 1
+             : rr.r_exp = 0 & rr.r_mant # 0 ->
+                 rf.sign := rr.r_sign;
+                 rf.exp  := 0;
+                 rf.mant := rr.r_mant & MANT_MASK;
+                 result := pack(rf);
+                 flags := flags | 2
+             [] else ->
+                 rf.sign := rr.r_sign;
+                 rf.exp  := rr.r_exp & EXP_MASK;
+                 rf.mant := rr.r_mant & MANT_MASK;
+                 result := pack(rf)
+             ]
+             end
+>>>>>>> origin/csp-decomposition
          ];
 
          Result!result;
          Flags!flags
+         end
        ]
       end
       end

@@ -1,10 +1,10 @@
 (cast3-file
-  (generic-interface "Adder" (params (param-nat "W"))
+  (interface "Adder" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "A" - (bits-type (ident "W")))
         (port "B" - (bits-type (ident "W")))
         (port "S" + (bits-type (ident "W"))))))
-  (generic-interface "Empty" (params )
+  (interface "Empty" (params )
 )
   (interface "ProcTest"
     (func-def "add"
@@ -22,9 +22,9 @@
         (port "Q" + (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "ArithTest" (exports "ArithTest")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (var-decl "q" (nat-sugar-type (int-lit 8))) (var-decl "r" (nat-sugar-type (int-lit 8))) (chp-block (seq (recv (ident "X") (ident "x")) (assign (ident "q") (div (ident "x") (int-lit 10))) (assign (ident "r") (mod (ident "x") (int-lit 10))) (send (ident "Q") (ident "q")) (send (ident "R") (ident "r")))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (var-decl "q" (nat-sugar-type (int-lit 8))) (var-decl "r" (nat-sugar-type (int-lit 8))) (seq (recv (ident "X") (ident "x")) (assign (ident "q") (div (ident "x") (int-lit 10))) (assign (ident "r") (mod (ident "x") (int-lit 10))) (send (ident "Q") (ident "q")) (send (ident "R") (ident "r")))))))))
   (interface "BaseLit"
     (const-def "MASK" (int-lit 255))
     (const-def "BITS" (int-lit 10))
@@ -33,17 +33,17 @@
     (type-opaque "T" (process-type
         (port "L" - (nat-sugar-type (int-lit 8))))))
   (module "AbortTest" (exports "AbortTest")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (recv (ident "L") (ident "x")) (sel
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (sel
                 (guard (gt (ident "x") (int-lit 200))
                   (abort))
                 (guard (le (ident "x") (int-lit 200))
-                  (skip))))))))
+                  (skip))))))))))
   (interface "AssertParen"
     (type-opaque "T" (process-type
         (port "L" - (nat-sugar-type (int-lit 8))))))
   (module "AssertParen" (exports "AssertParen")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (recv (ident "L") (ident "x")) (assert (le (ident "x") (int-lit 255)))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assert (le (ident "x") (int-lit 255)))))))))))

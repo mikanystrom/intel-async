@@ -10,9 +10,21 @@ module OpComparison;
   reveal T = process
     chp {
       var x : nat[8];
+<<<<<<< HEAD
       L?x;
       R!true;
       R!false
+=======
+      begin
+        L?x;
+        R!(x = 0);
+        R!(x # 0);
+        R!(x < 128);
+        R!(x > 0);
+        R!(x <= 255);
+        R!(x >= 0)
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

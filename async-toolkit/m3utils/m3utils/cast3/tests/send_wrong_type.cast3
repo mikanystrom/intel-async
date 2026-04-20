@@ -6,8 +6,11 @@ end SendWrongType.
 module SendWrongType;
   reveal T = process
     chp {
-      var x : bits[16] = 0;
+      var x : bits[16];
+    begin
+      x := 0;
       R!x
+    end
     }
   end;
 begin

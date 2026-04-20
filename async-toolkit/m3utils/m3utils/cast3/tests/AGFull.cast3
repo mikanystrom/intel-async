@@ -12,17 +12,29 @@ end AGFull.
 module AGFull;
   reveal T = process
     chp {
+<<<<<<< HEAD
       ghost var total : nat := 0;
       var a, b : nat[8];
       var s : nat[9];
       begin
+=======
+      var a, b : nat[8];
+      var s : nat[9];
+    begin
+      ghost var total : nat;
+      ghost total := 0;
+>>>>>>> origin/csp-decomposition
       *[ A?a; B?b;
          s := a + b;
          ghost total := total + s;
          assert(s <= 255);
          S!s
        ]
+<<<<<<< HEAD
       end
+=======
+    end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

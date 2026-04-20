@@ -7,6 +7,7 @@ module InterpArray;
   reveal T = process
     chp {
       var a : array [0..3] of nat[8];
+    begin
       a[0] := 10;
       a[1] := 20;
       a[2] := 30;
@@ -16,6 +17,7 @@ module InterpArray;
       print(a[2]);
       print(a[3]);
       R!a[2]
+    end
     }
   end;
 begin

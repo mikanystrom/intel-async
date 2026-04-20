@@ -5,7 +5,7 @@ end Stage.
 
 module Stage;
   reveal T = process
-    chp { var x : bits[8]; *[ L?x; R!(x + 1) ] }
+    chp { var x : bits[8]; begin *[ L?x; R!(x + 1) ] end }
   end;
 begin
 end Stage.

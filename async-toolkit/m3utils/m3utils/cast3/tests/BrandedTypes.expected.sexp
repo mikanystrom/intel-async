@@ -6,7 +6,14 @@
         (port "A" - (ident "addr_a"))
         (port "B" + (ident "addr_b")))))
   (module "BrandedTypes" (exports "BrandedTypes")
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
       (chp
         (chp-block (seq (var-decl "a" (ident "addr_a")) (loop
           (seq (recv (ident "A") (ident "a")) (send (ident "B") (ident "a")))))))))))
+=======
+    (reveal (ident "T") (process
+      (chp
+        (loop
+          (chp-block (seq (var-decl "a" (ident "addr_a")) (seq (recv (ident "A") (ident "a")) (send (ident "B") (ident "a")))))))))))
+>>>>>>> origin/csp-decomposition

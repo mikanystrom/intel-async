@@ -8,8 +8,15 @@ module OpSeqPar;
     chp {
       var a : nat[8];
       var b : nat[8];
+<<<<<<< HEAD
       L1?a, L2?b;
       R!a
+=======
+      begin
+        L1?a, L2?b;
+        R!(a + b)
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

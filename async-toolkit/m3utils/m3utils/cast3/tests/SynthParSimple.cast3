@@ -14,10 +14,12 @@ module SynthParSimple;
     chp {
       var a, b : bits[8];
       var sum, diff : bits[8];
+    begin
       *[ A?a; B?b;
          sum := a + b, diff := a - b;
          SumOut!sum; DiffOut!diff
       ]
+    end
     }
   end;
 begin

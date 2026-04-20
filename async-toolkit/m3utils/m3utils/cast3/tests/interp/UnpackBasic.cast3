@@ -20,11 +20,19 @@ module UnpackBasic;
     begin
       (* 0xFC000000 has top 6 bits = 0x3F = 63 *)
       w := 16_FC000000;
+<<<<<<< HEAD
       f.a := w{31:26};
       print(f.a);
       (* 0x03E00000 has bits[25:21] = 0x1F = 31 *)
       w := 16_03E00000;
       f.b := w{25:21};
+=======
+      f := unpack(w, fields);
+      print(f.a);
+      (* 0x03E00000 has bits[25:21] = 0x1F = 31 *)
+      w := 16_03E00000;
+      f := unpack(w, fields);
+>>>>>>> origin/csp-decomposition
       print(f.b);
       R!0
     end

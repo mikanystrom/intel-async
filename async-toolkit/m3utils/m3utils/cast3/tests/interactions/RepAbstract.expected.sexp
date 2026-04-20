@@ -1,12 +1,12 @@
 (cast3-file
   (interface "RepAbstract"
     (type-def "color" (enum-type "red" "green" "blue"))
-    (type-def "color_enc" (represents-type (named-type "color") (encoding-named "onehot")))
+    (type-def "color_enc" (represents-type (ident "color") (encoding-named "onehot")))
     (type-opaque "T" (process-type
-        (port "L" - (named-type "color_enc"))
-        (port "R" + (named-type "color")))))
+        (port "L" - (ident "color_enc"))
+        (port "R" + (ident "color")))))
   (module "RepAbstract" (exports "RepAbstract")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "c" (named-type "color_enc")) (chp-block (loop
+        (chp-block (seq (var-decl "c" (ident "color_enc")) (loop
           (seq (recv (ident "L") (ident "c")) (send (ident "R") (abstract (ident "c"))))))))))))

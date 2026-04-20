@@ -4,9 +4,9 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "Abort" (exports "Abort")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (loop
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
           (seq (recv (ident "L") (ident "x")) (det-sel
                 (guard (lt (ident "x") (int-lit 256))
                   (send (ident "R") (ident "x")))

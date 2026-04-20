@@ -10,8 +10,14 @@ end AssignRecordSame.
 module AssignRecordSame;
   reveal T = process
     chp {
+<<<<<<< HEAD
       var p : pair;
       var q : pair;
+=======
+      var
+        p : pair;
+        q : pair;
+>>>>>>> origin/csp-decomposition
       begin
         p.a := 1;
         p.b := 2;

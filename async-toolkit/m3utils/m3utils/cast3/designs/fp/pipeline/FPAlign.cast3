@@ -25,6 +25,7 @@ module FPAlign;
   reveal T = process
     chp {
       var inp  : FPPipelineTypes.stage_data;
+<<<<<<< HEAD
       var ra   : bits[32];
       var rb   : bits[32];
       var mode : nat[0..3];
@@ -61,22 +62,99 @@ module FPAlign;
          special_flags := 0;
 
          (* Special cases — fully degraded (cannot compare without binary ops) *)
+=======
+          ra   : bits[32];
+          rb   : bits[32];
+          mode : nat[0..3];
+          out  : FPPipelineTypes.stage_data;
+          EXP_MAX    : nat := 255;
+          QNAN_BIT   : nat := 16_00400000;
+          CANON_QNAN : nat := 16_7FC00000;
+          NEG_ZERO   : nat := 16_80000000;
+      begin
+      *[ In?inp, RawA?ra, RawB?rb; Mode?mode;
+
+         (* Unpack Stage 1 fields via record unpack *)
+         var s1 : FPPipelineTypes.stage1_fields := unpack(inp, FPPipelineTypes.stage1_fields);
+             a_sign   : bits[1]  := s1.a_sign;
+             a_exp    : nat      := s1.a_exp;
+             a_mant   : bits[26] := s1.a_mant;
+             b_sign   : bits[1]  := s1.b_sign;
+             b_exp    : nat      := s1.b_exp;
+             b_mant   : bits[26] := s1.b_mant;
+             is_special     : bits[1]  := 0;
+             special_result : bits[32] := 0;
+             special_flags  : bits[4]  := 0;
+         begin
+>>>>>>> origin/csp-decomposition
 
          g_not_special := true;  (* degraded *)
          [ g_not_special ->
 
+<<<<<<< HEAD
              (* Alignment *)
              exp_diff := a_exp;
              exp_diff -= b_exp;
              b_mant >>= exp_diff
+=======
+         [ is_special = 0 ->
+
+             (* ---- Alignment ---- *)
+             [ a_exp < b_exp ->
+                 var tmp_sign : bits[1]  := a_sign;
+                     tmp_exp  : nat      := a_exp;
+                     tmp_mant : bits[26] := a_mant;
+                 begin
+                 a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
+                 b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
+                 end
+             [] else -> skip
+             ];
+
+             var exp_diff : nat := a_exp - b_exp;
+             begin
+
+             [ exp_diff > 25 ->
+                 b_mant := 0
+             : exp_diff > 0 ->
+                 b_mant := b_mant >> exp_diff
+             [] else -> skip
+             ]
+>>>>>>> origin/csp-decomposition
+
+             end
 
          [] else -> skip
          ];
 
+<<<<<<< HEAD
          (* Pack output — degraded: pass through with modifications *)
          out := inp;
+=======
+         (* Pack aligned-pair output via record pack *)
+         var sr : FPPipelineTypes.stage_result_fields;
+         begin
+         sr.is_special     := is_special;
+         sr.special_result := special_result;
+         sr.special_flags  := special_flags;
+         sr.r_sign         := a_sign;
+         sr.r_exp          := a_exp;
+         sr.r_mant         := a_mant;
+         sr.sticky         := 0;
+         sr.flags          := 0;
+         sr.reserved       := 0;
+
+         (* NOTE: stage_result_fields doesn't carry b_sign/b_mant
+          * separately; for the aligned-pair form, b_mant is stored
+          * in the lower reserved bits.  For the pure-result stages
+          * (3+), only r_sign/r_exp/r_mant are used.
+          * We re-pack b operand into the reserved region. *)
+         out := pack(sr) | (b_sign << 54) | (b_mant << 19);
+>>>>>>> origin/csp-decomposition
 
          Out!out
+         end
+         end
        ]
       end
       end

@@ -78,16 +78,17 @@ while true; do
     for a in $AGENTS; do
         if agent_is_busy "$a"; then
             current="busy"
+            notified[$a]=0
         else
             current="idle"
-        fi
-        if [ "$current" != "${state[$a]}" ]; then
-            log "agent $a: ${state[$a]} → $current"
-            if [ "$current" = "idle" ]; then
+            # Notify once on busy→idle, but only if we saw busy first
+            if [ "${state[$a]}" = "busy" ] && [ "${notified[$a]:-0}" = "0" ]; then
+                log "agent $a: busy → idle"
                 notify_supervisor "[[[agent $a finished]]]"
+                notified[$a]=1
             fi
-            state[$a]="$current"
         fi
+        state[$a]="$current"
     done
     sleep "$POLL_INTERVAL"
 done

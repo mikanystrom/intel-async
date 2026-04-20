@@ -8,11 +8,13 @@ module BidirPort;
     chp {
       var x : nat[8];
       var read : bool;
+    begin
       *[ Ctl?read;
          [ read  -> IO?x
          : ~read -> IO!42
          ]
        ]
+    end
     }
   end;
 begin

@@ -4,6 +4,11 @@
 interface BadConst;
   type T <: process (-L : port nat[8]);
   procedure impure(-x : nat) : nat
+<<<<<<< HEAD
     = begin impure := x end;
   const BAD = 42;
+=======
+    = begin L!x; impure := x end;
+  const BAD = impure(42);
+>>>>>>> origin/csp-decomposition
 end BadConst.

@@ -51,6 +51,7 @@ module FPAddIntf;
       begin
       *[ A?a; B?b; Mode?mode;
 
+<<<<<<< HEAD
          (* 1. UNPACK *)
          a_sign := a{31 : 31};
          a_exp := a{30 : 23};
@@ -58,17 +59,108 @@ module FPAddIntf;
          b_sign := b{31 : 31};
          b_exp := b{30 : 23};
          b_mant := b{22 : 0};
+=======
+         (* ======================================================= *)
+         (* 1. UNPACK — using Types constants                       *)
+         (* ======================================================= *)
+         var a_sign : bits[1] := a{Types.SIGN_BIT : Types.SIGN_BIT};
+             a_exp  : nat := a{Types.EXP_HI : Types.EXP_LO};
+             a_mant : bits[26] := a{Types.MANT_HI : Types.MANT_LO};
+             b_sign : bits[1] := b{Types.SIGN_BIT : Types.SIGN_BIT};
+             b_exp  : nat := b{Types.EXP_HI : Types.EXP_LO};
+             b_mant : bits[26] := b{Types.MANT_HI : Types.MANT_LO};
+         begin
+>>>>>>> origin/csp-decomposition
 
          (* Add implicit 1 — guard degraded to true *)
          a_mant |= Types.IMPLICIT_ONE;
          b_mant |= Types.IMPLICIT_ONE;
 
+<<<<<<< HEAD
          (* 2. SPECIAL CASES — fully degraded *)
          is_special := false;
+=======
+         (* ======================================================= *)
+         (* 2. SPECIAL CASES                                        *)
+         (* ======================================================= *)
+         var a_is_nan  : bool := (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+                              & (a{Types.MANT_HI : Types.MANT_LO} # 0);
+             b_is_nan  : bool := (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+                              & (b{Types.MANT_HI : Types.MANT_LO} # 0);
+             a_is_inf  : bool := (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+                              & (a{Types.MANT_HI : Types.MANT_LO} = 0);
+             b_is_inf  : bool := (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+                              & (b{Types.MANT_HI : Types.MANT_LO} = 0);
+             a_is_zero : bool := (a{Types.EXP_HI : Types.MANT_LO} = 0);
+             b_is_zero : bool := (b{Types.EXP_HI : Types.MANT_LO} = 0);
+             is_special : bool := false;
+         begin
+>>>>>>> origin/csp-decomposition
          flags := 0;
          result := 0;
 
+<<<<<<< HEAD
          [ is_special -> skip
+=======
+         [ a_is_nan = true ->
+             result := a | Types.QNAN_BIT;
+             is_special := true
+         : b_is_nan = true ->
+             result := b | Types.QNAN_BIT;
+             is_special := true
+         : a_is_inf = true & b_is_inf = true ->
+             [ a_sign = b_sign ->
+                 result := a; is_special := true
+             [] else ->
+                 result := Types.CANON_QNAN;
+                 flags := flags | 8; is_special := true
+             ]
+         : a_is_inf = true ->
+             result := a; is_special := true
+         : b_is_inf = true ->
+             result := b; is_special := true
+         : a_is_zero = true & b_is_zero = true ->
+             result := 0; is_special := true
+         : a_is_zero = true ->
+             result := b; is_special := true
+         : b_is_zero = true ->
+             result := a; is_special := true
+         [] else -> skip
+         ];
+
+         [ is_special = false ->
+
+         (* ======================================================= *)
+         (* 3. ALIGN                                                *)
+         (* ======================================================= *)
+         #[ a_exp < b_exp ->
+             var tmp_sign : bits[1] := a_sign;
+                 tmp_exp  : nat := a_exp;
+                 tmp_mant : bits[26] := a_mant;
+             begin
+             a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
+             b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
+             end
+         ];
+
+         var exp_diff : nat := a_exp - b_exp;
+         begin
+         #[ exp_diff > 24 -> b_mant := 0
+         : exp_diff > 0 -> b_mant := b_mant >> exp_diff
+         [] else -> skip
+         ];
+
+         (* ======================================================= *)
+         (* 4. ADD/SUBTRACT                                         *)
+         (* ======================================================= *)
+         var r_sign : bits[1] := a_sign;
+             r_exp  : nat := a_exp;
+             r_mant : bits[26] := 0;
+         begin
+
+         [ a_sign = b_sign ->
+             r_mant := a_mant + b_mant
+>>>>>>> origin/csp-decomposition
          [] else ->
 
          (* 3. ALIGN *)
@@ -108,10 +200,20 @@ module FPAddIntf;
          result <<= 31;
          skip
 
+<<<<<<< HEAD
+=======
+         end (* r_sign, r_exp, r_mant *)
+         end (* exp_diff *)
+
+         [] else -> skip
+>>>>>>> origin/csp-decomposition
          ];
 
          Result!result;
          Flags!flags
+
+         end (* a_is_nan ... is_special *)
+         end (* a_sign ... b_mant *)
        ]
       end
       end

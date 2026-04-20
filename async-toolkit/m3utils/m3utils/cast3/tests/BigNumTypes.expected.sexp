@@ -23,7 +23,11 @@
         (port "A" - (nat-type (int-lit 0) (sub (exp (int-lit 2) (int-lit 128)) (int-lit 1))))
         (port "B" + (bits-type (int-lit 256))))))
   (module "BigNumTypes" (exports "BigNumTypes")
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
+=======
+    (reveal (ident "T") (process
+>>>>>>> origin/csp-decomposition
       (chp
         (chp-block (seq (var-decl "x" (nat-type (int-lit 0) (sub (exp (int-lit 2) (int-lit 128)) (int-lit 1)))) (var-decl "y" (bits-type (int-lit 256))) (loop
           (seq (recv (ident "A") (ident "x")) (assign (ident "y") (int-lit 0)) (send (ident "B") (ident "y")))))))))))

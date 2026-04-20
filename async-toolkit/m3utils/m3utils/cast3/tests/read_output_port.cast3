@@ -7,7 +7,9 @@ module ReadOutput;
   reveal T = process
     chp {
       var x : nat[8];
-      R?x
+      begin
+        R?x
+      end
     }
   end;
 begin

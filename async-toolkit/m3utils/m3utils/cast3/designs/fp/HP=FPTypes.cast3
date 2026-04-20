@@ -1,4 +1,5 @@
 (* fp_add_intf_hp.cast3 — HP adder via interface parameter *)
+<<<<<<< HEAD
 (* NOTE: generic instantiation syntax broken by LALR reduce-default bug.
  * Original: interface HP = FPTypes(5, 10);
  *           interface FPAddIntfHP = FPAddIntf(HP);
@@ -13,3 +14,7 @@ end HP.
 interface FPAddIntfHP;
   (* Placeholder for FPAddIntf(HP) *)
 end FPAddIntfHP.
+=======
+interface HP = FPTypes(5, 10); end HP.
+interface FPAddIntfHP = FPAddIntf(HP); end FPAddIntfHP.
+>>>>>>> origin/csp-decomposition

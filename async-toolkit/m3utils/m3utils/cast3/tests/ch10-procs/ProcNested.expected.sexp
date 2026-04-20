@@ -11,6 +11,10 @@
       (formals (formal "x" - (nat-unbounded)))
       (nat-unbounded)
       (assign (ident "outer") (add (call "inner" (ident "x")) (int-lit 1))))
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
+=======
+    (reveal (ident "T") (process
+>>>>>>> origin/csp-decomposition
       (chp
         (send (ident "R") (call "outer" (int-lit 5))))))))

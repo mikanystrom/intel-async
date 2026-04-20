@@ -9,6 +9,7 @@ module InterpSelectNd;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       x := 5;
       (* Original: [ x < 10 -> print(x); x++ : x >= 10 -> print(x); x := 0 ] *)
       [ true -> print(x); x++
@@ -16,6 +17,7 @@ module InterpSelectNd;
       ];
       print(x);
       R!x
+    end
     }
   end;
 begin

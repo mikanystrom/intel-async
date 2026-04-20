@@ -9,7 +9,9 @@ module InterpCompare;
   reveal T = process
     chp {
       var a, b : nat[16];
+    begin
       a := 5; b := 7;
+<<<<<<< HEAD
       (* a < b = true *)
       print(true);
       (* a > b = false *)
@@ -23,6 +25,16 @@ module InterpCompare;
       (* a # b = true *)
       print(true);
       R!true
+=======
+      print(a < b);
+      print(a > b);
+      print(a <= b);
+      print(a >= b);
+      print(a = b);
+      print(a # b);
+      R!(a < b)
+    end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

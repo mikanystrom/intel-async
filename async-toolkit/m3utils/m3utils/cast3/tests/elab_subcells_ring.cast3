@@ -2,7 +2,7 @@
    subcells.  Combines:
      - `var c[i] : channel(...)` — indexed channel decl (chan-array-decl)
      - `var p[i] : Cell.T(...)(...)` — indexed instance (array_inst)
-     - `<i : N : ...>` elab-loop scoping
+     - `(; i : N : ...)` elab-loop scoping
      - `[ guard -> ... ]` elab-if scoping
    Mirrors the manual's §"Elaboration-Time Loops in Subcells" example
    and the cast_extends_loop test pattern. *)
@@ -15,16 +15,16 @@ interface Ring(N : nat);
   type T <: process ();
 end Ring.
 
-module Ring(N : nat);
+module Ring;
   import Cell;
   reveal T = process
     subcells {
-      <i : N :
+      (; i : N :
         var c[i] : channel(bits[8]);
-      >
-      <i : N :
-        var p[i] : Cell.T(8)(c[i], c[(i + 1) % N]);
-      >
+      )
+      (; i : N :
+        var p[i] : new Cell(8).T(c[i], c[(i + 1) % N]);
+      )
       [ N = 0 ->
         var dummy : channel(bits[8]);
       ]

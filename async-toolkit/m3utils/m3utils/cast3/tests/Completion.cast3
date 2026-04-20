@@ -9,8 +9,8 @@ end Completion.
 module Completion;
   reveal T = process
     prs {
-      <& i : N : D[i] > -> Done+
-      <| i : N : ~D[i] > -> Done-
+      (& i : N : D[i]) -> Done+
+      (| i : N : ~D[i]) -> Done-
     }
   end;
 begin

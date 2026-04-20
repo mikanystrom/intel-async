@@ -3,5 +3,10 @@ interface G(W : nat);
 end G.
 
 interface G8 = G(8);
+end G8.
+
 interface G16 = G(16);
+end G16.
+
 interface G32 = G(32);
+end G32.

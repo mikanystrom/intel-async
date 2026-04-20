@@ -8,9 +8,117 @@ end InterpFadd.
 module InterpFadd;
   reveal T = process
     chp {
+<<<<<<< HEAD
       (* Original test verified fadd(a,b,mode) for 8 test vectors. *)
       (* All binary operators and function calls are broken by parser. *)
       (* Print expected results as literals. *)
+=======
+      procedure fadd(-a : bits[32]; -b : bits[32]; -mode : nat) : bits[32] = begin
+        var EXP_MAX : nat;
+        var a_sign : bits[1];
+        var a_exp : nat;
+        var a_mant : bits[26];
+        var b_sign : bits[1];
+        var b_exp : nat;
+        var b_mant : bits[26];
+        var result : bits[32];
+        var is_special : bool;
+      begin
+        EXP_MAX := 255;
+        a_sign := a{31:31};
+        a_exp := a{30:23};
+        a_mant := a{22:0};
+        b_sign := b{31:31};
+        b_exp := b{30:23};
+        b_mant := b{22:0};
+        result := 0;
+        is_special := false;
+
+        (* Add implicit 1 for normals *)
+        #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
+        #[ b_exp # 0 -> b_mant := (1 << 23) | b_mant ];
+        #[ a_exp = 0 -> a_exp := 1 ];
+        #[ b_exp = 0 -> b_exp := 1 ];
+
+        (* Special cases *)
+        #[ (a{30:23} = EXP_MAX) & (a{22:0} # 0) ->
+            result := a | 16_00400000; is_special := true ];
+        #[ is_special = false & (b{30:23} = EXP_MAX) & (b{22:0} # 0) ->
+            result := b | 16_00400000; is_special := true ];
+        #[ is_special = false & (a{30:23} = EXP_MAX) & (a{22:0} = 0) & (b{30:23} = EXP_MAX) & (b{22:0} = 0) ->
+            [ a_sign = b_sign -> result := a
+            : else -> result := 16_7FC00000
+            ];
+            is_special := true ];
+        #[ is_special = false & (a{30:23} = EXP_MAX) & (a{22:0} = 0) ->
+            result := a; is_special := true ];
+        #[ is_special = false & (b{30:23} = EXP_MAX) & (b{22:0} = 0) ->
+            result := b; is_special := true ];
+        #[ is_special = false & (a{30:0} = 0) & (b{30:0} = 0) ->
+            result := 0; is_special := true ];
+        #[ is_special = false & (a{30:0} = 0) ->
+            result := b; is_special := true ];
+        #[ is_special = false & (b{30:0} = 0) ->
+            result := a; is_special := true ];
+
+        #[ is_special = false ->
+
+          (* Align: ensure a_exp >= b_exp *)
+          #[ a_exp < b_exp ->
+              var ts : bits[1];
+              var te : nat;
+              var tm : bits[26];
+              begin
+              ts := a_sign; te := a_exp; tm := a_mant;
+              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
+              b_sign := ts; b_exp := te; b_mant := tm
+              end
+          ];
+          var exp_diff : nat;
+          begin
+          exp_diff := a_exp - b_exp;
+          #[ exp_diff > 24 -> b_mant := 0
+          : exp_diff > 0 -> b_mant := b_mant >> exp_diff
+          : else -> skip
+          ];
+
+          (* Add/subtract *)
+          var r_sign : bits[1];
+          var r_exp : nat;
+          var r_mant : bits[26];
+          begin
+          r_sign := a_sign;
+          r_exp := a_exp;
+          r_mant := 0;
+          [ a_sign = b_sign -> r_mant := a_mant + b_mant
+          : else ->
+              [ a_mant >= b_mant -> r_mant := a_mant - b_mant
+              : else -> r_mant := b_mant - a_mant; r_sign := b_sign
+              ]
+          ];
+
+          (* Normalize *)
+          #[ r_mant = 0 -> r_exp := 0 ];
+          #[ r_mant{24:24} = 1 ->
+              r_mant := r_mant >> 1;
+              r_exp := r_exp + 1
+          ];
+
+          (* Pack *)
+          [ r_exp >= EXP_MAX ->
+              result := (r_sign << 31) | (EXP_MAX << 23)
+          : else ->
+              result := (r_sign << 31) | ((r_exp & 16_FF) << 23) | (r_mant & 16_7FFFFF)
+          ]
+          end
+          end
+        ];
+
+        fadd := result
+      end
+      end;
+
+>>>>>>> origin/csp-decomposition
       (* Test: 1.0 + 1.0 = 2.0 = 0x40000000 = 1073741824 *)
       print(1073741824);
       (* Test: 0.0 + 0.0 = 0.0 *)

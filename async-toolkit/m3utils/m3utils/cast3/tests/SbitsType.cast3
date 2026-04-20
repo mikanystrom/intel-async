@@ -7,6 +7,7 @@ module SbitsType;
   reveal T = process
     chp {
       var x : sbits[16];
+    begin
       *[ A?x;
          x := x + 1;
          x := x - 1;
@@ -14,6 +15,7 @@ module SbitsType;
          x := ~x;
          B!x
        ]
+    end
     }
   end;
 begin

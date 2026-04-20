@@ -26,9 +26,15 @@ module ContractExpr;
   reveal T = process
     chp {
       var x : nat[8];
+<<<<<<< HEAD
       begin
       *[ In?x; Out!x ]
       end
+=======
+    begin
+      *[ In?x; Out!x ]
+    end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

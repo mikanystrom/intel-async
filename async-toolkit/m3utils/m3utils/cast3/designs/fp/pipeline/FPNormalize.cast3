@@ -22,6 +22,7 @@ module FPNormalize;
   reveal T = process
     chp {
       var inp  : FPPipelineTypes.stage_data;
+<<<<<<< HEAD
       var mode : nat[0..3];
       var out  : FPPipelineTypes.stage_data;
       var r_sign : bits[1];
@@ -41,6 +42,19 @@ module FPNormalize;
          r_mant := inp{80:55};
 
          g_not_special := true;  (* degraded: should be sr.is_special = 0 *)
+=======
+          mode : nat[0..3];
+          out  : FPPipelineTypes.stage_data;
+      begin
+      *[ In?inp; Mode?mode;
+
+         (* Unpack via record unpack *)
+         var sr : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
+             r_sign  : bits[1]  := sr.r_sign;
+             r_exp   : nat      := sr.r_exp;
+             r_mant  : bits[26] := sr.r_mant;
+         begin
+>>>>>>> origin/csp-decomposition
 
          [ g_not_special ->
 
@@ -58,9 +72,27 @@ module FPNormalize;
          [] else -> skip
          ];
 
+<<<<<<< HEAD
          out := inp;
+=======
+         (* Pack result via record pack *)
+         var ro : FPPipelineTypes.stage_result_fields;
+         begin
+         ro.is_special     := sr.is_special;
+         ro.special_result := sr.special_result;
+         ro.special_flags  := sr.special_flags;
+         ro.r_sign         := r_sign;
+         ro.r_exp          := r_exp;
+         ro.r_mant         := r_mant;
+         ro.sticky         := sr.sticky;
+         ro.flags          := sr.flags;
+         ro.reserved       := 0;
+         out := pack(ro);
+>>>>>>> origin/csp-decomposition
 
          Out!out
+         end
+         end
        ]
       end
       end

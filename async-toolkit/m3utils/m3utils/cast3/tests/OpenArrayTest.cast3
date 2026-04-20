@@ -3,9 +3,17 @@
 interface OpenArrayTest;
   procedure sum_array(-a : array of nat[16]; -n : nat[8]) : nat[32]
     = begin
+<<<<<<< HEAD
         var s : nat[32];
         s := 0;
         sum_array := s
+=======
+        var i : nat[8] := 0;
+        var s : nat[32] := 0;
+        begin
+          sum_array := s
+        end
+>>>>>>> origin/csp-decomposition
       end;
   type T <: process (+R : port nat[32]);
 end OpenArrayTest.
@@ -14,10 +22,17 @@ module OpenArrayTest;
   reveal T = process
     chp {
       var fixed : array[0..3] of nat[16];
-      fixed[0] := 10; fixed[1] := 20; fixed[2] := 30; fixed[3] := 40;
       var total : nat[32];
+<<<<<<< HEAD
       total := 100;
       R!total
+=======
+      begin
+        fixed[0] := 10; fixed[1] := 20; fixed[2] := 30; fixed[3] := 40;
+        total := sum_array(fixed, 4);
+        R!total
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

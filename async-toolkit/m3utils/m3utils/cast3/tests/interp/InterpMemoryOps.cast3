@@ -11,12 +11,14 @@ module InterpMemoryOps;
   reveal T = process
     chp {
       var mem : array [0..7] of nat[8];
+    begin
       mem[0] := 10;
       mem[1] := 20;
       var tmp : nat[8];
       tmp := mem[0]; tmp += mem[1];
       print(tmp);
       R!mem[0]
+    end
     }
   end;
 begin

@@ -4,6 +4,6 @@ interface ReduceEmptyAdd;
 end ReduceEmptyAdd.
 module ReduceEmptyAdd;
   reveal T = process
-    chp { begin R!(<+ i : 0 : i>) end }
+    chp { begin R!((+ i : 0 : i)) end }
   end;
 begin end ReduceEmptyAdd.

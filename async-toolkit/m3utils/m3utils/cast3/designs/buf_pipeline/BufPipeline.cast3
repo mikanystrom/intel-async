@@ -80,9 +80,15 @@ module BufPipeline;
     subcells {
       var a : channel(nat[8]);
       var b : channel(nat[8]);
+<<<<<<< HEAD
       var src  : Source8.T(a);
       var buf  : Buffer8.T(a, b);
       var sink : Sink8.T(b);
+=======
+      var src  : new Source(8).T(a);
+      var buf  : new Buffer(8).T(a, b);
+      var sink : new Sink(8).T(b);
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

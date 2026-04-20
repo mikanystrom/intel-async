@@ -7,7 +7,7 @@ module ReduceOr;
       var a : array [0..3] of bits[8];
       begin
         a[0] := 0x01; a[1] := 0x02; a[2] := 0x04; a[3] := 0x08;
-        R!(<| i : 4 : a[i]>)
+        R!((| i : 4 : a[i]))
       end
     }
   end;

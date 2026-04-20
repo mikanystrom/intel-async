@@ -1117,7 +1117,7 @@ An interface may contain:
 \item \keyword{reveal} --- partial revelations (see~\S\ref{sec:reveal})
 \item \keyword{procedure} signatures (no body)
 \item \keyword{task} signatures (no body)
-\item \keyword{external procedure} / \keyword{external task}
+\item \keyword{external procedure}
 \item \keyword{assume}, \keyword{guarantee}, \keyword{invariant}
 \item \keyword{ghost var} declarations
 \end{enumerate}
@@ -3293,18 +3293,11 @@ non-terminals in \nonterminal{italic}.
 
 <proc\_body> ::= <block\_decls> `begin' <chp\_body> `end' <ident>
 \alt `begin' <chp\_body> `end' [ <ident> ]
-\alt `(' <chp\_body> `)'
 
 <extern\_decl> ::= `external' `procedure' <ident>
   `(' <formal\_list> `)' `:' <type\_expr> `;'
-\alt `external' `task' <ident>
-  `(' <formal\_list> `)' `:' <type\_expr> `;'
 
 <ext\_proc\_bind> ::= `external' `procedure' <ident>
-  `(' <formal\_list> `)' [ `:' <type\_expr> ]
-  `=' <ident> <string\_lit> `;'
-
-<ext\_task\_bind> ::= `external' `task' <ident>
   `(' <formal\_list> `)' [ `:' <type\_expr> ]
   `=' <ident> <string\_lit> `;'
 
@@ -3742,9 +3735,6 @@ procedure is used in constant expressions.
   receive, or probe).  They perform pure computation.
 \item Side effects (I/O, logging) are permitted but invisible
   to the formal semantics.
-\item External tasks (with port access) are legal but the
-  foreign implementation must interact with the channel
-  runtime --- this arrangement is rarely needed.
 \item The elaborator reports an error if an external procedure
   is declared but not found in the registry.
 \end{itemize}

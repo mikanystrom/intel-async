@@ -7,8 +7,10 @@ module NatUnbounded;
   reveal T = process
     chp {
       var x : nat;
-      x := 999999;
-      R!(x % 256)
+      begin
+        x := 999999;
+        R!(x % 256)
+      end
     }
   end;
 begin

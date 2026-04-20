@@ -5,8 +5,12 @@
  * Original: interface FPAddBF16 = FPAddGeneric(8, 7);
  * Replaced with stub interface. *)
 
+<<<<<<< HEAD
 interface FPAddBF16;
   (* Placeholder for FPAddGeneric(8, 7) *)
   const E = 8;
   const M = 7;
 end FPAddBF16.
+=======
+interface FPAddBF16 = FPAddGeneric(8, 7); end FPAddBF16.
+>>>>>>> origin/csp-decomposition

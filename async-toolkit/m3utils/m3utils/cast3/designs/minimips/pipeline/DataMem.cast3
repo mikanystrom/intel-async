@@ -25,12 +25,11 @@ module DataMem;
     +dm_rdata  : port MipsTypes.word
   ) =
   chp {
-    var
-      var mem  : MipsTypes.dmem_t;
-      var addr : MipsTypes.word;
-      var wdata : MipsTypes.word;
-      var wen  : bool;
-      var size : nat[2];
+    var mem  : MipsTypes.dmem_t;
+    var addr : MipsTypes.word;
+    var wdata : MipsTypes.word;
+    var wen  : bool;
+    var size : nat[2];
     begin
       *[
         dm_addr  ? addr;
@@ -67,4 +66,5 @@ module DataMem;
     end
   }
   end;
+begin
 end DataMem.

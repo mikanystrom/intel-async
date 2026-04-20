@@ -1,0 +1,15 @@
+(* E2E test: assert(false) aborts the process.
+   This test is expected to abort at runtime. *)
+interface E2eAssertFail;
+  type T <: process ();
+end E2eAssertFail.
+
+module E2eAssertFail;
+  reveal T = process
+    chp {
+      print("before assert");
+      assert(false)
+    }
+  end;
+begin
+end E2eAssertFail.

@@ -7,24 +7,30 @@ interface FIFO(Elem : interface);
   type T <: process (-Enq : port Elem.T; +Deq : port Elem.T);
 end FIFO.
 
-module FIFO(Depth : nat, Elem : interface);
+module FIFO;
   reveal T = process
     chp {
       var buf : array [0..Depth-1] of Elem.T;
-      var head : nat[0..Depth-1] = 0;
-      var tail : nat[0..Depth-1] = 0;
-      var count : nat[0..Depth] = 0;
-      *[ [ count < Depth -> Enq?buf[tail];
-                            tail := (tail + 1) % Depth;
-                            count := count + 1
-         : count > 0     -> Deq!buf[head];
-                            head := (head + 1) % Depth;
-                            count := count - 1
+      var head : nat[0..Depth-1];
+      var tail : nat[0..Depth-1];
+      var count : nat[0..Depth];
+      begin
+        head := 0;
+        tail := 0;
+        count := 0;
+        *[ [ count < Depth -> Enq?buf[tail];
+                              tail := (tail + 1) % Depth;
+                              count := count + 1
+           : count > 0     -> Deq!buf[head];
+                              head := (head + 1) % Depth;
+                              count := count - 1
+           ]
          ]
-       ]
+      end
     }
   end;
 begin
 end FIFO.
 
-interface WordFIFO = FIFO(WordData) end WordFIFO.
+interface WordFIFO = FIFO(WordData);
+end WordFIFO.

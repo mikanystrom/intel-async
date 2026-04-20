@@ -8,6 +8,6 @@
         (port "A" - (nat-sugar-type (int-lit 8)))
         (port "B" - (bits-type (int-lit 16)))
         (port "C" - (bool-type))
-        (port "D" - (named-type "header"))
-        (port "E" - (named-type "color"))
+        (port "D" - (ident "header"))
+        (port "E" - (ident "color"))
         (port "R" + (nat-sugar-type (int-lit 32)))))))

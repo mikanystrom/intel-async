@@ -7,15 +7,17 @@ module ScopeSelection;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       *[ L?x;
          [ x > 100 ->
-             var big : nat[8] = x;
-             R!big
+             var big : nat[8]; begin big := x;
+             R!big end
          : x <= 100 ->
-             var small : nat[8] = x + 1;
-             R!small
+             var small : nat[8]; begin small := x + 1;
+             R!small end
          ]
        ]
+    end
     }
   end;
 begin

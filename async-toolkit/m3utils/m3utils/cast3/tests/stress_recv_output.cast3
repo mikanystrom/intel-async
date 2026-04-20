@@ -3,7 +3,7 @@ interface StressRecvOutput;
 end StressRecvOutput.
 module StressRecvOutput;
   reveal T = process
-    chp { var x : bits[8]; R?x }
+    chp { var x : bits[8]; begin R?x end }
   end;
 begin
 end StressRecvOutput.

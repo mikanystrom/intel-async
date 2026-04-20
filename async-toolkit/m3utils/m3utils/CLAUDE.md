@@ -87,6 +87,24 @@ The CM3 checkout at `~/cm3-git/` contains:
 
 To rebuild CM3 itself: `cd ~/cm3-git/cm3 && scripts/concierge.py full-upgrade --backend c all`
 
+## Development Principles
+
+This is a **strategic, long-term effort**. Every change must be done
+right so it can be built on tomorrow. NO SHORTCUTS.
+
+1. **If something hard comes up: STOP.** Ask the user for direction.
+   Do not silently downgrade the approach.
+2. **Once direction is decided: MAINTAIN DIRECTION.** Do not waver.
+   Do not take shortcuts. Do not "give up" and do something else.
+3. **If you must give up: STOP.** Discuss with the user. Decide
+   together. Commit to the decision. Execute. DO NOT WAVER.
+4. **No "for now" fixes.** If the hash table needs `equal?`-based
+   comparison, change the hash table. Do not add string-extraction
+   adapter layers. Do it once, do it right.
+5. **No workarounds.** If the parser can't handle a construct, fix
+   the parser. Do not ship ugly syntax. Every workaround becomes
+   permanent debt.
+
 ## Platform Notes
 
 - Primary target: `AMD64_LINUX` (Linux x86-64)

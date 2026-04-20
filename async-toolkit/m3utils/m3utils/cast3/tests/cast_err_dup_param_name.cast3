@@ -1,4 +1,4 @@
 (* ERROR: duplicate parameter name in generic *)
-interface BadGen(W : nat, W : nat);
+interface BadGen(W : nat; W : nat);
   type T <: process (-D : port bits[W]);
 end BadGen.

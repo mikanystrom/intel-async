@@ -8,10 +8,17 @@ end BrandedMix.
 module BrandedMix;
   reveal T = process
     chp {
+<<<<<<< HEAD
       var r : raw_addr;
       begin
       *[ R?r;
+=======
+      *[ var r : raw_addr;
+         begin
+         R?r;
+>>>>>>> origin/csp-decomposition
          V!r       (* error: raw_addr # virt_addr *)
+         end
        ]
       end
     }

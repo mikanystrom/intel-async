@@ -20,9 +20,11 @@ module CrossBrand;
   reveal T = process
     chp {
       var a : TokenTypes.token_a;
+    begin
       *[ A?a;
          B!a    (* PASS (was ERROR with branding): TokenTypes.token_a # WidgetTypes.token_b *)
        ]
+    end
     }
   end;
 begin

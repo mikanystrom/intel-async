@@ -7,7 +7,7 @@
         (port "L" - (bits-type (int-lit 32)))
         (port "R" + (bits-type (int-lit 32))))))
   (module "HexLiterals" (exports "HexLiterals")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (bits-type (int-lit 32))) (loop
-          (seq (recv (ident "L") (ident "x")) (assign (ident "x") (bit-and (ident "x") (hex-lit 255))) (assign (ident "x") (bit-or (ident "x") (hex-lit 160))) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 32))) (loop
+          (seq (recv (ident "L") (ident "x")) (assign (ident "x") (bit-and (ident "x") (hex-lit 255))) (assign (ident "x") (bit-or (ident "x") (hex-lit 160))) (send (ident "R") (ident "x")))))))))))

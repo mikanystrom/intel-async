@@ -4,4 +4,17 @@
 interface OpInMembership;
   type op = { add, sub, mul };
   const arith = set of op { add, sub };
+<<<<<<< HEAD
+=======
+  reveal T = process
+    chp {
+      var o : op;
+      begin
+        o := add;
+        R!(o in arith)
+      end
+    }
+  end;
+begin
+>>>>>>> origin/csp-decomposition
 end OpInMembership.

@@ -5,12 +5,12 @@
     (type-def "addr" (nat-type (int-lit 0) (int-lit 65535)))
     (type-def "flag" (bool-type))
     (type-opaque "T" (process-type
-        (port "A" - (named-type "byte"))
-        (port "W" + (named-type "word")))))
+        (port "A" - (ident "byte"))
+        (port "W" + (ident "word")))))
   (module "TypeAlias" (exports "TypeAlias")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "a" (named-type "byte")) (var-decl "w" (named-type "word")) (var-decl "f" (named-type "flag")) (assign (ident "f") (bool-lit #t)) (loop
+        (chp-block (seq (var-decl "a" (ident "byte")) (var-decl "w" (ident "word")) (var-decl "f" (ident "flag")) (seq (assign (ident "f") (bool-lit #t)) (loop
           (seq (recv (ident "A") (ident "a")) (assign (ident "w") (ident "a")) (sel
                 (guard (ident "f")
-                  (send (ident "R") (ident "w"))))))))))))
+                  (send (ident "R") (ident "w"))))))))))))))

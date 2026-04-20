@@ -5,7 +5,11 @@
         (port "B" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "PragmaInGuard" (exports "PragmaInGuard")
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
+=======
+    (reveal (ident "T") (process
+>>>>>>> origin/csp-decomposition
       (chp
         (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
           (det-sel

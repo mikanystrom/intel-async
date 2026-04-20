@@ -13,11 +13,13 @@ module TypeAlias;
       var a : byte;
       var w : word;
       var f : flag;
+    begin
       f := true;
       *[ A?a;
          w := a;
          [ f -> R!w ]
        ]
+    end
     }
   end;
 begin

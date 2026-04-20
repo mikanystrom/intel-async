@@ -9,9 +9,17 @@ module OpLogical;
   reveal T = process
     chp {
       var x : nat[8];
+<<<<<<< HEAD
       L?x;
       R!true;
       R!false
+=======
+      begin
+        L?x;
+        R!(x > 0 && x < 100);
+        R!(x = 0 || x = 255)
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

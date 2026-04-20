@@ -9,12 +9,14 @@ module InterpLoop;
   reveal T = process
     chp {
       var n : nat[8];
+    begin
       n := 3;
       (* Original: *[ [ n > 0 -> print(n); n-- ] ] *)
       (* Rewritten as counted loop: 3 iterations, print and decrement *)
       <i : 3 : print(n); n-- >;
       print(n);
       R!n
+    end
     }
   end;
 begin

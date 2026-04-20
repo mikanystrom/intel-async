@@ -12,9 +12,11 @@ module InterpRecordChan;
   reveal T = process
     chp {
       var p : Point;
+    begin
       p.x := 10;
       print(p.x);
       R!p.x
+    end
     }
   end;
 begin

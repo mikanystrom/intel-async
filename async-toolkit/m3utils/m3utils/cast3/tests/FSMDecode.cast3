@@ -9,10 +9,12 @@ module FSMDecode;
   reveal T = process
     chp {
       *[ var raw : bits[2];
-         Raw?raw;
-         [ raw <= 2 -> S!decode(raw, state); Valid!true
-         : raw > 2  -> Valid!false
-         ]
+         begin
+           Raw?raw;
+           [ raw <= 2 -> S!decode(raw, state); Valid!true
+           : raw > 2  -> Valid!false
+           ]
+         end
        ]
     }
   end;

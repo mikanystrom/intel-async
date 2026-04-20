@@ -39,10 +39,16 @@ module FPMulTest;
     }
     chp {
       var result : bits[32];
+<<<<<<< HEAD
       var flags  : bits[4];
       begin
 
       (* ---- Test 1: 1.0 x 1.0 = 1.0 ---- *)
+=======
+          flags  : bits[4];
+      begin
+      (* ---- Test 1: 1.0 × 1.0 = 1.0 ---- *)
+>>>>>>> origin/csp-decomposition
       A!16_3F800000; B!16_3F800000; Mode!0;
       Result?result; Flags?flags;
       print(result);
@@ -115,7 +121,13 @@ module FPMulTest;
       (* ---- Test 15: -Inf x Inf = -Inf ---- *)
       A!16_FF800000; B!16_7F800000; Mode!0;
       Result?result; Flags?flags;
+<<<<<<< HEAD
       print(result)
+=======
+      assert(result = 16_FF800000);
+      assert(flags = 0);
+      print("Test 15 PASS: -Inf * Inf = -Inf")
+>>>>>>> origin/csp-decomposition
       end
     }
   end;

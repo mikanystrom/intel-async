@@ -9,7 +9,7 @@ module ArrayAccess;
       var table : array [0..7] of nat[8];
       var idx : nat[0..7];
       begin
-        <i : 8 : table[i] := i * 10 >;
+        (; i : 8 : table[i] := i * 10 );
         *[ L?idx; R!table[idx] ]
       end
     }

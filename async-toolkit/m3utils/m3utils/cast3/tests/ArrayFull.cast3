@@ -16,14 +16,22 @@ module ArrayFull;
     chp {
       var w : schedule;
       var acc : word;
+<<<<<<< HEAD
       begin
+=======
+    begin
+>>>>>>> origin/csp-decomposition
       In?w;
       acc := w[0];
       acc := acc + w[1];
       acc := acc + w[2];
       acc := acc + w[3];
       Out!acc
+<<<<<<< HEAD
       end
+=======
+    end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

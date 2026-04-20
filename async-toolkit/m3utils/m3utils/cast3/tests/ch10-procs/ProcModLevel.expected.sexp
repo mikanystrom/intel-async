@@ -8,6 +8,10 @@
       (nat-unbounded)
       (assign (ident "bits_needed") (call "log2" (ident "n"))))
     (const-def "WIDTH" (call "bits_needed" (int-lit 256)))
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
+=======
+    (reveal (ident "T") (process
+>>>>>>> origin/csp-decomposition
       (chp
         (send (ident "R") (ident "WIDTH")))))))

@@ -16,6 +16,22 @@ is the authoritative specification.  **Do not question the spec.**
 - Do not invent language features.  Do not "improve" the spec.
   Implement what the manual says.
 
+## STRATEGIC LONG-TERM EFFORT — NO SHORTCUTS
+
+This is a long-term project. Every change must be done right
+so it can be built on tomorrow.
+
+1. **If something hard comes up: STOP.** Report to the
+   supervisor. Do not silently downgrade the approach.
+2. **Once direction is decided: MAINTAIN DIRECTION.** Do not
+   waver. Do not take shortcuts. Do not "give up" and do
+   something else.
+3. **If you must give up: STOP.** Report what's blocking you.
+   Do not switch to a lesser approach without approval.
+4. **No "for now" fixes.** If the hash table needs `equal?`-based
+   comparison, change the hash table. Do not add string-extraction
+   adapter layers. Do it once, do it right.
+
 ## NO WORKAROUNDS
 
 **DO NOT ATTEMPT WORKAROUNDS.**  If a test fails to compile

@@ -4,6 +4,7 @@ end TaskImpl.
 
 module TaskImpl;
   reveal T = process (-L : port nat[8]; +R : port nat[8]) =
-  chp { *[ var x : nat[8]; L?x; R!x ] }
+  chp { *[ var x : nat[8]; begin L?x; R!x end ] }
   end;
+begin
 end TaskImpl.

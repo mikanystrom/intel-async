@@ -4,6 +4,6 @@
         (port "L" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "CountedLoopRange" (exports "CountedLoopRange")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "sum" (bits-type (int-lit 8))) (chp-block (seq (assign (ident "sum") (int-lit 0)) (elab-loop "i" (range (int-lit 2) (int-lit 5)) (assign (ident "sum") (add (ident "sum") (int-lit 1)))) (send (ident "R") (ident "sum"))))))))))
+        (chp-block (seq (var-decl "sum" (bits-type (int-lit 8))) (seq (assign (ident "sum") (int-lit 0)) (elab-loop "i" (range (int-lit 2) (int-lit 5)) (assign (ident "sum") (add (ident "sum") (int-lit 1)))) (send (ident "R") (ident "sum"))))))))))

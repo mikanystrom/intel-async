@@ -9,7 +9,11 @@ module CompoundAssign;
   reveal T = process
     chp {
       var x : nat[16];
+<<<<<<< HEAD
       begin
+=======
+    begin
+>>>>>>> origin/csp-decomposition
       x := 10;
       x +=  1;
       x -=  2;
@@ -22,7 +26,11 @@ module CompoundAssign;
       x <<= 1;
       x >>= 1;
       R!x
+<<<<<<< HEAD
       end
+=======
+    end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

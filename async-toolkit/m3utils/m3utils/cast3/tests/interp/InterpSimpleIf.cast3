@@ -9,6 +9,7 @@ module InterpSimpleIf;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       x := 5;
       (* Original: #[ x > 0 -> print(1) ] — always true for x=5 *)
       #[ true -> print(1) ];
@@ -16,6 +17,7 @@ module InterpSimpleIf;
       #[ false -> print(2) ];
       print(x);
       R!x
+    end
     }
   end;
 begin

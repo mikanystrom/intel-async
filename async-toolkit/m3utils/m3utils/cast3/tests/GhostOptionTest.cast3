@@ -8,15 +8,17 @@ module GhostOptionTest;
   reveal T = process
     chp {
       var x : bits[32];
-      ghost var p : option bits[32];
-    begin
-      ghost p := none;
-      *[ L?x;
-         ghost p := some(x);
-         R!x;
-         ghost p := none
-       ]
-    end
+      begin
+        ghost var p : option bits[32];
+        begin
+          ghost p := none;
+          *[ L?x;
+             ghost p := some(x);
+             R!x;
+             ghost p := none
+           ]
+        end
+      end
     }
   end;
 begin

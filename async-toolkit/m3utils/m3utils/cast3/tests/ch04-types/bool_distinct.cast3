@@ -7,12 +7,14 @@ module BoolDistinct;
   reveal T = process
     chp {
       var flag : bool;
-      flag := true;
-      (* b2i and i2b are explicit conversions *)
       var n : nat[8];
-      n := b2i(flag);
-      flag := i2b(n);
-      R!flag
+      begin
+        flag := true;
+        (* b2i and i2b are explicit conversions *)
+        n := b2i(flag);
+        flag := i2b(n);
+        R!flag
+      end
     }
   end;
 begin

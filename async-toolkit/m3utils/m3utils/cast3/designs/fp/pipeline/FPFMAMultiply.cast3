@@ -25,6 +25,7 @@ module FPFMAMultiply;
   reveal T = process
     chp {
       var inp : FPFMATypes.fma_data;
+<<<<<<< HEAD
       var ra  : bits[32];
       var rb  : bits[32];
       var rc  : bits[32];
@@ -61,6 +62,26 @@ module FPFMAMultiply;
          is_special := 0;
          special_result := 0;
          special_flags := 0;
+=======
+          ra  : bits[32];
+          rb  : bits[32];
+          rc  : bits[32];
+          out : FPFMATypes.fma_data;
+          BIAS       : nat := 127;
+          QNAN_BIT   : nat := 16_00400000;
+          CANON_QNAN : nat := 16_7FC00000;
+          POS_INF    : nat := 16_7F800000;
+      begin
+      *[ In?inp, RawA?ra, RawB?rb, RawC?rc;
+
+         (* Unpack stage 1 fields *)
+         var s1 : FPFMATypes.fma_stage1_fields := unpack(inp, FPFMATypes.fma_stage1_fields);
+             prod_sign : bits[1] := s1.a_sign ^ s1.b_sign;
+             is_special     : bits[1]  := 0;
+             special_result : bits[32] := 0;
+             special_flags  : bits[4]  := 0;
+         begin
+>>>>>>> origin/csp-decomposition
 
          (* Special cases — fully degraded *)
 
@@ -76,9 +97,38 @@ module FPFMAMultiply;
              prod_exp -= 127
          ];
 
+<<<<<<< HEAD
          out := inp;
+=======
+         var prod_exp  : nat      := 0;
+             prod_mant : bits[48] := 0;
+         begin
+
+         #[ is_special = 0 ->
+             prod_mant := s1.a_mant * s1.b_mant;
+             prod_exp  := s1.a_exp + s1.b_exp - BIAS
+         ];
+
+         (* Pack stage 2 output *)
+         var s2 : FPFMATypes.fma_stage2_fields;
+         begin
+         s2.is_special     := is_special;
+         s2.special_result := special_result;
+         s2.special_flags  := special_flags;
+         s2.prod_sign      := prod_sign;
+         s2.prod_exp       := prod_exp;
+         s2.prod_mant      := prod_mant;
+         s2.c_sign         := s1.c_sign;
+         s2.c_exp          := s1.c_exp;
+         s2.c_mant         := s1.c_mant;
+         s2.reserved       := 0;
+         out := pack(s2);
+>>>>>>> origin/csp-decomposition
 
          Out!out
+         end
+         end
+         end
        ]
       end
       end

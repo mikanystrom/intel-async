@@ -3,3 +3,4 @@ interface Stage(W : nat);
 end Stage.
 
 interface Stage16 = Stage(W := 16);
+end Stage16.

@@ -6,5 +6,5 @@
   (module "PeekExpr" (exports "PeekExpr")
     (reveal (ident "T") (process
       (chp
-        (seq (var-decl "peeked" (nat-sugar-type (int-lit 8))) (var-decl "actual" (nat-sugar-type (int-lit 8))) (chp-block (loop
+        (chp-block (seq (var-decl "peeked" (nat-sugar-type (int-lit 8))) (var-decl "actual" (nat-sugar-type (int-lit 8))) (loop
           (seq (assign (ident "peeked") (peek (ident "L"))) (recv (ident "L") (ident "actual")) (send (ident "R") (ident "actual")))))))))))

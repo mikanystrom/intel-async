@@ -12,12 +12,15 @@ end WCHB.
 module WCHBSpec exports WCHB;
   reveal T = process
     chp {
-      var v : bool = false;
+      var v : bool;
+    begin
+      v := false;
       *[ [ ~v -> Li?v; Lo!true
          : v  -> Ri?v; Ro!true
          ];
          Lo!false; Ro!false
        ]
+    end
     }
   end;
 begin

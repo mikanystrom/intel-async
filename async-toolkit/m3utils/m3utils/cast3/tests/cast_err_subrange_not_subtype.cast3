@@ -7,8 +7,10 @@ module SubrangeErr;
   reveal T = process
     chp {
       var n : nat[0..255];
+    begin
       N?n;
       W!n
+    end
     }
   end;
 begin

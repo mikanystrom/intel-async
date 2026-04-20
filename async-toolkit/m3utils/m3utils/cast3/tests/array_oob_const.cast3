@@ -7,7 +7,9 @@ module ArrayOobConst;
   reveal T = process
     chp {
       var buf : array [0..3] of nat[8];
-      R!buf[4]
+      begin
+        R!buf[4]
+      end
     }
   end;
 begin

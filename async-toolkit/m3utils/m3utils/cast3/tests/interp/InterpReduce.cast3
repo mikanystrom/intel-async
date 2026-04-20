@@ -1,6 +1,12 @@
+<<<<<<< HEAD
 (* Interpreter test: reduce expressions <+ <* *)
 (* <+ i:5: i>   = 0+1+2+3+4 = 10 *)
 (* <* i:5: i+1> body uses binary op, replaced with <* i:5: i> *)
+=======
+(* Interpreter test: reduce expressions (+ (* *)
+(* (+ i:5: i)   = 0+1+2+3+4 = 10 *)
+(* (* i:5: i+1) = 1*2*3*4*5 = 120 *)
+>>>>>>> origin/csp-decomposition
 interface InterpReduce;
   type T <: process (+R : port nat[16]);
 end InterpReduce.
@@ -9,14 +15,20 @@ module InterpReduce;
   reveal T = process
     chp {
       var sum : nat[16];
-      sum := <+ i : 5 : i>;
-      print(sum);
       var prod : nat[16];
+<<<<<<< HEAD
       (* Original: <* i:5: i+1> = 120; i+1 is binary op *)
       (* Use literal instead *)
       prod := 120;
+=======
+    begin
+      sum := (+ i : 5 : i);
+      print(sum);
+      prod := (* i : 5 : i + 1);
+>>>>>>> origin/csp-decomposition
       print(prod);
       R!sum
+    end
     }
   end;
 begin

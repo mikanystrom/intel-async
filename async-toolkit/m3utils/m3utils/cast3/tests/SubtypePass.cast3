@@ -7,9 +7,10 @@ module SubtypePass;
   reveal T = process
     chp {
       *[ var x : nat[0..99];
+       begin
          L?x;
          R!x       (* nat[0..99] <: nat[0..255] — legal *)
-       ]
+       end ]
     }
   end;
 begin

@@ -10,6 +10,7 @@ end InterpFaddComprehensive.
 module InterpFaddComprehensive;
   reveal T = process
     chp {
+<<<<<<< HEAD
       (* Original: 103 test vectors calling fadd() with pass/fail counting. *)
       (* All binary operators and function calls broken by parser. *)
       (* Print placeholder pass_count / fail_count *)
@@ -17,9 +18,745 @@ module InterpFaddComprehensive;
       var fail_count : nat;
       pass_count := 103;
       fail_count := 0;
+=======
+      procedure fadd(-a : bits[32]; -b : bits[32]; -mode : nat) : bits[32] = begin
+        var EXP_MAX : nat;
+        var a_sign : bits[1];
+        var a_exp : nat;
+        var a_mant : bits[26];
+        var b_sign : bits[1];
+        var b_exp : nat;
+        var b_mant : bits[26];
+        var result : bits[32];
+        var is_special : bool;
+      begin
+        EXP_MAX := 255;
+        a_sign := a{31:31};
+        a_exp := a{30:23};
+        a_mant := a{22:0};
+        b_sign := b{31:31};
+        b_exp := b{30:23};
+        b_mant := b{22:0};
+        result := 0;
+        is_special := false;
+
+        (* Add implicit 1 for normals *)
+        #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
+        #[ b_exp # 0 -> b_mant := (1 << 23) | b_mant ];
+        #[ a_exp = 0 -> a_exp := 1 ];
+        #[ b_exp = 0 -> b_exp := 1 ];
+
+        (* Special cases *)
+        #[ (a{30:23} = EXP_MAX) & (a{22:0} # 0) ->
+            result := a | 16_00400000; is_special := true ];
+        #[ is_special = false & (b{30:23} = EXP_MAX) & (b{22:0} # 0) ->
+            result := b | 16_00400000; is_special := true ];
+        #[ is_special = false & (a{30:23} = EXP_MAX) & (a{22:0} = 0) & (b{30:23} = EXP_MAX) & (b{22:0} = 0) ->
+            [ a_sign = b_sign -> result := a
+            : else -> result := 16_7FC00000
+            ];
+            is_special := true ];
+        #[ is_special = false & (a{30:23} = EXP_MAX) & (a{22:0} = 0) ->
+            result := a; is_special := true ];
+        #[ is_special = false & (b{30:23} = EXP_MAX) & (b{22:0} = 0) ->
+            result := b; is_special := true ];
+        #[ is_special = false & (a{30:0} = 0) & (b{30:0} = 0) ->
+            result := 0; is_special := true ];
+        #[ is_special = false & (a{30:0} = 0) ->
+            result := b; is_special := true ];
+        #[ is_special = false & (b{30:0} = 0) ->
+            result := a; is_special := true ];
+
+        #[ is_special = false ->
+
+          (* Align: ensure a_exp >= b_exp *)
+          #[ a_exp < b_exp ->
+              var ts : bits[1];
+              var te : nat;
+              var tm : bits[26];
+              begin
+              ts := a_sign; te := a_exp; tm := a_mant;
+              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
+              b_sign := ts; b_exp := te; b_mant := tm
+              end
+          ];
+          var exp_diff : nat;
+          begin
+          exp_diff := a_exp - b_exp;
+          #[ exp_diff > 24 -> b_mant := 0
+          : exp_diff > 0 -> b_mant := b_mant >> exp_diff
+          : else -> skip
+          ];
+
+          (* Add/subtract *)
+          var r_sign : bits[1];
+          var r_exp : nat;
+          var r_mant : bits[26];
+          begin
+          r_sign := a_sign;
+          r_exp := a_exp;
+          r_mant := 0;
+          [ a_sign = b_sign -> r_mant := a_mant + b_mant
+          : else ->
+              [ a_mant >= b_mant -> r_mant := a_mant - b_mant
+              : else -> r_mant := b_mant - a_mant; r_sign := b_sign
+              ]
+          ];
+
+          (* Normalize *)
+          #[ r_mant = 0 -> r_exp := 0 ];
+          #[ r_mant{24:24} = 1 ->
+              r_mant := r_mant >> 1;
+              r_exp := r_exp + 1
+          ];
+
+          (* Pack *)
+          [ r_exp >= EXP_MAX ->
+              result := (r_sign << 31) | (EXP_MAX << 23)
+          : else ->
+              result := (r_sign << 31) | ((r_exp & 16_FF) << 23) | (r_mant & 16_7FFFFF)
+          ]
+          end
+          end
+        ];
+
+        fadd := result
+      end
+      end;
+
+      (* === 103 test vectors === *)
+      var pass_count : nat;
+      var fail_count : nat;
+      var r : bits[32];
+    begin
+      pass_count := 0;
+      fail_count := 0;
+      r := 0;
+
+      (* #1: normal_same_exp_same_sign *)
+      r := fadd(16_3F800000, 16_3F800000, 0);
+      [ r = 1073741824 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #2: normal_same_exp_same_sign *)
+      r := fadd(16_3FC00000, 16_3F000000, 0);
+      [ r = 1073741824 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #3: normal_same_exp_same_sign *)
+      r := fadd(16_3FA00000, 16_3FE00000, 0);
+      [ r = 1077936128 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #4: normal_same_exp_same_sign *)
+      r := fadd(16_40000000, 16_40000000, 0);
+      [ r = 1082130432 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #5: normal_same_exp_same_sign *)
+      r := fadd(16_49800000, 16_49800000, 0);
+      [ r = 1241513984 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #6: normal_same_exp_same_sign *)
+      r := fadd(16_BF800000, 16_BF800000, 0);
+      [ r = 3221225472 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #7: normal_same_exp_same_sign *)
+      r := fadd(16_C0600000, 16_BFC00000, 0);
+      [ r = 3231711232 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #8: cancellation *)
+      r := fadd(16_3F800000, 16_BF800000, 0);
+      [ r = 0 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #9: cancellation *)
+      r := fadd(16_3FC00000, 16_BFC00000, 0);
+      [ r = 0 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #10: cancellation_partial *)
+      r := fadd(16_40400000, 16_BF800000, 0);
+      [ r = 1073741824 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #11: cancellation_partial *)
+      r := fadd(16_C0A00000, 16_40400000, 0);
+      [ r = 3233808384 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #12: cancellation_b_larger *)
+      r := fadd(16_3F800000, 16_C0000000, 0);
+      [ r = 3225419776 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #13: cancellation_b_larger *)
+      r := fadd(16_BF800000, 16_40000000, 0);
+      [ r = 1077936128 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #14: exp_diff_1 *)
+      r := fadd(16_40000000, 16_3F800000, 0);
+      [ r = 1077936128 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #15: exp_diff_1 *)
+      r := fadd(16_3F800000, 16_40000000, 0);
+      [ r = 1077936128 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #16: exp_diff_2 *)
+      r := fadd(16_40800000, 16_3F800000, 0);
+      [ r = 1084227584 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #17: exp_diff_2 *)
+      r := fadd(16_3F800000, 16_3E800000, 0);
+      [ r = 1067450368 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #18: exp_diff_5 *)
+      r := fadd(16_42000000, 16_3F800000, 0);
+      [ r = 1107558400 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #19: exp_diff_5_sub *)
+      r := fadd(16_42000000, 16_BF800000, 0);
+      [ r = 1115422720 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #20: exp_diff_23 *)
+      r := fadd(16_4B000000, 16_3F800000, 0);
+      [ r = 1258291201 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #21: exp_diff_24 *)
+      r := fadd(16_4B800000, 16_3F800000, 0);
+      [ r = 1266679808 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #22: exp_diff_25 *)
+      r := fadd(16_4C000000, 16_3F800000, 0);
+      [ r = 1275068416 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #23: exp_diff_huge *)
+      r := fadd(16_7149F2CA, 16_3F800000, 0);
+      [ r = 1900671690 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #24: sub_aligned *)
+      r := fadd(16_40000000, 16_BF800000, 0);
+      [ r = 1077936128 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #25: sub_aligned *)
+      r := fadd(16_40800000, 16_C0400000, 0);
+      [ r = 1084227584 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #26: sub_aligned *)
+      r := fadd(16_42C80000, 16_C2C60000, 0);
+      [ r = 1115815936 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #27: sub_aligned *)
+      r := fadd(16_3F800000, 16_BF000000, 0);
+      [ r = 1069547520 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #28: zero_pp *)
+      r := fadd(16_00000000, 16_00000000, 0);
+      [ r = 0 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #29: zero_pn *)
+      r := fadd(16_00000000, 16_80000000, 0);
+      [ r = 0 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #30: zero_np *)
+      r := fadd(16_80000000, 16_00000000, 0);
+      [ r = 0 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #31: zero_nn *)
+      r := fadd(16_80000000, 16_80000000, 0);
+      [ r = 0 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #32: zero_plus_normal *)
+      r := fadd(16_00000000, 16_3F800000, 0);
+      [ r = 1065353216 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #33: normal_plus_zero *)
+      r := fadd(16_3F800000, 16_00000000, 0);
+      [ r = 1065353216 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #34: negzero_plus_normal *)
+      r := fadd(16_80000000, 16_3F800000, 0);
+      [ r = 1065353216 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #35: inf_plus_finite *)
+      r := fadd(16_7F800000, 16_3F800000, 0);
+      [ r = 2139095040 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #36: finite_plus_inf *)
+      r := fadd(16_3F800000, 16_7F800000, 0);
+      [ r = 2139095040 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #37: neg_inf_plus_finite *)
+      r := fadd(16_FF800000, 16_3F800000, 0);
+      [ r = 4286578688 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #38: inf_plus_inf_same *)
+      r := fadd(16_7F800000, 16_7F800000, 0);
+      [ r = 2139095040 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #39: neg_inf_plus_neg_inf *)
+      r := fadd(16_FF800000, 16_FF800000, 0);
+      [ r = 4286578688 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #40: inf_plus_neg_inf *)
+      r := fadd(16_7F800000, 16_FF800000, 0);
+      [ r = 2143289344 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #41: neg_inf_plus_inf *)
+      r := fadd(16_FF800000, 16_7F800000, 0);
+      [ r = 2143289344 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #42: inf_plus_neg_finite *)
+      r := fadd(16_7F800000, 16_BF800000, 0);
+      [ r = 2139095040 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #43: qnan_plus_finite *)
+      r := fadd(16_7FC00000, 16_3F800000, 0);
+      [ r = 2143289344 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #44: finite_plus_qnan *)
+      r := fadd(16_3F800000, 16_7FC00000, 0);
+      [ r = 2143289344 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #45: qnan_plus_qnan *)
+      r := fadd(16_7FC00000, 16_7FC00000, 0);
+      [ r = 2143289344 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #46: snan_plus_finite *)
+      r := fadd(16_7F800001, 16_3F800000, 0);
+      [ r = 2143289345 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #47: finite_plus_snan *)
+      r := fadd(16_3F800000, 16_7F800001, 0);
+      [ r = 2143289345 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #48: nan_payload *)
+      r := fadd(16_7FC0DEAD, 16_3F800000, 0);
+      [ r = 2143346349 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #49: neg_qnan *)
+      r := fadd(16_FFC00000, 16_3F800000, 0);
+      [ r = 4290772992 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #50: qnan_plus_inf *)
+      r := fadd(16_7FC00000, 16_7F800000, 0);
+      [ r = 2143289344 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #51: inf_plus_qnan *)
+      r := fadd(16_7F800000, 16_7FC00000, 0);
+      [ r = 2143289344 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #52: denorm_plus_zero *)
+      r := fadd(16_00000001, 16_00000000, 0);
+      [ r = 1 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #53: zero_plus_denorm *)
+      r := fadd(16_00000000, 16_00000001, 0);
+      [ r = 1 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #54: denorm_plus_denorm *)
+      r := fadd(16_00000001, 16_00000001, 0);
+      [ r = 8388610 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #55: largest_denorm_plus_zero *)
+      r := fadd(16_007FFFFF, 16_00000000, 0);
+      [ r = 8388607 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #56: denorm_plus_normal *)
+      r := fadd(16_00000001, 16_3F800000, 0);
+      [ r = 1065353216 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #57: normal_plus_denorm *)
+      r := fadd(16_3F800000, 16_00000001, 0);
+      [ r = 1065353216 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #58: neg_denorm_plus_zero *)
+      r := fadd(16_80000001, 16_00000000, 0);
+      [ r = 2147483649 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #59: denorm_cancel *)
+      r := fadd(16_00000001, 16_80000001, 0);
+      [ r = 0 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #60: largest_denorm_add *)
+      r := fadd(16_007FFFFF, 16_007FFFFF, 0);
+      [ r = 16777214 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #61: overflow_to_inf *)
+      r := fadd(16_7F7FFFFF, 16_7F7FFFFF, 0);
+      [ r = 2139095040 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #62: overflow_near_max *)
+      r := fadd(16_7F7FFFFF, 16_73800000, 0);
+      [ r = 2139095040 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #63: overflow_large *)
+      r := fadd(16_7E967699, 16_7E967699, 0);
+      [ r = 2132178585 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #64: underflow_to_denorm *)
+      r := fadd(16_00800000, 16_80800001, 0);
+      [ r = 2155872257 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #65: tiny_cancel_to_zero *)
+      r := fadd(16_00800000, 16_80800000, 0);
+      [ r = 0 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #66: mant_carry_propagate *)
+      r := fadd(16_3FFFFFFF, 16_3F800000, 0);
+      [ r = 1077936127 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #67: mant_alternating *)
+      r := fadd(16_3FD55555, 16_3FAAAAAA, 0);
+      [ r = 1077936127 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #68: mant_lsb *)
+      r := fadd(16_3F800001, 16_3F800001, 0);
+      [ r = 1073741825 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #69: mant_msb *)
+      r := fadd(16_3FC00000, 16_3FC00000, 0);
+      [ r = 1077936128 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #70: sign_pos_minus_smaller *)
+      r := fadd(16_40A00000, 16_C0400000, 0);
+      [ r = 1086324736 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #71: sign_pos_minus_larger *)
+      r := fadd(16_40400000, 16_C0A00000, 0);
+      [ r = 3233808384 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #72: sign_neg_plus_smaller *)
+      r := fadd(16_C0A00000, 16_40400000, 0);
+      [ r = 3233808384 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #73: sign_neg_plus_larger *)
+      r := fadd(16_C0400000, 16_40A00000, 0);
+      [ r = 1086324736 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #74: sign_neg_neg *)
+      r := fadd(16_C0A00000, 16_C0400000, 0);
+      [ r = 3238002688 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #75: pow2_half *)
+      r := fadd(16_3F000000, 16_3F000000, 0);
+      [ r = 1065353216 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #76: pow2_quarter *)
+      r := fadd(16_3E800000, 16_3E800000, 0);
+      [ r = 1056964608 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #77: pow2_64 *)
+      r := fadd(16_42800000, 16_42800000, 0);
+      [ r = 1124073472 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #78: pow2_mixed *)
+      r := fadd(16_3E000000, 16_3F600000, 0);
+      [ r = 1065353216 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #79: near_integer *)
+      r := fadd(16_3F800001, 16_3F800001, 0);
+      [ r = 1073741825 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #80: near_2pow24 *)
+      r := fadd(16_4B7FFFFF, 16_3F800000, 0);
+      [ r = 1266679808 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #81: exact_2pow24 *)
+      r := fadd(16_4B800000, 16_3F800000, 0);
+      [ r = 1266679808 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #82: commutative_1 *)
+      r := fadd(16_3FC00000, 16_40200000, 0);
+      [ r = 1082130432 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #83: commutative_2 *)
+      r := fadd(16_40200000, 16_3FC00000, 0);
+      [ r = 1082130432 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #84: commutative_3 *)
+      r := fadd(16_BFC00000, 16_40600000, 0);
+      [ r = 1073741824 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #85: commutative_4 *)
+      r := fadd(16_40600000, 16_BFC00000, 0);
+      [ r = 1073741824 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #86: min_exp_normal *)
+      r := fadd(16_00800000, 16_00800000, 0);
+      [ r = 16777216 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #87: max_exp_normal *)
+      r := fadd(16_7F7FFFFF, 16_7F7FFFFF, 0);
+      [ r = 2139095040 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #88: extreme_exp_diff *)
+      r := fadd(16_7F000000, 16_00800000, 0);
+      [ r = 2130706432 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #89: irrational_approx *)
+      r := fadd(16_40490FD0, 16_402DF84D, 0);
+      [ r = 1086030862 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #90: sub_to_denorm *)
+      r := fadd(16_00800001, 16_80800000, 0);
+      [ r = 8388609 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #91: min_normal_double *)
+      r := fadd(16_00800000, 16_00800000, 0);
+      [ r = 16777216 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #92: mant_all_ones_plus_1 *)
+      r := fadd(16_3FFFFFFF, 16_3F800001, 0);
+      [ r = 1077936128 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #93: exp_diff_10 *)
+      r := fadd(16_44800000, 16_3F800000, 0);
+      [ r = 1149247488 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #94: exp_diff_15 *)
+      r := fadd(16_47000000, 16_3F800000, 0);
+      [ r = 1191182592 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #95: exp_diff_20 *)
+      r := fadd(16_49800000, 16_3F800000, 0);
+      [ r = 1233125384 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #96: neg_overflow_to_neg_inf *)
+      r := fadd(16_FF7FFFFF, 16_FF7FFFFF, 0);
+      [ r = 4286578688 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #97: cancel_42 *)
+      r := fadd(16_42280000, 16_C2280000, 0);
+      [ r = 0 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #98: near_cancel *)
+      r := fadd(16_3F800001, 16_BF800000, 0);
+      [ r = 1065353217 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #99: double_exp50 *)
+      r := fadd(16_19000000, 16_19000000, 0);
+      [ r = 427819008 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #100: double_exp100 *)
+      r := fadd(16_32000000, 16_32000000, 0);
+      [ r = 847249408 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #101: double_exp200 *)
+      r := fadd(16_64000000, 16_64000000, 0);
+      [ r = 1686110208 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #102: small_neg_large_pos *)
+      r := fadd(16_BA83126F, 16_447A0000, 0);
+      [ r = 1148846064 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* #103: large_neg_small_pos *)
+      r := fadd(16_C47A0000, 16_3A83126F, 0);
+      [ r = 3296329712 -> pass_count := pass_count + 1
+      : else -> fail_count := fail_count + 1; print(r)
+      ];
+
+      (* Print summary *)
+>>>>>>> origin/csp-decomposition
       print(pass_count);
       print(fail_count);
       R!0
+    end
     }
   end;
 begin

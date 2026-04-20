@@ -5,6 +5,6 @@
     (type-opaque "T" (process-type
         (port "R" + (bool-type)))))
   (module "StressEnumCross" (exports "StressEnumCross")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "c" (named-type "color")) (var-decl "s" (named-type "size")) (chp-block (seq (assign (ident "c") (ident "red")) (assign (ident "s") (ident "c")) (send (ident "R") (bool-lit #t))))))))))
+        (chp-block (seq (var-decl "c" (ident "color")) (var-decl "s" (ident "size")) (seq (assign (ident "c") (ident "red")) (assign (ident "s") (ident "c")) (send (ident "R") (bool-lit #t))))))))))

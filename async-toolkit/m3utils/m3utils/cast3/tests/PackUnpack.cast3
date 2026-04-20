@@ -23,7 +23,11 @@ module PackUnpack;
       var fields : rtype;
     begin
       Instr?instr;
+<<<<<<< HEAD
       (* unpack(instr) not available — just send fields *)
+=======
+      fields := unpack(instr, rtype);
+>>>>>>> origin/csp-decomposition
       Op!fields.op;
       Rs!fields.rs
     end

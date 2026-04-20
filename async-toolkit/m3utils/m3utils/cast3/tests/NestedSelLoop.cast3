@@ -9,9 +9,16 @@ module NestedSelLoop;
     chp {
       var cmd : nat[2];
       var x, acc : nat[8];
+<<<<<<< HEAD
       acc := 0;
       *[ Cmd?cmd;
          [ true ->
+=======
+      begin
+        acc := 0;
+        *[ Cmd?cmd;
+         [ cmd = 0 ->
+>>>>>>> origin/csp-decomposition
              (* accumulate *)
              Data?x;
              acc += x
@@ -19,6 +26,7 @@ module NestedSelLoop;
              skip
          ]
        ]
+      end
     }
   end;
 begin

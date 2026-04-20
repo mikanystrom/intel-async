@@ -17,6 +17,7 @@ end Arbiter.
 module Arbiter;
   reveal T = process
     chp {
+<<<<<<< HEAD
       ghost var grant_count : nat := 0;
       var priority : port_id := p0;
       var d : bits[8];
@@ -47,6 +48,52 @@ module Arbiter;
              ]
          ]
        ]
+=======
+      var
+        priority : port_id;
+      ghost var grant_count : nat;
+      begin
+        priority := p0;
+        ghost grant_count := 0;
+        *[ [ #R0 & priority = p0 ->
+               var d : bits[8];
+               begin
+                 R0?d; Grant!d; Winner!p0;
+                 ghost grant_count := grant_count + 1;
+                 [ priority # last(port_id) -> priority := succ(priority)
+                 : priority = last(port_id) -> priority := first(port_id)
+                 ]
+               end
+           : #R1 & priority = p1 ->
+               var d : bits[8];
+               begin
+                 R1?d; Grant!d; Winner!p1;
+                 ghost grant_count := grant_count + 1;
+                 [ priority # last(port_id) -> priority := succ(priority)
+                 : priority = last(port_id) -> priority := first(port_id)
+                 ]
+               end
+           : #R2 & priority = p2 ->
+               var d : bits[8];
+               begin
+                 R2?d; Grant!d; Winner!p2;
+                 ghost grant_count := grant_count + 1;
+                 [ priority # last(port_id) -> priority := succ(priority)
+                 : priority = last(port_id) -> priority := first(port_id)
+                 ]
+               end
+           : #R3 & priority = p3 ->
+               var d : bits[8];
+               begin
+                 R3?d; Grant!d; Winner!p3;
+                 ghost grant_count := grant_count + 1;
+                 [ priority # last(port_id) -> priority := succ(priority)
+                 : priority = last(port_id) -> priority := first(port_id)
+                 ]
+               end
+           ]
+         ]
+>>>>>>> origin/csp-decomposition
       end
     }
   end;

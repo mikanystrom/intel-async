@@ -8,8 +8,10 @@ module ErrBitrangeOob;
   reveal T = process
     chp {
       var x : bits[16];
-      x := 16_ABCD;
-      R!x{31:24}    (* ERROR: bits[16] only has indices 0..15 *)
+      begin
+        x := 16_ABCD;
+        R!x{31:24}    (* ERROR: bits[16] only has indices 0..15 *)
+      end
     }
   end;
 begin

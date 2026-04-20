@@ -20,9 +20,14 @@ module FPFMARound;
   reveal T = process
     chp {
       var inp  : FPFMATypes.fma_data;
+<<<<<<< HEAD
       var mode : nat[0..3];
       begin
 
+=======
+          mode : nat[0..3];
+      begin
+>>>>>>> origin/csp-decomposition
       *[ In?inp; Mode?mode;
          Out!inp
        ]

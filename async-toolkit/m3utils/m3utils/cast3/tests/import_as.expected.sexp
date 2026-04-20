@@ -5,11 +5,11 @@
   (interface "UseImportAs"
     (import-as (ident "Types") "T")
     (type-opaque "MyProc" (process-type
-        (port "L" - (qualified-type "T" "word"))
-        (port "R" + (qualified-type "T" "word")))))
+        (port "L" - (field-access (ident "T") "word"))
+        (port "R" + (field-access (ident "T") "word")))))
   (interface "UseFromImport"
     (from-import (ident "Types") "word")
     (from-import (ident "Types") (as "W" "WIDTH"))
     (type-opaque "MyProc" (process-type
-        (port "L" - (named-type "word"))
-        (port "R" + (named-type "word"))))))
+        (port "L" - (ident "word"))
+        (port "R" + (ident "word"))))))

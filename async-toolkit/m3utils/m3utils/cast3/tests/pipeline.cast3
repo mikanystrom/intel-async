@@ -1,12 +1,11 @@
 (* Generic interface and module with value parameters *)
-(* NOTE: comma-separated params changed to semicolons, binary ops in chp rewritten *)
 interface Stage(W : nat; K : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Stage.
 
 module Stage;
   reveal T = process
-    chp { var x : bits[W]; *[ L?x; x += K; R!x ] }
+    chp { var x : bits[W]; begin *[ L?x; R!(x + K) ] end }
   end;
 begin
 end Stage.
@@ -21,8 +20,8 @@ module Pipeline;
   reveal T = process
     subcells {
       var mid : channel(bits[8]);
-      var s0 : Stage(8, 1).T(L, mid);
-      var s1 : Stage(8, 0).T(mid, R);
+      var s0 : new Stage(8, 1).T(L, mid);
+      var s1 : new Stage(8, 0).T(mid, R);
     }
   end;
 begin

@@ -7,9 +7,11 @@ module SbitsWrapping;
   reveal T = process
     chp {
       var s : sbits[8];
-      s := 200;
-      (* wraps: 200 is outside signed 8-bit range *)
-      R!s
+      begin
+        s := 200;
+        (* wraps: 200 is outside signed 8-bit range *)
+        R!s
+      end
     }
   end;
 begin

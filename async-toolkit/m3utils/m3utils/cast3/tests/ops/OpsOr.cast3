@@ -9,6 +9,7 @@ module OpsOr;
   reveal T = process
     chp {
       var a, b, r : bool;
+<<<<<<< HEAD
       a := true; b := false;
 
       (* a || b (true || false -> true) *)
@@ -25,6 +26,16 @@ module OpsOr;
       [ a -> r := true [] else -> [ b -> r := true [] else -> r := false ] ];
 
       R!r
+=======
+      begin
+        a := true; b := false;
+        r := a || b;
+        r := a || a;
+        r := b || b;
+        r := false || false;
+        R!r
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

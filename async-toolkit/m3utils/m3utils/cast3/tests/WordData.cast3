@@ -11,15 +11,17 @@ interface FIFO(Elem : interface);
   type T <: process (-Enq : port Elem.T; +Deq : port Elem.T);
 end FIFO.
 
-module FIFO(Elem : interface);
+module FIFO;
   reveal T = process
     chp {
       var x : Elem.T;
+    begin
       *[ Enq?x; Deq!x ]
+    end
     }
   end;
 begin
 end FIFO.
 
-interface WordFIFO = FIFO(WordData) end WordFIFO.
-interface ByteFIFO = FIFO(ByteData) end ByteFIFO.
+interface WordFIFO = FIFO(WordData); end WordFIFO.
+interface ByteFIFO = FIFO(ByteData); end ByteFIFO.

@@ -7,8 +7,10 @@ module ArrayFixed;
   reveal T = process
     chp {
       var mem : array [0..1023] of bits[32];
-      mem[0] := 0xDEADBEEF;
-      R!(mem[0])
+      begin
+        mem[0] := 0xDEADBEEF;
+        R!(mem[0])
+      end
     }
   end;
 begin

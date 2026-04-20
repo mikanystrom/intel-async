@@ -1,0 +1,18 @@
+(* E2E test: print different value types. *)
+interface E2ePrintTypes;
+  type T <: process ();
+end E2ePrintTypes.
+
+module E2ePrintTypes;
+  reveal T = process
+    chp {
+      print(42);
+      print(0);
+      print("hello");
+      print(true);
+      print(false);
+      print(255)
+    }
+  end;
+begin
+end E2ePrintTypes.

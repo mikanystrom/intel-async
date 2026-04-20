@@ -8,14 +8,14 @@
         (field "g" (nat-sugar-type (int-lit 8)))
         (field "b" (nat-sugar-type (int-lit 8)))))
     (type-def "pixel" (record-type
-        (field "pos" (named-type "point"))
-        (field "col" (named-type "color"))
+        (field "pos" (ident "point"))
+        (field "col" (ident "color"))
         (field "alpha" (nat-sugar-type (int-lit 8)))))
     (type-opaque "T" (process-type
-        (port "In" - (named-type "pixel"))
-        (port "Out" + (named-type "pixel")))))
+        (port "In" - (ident "pixel"))
+        (port "Out" + (ident "pixel")))))
   (module "RecordEnd" (exports "RecordEnd")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "p" (named-type "pixel")) (loop
-          (seq (recv (ident "In") (ident "p")) (send (ident "Out") (ident "p"))))))))))
+        (chp-block (seq (var-decl "p" (ident "pixel")) (loop
+          (seq (recv (ident "In") (ident "p")) (send (ident "Out") (ident "p")))))))))))

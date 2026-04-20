@@ -21,6 +21,7 @@ module FPFMANormalize;
   reveal T = process
     chp {
       var inp : FPFMATypes.fma_data;
+<<<<<<< HEAD
       var out : FPFMATypes.fma_data;
       var r_sign : bits[1];
       var r_exp : nat;
@@ -41,6 +42,20 @@ module FPFMANormalize;
              g_mant_zero := false;  (* degraded *)
              g_mant_carry := true;  (* degraded *)
              [ g_mant_zero ->
+=======
+          out : FPFMATypes.fma_data;
+      begin
+      *[ In?inp;
+
+         var rr : FPFMATypes.fma_result_fields := unpack(inp, FPFMATypes.fma_result_fields);
+             r_sign : bits[1]  := rr.r_sign;
+             r_exp  : nat      := rr.r_exp;
+             r_mant : bits[26] := rr.r_mant;
+         begin
+
+         #[ rr.is_special = 0 ->
+             [ r_mant = 0 ->
+>>>>>>> origin/csp-decomposition
                  r_exp := 0
              : g_mant_carry ->
                  r_mant >>= 1;
@@ -49,9 +64,25 @@ module FPFMANormalize;
              ]
          ];
 
+<<<<<<< HEAD
          out := inp;
+=======
+         var ro : FPFMATypes.fma_result_fields;
+         begin
+         ro.is_special     := rr.is_special;
+         ro.special_result := rr.special_result;
+         ro.special_flags  := rr.special_flags;
+         ro.r_sign         := r_sign;
+         ro.r_exp          := r_exp;
+         ro.r_mant         := r_mant;
+         ro.flags          := rr.flags;
+         ro.reserved       := 0;
+         out := pack(ro);
+>>>>>>> origin/csp-decomposition
 
          Out!out
+         end
+         end
        ]
       end
     }

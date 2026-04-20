@@ -8,4 +8,5 @@ module Sub;
     var mid : channel(nat[8]);
   }
   end;
+begin
 end Sub.

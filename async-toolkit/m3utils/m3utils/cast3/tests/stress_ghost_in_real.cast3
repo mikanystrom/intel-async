@@ -4,9 +4,10 @@ end StressGhostReal.
 module StressGhostReal;
   reveal T = process
     chp {
-      ghost var g : nat = 0;
+      ghost var g : nat;
       var x : nat[8];
     begin
+      ghost g := 0;
       ghost g := g + 1;
       x := g;
       R!x

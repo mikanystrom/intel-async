@@ -14,6 +14,7 @@ end OpsAndShort.
 module OpsAndShort;
   reveal T = process
     chp {
+<<<<<<< HEAD
       var r, called : bool;
       called := false;
 
@@ -28,6 +29,24 @@ module OpsAndShort;
       assert(called);
 
       R!called
+=======
+      var r : bool;
+      begin
+        ghost call_count := 0;
+
+        (* false short-circuits: side_effect must NOT be called *)
+        r := false && side_effect(42);
+        assert(r = false);
+        assert(call_count = 0);
+
+        (* true does not short-circuit: side_effect IS called *)
+        r := true && side_effect(99);
+        assert(r = true);
+        assert(call_count = 1);
+
+        R!r
+      end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin

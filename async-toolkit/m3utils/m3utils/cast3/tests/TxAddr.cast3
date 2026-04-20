@@ -29,18 +29,21 @@ interface RxPkt;
   end;
 end RxPkt.
 
-interface NFIFO(Depth : nat, Elem : interface);
+interface NFIFO(Depth : nat; Elem : interface);
   type T <: process (-Enq : port Elem.T; +Deq : port Elem.T);
 end NFIFO.
 
-module NFIFO(Depth : nat, Elem : interface);
+module NFIFO;
   reveal T = process
     chp {
       var buf : array [0..Depth-1] of Elem.T;
-      var head : nat[0..Depth-1] = 0;
-      var tail : nat[0..Depth-1] = 0;
-      var count : nat[0..Depth] = 0;
-      begin
+      var head : nat[0..Depth-1];
+      var tail : nat[0..Depth-1];
+      var count : nat[0..Depth];
+    begin
+      head := 0;
+      tail := 0;
+      count := 0;
       *[ [ count < Depth -> Enq?buf[tail];
                             tail := (tail + 1) % Depth;
                             count := count + 1
@@ -49,7 +52,7 @@ module NFIFO(Depth : nat, Elem : interface);
                             count := count - 1
          ]
        ]
-      end
+    end
     }
   end;
 begin
@@ -69,14 +72,16 @@ interface NICFront;
   guarantee fifo_order : "packets dequeue in enqueue order";
 end NICFront.
 
+interface TxFIFO = NFIFO(16, TxPkt); end TxFIFO.
+interface RxFIFO = NFIFO(16, RxPkt); end RxFIFO.
+
 module NICFront;
-  import NFIFO;
-  import TxPkt;
-  import RxPkt;
+  import TxFIFO;
+  import RxFIFO;
   reveal T = process
     subcells {
-      var txq : NFIFO(16, TxPkt).T(TxIn, TxOut);
-      var rxq : NFIFO(16, RxPkt).T(RxIn, RxOut);
+      var txq : TxFIFO.T(TxIn, TxOut);
+      var rxq : RxFIFO.T(RxIn, RxOut);
     }
   end;
 begin

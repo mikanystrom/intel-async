@@ -14,7 +14,13 @@ module ProcessChpEnv;
       driver {
         chp {
           var i : nat[8] := 0;
+<<<<<<< HEAD
           *[ [ i < 5 -> L!i; R?; i := i + 1 ] ]
+=======
+          begin
+            *[ [ i < 5 -> L!i; R?; i := i + 1 ] ]
+          end
+>>>>>>> origin/csp-decomposition
         }
       }
     }

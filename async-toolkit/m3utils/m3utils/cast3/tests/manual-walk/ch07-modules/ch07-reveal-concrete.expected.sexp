@@ -2,9 +2,9 @@
   (interface "RevealConc"
     (type-def "word" (bits-type (int-lit 32)))
     (type-opaque "T" (process-type
-        (port "R" + (named-type "word")))))
+        (port "R" + (ident "word")))))
   (module "RevealConc" (exports "RevealConc")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (process-type
         (port "R" + (bits-type (int-lit 32))))
       (chp

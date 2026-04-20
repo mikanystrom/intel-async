@@ -1,0 +1,21 @@
+(* E2E test: ghost variable tracks count, not synthesized.
+   Ghost state is invisible to hardware — the compiler drops it. *)
+interface E2eGhostVar;
+  type T <: process ();
+end E2eGhostVar.
+
+module E2eGhostVar;
+  reveal T = process
+    chp {
+      ghost var count : nat;
+      ghost count := 0;
+      ghost count := count + 1;
+      ghost count := count + 1;
+      ghost count := count + 1;
+      (* Ghost state is dropped by the compiler.
+         The process just does print. *)
+      print(42)
+    }
+  end;
+begin
+end E2eGhostVar.

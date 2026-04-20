@@ -5,7 +5,7 @@
   (interface "IfB"
     (const-def "VAL" (int-lit 42)))
   (module "Multi" (exports "Multi")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))
       (chp

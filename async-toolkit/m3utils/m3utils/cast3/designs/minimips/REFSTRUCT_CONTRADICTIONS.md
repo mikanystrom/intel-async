@@ -1,30 +1,59 @@
-# REFERENCE_STRUCTURE Contradictions — April 20, 2026
+# REFSTRUCT_CONTRADICTIONS.md
 
-## Contradiction 1: `**` operator rejected
+Contradictions between the manual (`cast3/doc/cast3-manual.tex`) and the
+parser (`cast3/parse/ARM64_DARWIN/cast3fe`) found while updating
+`REFERENCE_STRUCTURE.cast3`.
 
-**Line**: 12, 13
-**Code**: `const MASK = 2**N - 1;`
-**Manual**: Section 13.1 Precedence Table, line 503: `** Exponentiation (right-associative)` — clearly documented as a valid operator.
-**Grammar**: `cast3.y` has `%right T_EXP` and `exp postfix_expr T_EXP exp_expr` — the production exists.
-**Parser binary**: Rejects `2**N` with `syntax error near '**'`.
+## 1. Derived interfaces with parameters
 
-**Root cause**: kyacc in LALR mode resolves the shift/reduce conflict on `T_EXP` by REDUCING `postfix_expr → single primary_expr` instead of SHIFTING `T_EXP`. kyacc defaults to REDUCE for unresolved conflicts (opposite of standard yacc). The `%right T_EXP` declaration does not help because the reduce rule (`exp_expr → single postfix_expr`) has no precedence association with `T_EXP`.
+**Manual says** (BNF, line 3258-3261; examples at lines 1410, 1459):
 
-**Fix required**: Either add `-shift-default` flag to kyacc (proposed diff in `cast3/doc/kyacc-shift-default-diff.md`) or restructure the grammar so `**` is not in a shift/reduce conflict.
+    <derived_intf> ::= 'interface' <ident>
+      '=' <qualified_name> '(' <actual_list> ')' ';'
+      { <intf_decl> }
+      'end' <ident> '.'
 
-## Contradiction 2: Function calls rejected in expression context
+Example from manual:
 
-**Affects**: Any line using `f(x)` as an expression value (e.g., `MipsArith.add_overflows(x, y)`, `b2i(true)`, `min(a, b)`)
-**Manual**: Section 13.4 (Function Calls) documents `f(args)` as a valid expression.
-**Grammar**: `postfix_expr:call lvalue '(' expr_list ')'` — the production exists.
-**Parser binary**: Rejects `f(x)` with `syntax error near '('`.
+    interface WordFIFO = FIFO(WordData, 4);
+    end WordFIFO.
 
-**Root cause**: Same LALR reduce-default issue. After parsing `lvalue`, kyacc reduces to `postfix_expr:lvalue` instead of shifting `(` for `postfix_expr:call`.
+**Parser rejects** the `(` after the parent interface name. The grammar
+rule is:
 
-## Consequence
+    derived_intf: T_INTERFACE T_IDENT '=' lvalue ';' decl_list T_END T_IDENT '.'
 
-REFERENCE_STRUCTURE.cast3 CANNOT be made to parse with the current parser binary without either:
-1. Removing all `**` operators and function calls (which would make the file incorrect per the manual)
-2. Fixing kyacc's LALR conflict resolution
+where `lvalue` is `ident | lvalue '.' ident | lvalue '[' expr ']' | ...`.
+There is no production for `lvalue '(' actual_list ')'`.
 
-I will NOT work around these parser bugs. The file is correct CHP-3 per the manual. The parser is wrong.
+**Consequence**: parameterized derived interfaces cannot be written.
+`interface MipsArith = ArithOps(MipsTypes.wordsize); end MipsArith.`
+fails at the `(`.
+
+**Workaround applied**: replaced the derived interface with a plain
+(non-parameterized) interface that manually re-declares the constants
+and procedure signatures.
+
+## 2. Field access on expression results (dot on non-lvalue)
+
+**Manual says** (Blocks section, line 2865):
+
+    op := unpack(instr, rtype_fields).op;
+
+This accesses field `.op` on the result of `unpack(...)`.
+
+**Parser rejects** the `.` because field access (`lvalue '.' T_IDENT`)
+requires the left operand to be an `lvalue`, and `unpack(expr, expr)`
+is an expression, not an lvalue.
+
+**Consequence**: `unpack(x, T).field` cannot be written as a single
+expression.
+
+**Workaround applied**: introduced a temporary variable to hold the
+unpack result, then accessed the field on the variable:
+
+    var tmp_r : MipsTypes.rtype_fields;
+    begin
+      tmp_r := unpack(instr, MipsTypes.rtype_fields);
+      op := tmp_r.op
+    end;

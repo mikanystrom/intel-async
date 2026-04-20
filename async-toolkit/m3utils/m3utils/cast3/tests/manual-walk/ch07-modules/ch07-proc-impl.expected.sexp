@@ -11,9 +11,9 @@
       (formals (formal "x" - (nat-sugar-type (int-lit 8))))
       (nat-sugar-type (int-lit 8))
       (assign (ident "dbl") (add (ident "x") (ident "x"))))
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (process-type
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (recv (ident "L") (ident "x")) (send (ident "R") (call (ident "dbl") (ident "x")))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (call "dbl" (ident "x")))))))))))

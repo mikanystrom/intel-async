@@ -7,6 +7,10 @@
       (formals (formal "x" - (nat-unbounded)))
       (nat-unbounded)
       (assign (ident "double") (add (ident "x") (ident "x"))))
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
+=======
+    (reveal (ident "T") (process
+>>>>>>> origin/csp-decomposition
       (chp
         (send (ident "R") (call "double" (int-lit 21))))))))

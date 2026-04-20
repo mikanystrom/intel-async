@@ -10,7 +10,11 @@
         (port "In" - (nat-sugar-type (int-lit 8)))
         (port "Out" + (nat-sugar-type (int-lit 8))))))
   (module "ContractExpr" (exports "ContractExpr")
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
+=======
+    (reveal (ident "T") (process
+>>>>>>> origin/csp-decomposition
       (chp
         (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
           (seq (recv (ident "In") (ident "x")) (send (ident "Out") (ident "x")))))))))))

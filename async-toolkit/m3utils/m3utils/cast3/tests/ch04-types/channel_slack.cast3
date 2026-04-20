@@ -11,7 +11,9 @@ module ChannelSlackBuf;
   reveal T = process
     chp {
       var x : bits[8];
-      *[ L?x; R!x ]
+      begin
+        *[ L?x; R!x ]
+      end
     }
   end;
 begin

@@ -7,16 +7,21 @@ module EnvBlock;
   reveal T = process
     chp {
       var x : nat[8];
-      *[ L?x; R!(x + 1) ]
+      begin
+        *[ L?x; R!(x + 1) ]
+      end
     }
     env {
       count_test {
         chp {
-          var i : nat[8] = 0;
-          *[ [ i < 10 -> L!i; i := i + 1
-             : i = 10 -> L!42
+          var i : nat[8];
+          begin
+            i := 0;
+            *[ [ i < 10 -> L!i; i := i + 1
+               : i = 10 -> L!42
+               ]
              ]
-           ]
+          end
         }
       }
       zero_test {

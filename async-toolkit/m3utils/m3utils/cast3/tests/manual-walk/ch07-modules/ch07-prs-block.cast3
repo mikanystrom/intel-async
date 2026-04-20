@@ -7,4 +7,5 @@ module PrsBlock;
   prs {
   }
   end;
+begin
 end PrsBlock.

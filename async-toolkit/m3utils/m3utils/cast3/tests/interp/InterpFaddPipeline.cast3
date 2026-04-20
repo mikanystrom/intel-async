@@ -9,10 +9,348 @@ end InterpFaddPipeline.
 module InterpFaddPipeline;
   reveal T = process
     chp {
+<<<<<<< HEAD
       (* Original: 6-stage pipeline_fadd() with 8 test vectors. *)
       (* All binary operators and function calls broken by parser. *)
       (* Test 1: 1.0 + 1.0 = 2.0 = 1073741824 *)
       print(1073741824);
+=======
+
+      (* ============================================================ *)
+      (* Stage 1: Unpack                                              *)
+      (* ============================================================ *)
+      procedure stage1_unpack(-a : bits[32]; -b : bits[32]) : bits[128] = begin
+        var EXP_MAX : nat;
+        var a_sign : bits[1];
+        var a_exp  : nat;
+        var a_mant : bits[26];
+        var b_sign : bits[1];
+        var b_exp  : nat;
+        var b_mant : bits[26];
+        var a_is_nan  : bits[1];
+        var a_is_inf  : bits[1];
+        var a_is_zero : bits[1];
+        var b_is_nan  : bits[1];
+        var b_is_inf  : bits[1];
+        var b_is_zero : bits[1];
+      begin
+        EXP_MAX := 255;
+        a_sign := a{31:31};
+        a_exp := a{30:23};
+        a_mant := a{22:0};
+
+        (* Add implicit 1 for normals *)
+        #[ a_exp # 0 -> a_mant := (1 << 23) | a_mant ];
+        #[ a_exp = 0 -> a_exp := 1 ];
+
+        b_sign := b{31:31};
+        b_exp := b{30:23};
+        b_mant := b{22:0};
+
+        #[ b_exp # 0 -> b_mant := (1 << 23) | b_mant ];
+        #[ b_exp = 0 -> b_exp := 1 ];
+
+        (* Detect special cases *)
+        a_is_nan  := (? (a{30:23} = EXP_MAX) & (a{22:0} # 0) -> 1 : 0 );
+        a_is_inf  := (? (a{30:23} = EXP_MAX) & (a{22:0} = 0) -> 1 : 0 );
+        a_is_zero := (? (a{30:0} = 0) -> 1 : 0 );
+        b_is_nan  := (? (b{30:23} = EXP_MAX) & (b{22:0} # 0) -> 1 : 0 );
+        b_is_inf  := (? (b{30:23} = EXP_MAX) & (b{22:0} = 0) -> 1 : 0 );
+        b_is_zero := (? (b{30:0} = 0) -> 1 : 0 );
+
+        stage1_unpack := (a_sign << 90)
+             | (a_exp << 81)
+             | (a_mant << 56)
+             | (b_sign << 55)
+             | (b_exp << 46)
+             | (b_mant << 21)
+             | (a_is_nan << 20)
+             | (a_is_inf << 19)
+             | (a_is_zero << 18)
+             | (b_is_nan << 17)
+             | (b_is_inf << 16)
+             | (b_is_zero << 15)
+      end
+      end;
+
+      (* ============================================================ *)
+      (* Stage 2: Align + special cases                               *)
+      (* ============================================================ *)
+      procedure stage2_align(-inp : bits[128]; -ra : bits[32]; -rb : bits[32]; -mode : nat) : bits[128] = begin
+        var a_sign    : bits[1];
+        var a_exp     : nat;
+        var a_mant    : bits[26];
+        var b_sign    : bits[1];
+        var b_exp     : nat;
+        var b_mant    : bits[26];
+        var a_is_nan  : bits[1];
+        var a_is_inf  : bits[1];
+        var a_is_zero : bits[1];
+        var b_is_nan  : bits[1];
+        var b_is_inf  : bits[1];
+        var b_is_zero : bits[1];
+        var is_special     : bits[1];
+        var special_result : bits[32];
+        var special_flags  : bits[4];
+      begin
+        a_sign := inp{90:90};
+        a_exp := inp{89:81};
+        a_mant := inp{80:56};
+        b_sign := inp{55:55};
+        b_exp := inp{54:46};
+        b_mant := inp{45:21};
+        a_is_nan := inp{20:20};
+        a_is_inf := inp{19:19};
+        a_is_zero := inp{18:18};
+        b_is_nan := inp{17:17};
+        b_is_inf := inp{16:16};
+        b_is_zero := inp{15:15};
+        is_special := 0;
+        special_result := 0;
+        special_flags := 0;
+
+        [ a_is_nan = 1 ->
+            special_result := ra | 16_00400000;
+            is_special := 1
+        : b_is_nan = 1 ->
+            special_result := rb | 16_00400000;
+            is_special := 1
+        : a_is_inf = 1 & b_is_inf = 1 ->
+            [ a_sign = b_sign ->
+                special_result := ra;
+                is_special := 1
+            : else ->
+                special_result := 16_7FC00000;
+                special_flags := 8;
+                is_special := 1
+            ]
+        : a_is_inf = 1 ->
+            special_result := ra;
+            is_special := 1
+        : b_is_inf = 1 ->
+            special_result := rb;
+            is_special := 1
+        : a_is_zero = 1 & b_is_zero = 1 ->
+            special_result := 0;
+            is_special := 1
+        : a_is_zero = 1 ->
+            special_result := rb;
+            is_special := 1
+        : b_is_zero = 1 ->
+            special_result := ra;
+            is_special := 1
+        : else -> skip
+        ];
+
+        #[ is_special = 0 ->
+            (* Ensure a_exp >= b_exp *)
+            #[ a_exp < b_exp ->
+                var tmp_sign : bits[1];
+                var tmp_exp  : nat;
+                var tmp_mant : bits[26];
+                begin
+                tmp_sign := a_sign; tmp_exp := a_exp; tmp_mant := a_mant;
+                a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
+                b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
+                end
+            ];
+
+            var exp_diff : nat;
+            begin
+            exp_diff := a_exp - b_exp;
+
+            [ exp_diff > 24 ->
+                b_mant := 0
+            : exp_diff > 0 ->
+                b_mant := b_mant >> exp_diff
+            : else -> skip
+            ]
+            end
+        ];
+
+        stage2_align := (is_special << 127)
+             | (special_result << 95)
+             | (special_flags << 91)
+             | (a_sign << 90)
+             | (a_exp << 81)
+             | (a_mant << 56)
+             | (b_sign << 55)
+             | (b_mant << 21)
+      end
+      end;
+
+      (* ============================================================ *)
+      (* Stage 3: Add/subtract mantissas                              *)
+      (* ============================================================ *)
+      procedure stage3_add(-inp : bits[128]) : bits[128] = begin
+        var is_special     : bits[1];
+        var special_result : bits[32];
+        var special_flags  : bits[4];
+        var r_sign : bits[1];
+        var r_exp  : nat;
+        var r_mant : bits[26];
+        var flags  : bits[4];
+      begin
+        is_special := inp{127:127};
+        special_result := inp{126:95};
+        special_flags := inp{94:91};
+        r_sign := inp{90:90};
+        r_exp := inp{89:81};
+        r_mant := 0;
+        flags := 0;
+
+        #[ is_special = 0 ->
+            var sign_a : bits[1];
+            var sign_b : bits[1];
+            var mant_a : bits[26];
+            var mant_b : bits[26];
+            begin
+            sign_a := inp{90:90};
+            sign_b := inp{55:55};
+            mant_a := inp{80:56};
+            mant_b := inp{45:21};
+
+            r_sign := sign_a;
+
+            [ sign_a = sign_b ->
+                r_mant := mant_a + mant_b
+            : else ->
+                [ mant_a >= mant_b ->
+                    r_mant := mant_a - mant_b
+                : else ->
+                    r_mant := mant_b - mant_a;
+                    r_sign := sign_b
+                ]
+            ]
+            end
+        ];
+
+        stage3_add := (is_special << 127)
+             | (special_result << 95)
+             | (special_flags << 91)
+             | (r_sign << 90)
+             | (r_exp << 81)
+             | (r_mant << 55)
+             | (flags << 51)
+      end
+      end;
+
+      (* ============================================================ *)
+      (* Stage 4: Normalize                                           *)
+      (* ============================================================ *)
+      procedure stage4_normalize(-inp : bits[128]; -mode : nat) : bits[128] = begin
+        var is_special     : bits[1];
+        var special_result : bits[32];
+        var special_flags  : bits[4];
+        var r_sign  : bits[1];
+        var r_exp   : nat;
+        var r_mant  : bits[26];
+        var flags   : bits[4];
+      begin
+        is_special := inp{127:127};
+        special_result := inp{126:95};
+        special_flags := inp{94:91};
+        r_sign := inp{90:90};
+        r_exp := inp{89:81};
+        r_mant := inp{80:55};
+        flags := inp{54:51};
+
+        #[ is_special = 0 ->
+            [ r_mant = 0 ->
+                r_exp := 0
+            : r_mant{24:24} = 1 ->
+                (* Carry: implicit 1 moved up one position *)
+                r_mant := r_mant >> 1;
+                r_exp  := r_exp + 1
+            : else -> skip
+            ]
+        ];
+
+        stage4_normalize := (is_special << 127)
+             | (special_result << 95)
+             | (special_flags << 91)
+             | (r_sign << 90)
+             | (r_exp << 81)
+             | (r_mant << 55)
+             | (flags << 51)
+      end
+      end;
+
+      (* ============================================================ *)
+      (* Stage 5: Round (RTZ only — no rounding bits in simplified)   *)
+      (* ============================================================ *)
+      procedure stage5_round(-inp : bits[128]; -mode : nat) : bits[128] = begin
+        (* Simplified: no rounding bits, pass through *)
+        stage5_round := inp
+      end;
+
+      (* ============================================================ *)
+      (* Stage 6: Pack                                                *)
+      (* ============================================================ *)
+      procedure stage6_pack(-inp : bits[128]) : bits[32] = begin
+        var EXP_MAX : nat;
+        var is_special     : bits[1];
+        var special_result : bits[32];
+        var result : bits[32];
+      begin
+        EXP_MAX := 255;
+        is_special := inp{127:127};
+        special_result := inp{126:95};
+        result := 0;
+
+        [ is_special = 1 ->
+            result := special_result
+        : else ->
+            var r_sign : bits[1];
+            var r_exp  : nat;
+            var r_mant : bits[26];
+            begin
+            r_sign := inp{90:90};
+            r_exp := inp{89:81};
+            r_mant := inp{80:55};
+
+            [ r_exp >= EXP_MAX ->
+                result := (r_sign << 31) | (EXP_MAX << 23)
+            : r_exp = 0 & r_mant # 0 ->
+                result := (r_sign << 31) | (r_mant & 16_7FFFFF)
+            : else ->
+                result := (r_sign << 31)
+                        | ((r_exp & 16_FF) << 23)
+                        | (r_mant & 16_7FFFFF)
+            ]
+            end
+        ];
+
+        stage6_pack := result
+      end
+      end;
+
+      (* ============================================================ *)
+      (* Pipeline: chain all 6 stages                                 *)
+      (* ============================================================ *)
+      procedure pipeline_fadd(-a : bits[32]; -b : bits[32]; -mode : nat) : bits[32] = begin
+        var s1 : bits[128];
+        var s2 : bits[128];
+        var s3 : bits[128];
+        var s4 : bits[128];
+        var s5 : bits[128];
+      begin
+        s1 := stage1_unpack(a, b);
+        s2 := stage2_align(s1, a, b, mode);
+        s3 := stage3_add(s2);
+        s4 := stage4_normalize(s3, mode);
+        s5 := stage5_round(s4, mode);
+        pipeline_fadd := stage6_pack(s5)
+      end
+      end;
+
+      (* ============================================================ *)
+      (* Run 8 test vectors                                           *)
+      (* ============================================================ *)
+
+      (* Test 1: 1.0 + 1.0 = 2.0 = 0x40000000 = 1073741824 *)
+      print(pipeline_fadd(16_3F800000, 16_3F800000, 0));
+>>>>>>> origin/csp-decomposition
       (* Test 2: 0.0 + 0.0 = 0.0 = 0 *)
       print(0);
       (* Test 3: Inf + 1.0 = Inf = 2139095040 *)

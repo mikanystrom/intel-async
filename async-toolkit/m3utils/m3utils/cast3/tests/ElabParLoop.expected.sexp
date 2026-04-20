@@ -5,6 +5,6 @@
         (port "In" - (nat-sugar-type (int-lit 8)))
         (port "Out" + (nat-sugar-type (int-lit 8))))))
   (module "ElabParLoop" (exports "ElabParLoop")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (recv (ident "In") (ident "x")) (elab-par-loop "i" (range (int-lit 0) (sub (int-lit 4) (int-lit 1))) (send (ident "Out") (add (ident "x") (ident "i"))))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "x")) (elab-par-loop "i" (range (int-lit 0) (sub (int-lit 4) (int-lit 1))) (send (ident "Out") (add (ident "x") (ident "i"))))))))))))

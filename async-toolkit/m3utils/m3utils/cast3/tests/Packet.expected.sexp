@@ -5,5 +5,5 @@
         (field "dst" (bits-type (int-lit 8)))
         (field "len" (nat-sugar-type (int-lit 8)))))
     (type-opaque "T" (process-type
-        (port "In" - (named-type "header"))
-        (port "Out" + (named-type "header"))))))
+        (port "In" - (ident "header"))
+        (port "Out" + (ident "header"))))))

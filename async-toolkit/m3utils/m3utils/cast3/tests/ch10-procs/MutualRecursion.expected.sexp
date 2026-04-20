@@ -11,6 +11,10 @@
       (formals (formal "n" - (nat-unbounded)))
       (bool-type)
       (assign (ident "is_odd") (cond-expr (eq (ident "n") (int-lit 0)) (bool-lit #f) (call "is_even" (sub (ident "n") (int-lit 1))))))
+<<<<<<< HEAD
     (reveal "(ident "T")" (process
+=======
+    (reveal (ident "T") (process
+>>>>>>> origin/csp-decomposition
       (chp
         (send (ident "R") (call "b2i" (call "is_even" (int-lit 6)))))))))

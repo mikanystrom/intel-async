@@ -7,7 +7,12 @@ end InterpBitwise.
 module InterpBitwise;
   reveal T = process
     chp {
+<<<<<<< HEAD
       var a, b, r : bits[16];
+=======
+      var a, b : bits[16];
+    begin
+>>>>>>> origin/csp-decomposition
       a := 16_FF; b := 16_0F;
       (* a & b = 0x0F *)
       r := a; r &= b; print(r);
@@ -17,6 +22,7 @@ module InterpBitwise;
       r := a; r ^= b; print(r);
       (* ~a *)
       print(~a);
+<<<<<<< HEAD
       (* a << 4 *)
       r := a; r <<= 4; print(r);
       (* a >> 2 *)
@@ -24,6 +30,12 @@ module InterpBitwise;
       (* send a & b *)
       r := a; r &= b;
       R!r
+=======
+      print(a << 4);
+      print(a >> 2);
+      R!(a & b)
+    end
+>>>>>>> origin/csp-decomposition
     }
   end;
 begin
