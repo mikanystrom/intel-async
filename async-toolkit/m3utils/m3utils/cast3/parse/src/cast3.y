@@ -60,13 +60,11 @@ opt_return_type:
   typed                    ':' type_expr
 
 proc_body:
-  paren                    '(' func_body ')'
   block                    T_BEGIN func_body T_END
   block_named              T_BEGIN func_body T_END T_IDENT
   var_block                T_VAR var_block_items T_BEGIN func_body T_END T_IDENT
 
 func_body:
-  assign                   T_IDENT '=' expr
   chp                      chp_body
 
 import_list:
