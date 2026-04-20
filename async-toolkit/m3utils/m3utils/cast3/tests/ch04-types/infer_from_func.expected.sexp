@@ -14,11 +14,11 @@
                   (assign (ident "is_positive") (bool-lit #t)))
                 (else-guard
                   (assign (ident "is_positive") (bool-lit #f)))))
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))
       (chp
-        (seq (var-decl "result" (bool-type)) (chp-block (seq (assign (ident "result") (call (ident "is_positive") (int-lit 42))) (det-sel
+        (chp-block (seq (var-decl "result" (bool-type)) (seq (assign (ident "result") (call "is_positive" (int-lit 42))) (det-sel
                 (guard (eq (ident "result") (bool-lit #t))
                   (send (ident "R") (int-lit 1)))
                 (else-guard

@@ -6,8 +6,8 @@
     (type-opaque "T" (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "InferFromField" (exports "InferFromField")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))
       (chp
-        (seq (var-decl "r" (named-type "point")) (var-decl "v" (nat-sugar-type (int-lit 8))) (chp-block (seq (assign (field-access (ident "r") "x") (int-lit 10)) (assign (ident "v") (field-access (ident "r") "x")) (send (ident "R") (ident "v"))))))))))
+        (chp-block (seq (var-decl "r" (ident "point")) (var-decl "v" (nat-sugar-type (int-lit 8))) (seq (assign (field-access (ident "r") "x") (int-lit 10)) (assign (ident "v") (field-access (ident "r") "x")) (send (ident "R") (ident "v"))))))))))
