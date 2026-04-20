@@ -105,7 +105,7 @@
   (cast3c-convert-type '(nat-sugar-type (int-lit 8))))
 
 (check "bool-type"
-  '(boolean #f)
+  '(integer #f #f 1 ())
   (cast3c-convert-type '(bool-type)))
 
 ;; ===================================================================

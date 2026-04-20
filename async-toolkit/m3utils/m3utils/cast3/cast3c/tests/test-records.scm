@@ -55,16 +55,19 @@
 (check "total width" 16 (cast3c-record-total-width "rtype"))
 
 ;; field-info returns (name offset width)
+;; MSB-first packing: first field at highest bits.
+;; rtype(op:6, rs:5, rt:5) = 16 bits:
+;;   op at [15:10] offset=10, rs at [9:5] offset=5, rt at [4:0] offset=0
 (let ((info (cast3c-record-field-info "rtype" "op")))
-  (check "op offset" 0 (cadr info))
+  (check "op offset" 10 (cadr info))
   (check "op width" 6 (caddr info)))
 
 (let ((info (cast3c-record-field-info "rtype" "rs")))
-  (check "rs offset" 6 (cadr info))
+  (check "rs offset" 5 (cadr info))
   (check "rs width" 5 (caddr info)))
 
 (let ((info (cast3c-record-field-info "rtype" "rt")))
-  (check "rt offset" 11 (cadr info))
+  (check "rt offset" 0 (cadr info))
   (check "rt width" 5 (caddr info)))
 
 (check "field names" '("op" "rs" "rt")
