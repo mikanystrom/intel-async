@@ -198,9 +198,9 @@ The following decisions supersede the original draft manual:
         Division by zero is a checked runtime error.
   \end{itemize}
 
-  Conditional expression: \op{<?}~\nonterminal{cond}~\op{->}~%
+  Conditional expression: \op{(?}~\nonterminal{cond}~\op{->}~%
   \nonterminal{then}~\op{:}~%
-  \nonterminal{else}~\op{>}.
+  \nonterminal{else}~\op{)}.
 
   FCSP's postfix~\texttt{L?} (receive-expression) and
   \texttt{\#L?} (peek) are preserved.
@@ -208,7 +208,7 @@ The following decisions supersede the original draft manual:
   exactly where the features overlap.  The only intentional
   deltas are \op{=} (equality in CHP-3, assignment in FCSP)
   and \op{\#} (not-equal in CHP-3), plus the addition of
-  \keyword{div}/\keyword{mod} and \op{<?~>}.
+  \keyword{div}/\keyword{mod} and \op{(?~)}.
 
 \item \textbf{\keyword{begin}..\keyword{end} for procedure and task
   bodies.}  Braces only for \keyword{chp\{\}},
@@ -223,8 +223,8 @@ The following decisions supersede the original draft manual:
   deterministic uses~\op{[]}.
 
 \item \textbf{CHP loops are runtime.}
-  \keyword{*[~]} and \verb|<i:N:body>| are runtime.
-  Only \verb|<,i:N:body>| requires elaboration-time $N$.
+  \keyword{*[~]} and \verb|(; i:N:body)| are runtime.
+  Only \verb|(, i:N:body)| requires elaboration-time $N$.
 
 \item \textbf{Ports vs.\ channels.}
   Ports belong to process interfaces.  Channels are declared in
@@ -294,7 +294,7 @@ The following FCSP~\cite{fcsp} features are absent or different:
   CHP-3's \keyword{nat[lo..hi]} and \keyword{int[lo..hi]}
   have no FCSP equivalents.
 \item \texttt{b2i(true) = 1} in CHP-3; FCSP uses \texttt{true = -1}.
-\item No \texttt{choose(x,y,z)}; use \verb|<? x -> y : z >|.
+\item No \texttt{choose(x,y,z)}; use \verb|(? x -> y : z )|.
 \item No \texttt{log4}.
 \item \texttt{log2(0)} and \texttt{log2(negative)} are errors
   (FCSP returns values).
@@ -355,7 +355,7 @@ Everything outside \keyword{chp\{\}} blocks is elaboration-time:
   called in constant expressions).
 \item Loop and conditional constructs in \keyword{subcells}
   blocks.
-\item Parallel replication (\verb|<,i:N:body>|) --- the bound
+\item Parallel replication (\verb|(, i:N:body)|) --- the bound
   $N$ must be an elaboration-time constant.
 \end{itemize}
 
@@ -375,7 +375,7 @@ Everything inside \keyword{chp\{\}} blocks is execution-time:
 \item Channel communication: send (\op{!}) and receive (\op{?}).
 \item Sequential composition (\op{;}), parallel composition (\op{,}).
 \item Guarded selection (\op{[~]}) and repetition (\op{*[~]}).
-\item Runtime counted loops (\verb|<i:N:body>|) --- here $N$ is
+\item Runtime counted loops (\verb|(; i:N:body)|) --- here $N$ is
   evaluated once at loop entry and need not be a constant.
 \item Probes, assertions, print statements.
 \end{itemize}
@@ -394,9 +394,9 @@ The boundary is syntactically clear: the braces of
 \keyword{chp\{\}} mark the transition.  Everything outside is
 elaboration; everything inside is execution.  The only
 elaboration-time construct permitted inside \keyword{chp\{\}}
-is parallel replication (\verb|<,i:N:body>|), which requires
+is parallel replication (\verb|(, i:N:body)|), which requires
 a constant bound and is fully unrolled before execution begins.
-Reduce expressions (\verb|<+ i:N:expr>|, etc.) are runtime
+Reduce expressions (\verb|(+ i:N:expr)|, etc.) are runtime
 and do not require constant~$N$.
 
 
@@ -505,7 +505,7 @@ Token & Meaning \\
 \op{\&} \op{|} \op{\^{}} \op{\~{}} & Bitwise \\
 \op{<<} \op{>>} & Shift \\
 \op{\&\&} \op{||} & Short-circuit logical and/or \\
-\op{<? ... >} & Conditional expression \\
+\op{(? ... )} & Conditional expression \\
 \op{!} & Send \\
 \op{?} (postfix) & Receive expression (FCSP) \\
 \op{\#} (prefix) & Probe \\
@@ -1706,12 +1706,12 @@ without forward declarations:
 \begin{lstlisting}
 procedure is_even(-n : nat) : bool =
 begin
-  is_even := <? n = 0 -> true : is_odd(n - 1) >
+  is_even := (? n = 0 -> true : is_odd(n - 1) )
 end is_even;
 
 procedure is_odd(-n : nat) : bool =
 begin
-  is_odd := <? n = 0 -> false : is_even(n - 1) >
+  is_odd := (? n = 0 -> false : is_even(n - 1) )
 end is_odd;
 \end{lstlisting}
 
@@ -2323,27 +2323,28 @@ prints \texttt{0x0} for \keyword{false} and \texttt{0x1} for
 
 \section{Counted Loops}
 \index[general]{loop!counted}
-\index[syntax]{<i:N:body>@\texttt{<i:N:body>}!counted loop}
+\index[syntax]{(; i:N:body)@\texttt{(; i:N:body)}!counted loop}
 \index[syntax]{statement!counted loop}
 
 \subsection{Sequential Counted Loop (Runtime)}
 
 \begin{lstlisting}
-<i : N : body>          (* i ranges over 0..N-1 *)
-<i : Lo..Hi : body>     (* i ranges over Lo..Hi *)
+(; i : N : body)          (* i ranges over 0..N-1 *)
+(; i : Lo..Hi : body)     (* i ranges over Lo..Hi *)
 \end{lstlisting}
 
-Runtime counted loop (M3 FOR semantics).  Bounds evaluated once at
-entry; \texttt{i} is read-only, scoped to body.  Empty range means
+Runtime counted loop (M3 FOR semantics, parenthesized syntax
+following ACT~\cite{act}).  Bounds evaluated once at entry;
+\texttt{i} is read-only, scoped to body.  Empty range means
 zero iterations.  Bounds need not be elaboration-time constants.
 
 \subsection{Parallel Replication (Elaboration-Time)}
 \index[general]{parallel replication}
 \index[general]{replication}
-\index[syntax]{<,i:N:body>@\texttt{<,i:N:body>}!parallel replication}
+\index[syntax]{(, i:N:body)@\texttt{(, i:N:body)}!parallel replication}
 
 \begin{lstlisting}
-<,i : N : body>
+(, i : N : body)
 \end{lstlisting}
 
 Creates $N$ concurrent instances.  $N$ must be an elaboration-time constant.
@@ -2352,34 +2353,49 @@ Creates $N$ concurrent instances.  $N$ must be an elaboration-time constant.
 \index[general]{reduce expression}
 \index[general]{identity element}
 \index[syntax]{reduce expression}
-\index[syntax]{<+@\texttt{<+}!sum reduce}
-\index[syntax]{<*@\texttt{<*}!product reduce}
-\index[syntax]{<\&@\texttt{<\&}!and reduce}
-\index[syntax]{<bar@\texttt{<\textbar}!or reduce}
-\index[syntax]{<\^@\texttt{<\^{}}!xor reduce}
+\index[syntax]{(+@\texttt{(+}!sum reduce}
+\index[syntax]{(*@\texttt{(*}!product reduce}
+\index[syntax]{(\&@\texttt{(\&}!and reduce}
+\index[syntax]{(bar@\texttt{(\textbar}!or reduce}
+\index[syntax]{(\^@\texttt{(\^{}}!xor reduce}
 
 \begin{lstlisting}
-<+ i : N : a[i]>       (* sum *)
-<* i : N : a[i]>       (* product *)
-<& i : N : b[i]>       (* and-reduce *)
-<| i : N : b[i]>       (* or-reduce *)
-<^ i : N : b[i]>       (* xor-reduce *)
-<; i : N : body>        (* sequential, same as <i : N : body> *)
+(+ i : N : a[i])       (* sum *)
+(* i : N : a[i])       (* product *)
+(& i : N : b[i])       (* and-reduce *)
+(| i : N : b[i])       (* or-reduce *)
+(^ i : N : b[i])       (* xor-reduce *)
+(; i : N : body)        (* sequential, same as (; i : N : body) *)
 \end{lstlisting}
 
-The sequential form \verb|<; i : N : body>| is the default: when
-no operator is given, \verb|<i : N : body>| is equivalent to
-\verb|<; i : N : body>|.
+The sequential form \verb|(; i : N : body)| is the default: when
+no operator is given, \verb|(; i : N : body)| is the canonical form.
 
 Reduce expressions are runtime constructs.  $N$ is evaluated
 once at entry and need not be an elaboration-time constant.
-(Only parallel replication \verb|<,i:N:body>| requires constant~$N$.)
+(Only parallel replication \verb|(, i:N:body)| requires constant~$N$.)
 
 For an empty range ($N = 0$), the result is the identity element
 of the operator (following FCSP~\cite{fcsp}): 0 for \op{+}, 1 for \op{*},
 $-1$ (all ones) for \op{\&} on integers, \keyword{true} for
 \op{\&} on booleans, 0 for \op{|} and \op{\^{}} on integers,
 \keyword{false} for \op{|} and \op{\^{}} on booleans.
+
+\section{Replicated Selection}
+
+Replicated selection expands a parameterized guard list
+at elaboration time (following ACT~\cite{act}):
+
+\begin{lstlisting}
+([] i : N : g(i) -> S(i))    (* nondeterministic *)
+(: i : N : g(i) -> S(i))     (* deterministic *)
+\end{lstlisting}
+
+The nondeterministic form expands to
+\texttt{[ g(0) -> S(0) [] g(1) -> S(1) [] \ldots{} ]};
+the deterministic form expands to
+\texttt{[ g(0) -> S(0) : g(1) -> S(1) : \ldots{} ]}.
+$N$ must be an elaboration-time constant.
 
 \section{Scheduling Pragmas}
 \index[general]{pragma}
@@ -2465,7 +2481,7 @@ Prec & Operators & Description \\
 
 All binary operators at the same level are left-associative,
 except \op{**} (right-associative).  The conditional expression
-\verb|<? ... >| is a primary (bracketed) expression, not an
+\verb|(? ... )| is a primary (bracketed) expression, not an
 infix operator; see~\S\ref{sec:cond-expr}.
 
 \section{Arithmetic Operators}
@@ -2517,17 +2533,17 @@ needed (e.g., modular arithmetic on signed values).
 
 \section{Bracketed Conditional Expression}
 \index[general]{conditional expression}
-\index[syntax]{<?@\texttt{<? ... >}!conditional expression}
+\index[syntax]{(?@\texttt{(? ... )}!conditional expression}
 \index[syntax]{expression!conditional}
 \label{sec:cond-expr}
 
 \begin{lstlisting}
-x := <? a > b -> a : b >;
+x := (? a > b -> a : b );
 \end{lstlisting}
 
-A bracketed conditional expression \verb|<? guard -> e1 : e2 >|
+A bracketed conditional expression \verb|(? guard -> e1 : e2 )|
 evaluates \texttt{e1} if \texttt{guard} is true, \texttt{e2} otherwise.
-The syntax uses \verb|<?| and \verb|>| as delimiters to avoid conflict
+The syntax uses \verb|(?| and \verb|)| as delimiters to avoid conflict
 with FCSP's postfix~\texttt{?} for receive-expressions.  The
 conditional is a \emph{primary} expression (fully bracketed), not
 an infix operator, so it does not participate in precedence.
@@ -3029,9 +3045,9 @@ Instance declarations require the \keyword{new} keyword.
 \section{Elaboration-Time Loops}
 
 \begin{lstlisting}
-<i : N :
+(; i : N :
   var p[i] : Node(W).T(c[i], c[(i + 1) % N]);
->
+)
 \end{lstlisting}
 
 \section{Elaboration-Time Conditionals}
@@ -3328,7 +3344,7 @@ non-terminals in \nonterminal{italic}.
   [ `slack' <expr> ] `;'
 \alt `var' <ident> `:=' `new' <qualified\_name>
   `(' <port\_binding\_list> `)' `;'
-\alt `<' <ident> `:' <range> `:' \{ <subcells\_stmt> \} `>'
+\alt `(' `;' <ident> `:' <range> `:' \{ <subcells\_stmt> \} `)'
 \alt `[' <expr> `->' \{ <subcells\_stmt> \} `]'
 
 <port\_binding\_list> ::= <port\_binding> \{ `,' <port\_binding> \}
@@ -3420,6 +3436,8 @@ non-terminals in \nonterminal{italic}.
 \alt <block\_decls> `begin' <chp\_body> `end'
 \alt <elab\_loop>
 \alt <elab\_par\_loop>
+\alt <repl\_sel\_nondet>
+\alt <repl\_sel\_det>
 
 <selection> ::= `[' <guard> \{ `:' <guard> \} `]'
 \alt `[' <guard> \{ `[]' <guard> \} `]'
@@ -3431,9 +3449,13 @@ non-terminals in \nonterminal{italic}.
 
 <repetition> ::= `*' `[' <chp\_body> `]'
 
-<elab\_loop> ::= `<' <ident> `:' <range> `:' <chp\_body> `>'
+<elab\_loop> ::= `(' `;' <ident> `:' <range> `:' <chp\_body> `)'
 
-<elab\_par\_loop> ::= `<' `,' <ident> `:' <range> `:' <chp\_body> `>'
+<elab\_par\_loop> ::= `(' `,' <ident> `:' <range> `:' <chp\_body> `)'
+
+<repl\_sel\_nondet> ::= `(' `[]' <ident> `:' <range> `:' <guard> `)'
+
+<repl\_sel\_det> ::= `(' `:' <ident> `:' <range> `:' <guard> `)'
 
 <var\_decl> ::= `var' <ident\_list> `:' <type\_expr> [ `=' <expr> ]
 
@@ -3563,15 +3585,15 @@ non-terminals in \nonterminal{italic}.
 \alt `\_'
 \alt `set' `of' <type\_expr> `\{' <expr\_list> `\}'
 \alt `(' <expr> `)'
-\alt `<?' <expr> `->' <expr> `:' <expr> `>'
+\alt `(?' <expr> `->' <expr> `:' <expr> `)'
 \alt <reduce\_loop>
 
-<reduce\_loop> ::= `<' `+' <ident> `:' <range> `:' <expr> `>'
-\alt `<' `*' <ident> `:' <range> `:' <expr> `>'
-\alt `<' `\&' <ident> `:' <range> `:' <expr> `>'
-\alt `<' `|' <ident> `:' <range> `:' <expr> `>'
-\alt `<' `\textasciicircum' <ident> `:' <range> `:' <expr> `>'
-\alt `<' `;' <ident> `:' <range> `:' <chp\_body> `>'
+<reduce\_loop> ::= `(' `+' <ident> `:' <range> `:' <expr> `)'
+\alt `(' `*' <ident> `:' <range> `:' <expr> `)'
+\alt `(' `\&' <ident> `:' <range> `:' <expr> `)'
+\alt `(' `|' <ident> `:' <range> `:' <expr> `)'
+\alt `(' `\textasciicircum' <ident> `:' <range> `:' <expr> `)'
+\alt `(' `;' <ident> `:' <range> `:' <chp\_body> `)'
 \end{grammar}
 
 \section{Lvalue}
@@ -3873,6 +3895,15 @@ J.~Horning, B.~Kalsow, P.~McJones, and G.~Nelson.
 Some useful Modula-3 interfaces.
 \emph{DEC Systems Research Center}, Research Report~113, 1993.
 Style reference for the Cast* runtime interface documentation.
+
+\bibitem{act}
+R.~Manohar.
+ACT: An Asynchronous Circuit Toolkit.
+Yale University, 2024.
+\texttt{https://github.com/asyncvlsi/act}.
+CHP-3 adopts ACT's parenthesized replication syntax
+\texttt{(op~i~:~N~:~body)} in place of FCSP's angle-bracket
+\texttt{<op~i~:~N~:~body>} forms.
 
 \bibitem{hoare}
 C.A.R.~Hoare.
