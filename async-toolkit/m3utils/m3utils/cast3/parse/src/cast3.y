@@ -209,9 +209,7 @@ type_expr:
   port_type                T_PORT type_expr
   shared_type              T_SHARED type_expr
   nil_type                 T_NIL
-  named_type               lvalue
-  inst_type                lvalue '(' actual_list ')'
-  inst_qual_type           lvalue '(' actual_list ')' '.' T_IDENT
+  named_type               expr
 
 port_list:
   empty
