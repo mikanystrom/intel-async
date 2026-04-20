@@ -325,36 +325,31 @@ top_list: { val : TEXT; }
   cons  { $$.val := NlSeq($1, $2) }
 
 top_level: { val : TEXT; }
-  interface     { $$.val := "  (interface " & Q($1) & "\n" & $2 & ")" }
-  module        { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
-  module_no_begin { $$.val := "  (module " & Q($1) & " (exports " & Q($1) & ")\n" & $2 & ")" }
-  module_exp    { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
-  module_exp_no_begin { $$.val := "  (module " & Q($1) & " (exports " & $2 & ")\n" & $3 & ")" }
-  intf_inst     { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
-  intf_inst_short { $$.val := "  (interface-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
-  implicit_generic_intf { $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")" }
-  implicit_generic_mod  { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
-  implicit_generic_mod_nb { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & Q($1) & ")\n" & $3 & ")" }
-  implicit_generic_mod_exp { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & $3 & ")\n" & $4 & ")" }
-  implicit_generic_mod_exp_nb { $$.val := "  (generic-module " & Q($1) & " (params " & $2 & ") (exports " & $3 & ")\n" & $4 & ")" }
-  module_inst     { $$.val := "  (module-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
-  module_inst_short { $$.val := "  (module-inst " & Q($1) & " " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & "))" }
-  module_extends  { $$.val := "  (module-extends " & Q($1) & " " & QNameRaw($2, $2.cnt) & "\n" & $3 & ")" }
+  interface     { $$.val := "  (interface " & Q($1) & $2 & "\n" & $3 & ")" }
+  module        {
+    VAR exports := $2;
+    BEGIN
+      IF Text.Empty(exports) THEN exports := Q($1) END;
+      $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
+    END
+  }
+  derived_intf  { $$.val := "  (derived-interface " & Q($1) & " " & $2 & "\n" & $3 & ")" }
 
-qualified_name: { val : TEXT; cnt : INTEGER; }
-  plain          { $$.val := $1; $$.cnt := 1 }
-  qualified      { $$.val := $1 & "\001" & $2; $$.cnt := 2 }
+opt_params: { val : TEXT; }
+  empty  { $$.val := "" }
+  params { $$.val := " (params " & $1 & ")" }
+
+opt_exports: { val : TEXT; }
+  empty   { $$.val := "" }
+  exports { $$.val := $1 }
 
 export_list: { val : TEXT; }
-  single { $$.val := QNameRaw($1, $1.cnt) }
-  cons   { $$.val := $1 & " " & QNameRaw($2, $2.cnt) }
+  single { $$.val := $1 }
+  cons   { $$.val := $1 & " " & $2 }
 
 elab_if_body: { val : TEXT; }
   single { $$.val := $1 }
   cons   { $$.val := NlSeq($1, $2) }
-
-elab_if_item: { val : TEXT; }
-  subcell { $$.val := $1 }
 
 decl_list: { val : TEXT; }
   empty { $$.val := "" }
@@ -362,7 +357,7 @@ decl_list: { val : TEXT; }
 
 decl: { val : TEXT; }
   import      { $$.val := $1 }
-  from_import { $$.val := "    (from-import " & QNameRaw($1, $1.cnt) & " " & $2 & ")" }
+  from_import { $$.val := "    (from-import " & $1 & " " & $2 & ")" }
   type_def    { $$.val := "    (type-def " & Q($1) & " " & $2 & ")" }
   type_proc_def { $$.val := "    (reveal " & Q($1) & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
@@ -372,8 +367,7 @@ decl: { val : TEXT; }
   reveal_proc { $$.val := "    (reveal " & Q($1) & " (process\n" & $2 & "))" }
   reveal_proc_ports { $$.val := "    (reveal " & Q($1) & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   reveal_type    { $$.val := "    (reveal " & Q($1) & " " & $2 & ")" }
-  reveal_partial { $$.val := "    (reveal-partial " & Q($1) & " " & QNameToType($2, $2.cnt) & ")" }
-  reveal_partial_inst { $$.val := "    (reveal-partial " & Q($1) & " (inst-type " & QNameRaw($2, $2.cnt) & " (actuals " & $3 & ") " & Q($4) & "))" }
+  reveal_partial { $$.val := "    (reveal-partial " & $1 & " " & $2 & ")" }
   reveal_ext_proc { $$.val := "    (reveal-ext-proc " & Q($1) & " (binding " & Q($2) & " " & Q($3) & "))" }
   assume_expr     { $$.val := "    (assume " & Q($1) & " " & $2 & ")" }
   guarantee_expr  { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
@@ -413,8 +407,8 @@ import_list: { val : TEXT; }
   cons   { $$.val := $1 & "\n" & $2 }
 
 import_item: { val : TEXT; }
-  plain   { $$.val := "    (import " & QNameRaw($1, $1.cnt) & ")" }
-  renamed { $$.val := "    (import-as " & QNameRaw($1, $1.cnt) & " " & Q($2) & ")" }
+  plain   { $$.val := "    (import " & $1 & ")" }
+  renamed { $$.val := "    (import-as " & $1 & " " & Q($2) & ")" }
 
 from_import_names: { val : TEXT; }
   single { $$.val := $1 }
@@ -640,12 +634,12 @@ type_expr: { val : TEXT; }
   set        { $$.val := "(set-type " & $1 & ")" }
   array      { $$.val := "(array-type " & $1 & " " & $2 & " " & $3 & ")" }
   open_array { $$.val := "(open-array-type " & $1 & ")" }
-  array_enum { $$.val := "(array-type " & QNameToType($1, $1.cnt) & " " & $2 & ")" }
+  array_enum { $$.val := "(array-type " & $1 & " " & $2 & ")" }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   port_type  { $$.val := "(port-type " & $1 & ")" }
   shared_type { $$.val := "(shared-type " & $1 & ")" }
   nil_type   { $$.val := "(nil-type)" }
-  qname      { $$.val := QNameToType($1, $1.cnt) }
+  named_type { $$.val := $1 }
   inst_type  { $$.val := "(instantiated-type " & Q($1) & " (actuals " & $2 & "))" }
   inst_qual_type {
     VAR name := $1;
