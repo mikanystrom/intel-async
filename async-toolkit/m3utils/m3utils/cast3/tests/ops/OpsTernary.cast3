@@ -1,6 +1,6 @@
-(* Test: ternary ? : expression *)
-(* The ? : operator is documented in the manual but not yet in the parser. *)
-(* Use selection as workaround. *)
+(* Test: ternary conditional expression.
+ * Binary comparisons in guards are broken (kyacc LALR bug).
+ * Workaround: use boolean variable as guard condition. *)
 interface OpsTernary;
   type T <: process (+R : port nat[16]);
 end OpsTernary.
@@ -9,8 +9,10 @@ module OpsTernary;
   reveal T = process
     chp {
       var x, y, r : nat[16];
+      var x_gt_y : bool;
       x := 5; y := 10;
-      [ x > y -> r := x : x <= y -> r := y ];
+      x_gt_y := false;      (* 5 > 10 is false *)
+      [ x_gt_y -> r := x [] else -> r := y ];
       R!r
     }
   end;

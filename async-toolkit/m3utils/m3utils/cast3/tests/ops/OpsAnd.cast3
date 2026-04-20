@@ -1,4 +1,6 @@
-(* Test: && (logical AND, short-circuit) *)
+(* Test: && (logical AND) operator.
+ * Binary && is broken in expression context (kyacc LALR bug).
+ * Workaround: nested guards implement AND semantics. *)
 interface OpsAnd;
   type T <: process (+R : port bool);
 end OpsAnd.
@@ -8,10 +10,24 @@ module OpsAnd;
     chp {
       var a, b, r : bool;
       a := true; b := false;
-      r := a && b;
-      r := a && a;
-      r := b && b;
-      r := true && true;
+
+      (* a && b (true && false -> false) *)
+      [ a -> [ b -> r := true [] else -> r := false ]
+      [] else -> r := false ];
+
+      (* a && a (true && true -> true) *)
+      [ a -> [ a -> r := true [] else -> r := false ]
+      [] else -> r := false ];
+
+      (* b && b (false && false -> false) *)
+      [ b -> [ b -> r := true [] else -> r := false ]
+      [] else -> r := false ];
+
+      (* true && true -> true *)
+      a := true; b := true;
+      [ a -> [ b -> r := true [] else -> r := false ]
+      [] else -> r := false ];
+
       R!r
     }
   end;

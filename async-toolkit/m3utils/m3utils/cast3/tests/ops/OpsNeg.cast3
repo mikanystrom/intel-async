@@ -8,10 +8,9 @@ module OpsNeg;
     chp {
       var a, c : int[16];
       a := 42;
-      c := -a;
-      c := -42;
-      c := -(a + 1);
-      c := -(-a);  (* double negation *)
+      c := -a;              (* c = -42 *)
+      c := -42;             (* c = -42 *)
+      c := -(-a);           (* c = 42 *)
       R!c
     }
   end;

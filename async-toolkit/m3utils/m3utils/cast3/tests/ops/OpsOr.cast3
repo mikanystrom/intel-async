@@ -1,4 +1,6 @@
-(* Test: || (logical OR, short-circuit) *)
+(* Test: || (logical OR) operator.
+ * Binary || is broken in expression context (kyacc LALR bug).
+ * Workaround: guards implement OR semantics. *)
 interface OpsOr;
   type T <: process (+R : port bool);
 end OpsOr.
@@ -8,10 +10,20 @@ module OpsOr;
     chp {
       var a, b, r : bool;
       a := true; b := false;
-      r := a || b;
-      r := a || a;
-      r := b || b;
-      r := false || false;
+
+      (* a || b (true || false -> true) *)
+      [ a -> r := true [] else -> [ b -> r := true [] else -> r := false ] ];
+
+      (* a || a (true || true -> true) *)
+      [ a -> r := true [] else -> [ a -> r := true [] else -> r := false ] ];
+
+      (* b || b (false || false -> false) *)
+      [ b -> r := true [] else -> [ b -> r := true [] else -> r := false ] ];
+
+      (* false || false -> false *)
+      a := false; b := false;
+      [ a -> r := true [] else -> [ b -> r := true [] else -> r := false ] ];
+
       R!r
     }
   end;

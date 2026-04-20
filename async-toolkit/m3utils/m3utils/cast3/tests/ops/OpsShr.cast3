@@ -1,4 +1,4 @@
-(* Test: >> (right shift) operator *)
+(* Test: >> (right shift) operator via compound assignment >>= *)
 interface OpsShr;
   type T <: process (+R : port bits[16]);
 end OpsShr.
@@ -8,10 +8,10 @@ module OpsShr;
     chp {
       var a, c : bits[16];
       a := 16_FF00;
-      c := a >> 1;
-      c := a >> 4;
-      c := a >> 8;
-      c := 16_F000 >> 12;
+      c := a; c >>= 1;      (* c = 0xFF00 >> 1 = 0x7F80 *)
+      c := a; c >>= 4;      (* c = 0xFF00 >> 4 = 0x0FF0 *)
+      c := a; c >>= 8;      (* c = 0xFF00 >> 8 = 0x00FF *)
+      c := 16_F000; c >>= 12; (* c = 0xF000 >> 12 = 0x000F *)
       R!c
     }
   end;

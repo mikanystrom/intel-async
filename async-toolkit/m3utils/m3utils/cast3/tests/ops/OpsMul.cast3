@@ -1,4 +1,4 @@
-(* Test: * (multiplication) operator *)
+(* Test: * (multiplication) operator via compound assignment *= *)
 interface OpsMul;
   type T <: process (+R : port nat[32]);
 end OpsMul.
@@ -8,10 +8,9 @@ module OpsMul;
     chp {
       var a, b, c : nat[32];
       a := 7; b := 11;
-      c := a * b;
-      c := c * 1;
-      c := c * 0;
-      c := 2 * 3;
+      c := a; c *= b;       (* c = 7 * 11 = 77 *)
+      c *= 1;               (* c = 77 * 1 = 77 *)
+      c *= 0;               (* c = 77 * 0 = 0 *)
       R!c
     }
   end;

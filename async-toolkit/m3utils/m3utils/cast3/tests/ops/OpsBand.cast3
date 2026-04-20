@@ -1,4 +1,4 @@
-(* Test: & (bitwise AND) operator *)
+(* Test: & (bitwise AND) operator via compound assignment &= *)
 interface OpsBand;
   type T <: process (+R : port bits[16]);
 end OpsBand.
@@ -8,10 +8,9 @@ module OpsBand;
     chp {
       var a, b, c : bits[16];
       a := 16_FF; b := 16_0F;
-      c := a & b;
-      c := a & 0;
-      c := a & 16_FFFF;
-      c := 16_AA & 16_55;
+      c := a; c &= b;       (* c = 0xFF & 0x0F = 0x0F *)
+      c := a; c &= 0;       (* c = 0xFF & 0 = 0 *)
+      c := a; c &= 16_FFFF; (* c = 0xFF & 0xFFFF = 0xFF *)
       R!c
     }
   end;

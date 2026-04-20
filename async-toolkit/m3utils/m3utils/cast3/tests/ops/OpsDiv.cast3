@@ -1,4 +1,4 @@
-(* Test: / (integer division) operator *)
+(* Test: / (integer division) operator via compound assignment /= *)
 interface OpsDiv;
   type T <: process (+R : port nat[16]);
 end OpsDiv.
@@ -8,9 +8,8 @@ module OpsDiv;
     chp {
       var a, b, c : nat[16];
       a := 100; b := 7;
-      c := a / b;
-      c := c / 1;
-      c := 1000 / 10;
+      c := a; c /= b;       (* c = 100 / 7 = 14 *)
+      c /= 1;               (* c = 14 / 1 = 14 *)
       R!c
     }
   end;

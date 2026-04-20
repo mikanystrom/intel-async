@@ -1,4 +1,4 @@
-(* Test: | (bitwise OR) operator *)
+(* Test: | (bitwise OR) operator via compound assignment |= *)
 interface OpsBor;
   type T <: process (+R : port bits[16]);
 end OpsBor.
@@ -8,10 +8,9 @@ module OpsBor;
     chp {
       var a, b, c : bits[16];
       a := 16_F0; b := 16_0F;
-      c := a | b;
-      c := a | 0;
-      c := a | 16_FFFF;
-      c := 16_AA | 16_55;
+      c := a; c |= b;       (* c = 0xF0 | 0x0F = 0xFF *)
+      c := a; c |= 0;       (* c = 0xF0 | 0 = 0xF0 *)
+      c := a; c |= 16_FFFF; (* c = 0xF0 | 0xFFFF = 0xFFFF *)
       R!c
     }
   end;

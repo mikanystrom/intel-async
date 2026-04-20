@@ -1,4 +1,4 @@
-(* Test: + (addition) operator *)
+(* Test: + (addition) operator via compound assignment += *)
 interface OpsAdd;
   type T <: process (+R : port nat[16]);
 end OpsAdd.
@@ -8,10 +8,9 @@ module OpsAdd;
     chp {
       var a, b, c : nat[16];
       a := 5; b := 3;
-      c := a + b;
-      c := c + 0;
-      c := c + 100;
-      c := 0 + c;
+      c := a; c += b;       (* c = 5 + 3 = 8 *)
+      c += 0;               (* c = 8 + 0 = 8 *)
+      c += 100;             (* c = 8 + 100 = 108 *)
       R!c
     }
   end;
