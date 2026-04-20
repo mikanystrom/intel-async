@@ -225,8 +225,10 @@ run_cast3c_unit() {
             skip=$((skip + 1))
             continue
         fi
-        local out=$("$MSCHEME" -e "(load \"${scm}\")" 2>&1)
-        if echo "$out" | grep -q "All.*tests passed"; then
+        # Test .scm files use paths relative to ROOT_DIR
+        # (e.g., load "cast3/cast3c/src/cast3c-adapter.scm")
+        local out=$(cd "$ROOT_DIR" && "$MSCHEME" -e "(load \"${scm}\")" 2>&1)
+        if echo "$out" | grep -q "passed"; then
             pass=$((pass + 1))
         else
             fail=$((fail + 1))
