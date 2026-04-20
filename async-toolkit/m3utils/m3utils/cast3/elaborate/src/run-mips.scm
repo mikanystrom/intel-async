@@ -49,21 +49,29 @@
 ;; with (assign instr (array-access imem (rshift pc 2))).
 (define (inject-hex-load design hex-path)
   (let* ((process (cadr design))
-         (chp (list-ref process 4))
-         (body (cadr chp))
+         ;; Find the (chp ...) node by tag (position varies)
+         (chp (find-tagged-child process 'chp))
+         ;; The chp body may be wrapped in (chp-block (seq ...))
+         (raw-body (cadr chp))
+         (body (if (and (pair? raw-body) (eq? (car raw-body) 'chp-block))
+                   (cadr raw-body)
+                   raw-body))
          (stmts (cdr body)))
     ;; Insert imem var-decl + foreign-call after existing var-decls
     (let split-loop ((rest stmts) (decls '()))
       (if (or (null? rest)
               (not (and (pair? (car rest)) (eq? (car (car rest)) 'var-decl))))
           ;; Insert imem decl + hex load, then rest of body
-          (set-car! (cdr chp)
-            (cons 'seq (append (reverse decls)
+          (let ((new-seq (cons 'seq (append (reverse decls)
                                (list '(var-decl "imem" (array-type (int-lit 0) (int-lit 4095) (bits-type (int-lit 32)))))
                                (list (list 'foreign-call "read_hex_file"
                                            (list 'string-lit hex-path)
                                            (list 'ident "imem")))
-                               rest)))
+                               rest))))
+            ;; Write back through chp-block wrapper if present
+            (if (and (pair? raw-body) (eq? (car raw-body) 'chp-block))
+                (set-car! (cdr raw-body) new-seq)
+                (set-car! (cdr chp) new-seq)))
           (split-loop (cdr rest) (cons (car rest) decls)))))
   ;; Replace (send LoadAddr ...) + (recv LoadData ...) with array lookup
   ;; The pattern in the seq is: ...(send "LoadAddr" pc)(recv "LoadData" instr)...
@@ -125,9 +133,31 @@
 ;; 3. Constant extraction from parsed S-expressions
 ;; ====================================================================
 
+;; Walk the parsed S-expression tree and register record type-defs
+;; into the record-type-registry (needed for unpack/field-access).
+(define (register-record-types-from-parsed! sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((and (eq? (car sexp) 'type-def)
+          (pair? (cddr sexp))
+          (pair? (caddr sexp))
+          (eq? (car (caddr sexp)) 'record-type))
+     (let ((name (if (symbol? (cadr sexp))
+                     (symbol->string (cadr sexp))
+                     (cadr sexp))))
+       (register-record-from-type-def name (caddr sexp))))
+    (else
+     (for-each (lambda (child)
+                 (if (pair? child) (register-record-types-from-parsed! child)))
+               sexp))))
+
 ;; Walk the parsed S-expression tree and extract (const-def "name" expr)
 ;; declarations.  Evaluate the expr (which should be an int-lit or hex-lit)
 ;; and return an alist of (name . value) pairs.
+;;
+;; Also extracts enum values from (type-def NAME (represents-type ...
+;;   (encoding-explicit (NAME1 val1) (NAME2 val2) ...)))
+;; and plain (type-def NAME (enum-type M1 M2 ...)) → assigns ordinals 0,1,...
 (define (extract-const-defs sexp)
   (cond
     ((not (pair? sexp)) '())
@@ -140,6 +170,41 @@
                    ((and (pair? expr) (eq? (car expr) 'hex-lit)) (cadr expr))
                    (else #f))))
        (if val (list (cons name val)) '())))
+    ;; type-def with represents-type + encoding-explicit: extract each mapping
+    ((and (eq? (car sexp) 'type-def)
+          (pair? (cddr sexp))
+          (pair? (caddr sexp))
+          (eq? (car (caddr sexp)) 'represents-type))
+     (let ((repr (caddr sexp)))
+       ;; Find encoding-explicit child
+       (let enc-loop ((children (cdr repr)))
+         (cond
+           ((null? children) '())
+           ((and (pair? (car children))
+                 (eq? (car (car children)) 'encoding-explicit))
+            ;; Each child of encoding-explicit is (NAME val)
+            ;; NAME may be a symbol or string depending on parser
+            (map (lambda (mapping)
+                   (let ((name (if (symbol? (car mapping))
+                                   (symbol->string (car mapping))
+                                   (car mapping)))
+                         (val (cadr mapping)))
+                     (cons name val)))
+                 (cdr (car children))))
+           (else (enc-loop (cdr children)))))))
+    ;; type-def with enum-type: assign ordinals 0,1,2,...
+    ((and (eq? (car sexp) 'type-def)
+          (pair? (cddr sexp))
+          (pair? (caddr sexp))
+          (eq? (car (caddr sexp)) 'enum-type))
+     (let ((members (cdr (caddr sexp))))
+       (let loop ((ms members) (i 0) (acc '()))
+         (if (null? ms) (reverse acc)
+             (loop (cdr ms) (+ i 1)
+                   (cons (cons (if (symbol? (car ms))
+                                   (symbol->string (car ms))
+                                   (car ms))
+                               i) acc))))))
     (else
      (let loop ((items (cdr sexp)) (acc '()))
        (if (null? items) acc
@@ -160,8 +225,8 @@
   (display "=== MiniMIPS End-to-End Test ===") (newline)
 
   ;; Step 1: Load parsed output and register func-defs + constants
+  ;; Preserve any procedures already registered (e.g., from MipsExecute)
   (mips-load-parsed! parsed-file)
-  (set! *proc-table* '())
   (register-func-defs-from-parsed! *mips-parsed*)
   (display (string-append "Registered " (number->string (length *proc-table*))
                           " procedures from parsed output")) (newline)
