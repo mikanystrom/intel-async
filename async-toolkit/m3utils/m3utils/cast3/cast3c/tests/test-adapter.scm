@@ -104,6 +104,7 @@
   '(integer #f #f 8 ())
   (cast3c-convert-type '(nat-sugar-type (int-lit 8))))
 
+;; CHP-3 mode: bool → 1-bit unsigned integer (UInt1), true=1 false=0
 (check "bool-type"
   '(integer #f #f 1 ())
   (cast3c-convert-type '(bool-type)))

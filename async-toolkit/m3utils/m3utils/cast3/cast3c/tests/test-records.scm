@@ -8,12 +8,22 @@
 ;;
 ;; April 15, 2026
 
-;; filter is used by cast3c-records.scm but defined in the elaborator
-;; environment.  Provide it here for standalone testing.
+;; filter and exists are used by cast3c-records.scm but defined in the
+;; cspc environment.  Provide them here for standalone testing.
 (define (filter pred lst)
   (cond ((null? lst) '())
         ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
         (else (filter pred (cdr lst)))))
+
+(define (exists pred? lst)
+  (cond ((null? lst) #f)
+        ((pred? (car lst)) #t)
+        (else (exists pred? (cdr lst)))))
+
+(define (forall pred? lst)
+  (cond ((null? lst) #t)
+        ((not (pred? (car lst))) #f)
+        (else (forall pred? (cdr lst)))))
 
 ;; cast3c-records.scm uses cast3c-ceiling-log2 from the adapter.
 (load "cast3/cast3c/src/cast3c-adapter.scm")
@@ -55,9 +65,7 @@
 (check "total width" 16 (cast3c-record-total-width "rtype"))
 
 ;; field-info returns (name offset width)
-;; MSB-first packing: first field at highest bits.
-;; rtype(op:6, rs:5, rt:5) = 16 bits:
-;;   op at [15:10] offset=10, rs at [9:5] offset=5, rt at [4:0] offset=0
+;; Layout is MSB-first: op at top (offset 10), rs next (5), rt at 0.
 (let ((info (cast3c-record-field-info "rtype" "op")))
   (check "op offset" 10 (cadr info))
   (check "op width" 6 (caddr info)))
