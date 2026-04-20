@@ -20,6 +20,7 @@ module ChunksToWord;
       var chunks : array [0..15] of bits[2];
       var w : bits[32];
       var i : nat[0..15];
+      begin
 
       *[
         In?chunks;
@@ -33,6 +34,7 @@ module ChunksToWord;
          ];
         Out!w
       ]
+      end
     }
   end;
 begin

@@ -32,21 +32,23 @@ module SHA256Top;
       var compress_result : channel(SHA256Types.word);
 
       (* The compression function instance *)
-      var comp : SHA256Compress.T(0)(compress_block, compress_state, compress_result);
+      var comp : SHA256Compress.T(compress_block, compress_state, compress_result);
     }
 
     chp {
       (* Initialize hash state to H(0) per FIPS 180-4 §5.3.3 *)
-      var state_a : SHA256Types.word = SHA256Types.H0_a;
+      var state_a : SHA256Types.word := SHA256Types.H0_a;
 
-      var done : bool = false;
+      var done : bool := false;
 
+      var blk : SHA256Types.word;
+
+      begin
       *[
         (* Check if more blocks *)
         Done?done;
         [ done = false ->
             (* Receive next message block *)
-            var blk : SHA256Types.word;
             Block?blk;
 
             (* Send block and current state to compression function *)
@@ -61,6 +63,7 @@ module SHA256Top;
             Hash!state_a
         ]
        ]
+      end
     }
   end;
 begin

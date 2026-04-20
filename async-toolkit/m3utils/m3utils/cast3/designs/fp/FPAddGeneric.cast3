@@ -28,7 +28,7 @@ interface FPAddGeneric(E : nat; M : nat);
   );
 end FPAddGeneric.
 
-module FPAddGeneric(E : nat; M : nat);
+module FPAddGeneric;
 
   reveal T = process
     chp {
@@ -48,17 +48,46 @@ module FPAddGeneric(E : nat; M : nat);
       var EXP_MASK  : bits[1 + E + M] := (1 << E) - 1;
 
       begin
+        var a_sign : bits[1];
+        var a_exp : nat;
+        var a_mant : bits[M + 2];
+        var b_sign : bits[1];
+        var b_exp : nat;
+        var b_mant : bits[M + 2];
+        var a_is_nan : bool;
+        var b_is_nan : bool;
+        var a_is_inf : bool;
+        var b_is_inf : bool;
+        var a_is_zero : bool;
+        var b_is_zero : bool;
+        var is_special : bool;
+        var CANON_NAN : bits[1 + E + M];
+        var NEG_ZERO : bits[1 + E + M];
+        var swapped : bool;
+        var tmp_sign : bits[1];
+        var tmp_exp : nat;
+        var tmp_mant : bits[M + 2];
+        var exp_diff : nat;
+        var sticky : bits[1];
+        var shifted_out : bits[M + 2];
+        var r_sign : bits[1];
+        var r_exp : nat;
+        var r_mant : bits[M + 2];
+        var guard : bits[1];
+        var round_bit : bits[1];
+        var round_up : bool;
+      begin
       *[ A?a; B?b; Mode?mode;
 
          (* ======================================================= *)
          (* 1. UNPACK                                               *)
          (* ======================================================= *)
-         var a_sign : bits[1] := a{E + M : E + M};
-         var a_exp  : nat := a{E + M - 1 : M};
-         var a_mant : bits[M + 2] := a{M - 1 : 0};
-         var b_sign : bits[1] := b{E + M : E + M};
-         var b_exp  : nat := b{E + M - 1 : M};
-         var b_mant : bits[M + 2] := b{M - 1 : 0};
+         a_sign := a{E + M : E + M};
+         a_exp := a{E + M - 1 : M};
+         a_mant := a{M - 1 : 0};
+         b_sign := b{E + M : E + M};
+         b_exp := b{E + M - 1 : M};
+         b_mant := b{M - 1 : 0};
 
          (* Add implicit 1 for normals; denormals have implicit 0 *)
          [ a_exp # 0 -> a_mant := (1 << M) | a_mant [] else -> skip ];
@@ -75,19 +104,19 @@ module FPAddGeneric(E : nat; M : nat);
          (* ======================================================= *)
          (* 2. SPECIAL CASES                                        *)
          (* ======================================================= *)
-         var a_is_nan  : bool := (a{E + M - 1 : M} = EXP_MAX) & (a{M - 1 : 0} # 0);
-         var b_is_nan  : bool := (b{E + M - 1 : M} = EXP_MAX) & (b{M - 1 : 0} # 0);
-         var a_is_inf  : bool := (a{E + M - 1 : M} = EXP_MAX) & (a{M - 1 : 0} = 0);
-         var b_is_inf  : bool := (b{E + M - 1 : M} = EXP_MAX) & (b{M - 1 : 0} = 0);
-         var a_is_zero : bool := (a{E + M - 1 : 0} = 0);
-         var b_is_zero : bool := (b{E + M - 1 : 0} = 0);
-         var is_special : bool := false;
+         a_is_nan := (a{E + M - 1 : M} = EXP_MAX) & (a{M - 1 : 0} # 0);
+         b_is_nan := (b{E + M - 1 : M} = EXP_MAX) & (b{M - 1 : 0} # 0);
+         a_is_inf := (a{E + M - 1 : M} = EXP_MAX) & (a{M - 1 : 0} = 0);
+         b_is_inf := (b{E + M - 1 : M} = EXP_MAX) & (b{M - 1 : 0} = 0);
+         a_is_zero := (a{E + M - 1 : 0} = 0);
+         b_is_zero := (b{E + M - 1 : 0} = 0);
+         is_special := false;
          flags := 0;
 
          (* Canonical quiet NaN: all exp bits set, MSB of mantissa set *)
-         var CANON_NAN : bits[1 + E + M] := (EXP_MAX << M) | QNAN_BIT;
+         CANON_NAN := (EXP_MAX << M) | QNAN_BIT;
          (* Negative zero *)
-         var NEG_ZERO : bits[1 + E + M] := 1 << (E + M);
+         NEG_ZERO := 1 << (E + M);
 
          [ a_is_nan = true ->
              result := a | QNAN_BIT;
@@ -135,25 +164,25 @@ module FPAddGeneric(E : nat; M : nat);
          (* ======================================================= *)
          (* 3. ALIGN                                                *)
          (* ======================================================= *)
-         var swapped : bool := false;
+         swapped := false;
          [ a_exp < b_exp ->
-             var tmp_sign : bits[1] := a_sign;
-             var tmp_exp  : nat := a_exp;
-             var tmp_mant : bits[M + 2] := a_mant;
+             tmp_sign := a_sign;
+             tmp_exp := a_exp;
+             tmp_mant := a_mant;
              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
              b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant;
              swapped := true
          [] else -> skip
          ];
 
-         var exp_diff : nat := a_exp - b_exp;
-         var sticky : bits[1] := 0;
+         exp_diff := a_exp - b_exp;
+         sticky := 0;
 
          [ exp_diff > M + 1 ->
              sticky := (b_mant # 0);
              b_mant := 0
          : exp_diff > 0 ->
-             var shifted_out : bits[M + 2] := b_mant & ((1 << exp_diff) - 1);
+             shifted_out := b_mant & ((1 << exp_diff) - 1);
              sticky := (shifted_out # 0);
              b_mant := b_mant >> exp_diff
          [] else -> skip
@@ -162,9 +191,9 @@ module FPAddGeneric(E : nat; M : nat);
          (* ======================================================= *)
          (* 4. ADD/SUBTRACT MANTISSAS                               *)
          (* ======================================================= *)
-         var r_sign : bits[1] := a_sign;
-         var r_exp  : nat := a_exp;
-         var r_mant : bits[M + 2];
+         r_sign := a_sign;
+         r_exp := a_exp;
+
 
          [ a_sign = b_sign ->
              r_mant := a_mant + b_mant
@@ -198,9 +227,9 @@ module FPAddGeneric(E : nat; M : nat);
          (* ======================================================= *)
          (* 6. ROUND                                                *)
          (* ======================================================= *)
-         var guard : bits[1] := r_mant{1:1};
-         var round_bit : bits[1] := r_mant{0:0};
-         var round_up : bool := false;
+         guard := r_mant{1:1};
+         round_bit := r_mant{0:0};
+         round_up := false;
 
          [ mode = 0 ->
              round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
@@ -251,6 +280,7 @@ module FPAddGeneric(E : nat; M : nat);
          Result!result;
          Flags!flags
        ]
+      end
       end
       end
     }

@@ -22,6 +22,8 @@ module FPMulPack;
       var inp    : FPPipelineTypes.stage_data;
       var result : bits[32];
       var flags  : bits[4];
+      var sr : FPPipelineTypes.stage_result_fields;
+      var rf : fp_ieee_fields;
       begin
 
       var EXP_MAX   : nat := 255;
@@ -31,7 +33,7 @@ module FPMulPack;
       begin
       *[ In?inp;
 
-         var sr : FPPipelineTypes.stage_result_fields := unpack(inp);
+         sr := unpack(inp, FPPipelineTypes.stage_result_fields);
 
          [ sr.is_special = 1 ->
              result := sr.special_result;
@@ -39,7 +41,6 @@ module FPMulPack;
          [] else ->
              flags := sr.flags;
 
-             var rf : fp_ieee_fields;
              [ sr.r_exp >= EXP_MAX ->
                  rf.sign := sr.r_sign;
                  rf.exp  := EXP_MAX;

@@ -16,7 +16,7 @@ interface Source(W : nat);
   type T <: process (+R : port nat[W]);
 end Source.
 
-module Source(W : nat);
+module Source;
   reveal T = process
     chp {
       R!1; R!2; R!3
@@ -29,13 +29,15 @@ interface Buffer(W : nat);
   type T <: process (-L : port nat[W]; +R : port nat[W]);
 end Buffer.
 
-module Buffer(W : nat);
+module Buffer;
   reveal T = process
     chp {
       var x : nat[W];
+      begin
       L?x; R!x;
       L?x; R!x;
       L?x; R!x
+      end
     }
   end;
 begin
@@ -45,33 +47,42 @@ interface Sink(W : nat);
   type T <: process (-L : port nat[W]);
 end Sink.
 
-module Sink(W : nat);
+module Sink;
   reveal T = process
     chp {
       var v : nat[W];
+      begin
       L?v;
       L?v;
       L?v
+      end
     }
   end;
 begin
 end Sink.
+
+interface Source8 = Source(8);
+end Source8.
+interface Buffer8 = Buffer(8);
+end Buffer8.
+interface Sink8 = Sink(8);
+end Sink8.
 
 interface BufPipeline;
   type T <: process ();
 end BufPipeline.
 
 module BufPipeline;
-  import Source;
-  import Buffer;
-  import Sink;
+  import Source8;
+  import Buffer8;
+  import Sink8;
   reveal T = process
     subcells {
       var a : channel(nat[8]);
       var b : channel(nat[8]);
-      var src  : Source.T(8)(a);
-      var buf  : Buffer.T(8)(a, b);
-      var sink : Sink.T(8)(b);
+      var src  : Source8.T(a);
+      var buf  : Buffer8.T(a, b);
+      var sink : Sink8.T(b);
     }
   end;
 begin

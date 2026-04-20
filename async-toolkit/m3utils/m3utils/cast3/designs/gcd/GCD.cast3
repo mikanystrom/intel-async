@@ -29,6 +29,7 @@ module GCD;
     chp {
       var a : nat[32];
       var b : nat[32];
+      begin
       *[ A?a; B?b;
          *[ [ a # b ->
               [ a > b -> a := a - b
@@ -38,6 +39,7 @@ module GCD;
          ];
          R!a
        ]
+      end
     }
   end;
 begin

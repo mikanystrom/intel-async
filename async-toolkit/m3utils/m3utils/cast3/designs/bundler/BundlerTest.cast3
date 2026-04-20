@@ -36,8 +36,10 @@ module BundlerTest;
   reveal Sink = process
     chp {
       var v : bits[32];
+      begin
       In?v;
       print(v)
+      end
     }
   end;
 

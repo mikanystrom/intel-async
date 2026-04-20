@@ -25,7 +25,7 @@ interface FPAddIntf(Types : interface);
   );
 end FPAddIntf.
 
-module FPAddIntf(Types : interface);
+module FPAddIntf;
 
   reveal T = process
     chp {
@@ -37,17 +37,38 @@ module FPAddIntf(Types : interface);
       begin
 
       begin
+        var a_sign : bits[1];
+        var a_exp : nat;
+        var a_mant : bits[26];
+        var b_sign : bits[1];
+        var b_exp : nat;
+        var b_mant : bits[26];
+        var a_is_zero : bool;
+        var b_is_zero : bool;
+        var is_special : bool;
+        var tmp_sign : bits[1];
+        var tmp_exp : nat;
+        var tmp_mant : bits[26];
+        var exp_diff : nat;
+        var r_sign : bits[1];
+        var r_exp : nat;
+        var r_mant : bits[26];
+        var a_is_nan : bool;
+        var b_is_nan : bool;
+        var a_is_inf : bool;
+        var b_is_inf : bool;
+      begin
       *[ A?a; B?b; Mode?mode;
 
          (* ======================================================= *)
          (* 1. UNPACK — using Types constants                       *)
          (* ======================================================= *)
-         var a_sign : bits[1] := a{Types.SIGN_BIT : Types.SIGN_BIT};
-         var a_exp  : nat := a{Types.EXP_HI : Types.EXP_LO};
-         var a_mant : bits[26] := a{Types.MANT_HI : Types.MANT_LO};
-         var b_sign : bits[1] := b{Types.SIGN_BIT : Types.SIGN_BIT};
-         var b_exp  : nat := b{Types.EXP_HI : Types.EXP_LO};
-         var b_mant : bits[26] := b{Types.MANT_HI : Types.MANT_LO};
+         a_sign := a{Types.SIGN_BIT : Types.SIGN_BIT};
+         a_exp := a{Types.EXP_HI : Types.EXP_LO};
+         a_mant := a{Types.MANT_HI : Types.MANT_LO};
+         b_sign := b{Types.SIGN_BIT : Types.SIGN_BIT};
+         b_exp := b{Types.EXP_HI : Types.EXP_LO};
+         b_mant := b{Types.MANT_HI : Types.MANT_LO};
 
          [ a_exp # 0 -> a_mant := Types.IMPLICIT_ONE | a_mant
          [] else -> skip ];
@@ -59,17 +80,17 @@ module FPAddIntf(Types : interface);
          (* ======================================================= *)
          (* 2. SPECIAL CASES                                        *)
          (* ======================================================= *)
-         var a_is_nan  : bool := (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+         a_is_nan := (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
                               & (a{Types.MANT_HI : Types.MANT_LO} # 0);
-         var b_is_nan  : bool := (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+         b_is_nan := (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
                               & (b{Types.MANT_HI : Types.MANT_LO} # 0);
-         var a_is_inf  : bool := (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+         a_is_inf := (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
                               & (a{Types.MANT_HI : Types.MANT_LO} = 0);
-         var b_is_inf  : bool := (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+         b_is_inf := (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
                               & (b{Types.MANT_HI : Types.MANT_LO} = 0);
-         var a_is_zero : bool := (a{Types.EXP_HI : Types.MANT_LO} = 0);
-         var b_is_zero : bool := (b{Types.EXP_HI : Types.MANT_LO} = 0);
-         var is_special : bool := false;
+         a_is_zero := (a{Types.EXP_HI : Types.MANT_LO} = 0);
+         b_is_zero := (b{Types.EXP_HI : Types.MANT_LO} = 0);
+         is_special := false;
          flags := 0;
 
          [ a_is_nan = true ->
@@ -104,14 +125,14 @@ module FPAddIntf(Types : interface);
          (* 3. ALIGN                                                *)
          (* ======================================================= *)
          #[ a_exp < b_exp ->
-             var tmp_sign : bits[1] := a_sign;
-             var tmp_exp  : nat := a_exp;
-             var tmp_mant : bits[26] := a_mant;
+             tmp_sign := a_sign;
+             tmp_exp := a_exp;
+             tmp_mant := a_mant;
              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
              b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
          ];
 
-         var exp_diff : nat := a_exp - b_exp;
+         exp_diff := a_exp - b_exp;
          #[ exp_diff > 24 -> b_mant := 0
          : exp_diff > 0 -> b_mant := b_mant >> exp_diff
          [] else -> skip
@@ -120,9 +141,9 @@ module FPAddIntf(Types : interface);
          (* ======================================================= *)
          (* 4. ADD/SUBTRACT                                         *)
          (* ======================================================= *)
-         var r_sign : bits[1] := a_sign;
-         var r_exp  : nat := a_exp;
-         var r_mant : bits[26] := 0;
+         r_sign := a_sign;
+         r_exp := a_exp;
+         r_mant := 0;
 
          [ a_sign = b_sign ->
              r_mant := a_mant + b_mant
@@ -163,6 +184,7 @@ module FPAddIntf(Types : interface);
          Result!result;
          Flags!flags
        ]
+      end
       end
       end
     }

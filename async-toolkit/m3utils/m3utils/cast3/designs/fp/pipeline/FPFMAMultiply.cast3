@@ -27,6 +27,14 @@ module FPFMAMultiply;
       var rb  : bits[32];
       var rc  : bits[32];
       var out : FPFMATypes.fma_data;
+      var s1 : FPFMATypes.fma_stage1_fields;
+      var prod_sign : bits[1];
+      var is_special : bits[1];
+      var special_result : bits[32];
+      var special_flags : bits[4];
+      var prod_exp : nat;
+      var prod_mant : bits[48];
+      var s2 : FPFMATypes.fma_stage2_fields;
       begin
 
       var BIAS       : nat := 127;
@@ -38,13 +46,13 @@ module FPFMAMultiply;
       *[ In?inp, RawA?ra, RawB?rb, RawC?rc;
 
          (* Unpack stage 1 fields *)
-         var s1 : FPFMATypes.fma_stage1_fields := unpack(inp);
+         s1 := unpack(inp, FPFMATypes.fma_stage1_fields);
 
-         var prod_sign : bits[1] := s1.a_sign ^ s1.b_sign;
+         prod_sign := s1.a_sign ^ s1.b_sign;
 
-         var is_special     : bits[1]  := 0;
-         var special_result : bits[32] := 0;
-         var special_flags  : bits[4]  := 0;
+         is_special := 0;
+         special_result := 0;
+         special_flags := 0;
 
          (* Special cases *)
          [ s1.a_is_nan = 1 ->
@@ -82,8 +90,8 @@ module FPFMAMultiply;
          [] else -> skip
          ];
 
-         var prod_exp  : nat      := 0;
-         var prod_mant : bits[48] := 0;
+         prod_exp := 0;
+         prod_mant := 0;
 
          #[ is_special = 0 ->
              prod_mant := s1.a_mant * s1.b_mant;
@@ -91,7 +99,6 @@ module FPFMAMultiply;
          ];
 
          (* Pack stage 2 output *)
-         var s2 : FPFMATypes.fma_stage2_fields;
          s2.is_special     := is_special;
          s2.special_result := special_result;
          s2.special_flags  := special_flags;

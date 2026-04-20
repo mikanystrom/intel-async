@@ -21,6 +21,8 @@ module FPFMAPack;
       var inp    : FPFMATypes.fma_data;
       var result : bits[32];
       var flags  : bits[4];
+      var rr : FPFMATypes.fma_result_fields;
+      var rf : fp_ieee_fields;
       begin
 
       var EXP_MAX   : nat := 255;
@@ -30,7 +32,7 @@ module FPFMAPack;
       begin
       *[ In?inp;
 
-         var rr : FPFMATypes.fma_result_fields := unpack(inp);
+         rr := unpack(inp, FPFMATypes.fma_result_fields);
 
          [ rr.is_special = 1 ->
              result := rr.special_result;
@@ -38,7 +40,6 @@ module FPFMAPack;
          [] else ->
              flags := rr.flags;
 
-             var rf : fp_ieee_fields;
              [ rr.r_exp >= EXP_MAX ->
                  rf.sign := rr.r_sign;
                  rf.exp  := EXP_MAX;

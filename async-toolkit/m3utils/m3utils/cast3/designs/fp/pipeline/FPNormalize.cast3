@@ -29,17 +29,22 @@ module FPNormalize;
       var inp  : FPPipelineTypes.stage_data;
       var mode : nat[0..3];
       var out  : FPPipelineTypes.stage_data;
+      var sr : FPPipelineTypes.stage_result_fields;
+      var r_sign : bits[1];
+      var r_exp : nat;
+      var r_mant : bits[26];
+      var ro : FPPipelineTypes.stage_result_fields;
       begin
 
       begin
       *[ In?inp; Mode?mode;
 
          (* Unpack via record unpack *)
-         var sr : FPPipelineTypes.stage_result_fields := unpack(inp);
+         sr := unpack(inp, FPPipelineTypes.stage_result_fields);
 
-         var r_sign  : bits[1]  := sr.r_sign;
-         var r_exp   : nat      := sr.r_exp;
-         var r_mant  : bits[26] := sr.r_mant;
+         r_sign := sr.r_sign;
+         r_exp := sr.r_exp;
+         r_mant := sr.r_mant;
 
          [ sr.is_special = 0 ->
 
@@ -60,7 +65,6 @@ module FPNormalize;
          ];
 
          (* Pack result via record pack *)
-         var ro : FPPipelineTypes.stage_result_fields;
          ro.is_special     := sr.is_special;
          ro.special_result := sr.special_result;
          ro.special_flags  := sr.special_flags;

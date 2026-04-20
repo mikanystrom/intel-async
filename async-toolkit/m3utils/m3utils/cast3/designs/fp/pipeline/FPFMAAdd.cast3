@@ -21,22 +21,32 @@ module FPFMAAdd;
     chp {
       var inp : FPFMATypes.fma_data;
       var out : FPFMATypes.fma_data;
+      var rr : FPFMATypes.fma_result_fields;
+      var sign_a : bits[1];
+      var r_exp : nat;
+      var mant_a : bits[26];
+      var sign_b : bits[1];
+      var mant_b : bits[26];
+      var r_sign : bits[1];
+      var r_mant : bits[26];
+      var flags : bits[4];
+      var ro : FPFMATypes.fma_result_fields;
       begin
 
       *[ In?inp;
 
-         var rr : FPFMATypes.fma_result_fields := unpack(inp);
+         rr := unpack(inp, FPFMATypes.fma_result_fields);
 
-         var sign_a : bits[1]  := rr.r_sign;
-         var r_exp  : nat      := rr.r_exp;
-         var mant_a : bits[26] := rr.r_mant;
+         sign_a := rr.r_sign;
+         r_exp := rr.r_exp;
+         mant_a := rr.r_mant;
          (* Addend fields stored outside the result record *)
-         var sign_b : bits[1]  := inp{182:182};
-         var mant_b : bits[26] := inp{150:125};
+         sign_b := inp{182:182};
+         mant_b := inp{150:125};
 
-         var r_sign : bits[1]  := sign_a;
-         var r_mant : bits[26] := 0;
-         var flags  : bits[4]  := 0;
+         r_sign := sign_a;
+         r_mant := 0;
+         flags := 0;
 
          #[ rr.is_special = 0 ->
              [ sign_a = sign_b ->
@@ -52,7 +62,6 @@ module FPFMAAdd;
          ];
 
          (* Pack result form *)
-         var ro : FPFMATypes.fma_result_fields;
          ro.is_special     := rr.is_special;
          ro.special_result := rr.special_result;
          ro.special_flags  := rr.special_flags;

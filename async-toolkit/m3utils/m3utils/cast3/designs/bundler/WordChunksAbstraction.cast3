@@ -26,8 +26,8 @@ module WordChunksAbstraction;
 
   abstraction word_chunks -> word by
     procedure alpha(-c : array [0..15] of bits[2]) : bits[32] = begin
-      var v : bits[32] = 0;
-      var i : nat[0..15] = 0;
+      var v : bits[32] := 0;
+      var i : nat[0..15] := 0;
       *[ [ i < 16 ->
            v := v | (c[i] << (i * 2));
            i := i + 1
@@ -37,7 +37,7 @@ module WordChunksAbstraction;
     end;
     procedure gamma(-a : bits[32]) : array [0..15] of bits[2] = begin
       var c : array [0..15] of bits[2];
-      var i : nat[0..15] = 0;
+      var i : nat[0..15] := 0;
       *[ [ i < 16 ->
            c[i] := (a >> (i * 2)) & 3;
            i := i + 1

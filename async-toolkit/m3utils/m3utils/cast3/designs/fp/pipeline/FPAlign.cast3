@@ -30,6 +30,21 @@ module FPAlign;
       var rb   : bits[32];
       var mode : nat[0..3];
       var out  : FPPipelineTypes.stage_data;
+      var s1 : FPPipelineTypes.stage1_fields;
+      var a_sign : bits[1];
+      var a_exp : nat;
+      var a_mant : bits[26];
+      var b_sign : bits[1];
+      var b_exp : nat;
+      var b_mant : bits[26];
+      var is_special : bits[1];
+      var special_result : bits[32];
+      var special_flags : bits[4];
+      var tmp_sign : bits[1];
+      var tmp_exp : nat;
+      var tmp_mant : bits[26];
+      var exp_diff : nat;
+      var sr : FPPipelineTypes.stage_result_fields;
       begin
 
       var EXP_MAX    : nat := 255;
@@ -41,18 +56,18 @@ module FPAlign;
       *[ In?inp, RawA?ra, RawB?rb; Mode?mode;
 
          (* Unpack Stage 1 fields via record unpack *)
-         var s1 : FPPipelineTypes.stage1_fields := unpack(inp);
+         s1 := unpack(inp, FPPipelineTypes.stage1_fields);
 
-         var a_sign   : bits[1]  := s1.a_sign;
-         var a_exp    : nat      := s1.a_exp;
-         var a_mant   : bits[26] := s1.a_mant;
-         var b_sign   : bits[1]  := s1.b_sign;
-         var b_exp    : nat      := s1.b_exp;
-         var b_mant   : bits[26] := s1.b_mant;
+         a_sign := s1.a_sign;
+         a_exp := s1.a_exp;
+         a_mant := s1.a_mant;
+         b_sign := s1.b_sign;
+         b_exp := s1.b_exp;
+         b_mant := s1.b_mant;
 
-         var is_special     : bits[1]  := 0;
-         var special_result : bits[32] := 0;
-         var special_flags  : bits[4]  := 0;
+         is_special := 0;
+         special_result := 0;
+         special_flags := 0;
 
          (* ---- Special cases ---- *)
          [ s1.a_is_nan = 1 ->
@@ -100,15 +115,15 @@ module FPAlign;
 
              (* ---- Alignment ---- *)
              [ a_exp < b_exp ->
-                 var tmp_sign : bits[1]  := a_sign;
-                 var tmp_exp  : nat      := a_exp;
-                 var tmp_mant : bits[26] := a_mant;
+                 tmp_sign := a_sign;
+                 tmp_exp := a_exp;
+                 tmp_mant := a_mant;
                  a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
                  b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
              [] else -> skip
              ];
 
-             var exp_diff : nat := a_exp - b_exp;
+             exp_diff := a_exp - b_exp;
 
              [ exp_diff > 25 ->
                  b_mant := 0
@@ -121,7 +136,6 @@ module FPAlign;
          ];
 
          (* Pack aligned-pair output via record pack *)
-         var sr : FPPipelineTypes.stage_result_fields;
          sr.is_special     := is_special;
          sr.special_result := special_result;
          sr.special_flags  := special_flags;
