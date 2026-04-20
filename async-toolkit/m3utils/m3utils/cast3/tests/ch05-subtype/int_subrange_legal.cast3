@@ -8,14 +8,9 @@ end IntSubrangeLegal.
 module IntSubrangeLegal;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var s : small;
-      var l : large;
-=======
       var
         s : small;
         l : large;
->>>>>>> origin/csp-decomposition
       begin
         s := -5;
         l := s;

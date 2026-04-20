@@ -25,35 +25,6 @@ module FPUnpack;
   reveal T = process
     chp {
       var a : bits[32];
-<<<<<<< HEAD
-      var b : bits[32];
-      var out : FPPipelineTypes.stage_data;
-      var a_sign : bits[1];
-      var a_mant : bits[26];
-      var a_exp : nat;
-      var b_sign : bits[1];
-      var b_mant : bits[26];
-      var b_exp : nat;
-      begin
-
-      begin
-      *[ A?a; B?b;
-
-         (* Unpack A *)
-         a_sign := a{31:31};
-         a_exp := a{30:23};
-         a_mant := a{22:0};
-         a_mant |= 16_800000;  (* add implicit 1 — degraded: always adds *)
-
-         (* Unpack B *)
-         b_sign := b{31:31};
-         b_exp := b{30:23};
-         b_mant := b{22:0};
-         b_mant |= 16_800000;  (* add implicit 1 — degraded: always adds *)
-
-         (* Pack into stage_data — degraded: cannot use pack() *)
-         out := 0;
-=======
           b : bits[32];
           out : FPPipelineTypes.stage_data;
           EXP_MAX : nat := 255;
@@ -112,7 +83,6 @@ module FPUnpack;
          s.b_is_zero      := b_is_zero;
          s.reserved       := 0;
          out := pack(s);
->>>>>>> origin/csp-decomposition
 
          Out!out, RawA!a, RawB!b
          end

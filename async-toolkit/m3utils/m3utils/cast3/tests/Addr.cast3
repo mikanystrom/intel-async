@@ -21,15 +21,9 @@ module AddrSpec;
   reveal T = process
     chp {
       var a : Addr.T;
-<<<<<<< HEAD
-      begin
-      *[ A?a; R!a ]
-      end
-=======
     begin
       *[ A?a; R!a ]
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

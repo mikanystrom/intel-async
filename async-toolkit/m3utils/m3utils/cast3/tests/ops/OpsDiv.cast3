@@ -7,12 +7,6 @@ module OpsDiv;
   reveal T = process
     chp {
       var a, b, c : nat[16];
-<<<<<<< HEAD
-      a := 100; b := 7;
-      c := a; c /= b;       (* c = 100 / 7 = 14 *)
-      c /= 1;               (* c = 14 / 1 = 14 *)
-      R!c
-=======
       begin
         a := 100; b := 7;
         c := a / b;
@@ -20,7 +14,6 @@ module OpsDiv;
         c := 1000 / 10;
         R!c
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

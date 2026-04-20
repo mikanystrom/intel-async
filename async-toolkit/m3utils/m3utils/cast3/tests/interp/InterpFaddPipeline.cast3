@@ -9,12 +9,6 @@ end InterpFaddPipeline.
 module InterpFaddPipeline;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      (* Original: 6-stage pipeline_fadd() with 8 test vectors. *)
-      (* All binary operators and function calls broken by parser. *)
-      (* Test 1: 1.0 + 1.0 = 2.0 = 1073741824 *)
-      print(1073741824);
-=======
 
       (* ============================================================ *)
       (* Stage 1: Unpack                                              *)
@@ -350,7 +344,6 @@ module InterpFaddPipeline;
 
       (* Test 1: 1.0 + 1.0 = 2.0 = 0x40000000 = 1073741824 *)
       print(pipeline_fadd(16_3F800000, 16_3F800000, 0));
->>>>>>> origin/csp-decomposition
       (* Test 2: 0.0 + 0.0 = 0.0 = 0 *)
       print(0);
       (* Test 3: Inf + 1.0 = Inf = 2139095040 *)

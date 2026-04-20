@@ -32,23 +32,14 @@ module SHA256Top;
       var compress_result : channel(SHA256Types.word);
 
       (* The compression function instance *)
-<<<<<<< HEAD
-      var comp : SHA256Compress.T(compress_block, compress_state, compress_result);
-=======
       var comp : new SHA256Compress.T(compress_block, compress_state, compress_result);
->>>>>>> origin/csp-decomposition
     }
 
     chp {
       (* Initialize hash state to H(0) per FIPS 180-4 §5.3.3 *)
       var state_a : SHA256Types.word := SHA256Types.H0_a;
-<<<<<<< HEAD
-
-      var done : bool := false;
-=======
           done : bool := false;
       begin
->>>>>>> origin/csp-decomposition
 
       var blk : SHA256Types.word;
 
@@ -58,11 +49,8 @@ module SHA256Top;
         Done?done;
         [ done = false ->
             (* Receive next message block *)
-<<<<<<< HEAD
-=======
             var blk : SHA256Types.word;
             begin
->>>>>>> origin/csp-decomposition
             Block?blk;
 
             (* Send block and current state to compression function *)
@@ -78,10 +66,7 @@ module SHA256Top;
             Hash!state_a
         ]
        ]
-<<<<<<< HEAD
-=======
 
->>>>>>> origin/csp-decomposition
       end
     }
   end;

@@ -7,14 +7,9 @@ end AssignEnumSame.
 module AssignEnumSame;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var a : color;
-      var b : color;
-=======
       var
         a : color;
         b : color;
->>>>>>> origin/csp-decomposition
       begin
         a := green;
         b := a;

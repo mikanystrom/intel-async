@@ -7,13 +7,6 @@ module OpsAdd;
   reveal T = process
     chp {
       var a, b, c : nat[16];
-<<<<<<< HEAD
-      a := 5; b := 3;
-      c := a; c += b;       (* c = 5 + 3 = 8 *)
-      c += 0;               (* c = 8 + 0 = 8 *)
-      c += 100;             (* c = 8 + 100 = 108 *)
-      R!c
-=======
       begin
         a := 5; b := 3;
         c := a + b;
@@ -22,7 +15,6 @@ module OpsAdd;
         c := 0 + c;
         R!c
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

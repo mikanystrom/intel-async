@@ -7,11 +7,7 @@ module CountedLoopSeq;
       var sum : bits[8];
       begin
         sum := 0;
-<<<<<<< HEAD
-        <i : 8 : sum++>;
-=======
         (; i : 8 : sum := sum + 1);
->>>>>>> origin/csp-decomposition
         R!sum
       end
     }

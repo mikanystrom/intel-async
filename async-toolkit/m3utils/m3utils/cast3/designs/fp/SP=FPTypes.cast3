@@ -11,17 +11,5 @@
  * Replaced with stub interfaces.
  *)
 
-<<<<<<< HEAD
-interface SP;
-  (* Placeholder for FPTypes(8, 23) — single precision *)
-  const E = 8;
-  const M = 23;
-end SP.
-
-interface FPAddIntfSP;
-  (* Placeholder for FPAddIntf(SP) *)
-end FPAddIntfSP.
-=======
 interface SP = FPTypes(8, 23); end SP.
 interface FPAddIntfSP = FPAddIntf(SP); end FPAddIntfSP.
->>>>>>> origin/csp-decomposition

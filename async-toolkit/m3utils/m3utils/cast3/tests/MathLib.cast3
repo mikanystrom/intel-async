@@ -3,13 +3,6 @@
 (* NOTE: function calls in const expressions removed — parser limitation *)
 interface MathLib;
   procedure min(-a : nat; -b : nat) : nat
-<<<<<<< HEAD
-    = begin min := a end;
-  procedure max(-a : nat; -b : nat) : nat
-    = begin max := a end;
-  const LIMIT = 100;
-  const RANGE = 50;
-=======
     = begin
         [ a <= b -> min := a
         : a > b  -> min := b
@@ -23,5 +16,4 @@ interface MathLib;
       end;
   const LIMIT = min(100, 255);
   const RANGE = max(0, LIMIT - 50);
->>>>>>> origin/csp-decomposition
 end MathLib.

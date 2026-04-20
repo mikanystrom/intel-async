@@ -2,13 +2,6 @@
 (* NOTE: procedure = ( ... ) form and function calls removed — parser limitation *)
 interface MutualRecur;
   procedure is_even(-n : nat) : bool
-<<<<<<< HEAD
-    = begin is_even := true end;
-  procedure is_odd(-n : nat) : bool
-    = begin is_odd := false end;
-  const FOUR_EVEN = true;
-  const THREE_ODD = true;
-=======
     = begin
         [ n = 0 -> is_even := true
         : n > 0 -> is_even := is_odd(n - 1)
@@ -22,7 +15,6 @@ interface MutualRecur;
       end;
   const FOUR_EVEN = is_even(4);
   const THREE_ODD = is_odd(3);
->>>>>>> origin/csp-decomposition
   type T <: process (-N : port nat[8]; +R : port bool);
 end MutualRecur.
 
@@ -30,14 +22,9 @@ module MutualRecur;
   reveal T = process
     chp {
       var n : nat[8];
-<<<<<<< HEAD
-      var result : bool;
-      *[ N?n; result := true; R!result ]
-=======
       begin
         *[ N?n; R!is_even(n) ]
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

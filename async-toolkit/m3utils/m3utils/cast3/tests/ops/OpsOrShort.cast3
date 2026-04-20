@@ -14,22 +14,6 @@ end OpsOrShort.
 module OpsOrShort;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var r, called : bool;
-      called := false;
-
-      (* true || side_effect: guard takes true branch -> called stays false *)
-      r := true;
-      [ r -> skip [] else -> called := true ];
-      assert(~called);
-
-      (* false || side_effect: guard takes else branch -> called becomes true *)
-      r := false;
-      [ r -> skip [] else -> called := true ];
-      assert(called);
-
-      R!called
-=======
       var r : bool;
       begin
         ghost call_count := 0;
@@ -46,7 +30,6 @@ module OpsOrShort;
 
         R!r
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

@@ -6,21 +6,6 @@ end Accumulator.
 module Accumulator;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var sum : nat[32] := 0;
-      begin
-        ghost var total : nat := 0;
-        *[ var x : nat[16];
-           begin
-             L?x;
-             ghost total := total + x;
-             sum := sum + x;
-             assert(sum = total);
-             R!sum
-           end
-         ]
-      end
-=======
       var sum : nat[32];
     begin
       sum := 0;
@@ -36,7 +21,6 @@ module Accumulator;
          end
        ]
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

@@ -99,7 +99,7 @@ run_test "GCD: demand-load gcd_types.cast3" "ok" "
 (set! *elab-parsed-files* (quote ()))
 (set! *elab-loading-files* (quote ()))
 (set! *elab-errors* (quote ()))
-(let* ((cmd (string-append \"$CAST3FE\" \" $CAST3_DIR/designs/gcd/gcd.cast3\"))
+(let* ((cmd (string-append \"$CAST3FE\" \" $CAST3_DIR/designs/gcd/GCD.cast3\"))
        (tmp \"/tmp/test_mf_gcd.sexp\")
        (ret (system (string-append cmd \" > \" tmp \" 2>/dev/null\"))))
   (if (= ret 0)
@@ -156,23 +156,23 @@ run_test "SHA256: elaborate-directory (3 files)" "ok" "
 "
 
 # --- Test 5: PascalCase to snake_case filename conversion ---
-run_test "Filename: SHA256Types -> sha256_types.cast3" "ok" "
+run_test "Filename: SHA256Types -> SHA256Types.cast3" "ok" "
 (let ((f (interface-name->filename \"SHA256Types\")))
-  (if (string=? f \"sha256_types.cast3\")
+  (if (string=? f \"SHA256Types.cast3\")
       (display \"OK\")
       (begin (display \"FAIL: \") (display f))))
 "
 
-run_test "Filename: GCDTypes -> gcd_types.cast3" "ok" "
+run_test "Filename: GCDTypes -> GCDTypes.cast3" "ok" "
 (let ((f (interface-name->filename \"GCDTypes\")))
-  (if (string=? f \"gcd_types.cast3\")
+  (if (string=? f \"GCDTypes.cast3\")
       (display \"OK\")
       (begin (display \"FAIL: \") (display f))))
 "
 
-run_test "Filename: HalfFP -> half_fp.cast3" "ok" "
+run_test "Filename: HalfFP -> HalfFP.cast3" "ok" "
 (let ((f (interface-name->filename \"HalfFP\")))
-  (if (string=? f \"half_fp.cast3\")
+  (if (string=? f \"HalfFP.cast3\")
       (display \"OK\")
       (begin (display \"FAIL: \") (display f))))
 "

@@ -2,13 +2,9 @@
 (* DEGRADED: interface-level procedure definitions with = (...) body and *)
 (* function calls broken by parser. Uses forward declaration and literal. *)
 interface InterpOpenArray;
-<<<<<<< HEAD
-  procedure double(-x : nat[8]) : nat[8];
-=======
   procedure double(-x : nat[8]) : nat[8] = begin
     double := x + x
   end;
->>>>>>> origin/csp-decomposition
   type T <: process (+R : port nat[16]);
 end InterpOpenArray.
 
@@ -16,13 +12,8 @@ module InterpOpenArray;
   reveal T = process
     chp {
       var x : nat[16];
-<<<<<<< HEAD
-      (* Original: x := double(25) = 50; can't call functions *)
-      x := 50;
-=======
     begin
       x := double(25);
->>>>>>> origin/csp-decomposition
       print(x);
       R!x
     end

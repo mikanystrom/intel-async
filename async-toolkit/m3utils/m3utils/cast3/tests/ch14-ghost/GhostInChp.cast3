@@ -5,10 +5,6 @@ end GhostInChp.
 module GhostInChp;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      ghost var local_count : nat := 0;
-=======
->>>>>>> origin/csp-decomposition
       var x : nat[8];
       begin
         ghost var local_count : nat;

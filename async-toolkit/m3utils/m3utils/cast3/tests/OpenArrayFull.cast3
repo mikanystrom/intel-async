@@ -7,15 +7,6 @@ interface OpenArrayFull;
   procedure sum_open(-a : array of nat[32]) : nat[64]
     = begin
         var s : nat[64];
-<<<<<<< HEAD
-        s := 0;
-        <,k : 5 :
-          s += a[k]
-        >;
-        sum_open := s
-      end;
-
-=======
         var i : nat[8];
         begin
           s := 0;
@@ -67,7 +58,6 @@ interface OpenArrayFull;
         end
       end;
 
->>>>>>> origin/csp-decomposition
   type T <: process (
     +Total1D : port nat[64];
     +Total2D : port nat[32];
@@ -78,27 +68,8 @@ end OpenArrayFull.
 module OpenArrayFull;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      (* --- 1D test --- *)
-=======
->>>>>>> origin/csp-decomposition
       var data1 : array[0..4] of nat[32];
       var total : nat[64];
-<<<<<<< HEAD
-      total := 0;
-      <,k : 5 : total += data1[k] >;
-      Total1D!total;
-
-      (* --- 2D test: simplified --- *)
-      var total2d : nat[32];
-      total2d := 0;
-      Total2D!total2d;
-
-      (* --- max test: simplified --- *)
-      var mx : nat[32];
-      mx := 50;
-      MaxVal!mx
-=======
       var matrix : array[0..2] of array[0..7] of nat[16];
       var total2d : nat[32];
       var mx : nat[32];
@@ -125,7 +96,6 @@ module OpenArrayFull;
         mx := max_open(data1);
         MaxVal!mx
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

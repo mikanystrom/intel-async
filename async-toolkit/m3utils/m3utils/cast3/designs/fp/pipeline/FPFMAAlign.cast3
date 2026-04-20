@@ -21,31 +21,6 @@ module FPFMAAlign;
   reveal T = process
     chp {
       var inp : FPFMATypes.fma_data;
-<<<<<<< HEAD
-      var out : FPFMATypes.fma_data;
-      var sign_a : bits[1];
-      var sign_b : bits[1];
-      var exp : nat;
-      var mant_a : bits[26];
-      var mant_b : bits[26];
-      var exp_a : nat;
-      var exp_b : nat;
-      var exp_diff : nat;
-      var g_not_special : bool;
-      var g_prod_hi : bool;
-      begin
-
-      *[ In?inp;
-
-         sign_a := inp{90:90};
-         sign_b := inp{54:54};
-         exp := inp{89:81};
-         mant_a := 0;
-         mant_b := inp{80:55};
-
-         g_not_special := true;  (* degraded *)
-         #[ g_not_special ->
-=======
           out : FPFMATypes.fma_data;
       begin
       *[ In?inp;
@@ -58,7 +33,6 @@ module FPFMAAlign;
              mant_a : bits[26] := 0;
              mant_b : bits[26] := s2.c_mant;
          begin
->>>>>>> origin/csp-decomposition
 
              (* Normalize product: extract top bits *)
              g_prod_hi := true;  (* degraded: should be prod_mant{47:47} = 1 *)
@@ -69,18 +43,6 @@ module FPFMAAlign;
                  mant_a := inp{79:56}
              ];
 
-<<<<<<< HEAD
-             (* Align *)
-             exp_a := exp;
-             exp_b := inp{53:45};
-
-             exp_diff := exp_a;
-             exp_diff -= exp_b;
-             mant_b >>= exp_diff
-         ];
-
-         out := inp;
-=======
              (* Align: ensure exp_a >= exp_b *)
              var exp_a : nat := exp;
                  exp_b : nat := s2.c_exp;
@@ -123,7 +85,6 @@ module FPFMAAlign;
          rr.flags          := 0;
          rr.reserved       := 0;
          out := pack(rr) | (sign_b << 182) | (mant_b << 125);
->>>>>>> origin/csp-decomposition
 
          Out!out
          end

@@ -27,12 +27,9 @@ end GCD.
 module GCD;
   reveal T = process
     chp {
-      var a : nat[32];
-<<<<<<< HEAD
-      var b : nat[32];
-=======
+      var
+          a : nat[32];
           b : nat[32];
->>>>>>> origin/csp-decomposition
       begin
       *[ A?a; B?b;
          *[ [ a # b ->

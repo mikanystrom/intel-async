@@ -18,14 +18,11 @@ interface FPConvert(
 end FPConvert.
 
 module FPConvert;
-<<<<<<< HEAD
-=======
 
   const SRC_BIAS = 2**(SrcEbits - 1) - 1;
   const DST_BIAS = 2**(DstEbits - 1) - 1;
   const DST_EMAX = DST_BIAS;
   const DST_EMIN = 1 - DST_BIAS;
->>>>>>> origin/csp-decomposition
 
   reveal T = process
     chp {
@@ -50,20 +47,6 @@ module FPConvert;
         var g_round : bool;
         begin
       *[
-<<<<<<< HEAD
-
-        Src?src_packed;
-
-        (* 1. Unpack source — degraded *)
-        sign := src_packed{63:63};
-        src_exp := src_packed{62:52};
-        src_mant := src_packed{51:0};
-
-        is_zero := false;
-        is_inf := false;
-        is_nan := false;
-        is_denorm := false;
-=======
         var src_packed : bits[1 + SrcEbits + SrcMbits];
         begin
         Src?src_packed;
@@ -86,32 +69,19 @@ module FPConvert;
             is_nan   : bool := false;
             is_denorm : bool := false;
         begin
->>>>>>> origin/csp-decomposition
 
         (* 2. Classify — degraded: all guards use booleans *)
         (* Cannot classify without comparison operators *)
 
-<<<<<<< HEAD
-        (* 3-5. Conversion — degraded *)
-        shifted_sig := 0;
-        round_bit := 0;
-        sticky := 0;
-        rounded_sig := 0;
-        dst_exp := src_exp;
-        dst_mant := src_mant;
-=======
         (* === Step 2: Handle special cases === *)
         var dst_exp  : bits[DstEbits];
             dst_mant : bits[DstMbits];
         begin
->>>>>>> origin/csp-decomposition
 
         (* 6. Pack and output *)
         dst_packed := sign;
         dst_packed <<= 63;
 
-<<<<<<< HEAD
-=======
             (* === Step 3: Normal/denormal conversion ===
                Shift significand to destination precision.
                If DstMbits > SrcMbits: left shift (widening).
@@ -215,7 +185,6 @@ module FPConvert;
         dst_packed := (sign << (DstEbits + DstMbits))
                     | (dst_exp << DstMbits)
                     | dst_mant;
->>>>>>> origin/csp-decomposition
         Dst!dst_packed
         end (* dst_packed *)
 
@@ -230,18 +199,8 @@ module FPConvert;
 begin
 end FPConvert.
 
-<<<<<<< HEAD
-(* Standard converter instantiations — removed (generic instantiation broken)
- * Original:
- *   interface HalfToSingle   = FPConvert(10, 5, 23, 8);
- *   interface SingleToDouble = FPConvert(23, 8, 52, 11);
- *   interface DoubleToSingle = FPConvert(52, 11, 23, 8);
- *   interface SingleToHalf   = FPConvert(23, 8, 10, 5);
- *)
-=======
 (* Standard converter instantiations *)
 interface HalfToSingle   = FPConvert(10, 5, 23, 8);   end HalfToSingle.
 interface SingleToDouble = FPConvert(23, 8, 52, 11);   end SingleToDouble.
 interface DoubleToSingle = FPConvert(52, 11, 23, 8);   end DoubleToSingle.
 interface SingleToHalf   = FPConvert(23, 8, 10, 5);    end SingleToHalf.
->>>>>>> origin/csp-decomposition

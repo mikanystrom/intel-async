@@ -8,15 +8,9 @@ end AddrTypes.
 module AddrTypes;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var r : raw_addr;
-      begin
-      *[ R?r;
-=======
       *[ var r : raw_addr;
          begin
          R?r;
->>>>>>> origin/csp-decomposition
          V!val(ord(r), virt_addr)
          end
        ]

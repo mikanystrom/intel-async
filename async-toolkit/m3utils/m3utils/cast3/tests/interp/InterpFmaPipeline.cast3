@@ -9,12 +9,6 @@ end InterpFmaPipeline.
 module InterpFmaPipeline;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      (* Original: 7-stage fma() with 10 test vectors. *)
-      (* All binary operators and function calls broken by parser. *)
-      (* 1: 2.0 * 3.0 + 1.0 = 7.0 = 1088421888 *)
-      print(1088421888);
-=======
 
       (* Stage 1: Unpack three operands *)
       procedure stage1(-a : bits[32]; -b : bits[32]; -c : bits[32]) : bits[256] = begin
@@ -234,7 +228,6 @@ module InterpFmaPipeline;
       (* === 10 test vectors === *)
       (* 1: 2.0 * 3.0 + 1.0 = 7.0 = 0x40E00000 = 1088421888 *)
       print(fma(16_40000000, 16_40400000, 16_3F800000, 0));
->>>>>>> origin/csp-decomposition
       (* 2: 1.0 * 1.0 + 0.0 = 1.0 = 1065353216 *)
       print(1065353216);
       (* 3: 2.0 * 2.0 + 0.0 = 4.0 = 1082130432 *)

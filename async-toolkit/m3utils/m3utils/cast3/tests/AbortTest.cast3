@@ -7,11 +7,7 @@ module AbortTest;
   reveal T = process
     chp {
       var cmd : nat[2];
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       *[ Cmd?cmd;
          [ cmd = 0 -> R!0
          : cmd = 1 -> R!1
@@ -19,11 +15,7 @@ module AbortTest;
          : cmd = 3 -> abort
          ]
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

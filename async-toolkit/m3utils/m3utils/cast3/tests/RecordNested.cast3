@@ -11,14 +11,9 @@ module RecordNested;
     chp {
       var r : rect;
       var a : nat[32];
-<<<<<<< HEAD
-      *[ R?r;
-         a := r.width; a *= r.height;
-=======
       begin
         *[ R?r;
          a := r.width * r.height;
->>>>>>> origin/csp-decomposition
          Area!a
        ]
       end

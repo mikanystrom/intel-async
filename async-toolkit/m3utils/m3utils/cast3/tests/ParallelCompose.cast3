@@ -14,16 +14,9 @@ module ParallelCompose;
   reveal T = process
     chp {
       var a, b, c : nat[8];
-<<<<<<< HEAD
-      var tmp : nat[8];
-      *[ A?a, B?b, C?c;
-         tmp := b; tmp += c;
-         X!a, Y!tmp
-=======
       begin
         *[ A?a, B?b, C?c;
          X!a, Y!(b + c)
->>>>>>> origin/csp-decomposition
        ]
       end
     }

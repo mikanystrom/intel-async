@@ -10,15 +10,6 @@ end InterpFaddComprehensive.
 module InterpFaddComprehensive;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      (* Original: 103 test vectors calling fadd() with pass/fail counting. *)
-      (* All binary operators and function calls broken by parser. *)
-      (* Print placeholder pass_count / fail_count *)
-      var pass_count : nat;
-      var fail_count : nat;
-      pass_count := 103;
-      fail_count := 0;
-=======
       procedure fadd(-a : bits[32]; -b : bits[32]; -mode : nat) : bits[32] = begin
         var EXP_MAX : nat;
         var a_sign : bits[1];
@@ -752,7 +743,6 @@ module InterpFaddComprehensive;
       ];
 
       (* Print summary *)
->>>>>>> origin/csp-decomposition
       print(pass_count);
       print(fail_count);
       R!0

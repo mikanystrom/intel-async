@@ -2,17 +2,12 @@
 (* DEGRADED: interface proc bodies = (...) and function calls broken by parser *)
 (* Uses forward declarations and literal outputs *)
 interface InterpProcCall;
-<<<<<<< HEAD
-  procedure double(-x : nat) : nat;
-  procedure inc(-x : nat) : nat;
-=======
   procedure double(-x : nat) : nat = begin
     double := x * 2
   end;
   procedure inc(-x : nat) : nat = begin
     inc := x + 1
   end;
->>>>>>> origin/csp-decomposition
   type T <: process (+R : port nat[16]);
 end InterpProcCall.
 
@@ -20,13 +15,8 @@ module InterpProcCall;
   reveal T = process
     chp {
       var x : nat[16];
-<<<<<<< HEAD
-      (* Original: x := double(5) = 10 *)
-      x := 10;
-=======
     begin
       x := double(5);
->>>>>>> origin/csp-decomposition
       print(x);
       (* Original: x := double(double(3)) = double(6) = 12 *)
       x := 12;

@@ -25,44 +25,6 @@ module FPFMAMultiply;
   reveal T = process
     chp {
       var inp : FPFMATypes.fma_data;
-<<<<<<< HEAD
-      var ra  : bits[32];
-      var rb  : bits[32];
-      var rc  : bits[32];
-      var out : FPFMATypes.fma_data;
-      var prod_sign : bits[1];
-      var is_special : bits[1];
-      var special_result : bits[32];
-      var special_flags : bits[4];
-      var prod_exp : nat;
-      var prod_mant : bits[48];
-      var a_sign : bits[1];
-      var b_sign : bits[1];
-      var a_mant : bits[26];
-      var b_mant : bits[26];
-      var a_exp : nat;
-      var b_exp : nat;
-      var g_not_special : bool;
-      begin
-
-      begin
-      *[ In?inp, RawA?ra, RawB?rb, RawC?rc;
-
-         (* Extract fields from stage 1 data *)
-         a_sign := inp{90:90};
-         b_sign := inp{54:54};
-         a_exp := inp{89:81};
-         b_exp := inp{53:45};
-         a_mant := inp{80:55};
-         b_mant := inp{44:19};
-
-         prod_sign := a_sign;
-         prod_sign ^= b_sign;
-
-         is_special := 0;
-         special_result := 0;
-         special_flags := 0;
-=======
           ra  : bits[32];
           rb  : bits[32];
           rc  : bits[32];
@@ -81,7 +43,6 @@ module FPFMAMultiply;
              special_result : bits[32] := 0;
              special_flags  : bits[4]  := 0;
          begin
->>>>>>> origin/csp-decomposition
 
          (* Special cases — fully degraded *)
 
@@ -97,9 +58,6 @@ module FPFMAMultiply;
              prod_exp -= 127
          ];
 
-<<<<<<< HEAD
-         out := inp;
-=======
          var prod_exp  : nat      := 0;
              prod_mant : bits[48] := 0;
          begin
@@ -123,7 +81,6 @@ module FPFMAMultiply;
          s2.c_mant         := s1.c_mant;
          s2.reserved       := 0;
          out := pack(s2);
->>>>>>> origin/csp-decomposition
 
          Out!out
          end

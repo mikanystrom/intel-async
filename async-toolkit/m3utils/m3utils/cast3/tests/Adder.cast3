@@ -11,15 +11,9 @@ end AdderSpec.
 module Adder exports Adder, AdderSpec;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var a, b : nat[32];
-      begin
-      *[ A?a; B?b;
-=======
       *[ var a, b : nat[32];
          begin
          A?a; B?b;
->>>>>>> origin/csp-decomposition
          S!(a + b)
          end
        ]

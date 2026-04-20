@@ -8,17 +8,10 @@ module BitsNatLocal;
     chp {
       var x : nat[0..255];
       var y : bits[8];
-<<<<<<< HEAD
-      begin
-      L?y;
-      x := y
-      end
-=======
     begin
       L?y;
       x := y
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

@@ -1,9 +1,4 @@
 (* Generic instantiation — positional *)
-<<<<<<< HEAD
-(* NOTE: comma-separated params changed to semicolons *)
-(* NOTE: interface instantiation `= FIFO(ElemData, 4)` removed — parser limitation *)
-=======
->>>>>>> origin/csp-decomposition
 interface FIFO(Elem : interface; Depth : nat);
   type T <: process ();
 end FIFO.
@@ -11,8 +6,6 @@ end FIFO.
 interface ElemData;
   type T = bits[32];
 end ElemData.
-<<<<<<< HEAD
-=======
 
 (* Full positional instantiation *)
 interface WordFIFO4 = FIFO(ElemData, 4);
@@ -21,4 +14,3 @@ end WordFIFO4.
 (* Another instantiation *)
 interface WordFIFO8 = FIFO(ElemData, 8);
 end WordFIFO8.
->>>>>>> origin/csp-decomposition

@@ -13,21 +13,12 @@ end MinimalTypes.
 module MinimalTypes;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var n : nat[0..0]; var b : bits[1];
-      var result : bool;
-      N?n; B?b;
-      (* n = 0 rewritten to avoid binary = *)
-      result := true;
-      R!result
-=======
       var n : nat[0..0];
       var b : bits[1];
       begin
         N?n; B?b;
         R!(n = 0)
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

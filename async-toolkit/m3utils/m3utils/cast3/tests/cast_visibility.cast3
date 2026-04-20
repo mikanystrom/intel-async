@@ -6,18 +6,11 @@ end Counter.
 module Counter;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var n : nat[16] := 0;
-      begin
-      *[ Inc?n; n := n + 1; Val!n ]
-      end
-=======
       var n : nat[16];
     begin
       n := 0;
       *[ Inc?n; n := n + 1; Val!n ]
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

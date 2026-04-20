@@ -8,11 +8,7 @@ module ReduceSeq;
       var x : bits[8];
       begin
         x := 0;
-<<<<<<< HEAD
-        <i : 4 : x++>;
-=======
         (; i : 4 : x := x + 1);
->>>>>>> origin/csp-decomposition
         R!x
       end
     }

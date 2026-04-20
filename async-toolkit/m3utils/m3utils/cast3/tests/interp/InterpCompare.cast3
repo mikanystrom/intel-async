@@ -11,21 +11,6 @@ module InterpCompare;
       var a, b : nat[16];
     begin
       a := 5; b := 7;
-<<<<<<< HEAD
-      (* a < b = true *)
-      print(true);
-      (* a > b = false *)
-      print(false);
-      (* a <= b = true *)
-      print(true);
-      (* a >= b = false *)
-      print(false);
-      (* a = b = false *)
-      print(false);
-      (* a # b = true *)
-      print(true);
-      R!true
-=======
       print(a < b);
       print(a > b);
       print(a <= b);
@@ -34,7 +19,6 @@ module InterpCompare;
       print(a # b);
       R!(a < b)
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

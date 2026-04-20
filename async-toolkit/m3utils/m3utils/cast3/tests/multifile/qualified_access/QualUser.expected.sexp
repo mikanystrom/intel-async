@@ -5,10 +5,6 @@
         (port "R" + (field-access (ident "Defs") "word")))))
   (module "QualUser" (exports "QualUser")
     (import (ident "Defs"))
-<<<<<<< HEAD
-    (reveal "(ident "T")" (process
-=======
     (reveal (ident "T") (process
->>>>>>> origin/csp-decomposition
       (chp
         (send (ident "R") (field-access (ident "Defs") "ZERO")))))))

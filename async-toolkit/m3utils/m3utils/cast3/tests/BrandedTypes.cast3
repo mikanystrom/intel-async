@@ -8,15 +8,9 @@ end BrandedTypes.
 module BrandedTypes;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var a : addr_a;
-      begin
-      *[ A?a;
-=======
       *[ var a : addr_a;
          begin
          A?a;
->>>>>>> origin/csp-decomposition
          B!a       (* PASS (was ERROR with branding): addr_a # addr_b *)
          end
        ]

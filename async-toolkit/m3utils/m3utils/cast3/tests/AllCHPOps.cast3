@@ -14,11 +14,7 @@ module AllCHPOps;
     chp {
       var a : nat[16]; var b : nat[16]; var c : nat[16];
       var flag : bool;
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       In1?a;
       In2?b;
       c := a + b;
@@ -40,11 +36,7 @@ module AllCHPOps;
       Flag!flag;
       skip;
       print("done")
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

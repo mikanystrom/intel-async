@@ -30,14 +30,8 @@ module FPRound;
   reveal T = process
     chp {
       var inp  : FPPipelineTypes.stage_data;
-<<<<<<< HEAD
-      var mode : nat[0..3];
-      begin
-
-=======
           mode : nat[0..3];
       begin
->>>>>>> origin/csp-decomposition
       *[ In?inp; Mode?mode;
          Out!inp
        ]

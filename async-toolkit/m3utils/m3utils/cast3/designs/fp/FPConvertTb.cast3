@@ -17,62 +17,6 @@ module FPConvertTb;
 
   reveal T = process
     chp {
-<<<<<<< HEAD
-      (* Test 1: half(1.0) → single(1.0) — exact *)
-      var h_one : bits[16] := 0x3C00;
-      var s_one_expected : bits[32] := 0x3F800000;
-
-      (* Test 2: half(65504) → single(65504) — max finite half, exact *)
-      var h_max : bits[16] := 0x7BFF;
-      var s_max_expected : bits[32] := 0x477FE000;
-
-      (* Test 3: single(1.0000001192...) → half(1.0) — rounding *)
-      var s_near_one : bits[32] := 0x3F800001;
-      var h_one_expected : bits[16] := 0x3C00;
-
-      (* Test 4: single(+Inf) → half(+Inf) *)
-      var s_inf : bits[32] := 0x7F800000;
-      var h_inf_expected : bits[16] := 0x7C00;
-
-      (* Test 5: single(NaN) → half(NaN) *)
-      var s_nan : bits[32] := 0x7FC00000;
-      var h_nan_expected : bits[16] := 0x7E00;
-
-      (* Test 6: single(-0) → half(-0) *)
-      var s_neg_zero : bits[32] := 0x80000000;
-      var h_neg_zero_expected : bits[16] := 0x8000;
-
-      (* Test 7: single(denormal) → half(zero) — underflow *)
-      var s_tiny : bits[32] := 0x00000001;
-      var h_zero_expected : bits[16] := 0x0000;
-
-      (* Test 8: single(65536) → half(Inf) — overflow *)
-      var s_overflow : bits[32] := 0x47800000;
-      var h_overflow_expected : bits[16] := 0x7C00;
-
-      begin
-      print(h_one);
-      print(s_one_expected);
-
-      print(h_max);
-      print(s_max_expected);
-
-      print(s_near_one);
-      print(h_one_expected);
-
-      print(s_inf);
-      print(h_inf_expected);
-
-      print(s_nan);
-      print(h_nan_expected);
-
-      print(s_neg_zero);
-      print(h_neg_zero_expected);
-
-      print(s_tiny);
-      print(h_zero_expected);
-
-=======
       var h_one : bits[16];
           s_one_expected : bits[32];
           h_max : bits[16];
@@ -161,7 +105,6 @@ module FPConvertTb;
          half +Inf = 0x7C00 *)
       s_overflow := 0x47800000;
       h_overflow_expected := 0x7C00;
->>>>>>> origin/csp-decomposition
       print(s_overflow);
       print(h_overflow_expected);
 

@@ -6,11 +6,7 @@ end Node.
 
 module Node;
   reveal T = process
-<<<<<<< HEAD
-    chp { *[ var x : bits[W]; L?x; x += 1; R!x ] }
-=======
     chp { *[ var x : bits[W]; begin L?x; R!(x + 1) end ] }
->>>>>>> origin/csp-decomposition
   end;
 begin
 end Node.
@@ -25,17 +21,10 @@ module Ring;
   const W = 8;
   reveal T = process
     subcells {
-<<<<<<< HEAD
-      var c : array [0..3] of channel(bits[8]);
-      <i : N :
-        var p[i] : Node(W).T(c[i], c[i]);
-      >
-=======
       var c : array [0..N-1] of channel(bits[W]);
       (; i : N :
         var p[i] : new Node(W).T(c[i], c[(i + 1) % N]);
       )
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

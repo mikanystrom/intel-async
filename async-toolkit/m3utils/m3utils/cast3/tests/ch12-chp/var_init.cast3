@@ -3,10 +3,6 @@ interface VarInit;
 end VarInit.
 module VarInit;
   reveal T = process
-<<<<<<< HEAD
-    chp { var count : nat := 0; var x : bits[8]; begin L?x; R!x end }
-=======
     chp { var count : nat[0..99] := 0; var x : bits[8]; begin L?x; R!x end }
->>>>>>> origin/csp-decomposition
   end;
 begin end VarInit.

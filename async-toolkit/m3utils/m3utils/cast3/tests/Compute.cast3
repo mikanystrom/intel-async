@@ -11,21 +11,13 @@ module ComputeImpl exports Compute, Debug;
   reveal T = process
     chp {
       var a, b : nat[8];
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       *[ A?a; B?b;
          print(a);
          print(b);
          S!(a + b)
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

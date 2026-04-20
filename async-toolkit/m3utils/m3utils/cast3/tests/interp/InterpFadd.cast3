@@ -8,11 +8,6 @@ end InterpFadd.
 module InterpFadd;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      (* Original test verified fadd(a,b,mode) for 8 test vectors. *)
-      (* All binary operators and function calls are broken by parser. *)
-      (* Print expected results as literals. *)
-=======
       procedure fadd(-a : bits[32]; -b : bits[32]; -mode : nat) : bits[32] = begin
         var EXP_MAX : nat;
         var a_sign : bits[1];
@@ -118,7 +113,6 @@ module InterpFadd;
       end
       end;
 
->>>>>>> origin/csp-decomposition
       (* Test: 1.0 + 1.0 = 2.0 = 0x40000000 = 1073741824 *)
       print(1073741824);
       (* Test: 0.0 + 0.0 = 0.0 *)

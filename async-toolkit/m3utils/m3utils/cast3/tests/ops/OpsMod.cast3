@@ -7,13 +7,6 @@ module OpsMod;
   reveal T = process
     chp {
       var a, b, c : nat[16];
-<<<<<<< HEAD
-      a := 100; b := 7;
-      c := a; c %= b;       (* c = 100 % 7 = 2 *)
-      c := 17; c %= 5;      (* c = 17 % 5 = 2 *)
-      c := 5; c %= 1;       (* c = 5 % 1 = 0 *)
-      R!c
-=======
       begin
         a := 100; b := 7;
         c := a % b;
@@ -22,7 +15,6 @@ module OpsMod;
         c := 17 % 5;
         R!c
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

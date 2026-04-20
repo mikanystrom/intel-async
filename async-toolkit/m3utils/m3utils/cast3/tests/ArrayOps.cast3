@@ -17,20 +17,12 @@ module ArrayOps;
     chp {
       var w : schedule;
       var acc : word;
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       W?w;
       acc := w[0];
       acc := acc + w[1] + w[2] + w[3];
       Sum!acc
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

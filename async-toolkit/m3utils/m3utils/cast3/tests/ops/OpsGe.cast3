@@ -9,17 +9,6 @@ module OpsGe;
   reveal T = process
     chp {
       var r : bool;
-<<<<<<< HEAD
-
-      (* 10 >= 5 -> true *)
-      r := true;
-
-      (* 5 >= 5 -> true *)
-
-      (* 5 >= 10 -> false: would need runtime *)
-
-      R!r
-=======
       begin
         a := 10; b := 5;
         r := a >= b;
@@ -27,7 +16,6 @@ module OpsGe;
         r := a >= a;
         R!r
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

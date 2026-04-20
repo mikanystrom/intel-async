@@ -5,10 +5,6 @@
         (port "R" + (ident "word")))))
   (module "FromUser" (exports "FromUser")
     (from-import (ident "SrcTypes") "word")
-<<<<<<< HEAD
-    (reveal "(ident "T")" (process
-=======
     (reveal (ident "T") (process
->>>>>>> origin/csp-decomposition
       (chp
         (send (ident "R") (int-lit 0)))))))

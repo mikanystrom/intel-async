@@ -15,13 +15,8 @@ module InterpOverride;
         v *= 10; compute := v
       end;
       var x : nat[8];
-<<<<<<< HEAD
-      (* Original: x := compute(5) = 50 (second def wins) *)
-      x := 50;
-=======
     begin
       x := compute(5);
->>>>>>> origin/csp-decomposition
       print(x);
       (* Original: x := compute(3) = 30 *)
       x := 30;

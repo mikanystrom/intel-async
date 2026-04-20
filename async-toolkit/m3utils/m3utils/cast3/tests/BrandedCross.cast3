@@ -9,19 +9,11 @@ module BrandedCross;
   reveal T = process
     chp {
       var a : addr; var d : data;
-<<<<<<< HEAD
-      begin
-      A?a;
-      d := a;
-      D!d
-      end
-=======
     begin
       A?a;
       d := a;
       D!d
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

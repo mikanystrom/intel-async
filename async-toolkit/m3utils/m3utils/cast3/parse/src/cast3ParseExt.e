@@ -419,21 +419,12 @@ decl: { val : TEXT; }
   guarantee_expr  { $$.val := "    (guarantee " & Q($1) & " " & $2 & ")" }
   invariant_expr  { $$.val := "    (invariant " & Q($1) & " " & $2 & ")" }
   ghost_var   { $$.val := "    (ghost-var " & Q($1) & " " & $2 & ")" }
-<<<<<<< HEAD
-  proc_sig    { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  proc_def    { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
-  task_sig    { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  task_def    { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
-  ext_proc    { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
-  ext_proc_bind { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      (binding " & Q($4) & " " & Q($5) & "))" }
-=======
   ext_proc          { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   proc_sig          { $$.val := "    (func-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   proc_def          { $$.val := "    (func-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_sig          { $$.val := "    (task-forward " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   task_def          { $$.val := "    (task-def " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   ext_proc_bind     { $$.val := "    (func-external " & Q($1) & "\n      (formals " & $2 & ")\n      " & $3 & "\n      (binding " & Q($4) & " " & Q($5) & "))" }
->>>>>>> origin/csp-decomposition
 
 opt_return_type: { val : TEXT; }
   empty { $$.val := "(void-type)" }
@@ -520,31 +511,19 @@ subcells_stmt: { val : TEXT; }
   chan_decl_slack { $$.val := "        (chan-decl " & Q($1) & " " & $2 & " (slack " & $3 & "))" }
   instance {
     IF Text.Empty($4) THEN
-<<<<<<< HEAD
-      $$.val := "        (new-instance " & Q($1) & "\n          " & LvalToType($2) & "\n          (bindings " & $3 & "))"
-=======
       $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))"
->>>>>>> origin/csp-decomposition
     ELSE
       VAR sep := Text.FindChar($4, '\001');
       BEGIN
         IF sep = 0 THEN
           VAR bindings := Text.Sub($4, 1);
           BEGIN
-<<<<<<< HEAD
-            $$.val := "        (instance " & Q($1) & "\n          " & LvalToType($2) & "\n          (actuals " & $3 & ")\n          (bindings " & bindings & "))"
-=======
             $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & bindings & "))"
->>>>>>> origin/csp-decomposition
           END
         ELSE
           VAR
             member := Text.Sub($4, 0, sep);
             bindings := Text.Sub($4, sep + 1);
-<<<<<<< HEAD
-            gen_name := UnwrapQName(LvalToType($2));
-=======
->>>>>>> origin/csp-decomposition
           BEGIN
             $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
                       & $2 & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
@@ -556,31 +535,19 @@ subcells_stmt: { val : TEXT; }
   }
   array_inst {
     IF Text.Empty($5) THEN
-<<<<<<< HEAD
-      $$.val := "        (new-instance " & Q($1) & "\n          " & LvalToType($3) & "\n          (bindings " & $4 & "))"
-=======
       $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (bindings " & $4 & "))"
->>>>>>> origin/csp-decomposition
     ELSE
       VAR sep := Text.FindChar($5, '\001');
       BEGIN
         IF sep = 0 THEN
           VAR bindings := Text.Sub($5, 1);
           BEGIN
-<<<<<<< HEAD
-            $$.val := "        (instance " & Q($1) & "\n          " & LvalToType($3) & "\n          (actuals " & $4 & ")\n          (bindings " & bindings & "))"
-=======
             $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & bindings & "))"
->>>>>>> origin/csp-decomposition
           END
         ELSE
           VAR
             member := Text.Sub($5, 0, sep);
             bindings := Text.Sub($5, sep + 1);
-<<<<<<< HEAD
-            gen_name := UnwrapQName(LvalToType($3));
-=======
->>>>>>> origin/csp-decomposition
           BEGIN
             $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
                       & $3 & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings "
@@ -592,31 +559,19 @@ subcells_stmt: { val : TEXT; }
   }
   new_instance {
     IF Text.Empty($4) THEN
-<<<<<<< HEAD
-      $$.val := "        (new-instance " & Q($1) & "\n          " & LvalToType($2) & "\n          (bindings " & $3 & "))"
-=======
       $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))"
->>>>>>> origin/csp-decomposition
     ELSE
       VAR sep := Text.FindChar($4, '\001');
       BEGIN
         IF sep = 0 THEN
           VAR bindings := Text.Sub($4, 1);
           BEGIN
-<<<<<<< HEAD
-            $$.val := "        (new-instance " & Q($1) & "\n          " & LvalToType($2) & "\n          (actuals " & $3 & ")\n          (bindings " & bindings & "))"
-=======
             $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & bindings & "))"
->>>>>>> origin/csp-decomposition
           END
         ELSE
           VAR
             member := Text.Sub($4, 0, sep);
             bindings := Text.Sub($4, sep + 1);
-<<<<<<< HEAD
-            gen_name := UnwrapQName(LvalToType($2));
-=======
->>>>>>> origin/csp-decomposition
           BEGIN
             $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
                       & $2 & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
@@ -628,31 +583,19 @@ subcells_stmt: { val : TEXT; }
   }
   new_array_inst {
     IF Text.Empty($5) THEN
-<<<<<<< HEAD
-      $$.val := "        (new-instance " & Q($1) & "\n          " & LvalToType($3) & "\n          (bindings " & $4 & "))"
-=======
       $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (bindings " & $4 & "))"
->>>>>>> origin/csp-decomposition
     ELSE
       VAR sep := Text.FindChar($5, '\001');
       BEGIN
         IF sep = 0 THEN
           VAR bindings := Text.Sub($5, 1);
           BEGIN
-<<<<<<< HEAD
-            $$.val := "        (new-instance " & Q($1) & "\n          " & LvalToType($3) & "\n          (actuals " & $4 & ")\n          (bindings " & bindings & "))"
-=======
             $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & bindings & "))"
->>>>>>> origin/csp-decomposition
           END
         ELSE
           VAR
             member := Text.Sub($5, 0, sep);
             bindings := Text.Sub($5, sep + 1);
-<<<<<<< HEAD
-            gen_name := UnwrapQName(LvalToType($3));
-=======
->>>>>>> origin/csp-decomposition
           BEGIN
             $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
                       & $3 & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings "
@@ -732,13 +675,9 @@ type_expr: { val : TEXT; }
   port_type  { $$.val := "(port-type " & $1 & ")" }
   shared_type { $$.val := "(shared-type " & $1 & ")" }
   nil_type   { $$.val := "(nil-type)" }
-<<<<<<< HEAD
-  named_type { $$.val := LvalToType($1) }
-=======
   named_type { $$.val := $1 }
   inst_type  { $$.val := "(instantiated-type " & $1 & " (actuals " & $2 & "))" }
   inst_qual_type { $$.val := "(inst-type " & $1 & " (actuals " & $2 & ") " & Q($3) & ")" }
->>>>>>> origin/csp-decomposition
 
 port_list: { val : TEXT; }
   empty  { $$.val := "" }
@@ -899,11 +838,8 @@ var_block_item: { val : TEXT; }
   init         { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
   with_var     { $$.val := ExpandVarDecls($1, $2) }
   with_var_init { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
-<<<<<<< HEAD
-=======
   ghost         { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")" }
   ghost_init    { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
->>>>>>> origin/csp-decomposition
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }

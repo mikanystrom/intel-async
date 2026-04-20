@@ -17,15 +17,6 @@ module ReduceLoops;
     chp {
       var a : array [0..7] of nat[8];
       var b : array [0..7] of bool;
-<<<<<<< HEAD
-      <i : N : In?a[i] >;
-      <i : N : b[i] := true >;
-      Sum  ! <+ i : N : a[i] >;
-      Prod ! <* i : N : a[i] >;
-      AllSet ! <& i : N : b[i] >;
-      AnySet ! <| i : N : b[i] >;
-      Par  ! <^ i : N : a[i] >
-=======
       begin
         (; i : N : In?a[i] );
         (; i : N : b[i] := (a[i] # 0) );
@@ -35,7 +26,6 @@ module ReduceLoops;
         AnySet ! (| i : N : b[i] );
         Par  ! (^ i : N : a[i] )
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

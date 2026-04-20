@@ -5,17 +5,10 @@ module BitsNatAssign;
     chp {
       var a : bits[16];
       var b : nat[16];
-<<<<<<< HEAD
-      begin
-      a := 42;
-      b := a    (* PASS (bits/nat are mutual subtypes): bits[16] NOT assignable to nat[16] *)
-      end
-=======
     begin
       a := 42;
       b := a    (* PASS (bits/nat are mutual subtypes): bits[16] NOT assignable to nat[16] *)
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

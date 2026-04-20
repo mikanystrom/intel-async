@@ -8,11 +8,7 @@ module AllCompare;
     chp {
       var a, b : nat[8];
       var r : bool;
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       *[ A?a; B?b;
          r := a = b;
          r := a # b;
@@ -22,11 +18,7 @@ module AllCompare;
          r := a >= b;
          R!r
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

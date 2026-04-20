@@ -12,21 +12,13 @@ module ChannelRecord;
   reveal T = process
     chp {
       var p : packet;
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       *[ In?p;
          p.src := p.dst;
          p.dst := 0;
          Out!p
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

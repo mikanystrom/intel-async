@@ -7,19 +7,12 @@ module OpAssignRange;
   reveal T = process
     chp {
       var x : nat[8];
-<<<<<<< HEAD
-      L?x;
-      [ true -> x := 42; R!x
-      [] else -> R!x
-      ]
-=======
       begin
         L?x;
         [ x = 0 -> R!x
         [] else -> x := x - 1; R!x
         ]
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

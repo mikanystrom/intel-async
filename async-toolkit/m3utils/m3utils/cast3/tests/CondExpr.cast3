@@ -11,16 +11,11 @@ module CondExpr;
       var x : nat[8];
       begin
       *[
-<<<<<<< HEAD
-        L?x;
-        R!(? x > 10 -> x : 0)
-=======
         var x : nat[8];
         begin
         L?x;
         R!(? x > 10 -> x : 0)
         end
->>>>>>> origin/csp-decomposition
       ]
       end
     }

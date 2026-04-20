@@ -11,16 +11,10 @@ module PercentSlash;
   reveal T = process
     chp {
       var a, q, r : nat[16];
-<<<<<<< HEAD
-      *[ A?a;
-         q := a; q /= 7;
-         r := a; r %= 7;
-=======
       begin
         *[ A?a;
          q := a / 7;
          r := a % 7;
->>>>>>> origin/csp-decomposition
          Q!q; R!r
        ]
       end

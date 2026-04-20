@@ -7,14 +7,6 @@ module OpsShr;
   reveal T = process
     chp {
       var a, c : bits[16];
-<<<<<<< HEAD
-      a := 16_FF00;
-      c := a; c >>= 1;      (* c = 0xFF00 >> 1 = 0x7F80 *)
-      c := a; c >>= 4;      (* c = 0xFF00 >> 4 = 0x0FF0 *)
-      c := a; c >>= 8;      (* c = 0xFF00 >> 8 = 0x00FF *)
-      c := 16_F000; c >>= 12; (* c = 0xF000 >> 12 = 0x000F *)
-      R!c
-=======
       begin
         a := 16_FF00;
         c := a >> 1;
@@ -23,7 +15,6 @@ module OpsShr;
         c := 16_F000 >> 12;
         R!c
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

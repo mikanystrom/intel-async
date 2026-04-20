@@ -19,12 +19,7 @@ module InterpM3Block;
         print(y);
         var z : nat[8];
         begin
-<<<<<<< HEAD
-          var z : nat[8];
-          z := x; z += 5;
-=======
           z := x + 5;
->>>>>>> origin/csp-decomposition
           print(z)
         end
       end;

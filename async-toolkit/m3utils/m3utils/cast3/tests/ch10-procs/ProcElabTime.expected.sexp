@@ -8,10 +8,6 @@
       (nat-unbounded)
       (assign (ident "square") (mul (ident "x") (ident "x"))))
     (const-def "LIMIT" (call "square" (int-lit 10)))
-<<<<<<< HEAD
-    (reveal "(ident "T")" (process
-=======
     (reveal (ident "T") (process
->>>>>>> origin/csp-decomposition
       (chp
         (send (ident "R") (ident "LIMIT")))))))

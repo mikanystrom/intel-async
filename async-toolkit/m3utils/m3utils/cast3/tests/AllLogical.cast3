@@ -8,11 +8,7 @@ module AllLogical;
     chp {
       var a, b : bits[16];
       var r : bits[16];
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       *[ A?a; B?b;
          r := a & b;
          r := a | b;
@@ -22,11 +18,7 @@ module AllLogical;
          r := a >> 4;
          R!r
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

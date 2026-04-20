@@ -7,15 +7,10 @@ interface Ring(M : nat);
     = begin sub := (a - b + M) % M end;
 end Ring.
 
-<<<<<<< HEAD
-interface Mod60 = Ring(60); end Mod60.
-interface Mod24 = Ring(24); end Mod24.
-=======
 interface Mod60 = Ring(60);
 end Mod60.
 interface Mod24 = Ring(24);
 end Mod24.
->>>>>>> origin/csp-decomposition
 
 interface Clock;
   type T <: process (
@@ -30,18 +25,11 @@ module Clock;
   import Mod24;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var s : Mod60.T := 0;
-      var m : Mod60.T := 0;
-      var h : Mod24.T := 0;
-      begin
-=======
       var s : Mod60.T;
       var m : Mod60.T;
       var h : Mod24.T;
     begin
       s := 0; m := 0; h := 0;
->>>>>>> origin/csp-decomposition
       *[ Seconds!s, Minutes!m, Hours!h;
          s := Mod60.add(s, 1);
          [ s = 0 -> m := Mod60.add(m, 1);
@@ -51,11 +39,7 @@ module Clock;
          : s # 0 -> skip
          ]
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

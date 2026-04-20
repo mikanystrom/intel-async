@@ -27,45 +27,6 @@ module FPFMAUnpack;
   reveal T = process
     chp {
       var a : bits[32];
-<<<<<<< HEAD
-      var b : bits[32];
-      var c : bits[32];
-      var out : FPFMATypes.fma_data;
-      var a_sign : bits[1];
-      var a_mant : bits[26];
-      var a_exp : nat;
-      var b_sign : bits[1];
-      var b_mant : bits[26];
-      var b_exp : nat;
-      var c_sign : bits[1];
-      var c_mant : bits[26];
-      var c_exp : nat;
-      begin
-
-      begin
-      *[ A?a; B?b; C?c;
-
-         (* Unpack A *)
-         a_sign := a{31:31};
-         a_exp := a{30:23};
-         a_mant := a{22:0};
-         a_mant |= 16_800000;
-
-         (* Unpack B *)
-         b_sign := b{31:31};
-         b_exp := b{30:23};
-         b_mant := b{22:0};
-         b_mant |= 16_800000;
-
-         (* Unpack C *)
-         c_sign := c{31:31};
-         c_exp := c{30:23};
-         c_mant := c{22:0};
-         c_mant |= 16_800000;
-
-         (* Pack — degraded: cannot use pack() *)
-         out := 0;
-=======
           b : bits[32];
           c : bits[32];
           out : FPFMATypes.fma_data;
@@ -129,7 +90,6 @@ module FPFMAUnpack;
          s.c_is_zero      := c_is_zero;
          s.reserved       := 0;
          out := pack(s);
->>>>>>> origin/csp-decomposition
 
          Out!out, RawA!a, RawB!b, RawC!c
          end

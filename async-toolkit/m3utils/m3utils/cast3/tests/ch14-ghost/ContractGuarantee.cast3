@@ -7,12 +7,7 @@ end ContractGuarantee.
 module ContractGuarantee;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      ghost n := 0;
-      var i : nat[8] := 0;
-=======
       var i : nat[8];
->>>>>>> origin/csp-decomposition
       begin
         ghost n := 0;
         i := 0;

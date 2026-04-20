@@ -9,15 +9,10 @@ module ProbeGuard;
   reveal T = process
     chp {
       var a, b : nat[8];
-<<<<<<< HEAD
-      *[ [ #A -> A?a; R!a
-         : #B -> B?b; R!b
-=======
       begin
         *[ [ #A & #B -> A?a, B?b; R!(a + b)
          : #A & ~#B -> A?a; R!a
          : ~#A & #B -> B?b; R!b
->>>>>>> origin/csp-decomposition
          ]
        ]
       end

@@ -30,18 +30,6 @@ module FPFMA;
   reveal T = process
     chp {
       var a      : fp_word;
-<<<<<<< HEAD
-      var b      : fp_word;
-      var c      : fp_word;
-      var mode   : nat[0..3];
-      var result : fp_word;
-      var flags  : bits[4];
-      begin
-
-      var running : bool;
-
-    begin
-=======
           b      : fp_word;
           c      : fp_word;
           mode   : nat[0..3];
@@ -49,7 +37,6 @@ module FPFMA;
           flags  : bits[4];
           running : bool;
       begin
->>>>>>> origin/csp-decomposition
       running := true;
         var a_sign : bits[1];
         var a_exp : bits[8];
@@ -75,27 +62,6 @@ module FPFMA;
         A?a; B?b; C?c; Mode?mode;
         flags := 0;
 
-<<<<<<< HEAD
-        // 1. UNPACK — degraded (no unpack call)
-        a_sign := a{31:31};
-        a_exp := a{30:23};
-        a_mant := a{22:0};
-        a_mant |= 16_800000;
-
-        b_sign := b{31:31};
-        b_exp := b{30:23};
-        b_mant := b{22:0};
-        b_mant |= 16_800000;
-
-        c_sign := c{31:31};
-        c_exp := c{30:23};
-        c_mant := c{22:0};
-        c_mant |= 16_800000;
-
-        // 2. SPECIAL CASES — fully degraded
-        is_special := false;
-        result := 0;
-=======
         // === Step 1: Unpack via record unpack ===
         var ua : fp_ieee_fields := unpack(a, fp_ieee_fields);
             ub : fp_ieee_fields := unpack(b, fp_ieee_fields);
@@ -177,7 +143,6 @@ module FPFMA;
 
         [] (a_is_zero = true) | (b_is_zero = true) ->
           result := c
->>>>>>> origin/csp-decomposition
 
         [ is_special -> skip
         [] else ->
@@ -199,11 +164,6 @@ module FPFMA;
 
           packed_mant := sum_mant{46:24};
 
-<<<<<<< HEAD
-          // Pack — degraded
-          result := sum_sign;
-          result <<= 31
-=======
           var packed_mant : bits[23] := (sum_mant >> 24) & MANT_MASK;
               rf : fp_ieee_fields;
           begin
@@ -212,7 +172,6 @@ module FPFMA;
           rf.mant := packed_mant;
           result := pack(rf)
           end
->>>>>>> origin/csp-decomposition
         ];
 
         // Output
@@ -225,11 +184,6 @@ module FPFMA;
         end
 
       ] ]
-<<<<<<< HEAD
-        end
-    end
-=======
->>>>>>> origin/csp-decomposition
       end
     }
   end;

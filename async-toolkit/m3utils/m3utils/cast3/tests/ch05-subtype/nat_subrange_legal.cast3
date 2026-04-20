@@ -8,14 +8,9 @@ end NatSubrangeLegal.
 module NatSubrangeLegal;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var n : narrow;
-      var w : wide;
-=======
       var
         n : narrow;
         w : wide;
->>>>>>> origin/csp-decomposition
       begin
         n := 50;
         w := n;

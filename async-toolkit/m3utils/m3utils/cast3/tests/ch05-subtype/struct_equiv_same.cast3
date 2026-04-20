@@ -14,14 +14,9 @@ end StructEquivSame.
 module StructEquivSame;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var a : point_a;
-      var b : point_b;
-=======
       var
         a : point_a;
         b : point_b;
->>>>>>> origin/csp-decomposition
       begin
         a.x := 10;
         a.y := 20;

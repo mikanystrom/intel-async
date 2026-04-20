@@ -9,16 +9,9 @@ module PrsBlock;
   reveal T = process
     chp {
       var a, b : bool;
-<<<<<<< HEAD
-      var y : bool;
-      *[ A?a, B?b;
-         y := a;
-         Y!y
-=======
       begin
         *[ A?a, B?b;
          Y!(a & b)
->>>>>>> origin/csp-decomposition
        ]
       end
     }

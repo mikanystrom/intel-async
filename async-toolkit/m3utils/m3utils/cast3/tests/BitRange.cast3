@@ -7,20 +7,12 @@ module BitRange;
   reveal T = process
     chp {
       var x : bits[32];
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       *[ A?x;
          Lo!x{7:0};
          Hi!x{31:24}
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

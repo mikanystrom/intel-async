@@ -27,19 +27,10 @@ module FPMul;
   reveal T = process
     chp {
       var a      : fp_word;
-<<<<<<< HEAD
-      var b      : fp_word;
-      var mode   : nat[0..3];
-      var result : fp_word;
-      var flags  : bits[4];
-      begin
-
-=======
           b      : fp_word;
           mode   : nat[0..3];
           result : fp_word;
           flags  : bits[4];
->>>>>>> origin/csp-decomposition
       begin
         var a_sign : bits[1];
         var a_exp : nat;
@@ -60,18 +51,6 @@ module FPMul;
       begin
       *[ A?a; B?b; Mode?mode;
 
-<<<<<<< HEAD
-         (* 1. UNPACK *)
-         a_sign := a{31 : 31};
-         a_exp := a{30 : 23};
-         a_mant := a{22 : 0};
-         b_sign := b{31 : 31};
-         b_exp := b{30 : 23};
-         b_mant := b{22 : 0};
-
-         a_mant |= 16_800000;
-         b_mant |= 16_800000;
-=======
          (* ======================================================= *)
          (* 1. UNPACK — extract IEEE 754 fields via record unpack   *)
          (* ======================================================= *)
@@ -84,16 +63,11 @@ module FPMul;
              b_exp  : nat := ub.exp;
              b_mant : bits[M + 2] := ub.mant;
          begin
->>>>>>> origin/csp-decomposition
 
          (* 2. RESULT SIGN *)
          r_sign := a_sign;
          r_sign ^= b_sign;
 
-<<<<<<< HEAD
-         (* 3. SPECIAL CASES — fully degraded *)
-         is_special := false;
-=======
          (* ======================================================= *)
          (* 2. RESULT SIGN                                          *)
          (* ======================================================= *)
@@ -110,13 +84,9 @@ module FPMul;
              b_is_zero : bool := (ub.exp = 0) & (ub.mant = 0);
              is_special : bool := false;
          begin
->>>>>>> origin/csp-decomposition
          flags := 0;
          result := 0;
 
-<<<<<<< HEAD
-         [ is_special -> skip
-=======
          [ a_is_nan = true ->
              result := a | QNAN_BIT;
              is_special := true
@@ -190,19 +160,8 @@ module FPMul;
              r_mant := product{2 * M + 1 : M};
              sticky := (product{M - 1 : 0} # 0);
              r_exp_raw := r_exp_raw + 1
->>>>>>> origin/csp-decomposition
          [] else ->
 
-<<<<<<< HEAD
-         (* 4. MULTIPLY MANTISSAS *)
-         product := a_mant;
-         product *= b_mant;
-
-         (* 5. ADD EXPONENTS *)
-         r_exp := a_exp;
-         r_exp += b_exp;
-         r_exp -= BIAS;
-=======
          (* Handle exponent underflow *)
          [ r_exp_raw < 1 ->
              var shift : nat := 1 - r_exp_raw;
@@ -231,7 +190,6 @@ module FPMul;
              round_bit : bits[1] := r_mant{0:0};
              round_up : bool := false;
          begin
->>>>>>> origin/csp-decomposition
 
          (* 6. NORMALIZE *)
          sticky := 0;
@@ -250,8 +208,6 @@ module FPMul;
          result := r_sign;
          result <<= 31
 
-<<<<<<< HEAD
-=======
          (* ======================================================= *)
          (* 8. PACK — reconstruct IEEE 754 word via record pack     *)
          (* ======================================================= *)
@@ -282,7 +238,6 @@ module FPMul;
          end
 
          [] else -> skip
->>>>>>> origin/csp-decomposition
          ];
 
          Result!result;

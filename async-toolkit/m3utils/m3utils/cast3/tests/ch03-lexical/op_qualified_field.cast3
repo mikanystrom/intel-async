@@ -10,19 +10,12 @@ end OpQualifiedField.
 module OpQualifiedField;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var p : pair;
-      p.x := 10;
-      p.y := 20;
-      R!(p.x)
-=======
       var p : OpQualifiedTypes.pair;
       begin
         p.x := 10;
         p.y := 20;
         R!(p.x + p.y)
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

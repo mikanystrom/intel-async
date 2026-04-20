@@ -21,37 +21,6 @@ module FPFMAAdd;
   reveal T = process
     chp {
       var inp : FPFMATypes.fma_data;
-<<<<<<< HEAD
-      var out : FPFMATypes.fma_data;
-      var sign_a : bits[1];
-      var r_exp : nat;
-      var mant_a : bits[26];
-      var sign_b : bits[1];
-      var mant_b : bits[26];
-      var r_sign : bits[1];
-      var r_mant : bits[26];
-      var g_not_special : bool;
-      var g_same_sign : bool;
-      var g_a_ge_b : bool;
-      begin
-
-      *[ In?inp;
-
-         sign_a := inp{90:90};
-         r_exp := inp{89:81};
-         mant_a := inp{80:55};
-         sign_b := inp{182:182};
-         mant_b := inp{150:125};
-
-         r_sign := sign_a;
-         r_mant := 0;
-
-         g_not_special := true;  (* degraded *)
-         #[ g_not_special ->
-             g_same_sign := true;  (* degraded: should be (sign_a = sign_b) *)
-             [ g_same_sign ->
-                 r_mant := mant_a; r_mant += mant_b
-=======
           out : FPFMATypes.fma_data;
       begin
       *[ In?inp;
@@ -71,7 +40,6 @@ module FPFMAAdd;
          #[ rr.is_special = 0 ->
              [ sign_a = sign_b ->
                  r_mant := mant_a + mant_b
->>>>>>> origin/csp-decomposition
              [] else ->
                  g_a_ge_b := true;  (* degraded *)
                  [ g_a_ge_b ->
@@ -83,9 +51,6 @@ module FPFMAAdd;
              ]
          ];
 
-<<<<<<< HEAD
-         out := inp;
-=======
          (* Pack result form *)
          var ro : FPFMATypes.fma_result_fields;
          begin
@@ -98,7 +63,6 @@ module FPFMAAdd;
          ro.flags          := flags;
          ro.reserved       := 0;
          out := pack(ro);
->>>>>>> origin/csp-decomposition
 
          Out!out
          end

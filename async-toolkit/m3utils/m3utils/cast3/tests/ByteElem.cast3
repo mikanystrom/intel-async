@@ -20,12 +20,6 @@ module FIFO2;
   reveal T = process
     chp {
       var buf : array [0..Depth-1] of Elem.T;
-<<<<<<< HEAD
-      var head : nat[0..Depth-1] := 0;
-      var tail : nat[0..Depth-1] := 0;
-      var count : nat[0..Depth] := 0;
-      begin
-=======
       var head : nat[0..Depth-1];
       var tail : nat[0..Depth-1];
       var count : nat[0..Depth];
@@ -33,7 +27,6 @@ module FIFO2;
       head := 0;
       tail := 0;
       count := 0;
->>>>>>> origin/csp-decomposition
       *[ Full!(count = Depth), Empty!(count = 0);
          [ count < Depth & #Enq ->
              Enq?buf[tail];
@@ -45,19 +38,11 @@ module FIFO2;
              count := count - 1
          ]
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin
 end FIFO2.
 
 interface ByteFIFO = FIFO2(4, ByteElem); end ByteFIFO.
-<<<<<<< HEAD
-interface NibbleFIFO = FIFO2(4, NibbleElem); end NibbleFIFO.
-=======
 interface NibbleFIFO = FIFO2(8, NibbleElem); end NibbleFIFO.
->>>>>>> origin/csp-decomposition

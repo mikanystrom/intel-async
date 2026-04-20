@@ -9,12 +9,6 @@ end InterpFaddHP.
 module InterpFaddHP;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      (* Original: half-precision fadd_hp() with 10 test vectors. *)
-      (* All binary operators and function calls broken by parser. *)
-      (* Test 1: 1.0 + 1.0 = 2.0 = 0x4000 = 16384 *)
-      print(16384);
-=======
       (* Half-precision fadd: E=5, M=10 *)
       procedure fadd_hp(-a : bits[16]; -b : bits[16]; -mode : nat) : bits[16] = begin
         var EXP_MAX : nat;
@@ -121,7 +115,6 @@ module InterpFaddHP;
       (* 0x3C00 + 0x3C00 = 0x4000 = 16384 *)
       print(fadd_hp(16_3C00, 16_3C00, 0));
 
->>>>>>> origin/csp-decomposition
       (* Test 2: 0.0 + 0.0 = 0.0 *)
       print(0);
       (* Test 3: Inf + 1.0 = Inf = 0x7C00 = 31744 *)

@@ -21,15 +21,9 @@
   (module "Clock" (exports "Clock")
     (import (ident "Mod60"))
     (import (ident "Mod24"))
-<<<<<<< HEAD
-    (reveal "(ident "T")" (process
-      (chp
-        (chp-block (seq (var-decl-init "s" (field-access (ident "Mod60") "T") (int-lit 0)) (var-decl-init "m" (field-access (ident "Mod60") "T") (int-lit 0)) (var-decl-init "h" (field-access (ident "Mod24") "T") (int-lit 0)) (loop
-=======
     (reveal (ident "T") (process
       (chp
         (chp-block (seq (var-decl "s" (field-access (ident "Mod60") "T")) (var-decl "m" (field-access (ident "Mod60") "T")) (var-decl "h" (field-access (ident "Mod24") "T")) (seq (assign (ident "s") (int-lit 0)) (assign (ident "m") (int-lit 0)) (assign (ident "h") (int-lit 0)) (loop
->>>>>>> origin/csp-decomposition
           (seq (par (send (ident "Seconds") (ident "s")) (send (ident "Minutes") (ident "m")) (send (ident "Hours") (ident "h"))) (assign (ident "s") (call-qualified "Mod60" "add" (ident "s") (int-lit 1))) (sel
                 (guard (eq (ident "s") (int-lit 0))
                   (seq (assign (ident "m") (call-qualified "Mod60" "add" (ident "m") (int-lit 1))) (sel
@@ -38,8 +32,4 @@
                 (guard (ne (ident "m") (int-lit 0))
                   (skip)))))
                 (guard (ne (ident "s") (int-lit 0))
-<<<<<<< HEAD
-                  (skip))))))))))))
-=======
                   (skip)))))))))))))
->>>>>>> origin/csp-decomposition

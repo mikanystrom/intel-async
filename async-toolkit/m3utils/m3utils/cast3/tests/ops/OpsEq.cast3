@@ -10,21 +10,6 @@ module OpsEq;
     chp {
       var a, b, diff : nat[16];
       var r : bool;
-<<<<<<< HEAD
-      a := 5; b := 5;
-
-      (* Test a = b (5 = 5 -> true): subtract and check zero *)
-      diff := a; diff -= b;
-      r := false;
-      [ diff -> skip [] else -> r := true ];
-
-      (* Test a = 6 (5 = 6 -> false): *)
-      diff := a; diff -= 6;
-      [ diff -> skip [] else -> r := false ];
-
-      r := true;
-      R!r
-=======
       begin
         a := 5; b := 5;
         r := a = b;
@@ -32,7 +17,6 @@ module OpsEq;
         r := 0 = 0;
         R!r
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

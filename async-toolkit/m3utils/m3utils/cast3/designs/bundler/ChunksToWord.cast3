@@ -18,16 +18,9 @@ module ChunksToWord;
   reveal T = process
     chp {
       var chunks : array [0..15] of bits[2];
-<<<<<<< HEAD
-      var w : bits[32];
-      var i : nat[0..15];
-      begin
-
-=======
           w : bits[32];
           i : nat[0..15];
       begin
->>>>>>> origin/csp-decomposition
       *[
         In?chunks;
         // Assemble: pack 16 two-bit chunks into a 32-bit word

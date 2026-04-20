@@ -7,13 +7,6 @@ module OpsNeg;
   reveal T = process
     chp {
       var a, c : int[16];
-<<<<<<< HEAD
-      a := 42;
-      c := -a;              (* c = -42 *)
-      c := -42;             (* c = -42 *)
-      c := -(-a);           (* c = 42 *)
-      R!c
-=======
       begin
         a := 42;
         c := -a;
@@ -22,7 +15,6 @@ module OpsNeg;
         c := -(-a);  (* double negation *)
         R!c
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

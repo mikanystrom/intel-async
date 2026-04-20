@@ -4,11 +4,7 @@ interface ProcLocal;
 end ProcLocal.
 module ProcLocal;
   procedure double(-x : bits[8]) : bits[8] =
-<<<<<<< HEAD
-  begin double := x end;
-=======
   begin double := x + x end;
->>>>>>> origin/csp-decomposition
   reveal T = process
     chp {
       var x : bits[8];

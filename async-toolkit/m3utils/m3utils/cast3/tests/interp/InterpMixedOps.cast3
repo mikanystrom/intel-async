@@ -10,17 +10,9 @@ module InterpMixedOps;
     chp {
       var a, b, c : nat[16];
       var result : nat[16];
-<<<<<<< HEAD
-      (* (a + b) * c - (b % c) = 137 * 8 - 5 = 1096 - 5 = 1091 *)
-      result := a; result += b; result *= c;
-      var tmp : nat[16];
-      tmp := b; tmp %= c;
-      result -= tmp;
-=======
     begin
       a := 100; b := 37; c := 8;
       result := (a + b) * c - (b % c);
->>>>>>> origin/csp-decomposition
       print(result);
       (* a ** 2 + b ** 2 = 10000 + 1369 = 11369 *)
       result := 11369;

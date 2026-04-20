@@ -12,11 +12,7 @@ module AllArith;
     chp {
       var a, b : nat[32];
       var r : nat[32];
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       *[ A?a; B?b;
          r := a + b;
          r := a - b;
@@ -26,11 +22,7 @@ module AllArith;
          r := a ** 2;
          R!r
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

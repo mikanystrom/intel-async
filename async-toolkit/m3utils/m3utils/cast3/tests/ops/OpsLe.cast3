@@ -9,17 +9,6 @@ module OpsLe;
   reveal T = process
     chp {
       var r : bool;
-<<<<<<< HEAD
-
-      (* 5 <= 10 -> true *)
-      r := true;
-
-      (* 5 <= 5 -> true *)
-
-      (* 10 <= 5 -> false: would need runtime *)
-
-      R!r
-=======
       begin
         a := 5; b := 10;
         r := a <= b;
@@ -28,7 +17,6 @@ module OpsLe;
         r := 5 <= 5;
         R!r
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

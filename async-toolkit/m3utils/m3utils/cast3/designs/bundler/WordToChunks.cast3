@@ -29,16 +29,9 @@ module WordToChunks;
   reveal T = process
     chp {
       var w : bits[32];
-<<<<<<< HEAD
-      var chunks : array [0..15] of bits[2];
-      var i : nat[0..15];
-      begin
-
-=======
           chunks : array [0..15] of bits[2];
           i : nat[0..15];
       begin
->>>>>>> origin/csp-decomposition
       *[
         In?w;
         // Disassemble: extract 16 two-bit chunks, LSB first

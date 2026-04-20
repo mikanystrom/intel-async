@@ -4,12 +4,7 @@ interface BitsizeBytesize;
   type byte = nat[8];
   const PIXEL_BITS = bitsize(pixel);
   const PIXEL_BYTES = bytesize(pixel);
-<<<<<<< HEAD
-  type nat8 = nat[8];
-  const NAT8_BITS = bitsize(nat8);
-=======
   const NAT8_BITS = bitsize(byte);
->>>>>>> origin/csp-decomposition
   type T <: process (-L : port pixel; +R : port bits[PIXEL_BITS]);
 end BitsizeBytesize.
 
@@ -18,20 +13,12 @@ module BitsizeBytesize;
     chp {
       var p : pixel;
       var raw : bits[32];
-<<<<<<< HEAD
-      begin
-=======
     begin
->>>>>>> origin/csp-decomposition
       *[ L?p;
          raw := 0;
          R!raw
        ]
-<<<<<<< HEAD
-      end
-=======
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

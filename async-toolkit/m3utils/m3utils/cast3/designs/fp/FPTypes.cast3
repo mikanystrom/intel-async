@@ -13,15 +13,7 @@
  * Original parameterized expressions preserved in comments.
  *)
 
-<<<<<<< HEAD
-interface FPTypes;
-
-  (* Parameters — fixed to single precision *)
-  const E = 8;
-  const M = 23;
-=======
 interface FPTypes(E : nat; M : nat);
->>>>>>> origin/csp-decomposition
 
   (* ================================================================ *)
   (* Derived constants (pre-computed for SP: E=8, M=23)               *)

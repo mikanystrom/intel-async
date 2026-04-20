@@ -21,18 +21,10 @@ module FPMulIntf;
   reveal T = process
     chp {
       var a      : bits[32];
-<<<<<<< HEAD
-      var b      : bits[32];
-      var mode   : nat[0..3];
-      var result : bits[32];
-      var flags  : bits[4];
-      begin
-=======
           b      : bits[32];
           mode   : nat[0..3];
           result : bits[32];
           flags  : bits[4];
->>>>>>> origin/csp-decomposition
 
       begin
         var a_sign : bits[1];
@@ -50,14 +42,6 @@ module FPMulIntf;
       *[ A?a; B?b; Mode?mode;
 
          (* Unpack *)
-<<<<<<< HEAD
-         a_sign := a{Types.SIGN_BIT : Types.SIGN_BIT};
-         a_exp := a{Types.EXP_HI : Types.EXP_LO};
-         a_mant := a{Types.MANT_HI : Types.MANT_LO};
-         b_sign := b{Types.SIGN_BIT : Types.SIGN_BIT};
-         b_exp := b{Types.EXP_HI : Types.EXP_LO};
-         b_mant := b{Types.MANT_HI : Types.MANT_LO};
-=======
          var a_sign : bits[1] := a{Types.SIGN_BIT : Types.SIGN_BIT};
              a_exp  : nat := a{Types.EXP_HI : Types.EXP_LO};
              a_mant : bits[26] := a{Types.MANT_HI : Types.MANT_LO};
@@ -65,18 +49,10 @@ module FPMulIntf;
              b_exp  : nat := b{Types.EXP_HI : Types.EXP_LO};
              b_mant : bits[26] := b{Types.MANT_HI : Types.MANT_LO};
          begin
->>>>>>> origin/csp-decomposition
 
          a_mant |= Types.IMPLICIT_ONE;
          b_mant |= Types.IMPLICIT_ONE;
 
-<<<<<<< HEAD
-         r_sign := a_sign;
-         r_sign ^= b_sign;
-
-         (* Special cases — fully degraded *)
-         is_special := false;
-=======
          var r_sign : bits[1] := a_sign ^ b_sign;
          begin
 
@@ -93,7 +69,6 @@ module FPMulIntf;
              b_is_zero : bool := (b{Types.EXP_HI : Types.MANT_LO} = 0);
              is_special : bool := false;
          begin
->>>>>>> origin/csp-decomposition
          flags := 0;
          result := 0;
 
@@ -101,27 +76,15 @@ module FPMulIntf;
          [] else ->
 
          (* Multiply *)
-<<<<<<< HEAD
-         product := a_mant;
-         product *= b_mant;
-         r_exp := a_exp;
-         r_exp += b_exp;
-         r_exp -= Types.BIAS;
-         r_mant := product{47:24};
-         r_exp += 1;
-=======
          var product : bits[48] := a_mant * b_mant;
              r_exp : nat := a_exp + b_exp - Types.BIAS;
              r_mant : bits[26] := 0;
          begin
->>>>>>> origin/csp-decomposition
 
          (* Pack — degraded *)
          result := r_sign;
          result <<= Types.SIGN_BIT
 
-<<<<<<< HEAD
-=======
          (* Normalize *)
          #[ r_mant = 0 -> r_exp := 0 ];
          #[ r_mant{24:24} = 1 ->
@@ -143,7 +106,6 @@ module FPMulIntf;
          end (* product, r_exp, r_mant *)
 
          [] else -> skip
->>>>>>> origin/csp-decomposition
          ];
 
          Result!result;

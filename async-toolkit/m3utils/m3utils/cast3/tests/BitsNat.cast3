@@ -6,15 +6,9 @@ end BitsNat.
 module BitsNat;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      var x : bits[8];
-      begin
-      *[ L?x;
-=======
       *[ var x : bits[8];
          begin
          L?x;
->>>>>>> origin/csp-decomposition
          R!x       (* PASS (bits/nat are mutual subtypes): bits[8] NOT <: nat[8] *)
          end
        ]

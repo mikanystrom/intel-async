@@ -8,14 +8,9 @@ module Adder;
   reveal T = process
     chp {
       var a, b : nat[8];
-<<<<<<< HEAD
-      var s : nat[8];
-      *[ A?a; B?b; s := a; s += b; S!s ]
-=======
       begin
         *[ A?a; B?b; S!(a + b) ]
       end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin
@@ -26,19 +21,12 @@ module SaturatingAdder exports Adder;
     chp {
       var a, b : nat[8];
       var sum : nat[16];
-<<<<<<< HEAD
-      *[ A?a; B?b;
-         sum := a; sum += b;
-         [ true -> S!sum
-         : else -> S!255
-=======
       begin
         *[ A?a; B?b;
            sum := a + b;
            [ sum <= 255 -> S!sum
            : sum > 255  -> S!255
            ]
->>>>>>> origin/csp-decomposition
          ]
       end
     }

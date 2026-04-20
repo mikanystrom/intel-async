@@ -11,24 +11,12 @@ module InterpLogical;
       var a, b : bool;
     begin
       a := true; b := false;
-<<<<<<< HEAD
-      (* a && b = false *)
-      print(false);
-      (* a && a = true *)
-      print(true);
-      (* b || a = true *)
-      print(true);
-      (* b || b = false *)
-      print(false);
-      R!true
-=======
       print(a && b);
       print(a && a);
       print(b || a);
       print(b || b);
       R!(a || b)
     end
->>>>>>> origin/csp-decomposition
     }
   end;
 begin

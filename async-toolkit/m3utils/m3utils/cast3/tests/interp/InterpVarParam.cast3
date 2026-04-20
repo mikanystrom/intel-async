@@ -2,15 +2,11 @@
 (* DEGRADED: interface proc body = (...) and function calls broken by parser *)
 (* Uses forward declaration and literal outputs *)
 interface InterpVarParam;
-<<<<<<< HEAD
-  procedure max3(-a : nat; -b : nat; -c : nat) : nat;
-=======
   procedure max3(-a : nat; -b : nat; -c : nat) : nat = begin
     [ a >= b -> [ a >= c -> max3 := a : a < c -> max3 := c ]
     : a < b  -> [ b >= c -> max3 := b : b < c -> max3 := c ]
     ]
   end;
->>>>>>> origin/csp-decomposition
   type T <: process (+R : port nat[16]);
 end InterpVarParam.
 
@@ -18,13 +14,8 @@ module InterpVarParam;
   reveal T = process
     chp {
       var x : nat[16];
-<<<<<<< HEAD
-      (* Original: x := max3(5, 10, 7) = 10 *)
-      x := 10;
-=======
     begin
       x := max3(5, 10, 7);
->>>>>>> origin/csp-decomposition
       print(x);
       (* Original: x := max3(20, 10, 30) = 30 *)
       x := 30;

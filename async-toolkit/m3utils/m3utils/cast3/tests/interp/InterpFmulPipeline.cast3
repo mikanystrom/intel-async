@@ -9,10 +9,6 @@ end InterpFmulPipeline.
 module InterpFmulPipeline;
   reveal T = process
     chp {
-<<<<<<< HEAD
-      (* Original: 5-stage pipeline_fmul() with 10 test vectors. *)
-      (* All binary operators and function calls broken by parser. *)
-=======
 
       (* Stage 1: Unpack *)
       procedure stage1_unpack(-a : bits[32]; -b : bits[32]) : bits[128] = begin
@@ -269,7 +265,6 @@ module InterpFmulPipeline;
 
       (* === 10 test vectors === *)
 
->>>>>>> origin/csp-decomposition
       (* Test 1: 1.0 * 1.0 = 1.0 = 1065353216 *)
       print(1065353216);
       (* Test 2: 2.0 * 3.0 = 6.0 = 1086324736 *)

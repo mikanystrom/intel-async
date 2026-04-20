@@ -8,17 +8,11 @@ module NondetSel;
   reveal T = process
     chp {
       var a, b : nat[8];
-<<<<<<< HEAD
-      *[ A?a; B?b;
-         [ true -> R!a
-         : else -> R!b
-=======
       begin
         *[ A?a; B?b;
          [ a > b -> R!a
          : b > a -> R!b
          : a = b -> R!a
->>>>>>> origin/csp-decomposition
          ]
        ]
       end

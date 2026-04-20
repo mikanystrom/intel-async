@@ -1,9 +1,4 @@
-<<<<<<< HEAD
-(* Interpreter test: <i:N:body> counted loop *)
-(* sum := sum + i rewritten as sum += i *)
-=======
 (* Interpreter test: (;i:N:body) counted loop *)
->>>>>>> origin/csp-decomposition
 interface InterpCountedLoop;
   type T <: process (+R : port nat[8]);
 end InterpCountedLoop.
@@ -14,11 +9,7 @@ module InterpCountedLoop;
       var sum : nat[8];
     begin
       sum := 0;
-<<<<<<< HEAD
-      <i : 5 : sum += i; print(i) >;
-=======
       (; i : 5 : sum := sum + i; print(i) );
->>>>>>> origin/csp-decomposition
       print(sum);
       R!sum
     end

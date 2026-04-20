@@ -4,9 +4,5 @@ interface Buf(W : nat; D : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Buf.
 
-<<<<<<< HEAD
-interface Buf8x4 = Buf(8, 4); end Buf8x4.
-=======
 interface Buf8x4 = Buf(8, 4);
 end Buf8x4.
->>>>>>> origin/csp-decomposition
