@@ -791,9 +791,12 @@ var_block_item: { val : TEXT; }
   plain        { $$.val := ExpandVarDecls($1, $2) }
   init         { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
   with_var     { $$.val := ExpandVarDecls($1, $2) }
-  with_var_init { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
-  ghost         { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")" }
-  ghost_init    { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
+  with_var_init  { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
+  infer          { $$.val := "(var-decl-infer " & $1 & " " & $2 & ")" }
+  with_var_infer { $$.val := "(var-decl-infer " & $1 & " " & $2 & ")" }
+  ghost          { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")" }
+  ghost_init     { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
+  ghost_infer    { $$.val := "(ghost-var-decl-infer " & $1 & " " & $2 & ")" }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }

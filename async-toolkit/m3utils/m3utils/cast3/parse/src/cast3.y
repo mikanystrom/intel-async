@@ -342,10 +342,13 @@ var_block_items:
 var_block_item:
   plain                    ident_list ':' type_expr ';'
   init                     ident_list ':' type_expr T_ASSIGN expr ';'
+  infer                    ident_list T_ASSIGN expr ';'
   with_var                 T_VAR ident_list ':' type_expr ';'
   with_var_init            T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
+  with_var_infer           T_VAR ident_list T_ASSIGN expr ';'
   ghost                    T_GHOST T_VAR ident_list ':' type_expr ';'
   ghost_init               T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
+  ghost_infer              T_GHOST T_VAR ident_list T_ASSIGN expr ';'
 
 guard_list:
   single                   guard
