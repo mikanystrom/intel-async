@@ -116,7 +116,7 @@
 ;; List subdirectories of dir and check each for filename
 (define (find-in-subdirs-of dir filename)
   ;; Use a system call to list subdirectories
-  (let* ((tmp (string-append "/tmp/elab_ls_" (number->string (*elab-parsed-files* 'size)) ".txt"))
+  (let* ((tmp (string-append dir "/.elab-ls-tmp"))
          (cmd (string-append "ls -d " dir "/*/ 2>/dev/null > " tmp))
          (ret (system cmd)))
     (if (not (= ret 0))
@@ -173,12 +173,15 @@
 ;; Parse a .cast3 file by invoking cast3fe
 (define (parse-cast3-file path)
   (let* ((cmd (string-append *elab-parser-cmd* " " path))
-         ;; Use a temp file for the parser output
-         (tmp-path (string-append "/tmp/elab_import_" (number->string (*elab-parsed-files* 'size)) ".sexp"))
+         ;; Use a temp file next to the source for the parser output
+         (tmp-path (string-append path ".elab-tmp"))
          (ret (system (string-append cmd " > " tmp-path " 2>/dev/null"))))
     (if (= ret 0)
-        (call-with-input-file tmp-path (lambda (p) (read p)))
+        (let ((result (call-with-input-file tmp-path (lambda (p) (read p)))))
+          (system (string-append "rm -f " tmp-path))
+          result)
         (begin
+          (system (string-append "rm -f " tmp-path))
           (elab-error (string-append
             "Semantic error: parse failed for imported file '" path "'."))
           #f))))
