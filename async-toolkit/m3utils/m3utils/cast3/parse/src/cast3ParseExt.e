@@ -711,9 +711,7 @@ enum_list: { val : TEXT; }
   cons   { $$.val := $1 & " " & Q($2) }
 
 encoding: { val : TEXT; }
-  onehot   { $$.val := "(encoding-named \"onehot\")" }
-  ord      { $$.val := "(encoding-named \"ord\")" }
-  gray     { $$.val := "(encoding-named \"gray\")" }
+  named    { $$.val := "(encoding-named " & Q($1) & ")" }
   explicit { $$.val := "(encoding-explicit " & $1 & ")" }
 
 enum_binding_list: { val : TEXT; }

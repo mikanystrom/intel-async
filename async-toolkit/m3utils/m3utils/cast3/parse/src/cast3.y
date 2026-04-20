@@ -272,9 +272,7 @@ enum_list:
   cons                     enum_list ',' T_IDENT
 
 encoding:
-  onehot                   T_ONEHOT
-  ord                      T_ORD
-  gray                     T_GRAY
+  named                    T_IDENT
   explicit                 '{' enum_binding_list '}'
 
 enum_binding_list:
