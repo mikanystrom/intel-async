@@ -23,6 +23,25 @@ open Cast3
 open Cast3.Proofs.Refinement (CEvent)
 open Cast3.Proofs.SlackElasticity (DataTrace functionallyEquivalent)
 
+/-! ## Function iteration (no Mathlib dependency) -/
+
+/-- Iterate a function `f` exactly `n` times. -/
+def iterate {α : Type} (f : α → α) : Nat → α → α
+  | 0, x => x
+  | n + 1, x => iterate f n (f x)
+
+@[simp] theorem iterate_zero {α : Type} (f : α → α) (x : α) :
+    iterate f 0 x = x := rfl
+@[simp] theorem iterate_succ {α : Type} (f : α → α) (n : Nat) (x : α) :
+    iterate f (n + 1) x = iterate f n (f x) := rfl
+theorem iterate_succ' {α : Type} (f : α → α) (n : Nat) (x : α) :
+    iterate f (n + 1) x = f (iterate f n x) := by
+  induction n generalizing x with
+  | zero => rfl
+  | succ n ih => exact ih (f x)
+
+scoped notation:max f "^[" n "]" => iterate f n
+
 /-! ## Process model for transformations
 
 We model a CHP process as a state machine with observable I/O
@@ -158,8 +177,8 @@ theorem pipeline_refines
     (φ : S → S) (k : Nat)
     (init : S)
     (comm : ∀ s, φ (pipeStep s) = seqStep (φ s)) :
-    ∀ n, φ (flush pipeStep k ((fun s => pipeStep s)^[n] init))
-       = (fun s => seqStep s)^[n] (φ init) := by
+    ∀ n, φ (flush pipeStep k (pipeStep^[n] init))
+       = seqStep^[n] (φ init) := by
   sorry
 
 end Pipeline
@@ -208,7 +227,7 @@ end Slack
 
 section Parallelism
 
-/-- State model for reasoning about commutativity. -/
+-- State model for reasoning about commutativity.
 variable {S : Type}
 
 /-! ### T4a: Independent Parallelism
@@ -266,10 +285,10 @@ theorem more_tokens_refines
       φ (pipeStep^[n] s) = seqStep^[n] (φ s) := by
   intro n
   induction n with
-  | zero => simp
+  | zero => intro s; rfl
   | succ n ih =>
     intro s
-    simp [Function.iterate_succ']
+    rw [iterate_succ', iterate_succ']
     rw [comm (pipeStep^[n] s)]
     exact congrArg seqStep (ih s)
 
@@ -307,7 +326,7 @@ structure ArbitrationModel (S : Type) where
   /-- Safety: at most one alternative is selected -/
   mutualExclusion : True  -- full: formalize
   /-- Correctness holds regardless of which alternative is chosen -/
-  anyChoiceCorrect : ∀ alt ∈ alternatives, ∀ s, True  -- full: functional spec
+  anyChoiceCorrect : ∀ (alt : S → S), alt ∈ alternatives → ∀ (s : S), True  -- full: functional spec
 
 end Parallelism
 
@@ -342,10 +361,10 @@ theorem repr_refines {C A : Type}
            abstractStep^[n] (gi.alpha c) := by
   intro n
   induction n with
-  | zero => simp
+  | zero => intro c; rfl
   | succ n ih =>
     intro c
-    simp [Function.iterate_succ']
+    rw [iterate_succ', iterate_succ']
     rw [stepCommutes]
     exact congrArg abstractStep (ih c)
 
@@ -424,7 +443,8 @@ open Cast3.Proofs.MipsPipelineRefinement
     the Burch-Dill property proved in MipsPipelineRefinement. -/
 theorem mips_is_T2_instance :
     ∀ (s : PipeState),
-      flush (pipeStep s) = seqStep (flush s) (s.imem) := by
+      MipsPipelineRefinement.flush s =
+        seqStep (MipsPipelineRefinement.flush s) (s.imem) := by
   sorry
   -- The proof follows from burch_dill_commute in MipsPipelineRefinement.lean.
   -- We leave it as sorry because the exact statement depends on the
