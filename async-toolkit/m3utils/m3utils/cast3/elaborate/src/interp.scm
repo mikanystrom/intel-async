@@ -289,6 +289,15 @@
   (if (or (null? lst) (null? (cdr lst))) (car lst)
       (last-elem (cdr lst))))
 
+;; find-tagged-child: find the first child (pair) of node whose car is tag.
+;; Returns the child or #f if not found.
+(define (find-tagged-child node tag)
+  (let loop ((items (cdr node)))
+    (cond
+      ((null? items) #f)
+      ((and (pair? (car items)) (eq? (caar items) tag)) (car items))
+      (else (loop (cdr items))))))
+
 ;; ====================================================================
 ;; 3b. Record type registry — for pack/unpack support
 ;; ====================================================================
@@ -1108,6 +1117,19 @@
          (if (null? es) mask
              (let ((v (eval-expr (car es) env channels)))
                (loop (cdr es) (bitwise-ior mask (arithmetic-shift 1 v))))))))
+    ;; set-literal: (set-literal (ident "field") "VAL1" "VAL2" ...)
+    ;; Members may be strings (constant names) or expressions.
+    ;; Evaluates each member and builds a bitmask (same as set-lit).
+    ((eq? (car expr) 'set-literal)
+     (let ((elems (cddr expr)))
+       (let loop ((es elems) (mask 0))
+         (if (null? es) mask
+             (let* ((e (car es))
+                    ;; String members are constant names — wrap as ident for lookup
+                    (v (if (string? e)
+                           (eval-expr (list 'ident e) env channels)
+                           (eval-expr e env channels))))
+               (loop (cdr es) (bitwise-ior mask (arithmetic-shift 1 v))))))))
     ((eq? (car expr) 'set-empty) 0)
     ((eq? (car expr) 'set-union)
      (bitwise-ior (eval-expr (cadr expr) env channels)
@@ -1143,6 +1165,81 @@
          ((and (pair? arr) (eq? (car arr) 'open-array)) (caddr arr))
          ((pair? arr) (- (length arr) 1))
          (else (error "array-last on non-array")))))
+
+    ;; call-qualified: (call-qualified "Module" "proc" arg1 arg2 ...)
+    ;; Qualified procedure call — look up "Module.proc" or "proc" in proc table.
+    ((eq? (car expr) 'call-qualified)
+     (let* ((mod-name (cadr expr))
+            (proc-name (caddr expr))
+            (raw-args (cdddr expr))
+            (full-name (string-append mod-name "." proc-name))
+            ;; Try qualified name first, then unqualified
+            (entry-q (assoc full-name *proc-table*))
+            (entry-u (if (not entry-q) (assoc proc-name *proc-table*) #f))
+            (entry (or entry-q entry-u)))
+       (if (not entry)
+           (error (string-append "call-qualified: procedure not found: " full-name))
+           (let* ((proc-info (cdr entry))
+                  (params (car proc-info))
+                  (body (cadr proc-info))
+                  (proc-kind (if (>= (length proc-info) 3) (caddr proc-info) 'proc))
+                  (call-env (env-empty))
+                  (saved-ctx *call-context*))
+             ;; Bind parameters
+             (let bind-loop ((ps params) (ra raw-args) (ce call-env))
+               (if (null? ps)
+                   ;; Execute body; return value = binding of proc-name in call-env
+                   (let ((ce2 (env-set ce proc-name 0)))
+                     (set! *call-context* proc-kind)
+                     (let ((result (interp-stmt body ce2 channels '())))
+                       (set! *call-context* saved-ctx)
+                       (cond
+                         ((eq? (car result) 'done)
+                          (let ((pair (assoc proc-name (cadr result))))
+                            (if pair (cdr pair) 0)))
+                         ((eq? (car result) 'error)
+                          (error (cadr result)))
+                         (else 0))))
+                   (let* ((p (car ps))
+                          (pname (if (and (pair? p) (> (length p) 1))
+                                     (cadr p) (if (pair? p) (car p) p)))
+                          (pmode (if (and (pair? p) (> (length p) 2))
+                                     (caddr p) '-))
+                          (arg-expr (if (null? ra) #f (car ra)))
+                          (rest-ra (if (null? ra) '() (cdr ra))))
+                     (cond
+                       ((eq? pmode '-)
+                        (let ((val (if arg-expr
+                                       (eval-expr arg-expr env channels)
+                                       0)))
+                          (bind-loop (cdr ps) rest-ra
+                                     (env-set ce pname val))))
+                       ((or (eq? pmode '+) (eq? pmode '+-))
+                        (if (and arg-expr (pair? arg-expr)
+                                 (eq? (car arg-expr) 'ident))
+                            (let* ((caller-name (cadr arg-expr))
+                                   (caller-pair (assoc caller-name env)))
+                              (if caller-pair
+                                  (bind-loop (cdr ps) rest-ra
+                                             (cons (cons pname
+                                                         (make-ref-cell
+                                                          caller-pair))
+                                                   ce))
+                                  (error (string-append
+                                          "VAR param: caller var '"
+                                          caller-name "' not found"))))
+                            (let ((val (if arg-expr
+                                           (eval-expr arg-expr env channels)
+                                           0)))
+                              (bind-loop (cdr ps) rest-ra
+                                         (env-set ce pname val)))))
+                       (else
+                        (let ((val (if arg-expr
+                                       (eval-expr arg-expr env channels)
+                                       0)))
+                          (bind-loop (cdr ps) rest-ra
+                                     (env-set ce pname val))))))))))))
+
     (else
      (error (string-append "Unknown expression node: "
                            (symbol->string (car expr)))))))
@@ -1664,6 +1761,24 @@
            (list 'done env trace)
            (interp-elab-loop var-name n body 0 env channels trace))))
 
+    ;; call-qualified as statement: (call-qualified "Module" "proc" arg1 ...)
+    ;; Resolve to an unqualified (call ...) so parameter modes (+/-/+-) work.
+    ((eq? (car stmt) 'call-qualified)
+     (let* ((mod-name (cadr stmt))
+            (proc-name (caddr stmt))
+            (raw-args (cdddr stmt))
+            (full-name (string-append mod-name "." proc-name))
+            ;; Try qualified, then unqualified
+            (found-q (assoc full-name *proc-table*))
+            (found-u (if (not found-q) (assoc proc-name *proc-table*) #f))
+            (resolved-name (cond (found-q full-name) (found-u proc-name)
+                                 (else (error (string-append
+                                        "call-qualified: procedure not found: "
+                                        full-name))))))
+       ;; Delegate to the (call ...) statement handler
+       (interp-stmt (cons 'call (cons resolved-name raw-args))
+                    env channels trace)))
+
     (else
      (error (string-append "Unknown statement: "
                            (symbol->string (car stmt)))))))
@@ -1706,6 +1821,21 @@
                (map (lambda (fw) (cons (car fw) 0)) layout)
                0))
          0))
+    ;; Identifier as type: (ident "typename") — from parsed (not elaborated) code
+    ;; Treat like named-type: look up in record-type registry
+    ((eq? (car ty) 'ident)
+     (let ((layout (record-type-lookup (cadr ty))))
+       (if layout
+           (map (lambda (fw) (cons (car fw) 0)) layout)
+           0)))
+    ;; Field access as type: (field-access (ident "Module") "typename")
+    ;; Qualified type reference from parsed code
+    ((eq? (car ty) 'field-access)
+     (let* ((type-name (caddr ty))
+            (layout (record-type-lookup type-name)))
+       (if layout
+           (map (lambda (fw) (cons (car fw) 0)) layout)
+           0)))
     ;; Set types: default is empty set
     ((eq? (car ty) 'set-type) 0)
     ;; Open array: default is empty
@@ -2312,8 +2442,13 @@
   (let* ((proc (cadr design))  ; first (process ...) in flat-design
          (proc-name (cadr proc))
          (proc-type (caddr proc))
-         (ports (cdr (list-ref proc 3)))  ; skip 'ports tag
-         (chp (cadr (list-ref proc 4)))   ; skip 'chp tag
+         ;; Find 'ports and 'chp nodes by tag (position varies when
+         ;; process-type is present in the elaborated output).
+         (ports-node (find-tagged-child proc 'ports))
+         (chp-node   (find-tagged-child proc 'chp))
+         (ports (if ports-node (cdr ports-node) '()))
+         (chp   (if chp-node (cadr chp-node)
+                    (error "run-single-process: no (chp ...) in process")))
          (env (env-empty))
          (channels '())
          (strap-bindings (if (pair? opt-strap-bindings) (car opt-strap-bindings) '()))
