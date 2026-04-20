@@ -431,13 +431,11 @@ opt_return_type: { val : TEXT; }
   typed { $$.val := $1 }
 
 proc_body: { val : TEXT; }
-  paren      { $$.val := $1 }
   block      { $$.val := $1 }
   block_named { $$.val := $1 }
   var_block  { $$.val := "(seq " & $1 & " " & $2 & ")" }
 
 func_body: { val : TEXT; }
-  assign { $$.val := "(assign (ident " & Q($1) & ") " & $2 & ")" }
   chp    { $$.val := $1 }
 
 import_list: { val : TEXT; }
