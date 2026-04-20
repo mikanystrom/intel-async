@@ -21,7 +21,7 @@ interface UartTx(ClksPerBit : nat);
   );
 end UartTx.
 
-module UartTx(ClksPerBit : nat);
+module UartTx;
 
   reveal T = process
     chp {
@@ -31,43 +31,54 @@ module UartTx(ClksPerBit : nat);
       *[
         (* Wait for a byte *)
         var byte : nat[8];
+        begin
         Data?byte;
 
         (* === Start bit === *)
         TX!0;
-        var clk_count : nat[0..ClksPerBit] = ClksPerBit - 1;
+        var clk_count : nat[0..ClksPerBit] := ClksPerBit - 1;
+        begin
         *[ [ clk_count > 0 -> TX!0; clk_count := clk_count - 1
            : clk_count = 0 -> skip
            ]
          ];
 
         (* === 8 data bits, LSB first === *)
-        var bit_idx : nat[0..7] = 0;
+        var bit_idx : nat[0..7] := 0;
+        begin
         *[ [ bit_idx <= 7 ->
                (* Extract bit: (byte >> bit_idx) & 1 *)
                var cur_bit : bits[1];
+               begin
                cur_bit := (byte >> bit_idx) & 1;
                TX!cur_bit;
 
                (* Hold for ClksPerBit clock ticks *)
-               var tick : nat[0..ClksPerBit] = ClksPerBit - 1;
+               var tick : nat[0..ClksPerBit] := ClksPerBit - 1;
+               begin
                *[ [ tick > 0 -> TX!cur_bit; tick := tick - 1
                   : tick = 0 -> skip
                   ]
-                ];
-
+                ]
+               end (* tick *);
                bit_idx := bit_idx + 1
+               end (* cur_bit *)
            : bit_idx > 7 -> skip
            ]
-         ];
+         ]
+        end (* bit_idx *);
 
         (* === Stop bit === *)
         TX!1;
-        var stop_tick : nat[0..ClksPerBit] = ClksPerBit - 1;
+        var stop_tick : nat[0..ClksPerBit] := ClksPerBit - 1;
+        begin
         *[ [ stop_tick > 0 -> TX!1; stop_tick := stop_tick - 1
            : stop_tick = 0 -> skip
            ]
          ]
+        end (* stop_tick *)
+        end (* clk_count *)
+        end (* byte *)
        ]
     }
   end;
@@ -76,4 +87,4 @@ begin
 end UartTx.
 
 (* Instantiation at 115200 baud with 50 MHz clock *)
-interface UartTx115200 = UartTx(434) end UartTx115200.
+interface UartTx115200 = UartTx(434); end UartTx115200.

@@ -10,11 +10,13 @@ module HexLiterals;
   reveal T = process
     chp {
       var x : bits[32];
-      *[ L?x;
-         x := x & 0xFF;
-         x := x | 0xA0;
-         R!x
-       ]
+      begin
+        *[ L?x;
+           x := x & 0xFF;
+           x := x | 0xA0;
+           R!x
+         ]
+      end
     }
   end;
 begin

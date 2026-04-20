@@ -8,17 +8,18 @@ module SubrangeOps;
   reveal T = process
     chp {
       *[ var i : idx;
-         L?i;
          var n : idx;
+         var p : idx;
+       begin
+         L?i;
          [ i < last(idx) -> n := succ(i)
          : i = last(idx) -> n := first(idx)
          ];
-         var p : idx;
          [ i > first(idx) -> p := pred(i)
          : i = first(idx) -> p := last(idx)
          ];
          R!(ord(n) + ord(p))
-       ]
+       end ]
     }
   end;
 begin

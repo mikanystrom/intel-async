@@ -9,12 +9,14 @@ module SatAdd;
   reveal T = process
     chp {
       *[ var a, b : nat[8];
+         var sum : int;
+       begin
          A?a; B?b;
-         var sum : int = a + b;
-         [ sum <= 255 -> S!val(sum, nat[8])
+         sum := a + b;
+         [ sum <= 255 -> S!sum
          : sum > 255  -> S!255
          ]
-       ]
+       end ]
     }
   end;
 begin

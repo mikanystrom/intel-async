@@ -9,9 +9,11 @@ module WarnBitsToNat;
     chp {
       var x : bits[8];
       var y : nat[0..255];
+    begin
       x := 200;
       y := x;      (* WARNING: bits[8] to nat[0..255] *)
       R!y
+    end
     }
   end;
 begin

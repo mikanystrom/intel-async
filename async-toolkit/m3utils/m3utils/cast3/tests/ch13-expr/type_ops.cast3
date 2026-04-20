@@ -1,7 +1,8 @@
 (* bitsize, first, last, succ, pred, ord, val *)
 interface TypeOps;
   type state = { idle, running, done };
-  type T <: process (+R : port bits[8]);
+  type byte = bits[8];
+  type T <: process (+R : port byte);
 end TypeOps.
 module TypeOps;
   reveal T = process
@@ -10,7 +11,7 @@ module TypeOps;
       begin
         s := first(state);
         s := succ(s);
-        R!(ord(s) + bitsize(bits[8]))
+        R!(ord(s) + bitsize(byte))
       end
     }
   end;

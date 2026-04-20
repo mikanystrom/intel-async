@@ -18,6 +18,7 @@ module GcdMath;
   reveal T = process
     chp {
       *[ var a, b : int;
+         begin
          A?a; B?b;
          *[ [ a # b ->
                 [ a > b -> a := a - b
@@ -26,6 +27,7 @@ module GcdMath;
             ]
           ];
          Result!a
+         end
        ]
     }
   end;

@@ -11,19 +11,25 @@ interface CPU(FW : interface);
   );
 end CPU.
 
-module CPU(FW : interface);
+module CPU;
   reveal T = process
     chp {
-      var pc : nat[0..FW.SIZE-1] = 0;
-      *[ Addr!pc;
-         var i : FW.instr;
-         Instr?i;
-         print(i);
-         pc := (pc + 1) % FW.SIZE
-       ]
+      var pc : nat[0..FW.SIZE-1];
+      begin
+        pc := 0;
+        *[ Addr!pc;
+           var i : FW.instr;
+           begin
+             Instr?i;
+             print(i);
+             pc := (pc + 1) % FW.SIZE
+           end
+         ]
+      end
     }
   end;
 begin
 end CPU.
 
-interface FirmwareCPU = CPU(Firmware) end FirmwareCPU.
+interface FirmwareCPU = CPU(Firmware);
+end FirmwareCPU.

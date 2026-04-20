@@ -10,7 +10,9 @@ module RecordEnd;
   reveal T = process
     chp {
       var p : pixel;
-      *[ In?p; Out!p ]
+      begin
+        *[ In?p; Out!p ]
+      end
     }
   end;
 begin

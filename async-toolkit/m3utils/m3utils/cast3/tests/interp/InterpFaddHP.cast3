@@ -30,16 +30,27 @@ module InterpFaddHP;
     chp {
       (* Half-precision fadd: E=5, M=10 *)
       procedure fadd_hp(-a : bits[16]; -b : bits[16]; -mode : nat) : bits[16] = begin
-        var EXP_MAX : nat = 31;
-        var M : nat = 10;
-        var a_sign : bits[1] = a{15:15};
-        var a_exp  : nat = a{14:10};
-        var a_mant : bits[12] = a{9:0};
-        var b_sign : bits[1] = b{15:15};
-        var b_exp  : nat = b{14:10};
-        var b_mant : bits[12] = b{9:0};
-        var result : bits[16] = 0;
-        var is_special : bool = false;
+        var EXP_MAX : nat;
+        var M : nat;
+        var a_sign : bits[1];
+        var a_exp  : nat;
+        var a_mant : bits[12];
+        var b_sign : bits[1];
+        var b_exp  : nat;
+        var b_mant : bits[12];
+        var result : bits[16];
+        var is_special : bool;
+      begin
+        EXP_MAX := 31;
+        M := 10;
+        a_sign := a{15:15};
+        a_exp := a{14:10};
+        a_mant := a{9:0};
+        b_sign := b{15:15};
+        b_exp := b{14:10};
+        b_mant := b{9:0};
+        result := 0;
+        is_special := false;
 
         #[ a_exp # 0 -> a_mant := (1 << 10) | a_mant ];
         #[ b_exp # 0 -> b_mant := (1 << 10) | b_mant ];
@@ -69,19 +80,30 @@ module InterpFaddHP;
 
         #[ is_special = false ->
           #[ a_exp < b_exp ->
-              var ts : bits[1] = a_sign; var te : nat = a_exp; var tm : bits[12] = a_mant;
+              var ts : bits[1];
+              var te : nat;
+              var tm : bits[12];
+              begin
+              ts := a_sign; te := a_exp; tm := a_mant;
               a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
               b_sign := ts; b_exp := te; b_mant := tm
+              end
           ];
-          var exp_diff : nat = a_exp - b_exp;
+          var exp_diff : nat;
+          begin
+          exp_diff := a_exp - b_exp;
           #[ exp_diff > 11 -> b_mant := 0
           : exp_diff > 0 -> b_mant := b_mant >> exp_diff
           : else -> skip
           ];
 
-          var r_sign : bits[1] = a_sign;
-          var r_exp : nat = a_exp;
-          var r_mant : bits[12] = 0;
+          var r_sign : bits[1];
+          var r_exp : nat;
+          var r_mant : bits[12];
+          begin
+          r_sign := a_sign;
+          r_exp := a_exp;
+          r_mant := 0;
           [ a_sign = b_sign -> r_mant := a_mant + b_mant
           : else ->
               [ a_mant >= b_mant -> r_mant := a_mant - b_mant
@@ -100,9 +122,12 @@ module InterpFaddHP;
           : else ->
               result := (r_sign << 15) | ((r_exp & 16_1F) << 10) | (r_mant & 16_3FF)
           ]
+          end
+          end
         ];
 
         fadd_hp := result
+      end
       end;
 
       (* Test 1: 1.0 + 1.0 = 2.0 *)

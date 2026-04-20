@@ -8,12 +8,16 @@ end SetOps.
 module SetOps;
   reveal T = process
     chp {
-      var pending : irq_set; var mask : irq_set; var active : irq_set;
+      var pending : irq_set;
+      var mask : irq_set;
+      var active : irq_set;
+    begin
       *[ [ true ->
          Pending?pending;
          active := pending * mask;
          Active!active
        ] ]
+    end
     }
   end;
 begin

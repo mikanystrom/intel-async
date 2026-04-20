@@ -3,8 +3,11 @@
 module SubrangeExpr;
   reveal T = process
     chp {
-      var x : nat[0..255] = 200 + 100;   (* ERROR: 300 > 255 *)
+      var x : nat[0..255];
+    begin
+      x := 200 + 100;   (* ERROR: 300 > 255 *)
       skip
+    end
     }
   end;
 begin

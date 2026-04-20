@@ -29,18 +29,17 @@ module FPPack;
   reveal T = process
     chp {
       var inp    : FPPipelineTypes.stage_data;
-      var result : bits[32];
-      var flags  : bits[4];
-
-      var EXP_MAX   : nat = 255;
-      var MANT_MASK : nat = 16_7FFFFF;
-      var EXP_MASK  : nat = 16_FF;
-
+          result : bits[32];
+          flags  : bits[4];
+          EXP_MAX   : nat := 255;
+          MANT_MASK : nat := 16_7FFFFF;
+          EXP_MASK  : nat := 16_FF;
       begin
       *[ In?inp;
 
          (* Unpack stage_data via record unpack *)
-         var s : FPPipelineTypes.stage_result_fields = unpack(inp);
+         var s : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
+         begin
 
          [ s.is_special = 1 ->
              result := s.special_result;
@@ -49,6 +48,7 @@ module FPPack;
              flags := s.flags;
 
              var rf : fp_ieee_fields;
+             begin
              [ s.r_exp >= EXP_MAX ->
                  (* Overflow: emit infinity *)
                  rf.sign := s.r_sign;
@@ -69,10 +69,12 @@ module FPPack;
                  rf.mant := s.r_mant & MANT_MASK;
                  result := pack(rf)
              ]
+             end
          ];
 
          Result!result;
          Flags!flags
+         end
        ]
       end
     }

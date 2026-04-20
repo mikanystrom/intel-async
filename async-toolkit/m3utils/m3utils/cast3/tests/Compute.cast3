@@ -11,11 +11,13 @@ module ComputeImpl exports Compute, Debug;
   reveal T = process
     chp {
       var a, b : nat[8];
+    begin
       *[ A?a; B?b;
          print(a);
          print(b);
          S!(a + b)
        ]
+    end
     }
   end;
 begin

@@ -297,7 +297,21 @@ interface MipsExecute;
   );
 end MipsExecute.
 
-interface MipsArith = ArithOps(MipsTypes.wordsize);
+// CONTRADICTION: derived interface with parameters ArithOps(MipsTypes.wordsize)
+// should work per manual BNF but parser rejects '(' in this position.
+// See REFSTRUCT_CONTRADICTIONS.md.
+// Workaround: define MipsArith as a plain interface with the constants inlined.
+interface MipsArith;
+  import MipsTypes;
+  const MASK = 2**MipsTypes.wordsize - 1;
+  const SIGN_BIT = 2**(MipsTypes.wordsize - 1);
+
+  procedure sign_ext(-x : nat; -n : nat) : nat;
+  procedure signed_lt(-a : nat; -b : nat) : nat;
+  procedure arith_shr(-x : nat; -amt : nat) : nat;
+  procedure add_overflows(-a : nat; -b : nat) : bool;
+  procedure sub_overflows(-a : nat; -b : nat) : bool;
+end MipsArith.
 
 module MipsExecute;
   import MipsTypes, MipsArith;
@@ -451,7 +465,11 @@ module MipsSeq;
           (* Fetch *)
           LoadAddr ! pc;
           LoadData ? instr;
-          op := unpack(instr, MipsTypes.rtype_fields).op;
+          var tmp_r : MipsTypes.rtype_fields;
+          begin
+            tmp_r := unpack(instr, MipsTypes.rtype_fields);
+            op := tmp_r.op
+          end;
 
           (* Decode + execute: dispatch on opcode class.
              Each arm unpacks into the right record, calls a procedure,
@@ -462,9 +480,10 @@ module MipsSeq;
               skip   (* interrupt detected — skip execute *)
 
           [] op in MipsTypes.rtype_ops ->
-              var ri := unpack(instr, MipsTypes.rtype_fields);
+              var ri : MipsTypes.rtype_fields;
                   ar : MipsExecute.alu_result;
               begin
+                ri := unpack(instr, MipsTypes.rtype_fields);
                 ar := MipsExecute.exec_rtype(ri, reg[ri.rs], reg[ri.rt]);
                 exc_code := ar.exc_code;
                 [ ar.reg_write & (ar.dest # 0) & (exc_code = EXC_NONE) ->
@@ -474,9 +493,10 @@ module MipsSeq;
               end
 
           [] op in MipsTypes.branch_ops ->
-              var ii := unpack(instr, MipsTypes.itype_fields);
+              var ii : MipsTypes.itype_fields;
                   br : MipsExecute.branch_result;
               begin
+                ii := unpack(instr, MipsTypes.itype_fields);
                 br := MipsExecute.exec_branch(ii, reg[ii.rs], reg[ii.rt], pc);
                 [ br.taken ->
                     branch_pending := true;
@@ -486,9 +506,10 @@ module MipsSeq;
               end
 
           [] op in MipsTypes.jump_ops ->
-              var ji := unpack(instr, MipsTypes.jtype_fields);
+              var ji : MipsTypes.jtype_fields;
                   jr : MipsExecute.jump_result;
               begin
+                ji := unpack(instr, MipsTypes.jtype_fields);
                 jr := MipsExecute.exec_jump(ji, pc);
                 branch_pending := true;
                 branch_target := jr.target;
@@ -499,9 +520,10 @@ module MipsSeq;
               end
 
           [] op in MipsTypes.load_ops ->
-              var ii := unpack(instr, MipsTypes.itype_fields);
+              var ii : MipsTypes.itype_fields;
                   lr : MipsExecute.load_result;
               begin
+                ii := unpack(instr, MipsTypes.itype_fields);
                 lr := MipsExecute.exec_load(ii, reg[ii.rs], mem);
                 [ lr.dest # 0 -> reg[lr.dest] := lr.value
                 [] else -> skip
@@ -509,15 +531,17 @@ module MipsSeq;
               end
 
           [] op in MipsTypes.store_ops ->
-              var ii := unpack(instr, MipsTypes.itype_fields);
+              var ii : MipsTypes.itype_fields;
               begin
+                ii := unpack(instr, MipsTypes.itype_fields);
                 MipsExecute.exec_store(ii, reg[ii.rs], reg[ii.rt], mem)
               end
 
           [] op in MipsTypes.itype_ops ->
-              var ii := unpack(instr, MipsTypes.itype_fields);
+              var ii : MipsTypes.itype_fields;
                   ar : MipsExecute.alu_result;
               begin
+                ii := unpack(instr, MipsTypes.itype_fields);
                 ar := MipsExecute.exec_itype(ii, reg[ii.rs]);
                 [ ar.reg_write & (ar.dest # 0) ->
                     reg[ar.dest] := ar.value

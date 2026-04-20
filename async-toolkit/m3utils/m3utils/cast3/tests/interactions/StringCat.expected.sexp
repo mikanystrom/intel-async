@@ -4,10 +4,10 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "StringCat" (exports "StringCat")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (process-type
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (loop
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
           (seq (recv (ident "L") (ident "x")) (print (add (string-lit "received: ") (string-lit "value"))) (send (ident "R") (ident "x")))))))))))

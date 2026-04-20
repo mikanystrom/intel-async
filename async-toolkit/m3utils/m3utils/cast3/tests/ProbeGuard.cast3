@@ -7,11 +7,13 @@ module ProbeGuard;
   reveal T = process
     chp {
       var a, b : nat[8];
-      *[ [ #A & #B -> A?a, B?b; R!(a + b)
+      begin
+        *[ [ #A & #B -> A?a, B?b; R!(a + b)
          : #A & ~#B -> A?a; R!a
          : ~#A & #B -> B?b; R!b
          ]
        ]
+      end
     }
   end;
 begin

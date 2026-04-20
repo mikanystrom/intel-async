@@ -19,6 +19,7 @@ module GcdBits;
   reveal T = process
     chp {
       *[ var a, b : bits[32];
+         begin
          A?a; B?b;
          *[ [ a # b ->
                 [ a > b -> a := a - b
@@ -27,6 +28,7 @@ module GcdBits;
             ]
           ];
          Result!a
+         end
        ]
     }
   end;

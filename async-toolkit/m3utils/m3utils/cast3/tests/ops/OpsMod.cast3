@@ -7,12 +7,14 @@ module OpsMod;
   reveal T = process
     chp {
       var a, b, c : nat[16];
-      a := 100; b := 7;
-      c := a % b;
-      c := 0 % 5;
-      c := 5 % 1;
-      c := 17 % 5;
-      R!c
+      begin
+        a := 100; b := 7;
+        c := a % b;
+        c := 0 % 5;
+        c := 5 % 1;
+        c := 17 % 5;
+        R!c
+      end
     }
   end;
 begin

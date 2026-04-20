@@ -3,11 +3,13 @@ interface Cell(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Cell.
 
-module Cell(W : nat);
+module Cell;
   reveal T = process
     chp {
       var x : bits[W];
+    begin
       *[ L?x; R!x ]
+    end
     }
   end;
 begin
@@ -19,17 +21,19 @@ interface Chain;
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Chain.
 
+interface Cell8 = Cell(8); end Cell8.
+
 module Chain;
-  import Cell;
+  import Cell8;
   reveal T = process
     subcells {
       var c0 : channel(bits[8]);
       var c1 : channel(bits[8]);
       var c2 : channel(bits[8]);
-      var s0 : Cell.T(8)(L, c0);
-      var s1 : Cell.T(8)(c0, c1);
-      var s2 : Cell.T(8)(c1, c2);
-      var s3 : Cell.T(8)(c2, R);
+      var s0 : Cell8.T(L, c0);
+      var s1 : Cell8.T(c0, c1);
+      var s2 : Cell8.T(c1, c2);
+      var s3 : Cell8.T(c2, R);
     }
   end;
 begin

@@ -4,7 +4,7 @@
     (type-opaque "T" (process-type
         (port "R" + (bool-type)))))
   (module "OpInMembership" (exports "OpInMembership")
-    (const-def "arith" (set-literal (named-type "op") "add" "sub"))
-    (reveal "T" (process
+    (const-def "arith" (set-literal (ident "op") "add" "sub"))
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "o" (named-type "op")) (assign (ident "o") (ident "add")) (send (ident "R") (set-member (ident "o") (ident "arith")))))))))
+        (chp-block (seq (var-decl "o" (ident "op")) (seq (assign (ident "o") (ident "add")) (send (ident "R") (set-member (ident "o") (ident "arith")))))))))))

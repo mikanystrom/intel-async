@@ -17,10 +17,12 @@ module TypeEquivalence;
       (* pair1 and pair2 have same structure — structurally equivalent *)
       var a : pair1;
       var b : pair2;
-      a.x := 1;
-      a.y := 2;
-      b := a;
-      R!(b.x + b.y)
+      begin
+        a.x := 1;
+        a.y := 2;
+        b := a;
+        R!(b.x + b.y)
+      end
     }
   end;
 begin

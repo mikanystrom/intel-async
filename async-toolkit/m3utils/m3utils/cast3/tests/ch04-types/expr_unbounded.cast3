@@ -7,9 +7,11 @@ module ExprUnbounded;
   reveal T = process
     chp {
       var b : bits[8];
-      (* intermediate (200 + 100) = 300, then truncate to bits[8] *)
-      b := 200 + 100;
-      R!b
+      begin
+        (* intermediate (200 + 100) = 300, then truncate to bits[8] *)
+        b := 200 + 100;
+        R!b
+      end
     }
   end;
 begin

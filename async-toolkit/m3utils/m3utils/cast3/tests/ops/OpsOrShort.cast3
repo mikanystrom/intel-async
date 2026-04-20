@@ -26,19 +26,21 @@ module OpsOrShort;
   reveal T = process
     chp {
       var r : bool;
-      ghost call_count := 0;
+      begin
+        ghost call_count := 0;
 
-      (* true short-circuits: side_effect must NOT be called *)
-      r := true || side_effect(42);
-      assert(r = true);
-      assert(call_count = 0);
+        (* true short-circuits: side_effect must NOT be called *)
+        r := true || side_effect(42);
+        assert(r = true);
+        assert(call_count = 0);
 
-      (* false does not short-circuit: side_effect IS called *)
-      r := false || side_effect(99);
-      assert(r = true);
-      assert(call_count = 1);
+        (* false does not short-circuit: side_effect IS called *)
+        r := false || side_effect(99);
+        assert(r = true);
+        assert(call_count = 1);
 
-      R!r
+        R!r
+      end
     }
   end;
 begin

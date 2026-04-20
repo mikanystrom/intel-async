@@ -14,11 +14,13 @@ module InterpTaskCall;
         ]
       end;
       var x : nat[8];
+    begin
       x := clamp(50);
       print(x);
       x := clamp(200);
       print(x);
       R!x
+    end
     }
   end;
 begin

@@ -4,6 +4,6 @@ interface ReduceEmptyOr;
 end ReduceEmptyOr.
 module ReduceEmptyOr;
   reveal T = process
-    chp { begin R!(<| i : 0 : i>) end }
+    chp { begin R!((| i : 0 : i)) end }
   end;
 begin end ReduceEmptyOr.

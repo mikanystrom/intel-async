@@ -8,11 +8,13 @@ module OpsGe;
     chp {
       var a, b : nat[16];
       var r : bool;
-      a := 10; b := 5;
-      r := a >= b;
-      r := b >= a;
-      r := a >= a;
-      R!r
+      begin
+        a := 10; b := 5;
+        r := a >= b;
+        r := b >= a;
+        r := a >= a;
+        R!r
+      end
     }
   end;
 begin

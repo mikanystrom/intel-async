@@ -14,17 +14,22 @@ module GCD;
   reveal T = process
     chp {
       *[ var a, b : nat[32];
-         A?a; B?b;
-         ghost var iters : nat = 0;
-         *[ [ a # b ->
-                [ a > b -> a := a - b
-                : b > a -> b := b - a
-                ];
-                ghost iters := iters + 1
-            ]
-          ];
-         assert(a = b);
-         Result!a
+         begin
+           A?a; B?b;
+           ghost var iters : nat;
+           begin
+             ghost iters := 0;
+             *[ [ a # b ->
+                    [ a > b -> a := a - b
+                    : b > a -> b := b - a
+                    ];
+                    ghost iters := iters + 1
+                ]
+              ];
+             assert(a = b);
+             Result!a
+           end
+         end
        ]
     }
   end;

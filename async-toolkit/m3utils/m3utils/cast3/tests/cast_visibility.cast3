@@ -6,8 +6,11 @@ end Counter.
 module Counter;
   reveal T = process
     chp {
-      var n : nat[16] = 0;
+      var n : nat[16];
+    begin
+      n := 0;
       *[ Inc?n; n := n + 1; Val!n ]
+    end
     }
   end;
 begin

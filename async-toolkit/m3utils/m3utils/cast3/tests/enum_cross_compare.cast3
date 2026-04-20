@@ -8,9 +8,12 @@ end EnumCrossCompare.
 module EnumCrossCompare;
   reveal T = process
     chp {
-      var c : color; var f : fruit;
-      C?c; F?f;
-      R!(c = f)
+      var c : color;
+      var f : fruit;
+      begin
+        C?c; F?f;
+        R!(c = f)
+      end
     }
   end;
 begin

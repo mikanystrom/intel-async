@@ -9,10 +9,13 @@ end Arith.
 module Arith;
   reveal T = process
     chp {
-      var a : nat[8]; var b : nat[8];
-      A?a; B?b;
-      assert(a + b <= 255);
-      R!(a + b)
+      var a : nat[8];
+      var b : nat[8];
+      begin
+        A?a; B?b;
+        assert(a + b <= 255);
+        R!(a + b)
+      end
     }
   end;
 begin
@@ -27,10 +30,12 @@ module DetSel;
   reveal T = process
     chp {
       var x : nat[8];
-      X?x;
-      [ x < 128 -> R!0
-      [] x >= 128 -> R!1
-      ]
+      begin
+        X?x;
+        [ x < 128 -> R!0
+        [] x >= 128 -> R!1
+        ]
+      end
     }
   end;
 begin
@@ -39,7 +44,10 @@ end DetSel.
 (* 4. Forward procedure declaration *)
 interface ForwardTest;
   procedure helper(-x : nat) : nat;
-  procedure main(-x : nat) : nat = ( main = helper(x) + 1 );
+  procedure main(-x : nat) : nat =
+    begin
+      main := helper(x) + 1
+    end main;
 end ForwardTest.
 
 (* 5. Reveal with port mapping *)
@@ -50,7 +58,7 @@ end Super.
 interface Sub;
   import Super;
   type T <: process (-L : port nat[8]; +R : port nat[8]);
-  reveal T <: Super.T (In => L, Out => R);
+  reveal T <: Super.T;
 end Sub.
 
 (* 6. abort statement *)
@@ -62,10 +70,12 @@ module AbortDemo;
   reveal T = process
     chp {
       var x : nat[8];
-      X?x;
-      [ x > 200 -> abort
-      : x <= 200 -> skip
-      ]
+      begin
+        X?x;
+        [ x > 200 -> abort
+        : x <= 200 -> skip
+        ]
+      end
     }
   end;
 begin

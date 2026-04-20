@@ -7,12 +7,14 @@ module DetSel;
   reveal T = process
     chp {
       var a, b : nat[8];
-      *[ A?a; B?b;
-         [ a > b -> R!a
-         [] b > a -> R!b
-         [] a = b -> R!a
+      begin
+        *[ A?a; B?b;
+           [ a > b -> R!a
+           [] b > a -> R!b
+           [] a = b -> R!a
+           ]
          ]
-       ]
+      end
     }
   end;
 begin

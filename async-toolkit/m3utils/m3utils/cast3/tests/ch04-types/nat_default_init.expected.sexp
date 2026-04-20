@@ -3,6 +3,6 @@
     (type-opaque "T" (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "NatDefaultInit" (exports "NatDefaultInit")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (send (ident "R") (ident "x"))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (send (ident "R") (ident "x")))))))))

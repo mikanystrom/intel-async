@@ -15,11 +15,13 @@ module InterpOverride;
         compute := v * 10
       end;
       var x : nat[8];
+    begin
       x := compute(5);
       print(x);
       x := compute(3);
       print(x);
       R!x
+    end
     }
   end;
 begin

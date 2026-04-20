@@ -5,7 +5,7 @@ end Doubler.
 
 module Doubler;
   reveal T = process
-    chp { var x : nat[8]; In?x; Out!(x + x) }
+    chp { var x : nat[8]; begin In?x; Out!(x + x) end }
   end;
 begin
 end Doubler.

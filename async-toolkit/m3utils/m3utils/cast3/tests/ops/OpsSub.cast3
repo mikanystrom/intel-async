@@ -7,11 +7,13 @@ module OpsSub;
   reveal T = process
     chp {
       var a, b, c : nat[16];
-      a := 100; b := 30;
-      c := a - b;
-      c := c - 0;
-      c := 200 - c;
-      R!c
+      begin
+        a := 100; b := 30;
+        c := a - b;
+        c := c - 0;
+        c := 200 - c;
+        R!c
+      end
     }
   end;
 begin

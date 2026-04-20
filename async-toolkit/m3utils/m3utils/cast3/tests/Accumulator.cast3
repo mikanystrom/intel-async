@@ -6,15 +6,21 @@ end Accumulator.
 module Accumulator;
   reveal T = process
     chp {
-      var sum : nat[32] = 0;
-      ghost var total : nat = 0;
+      var sum : nat[32];
+    begin
+      sum := 0;
+      ghost var total : nat;
+      ghost total := 0;
       *[ var x : nat[16];
+         begin
          L?x;
          ghost total := total + x;
          sum := sum + x;
          assert(sum = total);
          R!sum
+         end
        ]
+    end
     }
   end;
 begin

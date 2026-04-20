@@ -7,6 +7,7 @@ module InterpArith;
   reveal T = process
     chp {
       var a, b : nat[16];
+    begin
       a := 10; b := 3;
       print(a + b);
       print(a - b);
@@ -15,6 +16,7 @@ module InterpArith;
       print(a % b);
       print(a ** 2);
       R!(a + b)
+    end
     }
   end;
 begin

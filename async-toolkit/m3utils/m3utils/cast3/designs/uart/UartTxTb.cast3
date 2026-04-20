@@ -16,10 +16,12 @@ module UartTxTb;
   reveal T = process
     chp {
       (* Test vector: serialize byte 0x55 = 01010101 *)
-      var byte : nat[8] = 85;
+      var byte : nat[8] := 85;
+      begin
 
       (* Build the expected 10-bit frame: start(0) + 8 data LSB-first + stop(1) *)
-      var frame : nat[0..1023] = 0;  (* 10 bits *)
+      var frame : nat[0..1023] := 0;  (* 10 bits *)
+      begin
       (* start bit = 0, already 0 *)
       (* data bits 0..7: byte value shifted left by 1 *)
       frame := byte * 2;
@@ -27,27 +29,35 @@ module UartTxTb;
       frame := frame + 512;
 
       (* Verify each bit of the frame *)
-      var bit_idx : nat[0..9] = 0;
+      var bit_idx : nat[0..9] := 0;
+      begin
       *[ [ bit_idx <= 9 ->
              var expected_bit : nat[0..1];
+             begin
              expected_bit := (frame >> bit_idx) & 1;
              (* In real hardware, this would be: assert TX = expected_bit *)
              print(expected_bit);
              bit_idx := bit_idx + 1
+             end
          : bit_idx > 9 -> skip
          ]
-       ];
+       ]
+      end (* bit_idx *);
 
       (* Second test: byte 0x41 = 'A' = 01000001 *)
-      var byte2 : nat[8] = 65;
-      var frame2 : nat[0..1023] = byte2 * 2 + 512;
-      var idx2 : nat[0..9] = 0;
+      var byte2 : nat[8] := 65;
+          frame2 : nat[0..1023] := byte2 * 2 + 512;
+          idx2 : nat[0..9] := 0;
+      begin
       *[ [ idx2 <= 9 ->
              print((frame2 >> idx2) & 1);
              idx2 := idx2 + 1
          : idx2 > 9 -> skip
          ]
        ]
+      end (* byte2, frame2, idx2 *)
+      end (* frame *)
+      end (* byte *)
     }
   end;
 begin

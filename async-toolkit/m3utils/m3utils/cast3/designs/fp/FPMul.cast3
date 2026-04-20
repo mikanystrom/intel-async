@@ -37,26 +37,25 @@ module FPMul;
   reveal T = process
     chp {
       var a      : fp_word;
-      var b      : fp_word;
-      var mode   : nat[0..3];
-      var result : fp_word;
-      var flags  : bits[4];
-
+          b      : fp_word;
+          mode   : nat[0..3];
+          result : fp_word;
+          flags  : bits[4];
       begin
       *[ A?a; B?b; Mode?mode;
 
          (* ======================================================= *)
          (* 1. UNPACK — extract IEEE 754 fields via record unpack   *)
          (* ======================================================= *)
-         var ua : fp_ieee_fields = unpack(a);
-         var ub : fp_ieee_fields = unpack(b);
-
-         var a_sign : bits[1] = ua.sign;
-         var a_exp  : nat = ua.exp;
-         var a_mant : bits[M + 2] = ua.mant;
-         var b_sign : bits[1] = ub.sign;
-         var b_exp  : nat = ub.exp;
-         var b_mant : bits[M + 2] = ub.mant;
+         var ua : fp_ieee_fields := unpack(a, fp_ieee_fields);
+             ub : fp_ieee_fields := unpack(b, fp_ieee_fields);
+             a_sign : bits[1] := ua.sign;
+             a_exp  : nat := ua.exp;
+             a_mant : bits[M + 2] := ua.mant;
+             b_sign : bits[1] := ub.sign;
+             b_exp  : nat := ub.exp;
+             b_mant : bits[M + 2] := ub.mant;
+         begin
 
          [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant [] else -> skip ];
          [ b_exp # 0 -> b_mant := IMPLICIT_ONE | b_mant [] else -> skip ];
@@ -66,18 +65,19 @@ module FPMul;
          (* ======================================================= *)
          (* 2. RESULT SIGN                                          *)
          (* ======================================================= *)
-         var r_sign : bits[1] = a_sign ^ b_sign;
+         var r_sign : bits[1] := a_sign ^ b_sign;
 
          (* ======================================================= *)
          (* 3. SPECIAL CASES — classify using unpacked fields       *)
          (* ======================================================= *)
-         var a_is_nan  : bool = (ua.exp = MAXEXP) & (ua.mant # 0);
-         var b_is_nan  : bool = (ub.exp = MAXEXP) & (ub.mant # 0);
-         var a_is_inf  : bool = (ua.exp = MAXEXP) & (ua.mant = 0);
-         var b_is_inf  : bool = (ub.exp = MAXEXP) & (ub.mant = 0);
-         var a_is_zero : bool = (ua.exp = 0) & (ua.mant = 0);
-         var b_is_zero : bool = (ub.exp = 0) & (ub.mant = 0);
-         var is_special : bool = false;
+             a_is_nan  : bool := (ua.exp = MAXEXP) & (ua.mant # 0);
+             b_is_nan  : bool := (ub.exp = MAXEXP) & (ub.mant # 0);
+             a_is_inf  : bool := (ua.exp = MAXEXP) & (ua.mant = 0);
+             b_is_inf  : bool := (ub.exp = MAXEXP) & (ub.mant = 0);
+             a_is_zero : bool := (ua.exp = 0) & (ua.mant = 0);
+             b_is_zero : bool := (ub.exp = 0) & (ub.mant = 0);
+             is_special : bool := false;
+         begin
          flags := 0;
 
          [ a_is_nan = true ->
@@ -93,11 +93,13 @@ module FPMul;
                  is_special := true
              [] else ->
                  var rf : fp_ieee_fields;
+                 begin
                  rf.sign := r_sign;
                  rf.exp  := MAXEXP;
                  rf.mant := 0;
                  result := pack(rf);
                  is_special := true
+                 end
              ]
          : b_is_inf = true ->
              [ a_is_zero = true ->
@@ -106,19 +108,23 @@ module FPMul;
                  is_special := true
              [] else ->
                  var rf : fp_ieee_fields;
+                 begin
                  rf.sign := r_sign;
                  rf.exp  := MAXEXP;
                  rf.mant := 0;
                  result := pack(rf);
                  is_special := true
+                 end
              ]
          : a_is_zero = true | b_is_zero = true ->
              var rf : fp_ieee_fields;
+             begin
              rf.sign := r_sign;
              rf.exp  := 0;
              rf.mant := 0;
              result := pack(rf);
              is_special := true
+             end
          [] else -> skip
          ];
 
@@ -127,19 +133,20 @@ module FPMul;
          (* ======================================================= *)
          (* 4. MULTIPLY MANTISSAS                                   *)
          (* ======================================================= *)
-         var product : bits[48] = a_mant * b_mant;
+         var product : bits[48] := a_mant * b_mant;
 
          (* ======================================================= *)
          (* 5. ADD EXPONENTS                                        *)
          (* ======================================================= *)
-         var r_exp_raw : int = a_exp + b_exp - BIAS;
-         var r_exp : nat;
+             r_exp_raw : int := a_exp + b_exp - BIAS;
+             r_exp : nat;
 
          (* ======================================================= *)
          (* 6. NORMALIZE                                            *)
          (* ======================================================= *)
-         var r_mant : bits[M + 2];
-         var sticky : bits[1] = 0;
+             r_mant : bits[M + 2];
+             sticky : bits[1] := 0;
+         begin
 
          [ product{2 * M + 1 : 2 * M + 1} = 1 ->
              (* Product >= 2: shift right 1 *)
@@ -153,17 +160,21 @@ module FPMul;
 
          (* Handle exponent underflow *)
          [ r_exp_raw < 1 ->
-             var shift : nat = 1 - r_exp_raw;
+             var shift : nat := 1 - r_exp_raw;
+             begin
              [ shift > M + 1 ->
                  sticky := (r_mant # 0);
                  r_mant := 0
              : shift > 0 ->
-                 var shifted_out : bits[M + 2] = r_mant & ((1 << shift) - 1);
+                 var shifted_out : bits[M + 2] := r_mant & ((1 << shift) - 1);
+                 begin
                  sticky := sticky | ((shifted_out # 0));
                  r_mant := r_mant >> shift
+                 end
              [] else -> skip
              ];
              r_exp := 0
+             end
          [] else ->
              r_exp := r_exp_raw
          ];
@@ -171,9 +182,10 @@ module FPMul;
          (* ======================================================= *)
          (* 7. ROUND                                                *)
          (* ======================================================= *)
-         var guard : bits[1] = r_mant{1:1};
-         var round_bit : bits[1] = r_mant{0:0};
-         var round_up : bool = false;
+         var guard : bits[1] := r_mant{1:1};
+             round_bit : bits[1] := r_mant{0:0};
+             round_up : bool := false;
+         begin
 
          [ mode = 0 ->
              round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
@@ -207,6 +219,7 @@ module FPMul;
          (* 8. PACK — reconstruct IEEE 754 word via record pack     *)
          (* ======================================================= *)
          var rf : fp_ieee_fields;
+         begin
          [ r_exp >= MAXEXP ->
              rf.sign := r_sign;
              rf.exp  := MAXEXP;
@@ -225,12 +238,20 @@ module FPMul;
              rf.mant := r_mant & MANT_MASK;
              result := pack(rf)
          ]
+         end
+
+         end
+
+         end
 
          [] else -> skip
          ];
 
          Result!result;
          Flags!flags
+
+         end
+         end
        ]
       end
     }

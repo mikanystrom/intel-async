@@ -1,4 +1,4 @@
-(* Test: decided language features — div/mod, nil, <?...>, L?, L#?, b2i *)
+(* Test: decided language features — div/mod, nil, (?...->...:...), L?, L#?, b2i *)
 interface LangFeatures;
   (* div and mod keywords: floored division/remainder *)
   const FDIV = 7 div 2;    (* 3, floored *)
@@ -22,7 +22,7 @@ module LangFeatures;
            (* Receive-expression: consume and use value directly *)
            R!(L?);
            (* Bracketed conditional expression *)
-           R!<? x > 10 -> x : else -> 0 >;
+           R!(? x > 10 -> x : 0);
            (* Bool-to-int via function call *)
            R!b2i(x > 5)
         ]

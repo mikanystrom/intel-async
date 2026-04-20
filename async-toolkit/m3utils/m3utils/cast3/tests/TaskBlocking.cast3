@@ -14,9 +14,6 @@ module TaskBlocking;
       Out!x
     end
     }
-    reveal task good_task = begin
-      Out!100
-    end;
   end;
 begin
 end TaskBlocking.

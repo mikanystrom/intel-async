@@ -6,10 +6,11 @@ module RevealBody;
   reveal T = process (-L : port nat[8]; +R : port nat[8]) =
   chp {
     var
-      var x : nat[8];
+      x : nat[8];
     begin
       *[ L?x; R!x ]
     end
   }
   end;
+begin
 end RevealBody.

@@ -8,9 +8,11 @@ module AssignIntToString;
     chp {
       var x : nat[8];
       var s : string;
-      L?x;
-      s := x;
-      print(s)
+      begin
+        L?x;
+        s := x;
+        print(s)
+      end
     }
   end;
 begin

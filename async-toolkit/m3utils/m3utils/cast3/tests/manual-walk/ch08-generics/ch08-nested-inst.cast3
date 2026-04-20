@@ -7,3 +7,4 @@ interface Outer(W : nat; B : interface);
 end Outer.
 
 interface Concrete = Outer(8, Inner(8));
+end Concrete.

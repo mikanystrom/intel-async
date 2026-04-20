@@ -14,6 +14,7 @@ module AllCHPOps;
     chp {
       var a : nat[16]; var b : nat[16]; var c : nat[16];
       var flag : bool;
+    begin
       In1?a;
       In2?b;
       c := a + b;
@@ -35,6 +36,7 @@ module AllCHPOps;
       Flag!flag;
       skip;
       print("done")
+    end
     }
   end;
 begin

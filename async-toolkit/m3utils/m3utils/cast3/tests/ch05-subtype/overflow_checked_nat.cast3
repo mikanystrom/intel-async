@@ -9,9 +9,11 @@ module OverflowCheckedNat;
   reveal T = process
     chp {
       var a : nat[8];
-      a := 100;
-      (* a := 200 + 100 would be a checked overflow error *)
-      R!a
+      begin
+        a := 100;
+        (* a := 200 + 100 would be a checked overflow error *)
+        R!a
+      end
     }
   end;
 begin

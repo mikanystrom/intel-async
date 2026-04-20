@@ -5,7 +5,9 @@ module StressProbeNone;
   reveal T = process
     chp {
       var x : bits[8];
+    begin
       *[ [ #Z -> Z?x; R!x : else -> skip ] ]
+    end
     }
   end;
 begin

@@ -7,13 +7,15 @@ module OpComparison;
   reveal T = process
     chp {
       var x : nat[8];
-      L?x;
-      R!(x = 0);
-      R!(x # 0);
-      R!(x < 128);
-      R!(x > 0);
-      R!(x <= 255);
-      R!(x >= 0)
+      begin
+        L?x;
+        R!(x = 0);
+        R!(x # 0);
+        R!(x < 128);
+        R!(x > 0);
+        R!(x <= 255);
+        R!(x >= 0)
+      end
     }
   end;
 begin

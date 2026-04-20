@@ -7,11 +7,13 @@ module InterpSendRecv;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       x := 99;
       print(x);
       R!x;
       x := 7;
       R!x
+    end
     }
   end;
 begin

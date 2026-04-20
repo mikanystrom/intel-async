@@ -7,10 +7,12 @@ module BitRange;
   reveal T = process
     chp {
       var x : bits[32];
+    begin
       *[ A?x;
          Lo!x{7:0};
          Hi!x{31:24}
        ]
+    end
     }
   end;
 begin

@@ -7,6 +7,6 @@
         (port "L" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "PackUnpack" (exports "PackUnpack")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "f" (named-type "fields")) (var-decl "w" (bits-type (int-lit 8))) (chp-block (seq (recv (ident "L") (ident "w")) (assign (ident "f") (unpack (ident "w") (named-type "fields"))) (assign (field-access (ident "f") "a") (add (field-access (ident "f") "a") (int-lit 1))) (send (ident "R") (pack (ident "f")))))))))))
+        (chp-block (seq (var-decl "f" (ident "fields")) (var-decl "w" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "w")) (assign (ident "f") (unpack (ident "w") (ident "fields"))) (assign (field-access (ident "f") "a") (add (field-access (ident "f") "a") (int-lit 1))) (send (ident "R") (call "pack" (ident "f")))))))))))

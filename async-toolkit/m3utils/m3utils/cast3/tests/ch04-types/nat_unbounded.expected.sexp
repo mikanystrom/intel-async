@@ -3,6 +3,6 @@
     (type-opaque "T" (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "NatUnbounded" (exports "NatUnbounded")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "x" (nat-unbounded)) (assign (ident "x") (int-lit 999999)) (send (ident "R") (mod (ident "x") (int-lit 256)))))))))
+        (chp-block (seq (var-decl "x" (nat-unbounded)) (seq (assign (ident "x") (int-lit 999999)) (send (ident "R") (mod (ident "x") (int-lit 256)))))))))))

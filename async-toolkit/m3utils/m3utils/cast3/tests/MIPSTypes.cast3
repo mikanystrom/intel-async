@@ -26,17 +26,21 @@ interface Fetch(W : nat);
   );
 end Fetch.
 
-module Fetch(W : nat);
+module Fetch;
   import MIPSTypes;
   reveal T = process
     chp {
-      var pc : MIPSTypes.word = 0;
-      *[ PC!pc;
-         var i : MIPSTypes.instr;
-         IMem?i;
-         Instr!i;
-         pc := pc + W
-       ]
+      var pc : MIPSTypes.word := 0;
+      begin
+        *[ PC!pc;
+           var i : MIPSTypes.instr;
+           begin
+             IMem?i;
+             Instr!i;
+             pc := pc + W
+           end
+         ]
+      end
     }
   end;
 begin
@@ -52,15 +56,17 @@ interface Decode(W : nat);
   );
 end Decode.
 
-module Decode(W : nat);
+module Decode;
   import MIPSTypes;
   reveal T = process
     chp {
       *[ var i : MIPSTypes.instr;
-         Instr?i;
-         Opcode!i.opcode;
-         RsAddr!i.rs;
-         RtAddr!i.rt
+         begin
+           Instr?i;
+           Opcode!i.opcode;
+           RsAddr!i.rs;
+           RtAddr!i.rt
+         end
        ]
     }
   end;
@@ -85,8 +91,8 @@ module FetchDecode;
   reveal T = process
     subcells {
       var ibus : channel(MIPSTypes.instr);
-      var f : Fetch.T(4)(PC, IMem, ibus);
-      var d : Decode.T(4)(ibus, RsAddr, RtAddr, Opcode);
+      var f : new Fetch(4).T(PC, IMem, ibus);
+      var d : new Decode(4).T(ibus, RsAddr, RtAddr, Opcode);
     }
   end;
 begin

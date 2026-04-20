@@ -10,10 +10,12 @@ module RecordNested;
     chp {
       var r : rect;
       var a : nat[32];
-      *[ R?r;
+      begin
+        *[ R?r;
          a := r.width * r.height;
          Area!a
        ]
+      end
     }
   end;
 begin

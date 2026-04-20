@@ -3,4 +3,5 @@ interface Buffer(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Buffer.
 
-interface Bad = Buffer(8, 16) end Bad.
+interface Bad = Buffer(8, 16);
+end Bad.

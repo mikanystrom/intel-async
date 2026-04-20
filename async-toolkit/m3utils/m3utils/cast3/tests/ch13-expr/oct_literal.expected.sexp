@@ -3,6 +3,6 @@
     (type-opaque "T" (process-type
         (port "R" + (bits-type (int-lit 8))))))
   (module "OctLiteral" (exports "OctLiteral")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
         (chp-block (send (ident "R") (int-lit 63))))))))

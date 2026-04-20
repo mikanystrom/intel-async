@@ -7,3 +7,4 @@ interface Outer(W : nat; B : interface);
 end Outer.
 
 interface C = Outer(8, G(16));
+end C.

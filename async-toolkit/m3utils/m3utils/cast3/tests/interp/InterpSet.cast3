@@ -12,15 +12,17 @@ module InterpSet;
   reveal T = process
     chp {
       var sz : nat[8];
+      var lo : nat[8];
+      var hi : nat[8];
+    begin
       sz := bitsize(Flags);
       print(sz);
-      var lo : nat[8];
       lo := first(Flags);
       print(lo);
-      var hi : nat[8];
       hi := last(Flags);
       print(hi);
       R!sz
+    end
     }
   end;
 begin

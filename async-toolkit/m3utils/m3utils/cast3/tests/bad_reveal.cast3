@@ -6,7 +6,7 @@ end Adder.
 module Adder;
   reveal T = process
     chp {
-      *[ var x : nat[8]; A?x; S!x ]
+      *[ var x : nat[8]; begin A?x; S!x end ]
     }
   end;
 begin

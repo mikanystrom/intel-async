@@ -22,22 +22,20 @@ module FPMulUnpack;
   reveal T = process
     chp {
       var a : bits[32];
-      var b : bits[32];
-      var out : FPPipelineTypes.stage_data;
-
-      var EXP_MAX : nat = 255;
-      var IMPLICIT_ONE : nat = 1 << 23;
-
+          b : bits[32];
+          out : FPPipelineTypes.stage_data;
+          EXP_MAX : nat := 255;
+          IMPLICIT_ONE : nat := 1 << 23;
       begin
       *[ A?a; B?b;
 
-         var ua : fp_ieee_fields = unpack(a);
-         var ub : fp_ieee_fields = unpack(b);
-
-         var a_mant : bits[26] = ua.mant;
-         var a_exp  : nat = ua.exp;
-         var b_mant : bits[26] = ub.mant;
-         var b_exp  : nat = ub.exp;
+         var ua : fp_ieee_fields := unpack(a, fp_ieee_fields);
+             ub : fp_ieee_fields := unpack(b, fp_ieee_fields);
+             a_mant : bits[26] := ua.mant;
+             a_exp  : nat := ua.exp;
+             b_mant : bits[26] := ub.mant;
+             b_exp  : nat := ub.exp;
+         begin
 
          #[ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant ];
          #[ a_exp = 0 -> a_exp := 1 ];
@@ -45,14 +43,14 @@ module FPMulUnpack;
          #[ b_exp # 0 -> b_mant := IMPLICIT_ONE | b_mant ];
          #[ b_exp = 0 -> b_exp := 1 ];
 
-         var a_is_nan  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant # 0);
-         var a_is_inf  : bits[1] = (ua.exp = EXP_MAX) & (ua.mant = 0);
-         var a_is_zero : bits[1] = (ua.exp = 0) & (ua.mant = 0);
-         var b_is_nan  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant # 0);
-         var b_is_inf  : bits[1] = (ub.exp = EXP_MAX) & (ub.mant = 0);
-         var b_is_zero : bits[1] = (ub.exp = 0) & (ub.mant = 0);
-
-         var s : FPPipelineTypes.stage1_fields;
+         var a_is_nan  : bits[1] := (ua.exp = EXP_MAX) & (ua.mant # 0);
+             a_is_inf  : bits[1] := (ua.exp = EXP_MAX) & (ua.mant = 0);
+             a_is_zero : bits[1] := (ua.exp = 0) & (ua.mant = 0);
+             b_is_nan  : bits[1] := (ub.exp = EXP_MAX) & (ub.mant # 0);
+             b_is_inf  : bits[1] := (ub.exp = EXP_MAX) & (ub.mant = 0);
+             b_is_zero : bits[1] := (ub.exp = 0) & (ub.mant = 0);
+             s : FPPipelineTypes.stage1_fields;
+         begin
          s.is_special     := 0;
          s.special_result := 0;
          s.special_flags  := 0;
@@ -72,6 +70,8 @@ module FPMulUnpack;
          out := pack(s);
 
          Out!out, RawA!a, RawB!b
+         end
+         end
        ]
       end
     }

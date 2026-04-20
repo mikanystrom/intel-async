@@ -4,6 +4,6 @@ interface ReduceEmptyXor;
 end ReduceEmptyXor.
 module ReduceEmptyXor;
   reveal T = process
-    chp { begin R!(<^ i : 0 : i>) end }
+    chp { begin R!((^ i : 0 : i)) end }
   end;
 begin end ReduceEmptyXor.

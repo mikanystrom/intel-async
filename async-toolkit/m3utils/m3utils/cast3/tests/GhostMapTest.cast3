@@ -9,14 +9,16 @@ module GhostMapTest;
     chp {
       var addr : nat[0..255];
       var data : bits[32];
-      ghost var m : map from nat[0..255] to bits[32];
-    begin
-      *[ Addr?addr;
-         Data?data;
-         ghost m := map_put(m, addr, data);
-         Out!map_get(m, addr)
-       ]
-    end
+      begin
+        ghost var m : map from nat[0..255] to bits[32];
+        begin
+          *[ Addr?addr;
+             Data?data;
+             ghost m := map_put(m, addr, data);
+             Out!map_get(m, addr)
+           ]
+        end
+      end
     }
   end;
 begin

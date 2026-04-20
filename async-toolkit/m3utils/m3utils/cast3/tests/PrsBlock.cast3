@@ -7,9 +7,11 @@ module PrsBlock;
   reveal T = process
     chp {
       var a, b : bool;
-      *[ A?a, B?b;
+      begin
+        *[ A?a, B?b;
          Y!(a & b)
        ]
+      end
     }
     prs {
       A & B -> Y+

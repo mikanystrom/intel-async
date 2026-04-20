@@ -14,42 +14,45 @@ interface MipsChunked;
   type word_chunks = array [0..15] of bits[2];
 
   type T <: process (
-    +LoadAddr : port word_chunks;
-    -(* address as 16 x 2-bit chunks *)
-    LoadData : port word_chunks;
-    +(* instruction as 16 x 2-bit chunks *)
-    Result : port word_chunks      (* result as 16 x 2-bit chunks *)
+    +LoadAddr : port word_chunks;   (* address as 16 x 2-bit chunks *)
+    -LoadData : port word_chunks;   (* instruction as 16 x 2-bit chunks *)
+    +Result   : port word_chunks    (* result as 16 x 2-bit chunks *)
   );
 
   (* Assemble 16 chunks into a 32-bit word *)
-  procedure assemble(-chunks : word_chunks) : bits[32]
-    = begin
-        var v : bits[32] = 0;
-        var i : nat[0..15] = 0;
-        *[ [ i < 16 ->
-             v := v | (chunks[i] << (i * 2));
-             i := i + 1
-           ]
-         ];
-        assemble := v
-      end;
+  procedure assemble(-chunks : word_chunks) : bits[32];
 
   (* Disassemble a 32-bit word into 16 chunks *)
-  procedure disassemble(-w : bits[32]) : word_chunks
-    = begin
-        var c : word_chunks;
-        var i : nat[0..15] = 0;
-        *[ [ i < 16 ->
-             c[i] := (w >> (i * 2)) & 3;
-             i := i + 1
-           ]
-         ];
-        disassemble := c
-      end;
+  procedure disassemble(-w : bits[32]) : word_chunks;
 
 end MipsChunked.
 
 module MipsChunked;
+
+  procedure assemble(-chunks : word_chunks) : bits[32] =
+  var v : bits[32];
+  var i : nat[0..15];
+  begin
+    v := 0;
+    i := 0;
+    *[ i < 16 ->
+         v := v | (chunks[i] << (i * 2));
+         i := i + 1
+    ];
+    assemble := v
+  end assemble;
+
+  procedure disassemble(-w : bits[32]) : word_chunks =
+  var c : word_chunks;
+  var i : nat[0..15];
+  begin
+    i := 0;
+    *[ i < 16 ->
+         c[i] := (w >> (i * 2)) & 3;
+         i := i + 1
+    ];
+    disassemble := c
+  end disassemble;
 
   reveal T = process
     chp {
@@ -74,7 +77,7 @@ module MipsChunked;
       reg[0] := 0;
       running := true;
 
-      *[ [ running = true ->
+      *[ running = true ->
         // Fetch: send address as chunks, receive instruction as chunks
         addr_chunks := disassemble(pc);
         LoadAddr!addr_chunks;
@@ -104,7 +107,7 @@ module MipsChunked;
         ];
 
         pc := (pc + 4) & 16_FFFFFFFF
-      ] ]
+      ]
       end
     }
   end;

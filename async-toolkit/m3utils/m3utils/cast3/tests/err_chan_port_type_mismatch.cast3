@@ -14,7 +14,7 @@ begin end Narrow.
 
 module Wide;
   reveal Wide.T = process
-    chp { var x : bits[16]; In?x }
+    chp { var x : bits[16]; begin In?x end }
   end;
 begin end Wide.
 
@@ -25,8 +25,8 @@ module ErrChanPort;
   reveal T = process
     subcells {
       var c : channel(bits[8]);
-      var src : new Narrow.T(c);
-      var dst : new Wide.T(c);
+      var src : Narrow.T(c);
+      var dst : Wide.T(c);
     }
   end;
 begin

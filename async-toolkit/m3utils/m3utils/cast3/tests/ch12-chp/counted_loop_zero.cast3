@@ -8,7 +8,7 @@ module CountedLoopZero;
       var sum : bits[8];
       begin
         sum := 42;
-        <i : 0 : sum := 0>;
+        (; i : 0 : sum := 0);
         R!sum
       end
     }

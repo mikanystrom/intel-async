@@ -4,6 +4,6 @@
     (type-opaque "T" (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "EnumBuiltins" (exports "EnumBuiltins")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "c" (named-type "color")) (assign (ident "c") (first (named-type "color"))) (send (ident "R") (ord (ident "c"))) (assign (ident "c") (succ (ident "c"))) (send (ident "R") (ord (ident "c"))) (assign (ident "c") (last (named-type "color"))) (send (ident "R") (ord (ident "c"))) (assign (ident "c") (pred (ident "c"))) (send (ident "R") (ord (ident "c"))) (assign (ident "c") (val (int-lit 2) (named-type "color"))) (send (ident "R") (ord (ident "c")))))))))
+        (chp-block (seq (var-decl "c" (ident "color")) (seq (assign (ident "c") (first (ident "color"))) (send (ident "R") (call "ord" (ident "c"))) (assign (ident "c") (call "succ" (ident "c"))) (send (ident "R") (call "ord" (ident "c"))) (assign (ident "c") (last (ident "color"))) (send (ident "R") (call "ord" (ident "c"))) (assign (ident "c") (call "pred" (ident "c"))) (send (ident "R") (call "ord" (ident "c"))) (assign (ident "c") (val (int-lit 2) (ident "color"))) (send (ident "R") (call "ord" (ident "c")))))))))))

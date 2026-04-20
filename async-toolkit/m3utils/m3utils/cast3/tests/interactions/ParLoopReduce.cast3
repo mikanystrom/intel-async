@@ -6,8 +6,8 @@ end ParLoopReduce.
 module ParLoopReduce;
   reveal T = process
     chp {
-      R! <+ i : 10 : i>,
-      S! <* i : 1..5 : i>
+      R! (+ i : 10 : i),
+      S! (* i : 1..5 : i)
     }
   end;
 begin

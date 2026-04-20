@@ -25,11 +25,10 @@ module RegFile;
     -rf_wr_en  : port bool
   ) =
   chp {
-    var
-      var reg : MipsTypes.regfile_t;
-      var idx : MipsTypes.regidx;
-      var wval : MipsTypes.word;
-      var en  : bool;
+    var reg : MipsTypes.regfile_t;
+    var idx : MipsTypes.regidx;
+    var wval : MipsTypes.word;
+    var en  : bool;
     begin
       // $0 always reads as 0
       reg[0] := 0;
@@ -55,4 +54,5 @@ module RegFile;
     end
   }
   end;
+begin
 end RegFile.

@@ -9,9 +9,11 @@ module BrandedCross;
   reveal T = process
     chp {
       var a : addr; var d : data;
+    begin
       A?a;
       d := a;
       D!d
+    end
     }
   end;
 begin

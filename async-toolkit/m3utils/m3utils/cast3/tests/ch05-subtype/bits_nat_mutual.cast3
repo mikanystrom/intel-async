@@ -6,12 +6,15 @@ end BitsNatMutual.
 module BitsNatMutual;
   reveal T = process
     chp {
-      var b : bits[8];
-      var n : nat[8];
-      b := 42;
-      n := b;
-      b := n;
-      R!n
+      var
+        b : bits[8];
+        n : nat[8];
+      begin
+        b := 42;
+        n := b;
+        b := n;
+        R!n
+      end
     }
   end;
 begin

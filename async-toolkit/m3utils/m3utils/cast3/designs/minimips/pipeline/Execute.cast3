@@ -65,31 +65,29 @@ module Execute;
     +em_delay  : port bool
   ) =
   chp {
-    var
-      var hi : MipsTypes.word;
-      var lo : MipsTypes.word;
+    var hi : MipsTypes.word;
+    var lo : MipsTypes.word;
     begin
       *[
-        var
-          var op     : MipsTypes.opfield;
-          var rs     : MipsTypes.regidx;
-          var rt     : MipsTypes.regidx;
-          var rd     : MipsTypes.regidx;
-          var sa     : MipsTypes.sa_field;
-          var fn     : MipsTypes.funct;
-          var imm    : MipsTypes.word;
-          var target : MipsTypes.jimm;
-          var rs_v   : MipsTypes.word;
-          var rt_v   : MipsTypes.word;
-          var pc     : MipsTypes.addr;
-          var delay  : bool;
-          var result : MipsTypes.word;
-          var dest   : MipsTypes.regidx;
-          var do_write : bool;
-          var taken  : bool;
-          var br_target : MipsTypes.addr;
-          var exc    : bool;
-          var halt   : bool;
+        var op     : MipsTypes.opfield;
+        var rs     : MipsTypes.regidx;
+        var rt     : MipsTypes.regidx;
+        var rd     : MipsTypes.regidx;
+        var sa     : MipsTypes.sa_field;
+        var fn     : MipsTypes.funct;
+        var imm    : MipsTypes.word;
+        var target : MipsTypes.jimm;
+        var rs_v   : MipsTypes.word;
+        var rt_v   : MipsTypes.word;
+        var pc     : MipsTypes.addr;
+        var delay  : bool;
+        var result : MipsTypes.word;
+        var dest   : MipsTypes.regidx;
+        var do_write : bool;
+        var taken  : bool;
+        var br_target : MipsTypes.addr;
+        var exc    : bool;
+        var halt   : bool;
         begin
           // Receive decoded fields
           de_op     ? op;
@@ -116,9 +114,8 @@ module Execute;
 
           // Dispatch using MipsExecute shared procedures
           [ op in MipsTypes.rtype_ops ->
-              var
-                var ri : MipsTypes.rtype_fields;
-                var ar : MipsExecute.alu_result;
+              var ri : MipsTypes.rtype_fields;
+              var ar : MipsExecute.alu_result;
               begin
                 ri.op := op; ri.rs := rs; ri.rt := rt;
                 ri.rd := rd; ri.sa := sa; ri.fn := fn;
@@ -131,14 +128,14 @@ module Execute;
                     do_write := true; dest := rd;
                     result := (pc + 8) & MipsArith.MASK
                 [] fn = FN_MULT ->
-                    var var prod : bits[64];
+                    var prod : bits[64];
                     begin
                       prod := rs_v * rt_v;
                       lo := prod & MipsArith.MASK;
                       hi := (prod >> 32) & MipsArith.MASK
                     end
                 [] fn = FN_MULTU ->
-                    var var prod : bits[64];
+                    var prod : bits[64];
                     begin
                       prod := rs_v * rt_v;
                       lo := prod & MipsArith.MASK;
@@ -176,9 +173,8 @@ module Execute;
               end
 
           [] op in MipsTypes.branch_ops ->
-              var
-                var ii : MipsTypes.itype_fields;
-                var br : MipsExecute.branch_result;
+              var ii : MipsTypes.itype_fields;
+              var br : MipsExecute.branch_result;
               begin
                 ii.op := op; ii.rs := rs; ii.rt := rt; ii.imm := imm;
                 br := MipsExecute.exec_branch(ii, rs_v, rt_v, pc);
@@ -187,9 +183,8 @@ module Execute;
               end
 
           [] op in MipsTypes.jump_ops ->
-              var
-                var ji : MipsTypes.jtype_fields;
-                var jr : MipsExecute.jump_result;
+              var ji : MipsTypes.jtype_fields;
+              var jr : MipsExecute.jump_result;
               begin
                 ji.op := op; ji.target := target;
                 jr := MipsExecute.exec_jump(ji, pc);
@@ -204,9 +199,8 @@ module Execute;
               end
 
           [] op in MipsTypes.itype_ops ->
-              var
-                var ii : MipsTypes.itype_fields;
-                var ar : MipsExecute.alu_result;
+              var ii : MipsTypes.itype_fields;
+              var ar : MipsExecute.alu_result;
               begin
                 ii.op := op; ii.rs := rs; ii.rt := rt; ii.imm := imm;
                 ar := MipsExecute.exec_itype(ii, rs_v);
@@ -236,4 +230,5 @@ module Execute;
     end
   }
   end;
+begin
 end Execute.

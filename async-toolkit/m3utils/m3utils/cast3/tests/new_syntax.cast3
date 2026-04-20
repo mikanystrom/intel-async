@@ -13,7 +13,7 @@ end Empty.
 
 (* 4. "procedure" keyword as synonym for "function" *)
 interface ProcTest;
-  procedure add(-x : nat; -y : nat) : nat = ( add = x + y );
+  procedure add(-x : nat; -y : nat) : nat = begin add := x + y end;
   type T <: process (-A : port nat[8]; +R : port nat[8]);
 end ProcTest.
 
@@ -31,7 +31,7 @@ module ArithTest;
       var q : nat[8];
       var r : nat[8];
       begin
-      X?x;
+        X?x;
       q := x / 10;
       r := x % 10;
       Q!q; R!r
@@ -57,10 +57,12 @@ module AbortTest;
   reveal T = process
     chp {
       var x : nat[8];
-      L?x;
-      [ x > 200 -> abort
-      : x <= 200 -> skip
-      ]
+      begin
+        L?x;
+        [ x > 200 -> abort
+        : x <= 200 -> skip
+        ]
+      end
     }
   end;
 begin
@@ -75,8 +77,10 @@ module AssertParen;
   reveal T = process
     chp {
       var x : nat[8];
-      L?x;
-      assert(x <= 255)
+      begin
+        L?x;
+        assert(x <= 255)
+      end
     }
   end;
 begin

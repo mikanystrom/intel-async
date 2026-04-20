@@ -8,12 +8,14 @@ module BoolBasic;
     chp {
       var a : bool;
       var b : bool;
-      a := true;
-      b := false;
-      R!(a & b);
-      R!(a | b);
-      R!(a ^ b);
-      R!(~a)
+      begin
+        a := true;
+        b := false;
+        R!(a & b);
+        R!(a | b);
+        R!(a ^ b);
+        R!(~a)
+      end
     }
   end;
 begin

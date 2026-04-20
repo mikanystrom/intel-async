@@ -7,7 +7,9 @@ module EmptyVar;
   reveal T = process
     chp {
       var x : nat[5..3];
+    begin
       R!0
+    end
     }
   end;
 begin

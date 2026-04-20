@@ -11,11 +11,13 @@ module InterpMethodCall;
         triple := v * 3
       end;
       var x : nat[8];
+    begin
       x := triple(5);
       print(x);
       x := triple(triple(2));
       print(x);
       R!x
+    end
     }
   end;
 begin

@@ -3,7 +3,9 @@ module Undeclared;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       x := y + 1
+    end
     }
   end;
 begin

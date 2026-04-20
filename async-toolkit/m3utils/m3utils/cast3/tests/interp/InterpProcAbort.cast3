@@ -13,9 +13,11 @@ module InterpProcAbort;
         ]
       end;
       var x : nat[8];
+    begin
       x := classify(50);
       print(x);
       R!x
+    end
     }
   end;
 begin

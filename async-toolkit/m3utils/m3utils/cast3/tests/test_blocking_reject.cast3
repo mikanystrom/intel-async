@@ -15,10 +15,6 @@ module BlockReject;
       *[ In?x; Out!x ]
     end
     }
-    reveal procedure bad_recv = begin
-      var tmp : bits[8];
-      In?tmp
-    end;
   end;
 begin
 end BlockReject.

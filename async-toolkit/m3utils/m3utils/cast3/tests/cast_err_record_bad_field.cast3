@@ -8,8 +8,10 @@ module BadField;
   reveal T = process
     chp {
       var p : point;
+    begin
       P?p;
       R!p.z
+    end
     }
   end;
 begin

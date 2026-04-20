@@ -9,9 +9,11 @@ module WarnSignedCmp;
     chp {
       var a : bits[8];
       var b : sbits[8];
+    begin
       a := 255;
       b := 255;     (* sbits[8] wraps to -1 *)
       R!(a = b)     (* WARNING: comparing bits[8] with sbits[8] *)
+    end
     }
   end;
 begin

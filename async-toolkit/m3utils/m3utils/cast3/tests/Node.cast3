@@ -3,9 +3,9 @@ interface Node(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Node.
 
-module Node(W : nat);
+module Node;
   reveal T = process
-    chp { *[ var x : bits[W]; L?x; R!(x + 1) ] }
+    chp { *[ var x : bits[W]; begin L?x; R!(x + 1) end ] }
   end;
 begin
 end Node.
@@ -21,9 +21,9 @@ module Ring;
   reveal T = process
     subcells {
       var c : array [0..N-1] of channel(bits[W]);
-      <i : N :
-        var p[i] : Node.T(W)(c[i], c[(i + 1) % N]);
-      >
+      (; i : N :
+        var p[i] : new Node(W).T(c[i], c[(i + 1) % N]);
+      )
     }
   end;
 begin

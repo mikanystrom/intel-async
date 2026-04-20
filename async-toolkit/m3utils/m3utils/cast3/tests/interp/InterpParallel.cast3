@@ -9,12 +9,14 @@ module InterpParallel;
   reveal T = process
     chp {
       var a, b : nat[8];
+    begin
       a := 0; b := 0;
       a := 10, b := 20;
       print(a);
       print(b);
       print(a + b);
       R!(a + b)
+    end
     }
   end;
 begin

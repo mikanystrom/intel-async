@@ -1,6 +1,6 @@
-(* Interpreter test: reduce expressions <+ <* *)
-(* <+ i:5: i>   = 0+1+2+3+4 = 10 *)
-(* <* i:5: i+1> = 1*2*3*4*5 = 120 *)
+(* Interpreter test: reduce expressions (+ (* *)
+(* (+ i:5: i)   = 0+1+2+3+4 = 10 *)
+(* (* i:5: i+1) = 1*2*3*4*5 = 120 *)
 interface InterpReduce;
   type T <: process (+R : port nat[16]);
 end InterpReduce.
@@ -9,12 +9,14 @@ module InterpReduce;
   reveal T = process
     chp {
       var sum : nat[16];
-      sum := <+ i : 5 : i>;
-      print(sum);
       var prod : nat[16];
-      prod := <* i : 5 : i + 1>;
+    begin
+      sum := (+ i : 5 : i);
+      print(sum);
+      prod := (* i : 5 : i + 1);
       print(prod);
       R!sum
+    end
     }
   end;
 begin

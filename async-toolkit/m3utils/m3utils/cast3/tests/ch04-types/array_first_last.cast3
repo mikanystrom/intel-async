@@ -7,8 +7,10 @@ module ArrayFirstLast;
   reveal T = process
     chp {
       var a : array [0..7] of nat[8];
-      R!(first(a));
-      R!(last(a))
+      begin
+        R!(first(a));
+        R!(last(a))
+      end
     }
   end;
 begin

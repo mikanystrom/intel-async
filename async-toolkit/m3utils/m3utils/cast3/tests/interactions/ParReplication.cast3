@@ -6,7 +6,7 @@ end ParReplication.
 module ParReplication;
   reveal T = process
     chp {
-      <,i : 4 : R[i]!i >
+      (, i : 4 : R[i]!i )
     }
   end;
 begin

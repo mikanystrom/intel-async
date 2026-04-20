@@ -2,4 +2,4 @@
 (* bfloat16: E=8, M=7, 16-bit word *)
 (* Bias = 127, EXP_MAX = 255 (same exponent range as single precision) *)
 
-interface FPAddBF16 = FPAddGeneric(8, 7) end FPAddBF16.
+interface FPAddBF16 = FPAddGeneric(8, 7); end FPAddBF16.

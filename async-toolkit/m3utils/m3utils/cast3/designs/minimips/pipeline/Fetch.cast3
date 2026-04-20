@@ -32,20 +32,19 @@ module Fetch;
     -wb_halt   : port bool
   ) =
   chp {
-    var
-      var pc             : MipsTypes.addr;
-      var branch_pending : bool;
-      var branch_target  : MipsTypes.addr;
-      var running        : bool;
-      var instr          : MipsTypes.word;
-      var in_delay_slot  : bool;
+    var pc             : MipsTypes.addr;
+    var branch_pending : bool;
+    var branch_target  : MipsTypes.addr;
+    var running        : bool;
+    var instr          : MipsTypes.word;
+    var in_delay_slot  : bool;
     begin
       pc := 0;
       running := true;
       branch_pending := false;
 
       *[ running ->
-        var var halt_flag : bool;
+        var halt_flag : bool;
         begin
           in_delay_slot := branch_pending;
           [ branch_pending -> branch_pending := false
@@ -74,4 +73,5 @@ module Fetch;
     end
   }
   end;
+begin
 end Fetch.

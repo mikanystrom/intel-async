@@ -4,9 +4,9 @@ interface Buf(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Buf.
 
-module Buf(W : nat);
+module Buf;
   reveal T = process
-    chp { *[ var x : bits[W]; L?x; R!x ] }
+    chp { *[ var x : bits[W]; begin L?x; R!x end ] }
   end;
 begin end Buf.
 

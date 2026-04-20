@@ -26,25 +26,27 @@ module FPAddMantissa;
   reveal T = process
     chp {
       var inp : FPPipelineTypes.stage_data;
-      var out : FPPipelineTypes.stage_data;
+          out : FPPipelineTypes.stage_data;
+      begin
 
       *[ In?inp;
 
          (* Unpack via record unpack for bypass and result fields *)
-         var sr : FPPipelineTypes.stage_result_fields = unpack(inp);
+         var sr : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
+         begin
 
-         var r_sign : bits[1]  = sr.r_sign;
-         var r_exp  : nat      = sr.r_exp;
-         var r_mant : bits[26] = 0;
+         var r_sign : bits[1]  := sr.r_sign;
+             r_exp  : nat      := sr.r_exp;
+             r_mant : bits[26] := 0;
+         begin
 
          [ sr.is_special = 0 ->
 
-             var sign_a : bits[1]  = sr.r_sign;
-             (* b_sign and b_mant live outside the result-form layout;
-              * extract from the raw stage_data word *)
-             var sign_b : bits[1]  = inp{54:54};
-             var mant_a : bits[26] = sr.r_mant;
-             var mant_b : bits[26] = inp{44:19};
+             var sign_a : bits[1]  := sr.r_sign;
+                 sign_b : bits[1]  := inp{54:54};
+                 mant_a : bits[26] := sr.r_mant;
+                 mant_b : bits[26] := inp{44:19};
+             begin
 
              r_sign := sign_a;
 
@@ -59,11 +61,14 @@ module FPAddMantissa;
                  ]
              ]
 
+             end (* sign_a ... mant_b *)
+
          [] else -> skip
          ];
 
          (* Pack result via record pack *)
          var ro : FPPipelineTypes.stage_result_fields;
+         begin
          ro.is_special     := sr.is_special;
          ro.special_result := sr.special_result;
          ro.special_flags  := sr.special_flags;
@@ -76,7 +81,11 @@ module FPAddMantissa;
          out := pack(ro);
 
          Out!out
+         end (* ro *)
+         end (* r_sign, r_exp, r_mant *)
+         end (* sr *)
        ]
+      end
     }
   end;
 

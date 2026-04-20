@@ -8,11 +8,14 @@ end IntSubrangeLegal.
 module IntSubrangeLegal;
   reveal T = process
     chp {
-      var s : small;
-      var l : large;
-      s := -5;
-      l := s;
-      R!l
+      var
+        s : small;
+        l : large;
+      begin
+        s := -5;
+        l := s;
+        R!l
+      end
     }
   end;
 begin

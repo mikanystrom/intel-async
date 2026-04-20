@@ -40,9 +40,10 @@ module FPAdd;
   const CANON_QNAN = CANON_QNAN;  (* (MAXEXP << M) | QNAN_BIT *)
   const NEG_ZERO   = IMPLICIT_ONE00;  (* 1 << (E+M) *)
 
-  procedure clz25(-m : bits[25]) : nat = begin
-    var n : nat = 0;
-    var v : bits[25] = m;
+  procedure clz25(-m : bits[25]) : nat =
+    var n : nat := 0;
+        v : bits[25] := m;
+    begin
     [ v{24:9} = 0 -> n := n + 16; v := v << 16
     [] else -> skip
     ];
@@ -59,7 +60,7 @@ module FPAdd;
     [] else -> skip
     ];
     clz25 := n
-  end;
+  end clz25;
 
   reveal T = process
     chp {
@@ -75,15 +76,16 @@ module FPAdd;
          (* ======================================================= *)
          (* 1. UNPACK — extract IEEE 754 fields via record unpack   *)
          (* ======================================================= *)
-         var ua : fp_ieee_fields = unpack(a);
-         var ub : fp_ieee_fields = unpack(b);
+         var ua : fp_ieee_fields := unpack(a, fp_ieee_fields);
+             ub : fp_ieee_fields := unpack(b, fp_ieee_fields);
 
-         var a_sign : bits[1] = ua.sign;
-         var a_exp  : nat = ua.exp;
-         var a_mant : bits[M + 2] = ua.mant;
-         var b_sign : bits[1] = ub.sign;
-         var b_exp  : nat = ub.exp;
-         var b_mant : bits[M + 2] = ub.mant;
+             a_sign : bits[1] := ua.sign;
+             a_exp  : nat := ua.exp;
+             a_mant : bits[M + 2] := ua.mant;
+             b_sign : bits[1] := ub.sign;
+             b_exp  : nat := ub.exp;
+             b_mant : bits[M + 2] := ub.mant;
+         begin
 
          (* Add implicit 1 for normals *)
          [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant [] else -> skip ];
@@ -105,13 +107,14 @@ module FPAdd;
          (* ======================================================= *)
          (* 2. SPECIAL CASES — classify using unpacked fields       *)
          (* ======================================================= *)
-         var a_is_nan  : bool = (ua.exp = MAXEXP) & (ua.mant # 0);
-         var b_is_nan  : bool = (ub.exp = MAXEXP) & (ub.mant # 0);
-         var a_is_inf  : bool = (ua.exp = MAXEXP) & (ua.mant = 0);
-         var b_is_inf  : bool = (ub.exp = MAXEXP) & (ub.mant = 0);
-         var a_is_zero : bool = (ua.exp = 0) & (ua.mant = 0);
-         var b_is_zero : bool = (ub.exp = 0) & (ub.mant = 0);
-         var is_special : bool = false;
+         var a_is_nan  : bool := (ua.exp = MAXEXP) & (ua.mant # 0);
+             b_is_nan  : bool := (ub.exp = MAXEXP) & (ub.mant # 0);
+             a_is_inf  : bool := (ua.exp = MAXEXP) & (ua.mant = 0);
+             b_is_inf  : bool := (ub.exp = MAXEXP) & (ub.mant = 0);
+             a_is_zero : bool := (ua.exp = 0) & (ua.mant = 0);
+             b_is_zero : bool := (ub.exp = 0) & (ub.mant = 0);
+             is_special : bool := false;
+         begin
          flags := 0;
 
          [ a_is_nan = true ->
@@ -154,36 +157,43 @@ module FPAdd;
          (* ======================================================= *)
          (* 3. ALIGN                                                *)
          (* ======================================================= *)
-         var swapped : bool = false;
+         var swapped : bool := false;
+         begin
          [ a_exp < b_exp ->
-             var tmp_sign : bits[1] = a_sign;
-             var tmp_exp  : nat = a_exp;
-             var tmp_mant : bits[M + 2] = a_mant;
+             var tmp_sign : bits[1] := a_sign;
+                 tmp_exp  : nat := a_exp;
+                 tmp_mant : bits[M + 2] := a_mant;
+             begin
              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
              b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant;
              swapped := true
+             end
          [] else -> skip
          ];
 
-         var exp_diff : nat = a_exp - b_exp;
-         var sticky : bits[1] = 0;
+         var exp_diff : nat := a_exp - b_exp;
+             sticky : bits[1] := 0;
+         begin
 
          [ exp_diff > M + 1 ->
              sticky := (b_mant # 0);
              b_mant := 0
          : exp_diff > 0 ->
-             var shifted_out : bits[M + 2] = b_mant & ((1 << exp_diff) - 1);
+             var shifted_out : bits[M + 2] := b_mant & ((1 << exp_diff) - 1);
+             begin
              sticky := (shifted_out # 0);
              b_mant := b_mant >> exp_diff
+             end
          [] else -> skip
          ];
 
          (* ======================================================= *)
          (* 4. ADD/SUBTRACT MANTISSAS                               *)
          (* ======================================================= *)
-         var r_sign : bits[1] = a_sign;
-         var r_exp  : nat = a_exp;
-         var r_mant : bits[M + 2];
+         var r_sign : bits[1] := a_sign;
+             r_exp  : nat := a_exp;
+             r_mant : bits[M + 2];
+         begin
 
          [ a_sign = b_sign ->
              r_mant := a_mant + b_mant
@@ -209,7 +219,8 @@ module FPAdd;
              r_mant := r_mant >> 1;
              r_exp := r_exp + 1
          : r_mant{M : M} = 0 ->
-             var lz : nat = clz25(r_mant);
+             var lz : nat := clz25(r_mant);
+             begin
              [ lz > 0 ->
                  [ lz < r_exp ->
                      r_mant := r_mant << lz;
@@ -220,15 +231,17 @@ module FPAdd;
                  ]
              [] else -> skip
              ]
+             end
          [] else -> skip
          ];
 
          (* ======================================================= *)
          (* 6. ROUND                                                *)
          (* ======================================================= *)
-         var guard : bits[1] = r_mant{1:1};
-         var round_bit : bits[1] = r_mant{0:0};
-         var round_up : bool = false;
+         var guard : bits[1] := r_mant{1:1};
+             round_bit : bits[1] := r_mant{0:0};
+             round_up : bool := false;
+         begin
 
          [ mode = 0 ->
              round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
@@ -262,6 +275,7 @@ module FPAdd;
          (* 7. PACK — reconstruct IEEE 754 word via record pack     *)
          (* ======================================================= *)
          var rf : fp_ieee_fields;
+         begin
          [ r_exp >= MAXEXP ->
              rf.sign := r_sign;
              rf.exp  := MAXEXP;
@@ -289,11 +303,20 @@ module FPAdd;
              result := pack(rf)
          ]
 
+         end (* rf *)
+         end (* guard, round_bit, round_up *)
+         end (* r_sign, r_exp, r_mant *)
+         end (* exp_diff, sticky *)
+         end (* swapped *)
+
          [] else -> skip
          ];
 
          Result!result;
          Flags!flags
+
+         end (* a_is_nan ... is_special *)
+         end (* ua, ub, a_sign ... b_mant *)
        ]
       end
     }

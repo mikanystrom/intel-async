@@ -12,6 +12,7 @@ module AllArith;
     chp {
       var a, b : nat[32];
       var r : nat[32];
+    begin
       *[ A?a; B?b;
          r := a + b;
          r := a - b;
@@ -21,6 +22,7 @@ module AllArith;
          r := a ** 2;
          R!r
        ]
+    end
     }
   end;
 begin

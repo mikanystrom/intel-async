@@ -1,4 +1,4 @@
-(* Ch3: conditional expression <? ... > *)
+(* Ch3: conditional expression (? ... ) *)
 interface OpCondExpr;
   type T <: process (-L : port nat[8]; +R : port nat[8]);
 end OpCondExpr.
@@ -7,8 +7,10 @@ module OpCondExpr;
   reveal T = process
     chp {
       var x : nat[8];
-      L?x;
-      R!(<? x > 100 -> 100 : else -> x >)
+      begin
+        L?x;
+        R!(? x > 100 -> 100 : x)
+      end
     }
   end;
 begin

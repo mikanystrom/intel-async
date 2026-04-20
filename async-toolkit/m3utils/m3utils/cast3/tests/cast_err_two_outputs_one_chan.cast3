@@ -1,6 +1,6 @@
 (* ERROR: two output ports on same channel — direction conflict *)
-interface Src(W : nat);
-  type T <: process (+R : port nat[W]);
+interface Src;
+  type T <: process (+R : port nat[8]);
 end Src.
 
 interface DirErr;
@@ -12,8 +12,8 @@ module DirErr;
   reveal T = process
     subcells {
       var c : channel(nat[8]);
-      var a : Src.T(8)(c);
-      var b : Src.T(8)(c);
+      var a : Src.T(c);
+      var b : Src.T(c);
     }
   end;
 begin

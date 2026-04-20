@@ -9,8 +9,8 @@ module CondExprNested;
       var x : nat[8];
       begin
         *[ L?x;
-           R! <? x < 10 -> 0
-              :  else -> <? x < 100 -> 1 : else -> 2 > > ]
+           R! (? x < 10 -> 0
+              : (? x < 100 -> 1 : 2 ) ) ]
       end
     }
   end;

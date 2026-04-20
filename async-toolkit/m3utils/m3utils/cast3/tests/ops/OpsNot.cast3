@@ -7,12 +7,14 @@ module OpsNot;
   reveal T = process
     chp {
       var a, r : bool;
-      a := true;
-      r := ~a;
-      r := ~~a;
-      r := ~true;
-      r := ~false;
-      R!r
+      begin
+        a := true;
+        r := ~a;
+        r := ~~a;
+        r := ~true;
+        r := ~false;
+        R!r
+      end
     }
   end;
 begin

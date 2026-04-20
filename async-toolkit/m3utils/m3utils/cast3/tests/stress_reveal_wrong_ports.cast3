@@ -5,8 +5,10 @@ module StressRevealPorts;
   reveal T = process
     chp {
       var x : bits[16];
+    begin
       L?x;
       R!x
+    end
     }
   end;
 begin

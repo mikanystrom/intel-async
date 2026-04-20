@@ -9,6 +9,7 @@ module EnumFuncs;
     chp {
       var d : day;
       var r : nat[8];
+      begin
       *[ D?d;
          r := ord(d);
          r := ord(first(day));
@@ -18,6 +19,7 @@ module EnumFuncs;
          ];
          R!r
        ]
+      end
     }
   end;
 begin

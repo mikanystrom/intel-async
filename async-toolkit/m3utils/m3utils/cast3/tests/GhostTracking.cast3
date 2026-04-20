@@ -9,15 +9,21 @@ end GhostTracking.
 module GhostTracking;
   reveal T = process
     chp {
-      ghost var running_sum : nat = 0;
-      ghost var msg_count : nat = 0;
       var x : nat[8];
-      *[ In?x;
-         ghost running_sum := running_sum + x;
-         ghost msg_count := msg_count + 1;
-         assert(running_sum >= x);
-         Out!x
-       ]
+      begin
+        ghost var running_sum : nat;
+        ghost var msg_count : nat;
+        begin
+          ghost running_sum := 0;
+          ghost msg_count := 0;
+          *[ In?x;
+             ghost running_sum := running_sum + x;
+             ghost msg_count := msg_count + 1;
+             assert(running_sum >= x);
+             Out!x
+           ]
+        end
+      end
     }
   end;
 begin

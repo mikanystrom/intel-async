@@ -7,12 +7,14 @@ module OpsOr;
   reveal T = process
     chp {
       var a, b, r : bool;
-      a := true; b := false;
-      r := a || b;
-      r := a || a;
-      r := b || b;
-      r := false || false;
-      R!r
+      begin
+        a := true; b := false;
+        r := a || b;
+        r := a || a;
+        r := b || b;
+        r := false || false;
+        R!r
+      end
     }
   end;
 begin

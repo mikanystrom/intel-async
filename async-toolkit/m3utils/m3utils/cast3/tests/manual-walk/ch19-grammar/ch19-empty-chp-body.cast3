@@ -6,4 +6,5 @@ module EmptyChp;
   reveal T = process (+R : port nat[8]) =
   chp { begin end }
   end;
+begin
 end EmptyChp.

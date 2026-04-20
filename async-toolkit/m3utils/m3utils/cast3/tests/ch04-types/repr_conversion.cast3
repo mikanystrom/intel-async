@@ -11,11 +11,13 @@ module ReprConversion;
       var c : color;
       var e : color_enc;
       var raw : bits[8];
-      c := green;
-      e := rep(c, color_enc);
-      c := abstract(e);
-      c := decode(raw, color);
-      R!(ord(c))
+      begin
+        c := green;
+        e := rep(c, color_enc);
+        c := abstract(e);
+        c := decode(raw, color);
+        R!(ord(c))
+      end
     }
   end;
 begin

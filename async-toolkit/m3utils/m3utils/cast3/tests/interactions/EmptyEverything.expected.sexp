@@ -6,6 +6,6 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "EmptyEverything" (exports "EmptyEverything")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
         (skip))))))

@@ -6,30 +6,26 @@ end Doubler.
 (* Behavioral specification *)
 module DoublerSpec exports Doubler;
   reveal T = process
-    chp { *[ var x : nat[8]; L?x; R!(x + x) ] }
+    chp { *[ var x : nat[8]; begin L?x; R!(x + x) end ] }
   end;
 begin
 end DoublerSpec.
 
 (* Structural implementation using subcells *)
-interface AddK(W : nat, K : nat);
+interface AddK(W : nat; K : nat);
   type T <: process (-L : port nat[W]; +R : port nat[W]);
 end AddK.
 
+interface AddK80 = AddK(8, 0); end AddK80.
+
 module DoublerImpl exports Doubler;
-  import AddK;
+  import AddK80;
   reveal T = process
     subcells {
       var mid : channel(nat[8]);
-      var s0 : AddK(8, 0).T(L, mid);
-      var s1 : AddK(8, 0).T(mid, R);
+      var s0 : AddK80.T(L, mid);
+      var s1 : AddK80.T(mid, R);
     }
   end;
 begin
 end DoublerImpl.
-
-(* Proof obligation: swap with verified subcells *)
-module DoublerProof extends DoublerImpl;
-  replace s0 : AddKVerified.T;
-  replace s1 : AddKVerified.T;
-end DoublerProof.

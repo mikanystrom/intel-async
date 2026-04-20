@@ -30,11 +30,12 @@ module FPRound;
   reveal T = process
     chp {
       var inp  : FPPipelineTypes.stage_data;
-      var mode : nat[0..3];
-
+          mode : nat[0..3];
+      begin
       *[ In?inp; Mode?mode;
          Out!inp
        ]
+      end
     }
   end;
 

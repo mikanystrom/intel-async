@@ -1,10 +1,11 @@
 (* Interpreter test: parameter passing with output *)
 (* Note: +- (VAR) not yet in parser; using - input only *)
 interface InterpVarParam;
-  procedure max3(-a : nat; -b : nat; -c : nat) : nat
-    = ( [ a >= b -> [ a >= c -> max3 := a : a < c -> max3 := c ]
-        : a < b  -> [ b >= c -> max3 := b : b < c -> max3 := c ]
-        ] );
+  procedure max3(-a : nat; -b : nat; -c : nat) : nat = begin
+    [ a >= b -> [ a >= c -> max3 := a : a < c -> max3 := c ]
+    : a < b  -> [ b >= c -> max3 := b : b < c -> max3 := c ]
+    ]
+  end;
   type T <: process (+R : port nat[16]);
 end InterpVarParam.
 
@@ -12,6 +13,7 @@ module InterpVarParam;
   reveal T = process
     chp {
       var x : nat[16];
+    begin
       x := max3(5, 10, 7);
       print(x);
       x := max3(20, 10, 30);
@@ -19,6 +21,7 @@ module InterpVarParam;
       x := max3(1, 1, 1);
       print(x);
       R!x
+    end
     }
   end;
 begin

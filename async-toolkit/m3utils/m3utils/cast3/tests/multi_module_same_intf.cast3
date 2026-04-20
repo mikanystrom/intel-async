@@ -7,7 +7,9 @@ module Adder;
   reveal T = process
     chp {
       var a, b : nat[8];
-      *[ A?a; B?b; S!(a + b) ]
+      begin
+        *[ A?a; B?b; S!(a + b) ]
+      end
     }
   end;
 begin
@@ -18,12 +20,14 @@ module SaturatingAdder exports Adder;
     chp {
       var a, b : nat[8];
       var sum : nat[16];
-      *[ A?a; B?b;
-         sum := a + b;
-         [ sum <= 255 -> S!sum
-         : sum > 255  -> S!255
+      begin
+        *[ A?a; B?b;
+           sum := a + b;
+           [ sum <= 255 -> S!sum
+           : sum > 255  -> S!255
+           ]
          ]
-       ]
+      end
     }
   end;
 begin

@@ -9,8 +9,10 @@ module BrandedMix;
   reveal T = process
     chp {
       *[ var r : raw_addr;
+         begin
          R?r;
          V!r       (* error: raw_addr # virt_addr *)
+         end
        ]
     }
   end;

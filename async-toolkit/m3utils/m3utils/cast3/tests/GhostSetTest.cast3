@@ -8,14 +8,16 @@ module GhostSetTest;
   reveal T = process
     chp {
       var x : nat[0..31];
-      ghost var p : set of nat[0..31];
-    begin
-      *[ L?x;
-         ghost p := set_insert(p, x);
-         R!x;
-         ghost p := set_remove(p, x)
-       ]
-    end
+      begin
+        ghost var p : set of nat[0..31];
+        begin
+          *[ L?x;
+             ghost p := set_insert(p, x);
+             R!x;
+             ghost p := set_remove(p, x)
+           ]
+        end
+      end
     }
   end;
 begin

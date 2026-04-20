@@ -47,16 +47,15 @@ module Writeback;
   ) =
   chp {
     *[
-      var
-        var result : MipsTypes.word;
-        var dest   : MipsTypes.regidx;
-        var wr     : bool;
-        var taken  : bool;
-        var tgt    : MipsTypes.addr;
-        var exc    : bool;
-        var halt   : bool;
-        var pc     : MipsTypes.addr;
-        var delay  : bool;
+      var result : MipsTypes.word;
+      var dest   : MipsTypes.regidx;
+      var wr     : bool;
+      var taken  : bool;
+      var tgt    : MipsTypes.addr;
+      var exc    : bool;
+      var halt   : bool;
+      var pc     : MipsTypes.addr;
+      var delay  : bool;
       begin
         mw_result ? result;
         mw_dest   ? dest;
@@ -86,4 +85,5 @@ module Writeback;
     ]
   }
   end;
+begin
 end Writeback.

@@ -1,1 +1,0 @@
-Type error: replacement type 'Wide.T' has incompatible port signature with original instance 'a'. The replacement adds port 'Extra' which does not exist in the original wiring.

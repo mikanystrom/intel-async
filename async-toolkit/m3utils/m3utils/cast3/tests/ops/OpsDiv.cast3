@@ -7,11 +7,13 @@ module OpsDiv;
   reveal T = process
     chp {
       var a, b, c : nat[16];
-      a := 100; b := 7;
-      c := a / b;
-      c := c / 1;
-      c := 1000 / 10;
-      R!c
+      begin
+        a := 100; b := 7;
+        c := a / b;
+        c := c / 1;
+        c := 1000 / 10;
+        R!c
+      end
     }
   end;
 begin

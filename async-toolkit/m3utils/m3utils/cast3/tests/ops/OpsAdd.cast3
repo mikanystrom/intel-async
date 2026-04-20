@@ -7,12 +7,14 @@ module OpsAdd;
   reveal T = process
     chp {
       var a, b, c : nat[16];
-      a := 5; b := 3;
-      c := a + b;
-      c := c + 0;
-      c := c + 100;
-      c := 0 + c;
-      R!c
+      begin
+        a := 5; b := 3;
+        c := a + b;
+        c := c + 0;
+        c := c + 100;
+        c := 0 + c;
+        R!c
+      end
     }
   end;
 begin

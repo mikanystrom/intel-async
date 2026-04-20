@@ -4,6 +4,6 @@
     (type-opaque "T" (process-type
         (port "R" + (bits-type (int-lit 8))))))
   (module "SuccPred" (exports "SuccPred")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "c" (named-type "color")) (chp-block (seq (assign (ident "c") (first (named-type "color"))) (assign (ident "c") (succ (ident "c"))) (assign (ident "c") (succ (ident "c"))) (assign (ident "c") (pred (ident "c"))) (send (ident "R") (ord (ident "c")))))))))))
+        (chp-block (seq (var-decl "c" (ident "color")) (seq (assign (ident "c") (first (ident "color"))) (assign (ident "c") (call "succ" (ident "c"))) (assign (ident "c") (call "succ" (ident "c"))) (assign (ident "c") (call "pred" (ident "c"))) (send (ident "R") (call "ord" (ident "c")))))))))))

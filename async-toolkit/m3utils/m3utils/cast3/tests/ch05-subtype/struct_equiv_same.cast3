@@ -14,12 +14,15 @@ end StructEquivSame.
 module StructEquivSame;
   reveal T = process
     chp {
-      var a : point_a;
-      var b : point_b;
-      a.x := 10;
-      a.y := 20;
-      b := a;
-      R!(b.x + b.y)
+      var
+        a : point_a;
+        b : point_b;
+      begin
+        a.x := 10;
+        a.y := 20;
+        b := a;
+        R!(b.x + b.y)
+      end
     }
   end;
 begin

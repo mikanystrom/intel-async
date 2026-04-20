@@ -12,9 +12,11 @@ module OpQualifiedField;
   reveal T = process
     chp {
       var p : OpQualifiedTypes.pair;
-      p.x := 10;
-      p.y := 20;
-      R!(p.x + p.y)
+      begin
+        p.x := 10;
+        p.y := 20;
+        R!(p.x + p.y)
+      end
     }
   end;
 begin

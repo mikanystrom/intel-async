@@ -10,12 +10,15 @@ end AssignRecordSame.
 module AssignRecordSame;
   reveal T = process
     chp {
-      var p : pair;
-      var q : pair;
-      p.a := 1;
-      p.b := 2;
-      q := p;
-      R!(q.a + q.b)
+      var
+        p : pair;
+        q : pair;
+      begin
+        p.a := 1;
+        p.b := 2;
+        q := p;
+        R!(q.a + q.b)
+      end
     }
   end;
 begin
