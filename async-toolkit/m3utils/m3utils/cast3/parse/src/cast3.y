@@ -413,7 +413,7 @@ primary_expr:
   string_lit               T_STRING_LIT
   nondet                   T_WILDCARD
   probe                    '#' expr
-  cond_expr                T_COND_OPEN expr T_ARROW expr ':' T_ELSE T_ARROW expr '>'
+  cond_expr                T_COND_OPEN expr T_ARROW expr ':' expr '>'
   paren                    '(' expr ')'
   val                      T_VAL '(' expr ',' type_or_expr ')'
   rep                      T_REP '(' expr ',' type_or_expr ')'
