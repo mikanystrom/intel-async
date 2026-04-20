@@ -6,7 +6,7 @@
 #   bash cast3/scripts/run-minimips-test.sh /path/to/file.hex
 #
 # This script:
-#   1. Parses cast3/designs/minimips/mips_seq.cast3
+#   1. Parses cast3/designs/minimips/MipsSeq.cast3
 #   2. Elaborates it
 #   3. Loads the hex file into instruction memory
 #   4. Runs the CHP-3 interpreter
@@ -19,7 +19,7 @@ CAST3_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ELAB_DIR="$CAST3_ROOT/elaborate/src"
 MSCHEME="/Users/mika/cm3/install/bin/mscheme"
 CAST3FE="$CAST3_ROOT/parse/ARM64_DARWIN/cast3fe"
-MIPS_SRC="$CAST3_ROOT/designs/minimips/mips_seq.cast3"
+MIPS_SRC="$CAST3_ROOT/designs/minimips/MipsSeq.cast3"
 
 # Resolve hex file
 HEX_FILE="$1"
@@ -80,9 +80,9 @@ echo "Step 2: Elaborating..."
 
 # Step 2b: Also parse the types file for func-defs
 TYPES_PARSED="/tmp/mips_types_parsed_$$.sexp"
-if [ -f "$MIPS_DIR/minimips_types.cast3" ]; then
+if [ -f "$MIPS_DIR/MipsTypes.cast3" ]; then
     echo "Step 2b: Parsing types..."
-    "$CAST3FE" "$MIPS_DIR/minimips_types.cast3" > "$TYPES_PARSED" 2>/dev/null || true
+    "$CAST3FE" "$MIPS_DIR/MipsTypes.cast3" > "$TYPES_PARSED" 2>/dev/null || true
 fi
 
 # Step 3: Run interpreter with hex file
