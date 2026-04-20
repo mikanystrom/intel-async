@@ -5,10 +5,10 @@
         (field "dst" (nat-sugar-type (int-lit 8)))
         (field "data" (bits-type (int-lit 32)))))
     (type-opaque "T" (process-type
-        (port "In" - (named-type "packet"))
-        (port "Out" + (named-type "packet")))))
+        (port "In" - (ident "packet"))
+        (port "Out" + (ident "packet")))))
   (module "ChannelRecord" (exports "ChannelRecord")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "p" (named-type "packet")) (loop
-          (seq (recv (ident "In") (ident "p")) (assign (field-access (ident "p") "src") (field-access (ident "p") "dst")) (assign (field-access (ident "p") "dst") (int-lit 0)) (send (ident "Out") (ident "p"))))))))))
+        (chp-block (seq (var-decl "p" (ident "packet")) (loop
+          (seq (recv (ident "In") (ident "p")) (assign (field-access (ident "p") "src") (field-access (ident "p") "dst")) (assign (field-access (ident "p") "dst") (int-lit 0)) (send (ident "Out") (ident "p")))))))))))

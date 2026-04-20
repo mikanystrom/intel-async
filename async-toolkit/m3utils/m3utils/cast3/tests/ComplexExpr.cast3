@@ -7,6 +7,7 @@ module ComplexExpr;
   reveal T = process
     chp {
       var a, b, r : bits[32];
+      begin
       *[ A?a; B?b;
          (* Test precedence: & binds tighter than |, ^ between *)
          r := (a & 0xFF) | (b ^ 0xF0);
@@ -16,6 +17,7 @@ module ComplexExpr;
          r := (a + 1) ** 2;
          R!r
        ]
+      end
     }
   end;
 begin

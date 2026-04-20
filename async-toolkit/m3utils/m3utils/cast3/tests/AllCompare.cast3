@@ -8,6 +8,7 @@ module AllCompare;
     chp {
       var a, b : nat[8];
       var r : bool;
+      begin
       *[ A?a; B?b;
          r := a = b;
          r := a # b;
@@ -17,6 +18,7 @@ module AllCompare;
          r := a >= b;
          R!r
        ]
+      end
     }
   end;
 begin

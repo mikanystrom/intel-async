@@ -21,7 +21,9 @@ module AddrSpec;
   reveal T = process
     chp {
       var a : Addr.T;
+      begin
       *[ A?a; R!a ]
+      end
     }
   end;
 begin

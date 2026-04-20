@@ -11,10 +11,12 @@ end AdderSpec.
 module Adder exports Adder, AdderSpec;
   reveal T = process
     chp {
-      *[ var a, b : nat[32];
-         A?a; B?b;
+      var a, b : nat[32];
+      begin
+      *[ A?a; B?b;
          S!(a + b)
        ]
+      end
     }
   end;
 begin

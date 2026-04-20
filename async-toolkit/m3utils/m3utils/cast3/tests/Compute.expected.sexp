@@ -9,8 +9,8 @@
         (port "A" - (nat-sugar-type (int-lit 8)))
         (port "B" - (nat-sugar-type (int-lit 8)))
         (port "S" + (nat-sugar-type (int-lit 8))))))
-  (module "ComputeImpl" (exports "Compute" "Debug")
-    (reveal "T" (process
+  (module "ComputeImpl" (exports (ident "Compute") (ident "Debug"))
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (print (ident "a")) (print (ident "b")) (send (ident "S") (add (ident "a") (ident "b")))))))))))
+        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (loop
+          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (print (ident "a")) (print (ident "b")) (send (ident "S") (add (ident "a") (ident "b"))))))))))))

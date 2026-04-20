@@ -7,7 +7,7 @@ interface NibbleElem;
   type T = nat[4];
 end NibbleElem.
 
-interface FIFO2(Elem : interface);
+interface FIFO2(Depth : nat; Elem : interface);
   type T <: process (
     -Enq : port Elem.T;
     +Deq : port Elem.T;
@@ -16,13 +16,14 @@ interface FIFO2(Elem : interface);
   );
 end FIFO2.
 
-module FIFO2(Depth : nat, Elem : interface);
+module FIFO2;
   reveal T = process
     chp {
       var buf : array [0..Depth-1] of Elem.T;
-      var head : nat[0..Depth-1] = 0;
-      var tail : nat[0..Depth-1] = 0;
-      var count : nat[0..Depth] = 0;
+      var head : nat[0..Depth-1] := 0;
+      var tail : nat[0..Depth-1] := 0;
+      var count : nat[0..Depth] := 0;
+      begin
       *[ Full!(count = Depth), Empty!(count = 0);
          [ count < Depth & #Enq ->
              Enq?buf[tail];
@@ -34,10 +35,11 @@ module FIFO2(Depth : nat, Elem : interface);
              count := count - 1
          ]
        ]
+      end
     }
   end;
 begin
 end FIFO2.
 
-interface ByteFIFO = FIFO2(ByteElem) end ByteFIFO.
-interface NibbleFIFO = FIFO2(NibbleElem) end NibbleFIFO.
+interface ByteFIFO = FIFO2(4, ByteElem); end ByteFIFO.
+interface NibbleFIFO = FIFO2(4, NibbleElem); end NibbleFIFO.

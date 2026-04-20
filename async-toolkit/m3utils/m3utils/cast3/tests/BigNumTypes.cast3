@@ -32,7 +32,9 @@ module BigNumTypes;
     chp {
       var x : nat[0..2**128 - 1];
       var y : bits[256];
+      begin
       *[ A?x; y := 0; B!y ]
+      end
     }
   end;
 begin

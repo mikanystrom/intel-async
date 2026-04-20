@@ -6,10 +6,12 @@ end BitsNat.
 module BitsNat;
   reveal T = process
     chp {
-      *[ var x : bits[8];
-         L?x;
+      var x : bits[8];
+      begin
+      *[ L?x;
          R!x       (* PASS (bits/nat are mutual subtypes): bits[8] NOT <: nat[8] *)
        ]
+      end
     }
   end;
 begin

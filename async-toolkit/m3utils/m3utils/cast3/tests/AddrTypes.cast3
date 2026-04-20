@@ -8,10 +8,12 @@ end AddrTypes.
 module AddrTypes;
   reveal T = process
     chp {
-      *[ var r : raw_addr;
-         R?r;
+      var r : raw_addr;
+      begin
+      *[ R?r;
          V!val(ord(r), virt_addr)
        ]
+      end
     }
   end;
 begin

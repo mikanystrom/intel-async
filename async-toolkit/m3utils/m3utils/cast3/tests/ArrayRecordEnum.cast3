@@ -13,9 +13,11 @@ module ArrayRecordEnum;
     chp {
       var buf : array [0..15] of pixel;
       var i : nat[4];
+      begin
       *[ Idx?i;
          Pix!buf[i]
        ]
+      end
     }
   end;
 begin

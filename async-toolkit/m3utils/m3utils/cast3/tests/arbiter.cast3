@@ -17,34 +17,37 @@ end Arbiter.
 module Arbiter;
   reveal T = process
     chp {
-      var priority : port_id = p0;
-      ghost var grant_count : nat = 0;
+      ghost var grant_count : nat := 0;
+      var priority : port_id := p0;
+      var d : bits[8];
+      begin
       *[ [ #R0 & priority = p0 ->
-             var d : bits[8]; R0?d; Grant!d; Winner!p0;
+             R0?d; Grant!d; Winner!p0;
              ghost grant_count := grant_count + 1;
              [ priority # last(port_id) -> priority := succ(priority)
              : priority = last(port_id) -> priority := first(port_id)
              ]
          : #R1 & priority = p1 ->
-             var d : bits[8]; R1?d; Grant!d; Winner!p1;
+             R1?d; Grant!d; Winner!p1;
              ghost grant_count := grant_count + 1;
              [ priority # last(port_id) -> priority := succ(priority)
              : priority = last(port_id) -> priority := first(port_id)
              ]
          : #R2 & priority = p2 ->
-             var d : bits[8]; R2?d; Grant!d; Winner!p2;
+             R2?d; Grant!d; Winner!p2;
              ghost grant_count := grant_count + 1;
              [ priority # last(port_id) -> priority := succ(priority)
              : priority = last(port_id) -> priority := first(port_id)
              ]
          : #R3 & priority = p3 ->
-             var d : bits[8]; R3?d; Grant!d; Winner!p3;
+             R3?d; Grant!d; Winner!p3;
              ghost grant_count := grant_count + 1;
              [ priority # last(port_id) -> priority := succ(priority)
              : priority = last(port_id) -> priority := first(port_id)
              ]
          ]
        ]
+      end
     }
   end;
 begin

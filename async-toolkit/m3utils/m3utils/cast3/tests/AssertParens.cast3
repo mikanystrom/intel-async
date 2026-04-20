@@ -7,12 +7,14 @@ module AssertParens;
   reveal T = process
     chp {
       var x : nat[8];
+      begin
       *[ L?x;
          assert(x <= 255);
          assert(x >= 0);
          assert(x = x);
          R!x
        ]
+      end
     }
   end;
 begin

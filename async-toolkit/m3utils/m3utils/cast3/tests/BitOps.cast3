@@ -6,16 +6,18 @@ end BitOps.
 module BitOps;
   reveal T = process
     chp {
-      *[ var x : bits[32];
-         L?x;
-         var hi : bits[16];
+      var x : bits[32];
+      var hi : bits[16];
+      var lo : bits[16];
+      var swapped : bits[32];
+      begin
+      *[ L?x;
          hi := x{31:16};
-         var lo : bits[16];
          lo := x{15:0};
-         var swapped : bits[32];
          swapped := (lo << 16) | hi;
          R!(swapped ^ 0xDEADBEEF)
        ]
+      end
     }
   end;
 begin

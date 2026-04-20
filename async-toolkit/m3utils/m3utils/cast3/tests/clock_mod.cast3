@@ -2,13 +2,13 @@
 interface Ring(M : nat);
   type T = nat[0..M-1];
   procedure add(-a : T; -b : T) : T
-    = ( add = (a + b) % M );
+    = begin add := (a + b) % M end;
   procedure sub(-a : T; -b : T) : T
-    = ( sub = (a - b + M) % M );
+    = begin sub := (a - b + M) % M end;
 end Ring.
 
-interface Mod60 = Ring(60) end Mod60.
-interface Mod24 = Ring(24) end Mod24.
+interface Mod60 = Ring(60); end Mod60.
+interface Mod24 = Ring(24); end Mod24.
 
 interface Clock;
   type T <: process (
@@ -23,9 +23,10 @@ module Clock;
   import Mod24;
   reveal T = process
     chp {
-      var s : Mod60.T = 0;
-      var m : Mod60.T = 0;
-      var h : Mod24.T = 0;
+      var s : Mod60.T := 0;
+      var m : Mod60.T := 0;
+      var h : Mod24.T := 0;
+      begin
       *[ Seconds!s, Minutes!m, Hours!h;
          s := Mod60.add(s, 1);
          [ s = 0 -> m := Mod60.add(m, 1);
@@ -35,6 +36,7 @@ module Clock;
          : s # 0 -> skip
          ]
        ]
+      end
     }
   end;
 begin

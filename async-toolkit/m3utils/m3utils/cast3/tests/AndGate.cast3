@@ -6,7 +6,7 @@ end AndGate.
 (* Behavioral spec *)
 module AndGateBeh exports AndGate;
   reveal T = process
-    chp { *[ var a, b : bool; A?a, B?b; Y!(a & b) ] }
+    chp { var a, b : bool; begin *[ A?a, B?b; Y!(a & b) ] end }
   end;
 begin
 end AndGateBeh.

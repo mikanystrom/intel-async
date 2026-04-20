@@ -16,12 +16,14 @@ module ArrayFull;
     chp {
       var w : schedule;
       var acc : word;
+      begin
       In?w;
       acc := w[0];
       acc := acc + w[1];
       acc := acc + w[2];
       acc := acc + w[3];
       Out!acc
+      end
     }
   end;
 begin

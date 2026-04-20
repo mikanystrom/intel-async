@@ -12,15 +12,17 @@ end AGFull.
 module AGFull;
   reveal T = process
     chp {
-      ghost var total : nat = 0;
+      ghost var total : nat := 0;
       var a, b : nat[8];
       var s : nat[9];
+      begin
       *[ A?a; B?b;
          s := a + b;
          ghost total := total + s;
          assert(s <= 255);
          S!s
        ]
+      end
     }
   end;
 begin
