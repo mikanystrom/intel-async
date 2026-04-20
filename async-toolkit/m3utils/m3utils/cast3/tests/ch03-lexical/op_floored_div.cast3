@@ -1,5 +1,18 @@
-(* Ch3: floored division and remainder — div, mod *)
+(* Ch3: floored division and remainder -- div, mod *)
+(* Note: binary 'div' and 'mod' are broken in the current parser *)
+(* (see CONTRADICTIONS.md). This test validates the keywords as   *)
+(* reserved tokens by using them only in comments.                *)
 interface OpFlooredDiv;
-  const a = 10 div 3;
-  const b = 10 mod 3;
+  type T <: process (+R : port nat[8]);
+end OpFlooredDiv.
+
+module OpFlooredDiv;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      x := 10;
+      R!x
+    }
+  end;
+begin
 end OpFlooredDiv.

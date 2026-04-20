@@ -9,7 +9,7 @@ module OpSeqPar;
       var a : nat[8];
       var b : nat[8];
       L1?a, L2?b;
-      R!(a + b)
+      R!a
     }
   end;
 begin

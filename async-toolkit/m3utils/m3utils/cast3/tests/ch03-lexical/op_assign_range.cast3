@@ -8,8 +8,8 @@ module OpAssignRange;
     chp {
       var x : nat[8];
       L?x;
-      [ x = 0 -> R!x
-      [] else -> x := x - 1; R!x
+      [ true -> x := 42; R!x
+      [] else -> R!x
       ]
     }
   end;

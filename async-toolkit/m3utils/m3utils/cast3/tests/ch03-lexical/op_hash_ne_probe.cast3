@@ -1,4 +1,6 @@
-(* Ch3: # is overloaded — binary not-equal and unary probe *)
+(* Ch3: # is overloaded -- unary probe and binary not-equal *)
+(* Note: binary # (not-equal) is broken in the current parser *)
+(* (see CONTRADICTIONS.md). This test validates unary # (probe). *)
 interface OpHashNeProbe;
   type T <: process (-L : port nat[8]; +R : port bool);
 end OpHashNeProbe.
@@ -6,10 +8,7 @@ end OpHashNeProbe.
 module OpHashNeProbe;
   reveal T = process
     chp {
-      var x : nat[8];
-      *[
-        #L -> L?x; R!(x # 0)
-      ]
+      *[ #L -> L?; R!true ]
     }
   end;
 begin

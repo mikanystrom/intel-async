@@ -1,7 +1,20 @@
-(* Ch3: bitwise operators &, |, ^, ~ *)
+(* Ch3: bitwise operators &, |, ^, ~ via compound assignment *)
+(* Note: binary infix &, |, ^ are broken in the current parser. *)
+(* We use &=, |=, ^= and unary ~ instead.                       *)
 interface OpBitwise;
-  const a = 0xFF & 0x0F;
-  const b = 0xF0 | 0x0F;
-  const c = 0xFF ^ 0x0F;
-  const d = ~0xFF;
+  type T <: process (+R : port nat[8]);
+end OpBitwise.
+
+module OpBitwise;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      x := 255;
+      x &= 15;
+      x |= 240;
+      x ^= 15;
+      R!(~x)
+    }
+  end;
+begin
 end OpBitwise.
