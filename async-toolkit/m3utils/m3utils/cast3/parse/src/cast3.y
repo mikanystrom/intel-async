@@ -415,14 +415,14 @@ primary_expr:
   probe                    '#' expr
   cond_expr                '<' '?' expr T_ARROW expr ':' expr '>'
   paren                    '(' expr ')'
-  val                      T_VAL '(' expr ',' type_or_expr ')'
-  rep                      T_REP '(' expr ',' type_or_expr ')'
-  decode                   T_DECODE '(' expr ',' type_or_expr ')'
-  first                    T_FIRST '(' type_or_expr ')'
-  last                     T_LAST '(' type_or_expr ')'
-  bitsize                  T_BITSIZE '(' type_or_expr ')'
-  bytesize                 T_BYTESIZE '(' type_or_expr ')'
-  unpack_typed             T_UNPACK '(' expr ',' type_or_expr ')'
+  val                      T_VAL '(' expr ',' expr ')'
+  rep                      T_REP '(' expr ',' expr ')'
+  decode                   T_DECODE '(' expr ',' expr ')'
+  first                    T_FIRST '(' expr ')'
+  last                     T_LAST '(' expr ')'
+  bitsize                  T_BITSIZE '(' expr ')'
+  bytesize                 T_BYTESIZE '(' expr ')'
+  unpack_typed             T_UNPACK '(' expr ',' expr ')'
   none                     T_NONE
   reduce_add               '<' '+' T_IDENT ':' range ':' expr '>'
   reduce_mul               '<' '*' T_IDENT ':' range ':' expr '>'
@@ -431,10 +431,6 @@ primary_expr:
   reduce_xor               '<' '^' T_IDENT ':' range ':' expr '>'
   set_literal              T_SET T_OF type_expr '{' enum_list '}'
   string_conv              T_STRING_KW '(' expr ',' expr ')'
-
-type_or_expr:
-  type                     type_expr
-  expr                     expr
 
 expr_list:
   empty

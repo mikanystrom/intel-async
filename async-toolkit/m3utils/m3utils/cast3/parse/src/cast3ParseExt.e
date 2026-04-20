@@ -941,10 +941,6 @@ primary_expr: { val : TEXT; }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
   reduce_xor { $$.val := "(reduce-xor " & Q($1) & " " & $2 & " " & $3 & ")" }
 
-type_or_expr: { val : TEXT; }
-  type   { $$.val := $1 }
-  expr   { $$.val := $1 }
-
 expr_list: { val : TEXT; }
   empty  { $$.val := "" }
   single { $$.val := $1 }
