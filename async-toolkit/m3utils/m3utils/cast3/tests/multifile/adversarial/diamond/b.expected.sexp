@@ -1,4 +1,4 @@
 (cast3-file
   (interface "B"
-    (import "D")
-    (type-def "BT" (qualified-type "D" "word"))))
+    (import (ident "D"))
+    (type-def "BT" (field-access (ident "D") "word"))))

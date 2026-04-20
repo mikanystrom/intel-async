@@ -1,10 +1,10 @@
 (cast3-file
   (interface "ModA"
-    (import "Types")
+    (import (ident "Types"))
     (type-opaque "T" (process-type
-        (port "Out" + (qualified-type "Types" "word")))))
+        (port "Out" + (field-access (ident "Types") "word")))))
   (module "ModA" (exports "ModA")
-    (import "Types")
-    (reveal "T" (process
+    (import (ident "Types"))
+    (reveal "(ident "T")" (process
       (chp
         (send (ident "Out") (int-lit 0)))))))

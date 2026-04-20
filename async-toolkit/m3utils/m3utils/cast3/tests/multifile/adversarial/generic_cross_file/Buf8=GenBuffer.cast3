@@ -1,6 +1,6 @@
 (* Instantiate generic from another file *)
-interface Buf8 = GenBuffer(8) end Buf8.
-interface Buf16 = GenBuffer(16) end Buf16.
+interface Buf8 = GenBuffer(8); end Buf8.
+interface Buf16 = GenBuffer(16); end Buf16.
 
 interface GenUser;
   import Buf8;

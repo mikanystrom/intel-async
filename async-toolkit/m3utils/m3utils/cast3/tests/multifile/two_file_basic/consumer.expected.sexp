@@ -1,12 +1,12 @@
 (cast3-file
   (interface "Consumer"
-    (import "Provider")
+    (import (ident "Provider"))
     (type-opaque "T" (process-type)))
   (module "Consumer" (exports "Consumer")
-    (import "Provider")
-    (reveal "T" (process
+    (import (ident "Provider"))
+    (reveal "(ident "T")" (process
       (subcells
         (chan-decl "ch" (channel-type (nat-sugar-type (int-lit 8))))
         (new-instance "p"
-          (qualified-type "Provider" "T")
+          (field-access (ident "Provider") "T")
           (bindings (ident "ch"))))))))

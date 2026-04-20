@@ -1,5 +1,5 @@
 (cast3-file
   (interface "A"
-    (import "B")
-    (import "C")
-    (type-def "Combined" (qualified-type "B" "BT"))))
+    (import (ident "B"))
+    (import (ident "C"))
+    (type-def "Combined" (field-access (ident "B") "BT"))))
