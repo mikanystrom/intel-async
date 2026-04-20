@@ -2,8 +2,8 @@
 # run-interp-tests.sh — Run all interpreter tests in cast3/tests/interp/
 #
 # For each foo.cast3 file:
-#   1. Run cast3c --interp on it
-#   2. Extract the interpreter output (after the "=== CHP-3 Interpreter ===" marker)
+#   1. Run run-interp.sh on it (parse + elaborate + interpret)
+#   2. Extract the interpreter output (strip flat-design S-expression prefix)
 #   3. Compare against foo.expected-output
 #   4. Report pass/fail
 #
@@ -18,7 +18,7 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CAST3_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 INTERP_DIR="$CAST3_DIR/tests/interp"
-CAST3C="$CAST3_DIR/cast3c/cast3c-driver"
+RUN_INTERP="$SCRIPT_DIR/run-interp.sh"
 
 TMPDIR="${TMPDIR:-/tmp}/interp-tests-$$"
 mkdir -p "$TMPDIR"
@@ -43,8 +43,8 @@ if [ ! -d "$INTERP_DIR" ]; then
     exit 1
 fi
 
-if [ ! -x "$CAST3C" ]; then
-    echo "$0: cast3c not found at $CAST3C" >&2
+if [ ! -f "$RUN_INTERP" ]; then
+    echo "$0: run-interp.sh not found at $RUN_INTERP" >&2
     exit 1
 fi
 
@@ -52,13 +52,24 @@ fi
 # Helpers
 # ====================================================================
 
-# Extract interpreter output from cast3c --interp output.
-# The interpreter output starts at the "=== CHP-3 Interpreter ===" marker.
-# We strip the elaborator pretty-printed flat-design that precedes it.
+# Extract interpreter output from run-interp.sh output.
+# The output starts with a (flat-design ...) S-expression, followed by
+# the interpreter's print/channel output. We strip the S-expression.
 extract_interp_output() {
-    # Strategy: find "=== CHP-3 Interpreter ===" marker and take
-    # everything after it (skip the marker line itself).
-    sed -n '/=== CHP-3 Interpreter ===/,$ p' "$1" | tail -n +2
+    awk '
+    BEGIN { in_sexp=0; depth=0 }
+    /^\(flat-design/ { in_sexp=1 }
+    in_sexp {
+        for(i=1;i<=length($0);i++) {
+            c=substr($0,i,1)
+            if(c=="(") depth++
+            if(c==")") depth--
+        }
+        if(depth<=0) { in_sexp=0 }
+        next
+    }
+    { print }
+    ' "$1"
 }
 
 # Normalize interpreter output:
@@ -105,7 +116,7 @@ for f in $TESTS; do
     expected="$INTERP_DIR/$base.expected-output"
 
     # Run interpreter
-    "$CAST3C" "$f" --interp > "$TMPDIR/$base.raw" 2>&1
+    bash "$RUN_INTERP" "$f" > "$TMPDIR/$base.raw" 2>&1
     extract_interp_output "$TMPDIR/$base.raw" > "$TMPDIR/$base.extracted"
     normalize_output "$TMPDIR/$base.extracted" > "$TMPDIR/$base.actual"
 
