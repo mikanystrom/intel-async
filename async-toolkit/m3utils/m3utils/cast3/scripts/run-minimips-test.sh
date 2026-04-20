@@ -104,6 +104,17 @@ echo ""
 (load \"${ELAB_DIR}/interp-mips.scm\")
 (load \"${ELAB_DIR}/run-mips.scm\")
 ${AUX_LOAD}
+;; Bind ArithOps generic parameter N = MipsTypes.wordsize = 32
+;; and derived constants (both qualified and unqualified)
+(set! *mips-constants*
+  (append (list (cons \"N\" 32)
+                (cons \"MASK\" 4294967295)
+                (cons \"SIGN_BIT\" 2147483648)
+                (cons \"MipsArith.MASK\" 4294967295)
+                (cons \"MipsArith.SIGN_BIT\" 2147483648)
+                (cons \"ArithOps.MASK\" 4294967295)
+                (cons \"ArithOps.SIGN_BIT\" 2147483648))
+          *mips-constants*))
 (run-mips-on-hex-with-files \"${PARSED_FILE}\" \"${ELAB_FILE}\" \"${HEX_FILE}\")
 
 " 2>&1
