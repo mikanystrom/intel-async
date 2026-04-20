@@ -1,6 +1,6 @@
 (* Procedure bodies are not allowed in interfaces (only signatures) *)
 interface NegCodeInInterface;
   procedure foo(-x : nat) : nat = begin
-    foo := x + 1
+    foo := x
   end foo;
 end NegCodeInInterface.
