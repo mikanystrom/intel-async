@@ -70,6 +70,22 @@
   (set! *elab-module-cache* (make-string-hash-table 64))
   (set! *elab-errors* '()))
 
+;; Check for duplicate names in a list of param declarations.
+;; Each param is (param-nat "name"), (param-int "name"), etc.
+(define (check-duplicate-params! params context-name)
+  (let loop ((rest params) (seen '()))
+    (if (not (null? rest))
+        (let* ((param (car rest))
+               (name (if (and (pair? param) (>= (length param) 2))
+                         (cadr param) #f)))
+          (if name
+              (if (member name seen)
+                  (elab-error (string-append
+                   "Semantic error: duplicate parameter name '" name
+                   "' in " context-name "."))
+                  (loop (cdr rest) (cons name seen)))
+              (loop (cdr rest) seen))))))
+
 ;; Map module name to filename: just append .cast3.
 ;; No case conversion. The file is named after the module.
 (define (interface-name->filename name)
@@ -305,11 +321,13 @@
                         (pair? (caddr decl))
                         (eq? (car (caddr decl)) 'params))
                    (let* ((name (cadr decl))
+                          (params-clause (caddr decl))
                           (gen-tag (if (eq? tag 'interface)
                                        'generic-interface
                                        'generic-module))
                           ;; Reconstruct as (generic-interface name (params ...) body...)
                           (gen-decl (cons gen-tag (cdr decl))))
+                     (check-duplicate-params! (cdr params-clause) name)
                      (env-bind! global-env
                                 (string-append (symbol->string gen-tag) ":" name) gen-decl)
                      (env-bind! global-env name gen-decl)))
@@ -2010,16 +2028,31 @@
        (if (pair? decl)
            (case (car decl)
              ((interface)
-              ;; (interface "Name" import ... decl ...)
-              (let ((ir (build-interface-record decl global-env)))
-                (env-bind! global-env (cadr decl) ir)
-                (env-import! global-env ir)))
+              ;; Check if this is a parameterized interface (generic)
+              (if (and (pair? (cddr decl))
+                       (pair? (caddr decl))
+                       (eq? (car (caddr decl)) 'params))
+                  ;; Generic: register as generic-interface
+                  (let* ((name (cadr decl))
+                         (params-clause (caddr decl))
+                         (gen-decl (cons 'generic-interface (cdr decl))))
+                    (check-duplicate-params! (cdr params-clause) name)
+                    (env-bind! global-env
+                               (string-append "generic-interface:" name) gen-decl)
+                    (env-bind! global-env name gen-decl))
+                  ;; Non-generic: build interface record
+                  (let ((ir (build-interface-record decl global-env)))
+                    (env-bind! global-env (cadr decl) ir)
+                    (env-import! global-env ir))))
 
              ((generic-interface)
               ;; Register the generic interface template
-              ;; Use a prefixed key so it doesn't collide with generic-module
+              (if (and (pair? (cddr decl))
+                       (pair? (caddr decl))
+                       (eq? (car (caddr decl)) 'params))
+                  (check-duplicate-params!
+                   (cdr (caddr decl)) (cadr decl)))
               (env-bind! global-env (string-append "generic-interface:" (cadr decl)) decl)
-              ;; Also register under the bare name (may be overwritten by module)
               (env-bind! global-env (cadr decl) decl))
 
              ((generic-module)

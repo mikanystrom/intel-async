@@ -104,6 +104,9 @@ right so it can be built on tomorrow. NO SHORTCUTS.
 5. **No workarounds.** If the parser can't handle a construct, fix
    the parser. Do not ship ugly syntax. Every workaround becomes
    permanent debt.
+6. **Never stop.** Don't ask "should we stop?" — keep going.
+   If one task is blocked, move to the next. There is always
+   work to do.
 
 ## Platform Notes
 
