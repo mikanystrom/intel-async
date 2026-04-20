@@ -281,20 +281,39 @@
                    (cddr decl)))
                  (else #f))))
          (cdr file-sexp))
-        ;; Second pass: register generics first
+        ;; Second pass: register generics first.
+        ;; The parser emits (interface "Name" (params ...) body...)
+        ;; for parameterized interfaces (not generic-interface).
+        ;; Detect by checking if the third element is (params ...).
         (for-each
          (lambda (decl)
            (if (pair? decl)
-               (case (car decl)
-                 ((generic-interface)
-                  (env-bind! global-env
-                             (string-append "generic-interface:" (cadr decl)) decl)
-                  (env-bind! global-env (cadr decl) decl))
-                 ((generic-module)
-                  (env-bind! global-env
-                             (string-append "generic-module:" (cadr decl)) decl)
-                  (env-bind! global-env (cadr decl) decl))
-                 (else #f))))
+               (let ((tag (car decl)))
+                 (cond
+                  ((eq? tag 'generic-interface)
+                   (env-bind! global-env
+                              (string-append "generic-interface:" (cadr decl)) decl)
+                   (env-bind! global-env (cadr decl) decl))
+                  ((eq? tag 'generic-module)
+                   (env-bind! global-env
+                              (string-append "generic-module:" (cadr decl)) decl)
+                   (env-bind! global-env (cadr decl) decl))
+                  ;; New parser: (interface "Name" (params ...) body...)
+                  ;; Treat as generic-interface if it has a (params ...) child
+                  ((and (memq tag '(interface module))
+                        (pair? (cddr decl))
+                        (pair? (caddr decl))
+                        (eq? (car (caddr decl)) 'params))
+                   (let* ((name (cadr decl))
+                          (gen-tag (if (eq? tag 'interface)
+                                       'generic-interface
+                                       'generic-module))
+                          ;; Reconstruct as (generic-interface name (params ...) body...)
+                          (gen-decl (cons gen-tag (cdr decl))))
+                     (env-bind! global-env
+                                (string-append (symbol->string gen-tag) ":" name) gen-decl)
+                     (env-bind! global-env name gen-decl)))
+                  (else #f)))))
          (cdr file-sexp))
         ;; Third pass: instantiate generics (interface-inst and
         ;; derived-interface) before processing interfaces, since
@@ -2361,7 +2380,7 @@
                       (lambda (item)
                         (if (and (pair? item)
                                  (eq? (car item) 'import))
-                            (let ((name (cadr item)))
+                            (let ((name (sexp-name (cadr item))))
                               (resolve-import-name! name global-env)
                               (let ((ir (or (env-lookup global-env name)
                                             (env-lookup-import global-env name))))
