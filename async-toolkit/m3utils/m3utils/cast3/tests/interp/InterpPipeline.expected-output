@@ -1,4 +1,4 @@
-5
-6
-12
-  R!12
+ERROR: Caught Scheme.E : ("Unknown statement: post-inc")
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt chp env channels '())
+(called from) eval (interp-design *flat* '() 1000)
