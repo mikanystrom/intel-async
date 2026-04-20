@@ -1,0 +1,59 @@
+(* PingPong: two processes pass a value back and forth 3 times.
+   Ping starts with 0, sends to Pong, Pong increments and returns.
+   Tests: bidirectional channels, loop, increment. *)
+
+interface Ping;
+  type T <: process (+ToP : port nat[8]; -FromP : port nat[8]; +Done : port nat[8]);
+end Ping.
+
+module Ping;
+  const ROUNDS = 3;
+
+  reveal T = process
+    chp {
+      var x : nat[8] := 0;
+      begin
+        (; i : ROUNDS :
+          ToP!x;
+          FromP?x;
+          print(x)
+        );
+        Done!x
+      end
+    }
+  end;
+begin end Ping.
+
+interface Pong;
+  type T <: process (-In : port nat[8]; +Out : port nat[8]);
+end Pong.
+
+module Pong;
+  reveal T = process
+    chp {
+      *[
+        var v : nat[8];
+        begin
+          In?v;
+          v += 1;
+          Out!v
+        end
+      ]
+    }
+  end;
+begin end Pong.
+
+interface PingPong;
+  type T <: process (+Done : port nat[8]);
+end PingPong.
+
+module PingPong;
+  reveal T = process
+    subcells {
+      var fwd : channel(nat[8]);
+      var ret : channel(nat[8]);
+      var ping : new Ping.T(fwd, ret, Done);
+      var pong : new Pong.T(fwd, ret);
+    }
+  end;
+begin end PingPong.

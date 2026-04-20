@@ -1,0 +1,19 @@
+(* Counter: count 0..9, send each to output port.
+   Tests: counted loop with parenthesized replication, send. *)
+
+interface Counter;
+  type T <: process (+Out : port nat[8]);
+end Counter.
+
+module Counter;
+  const N = 10;
+
+  reveal T = process
+    chp {
+      (; i : N :
+        print(i);
+        Out!i
+      )
+    }
+  end;
+begin end Counter.

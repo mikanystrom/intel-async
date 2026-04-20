@@ -1,0 +1,68 @@
+(* Buffer: Source → Buffer → Sink pipeline.
+   Three processes, two channels.  Buffer forwards values. *)
+
+interface Src;
+  type T <: process (+Out : port nat[8]);
+end Src.
+
+module Src;
+  reveal T = process
+    chp {
+      Out!10;
+      Out!20;
+      Out!30
+    }
+  end;
+begin end Src.
+
+interface Buf;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end Buf.
+
+module Buf;
+  reveal T = process
+    chp {
+      *[
+        var x : nat[8];
+        begin
+          L?x;
+          R!x
+        end
+      ]
+    }
+  end;
+begin end Buf.
+
+interface Snk;
+  type T <: process (-In : port nat[8]; +Done : port nat[8]);
+end Snk.
+
+module Snk;
+  reveal T = process
+    chp {
+      var a, b, c : nat[8];
+      begin
+        In?a; print(a);
+        In?b; print(b);
+        In?c; print(c);
+        Done!c
+      end
+    }
+  end;
+begin end Snk.
+
+interface Buffer;
+  type T <: process (+Done : port nat[8]);
+end Buffer.
+
+module Buffer;
+  reveal T = process
+    subcells {
+      var c1 : channel(nat[8]);
+      var c2 : channel(nat[8]);
+      var src : new Src.T(c1);
+      var buf : new Buf.T(c1, c2);
+      var snk : new Snk.T(c2, Done);
+    }
+  end;
+begin end Buffer.
