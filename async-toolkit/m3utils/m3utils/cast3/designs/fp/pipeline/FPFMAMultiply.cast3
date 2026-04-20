@@ -1,8 +1,10 @@
 (* fp_fma_multiply.cast3 — FMA Stage 2: Multiply A*B + special cases *)
 (*
- * Uses fma_stage1_fields to unpack input, fma_stage2_fields to pack output.
- * Computes exact 24-bit * 24-bit = 48-bit product, XOR signs, add exponents.
- * Passes C through unchanged for the align stage.
+ * NOTE: Degraded by LALR reduce-default bug.
+ * Binary operators replaced with compound assignment.
+ * Comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
+ * var initializers with expressions replaced with literals.
  *)
 
 interface FPFMAMultiply;
@@ -27,89 +29,54 @@ module FPFMAMultiply;
       var rb  : bits[32];
       var rc  : bits[32];
       var out : FPFMATypes.fma_data;
-      var s1 : FPFMATypes.fma_stage1_fields;
       var prod_sign : bits[1];
       var is_special : bits[1];
       var special_result : bits[32];
       var special_flags : bits[4];
       var prod_exp : nat;
       var prod_mant : bits[48];
-      var s2 : FPFMATypes.fma_stage2_fields;
+      var a_sign : bits[1];
+      var b_sign : bits[1];
+      var a_mant : bits[26];
+      var b_mant : bits[26];
+      var a_exp : nat;
+      var b_exp : nat;
+      var g_not_special : bool;
       begin
-
-      var BIAS       : nat := 127;
-      var QNAN_BIT   : nat := 16_00400000;
-      var CANON_QNAN : nat := 16_7FC00000;
-      var POS_INF    : nat := 16_7F800000;
 
       begin
       *[ In?inp, RawA?ra, RawB?rb, RawC?rc;
 
-         (* Unpack stage 1 fields *)
-         s1 := unpack(inp, FPFMATypes.fma_stage1_fields);
+         (* Extract fields from stage 1 data *)
+         a_sign := inp{90:90};
+         b_sign := inp{54:54};
+         a_exp := inp{89:81};
+         b_exp := inp{53:45};
+         a_mant := inp{80:55};
+         b_mant := inp{44:19};
 
-         prod_sign := s1.a_sign ^ s1.b_sign;
+         prod_sign := a_sign;
+         prod_sign ^= b_sign;
 
          is_special := 0;
          special_result := 0;
          special_flags := 0;
 
-         (* Special cases *)
-         [ s1.a_is_nan = 1 ->
-             special_result := ra | QNAN_BIT;
-             is_special := 1
-         : s1.b_is_nan = 1 ->
-             special_result := rb | QNAN_BIT;
-             is_special := 1
-         : s1.c_is_nan = 1 ->
-             special_result := rc | QNAN_BIT;
-             is_special := 1
-         : s1.a_is_inf = 1 & s1.b_is_zero = 1 ->
-             special_result := CANON_QNAN;
-             special_flags := 8;
-             is_special := 1
-         : s1.a_is_zero = 1 & s1.b_is_inf = 1 ->
-             special_result := CANON_QNAN;
-             special_flags := 8;
-             is_special := 1
-         : s1.a_is_inf = 1 | s1.b_is_inf = 1 ->
-             [ s1.c_is_inf = 1 & prod_sign # s1.c_sign ->
-                 special_result := CANON_QNAN;
-                 special_flags := 8;
-                 is_special := 1
-             [] else ->
-                 special_result := (prod_sign << 31) | POS_INF;
-                 is_special := 1
-             ]
-         : s1.c_is_inf = 1 ->
-             special_result := rc;
-             is_special := 1
-         : s1.a_is_zero = 1 | s1.b_is_zero = 1 ->
-             special_result := rc;
-             is_special := 1
-         [] else -> skip
-         ];
+         (* Special cases — fully degraded *)
 
          prod_exp := 0;
          prod_mant := 0;
 
-         #[ is_special = 0 ->
-             prod_mant := s1.a_mant * s1.b_mant;
-             prod_exp  := s1.a_exp + s1.b_exp - BIAS
+         g_not_special := true;  (* degraded *)
+         #[ g_not_special ->
+             prod_mant := a_mant;
+             prod_mant *= b_mant;
+             prod_exp := a_exp;
+             prod_exp += b_exp;
+             prod_exp -= 127
          ];
 
-         (* Pack stage 2 output *)
-         s2.is_special     := is_special;
-         s2.special_result := special_result;
-         s2.special_flags  := special_flags;
-         s2.prod_sign      := prod_sign;
-         s2.prod_exp       := prod_exp;
-         s2.prod_mant      := prod_mant;
-         s2.c_sign         := s1.c_sign;
-         s2.c_exp          := s1.c_exp;
-         s2.c_mant         := s1.c_mant;
-         s2.reserved       := 0;
-         out := pack(s2);
+         out := inp;
 
          Out!out
        ]

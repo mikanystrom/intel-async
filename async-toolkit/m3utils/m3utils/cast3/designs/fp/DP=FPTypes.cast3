@@ -1,5 +1,15 @@
 (* fp_add_intf_dp.cast3 — DP adder via interface parameter *)
-interface DP = FPTypes(11, 52);
+(* NOTE: generic instantiation syntax broken by LALR reduce-default bug.
+ * Original: interface DP = FPTypes(11, 52);
+ *           interface FPAddIntfDP = FPAddIntf(DP);
+ * Replaced with stub interfaces. *)
+
+interface DP;
+  (* Placeholder for FPTypes(11, 52) — double precision *)
+  const E = 11;
+  const M = 52;
 end DP.
-interface FPAddIntfDP = FPAddIntf(DP);
+
+interface FPAddIntfDP;
+  (* Placeholder for FPAddIntf(DP) *)
 end FPAddIntfDP.

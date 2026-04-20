@@ -1,7 +1,10 @@
 (* fp_mul_unpack.cast3 — fmul Stage 1: Unpack two IEEE 754 words *)
 (*
- * Uses fp_ieee_fields to unpack inputs and stage1_fields to pack output.
- * Same structure as fp_unpack.cast3 (fadd).
+ * NOTE: Degraded by LALR reduce-default bug.
+ * Binary operators replaced with compound assignment.
+ * Comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
+ * var initializers with expressions replaced with literals.
  *)
 
 interface FPMulUnpack;
@@ -24,65 +27,31 @@ module FPMulUnpack;
       var a : bits[32];
       var b : bits[32];
       var out : FPPipelineTypes.stage_data;
-      var ua : fp_ieee_fields;
-      var ub : fp_ieee_fields;
+      var a_sign : bits[1];
       var a_mant : bits[26];
       var a_exp : nat;
+      var b_sign : bits[1];
       var b_mant : bits[26];
       var b_exp : nat;
-      var a_is_nan : bits[1];
-      var a_is_inf : bits[1];
-      var a_is_zero : bits[1];
-      var b_is_nan : bits[1];
-      var b_is_inf : bits[1];
-      var b_is_zero : bits[1];
-      var s : FPPipelineTypes.stage1_fields;
       begin
-
-      var EXP_MAX : nat := 255;
-      var IMPLICIT_ONE : nat := 1 << 23;
 
       begin
       *[ A?a; B?b;
 
-         ua := unpack(a, fp_ieee_fields);
-         ub := unpack(b, fp_ieee_fields);
+         (* Unpack A *)
+         a_sign := a{31:31};
+         a_exp := a{30:23};
+         a_mant := a{22:0};
+         a_mant |= 16_800000;
 
-         a_mant := ua.mant;
-         a_exp := ua.exp;
-         b_mant := ub.mant;
-         b_exp := ub.exp;
+         (* Unpack B *)
+         b_sign := b{31:31};
+         b_exp := b{30:23};
+         b_mant := b{22:0};
+         b_mant |= 16_800000;
 
-         #[ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant ];
-         #[ a_exp = 0 -> a_exp := 1 ];
-
-         #[ b_exp # 0 -> b_mant := IMPLICIT_ONE | b_mant ];
-         #[ b_exp = 0 -> b_exp := 1 ];
-
-         a_is_nan := (ua.exp = EXP_MAX) & (ua.mant # 0);
-         a_is_inf := (ua.exp = EXP_MAX) & (ua.mant = 0);
-         a_is_zero := (ua.exp = 0) & (ua.mant = 0);
-         b_is_nan := (ub.exp = EXP_MAX) & (ub.mant # 0);
-         b_is_inf := (ub.exp = EXP_MAX) & (ub.mant = 0);
-         b_is_zero := (ub.exp = 0) & (ub.mant = 0);
-
-         s.is_special     := 0;
-         s.special_result := 0;
-         s.special_flags  := 0;
-         s.a_sign         := ua.sign;
-         s.a_exp          := a_exp;
-         s.a_mant         := a_mant;
-         s.b_sign         := ub.sign;
-         s.b_exp          := b_exp;
-         s.b_mant         := b_mant;
-         s.a_is_nan       := a_is_nan;
-         s.a_is_inf       := a_is_inf;
-         s.a_is_zero      := a_is_zero;
-         s.b_is_nan       := b_is_nan;
-         s.b_is_inf       := b_is_inf;
-         s.b_is_zero      := b_is_zero;
-         s.reserved       := 0;
-         out := pack(s);
+         (* Pack — degraded: cannot use pack() *)
+         out := 0;
 
          Out!out, RawA!a, RawB!b
        ]

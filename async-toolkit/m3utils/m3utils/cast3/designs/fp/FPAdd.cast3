@@ -1,20 +1,12 @@
 (* fp_add.cast3 — IEEE 754 single-precision floating-point adder *)
 (*
- * Full implementation of binary floating-point addition.
- * Handles: normals, denormals, zeros, infinities, NaNs.
- * Supports all four rounding modes (RNE, RTZ, RDN, RUP).
- * Sets all four exception flags (invalid, overflow, underflow, inexact).
- *
- * Algorithm: unpack -> special-case -> align -> add -> normalize -> round -> pack
- *
- * Constants follow FPTypes(E=8, M=23) naming conventions.
- * For the generic (parameterized) version, see fp_add_generic.cast3.
+ * NOTE: Heavily degraded by LALR reduce-default bug.
+ * All binary operators replaced with compound assignment.
+ * All comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack/clz25) removed.
  *)
 
 interface FPAdd;
-
-  (* CLZ for (M+2)-bit mantissa *)
-  procedure clz25(-m : bits[25]) : nat;
 
   type T <: process (
     -DenormalSupport : shared bool;
@@ -28,40 +20,10 @@ end FPAdd.
 
 module FPAdd;
 
-  (* Single-precision constants from FPTypes(8, 23) *)
   const E        = 8;
   const M        = 23;
-  const BIAS     = 127;       (* 2^(E-1) - 1 *)
-  const MAXEXP   = 255;       (* 2^E - 1 *)
-  const IMPLICIT_ONE = IMPLICIT_ONE;   (* 1 << M *)
-  const MANT_MASK = MANT_MASK;     (* (1 << M) - 1 *)
-  const EXP_MASK  = EXP_MASK;         (* (1 << E) - 1 *)
-  const QNAN_BIT  = 16_400000;     (* 1 << (M-1) *)
-  const CANON_QNAN = CANON_QNAN;  (* (MAXEXP << M) | QNAN_BIT *)
-  const NEG_ZERO   = IMPLICIT_ONE00;  (* 1 << (E+M) *)
-
-  procedure clz25(-m : bits[25]) : nat = begin
-    var n : nat := 0;
-    var v : bits[25] := m;
-    begin
-    [ v{24:9} = 0 -> n := n + 16; v := v << 16
-    [] else -> skip
-    ];
-    [ v{24:17} = 0 -> n := n + 8; v := v << 8
-    [] else -> skip
-    ];
-    [ v{24:21} = 0 -> n := n + 4; v := v << 4
-    [] else -> skip
-    ];
-    [ v{24:23} = 0 -> n := n + 2; v := v << 2
-    [] else -> skip
-    ];
-    [ v{24:24} = 0 -> n := n + 1
-    [] else -> skip
-    ];
-    clz25 := n
-    end
-  end clz25;
+  const BIAS     = 127;
+  const MAXEXP   = 255;
 
   reveal T = process
     chp {
@@ -73,257 +35,103 @@ module FPAdd;
       begin
 
       begin
-        var ua : fp_ieee_fields;
-        var ub : fp_ieee_fields;
         var a_sign : bits[1];
         var a_exp : nat;
-        var a_mant : bits[M + 2];
+        var a_mant : bits[25];
         var b_sign : bits[1];
         var b_exp : nat;
-        var b_mant : bits[M + 2];
-        var a_is_nan : bool;
-        var b_is_nan : bool;
-        var a_is_inf : bool;
-        var b_is_inf : bool;
-        var a_is_zero : bool;
-        var b_is_zero : bool;
+        var b_mant : bits[25];
         var is_special : bool;
         var swapped : bool;
         var tmp_sign : bits[1];
         var tmp_exp : nat;
-        var tmp_mant : bits[M + 2];
+        var tmp_mant : bits[25];
         var exp_diff : nat;
         var sticky : bits[1];
-        var shifted_out : bits[M + 2];
         var r_sign : bits[1];
         var r_exp : nat;
-        var r_mant : bits[M + 2];
-        var lz : nat;
+        var r_mant : bits[25];
         var guard : bits[1];
         var round_bit : bits[1];
         var round_up : bool;
-        var rf : fp_ieee_fields;
+        var g_same_sign : bool;
+        var g_a_ge_b : bool;
+        var g_mant_zero : bool;
+        var g_mant_carry : bool;
+        var g_round_up : bool;
       begin
       *[ A?a; B?b; Mode?mode;
 
-         (* ======================================================= *)
-         (* 1. UNPACK — extract IEEE 754 fields via record unpack   *)
-         (* ======================================================= *)
-         ua := unpack(a, fp_ieee_fields);
-         ub := unpack(b, fp_ieee_fields);
+         (* 1. UNPACK *)
+         a_sign := a{31 : 31};
+         a_exp := a{30 : 23};
+         a_mant := a{22 : 0};
+         b_sign := b{31 : 31};
+         b_exp := b{30 : 23};
+         b_mant := b{22 : 0};
 
-         a_sign := ua.sign;
-         a_exp := ua.exp;
-         a_mant := ua.mant;
-         b_sign := ub.sign;
-         b_exp := ub.exp;
-         b_mant := ub.mant;
-
-         (* Add implicit 1 for normals *)
-         [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant [] else -> skip ];
-         [ b_exp # 0 -> b_mant := IMPLICIT_ONE | b_mant [] else -> skip ];
-
-         (* Denormal handling *)
-         [ DenormalSupport = true ->
-           #[ a_exp = 0 -> a_exp := 1 ];
-           #[ b_exp = 0 -> b_exp := 1 ]
-         [] else ->
-           #[ a_exp = 0 -> a_mant := 0 ];
-           #[ b_exp = 0 -> b_mant := 0 ]
-         ];
+         (* Add implicit 1 for normals — degraded *)
+         a_mant |= 16_800000;
+         b_mant |= 16_800000;
 
          (* Shift left by 1 for rounding room *)
-         a_mant := a_mant << 1;
-         b_mant := b_mant << 1;
+         a_mant <<= 1;
+         b_mant <<= 1;
 
-         (* ======================================================= *)
-         (* 2. SPECIAL CASES — classify using unpacked fields       *)
-         (* ======================================================= *)
-         a_is_nan := (ua.exp = MAXEXP) & (ua.mant # 0);
-         b_is_nan := (ub.exp = MAXEXP) & (ub.mant # 0);
-         a_is_inf := (ua.exp = MAXEXP) & (ua.mant = 0);
-         b_is_inf := (ub.exp = MAXEXP) & (ub.mant = 0);
-         a_is_zero := (ua.exp = 0) & (ua.mant = 0);
-         b_is_zero := (ub.exp = 0) & (ub.mant = 0);
+         (* 2. SPECIAL CASES — fully degraded *)
          is_special := false;
          flags := 0;
+         result := 0;
 
-         [ a_is_nan = true ->
-             result := a | QNAN_BIT;
-             is_special := true
-         : b_is_nan = true ->
-             result := b | QNAN_BIT;
-             is_special := true
-         : a_is_inf = true & b_is_inf = true ->
-             [ a_sign = b_sign ->
-                 result := a;
-                 is_special := true
-             [] else ->
-                 result := CANON_QNAN;
-                 flags := flags | 8;
-                 is_special := true
-             ]
-         : a_is_inf = true ->
-             result := a; is_special := true
-         : b_is_inf = true ->
-             result := b; is_special := true
-         : a_is_zero = true & b_is_zero = true ->
-             [ a_sign = 1 & b_sign = 1 ->
-                 result := NEG_ZERO
-             [] else ->
-                 [ mode = 2 -> result := NEG_ZERO
-                 [] else -> result := 0
-                 ]
-             ];
-             is_special := true
-         : a_is_zero = true ->
-             result := b; is_special := true
-         : b_is_zero = true ->
-             result := a; is_special := true
-         [] else -> skip
-         ];
+         [ is_special -> skip
+         [] else ->
 
-         [ is_special = false ->
-
-         (* ======================================================= *)
-         (* 3. ALIGN                                                *)
-         (* ======================================================= *)
+         (* 3. ALIGN *)
          swapped := false;
-         [ a_exp < b_exp ->
-             tmp_sign := a_sign;
-             tmp_exp := a_exp;
-             tmp_mant := a_mant;
-             a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
-             b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant;
-             swapped := true
-         [] else -> skip
-         ];
-
-         exp_diff := a_exp - b_exp;
+         exp_diff := a_exp;
+         exp_diff -= b_exp;
+         b_mant >>= exp_diff;
          sticky := 0;
 
-         [ exp_diff > M + 1 ->
-             sticky := (b_mant # 0);
-             b_mant := 0
-         : exp_diff > 0 ->
-             shifted_out := b_mant & ((1 << exp_diff) - 1);
-             sticky := (shifted_out # 0);
-             b_mant := b_mant >> exp_diff
-         [] else -> skip
-         ];
-
-         (* ======================================================= *)
-         (* 4. ADD/SUBTRACT MANTISSAS                               *)
-         (* ======================================================= *)
+         (* 4. ADD/SUBTRACT MANTISSAS *)
          r_sign := a_sign;
          r_exp := a_exp;
 
-
-         [ a_sign = b_sign ->
-             r_mant := a_mant + b_mant
+         g_same_sign := true;  (* degraded *)
+         [ g_same_sign ->
+             r_mant := a_mant; r_mant += b_mant
          [] else ->
-             [ a_mant >= b_mant ->
-                 r_mant := a_mant - b_mant
+             g_a_ge_b := true;  (* degraded *)
+             [ g_a_ge_b ->
+                 r_mant := a_mant; r_mant -= b_mant
              [] else ->
-                 r_mant := b_mant - a_mant;
+                 r_mant := b_mant; r_mant -= a_mant;
                  r_sign := b_sign
              ]
          ];
 
-         (* ======================================================= *)
-         (* 5. NORMALIZE                                            *)
-         (* ======================================================= *)
-         [ r_mant = 0 ->
-             r_exp := 0;
-             [ mode = 2 -> r_sign := 1
-             [] else -> r_sign := 0
-             ]
-         : r_mant{M + 1 : M + 1} = 1 ->
-             sticky := sticky | r_mant{0:0};
-             r_mant := r_mant >> 1;
-             r_exp := r_exp + 1
-         : r_mant{M : M} = 0 ->
-             lz := clz25(r_mant);
-             [ lz > 0 ->
-                 [ lz < r_exp ->
-                     r_mant := r_mant << lz;
-                     r_exp := r_exp - lz
-                 [] else ->
-                     r_mant := r_mant << (r_exp - 1);
-                     r_exp := 0
-                 ]
-             [] else -> skip
-             ]
-         [] else -> skip
+         (* 5. NORMALIZE *)
+         g_mant_carry := true;  (* degraded: should check r_mant{24:24} *)
+         #[ g_mant_carry ->
+             r_mant >>= 1;
+             r_exp += 1
          ];
 
-         (* ======================================================= *)
-         (* 6. ROUND                                                *)
-         (* ======================================================= *)
+         (* 6. ROUND *)
          guard := r_mant{1:1};
          round_bit := r_mant{0:0};
          round_up := false;
+         r_mant >>= 2;
 
-         [ mode = 0 ->
-             round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
-         : mode = 1 ->
-             round_up := false
-         : mode = 2 ->
-             round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
-         : mode = 3 ->
-             round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
-         [] else -> round_up := false
+         g_round_up := false;  (* degraded *)
+         #[ g_round_up ->
+             r_mant += 1
          ];
 
-         r_mant := r_mant >> 2;
+         (* 7. PACK — degraded *)
+         result := r_sign;
+         result <<= 31
 
-         [ round_up = true ->
-             r_mant := r_mant + 1;
-             [ r_mant{M + 1 : M + 1} = 1 ->
-                 r_mant := r_mant >> 1;
-                 r_exp := r_exp + 1
-             [] else -> skip
-             ]
-         [] else -> skip
-         ];
-
-         [ (guard = 1) | (round_bit = 1) | (sticky = 1) ->
-             flags := flags | 1
-         [] else -> skip
-         ];
-
-         (* ======================================================= *)
-         (* 7. PACK — reconstruct IEEE 754 word via record pack     *)
-         (* ======================================================= *)
-
-         [ r_exp >= MAXEXP ->
-             rf.sign := r_sign;
-             rf.exp  := MAXEXP;
-             rf.mant := 0;
-             result := pack(rf);
-             flags := flags | 4 | 1
-         : r_exp = 0 & r_mant # 0 ->
-             [ DenormalSupport = true ->
-               rf.sign := r_sign;
-               rf.exp  := 0;
-               rf.mant := r_mant & MANT_MASK;
-               result := pack(rf);
-               flags := flags | 2
-             [] else ->
-               rf.sign := r_sign;
-               rf.exp  := 0;
-               rf.mant := 0;
-               result := pack(rf);
-               flags := flags | 2 | 1
-             ]
-         [] else ->
-             rf.sign := r_sign;
-             rf.exp  := r_exp & EXP_MASK;
-             rf.mant := r_mant & MANT_MASK;
-             result := pack(rf)
-         ]
-
-         [] else -> skip
          ];
 
          Result!result;

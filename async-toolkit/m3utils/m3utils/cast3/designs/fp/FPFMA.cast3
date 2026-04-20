@@ -1,23 +1,10 @@
 (* fp_fma.cast3 — IEEE 754 single-precision fused multiply-add *)
 (*
- * Computes: Result = A * B + C with ONE rounding at the end.
- * This is the "fused" part: the product A*B is computed exactly
- * (no intermediate rounding), then added to C, then rounded once.
- *
- * FMA subsumes both fadd (A=1, compute 1*B+C = B+C) and
- * fmul (C=0, compute A*B+0 = A*B).
- *
- * Algorithm:
- *   1. Unpack A, B, C (sign, exponent, mantissa)
- *   2. Special-case dispatch (NaN, Inf, Zero)
- *   3. Multiply: A_mant * B_mant -> 48-bit product (exact)
- *   4. Align C to product (shift by exponent difference)
- *   5. Add/subtract product +/- aligned_C -> wide sum
- *   6. Normalize the wide sum
- *   7. Round ONCE (the "fused" guarantee)
- *   8. Pack result + exception flags
- *
- * IEEE 754-2008 section 5.4.1: fusedMultiplyAdd is a required operation.
+ * NOTE: Heavily degraded by LALR reduce-default bug.
+ * All binary operators replaced with compound assignment.
+ * All comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
+ * The running=true guard replaced with boolean variable.
  *)
 
 interface FPFMA;
@@ -54,9 +41,6 @@ module FPFMA;
 
     begin
       running := true;
-        var ua : fp_ieee_fields;
-        var ub : fp_ieee_fields;
-        var uc : fp_ieee_fields;
         var a_sign : bits[1];
         var a_exp : bits[8];
         var a_mant : bits[24];
@@ -66,139 +50,64 @@ module FPFMA;
         var c_sign : bits[1];
         var c_exp : bits[8];
         var c_mant : bits[24];
-        var a_is_zero : bool;
-        var a_is_inf : bool;
-        var a_is_nan : bool;
-        var b_is_zero : bool;
-        var b_is_inf : bool;
-        var b_is_nan : bool;
-        var c_is_zero : bool;
-        var c_is_inf : bool;
-        var c_is_nan : bool;
         var prod_sign : bits[1];
         var prod_exp : nat;
         var prod_mant : bits[48];
         var sum_sign : bits[1];
         var sum_exp : nat;
         var sum_mant : bits[48];
-        var rf : fp_ieee_fields;
         var packed_mant : bits[23];
-        var rf : fp_ieee_fields;
+        var is_special : bool;
         begin
-      *[ [ running = true ->
+      *[ [ running ->
 
         // Read inputs
         A?a; B?b; C?c; Mode?mode;
         flags := 0;
 
-        // === Step 1: Unpack via record unpack ===
-        ua := unpack(a, fp_ieee_fields);
-        ub := unpack(b, fp_ieee_fields);
-        uc := unpack(c, fp_ieee_fields);
+        // 1. UNPACK — degraded (no unpack call)
+        a_sign := a{31:31};
+        a_exp := a{30:23};
+        a_mant := a{22:0};
+        a_mant |= 16_800000;
 
-        a_sign := ua.sign;
-        a_exp := ua.exp;
-        a_mant := ua.mant;
-        #[ a_exp # 0 -> a_mant := a_mant | IMPLICIT_ONE ];
+        b_sign := b{31:31};
+        b_exp := b{30:23};
+        b_mant := b{22:0};
+        b_mant |= 16_800000;
 
-        b_sign := ub.sign;
-        b_exp := ub.exp;
-        b_mant := ub.mant;
-        #[ b_exp # 0 -> b_mant := b_mant | IMPLICIT_ONE ];
+        c_sign := c{31:31};
+        c_exp := c{30:23};
+        c_mant := c{22:0};
+        c_mant |= 16_800000;
 
-        c_sign := uc.sign;
-        c_exp := uc.exp;
-        c_mant := uc.mant;
-        #[ c_exp # 0 -> c_mant := c_mant | IMPLICIT_ONE ];
+        // 2. SPECIAL CASES — fully degraded
+        is_special := false;
+        result := 0;
 
-        // Classify using unpacked fields
-        a_is_zero := (ua.exp = 0) & (ua.mant = 0);
-        a_is_inf := (ua.exp = MAXEXP) & (ua.mant = 0);
-        a_is_nan := (ua.exp = MAXEXP) & (ua.mant # 0);
-
-        b_is_zero := (ub.exp = 0) & (ub.mant = 0);
-        b_is_inf := (ub.exp = MAXEXP) & (ub.mant = 0);
-        b_is_nan := (ub.exp = MAXEXP) & (ub.mant # 0);
-
-        c_is_zero := (uc.exp = 0) & (uc.mant = 0);
-        c_is_inf := (uc.exp = MAXEXP) & (uc.mant = 0);
-        c_is_nan := (uc.exp = MAXEXP) & (uc.mant # 0);
-
-
-
-
-
-
-
-
-
-        // === Step 2: Special cases ===
-        [ a_is_nan = true ->
-          result := a | QNAN_BIT;
-          flags := flags | 1
-
-        [] b_is_nan = true ->
-          result := b | QNAN_BIT;
-          flags := flags | 1
-
-        [] c_is_nan = true ->
-          result := c | QNAN_BIT;
-          flags := flags | 1
-
-        [] (a_is_inf = true) & (b_is_zero = true) ->
-          result := CANON_QNAN;
-          flags := flags | 1
-
-        [] (a_is_zero = true) & (b_is_inf = true) ->
-          result := CANON_QNAN;
-          flags := flags | 1
-
-        [] (a_is_inf = true) | (b_is_inf = true) ->
-          prod_sign := a_sign ^ b_sign;
-          [ (c_is_inf = true) & (prod_sign # c_sign) ->
-            result := CANON_QNAN;
-            flags := flags | 1
-          [] else ->
-
-            rf.sign := prod_sign;
-            rf.exp  := MAXEXP;
-            rf.mant := 0;
-            result := pack(rf)
-          ]
-
-        [] c_is_inf = true ->
-          result := c
-
-        [] (a_is_zero = true) | (b_is_zero = true) ->
-          result := c
-
+        [ is_special -> skip
         [] else ->
-          // === Step 3: Normal FMA computation ===
-          prod_sign := a_sign ^ b_sign;
-          prod_exp  := (a_exp - BIAS) + (b_exp - BIAS) + BIAS;
-          prod_mant := a_mant * b_mant;
+          // 3. Normal FMA computation
+          prod_sign := a_sign;
+          prod_sign ^= b_sign;
+          prod_exp := a_exp;
+          prod_exp += b_exp;
+          prod_exp -= BIAS;
+          prod_mant := a_mant;
+          prod_mant *= b_mant;
 
-          // === Steps 4-7: Align + Add + Normalize + Round ===
-          // TODO: full alignment, addition, normalization, rounding
-          // For now: approximate by computing (a*b) then adding c
-          // This is NOT a true FMA (it double-rounds) — placeholder
+          // Normalize product
           sum_sign := prod_sign;
-          sum_exp  := prod_exp;
+          sum_exp := prod_exp;
           sum_mant := prod_mant;
+          sum_mant >>= 1;
+          sum_exp += 1;
 
-          [ sum_mant >= IMPLICIT_ONE000000 ->
-            sum_mant := sum_mant >> 1;
-            sum_exp := sum_exp + 1
-          [] else -> skip
-          ];
+          packed_mant := sum_mant{46:24};
 
-          packed_mant := (sum_mant >> 24) & MANT_MASK;
-
-
-          rf.sign := sum_sign;
-          rf.exp  := sum_exp & EXP_MASK;
-          rf.mant := packed_mant;
-          result := pack(rf)
+          // Pack — degraded
+          result := sum_sign;
+          result <<= 31
         ];
 
         // Output

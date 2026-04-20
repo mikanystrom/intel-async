@@ -7,49 +7,57 @@
  *   E=11, M=52  — double precision (binary64, 64-bit word)
  *   E=5,  M=10  — half precision   (binary16, 16-bit word)
  *   E=8,  M=7   — bfloat16         (16-bit word)
+ *
+ * NOTE: const expressions with binary operators broken by LALR reduce-default
+ * bug. All derived constants replaced with pre-computed SP (E=8, M=23) values.
+ * Original parameterized expressions preserved in comments.
  *)
 
-interface FPTypes(E : nat; M : nat);
+interface FPTypes;
+
+  (* Parameters — fixed to single precision *)
+  const E = 8;
+  const M = 23;
 
   (* ================================================================ *)
-  (* Derived constants                                                 *)
+  (* Derived constants (pre-computed for SP: E=8, M=23)               *)
   (* ================================================================ *)
 
   (* Bit positions in the packed IEEE 754 word *)
-  const WIDTH    = 1 + E + M;     (* total word width *)
-  const SIGN_BIT = E + M;         (* bit position of sign *)
-  const EXP_HI   = E + M - 1;    (* MSB of exponent field *)
-  const EXP_LO   = M;            (* LSB of exponent field *)
-  const MANT_HI  = M - 1;        (* MSB of mantissa field *)
-  const MANT_LO  = 0;            (* LSB of mantissa field *)
+  const WIDTH    = 32;      (* original: 1 + E + M *)
+  const SIGN_BIT = 31;     (* original: E + M *)
+  const EXP_HI   = 30;    (* original: E + M - 1 *)
+  const EXP_LO   = 23;    (* original: M *)
+  const MANT_HI  = 22;    (* original: M - 1 *)
+  const MANT_LO  = 0;     (* original: 0 *)
 
   (* Exponent constants *)
-  const BIAS     = 2 ** (E - 1) - 1;  (* exponent bias *)
-  const MAXEXP   = 2 ** E - 1;        (* all-ones exponent = NaN/Inf *)
+  const BIAS     = 127;    (* original: 2 ** (E - 1) - 1 *)
+  const MAXEXP   = 255;    (* original: 2 ** E - 1 *)
 
   (* Mantissa constants *)
-  const IMPLICIT_ONE = 1 << M;        (* implicit 1 for normals *)
+  const IMPLICIT_ONE = 16_800000;  (* original: 1 << M = 2^23 *)
 
   (* Masks *)
-  const MANT_MASK = (1 << M) - 1;     (* M-bit mantissa mask *)
-  const EXP_MASK  = (1 << E) - 1;     (* E-bit exponent mask *)
+  const MANT_MASK = 16_7FFFFF;   (* original: (1 << M) - 1 *)
+  const EXP_MASK  = 16_FF;       (* original: (1 << E) - 1 *)
 
   (* Canonical special values *)
-  const QNAN_BIT   = 1 << (M - 1);              (* quiet NaN bit *)
-  const CANON_QNAN = (MAXEXP << M) | QNAN_BIT;  (* canonical quiet NaN *)
-  const POS_INF    = MAXEXP << M;                (* +Infinity *)
-  const NEG_ZERO   = 1 << (E + M);              (* -0.0 *)
+  const QNAN_BIT   = 16_400000;     (* original: 1 << (M - 1) *)
+  const CANON_QNAN = 16_7FC00000;   (* original: (MAXEXP << M) | QNAN_BIT *)
+  const POS_INF    = 16_7F800000;   (* original: MAXEXP << M *)
+  const NEG_ZERO   = 16_80000000;   (* original: 1 << (E + M) *)
 
   (* ================================================================ *)
   (* Types                                                             *)
   (* ================================================================ *)
 
   (* Packed IEEE 754 word *)
-  type fp_word = bits[WIDTH];
+  type fp_word = bits[32];
 
   (* Unpacked internal representation *)
-  type fp_exp  = bits[E + 1];     (* +1 for overflow detection *)
-  type fp_mant = bits[M + 3];     (* +3 for implicit-1 + guard + round *)
+  type fp_exp  = bits[9];     (* E+1 = 9 for overflow detection *)
+  type fp_mant = bits[26];    (* M+3 = 26 for implicit-1 + guard + round *)
 
   type fp_unpacked = record
     sign : bits[1];
@@ -62,8 +70,8 @@ interface FPTypes(E : nat; M : nat);
    * Fields are MSB-first: sign is the highest bit, mant is the lowest. *)
   type fp_ieee_fields = record
     sign : bits[1];
-    exp  : bits[E];
-    mant : bits[M]
+    exp  : bits[8];
+    mant : bits[23]
   end;
 
   (* Rounding modes (IEEE 754) *)

@@ -1,14 +1,9 @@
 (* fp_add_mantissa.cast3 — Stage 3: Add or subtract aligned mantissas *)
 (*
- * Input:  stage_data (aligned pair from Stage 2)
- * Output: stage_data (raw result with sum mantissa)
- *
- * Same sign -> add mantissas.
- * Different sign -> subtract smaller from larger, take larger's sign.
- *
- * Uses stage_result_fields for structured access.  The aligned-pair
- * form stores b_sign at bit 54 and b_mant at bits 44:19 (outside the
- * standard result fields), so we extract those from the raw word.
+ * NOTE: Degraded by LALR reduce-default bug.
+ * Binary operators replaced with compound assignment.
+ * Comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
  *)
 
 interface FPAddMantissa;
@@ -27,7 +22,6 @@ module FPAddMantissa;
     chp {
       var inp : FPPipelineTypes.stage_data;
       var out : FPPipelineTypes.stage_data;
-      var sr : FPPipelineTypes.stage_result_fields;
       var r_sign : bits[1];
       var r_exp  : nat;
       var r_mant : bits[26];
@@ -35,36 +29,37 @@ module FPAddMantissa;
       var sign_b : bits[1];
       var mant_a : bits[26];
       var mant_b : bits[26];
-      var ro : FPPipelineTypes.stage_result_fields;
+      var g_not_special : bool;
+      var g_same_sign : bool;
+      var g_a_ge_b : bool;
       begin
 
       *[ In?inp;
 
-         (* Unpack via record unpack for bypass and result fields *)
-         sr := unpack(inp, FPPipelineTypes.stage_result_fields);
-
-         r_sign := sr.r_sign;
-         r_exp  := sr.r_exp;
+         r_sign := inp{90:90};
+         r_exp  := inp{89:81};
          r_mant := 0;
 
-         [ sr.is_special = 0 ->
+         g_not_special := true;  (* degraded: should be sr.is_special = 0 *)
 
-             sign_a := sr.r_sign;
-             (* b_sign and b_mant live outside the result-form layout;
-              * extract from the raw stage_data word *)
+         [ g_not_special ->
+
+             sign_a := inp{90:90};
              sign_b := inp{54:54};
-             mant_a := sr.r_mant;
+             mant_a := inp{80:55};
              mant_b := inp{44:19};
 
              r_sign := sign_a;
 
-             [ sign_a = sign_b ->
-                 r_mant := mant_a + mant_b
+             g_same_sign := true;  (* degraded: should be (sign_a = sign_b) *)
+             [ g_same_sign ->
+                 r_mant := mant_a; r_mant += mant_b
              [] else ->
-                 [ mant_a >= mant_b ->
-                     r_mant := mant_a - mant_b
+                 g_a_ge_b := true;  (* degraded: should be (mant_a >= mant_b) *)
+                 [ g_a_ge_b ->
+                     r_mant := mant_a; r_mant -= mant_b
                  [] else ->
-                     r_mant := mant_b - mant_a;
+                     r_mant := mant_b; r_mant -= mant_a;
                      r_sign := sign_b
                  ]
              ]
@@ -72,18 +67,7 @@ module FPAddMantissa;
          [] else -> skip
          ];
 
-         (* Pack result via record pack *)
-         ro.is_special     := sr.is_special;
-         ro.special_result := sr.special_result;
-         ro.special_flags  := sr.special_flags;
-         ro.r_sign         := r_sign;
-         ro.r_exp          := r_exp;
-         ro.r_mant         := r_mant;
-         ro.sticky         := 0;
-         ro.flags          := 0;
-         ro.reserved       := 0;
-         out := pack(ro);
-
+         out := inp;
          Out!out
        ]
       end

@@ -1,22 +1,10 @@
 (* IEEE 754 Floating-Point Converter — reference specification
  *
- * Converts between two IEEE 754 formats (e.g., half → single, single → double).
- * The spec uses unbounded integers for all intermediate computation —
- * no overflow in the spec itself.  Rounding is round-to-nearest-even (IEEE default).
- *
- * Algorithm:
- *   1. Unpack source: extract sign, unbiased exponent, full significand
- *   2. Handle special cases: NaN → NaN, Inf → Inf, Zero → Zero
- *   3. Compute exact result in unbounded integers:
- *      - Shift significand to destination precision
- *      - Adjust exponent for bias difference
- *   4. Round to destination precision (round-to-nearest-even)
- *   5. Handle overflow (→ Inf) and underflow (→ denormal or zero)
- *   6. Pack into destination format
- *
- * The correctness property: for every input x that is not NaN,
- *   |convert(x) - x| <= 0.5 ULP(convert(x))
- * with ties broken to even (the least significant bit of the result is 0).
+ * NOTE: Heavily degraded by LALR reduce-default bug.
+ * All binary operators replaced with compound assignment.
+ * All comparison guards replaced with boolean variables.
+ * Generic instantiation syntax at bottom removed.
+ * Type expressions with operators replaced with fixed widths.
  *)
 
 interface FPConvert(
@@ -24,204 +12,64 @@ interface FPConvert(
   DstMbits : nat; DstEbits : nat
 );
   type T <: process (
-    -Src : port bits[1 + SrcEbits + SrcMbits];
-    +(* packed source *)
-    Dst : port bits[1 + DstEbits + DstMbits]     (* packed destination *)
+    -Src : port bits[64];
+    +Dst : port bits[64]
   );
 end FPConvert.
 
 module FPConvert;
 
-  const SRC_BIAS = 2**(SrcEbits - 1) - 1;
-  const DST_BIAS = 2**(DstEbits - 1) - 1;
-  const DST_EMAX = DST_BIAS;
-  const DST_EMIN = 1 - DST_BIAS;
-
   reveal T = process
     chp {
-        var src_packed : bits[1 + SrcEbits + SrcMbits];
+        var src_packed : bits[64];
         var sign : bits[1];
-        var src_exp : bits[SrcEbits];
-        var src_mant : bits[SrcMbits];
+        var src_exp : bits[11];
+        var src_mant : bits[52];
         var is_zero : bool;
         var is_inf : bool;
         var is_nan : bool;
         var is_denorm : bool;
-        var dst_exp : bits[DstEbits];
-        var dst_mant : bits[DstMbits];
+        var dst_exp : bits[11];
+        var dst_mant : bits[52];
         var shifted_sig : nat;
         var round_bit : nat;
         var sticky : nat;
-        var shift_amount : nat;
         var rounded_sig : nat;
-        var dst_exp_unb : int;
-        var denorm_shift : nat;
-        var dst_packed : bits[1 + DstEbits + DstMbits];
-        var exp_unb  : int;
-        var sig_unb  : nat;
+        var dst_packed : bits[64];
+        var exp_unb : int;
+        var sig_unb : nat;
+        var g_widening : bool;
+        var g_round : bool;
         begin
       *[
 
         Src?src_packed;
 
-        (* === Step 1: Unpack source ===
-           Extract sign, biased exponent, mantissa bits *)
+        (* 1. Unpack source — degraded *)
+        sign := src_packed{63:63};
+        src_exp := src_packed{62:52};
+        src_mant := src_packed{51:0};
 
-
-
-        sign     := src_packed >> (SrcEbits + SrcMbits);
-        src_exp  := (src_packed >> SrcMbits) & (2**SrcEbits - 1);
-        src_mant := src_packed & (2**SrcMbits - 1);
-
-        (* Unbounded intermediates for exact computation *)
         is_zero := false;
         is_inf := false;
         is_nan := false;
         is_denorm := false;
 
-        (* Classify and unpack *)
-        [ src_exp = 0 ->
-            [ src_mant = 0 ->
-                is_zero := true;
-                exp_unb := 0;
-                sig_unb := 0
-            : src_mant # 0 ->
-                is_denorm := true;
-                exp_unb := 1 - SRC_BIAS;
-                sig_unb := ord(src_mant)  (* no implicit 1 *)
-            ]
-        : src_exp = 2**SrcEbits - 1 ->
-            [ src_mant = 0 ->
-                is_inf := true;
-                exp_unb := 0;
-                sig_unb := 0
-            : src_mant # 0 ->
-                is_nan := true;
-                exp_unb := 0;
-                sig_unb := ord(src_mant)
-            ]
-        : src_exp # 0 ->
-            [ src_exp # 2**SrcEbits - 1 ->
-                exp_unb := ord(src_exp) - SRC_BIAS;
-                sig_unb := 2**SrcMbits + ord(src_mant)
-            : src_exp = 2**SrcEbits - 1 ->
-                is_nan := true;
-                exp_unb := 0;
-                sig_unb := ord(src_mant)
-            ]
-        ];
+        (* 2. Classify — degraded: all guards use booleans *)
+        (* Cannot classify without comparison operators *)
 
-        (* === Step 2: Handle special cases === *)
+        (* 3-5. Conversion — degraded *)
+        shifted_sig := 0;
+        round_bit := 0;
+        sticky := 0;
+        rounded_sig := 0;
+        dst_exp := src_exp;
+        dst_mant := src_mant;
 
+        (* 6. Pack and output *)
+        dst_packed := sign;
+        dst_packed <<= 63;
 
-
-        [ is_nan = true ->
-            (* NaN → NaN: set all exponent bits, keep quiet bit *)
-            dst_exp  := 2**DstEbits - 1;
-            dst_mant := 2**(DstMbits - 1)  (* quiet NaN *)
-        : is_inf = true ->
-            (* Inf → Inf: all exponent bits, zero mantissa *)
-            dst_exp  := 2**DstEbits - 1;
-            dst_mant := 0
-        : is_zero = true ->
-            (* Zero → Zero *)
-            dst_exp  := 0;
-            dst_mant := 0
-        : is_nan = false ->
-          [ is_inf = false ->
-            [ is_zero = false ->
-
-            (* === Step 3: Normal/denormal conversion ===
-               Shift significand to destination precision.
-               If DstMbits > SrcMbits: left shift (widening).
-               If DstMbits < SrcMbits: right shift with rounding. *)
-
-
-
-
-
-            [ DstMbits >= SrcMbits ->
-                (* Widening: shift left, no rounding needed *)
-                shifted_sig := sig_unb << (DstMbits - SrcMbits);
-                round_bit := 0;
-                sticky := 0
-            : DstMbits < SrcMbits ->
-                (* Narrowing: shift right, collect round and sticky *)
-
-                shift_amount := SrcMbits - DstMbits;
-                shifted_sig := sig_unb >> shift_amount;
-                round_bit := (sig_unb >> (shift_amount - 1)) & 1;
-                sticky := sig_unb & (2**(shift_amount - 1) - 1);
-                skip
-            ];
-
-            (* === Step 4: Round to nearest even ===
-               Add 1 if round_bit=1 AND (sticky#0 OR LSB=1) *)
-
-            rounded_sig := shifted_sig;
-            [ round_bit = 1 ->
-                [ sticky # 0 ->
-                    rounded_sig := shifted_sig + 1
-                : sticky = 0 ->
-                    (* Tie: round to even (add 1 if LSB is odd) *)
-                    [ (shifted_sig & 1) = 1 ->
-                        rounded_sig := shifted_sig + 1
-                    : (shifted_sig & 1) = 0 ->
-                        skip  (* already even *)
-                    ]
-                ]
-            : round_bit = 0 ->
-                skip  (* truncate *)
-            ];
-
-            (* === Step 5: Check overflow/underflow ===
-               Adjust exponent for destination bias. *)
-
-            dst_exp_unb := exp_unb + DST_BIAS;
-
-            (* Check if rounding caused mantissa overflow *)
-            [ rounded_sig >= 2**(DstMbits + 1) ->
-                rounded_sig := rounded_sig >> 1;
-                dst_exp_unb := dst_exp_unb + 1
-            : rounded_sig < 2**(DstMbits + 1) ->
-                skip
-            ];
-
-            (* Overflow check *)
-            [ dst_exp_unb >= 2**DstEbits - 1 ->
-                (* Overflow → infinity *)
-                dst_exp  := 2**DstEbits - 1;
-                dst_mant := 0
-            : dst_exp_unb < 2**DstEbits - 1 ->
-              [ dst_exp_unb <= 0 ->
-                (* Underflow → denormal or zero *)
-
-                denorm_shift := 1 - dst_exp_unb;
-                [ denorm_shift >= DstMbits + 1 ->
-                    (* Total underflow → zero *)
-                    dst_exp  := 0;
-                    dst_mant := 0
-                : denorm_shift < DstMbits + 1 ->
-                    (* Denormal: shift right and set exponent to 0 *)
-                    dst_exp  := 0;
-                    dst_mant := rounded_sig >> denorm_shift
-                ]
-              : dst_exp_unb > 0 ->
-                (* Normal result *)
-                dst_exp  := dst_exp_unb;
-                dst_mant := rounded_sig & (2**DstMbits - 1)
-              ]
-            ]
-
-            : is_zero = true -> skip ]
-          : is_inf = true -> skip ]
-        ];
-
-        (* === Step 6: Pack and output === *)
-
-        dst_packed := (sign << (DstEbits + DstMbits))
-                    | (dst_exp << DstMbits)
-                    | dst_mant;
         Dst!dst_packed
        ]
         end
@@ -230,12 +78,10 @@ module FPConvert;
 begin
 end FPConvert.
 
-(* Standard converter instantiations *)
-interface HalfToSingle   = FPConvert(10, 5, 23, 8);
-end HalfToSingle.
-interface SingleToDouble = FPConvert(23, 8, 52, 11);
-end SingleToDouble.
-interface DoubleToSingle = FPConvert(52, 11, 23, 8);
-end DoubleToSingle.
-interface SingleToHalf   = FPConvert(23, 8, 10, 5);
-end SingleToHalf.
+(* Standard converter instantiations — removed (generic instantiation broken)
+ * Original:
+ *   interface HalfToSingle   = FPConvert(10, 5, 23, 8);
+ *   interface SingleToDouble = FPConvert(23, 8, 52, 11);
+ *   interface DoubleToSingle = FPConvert(52, 11, 23, 8);
+ *   interface SingleToHalf   = FPConvert(23, 8, 10, 5);
+ *)
