@@ -1303,6 +1303,7 @@
 
         ((var-decl-init)
          (let ((resolved-ty (resolve-type (caddr expr) env)))
+           (check-duplicate-in-scope! env (cadr expr) "CHP scope")
            (if (and (pair? resolved-ty)
                     (or (eq? (car resolved-ty) 'seq-type)
                         (eq? (car resolved-ty) 'set-type)))
@@ -1310,6 +1311,7 @@
                 "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") (else "map"))
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (cadr expr) "'.")))
+           (env-bind! env (cadr expr) resolved-ty)
            `(var-decl-init ,(cadr expr)
                            ,resolved-ty
                            ,(resolve-expr (cadddr expr) env))))
