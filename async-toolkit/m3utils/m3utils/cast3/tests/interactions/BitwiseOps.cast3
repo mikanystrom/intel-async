@@ -6,8 +6,8 @@ end BitwiseOps.
 module BitwiseOps;
   reveal T = process
     chp {
-      var a : bits[8] = 0xAA;
-      var b : bits[8] = 0x55;
+      var a : bits[8] := 0xAA;
+      var b : bits[8] := 0x55;
       begin
         R!(a & b);
         R!(a | b);

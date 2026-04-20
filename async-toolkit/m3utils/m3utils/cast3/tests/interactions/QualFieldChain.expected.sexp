@@ -7,7 +7,7 @@
         (port "L" - (named-type "header"))
         (port "R" + (bits-type (int-lit 6))))))
   (module "QualFieldChain" (exports "QualFieldChain")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
         (seq (var-decl "h" (named-type "header")) (chp-block (loop
           (seq (recv (ident "L") (ident "h")) (send (ident "R") (field-access (ident "h") "opcode")))))))))))

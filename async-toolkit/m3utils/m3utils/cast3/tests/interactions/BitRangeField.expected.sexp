@@ -7,7 +7,7 @@
         (port "L" - (named-type "word"))
         (port "R" + (bits-type (int-lit 8))))))
   (module "BitRangeField" (exports "BitRangeField")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
         (seq (var-decl "w" (named-type "word")) (chp-block (loop
           (seq (recv (ident "L") (ident "w")) (send (ident "R") (bit-range (field-access (ident "w") "lo") (int-lit 7) (int-lit 0))))))))))))

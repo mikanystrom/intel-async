@@ -6,7 +6,7 @@
         (port "X" + (nat-sugar-type (int-lit 8)))
         (port "Y" + (nat-sugar-type (int-lit 8))))))
   (module "DeepNesting" (exports "DeepNesting")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
         (chp-block (par (loop
           (det-sel

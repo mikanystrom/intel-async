@@ -6,7 +6,7 @@ end BitRangeAssign.
 module BitRangeAssign;
   reveal T = process
     chp {
-      var x : bits[8] = 0;
+      var x : bits[8] := 0;
       var nibble : bits[4];
       begin
         *[ L?nibble;

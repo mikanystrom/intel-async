@@ -5,7 +5,7 @@
         (port "B" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "TaskProbeNondet" (exports "TaskProbeNondet")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
         (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (loop
           (sel
