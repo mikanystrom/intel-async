@@ -18,7 +18,7 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CAST3_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 INTERP_DIR="$CAST3_DIR/tests/interp"
-CAST3C="$CAST3_DIR/cast3c"
+CAST3C="$CAST3_DIR/cast3c/cast3c-driver"
 
 TMPDIR="${TMPDIR:-/tmp}/interp-tests-$$"
 mkdir -p "$TMPDIR"
