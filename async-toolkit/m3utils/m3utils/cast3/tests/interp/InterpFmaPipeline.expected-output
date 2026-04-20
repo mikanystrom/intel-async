@@ -45,6 +45,76 @@ ERROR: Semantic error: duplicate variable 'special_result' in CHP scope.
 ERROR: Semantic error: duplicate variable 'r_sign' in CHP scope.
 ERROR: Semantic error: duplicate variable 'r_exp' in CHP scope.
 ERROR: Semantic error: duplicate variable 'r_mant' in CHP scope.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'ra' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'rb' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'rc' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'rc' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'rc' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'mode' in expression in module InterpFmaPipeline.
+ERROR: Type error: sending int on port R of type bits[32] would truncate in module InterpFmaPipeline.
 ERROR: Semantic error: duplicate variable 'a_sign' in CHP scope.
 ERROR: Semantic error: duplicate variable 'a_exp' in CHP scope.
 ERROR: Semantic error: duplicate variable 'a_mant' in CHP scope.
@@ -92,6 +162,76 @@ ERROR: Semantic error: duplicate variable 'special_result' in CHP scope.
 ERROR: Semantic error: duplicate variable 'r_sign' in CHP scope.
 ERROR: Semantic error: duplicate variable 'r_exp' in CHP scope.
 ERROR: Semantic error: duplicate variable 'r_mant' in CHP scope.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'ra' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'rb' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'rc' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'rc' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'rc' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'inp' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'c' in expression in module InterpFmaPipeline.
+ERROR: Semantic error: undeclared identifier 'mode' in expression in module InterpFmaPipeline.
+ERROR: Type error: sending int on port R of type bits[32] would truncate in module InterpFmaPipeline.
 ERROR: Caught Scheme.E : ("Unknown expression node: cond-expr")
 (called from) eval (<eval-expr> rhs <env> <channels>)
 (called from) eval (interp-stmt (car stmts) env channels trace)

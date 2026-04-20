@@ -1,3 +1,17 @@
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddHP.
+ERROR: Type error: sending int on port R of type bits[16] would truncate in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddHP.
+ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddHP.
+ERROR: Type error: sending int on port R of type bits[16] would truncate in module InterpFaddHP.
 16384
 0
 31744

@@ -1,3 +1,5 @@
+ERROR: Semantic error: undeclared identifier 'v' in expression in module InterpMethodCall.
+ERROR: Semantic error: undeclared identifier 'v' in expression in module InterpMethodCall.
 15
 18
   R!18

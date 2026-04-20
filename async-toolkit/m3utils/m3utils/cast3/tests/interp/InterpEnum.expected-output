@@ -1,3 +1,5 @@
+ERROR: Type error: cannot assign {idle, running, done} to nat[0..255] in module InterpEnum. Incompatible types.
+ERROR: Type error: cannot assign {idle, running, done} to nat[0..255] in module InterpEnum. Incompatible types.
 0
 2
 ERROR: Caught Scheme.E : ("Undefined procedure: succ")

@@ -1,3 +1,5 @@
+ERROR: Type error: sending int on port R of type bits[32] would truncate in module UnpackBasic.
+ERROR: Type error: sending int on port R of type bits[32] would truncate in module UnpackBasic.
 63
 31
   R!0

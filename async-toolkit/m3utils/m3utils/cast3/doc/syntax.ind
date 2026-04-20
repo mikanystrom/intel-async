@@ -23,25 +23,25 @@
   \item \texttt{**}
     \subitem exponentiation, \hyperpage{48}
   \item \texttt{*=}
-    \subitem compound assignment, \hyperpage{40}
+    \subitem compound assignment, \hyperpage{41}
   \item \texttt{*[...]}
-    \subitem repetition, \hyperpage{42}
+    \subitem repetition, \hyperpage{43}
   \item \texttt{+}
     \subitem string concatenation, \hyperpage{47}
   \item \texttt{++}
-    \subitem increment, \hyperpage{40}
+    \subitem increment, \hyperpage{41}
   \item \texttt{+-}
     \subitem read-write direction, \hyperpage{37}
   \item \texttt{+=}
-    \subitem compound assignment, \hyperpage{40}
+    \subitem compound assignment, \hyperpage{41}
   \item \texttt{,}
     \subitem parallel composition, \hyperpage{41}
   \item \texttt{-}
     \subitem arithmetic, \hyperpage{46}
   \item \texttt{-{}-}
-    \subitem decrement, \hyperpage{40}
+    \subitem decrement, \hyperpage{41}
   \item \texttt{-=}
-    \subitem compound assignment, \hyperpage{40}
+    \subitem compound assignment, \hyperpage{41}
   \item \texttt{->}
     \subitem guard arrow, \hyperpage{14}
   \item \texttt{.}
@@ -51,9 +51,9 @@
   \item \texttt{/}
     \subitem truncated division, \hyperpage{46}
   \item \texttt{:}
-    \subitem nondeterministic separator, \hyperpage{41}
+    \subitem nondeterministic separator, \hyperpage{42}
   \item \texttt{:=}
-    \subitem assignment statement, \hyperpage{40}
+    \subitem assignment statement, \hyperpage{41}
   \item \texttt{;}
     \subitem sequential composition, \hyperpage{41}
   \item \texttt{<}
@@ -78,7 +78,7 @@
   \item \texttt{[]}
     \subitem array access, \hyperpage{48}
   \item \texttt{[]}
-    \subitem deterministic separator, \hyperpage{41}
+    \subitem deterministic separator, \hyperpage{42}
   \item \texttt{\#}
     \subitem probe, \hyperpage{52}
   \item \texttt{\#?}
@@ -152,7 +152,7 @@
   \indexspace
 
   \item \texttt{else}
-    \subitem guard, \hyperpage{41}
+    \subitem guard, \hyperpage{42}
   \item \texttt{end}
     \subitem block, \hyperpage{50}
   \item \texttt{env}, \hyperpage{36}
@@ -178,7 +178,7 @@
     \subitem variable, \hyperpage{55}
   \item \texttt{gray}, \hyperpage{19}
   \item \texttt{guarantee}, \hyperpage{55}
-  \item guarded command, \hyperpage{41}
+  \item guarded command, \hyperpage{42}
 
   \indexspace
 
@@ -237,7 +237,7 @@
   \item \texttt{pragma}, \hyperpage{45}
   \item precedence, \hyperpage{46}
   \item \texttt{pred}, \hyperpage{49}
-  \item \texttt{print}, \hyperpage{43}
+  \item \texttt{print}, \hyperpage{44}
   \item \texttt{procedure}, \hyperpage{33}
   \item \texttt{process}, \hyperpage{21}
   \item \texttt{prs}, \hyperpage{36}
@@ -267,13 +267,13 @@
   \item statement, \hyperpage{40}
     \subitem abort, \hyperpage{41}
     \subitem assert, \hyperpage{43}
-    \subitem assignment, \hyperpage{40}
+    \subitem assignment, \hyperpage{41}
     \subitem counted loop, \hyperpage{44}
     \subitem parallel composition, \hyperpage{41}
     \subitem pragma, \hyperpage{45}
-    \subitem print, \hyperpage{43}
+    \subitem print, \hyperpage{44}
     \subitem receive, \hyperpage{52}
-    \subitem repetition, \hyperpage{42}
+    \subitem repetition, \hyperpage{43}
     \subitem selection, \hyperpage{42}
     \subitem send, \hyperpage{52}
     \subitem sequential composition, \hyperpage{41}
