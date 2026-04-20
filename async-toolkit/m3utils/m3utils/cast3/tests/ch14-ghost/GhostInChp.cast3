@@ -5,7 +5,7 @@ end GhostInChp.
 module GhostInChp;
   reveal T = process
     chp {
-      ghost var local_count : nat = 0;
+      ghost var local_count : nat := 0;
       var x : nat[8];
       begin
         *[ L?x; ghost local_count := local_count + 1; R!x ]

@@ -8,7 +8,7 @@ module ContractGuarantee;
   reveal T = process
     chp {
       ghost n := 0;
-      var i : nat[8] = 0;
+      var i : nat[8] := 0;
       begin
         *[ [ i < 10 -> ghost n := n + 1; Count!i; i := i + 1 ] ]
       end

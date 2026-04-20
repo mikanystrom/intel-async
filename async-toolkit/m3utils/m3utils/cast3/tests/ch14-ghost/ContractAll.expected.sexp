@@ -9,7 +9,7 @@
     (guarantee "output_valid" (ge (ident "count") (int-lit 0)))
     (invariant "consistency" (ge (ident "total") (ident "count"))))
   (module "ContractAll" (exports "ContractAll")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (seq (ghost-assign (ident "total") (int-lit 0)) (ghost-assign (ident "count") (int-lit 0)) (loop
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (ghost-assign (ident "total") (int-lit 0)) (ghost-assign (ident "count") (int-lit 0)) (loop
           (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "total") (add (ident "total") (ident "x"))) (ghost-assign (ident "count") (add (ident "count") (int-lit 1))) (send (ident "R") (ident "x"))))))))))))
