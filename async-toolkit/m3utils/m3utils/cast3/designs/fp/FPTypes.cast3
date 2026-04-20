@@ -9,7 +9,7 @@
  *   E=8,  M=7   — bfloat16         (16-bit word)
  *)
 
-interface FPTypes(E : nat, M : nat);
+interface FPTypes(E : nat; M : nat);
 
   (* ================================================================ *)
   (* Derived constants                                                 *)

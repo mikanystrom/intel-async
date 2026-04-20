@@ -22,15 +22,16 @@ module FPMulPack;
       var inp    : FPPipelineTypes.stage_data;
       var result : bits[32];
       var flags  : bits[4];
+      begin
 
-      var EXP_MAX   : nat = 255;
-      var MANT_MASK : nat = 16_7FFFFF;
-      var EXP_MASK  : nat = 16_FF;
+      var EXP_MAX   : nat := 255;
+      var MANT_MASK : nat := 16_7FFFFF;
+      var EXP_MASK  : nat := 16_FF;
 
       begin
       *[ In?inp;
 
-         var sr : FPPipelineTypes.stage_result_fields = unpack(inp);
+         var sr : FPPipelineTypes.stage_result_fields := unpack(inp);
 
          [ sr.is_special = 1 ->
              result := sr.special_result;
@@ -62,6 +63,7 @@ module FPMulPack;
          Result!result;
          Flags!flags
        ]
+      end
       end
     }
   end;

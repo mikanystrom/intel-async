@@ -20,14 +20,15 @@ module FPMulNormalize;
     chp {
       var inp : FPPipelineTypes.stage_data;
       var out : FPPipelineTypes.stage_data;
+      begin
 
       *[ In?inp;
 
-         var sr : FPPipelineTypes.stage_result_fields = unpack(inp);
+         var sr : FPPipelineTypes.stage_result_fields := unpack(inp);
 
-         var r_sign : bits[1]  = sr.r_sign;
-         var r_exp  : nat      = sr.r_exp;
-         var r_mant : bits[26] = sr.r_mant;
+         var r_sign : bits[1]  := sr.r_sign;
+         var r_exp  : nat      := sr.r_exp;
+         var r_mant : bits[26] := sr.r_mant;
 
          #[ sr.is_special = 0 ->
              [ r_mant = 0 ->
@@ -53,6 +54,7 @@ module FPMulNormalize;
 
          Out!out
        ]
+      end
     }
   end;
 

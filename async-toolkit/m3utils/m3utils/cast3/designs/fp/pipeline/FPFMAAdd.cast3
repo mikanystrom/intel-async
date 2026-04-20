@@ -21,21 +21,22 @@ module FPFMAAdd;
     chp {
       var inp : FPFMATypes.fma_data;
       var out : FPFMATypes.fma_data;
+      begin
 
       *[ In?inp;
 
-         var rr : FPFMATypes.fma_result_fields = unpack(inp);
+         var rr : FPFMATypes.fma_result_fields := unpack(inp);
 
-         var sign_a : bits[1]  = rr.r_sign;
-         var r_exp  : nat      = rr.r_exp;
-         var mant_a : bits[26] = rr.r_mant;
+         var sign_a : bits[1]  := rr.r_sign;
+         var r_exp  : nat      := rr.r_exp;
+         var mant_a : bits[26] := rr.r_mant;
          (* Addend fields stored outside the result record *)
-         var sign_b : bits[1]  = inp{182:182};
-         var mant_b : bits[26] = inp{150:125};
+         var sign_b : bits[1]  := inp{182:182};
+         var mant_b : bits[26] := inp{150:125};
 
-         var r_sign : bits[1]  = sign_a;
-         var r_mant : bits[26] = 0;
-         var flags  : bits[4]  = 0;
+         var r_sign : bits[1]  := sign_a;
+         var r_mant : bits[26] := 0;
+         var flags  : bits[4]  := 0;
 
          #[ rr.is_special = 0 ->
              [ sign_a = sign_b ->
@@ -64,6 +65,7 @@ module FPFMAAdd;
 
          Out!out
        ]
+      end
     }
   end;
 

@@ -2,4 +2,5 @@
 (* IEEE 754 binary16: E=5, M=10, 16-bit word *)
 (* Bias = 15, EXP_MAX = 31 *)
 
-interface FPAddHP = FPAddGeneric(5, 10) end FPAddHP.
+interface FPAddHP = FPAddGeneric(5, 10);
+end FPAddHP.

@@ -22,17 +22,18 @@ module FPFMAAlign;
     chp {
       var inp : FPFMATypes.fma_data;
       var out : FPFMATypes.fma_data;
+      begin
 
       *[ In?inp;
 
-         var s2 : FPFMATypes.fma_stage2_fields = unpack(inp);
+         var s2 : FPFMATypes.fma_stage2_fields := unpack(inp);
 
          (* Output fields *)
-         var sign_a : bits[1]  = s2.prod_sign;
-         var sign_b : bits[1]  = s2.c_sign;
-         var exp    : nat      = s2.prod_exp;
-         var mant_a : bits[26] = 0;
-         var mant_b : bits[26] = s2.c_mant;
+         var sign_a : bits[1]  := s2.prod_sign;
+         var sign_b : bits[1]  := s2.c_sign;
+         var exp    : nat      := s2.prod_exp;
+         var mant_a : bits[26] := 0;
+         var mant_b : bits[26] := s2.c_mant;
 
          #[ s2.is_special = 0 ->
 
@@ -45,19 +46,19 @@ module FPFMAAlign;
              ];
 
              (* Align: ensure exp_a >= exp_b *)
-             var exp_a : nat = exp;
-             var exp_b : nat = s2.c_exp;
+             var exp_a : nat := exp;
+             var exp_b : nat := s2.c_exp;
 
              #[ exp_a < exp_b ->
-                 var tmp_s : bits[1]  = sign_a;
-                 var tmp_e : nat      = exp_a;
-                 var tmp_m : bits[26] = mant_a;
+                 var tmp_s : bits[1]  := sign_a;
+                 var tmp_e : nat      := exp_a;
+                 var tmp_m : bits[26] := mant_a;
                  sign_a := sign_b; exp_a := exp_b; mant_a := mant_b;
                  sign_b := tmp_s; exp_b := tmp_e; mant_b := tmp_m
              ];
 
              exp := exp_a;
-             var exp_diff : nat = exp_a - exp_b;
+             var exp_diff : nat := exp_a - exp_b;
 
              #[ exp_diff > 24 -> mant_b := 0
              : exp_diff > 0 -> mant_b := mant_b >> exp_diff
@@ -81,6 +82,7 @@ module FPFMAAlign;
 
          Out!out
        ]
+      end
     }
   end;
 

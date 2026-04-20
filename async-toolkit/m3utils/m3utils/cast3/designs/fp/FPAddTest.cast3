@@ -34,6 +34,7 @@ module FPAddTest;
         chp {
           var result : bits[32];
           var flags  : bits[4];
+          begin
 
           (* Test 1: 1.0 + 1.0 (stub returns 1.0) *)
           ch_a!16_3F800000; ch_b!16_3F800000; ch_mode!0;
@@ -49,6 +50,7 @@ module FPAddTest;
           ch_a!0; ch_b!0; ch_mode!0;
           ch_result?result; ch_flags?flags;
           print(result)
+          end
         }
       }
     }

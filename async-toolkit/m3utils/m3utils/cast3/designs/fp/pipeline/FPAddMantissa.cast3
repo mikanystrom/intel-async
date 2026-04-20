@@ -27,24 +27,25 @@ module FPAddMantissa;
     chp {
       var inp : FPPipelineTypes.stage_data;
       var out : FPPipelineTypes.stage_data;
+      begin
 
       *[ In?inp;
 
          (* Unpack via record unpack for bypass and result fields *)
-         var sr : FPPipelineTypes.stage_result_fields = unpack(inp);
+         var sr : FPPipelineTypes.stage_result_fields := unpack(inp);
 
-         var r_sign : bits[1]  = sr.r_sign;
-         var r_exp  : nat      = sr.r_exp;
-         var r_mant : bits[26] = 0;
+         var r_sign : bits[1]  := sr.r_sign;
+         var r_exp  : nat      := sr.r_exp;
+         var r_mant : bits[26] := 0;
 
          [ sr.is_special = 0 ->
 
-             var sign_a : bits[1]  = sr.r_sign;
+             var sign_a : bits[1]  := sr.r_sign;
              (* b_sign and b_mant live outside the result-form layout;
               * extract from the raw stage_data word *)
-             var sign_b : bits[1]  = inp{54:54};
-             var mant_a : bits[26] = sr.r_mant;
-             var mant_b : bits[26] = inp{44:19};
+             var sign_b : bits[1]  := inp{54:54};
+             var mant_a : bits[26] := sr.r_mant;
+             var mant_b : bits[26] := inp{44:19};
 
              r_sign := sign_a;
 
@@ -77,6 +78,7 @@ module FPAddMantissa;
 
          Out!out
        ]
+      end
     }
   end;
 

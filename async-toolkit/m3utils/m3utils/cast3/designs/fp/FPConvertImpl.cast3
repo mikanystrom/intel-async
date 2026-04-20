@@ -19,8 +19,8 @@
  *)
 
 interface FPConvertImpl(
-  SrcMbits : nat, SrcEbits : nat,
-  DstMbits : nat, DstEbits : nat
+  SrcMbits : nat; SrcEbits : nat;
+  DstMbits : nat; DstEbits : nat
 );
   type T <: process (
     -Src : port bits[1 + SrcEbits + SrcMbits];
@@ -29,8 +29,8 @@ interface FPConvertImpl(
 end FPConvertImpl.
 
 module FPConvertImpl(
-  SrcMbits : nat, SrcEbits : nat,
-  DstMbits : nat, DstEbits : nat
+  SrcMbits : nat; SrcEbits : nat;
+  DstMbits : nat; DstEbits : nat
 );
 
   (* --- Derived constants --- *)
@@ -237,7 +237,11 @@ begin
 end FPConvertImpl.
 
 (* === Instantiations === *)
-interface HalfToSingleImpl   = FPConvertImpl(10, 5, 23, 8)  end HalfToSingleImpl.
-interface SingleToHalfImpl   = FPConvertImpl(23, 8, 10, 5)  end SingleToHalfImpl.
-interface SingleToDoubleImpl = FPConvertImpl(23, 8, 52, 11) end SingleToDoubleImpl.
-interface DoubleToSingleImpl = FPConvertImpl(52, 11, 23, 8) end DoubleToSingleImpl.
+interface HalfToSingleImpl   = FPConvertImpl(10, 5, 23, 8);
+end HalfToSingleImpl.
+interface SingleToHalfImpl   = FPConvertImpl(23, 8, 10, 5);
+end SingleToHalfImpl.
+interface SingleToDoubleImpl = FPConvertImpl(23, 8, 52, 11);
+end SingleToDoubleImpl.
+interface DoubleToSingleImpl = FPConvertImpl(52, 11, 23, 8);
+end DoubleToSingleImpl.

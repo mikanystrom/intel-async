@@ -21,10 +21,12 @@ module FPFMARound;
     chp {
       var inp  : FPFMATypes.fma_data;
       var mode : nat[0..3];
+      begin
 
       *[ In?inp; Mode?mode;
          Out!inp
        ]
+      end
     }
   end;
 

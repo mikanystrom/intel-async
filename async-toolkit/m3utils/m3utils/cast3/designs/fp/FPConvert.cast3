@@ -20,8 +20,8 @@
  *)
 
 interface FPConvert(
-  SrcMbits : nat, SrcEbits : nat,
-  DstMbits : nat, DstEbits : nat
+  SrcMbits : nat; SrcEbits : nat;
+  DstMbits : nat; DstEbits : nat
 );
   type T <: process (
     -Src : port bits[1 + SrcEbits + SrcMbits];
@@ -31,8 +31,8 @@ interface FPConvert(
 end FPConvert.
 
 module FPConvert(
-  SrcMbits : nat, SrcEbits : nat,
-  DstMbits : nat, DstEbits : nat
+  SrcMbits : nat; SrcEbits : nat;
+  DstMbits : nat; DstEbits : nat
 );
 
   const SRC_BIAS = 2**(SrcEbits - 1) - 1;
@@ -58,10 +58,10 @@ module FPConvert(
         (* Unbounded intermediates for exact computation *)
         var exp_unb  : int;    (* unbiased exponent *)
         var sig_unb  : nat;    (* full significand with implicit bit *)
-        var is_zero  : bool = false;
-        var is_inf   : bool = false;
-        var is_nan   : bool = false;
-        var is_denorm : bool = false;
+        var is_zero  : bool := false;
+        var is_inf   : bool := false;
+        var is_nan   : bool := false;
+        var is_denorm : bool := false;
 
         (* Classify and unpack *)
         [ src_exp = 0 ->
@@ -214,7 +214,11 @@ begin
 end FPConvert.
 
 (* Standard converter instantiations *)
-interface HalfToSingle   = FPConvert(10, 5, 23, 8)   end HalfToSingle.
-interface SingleToDouble = FPConvert(23, 8, 52, 11)   end SingleToDouble.
-interface DoubleToSingle = FPConvert(52, 11, 23, 8)   end DoubleToSingle.
-interface SingleToHalf   = FPConvert(23, 8, 10, 5)    end SingleToHalf.
+interface HalfToSingle   = FPConvert(10, 5, 23, 8);
+end HalfToSingle.
+interface SingleToDouble = FPConvert(23, 8, 52, 11);
+end SingleToDouble.
+interface DoubleToSingle = FPConvert(52, 11, 23, 8);
+end DoubleToSingle.
+interface SingleToHalf   = FPConvert(23, 8, 10, 5);
+end SingleToHalf.

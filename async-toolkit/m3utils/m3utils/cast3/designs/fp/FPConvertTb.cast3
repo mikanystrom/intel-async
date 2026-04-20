@@ -22,8 +22,8 @@ module FPConvertTb;
          single 1.0 = 0_01111111_00000000000000000000000 = 0x3F800000
          Exponent: 15 (half bias) → 127 (single bias)
          Mantissa: zero fraction, just implicit 1 *)
-      var h_one : bits[16] = 0x3C00;
-      var s_one_expected : bits[32] = 0x3F800000;
+      var h_one : bits[16] := 0x3C00;
+      var s_one_expected : bits[32] := 0x3F800000;
       print(h_one);
       print(s_one_expected);
 
@@ -32,8 +32,8 @@ module FPConvertTb;
          single 65504 = 0_10001110_11111111110000000000000 = 0x477FE000
          This is the largest finite half-precision value.
          It maps exactly to single since single has more precision. *)
-      var h_max : bits[16] = 0x7BFF;
-      var s_max_expected : bits[32] = 0x477FE000;
+      var h_max : bits[16] := 0x7BFF;
+      var s_max_expected : bits[32] := 0x477FE000;
       print(h_max);
       print(s_max_expected);
 
@@ -41,16 +41,16 @@ module FPConvertTb;
          single 1.0 + 1 ULP = 0x3F800001
          The extra bit in the single mantissa rounds to even in half.
          half 1.0 = 0x3C00 (rounds down, since tie goes to even) *)
-      var s_near_one : bits[32] = 0x3F800001;
-      var h_one_expected : bits[16] = 0x3C00;
+      var s_near_one : bits[32] := 0x3F800001;
+      var h_one_expected : bits[16] := 0x3C00;
       print(s_near_one);
       print(h_one_expected);
 
       (* === Test 4: single(+Inf) → half(+Inf) ===
          single +Inf = 0_11111111_00000000000000000000000 = 0x7F800000
          half   +Inf = 0_11111_0000000000 = 0x7C00 *)
-      var s_inf : bits[32] = 0x7F800000;
-      var h_inf_expected : bits[16] = 0x7C00;
+      var s_inf : bits[32] := 0x7F800000;
+      var h_inf_expected : bits[16] := 0x7C00;
       print(s_inf);
       print(h_inf_expected);
 
@@ -58,8 +58,8 @@ module FPConvertTb;
          single quiet NaN = 0_11111111_10000000000000000000000 = 0x7FC00000
          half   quiet NaN = 0_11111_1000000000 = 0x7E00
          NaN payload is propagated (quiet bit set). *)
-      var s_nan : bits[32] = 0x7FC00000;
-      var h_nan_expected : bits[16] = 0x7E00;
+      var s_nan : bits[32] := 0x7FC00000;
+      var h_nan_expected : bits[16] := 0x7E00;
       print(s_nan);
       print(h_nan_expected);
 
@@ -67,8 +67,8 @@ module FPConvertTb;
          single -0 = 0x80000000
          half   -0 = 0x8000
          Sign bit preserved for zero. *)
-      var s_neg_zero : bits[32] = 0x80000000;
-      var h_neg_zero_expected : bits[16] = 0x8000;
+      var s_neg_zero : bits[32] := 0x80000000;
+      var h_neg_zero_expected : bits[16] := 0x8000;
       print(s_neg_zero);
       print(h_neg_zero_expected);
 
@@ -77,8 +77,8 @@ module FPConvertTb;
          This is far below half's minimum denormal (≈ 5.96e-8),
          so it rounds to zero in half.
          half 0 = 0x0000 *)
-      var s_tiny : bits[32] = 0x00000001;
-      var h_zero_expected : bits[16] = 0x0000;
+      var s_tiny : bits[32] := 0x00000001;
+      var h_zero_expected : bits[16] := 0x0000;
       print(s_tiny);
       print(h_zero_expected);
 
@@ -86,8 +86,8 @@ module FPConvertTb;
          single 65536 = 0x47800000
          65536 > 65504 (max finite half), so it overflows to +Inf.
          half +Inf = 0x7C00 *)
-      var s_overflow : bits[32] = 0x47800000;
-      var h_overflow_expected : bits[16] = 0x7C00;
+      var s_overflow : bits[32] := 0x47800000;
+      var h_overflow_expected : bits[16] := 0x7C00;
       print(s_overflow);
       print(h_overflow_expected);
 

@@ -21,15 +21,16 @@ module FPFMAPack;
       var inp    : FPFMATypes.fma_data;
       var result : bits[32];
       var flags  : bits[4];
+      begin
 
-      var EXP_MAX   : nat = 255;
-      var MANT_MASK : nat = 16_7FFFFF;
-      var EXP_MASK  : nat = 16_FF;
+      var EXP_MAX   : nat := 255;
+      var MANT_MASK : nat := 16_7FFFFF;
+      var EXP_MASK  : nat := 16_FF;
 
       begin
       *[ In?inp;
 
-         var rr : FPFMATypes.fma_result_fields = unpack(inp);
+         var rr : FPFMATypes.fma_result_fields := unpack(inp);
 
          [ rr.is_special = 1 ->
              result := rr.special_result;
@@ -61,6 +62,7 @@ module FPFMAPack;
          Result!result;
          Flags!flags
        ]
+      end
       end
     }
   end;
