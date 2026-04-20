@@ -912,30 +912,26 @@ primary_expr: { val : TEXT; }
   probe      { $$.val := "(probe " & $1 & ")" }
   cond_expr  { $$.val := "(cond-expr " & $1 & " " & $2 & " " & $3 & ")" }
   paren      { $$.val := $1 }
-  ord        { $$.val := "(ord " & $1 & ")" }
   val        { $$.val := "(val " & $1 & " " & $2 & ")" }
   rep        { $$.val := "(rep " & $1 & " " & $2 & ")" }
-  abstract   { $$.val := "(abstract " & $1 & ")" }
   decode     { $$.val := "(decode " & $1 & " " & $2 & ")" }
-  succ       { $$.val := "(succ " & $1 & ")" }
-  pred       { $$.val := "(pred " & $1 & ")" }
   first      { $$.val := "(first " & $1 & ")" }
   last       { $$.val := "(last " & $1 & ")" }
   bitsize    { $$.val := "(bitsize " & $1 & ")" }
   bytesize   { $$.val := "(bytesize " & $1 & ")" }
+  unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
   reduce_add { $$.val := "(reduce-add " & Q($1) & " " & $2 & " " & $3 & ")" }
   reduce_mul { $$.val := "(reduce-mul " & Q($1) & " " & $2 & " " & $3 & ")" }
   reduce_and { $$.val := "(reduce-and " & Q($1) & " " & $2 & " " & $3 & ")" }
   reduce_or  { $$.val := "(reduce-or " & Q($1) & " " & $2 & " " & $3 & ")" }
   none       { $$.val := "(none)" }
-  pack       { $$.val := "(pack " & $1 & ")" }
-  unpack     { $$.val := "(unpack " & $1 & ")" }
-  unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
-  log2       { $$.val := "(log2 " & $1 & ")" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
-  some       { $$.val := "(some " & $1 & ")" }
   reduce_xor { $$.val := "(reduce-xor " & Q($1) & " " & $2 & " " & $3 & ")" }
+
+type_or_expr: { val : TEXT; }
+  type   { $$.val := $1 }
+  expr   { $$.val := $1 }
 
 expr_list: { val : TEXT; }
   empty  { $$.val := "" }

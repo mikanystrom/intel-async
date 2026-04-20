@@ -445,30 +445,26 @@ primary_expr:
   probe                    '#' expr
   cond_expr                T_COND_OPEN expr T_ARROW expr ':' T_ELSE T_ARROW expr '>'
   paren                    '(' expr ')'
-  ord                      T_ORD '(' expr ')'
-  val                      T_VAL '(' expr ',' type_expr ')'
-  rep                      T_REP '(' expr ',' type_expr ')'
-  abstract                 T_ABSTRACT '(' expr ')'
-  decode                   T_DECODE '(' expr ',' type_expr ')'
-  succ                     T_SUCC '(' expr ')'
-  pred                     T_PRED '(' expr ')'
-  first                    T_FIRST '(' type_expr ')'
-  last                     T_LAST '(' type_expr ')'
-  bitsize                  T_BITSIZE '(' type_expr ')'
-  bytesize                 T_BYTESIZE '(' type_expr ')'
+  val                      T_VAL '(' expr ',' type_or_expr ')'
+  rep                      T_REP '(' expr ',' type_or_expr ')'
+  decode                   T_DECODE '(' expr ',' type_or_expr ')'
+  first                    T_FIRST '(' type_or_expr ')'
+  last                     T_LAST '(' type_or_expr ')'
+  bitsize                  T_BITSIZE '(' type_or_expr ')'
+  bytesize                 T_BYTESIZE '(' type_or_expr ')'
+  unpack_typed             T_UNPACK '(' expr ',' type_or_expr ')'
+  none                     T_NONE
   reduce_add               '<' '+' T_IDENT ':' range ':' expr '>'
   reduce_mul               '<' '*' T_IDENT ':' range ':' expr '>'
   reduce_and               '<' '&' T_IDENT ':' range ':' expr '>'
   reduce_or                '<' '|' T_IDENT ':' range ':' expr '>'
   reduce_xor               '<' '^' T_IDENT ':' range ':' expr '>'
-  none                     T_NONE
-  some                     T_SOME '(' expr ')'
-  pack                     T_PACK '(' expr ')'
-  unpack                   T_UNPACK '(' expr ')'
-  unpack_typed             T_UNPACK '(' expr ',' type_expr ')'
-  log2                     T_LOG2 '(' expr ')'
   set_literal              T_SET T_OF type_expr '{' enum_list '}'
   string_conv              T_STRING_KW '(' expr ',' expr ')'
+
+type_or_expr:
+  type                     type_expr
+  expr                     expr
 
 expr_list:
   empty
