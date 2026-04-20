@@ -419,13 +419,31 @@
 ;;   (inst-qualified "Foo" (actuals ...) "T") — Foo(W).T
 ;; In all cases, the base name is "Foo".
 
+;; Extract a string name from any name form:
+;;   "Foo"                              → "Foo"
+;;   (ident "Foo")                      → "Foo"
+;;   (field-access (ident "I") "T")     → "I"  (base name)
+;;   (qualified "I" "T")               → "I"   (old format)
+;;   (named-type "Foo")                → "Foo"  (old format)
+(define (sexp-name x)
+  (cond
+   ((string? x) x)
+   ((and (pair? x) (eq? (car x) 'ident)) (cadr x))
+   ((and (pair? x) (eq? (car x) 'field-access))
+    (sexp-name (cadr x)))
+   ((and (pair? x) (memq (car x) '(named-type qualified-type qualified instantiated inst-qualified)))
+    (cadr x))
+   (else (if (symbol? x) (symbol->string x) ""))))
+
 (define (qname-base-name qname)
   (cond
    ((string? qname) qname)
+   ((and (pair? qname) (eq? (car qname) 'ident)) (cadr qname))
+   ((and (pair? qname) (eq? (car qname) 'field-access)) (sexp-name (cadr qname)))
    ((and (pair? qname)
          (memq (car qname) '(qualified instantiated inst-qualified)))
     (cadr qname))
-   (else qname)))
+   (else (if (string? qname) qname ""))))
 
 ;; ===================================================================
 ;; Constant expression evaluator
@@ -995,6 +1013,34 @@
              (resolve-type (caddr v) env))
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
+
+        ;; New: (ident "T") — same as old (named-type "T")
+        ((ident)
+         (let ((v (env-lookup env (cadr texpr))))
+           (cond
+            ((not v) texpr)
+            ((and (pair? v) (eq? (car v) 'type-def))
+             (resolve-type (caddr v) env))
+            ((and (pair? v) (eq? (car v) 'type-opaque))
+             (resolve-type (caddr v) env))
+            ((and (pair? v) (eq? (car v) 'type-branded)) v)
+            ((and (pair? v) (concrete-type? v)) v)
+            (else texpr))))
+
+        ;; New: (field-access (ident "I") "T") — same as old (qualified-type "I" "T")
+        ((field-access)
+         (let* ((base (cadr texpr))
+                (member (caddr texpr))
+                (intf-name (sexp-name base)))
+           (let ((v (env-lookup-qualified env intf-name member)))
+             (cond
+              ((not v) texpr)
+              ((and (pair? v) (eq? (car v) 'type-def))
+               (resolve-type (caddr v) env))
+              ((and (pair? v) (eq? (car v) 'type-opaque))
+               (resolve-type (caddr v) env))
+              ((and (pair? v) (eq? (car v) 'type-branded)) v)
+              (else texpr)))))
 
         ;; inst-qualified-type / inst-type: Interface(params).T
         ;; Parser emits (inst-type "Intf" (actuals ...) "TypeName")
@@ -2112,7 +2158,8 @@
                     (case (car item)
                       ((reveal)
                        ;; (reveal "T" (process block ...))
-                       (let* ((type-name (cadr item))
+                       ;; New parser may emit (reveal (ident "T") ...); use sexp-name.
+                       (let* ((type-name (sexp-name (cadr item)))
                               (body (caddr item)))
                          (if (and (pair? body) (eq? (car body) 'process))
                              (let* ((blocks (cdr body))
@@ -2136,7 +2183,7 @@
                       ;; Records subtype relationship for CDB-3 / proof chain.
                       ;; No code generation — it's a refinement claim.
                       ((reveal-partial)
-                       (let* ((type-name (cadr item))
+                       (let* ((type-name (sexp-name (cadr item)))
                               (super-type-raw (caddr item))
                               ;; Resolve the super-type so inst-type gets
                               ;; expanded if the generic is available.
@@ -2292,7 +2339,7 @@
                      (for-each
                       (lambda (item)
                         (if (and (pair? item) (eq? (car item) 'reveal))
-                            (let* ((type-name (cadr item))
+                            (let* ((type-name (sexp-name (cadr item)))
                                    (body (caddr item)))
                               (if (and (pair? body) (eq? (car body) 'process))
                                   (let* ((blocks (cdr body))
@@ -2407,7 +2454,7 @@
                      (if (null? items) acc
                          (let ((item (car items)))
                            (if (and (pair? item) (eq? (car item) 'reveal))
-                               (loop (cdr items) (cons (cadr item) acc))
+                               (loop (cdr items) (cons (sexp-name (cadr item)) acc))
                                (loop (cdr items) acc)))))))
              (for-each
               (lambda (intf-name)
@@ -2515,7 +2562,7 @@
           (let* ((mod-body (cdddr mod-decl))   ;; (skip name, params, exports)
                  (reveal (find-reveal-in-body mod-body)))
             (if (not reveal) #f
-                (let* ((type-name (cadr reveal))
+                (let* ((type-name (sexp-name (cadr reveal)))
                        (proc-body (caddr reveal))   ;; (process ...)
                        (blocks (if (and (pair? proc-body)
                                         (eq? (car proc-body) 'process))
@@ -3380,6 +3427,28 @@
        ((and (pair? v) (eq? (car v) 'type-branded)) v)
        ((concrete-type? v) v)
        (else ty))))
+   ;; New: (ident "T") — same as named-type
+   ((and (pair? ty) (eq? (car ty) 'ident))
+    (let ((v (env-lookup env (cadr ty))))
+      (cond
+       ((not v) ty)
+       ((and (pair? v) (memq (car v) '(type-def type-opaque)))
+        (resolve-type-fully (caddr v) env))
+       ((and (pair? v) (eq? (car v) 'type-branded)) v)
+       ((concrete-type? v) v)
+       (else ty))))
+   ;; New: (field-access (ident "I") "T") — same as qualified-type
+   ((and (pair? ty) (eq? (car ty) 'field-access))
+    (let* ((intf-name (sexp-name (cadr ty)))
+           (member (caddr ty))
+           (v (env-lookup-qualified env intf-name member)))
+      (cond
+       ((not v) ty)
+       ((and (pair? v) (memq (car v) '(type-def type-opaque)))
+        (resolve-type-fully (caddr v) env))
+       ((and (pair? v) (eq? (car v) 'type-branded)) v)
+       ((concrete-type? v) v)
+       (else ty))))
    ;; inst-type / inst-qualified-type: G(args).T — delegate to resolve-type
    ;; which handles generic instantiation
    ((and (pair? ty) (memq (car ty) '(inst-type inst-qualified-type)))
@@ -3767,7 +3836,7 @@
              ;; reveal-partial: subtype claim in interfaces
              ;; (reveal-partial "T" super-type-expr)
              ((reveal-partial)
-              (let* ((type-name (cadr item))
+              (let* ((type-name (sexp-name (cadr item)))
                      (super-type-raw (caddr item))
                      (super-type (resolve-type super-type-raw intf-env))
                      (port-map (if (> (length item) 3) (cadddr item) '()))
@@ -3809,7 +3878,7 @@
                 item)
                ((reveal-partial)
                 ;; Subtype claims: resolve the super-type expression
-                (let* ((type-name (cadr item))
+                (let* ((type-name (sexp-name (cadr item)))
                        (super-type-raw (caddr item))
                        (super-type (resolve-type super-type-raw env))
                        (port-map (if (> (length item) 3) (cadddr item) '())))
