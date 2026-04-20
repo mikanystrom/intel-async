@@ -12,7 +12,7 @@ top_list:
 top_level:
   interface                T_INTERFACE T_IDENT opt_params ';' decl_list T_END T_IDENT '.'
   module                   T_MODULE T_IDENT opt_exports ';' decl_list T_BEGIN T_END T_IDENT '.'
-  derived_intf             T_INTERFACE T_IDENT '=' lvalue ';' decl_list T_END T_IDENT '.'
+  derived_intf             T_INTERFACE T_IDENT '=' expr ';' decl_list T_END T_IDENT '.'
 
 opt_params:
   empty
@@ -23,8 +23,8 @@ opt_exports:
   exports                  T_EXPORTS export_list
 
 export_list:
-  single                   lvalue
-  cons                     export_list ',' lvalue
+  single                   expr
+  cons                     export_list ',' expr
 
 decl_list:
   empty
@@ -32,18 +32,18 @@ decl_list:
 
 decl:
   import                   T_IMPORT import_list ';'
-  from_import              T_FROM lvalue T_IMPORT from_import_names ';'
+  from_import              T_FROM expr T_IMPORT from_import_names ';'
   type_def                 T_TYPE T_IDENT '=' type_expr ';'
   type_proc_def            T_TYPE T_IDENT '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
   type_opaque              T_TYPE T_IDENT T_SUBTYPE type_expr ';'
   const                    T_CONST T_IDENT '=' expr ';'
   var_decl                 T_VAR ident_list ':' type_expr ';'
   var_decl_init            T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
-  reveal_proc              T_REVEAL lvalue '=' T_PROCESS process_block_list T_END ';'
-  reveal_proc_ports        T_REVEAL lvalue '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
-  reveal_type              T_REVEAL lvalue '=' type_expr ';'
-  reveal_partial           T_REVEAL lvalue T_SUBTYPE lvalue ';'
-  reveal_ext_proc          T_REVEAL lvalue '=' T_EXTERNAL T_PROCESS '=' T_IDENT T_STRING_LIT ';'
+  reveal_proc              T_REVEAL expr '=' T_PROCESS process_block_list T_END ';'
+  reveal_proc_ports        T_REVEAL expr '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
+  reveal_type              T_REVEAL expr '=' type_expr ';'
+  reveal_partial           T_REVEAL expr T_SUBTYPE expr ';'
+  reveal_ext_proc          T_REVEAL expr '=' T_EXTERNAL T_PROCESS '=' T_IDENT T_STRING_LIT ';'
   assume_expr              T_ASSUME T_IDENT ':' expr ';'
   guarantee_expr           T_GUARANTEE T_IDENT ':' expr ';'
   invariant_expr           T_INVARIANT T_IDENT ':' expr ';'
@@ -72,8 +72,8 @@ import_list:
   cons                     import_list ',' import_item
 
 import_item:
-  plain                    lvalue
-  renamed                  lvalue T_AS T_IDENT
+  plain                    expr
+  renamed                  expr T_AS T_IDENT
 
 from_import_names:
   single                   from_import_name
@@ -132,10 +132,10 @@ subcells_stmt:
   chan_decl                 T_VAR T_IDENT ':' type_expr ';'
   chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr ';'
   chan_decl_slack           T_VAR T_IDENT ':' type_expr T_SLACK expr ';'
-  instance                 T_VAR T_IDENT ':' lvalue '(' port_binding_list ')' new_inst_tail ';'
-  array_inst               T_VAR T_IDENT '[' T_IDENT ']' ':' lvalue '(' port_binding_list ')' new_inst_tail ';'
-  new_instance             T_VAR T_IDENT ':' T_NEW lvalue '(' port_binding_list ')' new_inst_tail ';'
-  new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW lvalue '(' port_binding_list ')' new_inst_tail ';'
+  instance                 T_VAR T_IDENT ':' expr '(' port_binding_list ')' new_inst_tail ';'
+  array_inst               T_VAR T_IDENT '[' T_IDENT ']' ':' expr '(' port_binding_list ')' new_inst_tail ';'
+  new_instance             T_VAR T_IDENT ':' T_NEW expr '(' port_binding_list ')' new_inst_tail ';'
+  new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW expr '(' port_binding_list ')' new_inst_tail ';'
   elab_loop                '<' T_IDENT ':' range ':' elab_body '>'
   elab_if                  '[' expr T_ARROW elab_if_body ']'
 
@@ -204,7 +204,7 @@ type_expr:
   set                      T_SET T_OF type_expr
   array                    T_ARRAY '[' expr T_DOTDOT expr ']' T_OF type_expr
   open_array               T_ARRAY T_OF type_expr
-  array_enum               T_ARRAY lvalue T_OF type_expr
+  array_enum               T_ARRAY expr T_OF type_expr
   represents               T_REPRESENTS type_expr T_AS encoding
   port_type                T_PORT type_expr
   shared_type              T_SHARED type_expr
