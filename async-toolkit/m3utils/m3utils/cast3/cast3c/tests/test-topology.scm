@@ -241,12 +241,17 @@
     (newline)
     (if (not (eq? (car wrapper) 'cast3-file))
         (error "FAIL: wrapper not a cast3-file"))
-    (let ((mod (cadr wrapper)))
-      (if (not (eq? (car mod) 'module))
-          (error "FAIL: not a module"))
-      (if (not (equal? (cadr mod) "Buffer"))
-          (error "FAIL: module name")))
-    (display "  wrapper structure: PASS") (newline)))
+    ;; wrapper is (cast3-file (interface ...) (module ...))
+    ;; Find the module entry (may be 2nd or 3rd element)
+    (let find-mod ((entries (cdr wrapper)))
+      (cond
+        ((null? entries) (error "FAIL: no module in wrapper"))
+        ((and (pair? (car entries)) (eq? (car (car entries)) 'module))
+         (let ((mod (car entries)))
+           (if (not (equal? (cadr mod) "Buffer"))
+               (error "FAIL: module name"))
+           (display "  wrapper structure: PASS") (newline)))
+        (else (find-mod (cdr entries)))))))
 
 ;; ===================================================================
 ;; Run all tests
