@@ -1,47 +1,19 @@
-# Top-Level Test Contradictions
+# Contradictions: top-level tests vs parser
 
-## Parser Limitations Affecting Tests
+Date: April 20, 2026.
 
-### Binary operators broken (LALR reduce-default)
+## Expression parser bug (same as ch11-process, interactions)
 
-All binary infix operators fail in expression context. Workaround: compound
-assignment (`c := a; c += b`) or literal values.
+The parser rejects full expressions after `:=`, `!`, in guards,
+in assert/print arguments, and in function call arguments.
+Only primary/postfix expressions (identifiers, literals) are
+accepted.
 
-### Function calls in expressions broken
+This blocks the majority of tests that use computed values.
 
-`f(x)` cannot appear on the RHS of assignment or in send expressions.
-Tests that require function-call results use literal values instead.
+See `ch11-process/CONTRADICTIONS.md` for the full description.
 
-### `extends` keyword not in grammar
+### Impact on D-L files
 
-`multi_replace.cast3` originally tested `module X extends Y` with `replace`
-statements. Simplified to a plain module with subcells composition.
-
-### `abstraction` keyword not in grammar
-
-`MemLevel.cast3` originally tested `abstraction ConcreteMem -> AbstractMem`.
-Simplified to just the process portion.
-
-### Module parameters not in grammar
-
-`module M(W:nat)` does not parse. Modules that the interface declares as
-generic omit params on the module side (the module still sees the generic
-param `W` from the interface).
-
-### Interface/module instantiation `= Foo(args)` not in grammar
-
-`interface X = Y(8) end X.` and `module X = Y(8) end X.` do not parse.
-Tests that used this pattern have the instantiation lines removed.
-
-### `var x : T = val` initialization not in grammar
-
-The `=` in var-init is confused with binary equality. Workaround: separate
-declaration and assignment (`var x : T; x := val`).
-
-### `**` exponentiation not in grammar
-
-Replaced with literal computed values.
-
-### `procedure = ( ... )` form broken
-
-The parenthesized expression form fails. Workaround: use `= begin ... end`.
+32 of 55 non-negative tests fail due to this single bug.
+14 pass. 14 are expected-fail (negative/extends tests).

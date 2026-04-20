@@ -5,7 +5,7 @@
         (port "Raw" - (bits-type (int-lit 2)))
         (port "Op" + (named-type "op")))))
   (module "DecodeFunc" (exports "DecodeFunc")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
         (seq (var-decl "raw" (bits-type (int-lit 2))) (var-decl "o" (named-type "op")) (loop
-          (seq (recv (ident "Raw") (ident "raw")) (assign (ident "o") (decode (ident "raw") (named-type "op"))) (send (ident "Op") (ident "o"))))))))))
+          (seq (recv (ident "Raw") (ident "raw")) (assign (ident "o") (decode (ident "raw") (ident "op"))) (send (ident "Op") (ident "o"))))))))))
