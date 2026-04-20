@@ -2030,10 +2030,18 @@ elaboration to fail; execution does not occur.
 \index[syntax]{statement!variable declaration}
 
 \begin{lstlisting}
-var x : nat[8];
+var x : nat[8];                 (* explicit type, default init *)
 var a, b : bool;
-var count : nat[0..99] := 0;    (* with initializer *)
+var count : nat[0..99] := 0;    (* explicit type + initializer *)
+var z := 0;                     (* type inferred from initializer *)
+var copy := original;           (* type inferred: type of original *)
 \end{lstlisting}
+
+When an initializer is present, the type annotation may be
+omitted: the type of the variable is the static type of the
+initializer expression (following M3, SRC-RR-52~\S2.4.3
+\cite{srcrr52}).  Without an initializer, the type is always
+required.
 
 Variables may be declared at the point of use, inside loop bodies.
 A \keyword{var} inside \texttt{*[...]} gets a fresh instance
@@ -2042,6 +2050,13 @@ If no initializer is given, the variable is initialized to the
 \emph{first} value of its type (0 for naturals, \texttt{first(T)}
 for enumerations).  For ranges not including~0, an explicit
 initializer is required.
+
+\textbf{Initialization order.}  Initializers are evaluated in
+textual order~\cite{srcrr52}.  An initializer may not reference
+a variable declared in the same block whose initializer appears
+textually later.  Procedure and type declarations have no ordering
+constraint --- they are visible throughout the scope regardless
+of textual position.
 
 \textbf{Scoping.}  Selections, repetitions, counted loops, and
 parenthesized groups introduce scopes.  Variables in a guard branch
@@ -3450,7 +3465,8 @@ non-terminals in \nonterminal{italic}.
 
 <repl\_sel\_det> ::= `(' `:' <ident> `:' <range> `:' <guard> `)'
 
-<var\_decl> ::= `var' <ident\_list> `:' <type\_expr> [ `=' <expr> ]
+<var\_decl> ::= `var' <ident\_list> `:' <type\_expr> [ `:=' <expr> ]
+\alt `var' <ident\_list> `:=' <expr>
 
 <assign\_stmt> ::= <lvalue> `:=' <expr>
 \alt <compound\_assign>
