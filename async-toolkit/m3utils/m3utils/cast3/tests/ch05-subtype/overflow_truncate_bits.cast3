@@ -7,9 +7,11 @@ module OverflowTruncateBits;
   reveal T = process
     chp {
       var b : bits[8];
-      b := 200 + 100;
-      (* 300 mod 256 = 44: truncation, no error *)
-      R!b
+      begin
+        b := 200 + 100;
+        (* 300 mod 256 = 44: truncation, no error *)
+        R!b
+      end
     }
   end;
 begin

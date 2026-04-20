@@ -8,10 +8,12 @@ module BitsNatMutual;
     chp {
       var b : bits[8];
       var n : nat[8];
-      b := 42;
-      n := b;
-      b := n;
-      R!n
+      begin
+        b := 42;
+        n := b;
+        b := n;
+        R!n
+      end
     }
   end;
 begin

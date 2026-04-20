@@ -10,9 +10,11 @@ module NatSubrangeLegal;
     chp {
       var n : narrow;
       var w : wide;
-      n := 50;
-      w := n;
-      R!w
+      begin
+        n := 50;
+        w := n;
+        R!w
+      end
     }
   end;
 begin

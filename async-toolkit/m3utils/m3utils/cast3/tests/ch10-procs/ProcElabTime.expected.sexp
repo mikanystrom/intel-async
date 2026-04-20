@@ -7,7 +7,7 @@
       (formals (formal "x" - (nat-unbounded)))
       (nat-unbounded)
       (assign (ident "square") (mul (ident "x") (ident "x"))))
-    (const-def "LIMIT" (call (ident "square") (int-lit 10)))
-    (reveal "T" (process
+    (const-def "LIMIT" (call "square" (int-lit 10)))
+    (reveal "(ident "T")" (process
       (chp
         (send (ident "R") (ident "LIMIT")))))))

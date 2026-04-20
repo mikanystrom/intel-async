@@ -12,10 +12,12 @@ module AssignRecordSame;
     chp {
       var p : pair;
       var q : pair;
-      p.a := 1;
-      p.b := 2;
-      q := p;
-      R!(q.a + q.b)
+      begin
+        p.a := 1;
+        p.b := 2;
+        q := p;
+        R!(q.a + q.b)
+      end
     }
   end;
 begin

@@ -8,10 +8,12 @@ module NatSugarSubtype;
     chp {
       var a : nat[8];
       var b : nat[0..255];
-      a := 100;
-      b := a;
-      a := b;
-      R!a
+      begin
+        a := 100;
+        b := a;
+        a := b;
+        R!a
+      end
     }
   end;
 begin

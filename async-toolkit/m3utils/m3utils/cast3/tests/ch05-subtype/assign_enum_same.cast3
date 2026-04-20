@@ -9,9 +9,11 @@ module AssignEnumSame;
     chp {
       var a : color;
       var b : color;
-      a := green;
-      b := a;
-      R!(ord(b))
+      begin
+        a := green;
+        b := a;
+        R!(ord(b))
+      end
     }
   end;
 begin

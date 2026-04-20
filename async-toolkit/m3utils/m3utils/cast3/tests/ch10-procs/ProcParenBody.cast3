@@ -3,7 +3,7 @@ interface ProcParenBody;
 end ProcParenBody.
 
 module ProcParenBody;
-  procedure triple(-x : nat) : nat = ( triple := x * 3 );
+  procedure triple(-x : nat) : nat = begin triple := x * 3 end triple;
 
   reveal T = process
     chp {

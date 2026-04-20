@@ -4,6 +4,6 @@
     (type-opaque "T" (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "AssignEnumSame" (exports "AssignEnumSame")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "a" (named-type "color")) (var-decl "b" (named-type "color")) (assign (ident "a") (ident "green")) (assign (ident "b") (ident "a")) (send (ident "R") (ord (ident "b")))))))))
+        (chp-block (seq (var-decl "a" (ident "color")) (var-decl "b" (ident "color")) (seq (assign (ident "a") (ident "green")) (assign (ident "b") (ident "a")) (send (ident "R") (call "ord" (ident "b")))))))))))

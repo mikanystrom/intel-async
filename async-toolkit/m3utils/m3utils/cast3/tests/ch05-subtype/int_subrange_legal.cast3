@@ -10,9 +10,11 @@ module IntSubrangeLegal;
     chp {
       var s : small;
       var l : large;
-      s := -5;
-      l := s;
-      R!l
+      begin
+        s := -5;
+        l := s;
+        R!l
+      end
     }
   end;
 begin

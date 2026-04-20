@@ -3,8 +3,8 @@
     (type-def "narrow" (nat-type (int-lit 0) (int-lit 99)))
     (type-def "wide" (nat-type (int-lit 0) (int-lit 255)))
     (type-opaque "T" (process-type
-        (port "R" + (named-type "wide")))))
+        (port "R" + (ident "wide")))))
   (module "NatSubrangeLegal" (exports "NatSubrangeLegal")
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (seq (var-decl "n" (named-type "narrow")) (var-decl "w" (named-type "wide")) (assign (ident "n") (int-lit 50)) (assign (ident "w") (ident "n")) (send (ident "R") (ident "w"))))))))
+        (chp-block (seq (var-decl "n" (ident "narrow")) (var-decl "w" (ident "wide")) (seq (assign (ident "n") (int-lit 50)) (assign (ident "w") (ident "n")) (send (ident "R") (ident "w"))))))))))

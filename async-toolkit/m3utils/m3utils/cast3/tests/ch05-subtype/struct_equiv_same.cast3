@@ -16,10 +16,12 @@ module StructEquivSame;
     chp {
       var a : point_a;
       var b : point_b;
-      a.x := 10;
-      a.y := 20;
-      b := a;
-      R!(b.x + b.y)
+      begin
+        a.x := 10;
+        a.y := 20;
+        b := a;
+        R!(b.x + b.y)
+      end
     }
   end;
 begin

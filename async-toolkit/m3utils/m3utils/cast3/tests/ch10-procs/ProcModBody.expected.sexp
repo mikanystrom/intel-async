@@ -7,6 +7,6 @@
       (formals (formal "x" - (nat-unbounded)))
       (nat-unbounded)
       (assign (ident "double") (add (ident "x") (ident "x"))))
-    (reveal "T" (process
+    (reveal "(ident "T")" (process
       (chp
-        (send (ident "R") (call (ident "double") (int-lit 21))))))))
+        (send (ident "R") (call "double" (int-lit 21))))))))
