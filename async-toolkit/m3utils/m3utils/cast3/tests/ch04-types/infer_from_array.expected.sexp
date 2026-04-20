@@ -1,0 +1,10 @@
+(cast3-file
+  (interface "InferFromArray"
+    (type-opaque "T" (process-type
+        (port "R" + (bits-type (int-lit 8))))))
+  (module "InferFromArray" (exports "InferFromArray")
+    (reveal "T" (process
+      (process-type
+        (port "R" + (bits-type (int-lit 8))))
+      (chp
+        (seq (var-decl "a" (array-type (int-lit 0) (int-lit 3) (bits-type (int-lit 8)))) (var-decl "x" (bits-type (int-lit 8))) (chp-block (seq (assign (array-access (ident "a") (int-lit 0)) (int-lit 99)) (assign (ident "x") (array-access (ident "a") (int-lit 0))) (send (ident "R") (ident "x"))))))))))

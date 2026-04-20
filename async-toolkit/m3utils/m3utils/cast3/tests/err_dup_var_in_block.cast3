@@ -1,0 +1,13 @@
+(* Negative: duplicate variable declaration in same scope *)
+interface ErrDupVar;
+  type T <: process (+R : port nat[8]);
+end ErrDupVar.
+module ErrDupVar;
+  reveal T = process (+R : port nat[8]) =
+  chp {
+    var x : nat[8];
+    var x : bool;
+    begin R ! 0 end
+  }
+  end;
+begin end ErrDupVar.

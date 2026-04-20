@@ -1,0 +1,11 @@
+(* Negative: send on input port — direction error *)
+interface ErrWriteInput;
+  type T <: process (-L : port nat[8]);
+end ErrWriteInput.
+module ErrWriteInput;
+  reveal T = process (-L : port nat[8]) =
+  chp {
+    begin L ! 42 end
+  }
+  end;
+begin end ErrWriteInput.
