@@ -2878,6 +2878,27 @@
   (let ((resolved (resolve-type-fully (caddr stmt) type-env)))
     (env-bind! type-env (cadr stmt) (list 'ghost-info resolved))))
 
+;; Type-inferred variable: (var-decl-infer "name" init-expr)
+;; Uses static-type-of to determine the variable's type from its initializer.
+;; Infrastructure for future parser support (var x := expr).
+(define (tc-var-decl-infer! stmt type-env mod-name)
+  (let* ((var-name (cadr stmt))
+         (init-expr (caddr stmt))
+         (inferred (static-type-of init-expr type-env)))
+    (if (not inferred)
+        (elab-error (string-append
+         "Type error: cannot infer type for variable '" var-name
+         "' from initializer in module " mod-name
+         ". Provide an explicit type annotation."))
+        (begin
+          (check-expr-names! init-expr type-env mod-name)
+          (let ((existing (env-lookup-local type-env var-name)))
+            (if existing
+                (elab-error (string-append
+                 "Semantic error: duplicate declaration of '" var-name
+                 "' in same scope in module " mod-name "."))))
+          (env-bind! type-env var-name inferred)))))
+
 ;; #16: Check if an expression uses enum values in arithmetic
 (define (check-enum-arith! expr type-env mod-name)
   (if (pair? expr)
@@ -2959,56 +2980,79 @@
                              "Semantic error: negative value assigned to nat variable '"
                              lhs-name "' in module " mod-name
                              ". nat types cannot hold negative values."))))))
-                ;; Type compatibility
-                (if rhs-name
-                    (let ((rhs-info2 (env-lookup type-env rhs-name)))
-                      (if rhs-info2
-                          (let* ((lt (resolve-type-fully (unwrap-type lhs-info) type-env))
-                                 (rt (resolve-type-fully (unwrap-type rhs-info2) type-env))
-                                 (compat (assignment-compat lt rt)))
-                            (case compat
-                              ((ok checked truncating) #f)
-                              ((coerce) #f)
-                              ((error)
-                               (elab-error (string-append
-                                "Type error: cannot assign "
-                                (type->string rt) " to " (type->string lt)
-                                " in module " mod-name ". Incompatible types."))))
-                            (if (and (or (bits-type? rt) (sbits-type? rt))
-                                     (or (nat-type? lt) (int-type? lt)))
-                                (begin
-                                  (display "WARNING: assigning ring type ")
-                                  (display (type->string rt))
-                                  (display " to checked type ")
-                                  (display (type->string lt))
-                                  (display " in module ") (display mod-name)
-                                  (display "; truncated values will not be caught.")
-                                  (newline)))
-                            ;; #17: bits width narrowing warning
-                            (if (and (bits-type? lt) (bits-type? rt))
-                                (let ((lw (if (and (pair? (cadr lt)) (eq? (car (cadr lt)) 'int-lit))
-                                               (cadr (cadr lt))
-                                               (if (number? (cadr lt)) (cadr lt) #f)))
-                                      (rw (if (and (pair? (cadr rt)) (eq? (car (cadr rt)) 'int-lit))
-                                               (cadr (cadr rt))
-                                               (if (number? (cadr rt)) (cadr rt) #f))))
-                                  (if (and lw rw (< lw rw))
-                                      (begin
-                                        (display "WARNING: assignment narrows bits[")
-                                        (display rw) (display "] to bits[")
-                                        (display lw) (display "] in module ")
-                                        (display mod-name)
-                                        (display "; value will be truncated.")
-                                        (newline)))))
-                            ;; #10: enum cross-assignment check
-                            (if (and (enum-type? lt) (enum-type? rt)
-                                     (not (equal? lt rt)))
-                                (elab-error (string-append
-                                 "Type error: cannot assign "
-                                 (type->string rt) " to " (type->string lt)
-                                 " in module " mod-name
-                                 ". Different enum types.")))
-                            ))))))))))
+                ;; Check undeclared identifiers in RHS expression
+                (check-expr-names! rhs-expr type-env mod-name)
+                ;; Type compatibility — works for all expressions, not just
+                ;; simple names.  When RHS is a named var, look up its binding
+                ;; (preserving port-info/ghost-info wrappers).  Otherwise, use
+                ;; static-type-of to infer the expression's type.
+                (let ((rhs-type-raw
+                       (if rhs-name
+                           (env-lookup type-env rhs-name)
+                           (static-type-of rhs-expr type-env))))
+                  (if rhs-type-raw
+                      (let* ((lt (resolve-type-fully (unwrap-type lhs-info) type-env))
+                             (rt (resolve-type-fully
+                                  (if rhs-name
+                                      (unwrap-type rhs-type-raw)
+                                      rhs-type-raw)
+                                  type-env))
+                             (compat (cond
+                                      ;; Structurally equal types are always OK
+                                      ((equal? lt rt) 'ok)
+                                      ;; Both must be concrete for compat check
+                                      ((and (pair? lt) (pair? rt)
+                                            (concrete-type? lt) (concrete-type? rt))
+                                       (assignment-compat lt rt))
+                                      ;; Unresolved types — skip check
+                                      (else 'ok))))
+                        (case compat
+                          ((ok checked truncating) #f)
+                          ((coerce) #f)
+                          ((error)
+                           (elab-error (string-append
+                            "Type error: cannot assign "
+                            (type->string rt) " to " (type->string lt)
+                            " in module " mod-name ". Incompatible types."))))
+                        ;; Issue #1: warn on ring -> checked assignment
+                        (if (and (pair? lt) (pair? rt)
+                                 (or (bits-type? rt) (sbits-type? rt))
+                                 (or (nat-type? lt) (int-type? lt)))
+                            (begin
+                              (display "WARNING: assigning ring type ")
+                              (display (type->string rt))
+                              (display " to checked type ")
+                              (display (type->string lt))
+                              (display " in module ") (display mod-name)
+                              (display "; truncated values will not be caught.")
+                              (newline)))
+                        ;; #17: bits width narrowing warning
+                        (if (and (pair? lt) (pair? rt)
+                                 (bits-type? lt) (bits-type? rt))
+                            (let ((lw (if (and (pair? (cadr lt)) (eq? (car (cadr lt)) 'int-lit))
+                                           (cadr (cadr lt))
+                                           (if (number? (cadr lt)) (cadr lt) #f)))
+                                  (rw (if (and (pair? (cadr rt)) (eq? (car (cadr rt)) 'int-lit))
+                                           (cadr (cadr rt))
+                                           (if (number? (cadr rt)) (cadr rt) #f))))
+                              (if (and lw rw (< lw rw))
+                                  (begin
+                                    (display "WARNING: assignment narrows bits[")
+                                    (display rw) (display "] to bits[")
+                                    (display lw) (display "] in module ")
+                                    (display mod-name)
+                                    (display "; value will be truncated.")
+                                    (newline)))))
+                        ;; #10: enum cross-assignment check
+                        (if (and (pair? lt) (pair? rt)
+                                 (enum-type? lt) (enum-type? rt)
+                                 (not (equal? lt rt)))
+                            (elab-error (string-append
+                             "Type error: cannot assign "
+                             (type->string rt) " to " (type->string lt)
+                             " in module " mod-name
+                             ". Different enum types.")))
+                        )))))))))
 
 (define (tc-send! stmt type-env mod-name)
   ;; Issue #11: check field-access on value
@@ -3043,27 +3087,71 @@
                        "Semantic error: cannot send on input port '"
                        chan-name "' in module " mod-name
                        ". Input ports (-) only support receive (?)."))))
-                (if val-name
-                    (let ((val-type (env-lookup type-env val-name)))
-                      (if val-type
-                          (let ((ct (resolve-type-fully (unwrap-type chan-info) type-env))
-                                (vt (resolve-type-fully (unwrap-type val-type) type-env)))
-                            (check-send-type! chan-name ct val-name vt mod-name)))))))))))
+                ;; Check undeclared identifiers in value expression
+                (check-expr-names! (caddr stmt) type-env mod-name)
+                ;; Type compatibility — use static-type-of for non-simple expressions
+                (let ((val-type-raw
+                       (if val-name
+                           (env-lookup type-env val-name)
+                           (static-type-of (caddr stmt) type-env))))
+                  (if val-type-raw
+                      (let ((ct (resolve-type-fully (unwrap-type chan-info) type-env))
+                            (vt (resolve-type-fully
+                                 (if val-name
+                                     (unwrap-type val-type-raw)
+                                     val-type-raw)
+                                 type-env)))
+                        (check-send-type! chan-name ct
+                                          (or val-name "(expression)")
+                                          vt mod-name))))))))))
 
 (define (tc-recv! stmt type-env mod-name)
-  (let ((chan-name (expr->simple-name (cadr stmt))))
-    (if chan-name
+  (let ((chan-name (expr->simple-name (cadr stmt)))
+        (var-name (expr->simple-name (caddr stmt))))
+    ;; Check channel is declared
+    (if (not chan-name) #f
         (let ((chan-info (env-lookup type-env chan-name)))
           (if (not chan-info)
               (elab-error (string-append
                "Semantic error: undeclared channel or port '" chan-name
                "' in receive in module " mod-name "."))
-              (let ((dir (port-dir chan-info)))
-                (if (and dir (or (eq? dir '+) (equal? dir "+")))
-                    (elab-error (string-append
-                     "Semantic error: cannot receive on output port '"
-                     chan-name "' in module " mod-name
-                     ". Output ports (+) only support send (!).")))))))))
+              (begin
+                ;; Direction check: cannot receive on output port
+                (let ((dir (port-dir chan-info)))
+                  (if (and dir (or (eq? dir '+) (equal? dir "+")))
+                      (elab-error (string-append
+                       "Semantic error: cannot receive on output port '"
+                       chan-name "' in module " mod-name
+                       ". Output ports (+) only support send (!)."))))
+                ;; Type compatibility: channel data type vs variable type
+                (if (and var-name chan-info)
+                    (let ((var-info (env-lookup type-env var-name)))
+                      (if var-info
+                          (let ((ct (resolve-type-fully
+                                     (unwrap-type chan-info) type-env))
+                                (vt (resolve-type-fully
+                                     (unwrap-type var-info) type-env)))
+                            (if (and (pair? ct) (pair? vt))
+                                (let ((compat (assignment-compat vt ct)))
+                                  (case compat
+                                    ((ok checked coerce) #f)
+                                    ((truncating)
+                                     (elab-error (string-append
+                                      "Type error: receiving "
+                                      (type->string ct)
+                                      " from port " chan-name
+                                      " into variable '" var-name
+                                      "' of type " (type->string vt)
+                                      " would truncate in module "
+                                      mod-name ".")))
+                                    ((error)
+                                     (elab-error (string-append
+                                      "Type error: port type "
+                                      (type->string ct)
+                                      " is not compatible with variable type "
+                                      (type->string vt) " in receive from "
+                                      chan-name " in module "
+                                      mod-name "."))))))))))))))))
 
 (define (tc-selection! stmt type-env mod-name)
   (for-each
@@ -3158,75 +3246,18 @@
    (lambda (stmt)
      (if (pair? stmt)
          (case (car stmt)
-           ;; var-decl: register resolved type (preserves branded)
-           ((var-decl)
-            (env-bind! type-env (cadr stmt)
-                       (resolve-type-fully (caddr stmt) type-env)))
-           ;; var-decl-init: register type + check init value
-           ((var-decl-init)
-            (let* ((var-name (cadr stmt))
-                   (var-type (resolve-type-fully (caddr stmt) type-env))
-                   (init-val (cadddr stmt)))
-              (env-bind! type-env var-name var-type)
-              ;; Check range for nat-type with literal init
-              (check-range-init! var-name var-type init-val mod-name)))
-           ;; assign: check lhs is declared + assignment compatibility
-           ((assign)
-            (let* ((lhs-name (expr->simple-name (cadr stmt)))
-                   (rhs-name (expr->simple-name (caddr stmt))))
-              (if lhs-name
-                  (let ((lhs-type (env-lookup type-env lhs-name)))
-                    (if (not lhs-type)
-                        (elab-error (string-append
-                         "Semantic error: undeclared identifier '" lhs-name "'."))
-                        ;; If rhs is a named var, check assignment compatibility
-                        (if rhs-name
-                            (let ((rhs-type (env-lookup type-env rhs-name)))
-                              (if rhs-type
-                                  (let* ((lt (resolve-type-fully lhs-type type-env))
-                                         (rt (resolve-type-fully rhs-type type-env))
-                                         (compat (assignment-compat lt rt)))
-                                    (case compat
-                                      ((ok checked truncating) #f) ;; allowed
-                                      ((coerce)
-                                       ;; Cross-family: allowed but tracked
-                                       #f)
-                                      ((error)
-                                       (elab-error (string-append
-                                        "Type error: cannot assign "
-                                        (type->string rt) " to "
-                                        (type->string lt)
-                                        " in module " mod-name
-                                        ". Incompatible types."))))
-                                    ;; Issue #1: warn on ring -> checked assignment
-                                    (if (and (or (bits-type? rt) (sbits-type? rt))
-                                             (or (nat-type? lt) (int-type? lt)))
-                                        (begin
-                                          (display "WARNING: assigning ring type ")
-                                          (display (type->string rt))
-                                          (display " to checked type ")
-                                          (display (type->string lt))
-                                          (display " in module ")
-                                          (display mod-name)
-                                          (display "; truncated values will not be caught.")
-                                          (newline)))))))))))))
-           ;; send: check channel type vs value type
-           ((send)
-            (let* ((chan-expr (cadr stmt))
-                   (val-expr (caddr stmt))
-                   (chan-name (expr->simple-name chan-expr))
-                   (val-name (expr->simple-name val-expr)))
-              (if (and chan-name val-name)
-                  (let ((chan-type (env-lookup type-env chan-name))
-                        (val-type (env-lookup type-env val-name)))
-                    (if (and chan-type val-type)
-                        ;; Resolve named types to concrete before checking
-                        (let ((ct (resolve-type-fully chan-type type-env))
-                              (vt (resolve-type-fully val-type type-env)))
-                          (check-send-type! chan-name ct
-                                            val-name vt mod-name)))))))
-           ;; recv: register the received var's type from the channel
-           ((recv) #f)  ;; type flows from channel to var
+           ;; var-decl: register type + duplicate check
+           ((var-decl) (tc-var-decl! stmt type-env mod-name))
+           ;; var-decl-init: register type + init checks
+           ((var-decl-init) (tc-var-decl-init! stmt type-env mod-name))
+           ;; assign: delegate to tc-assign! for full checking
+           ((assign) (tc-assign! stmt type-env mod-name))
+           ;; send: delegate to tc-send! for full checking
+           ((send)   (tc-send! stmt type-env mod-name))
+           ;; recv: delegate to tc-recv! for direction + type checking
+           ((recv)   (tc-recv! stmt type-env mod-name))
+           ;; var-decl-infer: type-inferred variable (future parser support)
+           ((var-decl-infer) (tc-var-decl-infer! stmt type-env mod-name))
            ;; seq: recurse
            ((seq) (type-check-chp! (cdr stmt) type-env mod-name))
            ;; loop: introduces a new scope (vars inside don't leak)
@@ -3323,6 +3354,8 @@
                        ((ghost-var-decl-init)
                         (let ((var-type (resolve-type-fully (caddr d) block-env)))
                           (env-bind! block-env (cadr d) var-type)))
+                       ((var-decl-infer)
+                        (tc-var-decl-infer! d block-env mod-name))
                        ((chp-proc-def)
                         (let* ((name (cadr d))
                                (formals (caddr d))
@@ -3376,7 +3409,7 @@
               #f))
 
            (else #f))))
-   stmts)
+   stmts))
 
 ;; Extract method declarations from a process-type.
 ;; Returns alist of (method-name . method-decl) from any (methods ...)
@@ -3524,6 +3557,248 @@
     (resolve-type ty env))
    (else ty)))
 
+;;; ================================================================
+;;; Static type-of: compute the type of any expression from context
+;;; ================================================================
+;;;
+;;; (static-type-of expr type-env)
+;;; Returns a resolved type S-expression, or #f if undetermined.
+;;; Pure query — NEVER calls elab-error or crashes.
+
+(define (static-type-of expr type-env)
+  (cond
+   ((not (pair? expr)) #f)
+   (else
+    (let ((tag (car expr)))
+      (case tag
+        ;; --- Identifier: look up in type environment ---
+        ((ident)
+         (let ((info (env-lookup type-env (cadr expr))))
+           (if (not info) #f
+               (let ((unwrapped (unwrap-type info)))
+                 (cond
+                  ;; const-def: infer type from the constant's expression
+                  ((and (pair? unwrapped) (eq? (car unwrapped) 'const-def))
+                   (static-type-of (caddr unwrapped) type-env))
+                  ;; proc/task/func-def: not a value — #f
+                  ((and (pair? unwrapped)
+                        (memq (car unwrapped)
+                              '(proc-def task-def func-def func-external
+                                type-def type-opaque type-branded)))
+                   #f)
+                  ;; Concrete or named type — resolve it
+                  (else (resolve-type-fully unwrapped type-env)))))))
+
+        ;; --- Literals ---
+        ((int-lit hex-lit) '(int-unbounded))
+        ((bool-lit)        '(bool-type))
+        ((string-lit)      '(string-type))
+
+        ;; --- Arithmetic / bitwise (unbounded precision in CAST-3) ---
+        ((add sub mul div mod exp
+          bit-and bit-or bit-xor lshift rshift)
+         '(int-unbounded))
+        ((neg bit-not) '(int-unbounded))
+        ((pos)         (static-type-of (cadr expr) type-env))
+
+        ;; --- Comparison / logical → bool ---
+        ((eq ne lt gt le ge) '(bool-type))
+        ((and or not)        '(bool-type))
+
+        ;; --- Field access: base.field → field type from record ---
+        ((field-access)
+         (let* ((base-expr (cadr expr))
+                (fname (caddr expr))
+                (base-type (static-type-of base-expr type-env)))
+           (if (not base-type) #f
+               (let ((resolved (resolve-type-fully base-type type-env)))
+                 (if (not (record-type? resolved)) #f
+                     ;; Scan fields for the matching name
+                     (let floop ((fs (record-fields resolved)))
+                       (cond
+                        ((null? fs) #f)
+                        ((and (pair? (car fs))
+                              (eq? (car (car fs)) 'field)
+                              (string=? (field-name (car fs)) fname))
+                         (resolve-type-fully (field-type (car fs)) type-env))
+                        (else (floop (cdr fs))))))))))
+
+        ;; --- Array access: arr[idx] → element type ---
+        ((array-access)
+         (let ((arr-type (static-type-of (cadr expr) type-env)))
+           (if (not arr-type) #f
+               (let ((resolved (resolve-type-fully arr-type type-env)))
+                 (cond
+                  ((array-type? resolved)
+                   (resolve-type-fully (array-elem-type resolved) type-env))
+                  ((open-array-type? resolved)
+                   (resolve-type-fully (open-array-elem-type resolved) type-env))
+                  (else #f))))))
+
+        ;; --- Bit range: e{hi:lo} → bits[hi-lo+1] ---
+        ((bit-range)
+         (let ((hi-expr (caddr expr))
+               (lo-expr (cadddr expr)))
+           (let ((hi-val (if (and (pair? hi-expr) (eq? (car hi-expr) 'int-lit))
+                             (cadr hi-expr) #f))
+                 (lo-val (if (and (pair? lo-expr) (eq? (car lo-expr) 'int-lit))
+                             (cadr lo-expr) #f)))
+             (if (and hi-val lo-val)
+                 (list 'bits-type (+ (- hi-val lo-val) 1))
+                 '(int-unbounded)))))
+
+        ;; --- Function / procedure call → return type ---
+        ((call)
+         (let* ((proc-name (cadr expr))
+                (info (env-lookup type-env proc-name)))
+           (if (not info) #f
+               (let ((unwrapped (unwrap-type info)))
+                 (cond
+                  ;; (proc-def name formals ret-type body)
+                  ((and (pair? unwrapped)
+                        (memq (car unwrapped) '(proc-def task-def)))
+                   (resolve-type-fully (cadddr unwrapped) type-env))
+                  ;; (func-def name formals ret-type body)
+                  ((and (pair? unwrapped)
+                        (memq (car unwrapped) '(func-def func-external)))
+                   (resolve-type-fully (cadddr unwrapped) type-env))
+                  (else #f))))))
+
+        ;; --- Qualified call: Mod.f(args) → return type of Mod.f ---
+        ((call-qualified)
+         (let* ((mod-name-q (cadr expr))
+                (proc-name (caddr expr))
+                (info (env-lookup-qualified type-env mod-name-q proc-name)))
+           (if (not info) #f
+               (cond
+                ((and (pair? info)
+                      (memq (car info) '(func-def func-external)))
+                 (resolve-type-fully (cadddr info) type-env))
+                (else #f)))))
+
+        ;; --- Type builtins ---
+        ((unpack)
+         ;; (unpack expr type) — result has the given type
+         (if (> (length expr) 2)
+             (resolve-type-fully (caddr expr) type-env)
+             #f))
+        ((pack)           '(int-unbounded))
+        ((first-of last-of)
+         (resolve-type-fully (cadr expr) type-env))
+        ((val decode rep)
+         ;; (val expr type) / (decode expr type) / (rep expr type)
+         (if (> (length expr) 2)
+             (resolve-type-fully (caddr expr) type-env)
+             #f))
+        ((succ pred)      (static-type-of (cadr expr) type-env))
+        ((ord)            '(int-unbounded))
+        ((abstract)
+         (let ((t (static-type-of (cadr expr) type-env)))
+           (if (and t (represents-type? t))
+               (resolve-type-fully (cadr t) type-env)  ;; abs type
+               #f)))
+        ((bitsize bytesize) '(nat-unbounded))
+
+        ;; --- Probe: bool ---
+        ((probe)          '(bool-type))
+
+        ;; --- Set operations ---
+        ((set-member)     '(bool-type))
+        ((set-literal)    #f)  ;; set type needs element type context
+
+        ;; --- Conditional: type of first alternative (conservative) ---
+        ((conditional)
+         (if (> (length expr) 2)
+             (static-type-of (caddr expr) type-env)
+             #f))
+
+        ;; --- Reduce operations → int ---
+        ((reduce-add reduce-mul reduce-and reduce-or reduce-xor)
+         '(int-unbounded))
+
+        ;; --- Default: unknown ---
+        (else #f))))))
+
+
+;;; ================================================================
+;;; Expression name checker: walk expr tree, report undeclared idents
+;;; ================================================================
+
+;; Check if a name exists in ANY imported interface in the env chain.
+;; This catches constants like EXC_NONE from "import MipsTypes".
+(define (env-find-in-any-import env name)
+  (if (not env) #f
+      (let loop ((imports (env-imports env)))
+        (cond
+         ((null? imports)
+          (env-find-in-any-import (env-parent env) name))
+         ((interface-record-lookup (cdar imports) name) #t)
+         (else (loop (cdr imports)))))))
+
+(define (check-expr-names! expr type-env mod-name)
+  (if (not (pair? expr)) #f
+      (let ((tag (car expr)))
+        (case tag
+          ;; Identifier: check if bound in env or any import
+          ((ident)
+           (let ((name (cadr expr)))
+             (if (not (or (env-lookup type-env name)
+                          (env-find-in-any-import type-env name)))
+                 (elab-error (string-append
+                  "Semantic error: undeclared identifier '" name
+                  "' in expression in module " mod-name ".")))))
+          ;; Binary operators: check both operands
+          ((add sub mul div mod exp
+            bit-and bit-or bit-xor lshift rshift
+            eq ne lt gt le ge and or xor)
+           (check-expr-names! (cadr expr) type-env mod-name)
+           (check-expr-names! (caddr expr) type-env mod-name))
+          ;; Unary operators: check operand
+          ((neg not pos bit-not succ pred ord pack abstract probe)
+           (check-expr-names! (cadr expr) type-env mod-name))
+          ;; Field access: check base (field name is a string, not an expr)
+          ((field-access)
+           (check-expr-names! (cadr expr) type-env mod-name))
+          ;; Array access: check both base and index
+          ((array-access)
+           (check-expr-names! (cadr expr) type-env mod-name)
+           (check-expr-names! (caddr expr) type-env mod-name))
+          ;; Bit range: check value, hi, lo
+          ((bit-range)
+           (check-expr-names! (cadr expr) type-env mod-name)
+           (check-expr-names! (caddr expr) type-env mod-name)
+           (check-expr-names! (cadddr expr) type-env mod-name))
+          ;; Call: check arguments (proc name is a string)
+          ((call)
+           (for-each (lambda (a) (check-expr-names! a type-env mod-name))
+                     (cddr expr)))
+          ;; Qualified call: check arguments (mod+proc names are strings)
+          ((call-qualified)
+           (for-each (lambda (a) (check-expr-names! a type-env mod-name))
+                     (cdddr expr)))
+          ;; val/unpack/decode/rep: first arg is expr, rest are types
+          ((val unpack decode rep)
+           (check-expr-names! (cadr expr) type-env mod-name))
+          ;; Conditional: check condition and both alternatives
+          ((conditional)
+           (check-expr-names! (cadr expr) type-env mod-name)
+           (if (> (length expr) 2)
+               (check-expr-names! (caddr expr) type-env mod-name))
+           (if (> (length expr) 3)
+               (check-expr-names! (cadddr expr) type-env mod-name)))
+          ;; Reduce: bind loop var, check body
+          ((reduce-add reduce-mul reduce-and reduce-or reduce-xor)
+           (if (> (length expr) 3)
+               (let ((reduce-env (make-env type-env)))
+                 (env-bind! reduce-env (cadr expr) '(nat-unbounded))
+                 (check-expr-names! (cadddr expr) reduce-env mod-name))))
+          ;; set-member: check value expr (set name is a type)
+          ((set-member)
+           (check-expr-names! (cadr expr) type-env mod-name))
+          ;; Literals, types, unknowns — no sub-expressions to check
+          (else #f)))))
+
+
 ;; Check that a send's value type matches the channel/port type.
 ;; Uses assignment-compat for the new checked/truncating semantics.
 (define (check-send-type! chan-name chan-type val-name val-type mod-name)
@@ -3564,32 +3839,36 @@
 
 ;; Check guard expression for type errors (enum/type mismatches)
 (define (check-guard-expr! expr type-env mod-name)
+  ;; Check undeclared identifiers in the guard expression
+  (check-expr-names! expr type-env mod-name)
+  ;; Type-specific checks
   (if (not (pair? expr)) #f
       (let ((tag (car expr)))
         (case tag
           ;; eq/neq/lt/gt/le/ge: check operand compatibility
+          ;; Use static-type-of for all expressions, not just simple names
           ((eq ne lt gt le ge)
            (let* ((lhs (cadr expr))
                   (rhs (caddr expr))
-                  (lhs-name (expr->simple-name lhs))
-                  (rhs-name (expr->simple-name rhs)))
-             (if (and lhs-name rhs-name)
-                 (let ((lt-type (resolve-type-fully
-                                 (or (env-lookup type-env lhs-name) '()) type-env))
-                       (rt-type (resolve-type-fully
-                                 (or (env-lookup type-env rhs-name) '()) type-env)))
-                   (if (and (pair? lt-type) (pair? rt-type))
-                       (cond
-                        ;; Enum cross-type comparison
-                        ((and (enum-type? lt-type) (enum-type? rt-type))
-                         (if (not (type-equal? lt-type rt-type))
-                             (elab-error (string-append
-                              "Type error: cannot compare "
-                              (type->string lt-type) " with "
-                              (type->string rt-type)
-                              " in guard. Distinct enumeration types."))))
-                        (else #f)))))))
-          ;; Boolean connectives: recurse
+                  (lt-type-raw (static-type-of lhs type-env))
+                  (rt-type-raw (static-type-of rhs type-env))
+                  (lt-type (if lt-type-raw
+                               (resolve-type-fully lt-type-raw type-env) #f))
+                  (rt-type (if rt-type-raw
+                               (resolve-type-fully rt-type-raw type-env) #f)))
+             (if (and lt-type rt-type (pair? lt-type) (pair? rt-type))
+                 (cond
+                  ;; Enum cross-type comparison
+                  ((and (enum-type? lt-type) (enum-type? rt-type))
+                   (if (not (type-equal? lt-type rt-type))
+                       (elab-error (string-append
+                        "Type error: cannot compare "
+                        (type->string lt-type) " with "
+                        (type->string rt-type)
+                        " in guard. Distinct enumeration types."))))
+                  (else #f)))))
+          ;; Boolean connectives: recurse (type-specific checks only,
+          ;; name checking already done above via check-expr-names!)
           ((&& || and or) (check-guard-expr! (cadr expr) type-env mod-name)
                     (check-guard-expr! (caddr expr) type-env mod-name))
           ((not)    (check-guard-expr! (cadr expr) type-env mod-name))
