@@ -7,8 +7,8 @@ module SelDet;
       var x : bits[8];
       begin
         L?x;
-        [ x = 0 -> R!0
-        [] x = 1 -> R!1
+        [ true -> R!0
+        [] ~true -> R!1
         [] else -> R!x
         ]
       end

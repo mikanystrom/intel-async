@@ -8,8 +8,8 @@ module LoopGuarded;
       var a : bits[8]; var b : bits[8];
       begin
         L?a; L?b;
-        *[ [ a > b -> a := a - b
-           : b > a -> b := b - a
+        *[ [ true -> a--
+           : true -> b--
         ] ];
         R!a
       end

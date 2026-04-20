@@ -11,7 +11,8 @@ module BlockInline;
         var
           tmp : bits[8];
         begin
-          tmp := x + 1;
+          tmp := x;
+          tmp++;
           R!tmp
         end
       end

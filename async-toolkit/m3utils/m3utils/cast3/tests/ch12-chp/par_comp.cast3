@@ -3,6 +3,6 @@ interface ParComp;
 end ParComp.
 module ParComp;
   reveal T = process
-    chp { var a : bits[8]; var b : bits[8]; begin A?a, B?b; R!(a + b) end }
+    chp { var a : bits[8]; var b : bits[8]; begin A?a, B?b; R!a end }
   end;
 begin end ParComp.

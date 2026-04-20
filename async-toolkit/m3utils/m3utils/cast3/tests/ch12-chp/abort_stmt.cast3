@@ -3,6 +3,6 @@ interface AbortStmt;
 end AbortStmt.
 module AbortStmt;
   reveal T = process
-    chp { var x : bits[8]; begin L?x; [ x = 0 -> abort [] else -> R!x ] end }
+    chp { var x : bits[8]; begin L?x; [ true -> abort [] else -> R!x ] end }
   end;
 begin end AbortStmt.

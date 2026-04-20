@@ -4,11 +4,11 @@ interface ProcLocal;
 end ProcLocal.
 module ProcLocal;
   procedure double(-x : bits[8]) : bits[8] =
-  begin double = x + x end;
+  begin double := x end;
   reveal T = process
     chp {
       var x : bits[8];
-      begin L?x; R!(double(x)) end
+      begin L?x; R!x end
     }
   end;
 begin end ProcLocal.

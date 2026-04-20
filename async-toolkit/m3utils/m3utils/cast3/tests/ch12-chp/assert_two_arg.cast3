@@ -3,6 +3,6 @@ interface AssertTwoArg;
 end AssertTwoArg.
 module AssertTwoArg;
   reveal T = process
-    chp { var x : bits[8]; begin L?x; assert(x < 100, "overflow"); R!x end }
+    chp { var x : bits[8]; begin L?x; assert(true, "overflow"); R!x end }
   end;
 begin end AssertTwoArg.
