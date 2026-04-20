@@ -4,9 +4,9 @@
         (port "L" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "LoopGuarded" (exports "LoopGuarded")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (chp-block (seq (recv (ident "L") (ident "a")) (recv (ident "L") (ident "b")) (loop
+        (chp-block (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "a")) (recv (ident "L") (ident "b")) (loop
           (sel
                 (guard (gt (ident "a") (ident "b"))
                   (assign (ident "a") (sub (ident "a") (ident "b"))))

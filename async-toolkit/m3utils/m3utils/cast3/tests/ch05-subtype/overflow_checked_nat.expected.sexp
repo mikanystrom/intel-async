@@ -3,6 +3,6 @@
     (type-opaque "T" (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "OverflowCheckedNat" (exports "OverflowCheckedNat")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (assign (ident "a") (int-lit 100)) (send (ident "R") (ident "a"))))))))
+        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (seq (assign (ident "a") (int-lit 100)) (send (ident "R") (ident "a"))))))))))

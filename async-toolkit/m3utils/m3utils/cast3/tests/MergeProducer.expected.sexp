@@ -1,10 +1,10 @@
 (cast3-file
   (interface "MergeProducer"
-    (import "MergeTypes")
+    (import (ident "MergeTypes"))
     (type-opaque "T" (process-type
-        (port "Out" + (qualified-type "MergeTypes" "data_t")))))
+        (port "Out" + (field-access (ident "MergeTypes") "data_t")))))
   (module "MergeProducer" (exports "MergeProducer")
-    (import "MergeTypes")
-    (reveal "T" (process
+    (import (ident "MergeTypes"))
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "n" (qualified-type "MergeTypes" "data_t")) (assign (ident "n") (int-lit 42)) (send (ident "Out") (ident "n"))))))))
+        (chp-block (seq (var-decl "n" (field-access (ident "MergeTypes") "data_t")) (seq (assign (ident "n") (int-lit 42)) (send (ident "Out") (ident "n"))))))))))

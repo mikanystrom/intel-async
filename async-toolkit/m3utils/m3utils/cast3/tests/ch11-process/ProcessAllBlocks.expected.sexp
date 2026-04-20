@@ -4,9 +4,9 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "ProcessAllBlocks" (exports "ProcessAllBlocks")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (loop
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
           (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))       (subcells
 )       (prs "")       (env (named-env "test1"       (chp
         (seq (send (ident "L") (int-lit 42)) (recv-discard (ident "R"))))))))))

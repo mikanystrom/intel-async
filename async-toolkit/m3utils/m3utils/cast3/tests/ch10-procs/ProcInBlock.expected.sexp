@@ -8,6 +8,6 @@
       (formals (formal "v" - (nat-unbounded)))
       (nat-unbounded)
       (assign (ident "scale") (mul (ident "v") (int-lit 3))))
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (seq (recv (ident "L") (ident "x")) (send (ident "R") (call (ident "scale") (ident "x")))))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (call "scale" (ident "x")))))))))))

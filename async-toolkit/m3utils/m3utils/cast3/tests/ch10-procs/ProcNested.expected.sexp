@@ -10,7 +10,7 @@
     (func-def "outer"
       (formals (formal "x" - (nat-unbounded)))
       (nat-unbounded)
-      (assign (ident "outer") (add (call (ident "inner") (ident "x")) (int-lit 1))))
-    (reveal "T" (process
+      (assign (ident "outer") (add (call "inner" (ident "x")) (int-lit 1))))
+    (reveal (ident "T") (process
       (chp
-        (send (ident "R") (call (ident "outer") (int-lit 5))))))))
+        (send (ident "R") (call "outer" (int-lit 5))))))))

@@ -9,7 +9,7 @@
     (guarantee "output_count" (ge (ident "recv_count") (int-lit 0)))
     (invariant "flow" (ge (ident "sent") (ident "recv_count"))))
   (module "GhostContract" (exports "GhostContract")
-    (reveal "(ident "T")" (process
+    (reveal (ident "T") (process
       (chp
         (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (ghost-assign (ident "sent") (int-lit 0)) (ghost-assign (ident "recv_count") (int-lit 0)) (loop
           (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "recv_count") (add (ident "recv_count") (int-lit 1))) (send (ident "R") (ident "x")) (ghost-assign (ident "sent") (add (ident "sent") (int-lit 1)))))))))))))

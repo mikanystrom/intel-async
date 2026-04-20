@@ -5,9 +5,9 @@
         (port "B" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "PragmaInGuard" (exports "PragmaInGuard")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (loop
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
           (det-sel
                 (guard (probe (ident "A"))
                   (seq (recv (ident "A") (ident "x")) (pragma "max_cycles" ((int-lit 2))) (send (ident "R") (ident "x"))))

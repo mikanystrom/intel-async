@@ -8,6 +8,6 @@
       (formals (formal "x" - (bits-type (int-lit 8))))
       (bits-type (int-lit 8))
       (assign (ident "double") (add (ident "x") (ident "x"))))
-    (reveal "(ident "T")" (process
+    (reveal (ident "T") (process
       (chp
         (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (call "double" (ident "x")))))))))))

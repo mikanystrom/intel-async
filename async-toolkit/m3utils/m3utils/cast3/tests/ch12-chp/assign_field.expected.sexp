@@ -7,6 +7,6 @@
         (port "L" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "AssignField" (exports "AssignField")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "r" (named-type "h")) (var-decl "x" (bits-type (int-lit 8))) (chp-block (seq (recv (ident "L") (ident "x")) (assign (field-access (ident "r") "dst") (int-lit 0)) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "r" (ident "h")) (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (field-access (ident "r") "dst") (int-lit 0)) (send (ident "R") (ident "x"))))))))))

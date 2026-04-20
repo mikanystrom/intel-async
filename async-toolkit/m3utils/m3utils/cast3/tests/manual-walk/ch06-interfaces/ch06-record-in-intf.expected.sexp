@@ -4,5 +4,5 @@
         (field "fst" (nat-sugar-type (int-lit 8)))
         (field "snd" (nat-sugar-type (int-lit 8)))))
     (type-opaque "T" (process-type
-        (port "L" - (named-type "pair"))
-        (port "R" + (named-type "pair"))))))
+        (port "L" - (ident "pair"))
+        (port "R" + (ident "pair"))))))

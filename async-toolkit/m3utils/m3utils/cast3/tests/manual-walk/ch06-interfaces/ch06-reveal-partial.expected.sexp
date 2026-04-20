@@ -4,5 +4,5 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (interface "Derived"
-    (import "Base")
-    (reveal-partial "T" (qualified-type "Base" "T"))))
+    (import (ident "Base"))
+    (reveal-partial (ident "T") (field-access (ident "Base") "T"))))

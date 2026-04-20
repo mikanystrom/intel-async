@@ -4,9 +4,9 @@
         (port "L" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "LoopDetGuard" (exports "LoopDetGuard")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "done" (bool-type)) (chp-block (seq (assign (ident "done") (bool-lit #f)) (loop
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "done" (bool-type)) (seq (assign (ident "done") (bool-lit #f)) (loop
           (det-sel
                 (guard (eq (ident "done") (bool-lit #f))
                   (seq (recv (ident "L") (ident "x")) (det-sel

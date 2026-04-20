@@ -5,7 +5,7 @@
         (port "R" + (nat-sugar-type (int-lit 8)))))
     (ghost-var "last_val" (option-type (nat-sugar-type (int-lit 8)))))
   (module "GhostOption" (exports "GhostOption")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (seq (ghost-assign (ident "last_val") (none)) (loop
-          (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "last_val") (some (ident "x"))) (send (ident "R") (ident "x"))))))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (ghost-assign (ident "last_val") (none)) (loop
+          (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "last_val") (call "some" (ident "x"))) (send (ident "R") (ident "x"))))))))))))

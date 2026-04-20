@@ -6,7 +6,7 @@
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "SetGuard" (exports "SetGuard")
     (const-def "arith_ops" (set-literal (ident "opcode") "ADD" "SUB" "MUL" "DIV"))
-    (reveal "(ident "T")" (process
+    (reveal (ident "T") (process
       (chp
         (chp-block (seq (var-decl "op" (ident "opcode")) (loop
           (seq (recv (ident "L") (ident "op")) (det-sel

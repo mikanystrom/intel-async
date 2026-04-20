@@ -5,7 +5,7 @@
         (port "B" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "ProbeGuard" (exports "ProbeGuard")
-    (reveal "(ident "T")" (process
+    (reveal (ident "T") (process
       (chp
         (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (loop
           (det-sel

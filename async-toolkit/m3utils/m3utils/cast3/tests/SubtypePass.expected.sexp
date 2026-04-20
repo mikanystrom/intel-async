@@ -4,7 +4,7 @@
         (port "L" - (nat-type (int-lit 0) (int-lit 99)))
         (port "R" + (nat-type (int-lit 0) (int-lit 255))))))
   (module "SubtypePass" (exports "SubtypePass")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
         (loop
-          (seq (var-decl "x" (nat-type (int-lit 0) (int-lit 99))) (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))
+          (chp-block (seq (var-decl "x" (nat-type (int-lit 0) (int-lit 99))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))))

@@ -6,6 +6,6 @@
         (port "R" + (bool-type)))))
   (module "SetMembership" (exports "SetMembership")
     (const-def "arith_ops" (set-literal (ident "op") "add" "sub" "mul"))
-    (reveal "(ident "T")" (process
+    (reveal (ident "T") (process
       (chp
         (chp-block (seq (var-decl "code" (ident "op")) (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (ident "code") (val (ident "x") (ident "op"))) (send (ident "R") (set-member (ident "code") (ident "arith_ops")))))))))))

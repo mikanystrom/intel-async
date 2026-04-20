@@ -4,15 +4,15 @@
   (interface "WidgetTypes"
     (type-def "token_b" (nat-sugar-type (int-lit 16))))
   (interface "CrossBrand"
-    (import "TokenTypes")
-    (import "WidgetTypes")
+    (import (ident "TokenTypes"))
+    (import (ident "WidgetTypes"))
     (type-opaque "T" (process-type
-        (port "A" - (qualified-type "TokenTypes" "token_a"))
-        (port "B" + (qualified-type "WidgetTypes" "token_b")))))
+        (port "A" - (field-access (ident "TokenTypes") "token_a"))
+        (port "B" + (field-access (ident "WidgetTypes") "token_b")))))
   (module "CrossBrand" (exports "CrossBrand")
-    (import "TokenTypes")
-    (import "WidgetTypes")
-    (reveal "T" (process
+    (import (ident "TokenTypes"))
+    (import (ident "WidgetTypes"))
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "a" (qualified-type "TokenTypes" "token_a")) (loop
-          (seq (recv (ident "A") (ident "a")) (send (ident "B") (ident "a"))))))))))
+        (chp-block (seq (var-decl "a" (field-access (ident "TokenTypes") "token_a")) (loop
+          (seq (recv (ident "A") (ident "a")) (send (ident "B") (ident "a")))))))))))

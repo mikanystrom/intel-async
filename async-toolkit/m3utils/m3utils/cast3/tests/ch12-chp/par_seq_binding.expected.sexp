@@ -5,6 +5,6 @@
         (port "B" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "ParSeqBinding" (exports "ParSeqBinding")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (var-decl "r" (bits-type (int-lit 8))) (chp-block (seq (assign (ident "r") (int-lit 0)) (par (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b"))) (send (ident "R") (add (ident "a") (ident "b")))))))))))
+        (chp-block (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (var-decl "r" (bits-type (int-lit 8))) (seq (assign (ident "r") (int-lit 0)) (par (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b"))) (send (ident "R") (add (ident "a") (ident "b")))))))))))

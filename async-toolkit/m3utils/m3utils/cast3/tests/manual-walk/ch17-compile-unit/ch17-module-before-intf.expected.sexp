@@ -1,6 +1,6 @@
 (cast3-file
   (module "MBI" (exports "MBI")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))
       (chp

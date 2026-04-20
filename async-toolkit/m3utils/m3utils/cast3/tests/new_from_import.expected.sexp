@@ -4,14 +4,14 @@
     (type-def "byte" (nat-sugar-type (int-lit 8)))
     (const-def "WIDTH" (int-lit 32)))
   (interface "UseFrom"
-    (from-import "DataTypes" "word")
+    (from-import (ident "DataTypes") "word")
     (type-opaque "T" (process-type
-        (port "L" - (named-type "word"))
-        (port "R" + (named-type "word")))))
+        (port "L" - (ident "word"))
+        (port "R" + (ident "word")))))
   (module "UseFrom" (exports "UseFrom")
-    (from-import "DataTypes" "word")
-    (from-import "DataTypes" (as "WIDTH" "W"))
-    (reveal "T" (process
+    (from-import (ident "DataTypes") "word")
+    (from-import (ident "DataTypes") (as "WIDTH" "W"))
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (named-type "word")) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (ident "word")) (loop
+          (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))))

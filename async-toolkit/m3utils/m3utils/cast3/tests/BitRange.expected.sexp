@@ -5,7 +5,7 @@
         (port "Lo" + (bits-type (int-lit 8)))
         (port "Hi" + (bits-type (int-lit 8))))))
   (module "BitRange" (exports "BitRange")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (bits-type (int-lit 32))) (loop
-          (seq (recv (ident "A") (ident "x")) (send (ident "Lo") (bit-range (ident "x") (int-lit 7) (int-lit 0))) (send (ident "Hi") (bit-range (ident "x") (int-lit 31) (int-lit 24)))))))))))
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 32))) (loop
+          (seq (recv (ident "A") (ident "x")) (send (ident "Lo") (bit-range (ident "x") (int-lit 7) (int-lit 0))) (send (ident "Hi") (bit-range (ident "x") (int-lit 31) (int-lit 24))))))))))))

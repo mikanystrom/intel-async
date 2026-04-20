@@ -22,7 +22,7 @@
         (port "N" - (nat-sugar-type (int-lit 8)))
         (port "R" + (bool-type)))))
   (module "MutualRecur" (exports "MutualRecur")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "n" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "N") (ident "n")) (send (ident "R") (call "is_even" (ident "n")))))))))))
+        (chp-block (seq (var-decl "n" (nat-sugar-type (int-lit 8))) (loop
+          (seq (recv (ident "N") (ident "n")) (send (ident "R") (call "is_even" (ident "n"))))))))))))

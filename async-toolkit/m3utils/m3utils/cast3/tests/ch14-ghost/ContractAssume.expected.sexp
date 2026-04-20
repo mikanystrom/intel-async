@@ -6,7 +6,7 @@
     (ghost-var "n" (nat-unbounded))
     (assume "positive_input" (gt (ident "n") (int-lit 0))))
   (module "ContractAssume" (exports "ContractAssume")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (loop
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
           (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))))

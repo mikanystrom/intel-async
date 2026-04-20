@@ -2,13 +2,14 @@
   (interface "Firmware"
     (const-def "SIZE" (int-lit 256))
     (type-def "instr" (bits-type (int-lit 32))))
-  (generic-interface "CPU" (params (param-interface "FW"))
+  (interface "CPU" (params (param-interface "FW"))
     (type-opaque "T" (process-type
         (port "Addr" + (nat-type (int-lit 0) (sub (field-access (ident "FW") "SIZE") (int-lit 1))))
-        (port "Instr" - (qualified-type "FW" "instr")))))
-  (generic-module "CPU" (params (param-interface "FW")) (exports "CPU")
-    (reveal "T" (process
+        (port "Instr" - (field-access (ident "FW") "instr")))))
+  (module "CPU" (exports "CPU")
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl-init "pc" (nat-type (int-lit 0) (sub (field-access (ident "FW") "SIZE") (int-lit 1))) (int-lit 0)) (loop
-          (seq (send (ident "Addr") (ident "pc")) (var-decl "i" (qualified-type "FW" "instr")) (recv (ident "Instr") (ident "i")) (print (ident "i")) (assign (ident "pc") (mod (add (ident "pc") (int-lit 1)) (field-access (ident "FW") "SIZE"))))))))))
-  (interface-inst "FirmwareCPU" "CPU" (actuals (ident "Firmware"))))
+        (chp-block (seq (var-decl "pc" (nat-type (int-lit 0) (sub (field-access (ident "FW") "SIZE") (int-lit 1)))) (seq (assign (ident "pc") (int-lit 0)) (loop
+          (seq (send (ident "Addr") (ident "pc")) (chp-block (seq (var-decl "i" (field-access (ident "FW") "instr")) (seq (recv (ident "Instr") (ident "i")) (print (ident "i")) (assign (ident "pc") (mod (add (ident "pc") (int-lit 1)) (field-access (ident "FW") "SIZE")))))))))))))))
+  (derived-interface "FirmwareCPU" (instantiated-type (ident "CPU") (actuals (ident "Firmware")))
+))

@@ -8,7 +8,7 @@
         (port "Q" + (nat-sugar-type (int-lit 16)))
         (port "R" + (nat-sugar-type (int-lit 16))))))
   (module "PercentSlash" (exports "PercentSlash")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "a" (nat-sugar-type (int-lit 16))) (var-decl "q" (nat-sugar-type (int-lit 16))) (var-decl "r" (nat-sugar-type (int-lit 16))) (loop
-          (seq (recv (ident "A") (ident "a")) (assign (ident "q") (div (ident "a") (int-lit 7))) (assign (ident "r") (mod (ident "a") (int-lit 7))) (send (ident "Q") (ident "q")) (send (ident "R") (ident "r"))))))))))
+        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 16))) (var-decl "q" (nat-sugar-type (int-lit 16))) (var-decl "r" (nat-sugar-type (int-lit 16))) (loop
+          (seq (recv (ident "A") (ident "a")) (assign (ident "q") (div (ident "a") (int-lit 7))) (assign (ident "r") (mod (ident "a") (int-lit 7))) (send (ident "Q") (ident "q")) (send (ident "R") (ident "r")))))))))))

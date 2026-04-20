@@ -5,7 +5,7 @@
         (port "L" - (nat-type (int-lit 0) (int-lit 15)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "SharedArray" (exports "SharedArray")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "idx" (nat-type (int-lit 0) (int-lit 15))) (chp-block (loop
+        (chp-block (seq (var-decl "idx" (nat-type (int-lit 0) (int-lit 15))) (loop
           (seq (recv (ident "L") (ident "idx")) (send (ident "R") (array-access (ident "lookup") (ident "idx"))))))))))))

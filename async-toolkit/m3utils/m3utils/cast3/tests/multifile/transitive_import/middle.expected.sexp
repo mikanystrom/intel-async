@@ -1,6 +1,6 @@
 (cast3-file
   (interface "Middle"
-    (import "Base")
+    (import (ident "Base"))
     (type-def "pair" (record-type
-        (field "a" (qualified-type "Base" "value"))
-        (field "b" (qualified-type "Base" "value"))))))
+        (field "a" (field-access (ident "Base") "value"))
+        (field "b" (field-access (ident "Base") "value"))))))
