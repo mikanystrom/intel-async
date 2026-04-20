@@ -264,7 +264,14 @@
                   ;; (interface-inst "MipsArith" "ArithOps" (actuals ...))
                   ;; Demand-load the generic source name (3rd element)
                   (resolve-import-name! (caddr decl) global-env))
-                 ((interface generic-interface module generic-module)
+                 ((derived-interface)
+                  ;; (derived-interface "MipsArith" (instantiated-type (ident "ArithOps") (actuals ...)))
+                  ;; Demand-load the generic source from the instantiated-type
+                  (let ((parent-type (caddr decl)))
+                    (if (and (pair? parent-type)
+                             (eq? (car parent-type) 'instantiated-type))
+                        (resolve-import-name! (sexp-name (cadr parent-type)) global-env))))
+                 ((interface generic-interface module generic-module derived-interface)
                   ;; Process imports nested inside bodies
                   (for-each
                    (lambda (item)
@@ -289,14 +296,42 @@
                   (env-bind! global-env (cadr decl) decl))
                  (else #f))))
          (cdr file-sexp))
-        ;; Third pass: instantiate generics (interface-inst) before
-        ;; processing interfaces, since interfaces may import the
-        ;; instantiated names (e.g., import MipsArith after
+        ;; Third pass: instantiate generics (interface-inst and
+        ;; derived-interface) before processing interfaces, since
+        ;; interfaces may import the instantiated names
+        ;; (e.g., import MipsArith after
         ;; interface MipsArith = ArithOps(32))
         (for-each
          (lambda (decl)
-           (if (and (pair? decl) (eq? (car decl) 'interface-inst))
-               (process-interface-inst! decl global-env)))
+           (if (pair? decl)
+               (case (car decl)
+                 ((interface-inst)
+                  (process-interface-inst! decl global-env))
+                 ((derived-interface)
+                  ;; Convert derived-interface to interface-inst format
+                  ;; and process. derived-interface has:
+                  ;;   (derived-interface "Name" parent-type-expr body...)
+                  ;; where parent-type-expr is (instantiated-type (ident "G") (actuals ...))
+                  (let* ((inst-name (cadr decl))
+                         (parent (caddr decl))
+                         (body (cdddr decl)))
+                    (if (and (pair? parent)
+                             (eq? (car parent) 'instantiated-type))
+                        ;; Has actuals: convert to interface-inst
+                        (let* ((gen-name (sexp-name (cadr parent)))
+                               (actuals-clause (caddr parent))
+                               (inst-decl `(interface-inst ,inst-name ,gen-name ,actuals-clause)))
+                          (process-interface-inst! inst-decl global-env))
+                        ;; No actuals: just an alias — register the
+                        ;; parent interface under the new name
+                        (let ((parent-name (sexp-name parent)))
+                          (let ((ir (or (env-lookup global-env parent-name)
+                                        (env-lookup-import global-env parent-name))))
+                            (if ir
+                                (begin
+                                  (env-bind! global-env inst-name ir)
+                                  (env-import! global-env ir))))))))
+                 (else #f))))
          (cdr file-sexp))
         ;; Fourth pass: register interfaces and modules
         (for-each
@@ -1675,6 +1710,11 @@
                             (check-strap-value! strap-name strap-type val)
                             (loop (cdr straps) (cdr vals)
                                   (cons (cons strap-name val) acc))))))))))))
+
+;; list-head: take exactly n elements (standard Scheme, not in mscheme)
+(define (list-head lst n)
+  (if (<= n 0) '()
+      (cons (car lst) (list-head (cdr lst) (- n 1)))))
 
 ;; Safe list-head: take at most n elements
 (define (list-head-safe lst n)
