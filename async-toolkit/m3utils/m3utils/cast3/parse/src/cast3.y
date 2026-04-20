@@ -10,36 +10,21 @@ top_list:
   cons                     top_list top_level
 
 top_level:
-  interface                T_INTERFACE T_IDENT ';' decl_list T_END T_IDENT '.'
-  module                   T_MODULE T_IDENT ';' decl_list T_BEGIN T_END T_IDENT '.'
-  module_exp               T_MODULE T_IDENT T_EXPORTS export_list ';' decl_list T_BEGIN T_END T_IDENT '.'
-  intf_inst                T_INTERFACE T_IDENT '=' qualified_name '(' actual_list ')' T_END T_IDENT '.'
-  intf_inst_short          T_INTERFACE T_IDENT '=' qualified_name '(' actual_list ')' ';'
-  module_no_begin          T_MODULE T_IDENT ';' decl_list T_END T_IDENT '.'
-  module_exp_no_begin      T_MODULE T_IDENT T_EXPORTS export_list ';' decl_list T_END T_IDENT '.'
-  implicit_generic_intf    T_INTERFACE T_IDENT '(' param_list ')' ';' decl_list T_END T_IDENT '.'
-  implicit_generic_mod     T_MODULE T_IDENT '(' param_list ')' ';' decl_list T_BEGIN T_END T_IDENT '.'
-  implicit_generic_mod_nb  T_MODULE T_IDENT '(' param_list ')' ';' decl_list T_END T_IDENT '.'
-  implicit_generic_mod_exp T_MODULE T_IDENT '(' param_list ')' T_EXPORTS export_list ';' decl_list T_BEGIN T_END T_IDENT '.'
-  implicit_generic_mod_exp_nb T_MODULE T_IDENT '(' param_list ')' T_EXPORTS export_list ';' decl_list T_END T_IDENT '.'
-  module_inst              T_MODULE T_IDENT '=' qualified_name '(' actual_list ')' T_END T_IDENT '.'
-  module_inst_short        T_MODULE T_IDENT '=' qualified_name '(' actual_list ')' ';'
-  module_extends           T_MODULE T_IDENT T_EXTENDS qualified_name ';' elab_if_body T_END T_IDENT '.'
+  interface                T_INTERFACE T_IDENT opt_params ';' decl_list T_END T_IDENT '.'
+  module                   T_MODULE T_IDENT opt_exports ';' decl_list T_BEGIN T_END T_IDENT '.'
+  derived_intf             T_INTERFACE T_IDENT '=' lvalue ';' decl_list T_END T_IDENT '.'
 
-qualified_name:
-  plain                    T_IDENT
-  qualified                T_IDENT '.' T_IDENT
+opt_params:
+  empty
+  params                   '(' param_list ')'
+
+opt_exports:
+  empty
+  exports                  T_EXPORTS export_list
 
 export_list:
-  single                   qualified_name
-  cons                     export_list ',' qualified_name
-
-elab_if_body:
-  single                   elab_if_item
-  cons                     elab_if_body elab_if_item
-
-elab_if_item:
-  subcell                  subcells_stmt
+  single                   lvalue
+  cons                     export_list ',' lvalue
 
 decl_list:
   empty
@@ -47,47 +32,38 @@ decl_list:
 
 decl:
   import                   T_IMPORT import_list ';'
-  from_import              T_FROM qualified_name T_IMPORT from_import_names ';'
+  from_import              T_FROM lvalue T_IMPORT from_import_names ';'
   type_def                 T_TYPE T_IDENT '=' type_expr ';'
   type_proc_def            T_TYPE T_IDENT '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
   type_opaque              T_TYPE T_IDENT T_SUBTYPE type_expr ';'
   const                    T_CONST T_IDENT '=' expr ';'
   var_decl                 T_VAR ident_list ':' type_expr ';'
   var_decl_init            T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
-  reveal_proc              T_REVEAL T_IDENT '=' T_PROCESS process_block_list T_END ';'
-  reveal_proc_ports        T_REVEAL T_IDENT '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
-  reveal_type              T_REVEAL T_IDENT '=' type_expr ';'
-  reveal_partial           T_REVEAL T_IDENT T_SUBTYPE qualified_name ';'
-  reveal_partial_inst      T_REVEAL T_IDENT T_SUBTYPE qualified_name '(' actual_list ')' '.' T_IDENT ';'
-  reveal_ext_proc          T_REVEAL T_IDENT '=' T_EXTERNAL T_PROCESS '=' T_IDENT T_STRING_LIT ';'
+  reveal_proc              T_REVEAL lvalue '=' T_PROCESS process_block_list T_END ';'
+  reveal_proc_ports        T_REVEAL lvalue '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
+  reveal_type              T_REVEAL lvalue '=' type_expr ';'
+  reveal_partial           T_REVEAL lvalue T_SUBTYPE lvalue ';'
+  reveal_ext_proc          T_REVEAL lvalue '=' T_EXTERNAL T_PROCESS '=' T_IDENT T_STRING_LIT ';'
   assume_expr              T_ASSUME T_IDENT ':' expr ';'
   guarantee_expr           T_GUARANTEE T_IDENT ':' expr ';'
   invariant_expr           T_INVARIANT T_IDENT ':' expr ';'
   ghost_var                T_GHOST T_VAR T_IDENT ':' type_expr ';'
-  proc_signature           T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
-  proc_signature_void      T_PROCEDURE T_IDENT '(' formal_list ')' ';'
-  proc_decl                T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
-  proc_decl_void           T_PROCEDURE T_IDENT '(' formal_list ')' '=' '(' func_body ')' ';'
-  proc_begin               T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
-  proc_begin_named         T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END T_IDENT ';'
-  proc_begin_void          T_PROCEDURE T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END ';'
-  proc_begin_void_named    T_PROCEDURE T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END T_IDENT ';'
-  proc_var_begin           T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_VAR var_block_items T_BEGIN func_body T_END T_IDENT ';'
-  proc_var_begin_void      T_PROCEDURE T_IDENT '(' formal_list ')' '=' T_VAR var_block_items T_BEGIN func_body T_END T_IDENT ';'
-  task_decl                T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' '(' func_body ')' ';'
-  task_decl_void           T_TASK T_IDENT '(' formal_list ')' '=' '(' func_body ')' ';'
-  task_begin               T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END ';'
-  task_begin_void          T_TASK T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END ';'
-  ext_proc                 T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr ';'
-  ext_proc_void            T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ';'
-  task_signature           T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
-  task_signature_void      T_TASK T_IDENT '(' formal_list ')' ';'
-  ext_task                 T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ':' type_expr ';'
-  ext_task_void            T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ';'
-  ext_proc_bind            T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_IDENT T_STRING_LIT ';'
-  ext_proc_bind_void       T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' '=' T_IDENT T_STRING_LIT ';'
-  ext_task_bind            T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_IDENT T_STRING_LIT ';'
-  ext_task_bind_void       T_EXTERNAL T_TASK T_IDENT '(' formal_list ')' '=' T_IDENT T_STRING_LIT ';'
+  proc_sig                 T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type ';'
+  proc_def                 T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' proc_body ';'
+  task_sig                 T_TASK T_IDENT '(' formal_list ')' opt_return_type ';'
+  task_def                 T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' proc_body ';'
+  ext_proc                 T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type ';'
+  ext_proc_bind            T_EXTERNAL T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_IDENT T_STRING_LIT ';'
+
+opt_return_type:
+  empty
+  typed                    ':' type_expr
+
+proc_body:
+  paren                    '(' func_body ')'
+  block                    T_BEGIN func_body T_END
+  block_named              T_BEGIN func_body T_END T_IDENT
+  var_block                T_VAR var_block_items T_BEGIN func_body T_END T_IDENT
 
 func_body:
   assign                   T_IDENT '=' expr
@@ -98,8 +74,8 @@ import_list:
   cons                     import_list ',' import_item
 
 import_item:
-  plain                    qualified_name
-  renamed                  qualified_name T_AS T_IDENT
+  plain                    lvalue
+  renamed                  lvalue T_AS T_IDENT
 
 from_import_names:
   single                   from_import_name
@@ -158,16 +134,20 @@ subcells_stmt:
   chan_decl                 T_VAR T_IDENT ':' type_expr ';'
   chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr ';'
   chan_decl_slack           T_VAR T_IDENT ':' type_expr T_SLACK expr ';'
-  instance_simple          T_VAR T_IDENT ':' qualified_name '(' port_binding_list ')' new_inst_tail ';'
-  array_inst_simple        T_VAR T_IDENT '[' T_IDENT ']' ':' qualified_name '(' port_binding_list ')' new_inst_tail ';'
-  new_instance             T_VAR T_IDENT ':' T_NEW qualified_name '(' port_binding_list ')' new_inst_tail ';'
-  new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW qualified_name '(' port_binding_list ')' new_inst_tail ';'
+  instance                 T_VAR T_IDENT ':' lvalue '(' port_binding_list ')' new_inst_tail ';'
+  array_inst               T_VAR T_IDENT '[' T_IDENT ']' ':' lvalue '(' port_binding_list ')' new_inst_tail ';'
+  new_instance             T_VAR T_IDENT ':' T_NEW lvalue '(' port_binding_list ')' new_inst_tail ';'
+  new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW lvalue '(' port_binding_list ')' new_inst_tail ';'
   elab_loop                '<' T_IDENT ':' range ':' elab_body '>'
   elab_if                  '[' expr T_ARROW elab_if_body ']'
 
 elab_body:
   single                   subcells_stmt
   cons                     elab_body subcells_stmt
+
+elab_if_body:
+  single                   subcells_stmt
+  cons                     elab_if_body subcells_stmt
 
 new_inst_tail:
   empty
@@ -185,7 +165,6 @@ port_binding:
 param_list:
   empty
   single                   param
-  comma_cons               param_list ',' param
   semi_cons                param_list ';' param
 
 param:
@@ -227,14 +206,12 @@ type_expr:
   set                      T_SET T_OF type_expr
   array                    T_ARRAY '[' expr T_DOTDOT expr ']' T_OF type_expr
   open_array               T_ARRAY T_OF type_expr
-  array_enum               T_ARRAY qualified_name T_OF type_expr
+  array_enum               T_ARRAY lvalue T_OF type_expr
   represents               T_REPRESENTS type_expr T_AS encoding
   port_type                T_PORT type_expr
   shared_type              T_SHARED type_expr
   nil_type                 T_NIL
-  qname                    qualified_name
-  inst_type                qualified_name '(' actual_list ')'
-  inst_qual_type           qualified_name '(' actual_list ')' '.' T_IDENT
+  named_type               lvalue
 
 port_list:
   empty
@@ -298,7 +275,6 @@ chp_par_group:
 
 chp_atomic:
   lval_action              lvalue chp_lval_suffix
-  proc_call                lvalue '(' expr_list ')'
   skip                     T_SKIP
   assert_paren             T_ASSERT '(' expr ')'
   assert_msg               T_ASSERT '(' expr ',' expr ')'
@@ -311,18 +287,16 @@ chp_atomic:
   loop_guarded             '*' '[' expr T_ARROW chp_body ']'
   paren                    '(' chp_stmt_seq ')'
   var_decl                 T_VAR ident_list ':' type_expr
-  var_decl_init            T_VAR ident_list ':' type_expr '=' expr
+  var_decl_init            T_VAR ident_list ':' type_expr T_ASSIGN expr
   ghost_var_decl           T_GHOST T_VAR ident_list ':' type_expr
-  ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr '=' expr
+  ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr
   ghost_assign             T_GHOST lvalue T_ASSIGN expr
   chp_elab_loop            '<' T_IDENT ':' range ':' chp_body '>'
   chp_elab_par_loop        '<' ',' T_IDENT ':' range ':' chp_body '>'
   chp_block                T_BEGIN chp_body T_END
   chp_var_block            T_VAR var_block_items T_BEGIN chp_body T_END
-  chp_proc_def             T_PROCEDURE T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END
-  chp_proc_def_void        T_PROCEDURE T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END
-  chp_task_def             T_TASK T_IDENT '(' formal_list ')' ':' type_expr '=' T_BEGIN func_body T_END
-  chp_task_def_void        T_TASK T_IDENT '(' formal_list ')' '=' T_BEGIN func_body T_END
+  chp_proc_def             T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END
+  chp_task_def             T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END
 
 chp_lval_suffix:
   assign                   T_ASSIGN expr
@@ -341,6 +315,7 @@ chp_lval_suffix:
   recv_discard             '?'
   inc                      T_PLUS_PLUS
   dec                      T_MINUS_MINUS
+  call                     '(' expr_list ')'
 
 var_block_items:
   single                   var_block_item
@@ -348,10 +323,9 @@ var_block_items:
 
 var_block_item:
   plain                    ident_list ':' type_expr ';'
-  init                     ident_list ':' type_expr '=' expr ';'
+  init                     ident_list ':' type_expr T_ASSIGN expr ';'
   with_var                 T_VAR ident_list ':' type_expr ';'
-  with_var_init            T_VAR ident_list ':' type_expr '=' expr ';'
-  init_assign              ident_list T_ASSIGN expr ';'
+  with_var_init            T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
 
 guard_list:
   single                   guard
