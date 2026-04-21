@@ -80,7 +80,61 @@ Summary of the 10 rules:
 9. **Strap ports for configuration.** Denormal on/off, rounding mode.
 10. **Comments say why.** The CHP says how; comments say why and what the invariant is.
 
-## mscheme Idioms
+## mscheme and Modula-3
+
+### The interpreter is a compiled M3 binary
+
+The CHP-3 interpreter is NOT a standalone Scheme script. It is
+a **compiled Modula-3 binary** with mscheme embedded. This means:
+
+- **All of Modula-3 is available from Scheme.** Any M3 interface
+  can be made callable from Scheme via `SchemeStubs`.
+- **Do not work around missing M3 functionality in pure Scheme.**
+  If you need wall-clock time, add `SchemeStubs("Time")` to the
+  m3makefile and call `Time.Now()` from Scheme. Do NOT fake it
+  with step counts.
+- **The binary is rebuilt per-design** to include the right M3
+  modules for FFI (`external procedure` declarations).
+
+### How to expose M3 to Scheme
+
+1. The M3 interface must exist (e.g., `Time.i3` in `libm3`).
+2. Add `SchemeStubs("Time")` to the m3makefile.
+3. `sstubgen` generates `TimeSchemeStubs.i3`/`.m3` automatically.
+4. In Scheme, call `(Time.Now)` — the stub is registered at startup.
+
+Example m3makefile for the interpreter:
+```
+import("libm3")
+import("mscheme")
+import("cast3runtime")
+
+SchemeStubs("Time")           (* wall-clock *)
+SchemeStubs("Fmt")            (* formatting *)
+SchemeStubs("CastMemory")     (* external memory model *)
+
+Smodule("interp")
+Smodule("elaborate")
+program("cast3interp")
+```
+
+### Key M3 interfaces available
+
+| Interface | Purpose | Package |
+|-----------|---------|---------|
+| `Time` | Wall-clock time | libm3 |
+| `Fmt` | Number/text formatting | libm3 |
+| `Text` | String operations | m3core |
+| `Rd`, `Wr` | I/O streams | libm3 |
+| `FileRd`, `FileWr` | File I/O | libm3 |
+| `Process` | OS process control | libm3 |
+| `Random` | Random number generation | libm3 |
+| `Mpz` | Arbitrary-precision integers | m3core |
+| `CastPort` | CHP channel operations | cast3runtime |
+| `CastProcess` | Process entry points | cast3runtime |
+| `CastM3` | M3 boundary interface | cast3runtime |
+
+### mscheme Idioms
 
 - Use `(newline)` not `\n` in display strings (mscheme doesn't interpret `\n`).
 - Use `(string #\newline)` for NL constants.
@@ -88,6 +142,8 @@ Summary of the 10 rules:
 - Hash tables: `(require-modules "hashtable")`, then `(make-string-hash-table N)`.
 - `sort` takes a comparison: `(sort lst <)`.
 - `filter` is available: `(filter pred lst)`.
+- **To call M3**: `(ModuleName.ProcName arg1 arg2)` — if SchemeStubs
+  were generated for that module.
 
 ## File Conventions
 

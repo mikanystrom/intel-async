@@ -24,6 +24,12 @@ done right so it can be built on tomorrow. NO SHORTCUTS.
    "expected" to make numbers look good. Every unimplemented
    check is a tracked work item. Report: "54 semantic checks
    not yet implemented" — not "94 skip."
+7. **The interpreter is a compiled M3 binary.** It is NOT a
+   standalone Scheme script. All of Modula-3 is available
+   via `SchemeStubs`. Need wall-clock time? Add
+   `SchemeStubs("Time")` and call `Time.Now()`. Need random
+   numbers? `SchemeStubs("Random")`. Do NOT reimplement M3
+   functionality in pure Scheme. See AGENTS.md for details.
 
 ## What This Project Is
 
