@@ -189,7 +189,8 @@ run_multifile() {
     local pass=0 fail=0 skip=0
     local start=$(date +%s)
     if [ -d "$CAST3_DIR/tests/multifile" ]; then
-        for d in $(find "$CAST3_DIR/tests/multifile" -mindepth 1 -type d | sort); do
+        for d in "$CAST3_DIR"/tests/multifile/*/; do
+            [ -d "$d" ] || continue
             # Try each .cast3 file in the directory — pass if ANY parses
             local found=0
             for f in "$d"*.cast3; do
