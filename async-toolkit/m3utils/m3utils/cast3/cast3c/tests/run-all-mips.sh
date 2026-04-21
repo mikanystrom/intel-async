@@ -215,14 +215,14 @@ OV
     # ================================================================
     cd build/src
     BUILD_OK=0
-    if cm3 -override > /tmp/cm3-$TEST.log 2>&1; then
+    if cm3 -override > /tmp/cm3-${TEST}-$$.log 2>&1; then
         BUILD_OK=1
     fi
     cd ../..
 
     if [ "$BUILD_OK" -eq 0 ]; then
         echo "FAIL $TEST — M3 build failed"
-        grep "error" /tmp/cm3-$TEST.log | grep -v "warning\|already\|ignoring" | head -3
+        grep "error" /tmp/cm3-${TEST}-$$.log | grep -v "warning\|already\|ignoring" | head -3
         fail=$((fail + 1))
         continue
     fi
