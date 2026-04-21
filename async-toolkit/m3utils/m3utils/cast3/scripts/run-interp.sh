@@ -76,6 +76,7 @@ EXPR="${EXPR}(set! *elab-errors* (quote ())) "
 EXPR="${EXPR}(with-output-to-file \"/dev/null\" (lambda () (elaborate-file \"${SEXP_FILE}\"))) "
 EXPR="${EXPR}(define *flat* (elaborate (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p))))) "
 EXPR="${EXPR}(load \"${ELAB_DIR}/interp.scm\") "
+EXPR="${EXPR}(register-repr-types-from-sexp! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
 
 # Check for .inputs file: contains Scheme expression for channel-inputs
 # e.g., ((\"L\" 10 20 30)) feeds values 10,20,30 to port L
