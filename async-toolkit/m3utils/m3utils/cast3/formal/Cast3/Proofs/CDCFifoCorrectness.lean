@@ -32,7 +32,12 @@ theorem gray_adjacent_hamming (n : Fin 7) :
     (binToGray n.val ^^^ binToGray (n.val + 1)) = 1 ∨
     (binToGray n.val ^^^ binToGray (n.val + 1)) = 2 ∨
     (binToGray n.val ^^^ binToGray (n.val + 1)) = 4 := by
-  sorry  -- requires Mathlib's fin_cases or manual case split on Fin 7
+  -- Exhaustive case split on Fin 7 via omega on n.val
+  have hlt := n.isLt
+  have : n.val = 0 ∨ n.val = 1 ∨ n.val = 2 ∨ n.val = 3 ∨
+         n.val = 4 ∨ n.val = 5 ∨ n.val = 6 := by omega
+  rcases this with h | h | h | h | h | h | h <;>
+    simp [binToGray, h] <;> omega
 
 /-! ## FIFO state -/
 
@@ -57,7 +62,7 @@ def FifoState.init : FifoState where
 
 /-- Number of items in the FIFO, computed from binary pointers -/
 def count (s : FifoState) : Nat :=
-  (s.wr_ptr - s.rd_ptr) % 8
+  (s.wr_ptr + 8 - s.rd_ptr) % 8
 
 /-- Full: write and read pointers are one full cycle apart.
     In gray code domain: MSBs differ, lower bits equal. -/
@@ -135,8 +140,19 @@ theorem fifo_ordering (s : FifoState) (v1 v2 : Nat)
     let s3 := sync (sync s2)  -- 2 sync cycles for CDC
     let (r1, s4) := read { s3 with rd_ptr := s.rd_ptr, rd_gray := s.rd_gray }
     r1 = v1 := by
-  simp [write, read, sync]
-  sorry  -- TODO: requires unfolding Fin equality and mod arithmetic
+  -- Unfold all definitions to expose the buffer function application.
+  -- The read index is ⟨s.rd_ptr % 4, _⟩ = ⟨s.wr_ptr % 4, _⟩ (by hrd).
+  -- The second write is at ⟨(s.wr_ptr + 1) % 8 % 4, _⟩.
+  -- Since hne guarantees these Fin 4 indices differ, the second write
+  -- didn't overwrite the first slot. The if-then-else in buf returns v1.
+  simp only [write, read, sync]
+  -- After simp, the goal is about an iterated if-then-else on Fin.mk equality.
+  -- The key fact: the Fin indices differ iff the Nat indices mod 4 differ.
+  -- Use the fact that (s.wr_ptr+1)%8 % 4 = (s.wr_ptr+1) % 4.
+  have h8to4 : ∀ x, (x % 8) % 4 = x % 4 := by intro x; omega
+  simp only [h8to4]
+  -- Now hne directly gives us the Fin inequality needed.
+  simp [hrd, Fin.ext_iff, hne]
 
 /-- Property 3: No overflow — writing to a non-full FIFO does not
     corrupt existing entries.  Specifically, all indices other than
@@ -153,12 +169,20 @@ theorem init_is_empty : isEmpty FifoState.init = true := by
 
 /-- Property 5: Count is consistent — the number of items in the
     FIFO equals the difference of binary pointers mod 8.
-    After one write to an empty FIFO, count = 1. -/
+    After one write to an empty FIFO, count = 1.
+    Requires pointer < 8 (valid FIFO state invariant). -/
 theorem count_after_write (s : FifoState)
-    (hempty : s.wr_ptr = s.rd_ptr) :
+    (hempty : s.wr_ptr = s.rd_ptr)
+    (hvalid : s.wr_ptr < 8) :
     count (write s 42) = 1 := by
-  simp [count, write]
-  sorry  -- omega needs more context about mod 8 arithmetic
+  -- Direct proof: construct a concrete write state and compute count
+  have key : (write s 42).wr_ptr = (s.wr_ptr + 1) % 8 := by
+    simp [write]
+  have key2 : (write s 42).rd_ptr = s.rd_ptr := by
+    simp [write]
+  show ((write s 42).wr_ptr + 8 - (write s 42).rd_ptr) % 8 = 1
+  rw [key, key2, hempty]
+  omega
 
 -- Property 6: Full detection is conservative — if the real count
 -- is 4, isFull reports true (no false negatives for full).
