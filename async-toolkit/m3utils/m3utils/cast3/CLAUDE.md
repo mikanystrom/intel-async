@@ -24,6 +24,12 @@ done right so it can be built on tomorrow. NO SHORTCUTS.
    "expected" to make numbers look good. Every unimplemented
    check is a tracked work item. Report: "54 semantic checks
    not yet implemented" — not "94 skip."
+7. **The interpreter is a compiled M3 binary.** It is NOT a
+   standalone Scheme script. All of Modula-3 is available
+   via `SchemeStubs`. Need wall-clock time? Add
+   `SchemeStubs("Time")` and call `Time.Now()`. Need random
+   numbers? `SchemeStubs("Random")`. Do NOT reimplement M3
+   functionality in pure Scheme. See AGENTS.md for details.
 
 ## What This Project Is
 
@@ -37,6 +43,7 @@ done right so it can be built on tomorrow. NO SHORTCUTS.
 cast3/
 ├── parse/src/          Parser (Modula-3, generates S-expression ASTs)
 ├── elaborate/src/      Elaborator + synthesis + extraction (Scheme, runs in mscheme)
+├── interp/src/         Interpreter binary (Modula-3 + mscheme, SchemeStubs for FFI)
 ├── formal/Cast3/       Lean 4 formalization (Syntax.lean, Basic.lean, Proofs/, Examples/)
 ├── tests/              Test files (.cast3 + .expected.sexp + .expected-error)
 │   └── synth/          Generated SystemVerilog + testbenches
@@ -56,6 +63,30 @@ cd cast3/parse/src && cm3 -override
 ```
 
 Binary lands at `cast3/parse/ARM64_DARWIN/cast3fe`.
+
+### Interpreter (cast3interp)
+
+```sh
+cd cast3/interp/src
+env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override
+```
+
+Binary lands at `cast3/interp/ARM64_DARWIN/cast3interp`.
+
+Usage:
+```sh
+cast3interp eval '(display (Time.Now)) (newline)'   # evaluate Scheme expression
+cast3interp eval '(load "path/to/script.scm")'      # load and run a Scheme file
+cast3interp repl                                      # interactive REPL
+```
+
+The interpreter is a compiled M3 binary with mscheme embedded.
+`Time.Now`, `Fmt.Int`, and any other M3 interface exposed via
+`SchemeStubs` in the m3makefile are callable from Scheme.
+
+**Agents**: If you need a new M3 interface stubbed into the
+interpreter (e.g., for `external procedure`), **STOP and ask
+the supervisor**. You cannot rebuild this binary yourself.
 
 ### Lean Proofs
 
@@ -100,10 +131,11 @@ CAST-3 syntax differs from C/Verilog. Get these right:
 | Assignment | `:=` | `=` |
 | Equality | `=` | `==` |
 | Not-equal | `#` | `!=` |
-| Modulo | `mod` | `%` |
-| Integer division | `div` | `/` |
+| Truncated div/mod | `/`, `%` | Don't confuse with `div`/`mod` (floored) |
+| Floored div/mod | `div`, `mod` | Don't confuse with `/`/`%` (truncated) |
+| Bitwise operators | `&`, `\|`, `^`, `~` | `and`, `or`, `xor`, `not` |
 | Declarations | `var x : nat[8]` | `nat[8] x` |
-| Record types | `record (...)` | `structure` or `struct` |
+| Record types | `record ... end` | `structure` or `struct` |
 | Behavioral block | `chp { }` | `csp { }` |
 | Type brackets | `nat[8]`, `bits[W]` | `nat(8)`, `bits(W)` |
 | Field access | `x::field` | `x.field` |
@@ -125,10 +157,10 @@ All parser output and elaboration input/output must follow `cast3/contracts/sexp
 
 | Agent | Responsibility | Branch |
 |-------|---------------|--------|
-| A | Parser (cast3.y/l/t, cast3ParseExt.e, Main.m3) | `cast3-agent-a` |
-| B | Elaboration, synthesis, RTL emission (Scheme) | `cast3-agent-b` |
-| C | Tests, documentation, reviews | `cast3-agent-c` |
-| D | Lean formalization, proofs, extraction | `cast3-agent-d` |
+| A | Elaborator, interpreter, multi-file | `cast3-agent-a` |
+| B | Lean proofs, extraction, refinement | `cast3-agent-b` |
+| C | Parser, grammar, language surface | `cast3-agent-c` |
+| D | Synthesis, marked-graph, RTL emission | `cast3-agent-d` |
 
 ## Git Workflow
 
@@ -148,44 +180,6 @@ All parser output and elaboration input/output must follow `cast3/contracts/sexp
 | `doc/cast3-examples.tex` | Examples booklet (real patterns) |
 | `doc/cast3-tutorial.tex` | Step-by-step tutorial for new agents |
 | `doc/review-parser-agent-c.md` | Parser review with 13 findings |
-
-## Current Status (validated 2026-04-08)
-
-See `doc/validation-report.md` for detailed tables.
-
-### Working
-
-- **Parser**: 82/86 tests pass, 0 fail, 4 xfail (known parser gaps). All 13 design files parse.
-- **Elaboration**: Type checking works for 7/19 error categories (bits/nat, branded, enum, subrange, overflow). Basic extends/replace works for single-file cases.
-- **Lean formalization**: 36 example files extracted, all compile. 13 proof files, 11 at T3 (0 sorry). `lake build` succeeds for all three targets (Cast3, Cast3Examples, Cast3Proofs).
-- **RTL synthesis**: Buffer, Counter, Stage, GCD, SHA256 emitted as SV with testbenches (11 SV files).
-- **Test suite**: 86 .cast3 files (47 positive, 22 error, 4 regression, 5 integration, 8 type-check/extends).
-- **Trust chain**: Buffer and Pipeline have COMPLETE T3 chains (spec → Lean → SV → proof, 0 sorry).
-- **Tooling**: `run-tests.sh` (full regression), `cast3-check` (per-design verification status).
-
-### Known Parser Gaps (4 XFAIL regression tests)
-
-Documented in `doc/review-parser-agent-c.md`:
-
-1. `[guard -> ...]` (elab_if) in extends and subcells — not implemented
-2. `bitsize(T)` / `bytesize(T)` — tokens declared, not in primary_expr
-3. CHP elab loops `<i:N:body>` and reduce loops — not in chp_atomic
-4. `<i:N: replace ...>` in extends body — not implemented
-
-Note: `import X as Y` was previously a gap but Agent A fixed it.
-
-### Known Elaborator Gaps (12/19 error categories uncaught)
-
-12 semantic error tests parse but are not caught by the elaborator. See `doc/verification-status-2026-04-08.md` for the full list. Key missing: duplicate identifiers, undeclared names, import cycles, replacement port checking, reveal validation.
-
-### Known Proof Gaps
-
-- SlackElasticityReal.lean: 4 sorry (general n-process case)
-- NetworkSemantics.lean: 2 sorry (compositional framework)
-
-### Biggest Blocker
-
-**Multi-file import resolution** (open #1). The elaborator processes one file at a time. Every multi-file design (SHA-256, FP, UART) is blocked.
 
 ## Scheme Environment
 

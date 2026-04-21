@@ -1,0 +1,31 @@
+% Copyright (c) 2026 Mika Nystrom.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+%
+% cast3interp — CHP-3 interpreter binary
+%
+% Compiled M3 binary with mscheme embedded. M3 interfaces
+% are available from Scheme via SchemeStubs.
+%
+% To add FFI for a CHP-3 design that uses external procedures,
+% add SchemeStubs("ModuleName") here and rebuild.
+
+import ("libm3")
+import ("cit_util")
+import ("mscheme")
+import ("modula3scheme")
+import ("sstubgen")
+import ("parseparams")
+
+% Core M3 interfaces for the interpreter
+SchemeStubs ("Time")
+SchemeStubs ("Fmt")
+
+% Add external procedure modules here, e.g.:
+% SchemeStubs ("CastMemory")
+% SchemeStubs ("CastSyscall")
+
+ExportSchemeStubs ("cast3interp")
+importSchemeStubs ()
+
+implementation ("Main")
+program ("cast3interp")

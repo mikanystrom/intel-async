@@ -244,32 +244,62 @@ code to identify the exact functions, data structures, and
 invariants relevant to each open item.  Proposed changes are
 tentative unless marked otherwise.
 
+All line numbers and code excerpts are from git commit
+\texttt{daad3b081} of the \texttt{intel-async} repository.
+Source root: \texttt{csp/src/}.
+
 \subsection{Call-by-reference: existing code}
 
-The copy-in/copy-out mechanism lives in
-\texttt{inline.scm}, function \texttt{handle-actual}
-(line~19, nested inside \texttt{inline-evals}).
+\subsubsection{Copy-in/copy-out prolog and epilog}
 
-For each actual/formal pair in a function call:
-\begin{enumerate}[nosep]
-\item Creates a fresh variable \texttt{copyin-id} =
-  formal + unique suffix (line~60).
-\item Creates a copy-in assignment: \texttt{copyin-id := actual}
-  (line~61, \texttt{newass-in}).
-\item Creates a copy-out assignment: \texttt{actual := copyin-id}
-  (line~105, \texttt{newass-out}).
-\item Uses the formal's direction (\texttt{in}, \texttt{out},
-  \texttt{inout}) to decide which copies to emit:
-  \texttt{in}/\texttt{inout} $\to$ prolog;
-  \texttt{out}/\texttt{inout} $\to$ epilog.
-\end{enumerate}
+The value-result mechanism lives in \texttt{inline.scm},
+function \texttt{handle-actual} (line~19, nested inside
+\texttt{inline-evals}).
+
+For each actual/formal pair, the key code (lines~53--127) is:
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\footnotesize]
+;; inline.scm:60-61 -- create copyin variable and assignment
+(copyin-id   (symbol-append formal-id call-sfx))
+(newass-in   (make-assign `(id ,copyin-id) actual))
+
+;; inline.scm:104-105 -- create copyout assignment
+(newass-out  (make-assign actual `(id ,copyin-id)))
+
+;; inline.scm:117-123 -- direction-based selection
+(cons (if (member formal-dir '(in inout))
+          (list newvar newass-in)     ; prolog
+          (list newvar))
+      (if (member formal-dir '(inout out))
+          (list newass-out)           ; epilog
+          '()))
+\end{lstlisting}
 
 \texttt{handle-func} (line~131) assembles the complete inlined
-call as a \texttt{sequence} node: prolog + renamed body +
-result assignment + epilog.
+call at lines~190--196:
 
-\textbf{Invariant:} the copyin variable is a true copy, not an
-alias.  For non-simple operands (arrays, structs), only
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\footnotesize]
+;; inline.scm:190-196
+(seq (cons 'sequence
+       (append copyin        ; prolog declarations+assignments
+               fnamvarlst    ; return variable declaration
+               (list fdef1text)  ; renamed function body
+               (list assign-result)  ; result := return-var
+               copyout)))   ; epilog assignments
+\end{lstlisting}
+
+\textbf{Files involved:}
+\begin{itemize}[nosep]
+\item \texttt{inline.scm}: \texttt{handle-actual} (line~19),
+  \texttt{handle-func} (line~131).
+\item \texttt{functions.scm}: \texttt{uniquify-function-text}
+  (line~44) --- renames variables in inlined body.
+\item \texttt{clarify.scm}: \texttt{clarify-type} (line~18)
+  --- computes copyin variable type.
+\end{itemize}
+
+\textbf{Invariant:} the copyin variable is a true copy, not
+an alias.  For non-simple operands (arrays, structs), only
 \texttt{in} direction is supported (line~82: error if not
 \texttt{in}).
 
@@ -325,28 +355,97 @@ Function \texttt{make-selection-implementation} (line~13)
 classifies each selection as \emph{local} (data-dependent
 guards) or \emph{waiting} (channel-sensitive guards).
 
-For waiting selections, \texttt{convert-waiting-if-array}
-(line~282) builds the runtime loop.  The following locations
-assume a \textbf{fixed, statically known guard count}:
+\subsubsection{The core routine: \texttt{convert-waiting-if-array}}
+
+This function (\texttt{selection.scm}, line~282) builds
+the complete runtime selection loop.  The following excerpt
+shows every location that assumes a fixed guard count:
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\footnotesize]
+;; selection.scm:282-394
+(define (convert-waiting-if-array wif last)
+  (let* ((wif-clauses  (get-waiting-if-clauses wif))
+         (dummies      (map get-waiting-if-clause-dummy wif-clauses))
+
+         ;; [FIXED-N-1] line 294: compile-time guard count
+         (n            (length wif-clauses))
+
+         (selected     (tg 'next))
+         (arrnm        (tg 'next 'arr))
+
+         ;; [FIXED-N-2] lines 300-303: literal array range
+         (arr-rng      `(range ,*big0* ,(bn (- n 1))))
+         (arrdecl      (make-var1-decl arrnm
+                          `(array ,arr-rng ,*default-boolean-type*)))
+
+         ;; [FIXED-N-3] lines 304-306: statically enumerate indices
+         (arridxs      (map bn (count-execute n identity)))
+         (arr          (map (lambda(idx)
+                          `(array-access (id ,arrnm) ,idx))
+                        arridxs))
+
+         ;; [FIXED-N-4] lines 308-310: one assignment per guard
+         (arrasses     (map (lambda(a g) `(assign ,a (id ,g)))
+                            arr dummies))
+
+         ;; [FIXED-N-5] lines 312-326: fair-selection loop
+         ;;   with literal modulo n
+         (sel-ass-loop `(sequential-loop ,loop-dummy ,arr-rng
+                         (if ((array-access (id ,arrnm)
+                               (% (+ (id ,loop-dummy) (id ,last))
+                                  ,(bn n)))       ; <-- literal n
+                              (sequence
+                                (assign (id ,selected)
+                                  (% (+ (id ,loop-dummy) (id ,last))
+                                     ,(bn n)))    ; <-- literal n
+                                (assign (id ,last) (id ,selected)))))))
+
+         ;; [FIXED-N-6] lines 329-335: sensitivity and guardeval
+         ;;   built by map over static list
+         (sensit    (uniq eq? (apply append
+                    (map get-waiting-if-clause-sensitivity
+                         wif-clauses))))
+         (guardeval (cons 'sequence
+                    (map get-waiting-if-clause-guardeval
+                         wif-clauses)))
+
+         ;; [FIXED-N-7] lines 337-343: dispatch if
+         ;;   enumerates each guard index
+         (lif-clauses (map (lambda(wif-cl arridx)
+                       `((== (id ,selected) ,arridx)
+                         ,(get-waiting-if-clause-command wif-cl)))
+                     wif-clauses arridxs))
+         ...))
+\end{lstlisting}
+
+Seven locations marked \texttt{[FIXED-N-1]} through
+\texttt{[FIXED-N-7]} depend on a compile-time guard count.
+
+\subsubsection{Additional files involved}
+
 \begin{itemize}[nosep]
-\item Line~294: \texttt{n = (length wif-clauses)} ---
-  compile-time count.
-\item Lines~300--303: boolean array declared with literal
-  range \texttt{0..n-1}.
-\item Lines~304--306: array indices statically enumerated
-  via \texttt{count-execute}.
-\item Lines~308--310: guard-to-array copy: one static
-  assignment per guard.
-\item Lines~312--326: fair-selection loop with literal
-  modulo~$n$.
-\item Lines~337--343: dispatch \texttt{if} enumerates each
-  guard by index.
+\item \texttt{selection.scm}: \texttt{make-selection-implementation}
+  (line~13), \texttt{implement-waiting-if} (line~111),
+  \texttt{convert-waiting-if-array} (line~282).
+\item \texttt{do.scm}: \texttt{remove-do} (line~13) --- converts
+  \texttt{do}/\texttt{nondet-do} to \texttt{while}+\texttt{if}
+  by extracting guards from the do body.  Also assumes fixed list.
+\item \texttt{sensitivity.scm}: computes static port sensitivity
+  sets; would need extension for array-port ranges.
+\item \texttt{blocking.scm}: \texttt{unroll-parallel-loops}
+  (line~237) requires \texttt{literal-range}.
+\item \texttt{codegen-m3.scm}: \texttt{m3-compile-local-if}
+  (line~3179), \texttt{m3-compile-lock-unlock} (line~3038),
+  \texttt{m3-compile-waitfor} (line~3083) --- these iterate
+  over lists and would work with variable-length.
 \end{itemize}
 
-\textbf{Proposed change:}  The guard list must become a
-\emph{loop body} rather than a statically enumerated list.
-Instead of $N$ separate \texttt{waiting-if} clauses, produce
-a single clause template parameterized by the loop variable:
+\subsubsection{Proposed change}
+
+The guard list must become a \emph{loop body} rather than
+a statically enumerated list.  Instead of $N$ separate
+\texttt{waiting-if} clauses, produce a single clause template
+parameterized by the loop variable:
 \begin{enumerate}[nosep]
 \item Runtime-sized boolean array \texttt{arr[0..N-1]}.
 \item Sequential loop: \texttt{for i := 0 to N-1 do
@@ -364,27 +463,54 @@ is sensitive to all elements of an array port.
 
 \subsection{Unbounded channel types: existing code}
 
-Channel width is determined in \texttt{vars.scm}, function
-\texttt{get-channel-type-bit-width} (line~401), which
-extracts a numeric width from the channel type descriptor.
-All callers assume this returns an integer.
+\subsubsection{Width extraction}
 
-In \texttt{codegen-m3.scm}:
+Channel width is determined in \texttt{vars.scm}, function
+\texttt{get-channel-type-bit-width} (line~401):
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\footnotesize]
+;; vars.scm:401-420
+(define (get-channel-type-bit-width channel-type)
+  (define (err)
+    (error "not a channel type I understand : " channel-type))
+  (cond ((eq? 'channel (car channel-type))
+         (if (eq? 'standard.channel.bd (cadr channel-type))
+             (caaddr channel-type)       ; extracts integer width
+             (err)))
+        ((eq? 'array (car channel-type))
+         (get-channel-type-bit-width (caddr channel-type)))
+        (else (err))))
+\end{lstlisting}
+
+This is the central enforcement point.  All callers assume
+this returns an integer.
+
+\subsubsection{Width-dependent codegen functions}
+
+In \texttt{codegen-m3.scm}, six functions assume numeric width:
 \begin{itemize}[nosep]
 \item \texttt{m3-convert-port-type-scalar} (line~1154) maps
-  width to an M3 interface name (\texttt{UInt8Chan},
-  \texttt{UInt32Chan}, etc.).
+  width to an M3 interface name (\texttt{UInt8Chan}, etc.).
+\item \texttt{m3-convert-port-ass-type} (line~1193) maps
+  to \texttt{UIntN} --- always unsigned integer.
 \item \texttt{m3-convert-port-ass-category} (line~1221)
-  classifies as native/wide based on numeric width comparison.
+  classifies as \texttt{native}/\texttt{wide} based on
+  numeric width comparison against \texttt{*target-word-size*}.
 \item \texttt{m3-compile-send} (line~2716) packs values into
   \texttt{Word.T} arrays via \texttt{ToWordArray}.
 \item \texttt{m3-compile-recv} (line~2775) unpacks from
-  \texttt{Word.T} arrays.
+  \texttt{Word.T} arrays via \texttt{FromWordArray}.
+\item \texttt{m3-write-int-intfs} (line~3409) generates
+  \texttt{UIntN.i3}/\texttt{.m3} files and m3makefile entries.
 \end{itemize}
+
+\subsubsection{Runtime channel generic}
 
 The M3 runtime generic \texttt{Channel.ig} is parameterized
 on a type providing \texttt{Width : CARDINAL}, with the
-buffer as \texttt{ARRAY OF Word.T}.
+buffer as \texttt{ARRAY OF Word.T}.  The channel stores
+\texttt{Item = ARRAY [0..NWords-1] OF Word.T} where
+\texttt{NWords} is derived from \texttt{Width}.
 
 \textbf{Proposed change:}  Add a \texttt{RefChannel} generic
 alongside \texttt{Channel}, parameterized on a type providing
@@ -405,44 +531,81 @@ the new code path: \texttt{m3-convert-port-type-scalar},
 
 \subsection{Variable scoping: existing code}
 
+\subsubsection{Symbol table}
+
 \texttt{cspc} has a symbol table with nested frames
 (\texttt{symtab.scm}, line~4: stack of hash tables pushed
-at \texttt{frame-kws}).  However, this scoping is
-\textbf{discarded before code generation}.  By codegen time,
-all variables are flattened.
+at \texttt{frame-kws}).  Frame keywords are defined in
+\texttt{cspc.scm}, line~1066:
+\texttt{do}, \texttt{if}, \texttt{nondet-if},
+\texttt{nondet-do}, \texttt{parallel-loop},
+\texttt{sequential-loop}.  However, this scoping is
+\textbf{discarded before code generation}.
 
-Declaration collection: \texttt{gen-decls}
-(\texttt{codegen.scm}, line~46) collects all \texttt{var1}
-statements globally; \texttt{filter-out-var1s} (line~17)
-strips them from the AST.  Variables are placed at two
-levels: frame-level (process RECORD) for shared/expensive
-variables, block-level (M3 VAR section) for the rest.
+\subsubsection{Declaration flattening}
 
-Name collision handling: \texttt{uniquify-one}
-(\texttt{cspc.scm}, line~990) renames multiply-declared
-variables by appending a unique suffix.  This is the
-mechanism needed but it operates on a flat model.
+\begin{itemize}[nosep]
+\item \texttt{codegen.scm}, \texttt{gen-decls} (line~46):
+  collects all \texttt{var1} statements globally via
+  \texttt{find-stmts}.
+\item \texttt{codegen.scm}, \texttt{filter-out-var1s}
+  (line~17): strips all \texttt{var1}s from the AST.
+\item \texttt{codegen.scm}, \texttt{get-shared-variables}
+  (line~130): finds variables referenced in 2+ blocks
+  (these become frame-level).
+\end{itemize}
 
-\textbf{Proposed change (approach~B --- keep hoisting,
-emit re-initialization):}
+\subsubsection{Variable placement in generated M3}
+
+Two levels:
+\begin{itemize}[nosep]
+\item Frame-level (process RECORD): \texttt{codegen-m3.scm},
+  \texttt{m3-frame-variables} (line~600) --- shared,
+  dynamic-int, wide, array, or struct variables.
+\item Block-level (M3 VAR section): \texttt{codegen-m3.scm},
+  \texttt{m3-write-block} (line~3306) --- everything else.
+\item Scope map: \texttt{m3-make-scope-map} (line~3570) ---
+  maps each variable to \texttt{port}/\texttt{process}/%
+  \texttt{block}/\texttt{parallel-dummy}.
+\end{itemize}
+
+\subsubsection{Name collision handling}
+
+\texttt{cspc.scm}, \texttt{uniquify-one} (line~990) renames
+multiply-declared variables by appending
+\texttt{-uniquify-temp-N}.  Uses \texttt{rename-id}
+(\texttt{rename.scm}, line~43) which performs a full AST
+rewrite of one symbol to another.
+
+\subsubsection{Proposed change (approach~B --- keep hoisting)}
+
 \begin{enumerate}[nosep]
-\item All variables still hoisted to block-local or
-  frame level (preserving current architecture).
+\item All variables still hoisted to block-local or frame
+  level (preserving current architecture).
 \item Make \texttt{uniquify-stmt} scope-aware: an inner
   \texttt{var x} shadowing an outer \texttt{var x} generates
   two distinct names.
 \item At each scope entry point, emit re-initialization
   assignments (\texttt{x := 0} or appropriate default).
-\item The \texttt{m3-make-scope-map} function
-  (\texttt{codegen-m3.scm}, line~3570) needs to handle
+\item \texttt{m3-make-scope-map} (line~3570) needs to handle
   same-name variables in different scopes as distinct entries.
 \end{enumerate}
 
-This preserves the flat declaration model but correctly
-implements scope semantics.  The alternative (approach~A:
-emit nested M3 \texttt{VAR\ldots BEGIN\ldots END} blocks)
-is cleaner but requires deeper changes to
-\texttt{m3-write-block}.
+\textbf{Files to modify:}
+\begin{itemize}[nosep]
+\item \texttt{cspc.scm}: \texttt{uniquify-one}/\texttt{uniquify-stmt}
+  (lines~990--1024).
+\item \texttt{codegen.scm}: \texttt{gen-decls} (line~46) ---
+  carry scope provenance.
+\item \texttt{codegen-m3.scm}: \texttt{m3-make-scope-map}
+  (line~3570), \texttt{m3-write-block} (line~3306).
+\item \texttt{rename.scm}: no changes needed ---
+  \texttt{rename-id} already works correctly.
+\end{itemize}
+
+The alternative (approach~A: emit nested M3
+\texttt{VAR\ldots BEGIN\ldots END} blocks) is cleaner but
+requires deeper changes to \texttt{m3-write-block}.
 
 \appendix
 \section{Selection Semantics (Nystr\"om 2025)}

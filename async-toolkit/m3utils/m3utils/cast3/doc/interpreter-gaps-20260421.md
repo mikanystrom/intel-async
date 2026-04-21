@@ -1,148 +1,90 @@
 # CHP-3 Interpreter: Gap Analysis
 
-Date: April 21, 2026.
+Date: April 21, 2026 (revised).
 
 ## Status
 
-1029 tests pass (main tree), 45/45 interpreter tests pass,
+894+ parse tests pass, 56 single-process interpreter tests pass,
 7/7 MIPS hex tests pass, 4/4 multi-process tests pass.
+cast3interp binary built with Time and Fmt stubs.
 
-## Statement Dispatch Gaps
+## Implemented (closed earlier today)
 
-### Replicated selection
+These gaps were listed in the initial version of this document
+and have since been closed:
 
-Parser emits `repl-det-sel` and `repl-nondet-sel` nodes.
-The interpreter has no dispatch for either. These are new
-CHP-3 constructs (ACT-style).
+- **cond-expr**: dispatcher handles both `cond-expr` and `if-expr` tags.
+- **min, max, abs, log2**: dispatched as builtin function calls.
+- **recv-discard**: reads channel value and discards it.
+- **var-decl-infer**: evaluates init expression, binds name.
+- **repl-det-sel, repl-nondet-sel**: expanded at runtime via
+  `repl-sel-expand`, evaluating guards over the replicated range.
+- **rep, abstract, decode**: representation conversion builtins
+  using the `*rep-type-tables*` registry.
+- **random(n)**: Scheme-level PRNG (adequate for simulation).
 
-Implementation: expand at runtime into a FOR loop evaluating
-guards into booleans, then select. Same reduction as the
-compiler back-end (see compiler-backend-opens-20260421.tex §2
-and Appendix A, Nyström 2025).
+## Open Gaps
 
-### recv-discard
+### Simulation builtins
 
-`L?` with no target variable. Parser emits `(recv-discard chan)`.
-Interpreter has no dispatch. Should read the value from the
-channel and discard it.
+| Builtin | Manual § | Status |
+|---------|----------|--------|
+| `walltime()` | §13.11.1 | `Time.Now` available via cast3interp; needs call dispatch wiring |
+| `simtime()` | §13.11.1 | Not implemented (needs simulation clock concept) |
+| `time()` | §13.11.1 | Not implemented (alias for simtime) |
 
-### var-decl-infer
+`walltime()` is now trivial: the cast3interp binary has
+`SchemeStubs("Time")`, so `(Time.Now)` returns epoch seconds.
+The interpreter just needs to recognize `walltime` as a builtin
+call and invoke `(Time.Now)`.
 
-`var x := expr` — type inferred from initializer. Parser emits
-`(var-decl-infer name init-expr)`. Interpreter has no dispatch.
-Should evaluate the init expression, bind the name to the
-resulting value (type is resolved by the elaborator via
-`static-type-of`).
+`simtime()` and `time()` require a simulation clock that
+advances on channel operations.  The multi-process scheduler
+tracks step counts but does not maintain a logical clock.
 
-## Expression Dispatch Gaps
+### Multi-process
 
-### cond-expr (name mismatch)
+| Gap | Description |
+|-----|-------------|
+| Parallel replication | `elab-par-loop` executes loop body sequentially.  Should instantiate concurrent processes in subcells context. |
+| Probe interaction | `#channel` (probe) works in expressions but its semantics in multi-process guards — where a probe depends on another process's pending communication — is untested and likely incomplete. |
+| MIPS pipeline | The 7-process pipeline (MiniMipsPipeline.cast3) has not been tested through the multi-process interpreter.  Individual stages pass (7/7 sequential), simple multi-process passes (4/4), but the full pipeline is untested. |
 
-Parser emits `(cond-expr cond e1 e2)`. Interpreter checks for
-`(if-expr ...)`. **Name mismatch** — the tag doesn't match.
-Either the interpreter needs a `cond-expr` case or the
-elaborator should rewrite `cond-expr` to `if-expr`.
+### FFI (Foreign Function Interface)
 
-### min, max, abs, log2
+The interpreter has no general FFI.  The MIPS interpreter
+(`interp-mips.scm`) hardcodes memory and syscall handlers.
+There is no mechanism to resolve `external procedure`
+declarations from .cast3 files.
 
-Documented in CHP-3 manual §13.11. Parser emits these as
-regular function calls: `(call "min" e1 e2)`, etc. The
-interpreter's call dispatch doesn't recognize them as builtins.
-
-### rep, abstract, decode
-
-Representation conversion builtins (CHP-3 manual §5.7).
-Parser emits `(rep e1 e2)`, `(abstract e)`, `(decode e1 e2)`.
-Interpreter has no dispatch for any of them.
-
-`abstract` was added to the parser grammar but never wired
-into the interpreter.
-
-## Multi-Process Gaps
-
-### Parallel replication
-
-`elab-par-loop` is dispatched but executes sequentially.
-For simulation correctness this may be acceptable (CHP
-parallel composition is interleaved anyway), but it should
-at minimum instantiate the loop body as concurrent processes
-when used in subcells context.
-
-### Probe in multi-process guards
-
-`#channel` (probe) is handled in expressions but its
-interaction with the multi-process scheduler — where a probe
-in one process depends on the state of another process's
-pending communication — is untested and likely incomplete.
-
-### MIPS pipeline
-
-The 7-process pipeline (MiniMipsPipeline.cast3) has not been
-tested through the multi-process interpreter. Individual stages
-work (MIPS sequential 7/7) and simple multi-process works
-(4/4), but the full pipeline is untested.
-
-## FFI (Foreign Function Interface)
-
-### Current state
-
-The interpreter has no general FFI. The MIPS interpreter
-(`interp-mips.scm`) hardcodes memory and syscall handlers as
-special cases. There is no mechanism to resolve `external
-procedure` declarations from .cast3 files.
-
-### Required architecture
-
-The interpreter runs inside mscheme, which runs inside a
-compiled M3 binary. For an M3 procedure to be callable from
-the interpreter:
-
-1. The M3 module must be compiled and linked into the binary.
-2. `SchemeStubs` must generate a Scheme-callable wrapper.
-3. The wrapper is registered in mscheme's global environment.
-4. The interpreter looks up the binding by module + name.
-
-This means the interpreter binary must be **rebuilt per-design**
-(or per-set-of-external-modules):
+Now that cast3interp exists as a compiled M3 binary, the
+architecture is clear:
 
 1. Scan the design's `external procedure` declarations.
-2. Determine which M3 modules are needed.
-3. Generate an m3makefile that imports those modules +
-   `SchemeStubs` for each.
-4. Build with cm3 (incremental — just linking new stubs).
-5. Run the resulting binary with the design.
+2. Add `SchemeStubs("ModuleName")` to the m3makefile.
+3. Rebuild cast3interp (supervisor only).
+4. The interpreter dispatches `external procedure` calls to
+   the M3 stubs via `(ModuleName.ProcName args...)`.
 
-The build infrastructure exists: `sstubgen` generates stubs,
-cm3 does incremental builds. The missing piece is the glue
-that reads `external procedure` declarations and generates the
-m3makefile.
+The missing piece is step 4: the interpreter's call dispatcher
+does not look up external procedure bindings in the mscheme
+global environment.
 
-### MIPS as first FFI client
+### Intra-process parallelism
 
-The MIPS memory model and syscall handler should be the first
-M3 modules exposed through proper FFI, replacing the hardcoded
-handlers in `interp-mips.scm`.
-
-## Simulation Builtins
-
-### Not implemented
-
-| Builtin | Manual § | Purpose |
-|---------|----------|---------|
-| `random(n)` | §13.11.1 | Random integer in [0, n) |
-| `simtime()` | §13.11.1 | Simulation time |
-| `walltime()` | §13.11.1 | Wall-clock time |
-| `time()` | §13.11.1 | Current time |
-
-These are simulation-only — not synthesizable.
+The `,` (parallel composition) operator and `(, i:N:body)`
+(parallel replication) execute their branches sequentially.
+For single-process interpretation this is semantically correct
+(CHP parallel composition is interleaved), but it means the
+interpreter cannot detect conflicts between parallel branches
+(e.g., two branches writing the same variable).
 
 ## Summary
 
-| Category | Items |
-|----------|-------|
-| Statement dispatch | 3 (repl-sel, recv-discard, var-decl-infer) |
-| Expression dispatch | 5 (cond-expr, min/max/abs/log2, rep/abstract/decode) |
+| Category | Open items |
+|----------|-----------|
+| Simulation builtins | 3 (walltime wiring, simtime, time) |
 | Multi-process | 3 (par replication, probe, MIPS pipeline) |
-| FFI | 1 (general mechanism + per-design rebuild) |
-| Simulation builtins | 4 (random, simtime, walltime, time) |
-| **Total** | **16** |
+| FFI | 1 (external procedure dispatch) |
+| Intra-process parallelism | 1 (sequential execution of `,`) |
+| **Total** | **8** |
