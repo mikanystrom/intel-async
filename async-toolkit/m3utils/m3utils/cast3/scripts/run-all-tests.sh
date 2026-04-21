@@ -96,24 +96,35 @@ run_parser_positive() {
     [ -n "$fails" ] && echo "$fails" > "$TMPDIR/parser_positive.fails"
 }
 
-# --- Parser error tests ---
-run_parser_error() {
-    local pass=0 fail=0 skip=0
+# --- Error tests (parse errors + semantic errors) ---
+run_error_tests() {
+    local pass=0 fail=0 skip=0 fails=""
     local start=$(date +%s)
     for f in "$CAST3_DIR"/tests/*.expected-error; do
         local base=$(basename "$f" .expected-error)
         local src="$CAST3_DIR/tests/${base}.cast3"
         [ -f "$src" ] || continue
-        "$CAST3FE" "$src" > /dev/null 2>&1
-        if [ $? -ne 0 ]; then
+        # Step 1: Try parsing
+        if ! "$CAST3FE" "$src" > /dev/null 2>&1; then
+            # Parser rejected → PASS (parse error caught)
+            pass=$((pass + 1))
+            continue
+        fi
+        # Step 2: Parser accepted — run elaborator to catch semantic errors
+        local elab_out
+        elab_out=$(CAST3_ROOT="$CAST3_DIR" "$CAST3C_DIR/cast3c-driver" "$src" --elaborate 2>&1)
+        if echo "$elab_out" | grep -q "^ERROR:"; then
+            # Elaborator caught a semantic error → PASS
             pass=$((pass + 1))
         else
-            # Parser accepted — check if it's a semantic error
+            # Neither parser nor elaborator caught it → SKIP
             skip=$((skip + 1))
+            fails="$fails $base"
         fi
     done
     local end=$(date +%s)
-    echo "parser_error $pass $fail $skip $((end-start))" > "$TMPDIR/parser_error"
+    echo "error_tests $pass $fail $skip $((end-start))" > "$TMPDIR/error_tests"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/error_tests.fails"
 }
 
 # --- Ops tests ---
@@ -506,7 +517,7 @@ run_cast3c_buffer() {
 
 # Launch all suites in parallel
 run_parser_positive &
-run_parser_error &
+run_error_tests &
 run_ops_tests &
 run_mips_hex &
 run_design_parse &
@@ -537,7 +548,7 @@ printf "%-24s %6s %6s %6s %6s\n" "------------------------" "------" "------" "-
 
 total_pass=0; total_fail=0; total_skip=0; total_time=0
 
-for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse multifile lean_build cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
+for suite in parser_positive error_tests ops manual_walk interactions chapter_tests mips_hex design_parse multifile lean_build cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
     if [ -f "$TMPDIR/$suite" ]; then
         read name p f s t < "$TMPDIR/$suite"
         printf "%-24s %6d %6d %6d %5ds\n" "$name" "$p" "$f" "$s" "$t"
@@ -558,7 +569,7 @@ if [ -f "$TMPDIR/sorry_count" ]; then
 fi
 
 # Failures detail
-for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
+for suite in parser_positive error_tests ops manual_walk interactions chapter_tests mips_hex design_parse cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
     if [ -f "$TMPDIR/${suite}.fails" ]; then
         echo "  $suite failures: $(cat $TMPDIR/${suite}.fails)"
     fi
@@ -568,7 +579,7 @@ echo ""
 
 # Save baseline if requested
 if [ "$SAVE_BASELINE" -eq 1 ]; then
-    cp "$TMPDIR"/parser_positive "$TMPDIR"/parser_error "$TMPDIR"/ops \
+    cp "$TMPDIR"/parser_positive "$TMPDIR"/error_tests "$TMPDIR"/ops \
        "$TMPDIR"/mips_hex "$TMPDIR"/design_parse "$TMPDIR"/multifile \
        "$TMPDIR"/lean_build "$TMPDIR"/cast3c_unit "$TMPDIR"/cast3c_buffer \
        "$CAST3_DIR/tests/" 2>/dev/null
