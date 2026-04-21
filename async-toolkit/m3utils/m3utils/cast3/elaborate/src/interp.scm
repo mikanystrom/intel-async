@@ -1424,6 +1424,14 @@
             (val (resolve-unpack raw-val ty)))
        (list 'done (env-set env name (type-check-assign ty val)) trace)))
 
+    ;; Variable declaration with inferred type: (var-decl-infer name init-expr)
+    ;; Type is inferred by the elaborator; interpreter just evaluates and binds.
+    ((eq? (car stmt) 'var-decl-infer)
+     (let* ((name (cadr stmt))
+            (init-expr (caddr stmt))
+            (val (eval-expr init-expr env channels)))
+       (list 'done (env-set env name val) trace)))
+
     ;; Assignment: (assign lhs rhs)
     ;; Supports ident and array-access lvalues.
     ((eq? (car stmt) 'assign)
