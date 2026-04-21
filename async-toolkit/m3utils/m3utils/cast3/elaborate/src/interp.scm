@@ -1017,6 +1017,16 @@
                 (let loop ((n 0) (v 1))
                   (if (>= v a) n
                       (loop (+ n 1) (* v 2)))))))
+       ;; random(x): random x-bit value in [0, 2^x) (manual §13.11.1)
+       (if (string=? proc-name "random")
+           (let ((x (eval-expr (car raw-args) env channels)))
+             (cond
+               ((< x 0)
+                (error (string-append "Runtime error: random("
+                        (number->string x)
+                        ") — argument must be non-negative.")))
+               ((= x 0) 0)
+               (else (random (arithmetic-shift 1 x)))))
        (let* ((proc-info (proc-table-lookup proc-name))
               (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
@@ -1093,7 +1103,7 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table — try foreign registry
-           (call-or-foreign proc-name raw-args env channels))))))))))))))
+           (call-or-foreign proc-name raw-args env channels)))))))))))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
