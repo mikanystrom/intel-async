@@ -37,23 +37,39 @@ features.
 \section{Call-by-reference}
 
 FCSP functions use \emph{value-result} parameter passing
-(copy-in at the prolog, copy-out at the epilog).  CHP-3
-procedures use Modula-3--style \emph{call-by-reference}:
-the callee operates directly on the caller's variable.
+(copy-in at the prolog, copy-out at the epilog; FCSP
+manual~\S3.2, ``Function call'').  CHP-3 procedures use
+Modula-3--style \emph{call-by-reference} (CHP-3 manual~\S11.1,
+``Procedures''; \S11.2, ``Parameter Directions'').  The callee
+operates directly on the caller's variable.
 
-For sequential code (which is most procedure bodies), the
-observable behavior is identical.  The difference matters only
-if the same variable is concurrently modified during the call,
-which does not occur in sequential CHP blocks.
+\texttt{cspc} compiles function calls by inlining: the function
+body is substituted at the call site, with prolog assignments
+(copy-in for~\texttt{-} parameters) and epilog assignments
+(copy-out for~\texttt{+} parameters) wrapping it.  There are
+no M3 procedure calls or \texttt{VAR} parameters in the
+generated code.
 
-The fix in \texttt{cspc} is to generate \texttt{VAR} parameters
-(M3 pass-by-reference) instead of the current value-copy
-prolog/epilog.  The change is localized to the code generator's
-function-call emission.
+For call-by-reference, the prolog and epilog must change.
+Instead of copying actuals into fresh local variables
+(value-result), the formals must be \emph{aliased} to the
+actuals.  In the inlined body, every reference to the formal
+parameter is replaced with a reference to the actual.  The
+prolog copies nothing for~\texttt{-} parameters (the actual
+is used directly); the epilog copies nothing for~\texttt{+}
+parameters (writes went directly to the actual).
+
+For sequential code (most procedure bodies), value-result and
+call-by-reference produce the same observable behavior.  The
+difference matters only if the same variable is concurrently
+modified during the call, which does not occur in sequential
+CHP blocks.  However, the implementation must still change to
+match CHP-3's specified semantics.
 
 \section{Replicated selection}
 
-CHP-3 introduces replicated selection (following ACT):
+CHP-3 introduces replicated selection (CHP-3 manual~\S12.11,
+``Replicated Selection''; syntax follows ACT~\cite{act}):
 \begin{lstlisting}
 ([] i : N : g(i) -> S(i))    (* deterministic *)
 (: i : N : g(i) -> S(i))     (* nondeterministic *)
@@ -61,20 +77,23 @@ CHP-3 introduces replicated selection (following ACT):
 These are new S-expression nodes (\texttt{repl-det-sel} and
 \texttt{repl-nondet-sel}) that \texttt{cspc} has never seen.
 
-Per the FCSP manual (\S3.3.3), guard evaluation order is
+Per the FCSP manual (\S3.3.3, ``Deterministic and
+nondeterministic guarded commands''), guard evaluation order is
 \emph{indeterminate}: the implementation may evaluate guards
 in any order, any number of times, provided that if $S_i$
-executes then $G_i$ was evaluated at least once beforehand.
-For deterministic selection, at most one guard is true
-(programmer guarantee).  For nondeterministic selection, any
-number of guards may be true and the implementation picks one.
+executes then $G_i$ was evaluated at least once beforehand
+(FCSP manual~\S3.3.4, ``Evaluation order of guarded
+commands'').  For deterministic selection, at most one guard is
+true (programmer guarantee).  For nondeterministic selection,
+any number of guards may be true and the implementation picks
+one.
 
 A valid implementation for both forms is a \texttt{FOR} loop
 that evaluates guards sequentially and selects the first true
 guard.  This is correct because the evaluation order is
 indeterminate and selecting the lowest-index true guard is one
 valid indeterminate choice.  If no guard is true, the selection
-blocks (Martin's semantics).
+blocks (Martin's semantics; FCSP manual~\S1.1.1).
 
 The code generation is straightforward: emit a \texttt{FOR}
 loop over the range, test each guard, branch on the first true
@@ -87,12 +106,15 @@ elaboration time is not always possible.
 
 \section{Unbounded types on channels}
 
-FCSP channels carry fixed-width data.  \texttt{cspc}'s
-compilation model assumes every channel has a known bit width,
-which determines register and wire allocation in the generated
-code.
+FCSP channels carry fixed-width data (FCSP manual~\S2.4,
+``Packed and fixed-width types''; \S2.5, ``Channels'').
+\texttt{cspc}'s compilation model assumes every channel has a
+known bit width, which determines register and wire allocation
+in the generated code.
 
-CHP-3 channels can carry types with no fixed bit width:
+CHP-3 permits unbounded types on channels (CHP-3 manual~\S5.9,
+``Channels''; \S5.1, ``Expression Semantics'').  CHP-3 channels
+can carry types with no fixed bit width:
 \begin{itemize}[nosep]
 \item \texttt{int} --- unbounded integer
 \item \texttt{nat} --- unbounded natural
@@ -122,8 +144,10 @@ works unchanged.
 \section{Variable scoping}
 
 CHP-3 uses M3-style \texttt{var\ldots begin\ldots end} blocks
-with lexical scoping.  FCSP declares all variables at the top
-of a process.  \texttt{cspc} expects a flat variable list.
+with lexical scoping (CHP-3 manual~\S13.16, ``Blocks'';
+following SRC-RR-52~\S4).  FCSP declares all variables at the
+top of a process (FCSP manual~\S2.1, ``Integer types'').
+\texttt{cspc} expects a flat variable list.
 
 It is unclear whether scoping can be resolved entirely in the
 front-end (flatten before \texttt{cspc} sees the code) or
