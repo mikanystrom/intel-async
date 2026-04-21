@@ -103,20 +103,18 @@ has been evaluated at least once, and this evaluation has taken
 place before the evaluation of $S_i$ has begun.''
 \end{quote}
 
-A valid implementation for both forms is a \texttt{FOR} loop
-that evaluates guards sequentially and selects the first true
-guard.  This is correct because the evaluation order is
-indeterminate and selecting the lowest-index true guard is one
-valid indeterminate choice.  If no guard is true, the selection
-blocks (Martin's semantics; FCSP manual~\S1.1.1).
+A reference implementation for selection with arbitrary guards
+is given in Appendix~\ref{app:selection} (Nystr\"om, April
+2025).  That document reduces any selection~--- including
+replicated selection~--- to sequential evaluation of all guards
+into boolean variables, followed by a simple deterministic
+selection on the booleans, with a \texttt{waitfor} on the
+\emph{activation set} when no guard is true.  The same
+reduction applies to the replicated forms: a \texttt{FOR} loop
+evaluates $N$~guards into booleans, then a simple selection
+picks one.
 
-The code generation is straightforward: emit a \texttt{FOR}
-loop over the range, test each guard, branch on the first true
-one.  The deterministic variant can skip remaining guards after
-finding the true one; the nondeterministic variant may do the
-same (indeterminate order permits it).
-
-The range bound $N$ may be a runtime value, so unrolling at
+The range bound~$N$ may be a runtime value, so unrolling at
 elaboration time is not always possible.
 
 \section{Unbounded types on channels}
@@ -198,5 +196,19 @@ Variable scoping & TBD & Needs investigation \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\appendix
+\section{Selection Semantics (Nystr\"om 2025)}
+\label{app:selection}
+
+The following is the complete text of
+\texttt{csp/simplecsp/cast/selection.txt}, a proposal for the
+semantics of selection in Fulcrum-CSP with arbitrary guard
+expressions.
+
+\bigskip
+\begin{small}
+\input{selection-appendix}
+\end{small}
 
 \end{document}
