@@ -453,9 +453,8 @@ run_e2e_mips() {
     local MIPS_RUNNER="$CAST3C_DIR/tests/run-all-mips.sh"
     if [ ! -x "$CAST3C_BIN" ] || [ ! -f "$MIPS_RUNNER" ]; then
         skip=1
-    elif ! command -v cm3 > /dev/null 2>&1; then
-        skip=1
     else
+        export PATH="/Users/mika/cm3/install/bin:$PATH"
         local out=$(bash "$MIPS_RUNNER" 2>&1)
         # Parse "Results: N ran, M failed, K skipped"
         local ran=$(echo "$out" | grep "Results:" | sed 's/.*: \([0-9]*\) ran.*/\1/')
