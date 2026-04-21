@@ -424,7 +424,7 @@ run_cspc_regression() {
 run_runtime_build() {
     local pass=0 fail=0 skip=0
     local start=$(date +%s)
-    if ! command -v cm3 > /dev/null 2>&1; then
+    if ! command -v cm3 > /dev/null 2>&1 && [ ! -x /Users/mika/cm3/install/bin/cm3 ]; then
         skip=1
     else
         local RUNTIME_SRC="$CAST3_DIR/runtime/src"
@@ -452,7 +452,7 @@ run_runtime_build() {
 run_e2e_mips() {
     local pass=0 fail=0 skip=0 fails=""
     local start=$(date +%s)
-    local CAST3C_BIN="$CAST3C_DIR/ARM64_DARWIN/cast3c"
+    local CAST3C_BIN="$CAST3C_DIR/cast3c-driver"
     local MIPS_RUNNER="$CAST3C_DIR/tests/run-all-mips.sh"
     if [ ! -x "$CAST3C_BIN" ] || [ ! -f "$MIPS_RUNNER" ]; then
         skip=1
