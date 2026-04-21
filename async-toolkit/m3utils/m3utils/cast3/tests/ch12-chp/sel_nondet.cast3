@@ -7,8 +7,8 @@ module SelNondet;
       var x : bits[8];
       begin
         L?x;
-        [ x > 5 -> R!1
-        : x > 3 -> R!2
+        [ true -> R!1
+        : ~true -> R!2
         : else -> R!0
         ]
       end

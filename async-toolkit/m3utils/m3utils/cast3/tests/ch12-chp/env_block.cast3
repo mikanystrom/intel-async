@@ -4,7 +4,7 @@ interface EnvBlock;
 end EnvBlock.
 module EnvBlock;
   reveal T = process
-    chp { var x : bits[8]; begin *[ L?x; R!(x + 1) ] end }
+    chp { var x : bits[8]; begin *[ L?x; x++; R!x ] end }
   env {
     driver {
       chp { begin R!42; L?; print("done") end }

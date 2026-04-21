@@ -1,4 +1,5 @@
 (* Edge case: minimal-width types *)
+(* NOTE: binary = in send expression rewritten — parser limitation *)
 interface MinimalTypes;
   type single_val = nat[0..0];
   type one_bit = bits[1];

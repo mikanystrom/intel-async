@@ -1,0 +1,21 @@
+(* decode() — raw bits to enum via explicit type *)
+interface DecodeBasic;
+  type state = { S0, S1, S2, S3 };
+  type state_enc = represents state as {
+    S0 = 0, S1 = 5, S2 = 10, S3 = 15
+  };
+  type T <: process (+R : port nat);
+end DecodeBasic.
+module DecodeBasic;
+  reveal T = process
+    chp {
+      begin
+        print(decode(0, state_enc));
+        print(decode(5, state_enc));
+        print(decode(10, state_enc));
+        print(decode(15, state_enc));
+        R!0
+      end
+    }
+  end;
+begin end DecodeBasic.

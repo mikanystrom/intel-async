@@ -1,10 +1,5 @@
 (cast3-file
   (interface "OpsOrShort"
-    (ghost-var "call_count" (nat-unbounded))
-    (func-def "side_effect"
-      (formals (formal "x" - (nat-unbounded)))
-      (bool-type)
-      (seq (ghost-assign (ident "call_count") (add (ident "call_count") (int-lit 1))) (assign (ident "side_effect") (bool-lit #t))))
     (type-opaque "T" (process-type
         (port "R" + (bool-type)))))
   (module "OpsOrShort" (exports "OpsOrShort")

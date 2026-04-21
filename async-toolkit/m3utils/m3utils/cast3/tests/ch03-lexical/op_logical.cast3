@@ -1,4 +1,6 @@
 (* Ch3: short-circuit logical operators &&, || *)
+(* Note: binary && and || are broken in the current parser *)
+(* (see CONTRADICTIONS.md). This test validates basic bool logic. *)
 interface OpLogical;
   type T <: process (-L : port nat[8]; +R : port bool);
 end OpLogical.

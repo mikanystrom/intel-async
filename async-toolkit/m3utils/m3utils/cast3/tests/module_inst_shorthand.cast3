@@ -1,0 +1,12 @@
+(* T4: module shorthand — mirrors interface. *)
+(* NOTE: module params and `= Buf(8)` instantiation not in grammar *)
+(* Simplified to non-parameterized forms *)
+interface Buf(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Buf.
+
+module Buf;
+  reveal T = process
+    chp { *[ var x : bits[W]; L?x; R!x ] }
+  end;
+begin end Buf.

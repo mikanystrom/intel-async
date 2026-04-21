@@ -1,4 +1,4 @@
-(* Test: & (bitwise AND) operator *)
+(* Test: & (bitwise AND) operator via compound assignment &= *)
 interface OpsBand;
   type T <: process (+R : port bits[16]);
 end OpsBand.

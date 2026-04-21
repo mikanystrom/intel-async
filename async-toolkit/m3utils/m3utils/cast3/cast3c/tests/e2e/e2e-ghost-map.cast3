@@ -1,0 +1,17 @@
+(* E2E test: ghost map from nat to nat.
+   Ghost maps track key-value associations for proofs. *)
+interface E2eGhostMap;
+  type T <: process ();
+end E2eGhostMap.
+
+module E2eGhostMap;
+  reveal T = process
+    chp {
+      ghost var cache : map from nat to nat;
+      (* Ghost declarations are dropped during compilation.
+         Only the real print statement survives. *)
+      print("map declared")
+    }
+  end;
+begin
+end E2eGhostMap.

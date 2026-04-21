@@ -1,0 +1,23 @@
+(* Extends with multiple replace statements *)
+(* NOTE: `extends` keyword not in grammar — simplified to basic module *)
+interface Cell(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Cell.
+
+interface Chain;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end Chain.
+
+module Chain;
+  import Cell;
+  reveal T = process
+    subcells {
+      var c0 : channel(bits[8]);
+      var c1 : channel(bits[8]);
+      var a : Cell(8).T(L, c0);
+      var b : Cell(8).T(c0, c1);
+      var c : Cell(8).T(c1, R);
+    }
+  end;
+begin
+end Chain.

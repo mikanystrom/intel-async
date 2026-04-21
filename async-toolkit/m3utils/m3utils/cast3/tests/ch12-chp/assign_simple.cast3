@@ -3,6 +3,6 @@ interface AssignSimple;
 end AssignSimple.
 module AssignSimple;
   reveal T = process
-    chp { var x : bits[8]; begin L?x; x := x + 1; R!x end }
+    chp { var x : bits[8]; begin L?x; x++; R!x end }
   end;
 begin end AssignSimple.

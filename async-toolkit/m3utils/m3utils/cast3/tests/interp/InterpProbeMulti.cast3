@@ -1,0 +1,69 @@
+(* Interpreter test: probe in multi-process selection.
+   Source sends 42 on channel c. Forwarder probes #L —
+   if data pending, receives and forwards to R.
+   Sink receives from R and prints. *)
+interface SourceP;
+  type T <: process (+Out : port nat[8]);
+end SourceP.
+
+module SourceP;
+  reveal T = process
+    chp {
+      begin
+        Out!42
+      end
+    }
+  end;
+begin
+end SourceP.
+
+interface ForwarderP;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ForwarderP.
+
+module ForwarderP;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ [ #L -> L?x; R!x ] ]
+      end
+    }
+  end;
+begin
+end ForwarderP.
+
+interface SinkP;
+  type T <: process (-In : port nat[8]);
+end SinkP.
+
+module SinkP;
+  reveal T = process
+    chp {
+      var v : nat[8];
+      begin
+        In?v;
+        print(v)
+      end
+    }
+  end;
+begin
+end SinkP.
+
+interface ProbeTop;
+  type T <: process ();
+end ProbeTop.
+
+module ProbeTop;
+  import SourceP, ForwarderP, SinkP;
+  reveal T = process
+    subcells {
+      var c1 : channel(nat[8]);
+      var c2 : channel(nat[8]);
+      var src : new SourceP.T(Out => c1);
+      var fwd : new ForwarderP.T(L => c1, R => c2);
+      var snk : new SinkP.T(In => c2);
+    }
+  end;
+begin
+end ProbeTop.

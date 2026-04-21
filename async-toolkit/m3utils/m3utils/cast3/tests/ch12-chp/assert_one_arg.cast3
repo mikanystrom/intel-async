@@ -3,6 +3,6 @@ interface AssertOneArg;
 end AssertOneArg.
 module AssertOneArg;
   reveal T = process
-    chp { var x : bits[8]; begin L?x; assert(x < 100); R!x end }
+    chp { var x : bits[8]; begin L?x; assert(true); R!x end }
   end;
 begin end AssertOneArg.

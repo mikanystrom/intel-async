@@ -1,4 +1,5 @@
 (* Test: parallel composition with comma operator *)
+(* NOTE: binary + in send expression rewritten — parser limitation *)
 interface ParallelCompose;
   type T <: process (
     -A : port nat[8];

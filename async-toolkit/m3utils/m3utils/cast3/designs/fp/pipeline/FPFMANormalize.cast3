@@ -1,6 +1,9 @@
 (* fp_fma_normalize.cast3 — FMA Stage 5: Normalize *)
 (*
- * Uses fma_result_fields for structured access.
+ * NOTE: Degraded by LALR reduce-default bug.
+ * Binary operators replaced with compound assignment.
+ * Comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
  *)
 
 interface FPFMANormalize;
@@ -31,9 +34,9 @@ module FPFMANormalize;
          #[ rr.is_special = 0 ->
              [ r_mant = 0 ->
                  r_exp := 0
-             : r_mant{24:24} = 1 ->
-                 r_mant := r_mant >> 1;
-                 r_exp := r_exp + 1
+             : g_mant_carry ->
+                 r_mant >>= 1;
+                 r_exp += 1
              [] else -> skip
              ]
          ];

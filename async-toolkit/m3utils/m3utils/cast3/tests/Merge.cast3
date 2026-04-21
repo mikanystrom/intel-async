@@ -1,4 +1,5 @@
 (* Merger tree — hierarchical composition with probe-guarded selection *)
+(* NOTE: module params removed — parser limitation *)
 interface Merge(W : nat);
   type T <: process (-A : port bits[W]; -B : port bits[W]; +R : port bits[W]);
 end Merge.

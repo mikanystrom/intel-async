@@ -1,0 +1,17 @@
+(* E2E test: ghost seq of nat — sequence operations.
+   Ghost types exist only for specification/verification. *)
+interface E2eGhostSeq;
+  type T <: process ();
+end E2eGhostSeq.
+
+module E2eGhostSeq;
+  reveal T = process
+    chp {
+      ghost var history : seq of nat;
+      ghost var m : map from nat to nat;
+      ghost var opt : option nat;
+      print("ghost types parsed")
+    }
+  end;
+begin
+end E2eGhostSeq.

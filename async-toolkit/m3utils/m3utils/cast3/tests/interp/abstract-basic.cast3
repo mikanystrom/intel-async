@@ -1,0 +1,22 @@
+(* abstract() — encoding value back to enum ordinal *)
+interface AbstractBasic;
+  type op = { ADD, SUB, MUL, DIV };
+  type op_enc = represents op as {
+    ADD = 0, SUB = 1, MUL = 2, DIV = 3
+  };
+  type T <: process (+R : port nat);
+end AbstractBasic.
+module AbstractBasic;
+  reveal T = process
+    chp {
+      begin
+        (* abstract(encoding) returns the encoding value itself *)
+        print(abstract(0));
+        print(abstract(1));
+        print(abstract(2));
+        print(abstract(3));
+        R!0
+      end
+    }
+  end;
+begin end AbstractBasic.

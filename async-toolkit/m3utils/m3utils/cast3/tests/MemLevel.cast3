@@ -1,0 +1,23 @@
+(* abstraction_with_process.cast3 — abstraction + process in same module *)
+(* NOTE: `abstraction` keyword not in grammar — simplified to just process *)
+
+interface MemLevel;
+  type ConcreteMem = array [0..255] of bits[8];
+  type AbstractMem = array [0..255] of nat;
+
+  (* abstraction ConcreteMem -> AbstractMem — not in grammar *)
+
+  type T <: process ();
+end MemLevel.
+
+module MemLevel;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      x := 42;
+      print(x)
+    }
+  end;
+
+begin
+end MemLevel.

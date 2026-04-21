@@ -20,7 +20,7 @@ module BlockNest;
          : x >= 128 -> R!inc(x)
          ]
        ]
-    end
+      end
     }
   end;
 begin

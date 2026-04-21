@@ -1,0 +1,14 @@
+(* simtime() starts at 0 before any channel operations *)
+interface SimtimeZero;
+  type T <: process (+R : port nat[8]);
+end SimtimeZero.
+module SimtimeZero;
+  reveal T = process
+    chp {
+      begin
+        print(simtime());
+        R!0
+      end
+    }
+  end;
+begin end SimtimeZero.

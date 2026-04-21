@@ -6,4 +6,4 @@
   (module "SeqComp" (exports "SeqComp")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "y" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (ident "y") (add (ident "x") (int-lit 1))) (send (ident "R") (ident "y"))))))))))
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "y" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (ident "y") (ident "x")) (post-inc (ident "y")) (send (ident "R") (ident "y"))))))))))

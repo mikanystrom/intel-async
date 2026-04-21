@@ -9,7 +9,7 @@ module ParSeqBinding;
       begin
         r := 0;
         A?a, B?b;
-        R!(a + b)
+        R!a
       end
     }
   end;

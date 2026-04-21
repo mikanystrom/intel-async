@@ -3,6 +3,6 @@ interface SendBasic;
 end SendBasic.
 module SendBasic;
   reveal T = process
-    chp { var x : bits[8]; begin L?x; R!(x + 1) end }
+    chp { var x : bits[8]; begin L?x; x++; R!x end }
   end;
 begin end SendBasic.

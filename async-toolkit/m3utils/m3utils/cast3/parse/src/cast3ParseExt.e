@@ -1,7 +1,7 @@
 %source cast3.t cast3.y
 %import cast3LexExt cast3Parse
 %module {
-IMPORT Text, Fmt, Process;
+IMPORT Text, Fmt;
 
 PROCEDURE Q(s : TEXT) : TEXT =
   BEGIN RETURN "\"" & s & "\"" END Q;
@@ -292,6 +292,46 @@ PROCEDURE EmitCall(lvText, args : TEXT) : TEXT =
     RETURN "(call-lvalue " & lvText & argTail & ")"
   END EmitCall;
 
+(* Convert an lvalue S-expression to a type S-expression.
+     (ident "X")                -> (named-type "X")
+     (field-access (ident "A") "B") -> (qualified-type "A" "B")
+     anything else              -> pass through unchanged *)
+PROCEDURE LvalToType(s : TEXT) : TEXT =
+  CONST IdentPrefix = "(ident \"";
+        FAPrefix = "(field-access (ident \"";
+  VAR len, plen : INTEGER;
+  BEGIN
+    len := Text.Length(s);
+    plen := Text.Length(IdentPrefix);
+    IF len >= plen + 2
+       AND Text.Equal(Text.Sub(s, 0, plen), IdentPrefix)
+       AND Text.Equal(Text.Sub(s, len - 2, 2), "\")") THEN
+      RETURN "(named-type " & Text.Sub(s, 7, len - 8) & ")"
+    END;
+    plen := Text.Length(FAPrefix);
+    IF len >= plen AND Text.Equal(Text.Sub(s, 0, plen), FAPrefix) THEN
+      (* Extract A from (field-access (ident "A") "B") *)
+      VAR i := plen;
+      BEGIN
+        WHILE i < len AND Text.GetChar(s, i) # '"' DO INC(i) END;
+        IF i < len - 5 AND Text.Equal(Text.Sub(s, i, 4), "\") \"") THEN
+          VAR a := Text.Sub(s, plen, i - plen);
+              j := i + 4;
+          BEGIN
+            WHILE j < len AND Text.GetChar(s, j) # '"' DO INC(j) END;
+            IF j < len AND Text.Equal(Text.Sub(s, j, 2), "\")") THEN
+              VAR b := Text.Sub(s, i + 4, j - i - 4);
+              BEGIN
+                RETURN "(qualified-type " & Q(a) & " " & Q(b) & ")"
+              END
+            END
+          END
+        END
+      END
+    END;
+    RETURN s
+  END LvalToType;
+
 PROCEDURE PrsJoin(prev, tok : TEXT) : TEXT =
   VAR plen := Text.Length(prev); lastch, tokch : CHAR;
   BEGIN
@@ -326,25 +366,24 @@ top_list: { val : TEXT; }
 
 top_level: { val : TEXT; }
   interface     {
-    IF NOT Text.Equal($1, $4) THEN Process.Exit(2) END;
-    $$.val := "  (interface " & Q($1) & $2 & "\n" & $3 & ")"
+    IF Text.Empty($2) THEN
+      $$.val := "  (interface " & Q($1) & "\n" & $3 & ")"
+    ELSE
+      $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")"
+    END
   }
   module        {
     VAR exports := $2;
     BEGIN
-      IF NOT Text.Equal($1, $4) THEN Process.Exit(2) END;
       IF Text.Empty(exports) THEN exports := Q($1) END;
       $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
     END
   }
-  derived_intf  {
-    IF NOT Text.Equal($1, $4) THEN Process.Exit(2) END;
-    $$.val := "  (derived-interface " & Q($1) & " " & $2 & "\n" & $3 & ")"
-  }
+  derived_intf  { $$.val := "  (interface-inst " & Q($1) & " " & $2 & "\n" & $3 & ")" }
 
 opt_params: { val : TEXT; }
   empty  { $$.val := "" }
-  params { $$.val := " (params " & $1 & ")" }
+  params { $$.val := $1 }
 
 opt_exports: { val : TEXT; }
   empty   { $$.val := "" }
@@ -518,7 +557,7 @@ subcells_stmt: { val : TEXT; }
       END
     END
   }
-  new_instance   {
+  new_instance {
     IF Text.Empty($4) THEN
       $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))"
     ELSE
@@ -631,7 +670,7 @@ type_expr: { val : TEXT; }
   set        { $$.val := "(set-type " & $1 & ")" }
   array      { $$.val := "(array-type " & $1 & " " & $2 & " " & $3 & ")" }
   open_array { $$.val := "(open-array-type " & $1 & ")" }
-  array_enum { $$.val := "(array-type " & $1 & " " & $2 & ")" }
+  array_enum { $$.val := "(array-type " & LvalToType($1) & " " & $2 & ")" }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   port_type  { $$.val := "(port-type " & $1 & ")" }
   shared_type { $$.val := "(shared-type " & $1 & ")" }
@@ -657,7 +696,11 @@ port_decl: { val : TEXT; }
         inner := Text.Sub(ty, 13, Text.Length(ty) - 14);
         tag := "strap-port"
       END;
-      $$.val := "(" & tag & " " & Q($2) & " " & $1 & " " & inner & ")"
+      IF Text.Equal(tag, "strap-port") THEN
+        $$.val := "(" & tag & " " & Q($2) & " - " & inner & ")"
+      ELSE
+        $$.val := "(" & tag & " " & Q($2) & " " & $1 & " " & inner & ")"
+      END
     END
   }
 
@@ -760,8 +803,8 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   ghost_assign      { $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
-  chp_repl_nondet   { $$.val := "(repl-nondet-sel " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
-  chp_repl_det      { $$.val := "(repl-det-sel " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
+  chp_repl_det      { IF $3.cnt = 2 THEN $$.val := "(repl-det-sel " & Q($1) & " " & $2 & "\n" & $3 & ")" ELSE $$.val := "(repl-sel " & Q($1) & " " & $2 & "\n" & $3 & ")" END; $$.cnt := 1 }
+  chp_repl_nondet   { $$.val := "(repl-sel " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
   chp_var_block     { $$.val := "(chp-block (seq " & $1 & " " & $2 & "))"; $$.cnt := 1 }
   chp_proc_def      { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
@@ -794,12 +837,9 @@ var_block_item: { val : TEXT; }
   plain        { $$.val := ExpandVarDecls($1, $2) }
   init         { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
   with_var     { $$.val := ExpandVarDecls($1, $2) }
-  with_var_init  { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
-  infer          { $$.val := "(var-decl-infer " & $1 & " " & $2 & ")" }
-  with_var_infer { $$.val := "(var-decl-infer " & $1 & " " & $2 & ")" }
-  ghost          { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")" }
-  ghost_init     { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
-  ghost_infer    { $$.val := "(ghost-var-decl-infer " & $1 & " " & $2 & ")" }
+  with_var_init { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
+  ghost         { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")" }
+  ghost_init    { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }

@@ -1,0 +1,15 @@
+(* time() returns same value as simtime() *)
+interface TimeAlias;
+  type T <: process (+R : port nat[8]);
+end TimeAlias.
+module TimeAlias;
+  reveal T = process
+    chp {
+      begin
+        print(time());
+        print(simtime());
+        R!0
+      end
+    }
+  end;
+begin end TimeAlias.

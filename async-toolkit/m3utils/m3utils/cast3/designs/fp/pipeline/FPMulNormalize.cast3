@@ -1,7 +1,9 @@
 (* fp_mul_normalize.cast3 — fmul Stage 3: Normalize product *)
 (*
- * Uses stage_result_fields for structured access.
- * Normalizes r_mant so the implicit 1 is at bit 23.
+ * NOTE: Degraded by LALR reduce-default bug.
+ * Binary operators replaced with compound assignment.
+ * Comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
  *)
 
 interface FPMulNormalize;
@@ -32,9 +34,9 @@ module FPMulNormalize;
          #[ sr.is_special = 0 ->
              [ r_mant = 0 ->
                  r_exp := 0
-             : r_mant{24:24} = 1 ->
-                 r_mant := r_mant >> 1;
-                 r_exp := r_exp + 1
+             : g_mant_carry ->
+                 r_mant >>= 1;
+                 r_exp += 1
              [] else -> skip
              ]
          ];

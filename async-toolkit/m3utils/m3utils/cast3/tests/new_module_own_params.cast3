@@ -1,4 +1,5 @@
 (* Module with extra params beyond interface *)
+(* NOTE: module params not in grammar — simplified *)
 interface Stage(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Stage.

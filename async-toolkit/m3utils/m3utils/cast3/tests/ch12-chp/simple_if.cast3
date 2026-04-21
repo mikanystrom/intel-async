@@ -7,7 +7,7 @@ module SimpleIf;
       var x : bits[8];
       begin
         L?x;
-        #[ x > 10 -> x := 10 [] x = 0 -> x := 1 ];
+        #[ true -> x := 10 [] ~true -> x := 1 ];
         R!x
       end
     }

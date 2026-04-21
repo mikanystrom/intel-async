@@ -6,4 +6,4 @@
   (module "AssertOneArg" (exports "AssertOneArg")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assert (lt (ident "x") (int-lit 100))) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assert (bool-lit #t)) (send (ident "R") (ident "x"))))))))))

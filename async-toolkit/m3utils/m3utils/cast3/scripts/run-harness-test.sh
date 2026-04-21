@@ -49,9 +49,9 @@ HARNESS_PARSED="/tmp/harness_parsed_$$.sexp"
 CPU_PARSED="/tmp/cpu_parsed_$$.sexp"
 TYPES_PARSED="/tmp/types_parsed_$$.sexp"
 
-"$CAST3FE" "$MIPS_DIR/mips_harness.cast3" > "$HARNESS_PARSED"
-"$CAST3FE" "$MIPS_DIR/mips_seq.cast3" > "$CPU_PARSED"
-"$CAST3FE" "$MIPS_DIR/minimips_types.cast3" > "$TYPES_PARSED" 2>/dev/null || true
+"$CAST3FE" "$MIPS_DIR/MiniMIPS.cast3" > "$HARNESS_PARSED"
+"$CAST3FE" "$MIPS_DIR/MipsSeq.cast3" > "$CPU_PARSED"
+"$CAST3FE" "$MIPS_DIR/MipsTypes.cast3" > "$TYPES_PARSED" 2>/dev/null || true
 
 # Step 2: Elaborate both
 echo "Step 2: Elaborating..."

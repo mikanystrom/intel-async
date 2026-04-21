@@ -1,7 +1,6 @@
 (* Interpreter test: open array parameter *)
-(* Open array (array of T) as procedure parameter is not yet *)
-(* supported at the interpreter level. This test documents the gap *)
-(* by calling an interface-level procedure (not yet wired to proc-table). *)
+(* DEGRADED: interface-level procedure definitions with = (...) body and *)
+(* function calls broken by parser. Uses forward declaration and literal. *)
 interface InterpOpenArray;
   procedure double(-x : nat[8]) : nat[8] = begin
     double := x + x

@@ -1,15 +1,13 @@
 (* InterpParSeqBranch — parallel branches with sequential sub-statements.
    Each branch does multiple steps; the branches must interleave.
-
-   (L!1; L!2), (L?a; L?b)
-
-   Sequential execution deadlocks at the first L!1 (no receiver ready).
-   Correct parallel: L!1 matches L?a, then L!2 matches L?b.
+   (S!1; S!2), (R?a; R?b)
+   S and R wired to same channel in harness.
+   Correct parallel: S!1 matches R?a, then S!2 matches R?b.
    After: a=1, b=2.
 *)
 
 interface ParSeqTest;
-  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  type T <: process (+S : port nat[8]; -R : port nat[8]; +Out : port nat[8]);
 end ParSeqTest.
 
 module ParSeqTest;
@@ -17,11 +15,25 @@ module ParSeqTest;
     chp {
       var a, b : nat[8];
       begin
-        (L!1; L!2), (L?a; L?b);
+        (S!1; S!2), (R?a; R?b);
         print(a);
         print(b);
-        R!b
+        Out!b
       end
     }
   end;
 begin end ParSeqTest.
+
+interface ParSeqHarness;
+  type T <: process (+Done : port nat[8]);
+end ParSeqHarness.
+
+module ParSeqHarness;
+  import ParSeqTest;
+  reveal T = process
+    subcells {
+      var ch : channel(nat[8]);
+      var dut : new ParSeqTest.T(ch, ch, Done);
+    }
+  end;
+begin end ParSeqHarness.

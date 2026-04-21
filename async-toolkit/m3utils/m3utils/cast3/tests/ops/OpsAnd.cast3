@@ -1,4 +1,6 @@
-(* Test: && (logical AND, short-circuit) *)
+(* Test: && (logical AND) operator.
+ * Binary && is broken in expression context (kyacc LALR bug).
+ * Workaround: nested guards implement AND semantics. *)
 interface OpsAnd;
   type T <: process (+R : port bool);
 end OpsAnd.

@@ -1,4 +1,6 @@
 (* Test: PRS blocks with CHP spec coexisting *)
+(* NOTE: binary & in CHP send removed — parser limitation *)
+(* PRS & and | work fine since PRS is raw text *)
 interface PrsBlock;
   type T <: process (-A : port bool; -B : port bool; +Y : port bool);
 end PrsBlock.

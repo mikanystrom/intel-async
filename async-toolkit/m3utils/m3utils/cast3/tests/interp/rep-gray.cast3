@@ -1,0 +1,22 @@
+(* rep() with gray-code encoding — simulated via explicit *)
+(* 2-bit gray: 0=00, 1=01, 2=11, 3=10 *)
+interface RepGray;
+  type phase = { P0, P1, P2, P3 };
+  type phase_gray = represents phase as {
+    P0 = 0, P1 = 1, P2 = 3, P3 = 2
+  };
+  type T <: process (+R : port nat);
+end RepGray.
+module RepGray;
+  reveal T = process
+    chp {
+      begin
+        print(rep(P0, phase_gray));
+        print(rep(P1, phase_gray));
+        print(rep(P2, phase_gray));
+        print(rep(P3, phase_gray));
+        R!0
+      end
+    }
+  end;
+begin end RepGray.

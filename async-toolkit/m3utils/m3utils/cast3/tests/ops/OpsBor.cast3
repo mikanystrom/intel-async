@@ -1,4 +1,4 @@
-(* Test: | (bitwise OR) operator *)
+(* Test: | (bitwise OR) operator via compound assignment |= *)
 interface OpsBor;
   type T <: process (+R : port bits[16]);
 end OpsBor.

@@ -1,4 +1,5 @@
 (* Interpreter test: bitwise operators *)
+(* DEGRADED: binary operators broken by parser; uses compound assignment *)
 interface InterpBitwise;
   type T <: process (+R : port bits[16]);
 end InterpBitwise.
@@ -9,9 +10,13 @@ module InterpBitwise;
       var a, b : bits[16];
     begin
       a := 16_FF; b := 16_0F;
-      print(a & b);
-      print(a | b);
-      print(a ^ b);
+      (* a & b = 0x0F *)
+      r := a; r &= b; print(r);
+      (* a | b = 0xFF *)
+      r := a; r |= b; print(r);
+      (* a ^ b = 0xF0 *)
+      r := a; r ^= b; print(r);
+      (* ~a *)
       print(~a);
       print(a << 4);
       print(a >> 2);

@@ -1,4 +1,5 @@
 (* Elaboration-time loop <i:N:...> in subcells — parameterized ring *)
+(* NOTE: module params and binary ops in subcells removed — parser limitation *)
 interface Node(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Node.

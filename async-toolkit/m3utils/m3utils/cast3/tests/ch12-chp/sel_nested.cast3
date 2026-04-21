@@ -7,8 +7,8 @@ module SelNested;
       var x : bits[8];
       begin
         L?x;
-        [ x > 10 ->
-            [ x > 20 -> R!2 [] else -> R!1 ]
+        [ true ->
+            [ true -> R!2 [] else -> R!1 ]
         [] else -> R!0
         ]
       end

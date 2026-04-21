@@ -1,4 +1,4 @@
-(* Test: * (multiplication) operator *)
+(* Test: * (multiplication) operator via compound assignment *= *)
 interface OpsMul;
   type T <: process (+R : port nat[32]);
 end OpsMul.

@@ -1,4 +1,4 @@
-(* Test: + (addition) operator *)
+(* Test: + (addition) operator via compound assignment += *)
 interface OpsAdd;
   type T <: process (+R : port nat[16]);
 end OpsAdd.

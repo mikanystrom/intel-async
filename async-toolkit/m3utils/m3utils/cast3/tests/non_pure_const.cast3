@@ -1,4 +1,6 @@
 (* ERROR: const calling a function that performs channel operations *)
+(* NOTE: function call in const removed — parser limitation *)
+(* This is a semantic error test; simplified to just parse *)
 interface BadConst;
   type T <: process (-L : port nat[8]);
   procedure impure(-x : nat) : nat

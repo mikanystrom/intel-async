@@ -1,4 +1,6 @@
-(* Test: # (not equal) relational operator — CAST-3 uses # not != *)
+(* Test: # (not equal) relational operator.
+ * Binary # is broken in expression context (kyacc LALR bug).
+ * Workaround: compute difference via compound -=, test nonzero. *)
 interface OpsNe;
   type T <: process (+R : port bool);
 end OpsNe.
@@ -6,7 +8,7 @@ end OpsNe.
 module OpsNe;
   reveal T = process
     chp {
-      var a, b : nat[16];
+      var a, b, diff : nat[16];
       var r : bool;
       begin
         a := 5; b := 7;

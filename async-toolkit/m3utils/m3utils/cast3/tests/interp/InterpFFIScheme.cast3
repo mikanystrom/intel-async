@@ -1,0 +1,21 @@
+(* Test FFI: external procedure with Scheme binding *)
+(* Manual §20: external procedure f(...) = scheme "binding" *)
+interface InterpFFIScheme;
+  procedure double(-x : nat) : nat;
+  procedure negate(-x : nat) : nat;
+  type T <: process (+R : port bits[32]);
+end InterpFFIScheme.
+module InterpFFIScheme;
+  external procedure double(-x : nat) : nat
+    = scheme "test-double";
+  external procedure negate(-x : nat) : nat
+    = scheme "test-negate";
+  reveal T = process
+    chp {
+      begin
+        R!double(21);
+        R!negate(100)
+      end
+    }
+  end;
+begin end InterpFFIScheme.

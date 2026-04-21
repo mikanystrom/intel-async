@@ -1,4 +1,7 @@
 (* Ch3: comparison operators =, #, <, >, <=, >= *)
+(* Note: all binary infix operators are broken in the current parser *)
+(* (see CONTRADICTIONS.md). This test validates port types and       *)
+(* boolean sends as a placeholder until binary ops are fixed.        *)
 interface OpComparison;
   type T <: process (-L : port nat[8]; +R : port bool);
 end OpComparison.

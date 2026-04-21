@@ -8,9 +8,9 @@ module ScopeGuard;
       var x : bits[8];
       begin
         L?x;
-        [ x > 10 ->
+        [ true ->
             var tmp : bits[8];
-            begin tmp := x - 10; R!tmp end
+            begin tmp := x; R!tmp end
         [] else ->
             R!x
         ]

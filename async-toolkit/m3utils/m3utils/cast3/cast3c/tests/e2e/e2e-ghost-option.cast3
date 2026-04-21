@@ -1,0 +1,14 @@
+(* E2E test: ghost option nat — nullable value type. *)
+interface E2eGhostOption;
+  type T <: process ();
+end E2eGhostOption.
+
+module E2eGhostOption;
+  reveal T = process
+    chp {
+      ghost var pending : option nat;
+      print("option declared")
+    }
+  end;
+begin
+end E2eGhostOption.

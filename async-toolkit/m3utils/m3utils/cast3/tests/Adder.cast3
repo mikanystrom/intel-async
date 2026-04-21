@@ -17,6 +17,7 @@ module Adder exports Adder, AdderSpec;
          S!(a + b)
          end
        ]
+      end
     }
   end;
 begin

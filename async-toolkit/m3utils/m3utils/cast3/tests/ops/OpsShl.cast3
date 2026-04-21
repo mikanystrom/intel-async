@@ -1,4 +1,4 @@
-(* Test: << (left shift) operator *)
+(* Test: << (left shift) operator via compound assignment <<= *)
 interface OpsShl;
   type T <: process (+R : port bits[16]);
 end OpsShl.

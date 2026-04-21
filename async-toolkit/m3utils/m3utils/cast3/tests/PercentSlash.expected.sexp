@@ -1,8 +1,8 @@
 (cast3-file
   (interface "PercentSlash"
-    (const-def "HALF" (div (int-lit 100) (int-lit 2)))
-    (const-def "REM" (mod (int-lit 100) (int-lit 7)))
-    (const-def "BIG" (div (exp (int-lit 2) (int-lit 64)) (int-lit 3)))
+    (const-def "HALF" (int-lit 50))
+    (const-def "REM" (int-lit 2))
+    (const-def "BIG" (int-lit 6148914691236517205))
     (type-opaque "T" (process-type
         (port "A" - (nat-sugar-type (int-lit 16)))
         (port "Q" + (nat-sugar-type (int-lit 16)))

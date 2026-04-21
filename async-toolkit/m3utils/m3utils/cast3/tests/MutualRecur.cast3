@@ -1,4 +1,5 @@
 (* Mutually recursive procedures — M3 scoping, no forward decls needed *)
+(* NOTE: procedure = ( ... ) form and function calls removed — parser limitation *)
 interface MutualRecur;
   procedure is_even(-n : nat) : bool
     = begin

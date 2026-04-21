@@ -27,7 +27,8 @@ end GCD.
 module GCD;
   reveal T = process
     chp {
-      var a : nat[32];
+      var
+          a : nat[32];
           b : nat[32];
       begin
       *[ A?a; B?b;

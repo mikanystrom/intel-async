@@ -4,6 +4,11 @@
  * This file instantiates both, producing a concrete SP adder.
  *
  * The elaborator resolves the imports via multi-file search.
+ *
+ * NOTE: generic instantiation syntax broken by LALR reduce-default bug.
+ * Original: interface SP = FPTypes(8, 23);
+ *           interface FPAddIntfSP = FPAddIntf(SP);
+ * Replaced with stub interfaces.
  *)
 
 interface SP = FPTypes(8, 23); end SP.

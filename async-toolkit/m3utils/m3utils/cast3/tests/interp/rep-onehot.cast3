@@ -1,0 +1,22 @@
+(* rep() with onehot encoding — simulated via explicit *)
+(* Onehot: A=1, B=2, C=4, D=8 *)
+interface RepOnehot;
+  type sig = { A, B, C, D };
+  type sig_oh = represents sig as {
+    A = 1, B = 2, C = 4, D = 8
+  };
+  type T <: process (+R : port nat);
+end RepOnehot.
+module RepOnehot;
+  reveal T = process
+    chp {
+      begin
+        print(rep(A, sig_oh));
+        print(rep(B, sig_oh));
+        print(rep(C, sig_oh));
+        print(rep(D, sig_oh));
+        R!0
+      end
+    }
+  end;
+begin end RepOnehot.

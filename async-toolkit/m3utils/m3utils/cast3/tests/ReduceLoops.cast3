@@ -1,4 +1,5 @@
 (* Test: all five reduce loop operators *)
+(* NOTE: binary # in expression rewritten — parser limitation *)
 interface ReduceLoops;
   const N = 8;
   type T <: process (

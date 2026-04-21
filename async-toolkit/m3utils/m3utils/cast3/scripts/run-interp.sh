@@ -81,6 +81,14 @@ EXPR="${EXPR}(with-output-to-file \"/dev/null\" (lambda () (elaborate-file \"${S
 EXPR="${EXPR}(define *flat* (elaborate (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p))))) "
 EXPR="${EXPR}(load \"${ELAB_DIR}/interp.scm\") "
 EXPR="${EXPR}(register-repr-types-from-sexp! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
+EXPR="${EXPR}(register-foreign-from-sexp! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
+
+# Check for .setup file: contains Scheme expressions to run before interpretation
+# (e.g., define helper procedures for scheme-bound external functions)
+SETUP_FILE="${INPUT%.cast3}.setup"
+if [ -f "$SETUP_FILE" ]; then
+    EXPR="${EXPR}(load \"${SETUP_FILE}\") "
+fi
 
 # Check for .inputs file: contains Scheme expression for channel-inputs
 # e.g., ((\"L\" 10 20 30)) feeds values 10,20,30 to port L

@@ -61,14 +61,21 @@ module Sink;
 begin
 end Sink.
 
+interface Source8 = Source(8);
+end Source8.
+interface Buffer8 = Buffer(8);
+end Buffer8.
+interface Sink8 = Sink(8);
+end Sink8.
+
 interface BufPipeline;
   type T <: process ();
 end BufPipeline.
 
 module BufPipeline;
-  import Source;
-  import Buffer;
-  import Sink;
+  import Source8;
+  import Buffer8;
+  import Sink8;
   reveal T = process
     subcells {
       var a : channel(nat[8]);

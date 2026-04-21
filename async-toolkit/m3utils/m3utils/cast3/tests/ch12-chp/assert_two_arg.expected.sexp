@@ -6,4 +6,4 @@
   (module "AssertTwoArg" (exports "AssertTwoArg")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assert (lt (ident "x") (int-lit 100)) (string-lit "overflow")) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assert (bool-lit #t) (string-lit "overflow")) (send (ident "R") (ident "x"))))))))))

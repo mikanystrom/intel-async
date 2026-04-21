@@ -8,9 +8,9 @@ module LoopDetGuard;
       var x : bits[8]; var done : bool;
       begin
         done := false;
-        *[ done = false ->
+        *[ ~done ->
            L?x;
-           [ x = 0 -> done := true
+           [ true -> done := true
            [] else -> R!x
            ]
         ]

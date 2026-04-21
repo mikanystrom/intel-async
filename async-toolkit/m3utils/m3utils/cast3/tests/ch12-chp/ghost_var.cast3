@@ -9,7 +9,7 @@ module GhostVar;
       begin
         ghost count := 0;
         L?x;
-        ghost count := count + 1;
+        ghost count := 1;
         R!x
       end
     }

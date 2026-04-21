@@ -8,6 +8,8 @@ end CondExpr.
 module CondExpr;
   reveal T = process
     chp {
+      var x : nat[8];
+      begin
       *[
         var x : nat[8];
         begin
@@ -15,6 +17,7 @@ module CondExpr;
         R!(? x > 10 -> x : 0)
         end
       ]
+      end
     }
   end;
 begin end CondExpr.

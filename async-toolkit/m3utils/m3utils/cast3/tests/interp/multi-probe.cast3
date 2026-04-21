@@ -1,0 +1,74 @@
+(* Multi-process probe test.
+   Sender sends 42 on channel c.
+   Receiver: *[ [ #In -> In?x; Out!x [] else -> skip ] ]
+   Printer receives from Out and prints.
+   Expected: Receiver detects pending send via probe, receives 42,
+   forwards to Printer which prints 42. *)
+interface Sender;
+  type T <: process (+Out : port nat[8]);
+end Sender.
+
+module Sender;
+  reveal T = process
+    chp {
+      begin
+        Out!42
+      end
+    }
+  end;
+begin
+end Sender.
+
+interface Receiver;
+  type T <: process (-In : port nat[8]; +Out : port nat[8]);
+end Receiver.
+
+module Receiver;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ [ #In -> In?x; Out!x
+           [] else -> skip
+           ]
+        ]
+      end
+    }
+  end;
+begin
+end Receiver.
+
+interface Printer;
+  type T <: process (-In : port nat[8]);
+end Printer.
+
+module Printer;
+  reveal T = process
+    chp {
+      var v : nat[8];
+      begin
+        In?v;
+        print(v)
+      end
+    }
+  end;
+begin
+end Printer.
+
+interface MultiProbeTop;
+  type T <: process ();
+end MultiProbeTop.
+
+module MultiProbeTop;
+  import Sender, Receiver, Printer;
+  reveal T = process
+    subcells {
+      var c1 : channel(nat[8]);
+      var c2 : channel(nat[8]);
+      var snd : new Sender.T(Out => c1);
+      var rcv : new Receiver.T(In => c1, Out => c2);
+      var prt : new Printer.T(In => c2);
+    }
+  end;
+begin
+end MultiProbeTop.

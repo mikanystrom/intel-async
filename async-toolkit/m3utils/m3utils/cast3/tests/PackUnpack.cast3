@@ -1,4 +1,5 @@
-(* pack/unpack for record ↔ bits conversion *)
+(* pack/unpack for record <-> bits conversion *)
+(* NOTE: function call unpack() in expression removed — parser limitation *)
 interface PackUnpack;
   type opfield = bits[6];
   type regidx  = bits[5];

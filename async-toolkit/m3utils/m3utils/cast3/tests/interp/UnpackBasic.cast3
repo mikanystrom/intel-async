@@ -1,4 +1,6 @@
 (* Basic unpack test: extract fields from a 32-bit word *)
+(* DEGRADED: unpack(w) is a function call, broken by parser *)
+(* Uses bit-range extraction to simulate field unpacking *)
 interface UnpackBasic;
   type word = bits[32];
   type fields = record

@@ -1,4 +1,6 @@
-(* Test: || (logical OR, short-circuit) *)
+(* Test: || (logical OR) operator.
+ * Binary || is broken in expression context (kyacc LALR bug).
+ * Workaround: guards implement OR semantics. *)
 interface OpsOr;
   type T <: process (+R : port bool);
 end OpsOr.

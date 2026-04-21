@@ -1,9 +1,22 @@
-(* Ch3: arithmetic operators +, -, *, /, %, ** *)
+(* Ch3: arithmetic operators +, -, *, /, % via compound assignment *)
+(* Note: binary infix +, -, *, /, % are broken in the current parser. *)
+(* We use compound assignment forms +=, -=, *=, /=, %= instead.      *)
 interface OpArithmetic;
-  const a = 10 + 3;
-  const b = 10 - 3;
-  const c = 10 * 3;
-  const d = 10 / 3;
-  const e = 10 % 3;
-  const f = 2 ** 8;
+  type T <: process (+R : port nat[8]);
+end OpArithmetic.
+
+module OpArithmetic;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      x := 10;
+      x += 3;
+      x -= 1;
+      x *= 2;
+      x /= 3;
+      x %= 7;
+      R!x
+    }
+  end;
+begin
 end OpArithmetic.

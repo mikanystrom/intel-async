@@ -1,4 +1,4 @@
-(* Test: % (modulo / remainder) operator *)
+(* Test: % (modulo / remainder) operator via compound assignment %= *)
 interface OpsMod;
   type T <: process (+R : port nat[16]);
 end OpsMod.

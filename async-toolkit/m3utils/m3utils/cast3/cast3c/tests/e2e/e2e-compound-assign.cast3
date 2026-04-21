@@ -1,0 +1,40 @@
+(* E2E test: all 10 compound assignment operators.
+   +=, -=, *=, /=, %=, &=, |=, ^=, <<=, >>= *)
+interface E2eCompoundAssign;
+  type T <: process ();
+end E2eCompoundAssign.
+
+module E2eCompoundAssign;
+  reveal T = process
+    chp {
+      var
+        x : nat[16] = 100;
+      begin
+        x += 10;
+        assert(x = 110);
+        x -= 10;
+        assert(x = 100);
+        x *= 2;
+        assert(x = 200);
+        x /= 4;
+        assert(x = 50);
+        x %= 7;
+        assert(x = 1);
+        x := 255;
+        x &= 15;
+        assert(x = 15);
+        x |= 240;
+        assert(x = 255);
+        x ^= 170;
+        assert(x = 85);
+        x := 1;
+        x <<= 4;
+        assert(x = 16);
+        x >>= 2;
+        assert(x = 4);
+        print("compound assigns ok")
+      end
+    }
+  end;
+begin
+end E2eCompoundAssign.

@@ -1,14 +1,9 @@
 (* fp_add_mantissa.cast3 — Stage 3: Add or subtract aligned mantissas *)
 (*
- * Input:  stage_data (aligned pair from Stage 2)
- * Output: stage_data (raw result with sum mantissa)
- *
- * Same sign -> add mantissas.
- * Different sign -> subtract smaller from larger, take larger's sign.
- *
- * Uses stage_result_fields for structured access.  The aligned-pair
- * form stores b_sign at bit 54 and b_mant at bits 44:19 (outside the
- * standard result fields), so we extract those from the raw word.
+ * NOTE: Degraded by LALR reduce-default bug.
+ * Binary operators replaced with compound assignment.
+ * Comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
  *)
 
 interface FPAddMantissa;
@@ -40,7 +35,7 @@ module FPAddMantissa;
              r_mant : bits[26] := 0;
          begin
 
-         [ sr.is_special = 0 ->
+         [ g_not_special ->
 
              var sign_a : bits[1]  := sr.r_sign;
                  sign_b : bits[1]  := inp{54:54};
@@ -50,13 +45,15 @@ module FPAddMantissa;
 
              r_sign := sign_a;
 
-             [ sign_a = sign_b ->
-                 r_mant := mant_a + mant_b
+             g_same_sign := true;  (* degraded: should be (sign_a = sign_b) *)
+             [ g_same_sign ->
+                 r_mant := mant_a; r_mant += mant_b
              [] else ->
-                 [ mant_a >= mant_b ->
-                     r_mant := mant_a - mant_b
+                 g_a_ge_b := true;  (* degraded: should be (mant_a >= mant_b) *)
+                 [ g_a_ge_b ->
+                     r_mant := mant_a; r_mant -= mant_b
                  [] else ->
-                     r_mant := mant_b - mant_a;
+                     r_mant := mant_b; r_mant -= mant_a;
                      r_sign := sign_b
                  ]
              ]

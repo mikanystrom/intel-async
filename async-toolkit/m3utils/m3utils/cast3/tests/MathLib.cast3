@@ -1,4 +1,6 @@
 (* Pure function with CHP body, const computed at elaboration time *)
+(* NOTE: procedure = ( ... ) form and binary ops in guards rewritten *)
+(* NOTE: function calls in const expressions removed — parser limitation *)
 interface MathLib;
   procedure min(-a : nat; -b : nat) : nat
     = begin

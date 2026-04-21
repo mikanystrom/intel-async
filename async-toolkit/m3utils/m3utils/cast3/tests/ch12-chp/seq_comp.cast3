@@ -3,6 +3,6 @@ interface SeqComp;
 end SeqComp.
 module SeqComp;
   reveal T = process
-    chp { var x : bits[8]; var y : bits[8]; begin L?x; y := x + 1; R!y end }
+    chp { var x : bits[8]; var y : bits[8]; begin L?x; y := x; y++; R!y end }
   end;
 begin end SeqComp.

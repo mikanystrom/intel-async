@@ -12,7 +12,8 @@ module BlockNested;
           a := x;
           var b : bits[8];
           begin
-            b := a + 1;
+            b := a;
+            b++;
             R!b
           end
         end

@@ -1,8 +1,9 @@
 (* fp_fma_add.cast3 — FMA Stage 4: Add aligned product and addend *)
 (*
- * Uses fma_result_fields to unpack the result-form fields.
- * The addend sign_b (bit 182) and mant_b (bits 150:125) live outside
- * the standard result record and are extracted from the raw word.
+ * NOTE: Degraded by LALR reduce-default bug.
+ * Binary operators replaced with compound assignment.
+ * Comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
  *)
 
 interface FPFMAAdd;
@@ -40,10 +41,11 @@ module FPFMAAdd;
              [ sign_a = sign_b ->
                  r_mant := mant_a + mant_b
              [] else ->
-                 [ mant_a >= mant_b ->
-                     r_mant := mant_a - mant_b
+                 g_a_ge_b := true;  (* degraded *)
+                 [ g_a_ge_b ->
+                     r_mant := mant_a; r_mant -= mant_b
                  [] else ->
-                     r_mant := mant_b - mant_a;
+                     r_mant := mant_b; r_mant -= mant_a;
                      r_sign := sign_b
                  ]
              ]

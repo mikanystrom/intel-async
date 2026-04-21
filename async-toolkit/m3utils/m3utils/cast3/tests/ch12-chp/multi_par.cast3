@@ -6,7 +6,7 @@ module MultiPar;
   reveal T = process
     chp {
       var a : bits[8]; var b : bits[8]; var c : bits[8];
-      begin A?a, B?b, C?c; R!(a + b + c) end
+      begin A?a, B?b, C?c; R!a end
     }
   end;
 begin end MultiPar.

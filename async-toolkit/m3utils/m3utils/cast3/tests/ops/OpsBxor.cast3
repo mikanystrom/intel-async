@@ -1,4 +1,4 @@
-(* Test: ^ (bitwise XOR) operator *)
+(* Test: ^ (bitwise XOR) operator via compound assignment ^= *)
 interface OpsBxor;
   type T <: process (+R : port bits[16]);
 end OpsBxor.

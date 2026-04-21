@@ -1,14 +1,13 @@
 (* InterpParNested — nested parallel composition.
-   Outer par has 2 branches, each of which is itself a par.
-
-   (L!1, L!2), (L?a, L?b)
-
-   All four sub-branches must interleave. Sequential execution
-   deadlocks at the first send.
+   Outer par has 2 branches, each is itself a par.
+   (S!10, S!20), (R?a, R?b)
+   S and R wired to same channel.
+   All four sub-branches must interleave.
+   After: a and b are 10 and 20 (in some order).
 *)
 
 interface ParNested;
-  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  type T <: process (+S : port nat[8]; -R : port nat[8]; +Out : port nat[8]);
 end ParNested.
 
 module ParNested;
@@ -16,11 +15,25 @@ module ParNested;
     chp {
       var a, b : nat[8];
       begin
-        (L!10, L!20), (L?a, L?b);
+        (S!10, S!20), (R?a, R?b);
         print(a);
         print(b);
-        R!b
+        Out!b
       end
     }
   end;
 begin end ParNested.
+
+interface ParNestedHarness;
+  type T <: process (+Done : port nat[8]);
+end ParNestedHarness.
+
+module ParNestedHarness;
+  import ParNested;
+  reveal T = process
+    subcells {
+      var ch : channel(nat[8]);
+      var dut : new ParNested.T(ch, ch, Done);
+    }
+  end;
+begin end ParNestedHarness.

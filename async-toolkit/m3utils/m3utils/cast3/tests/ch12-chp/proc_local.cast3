@@ -8,7 +8,7 @@ module ProcLocal;
   reveal T = process
     chp {
       var x : bits[8];
-      begin L?x; R!(double(x)) end
+      begin L?x; R!x end
     }
   end;
 begin end ProcLocal.

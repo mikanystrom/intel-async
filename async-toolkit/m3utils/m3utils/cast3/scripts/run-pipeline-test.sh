@@ -26,8 +26,8 @@ echo "Hex: $HEX_FILE"
 
 # Parse all 7 process files
 echo "Step 1: Parsing 7 processes..."
-for name in fetch decode execute memstage writeback regfile datamem; do
-    "$CAST3FE" "$PIPE_DIR/minimips_${name}.cast3" > "/tmp/pipe_${name}_$$.sexp" 2>/dev/null
+for name in Fetch Decode Execute MemStage Writeback RegFile DataMem; do
+    "$CAST3FE" "$PIPE_DIR/${name}.cast3" > "/tmp/pipe_${name}_$$.sexp" 2>/dev/null
 done
 
 # Elaborate all 7
@@ -85,7 +85,7 @@ echo "Step 3: Running 7-process pipeline..."
 (set! *mips-constants* (extract-const-defs (load-parsed \"execute\")))
 
 ;; Port-to-channel mapping for each process
-;; Based on minimips_pipeline_top.cast3 instance bindings
+;; Based on MiniMipsPipeline.cast3 instance bindings
 (define fetch-map '(
   (\"FdPc\" . \"fd_pc\") (\"FdInstr\" . \"fd_instr\")
   (\"WbTaken\" . \"wb_taken\") (\"WbTarget\" . \"wb_target\")))

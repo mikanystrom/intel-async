@@ -1,0 +1,42 @@
+(* recv-discard in loop: discard 3 values, then receive the 4th *)
+interface RdlSrc;
+  type T <: process (+Out : port nat[8]);
+end RdlSrc.
+module RdlSrc;
+  reveal T = process
+    chp { begin Out!1; Out!2; Out!3; Out!99 end }
+  end;
+begin end RdlSrc.
+
+interface RdlSnk;
+  type T <: process (-In : port nat[8]);
+end RdlSnk.
+module RdlSnk;
+  reveal T = process
+    chp {
+      var i : nat[8];
+      var x : nat[8];
+      begin
+        i := 0;
+        *[ [ i < 3 -> In?; i := i + 1
+           [] i = 3 -> In?x; print(x); i := 4
+           ]
+        ]
+      end
+    }
+  end;
+begin end RdlSnk.
+
+interface RdlTop;
+  type T <: process ();
+end RdlTop.
+module RdlTop;
+  import RdlSrc, RdlSnk;
+  reveal T = process
+    subcells {
+      var c : channel(nat[8]);
+      var s : new RdlSrc.T(Out => c);
+      var k : new RdlSnk.T(In => c);
+    }
+  end;
+begin end RdlTop.

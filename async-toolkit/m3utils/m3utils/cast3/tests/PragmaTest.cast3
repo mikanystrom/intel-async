@@ -1,4 +1,5 @@
 (* Scheduling annotations via pragma *)
+(* NOTE: binary + in send rewritten — parser limitation *)
 interface PragmaTest;
   type T <: process (-L : port bits[8]; -M : port bits[8]; +R : port bits[8]);
 end PragmaTest.
@@ -8,11 +9,13 @@ module PragmaTest;
     chp {
       var x : bits[8];
       var y : bits[8];
+      var tmp : bits[8];
     begin
       *[ pragma schedule_together(L, M);
          L?x, M?y;
          pragma max_cycles(2);
-         R!(x + y)
+         tmp := x; tmp += y;
+         R!tmp
        ]
     end
     }

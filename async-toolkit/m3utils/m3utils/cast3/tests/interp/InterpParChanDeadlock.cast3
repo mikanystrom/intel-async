@@ -1,17 +1,13 @@
-(* InterpParChanDeadlock — two parallel branches communicating.
-   Sequential execution DEADLOCKS: the send blocks before the
-   receive can start. Correct parallel execution completes.
+(* InterpParChanDeadlock — parallel branches communicating via port.
+   Branch 1 sends on S, branch 2 receives on R.
+   When wired to the same channel externally, this is a rendez-vous.
+   Sequential execution deadlocks; concurrent execution completes.
 
-   L!42, L?x   — send on L || recv on L
-   After: x = 42, print(x) should output 42.
-
-   This tests intra-process parallelism with rendez-vous channels.
-   The manual says: "Commas separate statements that execute in
-   parallel [...] Branches may be interleaved or run concurrently."
+   Expected: print(x) outputs 42.
 *)
 
 interface ParChanTest;
-  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  type T <: process (+S : port nat[8]; -R : port nat[8]; +Out : port nat[8]);
 end ParChanTest.
 
 module ParChanTest;
@@ -19,10 +15,26 @@ module ParChanTest;
     chp {
       var x : nat[8];
       begin
-        L!42, L?x;
+        S!42, R?x;
         print(x);
-        R!x
+        Out!x
       end
     }
   end;
 begin end ParChanTest.
+
+(* Test harness: wire S and R to the same channel *)
+interface ParChanHarness;
+  type T <: process (+Done : port nat[8]);
+end ParChanHarness.
+
+module ParChanHarness;
+  import ParChanTest;
+
+  reveal T = process
+    subcells {
+      var ch : channel(nat[8]);
+      var dut : new ParChanTest.T(ch, ch, Done);
+    }
+  end;
+begin end ParChanHarness.

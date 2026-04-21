@@ -1,4 +1,5 @@
 (* Test: nested records with field access *)
+(* NOTE: binary * in expression rewritten — parser limitation *)
 interface RecordNested;
   type point = record x : nat[16]; y : nat[16] end;
   type rect = record origin : point; width : nat[16]; height : nat[16] end;

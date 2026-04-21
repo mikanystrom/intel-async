@@ -1,4 +1,5 @@
 (* Open array as procedure parameter — sum elements of an array *)
+(* NOTE: function calls in expressions and var init removed — parser limitation *)
 interface OpenArrayTest;
   procedure sum_array(-a : array of nat[16]; -n : nat[8]) : nat[32]
     = begin

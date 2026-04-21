@@ -8,9 +8,9 @@
       (chp
         (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "done" (bool-type)) (seq (assign (ident "done") (bool-lit #f)) (loop
           (det-sel
-                (guard (eq (ident "done") (bool-lit #f))
+                (guard (bit-not (ident "done"))
                   (seq (recv (ident "L") (ident "x")) (det-sel
-                (guard (eq (ident "x") (int-lit 0))
+                (guard (bool-lit #t)
                   (assign (ident "done") (bool-lit #t)))
                 (else-guard
                   (send (ident "R") (ident "x"))))))))))))))))

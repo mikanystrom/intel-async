@@ -1,4 +1,4 @@
-(* Test: / (integer division) operator *)
+(* Test: / (integer division) operator via compound assignment /= *)
 interface OpsDiv;
   type T <: process (+R : port nat[16]);
 end OpsDiv.

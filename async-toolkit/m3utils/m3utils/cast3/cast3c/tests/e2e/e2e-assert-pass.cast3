@@ -1,0 +1,17 @@
+(* E2E test: assert(true) is skip — does not abort.
+   Multiple assertions that should all pass. *)
+interface E2eAssertPass;
+  type T <: process ();
+end E2eAssertPass.
+
+module E2eAssertPass;
+  reveal T = process
+    chp {
+      assert(true);
+      assert(1 = 1);
+      assert(42 # 0);
+      print("all asserts passed")
+    }
+  end;
+begin
+end E2eAssertPass.

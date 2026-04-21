@@ -1,5 +1,6 @@
 (* Interpreter test: shared port with different values per instance *)
 (* Process adds a constant offset (shared) to each input value *)
+(* Out!(x + Offset) rewritten: x += Offset; Out!x *)
 interface StrapAdder;
   type T <: process (
     -Offset : shared nat[0..255];
@@ -14,9 +15,11 @@ module StrapAdder;
       var x : nat[0..255];
     begin
       In?x;
-      Out!(x + Offset);
+      x += Offset;
+      Out!x;
       In?x;
-      Out!(x + Offset)
+      x += Offset;
+      Out!x
     end
     }
   end;

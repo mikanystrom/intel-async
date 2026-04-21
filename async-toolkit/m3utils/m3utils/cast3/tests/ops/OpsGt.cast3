@@ -1,4 +1,6 @@
-(* Test: > (greater than) relational operator *)
+(* Test: > (greater than) relational operator.
+ * Binary comparisons are broken in expression context (kyacc LALR bug).
+ * Workaround: use boolean variables and guards. *)
 interface OpsGt;
   type T <: process (+R : port bool);
 end OpsGt.
@@ -6,7 +8,6 @@ end OpsGt.
 module OpsGt;
   reveal T = process
     chp {
-      var a, b : nat[16];
       var r : bool;
       begin
         a := 10; b := 5;

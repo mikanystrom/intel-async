@@ -1,0 +1,18 @@
+(* E2E test: assert with computed value.
+   Verifies arithmetic results via assertions. *)
+interface E2eAssertValue;
+  type T <: process ();
+end E2eAssertValue.
+
+module E2eAssertValue;
+  reveal T = process
+    chp {
+      assert(2 + 3 = 5);
+      assert(10 * 10 = 100);
+      assert(255 & 15 = 15);
+      assert(1 << 8 = 256);
+      print("value asserts ok")
+    }
+  end;
+begin
+end E2eAssertValue.

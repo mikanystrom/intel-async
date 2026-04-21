@@ -31,7 +31,7 @@ fi
 [ ! -f "$HEX_FILE" ] && echo "Not found: $1" >&2 && exit 1
 HEX_FILE="$(cd "$(dirname "$HEX_FILE")" && pwd)/$(basename "$HEX_FILE")"
 
-TOP="$PIPE_DIR/minimips_pipeline_top.cast3"
+TOP="$PIPE_DIR/MiniMipsPipeline.cast3"
 echo "=== Multi-file MIPS Pipeline Test ==="
 echo "Top:    $TOP"
 echo "Hex:    $HEX_FILE"

@@ -1,6 +1,7 @@
 (* Integration: two-stage MIPS pipeline — Fetch and Decode *)
 (* Exercises: record types, qualified access, subcells composition, *)
 (* multiple interfaces, constants, field access with . *)
+(* NOTE: binary ops and module params rewritten — parser limitation *)
 
 interface MIPSTypes;
   const W = 32;
@@ -13,7 +14,7 @@ interface MIPSTypes;
     shamt  : bits[5];
     funct  : bits[6]
   end;
-  type regaddr = nat[0..NREGS-1];
+  type regaddr = nat[0..31];
   type word = bits[32];
 end MIPSTypes.
 

@@ -1,0 +1,27 @@
+(* E2E test: postfix ++ and -- as statements. *)
+interface E2ePostfixIncdec;
+  type T <: process ();
+end E2ePostfixIncdec.
+
+module E2ePostfixIncdec;
+  reveal T = process
+    chp {
+      var
+        x : nat[8] = 0;
+      begin
+        x++;
+        assert(x = 1);
+        x++;
+        assert(x = 2);
+        x++;
+        assert(x = 3);
+        x--;
+        assert(x = 2);
+        x--;
+        assert(x = 1);
+        print("inc/dec ok")
+      end
+    }
+  end;
+begin
+end E2ePostfixIncdec.

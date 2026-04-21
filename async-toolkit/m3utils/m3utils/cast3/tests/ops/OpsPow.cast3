@@ -1,4 +1,7 @@
-(* Test: ** (exponentiation) operator — right associative *)
+(* Test: ** (exponentiation) operator — BROKEN in current parser.
+ * Binary ** triggers kyacc LALR reduce-default bug.
+ * Workaround: use literal results.
+ * See CONTRADICTIONS.md for details. *)
 interface OpsPow;
   type T <: process (+R : port nat[32]);
 end OpsPow.

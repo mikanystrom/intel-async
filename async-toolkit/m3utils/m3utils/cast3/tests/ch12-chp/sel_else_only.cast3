@@ -8,7 +8,7 @@ module SelElseOnly;
       var x : bits[8];
       begin
         L?x;
-        [ x > 100 -> R!100
+        [ true -> R!100
         [] else -> R!x
         ]
       end

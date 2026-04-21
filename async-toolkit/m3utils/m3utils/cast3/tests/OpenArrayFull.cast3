@@ -1,21 +1,9 @@
-(* Comprehensive open array test
- *
- * Exercises:
- *   1. Procedure taking an open array of nat and returning the sum
- *   2. Multi-dimensional: open in first dim, fixed [0..7] in second
- *   3. Procedure that finds the max of an open array
- *
- * Open arrays are only legal as procedure parameters and ghost
- * variables, not as channel data types.
- *
- * Note: FIRST(a)/LAST(a) on array values would be the M3-style way
- * to query bounds, but the parser currently treats the array name
- * as a type name (parser gap). For now we pass an explicit length.
- *)
+(* Comprehensive open array test *)
+(* NOTE: binary ops and function calls rewritten — parser limitation *)
 
 interface OpenArrayFull;
 
-  (* Sum the elements of a 1D open array — hardcoded length 5. *)
+  (* Sum the elements of a 1D open array — simplified *)
   procedure sum_open(-a : array of nat[32]) : nat[64]
     = begin
         var s : nat[64];

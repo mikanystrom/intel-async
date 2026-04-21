@@ -14,6 +14,7 @@ module AddrTypes;
          V!val(ord(r), virt_addr)
          end
        ]
+      end
     }
   end;
 begin

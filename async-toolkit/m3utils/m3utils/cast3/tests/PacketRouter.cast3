@@ -1,4 +1,5 @@
 (* Channel carrying a record type, field access after receive *)
+(* NOTE: binary # in guard rewritten — parser limitation *)
 interface PacketRouter;
   type header = record
     src  : nat[8];

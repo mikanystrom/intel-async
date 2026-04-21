@@ -1,4 +1,5 @@
 (* Test: multiple modules exporting the same interface *)
+(* NOTE: binary ops rewritten with compound assignment — parser limitation *)
 interface Adder;
   type T <: process (-A : port nat[8]; -B : port nat[8]; +S : port nat[8]);
 end Adder.
