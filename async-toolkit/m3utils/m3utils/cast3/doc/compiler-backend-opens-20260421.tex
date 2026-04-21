@@ -77,16 +77,31 @@ CHP-3 introduces replicated selection (CHP-3 manual~\S12.11,
 These are new S-expression nodes (\texttt{repl-det-sel} and
 \texttt{repl-nondet-sel}) that \texttt{cspc} has never seen.
 
-Per the FCSP manual (\S3.3.3, ``Deterministic and
-nondeterministic guarded commands''), guard evaluation order is
-\emph{indeterminate}: the implementation may evaluate guards
-in any order, any number of times, provided that if $S_i$
-executes then $G_i$ was evaluated at least once beforehand
-(FCSP manual~\S3.3.4, ``Evaluation order of guarded
-commands'').  For deterministic selection, at most one guard is
-true (programmer guarantee).  For nondeterministic selection,
-any number of guards may be true and the implementation picks
-one.
+The FCSP manual defines the semantics as follows.
+On deterministic vs.\ nondeterministic (\S3.3.3):
+
+\begin{quote}
+``When \texttt{Sep} is \texttt{[]}, the selection or repetition
+statement is a \emph{deterministic} selection or repetition
+statement.  This means that the programmer-designer guarantees
+that either exactly zero or exactly one guard is true at all
+times.  When \texttt{Sep} is \texttt{:}, the selection or
+repetition statement is a \emph{nondeterministic} selection or
+repetition statement, and there is no restriction on the number
+of guards that may be true.  The implementation is permitted to
+use a more expensive implementation for nondeterministic than
+for deterministic selections and repetitions.''
+\end{quote}
+
+On guard evaluation order (\S3.3.4):
+
+\begin{quote}
+``The order in which the guards are evaluated is indeterminate,
+and the number of times that the guards are evaluated is also
+indeterminate, but if command $S_i$ executes, the guard $G_i$
+has been evaluated at least once, and this evaluation has taken
+place before the evaluation of $S_i$ has begun.''
+\end{quote}
 
 A valid implementation for both forms is a \texttt{FOR} loop
 that evaluates guards sequentially and selects the first true
