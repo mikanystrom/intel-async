@@ -1,0 +1,24 @@
+(* Test built-in functions: min, max, abs, log2 *)
+(* Manual §13.11: min(a,b), max(a,b), abs(x), log2(x) *)
+interface InterpBuiltins;
+  type T <: process (+R : port bits[32]);
+end InterpBuiltins.
+module InterpBuiltins;
+  reveal T = process
+    chp {
+      var x : int[-128..127];
+      begin
+        R!min(3, 7);
+        R!max(3, 7);
+        R!abs(5);
+        R!abs(0);
+        x := 0 - 5;
+        R!abs(x);
+        R!log2(1);
+        R!log2(8);
+        R!log2(255);
+        R!log2(256)
+      end
+    }
+  end;
+begin end InterpBuiltins.
