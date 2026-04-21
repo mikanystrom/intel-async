@@ -12,6 +12,7 @@
 
 (define *mips-parsed* #f)
 (define *mips-elaborated* #f)
+(define *mips-aux-parsed* '())  ;; list of parsed S-expressions from aux files
 
 (define (mips-load-parsed! parsed-sexp-file)
   (display (string-append "Reading parsed S-expression: " parsed-sexp-file)) (newline)
@@ -236,6 +237,51 @@
     (else (dedup-member-string s (cdr lst)))))
 
 ;; ====================================================================
+;; 3c. Resolve set-literal constants
+;; ====================================================================
+;;
+;; After numeric constants are dedup'd, walk all parsed files looking for
+;; (const-def "name" (set-literal (ident "typename") "MEMBER1" "MEMBER2" ...)).
+;; For each, resolve member names to their integer values from *mips-constants*
+;; and compute the bitmask: OR of (1 << member_value) for each member.
+
+(define (resolve-set-constants! parsed-sexps)
+  (for-each
+   (lambda (sexp)
+     (resolve-set-constants-from! sexp))
+   parsed-sexps))
+
+(define (resolve-set-constants-from! sexp)
+  (cond
+   ((not (pair? sexp)) #f)
+   ((and (eq? (car sexp) 'const-def)
+         (pair? (cddr sexp))
+         (pair? (caddr sexp))
+         (eq? (car (caddr sexp)) 'set-literal))
+    ;; (const-def "name" (set-literal (ident "type") "M1" "M2" ...))
+    (let* ((name (cadr sexp))
+           (set-expr (caddr sexp))
+           (members (cddr set-expr))  ;; skip type ident, get member names
+           (mask (let mloop ((ms members) (acc 0))
+                   (if (null? ms) acc
+                       (let* ((m (car ms))
+                              (mname (if (string? m) m
+                                         (if (and (pair? m) (eq? (car m) 'ident))
+                                             (cadr m) #f)))
+                              (mval (if mname (assoc mname *mips-constants*) #f))
+                              (v (if mval (cdr mval) #f)))
+                         (if v
+                             (mloop (cdr ms)
+                                    (bitwise-ior acc (arithmetic-shift 1 v)))
+                             (mloop (cdr ms) acc)))))))
+      ;; Store the computed bitmask
+      (set! *mips-constants* (cons (cons name mask) *mips-constants*))))
+   (else
+    (for-each (lambda (child)
+                (if (pair? child) (resolve-set-constants-from! child)))
+              (cdr sexp)))))
+
+;; ====================================================================
 ;; 4. Main entry point
 ;; ====================================================================
 
@@ -280,6 +326,31 @@
   ;; Step 5: Final dedup of constants — represents-type encoding values
   ;; override plain enum ordinals from all sources (main + aux files)
   (set! *mips-constants* (dedup-constants-last-wins *mips-constants*))
+
+  ;; Step 5b: Resolve set-literal constants (requires numeric constants
+  ;; to already be dedup'd so member values are correct)
+  (resolve-set-constants-from! *mips-parsed*)
+  (for-each resolve-set-constants-from! *mips-aux-parsed*)
+
+  ;; Step 5c: Add qualified aliases for set constants (MipsTypes.itype_ops etc.)
+  ;; The CHP body uses (field-access (ident "MipsTypes") "itype_ops") which
+  ;; the interpreter looks up as "MipsTypes.itype_ops" in *mips-constants*.
+  (let ((new-quals '()))
+    (for-each
+     (lambda (c)
+       (let ((name (car c)) (val (cdr c)))
+         ;; If not already qualified, add Module.name aliases
+         (if (not (let scan ((i 0))
+                    (if (>= i (string-length name)) #f
+                        (if (char=? (string-ref name i) #\.) #t
+                            (scan (+ i 1))))))
+             (begin
+               (set! new-quals (cons (cons (string-append "MipsTypes." name) val)
+                                     new-quals))
+               (set! new-quals (cons (cons (string-append "MipsExecute." name) val)
+                                     new-quals))))))
+     *mips-constants*)
+    (set! *mips-constants* (append new-quals *mips-constants*)))
 
   ;; Step 6: Run the interpreter
   (display "--- Running interpreter ---") (newline)

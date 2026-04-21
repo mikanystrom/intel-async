@@ -554,6 +554,35 @@
     (let ((m (eval-expr (car raw-args) env channels))
           (k (eval-expr (cadr raw-args) env channels)))
       (if (and (list? m) (assoc k m)) 1 0)))
+   ;; Type conversion builtins
+   ((string=? proc-name "ord")
+    ;; ord(x) — integer ordinal of an enum value.
+    ;; Since enum values are already integers in the interpreter, return as-is.
+    (eval-expr (car raw-args) env channels))
+   ((string=? proc-name "val")
+    ;; val(n, T) — convert integer n to enum type T.
+    ;; Since enum values are integers in the interpreter, return as-is.
+    (eval-expr (car raw-args) env channels))
+   ((string=? proc-name "b2i")
+    ;; b2i(x) — bool to int: true→1, false→0.
+    (let ((v (eval-expr (car raw-args) env channels)))
+      (if (and (number? v) (not (= v 0))) 1 0)))
+   ((string=? proc-name "i2b")
+    ;; i2b(x) — int to bool: 0→false(0), nonzero→true(1).
+    (let ((v (eval-expr (car raw-args) env channels)))
+      (if (and (number? v) (not (= v 0))) 1 0)))
+   ((string=? proc-name "first")
+    ;; first(T) — first value of a type. Return 0.
+    0)
+   ((string=? proc-name "last")
+    ;; last(T) — last value of a type. Without type info, return 0.
+    0)
+   ((string=? proc-name "succ")
+    ;; succ(x) — successor value
+    (+ (eval-expr (car raw-args) env channels) 1))
+   ((string=? proc-name "pred")
+    ;; pred(x) — predecessor value
+    (- (eval-expr (car raw-args) env channels) 1))
    (else #f)))
 
 (define (eval-expr expr env channels)
@@ -2043,10 +2072,21 @@
 ;; If >1 true, raise IMMEDIATE ERROR with guard details.
 ;; If 0 true and else-guard present, execute else branch.
 ;; If 0 true and no else, return sel-none.
+;; Check if a guard is an else-guard:
+;;   (else-guard ...) OR (guard (bool-lit true/#t) ...)
+(define (is-else-guard? g)
+  (or (eq? (car g) 'else-guard)
+      (and (eq? (car g) 'guard)
+           (pair? (cdr g))
+           (pair? (cadr g))
+           (eq? (car (cadr g)) 'bool-lit)
+           (let ((v (cadr (cadr g))))
+             (or (eq? v #t) (eq? v 'true))))))
+
 (define (interp-sel-det guards env channels trace)
-  ;; Separate else-guard from regular guards
-  (let* ((regular (filter (lambda (g) (not (eq? (car g) 'else-guard))) guards))
-         (else-g (find (lambda (g) (eq? (car g) 'else-guard)) guards)))
+  ;; Separate else-guards (including (guard (bool-lit true) ...)) from regular
+  (let* ((regular (filter (lambda (g) (not (is-else-guard? g))) guards))
+         (else-g (find is-else-guard? guards)))
     ;; Evaluate ALL regular guards
     (let eval-all ((gs regular) (idx 0) (true-list '()))
       (if (null? gs)
@@ -2057,7 +2097,10 @@
                ;; No guard true — try else, or sel-none
                (if else-g
                    (let* ((marker (env-scope-marker env))
-                          (result (interp-seq (cdr else-g) env channels trace)))
+                          ;; else-guard body: (cdr g) for else-guard, (cddr g) for guard
+                          (body (if (eq? (car else-g) 'else-guard)
+                                    (cdr else-g) (cddr else-g)))
+                          (result (interp-seq body env channels trace)))
                      (if (eq? (car result) 'done)
                          (list 'sel-done (env-pop-to-marker (cadr result) marker)
                                (caddr result))
@@ -2097,12 +2140,18 @@
             (eval-all (cdr gs) (+ idx 1) new-true))))))
 
 ;; Loop: repeat body until all guards false (or forever if no guards)
+;;
+;; Tracing: set *interp-trace-loops* to #t before running to get
+;; per-iteration diagnostics (step count, guard result, errors).
+(define *interp-trace-loops* #f)
+
 (define (interp-loop body env channels trace)
-  (define max-iters 100000)
+  (define max-iters 10000000)
   (let loop ((env env) (trace trace) (iters 0))
     (if (>= iters max-iters)
         (begin
-          (display "WARNING: loop iteration limit reached") (newline)
+          (display (string-append "WARNING: loop iteration limit reached ("
+                                  (number->string max-iters) ")")) (newline)
           (list 'done env trace))
         (cond
           ;; If body is a selection (either kind): use sel-done/sel-none
@@ -2112,12 +2161,20 @@
                   (if (eq? (car body) 'det-sel)
                       (interp-sel-det (cdr body) env channels trace)
                       (interp-sel-nd (cdr body) env channels trace))))
+             (if (and *interp-trace-loops* (= (modulo iters 1000) 0) (> iters 0))
+                 (begin (display (string-append "[loop step " (number->string iters)
+                                                " result=" (symbol->string (car result))
+                                                "]")) (newline)))
              (cond
                ;; A guard fired — continue looping
                ((eq? (car result) 'sel-done)
                 (loop (cadr result) (caddr result) (+ iters 1)))
                ;; No guard true — exit loop
                ((eq? (car result) 'sel-none)
+                (if *interp-trace-loops*
+                    (begin (display (string-append "[loop exit: no guard true after "
+                                                   (number->string iters) " iters]"))
+                           (newline)))
                 (list 'done (cadr result) (caddr result)))
                ;; Blocked — propagate with loop continuation
                ((eq? (car result) 'blocked)
@@ -2126,6 +2183,11 @@
                       (k (cadddr result)))
                   (list 'blocked action benv
                         (make-loop-cont k body channels))))
+               ;; Error — report iteration count and propagate
+               ((eq? (car result) 'error)
+                (display (string-append "[loop error at iter " (number->string iters)
+                                        ": " (cadr result) "]")) (newline)
+                result)
                (else result))))
 
           ;; If body is not a selection: repeat forever (until blocked)
@@ -2143,6 +2205,11 @@
                       (k (cadddr result)))
                   (list 'blocked action benv
                         (make-loop-cont-nonsel k body marker channels))))
+               ;; Error — report and propagate
+               ((eq? (car result) 'error)
+                (display (string-append "[loop error at iter " (number->string iters)
+                                        ": " (cadr result) "]")) (newline)
+                result)
                (else result))))))))
 
 ;; ====================================================================
@@ -2805,7 +2872,14 @@
              (display (string-append "ERROR: " (cadr result))) (newline)
              result)
 
-            (else result))))
+            (else
+             (display (string-append "WARNING: unexpected result status '"
+                                     (if (pair? result)
+                                         (symbol->string (car result))
+                                         "#<not-pair>")
+                                     "' at step " (number->string steps)))
+             (newline)
+             result))))
 
     ;; Start execution
     (let ((initial-result (interp-stmt chp env channels '())))
