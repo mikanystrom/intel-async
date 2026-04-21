@@ -1,0 +1,23 @@
+(* InterpCondExpr — conditional expression (? cond -> e1 : e2) *)
+
+interface CondExpr;
+  type T <: process (+Out : port nat[8]);
+end CondExpr.
+
+module CondExpr;
+  reveal T = process
+    chp {
+      var x : nat[8] := 5;
+      var y : nat[8];
+      begin
+        (* true branch: 5 > 3 is true, so y = 10 *)
+        y := (? x > 3 -> 10 : 20);
+        print(y);
+        (* false branch: 5 > 9 is false, so y = 99 *)
+        y := (? x > 9 -> 1 : 99);
+        print(y);
+        Out!y
+      end
+    }
+  end;
+begin end CondExpr.
