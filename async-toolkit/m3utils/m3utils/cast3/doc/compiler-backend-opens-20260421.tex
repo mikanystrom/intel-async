@@ -1,0 +1,163 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=flexible,
+  keepspaces=true
+}
+
+\title{CHP-3 Compiler Back-End: Open Items}
+\author{Mika Nystr\"om}
+\date{April 21, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Context}
+
+The CHP-3 compiler back-end compiles elaborated CHP-3 programs to
+executable simulators via the \texttt{cspc} pipeline:
+
+\begin{center}
+\texttt{cast3fe} $\to$ \texttt{elaborate} $\to$
+\texttt{cast3c-adapter} $\to$ \texttt{cspc} (9~passes)
+$\to$ Modula-3 source $\to$ \texttt{cm3} $\to$ executable
+\end{center}
+
+\texttt{cspc} was designed for FCSP.  CHP-3 inherits most of
+FCSP's semantics but introduces several features that require
+changes to the back-end.  This document enumerates those
+features.
+
+\section{Call-by-reference}
+
+FCSP functions use \emph{value-result} parameter passing
+(copy-in at the prolog, copy-out at the epilog).  CHP-3
+procedures use Modula-3--style \emph{call-by-reference}:
+the callee operates directly on the caller's variable.
+
+For sequential code (which is most procedure bodies), the
+observable behavior is identical.  The difference matters only
+if the same variable is concurrently modified during the call,
+which does not occur in sequential CHP blocks.
+
+The fix in \texttt{cspc} is to generate \texttt{VAR} parameters
+(M3 pass-by-reference) instead of the current value-copy
+prolog/epilog.  The change is localized to the code generator's
+function-call emission.
+
+\section{Replicated selection}
+
+CHP-3 introduces replicated selection (following ACT):
+\begin{lstlisting}
+([] i : N : g(i) -> S(i))    (* deterministic *)
+(: i : N : g(i) -> S(i))     (* nondeterministic *)
+\end{lstlisting}
+These are new S-expression nodes (\texttt{repl-det-sel} and
+\texttt{repl-nondet-sel}) that \texttt{cspc} has never seen.
+
+Per the FCSP manual (\S3.3.3), guard evaluation order is
+\emph{indeterminate}: the implementation may evaluate guards
+in any order, any number of times, provided that if $S_i$
+executes then $G_i$ was evaluated at least once beforehand.
+For deterministic selection, at most one guard is true
+(programmer guarantee).  For nondeterministic selection, any
+number of guards may be true and the implementation picks one.
+
+A valid implementation for both forms is a \texttt{FOR} loop
+that evaluates guards sequentially and selects the first true
+guard.  This is correct because the evaluation order is
+indeterminate and selecting the lowest-index true guard is one
+valid indeterminate choice.  If no guard is true, the selection
+blocks (Martin's semantics).
+
+The code generation is straightforward: emit a \texttt{FOR}
+loop over the range, test each guard, branch on the first true
+one.  The deterministic variant can skip remaining guards after
+finding the true one; the nondeterministic variant may do the
+same (indeterminate order permits it).
+
+The range bound $N$ may be a runtime value, so unrolling at
+elaboration time is not always possible.
+
+\section{Unbounded types on channels}
+
+FCSP channels carry fixed-width data.  \texttt{cspc}'s
+compilation model assumes every channel has a known bit width,
+which determines register and wire allocation in the generated
+code.
+
+CHP-3 channels can carry types with no fixed bit width:
+\begin{itemize}[nosep]
+\item \texttt{int} --- unbounded integer
+\item \texttt{nat} --- unbounded natural
+\item \texttt{string} --- variable-length string
+\item Records and arrays containing unbounded fields
+\end{itemize}
+
+The compiler must either:
+\begin{enumerate}[nosep]
+\item Reject unbounded types on channels (require the designer
+  to specify widths), or
+\item Implement unbounded channels using heap-allocated M3
+  objects (\texttt{Mpz.T} for big integers, \texttt{TEXT} for
+  strings) communicated by reference through the channel.
+\end{enumerate}
+
+Option~2 is consistent with CHP-3's design (the runtime
+library already uses \texttt{Mpz.T} internally for unbounded
+arithmetic).  The channel implementation would pass a pointer
+rather than a fixed-width value.
+
+For channels carrying bounded types (\texttt{nat[N]},
+\texttt{bits[N]}, \texttt{sbits[N]}, \texttt{bool},
+enumerations), the existing \texttt{cspc} width-based model
+works unchanged.
+
+\section{Variable scoping}
+
+CHP-3 uses M3-style \texttt{var\ldots begin\ldots end} blocks
+with lexical scoping.  FCSP declares all variables at the top
+of a process.  \texttt{cspc} expects a flat variable list.
+
+It is unclear whether scoping can be resolved entirely in the
+front-end (flatten before \texttt{cspc} sees the code) or
+whether the back-end must understand nesting.  Flattening
+requires:
+\begin{itemize}[nosep]
+\item Hoisting all declarations to process level.
+\item Renaming variables to avoid collisions between same-named
+  variables in different scopes.
+\item Adjusting lifetimes: a variable declared in an inner scope
+  should not retain its value across iterations of an enclosing
+  loop (it must be re-initialized each time the scope is entered).
+\end{itemize}
+
+The third point is the subtlety.  Simple hoisting changes the
+semantics if the variable's initial value matters.  The front-end
+must insert re-initialization assignments at scope entry points.
+
+\textbf{Status:} needs investigation to determine the right
+boundary between front-end and back-end.
+
+\section{Summary}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Item & Difficulty & Status \\
+\midrule
+Call-by-reference & Small & Localized codegen change \\
+Replicated selection & Medium & New FOR+IF pattern \\
+Unbounded channel types & Medium & Design decision needed \\
+Variable scoping & TBD & Needs investigation \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
