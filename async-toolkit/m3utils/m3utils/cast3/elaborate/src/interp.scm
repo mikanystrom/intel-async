@@ -141,6 +141,98 @@
        (if (pair? child) (register-repr-types-from-sexp! child)))
      sexp))))
 
+;; ====================================================================
+;; 3b. Foreign procedure registry (for external procedure FFI)
+;; ====================================================================
+;;
+;; Maps procedure name → (lang . binding) where:
+;;   lang = "m3" | "scheme" | "c"
+;;   binding = string (e.g., "MipsMemory.Read" or "hamming-r")
+;;
+;; Populated from external procedure declarations in the design.
+;; For "scheme" bindings, the binding names a Scheme procedure.
+;; For "m3" bindings, the binding is a qualified M3 name (Intf.Proc)
+;; that must be registered via SchemeStubs in the binary.
+
+(define *foreign-registry* '())
+
+(define (register-foreign! name lang binding)
+  (set! *foreign-registry*
+        (cons (cons name (cons lang binding)) *foreign-registry*)))
+
+(define (foreign-lookup name)
+  ;; Returns (lang . binding) or #f
+  (let ((entry (assoc name *foreign-registry*)))
+    (if entry (cdr entry) #f)))
+
+;; Scan an S-expression tree for external procedure declarations
+;; and register each in *foreign-registry*.
+;; Parser emits: (proc-external "name" (formals ...) ret-type (binding "lang" "proc"))
+;; or:           (func-external "name" (formals ...) ret-type)
+;; with optional binding clause.
+(define (register-foreign-from-sexp! sexp)
+  (cond
+   ((not (pair? sexp)) #f)
+   ((memq (car sexp) '(proc-external func-external))
+    (let* ((name (cadr sexp))
+           ;; Look for a binding clause in the remaining elements
+           (rest (cddr sexp))
+           (binding-clause
+            (let scan ((items rest))
+              (cond
+               ((null? items) #f)
+               ((and (pair? (car items)) (eq? (car (car items)) 'binding))
+                (car items))
+               (else (scan (cdr items)))))))
+      (if binding-clause
+          ;; (binding "lang" parts...)
+          ;; Parser may split "proc-name" into ("" proc-name "")
+          ;; Concatenate all elements after lang into the binding name.
+          (let* ((lang (cadr binding-clause))
+                 (rest (cddr binding-clause))
+                 (proc (let loop ((items rest) (acc ""))
+                         (if (null? items) acc
+                             (let ((s (car items)))
+                               (loop (cdr items)
+                                     (string-append acc
+                                       (cond
+                                        ((string? s) s)
+                                        ((symbol? s) (symbol->string s))
+                                        (else "")))))))))
+            (if (> (string-length proc) 0)
+                (register-foreign! name lang proc))))))
+   (else
+    (for-each
+     (lambda (child)
+       (if (pair? child) (register-foreign-from-sexp! child)))
+     sexp))))
+
+;; Invoke a foreign procedure. Evaluates arguments in the current env,
+;; then dispatches based on language binding.
+(define (call-foreign name binding raw-args env channels)
+  (let ((lang (car binding))
+        (proc-name (cdr binding))
+        (evaled-args (map (lambda (a) (eval-expr a env channels)) raw-args)))
+    (cond
+     ;; Scheme binding: look up a Scheme procedure and call it
+     ((or (string=? lang "scheme") (string=? lang "scm"))
+      (let ((proc (eval (string->symbol proc-name))))
+        (apply proc evaled-args)))
+     ;; M3 binding: call through mscheme's qualified name lookup
+     ;; The procedure must be registered via SchemeStubs.
+     ;; In mscheme, qualified calls are: (ModuleName.ProcName arg1 arg2 ...)
+     ((string=? lang "m3")
+      (let ((sym (string->symbol proc-name)))
+        (let ((proc (eval sym)))
+          (if proc
+              (apply proc evaled-args)
+              (error (string-append
+                      "FFI: M3 procedure '" proc-name
+                      "' not found. Was SchemeStubs generated?"))))))
+     (else
+      (error (string-append "FFI: unsupported language '" lang
+                            "' for procedure '" name "'"))))))
+
 ;; Per-process lookup cache: a hash table mapping name -> alist pair.
 ;; Invalidated when env head changes (new scope via env-set).
 ;; Valid across loop iterations (env-update! mutates values in place).
@@ -884,6 +976,13 @@
                                       (bitwise-ior (arithmetic-shift result width) val)
                                       (+ shift width))))))
                  rec-val))
+       ;; Built-in simulation functions: simtime, time, walltime
+       (if (or (string=? proc-name "simtime") (string=? proc-name "time"))
+           *interp-sim-time*
+       (if (string=? proc-name "walltime")
+           ;; Wall-clock time; returns 0 if Time.Now not available
+           (if (defined? 'Time.Now) (Time.Now) 0)
+
        ;; Built-in functions: min, max, abs, log2 (manual §13.11)
        (if (string=? proc-name "min")
            (let ((a (eval-expr (car raw-args) env channels))
@@ -984,8 +1083,11 @@
                                        0)))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
-           ;; Not in proc table
-           (error (string-append "Undefined procedure: " proc-name)))))))))))))
+           ;; Not in proc table — check foreign registry
+           (let ((ffi (foreign-lookup proc-name)))
+             (if ffi
+                 (call-foreign proc-name ffi raw-args env channels)
+                 (error (string-append "Undefined procedure: " proc-name)))))))))))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
@@ -1768,7 +1870,13 @@
                                        0)))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
-           (error (string-append "Undefined procedure: " proc-name)))))
+           ;; Not in proc table — check foreign registry
+           (let ((ffi (foreign-lookup proc-name)))
+             (if ffi
+                 (begin
+                   (call-foreign proc-name ffi raw-args env channels)
+                   (list 'done env trace))
+                 (error (string-append "Undefined procedure: " proc-name)))))))
 
     ;; Skip
     ((eq? (car stmt) 'skip)
@@ -2228,34 +2336,91 @@
         (else resumed)))))
 
 
-;; Interleaved parallel execution of a list of statements.
-;; Each branch is stepped in round-robin. All share the same env.
-;; When all branches are done, par completes.
+;; Concurrent parallel execution of a list of statements.
+;; Each branch runs as a lightweight sub-sproc sharing the SAME env.
+;; A mini scheduler matches send/recv between branches (intra-process
+;; rendez-vous). When all complete: return (done env trace).
+;; When all blocked with no internal match: propagate one external
+;; block to the parent.
+;;
+;; Manual §12.8: "Commas separate statements that execute in parallel.
+;; Branches may be interleaved or run concurrently."
 (define (interp-par branches env channels trace)
-  (if (null? branches)
-      (list 'done env trace)
-      (if (null? (cdr branches))
-          (interp-stmt (car branches) env channels trace)
-          (let par-loop ((remaining branches) (e env) (t trace))
-            (if (null? remaining)
-                (list 'done e t)
-                (let ((result (interp-stmt (car remaining) e channels t)))
-                  (cond
-                    ((eq? (car result) 'done)
-                     (par-loop (cdr remaining) (cadr result) (caddr result)))
-                    ((eq? (car result) 'blocked)
-                     (let ((action (cadr result))
-                           (benv (caddr result))
-                           (k (cadddr result)))
+  (cond
+   ((null? branches) (list 'done env trace))
+   ((null? (cdr branches)) (interp-stmt (car branches) env channels trace))
+   (else
+    ;; Create a sub-sproc for each branch, sharing the same env.
+    (let ((sub-procs
+           (let build ((bs branches) (idx 0))
+             (if (null? bs) '()
+                 (cons (let ((sp (make-sproc
+                                  (string-append "par-" (number->string idx))
+                                  (car bs))))
+                         (sproc-set-env! sp env)
+                         sp)
+                       (build (cdr bs) (+ idx 1)))))))
+      (par-scheduler sub-procs channels trace 1000)))))
+
+;; Mini-scheduler for intra-process parallel branches.
+(define (par-scheduler procs channels trace max-steps)
+  (let loop ((step 0))
+    (if (>= step max-steps)
+        (begin
+          (display "WARNING: par step limit reached") (newline)
+          (list 'done (sproc-env (car procs)) trace))
+        (let ((any-stepped #f))
+          ;; Phase 1: step all ready processes
+          (for-each
+           (lambda (p)
+             (if (step-sproc! p channels)
+                 (set! any-stepped #t)))
+           procs)
+          ;; Phase 2: try rendez-vous between branches
+          (let ((rv (try-rendezvous! procs)))
+            (cond
+              ;; Progress — continue
+              ((or any-stepped rv)
+               (loop (+ step 1)))
+              ;; All done?
+              ((null? (filter (lambda (p)
+                                (not (memq (sproc-status p) '(done error))))
+                              procs))
+               (list 'done (sproc-env (car procs)) trace))
+              ;; No internal progress — propagate first external block
+              (else
+               (let ((blocked-p
+                      (find (lambda (p) (eq? (sproc-status p) 'blocked))
+                            procs)))
+                 (if blocked-p
+                     (let ((action (sproc-pending blocked-p))
+                           (benv (sproc-env blocked-p))
+                           (k (sproc-k blocked-p)))
                        (list 'blocked action benv
-                             (lambda args
-                               (let ((resumed (apply k args)))
-                                 (if (eq? (car resumed) 'done)
-                                     (interp-par (cdr remaining)
-                                                 (cadr resumed) channels
-                                                 (caddr resumed))
-                                     resumed))))))
-                    (else result))))))))
+                             (make-par-cont k blocked-p procs
+                                            channels trace)))
+                     (list 'done (sproc-env (car procs)) trace))))))))))
+
+;; Continuation wrapper for par: when the externally-blocked branch
+;; resumes, update its sproc and re-enter the scheduler.
+(define (make-par-cont k blocked-p procs channels trace)
+  (lambda args
+    (let ((resumed (apply k args)))
+      (cond
+        ((eq? (car resumed) 'done)
+         (sproc-set-env! blocked-p (cadr resumed))
+         (sproc-set-status! blocked-p 'done)
+         (sproc-set-pending! blocked-p #f)
+         (sproc-set-k! blocked-p #f)
+         (par-scheduler procs channels trace 1000))
+        ((eq? (car resumed) 'blocked)
+         (sproc-set-env! blocked-p (caddr resumed))
+         (sproc-set-pending! blocked-p (cadr resumed))
+         (sproc-set-k! blocked-p (cadddr resumed))
+         (sproc-set-status! blocked-p 'blocked)
+         (par-scheduler procs channels trace 1000))
+        (else resumed)))))
+
 
 ;; Selection: evaluate guards, execute body of a true guard.
 ;;
@@ -2386,6 +2551,10 @@
 ;; Tracing: set *interp-trace-loops* to #t before running to get
 ;; per-iteration diagnostics (step count, guard result, errors).
 (define *interp-trace-loops* #f)
+
+;; Simulation time: increments on each channel rendezvous.
+;; Accessed by simtime() and time() built-in functions.
+(define *interp-sim-time* 0)
 
 (define (interp-loop body env channels trace)
   (define max-iters 10000000)
@@ -2604,6 +2773,7 @@
                                      (sproc-set-k! q
                                        (lambda () (recv-k (sproc-env q) val))))
                                    (sproc-set-pending! q #f)
+                                   (set! *interp-sim-time* (+ *interp-sim-time* 1))
                                    #t)
                                  (find-recv (cdr others))))))))
                   ;; This process wants to RECV — find matching SEND
@@ -2637,6 +2807,7 @@
                                        (sproc-set-k! p
                                          (lambda () (recv-k (sproc-env p) val))))
                                      (sproc-set-pending! p #f)
+                                     (set! *interp-sim-time* (+ *interp-sim-time* 1))
                                      #t))
                                  (find-send (cdr others))))))))
                   (else (find-pair (cdr rest)))))
@@ -3096,6 +3267,9 @@
     ;; Scan design for represents-type declarations (for rep/abstract/decode)
     (register-repr-types-from-sexp! design)
 
+    ;; Scan design for external procedure declarations (FFI)
+    (register-foreign-from-sexp! design)
+
     ;; Set up channels (skip strap ports — they are constants, not channels)
     (for-each
      (lambda (port)
@@ -3215,8 +3389,9 @@
 
 (define (interp-design design channel-inputs max-steps)
   (display "=== CHP-3 Interpreter ===") (newline)
-  ;; Reset registries and scan for record type definitions
+  ;; Reset registries and counters
   (record-type-registry-reset!)
+  (set! *interp-sim-time* 0)
   (set! *var-type-env* '())
   (register-types-from-sexp! design)
   (let ((procs (parse-flat-design design)))
