@@ -18,6 +18,8 @@
 
 \begin{document}
 \maketitle
+\tableofcontents
+\newpage
 
 \section{Context}
 
@@ -136,19 +138,13 @@ can carry types with no fixed bit width:
 \item Records and arrays containing unbounded fields
 \end{itemize}
 
-The compiler must either:
-\begin{enumerate}[nosep]
-\item Reject unbounded types on channels (require the designer
-  to specify widths), or
-\item Implement unbounded channels using heap-allocated M3
-  objects (\texttt{Mpz.T} for big integers, \texttt{TEXT} for
-  strings) communicated by reference through the channel.
-\end{enumerate}
-
-Option~2 is consistent with CHP-3's design (the runtime
-library already uses \texttt{Mpz.T} internally for unbounded
-arithmetic).  The channel implementation would pass a pointer
-rather than a fixed-width value.
+The compiler must implement unbounded channels using
+heap-allocated M3 objects (\texttt{Mpz.T} for big integers,
+\texttt{TEXT} for strings) communicated by reference through
+the channel.  This is consistent with CHP-3's design (the
+runtime library already uses \texttt{Mpz.T} internally for
+unbounded arithmetic).  The channel implementation passes a
+pointer rather than a fixed-width value.
 
 For channels carrying bounded types (\texttt{nat[N]},
 \texttt{bits[N]}, \texttt{sbits[N]}, \texttt{bool},
@@ -183,6 +179,48 @@ must insert re-initialization assignments at scope entry points.
 \textbf{Status:} needs investigation to determine the right
 boundary between front-end and back-end.
 
+\section{External procedures (FFI)}
+
+CHP-3 declares external procedures with a language tag and
+binding name (CHP-3 manual, ``Modula-3 Interoperability''):
+\begin{lstlisting}
+external procedure crc32(-data : bits[32]; -poly : bits[32])
+  : bits[32] = m3 "CrcInterface.Crc32";
+\end{lstlisting}
+
+FCSP has no foreign function interface.  The interpreter
+ignores external bindings entirely.  The compiler back-end
+must generate actual M3 procedure calls to the bound module.
+
+The implementation requires four steps:
+\begin{enumerate}[nosep]
+\item \textbf{Resolve the binding.}  Parse the language tag
+  (\texttt{m3}, \texttt{scheme}, \texttt{c}) and the quoted
+  binding name (e.g., \texttt{"CrcInterface.Crc32"}).  For
+  \texttt{m3} bindings, split into M3 module name and
+  procedure name.
+\item \textbf{Generate an M3 IMPORT.}  Add
+  \texttt{IMPORT CrcInterface;} to the generated module's
+  import list.
+\item \textbf{Generate a real M3 procedure call.}  At the
+  call site, emit \texttt{CrcInterface.Crc32(args)} instead
+  of inlined CHP code.  This is fundamentally different from
+  \texttt{cspc}'s normal compilation model (inline everything).
+\item \textbf{Marshal types.}  Convert CHP-3 values to M3
+  values at the call boundary using the \texttt{CastM3}
+  interface, and convert the return value back.  For
+  fixed-width types this is straightforward (extract the
+  integer value); for unbounded types it requires
+  \texttt{Mpz.T} handling.
+\end{enumerate}
+
+\texttt{cspc} has never generated non-inlined procedure calls.
+The code generator (\texttt{codegen-m3.scm}) emits M3
+\texttt{PROCEDURE} bodies but all CHP function calls are
+resolved by inlining before code generation.  External
+procedures cannot be inlined (the body is in M3, not CHP),
+so the code generator must learn to emit call expressions.
+
 \section{Summary}
 
 \begin{center}
@@ -192,11 +230,93 @@ Item & Difficulty & Status \\
 \midrule
 Call-by-reference & Small & Localized codegen change \\
 Replicated selection & Medium & New FOR+IF pattern \\
-Unbounded channel types & Medium & Design decision needed \\
+Unbounded channel types & Medium & Heap-allocated objects \\
 Variable scoping & TBD & Needs investigation \\
+External procedures (FFI) & Medium & New codegen pattern \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\section{Code Analysis}
+
+The following subsections trace through the \texttt{cspc} source
+code to identify the exact functions, data structures, and
+invariants relevant to each open item.  Proposed changes are
+tentative unless marked otherwise.
+
+\subsection{Call-by-reference: existing code}
+
+The copy-in/copy-out mechanism lives in
+\texttt{inline.scm}, function \texttt{handle-actual}
+(line~19, nested inside \texttt{inline-evals}).
+
+For each actual/formal pair in a function call:
+\begin{enumerate}[nosep]
+\item Creates a fresh variable \texttt{copyin-id} =
+  formal + unique suffix (line~60).
+\item Creates a copy-in assignment: \texttt{copyin-id := actual}
+  (line~61, \texttt{newass-in}).
+\item Creates a copy-out assignment: \texttt{actual := copyin-id}
+  (line~105, \texttt{newass-out}).
+\item Uses the formal's direction (\texttt{in}, \texttt{out},
+  \texttt{inout}) to decide which copies to emit:
+  \texttt{in}/\texttt{inout} $\to$ prolog;
+  \texttt{out}/\texttt{inout} $\to$ epilog.
+\end{enumerate}
+
+\texttt{handle-func} (line~131) assembles the complete inlined
+call as a \texttt{sequence} node: prolog + renamed body +
+result assignment + epilog.
+
+\textbf{Invariant:} the copyin variable is a true copy, not an
+alias.  For non-simple operands (arrays, structs), only
+\texttt{in} direction is supported (line~82: error if not
+\texttt{in}).
+
+\textbf{Proposed change:} for reference parameters, skip
+creating \texttt{newvar}/\texttt{newass-in}/\texttt{newass-out}.
+Instead, return a rename mapping from \texttt{formal-id} to the
+actual's designator.  In \texttt{uniquify-function-text}
+(\texttt{functions.scm}, line~44), apply this mapping so every
+reference to the formal in the body directly names the actual.
+The non-simple-operand restriction (line~82) goes away since
+reference semantics handles arrays and structs naturally.
+
+\subsection{External procedures: existing code}
+
+The inlining decision is in \texttt{inline.scm},
+\texttt{handle-func} (line~131).  The decision is binary:
+\begin{itemize}[nosep]
+\item Function in \texttt{func-tbl} $\to$ inline it.
+\item Not in \texttt{func-tbl} $\to$ treat as intrinsic
+  (\texttt{call-intrinsic}).
+\end{itemize}
+There is no third category.  Intrinsics are handled in
+\texttt{codegen-m3.scm} by \texttt{m3-compile-intrinsic-assign}
+(line~2515) and \texttt{m3-compile-eval} (line~2816), which
+emit hardcoded M3 code for a fixed set of names (\texttt{print},
+\texttt{assert}, \texttt{walltime}, etc.).
+
+The code generator's statement dispatch (\texttt{*known-stmt-types*},
+line~3252) does not include \texttt{apply} --- all function calls
+must be resolved before codegen.
+
+\textbf{Proposed change:}
+\begin{enumerate}[nosep]
+\item Add a third category in \texttt{handle-func}: if the
+  function definition carries an \texttt{external} flag, emit
+  a new AST node \texttt{(call-external fnam actuals)}.
+\item Add \texttt{call-external} to \texttt{*known-stmt-types*}
+  and implement \texttt{m3-compile-call-external} in
+  \texttt{codegen-m3.scm}.  This emits a real M3 procedure call:
+  \texttt{result := Module.Proc(arg1, arg2, \ldots)}.
+\item Add \texttt{IMPORT} statements to the generated M3 module
+  for each referenced external module (around line~3896 in
+  \texttt{codegen-m3.scm}).
+\item Every compiler pass that pattern-matches on statement
+  types must handle \texttt{call-external} (or pass it through
+  unchanged).
+\end{enumerate}
 
 \appendix
 \section{Selection Semantics (Nystr\"om 2025)}
