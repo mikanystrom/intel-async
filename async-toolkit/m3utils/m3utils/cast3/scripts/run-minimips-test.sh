@@ -84,13 +84,14 @@ AUX_LOAD=""
 AUX_CLEANUP=""
 for auxfile in "$MIPS_DIR"/*.cast3; do
     auxbase="$(basename "$auxfile" .cast3)"
-    # Skip the main source (already parsed)
+    # Skip the main source and reference files (not part of the design)
     [ "$auxbase" = "MipsSeq" ] && continue
+    case "$auxbase" in REFERENCE_*) continue ;; esac
     auxparsed="/tmp/mips_aux_${auxbase}_$$.sexp"
     "$CAST3FE" "$auxfile" > "$auxparsed" 2>/dev/null || continue
     if [ -s "$auxparsed" ]; then
         echo "  Parsed: $auxbase"
-        AUX_LOAD="${AUX_LOAD}(let ((s (call-with-input-file \"${auxparsed}\" (lambda (p) (read p))))) (register-func-defs-from-parsed! s) (register-record-types-from-parsed! s) (set! *mips-constants* (append (extract-const-defs s) *mips-constants*)))"
+        AUX_LOAD="${AUX_LOAD}(let ((s (call-with-input-file \"${auxparsed}\" (lambda (p) (read p))))) (register-func-defs-from-parsed! s) (register-record-types-from-parsed! s) (set! *mips-constants* (append (extract-const-defs s) *mips-constants*)) (set! *mips-aux-parsed* (cons s *mips-aux-parsed*)))"
         AUX_CLEANUP="$AUX_CLEANUP $auxparsed"
     fi
 done
