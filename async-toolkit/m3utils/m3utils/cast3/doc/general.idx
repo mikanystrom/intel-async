@@ -93,23 +93,23 @@
 \indexentry{production rule set|hyperpage}{38}
 \indexentry{environment block|hyperpage}{38}
 \indexentry{variable!declaration|hyperpage}{40}
-\indexentry{assignment|hyperpage}{40}
+\indexentry{assignment|hyperpage}{41}
 \indexentry{skip|hyperpage}{41}
 \indexentry{abort|hyperpage}{41}
 \indexentry{sequential composition|hyperpage}{41}
 \indexentry{parallel composition|hyperpage}{41}
-\indexentry{parenthesization|hyperpage}{41}
-\indexentry{guarded command|hyperpage}{41}
+\indexentry{parenthesization|hyperpage}{42}
+\indexentry{guarded command|hyperpage}{42}
 \indexentry{selection|hyperpage}{42}
 \indexentry{selection!simple if|hyperpage}{42}
-\indexentry{repetition|hyperpage}{42}
+\indexentry{repetition|hyperpage}{43}
 \indexentry{selection!deterministic|hyperpage}{43}
 \indexentry{selection!nondeterministic|hyperpage}{43}
 \indexentry{fairness|hyperpage}{43}
 \indexentry{guard!evaluation order|hyperpage}{43}
 \indexentry{deadlock|hyperpage}{43}
 \indexentry{assert|hyperpage}{43}
-\indexentry{print|hyperpage}{43}
+\indexentry{print|hyperpage}{44}
 \indexentry{loop!counted|hyperpage}{44}
 \indexentry{parallel replication|hyperpage}{44}
 \indexentry{replication|hyperpage}{44}

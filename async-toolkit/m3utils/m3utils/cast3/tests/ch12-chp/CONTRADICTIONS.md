@@ -54,3 +54,27 @@ These tests lose the core feature they were designed to verify:
 - **ghost_var**: Ghost increment is replaced with literal assignment -- no longer tests ghost arithmetic.
 - **var_init**: Subrange type `nat[0..99]` and `= init` syntax both lost; only `:= init` remains.
 - **All selection/guard tests** (sel_det, sel_nondet, sel_else_only, sel_nested, simple_if, scope_guard, abort_stmt, loop_det_guard): Guards are `true`/`~true` instead of actual comparisons.
+
+## Multi-guard repetition (2026-04-21)
+
+The manual (§12.8) documents:
+```
+*[ a > b -> a := a - b
+ : b > a -> b := b - a
+]
+```
+
+The parser rejects `:` (nondeterministic separator) inside `*[...]`.
+It also rejects `[]` (deterministic separator) inside `*[...]`.
+Only single-guard repetition `*[ guard -> body ]` is accepted.
+
+**Workaround:** Nest a selection inside a single-guard loop:
+```
+*[ a # b ->
+   [ a > b -> a := a - b
+   [] b > a -> b := b - a
+   ]
+]
+```
+
+This is semantically equivalent but more verbose.

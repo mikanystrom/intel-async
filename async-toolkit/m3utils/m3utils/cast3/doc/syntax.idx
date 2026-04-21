@@ -72,13 +72,13 @@
 \indexentry{+-@\texttt{+-}!read-write direction|hyperpage}{37}
 \indexentry{statement|hyperpage}{40}
 \indexentry{statement!variable declaration|hyperpage}{40}
-\indexentry{:=@\texttt{:=}!assignment statement|hyperpage}{40}
-\indexentry{statement!assignment|hyperpage}{40}
-\indexentry{+=@\texttt{+=}!compound assignment|hyperpage}{40}
-\indexentry{-=@\texttt{-=}!compound assignment|hyperpage}{40}
-\indexentry{*=@\texttt{*=}!compound assignment|hyperpage}{40}
-\indexentry{++@\texttt{++}!increment|hyperpage}{40}
-\indexentry{--@\texttt{-{}-}!decrement|hyperpage}{40}
+\indexentry{:=@\texttt{:=}!assignment statement|hyperpage}{41}
+\indexentry{statement!assignment|hyperpage}{41}
+\indexentry{+=@\texttt{+=}!compound assignment|hyperpage}{41}
+\indexentry{-=@\texttt{-=}!compound assignment|hyperpage}{41}
+\indexentry{*=@\texttt{*=}!compound assignment|hyperpage}{41}
+\indexentry{++@\texttt{++}!increment|hyperpage}{41}
+\indexentry{--@\texttt{-{}-}!decrement|hyperpage}{41}
 \indexentry{skip@\texttt{skip}|hyperpage}{41}
 \indexentry{statement!skip|hyperpage}{41}
 \indexentry{abort@\texttt{abort}|hyperpage}{41}
@@ -87,20 +87,20 @@
 \indexentry{statement!sequential composition|hyperpage}{41}
 \indexentry{,@\texttt{,}!parallel composition|hyperpage}{41}
 \indexentry{statement!parallel composition|hyperpage}{41}
-\indexentry{guarded command|hyperpage}{41}
-\indexentry{[]@\texttt{[]}!deterministic separator|hyperpage}{41}
-\indexentry{:@\texttt{:}!nondeterministic separator|hyperpage}{41}
-\indexentry{else@\texttt{else}!guard|hyperpage}{41}
+\indexentry{guarded command|hyperpage}{42}
+\indexentry{[]@\texttt{[]}!deterministic separator|hyperpage}{42}
+\indexentry{:@\texttt{:}!nondeterministic separator|hyperpage}{42}
+\indexentry{else@\texttt{else}!guard|hyperpage}{42}
 \indexentry{[@\texttt{[...]}!selection|hyperpage}{42}
 \indexentry{statement!selection|hyperpage}{42}
 \indexentry{\#[@\texttt{\#[...]}!simple if|hyperpage}{42}
 \indexentry{statement!simple if|hyperpage}{42}
-\indexentry{*[@\texttt{*[...]}!repetition|hyperpage}{42}
-\indexentry{statement!repetition|hyperpage}{42}
+\indexentry{*[@\texttt{*[...]}!repetition|hyperpage}{43}
+\indexentry{statement!repetition|hyperpage}{43}
 \indexentry{assert@\texttt{assert}|hyperpage}{43}
 \indexentry{statement!assert|hyperpage}{43}
-\indexentry{print@\texttt{print}|hyperpage}{43}
-\indexentry{statement!print|hyperpage}{43}
+\indexentry{print@\texttt{print}|hyperpage}{44}
+\indexentry{statement!print|hyperpage}{44}
 \indexentry{(; i:N:body)@\texttt{(; i:N:body)}!counted loop|hyperpage}{44}
 \indexentry{statement!counted loop|hyperpage}{44}
 \indexentry{(, i:N:body)@\texttt{(, i:N:body)}!parallel replication|hyperpage}{44}

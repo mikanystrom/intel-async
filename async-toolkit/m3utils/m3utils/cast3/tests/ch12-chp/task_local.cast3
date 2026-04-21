@@ -1,0 +1,14 @@
+(* task defined locally in CHP — tasks CAN block on channels *)
+(* Interp: NOT handled — chp-task-def registered but task blocking untested *)
+interface TaskLocal;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end TaskLocal.
+module TaskLocal;
+  reveal T = process
+    chp {
+      task relay(-x : bits[8]) = begin R!x end;
+      var x : bits[8];
+      begin L?x; relay(x) end
+    }
+  end;
+begin end TaskLocal.

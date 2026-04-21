@@ -1,0 +1,17 @@
+(* Positive: arithmetic on nat yields unbounded intermediate *)
+interface InferArithInt;
+  type T <: process (+R : port nat[16]);
+end InferArithInt.
+module InferArithInt;
+  reveal T = process (+R : port nat[16]) =
+  chp {
+    var a : nat[8];
+    var b : nat[16];
+    begin
+      a := 200;
+      b := a + a;
+      R ! b
+    end
+  }
+  end;
+begin end InferArithInt.

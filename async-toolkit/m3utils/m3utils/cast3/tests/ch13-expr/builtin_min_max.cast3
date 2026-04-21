@@ -1,0 +1,17 @@
+(* min() and max() built-in functions — manual §13.11 *)
+(* Interp: NOT handled — min/max not in eval-expr *)
+interface BuiltinMinMax;
+  type T <: process (+R : port bits[8]);
+end BuiltinMinMax.
+module BuiltinMinMax;
+  reveal T = process
+    chp {
+      var a : bits[8]; var b : bits[8]; var c : bits[8];
+      begin
+        a := 10; b := 20;
+        c := min(a, b);
+        R!c
+      end
+    }
+  end;
+begin end BuiltinMinMax.

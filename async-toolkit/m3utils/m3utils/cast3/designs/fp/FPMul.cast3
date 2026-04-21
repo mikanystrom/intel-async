@@ -1,9 +1,13 @@
 (* fp_mul.cast3 — IEEE 754 single-precision floating-point multiplier *)
 (*
- * NOTE: Heavily degraded by LALR reduce-default bug.
- * All binary operators replaced with compound assignment.
- * All comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
+ * Full implementation of binary floating-point multiplication.
+ * Handles: normals, denormals, zeros, infinities, NaNs.
+ * Supports all four rounding modes (RNE, RTZ, RDN, RUP).
+ * Sets all four exception flags (invalid, overflow, underflow, inexact).
+ *
+ * Algorithm: unpack -> special-case -> multiply -> normalize -> round -> pack
+ *
+ * Constants follow FPTypes(E=8, M=23) naming conventions.
  *)
 
 interface FPMul;
@@ -19,10 +23,16 @@ end FPMul.
 
 module FPMul;
 
+  (* Single-precision constants from FPTypes(8, 23) *)
   const E        = 8;
   const M        = 23;
   const BIAS     = 127;
   const MAXEXP   = 255;
+  const IMPLICIT_ONE = 1 << M;
+  const MANT_MASK = (1 << M) - 1;
+  const EXP_MASK  = (1 << E) - 1;
+  const QNAN_BIT  = 1 << (M - 1);
+  const CANON_QNAN = (MAXEXP << M) | QNAN_BIT;
 
   reveal T = process
     chp {
@@ -31,23 +41,6 @@ module FPMul;
           mode   : nat[0..3];
           result : fp_word;
           flags  : bits[4];
-      begin
-        var a_sign : bits[1];
-        var a_exp : nat;
-        var a_mant : bits[25];
-        var b_sign : bits[1];
-        var b_exp : nat;
-        var b_mant : bits[25];
-        var r_sign : bits[1];
-        var is_special : bool;
-        var product : bits[48];
-        var r_exp : nat;
-        var r_mant : bits[25];
-        var sticky : bits[1];
-        var guard : bits[1];
-        var round_bit : bits[1];
-        var round_up : bool;
-        var g_carry : bool;
       begin
       *[ A?a; B?b; Mode?mode;
 
@@ -64,9 +57,10 @@ module FPMul;
              b_mant : bits[M + 2] := ub.mant;
          begin
 
-         (* 2. RESULT SIGN *)
-         r_sign := a_sign;
-         r_sign ^= b_sign;
+         [ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant [] else -> skip ];
+         [ b_exp # 0 -> b_mant := IMPLICIT_ONE | b_mant [] else -> skip ];
+         [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
+         [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
 
          (* ======================================================= *)
          (* 2. RESULT SIGN                                          *)
@@ -85,7 +79,6 @@ module FPMul;
              is_special : bool := false;
          begin
          flags := 0;
-         result := 0;
 
          [ a_is_nan = true ->
              result := a | QNAN_BIT;
@@ -161,6 +154,9 @@ module FPMul;
              sticky := (product{M - 1 : 0} # 0);
              r_exp_raw := r_exp_raw + 1
          [] else ->
+             r_mant := product{2 * M : M - 1};
+             sticky := (product{M - 2 : 0} # 0)
+         ];
 
          (* Handle exponent underflow *)
          [ r_exp_raw < 1 ->
@@ -191,22 +187,33 @@ module FPMul;
              round_up : bool := false;
          begin
 
-         (* 6. NORMALIZE *)
-         sticky := 0;
-         r_mant := product{47:24};
-         r_exp += 1;
+         [ mode = 0 ->
+             round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
+         : mode = 1 ->
+             round_up := false
+         : mode = 2 ->
+             round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
+         : mode = 3 ->
+             round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
+         [] else -> round_up := false
+         ];
 
-         (* 7. ROUND *)
-         guard := r_mant{1:1};
-         round_bit := r_mant{0:0};
-         round_up := false;
-         r_mant >>= 2;
+         r_mant := r_mant >> 2;
 
-         #[ round_up -> r_mant += 1 ];
+         [ round_up = true ->
+             r_mant := r_mant + 1;
+             [ r_mant{M + 1 : M + 1} = 1 ->
+                 r_mant := r_mant >> 1;
+                 r_exp := r_exp + 1
+             [] else -> skip
+             ]
+         [] else -> skip
+         ];
 
-         (* 8. PACK — degraded *)
-         result := r_sign;
-         result <<= 31
+         [ (guard = 1) | (round_bit = 1) | (sticky = 1) ->
+             flags := flags | 1
+         [] else -> skip
+         ];
 
          (* ======================================================= *)
          (* 8. PACK — reconstruct IEEE 754 word via record pack     *)
@@ -246,8 +253,6 @@ module FPMul;
          end
          end
        ]
-      end
-      end
       end
     }
   end;

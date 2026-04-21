@@ -1,0 +1,20 @@
+(* Replicated deterministic selection — manual §12.13 *)
+(* (: i : N : guard(i) -> body(i)) *)
+(* Interp: NOT handled — repl-sel not in interp-stmt *)
+interface ReplSelDet;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ReplSelDet.
+module ReplSelDet;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var result : bits[8];
+      begin
+        L?x;
+        result := 0;
+        (: i : 4 : x = i -> result := i * 10);
+        R!result
+      end
+    }
+  end;
+begin end ReplSelDet.

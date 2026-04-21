@@ -309,8 +309,8 @@ chp_atomic:
   ghost_assign             T_GHOST lvalue T_ASSIGN expr
   chp_elab_loop            '(' ';' T_IDENT ':' range ':' chp_body ')'
   chp_elab_par_loop        '(' ',' T_IDENT ':' range ':' chp_body ')'
-  chp_repl_det             '(' ':' T_IDENT ':' range ':' guard_list ')'
-  chp_repl_nondet          '(' T_DBRACKET T_IDENT ':' range ':' guard_list ')'
+  chp_repl_nondet          '(' ':' T_IDENT ':' range ':' guard_list ')'
+  chp_repl_det             '(' T_DBRACKET T_IDENT ':' range ':' guard_list ')'
   chp_block                T_BEGIN chp_body T_END
   chp_var_block            T_VAR var_block_items T_BEGIN chp_body T_END
   chp_proc_def             T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END
@@ -342,10 +342,13 @@ var_block_items:
 var_block_item:
   plain                    ident_list ':' type_expr ';'
   init                     ident_list ':' type_expr T_ASSIGN expr ';'
+  infer                    ident_list T_ASSIGN expr ';'
   with_var                 T_VAR ident_list ':' type_expr ';'
   with_var_init            T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
+  with_var_infer           T_VAR ident_list T_ASSIGN expr ';'
   ghost                    T_GHOST T_VAR ident_list ':' type_expr ';'
   ghost_init               T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
+  ghost_infer              T_GHOST T_VAR ident_list T_ASSIGN expr ';'
 
 guard_list:
   single                   guard

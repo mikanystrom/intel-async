@@ -1,0 +1,23 @@
+(* GCD via guarded repetition — manual §12 example *)
+(* Uses *[ guard -> [ g1->s1 [] g2->s2 ] ] pattern *)
+(* since *[ g1->s1 : g2->s2 ] is NOT parsed (see CONTRADICTIONS) *)
+(* Interp: handled — interp-loop + interp-sel-det *)
+interface LoopNondetGuard;
+  type T <: process (-A : port bits[8]; -B : port bits[8]; +R : port bits[8]);
+end LoopNondetGuard.
+module LoopNondetGuard;
+  reveal T = process
+    chp {
+      var a : bits[8]; var b : bits[8];
+      begin
+        A?a; B?b;
+        *[ a # b ->
+           [ a > b -> a := a - b
+           [] b > a -> b := b - a
+           ]
+        ];
+        R!a
+      end
+    }
+  end;
+begin end LoopNondetGuard.

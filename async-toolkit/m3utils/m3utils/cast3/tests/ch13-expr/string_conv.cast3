@@ -1,0 +1,17 @@
+(* Ch13: string conversion — string(expr, width) *)
+interface StringConvTest;
+  type T <: process (+R : port nat[8]);
+end StringConvTest.
+
+module StringConvTest;
+  reveal T = process
+    chp {
+      var s : string;
+      begin
+        s := string(42, 8);
+        print(s)
+      end
+    }
+  end;
+begin
+end StringConvTest.

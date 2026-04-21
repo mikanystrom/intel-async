@@ -1,7 +1,0 @@
-(* ERROR: shared port with output direction — not allowed *)
-interface StrapBad;
-  type T <: process (
-    +BadOut : shared bits[8];
-    -In : port bits[8]
-  );
-end StrapBad.

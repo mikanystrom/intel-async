@@ -1,0 +1,17 @@
+(* Positive: type inference from variable — b gets nat[8] from a *)
+interface InferFromVar;
+  type T <: process (+R : port nat[8]);
+end InferFromVar.
+module InferFromVar;
+  reveal T = process (+R : port nat[8]) =
+  chp {
+    var a : nat[8];
+    var b : nat[8];
+    begin
+      a := 42;
+      b := a;
+      R ! b
+    end
+  }
+  end;
+begin end InferFromVar.

@@ -1,0 +1,12 @@
+(* Negative: receive on output port — direction error *)
+interface ErrReadOutput;
+  type T <: process (+R : port nat[8]);
+end ErrReadOutput.
+module ErrReadOutput;
+  reveal T = process (+R : port nat[8]) =
+  chp {
+    var x : nat[8];
+    begin R ? x end
+  }
+  end;
+begin end ErrReadOutput.

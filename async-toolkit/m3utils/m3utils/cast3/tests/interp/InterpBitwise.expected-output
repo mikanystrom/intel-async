@@ -1,1 +1,9 @@
-/Users/cast3dev/repo/async-toolkit/m3utils/m3utils/cast3/scripts/run-interp.sh: parse failed: /Users/cast3dev/repo/async-toolkit/m3utils/m3utils/cast3/tests/interp/InterpBitwise.cast3
+15
+255
+240
+ERROR: Caught Scheme.E : ("Unknown expression node: bit-not")
+(called from) eval (eval-expr (cadr stmt) env channels)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt chp env channels '())
+(called from) eval (interp-design *flat* '() 1000)

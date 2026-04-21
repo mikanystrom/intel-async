@@ -1,0 +1,17 @@
+(* abs() built-in function — manual §13.11 *)
+(* Interp: NOT handled — abs not in eval-expr *)
+interface BuiltinAbs;
+  type T <: process (+R : port bits[8]);
+end BuiltinAbs.
+module BuiltinAbs;
+  reveal T = process
+    chp {
+      var x : int[-128..127]; var y : bits[8];
+      begin
+        x := -42;
+        y := abs(x);
+        R!y
+      end
+    }
+  end;
+begin end BuiltinAbs.

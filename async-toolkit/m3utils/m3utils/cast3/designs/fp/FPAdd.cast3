@@ -24,12 +24,12 @@ module FPAdd;
   const M        = 23;
   const BIAS     = 127;       (* 2^(E-1) - 1 *)
   const MAXEXP   = 255;       (* 2^E - 1 *)
-  const IMPLICIT_ONE = IMPLICIT_ONE;   (* 1 << M *)
-  const MANT_MASK = MANT_MASK;     (* (1 << M) - 1 *)
-  const EXP_MASK  = EXP_MASK;         (* (1 << E) - 1 *)
-  const QNAN_BIT  = 16_400000;     (* 1 << (M-1) *)
-  const CANON_QNAN = CANON_QNAN;  (* (MAXEXP << M) | QNAN_BIT *)
-  const NEG_ZERO   = IMPLICIT_ONE00;  (* 1 << (E+M) *)
+  const IMPLICIT_ONE = 1 << M;
+  const MANT_MASK = (1 << M) - 1;
+  const EXP_MASK  = (1 << E) - 1;
+  const QNAN_BIT  = 1 << (M - 1);
+  const CANON_QNAN = (MAXEXP << M) | QNAN_BIT;
+  const NEG_ZERO   = 1 << (E + M);
 
   procedure clz25(-m : bits[25]) : nat =
     var n : nat := 0;
