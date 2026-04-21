@@ -1,0 +1,23 @@
+(* var-infer-basic: var x := literal; verify value *)
+interface VarInferBasic;
+  type T <: process (+R : port nat[8]);
+end VarInferBasic.
+
+module VarInferBasic;
+  reveal T = process
+    chp {
+      var x := 42;
+      var y := 0;
+      var z := 255;
+    begin
+      print(x);
+      print(y);
+      print(z);
+      assert(x = 42);
+      assert(y = 0);
+      assert(z = 255);
+      R!x
+    end
+    }
+  end;
+begin end VarInferBasic.

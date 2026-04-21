@@ -1,0 +1,28 @@
+(* var-infer-chain: chained inferred declarations.
+   var a := 1; var b := a + 1; var c := b + 1;
+   Each declaration sees the previous bindings. *)
+interface VarInferChain;
+  type T <: process (+R : port nat[8]);
+end VarInferChain.
+
+module VarInferChain;
+  reveal T = process
+    chp {
+      var a := 1;
+      var b := a + 1;
+      var c := b + 1;
+      var d := a + b + c;
+    begin
+      print(a);
+      print(b);
+      print(c);
+      print(d);
+      assert(a = 1);
+      assert(b = 2);
+      assert(c = 3);
+      assert(d = 6);
+      R!d
+    end
+    }
+  end;
+begin end VarInferChain.

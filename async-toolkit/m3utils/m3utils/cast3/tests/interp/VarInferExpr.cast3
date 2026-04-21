@@ -1,0 +1,51 @@
+(* var-infer-expr: var x := arithmetic expression *)
+interface VarInferExpr;
+  type T <: process (+R : port nat[8]);
+end VarInferExpr.
+
+module VarInferExpr;
+  reveal T = process
+    chp {
+      var a : nat[8];
+      var b : nat[8];
+    begin
+      a := 5;
+      b := 3;
+
+      (* Use nested blocks to get var-decl-infer after begin *)
+      var s := a + b;
+      begin
+        print(s)
+      end;
+
+      var p := a * b;
+      begin
+        print(p)
+      end;
+
+      (* compound: a + b * 3 = 5 + 9 = 14 *)
+      var c := a + b * 3;
+      begin
+        print(c)
+      end;
+
+      (* subtraction *)
+      var d := a - b;
+      begin
+        print(d)
+      end;
+
+      (* bitwise: 5 & 3 = 1, 5 | 3 = 7, 5 ^ 3 = 6 *)
+      var e := a & b;
+      var f := a | b;
+      var g := a ^ b;
+      begin
+        print(e);
+        print(f);
+        print(g);
+        R!c
+      end
+    end
+    }
+  end;
+begin end VarInferExpr.

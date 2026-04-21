@@ -1,0 +1,44 @@
+(* var-infer-scope: var-decl-infer in nested blocks.
+   Verify scoping — inner vars don't leak. *)
+interface VarInferScope;
+  type T <: process (+R : port nat[8]);
+end VarInferScope.
+
+module VarInferScope;
+  reveal T = process
+    chp {
+      var result : nat[8];
+    begin
+      (* var-decl-infer in a nested block *)
+      var x := 10;
+      begin
+        var y := 20;
+        begin
+          result := x;
+          print(result);
+          result := y;
+          print(result)
+        end
+      end;
+
+      (* var-decl-infer in selection branch *)
+      [ x < 5 ->
+        var branch := 0;
+        begin
+          print(branch)
+        end
+      [] x >= 5 ->
+        var branch := 1;
+        begin
+          print(branch)
+        end
+      ];
+
+      (* Verify outer x still accessible *)
+      print(x);
+
+      R!x
+    end
+    }
+  end;
+begin end VarInferScope.

@@ -923,7 +923,7 @@
                 (let loop ((n 0) (v 1))
                   (if (>= v a) n
                       (loop (+ n 1) (* v 2)))))))
-       ;; Simulation-only built-ins (manual §13.11.1, FCSP §7.4)
+       ;; random(x): random x-bit value in [0, 2^x) (manual §13.11.1, FCSP §7.4)
        (if (string=? proc-name "random")
            (let ((x (eval-expr (car raw-args) env channels)))
              (cond
@@ -932,16 +932,7 @@
                         (number->string x)
                         ") — argument must be non-negative.")))
                ((= x 0) 0)
-               (else
-                ;; random(x) returns a random x-bit value in [0, 2^x)
-                (random (arithmetic-shift 1 x)))))
-       (if (string=? proc-name "simtime")
-           *interp-step-count*
-       (if (string=? proc-name "walltime")
-           ;; mscheme has no wall-clock primitive; return step count
-           *interp-step-count*
-       (if (string=? proc-name "time")
-           *interp-step-count*
+               (else (random (arithmetic-shift 1 x)))))
        (let* ((proc-info (proc-table-lookup proc-name))
               (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
