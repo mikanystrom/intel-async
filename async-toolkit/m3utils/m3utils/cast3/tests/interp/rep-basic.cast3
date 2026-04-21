@@ -1,0 +1,21 @@
+(* rep() basic — explicit encoding, verify each enum member *)
+interface RepBasic;
+  type color = { red, green, blue, yellow };
+  type color_enc = represents color as {
+    red = 10, green = 20, blue = 30, yellow = 40
+  };
+  type T <: process (+R : port nat);
+end RepBasic.
+module RepBasic;
+  reveal T = process
+    chp {
+      begin
+        print(rep(red, color_enc));
+        print(rep(green, color_enc));
+        print(rep(blue, color_enc));
+        print(rep(yellow, color_enc));
+        R!0
+      end
+    }
+  end;
+begin end RepBasic.

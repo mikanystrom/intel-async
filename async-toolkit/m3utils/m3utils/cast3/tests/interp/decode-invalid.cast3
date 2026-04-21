@@ -1,0 +1,19 @@
+(* decode() with invalid bit pattern — should error *)
+interface DecodeInvalid;
+  type mode = { RUN, STOP };
+  type mode_enc = represents mode as {
+    RUN = 0, STOP = 3
+  };
+  type T <: process (+R : port nat);
+end DecodeInvalid.
+module DecodeInvalid;
+  reveal T = process
+    chp {
+      begin
+        (* 2 is not a valid encoding for mode_enc *)
+        print(decode(2, mode_enc));
+        R!0
+      end
+    }
+  end;
+begin end DecodeInvalid.

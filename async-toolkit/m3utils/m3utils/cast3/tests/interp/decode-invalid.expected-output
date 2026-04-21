@@ -1,0 +1,5 @@
+ERROR: Caught Scheme.E : ("decode: invalid bit pattern 2 for type 'mode_enc'")
+(called from) eval (eval-expr (cadr stmt) env channels)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt chp env channels '())
+(called from) eval (interp-design *flat* '() 1000)
