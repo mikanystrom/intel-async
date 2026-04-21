@@ -1,0 +1,18 @@
+(* ord() — ordinal to integer — manual §13.9 *)
+(* Interp: handled — ord case in eval-expr *)
+interface OrdExpr;
+  type color = { red, green, blue };
+  type T <: process (+R : port bits[8]);
+end OrdExpr.
+module OrdExpr;
+  reveal T = process
+    chp {
+      var c : color; var n : bits[8];
+      begin
+        c := green;
+        n := ord(c);
+        R!n
+      end
+    }
+  end;
+begin end OrdExpr.

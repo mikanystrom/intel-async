@@ -1,0 +1,18 @@
+(* String + integer concatenation — manual §13.5 *)
+(* "value=" + n produces "value=42" *)
+(* Interp: NOT handled — + on string+int not in eval-expr *)
+interface StringIntConcat;
+  type T <: process (+R : port bits[8]);
+end StringIntConcat.
+module StringIntConcat;
+  reveal T = process
+    chp {
+      var n : bits[8];
+      begin
+        n := 42;
+        print("value=" + n);
+        R!n
+      end
+    }
+  end;
+begin end StringIntConcat.
