@@ -1,0 +1,28 @@
+(* InterpParChanDeadlock — two parallel branches communicating.
+   Sequential execution DEADLOCKS: the send blocks before the
+   receive can start. Correct parallel execution completes.
+
+   L!42, L?x   — send on L || recv on L
+   After: x = 42, print(x) should output 42.
+
+   This tests intra-process parallelism with rendez-vous channels.
+   The manual says: "Commas separate statements that execute in
+   parallel [...] Branches may be interleaved or run concurrently."
+*)
+
+interface ParChanTest;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ParChanTest.
+
+module ParChanTest;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        L!42, L?x;
+        print(x);
+        R!x
+      end
+    }
+  end;
+begin end ParChanTest.

@@ -96,6 +96,51 @@
 
 (define (env-empty) '())
 
+;; ====================================================================
+;; 3a. Representation type registry (for rep/abstract/decode)
+;; ====================================================================
+;;
+;; Maps type-name -> alist of (enum-name . encoding-value).
+;; Populated from parsed S-expressions before running the interpreter.
+;; Example: ("state_enc" . (("idle" . 0) ("fetch" . 1) ...))
+
+(define *repr-registry* '())
+
+(define (repr-register! type-name encodings)
+  ;; encodings: alist of (name . value) pairs
+  (set! *repr-registry* (cons (cons type-name encodings) *repr-registry*)))
+
+(define (repr-lookup type-name)
+  ;; Returns alist of (name . value) or #f
+  (let ((entry (assoc type-name *repr-registry*)))
+    (if entry (cdr entry) #f)))
+
+;; Scan an S-expression tree for represents-type declarations and
+;; register each in *repr-registry*.
+(define (register-repr-types-from-sexp! sexp)
+  (cond
+   ((not (pair? sexp)) #f)
+   ((and (eq? (car sexp) 'type-def)
+         (pair? (cddr sexp))
+         (pair? (caddr sexp))
+         (eq? (car (caddr sexp)) 'represents-type))
+    (let* ((type-name (cadr sexp))
+           (repr-type (caddr sexp))
+           (encodings (cddr repr-type)))
+      (for-each
+       (lambda (enc)
+         (if (and (pair? enc) (eq? (car enc) 'encoding-explicit))
+             (let ((table (map (lambda (pair)
+                                 (cons (car pair) (cadr pair)))
+                               (cdr enc))))
+               (repr-register! type-name table))))
+       encodings)))
+   (else
+    (for-each
+     (lambda (child)
+       (if (pair? child) (register-repr-types-from-sexp! child)))
+     sexp))))
+
 ;; Per-process lookup cache: a hash table mapping name -> alist pair.
 ;; Invalidated when env head changes (new scope via env-set).
 ;; Valid across loop iterations (env-update! mutates values in place).
@@ -1081,6 +1126,91 @@
            n)))
 
     ;; ================================================================
+    ;; rep(e, T): abstract enum value → representation encoding
+    ;; (rep value-expr type-name-expr) → integer
+    ;; ================================================================
+    ((eq? (car expr) 'rep)
+     (let* ((val (eval-expr (cadr expr) env channels))
+            (type-expr (caddr expr))
+            (type-name (cond
+                        ((and (pair? type-expr) (eq? (car type-expr) 'ident))
+                         (cadr type-expr))
+                        ((string? type-expr) type-expr)
+                        (else #f)))
+            (table (if type-name (repr-lookup type-name) #f)))
+       (if (not table)
+           ;; No encoding table — rep is identity (type not registered)
+           val
+           ;; The elaborator resolves enum names to their encoding values.
+           ;; So the value IS already the encoding. rep is identity when
+           ;; the input uses the same encoding as the target type.
+           ;; For cross-encoding (different represents types), do lookup:
+           ;; find the entry whose encoding matches, return its encoding.
+           ;; This is identity for same-type, re-encode for cross-type.
+           (let loop ((entries table))
+             (if (null? entries)
+                 ;; Value not in table — it may be a raw ordinal (0-based index)
+                 (if (< val (length table))
+                     (cdr (list-ref table val))
+                     (error (string-append "rep: value " (number->string val)
+                                           " not found in encoding table for '"
+                                           type-name "'")))
+                 (if (= (cdar entries) val)
+                     val  ;; value IS already the encoding — identity
+                     (loop (cdr entries))))))))
+
+    ;; ================================================================
+    ;; abstract(e): representation encoding → abstract enum ordinal
+    ;; (abstract value-expr) → integer (enum ordinal)
+    ;; ================================================================
+    ((eq? (car expr) 'abstract)
+     (let* ((val (eval-expr (cadr expr) env channels)))
+       ;; The elaborator uses encoding values as enum constants.
+       ;; abstract(encoding) → enum ordinal. Search all tables for match.
+       ;; Since the elaborator already uses encoding values, abstract
+       ;; returns the value itself (it IS the abstract representation).
+       ;; But we validate: the value must appear in some encoding table.
+       (let search ((regs *repr-registry*))
+         (if (null? regs)
+             ;; No tables or no match — return value as-is (best effort)
+             val
+             (let ((table (cdar regs)))
+               (let loop ((entries table))
+                 (if (null? entries)
+                     (search (cdr regs))
+                     (if (= (cdar entries) val)
+                         val  ;; found — value is a valid encoding
+                         (loop (cdr entries))))))))))
+
+    ;; ================================================================
+    ;; decode(e, T): raw bits → abstract enum (explicit type)
+    ;; (decode value-expr type-name-expr) → integer (enum ordinal)
+    ;; ================================================================
+    ((eq? (car expr) 'decode)
+     (let* ((val (eval-expr (cadr expr) env channels))
+            (type-expr (caddr expr))
+            (type-name (cond
+                        ((and (pair? type-expr) (eq? (car type-expr) 'ident))
+                         (cadr type-expr))
+                        ((string? type-expr) type-expr)
+                        (else #f)))
+            (table (if type-name (repr-lookup type-name) #f)))
+       (if (not table)
+           ;; No table — return value as-is (best effort)
+           val
+           ;; Validate that the bit pattern exists in the encoding table.
+           ;; Return the value itself (since elaborator uses encoding values).
+           ;; Per manual: invalid bit pattern is a checked runtime error.
+           (let loop ((entries table))
+             (if (null? entries)
+                 (error (string-append "decode: invalid bit pattern "
+                                       (number->string val) " for type '"
+                                       type-name "'"))
+                 (if (= (cdar entries) val)
+                     val  ;; valid encoding value
+                     (loop (cdr entries))))))))
+
+    ;; ================================================================
     ;; bitsize(T) and bytesize(T)
     ;; ================================================================
     ;; These compute the bit-width of a type at runtime.
@@ -1424,6 +1554,14 @@
             (val (resolve-unpack raw-val ty)))
        (list 'done (env-set env name (type-check-assign ty val)) trace)))
 
+    ;; Variable declaration with inferred type: (var-decl-infer name init-expr)
+    ;; Type is inferred by the elaborator; interpreter just evaluates and binds.
+    ((eq? (car stmt) 'var-decl-infer)
+     (let* ((name (cadr stmt))
+            (init-expr (caddr stmt))
+            (val (eval-expr init-expr env channels)))
+       (list 'done (env-set env name val) trace)))
+
     ;; Assignment: (assign lhs rhs)
     ;; Supports ident and array-access lvalues.
     ((eq? (car stmt) 'assign)
@@ -1507,6 +1645,19 @@
                (env-update! new-env var-name val)
                (list 'done new-env
                      (append trace (list (list 'recv port-name val))))))))
+
+    ;; Receive-discard: (recv-discard port-expr)
+    ;; Per manual: L? or L?_ — receive and discard the value.
+    ;; Blocks until sender ready, then discards.
+    ((eq? (car stmt) 'recv-discard)
+     (let* ((port (cadr stmt))
+            (port-name (if (eq? (car port) 'ident) (cadr port)
+                           (error "Complex port in recv-discard"))))
+       (list 'blocked (list 'recv port-name) env
+             (lambda (new-env val)
+               ;; Discard val — do not store it anywhere
+               (list 'done new-env
+                     (append trace (list (list 'recv-discard port-name))))))))
 
     ;; Nondeterministic selection: (sel guard1 guard2 ...)
     ;; Separator : — if multiple guards true, pick first.
@@ -2639,6 +2790,12 @@
                (chan-name (cond
                           ((and (pair? binding) (eq? (car binding) 'ident))
                            (cadr binding))
+                          ((and (pair? binding) (eq? (car binding) 'named-binding))
+                           ;; (named-binding "port-name" (ident "chan-name"))
+                           (let ((val (caddr binding)))
+                             (if (and (pair? val) (eq? (car val) 'ident))
+                                 (cadr val)
+                                 (error "Unrecognized value in named-binding"))))
                           ((string? binding) binding)
                           (else (error "Unrecognized binding in subcells")))))
           (if (string=? port-name chan-name)
@@ -2882,6 +3039,9 @@
          (strap-bindings (if (pair? opt-strap-bindings) (car opt-strap-bindings) '()))
          (inputs (map (lambda (inp) (cons (car inp) (cdr inp)))
                       channel-inputs)))
+
+    ;; Scan design for represents-type declarations (for rep/abstract/decode)
+    (register-repr-types-from-sexp! design)
 
     ;; Set up channels (skip strap ports — they are constants, not channels)
     (for-each

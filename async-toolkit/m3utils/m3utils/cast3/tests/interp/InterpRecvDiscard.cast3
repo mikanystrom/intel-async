@@ -1,0 +1,22 @@
+(* Interpreter test: recv-discard.
+   The interpreter feeds input values via channel-inputs.
+   We call interp-design with L fed [10, 20, 30].
+   L? discards 10, L?x receives 20, print(x) prints 20. *)
+interface InterpRecvDiscard;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end InterpRecvDiscard.
+
+module InterpRecvDiscard;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        L?;
+        L?x;
+        print(x);
+        R!x
+      end
+    }
+  end;
+begin
+end InterpRecvDiscard.
