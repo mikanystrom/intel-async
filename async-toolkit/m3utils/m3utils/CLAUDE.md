@@ -106,7 +106,10 @@ right so it can be built on tomorrow. NO SHORTCUTS.
    permanent debt.
 6. **Never stop.** Don't ask "should we stop?" — keep going.
    If one task is blocked, move to the next. There is always
-   work to do.
+   work to do. When the user is away, KEEP WORKING — queue
+   tasks to agents, run tests, fix bugs, verify designs.
+   Hourly pings with idle agents and a known work list is
+   a failure mode, not a resting state.
 
 ## Platform Notes
 
