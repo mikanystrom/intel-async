@@ -6,7 +6,7 @@ set -u
 export PATH="/Users/mika/cm3/install/bin:$PATH"
 export CM3=yes
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-export M3UTILS="${M3UTILS:-$(cd "$SCRIPT_DIR/../../../.." && pwd)}"
+export M3UTILS="${M3UTILS:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
 
 CAST3C_DIR="$M3UTILS/cast3/cast3c"
 CAST3C="$CAST3C_DIR/cast3c-driver"
