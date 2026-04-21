@@ -1,0 +1,40 @@
+(* Test rep/abstract/decode representation conversion *)
+(* Manual §5.7: rep(e,T) abstract(e) decode(e,T) *)
+interface InterpReprConv;
+  type state = { idle, fetch, execute, writeback };
+  type state_enc = represents state as {
+    idle = 0, fetch = 1, execute = 3, writeback = 7
+  };
+  type T <: process (+R : port bits[8]);
+end InterpReprConv.
+module InterpReprConv;
+  reveal T = process
+    chp {
+      var s : state;
+      var code : bits[8];
+      begin
+        (* rep: enum ordinal → encoding *)
+        s := idle;
+        code := rep(s, state_enc);
+        R!code;
+        s := fetch;
+        code := rep(s, state_enc);
+        R!code;
+        s := execute;
+        code := rep(s, state_enc);
+        R!code;
+        s := writeback;
+        code := rep(s, state_enc);
+        R!code;
+        (* abstract: encoding → enum ordinal *)
+        code := 3;
+        s := abstract(code);
+        R!ord(s);
+        (* decode: same as abstract with explicit type *)
+        code := 7;
+        s := decode(code, state_enc);
+        R!ord(s)
+      end
+    }
+  end;
+begin end InterpReprConv.
