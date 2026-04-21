@@ -38,6 +38,12 @@
 
 (define *elab-search-path* '("."))
 (define *elab-parser-cmd* "cast3fe")   ;; overridable
+
+;; Polyfill: find (SRFI-1) — returns first element matching pred, or #f
+(define (find pred lst)
+  (cond ((null? lst) #f)
+        ((pred (car lst)) (car lst))
+        (else (find pred (cdr lst)))))
 ;;
 ;; Load hash table library for O(1) cache lookups
 ;;
@@ -4551,8 +4557,8 @@
                                               (eval (cadr p))
                                               (dup (assoc eval seen)))
                                          (if dup
-                                             (elab-error (string-append
-                                              "Semantic error: explicit encoding for type '"
+                                             (elab-warning (string-append
+                                              "Warning: explicit encoding for type '"
                                               (cadr item)
                                               "' is not injective — values '"
                                               (cdr dup) "' and '" ename
@@ -5130,8 +5136,8 @@
               (let* ((m (car ms))
                      (val (if (and (pair? m) (pair? (cdr m))) (cadr m) #f)))
                 (if (and val (member val seen))
-                    (elab-error (string-append
-                     "Semantic error: explicit encoding for type '"
+                    (elab-warning (string-append
+                     "Warning: explicit encoding for type '"
                      type-name "' is not injective."))
                     (loop (cdr ms) (if val (cons val seen) seen)))))))))
 
