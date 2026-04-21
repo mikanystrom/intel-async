@@ -839,6 +839,31 @@
                                       (bitwise-ior (arithmetic-shift result width) val)
                                       (+ shift width))))))
                  rec-val))
+       ;; Built-in functions: min, max, abs, log2 (manual §13.11)
+       (if (string=? proc-name "min")
+           (let ((a (eval-expr (car raw-args) env channels))
+                 (b (eval-expr (cadr raw-args) env channels)))
+             (if (< a b) a b))
+       (if (string=? proc-name "max")
+           (let ((a (eval-expr (car raw-args) env channels))
+                 (b (eval-expr (cadr raw-args) env channels)))
+             (if (> a b) a b))
+       (if (string=? proc-name "abs")
+           (let ((a (eval-expr (car raw-args) env channels)))
+             (if (< a 0) (- a) a))
+       (if (string=? proc-name "log2")
+           (let ((a (eval-expr (car raw-args) env channels)))
+             (cond
+               ((<= a 0)
+                (error (string-append "Runtime error: log2("
+                        (number->string a)
+                        ") — argument must be positive.")))
+               ((= a 1) 0)
+               (else
+                ;; ceil(log2(a)) = bits to represent 0..a-1
+                (let loop ((n 0) (v 1))
+                  (if (>= v a) n
+                      (loop (+ n 1) (* v 2)))))))
        (let* ((proc-info (proc-table-lookup proc-name))
               (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
@@ -915,7 +940,7 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table
-           (error (string-append "Undefined procedure: " proc-name)))))))))
+           (error (string-append "Undefined procedure: " proc-name)))))))))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
@@ -931,8 +956,9 @@
            (error (string-append "Undefined: "
                                  (cadr expr) "." (caddr expr))))))
 
-    ;; Ternary / conditional expression: (if-expr cond then else)
-    ((eq? (car expr) 'if-expr)
+    ;; Ternary / conditional expression: (cond-expr cond then else)
+    ;; Parser emits cond-expr; also accept if-expr for compatibility.
+    ((or (eq? (car expr) 'cond-expr) (eq? (car expr) 'if-expr))
      (let ((cond-val (eval-expr (cadr expr) env channels)))
        (if (not (= cond-val 0))
            (eval-expr (caddr expr) env channels)
