@@ -1,7 +1,7 @@
 %source cast3.t cast3.y
 %import cast3LexExt cast3Parse
 %module {
-IMPORT Text, Fmt;
+IMPORT Text, Fmt, Process;
 
 PROCEDURE Q(s : TEXT) : TEXT =
   BEGIN RETURN "\"" & s & "\"" END Q;
@@ -326,29 +326,20 @@ top_list: { val : TEXT; }
 
 top_level: { val : TEXT; }
   interface     {
-    IF NOT Text.Equal($1, $4) THEN
-      $$.val := "  (error \"name mismatch: interface " & Q($1) & " closed with " & Q($4) & "\")"
-    ELSE
-      $$.val := "  (interface " & Q($1) & $2 & "\n" & $3 & ")"
-    END
+    IF NOT Text.Equal($1, $4) THEN Process.Exit(2) END;
+    $$.val := "  (interface " & Q($1) & $2 & "\n" & $3 & ")"
   }
   module        {
     VAR exports := $2;
     BEGIN
-      IF NOT Text.Equal($1, $4) THEN
-        $$.val := "  (error \"name mismatch: module " & Q($1) & " closed with " & Q($4) & "\")"
-      ELSE
-        IF Text.Empty(exports) THEN exports := Q($1) END;
-        $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
-      END
+      IF NOT Text.Equal($1, $4) THEN Process.Exit(2) END;
+      IF Text.Empty(exports) THEN exports := Q($1) END;
+      $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
     END
   }
   derived_intf  {
-    IF NOT Text.Equal($1, $4) THEN
-      $$.val := "  (error \"name mismatch: interface " & Q($1) & " closed with " & Q($4) & "\")"
-    ELSE
-      $$.val := "  (derived-interface " & Q($1) & " " & $2 & "\n" & $3 & ")"
-    END
+    IF NOT Text.Equal($1, $4) THEN Process.Exit(2) END;
+    $$.val := "  (derived-interface " & Q($1) & " " & $2 & "\n" & $3 & ")"
   }
 
 opt_params: { val : TEXT; }
