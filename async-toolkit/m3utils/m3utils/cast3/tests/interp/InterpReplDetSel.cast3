@@ -1,0 +1,20 @@
+(* Interpreter test: replicated deterministic selection.
+   ([] i : 4 : guard_list) — expands to det-sel over i=0..3.
+   Exactly one guard fires (i = x); prints i. *)
+interface InterpReplDetSel;
+  type T <: process (+R : port nat[8]);
+end InterpReplDetSel.
+
+module InterpReplDetSel;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      x := 2;
+      ([] i : 4 : i = x -> print(i));
+      R!x
+    end
+    }
+  end;
+begin
+end InterpReplDetSel.
