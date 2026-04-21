@@ -2,8 +2,8 @@
   (interface "SharedDirections"
     (type-opaque "Config" (process-type
         (strap-port "rdonly" - (nat-type (int-lit 0) (int-lit 255)))
-        (strap-port "wronly" - (nat-type (int-lit 0) (int-lit 3)))
-        (strap-port "rdwr" - (bits-type (int-lit 8))))))
+        (strap-port "wronly" + (nat-type (int-lit 0) (int-lit 3)))
+        (strap-port "rdwr" +- (bits-type (int-lit 8))))))
   (module "SharedDirections" (exports "SharedDirections")
     (reveal (ident "Config") (process
       (chp

@@ -657,9 +657,6 @@ port_decl: { val : TEXT; }
         inner := Text.Sub(ty, 13, Text.Length(ty) - 14);
         tag := "strap-port"
       END;
-      IF Text.Equal(tag, "strap-port") AND Text.Equal($1, "+") THEN
-        Process.Exit(2)  (* shared ports cannot have output direction *)
-      END;
       $$.val := "(" & tag & " " & Q($2) & " " & $1 & " " & inner & ")"
     END
   }
