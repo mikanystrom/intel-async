@@ -1,9 +1,9 @@
 (* fp_fma_align.cast3 — FMA Stage 3: Align product and addend C *)
 (*
- * NOTE: Degraded by LALR reduce-default bug.
- * Binary operators replaced with compound assignment.
- * Comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
+ * Uses fma_stage2_fields to unpack input.
+ * Normalizes the 48-bit product to 26 bits, aligns C to common exponent.
+ * Packs output using fma_result_fields for the result fields, plus
+ * the addend sign/mant stored outside the result record.
  *)
 
 interface FPFMAAlign;
@@ -34,13 +34,14 @@ module FPFMAAlign;
              mant_b : bits[26] := s2.c_mant;
          begin
 
-             (* Normalize product: extract top bits *)
-             g_prod_hi := true;  (* degraded: should be prod_mant{47:47} = 1 *)
-             [ g_prod_hi ->
-                 mant_a := inp{80:57};
-                 exp += 1
+         #[ s2.is_special = 0 ->
+
+             (* Normalize product: extract top 24 bits *)
+             [ s2.prod_mant{47:47} = 1 ->
+                 mant_a := s2.prod_mant{47:24};
+                 exp := s2.prod_exp + 1
              [] else ->
-                 mant_a := inp{79:56}
+                 mant_a := s2.prod_mant{46:23}
              ];
 
              (* Align: ensure exp_a >= exp_b *)

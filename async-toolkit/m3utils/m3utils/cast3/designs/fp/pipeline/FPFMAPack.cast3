@@ -1,9 +1,6 @@
 (* fp_fma_pack.cast3 — FMA Stage 7: Pack result into IEEE 754 word *)
 (*
- * NOTE: Degraded by LALR reduce-default bug.
- * Binary operators replaced with compound assignment.
- * Comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
+ * Uses fma_result_fields to unpack fma_data, fp_ieee_fields to pack output.
  *)
 
 interface FPFMAPack;
@@ -33,13 +30,11 @@ module FPFMAPack;
          var rr : FPFMATypes.fma_result_fields := unpack(inp, FPFMATypes.fma_result_fields);
          begin
 
-         g_special := false;  (* degraded: should be (is_special = 1) *)
-
-         [ g_special ->
-             result := inp{126:95};
-             flags  := inp{94:91}
+         [ rr.is_special = 1 ->
+             result := rr.special_result;
+             flags  := rr.special_flags
          [] else ->
-             flags := inp{53:50};
+             flags := rr.flags;
 
              var rf : fp_ieee_fields;
              begin
@@ -68,7 +63,6 @@ module FPFMAPack;
          Flags!flags
          end
        ]
-      end
       end
     }
   end;

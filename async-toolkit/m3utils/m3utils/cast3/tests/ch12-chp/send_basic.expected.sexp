@@ -6,4 +6,4 @@
   (module "SendBasic" (exports "SendBasic")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (add (ident "x") (int-lit 1)))))))))))
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (post-inc (ident "x")) (send (ident "R") (ident "x"))))))))))

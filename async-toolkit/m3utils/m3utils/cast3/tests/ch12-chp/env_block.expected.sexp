@@ -7,5 +7,5 @@
     (reveal (ident "T") (process
       (chp
         (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (add (ident "x") (int-lit 1))))))))       (env (named-env "driver"       (chp
+          (seq (recv (ident "L") (ident "x")) (post-inc (ident "x")) (send (ident "R") (ident "x")))))))       (env (named-env "driver"       (chp
         (chp-block (seq (send (ident "R") (int-lit 42)) (recv-discard (ident "L")) (print (string-lit "done")))))))))))

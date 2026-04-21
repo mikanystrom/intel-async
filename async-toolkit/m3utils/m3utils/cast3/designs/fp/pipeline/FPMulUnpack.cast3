@@ -1,10 +1,7 @@
 (* fp_mul_unpack.cast3 — fmul Stage 1: Unpack two IEEE 754 words *)
 (*
- * NOTE: Degraded by LALR reduce-default bug.
- * Binary operators replaced with compound assignment.
- * Comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
- * var initializers with expressions replaced with literals.
+ * Uses fp_ieee_fields to unpack inputs and stage1_fields to pack output.
+ * Same structure as fp_unpack.cast3 (fadd).
  *)
 
 interface FPMulUnpack;
@@ -76,7 +73,6 @@ module FPMulUnpack;
          end
          end
        ]
-      end
       end
     }
   end;

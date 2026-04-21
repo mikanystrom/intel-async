@@ -1,9 +1,7 @@
 (* fp_mul_pack.cast3 — fmul Stage 5: Pack result into IEEE 754 word *)
 (*
- * NOTE: Degraded by LALR reduce-default bug.
- * Binary operators replaced with compound assignment.
- * Comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
+ * Uses stage_result_fields to unpack stage_data, fp_ieee_fields to pack output.
+ * Same logic as fp_pack.cast3 (fadd).
  *)
 
 interface FPMulPack;
@@ -33,13 +31,11 @@ module FPMulPack;
          var sr : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
          begin
 
-         g_special := false;  (* degraded *)
-
-         [ g_special ->
-             result := inp{126:95};
-             flags  := inp{94:91}
+         [ sr.is_special = 1 ->
+             result := sr.special_result;
+             flags  := sr.special_flags
          [] else ->
-             flags := inp{53:50};
+             flags := sr.flags;
 
              var rf : fp_ieee_fields;
              begin
@@ -68,7 +64,6 @@ module FPMulPack;
          Flags!flags
          end
        ]
-      end
       end
     }
   end;

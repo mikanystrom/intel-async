@@ -1,8 +1,9 @@
 (* fp_mul_intf.cast3 — IEEE 754 FP multiplier, interface-parameterized *)
 (*
- * NOTE: Heavily degraded by LALR reduce-default bug.
- * All binary operators replaced with compound assignment.
- * All comparison guards replaced with boolean variables.
+ * Takes an FPTypes interface parameter.
+ * All constants come from Types: BIAS, MAXEXP, SIGN_BIT, etc.
+ *
+ * Simplified algorithm (RTZ only, no rounding bits).
  *)
 
 interface FPMulIntf(Types : interface);
@@ -27,18 +28,6 @@ module FPMulIntf;
           flags  : bits[4];
 
       begin
-        var a_sign : bits[1];
-        var a_exp : nat;
-        var a_mant : bits[26];
-        var b_sign : bits[1];
-        var b_exp : nat;
-        var b_mant : bits[26];
-        var r_sign : bits[1];
-        var is_special : bool;
-        var product : bits[48];
-        var r_exp : nat;
-        var r_mant : bits[26];
-      begin
       *[ A?a; B?b; Mode?mode;
 
          (* Unpack *)
@@ -50,8 +39,10 @@ module FPMulIntf;
              b_mant : bits[26] := b{Types.MANT_HI : Types.MANT_LO};
          begin
 
-         a_mant |= Types.IMPLICIT_ONE;
-         b_mant |= Types.IMPLICIT_ONE;
+         [ a_exp # 0 -> a_mant := Types.IMPLICIT_ONE | a_mant [] else -> skip ];
+         [ b_exp # 0 -> b_mant := Types.IMPLICIT_ONE | b_mant [] else -> skip ];
+         [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
+         [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
 
          var r_sign : bits[1] := a_sign ^ b_sign;
          begin
@@ -70,10 +61,29 @@ module FPMulIntf;
              is_special : bool := false;
          begin
          flags := 0;
-         result := 0;
 
-         [ is_special -> skip
-         [] else ->
+         [ a_is_nan = true ->
+             result := a | Types.QNAN_BIT; is_special := true
+         : b_is_nan = true ->
+             result := b | Types.QNAN_BIT; is_special := true
+         : a_is_inf = true ->
+             [ b_is_zero = true ->
+                 result := Types.CANON_QNAN; flags := 8; is_special := true
+             [] else ->
+                 result := (r_sign << Types.SIGN_BIT) | Types.POS_INF; is_special := true
+             ]
+         : b_is_inf = true ->
+             [ a_is_zero = true ->
+                 result := Types.CANON_QNAN; flags := 8; is_special := true
+             [] else ->
+                 result := (r_sign << Types.SIGN_BIT) | Types.POS_INF; is_special := true
+             ]
+         : a_is_zero = true | b_is_zero = true ->
+             result := r_sign << Types.SIGN_BIT; is_special := true
+         [] else -> skip
+         ];
+
+         [ is_special = false ->
 
          (* Multiply *)
          var product : bits[48] := a_mant * b_mant;
@@ -81,9 +91,12 @@ module FPMulIntf;
              r_mant : bits[26] := 0;
          begin
 
-         (* Pack — degraded *)
-         result := r_sign;
-         result <<= Types.SIGN_BIT
+         [ product{47:47} = 1 ->
+             r_mant := product{47:24};
+             r_exp := r_exp + 1
+         [] else ->
+             r_mant := product{46:23}
+         ];
 
          (* Normalize *)
          #[ r_mant = 0 -> r_exp := 0 ];
@@ -115,8 +128,6 @@ module FPMulIntf;
          end (* r_sign *)
          end (* a_sign ... b_mant *)
        ]
-      end
-      end
       end
     }
   end;

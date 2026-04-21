@@ -6,4 +6,4 @@
   (module "AssignSimple" (exports "AssignSimple")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (ident "x") (add (ident "x") (int-lit 1))) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (post-inc (ident "x")) (send (ident "R") (ident "x"))))))))))

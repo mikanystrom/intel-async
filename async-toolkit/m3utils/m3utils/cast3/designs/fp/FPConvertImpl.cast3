@@ -1,11 +1,21 @@
 (* IEEE 754 FP Converter — fixed-width implementation
  *
- * NOTE: Heavily degraded by LALR reduce-default bug.
- * All binary operators replaced with compound assignment.
- * All comparison guards replaced with boolean variables.
- * Generic instantiation syntax at bottom removed.
- * Type expressions with operators replaced with fixed widths.
- * Const expressions with operators replaced with literals.
+ * Extends the reference spec (fp_convert.cast3) and replaces the
+ * unbounded-int computation with fixed-width bits[W] arithmetic
+ * suitable for hardware synthesis.
+ *
+ * The proof obligation: for all inputs x,
+ *   fp_convert_impl(x) = fp_convert(x)
+ * i.e., the fixed-width result is bit-identical to the unbounded spec.
+ *
+ * Key design choices for hardware efficiency:
+ *   - Mantissa pipeline uses bits[GUARD_W] where GUARD_W includes
+ *     the implicit bit, destination mantissa, and 3 rounding bits
+ *     (guard, round, sticky).
+ *   - Single shift-and-mask for mantissa alignment.
+ *   - Exponent computed as signed bits[EWIDTH] to handle the bias
+ *     difference without unsigned overflow.
+ *   - No division or multiplication — only shifts, adds, masks.
  *)
 
 interface FPConvertImpl(
@@ -13,8 +23,8 @@ interface FPConvertImpl(
   DstMbits : nat; DstEbits : nat
 );
   type T <: process (
-    -Src : port bits[64];
-    +Dst : port bits[64]
+    -Src : port bits[1 + SrcEbits + SrcMbits];
+    +Dst : port bits[1 + DstEbits + DstMbits]
   );
 end FPConvertImpl.
 
@@ -35,22 +45,6 @@ module FPConvertImpl;
 
   reveal T = process
     chp {
-        var src_packed : bits[64];
-        var sign : bits[1];
-        var src_bexp : bits[11];
-        var src_mant : bits[52];
-        var is_zero : bool;
-        var is_denorm : bool;
-        var is_inf : bool;
-        var is_nan : bool;
-        var dst_bexp : bits[11];
-        var dst_mant : bits[52];
-        var dst_packed : bits[64];
-        var w_exp : bits[22];
-        var w_mant : bits[78];
-        var round_up : bool;
-        var rounded_mant : bits[54];
-        begin
       *[
         var src_packed : bits[1 + SrcEbits + SrcMbits];
         begin
@@ -64,11 +58,9 @@ module FPConvertImpl;
             src_mant : bits[SrcMbits];
         begin
 
-        (* 2. Classify — degraded *)
-        is_zero := false;
-        is_denorm := false;
-        is_inf := false;
-        is_nan := false;
+        sign     := src_packed{SrcEbits + SrcMbits : SrcEbits + SrcMbits};
+        src_bexp := src_packed{SrcEbits + SrcMbits - 1 : SrcMbits};
+        src_mant := src_packed{SrcMbits - 1 : 0};
 
         (* Classify *)
         var is_zero   : bool;
@@ -77,8 +69,10 @@ module FPConvertImpl;
             is_nan    : bool;
         begin
 
-        (* Cannot perform proper classification/conversion without
-         * comparison operators. Pass through sign bit only. *)
+        is_zero   := (src_bexp = 0) & (src_mant = 0);
+        is_denorm := (src_bexp = 0) & (src_mant # 0);
+        is_inf    := (src_bexp = SRC_EMAX_B) & (src_mant = 0);
+        is_nan    := (src_bexp = SRC_EMAX_B) & (src_mant # 0);
 
         (* ============================================================
          * Step 2: Compute working exponent and mantissa
@@ -87,13 +81,14 @@ module FPConvertImpl;
             w_mant : bits[GUARD_W];    (* extended mantissa with GRS *)
         begin
 
-        (* 4-5. Round and overflow/underflow — degraded *)
-        round_up := false;
-        rounded_mant := 0;
+        [ is_zero = true ->
+            w_exp  := 0;
+            w_mant := 0
 
-        (* 6. Pack and output *)
-        dst_packed := sign;
-        dst_packed <<= 63;
+        : is_denorm = true ->
+            (* Denormal: exponent is 1-SRC_BIAS, no implicit 1 *)
+            w_exp  := 1 - SRC_BIAS + DST_BIAS;
+            w_mant := src_mant << (GUARD_W - SrcMbits)
 
         : is_inf = true ->
             w_exp  := DST_EMAX_B;
@@ -259,7 +254,6 @@ module FPConvertImpl;
         end (* sign, src_bexp, src_mant *)
         end (* src_packed *)
        ]
-        end
     }
   end;
 

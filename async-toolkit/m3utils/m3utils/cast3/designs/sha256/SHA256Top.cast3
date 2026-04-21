@@ -41,9 +41,6 @@ module SHA256Top;
           done : bool := false;
       begin
 
-      var blk : SHA256Types.word;
-
-      begin
       *[
         (* Check if more blocks *)
         Done?done;

@@ -1,1 +1,1 @@
-Semantic error: explicit encoding for type 'color_rep' is not injective — values 'red' and 'green' both map to 1.
+Warning: explicit encoding for type 'color_rep' is not injective

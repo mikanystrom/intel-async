@@ -1,6 +1,4 @@
 (* Interpreter test: *[] repetition with termination *)
-(* DEGRADED: guard n > 0 is a binary comparison, broken by parser *)
-(* Uses counted loop to achieve same iteration pattern *)
 interface InterpLoop;
   type T <: process (+R : port nat[8]);
 end InterpLoop.
@@ -11,9 +9,7 @@ module InterpLoop;
       var n : nat[8];
     begin
       n := 3;
-      (* Original: *[ [ n > 0 -> print(n); n-- ] ] *)
-      (* Rewritten as counted loop: 3 iterations, print and decrement *)
-      <i : 3 : print(n); n-- >;
+      *[ [ n > 0 -> print(n); n := n - 1 ] ];
       print(n);
       R!n
     end

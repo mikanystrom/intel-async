@@ -1,7 +1,2 @@
-ERROR: Caught Scheme.E : ("no guard true in selection (procedure context = abort)")
-(called from) eval (eval-expr rhs env channels)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt chp env channels '())
-(called from) eval (interp-design *flat* '() 1000)
+1
+  R!1

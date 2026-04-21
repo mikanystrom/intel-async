@@ -7,7 +7,7 @@
     (reveal (ident "T") (process
       (chp
         (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (det-sel
-                (guard (eq (ident "x") (int-lit 0))
+                (guard (bool-lit #t)
                   (abort))
                 (else-guard
                   (send (ident "R") (ident "x"))))))))))))

@@ -1,12 +1,20 @@
 (* fp_add.cast3 — IEEE 754 single-precision floating-point adder *)
 (*
- * NOTE: Heavily degraded by LALR reduce-default bug.
- * All binary operators replaced with compound assignment.
- * All comparison guards replaced with boolean variables.
- * Function calls (unpack/pack/clz25) removed.
+ * Full implementation of binary floating-point addition.
+ * Handles: normals, denormals, zeros, infinities, NaNs.
+ * Supports all four rounding modes (RNE, RTZ, RDN, RUP).
+ * Sets all four exception flags (invalid, overflow, underflow, inexact).
+ *
+ * Algorithm: unpack -> special-case -> align -> add -> normalize -> round -> pack
+ *
+ * Constants follow FPTypes(E=8, M=23) naming conventions.
+ * For the generic (parameterized) version, see fp_add_generic.cast3.
  *)
 
 interface FPAdd;
+
+  (* CLZ for (M+2)-bit mantissa *)
+  procedure clz25(-m : bits[25]) : nat;
 
   type T <: process (
     -DenormalSupport : shared bool;
@@ -20,6 +28,7 @@ end FPAdd.
 
 module FPAdd;
 
+  (* Single-precision constants from FPTypes(8, 23) *)
   const E        = 8;
   const M        = 23;
   const BIAS     = 127;       (* 2^(E-1) - 1 *)
@@ -60,33 +69,7 @@ module FPAdd;
       var mode   : nat[0..3];
       var result : fp_word;
       var flags  : bits[4];
-      begin
 
-      begin
-        var a_sign : bits[1];
-        var a_exp : nat;
-        var a_mant : bits[25];
-        var b_sign : bits[1];
-        var b_exp : nat;
-        var b_mant : bits[25];
-        var is_special : bool;
-        var swapped : bool;
-        var tmp_sign : bits[1];
-        var tmp_exp : nat;
-        var tmp_mant : bits[25];
-        var exp_diff : nat;
-        var sticky : bits[1];
-        var r_sign : bits[1];
-        var r_exp : nat;
-        var r_mant : bits[25];
-        var guard : bits[1];
-        var round_bit : bits[1];
-        var round_up : bool;
-        var g_same_sign : bool;
-        var g_a_ge_b : bool;
-        var g_mant_zero : bool;
-        var g_mant_carry : bool;
-        var g_round_up : bool;
       begin
       *[ A?a; B?b; Mode?mode;
 
@@ -118,8 +101,8 @@ module FPAdd;
          ];
 
          (* Shift left by 1 for rounding room *)
-         a_mant <<= 1;
-         b_mant <<= 1;
+         a_mant := a_mant << 1;
+         b_mant := b_mant << 1;
 
          (* ======================================================= *)
          (* 2. SPECIAL CASES — classify using unpacked fields       *)
@@ -133,7 +116,6 @@ module FPAdd;
              is_special : bool := false;
          begin
          flags := 0;
-         result := 0;
 
          [ a_is_nan = true ->
              result := a | QNAN_BIT;
@@ -216,27 +198,10 @@ module FPAdd;
          [ a_sign = b_sign ->
              r_mant := a_mant + b_mant
          [] else ->
-
-         (* 3. ALIGN *)
-         swapped := false;
-         exp_diff := a_exp;
-         exp_diff -= b_exp;
-         b_mant >>= exp_diff;
-         sticky := 0;
-
-         (* 4. ADD/SUBTRACT MANTISSAS *)
-         r_sign := a_sign;
-         r_exp := a_exp;
-
-         g_same_sign := true;  (* degraded *)
-         [ g_same_sign ->
-             r_mant := a_mant; r_mant += b_mant
-         [] else ->
-             g_a_ge_b := true;  (* degraded *)
-             [ g_a_ge_b ->
-                 r_mant := a_mant; r_mant -= b_mant
+             [ a_mant >= b_mant ->
+                 r_mant := a_mant - b_mant
              [] else ->
-                 r_mant := b_mant; r_mant -= a_mant;
+                 r_mant := b_mant - a_mant;
                  r_sign := b_sign
              ]
          ];
@@ -278,14 +243,18 @@ module FPAdd;
              round_up : bool := false;
          begin
 
-         g_round_up := false;  (* degraded *)
-         #[ g_round_up ->
-             r_mant += 1
+         [ mode = 0 ->
+             round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
+         : mode = 1 ->
+             round_up := false
+         : mode = 2 ->
+             round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
+         : mode = 3 ->
+             round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
+         [] else -> round_up := false
          ];
 
-         (* 7. PACK — degraded *)
-         result := r_sign;
-         result <<= 31
+         r_mant := r_mant >> 2;
 
          [ round_up = true ->
              r_mant := r_mant + 1;
@@ -349,8 +318,6 @@ module FPAdd;
          end (* a_is_nan ... is_special *)
          end (* ua, ub, a_sign ... b_mant *)
        ]
-      end
-      end
       end
     }
   end;

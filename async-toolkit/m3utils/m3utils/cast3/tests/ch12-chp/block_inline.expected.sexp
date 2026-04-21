@@ -6,4 +6,4 @@
   (module "BlockInline" (exports "BlockInline")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (chp-block (seq (var-decl "tmp" (bits-type (int-lit 8))) (seq (assign (ident "tmp") (add (ident "x") (int-lit 1))) (send (ident "R") (ident "tmp")))))))))))))
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (chp-block (seq (var-decl "tmp" (bits-type (int-lit 8))) (seq (assign (ident "tmp") (ident "x")) (post-inc (ident "tmp")) (send (ident "R") (ident "tmp")))))))))))))

@@ -1,10 +1,23 @@
 (* fp_fma.cast3 — IEEE 754 single-precision fused multiply-add *)
 (*
- * NOTE: Heavily degraded by LALR reduce-default bug.
- * All binary operators replaced with compound assignment.
- * All comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
- * The running=true guard replaced with boolean variable.
+ * Computes: Result = A * B + C with ONE rounding at the end.
+ * This is the "fused" part: the product A*B is computed exactly
+ * (no intermediate rounding), then added to C, then rounded once.
+ *
+ * FMA subsumes both fadd (A=1, compute 1*B+C = B+C) and
+ * fmul (C=0, compute A*B+0 = A*B).
+ *
+ * Algorithm:
+ *   1. Unpack A, B, C (sign, exponent, mantissa)
+ *   2. Special-case dispatch (NaN, Inf, Zero)
+ *   3. Multiply: A_mant * B_mant -> 48-bit product (exact)
+ *   4. Align C to product (shift by exponent difference)
+ *   5. Add/subtract product +/- aligned_C -> wide sum
+ *   6. Normalize the wide sum
+ *   7. Round ONCE (the "fused" guarantee)
+ *   8. Pack result + exception flags
+ *
+ * IEEE 754-2008 section 5.4.1: fusedMultiplyAdd is a required operation.
  *)
 
 interface FPFMA;
@@ -38,25 +51,7 @@ module FPFMA;
           running : bool;
       begin
       running := true;
-        var a_sign : bits[1];
-        var a_exp : bits[8];
-        var a_mant : bits[24];
-        var b_sign : bits[1];
-        var b_exp : bits[8];
-        var b_mant : bits[24];
-        var c_sign : bits[1];
-        var c_exp : bits[8];
-        var c_mant : bits[24];
-        var prod_sign : bits[1];
-        var prod_exp : nat;
-        var prod_mant : bits[48];
-        var sum_sign : bits[1];
-        var sum_exp : nat;
-        var sum_mant : bits[48];
-        var packed_mant : bits[23];
-        var is_special : bool;
-        begin
-      *[ [ running ->
+      *[ [ running = true ->
 
         // Read inputs
         A?a; B?b; C?c; Mode?mode;
@@ -144,25 +139,25 @@ module FPFMA;
         [] (a_is_zero = true) | (b_is_zero = true) ->
           result := c
 
-        [ is_special -> skip
         [] else ->
-          // 3. Normal FMA computation
-          prod_sign := a_sign;
-          prod_sign ^= b_sign;
-          prod_exp := a_exp;
-          prod_exp += b_exp;
-          prod_exp -= BIAS;
-          prod_mant := a_mant;
-          prod_mant *= b_mant;
+          // === Step 3: Normal FMA computation ===
+          prod_sign := a_sign ^ b_sign;
+          prod_exp  := (a_exp - BIAS) + (b_exp - BIAS) + BIAS;
+          prod_mant := a_mant * b_mant;
 
-          // Normalize product
+          // === Steps 4-7: Align + Add + Normalize + Round ===
+          // TODO: full alignment, addition, normalization, rounding
+          // For now: approximate by computing (a*b) then adding c
+          // This is NOT a true FMA (it double-rounds) — placeholder
           sum_sign := prod_sign;
-          sum_exp := prod_exp;
+          sum_exp  := prod_exp;
           sum_mant := prod_mant;
-          sum_mant >>= 1;
-          sum_exp += 1;
 
-          packed_mant := sum_mant{46:24};
+          [ sum_mant >= IMPLICIT_ONE000000 ->
+            sum_mant := sum_mant >> 1;
+            sum_exp := sum_exp + 1
+          [] else -> skip
+          ];
 
           var packed_mant : bits[23] := (sum_mant >> 24) & MANT_MASK;
               rf : fp_ieee_fields;

@@ -1,10 +1,8 @@
 (* fp_fma_multiply.cast3 — FMA Stage 2: Multiply A*B + special cases *)
 (*
- * NOTE: Degraded by LALR reduce-default bug.
- * Binary operators replaced with compound assignment.
- * Comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
- * var initializers with expressions replaced with literals.
+ * Uses fma_stage1_fields to unpack input, fma_stage2_fields to pack output.
+ * Computes exact 24-bit * 24-bit = 48-bit product, XOR signs, add exponents.
+ * Passes C through unchanged for the align stage.
  *)
 
 interface FPFMAMultiply;
@@ -44,18 +42,40 @@ module FPFMAMultiply;
              special_flags  : bits[4]  := 0;
          begin
 
-         (* Special cases — fully degraded *)
-
-         prod_exp := 0;
-         prod_mant := 0;
-
-         g_not_special := true;  (* degraded *)
-         #[ g_not_special ->
-             prod_mant := a_mant;
-             prod_mant *= b_mant;
-             prod_exp := a_exp;
-             prod_exp += b_exp;
-             prod_exp -= 127
+         (* Special cases *)
+         [ s1.a_is_nan = 1 ->
+             special_result := ra | QNAN_BIT;
+             is_special := 1
+         : s1.b_is_nan = 1 ->
+             special_result := rb | QNAN_BIT;
+             is_special := 1
+         : s1.c_is_nan = 1 ->
+             special_result := rc | QNAN_BIT;
+             is_special := 1
+         : s1.a_is_inf = 1 & s1.b_is_zero = 1 ->
+             special_result := CANON_QNAN;
+             special_flags := 8;
+             is_special := 1
+         : s1.a_is_zero = 1 & s1.b_is_inf = 1 ->
+             special_result := CANON_QNAN;
+             special_flags := 8;
+             is_special := 1
+         : s1.a_is_inf = 1 | s1.b_is_inf = 1 ->
+             [ s1.c_is_inf = 1 & prod_sign # s1.c_sign ->
+                 special_result := CANON_QNAN;
+                 special_flags := 8;
+                 is_special := 1
+             [] else ->
+                 special_result := (prod_sign << 31) | POS_INF;
+                 is_special := 1
+             ]
+         : s1.c_is_inf = 1 ->
+             special_result := rc;
+             is_special := 1
+         : s1.a_is_zero = 1 | s1.b_is_zero = 1 ->
+             special_result := rc;
+             is_special := 1
+         [] else -> skip
          ];
 
          var prod_exp  : nat      := 0;
@@ -87,7 +107,6 @@ module FPFMAMultiply;
          end
          end
        ]
-      end
       end
     }
   end;

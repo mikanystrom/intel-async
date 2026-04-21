@@ -1,10 +1,22 @@
 (* IEEE 754 Floating-Point Converter — reference specification
  *
- * NOTE: Heavily degraded by LALR reduce-default bug.
- * All binary operators replaced with compound assignment.
- * All comparison guards replaced with boolean variables.
- * Generic instantiation syntax at bottom removed.
- * Type expressions with operators replaced with fixed widths.
+ * Converts between two IEEE 754 formats (e.g., half → single, single → double).
+ * The spec uses unbounded integers for all intermediate computation —
+ * no overflow in the spec itself.  Rounding is round-to-nearest-even (IEEE default).
+ *
+ * Algorithm:
+ *   1. Unpack source: extract sign, unbiased exponent, full significand
+ *   2. Handle special cases: NaN → NaN, Inf → Inf, Zero → Zero
+ *   3. Compute exact result in unbounded integers:
+ *      - Shift significand to destination precision
+ *      - Adjust exponent for bias difference
+ *   4. Round to destination precision (round-to-nearest-even)
+ *   5. Handle overflow (→ Inf) and underflow (→ denormal or zero)
+ *   6. Pack into destination format
+ *
+ * The correctness property: for every input x that is not NaN,
+ *   |convert(x) - x| <= 0.5 ULP(convert(x))
+ * with ties broken to even (the least significant bit of the result is 0).
  *)
 
 interface FPConvert(
@@ -12,8 +24,9 @@ interface FPConvert(
   DstMbits : nat; DstEbits : nat
 );
   type T <: process (
-    -Src : port bits[64];
-    +Dst : port bits[64]
+    -Src : port bits[1 + SrcEbits + SrcMbits];
+    +(* packed source *)
+    Dst : port bits[1 + DstEbits + DstMbits]     (* packed destination *)
   );
 end FPConvert.
 
@@ -26,26 +39,6 @@ module FPConvert;
 
   reveal T = process
     chp {
-        var src_packed : bits[64];
-        var sign : bits[1];
-        var src_exp : bits[11];
-        var src_mant : bits[52];
-        var is_zero : bool;
-        var is_inf : bool;
-        var is_nan : bool;
-        var is_denorm : bool;
-        var dst_exp : bits[11];
-        var dst_mant : bits[52];
-        var shifted_sig : nat;
-        var round_bit : nat;
-        var sticky : nat;
-        var rounded_sig : nat;
-        var dst_packed : bits[64];
-        var exp_unb : int;
-        var sig_unb : nat;
-        var g_widening : bool;
-        var g_round : bool;
-        begin
       *[
         var src_packed : bits[1 + SrcEbits + SrcMbits];
         begin
@@ -70,17 +63,58 @@ module FPConvert;
             is_denorm : bool := false;
         begin
 
-        (* 2. Classify — degraded: all guards use booleans *)
-        (* Cannot classify without comparison operators *)
+        (* Classify and unpack *)
+        [ src_exp = 0 ->
+            [ src_mant = 0 ->
+                is_zero := true;
+                exp_unb := 0;
+                sig_unb := 0
+            : src_mant # 0 ->
+                is_denorm := true;
+                exp_unb := 1 - SRC_BIAS;
+                sig_unb := ord(src_mant)  (* no implicit 1 *)
+            ]
+        : src_exp = 2**SrcEbits - 1 ->
+            [ src_mant = 0 ->
+                is_inf := true;
+                exp_unb := 0;
+                sig_unb := 0
+            : src_mant # 0 ->
+                is_nan := true;
+                exp_unb := 0;
+                sig_unb := ord(src_mant)
+            ]
+        : src_exp # 0 ->
+            [ src_exp # 2**SrcEbits - 1 ->
+                exp_unb := ord(src_exp) - SRC_BIAS;
+                sig_unb := 2**SrcMbits + ord(src_mant)
+            : src_exp = 2**SrcEbits - 1 ->
+                is_nan := true;
+                exp_unb := 0;
+                sig_unb := ord(src_mant)
+            ]
+        ];
 
         (* === Step 2: Handle special cases === *)
         var dst_exp  : bits[DstEbits];
             dst_mant : bits[DstMbits];
         begin
 
-        (* 6. Pack and output *)
-        dst_packed := sign;
-        dst_packed <<= 63;
+        [ is_nan = true ->
+            (* NaN → NaN: set all exponent bits, keep quiet bit *)
+            dst_exp  := 2**DstEbits - 1;
+            dst_mant := 2**(DstMbits - 1)  (* quiet NaN *)
+        : is_inf = true ->
+            (* Inf → Inf: all exponent bits, zero mantissa *)
+            dst_exp  := 2**DstEbits - 1;
+            dst_mant := 0
+        : is_zero = true ->
+            (* Zero → Zero *)
+            dst_exp  := 0;
+            dst_mant := 0
+        : is_nan = false ->
+          [ is_inf = false ->
+            [ is_zero = false ->
 
             (* === Step 3: Normal/denormal conversion ===
                Shift significand to destination precision.
@@ -193,7 +227,6 @@ module FPConvert;
         end (* sign, src_exp, src_mant *)
         end (* src_packed *)
        ]
-        end
     }
   end;
 begin

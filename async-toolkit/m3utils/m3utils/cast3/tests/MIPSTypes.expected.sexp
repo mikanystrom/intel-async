@@ -9,7 +9,7 @@
         (field "rd" (bits-type (int-lit 5)))
         (field "shamt" (bits-type (int-lit 5)))
         (field "funct" (bits-type (int-lit 6)))))
-    (type-def "regaddr" (nat-type (int-lit 0) (sub (ident "NREGS") (int-lit 1))))
+    (type-def "regaddr" (nat-type (int-lit 0) (int-lit 31)))
     (type-def "word" (bits-type (int-lit 32))))
   (interface "Fetch" (params (param-nat "W"))
     (import (ident "MIPSTypes"))

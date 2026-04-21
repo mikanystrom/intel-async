@@ -1,10 +1,11 @@
 (* fp_unpack.cast3 — Stage 1: Unpack two IEEE 754 words *)
 (*
- * NOTE: Degraded by LALR reduce-default bug.
- * Binary operators replaced with compound assignment.
- * Comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
- * var initializers with expressions replaced with literals.
+ * Input:  packed fp_word for A and B
+ * Output: stage_data with unpacked sign, exponent, mantissa (implicit 1),
+ *         special-case flags, and raw values for bypass
+ *
+ * Uses fp_ieee_fields (from FPTypes) to unpack the IEEE 754 words,
+ * and stage1_fields (from FPPipelineTypes) to pack into stage_data.
  *)
 
 interface FPUnpack;
@@ -88,7 +89,6 @@ module FPUnpack;
          end
          end
        ]
-      end
       end
     }
   end;

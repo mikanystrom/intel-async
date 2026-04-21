@@ -1,10 +1,6 @@
 (* fp_fma_unpack.cast3 — FMA Stage 1: Unpack three IEEE 754 words *)
 (*
- * NOTE: Degraded by LALR reduce-default bug.
- * Binary operators replaced with compound assignment.
- * Comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
- * var initializers with expressions replaced with literals.
+ * Uses fp_ieee_fields to unpack inputs and fma_stage1_fields to pack output.
  *)
 
 interface FPFMAUnpack;
@@ -97,7 +93,6 @@ module FPFMAUnpack;
          end
          end
        ]
-      end
       end
     }
   end;

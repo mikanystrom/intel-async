@@ -1,9 +1,14 @@
 (* fp_normalize.cast3 — Stage 4: Normalize the raw addition result *)
 (*
- * NOTE: Degraded by LALR reduce-default bug.
- * Binary operators replaced with compound assignment.
- * Comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
+ * Input:  stage_data (raw result from Stage 3)
+ * Output: stage_data (normalized mantissa in 1.xxx form)
+ *
+ * Cases:
+ *   r_mant = 0:          result is zero
+ *   r_mant bit 24 set:   carry-out, shift right 1, increment exponent
+ *   otherwise:           already normalized
+ *
+ * Uses stage_result_fields for structured access to all fields.
  *)
 
 interface FPNormalize;
@@ -34,16 +39,18 @@ module FPNormalize;
              r_mant  : bits[26] := sr.r_mant;
          begin
 
-         [ g_not_special ->
+         [ sr.is_special = 0 ->
 
-             g_mant_zero := false;  (* degraded: should be (r_mant = 0) *)
-             g_mant_carry := true;  (* degraded: should be (r_mant{24:24} = 1) *)
-
-             [ g_mant_zero ->
-                 r_exp := 0
-             : g_mant_carry ->
-                 r_mant >>= 1;
-                 r_exp += 1
+             [ r_mant = 0 ->
+                 (* Result is zero *)
+                 r_exp := 0;
+                 [ mode = 2 -> r_sign := 1
+                 [] else -> r_sign := 0
+                 ]
+             : r_mant{24:24} = 1 ->
+                 (* Carry-out: shift right 1, increment exponent *)
+                 r_mant := r_mant >> 1;
+                 r_exp  := r_exp + 1
              [] else -> skip
              ]
 
@@ -68,7 +75,6 @@ module FPNormalize;
          end
          end
        ]
-      end
       end
     }
   end;

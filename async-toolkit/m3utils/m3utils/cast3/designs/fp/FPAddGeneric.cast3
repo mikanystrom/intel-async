@@ -1,19 +1,29 @@
 (* fp_add_generic.cast3 — IEEE 754 floating-point adder, parameterized *)
 (*
- * NOTE: Heavily degraded by LALR reduce-default bug.
- * Type expressions with operators (bits[1 + E + M]) replaced with fixed widths.
- * All binary operators replaced with compound assignment.
- * All comparison guards replaced with boolean variables.
- * var initializers with expressions replaced with literals.
+ * Generic implementation of binary floating-point addition.
+ * Parameterized by E (exponent width) and M (mantissa width).
+ *
+ * Standard instantiations:
+ *   E=8,  M=23  — single precision (binary32, 32-bit word)
+ *   E=11, M=52  — double precision (binary64, 64-bit word)
+ *   E=5,  M=10  — half precision   (binary16, 16-bit word)
+ *   E=8,  M=7   — bfloat16         (16-bit word)
+ *
+ * Bit layout for any (E, M):
+ *   [E+M]     sign
+ *   [E+M-1:M] biased exponent (0..2^E-1; bias=2^(E-1)-1)
+ *   [M-1:0]   mantissa (without implicit 1 for normals)
+ *
+ * Algorithm: unpack -> special-case -> align -> add -> normalize -> round -> pack
  *)
 
 interface FPAddGeneric(E : nat; M : nat);
 
   type T <: process (
-    -A : port bits[64];
-    -B : port bits[64];
+    -A : port bits[1 + E + M];
+    -B : port bits[1 + E + M];
     -Mode : port nat[0..3];
-    +Result : port bits[64];
+    +Result : port bits[1 + E + M];
     +Flags : port bits[4]
   );
 end FPAddGeneric.
@@ -50,12 +60,13 @@ module FPAddGeneric;
              b_mant : bits[M + 2] := b{M - 1 : 0};
          begin
 
-         (* Add implicit 1 — degraded *)
-         a_mant |= 16_800000;
-         b_mant |= 16_800000;
+         (* Add implicit 1 for normals; denormals have implicit 0 *)
+         [ a_exp # 0 -> a_mant := (1 << M) | a_mant [] else -> skip ];
+         [ b_exp # 0 -> b_mant := (1 << M) | b_mant [] else -> skip ];
 
-         a_mant <<= 1;
-         b_mant <<= 1;
+         (* Treat denormal exponent as 1 (not 0) *)
+         [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
+         [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
 
          (* Shift mantissas left by 1 to make room for rounding bits *)
          a_mant := a_mant << 1;
@@ -166,37 +177,30 @@ module FPAddGeneric;
          [ a_sign = b_sign ->
              r_mant := a_mant + b_mant
          [] else ->
-
-         (* 3. ALIGN *)
-         swapped := false;
-         exp_diff := a_exp;
-         exp_diff -= b_exp;
-         sticky := 0;
-         b_mant >>= exp_diff;
-
-         (* 4. ADD/SUBTRACT *)
-         r_sign := a_sign;
-         r_exp := a_exp;
-
-         g_same_sign := true;  (* degraded *)
-         [ g_same_sign ->
-             r_mant := a_mant; r_mant += b_mant
-         [] else ->
-             g_a_ge_b := true;  (* degraded *)
-             [ g_a_ge_b ->
-                 r_mant := a_mant; r_mant -= b_mant
+             [ a_mant >= b_mant ->
+                 r_mant := a_mant - b_mant
              [] else ->
-                 r_mant := b_mant; r_mant -= a_mant;
+                 r_mant := b_mant - a_mant;
                  r_sign := b_sign
              ]
          ];
 
-         (* 5. NORMALIZE *)
-         g_carry := true;  (* degraded *)
-         #[ g_carry ->
-             sticky |= r_mant{0:0};
-             r_mant >>= 1;
-             r_exp += 1
+         (* ======================================================= *)
+         (* 5. NORMALIZE                                            *)
+         (* ======================================================= *)
+         [ r_mant = 0 ->
+             r_exp := 0;
+             [ mode = 2 -> r_sign := 1
+             [] else -> r_sign := 0
+             ]
+         : r_mant{M + 1 : M + 1} = 1 ->
+             (* Carry: shift right 1, increment exponent *)
+             sticky := sticky | r_mant{0:0};
+             r_mant := r_mant >> 1;
+             r_exp := r_exp + 1
+         [] else -> skip
+             (* Note: leading-zero normalization omitted in this version.
+              * The full version would use a CLZ parameterized by M. *)
          ];
 
          (* ======================================================= *)
@@ -207,11 +211,18 @@ module FPAddGeneric;
              round_up : bool := false;
          begin
 
-         #[ round_up -> r_mant += 1 ];
+         [ mode = 0 ->
+             round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
+         : mode = 1 ->
+             round_up := false
+         : mode = 2 ->
+             round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
+         : mode = 3 ->
+             round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
+         [] else -> round_up := false
+         ];
 
-         (* 7. PACK — degraded *)
-         result := r_sign;
-         result <<= 31
+         r_mant := r_mant >> 2;
 
          [ round_up = true ->
              r_mant := r_mant + 1;
@@ -257,8 +268,6 @@ module FPAddGeneric;
          end (* a_is_nan ... NEG_ZERO *)
          end (* a_sign ... b_mant *)
        ]
-      end
-      end
       end
     }
   end;

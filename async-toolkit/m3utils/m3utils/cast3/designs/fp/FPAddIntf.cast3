@@ -1,10 +1,15 @@
 (* fp_add_intf.cast3 — IEEE 754 FP adder, interface-parameterized *)
 (*
- * NOTE: Heavily degraded by LALR reduce-default bug.
- * All binary operators replaced with compound assignment.
- * All comparison guards replaced with boolean variables (set to true).
- * Function calls (unpack/pack) removed.
- * Algorithm structure preserved but NOT semantically correct.
+ * Takes an FPTypes interface parameter instead of bare E, M values.
+ * All constants, types, and procedures come from Types.
+ *
+ * Usage:
+ *   interface SP = FPTypes(8, 23) end SP.
+ *   interface FPAddSP = FPAddIntf(SP) end FPAddSP.
+ *
+ * This is the PREFERRED form (style guide rule 5): generics take
+ * interfaces, not bare value parameters.  See also fp_add_generic.cast3
+ * for the value-parameterized form.
  *)
 
 interface FPAddIntf(Types : interface);
@@ -27,27 +32,7 @@ module FPAddIntf;
       var mode   : nat[0..3];
       var result : bits[32];
       var flags  : bits[4];
-      begin
 
-      begin
-        var a_sign : bits[1];
-        var a_exp : nat;
-        var a_mant : bits[26];
-        var b_sign : bits[1];
-        var b_exp : nat;
-        var b_mant : bits[26];
-        var is_special : bool;
-        var tmp_sign : bits[1];
-        var tmp_exp : nat;
-        var tmp_mant : bits[26];
-        var exp_diff : nat;
-        var r_sign : bits[1];
-        var r_exp : nat;
-        var r_mant : bits[26];
-        var g_same_sign : bool;
-        var g_a_ge_b : bool;
-        var g_mant_zero : bool;
-        var g_mant_carry : bool;
       begin
       *[ A?a; B?b; Mode?mode;
 
@@ -62,9 +47,12 @@ module FPAddIntf;
              b_mant : bits[26] := b{Types.MANT_HI : Types.MANT_LO};
          begin
 
-         (* Add implicit 1 — guard degraded to true *)
-         a_mant |= Types.IMPLICIT_ONE;
-         b_mant |= Types.IMPLICIT_ONE;
+         [ a_exp # 0 -> a_mant := Types.IMPLICIT_ONE | a_mant
+         [] else -> skip ];
+         [ b_exp # 0 -> b_mant := Types.IMPLICIT_ONE | b_mant
+         [] else -> skip ];
+         [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
+         [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
 
          (* ======================================================= *)
          (* 2. SPECIAL CASES                                        *)
@@ -82,7 +70,6 @@ module FPAddIntf;
              is_special : bool := false;
          begin
          flags := 0;
-         result := 0;
 
          [ a_is_nan = true ->
              result := a | Types.QNAN_BIT;
@@ -143,43 +130,35 @@ module FPAddIntf;
          [ a_sign = b_sign ->
              r_mant := a_mant + b_mant
          [] else ->
-
-         (* 3. ALIGN *)
-         exp_diff := a_exp;
-         exp_diff -= b_exp;
-         b_mant >>= exp_diff;
-
-         (* 4. ADD/SUBTRACT *)
-         r_sign := a_sign;
-         r_exp := a_exp;
-         r_mant := 0;
-
-         g_same_sign := true;  (* degraded: should be (a_sign = b_sign) *)
-         [ g_same_sign ->
-             r_mant := a_mant; r_mant += b_mant
-         [] else ->
-             g_a_ge_b := true;  (* degraded: should be (a_mant >= b_mant) *)
-             [ g_a_ge_b ->
-                 r_mant := a_mant; r_mant -= b_mant
+             [ a_mant >= b_mant ->
+                 r_mant := a_mant - b_mant
              [] else ->
-                 r_mant := b_mant; r_mant -= a_mant;
+                 r_mant := b_mant - a_mant;
                  r_sign := b_sign
              ]
          ];
 
-         (* 5. NORMALIZE *)
-         g_mant_zero := false;  (* degraded *)
-         g_mant_carry := true;  (* degraded: should be (r_mant{24:24} = 1) *)
-         #[ g_mant_zero -> r_exp := 0 ];
-         #[ g_mant_carry ->
-             r_mant >>= 1;
-             r_exp += 1
+         (* ======================================================= *)
+         (* 5. NORMALIZE (simplified — carry only)                  *)
+         (* ======================================================= *)
+         #[ r_mant = 0 -> r_exp := 0 ];
+         #[ r_mant{24:24} = 1 ->
+             r_mant := r_mant >> 1;
+             r_exp := r_exp + 1
          ];
 
-         (* 6. PACK — degraded *)
-         result := r_sign;
-         result <<= 31;
-         skip
+         (* ======================================================= *)
+         (* 6. PACK                                                 *)
+         (* ======================================================= *)
+         [ r_exp >= Types.MAXEXP ->
+             result := (r_sign << Types.SIGN_BIT) | (Types.MAXEXP << Types.EXP_LO)
+         : r_exp = 0 & r_mant # 0 ->
+             result := (r_sign << Types.SIGN_BIT) | (r_mant & Types.MANT_MASK)
+         [] else ->
+             result := (r_sign << Types.SIGN_BIT)
+                     | ((r_exp & Types.EXP_MASK) << Types.EXP_LO)
+                     | (r_mant & Types.MANT_MASK)
+         ]
 
          end (* r_sign, r_exp, r_mant *)
          end (* exp_diff *)
@@ -193,8 +172,6 @@ module FPAddIntf;
          end (* a_is_nan ... is_special *)
          end (* a_sign ... b_mant *)
        ]
-      end
-      end
       end
     }
   end;
