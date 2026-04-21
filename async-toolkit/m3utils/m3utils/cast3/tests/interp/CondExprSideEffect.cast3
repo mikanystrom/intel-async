@@ -1,0 +1,31 @@
+(* cond-expr-side-effect: only the selected branch executes.
+   Use print as an observable side effect.
+   If cond is true, only the true-branch print should appear. *)
+interface CondExprSideEffect;
+  type T <: process (+R : port nat[8]);
+end CondExprSideEffect.
+
+module CondExprSideEffect;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      var a : nat[8];
+      var b : nat[8];
+    begin
+      x := 1;
+
+      (* true branch: should print 10, not 20 *)
+      a := (? x = 1 -> 10 : 20);
+      print(a);
+      assert(a = 10);
+
+      (* false branch: should print 99, not 77 *)
+      b := (? x = 0 -> 77 : 99);
+      print(b);
+      assert(b = 99);
+
+      R!a
+    end
+    }
+  end;
+begin end CondExprSideEffect.

@@ -1,0 +1,34 @@
+(* min-max-equal: min(x,x) = x, max(x,x) = x *)
+interface MinMaxEqual;
+  type T <: process (+R : port nat[8]);
+end MinMaxEqual.
+
+module MinMaxEqual;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      var r : nat[8];
+    begin
+      x := 42;
+      r := min(x, x);
+      print(r);
+      assert(r = 42);
+
+      r := max(x, x);
+      print(r);
+      assert(r = 42);
+
+      x := 0;
+      r := min(x, x);
+      print(r);
+      assert(r = 0);
+
+      r := max(x, x);
+      print(r);
+      assert(r = 0);
+
+      R!r
+    end
+    }
+  end;
+begin end MinMaxEqual.

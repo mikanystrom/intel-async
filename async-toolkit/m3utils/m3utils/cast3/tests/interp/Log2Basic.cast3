@@ -1,0 +1,40 @@
+(* log2-basic: log2 of powers of 2.
+   log2(1)=0, log2(2)=1, log2(4)=2, log2(8)=3, log2(16)=4 *)
+interface Log2Basic;
+  type T <: process (+R : port nat[8]);
+end Log2Basic.
+
+module Log2Basic;
+  reveal T = process
+    chp {
+      var r : nat[8];
+    begin
+      r := log2(1);
+      print(r);
+      assert(r = 0);
+
+      r := log2(2);
+      print(r);
+      assert(r = 1);
+
+      r := log2(4);
+      print(r);
+      assert(r = 2);
+
+      r := log2(8);
+      print(r);
+      assert(r = 3);
+
+      r := log2(16);
+      print(r);
+      assert(r = 4);
+
+      r := log2(128);
+      print(r);
+      assert(r = 7);
+
+      R!r
+    end
+    }
+  end;
+begin end Log2Basic.

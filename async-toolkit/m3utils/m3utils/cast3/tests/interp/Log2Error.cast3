@@ -1,0 +1,17 @@
+(* log2-error: log2(0) is a runtime error.
+   Argument must be positive. *)
+interface Log2Error;
+  type T <: process (+R : port nat[8]);
+end Log2Error.
+
+module Log2Error;
+  reveal T = process
+    chp {
+      var r : nat[8];
+    begin
+      r := log2(0);
+      R!r
+    end
+    }
+  end;
+begin end Log2Error.
