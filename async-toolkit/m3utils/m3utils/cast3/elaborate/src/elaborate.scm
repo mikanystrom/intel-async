@@ -3187,27 +3187,32 @@
                                      (unwrap-type chan-info) type-env))
                                 (vt (resolve-type-fully
                                      (unwrap-type var-info) type-env)))
-                            (if (and (pair? ct) (pair? vt))
-                                (let ((compat (assignment-compat vt ct)))
-                                  (case compat
-                                    ((ok checked coerce) #f)
-                                    ((truncating)
-                                     (elab-error (string-append
-                                      "Type error: receiving "
-                                      (type->string ct)
-                                      " from port " chan-name
-                                      " into variable '" var-name
-                                      "' of type " (type->string vt)
-                                      " would truncate in module "
-                                      mod-name ".")))
-                                    ((error)
-                                     (elab-error (string-append
-                                      "Type error: port type "
+                            (let ((compat (cond
+                                            ((equal? ct vt) 'ok)
+                                            ((and (pair? ct) (pair? vt)
+                                                  (concrete-type? ct)
+                                                  (concrete-type? vt))
+                                             (assignment-compat vt ct))
+                                            (else 'ok))))
+                              (case compat
+                                ((ok checked coerce) #f)
+                                ((truncating)
+                                 (elab-error (string-append
+                                  "Type error: receiving "
+                                  (type->string ct)
+                                  " from port " chan-name
+                                  " into variable '" var-name
+                                  "' of type " (type->string vt)
+                                  " would truncate in module "
+                                  mod-name ".")))
+                                ((error)
+                                 (elab-error (string-append
+                                  "Type error: port type "
                                       (type->string ct)
                                       " is not compatible with variable type "
                                       (type->string vt) " in receive from "
                                       chan-name " in module "
-                                      mod-name "."))))))))))))))))
+                                      mod-name ".")))))))))))))))
 
 (define (tc-selection! stmt type-env mod-name)
   (for-each
@@ -3862,7 +3867,11 @@
       #f
       (let* ((ct chan-type)
              (vt val-type)
-             (compat (assignment-compat ct vt)))
+             (compat (cond
+                      ((equal? ct vt) 'ok)
+                      ((and (concrete-type? ct) (concrete-type? vt))
+                       (assignment-compat ct vt))
+                      (else 'ok))))
         (case compat
           ((ok checked coerce) #f)
           ((truncating)
