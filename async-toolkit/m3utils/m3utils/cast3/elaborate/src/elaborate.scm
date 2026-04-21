@@ -1066,10 +1066,6 @@
                                    `(port ,(cadr p) ,(caddr p)
                                           ,(resolve-type (cadddr p) env)))
                                   ((and (pair? p) (eq? (car p) 'strap-port))
-                                   (if (equal? (caddr p) "+")
-                                       (elab-error (string-append
-                                        "Semantic error: shared port '" (cadr p)
-                                        "' cannot have output (+) direction.")))
                                    `(strap-port ,(cadr p) ,(caddr p)
                                                 ,(resolve-type (cadddr p) env)))
                                   ((and (pair? p) (eq? (car p) 'strap-port-array))
