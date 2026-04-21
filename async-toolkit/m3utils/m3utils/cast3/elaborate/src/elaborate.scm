@@ -1066,6 +1066,10 @@
                                    `(port ,(cadr p) ,(caddr p)
                                           ,(resolve-type (cadddr p) env)))
                                   ((and (pair? p) (eq? (car p) 'strap-port))
+                                   (if (equal? (caddr p) "+")
+                                       (elab-error (string-append
+                                        "Semantic error: shared port '" (cadr p)
+                                        "' cannot have output (+) direction.")))
                                    `(strap-port ,(cadr p) ,(caddr p)
                                                 ,(resolve-type (cadddr p) env)))
                                   ((and (pair? p) (eq? (car p) 'strap-port-array))
@@ -2107,6 +2111,9 @@
      (lambda (decl)
        (if (pair? decl)
            (case (car decl)
+             ((error)
+              ;; Parser-detected error (e.g., name mismatch)
+              (elab-error (string-append "Parse error: " (cadr decl))))
              ((interface)
               ;; Check if it's a parameterized interface: (interface "Name" (params ...) body...)
               (if (and (pair? (cddr decl))
@@ -4557,8 +4564,8 @@
                                               (eval (cadr p))
                                               (dup (assoc eval seen)))
                                          (if dup
-                                             (elab-warning (string-append
-                                              "Warning: explicit encoding for type '"
+                                             (elab-error (string-append
+                                              "Semantic error: explicit encoding for type '"
                                               (cadr item)
                                               "' is not injective — values '"
                                               (cdr dup) "' and '" ename

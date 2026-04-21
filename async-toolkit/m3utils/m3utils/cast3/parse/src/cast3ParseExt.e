@@ -325,15 +325,31 @@ top_list: { val : TEXT; }
   cons  { $$.val := NlSeq($1, $2) }
 
 top_level: { val : TEXT; }
-  interface     { $$.val := "  (interface " & Q($1) & $2 & "\n" & $3 & ")" }
+  interface     {
+    IF NOT Text.Equal($1, $4) THEN
+      $$.val := "  (error \"name mismatch: interface " & Q($1) & " closed with " & Q($4) & "\")"
+    ELSE
+      $$.val := "  (interface " & Q($1) & $2 & "\n" & $3 & ")"
+    END
+  }
   module        {
     VAR exports := $2;
     BEGIN
-      IF Text.Empty(exports) THEN exports := Q($1) END;
-      $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
+      IF NOT Text.Equal($1, $4) THEN
+        $$.val := "  (error \"name mismatch: module " & Q($1) & " closed with " & Q($4) & "\")"
+      ELSE
+        IF Text.Empty(exports) THEN exports := Q($1) END;
+        $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
+      END
     END
   }
-  derived_intf  { $$.val := "  (derived-interface " & Q($1) & " " & $2 & "\n" & $3 & ")" }
+  derived_intf  {
+    IF NOT Text.Equal($1, $4) THEN
+      $$.val := "  (error \"name mismatch: interface " & Q($1) & " closed with " & Q($4) & "\")"
+    ELSE
+      $$.val := "  (derived-interface " & Q($1) & " " & $2 & "\n" & $3 & ")"
+    END
+  }
 
 opt_params: { val : TEXT; }
   empty  { $$.val := "" }
