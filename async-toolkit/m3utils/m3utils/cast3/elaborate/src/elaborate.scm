@@ -2757,6 +2757,42 @@
 ;; ===================================================================
 
 ;; Check a single process for type errors
+;; Find port entries for type-checking. Returns a list of (port ...) items,
+;; or '() if ports cannot be determined (skip type-checking).
+(define (tc-find-port-list ports-clause blocks mod-name global-env)
+  (cond
+   ;; Case 1: (ports (port ...) ...) — direct port entries
+   ((and (pair? ports-clause) (eq? (car ports-clause) 'ports)
+         (pair? (cdr ports-clause)))
+    (cdr ports-clause))
+   ;; Case 2: (process-type (port ...) ...) in blocks
+   (else
+    (let ((from-ptype (let loop ((items blocks))
+                        (cond
+                         ((null? items) #f)
+                         ((and (pair? (car items))
+                               (eq? (car (car items)) 'process-type))
+                          (cdr (car items)))
+                         (else (loop (cdr items)))))))
+      (if from-ptype from-ptype
+          ;; Case 3: interface record from global-env
+          (let ((ir (env-lookup global-env mod-name)))
+            (if (not (and ir (interface-record? ir)))
+                '()  ;; no interface record → skip (cross-file instance)
+                ;; Scan interface bindings for a type-opaque with process-type
+                (let loop ((bindings (interface-record-bindings ir)))
+                  (cond
+                   ((null? bindings) '())
+                   (else
+                    (let ((decl (cdr (car bindings))))
+                      (if (and (pair? decl)
+                               (memq (car decl) '(type-opaque type-def))
+                               (> (length decl) 2)
+                               (pair? (caddr decl))
+                               (eq? (car (caddr decl)) 'process-type))
+                          (cdr (caddr decl))  ;; port entries from process-type
+                          (loop (cdr bindings))))))))))))))
+
 (define (type-check-process! proc global-env)
   (let* ((mod-name (cadr proc))
          (ports-clause (cadddr proc))
@@ -2779,21 +2815,16 @@
       ;;   1. (ports (port "name" dir type) ...) — the ports clause
       ;;   2. (process-type (port "name" dir type) ...) — for instantiated
       ;;      processes whose ports clause is empty (ports are wired to channels)
-      (let ((port-list
-             (cond
-              ;; Case 1: (ports (port ...) ...) with actual port entries
-              ((and (pair? ports-clause) (eq? (car ports-clause) 'ports)
-                    (pair? (cdr ports-clause)))
-               (cdr ports-clause))
-              ;; Case 2: empty (ports) — look for (process-type ...) in blocks
-              (else
-               (let ptype-loop ((items blocks))
-                 (cond
-                  ((null? items) '())
-                  ((and (pair? (car items))
-                        (eq? (car (car items)) 'process-type))
-                   (cdr (car items)))  ;; port entries from process-type
-                  (else (ptype-loop (cdr items)))))))))
+      ;;   3. Interface record from global-env: find type-opaque with
+      ;;      process-type and extract ports (for same-file revealed processes)
+      ;;   4. Skip type-checking if no ports recoverable (instantiated copy
+      ;;      from cross-file import — the original module is checked separately)
+      (let ((port-list (tc-find-port-list ports-clause blocks mod-name
+                                           global-env)))
+        ;; If no ports recoverable, skip CHP type-checking for this process
+        ;; (it's an instantiated copy whose original module is checked separately)
+        (if (null? port-list) #f
+        (begin
         (for-each
          (lambda (p)
            (cond
@@ -2819,7 +2850,7 @@
              (let ((strap-name (cadr p))
                    (resolved (resolve-type-fully (cadddr p) type-env)))
                (env-bind! type-env strap-name resolved)))))
-         port-list))
+         port-list)
       ;; Check each block
       (for-each
        (lambda (block)
@@ -2841,7 +2872,7 @@
                 (let ((task-env (make-env type-env)))
                   (type-check-chp! (list (caddr block)) task-env mod-name)))
                (else #f))))
-       blocks))))
+       blocks)))))))
 
 ;; Type-check CHP statements
 ;;; ================================================================
