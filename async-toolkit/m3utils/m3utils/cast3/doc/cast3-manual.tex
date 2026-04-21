@@ -1988,7 +1988,7 @@ env {
   test_count {
     chp {
       var i : nat[8] := 0;
-      *[ [ i < 10 -> L!i; i := i + 1 ] ]
+      *[ i < 10 -> L!i; i := i + 1 ]
     }
   }
 }
