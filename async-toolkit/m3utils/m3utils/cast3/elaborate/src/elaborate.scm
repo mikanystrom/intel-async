@@ -2362,6 +2362,9 @@
                                     ;; for port info
                                     (port-info (get-port-info mod-name type-name
                                                               global-env decl)))
+                               ;; Check: revealed process has all interface ports
+                               (check-reveal-ports! mod-name type-name
+                                                    port-info blocks global-env)
                                (set! processes
                                      (cons `(process ,mod-name ,type-name
                                                      ,port-info
@@ -3321,7 +3324,17 @@
                                              (assignment-compat vt ct))
                                             (else 'ok))))
                               (case compat
-                                ((ok checked coerce) #f)
+                                ((ok coerce) #f)
+                                ((checked)
+                                 ;; For recv: if channel type doesn't fit in var
+                                 (if (and (concrete-type? ct) (concrete-type? vt)
+                                          (not (subtype? ct vt)))
+                                     (elab-error (string-append
+                                      "Type error: receiving "
+                                      (type->string ct) " from port '"
+                                      chan-name "' into variable '"
+                                      var-name "' of type "
+                                      (type->string vt) " — type mismatch."))))
                                 ((truncating)
                                  (elab-error (string-append
                                   "Type error: receiving "
@@ -3688,7 +3701,25 @@
         (else #f))))
 
 ;; Resolve a type fully: follow named-type references to concrete types
+;; Unwrap (int-lit N) → N in type bounds so subtype? works
+(define (unwrap-lit x)
+  (if (and (pair? x) (eq? (car x) 'int-lit)) (cadr x)
+      (if (and (pair? x) (eq? (car x) 'hex-lit)) (cadr x) x)))
+
 (define (resolve-type-fully ty env)
+  (let ((resolved (resolve-type-inner ty env)))
+    ;; Post-process: unwrap (int-lit N) in type bounds
+    (cond
+     ((and (pair? resolved)
+           (memq (car resolved) '(nat-type int-type nat-sugar-type)))
+      (cons (car resolved) (map unwrap-lit (cdr resolved))))
+     ((and (pair? resolved) (eq? (car resolved) 'bits-type))
+      (list 'bits-type (unwrap-lit (cadr resolved))))
+     ((and (pair? resolved) (eq? (car resolved) 'sbits-type))
+      (list 'sbits-type (unwrap-lit (cadr resolved))))
+     (else resolved))))
+
+(define (resolve-type-inner ty env)
   (cond
    ((not (pair? ty)) ty)
    ((named-type? ty)
@@ -3939,7 +3970,21 @@
             bit-and bit-or bit-xor lshift rshift
             eq ne lt gt le ge and or xor)
            (check-expr-names! (cadr expr) type-env mod-name)
-           (check-expr-names! (caddr expr) type-env mod-name))
+           (check-expr-names! (caddr expr) type-env mod-name)
+           ;; Enum cross-compare check for eq/ne/lt/gt/le/ge
+           (if (memq tag '(eq ne lt gt le ge))
+               (let* ((lt-raw (static-type-of (cadr expr) type-env))
+                      (rt-raw (static-type-of (caddr expr) type-env))
+                      (lt-type (if lt-raw (resolve-type-fully lt-raw type-env) #f))
+                      (rt-type (if rt-raw (resolve-type-fully rt-raw type-env) #f)))
+                 (if (and lt-type rt-type (pair? lt-type) (pair? rt-type)
+                          (enum-type? lt-type) (enum-type? rt-type)
+                          (not (type-equal? lt-type rt-type)))
+                     (elab-error (string-append
+                      "Type error: cannot compare "
+                      (type->string lt-type) " with "
+                      (type->string rt-type)
+                      ". Distinct enumeration types are not interchangeable."))))))
           ;; Unary operators: check operand
           ((neg not pos bit-not succ pred ord pack abstract probe)
            (check-expr-names! (cadr expr) type-env mod-name))
@@ -3950,11 +3995,41 @@
           ((array-access)
            (check-expr-names! (cadr expr) type-env mod-name)
            (check-expr-names! (caddr expr) type-env mod-name))
-          ;; Bit range: check value, hi, lo
+          ;; Bit range: check value, hi, lo + OOB check
           ((bit-range)
            (check-expr-names! (cadr expr) type-env mod-name)
            (check-expr-names! (caddr expr) type-env mod-name)
-           (check-expr-names! (cadddr expr) type-env mod-name))
+           (check-expr-names! (cadddr expr) type-env mod-name)
+           ;; OOB check: if base has bits type, verify hi < width
+           (let* ((base (cadr expr))
+                  (hi-expr (caddr expr))
+                  (bname (if (and (pair? base) (eq? (car base) 'ident))
+                             (cadr base) #f))
+                  (btype-raw (if bname (env-lookup type-env bname) #f))
+                  (btype (if btype-raw (resolve-type-fully
+                                        (unwrap-type btype-raw) type-env) #f))
+                  (hi-val (if (and (pair? hi-expr) (eq? (car hi-expr) 'int-lit))
+                              (cadr hi-expr) #f))
+                  (width (if (and btype (pair? btype)
+                                  (eq? (car btype) 'bits-type)
+                                  (pair? (cdr btype))
+                                  (pair? (cadr btype))
+                                  (eq? (car (cadr btype)) 'int-lit))
+                             (cadr (cadr btype))
+                             (if (and btype (pair? btype)
+                                      (eq? (car btype) 'bits-type)
+                                      (number? (cadr btype)))
+                                 (cadr btype) #f))))
+             (if (and hi-val width (number? hi-val) (number? width)
+                      (>= hi-val width))
+                 (elab-error (string-append
+                  "Semantic error: bit-range {" (number->string hi-val)
+                  ":" (number->string
+                       (if (and (pair? (cadddr expr))
+                                (eq? (car (cadddr expr)) 'int-lit))
+                           (cadr (cadddr expr)) 0))
+                  "} exceeds width of bits[" (number->string width)
+                  "] (max index is " (number->string (- width 1)) ").")))))
           ;; Call: check arguments (proc name is a string)
           ((call)
            (for-each (lambda (a) (check-expr-names! a type-env mod-name))
@@ -3999,7 +4074,17 @@
                        (assignment-compat ct vt))
                       (else 'ok))))
         (case compat
-          ((ok checked coerce) #f)
+          ((ok coerce) #f)
+          ((checked)
+           ;; For sends: checked means runtime check needed. If the value
+           ;; type is wider than the port type (not a subtype), this is
+           ;; a static error for ports.
+           (if (and (concrete-type? ct) (concrete-type? vt)
+                    (not (subtype? vt ct)))
+               (elab-error (string-append
+                "Type error: cannot send value of type " (type->string vt)
+                " on port '" chan-name "' which expects "
+                (type->string ct) ". The subrange is not contained."))))
           ((truncating)
            (elab-error (string-append
             "Type error: sending " (type->string vt)
@@ -4723,6 +4808,40 @@
   (cond ((null? lst) #f)
         ((pred (car lst)) #t)
         (else (any pred (cdr lst)))))
+
+;; Check that revealed process has all ports declared in the interface
+(define (check-reveal-ports! mod-name type-name port-info blocks global-env)
+  ;; port-info is (ports (port "name" dir type) ...) from the interface
+  ;; blocks are the resolved process body blocks
+  ;; Extract the revealed process's ports from its body
+  (let ((intf-ports (if (and (pair? port-info) (eq? (car port-info) 'ports))
+                        (cdr port-info) '()))
+        ;; Find ports in the process body — look for (ports ...) or
+        ;; (process-type ...) nodes
+        (revealed-ports
+         (let find-ports ((items blocks))
+           (cond
+            ((null? items) '())
+            ((and (pair? (car items)) (eq? (car (car items)) 'ports))
+             (cdr (car items)))
+            ((and (pair? (car items)) (eq? (car (car items)) 'process-type))
+             (cdr (car items)))
+            (else (find-ports (cdr items)))))))
+    ;; If we have both lists, check each interface port exists in the reveal
+    (if (and (pair? intf-ports) (pair? revealed-ports))
+        (for-each
+         (lambda (ip)
+           (if (and (pair? ip) (eq? (car ip) 'port))
+               (let ((pname (cadr ip)))
+                 (if (not (find (lambda (rp)
+                                  (and (pair? rp) (eq? (car rp) 'port)
+                                       (string=? (cadr rp) pname)))
+                                revealed-ports))
+                     (elab-error (string-append
+                      "Semantic error: revealed process type '" type-name
+                      "' is missing port '" pname
+                      "' declared in interface '" mod-name "'."))))))
+         intf-ports))))
 
 ;; Check for non-pure const: if const calls an impure function
 (define (check-const-purity! name val-expr env)
