@@ -191,10 +191,9 @@ run_multifile() {
     if [ -d "$CAST3_DIR/tests/multifile" ]; then
         for d in "$CAST3_DIR"/tests/multifile/*/; do
             [ -d "$d" ] || continue
-            # Try each .cast3 file in the directory — pass if ANY parses
+            # Try each .cast3 file in the directory (and subdirs) — pass if ANY parses
             local found=0
-            for f in "$d"*.cast3; do
-                [ -f "$f" ] || continue
+            for f in $(find "$d" -name '*.cast3' 2>/dev/null); do
                 if "$CAST3FE" "$f" > /dev/null 2>&1; then
                     found=1
                     break
@@ -202,7 +201,7 @@ run_multifile() {
             done
             if [ "$found" = 1 ]; then
                 pass=$((pass + 1))
-            elif ls "$d"*.cast3 > /dev/null 2>&1; then
+            elif [ -n "$(find "$d" -name '*.cast3' 2>/dev/null | head -1)" ]; then
                 fail=$((fail + 1))
             else
                 skip=$((skip + 1))

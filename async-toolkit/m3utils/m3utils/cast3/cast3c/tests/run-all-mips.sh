@@ -5,10 +5,11 @@ set -u
 
 export PATH="/Users/mika/cm3/install/bin:$PATH"
 export CM3=yes
-export M3UTILS=/Users/cast3dev/repo/async-toolkit/m3utils/m3utils
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+export M3UTILS="${M3UTILS:-$(cd "$SCRIPT_DIR/../../../.." && pwd)}"
 
 CAST3C_DIR="$M3UTILS/cast3/cast3c"
-CAST3C="$CAST3C_DIR/ARM64_DARWIN/cast3c"
+CAST3C="$CAST3C_DIR/cast3c-driver"
 HEX_DIR="$M3UTILS/cast3/tests/interp/hex"
 
 if [ "${1:-}" != "" ]; then
