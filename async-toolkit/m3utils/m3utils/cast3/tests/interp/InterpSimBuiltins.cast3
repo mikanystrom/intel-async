@@ -1,0 +1,42 @@
+(* Interpreter test: simulation-only built-in functions.
+   random(x): random x-bit value in [0, 2^x).
+   simtime(): simulation step count.
+   time(): current time (= simtime in interpreter). *)
+
+interface InterpSimBuiltins;
+  type T <: process (+R : port nat[8]);
+end InterpSimBuiltins.
+
+module InterpSimBuiltins;
+  reveal T = process
+    chp {
+      var r : nat[8];
+      var t : nat[8];
+    begin
+      (* random(0) must be 0 *)
+      r := random(0);
+      assert(r = 0);
+      print(r);
+
+      (* random(4) must be in [0, 16) *)
+      r := random(4);
+      assert(r >= 0);
+      assert(r < 16);
+      print(1);
+
+      (* simtime() must be non-negative *)
+      t := simtime();
+      assert(t >= 0);
+      print(1);
+
+      (* time() must be non-negative *)
+      t := time();
+      assert(t >= 0);
+      print(1);
+
+      R!0
+    end
+    }
+  end;
+begin
+end InterpSimBuiltins.
