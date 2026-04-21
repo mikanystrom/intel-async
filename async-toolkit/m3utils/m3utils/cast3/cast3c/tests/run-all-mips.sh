@@ -9,8 +9,34 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 export M3UTILS="${M3UTILS:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
 
 CAST3C_DIR="$M3UTILS/cast3/cast3c"
-CAST3C="$CAST3C_DIR/cast3c-driver"
 HEX_DIR="$M3UTILS/cast3/tests/interp/hex"
+
+# Find compiled cast3c binary (M3 program with embedded mscheme + cspc).
+# Check worktree first, then main repo checkout, then PATH.
+CAST3C=""
+MAIN_REPO="${MAIN_REPO:-/Users/cast3dev/repo/async-toolkit/m3utils/m3utils}"
+for p in \
+    "$CAST3C_DIR/ARM64_DARWIN/cast3c" \
+    "$CAST3C_DIR/AMD64_LINUX/cast3c" \
+    "$MAIN_REPO/cast3/cast3c/ARM64_DARWIN/cast3c" \
+    "$MAIN_REPO/cast3/cast3c/AMD64_LINUX/cast3c" \
+    "$(command -v cast3c 2>/dev/null)"; do
+    if [ -x "$p" 2>/dev/null ]; then CAST3C="$p"; break; fi
+done
+if [ -z "$CAST3C" ]; then
+    echo "ERROR: cast3c binary not found. Build: cd $CAST3C_DIR/src && cm3 -override" >&2
+    exit 1
+fi
+
+# Ensure .top file exists (needed by m3overrides).
+# Point to the main repo where M3 packages are built, not the worktree.
+if [ ! -f "$M3UTILS/.top" ]; then
+    if [ -f "$MAIN_REPO/.top" ]; then
+        cp "$MAIN_REPO/.top" "$M3UTILS/.top"
+    else
+        echo "TOP=\"$M3UTILS\"" > "$M3UTILS/.top"
+    fi
+fi
 
 if [ "${1:-}" != "" ]; then
     TESTS="$1"
