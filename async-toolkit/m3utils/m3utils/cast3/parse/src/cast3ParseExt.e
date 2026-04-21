@@ -760,8 +760,8 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   ghost_assign      { $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
-  chp_repl_det      { IF $3.cnt = 2 THEN $$.val := "(repl-det-sel " & Q($1) & " " & $2 & "\n" & $3 & ")" ELSE $$.val := "(repl-sel " & Q($1) & " " & $2 & "\n" & $3 & ")" END; $$.cnt := 1 }
-  chp_repl_nondet   { $$.val := "(repl-sel " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
+  chp_repl_nondet   { $$.val := "(repl-nondet-sel " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
+  chp_repl_det      { $$.val := "(repl-det-sel " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
   chp_var_block     { $$.val := "(chp-block (seq " & $1 & " " & $2 & "))"; $$.cnt := 1 }
   chp_proc_def      { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }

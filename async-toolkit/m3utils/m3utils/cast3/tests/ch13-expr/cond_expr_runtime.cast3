@@ -1,0 +1,19 @@
+(* Ch13: conditional expression (? cond -> e1 : e2) *)
+interface CondExprRT;
+  type T <: process (+R : port nat[8]);
+end CondExprRT.
+
+module CondExprRT;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := (? 3 > 2 -> 42 : 0);
+        print(x);
+        x := (? 1 > 5 -> 99 : 7);
+        print(x)
+      end
+    }
+  end;
+begin
+end CondExprRT.

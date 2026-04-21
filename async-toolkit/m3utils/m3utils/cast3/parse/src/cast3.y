@@ -309,8 +309,8 @@ chp_atomic:
   ghost_assign             T_GHOST lvalue T_ASSIGN expr
   chp_elab_loop            '(' ';' T_IDENT ':' range ':' chp_body ')'
   chp_elab_par_loop        '(' ',' T_IDENT ':' range ':' chp_body ')'
-  chp_repl_det             '(' ':' T_IDENT ':' range ':' guard_list ')'
-  chp_repl_nondet          '(' T_DBRACKET T_IDENT ':' range ':' guard_list ')'
+  chp_repl_nondet          '(' ':' T_IDENT ':' range ':' guard_list ')'
+  chp_repl_det             '(' T_DBRACKET T_IDENT ':' range ':' guard_list ')'
   chp_block                T_BEGIN chp_body T_END
   chp_var_block            T_VAR var_block_items T_BEGIN chp_body T_END
   chp_proc_def             T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END

@@ -1,0 +1,17 @@
+(* Ch12: replicated nondeterministic selection ([] i : N : guard -> body) *)
+interface ReplNondetSel;
+  type T <: process (-In : port nat[8]; +Out : port nat[8]);
+end ReplNondetSel.
+
+module ReplNondetSel;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        In?x;
+        ([] i : 4 : x # i -> Out!i)
+      end
+    }
+  end;
+begin
+end ReplNondetSel.

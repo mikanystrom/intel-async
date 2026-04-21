@@ -1,8 +1,18 @@
+(* Ch12: receive and discard — L? with no target *)
 interface RecvDiscard;
-  type T <: process (-L : port bits[8]; +R : port bits[8]);
+  type T <: process (-In : port nat[8]; +Out : port nat[8]);
 end RecvDiscard.
+
 module RecvDiscard;
   reveal T = process
-    chp { begin L?; R!0 end }
+    chp {
+      var x : nat[8];
+      begin
+        In?;
+        In?x;
+        Out!x
+      end
+    }
   end;
-begin end RecvDiscard.
+begin
+end RecvDiscard.
