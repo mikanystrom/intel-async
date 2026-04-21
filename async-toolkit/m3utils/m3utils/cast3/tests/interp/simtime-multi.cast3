@@ -1,0 +1,53 @@
+(* simtime() with 3 processes and multiple rendezvous *)
+interface StmSrc;
+  type T <: process (+A : port nat[8]);
+end StmSrc.
+module StmSrc;
+  reveal T = process chp { begin A!1; A!2; A!3 end } end;
+begin end StmSrc.
+
+interface StmFwd;
+  type T <: process (-In : port nat[8]; +Out : port nat[8]);
+end StmFwd.
+module StmFwd;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ [ #In -> In?x; Out!x [] else -> skip ] ]
+      end
+    }
+  end;
+begin end StmFwd.
+
+interface StmSnk;
+  type T <: process (-In : port nat[8]);
+end StmSnk.
+module StmSnk;
+  reveal T = process
+    chp {
+      var v : nat[8];
+      begin
+        In?v; print(simtime());
+        In?v; print(simtime());
+        In?v; print(simtime())
+      end
+    }
+  end;
+begin end StmSnk.
+
+interface StmTop;
+  type T <: process ();
+end StmTop.
+module StmTop;
+  import StmSrc, StmFwd, StmSnk;
+  reveal T = process
+    subcells {
+      var c1 : channel(nat[8]);
+      var c2 : channel(nat[8]);
+      var s : new StmSrc.T(A => c1);
+      var f : new StmFwd.T(In => c1, Out => c2);
+      var k : new StmSnk.T(In => c2);
+    }
+  end;
+begin end StmTop.

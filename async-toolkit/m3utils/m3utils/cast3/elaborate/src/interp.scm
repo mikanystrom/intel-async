@@ -233,6 +233,15 @@
       (error (string-append "FFI: unsupported language '" lang
                             "' for procedure '" name "'"))))))
 
+;; Try foreign registry for unresolved procedure calls.
+;; Called from eval-expr and interp-stmt call dispatch as the last
+;; resort before "Undefined procedure" error.
+(define (call-or-foreign proc-name raw-args env channels)
+  (let ((ffi (foreign-lookup proc-name)))
+    (if ffi
+        (call-foreign proc-name ffi raw-args env channels)
+        (error (string-append "Undefined procedure: " proc-name)))))
+
 ;; Per-process lookup cache: a hash table mapping name -> alist pair.
 ;; Invalidated when env head changes (new scope via env-set).
 ;; Valid across loop iterations (env-update! mutates values in place).
@@ -398,8 +407,7 @@
 
 (define (proc-table-lookup name)
   (let ((entry (assoc name *proc-table*)))
-    (if entry (cdr entry)
-        (error (string-append "Undefined procedure: " name)))))
+    (if entry (cdr entry) #f)))
 
 (define (proc-table-lookup-kind name)
   (let ((entry (assoc name *proc-table*)))
@@ -980,8 +988,9 @@
        (if (or (string=? proc-name "simtime") (string=? proc-name "time"))
            *interp-sim-time*
        (if (string=? proc-name "walltime")
-           ;; Wall-clock time; returns 0 if Time.Now not available
-           (if (defined? 'Time.Now) (Time.Now) 0)
+           ;; Wall-clock time. In plain mscheme returns 0.
+           ;; In cast3c (with M3 Time module), would call Time.Now.
+           0
 
        ;; Built-in functions: min, max, abs, log2 (manual §13.11)
        (if (string=? proc-name "min")
@@ -1083,11 +1092,8 @@
                                        0)))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
-           ;; Not in proc table — check foreign registry
-           (let ((ffi (foreign-lookup proc-name)))
-             (if ffi
-                 (call-foreign proc-name ffi raw-args env channels)
-                 (error (string-append "Undefined procedure: " proc-name)))))))))))))))
+           ;; Not in proc table — try foreign registry
+           (call-or-foreign proc-name raw-args env channels))))))))))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
@@ -1870,13 +1876,10 @@
                                        0)))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
-           ;; Not in proc table — check foreign registry
-           (let ((ffi (foreign-lookup proc-name)))
-             (if ffi
-                 (begin
-                   (call-foreign proc-name ffi raw-args env channels)
-                   (list 'done env trace))
-                 (error (string-append "Undefined procedure: " proc-name)))))))
+           ;; Not in proc table — try foreign registry
+           (begin
+             (call-or-foreign proc-name raw-args env channels)
+             (list 'done env trace)))))
 
     ;; Skip
     ((eq? (car stmt) 'skip)

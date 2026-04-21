@@ -1,0 +1,18 @@
+(* walltime() returns a positive number.
+   In the interpreter, walltime() may return 0 if Time.Now
+   is unavailable. Print whatever it returns. *)
+interface WalltimePositive;
+  type T <: process (+R : port nat[8]);
+end WalltimePositive.
+module WalltimePositive;
+  reveal T = process
+    chp {
+      var w : nat;
+      begin
+        w := walltime();
+        print(w);
+        R!0
+      end
+    }
+  end;
+begin end WalltimePositive.
