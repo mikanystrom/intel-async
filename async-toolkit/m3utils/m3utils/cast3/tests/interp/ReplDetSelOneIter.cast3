@@ -1,0 +1,21 @@
+(* repl-det-sel-one-iter: edge case — range of size 1.
+   ([] i : 1 : guard -> body) expands to a single guard.
+   i can only be 0. *)
+interface ReplDetSelOneIter;
+  type T <: process (+R : port nat[8]);
+end ReplDetSelOneIter.
+
+module ReplDetSelOneIter;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      x := 0;
+      (* Range 0..0: only i=0 *)
+      ([] i : 1 : i = x -> print(i));
+      print(1);
+      R!x
+    end
+    }
+  end;
+begin end ReplDetSelOneIter.

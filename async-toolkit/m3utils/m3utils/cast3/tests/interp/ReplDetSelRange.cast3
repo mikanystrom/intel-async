@@ -1,0 +1,19 @@
+(* repl-det-sel-range: replicated selection over non-zero-based range.
+   ([] i : 3..6 : i = x -> print(i))
+   x = 5, fires for i = 5 only. Tests explicit lo..hi range. *)
+interface ReplDetSelRange;
+  type T <: process (+R : port nat[8]);
+end ReplDetSelRange.
+
+module ReplDetSelRange;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      x := 5;
+      ([] i : 3..6 : i = x -> print(i));
+      R!x
+    end
+    }
+  end;
+begin end ReplDetSelRange.

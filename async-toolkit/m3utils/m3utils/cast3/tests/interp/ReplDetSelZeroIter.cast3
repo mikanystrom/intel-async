@@ -1,0 +1,24 @@
+(* repl-det-sel-zero-iter: edge case — empty range.
+   ([] i : 0 : guard -> body) expands to no guards.
+   Sugar range 0 means 0..(-1), which is empty.
+   Behavior: sel-none (no guard to evaluate), silently completes
+   in CHP context. *)
+interface ReplDetSelZeroIter;
+  type T <: process (+R : port nat[8]);
+end ReplDetSelZeroIter.
+
+module ReplDetSelZeroIter;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      x := 42;
+      (* Range is 0..-1: empty, no guards generated *)
+      ([] i : 0 : i = x -> print(i));
+      (* Should reach here: empty selection = skip *)
+      print(x);
+      R!x
+    end
+    }
+  end;
+begin end ReplDetSelZeroIter.

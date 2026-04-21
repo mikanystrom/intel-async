@@ -1,0 +1,22 @@
+(* repl-det-sel-in-loop: replicated det-sel inside *[...].
+   Loop 3 times with x = 0, 1, 2. Each iteration, exactly one
+   guard of ([] i:3: i = x -> ...) fires. *)
+interface ReplDetSelInLoop;
+  type T <: process (+R : port nat[8]);
+end ReplDetSelInLoop.
+
+module ReplDetSelInLoop;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      x := 0;
+      *[ x < 3 ->
+        ([] i : 3 : i = x -> print(i));
+        x := x + 1
+      ];
+      R!x
+    end
+    }
+  end;
+begin end ReplDetSelInLoop.

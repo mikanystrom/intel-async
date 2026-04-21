@@ -1,0 +1,36 @@
+(* log2-non-power: ceil(log2(n)) for non-powers-of-2.
+   log2(3)=2, log2(5)=3, log2(7)=3, log2(9)=4, log2(255)=8 *)
+interface Log2NonPower;
+  type T <: process (+R : port nat[8]);
+end Log2NonPower.
+
+module Log2NonPower;
+  reveal T = process
+    chp {
+      var r : nat[8];
+    begin
+      r := log2(3);
+      print(r);
+      assert(r = 2);
+
+      r := log2(5);
+      print(r);
+      assert(r = 3);
+
+      r := log2(7);
+      print(r);
+      assert(r = 3);
+
+      r := log2(9);
+      print(r);
+      assert(r = 4);
+
+      r := log2(255);
+      print(r);
+      assert(r = 8);
+
+      R!r
+    end
+    }
+  end;
+begin end Log2NonPower.

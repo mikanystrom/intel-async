@@ -1,0 +1,39 @@
+(* min-max-basic: min(a,b) and max(a,b) with various inputs *)
+interface MinMaxBasic;
+  type T <: process (+R : port nat[8]);
+end MinMaxBasic.
+
+module MinMaxBasic;
+  reveal T = process
+    chp {
+      var r : nat[8];
+    begin
+      r := min(3, 7);
+      print(r);
+      assert(r = 3);
+
+      r := max(3, 7);
+      print(r);
+      assert(r = 7);
+
+      r := min(7, 3);
+      print(r);
+      assert(r = 3);
+
+      r := max(7, 3);
+      print(r);
+      assert(r = 7);
+
+      r := min(0, 255);
+      print(r);
+      assert(r = 0);
+
+      r := max(0, 255);
+      print(r);
+      assert(r = 255);
+
+      R!r
+    end
+    }
+  end;
+begin end MinMaxBasic.

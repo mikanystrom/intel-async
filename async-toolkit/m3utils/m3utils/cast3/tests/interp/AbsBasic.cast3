@@ -1,0 +1,41 @@
+(* abs-basic: abs(42)=42, abs(-42)=42, abs(0)=0 *)
+interface AbsBasic;
+  type T <: process (+R : port nat[8]);
+end AbsBasic.
+
+module AbsBasic;
+  reveal T = process
+    chp {
+      var x : int[-128..127];
+      var r : nat[8];
+    begin
+      x := 42;
+      r := abs(x);
+      print(r);
+      assert(r = 42);
+
+      x := -42;
+      r := abs(x);
+      print(r);
+      assert(r = 42);
+
+      x := 0;
+      r := abs(x);
+      print(r);
+      assert(r = 0);
+
+      x := -1;
+      r := abs(x);
+      print(r);
+      assert(r = 1);
+
+      x := 127;
+      r := abs(x);
+      print(r);
+      assert(r = 127);
+
+      R!r
+    end
+    }
+  end;
+begin end AbsBasic.

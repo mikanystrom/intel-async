@@ -1,0 +1,6 @@
+ERROR: Caught Scheme.E : ("Runtime error: log2(0) — argument must be positive.")
+(called from) eval (eval-expr rhs env channels)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt chp env channels '())
+(called from) eval (interp-design *flat* '() 1000)

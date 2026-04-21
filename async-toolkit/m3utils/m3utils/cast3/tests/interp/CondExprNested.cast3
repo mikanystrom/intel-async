@@ -1,0 +1,38 @@
+(* cond-expr-nested: 3-way max via nested cond-expr.
+   max3(a,b,c) = (? a > b -> (? a > c -> a : c) : (? b > c -> b : c))
+   Test with three cases where a, b, c is the max. *)
+interface CondExprNested;
+  type T <: process (+R : port nat[8]);
+end CondExprNested.
+
+module CondExprNested;
+  reveal T = process
+    chp {
+      var a : nat[8];
+      var b : nat[8];
+      var c : nat[8];
+      var m : nat[8];
+    begin
+      (* Case 1: a is max *)
+      a := 9; b := 5; c := 3;
+      m := (? a > b -> (? a > c -> a : c) : (? b > c -> b : c));
+      print(m);
+      assert(m = 9);
+
+      (* Case 2: b is max *)
+      a := 2; b := 8; c := 4;
+      m := (? a > b -> (? a > c -> a : c) : (? b > c -> b : c));
+      print(m);
+      assert(m = 8);
+
+      (* Case 3: c is max *)
+      a := 1; b := 3; c := 7;
+      m := (? a > b -> (? a > c -> a : c) : (? b > c -> b : c));
+      print(m);
+      assert(m = 7);
+
+      R!m
+    end
+    }
+  end;
+begin end CondExprNested.
