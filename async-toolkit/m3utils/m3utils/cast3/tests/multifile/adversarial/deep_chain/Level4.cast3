@@ -1,0 +1,6 @@
+(* 5-level deep transitive import chain *)
+interface Level4;
+  import Level3;
+  type T = Level3.T;
+  const VAL = Level3.VAL + 1;
+end Level4.

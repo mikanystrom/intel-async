@@ -1,0 +1,5 @@
+(* A module with no matching interface — can it be imported? *)
+module OrphanModule;
+  const SECRET = 99;
+begin
+end OrphanModule.

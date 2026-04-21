@@ -1,0 +1,4 @@
+interface D;
+  type word = bits[32];
+  const MAGIC = 42;
+end D.

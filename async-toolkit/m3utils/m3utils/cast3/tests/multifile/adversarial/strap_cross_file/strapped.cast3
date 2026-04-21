@@ -1,0 +1,7 @@
+interface Strapped;
+  type T <: process (
+    -Pos : shared nat[0..7];
+    -In : port bits[8];
+    +Out : port bits[8]
+  );
+end Strapped.

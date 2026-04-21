@@ -380,18 +380,31 @@ run_elab_unit() {
 run_interp_tests() {
     local pass=0 fail=0 skip=0 fails=""
     local start=$(date +%s)
-    local RUNNER="$SCRIPT_DIR/run-interp-tests.sh"
-    if [ ! -f "$RUNNER" ]; then
+    local CAST3C_BIN="$CAST3C_DIR/ARM64_DARWIN/cast3c"
+    if [ ! -x "$CAST3C_BIN" ]; then
         skip=1
     else
-        local out=$(bash "$RUNNER" 2>&1)
-        pass=$(echo "$out" | grep -oE '[0-9]+ pass' | grep -oE '[0-9]+' || echo 0)
-        fail=$(echo "$out" | grep -oE '[0-9]+ fail' | grep -oE '[0-9]+' || echo 0)
-        [ -z "$pass" ] && pass=0
-        [ -z "$fail" ] && fail=0
+        for f in "$CAST3_DIR"/tests/interp/*.cast3; do
+            [ -f "$f" ] || continue
+            local base=$(basename "$f" .cast3)
+            local expected="$CAST3_DIR/tests/interp/${base}.expected-output"
+            [ -f "$expected" ] || { skip=$((skip + 1)); continue; }
+
+            local raw=$("$CAST3C_BIN" "$f" --interp 2>&1 || true)
+            local actual=$(echo "$raw" | sed -n '/=== CHP-3 Interpreter ===/,$ p' | tail -n +2 | \
+                          sed -e '/^Process: /d' -e '/^step limit/d' -e 's/[[:space:]]*$//')
+
+            if [ "$(echo "$actual")" = "$(cat "$expected")" ]; then
+                pass=$((pass + 1))
+            else
+                fail=$((fail + 1))
+                fails="$fails $base"
+            fi
+        done
     fi
     local end=$(date +%s)
     echo "interp $pass $fail $skip $((end-start))" > "$TMPDIR/interp"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/interp.fails"
 }
 
 # --- cspc regression ---

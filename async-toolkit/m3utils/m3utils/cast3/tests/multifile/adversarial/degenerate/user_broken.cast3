@@ -1,0 +1,5 @@
+(* Import a file that fails to parse *)
+interface BrokenUser;
+  import Broken;
+  const X = 1;
+end BrokenUser.

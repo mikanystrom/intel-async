@@ -1,0 +1,6 @@
+(* from A import T; from B import T — should error *)
+interface FromCollision;
+  from Defs import T;
+  (* If both defs_a and defs_b are on the path, which T? *)
+  type MyT = T;
+end FromCollision.
