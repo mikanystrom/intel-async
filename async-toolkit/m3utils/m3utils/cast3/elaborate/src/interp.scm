@@ -1847,6 +1847,46 @@
        (interp-stmt (cons 'call (cons resolved-name raw-args))
                     env channels trace)))
 
+    ;; Replicated deterministic selection:
+    ;; (repl-det-sel "i" (range lo hi) guard1 guard2 ...)
+    ;; Expand: for each i in [lo..hi], instantiate all guards with i bound,
+    ;; then run as a single det-sel over the collected guards.
+    ((eq? (car stmt) 'repl-det-sel)
+     (let* ((var-name (cadr stmt))
+            (range-expr (caddr stmt))
+            (template-guards (cdddr stmt))
+            (lo (eval-expr (cadr range-expr) env channels))
+            (hi (eval-expr (caddr range-expr) env channels))
+            (expanded (repl-sel-expand var-name lo hi template-guards env channels)))
+       (let ((result (interp-sel-det expanded env channels trace)))
+         (cond
+           ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
+           ((eq? (car result) 'sel-none)
+            (if (eq? *call-context* 'proc)
+                (list 'error
+                      "no guard true in replicated det-sel (procedure = abort)")
+                (cons 'done (cdr result))))
+           (else result)))))
+
+    ;; Replicated nondeterministic selection:
+    ;; (repl-nondet-sel "i" (range lo hi) guard1 guard2 ...)
+    ((eq? (car stmt) 'repl-nondet-sel)
+     (let* ((var-name (cadr stmt))
+            (range-expr (caddr stmt))
+            (template-guards (cdddr stmt))
+            (lo (eval-expr (cadr range-expr) env channels))
+            (hi (eval-expr (caddr range-expr) env channels))
+            (expanded (repl-sel-expand var-name lo hi template-guards env channels)))
+       (let ((result (interp-sel-nd expanded env channels trace)))
+         (cond
+           ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
+           ((eq? (car result) 'sel-none)
+            (if (eq? *call-context* 'proc)
+                (list 'error
+                      "no guard true in replicated nondet-sel (procedure = abort)")
+                (cons 'done (cdr result))))
+           (else result)))))
+
     (else
      (error (string-append "Unknown statement: "
                            (symbol->string (car stmt)))))))
@@ -1962,6 +2002,31 @@
            (list 'blocked action2 benv2
                  (make-loop-cont-nonsel k2 body marker channels))))
         (else resumed)))))
+
+;; Substitute a variable name with an integer literal in an S-expression tree.
+;; Replaces (ident "name") with (int-lit val) throughout.
+(define (sexp-subst-var name val sexp)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ;; Match (ident "name") → (int-lit val)
+    ((and (eq? (car sexp) 'ident)
+          (pair? (cdr sexp))
+          (string? (cadr sexp))
+          (string=? (cadr sexp) name))
+     (list 'int-lit val))
+    ;; Recurse into list structure
+    (else (map (lambda (child) (sexp-subst-var name val child)) sexp))))
+
+;; Expand replicated selection: for each i in [lo..hi], instantiate
+;; each template guard with i substituted, return flat list of guards.
+(define (repl-sel-expand var-name lo hi template-guards env channels)
+  (let loop ((i lo) (acc '()))
+    (if (> i hi)
+        (reverse acc)
+        (let ((new-guards
+               (map (lambda (g) (sexp-subst-var var-name i g))
+                    template-guards)))
+          (loop (+ i 1) (append (reverse new-guards) acc))))))
 
 ;; ceiling-log2: smallest k such that 2^k >= n
 (define (interp-ceiling-log2 n)
