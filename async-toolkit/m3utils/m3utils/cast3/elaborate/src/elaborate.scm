@@ -70,22 +70,6 @@
   (set! *elab-module-cache* (make-string-hash-table 64))
   (set! *elab-errors* '()))
 
-;; Check for duplicate names in a list of param declarations.
-;; Each param is (param-nat "name"), (param-int "name"), etc.
-(define (check-duplicate-params! params context-name)
-  (let loop ((rest params) (seen '()))
-    (if (not (null? rest))
-        (let* ((param (car rest))
-               (name (if (and (pair? param) (>= (length param) 2))
-                         (cadr param) #f)))
-          (if name
-              (if (member name seen)
-                  (elab-error (string-append
-                   "Semantic error: duplicate parameter name '" name
-                   "' in " context-name "."))
-                  (loop (cdr rest) (cons name seen)))
-              (loop (cdr rest) seen))))))
-
 ;; Map module name to filename: just append .cast3.
 ;; No case conversion. The file is named after the module.
 (define (interface-name->filename name)
@@ -321,13 +305,11 @@
                         (pair? (caddr decl))
                         (eq? (car (caddr decl)) 'params))
                    (let* ((name (cadr decl))
-                          (params-clause (caddr decl))
                           (gen-tag (if (eq? tag 'interface)
                                        'generic-interface
                                        'generic-module))
                           ;; Reconstruct as (generic-interface name (params ...) body...)
                           (gen-decl (cons gen-tag (cdr decl))))
-                     (check-duplicate-params! (cdr params-clause) name)
                      (env-bind! global-env
                                 (string-append (symbol->string gen-tag) ":" name) gen-decl)
                      (env-bind! global-env name gen-decl)))
@@ -433,6 +415,25 @@
                (evaled-actuals (resolve-named-actuals raw-actuals formals
                                                        global-env))
                (subst-env (make-env global-env)))
+
+          ;; Check: wrong number of generic parameters (too many)
+          (if (> n-actuals n-formals)
+              (elab-error (string-append
+               "Semantic error: generic '" gen-name "' expects "
+               (number->string n-formals)
+               " parameter(s) but got "
+               (number->string n-actuals) ".")))
+
+          ;; Check: duplicate parameter names in generic definition
+          (let dup-loop ((fs formals) (seen '()))
+            (if (pair? fs)
+                (let ((pname (cadr (car fs))))
+                  (if (member pname seen)
+                      (elab-error (string-append
+                       "Semantic error: duplicate parameter name '"
+                       pname "' in generic '" gen-name "'.")))
+                  (dup-loop (cdr fs) (cons pname seen)))))
+
           ;; Currying: if fewer actuals than formals, produce a new
           ;; parameterized entity with the remaining formals.
           (if (< n-actuals n-formals)
@@ -453,7 +454,7 @@
                   (env-bind! global-env inst-name curried)
                   (env-bind! global-env
                              (string-append "generic-interface:" inst-name) curried)))
-              ;; Full application: bind all params
+              ;; Full application: bind all params, with kind checking
               (begin
                 (for-each
                  (lambda (formal actual)
@@ -462,6 +463,12 @@
                              (name (cadr formal)))
                          (case kind
                            ((param-interface)
+                            ;; Check: value where interface expected
+                            (if (number? actual)
+                                (elab-error (string-append
+                                 "Semantic error: generic parameter '" name
+                                 "' expects an interface but got value "
+                                 (number->string actual) ".")))
                             (if (interface-record? actual)
                                 (env-import! subst-env actual name)
                                 (let ((ir (env-lookup global-env
@@ -472,7 +479,14 @@
                                   (if (and ir (interface-record? ir))
                                       (env-import! subst-env ir name)
                                       (env-bind! subst-env name actual)))))
-                           (else (env-bind! subst-env name actual))))))
+                           (else
+                            ;; Check: interface where value expected
+                            (if (interface-record? actual)
+                                (elab-error (string-append
+                                 "Semantic error: generic parameter '" name
+                                 "' expects a value but got interface '"
+                                 (interface-record-name actual) "'.")))
+                            (env-bind! subst-env name actual))))))
                  formals evaled-actuals)
                 (let* ((body (cdddr generic))
                        (resolved-body (resolve-generic-body body subst-env))
@@ -528,23 +542,7 @@
 ;; Returns a Scheme number/boolean/string, or the original sexp
 ;; if it cannot be reduced.
 
-(define *eval-const-depth* 0)
-
 (define (eval-const expr env)
-  (set! *eval-const-depth* (+ *eval-const-depth* 1))
-  (if (> *eval-const-depth* 200)
-      (begin
-        (set! *eval-const-depth* 0)
-        (elab-error (string-append
-         "Semantic error: circular constant definition detected"
-         " (recursion depth > 200). Check for self-referencing"
-         " constants like 'const X = X'."))
-        expr))
-  (let ((result (eval-const-inner expr env)))
-    (set! *eval-const-depth* (- *eval-const-depth* 1))
-    result))
-
-(define (eval-const-inner expr env)
   (cond
    ((number? expr) expr)
    ((boolean? expr) expr)
@@ -646,13 +644,23 @@
         ((div)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
-           (if (and (number? a) (number? b)) (quotient a b)
+           (if (and (number? a) (number? b))
+               (if (= b 0)
+                   (begin
+                     (elab-error "Semantic error: division by zero in constant expression.")
+                     0)
+                   (quotient a b))
                `(div ,a ,b))))
 
         ((mod)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
-           (if (and (number? a) (number? b)) (remainder a b)
+           (if (and (number? a) (number? b))
+               (if (= b 0)
+                   (begin
+                     (elab-error "Semantic error: division by zero in constant expression.")
+                     0)
+                   (remainder a b))
                `(mod ,a ,b))))
 
         ;; Exponentiation (** / pow)
@@ -1312,7 +1320,6 @@
                 "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") ((eq? (car resolved-ty) 'map-type) "map") (else "option"))
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (cadr expr) "'.")))
-           (env-bind! env (cadr expr) resolved-ty)
            `(var-decl ,(cadr expr) ,resolved-ty)))
 
         ((var-decl-init)
@@ -1324,7 +1331,6 @@
                 "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") (else "map"))
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (cadr expr) "'.")))
-           (env-bind! env (cadr expr) resolved-ty)
            `(var-decl-init ,(cadr expr)
                            ,resolved-ty
                            ,(resolve-expr (cadddr expr) env))))
@@ -1931,39 +1937,27 @@
          (resolve-expr item env)))))
 
 ;; Resolve a declaration inside a (block (decls ...) ...) form.
-;; Check for duplicate binding in the current scope (not parent).
-(define (check-duplicate-in-scope! env name context)
-  (if (assoc name (env-bindings env))
-      (elab-error (string-append
-       "Semantic error: duplicate variable '"
-       (sexp-name name)
-       "' in " context "."))))
-
 ;; Adds bindings to the block's env and returns resolved decl.
 (define (resolve-block-decl decl env)
   (if (not (pair? decl)) decl
       (case (car decl)
         ((var-decl)
          (let ((resolved `(var-decl ,(cadr decl) ,(resolve-type (caddr decl) env))))
-           (check-duplicate-in-scope! env (cadr decl) "var block")
            (env-bind! env (cadr decl) (resolve-type (caddr decl) env))
            resolved))
         ((var-decl-init)
          (let* ((ty (resolve-type (caddr decl) env))
                 (init (resolve-expr (cadddr decl) env)))
-           (check-duplicate-in-scope! env (cadr decl) "var block")
            (env-bind! env (cadr decl) ty)
            `(var-decl-init ,(cadr decl) ,ty ,init)))
         ((ghost-var-decl)
          (let ((resolved `(ghost-var-decl ,(cadr decl)
                                           ,(resolve-type (caddr decl) env))))
-           (check-duplicate-in-scope! env (cadr decl) "var block")
            (env-bind! env (cadr decl) (resolve-type (caddr decl) env))
            resolved))
         ((ghost-var-decl-init)
          (let* ((ty (resolve-type (caddr decl) env))
                 (init (resolve-expr (cadddr decl) env)))
-           (check-duplicate-in-scope! env (cadr decl) "var block")
            (env-bind! env (cadr decl) ty)
            `(ghost-var-decl-init ,(cadr decl) ,ty ,init)))
         ((chp-proc-def)
@@ -2064,31 +2058,34 @@
        (if (pair? decl)
            (case (car decl)
              ((interface)
-              ;; Check if this is a parameterized interface (generic)
+              ;; Check if it's a parameterized interface: (interface "Name" (params ...) body...)
               (if (and (pair? (cddr decl))
                        (pair? (caddr decl))
                        (eq? (car (caddr decl)) 'params))
-                  ;; Generic: register as generic-interface
-                  (let* ((name (cadr decl))
-                         (params-clause (caddr decl))
-                         (gen-decl (cons 'generic-interface (cdr decl))))
-                    (check-duplicate-params! (cdr params-clause) name)
+                  ;; Treat as generic-interface
+                  (let ((gen-decl (cons 'generic-interface (cdr decl))))
+                    ;; Check for duplicate parameter names
+                    (let dup-loop ((ps (cdr (caddr decl))) (seen '()))
+                      (if (pair? ps)
+                          (let ((pname (cadr (car ps))))
+                            (if (member pname seen)
+                                (elab-error (string-append
+                                 "Semantic error: duplicate parameter name '"
+                                 pname "' in generic '" (cadr decl) "'.")))
+                            (dup-loop (cdr ps) (cons pname seen)))))
                     (env-bind! global-env
-                               (string-append "generic-interface:" name) gen-decl)
-                    (env-bind! global-env name gen-decl))
-                  ;; Non-generic: build interface record
+                               (string-append "generic-interface:" (cadr decl)) gen-decl)
+                    (env-bind! global-env (cadr decl) gen-decl))
+                  ;; Regular interface
                   (let ((ir (build-interface-record decl global-env)))
                     (env-bind! global-env (cadr decl) ir)
                     (env-import! global-env ir))))
 
              ((generic-interface)
               ;; Register the generic interface template
-              (if (and (pair? (cddr decl))
-                       (pair? (caddr decl))
-                       (eq? (car (caddr decl)) 'params))
-                  (check-duplicate-params!
-                   (cdr (caddr decl)) (cadr decl)))
+              ;; Use a prefixed key so it doesn't collide with generic-module
               (env-bind! global-env (string-append "generic-interface:" (cadr decl)) decl)
+              ;; Also register under the bare name (may be overwritten by module)
               (env-bind! global-env (cadr decl) decl))
 
              ((generic-module)
@@ -2132,6 +2129,25 @@
                     (formals (cdr params-clause))
                     ;; Create substitution environment
                     (subst-env (make-env global-env)))
+
+               ;; Check: wrong number of generic parameters
+               (if (not (= (length formals) (length evaled-actuals)))
+                   (elab-error (string-append
+                    "Semantic error: generic '" gen-name "' expects "
+                    (number->string (length formals))
+                    " parameter(s) but got "
+                    (number->string (length evaled-actuals)) ".")))
+
+               ;; Check: duplicate parameter names in generic definition
+               (let dup-loop ((fs formals) (seen '()))
+                 (if (pair? fs)
+                     (let ((pname (cadr (car fs))))
+                       (if (member pname seen)
+                           (elab-error (string-append
+                            "Semantic error: duplicate parameter name '"
+                            pname "' in generic '" gen-name "'.")))
+                       (dup-loop (cdr fs) (cons pname seen)))))
+
                ;; Bind each formal to its actual value
                (for-each
                 (lambda (formal actual)
@@ -2139,6 +2155,12 @@
                         (name (cadr formal)))
                     (case kind
                       ((param-interface)
+                       ;; Check: value where interface expected
+                       (if (number? actual)
+                           (elab-error (string-append
+                            "Semantic error: generic parameter '" name
+                            "' expects an interface but got value "
+                            (number->string actual) ".")))
                        ;; Interface params: import so qualified access works
                        (if (interface-record? actual)
                            (env-import! subst-env actual name)
@@ -2155,8 +2177,22 @@
                                  (env-import! subst-env ir name)
                                  (env-bind! subst-env name actual)))))
                       (else
+                       ;; Check: interface where value expected
+                       (if (interface-record? actual)
+                           (elab-error (string-append
+                            "Semantic error: generic parameter '" name
+                            "' expects a value but got interface '"
+                            (if (interface-record? actual)
+                                (interface-record-name actual) "?")
+                            "'.")))
                        (env-bind! subst-env name actual)))))
-                formals evaled-actuals)
+                formals (if (= (length formals) (length evaled-actuals))
+                            evaled-actuals
+                            ;; Pad/truncate to avoid zip crash
+                            (let pad ((fa formals) (ea evaled-actuals) (acc '()))
+                              (if (null? fa) (reverse acc)
+                                  (pad (cdr fa) (if (null? ea) '() (cdr ea))
+                                       (cons (if (null? ea) 0 (car ea)) acc))))))
                ;; Build the instantiated interface
                (let* ((body (cdddr generic))
                       (resolved-body (resolve-generic-body body subst-env))
@@ -2165,6 +2201,30 @@
                  ;; Register in global env
                  (env-bind! global-env inst-name ir)
                  (env-import! global-env ir))))))
+     decls)
+
+    ;; === Pass 2b: Handle derived-interface (parser's generic instantiation syntax) ===
+    (for-each
+     (lambda (decl)
+       (if (and (pair? decl) (eq? (car decl) 'derived-interface))
+           (let* ((inst-name (cadr decl))
+                  (parent (caddr decl)))
+             (if (and (pair? parent)
+                      (eq? (car parent) 'instantiated-type))
+                 ;; Has actuals: convert to interface-inst and process
+                 (let* ((gen-name (sexp-name (cadr parent)))
+                        (actuals-clause (caddr parent))
+                        (inst-decl `(interface-inst ,inst-name ,gen-name
+                                                    ,actuals-clause)))
+                   (process-interface-inst! inst-decl global-env))
+                 ;; No actuals: just an alias
+                 (let* ((parent-name (sexp-name parent))
+                        (ir (or (env-lookup global-env parent-name)
+                                (env-lookup-import global-env parent-name))))
+                   (if ir
+                       (begin
+                         (env-bind! global-env inst-name ir)
+                         (env-import! global-env ir))))))))
      decls)
 
     ;; === Pass 3: Process modules ===
@@ -2884,9 +2944,7 @@
       ;;      from cross-file import — the original module is checked separately)
       (let ((port-list (tc-find-port-list ports-clause blocks mod-name
                                            global-env)))
-        ;; If no ports recoverable, skip CHP type-checking for this process
-        ;; (it's an instantiated copy whose original module is checked separately)
-        (if (null? port-list) #f
+        ;; Register ports (may be empty for simple modules without interfaces)
         (begin
         (for-each
          (lambda (p)
@@ -2935,7 +2993,7 @@
                 (let ((task-env (make-env type-env)))
                   (type-check-chp! (list (caddr block)) task-env mod-name)))
                (else #f))))
-       blocks)))))))
+       blocks))))))
 
 ;; Type-check CHP statements
 ;;; ================================================================
@@ -3101,6 +3159,11 @@
                              ". nat types cannot hold negative values."))))))
                 ;; Check undeclared identifiers in RHS expression
                 (check-expr-names! rhs-expr type-env mod-name)
+                ;; Range check: if LHS is nat/int subrange, check if RHS
+                ;; is a constant that overflows
+                (let ((lt (unwrap-type lhs-info)))
+                  (if lt (check-range-init! lhs-name
+                           (resolve-type-fully lt type-env) rhs-expr mod-name)))
                 ;; Type compatibility — works for all expressions, not just
                 ;; simple names.  When RHS is a named var, look up its binding
                 ;; (preserving port-info/ghost-info wrappers).  Otherwise, use
@@ -3951,12 +4014,21 @@
 (define (check-range-init! var-name var-type init-val mod-name)
   (if (and (pair? var-type)
            (or (eq? (car var-type) 'nat-type)
-               (eq? (car var-type) 'int-type))
-           (pair? init-val)
-           (eq? (car init-val) 'int-lit))
-      (let ((lo (cadr var-type))
-            (hi (caddr var-type))
-            (v (cadr init-val)))
+               (eq? (car var-type) 'int-type)))
+      (let* ((lo (cadr var-type))
+             (hi (caddr var-type))
+             ;; Try to constant-fold the init value
+             (v (cond
+                 ((and (pair? init-val) (eq? (car init-val) 'int-lit))
+                  (cadr init-val))
+                 ((and (pair? init-val) (eq? (car init-val) 'hex-lit))
+                  (cadr init-val))
+                 ((number? init-val) init-val)
+                 ;; Try eval-const for expressions like (add 200 100)
+                 ((pair? init-val)
+                  (let ((folded (eval-const init-val (make-env #f))))
+                    (if (number? folded) folded #f)))
+                 (else #f))))
         (if (and (number? lo) (number? hi) (number? v))
             (if (or (< v lo) (> v hi))
                 (elab-error (string-append
@@ -4166,12 +4238,34 @@
          (intf-env (make-env env))
          (bindings '()))
 
+    ;; Pre-pass: register func/proc/external declarations so
+    ;; const-def purity checks can find them
+    (for-each
+     (lambda (item)
+       (if (pair? item)
+           (case (car item)
+             ((proc-def proc-forward proc-external func-def func-forward func-external
+               task-def task-forward task-external)
+              (env-bind! intf-env (cadr item) item)
+              ;; Mark impure if has channel ops
+              (if (and (memq (car item) '(proc-def func-def))
+                       (proc-has-channel-op? item))
+                  (env-bind! intf-env
+                    (string-append "__impure__" (cadr item)) #t)))
+             (else #f))))
+     body)
+
     ;; First pass: register consts so later decls can reference them
     (for-each
      (lambda (item)
        (if (pair? item)
            (case (car item)
              ((const-def)
+              ;; Check for duplicate const name
+              (if (env-lookup-local intf-env (cadr item))
+                  (elab-error (string-append
+                   "Semantic error: duplicate constant '" (cadr item)
+                   "' in interface '" name "'.")))
               ;; Check const purity
               (check-const-purity! (cadr item) (caddr item) intf-env)
               (let ((val (eval-const (caddr item) intf-env)))
@@ -4223,23 +4317,43 @@
                 (env-bind! intf-env (cadr item) resolved)
                 (set! bindings (cons (cons (cadr item) resolved) bindings))
                 ;; If this is a represents-type, register enum values as constants
+                ;; and check for non-injective encoding (duplicate values)
                 (let ((ty (caddr item)))
                   (if (and (pair? ty) (eq? (car ty) 'represents-type))
                       (let ((encodings (cddr ty)))
                         (for-each
                          (lambda (enc)
                            (if (and (pair? enc) (eq? (car enc) 'encoding-explicit))
-                               (for-each
-                                (lambda (pair)
-                                  (if (pair? pair)
-                                      (let ((ename (car pair))
-                                            (eval  (cadr pair)))
-                                        (env-bind! intf-env ename
-                                                   `(const-def ,ename ,eval))
-                                        (set! bindings
-                                              (cons (cons ename `(const-def ,ename ,eval))
-                                                    bindings)))))
-                                (cdr enc))))
+                               (begin
+                                 ;; Check injectivity: no two names map to same value
+                                 (let chk ((pairs (cdr enc)) (seen '()))
+                                   (if (pair? pairs)
+                                       (let* ((p (car pairs))
+                                              (ename (car p))
+                                              (eval (cadr p))
+                                              (dup (assoc eval seen)))
+                                         (if dup
+                                             (elab-error (string-append
+                                              "Semantic error: explicit encoding for type '"
+                                              (cadr item)
+                                              "' is not injective — values '"
+                                              (cdr dup) "' and '" ename
+                                              "' both map to "
+                                              (number->string eval) ".")))
+                                         (chk (cdr pairs)
+                                              (cons (cons eval ename) seen)))))
+                                 ;; Register values as constants
+                                 (for-each
+                                  (lambda (pair)
+                                    (if (pair? pair)
+                                        (let ((ename (car pair))
+                                              (eval  (cadr pair)))
+                                          (env-bind! intf-env ename
+                                                     `(const-def ,ename ,eval))
+                                          (set! bindings
+                                                (cons (cons ename `(const-def ,ename ,eval))
+                                                      bindings)))))
+                                  (cdr enc)))))
                          encodings))))))
              ((type-opaque)
               (let ((resolved `(type-opaque ,(cadr item)
@@ -4299,7 +4413,12 @@
              ;; func-def / func-forward / func-external from parser
              ((func-def func-forward func-external)
               (set! bindings (cons (cons (cadr item) item) bindings))
-              (env-bind! intf-env (cadr item) item))
+              (env-bind! intf-env (cadr item) item)
+              ;; Check non_pure_const: if func-def has send/recv, mark impure
+              (if (and (eq? (car item) 'func-def)
+                       (proc-has-channel-op? item))
+                  (env-bind! intf-env
+                    (string-append "__impure__" (cadr item)) #t)))
              ;; task-def / task-forward / task-external from parser
              ((task-def task-forward task-external)
               (set! bindings (cons (cons (cadr item) item) bindings))
@@ -4608,12 +4727,20 @@
 ;; Check for non-pure const: if const calls an impure function
 (define (check-const-purity! name val-expr env)
   (if (and (pair? val-expr) (eq? (car val-expr) 'call))
-      (let ((func-name (cadr val-expr)))
+      (let* ((func-name (cadr val-expr))
+             (func-def (env-lookup env func-name)))
+        ;; Check if impure (has channel ops)
         (if (env-lookup env (string-append "__impure__" func-name))
             (elab-error (string-append
              "Semantic error: procedure '" func-name
              "' performs channel operations and cannot be called "
-             "at elaboration time in a const declaration."))))))
+             "at elaboration time in a const declaration.")))
+        ;; Check if external (not a built-in)
+        (if (and func-def (pair? func-def)
+                 (memq (car func-def) '(func-external proc-external)))
+            (elab-error (string-append
+             "Semantic error: external function '" func-name
+             "': not in built-in registry. Cannot evaluate at elaboration time."))))))
 
 ;; env-lookup-local is defined in env.scm — do NOT redefine here.
 ;; The env is a vector, not a pair. (Removed incorrect shadowing definition.)
