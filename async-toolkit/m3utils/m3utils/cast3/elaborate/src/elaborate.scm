@@ -2824,33 +2824,52 @@
       ;; Register port types — resolve through type-env.
       ;; Also enforce D8: port directions must be - or +, NOT +- (VAR).
       ;; +- is only legal in procedure parameters.
-      (if (and (pair? ports-clause) (eq? (car ports-clause) 'ports))
-          (for-each
-           (lambda (p)
+      ;;
+      ;; Port sources (in priority order):
+      ;;   1. (ports (port "name" dir type) ...) — the ports clause
+      ;;   2. (process-type (port "name" dir type) ...) — for instantiated
+      ;;      processes whose ports clause is empty (ports are wired to channels)
+      (let ((port-list
              (cond
-              ((and (pair? p) (eq? (car p) 'port))
-               (let ((port-name (cadr p))
-                     (port-dir (caddr p))
-                     (resolved (resolve-type-fully (cadddr p) type-env)))
-                 (if (or (eq? port-dir '+-) (equal? port-dir "+-"))
-                     (elab-error (string-append
-                      "Semantic error: port '" port-name
-                      "' has direction '+-' (VAR) which is only legal for"
-                      " procedure parameters, not process ports.")))
-                 ;; Warn if port type is string (not synthesizable)
-                 (if (string-type? resolved)
-                     (elab-warning (string-append
-                      "Warning: port '" port-name
-                      "' has type 'string' which is not synthesizable.")))
-                 ;; Store port with direction tag for send/recv checks
-                 (env-bind! type-env port-name
-                            (list (quote port-info) port-dir resolved))))
-              ;; Strap ports: bind as constant in the type environment
-              ((and (pair? p) (eq? (car p) 'strap-port))
-               (let ((strap-name (cadr p))
-                     (resolved (resolve-type-fully (cadddr p) type-env)))
-                 (env-bind! type-env strap-name resolved)))))
-           (cdr ports-clause)))
+              ;; Case 1: (ports (port ...) ...) with actual port entries
+              ((and (pair? ports-clause) (eq? (car ports-clause) 'ports)
+                    (pair? (cdr ports-clause)))
+               (cdr ports-clause))
+              ;; Case 2: empty (ports) — look for (process-type ...) in blocks
+              (else
+               (let ptype-loop ((items blocks))
+                 (cond
+                  ((null? items) '())
+                  ((and (pair? (car items))
+                        (eq? (car (car items)) 'process-type))
+                   (cdr (car items)))  ;; port entries from process-type
+                  (else (ptype-loop (cdr items)))))))))
+        (for-each
+         (lambda (p)
+           (cond
+            ((and (pair? p) (eq? (car p) 'port))
+             (let ((port-name (cadr p))
+                   (port-dir (caddr p))
+                   (resolved (resolve-type-fully (cadddr p) type-env)))
+               (if (or (eq? port-dir '+-) (equal? port-dir "+-"))
+                   (elab-error (string-append
+                    "Semantic error: port '" port-name
+                    "' has direction '+-' (VAR) which is only legal for"
+                    " procedure parameters, not process ports.")))
+               ;; Warn if port type is string (not synthesizable)
+               (if (string-type? resolved)
+                   (elab-warning (string-append
+                    "Warning: port '" port-name
+                    "' has type 'string' which is not synthesizable.")))
+               ;; Store port with direction tag for send/recv checks
+               (env-bind! type-env port-name
+                          (list (quote port-info) port-dir resolved))))
+            ;; Strap ports: bind as constant in the type environment
+            ((and (pair? p) (eq? (car p) 'strap-port))
+             (let ((strap-name (cadr p))
+                   (resolved (resolve-type-fully (cadddr p) type-env)))
+               (env-bind! type-env strap-name resolved)))))
+         port-list))
       ;; Check each block
       (for-each
        (lambda (block)
