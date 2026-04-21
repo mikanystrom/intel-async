@@ -1,0 +1,27 @@
+(* InterpParSeqBranch — parallel branches with sequential sub-statements.
+   Each branch does multiple steps; the branches must interleave.
+
+   (L!1; L!2), (L?a; L?b)
+
+   Sequential execution deadlocks at the first L!1 (no receiver ready).
+   Correct parallel: L!1 matches L?a, then L!2 matches L?b.
+   After: a=1, b=2.
+*)
+
+interface ParSeqTest;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ParSeqTest.
+
+module ParSeqTest;
+  reveal T = process
+    chp {
+      var a, b : nat[8];
+      begin
+        (L!1; L!2), (L?a; L?b);
+        print(a);
+        print(b);
+        R!b
+      end
+    }
+  end;
+begin end ParSeqTest.
