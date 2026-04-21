@@ -2097,12 +2097,18 @@
             (eval-all (cdr gs) (+ idx 1) new-true))))))
 
 ;; Loop: repeat body until all guards false (or forever if no guards)
+;;
+;; Tracing: set *interp-trace-loops* to #t before running to get
+;; per-iteration diagnostics (step count, guard result, errors).
+(define *interp-trace-loops* #f)
+
 (define (interp-loop body env channels trace)
   (define max-iters 100000)
   (let loop ((env env) (trace trace) (iters 0))
     (if (>= iters max-iters)
         (begin
-          (display "WARNING: loop iteration limit reached") (newline)
+          (display (string-append "WARNING: loop iteration limit reached ("
+                                  (number->string max-iters) ")")) (newline)
           (list 'done env trace))
         (cond
           ;; If body is a selection (either kind): use sel-done/sel-none
@@ -2112,12 +2118,20 @@
                   (if (eq? (car body) 'det-sel)
                       (interp-sel-det (cdr body) env channels trace)
                       (interp-sel-nd (cdr body) env channels trace))))
+             (if (and *interp-trace-loops* (= (modulo iters 1000) 0) (> iters 0))
+                 (begin (display (string-append "[loop step " (number->string iters)
+                                                " result=" (symbol->string (car result))
+                                                "]")) (newline)))
              (cond
                ;; A guard fired — continue looping
                ((eq? (car result) 'sel-done)
                 (loop (cadr result) (caddr result) (+ iters 1)))
                ;; No guard true — exit loop
                ((eq? (car result) 'sel-none)
+                (if *interp-trace-loops*
+                    (begin (display (string-append "[loop exit: no guard true after "
+                                                   (number->string iters) " iters]"))
+                           (newline)))
                 (list 'done (cadr result) (caddr result)))
                ;; Blocked — propagate with loop continuation
                ((eq? (car result) 'blocked)
@@ -2126,6 +2140,11 @@
                       (k (cadddr result)))
                   (list 'blocked action benv
                         (make-loop-cont k body channels))))
+               ;; Error — report iteration count and propagate
+               ((eq? (car result) 'error)
+                (display (string-append "[loop error at iter " (number->string iters)
+                                        ": " (cadr result) "]")) (newline)
+                result)
                (else result))))
 
           ;; If body is not a selection: repeat forever (until blocked)
@@ -2143,6 +2162,11 @@
                       (k (cadddr result)))
                   (list 'blocked action benv
                         (make-loop-cont-nonsel k body marker channels))))
+               ;; Error — report and propagate
+               ((eq? (car result) 'error)
+                (display (string-append "[loop error at iter " (number->string iters)
+                                        ": " (cadr result) "]")) (newline)
+                result)
                (else result))))))))
 
 ;; ====================================================================
@@ -2805,7 +2829,14 @@
              (display (string-append "ERROR: " (cadr result))) (newline)
              result)
 
-            (else result))))
+            (else
+             (display (string-append "WARNING: unexpected result status '"
+                                     (if (pair? result)
+                                         (symbol->string (car result))
+                                         "#<not-pair>")
+                                     "' at step " (number->string steps)))
+             (newline)
+             result))))
 
     ;; Start execution
     (let ((initial-result (interp-stmt chp env channels '())))

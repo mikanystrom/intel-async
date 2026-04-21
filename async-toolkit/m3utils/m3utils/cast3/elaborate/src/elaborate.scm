@@ -173,8 +173,8 @@
 ;; Parse a .cast3 file by invoking cast3fe
 (define (parse-cast3-file path)
   (let* ((cmd (string-append *elab-parser-cmd* " " path))
-         ;; Use a temp file next to the source for the parser output
-         (tmp-path (string-append path ".elab-tmp"))
+         ;; Use /tmp for parser output — source directory may be read-only
+         (tmp-path (string-append "/tmp/cast3-elab-import.sexp"))
          (ret (system (string-append cmd " > " tmp-path " 2>/dev/null"))))
     (if (= ret 0)
         (let ((result (call-with-input-file tmp-path (lambda (p) (read p)))))
