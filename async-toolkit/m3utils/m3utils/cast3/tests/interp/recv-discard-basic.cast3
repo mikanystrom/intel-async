@@ -1,0 +1,15 @@
+(* recv-discard basic — L? discards value, execution continues *)
+interface RecvDiscardBasic;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end RecvDiscardBasic.
+module RecvDiscardBasic;
+  reveal T = process
+    chp {
+      begin
+        L?;
+        print(42);
+        R!0
+      end
+    }
+  end;
+begin end RecvDiscardBasic.

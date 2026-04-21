@@ -1,0 +1,40 @@
+(* recv-discard on sync-only channel (nil type) *)
+interface RdsSrc;
+  type T <: process (+Sync : port nil; +Data : port nat[8]);
+end RdsSrc.
+module RdsSrc;
+  reveal T = process
+    chp { begin Sync!0; Data!77 end }
+  end;
+begin end RdsSrc.
+
+interface RdsSnk;
+  type T <: process (-Sync : port nil; -Data : port nat[8]);
+end RdsSnk.
+module RdsSnk;
+  reveal T = process
+    chp {
+      var v : nat[8];
+      begin
+        Sync?;
+        Data?v;
+        print(v)
+      end
+    }
+  end;
+begin end RdsSnk.
+
+interface RdsTop;
+  type T <: process ();
+end RdsTop.
+module RdsTop;
+  import RdsSrc, RdsSnk;
+  reveal T = process
+    subcells {
+      var s : channel(nil);
+      var d : channel(nat[8]);
+      var src : new RdsSrc.T(Sync => s, Data => d);
+      var snk : new RdsSnk.T(Sync => s, Data => d);
+    }
+  end;
+begin end RdsTop.
