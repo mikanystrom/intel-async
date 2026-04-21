@@ -2657,33 +2657,34 @@
                                (number->string max-steps) ")")) (newline)
        processes)
       (else
-       ;; Build channel state from pending operations so probes work.
-       ;; For each blocked sproc, if it has a pending send/recv,
-       ;; create a channel entry so eval-expr probe can check it.
-       (let* ((chan-state
-               (let cloop ((ps processes) (chs '()))
-                 (if (null? ps) chs
-                     (let* ((q (car ps))
-                            (pend (sproc-pending q)))
-                       (if (and pend (pair? pend)
-                                (or (eq? (car pend) 'send)
-                                    (eq? (car pend) 'recv)))
-                           (let* ((ch-name (cadr pend))
-                                  (existing (channel-find chs ch-name)))
-                             (if existing
-                                 (cloop (cdr ps) chs)
-                                 (let ((ch (make-channel ch-name)))
-                                   (channel-set-state! ch
-                                     (if (eq? (car pend) 'send)
-                                         (list 'pending-send (if (> (length pend) 2) (caddr pend) 0))
-                                         '(pending-recv)))
-                                   (cloop (cdr ps) (cons ch chs)))))
-                           (cloop (cdr ps) chs))))))
-              (any-stepped #f))
+       ;; Step each ready process one at a time.  Rebuild channel
+       ;; state before each step so probes see current pending ops.
+       (let ((any-stepped #f))
          (for-each
           (lambda (p)
-            (if (step-sproc! p chan-state)
-                (set! any-stepped #t)))
+            ;; Build fresh channel state from ALL processes' pending ops
+            (let ((chan-state
+                   (let cloop ((ps processes) (chs '()))
+                     (if (null? ps) chs
+                         (let* ((q (car ps))
+                                (pend (sproc-pending q)))
+                           (if (and pend (pair? pend)
+                                    (or (eq? (car pend) 'send)
+                                        (eq? (car pend) 'recv)))
+                               (let* ((ch-name (cadr pend))
+                                      (existing (channel-find chs ch-name)))
+                                 (if existing
+                                     (cloop (cdr ps) chs)
+                                     (let ((ch (make-channel ch-name)))
+                                       (channel-set-state! ch
+                                         (if (eq? (car pend) 'send)
+                                             (list 'pending-send
+                                                   (if (> (length pend) 2) (caddr pend) 0))
+                                             '(pending-recv)))
+                                       (cloop (cdr ps) (cons ch chs)))))
+                               (cloop (cdr ps) chs)))))))
+              (if (step-sproc! p chan-state)
+                  (set! any-stepped #t))))
           processes)
          ;; Phase 2: try to match pending channel ops
          (let ((rendezvoused (try-rendezvous! processes)))
@@ -2891,31 +2892,32 @@
                                  (number->string max-steps) ")")) (newline)
          sprocs)
         (else
-         ;; Build channel state from pending operations for probes
-         (let* ((chan-state
-                 (let cloop ((ps sprocs) (chs '()))
-                   (if (null? ps) chs
-                       (let* ((q (car ps))
-                              (pend (sproc-pending q)))
-                         (if (and pend (pair? pend)
-                                  (or (eq? (car pend) 'send)
-                                      (eq? (car pend) 'recv)))
-                             (let* ((ch-name (cadr pend))
-                                    (existing (channel-find chs ch-name)))
-                               (if existing
-                                   (cloop (cdr ps) chs)
-                                   (let ((ch (make-channel ch-name)))
-                                     (channel-set-state! ch
-                                       (if (eq? (car pend) 'send)
-                                           (list 'pending-send (if (> (length pend) 2) (caddr pend) 0))
-                                           '(pending-recv)))
-                                     (cloop (cdr ps) (cons ch chs)))))
-                             (cloop (cdr ps) chs))))))
-                (any-stepped #f))
+         ;; Step each ready process with fresh channel state
+         (let ((any-stepped #f))
            (for-each
             (lambda (p)
-              (if (step-sproc! p chan-state)
-                  (set! any-stepped #t)))
+              (let ((chan-state
+                     (let cloop ((ps sprocs) (chs '()))
+                       (if (null? ps) chs
+                           (let* ((q (car ps))
+                                  (pend (sproc-pending q)))
+                             (if (and pend (pair? pend)
+                                      (or (eq? (car pend) 'send)
+                                          (eq? (car pend) 'recv)))
+                                 (let* ((ch-name (cadr pend))
+                                        (existing (channel-find chs ch-name)))
+                                   (if existing
+                                       (cloop (cdr ps) chs)
+                                       (let ((ch (make-channel ch-name)))
+                                         (channel-set-state! ch
+                                           (if (eq? (car pend) 'send)
+                                               (list 'pending-send
+                                                     (if (> (length pend) 2) (caddr pend) 0))
+                                               '(pending-recv)))
+                                         (cloop (cdr ps) (cons ch chs)))))
+                                 (cloop (cdr ps) chs)))))))
+                (if (step-sproc! p chan-state)
+                    (set! any-stepped #t))))
             sprocs)
            ;; Phase 2: auto-accept parent port operations
            (let ((parent-progress

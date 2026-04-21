@@ -1,7 +1,0 @@
-# Probe in multi-process: known limitation.
-# The multi-process scheduler does not propagate channel state
-# to probe expressions. Probes in guards require the scheduler
-# to build a channel state map from sproc pending operations,
-# but the interaction between probe-wait, loop exit semantics,
-# and the scheduler's progress detection needs more work.
-# Test kept as a future validation target.
