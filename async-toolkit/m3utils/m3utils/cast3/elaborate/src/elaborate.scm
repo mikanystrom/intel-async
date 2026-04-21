@@ -528,7 +528,23 @@
 ;; Returns a Scheme number/boolean/string, or the original sexp
 ;; if it cannot be reduced.
 
+(define *eval-const-depth* 0)
+
 (define (eval-const expr env)
+  (set! *eval-const-depth* (+ *eval-const-depth* 1))
+  (if (> *eval-const-depth* 200)
+      (begin
+        (set! *eval-const-depth* 0)
+        (elab-error (string-append
+         "Semantic error: circular constant definition detected"
+         " (recursion depth > 200). Check for self-referencing"
+         " constants like 'const X = X'."))
+        expr))
+  (let ((result (eval-const-inner expr env)))
+    (set! *eval-const-depth* (- *eval-const-depth* 1))
+    result))
+
+(define (eval-const-inner expr env)
   (cond
    ((number? expr) expr)
    ((boolean? expr) expr)
