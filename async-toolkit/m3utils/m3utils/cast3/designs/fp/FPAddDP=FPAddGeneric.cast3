@@ -2,4 +2,4 @@
 (* IEEE 754 binary64: E=11, M=52, 64-bit word *)
 (* Bias = 1023, EXP_MAX = 2047 *)
 
-interface FPAddDP = FPAddGeneric(11, 52) end FPAddDP.
+interface FPAddDP = FPAddGeneric(11, 52); end FPAddDP.

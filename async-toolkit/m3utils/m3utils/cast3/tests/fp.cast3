@@ -1,5 +1,5 @@
 (* Generic interface with value parameters for floating-point types *)
-interface fp(mbits : nat, ebits : nat);
+interface fp(mbits : nat; ebits : nat);
   const TOTBITS = mbits + ebits;
   const BIAS    = 2**(ebits - 1) - 1;
   const MBITS   = mbits;
@@ -10,8 +10,10 @@ interface fp(mbits : nat, ebits : nat);
 end fp.
 
 (* Two instantiations *)
-interface HalfFP   = fp(10, 5)  end HalfFP.
-interface SingleFP = fp(23, 8)  end SingleFP.
+interface HalfFP   = fp(10, 5);
+end HalfFP.
+interface SingleFP = fp(23, 8);
+end SingleFP.
 
 (* Converter using qualified access *)
 interface HalfToSingle;
@@ -28,13 +30,15 @@ module HalfToSingle;
     chp {
       var x : HalfFP.fp_struct;
       var y : SingleFP.fp_struct;
-      *[ L?x;
-         y.mantissa := x.mantissa
-                         << (SingleFP.MBITS - HalfFP.MBITS);
-         y.exponent := x.exponent
-                         + (SingleFP.BIAS - HalfFP.BIAS);
-         R!y
-       ]
+      begin
+        *[ L?x;
+           y.mantissa := x.mantissa
+                           << (SingleFP.MBITS - HalfFP.MBITS);
+           y.exponent := x.exponent
+                           + (SingleFP.BIAS - HalfFP.BIAS);
+           R!y
+         ]
+      end
     }
   end;
 begin

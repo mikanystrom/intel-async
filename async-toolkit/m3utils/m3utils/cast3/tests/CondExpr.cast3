@@ -1,5 +1,5 @@
-(* cond_expr.cast3 — CHP-3 bracketed conditional expression: <? c -> t : else -> e >
-   Follows the FCSP reduction-expression family syntax (<+ i:N:e> etc.).
+(* cond_expr.cast3 — CHP-3 bracketed conditional expression: (? c -> t : e)
+   Follows the FCSP reduction-expression family syntax ((+ i:N:e) etc.).
    The conditional evaluates to t if c is true, e otherwise. *)
 interface CondExpr;
   type T <: process (-L : port nat[8]; +R : port nat[8]);
@@ -10,8 +10,10 @@ module CondExpr;
     chp {
       *[
         var x : nat[8];
+        begin
         L?x;
-        R!<? x > 10 -> x : else -> 0 >
+        R!(? x > 10 -> x : 0)
+        end
       ]
     }
   end;

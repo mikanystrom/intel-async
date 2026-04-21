@@ -36,8 +36,8 @@ module FPMulTest;
     }
     chp {
       var result : bits[32];
-      var flags  : bits[4];
-
+          flags  : bits[4];
+      begin
       (* ---- Test 1: 1.0 × 1.0 = 1.0 ---- *)
       A!16_3F800000; B!16_3F800000; Mode!0;
       Result?result; Flags?flags;
@@ -142,6 +142,7 @@ module FPMulTest;
       assert(result = 16_FF800000);
       assert(flags = 0);
       print("Test 15 PASS: -Inf * Inf = -Inf")
+      end
     }
   end;
 

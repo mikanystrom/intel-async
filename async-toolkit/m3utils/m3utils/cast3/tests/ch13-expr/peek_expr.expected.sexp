@@ -4,7 +4,7 @@
         (port "L" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "PeekExpr" (exports "PeekExpr")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (bits-type (int-lit 8))) (chp-block (loop
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (loop
           (seq (assign (ident "x") (peek (ident "L"))) (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))))

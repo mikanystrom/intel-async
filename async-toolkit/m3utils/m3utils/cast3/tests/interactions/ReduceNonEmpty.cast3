@@ -6,11 +6,11 @@ end ReduceNonEmpty.
 module ReduceNonEmpty;
   reveal T = process
     chp {
-      R! <+ i : 5 : i>;
-      R! <* i : 1..4 : i>;
-      R! <& i : 4 : i>;
-      R! <| i : 4 : i>;
-      R! <^ i : 4 : i>
+      R! (+ i : 5 : i);
+      R! (* i : 1..4 : i);
+      R! (& i : 4 : i);
+      R! (| i : 4 : i);
+      R! (^ i : 4 : i)
     }
   end;
 begin

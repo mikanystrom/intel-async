@@ -4,7 +4,7 @@ interface Buffer(N : nat);
 end Buffer.
 
 interface Buffer32 = Buffer(32);
+end Buffer32.
 
 module Main exports Main, Buffer32;
-  import Buffer32;
 begin end Main.

@@ -9,10 +9,12 @@ module AssignCrossInt;
       var n : nat[8];
       var b : bits[8];
       var s : sbits[8];
-      n := 42;
-      b := n;
-      s := b;
-      R!s
+      begin
+        n := 42;
+        b := n;
+        s := b;
+        R!s
+      end
     }
   end;
 begin

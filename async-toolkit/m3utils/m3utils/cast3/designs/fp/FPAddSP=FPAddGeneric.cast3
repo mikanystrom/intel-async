@@ -2,4 +2,4 @@
 (* IEEE 754 binary32: E=8, M=23, 32-bit word *)
 (* Bias = 127, EXP_MAX = 255 *)
 
-interface FPAddSP = FPAddGeneric(8, 23) end FPAddSP.
+interface FPAddSP = FPAddGeneric(8, 23); end FPAddSP.

@@ -9,7 +9,8 @@ interface ALU(D : interface);
   type T <: process (-A : port D.T; -B : port D.T; -Op : port op; +R : port D.T);
 end ALU.
 
-interface WordALU = ALU(Types) end WordALU.
+interface WordALU = ALU(Types);
+end WordALU.
 
 interface TestALU;
   import Types;
@@ -29,12 +30,14 @@ module TestALU;
     chp {
       *[ var a, b : Types.word;
          var cmd : WordALU.op;
-         A?a; B?b; Op?cmd;
-         [ cmd = WordALU.alu_add -> R!(a + b)
-         : cmd = WordALU.alu_sub -> R!(a - b)
-         : cmd = WordALU.alu_xor -> R!(a ^ b)
-         : cmd = WordALU.alu_and -> R!(a & b)
-         ]
+         begin
+           A?a; B?b; Op?cmd;
+           [ cmd = WordALU.alu_add -> R!(a + b)
+           : cmd = WordALU.alu_sub -> R!(a - b)
+           : cmd = WordALU.alu_xor -> R!(a ^ b)
+           : cmd = WordALU.alu_and -> R!(a & b)
+           ]
+         end
        ]
     }
   end;

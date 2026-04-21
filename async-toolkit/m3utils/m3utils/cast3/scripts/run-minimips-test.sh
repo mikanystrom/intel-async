@@ -6,7 +6,7 @@
 #   bash cast3/scripts/run-minimips-test.sh /path/to/file.hex
 #
 # This script:
-#   1. Parses cast3/designs/minimips/mips_seq.cast3
+#   1. Parses cast3/designs/minimips/MipsSeq.cast3
 #   2. Elaborates it
 #   3. Loads the hex file into instruction memory
 #   4. Runs the CHP-3 interpreter
@@ -19,7 +19,7 @@ CAST3_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ELAB_DIR="$CAST3_ROOT/elaborate/src"
 MSCHEME="/Users/mika/cm3/install/bin/mscheme"
 CAST3FE="$CAST3_ROOT/parse/ARM64_DARWIN/cast3fe"
-MIPS_SRC="$CAST3_ROOT/designs/minimips/mips_seq.cast3"
+MIPS_SRC="$CAST3_ROOT/designs/minimips/MipsSeq.cast3"
 
 # Resolve hex file
 HEX_FILE="$1"
@@ -78,30 +78,47 @@ echo "Step 2: Elaborating..."
 (call-with-output-file \"${ELAB_FILE}\" (lambda (p) (write *flat* p)))
 " 2>/dev/null
 
-# Step 2b: Also parse the types file for func-defs
-TYPES_PARSED="/tmp/mips_types_parsed_$$.sexp"
-if [ -f "$MIPS_DIR/minimips_types.cast3" ]; then
-    echo "Step 2b: Parsing types..."
-    "$CAST3FE" "$MIPS_DIR/minimips_types.cast3" > "$TYPES_PARSED" 2>/dev/null || true
-fi
+# Step 2b: Parse all auxiliary .cast3 files for types, constants, and procs
+echo "Step 2b: Parsing auxiliary files..."
+AUX_LOAD=""
+AUX_CLEANUP=""
+for auxfile in "$MIPS_DIR"/*.cast3; do
+    auxbase="$(basename "$auxfile" .cast3)"
+    # Skip: main source, reference docs, and SignExt (conflicts with ArithOps)
+    [ "$auxbase" = "MipsSeq" ] && continue
+    case "$auxbase" in REFERENCE_*|SignExt) continue ;; esac
+    auxparsed="/tmp/mips_aux_${auxbase}_$$.sexp"
+    "$CAST3FE" "$auxfile" > "$auxparsed" 2>/dev/null || continue
+    if [ -s "$auxparsed" ]; then
+        echo "  Parsed: $auxbase"
+        AUX_LOAD="${AUX_LOAD}(let ((s (call-with-input-file \"${auxparsed}\" (lambda (p) (read p))))) (register-func-defs-from-parsed! s) (register-record-types-from-parsed! s) (set! *mips-constants* (append (extract-const-defs s) *mips-constants*)) (set! *mips-aux-parsed* (cons s *mips-aux-parsed*)))"
+        AUX_CLEANUP="$AUX_CLEANUP $auxparsed"
+    fi
+done
 
 # Step 3: Run interpreter with hex file
 echo "Step 3: Running interpreter..."
 echo ""
-# Build the Scheme expression — conditionally load types
-TYPES_LOAD=""
-if [ -f "$TYPES_PARSED" ] && [ -s "$TYPES_PARSED" ]; then
-    TYPES_LOAD="(let ((ts (call-with-input-file \"${TYPES_PARSED}\" (lambda (p) (read p))))) (register-func-defs-from-parsed! ts) (set! *mips-constants* (append (extract-const-defs ts) *mips-constants*)))"
-fi
 
 "$MSCHEME" -e "
 (load \"${ELAB_DIR}/interp.scm\")
 (load \"${ELAB_DIR}/interp-mips.scm\")
 (load \"${ELAB_DIR}/run-mips.scm\")
-${TYPES_LOAD}
+${AUX_LOAD}
+;; Bind ArithOps generic parameter N = MipsTypes.wordsize = 32
+;; and derived constants (both qualified and unqualified)
+(set! *mips-constants*
+  (append (list (cons \"N\" 32)
+                (cons \"MASK\" 4294967295)
+                (cons \"SIGN_BIT\" 2147483648)
+                (cons \"MipsArith.MASK\" 4294967295)
+                (cons \"MipsArith.SIGN_BIT\" 2147483648)
+                (cons \"ArithOps.MASK\" 4294967295)
+                (cons \"ArithOps.SIGN_BIT\" 2147483648))
+          *mips-constants*))
 (run-mips-on-hex-with-files \"${PARSED_FILE}\" \"${ELAB_FILE}\" \"${HEX_FILE}\")
 
 " 2>&1
 
 # Cleanup
-rm -f "$PARSED_FILE" "$ELAB_FILE" "$TYPES_PARSED"
+rm -f "$PARSED_FILE" "$ELAB_FILE" $AUX_CLEANUP

@@ -177,6 +177,25 @@
                (if cpair (cdr cpair)
                    (error (string-append "Undefined variable: " name))))))))
 
+    ;; Field access: try qualified constant (Module.CONST) before record access
+    ((eq? (car expr) 'field-access)
+     (let ((base-expr (cadr expr))
+           (field (caddr expr)))
+       ;; If base is (ident "Module"), try Module.field in constants
+       (if (and (pair? base-expr) (eq? (car base-expr) 'ident))
+           (let* ((mod-name (cadr base-expr))
+                  (qualified (string-append mod-name "." field))
+                  ;; Try qualified name in constants
+                  (cpair (assoc qualified *mips-constants*)))
+             (if cpair (cdr cpair)
+                 ;; Try unqualified field name in constants
+                 (let ((fpair (assoc field *mips-constants*)))
+                   (if fpair (cdr fpair)
+                       ;; Fall through to record field access
+                       (*original-eval-expr* expr env channels)))))
+           ;; Base is not a simple ident — delegate to record field access
+           (*original-eval-expr* expr env channels))))
+
     ;; Tag aliases from parser/elaborator
     ((eq? (car expr) 'bit-and)
      (bitwise-and (eval-expr (cadr expr) env channels)
@@ -275,8 +294,7 @@
     ;; Channel-simulated syscall output: (syscall-output expr)
     ;; From the channel-based design: Result!value is transformed to this.
     ((eq? (car stmt) 'syscall-output)
-     (let* ((val-result (interp-expr (cadr stmt) env))
-            (val (car val-result)))
+     (let* ((val (eval-expr (cadr stmt) env channels)))
        ;; Check for halt sentinel (0xDEADBEEF)
        (if (= val #xDEADBEEF)
            (begin

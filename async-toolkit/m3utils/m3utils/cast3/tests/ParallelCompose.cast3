@@ -13,9 +13,11 @@ module ParallelCompose;
   reveal T = process
     chp {
       var a, b, c : nat[8];
-      *[ A?a, B?b, C?c;
+      begin
+        *[ A?a, B?b, C?c;
          X!a, Y!(b + c)
        ]
+      end
     }
   end;
 begin

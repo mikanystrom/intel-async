@@ -1,0 +1,43 @@
+(* HelloChannel: simplest multi-process test.
+   Source sends 42 on a channel, Sink receives and prints it. *)
+
+interface Source;
+  type T <: process (+Out : port nat[8]);
+end Source.
+
+module Source;
+  reveal T = process
+    chp { Out!42 }
+  end;
+begin end Source.
+
+interface Sink;
+  type T <: process (-In : port nat[8]; +Done : port nat[8]);
+end Sink.
+
+module Sink;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        In?x;
+        print(x);
+        Done!x
+      end
+    }
+  end;
+begin end Sink.
+
+interface HelloChannel;
+  type T <: process (+Done : port nat[8]);
+end HelloChannel.
+
+module HelloChannel;
+  reveal T = process
+    subcells {
+      var c : channel(nat[8]);
+      var src  : new Source.T(c);
+      var sink : new Sink.T(c, Done);
+    }
+  end;
+begin end HelloChannel.

@@ -1,0 +1,24 @@
+(* Positive: variable gets type from function return *)
+interface InferFromFunc;
+  procedure is_positive(-x : nat) : bool;
+  type T <: process (+R : port nat[8]);
+end InferFromFunc.
+module InferFromFunc;
+  procedure is_positive(-x : nat) : bool =
+  begin
+    [ x > 0 -> is_positive := true
+    [] else -> is_positive := false
+    ]
+  end is_positive;
+  reveal T = process (+R : port nat[8]) =
+  chp {
+    var result : bool;
+    begin
+      result := is_positive(42);
+      [ result = true -> R ! 1
+      [] else -> R ! 0
+      ]
+    end
+  }
+  end;
+begin end InferFromFunc.

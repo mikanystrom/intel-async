@@ -1,0 +1,9 @@
+(* Value 256 exceeds nat[0..255] range *)
+interface NegNatOverflow;
+  type T <: process ();
+end NegNatOverflow.
+module NegNatOverflow;
+  reveal T = process
+    chp { var x : nat[8]; begin x := 256; print(x) end }
+  end;
+begin end NegNatOverflow.

@@ -5,11 +5,15 @@ interface TaskTest;
 end TaskTest.
 
 module TaskTest;
-  procedure double(-x : nat) : nat = ( double = x * 2 );
+  procedure double(-x : nat) : nat = begin
+    double := x * 2
+  end double;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       *[ L?x; R!double(x) ]
+    end
     }
   end;
 begin

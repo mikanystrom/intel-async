@@ -1,0 +1,19 @@
+(* E2E test: floored division and modulo.
+   div and mod are floored (M3 semantics, not C).
+   7 div 3 = 2,   7 mod 3 = 1   (same as /)
+   -7 div 3 = -3, -7 mod 3 = 2  (differs from /) *)
+interface E2eFlooredDivmod;
+  type T <: process ();
+end E2eFlooredDivmod.
+
+module E2eFlooredDivmod;
+  reveal T = process
+    chp {
+      print(7 div 3);
+      print(7 mod 3);
+      print((0 - 7) div 3);
+      print((0 - 7) mod 3)
+    }
+  end;
+begin
+end E2eFlooredDivmod.

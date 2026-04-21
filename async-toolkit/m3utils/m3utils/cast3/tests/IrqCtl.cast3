@@ -12,11 +12,14 @@ module IrqCtl;
   reveal T = process
     chp {
       *[ [ true ->
-         var p : set of irq; var m : set of irq;
-         Pending?p; Mask?m;
+         var p : set of irq;
+         var m : set of irq;
          var a : set of irq;
-         a := p * m;
-         Active!(a + p)
+         begin
+           Pending?p; Mask?m;
+           a := p * m;
+           Active!(a + p)
+         end
          ] ]
     }
   end;

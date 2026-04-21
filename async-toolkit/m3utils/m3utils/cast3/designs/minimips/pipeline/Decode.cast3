@@ -50,13 +50,12 @@ module Decode;
     +de_delay  : port bool
   ) =
   chp {
-    var
-      var instr : MipsTypes.word;
-      var pc    : MipsTypes.addr;
-      var delay : bool;
-      var rf    : MipsTypes.rtype_fields;
-      var rs_v  : MipsTypes.word;
-      var rt_v  : MipsTypes.word;
+    var instr : MipsTypes.word;
+    var pc    : MipsTypes.addr;
+    var delay : bool;
+    var rf    : MipsTypes.rtype_fields;
+    var rs_v  : MipsTypes.word;
+    var rt_v  : MipsTypes.word;
     begin
       *[
         fd_instr ? instr;
@@ -90,4 +89,5 @@ module Decode;
     end
   }
   end;
+begin
 end Decode.

@@ -13,10 +13,12 @@ module SetOperations;
       var u : irq_set;
       var i : irq_set;
       var d : irq_set;
-      u := group_a + group_b;
-      i := group_a * group_b;
-      d := group_a - group_b;
-      R!(u = group_a + group_b)
+      begin
+        u := group_a + group_b;
+        i := group_a * group_b;
+        d := group_a - group_b;
+        R!(u = group_a + group_b)
+      end
     }
   end;
 begin

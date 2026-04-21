@@ -17,8 +17,10 @@ module CounterSpec;
   reveal T = process
     chp {
       var n : nat;
+      begin
       n := 0;
       *[ Count!n; n := n + 1 ]
+      end
     }
   end;
 

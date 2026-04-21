@@ -4,7 +4,7 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "AssertParens" (exports "AssertParens")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (assert (le (ident "x") (int-lit 255))) (assert (ge (ident "x") (int-lit 0))) (assert (eq (ident "x") (ident "x"))) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
+          (seq (recv (ident "L") (ident "x")) (assert (le (ident "x") (int-lit 255))) (assert (ge (ident "x") (int-lit 0))) (assert (eq (ident "x") (ident "x"))) (send (ident "R") (ident "x")))))))))))

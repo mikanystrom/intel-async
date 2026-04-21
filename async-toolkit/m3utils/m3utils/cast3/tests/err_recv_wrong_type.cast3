@@ -1,0 +1,12 @@
+(* Negative: receive bits[32] into bool variable — type error *)
+interface ErrRecvWrongType;
+  type T <: process (-L : port bits[32]);
+end ErrRecvWrongType.
+module ErrRecvWrongType;
+  reveal T = process (-L : port bits[32]) =
+  chp {
+    var b : bool;
+    begin L ? b end
+  }
+  end;
+begin end ErrRecvWrongType.

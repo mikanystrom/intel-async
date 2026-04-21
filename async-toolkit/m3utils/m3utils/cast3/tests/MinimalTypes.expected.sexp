@@ -7,6 +7,6 @@
         (port "B" - (bits-type (int-lit 1)))
         (port "R" + (bool-type)))))
   (module "MinimalTypes" (exports "MinimalTypes")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "n" (nat-type (int-lit 0) (int-lit 0))) (var-decl "b" (bits-type (int-lit 1))) (recv (ident "N") (ident "n")) (recv (ident "B") (ident "b")) (send (ident "R") (eq (ident "n") (int-lit 0)))))))))
+        (chp-block (seq (var-decl "n" (nat-type (int-lit 0) (int-lit 0))) (var-decl "b" (bits-type (int-lit 1))) (seq (recv (ident "N") (ident "n")) (recv (ident "B") (ident "b")) (send (ident "R") (eq (ident "n") (int-lit 0)))))))))))

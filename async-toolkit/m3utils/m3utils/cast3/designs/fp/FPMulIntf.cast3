@@ -17,46 +17,49 @@ interface FPMulIntf(Types : interface);
   );
 end FPMulIntf.
 
-module FPMulIntf(Types : interface);
+module FPMulIntf;
 
   reveal T = process
     chp {
       var a      : bits[32];
-      var b      : bits[32];
-      var mode   : nat[0..3];
-      var result : bits[32];
-      var flags  : bits[4];
+          b      : bits[32];
+          mode   : nat[0..3];
+          result : bits[32];
+          flags  : bits[4];
 
       begin
       *[ A?a; B?b; Mode?mode;
 
          (* Unpack *)
-         var a_sign : bits[1] = a{Types.SIGN_BIT : Types.SIGN_BIT};
-         var a_exp  : nat = a{Types.EXP_HI : Types.EXP_LO};
-         var a_mant : bits[26] = a{Types.MANT_HI : Types.MANT_LO};
-         var b_sign : bits[1] = b{Types.SIGN_BIT : Types.SIGN_BIT};
-         var b_exp  : nat = b{Types.EXP_HI : Types.EXP_LO};
-         var b_mant : bits[26] = b{Types.MANT_HI : Types.MANT_LO};
+         var a_sign : bits[1] := a{Types.SIGN_BIT : Types.SIGN_BIT};
+             a_exp  : nat := a{Types.EXP_HI : Types.EXP_LO};
+             a_mant : bits[26] := a{Types.MANT_HI : Types.MANT_LO};
+             b_sign : bits[1] := b{Types.SIGN_BIT : Types.SIGN_BIT};
+             b_exp  : nat := b{Types.EXP_HI : Types.EXP_LO};
+             b_mant : bits[26] := b{Types.MANT_HI : Types.MANT_LO};
+         begin
 
          [ a_exp # 0 -> a_mant := Types.IMPLICIT_ONE | a_mant [] else -> skip ];
          [ b_exp # 0 -> b_mant := Types.IMPLICIT_ONE | b_mant [] else -> skip ];
          [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
          [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
 
-         var r_sign : bits[1] = a_sign ^ b_sign;
+         var r_sign : bits[1] := a_sign ^ b_sign;
+         begin
 
          (* Special cases *)
-         var a_is_nan  : bool = (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+         var a_is_nan  : bool := (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
                               & (a{Types.MANT_HI : Types.MANT_LO} # 0);
-         var b_is_nan  : bool = (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+             b_is_nan  : bool := (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
                               & (b{Types.MANT_HI : Types.MANT_LO} # 0);
-         var a_is_inf  : bool = (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+             a_is_inf  : bool := (a{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
                               & (a{Types.MANT_HI : Types.MANT_LO} = 0);
-         var b_is_inf  : bool = (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
+             b_is_inf  : bool := (b{Types.EXP_HI : Types.EXP_LO} = Types.MAXEXP)
                               & (b{Types.MANT_HI : Types.MANT_LO} = 0);
-         var a_is_zero : bool = (a{Types.EXP_HI : Types.MANT_LO} = 0);
-         var b_is_zero : bool = (b{Types.EXP_HI : Types.MANT_LO} = 0);
-         var is_special : bool = false;
+             a_is_zero : bool := (a{Types.EXP_HI : Types.MANT_LO} = 0);
+             b_is_zero : bool := (b{Types.EXP_HI : Types.MANT_LO} = 0);
+             is_special : bool := false;
+         begin
          flags := 0;
 
          [ a_is_nan = true ->
@@ -83,9 +86,10 @@ module FPMulIntf(Types : interface);
          [ is_special = false ->
 
          (* Multiply *)
-         var product : bits[48] = a_mant * b_mant;
-         var r_exp : nat = a_exp + b_exp - Types.BIAS;
-         var r_mant : bits[26] = 0;
+         var product : bits[48] := a_mant * b_mant;
+             r_exp : nat := a_exp + b_exp - Types.BIAS;
+             r_mant : bits[26] := 0;
+         begin
 
          [ product{47:47} = 1 ->
              r_mant := product{47:24};
@@ -112,11 +116,17 @@ module FPMulIntf(Types : interface);
                      | (r_mant & Types.MANT_MASK)
          ]
 
+         end (* product, r_exp, r_mant *)
+
          [] else -> skip
          ];
 
          Result!result;
          Flags!flags
+
+         end (* a_is_nan ... is_special *)
+         end (* r_sign *)
+         end (* a_sign ... b_mant *)
        ]
       end
     }

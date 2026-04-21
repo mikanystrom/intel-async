@@ -289,6 +289,15 @@
   (if (or (null? lst) (null? (cdr lst))) (car lst)
       (last-elem (cdr lst))))
 
+;; find-tagged-child: find the first child (pair) of node whose car is tag.
+;; Returns the child or #f if not found.
+(define (find-tagged-child node tag)
+  (let loop ((items (cdr node)))
+    (cond
+      ((null? items) #f)
+      ((and (pair? (car items)) (eq? (caar items) tag)) (car items))
+      (else (loop (cdr items))))))
+
 ;; ====================================================================
 ;; 3b. Record type registry — for pack/unpack support
 ;; ====================================================================
@@ -545,6 +554,35 @@
     (let ((m (eval-expr (car raw-args) env channels))
           (k (eval-expr (cadr raw-args) env channels)))
       (if (and (list? m) (assoc k m)) 1 0)))
+   ;; Type conversion builtins
+   ((string=? proc-name "ord")
+    ;; ord(x) — integer ordinal of an enum value.
+    ;; Since enum values are already integers in the interpreter, return as-is.
+    (eval-expr (car raw-args) env channels))
+   ((string=? proc-name "val")
+    ;; val(n, T) — convert integer n to enum type T.
+    ;; Since enum values are integers in the interpreter, return as-is.
+    (eval-expr (car raw-args) env channels))
+   ((string=? proc-name "b2i")
+    ;; b2i(x) — bool to int: true→1, false→0.
+    (let ((v (eval-expr (car raw-args) env channels)))
+      (if (and (number? v) (not (= v 0))) 1 0)))
+   ((string=? proc-name "i2b")
+    ;; i2b(x) — int to bool: 0→false(0), nonzero→true(1).
+    (let ((v (eval-expr (car raw-args) env channels)))
+      (if (and (number? v) (not (= v 0))) 1 0)))
+   ((string=? proc-name "first")
+    ;; first(T) — first value of a type. Return 0.
+    0)
+   ((string=? proc-name "last")
+    ;; last(T) — last value of a type. Without type info, return 0.
+    0)
+   ((string=? proc-name "succ")
+    ;; succ(x) — successor value
+    (+ (eval-expr (car raw-args) env channels) 1))
+   ((string=? proc-name "pred")
+    ;; pred(x) — predecessor value
+    (- (eval-expr (car raw-args) env channels) 1))
    (else #f)))
 
 (define (eval-expr expr env channels)
@@ -801,6 +839,31 @@
                                       (bitwise-ior (arithmetic-shift result width) val)
                                       (+ shift width))))))
                  rec-val))
+       ;; Built-in functions: min, max, abs, log2 (manual §13.11)
+       (if (string=? proc-name "min")
+           (let ((a (eval-expr (car raw-args) env channels))
+                 (b (eval-expr (cadr raw-args) env channels)))
+             (if (< a b) a b))
+       (if (string=? proc-name "max")
+           (let ((a (eval-expr (car raw-args) env channels))
+                 (b (eval-expr (cadr raw-args) env channels)))
+             (if (> a b) a b))
+       (if (string=? proc-name "abs")
+           (let ((a (eval-expr (car raw-args) env channels)))
+             (if (< a 0) (- a) a))
+       (if (string=? proc-name "log2")
+           (let ((a (eval-expr (car raw-args) env channels)))
+             (cond
+               ((<= a 0)
+                (error (string-append "Runtime error: log2("
+                        (number->string a)
+                        ") — argument must be positive.")))
+               ((= a 1) 0)
+               (else
+                ;; ceil(log2(a)) = bits to represent 0..a-1
+                (let loop ((n 0) (v 1))
+                  (if (>= v a) n
+                      (loop (+ n 1) (* v 2)))))))
        (let* ((proc-info (proc-table-lookup proc-name))
               (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
@@ -877,7 +940,7 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table
-           (error (string-append "Undefined procedure: " proc-name)))))))))
+           (error (string-append "Undefined procedure: " proc-name)))))))))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
@@ -893,8 +956,9 @@
            (error (string-append "Undefined: "
                                  (cadr expr) "." (caddr expr))))))
 
-    ;; Ternary / conditional expression: (if-expr cond then else)
-    ((eq? (car expr) 'if-expr)
+    ;; Ternary / conditional expression: (cond-expr cond then else)
+    ;; Parser emits cond-expr; also accept if-expr for compatibility.
+    ((or (eq? (car expr) 'cond-expr) (eq? (car expr) 'if-expr))
      (let ((cond-val (eval-expr (cadr expr) env channels)))
        (if (not (= cond-val 0))
            (eval-expr (caddr expr) env channels)
@@ -1108,6 +1172,19 @@
          (if (null? es) mask
              (let ((v (eval-expr (car es) env channels)))
                (loop (cdr es) (bitwise-ior mask (arithmetic-shift 1 v))))))))
+    ;; set-literal: (set-literal (ident "field") "VAL1" "VAL2" ...)
+    ;; Members may be strings (constant names) or expressions.
+    ;; Evaluates each member and builds a bitmask (same as set-lit).
+    ((eq? (car expr) 'set-literal)
+     (let ((elems (cddr expr)))
+       (let loop ((es elems) (mask 0))
+         (if (null? es) mask
+             (let* ((e (car es))
+                    ;; String members are constant names — wrap as ident for lookup
+                    (v (if (string? e)
+                           (eval-expr (list 'ident e) env channels)
+                           (eval-expr e env channels))))
+               (loop (cdr es) (bitwise-ior mask (arithmetic-shift 1 v))))))))
     ((eq? (car expr) 'set-empty) 0)
     ((eq? (car expr) 'set-union)
      (bitwise-ior (eval-expr (cadr expr) env channels)
@@ -1143,6 +1220,81 @@
          ((and (pair? arr) (eq? (car arr) 'open-array)) (caddr arr))
          ((pair? arr) (- (length arr) 1))
          (else (error "array-last on non-array")))))
+
+    ;; call-qualified: (call-qualified "Module" "proc" arg1 arg2 ...)
+    ;; Qualified procedure call — look up "Module.proc" or "proc" in proc table.
+    ((eq? (car expr) 'call-qualified)
+     (let* ((mod-name (cadr expr))
+            (proc-name (caddr expr))
+            (raw-args (cdddr expr))
+            (full-name (string-append mod-name "." proc-name))
+            ;; Try qualified name first, then unqualified
+            (entry-q (assoc full-name *proc-table*))
+            (entry-u (if (not entry-q) (assoc proc-name *proc-table*) #f))
+            (entry (or entry-q entry-u)))
+       (if (not entry)
+           (error (string-append "call-qualified: procedure not found: " full-name))
+           (let* ((proc-info (cdr entry))
+                  (params (car proc-info))
+                  (body (cadr proc-info))
+                  (proc-kind (if (>= (length proc-info) 3) (caddr proc-info) 'proc))
+                  (call-env (env-empty))
+                  (saved-ctx *call-context*))
+             ;; Bind parameters
+             (let bind-loop ((ps params) (ra raw-args) (ce call-env))
+               (if (null? ps)
+                   ;; Execute body; return value = binding of proc-name in call-env
+                   (let ((ce2 (env-set ce proc-name 0)))
+                     (set! *call-context* proc-kind)
+                     (let ((result (interp-stmt body ce2 channels '())))
+                       (set! *call-context* saved-ctx)
+                       (cond
+                         ((eq? (car result) 'done)
+                          (let ((pair (assoc proc-name (cadr result))))
+                            (if pair (cdr pair) 0)))
+                         ((eq? (car result) 'error)
+                          (error (cadr result)))
+                         (else 0))))
+                   (let* ((p (car ps))
+                          (pname (if (and (pair? p) (> (length p) 1))
+                                     (cadr p) (if (pair? p) (car p) p)))
+                          (pmode (if (and (pair? p) (> (length p) 2))
+                                     (caddr p) '-))
+                          (arg-expr (if (null? ra) #f (car ra)))
+                          (rest-ra (if (null? ra) '() (cdr ra))))
+                     (cond
+                       ((eq? pmode '-)
+                        (let ((val (if arg-expr
+                                       (eval-expr arg-expr env channels)
+                                       0)))
+                          (bind-loop (cdr ps) rest-ra
+                                     (env-set ce pname val))))
+                       ((or (eq? pmode '+) (eq? pmode '+-))
+                        (if (and arg-expr (pair? arg-expr)
+                                 (eq? (car arg-expr) 'ident))
+                            (let* ((caller-name (cadr arg-expr))
+                                   (caller-pair (assoc caller-name env)))
+                              (if caller-pair
+                                  (bind-loop (cdr ps) rest-ra
+                                             (cons (cons pname
+                                                         (make-ref-cell
+                                                          caller-pair))
+                                                   ce))
+                                  (error (string-append
+                                          "VAR param: caller var '"
+                                          caller-name "' not found"))))
+                            (let ((val (if arg-expr
+                                           (eval-expr arg-expr env channels)
+                                           0)))
+                              (bind-loop (cdr ps) rest-ra
+                                         (env-set ce pname val)))))
+                       (else
+                        (let ((val (if arg-expr
+                                       (eval-expr arg-expr env channels)
+                                       0)))
+                          (bind-loop (cdr ps) rest-ra
+                                     (env-set ce pname val))))))))))))
+
     (else
      (error (string-append "Unknown expression node: "
                            (symbol->string (car expr)))))))
@@ -1664,6 +1816,24 @@
            (list 'done env trace)
            (interp-elab-loop var-name n body 0 env channels trace))))
 
+    ;; call-qualified as statement: (call-qualified "Module" "proc" arg1 ...)
+    ;; Resolve to an unqualified (call ...) so parameter modes (+/-/+-) work.
+    ((eq? (car stmt) 'call-qualified)
+     (let* ((mod-name (cadr stmt))
+            (proc-name (caddr stmt))
+            (raw-args (cdddr stmt))
+            (full-name (string-append mod-name "." proc-name))
+            ;; Try qualified, then unqualified
+            (found-q (assoc full-name *proc-table*))
+            (found-u (if (not found-q) (assoc proc-name *proc-table*) #f))
+            (resolved-name (cond (found-q full-name) (found-u proc-name)
+                                 (else (error (string-append
+                                        "call-qualified: procedure not found: "
+                                        full-name))))))
+       ;; Delegate to the (call ...) statement handler
+       (interp-stmt (cons 'call (cons resolved-name raw-args))
+                    env channels trace)))
+
     (else
      (error (string-append "Unknown statement: "
                            (symbol->string (car stmt)))))))
@@ -1706,6 +1876,21 @@
                (map (lambda (fw) (cons (car fw) 0)) layout)
                0))
          0))
+    ;; Identifier as type: (ident "typename") — from parsed (not elaborated) code
+    ;; Treat like named-type: look up in record-type registry
+    ((eq? (car ty) 'ident)
+     (let ((layout (record-type-lookup (cadr ty))))
+       (if layout
+           (map (lambda (fw) (cons (car fw) 0)) layout)
+           0)))
+    ;; Field access as type: (field-access (ident "Module") "typename")
+    ;; Qualified type reference from parsed code
+    ((eq? (car ty) 'field-access)
+     (let* ((type-name (caddr ty))
+            (layout (record-type-lookup type-name)))
+       (if layout
+           (map (lambda (fw) (cons (car fw) 0)) layout)
+           0)))
     ;; Set types: default is empty set
     ((eq? (car ty) 'set-type) 0)
     ;; Open array: default is empty
@@ -1913,10 +2098,21 @@
 ;; If >1 true, raise IMMEDIATE ERROR with guard details.
 ;; If 0 true and else-guard present, execute else branch.
 ;; If 0 true and no else, return sel-none.
+;; Check if a guard is an else-guard:
+;;   (else-guard ...) OR (guard (bool-lit true/#t) ...)
+(define (is-else-guard? g)
+  (or (eq? (car g) 'else-guard)
+      (and (eq? (car g) 'guard)
+           (pair? (cdr g))
+           (pair? (cadr g))
+           (eq? (car (cadr g)) 'bool-lit)
+           (let ((v (cadr (cadr g))))
+             (or (eq? v #t) (eq? v 'true))))))
+
 (define (interp-sel-det guards env channels trace)
-  ;; Separate else-guard from regular guards
-  (let* ((regular (filter (lambda (g) (not (eq? (car g) 'else-guard))) guards))
-         (else-g (find (lambda (g) (eq? (car g) 'else-guard)) guards)))
+  ;; Separate else-guards (including (guard (bool-lit true) ...)) from regular
+  (let* ((regular (filter (lambda (g) (not (is-else-guard? g))) guards))
+         (else-g (find is-else-guard? guards)))
     ;; Evaluate ALL regular guards
     (let eval-all ((gs regular) (idx 0) (true-list '()))
       (if (null? gs)
@@ -1927,7 +2123,10 @@
                ;; No guard true — try else, or sel-none
                (if else-g
                    (let* ((marker (env-scope-marker env))
-                          (result (interp-seq (cdr else-g) env channels trace)))
+                          ;; else-guard body: (cdr g) for else-guard, (cddr g) for guard
+                          (body (if (eq? (car else-g) 'else-guard)
+                                    (cdr else-g) (cddr else-g)))
+                          (result (interp-seq body env channels trace)))
                      (if (eq? (car result) 'done)
                          (list 'sel-done (env-pop-to-marker (cadr result) marker)
                                (caddr result))
@@ -1967,12 +2166,18 @@
             (eval-all (cdr gs) (+ idx 1) new-true))))))
 
 ;; Loop: repeat body until all guards false (or forever if no guards)
+;;
+;; Tracing: set *interp-trace-loops* to #t before running to get
+;; per-iteration diagnostics (step count, guard result, errors).
+(define *interp-trace-loops* #f)
+
 (define (interp-loop body env channels trace)
-  (define max-iters 100000)
+  (define max-iters 10000000)
   (let loop ((env env) (trace trace) (iters 0))
     (if (>= iters max-iters)
         (begin
-          (display "WARNING: loop iteration limit reached") (newline)
+          (display (string-append "WARNING: loop iteration limit reached ("
+                                  (number->string max-iters) ")")) (newline)
           (list 'done env trace))
         (cond
           ;; If body is a selection (either kind): use sel-done/sel-none
@@ -1982,12 +2187,20 @@
                   (if (eq? (car body) 'det-sel)
                       (interp-sel-det (cdr body) env channels trace)
                       (interp-sel-nd (cdr body) env channels trace))))
+             (if (and *interp-trace-loops* (= (modulo iters 1000) 0) (> iters 0))
+                 (begin (display (string-append "[loop step " (number->string iters)
+                                                " result=" (symbol->string (car result))
+                                                "]")) (newline)))
              (cond
                ;; A guard fired — continue looping
                ((eq? (car result) 'sel-done)
                 (loop (cadr result) (caddr result) (+ iters 1)))
                ;; No guard true — exit loop
                ((eq? (car result) 'sel-none)
+                (if *interp-trace-loops*
+                    (begin (display (string-append "[loop exit: no guard true after "
+                                                   (number->string iters) " iters]"))
+                           (newline)))
                 (list 'done (cadr result) (caddr result)))
                ;; Blocked — propagate with loop continuation
                ((eq? (car result) 'blocked)
@@ -1996,6 +2209,11 @@
                       (k (cadddr result)))
                   (list 'blocked action benv
                         (make-loop-cont k body channels))))
+               ;; Error — report iteration count and propagate
+               ((eq? (car result) 'error)
+                (display (string-append "[loop error at iter " (number->string iters)
+                                        ": " (cadr result) "]")) (newline)
+                result)
                (else result))))
 
           ;; If body is not a selection: repeat forever (until blocked)
@@ -2013,6 +2231,11 @@
                       (k (cadddr result)))
                   (list 'blocked action benv
                         (make-loop-cont-nonsel k body marker channels))))
+               ;; Error — report and propagate
+               ((eq? (car result) 'error)
+                (display (string-append "[loop error at iter " (number->string iters)
+                                        ": " (cadr result) "]")) (newline)
+                result)
                (else result))))))))
 
 ;; ====================================================================
@@ -2256,22 +2479,281 @@
               processes))))))))
 
 ;; ====================================================================
-;; 9. Simpler approach: step-based simulation
+;; 9. Multi-process design interpreter (from elaborated flat-designs)
 ;; ====================================================================
+;;
+;; Bridges the elaborated flat-design format (with subcells) to the
+;; multi-process scheduler above.  The flow:
+;;   1. Find top-level process (has subcells, not chp)
+;;   2. Parse subcells: extract chan-decls and instances
+;;   3. For each instance: find leaf process, build port→channel map,
+;;      rename ports in CHP body, create sproc
+;;   4. Run scheduler with parent port auto-acceptance
 
-;; Instead of coroutines, use a simpler event-driven model:
-;; Each process has a "program counter" (the remaining statement list)
-;; and an environment. The scheduler picks processes and steps them.
+;; Rename port references in an S-expression tree.
+;; mapping is alist of ("OldName" . "NewName").
+;; (ident "Old") → (ident "New") throughout the tree.
+(define (rename-ports sexp mapping)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ((and (eq? (car sexp) 'ident)
+          (string? (cadr sexp)))
+     (let ((m (assoc (cadr sexp) mapping)))
+       (if m (list 'ident (cdr m)) sexp)))
+    (else (map (lambda (x) (rename-ports x mapping)) sexp))))
 
-(define (make-sim-proc name ports chp-body)
-  (list 'sim-proc name ports chp-body (env-empty) '() 'ready))
+;; Find the top-level process (the one with subcells instead of chp).
+(define (find-proc-with-subcells procs)
+  (let loop ((ps procs))
+    (cond
+      ((null? ps) #f)
+      ((and (pair? (car ps)) (eq? (car (car ps)) 'process)
+            (find-tagged-child (car ps) 'subcells))
+       (car ps))
+      (else (loop (cdr ps))))))
 
-(define (sim-proc-name p) (list-ref p 1))
-(define (sim-proc-ports p) (list-ref p 2))
-(define (sim-proc-body p) (list-ref p 3))
-(define (sim-proc-env p) (list-ref p 4))
-(define (sim-proc-trace p) (list-ref p 5))
-(define (sim-proc-status p) (list-ref p 6))
+;; Find the leaf process matching an instance.
+;; Strategy: first try (source-intf "ModName") to match by module name,
+;; then fall back to port-signature matching.
+(define (find-leaf-proc procs inst)
+  (let* ((source-intf-node (find-tagged-child inst 'source-intf))
+         (source-name (if source-intf-node (cadr source-intf-node) #f)))
+    (if source-name
+        ;; Match by source interface/module name
+        (let loop ((ps procs))
+          (cond
+            ((null? ps)
+             (error (string-append "No leaf process for instance: "
+                                   (cadr inst) " (source: " source-name ")")))
+            ((and (pair? (car ps)) (eq? (car (car ps)) 'process)
+                  (string=? (cadr (car ps)) source-name)
+                  (find-tagged-child (car ps) 'chp))
+             (car ps))
+            (else (loop (cdr ps)))))
+        ;; Fallback: match by port signature
+        (let* ((inst-ptype (caddr inst))
+               (inst-ports (if (and (pair? inst-ptype)
+                                    (eq? (car inst-ptype) 'process-type))
+                               (cdr inst-ptype) '())))
+          (let loop ((ps procs))
+            (cond
+              ((null? ps)
+               (error (string-append "No leaf process for instance: "
+                                     (cadr inst))))
+              (else
+               (let* ((proc (car ps))
+                      (proc-ports-node (find-tagged-child proc 'ports))
+                      (proc-ports (if proc-ports-node (cdr proc-ports-node) '()))
+                      (proc-chp (find-tagged-child proc 'chp)))
+                 (if (and proc-chp
+                          (= (length proc-ports) (length inst-ports))
+                          (ports-match? proc-ports inst-ports))
+                     proc
+                     (loop (cdr ps)))))))))))
+
+;; Check if two port lists match (same names, same directions).
+(define (ports-match? proc-ports inst-ports)
+  (if (null? proc-ports) #t
+      (let ((pp (car proc-ports))
+            (ip (car inst-ports)))
+        (and (pair? pp) (pair? ip)
+             (eq? (car pp) 'port) (eq? (car ip) 'port)
+             (string=? (cadr pp) (cadr ip))
+             (eq? (caddr pp) (caddr ip))
+             (ports-match? (cdr proc-ports) (cdr inst-ports))))))
+
+;; Build port→channel rename mapping from leaf ports and instance bindings.
+;; bindings map positionally to leaf ports.
+(define (build-port-mapping leaf-ports bindings)
+  (let loop ((ports leaf-ports) (binds bindings) (acc '()))
+    (if (or (null? ports) (null? binds))
+        acc
+        (let* ((port (car ports))
+               (port-name (cadr port))
+               (binding (car binds))
+               (chan-name (cond
+                          ((and (pair? binding) (eq? (car binding) 'ident))
+                           (cadr binding))
+                          ((string? binding) binding)
+                          (else (error "Unrecognized binding in subcells")))))
+          (if (string=? port-name chan-name)
+              (loop (cdr ports) (cdr binds) acc)
+              (loop (cdr ports) (cdr binds)
+                    (cons (cons port-name chan-name) acc)))))))
+
+;; Check if a name is a parent port (not an internal channel).
+(define (parent-port? name parent-port-names)
+  (let loop ((ps parent-port-names))
+    (cond
+      ((null? ps) #f)
+      ((string=? (car ps) name) #t)
+      (else (loop (cdr ps))))))
+
+;; Auto-accept sends/recvs on parent ports.
+;; Parent output ports: silently accept the send.
+;; Parent input ports: feed from input queues.
+;; Returns #t if any progress was made.
+(define (auto-accept-parent-ports! sprocs parent-port-names input-queues)
+  (let ((progress #f))
+    (for-each
+     (lambda (p)
+       (if (and (eq? (sproc-status p) 'blocked)
+                (pair? (sproc-pending p)))
+           (let ((action (sproc-pending p)))
+             (cond
+               ;; Send on parent output port → silently accept
+               ((and (eq? (car action) 'send)
+                     (parent-port? (cadr action) parent-port-names))
+                (sproc-set-status! p 'ready)
+                (let ((k (sproc-k p)))
+                  (sproc-set-k! p (lambda () (k (sproc-env p)))))
+                (sproc-set-pending! p #f)
+                (set! progress #t))
+               ;; Recv on parent input port → feed from queue
+               ((and (eq? (car action) 'recv)
+                     (parent-port? (cadr action) parent-port-names))
+                (let ((queue-entry (assoc (cadr action) input-queues)))
+                  (if (and queue-entry (pair? (cdr queue-entry)))
+                      (let ((val (cadr queue-entry)))
+                        (set-cdr! queue-entry (cddr queue-entry))
+                        (sproc-set-status! p 'ready)
+                        (let ((k (sproc-k p)))
+                          (sproc-set-k! p (lambda () (k (sproc-env p) val))))
+                        (sproc-set-pending! p #f)
+                        (set! progress #t)))))))))
+     sprocs)
+    progress))
+
+;; Multi-process scheduler with parent port handling.
+;; essential-names: list of instance names that must complete for success.
+(define (run-multi-scheduler sprocs parent-port-names essential-names
+                             channel-inputs max-steps)
+  (let ((input-queues (map (lambda (inp) (cons (car inp) (list (cdr inp))))
+                           channel-inputs)))
+    (let loop ((step 0))
+      (cond
+        ((>= step max-steps)
+         (display (string-append "Step limit reached ("
+                                 (number->string max-steps) ")")) (newline)
+         sprocs)
+        (else
+         ;; Phase 1: step every ready process
+         (let ((any-stepped #f))
+           (for-each
+            (lambda (p)
+              (if (step-sproc! p '())
+                  (set! any-stepped #t)))
+            sprocs)
+           ;; Phase 2: auto-accept parent port operations
+           (let ((parent-progress
+                  (auto-accept-parent-ports! sprocs parent-port-names
+                                             input-queues)))
+             ;; Phase 3: try rendezvous
+             (let ((rv (try-rendezvous! sprocs)))
+               (cond
+                 ;; Made progress — continue
+                 ((or any-stepped parent-progress rv)
+                  (loop (+ step 1)))
+                 ;; All essential processes done?
+                 ((let check ((names essential-names))
+                    (if (null? names) #t
+                        (let ((sp (let find ((ss sprocs))
+                                    (cond ((null? ss) #f)
+                                          ((string=? (sproc-name (car ss))
+                                                     (car names))
+                                           (car ss))
+                                          (else (find (cdr ss)))))))
+                          (and sp
+                               (or (eq? (sproc-status sp) 'done)
+                                   (eq? (sproc-status sp) 'error))
+                               (check (cdr names))))))
+                  sprocs)
+                 ;; True deadlock
+                 (else
+                  (display "DEADLOCK: no progress possible.") (newline)
+                  (for-each
+                   (lambda (p)
+                     (if (not (eq? (sproc-status p) 'done))
+                         (begin
+                           (display (string-append "  [" (sproc-name p) "] "
+                                    (symbol->string (sproc-status p))))
+                           (if (sproc-pending p)
+                               (display (string-append " on "
+                                        (symbol->string (car (sproc-pending p)))
+                                        " " (cadr (sproc-pending p)))))
+                           (newline))))
+                   sprocs)
+                  sprocs))))))))))
+
+;; Main entry point for multi-process designs.
+(define (run-design-multi-process design channel-inputs max-steps)
+  (let* ((procs (parse-flat-design design))
+         (top-proc (find-proc-with-subcells procs))
+         (top-ports-node (find-tagged-child top-proc 'ports))
+         (top-ports (if top-ports-node (cdr top-ports-node) '()))
+         (subcells-node (find-tagged-child top-proc 'subcells))
+         (subcells-items (cdr subcells-node))
+         ;; Separate chan-decls from instances
+         (chan-decls (filter (lambda (x) (and (pair? x) (eq? (car x) 'chan-decl)))
+                            subcells-items))
+         (instances (filter (lambda (x) (and (pair? x) (eq? (car x) 'instance)))
+                            subcells-items))
+         ;; Parent port names (for auto-accept)
+         (parent-port-names (map cadr top-ports))
+         ;; Internal channel names
+         (chan-names (map cadr chan-decls)))
+    ;; Build sprocs from instances
+    (let ((sprocs
+           (map
+            (lambda (inst)
+              (let* ((inst-name (cadr inst))
+                     ;; Find the leaf process with matching ports
+                     (leaf-proc (find-leaf-proc procs inst))
+                     (leaf-ports-node (find-tagged-child leaf-proc 'ports))
+                     (leaf-ports (if leaf-ports-node (cdr leaf-ports-node) '()))
+                     (leaf-chp-node (find-tagged-child leaf-proc 'chp))
+                     (leaf-chp (if leaf-chp-node (cadr leaf-chp-node)
+                                   (error (string-append
+                                           "No CHP body for " inst-name))))
+                     ;; Build port→channel rename mapping
+                     (bindings-clause (find-tagged-child inst 'bindings))
+                     (bindings (if bindings-clause (cdr bindings-clause) '()))
+                     (mapping (build-port-mapping leaf-ports bindings))
+                     ;; Rename ports in the CHP body
+                     (renamed-chp (rename-ports leaf-chp mapping)))
+                (make-sproc inst-name renamed-chp)))
+            instances))
+          ;; Essential processes: those that bind to parent ports
+          (essential-names
+           (let loop ((insts instances) (acc '()))
+             (if (null? insts) acc
+                 (let* ((inst (car insts))
+                        (bindings-clause (find-tagged-child inst 'bindings))
+                        (bindings (if bindings-clause (cdr bindings-clause) '()))
+                        (has-parent
+                         (let bloop ((bs bindings))
+                           (cond
+                             ((null? bs) #f)
+                             ((and (pair? (car bs)) (eq? (car (car bs)) 'ident)
+                                   (parent-port? (cadr (car bs))
+                                                 parent-port-names))
+                              #t)
+                             (else (bloop (cdr bs)))))))
+                   (loop (cdr insts)
+                         (if has-parent
+                             (cons (cadr inst) acc)
+                             acc)))))))
+      (display (string-append "=== Multi-process: "
+                              (number->string (length sprocs))
+                              " processes, "
+                              (number->string (length chan-names))
+                              " channels ===")) (newline)
+      (for-each
+       (lambda (sp)
+         (display (string-append "  [" (sproc-name sp) "]")) (newline))
+       sprocs)
+      (run-multi-scheduler sprocs parent-port-names essential-names
+                            channel-inputs max-steps))))
 
 ;; ====================================================================
 ;; 10. Simple single-process executor (for testing)
@@ -2299,21 +2781,37 @@
                  (benv (caddr result))
                  (k (cadddr result)))
              (list 'blocked action benv
-                   (lambda args
-                     (let ((resumed (apply k args)))
-                       (if (eq? (car resumed) 'done)
-                           (interp-elab-loop var-name n body (+ start 1)
-                                             (cadr resumed) channels
-                                             (caddr resumed))
-                           resumed))))))
+                   (make-elab-loop-cont k var-name n body start channels))))
           (else result)))))
+
+;; Continuation wrapper for interp-elab-loop — preserves loop context
+;; across nested blocking operations (same pattern as make-loop-cont).
+(define (make-elab-loop-cont k var-name n body start channels)
+  (lambda args
+    (let ((resumed (apply k args)))
+      (cond
+        ((eq? (car resumed) 'done)
+         (interp-elab-loop var-name n body (+ start 1)
+                           (cadr resumed) channels (caddr resumed)))
+        ((eq? (car resumed) 'blocked)
+         (let ((a2 (cadr resumed))
+               (e2 (caddr resumed))
+               (k2 (cadddr resumed)))
+           (list 'blocked a2 e2
+                 (make-elab-loop-cont k2 var-name n body start channels))))
+        (else resumed)))))
 
 (define (run-single-process design channel-inputs max-steps . opt-strap-bindings)
   (let* ((proc (cadr design))  ; first (process ...) in flat-design
          (proc-name (cadr proc))
          (proc-type (caddr proc))
-         (ports (cdr (list-ref proc 3)))  ; skip 'ports tag
-         (chp (cadr (list-ref proc 4)))   ; skip 'chp tag
+         ;; Find 'ports and 'chp nodes by tag (position varies when
+         ;; process-type is present in the elaborated output).
+         (ports-node (find-tagged-child proc 'ports))
+         (chp-node   (find-tagged-child proc 'chp))
+         (ports (if ports-node (cdr ports-node) '()))
+         (chp   (if chp-node (cadr chp-node)
+                    (error "run-single-process: no (chp ...) in process")))
          (env (env-empty))
          (channels '())
          (strap-bindings (if (pair? opt-strap-bindings) (car opt-strap-bindings) '()))
@@ -2400,7 +2898,14 @@
              (display (string-append "ERROR: " (cadr result))) (newline)
              result)
 
-            (else result))))
+            (else
+             (display (string-append "WARNING: unexpected result status '"
+                                     (if (pair? result)
+                                         (symbol->string (car result))
+                                         "#<not-pair>")
+                                     "' at step " (number->string steps)))
+             (newline)
+             result))))
 
     ;; Start execution
     (let ((initial-result (interp-stmt chp env channels '())))
@@ -2442,7 +2947,11 @@
        (let ((name (cadr proc-def)))
          (display (string-append "Process: " name)) (newline)))
      procs)
-    (run-single-process design channel-inputs max-steps)))
+    ;; Dispatch: if top-level process has subcells, run multi-process
+    (let ((top (find-proc-with-subcells procs)))
+      (if top
+          (run-design-multi-process design channel-inputs max-steps)
+          (run-single-process design channel-inputs max-steps)))))
 
 ;; Convenience: run buffer with specific inputs
 (define (test-buffer inputs)

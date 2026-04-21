@@ -2,8 +2,10 @@
 module Overflow;
   reveal T = process
     chp {
-      var n : nat[0..99] = 100;
-      skip
+      var n : nat[0..99] := 100;
+      begin
+        skip
+      end
     }
   end;
 begin

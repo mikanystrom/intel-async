@@ -6,7 +6,7 @@
   (interface "Aux"
     (type-def "addr" (bits-type (int-lit 16))))
   (module "Main" (exports "Main")
-    (import "Defs")
-    (import "Aux")
-    (from-import "Defs" "word")
-    (from-import "Defs" "byte")))
+    (import (ident "Defs"))
+    (import (ident "Aux"))
+    (from-import (ident "Defs") "word")
+    (from-import (ident "Defs") "byte")))

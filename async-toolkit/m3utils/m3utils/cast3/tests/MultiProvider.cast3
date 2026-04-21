@@ -9,8 +9,10 @@ module MultiProvider;
   reveal T = process
     chp {
       var n : nat[8];
-      n := 42;
-      Out!n
+      begin
+        n := 42;
+        Out!n
+      end
     }
   end;
 begin

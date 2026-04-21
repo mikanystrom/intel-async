@@ -11,49 +11,49 @@
         (field "funct" (bits-type (int-lit 6)))))
     (type-def "regaddr" (nat-type (int-lit 0) (sub (ident "NREGS") (int-lit 1))))
     (type-def "word" (bits-type (int-lit 32))))
-  (generic-interface "Fetch" (params (param-nat "W"))
-    (import "MIPSTypes")
+  (interface "Fetch" (params (param-nat "W"))
+    (import (ident "MIPSTypes"))
     (type-opaque "T" (process-type
-        (port "PC" + (qualified-type "MIPSTypes" "word"))
-        (port "IMem" - (qualified-type "MIPSTypes" "instr"))
-        (port "Instr" + (qualified-type "MIPSTypes" "instr")))))
-  (generic-module "Fetch" (params (param-nat "W")) (exports "Fetch")
-    (import "MIPSTypes")
-    (reveal "T" (process
+        (port "PC" + (field-access (ident "MIPSTypes") "word"))
+        (port "IMem" - (field-access (ident "MIPSTypes") "instr"))
+        (port "Instr" + (field-access (ident "MIPSTypes") "instr")))))
+  (module "Fetch" (exports "Fetch")
+    (import (ident "MIPSTypes"))
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl-init "pc" (qualified-type "MIPSTypes" "word") (int-lit 0)) (loop
-          (seq (send (ident "PC") (ident "pc")) (var-decl "i" (qualified-type "MIPSTypes" "instr")) (recv (ident "IMem") (ident "i")) (send (ident "Instr") (ident "i")) (assign (ident "pc") (add (ident "pc") (ident "W"))))))))))
-  (generic-interface "Decode" (params (param-nat "W"))
-    (import "MIPSTypes")
+        (chp-block (seq (var-decl-init "pc" (field-access (ident "MIPSTypes") "word") (int-lit 0)) (loop
+          (seq (send (ident "PC") (ident "pc")) (chp-block (seq (var-decl "i" (field-access (ident "MIPSTypes") "instr")) (seq (recv (ident "IMem") (ident "i")) (send (ident "Instr") (ident "i")) (assign (ident "pc") (add (ident "pc") (ident "W"))))))))))))))
+  (interface "Decode" (params (param-nat "W"))
+    (import (ident "MIPSTypes"))
     (type-opaque "T" (process-type
-        (port "Instr" - (qualified-type "MIPSTypes" "instr"))
-        (port "RsAddr" + (qualified-type "MIPSTypes" "regaddr"))
-        (port "RtAddr" + (qualified-type "MIPSTypes" "regaddr"))
+        (port "Instr" - (field-access (ident "MIPSTypes") "instr"))
+        (port "RsAddr" + (field-access (ident "MIPSTypes") "regaddr"))
+        (port "RtAddr" + (field-access (ident "MIPSTypes") "regaddr"))
         (port "Opcode" + (bits-type (int-lit 6))))))
-  (generic-module "Decode" (params (param-nat "W")) (exports "Decode")
-    (import "MIPSTypes")
-    (reveal "T" (process
+  (module "Decode" (exports "Decode")
+    (import (ident "MIPSTypes"))
+    (reveal (ident "T") (process
       (chp
         (loop
-          (seq (var-decl "i" (qualified-type "MIPSTypes" "instr")) (recv (ident "Instr") (ident "i")) (send (ident "Opcode") (field-access (ident "i") "opcode")) (send (ident "RsAddr") (field-access (ident "i") "rs")) (send (ident "RtAddr") (field-access (ident "i") "rt"))))))))
+          (chp-block (seq (var-decl "i" (field-access (ident "MIPSTypes") "instr")) (seq (recv (ident "Instr") (ident "i")) (send (ident "Opcode") (field-access (ident "i") "opcode")) (send (ident "RsAddr") (field-access (ident "i") "rs")) (send (ident "RtAddr") (field-access (ident "i") "rt"))))))))))
   (interface "FetchDecode"
-    (import "MIPSTypes")
+    (import (ident "MIPSTypes"))
     (type-opaque "T" (process-type
-        (port "PC" + (qualified-type "MIPSTypes" "word"))
-        (port "IMem" - (qualified-type "MIPSTypes" "instr"))
-        (port "RsAddr" + (qualified-type "MIPSTypes" "regaddr"))
-        (port "RtAddr" + (qualified-type "MIPSTypes" "regaddr"))
+        (port "PC" + (field-access (ident "MIPSTypes") "word"))
+        (port "IMem" - (field-access (ident "MIPSTypes") "instr"))
+        (port "RsAddr" + (field-access (ident "MIPSTypes") "regaddr"))
+        (port "RtAddr" + (field-access (ident "MIPSTypes") "regaddr"))
         (port "Opcode" + (bits-type (int-lit 6))))))
   (module "FetchDecode" (exports "FetchDecode")
-    (import "Fetch")
-    (import "Decode")
-    (import "MIPSTypes")
-    (reveal "T" (process
+    (import (ident "Fetch"))
+    (import (ident "Decode"))
+    (import (ident "MIPSTypes"))
+    (reveal (ident "T") (process
       (subcells
-        (chan-decl "ibus" (channel-type (qualified-type "MIPSTypes" "instr")))
+        (chan-decl "ibus" (channel-type (field-access (ident "MIPSTypes") "instr")))
         (new-instance "f"
-          (inst-type "(qualified-type "Fetch" "T")" (actuals (int-lit 4)) "")
+          (inst-type (ident "Fetch") (actuals (int-lit 4)) "T")
           (bindings (ident "PC") (ident "IMem") (ident "ibus")))
         (new-instance "d"
-          (inst-type "(qualified-type "Decode" "T")" (actuals (int-lit 4)) "")
+          (inst-type (ident "Decode") (actuals (int-lit 4)) "T")
           (bindings (ident "ibus") (ident "RsAddr") (ident "RtAddr") (ident "Opcode"))))))))

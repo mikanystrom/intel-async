@@ -99,7 +99,7 @@ interface MipsTypes;
   type exception_enum = { EXC_NONE, EXC_INT, EXC_RI, EXC_OVF,
                           EXC_SYSCALL, EXC_BP };
   type exception_repr = represents exception_enum as {
-    EXC_NONE = 0, EXC_INT = 0, EXC_RI = 10,
+    EXC_NONE = 0, EXC_INT = 1, EXC_RI = 10,
     EXC_OVF = 12, EXC_SYSCALL = 8, EXC_BP = 9
   };
 

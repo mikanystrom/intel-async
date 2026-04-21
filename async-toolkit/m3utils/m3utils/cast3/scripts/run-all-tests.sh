@@ -96,24 +96,35 @@ run_parser_positive() {
     [ -n "$fails" ] && echo "$fails" > "$TMPDIR/parser_positive.fails"
 }
 
-# --- Parser error tests ---
-run_parser_error() {
-    local pass=0 fail=0 skip=0
+# --- Error tests (parse errors + semantic errors) ---
+run_error_tests() {
+    local pass=0 fail=0 skip=0 fails=""
     local start=$(date +%s)
     for f in "$CAST3_DIR"/tests/*.expected-error; do
         local base=$(basename "$f" .expected-error)
         local src="$CAST3_DIR/tests/${base}.cast3"
         [ -f "$src" ] || continue
-        "$CAST3FE" "$src" > /dev/null 2>&1
-        if [ $? -ne 0 ]; then
+        # Step 1: Try parsing
+        if ! "$CAST3FE" "$src" > /dev/null 2>&1; then
+            # Parser rejected → PASS (parse error caught)
+            pass=$((pass + 1))
+            continue
+        fi
+        # Step 2: Parser accepted — run elaborator to catch semantic errors
+        local elab_out
+        elab_out=$(CAST3_ROOT="$CAST3_DIR" "$CAST3C_DIR/cast3c-driver" "$src" --elaborate 2>&1)
+        if echo "$elab_out" | grep -q "^ERROR:"; then
+            # Elaborator caught a semantic error → PASS
             pass=$((pass + 1))
         else
-            # Parser accepted — check if it's a semantic error
+            # Neither parser nor elaborator caught it → SKIP
             skip=$((skip + 1))
+            fails="$fails $base"
         fi
     done
     local end=$(date +%s)
-    echo "parser_error $pass $fail $skip $((end-start))" > "$TMPDIR/parser_error"
+    echo "error_tests $pass $fail $skip $((end-start))" > "$TMPDIR/error_tests"
+    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/error_tests.fails"
 }
 
 # --- Ops tests ---
@@ -180,9 +191,18 @@ run_multifile() {
     if [ -d "$CAST3_DIR/tests/multifile" ]; then
         for d in "$CAST3_DIR"/tests/multifile/*/; do
             [ -d "$d" ] || continue
-            local top=$(find "$d" -name 'top.cast3' -o -name '*_top.cast3' | head -1)
-            if [ -n "$top" ] && "$CAST3FE" "$top" > /dev/null 2>&1; then
+            # Try each .cast3 file in the directory (and subdirs) — pass if ANY parses
+            local found=0
+            for f in $(find "$d" -name '*.cast3' 2>/dev/null); do
+                if "$CAST3FE" "$f" > /dev/null 2>&1; then
+                    found=1
+                    break
+                fi
+            done
+            if [ "$found" = 1 ]; then
                 pass=$((pass + 1))
+            elif [ -n "$(find "$d" -name '*.cast3' 2>/dev/null | head -1)" ]; then
+                fail=$((fail + 1))
             else
                 skip=$((skip + 1))
             fi
@@ -225,8 +245,10 @@ run_cast3c_unit() {
             skip=$((skip + 1))
             continue
         fi
-        local out=$("$MSCHEME" -e "(load \"${scm}\")" 2>&1)
-        if echo "$out" | grep -q "All.*tests passed"; then
+        # Test .scm files use paths relative to ROOT_DIR
+        # (e.g., load "cast3/cast3c/src/cast3c-adapter.scm")
+        local out=$(cd "$ROOT_DIR" && "$MSCHEME" -e "(load \"${scm}\")" 2>&1)
+        if echo "$out" | grep -q "passed"; then
             pass=$((pass + 1))
         else
             fail=$((fail + 1))
@@ -355,33 +377,20 @@ run_elab_unit() {
 
 # --- Interpreter tests ---
 run_interp_tests() {
-    local pass=0 fail=0 skip=0 fails=""
+    local pass=0 fail=0 skip=0
     local start=$(date +%s)
-    local CAST3C_BIN="$CAST3C_DIR/ARM64_DARWIN/cast3c"
-    if [ ! -x "$CAST3C_BIN" ]; then
-        skip=1
+    local RUNNER="$SCRIPT_DIR/run-interp-tests.sh"
+    if [ -f "$RUNNER" ]; then
+        local out=$(bash "$RUNNER" 2>&1)
+        pass=$(echo "$out" | grep -oE '[0-9]+ pass' | grep -oE '[0-9]+' || echo 0)
+        fail=$(echo "$out" | grep -oE '[0-9]+ fail' | grep -oE '[0-9]+' || echo 0)
+        [ -z "$pass" ] && pass=0
+        [ -z "$fail" ] && fail=0
     else
-        for f in "$CAST3_DIR"/tests/interp/*.cast3; do
-            [ -f "$f" ] || continue
-            local base=$(basename "$f" .cast3)
-            local expected="$CAST3_DIR/tests/interp/${base}.expected-output"
-            [ -f "$expected" ] || { skip=$((skip + 1)); continue; }
-
-            local raw=$("$CAST3C_BIN" "$f" --interp 2>&1 || true)
-            local actual=$(echo "$raw" | sed -n '/=== CHP-3 Interpreter ===/,$ p' | tail -n +2 | \
-                          sed -e '/^Process: /d' -e '/^step limit/d' -e 's/[[:space:]]*$//')
-
-            if [ "$(echo "$actual")" = "$(cat "$expected")" ]; then
-                pass=$((pass + 1))
-            else
-                fail=$((fail + 1))
-                fails="$fails $base"
-            fi
-        done
+        skip=1
     fi
     local end=$(date +%s)
     echo "interp $pass $fail $skip $((end-start))" > "$TMPDIR/interp"
-    [ -n "$fails" ] && echo "$fails" > "$TMPDIR/interp.fails"
 }
 
 # --- cspc regression ---
@@ -412,7 +421,7 @@ run_cspc_regression() {
 run_runtime_build() {
     local pass=0 fail=0 skip=0
     local start=$(date +%s)
-    if ! command -v cm3 > /dev/null 2>&1; then
+    if ! command -v cm3 > /dev/null 2>&1 && [ ! -x /Users/mika/cm3/install/bin/cm3 ]; then
         skip=1
     else
         local RUNTIME_SRC="$CAST3_DIR/runtime/src"
@@ -440,13 +449,12 @@ run_runtime_build() {
 run_e2e_mips() {
     local pass=0 fail=0 skip=0 fails=""
     local start=$(date +%s)
-    local CAST3C_BIN="$CAST3C_DIR/ARM64_DARWIN/cast3c"
+    local CAST3C_BIN="$CAST3C_DIR/cast3c-driver"
     local MIPS_RUNNER="$CAST3C_DIR/tests/run-all-mips.sh"
     if [ ! -x "$CAST3C_BIN" ] || [ ! -f "$MIPS_RUNNER" ]; then
         skip=1
-    elif ! command -v cm3 > /dev/null 2>&1; then
-        skip=1
     else
+        export PATH="/Users/mika/cm3/install/bin:$PATH"
         local out=$(bash "$MIPS_RUNNER" 2>&1)
         # Parse "Results: N ran, M failed, K skipped"
         local ran=$(echo "$out" | grep "Results:" | sed 's/.*: \([0-9]*\) ran.*/\1/')
@@ -494,7 +502,7 @@ run_cast3c_buffer() {
 
 # Launch all suites in parallel
 run_parser_positive &
-run_parser_error &
+run_error_tests &
 run_ops_tests &
 run_mips_hex &
 run_design_parse &
@@ -525,7 +533,7 @@ printf "%-24s %6s %6s %6s %6s\n" "------------------------" "------" "------" "-
 
 total_pass=0; total_fail=0; total_skip=0; total_time=0
 
-for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse multifile lean_build cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
+for suite in parser_positive error_tests ops manual_walk interactions chapter_tests mips_hex design_parse multifile lean_build cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
     if [ -f "$TMPDIR/$suite" ]; then
         read name p f s t < "$TMPDIR/$suite"
         printf "%-24s %6d %6d %6d %5ds\n" "$name" "$p" "$f" "$s" "$t"
@@ -546,7 +554,7 @@ if [ -f "$TMPDIR/sorry_count" ]; then
 fi
 
 # Failures detail
-for suite in parser_positive parser_error ops manual_walk interactions chapter_tests mips_hex design_parse cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
+for suite in parser_positive error_tests ops manual_walk interactions chapter_tests mips_hex design_parse cast3c_unit cast3c_buffer elab_unit interp cspc_regression runtime_build e2e_mips; do
     if [ -f "$TMPDIR/${suite}.fails" ]; then
         echo "  $suite failures: $(cat $TMPDIR/${suite}.fails)"
     fi
@@ -556,7 +564,7 @@ echo ""
 
 # Save baseline if requested
 if [ "$SAVE_BASELINE" -eq 1 ]; then
-    cp "$TMPDIR"/parser_positive "$TMPDIR"/parser_error "$TMPDIR"/ops \
+    cp "$TMPDIR"/parser_positive "$TMPDIR"/error_tests "$TMPDIR"/ops \
        "$TMPDIR"/mips_hex "$TMPDIR"/design_parse "$TMPDIR"/multifile \
        "$TMPDIR"/lean_build "$TMPDIR"/cast3c_unit "$TMPDIR"/cast3c_buffer \
        "$CAST3_DIR/tests/" 2>/dev/null

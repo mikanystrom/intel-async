@@ -1,0 +1,10 @@
+(* Enum values are not integers — must use ord() *)
+interface NegEnumToInt;
+  type Color = { RED, GREEN, BLUE };
+  type T <: process ();
+end NegEnumToInt.
+module NegEnumToInt;
+  reveal T = process
+    chp { var c : Color; var x : nat; begin c := RED; x := c; print(x) end }
+  end;
+begin end NegEnumToInt.

@@ -7,8 +7,10 @@ module IntUnbounded;
   reveal T = process
     chp {
       var x : int;
-      x := -999999;
-      R!(x + 1000000)
+      begin
+        x := -999999;
+        R!(x + 1000000)
+      end
     }
   end;
 begin

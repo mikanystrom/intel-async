@@ -1,5 +1,5 @@
 (cast3-file
-  (generic-interface "Arith" (params (param-nat "W"))
+  (interface "Arith" (params (param-nat "W"))
     (type-def "word" (bits-type (ident "W")))
     (const-def "MASK" (sub (exp (int-lit 2) (ident "W")) (int-lit 1)))
     (const-def "ZERO" (int-lit 0))
@@ -8,6 +8,6 @@
       (nat-unbounded)
       (assign (ident "saturate") (ident "x")))
     (type-opaque "T" (process-type
-        (port "A" - (named-type "word"))
-        (port "B" - (named-type "word"))
-        (port "S" + (named-type "word"))))))
+        (port "A" - (ident "word"))
+        (port "B" - (ident "word"))
+        (port "S" + (ident "word"))))))

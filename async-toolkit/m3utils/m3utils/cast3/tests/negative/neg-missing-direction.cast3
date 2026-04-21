@@ -1,0 +1,4 @@
+(* Formal parameter must have direction -/+/+- *)
+interface NegMissingDirection;
+  procedure add(a : nat; b : nat) : nat;
+end NegMissingDirection.

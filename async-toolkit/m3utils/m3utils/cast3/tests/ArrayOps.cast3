@@ -17,10 +17,12 @@ module ArrayOps;
     chp {
       var w : schedule;
       var acc : word;
+    begin
       W?w;
       acc := w[0];
       acc := acc + w[1] + w[2] + w[3];
       Sum!acc
+    end
     }
   end;
 begin

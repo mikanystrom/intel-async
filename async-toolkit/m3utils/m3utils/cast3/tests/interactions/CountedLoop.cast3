@@ -6,9 +6,9 @@ end CountedLoop.
 module CountedLoop;
   reveal T = process
     chp {
-      var sum : nat[8] = 0;
+      var sum : nat[8] := 0;
       begin
-        <i : 10 : sum := sum + 1 >;
+        (; i : 10 : sum := sum + 1 );
         R!sum
       end
     }

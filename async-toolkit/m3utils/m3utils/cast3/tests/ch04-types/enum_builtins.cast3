@@ -8,16 +8,18 @@ module EnumBuiltins;
   reveal T = process
     chp {
       var c : color;
-      c := first(color);
-      R!(ord(c));
-      c := succ(c);
-      R!(ord(c));
-      c := last(color);
-      R!(ord(c));
-      c := pred(c);
-      R!(ord(c));
-      c := val(2, color);
-      R!(ord(c))
+      begin
+        c := first(color);
+        R!(ord(c));
+        c := succ(c);
+        R!(ord(c));
+        c := last(color);
+        R!(ord(c));
+        c := pred(c);
+        R!(ord(c));
+        c := val(2, color);
+        R!(ord(c))
+      end
     }
   end;
 begin

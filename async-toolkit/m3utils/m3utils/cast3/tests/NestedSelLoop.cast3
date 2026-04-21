@@ -8,8 +8,9 @@ module NestedSelLoop;
     chp {
       var cmd : nat[2];
       var x, acc : nat[8];
-      acc := 0;
-      *[ Cmd?cmd;
+      begin
+        acc := 0;
+        *[ Cmd?cmd;
          [ cmd = 0 ->
              (* accumulate *)
              Data?x;
@@ -29,6 +30,7 @@ module NestedSelLoop;
              skip
          ]
        ]
+      end
     }
   end;
 begin

@@ -1,0 +1,17 @@
+(* Positive: variable gets type from array element *)
+interface InferFromArray;
+  type T <: process (+R : port bits[8]);
+end InferFromArray.
+module InferFromArray;
+  reveal T = process (+R : port bits[8]) =
+  chp {
+    var a : array [0..3] of bits[8];
+    var x : bits[8];
+    begin
+      a[0] := 99;
+      x := a[0];
+      R ! x
+    end
+  }
+  end;
+begin end InferFromArray.

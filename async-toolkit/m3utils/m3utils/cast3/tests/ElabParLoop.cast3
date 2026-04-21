@@ -1,4 +1,4 @@
-(* Test: parallel elaboration-time loop <,i:N:body> *)
+(* Test: parallel elaboration-time loop (, i:N:body) *)
 interface ElabParLoop;
   const N = 8;
   type T <: process (
@@ -11,8 +11,10 @@ module ElabParLoop;
   reveal T = process
     chp {
       var x : nat[8];
-      In?x;
-      <,i : 4 : Out!(x + i) >
+      begin
+        In?x;
+        (, i : 4 : Out!(x + i))
+      end
     }
   end;
 begin

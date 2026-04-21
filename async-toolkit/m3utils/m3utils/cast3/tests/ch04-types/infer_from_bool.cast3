@@ -1,0 +1,17 @@
+(* Positive: boolean variable used in guard *)
+interface InferFromBool;
+  type T <: process (+R : port nat[8]);
+end InferFromBool.
+module InferFromBool;
+  reveal T = process (+R : port nat[8]) =
+  chp {
+    var x : bool;
+    begin
+      x := true;
+      [ x = true -> R ! 1
+      [] else -> R ! 0
+      ]
+    end
+  }
+  end;
+begin end InferFromBool.

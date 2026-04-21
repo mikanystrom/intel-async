@@ -4,6 +4,6 @@
         (port "In" - (nat-sugar-type (int-lit 8)))
         (port "Out" + (nat-sugar-type (int-lit 8))))))
   (module "Doubler" (exports "Doubler")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (recv (ident "In") (ident "x")) (send (ident "Out") (add (ident "x") (ident "x")))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "x")) (send (ident "Out") (add (ident "x") (ident "x")))))))))))

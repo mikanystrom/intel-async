@@ -7,8 +7,8 @@
         (field "tag" (bits-type (int-lit 4)))
         (field "data" (bits-type (int-lit 12)))))
     (type-opaque "T" (process-type
-        (port "A" - (named-type "byte"))
-        (port "B" - (named-type "flag"))
-        (port "C" - (named-type "state"))
-        (port "D" - (named-type "header"))
+        (port "A" - (ident "byte"))
+        (port "B" - (ident "flag"))
+        (port "C" - (ident "state"))
+        (port "D" - (ident "header"))
         (port "R" + (bits-type (int-lit 16)))))))

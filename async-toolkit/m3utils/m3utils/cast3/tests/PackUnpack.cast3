@@ -22,7 +22,7 @@ module PackUnpack;
       var fields : rtype;
     begin
       Instr?instr;
-      fields := unpack(instr);
+      fields := unpack(instr, rtype);
       Op!fields.op;
       Rs!fields.rs
     end

@@ -10,12 +10,14 @@ module InterpLogical;
   reveal T = process
     chp {
       var a, b : bool;
+    begin
       a := true; b := false;
       print(a && b);
       print(a && a);
       print(b || a);
       print(b || b);
       R!(a || b)
+    end
     }
   end;
 begin

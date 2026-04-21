@@ -9,8 +9,10 @@ module EnumMismatch;
   reveal T = process
     chp {
       *[ var c : color;
-         C?c;
-         F!c       (* ERROR: color # fruit *)
+         begin
+           C?c;
+           F!c       (* ERROR: color # fruit *)
+         end
        ]
     }
   end;

@@ -3,8 +3,9 @@
 (* supported at the interpreter level. This test documents the gap *)
 (* by calling an interface-level procedure (not yet wired to proc-table). *)
 interface InterpOpenArray;
-  procedure double(-x : nat[8]) : nat[8]
-    = ( double := x + x );
+  procedure double(-x : nat[8]) : nat[8] = begin
+    double := x + x
+  end;
   type T <: process (+R : port nat[16]);
 end InterpOpenArray.
 
@@ -12,9 +13,11 @@ module InterpOpenArray;
   reveal T = process
     chp {
       var x : nat[16];
+    begin
       x := double(25);
       print(x);
       R!x
+    end
     }
   end;
 begin

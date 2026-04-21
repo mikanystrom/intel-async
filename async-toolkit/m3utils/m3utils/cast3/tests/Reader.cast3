@@ -9,7 +9,7 @@ end Writer.
 
 module RW exports Reader, Writer;
   reveal T = process
-    chp { var x : nat[8]; W?x; R!x }
+    chp { var x : nat[8]; begin W?x; R!x end }
   end;
 begin
 end RW.

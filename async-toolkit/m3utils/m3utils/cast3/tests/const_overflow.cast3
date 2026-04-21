@@ -9,8 +9,10 @@ module ConstOverflow;
   reveal T = process
     chp {
       var x : small;
+    begin
       x := MAX;
       R!x
+    end
     }
   end;
 begin

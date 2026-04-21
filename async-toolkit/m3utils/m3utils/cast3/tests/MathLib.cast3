@@ -1,13 +1,17 @@
 (* Pure function with CHP body, const computed at elaboration time *)
 interface MathLib;
   procedure min(-a : nat; -b : nat) : nat
-    = ( [ a <= b -> min := a
+    = begin
+        [ a <= b -> min := a
         : a > b  -> min := b
-        ] );
+        ]
+      end;
   procedure max(-a : nat; -b : nat) : nat
-    = ( [ a >= b -> max := a
+    = begin
+        [ a >= b -> max := a
         : a < b  -> max := b
-        ] );
+        ]
+      end;
   const LIMIT = min(100, 255);
   const RANGE = max(0, LIMIT - 50);
 end MathLib.

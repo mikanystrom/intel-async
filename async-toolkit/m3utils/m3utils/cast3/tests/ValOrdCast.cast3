@@ -10,10 +10,12 @@ module ValOrdCast;
     chp {
       var r : raw_addr;
       var v : virt_addr;
+    begin
       *[ R?r;
          v := val(ord(r), virt_addr);
          V!v
        ]
+    end
     }
   end;
 begin

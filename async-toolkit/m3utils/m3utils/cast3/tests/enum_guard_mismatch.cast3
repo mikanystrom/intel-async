@@ -11,11 +11,13 @@ module EnumGuard;
     chp {
       var s : state;
       var m : mode;
-      m := idle;
-      *[ S?s;
-         [ s = m -> skip    (* ERROR: state # mode, even though both have 'idle' *)
+      begin
+        m := idle;
+        *[ S?s;
+           [ s = m -> skip    (* ERROR: state # mode, even though both have 'idle' *)
+           ]
          ]
-       ]
+      end
     }
   end;
 begin

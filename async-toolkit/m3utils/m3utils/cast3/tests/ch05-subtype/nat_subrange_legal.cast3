@@ -8,11 +8,14 @@ end NatSubrangeLegal.
 module NatSubrangeLegal;
   reveal T = process
     chp {
-      var n : narrow;
-      var w : wide;
-      n := 50;
-      w := n;
-      R!w
+      var
+        n : narrow;
+        w : wide;
+      begin
+        n := 50;
+        w := n;
+        R!w
+      end
     }
   end;
 begin

@@ -1,0 +1,11 @@
+(* Cannot assign enum of type A to variable of type B *)
+interface NegEnumCrossType;
+  type Shape = { CIRCLE, SQUARE };
+  type Color = { RED, GREEN };
+  type T <: process ();
+end NegEnumCrossType.
+module NegEnumCrossType;
+  reveal T = process
+    chp { var s : Shape; var c : Color; begin s := CIRCLE; c := s; print(c) end }
+  end;
+begin end NegEnumCrossType.

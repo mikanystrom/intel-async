@@ -1,0 +1,86 @@
+(* Pipeline3: Source → Stage1(+1) → Stage2(*2) → Sink.
+   Four processes, three channels.  Tests multi-stage pipeline. *)
+
+interface Gen;
+  type T <: process (+Out : port nat[8]);
+end Gen.
+
+module Gen;
+  reveal T = process
+    chp {
+      Out!5;
+      Out!10;
+      Out!15
+    }
+  end;
+begin end Gen.
+
+interface Add1;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end Add1.
+
+module Add1;
+  reveal T = process
+    chp {
+      *[
+        var x : nat[8];
+        begin L?x; x += 1; R!x end
+      ]
+    }
+  end;
+begin end Add1.
+
+interface Dbl;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end Dbl.
+
+module Dbl;
+  reveal T = process
+    chp {
+      *[
+        var x : nat[8];
+        begin
+          L?x;
+          x *= 2;
+          R!x
+        end
+      ]
+    }
+  end;
+begin end Dbl.
+
+interface Drn;
+  type T <: process (-In : port nat[8]; +Done : port nat[8]);
+end Drn.
+
+module Drn;
+  reveal T = process
+    chp {
+      var a, b, c : nat[8];
+      begin
+        In?a; print(a);
+        In?b; print(b);
+        In?c; print(c);
+        Done!c
+      end
+    }
+  end;
+begin end Drn.
+
+interface Pipeline3;
+  type T <: process (+Done : port nat[8]);
+end Pipeline3.
+
+module Pipeline3;
+  reveal T = process
+    subcells {
+      var c1 : channel(nat[8]);
+      var c2 : channel(nat[8]);
+      var c3 : channel(nat[8]);
+      var gen  : new Gen.T(c1);
+      var add  : new Add1.T(c1, c2);
+      var dbl  : new Dbl.T(c2, c3);
+      var drn  : new Drn.T(c3, Done);
+    }
+  end;
+begin end Pipeline3.

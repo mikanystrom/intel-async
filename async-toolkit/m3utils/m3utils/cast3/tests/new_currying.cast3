@@ -1,5 +1,5 @@
 (* Generic instantiation — positional *)
-interface FIFO(Elem : interface, Depth : nat);
+interface FIFO(Elem : interface; Depth : nat);
   type T <: process ();
 end FIFO.
 
@@ -8,7 +8,9 @@ interface ElemData;
 end ElemData.
 
 (* Full positional instantiation *)
-interface WordFIFO4 = FIFO(ElemData, 4) end WordFIFO4.
+interface WordFIFO4 = FIFO(ElemData, 4);
+end WordFIFO4.
 
 (* Another instantiation *)
-interface WordFIFO8 = FIFO(ElemData, 8) end WordFIFO8.
+interface WordFIFO8 = FIFO(ElemData, 8);
+end WordFIFO8.

@@ -21,26 +21,23 @@ module FPMulMultiply;
   reveal T = process
     chp {
       var inp : FPPipelineTypes.stage_data;
-      var ra  : bits[32];
-      var rb  : bits[32];
-      var out : FPPipelineTypes.stage_data;
-
-      var BIAS    : nat = 127;
-      var QNAN_BIT   : nat = 16_00400000;
-      var CANON_QNAN : nat = 16_7FC00000;
-      var POS_INF    : nat = 16_7F800000;
-
+          ra  : bits[32];
+          rb  : bits[32];
+          out : FPPipelineTypes.stage_data;
+          BIAS    : nat := 127;
+          QNAN_BIT   : nat := 16_00400000;
+          CANON_QNAN : nat := 16_7FC00000;
+          POS_INF    : nat := 16_7F800000;
       begin
       *[ In?inp, RawA?ra, RawB?rb;
 
          (* Unpack stage 1 fields *)
-         var s1 : FPPipelineTypes.stage1_fields = unpack(inp);
-
-         var r_sign : bits[1] = s1.a_sign ^ s1.b_sign;
-
-         var is_special     : bits[1]  = 0;
-         var special_result : bits[32] = 0;
-         var special_flags  : bits[4]  = 0;
+         var s1 : FPPipelineTypes.stage1_fields := unpack(inp, FPPipelineTypes.stage1_fields);
+             r_sign : bits[1] := s1.a_sign ^ s1.b_sign;
+             is_special     : bits[1]  := 0;
+             special_result : bits[32] := 0;
+             special_flags  : bits[4]  := 0;
+         begin
 
          (* ---- Special cases ---- *)
          [ s1.a_is_nan = 1 ->
@@ -73,13 +70,15 @@ module FPMulMultiply;
          [] else -> skip
          ];
 
-         var r_exp  : nat      = 0;
-         var r_mant : bits[26] = 0;
-         var flags  : bits[4]  = 0;
+         var r_exp  : nat      := 0;
+             r_mant : bits[26] := 0;
+             flags  : bits[4]  := 0;
+         begin
 
          #[ is_special = 0 ->
              (* Multiply mantissas: 24-bit * 24-bit -> 48-bit *)
-             var product : bits[48] = s1.a_mant * s1.b_mant;
+             var product : bits[48] := s1.a_mant * s1.b_mant;
+             begin
 
              (* Add exponents, subtract bias *)
              r_exp := s1.a_exp + s1.b_exp - BIAS;
@@ -91,10 +90,12 @@ module FPMulMultiply;
              [] else ->
                  r_mant := product{46:23}
              ]
+             end
          ];
 
          (* Pack result via record *)
          var sr : FPPipelineTypes.stage_result_fields;
+         begin
          sr.is_special     := is_special;
          sr.special_result := special_result;
          sr.special_flags  := special_flags;
@@ -107,6 +108,9 @@ module FPMulMultiply;
          out := pack(sr);
 
          Out!out
+         end
+         end
+         end
        ]
       end
     }

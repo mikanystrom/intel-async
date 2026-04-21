@@ -10,20 +10,23 @@ interface GCDUnit(W : nat);
   );
 end GCDUnit.
 
-module GCDUnit(W : nat);
+module GCDUnit;
   reveal T = process
     chp {
       *[ var p : pair;
-         In?p;
-         var a : nat[W]; var b : nat[W];
-         a := p.a; b := p.b;
-         *[ [ a # b ->
-                [ a > b -> a := a - b
-                : b > a -> b := b - a
-                ]
-            ]
-          ];
-         Result!a
+         var a : nat[W];
+         var b : nat[W];
+         begin
+           In?p;
+           a := p.a; b := p.b;
+           *[ [ a # b ->
+                  [ a > b -> a := a - b
+                  : b > a -> b := b - a
+                  ]
+              ]
+            ];
+           Result!a
+         end
        ]
     }
   end;
@@ -40,18 +43,18 @@ interface DualGCD(W : nat);
   );
 end DualGCD.
 
-module DualGCD(W : nat);
+module DualGCD;
   import GCDUnit;
   reveal T = process
     subcells {
       var r0 : channel(nat[W]);
       var r1 : channel(nat[W]);
-      var g0 : GCDUnit.T(W)(In0, r0);
-      var g1 : GCDUnit.T(W)(In1, r1);
+      var g0 : new GCDUnit(W).T(In0, r0);
+      var g1 : new GCDUnit(W).T(In1, r1);
     }
     chp {
-      *[ [ #r0 -> var v : nat[W]; r0?v; Result!v
-         : #r1 -> var v : nat[W]; r1?v; Result!v
+      *[ [ #r0 -> var v : nat[W]; begin r0?v; Result!v end
+         : #r1 -> var v : nat[W]; begin r1?v; Result!v end
          ]
        ]
     }

@@ -14,7 +14,9 @@ module FromImport;
   reveal T = process
     chp {
       var x : word;
-      *[ L?x; R!x ]
+      begin
+        *[ L?x; R!x ]
+      end
     }
   end;
 begin

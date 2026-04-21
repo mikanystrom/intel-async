@@ -9,10 +9,12 @@ module DecodeFunc;
     chp {
       var raw : bits[2];
       var o : op;
-      *[ Raw?raw;
-         o := decode(raw, op);
-         Op!o
-       ]
+      begin
+        *[ Raw?raw;
+           o := decode(raw, op);
+           Op!o
+         ]
+      end
     }
   end;
 begin

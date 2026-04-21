@@ -7,7 +7,9 @@ module ProcessRevealSubtype;
   reveal Base = process
     chp {
       var x : nat[8];
-      *[ L?x; R!(x + 1) ]
+      begin
+        *[ L?x; R!(x + 1) ]
+      end
     }
   end;
 begin

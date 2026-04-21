@@ -2,6 +2,6 @@
   (interface "Types"
     (type-def "word" (bits-type (int-lit 32))))
   (interface "User"
-    (import "Types")
+    (import (ident "Types"))
     (type-opaque "T" (process-type
-        (port "L" - (qualified-type "Types" "word"))))))
+        (port "L" - (field-access (ident "Types") "word"))))))

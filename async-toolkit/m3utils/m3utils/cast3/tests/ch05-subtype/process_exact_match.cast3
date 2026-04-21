@@ -7,7 +7,9 @@ module ProcessExactMatch;
   reveal Base = process
     chp {
       var x : nat[8];
-      *[ L?x; R!x ]
+      begin
+        *[ L?x; R!x ]
+      end
     }
   end;
 begin

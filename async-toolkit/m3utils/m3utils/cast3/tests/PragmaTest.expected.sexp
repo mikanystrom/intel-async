@@ -5,7 +5,7 @@
         (port "M" - (bits-type (int-lit 8)))
         (port "R" + (bits-type (int-lit 8))))))
   (module "PragmaTest" (exports "PragmaTest")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "y" (bits-type (int-lit 8))) (chp-block (loop
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "y" (bits-type (int-lit 8))) (loop
           (seq (pragma "schedule_together" ((ident "L") (ident "M"))) (par (recv (ident "L") (ident "x")) (recv (ident "M") (ident "y"))) (pragma "max_cycles" ((int-lit 2))) (send (ident "R") (add (ident "x") (ident "y"))))))))))))

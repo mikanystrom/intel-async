@@ -28,24 +28,35 @@ module SHA256Compress;
     chp {
       *[
         var blk_w0 : SHA256Types.word;
-        var st_a   : SHA256Types.word;
+            st_a   : SHA256Types.word;
+        begin
         Block?blk_w0;
         State?st_a;
 
         (* === Step 2: Initialize working variables ===
            Simplified: only first word of state shown. *)
-        var a : SHA256Types.word; a := st_a;
-        var b : SHA256Types.word; b := st_a;
-        var c : SHA256Types.word; c := st_a;
-        var d : SHA256Types.word; d := st_a;
-        var e : SHA256Types.word; e := st_a;
-        var f : SHA256Types.word; f := st_a;
-        var g : SHA256Types.word; g := st_a;
-        var h : SHA256Types.word; h := st_a;
+        var a : SHA256Types.word;
+            b : SHA256Types.word;
+            c : SHA256Types.word;
+            d : SHA256Types.word;
+            e : SHA256Types.word;
+            f : SHA256Types.word;
+            g : SHA256Types.word;
+            h : SHA256Types.word;
+        begin
+        a := st_a;
+        b := st_a;
+        c := st_a;
+        d := st_a;
+        e := st_a;
+        f := st_a;
+        g := st_a;
+        h := st_a;
 
         (* === Step 3: Round 0 (pattern for 64 rounds) === *)
         var T1 : SHA256Types.word;
-        var T2 : SHA256Types.word;
+            T2 : SHA256Types.word;
+        begin
         T1 := h + SHA256Types.Sigma1(e) + SHA256Types.Ch(e, f, g)
              + SHA256Types.K0 + blk_w0;
         T2 := SHA256Types.Sigma0(a) + SHA256Types.Maj(a, b, c);
@@ -56,10 +67,17 @@ module SHA256Compress;
            In production: loop with K(t) and W(t) functions. *)
 
         (* === Step 4: Compute intermediate hash value === *)
-        var out_a : SHA256Types.word; out_a := st_a + a;
+        var out_a : SHA256Types.word;
+        begin
+        out_a := st_a + a;
 
         (* Send result *)
         Result!out_a
+
+        end (* out_a *)
+        end (* T1, T2 *)
+        end (* a..h *)
+        end (* blk_w0, st_a *)
        ]
     }
   end;

@@ -5,13 +5,13 @@
         (port "B" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "DetSel" (exports "DetSel")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (loop
+        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (loop
           (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (det-sel
                 (guard (gt (ident "a") (ident "b"))
                   (send (ident "R") (ident "a")))
                 (guard (gt (ident "b") (ident "a"))
                   (send (ident "R") (ident "b")))
                 (guard (eq (ident "a") (ident "b"))
-                  (send (ident "R") (ident "a"))))))))))))
+                  (send (ident "R") (ident "a")))))))))))))

@@ -9,10 +9,12 @@ module TestIO;
   reveal T = process
     chp {
       var x : bits[32];
-      x := IOLib.readWord(0);
       var y : bits[32];
-      y := IOLib.addWords(x, x);
-      print(y)
+      begin
+        x := IOLib.readWord(0);
+        y := IOLib.addWords(x, x);
+        print(y)
+      end
     }
   end;
 begin

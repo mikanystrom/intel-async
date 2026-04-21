@@ -8,11 +8,13 @@ module RuntimeLoop;
     chp {
       var n : nat[8];
       var sum : nat[16];
-      *[ Count?n;
-         sum := 0;
-         <i : n : sum := sum + i >;
-         Sum!sum
-       ]
+      begin
+        *[ Count?n;
+           sum := 0;
+           (; i : n : sum := sum + i );
+           Sum!sum
+         ]
+      end
     }
   end;
 begin

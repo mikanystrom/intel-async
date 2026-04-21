@@ -1,12 +1,15 @@
 (* Ternary expressions — using selection as workaround *)
 (* The ? : operator is not yet in the parser *)
 interface TernaryWorkaround;
-  procedure max(-a : nat; -b : nat) : nat
-    = ( [ a >= b -> max := a : a < b -> max := b ] );
-  procedure min(-a : nat; -b : nat) : nat
-    = ( [ a <= b -> min := a : a > b -> min := b ] );
-  procedure clamp(-x : nat; -lo : nat; -hi : nat) : nat
-    = ( clamp := min(max(x, lo), hi) );
+  procedure max(-a : nat; -b : nat) : nat = begin
+    [ a >= b -> max := a : a < b -> max := b ]
+  end max;
+  procedure min(-a : nat; -b : nat) : nat = begin
+    [ a <= b -> min := a : a > b -> min := b ]
+  end min;
+  procedure clamp(-x : nat; -lo : nat; -hi : nat) : nat = begin
+    clamp := min(max(x, lo), hi)
+  end clamp;
   const CLAMPED = clamp(500, 0, 255);
   type T <: process (-L : port nat[8]; +R : port nat[8]);
 end TernaryWorkaround.
@@ -15,7 +18,9 @@ module TernaryWorkaround;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       *[ L?x; R!clamp(x, 10, 200) ]
+    end
     }
   end;
 begin

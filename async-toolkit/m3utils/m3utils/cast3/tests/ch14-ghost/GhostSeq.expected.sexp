@@ -5,7 +5,7 @@
         (port "R" + (nat-sugar-type (int-lit 8)))))
     (ghost-var "trace" (seq-type (nat-unbounded))))
   (module "GhostSeq" (exports "GhostSeq")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (chp-block (loop
-          (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "trace") (call (ident "append") (ident "trace") (ident "x"))) (send (ident "R") (ident "x")))))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
+          (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "trace") (call "append" (ident "trace") (ident "x"))) (send (ident "R") (ident "x")))))))))))

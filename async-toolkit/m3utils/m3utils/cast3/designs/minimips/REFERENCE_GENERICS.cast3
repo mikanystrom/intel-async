@@ -40,7 +40,7 @@ module SkidBuffer;
     begin
       i := 0;
       *[ L ? stage[0];
-         <i : 1..Depth-1 : stage[i] := stage[i-1] >;
+         (; i : 1..Depth-1 : stage[i] := stage[i-1] );
          R ! stage[Depth-1]
       ]
     end
@@ -177,11 +177,15 @@ end Pipeline.
 // FILE 6: instantiation.cast3 — Concrete systems
 // ====================================================================
 
-(* Three pipelines, same structure, different buffer implementations *)
+(* Three pipelines, same structure, different buffer implementations.
+   Commented out: the manual documents derived-interface syntax
+     interface FastPipe = Pipeline(8, SkidBuffer(8, 2));
+   but the parser does not accept parameterized derived interfaces.
+   See REFGENERICS_CONTRADICTIONS.md. *)
 
-interface FastPipe    = Pipeline(8, SkidBuffer(8, 2));
-interface DeepPipe    = Pipeline(8, FIFOBuffer(8, 16));
-interface MinimalPipe = Pipeline(8, WireBuffer(8));
+(* interface FastPipe    = Pipeline(8, SkidBuffer(8, 2)); end FastPipe.    *)
+(* interface DeepPipe    = Pipeline(8, FIFOBuffer(8, 16)); end DeepPipe.   *)
+(* interface MinimalPipe = Pipeline(8, WireBuffer(8)); end MinimalPipe.    *)
 
 
 // ====================================================================
@@ -225,7 +229,7 @@ module TypedSkidBuffer;
     var i     : nat;
     begin
       *[ L ? stage[0];
-         <i : 1..Depth-1 : stage[i] := stage[i-1] >;
+         (; i : 1..Depth-1 : stage[i] := stage[i-1] );
          R ! stage[Depth-1]
       ]
     end
@@ -262,13 +266,16 @@ end TypedWireBuffer.
 // FILE 10: typed instantiations
 // ====================================================================
 
+(* Commented out: same derived-interface parameter issue.
+   See REFGENERICS_CONTRADICTIONS.md. *)
+
 (* Buffer bytes with 4-deep skid *)
-interface ByteSkid = TypedSkidBuffer(Elem(8), 4);
+(* interface ByteSkid = TypedSkidBuffer(Elem(8), 4); end ByteSkid.   *)
 
 (* Buffer 32-bit words with wire *)
-interface WordWire = TypedWireBuffer(Elem(32));
+(* interface WordWire = TypedWireBuffer(Elem(32)); end WordWire.     *)
 
 (* Buffer pairs with 2-deep skid *)
-interface PairSkid = TypedSkidBuffer(ElemPair, 2);
+(* interface PairSkid = TypedSkidBuffer(ElemPair, 2); end PairSkid.  *)
 
 (* All three are TypedBuffer(X).T for their respective element types *)

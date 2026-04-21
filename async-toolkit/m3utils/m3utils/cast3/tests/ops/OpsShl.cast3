@@ -7,12 +7,14 @@ module OpsShl;
   reveal T = process
     chp {
       var a, c : bits[16];
-      a := 1;
-      c := a << 1;
-      c := a << 4;
-      c := a << 8;
-      c := 16_FF << 4;
-      R!c
+      begin
+        a := 1;
+        c := a << 1;
+        c := a << 4;
+        c := a << 8;
+        c := 16_FF << 4;
+        R!c
+      end
     }
   end;
 begin

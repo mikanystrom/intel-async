@@ -8,13 +8,15 @@ module GhostSeqTest;
   reveal T = process
     chp {
       var x : nat[8];
-      ghost var t : seq of nat;
-    begin
-      *[ L?x;
-         ghost t := append(t, x);
-         R!x
-       ]
-    end
+      begin
+        ghost var t : seq of nat;
+        begin
+          *[ L?x;
+             ghost t := append(t, x);
+             R!x
+           ]
+        end
+      end
     }
   end;
 begin

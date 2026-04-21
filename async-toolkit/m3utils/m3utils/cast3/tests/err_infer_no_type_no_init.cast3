@@ -1,0 +1,12 @@
+(* Negative: var with no type and no initializer — parse error *)
+interface ErrNoTypeNoInit;
+  type T <: process (+R : port nat[8]);
+end ErrNoTypeNoInit.
+module ErrNoTypeNoInit;
+  reveal T = process (+R : port nat[8]) =
+  chp {
+    var x;
+    begin R ! 0 end
+  }
+  end;
+begin end ErrNoTypeNoInit.

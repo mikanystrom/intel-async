@@ -1,0 +1,11 @@
+(* Cannot assign record of wrong type *)
+interface NegRecordMismatch;
+  type Point = record x : nat[8]; y : nat[8] end;
+  type Color = record r : nat[8]; g : nat[8]; b : nat[8] end;
+  type T <: process ();
+end NegRecordMismatch.
+module NegRecordMismatch;
+  reveal T = process
+    chp { var p : Point; var c : Color; begin p := c; print(p) end }
+  end;
+begin end NegRecordMismatch.

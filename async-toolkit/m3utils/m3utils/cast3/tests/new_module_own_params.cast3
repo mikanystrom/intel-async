@@ -5,14 +5,14 @@ end Stage.
 
 module Stage;
   reveal T = process
-    chp { var x : bits[W]; *[ L?x; R!x ] }
+    chp { var x : bits[W]; begin *[ L?x; R!x ] end }
   end;
 begin
 end Stage.
 
-module FastStage(K : nat) exports Stage;
+module FastStage exports Stage;
   reveal T = process
-    chp { var x : bits[W]; *[ L?x; R!(x + K) ] }
+    chp { var x : bits[W]; begin *[ L?x; R!(x + K) ] end }
   end;
 begin
 end FastStage.

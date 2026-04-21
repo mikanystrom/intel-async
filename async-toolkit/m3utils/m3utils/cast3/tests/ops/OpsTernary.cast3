@@ -1,6 +1,4 @@
-(* Test: ternary ? : expression *)
-(* The ? : operator is documented in the manual but not yet in the parser. *)
-(* Use selection as workaround. *)
+(* Test: selection as conditional — deterministic selection with else *)
 interface OpsTernary;
   type T <: process (+R : port nat[16]);
 end OpsTernary.
@@ -9,9 +7,11 @@ module OpsTernary;
   reveal T = process
     chp {
       var x, y, r : nat[16];
-      x := 5; y := 10;
-      [ x > y -> r := x : x <= y -> r := y ];
-      R!r
+      begin
+        x := 5; y := 10;
+        [ x > y -> r := x [] else -> r := y ];
+        R!r
+      end
     }
   end;
 begin

@@ -8,7 +8,7 @@
         (port "L" - (bits-type (int-lit 16)))
         (port "R" + (bits-type (int-lit 16))))))
   (module "PackUnpack" (exports "PackUnpack")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "raw" (bits-type (int-lit 16))) (var-decl "h" (named-type "header")) (chp-block (loop
-          (seq (recv (ident "L") (ident "raw")) (assign (ident "h") (unpack (ident "raw") (named-type "header"))) (send (ident "R") (pack (ident "h"))))))))))))
+        (chp-block (seq (var-decl "raw" (bits-type (int-lit 16))) (var-decl "h" (ident "header")) (loop
+          (seq (recv (ident "L") (ident "raw")) (assign (ident "h") (unpack (ident "raw") (ident "header"))) (send (ident "R") (call "pack" (ident "h"))))))))))))

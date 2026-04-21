@@ -7,7 +7,9 @@ module RecvWrongType;
   reveal T = process
     chp {
       var x : bits[16];
-      L?x
+      begin
+        L?x
+      end
     }
   end;
 begin

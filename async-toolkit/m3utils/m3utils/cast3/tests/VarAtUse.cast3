@@ -7,13 +7,16 @@ module VarAtUse;
   reveal T = process
     chp {
       *[ var x : nat[16];
+         var lo : nat[8];
+         var hi : nat[8];
+       begin
          L?x;
-         var lo : nat[8] = x % 256;
-         var hi : nat[8] = x / 256;
+         lo := x % 256;
+         hi := x / 256;
          [ hi > 0 -> R!hi
          : hi = 0 -> R!lo
          ]
-       ]
+       end ]
     }
   end;
 begin

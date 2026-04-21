@@ -6,7 +6,7 @@ end IncrDecr.
 module IncrDecr;
   reveal T = process
     chp {
-      var x : nat[8] = 5;
+      var x : nat[8] := 5;
       begin
         x++;
         R!x;

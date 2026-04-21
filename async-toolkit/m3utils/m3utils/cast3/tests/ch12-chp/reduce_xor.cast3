@@ -7,7 +7,7 @@ module ReduceXor;
       var a : array [0..3] of bits[8];
       begin
         a[0] := 0xAA; a[1] := 0x55; a[2] := 0xFF; a[3] := 0x00;
-        R!(<^ i : 4 : a[i]>)
+        R!((^ i : 4 : a[i]))
       end
     }
   end;

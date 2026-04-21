@@ -1,0 +1,15 @@
+(* Negative: assign integer to bool variable — type error *)
+interface ErrTypeMismatchAssign;
+  type T <: process (+R : port nat[8]);
+end ErrTypeMismatchAssign.
+module ErrTypeMismatchAssign;
+  reveal T = process (+R : port nat[8]) =
+  chp {
+    var x : bool;
+    begin
+      x := 42;
+      R ! 0
+    end
+  }
+  end;
+begin end ErrTypeMismatchAssign.

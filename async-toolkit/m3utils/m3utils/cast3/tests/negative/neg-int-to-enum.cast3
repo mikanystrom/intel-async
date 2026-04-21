@@ -1,0 +1,10 @@
+(* Integer is not enum — must use val() *)
+interface NegIntToEnum;
+  type Color = { RED, GREEN, BLUE };
+  type T <: process ();
+end NegIntToEnum.
+module NegIntToEnum;
+  reveal T = process
+    chp { var c : Color; begin c := 1; print(c) end }
+  end;
+begin end NegIntToEnum.

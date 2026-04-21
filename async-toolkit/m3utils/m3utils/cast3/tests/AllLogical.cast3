@@ -8,6 +8,7 @@ module AllLogical;
     chp {
       var a, b : bits[16];
       var r : bits[16];
+    begin
       *[ A?a; B?b;
          r := a & b;
          r := a | b;
@@ -17,6 +18,7 @@ module AllLogical;
          r := a >> 4;
          R!r
        ]
+    end
     }
   end;
 begin

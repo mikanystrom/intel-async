@@ -3,13 +3,17 @@ interface Buf(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Buf.
 
+interface Buf8 = Buf(8); end Buf8.
+interface Buf16 = Buf(16); end Buf16.
+
 module BadWiring;
-  import Buf;
+  import Buf8;
+  import Buf16;
   reveal T = process
     subcells {
       var mid : channel(bits[8]);
-      var s0 : Buf.T(8)(L, mid);
-      var s1 : Buf.T(16)(mid, R);
+      var s0 : Buf8.T(L, mid);
+      var s1 : Buf16.T(mid, R);
     }
   end;
 begin

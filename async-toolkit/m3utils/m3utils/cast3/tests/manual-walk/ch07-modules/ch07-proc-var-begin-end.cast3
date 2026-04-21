@@ -6,7 +6,7 @@ end ProcVarBegin.
 module ProcVarBegin;
   procedure compute(-x : nat) : nat =
   var
-    var temp : nat;
+    temp : nat;
   begin
     temp := x * 2;
     compute := temp
@@ -15,4 +15,5 @@ module ProcVarBegin;
   reveal T = process (+R : port nat[8]) =
   chp { R!compute(21) }
   end;
+begin
 end ProcVarBegin.

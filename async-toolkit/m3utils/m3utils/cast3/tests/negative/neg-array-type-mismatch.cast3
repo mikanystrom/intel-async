@@ -1,0 +1,11 @@
+(* Cannot assign array with wrong element type *)
+interface NegArrayTypeMismatch;
+  type IntArr = array [0..3] of nat[8];
+  type BoolArr = array [0..3] of bool;
+  type T <: process ();
+end NegArrayTypeMismatch.
+module NegArrayTypeMismatch;
+  reveal T = process
+    chp { var a : IntArr; var b : BoolArr; begin a := b; print(a) end }
+  end;
+begin end NegArrayTypeMismatch.

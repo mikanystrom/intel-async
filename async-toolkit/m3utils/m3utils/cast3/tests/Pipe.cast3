@@ -1,7 +1,8 @@
 (* 13. Partial instantiation — positional only for now *)
 (* Full currying with named params is a future feature *)
-interface Pipe(W : nat, depth : nat);
+interface Pipe(W : nat; depth : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Pipe.
 
-interface Pipe8 = Pipe(8, 2) end Pipe8.
+interface Pipe8 = Pipe(8, 2);
+end Pipe8.

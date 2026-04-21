@@ -1,0 +1,11 @@
+(* bitsize() and bytesize() — manual §13.9 *)
+(* Interp: handled — bitsize/bytesize in eval-expr *)
+interface BitsizeBytesize;
+  type word = bits[32];
+  type byte = bits[8];
+  type nibble = bits[9];
+  const W32 = bitsize(word);
+  const W8  = bitsize(byte);
+  const B8  = bytesize(byte);
+  const B9  = bytesize(nibble);
+end BitsizeBytesize.

@@ -10,22 +10,22 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "PortCompatSource" (exports "PortCompatSource")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
         (send (ident "Out") (int-lit 42))))))
   (module "PortCompatSink" (exports "PortCompatSink")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (recv (ident "In") (ident "x")) (skip))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "x")) (skip))))))))
   (module "PortCompatTop" (exports "PortCompatTop")
-    (import "PortCompatSource")
-    (import "PortCompatSink")
-    (reveal "T" (process
+    (import (ident "PortCompatSource"))
+    (import (ident "PortCompatSink"))
+    (reveal (ident "T") (process
       (subcells
         (chan-decl "c" (channel-type (nat-sugar-type (int-lit 8))))
         (new-instance "src"
-          (qualified-type "PortCompatSource" "T")
+          (field-access (ident "PortCompatSource") "T")
           (bindings (ident "c")))
         (new-instance "snk"
-          (qualified-type "PortCompatSink" "T")
+          (field-access (ident "PortCompatSink") "T")
           (bindings (ident "c"))))))))

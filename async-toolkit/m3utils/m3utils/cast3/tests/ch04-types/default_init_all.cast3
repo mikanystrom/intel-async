@@ -12,12 +12,14 @@ module DefaultInitAll;
       var s : sbits[8];
       var flag : bool;
       var c : color;
-      (* all should be at their defaults *)
-      R!(n);
-      R!(b);
-      R!(s);
-      R!(b2i(flag));
-      R!(ord(c))
+      begin
+        (* all should be at their defaults *)
+        R!(n);
+        R!(b);
+        R!(s);
+        R!(b2i(flag));
+        R!(ord(c))
+      end
     }
   end;
 begin

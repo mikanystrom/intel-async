@@ -16,11 +16,13 @@ end SignedBitsize.
 module SignedBitsize;
   reveal T = process
     chp {
-      *[ var a : narrow; var b : byte;
+      *[ var a : narrow;
+         var b : byte;
+       begin
          A?a; B?b;
          NarrowSize!NARROW_BITS;
          ByteSize!BYTE_BITS
-       ]
+       end ]
     }
   end;
 begin

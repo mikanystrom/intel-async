@@ -7,9 +7,10 @@ module SubtypeFail;
   reveal T = process
     chp {
       *[ var x : nat[0..999];
+       begin
          L?x;
          R!x       (* ERROR: nat[0..999] NOT <: nat[0..255] *)
-       ]
+       end ]
     }
   end;
 begin

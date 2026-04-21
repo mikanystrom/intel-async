@@ -21,10 +21,10 @@ interface CDCFifo;
 
   (* Gray code conversion *)
   procedure bin_to_gray(-b : bits[3]) : bits[3]
-    = ( bin_to_gray := b ^ (b >> 1) );
+    = begin bin_to_gray := b ^ (b >> 1) end;
 
   procedure gray_to_bin(-g : bits[3]) : bits[3]
-    = ( gray_to_bin := g ^ (g >> 1) ^ (g >> 2) );
+    = begin gray_to_bin := g ^ (g >> 1) ^ (g >> 2) end;
 
   type T <: process (
     (* Write side *)
@@ -44,18 +44,18 @@ module CDCFifo;
       var buf : array [0..3] of bits[32];
 
       (* Write pointer (binary + gray) *)
-      var wr_ptr   : bits[3] = 0;
-      var wr_gray  : bits[3] = 0;
+      wr_ptr   : bits[3] := 0;
+      wr_gray  : bits[3] := 0;
 
       (* Read pointer (binary + gray) *)
-      var rd_ptr   : bits[3] = 0;
-      var rd_gray  : bits[3] = 0;
+      rd_ptr   : bits[3] := 0;
+      rd_gray  : bits[3] := 0;
 
       (* Synchronized copies (2-flop synchronizer output) *)
       (* In real RTL these are in the other clock domain;  *)
       (* here we model the synchronized value directly.    *)
-      var wr_gray_sync : bits[3] = 0;  (* wr_gray seen by reader *)
-      var rd_gray_sync : bits[3] = 0;  (* rd_gray seen by writer *)
+      wr_gray_sync : bits[3] := 0;  (* wr_gray seen by reader *)
+      rd_gray_sync : bits[3] := 0;  (* rd_gray seen by writer *)
 
     begin
       *[

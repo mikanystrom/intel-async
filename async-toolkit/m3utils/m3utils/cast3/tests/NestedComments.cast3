@@ -12,7 +12,9 @@ module NestedComments;
   reveal T = process
     chp {
       var x : nat[8]; // inline comment
-      *[ L?x; (* send it back *) R!x ]
+      begin
+        *[ L?x; (* send it back *) R!x ]
+      end
     }
   end;
 begin

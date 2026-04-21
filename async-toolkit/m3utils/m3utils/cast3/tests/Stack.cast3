@@ -7,7 +7,9 @@ module Stack;
   reveal T = process
     chp {
       var top : nat[8];
+    begin
       *[ Push?top; Pop!top ]
+    end
     }
   end;
 begin

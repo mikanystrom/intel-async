@@ -7,10 +7,12 @@ module OpsPostinc;
   reveal T = process
     chp {
       var x : nat[16];
-      x := 5;
-      x++;
-      x++;
-      R!x
+      begin
+        x := 5;
+        x++;
+        x++;
+        R!x
+      end
     }
   end;
 begin

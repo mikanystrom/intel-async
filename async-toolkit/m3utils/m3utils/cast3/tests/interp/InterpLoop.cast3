@@ -7,10 +7,12 @@ module InterpLoop;
   reveal T = process
     chp {
       var n : nat[8];
+    begin
       n := 3;
       *[ [ n > 0 -> print(n); n := n - 1 ] ];
       print(n);
       R!n
+    end
     }
   end;
 begin

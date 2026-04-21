@@ -9,8 +9,10 @@ module OpInMembership;
   reveal T = process
     chp {
       var o : op;
-      o := add;
-      R!(o in arith)
+      begin
+        o := add;
+        R!(o in arith)
+      end
     }
   end;
 begin

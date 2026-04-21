@@ -9,4 +9,5 @@ module ConstMod;
   reveal T = process (+R : port nat[WIDTH]) =
   chp { R!HALF }
   end;
+begin
 end ConstMod.

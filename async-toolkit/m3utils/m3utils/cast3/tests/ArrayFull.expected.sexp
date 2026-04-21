@@ -2,12 +2,12 @@
   (interface "ArrayFull"
     (const-def "N" (int-lit 4))
     (type-def "word" (bits-type (int-lit 32)))
-    (type-def "schedule" (array-type (int-lit 0) (sub (ident "N") (int-lit 1)) (named-type "word")))
+    (type-def "schedule" (array-type (int-lit 0) (sub (ident "N") (int-lit 1)) (ident "word")))
     (const-def "INIT0" (hex-lit 1779033703))
     (type-opaque "T" (process-type
-        (port "In" - (named-type "schedule"))
-        (port "Out" + (named-type "word")))))
+        (port "In" - (ident "schedule"))
+        (port "Out" + (ident "word")))))
   (module "ArrayFull" (exports "ArrayFull")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "w" (named-type "schedule")) (var-decl "acc" (named-type "word")) (recv (ident "In") (ident "w")) (assign (ident "acc") (array-access (ident "w") (int-lit 0))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 1)))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 2)))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 3)))) (send (ident "Out") (ident "acc"))))))))
+        (chp-block (seq (var-decl "w" (ident "schedule")) (var-decl "acc" (ident "word")) (seq (recv (ident "In") (ident "w")) (assign (ident "acc") (array-access (ident "w") (int-lit 0))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 1)))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 2)))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 3)))) (send (ident "Out") (ident "acc"))))))))))

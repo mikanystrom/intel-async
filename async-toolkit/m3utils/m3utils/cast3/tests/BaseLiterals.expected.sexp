@@ -10,6 +10,6 @@
     (type-opaque "T" (process-type
         (port "R" + (nat-sugar-type (int-lit 16))))))
   (module "BaseLiterals" (exports "BaseLiterals")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
         (send (ident "R") (int-lit 255)))))))

@@ -1,0 +1,184 @@
+\indexentry{identifier|hyperpage}{13}
+\indexentry{by@\texttt{by}|hyperpage}{13}
+\indexentry{reserved words|hyperpage}{13}
+\indexentry{literal!integer|hyperpage}{13}
+\indexentry{0x@\texttt{0x} (hex literal)|hyperpage}{13}
+\indexentry{0b@\texttt{0b} (binary literal)|hyperpage}{13}
+\indexentry{0o@\texttt{0o} (octal literal)|hyperpage}{13}
+\indexentry{literal!boolean|hyperpage}{14}
+\indexentry{true@\texttt{true}|hyperpage}{14}
+\indexentry{false@\texttt{false}|hyperpage}{14}
+\indexentry{literal!string|hyperpage}{14}
+\indexentry{<=@\texttt{<=}|hyperpage}{14}
+\indexentry{>=@\texttt{>=}|hyperpage}{14}
+\indexentry{in@\texttt{in}!set membership|hyperpage}{14}
+\indexentry{..@\texttt{..}!range|hyperpage}{14}
+\indexentry{->@\texttt{->}!guard arrow|hyperpage}{14}
+\indexentry{comment!block \texttt{(* ... *)}|hyperpage}{15}
+\indexentry{comment!line \texttt{//}|hyperpage}{15}
+\indexentry{nat@\texttt{nat}!checked natural type|hyperpage}{16}
+\indexentry{type!nat|hyperpage}{16}
+\indexentry{int@\texttt{int}!checked integer type|hyperpage}{16}
+\indexentry{type!int|hyperpage}{16}
+\indexentry{bits@\texttt{bits}!truncating unsigned type|hyperpage}{16}
+\indexentry{type!bits|hyperpage}{16}
+\indexentry{sbits@\texttt{sbits}!truncating signed type|hyperpage}{17}
+\indexentry{type!sbits|hyperpage}{17}
+\indexentry{bool@\texttt{bool}|hyperpage}{17}
+\indexentry{type!bool|hyperpage}{17}
+\indexentry{type!string|hyperpage}{17}
+\indexentry{record@\texttt{record}|hyperpage}{18}
+\indexentry{type!record|hyperpage}{18}
+\indexentry{type!enumeration|hyperpage}{19}
+\indexentry{represents@\texttt{represents}|hyperpage}{19}
+\indexentry{type!represents|hyperpage}{19}
+\indexentry{onehot@\texttt{onehot}|hyperpage}{19}
+\indexentry{gray@\texttt{gray}|hyperpage}{19}
+\indexentry{rep@\texttt{rep}|hyperpage}{19}
+\indexentry{abstract@\texttt{abstract}|hyperpage}{19}
+\indexentry{decode@\texttt{decode}|hyperpage}{19}
+\indexentry{set@\texttt{set of}|hyperpage}{19}
+\indexentry{type!set|hyperpage}{19}
+\indexentry{array@\texttt{array}|hyperpage}{20}
+\indexentry{type!array|hyperpage}{20}
+\indexentry{of@\texttt{of}|hyperpage}{20}
+\indexentry{nil@\texttt{nil}|hyperpage}{20}
+\indexentry{type!nil|hyperpage}{20}
+\indexentry{channel@\texttt{channel}|hyperpage}{20}
+\indexentry{slack@\texttt{slack}|hyperpage}{20}
+\indexentry{new@\texttt{new}|hyperpage}{20}
+\indexentry{process@\texttt{process}|hyperpage}{21}
+\indexentry{type!process|hyperpage}{21}
+\indexentry{port@\texttt{port}!type constructor|hyperpage}{21}
+\indexentry{interface@\texttt{interface}|hyperpage}{24}
+\indexentry{type@\texttt{type}!declaration|hyperpage}{24}
+\indexentry{const@\texttt{const}!declaration|hyperpage}{24}
+\indexentry{<:@\texttt{<:}!opaque type bound|hyperpage}{24}
+\indexentry{module@\texttt{module}|hyperpage}{26}
+\indexentry{reveal@\texttt{reveal}!partial|hyperpage}{26}
+\indexentry{exports@\texttt{exports}|hyperpage}{27}
+\indexentry{generics|hyperpage}{29}
+\indexentry{parameter!generic|hyperpage}{29}
+\indexentry{import@\texttt{import}|hyperpage}{32}
+\indexentry{from@\texttt{from}!\texttt{from ... import}|hyperpage}{32}
+\indexentry{as@\texttt{as}!import renaming|hyperpage}{32}
+\indexentry{procedure@\texttt{procedure}|hyperpage}{33}
+\indexentry{task@\texttt{task}|hyperpage}{33}
+\indexentry{external@\texttt{external}|hyperpage}{33}
+\indexentry{chp@\texttt{chp}|hyperpage}{36}
+\indexentry{prs@\texttt{prs}|hyperpage}{36}
+\indexentry{env@\texttt{env}|hyperpage}{36}
+\indexentry{shared@\texttt{shared}!type constructor|hyperpage}{37}
+\indexentry{+-@\texttt{+-}!read-write direction|hyperpage}{37}
+\indexentry{statement|hyperpage}{40}
+\indexentry{statement!variable declaration|hyperpage}{40}
+\indexentry{:=@\texttt{:=}!assignment statement|hyperpage}{41}
+\indexentry{statement!assignment|hyperpage}{41}
+\indexentry{+=@\texttt{+=}!compound assignment|hyperpage}{41}
+\indexentry{-=@\texttt{-=}!compound assignment|hyperpage}{41}
+\indexentry{*=@\texttt{*=}!compound assignment|hyperpage}{41}
+\indexentry{++@\texttt{++}!increment|hyperpage}{41}
+\indexentry{--@\texttt{-{}-}!decrement|hyperpage}{41}
+\indexentry{skip@\texttt{skip}|hyperpage}{41}
+\indexentry{statement!skip|hyperpage}{41}
+\indexentry{abort@\texttt{abort}|hyperpage}{41}
+\indexentry{statement!abort|hyperpage}{41}
+\indexentry{;@\texttt{;}!sequential composition|hyperpage}{41}
+\indexentry{statement!sequential composition|hyperpage}{41}
+\indexentry{,@\texttt{,}!parallel composition|hyperpage}{41}
+\indexentry{statement!parallel composition|hyperpage}{41}
+\indexentry{guarded command|hyperpage}{42}
+\indexentry{[]@\texttt{[]}!deterministic separator|hyperpage}{42}
+\indexentry{:@\texttt{:}!nondeterministic separator|hyperpage}{42}
+\indexentry{else@\texttt{else}!guard|hyperpage}{42}
+\indexentry{[@\texttt{[...]}!selection|hyperpage}{42}
+\indexentry{statement!selection|hyperpage}{42}
+\indexentry{\#[@\texttt{\#[...]}!simple if|hyperpage}{42}
+\indexentry{statement!simple if|hyperpage}{42}
+\indexentry{*[@\texttt{*[...]}!repetition|hyperpage}{43}
+\indexentry{statement!repetition|hyperpage}{43}
+\indexentry{assert@\texttt{assert}|hyperpage}{43}
+\indexentry{statement!assert|hyperpage}{43}
+\indexentry{print@\texttt{print}|hyperpage}{44}
+\indexentry{statement!print|hyperpage}{44}
+\indexentry{(; i:N:body)@\texttt{(; i:N:body)}!counted loop|hyperpage}{44}
+\indexentry{statement!counted loop|hyperpage}{44}
+\indexentry{(, i:N:body)@\texttt{(, i:N:body)}!parallel replication|hyperpage}{44}
+\indexentry{reduce expression|hyperpage}{44}
+\indexentry{(+@\texttt{(+}!sum reduce|hyperpage}{44}
+\indexentry{(*@\texttt{(*}!product reduce|hyperpage}{44}
+\indexentry{(\&@\texttt{(\&}!and reduce|hyperpage}{44}
+\indexentry{(bar@\texttt{(\textbar}!or reduce|hyperpage}{44}
+\indexentry{(\^@\texttt{(\^{}}!xor reduce|hyperpage}{44}
+\indexentry{pragma@\texttt{pragma}|hyperpage}{45}
+\indexentry{statement!pragma|hyperpage}{45}
+\indexentry{expression|hyperpage}{46}
+\indexentry{precedence|hyperpage}{46}
+\indexentry{-@\texttt{-}!arithmetic|hyperpage}{46}
+\indexentry{*@\texttt{*}!arithmetic|hyperpage}{46}
+\indexentry{/@\texttt{/}!truncated division|hyperpage}{46}
+\indexentry{\%@\texttt{\%}!truncated remainder|hyperpage}{46}
+\indexentry{div@\texttt{div}|hyperpage}{46}
+\indexentry{mod@\texttt{mod}|hyperpage}{46}
+\indexentry{(?@\texttt{(? ... )}!conditional expression|hyperpage}{47}
+\indexentry{expression!conditional|hyperpage}{47}
+\indexentry{\_@\texttt{\_}!nondeterministic value|hyperpage}{47}
+\indexentry{\&@\texttt{\&}!bitwise/logical and|hyperpage}{47}
+\indexentry{bar@\texttt{\textbar}!bitwise/logical or|hyperpage}{47}
+\indexentry{\^@\texttt{\^{}}!bitwise/logical xor|hyperpage}{47}
+\indexentry{\~@\texttt{\~{}}!bitwise/logical not|hyperpage}{47}
+\indexentry{+@\texttt{+}!string concatenation|hyperpage}{47}
+\indexentry{<<@\texttt{<<}!shift left|hyperpage}{48}
+\indexentry{>>@\texttt{>>}!shift right|hyperpage}{48}
+\indexentry{**@\texttt{**}!exponentiation|hyperpage}{48}
+\indexentry{=@\texttt{=}!equality|hyperpage}{48}
+\indexentry{<@\texttt{<}!less than|hyperpage}{48}
+\indexentry{>@\texttt{>}!greater than|hyperpage}{48}
+\indexentry{\&\&@\texttt{\&\&}!short-circuit and|hyperpage}{48}
+\indexentry{barbar@\texttt{\textbar\textbar}!short-circuit or|hyperpage}{48}
+\indexentry{.@\texttt{.}!field access|hyperpage}{48}
+\indexentry{[@\texttt{[]}!array access|hyperpage}{48}
+\indexentry{\{:\}@\texttt{\{hi:lo\}}!bit range|hyperpage}{48}
+\indexentry{bitsize@\texttt{bitsize}|hyperpage}{49}
+\indexentry{bytesize@\texttt{bytesize}|hyperpage}{49}
+\indexentry{first@\texttt{first}|hyperpage}{49}
+\indexentry{last@\texttt{last}|hyperpage}{49}
+\indexentry{succ@\texttt{succ}|hyperpage}{49}
+\indexentry{pred@\texttt{pred}|hyperpage}{49}
+\indexentry{ord@\texttt{ord}|hyperpage}{49}
+\indexentry{val@\texttt{val}|hyperpage}{49}
+\indexentry{to@\texttt{to}|hyperpage}{49}
+\indexentry{none@\texttt{none}|hyperpage}{49}
+\indexentry{pack@\texttt{pack}|hyperpage}{49}
+\indexentry{some@\texttt{some}|hyperpage}{49}
+\indexentry{unpack@\texttt{unpack}|hyperpage}{49}
+\indexentry{b2i@\texttt{b2i}!bool to int|hyperpage}{49}
+\indexentry{i2b@\texttt{i2b}!int to bool|hyperpage}{49}
+\indexentry{min@\texttt{min}|hyperpage}{49}
+\indexentry{max@\texttt{max}|hyperpage}{49}
+\indexentry{abs@\texttt{abs}|hyperpage}{49}
+\indexentry{log2@\texttt{log2}|hyperpage}{49}
+\indexentry{string@\texttt{string}!conversion function|hyperpage}{49}
+\indexentry{var@\texttt{var}!block|hyperpage}{50}
+\indexentry{begin@\texttt{begin}!block|hyperpage}{50}
+\indexentry{end@\texttt{end}!block|hyperpage}{50}
+\indexentry{block|hyperpage}{50}
+\indexentry{channel!operations|hyperpage}{52}
+\indexentry{"!@\texttt{"!}!send statement|hyperpage}{52}
+\indexentry{statement!send|hyperpage}{52}
+\indexentry{statement!receive|hyperpage}{52}
+\indexentry{?@\texttt{?}!receive-discard|hyperpage}{52}
+\indexentry{\#@\texttt{\#}!probe|hyperpage}{52}
+\indexentry{expression!probe|hyperpage}{52}
+\indexentry{?@\texttt{?}!receive expression|hyperpage}{53}
+\indexentry{expression!receive|hyperpage}{53}
+\indexentry{\#?@\texttt{\#?}!peek expression|hyperpage}{53}
+\indexentry{expression!peek|hyperpage}{53}
+\indexentry{subcells@\texttt{subcells}!structural wiring|hyperpage}{54}
+\indexentry{ghost@\texttt{ghost}!variable|hyperpage}{55}
+\indexentry{assume@\texttt{assume}|hyperpage}{55}
+\indexentry{guarantee@\texttt{guarantee}|hyperpage}{55}
+\indexentry{invariant@\texttt{invariant}|hyperpage}{55}
+\indexentry{option@\texttt{option}!ghost type|hyperpage}{55}
+\indexentry{seq@\texttt{seq of}!ghost type|hyperpage}{55}
+\indexentry{map@\texttt{map from ... to}!ghost type|hyperpage}{55}

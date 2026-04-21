@@ -50,35 +50,35 @@ interface SHA256Types;
 
   (* Ch(x,y,z) = (x AND y) XOR (NOT x AND z) *)
   procedure Ch(-x : word; -y : word; -z : word) : word
-    = ( Ch = (x & y) ^ (~x & z) );
+    = begin Ch := (x & y) ^ (~x & z) end;
 
   (* Maj(x,y,z) = (x AND y) XOR (x AND z) XOR (y AND z) *)
   procedure Maj(-x : word; -y : word; -z : word) : word
-    = ( Maj = (x & y) ^ (x & z) ^ (y & z) );
+    = begin Maj := (x & y) ^ (x & z) ^ (y & z) end;
 
   (* SIGMA_0(x) = ROTR^2(x) XOR ROTR^13(x) XOR ROTR^22(x) *)
   procedure Sigma0(-x : word) : word
-    = ( Sigma0 = ((x >> 2) | (x << 30))
+    = begin Sigma0 := ((x >> 2) | (x << 30))
                ^ ((x >> 13) | (x << 19))
-               ^ ((x >> 22) | (x << 10)) );
+               ^ ((x >> 22) | (x << 10)) end;
 
   (* SIGMA_1(x) = ROTR^6(x) XOR ROTR^11(x) XOR ROTR^25(x) *)
   procedure Sigma1(-x : word) : word
-    = ( Sigma1 = ((x >> 6) | (x << 26))
+    = begin Sigma1 := ((x >> 6) | (x << 26))
                ^ ((x >> 11) | (x << 21))
-               ^ ((x >> 25) | (x << 7)) );
+               ^ ((x >> 25) | (x << 7)) end;
 
   (* sigma_0(x) = ROTR^7(x) XOR ROTR^18(x) XOR SHR^3(x) *)
   procedure sigma0(-x : word) : word
-    = ( sigma0 = ((x >> 7) | (x << 25))
+    = begin sigma0 := ((x >> 7) | (x << 25))
                ^ ((x >> 18) | (x << 14))
-               ^ (x >> 3) );
+               ^ (x >> 3) end;
 
   (* sigma_1(x) = ROTR^17(x) XOR ROTR^19(x) XOR SHR^10(x) *)
   procedure sigma1(-x : word) : word
-    = ( sigma1 = ((x >> 17) | (x << 15))
+    = begin sigma1 := ((x >> 17) | (x << 15))
                ^ ((x >> 19) | (x << 13))
-               ^ (x >> 10) );
+               ^ (x >> 10) end;
 
   (* --- Data types --- *)
 

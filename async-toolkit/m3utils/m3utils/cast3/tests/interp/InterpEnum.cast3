@@ -9,6 +9,7 @@ module InterpEnum;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       (* first(State) = 0 *)
       x := first(State);
       print(x);
@@ -28,6 +29,7 @@ module InterpEnum;
       x := val(2, State);
       print(x);
       R!x
+    end
     }
   end;
 begin

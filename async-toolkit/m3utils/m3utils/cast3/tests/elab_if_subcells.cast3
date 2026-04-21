@@ -4,19 +4,19 @@ interface Buf(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Buf.
 
-interface Wrapper(W : nat, UseFast : bool);
+interface Wrapper(W : nat; UseFast : bool);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Wrapper.
 
-module Wrapper(W : nat, UseFast : bool);
+module Wrapper;
   import Buf;
   reveal T = process
     subcells {
       [ UseFast = true ->
-        var b : FastBuf.T(W)(L, R);
+        var b : new FastBuf(W).T(L, R);
       ]
       [ UseFast = false ->
-        var b : Buf.T(W)(L, R);
+        var b : new Buf(W).T(L, R);
       ]
     }
   end;

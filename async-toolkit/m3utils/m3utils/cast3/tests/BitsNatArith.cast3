@@ -7,8 +7,10 @@ module BitsNatArith;
   reveal T = process
     chp {
       var a : bits[8]; var b : nat[8];
+    begin
       A?a; B?b;
       R!(a + b)
+    end
     }
   end;
 begin

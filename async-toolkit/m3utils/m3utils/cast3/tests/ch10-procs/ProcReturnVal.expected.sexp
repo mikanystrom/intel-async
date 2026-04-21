@@ -13,6 +13,6 @@
                   (assign (ident "r") (ident "hi")))
                 (else-guard
                   (assign (ident "r") (ident "x")))) (assign (ident "clamp") (ident "r")))))
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (send (ident "R") (call (ident "clamp") (int-lit 200) (int-lit 10) (int-lit 100))))))))
+        (send (ident "R") (call "clamp" (int-lit 200) (int-lit 10) (int-lit 100))))))))

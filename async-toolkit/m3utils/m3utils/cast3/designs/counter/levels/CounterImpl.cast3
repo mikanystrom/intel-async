@@ -17,8 +17,10 @@ module CounterImpl;
   reveal T = process
     chp {
       var n : bits[8];
+      begin
       n := 0;
       *[ Count!n; n := n + 1 ]
+      end
     }
   end;
 

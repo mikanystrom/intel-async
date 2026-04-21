@@ -43,15 +43,13 @@ module FPFMA;
   reveal T = process
     chp {
       var a      : fp_word;
-      var b      : fp_word;
-      var c      : fp_word;
-      var mode   : nat[0..3];
-      var result : fp_word;
-      var flags  : bits[4];
-
-      var running : bool;
-
-    begin
+          b      : fp_word;
+          c      : fp_word;
+          mode   : nat[0..3];
+          result : fp_word;
+          flags  : bits[4];
+          running : bool;
+      begin
       running := true;
       *[ [ running = true ->
 
@@ -60,45 +58,44 @@ module FPFMA;
         flags := 0;
 
         // === Step 1: Unpack via record unpack ===
-        var ua : fp_ieee_fields = unpack(a);
-        var ub : fp_ieee_fields = unpack(b);
-        var uc : fp_ieee_fields = unpack(c);
-
-        var a_sign : bits[1] = ua.sign;
-        var a_exp  : bits[8] = ua.exp;
-        var a_mant : bits[24] = ua.mant;
+        var ua : fp_ieee_fields := unpack(a, fp_ieee_fields);
+            ub : fp_ieee_fields := unpack(b, fp_ieee_fields);
+            uc : fp_ieee_fields := unpack(c, fp_ieee_fields);
+            a_sign : bits[1] := ua.sign;
+            a_exp  : bits[8] := ua.exp;
+            a_mant : bits[24] := ua.mant;
+        begin
         #[ a_exp # 0 -> a_mant := a_mant | IMPLICIT_ONE ];
 
-        var b_sign : bits[1] = ub.sign;
-        var b_exp  : bits[8] = ub.exp;
-        var b_mant : bits[24] = ub.mant;
+        var b_sign : bits[1] := ub.sign;
+            b_exp  : bits[8] := ub.exp;
+            b_mant : bits[24] := ub.mant;
+        begin
         #[ b_exp # 0 -> b_mant := b_mant | IMPLICIT_ONE ];
 
-        var c_sign : bits[1] = uc.sign;
-        var c_exp  : bits[8] = uc.exp;
-        var c_mant : bits[24] = uc.mant;
+        var c_sign : bits[1] := uc.sign;
+            c_exp  : bits[8] := uc.exp;
+            c_mant : bits[24] := uc.mant;
+        begin
         #[ c_exp # 0 -> c_mant := c_mant | IMPLICIT_ONE ];
 
         // Classify using unpacked fields
-        var a_is_zero : bool = (ua.exp = 0) & (ua.mant = 0);
-        var a_is_inf  : bool = (ua.exp = MAXEXP) & (ua.mant = 0);
-        var a_is_nan  : bool = (ua.exp = MAXEXP) & (ua.mant # 0);
-
-        var b_is_zero : bool = (ub.exp = 0) & (ub.mant = 0);
-        var b_is_inf  : bool = (ub.exp = MAXEXP) & (ub.mant = 0);
-        var b_is_nan  : bool = (ub.exp = MAXEXP) & (ub.mant # 0);
-
-        var c_is_zero : bool = (uc.exp = 0) & (uc.mant = 0);
-        var c_is_inf  : bool = (uc.exp = MAXEXP) & (uc.mant = 0);
-        var c_is_nan  : bool = (uc.exp = MAXEXP) & (uc.mant # 0);
-
-        var prod_sign : bits[1];
-        var prod_exp  : nat;
-        var prod_mant : bits[48];
-
-        var sum_sign  : bits[1];
-        var sum_exp   : nat;
-        var sum_mant  : bits[48];
+        var a_is_zero : bool := (ua.exp = 0) & (ua.mant = 0);
+            a_is_inf  : bool := (ua.exp = MAXEXP) & (ua.mant = 0);
+            a_is_nan  : bool := (ua.exp = MAXEXP) & (ua.mant # 0);
+            b_is_zero : bool := (ub.exp = 0) & (ub.mant = 0);
+            b_is_inf  : bool := (ub.exp = MAXEXP) & (ub.mant = 0);
+            b_is_nan  : bool := (ub.exp = MAXEXP) & (ub.mant # 0);
+            c_is_zero : bool := (uc.exp = 0) & (uc.mant = 0);
+            c_is_inf  : bool := (uc.exp = MAXEXP) & (uc.mant = 0);
+            c_is_nan  : bool := (uc.exp = MAXEXP) & (uc.mant # 0);
+            prod_sign : bits[1];
+            prod_exp  : nat;
+            prod_mant : bits[48];
+            sum_sign  : bits[1];
+            sum_exp   : nat;
+            sum_mant  : bits[48];
+        begin
 
         // === Step 2: Special cases ===
         [ a_is_nan = true ->
@@ -128,10 +125,12 @@ module FPFMA;
             flags := flags | 1
           [] else ->
             var rf : fp_ieee_fields;
+            begin
             rf.sign := prod_sign;
             rf.exp  := MAXEXP;
             rf.mant := 0;
             result := pack(rf)
+            end
           ]
 
         [] c_is_inf = true ->
@@ -160,21 +159,27 @@ module FPFMA;
           [] else -> skip
           ];
 
-          var packed_mant : bits[23] = (sum_mant >> 24) & MANT_MASK;
-
-          var rf : fp_ieee_fields;
+          var packed_mant : bits[23] := (sum_mant >> 24) & MANT_MASK;
+              rf : fp_ieee_fields;
+          begin
           rf.sign := sum_sign;
           rf.exp  := sum_exp & EXP_MASK;
           rf.mant := packed_mant;
           result := pack(rf)
+          end
         ];
 
         // Output
         Result!result;
         Flags!flags
 
+        end
+        end
+        end
+        end
+
       ] ]
-    end
+      end
     }
   end;
 begin

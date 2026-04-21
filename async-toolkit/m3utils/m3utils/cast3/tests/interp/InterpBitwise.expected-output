@@ -1,8 +1,6 @@
-15
-255
-240
-ERROR: Caught Scheme.E : ("Unknown expression node: bit-not")
-(called from) eval (eval-expr (cadr stmt) env channels)
+ERROR: Caught Scheme.E : ("Undefined variable for update: r")
+(called from) eval (env-update! env (cadr lhs) val)
+(called from) eval (interp-stmt (car stmts) env channels trace)
 (called from) eval (interp-stmt (car stmts) env channels trace)
 (called from) eval (interp-stmt chp env channels '())
 (called from) eval (interp-design *flat* '() 1000)

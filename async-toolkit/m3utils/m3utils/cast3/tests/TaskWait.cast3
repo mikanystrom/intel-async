@@ -11,8 +11,8 @@ module TaskWait;
     begin
       (* When neither A nor B is ready, the selection waits —
          it does NOT abort. This is CSP semantics. *)
-      *[ [ #A -> var x : bits[8]; A?x; Out!x
-         : #B -> var y : bits[8]; B?y; Out!y
+      *[ [ #A -> var x : bits[8]; begin A?x; Out!x end
+         : #B -> var y : bits[8]; begin B?y; Out!y end
          ]
        ]
     end

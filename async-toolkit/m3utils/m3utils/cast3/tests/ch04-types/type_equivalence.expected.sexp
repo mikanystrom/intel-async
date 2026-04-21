@@ -9,6 +9,6 @@
     (type-opaque "T" (process-type
         (port "R" + (nat-sugar-type (int-lit 8))))))
   (module "TypeEquivalence" (exports "TypeEquivalence")
-    (reveal "T" (process
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "a" (named-type "pair1")) (var-decl "b" (named-type "pair2")) (assign (field-access (ident "a") "x") (int-lit 1)) (assign (field-access (ident "a") "y") (int-lit 2)) (assign (ident "b") (ident "a")) (send (ident "R") (add (field-access (ident "b") "x") (field-access (ident "b") "y")))))))))
+        (chp-block (seq (var-decl "a" (ident "pair1")) (var-decl "b" (ident "pair2")) (seq (assign (field-access (ident "a") "x") (int-lit 1)) (assign (field-access (ident "a") "y") (int-lit 2)) (assign (ident "b") (ident "a")) (send (ident "R") (add (field-access (ident "b") "x") (field-access (ident "b") "y")))))))))))

@@ -1,0 +1,4 @@
+(* Interface declares opaque type T but no module reveals it *)
+interface NegNoBackingModule;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end NegNoBackingModule.

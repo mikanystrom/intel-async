@@ -14,8 +14,8 @@ module DirConflict;
   reveal T = process
     subcells {
       var c : channel(nat[8]);
-      var s1 : Src.T(8)(c);
-      var s2 : Src.T(8)(c);   (* ERROR: both s1 and s2 drive c *)
+      var s1 : new Src(8).T(c);
+      var s2 : new Src(8).T(c);   (* ERROR: both s1 and s2 drive c *)
     }
   end;
 begin

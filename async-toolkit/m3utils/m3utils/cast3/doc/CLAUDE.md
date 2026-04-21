@@ -73,17 +73,38 @@ All code examples must conform to the REFERENCE files:
 - `record ... end` not `structure(...)`
 - `/` `%` for truncated division (FCSP), `div` `mod` for floored (M3)
 - `&` `|` `^` `~` for bitwise — NOT `and` `or` `xor` `not`
-- `<?  cond -> e1 [] else -> e2 >` for conditional expression
+- `(? cond -> e1 : e2)` for conditional expression (ACT-style parens)
 - `L?` for receive expression, `#L?` for peek (FCSP postfix)
 - No `generic` keyword — parameter list implies generic
 - `nil` type for synchronization-only channels
 - `b2i()` / `i2b()` for bool/int conversion (explicit, no coercion)
 - `import X` looks for `X.cast3` (no case conversion)
 
+### Language Changes to the BNF
+
+**Do NOT infer language features from test files, design files,
+or code examples.**  The BNF appendix is DERIVED from the body
+text of the manual — not the other way around.  When editing the
+BNF:
+
+- Every production must trace to a specific section in the body
+  text that describes the feature with prose and examples.
+- If a test file uses syntax not described in the body text,
+  the test file is wrong — do NOT add the syntax to the BNF.
+- If you are unsure whether a feature exists, leave it out and
+  flag it for review.  Do NOT guess.
+
+Language changes (adding, removing, or modifying syntax) require
+specific, approved instructions from the user.  They are NEVER
+inferred from examples, test files, parser behavior, or other
+languages.
+
 ### What NOT to Do
 
 - Do not invent language features.  If a feature is not in the
-  REFERENCE files or the manual, it does not exist.
+  REFERENCE files or the manual body text, it does not exist.
+- Do not add BNF productions based on test files or examples.
+  The body text is the authority; BNF is derived from it.
 - Do not add workarounds for parser limitations.  If the parser
   rejects valid REFERENCE syntax, that's a parser bug — report it.
 - Do not use `div`/`mod` for bitwise operators.  CHP-3 uses

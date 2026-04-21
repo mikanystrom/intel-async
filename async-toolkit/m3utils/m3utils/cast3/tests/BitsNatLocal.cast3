@@ -8,8 +8,10 @@ module BitsNatLocal;
     chp {
       var x : nat[0..255];
       var y : bits[8];
+    begin
       L?y;
       x := y
+    end
     }
   end;
 begin

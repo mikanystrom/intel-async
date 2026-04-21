@@ -18,15 +18,15 @@ module FPFMANormalize;
   reveal T = process
     chp {
       var inp : FPFMATypes.fma_data;
-      var out : FPFMATypes.fma_data;
-
+          out : FPFMATypes.fma_data;
+      begin
       *[ In?inp;
 
-         var rr : FPFMATypes.fma_result_fields = unpack(inp);
-
-         var r_sign : bits[1]  = rr.r_sign;
-         var r_exp  : nat      = rr.r_exp;
-         var r_mant : bits[26] = rr.r_mant;
+         var rr : FPFMATypes.fma_result_fields := unpack(inp, FPFMATypes.fma_result_fields);
+             r_sign : bits[1]  := rr.r_sign;
+             r_exp  : nat      := rr.r_exp;
+             r_mant : bits[26] := rr.r_mant;
+         begin
 
          #[ rr.is_special = 0 ->
              [ r_mant = 0 ->
@@ -39,6 +39,7 @@ module FPFMANormalize;
          ];
 
          var ro : FPFMATypes.fma_result_fields;
+         begin
          ro.is_special     := rr.is_special;
          ro.special_result := rr.special_result;
          ro.special_flags  := rr.special_flags;
@@ -50,7 +51,10 @@ module FPFMANormalize;
          out := pack(ro);
 
          Out!out
+         end
+         end
        ]
+      end
     }
   end;
 

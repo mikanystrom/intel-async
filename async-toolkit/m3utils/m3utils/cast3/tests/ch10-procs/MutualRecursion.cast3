@@ -5,12 +5,12 @@ end MutualRecursion.
 module MutualRecursion;
   procedure is_even(-n : nat) : bool =
   begin
-    is_even := <? n = 0 -> true : else -> is_odd(n - 1) >
+    is_even := (? n = 0 -> true : is_odd(n - 1) )
   end is_even;
 
   procedure is_odd(-n : nat) : bool =
   begin
-    is_odd := <? n = 0 -> false : else -> is_even(n - 1) >
+    is_odd := (? n = 0 -> false : is_even(n - 1) )
   end is_odd;
 
   reveal T = process

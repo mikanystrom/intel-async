@@ -92,64 +92,40 @@ module MiniMipsPipeline;
     var dm_rdata  : channel(MipsTypes.word);
 
     // Pipeline stages
-    var fetch : Fetch.T(
-      LoadAddr => LoadAddr, LoadData => LoadData,
-      fd_instr => fd_instr, fd_pc => fd_pc, fd_delay => fd_delay,
-      wb_taken => wb_taken, wb_target => wb_target, wb_halt => wb_halt);
+    var fetch : new Fetch.T(LoadAddr, LoadData,
+      fd_instr, fd_pc, fd_delay,
+      wb_taken, wb_target, wb_halt);
 
-    var dec : Decode.T(
-      fd_instr => fd_instr, fd_pc => fd_pc, fd_delay => fd_delay,
-      rf_rd_idx => rf_rd_idx, rf_rd_val => rf_rd_val,
-      de_op => de_op, de_rs => de_rs, de_rt => de_rt,
-      de_rd => de_rd, de_sa => de_sa, de_fn => de_fn,
-      de_imm => de_imm, de_target => de_target,
-      de_rs_val => de_rs_val, de_rt_val => de_rt_val,
-      de_pc => de_pc, de_delay => de_delay);
+    var dec : new Decode.T(fd_instr, fd_pc, fd_delay,
+      rf_rd_idx, rf_rd_val,
+      de_op, de_rs, de_rt, de_rd, de_sa, de_fn,
+      de_imm, de_target, de_rs_val, de_rt_val,
+      de_pc, de_delay);
 
-    var exec : Execute.T(
-      de_op => de_op, de_rs => de_rs, de_rt => de_rt,
-      de_rd => de_rd, de_sa => de_sa, de_fn => de_fn,
-      de_imm => de_imm, de_target => de_target,
-      de_rs_val => de_rs_val, de_rt_val => de_rt_val,
-      de_pc => de_pc, de_delay => de_delay,
-      em_result => em_result, em_dest => em_dest, em_write => em_write,
-      em_memop => em_memop, em_addr => em_addr, em_rt_val => em_rt_val,
-      em_taken => em_taken, em_target => em_target,
-      em_exc => em_exc, em_halt => em_halt,
-      em_pc => em_pc, em_delay => em_delay);
+    var exec : new Execute.T(de_op, de_rs, de_rt,
+      de_rd, de_sa, de_fn, de_imm, de_target,
+      de_rs_val, de_rt_val, de_pc, de_delay,
+      em_result, em_dest, em_write, em_memop, em_addr, em_rt_val,
+      em_taken, em_target, em_exc, em_halt, em_pc, em_delay);
 
-    var memstage : MemStage.T(
-      em_result => em_result, em_dest => em_dest, em_write => em_write,
-      em_memop => em_memop, em_addr => em_addr, em_rt_val => em_rt_val,
-      em_taken => em_taken, em_target => em_target,
-      em_exc => em_exc, em_halt => em_halt,
-      em_pc => em_pc, em_delay => em_delay,
-      dm_addr => dm_addr, dm_wdata => dm_wdata, dm_wen => dm_wen,
-      dm_size => dm_size, dm_rdata => dm_rdata,
-      mw_result => mw_result, mw_dest => mw_dest, mw_write => mw_write,
-      mw_taken => mw_taken, mw_target => mw_target,
-      mw_exc => mw_exc, mw_halt => mw_halt,
-      mw_pc => mw_pc, mw_delay => mw_delay);
+    var memstage : new MemStage.T(em_result, em_dest, em_write,
+      em_memop, em_addr, em_rt_val, em_taken, em_target,
+      em_exc, em_halt, em_pc, em_delay,
+      dm_addr, dm_wdata, dm_wen, dm_size, dm_rdata,
+      mw_result, mw_dest, mw_write, mw_taken, mw_target,
+      mw_exc, mw_halt, mw_pc, mw_delay);
 
-    var writeback : Writeback.T(
-      mw_result => mw_result, mw_dest => mw_dest, mw_write => mw_write,
-      mw_taken => mw_taken, mw_target => mw_target,
-      mw_exc => mw_exc, mw_halt => mw_halt,
-      mw_pc => mw_pc, mw_delay => mw_delay,
-      rf_wr_idx => rf_wr_idx, rf_wr_val => rf_wr_val,
-      rf_wr_en => rf_wr_en,
-      wb_taken => wb_taken, wb_target => wb_target,
-      wb_halt => wb_halt, Result => Result);
+    var writeback : new Writeback.T(mw_result, mw_dest, mw_write,
+      mw_taken, mw_target, mw_exc, mw_halt, mw_pc, mw_delay,
+      rf_wr_idx, rf_wr_val, rf_wr_en,
+      wb_taken, wb_target, wb_halt, Result);
 
-    var regfile : RegFile.T(
-      rf_rd_idx => rf_rd_idx, rf_rd_val => rf_rd_val,
-      rf_wr_idx => rf_wr_idx, rf_wr_val => rf_wr_val,
-      rf_wr_en => rf_wr_en);
+    var regfile : new RegFile.T(rf_rd_idx, rf_rd_val,
+      rf_wr_idx, rf_wr_val, rf_wr_en);
 
-    var datamem : DataMem.T(
-      dm_addr => dm_addr, dm_wdata => dm_wdata,
-      dm_wen => dm_wen, dm_size => dm_size,
-      dm_rdata => dm_rdata);
+    var datamem : new DataMem.T(dm_addr, dm_wdata,
+      dm_wen, dm_size, dm_rdata);
   }
   end;
+begin
 end MiniMipsPipeline.

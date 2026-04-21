@@ -9,6 +9,7 @@ module CompoundAssign;
   reveal T = process
     chp {
       var x : nat[16];
+    begin
       x := 10;
       x +=  1;
       x -=  2;
@@ -21,6 +22,7 @@ module CompoundAssign;
       x <<= 1;
       x >>= 1;
       R!x
+    end
     }
   end;
 begin

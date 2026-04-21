@@ -17,6 +17,12 @@ AGENT_HOME="/Users/${AGENT_USER}"
 AGENT_REPO="${AGENT_HOME}/repo/async-toolkit/m3utils/m3utils"
 CLAUDE_CMD="sudo -u ${AGENT_USER} env HOME=${AGENT_HOME} claude --dangerously-skip-permissions"
 
+# Each agent gets its own worktree to avoid branch conflicts
+agent_dir() {
+    local agent="$1"
+    echo "${AGENT_HOME}/worktree-${agent}/async-toolkit/m3utils/m3utils"
+}
+
 AGENTS="a b c d"
 
 case "${1:-help}" in
@@ -24,14 +30,15 @@ case "${1:-help}" in
 start)
     for agent in $AGENTS; do
         SESSION="agent-${agent}"
+        REPO_DIR="$(agent_dir "$agent")"
         if tmux has-session -t "$SESSION" 2>/dev/null; then
             echo "Session $SESSION already exists, skipping."
         else
-            tmux new-session -d -s "$SESSION" -c "$AGENT_REPO"
+            tmux new-session -d -s "$SESSION" -c "$REPO_DIR"
             # Small delay to let the session initialize
             sleep 0.5
             tmux send-keys -t "$SESSION" "$CLAUDE_CMD" Enter
-            echo "Started $SESSION"
+            echo "Started $SESSION (worktree: $REPO_DIR)"
         fi
     done
     echo ""

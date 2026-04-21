@@ -1,6 +1,8 @@
 (* Interpreter test: bitsize and bytesize builtins *)
 (* bitsize(bits[32]) = 32, bitsize(nat[8]) = 8, bytesize(bits[32]) = 4 *)
 interface InterpBitsize;
+  type word32 = bits[32];
+  type byte8 = nat[8];
   type T <: process (+R : port nat[8]);
 end InterpBitsize.
 
@@ -8,13 +10,15 @@ module InterpBitsize;
   reveal T = process
     chp {
       var x : nat[8];
-      x := bitsize(bits[32]);
+    begin
+      x := bitsize(word32);
       print(x);
-      x := bitsize(nat[8]);
+      x := bitsize(byte8);
       print(x);
-      x := bytesize(bits[32]);
+      x := bytesize(word32);
       print(x);
       R!x
+    end
     }
   end;
 begin

@@ -7,9 +7,9 @@ interface ConstElab;
   const BIG = 2**128;
 
   procedure max(-a : nat; -b : nat) : nat
-    = ( [ a >= b -> max := a
-        : a < b  -> max := b
-        ] );
+    = begin [ a >= b -> max := a
+            : a < b  -> max := b
+            ] end;
 
   const LIMIT = max(100, 255);
 
@@ -20,11 +20,13 @@ module ConstElab;
   reveal T = process
     chp {
       var x : nat[8];
+    begin
       *[ L?x;
          [ x > HALF -> R!MASK
          : x <= HALF -> R!x
          ]
        ]
+    end
     }
   end;
 begin

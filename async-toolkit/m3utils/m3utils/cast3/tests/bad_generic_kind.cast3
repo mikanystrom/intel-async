@@ -3,4 +3,5 @@ interface FIFO(Elem : interface);
   type T <: process (-Enq : port Elem.T; +Deq : port Elem.T);
 end FIFO.
 
-interface BadInst = FIFO(42) end BadInst.
+interface BadInst = FIFO(42);
+end BadInst.

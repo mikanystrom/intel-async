@@ -7,7 +7,7 @@ end Buffer.
 module Buffer;
   reveal T = process
     chp {
-      *[ var x : nat[8]; L?x; R!x ]
+      *[ var x : nat[8]; begin L?x; R!x end ]
     }
   end;
 begin

@@ -2,6 +2,6 @@
   (interface "LongName"
     (const-def "VAL" (int-lit 99)))
   (interface "User"
-    (import-as "LongName" "L")
+    (import-as (ident "LongName") "L")
     (type-opaque "T" (process-type
         (port "R" + (nat-sugar-type (int-lit 8)))))))

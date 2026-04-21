@@ -22,6 +22,27 @@
 ;; April 15, 2026 — Agent D
 
 ;; ===================================================================
+;; 0. Bit-width helper (fallback if not loaded from cast3c-driver.scm)
+;; ===================================================================
+
+;; cast3c-type-bit-width extracts the integer width from a CHP-3
+;; type S-expression.  Always defined here; cast3c-driver.scm may
+;; override with a more complete version.
+(define (cast3c-type-bit-width ty)
+  (cond
+    ((not (pair? ty)) 32)
+    ((memq (car ty) '(nat-sugar-type bits-type sbits-type int-sugar-type))
+     (let ((w (cadr ty)))
+       (if (and (pair? w) (eq? (car w) 'int-lit)) (cadr w)
+           (if (number? w) w 32))))
+    ((eq? (car ty) 'nat-type)
+     (let ((hi (caddr ty)))
+       (if (number? hi) (cast3c-ceiling-log2 (+ hi 1)) 32)))
+    ((eq? (car ty) 'bool-type) 1)
+    ((eq? (car ty) 'nil-type) 0)
+    (else 32)))
+
+;; ===================================================================
 ;; 1. Expression conversion: CHP-3 expressions → cspc expressions
 ;; ===================================================================
 
@@ -1073,10 +1094,43 @@
                                  (eq? (caar items) 'chp))
                             (cadar items))
                            (else (find (cdr items))))))
-             ;; Convert the CHP body only (ports are in cellinfo, not text)
-             (body (cast3c-convert-stmt chp-body)))
-        (cons mod-name body))
-      (cons "?" 'skip)))
+             ;; Convert the CHP body
+             (body (cast3c-convert-stmt chp-body))
+             ;; Build port definitions for cellinfo
+             (port-defs
+              (if (and (pair? ports-node) (eq? (car ports-node) 'ports))
+                  (map (lambda (p)
+                         (if (and (pair? p) (eq? (car p) 'port))
+                             (let ((pname (cadr p))
+                                   (pdir (caddr p))
+                                   (ptype (cadddr p)))
+                               (list 'port-definition
+                                     (string->symbol pname)
+                                     (if (equal? pdir '+) 'out 'in)
+                                     (list 'node #f
+                                           (cast3c-type-bit-width ptype))))
+                             p))
+                       (cdr ports-node))
+                  '()))
+             ;; Build the (csp ...) block wrapping the body
+             ;; Format: (csp funcs structs refparents declparents inits text)
+             ;; Positions: 0=csp 1=funcs 2=structs 3=refparents
+             ;;            4=declparents 5=inits 6=text
+             (the-text
+              (if (and (pair? body) (eq? (car body) 'sequence))
+                  body
+                  (list 'sequence body)))
+             (csp-block
+              (list 'csp '() '() '() '() '() the-text))
+             ;; Build cellinfo
+             (cell-name (string-append mod-name "." type-name))
+             (cellinfo
+              (list 'cellinfo cell-name cell-name '() port-defs)))
+        ;; Return the cell in cspc's expected format:
+        ;; (name csp-block cellinfo)
+        (list cell-name csp-block cellinfo))
+      (list "?" '(csp () () () () (sequence (skip)) ())
+            '(cellinfo "?" "?" () ()))))
 
 ;; cddddr helper
 (define (cast3c-cddddr x) (cdr (cdddr x)))

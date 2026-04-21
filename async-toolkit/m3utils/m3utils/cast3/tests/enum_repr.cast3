@@ -10,12 +10,15 @@ end Encoding.
 module Encoding;
   reveal T = process
     chp {
-      *[ var c : color; L?c;
+      *[ var c : color;
          var r : color_onehot;
-         r := rep(c, color_onehot);
          var c2 : color;
-         c2 := abstract(r);
-         R!rep(c2, color_onehot)
+         begin
+           L?c;
+           r := rep(c, color_onehot);
+           c2 := abstract(r);
+           R!rep(c2, color_onehot)
+         end
        ]
     }
   end;

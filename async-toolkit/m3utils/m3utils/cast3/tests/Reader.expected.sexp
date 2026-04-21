@@ -5,7 +5,7 @@
   (interface "Writer"
     (type-opaque "T" (process-type
         (port "W" - (nat-sugar-type (int-lit 8))))))
-  (module "RW" (exports "Reader" "Writer")
-    (reveal "T" (process
+  (module "RW" (exports (ident "Reader") (ident "Writer"))
+    (reveal (ident "T") (process
       (chp
-        (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (recv (ident "W") (ident "x")) (send (ident "R") (ident "x"))))))))
+        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "W") (ident "x")) (send (ident "R") (ident "x"))))))))))

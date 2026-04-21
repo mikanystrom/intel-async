@@ -8,8 +8,10 @@ module OpSeqPar;
     chp {
       var a : nat[8];
       var b : nat[8];
-      L1?a, L2?b;
-      R!(a + b)
+      begin
+        L1?a, L2?b;
+        R!(a + b)
+      end
     }
   end;
 begin

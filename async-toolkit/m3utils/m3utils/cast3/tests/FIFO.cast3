@@ -1,4 +1,4 @@
 (* 8. Interface with interface param *)
-interface FIFO(Elem : interface, depth : nat);
+interface FIFO(Elem : interface; depth : nat);
   type T <: process (-Enq : port Elem.T; +Deq : port Elem.T);
 end FIFO.

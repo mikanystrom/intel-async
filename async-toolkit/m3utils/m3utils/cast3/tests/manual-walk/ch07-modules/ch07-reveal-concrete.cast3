@@ -7,4 +7,5 @@ module RevealConc;
   reveal T = process (+R : port bits[32]) =
   chp { R!0 }
   end;
+begin
 end RevealConc.

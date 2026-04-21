@@ -10,11 +10,13 @@ module PercentSlash;
   reveal T = process
     chp {
       var a, q, r : nat[16];
-      *[ A?a;
+      begin
+        *[ A?a;
          q := a / 7;
          r := a % 7;
          Q!q; R!r
        ]
+      end
     }
   end;
 begin

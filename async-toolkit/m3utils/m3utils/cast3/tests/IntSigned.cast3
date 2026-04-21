@@ -10,6 +10,7 @@ module IntSigned;
     chp {
       var a : int[-128..127];
       var b : int[32];
+      begin
       *[ A?a;
          b := a;
          b := -a;
@@ -17,6 +18,7 @@ module IntSigned;
          b := a * a;
          B!b
        ]
+      end
     }
   end;
 begin

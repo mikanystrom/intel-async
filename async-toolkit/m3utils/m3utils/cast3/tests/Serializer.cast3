@@ -9,13 +9,15 @@ interface Serializer(W : nat);
   );
 end Serializer.
 
-module Serializer(W : nat);
+module Serializer;
   reveal T = process
     chp {
-      *[ var d0 : bits[W]; var d1 : bits[W];
+      *[ var d0 : bits[W];
+         var d1 : bits[W];
+       begin
          Par?d0; Par?d1;
          Ser!d0; Ser!d1
-       ]
+       end ]
     }
   end;
 begin
@@ -28,13 +30,15 @@ interface Deserializer(W : nat);
   );
 end Deserializer.
 
-module Deserializer(W : nat);
+module Deserializer;
   reveal T = process
     chp {
-      *[ var d0 : bits[W]; var d1 : bits[W];
+      *[ var d0 : bits[W];
+         var d1 : bits[W];
+       begin
          Ser?d0; Ser?d1;
          Par!d0; Par!d1
-       ]
+       end ]
     }
   end;
 begin
@@ -47,19 +51,18 @@ interface SerDesLink;
   );
 end SerDesLink.
 
+interface Ser8 = Serializer(8); end Ser8.
+interface Des8 = Deserializer(8); end Des8.
+
 module SerDesLink;
-  import Serializer;
-  import Deserializer;
+  import Ser8;
+  import Des8;
   reveal T = process
     subcells {
       var link : channel(bits[8]);
-      var tx : Serializer.T(8)(TxIn, link);
-      var rx : Deserializer.T(8)(link, RxOut);
+      var tx : Ser8.T(TxIn, link);
+      var rx : Des8.T(link, RxOut);
     }
   end;
 begin
 end SerDesLink.
-
-module FastSerDesLink extends SerDesLink;
-  replace tx : FastSerializer.T;
-end FastSerDesLink.
