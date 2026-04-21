@@ -2402,13 +2402,13 @@ Replicated selection expands a parameterized guard list
 at elaboration time (following ACT~\cite{act}):
 
 \begin{lstlisting}
-([] i : N : g(i) -> S(i))    (* nondeterministic *)
-(: i : N : g(i) -> S(i))     (* deterministic *)
+([] i : N : g(i) -> S(i))    (* deterministic *)
+(: i : N : g(i) -> S(i))     (* nondeterministic *)
 \end{lstlisting}
 
-The nondeterministic form expands to
+The deterministic form expands to
 \texttt{[ g(0) -> S(0) [] g(1) -> S(1) [] \ldots{} ]};
-the deterministic form expands to
+the nondeterministic form expands to
 \texttt{[ g(0) -> S(0) : g(1) -> S(1) : \ldots{} ]}.
 $N$ must be an elaboration-time constant.
 
@@ -3028,8 +3028,8 @@ not legal inside \keyword{subcells}.
 \begin{lstlisting}
 subcells {
   var mid := new(channel);
-  var s0 : Stage(8).T(L, mid);
-  var s1 : Stage(8).T(mid, R);
+  var s0 := new Stage(8).T(L, mid);
+  var s1 := new Stage(8).T(mid, R);
 }
 \end{lstlisting}
 
@@ -3046,7 +3046,7 @@ var d := new(channel) slack 4;
 \index[general]{port binding}
 
 \begin{lstlisting}
-var inst : Module(generic_args).T(port_bindings);
+var inst := new Module(generic_args).T(port_bindings);
 \end{lstlisting}
 
 Generic arguments parameterize the interface
@@ -3061,14 +3061,14 @@ Instance declarations require the \keyword{new} keyword.
 
 \begin{lstlisting}
 (; i : N :
-  var p[i] : Node(W).T(c[i], c[(i + 1) % N]);
+  var p[i] := new Node(W).T(c[i], c[(i + 1) % N]);
 )
 \end{lstlisting}
 
 \section{Elaboration-Time Conditionals}
 
 \begin{lstlisting}
-[ N = 1 -> var buf : Buffer(W).T(L, R) ]
+[ N = 1 -> var buf := new Buffer(W).T(L, R) ]
 \end{lstlisting}
 
 
@@ -3297,6 +3297,8 @@ non-terminals in \nonterminal{italic}.
 \begin{grammar}
 <type\_decl> ::= `type' <ident> `=' <type\_expr> `;'
 \alt `type' <ident> `$<$:' <type\_expr> `;'
+\alt `type' <ident> `=' `process' [ `(' <port\_list> `)' ] `='
+  <process\_body> `end' `;'
 
 <const\_decl> ::= `const' <ident> `=' <expr> `;'
 
@@ -3307,7 +3309,7 @@ non-terminals in \nonterminal{italic}.
   `=' <proc\_body> `;'
 
 <proc\_body> ::= <block\_decls> `begin' <chp\_body> `end' <ident>
-\alt `begin' <chp\_body> `end' [ <ident> ]
+\alt `begin' <chp\_body> `end' <ident>
 
 <extern\_decl> ::= `external' `procedure' <ident>
   `(' <formal\_list> `)' `:' <type\_expr> `;'
@@ -3444,8 +3446,8 @@ non-terminals in \nonterminal{italic}.
 \alt <block\_decls> `begin' <chp\_body> `end'
 \alt <elab\_loop>
 \alt <elab\_par\_loop>
-\alt <repl\_sel\_nondet>
 \alt <repl\_sel\_det>
+\alt <repl\_sel\_nondet>
 
 <selection> ::= `[' <guard> \{ `:' <guard> \} `]'
 \alt `[' <guard> \{ `[]' <guard> \} `]'
@@ -3461,9 +3463,9 @@ non-terminals in \nonterminal{italic}.
 
 <elab\_par\_loop> ::= `(' `,' <ident> `:' <range> `:' <chp\_body> `)'
 
-<repl\_sel\_nondet> ::= `(' `[]' <ident> `:' <range> `:' <guard> `)'
+<repl\_sel\_det> ::= `(' `[]' <ident> `:' <range> `:' <guard> `)'
 
-<repl\_sel\_det> ::= `(' `:' <ident> `:' <range> `:' <guard> `)'
+<repl\_sel\_nondet> ::= `(' `:' <ident> `:' <range> `:' <guard> `)'
 
 <var\_decl> ::= `var' <ident\_list> `:' <type\_expr> [ `:=' <expr> ]
 \alt `var' <ident\_list> `:=' <expr>
