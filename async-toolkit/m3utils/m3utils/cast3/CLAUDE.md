@@ -19,6 +19,11 @@ done right so it can be built on tomorrow. NO SHORTCUTS.
 5. **No workarounds.** If the parser can't handle a construct,
    fix the parser. Do not ship ugly syntax. Every workaround
    becomes permanent debt.
+6. **Honest test reporting.** Tests are PASS, FAIL, or
+   EXPECTED-FAIL. Do NOT sweep failures as "skip" or
+   "expected" to make numbers look good. Every unimplemented
+   check is a tracked work item. Report: "54 semantic checks
+   not yet implemented" — not "94 skip."
 
 ## What This Project Is
 
