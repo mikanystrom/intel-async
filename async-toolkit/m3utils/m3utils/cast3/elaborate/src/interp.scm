@@ -244,6 +244,9 @@
 ;; Simple random number generator (mscheme may not have random)
 ;; Uses a linear congruential generator seeded from current time.
 (define *rng-state* 12345)
+
+;; Simulation step counter — incremented by the main loop, exposed via simtime()/time()
+(define *interp-step-count* 0)
 (define (random n)
   (set! *rng-state*
         (remainder (+ (* *rng-state* 1103515245) 12345) 2147483648))
@@ -909,6 +912,25 @@
                 (let loop ((n 0) (v 1))
                   (if (>= v a) n
                       (loop (+ n 1) (* v 2)))))))
+       ;; Simulation-only built-ins (manual §13.11.1, FCSP §7.4)
+       (if (string=? proc-name "random")
+           (let ((x (eval-expr (car raw-args) env channels)))
+             (cond
+               ((< x 0)
+                (error (string-append "Runtime error: random("
+                        (number->string x)
+                        ") — argument must be non-negative.")))
+               ((= x 0) 0)
+               (else
+                ;; random(x) returns a random x-bit value in [0, 2^x)
+                (random (arithmetic-shift 1 x)))))
+       (if (string=? proc-name "simtime")
+           *interp-step-count*
+       (if (string=? proc-name "walltime")
+           ;; mscheme has no wall-clock primitive; return step count
+           *interp-step-count*
+       (if (string=? proc-name "time")
+           *interp-step-count*
        (let* ((proc-info (proc-table-lookup proc-name))
               (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
@@ -985,7 +1007,8 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table
-           (error (string-append "Undefined procedure: " proc-name)))))))))))))
+           (error (string-append "Undefined procedure: " proc-name)))))))))))))))))
+
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
@@ -3069,6 +3092,7 @@
 
     ;; Main execution loop: run statement, handle blocked ops, repeat
     (define (exec-loop result steps)
+      (set! *interp-step-count* steps)
       (if (>= steps max-steps)
           (begin
             (display (string-append proc-name ": step limit ("
@@ -3165,6 +3189,7 @@
   ;; Reset registries and scan for record type definitions
   (record-type-registry-reset!)
   (set! *var-type-env* '())
+  (set! *interp-step-count* 0)
   (register-types-from-sexp! design)
   (let ((procs (parse-flat-design design)))
     (for-each
