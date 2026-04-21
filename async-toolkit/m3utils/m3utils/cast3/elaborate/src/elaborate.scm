@@ -1440,7 +1440,15 @@
                               (cdr expr))))
 
         ((loop)
-         `(loop ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
+         ;; Desugar: *[ S ] → *[ true -> S ] (manual §12.5)
+         ;; If body is already a selection (det-sel/sel), keep as-is.
+         ;; Otherwise wrap in (det-sel (guard (bool-lit #t) body)).
+         (let ((resolved-body (map (lambda (s) (resolve-expr s env)) (cdr expr))))
+           (if (and (= (length resolved-body) 1)
+                    (pair? (car resolved-body))
+                    (memq (car (car resolved-body)) '(det-sel sel ndet-sel)))
+               `(loop ,(car resolved-body))
+               `(loop (det-sel (guard (bool-lit #t) ,@resolved-body))))))
 
         ;; Elab-loop: In CHP context, this is a RUNTIME counted loop.
         ;; <i:N:body> — N evaluated once at entry, i scoped to body.
