@@ -318,6 +318,132 @@ must be resolved before codegen.
   unchanged).
 \end{enumerate}
 
+\subsection{Replicated selection: existing code}
+
+Selection compilation lives in \texttt{selection.scm}.
+Function \texttt{make-selection-implementation} (line~13)
+classifies each selection as \emph{local} (data-dependent
+guards) or \emph{waiting} (channel-sensitive guards).
+
+For waiting selections, \texttt{convert-waiting-if-array}
+(line~282) builds the runtime loop.  The following locations
+assume a \textbf{fixed, statically known guard count}:
+\begin{itemize}[nosep]
+\item Line~294: \texttt{n = (length wif-clauses)} ---
+  compile-time count.
+\item Lines~300--303: boolean array declared with literal
+  range \texttt{0..n-1}.
+\item Lines~304--306: array indices statically enumerated
+  via \texttt{count-execute}.
+\item Lines~308--310: guard-to-array copy: one static
+  assignment per guard.
+\item Lines~312--326: fair-selection loop with literal
+  modulo~$n$.
+\item Lines~337--343: dispatch \texttt{if} enumerates each
+  guard by index.
+\end{itemize}
+
+\textbf{Proposed change:}  The guard list must become a
+\emph{loop body} rather than a statically enumerated list.
+Instead of $N$ separate \texttt{waiting-if} clauses, produce
+a single clause template parameterized by the loop variable:
+\begin{enumerate}[nosep]
+\item Runtime-sized boolean array \texttt{arr[0..N-1]}.
+\item Sequential loop: \texttt{for i := 0 to N-1 do
+  evaluate guard(i) into arr[i]}.
+\item Fair-selection loop: \texttt{for j := 0 to N-1 do
+  check arr[(j+last) mod N]}.
+\item Dynamic dispatch: once \texttt{selected} is known,
+  execute \texttt{command(selected)} (not an $N$-way
+  \texttt{if}).
+\end{enumerate}
+
+Sensitivity analysis (\texttt{sensitivity.scm}) would need
+extension: a replicated guard like \texttt{\#L[i]? -> S[i]!v}
+is sensitive to all elements of an array port.
+
+\subsection{Unbounded channel types: existing code}
+
+Channel width is determined in \texttt{vars.scm}, function
+\texttt{get-channel-type-bit-width} (line~401), which
+extracts a numeric width from the channel type descriptor.
+All callers assume this returns an integer.
+
+In \texttt{codegen-m3.scm}:
+\begin{itemize}[nosep]
+\item \texttt{m3-convert-port-type-scalar} (line~1154) maps
+  width to an M3 interface name (\texttt{UInt8Chan},
+  \texttt{UInt32Chan}, etc.).
+\item \texttt{m3-convert-port-ass-category} (line~1221)
+  classifies as native/wide based on numeric width comparison.
+\item \texttt{m3-compile-send} (line~2716) packs values into
+  \texttt{Word.T} arrays via \texttt{ToWordArray}.
+\item \texttt{m3-compile-recv} (line~2775) unpacks from
+  \texttt{Word.T} arrays.
+\end{itemize}
+
+The M3 runtime generic \texttt{Channel.ig} is parameterized
+on a type providing \texttt{Width : CARDINAL}, with the
+buffer as \texttt{ARRAY OF Word.T}.
+
+\textbf{Proposed change:}  Add a \texttt{RefChannel} generic
+alongside \texttt{Channel}, parameterized on a type providing
+\texttt{TYPE T} (a traced reference) instead of \texttt{Width}.
+The buffer becomes \texttt{ARRAY OF T}.  Send/recv become
+simple assignment; the garbage collector handles the rest.
+
+In the Scheme codegen, add a \texttt{'reference}
+classification alongside \texttt{native}/\texttt{dynamic}/%
+\texttt{wide}/\texttt{boolean}.  Reference channels bypass
+the \texttt{ToWordArray}/\texttt{FromWordArray} machinery
+entirely.  Six functions in \texttt{codegen-m3.scm} need
+the new code path: \texttt{m3-convert-port-type-scalar},
+\texttt{m3-convert-port-ass-type},
+\texttt{m3-convert-port-ass-category},
+\texttt{m3-compile-send}, \texttt{m3-compile-recv}, and
+\texttt{m3-write-int-intfs}.
+
+\subsection{Variable scoping: existing code}
+
+\texttt{cspc} has a symbol table with nested frames
+(\texttt{symtab.scm}, line~4: stack of hash tables pushed
+at \texttt{frame-kws}).  However, this scoping is
+\textbf{discarded before code generation}.  By codegen time,
+all variables are flattened.
+
+Declaration collection: \texttt{gen-decls}
+(\texttt{codegen.scm}, line~46) collects all \texttt{var1}
+statements globally; \texttt{filter-out-var1s} (line~17)
+strips them from the AST.  Variables are placed at two
+levels: frame-level (process RECORD) for shared/expensive
+variables, block-level (M3 VAR section) for the rest.
+
+Name collision handling: \texttt{uniquify-one}
+(\texttt{cspc.scm}, line~990) renames multiply-declared
+variables by appending a unique suffix.  This is the
+mechanism needed but it operates on a flat model.
+
+\textbf{Proposed change (approach~B --- keep hoisting,
+emit re-initialization):}
+\begin{enumerate}[nosep]
+\item All variables still hoisted to block-local or
+  frame level (preserving current architecture).
+\item Make \texttt{uniquify-stmt} scope-aware: an inner
+  \texttt{var x} shadowing an outer \texttt{var x} generates
+  two distinct names.
+\item At each scope entry point, emit re-initialization
+  assignments (\texttt{x := 0} or appropriate default).
+\item The \texttt{m3-make-scope-map} function
+  (\texttt{codegen-m3.scm}, line~3570) needs to handle
+  same-name variables in different scopes as distinct entries.
+\end{enumerate}
+
+This preserves the flat declaration model but correctly
+implements scope semantics.  The alternative (approach~A:
+emit nested M3 \texttt{VAR\ldots BEGIN\ldots END} blocks)
+is cleaner but requires deeper changes to
+\texttt{m3-write-block}.
+
 \appendix
 \section{Selection Semantics (Nystr\"om 2025)}
 \label{app:selection}
