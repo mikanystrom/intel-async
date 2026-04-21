@@ -1,5 +1,3 @@
-ERROR: Type error: sending int on port R of type bits[16] would truncate in module InterpBitwise.
-ERROR: Type error: sending int on port R of type bits[16] would truncate in module InterpBitwise.
 15
 255
 240

@@ -1,17 +1,3 @@
-ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddComprehensive.
-ERROR: Type error: sending int on port R of type bits[32] would truncate in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'a' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddComprehensive.
-ERROR: Semantic error: undeclared identifier 'b' in expression in module InterpFaddComprehensive.
-ERROR: Type error: sending int on port R of type bits[32] would truncate in module InterpFaddComprehensive.
 103
 0
   R!0

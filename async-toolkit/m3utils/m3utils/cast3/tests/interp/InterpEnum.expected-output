@@ -1,11 +1,7 @@
-ERROR: Type error: cannot assign {idle, running, done} to nat[0..255] in module InterpEnum. Incompatible types.
-ERROR: Type error: cannot assign {idle, running, done} to nat[0..255] in module InterpEnum. Incompatible types.
 0
 2
-ERROR: Caught Scheme.E : ("Undefined procedure: succ")
-(called from) eval (proc-table-lookup proc-name)
-(called from) eval (<eval-expr> rhs <env> <channels>)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt chp env channels '())
-(called from) eval (interp-design *flat* '() 1000)
+1
+1
+1
+2
+  R!2
