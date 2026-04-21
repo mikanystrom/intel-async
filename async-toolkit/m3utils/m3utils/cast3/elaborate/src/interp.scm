@@ -2414,10 +2414,10 @@
                ;; No guard true — exit loop
                ((eq? (car result) 'sel-none)
                 (if *interp-trace-loops*
-                    (begin (display (string-append "[loop exit: no guard true after "
-                                                   (number->string iters) " iters]"))
+                    (begin (display (string-append "[loop: no guard true after "
+                                                   (number->string iters) " iters, yielding]"))
                            (newline)))
-                (list 'done (cadr result) (caddr result)))
+                 (list 'done (cadr result) (caddr result)))
                ;; Blocked — propagate with loop continuation
                ((eq? (car result) 'blocked)
                 (let ((action (cadr result))
@@ -2657,11 +2657,32 @@
                                (number->string max-steps) ")")) (newline)
        processes)
       (else
-       ;; Phase 1: step every ready process at least once
-       (let ((any-stepped #f))
+       ;; Build channel state from pending operations so probes work.
+       ;; For each blocked sproc, if it has a pending send/recv,
+       ;; create a channel entry so eval-expr probe can check it.
+       (let* ((chan-state
+               (let cloop ((ps processes) (chs '()))
+                 (if (null? ps) chs
+                     (let* ((q (car ps))
+                            (pend (sproc-pending q)))
+                       (if (and pend (pair? pend)
+                                (or (eq? (car pend) 'send)
+                                    (eq? (car pend) 'recv)))
+                           (let* ((ch-name (cadr pend))
+                                  (existing (channel-find chs ch-name)))
+                             (if existing
+                                 (cloop (cdr ps) chs)
+                                 (let ((ch (make-channel ch-name)))
+                                   (channel-set-state! ch
+                                     (if (eq? (car pend) 'send)
+                                         (list 'pending-send (if (> (length pend) 2) (caddr pend) 0))
+                                         '(pending-recv)))
+                                   (cloop (cdr ps) (cons ch chs)))))
+                           (cloop (cdr ps) chs))))))
+              (any-stepped #f))
          (for-each
           (lambda (p)
-            (if (step-sproc! p '())
+            (if (step-sproc! p chan-state)
                 (set! any-stepped #t)))
           processes)
          ;; Phase 2: try to match pending channel ops
@@ -2781,27 +2802,38 @@
 ;; Build port→channel rename mapping from leaf ports and instance bindings.
 ;; bindings map positionally to leaf ports.
 (define (build-port-mapping leaf-ports bindings)
-  (let loop ((ports leaf-ports) (binds bindings) (acc '()))
-    (if (or (null? ports) (null? binds))
-        acc
-        (let* ((port (car ports))
-               (port-name (cadr port))
-               (binding (car binds))
-               (chan-name (cond
-                          ((and (pair? binding) (eq? (car binding) 'ident))
-                           (cadr binding))
-                          ((and (pair? binding) (eq? (car binding) 'named-binding))
-                           ;; (named-binding "port-name" (ident "chan-name"))
-                           (let ((val (caddr binding)))
-                             (if (and (pair? val) (eq? (car val) 'ident))
+  ;; If bindings are named (named-binding "port" (ident "chan")),
+  ;; match by name. If positional (ident "chan"), match by order.
+  (if (and (pair? bindings) (pair? (car bindings))
+           (eq? (car (car bindings)) 'named-binding))
+      ;; Named bindings: match by port name
+      (let loop ((binds bindings) (acc '()))
+        (if (null? binds) acc
+            (let* ((b (car binds))
+                   (port-name (cadr b))
+                   (val (caddr b))
+                   (chan-name (if (and (pair? val) (eq? (car val) 'ident))
                                  (cadr val)
                                  (error "Unrecognized value in named-binding"))))
-                          ((string? binding) binding)
-                          (else (error "Unrecognized binding in subcells")))))
-          (if (string=? port-name chan-name)
-              (loop (cdr ports) (cdr binds) acc)
-              (loop (cdr ports) (cdr binds)
-                    (cons (cons port-name chan-name) acc)))))))
+              (if (string=? port-name chan-name)
+                  (loop (cdr binds) acc)
+                  (loop (cdr binds) (cons (cons port-name chan-name) acc))))))
+      ;; Positional bindings: match by order
+      (let loop ((ports leaf-ports) (binds bindings) (acc '()))
+        (if (or (null? ports) (null? binds))
+            acc
+            (let* ((port (car ports))
+                   (port-name (cadr port))
+                   (binding (car binds))
+                   (chan-name (cond
+                              ((and (pair? binding) (eq? (car binding) 'ident))
+                               (cadr binding))
+                              ((string? binding) binding)
+                              (else (error "Unrecognized binding in subcells")))))
+              (if (string=? port-name chan-name)
+                  (loop (cdr ports) (cdr binds) acc)
+                  (loop (cdr ports) (cdr binds)
+                        (cons (cons port-name chan-name) acc))))))))
 
 ;; Check if a name is a parent port (not an internal channel).
 (define (parent-port? name parent-port-names)
@@ -2859,11 +2891,30 @@
                                  (number->string max-steps) ")")) (newline)
          sprocs)
         (else
-         ;; Phase 1: step every ready process
-         (let ((any-stepped #f))
+         ;; Build channel state from pending operations for probes
+         (let* ((chan-state
+                 (let cloop ((ps sprocs) (chs '()))
+                   (if (null? ps) chs
+                       (let* ((q (car ps))
+                              (pend (sproc-pending q)))
+                         (if (and pend (pair? pend)
+                                  (or (eq? (car pend) 'send)
+                                      (eq? (car pend) 'recv)))
+                             (let* ((ch-name (cadr pend))
+                                    (existing (channel-find chs ch-name)))
+                               (if existing
+                                   (cloop (cdr ps) chs)
+                                   (let ((ch (make-channel ch-name)))
+                                     (channel-set-state! ch
+                                       (if (eq? (car pend) 'send)
+                                           (list 'pending-send (if (> (length pend) 2) (caddr pend) 0))
+                                           '(pending-recv)))
+                                     (cloop (cdr ps) (cons ch chs)))))
+                             (cloop (cdr ps) chs))))))
+                (any-stepped #f))
            (for-each
             (lambda (p)
-              (if (step-sproc! p '())
+              (if (step-sproc! p chan-state)
                   (set! any-stepped #t)))
             sprocs)
            ;; Phase 2: auto-accept parent port operations
