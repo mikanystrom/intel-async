@@ -1,0 +1,459 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{verbatim}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=flexible,
+  keepspaces=true
+}
+
+\title{CHP-3 Compiler Back-End: Open Items}
+\author{Mika Nystr\"om}
+\date{April 21, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Context}
+
+The CHP-3 compiler back-end compiles elaborated CHP-3 programs to
+executable simulators via the \texttt{cspc} pipeline:
+
+\begin{center}
+\texttt{cast3fe} $\to$ \texttt{elaborate} $\to$
+\texttt{cast3c-adapter} $\to$ \texttt{cspc} (9~passes)
+$\to$ Modula-3 source $\to$ \texttt{cm3} $\to$ executable
+\end{center}
+
+\texttt{cspc} was designed for FCSP.  CHP-3 inherits most of
+FCSP's semantics but introduces several features that require
+changes to the back-end.  This document enumerates those
+features.
+
+\section{Call-by-reference}
+
+FCSP functions use \emph{value-result} parameter passing
+(copy-in at the prolog, copy-out at the epilog; FCSP
+manual~\S3.2, ``Function call'').  CHP-3 procedures use
+Modula-3--style \emph{call-by-reference} (CHP-3 manual~\S11.1,
+``Procedures''; \S11.2, ``Parameter Directions'').  The callee
+operates directly on the caller's variable.
+
+\texttt{cspc} compiles function calls by inlining: the function
+body is substituted at the call site, with prolog assignments
+(copy-in for~\texttt{-} parameters) and epilog assignments
+(copy-out for~\texttt{+} parameters) wrapping it.  There are
+no M3 procedure calls or \texttt{VAR} parameters in the
+generated code.
+
+For call-by-reference, the prolog and epilog must change.
+Instead of copying actuals into fresh local variables
+(value-result), the formals must be \emph{aliased} to the
+actuals.  In the inlined body, every reference to the formal
+parameter is replaced with a reference to the actual.  The
+prolog copies nothing for~\texttt{-} parameters (the actual
+is used directly); the epilog copies nothing for~\texttt{+}
+parameters (writes went directly to the actual).
+
+For sequential code (most procedure bodies), value-result and
+call-by-reference produce the same observable behavior.  The
+difference matters only if the same variable is concurrently
+modified during the call, which does not occur in sequential
+CHP blocks.  However, the implementation must still change to
+match CHP-3's specified semantics.
+
+\section{Replicated selection}
+
+CHP-3 introduces replicated selection (CHP-3 manual~\S12.11,
+``Replicated Selection''; syntax follows ACT~\cite{act}):
+\begin{lstlisting}
+([] i : N : g(i) -> S(i))    (* deterministic *)
+(: i : N : g(i) -> S(i))     (* nondeterministic *)
+\end{lstlisting}
+These are new S-expression nodes (\texttt{repl-det-sel} and
+\texttt{repl-nondet-sel}) that \texttt{cspc} has never seen.
+
+The FCSP manual defines the semantics as follows.
+On deterministic vs.\ nondeterministic (\S3.3.3):
+
+\begin{quote}
+``When \texttt{Sep} is \texttt{[]}, the selection or repetition
+statement is a \emph{deterministic} selection or repetition
+statement.  This means that the programmer-designer guarantees
+that either exactly zero or exactly one guard is true at all
+times.  When \texttt{Sep} is \texttt{:}, the selection or
+repetition statement is a \emph{nondeterministic} selection or
+repetition statement, and there is no restriction on the number
+of guards that may be true.  The implementation is permitted to
+use a more expensive implementation for nondeterministic than
+for deterministic selections and repetitions.''
+\end{quote}
+
+On guard evaluation order (\S3.3.4):
+
+\begin{quote}
+``The order in which the guards are evaluated is indeterminate,
+and the number of times that the guards are evaluated is also
+indeterminate, but if command $S_i$ executes, the guard $G_i$
+has been evaluated at least once, and this evaluation has taken
+place before the evaluation of $S_i$ has begun.''
+\end{quote}
+
+A reference implementation for selection with arbitrary guards
+is given in Appendix~\ref{app:selection} (Nystr\"om, April
+2025).  That document reduces any selection~--- including
+replicated selection~--- to sequential evaluation of all guards
+into boolean variables, followed by a simple deterministic
+selection on the booleans, with a \texttt{waitfor} on the
+\emph{activation set} when no guard is true.  The same
+reduction applies to the replicated forms: a \texttt{FOR} loop
+evaluates $N$~guards into booleans, then a simple selection
+picks one.
+
+The range bound~$N$ may be a runtime value, so unrolling at
+elaboration time is not always possible.
+
+\section{Unbounded types on channels}
+
+FCSP channels carry fixed-width data (FCSP manual~\S2.4,
+``Packed and fixed-width types''; \S2.5, ``Channels'').
+\texttt{cspc}'s compilation model assumes every channel has a
+known bit width, which determines register and wire allocation
+in the generated code.
+
+CHP-3 permits unbounded types on channels (CHP-3 manual~\S5.9,
+``Channels''; \S5.1, ``Expression Semantics'').  CHP-3 channels
+can carry types with no fixed bit width:
+\begin{itemize}[nosep]
+\item \texttt{int} --- unbounded integer
+\item \texttt{nat} --- unbounded natural
+\item \texttt{string} --- variable-length string
+\item Records and arrays containing unbounded fields
+\end{itemize}
+
+The compiler must implement unbounded channels using
+heap-allocated M3 objects (\texttt{Mpz.T} for big integers,
+\texttt{TEXT} for strings) communicated by reference through
+the channel.  This is consistent with CHP-3's design (the
+runtime library already uses \texttt{Mpz.T} internally for
+unbounded arithmetic).  The channel implementation passes a
+pointer rather than a fixed-width value.
+
+For channels carrying bounded types (\texttt{nat[N]},
+\texttt{bits[N]}, \texttt{sbits[N]}, \texttt{bool},
+enumerations), the existing \texttt{cspc} width-based model
+works unchanged.
+
+\section{Variable scoping}
+
+CHP-3 uses M3-style \texttt{var\ldots begin\ldots end} blocks
+with lexical scoping (CHP-3 manual~\S13.16, ``Blocks'';
+following SRC-RR-52~\S4).  FCSP declares all variables at the
+top of a process (FCSP manual~\S2.1, ``Integer types'').
+\texttt{cspc} expects a flat variable list.
+
+It is unclear whether scoping can be resolved entirely in the
+front-end (flatten before \texttt{cspc} sees the code) or
+whether the back-end must understand nesting.  Flattening
+requires:
+\begin{itemize}[nosep]
+\item Hoisting all declarations to process level.
+\item Renaming variables to avoid collisions between same-named
+  variables in different scopes.
+\item Adjusting lifetimes: a variable declared in an inner scope
+  should not retain its value across iterations of an enclosing
+  loop (it must be re-initialized each time the scope is entered).
+\end{itemize}
+
+The third point is the subtlety.  Simple hoisting changes the
+semantics if the variable's initial value matters.  The front-end
+must insert re-initialization assignments at scope entry points.
+
+\textbf{Status:} needs investigation to determine the right
+boundary between front-end and back-end.
+
+\section{External procedures (FFI)}
+
+CHP-3 declares external procedures with a language tag and
+binding name (CHP-3 manual, ``Modula-3 Interoperability''):
+\begin{lstlisting}
+external procedure crc32(-data : bits[32]; -poly : bits[32])
+  : bits[32] = m3 "CrcInterface.Crc32";
+\end{lstlisting}
+
+FCSP has no foreign function interface.  The interpreter
+ignores external bindings entirely.  The compiler back-end
+must generate actual M3 procedure calls to the bound module.
+
+The implementation requires four steps:
+\begin{enumerate}[nosep]
+\item \textbf{Resolve the binding.}  Parse the language tag
+  (\texttt{m3}, \texttt{scheme}, \texttt{c}) and the quoted
+  binding name (e.g., \texttt{"CrcInterface.Crc32"}).  For
+  \texttt{m3} bindings, split into M3 module name and
+  procedure name.
+\item \textbf{Generate an M3 IMPORT.}  Add
+  \texttt{IMPORT CrcInterface;} to the generated module's
+  import list.
+\item \textbf{Generate a real M3 procedure call.}  At the
+  call site, emit \texttt{CrcInterface.Crc32(args)} instead
+  of inlined CHP code.  This is fundamentally different from
+  \texttt{cspc}'s normal compilation model (inline everything).
+\item \textbf{Marshal types.}  Convert CHP-3 values to M3
+  values at the call boundary using the \texttt{CastM3}
+  interface, and convert the return value back.  For
+  fixed-width types this is straightforward (extract the
+  integer value); for unbounded types it requires
+  \texttt{Mpz.T} handling.
+\end{enumerate}
+
+\texttt{cspc} has never generated non-inlined procedure calls.
+The code generator (\texttt{codegen-m3.scm}) emits M3
+\texttt{PROCEDURE} bodies but all CHP function calls are
+resolved by inlining before code generation.  External
+procedures cannot be inlined (the body is in M3, not CHP),
+so the code generator must learn to emit call expressions.
+
+\section{Summary}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Item & Difficulty & Status \\
+\midrule
+Call-by-reference & Small & Localized codegen change \\
+Replicated selection & Medium & New FOR+IF pattern \\
+Unbounded channel types & Medium & Heap-allocated objects \\
+Variable scoping & TBD & Needs investigation \\
+External procedures (FFI) & Medium & New codegen pattern \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Code Analysis}
+
+The following subsections trace through the \texttt{cspc} source
+code to identify the exact functions, data structures, and
+invariants relevant to each open item.  Proposed changes are
+tentative unless marked otherwise.
+
+\subsection{Call-by-reference: existing code}
+
+The copy-in/copy-out mechanism lives in
+\texttt{inline.scm}, function \texttt{handle-actual}
+(line~19, nested inside \texttt{inline-evals}).
+
+For each actual/formal pair in a function call:
+\begin{enumerate}[nosep]
+\item Creates a fresh variable \texttt{copyin-id} =
+  formal + unique suffix (line~60).
+\item Creates a copy-in assignment: \texttt{copyin-id := actual}
+  (line~61, \texttt{newass-in}).
+\item Creates a copy-out assignment: \texttt{actual := copyin-id}
+  (line~105, \texttt{newass-out}).
+\item Uses the formal's direction (\texttt{in}, \texttt{out},
+  \texttt{inout}) to decide which copies to emit:
+  \texttt{in}/\texttt{inout} $\to$ prolog;
+  \texttt{out}/\texttt{inout} $\to$ epilog.
+\end{enumerate}
+
+\texttt{handle-func} (line~131) assembles the complete inlined
+call as a \texttt{sequence} node: prolog + renamed body +
+result assignment + epilog.
+
+\textbf{Invariant:} the copyin variable is a true copy, not an
+alias.  For non-simple operands (arrays, structs), only
+\texttt{in} direction is supported (line~82: error if not
+\texttt{in}).
+
+\textbf{Proposed change:} for reference parameters, skip
+creating \texttt{newvar}/\texttt{newass-in}/\texttt{newass-out}.
+Instead, return a rename mapping from \texttt{formal-id} to the
+actual's designator.  In \texttt{uniquify-function-text}
+(\texttt{functions.scm}, line~44), apply this mapping so every
+reference to the formal in the body directly names the actual.
+The non-simple-operand restriction (line~82) goes away since
+reference semantics handles arrays and structs naturally.
+
+\subsection{External procedures: existing code}
+
+The inlining decision is in \texttt{inline.scm},
+\texttt{handle-func} (line~131).  The decision is binary:
+\begin{itemize}[nosep]
+\item Function in \texttt{func-tbl} $\to$ inline it.
+\item Not in \texttt{func-tbl} $\to$ treat as intrinsic
+  (\texttt{call-intrinsic}).
+\end{itemize}
+There is no third category.  Intrinsics are handled in
+\texttt{codegen-m3.scm} by \texttt{m3-compile-intrinsic-assign}
+(line~2515) and \texttt{m3-compile-eval} (line~2816), which
+emit hardcoded M3 code for a fixed set of names (\texttt{print},
+\texttt{assert}, \texttt{walltime}, etc.).
+
+The code generator's statement dispatch (\texttt{*known-stmt-types*},
+line~3252) does not include \texttt{apply} --- all function calls
+must be resolved before codegen.
+
+\textbf{Proposed change:}
+\begin{enumerate}[nosep]
+\item Add a third category in \texttt{handle-func}: if the
+  function definition carries an \texttt{external} flag, emit
+  a new AST node \texttt{(call-external fnam actuals)}.
+\item Add \texttt{call-external} to \texttt{*known-stmt-types*}
+  and implement \texttt{m3-compile-call-external} in
+  \texttt{codegen-m3.scm}.  This emits a real M3 procedure call:
+  \texttt{result := Module.Proc(arg1, arg2, \ldots)}.
+\item Add \texttt{IMPORT} statements to the generated M3 module
+  for each referenced external module (around line~3896 in
+  \texttt{codegen-m3.scm}).
+\item Every compiler pass that pattern-matches on statement
+  types must handle \texttt{call-external} (or pass it through
+  unchanged).
+\end{enumerate}
+
+\subsection{Replicated selection: existing code}
+
+Selection compilation lives in \texttt{selection.scm}.
+Function \texttt{make-selection-implementation} (line~13)
+classifies each selection as \emph{local} (data-dependent
+guards) or \emph{waiting} (channel-sensitive guards).
+
+For waiting selections, \texttt{convert-waiting-if-array}
+(line~282) builds the runtime loop.  The following locations
+assume a \textbf{fixed, statically known guard count}:
+\begin{itemize}[nosep]
+\item Line~294: \texttt{n = (length wif-clauses)} ---
+  compile-time count.
+\item Lines~300--303: boolean array declared with literal
+  range \texttt{0..n-1}.
+\item Lines~304--306: array indices statically enumerated
+  via \texttt{count-execute}.
+\item Lines~308--310: guard-to-array copy: one static
+  assignment per guard.
+\item Lines~312--326: fair-selection loop with literal
+  modulo~$n$.
+\item Lines~337--343: dispatch \texttt{if} enumerates each
+  guard by index.
+\end{itemize}
+
+\textbf{Proposed change:}  The guard list must become a
+\emph{loop body} rather than a statically enumerated list.
+Instead of $N$ separate \texttt{waiting-if} clauses, produce
+a single clause template parameterized by the loop variable:
+\begin{enumerate}[nosep]
+\item Runtime-sized boolean array \texttt{arr[0..N-1]}.
+\item Sequential loop: \texttt{for i := 0 to N-1 do
+  evaluate guard(i) into arr[i]}.
+\item Fair-selection loop: \texttt{for j := 0 to N-1 do
+  check arr[(j+last) mod N]}.
+\item Dynamic dispatch: once \texttt{selected} is known,
+  execute \texttt{command(selected)} (not an $N$-way
+  \texttt{if}).
+\end{enumerate}
+
+Sensitivity analysis (\texttt{sensitivity.scm}) would need
+extension: a replicated guard like \texttt{\#L[i]? -> S[i]!v}
+is sensitive to all elements of an array port.
+
+\subsection{Unbounded channel types: existing code}
+
+Channel width is determined in \texttt{vars.scm}, function
+\texttt{get-channel-type-bit-width} (line~401), which
+extracts a numeric width from the channel type descriptor.
+All callers assume this returns an integer.
+
+In \texttt{codegen-m3.scm}:
+\begin{itemize}[nosep]
+\item \texttt{m3-convert-port-type-scalar} (line~1154) maps
+  width to an M3 interface name (\texttt{UInt8Chan},
+  \texttt{UInt32Chan}, etc.).
+\item \texttt{m3-convert-port-ass-category} (line~1221)
+  classifies as native/wide based on numeric width comparison.
+\item \texttt{m3-compile-send} (line~2716) packs values into
+  \texttt{Word.T} arrays via \texttt{ToWordArray}.
+\item \texttt{m3-compile-recv} (line~2775) unpacks from
+  \texttt{Word.T} arrays.
+\end{itemize}
+
+The M3 runtime generic \texttt{Channel.ig} is parameterized
+on a type providing \texttt{Width : CARDINAL}, with the
+buffer as \texttt{ARRAY OF Word.T}.
+
+\textbf{Proposed change:}  Add a \texttt{RefChannel} generic
+alongside \texttt{Channel}, parameterized on a type providing
+\texttt{TYPE T} (a traced reference) instead of \texttt{Width}.
+The buffer becomes \texttt{ARRAY OF T}.  Send/recv become
+simple assignment; the garbage collector handles the rest.
+
+In the Scheme codegen, add a \texttt{'reference}
+classification alongside \texttt{native}/\texttt{dynamic}/%
+\texttt{wide}/\texttt{boolean}.  Reference channels bypass
+the \texttt{ToWordArray}/\texttt{FromWordArray} machinery
+entirely.  Six functions in \texttt{codegen-m3.scm} need
+the new code path: \texttt{m3-convert-port-type-scalar},
+\texttt{m3-convert-port-ass-type},
+\texttt{m3-convert-port-ass-category},
+\texttt{m3-compile-send}, \texttt{m3-compile-recv}, and
+\texttt{m3-write-int-intfs}.
+
+\subsection{Variable scoping: existing code}
+
+\texttt{cspc} has a symbol table with nested frames
+(\texttt{symtab.scm}, line~4: stack of hash tables pushed
+at \texttt{frame-kws}).  However, this scoping is
+\textbf{discarded before code generation}.  By codegen time,
+all variables are flattened.
+
+Declaration collection: \texttt{gen-decls}
+(\texttt{codegen.scm}, line~46) collects all \texttt{var1}
+statements globally; \texttt{filter-out-var1s} (line~17)
+strips them from the AST.  Variables are placed at two
+levels: frame-level (process RECORD) for shared/expensive
+variables, block-level (M3 VAR section) for the rest.
+
+Name collision handling: \texttt{uniquify-one}
+(\texttt{cspc.scm}, line~990) renames multiply-declared
+variables by appending a unique suffix.  This is the
+mechanism needed but it operates on a flat model.
+
+\textbf{Proposed change (approach~B --- keep hoisting,
+emit re-initialization):}
+\begin{enumerate}[nosep]
+\item All variables still hoisted to block-local or
+  frame level (preserving current architecture).
+\item Make \texttt{uniquify-stmt} scope-aware: an inner
+  \texttt{var x} shadowing an outer \texttt{var x} generates
+  two distinct names.
+\item At each scope entry point, emit re-initialization
+  assignments (\texttt{x := 0} or appropriate default).
+\item The \texttt{m3-make-scope-map} function
+  (\texttt{codegen-m3.scm}, line~3570) needs to handle
+  same-name variables in different scopes as distinct entries.
+\end{enumerate}
+
+This preserves the flat declaration model but correctly
+implements scope semantics.  The alternative (approach~A:
+emit nested M3 \texttt{VAR\ldots BEGIN\ldots END} blocks)
+is cleaner but requires deeper changes to
+\texttt{m3-write-block}.
+
+\appendix
+\section{Selection Semantics (Nystr\"om 2025)}
+\label{app:selection}
+
+The following is the complete text of
+\texttt{csp/simplecsp/cast/selection.txt}, a proposal for the
+semantics of selection in Fulcrum-CSP with arbitrary guard
+expressions.
+
+\bigskip
+{\small\verbatiminput{../../csp/simplecsp/cast/selection.txt}}
+
+\end{document}
