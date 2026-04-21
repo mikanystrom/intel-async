@@ -76,6 +76,15 @@ EXPR="${EXPR}(set! *elab-errors* (quote ())) "
 EXPR="${EXPR}(with-output-to-file \"/dev/null\" (lambda () (elaborate-file \"${SEXP_FILE}\"))) "
 EXPR="${EXPR}(define *flat* (elaborate (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p))))) "
 EXPR="${EXPR}(load \"${ELAB_DIR}/interp.scm\") "
-EXPR="${EXPR}(interp-design *flat* (quote ()) ${MAX_STEPS}) "
+
+# Check for .inputs file: contains Scheme expression for channel-inputs
+# e.g., ((\"L\" 10 20 30)) feeds values 10,20,30 to port L
+INPUTS_FILE="${INPUT%.cast3}.inputs"
+if [ -f "$INPUTS_FILE" ]; then
+    CHANNEL_INPUTS=$(cat "$INPUTS_FILE")
+else
+    CHANNEL_INPUTS="(quote ())"
+fi
+EXPR="${EXPR}(interp-design *flat* ${CHANNEL_INPUTS} ${MAX_STEPS}) "
 
 "$MSCHEME" -e "$EXPR" 2>&1 | grep -v "^WARNING:\|^ERROR: Semantic error\|^ERROR: Type error\|^CHP-3 interpreter\|^  (test-\|^=== CHP-3\|^=== Multi-process\|^Process: \|^  \[.*\]\|^All processes\|^DEADLOCK\|^Step limit"

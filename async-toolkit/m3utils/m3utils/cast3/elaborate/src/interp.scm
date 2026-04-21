@@ -1508,6 +1508,19 @@
                (list 'done new-env
                      (append trace (list (list 'recv port-name val))))))))
 
+    ;; Receive-discard: (recv-discard port-expr)
+    ;; Per manual: L? or L?_ — receive and discard the value.
+    ;; Blocks until sender ready, then discards.
+    ((eq? (car stmt) 'recv-discard)
+     (let* ((port (cadr stmt))
+            (port-name (if (eq? (car port) 'ident) (cadr port)
+                           (error "Complex port in recv-discard"))))
+       (list 'blocked (list 'recv port-name) env
+             (lambda (new-env val)
+               ;; Discard val — do not store it anywhere
+               (list 'done new-env
+                     (append trace (list (list 'recv-discard port-name))))))))
+
     ;; Nondeterministic selection: (sel guard1 guard2 ...)
     ;; Separator : — if multiple guards true, pick first.
     ;; Behavior on no-true-guard depends on calling context:
