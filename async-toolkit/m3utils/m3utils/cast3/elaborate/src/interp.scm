@@ -244,9 +244,6 @@
 ;; Simple random number generator (mscheme may not have random)
 ;; Uses a linear congruential generator seeded from current time.
 (define *rng-state* 12345)
-
-;; Simulation step counter — incremented by the main loop, exposed via simtime()/time()
-(define *interp-step-count* 0)
 (define (random n)
   (set! *rng-state*
         (remainder (+ (* *rng-state* 1103515245) 12345) 2147483648))
@@ -912,25 +909,6 @@
                 (let loop ((n 0) (v 1))
                   (if (>= v a) n
                       (loop (+ n 1) (* v 2)))))))
-       ;; Simulation-only built-ins (manual §13.11.1, FCSP §7.4)
-       (if (string=? proc-name "random")
-           (let ((x (eval-expr (car raw-args) env channels)))
-             (cond
-               ((< x 0)
-                (error (string-append "Runtime error: random("
-                        (number->string x)
-                        ") — argument must be non-negative.")))
-               ((= x 0) 0)
-               (else
-                ;; random(x) returns a random x-bit value in [0, 2^x)
-                (random (arithmetic-shift 1 x)))))
-       (if (string=? proc-name "simtime")
-           *interp-step-count*
-       (if (string=? proc-name "walltime")
-           ;; mscheme has no wall-clock primitive; return step count
-           *interp-step-count*
-       (if (string=? proc-name "time")
-           *interp-step-count*
        (let* ((proc-info (proc-table-lookup proc-name))
               (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
@@ -1007,8 +985,7 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table
-           (error (string-append "Undefined procedure: " proc-name)))))))))))))))))
-
+           (error (string-append "Undefined procedure: " proc-name)))))))))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
@@ -2437,10 +2414,10 @@
                ;; No guard true — exit loop
                ((eq? (car result) 'sel-none)
                 (if *interp-trace-loops*
-                    (begin (display (string-append "[loop exit: no guard true after "
-                                                   (number->string iters) " iters]"))
+                    (begin (display (string-append "[loop: no guard true after "
+                                                   (number->string iters) " iters, yielding]"))
                            (newline)))
-                (list 'done (cadr result) (caddr result)))
+                 (list 'done (cadr result) (caddr result)))
                ;; Blocked — propagate with loop continuation
                ((eq? (car result) 'blocked)
                 (let ((action (cadr result))
@@ -2680,12 +2657,34 @@
                                (number->string max-steps) ")")) (newline)
        processes)
       (else
-       ;; Phase 1: step every ready process at least once
+       ;; Step each ready process one at a time.  Rebuild channel
+       ;; state before each step so probes see current pending ops.
        (let ((any-stepped #f))
          (for-each
           (lambda (p)
-            (if (step-sproc! p '())
-                (set! any-stepped #t)))
+            ;; Build fresh channel state from ALL processes' pending ops
+            (let ((chan-state
+                   (let cloop ((ps processes) (chs '()))
+                     (if (null? ps) chs
+                         (let* ((q (car ps))
+                                (pend (sproc-pending q)))
+                           (if (and pend (pair? pend)
+                                    (or (eq? (car pend) 'send)
+                                        (eq? (car pend) 'recv)))
+                               (let* ((ch-name (cadr pend))
+                                      (existing (channel-find chs ch-name)))
+                                 (if existing
+                                     (cloop (cdr ps) chs)
+                                     (let ((ch (make-channel ch-name)))
+                                       (channel-set-state! ch
+                                         (if (eq? (car pend) 'send)
+                                             (list 'pending-send
+                                                   (if (> (length pend) 2) (caddr pend) 0))
+                                             '(pending-recv)))
+                                       (cloop (cdr ps) (cons ch chs)))))
+                               (cloop (cdr ps) chs)))))))
+              (if (step-sproc! p chan-state)
+                  (set! any-stepped #t))))
           processes)
          ;; Phase 2: try to match pending channel ops
          (let ((rendezvoused (try-rendezvous! processes)))
@@ -2804,27 +2803,38 @@
 ;; Build port→channel rename mapping from leaf ports and instance bindings.
 ;; bindings map positionally to leaf ports.
 (define (build-port-mapping leaf-ports bindings)
-  (let loop ((ports leaf-ports) (binds bindings) (acc '()))
-    (if (or (null? ports) (null? binds))
-        acc
-        (let* ((port (car ports))
-               (port-name (cadr port))
-               (binding (car binds))
-               (chan-name (cond
-                          ((and (pair? binding) (eq? (car binding) 'ident))
-                           (cadr binding))
-                          ((and (pair? binding) (eq? (car binding) 'named-binding))
-                           ;; (named-binding "port-name" (ident "chan-name"))
-                           (let ((val (caddr binding)))
-                             (if (and (pair? val) (eq? (car val) 'ident))
+  ;; If bindings are named (named-binding "port" (ident "chan")),
+  ;; match by name. If positional (ident "chan"), match by order.
+  (if (and (pair? bindings) (pair? (car bindings))
+           (eq? (car (car bindings)) 'named-binding))
+      ;; Named bindings: match by port name
+      (let loop ((binds bindings) (acc '()))
+        (if (null? binds) acc
+            (let* ((b (car binds))
+                   (port-name (cadr b))
+                   (val (caddr b))
+                   (chan-name (if (and (pair? val) (eq? (car val) 'ident))
                                  (cadr val)
                                  (error "Unrecognized value in named-binding"))))
-                          ((string? binding) binding)
-                          (else (error "Unrecognized binding in subcells")))))
-          (if (string=? port-name chan-name)
-              (loop (cdr ports) (cdr binds) acc)
-              (loop (cdr ports) (cdr binds)
-                    (cons (cons port-name chan-name) acc)))))))
+              (if (string=? port-name chan-name)
+                  (loop (cdr binds) acc)
+                  (loop (cdr binds) (cons (cons port-name chan-name) acc))))))
+      ;; Positional bindings: match by order
+      (let loop ((ports leaf-ports) (binds bindings) (acc '()))
+        (if (or (null? ports) (null? binds))
+            acc
+            (let* ((port (car ports))
+                   (port-name (cadr port))
+                   (binding (car binds))
+                   (chan-name (cond
+                              ((and (pair? binding) (eq? (car binding) 'ident))
+                               (cadr binding))
+                              ((string? binding) binding)
+                              (else (error "Unrecognized binding in subcells")))))
+              (if (string=? port-name chan-name)
+                  (loop (cdr ports) (cdr binds) acc)
+                  (loop (cdr ports) (cdr binds)
+                        (cons (cons port-name chan-name) acc))))))))
 
 ;; Check if a name is a parent port (not an internal channel).
 (define (parent-port? name parent-port-names)
@@ -2882,12 +2892,32 @@
                                  (number->string max-steps) ")")) (newline)
          sprocs)
         (else
-         ;; Phase 1: step every ready process
+         ;; Step each ready process with fresh channel state
          (let ((any-stepped #f))
            (for-each
             (lambda (p)
-              (if (step-sproc! p '())
-                  (set! any-stepped #t)))
+              (let ((chan-state
+                     (let cloop ((ps sprocs) (chs '()))
+                       (if (null? ps) chs
+                           (let* ((q (car ps))
+                                  (pend (sproc-pending q)))
+                             (if (and pend (pair? pend)
+                                      (or (eq? (car pend) 'send)
+                                          (eq? (car pend) 'recv)))
+                                 (let* ((ch-name (cadr pend))
+                                        (existing (channel-find chs ch-name)))
+                                   (if existing
+                                       (cloop (cdr ps) chs)
+                                       (let ((ch (make-channel ch-name)))
+                                         (channel-set-state! ch
+                                           (if (eq? (car pend) 'send)
+                                               (list 'pending-send
+                                                     (if (> (length pend) 2) (caddr pend) 0))
+                                               '(pending-recv)))
+                                         (cloop (cdr ps) (cons ch chs)))))
+                                 (cloop (cdr ps) chs)))))))
+                (if (step-sproc! p chan-state)
+                    (set! any-stepped #t))))
             sprocs)
            ;; Phase 2: auto-accept parent port operations
            (let ((parent-progress
@@ -3092,7 +3122,6 @@
 
     ;; Main execution loop: run statement, handle blocked ops, repeat
     (define (exec-loop result steps)
-      (set! *interp-step-count* steps)
       (if (>= steps max-steps)
           (begin
             (display (string-append proc-name ": step limit ("
@@ -3189,7 +3218,6 @@
   ;; Reset registries and scan for record type definitions
   (record-type-registry-reset!)
   (set! *var-type-env* '())
-  (set! *interp-step-count* 0)
   (register-types-from-sexp! design)
   (let ((procs (parse-flat-design design)))
     (for-each
