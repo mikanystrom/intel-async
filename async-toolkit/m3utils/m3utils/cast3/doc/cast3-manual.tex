@@ -67,7 +67,7 @@
 \title{\textbf{The CAST-3 and CHP-3 Languages}\\[6pt]
        \large Language Reference Manual}
 \author{Mika Nystr\"om}
-\date{April 17, 2026\\DRAFT}
+\date{April 21, 2026\\DRAFT}
 
 \begin{document}
 
@@ -1988,7 +1988,7 @@ env {
   test_count {
     chp {
       var i : nat[8] := 0;
-      *[ [ i < 10 -> L!i; i := i + 1 ] ]
+      *[ i < 10 -> L!i; i := i + 1 ]
     }
   }
 }

@@ -1,6 +1,6 @@
 # AGENTS.md — Multi-Agent Conventions
 
-Last updated: April 18, 2026.
+Last updated: April 21, 2026.
 
 ## The Language Spec Is Law
 
@@ -96,27 +96,45 @@ a **compiled Modula-3 binary** with mscheme embedded. This means:
 - **The binary is rebuilt per-design** to include the right M3
   modules for FFI (`external procedure` declarations).
 
+### The cast3interp binary
+
+Location: `cast3/interp/ARM64_DARWIN/cast3interp`
+Source: `cast3/interp/src/Main.m3` + `cast3/interp/src/m3makefile`
+
+Usage:
+```
+cast3interp eval '(display (Time.Now)) (newline)'
+cast3interp eval '(load "elaborate/src/interp.scm") ...'
+cast3interp repl
+```
+
+Build:
+```sh
+cd cast3/interp/src
+env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override
+```
+
+**STOP RULE**: If your task requires changes to the interpreter
+binary (adding `SchemeStubs`, modifying `Main.m3`, changing the
+m3makefile), **STOP and report to the supervisor**. You do not
+have write access to the interpreter binary. The supervisor will
+make the change and rebuild.
+
 ### How to expose M3 to Scheme
 
 1. The M3 interface must exist (e.g., `Time.i3` in `libm3`).
-2. Add `SchemeStubs("Time")` to the m3makefile.
+2. Add `SchemeStubs("Time")` to `cast3/interp/src/m3makefile`.
 3. `sstubgen` generates `TimeSchemeStubs.i3`/`.m3` automatically.
-4. In Scheme, call `(Time.Now)` — the stub is registered at startup.
+4. Rebuild: `cd cast3/interp/src && env PATH=... cm3 -override`
+5. In Scheme, call `(Time.Now)` — the stub is registered at startup.
 
-Example m3makefile for the interpreter:
-```
-import("libm3")
-import("mscheme")
-import("cast3runtime")
+Currently stubbed M3 interfaces:
+- `Time` — wall-clock time (`(Time.Now)` returns epoch seconds)
+- `Fmt` — number/text formatting
 
-SchemeStubs("Time")           (* wall-clock *)
-SchemeStubs("Fmt")            (* formatting *)
-SchemeStubs("CastMemory")     (* external memory model *)
-
-Smodule("interp")
-Smodule("elaborate")
-program("cast3interp")
-```
+To add more (e.g., for `external procedure` in a design), add
+`SchemeStubs("ModuleName")` before `ExportSchemeStubs` in the
+m3makefile and rebuild. **This requires the supervisor.**
 
 ### Key M3 interfaces available
 
@@ -130,9 +148,6 @@ program("cast3interp")
 | `Process` | OS process control | libm3 |
 | `Random` | Random number generation | libm3 |
 | `Mpz` | Arbitrary-precision integers | m3core |
-| `CastPort` | CHP channel operations | cast3runtime |
-| `CastProcess` | Process entry points | cast3runtime |
-| `CastM3` | M3 boundary interface | cast3runtime |
 
 ### mscheme Idioms
 
@@ -208,7 +223,7 @@ file but you find yourself wanting to, STOP and reconsider. The
 preferred fix is in cast3c-specific code (under `cast3/cast3c/src/`),
 not in shared cspc code.
 
-See memory: `feedback_no_silent_fcsp_extension.md`.
+This principle has been violated multiple times.  Take it seriously.
 
 ### Regression gate
 
@@ -262,10 +277,11 @@ gaps are bad tests, not language problems.
 
 **Common false-positive gaps:**
 
-- `div`, `mod`, `and`, `or`, `xor`, `not` as operators — these
-  are NOT CHP-3 operators. CHP-3 uses symbolic operators
-  per FCSP: `/`, `%`, `&`, `|`, `^`, `~`. (See memory:
-  `feedback_chp3_symbolic_operators.md`.)
+- `and`, `or`, `xor`, `not` as operators — these are NOT
+  CHP-3 operators. CHP-3 uses symbolic operators per FCSP:
+  `&`, `|`, `^`, `~`.  (Note: `div`/`mod` ARE valid CHP-3
+  operators for floored division, distinct from `/`/`%` which
+  are truncated.)
 - `=` for assignment — this is FCSP syntax. CHP-3 uses `:=`
   for assignment, `=` for equality.
 

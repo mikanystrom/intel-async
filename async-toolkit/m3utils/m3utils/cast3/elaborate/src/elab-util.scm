@@ -1,0 +1,526 @@
+; Copyright (c) 2026 Mika Nystrom.  All rights reserved.
+; SPDX-License-Identifier: Apache-2.0
+;
+; elab-util.scm — Import resolution, file search, name helpers
+; Depends on: types.scm, env.scm
+;; Portable `when` (may already be defined by generics.scm)
+;; (define when (macro (test . body) `(if ,test (begin ,@body))))
+
+
+;; ===================================================================
+;; Multi-file import resolution
+;; ===================================================================
+;;
+;; When `import Foo` is encountered and Foo is not in the current
+;; environment, the elaborator searches for a file named `foo.cast3`
+;; (lowercased) in the search path, parses it with cast3fe, and
+;; merges its declarations into the environment.
+;;
+;; Search path: *elab-search-path* is a list of directory strings.
+;; Default: the directory of the input file.
+;; Additional directories can be added with -I flags.
+
+(define *elab-search-path* '("."))
+(define *elab-parser-cmd* "cast3fe")   ;; overridable
+
+;; Polyfill: find (SRFI-1) — returns first element matching pred, or #f
+(define (find pred lst)
+  (cond ((null? lst) #f)
+        ((pred (car lst)) (car lst))
+        (else (find pred (cdr lst)))))
+;;
+;; Load hash table library for O(1) cache lookups
+;;
+(load "/Users/mika/cm3/cm3/m3-scheme/scheme-lib/src/hashtable.scm")
+
+(define *elab-parsed-files* (make-string-hash-table 64))
+(define *elab-loading-files* '())      ;; cycle detection: list of names
+
+;; Module cache: alist mapping module name -> module S-expression.
+;; Populated when a file is imported; used by instantiate-subcell-process
+;; to find module bodies (reveal clauses) from imported files.
+(define *elab-module-cache* (make-string-hash-table 64))
+
+(define NL-elab (string #\newline))
+
+;; Set the search path (call before elaborate)
+(define (elab-set-search-path! dirs)
+  (set! *elab-search-path* dirs))
+
+;; Set the parser command (call before elaborate)
+(define (elab-set-parser! cmd)
+  (set! *elab-parser-cmd* cmd))
+
+;; Reset all elaborator caches (call before a new elaboration run).
+;; Scripts and the interpreter should use this instead of manually
+;; setting caches to '() — the caches are hash tables, not alists.
+(define (elab-reset-caches!)
+  (set! *elab-parsed-files* (make-string-hash-table 64))
+  (set! *elab-loading-files* '())
+  (set! *elab-module-cache* (make-string-hash-table 64))
+  (set! *elab-errors* '()))
+
+;; Map module name to filename: just append .cast3.
+;; No case conversion. The file is named after the module.
+(define (interface-name->filename name)
+  (string-append name ".cast3"))
+
+;; Find a file in the search path (exact filename)
+(define (find-file-in-path filename)
+  (let loop ((dirs *elab-search-path*))
+    (if (null? dirs) #f
+        (let ((path (string-append (car dirs) "/" filename)))
+          (if (file-exists? path) path
+              (loop (cdr dirs)))))))
+
+;; Find a source file for an interface/module name.
+;; Tries multiple naming conventions:
+;;   1. snake_case.cast3 (from interface-name->filename)
+;;   2. OriginalName.cast3 (preserving case)
+;;   3. lowercase.cast3
+;;   4. One level of subdirectory: dir/*/snake_case.cast3
+;; Returns the first match, or #f.
+(define (find-source-file name)
+  (let* ((snake-file (interface-name->filename name))
+         (exact-file (string-append name ".cast3"))
+         (lower-file (string-append (string-downcase name) ".cast3")))
+    ;; Try snake_case first (most common)
+    (or (find-file-in-path snake-file)
+        ;; Try exact PascalCase
+        (find-file-in-path exact-file)
+        ;; Try all-lowercase
+        (find-file-in-path lower-file)
+        ;; Try one level of subdirectory
+        (find-file-in-subdirs snake-file)
+        (find-file-in-subdirs exact-file)
+        (find-file-in-subdirs lower-file))))
+
+;; Search one level of subdirectories for a file
+(define (find-file-in-subdirs filename)
+  (let loop ((dirs *elab-search-path*))
+    (if (null? dirs) #f
+        (let ((found (find-in-subdirs-of (car dirs) filename)))
+          (if found found
+              (loop (cdr dirs)))))))
+
+;; List subdirectories of dir and check each for filename
+(define (find-in-subdirs-of dir filename)
+  ;; Use a system call to list subdirectories
+  (let* ((tmp (string-append dir "/.elab-ls-tmp"))
+         (cmd (string-append "ls -d " dir "/*/ 2>/dev/null > " tmp))
+         (ret (system cmd)))
+    (if (not (= ret 0))
+        (begin (system (string-append "rm -f " tmp)) #f)
+        (let ((result
+               (call-with-input-file tmp
+                 (lambda (p)
+                   (let rd-loop ((acc #f))
+                     (let ((line (read-line-elab p)))
+                       (if (not line) acc
+                           (let* ((subdir (string-trim-trailing-slash line))
+                                  (path (string-append subdir "/" filename)))
+                             (if (and (not acc) (file-exists? path))
+                                 (rd-loop path)
+                                 (rd-loop acc))))))))))
+          (system (string-append "rm -f " tmp))
+          result))))
+
+;; Read a line from port (mscheme compat)
+(define (read-line-elab port)
+  (let loop ((acc '()))
+    (let ((c (read-char port)))
+      (cond
+        ((eof-object? c) (if (null? acc) #f (list->string (reverse acc))))
+        ((char=? c (integer->char 10)) (list->string (reverse acc)))
+        (else (loop (cons c acc)))))))
+
+;; Remove trailing slash from directory path
+(define (string-trim-trailing-slash s)
+  (let ((len (string-length s)))
+    (if (and (> len 0) (char=? (string-ref s (- len 1)) #\/))
+        (substring s 0 (- len 1))
+        s)))
+
+;; Downcase a string
+(define (string-downcase s)
+  (list->string
+    (map (lambda (c)
+           (if (and (char>=? c #\A) (char<=? c #\Z))
+               (integer->char (+ (char->integer c) 32))
+               c))
+         (string->list s))))
+
+;; Check if a file exists (mscheme-compatible)
+(define (file-exists? path)
+  (let ((result #t))
+    (unwind-protect
+      (let ((p (open-input-file path)))
+        (close-input-port p))
+      #t   ;; cleanup: nothing
+      (set! result #f))  ;; error handler: file doesn't exist
+    result))
+
+;; Parse a .cast3 file by invoking cast3fe
+(define (parse-cast3-file path)
+  (let* ((cmd (string-append *elab-parser-cmd* " " path))
+         ;; Use /tmp for parser output — source directory may be read-only
+         (tmp-path (string-append "/tmp/cast3-elab-import.sexp"))
+         (ret (system (string-append cmd " > " tmp-path " 2>/dev/null"))))
+    (if (= ret 0)
+        (let ((result (call-with-input-file tmp-path (lambda (p) (read p)))))
+          (system (string-append "rm -f " tmp-path))
+          result)
+        (begin
+          (system (string-append "rm -f " tmp-path))
+          (elab-error (string-append
+            "Semantic error: parse failed for imported file '" path "'."))
+          #f))))
+
+;; system: run a shell command (mscheme provides this)
+;; If mscheme doesn't have system, we fall back to reading a pre-parsed file.
+
+;; Resolve an import: find the file, parse it, register declarations.
+;; Returns #t if the import was resolved, #f otherwise.
+(define (resolve-file-import! name global-env)
+  ;; Check if already loaded
+  (let ((cached-val (*elab-parsed-files* 'retrieve name)))
+    (if (not (eq? cached-val '*hash-table-search-failed*))
+        ;; File was already parsed and cached.  Re-register its
+        ;; declarations in global-env if the name isn't bound there
+        ;; yet (happens when a fresh global-env is created per
+        ;; elaborate call but the file cache persists).
+        (begin
+          (if (not (or (env-lookup global-env name)
+                       (env-lookup-import global-env name)))
+              (register-file-decls! cached-val global-env))
+          #t)
+        ;; Check for import cycle
+        (if (member name *elab-loading-files*)
+            (begin
+              (elab-error (string-append
+               "Semantic error: circular import detected: '" name
+               "' is already being loaded (cycle in: "
+               (let loop ((fs *elab-loading-files*) (s ""))
+                 (if (null? fs) s
+                     (loop (cdr fs)
+                           (string-append s (if (= (string-length s) 0) "" " -> ") (car fs)))))
+               " -> " name ")."))
+              #f)
+            ;; Find and parse the file using multi-strategy search
+            (let ((path (find-source-file name)))
+              (if (not path)
+                  #f  ;; file not found, not an error (might be in same file)
+                  (begin
+                    ;; Mark as loading (cycle detection)
+                    (set! *elab-loading-files* (cons name *elab-loading-files*))
+                    (let ((sexp (parse-cast3-file path)))
+                      (if (not sexp)
+                          (begin
+                            ;; Remove from loading stack on failure
+                            (set! *elab-loading-files*
+                                  (filter (lambda (x) (not (string=? x name)))
+                                          *elab-loading-files*))
+                            #f)
+                          (begin
+                            ;; Cache the parsed file
+                            (*elab-parsed-files* 'add-entry! name sexp)
+                            ;; Register all declarations from the file.
+                            ;; Keep name on the loading stack during
+                            ;; registration so that cyclic imports from
+                            ;; this file's dependencies are detected.
+                            (register-file-decls! sexp global-env)
+                            ;; NOW remove from loading stack
+                            (set! *elab-loading-files*
+                                  (filter (lambda (x) (not (string=? x name)))
+                                          *elab-loading-files*))
+                            #t))))))))))
+
+;; Register all top-level declarations from a parsed file into env
+(define (register-file-decls! file-sexp global-env)
+  (if (and (pair? file-sexp) (eq? (car file-sexp) 'cast3-file))
+      (begin
+        ;; First pass: process import and interface-inst declarations
+        ;; to trigger demand-loading of dependencies.  This ensures
+        ;; that when an imported file contains an interface-inst
+        ;; (e.g., MipsArith = ArithOps(32)), the generic source
+        ;; (ArithOps) is already loaded before we try to instantiate.
+        (for-each
+         (lambda (decl)
+           (if (pair? decl)
+               (case (car decl)
+                 ((import import-as from-import)
+                  (resolve-import-name! (qname-base-name (cadr decl)) global-env))
+                 ((interface-inst)
+                  ;; (interface-inst "MipsArith" "ArithOps" (actuals ...))
+                  ;; Demand-load the generic source name (3rd element)
+                  (resolve-import-name! (caddr decl) global-env))
+                 ((derived-interface)
+                  ;; (derived-interface "MipsArith" (instantiated-type (ident "ArithOps") (actuals ...)))
+                  ;; Demand-load the generic source from the instantiated-type
+                  (let ((parent-type (caddr decl)))
+                    (if (and (pair? parent-type)
+                             (eq? (car parent-type) 'instantiated-type))
+                        (resolve-import-name! (sexp-name (cadr parent-type)) global-env))))
+                 ((interface generic-interface module generic-module derived-interface)
+                  ;; Process imports nested inside bodies
+                  (for-each
+                   (lambda (item)
+                     (if (and (pair? item)
+                              (memq (car item) '(import import-as from-import)))
+                         (resolve-import-name! (qname-base-name (cadr item)) global-env)))
+                   (cddr decl)))
+                 (else #f))))
+         (cdr file-sexp))
+        ;; Second pass: register generics first.
+        ;; The parser emits (interface "Name" (params ...) body...)
+        ;; for parameterized interfaces (not generic-interface).
+        ;; Detect by checking if the third element is (params ...).
+        (for-each
+         (lambda (decl)
+           (if (pair? decl)
+               (let ((tag (car decl)))
+                 (cond
+                  ((eq? tag 'generic-interface)
+                   (env-bind! global-env
+                              (string-append "generic-interface:" (cadr decl)) decl)
+                   (env-bind! global-env (cadr decl) decl))
+                  ((eq? tag 'generic-module)
+                   (env-bind! global-env
+                              (string-append "generic-module:" (cadr decl)) decl)
+                   (env-bind! global-env (cadr decl) decl))
+                  ;; New parser: (interface "Name" (params ...) body...)
+                  ;; Treat as generic-interface if it has a (params ...) child
+                  ((and (memq tag '(interface module))
+                        (pair? (cddr decl))
+                        (pair? (caddr decl))
+                        (eq? (car (caddr decl)) 'params))
+                   (let* ((name (cadr decl))
+                          (gen-tag (if (eq? tag 'interface)
+                                       'generic-interface
+                                       'generic-module))
+                          ;; Reconstruct as (generic-interface name (params ...) body...)
+                          (gen-decl (cons gen-tag (cdr decl))))
+                     (env-bind! global-env
+                                (string-append (symbol->string gen-tag) ":" name) gen-decl)
+                     (env-bind! global-env name gen-decl)))
+                  (else #f)))))
+         (cdr file-sexp))
+        ;; Third pass: instantiate generics (interface-inst and
+        ;; derived-interface) before processing interfaces, since
+        ;; interfaces may import the instantiated names
+        ;; (e.g., import MipsArith after
+        ;; interface MipsArith = ArithOps(32))
+        (for-each
+         (lambda (decl)
+           (if (pair? decl)
+               (case (car decl)
+                 ((interface-inst)
+                  (process-interface-inst! decl global-env))
+                 ((derived-interface)
+                  ;; Convert derived-interface to interface-inst format
+                  ;; and process. derived-interface has:
+                  ;;   (derived-interface "Name" parent-type-expr body...)
+                  ;; where parent-type-expr is (instantiated-type (ident "G") (actuals ...))
+                  (let* ((inst-name (cadr decl))
+                         (parent (caddr decl))
+                         (body (cdddr decl)))
+                    (if (and (pair? parent)
+                             (eq? (car parent) 'instantiated-type))
+                        ;; Has actuals: convert to interface-inst
+                        (let* ((gen-name (sexp-name (cadr parent)))
+                               (actuals-clause (caddr parent))
+                               (inst-decl `(interface-inst ,inst-name ,gen-name ,actuals-clause)))
+                          (process-interface-inst! inst-decl global-env))
+                        ;; No actuals: just an alias — register the
+                        ;; parent interface under the new name
+                        (let ((parent-name (sexp-name parent)))
+                          (let ((ir (or (env-lookup global-env parent-name)
+                                        (env-lookup-import global-env parent-name))))
+                            (if ir
+                                (begin
+                                  (env-bind! global-env inst-name ir)
+                                  (env-import! global-env ir))))))))
+                 (else #f))))
+         (cdr file-sexp))
+        ;; Fourth pass: register interfaces and modules
+        (for-each
+         (lambda (decl)
+           (if (pair? decl)
+               (case (car decl)
+                 ((interface)
+                  (let ((ir (build-interface-record decl global-env)))
+                    (env-bind! global-env (cadr decl) ir)
+                    (env-import! global-env ir)))
+                 ((module)
+                  (let ((mod-name (cadr decl)))
+                    (*elab-module-cache* 'add-entry! mod-name decl)))
+                 (else #f))))
+         (cdr file-sexp)))))
+
+;; Process an interface-inst from an imported file
+;; Resolve named-arg in actuals: (named-arg "W" (int-lit 8)) → position by name
+(define (resolve-named-actuals raw-actuals formals env)
+  (let* ((n-formals (length formals))
+         (result (make-vector n-formals #f)))
+    ;; First pass: handle named arguments
+    (let loop ((raws raw-actuals) (pos 0))
+      (if (null? raws)
+          #f
+          (let ((a (car raws)))
+            (if (and (pair? a) (eq? (car a) 'named-arg))
+                ;; Named: find the formal by name
+                (let ((arg-name (cadr a))
+                      (arg-val (eval-const (caddr a) env)))
+                  (let find ((fs formals) (i 0))
+                    (if (null? fs)
+                        (elab-error (string-append
+                         "named argument: no parameter named '"
+                         arg-name "'"))
+                        (if (string=? (cadr (car fs)) arg-name)
+                            (vector-set! result i arg-val)
+                            (find (cdr fs) (+ i 1)))))
+                  (loop (cdr raws) pos))
+                ;; Positional
+                (begin
+                  (if (< pos n-formals)
+                      (vector-set! result pos (eval-const a env)))
+                  (loop (cdr raws) (+ pos 1)))))))
+    (vector->list result)))
+
+(define (process-interface-inst! decl global-env)
+  (let* ((inst-name (cadr decl))
+         (gen-name (caddr decl))
+         (actuals-clause (cadddr decl))
+         (raw-actuals (cdr actuals-clause))
+         (generic (or (env-lookup global-env
+                                  (string-append "generic-interface:" gen-name))
+                      (env-lookup global-env gen-name))))
+    (if (not generic)
+        (display (string-append "elaborate: generic not found for inst: "
+                                gen-name NL-elab))
+        (let* ((params-clause (caddr generic))
+               (formals (cdr params-clause))
+               (n-formals (length formals))
+               (n-actuals (length raw-actuals))
+               (evaled-actuals (resolve-named-actuals raw-actuals formals
+                                                       global-env))
+               (subst-env (make-env global-env)))
+
+          ;; Check: wrong number of generic parameters (too many)
+          (if (> n-actuals n-formals)
+              (elab-error (string-append
+               "Semantic error: generic '" gen-name "' expects "
+               (number->string n-formals)
+               " parameter(s) but got "
+               (number->string n-actuals) ".")))
+
+          ;; Check: duplicate parameter names in generic definition
+          (let dup-loop ((fs formals) (seen '()))
+            (if (pair? fs)
+                (let ((pname (cadr (car fs))))
+                  (if (member pname seen)
+                      (elab-error (string-append
+                       "Semantic error: duplicate parameter name '"
+                       pname "' in generic '" gen-name "'.")))
+                  (dup-loop (cdr fs) (cons pname seen)))))
+
+          ;; Currying: if fewer actuals than formals, produce a new
+          ;; parameterized entity with the remaining formals.
+          (if (< n-actuals n-formals)
+              ;; Partial application: bind what we have, leave rest as params
+              (let* ((bound-formals (list-head formals n-actuals))
+                     (remaining-formals (list-tail formals n-actuals)))
+                (for-each
+                 (lambda (formal actual)
+                   (if actual
+                       (let ((name (cadr formal)))
+                         (env-bind! subst-env name actual))))
+                 bound-formals evaled-actuals)
+                (let* ((body (cdddr generic))
+                       (resolved-body (resolve-generic-body body subst-env))
+                       (curried `(generic-interface ,inst-name
+                                  (params ,@remaining-formals)
+                                  ,@resolved-body)))
+                  (env-bind! global-env inst-name curried)
+                  (env-bind! global-env
+                             (string-append "generic-interface:" inst-name) curried)))
+              ;; Full application: bind all params, with kind checking
+              (begin
+                (for-each
+                 (lambda (formal actual)
+                   (if actual
+                       (let ((kind (car formal))
+                             (name (cadr formal)))
+                         (case kind
+                           ((param-interface)
+                            ;; Check: value where interface expected
+                            (if (number? actual)
+                                (elab-error (string-append
+                                 "Semantic error: generic parameter '" name
+                                 "' expects an interface but got value "
+                                 (number->string actual) ".")))
+                            (if (interface-record? actual)
+                                (env-import! subst-env actual name)
+                                (let ((ir (env-lookup global-env
+                                          (if (string? actual) actual
+                                              (if (and (pair? actual)
+                                                       (eq? (car actual) 'ident))
+                                                  (cadr actual) "")))))
+                                  (if (and ir (interface-record? ir))
+                                      (env-import! subst-env ir name)
+                                      (env-bind! subst-env name actual)))))
+                           (else
+                            ;; Check: interface where value expected
+                            (if (interface-record? actual)
+                                (elab-error (string-append
+                                 "Semantic error: generic parameter '" name
+                                 "' expects a value but got interface '"
+                                 (interface-record-name actual) "'.")))
+                            (env-bind! subst-env name actual))))))
+                 formals evaled-actuals)
+                (let* ((body (cdddr generic))
+                       (resolved-body (resolve-generic-body body subst-env))
+                       (inst-sexp `(interface ,inst-name ,@resolved-body))
+                       (ir (build-interface-record inst-sexp global-env)))
+                  (env-bind! global-env inst-name ir)
+                  (env-import! global-env ir))))))))
+
+
+;; ===================================================================
+;; Qualified-name helpers
+;; ===================================================================
+;;
+;; Extract the base interface name from any qualified_name form.
+;; The parser produces these forms:
+;;   "Foo"                                   — plain string
+;;   (qualified "Foo" "T")                   — Foo.T
+;;   (instantiated "Foo" (actuals ...))      — Foo(W)
+;;   (inst-qualified "Foo" (actuals ...) "T") — Foo(W).T
+;; In all cases, the base name is "Foo".
+
+;; Extract a string name from any name form:
+;;   "Foo"                              → "Foo"
+;;   (ident "Foo")                      → "Foo"
+;;   (field-access (ident "I") "T")     → "I"  (base name)
+;;   (qualified "I" "T")               → "I"   (old format)
+;;   (named-type "Foo")                → "Foo"  (old format)
+(define (sexp-name x)
+  (cond
+   ((string? x) x)
+   ((and (pair? x) (eq? (car x) 'ident)) (cadr x))
+   ((and (pair? x) (eq? (car x) 'field-access))
+    (sexp-name (cadr x)))
+   ((and (pair? x) (memq (car x) '(named-type qualified-type qualified instantiated inst-qualified)))
+    (cadr x))
+   (else (if (symbol? x) (symbol->string x) ""))))
+
+(define (qname-base-name qname)
+  (cond
+   ((string? qname) qname)
+   ((and (pair? qname) (eq? (car qname) 'ident)) (cadr qname))
+   ((and (pair? qname) (eq? (car qname) 'field-access)) (sexp-name (cadr qname)))
+   ((and (pair? qname)
+         (memq (car qname) '(qualified instantiated inst-qualified)))
+    (cadr qname))
+   (else (if (string? qname) qname ""))))
+

@@ -1,0 +1,1137 @@
+; elab-resolve.scm — Type and expression resolution
+; Depends on: elab-util.scm, elab-const.scm, types.scm, env.scm
+;; ===================================================================
+;; Type resolver — concretize type expressions
+;; ===================================================================
+;;
+;; Resolves type expressions into concrete types:
+;;   (nat-sugar-type (int-lit 8))  → (nat-type 0 255)
+;;   (bits-type (int-lit 8))       → (bits-type 8)
+;;   (bits-type (ident "W"))       → (bits-type 8) if W=8 in env
+;;   (named-type "T")              → looked up from env
+;;   (qualified-type "I" "T")      → looked up from env
+
+(define (resolve-type texpr env)
+  (cond
+   ((not (pair? texpr)) texpr)
+   (else
+    (let ((tag (car texpr)))
+      (case tag
+        ((bool-type)  texpr)
+        ((int-unbounded) texpr)
+        ((nat-unbounded) texpr)
+
+        ((nat-sugar-type)
+         ;; nat[W] = nat[0 .. 2^W - 1]
+         (let ((w (eval-const (cadr texpr) env)))
+           (if (number? w)
+               `(nat-type 0 ,(- (expt 2 w) 1))
+               `(nat-sugar-type ,w))))
+
+        ((int-sugar-type)
+         ;; int[W] = int[-2^(W-1) .. 2^(W-1)-1]
+         (let ((w (eval-const (cadr texpr) env)))
+           (if (number? w)
+               `(int-type ,(- (expt 2 (- w 1))) ,(- (expt 2 (- w 1)) 1))
+               `(int-sugar-type ,w))))
+
+        ((nat-type)
+         (let ((lo (eval-const (cadr texpr) env))
+               (hi (eval-const (caddr texpr) env)))
+           (if (and (number? lo) (number? hi) (> lo hi))
+               (elab-error (string-append
+                "Type error: empty subrange nat["
+                (number->string lo) ".." (number->string hi) "] (lo > hi).")))
+           `(nat-type ,lo ,hi)))
+
+        ((int-type)
+         (let ((lo (eval-const (cadr texpr) env))
+               (hi (eval-const (caddr texpr) env)))
+           (if (and (number? lo) (number? hi) (> lo hi))
+               (elab-error (string-append
+                "Type error: empty subrange int["
+                (number->string lo) ".." (number->string hi) "] (lo > hi).")))
+           `(int-type ,lo ,hi)))
+
+        ((bits-type)
+         (let ((w (eval-const (cadr texpr) env)))
+           `(bits-type ,w)))
+
+        ((sbits-type)
+         (let ((w (eval-const (cadr texpr) env)))
+           `(sbits-type ,w)))
+
+        ((record-type)
+         `(record-type ,@(map (lambda (f)
+                                (if (and (pair? f) (eq? (car f) 'field))
+                                    `(field ,(cadr f)
+                                            ,(resolve-type (caddr f) env))
+                                    f))
+                              (cdr texpr))))
+
+        ((enum-type) texpr)
+
+        ((set-type)
+         `(set-type ,(resolve-type (cadr texpr) env)))
+
+        ((array-type)
+         ;; Fixed array: (array-type lo hi element-type)
+         (let ((lo (eval-const (cadr texpr) env))
+               (hi (eval-const (caddr texpr) env))
+               (elem (resolve-type (cadddr texpr) env)))
+           `(array-type ,lo ,hi ,elem)))
+
+        ;; Open array: (open-array-type element-type)
+        ;; Only legal in procedure parameters and ghost variables.
+        ;; Not legal in channel types, port types, or variable declarations
+        ;; (those must be fixed-width/packable).
+        ((open-array-type)
+         `(open-array-type ,(resolve-type (cadr texpr) env)))
+
+        ((channel-type)
+         ;; Untyped channel: (channel-type) with no data type — defer
+         ;; inference to subcells type checking, which infers from
+         ;; connected port types.
+         (if (null? (cdr texpr))
+             texpr  ;; pass through untyped; inferred later
+             ;; Validate channel data type is not open array
+             (let ((data-type (resolve-type (cadr texpr) env)))
+               (if (and (pair? data-type) (eq? (car data-type) 'open-array-type))
+                   (elab-error "Type error: channel data type must be fixed-width. Open arrays are not allowed in channel types."))
+               `(channel-type ,data-type))))
+
+        ((process-type)
+         ;; process-type children are (port ...), (strap-port ...), or (methods ...).
+         ;; Resolve port/strap types; pass methods through.
+         `(process-type ,@(map (lambda (p)
+                                 (cond
+                                  ((and (pair? p) (eq? (car p) 'port))
+                                   `(port ,(cadr p) ,(caddr p)
+                                          ,(resolve-type (cadddr p) env)))
+                                  ((and (pair? p) (eq? (car p) 'strap-port))
+                                   `(strap-port ,(cadr p) ,(caddr p)
+                                                ,(resolve-type (cadddr p) env)))
+                                  ((and (pair? p) (eq? (car p) 'strap-port-array))
+                                   p)  ;; pass through for now
+                                  ((and (pair? p) (eq? (car p) 'methods))
+                                   (resolve-methods p env))
+                                  (else p)))
+                               (cdr texpr))))
+
+        ;; subtype-process: (subtype-process (parent intf type) (methods ...))
+        ;; Records inheritance from a parent process type with optional
+        ;; method overrides and additions. Passes through; the elaborator
+        ;; will use this for method resolution in Pass 5.
+        ((subtype-process)
+         `(subtype-process ,@(map (lambda (p)
+                                    (cond
+                                     ((and (pair? p) (eq? (car p) 'methods))
+                                      (resolve-methods p env))
+                                     (else p)))
+                                  (cdr texpr))))
+
+        ;; Nil type: zero-width (synchronization-only channels)
+        ((nil-type) texpr)
+
+        ;; String type: pass through (no parameters to resolve)
+        ((string-type) texpr)
+
+        ;; Shared type: resolve the inner data type
+        ((shared-type)
+         `(shared-type ,(resolve-type (cadr texpr) env)))
+
+        ((branded-type)
+         `(branded-type ,(resolve-type (cadr texpr) env)))
+
+        ((represents-type)
+         `(represents-type ,(resolve-type (cadr texpr) env)
+                           ,(caddr texpr)))
+
+        ((named-type)
+         (let ((v (env-lookup env (cadr texpr))))
+           (cond
+            ((not v) texpr)
+            ;; If it resolves to a type-def, extract the type
+            ((and (pair? v) (eq? (car v) 'type-def))
+             (resolve-type (caddr v) env))
+            ;; If it resolves to a type-opaque, keep as process-type
+            ((and (pair? v) (eq? (car v) 'type-opaque))
+             (resolve-type (caddr v) env))
+            ;; If it resolves to a type-branded declaration, the type itself
+            ;; is branded — return the ORIGINAL declaration object as a
+            ;; branded-type.  This preserves identity: each type-branded
+            ;; declaration creates a distinct branded type.
+            ((and (pair? v) (eq? (car v) 'type-branded))
+             v)  ;; return the declaration itself as the "type" — identity-based
+            ;; If it's already a concrete type, return it
+            ((and (pair? v) (concrete-type? v)) v)
+            (else texpr))))
+
+        ((qualified-type)
+         (let ((v (env-lookup-qualified env (cadr texpr) (caddr texpr))))
+           (cond
+            ((not v) texpr)
+            ((and (pair? v) (eq? (car v) 'type-def))
+             (resolve-type (caddr v) env))
+            ((and (pair? v) (eq? (car v) 'type-opaque))
+             (resolve-type (caddr v) env))
+            ((and (pair? v) (concrete-type? v)) v)
+            (else texpr))))
+
+        ;; New: (ident "T") — same as old (named-type "T")
+        ((ident)
+         (let ((v (env-lookup env (cadr texpr))))
+           (cond
+            ((not v) texpr)
+            ((and (pair? v) (eq? (car v) 'type-def))
+             (resolve-type (caddr v) env))
+            ((and (pair? v) (eq? (car v) 'type-opaque))
+             (resolve-type (caddr v) env))
+            ((and (pair? v) (eq? (car v) 'type-branded)) v)
+            ;; Module used as type — error
+            ((and (pair? v) (eq? (car v) 'module))
+             (elab-error (string-append
+              "Type error: '" (cadr texpr) "' is a module, not a type."))
+             texpr)
+            ;; Interface-record bare (without .T) — error
+            ((interface-record? v)
+             (elab-error (string-append
+              "Type error: '" (cadr texpr)
+              "' is an interface, not a type. "
+              "Use '" (cadr texpr) ".T' to refer to a type."))
+             texpr)
+            ((and (pair? v) (concrete-type? v)) v)
+            (else texpr))))
+
+        ;; New: (field-access (ident "I") "T") — same as old (qualified-type "I" "T")
+        ((field-access)
+         (let* ((base (cadr texpr))
+                (member (caddr texpr))
+                (intf-name (sexp-name base)))
+           (let ((v (env-lookup-qualified env intf-name member)))
+             (cond
+              ((not v)
+               ;; Check if the interface exists but the member isn't found
+               (let ((ir (or (env-lookup env intf-name)
+                             (env-lookup-import env intf-name))))
+                 (cond
+                  ((not ir)
+                   (elab-error (string-append
+                    "Semantic error: interface '" intf-name
+                    "' not imported. Cannot access '" intf-name "." member "'."))
+                   texpr)
+                  ((and (interface-record? ir)
+                        (not (interface-record-lookup ir member)))
+                   (elab-error (string-append
+                    "Semantic error: '" member "' is not exported by interface '"
+                    intf-name "'."))
+                   texpr)
+                  (else texpr))))
+              ((and (pair? v) (eq? (car v) 'type-def))
+               (resolve-type (caddr v) env))
+              ((and (pair? v) (eq? (car v) 'type-opaque))
+               (resolve-type (caddr v) env))
+              ((and (pair? v) (eq? (car v) 'type-branded)) v)
+              (else texpr)))))
+
+        ;; inst-qualified-type / inst-type: Interface(params).T
+        ;; Parser emits (inst-type "Intf" (actuals ...) "TypeName")
+        ;; for the qualified_name production G(args).T.
+        ((inst-qualified-type inst-type)
+         ;; (inst-type "Intf" (actuals ...) "TypeName")
+         ;; Instantiate the generic interface with actuals, then look up type
+         (let* ((intf-name (cadr texpr))
+                (actuals-sexp (caddr texpr))
+                (type-name (cadddr texpr)))
+           ;; First try direct qualified lookup (works if already instantiated)
+           (let ((v (env-lookup-qualified env intf-name type-name)))
+             (if v (resolve-type v env)
+                 ;; Not found: try to instantiate the generic on-the-fly.
+                 ;; Look up the generic interface and its formals.
+                 (let ((generic (or (env-lookup env
+                                      (string-append "generic-interface:" intf-name))
+                                    (env-lookup env intf-name))))
+                   (if (and generic (pair? generic)
+                            (eq? (car generic) 'generic-interface))
+                       ;; Instantiate generic, look up the type member
+                       (let* ((params-clause (caddr generic))
+                              (formals (cdr params-clause))
+                              (raw-actuals (cdr actuals-sexp))
+                              (evaled-actuals (map (lambda (a) (eval-const a env))
+                                                   raw-actuals))
+                              (subst-env (make-env env)))
+                         ;; Bind each formal to its actual
+                         (for-each
+                          (lambda (formal actual)
+                            (let ((kind (car formal))
+                                  (name (cadr formal)))
+                              (case kind
+                                ((param-interface)
+                                 (if (interface-record? actual)
+                                     (env-import! subst-env actual name)
+                                     (let ((ir (env-lookup env
+                                                 (if (string? actual) actual
+                                                     (if (and (pair? actual)
+                                                              (eq? (car actual) 'ident))
+                                                         (cadr actual) "")))))
+                                       (if (and ir (interface-record? ir))
+                                           (env-import! subst-env ir name)
+                                           (env-bind! subst-env name actual)))))
+                                (else (env-bind! subst-env name actual)))))
+                          formals evaled-actuals)
+                         ;; Resolve the generic body and look up the type
+                         (let* ((body (cdddr generic))
+                                (resolved-body (resolve-generic-body body subst-env))
+                                ;; Find the type member in the resolved body
+                                (found-type
+                                 (let find-loop ((items resolved-body))
+                                   (cond
+                                    ((null? items) #f)
+                                    ((and (pair? (car items))
+                                          (memq (caar items) '(type-def type-opaque type-branded))
+                                          (string=? (cadr (car items)) type-name))
+                                     (caddr (car items)))
+                                    (else (find-loop (cdr items)))))))
+                           (if found-type
+                               (resolve-type found-type subst-env)
+                               texpr)))
+                       texpr))))))
+
+        ;; instantiated-type: Foo(args) used as a type (no .T member access)
+        ;; Parser emits (instantiated-type "Intf" (actuals ...))
+        ;; Treated as the instantiated generic interface itself — typically
+        ;; used as an interface-param actual, not directly as a concrete type.
+        ((instantiated-type)
+         (let* ((intf-name (cadr texpr))
+                (actuals-sexp (caddr texpr)))
+           ;; Try to look up as an already-instantiated name
+           (let ((ir (env-lookup env intf-name)))
+             (if (and ir (interface-record? ir))
+                 ir   ;; return the interface record
+                 texpr))))
+
+        ;; Value that's been substituted (a raw number) — return as-is
+        (else
+         (if (number? texpr) texpr texpr)))))))
+
+;; Resolve method signatures inside a (methods ...) clause on a
+;; process-type or subtype-process. Each method is:
+;;   (proc-method name formals ret-type)
+;;   (task-method name formals ret-type)
+;;   (method-override name body-stmt)
+;; For proc/task methods, resolve the formal types and return type.
+;; method-override is passed through (body already resolved by parser).
+(define (resolve-methods methods-clause env)
+  `(methods
+    ,@(map (lambda (m)
+             (cond
+              ((and (pair? m) (memq (car m) '(proc-method task-method)))
+               (let ((name (cadr m))
+                     (formals (caddr m))
+                     (ret-type (cadddr m)))
+                 `(,(car m) ,name
+                            ,(resolve-formals formals env)
+                            ,(resolve-type ret-type env))))
+              ((and (pair? m) (eq? (car m) 'method-override))
+               m)  ;; body is opaque at this stage
+              (else m)))
+           (cdr methods-clause))))
+
+;; Resolve types in a (formals (formal name dir type) ...) clause
+(define (resolve-formals formals-clause env)
+  (if (and (pair? formals-clause) (eq? (car formals-clause) 'formals))
+      `(formals
+        ,@(map (lambda (f)
+                 (if (and (pair? f) (eq? (car f) 'formal))
+                     `(formal ,(cadr f) ,(caddr f)
+                              ,(resolve-type (cadddr f) env))
+                     f))
+               (cdr formals-clause)))
+      formals-clause))
+
+
+;; ===================================================================
+;; Expression concretizer — resolve idents and types in CHP exprs
+;; ===================================================================
+
+(define (resolve-expr expr env)
+  (cond
+   ((not (pair? expr)) expr)
+   (else
+    (let ((tag (car expr)))
+      (case tag
+        ;; Literals — pass through
+        ((int-lit hex-lit bool-lit string-lit) expr)
+
+        ;; Ident — try to resolve if it's a const
+        ((ident)
+         (let ((v (env-lookup env (cadr expr))))
+           (cond
+            ((not v) expr)
+            ((number? v) `(int-lit ,v))
+            ((boolean? v) `(bool-lit ,v))
+            ((and (pair? v) (eq? (car v) 'const-def))
+             (let ((cv (eval-const (caddr v) env)))
+               (cond ((number? cv) `(int-lit ,cv))
+                     ((boolean? cv) `(bool-lit ,cv))
+                     (else expr))))
+            (else expr))))
+
+        ;; Qualified — resolve const
+        ((qualified)
+         (let ((v (env-lookup-qualified env (cadr expr) (caddr expr))))
+           (cond
+            ((not v) expr)
+            ((number? v) `(int-lit ,v))
+            ((boolean? v) `(bool-lit ,v))
+            ((and (pair? v) (eq? (car v) 'const-def))
+             (let ((cv (eval-const (caddr v) env)))
+               (cond ((number? cv) `(int-lit ,cv))
+                     ((boolean? cv) `(bool-lit ,cv))
+                     (else expr))))
+            (else expr))))
+
+        ;; Type-referencing ops — resolve the type arg
+        ((bitsize bytesize first last)
+         (let ((result (eval-const expr env)))
+           (if (number? result) `(int-lit ,result) expr)))
+
+        ((val rep abstract decode)
+         ;; Keep structure, resolve sub-expressions
+         (map (lambda (x) (resolve-expr x env)) expr))
+
+        ;; CHP statements — recurse
+        ((var-decl)
+         (let ((resolved-ty (resolve-type (caddr expr) env)))
+           ;; Ghost-only type enforcement
+           (if (and (pair? resolved-ty)
+                    (or (eq? (car resolved-ty) 'seq-type)
+                        (eq? (car resolved-ty) 'set-type)
+                        (eq? (car resolved-ty) 'map-type)
+                        (eq? (car resolved-ty) 'option-type)))
+               (elab-error (string-append
+                "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") ((eq? (car resolved-ty) 'map-type) "map") (else "option"))
+                " of ...' may only be used in ghost declarations, not for variable '"
+                (cadr expr) "'.")))
+           `(var-decl ,(cadr expr) ,resolved-ty)))
+
+        ((var-decl-init)
+         (let ((resolved-ty (resolve-type (caddr expr) env)))
+           (if (and (pair? resolved-ty)
+                    (or (eq? (car resolved-ty) 'seq-type)
+                        (eq? (car resolved-ty) 'set-type)))
+               (elab-error (string-append
+                "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") (else "map"))
+                " of ...' may only be used in ghost declarations, not for variable '"
+                (cadr expr) "'.")))
+           `(var-decl-init ,(cadr expr)
+                           ,resolved-ty
+                           ,(resolve-expr (cadddr expr) env))))
+
+        ((ghost-var-decl)
+         `(ghost-var-decl ,(cadr expr) ,(resolve-type (caddr expr) env)))
+
+        ((ghost-var-decl-init)
+         `(ghost-var-decl-init ,(cadr expr)
+                               ,(resolve-type (caddr expr) env)
+                               ,(resolve-expr (cadddr expr) env)))
+
+        ((assign ghost-assign)
+         `(,tag ,(resolve-expr (cadr expr) env)
+                ,(resolve-expr (caddr expr) env)))
+
+        ((send)
+         `(send ,(resolve-expr (cadr expr) env)
+                ,(resolve-expr (caddr expr) env)))
+
+        ((recv)
+         `(recv ,(resolve-expr (cadr expr) env)
+                ,(resolve-expr (caddr expr) env)))
+
+        ((skip abort) expr)
+
+        ;; simple-if: evaluate guard, if true execute body, else skip
+        ((simple-if)
+         (let ((guard (resolve-expr (cadr expr) env))
+               (body (map (lambda (s) (resolve-expr s env)) (cddr expr))))
+           `(simple-if ,guard ,@body)))
+
+        ((assert)
+         `(assert ,(resolve-expr (cadr expr) env)))
+
+        ((print)
+         `(print ,(resolve-expr (cadr expr) env)))
+
+        ((seq)
+         `(seq ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
+
+        ((par)
+         `(par ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
+
+        ;; sel: nondeterministic (:), det-sel: deterministic ([]),
+        ;; ndet-sel: explicit nondeterministic (legacy)
+        ((sel det-sel ndet-sel)
+         `(,(car expr) ,@(map (lambda (g)
+                                (if (eq? (car g) 'else-guard)
+                                    ;; else-guard: no guard expression, just body
+                                    `(else-guard ,@(map (lambda (s) (resolve-expr s env))
+                                                        (cdr g)))
+                                    ;; normal guard: resolve expr + body
+                                    `(guard ,(resolve-expr (cadr g) env)
+                                            ,@(map (lambda (s) (resolve-expr s env))
+                                                   (cddr g)))))
+                              (cdr expr))))
+
+        ((loop)
+         ;; Desugar: *[ S ] → *[ true -> S ] (manual §12.5)
+         ;; If body is already a selection (det-sel/sel), keep as-is.
+         ;; Otherwise wrap in (det-sel (guard (bool-lit #t) body)).
+         (let ((resolved-body (map (lambda (s) (resolve-expr s env)) (cdr expr))))
+           (if (and (= (length resolved-body) 1)
+                    (pair? (car resolved-body))
+                    (memq (car (car resolved-body)) '(det-sel sel ndet-sel)))
+               `(loop ,(car resolved-body))
+               `(loop (det-sel (guard (bool-lit #t) ,@resolved-body))))))
+
+        ;; Elab-loop: In CHP context, this is a RUNTIME counted loop.
+        ;; <i:N:body> — N evaluated once at entry, i scoped to body.
+        ;; We preserve it as (counted-loop var count body...) for the
+        ;; runtime/synthesis backend. Only in subcells context (handled
+        ;; separately in resolve-subcells-body) is it unrolled.
+        ((elab-loop)
+         (let* ((var-name (cadr expr))
+                (range-expr (caddr expr))
+                (body-exprs (cdddr expr))
+                (lo (eval-const (cadr range-expr) env))
+                (hi (eval-const (caddr range-expr) env))
+                ;; Resolve the body with loop var in scope
+                (loop-env (make-env env)))
+           ;; Bind loop var as a named identifier (runtime, not constant)
+           (env-bind! loop-env var-name `(loop-var ,var-name))
+           (let ((resolved-body (map (lambda (s) (resolve-expr s loop-env))
+                                     body-exprs)))
+             ;; Compute count: hi - lo + 1 (if constant)
+             (let ((count (if (and (number? lo) (number? hi))
+                              (+ (- hi lo) 1)
+                              `(add (sub ,(if (number? hi) `(int-lit ,hi) hi)
+                                         ,(if (number? lo) `(int-lit ,lo) lo))
+                                    (int-lit 1)))))
+               `(counted-loop ,var-name
+                              ,(if (number? count) `(int-lit ,count) count)
+                              ,@resolved-body)))))
+
+        ;; Elab-par-loop: unroll to parallel
+        ((elab-par-loop)
+         (let* ((var-name (cadr expr))
+                (range-expr (caddr expr))
+                (body-exprs (cdddr expr))
+                (lo (eval-const (cadr range-expr) env))
+                (hi (eval-const (caddr range-expr) env)))
+           (if (and (number? lo) (number? hi))
+               `(par ,@(let iter ((i lo) (acc '()))
+                         (if (> i hi) (reverse acc)
+                             (let ((loop-env (make-env env)))
+                               (env-bind! loop-env var-name i)
+                               (iter (+ i 1)
+                                     (append (reverse
+                                              (map (lambda (s)
+                                                     (resolve-expr s loop-env))
+                                                   body-exprs))
+                                             acc))))))
+               expr)))
+
+        ;; Binary ops — recurse on children, try constant folding
+        ;; FCSP operators: arithmetic, comparison, bitwise, shift, logical
+        ((add sub mul div mod exp pow eq ne lt gt le ge
+          && || and or xor bit-and bit-or bit-xor
+          lshift rshift shl shr)
+         (let ((a (resolve-expr (cadr expr) env))
+               (b (resolve-expr (caddr expr) env)))
+           ;; Try to fold if both are int-lit
+           (let ((av (if (and (pair? a) (eq? (car a) 'int-lit)) (cadr a) #f))
+                 (bv (if (and (pair? b) (eq? (car b) 'int-lit)) (cadr b) #f)))
+             (if (and av bv)
+                 (let ((result (eval-const `(,tag ,av ,bv) env)))
+                   (cond ((number? result) `(int-lit ,result))
+                         ((boolean? result) `(bool-lit ,result))
+                         (else `(,tag ,a ,b))))
+                 `(,tag ,a ,b)))))
+
+        ;; Unary ops — recurse, try fold
+        ;; neg (-), pos (+), not (logical !), bit-not (bitwise ~)
+        ((neg not pos bit-not)
+         (let ((a (resolve-expr (cadr expr) env)))
+           (let ((av (if (and (pair? a) (eq? (car a) 'int-lit)) (cadr a) #f)))
+             (if av
+                 (let ((result (eval-const `(,tag ,av) env)))
+                   (cond ((number? result) `(int-lit ,result))
+                         ((boolean? result) `(bool-lit ,result))
+                         (else `(,tag ,a))))
+                 `(,tag ,a)))))
+
+        ;; Postfix increment/decrement: lvalue must be designator
+        ;; Returns old value, mutates the designator at runtime
+        ((post-inc post-dec)
+         `(,tag ,(resolve-expr (cadr expr) env)))
+
+        ;; Access ops — field-access is overloaded (manual §Qualified Names):
+        ;;   Interface.const  →  resolve to the const-def value
+        ;;   Interface.type   →  resolve to the type
+        ;;   record.field     →  leave as field-access for runtime
+        ;; The parser cannot distinguish these; we resolve here by
+        ;; checking whether the base is an interface-record in the env.
+        ((field-access)
+         (let* ((base (cadr expr))
+                (field (caddr expr))
+                (base-name (and (pair? base) (eq? (car base) 'ident)
+                                (cadr base)))
+                (ir (and base-name (env-lookup env base-name))))
+           (if (and ir (interface-record? ir))
+               ;; Qualified access: Interface.member
+               (let ((member (interface-record-lookup ir field)))
+                 (if member
+                     ;; Found: unwrap const-def/type-def to get the value
+                     (cond
+                       ((and (pair? member) (eq? (car member) 'const-def))
+                        (caddr member))   ;; const-def value
+                       ((and (pair? member) (eq? (car member) 'type-def))
+                        (caddr member))   ;; type body
+                       ((and (pair? member) (eq? (car member) 'type-opaque))
+                        (caddr member))
+                       (else member))
+                     ;; Member not found — leave as field-access
+                     `(field-access ,(resolve-expr base env) ,field)))
+               ;; Not an interface — runtime record field access
+               `(field-access ,(resolve-expr base env) ,field))))
+
+        ((array-access)
+         `(array-access ,(resolve-expr (cadr expr) env)
+                        ,(resolve-expr (caddr expr) env)))
+
+        ((bit-range)
+         `(bit-range ,(resolve-expr (cadr expr) env)
+                     ,(resolve-expr (caddr expr) env)
+                     ,(resolve-expr (cadddr expr) env)))
+
+        ((probe)
+         `(probe ,(resolve-expr (cadr expr) env)))
+
+        ;; nondet: nondeterministic value — leave as symbolic
+        ((nondet)
+         `(nondet ,(resolve-type (cadr expr) env)))
+
+        ((call)
+         ;; #13: check procedure arg count
+         (let* ((proc-name (cadr expr))
+                (proc-def (env-lookup env proc-name))
+                (actuals (cddr expr))
+                (n-actuals (length actuals)))
+           (if (and proc-def (pair? proc-def) (eq? (car proc-def) 'func-def))
+               (let* ((formals-clause (caddr proc-def))
+                      (formals (if (and (pair? formals-clause)
+                                        (eq? (car formals-clause) 'formals))
+                                   (cdr formals-clause)
+                                   '()))
+                      (n-formals (length formals)))
+                 (if (not (= n-actuals n-formals))
+                     (elab-error (string-append
+                      "Semantic error: procedure '" proc-name
+                      "' expects " (number->string n-formals)
+                      " arguments, got " (number->string n-actuals) ".")))))
+           `(call ,proc-name
+                  ,@(map (lambda (a) (resolve-expr a env)) actuals))))
+
+        ((call-qualified)
+         `(call-qualified ,(cadr expr) ,(caddr expr)
+                          ,@(map (lambda (a) (resolve-expr a env))
+                                 (cdddr expr))))
+
+        ((succ pred ord)
+         `(,tag ,(resolve-expr (cadr expr) env)))
+
+        ;; Reduce loops
+        ((reduce-add reduce-mul reduce-and reduce-or reduce-xor)
+         (let* ((var-name (cadr expr))
+                (range-expr (caddr expr))
+                (body-expr (cadddr expr))
+                (lo (eval-const (cadr range-expr) env))
+                (hi (eval-const (caddr range-expr) env))
+                (op (case tag
+                      ((reduce-add) 'add)
+                      ((reduce-mul) 'mul)
+                      ((reduce-and) 'and)
+                      ((reduce-or) 'or)
+                      ((reduce-xor) 'xor))))
+           (if (and (number? lo) (number? hi))
+               (let iter ((i lo) (acc #f))
+                 (if (> i hi) (if acc acc
+                                  ;; Identity elements for empty ranges
+                                  (case tag
+                                    ((reduce-add) `(int-lit 0))
+                                    ((reduce-mul) `(int-lit 1))
+                                    ((reduce-and) `(int-lit -1))  ;; all-ones
+                                    ((reduce-or)  `(int-lit 0))
+                                    ((reduce-xor) `(int-lit 0))
+                                    (else `(int-lit 0))))
+                     (let ((loop-env (make-env env)))
+                       (env-bind! loop-env var-name i)
+                       (let ((val (resolve-expr body-expr loop-env)))
+                         (iter (+ i 1)
+                               (if acc `(,op ,acc ,val) val))))))
+               expr)))
+
+        ;; M3-style nested block in expression context
+        ((block)
+         (resolve-chp-item expr env))
+
+        ;; Method call in expression context
+        ((method-call)
+         (resolve-chp-item expr env))
+
+        ;; Default — recurse on all children
+        (else
+         (map (lambda (x) (resolve-expr x env)) expr)))))))
+
+
+;; ===================================================================
+;; Subcells expansion
+;; ===================================================================
+;;
+;; Expands a (subcells ...) block into a list of channel declarations
+;; and process instance records. Resolves generic parameters on
+;; instances.
+
+(define (expand-subcells subcells-body env global-env)
+  ;; subcells-body is the list of statements inside (subcells ...)
+  ;; Returns: list of expanded subcell items
+  (let loop ((items subcells-body) (acc '()))
+    (if (null? items) (reverse acc)
+        (let ((item (car items)))
+          (if (not (pair? item))
+              (loop (cdr items) acc)
+              (case (car item)
+                ((chan-decl)
+                 ;; (chan-decl "name" type-expr [(slack expr)])
+                 ;; Slack expression is evaluated in the current env so
+                 ;; generic parameters like S resolve to a literal.
+                 (let* ((slack-clause (cdddr item))
+                        (slack-evaled
+                         (if (and (not (null? slack-clause))
+                                  (pair? (car slack-clause))
+                                  (eq? (caar slack-clause) 'slack))
+                             (let ((v (eval-const (cadr (car slack-clause)) env)))
+                               (list (list 'slack
+                                           (if (number? v)
+                                               (list 'int-lit v)
+                                               v))))
+                             '()))
+                        (resolved (cons 'chan-decl
+                                        (cons (cadr item)
+                                              (cons (resolve-type (caddr item) env)
+                                                    slack-evaled)))))
+                   (loop (cdr items) (cons resolved acc))))
+
+                ((instance new-instance)
+                 ;; Parser may emit either:
+                 ;;   (instance "name" type (actuals ...) (bindings ...))
+                 ;;   (new-instance "name" type (bindings ...))  — no actuals
+                 (let* ((inst-name (cadr item))
+                        (proc-type-expr (caddr item))
+                        (rest (cdddr item))
+                        ;; Check if first remaining element is (actuals ...)
+                        (has-actuals (and (pair? rest)
+                                          (pair? (car rest))
+                                          (eq? (car (car rest)) 'actuals)))
+                        (actuals-clause (if has-actuals (car rest) '(actuals)))
+                        (bindings-clause (if has-actuals
+                                             (if (pair? (cdr rest)) (cadr rest)
+                                                 '(bindings))
+                                             (if (pair? rest) (car rest)
+                                                 '(bindings))))
+                        ;; Resolve actuals
+                        (resolved-actuals
+                         (map (lambda (a) (eval-const a env))
+                              (cdr actuals-clause)))
+                        ;; Resolve bindings
+                        (resolved-bindings
+                         (map (lambda (b) (resolve-expr b env))
+                              (cdr bindings-clause)))
+                        ;; Resolve the process type (may be qualified)
+                        (resolved-proc-type
+                         (resolve-type proc-type-expr env))
+                        ;; Extract strap bindings: B's Phase 3 logic splits
+                        ;; strap entries from actuals + bindings, leaving
+                        ;; real (non-strap) port bindings.
+                        (strap-result
+                         (extract-strap-from-instance resolved-proc-type
+                                                      resolved-actuals
+                                                      resolved-bindings
+                                                      env))
+                        (strap-bindings (car strap-result))
+                        (real-bindings (cdr strap-result)))
+                   ;; Extract the original interface name for cross-file
+                   ;; module body lookup (D's multi-file Phase 1 work).
+                   (let ((orig-intf-name
+                           (cond
+                            ((and (pair? proc-type-expr)
+                                  (eq? (car proc-type-expr) 'qualified-type))
+                             (cadr proc-type-expr))
+                            ((and (pair? proc-type-expr)
+                                  (memq (car proc-type-expr)
+                                        '(inst-type inst-qualified-type)))
+                             (cadr proc-type-expr))
+                            ;; Structured name: (field-access (ident "Mod") "T")
+                            ((and (pair? proc-type-expr)
+                                  (eq? (car proc-type-expr) 'field-access)
+                                  (pair? (cadr proc-type-expr))
+                                  (eq? (car (cadr proc-type-expr)) 'ident))
+                             (cadr (cadr proc-type-expr)))
+                            (else #f))))
+                   (loop (cdr items)
+                         (cons `(instance ,inst-name
+                                         ,resolved-proc-type
+                                         (actuals ,@resolved-actuals)
+                                         (bindings ,@real-bindings)
+                                         ,@(if (null? strap-bindings) '()
+                                               (list `(strap-bindings
+                                                        ,@strap-bindings)))
+                                         ,@(if orig-intf-name
+                                               (list `(source-intf ,orig-intf-name))
+                                               '()))
+                               acc))))))
+
+                ((elab-loop)
+                 ;; (elab-loop "i" range-expr stmt ...)
+                 (let* ((var-name (cadr item))
+                        (range-expr (caddr item))
+                        (body-stmts (cdddr item))
+                        (lo (eval-const (cadr range-expr) env))
+                        (hi (eval-const (caddr range-expr) env)))
+                   (if (and (number? lo) (number? hi))
+                       (let iter ((i lo) (inner-acc acc))
+                         (if (> i hi)
+                             (loop (cdr items) inner-acc)
+                             (let ((loop-env (make-env env)))
+                               (env-bind! loop-env var-name i)
+                               (let ((expanded (expand-subcells body-stmts
+                                                                loop-env
+                                                                global-env)))
+                                 (iter (+ i 1)
+                                       (append (reverse expanded) inner-acc))))))
+                       (loop (cdr items) (cons item acc)))))
+
+                ((elab-if)
+                 ;; (elab-if guard-expr stmt ...)
+                 (let* ((guard (eval-const (cadr item) env))
+                        (body-stmts (cddr item)))
+                   (if guard
+                       (let ((expanded (expand-subcells body-stmts env global-env)))
+                         (loop (cdr items) (append (reverse expanded) acc)))
+                       (loop (cdr items) acc))))
+
+                ((alias)
+                 (loop (cdr items) (cons item acc)))
+
+                (else
+                 (loop (cdr items) (cons item acc))))))))
+
+;; cddddr helper
+(define (cddddr x) (cdr (cdddr x)))
+
+;; Extract strap-port bindings from actuals list.
+;; Given a resolved process-type and a list of actual values,
+;; match each strap-port in the type to the corresponding actual.
+;; Returns alist of (("name" . value) ...) for strap ports.
+;; Extract strap bindings from an instance.
+;; Returns (strap-alist . remaining-bindings).
+;; If actuals is non-empty, take straps from actuals.
+;; Otherwise take the first N entries from bindings.
+(define (extract-strap-from-instance proc-type actuals bindings env)
+  (if (not (and (pair? proc-type) (eq? (car proc-type) 'process-type)))
+      (cons '() bindings)
+      (let* ((strap-ports
+              (filter (lambda (p) (and (pair? p) (eq? (car p) 'strap-port)))
+                      (cdr proc-type)))
+             (n-straps (length strap-ports)))
+        (if (= n-straps 0)
+            (cons '() bindings)
+            (let* ((source (if (pair? actuals) actuals bindings))
+                   (strap-vals (list-head-safe source n-straps))
+                   (rest (if (pair? actuals) bindings
+                             (list-tail-safe bindings n-straps))))
+              (let loop ((straps strap-ports) (vals strap-vals) (acc '()))
+                (if (or (null? straps) (null? vals))
+                    (cons (reverse acc) rest)
+                    (let* ((sp (car straps))
+                           (strap-name (cadr sp))
+                           (strap-type (cadddr sp))
+                           (raw-val (car vals))
+                           (val (if (number? raw-val) raw-val
+                                    (eval-const raw-val env))))
+                      (if (not (number? val))
+                          (begin
+                            (elab-error (string-append
+                             "Semantic error: strap port '" strap-name
+                             "' must be bound to a compile-time constant."))
+                            (loop (cdr straps) (cdr vals) acc))
+                          (begin
+                            (check-strap-value! strap-name strap-type val)
+                            (loop (cdr straps) (cdr vals)
+                                  (cons (cons strap-name val) acc))))))))))))
+
+;; list-head: take exactly n elements (standard Scheme, not in mscheme)
+(define (list-head lst n)
+  (if (<= n 0) '()
+      (cons (car lst) (list-head (cdr lst) (- n 1)))))
+
+;; Safe list-head: take at most n elements
+(define (list-head-safe lst n)
+  (if (or (<= n 0) (null? lst)) '()
+      (cons (car lst) (list-head-safe (cdr lst) (- n 1)))))
+
+;; Safe list-tail: skip at most n elements
+(define (list-tail-safe lst n)
+  (if (or (<= n 0) (null? lst)) lst
+      (list-tail-safe (cdr lst) (- n 1))))
+
+;; Check that a strap value falls within the declared type's range.
+(define (check-strap-value! name ty val)
+  (cond
+   ;; nat[lo..hi]: check lo <= val <= hi
+   ((and (pair? ty) (eq? (car ty) 'nat-type))
+    (let ((lo (cadr ty)) (hi (caddr ty)))
+      (if (and (number? lo) (number? hi)
+               (or (< val lo) (> val hi)))
+          (elab-error (string-append
+           "Range error: strap '" name "' value "
+           (number->string val) " is outside the range ["
+           (number->string lo) ".." (number->string hi) "].")))))
+   ;; bits[W]: check 0 <= val < 2^W
+   ((and (pair? ty) (eq? (car ty) 'bits-type))
+    (let ((w (cadr ty)))
+      (if (and (number? w) (or (< val 0) (>= val (expt 2 w))))
+          (elab-error (string-append
+           "Range error: strap '" name "' value "
+           (number->string val) " is out of range for bits["
+           (number->string w) "] (max " (number->string (- (expt 2 w) 1)) ").")))))
+   ;; bool: check 0 or 1
+   ((and (pair? ty) (eq? (car ty) 'bool-type))
+    (if (and (not (= val 0)) (not (= val 1)))
+        (elab-error (string-append
+         "Range error: strap '" name "' value "
+         (number->string val) " is not a valid bool (must be 0 or 1)."))))
+   ;; enum: check 0 <= val < count
+   ((and (pair? ty) (eq? (car ty) 'enum-type))
+    (let ((count (length (cdr ty))))
+      (if (or (< val 0) (>= val count))
+          (elab-error (string-append
+           "Range error: strap '" name "' value "
+           (number->string val) " is out of range for enum with "
+           (number->string count) " values.")))))
+   ;; Other types: no check
+   (else #f)))
+
+
+;; ===================================================================
+;; Process body resolver
+;; ===================================================================
+
+(define (resolve-process-body body env)
+  ;; body is a list of blocks: (chp ...), (subcells ...), (prs ...), (env ...)
+  ;; M3-style also adds:
+  ;;   (reveal-proc-method name body-stmt)  — method body for a declared proc
+  ;;   (reveal-task-method name body-stmt)  — method body for a declared task
+  (map (lambda (block)
+         (if (not (pair? block)) block
+             (case (car block)
+               ((chp)
+                ;; A CHP block now has a mix of decls and a (chp-block body)
+                ;; The chp block introduces a new scope for the decls.
+                `(chp ,@(map (lambda (s) (resolve-chp-item s env)) (cdr block))))
+               ((subcells)
+                `(subcells ,@(expand-subcells (cdr block) env env)))
+               ((prs) block)  ;; PRS is opaque
+               ((env)
+                `(env ,@(map (lambda (ne)
+                               (if (and (pair? ne) (eq? (car ne) 'named-env))
+                                   `(named-env ,(cadr ne)
+                                               ,@(resolve-process-body (cddr ne) env))
+                                   ne))
+                             (cdr block))))
+               ;; Method reveals: resolve the body in the process env
+               ((reveal-proc-method)
+                `(reveal-proc-method ,(cadr block)
+                                     ,(resolve-expr (caddr block) env)))
+               ((reveal-task-method)
+                `(reveal-task-method ,(cadr block)
+                                     ,(resolve-expr (caddr block) env)))
+               (else block))))
+       body))
+
+;; Resolve an item inside a (chp ...) block. Items include:
+;;   - regular CHP statements (seq, recv, send, loop, sel, ...)
+;;   - (chp-proc-def name formals return-type body) — nested procedure decl
+;;   - (chp-task-def  name formals return-type body) — nested task decl
+;;   - (chp-block ...) — the begin...end statement block
+;;   - (block (decls ...) (body ...)) — M3-style nested block
+;;   - (var-decl ...) / (var-decl-init ...) — variable declarations
+;;
+;; Nested proc/task declarations are hoisted into the env for resolving
+;; calls within the chp body. We keep the declaration in the output so
+;; downstream tools (interpreter, synthesis) can see them.
+(define (resolve-chp-item item env)
+  (if (not (pair? item)) item
+      (case (car item)
+        ((chp-proc-def)
+         ;; (chp-proc-def name formals ret-type body-stmt)
+         (let* ((name (cadr item))
+                (formals (caddr item))
+                (ret-type (cadddr item))
+                (body (car (cddddr item)))
+                ;; Bind the procedure in env for later calls
+                (proc-decl `(proc-def ,name ,formals ,ret-type ,body)))
+           (env-bind! env name proc-decl)
+           `(chp-proc-def ,name ,formals ,ret-type
+                          ,(resolve-expr body env))))
+        ((chp-task-def)
+         (let* ((name (cadr item))
+                (formals (caddr item))
+                (ret-type (cadddr item))
+                (body (car (cddddr item)))
+                (task-decl `(task-def ,name ,formals ,ret-type ,body)))
+           (env-bind! env name task-decl)
+           `(chp-task-def ,name ,formals ,ret-type
+                          ,(resolve-expr body env))))
+        ((chp-block)
+         ;; (chp-block stmts...) is the begin...end body
+         `(chp-block ,@(map (lambda (s) (resolve-expr s env)) (cdr item))))
+
+        ;; -------------------------------------------------------
+        ;; M3-style nested block:
+        ;;   (block (decls decl1 decl2 ...) (body stmt1 stmt2 ...))
+        ;; Push a fresh scope, process declarations, resolve body,
+        ;; scope pops automatically (child env is not shared back).
+        ;; -------------------------------------------------------
+        ((block)
+         (let* ((decls-clause (cadr item))
+                (body-clause  (caddr item))
+                (block-env (make-env env))
+                ;; Process declarations in the new scope
+                (resolved-decls
+                 (map (lambda (d) (resolve-block-decl d block-env))
+                      (cdr decls-clause)))
+                ;; Resolve body statements in the block scope
+                (resolved-body
+                 (map (lambda (s) (resolve-expr s block-env))
+                      (cdr body-clause))))
+           `(block (decls ,@resolved-decls)
+                   (body ,@resolved-body))))
+
+        ;; Method call: (method-call obj method-name args ...)
+        ((method-call)
+         (let ((obj (resolve-expr (cadr item) env))
+               (method-name (caddr item))
+               (args (map (lambda (a) (resolve-expr a env)) (cdddr item))))
+           `(method-call ,obj ,method-name ,@args)))
+
+        (else
+         (resolve-expr item env)))))
+
+;; Resolve a declaration inside a (block (decls ...) ...) form.
+;; Adds bindings to the block's env and returns resolved decl.
+(define (resolve-block-decl decl env)
+  (if (not (pair? decl)) decl
+      (case (car decl)
+        ((var-decl)
+         (let ((resolved `(var-decl ,(cadr decl) ,(resolve-type (caddr decl) env))))
+           (env-bind! env (cadr decl) (resolve-type (caddr decl) env))
+           resolved))
+        ((var-decl-init)
+         (let* ((ty (resolve-type (caddr decl) env))
+                (init (resolve-expr (cadddr decl) env)))
+           (env-bind! env (cadr decl) ty)
+           `(var-decl-init ,(cadr decl) ,ty ,init)))
+        ((ghost-var-decl)
+         (let ((resolved `(ghost-var-decl ,(cadr decl)
+                                          ,(resolve-type (caddr decl) env))))
+           (env-bind! env (cadr decl) (resolve-type (caddr decl) env))
+           resolved))
+        ((ghost-var-decl-init)
+         (let* ((ty (resolve-type (caddr decl) env))
+                (init (resolve-expr (cadddr decl) env)))
+           (env-bind! env (cadr decl) ty)
+           `(ghost-var-decl-init ,(cadr decl) ,ty ,init)))
+        ((chp-proc-def)
+         ;; Procedure declaration inside block scope
+         (let* ((name (cadr decl))
+                (formals (caddr decl))
+                (ret-type (cadddr decl))
+                (body (car (cddddr decl)))
+                (proc-decl `(proc-def ,name ,formals ,ret-type ,body)))
+           (env-bind! env name proc-decl)
+           `(chp-proc-def ,name ,formals ,ret-type
+                          ,(resolve-expr body env))))
+        ((chp-task-def)
+         ;; Task declaration inside block scope
+         (let* ((name (cadr decl))
+                (formals (caddr decl))
+                (ret-type (cadddr decl))
+                (body (car (cddddr decl)))
+                (task-decl `(task-def ,name ,formals ,ret-type ,body)))
+           (env-bind! env name task-decl)
+           `(chp-task-def ,name ,formals ,ret-type
+                          ,(resolve-expr body env))))
+        (else decl))))
+
+
+;; ===================================================================
+;; Import resolution helper
+;; ===================================================================
+
+;; Try to resolve an import name: if not in env, try file resolution
+(define (resolve-import-name! name global-env)
+  (if (not (env-lookup global-env name))
+      (if (member name *elab-loading-files*)
+          (elab-error (string-append
+           "Semantic error: circular import dependency involving '" name "'."))
+          (resolve-file-import! name global-env))))
+
+;; ===================================================================
+;; Multi-name from-import helper
+;; ===================================================================
+;;
+;; The parser produces multi-name from-imports as:
+;;   (from-import "Intf" "name1" "name2" (as "name3" "alias") ...)
+;; Each element after position 1 (the interface name) is either:
+;;   - a string: import that name unqualified
+;;   - (as "orig" "local"): import orig as local
+
+(define (process-from-import-names! env ir names)
+  ;; ir: interface record; names: list of name-specs after intf name
+  (for-each
+   (lambda (name-spec)
+     (cond
+      ((string? name-spec)
+       (env-from-import! env ir name-spec))
+      ((and (pair? name-spec) (eq? (car name-spec) 'as))
+       (env-from-import! env ir (cadr name-spec) (caddr name-spec)))
+      (else
+       (elab-warning (string-append
+        "elaborate warning: unrecognized from-import name spec")))))
+   names))
+
+;; ===================================================================
+;; Dot disambiguation check
+;; ===================================================================
+;;
+;; M3 rule: if a name refers to both an imported interface and a
+;; variable/type in the same scope, it is an elaboration error.
+
+(define (check-dot-ambiguity! env name context)
+  (let ((binding (env-lookup-local env name))
+        (import  (env-lookup-import env name)))
+    (if (and binding import)
+        (elab-error (string-append
+         "Semantic error: '" name "' is ambiguous in " context
+         " — it names both an imported interface and a local binding.")))))
+

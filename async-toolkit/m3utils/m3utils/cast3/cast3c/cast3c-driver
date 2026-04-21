@@ -185,6 +185,10 @@ SCHEME_EXPR=""
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/types.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/env.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/generics.scm\") "
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elab-util.scm\") "
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elab-const.scm\") "
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elab-resolve.scm\") "
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elab-typecheck.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elaborate.scm\") "
 
 # Set up multi-file import resolution:
