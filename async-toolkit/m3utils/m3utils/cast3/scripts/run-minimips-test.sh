@@ -84,9 +84,9 @@ AUX_LOAD=""
 AUX_CLEANUP=""
 for auxfile in "$MIPS_DIR"/*.cast3; do
     auxbase="$(basename "$auxfile" .cast3)"
-    # Skip the main source and reference files (not part of the design)
+    # Skip: main source, reference docs, and SignExt (conflicts with ArithOps)
     [ "$auxbase" = "MipsSeq" ] && continue
-    case "$auxbase" in REFERENCE_*) continue ;; esac
+    case "$auxbase" in REFERENCE_*|SignExt) continue ;; esac
     auxparsed="/tmp/mips_aux_${auxbase}_$$.sexp"
     "$CAST3FE" "$auxfile" > "$auxparsed" 2>/dev/null || continue
     if [ -s "$auxparsed" ]; then
