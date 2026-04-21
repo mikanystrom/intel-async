@@ -241,6 +241,10 @@
         (begin (vec-array-set! arr i (car rest))
                (loop (cdr rest) (+ i 1))))))
 
+;; Simulation step counter (analogous to cspc's masterTime).
+;; Incremented by the scheduler on each channel rendezvous.
+(define *interp-step-count* 0)
+
 ;; Simple random number generator (mscheme may not have random)
 ;; Uses a linear congruential generator seeded from current time.
 (define *rng-state* 12345)
@@ -884,6 +888,13 @@
                                       (bitwise-ior (arithmetic-shift result width) val)
                                       (+ shift width))))))
                  rec-val))
+       ;; Simulation builtins (manual §13.11.1)
+       (if (string=? proc-name "walltime")
+           (Time.Now)
+       (if (string=? proc-name "simtime")
+           *interp-step-count*
+       (if (string=? proc-name "time")
+           *interp-step-count*
        ;; Built-in functions: min, max, abs, log2 (manual §13.11)
        (if (string=? proc-name "min")
            (let ((a (eval-expr (car raw-args) env channels))
@@ -985,7 +996,7 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table
-           (error (string-append "Undefined procedure: " proc-name)))))))))))))
+           (error (string-append "Undefined procedure: " proc-name))))))))))))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
@@ -2586,6 +2597,7 @@
                                       (string=? (cadr (sproc-pending q)) chan))
                                  ;; Match! Resume both processes.
                                  (begin
+                                   (set! *interp-step-count* (+ *interp-step-count* 1))
                                    (display (string-append "  ["
                                              (sproc-name p) "] " chan "!"
                                              (value->string val)
@@ -2618,6 +2630,7 @@
                                       (eq? (car (sproc-pending q)) 'send)
                                       (string=? (cadr (sproc-pending q)) chan))
                                  (begin
+                                   (set! *interp-step-count* (+ *interp-step-count* 1))
                                    (let ((val (caddr (sproc-pending q))))
                                      (display (string-append "  ["
                                                (sproc-name q) "] " chan "!"
