@@ -561,10 +561,26 @@
         ((ident)
          (let ((v (env-lookup env (cadr expr))))
            (if v
-               (if (and (pair? v) (eq? (car v) 'const-def))
-                   (eval-const (caddr v) env)
-                   (if (number? v) v
-                       (if (boolean? v) v v)))
+               (cond
+                ((and (pair? v) (eq? (car v) 'const-def))
+                 (eval-const (caddr v) env))
+                ((number? v) v)
+                ((boolean? v) v)
+                ;; Interface/generic used as value — error
+                ((or (interface-record? v)
+                     (and (pair? v) (memq (car v)
+                           '(generic-interface generic-module))))
+                 (elab-error (string-append
+                  "Semantic error: '" (cadr expr)
+                  "' is an interface, not a value. "
+                  "Cannot use an interface parameter as a value."))
+                 0)
+                ;; Module used as value — error
+                ((and (pair? v) (eq? (car v) 'module))
+                 (elab-error (string-append
+                  "Type error: '" (cadr expr) "' is a module, not a value."))
+                 0)
+                (else v))
                expr)))
 
         ((qualified)
@@ -1123,6 +1139,18 @@
             ((and (pair? v) (eq? (car v) 'type-opaque))
              (resolve-type (caddr v) env))
             ((and (pair? v) (eq? (car v) 'type-branded)) v)
+            ;; Module used as type — error
+            ((and (pair? v) (eq? (car v) 'module))
+             (elab-error (string-append
+              "Type error: '" (cadr texpr) "' is a module, not a type."))
+             texpr)
+            ;; Interface-record bare (without .T) — error
+            ((interface-record? v)
+             (elab-error (string-append
+              "Type error: '" (cadr texpr)
+              "' is an interface, not a type. "
+              "Use '" (cadr texpr) ".T' to refer to a type."))
+             texpr)
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
 
@@ -1133,7 +1161,23 @@
                 (intf-name (sexp-name base)))
            (let ((v (env-lookup-qualified env intf-name member)))
              (cond
-              ((not v) texpr)
+              ((not v)
+               ;; Check if the interface exists but the member isn't found
+               (let ((ir (or (env-lookup env intf-name)
+                             (env-lookup-import env intf-name))))
+                 (cond
+                  ((not ir)
+                   (elab-error (string-append
+                    "Semantic error: interface '" intf-name
+                    "' not imported. Cannot access '" intf-name "." member "'."))
+                   texpr)
+                  ((and (interface-record? ir)
+                        (not (interface-record-lookup ir member)))
+                   (elab-error (string-append
+                    "Semantic error: '" member "' is not exported by interface '"
+                    intf-name "'."))
+                   texpr)
+                  (else texpr))))
               ((and (pair? v) (eq? (car v) 'type-def))
                (resolve-type (caddr v) env))
               ((and (pair? v) (eq? (car v) 'type-opaque))
@@ -2065,14 +2109,33 @@
                   ;; Treat as generic-interface
                   (let ((gen-decl (cons 'generic-interface (cdr decl))))
                     ;; Check for duplicate parameter names
-                    (let dup-loop ((ps (cdr (caddr decl))) (seen '()))
-                      (if (pair? ps)
-                          (let ((pname (cadr (car ps))))
-                            (if (member pname seen)
-                                (elab-error (string-append
-                                 "Semantic error: duplicate parameter name '"
-                                 pname "' in generic '" (cadr decl) "'.")))
-                            (dup-loop (cdr ps) (cons pname seen)))))
+                    (let* ((params (cdr (caddr decl)))
+                           (intf-params
+                            (filter (lambda (p) (eq? (car p) 'param-interface))
+                                    params)))
+                      (let dup-loop ((ps params) (seen '()))
+                        (if (pair? ps)
+                            (let ((pname (cadr (car ps))))
+                              (if (member pname seen)
+                                  (elab-error (string-append
+                                   "Semantic error: duplicate parameter name '"
+                                   pname "' in generic '" (cadr decl) "'.")))
+                              (dup-loop (cdr ps) (cons pname seen)))))
+                      ;; Check: const-def using interface param as value
+                      (for-each
+                       (lambda (item)
+                         (if (and (pair? item) (eq? (car item) 'const-def))
+                             (let ((val-expr (caddr item)))
+                               (if (and (pair? val-expr) (eq? (car val-expr) 'ident))
+                                   (let ((ref-name (cadr val-expr)))
+                                     (if (find (lambda (ip) (string=? (cadr ip) ref-name))
+                                               intf-params)
+                                         (elab-error (string-append
+                                          "Semantic error: '" ref-name
+                                          "' is an interface parameter, not a value. "
+                                          "Cannot use interface parameter as value in const '"
+                                          (cadr item) "'."))))))))
+                       (cdddr decl)))
                     (env-bind! global-env
                                (string-append "generic-interface:" (cadr decl)) gen-decl)
                     (env-bind! global-env (cadr decl) gen-decl))
@@ -2270,9 +2333,9 @@
                                                (or (env-lookup global-env name)
                                                    (env-lookup-import global-env name))))))))
                            (if ir (env-import! mod-env ir)
-                               (display (string-append
-                                "elaborate warning: import not found: "
-                                name NL-elab))))))
+                               (elab-error (string-append
+                                "Import error: interface '" name
+                                "' not found."))))))
                       ((import-as)
                        (let* ((raw-name (cadr item))
                               (name (sexp-name raw-name)))
@@ -2280,9 +2343,9 @@
                          (let ((ir (or (env-lookup global-env name)
                                        (env-lookup-import global-env name))))
                            (if ir (env-import! mod-env ir (caddr item))
-                               (display (string-append
-                                "elaborate warning: import not found: "
-                                name NL-elab))))))
+                               (elab-error (string-append
+                                "Import error: interface '" name
+                                "' not found."))))))
                       ((from-import)
                        ;; Multi-name from-import:
                        ;;   (from-import "Intf" "x" "y" (as "z" "w") ...)
@@ -2294,9 +2357,9 @@
                                        (env-lookup-import global-env name))))
                            (if ir
                                (process-from-import-names! mod-env ir names)
-                               (display (string-append
-                                "elaborate warning: import not found: "
-                                name NL-elab))))))
+                               (elab-error (string-append
+                                "Import error: interface '" name
+                                "' not found."))))))
                       ((from-import-as)
                        (let* ((raw-name (cadr item))
                               (name (qname-base-name raw-name)))
@@ -2354,6 +2417,9 @@
                        ;; New parser may emit (reveal (ident "T") ...); use sexp-name.
                        (let* ((type-name (sexp-name (cadr item)))
                               (body (caddr item)))
+                         ;; Check: type-name must be declared in an exported interface
+                         (check-reveal-in-exports! type-name mod-name
+                                                   decl global-env)
                          (if (and (pair? body) (eq? (car body) 'process))
                              (let* ((blocks (cdr body))
                                     (resolved-blocks
@@ -3316,6 +3382,19 @@
                                      (unwrap-type chan-info) type-env))
                                 (vt (resolve-type-fully
                                      (unwrap-type var-info) type-env)))
+                            ;; Strict width check: bits[N] into bits[M] where N≠M
+                            (if (and (not (equal? ct vt))
+                                     (pair? ct) (pair? vt)
+                                     (eq? (car ct) 'bits-type)
+                                     (eq? (car vt) 'bits-type)
+                                     (number? (cadr ct)) (number? (cadr vt))
+                                     (not (= (cadr ct) (cadr vt))))
+                                (elab-error (string-append
+                                 "Type error: receiving " (type->string ct)
+                                 " from port '" chan-name
+                                 "' into variable '" var-name
+                                 "' of type " (type->string vt)
+                                 " — width mismatch.")))
                             (let ((compat (cond
                                             ((equal? ct vt) 'ok)
                                             ((and (pair? ct) (pair? vt)
@@ -3750,6 +3829,18 @@
        ((and (pair? v) (memq (car v) '(type-def type-opaque)))
         (resolve-type-fully (caddr v) env))
        ((and (pair? v) (eq? (car v) 'type-branded)) v)
+       ;; Module used as type — error
+       ((and (pair? v) (eq? (car v) 'module))
+        (elab-error (string-append
+         "Type error: '" (cadr ty) "' is a module, not a type."))
+        ty)
+       ;; Interface-record used bare as type (without .T qualifier)
+       ((interface-record? v)
+        (elab-error (string-append
+         "Type error: '" (cadr ty)
+         "' is an interface, not a type. Use '"
+         (cadr ty) ".T' to refer to a type declared in the interface."))
+        ty)
        ((concrete-type? v) v)
        (else ty))))
    ;; New: (field-access (ident "I") "T") — same as qualified-type
@@ -3758,7 +3849,23 @@
            (member (caddr ty))
            (v (env-lookup-qualified env intf-name member)))
       (cond
-       ((not v) ty)
+       ((not v)
+        ;; Check if the interface exists but the member isn't found
+        (let ((ir (or (env-lookup env intf-name)
+                      (env-lookup-import env intf-name))))
+          (cond
+           ((not ir)
+            (elab-error (string-append
+             "Semantic error: interface '" intf-name
+             "' not imported. Cannot access '" intf-name "." member "'."))
+            ty)
+           ((and (interface-record? ir)
+                 (not (interface-record-lookup ir member)))
+            (elab-error (string-append
+             "Semantic error: '" member "' is not exported by interface '"
+             intf-name "'."))
+            ty)
+           (else ty))))
        ((and (pair? v) (memq (car v) '(type-def type-opaque)))
         (resolve-type-fully (caddr v) env))
        ((and (pair? v) (eq? (car v) 'type-branded)) v)
@@ -4173,12 +4280,29 @@
    items)
   ;; Pass 2: check instances + collect direction usage
   ;; dirs-pair is (chan-dirs . shared-dirs)
+  ;; Also handle chan-decl with instantiated-type (parser's instance syntax):
+  ;;   (chan-decl "a" (instantiated-type (field-access (ident "Src") "T") (actuals (ident "c"))))
   (let ((dirs-pair (cons '() '())))
     (for-each
      (lambda (item)
-       (if (and (pair? item) (memq (car item) '(instance new-instance)))
+       (cond
+        ((and (pair? item) (memq (car item) '(instance new-instance)))
+         (set! dirs-pair
+               (tc-instance! item type-env mod-name global-env dirs-pair)))
+        ;; chan-decl with instantiated-type = instance declaration
+        ((and (pair? item) (eq? (car item) 'chan-decl)
+              (pair? (caddr item))
+              (eq? (car (caddr item)) 'instantiated-type))
+         (let* ((inst-name (cadr item))
+                (inst-type-expr (caddr item))
+                ;; Extract the process type from (instantiated-type base (actuals ...))
+                (base (cadr inst-type-expr))
+                (actuals-clause (caddr inst-type-expr))
+                (bindings (cdr actuals-clause))
+                ;; Convert to instance format for tc-instance!
+                (inst-item `(instance ,inst-name ,base (bindings ,@bindings))))
            (set! dirs-pair
-                 (tc-instance! item type-env mod-name global-env dirs-pair))))
+                 (tc-instance! inst-item type-env mod-name global-env dirs-pair))))))
      items)
     ;; Pass 3: check channel direction conflicts
     (tc-check-chan-dirs! (car dirs-pair))
@@ -4362,12 +4486,18 @@
               (let ((iname (qname-base-name (cadr item))))
                 (resolve-import-name! iname env)
                 (let ((ir (env-lookup env iname)))
-                  (if ir (env-import! intf-env ir)))))
+                  (if ir (env-import! intf-env ir)
+                      (elab-error (string-append
+                       "Import error: interface '" iname
+                       "' not found (imported in '" name "')."))))))
              ((import-as)
               (let ((iname (qname-base-name (cadr item))))
                 (resolve-import-name! iname env)
                 (let ((ir (env-lookup env iname)))
-                  (if ir (env-import! intf-env ir (caddr item))))))
+                  (if ir (env-import! intf-env ir (caddr item))
+                      (elab-error (string-append
+                       "Import error: interface '" iname
+                       "' not found (imported in '" name "')."))))))
              ((from-import)
               ;; Multi-name from-import in interfaces
               (let* ((iname (qname-base-name (cadr item)))
@@ -4375,7 +4505,10 @@
                 (resolve-import-name! iname env)
                 (let ((ir (or (env-lookup env iname)
                               (env-lookup-import env iname))))
-                  (if ir (process-from-import-names! intf-env ir names)))))
+                  (if ir (process-from-import-names! intf-env ir names)
+                      (elab-error (string-append
+                       "Import error: interface '" iname
+                       "' not found (imported in '" name "')."))))))
              ((from-import-as)
               (let ((iname (qname-base-name (cadr item))))
                 (resolve-import-name! iname env)
@@ -4810,14 +4943,59 @@
         (else (any pred (cdr lst)))))
 
 ;; Check that revealed process has all ports declared in the interface
+;; Check that a revealed type name is declared in an exported interface
+(define (check-reveal-in-exports! type-name mod-name mod-decl global-env)
+  (let ((exports-clause (find-exports mod-decl)))
+    (if exports-clause
+        ;; Module has explicit exports — check each exported interface
+        (let ((found #f))
+          (for-each
+           (lambda (export-entry)
+             (let* ((intf-name
+                     (cond
+                      ((string? export-entry) export-entry)
+                      ((and (pair? export-entry)
+                            (eq? (car export-entry) 'ident))
+                       (cadr export-entry))
+                      ((and (pair? export-entry)
+                            (memq (car export-entry)
+                                  '(qualified instantiated inst-qualified)))
+                       (cadr export-entry))
+                      (else #f)))
+                    (ir (if intf-name
+                            (or (env-lookup global-env intf-name)
+                                (env-lookup-import global-env intf-name))
+                            #f)))
+               (if (and ir (interface-record? ir))
+                   (if (interface-record-lookup ir type-name)
+                       (set! found #t)))))
+           (cdr exports-clause))
+          (if (not found)
+              (elab-error (string-append
+               "Semantic error: module '" mod-name "' reveals type '"
+               type-name "' which is not declared in any exported interface.")))))))
+
+;; Collect all port names used in send/recv in a CHP body (deep search)
+(define (collect-used-ports sexp)
+  (cond
+   ((not (pair? sexp)) '())
+   ((memq (car sexp) '(send recv))
+    (let ((port-expr (cadr sexp)))
+      (if (and (pair? port-expr) (eq? (car port-expr) 'ident))
+          (list (cadr port-expr))
+          '())))
+   (else
+    (let loop ((items sexp) (acc '()))
+      (if (null? items) acc
+          (loop (cdr items)
+                (append acc (collect-used-ports (car items)))))))))
+
 (define (check-reveal-ports! mod-name type-name port-info blocks global-env)
   ;; port-info is (ports (port "name" dir type) ...) from the interface
   ;; blocks are the resolved process body blocks
-  ;; Extract the revealed process's ports from its body
   (let ((intf-ports (if (and (pair? port-info) (eq? (car port-info) 'ports))
                         (cdr port-info) '()))
-        ;; Find ports in the process body — look for (ports ...) or
-        ;; (process-type ...) nodes
+        ;; Find explicit ports in the process body
         (revealed-ports
          (let find-ports ((items blocks))
            (cond
@@ -4827,21 +5005,36 @@
             ((and (pair? (car items)) (eq? (car (car items)) 'process-type))
              (cdr (car items)))
             (else (find-ports (cdr items)))))))
-    ;; If we have both lists, check each interface port exists in the reveal
-    (if (and (pair? intf-ports) (pair? revealed-ports))
+    (cond
+     ;; Explicit ports in reveal — compare directly
+     ((pair? revealed-ports)
+      (for-each
+       (lambda (ip)
+         (if (and (pair? ip) (eq? (car ip) 'port))
+             (let ((pname (cadr ip)))
+               (if (not (find (lambda (rp)
+                                (and (pair? rp) (eq? (car rp) 'port)
+                                     (string=? (cadr rp) pname)))
+                              revealed-ports))
+                   (elab-error (string-append
+                    "Semantic error: revealed process type '" type-name
+                    "' is missing port '" pname
+                    "' declared in interface '" mod-name "'."))))))
+       intf-ports))
+     ;; No explicit ports — check CHP body uses all interface ports
+     ((pair? intf-ports)
+      (let ((used (collect-used-ports blocks)))
         (for-each
          (lambda (ip)
-           (if (and (pair? ip) (eq? (car ip) 'port))
+           (if (and (pair? ip) (eq? (car ip) 'port)
+                    (not (eq? (car ip) 'strap-port)))
                (let ((pname (cadr ip)))
-                 (if (not (find (lambda (rp)
-                                  (and (pair? rp) (eq? (car rp) 'port)
-                                       (string=? (cadr rp) pname)))
-                                revealed-ports))
+                 (if (not (member pname used))
                      (elab-error (string-append
                       "Semantic error: revealed process type '" type-name
                       "' is missing port '" pname
                       "' declared in interface '" mod-name "'."))))))
-         intf-ports))))
+         intf-ports))))))
 
 ;; Check for non-pure const: if const calls an impure function
 (define (check-const-purity! name val-expr env)
@@ -4866,20 +5059,35 @@
 
 ;; Resolve instance ports from a process type
 (define (resolve-instance-ports proc-type global-env)
-  ;; proc-type might be (qualified-type "Intf" "T") or (named-type "T")
-  (cond
-   ((and (pair? proc-type) (eq? (car proc-type) 'qualified-type))
-    (let* ((intf-name (cadr proc-type))
-           (type-name (caddr proc-type))
-           (ir (env-lookup global-env intf-name)))
+  ;; proc-type might be (qualified-type "Intf" "T"), (named-type "T"),
+  ;; or (field-access (ident "Intf") "T")
+  (define (lookup-ports intf-name type-name)
+    (let ((ir (or (env-lookup global-env intf-name)
+                  (env-lookup-import global-env intf-name))))
       (if (and ir (interface-record? ir))
           (let ((td (interface-record-lookup ir type-name)))
             (if (and td (pair? td) (memq (car td) '(type-opaque type-def)))
                 (let ((pt (caddr td)))
                   (if (and (pair? pt) (eq? (car pt) 'process-type))
-                      (cdr pt)  ;; list of (port name dir type)
+                      (cdr pt)
                       #f))
                 #f))
+          #f)))
+  (cond
+   ((and (pair? proc-type) (eq? (car proc-type) 'qualified-type))
+    (lookup-ports (cadr proc-type) (caddr proc-type)))
+   ;; field-access: (field-access (ident "Intf") "T")
+   ((and (pair? proc-type) (eq? (car proc-type) 'field-access))
+    (let ((intf-name (sexp-name (cadr proc-type)))
+          (type-name (caddr proc-type)))
+      (lookup-ports intf-name type-name)))
+   ;; named-type: look up in global-env
+   ((and (pair? proc-type) (eq? (car proc-type) 'named-type))
+    (let ((v (env-lookup global-env (cadr proc-type))))
+      (if (and v (pair? v) (memq (car v) '(type-opaque type-def)))
+          (let ((pt (caddr v)))
+            (if (and (pair? pt) (eq? (car pt) 'process-type))
+                (cdr pt) #f))
           #f)))
    (else #f)))
 
@@ -4899,11 +5107,12 @@
           (if (and port-type bind-type)
               (let ((pt (resolve-type-fully port-type type-env))
                     (bt (resolve-type-fully bind-type type-env)))
-                ;; bits/nat mutual subtypes — use subtype? check
+                ;; Channel-port type compatibility: types must match exactly.
+                ;; Bidirectional channels carry data both ways — the types
+                ;; must be identical (not just subtype-compatible).
                 (if (and (pair? pt) (pair? bt)
                          (concrete-type? pt) (concrete-type? bt)
-                         (not (subtype? bt pt))
-                         (not (subtype? pt bt)))
+                         (not (equal? pt bt)))
                     (elab-error (string-append
                      "Type error: channel '" (if bind-name bind-name "?")
                      "' carries " (type->string bt)
@@ -4927,12 +5136,5 @@
                     (loop (cdr ms) (if val (cons val seen) seen)))))))))
 
 ;; Check that a revealed process has matching ports
-(define (check-reveal-ports! mod-name type-name reveal-ports intf-ports)
-  ;; Count ports
-  (let ((reveal-count (length reveal-ports))
-        (intf-count (length intf-ports)))
-    (if (and (> intf-count 0) (< reveal-count intf-count))
-        (elab-error (string-append
-         "Semantic error: revealed process type '" type-name
-         "' is missing ports declared in interface.")))))
+;; (stale check-reveal-ports! removed — using the 5-arg version above)
 
