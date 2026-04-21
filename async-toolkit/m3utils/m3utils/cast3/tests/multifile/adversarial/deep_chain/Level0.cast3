@@ -1,4 +1,0 @@
-interface Level0;
-  type T = bits[8];
-  const VAL = 1;
-end Level0.

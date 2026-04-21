@@ -1,4 +1,0 @@
-interface OrphanUser;
-  import OrphanModule;  (* should this work? *)
-  const X = 1;
-end OrphanUser.

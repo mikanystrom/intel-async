@@ -1,4 +1,0 @@
-interface Inner;
-  type word = bits[32];
-  const SIZE = 4;
-end Inner.

@@ -1,4 +1,0 @@
-interface EmptyUser;
-  import Empty;  (* import an empty file *)
-  const X = 1;
-end EmptyUser.

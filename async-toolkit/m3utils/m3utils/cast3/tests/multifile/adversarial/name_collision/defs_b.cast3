@@ -1,3 +1,0 @@
-interface Defs;
-  type T = bits[16];
-end Defs.

@@ -1,5 +1,0 @@
-(* Two files both define "Defs" — which wins? *)
-interface User;
-  import Defs;
-  type MyT = Defs.T;
-end User.

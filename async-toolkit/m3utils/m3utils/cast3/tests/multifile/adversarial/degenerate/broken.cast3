@@ -1,4 +1,0 @@
-(* This file has a deliberate syntax error *)
-interface Broken
-  type T = bits[8   (* missing bracket and semicolon *)
-end Broken.

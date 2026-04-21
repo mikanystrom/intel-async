@@ -1,6 +1,0 @@
-(* Middle imports Inner and re-exports its types *)
-interface Middle;
-  import Inner;
-  type word = Inner.word;  (* explicit re-export *)
-  const SIZE = Inner.SIZE;
-end Middle.

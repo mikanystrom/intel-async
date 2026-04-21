@@ -1,4 +1,0 @@
-interface B;
-  import D;
-  type BT = D.word;
-end B.

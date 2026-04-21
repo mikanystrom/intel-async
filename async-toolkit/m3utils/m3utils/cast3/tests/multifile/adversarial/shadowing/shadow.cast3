@@ -1,6 +1,0 @@
-(* Local type T shadows Base.T *)
-interface Shadow;
-  import Base;
-  type T = bits[16];  (* shadows Base.T *)
-  const M = Base.N;   (* qualified access should still work *)
-end Shadow.

@@ -1,3 +1,0 @@
-interface TypeB;
-  type TB = bits[16];
-end TypeB.

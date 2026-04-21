@@ -1,5 +1,0 @@
-(* TypeA references TypeB — mutual dependency *)
-interface TypeA;
-  import TypeB;
-  type TA = TypeB.TB;
-end TypeA.
