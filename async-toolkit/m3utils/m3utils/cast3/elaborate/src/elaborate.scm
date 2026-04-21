@@ -1302,8 +1302,6 @@
         ;; CHP statements — recurse
         ((var-decl)
          (let ((resolved-ty (resolve-type (caddr expr) env)))
-           ;; Duplicate variable check
-           (check-duplicate-in-scope! env (cadr expr) "CHP scope")
            ;; Ghost-only type enforcement
            (if (and (pair? resolved-ty)
                     (or (eq? (car resolved-ty) 'seq-type)
@@ -1319,7 +1317,6 @@
 
         ((var-decl-init)
          (let ((resolved-ty (resolve-type (caddr expr) env)))
-           (check-duplicate-in-scope! env (cadr expr) "CHP scope")
            (if (and (pair? resolved-ty)
                     (or (eq? (car resolved-ty) 'seq-type)
                         (eq? (car resolved-ty) 'set-type)))

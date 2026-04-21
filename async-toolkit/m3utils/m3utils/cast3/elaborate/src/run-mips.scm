@@ -212,6 +212,30 @@
                  (append acc (extract-const-defs (car items)))))))))
 
 ;; ====================================================================
+;; 3b. Constant deduplication — represents-type values override enum ordinals
+;; ====================================================================
+
+;; When both (enum-type ...) and (represents-type ... (encoding-explicit ...))
+;; define the same name, the encoding-explicit values are the correct hardware
+;; encodings. Since represents-type appears AFTER enum-type in source, its
+;; values appear later in the extracted list. This dedup keeps the LAST
+;; occurrence of each name, which is the represents-type value.
+(define (dedup-constants-last-wins alist)
+  (let loop ((items (reverse alist)) (seen '()) (acc '()))
+    (if (null? items) acc
+        (let ((key (car (car items))))
+          (if (dedup-member-string key seen)
+              (loop (cdr items) seen acc)
+              (loop (cdr items) (cons key seen) (cons (car items) acc)))))))
+
+;; String-safe member check (mscheme's member may use eq? not equal?)
+(define (dedup-member-string s lst)
+  (cond
+    ((null? lst) #f)
+    ((string=? s (car lst)) #t)
+    (else (dedup-member-string s (cdr lst)))))
+
+;; ====================================================================
 ;; 4. Main entry point
 ;; ====================================================================
 
@@ -234,8 +258,10 @@
   ;; Step 1b: Extract constants from parsed output and append globally
   ;; so procedure bodies can reference them (MASK32, SIGN32, etc.)
   ;; Append to existing (may have been pre-loaded from types file)
-  (set! *mips-constants* (append (extract-const-defs *mips-parsed*)
-                                  *mips-constants*))
+  ;; Then dedup: represents-type encoding values override plain enum ordinals.
+  (set! *mips-constants* (dedup-constants-last-wins
+                           (append (extract-const-defs *mips-parsed*)
+                                   *mips-constants*)))
   (display (string-append "Total constants: " (number->string (length *mips-constants*))
                           "")) (newline)
 
@@ -251,7 +277,11 @@
   (set! *mips-elaborated* (inject-syscall-handler *mips-elaborated*))
   (display "Injected syscall handler") (newline)
 
-  ;; Step 5: Run the interpreter
+  ;; Step 5: Final dedup of constants — represents-type encoding values
+  ;; override plain enum ordinals from all sources (main + aux files)
+  (set! *mips-constants* (dedup-constants-last-wins *mips-constants*))
+
+  ;; Step 6: Run the interpreter
   (display "--- Running interpreter ---") (newline)
   (run-single-process *mips-elaborated* '() 10000000))
 

@@ -294,8 +294,7 @@
     ;; Channel-simulated syscall output: (syscall-output expr)
     ;; From the channel-based design: Result!value is transformed to this.
     ((eq? (car stmt) 'syscall-output)
-     (let* ((val-result (interp-expr (cadr stmt) env))
-            (val (car val-result)))
+     (let* ((val (eval-expr (cadr stmt) env channels)))
        ;; Check for halt sentinel (0xDEADBEEF)
        (if (= val #xDEADBEEF)
            (begin
