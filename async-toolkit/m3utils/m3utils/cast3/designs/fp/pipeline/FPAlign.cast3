@@ -107,12 +107,25 @@ module FPAlign;
              ];
 
              var exp_diff : nat := a_exp - b_exp;
+                 sticky   : bits[1] := 0;
              begin
 
+             (* Alignment right-shift with guard/round/sticky tracking.
+              * fp_mant is bits[26] = M+3 for SP (M=23).  The layout
+              * after Stage 1's left-shift by 2 is:
+              *   [25:2] value (implicit-1 + stored mantissa)
+              *   [1]    guard bit
+              *   [0]    round bit
+              * Bits that fall below position 0 form the sticky bit. *)
              [ exp_diff > 25 ->
+                 sticky := (b_mant # 0);
                  b_mant := 0
              : exp_diff > 0 ->
+                 var shifted_out : bits[26] := b_mant & ((1 << exp_diff) - 1);
+                 begin
+                 sticky := (shifted_out # 0);
                  b_mant := b_mant >> exp_diff
+                 end
              [] else -> skip
              ]
 
@@ -130,7 +143,7 @@ module FPAlign;
          sr.r_sign         := a_sign;
          sr.r_exp          := a_exp;
          sr.r_mant         := a_mant;
-         sr.sticky         := 0;
+         sr.sticky         := sticky;
          sr.flags          := 0;
          sr.reserved       := 0;
 

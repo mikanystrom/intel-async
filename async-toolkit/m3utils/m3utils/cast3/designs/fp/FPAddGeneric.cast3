@@ -54,10 +54,10 @@ module FPAddGeneric;
          (* ======================================================= *)
          var a_sign : bits[1] := a{E + M : E + M};
              a_exp  : nat := a{E + M - 1 : M};
-             a_mant : bits[M + 2] := a{M - 1 : 0};
+             a_mant : bits[M + 3] := a{M - 1 : 0};
              b_sign : bits[1] := b{E + M : E + M};
              b_exp  : nat := b{E + M - 1 : M};
-             b_mant : bits[M + 2] := b{M - 1 : 0};
+             b_mant : bits[M + 3] := b{M - 1 : 0};
          begin
 
          (* Add implicit 1 for normals; denormals have implicit 0 *)
@@ -68,9 +68,15 @@ module FPAddGeneric;
          [ a_exp = 0 -> a_exp := 1 [] else -> skip ];
          [ b_exp = 0 -> b_exp := 1 [] else -> skip ];
 
-         (* Shift mantissas left by 1 to make room for rounding bits *)
-         a_mant := a_mant << 1;
-         b_mant := b_mant << 1;
+         (* Shift mantissas left by 2 to make room for guard and round bits.
+          * After this shift the mantissa layout is:
+          *   [M+2]  implicit 1 (or 0 for denormals)
+          *   [M+1:2] M stored mantissa bits
+          *   [1]    guard bit position (initially 0)
+          *   [0]    round bit position (initially 0)
+          * The sticky bit is accumulated separately during alignment. *)
+         a_mant := a_mant << 2;
+         b_mant := b_mant << 2;
 
          (* ======================================================= *)
          (* 2. SPECIAL CASES                                        *)
@@ -141,7 +147,7 @@ module FPAddGeneric;
          [ a_exp < b_exp ->
              var tmp_sign : bits[1] := a_sign;
                  tmp_exp  : nat := a_exp;
-                 tmp_mant : bits[M + 2] := a_mant;
+                 tmp_mant : bits[M + 3] := a_mant;
              begin
              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
              b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant;
@@ -154,11 +160,23 @@ module FPAddGeneric;
              sticky : bits[1] := 0;
          begin
 
-         [ exp_diff > M + 1 ->
+         (* Alignment right-shift of the smaller operand (b_mant).
+          * After the left-shift by 2, the mantissa layout is:
+          *   [M+2:2] value bits, [1] guard, [0] round
+          * Right-shifting by exp_diff moves value bits into the
+          * guard/round positions.  Bits that fall below position 0
+          * are captured as the sticky bit (OR of all lost bits).
+          *
+          * Three cases:
+          *   exp_diff > M+2: all bits shift out (total cancellation)
+          *   0 < exp_diff <= M+2: partial shift, capture sticky
+          *   exp_diff = 0: aligned, no shift needed
+          *)
+         [ exp_diff > M + 2 ->
              sticky := (b_mant # 0);
              b_mant := 0
          : exp_diff > 0 ->
-             var shifted_out : bits[M + 2] := b_mant & ((1 << exp_diff) - 1);
+             var shifted_out : bits[M + 3] := b_mant & ((1 << exp_diff) - 1);
              begin
              sticky := (shifted_out # 0);
              b_mant := b_mant >> exp_diff
@@ -171,7 +189,7 @@ module FPAddGeneric;
          (* ======================================================= *)
          var r_sign : bits[1] := a_sign;
              r_exp  : nat := a_exp;
-             r_mant : bits[M + 2];
+             r_mant : bits[M + 3];
          begin
 
          [ a_sign = b_sign ->
@@ -193,8 +211,10 @@ module FPAddGeneric;
              [ mode = 2 -> r_sign := 1
              [] else -> r_sign := 0
              ]
-         : r_mant{M + 1 : M + 1} = 1 ->
-             (* Carry: shift right 1, increment exponent *)
+         : r_mant{M + 3 : M + 3} = 1 ->
+             (* Carry-out from same-sign addition: the sum overflows
+              * the mantissa field.  Shift right 1 and increment exponent.
+              * The bit shifted out of position 0 merges into sticky. *)
              sticky := sticky | r_mant{0:0};
              r_mant := r_mant >> 1;
              r_exp := r_exp + 1
@@ -206,13 +226,26 @@ module FPAddGeneric;
          (* ======================================================= *)
          (* 6. ROUND                                                *)
          (* ======================================================= *)
-         var guard : bits[1] := r_mant{1:1};
-             round_bit : bits[1] := r_mant{0:0};
+         (* Extract guard, round, and sticky from the result mantissa.
+          * After the left-shift by 2 and possible carry normalization:
+          *   [M+2:3]  significand (implicit-1 + M stored bits)
+          *   [2]      guard bit (G)
+          *   [1]      round bit (R)
+          *   [0]      extra bit — merge into sticky (S)
+          * The alignment sticky is OR'd with bit 0. *)
+         var guard : bits[1] := r_mant{2:2};
+             round_bit : bits[1] := r_mant{1:1};
              round_up : bool := false;
          begin
+         sticky := sticky | r_mant{0:0};
 
+         (* IEEE 754 rounding modes:
+          *   RNE (0): round to nearest, ties to even (LSB = bit 3)
+          *   RTZ (1): round toward zero (truncate)
+          *   RDN (2): round toward negative infinity
+          *   RUP (3): round toward positive infinity *)
          [ mode = 0 ->
-             round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{2:2} = 1))
+             round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{3:3} = 1))
          : mode = 1 ->
              round_up := false
          : mode = 2 ->
@@ -222,11 +255,15 @@ module FPAddGeneric;
          [] else -> round_up := false
          ];
 
-         r_mant := r_mant >> 2;
+         (* Strip guard, round, and extra bit *)
+         r_mant := r_mant >> 3;
 
          [ round_up = true ->
              r_mant := r_mant + 1;
-             [ r_mant{M + 1 : M + 1} = 1 ->
+             (* Rounding carry: 1.111...1 + 1 ULP = 10.000...0
+              * After >> 3, the implicit 1 is at bit M-1.  A carry
+              * from rounding produces bit M. *)
+             [ r_mant{M : M} = 1 ->
                  r_mant := r_mant >> 1;
                  r_exp := r_exp + 1
              [] else -> skip
