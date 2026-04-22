@@ -116,13 +116,12 @@
 (if (not (equal? (Env.Get "CAST3C_DEBUG") "1"))
     (set! dis (lambda x #f)))
 
-;; Sampling profiler: define no-ops so setup works in all builds.
-;; In mscheme builds that have the profiler, these get overwritten
-;; by the real primitives at startup. In cast3c (which lacks the
-;; profiler), these no-ops prevent crashes.
+;; Sampling profiler no-ops for binaries that lack the profiler.
+;; The rebuilt cast3c binary has the real primitives; the old
+;; cast3dev binary doesn't.  These prevent crashes in the old case.
 (define (sampling-profiler-reset) #f)
-(define (sampling-profiler-start) #f)
+(define (sampling-profiler-start . args) #f)
 (define (sampling-profiler-stop) #f)
-(define (sampling-profiler-report n) #f)
+(define (sampling-profiler-report . args) #f)
 
 (display "cast3c setup complete.") (newline)
