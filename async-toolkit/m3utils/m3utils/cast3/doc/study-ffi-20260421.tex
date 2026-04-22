@@ -1,0 +1,514 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  xleftmargin=2em,
+  framexleftmargin=1.5em,
+  backgroundcolor=\color{gray!5},
+  keywordstyle=\bfseries,
+  commentstyle=\color{gray},
+}
+
+\lstdefinelanguage{modula3}{
+  morekeywords={MODULE,IMPORT,PROCEDURE,BEGIN,END,VAR,WITH,RETURN,RAISES,
+    NEW,IF,THEN,ELSE,ELSIF,FOR,TO,DO,WHILE,LOOP,EXIT,CASE,OF,
+    INTERFACE,TYPE,CONST,REVEAL,RECORD,ARRAY,SET,REF,REFANY,
+    NIL,TRUE,FALSE,NOT,AND,OR,DIV,MOD,IN,ABS},
+  sensitive=true,
+  morecomment=[s]{(*}{*)},
+  morestring=[b]",
+}
+
+\lstdefinelanguage{quake}{
+  morekeywords={import,include,proc,readonly,local,if,end,SchemeStubs,
+    ExportSchemeStubs,importSchemeStubs,implementation,program,library,
+    Module,Interface},
+  sensitive=true,
+  morecomment=[l]{\%},
+  morestring=[b]",
+}
+
+\lstdefinelanguage{cast3}{
+  morekeywords={interface,module,external,procedure,type,const,var,
+    import,begin,end,reveal,process,chp,subcells,prs,env,port,
+    bits,nat,int,bool,record,channel,new},
+  sensitive=true,
+  morecomment=[s]{(*}{*)},
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+
+\title{FFI Architecture for the CHP-3 Interpreter and Compiler}
+\author{Mika Nystr\"om}
+\date{April 21, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{How sstubgen Works}
+%======================================================================
+
+\subsection{Source and Mechanism}
+
+The \texttt{sstubgen} tool lives in the CM3 tree at
+\texttt{m3-scheme/sstubgen/}.  It is an M3 binary that embeds
+mscheme and runs Scheme scripts (\texttt{sstubgen.scm}) to
+generate M3 source files.
+
+\subsection{Build System Integration}
+
+The Quake template \texttt{schemestubs\_pll.tmpl} defines the
+\texttt{SchemeStubs} macro:
+
+\begin{lstlisting}[language=quake]
+readonly proc SchemeStubs(intf) is
+    local nam = intf & "SchemeStubs"
+    local cmd = "(make-standard-stuff \"" & nam & "\")"
+    ...
+    _exec([_SSTUBGEN, "-nointeractive", "-unsafe", "-si", intf,
+           "-T.M3IMPTAB", "-scm", _SSTUBGENSCM, b1nam, _SEXIT])
+    ...
+    derived_interface(nam, VISIBLE)
+    derived_implementation(nam)
+end
+\end{lstlisting}
+
+For each \texttt{SchemeStubs("Foo")} directive:
+\begin{enumerate}[nosep]
+\item sstubgen reads \texttt{Foo.i3} (from the M3 import table \texttt{.M3IMPTAB}).
+\item Generates \texttt{FooSchemeStubs.i3} --- exports \texttt{RegisterStubs()}.
+\item Generates \texttt{FooSchemeStubs.m3} --- \texttt{CallStub\_Foo\_Proc()} wrappers
+  plus \texttt{RegisterStubs()}.
+\item CM3 compiles both into object files.
+\end{enumerate}
+
+\subsection{Generated Stub Pattern}
+
+Each M3 procedure gets a \texttt{CallStub\_} wrapper:
+
+\begin{lstlisting}[language=modula3]
+PROCEDURE CallStub_Wr_PutChar(interp : Scheme.T;
+                              args : SchemeObject.T;
+                              excHandler : SchemeObject.T)
+                              : SchemeObject.T
+  RAISES { Scheme.E } =
+  VAR p__ := SchemePair.Pair(args);
+  BEGIN
+    VAR formal_wr := ToModula_Wr_T(Next());
+        formal_ch := SchemeModula3Types.ToModula_CHAR(Next());
+    BEGIN
+      Wr.PutChar(formal_wr, formal_ch);
+      RETURN SchemeBoolean.True()
+    END
+  END CallStub_Wr_PutChar;
+\end{lstlisting}
+
+Pattern: unpack Scheme args $\to$ convert to M3 types $\to$ call M3
+procedure $\to$ convert result $\to$ return to Scheme.  Exceptions
+are caught and dispatched to the Scheme exception handler.
+
+\subsection{Registration}
+
+\texttt{RegisterStubs()} calls \texttt{SchemeProcedureStubs.Register()}
+for each procedure:
+
+\begin{lstlisting}[language=modula3]
+SchemeProcedureStubs.Register(
+  NEW(SchemeProcedureStubs.Qid,
+      intf := Atom.FromText("Wr"),
+      item := Atom.FromText("PutChar")),
+  CallStub_Wr_PutChar);
+\end{lstlisting}
+
+The \texttt{SchemeProcedureStubs} module (in \texttt{modula3scheme})
+maintains a global hash table keyed by (intf, item) atom pairs.
+Scheme code calls \texttt{(Wr.PutChar stdout \#\textbackslash x)}
+and mscheme resolves it via this table.
+
+\subsection{Aggregation}
+
+\texttt{ExportSchemeStubs("prog")} generates
+\texttt{prog\_\_SCHEMEEXPORTS\_\_.m3}, which imports all per-module
+stub modules and calls each one's \texttt{RegisterStubs()}.
+\texttt{importSchemeStubs()} generates the top-level
+\texttt{SchemeStubs.m3} that delegates to the aggregator.
+One call in \texttt{Main.m3} registers everything:
+
+\begin{lstlisting}[language=modula3]
+SchemeStubs.RegisterStubs();
+\end{lstlisting}
+
+%======================================================================
+\section{How cspc Builds Itself}
+%======================================================================
+
+\subsection{m3makefile Chain}
+
+\begin{lstlisting}[language=quake]
+% csp/src/m3makefile:
+  import("cspclib")
+  implementation("Main")
+  program("cspc")
+
+% csp/cspclib/src/m3makefile:
+  import("mscheme")
+  import("modula3scheme")
+  import("sstubgen")
+  import("cspgrammar")
+  import("cspsimlib")
+  ...
+  SchemeStubs("CspExpression")      % AST nodes
+  SchemeStubs("CspStatement")
+  SchemeStubs("CspType")
+  SchemeStubs("CspDeclaration")
+  ... (70+ SchemeStubs directives)
+  ExportSchemeStubs("cspclib")
+  importSchemeStubs()
+  library("cspclib")
+\end{lstlisting}
+
+\subsection{What This Means}
+
+cspc is \emph{not} a pure Scheme program.  It is an M3 binary that:
+\begin{itemize}[nosep]
+\item Parses CSP source into M3 AST objects.
+\item Exposes those objects to Scheme via SchemeStubs.
+\item Loads and runs Scheme scripts (the elaborator, adapter, etc.).
+\item The Scheme code calls back into M3 to manipulate AST nodes.
+\end{itemize}
+
+This is why \texttt{(load "elaborate.scm")} works in cspc but not in
+standalone mscheme --- cspc has the CSP AST stubs registered.
+
+%======================================================================
+\section{Per-Design Rebuild Architecture}
+%======================================================================
+
+\subsection{The Problem}
+
+When a CHP-3 design uses
+\texttt{external procedure f(\ldots) = m3 "Mod.Proc"},
+the M3 module \texttt{Mod} must be linked into the interpreter
+binary and have SchemeStubs generated.
+
+\subsection{Sketch of Generated m3makefile}
+
+For a design with:
+
+\begin{lstlisting}[language=cast3]
+module CrcUtils;
+  external procedure crc32(...) = m3 "CrcInterface.Crc32";
+  external procedure hamming(...) = scheme "hamming-r";
+begin end CrcUtils.
+\end{lstlisting}
+
+The build system would generate:
+
+\begin{lstlisting}[language=quake]
+% AUTO-GENERATED for design: CrcDesign
+import("libm3")
+import("mscheme")
+import("modula3scheme")
+import("sstubgen")
+
+% Design-specific M3 modules
+import("crc_lib")            % contains CrcInterface
+
+% SchemeStubs for the M3 modules referenced by external procedures
+SchemeStubs("CrcInterface")
+
+% Cast* runtime types (always needed)
+import("cast3runtime")
+SchemeStubs("CastInt")
+SchemeStubs("CastBits")
+SchemeStubs("CastRecord")
+...
+
+ExportSchemeStubs("design_interp")
+importSchemeStubs()
+
+implementation("DesignMain")
+program("design_interp")
+\end{lstlisting}
+
+\subsection{Build Flow}
+
+\begin{enumerate}[nosep]
+\item Parse \texttt{design.cast3} with \texttt{cast3fe}.
+\item Elaborate; scan for \texttt{external} declarations.
+\item Extract bindings: \texttt{m3 "CrcInterface.Crc32"},
+  \texttt{scheme "hamming-r"}.
+\item Generate m3makefile and \texttt{DesignMain.m3} from templates.
+\item Build with \texttt{cm3 -override} (incremental).
+\item Run the resulting binary with Scheme scripts.
+\end{enumerate}
+
+\subsection{Incremental Builds}
+
+CM3 supports incremental compilation.  Only changed modules are
+recompiled.  The SchemeStubs generation is also incremental (via
+\texttt{stale()} checks in the Quake template).  For a design
+change that doesn't add new external modules, the rebuild is
+near-instant.
+
+%======================================================================
+\section{MIPS Memory Model as FFI Bindings}
+%======================================================================
+
+\subsection{Current State}
+
+\texttt{interp-mips.scm} implements the MIPS memory model entirely
+in Scheme: \texttt{make-vec-array}, \texttt{sparse-array-ref},
+\texttt{sparse-array-set!}, hex file loading, syscall handlers.
+This is 468 lines of Scheme that monkey-patches the interpreter.
+
+\subsection{As M3 FFI Bindings}
+
+The MIPS model would become M3 modules in \texttt{cast3runtime}:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Module & Purpose \\
+\midrule
+\texttt{MipsMemory} & \texttt{New}, \texttt{Read}, \texttt{Write} \\
+\texttt{MipsSyscall} & \texttt{Handle} (print\_int, exit, etc.) \\
+\texttt{HexLoader} & \texttt{LoadFile} (Intel HEX parser) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The design would declare:
+
+\begin{lstlisting}[language=cast3]
+interface MipsMemoryOps;
+  external procedure mem_read(-addr : bits[32]) : bits[32]
+    = m3 "MipsMemory.Read";
+  external procedure mem_write(-addr : bits[32]; -val : bits[32])
+    = m3 "MipsMemory.Write";
+end MipsMemoryOps.
+\end{lstlisting}
+
+\subsection{Benefits}
+
+\begin{enumerate}[nosep]
+\item \textbf{Performance}: M3 array access is $O(1)$.  Scheme alist is $O(n)$.
+\item \textbf{Type safety}: M3 type system catches bugs at compile time.
+\item \textbf{Reusability}: \texttt{MipsMemory} is shared between interpreter and compiler.
+\item \textbf{Testability}: M3 modules can be unit-tested independently.
+\item \textbf{No monkey-patching}: The interpreter dispatches to
+  registered FFI bindings instead of overriding Scheme functions.
+\end{enumerate}
+
+%======================================================================
+\section{Interpreter vs Compiled: Two Calling Conventions}
+\label{sec:two-paths}
+%======================================================================
+
+The FFI mechanism must work in both the interpreter and the compiled
+environment.  The M3 modules and their interfaces are shared; only
+the calling convention differs.
+
+\subsection{The Compiled Path}
+
+The compiler emits M3 code.  When it encounters a call to an
+external procedure, it emits a direct M3 procedure call:
+
+\begin{lstlisting}[language=modula3]
+(* generated M3 code for: x := crc32(data, poly) *)
+x := CrcInterface.Crc32(data, poly);
+\end{lstlisting}
+
+The arguments are already in the compiled runtime's value
+representation.  Whether that is exactly the Cast* types or an
+optimized internal representation is an implementation choice ---
+the manual (\S20.3.2) says the compiler is free to use optimized
+representations internally, with conversion to Cast* at the
+foreign boundary only.  In practice the compiled runtime will
+likely use something very close to Cast*, but the exact
+representation is not constrained.
+
+The generated m3makefile imports the external module directly:
+
+\begin{lstlisting}[language=quake]
+import("cast3runtime")
+import("crc_lib")        % contains CrcInterface
+\end{lstlisting}
+
+No SchemeStubs, no Scheme, no interpreter.  The linker resolves
+the call.
+
+\subsection{The Interpreter Path}
+
+The interpreter runs in Scheme inside mscheme inside a compiled
+M3 binary (\texttt{cast3interp}).  Internally, values are Scheme
+integers, lists, etc.  At the foreign boundary, the interpreter
+must:
+
+\begin{enumerate}[nosep]
+\item Wrap Scheme values into Cast* objects (or whatever the M3
+  module expects at the boundary).
+\item Call the M3 procedure through SchemeStubs:
+  \texttt{(CrcInterface.Crc32 cast-data cast-poly)}.
+\item Unwrap the Cast* result back to a Scheme value.
+\end{enumerate}
+
+The wrapping/unwrapping happens once per call.  Inside the
+interpreter, values stay as Scheme values.  Inside the M3
+module, values are M3 objects.
+
+SchemeStubs is the mechanism that makes the M3 procedure callable
+from Scheme.  The \texttt{cast3interp} m3makefile needs:
+
+\begin{lstlisting}[language=quake]
+import("cast3runtime")
+import("crc_lib")
+SchemeStubs("CrcInterface")
+\end{lstlisting}
+
+\subsection{What Is Shared}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Artifact & Interpreter & Compiled \\
+\midrule
+\texttt{.cast3} source & identical & identical \\
+\texttt{external procedure} decl & identical & identical \\
+M3 module (\texttt{CrcInterface.m3}) & identical & identical \\
+Cast* interface types & identical & identical \\
+Calling convention & SchemeStubs wrapper & direct M3 call \\
+Value representation & Scheme $\to$ Cast* $\to$ Scheme & native $\to$ (Cast*) $\to$ native \\
+m3makefile & + \texttt{SchemeStubs("...")} & just \texttt{import("...")} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The \texttt{.cast3} design, the external procedure declaration, and
+the M3 module are all the same.  The compiler and interpreter
+back-ends differ only in how they invoke the foreign procedure and
+whether they need the SchemeStubs glue.
+
+\subsection{cast3runtime as a Shared Package}
+
+The Cast* type hierarchy and all foreign M3 modules live in
+\texttt{cast3runtime}, a separate CM3 package.  Both
+\texttt{cast3interp} (the interpreter binary) and the compiled
+binary import it.  The \texttt{cast3interp} m3makefile additionally
+generates SchemeStubs for the modules it needs to call from Scheme.
+
+%======================================================================
+\section{Implementation Plan}
+%======================================================================
+
+\subsection{Phase 1: Cast* Runtime Build (Prerequisite)}
+
+Status: \texttt{.i3} and \texttt{.m3} files exist in
+\texttt{cast3/runtime/src/} and \texttt{cast3/runtime-impl/src/}.
+They need to compile.
+
+\begin{enumerate}[nosep]
+\item Fix remaining Mpz API mismatches in Cast* implementations.
+\item Build \texttt{cast3runtime} library with \texttt{cm3 -override}.
+\item Generate SchemeStubs for all Cast* types.
+\item Verify: \texttt{(CastInt.New 42)} works from mscheme.
+\end{enumerate}
+
+\subsection{Phase 2: Design-Specific Binary Builder}
+
+\begin{enumerate}[nosep]
+\item Write \texttt{cast3/scripts/build-interp.sh}: scan elaborated
+  design for \texttt{external} declarations, extract M3 module
+  names, generate m3makefile from template, run \texttt{cm3 -override}.
+\item Template files: \texttt{interp-m3makefile.tmpl},
+  \texttt{interp-main.m3.tmpl}.
+\item Integration with \texttt{cast3c}: the \texttt{--run} flag
+  does parse $\to$ elaborate $\to$ build $\to$ run.
+\end{enumerate}
+
+\subsection{Phase 3: FFI Dispatch in Interpreter}
+
+\begin{enumerate}[nosep]
+\item The \texttt{call-or-foreign} dispatch already exists in
+  \texttt{interp.scm}.  It looks up the mscheme global environment
+  for qualified names like \texttt{CrcInterface.Crc32}.
+\item Value conversion at the boundary: CHP-3 integers $\to$
+  Cast* objects via SchemeStubs, and back.
+\item The \texttt{*foreign-registry*} maps CHP-3 procedure names
+  to \texttt{(lang . binding-name)} pairs, populated from
+  \texttt{external procedure} declarations during elaboration.
+\end{enumerate}
+
+\subsection{Phase 4: External Process Support}
+
+\begin{enumerate}[nosep]
+\item A \texttt{CastProcess} M3 interface provides
+  \texttt{Send}, \texttt{Recv}, \texttt{Probe}.
+\item The scheduler treats external processes like CHP processes:
+  they yield \texttt{(blocked send/recv port)} and are resumed
+  on rendezvous.
+\item This enables the MIPS model to be a proper subcell.
+\end{enumerate}
+
+\subsection{Phase 5: Testing}
+
+\begin{enumerate}[nosep]
+\item Trivial FFI test: external procedure that adds two numbers.
+\item Cast* round-trip: CHP $\to$ CastInt $\to$ M3 $\to$ CastInt $\to$ CHP.
+\item MIPS model as FFI: replace \texttt{interp-mips.scm} with M3 bindings.
+\item External process test: M3 process participating in channels.
+\end{enumerate}
+
+\subsection{Estimated Effort}
+
+\begin{center}
+\begin{tabular}{llc}
+\toprule
+Phase & Dependencies & Complexity \\
+\midrule
+1: Cast* build & Mpz API fix & Medium \\
+2: Binary builder & Phase 1 & Low \\
+3: FFI dispatch & Phase 2 & Medium \\
+4: External process & Phase 3 & High \\
+5: Testing & All phases & Low \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Phase 1 (Cast* build) is the bottleneck.  Everything else depends
+on having the Cast* M3 types compile and have working SchemeStubs.
+
+%======================================================================
+\newpage
+\section*{Appendix: Key File Locations}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lp{6cm}}
+\toprule
+File & Purpose \\
+\midrule
+\texttt{m3-scheme/sstubgen/src/schemestubs\_pll.tmpl} & SchemeStubs Quake macro \\
+\texttt{m3-scheme/sstubgen/src/sstubgen.scm} & Stub generator Scheme script \\
+\texttt{m3-scheme/modula3scheme/src/SchemeProcedureStubs.i3} & Registration API \\
+\texttt{csp/cspclib/src/m3makefile} & cspc's build (70+ SchemeStubs) \\
+\texttt{cast3/runtime/src/CastObject.i3} & Cast* root type \\
+\texttt{cast3/runtime-impl/src/CastInt.m3} & Cast* integer impl \\
+\texttt{cast3/elaborate/src/interp-mips.scm} & Current MIPS model (Scheme) \\
+\texttt{cast3/doc/cast3-manual.tex} \S20 & Language spec for external \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
