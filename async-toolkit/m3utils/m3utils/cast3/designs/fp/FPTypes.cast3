@@ -1,88 +1,74 @@
-(* fp_types.cast3 — IEEE 754 floating-point type and constant definitions *)
-(*
+(* FPTypes.cast3 — IEEE 754 floating-point type and constant definitions.
+ *
  * Parameterized by exponent width E and mantissa width M.
  *
  * Standard instantiations:
- *   E=8,  M=23  — single precision (binary32, 32-bit word)
- *   E=11, M=52  — double precision (binary64, 64-bit word)
- *   E=5,  M=10  — half precision   (binary16, 16-bit word)
- *   E=8,  M=7   — bfloat16         (16-bit word)
- *
- * NOTE: const expressions with binary operators broken by LALR reduce-default
- * bug. All derived constants replaced with pre-computed SP (E=8, M=23) values.
- * Original parameterized expressions preserved in comments.
+ *   E=8,  M=23  — single precision (binary32)
+ *   E=11, M=52  — double precision (binary64)
+ *   E=5,  M=10  — half precision   (binary16)
+ *   E=8,  M=7   — bfloat16
  *)
 
 interface FPTypes(E : nat; M : nat);
 
-  (* ================================================================ *)
-  (* Derived constants (pre-computed for SP: E=8, M=23)               *)
-  (* ================================================================ *)
+  (* Packed IEEE 754 word: sign + exponent + mantissa *)
+  type word = bits[1 + E + M];
 
-  (* Bit positions in the packed IEEE 754 word *)
-  const WIDTH    = 32;      (* original: 1 + E + M *)
-  const SIGN_BIT = 31;     (* original: E + M *)
-  const EXP_HI   = 30;    (* original: E + M - 1 *)
-  const EXP_LO   = 23;    (* original: M *)
-  const MANT_HI  = 22;    (* original: M - 1 *)
-  const MANT_LO  = 0;     (* original: 0 *)
+  (* Individual fields *)
+  type exponent = bits[E];
+  type mantissa = bits[M];
+
+  (* Extended exponent for overflow detection *)
+  type exponent_ext = bits[E + 1];
+
+  (* Extended mantissa: implicit-1 + mantissa + guard + round *)
+  type mantissa_ext = bits[M + 3];
+
+  (* Bit positions in the packed word *)
+  const SIGN_BIT = E + M;
+  const EXP_HI   = E + M - 1;
+  const EXP_LO   = M;
+  const MANT_HI  = M - 1;
 
   (* Exponent constants *)
-  const BIAS     = 127;    (* original: 2 ** (E - 1) - 1 *)
-  const MAXEXP   = 255;    (* original: 2 ** E - 1 *)
+  const BIAS   = 2 ** (E - 1) - 1;
+  const MAXEXP = 2 ** E - 1;
 
   (* Mantissa constants *)
-  const IMPLICIT_ONE = 16_800000;  (* original: 1 << M = 2^23 *)
-
-  (* Masks *)
-  const MANT_MASK = 16_7FFFFF;   (* original: (1 << M) - 1 *)
-  const EXP_MASK  = 16_FF;       (* original: (1 << E) - 1 *)
+  const IMPLICIT_ONE = 2 ** M;
+  const MANT_MASK    = 2 ** M - 1;
+  const EXP_MASK     = 2 ** E - 1;
 
   (* Canonical special values *)
-  const QNAN_BIT   = 16_400000;     (* original: 1 << (M - 1) *)
-  const CANON_QNAN = 16_7FC00000;   (* original: (MAXEXP << M) | QNAN_BIT *)
-  const POS_INF    = 16_7F800000;   (* original: MAXEXP << M *)
-  const NEG_ZERO   = 16_80000000;   (* original: 1 << (E + M) *)
+  const QNAN_BIT   = 2 ** (M - 1);
+  const CANON_QNAN = MAXEXP * IMPLICIT_ONE + QNAN_BIT;
+  const POS_INF    = MAXEXP * IMPLICIT_ONE;
+  const NEG_ZERO   = 2 ** (E + M);
 
-  (* ================================================================ *)
-  (* Types                                                             *)
-  (* ================================================================ *)
-
-  (* Packed IEEE 754 word *)
-  type fp_word = bits[32];
+  (* IEEE 754 bit layout record — for pack/unpack.
+   * Fields are MSB-first: sign is the highest bit. *)
+  type ieee_fields = record
+    sign : bits[1];
+    exp  : exponent;
+    mant : mantissa
+  end;
 
   (* Unpacked internal representation *)
-  type fp_exp  = bits[9];     (* E+1 = 9 for overflow detection *)
-  type fp_mant = bits[26];    (* M+3 = 26 for implicit-1 + guard + round *)
-
-  type fp_unpacked = record
+  type unpacked = record
     sign : bits[1];
-    exp  : fp_exp;
-    mant : fp_mant
+    exp  : exponent_ext;
+    mant : mantissa_ext
   end;
 
-  (* Record matching the exact IEEE 754 bit layout — for pack/unpack.
-   * Total width: 1 + E + M = WIDTH.
-   * Fields are MSB-first: sign is the highest bit, mant is the lowest. *)
-  type fp_ieee_fields = record
-    sign : bits[1];
-    exp  : bits[8];
-    mant : bits[23]
-  end;
-
-  (* Rounding modes (IEEE 754) *)
+  (* Rounding modes *)
   type round_mode = { RNE, RTZ, RDN, RUP };
 
   (* Exception flags *)
-  type fp_flags = record
+  type flags = record
     invalid   : bool;
     overflow  : bool;
     underflow : bool;
     inexact   : bool
   end;
-
-  (* Standard single-precision parameters (for reference) *)
-  const SP_E = 8;
-  const SP_M = 23;
 
 end FPTypes.
