@@ -3,10 +3,10 @@
 
 MODULE MipsMemory;
 IMPORT CastObject, CastM3;
-IMPORT Word, Rd, FileRd, Text, Fmt;
+IMPORT Word, Rd, FileRd, Text, OSError, Process;
 IMPORT Thread;
 
-<*FATAL Thread.Alerted, Rd.Failure*>
+<*FATAL Thread.Alerted*>
 
 CONST
   DefaultSize = 65536;      (* 64 KB default *)
