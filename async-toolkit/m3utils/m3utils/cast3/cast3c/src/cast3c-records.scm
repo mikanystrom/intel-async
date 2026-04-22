@@ -642,8 +642,10 @@
                      (cond
                        ((and (pair? base-type) (eq? (car base-type) 'enum-type))
                         (cdr base-type))
-                       ((and (pair? base-type) (eq? (car base-type) 'named-type))
+                       ((and (pair? base-type)
+                             (memq (car base-type) '(named-type ident)))
                         ;; Look up the enum in the registry
+                        ;; Parser uses (ident "name"), elaborator uses (named-type "name")
                         (let ((existing (assoc (cadr base-type) *cast3c-enum-types*)))
                           (if existing
                               (map car (cdr existing))
