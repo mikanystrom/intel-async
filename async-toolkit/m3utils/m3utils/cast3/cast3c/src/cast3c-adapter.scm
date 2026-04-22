@@ -1139,16 +1139,28 @@
                  (let* ((converted-decls
                          (map cast3c-convert-stmt (reverse decls)))
                         (reinits
-                         (map (lambda (d)
-                                (let ((name (string->symbol (cadr d)))
-                                      (has-init (eq? (car d) 'var-decl-init)))
-                                  (if has-init
+                         (filter
+                          (lambda (x) (not (eq? x 'skip)))
+                          (map (lambda (d)
+                                 (let* ((name (string->symbol (cadr d)))
+                                        (has-init (eq? (car d) 'var-decl-init))
+                                        (ty (caddr d))
+                                        (is-compound (and (pair? ty)
+                                                          (memq (car ty)
+                                                                '(array-type record-type)))))
+                                   (cond
+                                     (has-init
                                       ;; Re-init to the declared init value
                                       (list 'assign (list 'id name)
-                                            (cast3c-convert-expr (cadddr d)))
+                                            (cast3c-convert-expr (cadddr d))))
+                                     (is-compound
+                                      ;; Skip re-init for arrays/records
+                                      ;; (can't assign 0 to aggregate types)
+                                      'skip)
+                                     (else
                                       ;; Re-init to zero (type default)
-                                      (list 'assign (list 'id name) 0))))
-                              (reverse decls)))
+                                      (list 'assign (list 'id name) 0)))))
+                               (reverse decls))))
                         (converted-body
                          (map cast3c-convert-stmt (reverse body-items))))
                    (cons 'sequence
