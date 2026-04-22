@@ -208,23 +208,36 @@
                           (cdr (car items)))
                          (else (loop (cdr items)))))))
       (if from-ptype from-ptype
-          ;; Case 3: interface record from global-env
+          ;; Case 3: interface record or raw interface sexp from global-env
           (let ((ir (env-lookup global-env mod-name)))
-            (if (not (and ir (interface-record? ir)))
-                '()  ;; no interface record → skip (cross-file instance)
-                ;; Scan interface bindings for a type-opaque with process-type
-                (let loop ((bindings (interface-record-bindings ir)))
-                  (cond
-                   ((null? bindings) '())
-                   (else
-                    (let ((decl (cdr (car bindings))))
-                      (if (and (pair? decl)
-                               (memq (car decl) '(type-opaque type-def))
-                               (> (length decl) 2)
-                               (pair? (caddr decl))
-                               (eq? (car (caddr decl)) 'process-type))
-                          (cdr (caddr decl))  ;; port entries from process-type
-                          (loop (cdr bindings))))))))))))))
+            (cond
+             ;; Standard interface-record
+             ((and ir (interface-record? ir))
+              (let loop ((bindings (interface-record-bindings ir)))
+                (cond
+                 ((null? bindings) '())
+                 (else
+                  (let ((decl (cdr (car bindings))))
+                    (if (and (pair? decl)
+                             (memq (car decl) '(type-opaque type-def))
+                             (> (length decl) 2)
+                             (pair? (caddr decl))
+                             (eq? (car (caddr decl)) 'process-type))
+                        (cdr (caddr decl))
+                        (loop (cdr bindings))))))))
+             ;; Raw generic-interface or interface sexp
+             ((and ir (pair? ir)
+                   (memq (car ir) '(generic-interface interface)))
+              (let* ((body (if (eq? (car ir) 'generic-interface)
+                               (cdddr ir) (cddr ir)))
+                     (td (find-type-opaque-by-name "T" body)))
+                (if (and td (> (length td) 2)
+                         (pair? (caddr td))
+                         (eq? (car (caddr td)) 'process-type))
+                    (cdr (caddr td))
+                    '())))
+             ;; Not found
+             (else '()))))))))
 
 (define (type-check-process! proc global-env)
   (let* ((mod-name (cadr proc))
@@ -1948,9 +1961,20 @@
       (if (null? names)
           '(ports)  ;; no ports found
           (let* ((ir (env-lookup global-env (car names)))
-                 (type-decl (if (and ir (interface-record? ir))
-                                (interface-record-lookup ir type-name)
-                                #f)))
+                 ;; Extract type-decl: from interface-record or raw sexp
+                 (type-decl
+                  (cond
+                   ;; Standard: interface-record with bindings
+                   ((and ir (interface-record? ir))
+                    (interface-record-lookup ir type-name))
+                   ;; Generic/raw interface sexp: search body for type-opaque
+                   ((and ir (pair? ir)
+                         (memq (car ir) '(generic-interface interface)))
+                    (let ((body (if (eq? (car ir) 'generic-interface)
+                                    (cdddr ir)  ;; skip name, params
+                                    (cddr ir)))) ;; skip name
+                      (find-type-opaque-by-name type-name body)))
+                   (else #f))))
             (if (and type-decl (pair? type-decl)
                      (memq (car type-decl) '(type-opaque type-def type-branded)))
                 (let ((proc-type (caddr type-decl)))
@@ -2207,9 +2231,18 @@
                             (or (env-lookup global-env intf-name)
                                 (env-lookup-import global-env intf-name))
                             #f)))
-               (if (and ir (interface-record? ir))
-                   (if (interface-record-lookup ir type-name)
-                       (set! found #t)))))
+               (cond
+                ;; Standard interface-record
+                ((and ir (interface-record? ir))
+                 (if (interface-record-lookup ir type-name)
+                     (set! found #t)))
+                ;; Raw generic-interface or interface sexp
+                ((and ir (pair? ir)
+                      (memq (car ir) '(generic-interface interface)))
+                 (let ((body (if (eq? (car ir) 'generic-interface)
+                                 (cdddr ir) (cddr ir))))
+                   (if (find-type-opaque-by-name type-name body)
+                       (set! found #t)))))))
            (cdr exports-clause))
           (if (not found)
               (elab-error (string-append
