@@ -1934,7 +1934,30 @@
                 `(type-opaque ,(cadr item)
                               ,(resolve-type (caddr item) env)))
                ((import import-as from-import from-import-as) item)
-               ((proc-def proc-forward proc-external)
+               ((proc-def)
+                ;; Resolve types and expressions in the procedure body
+                ;; so generic parameters are substituted
+                (let* ((name (cadr item))
+                       (formals (caddr item))
+                       (ret-type (cadddr item))
+                       (body (if (> (length item) 4) (car (cddddr item)) #f))
+                       (resolved-formals
+                        (map (lambda (f)
+                               (if (and (pair? f) (>= (length f) 3))
+                                   (list (car f) (cadr f)
+                                         (resolve-type (caddr f) env))
+                                   f))
+                             (if (and (pair? formals) (eq? (car formals) 'formals))
+                                 (cdr formals) formals)))
+                       (resolved-ret (resolve-type ret-type env))
+                       (resolved-body (if body (resolve-expr body env) body))
+                       (resolved `(proc-def ,name
+                                   (formals ,@resolved-formals)
+                                   ,resolved-ret
+                                   ,@(if resolved-body (list resolved-body) '()))))
+                  (env-bind! env name resolved)
+                  resolved))
+               ((proc-forward proc-external)
                 ;; Bind procedure name so it can be referenced
                 (env-bind! env (cadr item) item)
                 item)
@@ -1945,9 +1968,47 @@
                        (super-type (resolve-type super-type-raw env))
                        (port-map (if (> (length item) 3) (cadddr item) '())))
                   `(reveal-partial ,type-name ,super-type ,@(if (null? port-map) '() (list port-map)))))
-               (else item))))
+               (else
+                ;; For everything else (chp, subcells, reveal, process,
+                ;; func-def bodies, etc.), walk the tree and resolve
+                ;; type expressions and ident references to generic params.
+                (subst-generic-params item env)))))
        body))
 
+;; Deep walk: substitute generic parameter values throughout an
+;; S-expression tree.  Resolves (ident "E") → 8 when E=8 is in
+;; env, and evaluates type width expressions.
+(define (subst-generic-params sexp env)
+  (cond
+   ((not (pair? sexp)) sexp)
+   (else
+    (let ((tag (car sexp)))
+      (case tag
+        ;; Type expressions: resolve via resolve-type
+        ((bits-type sbits-type nat-sugar-type int-sugar-type
+          nat-type int-type record-type array-type set-type
+          channel-type)
+         (resolve-type sexp env))
+        ;; Identifiers: try to resolve to a value
+        ((ident)
+         (let ((v (eval-const sexp env)))
+           (if (number? v) `(int-lit ,v) v)))
+        ;; Qualified names: try to resolve
+        ((qualified field-access)
+         (let ((v (eval-const sexp env)))
+           (if (number? v) `(int-lit ,v) v)))
+        ;; Arithmetic on possibly-symbolic operands: evaluate
+        ((add sub mul div mod exp lshift rshift)
+         (let ((v (eval-const sexp env)))
+           (if (number? v) `(int-lit ,v)
+               ;; Can't fully evaluate — recurse into operands
+               (cons tag (map (lambda (x) (subst-generic-params x env))
+                              (cdr sexp))))))
+        ;; Default: recurse into children
+        (else
+         (cons (subst-generic-params (car sexp) env)
+               (map (lambda (x) (subst-generic-params x env))
+                    (cdr sexp)))))))))
 
 ;; Get port info for a revealed process type from the interface
 (define (get-port-info mod-name type-name global-env mod-decl)
