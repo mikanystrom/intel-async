@@ -1,0 +1,9 @@
+% cast3/designs/minimips/mipsruntime/src/m3makefile
+% MIPS memory module — M3 external for CHP-3 interpreter
+
+import("libm3")
+import("cast3runtime")
+
+Module("MipsMemory")
+
+library("mipsruntime")
