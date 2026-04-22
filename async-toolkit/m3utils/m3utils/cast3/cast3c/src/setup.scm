@@ -116,9 +116,13 @@
 (if (not (equal? (Env.Get "CAST3C_DEBUG") "1"))
     (set! dis (lambda x #f)))
 
-;; Start the sampling profiler unconditionally.
-;; Report is printed by cast3c-driver at exit.
-(sampling-profiler-reset)
-(sampling-profiler-start)
+;; Sampling profiler: define no-ops so setup works in all builds.
+;; In mscheme builds that have the profiler, these get overwritten
+;; by the real primitives at startup. In cast3c (which lacks the
+;; profiler), these no-ops prevent crashes.
+(define (sampling-profiler-reset) #f)
+(define (sampling-profiler-start) #f)
+(define (sampling-profiler-stop) #f)
+(define (sampling-profiler-report n) #f)
 
 (display "cast3c setup complete.") (newline)
