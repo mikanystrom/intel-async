@@ -543,8 +543,31 @@
   (cond
     ((number? x) x)
     ((and (pair? x) (eq? (car x) 'int-lit) (number? (cadr x))) (cadr x))
+    ((and (pair? x) (eq? (car x) 'hex-lit) (number? (cadr x))) (cadr x))
+    ;; Evaluate simple binary ops on literals
+    ((and (pair? x) (eq? (car x) 'sub))
+     (let ((a (cast3c-lit-value (cadr x) #f))
+           (b (cast3c-lit-value (caddr x) #f)))
+       (if (and a b) (- a b) default)))
+    ((and (pair? x) (eq? (car x) 'add))
+     (let ((a (cast3c-lit-value (cadr x) #f))
+           (b (cast3c-lit-value (caddr x) #f)))
+       (if (and a b) (+ a b) default)))
     (else default)))
 
+;; Substitute all occurrences of (ident "name") with (int-lit value)
+;; in an S-expression tree.  Used for unrolling replicated selections.
+(define (cast3c-subst-ident sexp name value)
+  (cond
+   ((not (pair? sexp)) sexp)
+   ;; Match (ident "name") → (int-lit value)
+   ((and (eq? (car sexp) 'ident)
+         (pair? (cdr sexp))
+         (string? (cadr sexp))
+         (string=? (cadr sexp) name))
+    (list 'int-lit value))
+   ;; Recurse into all children
+   (else (map (lambda (child) (cast3c-subst-ident child name value)) sexp))))
 
 ;; ===================================================================
 ;; 2. Type conversion: CHP-3 types → cspc types
@@ -851,6 +874,43 @@
     ((eq? (car stmt) 'det-sel)
      (let ((guards (map cast3c-convert-guard (cdr stmt))))
        (cons 'if guards)))
+
+    ;; Replicated deterministic selection:
+    ;; (repl-det-sel "i" (range lo hi) (guard expr body))
+    ;; Unroll at adapter time (N is elaboration-time constant per manual §12.13).
+    ;; Produces: (if (guard[lo] body[lo]) (guard[lo+1] body[lo+1]) ...)
+    ((eq? (car stmt) 'repl-det-sel)
+     (let* ((idx-name (cadr stmt))
+            (range-node (caddr stmt))
+            (guard-template (cadddr stmt))
+            (lo (cast3c-lit-value (cadr range-node) 0))
+            (hi (cast3c-lit-value (caddr range-node) 0))
+            ;; Unroll: substitute idx-name with each value lo..hi
+            (guards
+             (let loop ((i lo) (acc '()))
+               (if (> i hi) (reverse acc)
+                   (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
+                          (converted (cast3c-convert-guard substituted)))
+                     (loop (+ i 1) (cons converted acc)))))))
+       (cons 'if guards)))
+
+    ;; Replicated nondeterministic selection:
+    ;; (repl-nondet-sel "i" (range lo hi) (guard expr body))
+    ;; Same unrolling as det-sel; cspc uses (if ...) for both
+    ;; (nondeterminism is a semantic contract, not a codegen difference).
+    ((eq? (car stmt) 'repl-nondet-sel)
+     (let* ((idx-name (cadr stmt))
+            (range-node (caddr stmt))
+            (guard-template (cadddr stmt))
+            (lo (cast3c-lit-value (cadr range-node) 0))
+            (hi (cast3c-lit-value (caddr range-node) 0))
+            (guards
+             (let loop ((i lo) (acc '()))
+               (if (> i hi) (reverse acc)
+                   (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
+                          (converted (cast3c-convert-guard substituted)))
+                     (loop (+ i 1) (cons converted acc)))))))
+       (cons 'nondet-if guards)))
 
     ;; simple-if: #[ guard -> body ] — one guarded arm, else skip
     ;; (simple-if (guard cond body...))
