@@ -3028,8 +3028,8 @@ not legal inside \keyword{subcells}.
 \begin{lstlisting}
 subcells {
   var mid := new(channel);
-  var s0 := new Stage(8).T(L, mid);
-  var s1 := new Stage(8).T(mid, R);
+  var s0 := new(Stage(8).T(L, mid));
+  var s1 := new(Stage(8).T(mid, R));
 }
 \end{lstlisting}
 
@@ -3046,29 +3046,27 @@ var d := new(channel) slack 4;
 \index[general]{port binding}
 
 \begin{lstlisting}
-var inst := new Module(generic_args).T(port_bindings);
+var inst := new(Module(generic_args).T(port_bindings));
 \end{lstlisting}
 
-Generic arguments parameterize the interface
-(\texttt{Module(generic\_args)}); port bindings follow the type
-name (\texttt{.T(port\_bindings)}).  Interfaces are parameterized,
-not types.  Named port bindings are also supported:
-\texttt{Module(W).T(L => c1, R => c2)}.
-
-Instance declarations require the \keyword{new} keyword.
+\keyword{new} is a function that takes a type expression as
+its argument: \texttt{new(Module(args).T(ports))}.  Generic
+arguments parameterize the interface; port bindings follow
+the type name.  Named port bindings are supported:
+\texttt{new(Module(W).T(L => c1, R => c2))}.
 
 \section{Elaboration-Time Loops}
 
 \begin{lstlisting}
 (; i : N :
-  var p[i] := new Node(W).T(c[i], c[(i + 1) % N]);
+  var p[i] := new(Node(W).T(c[i], c[(i + 1) % N]));
 )
 \end{lstlisting}
 
 \section{Elaboration-Time Conditionals}
 
 \begin{lstlisting}
-[ N = 1 -> var buf := new Buffer(W).T(L, R) ]
+[ N = 1 -> var buf := new(Buffer(W).T(L, R)) ]
 \end{lstlisting}
 
 
@@ -3352,8 +3350,8 @@ non-terminals in \nonterminal{italic}.
 
 <subcells\_stmt> ::= `var' <ident> `:=' `new' `(' `channel' `)'
   [ `slack' <expr> ] `;'
-\alt `var' <ident> `:=' `new' <qualified\_name>
-  `(' <port\_binding\_list> `)' `;'
+\alt `var' <ident> `:=' `new' `(' <qualified\_name>
+  `(' <port\_binding\_list> `)' `)' `;'
 \alt `(' `;' <ident> `:' <range> `:' \{ <subcells\_stmt> \} `)'
 \alt `[' <expr> `->' \{ <subcells\_stmt> \} `]'
 
