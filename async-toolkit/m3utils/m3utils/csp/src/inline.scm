@@ -192,13 +192,30 @@
                         )
              
              ;; if func-tbl doesn't contain a definition for the
-             ;; function requested, we assume it's an intrinsic.
-             
+             ;; function requested, check for external binding (CHP-3 only)
+             ;; or assume it's an intrinsic.
+
              (intrinsic    (eq? fdef '*hash-table-search-failed*))
+             ;; CHP-3 mode: check external table for M3 binding
+             (ext-entry    (if (and intrinsic (chp3-mode?)
+                                    (defined? '*cast3c-external-table*))
+                               (let loop ((es *cast3c-external-table*))
+                                 (if (null? es) #f
+                                     (if (string=? (car (car es)) fnam)
+                                         (car es) (loop (cdr es)))))
+                               #f))
              (sfx       (if intrinsic "" (tg 'next)))
-             (fdef1text (if intrinsic
-                            `(call-intrinsic ,fnam ,@actuals)
-                            (uniquify-function-text fdef sfx cell-info initvars)))
+             (fdef1text (cond
+                          ;; External procedure: emit call-external
+                          (ext-entry
+                           (let ((target (caddr ext-entry)))
+                             `(call-external ,target ,@actuals)))
+                          ;; Intrinsic (cspc built-in)
+                          (intrinsic
+                           `(call-intrinsic ,fnam ,@actuals))
+                          ;; Normal function: inline
+                          (else
+                           (uniquify-function-text fdef sfx cell-info initvars))))
              )
         (dis "pre-inline : " (stringify s) dnl)
         (dis "lhs        : " (stringify lhs) dnl)
@@ -206,8 +223,8 @@
         (dis "fdef       : " (stringify fdef) dnl)
         (dis "fdef1text  : " (stringify fdef1text) dnl)
         
-        (if intrinsic
-            ;; intrinsic:
+        (if (or intrinsic ext-entry)
+            ;; intrinsic or external: wrap in eval/assign
             (if (null? lhs)
 
                 (list 'eval fdef1text)

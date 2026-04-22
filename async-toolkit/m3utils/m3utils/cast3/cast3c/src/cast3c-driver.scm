@@ -265,9 +265,20 @@
     ((eq? (car sexp) 'func-def) (list sexp))
     (else (apply append (map cast3c-extract-func-defs (cdr sexp))))))
 
+;; Extract func-external nodes (with binding) from a sexp tree
+;; Format: (func-external "name" (formals ...) ret-type (binding "lang" "Module.Proc"))
+(define (cast3c-extract-func-externals sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((eq? (car sexp) 'func-external) (list sexp))
+    (else (apply append (map cast3c-extract-func-externals (cdr sexp))))))
+
 ;; Build a function table: name → (formals return-type body)
 ;; func-def: (func-def "name" (formals (formal "x" type) ...) ret-type body)
 (define *cast3c-func-table* '())
+
+;; External function table: name → ("lang" "Module.Proc" formals ret-type)
+(define *cast3c-external-table* '())
 
 (define (cast3c-register-funcs! sexp)
   ;; Don't reset — merge with existing entries (design-level functions
@@ -289,7 +300,33 @@
           (display (string-append "cast3c: registered "
                                   (number->string (length *cast3c-func-table*))
                                   " function(s) for inlining"))
-          (newline)))))
+          (newline)))
+    ;; Register external procedures (with M3 bindings)
+    (let ((ext-defs (cast3c-extract-func-externals sexp)))
+      (for-each
+       (lambda (fd)
+         (let* ((name (cadr fd))
+                (formals-node (caddr fd))
+                (ret-type (cadddr fd))
+                (rest (cdr (cdddr fd)))
+                ;; Look for (binding "lang" "Module.Proc") in the rest
+                (binding-node (if (and (pair? rest) (pair? (car rest))
+                                       (eq? (car (car rest)) 'binding))
+                                  (car rest) #f))
+                (lang (if binding-node (cadr binding-node) #f))
+                (target (if binding-node (caddr binding-node) #f)))
+           (if (and lang target)
+               (begin
+                 (set! *cast3c-external-table*
+                       (cons (list name lang target formals-node ret-type)
+                             *cast3c-external-table*))))))
+       ext-defs)
+      (if (not (null? *cast3c-external-table*))
+          (begin
+            (display (string-append "cast3c: registered "
+                                    (number->string (length *cast3c-external-table*))
+                                    " external procedure(s)"))
+            (newline))))))
 
 ;; ===================================================================
 ;; Built-in utility functions: min, max, abs, log2
