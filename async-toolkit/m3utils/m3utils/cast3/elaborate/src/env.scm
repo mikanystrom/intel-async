@@ -177,8 +177,17 @@
         (value (interface-record-lookup intf-record orig-name)))
     (if value
         (env-bind! env local-name value)
-        (error "env-from-import!: name not found in interface"
-               (interface-record-name intf-record) orig-name))))
+        ;; Name not exported by the interface — report error gracefully
+        ;; instead of crashing.  elab-error is not available here
+        ;; (env.scm loads before elab-typecheck.scm), so we display
+        ;; the error message directly and skip the binding.
+        (begin
+          (display (string-append
+                    "ERROR: Semantic error: name '" orig-name
+                    "' not found in interface '"
+                    (interface-record-name intf-record) "'."))
+          (newline)))))
+
 
 
 ;; ===================================================================

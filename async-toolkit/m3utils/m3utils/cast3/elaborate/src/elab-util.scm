@@ -406,13 +406,16 @@
                                                        global-env))
                (subst-env (make-env global-env)))
 
-          ;; Check: wrong number of generic parameters (too many)
-          (if (> n-actuals n-formals)
+          ;; Check: wrong number of generic parameters — abort if mismatch
+          (if (not (= n-actuals n-formals))
               (elab-error (string-append
                "Semantic error: generic '" gen-name "' expects "
                (number->string n-formals)
                " parameter(s) but got "
-               (number->string n-actuals) ".")))
+               (number->string n-actuals) "."))
+
+          ;; -- else: n-actuals = n-formals, proceed --
+          (begin
 
           ;; Check: duplicate parameter names in generic definition
           (let dup-loop ((fs formals) (seen '()))
@@ -483,7 +486,7 @@
                        (inst-sexp `(interface ,inst-name ,@resolved-body))
                        (ir (build-interface-record inst-sexp global-env)))
                   (env-bind! global-env inst-name ir)
-                  (env-import! global-env ir))))))))
+                  (env-import! global-env ir))))))))))
 
 
 ;; ===================================================================

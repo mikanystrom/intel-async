@@ -324,8 +324,8 @@
                               ((and (pair? export-entry)
                                     (memq (car export-entry)
                                           '(qualified instantiated inst-qualified)))
-                               (cadr export-entry))
-                              (else export-entry))))
+                               (sexp-name (cadr export-entry)))
+                              (else (sexp-name export-entry)))))
                         (let ((ir (env-lookup global-env intf-name)))
                           (if (and ir (interface-record? ir))
                               ;; Bind each name from the interface into mod-env
@@ -619,11 +619,26 @@
                                                         (eq? (car actuals-clause) 'actuals))
                                                    (cdr actuals-clause) '()))
                                       (intf-name
-                                       (or (if (and (pair? proc-type)
-                                                    (eq? (car proc-type) 'qualified-type))
-                                               (cadr proc-type) #f)
-                                           (let ((si (find-clause 'source-intf (cdddr item))))
-                                             (if si (cadr si) #f))))
+                                       (let ((raw
+                                              (or (if (and (pair? proc-type)
+                                                          (eq? (car proc-type) 'qualified-type))
+                                                     (cadr proc-type) #f)
+                                                  ;; inst-type: (inst-type name actuals ...)
+                                                  (if (and (pair? proc-type)
+                                                           (eq? (car proc-type) 'inst-type))
+                                                      (cadr proc-type) #f)
+                                                  ;; named-type: (named-type name)
+                                                  (if (and (pair? proc-type)
+                                                           (eq? (car proc-type) 'named-type))
+                                                      (cadr proc-type) #f)
+                                                  ;; (ident name) — direct AST node
+                                                  (if (and (pair? proc-type)
+                                                           (eq? (car proc-type) 'ident))
+                                                      (cadr proc-type) #f)
+                                                  (let ((si (find-clause 'source-intf (cdddr item))))
+                                                    (if si (cadr si) #f)))))
+                                         ;; Ensure we have a string, not an AST node
+                                         (if raw (sexp-name raw) #f)))
                                       (inst-proc
                                        (if intf-name
                                            (instantiate-subcell-process
