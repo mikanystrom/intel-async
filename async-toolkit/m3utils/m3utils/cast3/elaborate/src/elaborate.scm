@@ -928,10 +928,13 @@
                                                     global-env mod-decl)))
                                (get-port-info inst-name type-name
                                               global-env mod-decl))))
-                     (emit-proc `(process ,inst-name ,type-name
-                                          ,port-info
-                                          ,@resolved-blocks)))))))
-       mod-body))))
+                     ;; Final pass: substitute any remaining generic
+                     ;; params (E, M, etc.) that survived resolution
+                     (let ((proc `(process ,inst-name ,type-name
+                                           ,port-info
+                                           ,@resolved-blocks)))
+                       (emit-proc (subst-generic-params proc mod-env)))))))))
+       mod-body)))
 
 
 ;; ===================================================================
