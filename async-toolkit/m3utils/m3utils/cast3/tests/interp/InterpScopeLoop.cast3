@@ -1,0 +1,24 @@
+(* InterpScopeLoop — var declared inside loop body.
+   Each iteration should get a fresh default (0), not the
+   previous iteration's value. *)
+
+interface ScopeLoop;
+  type T <: process (+Out : port nat[8]);
+end ScopeLoop.
+
+module ScopeLoop;
+  reveal T = process
+    chp {
+      begin
+        (; i : 3 :
+          var acc : nat[8];
+          begin
+            print(acc);
+            acc := acc + 1
+          end
+        );
+        Out!0
+      end
+    }
+  end;
+begin end ScopeLoop.

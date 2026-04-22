@@ -1047,9 +1047,46 @@
                               '())))
          (cons 'sequence (append decl-stmts body-stmts)))))
 
-    ;; chp-block: (chp-block stmt) → convert stmt
+    ;; chp-block: var...begin...end block with lexical scope.
+    ;; The inner stmt is typically (seq (var-decl ...) ... (seq body...)).
+    ;; For CHP-3 scoping: hoist var-decls, emit re-initialization
+    ;; assignments at the scope entry point so loop iterations get
+    ;; fresh values. cspc's uniquify-stmt handles name collisions.
     ((eq? (car stmt) 'chp-block)
-     (cast3c-convert-stmt (cadr stmt)))
+     (let ((inner (cadr stmt)))
+       ;; Extract var-decl nodes and body from a (seq decl... body) pattern.
+       ;; If inner is a seq whose elements start with var-decl/var-decl-init,
+       ;; insert re-init assignments for each declared var.
+       (if (and (pair? inner) (eq? (car inner) 'seq))
+           (let collect ((items (cdr inner)) (decls '()) (body-items '()))
+             (if (null? items)
+                 ;; All items processed — emit: decls + re-inits + body
+                 (let* ((converted-decls
+                         (map cast3c-convert-stmt (reverse decls)))
+                        (reinits
+                         (map (lambda (d)
+                                (let ((name (string->symbol (cadr d)))
+                                      (has-init (eq? (car d) 'var-decl-init)))
+                                  (if has-init
+                                      ;; Re-init to the declared init value
+                                      (list 'assign (list 'id name)
+                                            (cast3c-convert-expr (cadddr d)))
+                                      ;; Re-init to zero (type default)
+                                      (list 'assign (list 'id name) 0))))
+                              (reverse decls)))
+                        (converted-body
+                         (map cast3c-convert-stmt (reverse body-items))))
+                   (cons 'sequence
+                         (append converted-decls reinits converted-body)))
+                 ;; Separate leading decls from body
+                 (if (and (pair? (car items))
+                          (memq (car (car items))
+                                '(var-decl var-decl-init var-decl-infer)))
+                     (collect (cdr items) (cons (car items) decls) body-items)
+                     ;; Rest is body
+                     (collect '() decls (append (reverse items) body-items)))))
+           ;; Not a seq — just convert the inner stmt
+           (cast3c-convert-stmt inner))))
 
     ;; Procedure/task call as statement:
     ;; (call "name" arg...) → (eval (apply (id name) arg...))

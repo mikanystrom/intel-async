@@ -1,0 +1,25 @@
+(* InterpScopeNested — inner scope with separate var.
+   Outer x = 10, inner y = 99, outer x still 10 after. *)
+
+interface ScopeNest;
+  type T <: process (+Out : port nat[8]);
+end ScopeNest.
+
+module ScopeNest;
+  reveal T = process
+    chp {
+      var x : nat[8] := 10;
+      begin
+        print(x);
+        begin
+          var y : nat[8] := 99;
+          begin
+            print(y)
+          end
+        end;
+        print(x);
+        Out!x
+      end
+    }
+  end;
+begin end ScopeNest.
