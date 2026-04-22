@@ -158,7 +158,9 @@ module Execute;
                 [] fn = FN_MFLO ->
                     do_write := true; dest := rd; result := lo
                 [] fn = FN_SYSCALL ->
-                    // Handled in writeback via Result channel
+                    // Decode reads $v0 (reg 2) into rs_v, $a0 (reg 4) into rt_v
+                    // for SYSCALL instructions. Forward $a0 as result.
+                    result := rt_v;
                     halt := true
                 [] else ->
                     // All other R-type: use MipsExecute.exec_rtype

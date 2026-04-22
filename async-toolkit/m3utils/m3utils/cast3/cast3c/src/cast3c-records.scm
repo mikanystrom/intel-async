@@ -264,15 +264,20 @@
     ((eq? (car ty) 'string-type) -1)
 
     ;; Named type: look up in the type-widths table
-    ((eq? (car ty) 'named-type)
+    ;; Also handle (ident "name") — parser format for named types.
+    ((memq (car ty) '(named-type ident))
      (let ((entry (assoc (cadr ty) *cast3c-type-widths*)))
        (if entry
            (cdr entry)
-           (begin
-             (display (string-append "cast3c-records: warning — unknown type width for '"
-                                     (cadr ty) "', assuming 32"))
-             (newline)
-             32))))
+           ;; Try looking up in type-defs for resolution
+           (let ((td (assoc (cadr ty) *cast3c-type-defs-table*)))
+             (if td
+                 (cast3c-resolve-type-width (cdr td))
+                 (begin
+                   (display (string-append "cast3c-records: warning — unknown type width for '"
+                                           (cadr ty) "', assuming 32"))
+                   (newline)
+                   32))))))
 
     ;; Enum type: width is ceiling-log2 of the number of values
     ((eq? (car ty) 'enum-type)

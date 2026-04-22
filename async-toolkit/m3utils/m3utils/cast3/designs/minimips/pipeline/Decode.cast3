@@ -65,12 +65,21 @@ module Decode;
         // Unpack as R-type to get all fields
         rf := unpack(instr, MipsTypes.rtype_fields);
 
-        // Read rs from register file
-        rf_rd_idx ! rf.rs;
-        rf_rd_val ? rs_v;
-        // Read rt from register file
-        rf_rd_idx ! rf.rt;
-        rf_rd_val ? rt_v;
+        // Read registers from register file.
+        // For SYSCALL (op=0, fn=12): read $v0 (reg 2) and $a0 (reg 4)
+        // so Execute can forward the syscall argument.
+        // For all other instructions: read rf.rs and rf.rt.
+        [ (rf.op = 0) & (rf.fn = 12) ->
+            rf_rd_idx ! 2;
+            rf_rd_val ? rs_v;
+            rf_rd_idx ! 4;
+            rf_rd_val ? rt_v
+        [] else ->
+            rf_rd_idx ! rf.rs;
+            rf_rd_val ? rs_v;
+            rf_rd_idx ! rf.rt;
+            rf_rd_val ? rt_v
+        ];
 
         // Send decoded fields to Execute
         de_op     ! rf.op;
