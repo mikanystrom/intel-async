@@ -6,10 +6,13 @@
  *)
 
 interface UartTxTb;
+  import UartTypes;
+
   type T <: process ();
 end UartTxTb.
 
 module UartTxTb;
+  import UartTypes;
 
   const CLKS_PER_BIT = 4;   (* short bit period for fast simulation *)
 
@@ -20,13 +23,13 @@ module UartTxTb;
       begin
 
       (* Build the expected 10-bit frame: start(0) + 8 data LSB-first + stop(1) *)
-      var frame : nat[0..1023] := 0;  (* 10 bits *)
+      var frame : nat[0..1023] := 0;
       begin
       (* start bit = 0, already 0 *)
-      (* data bits 0..7: byte value shifted left by 1 *)
-      frame := byte * 2;
-      (* stop bit = 1 at position 9 *)
-      frame := frame + 512;
+      (* data bits 0..7: byte value shifted left by 1 for start-bit offset *)
+      frame := byte << 1;
+      (* stop bit at position 9 *)
+      frame := frame + UartTypes.STOP_BIT_POS;
 
       (* Verify each bit of the frame *)
       var bit_idx : nat[0..9] := 0;
@@ -46,7 +49,7 @@ module UartTxTb;
 
       (* Second test: byte 0x41 = 'A' = 01000001 *)
       var byte2 : nat[8] := 65;
-          frame2 : nat[0..1023] := byte2 * 2 + 512;
+          frame2 : nat[0..1023] := (byte2 << 1) + UartTypes.STOP_BIT_POS;
           idx2 : nat[0..9] := 0;
       begin
       *[ [ idx2 <= 9 ->
