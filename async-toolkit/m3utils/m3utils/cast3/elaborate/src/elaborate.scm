@@ -405,6 +405,35 @@
                       ((func-external)
                        (set! externals (cons item externals)))
 
+                      ;; Function definition: resolve body and emit in flat-design.
+                      ;; (func-def "name" (formals ...) return-type body)
+                      ;; Resolve types in formals, return type, and body.
+                      ((func-def)
+                       (let* ((fname (cadr item))
+                              (formals (caddr item))
+                              (ret-type (cadddr item))
+                              (body (if (> (length item) 4) (car (cddddr item)) '()))
+                              ;; Resolve types in formals
+                              (resolved-formals
+                               (if (and (pair? formals) (eq? (car formals) 'formals))
+                                   (cons 'formals
+                                         (map (lambda (f)
+                                                (if (and (pair? f) (eq? (car f) 'formal)
+                                                         (> (length f) 3))
+                                                    `(formal ,(cadr f) ,(caddr f)
+                                                             ,(resolve-type (cadddr f) mod-env))
+                                                    f))
+                                              (cdr formals)))
+                                   formals))
+                              ;; Resolve return type
+                              (resolved-ret (resolve-type ret-type mod-env))
+                              ;; Resolve body expressions
+                              (resolved-body (resolve-expr body mod-env)))
+                         (set! externals
+                               (cons `(func-def ,fname ,resolved-formals
+                                                ,resolved-ret ,resolved-body)
+                                     externals))))
+
                       ;; Abstraction declaration (module level, with bodies)
                       ;; Names may be "string" or (qualified "I" "T")
                       ;; Optional (contracts ...) node after gamma
