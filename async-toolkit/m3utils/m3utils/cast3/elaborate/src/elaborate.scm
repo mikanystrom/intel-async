@@ -29,7 +29,8 @@
         (decls (cdr file-sexp))
         (processes '())
         (representations '())   ;; representation registry
-        (externals '()))         ;; external procedure declarations
+        (externals '())         ;; external procedure declarations
+        (topologies '()))        ;; subcells topology for compiler
 
     ;; === Pass 1: Register all top-level declarations ===
     (for-each
@@ -404,6 +405,35 @@
                       ((func-external)
                        (set! externals (cons item externals)))
 
+                      ;; Function definition: resolve body and emit in flat-design.
+                      ;; (func-def "name" (formals ...) return-type body)
+                      ;; Resolve types in formals, return type, and body.
+                      ((func-def)
+                       (let* ((fname (cadr item))
+                              (formals (caddr item))
+                              (ret-type (cadddr item))
+                              (body (if (> (length item) 4) (car (cddddr item)) '()))
+                              ;; Resolve types in formals
+                              (resolved-formals
+                               (if (and (pair? formals) (eq? (car formals) 'formals))
+                                   (cons 'formals
+                                         (map (lambda (f)
+                                                (if (and (pair? f) (eq? (car f) 'formal)
+                                                         (> (length f) 3))
+                                                    `(formal ,(cadr f) ,(caddr f)
+                                                             ,(resolve-type (cadddr f) mod-env))
+                                                    f))
+                                              (cdr formals)))
+                                   formals))
+                              ;; Resolve return type
+                              (resolved-ret (resolve-type ret-type mod-env))
+                              ;; Resolve body expressions
+                              (resolved-body (resolve-expr body mod-env)))
+                         (set! externals
+                               (cons `(func-def ,fname ,resolved-formals
+                                                ,resolved-ret ,resolved-body)
+                                     externals))))
+
                       ;; Abstraction declaration (module level, with bodies)
                       ;; Names may be "string" or (qualified "I" "T")
                       ;; Optional (contracts ...) node after gamma
@@ -563,38 +593,45 @@
     ;; a new process for each instance. This makes the flat-design
     ;; complete for the interpreter (which needs CHP bodies for
     ;; every process it runs).
+    ;; Also preserve topology info for the compiler back-end.
     (let ((inst-procs '()))
       (for-each
        (lambda (proc)
          (if (and (pair? proc) (eq? (car proc) 'process))
-             (let ((blocks (cddddr proc)))
+             (let ((proc-name (cadr proc))
+                   (blocks (cddddr proc)))
                (for-each
                 (lambda (block)
                   (if (and (pair? block) (eq? (car block) 'subcells))
-                      (for-each
-                       (lambda (item)
-                         (if (and (pair? item) (eq? (car item) 'instance))
-                             (let* ((inst-name (cadr item))
-                                    (proc-type (caddr item))
-                                    (actuals-clause (cadddr item))
-                                    (actuals (if (and (pair? actuals-clause)
-                                                      (eq? (car actuals-clause) 'actuals))
-                                                 (cdr actuals-clause) '()))
-                                    ;; Try qualified-type first, then source-intf clause
-                                    (intf-name
-                                     (or (if (and (pair? proc-type)
-                                                  (eq? (car proc-type) 'qualified-type))
-                                             (cadr proc-type) #f)
-                                         (let ((si (find-clause 'source-intf (cdddr item))))
-                                           (if si (cadr si) #f))))
-                                    (inst-proc
-                                     (if intf-name
-                                         (instantiate-subcell-process
-                                          inst-name intf-name actuals
-                                          global-env decls) #f)))
-                               (if inst-proc
-                                   (set! inst-procs (cons inst-proc inst-procs))))))
-                       (cdr block))))
+                      (begin
+                        ;; Preserve the subcells block as a topology node
+                        (set! topologies
+                              (cons `(topology ,proc-name ,@(cdr block))
+                                    topologies))
+                        ;; Instantiate each subcell process
+                        (for-each
+                         (lambda (item)
+                           (if (and (pair? item) (eq? (car item) 'instance))
+                               (let* ((inst-name (cadr item))
+                                      (proc-type (caddr item))
+                                      (actuals-clause (cadddr item))
+                                      (actuals (if (and (pair? actuals-clause)
+                                                        (eq? (car actuals-clause) 'actuals))
+                                                   (cdr actuals-clause) '()))
+                                      (intf-name
+                                       (or (if (and (pair? proc-type)
+                                                    (eq? (car proc-type) 'qualified-type))
+                                               (cadr proc-type) #f)
+                                           (let ((si (find-clause 'source-intf (cdddr item))))
+                                             (if si (cadr si) #f))))
+                                      (inst-proc
+                                       (if intf-name
+                                           (instantiate-subcell-process
+                                            inst-name intf-name actuals
+                                            global-env decls) #f)))
+                                 (if inst-proc
+                                     (set! inst-procs (cons inst-proc inst-procs))))))
+                         (cdr block)))))
                 blocks))))
        processes)
       ;; Append instantiated processes to the main list
@@ -700,7 +737,8 @@
     ;; Build output
     `(flat-design ,@(reverse processes)
                   ,@(reverse representations)
-                  ,@(reverse externals))))
+                  ,@(reverse externals)
+                  ,@(reverse topologies))))
 
 
 ;; ===================================================================

@@ -446,6 +446,16 @@
 ;; them with (ident "temp"), collecting prelude statements.
 (define *cast3c-inline-counter* 0)
 
+;; Extract local variable names from a function body.
+;; Finds all (var-decl "name" ...) and (var-decl-init "name" ...) nodes.
+(define (cast3c-extract-local-vars body)
+  (cond
+    ((not (pair? body)) '())
+    ((and (memq (car body) '(var-decl var-decl-init var-decl-infer))
+          (string? (cadr body)))
+     (list (cadr body)))
+    (else (apply append (map cast3c-extract-local-vars (cdr body))))))
+
 (define (cast3c-make-inline-block name args sfx)
   ;; Build the inline prelude for a function call.
   ;; Returns (ret-var-ident . prelude-stmts) where prelude-stmts is a
@@ -458,9 +468,16 @@
                            (cdr formals-node)))
          (param-names (map cadr formals))
          (ret-var (string-append name sfx))
-         (all-renames (cons (cons name ret-var)
-                             (map (lambda (p) (cons p (string-append p sfx)))
-                                  param-names)))
+         ;; Also rename local variables to avoid name collisions when
+         ;; the inlined body is inserted into a context that has
+         ;; variables with the same names.
+         (local-vars (cast3c-extract-local-vars body))
+         (all-renames (append
+                       (list (cons name ret-var))
+                       (map (lambda (p) (cons p (string-append p sfx)))
+                            param-names)
+                       (map (lambda (v) (cons v (string-append v sfx)))
+                            local-vars)))
          (subst-body (cast3c-rename-in-sexp body all-renames))
          (param-assigns
           (map (lambda (formal arg)
@@ -508,6 +525,13 @@
 (define (cast3c-inline-func-calls sexp)
   (cond
     ((not (pair? sexp)) sexp)
+
+    ;; Dequalify: (call-qualified "Mod" "name" args...) → (call "name" args...)
+    ;; then recurse so the normal call-inline modes can match.
+    ((eq? (car sexp) 'call-qualified)
+     (cast3c-inline-func-calls
+      (cons 'call (cons (caddr sexp) (cdddr sexp)))))
+
     ;; Mode 1: (assign LHS (call "name" args...))
     ((and (eq? (car sexp) 'assign)
           (pair? (caddr sexp))
@@ -603,6 +627,11 @@
           (string? (cadr sexp))
           (assoc (cadr sexp) *cast3c-func-table*))
      #t)
+    ;; Also match (call-qualified "Mod" "name" ...) where "name" is known
+    ((and (eq? (car sexp) 'call-qualified)
+          (string? (caddr sexp))
+          (assoc (caddr sexp) *cast3c-func-table*))
+     #t)
     (else (or (cast3c-has-func-call? (car sexp))
               (cast3c-has-func-call? (cdr sexp))))))
 
@@ -623,6 +652,12 @@
             (ret-var (car block))
             (prelude (cdr block)))
        (cons (list 'ident ret-var) prelude)))
+    ;; Dequalify call-qualified then handle as regular call
+    ((and (eq? (car expr) 'call-qualified)
+          (string? (caddr expr))
+          (assoc (caddr expr) *cast3c-func-table*))
+     (cast3c-lift-func-calls
+      (cons 'call (cons (caddr expr) (cdddr expr)))))
     (else
      ;; Recurse into sub-expressions, collecting preludes
      (let loop ((items (cdr expr)) (new-items '()) (all-prelude '()))
@@ -662,6 +697,15 @@
           (string? (cadr sexp))
           (assoc (cadr sexp) renames))
      (list 'ident (cdr (assoc (cadr sexp) renames))))
+    ;; (var-decl "name" type) → (var-decl "new-name" type')
+    ;; Also var-decl-init, var-decl-infer
+    ((and (memq (car sexp) '(var-decl var-decl-init var-decl-infer))
+          (string? (cadr sexp))
+          (assoc (cadr sexp) renames))
+     (cons (car sexp)
+           (cons (cdr (assoc (cadr sexp) renames))
+                 (map (lambda (s) (cast3c-rename-in-sexp s renames))
+                      (cddr sexp)))))
     ;; Recurse
     (else (map (lambda (s) (cast3c-rename-in-sexp s renames))
                sexp))))

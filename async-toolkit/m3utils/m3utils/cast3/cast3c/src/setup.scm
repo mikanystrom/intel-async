@@ -111,4 +111,17 @@
 ;; cast3c-driver.scm provides the compilation flow and entry points.
 (load "cast3c-driver.scm")
 
+;; Silence cspc debug output (dis) during compilation unless
+;; CAST3C_DEBUG is set.  Save the real dis for profiler reports.
+(define *real-dis* dis)
+(if (not (equal? (Env.Get "CAST3C_DEBUG") "1"))
+    (set! dis (lambda x #f)))
+
+;; Sampling profiler — start unconditionally.
+;; The rebuilt cast3c binary has the real primitives via SchemeStubs.
+;; Old binaries without the profiler will crash here; rebuild with:
+;;   cd cast3/cast3c/src && cm3 -override
+(sampling-profiler-reset)
+(sampling-profiler-start)
+
 (display "cast3c setup complete.") (newline)

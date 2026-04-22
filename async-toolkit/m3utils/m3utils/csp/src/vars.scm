@@ -400,23 +400,19 @@
 
 (define (get-channel-type-bit-width channel-type)
   (set! gctbw channel-type)
-
+  
   (vars-dbg "get-channel-type-bit-width : channel-type : " channel-type dnl)
 
   (define (err)
     (error "not a channel type I understand : " channel-type))
 
   (cond ((not (pair? channel-type)) (err))
-
+        
         ((eq? 'channel (car channel-type))
-         (cond
-           ((eq? 'standard.channel.bd (cadr channel-type))
-            (caaddr channel-type))
-           ;; CHP-3 reference channels: unbounded type, no bit width.
-           ;; Return 'unbounded sentinel — callers must handle this.
-           ((eq? 'standard.channel.ref (cadr channel-type))
-            'unbounded)
-           (else (err))))
+         (if (eq? 'standard.channel.bd (cadr channel-type))
+             (caaddr channel-type)
+             (err)
+             ))
 
         ((eq? 'array (car channel-type))
          (get-channel-type-bit-width (caddr channel-type)))

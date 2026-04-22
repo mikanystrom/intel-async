@@ -25,10 +25,5 @@
               (eq? 'standard.channel.bd (cadr ptype)))
          `(bd ,(caaddr ptype)))
 
-        ;; CHP-3 reference channel: unbounded type, no bit width
-        ((and (eq? 'channel             (car  ptype))
-              (eq? 'standard.channel.ref (cadr ptype)))
-         '(ref 0))
-
         (else '*unknown-port-type*))
   )
