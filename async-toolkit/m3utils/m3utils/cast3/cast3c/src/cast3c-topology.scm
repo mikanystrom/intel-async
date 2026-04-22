@@ -839,7 +839,10 @@
   (let ((design (call-with-input-file filename read)))
     (cast3c-compile-design! design))
   (sampling-profiler-stop)
-  (sampling-profiler-report 30))
+  (set! dis *real-dis*)
+  (sampling-profiler-report 30)
+  (require-modules "profiling")
+  (sampling-profiler-call-graph-report 15))
 
 
 ;; ===================================================================
