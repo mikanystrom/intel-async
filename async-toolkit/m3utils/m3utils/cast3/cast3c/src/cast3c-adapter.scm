@@ -420,11 +420,38 @@
     ((eq? (car expr) 'some)
      (cast3c-convert-expr (cadr expr)))
 
-    ;; Set-member: (set-member expr set-expr) → pass through
+    ;; Set-member: (set-member expr (set-literal type val1 val2 ...))
+    ;; → (or (== expr val1') (== expr val2') ...)
+    ;; cspc doesn't have set operations; expand to equality disjunction.
     ((eq? (car expr) 'set-member)
-     (list 'set-member
-           (cast3c-convert-expr (cadr expr))
-           (cast3c-convert-expr (caddr expr))))
+     (let* ((test-expr (cast3c-convert-expr (cadr expr)))
+            (set-expr (caddr expr))
+            (members (if (and (pair? set-expr)
+                              (eq? (car set-expr) 'set-literal))
+                         (cddr set-expr)  ;; skip tag and type
+                         (cdr set-expr)))  ;; fallback
+            ;; Members may be strings (enum names) — resolve via enum
+            ;; table since the substitution pass runs on (ident ...) nodes
+            ;; but set-literal has bare strings.
+            (eqs (map (lambda (m)
+                        (let ((m-val
+                               (cond
+                                 ((string? m)
+                                  ;; Look up enum value
+                                  (let eloop ((enums *cast3c-enum-types*))
+                                    (cond
+                                      ((null? enums) (list 'id (string->symbol m)))
+                                      ((assoc m (cdr (car enums)))
+                                       => (lambda (entry) (cdr entry)))
+                                      (else (eloop (cdr enums))))))
+                                 (else (cast3c-convert-expr m)))))
+                          (list '== test-expr m-val)))
+                      members)))
+       (cond ((null? eqs) '#f)
+             ((null? (cdr eqs)) (car eqs))
+             (else (let fold ((rest (cdr eqs)) (acc (car eqs)))
+                     (if (null? rest) acc
+                         (fold (cdr rest) (list '|| acc (car rest)))))))))
 
     ;; Default: unknown expression node — warn and convert children
     (else
@@ -721,17 +748,36 @@
        '(integer #f #f () ())))
 
     ;; Record type → structure (handled later in pack pass)
+    ;; When the elaborator inlines a named record type, we try to match
+    ;; it back to a registered cast3c record type by field names so that
+    ;; cspc can find it in the struct table.
     ((eq? (car ty) 'record-type)
-     ;; Build a cspc structure declaration
-     (let ((fields (map (lambda (f)
-                          (if (and (pair? f) (eq? (car f) 'field))
-                              (list (list 'decl1
-                                          (list 'id (string->symbol (cadr f)))
-                                          (cast3c-convert-type (caddr f))
-                                          'none))
-                              f))
-                        (cdr ty))))
-       (list 'structure #f 'anon fields)))
+     (let* ((field-names (map (lambda (f)
+                                (if (and (pair? f) (eq? (car f) 'field))
+                                    (cadr f) ""))
+                              (cdr ty)))
+            ;; Try to find a matching registered record type
+            (match (let loop ((recs *cast3c-record-types*))
+                     (cond ((null? recs) #f)
+                           ((equal? (map car (cdr (car recs))) field-names)
+                            (car (car recs)))  ;; return the name
+                           (else (loop (cdr recs))))))
+            (struct-name (if match
+                             (if (string? match) (string->symbol match) match)
+                             'anon)))
+       (if match
+           ;; Use the named type reference — cspc knows this struct
+           (list 'structure #f struct-name)
+           ;; Anonymous inline record — build full structure
+           (let ((fields (map (lambda (f)
+                                (if (and (pair? f) (eq? (car f) 'field))
+                                    (list (list 'decl1
+                                                (list 'id (string->symbol (cadr f)))
+                                                (cast3c-convert-type (caddr f))
+                                                'none))
+                                    f))
+                              (cdr ty))))
+             (list 'structure #f 'anon fields)))))
 
     ;; Array type
     ;; cspc array format: (array extent elemtype)

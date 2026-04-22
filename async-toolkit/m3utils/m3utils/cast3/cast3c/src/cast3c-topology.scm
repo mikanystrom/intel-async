@@ -129,6 +129,18 @@
              (else (check (cdr blocks)))))))
       (else (loop (cdr items))))))
 
+;; Find a standalone (topology "Name" ...) node in the flat-design.
+;; The elaborator emits this when expanding subcells into separate
+;; process entries — the topology node preserves the wiring info.
+(define (cast3c-find-topology-node design)
+  (let loop ((items (cdr design)))
+    (cond
+      ((null? items) #f)
+      ((and (pair? (car items))
+            (eq? (car (car items)) 'topology))
+       (car items))
+      (else (loop (cdr items))))))
+
 ;; Find a leaf process by module name in the flat-design.
 (define (cast3c-find-process-by-name design mod-name)
   (let loop ((items (cdr design)))
@@ -207,15 +219,29 @@
 ;; Extract the process-type module name from a type expression.
 ;; (qualified-type "Source" "T") -> "Source"
 ;; (named-type "Buffer") -> "Buffer"
+;; (process-type ...) -> #f (caller must use source-intf)
 (define (cast3c-instance-proc-name type-expr)
   (cond
     ((and (pair? type-expr) (eq? (car type-expr) 'qualified-type))
      (cadr type-expr))
     ((and (pair? type-expr) (eq? (car type-expr) 'named-type))
      (cadr type-expr))
+    ((and (pair? type-expr) (eq? (car type-expr) 'process-type))
+     #f)  ;; inline process-type — caller uses source-intf
     ((string? type-expr) type-expr)
     (else (error (string-append "cast3c-topology: cannot extract process name from: "
                                 (stringify type-expr))))))
+
+;; Extract source-intf name from an instance node's children.
+;; (instance "name" type (actuals ...) (bindings ...) (source-intf "Fetch"))
+(define (cast3c-instance-source-intf item)
+  (let loop ((rest (cdr item)))
+    (cond
+      ((null? rest) #f)
+      ((and (pair? (car rest))
+            (eq? (car (car rest)) 'source-intf))
+       (cadr (car rest)))
+      (else (loop (cdr rest))))))
 
 ;; Resolve the binding expression to a channel name.
 ;; (ident "a") -> "a"
@@ -243,13 +269,23 @@
 ;; Main topology extraction.
 ;; design: (flat-design (process ...) (process ...) ...)
 ;; Returns a topology record.
+;;
+;; Handles two formats:
+;;   1. A process with (subcells ...) — e.g. from run-all-mips.sh
+;;   2. A standalone (topology "Name" ...) node — from the elaborator
+;;      when it expands subcells into separate process entries.
 (define (cast3c-extract-topology design)
-  (let ((top (cast3c-find-top-process design)))
-    (if (not top)
-        (error "cast3c-topology: no top-level process with subcells found"))
-    (let* ((top-name (cadr top))
-           (subcells (cast3c-get-subcells top))
-           (items (if subcells (cdr subcells) '()))
+  (let* ((top (cast3c-find-top-process design))
+         (topo-node (if top #f (cast3c-find-topology-node design))))
+    (if (and (not top) (not topo-node))
+        (error "cast3c-topology: no subcells process or topology node found"))
+    (let* ((top-name (if top (cadr top)
+                         (cadr topo-node)))
+           (items (cond
+                    (top (let ((sc (cast3c-get-subcells top)))
+                           (if sc (cdr sc) '())))
+                    (topo-node (cddr topo-node))
+                    (else '())))
            (channels '())
            (instances '())
            (straps '()))
@@ -286,7 +322,15 @@
                                   (eq? (car item) 'new-instance)))
             (let* ((inst-name (cadr item))
                    (type-expr (caddr item))
-                   (proc-name (cast3c-instance-proc-name type-expr))
+                   (proc-name-raw (cast3c-instance-proc-name type-expr))
+                   ;; If type-expr is (process-type ...), fall back to
+                   ;; (source-intf "Name") tag placed by the elaborator
+                   (proc-name (or proc-name-raw
+                                  (cast3c-instance-source-intf item)
+                                  (error (string-append
+                                          "cast3c-topology: instance '"
+                                          inst-name
+                                          "' has inline process-type but no source-intf"))))
                    ;; Find the process definition to get port names
                    (proc-def (cast3c-find-process-by-name design proc-name))
                    (port-names (if proc-def
@@ -341,10 +385,66 @@
            (else #f)))
        items)
 
-      (make-topology top-name
-                     (reverse channels)
-                     (reverse instances)
-                     (reverse straps)))))
+      ;; Post-pass: resolve channel widths from process port types.
+      ;; When the topology node has unresolved types (field-access),
+      ;; cast3c-type-bit-width returns 32 as default.  We can get the
+      ;; correct width from the process definition's port types, which
+      ;; the elaborator has already resolved.
+      (let ((resolved-channels
+             (if topo-node
+                 ;; Build a map: channel-name → width from process ports
+                 (let ((chan-width-map '()))
+                   ;; For each instance, look up the process definition
+                   ;; and match port types to channel bindings
+                   (for-each
+                    (lambda (inst)
+                      (let* ((ptype (tinst-proc-type inst))
+                             (proc-def (cast3c-find-process-by-name
+                                        design ptype)))
+                        (if proc-def
+                            (let* ((ports (cast3c-get-ports proc-def))
+                                   (bindings (tinst-bindings inst)))
+                              (for-each
+                               (lambda (b)
+                                 (let* ((port-name (tbind-port b))
+                                        (chan-name (tbind-channel b))
+                                        ;; Find port in process def
+                                        (port-entry
+                                         (let ploop ((ps ports))
+                                           (cond
+                                             ((null? ps) #f)
+                                             ((equal? (cadr (car ps))
+                                                      port-name)
+                                              (car ps))
+                                             (else (ploop (cdr ps)))))))
+                                   (if port-entry
+                                       (let ((w (cast3c-type-bit-width
+                                                 (cadddr port-entry))))
+                                         (if (and (number? w) (> w 0))
+                                             (if (not (assoc chan-name
+                                                             chan-width-map))
+                                                 (set! chan-width-map
+                                                       (cons (cons chan-name w)
+                                                             chan-width-map))))))))
+                               bindings)))))
+                    instances)
+                   ;; Update channels with resolved widths
+                   (map (lambda (ch)
+                          (let ((resolved (assoc (tchan-name ch)
+                                                 chan-width-map)))
+                            (if resolved
+                                (make-topo-channel (tchan-name ch)
+                                                   (cdr resolved)
+                                                   (tchan-slack ch))
+                                ch)))
+                        channels))
+                 ;; No topology node — channels already have good widths
+                 channels)))
+
+        (make-topology top-name
+                       (reverse resolved-channels)
+                       (reverse instances)
+                       (reverse straps))))))
 
 
 ;; ===================================================================
@@ -587,72 +687,104 @@
   (let ((design (if (null? *cast3c-constants*)
                     design
                     (cast3c-substitute-constants design))))
-  (cast3c-register-funcs! design)
-  (cast3c-reset-records!)
-  (cast3c-process-type-defs! design)
+    (cast3c-register-funcs! design)
+    (cast3c-reset-records!)
+    (cast3c-process-type-defs! design)
 
-  ;; Step 1: Extract topology
-  (display "cast3c-topology: extracting topology...") (newline)
-  (let* ((topology (cast3c-extract-topology design))
-         (sys-name (topo-name topology))
-         (instances (topo-instances topology))
-         (channels (topo-channels topology)))
+    ;; Check: does the design have subcells or a topology node (multi-process)?
+    ;; If neither, fall through to single-process compilation.
+    (let ((top (cast3c-find-top-process design))
+          (topo-node (cast3c-find-topology-node design)))
+      (if (and (not top) (not topo-node))
+          ;; SINGLE-PROCESS PATH: no subcells or topology, compile the one leaf process.
+          ;; Build a wrapper in (cast3-file ...) format and use
+          ;; cast3c-compile-sexp! directly.
+          (let* ((procs (cast3c-topo-filter
+                         (lambda (p)
+                           (and (pair? p) (eq? (car p) 'process)
+                                ;; Exclude non-chp processes (type-only etc.)
+                                (let has-chp ((blocks (if (> (length p) 4)
+                                                          (cdr (cdddr p)) '())))
+                                  (cond ((null? blocks) #f)
+                                        ((and (pair? (car blocks))
+                                              (eq? (car (car blocks)) 'chp))
+                                         #t)
+                                        (else (has-chp (cdr blocks)))))))
+                         (cdr design)))
+                 (proc (if (pair? procs) (car procs) #f)))
+            (if (not proc)
+                (error "cast3c-compile-design!: no compilable process found"))
+            (display (string-append "cast3c: single-process mode (no subcells): "
+                                    (cadr proc)))
+            (newline)
+            (let ((wrapper (cast3c-build-single-process-sexp proc)))
+              (cast3c-compile-sexp! wrapper)))
 
-    (display (string-append "cast3c-topology: system '" sys-name "': "
-                            (number->string (length channels)) " channels, "
-                            (number->string (length instances)) " instances"))
-    (newline)
+    ;; MULTI-PROCESS PATH: has subcells, extract topology.
+    (begin
 
-    ;; Step 2: Compile each leaf process
-    ;; Collect (proc-name . escaped-module-name) pairs
-    (let ((proc-modules '())
-          (compiled-types '()))
+    ;; Step 1: Extract topology
+    (display "cast3c-topology: extracting topology...") (newline)
+    (let* ((topology (cast3c-extract-topology design))
+           (sys-name (topo-name topology))
+           (instances (topo-instances topology))
+           (channels (topo-channels topology)))
 
-      (for-each
-       (lambda (inst)
-         (let* ((proc-type (tinst-proc-type inst))
-                (already (assoc proc-type compiled-types)))
-           (if (not already)
-               ;; Compile this process type
-               (let* ((proc-def (cast3c-find-process-by-name
-                                 design proc-type))
-                      ;; Build a minimal (cast3-file ...) wrapper
-                      ;; for cast3c-compile-sexp!
-                      (wrapper (cast3c-build-single-process-sexp
-                                proc-def)))
-                 (if proc-def
-                     (begin
-                       (display (string-append
-                                 "cast3c-topology: compiling process "
-                                 proc-type))
-                       (newline)
-                       (cast3c-compile-sexp! wrapper)
-
-                       ;; The escaped module name follows m3-ident
-                       ;; convention (same as codegen-m3).
-                       (let ((escaped (string-append "m3__" proc-type)))
-                         (set! proc-modules
-                               (cons (cons proc-type escaped)
-                                     proc-modules))
-                         (set! compiled-types
-                               (cons (cons proc-type escaped)
-                                     compiled-types))))
-                     (begin
-                       (display (string-append
-                                 "cast3c-topology: WARNING: no definition for "
-                                 proc-type))
-                       (newline)))))))
-       instances)
-
-      ;; Step 3: Generate top-level module
-      (display "cast3c-topology: generating top-level module...")
+      (display (string-append "cast3c-topology: system '" sys-name "': "
+                              (number->string (length channels)) " channels, "
+                              (number->string (length instances)) " instances"))
       (newline)
-      (cast3c-write-toplevel! topology proc-modules)
 
-      ;; Step 4: Report
-      (display "cast3c-topology: compilation complete.")
-      (newline)
-      topology))))
+      ;; Step 2: Compile each leaf process
+      ;; Collect (proc-name . escaped-module-name) pairs
+      (let ((proc-modules '())
+            (compiled-types '()))
+
+        (for-each
+         (lambda (inst)
+           (let* ((proc-type (tinst-proc-type inst))
+                  (already (assoc proc-type compiled-types)))
+             (if (not already)
+                 ;; Compile this process type
+                 (let* ((proc-def (cast3c-find-process-by-name
+                                   design proc-type))
+                        ;; Build a minimal (cast3-file ...) wrapper
+                        ;; for cast3c-compile-sexp!
+                        (wrapper (cast3c-build-single-process-sexp
+                                  proc-def)))
+                   (if proc-def
+                       (begin
+                         (display (string-append
+                                   "cast3c-topology: compiling process "
+                                   proc-type))
+                         (newline)
+                         (cast3c-compile-sexp! wrapper)
+
+                         ;; The escaped module name follows m3-ident
+                         ;; convention (same as codegen-m3).
+                         (let ((escaped (string-append "m3__" proc-type)))
+                           (set! proc-modules
+                                 (cons (cons proc-type escaped)
+                                       proc-modules))
+                           (set! compiled-types
+                                 (cons (cons proc-type escaped)
+                                       compiled-types))))
+                       (begin
+                         (display (string-append
+                                   "cast3c-topology: WARNING: no definition for "
+                                   proc-type))
+                         (newline)))))))
+         instances)
+
+        ;; Step 3: Generate top-level module
+        (display "cast3c-topology: generating top-level module...")
+        (newline)
+        (cast3c-write-toplevel! topology proc-modules)
+
+        ;; Step 4: Report
+        (display "cast3c-topology: compilation complete.")
+        (newline)
+        topology)))))))  ;; close let-proc-modules, let*-topology, begin, if-not-top, let-top, let-design
 
 
 ;; ===================================================================
@@ -669,10 +801,16 @@
   (let* ((mod-name (cadr proc-def))
          (type-name (caddr proc-def))
          (ports-node (cadddr proc-def))
-         ;; Extract blocks (chp, subcells, etc.)
-         (blocks (if (> (length proc-def) 4)
-                     (cdr (cdddr proc-def))
-                     '()))
+         ;; Extract blocks (chp, subcells, etc.), excluding
+         ;; (process-type ...) which the elaborator inlines but
+         ;; which cast3c-compile-sexp! doesn't expect here — we
+         ;; reconstruct it from the (ports ...) node below.
+         (blocks (cast3c-topo-filter
+                  (lambda (b) (not (and (pair? b)
+                                        (eq? (car b) 'process-type))))
+                  (if (> (length proc-def) 4)
+                      (cdr (cdddr proc-def))
+                      '())))
          ;; Build port list for process-type
          (port-list (if (and (pair? ports-node)
                              (eq? (car ports-node) 'ports))

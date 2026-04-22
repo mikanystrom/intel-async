@@ -508,6 +508,13 @@
 (define (cast3c-inline-func-calls sexp)
   (cond
     ((not (pair? sexp)) sexp)
+
+    ;; Dequalify: (call-qualified "Mod" "name" args...) → (call "name" args...)
+    ;; then recurse so the normal call-inline modes can match.
+    ((eq? (car sexp) 'call-qualified)
+     (cast3c-inline-func-calls
+      (cons 'call (cons (caddr sexp) (cdddr sexp)))))
+
     ;; Mode 1: (assign LHS (call "name" args...))
     ((and (eq? (car sexp) 'assign)
           (pair? (caddr sexp))
@@ -603,6 +610,11 @@
           (string? (cadr sexp))
           (assoc (cadr sexp) *cast3c-func-table*))
      #t)
+    ;; Also match (call-qualified "Mod" "name" ...) where "name" is known
+    ((and (eq? (car sexp) 'call-qualified)
+          (string? (caddr sexp))
+          (assoc (caddr sexp) *cast3c-func-table*))
+     #t)
     (else (or (cast3c-has-func-call? (car sexp))
               (cast3c-has-func-call? (cdr sexp))))))
 
@@ -623,6 +635,12 @@
             (ret-var (car block))
             (prelude (cdr block)))
        (cons (list 'ident ret-var) prelude)))
+    ;; Dequalify call-qualified then handle as regular call
+    ((and (eq? (car expr) 'call-qualified)
+          (string? (caddr expr))
+          (assoc (caddr expr) *cast3c-func-table*))
+     (cast3c-lift-func-calls
+      (cons 'call (cons (caddr expr) (cdddr expr)))))
     (else
      ;; Recurse into sub-expressions, collecting preludes
      (let loop ((items (cdr expr)) (new-items '()) (all-prelude '()))
