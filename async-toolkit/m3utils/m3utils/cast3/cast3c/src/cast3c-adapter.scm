@@ -713,16 +713,25 @@
                    (newline)
                    '(integer #f #f () ())))))))
 
-    ;; Qualified type: (qualified-type "Mod" "Name") → unbounded
+    ;; Qualified type: (qualified-type "Mod" "Name")
+    ;; Try to resolve via the unqualified name in the type tables.
     ((eq? (car ty) 'qualified-type)
-     (begin
-       (display "cast3c warning: unresolved qualified type '")
-       (display (cadr ty))
-       (display ".")
-       (display (caddr ty))
-       (display "', treating as unbounded integer")
-       (newline)
-       '(integer #f #f () ())))
+     (let ((name (caddr ty)))
+       (cond
+         ;; Check record types first
+         ((assoc name *cast3c-record-types*)
+          (list 'structure #f (if (string? name) (string->symbol name) name)))
+         ;; Check type widths
+         ((assoc name *cast3c-type-widths*)
+          (list 'integer #f #f (cdr (assoc name *cast3c-type-widths*)) '()))
+         (else
+          (display "cast3c warning: unresolved qualified type '")
+          (display (cadr ty))
+          (display ".")
+          (display name)
+          (display "', treating as unbounded integer")
+          (newline)
+          '(integer #f #f () ())))))
 
     ;; Instantiated type: (instantiated-type "Gen" (actuals ...))
     ;; The elaborator should resolve generic instantiations before cspc
@@ -824,6 +833,17 @@
     ((eq? (car ty) 'port-type)
      (cast3c-convert-type (cadr ty)))
 
+    ;; ident as type reference: (ident "word") → same as (named-type "word")
+    ;; Parser output uses (ident ...) for simple named types.
+    ((eq? (car ty) 'ident)
+     (cast3c-convert-type (list 'named-type (cadr ty))))
+
+    ;; field-access as type reference: (field-access (ident "Mod") "name")
+    ;; Resolve qualified type like MipsTypes.word → look up unqualified name.
+    ((eq? (car ty) 'field-access)
+     (let ((member (caddr ty)))
+       (cast3c-convert-type (list 'named-type member))))
+
     ;; Ghost types: option, map, seq, set → unbounded integer (placeholder)
     ;; Ghost state is not compiled; these are elaboration-time only.
     ((memq (car ty) '(option-type map-type seq-type set-type))
@@ -833,7 +853,8 @@
     (else
      (display "cast3c warning: unknown type node '")
      (display (car ty))
-     (display "'")
+     (display "' -> ")
+     (write ty)
      (newline)
      ty)))
 

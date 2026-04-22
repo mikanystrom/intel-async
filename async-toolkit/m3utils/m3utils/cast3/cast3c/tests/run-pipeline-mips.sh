@@ -153,6 +153,46 @@ print(' '.join(words))
                            (extract-defs arith-ops-parsed (quote const-def))
                            (extract-defs mips-exec-parsed (quote const-def))
                            (extract-defs elab-design (quote const-def))))
+;; Build a type-resolution map from ALL dependency modules.
+;; Maps type names to their definitions for resolving qualified refs.
+(define mips-type-map
+  (let ((map (quote ())))
+    (for-each (lambda (src)
+      (for-each (lambda (td)
+        (if (and (pair? td) (eq? (car td) (quote type-def)))
+            (set! map (cons (cons (cadr td) (caddr td)) map))))
+        (extract-defs src (quote type-def))))
+      (list mips-types-parsed arith-ops-parsed mips-exec-parsed))
+    map))
+
+;; Resolve (field-access (ident "MipsTypes") "member") → type from map
+;; Also resolve (named-type "X") → definition from map
+(define (resolve-type-refs sexp)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ((and (eq? (car sexp) (quote field-access))
+          (pair? (cadr sexp))
+          (eq? (car (cadr sexp)) (quote ident))
+          (string? (caddr sexp)))
+     (let ((member (caddr sexp)))
+       (let ((entry (assoc member mips-type-map)))
+         (if entry (resolve-type-refs (cdr entry)) sexp))))
+    ((and (eq? (car sexp) (quote named-type))
+          (string? (cadr sexp)))
+     (let ((entry (assoc (cadr sexp) mips-type-map)))
+       (if entry (resolve-type-refs (cdr entry)) sexp)))
+    ;; (qualified-type "Mod" "name") → resolve via member name
+    ((and (eq? (car sexp) (quote qualified-type))
+          (string? (caddr sexp)))
+     (let ((entry (assoc (caddr sexp) mips-type-map)))
+       (if entry (resolve-type-refs (cdr entry)) sexp)))
+    (else (map resolve-type-refs sexp))))
+
+;; Resolve all type refs in type-defs and func-defs
+(set! type-defs (map resolve-type-refs type-defs))
+(set! func-defs (map resolve-type-refs func-defs))
+(set! const-defs (map resolve-type-refs const-defs))
+
 (display (string-append \"Found \" (number->string (length type-defs)) \" type-defs, \"
                         (number->string (length func-defs)) \" func-defs, \"
                         (number->string (length const-defs)) \" const-defs\"))
