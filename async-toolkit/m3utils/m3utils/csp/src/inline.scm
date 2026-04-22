@@ -198,7 +198,7 @@
              (intrinsic    (eq? fdef '*hash-table-search-failed*))
              ;; CHP-3 mode: check external table for M3 binding
              (ext-entry    (if (and intrinsic (chp3-mode?)
-                                    (defined? '*cast3c-external-table*))
+                                    (not (null? *cast3c-external-table*)))
                                (let loop ((es *cast3c-external-table*))
                                  (if (null? es) #f
                                      (if (string=? (car (car es)) fnam)
