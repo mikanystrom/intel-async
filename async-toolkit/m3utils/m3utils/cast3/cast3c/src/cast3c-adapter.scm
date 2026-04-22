@@ -40,6 +40,14 @@
        (if (number? hi) (cast3c-ceiling-log2 (+ hi 1)) 32)))
     ((eq? (car ty) 'bool-type) 1)
     ((eq? (car ty) 'nil-type) 0)
+    ;; Unbounded types: return 'unbounded sentinel
+    ((eq? (car ty) 'nat-unbounded) 'unbounded)
+    ((eq? (car ty) 'int-unbounded) 'unbounded)
+    ((eq? (car ty) 'string-type) 'unbounded)
+    ;; int-type with no upper bound
+    ((and (eq? (car ty) 'int-type)
+          (or (null? (caddr ty)) (not (number? (caddr ty)))))
+     'unbounded)
     (else 32)))
 
 ;; ===================================================================

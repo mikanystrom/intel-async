@@ -153,8 +153,13 @@
       (interval-dbg "cvr : id : " id dnl)
       (interval-dbg "cvr : cd : " chan-decl dnl)
 
-      (make-uint-range width)
-      
+      ;; Unbounded channels (CHP-3 reference type): use DynamicInt range.
+      ;; DynamicInt can represent arbitrary precision; use a wide range
+      ;; so interval analysis doesn't over-constrain.
+      (if (eq? width 'unbounded)
+          (make-uint-range 256)
+          (make-uint-range width))
+
       )
     )
 

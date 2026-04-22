@@ -45,6 +45,8 @@ interface("CspIntrinsicsP")
 Generic_module ("Channel")
 template ("channel")
 
+Generic_module ("RefChannel")
+
 Generic_interface ("Node")
 template ("node")
 

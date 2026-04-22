@@ -80,7 +80,10 @@
                  (id        (get-designator-id channel-designator))
                  (chan-decl (port-tbl 'retrieve id))
                  (width     (get-channel-type-bit-width (cadddr chan-decl))))
-            (make-integer-type #f width)
+            ;; Unbounded channels: use () as width (DynamicInt.T)
+            (if (eq? width 'unbounded)
+                '(integer #f #f () ())
+                (make-integer-type #f width))
             )
           )
          
