@@ -139,4 +139,35 @@ theorem exp_field_roundtrip (sign exp mant : Nat) :
       rw [Nat.testBit_two_pow_sub_one]; simp [hi]
     simp [h2]
 
+/-! ## Pack/unpack sign roundtrip (generalized) -/
+
+/-- Unpacking a packed value recovers the sign field: (unpack (pack s e m)).sign = s &&& 1.
+    No preconditions on e or m needed — the bit fields don't overlap. -/
+theorem unpack_pack_sign (s e m : Nat) :
+    (((s &&& 1) <<< 31 ||| (e &&& 0xFF) <<< 23 ||| m &&& 0x7FFFFF) >>> 31) &&& 1 = s &&& 1 :=
+  sign_field_roundtrip s e m
+
+/-! ## XOR properties for sign bits -/
+
+/-- AND with 1 is ≤ 1. -/
+theorem and_one_le_one (n : Nat) : n &&& 1 ≤ 1 := by
+  have := @Nat.and_le_right n 1; omega
+
+/-- XOR of two bits (each ≤ 1) is ≤ 1. -/
+theorem xor_le_one {a b : Nat} (ha : a ≤ 1) (hb : b ≤ 1) :
+    a ^^^ b ≤ 1 := by
+  have ha' : a = 0 ∨ a = 1 := by omega
+  have hb' : b = 0 ∨ b = 1 := by omega
+  rcases ha' with rfl | rfl <;> rcases hb' with rfl | rfl <;> native_decide
+
+/-- For values ≤ 1, AND with 1 is the identity. -/
+theorem and_one_of_le_one {n : Nat} (h : n ≤ 1) : n &&& 1 = n := by
+  have : n = 0 ∨ n = 1 := by omega
+  rcases this with rfl | rfl <;> native_decide
+
+/-- XOR of two AND-1 values, AND-1 again, equals the XOR. -/
+theorem xor_and_one_self (a b : Nat) :
+    ((a &&& 1) ^^^ (b &&& 1)) &&& 1 = (a &&& 1) ^^^ (b &&& 1) :=
+  and_one_of_le_one (xor_le_one (and_one_le_one a) (and_one_le_one b))
+
 end Cast3.Proofs.BitwiseLib

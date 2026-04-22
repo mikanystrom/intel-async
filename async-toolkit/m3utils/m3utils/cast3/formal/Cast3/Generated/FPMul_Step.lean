@@ -15,7 +15,7 @@ open Cast3.Generated.FPAdd_Step (RoundMode ExcFlags UnpackedFloat unpack pack sp
 
 /-- Normalize the product of two 24-bit mantissas.
     Returns (mantissa_24bit, guard, round_bit, sticky, exp_increment). -/
-private def normalizeProduct (product : Nat) :
+def normalizeProduct (product : Nat) :
     Nat × Nat × Nat × Bool × Nat :=
   if product &&& (1 <<< 47) != 0 then
     -- Product ≥ 2^47: implicit 1 at bit 47
@@ -33,7 +33,7 @@ private def normalizeProduct (product : Nat) :
       0 )
 
 /-- Apply IEEE 754 rounding to a mantissa with guard/round/sticky bits. -/
-private def applyRound (r_mant : Nat) (guard round_bit : Nat)
+def applyRound (r_mant : Nat) (guard round_bit : Nat)
     (sticky : Bool) (r_sign : Nat) (mode : RoundMode) : Nat :=
   let round_up := match mode with
     | .RNE => guard != 0 && (round_bit != 0 || sticky || r_mant &&& 1 != 0)

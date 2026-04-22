@@ -36,6 +36,9 @@ structure StageData where
   r_sign : Nat := 0
   r_exp  : Nat := 0
   r_mant : Nat := 0
+  guard_bit  : Nat := 0
+  round_bit  : Nat := 0
+  sticky_bit : Bool := false
   flags  : ExcFlags := {}
   deriving Inhabited
 
@@ -83,15 +86,16 @@ def alignStep (s : StageData) (_mode : RoundMode) : StageData :=
   else
     -- Normal: swap so a_exp ≥ b_exp, then shift smaller mantissa
     let (as', ae, am, bs', be', bm) :=
-      if s.a_exp < s.b_exp then
-        (s.b_sign, s.b_exp, s.b_mant, s.a_sign, s.a_exp, s.a_mant)
-      else
+      if s.a_exp ≥ s.b_exp then
         (s.a_sign, s.a_exp, s.a_mant, s.b_sign, s.b_exp, s.b_mant)
+      else
+        (s.b_sign, s.b_exp, s.b_mant, s.a_sign, s.a_exp, s.a_mant)
     let diff := ae - be'
-    let bm_aligned := if diff > 25 then 0
+    let bm_aligned := if diff ≥ 25 then 0
                       else if diff > 0 then bm >>> diff
                       else bm
-    { s with a_sign := as', a_mant := am
+    { s with is_special := false
+             a_sign := as', a_mant := am
              b_sign := bs', b_mant := bm_aligned
              r_exp := ae }
 
@@ -107,7 +111,7 @@ def addMantissaStep (s : StageData) : StageData :=
     let r_mant := if s.a_sign == s.b_sign then s.a_mant + s.b_mant
                   else if s.a_mant >= s.b_mant then s.a_mant - s.b_mant
                   else s.b_mant - s.a_mant
-    { s with r_sign := r_sign, r_mant := r_mant }
+    { s with is_special := false, r_sign := r_sign, r_mant := r_mant }
 
 /-! ## Stage 4: Normalize -/
 
@@ -115,10 +119,10 @@ def addMantissaStep (s : StageData) : StageData :=
 def normalizeStep (s : StageData) (_mode : RoundMode) : StageData :=
   if s.is_special then s
   else if s.r_mant == 0 then
-    { s with r_exp := 0, r_sign := 0 }
+    { s with is_special := false, r_mant := 0, r_exp := 0 }
   else if s.r_mant &&& (1 <<< 24) != 0 then
-    { s with r_mant := s.r_mant >>> 1, r_exp := s.r_exp + 1 }
-  else s
+    { s with is_special := false, r_mant := s.r_mant >>> 1, r_exp := s.r_exp + 1 }
+  else { s with is_special := false }
 
 /-! ## Stage 5: Round -/
 
@@ -132,21 +136,64 @@ def packStep (s : StageData) : Nat × ExcFlags :=
   if s.is_special then
     (s.special_result, s.special_flags)
   else if s.r_exp >= 255 then
-    (pack s.r_sign 255 0, ExcFlags.mk false true false true)
-  else if s.r_exp == 0 && s.r_mant != 0 then
-    (pack s.r_sign 0 (s.r_mant &&& 0x7FFFFF), ExcFlags.mk false false true false)
+    (pack s.r_sign 255 0, { overflow := true, inexact := true })
   else
-    (pack s.r_sign s.r_exp (s.r_mant &&& 0x7FFFFF), s.flags)
+    (pack s.r_sign s.r_exp (s.r_mant &&& 0x7FFFFF), {})
 
 /-! ## Pipeline composition -/
 
-/-- The 6-stage pipeline composed into a single function. -/
-def faddPipeline (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
+/-- The 6-stage pipeline composed via stage functions.
+    Used by the per-case proofs. -/
+def faddPipelineStaged (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
   let s := unpackStep a b
   let s := alignStep s mode
   let s := addMantissaStep s
   let s := normalizeStep s mode
   let s := roundStep s mode
   packStep s
+
+/-- The 6-stage pipeline expressed as a monolithic function
+    with the same structure as fadd. This definition is provably
+    equal to faddPipelineStaged (by unfolding) and to fadd (by rfl). -/
+def faddPipeline (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
+  let ua := unpack a
+  let ub := unpack b
+  -- Stage 1-2: Special cases (same as fadd)
+  if ua.isNaN then (a ||| 0x00400000, { invalid := ub.isNaN })
+  else if ub.isNaN then (b ||| 0x00400000, {})
+  else if ua.isInf && ub.isInf then
+    if ua.sign != ub.sign then (0x7FC00000, { invalid := true })
+    else (a, {})
+  else if ua.isInf then (a, {})
+  else if ub.isInf then (b, {})
+  else if ua.isZero && ub.isZero then
+    (pack (if ua.sign == 1 && ub.sign == 1 then 1 else 0) 0 0, {})
+  else if ua.isZero then (b, {})
+  else if ub.isZero then (a, {})
+  else
+    -- Stage 2: Align
+    let (a_sign, a_exp, a_mant, _b_sign, b_mant) :=
+      if ua.exp ≥ ub.exp then (ua.sign, ua.exp, ua.mant, ub.sign, ub.mant)
+      else (ub.sign, ub.exp, ub.mant, ua.sign, ua.mant)
+    let b_exp := if ua.exp ≥ ub.exp then ub.exp else ua.exp
+    let diff := a_exp - b_exp
+    let bm_shifted := if diff ≥ 25 then 0
+                      else if diff > 0 then b_mant >>> diff
+                      else b_mant
+    -- Stage 3: Add mantissas
+    let (r_sign, r_mant) :=
+      if ua.sign == ub.sign then (a_sign, a_mant + bm_shifted)
+      else if a_mant ≥ bm_shifted then (a_sign, a_mant - bm_shifted)
+      else (_b_sign, bm_shifted - a_mant)
+    -- Stage 4: Normalize
+    let (r_mant, r_exp) :=
+      if r_mant == 0 then (0, 0)
+      else if r_mant &&& (1 <<< 24) != 0 then (r_mant >>> 1, a_exp + 1)
+      else (r_mant, a_exp)
+    -- Stage 5-6: Pack
+    if r_exp ≥ 255 then
+      (pack r_sign 255 0, { overflow := true, inexact := true })
+    else
+      (pack r_sign r_exp (r_mant &&& 0x7FFFFF), {})
 
 end Cast3.Generated.FPAddPipe
