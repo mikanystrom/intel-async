@@ -215,15 +215,18 @@
                         (actuals-clause (caddr parent))
                         (inst-decl `(interface-inst ,inst-name ,gen-name
                                                     ,actuals-clause)))
+                   ;; Demand-load the generic source if not yet available
+                   (resolve-import-name! gen-name global-env)
                    (process-interface-inst! inst-decl global-env))
                  ;; No actuals: just an alias
-                 (let* ((parent-name (sexp-name parent))
-                        (ir (or (env-lookup global-env parent-name)
-                                (env-lookup-import global-env parent-name))))
-                   (if ir
-                       (begin
-                         (env-bind! global-env inst-name ir)
-                         (env-import! global-env ir))))))))
+                 (let* ((parent-name (sexp-name parent)))
+                   (resolve-import-name! parent-name global-env)
+                   (let ((ir (or (env-lookup global-env parent-name)
+                                 (env-lookup-import global-env parent-name))))
+                     (if ir
+                         (begin
+                           (env-bind! global-env inst-name ir)
+                           (env-import! global-env ir)))))))))
      decls)
 
     ;; === Pass 3: Process modules ===
@@ -528,6 +531,13 @@
     ;; for any module that has a reveal with a process body.
     ;; Skip modules already processed in Pass 3 (they appear
     ;; in the current file's decls).
+    ;;
+    ;; Generic modules: if a module's name appears in
+    ;; *elab-generic-instances*, it is a generic module whose
+    ;; interface was instantiated with concrete parameters.
+    ;; Instead of emitting a process with unresolved generic params,
+    ;; emit one process per instantiation with the actual parameter
+    ;; values bound in the environment.
     (let ((local-mod-names
            (map cadr (filter (lambda (d)
                                (and (pair? d) (eq? (car d) 'module)))
@@ -539,52 +549,26 @@
                (if (and (not (eq? mod-decl (quote *hash-table-search-failed*)))
                         (pair? mod-decl)
                         (eq? (car mod-decl) 'module))
-                   ;; Process this imported module's body
-                   (let* ((mod-body (cddr mod-decl))
-                          (mod-env (make-env global-env)))
-                     ;; Process imports within the module
-                     (for-each
-                      (lambda (item)
-                        (if (and (pair? item)
-                                 (eq? (car item) 'import))
-                            (let ((name (sexp-name (cadr item))))
-                              (resolve-import-name! name global-env)
-                              (let ((ir (or (env-lookup global-env name)
-                                            (env-lookup-import global-env name))))
-                                (if ir (env-import! mod-env ir))))))
-                      mod-body)
-                     ;; Make exported interface names visible
-                     (let ((exports-clause (find-exports mod-decl)))
-                       (if exports-clause
-                           (for-each
-                            (lambda (export-entry)
-                              (let ((intf-name (qname-base-name export-entry)))
-                                (let ((ir (env-lookup global-env intf-name)))
-                                  (if (and ir (interface-record? ir))
-                                      (for-each
-                                       (lambda (binding)
-                                         (env-bind! mod-env (car binding) (cdr binding)))
-                                       (interface-record-bindings ir))))))
-                            (cdr exports-clause))))
-                     ;; Process reveals
-                     (for-each
-                      (lambda (item)
-                        (if (and (pair? item) (eq? (car item) 'reveal))
-                            (let* ((type-name (sexp-name (cadr item)))
-                                   (body (caddr item)))
-                              (if (and (pair? body) (eq? (car body) 'process))
-                                  (let* ((blocks (cdr body))
-                                         (resolved-blocks
-                                          (resolve-process-body blocks mod-env))
-                                         (port-info
-                                          (get-port-info mod-name type-name
-                                                         global-env mod-decl)))
-                                    (set! processes
-                                          (cons `(process ,mod-name ,type-name
-                                                          ,port-info
-                                                          ,@resolved-blocks)
-                                                processes)))))))
-                      mod-body))))))
+                   ;; Check if this module has generic instantiations
+                   (let ((instances
+                          (filter (lambda (gi) (string=? (car gi) mod-name))
+                                  *elab-generic-instances*)))
+                     (if (null? instances)
+                         ;; Non-generic module: process as before
+                         (process-imported-module-body!
+                          mod-name mod-decl global-env
+                          (lambda (proc) (set! processes (cons proc processes))))
+                         ;; Generic module: instantiate for each instance
+                         (for-each
+                          (lambda (gi)
+                            (let ((inst-name (cadr gi))
+                                  (param-alist (caddr gi)))
+                              (process-generic-module-instance!
+                               mod-name inst-name param-alist
+                               mod-decl global-env
+                               (lambda (proc)
+                                 (set! processes (cons proc processes))))))
+                          instances)))))))
        (*elab-module-cache* 'keys)))
 
     ;; === Pass 4.5: Instantiate subcell processes ===
@@ -822,6 +806,132 @@
                   ,@(reverse representations)
                   ,@(reverse externals)
                   ,@(reverse topologies))))
+
+
+;; ===================================================================
+;; Pass 3.5 helpers: process imported module bodies
+;; ===================================================================
+
+;; Process a non-generic imported module body.
+;; Extracts reveal'd process bodies and calls emit-proc on each.
+(define (process-imported-module-body! mod-name mod-decl global-env emit-proc)
+  (let* ((mod-body (cddr mod-decl))
+         (mod-env (make-env global-env)))
+    ;; Process imports within the module
+    (for-each
+     (lambda (item)
+       (if (and (pair? item) (eq? (car item) 'import))
+           (let ((name (sexp-name (cadr item))))
+             (resolve-import-name! name global-env)
+             (let ((ir (or (env-lookup global-env name)
+                           (env-lookup-import global-env name))))
+               (if ir (env-import! mod-env ir))))))
+     mod-body)
+    ;; Make exported interface names visible
+    (let ((exports-clause (find-exports mod-decl)))
+      (if exports-clause
+          (for-each
+           (lambda (export-entry)
+             (let ((intf-name (qname-base-name export-entry)))
+               (let ((ir (env-lookup global-env intf-name)))
+                 (if (and ir (interface-record? ir))
+                     (for-each
+                      (lambda (binding)
+                        (env-bind! mod-env (car binding) (cdr binding)))
+                      (interface-record-bindings ir))))))
+           (cdr exports-clause))))
+    ;; Process reveals
+    (for-each
+     (lambda (item)
+       (if (and (pair? item) (eq? (car item) 'reveal))
+           (let* ((type-name (sexp-name (cadr item)))
+                  (body (caddr item)))
+             (if (and (pair? body) (eq? (car body) 'process))
+                 (let* ((blocks (cdr body))
+                        (resolved-blocks
+                         (resolve-process-body blocks mod-env))
+                        (port-info
+                         (get-port-info mod-name type-name
+                                        global-env mod-decl)))
+                   (emit-proc `(process ,mod-name ,type-name
+                                        ,port-info
+                                        ,@resolved-blocks)))))))
+     mod-body)))
+
+;; Process a generic module body for a specific instantiation.
+;; Binds the generic parameter values in the environment before
+;; resolving the module's reveal'd process bodies.
+(define (process-generic-module-instance! gen-name inst-name param-alist
+                                          mod-decl global-env emit-proc)
+  (let* ((mod-body (cddr mod-decl))
+         (mod-env (make-env global-env)))
+    ;; Bind generic parameter values: E=8, M=23, etc.
+    (for-each
+     (lambda (pair)
+       (env-bind! mod-env (car pair) (cdr pair)))
+     param-alist)
+    ;; Process imports within the module
+    (for-each
+     (lambda (item)
+       (if (and (pair? item) (eq? (car item) 'import))
+           (let ((name (sexp-name (cadr item))))
+             (resolve-import-name! name global-env)
+             (let ((ir (or (env-lookup global-env name)
+                           (env-lookup-import global-env name))))
+               (if ir (env-import! mod-env ir))))))
+     mod-body)
+    ;; Make the INSTANTIATED interface's bindings visible
+    ;; (e.g., FPAddSP's resolved types, not FPAddGeneric's unresolved ones)
+    (let ((ir (env-lookup global-env inst-name)))
+      (if (and ir (interface-record? ir))
+          (for-each
+           (lambda (binding)
+             (env-bind! mod-env (car binding) (cdr binding)))
+           (interface-record-bindings ir))))
+    ;; Also try the generic name's exports for any additional bindings
+    (let ((exports-clause (find-exports mod-decl)))
+      (if exports-clause
+          (for-each
+           (lambda (export-entry)
+             (let ((intf-name (qname-base-name export-entry)))
+               ;; Look up the instantiated interface, not the generic
+               (let ((ir (env-lookup global-env inst-name)))
+                 (if (and ir (interface-record? ir))
+                     (for-each
+                      (lambda (binding)
+                        (env-bind! mod-env (car binding) (cdr binding)))
+                      (interface-record-bindings ir))))))
+           (cdr exports-clause))))
+    ;; Process reveals — emit process under the INSTANCE name.
+    ;; For port info, use the instantiated interface (not the generic
+    ;; module's exports, which point to the unresolved generic interface).
+    (let ((inst-ir (env-lookup global-env inst-name)))
+      (for-each
+       (lambda (item)
+         (if (and (pair? item) (eq? (car item) 'reveal))
+             (let* ((type-name (sexp-name (cadr item)))
+                    (body (caddr item)))
+               (if (and (pair? body) (eq? (car body) 'process))
+                   (let* ((blocks (cdr body))
+                          (resolved-blocks
+                           (resolve-process-body blocks mod-env))
+                          ;; Get ports from the instantiated interface record
+                          (port-info
+                           (if (and inst-ir (interface-record? inst-ir))
+                               (let ((td (interface-record-lookup inst-ir type-name)))
+                                 (if (and td (pair? td)
+                                          (memq (car td) '(type-opaque type-def type-branded))
+                                          (pair? (caddr td))
+                                          (eq? (car (caddr td)) 'process-type))
+                                     `(ports ,@(cdr (caddr td)))
+                                     (get-port-info inst-name type-name
+                                                    global-env mod-decl)))
+                               (get-port-info inst-name type-name
+                                              global-env mod-decl))))
+                     (emit-proc `(process ,inst-name ,type-name
+                                          ,port-info
+                                          ,@resolved-blocks)))))))
+       mod-body))))
 
 
 ;; ===================================================================

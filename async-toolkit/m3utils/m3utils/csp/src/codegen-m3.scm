@@ -1711,6 +1711,21 @@
     )
   )
 
+;; Compile a bit-extraction node: (bits expr lo hi)
+;; Generates: Word.And(Word.Shift(expr, -lo), 2^(hi-lo+1)-1)
+(define (m3-compile-native-bits pc rhs)
+  (let* ((inner (get-bits-expr rhs))
+         (lo    (get-bits-min rhs))
+         (hi    (get-bits-max rhs))
+         (width (+ (- hi lo) 1))
+         (mask  (- (arithmetic-shift 1 width) 1))
+         (inner-str (m3-force-type pc 'native "frame.a" inner)))
+    (if (= lo 0)
+        ;; No shift needed — just mask
+        (sa "Word.And( " inner-str " , " (number->string mask) " )")
+        (sa "Word.And( Word.Shift( " inner-str " , -"
+            (number->string lo) " ) , " (number->string mask) " )"))))
+
 (define (m3-compile-native-int-assign pc x)
   (dis "m3-compile-native-int-assign : x : " x dnl)
   ;; assign when lhs is native
@@ -1978,7 +1993,13 @@
                        (m3-compile-dynamic-unop comp-lhs pc m3-op (cadr rhs))
                        );;*tel
                      )
-     
+
+                    ;; Bit extraction: (bits expr lo hi)
+                    ;; Convert to native bit ops, then assign into MPZ target.
+                    ((bits? rhs)
+                     (sa "Mpz.SetI(" comp-lhs ", "
+                         (m3-compile-native-bits pc rhs) ")"))
+
                     (else (error "m3-compile-dynamic-int-assign : dunno RHS object : " rhs))
                     );;dnoc
                    )

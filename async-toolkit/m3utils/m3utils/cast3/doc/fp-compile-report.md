@@ -70,18 +70,26 @@ When converting `(bits-type (add (add 1 E) M))`, the width expression
 tag is handled. The width sub-expression retains CHP-3 operator
 names.
 
-### Fix (not implemented — diagnostic only)
+### Fix (IMPLEMENTED — 2026-04-22)
 
-In `cast3c-convert-type` (cast3c-adapter.scm), when processing
-type width expressions, apply `cast3c-convert-expr` to the width
-sub-expression. This would convert `(add (add 1 E) M)` to
-`(+ (+ 1 E) M)` which cspc can handle.
+Added `cast3c-extract-type-width` helper in `cast3c-adapter.scm`
+that applies `cast3c-convert-expr` to width sub-expressions when
+they are compound (not bare integers or `int-lit` wrappers).
+Constant-folds where possible, falls back to symbolic conversion.
 
-Affected types:
+Also added missing `m3-compile-native-bits` in `codegen-m3.scm`
+to compile `(bits expr lo hi)` → `Word.And(Word.Shift(...))` for
+M3 code generation, plus `bits?` handling in the dynamic-int path.
+
+Affected types (all now handled):
 - `(bits-type EXPR)` — width is an expression
-- `(nat-type LO HI)` — bounds may be expressions
-- `(array-type LO HI ELEM)` — bounds may be expressions
+- `(nat-type LO HI)` — bounds already had convert-expr (no change)
+- `(array-type LO HI ELEM)` — bounds already had convert-expr (no change)
 - `(sbits-type EXPR)` — width is an expression
+- `(nat-sugar-type EXPR)` — width is an expression
+
+After fix, FPAddGeneric passes parse → elaborate → adapter → compile!
+stages. Remaining blocker is generic parameter resolution (see below).
 
 ### Additional blockers for full FP compilation
 

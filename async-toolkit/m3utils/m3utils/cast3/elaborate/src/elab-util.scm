@@ -41,6 +41,12 @@
 ;; to find module bodies (reveal clauses) from imported files.
 (define *elab-module-cache* (make-string-hash-table 64))
 
+;; Generic instantiation tracking: maps generic-name → list of
+;; (inst-name . param-alist) where param-alist is ((name . value) ...).
+;; Populated by process-interface-inst! during full application.
+;; Used by Pass 3.5 to instantiate generic module bodies.
+(define *elab-generic-instances* '())
+
 (define NL-elab (string #\newline))
 
 ;; Set the search path (call before elaborate)
@@ -58,6 +64,7 @@
   (set! *elab-parsed-files* (make-string-hash-table 64))
   (set! *elab-loading-files* '())
   (set! *elab-module-cache* (make-string-hash-table 64))
+  (set! *elab-generic-instances* '())
   (set! *elab-errors* '()))
 
 ;; Map module name to filename: just append .cast3.
@@ -486,7 +493,18 @@
                        (inst-sexp `(interface ,inst-name ,@resolved-body))
                        (ir (build-interface-record inst-sexp global-env)))
                   (env-bind! global-env inst-name ir)
-                  (env-import! global-env ir))))))))))
+                  (env-import! global-env ir)
+                  ;; Record the generic instantiation for Pass 3.5 module
+                  ;; body substitution. Build param-alist from formals+actuals.
+                  (let ((param-alist
+                         (let loop ((fs formals) (as evaled-actuals) (acc '()))
+                           (if (null? fs) (reverse acc)
+                               (loop (cdr fs) (cdr as)
+                                     (cons (cons (cadr (car fs)) (car as))
+                                           acc))))))
+                    (set! *elab-generic-instances*
+                          (cons (list gen-name inst-name param-alist)
+                                *elab-generic-instances*))))))))))))
 
 
 ;; ===================================================================

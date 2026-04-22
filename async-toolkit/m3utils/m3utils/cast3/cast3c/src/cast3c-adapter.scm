@@ -639,6 +639,27 @@
 ;; 2. Type conversion: CHP-3 types → cspc types
 ;; ===================================================================
 
+;; Extract width from a type-width sub-expression.
+;; - (int-lit N) → N
+;; - bare number → number
+;; - compound expression (add ..., sub ..., etc.) → convert through
+;;   cast3c-convert-expr so cspc sees +, -, * instead of CHP-3 names.
+;;   First try to evaluate to a constant; if that fails, return the
+;;   converted symbolic expression for cspc to handle.
+(define (cast3c-extract-type-width w)
+  (cond
+   ((number? w) w)
+   ((not (pair? w)) w)
+   ((eq? (car w) 'int-lit) (cadr w))
+   ((eq? (car w) 'hex-lit) (cadr w))
+   (else
+    ;; Compound expression — try constant folding first
+    (let ((folded (cast3c-eval-width-expr w)))
+      (if folded
+          folded
+          ;; Not fully resolvable (has generic params) — convert operators
+          (cast3c-convert-expr w))))))
+
 (define (cast3c-convert-type ty)
   (cond
     ((not (pair? ty)) ty)
@@ -652,25 +673,22 @@
     ;; only during M3 AST construction in convert.scm (not in the
     ;; 9-pass pipeline that cast3c uses).
     ((eq? (car ty) 'nat-sugar-type)
-     (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                      (cadr (cadr ty))
-                      (cadr ty))))
+     (let ((width (cast3c-extract-type-width (cadr ty))))
        (list 'integer #f #f width '())))
 
     ;; bits[N]: (bits-type (int-lit N))
     ;;   → (integer #f #f N ())
+    ;; Width may be a compile-time expression (e.g., (add (add 1 E) M)
+    ;; for generic FP types).  Apply cast3c-convert-expr so cspc sees
+    ;; symbolic operators (+, -, etc.) instead of CHP-3 names (add, sub).
     ((eq? (car ty) 'bits-type)
-     (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                      (cadr (cadr ty))
-                      (cadr ty))))
+     (let ((width (cast3c-extract-type-width (cadr ty))))
        (list 'integer #f #f width '())))
 
     ;; sbits[N]: (sbits-type (int-lit N))
     ;;   → (integer #f #t N ())
     ((eq? (car ty) 'sbits-type)
-     (let ((width (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                      (cadr (cadr ty))
-                      (cadr ty))))
+     (let ((width (cast3c-extract-type-width (cadr ty))))
        (list 'integer #f #t width '())))
 
     ;; nat[lo..hi]: (nat-type lo hi)
