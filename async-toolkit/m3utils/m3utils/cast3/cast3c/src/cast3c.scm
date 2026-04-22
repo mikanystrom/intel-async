@@ -239,7 +239,11 @@
     (cond
       ((not (pair? node)) #f)
       ((eq? (car node) 'module)
-       (set! mod-name (cadr node)))
+       (set! mod-name (cadr node))
+       ;; Continue walking into module body for chp/process-type nodes
+       (for-each (lambda (child)
+                   (if (pair? child) (walk child)))
+                 (cddr node)))
       ((eq? (car node) 'process-type)
        (set! ports (filter (lambda (p)
                              (and (pair? p) (eq? (car p) 'port)))
