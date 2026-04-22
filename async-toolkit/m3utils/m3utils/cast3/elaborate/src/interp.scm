@@ -1481,7 +1481,8 @@
             (entry-u (if (not entry-q) (assoc proc-name *proc-table*) #f))
             (entry (or entry-q entry-u)))
        (if (not entry)
-           (error (string-append "call-qualified: procedure not found: " full-name))
+           ;; Not in proc-table — try foreign registry (FFI)
+           (call-or-foreign proc-name raw-args env channels)
            (let* ((proc-info (cdr entry))
                   (params (car proc-info))
                   (body (cadr proc-info))
@@ -2356,8 +2357,8 @@
 ;; When all blocked with no internal match: propagate one external
 ;; block to the parent.
 ;;
-;; Manual §12.8: "Commas separate statements that execute in parallel.
-;; Branches may be interleaved or run concurrently."
+;; Manual 12.8: Commas separate statements that execute in parallel.
+;; Branches may be interleaved or run concurrently.
 (define (interp-par branches env channels trace)
   (cond
    ((null? branches) (list 'done env trace))

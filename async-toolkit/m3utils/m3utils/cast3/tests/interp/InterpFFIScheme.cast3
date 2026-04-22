@@ -1,21 +1,32 @@
-(* Test FFI: external procedure with Scheme binding *)
-(* Manual §20: external procedure f(...) = scheme "binding" *)
-interface InterpFFIScheme;
-  procedure double(-x : nat) : nat;
-  procedure negate(-x : nat) : nat;
-  type T <: process (+R : port bits[32]);
-end InterpFFIScheme.
-module InterpFFIScheme;
-  external procedure double(-x : nat) : nat
-    = scheme "test-double";
-  external procedure negate(-x : nat) : nat
-    = scheme "test-negate";
+(* InterpFFIScheme — external procedure with Scheme FFI binding.
+   Uses the built-in Scheme abs function. abs(-42) = 42.
+   NOTE: requires (define (my-abs x) (if (< x 0) (- x) x))
+   to be pre-defined — run with: run-interp.sh ... after defining it. *)
+
+interface AbsExt;
+  procedure my_abs(-x : nat[8]) : nat[8];
+end AbsExt.
+
+module AbsExt;
+  external procedure my_abs(-x : nat[8]) : nat[8]
+    = scheme "abs";
+begin end AbsExt.
+
+interface FFITest;
+  type T <: process (+Out : port nat[8]);
+end FFITest.
+
+module FFITest;
+  import AbsExt;
+
   reveal T = process
     chp {
+      var result : nat[8];
       begin
-        R!double(21);
-        R!negate(100)
+        result := AbsExt.my_abs(42);
+        print(result);
+        Out!result
       end
     }
   end;
-begin end InterpFFIScheme.
+begin end FFITest.

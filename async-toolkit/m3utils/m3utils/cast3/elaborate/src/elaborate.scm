@@ -28,7 +28,8 @@
   (let ((global-env (make-env #f))
         (decls (cdr file-sexp))
         (processes '())
-        (representations '()))   ;; representation registry
+        (representations '())   ;; representation registry
+        (externals '()))         ;; external procedure declarations
 
     ;; === Pass 1: Register all top-level declarations ===
     (for-each
@@ -399,6 +400,10 @@
                       ((type-def)
                        (env-bind! mod-env (cadr item) item))
 
+                      ;; External procedure: preserve in flat-design for FFI
+                      ((func-external)
+                       (set! externals (cons item externals)))
+
                       ;; Abstraction declaration (module level, with bodies)
                       ;; Names may be "string" or (qualified "I" "T")
                       ;; Optional (contracts ...) node after gamma
@@ -694,7 +699,8 @@
 
     ;; Build output
     `(flat-design ,@(reverse processes)
-                  ,@(reverse representations))))
+                  ,@(reverse representations)
+                  ,@(reverse externals))))
 
 
 ;; ===================================================================
