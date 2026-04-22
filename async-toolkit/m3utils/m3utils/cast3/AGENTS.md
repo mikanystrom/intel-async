@@ -55,6 +55,16 @@ Report it.  Do not hide it by changing the code.
 | C | Parser, grammar, language surface | `cast3-agent-c` |
 | D | Synthesis, marked-graph, RTL emission | `cast3-agent-d` |
 
+## Build Environment
+
+```sh
+export PATH="/Users/mika/cm3/install/bin:$PATH"
+export CM3=yes
+```
+
+The cm3 compiler is at `/Users/mika/cm3/install/bin/cm3`.
+Always set PATH before building anything.
+
 ## Git Workflow
 
 - Each agent works on `cast3-agent-{a,b,c,d}`.
@@ -148,6 +158,13 @@ m3makefile and rebuild. **This requires the supervisor.**
 | `Process` | OS process control | libm3 |
 | `Random` | Random number generation | libm3 |
 | `Mpz` | Arbitrary-precision integers | m3core |
+
+### mscheme User Manual
+
+`cm3/m3-scheme/mscheme-doc/mscheme-user-manual.tex` — full user
+manual.  Read it before writing mscheme code.  Covers: language,
+built-in procedures, M3 interop, compiled modules, and the
+sampling profiler.
 
 ### mscheme Idioms
 
