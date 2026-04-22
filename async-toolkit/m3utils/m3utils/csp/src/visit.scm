@@ -229,11 +229,6 @@
                     ;; labels and gotos
 
                     ((lock unlock waitfor) args)
-
-                    ;; CHP-3: external procedure call (pass through, visit args)
-                    ((call-external)
-                     (cons (car args) (map expr (cdr args))))
-
                     ;; waiting-if implementation details
                     
                     
@@ -343,7 +338,7 @@
                        (map expr args)
                        (error "string-conv only in CHP-3 mode")))
                   
-                  ((apply call-intrinsic call-external)
+                  ((apply call-intrinsic)
 ;;                   (dis "visit apply expr : " (map stringify args) dnl)
                    (cons (car args) (map expr (cdr args))))
                   

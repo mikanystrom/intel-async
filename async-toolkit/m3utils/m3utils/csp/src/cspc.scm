@@ -290,10 +290,6 @@
 (define (chp3-mode?) (eq? *language-mode* 'chp3))
 (define (fcsp-mode?) (eq? *language-mode* 'fcsp))
 
-;; CHP-3 external procedure table — populated by cast3c-driver.scm.
-;; Defined here (empty) so inline.scm can reference it unconditionally.
-(define *cast3c-external-table* '())
-
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

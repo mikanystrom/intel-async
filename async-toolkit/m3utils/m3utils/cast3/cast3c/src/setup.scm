@@ -111,4 +111,14 @@
 ;; cast3c-driver.scm provides the compilation flow and entry points.
 (load "cast3c-driver.scm")
 
+;; Silence cspc debug output (dis) unless CAST3C_DEBUG is set.
+;; dis writes hundreds of KB of trace output per compilation.
+(if (not (equal? (Env.Get "CAST3C_DEBUG") "1"))
+    (set! dis (lambda x #f)))
+
+;; Start the sampling profiler unconditionally.
+;; Report is printed by cast3c-driver at exit.
+(sampling-profiler-reset)
+(sampling-profiler-start)
+
 (display "cast3c setup complete.") (newline)

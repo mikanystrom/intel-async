@@ -699,7 +699,9 @@
   (display (string-append "cast3c-topology: loading " filename))
   (newline)
   (let ((design (call-with-input-file filename read)))
-    (cast3c-compile-design! design)))
+    (cast3c-compile-design! design))
+  (sampling-profiler-stop)
+  (sampling-profiler-report 30))
 
 
 ;; ===================================================================
