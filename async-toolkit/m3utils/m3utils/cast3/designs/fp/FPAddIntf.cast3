@@ -15,10 +15,10 @@
 interface FPAddIntf(Types : interface);
 
   type T <: process (
-    -A : port bits[32];
-    -B : port bits[32];
-    -Mode : port nat[0..3];
-    +Result : port bits[32];
+    -A : port Types.word;
+    -B : port Types.word;
+    -Mode : port Types.round_mode;
+    +Result : port Types.word;
     +Flags : port bits[4]
   );
 end FPAddIntf.
@@ -27,10 +27,10 @@ module FPAddIntf;
 
   reveal T = process
     chp {
-      var a      : bits[32];
-      var b      : bits[32];
-      var mode   : nat[0..3];
-      var result : bits[32];
+      var a      : Types.word;
+      var b      : Types.word;
+      var mode   : Types.round_mode;
+      var result : Types.word;
       var flags  : bits[4];
 
       begin
@@ -41,10 +41,10 @@ module FPAddIntf;
          (* ======================================================= *)
          var a_sign : bits[1] := a{Types.SIGN_BIT : Types.SIGN_BIT};
              a_exp  : nat := a{Types.EXP_HI : Types.EXP_LO};
-             a_mant : bits[26] := a{Types.MANT_HI : Types.MANT_LO};
+             a_mant : Types.mantissa := a{Types.MANT_HI : Types.MANT_LO};
              b_sign : bits[1] := b{Types.SIGN_BIT : Types.SIGN_BIT};
              b_exp  : nat := b{Types.EXP_HI : Types.EXP_LO};
-             b_mant : bits[26] := b{Types.MANT_HI : Types.MANT_LO};
+             b_mant : Types.mantissa := b{Types.MANT_HI : Types.MANT_LO};
          begin
 
          [ a_exp # 0 -> a_mant := Types.IMPLICIT_ONE | a_mant
@@ -105,7 +105,7 @@ module FPAddIntf;
          #[ a_exp < b_exp ->
              var tmp_sign : bits[1] := a_sign;
                  tmp_exp  : nat := a_exp;
-                 tmp_mant : bits[26] := a_mant;
+                 tmp_mant : Types.mantissa := a_mant;
              begin
              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
              b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant
@@ -114,7 +114,7 @@ module FPAddIntf;
 
          var exp_diff : nat := a_exp - b_exp;
          begin
-         #[ exp_diff > 24 -> b_mant := 0
+         #[ exp_diff > Types.MANT_HI + 1 -> b_mant := 0
          : exp_diff > 0 -> b_mant := b_mant >> exp_diff
          [] else -> skip
          ];
@@ -124,7 +124,7 @@ module FPAddIntf;
          (* ======================================================= *)
          var r_sign : bits[1] := a_sign;
              r_exp  : nat := a_exp;
-             r_mant : bits[26] := 0;
+             r_mant : Types.mantissa := 0;
          begin
 
          [ a_sign = b_sign ->
@@ -142,7 +142,7 @@ module FPAddIntf;
          (* 5. NORMALIZE (simplified — carry only)                  *)
          (* ======================================================= *)
          #[ r_mant = 0 -> r_exp := 0 ];
-         #[ r_mant{24:24} = 1 ->
+         #[ r_mant{Types.MANT_HI + 2 : Types.MANT_HI + 2} = 1 ->
              r_mant := r_mant >> 1;
              r_exp := r_exp + 1
          ];
