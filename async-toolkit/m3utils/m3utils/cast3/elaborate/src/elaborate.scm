@@ -412,7 +412,7 @@
                        (let* ((fname (cadr item))
                               (formals (caddr item))
                               (ret-type (cadddr item))
-                              (body (if (> (length item) 4) (car (cddddr item)) '())))
+                              (body (if (> (length item) 4) (car (cddddr item)) '()))
                               ;; Resolve types in formals
                               (resolved-formals
                                (if (and (pair? formals) (eq? (car formals) 'formals))
@@ -432,7 +432,7 @@
                          (set! externals
                                (cons `(func-def ,fname ,resolved-formals
                                                 ,resolved-ret ,resolved-body)
-                                     externals)))
+                                     externals))))
 
                       ;; Abstraction declaration (module level, with bodies)
                       ;; Names may be "string" or (qualified "I" "T")

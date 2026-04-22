@@ -446,6 +446,16 @@
 ;; them with (ident "temp"), collecting prelude statements.
 (define *cast3c-inline-counter* 0)
 
+;; Extract local variable names from a function body.
+;; Finds all (var-decl "name" ...) and (var-decl-init "name" ...) nodes.
+(define (cast3c-extract-local-vars body)
+  (cond
+    ((not (pair? body)) '())
+    ((and (memq (car body) '(var-decl var-decl-init var-decl-infer))
+          (string? (cadr body)))
+     (list (cadr body)))
+    (else (apply append (map cast3c-extract-local-vars (cdr body))))))
+
 (define (cast3c-make-inline-block name args sfx)
   ;; Build the inline prelude for a function call.
   ;; Returns (ret-var-ident . prelude-stmts) where prelude-stmts is a
@@ -458,9 +468,16 @@
                            (cdr formals-node)))
          (param-names (map cadr formals))
          (ret-var (string-append name sfx))
-         (all-renames (cons (cons name ret-var)
-                             (map (lambda (p) (cons p (string-append p sfx)))
-                                  param-names)))
+         ;; Also rename local variables to avoid name collisions when
+         ;; the inlined body is inserted into a context that has
+         ;; variables with the same names.
+         (local-vars (cast3c-extract-local-vars body))
+         (all-renames (append
+                       (list (cons name ret-var))
+                       (map (lambda (p) (cons p (string-append p sfx)))
+                            param-names)
+                       (map (lambda (v) (cons v (string-append v sfx)))
+                            local-vars)))
          (subst-body (cast3c-rename-in-sexp body all-renames))
          (param-assigns
           (map (lambda (formal arg)

@@ -47,6 +47,16 @@ if [ -z "$CAST3FE" ]; then
     exit 1
 fi
 
+# Find mscheme (needed by cast3c-driver for elaboration)
+MSCHEME=""
+for p in \
+    "$(command -v mscheme 2>/dev/null)" \
+    "/Users/mika/cm3/install/pkg/mscheme-interactive_r/ARM64_DARWIN/mscheme" \
+    "/Users/mika/cm3/install/bin/mscheme"; do
+    if [ -x "$p" 2>/dev/null ]; then MSCHEME="$p"; break; fi
+done
+export MSCHEME
+
 # Ensure .top file
 if [ ! -f "$M3UTILS/.top" ]; then
     if [ -f "$MAIN_REPO/.top" ]; then
@@ -101,13 +111,24 @@ print(' '.join(words))
     echo "--- Elaborating MiniMipsPipeline for $TEST ---"
 
     # First elaborate the pipeline design
-    CAST3_ROOT="$CAST3_ROOT" CAST3FE="$CAST3FE" \
+    CAST3_ROOT="$CAST3_ROOT" CAST3FE="$CAST3FE" MSCHEME="$MSCHEME" \
         bash "$CAST3_ROOT/cast3c/cast3c-driver" \
         -I "$CAST3_ROOT/designs/minimips" \
         -I "$CAST3_ROOT/designs/minimips/pipeline" \
         "$CAST3_ROOT/designs/minimips/pipeline/MiniMipsPipeline.cast3" \
         --elaborate 2>/tmp/pipeline-elab-$$.log | \
-        sed -n '/^(flat-design/,$p' > build/src/pipeline-elab.sexp
+        sed -n '/^(flat-design/,$ p' > build/src/pipeline-elab.sexp
+    # If the sed filter produced empty output, the ERROR lines may have
+    # prevented (flat-design from appearing at line start.  Try without filter.
+    if [ ! -s build/src/pipeline-elab.sexp ]; then
+        CAST3_ROOT="$CAST3_ROOT" CAST3FE="$CAST3FE" MSCHEME="$MSCHEME" \
+            bash "$CAST3_ROOT/cast3c/cast3c-driver" \
+            -I "$CAST3_ROOT/designs/minimips" \
+            -I "$CAST3_ROOT/designs/minimips/pipeline" \
+            "$CAST3_ROOT/designs/minimips/pipeline/MiniMipsPipeline.cast3" \
+            --elaborate 2>/tmp/pipeline-elab-$$.log | \
+            grep -A 999999 '^(flat-design' > build/src/pipeline-elab.sexp
+    fi
 
     if [ ! -s build/src/pipeline-elab.sexp ]; then
         echo "FAIL $TEST — elaboration failed"
@@ -165,33 +186,62 @@ print(' '.join(words))
       (list mips-types-parsed arith-ops-parsed mips-exec-parsed))
     map))
 
-;; Resolve (field-access (ident "MipsTypes") "member") → type from map
-;; Also resolve (named-type "X") → definition from map
-(define (resolve-type-refs sexp)
+;; Build const map with resolved values.
+;; ArithOps is generic (N=32 for MIPS), so MASK = 2^32 - 1 = 4294967295.
+;; We include the resolved constant values directly.
+(define all-const-map
+  (list (cons \"MASK\" (list (quote int-lit) 4294967295))
+        (cons \"SIGN_BIT\" (list (quote int-lit) 2147483648))
+        (cons \"wordsize\" (list (quote int-lit) 32))
+        (cons \"numregs\" (list (quote int-lit) 32))
+        (cons \"jimmsize\" (list (quote int-lit) 26))
+        (cons \"DMEM_SIZE\" (list (quote int-lit) 65536))
+        (cons \"CP0_STATUS\" (list (quote int-lit) 12))
+        (cons \"CP0_CAUSE\" (list (quote int-lit) 13))
+        (cons \"CP0_EPC\" (list (quote int-lit) 14))))
+
+;; Resolve qualified references in S-expressions:
+;; - (field-access (ident "Mod") "member") → type or const from map
+;; - (named-type "X") → type definition from type map
+;; - (qualified-type "Mod" "name") → type from type map
+;; - (call-qualified "Mod" "name" args...) → (call "name" args...)
+(define (resolve-refs sexp)
   (cond
     ((not (pair? sexp)) sexp)
+    ;; Qualified field access: could be type or const
     ((and (eq? (car sexp) (quote field-access))
           (pair? (cadr sexp))
           (eq? (car (cadr sexp)) (quote ident))
           (string? (caddr sexp)))
      (let ((member (caddr sexp)))
-       (let ((entry (assoc member mips-type-map)))
-         (if entry (resolve-type-refs (cdr entry)) sexp))))
+       (cond
+         ((assoc member mips-type-map) => (lambda (e) (resolve-refs (cdr e))))
+         ((assoc member all-const-map) => (lambda (e) (resolve-refs (cdr e))))
+         (else (map resolve-refs sexp)))))
+    ;; Named type
     ((and (eq? (car sexp) (quote named-type))
           (string? (cadr sexp)))
      (let ((entry (assoc (cadr sexp) mips-type-map)))
-       (if entry (resolve-type-refs (cdr entry)) sexp)))
-    ;; (qualified-type "Mod" "name") → resolve via member name
+       (if entry (resolve-refs (cdr entry)) sexp)))
+    ;; Qualified type
     ((and (eq? (car sexp) (quote qualified-type))
           (string? (caddr sexp)))
      (let ((entry (assoc (caddr sexp) mips-type-map)))
-       (if entry (resolve-type-refs (cdr entry)) sexp)))
-    (else (map resolve-type-refs sexp))))
+       (if entry (resolve-refs (cdr entry)) sexp)))
+    ;; Qualified call → dequalify
+    ((eq? (car sexp) (quote call-qualified))
+     (cons (quote call) (cons (caddr sexp) (map resolve-refs (cdddr sexp)))))
+    (else (map resolve-refs sexp))))
 
-;; Resolve all type refs in type-defs and func-defs
-(set! type-defs (map resolve-type-refs type-defs))
-(set! func-defs (map resolve-type-refs func-defs))
-(set! const-defs (map resolve-type-refs const-defs))
+;; Resolve all refs in type-defs, func-defs, and const-defs.
+;; Multiple passes to handle transitive references.
+(define (resolve-all items)
+  (let loop ((cur items) (n 3))
+    (if (= n 0) cur
+        (loop (map resolve-refs cur) (- n 1)))))
+(set! type-defs (resolve-all type-defs))
+(set! func-defs (resolve-all func-defs))
+(set! const-defs (resolve-all const-defs))
 
 (display (string-append \"Found \" (number->string (length type-defs)) \" type-defs, \"
                         (number->string (length func-defs)) \" func-defs, \"
