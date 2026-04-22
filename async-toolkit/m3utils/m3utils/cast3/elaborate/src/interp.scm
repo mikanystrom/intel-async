@@ -3067,7 +3067,7 @@
 ;; essential-names: list of instance names that must complete for success.
 (define (run-multi-scheduler sprocs parent-port-names essential-names
                              channel-inputs max-steps)
-  (let ((input-queues (map (lambda (inp) (cons (car inp) (list (cdr inp))))
+  (let ((input-queues (map (lambda (inp) (cons (car inp) (cdr inp)))
                            channel-inputs)))
     (let loop ((step 0))
       (cond
