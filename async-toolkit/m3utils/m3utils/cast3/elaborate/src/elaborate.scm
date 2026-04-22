@@ -234,7 +234,13 @@
      (lambda (decl)
        (if (and (pair? decl) (eq? (car decl) 'module))
            (let* ((mod-name (cadr decl))
-                  (mod-env (make-env global-env)))
+                  ;; Skip generic modules — Pass 4.3 handles them
+                  ;; with proper parameter substitution
+                  (is-generic (not (null? (filter
+                    (lambda (gi) (string=? (car gi) mod-name))
+                    *elab-generic-instances*)))))
+             (if (not is-generic)
+           (let* ((mod-env (make-env global-env)))
              ;; Process imports
              (for-each
               (lambda (item)
@@ -494,7 +500,7 @@
                            item)))
 
                       (else #f))))
-              (cddr decl)))))
+              (cddr decl)))))))
      decls)
 
     ;; === Pass 4: Process extends ===
