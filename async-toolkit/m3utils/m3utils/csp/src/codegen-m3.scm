@@ -1164,11 +1164,14 @@
 
   (if (array? ptype)
       (m3-convert-port-type-scalar (caddr ptype))
-      
+
       (let ((stype (port-type-short ptype)))
         (case (car stype)
           ((node) (string-append "Node" (number->string (cadr stype) 10)))
           ((bd)   (string-append "UInt" (number->string (cadr stype) 10) "Chan"))
+          ;; CHP-3 reference channel: uses RefChan generic
+          ((ref)  (if (chp3-mode?) "RefChan"
+                      (error "reference channel in FCSP mode")))
           (else (error))
           )
         )
@@ -1189,6 +1192,8 @@
         (case (car stype)
           ((node)  (cons 'Node (cadr stype)))
           ((bd)    (cons 'UInt (cadr stype)))
+          ;; CHP-3 reference channel
+          ((ref)   (cons 'Ref 0))
           (else (error))
           )
         )
@@ -1206,6 +1211,9 @@
         (case (car stype)
           ((node) (string-append "UInt" (number->string (cadr stype) 10)))
           ((bd)   (string-append "UInt" (number->string (cadr stype) 10)))
+          ;; CHP-3 reference channel: data type is DynamicInt.T
+          ((ref)  (if (chp3-mode?) "DynamicInt"
+                      (error "reference channel in FCSP mode")))
           (else (error))
           )
         )
@@ -1224,7 +1232,11 @@
   )
 
 (define (m3-convert-port-ass-category ptype)
-  (if (> (m3-convert-port-ass-bits ptype) *target-word-size*) 'wide 'native))
+  (let ((stype (port-type-short (if (array? ptype) (caddr ptype) ptype))))
+    ;; CHP-3 reference channel: 'reference classification
+    (if (eq? (car stype) 'ref)
+        'reference
+        (if (> (m3-convert-port-ass-bits ptype) *target-word-size*) 'wide 'native))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -2737,7 +2749,14 @@
          )
 
     (set! *ss-rhs* rhs)
-    
+
+    ;; CHP-3 reference channel: send via SendDynamic (DynamicInt.T)
+    (if (eq? port-class 'reference)
+        (sa "IF NOT " port-typenam
+            ".SendDynamic( " m3-pname ", "
+            (m3-compile-value pc 'dynamic rhs)
+            " , cl) THEN RETURN FALSE END")
+
     (if literal
         (sa "IF NOT " port-typenam
             (let* ((ty    (operand-type pc rhs))
@@ -2746,24 +2765,24 @@
               (cond ((eq? class 'native)
                      (sa ".SendNative( " m3-pname ", "
                          (m3-compile-value pc 'native rhs)))
-                    
+
                     ((eq? class 'dynamic)
                      (sa ".SendDynamic( " m3-pname ", "
                          (m3-compile-value pc 'native rhs)))
-                    
+
                     ((boolean? rhs)
                      (sa ".SendBoolean( " m3-pname ", "
                          (m3-compile-value pc 'x rhs)))
-                    
+
                     (else (error "can't send on channel: literal " rhs dnl))
                     );;dnoc
               );;*tel
             " , cl) THEN RETURN FALSE END"
             )
-        
+
         (let* ((rhs-type     (declared-type pc rhs))
                (m3-rhs-type  (m3-map-decltype rhs-type)))
-          (sa "VAR toSend : " 
+          (sa "VAR toSend : "
               port-typenam ".Item; BEGIN" dnl
               m3-rhs-type "Ops.ToWordArray(" (m3-format-designator pc rhs) " , "
               "toSend);" dnl
@@ -2772,7 +2791,7 @@
               );;as
           );;tel
         );;fi
-    );;*tel
+    ));;*tel
   )
 
 (define *rs* #f)
@@ -2783,17 +2802,32 @@
   (let* (
          (port-des     (get-recv-lhs stmt)) ;; doesnt work for arrays/structs
          (rhs          (get-recv-rhs stmt))
-         
+
          (port-tbl     (pc-port-tbl pc))
          (port-id      (get-designator-id port-des))
          (port-def     (port-tbl 'retrieve port-id))
          (port-type    (get-port-def-type port-def))
          (port-typenam (m3-convert-port-type-scalar port-type))
          (copy-type    (m3-convert-port-ass-type port-type))
-         
+
          (m3-pname     (m3-format-designator pc port-des))
          (port-class   (m3-convert-port-ass-category port-type))
          )
+
+    ;; CHP-3 reference channel: recv via RecvDynamic (DynamicInt.T)
+    (if (eq? port-class 'reference)
+        (if (null? rhs)
+            ;; Discard receive
+            (sa "VAR _discard : DynamicInt.T := DynamicInt.New(); BEGIN "
+                "IF NOT " port-typenam ".RecvDynamic( " m3-pname
+                " , _discard , cl ) THEN RETURN FALSE END END")
+            ;; Normal receive into variable
+            (sa "IF NOT " port-typenam ".RecvDynamic( " m3-pname
+                " , " (m3-format-designator pc rhs)
+                " , cl ) THEN RETURN FALSE END"))
+
+    ;; Existing bounded path
+    (begin
     (define (null-rhs)
       (sa "VAR toRecv : "
           port-typenam".Item; BEGIN " dnl
@@ -2814,7 +2848,7 @@
         )
       )
 
-    (if (null? rhs) (null-rhs) (nonnull-rhs))
+    (if (null? rhs) (null-rhs) (nonnull-rhs))))
     )
   )
 
@@ -3436,6 +3470,12 @@
     (cond ((member intf-kind '(UInt SInt))
            (m3-write-int-intfs mkfile-write intf-kind intf-width))
 
+          ;; CHP-3 reference channel: emit RefChan instantiation
+          ((eq? intf-kind 'Ref)
+           (if (chp3-mode?)
+               (m3-write-refchan-intf mkfile-write)
+               'skip))
+
           (else 'skip)
           )
     )
@@ -3590,6 +3630,17 @@
     (Wr.Close mwr)
     )
   )
+
+;; CHP-3 reference channel: emit m3makefile entries for RefChan.
+;; Unlike width-based channels, RefChan uses DynamicInt.T as the
+;; carried type — no .i3/.m3 generation needed, just the m3makefile
+;; generic instantiation.
+(define (m3-write-refchan-intf mkfile-write)
+  (mkfile-write
+   "build_generic_intf(\"RefChan\", \"RefChannel\", [], VISIBLE)" dnl
+   "build_generic_impl(\"RefChan\", \"RefChannel\", [\"CspDebug\"])" dnl
+   "SchemeStubs (\"RefChan\")" dnl
+   ))
 
 (define (m3-get-intf-range intf)
   (get-type-range (int-intf->type intf))

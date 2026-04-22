@@ -1,0 +1,43 @@
+(* UnboundedChanBasic: send and receive unbounded int on a channel.
+   Source sends 42, sink receives and prints it. *)
+
+interface UBSrc;
+  type T <: process (+Out : port int);
+end UBSrc.
+
+module UBSrc;
+  reveal T = process
+    chp { Out!42 }
+  end;
+begin end UBSrc.
+
+interface UBSnk;
+  type T <: process (-In : port int; +Done : port nat[8]);
+end UBSnk.
+
+module UBSnk;
+  reveal T = process
+    chp {
+      var x : int;
+    begin
+      In?x;
+      print(x);
+      Done!0
+    end
+    }
+  end;
+begin end UBSnk.
+
+interface UnboundedChanBasic;
+  type T <: process (+Done : port nat[8]);
+end UnboundedChanBasic.
+
+module UnboundedChanBasic;
+  reveal T = process
+    subcells {
+      var c : channel(int);
+      var src : new UBSrc.T(c);
+      var snk : new UBSnk.T(c, Done);
+    }
+  end;
+begin end UnboundedChanBasic.
