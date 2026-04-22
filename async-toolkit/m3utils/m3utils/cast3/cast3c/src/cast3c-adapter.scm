@@ -25,6 +25,33 @@
 ;; 0. Bit-width helper (fallback if not loaded from cast3c-driver.scm)
 ;; ===================================================================
 
+;; Evaluate a compile-time arithmetic expression to a number.
+;; Handles (add a b), (sub a b), (mul a b), (int-lit N), numbers.
+;; Returns #f if expression contains unresolvable symbols.
+(define (cast3c-eval-width-expr expr)
+  (cond
+   ((number? expr) expr)
+   ((not (pair? expr)) #f)
+   ((eq? (car expr) 'int-lit) (cadr expr))
+   ((eq? (car expr) 'hex-lit) (cadr expr))
+   ((eq? (car expr) 'add)
+    (let ((a (cast3c-eval-width-expr (cadr expr)))
+          (b (cast3c-eval-width-expr (caddr expr))))
+      (if (and a b) (+ a b) #f)))
+   ((eq? (car expr) 'sub)
+    (let ((a (cast3c-eval-width-expr (cadr expr)))
+          (b (cast3c-eval-width-expr (caddr expr))))
+      (if (and a b) (- a b) #f)))
+   ((eq? (car expr) 'mul)
+    (let ((a (cast3c-eval-width-expr (cadr expr)))
+          (b (cast3c-eval-width-expr (caddr expr))))
+      (if (and a b) (* a b) #f)))
+   ((eq? (car expr) 'lshift)
+    (let ((a (cast3c-eval-width-expr (cadr expr)))
+          (b (cast3c-eval-width-expr (caddr expr))))
+      (if (and a b) (arithmetic-shift a b) #f)))
+   (else #f)))
+
 ;; cast3c-type-bit-width extracts the integer width from a CHP-3
 ;; type S-expression.  Always defined here; cast3c-driver.scm may
 ;; override with a more complete version.
@@ -33,8 +60,12 @@
     ((not (pair? ty)) 32)
     ((memq (car ty) '(nat-sugar-type bits-type sbits-type int-sugar-type))
      (let ((w (cadr ty)))
-       (if (and (pair? w) (eq? (car w) 'int-lit)) (cadr w)
-           (if (number? w) w 32))))
+       (cond
+        ((number? w) w)
+        ((and (pair? w) (eq? (car w) 'int-lit)) (cadr w))
+        ;; Expression width: try to evaluate arithmetic
+        ((pair? w) (cast3c-eval-width-expr w))
+        (else 32))))
     ((eq? (car ty) 'nat-type)
      (let ((hi (caddr ty)))
        (if (number? hi) (cast3c-ceiling-log2 (+ hi 1)) 32)))

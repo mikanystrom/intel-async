@@ -738,6 +738,74 @@
               intf-names))))
      decls)
 
+    ;; === Pass 4.9: Collect func-defs from imported files ===
+    ;; Pass 3 collects func-defs from the DIRECT input file's modules.
+    ;; But imported modules (loaded via register-file-decls!) may also
+    ;; have func-defs that the compiler needs for inlining. Scan the
+    ;; parsed-file cache for func-defs from all imported files.
+    (for-each
+     (lambda (key)
+       (let ((fsexp (*elab-parsed-files* 'retrieve key)))
+         (if (and (pair? fsexp) (not (eq? fsexp '*hash-table-search-failed*)))
+             (let collect ((items (cdr fsexp)))
+               (if (pair? items)
+                   (let ((item (car items)))
+                     (if (and (pair? item) (eq? (car item) 'module))
+                         ;; Found a module — scan its body for func-defs
+                         (let* ((mod-name (cadr item))
+                                (mod-env (make-env global-env))
+                                ;; Bind imported interfaces into mod-env
+                                (dummy (for-each
+                                        (lambda (mi)
+                                          (if (and (pair? mi)
+                                                   (eq? (car mi) 'import))
+                                              (let* ((name (sexp-name (cadr mi)))
+                                                     (ir (env-lookup global-env name)))
+                                                (if (and ir (interface-record? ir))
+                                                    (for-each
+                                                     (lambda (b)
+                                                       (env-bind! mod-env (car b) (cdr b)))
+                                                     (interface-record-bindings ir))))))
+                                        (cddr item))))
+                           (for-each
+                            (lambda (mi)
+                              (if (and (pair? mi) (eq? (car mi) 'func-def)
+                                       ;; Don't re-add if already present
+                                       (not (member (cadr mi)
+                                                    (map (lambda (e)
+                                                           (if (and (pair? e)
+                                                                    (eq? (car e) 'func-def))
+                                                               (cadr e) ""))
+                                                         externals))))
+                                  (let* ((fname (cadr mi))
+                                         (formals (caddr mi))
+                                         (ret-type (cadddr mi))
+                                         (body (if (> (length mi) 4)
+                                                   (car (cddddr mi)) '()))
+                                         (resolved-formals
+                                          (if (and (pair? formals)
+                                                   (eq? (car formals) 'formals))
+                                              (cons 'formals
+                                                    (map (lambda (f)
+                                                           (if (and (pair? f)
+                                                                    (eq? (car f) 'formal)
+                                                                    (> (length f) 3))
+                                                               `(formal ,(cadr f) ,(caddr f)
+                                                                        ,(resolve-type
+                                                                          (cadddr f) mod-env))
+                                                               f))
+                                                         (cdr formals)))
+                                              formals))
+                                         (resolved-ret (resolve-type ret-type mod-env))
+                                         (resolved-body (resolve-expr body mod-env)))
+                                    (set! externals
+                                          (cons `(func-def ,fname ,resolved-formals
+                                                           ,resolved-ret ,resolved-body)
+                                                externals)))))
+                            (cddr item))))
+                     (collect (cdr items))))))))
+     (*elab-parsed-files* 'keys))
+
     ;; === Pass 5: Type checking ===
     ;; Each process is checked with its module-env (which has exports
     ;; and imports visible).  We store the env alongside the process
