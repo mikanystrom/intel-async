@@ -134,7 +134,7 @@ for tst in $MIPS_HEX_TESTS; do
     # Match "RESULT: OK", "expected:", or run-all-mips.sh's actual
     # output format "Results: N ran, 0 failed, 0 skipped".
     if echo "$last" | grep -qE "RESULT: OK|RESULT: PASS|expected:|0 failed, 0 skipped" \
-        && ! echo "$last" | grep -qi "FAIL\|ERROR\|deadlock"; then
+        && ! echo "$last" | grep -qiE "^FAIL|[^0] failed|ERROR|deadlock"; then
         # Check if it ran without crashing
         if echo "$out" | grep -q "expected:"; then
             actual_line=$(echo "$out" | grep ":" | grep "expected:" | head -1)

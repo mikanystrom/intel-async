@@ -19,25 +19,29 @@
  *)
 
 interface WordToChunks;
+  import BundlerTypes;
+
   type T <: process (
-    -In : port bits[32];
-    +Out : port array [0..15] of bits[2]
+    -In : port BundlerTypes.word;
+    +Out : port BundlerTypes.chunk_array
   );
 end WordToChunks.
 
 module WordToChunks;
+  import BundlerTypes;
+
   reveal T = process
     chp {
-      var w : bits[32];
-          chunks : array [0..15] of bits[2];
+      var w : BundlerTypes.word;
+          chunks : BundlerTypes.chunk_array;
           i : nat[0..15];
       begin
       *[
         In?w;
-        // Disassemble: extract 16 two-bit chunks, LSB first
+        (* Disassemble: extract NUM_CHUNKS two-bit chunks, LSB first *)
         i := 0;
-        *[ [ i < 16 ->
-             chunks[i] := (w >> (i * 2)) & 3;
+        *[ [ i < BundlerTypes.NUM_CHUNKS ->
+             chunks[i] := (w >> (i * BundlerTypes.CHUNK_SIZE)) & BundlerTypes.CHUNK_MASK;
              i := i + 1
            ]
          ];

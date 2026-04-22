@@ -4,30 +4,34 @@
  * and assembles them into a single bits[32] word.
  *
  * Same language gap applies: a single array-typed port rather than
- * 16 separate ports.  See word_to_chunks.cast3 for discussion.
+ * 16 separate ports.  See WordToChunks.cast3 for discussion.
  *)
 
 interface ChunksToWord;
+  import BundlerTypes;
+
   type T <: process (
-    -In : array [0..15] of bits[2];
-    +Out : port bits[32]
+    -In : BundlerTypes.chunk_array;
+    +Out : port BundlerTypes.word
   );
 end ChunksToWord.
 
 module ChunksToWord;
+  import BundlerTypes;
+
   reveal T = process
     chp {
-      var chunks : array [0..15] of bits[2];
-          w : bits[32];
+      var chunks : BundlerTypes.chunk_array;
+          w : BundlerTypes.word;
           i : nat[0..15];
       begin
       *[
         In?chunks;
-        // Assemble: pack 16 two-bit chunks into a 32-bit word
+        (* Assemble: pack NUM_CHUNKS two-bit chunks into a word *)
         w := 0;
         i := 0;
-        *[ [ i < 16 ->
-             w := w | (chunks[i] << (i * 2));
+        *[ [ i < BundlerTypes.NUM_CHUNKS ->
+             w := w | (chunks[i] << (i * BundlerTypes.CHUNK_SIZE));
              i := i + 1
            ]
          ];

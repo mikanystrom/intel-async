@@ -16,8 +16,14 @@
  *)
 
 interface CDCFifo;
-  const DEPTH = 4;       (* FIFO depth — must be power of 2 *)
-  const PTR_W = 3;       (* pointer width = log2(DEPTH) + 1 *)
+  const DATA_W = 32;       (* data width in bits *)
+  const DEPTH = 4;         (* FIFO depth — must be power of 2 *)
+  const PTR_W = 3;         (* pointer width = log2(DEPTH) + 1 *)
+  const IDX_MASK = 3;      (* DEPTH - 1: index into buffer *)
+  const PTR_MASK = 7;      (* (1 << PTR_W) - 1: pointer wrap *)
+  const FULL_THRESH = 4;   (* DEPTH: gray-code full threshold *)
+
+  type word = bits[32];
 
   (* Gray code conversion *)
   procedure bin_to_gray(-b : bits[3]) : bits[3]
@@ -28,10 +34,10 @@ interface CDCFifo;
 
   type T <: process (
     (* Write side *)
-    -WrData : port bits[32];
+    -WrData : port word;
     +WrFull : port bool;
     (* Read side *)
-    +RdData : port bits[32];
+    +RdData : port word;
     +RdEmpty : port bool
   );
 end CDCFifo.
@@ -41,7 +47,7 @@ module CDCFifo;
   reveal T = process
     chp {
       (* Storage *)
-      var buf : array [0..3] of bits[32];
+      var buf : array [0..3] of word;
 
       (* Write pointer (binary + gray) *)
       wr_ptr   : bits[3] := 0;
@@ -65,22 +71,22 @@ module CDCFifo;
         rd_gray_sync := rd_gray;
 
         (* Full: wr_gray and rd_gray_sync differ in top 2 bits *)
-        WrFull!((wr_gray ^ rd_gray_sync) >= 4);
+        WrFull!((wr_gray ^ rd_gray_sync) >= FULL_THRESH);
 
         (* Empty: wr_gray_sync = rd_gray *)
         RdEmpty!(wr_gray_sync = rd_gray);
 
         (* Write: if not full and data available *)
-        [ (wr_gray ^ rd_gray_sync) < 4 ->
-            WrData?buf[wr_ptr & 3];
-            wr_ptr := (wr_ptr + 1) & 7;
+        [ (wr_gray ^ rd_gray_sync) < FULL_THRESH ->
+            WrData?buf[wr_ptr & IDX_MASK];
+            wr_ptr := (wr_ptr + 1) & PTR_MASK;
             wr_gray := bin_to_gray(wr_ptr)
         ];
 
         (* Read: if not empty *)
         [ wr_gray_sync # rd_gray ->
-            RdData!buf[rd_ptr & 3];
-            rd_ptr := (rd_ptr + 1) & 7;
+            RdData!buf[rd_ptr & IDX_MASK];
+            rd_ptr := (rd_ptr + 1) & PTR_MASK;
             rd_gray := bin_to_gray(rd_ptr)
         ]
       ]
