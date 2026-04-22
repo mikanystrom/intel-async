@@ -2,15 +2,15 @@
 interface Writeback;
   import MipsTypes;
   type T <: process (
-    -MW_result : port bits[32];
-    -MW_dest : port bits[5];
+    -MW_result : port MipsTypes.word;
+    -MW_dest : port MipsTypes.regidx;
     -MW_rw : port bits[1];
     -MW_taken : port bits[1];
-    -MW_target : port bits[32];
+    -MW_target : port MipsTypes.word;
     +WB_wen : port bits[1];
-    +WB_wreg : port bits[5];
-    +WB_wval : port bits[32];
+    +WB_wreg : port MipsTypes.regidx;
+    +WB_wval : port MipsTypes.word;
     +WB_taken : port bits[1];
-    +WB_target : port bits[32]
+    +WB_target : port MipsTypes.word
   );
 end Writeback.

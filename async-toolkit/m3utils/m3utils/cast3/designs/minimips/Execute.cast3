@@ -2,11 +2,11 @@
 interface Execute;
   import MipsTypes;
   type T <: process (
-    -DE_pc : port bits[32];
-    -DE_instr : port bits[32];
-    -DE_rs_val : port bits[32];
-    -DE_rt_val : port bits[32];
-    -DE_imm : port bits[32];
+    -DE_pc : port MipsTypes.word;
+    -DE_instr : port MipsTypes.word;
+    -DE_rs_val : port MipsTypes.word;
+    -DE_rt_val : port MipsTypes.word;
+    -DE_imm : port MipsTypes.word;
     +EM_data : port bits[107]
   );
 end Execute.
