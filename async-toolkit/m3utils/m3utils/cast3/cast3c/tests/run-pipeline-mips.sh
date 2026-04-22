@@ -451,6 +451,19 @@ MK
     cat > build/src/m3overrides <<OV
 include("$M3UTILS/m3overrides")
 OV
+    echo "TOP=\"$M3UTILS\"" > build/src/.top
+
+    # CspDebug.i3 — required by CspCompiledScheduler generic instantiation
+    cat > build/src/CspDebug.i3 <<'CSPDEBUG'
+INTERFACE CspDebug;
+CONST DebugSelect   = FALSE;
+CONST DebugRecv     = FALSE;
+CONST DebugSend     = FALSE;
+CONST DebugProbe    = FALSE;
+CONST DebugSchedule = FALSE;
+CONST DebugLock     = FALSE;
+END CspDebug.
+CSPDEBUG
 
     # ================================================================
     # Step 3: Build M3

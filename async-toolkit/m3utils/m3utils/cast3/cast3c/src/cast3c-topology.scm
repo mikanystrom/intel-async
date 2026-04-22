@@ -840,9 +840,7 @@
     (cast3c-compile-design! design))
   (sampling-profiler-stop)
   (set! dis *real-dis*)
-  (sampling-profiler-report 30)
-  (require-modules "profiling")
-  (sampling-profiler-call-graph-report 15))
+  (sampling-profiler-report 30))
 
 
 ;; ===================================================================

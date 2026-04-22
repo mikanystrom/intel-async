@@ -117,10 +117,12 @@
 (if (not (equal? (Env.Get "CAST3C_DEBUG") "1"))
     (set! dis (lambda x #f)))
 
-;; Sampling profiler — start unconditionally.
-;; The rebuilt cast3c binary has the real primitives via SchemeStubs.
-;; Old binaries without the profiler will crash here; rebuild with:
-;;   cd cast3/cast3c/src && cm3 -override
+;; Sampling profiler — define no-ops for binaries that lack the
+;; primitives, then call. New binaries override these with real impls.
+(define (sampling-profiler-reset) #f)
+(define (sampling-profiler-start . args) #f)
+(define (sampling-profiler-stop) #f)
+(define (sampling-profiler-report . args) #f)
 (sampling-profiler-reset)
 (sampling-profiler-start)
 
