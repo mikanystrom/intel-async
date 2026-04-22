@@ -697,6 +697,15 @@
           (string? (cadr sexp))
           (assoc (cadr sexp) renames))
      (list 'ident (cdr (assoc (cadr sexp) renames))))
+    ;; (var-decl "name" type) → (var-decl "new-name" type')
+    ;; Also var-decl-init, var-decl-infer
+    ((and (memq (car sexp) '(var-decl var-decl-init var-decl-infer))
+          (string? (cadr sexp))
+          (assoc (cadr sexp) renames))
+     (cons (car sexp)
+           (cons (cdr (assoc (cadr sexp) renames))
+                 (map (lambda (s) (cast3c-rename-in-sexp s renames))
+                      (cddr sexp)))))
     ;; Recurse
     (else (map (lambda (s) (cast3c-rename-in-sexp s renames))
                sexp))))
