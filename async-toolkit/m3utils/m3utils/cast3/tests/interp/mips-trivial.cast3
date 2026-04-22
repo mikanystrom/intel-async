@@ -1,0 +1,11 @@
+(* MIPS pipeline test: run trivial.hex (print 42, exit).
+   This is a marker file — the actual test is run by a custom
+   .run script that uses run-minimips-test.sh. *)
+interface MipsTrivial;
+  type T <: process (+R : port nat[32]);
+end MipsTrivial.
+module MipsTrivial;
+  reveal T = process
+    chp { begin R!42 end }
+  end;
+begin end MipsTrivial.

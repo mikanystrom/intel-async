@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run MipsSeq on trivial.hex and capture output
+exec bash cast3/scripts/run-minimips-test.sh trivial 2>&1 | grep -E "^[0-9]|\[exit\]"
