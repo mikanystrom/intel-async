@@ -3,14 +3,14 @@ interface MemStage;
   import MipsTypes;
   type T <: process (
     -EM_data : port bits[107];
-    +MW_result : port bits[32];
-    +MW_dest : port bits[5];
+    +MW_result : port MipsTypes.word;
+    +MW_dest : port MipsTypes.regidx;
     +MW_rw : port bits[1];
     +MW_taken : port bits[1];
-    +MW_target : port bits[32];
+    +MW_target : port MipsTypes.word;
     +DM_op : port bits[4];
-    +DM_addr : port bits[32];
-    +DM_wdata : port bits[32];
-    -DM_rdata : port bits[32]
+    +DM_addr : port MipsTypes.word;
+    +DM_wdata : port MipsTypes.word;
+    -DM_rdata : port MipsTypes.word
   );
 end MemStage.
