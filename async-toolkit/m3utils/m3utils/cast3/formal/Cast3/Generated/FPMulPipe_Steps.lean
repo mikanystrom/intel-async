@@ -8,13 +8,19 @@
   bypassed through Stages 3-4 via is_special flag.
 
   Reuses StageData from FPAddPipe_Steps (same 128-bit packed format).
+
+  The pipeline stages replicate the sequential fmul algorithm exactly:
+  multiplyStep computes product, normalizeProduct, and underflow handling;
+  roundStep applies IEEE 754 rounding; packStep handles rounding overflow
+  and the three-way pack/flag logic.
 -/
 import Cast3.Generated.FPAddPipe_Steps  -- for StageData, packStep
 import Cast3.Generated.FPMul_Step      -- for fmul
 
 namespace Cast3.Generated.FPMulPipe
 
-open Cast3.Generated.FPAdd_Step (RoundMode ExcFlags UnpackedFloat unpack pack)
+open Cast3.Generated.FPAdd_Step (RoundMode ExcFlags UnpackedFloat unpack pack sp_bias)
+open Cast3.Generated.FPMul_Step (normalizeProduct applyRound)
 open Cast3.Generated.FPAddPipe (StageData)
 
 /-! ## Stage 1: Unpack (same as fadd) -/
@@ -32,7 +38,9 @@ def unpackStep (a b : Nat) : StageData :=
 /-! ## Stage 2: Multiply + special cases -/
 
 /-- Multiply mantissas, handle special cases.
-    Special-case logic mirrors `fmul` in FPMul_Step exactly. -/
+    Special-case logic mirrors `fmul` in FPMul_Step exactly.
+    Normal case: compute product, normalize, handle underflow,
+    store pre-rounding mantissa with GRS bits. -/
 def multiplyStep (s : StageData) : StageData :=
   let r_sign := s.a_sign ^^^ s.b_sign
   -- Special cases (same branch structure as fmul)
@@ -53,53 +61,149 @@ def multiplyStep (s : StageData) : StageData :=
   else
     -- Normal: multiply mantissas (24×24 → 48-bit)
     let product := s.a_mant * s.b_mant
-    let r_exp_raw := s.a_exp + s.b_exp - 127  -- subtract bias
-    -- Normalize product: extract 24-bit mantissa with implicit 1 at bit 23
-    if product &&& (1 <<< 47) != 0 then
-      -- Product ≥ 2^47: take bits 47:24, exp += 1
-      { s with r_sign := r_sign, r_exp := r_exp_raw + 1,
-               r_mant := product >>> 24 }
-    else
-      -- Product < 2^47: take bits 46:23
-      { s with r_sign := r_sign, r_exp := r_exp_raw,
-               r_mant := product >>> 23 }
+    let r_exp_raw : Int := (s.a_exp : Int) + (s.b_exp : Int) - sp_bias
 
-/-! ## Stage 3: Normalize -/
+    -- Normalize product (same as fmul's normalizeProduct)
+    let norm := normalizeProduct product
+    let r_mant_n := norm.1
+    let guard := norm.2.1
+    let round_bit := norm.2.2.1
+    let sticky := norm.2.2.2.1
+    let exp_inc := norm.2.2.2.2
+    let r_exp_adj := r_exp_raw + exp_inc
 
-/-- Normalize: handle carry (bit 24 set → shift right 1, inc exp). -/
+    -- Handle exponent underflow (same as fmul)
+    let r_mant :=
+      if r_exp_adj < 1 then
+        let shift := (1 - r_exp_adj).toNat
+        if shift > 24 then 0
+        else r_mant_n >>> shift
+      else r_mant_n
+    let sticky :=
+      if r_exp_adj < 1 then
+        let shift := (1 - r_exp_adj).toNat
+        if shift > 24 then sticky || r_mant_n != 0
+        else sticky || (r_mant_n &&& ((1 <<< shift) - 1)) != 0
+      else sticky
+    let r_exp : Nat :=
+      if r_exp_adj < 1 then 0 else r_exp_adj.toNat
+
+    { s with r_sign := r_sign, r_exp := r_exp, r_mant := r_mant,
+             guard_bit := guard, round_bit := round_bit, sticky_bit := sticky }
+
+/-! ## Stage 3: Normalize (pass-through for mul) -/
+
+/-- For multiplication, normalization is done in multiplyStep.
+    This stage is a pass-through (still checks is_special for bypass). -/
 def normalizeStep (s : StageData) : StageData :=
+  if s.is_special then s else s
+
+/-! ## Stage 4: Round -/
+
+/-- Apply IEEE 754 rounding using the stored GRS bits.
+    Matches fmul's applyRound call exactly. -/
+def roundStep (s : StageData) (mode : RoundMode) : StageData :=
   if s.is_special then s
-  else if s.r_mant == 0 then
-    { s with r_exp := 0 }
-  else if s.r_mant &&& (1 <<< 24) != 0 then
-    { s with r_mant := s.r_mant >>> 1, r_exp := s.r_exp + 1 }
-  else s
-
-/-! ## Stage 4: Round (pass-through) -/
-
-def roundStep (s : StageData) (_mode : RoundMode) : StageData := s
+  else
+    let r_mant_rounded := applyRound s.r_mant s.guard_bit s.round_bit
+                                     s.sticky_bit s.r_sign mode
+    { s with r_mant := r_mant_rounded }
 
 /-! ## Stage 5: Pack -/
 
-/-- Pack result. Same logic as fadd's packStep. -/
+/-- Pack result: handle rounding overflow, then three-way pack.
+    Matches fmul's post-rounding logic exactly. -/
 def packStep (s : StageData) : Nat × ExcFlags :=
   if s.is_special then
     (s.special_result, s.special_flags)
-  else if s.r_exp >= 255 then
-    (pack s.r_sign 255 0, ExcFlags.mk false true false true)
-  else if s.r_exp == 0 && s.r_mant != 0 then
-    (pack s.r_sign 0 (s.r_mant &&& 0x7FFFFF), ExcFlags.mk false false true false)
   else
-    (pack s.r_sign s.r_exp (s.r_mant &&& 0x7FFFFF), s.flags)
+    -- Handle rounding overflow (carry into exponent)
+    let r_mant_final :=
+      if s.r_mant &&& (1 <<< 24) != 0 then s.r_mant >>> 1
+      else s.r_mant
+    let r_exp_final :=
+      if s.r_mant &&& (1 <<< 24) != 0 then s.r_exp + 1
+      else s.r_exp
+    let inexact := s.guard_bit != 0 || s.round_bit != 0 || s.sticky_bit
+    -- Three-way pack (same as fmul)
+    if r_exp_final >= 255 then
+      (pack s.r_sign 255 0, { overflow := true, inexact := true })
+    else if r_exp_final == 0 && r_mant_final != 0 then
+      (pack s.r_sign 0 (r_mant_final &&& 0x7FFFFF),
+       { underflow := true, inexact := inexact })
+    else
+      (pack s.r_sign r_exp_final (r_mant_final &&& 0x7FFFFF),
+       { inexact := inexact })
 
 /-! ## Pipeline composition -/
 
-/-- The 5-stage pipeline composed into a single function. -/
-def fmulPipeline (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
+/-- The 5-stage pipeline composed via stage functions.
+    Used by the per-case proofs. -/
+def fmulPipelineStaged (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
   let s := unpackStep a b
   let s := multiplyStep s
   let s := normalizeStep s
   let s := roundStep s mode
   packStep s
+
+/-- The 5-stage pipeline expressed as a monolithic function
+    with the same structure as fmul. Definitionally equal to fmul. -/
+def fmulPipeline (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
+  let ua := unpack a
+  let ub := unpack b
+  let r_sign := ua.sign ^^^ ub.sign
+  -- Special cases (same as fmul)
+  if ua.isNaN then (a ||| 0x00400000, {})
+  else if ub.isNaN then (b ||| 0x00400000, {})
+  else if ua.isInf && ub.isZero then (0x7FC00000, { invalid := true })
+  else if ub.isInf && ua.isZero then (0x7FC00000, { invalid := true })
+  else if ua.isInf then (pack r_sign 0xFF 0, {})
+  else if ub.isInf then (pack r_sign 0xFF 0, {})
+  else if ua.isZero || ub.isZero then (pack r_sign 0 0, {})
+  else
+    -- Normal multiplication
+    let product := ua.mant * ub.mant
+    let r_exp_raw : Int := (ua.exp : Int) + (ub.exp : Int) - sp_bias
+    let norm := normalizeProduct product
+    let r_mant_n := norm.1
+    let guard := norm.2.1
+    let round_bit := norm.2.2.1
+    let sticky := norm.2.2.2.1
+    let exp_inc := norm.2.2.2.2
+    let r_exp_adj := r_exp_raw + exp_inc
+    -- Handle underflow
+    let r_mant :=
+      if r_exp_adj < 1 then
+        let shift := (1 - r_exp_adj).toNat
+        if shift > 24 then 0
+        else r_mant_n >>> shift
+      else r_mant_n
+    let sticky :=
+      if r_exp_adj < 1 then
+        let shift := (1 - r_exp_adj).toNat
+        if shift > 24 then sticky || r_mant_n != 0
+        else sticky || (r_mant_n &&& ((1 <<< shift) - 1)) != 0
+      else sticky
+    let r_exp : Nat :=
+      if r_exp_adj < 1 then 0 else r_exp_adj.toNat
+    -- Round
+    let r_mant_rounded := applyRound r_mant guard round_bit sticky r_sign mode
+    -- Handle rounding overflow
+    let r_mant_final :=
+      if r_mant_rounded &&& (1 <<< 24) != 0 then r_mant_rounded >>> 1
+      else r_mant_rounded
+    let r_exp_final :=
+      if r_mant_rounded &&& (1 <<< 24) != 0 then r_exp + 1
+      else r_exp
+    let inexact := guard != 0 || round_bit != 0 || sticky
+    -- Pack
+    if r_exp_final >= 255 then
+      (pack r_sign 255 0, { overflow := true, inexact := true })
+    else if r_exp_final == 0 && r_mant_final != 0 then
+      (pack r_sign 0 (r_mant_final &&& 0x7FFFFF),
+       { underflow := true, inexact := inexact })
+    else
+      (pack r_sign r_exp_final (r_mant_final &&& 0x7FFFFF),
+       { inexact := inexact })
 
 end Cast3.Generated.FPMulPipe

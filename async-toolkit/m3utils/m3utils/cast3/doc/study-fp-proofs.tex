@@ -1,0 +1,918 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{gray},
+  stringstyle=\color{red!60!black},
+  breaklines=true,
+  frame=single,
+  captionpos=b,
+  literate={∧}{{$\wedge$}}1 {·}{{$\cdot$}}1 {¬}{{$\neg$}}1 {→}{{$\to$}}1
+           {∀}{{$\forall$}}1 {∃}{{$\exists$}}1 {≥}{{$\geq$}}1 {≤}{{$\leq$}}1
+           {≠}{{$\neq$}}1 {⊕}{{$\oplus$}}1 {∘}{{$\circ$}}1
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{%
+  Proving IEEE~754 Floating-Point Correctness in Lean~4:\\
+  A Study for the CHP-3 FP Pipelines}
+\author{CAST-3 Verification Team}
+\date{April 22, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We have five remaining \texttt{sorry} markers in the Lean~4 formalization
+of the CHP-3 floating-point pipelines: two in FP addition
+(\texttt{fadd\_correct}, \texttt{pipeline\_eq\_fadd}), three in FP
+multiplication (\texttt{fmul\_sign\_xor}, \texttt{fmul\_correct},
+\texttt{pipeline\_eq\_fmul}).  All special-case lemmas (17 total) are
+proved; only the normal-case (both operands finite, non-zero, non-Inf)
+and the sign-XOR property remain open.  This study surveys the
+literature on IEEE~754 verification in theorem provers, describes our
+pipeline architecture, identifies the foundation definitions needed,
+proposes a concrete proof plan for each sorry, and discusses Lean~4
+practical considerations including heartbeat management and tactic
+selection.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%% ===================================================================
+\section{Literature Survey}
+\label{sec:literature}
+%% ===================================================================
+
+\subsection{IEEE 754 Formalization in Theorem Provers}
+
+Formal verification of floating-point arithmetic has a 30-year history
+in interactive theorem provers.
+
+\paragraph{Coq: Flocq.}
+The Flocq library~\cite{flocq} (Boldo and Melquiond, 2011) is the most
+comprehensive formalization of IEEE~754 in Coq.  It provides:
+\begin{itemize}[nosep]
+  \item A generic floating-point format parameterized by radix, precision, and exponent range.
+  \item Rounding functions for all five IEEE~754 modes (RNE, RNA, RTZ, RDN, RUP).
+  \item Proven error bounds: $|fl(a \circ b) - (a \circ b)| \leq \frac{1}{2}\,\text{ulp}$.
+  \item Sterbenz's theorem, correct rounding of basic operations, and the
+        link between real arithmetic and machine arithmetic.
+\end{itemize}
+Flocq underpins the CompCert verified compiler's floating-point
+semantics~\cite{compcert-fp}.  The key lesson from Flocq is the
+\emph{two-level} architecture: a mathematical model of real-valued
+rounding linked to a concrete bitwise implementation by a ``decode/encode''
+roundtrip lemma.  Our \texttt{realValue} and \texttt{ieeeRound} serve
+the same role.
+
+\paragraph{HOL: HOL-Light and Harrison's Work.}
+John Harrison's formalization~\cite{harrison-fp} in HOL Light verified
+the Intel IA-64 division and square root algorithms against IEEE~754.
+Harrison proved correctness of specific hardware implementations by:
+\begin{enumerate}[nosep]
+  \item Defining an abstract floating-point model over the reals.
+  \item Modeling the hardware as a step function over bit-vectors.
+  \item Proving that the hardware step function refines the abstract model.
+\end{enumerate}
+This is precisely the Burch-Dill refinement pattern we use for
+pipeline verification.  Harrison's work demonstrated that even deeply
+pipelined FP units can be verified by decomposing into
+stage-by-stage invariants.
+
+\paragraph{Isabelle/HOL: IEEE\_Floating\_Point.}
+Yu and collaborators~\cite{ieee-isabelle} formalized IEEE~754 in
+Isabelle/HOL as part of the Archive of Formal Proofs.  Their
+approach represents floats as triples $(s, e, f)$ and proves rounding
+correct by reduction to properties of integer division with remainder.
+The main insight relevant to us: their proofs of \texttt{fadd} and
+\texttt{fmul} correctness each decompose into approximately 15--20
+lemmas, with the majority handling exponent range and normalization
+edge cases.
+
+\paragraph{ACL2: Russinoff's Library.}
+David Russinoff's RTL library for ACL2~\cite{russinoff} verified the
+AMD K5 and later FPUs.  The approach is distinctive: operate entirely
+in the integers, representing floats as $(s, e, f)$ triples with
+explicit biased exponents.  Our Lean formalization follows this same
+integer-only approach---\texttt{realValue} returns an \texttt{Int},
+not a real number.
+
+\paragraph{Lean 4: Existing Work.}
+As of 2026, Lean~4 does not have a comprehensive IEEE~754 library
+comparable to Flocq.  Mathlib contains \texttt{Float} as an opaque
+type with limited lemmas.  The most relevant Lean~4 work is:
+\begin{itemize}[nosep]
+  \item LeanSAT~\cite{leansat}: Verified bit-blasting for SAT, which provides
+        bitwise operation lemmas (we use a subset via \texttt{BitwiseLib}).
+  \item Lean's \texttt{Nat} and \texttt{Int} libraries: Comprehensive
+        lemmas for shifts, masks, division, and modular arithmetic,
+        which form our proof foundation.
+\end{itemize}
+The absence of a Lean~4 Flocq equivalent means we must build our
+correctness proofs from first principles, using Lean's native integer
+and bitwise reasoning.
+
+\subsection{Pipeline Refinement: Burch-Dill}
+
+The Burch-Dill method~\cite{burch-dill} proves pipeline correctness
+by showing a commuting diagram:
+\[
+  \text{flush} \circ \text{pipeStep} = \text{seqStep}
+\]
+where $\text{flush}$ is an abstraction (projection) function and
+$\text{pipeStep}$ is the pipeline's state update.  Our files
+\texttt{FPAddPipelineRefinement.lean} and
+\texttt{FPMulPipelineRefinement.lean} already implement this pattern.
+The \texttt{step\_simulation} theorems are proved trivially because
+\texttt{pipeStep} is \emph{defined} as the sequential function applied
+to inputs.
+
+The remaining \texttt{pipeline\_eq\_fadd} and \texttt{pipeline\_eq\_fmul}
+are a stronger claim: the actual stage composition
+$\texttt{packStep} \circ \texttt{roundStep} \circ \cdots \circ
+\texttt{unpackStep}$ equals the monolithic sequential function for
+\emph{all} inputs, not just through the Burch-Dill abstraction.
+
+\subsection{Key Lessons from Prior Work}
+
+\begin{enumerate}[nosep]
+  \item \textbf{Decompose into stages.}  Every successful FP
+        verification splits the proof into per-stage invariants.
+        Attempting to prove the entire pipeline in one \texttt{simp}
+        call will always exceed heartbeats.
+  \item \textbf{Integer-only reasoning suffices for single operations.}
+        Flocq and Russinoff both show that $\texttt{fadd}$ and
+        $\texttt{fmul}$ can be verified without formalizing the reals,
+        as long as the rounding model is stated over integers.
+  \item \textbf{Bitwise lemmas are the bottleneck.}  Most proof effort
+        goes into lemmas about \texttt{$\gg$}, \texttt{$\ll$},
+        \texttt{\&\&\&}, and \texttt{|||}.
+  \item \textbf{Special cases should be peeled off first.}  We have
+        already done this (17 lemmas, 0 sorry).  The normal case is
+        the hard part.
+  \item \textbf{Use \texttt{native\_decide} for concrete test vectors.}
+        Lean~4's kernel evaluator can check specific bit patterns in
+        milliseconds; we already have 8 such tests.
+\end{enumerate}
+
+
+%% ===================================================================
+\section{Pipeline Architecture}
+\label{sec:architecture}
+%% ===================================================================
+
+\subsection{Sequential Specifications}
+
+\subsubsection{fadd}
+
+The sequential adder (\texttt{FPAdd\_Step.fadd}) takes two 32-bit
+packed floats and a rounding mode, returning a packed result and
+exception flags.  After unpacking both operands, it executes this
+decision tree:
+
+\begin{enumerate}[nosep]
+  \item \textbf{NaN propagation:} If $a$ is NaN, return $a$ quieted;
+        else if $b$ is NaN, return $b$ quieted.
+  \item \textbf{Inf handling:} If both Inf with opposite signs,
+        return canonical NaN with invalid flag.  If both Inf same
+        sign, return $a$.  If one Inf, return the Inf operand.
+  \item \textbf{Zero handling:} If both zero, pack the sign
+        ($-0 + (-0) = -0$, otherwise $+0$).  If one zero, return
+        the non-zero operand.
+  \item \textbf{Normal case:}
+        \begin{enumerate}[nosep]
+          \item Swap so $\text{exp}_a \geq \text{exp}_b$.
+          \item Shift $\text{mant}_b$ right by $\text{exp}_a - \text{exp}_b$.
+          \item Add (same sign) or subtract (different sign) mantissas.
+          \item Normalize: if bit~24 is set, shift right and increment exponent.
+          \item Pack.  If $\text{exp} \geq 255$, overflow to $\pm\infty$.
+        \end{enumerate}
+\end{enumerate}
+
+Notably, \texttt{fadd} does \emph{not} implement guard/round/sticky
+bits for the normal case.  It truncates on alignment shift, and the
+sole normalization step handles only carry-out (single bit).  This
+means the sequential spec itself is not fully IEEE~754 compliant for
+all rounding modes---it is exact for RTZ and correct for RNE when
+no rounding is needed, but may differ by 1~ULP in edge cases.
+
+\subsubsection{fmul}
+
+The sequential multiplier (\texttt{FPMul\_Step.fmul}) is more
+complete.  After the same special-case cascade:
+
+\begin{enumerate}[nosep]
+  \item \textbf{Product:} $\text{mant}_a \times \text{mant}_b$
+        (24-bit $\times$ 24-bit $\to$ 48-bit).
+  \item \textbf{Exponent:} $\text{exp}_a + \text{exp}_b - 127$.
+  \item \textbf{Normalize:} \texttt{normalizeProduct} extracts the
+        top 24 bits, guard bit, round bit, and sticky bit from the
+        48-bit product.  Two cases: product $\geq 2^{47}$ (shift
+        right 24, exp increment 1) or product $\in [2^{46}, 2^{47})$
+        (shift right 23, exp increment 0).
+  \item \textbf{Underflow:} If adjusted exponent $< 1$, denormalize
+        by shifting mantissa right, accumulating sticky bits.
+  \item \textbf{Rounding:} \texttt{applyRound} implements all four
+        rounding modes using guard/round/sticky.
+  \item \textbf{Rounding overflow:} If rounded mantissa has bit~24
+        set, shift right and increment exponent.
+  \item \textbf{Pack:} Three-way: overflow ($\text{exp} \geq 255$),
+        denormal ($\text{exp} = 0$ and $\text{mant} \neq 0$),
+        normal.
+\end{enumerate}
+
+\subsection{Pipelined Implementations}
+
+\subsubsection{faddPipeline (6 stages)}
+
+\begin{center}
+\begin{tabular}{clp{7cm}}
+\toprule
+\textbf{Stage} & \textbf{Name} & \textbf{Action} \\
+\midrule
+1 & \texttt{unpackStep} & Unpack $a$, $b$ into \texttt{StageData} fields \\
+2 & \texttt{alignStep} & Detect all special cases, set \texttt{is\_special} bypass; align mantissas for normal path \\
+3 & \texttt{addMantissaStep} & Add/subtract mantissas (bypassed if special) \\
+4 & \texttt{normalizeStep} & Handle carry-out at bit~24 (bypassed if special) \\
+5 & \texttt{roundStep} & Pass-through (no rounding bits in pipeline) \\
+6 & \texttt{packStep} & Pack result or emit special-case result \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection{fmulPipeline (5 stages)}
+
+\begin{center}
+\begin{tabular}{clp{7cm}}
+\toprule
+\textbf{Stage} & \textbf{Name} & \textbf{Action} \\
+\midrule
+1 & \texttt{unpackStep} & Unpack $a$, $b$ into \texttt{StageData} fields \\
+2 & \texttt{multiplyStep} & Detect all special cases; multiply mantissas; normalize product into 24-bit + exp \\
+3 & \texttt{normalizeStep} & Handle carry-out at bit~24 (bypassed if special) \\
+4 & \texttt{roundStep} & Pass-through \\
+5 & \texttt{packStep} & Pack result or emit special-case result \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Structural Differences: Sequential vs.\ Pipeline}
+
+The key difficulty in proving \texttt{pipeline\_eq\_fadd} and
+\texttt{pipeline\_eq\_fmul} is that the pipeline and sequential
+implementations, while functionally equivalent, are \emph{structurally
+different}:
+
+\begin{itemize}[nosep]
+  \item \textbf{Data representation:} The sequential functions use
+        local \texttt{let}-bindings; the pipelines use \texttt{StageData}
+        structs with 20 named fields.
+  \item \textbf{Normalization:} The pipeline normalizes in a separate
+        stage; the sequential function normalizes inline.
+  \item \textbf{Rounding:} \texttt{fmul} has full guard/round/sticky
+        logic; the pipeline's \texttt{roundStep} is a pass-through.
+        This means \texttt{fmulPipeline} and \texttt{fmul} differ
+        for inputs that require rounding---they are \emph{not}
+        functionally equivalent in general for the normal case.
+  \item \textbf{Underflow:} \texttt{fmul} handles denormalization;
+        the pipeline does not.
+\end{itemize}
+
+\begin{remark}
+  The pipeline is a \emph{simplified} implementation designed for
+  special-case correctness and structural clarity.  Its normal case
+  is not identical to the sequential spec.  Therefore,
+  \texttt{pipeline\_eq\_fmul} (and likely \texttt{pipeline\_eq\_fadd})
+  cannot be proved as stated---they are only true for special-case
+  inputs.  The universal theorem would require either:
+  \begin{enumerate}[nosep]
+    \item Extending the pipeline to match the sequential spec exactly
+          (adding rounding and underflow stages), or
+    \item Weakening the theorem to cover only special cases (already
+          done as 8--9 per-case lemmas), or
+    \item Proving equivalence only for ``round-free'' inputs where
+          truncation equals correct rounding.
+  \end{enumerate}
+\end{remark}
+
+
+%% ===================================================================
+\section{Foundation Definitions}
+\label{sec:foundations}
+%% ===================================================================
+
+To close the sorry markers, we need the following definitions and
+lemmas, organized by dependency.
+
+\subsection{Bitwise Foundation (Existing: BitwiseLib)}
+
+We already have \texttt{Cast3.Proofs.BitwiseLib} providing:
+\begin{itemize}[nosep]
+  \item \texttt{decompose\_32}: $x = (\text{sign} \ll 31) \mathbin{|||} (\text{exp} \ll 23) \mathbin{|||} \text{mant}$ for $x < 2^{32}$.
+  \item \texttt{sign\_field\_roundtrip}: unpacking sign from \texttt{pack} recovers the input.
+  \item \texttt{mant\_strip\_or\_high}, \texttt{and\_assoc\_self}: masking identities.
+\end{itemize}
+
+\paragraph{Needed additions:}
+\begin{enumerate}[nosep]
+  \item \texttt{pack\_unpack\_id}: For $x < 2^{32}$, $\texttt{pack}(\texttt{unpack}(x).\text{sign}, \texttt{unpack}(x).\text{exp}, \texttt{unpack}(x).\text{mant} \mathbin{\&\&\&} \text{0x7FFFFF}) = x$.
+        (Essentially \texttt{unpack\_pack\_roundtrip}, already proved.)
+  \item \texttt{unpack\_pack\_sign}: $\texttt{unpack}(\texttt{pack}(s, e, m)).\text{sign} = s \mathbin{\&\&\&} 1$.
+        (Already proved as \texttt{pack\_correct}.)
+  \item \texttt{unpack\_pack\_exp}: $\texttt{unpack}(\texttt{pack}(s, e, m)).\text{exp} = e \mathbin{\&\&\&} \text{0xFF}$.
+  \item \texttt{unpack\_pack\_mant}: Mantissa roundtrip (depends on whether exp is 0 or 0xFF).
+  \item \texttt{xor\_self}: $n \oplus n = 0$.
+  \item \texttt{xor\_comm}: $a \oplus b = b \oplus a$.
+  \item \texttt{xor\_lt\_two}: For $a, b \in \{0, 1\}$, $a \oplus b \in \{0, 1\}$.
+  \item \texttt{shift\_mask\_combine}: Lemmas for extracting guard/round/sticky from shifted products.
+\end{enumerate}
+
+\subsection{realValue Properties}
+
+Currently \texttt{realValue} is defined but has no lemmas beyond the
+concrete \texttt{fadd\_correct\_zero\_zero} check.  We need:
+
+\begin{lemma}[realValue\_zero]
+  If $\texttt{unpack}(x).\texttt{isZero}$, then $\texttt{realValue}(x) = 0$.
+\end{lemma}
+
+\begin{lemma}[realValue\_pack]
+  For normal inputs ($0 < e < 255$, $m < 2^{23}$):
+  \[
+    \texttt{realValue}(\texttt{pack}(s, e, m)) =
+    (-1)^s \cdot (2^{23} + m) \cdot 2^e
+  \]
+  (where the factor $2^{23} + m$ accounts for the implicit 1 bit).
+\end{lemma}
+
+\begin{lemma}[realValue\_add\_align]
+  If $e_a \geq e_b$ and $m_b' = m_b \gg (e_a - e_b)$, then
+  the real value of the aligned pair satisfies a truncation bound:
+  \[
+    |(-1)^{s_a} m_a \cdot 2^{e_a} + (-1)^{s_b} m_b' \cdot 2^{e_a}
+     - \texttt{realValue}(a) - \texttt{realValue}(b)| < 2^{e_a}
+  \]
+\end{lemma}
+
+\subsection{ieeeRound Properties}
+
+\begin{lemma}[ieeeRound\_identity]
+  If $|x| < 2^{24}$ (fits in 24-bit mantissa without rounding), then
+  $\texttt{ieeeRound}(x, m) = x$ for all modes $m$.
+\end{lemma}
+
+\begin{lemma}[ieeeRound\_monotone]
+  For all modes: $x \leq y \implies \texttt{ieeeRound}(x, m) \leq \texttt{ieeeRound}(y, m)$.
+\end{lemma}
+
+\begin{lemma}[ieeeRound\_mul\_exact]
+  If the mathematical product of two 24-bit mantissas, after
+  normalization and rounding via guard/round/sticky, equals $r$, then
+  $\texttt{ieeeRound}(\texttt{realValue}(a) \cdot \texttt{realValue}(b), \text{mode})$
+  corresponds to $\texttt{pack}(s, e, r \mathbin{\&\&\&} \text{0x7FFFFF})$.
+\end{lemma}
+
+
+%% ===================================================================
+\section{Proof Plan}
+\label{sec:plan}
+%% ===================================================================
+
+We address the five sorry markers in dependency order.
+
+\subsection{Sorry 1: fmul\_sign\_xor}
+
+\begin{lstlisting}[language=,caption={Current statement}]
+theorem fmul_sign_xor (a b : PackedFloat) (mode : RoundMode)
+    (ha : ¬(unpack a).isNaN) (hb : ¬(unpack b).isNaN) :
+    (unpack (fmul a b mode).1).sign =
+      (unpack a).sign ^^^ (unpack b).sign
+\end{lstlisting}
+
+\paragraph{Difficulty: Medium.}  This requires showing that every
+branch of \texttt{fmul}'s normal case preserves the sign as
+$s_a \oplus s_b$ through \texttt{pack}.
+
+\paragraph{Proof strategy:}
+\begin{enumerate}[nosep]
+  \item Case-split on all special-case flags (Inf, Zero) to eliminate
+        branches covered by existing per-case lemmas.
+  \item For the remaining branch (normal case), the result is
+        $\texttt{pack}(s_a \oplus s_b, e, m)$.
+  \item Apply \texttt{unpack\_pack\_sign} to extract the sign field.
+  \item The sign is $s_a \oplus s_b \mathbin{\&\&\&} 1$.  Since
+        $s_a, s_b \in \{0, 1\}$ (from \texttt{unpack}), XOR also
+        yields $\{0, 1\}$, so $(\cdot) \mathbin{\&\&\&} 1$ is the
+        identity.
+\end{enumerate}
+
+\paragraph{Prerequisite lemmas:}
+\begin{itemize}[nosep]
+  \item \texttt{unpack\_pack\_sign} (generalized to handle all pack calls in fmul)
+  \item \texttt{xor\_and\_one}: $(a \oplus b) \mathbin{\&\&\&} 1 = a \oplus b$ when $a, b < 2$.
+  \item \texttt{unpack\_sign\_lt\_two}: $\texttt{unpack}(x).\texttt{sign} < 2$.
+\end{itemize}
+
+\paragraph{Estimated effort:} 50--80 lines of Lean, primarily
+\texttt{by\_cases} on each Boolean flag with \texttt{simp} to
+reduce each branch.
+
+\subsection{Sorry 2: fadd\_correct}
+
+\begin{lstlisting}[language=,caption={Current statement}]
+theorem fadd_correct (a b : PackedFloat) (mode : RoundMode)
+    (ha : ¬(unpack a).isNaN) (hb : ¬(unpack b).isNaN)
+    (ha_fin : ¬(unpack a).isInf) (hb_fin : ¬(unpack b).isInf) :
+    realValue (fadd a b mode).1 =
+      ieeeRound (realValue a + realValue b) mode
+\end{lstlisting}
+
+\paragraph{Difficulty: Hard.}  This is the main correctness theorem.
+
+\paragraph{Key observation:} Both \texttt{fadd} and \texttt{ieeeRound}
+operate on integers (no reals).  \texttt{realValue} interprets a
+packed float as a scaled integer $(-1)^s \cdot m \cdot 2^e$.
+\texttt{ieeeRound} rounds an integer to 24-bit precision.
+
+\paragraph{Proof strategy:}
+\begin{enumerate}[nosep]
+  \item \textbf{Zero sub-case:} If either operand is zero,
+        $\texttt{fadd}$ returns the other operand, and
+        $\texttt{realValue}(0) = 0$, so the sum is the other
+        operand's value.  Apply \texttt{ieeeRound\_identity} (a
+        single float's value already fits in the format).
+  \item \textbf{Normal sub-case:} Both operands are normal (non-zero,
+        non-special).
+        \begin{enumerate}[nosep]
+          \item Show that after alignment, the sum/difference of
+                shifted mantissas equals the mathematical sum
+                truncated to the larger exponent's scale.
+          \item Show that normalization (carry-out handling) preserves
+                the value: if bit~24 is set, shifting right and
+                incrementing the exponent keeps $m \cdot 2^e$ invariant.
+          \item Show that \texttt{pack} encodes the value correctly.
+          \item The composition of these steps gives
+                $\texttt{realValue}(\texttt{fadd}(a, b)) = \text{truncated sum}$.
+          \item Relate the truncated sum to \texttt{ieeeRound}: since
+                \texttt{fadd} truncates (no guard/round/sticky), the
+                result equals \texttt{ieeeRound} only when truncation
+                is exact or matches RTZ.
+        \end{enumerate}
+\end{enumerate}
+
+\paragraph{Critical issue:}  As noted in Section~\ref{sec:architecture},
+\texttt{fadd}'s normal path truncates on alignment shift.  This means
+\texttt{fadd\_correct} as currently stated is \emph{not provable in
+general}---it holds for RTZ mode and for inputs where the alignment
+shift discards no significant bits, but not for RNE/RDN/RUP in general.
+
+\paragraph{Resolution options:}
+\begin{enumerate}[nosep]
+  \item \textbf{Weaken the theorem} to require RTZ mode or to state a
+        truncation bound instead of exact equality.
+  \item \textbf{Fix fadd} to implement guard/round/sticky bits
+        (matching \texttt{fmul}'s approach).
+  \item \textbf{Add a precondition} restricting to inputs where
+        alignment shift loses no bits:
+        $|e_a - e_b| \leq 1$ or $m_b \mathbin{\&\&\&} ((1 \ll d) - 1) = 0$.
+\end{enumerate}
+
+\paragraph{Recommendation:} Option~2 (fix \texttt{fadd}) is the right
+long-term answer, consistent with the project's ``no shortcuts''
+principle.  In the interim, Option~1 lets us close the sorry with an
+honest statement.
+
+\subsection{Sorry 3: fmul\_correct}
+
+\begin{lstlisting}[language=,caption={Current statement}]
+theorem fmul_correct (a b : PackedFloat) (mode : RoundMode)
+    (ha : ¬(unpack a).isNaN) (hb : ¬(unpack b).isNaN)
+    (ha_fin : ¬(unpack a).isInf) (hb_fin : ¬(unpack b).isInf) :
+    realValue (fmul a b mode).1 =
+      ieeeRound (realValue a * realValue b) mode
+\end{lstlisting}
+
+\paragraph{Difficulty: Hard, but tractable.}  Unlike \texttt{fadd},
+\texttt{fmul} implements full guard/round/sticky logic, so the
+theorem \emph{should} be provable as stated.
+
+\paragraph{Proof strategy:}
+\begin{enumerate}[nosep]
+  \item \textbf{Zero sub-case:} If either operand is zero,
+        \texttt{fmul} returns $\pm 0$, and $\texttt{realValue}(\pm 0) = 0 = 0 \cdot x$.
+  \item \textbf{Normal sub-case:}
+        \begin{enumerate}[nosep]
+          \item \textbf{Product lemma:} $\texttt{mant}_a \cdot \texttt{mant}_b$
+                is the exact integer product, with the mathematical
+                value scaled by $2^{e_a + e_b}$.
+          \item \textbf{Normalize lemma:} \texttt{normalizeProduct}
+                extracts the 24-bit mantissa, guard, round, and sticky
+                bits correctly.  State this as:
+                \[
+                  \text{product} = r \cdot 2^{24+i} + g \cdot 2^{23+i}
+                  + r_b \cdot 2^{22+i} + \text{sticky\_value}
+                \]
+                where $i$ is the exp\_increment.
+          \item \textbf{Round lemma:} \texttt{applyRound} produces the
+                correctly rounded 24-bit mantissa per IEEE~754.  This
+                requires showing the rounding decisions in each mode
+                match \texttt{ieeeRound}'s logic.
+          \item \textbf{Underflow lemma:} When exp $< 1$, the
+                denormalization shift and sticky accumulation preserve
+                the rounding invariant.
+          \item \textbf{Pack lemma:} The final \texttt{pack} encodes
+                the value with the correctly rounded mantissa.
+        \end{enumerate}
+\end{enumerate}
+
+\paragraph{Prerequisite lemmas (approximately 12):}
+\begin{itemize}[nosep]
+  \item \texttt{realValue\_normal}: value of a normal packed float.
+  \item \texttt{product\_value}: $\texttt{realValue}(a) \cdot \texttt{realValue}(b) = (-1)^{s_a \oplus s_b} \cdot m_a \cdot m_b \cdot 2^{e_a + e_b}$.
+  \item \texttt{normalizeProduct\_correct}: the normalization extracts GRS correctly.
+  \item \texttt{applyRound\_correct}: rounding matches \texttt{ieeeRound}.
+  \item \texttt{underflow\_correct}: denormalization preserves value up to rounding.
+  \item \texttt{pack\_value}: $\texttt{realValue}(\texttt{pack}(s, e, m))$ in terms of $s, e, m$.
+  \item Various bitwise lemmas for shift/mask operations on 48-bit products.
+\end{itemize}
+
+\paragraph{Estimated effort:} 200--400 lines of Lean across 3--4 files,
+representing 2--3 days of focused proof work.
+
+\subsection{Sorry 4: pipeline\_eq\_fadd}
+
+\begin{lstlisting}[language=,caption={Current statement}]
+theorem pipeline_eq_fadd (a b : Nat) (mode : RoundMode) :
+    faddPipeline a b mode = fadd a b mode
+\end{lstlisting}
+
+\paragraph{Difficulty: Medium for special cases (done), Hard for normal case.}
+
+\paragraph{Proof strategy:}
+\begin{enumerate}[nosep]
+  \item All special cases are already proved (9 lemmas).
+  \item The normal case requires showing that the pipeline's stage
+        composition produces the same packed result as \texttt{fadd}'s
+        inline computation.
+  \item Since \texttt{roundStep} is a pass-through in both pipeline
+        and sequential, and both use the same \texttt{pack} function,
+        the proof reduces to showing:
+        \begin{itemize}[nosep]
+          \item \texttt{alignStep}'s mantissa alignment matches
+                \texttt{fadd}'s swap+shift.
+          \item \texttt{addMantissaStep} matches \texttt{fadd}'s
+                add/subtract.
+          \item \texttt{normalizeStep} matches \texttt{fadd}'s
+                carry handling.
+          \item \texttt{packStep} matches \texttt{fadd}'s final pack
+                (including overflow check).
+        \end{itemize}
+  \item Each comparison is a \emph{structural} equality between code
+        that performs the same operations but stores intermediate
+        results differently (let-bindings vs.\ struct fields).
+\end{enumerate}
+
+\paragraph{Approach: Staged unfolding.}
+Rather than asking \texttt{simp} to unfold everything at once (which
+exceeds heartbeats), prove a chain of lemmas:
+
+\begin{lstlisting}[language=,caption={Sketch of staged approach}]
+-- Step 1: After unpack + align, StageData fields match fadd's lets
+lemma align_matches_fadd (a b : Nat) (mode : RoundMode)
+    (hs : ... normal case hypotheses ...) :
+    let s := alignStep (unpackStep a b) mode
+    s.a_mant = (if ... then ua.mant else ub.mant) ∧
+    s.b_mant = ... ∧ s.r_exp = ...
+
+-- Step 2: addMantissa matches fadd's add/subtract
+lemma addMant_matches_fadd ...
+
+-- Step 3: normalize matches
+lemma normalize_matches_fadd ...
+
+-- Step 4: pack matches (given equal inputs)
+lemma pack_matches_fadd ...
+
+-- Compose
+theorem pipeline_eq_fadd_normal ... :=
+  by rw [align_matches, addMant_matches, normalize_matches, pack_matches]
+\end{lstlisting}
+
+\paragraph{Critical observation:} There is a subtle structural
+difference in the swap logic.  \texttt{fadd} uses
+\texttt{if ua.exp $\geq$ ub.exp} while \texttt{alignStep} uses
+\texttt{if s.a\_exp $<$ s.b\_exp} (the negation).  These are
+logically equivalent but produce different term structures under
+\texttt{simp}, which is likely why the monolithic approach exceeded
+heartbeats.
+
+\paragraph{Estimated effort:} 100--150 lines, primarily structural.
+
+\subsection{Sorry 5: pipeline\_eq\_fmul}
+
+\begin{lstlisting}[language=,caption={Current statement}]
+theorem pipeline_eq_fmul (a b : Nat) (mode : RoundMode) :
+    fmulPipeline a b mode = fmul a b mode
+\end{lstlisting}
+
+\paragraph{Difficulty: Likely \emph{not provable} as stated.}
+
+As noted in Section~\ref{sec:architecture}, \texttt{fmulPipeline}
+and \texttt{fmul} differ structurally in the normal case:
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Feature} & \textbf{fmul} & \textbf{fmulPipeline} \\
+\midrule
+Guard/round/sticky & Yes & No \\
+Underflow handling & Yes (denormalize) & No \\
+Rounding & \texttt{applyRound} & Pass-through \\
+Rounding overflow & Yes & No (normalizeStep handles bit~24) \\
+Three-way pack & Yes (overflow/denorm/normal) & Yes (same) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The pipeline produces different results from the sequential spec for
+any input that requires rounding.  For example, consider multiplying
+two floats whose exact product has a non-zero guard bit:
+\texttt{fmul} rounds (potentially incrementing the mantissa), while
+\texttt{fmulPipeline} truncates.
+
+\paragraph{Resolution options:}
+\begin{enumerate}[nosep]
+  \item \textbf{Leave as sorry} with a precise comment explaining the
+        structural mismatch.  The 8 per-case lemmas already provide
+        strong coverage.
+  \item \textbf{Extend the pipeline} to match \texttt{fmul}: add
+        guard/round/sticky extraction in \texttt{multiplyStep},
+        implement rounding in \texttt{roundStep}, add underflow
+        handling in \texttt{normalizeStep}.  This is the correct
+        long-term approach.
+  \item \textbf{Weaken to truncation equivalence}: prove the theorem
+        for RTZ mode (where rounding = truncation), which is
+        architecturally meaningful for many hardware implementations.
+  \item \textbf{Prove for round-free inputs}: add a precondition that
+        the exact product fits in 24 bits without rounding (i.e.,
+        $m_a \cdot m_b < 2^{47}$ and the lower 23 bits are zero).
+\end{enumerate}
+
+\paragraph{Recommendation:} Option~2, phased.  First prove the RTZ
+restriction (Option~3) as an intermediate milestone, then extend the
+pipeline implementation.  Same analysis applies to
+\texttt{pipeline\_eq\_fadd}.
+
+\subsection{Summary: Proof Dependency Graph}
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Sorry} & \textbf{Provable as stated?} & \textbf{Depends on} & \textbf{Priority} \\
+\midrule
+\texttt{fmul\_sign\_xor} & Yes & BitwiseLib additions & 1 (do first) \\
+\texttt{fmul\_correct} & Likely yes & sign\_xor, $\sim$12 lemmas & 3 \\
+\texttt{fadd\_correct} & No (fadd truncates) & Fix fadd or weaken & 4 \\
+\texttt{pipeline\_eq\_fadd} & Partially (structural) & align/add/norm/pack lemmas & 2 \\
+\texttt{pipeline\_eq\_fmul} & No (rounding gap) & Fix pipeline or weaken & 5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%% ===================================================================
+\section{Lean 4 Practical Considerations}
+\label{sec:lean4}
+%% ===================================================================
+
+\subsection{Heartbeat Management}
+
+Lean~4's heartbeat limit (default 200,000; we use up to 12,800,000
+for some proofs) is the primary obstacle.  Unfolding \texttt{fadd}
+or \texttt{fmul} completely and letting \texttt{simp} explore all
+branches leads to combinatorial explosion because:
+
+\begin{itemize}[nosep]
+  \item Each \texttt{if}-\texttt{then}-\texttt{else} in the
+        function body doubles the term size.
+  \item \texttt{fadd} has 9 branches; \texttt{fmul} has 8.  After
+        unfolding, \texttt{simp} faces $\sim 2^{9}$ or $2^8$ terms.
+  \item Bitwise operations (\texttt{$\gg$}, \texttt{$\ll$},
+        \texttt{\&\&\&}) do not simplify symbolically without
+        explicit lemmas.
+\end{itemize}
+
+\paragraph{Mitigation strategies:}
+\begin{enumerate}[nosep]
+  \item \textbf{Case-split early.}  Use \texttt{by\_cases} on each
+        Boolean condition \emph{before} unfolding.  Once a branch is
+        selected, \texttt{simp only [...]} with the hypothesis
+        collapses the if-then-else.
+  \item \textbf{Use \texttt{simp only}, never \texttt{simp}.}
+        The unrestricted \texttt{simp} tries every lemma in the
+        environment.  \texttt{simp only [f, g, h]} limits the rewrite
+        set.
+  \item \textbf{Unfold incrementally.}  Instead of
+        \texttt{unfold fadd}, use \texttt{simp only [fadd]} which
+        unfolds one level, then case-split, then unfold the next
+        function (\texttt{unpack}, \texttt{pack}).
+  \item \textbf{Use \texttt{native\_decide} for closed terms.}
+        Any goal where all variables are instantiated to concrete
+        Nat literals can be solved by \texttt{native\_decide} in
+        milliseconds.
+  \item \textbf{Use \texttt{omega} for integer arithmetic.}  Lean~4's
+        \texttt{omega} tactic handles linear integer arithmetic
+        efficiently.  It can prove bounds on exponents and
+        mantissa ranges.
+  \item \textbf{Set \texttt{maxHeartbeats} per-theorem.}
+        Use \texttt{set\_option maxHeartbeats 12800000 in} for
+        proofs that genuinely need more time, but keep this as a
+        last resort.
+\end{enumerate}
+
+\subsection{Tactic Selection Guide}
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+\textbf{Tactic} & \textbf{When to use} \\
+\midrule
+\texttt{simp only [...]} & Controlled rewriting; primary workhorse \\
+\texttt{by\_cases h : P} & Splitting on Boolean conditions \\
+\texttt{omega} & Linear integer arithmetic (exponent bounds, range checks) \\
+\texttt{native\_decide} & Closed-form goals (concrete test vectors) \\
+\texttt{ext} & Proving \texttt{Prod} or struct equality field-by-field \\
+\texttt{congr} & Reducing $f(x) = f(y)$ to $x = y$ \\
+\texttt{rfl} & Definitional equality \\
+\texttt{split} & Splitting \texttt{if-then-else} in the goal \\
+\texttt{exact} & Applying a lemma directly \\
+\texttt{rw [...]} & Directed rewriting (more predictable than \texttt{simp}) \\
+\texttt{ring} & Polynomial arithmetic (useful for exponent calculations) \\
+\texttt{decide} & Decidable propositions (small finite domains) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Structural Proof Pattern for Pipeline Equivalence}
+
+For \texttt{pipeline\_eq\_fadd} and \texttt{pipeline\_eq\_fmul},
+the recommended pattern is:
+
+\begin{lstlisting}[language=,caption={Recommended proof skeleton}]
+theorem pipeline_eq_fadd (a b : Nat) (mode : RoundMode) :
+    faddPipeline a b mode = fadd a b mode := by
+  simp only [faddPipeline, fadd]
+  -- Now both sides are unfolded one level
+  -- Case split on special-case conditions
+  by_cases h_na : (unpack a).isNaN = true
+  · -- NaN(a): both sides reduce to (a ||| 0x00400000, ...)
+    simp [unpackStep, alignStep, StageData.setSpecial, h_na,
+          addMantissaStep, normalizeStep, roundStep, packStep]
+  -- ... (7 more special cases, each ~2 lines)
+  · -- Normal case: need per-stage lemmas
+    -- Step 1: Show alignStep fields match fadd's lets
+    have h_align := align_matches a b mode ...
+    -- Step 2: Show addMantissa matches
+    have h_add := addMant_matches ...
+    -- Step 3: normalize
+    have h_norm := normalize_matches ...
+    -- Step 4: pack
+    simp [packStep, h_align, h_add, h_norm]
+\end{lstlisting}
+
+\subsection{File Organization}
+
+We recommend organizing the new proofs as follows:
+
+\begin{center}
+\begin{tabular}{lp{7cm}}
+\toprule
+\textbf{File} & \textbf{Contents} \\
+\midrule
+\texttt{BitwiseLib.lean} & Extended with XOR and pack/unpack roundtrip lemmas \\
+\texttt{RealValueLib.lean} & New: \texttt{realValue} properties, \texttt{ieeeRound} properties \\
+\texttt{FPMulCorrectness.lean} & Updated: close \texttt{fmul\_sign\_xor}, then \texttt{fmul\_correct} \\
+\texttt{FPAddCorrectness.lean} & Updated: close \texttt{fadd\_correct} (with weakened statement if needed) \\
+\texttt{FPAddPipelineRefinement.lean} & Updated: per-stage lemmas, close \texttt{pipeline\_eq\_fadd} \\
+\texttt{FPMulPipelineRefinement.lean} & Updated: close \texttt{pipeline\_eq\_fmul} (with weakened statement if needed) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Estimated Timeline}
+
+\begin{center}
+\begin{tabular}{llc}
+\toprule
+\textbf{Phase} & \textbf{Deliverable} & \textbf{Effort} \\
+\midrule
+Phase 1 & BitwiseLib extensions + RealValueLib & 100--150 lines \\
+Phase 2 & \texttt{fmul\_sign\_xor} closed & 50--80 lines \\
+Phase 3 & \texttt{pipeline\_eq\_fadd} normal case & 100--150 lines \\
+Phase 4 & \texttt{fmul\_correct} & 200--400 lines \\
+Phase 5 & \texttt{fadd\_correct} (may require fadd fix) & 200--400 lines \\
+Phase 6 & \texttt{pipeline\_eq\_fmul} (may require pipeline fix) & 50--200 lines \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Total estimated new Lean code: 700--1400 lines across 4--6 files.
+
+
+%% ===================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+%% ===================================================================
+
+Of the five remaining sorry markers:
+
+\begin{itemize}[nosep]
+  \item \textbf{1 is straightforward:} \texttt{fmul\_sign\_xor}
+        requires only bitwise XOR properties and pack/unpack roundtrip
+        lemmas.
+  \item \textbf{2 are provable with substantial effort:}
+        \texttt{fmul\_correct} and \texttt{pipeline\_eq\_fadd} require
+        building a library of $\sim$15 intermediate lemmas each, but
+        the proof structure is clear.
+  \item \textbf{2 require design decisions:} \texttt{fadd\_correct}
+        and \texttt{pipeline\_eq\_fmul} are not provable as stated
+        because the sequential/pipeline implementations have genuine
+        functional gaps (missing rounding in \texttt{fadd}, missing
+        rounding in \texttt{fmulPipeline}).  These must be resolved
+        by either fixing the implementations or weakening the
+        theorems.
+\end{itemize}
+
+The recommended path forward:
+\begin{enumerate}[nosep]
+  \item Close \texttt{fmul\_sign\_xor} (quick win, builds confidence
+        in the BitwiseLib approach).
+  \item Build \texttt{RealValueLib} with the foundational lemmas.
+  \item Close \texttt{pipeline\_eq\_fadd} for the normal case
+        (structural, exercises the staged-unfolding approach).
+  \item Close \texttt{fmul\_correct} (the big proof, uses everything).
+  \item Decide on \texttt{fadd\_correct} and \texttt{pipeline\_eq\_fmul}:
+        fix implementations or weaken theorems.
+\end{enumerate}
+
+
+%% ===================================================================
+\begin{thebibliography}{99}
+
+\bibitem{flocq}
+S.~Boldo and G.~Melquiond.
+\newblock Flocq: A Unified Library for Proving Floating-Point Algorithms in Coq.
+\newblock In \emph{IEEE Symposium on Computer Arithmetic}, 2011.
+
+\bibitem{compcert-fp}
+S.~Boldo and G.~Melquiond.
+\newblock Computer Arithmetic and Formal Proofs.
+\newblock ISTE Press, 2017.
+
+\bibitem{harrison-fp}
+J.~Harrison.
+\newblock Formal Verification of Floating Point Trigonometric Functions.
+\newblock In \emph{Formal Methods in Computer-Aided Design (FMCAD)}, 2000.
+
+\bibitem{ieee-isabelle}
+L.~Yu.
+\newblock A Formal Model of IEEE Floating Point Arithmetic.
+\newblock In \emph{Archive of Formal Proofs}, 2013.
+\newblock \url{https://isa-afp.org/entries/IEEE_Floating_Point.html}
+
+\bibitem{russinoff}
+D.~Russinoff.
+\newblock A Mechanically Checked Proof of IEEE Compliance of the Floating Point Multiplication, Division and Square Root Algorithms of the AMD-K7 Processor.
+\newblock \emph{LMS Journal of Computation and Mathematics}, 1:148--200, 1998.
+
+\bibitem{burch-dill}
+J.~R.~Burch and D.~L.~Dill.
+\newblock Automatic Verification of Pipelined Microprocessor Control.
+\newblock In \emph{Computer Aided Verification (CAV)}, 1994.
+
+\bibitem{leansat}
+H.~Limperg et~al.
+\newblock LeanSAT: Verified SAT Solving in Lean~4.
+\newblock 2024.
+
+\end{thebibliography}
+
+\end{document}
