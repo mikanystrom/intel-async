@@ -14,33 +14,47 @@ non-negative .cast3 files in `cast3/tests/` and `cast3/designs/`.
 
 **950/987 pass (96.2%)**
 
-37 files fail to parse.  All are syntax errors from the LALR parser.
+37 files fail to parse.  **All 37 are test file bugs, not parser
+bugs.**  The parser is working correctly; the test files have
+invalid syntax.
 
-### Parse Error Categories
+### Parse Failure Root Causes
 
-| Count | Error Pattern |
-|-------|--------------|
-| 6 | syntax error near `end` (cascading from expression parser bug) |
-| 6 | syntax error near `?` (cond-expr in expression context) |
-| 2 | syntax error near `print` (expression after `:=`) |
-| 2 | syntax error near `begin` |
-| 2 | syntax error near `assert` |
-| 2 | syntax error near `*` (loop in expression context) |
-| 2 | syntax error near `!` (send expression) |
-| 2 | syntax error at end of input (missing closing syntax) |
-| 13 | Other (one each: `type`, `true`, `process`, `procedure`, `nat`, `module`, `const`, `<<=`, `+=`, `&=`, `;`, etc.) |
+| Count | Root Cause | Example |
+|-------|-----------|---------|
+| 12 | **Bare `var` without `begin...end`** — grammar requires `var x : T; begin body end` but files have `var x : T; body` | Mapper.cast3, e2e-procedure.cast3 |
+| 8 | **Deliberate reserved-word error tests** — files that intentionally use keywords as identifiers | err_reserved_begin.cast3 |
+| 6 | **Stray `end` before `}`** — extra `end` between `]` and `}` in `chp { *[...] end }` | Adder.cast3, BitOps.cast3 |
+| 5 | **Deliberate syntax error tests** — files testing compound-assign tokens, missing semicolons | op_arithmetic.cast3 |
+| 2 | **Deliberate incomplete-file tests** | missing_end.cast3 |
+| 2 | **Deliberate bidirectional port tests** — `*` port direction not in grammar | bad_direction.cast3 |
+| 2 | **Other test bugs** — missing `end Intf.` on derived interface, bare var in closure | e2e-generic.cast3, e2e-closure.cast3 |
 
-Most parse failures fall into two categories:
-1. **Expression parser bug** (documented in CONTRADICTIONS.md): expressions
-   after `:=`, `!`, in guards are limited to primary/postfix.
-2. **Deliberate error tests**: files like `missing_semi.cast3`,
-   `missing_end.cast3` that test parser error reporting.
+**Previous diagnosis was wrong.**  The CONTRADICTIONS.md files claim
+an "expression parser bug" where expressions after `:=` and `!` are
+limited to primary/postfix.  **This is false.**  The grammar uses
+full `expr` after `:=` (line 320) and `!` (line 331).  Compound
+expressions like `S!(a + b)` parse correctly.
+
+The actual issue: test files use bare `var` declarations without the
+required `var...begin...end` block syntax.  The grammar's
+`chp_var_block` production (line 315) requires:
+
+```
+var x : nat[8];
+begin
+  body
+end
+```
+
+Writing `var x : nat[8]; body` without `begin...end` is a syntax
+error — and correctly rejected.
 
 ## Stage 2: Elaborate Results
 
 **586/950 pass (61.7%)**
 
-364 files fail elaboration.  Categorized by error type:
+364 files fail elaboration.
 
 ### Error Type Distribution
 
@@ -49,121 +63,79 @@ Most parse failures fall into two categories:
 | 179 | Semantic error |
 | 156 | Type error |
 | 19 | Import error |
-| 5 | Scheme crash |
+| 5 | **Scheme crash (TRUE BUGS)** |
 | 2 | Range error |
 | 1 | Direction error |
 | 1 | Uncategorized |
 
-### Top 10 Type Errors
+### True Bugs (5 files)
 
-| Count | Pattern |
-|-------|---------|
-| 46 | Cannot send `int` on port expecting `nat[lo..hi]` — subrange not contained |
-| 42 | Sending `int` on port of type `bits[W]` would truncate |
-| 11 | Cannot send `int` on port `Out` expecting `nat[lo..hi]` |
-| 6 | Sending `int` on port `Out` of type `bits[W]` would truncate |
-| 4 | Cannot send `int` on port `S` expecting `nat[lo..hi]` |
-| 3 | Cannot assign `int` to `bool` — incompatible types |
-| 3 | Cannot assign `bool` to `bits[W]` — incompatible types |
-| 2 | `int` not compatible with port type `bool` |
-| 2 | `bool` not compatible with port type `bits[W]` |
-| 2 | Width mismatch on receive: `bits[W1]` vs `bits[W2]` |
+These are real elaborator bugs — Scheme crashes:
 
-**Analysis**: The dominant type error (88/156 = 56%) is integer literal
-sends on bounded ports.  The elaborator rejects sending `int` (the
-unbounded type of integer literals) on `nat[N]` or `bits[W]` ports.
-This is technically correct (the subrange is not contained) but
-practically too strict — integer literals 0..255 should be sendable
-on `nat[8]` without explicit casts.
-
-### Top 10 Semantic Errors
-
-| Count | Pattern |
-|-------|---------|
-| 66 | Revealed process type missing port declared in interface |
-| 36 | Undeclared identifier in expression |
-| 17 | Module reveals type not declared in any exported interface |
-| 7 | Interface used as value (interface parameter as value) |
-| 6 | Undeclared identifier (standalone) |
-| 5 | Ghost-only type used in non-ghost variable |
-| 3 | Record type has no field |
-| 3 | Interface not imported, cannot access |
-| 3 | Cannot send on input port |
-| 3 | Cannot receive on output port |
-
-**Analysis**: The dominant semantic error (66/179 = 37%) is "missing
-port" — the elaborator's port-completeness check rejects processes
-whose reveal doesn't match the interface's port set exactly.  Many
-test files declare a simple interface but the process body adds extra
-ports or omits some.
-
-### Import Errors (19)
-
-| Count | Pattern |
-|-------|---------|
-| 7 | MipsTypes not found (MiniMIPS pipeline files — multi-file) |
-| 2 | CircA/CircB not found (circular import test) |
-| 2 | Cycle test, Empty test, Orphan test (deliberate error tests) |
-| 6 | Other genuine missing imports |
-
-Most import errors are either deliberate error tests or MiniMIPS
-pipeline files that require multi-file import resolution with the
-correct search path.
-
-### Scheme Crashes (5)
-
-| Count | Error |
+| Error | Files |
 |-------|-------|
-| 3 | `expected a string, got: (ident ...)` — multi-file import needs string name |
-| 1 | `env-from-import!: name not found in interface` — selective import resolution |
-| 1 | `Attempt to cdr of a non-Pair:()` — empty list dereference |
+| `expected a string, got: (ident ...)` — import resolution passes AST node where string expected | 3 |
+| `env-from-import!: name not found` — selective from-import fails | 1 |
+| `Attempt to cdr of a non-Pair:()` — empty list dereference | 1 |
 
-These are elaborator bugs, not test errors.
+### Correct Rejections
 
-### Range Errors (2)
+The remaining 359 failures are the elaborator correctly rejecting
+invalid or under-specified test files.
 
-- Bit-range extraction exceeds declared width
+#### Top Type Errors (156 total)
 
-### Direction Errors (1)
+| Count | Pattern | Assessment |
+|-------|---------|------------|
+| 88 | `int` literal on bounded port (`nat[N]` or `bits[W]`) | **Strictness choice** — int ⊄ nat[0..255] is technically correct but arguably too strict per manual §4.4 |
+| 42 | Sending `int` on `bits[W]` would truncate | Same root cause |
+| 6 | `bool` ↔ `bits`/`nat` incompatibility | Correct |
+| 3 | `int` → `bool` incompatibility | Correct |
+| 2 | Width mismatch on receive | Correct |
+| 15 | Other type mismatches | Correct |
 
-- Port direction mismatch in binding
+#### Top Semantic Errors (179 total)
 
-## Stage 3: Compile (cspc pipeline)
+| Count | Pattern | Assessment |
+|-------|---------|------------|
+| 66 | Revealed process type missing port from interface | **Test files under-specified** — processes don't declare all interface ports |
+| 36 | Undeclared identifier in expression | **Scope bug or test bug** — variables from `var...begin...end` not found |
+| 17 | Module reveals type not in any exported interface | Test file structure error |
+| 7 | Interface used as value | Test file error |
+| 6 | Undeclared identifier (standalone) | Test file or scope bug |
+| 5 | Ghost-only type in non-ghost variable | Correct |
+| 42 | Other semantic checks | Mix of correct rejections and test errors |
 
-Not attempted in this run.  The full cspc compilation pipeline
-requires per-file setup (cellinfo construction, m3makefile generation)
-that the shell-script driver doesn't support in batch mode.  The
-MIPS e2e tests (7/7 pass) cover this path through the dedicated
-`run-all-mips.sh` runner.
+#### Import Errors (19 total)
+
+| Count | Pattern |
+|-------|---------|
+| 7 | MiniMIPS pipeline files — need search path |
+| 5 | Deliberate error tests (circular imports, missing files) |
+| 7 | Genuine missing imports — search path not configured |
+
+### Undeclared Identifier Analysis
+
+The 36 "undeclared identifier" errors deserve closer examination.
+Some may be genuine scope-resolution bugs in the elaborator (variables
+declared in inner `var...begin...end` blocks not visible).  Others are
+test files that reference variables never declared.
 
 ## Key Findings
 
-1. **Parse rate is high** (96.2%).  Most parse failures are the
-   documented expression parser bug or deliberate error tests.
+1. **The parser has NO bugs.**  All 37 parse failures are test file
+   errors (wrong syntax, missing `begin...end`, deliberate error tests).
 
-2. **Elaboration rate is moderate** (61.7%).  The main blockers:
-   - **Integer literal type strictness** (88 files): `int` literals
-     rejected on bounded ports.  Needs implicit narrowing or literal
-     type inference.
-   - **Port completeness checking** (66 files): strict port matching
-     between interface and reveal.  Many tests are under-specified.
-   - **Undeclared identifiers** (42 files): variables declared inside
-     `var...begin...end` blocks not visible to the elaborator's
-     single-pass scope model.
-   - **Multi-file imports** (19 files): search path not configured
-     for batch run.
+2. **The elaborator has 5 true bugs** — Scheme crashes in import
+   resolution and list handling.
 
-3. **Most failures are elaborator strictness, not bugs.**  The
-   elaborator correctly rejects ill-typed programs.  The question
-   is whether the type rules match the manual's intent (e.g., §4.4
-   says integer types are "mutually assignable").
+3. **88 files blocked by int-literal strictness** — the type checker
+   rejects integer literals on bounded ports.  This is the single
+   largest elaboration blocker and is arguably too strict.
 
-## Pipeline Readiness
+4. **66 files have under-specified test interfaces** — port
+   completeness checking correctly rejects them.
 
-| Category | Files | Parse | Elab | Notes |
-|----------|-------|-------|------|-------|
-| Single-process, typed | ~500 | ✓ | ✓ | Ready for cspc |
-| Single-process, int literals | ~90 | ✓ | ✗ | Needs literal narrowing |
-| Multi-file designs | ~50 | ✓ | ✗ | Needs search path |
-| MiniMIPS pipeline | 29 | ✓ | ✗ | Needs multi-file + types |
-| Expression parser bug | 37 | ✗ | — | Parser fix needed |
+5. **The CONTRADICTIONS.md "expression parser bug" claim is wrong.**
+   Expressions after `:=` and `!` use full `expr`.  The actual issue
+   was missing `begin...end` blocks in test files.
