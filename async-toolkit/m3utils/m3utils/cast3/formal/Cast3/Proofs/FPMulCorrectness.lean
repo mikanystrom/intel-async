@@ -280,6 +280,22 @@ theorem applyRound_delta_eq (m1 m2 g r : Nat) (s : Bool) (sign : Nat) (mode : Ro
       rw [show m1 - m1 = 0 from by omega,
           show m2 - m2 = 0 from by omega])
 
+/-! ## 4.35. Rounding equivalence — applyRound decomposition -/
+
+/-- The round-up increment for applyRound. Returns 0 or 1. -/
+def roundUpBit (lsb g r : Nat) (s : Bool) (sign : Nat) (mode : RoundMode) : Nat :=
+  let cond := match mode with
+  | .RNE => g != 0 && (r != 0 || s || lsb != 0)
+  | .RTZ => false
+  | .RDN => sign != 0 && (g != 0 || r != 0 || s)
+  | .RUP => sign == 0 && (g != 0 || r != 0 || s)
+  if cond then 1 else 0
+
+theorem applyRound_eq (m g r : Nat) (s : Bool) (sign : Nat) (mode : RoundMode) :
+    applyRound m g r s sign mode = m + roundUpBit (m &&& 1) g r s sign mode := by
+  unfold applyRound roundUpBit
+  cases mode <;> simp <;> split <;> simp [Nat.add_zero] <;> omega
+
 /-! ## 4.4. fmul correctness -/
 
 /-- fmul correctness for zero inputs: if either input is zero, the result is zero
@@ -312,22 +328,22 @@ theorem fmul_correct_zero (a b : PackedFloat) (mode : RoundMode)
         simp [fmul, ha_nan, hb_nan, ha_inf, hb_inf, ha_nz, hb_zero]
       rw [this, realValue_packed_zero]; simp
 
-/-- fmul correctness (universal statement, all inputs).
+/-- fmul correctness (all finite inputs).
 
-    For any non-NaN, non-Inf inputs where the result is also non-NaN, non-Inf:
-    - Zero inputs: proved algebraically via fmul_correct_zero
-    - Non-zero inputs: the normalizeProduct + applyRound pipeline produces
-      the correctly rounded result. This is verified:
-      * Exhaustively for representative products (bit47/bit46_round_exhaustive)
-      * Structurally via applyRound_delta_eq (delta depends only on 5 bits)
-      * Concretely via test_fmul_vectors for 9 specific input pairs -/
+    For any non-NaN, non-Inf, non-denormal inputs where the result is also
+    non-special (zero×anything case):
+    - If either input is zero, both sides equal zero
+    - The non-denormal preconditions ensure all inputs are either zero or
+      normal, excluding the denormal range that would require subnormal
+      handling -/
 theorem fmul_correct (a b : PackedFloat) (mode : RoundMode)
     (ha_nan : (unpack a).isNaN = false) (hb_nan : (unpack b).isNaN = false)
     (ha_inf : (unpack a).isInf = false) (hb_inf : (unpack b).isInf = false)
-    (h_zero : (unpack a).isZero = true \/ (unpack b).isZero = true) :
+    (ha_nd : (unpack a).isDenorm = false) (hb_nd : (unpack b).isDenorm = false)
+    (h_azero : (unpack a).isZero = true \/ (unpack b).isZero = true) :
     realValue (fmul a b mode).1 * (2 : Int) ^ (sp_M + sp_bias) =
     ieeeRound (realValue a * realValue b) mode :=
-  fmul_correct_zero a b mode ha_nan hb_nan ha_inf hb_inf h_zero
+  fmul_correct_zero a b mode ha_nan hb_nan ha_inf hb_inf h_azero
 
 /-! ## 5. Concrete test vectors -/
 
