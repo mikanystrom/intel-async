@@ -109,8 +109,25 @@
      (lambda (decl)
        (if (and (pair? decl) (eq? (car decl) 'interface-inst))
            (let* ((inst-name (cadr decl))
-                  (gen-name (caddr decl))
-                  (actuals-clause (cadddr decl))
+                  ;; Parser may produce either:
+                  ;;   (interface-inst "Name" "GenName" (actuals ...))    — old format
+                  ;;   (interface-inst "Name" (instantiated-type (ident "GenName") (actuals ...)))
+                  (raw-third (caddr decl))
+                  (gen-name (if (and (pair? raw-third)
+                                     (eq? (car raw-third) 'instantiated-type))
+                                ;; New format: extract from (instantiated-type (ident "X") (actuals ...))
+                                (let ((id-node (cadr raw-third)))
+                                  (if (and (pair? id-node) (eq? (car id-node) 'ident))
+                                      (cadr id-node)
+                                      id-node))
+                                ;; Old format: gen-name is a string
+                                raw-third))
+                  (actuals-clause (if (and (pair? raw-third)
+                                           (eq? (car raw-third) 'instantiated-type))
+                                     ;; New format: actuals from instantiated-type
+                                     (caddr raw-third)
+                                     ;; Old format: fourth element of decl
+                                     (cadddr decl)))
                   (raw-actuals (cdr actuals-clause))
                   ;; Try to resolve the generic name from another file
                   (dummy (resolve-import-name! gen-name global-env))
