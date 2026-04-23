@@ -213,9 +213,9 @@ type_expr:
   map                      T_MAP T_FROM type_expr T_TO type_expr
   seq                      T_SEQ T_OF type_expr
   set                      T_SET T_OF type_expr
-  array                    T_ARRAY '[' expr T_DOTDOT expr ']' T_OF type_expr
+  array                    T_ARRAY type_expr T_OF type_expr
   open_array               T_ARRAY T_OF type_expr
-  array_enum               T_ARRAY type_name T_OF type_expr
+  subrange                 '[' expr T_DOTDOT expr ']'
   represents               T_REPRESENTS type_expr T_AS encoding
   port_type                T_PORT type_expr
   shared_type              T_SHARED type_expr

@@ -579,9 +579,9 @@ type_expr: { val : TEXT; }
   map        { $$.val := "(map-type " & $1 & " " & $2 & ")" }
   seq        { $$.val := "(seq-type " & $1 & ")" }
   set        { $$.val := "(set-type " & $1 & ")" }
-  array      { $$.val := "(array-type " & $1 & " " & $2 & " " & $3 & ")" }
+  array      { $$.val := "(array-type " & $1 & " " & $2 & ")" }
   open_array { $$.val := "(open-array-type " & $1 & ")" }
-  array_enum { $$.val := "(array-type " & LvalToType($1) & " " & $2 & ")" }
+  subrange   { $$.val := "(subrange-type " & $1 & " " & $2 & ")" }
   represents { $$.val := "(represents-type " & $1 & " " & $2 & ")" }
   port_type  { $$.val := "(port-type " & $1 & ")" }
   shared_type { $$.val := "(shared-type " & $1 & ")" }
