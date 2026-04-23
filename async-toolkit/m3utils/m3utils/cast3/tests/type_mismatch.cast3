@@ -11,7 +11,7 @@ module BadWiring;
   import Buf16;
   reveal T = process
     subcells {
-      var mid : channel(bits[8]);
+      var mid := new(channel(1));
       var s0 : Buf8.T(L, mid);
       var s1 : Buf16.T(mid, R);
     }

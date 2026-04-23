@@ -19,9 +19,9 @@ module Pipeline;
   import Stage;
   reveal T = process
     subcells {
-      var mid : channel(bits[8]);
-      var s0 : new Stage(8, 1).T(L, mid);
-      var s1 : new Stage(8, 0).T(mid, R);
+      var mid := new(channel(1));
+      var s0 := new(Stage(8, 1).T(L, mid));
+      var s1 := new(Stage(8, 0).T(mid, R));
     }
   end;
 begin

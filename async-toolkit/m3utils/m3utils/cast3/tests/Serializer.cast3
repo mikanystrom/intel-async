@@ -59,7 +59,7 @@ module SerDesLink;
   import Des8;
   reveal T = process
     subcells {
-      var link : channel(bits[8]);
+      var link := new(channel(1));
       var tx : Ser8.T(TxIn, link);
       var rx : Des8.T(link, RxOut);
     }

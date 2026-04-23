@@ -39,26 +39,26 @@ module FPFMAPipeline;
   reveal T = process
     subcells {
       (* Inter-stage data channels *)
-      var ch1 : channel(FPFMATypes.fma_data);
-      var ch2 : channel(FPFMATypes.fma_data);
-      var ch3 : channel(FPFMATypes.fma_data);
-      var ch4 : channel(FPFMATypes.fma_data);
-      var ch5 : channel(FPFMATypes.fma_data);
-      var ch6 : channel(FPFMATypes.fma_data);
+      var ch1 := new(channel(1));
+      var ch2 := new(channel(1));
+      var ch3 := new(channel(1));
+      var ch4 := new(channel(1));
+      var ch5 := new(channel(1));
+      var ch6 := new(channel(1));
 
       (* Raw value channels for special-case bypass *)
-      var rawA : channel(bits[32]);
-      var rawB : channel(bits[32]);
-      var rawC : channel(bits[32]);
+      var rawA := new(channel(1));
+      var rawB := new(channel(1));
+      var rawC := new(channel(1));
 
       (* Pipeline stages *)
-      var s1 : new FPFMAUnpack.T(A, B, C, ch1, rawA, rawB, rawC);
-      var s2 : new FPFMAMultiply.T(ch1, rawA, rawB, rawC, ch2);
-      var s3 : new FPFMAAlign.T(ch2, ch3);
-      var s4 : new FPFMAAdd.T(ch3, ch4);
-      var s5 : new FPFMANormalize.T(ch4, ch5);
-      var s6 : new FPFMARound.T(ch5, Mode, ch6);
-      var s7 : new FPFMAPack.T(ch6, Result, Flags);
+      var s1 := new(FPFMAUnpack.T(A, B, C, ch1, rawA, rawB, rawC));
+      var s2 := new(FPFMAMultiply.T(ch1, rawA, rawB, rawC, ch2));
+      var s3 := new(FPFMAAlign.T(ch2, ch3));
+      var s4 := new(FPFMAAdd.T(ch3, ch4));
+      var s5 := new(FPFMANormalize.T(ch4, ch5));
+      var s6 := new(FPFMARound.T(ch5, Mode, ch6));
+      var s7 := new(FPFMAPack.T(ch6, Result, Flags));
     }
   end;
 

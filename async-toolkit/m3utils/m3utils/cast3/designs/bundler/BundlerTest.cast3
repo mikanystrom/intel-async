@@ -48,15 +48,15 @@ module BundlerTest;
   reveal Top = process
     subcells {
       (* Internal channels *)
-      var word_in : channel(BundlerTypes.word);
-      var chunked : channel(BundlerTypes.chunk_array);
-      var word_out : channel(BundlerTypes.word);
+      var word_in := new(channel(1));
+      var chunked := new(channel(1));
+      var word_out := new(channel(1));
 
       (* Process instances *)
-      var src : new Source(word_in);
-      var w2c : new WordToChunks.T(word_in, chunked);
-      var c2w : new ChunksToWord.T(chunked, word_out);
-      var sink : new Sink(word_out);
+      var src := new(Source(word_in));
+      var w2c := new(WordToChunks.T(word_in, chunked));
+      var c2w := new(ChunksToWord.T(chunked, word_out));
+      var sink := new(Sink(word_out));
     }
   end;
 begin

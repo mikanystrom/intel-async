@@ -11,8 +11,8 @@ module MultiConsumer;
 
   reveal T = process
     subcells {
-      var ch : channel(nat[8]);
-      var provider : new MultiProvider.T(ch);
+      var ch := new(channel(1));
+      var provider := new(MultiProvider.T(ch));
     }
   end;
 begin

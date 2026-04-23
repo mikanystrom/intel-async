@@ -33,21 +33,21 @@ module FPMulPipeline;
   reveal T = process
     subcells {
       (* Inter-stage data channels *)
-      var ch1 : channel(FPPipelineTypes.stage_data);
-      var ch2 : channel(FPPipelineTypes.stage_data);
-      var ch3 : channel(FPPipelineTypes.stage_data);
-      var ch4 : channel(FPPipelineTypes.stage_data);
+      var ch1 := new(channel(1));
+      var ch2 := new(channel(1));
+      var ch3 := new(channel(1));
+      var ch4 := new(channel(1));
 
       (* Raw value channels for special-case bypass *)
-      var rawA : channel(bits[32]);
-      var rawB : channel(bits[32]);
+      var rawA := new(channel(1));
+      var rawB := new(channel(1));
 
       (* Pipeline stages *)
-      var s1 : new FPMulUnpack.T(A, B, ch1, rawA, rawB);
-      var s2 : new FPMulMultiply.T(ch1, rawA, rawB, ch2);
-      var s3 : new FPMulNormalize.T(ch2, ch3);
-      var s4 : new FPMulRound.T(ch3, Mode, ch4);
-      var s5 : new FPMulPack.T(ch4, Result, Flags);
+      var s1 := new(FPMulUnpack.T(A, B, ch1, rawA, rawB));
+      var s2 := new(FPMulMultiply.T(ch1, rawA, rawB, ch2));
+      var s3 := new(FPMulNormalize.T(ch2, ch3));
+      var s4 := new(FPMulRound.T(ch3, Mode, ch4));
+      var s5 := new(FPMulPack.T(ch4, Result, Flags));
     }
   end;
 

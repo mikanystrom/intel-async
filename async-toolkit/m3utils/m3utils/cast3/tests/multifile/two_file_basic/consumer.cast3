@@ -6,8 +6,8 @@ module Consumer;
   import Provider;
   reveal T = process
     subcells {
-      var ch : channel(nat[8]);
-      var p : new Provider.T(ch);
+      var ch := new(channel(1));
+      var p := new(Provider.T(ch));
     }
   end;
 begin end Consumer.

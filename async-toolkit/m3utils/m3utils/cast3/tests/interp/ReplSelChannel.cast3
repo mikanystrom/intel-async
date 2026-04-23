@@ -48,9 +48,9 @@ end ReplSelChannel.
 module ReplSelChannel;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
-      var src : new CmdSrc.T(c);
-      var hdl : new CmdHandler.T(c, Done);
+      var c := new(channel(1));
+      var src := new(CmdSrc.T(c));
+      var hdl := new(CmdHandler.T(c, Done));
     }
   end;
 begin end ReplSelChannel.

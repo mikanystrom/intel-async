@@ -17,9 +17,9 @@ end Top.
 module Top;
   reveal T = process
     subcells {
-      var c : channel(bits[8]);
-      var d : channel(bits[8]);
-      var b : new Buf(8).T(c, d);
+      var c := new(channel(1));
+      var d := new(channel(1));
+      var b := new(Buf(8).T(c, d));
     }
   end;
 begin end Top.

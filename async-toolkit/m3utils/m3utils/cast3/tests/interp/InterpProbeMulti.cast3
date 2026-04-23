@@ -58,11 +58,11 @@ module ProbeTop;
   import SourceP, ForwarderP, SinkP;
   reveal T = process
     subcells {
-      var c1 : channel(nat[8]);
-      var c2 : channel(nat[8]);
-      var src : new SourceP.T(Out => c1);
-      var fwd : new ForwarderP.T(L => c1, R => c2);
-      var snk : new SinkP.T(In => c2);
+      var c1 := new(channel(1));
+      var c2 := new(channel(1));
+      var src := new(SourceP.T(Out => c1));
+      var fwd := new(ForwarderP.T(L => c1, R => c2));
+      var snk := new(SinkP.T(In => c2));
     }
   end;
 begin

@@ -47,10 +47,10 @@ module DualGCD;
   import GCDUnit;
   reveal T = process
     subcells {
-      var r0 : channel(nat[W]);
-      var r1 : channel(nat[W]);
-      var g0 : new GCDUnit(W).T(In0, r0);
-      var g1 : new GCDUnit(W).T(In1, r1);
+      var r0 := new(channel(1));
+      var r1 := new(channel(1));
+      var g0 := new(GCDUnit(W).T(In0, r0));
+      var g1 := new(GCDUnit(W).T(In1, r1));
     }
     chp {
       *[ [ #r0 -> var v : nat[W]; begin r0?v; Result!v end

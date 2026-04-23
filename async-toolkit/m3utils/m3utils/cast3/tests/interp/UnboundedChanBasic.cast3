@@ -35,9 +35,9 @@ end UnboundedChanBasic.
 module UnboundedChanBasic;
   reveal T = process
     subcells {
-      var c : channel(int);
-      var src : new UBSrc.T(c);
-      var snk : new UBSnk.T(c, Done);
+      var c := new(channel(1));
+      var src := new(UBSrc.T(c));
+      var snk := new(UBSnk.T(c, Done));
     }
   end;
 begin end UnboundedChanBasic.

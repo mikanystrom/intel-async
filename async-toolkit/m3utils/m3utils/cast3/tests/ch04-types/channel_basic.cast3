@@ -23,7 +23,7 @@ module ChannelBasicPipe;
   import ChannelBasicBuf;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
+      var c := new(channel(1));
       var s0 : ChannelBasicBuf.T(L, c);
       var s1 : ChannelBasicBuf.T(c, R);
     }

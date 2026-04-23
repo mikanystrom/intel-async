@@ -11,7 +11,7 @@ module DirErr;
   import Src;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
+      var c := new(channel(1));
       var a : Src.T(c);
       var b : Src.T(c);
     }

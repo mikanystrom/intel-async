@@ -13,9 +13,9 @@ module BadWire;
   import Sink;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
-      var src : new Source(8).T(c);
-      var snk : new Sink(8).T(c);
+      var c := new(channel(1));
+      var src := new(Source(8).T(c));
+      var snk := new(Sink(8).T(c));
     }
   end;
 begin

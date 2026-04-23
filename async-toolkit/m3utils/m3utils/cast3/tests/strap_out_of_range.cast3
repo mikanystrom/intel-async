@@ -11,10 +11,10 @@ end StrapOOR.
 module StrapOOR;
   reveal T = process
     subcells {
-      var ch1 : channel(bits[8]);
-      var ch2 : channel(bits[8]);
+      var ch1 := new(channel(1));
+      var ch2 := new(channel(1));
       (* Strap value 32 is out of range for nat[0..31] *)
-      var s0 : new StrapOOR.T(32, ch1, ch2);
+      var s0 := new(StrapOOR.T(32, ch1, ch2));
     }
   end;
 begin

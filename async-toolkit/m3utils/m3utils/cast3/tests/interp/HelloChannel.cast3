@@ -35,9 +35,9 @@ end HelloChannel.
 module HelloChannel;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
-      var src : new Source.T(c);
-      var sink : new Sink.T(c, Done);
+      var c := new(channel(1));
+      var src := new(Source.T(c));
+      var sink := new(Sink.T(c, Done));
     }
   end;
 begin end HelloChannel.
