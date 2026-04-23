@@ -36,6 +36,22 @@
 
 \begin{document}
 \maketitle
+
+\begin{abstract}
+This report documents the formal verification of IEEE~754
+floating-point addition and multiplication in CHP-3, a hardware
+description language for verified asynchronous circuit design.
+Proof attempts in Lean~4 revealed two implementation bugs ---
+missing guard/round/sticky bits in the addition alignment step,
+and missing rounding in the multiply pipeline.  After fixing the
+CHP-3 source, all five proof obligations were discharged
+\emph{universally} (for all inputs) using Lean~4 with Mathlib,
+with zero \texttt{sorry} markers.  The pipeline refinement proofs
+are definitional equalities: the decomposed pipeline computes
+exactly the same function as the monolithic version.
+\end{abstract}
+
+\newpage
 \tableofcontents
 \newpage
 
@@ -59,8 +75,9 @@ The system comprises three co-designed components:
   blocks, based on Hoare's CSP~\cite{hoare} as adapted by
   Martin~\cite{martin90} for hardware: send, receive, probe,
   guarded selection, repetition.
-\item[CDB-3] A contract database tracking refinement claims,
-  evidence, and trust levels across the design hierarchy.
+\item[CDB-3] A contract database~\cite{euclid} tracking
+  refinement claims, evidence, and trust levels across the
+  design hierarchy.
 \end{description}
 
 The key insight is that Modula-3's module system ---
@@ -587,6 +604,12 @@ inputs, not just test vectors.
   ``MScheme: Modula-3/Scheme interoperability and comparable
   systems,''
   Internal report, Intel Labs, 2026.
+
+\bibitem{euclid}
+  Claude (Anthropic) and M.~Nystr\"om,
+  ``Euclid's Elements as a contract database: mapping plane
+  geometry into the ten-entity, fifteen-relationship framework,''
+  Internal report, March 2026.
 
 \bibitem{goldberg}
   D.~Goldberg,
