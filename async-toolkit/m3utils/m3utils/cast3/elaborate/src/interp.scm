@@ -2953,61 +2953,17 @@
 ;; then fall back to port-signature matching.
 (define (find-leaf-proc procs inst)
   (let* ((source-intf-node (find-tagged-child inst 'source-intf))
-         (source-name (if source-intf-node (cadr source-intf-node) #f))
-         ;; Also try extracting name from (instantiated-type ...).
-         ;; The elaborator produces instances like:
-         ;;   (instance "src" (instantiated-type (ident "Source") (actuals ...))
-         ;;                   (actuals) (bindings))
-         ;; or:
-         ;;   (instance "adder" (instantiated-type
-         ;;                       (field-access (ident "FPAddSP") "Adder")
-         ;;                       (actuals ...))
-         ;;                     (actuals) (bindings))
-         (inst-type-node (if (not source-name) (caddr inst) #f))
-         (instantiated-name
-          (if (and inst-type-node (pair? inst-type-node)
-                   (eq? (car inst-type-node) 'instantiated-type))
-              (let ((name-expr (cadr inst-type-node)))
-                (cond
-                  ;; (ident "Source") -> "Source"
-                  ((and (pair? name-expr) (eq? (car name-expr) 'ident))
-                   (cadr name-expr))
-                  ;; (field-access (ident "FPAddSP") "Adder") -> "Adder"
-                  ((and (pair? name-expr) (eq? (car name-expr) 'field-access))
-                   (caddr name-expr))
-                  (else #f)))
-              #f))
-         ;; For field-access, also get the module name for matching
-         (instantiated-module
-          (if (and inst-type-node (pair? inst-type-node)
-                   (eq? (car inst-type-node) 'instantiated-type))
-              (let ((name-expr (cadr inst-type-node)))
-                (if (and (pair? name-expr) (eq? (car name-expr) 'field-access)
-                         (pair? (cadr name-expr)) (eq? (car (cadr name-expr)) 'ident))
-                    (cadr (cadr name-expr))
-                    #f))
-              #f))
-         ;; Use source-name if available, else try instantiated-name
-         (match-name (or source-name instantiated-name)))
-    (if match-name
-        ;; Match by name: try (module-name, type-name) pair first,
-        ;; then just type-name.
+         (source-name (if source-intf-node (cadr source-intf-node) #f)))
+    (if source-name
+        ;; Match by source interface/module name
         (let loop ((ps procs))
           (cond
             ((null? ps)
              (error (string-append "No leaf process for instance: "
-                                   (cadr inst) " (name: " match-name ")")))
+                                   (cadr inst) " (source: " source-name ")")))
             ((and (pair? (car ps)) (eq? (car (car ps)) 'process)
-                  (find-tagged-child (car ps) 'chp)
-                  (or
-                   ;; Exact match: (process "FPAddSP" "Adder" ...) matches
-                   ;; field-access module="FPAddSP" type="Adder"
-                   (and instantiated-module
-                        (string=? (cadr (car ps)) instantiated-module)
-                        (string=? (caddr (car ps)) match-name))
-                   ;; Type-name match: (process "FPAddSP_test" "Source" ...)
-                   ;; matches (ident "Source")
-                   (string=? (caddr (car ps)) match-name)))
+                  (string=? (cadr (car ps)) source-name)
+                  (find-tagged-child (car ps) 'chp))
              (car ps))
             (else (loop (cdr ps)))))
         ;; Fallback: match by port signature
@@ -3232,22 +3188,9 @@
                      (leaf-chp (if leaf-chp-node (cadr leaf-chp-node)
                                    (error (string-append
                                            "No CHP body for " inst-name))))
-                     ;; Build port→channel rename mapping.
-                     ;; First try the (bindings ...) clause.  If empty,
-                     ;; try extracting positional actuals from
-                     ;; (instantiated-type ... (actuals ...)).
+                     ;; Build port→channel rename mapping
                      (bindings-clause (find-tagged-child inst 'bindings))
-                     (bindings-raw (if bindings-clause (cdr bindings-clause) '()))
-                     (bindings
-                      (if (not (null? bindings-raw))
-                          bindings-raw
-                          ;; Extract from instantiated-type actuals
-                          (let ((itype (caddr inst)))
-                            (if (and (pair? itype)
-                                     (eq? (car itype) 'instantiated-type))
-                                (let ((act (find-tagged-child itype 'actuals)))
-                                  (if act (cdr act) '()))
-                                '()))))
+                     (bindings (if bindings-clause (cdr bindings-clause) '()))
                      (mapping (build-port-mapping leaf-ports bindings))
                      ;; Rename ports in the CHP body
                      (renamed-chp (rename-ports leaf-chp mapping)))
