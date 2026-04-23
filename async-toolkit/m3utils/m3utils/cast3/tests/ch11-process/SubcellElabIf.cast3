@@ -7,7 +7,7 @@ module SubcellElabIf;
 
   reveal T = process
     subcells {
-      [ N = 1 -> var buf : ProcessChpOnly.T(L, R); ]
+      [ N = 1 -> var buf := new(ProcessChpOnly.T(L, R)); ]
     }
   end;
 begin
