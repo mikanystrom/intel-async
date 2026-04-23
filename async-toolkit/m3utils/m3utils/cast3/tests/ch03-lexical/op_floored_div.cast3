@@ -10,8 +10,10 @@ module OpFlooredDiv;
   reveal T = process
     chp {
       var x : nat[8];
+      begin
       x := 10;
       R!x
+      end
     }
   end;
 begin

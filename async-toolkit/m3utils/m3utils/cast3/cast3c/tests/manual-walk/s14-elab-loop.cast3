@@ -5,9 +5,9 @@ end S14ElabLoop.
 module S14ElabLoop;
   reveal T = process
     subcells {
-      <i : 4 :
-        var c[i] := new(channel(nat[8]));
-      >
+      (; i : 4 :
+        var c[i] : channel(nat[8]);
+      )
     }
   end;
 begin

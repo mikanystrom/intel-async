@@ -31,9 +31,9 @@ module SimtimeBasicTop;
   import SimtimeSource, SimtimeSink;
   reveal T = process
     subcells {
-      var c := new(channel(nat[8]));
-      var src := new(SimtimeSource.T(Out => c));
-      var snk := new(SimtimeSink.T(In => c));
+      var c : channel(nat[8]);
+      var src : new SimtimeSource.T(Out => c);
+      var snk : new SimtimeSink.T(In => c);
     }
   end;
 begin end SimtimeBasicTop.

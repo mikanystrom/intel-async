@@ -36,9 +36,9 @@ end BoundedChanVerify.
 module BoundedChanVerify;
   reveal T = process
     subcells {
-      var c := new(channel(nat[8]));
-      var src := new(BCSrc.T(c));
-      var snk := new(BCSnk.T(c, Done));
+      var c : channel(nat[8]);
+      var src : new BCSrc.T(c);
+      var snk : new BCSnk.T(c, Done);
     }
   end;
 begin end BoundedChanVerify.

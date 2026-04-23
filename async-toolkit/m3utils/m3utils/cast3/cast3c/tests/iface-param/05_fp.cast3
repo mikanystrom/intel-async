@@ -41,10 +41,10 @@ end Top.
 module Top;
   reveal T = process
     subcells {
-      var a := new(channel(bits[32]));
-      var b := new(channel(bits[32]));
-      var r := new(channel(bits[32]));
-      var add := new(FPAddSP.T(a, b, r));
+      var a : channel(bits[32]);
+      var b : channel(bits[32]);
+      var r : channel(bits[32]);
+      var add : new FPAddSP.T(a, b, r);
     }
   end;
 begin

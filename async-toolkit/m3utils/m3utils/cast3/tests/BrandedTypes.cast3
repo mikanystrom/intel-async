@@ -14,7 +14,6 @@ module BrandedTypes;
          B!a       (* PASS (was ERROR with branding): addr_a # addr_b *)
          end
        ]
-      end
     }
   end;
 begin

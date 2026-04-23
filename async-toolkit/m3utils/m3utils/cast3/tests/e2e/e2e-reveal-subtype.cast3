@@ -15,11 +15,13 @@ module Child;
   reveal T = process
     chp {
       *[ var x : nat[8];
-         L?x;
          var y : nat[8];
+         begin
+         L?x;
          y := x + 1;
          assert(y = x + 1, "increment correct");
          R!y
+         end
        ]
     }
   end;

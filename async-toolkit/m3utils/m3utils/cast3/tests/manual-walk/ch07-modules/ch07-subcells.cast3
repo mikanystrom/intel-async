@@ -5,7 +5,7 @@ end Sub.
 module Sub;
   reveal T = process (-L : port nat[8]; +R : port nat[8]) =
   subcells {
-    var mid := new(channel(nat[8]));
+    var mid : channel(nat[8]);
   }
   end;
 begin

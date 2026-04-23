@@ -10,11 +10,13 @@ module TaskTest;
     chp {
       task forward_doubled() = begin
         var x : nat[8];
-        L?x;
         var y : nat[8];
+        begin
+        L?x;
         y := x * 2;
         assert(y = x * 2, "double correct");
         R!y
+        end
       end;
 
       begin

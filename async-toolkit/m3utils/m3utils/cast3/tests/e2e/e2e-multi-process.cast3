@@ -21,12 +21,14 @@ module Source;
   reveal T = process
     chp {
       var i : nat[8];
+      begin
       i := 10;
       Out!i;
       i := 20;
       Out!i;
       i := 30;
       Out!i
+      end
     }
   end;
 begin end Source.
@@ -35,11 +37,13 @@ module Stage;
   reveal T = process
     chp {
       *[ var x : nat[8];
-         In?x;
          var y : nat[8];
+         begin
+         In?x;
          y := x + 1;
          assert(y = x + 1, "stage increment");
          Out!y
+         end
        ]
     }
   end;
@@ -49,6 +53,7 @@ module Sink;
   reveal T = process
     chp {
       var v1, v2, v3 : nat[8];
+      begin
       In?v1;
       assert(v1 = 11, "first value 10+1=11");
       print(v1);
@@ -62,6 +67,7 @@ module Sink;
       print(v3);
 
       R!v3
+      end
     }
   end;
 begin end Sink.
@@ -69,11 +75,11 @@ begin end Sink.
 module Pipeline;
   reveal T = process
     subcells {
-      var c1 := new(channel(nat[8]));
-      var c2 := new(channel(nat[8]));
-      var src := new(Source.T(c1));
-      var mid := new(Stage.T(c1, c2));
-      var sink := new(Sink.T(c2, R));
+      var c1 : channel(nat[8]);
+      var c2 : channel(nat[8]);
+      var src : new Source.T(c1);
+      var mid : new Stage.T(c1, c2);
+      var sink : new Sink.T(c2, R);
     }
   end;
 begin end Pipeline.
