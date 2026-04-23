@@ -162,9 +162,26 @@
 (define (set-base-type t)  (cadr t))
 
 ;; array-type
-(define (array-lo t)       (cadr t))
-(define (array-hi t)       (caddr t))
-(define (array-elem-type t)(cadddr t))
+;; Two formats:
+;;   Old: (array-type lo hi elem-type)   — lo/hi are int-lit nodes
+;;   New: (array-type index-type elem-type) — index-type is subrange-type
+;; Detect: if (caddr t) is a type node (pair with a *-type tag),
+;; it's the new format; otherwise it's the old format.
+(define (array-lo t)
+  (if (and (pair? (cadr t))
+           (memq (car (cadr t)) '(subrange-type)))
+      (cadr (cadr t))    ;; new: extract lo from subrange-type
+      (cadr t)))          ;; old: lo directly
+(define (array-hi t)
+  (if (and (pair? (cadr t))
+           (memq (car (cadr t)) '(subrange-type)))
+      (caddr (cadr t))   ;; new: extract hi from subrange-type
+      (caddr t)))         ;; old: hi directly
+(define (array-elem-type t)
+  (if (and (pair? (cadr t))
+           (memq (car (cadr t)) '(subrange-type)))
+      (caddr t)          ;; new: elem is 3rd element
+      (cadddr t)))        ;; old: elem is 4th element
 
 ;; open-array-type: (open-array-type element-type)
 (define (open-array-elem-type t) (cadr t))
