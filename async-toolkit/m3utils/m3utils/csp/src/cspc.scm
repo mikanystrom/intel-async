@@ -811,6 +811,8 @@
         ((bits?          x)  (get-designator-id (cadr x)))
         ((array-access?  x)  (get-designator-id (cadr x)))
         ((member-access? x)  (get-designator-id (cadr x)))
+        ;; CHP-3: bare literals in RHS of array-assign — synthetic id
+        ((and (chp3-mode?) (number? x)) '__literal)
         (else (error "get-designator-id : not a designator : " x))))
 
 (define (get-designator-depend-ids x)
