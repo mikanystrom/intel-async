@@ -189,9 +189,13 @@
                      ;; Check for array port type
                      (if (and (pair? ty) (eq? (car ty) 'array-type))
                          ;; Port array: expand to individual ports
-                         (let* ((lo   (cast3c-lit-value (cadr ty) 0))
-                                (hi   (cast3c-lit-value (caddr ty) 0))
-                                (elem (cadddr ty))
+                         ;; New format: (array-type index-type elem-type)
+                         (let* ((idx  (cadr ty))
+                                (lo   (if (and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
+                                          (cast3c-lit-value (cadr idx) 0) 0))
+                                (hi   (if (and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
+                                          (cast3c-lit-value (caddr idx) 0) 0))
+                                (elem (caddr ty))
                                 (width (cast3c-type-bit-width elem)))
                            (let loop ((idx lo) (acc '()))
                              (if (> idx hi)

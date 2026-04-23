@@ -220,14 +220,25 @@
 ;; (qualified-type "Source" "T") -> "Source"
 ;; (named-type "Buffer") -> "Buffer"
 ;; (process-type ...) -> #f (caller must use source-intf)
+(define (cast3c-topo-extract-name x)
+  ;; Extract a string name from an S-expression node
+  (cond ((string? x) x)
+        ((and (pair? x) (eq? (car x) 'ident)) (cadr x))
+        ((and (pair? x) (eq? (car x) 'field-access)) (cast3c-topo-extract-name (cadr x)))
+        ((and (pair? x) (eq? (car x) 'instantiated-type)) (cast3c-topo-extract-name (cadr x)))
+        ((and (pair? x) (eq? (car x) 'inst-type)) (cast3c-topo-extract-name (cadr x)))
+        ((and (pair? x) (eq? (car x) 'named-type)) (cast3c-topo-extract-name (cadr x)))
+        (else (stringify x))))
+
 (define (cast3c-instance-proc-name type-expr)
   (cond
     ((and (pair? type-expr) (eq? (car type-expr) 'qualified-type))
      (cadr type-expr))
-    ((and (pair? type-expr) (eq? (car type-expr) 'named-type))
-     (cadr type-expr))
+    ((and (pair? type-expr) (memq (car type-expr)
+           '(named-type instantiated-type inst-type field-access ident)))
+     (cast3c-topo-extract-name type-expr))
     ((and (pair? type-expr) (eq? (car type-expr) 'process-type))
-     #f)  ;; inline process-type — caller uses source-intf
+     #f)
     ((string? type-expr) type-expr)
     (else (error (string-append "cast3c-topology: cannot extract process name from: "
                                 (stringify type-expr))))))

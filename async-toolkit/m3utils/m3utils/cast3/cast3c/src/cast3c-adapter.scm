@@ -800,7 +800,7 @@
        (display "cast3c warning: unresolved inst-type '")
        (display (cadr ty))
        (display ".")
-       (display (cadddr ty))
+       (display (if (> (length ty) 3) (cadddr ty) "?"))
        (display "', treating as unbounded integer")
        (newline)
        '(integer #f #f () ())))
