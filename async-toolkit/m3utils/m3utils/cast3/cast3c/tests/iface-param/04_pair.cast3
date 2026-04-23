@@ -43,10 +43,10 @@ end Top.
 module Top;
   reveal T = process
     subcells {
-      var ca : channel(nat[8]);
-      var cb : channel(nat[16]);
-      var co : channel(nat[24]);
-      var p : new HalfFull.T(ca, cb, co);
+      var ca := new(channel(1));
+      var cb := new(channel(1));
+      var co := new(channel(1));
+      var p := new(HalfFull.T(ca, cb, co));
     }
   end;
 begin

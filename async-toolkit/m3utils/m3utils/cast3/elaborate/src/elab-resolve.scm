@@ -74,12 +74,16 @@
         ((set-type)
          `(set-type ,(resolve-type (cadr texpr) env)))
 
-        ((array-type)
-         ;; Fixed array: (array-type lo hi element-type)
+        ((subrange-type)
          (let ((lo (eval-const (cadr texpr) env))
-               (hi (eval-const (caddr texpr) env))
-               (elem (resolve-type (cadddr texpr) env)))
-           `(array-type ,lo ,hi ,elem)))
+               (hi (eval-const (caddr texpr) env)))
+           `(subrange-type ,lo ,hi)))
+
+        ((array-type)
+         ;; Array: (array-type index-type element-type)
+         (let ((idx (resolve-type (cadr texpr) env))
+               (elem (resolve-type (caddr texpr) env)))
+           `(array-type ,idx ,elem)))
 
         ;; Open array: (open-array-type element-type)
         ;; Only legal in procedure parameters and ghost variables.
@@ -711,24 +715,32 @@
               (loop (cdr items) acc)
               (case (car item)
                 ((chan-decl)
-                 ;; (chan-decl "name" type-expr [(slack expr)])
-                 ;; Slack expression is evaluated in the current env so
-                 ;; generic parameters like S resolve to a literal.
-                 (let* ((slack-clause (cdddr item))
-                        (slack-evaled
-                         (if (and (not (null? slack-clause))
-                                  (pair? (car slack-clause))
-                                  (eq? (caar slack-clause) 'slack))
-                             (let ((v (eval-const (cadr (car slack-clause)) env)))
-                               (list (list 'slack
-                                           (if (number? v)
-                                               (list 'int-lit v)
-                                               v))))
-                             '()))
-                        (resolved (cons 'chan-decl
-                                        (cons (cadr item)
-                                              (cons (resolve-type (caddr item) env)
-                                                    slack-evaled)))))
+                 ;; New format: (chan-decl "name" (slack expr))
+                 ;; Old format: (chan-decl "name" type-expr [(slack expr)])
+                 ;; Channel type is inferred from port connections.
+                 (let* ((third (caddr item))
+                        (resolved
+                         (if (and (pair? third) (eq? (car third) 'slack))
+                             ;; New format: slack only
+                             (let ((v (eval-const (cadr third) env)))
+                               `(chan-decl ,(cadr item)
+                                           (slack ,(if (number? v)
+                                                       (list 'int-lit v) v))))
+                             ;; Old format: type + optional slack
+                             (let* ((slack-clause (cdddr item))
+                                    (slack-evaled
+                                     (if (and (not (null? slack-clause))
+                                              (pair? (car slack-clause))
+                                              (eq? (caar slack-clause) 'slack))
+                                         (let ((v (eval-const (cadr (car slack-clause)) env)))
+                                           (list (list 'slack
+                                                       (if (number? v)
+                                                           (list 'int-lit v) v))))
+                                         '())))
+                               (cons 'chan-decl
+                                     (cons (cadr item)
+                                           (cons (resolve-type third env)
+                                                 slack-evaled)))))))
                    (loop (cdr items) (cons resolved acc))))
 
                 ((instance new-instance)

@@ -32,9 +32,9 @@ end Top.
 module Top;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
-      var d : channel(nat[8]);
-      var lst : new Finite8List.T(c, d);
+      var c := new(channel(1));
+      var d := new(channel(1));
+      var lst := new(Finite8List.T(c, d));
     }
   end;
 begin

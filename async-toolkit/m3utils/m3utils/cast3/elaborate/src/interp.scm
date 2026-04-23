@@ -2209,12 +2209,25 @@
     ;; Open array: default is empty
     ((eq? (car ty) 'open-array-type) (list 'open-array 0 -1 '()))
     ;; Fixed-size array: vector-backed for O(1) access
+    ;; New format: (array-type index-type elem-type)
     ((eq? (car ty) 'array-type)
-     (let* ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                    (cadr (cadr ty)) (cadr ty)))
-            (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
-                    (cadr (caddr ty)) (caddr ty)))
-            (elem-ty (cadddr ty))
+     (let* ((idx-type (cadr ty))
+            (elem-ty (caddr ty))
+            ;; Extract lo/hi from index type
+            (lo (cond
+                 ((and (pair? idx-type)
+                       (memq (car idx-type) '(subrange-type nat-type)))
+                  (let ((v (cadr idx-type)))
+                    (if (and (pair? v) (eq? (car v) 'int-lit)) (cadr v) v)))
+                 ((and (pair? idx-type) (eq? (car idx-type) 'int-lit))
+                  (cadr idx-type))
+                 (else idx-type)))
+            (hi (cond
+                 ((and (pair? idx-type)
+                       (memq (car idx-type) '(subrange-type nat-type)))
+                  (let ((v (caddr idx-type)))
+                    (if (and (pair? v) (eq? (car v) 'int-lit)) (cadr v) v)))
+                 (else 0)))
             (size (if (and (number? lo) (number? hi)) (+ (- hi lo) 1) 0))
             (elem-default (type-default elem-ty)))
        (if (and (> size 0) (<= size *vec-array-max-size*))
