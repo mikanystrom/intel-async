@@ -21,13 +21,15 @@ module ProcTest;
   reveal T = process
     chp {
       *[ var x : nat[16];
-         L?x;
          var r : result;
+         begin
+         L?x;
          r := split(x);
          assert(r.lo = (x & 255), "lo byte correct");
          assert(r.hi = ((x >> 8) & 255), "hi byte correct");
          Lo!r.lo;
          Hi!r.hi
+         end
        ]
     }
   end;

@@ -1,6 +1,4 @@
-(* Ch3: arithmetic operators +, -, *, /, % via compound assignment *)
-(* Note: binary infix +, -, *, /, % are broken in the current parser. *)
-(* We use compound assignment forms +=, -=, *=, /=, %= instead.      *)
+(* Ch3: arithmetic operators +, -, *, /, % *)
 interface OpArithmetic;
   type T <: process (+R : port nat[8]);
 end OpArithmetic.
@@ -9,13 +7,15 @@ module OpArithmetic;
   reveal T = process
     chp {
       var x : nat[8];
+      begin
       x := 10;
-      x += 3;
-      x -= 1;
-      x *= 2;
-      x /= 3;
-      x %= 7;
+      x := x + 3;
+      x := x - 1;
+      x := x * 2;
+      x := x / 3;
+      x := x % 7;
       R!x
+      end
     }
   end;
 begin

@@ -6,14 +6,17 @@ interface Buffer(W : nat);
 end Buffer.
 
 interface Buffer8 = Buffer(8);
+end Buffer8.
 
 module Buffer;
   reveal T = process
     chp {
       *[ var x : bits[W];
+         begin
          L?x;
          assert(x >= 0, "received value non-negative");
          R!x
+         end
        ]
     }
   end;

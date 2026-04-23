@@ -21,10 +21,12 @@ module Worker;
   reveal T = process
     chp {
       var x : nat[8];
+      begin
       x := cfg;
       assert(x = 42, "shared var should be 42");
       print(x);
       R!x
+      end
     }
   end;
 begin end Worker.

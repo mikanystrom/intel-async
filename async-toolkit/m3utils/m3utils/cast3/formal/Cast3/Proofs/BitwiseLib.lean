@@ -170,4 +170,47 @@ theorem xor_and_one_self (a b : Nat) :
     ((a &&& 1) ^^^ (b &&& 1)) &&& 1 = (a &&& 1) ^^^ (b &&& 1) :=
   and_one_of_le_one (xor_le_one (and_one_le_one a) (and_one_le_one b))
 
+/-! ## Multiplication by power of 2 -/
+
+/-- 2^(n.log2) ≤ n for n > 0 -/
+theorem pow_log2_le (n : Nat) (hn : n ≠ 0) : 2 ^ n.log2 ≤ n :=
+  Nat.le_of_not_lt fun h => absurd ((Nat.log2_lt hn).mpr h) (Nat.lt_irrefl _)
+
+/-- n < 2^(n.log2 + 1) for n > 0 -/
+theorem lt_pow_succ_log2 (n : Nat) (hn : n ≠ 0) : n < 2 ^ (n.log2 + 1) :=
+  (Nat.log2_lt hn).mp (Nat.lt.base _)
+
+/-- (n * 2^k) >>> k = n -/
+theorem shiftRight_mul_pow2 (n k : Nat) : (n * 2 ^ k) >>> k = n := by
+  rw [Nat.shiftRight_eq_div_pow]
+  exact Nat.mul_div_cancel n (Nat.two_pow_pos k)
+
+/-- (n * 2^k) &&& (2^k - 1) = 0 : the lower k bits of n * 2^k are all zero -/
+theorem and_mul_pow2_mask_zero (n k : Nat) : (n * 2 ^ k) &&& (2 ^ k - 1) = 0 := by
+  rw [show n * 2 ^ k = n <<< k from (Nat.shiftLeft_eq n k).symm]
+  apply Nat.eq_of_testBit_eq; intro i
+  simp only [Nat.testBit_and, Nat.testBit_shiftLeft, Nat.testBit_two_pow_sub_one,
+             Nat.zero_testBit]
+  by_cases hi : i < k
+  · simp [hi, show ¬(i ≥ k) from by omega]
+  · simp [show ¬(i < k) from hi]
+
+/-- log2(n * 2^k) = log2(n) + k for n > 0 -/
+theorem log2_mul_pow2 (n j : Nat) (hn : n ≠ 0) : (n * 2 ^ j).log2 = n.log2 + j := by
+  have hn2 : n * 2 ^ j ≠ 0 := Nat.ne_of_gt
+    (Nat.mul_pos (Nat.pos_of_ne_zero hn) (Nat.two_pow_pos j))
+  apply Nat.le_antisymm
+  · rw [← Nat.lt_succ_iff, Nat.log2_lt hn2]
+    have h1 := lt_pow_succ_log2 n hn
+    have h2 : 2 ^ (n.log2 + j + 1) = 2 ^ (n.log2 + 1) * 2 ^ j := by
+      rw [show n.log2 + j + 1 = (n.log2 + 1) + j from by omega, Nat.pow_add]
+    rw [h2]; exact Nat.mul_lt_mul_of_pos_right h1 (Nat.two_pow_pos j)
+  · exact Nat.le_of_not_lt fun h => by
+      rw [Nat.log2_lt hn2] at h
+      rw [show n.log2 + j = n.log2 + j from rfl, Nat.pow_add] at h
+      have : 2 ^ j * n < 2 ^ j * 2 ^ n.log2 := by
+        rw [Nat.mul_comm (2^j) n, Nat.mul_comm (2^j) (2^n.log2)]; exact h
+      exact absurd (Nat.lt_of_mul_lt_mul_left this)
+        (Nat.not_lt.mpr (pow_log2_le n hn))
+
 end Cast3.Proofs.BitwiseLib

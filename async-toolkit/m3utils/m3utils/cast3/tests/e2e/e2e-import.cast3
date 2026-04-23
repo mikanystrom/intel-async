@@ -17,10 +17,12 @@ module ImportTest;
   reveal T = process
     chp {
       var x : Defs.word;
+      begin
       x := Defs.MASK;
       assert(x = 255, "MASK should be 255");
       print(x);
       R!x
+      end
     }
   end;
 begin end ImportTest.

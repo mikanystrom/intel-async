@@ -30,11 +30,11 @@ module Merge4x8;
   import Merge;
   reveal T = process
     subcells {
-      var x := new(channel(bits[8]));
-      var y := new(channel(bits[8]));
-      var m0 := new(Merge(8).T(A, B, x));
-      var m1 := new(Merge(8).T(C, D, y));
-      var top := new(Merge(8).T(x, y, R));
+      var x : channel(bits[8]);
+      var y : channel(bits[8]);
+      var m0 : new Merge(8).T(A, B, x);
+      var m1 : new Merge(8).T(C, D, y);
+      var top : new Merge(8).T(x, y, R);
     }
   end;
 begin

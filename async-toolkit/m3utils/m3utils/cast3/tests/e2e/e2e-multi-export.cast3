@@ -14,11 +14,13 @@ module MultiExp exports MultiExp, MultiExpSpec;
   reveal T = process
     chp {
       *[ var a, b : nat[8];
-         A?a; B?b;
          var result : nat[16];
+         begin
+         A?a; B?b;
          result := a + b;
          assert(result = a + b, "sum correct");
          S!result
+         end
        ]
     }
   end;
