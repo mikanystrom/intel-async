@@ -411,7 +411,13 @@
                           (if (pair? actuals-clause) (list actuals-clause) '())))
          (generic (or (env-lookup global-env
                                   (string-append "generic-interface:" gen-name))
-                      (env-lookup global-env gen-name))))
+                      (env-lookup global-env gen-name)
+                      ;; Demand-load if not found
+                      (begin
+                        (resolve-import-name! gen-name global-env)
+                        (or (env-lookup global-env
+                                        (string-append "generic-interface:" gen-name))
+                            (env-lookup global-env gen-name))))))
     (if (not generic)
         (display (string-append "elaborate: generic not found for inst: "
                                 gen-name NL-elab))
