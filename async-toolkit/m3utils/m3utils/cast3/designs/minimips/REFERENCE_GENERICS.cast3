@@ -161,12 +161,12 @@ module Pipeline;
 
   type T = process () =
   subcells {
-    var c1 : channel(bits[W]);
-    var c2 : channel(bits[W]);
+    var c1 := new(channel(bits[W]));
+    var c2 := new(channel(bits[W]));
 
-    var src : new Source(W).T(R => c1);
-    var mid : new Buf.T(L => c1, R => c2);
-    var snk : new Sink(W).T(L => c2);
+    var src := new(Source(W).T(R => c1));
+    var mid := new(Buf.T(L => c1, R => c2));
+    var snk := new(Sink(W).T(L => c2));
   }
   end;
 begin

@@ -22,7 +22,7 @@ module DoublerImpl exports Doubler;
   import AddK80;
   reveal T = process
     subcells {
-      var mid : channel(nat[8]);
+      var mid := new(channel(nat[8]));
       var s0 : AddK80.T(L, mid);
       var s1 : AddK80.T(mid, R);
     }

@@ -78,11 +78,11 @@ module BufPipeline;
   import Sink8;
   reveal T = process
     subcells {
-      var a : channel(nat[8]);
-      var b : channel(nat[8]);
-      var src  : new Source(8).T(a);
-      var buf  : new Buffer(8).T(a, b);
-      var sink : new Sink(8).T(b);
+      var a := new(channel(nat[8]));
+      var b := new(channel(nat[8]));
+      var src := new(Source(8).T(a));
+      var buf := new(Buffer(8).T(a, b));
+      var sink := new(Sink(8).T(b));
     }
   end;
 begin

@@ -43,6 +43,16 @@ def sp_M := 23      -- mantissa bits
 def sp_bias := 127   -- exponent bias
 def sp_emax := 254   -- max normal exponent (biased)
 
+/-- Apply IEEE 754 rounding to a mantissa with guard/round/sticky bits. -/
+def applyRound (r_mant : Nat) (guard round_bit : Nat)
+    (sticky : Bool) (r_sign : Nat) (mode : RoundMode) : Nat :=
+  let round_up := match mode with
+    | .RNE => guard != 0 && (round_bit != 0 || sticky || r_mant &&& 1 != 0)
+    | .RTZ => false
+    | .RDN => r_sign != 0 && (guard != 0 || round_bit != 0 || sticky)
+    | .RUP => r_sign == 0 && (guard != 0 || round_bit != 0 || sticky)
+  if round_up then r_mant + 1 else r_mant
+
 /-- Unpack a 32-bit float into components. -/
 def unpack (packed : Nat) : UnpackedFloat :=
   let sign := (packed >>> 31) &&& 1
@@ -80,34 +90,75 @@ def fadd (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
   else if ua.isZero then (b, {})
   else if ub.isZero then (a, {})
   else
-    -- Normal addition: align, add mantissas, normalize, pack
+    -- Normal addition: align, add mantissas, normalize, round, pack
     -- Step 1: Align mantissas (swap so a has larger exponent)
-    let (a_sign, a_exp, a_mant, _b_sign, b_mant) :=
+    let (a_sign, a_exp, a_mant, b_sign, b_mant) :=
       if ua.exp ≥ ub.exp then (ua.sign, ua.exp, ua.mant, ub.sign, ub.mant)
       else (ub.sign, ub.exp, ub.mant, ua.sign, ua.mant)
     let b_exp := if ua.exp ≥ ub.exp then ub.exp else ua.exp
     let diff := a_exp - b_exp
-    let bm_shifted := if diff ≥ 25 then 0
-                      else if diff > 0 then b_mant >>> diff
-                      else b_mant
+
+    -- Compute GRS bits from alignment shift
+    let (bm_shifted, guard, round_bit, sticky) :=
+      if diff == 0 then (b_mant, 0, 0, false)
+      else if diff == 1 then
+        (b_mant >>> 1, b_mant &&& 1, 0, false)
+      else if diff == 2 then
+        (b_mant >>> 2, (b_mant >>> 1) &&& 1, b_mant &&& 1, false)
+      else if diff ≥ 25 then
+        (0, 0, 0, b_mant != 0)
+      else  -- diff ∈ [3, 24]
+        (b_mant >>> diff,
+         (b_mant >>> (diff - 1)) &&& 1,
+         (b_mant >>> (diff - 2)) &&& 1,
+         (b_mant &&& ((1 <<< (diff - 2)) - 1)) != 0)
+
     -- Step 2: Add or subtract mantissas
     let (r_sign, r_mant) :=
       if ua.sign == ub.sign then  -- same sign: add
         (a_sign, a_mant + bm_shifted)
       else  -- different sign: subtract
         if a_mant ≥ bm_shifted then (a_sign, a_mant - bm_shifted)
-        else (_b_sign, bm_shifted - a_mant)
-    -- Step 3: Normalize (handle carry-out)
-    let (r_mant, r_exp) :=
-      if r_mant == 0 then (0, 0)
+        else (b_sign, bm_shifted - a_mant)
+
+    -- Step 3: Normalize
+    let (r_mant, r_exp, guard, round_bit, sticky) :=
+      if r_mant == 0 then (0, 0, 0, 0, false)
       else if r_mant &&& (1 <<< 24) != 0 then
-        (r_mant >>> 1, a_exp + 1)
-      else (r_mant, a_exp)
-    -- Step 4: Pack result
-    if r_exp ≥ 255 then
+        -- Carry-out: shift right by 1, capture shifted-out bit into GRS
+        let new_sticky := sticky || round_bit != 0
+        let new_round := guard
+        let new_guard := r_mant &&& 1
+        (r_mant >>> 1, a_exp + 1, new_guard, new_round, new_sticky)
+      else
+        -- Leading-zero normalization for near-cancellation
+        let msb := r_mant.log2
+        if msb < 23 then
+          let lz_shift := 23 - msb
+          if lz_shift ≤ a_exp then
+            (r_mant <<< lz_shift, a_exp - lz_shift, 0, 0, false)
+          else
+            -- Exponent underflow: shift as much as possible
+            (r_mant <<< a_exp, 0, 0, 0, false)
+        else
+          (r_mant, a_exp, guard, round_bit, sticky)
+
+    -- Step 4: Round
+    let r_mant_rounded := applyRound r_mant guard round_bit sticky r_sign mode
+
+    -- Handle rounding overflow (carry into exponent)
+    let (r_mant_final, r_exp_final) :=
+      if r_mant_rounded &&& (1 <<< 24) != 0 then
+        (r_mant_rounded >>> 1, r_exp + 1)
+      else (r_mant_rounded, r_exp)
+
+    let inexact := guard != 0 || round_bit != 0 || sticky
+
+    -- Step 5: Pack result
+    if r_exp_final ≥ 255 then
       (pack r_sign 255 0, { overflow := true, inexact := true })
     else
-      (pack r_sign r_exp (r_mant &&& 0x7FFFFF), {})
+      (pack r_sign r_exp_final (r_mant_final &&& 0x7FFFFF), { inexact := inexact })
 
 /-- Initial state for the fadd process. -/
 def State.init : Unit := ()

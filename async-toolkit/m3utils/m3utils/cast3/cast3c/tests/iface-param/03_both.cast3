@@ -31,8 +31,8 @@ end Top.
 module Top;
   reveal T = process
     subcells {
-      var c : channel(nat[16]);
-      var ct : new CounterTypes.T(c);
+      var c := new(channel(nat[16]));
+      var ct := new(CounterTypes.T(c));
     }
   end;
 begin

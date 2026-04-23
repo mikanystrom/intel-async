@@ -53,10 +53,10 @@ end Top.
 module Top;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
-      var d : channel(nat[8]);
+      var c := new(channel(nat[8]));
+      var d := new(channel(nat[8]));
       var src  : Producer.T(8)(c);
-      var buf  : new IntList.T(c, d);
+      var buf := new(IntList.T(c, d));
       var sink : Consumer.T(8)(d);
     }
   end;

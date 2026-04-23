@@ -1,4 +1,4 @@
-(* Ch4: channel type — var c : channel(T) in subcells *)
+(* Ch4: channel type — var c := new(channel(T)) in subcells *)
 interface ChannelBasicBuf;
   type T <: process (-L : port nat[8]; +R : port nat[8]);
 end ChannelBasicBuf.
@@ -23,7 +23,7 @@ module ChannelBasicPipe;
   import ChannelBasicBuf;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
+      var c := new(channel(nat[8]));
       var s0 : ChannelBasicBuf.T(L, c);
       var s1 : ChannelBasicBuf.T(c, R);
     }

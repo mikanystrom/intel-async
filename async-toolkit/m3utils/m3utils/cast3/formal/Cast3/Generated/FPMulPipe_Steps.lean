@@ -20,7 +20,8 @@ import Cast3.Generated.FPMul_Step      -- for fmul
 namespace Cast3.Generated.FPMulPipe
 
 open Cast3.Generated.FPAdd_Step (RoundMode ExcFlags UnpackedFloat unpack pack sp_bias)
-open Cast3.Generated.FPMul_Step (normalizeProduct applyRound)
+open Cast3.Generated.FPMul_Step (normalizeProduct)
+open Cast3.Generated.FPAdd_Step (applyRound)
 open Cast3.Generated.FPAddPipe (StageData)
 
 /-! ## Stage 1: Unpack (same as fadd) -/

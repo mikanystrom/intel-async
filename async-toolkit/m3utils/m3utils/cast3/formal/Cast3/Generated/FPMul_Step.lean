@@ -11,7 +11,7 @@ import Cast3.Generated.FPAdd_Step  -- for unpack, pack, ExcFlags, RoundMode
 
 namespace Cast3.Generated.FPMul_Step
 
-open Cast3.Generated.FPAdd_Step (RoundMode ExcFlags UnpackedFloat unpack pack sp_bias)
+open Cast3.Generated.FPAdd_Step (RoundMode ExcFlags UnpackedFloat unpack pack sp_bias applyRound)
 
 /-- Normalize the product of two 24-bit mantissas.
     Returns (mantissa_24bit, guard, round_bit, sticky, exp_increment). -/
@@ -31,16 +31,6 @@ def normalizeProduct (product : Nat) :
       (product >>> 21) &&& 1,
       (product &&& ((1 <<< 21) - 1)) != 0,
       0 )
-
-/-- Apply IEEE 754 rounding to a mantissa with guard/round/sticky bits. -/
-def applyRound (r_mant : Nat) (guard round_bit : Nat)
-    (sticky : Bool) (r_sign : Nat) (mode : RoundMode) : Nat :=
-  let round_up := match mode with
-    | .RNE => guard != 0 && (round_bit != 0 || sticky || r_mant &&& 1 != 0)
-    | .RTZ => false
-    | .RDN => r_sign != 0 && (guard != 0 || round_bit != 0 || sticky)
-    | .RUP => r_sign == 0 && (guard != 0 || round_bit != 0 || sticky)
-  if round_up then r_mant + 1 else r_mant
 
 /-- The fmul step function (single precision).
     Takes two packed floats and a rounding mode,
