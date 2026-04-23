@@ -173,7 +173,7 @@
         '())))
 
 ;; Extract port names in order from a process.
-;; Port arrays `(array-type lo hi elem-type)` are expanded to
+;; Port arrays `(array-type ...)` are expanded to
 ;; individual names: L -> L_0, L_1, ..., L_{M-1}.
 (define (cast3c-get-port-names proc)
   (apply append
@@ -182,10 +182,13 @@
                  (ty   (cadddr port)))
              (if (and (pair? ty) (eq? (car ty) 'array-type))
                  ;; Port array: expand
-                 (let* ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                               (cadr (cadr ty)) (cadr ty)))
-                        (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
-                               (cadr (caddr ty)) (caddr ty))))
+                 (let* ((bounds (array-type-bounds ty))
+                        (lo-node (car bounds))
+                        (hi-node (cadr bounds))
+                        (lo (if (and (pair? lo-node) (eq? (car lo-node) 'int-lit))
+                                (cadr lo-node) lo-node))
+                        (hi (if (and (pair? hi-node) (eq? (car hi-node) 'int-lit))
+                                (cadr hi-node) hi-node)))
                    (if (and (number? lo) (number? hi))
                        (let loop ((idx lo) (acc '()))
                          (if (> idx hi) (reverse acc)
@@ -220,25 +223,27 @@
 ;; (qualified-type "Source" "T") -> "Source"
 ;; (named-type "Buffer") -> "Buffer"
 ;; (process-type ...) -> #f (caller must use source-intf)
-(define (cast3c-topo-extract-name x)
-  ;; Extract a string name from an S-expression node
-  (cond ((string? x) x)
-        ((and (pair? x) (eq? (car x) 'ident)) (cadr x))
-        ((and (pair? x) (eq? (car x) 'field-access)) (cast3c-topo-extract-name (cadr x)))
-        ((and (pair? x) (eq? (car x) 'instantiated-type)) (cast3c-topo-extract-name (cadr x)))
-        ((and (pair? x) (eq? (car x) 'inst-type)) (cast3c-topo-extract-name (cadr x)))
-        ((and (pair? x) (eq? (car x) 'named-type)) (cast3c-topo-extract-name (cadr x)))
-        (else (stringify x))))
-
 (define (cast3c-instance-proc-name type-expr)
   (cond
     ((and (pair? type-expr) (eq? (car type-expr) 'qualified-type))
      (cadr type-expr))
-    ((and (pair? type-expr) (memq (car type-expr)
-           '(named-type instantiated-type inst-type field-access ident)))
-     (cast3c-topo-extract-name type-expr))
+    ((and (pair? type-expr) (eq? (car type-expr) 'named-type))
+     (cadr type-expr))
     ((and (pair? type-expr) (eq? (car type-expr) 'process-type))
-     #f)
+     #f)  ;; inline process-type — caller uses source-intf
+    ;; New parser format: (field-access (ident "Fetch") "T")
+    ((and (pair? type-expr) (eq? (car type-expr) 'field-access))
+     (let ((base (cadr type-expr)))
+       (if (and (pair? base) (eq? (car base) 'ident))
+           (cadr base)
+           (stringify base))))
+    ;; New parser format: (instantiated-type type-expr (actuals ...))
+    ;; — generic instance like new Stage(8).T(...)
+    ((and (pair? type-expr) (eq? (car type-expr) 'instantiated-type))
+     (cast3c-instance-proc-name (cadr type-expr)))
+    ;; Bare ident
+    ((and (pair? type-expr) (eq? (car type-expr) 'ident))
+     (cadr type-expr))
     ((string? type-expr) type-expr)
     (else (error (string-append "cast3c-topology: cannot extract process name from: "
                                 (stringify type-expr))))))

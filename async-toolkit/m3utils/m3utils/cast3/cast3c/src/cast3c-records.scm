@@ -15,6 +15,25 @@
 ;; April 15, 2026 — Agent D
 
 ;; ===================================================================
+;; 0. Array-type normalization
+;; ===================================================================
+;;
+;; The parser emits two formats for array types:
+;;   NEW: (array-type (subrange-type lo hi) elem-type) — 2 children
+;;   OLD: (array-type lo hi elem-type) — 3 children (elaborated output)
+;; This helper normalizes both to (lo hi elem) for downstream use.
+
+(define (array-type-bounds ty)
+  ;; Returns (lo hi elem) regardless of format
+  (let ((first-child (cadr ty)))
+    (if (and (pair? first-child) (eq? (car first-child) 'subrange-type))
+        ;; New format: (array-type (subrange-type lo hi) elem)
+        (list (cadr first-child) (caddr first-child) (caddr ty))
+        ;; Old format: (array-type lo hi elem)
+        (list (cadr ty) (caddr ty) (cadddr ty)))))
+
+
+;; ===================================================================
 ;; 1. Record type registry
 ;; ===================================================================
 
@@ -210,34 +229,6 @@
   (let ((p (assoc name *cast3c-type-defs-table*)))
     (if p (cdr p) #f)))
 
-;; Evaluate a constant integer expression from the parser.
-;; Handles: (int-lit N), (sub E1 E2), (add E1 E2), (mul E1 E2),
-;;          (neg E), (ident "X") via *cast3c-type-widths*.
-(define (cast3c-eval-const-expr expr)
-  (cond
-    ((number? expr) expr)
-    ((not (pair? expr)) #f)
-    ((eq? (car expr) 'int-lit) (cadr expr))
-    ((eq? (car expr) 'sub)
-     (let ((a (cast3c-eval-const-expr (cadr expr)))
-           (b (cast3c-eval-const-expr (caddr expr))))
-       (if (and (number? a) (number? b)) (- a b) #f)))
-    ((eq? (car expr) 'add)
-     (let ((a (cast3c-eval-const-expr (cadr expr)))
-           (b (cast3c-eval-const-expr (caddr expr))))
-       (if (and (number? a) (number? b)) (+ a b) #f)))
-    ((eq? (car expr) 'mul)
-     (let ((a (cast3c-eval-const-expr (cadr expr)))
-           (b (cast3c-eval-const-expr (caddr expr))))
-       (if (and (number? a) (number? b)) (* a b) #f)))
-    ((eq? (car expr) 'neg)
-     (let ((a (cast3c-eval-const-expr (cadr expr))))
-       (if (number? a) (- a) #f)))
-    ((eq? (car expr) 'ident)
-     (let ((entry (assoc (cadr expr) *cast3c-type-widths*)))
-       (if entry (cdr entry) #f)))
-    (else #f)))
-
 ;; Resolve the bit width of a type expression.
 ;; Works on raw CHP-3 type S-expressions (before adapter conversion).
 (define (cast3c-resolve-type-width ty)
@@ -321,22 +312,17 @@
                      fields))))
 
     ;; Array type: element_width * length.
-    ;; Format: (array-type lo-expr hi-expr elem-type)
-    ;; FCSP convention for arrays within structures: lower indices go
-    ;; to lower-order bits (LSB-first for array elements within the
-    ;; field's bit range).  This affects pack/unpack code generation,
-    ;; not the total width computed here.
+    ;; Handles both new format (array-type (subrange-type lo hi) elem)
+    ;; and old format (array-type lo hi elem).
     ((eq? (car ty) 'array-type)
-     ;; New format: (array-type index-type elem-type)
-     (let* ((idx (cadr ty))
-            (elem (caddr ty))
-            (lo (cond ((and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
-                       (cast3c-eval-const-expr (cadr idx)))
-                      ((and (pair? idx) (eq? (car idx) 'int-lit)) (cadr idx))
-                      (else 0)))
-            (hi (cond ((and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
-                       (cast3c-eval-const-expr (caddr idx)))
-                      (else 0)))
+     (let* ((bounds (array-type-bounds ty))
+            (lo-node (car bounds))
+            (hi-node (cadr bounds))
+            (elem    (caddr bounds))
+            (lo (if (and (pair? lo-node) (eq? (car lo-node) 'int-lit))
+                    (cadr lo-node) lo-node))
+            (hi (if (and (pair? hi-node) (eq? (car hi-node) 'int-lit))
+                    (cadr hi-node) hi-node))
             (elem-width (cast3c-resolve-type-width elem)))
        (if (and (number? lo) (number? hi) (number? elem-width))
            (* elem-width (+ 1 (- hi lo)))

@@ -189,13 +189,10 @@
                      ;; Check for array port type
                      (if (and (pair? ty) (eq? (car ty) 'array-type))
                          ;; Port array: expand to individual ports
-                         ;; New format: (array-type index-type elem-type)
-                         (let* ((idx  (cadr ty))
-                                (lo   (if (and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
-                                          (cast3c-lit-value (cadr idx) 0) 0))
-                                (hi   (if (and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
-                                          (cast3c-lit-value (caddr idx) 0) 0))
-                                (elem (caddr ty))
+                         (let* ((bounds (array-type-bounds ty))
+                                (lo   (cast3c-lit-value (car bounds) 0))
+                                (hi   (cast3c-lit-value (cadr bounds) 0))
+                                (elem (caddr bounds))
                                 (width (cast3c-type-bit-width elem)))
                            (let loop ((idx lo) (acc '()))
                              (if (> idx hi)
@@ -2162,11 +2159,13 @@
    (else ty)))
 
 (define (mf-resolve-array-type arr-ty)
-  ;; (array-type lo hi elem-type) — resolve const refs in bounds
-  ;; and element type.
-  (let ((lo (mf-resolve-const-in-expr (cadr arr-ty)))
-        (hi (mf-resolve-const-in-expr (caddr arr-ty)))
-        (elem (mf-resolve-named-type (cadddr arr-ty))))
+  ;; Resolve const refs in array bounds and element type.
+  ;; Handles both (array-type (subrange-type lo hi) elem) and
+  ;; (array-type lo hi elem) formats.
+  (let* ((bounds (array-type-bounds arr-ty))
+         (lo (mf-resolve-const-in-expr (car bounds)))
+         (hi (mf-resolve-const-in-expr (cadr bounds)))
+         (elem (mf-resolve-named-type (caddr bounds))))
     (list 'array-type lo hi elem)))
 
 (define (mf-resolve-const-in-expr expr)

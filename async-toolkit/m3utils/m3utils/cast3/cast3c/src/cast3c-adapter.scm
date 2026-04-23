@@ -748,28 +748,24 @@
     ;; treat as unbounded integer with a warning.
     ((eq? (car ty) 'named-type)
      (let ((name (cadr ty)))
-       (cond
-         ;; Check if it's a registered record type
-         ((assoc name *cast3c-record-types*)
-          (list 'structure #f (if (string? name) (string->symbol name) name)))
-         ;; Check type-defs table for structural types (arrays, enums).
-         ;; Only use type-defs for non-scalar types — scalar aliases
-         ;; (type word = bits[32]) should go through the width table.
-         ((let ((raw (cast3c-lookup-type-def name)))
-            (and raw (pair? raw)
-                 (memq (car raw) '(array-type open-array-type enum-type
-                                   represents-type))
-                 raw))
-          => (lambda (raw-ty) (cast3c-convert-type raw-ty)))
-         ;; Fall back to width table for scalar named types
-         ((assoc name *cast3c-type-widths*)
-          (list 'integer #f #f (cdr (assoc name *cast3c-type-widths*)) '()))
-         (else
-          (display "cast3c warning: unresolved named type '")
-          (display name)
-          (display "', treating as unbounded integer")
-          (newline)
-          '(integer #f #f () ())))))
+       ;; Check if it's a registered record type
+       (if (assoc name *cast3c-record-types*)
+           (list 'structure #f (if (string? name) (string->symbol name) name))
+           ;; Check if it's a known type alias (width table)
+           (let ((width-entry (assoc name *cast3c-type-widths*)))
+             (if width-entry
+                 (list 'integer #f #f (cdr width-entry) '())
+                 (begin
+                   (display "cast3c warning: unresolved named type '")
+                   (display name)
+                   (display "', treating as unbounded integer")
+                   (newline)
+                   '(integer #f #f () ())))))))
+
+    ;; Ident as type: (ident "X") — same as named-type but from
+    ;; the elaborator's type-def resolution.
+    ((eq? (car ty) 'ident)
+     (cast3c-convert-type (list 'named-type (cadr ty))))
 
     ;; Qualified type: (qualified-type "Mod" "Name")
     ;; Try to resolve via the unqualified name in the type tables.
@@ -782,9 +778,6 @@
          ;; Check type widths
          ((assoc name *cast3c-type-widths*)
           (list 'integer #f #f (cdr (assoc name *cast3c-type-widths*)) '()))
-         ;; Check type-defs table for structural types (arrays, etc.)
-         ((cast3c-lookup-type-def name)
-          => (lambda (raw-ty) (cast3c-convert-type raw-ty)))
          (else
           (display "cast3c warning: unresolved qualified type '")
           (display (cadr ty))
@@ -812,7 +805,7 @@
        (display "cast3c warning: unresolved inst-type '")
        (display (cadr ty))
        (display ".")
-       (display (if (> (length ty) 3) (cadddr ty) "?"))
+       (display (cadddr ty))
        (display "', treating as unbounded integer")
        (newline)
        '(integer #f #f () ())))
@@ -849,26 +842,18 @@
                               (cdr ty))))
              (list 'structure #f 'anon fields)))))
 
-    ;; Array type: (array-type index-type elem-type)
-    ;; where index-type is (subrange-type lo hi) or (nat-type lo hi)
-    ;; cspc format: (array (range lo hi) elemtype)
+    ;; Array type
+    ;; cspc array format: (array extent elemtype)
+    ;; where extent is a range pair used by codegen-m3: (cadr extent) = lo,
+    ;; (caddr extent) = hi.  We use (range lo hi) to match this convention.
+    ;; Handles both (array-type (subrange-type lo hi) elem) and
+    ;; (array-type lo hi elem) formats.
     ((eq? (car ty) 'array-type)
-     (let* ((idx (cadr ty))
-            (elem (cast3c-convert-type (caddr ty)))
-            (lo (if (and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
-                    (cast3c-convert-expr (cadr idx))
-                    (cast3c-convert-expr idx)))
-            (hi (if (and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
-                    (cast3c-convert-expr (caddr idx))
-                    0)))
+     (let* ((bounds (array-type-bounds ty))
+            (lo (cast3c-convert-expr (car bounds)))
+            (hi (cast3c-convert-expr (cadr bounds)))
+            (elem (cast3c-convert-type (caddr bounds))))
        (list 'array (list 'range lo hi) elem)))
-
-    ;; Subrange type: (subrange-type lo hi) → nat[lo..hi]
-    ((eq? (car ty) 'subrange-type)
-     (let ((lo (cast3c-eval-width-expr (cadr ty)))
-           (hi (cast3c-eval-width-expr (caddr ty))))
-       (list 'integer #f #f (if (and (number? lo) (number? hi))
-                                 (list lo hi) '()) '())))
 
     ;; Open array: (open-array-type elem) → unbounded integer (placeholder)
     ((eq? (car ty) 'open-array-type)
