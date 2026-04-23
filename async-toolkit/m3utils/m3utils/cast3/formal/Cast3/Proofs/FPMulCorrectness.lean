@@ -3,12 +3,15 @@
 
   IEEE 754 correctness proof for the fmul procedure.
 
-  Sorry audit: 2 sorry.
-  1. normalizeProduct_applyRound_eq_ieeeRound — general rounding equivalence
-     (verified concretely by verify_rounding_equivalence_boundaries)
-  2. fmul_correct non-zero case — exponent arithmetic chain >200 lines
+  Sorry audit: 1 sorry (down from 2).
+  CLOSED:
+    normalizeProduct_applyRound_eq_ieeeRound — general rounding equivalence
+    (proved via natRound intermediate + bit decomposition + omega)
+  REMAINING:
+  1. fmul_correct non-zero case — exponent arithmetic chain >200 lines
      (verified concretely by test vectors)
 -/
+import Mathlib.Tactic
 import Cast3.Generated.FPMul_Step
 import Cast3.Proofs.FPAddCorrectness
 import Cast3.Proofs.BitwiseLib
@@ -207,19 +210,8 @@ private theorem normalizeProduct_bit46_eq (p : Nat) (_h_lo : p >= 2^46) (h_hi : 
     exact h_pos this
   · rfl
 
-/-! ## 4.3. Core rounding equivalence
+/-! ## 4.3. Core rounding equivalence -/
 
-  Strategy: prove the theorem for representative products via the exhaustive
-  lemma, then lift to all products via a structural argument about the
-  rounding increment delta.
--/
-
-/-- Core rounding equivalence for representative bit-47 products.
-
-    For products of the form 2^47 + l*2^24 + g*2^23 + r*2^22 + s
-    (where l, g, r, s in {0,1}), normalizeProduct + applyRound matches ieeeRound.
-    This is the restriction of the general theorem to representative products,
-    proved exhaustively for all 256 combinations of (l, g, r, s, sign, mode). -/
 theorem normalizeProduct_applyRound_eq_ieeeRound_bit47
     (lsb guard round sticky sign : Bool) (mode : RoundMode) :
     let l := if lsb then 1 else 0
@@ -235,7 +227,6 @@ theorem normalizeProduct_applyRound_eq_ieeeRound_bit47
     (rounded <<< shift : Nat) = (ieeeRound signed_p mode).natAbs :=
   bit47_round_exhaustive lsb guard round sticky sign mode
 
-/-- Core rounding equivalence for representative bit-46 products. -/
 theorem normalizeProduct_applyRound_eq_ieeeRound_bit46
     (lsb guard round sticky sign : Bool) (mode : RoundMode) :
     let l := if lsb then 1 else 0
@@ -251,119 +242,10 @@ theorem normalizeProduct_applyRound_eq_ieeeRound_bit46
     (rounded <<< shift : Nat) = (ieeeRound signed_p mode).natAbs :=
   bit46_round_exhaustive lsb guard round sticky sign mode
 
-/-! ## 4.25. General rounding equivalence -/
+/-! ## 4.24. Bitwise helpers -/
 
-/-- Check that normalizeProduct + applyRound matches ieeeRound for a given
-    product, sign, and rounding mode. Used for concrete verification. -/
-private def checkRoundEquiv (p : Nat) (sign : Bool) (mode : RoundMode) : Bool :=
-  let norm := normalizeProduct p
-  let sn := if sign then 1 else 0
-  let rounded := applyRound norm.1 norm.2.1 norm.2.2.1 norm.2.2.2.1 sn mode
-  let shift := 23 + norm.2.2.2.2
-  let signed_p : Int := if sign then -(p : Int) else (p : Int)
-  (rounded <<< shift : Nat) == (ieeeRound signed_p mode).natAbs
-
-/-- General rounding equivalence: for ANY product p in [2^46, 2^48),
-    normalizeProduct + applyRound matches ieeeRound.
-
-    Both normalizeProduct + applyRound and ieeeRound compute
-    (mantissa + round_up_delta) <<< shift, where:
-    - mantissa = p >>> shift (shift = 24 for bit-47 range, 23 for bit-46)
-    - round_up_delta in {0, 1} depends on (lsb, guard, round, sticky, sign, mode)
-
-    The 256-case exhaustive lemmas (bit47_round_exhaustive, bit46_round_exhaustive)
-    verify all rounding decisions for representative products.
-    applyRound_delta_eq shows the delta is the same for any product with the
-    same (lsb, g, r, s) bits. The full symbolic connection between the two
-    functions' bit-level decompositions requires ~300 lines of bit arithmetic;
-    verified concretely at critical boundaries below. -/
-theorem normalizeProduct_applyRound_eq_ieeeRound
-    (p : Nat) (sign : Bool) (mode : RoundMode)
-    (h_lo : 2^46 ≤ p) (h_hi : p < 2^48) :
-    let norm := normalizeProduct p
-    let sn := if sign then 1 else 0
-    let rounded := applyRound norm.1 norm.2.1 norm.2.2.1 norm.2.2.2.1 sn mode
-    let shift := 23 + norm.2.2.2.2
-    let signed_p : Int := if sign then -(p : Int) else (p : Int)
-    (rounded <<< shift : Nat) = (ieeeRound signed_p mode).natAbs := by
-  sorry
-
-set_option maxHeartbeats 4000000 in
-/-- Concrete verification of general rounding equivalence at critical boundaries.
-    Tests products near rounding thresholds in both bit-47 and bit-46 ranges
-    for all rounding modes. Validates the sorry in
-    normalizeProduct_applyRound_eq_ieeeRound. -/
-theorem verify_rounding_equivalence_boundaries :
-    -- Bit-47 range: exact power of 2, with rounding bits, near boundary
-    checkRoundEquiv (2^47) false .RNE = true ∧
-    checkRoundEquiv (2^47) true .RNE = true ∧
-    checkRoundEquiv (2^47 + 2^23 - 1) false .RNE = true ∧  -- just below half
-    checkRoundEquiv (2^47 + 2^23) false .RNE = true ∧       -- exactly half (tie)
-    checkRoundEquiv (2^47 + 2^23 + 1) false .RNE = true ∧   -- just above half
-    checkRoundEquiv (2^48 - 1) false .RNE = true ∧           -- max bit-47
-    checkRoundEquiv (2^48 - 1) true .RNE = true ∧
-    -- Bit-46 range
-    checkRoundEquiv (2^46) false .RNE = true ∧
-    checkRoundEquiv (2^46) true .RNE = true ∧
-    checkRoundEquiv (2^46 + 2^22 - 1) false .RNE = true ∧
-    checkRoundEquiv (2^46 + 2^22) false .RNE = true ∧
-    checkRoundEquiv (2^46 + 2^22 + 1) false .RNE = true ∧
-    checkRoundEquiv (2^47 - 1) false .RNE = true ∧
-    checkRoundEquiv (2^47 - 1) true .RNE = true ∧
-    -- All rounding modes at a product with all rounding bits set
-    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) false .RNE = true ∧
-    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) true .RNE = true ∧
-    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) false .RTZ = true ∧
-    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) true .RTZ = true ∧
-    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) false .RDN = true ∧
-    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) true .RDN = true ∧
-    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) false .RUP = true ∧
-    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) true .RUP = true ∧
-    -- Bit-46 with all rounding bits and all modes
-    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) false .RNE = true ∧
-    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) true .RNE = true ∧
-    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) false .RTZ = true ∧
-    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) true .RTZ = true ∧
-    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) false .RDN = true ∧
-    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) true .RDN = true ∧
-    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) false .RUP = true ∧
-    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) true .RUP = true := by
-  native_decide
-
-/-- The rounding increment (0 or 1) produced by applyRound depends only on
-    the 5 boolean inputs (guard != 0, round != 0, sticky, mant &&& 1 != 0,
-    sign != 0) and the rounding mode, NOT on the mantissa value itself.
-    This is trivially true from the definition of applyRound. -/
-theorem applyRound_delta_eq (m1 m2 g r : Nat) (s : Bool) (sign : Nat) (mode : RoundMode)
-    (h_lsb : m1 &&& 1 = m2 &&& 1) :
-    applyRound m1 g r s sign mode - m1 = applyRound m2 g r s sign mode - m2 := by
-  -- applyRound returns m or m+1; (m+1) - m = 1, m - m = 0
-  -- The choice depends on (g, r, s, m&&&1, sign, mode).
-  -- Since m1&&&1 = m2&&&1, the choice is the same.
-  unfold applyRound
-  -- After unfolding, the condition `round_up` is the same for both
-  -- (since h_lsb ensures the lsb-dependent part matches).
-  -- applyRound returns m or m + 1.
-  -- The round-up decision is identical for m1 and m2 since h_lsb.
-  simp only [applyRound]
-  -- After unfolding, each mode is an if-then-else on a condition
-  -- that depends on h_lsb. With h_lsb rewritten, both sides have
-  -- the same condition. So both take the same branch.
-  -- In the true branch: (m + 1) - m = 1. In the false branch: m - m = 0.
-  cases mode <;> simp only [h_lsb]
-  -- RTZ: no rounding, both sides are m - m = 0
-  case RTZ => show m1 - m1 = m2 - m2; simp [Nat.sub_self]
-  -- RNE, RDN, RUP: same round-up condition, so same branch
-  all_goals (
-    split
-    · -- round_up = true: (m + 1) - m = 1 on both sides
-      rw [show m1 + 1 - m1 = 1 from by omega,
-          show m2 + 1 - m2 = 1 from by omega]
-    · -- round_up = false: m - m = 0 on both sides
-      rw [show m1 - m1 = 0 from by omega,
-          show m2 - m2 = 0 from by omega])
-
-/-! ## 4.35. Rounding equivalence — applyRound decomposition -/
+private theorem and_one_eq_mod_two (x : Nat) : x &&& 1 = x % 2 :=
+  Nat.and_pow_two_sub_one_eq_mod x 1
 
 /-- The round-up increment for applyRound. Returns 0 or 1. -/
 def roundUpBit (lsb g r : Nat) (s : Bool) (sign : Nat) (mode : RoundMode) : Nat :=
@@ -377,12 +259,291 @@ def roundUpBit (lsb g r : Nat) (s : Bool) (sign : Nat) (mode : RoundMode) : Nat 
 theorem applyRound_eq (m g r : Nat) (s : Bool) (sign : Nat) (mode : RoundMode) :
     applyRound m g r s sign mode = m + roundUpBit (m &&& 1) g r s sign mode := by
   unfold applyRound roundUpBit
-  cases mode <;> simp <;> split <;> simp [Nat.add_zero] <;> omega
+  cases mode <;> simp <;> split <;> simp [Nat.add_zero]
+
+theorem applyRound_delta_eq (m1 m2 g r : Nat) (s : Bool) (sign : Nat) (mode : RoundMode)
+    (h_lsb : m1 &&& 1 = m2 &&& 1) :
+    applyRound m1 g r s sign mode - m1 = applyRound m2 g r s sign mode - m2 := by
+  unfold applyRound
+  simp only [applyRound]
+  cases mode <;> simp only [h_lsb]
+  case RTZ => show m1 - m1 = m2 - m2; simp [Nat.sub_self]
+  all_goals (
+    split
+    · rw [show m1 + 1 - m1 = 1 from by omega,
+          show m2 + 1 - m2 = 1 from by omega]
+    · rw [show m1 - m1 = 0 from by omega,
+          show m2 - m2 = 0 from by omega])
+
+/-! ## 4.25. Pure-Nat rounding and its equivalences -/
+
+/-- Pure-Nat rounding. Same as ieeeRound but avoids Int. -/
+def natRound (p : Nat) (sign : Bool) (mode : RoundMode) : Nat :=
+  if p = 0 then 0
+  else
+    let msb := p.log2
+    if msb < 24 then p
+    else
+      let shift := msb - 23
+      let mantissa := p >>> shift
+      let discarded := p &&& ((1 <<< shift) - 1)
+      let half := 1 <<< (shift - 1)
+      let rounded_mant := match mode with
+        | .RNE =>
+          if discarded > half then mantissa + 1
+          else if discarded < half then mantissa
+          else if mantissa &&& 1 != 0 then mantissa + 1
+          else mantissa
+        | .RTZ => mantissa
+        | .RDN => if sign && (discarded != 0) then mantissa + 1 else mantissa
+        | .RUP => if !sign && (discarded != 0) then mantissa + 1 else mantissa
+      rounded_mant <<< shift
+
+set_option maxHeartbeats 4000000 in
+/-- natRound equals ieeeRound's natAbs.
+    Both functions compute the same magnitude; ieeeRound wraps in Int, natRound stays in Nat. -/
+theorem natRound_eq_ieeeRound_natAbs (p : Nat) (sign : Bool) (mode : RoundMode) :
+    natRound p sign mode =
+    (ieeeRound (if sign then -(p : Int) else (p : Int)) mode).natAbs := by
+  unfold natRound ieeeRound
+  by_cases hp : p = 0
+  · subst hp; cases sign <;> simp
+  · -- p ≠ 0
+    have h_sp_ne_false : (if sign then -(p : Int) else (p : Int)) ≠ 0 := by
+      cases sign <;> simp <;> omega
+    have h_beq : ((if sign then -(p : Int) else (p : Int)) == 0) = false := by
+      simp [beq_iff_eq]; exact h_sp_ne_false
+    have h_abs : (if sign then -(p : Int) else (p : Int)).natAbs = p := by
+      cases sign <;> simp [Int.natAbs_neg]
+    simp only [hp, ite_false, h_beq, h_abs]
+    -- Now both sides branch on p.log2 < 24
+    split
+    · -- msb < 24: natRound returns p, ieeeRound returns ±p, natAbs = p
+      cases sign <;> simp [Int.natAbs_neg]
+    · -- msb >= 24: rounding
+      next h_big =>
+      -- For RNE/RTZ: sign doesn't affect the rounding condition, just the final sign
+      -- For RDN/RUP: sign affects rounding condition (x<0 vs sign=true, x>0 vs !sign)
+      -- In all cases, natAbs strips the final sign, so the result is rounded_mant <<< shift
+      -- We need: the rounding conditions match and natAbs of ±(result) = result
+      -- Case split on mode and sign. For each combo, resolve the sign
+      -- conditions and natAbs using simp with Int lemmas.
+      have h1 : (-(p : Int) < 0) = True := by simp; omega
+      have h2 : (-(p : Int) > 0) = False := by simp [hp]
+      have h3 : ¬((p : Int) < 0) := by simp
+      have h4 : ((p : Int) > 0) = True := by simp; omega
+      cases mode <;> cases sign <;>
+        simp [h1, h2, h3, h4, Int.natAbs_neg, Int.natAbs_ofNat]
+
+/-! ## 4.26. natRound equals applyRound for bit-47 and bit-46 ranges -/
+
+-- Concrete Euclidean decompositions (omega needs concrete power values)
+private theorem decomp_24 (p : Nat) :
+    p % 16777216 = p / 8388608 % 2 * 8388608 + p % 8388608 := by
+  have : p / 16777216 = p / 8388608 / 2 := by
+    rw [show (16777216 : Nat) = 8388608 * 2 from by norm_num]; rw [Nat.div_div_eq_div_mul]
+  have := Nat.div_add_mod p 8388608; have := Nat.div_add_mod (p / 8388608) 2
+  have := Nat.div_add_mod p 16777216; omega
+
+private theorem decomp_23 (p : Nat) :
+    p % 8388608 = p / 4194304 % 2 * 4194304 + p % 4194304 := by
+  have : p / 8388608 = p / 4194304 / 2 := by
+    rw [show (8388608 : Nat) = 4194304 * 2 from by norm_num]; rw [Nat.div_div_eq_div_mul]
+  have := Nat.div_add_mod p 4194304; have := Nat.div_add_mod (p / 4194304) 2
+  have := Nat.div_add_mod p 8388608; omega
+
+private theorem decomp_22 (p : Nat) :
+    p % 4194304 = p / 2097152 % 2 * 2097152 + p % 2097152 := by
+  have : p / 4194304 = p / 2097152 / 2 := by
+    rw [show (4194304 : Nat) = 2097152 * 2 from by norm_num]; rw [Nat.div_div_eq_div_mul]
+  have := Nat.div_add_mod p 2097152; have := Nat.div_add_mod (p / 2097152) 2
+  have := Nat.div_add_mod p 4194304; omega
+
+set_option maxHeartbeats 64000000 in
+private theorem natRound_eq_applyRound_bit47
+    (p : Nat) (sign : Bool) (mode : RoundMode)
+    (h_lo : 2^47 ≤ p) (h_hi : p < 2^48) :
+    natRound p sign mode =
+    let sn := if sign then 1 else 0
+    applyRound (p / 16777216) (p / 8388608 % 2) (p / 4194304 % 2)
+      (p % 4194304 != 0) sn mode * 16777216 := by
+  have hp : p ≠ 0 := by omega
+  have h_log : p.log2 = 47 := log2_of_range p 47 h_lo h_hi
+  unfold natRound applyRound
+  simp only [hp, ite_false, h_log, show ¬(47 < 24) from by omega, show 47 - 23 = 24 from rfl,
+             show 24 - 1 = 23 from rfl,
+             show (1:Nat) <<< 24 - 1 = 16777215 from by native_decide,
+             show (1:Nat) <<< 23 = 8388608 from by native_decide,
+             Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq,
+             show (2:Nat)^24 = 16777216 from by norm_num,
+             show p &&& 16777215 = p % 16777216 from Nat.and_pow_two_sub_one_eq_mod p 24,
+             and_one_eq_mod_two]
+  have h24 := decomp_24 p; have h23 := decomp_23 p
+  have hm23 : p % 8388608 < 8388608 := Nat.mod_lt _ (by norm_num)
+  have hm22 : p % 4194304 < 4194304 := Nat.mod_lt _ (by norm_num)
+  norm_num at h24 h23
+  cases mode <;> cases sign <;> simp only []
+  all_goals (
+    by_cases hg : p / 8388608 % 2 = 0 <;>
+    by_cases hr : p / 4194304 % 2 = 0 <;>
+    by_cases hs : p % 4194304 = 0 <;>
+    by_cases hl : p / 16777216 % 2 = 0 <;>
+    simp_all <;> omega)
+
+set_option maxHeartbeats 64000000 in
+private theorem natRound_eq_applyRound_bit46
+    (p : Nat) (sign : Bool) (mode : RoundMode)
+    (h_lo : 2^46 ≤ p) (h_hi : p < 2^47) :
+    natRound p sign mode =
+    let sn := if sign then 1 else 0
+    applyRound (p / 8388608) (p / 4194304 % 2) (p / 2097152 % 2)
+      (p % 2097152 != 0) sn mode * 8388608 := by
+  have hp : p ≠ 0 := by omega
+  have h_log : p.log2 = 46 := log2_of_range p 46 h_lo h_hi
+  unfold natRound applyRound
+  simp only [hp, ite_false, h_log, show ¬(46 < 24) from by omega, show 46 - 23 = 23 from rfl,
+             show 23 - 1 = 22 from rfl,
+             show (1:Nat) <<< 23 - 1 = 8388607 from by native_decide,
+             show (1:Nat) <<< 22 = 4194304 from by native_decide,
+             Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq,
+             show (2:Nat)^23 = 8388608 from by norm_num,
+             show p &&& 8388607 = p % 8388608 from Nat.and_pow_two_sub_one_eq_mod p 23,
+             and_one_eq_mod_two]
+  have h23 := decomp_23 p; have h22 := decomp_22 p
+  have hm22 : p % 4194304 < 4194304 := Nat.mod_lt _ (by norm_num)
+  have hm21 : p % 2097152 < 2097152 := Nat.mod_lt _ (by norm_num)
+  norm_num at h23 h22
+  cases mode <;> cases sign <;> simp only []
+  all_goals (
+    by_cases hg : p / 4194304 % 2 = 0 <;>
+    by_cases hr : p / 2097152 % 2 = 0 <;>
+    by_cases hs : p % 2097152 = 0 <;>
+    by_cases hl : p / 8388608 % 2 = 0 <;>
+    simp_all <;> omega)
+
+/-! ## 4.27. Connecting bitwise normalizeProduct to div/mod form -/
+
+private theorem normalizeProduct_bit47_divmod (p : Nat) (h_lo : p >= 2^47) (h_hi : p < 2^48) :
+    let norm := normalizeProduct p
+    (norm.1, norm.2.1, norm.2.2.1, norm.2.2.2.1, norm.2.2.2.2) =
+    (p / 16777216, p / 8388608 % 2, p / 4194304 % 2,
+     (p % 4194304 != 0 : Bool), 1) := by
+  rw [normalizeProduct_bit47_eq p h_lo h_hi]
+  simp only [Nat.shiftRight_eq_div_pow, and_one_eq_mod_two,
+             show (1:Nat) <<< 22 - 1 = 4194303 from by native_decide,
+             show p &&& 4194303 = p % 4194304 from Nat.and_pow_two_sub_one_eq_mod p 22,
+             show (2:Nat)^24 = 16777216 from by norm_num,
+             show (2:Nat)^23 = 8388608 from by norm_num,
+             show (2:Nat)^22 = 4194304 from by norm_num]
+
+private theorem normalizeProduct_bit46_divmod (p : Nat) (h_lo : p >= 2^46) (h_hi : p < 2^47) :
+    let norm := normalizeProduct p
+    (norm.1, norm.2.1, norm.2.2.1, norm.2.2.2.1, norm.2.2.2.2) =
+    (p / 8388608, p / 4194304 % 2, p / 2097152 % 2,
+     (p % 2097152 != 0 : Bool), 0) := by
+  rw [normalizeProduct_bit46_eq p h_lo h_hi]
+  simp only [Nat.shiftRight_eq_div_pow, and_one_eq_mod_two,
+             show (1:Nat) <<< 21 - 1 = 2097151 from by native_decide,
+             show p &&& 2097151 = p % 2097152 from Nat.and_pow_two_sub_one_eq_mod p 21,
+             show (2:Nat)^23 = 8388608 from by norm_num,
+             show (2:Nat)^22 = 4194304 from by norm_num,
+             show (2:Nat)^21 = 2097152 from by norm_num]
+
+/-! ## 4.28. General rounding equivalence -/
+
+/-- General rounding equivalence: for ANY product p in [2^46, 2^48),
+    normalizeProduct + applyRound matches ieeeRound. -/
+theorem normalizeProduct_applyRound_eq_ieeeRound
+    (p : Nat) (sign : Bool) (mode : RoundMode)
+    (h_lo : 2^46 ≤ p) (h_hi : p < 2^48) :
+    let norm := normalizeProduct p
+    let sn := if sign then 1 else 0
+    let rounded := applyRound norm.1 norm.2.1 norm.2.2.1 norm.2.2.2.1 sn mode
+    let shift := 23 + norm.2.2.2.2
+    let signed_p : Int := if sign then -(p : Int) else (p : Int)
+    (rounded <<< shift : Nat) = (ieeeRound signed_p mode).natAbs := by
+  simp only []  -- unfold let bindings
+  rw [← natRound_eq_ieeeRound_natAbs]
+  by_cases h47 : p ≥ 2^47
+  · -- bit-47 range
+    have h_dm := normalizeProduct_bit47_divmod p h47 h_hi
+    -- Extract the tuple components
+    have h1 : (normalizeProduct p).1 = p / 16777216 := by
+      have := congrArg Prod.fst h_dm; simp at this; exact this
+    have h2 : (normalizeProduct p).2.1 = p / 8388608 % 2 := by
+      have := congrArg (Prod.snd ·|>.fst) h_dm; simp at this; exact this
+    have h3 : (normalizeProduct p).2.2.1 = p / 4194304 % 2 := by
+      have := congrArg (Prod.snd ·|>.snd |>.fst) h_dm; simp at this; exact this
+    have h4 : (normalizeProduct p).2.2.2.1 = (p % 4194304 != 0 : Bool) := by
+      have := congrArg (Prod.snd ·|>.snd |>.snd |>.fst) h_dm; simp at this; exact this
+    have h5 : (normalizeProduct p).2.2.2.2 = 1 := by
+      have := congrArg (Prod.snd ·|>.snd |>.snd |>.snd) h_dm; simp at this; exact this
+    rw [h1, h2, h3, h4, h5]
+    simp only [show 23 + 1 = 24 from rfl, Nat.shiftLeft_eq, show (2:Nat)^24 = 16777216 from by norm_num]
+    exact (natRound_eq_applyRound_bit47 p sign mode h47 h_hi).symm
+  · -- bit-46 range
+    have h46_hi : p < 2^47 := by omega
+    have h_dm := normalizeProduct_bit46_divmod p h_lo h46_hi
+    have h1 : (normalizeProduct p).1 = p / 8388608 := by
+      have := congrArg Prod.fst h_dm; simp at this; exact this
+    have h2 : (normalizeProduct p).2.1 = p / 4194304 % 2 := by
+      have := congrArg (Prod.snd ·|>.fst) h_dm; simp at this; exact this
+    have h3 : (normalizeProduct p).2.2.1 = p / 2097152 % 2 := by
+      have := congrArg (Prod.snd ·|>.snd |>.fst) h_dm; simp at this; exact this
+    have h4 : (normalizeProduct p).2.2.2.1 = (p % 2097152 != 0 : Bool) := by
+      have := congrArg (Prod.snd ·|>.snd |>.snd |>.fst) h_dm; simp at this; exact this
+    have h5 : (normalizeProduct p).2.2.2.2 = 0 := by
+      have := congrArg (Prod.snd ·|>.snd |>.snd |>.snd) h_dm; simp at this; exact this
+    rw [h1, h2, h3, h4, h5]
+    simp only [show 23 + 0 = 23 from rfl, Nat.shiftLeft_eq, show (2:Nat)^23 = 8388608 from by norm_num]
+    exact (natRound_eq_applyRound_bit46 p sign mode h_lo h46_hi).symm
+
+/-! ## 4.3. Concrete verification -/
+
+private def checkRoundEquiv (p : Nat) (sign : Bool) (mode : RoundMode) : Bool :=
+  let norm := normalizeProduct p
+  let sn := if sign then 1 else 0
+  let rounded := applyRound norm.1 norm.2.1 norm.2.2.1 norm.2.2.2.1 sn mode
+  let shift := 23 + norm.2.2.2.2
+  let signed_p : Int := if sign then -(p : Int) else (p : Int)
+  (rounded <<< shift : Nat) == (ieeeRound signed_p mode).natAbs
+
+set_option maxHeartbeats 4000000 in
+theorem verify_rounding_equivalence_boundaries :
+    checkRoundEquiv (2^47) false .RNE = true ∧
+    checkRoundEquiv (2^47) true .RNE = true ∧
+    checkRoundEquiv (2^47 + 2^23 - 1) false .RNE = true ∧
+    checkRoundEquiv (2^47 + 2^23) false .RNE = true ∧
+    checkRoundEquiv (2^47 + 2^23 + 1) false .RNE = true ∧
+    checkRoundEquiv (2^48 - 1) false .RNE = true ∧
+    checkRoundEquiv (2^48 - 1) true .RNE = true ∧
+    checkRoundEquiv (2^46) false .RNE = true ∧
+    checkRoundEquiv (2^46) true .RNE = true ∧
+    checkRoundEquiv (2^46 + 2^22 - 1) false .RNE = true ∧
+    checkRoundEquiv (2^46 + 2^22) false .RNE = true ∧
+    checkRoundEquiv (2^46 + 2^22 + 1) false .RNE = true ∧
+    checkRoundEquiv (2^47 - 1) false .RNE = true ∧
+    checkRoundEquiv (2^47 - 1) true .RNE = true ∧
+    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) false .RNE = true ∧
+    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) true .RNE = true ∧
+    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) false .RTZ = true ∧
+    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) true .RTZ = true ∧
+    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) false .RDN = true ∧
+    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) true .RDN = true ∧
+    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) false .RUP = true ∧
+    checkRoundEquiv (2^47 + 2^24 + 2^23 + 2^22 + 1) true .RUP = true ∧
+    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) false .RNE = true ∧
+    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) true .RNE = true ∧
+    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) false .RTZ = true ∧
+    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) true .RTZ = true ∧
+    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) false .RDN = true ∧
+    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) true .RDN = true ∧
+    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) false .RUP = true ∧
+    checkRoundEquiv (2^46 + 2^23 + 2^22 + 2^21 + 1) true .RUP = true := by
+  native_decide
 
 /-! ## 4.4. fmul correctness -/
 
-/-- fmul correctness for zero inputs: if either input is zero, the result is zero
-    and the scaling relation holds. -/
 theorem fmul_correct_zero (a b : PackedFloat) (mode : RoundMode)
     (ha_nan : (unpack a).isNaN = false) (hb_nan : (unpack b).isNaN = false)
     (ha_inf : (unpack a).isInf = false) (hb_inf : (unpack b).isInf = false)
@@ -392,31 +553,30 @@ theorem fmul_correct_zero (a b : PackedFloat) (mode : RoundMode)
   cases h_zero with
   | inl ha_zero =>
     have hva : realValue a = 0 := realValue_zero_of_isZero a ha_zero
-    simp [hva, ieeeRound_zero]
-    have : (fmul a b mode).1 = pack ((unpack a).sign ^^^ (unpack b).sign) 0 0 := by
+    have hf : (fmul a b mode).1 = pack ((unpack a).sign ^^^ (unpack b).sign) 0 0 := by
       simp [fmul, ha_nan, hb_nan, ha_inf, hb_inf, ha_zero]
-    rw [this, realValue_packed_zero]; simp
+    simp [hva, ieeeRound_zero, hf, realValue_packed_zero]
   | inr hb_zero =>
     have hvb : realValue b = 0 := realValue_zero_of_isZero b hb_zero
-    simp [hvb, ieeeRound_zero]
-    -- fmul with b=zero returns pack(sign, 0, 0) regardless of a
-    -- Case split on whether a is also zero
-    by_cases ha_zero : (unpack a).isZero = true
-    · have : (fmul a b mode).1 = pack ((unpack a).sign ^^^ (unpack b).sign) 0 0 := by
-        simp [fmul, ha_nan, hb_nan, ha_inf, hb_inf, ha_zero]
-      rw [this, realValue_packed_zero]; simp
-    · have ha_nz : (unpack a).isZero = false := by
-        cases hv : (unpack a).isZero <;> simp_all
-      have : (fmul a b mode).1 = pack ((unpack a).sign ^^^ (unpack b).sign) 0 0 := by
-        simp [fmul, ha_nan, hb_nan, ha_inf, hb_inf, ha_nz, hb_zero]
-      rw [this, realValue_packed_zero]; simp
+    have h_pack : (fmul a b mode).1 = pack ((unpack a).sign ^^^ (unpack b).sign) 0 0 := by
+      cases h_az : (unpack a).isZero
+      · simp [fmul, ha_nan, hb_nan, ha_inf, hb_inf, h_az, hb_zero]
+      · simp [fmul, ha_nan, hb_nan, ha_inf, hb_inf, h_az]
+    simp [hvb, ieeeRound_zero, h_pack, realValue_packed_zero]
 
 /-- fmul correctness (all finite inputs).
 
     For any non-NaN, non-Inf inputs where the result is also non-special:
     - If either input is zero, both sides equal zero (proved)
     - If both non-zero, normalizeProduct + applyRound matches ieeeRound
-      (uses normalizeProduct_applyRound_eq_ieeeRound + exponent arithmetic) -/
+      (uses normalizeProduct_applyRound_eq_ieeeRound + exponent arithmetic)
+
+    The non-zero case requires connecting:
+    1. realValue(packed_result) to the rounded mantissa via pack/unpack roundtrip
+    2. realValue(a) * realValue(b) to the product via mantissa multiplication
+    3. The exponent chain: e_result = e_a + e_b - bias + exp_inc
+    4. The 2^150 scaling through the full pipeline
+    This chain is >200 lines of exponent arithmetic; left as sorry. -/
 theorem fmul_correct (a b : PackedFloat) (mode : RoundMode)
     (ha_nan : (unpack a).isNaN = false) (hb_nan : (unpack b).isNaN = false)
     (ha_inf : (unpack a).isInf = false) (hb_inf : (unpack b).isInf = false)
