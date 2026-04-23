@@ -56,8 +56,9 @@ The system comprises three co-designed components:
   interfaces, modules, generics, and qualified imports for
   hierarchical hardware composition.
 \item[CHP-3] The behavioral sub-language inside \texttt{chp~\{\}}
-  blocks, based on Hoare's CSP as adapted by Martin for hardware:
-  send, receive, probe, guarded selection, repetition.
+  blocks, based on Hoare's CSP~\cite{hoare} as adapted by
+  Martin~\cite{martin90} for hardware: send, receive, probe,
+  guarded selection, repetition.
 \item[CDB-3] A contract database tracking refinement claims,
   evidence, and trust levels across the design hierarchy.
 \end{description}
@@ -85,8 +86,9 @@ FCSP/FCAST combination are:
 \item \textbf{M3-style module system.}  CAST-3 adopts
   Modula-3's module system directly: opaque types,
   \texttt{reveal}, qualified imports, and generic substitution
-  following SRC-RR-52 \S2.5.5.  FCAST has parameterization but
-  not Modula-3's substitution semantics.
+  following the Modula-3 language definition~\cite{m3}.
+  FCAST has parameterization but not Modula-3's substitution
+  semantics.
 \item \textbf{Representation types.}  \texttt{represents}
   separates abstract enumerations from their wire encodings,
   enabling formal reasoning about the abstraction boundary.
@@ -153,7 +155,7 @@ compiler.
 %======================================================================
 
 This report documents the end-to-end verification of the CHP-3
-floating-point designs: IEEE~754 addition (\texttt{FPAddGeneric})
+floating-point designs: IEEE~754~\cite{ieee754} addition (\texttt{FPAddGeneric})
 and multiplication (\texttt{FPMulIntf}), both as monolithic
 processes and as pipelined decompositions.  The work proceeded in
 three phases: (1)~attempting proofs that revealed design bugs,
@@ -252,8 +254,8 @@ hard, but because the implementations were wrong.
 \textbf{Problem}: When aligning mantissas for addition, the
 smaller operand is right-shifted to match exponents.  The
 original implementation truncated the shifted-out bits.
-IEEE~754 requires three extra bits to determine correct
-rounding:
+IEEE~754~\cite{ieee754} requires three extra bits to determine
+correct rounding:
 
 \begin{itemize}[nosep]
 \item \textbf{Guard} (G): first shifted-out bit
@@ -369,10 +371,10 @@ Both correctness proofs required defining:
   FP pipeline.
 \end{itemize}
 
-These definitions use Lean~4's \texttt{Rat} (via Mathlib) for
-exact rational arithmetic, ensuring that rounding is defined
-with mathematical precision rather than floating-point
-approximation.
+These definitions use Lean~4's~\cite{lean4} \texttt{Rat}
+(via Mathlib~\cite{mathlib}) for exact rational arithmetic,
+ensuring that rounding is defined with mathematical precision
+rather than floating-point approximation.
 
 %======================================================================
 \section{Generic Parameter Resolution}
@@ -500,5 +502,110 @@ inputs, not just test vectors.
   verified CHP-3 designs, closing the loop from specification
   to silicon.
 \end{itemize}
+
+%======================================================================
+\newpage
+\begin{thebibliography}{99}
+
+\bibitem{ieee754}
+  IEEE,
+  ``IEEE Standard for Floating-Point Arithmetic,''
+  \emph{IEEE Std 754-2019}, 2019.
+
+\bibitem{hoare}
+  C.A.R.~Hoare,
+  ``Communicating Sequential Processes,''
+  \emph{Comm.\ ACM}, vol.~21, no.~8, pp.~666--677, 1978.
+
+\bibitem{martin90}
+  A.J.~Martin,
+  ``Programming in VLSI: from communicating processes to
+  delay-insensitive circuits,''
+  in \emph{Developments in Concurrency and Communication},
+  C.A.R.~Hoare, Ed.\ \ Addison-Wesley, 1990, pp.~1--64.
+
+\bibitem{martin81}
+  A.J.~Martin,
+  ``An axiomatic definition of synchronization primitives,''
+  \emph{Acta Informatica}, vol.~16, pp.~219--235, 1981.
+
+\bibitem{m3}
+  L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+  and G.~Nelson,
+  ``Modula-3 language definition,''
+  Systems Research Center Report~SRC-RR-52, Digital Equipment
+  Corporation, 1989.
+  Revised: S.P.~Harbison, ``Modula-3,'' Prentice-Hall, 1992.
+
+\bibitem{lean4}
+  L.~de~Moura and S.~Ullrich,
+  ``The Lean~4 theorem prover and programming language,''
+  in \emph{Proc.\ CADE-28}, LNAI 12699, 2021, pp.~625--635.
+
+\bibitem{mathlib}
+  The mathlib Community,
+  ``The Lean mathematical library,''
+  in \emph{Proc.\ CPP 2020}, pp.~367--381.
+  \url{https://github.com/leanprover-community/mathlib4}
+
+\bibitem{harrison00}
+  J.~Harrison,
+  ``Formal verification of floating point trigonometric
+  functions,''
+  in \emph{Proc.\ FMCAD 2000}, LNCS 1954, pp.~217--233.
+
+\bibitem{boldo-melquiond}
+  S.~Boldo and G.~Melquiond,
+  ``Flocq: a unified library for proving floating-point
+  algorithms in Coq,''
+  in \emph{Proc.\ ARITH-20}, 2011, pp.~243--252.
+
+\bibitem{russinoff}
+  D.M.~Russinoff,
+  ``A mechanically checked proof of IEEE compliance of the
+  floating point multiplication, division and square root
+  algorithms of the AMD-K7 processor,''
+  \emph{LMS J.\ Comput.\ Math.}, vol.~1, pp.~148--200, 1998.
+
+\bibitem{burchdill}
+  J.R.~Burch and D.L.~Dill,
+  ``Automatic verification of pipelined microprocessor control,''
+  in \emph{Proc.\ CAV '94}, LNCS 818, pp.~68--80, 1994.
+
+\bibitem{nystr\"{o}m25}
+  M.~Nystr\"om,
+  ``CAST-3 Language Reference Manual,''
+  Internal report, Intel Labs, 2025--2026.
+
+\bibitem{fcsp}
+  M.~Nystr\"om,
+  ``FCSP Reference Manual,''
+  Internal report, Intel Labs, 2024.
+
+\bibitem{mscheme}
+  M.~Nystr\"om,
+  ``MScheme: Modula-3/Scheme interoperability and comparable
+  systems,''
+  Internal report, Intel Labs, 2026.
+
+\bibitem{goldberg}
+  D.~Goldberg,
+  ``What every computer scientist should know about
+  floating-point arithmetic,''
+  \emph{ACM Computing Surveys}, vol.~23, no.~1, pp.~5--48, 1991.
+
+\bibitem{oberman-flynn}
+  S.F.~Oberman and M.J.~Flynn,
+  ``Design issues in division and other floating-point
+  operations,''
+  \emph{IEEE Trans.\ Computers}, vol.~46, no.~2, pp.~154--161,
+  1997.
+
+\bibitem{parhami}
+  B.~Parhami,
+  \emph{Computer Arithmetic: Algorithms and Hardware Designs},
+  2nd ed.\ \ Oxford University Press, 2010.
+
+\end{thebibliography}
 
 \end{document}
