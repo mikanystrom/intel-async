@@ -9,6 +9,9 @@ package cast3 where
     ⟨`autoImplicit, false⟩
   ]
 
+require mathlib from git
+  "https://github.com/leanprover-community/mathlib4" @ "v4.16.0"
+
 @[default_target]
 lean_lib Cast3 where
   roots := #[`Cast3.Basic, `Cast3.Syntax, `Cast3.RTL]
