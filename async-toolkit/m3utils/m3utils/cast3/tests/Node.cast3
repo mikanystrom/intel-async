@@ -21,9 +21,9 @@ module Ring;
   const W = 8;
   reveal T = process
     subcells {
-      var c : array [0..3] of channel(bits[8]);
+      var c[i] := new(channel(1));
       (; i : N :
-        var p[i] : new Node(W).T(c[i], c[(i + 1) % N]);
+        var p[i] := new(Node(W).T(c[i], c[(i + 1) % N]));
       )
     }
   end;

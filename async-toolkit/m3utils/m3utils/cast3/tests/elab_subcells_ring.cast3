@@ -20,10 +20,10 @@ module Ring;
   reveal T = process
     subcells {
       (; i : N :
-        var c[i] : channel(bits[8]);
+        var c[i] := new(channel(bits[8]));
       )
       (; i : N :
-        var p[i] : new Cell(8).T(c[i], c[(i + 1) % N]);
+        var p[i] := new(Cell(8).T(c[i], c[(i + 1) % N]));
       )
       [ N = 0 ->
         var dummy := new(channel(1));

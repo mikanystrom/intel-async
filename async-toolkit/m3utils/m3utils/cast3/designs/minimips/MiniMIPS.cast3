@@ -67,20 +67,20 @@ module MiniMIPS;
 
       (* Process instances — use "new" keyword *)
       var fetch := new(Fetch.T(fd_pc, fd_instr, wb_taken, wb_target));
-      var dec : new Decode.T(fd_pc, fd_instr, de_pc, de_instr,
+      var dec := new(Decode.T(fd_pc, fd_instr, de_pc, de_instr,
                             de_rs_val, de_rt_val, de_imm,
-                            rs_req, rs_resp, rt_req, rt_resp);
-      var execute : new Execute.T(de_pc, de_instr, de_rs_val,
-                              de_rt_val, de_imm, em_data);
-      var mstg : new MemStage.T(em_data, mw_result, mw_dest,
+                            rs_req, rs_resp, rt_req, rt_resp));
+      var execute := new(Execute.T(de_pc, de_instr, de_rs_val,
+                              de_rt_val, de_imm, em_data));
+      var mstg := new(MemStage.T(em_data, mw_result, mw_dest,
                                 mw_rw, mw_taken, mw_target,
-                                dm_op, dm_addr, dm_wdata, dm_rdata);
-      var writeback : new Writeback.T(mw_result, mw_dest, mw_rw,
+                                dm_op, dm_addr, dm_wdata, dm_rdata));
+      var writeback := new(Writeback.T(mw_result, mw_dest, mw_rw,
                                   mw_taken, mw_target,
                                   wb_wen, wb_wreg, wb_wval,
-                                  wb_taken, wb_target);
-      var regfile : new RegFile.T(rs_req, rs_resp, rt_req, rt_resp,
-                              wb_wen, wb_wreg, wb_wval);
+                                  wb_taken, wb_target));
+      var regfile := new(RegFile.T(rs_req, rs_resp, rt_req, rt_resp,
+                              wb_wen, wb_wreg, wb_wval));
       var datamem := new(DataMem.T(dm_op, dm_addr, dm_wdata, dm_rdata));
     }
   end;

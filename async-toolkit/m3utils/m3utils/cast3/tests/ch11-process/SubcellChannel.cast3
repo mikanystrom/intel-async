@@ -8,8 +8,8 @@ module SubcellChannel;
   reveal T = process
     subcells {
       var c := new(channel(1));
-      var s0 : ProcessChpOnly.T(L, c);
-      var s1 : ProcessChpOnly.T(c, R);
+      var s0 := new(ProcessChpOnly.T(L, c));
+      var s1 := new(ProcessChpOnly.T(c, R));
     }
   end;
 begin

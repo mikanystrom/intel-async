@@ -60,8 +60,8 @@ module SerDesLink;
   reveal T = process
     subcells {
       var link := new(channel(1));
-      var tx : Ser8.T(TxIn, link);
-      var rx : Des8.T(link, RxOut);
+      var tx := new(Ser8.T(TxIn, link));
+      var rx := new(Des8.T(link, RxOut));
     }
   end;
 begin

@@ -24,8 +24,8 @@ module ChannelSlackPipe;
   reveal T = process
     subcells {
       var c := new(channel(2));
-      var s0 : ChannelSlackBuf.T(L, c);
-      var s1 : ChannelSlackBuf.T(c, R);
+      var s0 := new(ChannelSlackBuf.T(L, c));
+      var s1 := new(ChannelSlackBuf.T(c, R));
     }
   end;
 begin

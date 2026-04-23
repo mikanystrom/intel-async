@@ -30,10 +30,10 @@ module Chain;
       var c0 := new(channel(1));
       var c1 := new(channel(1));
       var c2 := new(channel(1));
-      var s0 : Cell8.T(L, c0);
-      var s1 : Cell8.T(c0, c1);
-      var s2 : Cell8.T(c1, c2);
-      var s3 : Cell8.T(c2, R);
+      var s0 := new(Cell8.T(L, c0));
+      var s1 := new(Cell8.T(c0, c1));
+      var s2 := new(Cell8.T(c1, c2));
+      var s3 := new(Cell8.T(c2, R));
     }
   end;
 begin
