@@ -46,6 +46,16 @@ module Writeback;
     +Result    : port word
   ) =
   chp {
+    // Initial tokens: unblock the pipeline's first iteration.
+    // Fetch needs wb_* feedback before it can proceed.
+    // RegFile needs rf_wr_* before it can complete its first cycle.
+    wb_taken  ! false;
+    wb_target ! 0;
+    wb_halt   ! false;
+    rf_wr_en  ! false;
+    rf_wr_idx ! 0;
+    rf_wr_val ! 0;
+
     *[
       var result : word;
       var dest   : regidx;
