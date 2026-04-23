@@ -141,14 +141,26 @@
        (car items))
       (else (loop (cdr items))))))
 
-;; Find a leaf process by module name in the flat-design.
-(define (cast3c-find-process-by-name design mod-name)
+;; Find a leaf process by module name or type name in the flat-design.
+;; Tries module name first (exact match on cadr), then type name (caddr).
+(define (cast3c-find-process-by-name design name)
+  ;; First pass: match by module name (cadr)
   (let loop ((items (cdr design)))
     (cond
-      ((null? items) #f)
+      ((null? items)
+       ;; Second pass: match by type name (caddr)
+       (let loop2 ((items (cdr design)))
+         (cond
+           ((null? items) #f)
+           ((and (pair? (car items))
+                 (eq? (car (car items)) 'process)
+                 (> (length (car items)) 2)
+                 (equal? (caddr (car items)) name))
+            (car items))
+           (else (loop2 (cdr items))))))
       ((and (pair? (car items))
             (eq? (car (car items)) 'process)
-            (equal? (cadr (car items)) mod-name))
+            (equal? (cadr (car items)) name))
        (car items))
       (else (loop (cdr items))))))
 
@@ -359,7 +371,12 @@
                    (bindings-clause
                     (let find-bindings ((r (if (eq? (car item) 'new-instance)
                                               (cdr (cddr item))
-                                              (cdr (cdddr item)))))
+                                              ;; (instance name type (actuals) (bindings))
+                                              ;; has 5+ elements; short instances from
+                                              ;; parser may have only 3 (name + type-expr).
+                                              (if (> (length item) 4)
+                                                  (cdr (cdddr item))
+                                                  '()))))
                       (cond
                         ((null? r) #f)
                         ((and (pair? (car r))
@@ -776,13 +793,10 @@
              (if (not already)
                  ;; Compile this process type
                  (let* ((proc-def (cast3c-find-process-by-name
-                                   design proc-type))
-                        ;; Build a minimal (cast3-file ...) wrapper
-                        ;; for cast3c-compile-sexp!
-                        (wrapper (cast3c-build-single-process-sexp
-                                  proc-def)))
+                                   design proc-type)))
                    (if proc-def
-                       (begin
+                       (let ((wrapper (cast3c-build-single-process-sexp
+                                       proc-def)))
                          (display (string-append
                                    "cast3c-topology: compiling process "
                                    proc-type))
