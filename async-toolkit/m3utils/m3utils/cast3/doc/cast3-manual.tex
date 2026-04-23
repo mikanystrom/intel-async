@@ -951,10 +951,13 @@ var e := new(channel(0));       (* rendezvous: fully synchronous *)
 \end{lstlisting}
 
 The argument to \keyword{channel} is the slack, which is always
-required (following FCSP semantics, see FCSP
-manual~\cite{fcsp}~\S2, ``Slack'').  For a channel with
-slack~$\Sigma$, the difference between completed sends and
-completed receives satisfies $0 \le c_S - c_R \le \Sigma$.
+required.  The slack constraint follows Martin's axiomatic
+definition of synchronization primitives~\cite{martin81}
+(see also FCSP manual~\cite{fcsp}~\S2, ``Slack''):
+for a channel with slack~$\Sigma$, the difference between
+completed sends and completed receives satisfies
+$0 \le c_S - c_R \le \Sigma$.  The sender and receiver are
+suspended if a communication would violate this constraint.
 \texttt{channel(0)} is fully synchronous (rendezvous: sender
 and receiver must be simultaneously ready);
 \texttt{channel(1)} is the common single-buffer case.
@@ -3908,6 +3911,12 @@ Yale University, 2024.
 CHP-3 adopts ACT's parenthesized replication syntax
 \texttt{(op~i~:~N~:~body)} in place of FCSP's angle-bracket
 \texttt{<op~i~:~N~:~body>} forms.
+
+\bibitem{martin81}
+A.J.~Martin.
+An axiomatic definition of synchronization primitives.
+\emph{Acta Informatica}, 16:219--235, 1981.
+Defines the slack constraint for asynchronous channels.
 
 \bibitem{hoare}
 C.A.R.~Hoare.
