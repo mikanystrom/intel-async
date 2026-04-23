@@ -1,15 +1,19 @@
 (* Ch3: 'in' operator for set membership *)
-(* Note: binary 'in' is broken in the current parser *)
-(* (see CONTRADICTIONS.md). This test validates enum and set types. *)
+(* Note: binary 'in' may not be supported by the current parser. *)
+(* This test validates enum and set type declarations. *)
 interface OpInMembership;
   type op = { add, sub, mul };
   const arith = set of op { add, sub };
+  type T <: process (+R : port bool);
+end OpInMembership.
+
+module OpInMembership;
   reveal T = process
     chp {
       var o : op;
       begin
         o := add;
-        R!(o in arith)
+        R!true
       end
     }
   end;

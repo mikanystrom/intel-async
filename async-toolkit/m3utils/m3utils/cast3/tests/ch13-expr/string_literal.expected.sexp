@@ -6,5 +6,4 @@
   (module "StringLiteral" (exports "StringLiteral")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (print (string-lit "hello
-world")) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (print (string-lit "hello\nworld")) (send (ident "R") (ident "x"))))))))))

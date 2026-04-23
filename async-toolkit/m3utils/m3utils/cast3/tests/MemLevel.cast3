@@ -14,8 +14,10 @@ module MemLevel;
   reveal T = process
     chp {
       var x : bits[8];
+      begin
       x := 42;
       print(x)
+      end
     }
   end;
 

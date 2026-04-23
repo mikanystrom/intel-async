@@ -29,102 +29,102 @@ module MiniMipsPipeline;
   ) =
   subcells {
     // Fetch → Decode channels
-    var fd_instr := new(channel(MipsTypes.word));
-    var fd_pc := new(channel(MipsTypes.addr));
-    var fd_delay := new(channel(bool));
+    var fd_instr : channel(MipsTypes.word);
+    var fd_pc : channel(MipsTypes.addr);
+    var fd_delay : channel(bool);
 
     // Decode → Execute channels
-    var de_op := new(channel(MipsTypes.opfield));
-    var de_rs := new(channel(MipsTypes.regidx));
-    var de_rt := new(channel(MipsTypes.regidx));
-    var de_rd := new(channel(MipsTypes.regidx));
-    var de_sa := new(channel(MipsTypes.sa_field));
-    var de_fn := new(channel(MipsTypes.funct));
-    var de_imm := new(channel(MipsTypes.word));
-    var de_target := new(channel(MipsTypes.jimm));
-    var de_rs_val := new(channel(MipsTypes.word));
-    var de_rt_val := new(channel(MipsTypes.word));
-    var de_pc := new(channel(MipsTypes.addr));
-    var de_delay := new(channel(bool));
+    var de_op : channel(MipsTypes.opfield);
+    var de_rs : channel(MipsTypes.regidx);
+    var de_rt : channel(MipsTypes.regidx);
+    var de_rd : channel(MipsTypes.regidx);
+    var de_sa : channel(MipsTypes.sa_field);
+    var de_fn : channel(MipsTypes.funct);
+    var de_imm : channel(MipsTypes.word);
+    var de_target : channel(MipsTypes.jimm);
+    var de_rs_val : channel(MipsTypes.word);
+    var de_rt_val : channel(MipsTypes.word);
+    var de_pc : channel(MipsTypes.addr);
+    var de_delay : channel(bool);
 
     // Execute → MemStage channels
-    var em_result := new(channel(MipsTypes.word));
-    var em_dest := new(channel(MipsTypes.regidx));
-    var em_write := new(channel(bool));
-    var em_memop := new(channel(MipsTypes.opfield));
-    var em_addr := new(channel(MipsTypes.word));
-    var em_rt_val := new(channel(MipsTypes.word));
-    var em_taken := new(channel(bool));
-    var em_target := new(channel(MipsTypes.addr));
-    var em_exc := new(channel(bool));
-    var em_halt := new(channel(bool));
-    var em_pc := new(channel(MipsTypes.addr));
-    var em_delay := new(channel(bool));
+    var em_result : channel(MipsTypes.word);
+    var em_dest : channel(MipsTypes.regidx);
+    var em_write : channel(bool);
+    var em_memop : channel(MipsTypes.opfield);
+    var em_addr : channel(MipsTypes.word);
+    var em_rt_val : channel(MipsTypes.word);
+    var em_taken : channel(bool);
+    var em_target : channel(MipsTypes.addr);
+    var em_exc : channel(bool);
+    var em_halt : channel(bool);
+    var em_pc : channel(MipsTypes.addr);
+    var em_delay : channel(bool);
 
     // MemStage → Writeback channels
-    var mw_result := new(channel(MipsTypes.word));
-    var mw_dest := new(channel(MipsTypes.regidx));
-    var mw_write := new(channel(bool));
-    var mw_taken := new(channel(bool));
-    var mw_target := new(channel(MipsTypes.addr));
-    var mw_exc := new(channel(bool));
-    var mw_halt := new(channel(bool));
-    var mw_pc := new(channel(MipsTypes.addr));
-    var mw_delay := new(channel(bool));
+    var mw_result : channel(MipsTypes.word);
+    var mw_dest : channel(MipsTypes.regidx);
+    var mw_write : channel(bool);
+    var mw_taken : channel(bool);
+    var mw_target : channel(MipsTypes.addr);
+    var mw_exc : channel(bool);
+    var mw_halt : channel(bool);
+    var mw_pc : channel(MipsTypes.addr);
+    var mw_delay : channel(bool);
 
     // Writeback → Fetch feedback
-    var wb_taken := new(channel(bool));
-    var wb_target := new(channel(MipsTypes.addr));
-    var wb_halt := new(channel(bool));
+    var wb_taken : channel(bool);
+    var wb_target : channel(MipsTypes.addr);
+    var wb_halt : channel(bool);
 
     // Register file channels
-    var rf_rd_idx := new(channel(MipsTypes.regidx));
-    var rf_rd_val := new(channel(MipsTypes.word));
-    var rf_wr_idx := new(channel(MipsTypes.regidx));
-    var rf_wr_val := new(channel(MipsTypes.word));
-    var rf_wr_en := new(channel(bool));
+    var rf_rd_idx : channel(MipsTypes.regidx);
+    var rf_rd_val : channel(MipsTypes.word);
+    var rf_wr_idx : channel(MipsTypes.regidx);
+    var rf_wr_val : channel(MipsTypes.word);
+    var rf_wr_en : channel(bool);
 
     // Data memory channels
-    var dm_addr := new(channel(MipsTypes.word));
-    var dm_wdata := new(channel(MipsTypes.word));
-    var dm_wen := new(channel(bool));
-    var dm_size := new(channel(nat[2]));
-    var dm_rdata := new(channel(MipsTypes.word));
+    var dm_addr : channel(MipsTypes.word);
+    var dm_wdata : channel(MipsTypes.word);
+    var dm_wen : channel(bool);
+    var dm_size : channel(nat[2]);
+    var dm_rdata : channel(MipsTypes.word);
 
     // Pipeline stages
-    var fetch := new(Fetch.T(LoadAddr, LoadData,
+    var fetch : new Fetch.T(LoadAddr, LoadData,
       fd_instr, fd_pc, fd_delay,
-      wb_taken, wb_target, wb_halt));
+      wb_taken, wb_target, wb_halt);
 
-    var dec := new(Decode.T(fd_instr, fd_pc, fd_delay,
+    var dec : new Decode.T(fd_instr, fd_pc, fd_delay,
       rf_rd_idx, rf_rd_val,
       de_op, de_rs, de_rt, de_rd, de_sa, de_fn,
       de_imm, de_target, de_rs_val, de_rt_val,
-      de_pc, de_delay));
+      de_pc, de_delay);
 
-    var exec := new(Execute.T(de_op, de_rs, de_rt,
+    var exec : new Execute.T(de_op, de_rs, de_rt,
       de_rd, de_sa, de_fn, de_imm, de_target,
       de_rs_val, de_rt_val, de_pc, de_delay,
       em_result, em_dest, em_write, em_memop, em_addr, em_rt_val,
-      em_taken, em_target, em_exc, em_halt, em_pc, em_delay));
+      em_taken, em_target, em_exc, em_halt, em_pc, em_delay);
 
-    var memstage := new(MemStage.T(em_result, em_dest, em_write,
+    var memstage : new MemStage.T(em_result, em_dest, em_write,
       em_memop, em_addr, em_rt_val, em_taken, em_target,
       em_exc, em_halt, em_pc, em_delay,
       dm_addr, dm_wdata, dm_wen, dm_size, dm_rdata,
       mw_result, mw_dest, mw_write, mw_taken, mw_target,
-      mw_exc, mw_halt, mw_pc, mw_delay));
+      mw_exc, mw_halt, mw_pc, mw_delay);
 
-    var writeback := new(Writeback.T(mw_result, mw_dest, mw_write,
+    var writeback : new Writeback.T(mw_result, mw_dest, mw_write,
       mw_taken, mw_target, mw_exc, mw_halt, mw_pc, mw_delay,
       rf_wr_idx, rf_wr_val, rf_wr_en,
-      wb_taken, wb_target, wb_halt, Result));
+      wb_taken, wb_target, wb_halt, Result);
 
-    var regfile := new(RegFile.T(rf_rd_idx, rf_rd_val,
-      rf_wr_idx, rf_wr_val, rf_wr_en));
+    var regfile : new RegFile.T(rf_rd_idx, rf_rd_val,
+      rf_wr_idx, rf_wr_val, rf_wr_en);
 
-    var datamem := new(DataMem.T(dm_addr, dm_wdata,
-      dm_wen, dm_size, dm_rdata));
+    var datamem : new DataMem.T(dm_addr, dm_wdata,
+      dm_wen, dm_size, dm_rdata);
   }
   end;
 begin

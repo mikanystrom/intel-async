@@ -16,7 +16,4 @@
                   (seq (recv (ident "Ri") (ident "v")) (send (ident "Ro") (bool-lit #t))))) (send (ident "Lo") (bool-lit #f)) (send (ident "Ro") (bool-lit #f)))))))))))
   (module "WCHBPRS" (exports (ident "WCHB"))
     (reveal (ident "T") (process
-      (prs "Li & ~Ro -> Ro+
-~Li -> Ro-
-Ri -> Lo+
-~Ri -> Lo-")))))
+      (prs "Li & ~Ro -> Ro+\n~Li -> Ro-\nRi -> Lo+\n~Ri -> Lo-")))))

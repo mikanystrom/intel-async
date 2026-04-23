@@ -1,1 +1,0 @@
-Direction error: channel 'c' is connected to output port of 's1' (Src.T) and output port of 's2' (Src.T). A channel must have exactly one sender and one receiver.

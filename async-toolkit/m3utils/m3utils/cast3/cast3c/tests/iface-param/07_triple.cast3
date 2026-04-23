@@ -37,9 +37,9 @@ end Top.
 module Top;
   reveal T = process
     subcells {
-      var c := new(channel(nat[16]));
-      var d := new(channel(nat[16]));
-      var p := new(PairList.T(c, d));
+      var c : channel(nat[16]);
+      var d : channel(nat[16]);
+      var p : new PairList.T(c, d);
     }
   end;
 begin

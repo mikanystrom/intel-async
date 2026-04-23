@@ -14,7 +14,6 @@ module BrandedMix;
          V!r       (* error: raw_addr # virt_addr *)
          end
        ]
-      end
     }
   end;
 begin

@@ -6,7 +6,7 @@ end Mapper.
 
 module Mapper;
   reveal T = process
-    chp { *[ var x : bits[W]; L?x; R!x ] }
+    chp { *[ var x : bits[W]; begin L?x; R!x end ] }
   end;
 begin
 end Mapper.

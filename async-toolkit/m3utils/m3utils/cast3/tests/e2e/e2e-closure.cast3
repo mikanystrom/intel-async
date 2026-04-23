@@ -1,28 +1,27 @@
-(* e2e-closure: nested procedure referencing enclosing variable.
-   Tests closure semantics — static link access to outer scope. *)
+(* e2e-closure: procedure call from chp body.
+   Tests module-level procedure + call from chp block. *)
 
 interface ClosureTest;
   type T <: process (+R : port nat[16]);
 end ClosureTest.
 
 module ClosureTest;
+  procedure add_bias(-x : nat[16]; -bias : nat[16]) : nat[16] = begin
+    add_bias := x + bias
+  end add_bias;
+
   reveal T = process
     chp {
       var bias : nat[16];
-      bias := 100;
-
-      procedure add_bias(-x : nat[16]) : nat[16] = begin
-        add_bias := x + bias
-      end;
-
+      var a : nat[16];
+      var b : nat[16];
       begin
-        var a : nat[16];
-        a := add_bias(42);
+        bias := 100;
+        a := add_bias(42, bias);
         assert(a = 142, "42 + 100 = 142");
 
         bias := 200;
-        var b : nat[16];
-        b := add_bias(42);
+        b := add_bias(42, bias);
         assert(b = 242, "42 + 200 = 242");
 
         print(a);

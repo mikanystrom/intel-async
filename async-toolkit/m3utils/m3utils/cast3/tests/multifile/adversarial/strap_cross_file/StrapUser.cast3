@@ -8,9 +8,9 @@ module StrapUser;
   import Strapped;
   reveal T = process
     subcells {
-      var ch1 := new(channel(bits[8]));
-      var ch2 := new(channel(bits[8]));
-      var s0 := new(Strapped.T(3, ch1, ch2));
+      var ch1 : channel(bits[8]);
+      var ch2 : channel(bits[8]);
+      var s0 : new Strapped.T(3, ch1, ch2);
     }
   end;
 begin

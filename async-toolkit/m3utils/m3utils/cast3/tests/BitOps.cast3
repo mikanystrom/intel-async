@@ -18,7 +18,6 @@ module BitOps;
          R!(swapped ^ 0xDEADBEEF)
          end
        ]
-      end
     }
   end;
 begin
