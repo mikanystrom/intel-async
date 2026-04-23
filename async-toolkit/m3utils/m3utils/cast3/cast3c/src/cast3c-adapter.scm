@@ -1140,9 +1140,15 @@
      (let ((name (string->symbol (cadr stmt)))
            (ty   (cast3c-convert-type (caddr stmt)))
            (val  (cast3c-convert-expr (cadddr stmt))))
-       (list 'sequence
-             (list 'var1 (list 'decl1 (list 'id name) ty 'none))
-             (list 'assign (list 'id name) val))))
+       ;; For array-typed vars initialized to 0, skip the assignment —
+       ;; M3 arrays are zero-initialized by default, and cspc's
+       ;; m3-compile-array-assign can't handle scalar RHS.
+       (if (and (pair? ty) (eq? (car ty) 'array)
+                (or (equal? val 0) (equal? val '())))
+           (list 'var1 (list 'decl1 (list 'id name) ty 'none))
+           (list 'sequence
+                 (list 'var1 (list 'decl1 (list 'id name) ty 'none))
+                 (list 'assign (list 'id name) val)))))
 
     ;; Receive-discard: (recv-discard port) → (recv port (id _discard))
     ;; CHP-3: `Chan?` discards the received value.  cspc needs a target.
