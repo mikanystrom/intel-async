@@ -936,9 +936,7 @@ no value: \texttt{Interrupt?} completes the handshake.
 
 \section{Channels}
 \index[general]{channel}
-\index[general]{slack}
 \index[syntax]{channel@\texttt{channel}}
-\index[syntax]{slack@\texttt{slack}}
 \index[syntax]{new@\texttt{new}}
 
 A channel is an untyped connection handle.  It connects exactly
@@ -947,18 +945,19 @@ belongs to the ports, not the channel; the elaborator checks
 that connected ports have compatible types.
 
 \begin{lstlisting}
-var c := new(channel);
-var d := new(channel) slack 2;
-var e := new(channel) slack 0;
+var c := new(channel(1));       (* single-buffer, common case *)
+var d := new(channel(4));       (* 4 tokens of slack *)
+var e := new(channel(0));       (* rendezvous: fully synchronous *)
 \end{lstlisting}
 
-The optional \keyword{slack} annotation sets the channel's buffer
-depth (following FCSP semantics, see FCSP manual~\cite{fcsp}~\S2,
-``Slack''): for a channel with slack~$\Sigma$, the difference
-between completed sends and completed receives satisfies
-$0 \le c_S - c_R \le \Sigma$.  When omitted, slack defaults to~1.
-\texttt{slack~0} makes the channel fully synchronous (rendezvous:
-sender and receiver must be simultaneously ready).
+The argument to \keyword{channel} is the slack, which is always
+required (following FCSP semantics, see FCSP
+manual~\cite{fcsp}~\S2, ``Slack'').  For a channel with
+slack~$\Sigma$, the difference between completed sends and
+completed receives satisfies $0 \le c_S - c_R \le \Sigma$.
+\texttt{channel(0)} is fully synchronous (rendezvous: sender
+and receiver must be simultaneously ready);
+\texttt{channel(1)} is the common single-buffer case.
 
 \section{Process Types}
 \index[general]{type!process}
@@ -3027,7 +3026,7 @@ not legal inside \keyword{subcells}.
 
 \begin{lstlisting}
 subcells {
-  var mid := new(channel);
+  var mid := new(channel(1));
   var s0 := new(Stage(8).T(L, mid));
   var s1 := new(Stage(8).T(mid, R));
 }
@@ -3037,8 +3036,8 @@ subcells {
 \index[general]{channel!creation}
 
 \begin{lstlisting}
-var c := new(channel);
-var d := new(channel) slack 4;
+var c := new(channel(1));
+var d := new(channel(4));
 \end{lstlisting}
 
 \section{Process Instantiation}
@@ -3348,8 +3347,7 @@ non-terminals in \nonterminal{italic}.
 \alt `prs' `\{' <prs\_items> `\}'
 \alt `env' `\{' \{ <named\_env> \} `\}'
 
-<subcells\_stmt> ::= `var' <ident> `:=' `new' `(' `channel' `)'
-  [ `slack' <expr> ] `;'
+<subcells\_stmt> ::= `var' <ident> `:=' `new' `(' `channel' `(' <expr> `)' `)' `;'
 \alt `var' <ident> `:=' `new' `(' <qualified\_name>
   `(' <port\_binding\_list> `)' `)' `;'
 \alt `(' `;' <ident> `:' <range> `:' \{ <subcells\_stmt> \} `)'
