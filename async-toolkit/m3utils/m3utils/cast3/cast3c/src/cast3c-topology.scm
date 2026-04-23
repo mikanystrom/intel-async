@@ -353,7 +353,8 @@
                                    (cast3c-get-port-names proc-def)
                                    '()))
                    ;; Get the bindings clause
-                   ;; For (instance): after actuals in (cdr (cdddr item))
+                   ;; For (instance): look for (bindings ...) in children,
+                   ;;   OR extract actuals from (instantiated-type ... (actuals ...))
                    ;; For (new-instance): 3rd element directly
                    (bindings-clause
                     (let find-bindings ((r (if (eq? (car item) 'new-instance)
@@ -365,9 +366,22 @@
                               (eq? (car (car r)) 'bindings))
                          (car r))
                         (else (find-bindings (cdr r))))))
-                   (binding-exprs (if bindings-clause
-                                      (cdr bindings-clause)
-                                      '()))
+                   ;; If no non-empty (bindings ...), try extracting from
+                   ;; (instantiated-type type (actuals arg1 arg2 ...))
+                   (binding-exprs
+                    (if (and bindings-clause (not (null? (cdr bindings-clause))))
+                        (cdr bindings-clause)
+                        (if (and (pair? type-expr)
+                                 (eq? (car type-expr) 'instantiated-type))
+                            (let ((actuals-node
+                                   (let find-actuals ((r (cdr type-expr)))
+                                     (cond ((null? r) #f)
+                                           ((and (pair? (car r))
+                                                 (eq? (car (car r)) 'actuals))
+                                            (car r))
+                                           (else (find-actuals (cdr r)))))))
+                              (if actuals-node (cdr actuals-node) '()))
+                            '())))
                    ;; Pair port names with binding expressions
                    (port-bindings '())
                    (inst-straps '()))
