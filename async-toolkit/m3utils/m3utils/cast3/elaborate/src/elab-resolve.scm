@@ -1102,11 +1102,12 @@
 
 ;; Try to resolve an import name: if not in env, try file resolution
 (define (resolve-import-name! name global-env)
-  (if (not (env-lookup global-env name))
-      (if (member name *elab-loading-files*)
-          (elab-error (string-append
-           "Semantic error: circular import dependency involving '" name "'."))
-          (resolve-file-import! name global-env))))
+  (let ((name (if (string? name) name (sexp-name name))))
+    (if (not (env-lookup global-env name))
+        (if (member name *elab-loading-files*)
+            (elab-error (string-append
+             "Semantic error: circular import dependency involving '" name "'."))
+            (resolve-file-import! name global-env)))))
 
 ;; ===================================================================
 ;; Multi-name from-import helper
