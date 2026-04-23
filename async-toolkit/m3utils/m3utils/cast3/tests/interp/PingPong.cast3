@@ -50,8 +50,8 @@ end PingPong.
 module PingPong;
   reveal T = process
     subcells {
-      var fwd := new(channel(nat[8]));
-      var ret := new(channel(nat[8]));
+      var fwd := new(channel(1));
+      var ret := new(channel(1));
       var ping := new(Ping.T(fwd, ret, Done));
       var pong := new(Pong.T(fwd, ret));
     }

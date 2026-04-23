@@ -31,8 +31,8 @@ module RdsTop;
   import RdsSrc, RdsSnk;
   reveal T = process
     subcells {
-      var s := new(channel(nil));
-      var d := new(channel(nat[8]));
+      var s := new(channel(1));
+      var d := new(channel(1));
       var src := new(RdsSrc.T(Sync => s, Data => d));
       var snk := new(RdsSnk.T(Sync => s, Data => d));
     }

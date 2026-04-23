@@ -96,6 +96,10 @@ cd cast3/formal && lake build
 
 Must complete with zero errors and zero `sorry` markers.
 
+Mathlib is available (`require mathlib` in lakefile.lean). Use it.
+`omega`, `fin_cases`, `Nat.mod_def`, `Rat` — don't reinvent
+number theory. `import Mathlib.Tactic` gets most tactics.
+
 ### Run Tests
 
 Parse all test files and diff against expected output:

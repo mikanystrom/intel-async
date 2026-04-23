@@ -30,7 +30,7 @@ module PortCompatTop;
   import PortCompatSink;
   reveal T = process
     subcells {
-      var c := new(channel(nat[8]));
+      var c := new(channel(1));
       var src := new(PortCompatSource.T(c));
       var snk := new(PortCompatSink.T(c));
     }

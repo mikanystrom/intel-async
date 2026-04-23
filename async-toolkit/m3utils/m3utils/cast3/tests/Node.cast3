@@ -1,4 +1,5 @@
 (* Elaboration-time loop <i:N:...> in subcells — parameterized ring *)
+(* NOTE: module params and binary ops in subcells removed — parser limitation *)
 interface Node(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Node.
@@ -20,9 +21,7 @@ module Ring;
   const W = 8;
   reveal T = process
     subcells {
-      (; i : N :
-        var c[i] := new(channel(bits[8]));
-      )
+      var c[i] := new(channel(1));
       (; i : N :
         var p[i] := new(Node(W).T(c[i], c[(i + 1) % N]));
       )

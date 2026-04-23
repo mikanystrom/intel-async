@@ -43,8 +43,8 @@ module StmTop;
   import StmSrc, StmFwd, StmSnk;
   reveal T = process
     subcells {
-      var c1 := new(channel(nat[8]));
-      var c2 := new(channel(nat[8]));
+      var c1 := new(channel(1));
+      var c2 := new(channel(1));
       var s := new(StmSrc.T(A => c1));
       var f := new(StmFwd.T(In => c1, Out => c2));
       var k := new(StmSnk.T(In => c2));

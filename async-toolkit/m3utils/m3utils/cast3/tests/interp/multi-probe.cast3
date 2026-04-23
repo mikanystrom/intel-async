@@ -63,8 +63,8 @@ module MultiProbeTop;
   import Sender, Receiver, Printer;
   reveal T = process
     subcells {
-      var c1 := new(channel(nat[8]));
-      var c2 := new(channel(nat[8]));
+      var c1 := new(channel(1));
+      var c2 := new(channel(1));
       var snd := new(Sender.T(Out => c1));
       var rcv := new(Receiver.T(In => c1, Out => c2));
       var prt := new(Printer.T(In => c2));

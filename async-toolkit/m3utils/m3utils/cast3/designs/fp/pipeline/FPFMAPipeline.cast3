@@ -39,17 +39,17 @@ module FPFMAPipeline;
   reveal T = process
     subcells {
       (* Inter-stage data channels *)
-      var ch1 := new(channel(FPFMATypes.fma_data));
-      var ch2 := new(channel(FPFMATypes.fma_data));
-      var ch3 := new(channel(FPFMATypes.fma_data));
-      var ch4 := new(channel(FPFMATypes.fma_data));
-      var ch5 := new(channel(FPFMATypes.fma_data));
-      var ch6 := new(channel(FPFMATypes.fma_data));
+      var ch1 := new(channel(1));
+      var ch2 := new(channel(1));
+      var ch3 := new(channel(1));
+      var ch4 := new(channel(1));
+      var ch5 := new(channel(1));
+      var ch6 := new(channel(1));
 
       (* Raw value channels for special-case bypass *)
-      var rawA := new(channel(bits[32]));
-      var rawB := new(channel(bits[32]));
-      var rawC := new(channel(bits[32]));
+      var rawA := new(channel(1));
+      var rawB := new(channel(1));
+      var rawC := new(channel(1));
 
       (* Pipeline stages *)
       var s1 := new(FPFMAUnpack.T(A, B, C, ch1, rawA, rawB, rawC));

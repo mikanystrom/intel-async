@@ -27,9 +27,9 @@ module SHA256Top;
   reveal T = process
     subcells {
       (* Internal channels — word-level for simplified version *)
-      var compress_block := new(channel(SHA256Types.word));
-      var compress_state := new(channel(SHA256Types.word));
-      var compress_result := new(channel(SHA256Types.word));
+      var compress_block := new(channel(1));
+      var compress_state := new(channel(1));
+      var compress_result := new(channel(1));
 
       (* The compression function instance *)
       var comp := new(SHA256Compress.T(compress_block, compress_state, compress_result));

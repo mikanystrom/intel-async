@@ -11,7 +11,7 @@ module MergeTop;
   import MergeProducer;
   reveal T = process
     subcells {
-      var out_ch := new(channel(MergeTypes.data_t));
+      var out_ch := new(channel(1));
       var prod := new(MergeProducer.T(out_ch));
     }
   end;

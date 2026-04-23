@@ -108,9 +108,9 @@ module MipsHarness;
 
   reveal T = process
     subcells {
-      var addr_chan := new(channel(bits[32]));
-      var data_chan := new(channel(bits[32]));
-      var result_chan := new(channel(bits[32]));
+      var addr_chan := new(channel(1));
+      var data_chan := new(channel(1));
+      var result_chan := new(channel(1));
 
       var cpu := new(MipsSeq.T(addr_chan, data_chan, result_chan));
       var loader := new(Loader.T(addr_chan, data_chan));

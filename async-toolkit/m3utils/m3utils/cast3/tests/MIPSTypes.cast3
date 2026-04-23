@@ -91,7 +91,7 @@ module FetchDecode;
   import MIPSTypes;
   reveal T = process
     subcells {
-      var ibus := new(channel(MIPSTypes.instr));
+      var ibus := new(channel(1));
       var f := new(Fetch(4).T(PC, IMem, ibus));
       var d := new(Decode(4).T(ibus, RsAddr, RtAddr, Opcode));
     }

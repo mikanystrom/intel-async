@@ -8,8 +8,8 @@ module Top;
   import ModB;
   reveal T = process
     subcells {
-      var ca := new(channel(bits[32]));
-      var cb := new(channel(bits[32]));
+      var ca := new(channel(1));
+      var cb := new(channel(1));
       var a := new(ModA.T(ca));
       var b := new(ModB.T(cb));
     }

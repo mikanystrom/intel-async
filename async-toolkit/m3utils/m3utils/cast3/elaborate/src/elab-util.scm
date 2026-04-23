@@ -260,7 +260,7 @@
                  ((interface-inst)
                   ;; (interface-inst "MipsArith" "ArithOps" (actuals ...))
                   ;; Demand-load the generic source name (3rd element)
-                  (resolve-import-name! (caddr decl) global-env))
+                  (resolve-import-name! (sexp-name (caddr decl)) global-env))
                  ((derived-interface)
                   ;; (derived-interface "MipsArith" (instantiated-type (ident "ArithOps") (actuals ...)))
                   ;; Demand-load the generic source from the instantiated-type
@@ -395,10 +395,20 @@
     (vector->list result)))
 
 (define (process-interface-inst! decl global-env)
-  (let* ((inst-name (cadr decl))
-         (gen-name (caddr decl))
-         (actuals-clause (cadddr decl))
-         (raw-actuals (cdr actuals-clause))
+  (let* ((inst-name (sexp-name (cadr decl)))
+         ;; Handle both formats:
+         ;;   (interface-inst "name" "gen" (actuals ...))  — 4 elements
+         ;;   (interface-inst "name" (instantiated-type (ident "gen") (actuals ...))) — 3 elements
+         (third (caddr decl))
+         (gen-name (if (and (pair? third) (eq? (car third) 'instantiated-type))
+                       (sexp-name (cadr third))
+                       (sexp-name third)))
+         (actuals-clause (if (and (pair? third) (eq? (car third) 'instantiated-type))
+                             (caddr third)
+                             (cadddr decl)))
+         (raw-actuals (if (and (pair? actuals-clause) (eq? (car actuals-clause) 'actuals))
+                          (cdr actuals-clause)
+                          (if (pair? actuals-clause) (list actuals-clause) '())))
          (generic (or (env-lookup global-env
                                   (string-append "generic-interface:" gen-name))
                       (env-lookup global-env gen-name))))

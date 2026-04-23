@@ -32,7 +32,7 @@ module ParNestedHarness;
   import ParNested;
   reveal T = process
     subcells {
-      var ch := new(channel(nat[8]));
+      var ch := new(channel(1));
       var dut := new(ParNested.T(ch, ch, Done));
     }
   end;

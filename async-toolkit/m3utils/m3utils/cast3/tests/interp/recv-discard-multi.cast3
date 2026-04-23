@@ -33,7 +33,7 @@ module RdmTop;
   import RdmSrc, RdmSnk;
   reveal T = process
     subcells {
-      var c := new(channel(nat[8]));
+      var c := new(channel(1));
       var s := new(RdmSrc.T(Out => c));
       var k := new(RdmSnk.T(In => c));
     }

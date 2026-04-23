@@ -1,4 +1,4 @@
-(* T4: inline generic instantiation — `var b := new(Buf(8).T(...)` in
+(* T4: inline generic instantiation — `var b : new Buf(8).T(...)` in
    subcells without needing a separate `interface Buf8 = Buf(8)` step. *)
 interface Buf(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
@@ -17,8 +17,8 @@ end Top.
 module Top;
   reveal T = process
     subcells {
-      var c := new(channel(bits[8]));
-      var d := new(channel(bits[8]));
+      var c := new(channel(1));
+      var d := new(channel(1));
       var b := new(Buf(8).T(c, d));
     }
   end;

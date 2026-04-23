@@ -12,8 +12,8 @@ module Chain;
   import Cell;
   reveal T = process
     subcells {
-      var c0 := new(channel(bits[8]));
-      var c1 := new(channel(bits[8]));
+      var c0 := new(channel(1));
+      var c1 := new(channel(1));
       var a := new(Cell(8).T(L, c0));
       var b := new(Cell(8).T(c0, c1));
       var c := new(Cell(8).T(c1, R));

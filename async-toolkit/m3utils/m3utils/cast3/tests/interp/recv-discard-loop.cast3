@@ -34,7 +34,7 @@ module RdlTop;
   import RdlSrc, RdlSnk;
   reveal T = process
     subcells {
-      var c := new(channel(nat[8]));
+      var c := new(channel(1));
       var s := new(RdlSrc.T(Out => c));
       var k := new(RdlSnk.T(In => c));
     }

@@ -49,7 +49,7 @@ end VarInferChannel.
 module VarInferChannel;
   reveal T = process
     subcells {
-      var c := new(channel(nat[8]));
+      var c := new(channel(1));
       var src := new(Sender.T(c));
       var rcv := new(Receiver.T(c, Done));
     }

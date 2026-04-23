@@ -74,9 +74,9 @@ end Pipeline3.
 module Pipeline3;
   reveal T = process
     subcells {
-      var c1 := new(channel(nat[8]));
-      var c2 := new(channel(nat[8]));
-      var c3 := new(channel(nat[8]));
+      var c1 := new(channel(1));
+      var c2 := new(channel(1));
+      var c3 := new(channel(1));
       var gen := new(Gen.T(c1));
       var add := new(Add1.T(c1, c2));
       var dbl := new(Dbl.T(c2, c3));

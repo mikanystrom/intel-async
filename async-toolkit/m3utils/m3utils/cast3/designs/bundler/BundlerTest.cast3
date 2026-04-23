@@ -48,9 +48,9 @@ module BundlerTest;
   reveal Top = process
     subcells {
       (* Internal channels *)
-      var word_in := new(channel(BundlerTypes.word));
-      var chunked := new(channel(BundlerTypes.chunk_array));
-      var word_out := new(channel(BundlerTypes.word));
+      var word_in := new(channel(1));
+      var chunked := new(channel(1));
+      var word_out := new(channel(1));
 
       (* Process instances *)
       var src := new(Source(word_in));

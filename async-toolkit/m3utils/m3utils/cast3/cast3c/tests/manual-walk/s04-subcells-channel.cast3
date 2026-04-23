@@ -5,7 +5,7 @@ end S04SubcellsChannel.
 module S04SubcellsChannel;
   reveal T = process
     subcells {
-      var mid : channel(nat[8]);
+      var mid := new(channel(1));
     }
   end;
 begin
