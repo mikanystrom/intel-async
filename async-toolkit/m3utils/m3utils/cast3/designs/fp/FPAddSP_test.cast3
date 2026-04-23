@@ -1,0 +1,67 @@
+(* FPAddSP_test.cast3 — End-to-end test for FPAddSP single-precision adder.
+ *
+ * Wires up an FPAddSP.Adder instance and feeds it:
+ *   A = 0x3F800000 (1.0f)
+ *   B = 0x40000000 (2.0f)
+ *   Mode = 0 (RNE)
+ *
+ * Expected: Result = 0x40400000 (3.0f = 1077936128 decimal), Flags = 0
+ *)
+
+interface FPAddSP_test;
+  type Source <: process (
+    +A : port bits[32];
+    +B : port bits[32];
+    +Mode : port nat[0..3]
+  );
+  type Sink <: process (
+    -Result : port bits[32];
+    -Flags : port bits[4]
+  );
+  type Main <: process ();
+end FPAddSP_test.
+
+module FPAddSP_test;
+  import FPAddSP;
+
+  reveal Source = process
+    chp {
+      var a : bits[32] := 0x3F800000;   (* 1.0 *)
+          b : bits[32] := 0x40000000;   (* 2.0 *)
+          m : nat[0..3] := 0;            (* RNE *)
+      begin
+        A!a;
+        B!b;
+        Mode!m
+      end
+    }
+  end;
+
+  reveal Sink = process
+    chp {
+      var result : bits[32];
+          flags  : bits[4];
+      begin
+        Result?result;
+        Flags?flags;
+        print(result);
+        print(flags)
+      end
+    }
+  end;
+
+  reveal Main = process
+    subcells {
+      var ca := new(channel(1));
+      var cb := new(channel(1));
+      var cm := new(channel(1));
+      var cr := new(channel(1));
+      var cf := new(channel(1));
+      var src := new(Source(ca, cb, cm));
+      var adder := new(FPAddSP.Adder(ca, cb, cm, cr, cf));
+      var snk := new(Sink(cr, cf));
+    }
+  end;
+
+begin
+end FPAddSP_test.

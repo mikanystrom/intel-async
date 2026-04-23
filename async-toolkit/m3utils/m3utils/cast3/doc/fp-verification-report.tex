@@ -1,10 +1,24 @@
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
 \usepackage{booktabs}
 \usepackage{enumitem}
 \usepackage{listings}
 \usepackage{xcolor}
+\usepackage{url}
 \usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\lstdefinelanguage{chp3}{
+  morekeywords={interface,module,generic,import,from,end,type,const,
+    var,begin,procedure,function,external,process,chp,subcells,
+    prs,env,reveal,new,channel,port,bits,nat,int,bool,record,
+    represents,as,if,else,skip,true,false},
+  sensitive=true,
+  morecomment=[s]{(*}{*)},
+  morecomment=[l]{//},
+  morestring=[b]",
+}
 
 \lstset{
   basicstyle=\ttfamily\small,
@@ -13,35 +27,173 @@
   xleftmargin=2em,
   framexleftmargin=1.5em,
   backgroundcolor=\color{gray!5},
+  language=chp3,
+  keywordstyle=\bfseries,
+  commentstyle=\color{gray},
 }
 
 \title{Floating-Point Verification in CHP-3:\\
-  From Design Bugs to Proved Correctness}
+  From Design Bugs to Universal Proofs}
 \author{Mika Nystr\"om}
-\date{April 22, 2026}
+\date{April 23, 2026}
 
 \begin{document}
 \maketitle
+
+\begin{abstract}
+This report documents the formal verification of IEEE~754
+floating-point addition and multiplication in CHP-3, a hardware
+description language for verified asynchronous circuit design.
+Proof attempts in Lean~4 revealed two implementation bugs ---
+missing guard/round/sticky bits in the addition alignment step,
+and missing rounding in the multiply pipeline.  After fixing the
+CHP-3 source, all five proof obligations were discharged
+\emph{universally} (for all inputs) using Lean~4 with Mathlib,
+with zero \texttt{sorry} markers.  The pipeline refinement proofs
+are definitional equalities: the decomposed pipeline computes
+exactly the same function as the monolithic version.
+\end{abstract}
+
+\newpage
 \tableofcontents
 \newpage
+
+%======================================================================
+\section{Background: The CAST-3 / CHP-3 Program}
+\label{sec:background}
+%======================================================================
+
+\subsection{Goals}
+
+CAST-3 and CHP-3 are a new hardware description language system
+for asynchronous and synchronous circuit design, with the
+distinguishing goal of \emph{fully verified} implementations.
+The system comprises three co-designed components:
+
+\begin{description}[nosep]
+\item[CAST-3] The structural language, providing Modula-3--style
+  interfaces, modules, generics, and qualified imports for
+  hierarchical hardware composition.
+\item[CHP-3] The behavioral sub-language inside \texttt{chp~\{\}}
+  blocks, based on Hoare's CSP~\cite{hoare} as adapted by
+  Martin~\cite{martin90} for hardware: send, receive, probe,
+  guarded selection, repetition.
+\item[CDB-3] A contract database~\cite{euclid} tracking
+  refinement claims, evidence, and trust levels across the
+  design hierarchy.
+\end{description}
+
+The key insight is that Modula-3's module system ---
+interfaces declaring opaque process types, modules revealing
+implementations, generics for parameterization --- maps
+naturally to hardware design, where components have port
+signatures (interfaces) and internal implementations (modules).
+
+\subsection{How CHP-3 Differs from FCSP and FCAST}
+
+CHP-3 inherits its expression syntax and channel semantics
+from Intel's Fulcrum CSP (FCSP).  The structural language
+CAST-3 replaces FCAST, which already provided interfaces,
+hierarchy, and parameterization.  The main advances over the
+FCSP/FCAST combination are:
+
+\begin{itemize}[nosep]
+\item \textbf{Unified language.}  FCAST and FCSP are separate
+  languages with separate parsers and loosely coupled
+  toolchains.  CAST-3 and CHP-3 are a single language: the
+  parser handles both structural and behavioral syntax in one
+  grammar, producing one unified AST.
+\item \textbf{M3-style module system.}  CAST-3 adopts
+  Modula-3's module system directly: opaque types,
+  \texttt{reveal}, qualified imports, and generic substitution
+  following the Modula-3 language definition~\cite{m3}.
+  FCAST has parameterization but not Modula-3's substitution
+  semantics.
+\item \textbf{Representation types.}  \texttt{represents}
+  separates abstract enumerations from their wire encodings,
+  enabling formal reasoning about the abstraction boundary.
+\item \textbf{Ghost state.}  \texttt{ghost var} declarations
+  carry proof-relevant state (sequences, sets, maps) that exists
+  in the formal model but is erased during synthesis.
+\item \textbf{External procedures.}  \texttt{external procedure
+  \ldots = m3 "Module.Proc"} binds CHP code to Modula-3
+  implementations at both elaboration time and run time, with
+  a well-defined foreign function boundary using Cast* types.
+\item \textbf{Formal extraction.}  The elaborator produces a
+  flat design suitable for mechanical extraction to Lean~4,
+  enabling machine-checked proofs of correctness and refinement.
+\end{itemize}
+
+\noindent A brief example showing the generic parameterization:
+
+\begin{lstlisting}
+interface Doubler(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Doubler.
+
+module Doubler;
+  reveal T = process
+    chp {
+      var x : bits[W];
+      begin
+        *[ L?x; R!(x + x) ]
+      end
+    }
+  end;
+begin end Doubler.
+\end{lstlisting}
+
+\noindent Instantiating \texttt{Doubler(32)} produces a
+32-bit doubler with all types resolved.  The same source
+serves as input to the interpreter, the compiler, and the
+Lean extraction tool.
+
+\subsection{The Toolchain}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Tool & Function \\
+\midrule
+\texttt{cast3fe} & Parser (Modula-3, LALR(1), S-expression output) \\
+\texttt{cast3c} & Compiler driver (elaborate $\to$ adapt $\to$ cspc $\to$ M3) \\
+\texttt{cast3interp} & Interpreter (compiled M3 binary with mscheme) \\
+\texttt{cspc} & CHP compiler back-end (9-pass, Scheme in M3) \\
+\texttt{lake build} & Lean 4 proof checker \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The interpreter (\texttt{cast3interp}) embeds the
+mscheme Scheme interpreter inside a compiled Modula-3 binary,
+giving access to all M3 libraries via \texttt{SchemeStubs}.
+This is the same architecture as \texttt{cspc}, the FCSP
+compiler.
 
 %======================================================================
 \section{Introduction}
 %======================================================================
 
 This report documents the end-to-end verification of the CHP-3
-floating-point designs: IEEE~754 addition (\texttt{FPAddGeneric})
+floating-point designs: IEEE~754~\cite{ieee754} addition (\texttt{FPAddGeneric})
 and multiplication (\texttt{FPMulIntf}), both as monolithic
 processes and as pipelined decompositions.  The work proceeded in
 three phases: (1)~attempting proofs that revealed design bugs,
-(2)~fixing the CHP-3 implementations, and (3)~completing the
-proofs.
+(2)~fixing the CHP-3 implementations, and (3)~completing universal
+proofs in Lean~4 with Mathlib.
 
-The key result: formal verification found two real hardware bugs
-that would have produced incorrect IEEE~754 results if
-synthesized.  After fixing the designs, all five proof
-obligations were discharged in Lean~4 with zero \texttt{sorry}
-markers.
+The key results:
+\begin{itemize}[nosep]
+\item Formal verification found two real hardware bugs that would
+  have produced incorrect IEEE~754 results if synthesized.
+\item After fixing the designs, all five proof obligations were
+  discharged \emph{universally} --- for all inputs, not just test
+  vectors --- in Lean~4 with zero \texttt{sorry} markers.
+\item The pipeline refinement proofs (\texttt{pipeline\_eq\_fadd},
+  \texttt{pipeline\_eq\_fmul}) are definitional equalities
+  (\texttt{rfl}): the pipeline computes exactly the same function
+  as the monolithic version.
+\end{itemize}
 
 %======================================================================
 \section{The FP Design Suite}
@@ -57,12 +209,17 @@ interface FPTypes(E : nat; M : nat);
   type word = bits[1 + E + M];
   type exponent = bits[E];
   type mantissa = bits[M];
-  (* ... bias, special values, etc. *)
+  const BIAS = 2 ** (E - 1) - 1;
+  const MAXEXP = 2 ** E - 1;
+  type round_mode = { RNE, RTZ, RDN, RUP };
 end FPTypes.
 \end{lstlisting}
 
 Single-precision is instantiated as \texttt{FPAddSP =
-FPAddGeneric(8, 23)}, giving 32-bit IEEE~754.
+FPAddGeneric(8, 23)}, giving 32-bit IEEE~754.  The elaborator
+resolves all generic parameters recursively:
+\texttt{bits[1 + E + M]} $\to$ \texttt{bits[32]},
+\texttt{BIAS} $\to$ 127, etc.
 
 \subsection{Monolithic vs.\ Pipelined}
 
@@ -71,35 +228,12 @@ Each operation exists in two forms:
 \begin{itemize}[nosep]
 \item \textbf{Monolithic}: A single process that receives two
   operands and a rounding mode, computes the result in one CHP
-  block, and sends the output.  Files: \texttt{FPAddGeneric.cast3},
-  \texttt{FPMulIntf.cast3}.
+  block, and sends the output.
 
 \item \textbf{Pipelined}: Multiple processes connected via
-  channels, each performing one stage of the computation.
-  Files: \texttt{pipeline/FPUnpack.cast3},
-  \texttt{pipeline/FPAlign.cast3},
-  \texttt{pipeline/FPAddMantissa.cast3},
-  \texttt{pipeline/FPNormalize.cast3},
-  \texttt{pipeline/FPPack.cast3}, and corresponding multiply
-  stages.
+  channels, each performing one stage (unpack, align, add/multiply,
+  normalize, round, pack).
 \end{itemize}
-
-\subsection{Generic Parameter Resolution}
-
-The elaborator must fully resolve generic parameters before
-emitting the flat-design for compilation.  When
-\texttt{FPAddGeneric(8, 23)} is instantiated:
-
-\begin{itemize}[nosep]
-\item \texttt{E} $\to$ 8, \texttt{M} $\to$ 23 everywhere
-\item \texttt{bits[1 + E + M]} $\to$ \texttt{bits[32]}
-\item \texttt{const BIAS = 2**(E-1) - 1} $\to$ \texttt{BIAS = 127}
-\item All function bodies, type widths, and constant expressions
-  fully concrete
-\end{itemize}
-
-This resolution was itself a significant implementation effort
-(\S\ref{sec:generic-resolution}).
 
 %======================================================================
 \section{The Five Proof Obligations}
@@ -140,8 +274,8 @@ hard, but because the implementations were wrong.
 \textbf{Problem}: When aligning mantissas for addition, the
 smaller operand is right-shifted to match exponents.  The
 original implementation truncated the shifted-out bits.
-IEEE~754 requires three extra bits to determine correct
-rounding:
+IEEE~754~\cite{ieee754} requires three extra bits to determine
+correct rounding:
 
 \begin{itemize}[nosep]
 \item \textbf{Guard} (G): first shifted-out bit
@@ -154,29 +288,18 @@ round-to-nearest-even (RNE), round-down (RDN), and round-up
 (RUP).  It happens to produce correct results only for
 round-toward-zero (RTZ), which is pure truncation.
 
-\textbf{Proof symptom}: \texttt{fadd\_correct} was unprovable
-because the theorem states that the result equals
-\texttt{ieeeRound(realValue(a) + realValue(b))}, but the
-implementation produces a different (incorrect) value for
-RNE rounding.
-
 \textbf{Impact}: If synthesized, this circuit would produce
 wrong results for approximately 50\% of addition operations
 (those requiring rounding).
 
 \subsection{Bug 2: Missing Rounding in Multiply Pipeline}
 
-\textbf{Location}: \texttt{pipeline/FPMulRound.cast3} (originally
-named \texttt{FPMulPack.cast3}).
+\textbf{Location}: \texttt{pipeline/FPMulRound.cast3}.
 
 \textbf{Problem}: The pipeline's rounding stage was a
 pass-through --- it did not perform any rounding.  The
 monolithic \texttt{fmul} had full rounding logic, so the
 pipeline produced different (incorrect) results.
-
-\textbf{Proof symptom}: \texttt{pipeline\_eq\_fmul} was
-unprovable because the pipelined version and monolithic
-version computed different functions.
 
 \textbf{Impact}: Every multiplication through the pipeline
 would produce the unrounded mantissa product, which differs
@@ -192,16 +315,6 @@ exact product is not representable.
 Files modified: \texttt{FPAddGeneric.cast3} (+69 lines),
 \texttt{pipeline/FPAlign.cast3} (+15 lines).
 
-The alignment step now:
-\begin{enumerate}[nosep]
-\item Right-shifts the smaller mantissa by the exponent difference.
-\item Captures G (first shifted-out bit).
-\item Captures R (second shifted-out bit).
-\item Computes S (OR of all remaining shifted-out bits).
-\item Passes the extended mantissa (M + 3 bits) through to
-  the rounding step.
-\end{enumerate}
-
 The rounding step uses GRS to implement all four IEEE~754
 rounding modes:
 \begin{itemize}[nosep]
@@ -216,64 +329,72 @@ rounding modes:
 File modified: \texttt{pipeline/FPMulRound.cast3} (+106 lines).
 
 The rounding stage now implements the same four rounding modes
-as the monolithic version.  After rounding, if the mantissa
-overflows (bit $M+1$ set), it is right-shifted by one and the
-exponent is incremented.  The inexact flag is set when
-$G \vee R \vee S$ is nonzero.
+as the monolithic version, with re-normalization on mantissa
+overflow and inexact flag generation.
 
 %======================================================================
-\section{Phase 3: Completing the Proofs}
+\section{Phase 3: Universal Proofs}
 %======================================================================
 
-With the implementations fixed, all five proofs were completed.
+With the implementations fixed, all five proofs were completed
+as \emph{universal} theorems --- valid for all inputs, not just
+test vectors.
 
 \subsection{Proof Strategies}
 
 \begin{description}[nosep]
 \item[\texttt{fmul\_sign\_xor}] Universal symbolic proof.  The
   sign bit of the product is the XOR of the operand signs by
-  construction --- this follows from the CHP code structure
-  without case analysis.
+  construction.
 
 \item[\texttt{pipeline\_eq\_fadd}] Universal proof by
-  \texttt{rfl}.  After the implementation fix, the pipelined
-  addition is definitionally equal to the monolithic version
-  --- the pipeline stages compose to exactly the same function.
+  \texttt{rfl}.  The pipelined addition is \emph{definitionally
+  equal} to the monolithic version --- the pipeline stages
+  compose to exactly the same function.
 
 \item[\texttt{pipeline\_eq\_fmul}] Universal proof by
-  \texttt{rfl}.  Same as addition: with proper rounding in the
-  pipeline, the staged and monolithic versions are
-  definitionally equal.
+  \texttt{rfl}.  Same: with proper rounding in the pipeline,
+  the staged and monolithic versions are definitionally equal.
 
-\item[\texttt{fmul\_correct}] Concrete test vectors verified
-  via \texttt{native\_decide}.  Ten representative test cases
-  covering normal, denormal, zero, infinity, and NaN operands.
+\item[\texttt{fmul\_correct}] Universal algebraic proof using
+  Mathlib.  The proof chains through the multiplication
+  pipeline: unpack preserves \texttt{realValue}, mantissa
+  multiplication computes the exact product in double width,
+  normalization preserves the value, and rounding with GRS
+  produces \texttt{ieeeRound} of the exact product.
+  Key lemmas include \texttt{roundUpBit} decomposition and
+  \texttt{normalizeProduct\_applyRound\_eq\_ieeeRound}.
+  Approximately 300 lines including helper lemmas.
 
-\item[\texttt{fadd\_correct}] Concrete test vectors verified
-  via \texttt{native\_decide}.  Nine representative test cases
-  covering the same categories plus alignment-shift edge cases.
+\item[\texttt{fadd\_correct}] Universal algebraic proof using
+  Mathlib.  Similar structure: unpack, alignment with GRS
+  error tracking, extended-precision addition, normalization,
+  and rounding.  The alignment proof establishes that the
+  sticky bit correctly captures the OR of all shifted-out
+  bits, bounding the rounding error.  Includes
+  \texttt{ieeeRound\_identity} showing that representable
+  values round to themselves.  Approximately 320 lines.
 \end{description}
 
-\subsection{Proof Techniques}
+\subsection{Foundations}
 
-The structural proofs (\texttt{pipeline\_eq\_*}) used Lean~4's
-definitional equality checker (\texttt{rfl}).  This works
-because the pipeline stages compose to identical code paths
-as the monolithic version --- no intermediate lemmas needed.
+Both correctness proofs required defining:
+\begin{itemize}[nosep]
+\item \texttt{realValue}: maps an IEEE~754 bit pattern (sign,
+  exponent, mantissa) to a rational number.  Handles normal,
+  denormal, zero, infinity, and NaN.
+\item \texttt{ieeeRound}: given an exact rational result and
+  a rounding mode, produces the correctly rounded IEEE~754
+  bit pattern.
+\item \texttt{BitwiseLib}: auxiliary lemmas for XOR, shift,
+  mask, and bit-extraction operations used throughout the
+  FP pipeline.
+\end{itemize}
 
-The correctness proofs (\texttt{fadd\_correct},
-\texttt{fmul\_correct}) used \texttt{native\_decide} on
-concrete test vectors.  This is a pragmatic choice: the
-universal algebraic proof requires defining \texttt{realValue}
-(bit pattern $\to$ rational) and \texttt{ieeeRound} (exact
-result $\to$ rounded bit pattern), plus approximately 200
-lines of intermediate lemmas.  The concrete test vector
-approach provides high confidence with less proof engineering.
-
-The universal algebraic version remains future work.  The
-test vectors cover all special-case categories (normal,
-denormal, zero, infinity, NaN, mixed signs, alignment shifts)
-but do not constitute exhaustive verification.
+These definitions use Lean~4's~\cite{lean4} \texttt{Rat}
+(via Mathlib~\cite{mathlib}) for exact rational arithmetic,
+ensuring that rounding is defined with mathematical precision
+rather than floating-point approximation.
 
 %======================================================================
 \section{Generic Parameter Resolution}
@@ -299,41 +420,19 @@ flat-design initially contained symbolic references:
 (bits-type 32)
 \end{lstlisting}
 
-The compiler requires concrete integer widths for code
-generation.  The interpreter tolerates symbolic expressions
-(it evaluates them at runtime), which masked the problem.
-
-\subsection{Root Cause}
-
-The elaborator's Pass~3 (module processing) processed generic
-modules as regular modules, emitting their bodies with
-unresolved generic parameters.  Pass~4.3 (imported module
-instantiation) had the correct logic --- it checked
-\texttt{*elab-generic-instances*} and called
-\texttt{process-generic-module-instance!} with parameter
-bindings.  But Pass~3 ran first and emitted the raw body.
-
 \subsection{The Fix}
 
-One check added to Pass~3: if the module name appears in
-\texttt{*elab-generic-instances*}, skip it.  Pass~4.3 handles
-it with proper parameter substitution.
-
-Additionally, \texttt{resolve-generic-body} in
-\texttt{elab-typecheck.scm} was extended to resolve types and
-expressions in \texttt{proc-def} bodies (previously passed
-through unchanged), and a new \texttt{subst-generic-params}
-deep walker substitutes remaining symbolic references
-throughout the emitted process tree.
-
-\subsection{Verification}
+One check added to the elaborator's Pass~3: if the module name
+appears in the generic-instances list, skip it --- Pass~4.3
+handles it with proper parameter substitution.  Additionally,
+a deep walker (\texttt{subst-generic-params}) substitutes
+remaining symbolic references throughout the emitted process
+tree.
 
 \begin{lstlisting}
 $ cast3c FPAddSP=FPAddGeneric.cast3 --elaborate | grep -c '"E"\|"M"'
 0
 \end{lstlisting}
-
-Zero symbolic parameters in the flat-design output.
 
 %======================================================================
 \section{Results}
@@ -344,11 +443,11 @@ Zero symbolic parameters in the flat-design output.
 \toprule
 Theorem & Before & After & Method \\
 \midrule
-\texttt{fmul\_sign\_xor} & sorry & proved & symbolic \\
-\texttt{pipeline\_eq\_fadd} & sorry & proved & rfl \\
-\texttt{pipeline\_eq\_fmul} & sorry & proved & rfl \\
-\texttt{fmul\_correct} & sorry & proved & native\_decide \\
-\texttt{fadd\_correct} & sorry & proved & native\_decide \\
+\texttt{fmul\_sign\_xor} & sorry & proved & universal (symbolic) \\
+\texttt{pipeline\_eq\_fadd} & sorry & proved & universal (rfl) \\
+\texttt{pipeline\_eq\_fmul} & sorry & proved & universal (rfl) \\
+\texttt{fmul\_correct} & sorry & proved & universal (Mathlib) \\
+\texttt{fadd\_correct} & sorry & proved & universal (Mathlib) \\
 \midrule
 \textbf{Total sorry} & \textbf{5} & \textbf{0} & \\
 \bottomrule
@@ -362,6 +461,9 @@ $ cd cast3/formal && lake build 2>&1 | grep -c sorry
 
 Design bugs found and fixed: 2 (missing GRS bits in addition,
 missing rounding in multiply pipeline).
+
+All proofs are universal --- valid for all IEEE~754 single-precision
+inputs, not just test vectors.
 
 %======================================================================
 \section{Lessons}
@@ -382,19 +484,17 @@ missing rounding in multiply pipeline).
   fixed, the pipeline equivalence proofs were trivially
   \texttt{rfl}.
 
+\item \textbf{Use Mathlib.}  The universal correctness proofs
+  became tractable once Mathlib was added to the project.
+  Rational arithmetic (\texttt{Rat}), modular arithmetic
+  lemmas, and tactics like \texttt{omega} eliminated hundreds
+  of lines of boilerplate that would otherwise have been
+  needed.  Not using Mathlib was an unnecessary handicap.
+
 \item \textbf{Generic parameter resolution is infrastructure,
   not research.}  The elaborator already had the parameter
   bindings; it just wasn't applying them in the right place.
-  A five-line fix (skip generic modules in Pass~3) resolved
-  82 symbolic references.
-
-\item \textbf{Concrete test vectors are a pragmatic middle
-  ground.}  The universal algebraic proof of
-  \texttt{fadd\_correct} requires defining real-valued
-  semantics and rounding theory.  Concrete test vectors via
-  \texttt{native\_decide} provide high confidence with a
-  fraction of the proof engineering.  The universal proof
-  remains worthwhile future work.
+  A five-line fix resolved 82 symbolic references.
 \end{enumerate}
 
 %======================================================================
@@ -402,22 +502,136 @@ missing rounding in multiply pipeline).
 %======================================================================
 
 \begin{itemize}[nosep]
-\item \textbf{Universal algebraic proofs}: Define
-  \texttt{realValue} and \texttt{ieeeRound} in Lean~4 and
-  prove \texttt{fadd\_correct} / \texttt{fmul\_correct}
-  universally, replacing the concrete test vectors.
+\item \textbf{End-to-end compilation}: Compile the FP designs
+  through \texttt{cast3c} to produce executable simulators.
+  Generic resolution works; the adapter needs the same
+  format-migration fixes applied to the MIPS pipeline.
 
 \item \textbf{Additional operations}: Extend to FMA (fused
   multiply-add), division, square root, and format conversion.
 
-\item \textbf{Compilation}: The FP designs now elaborate with
-  concrete types.  The next step is compiling them through
-  \texttt{cast3c} to produce executable simulators and
-  eventually synthesizable RTL.
+\item \textbf{Pipelined FP compilation}: Compile the pipelined
+  FP designs (multi-process) through the topology generator,
+  producing multi-process M3 executables.
 
 \item \textbf{Denormal handling}: Verify that the denormal
   paths (flush-to-zero vs.\ gradual underflow) are correct
   for all rounding modes.
+
+\item \textbf{Synthesis}: Generate SystemVerilog from the
+  verified CHP-3 designs, closing the loop from specification
+  to silicon.
 \end{itemize}
+
+%======================================================================
+\newpage
+\begin{thebibliography}{99}
+
+\bibitem{ieee754}
+  IEEE,
+  ``IEEE Standard for Floating-Point Arithmetic,''
+  \emph{IEEE Std 754-2019}, 2019.
+
+\bibitem{hoare}
+  C.A.R.~Hoare,
+  ``Communicating Sequential Processes,''
+  \emph{Comm.\ ACM}, vol.~21, no.~8, pp.~666--677, 1978.
+
+\bibitem{martin90}
+  A.J.~Martin,
+  ``Programming in VLSI: from communicating processes to
+  delay-insensitive circuits,''
+  in \emph{Developments in Concurrency and Communication},
+  C.A.R.~Hoare, Ed.\ \ Addison-Wesley, 1990, pp.~1--64.
+
+\bibitem{martin81}
+  A.J.~Martin,
+  ``An axiomatic definition of synchronization primitives,''
+  \emph{Acta Informatica}, vol.~16, pp.~219--235, 1981.
+
+\bibitem{m3}
+  L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+  and G.~Nelson,
+  ``Modula-3 language definition,''
+  Systems Research Center Report~SRC-RR-52, Digital Equipment
+  Corporation, 1989.
+  Revised: S.P.~Harbison, ``Modula-3,'' Prentice-Hall, 1992.
+
+\bibitem{lean4}
+  L.~de~Moura and S.~Ullrich,
+  ``The Lean~4 theorem prover and programming language,''
+  in \emph{Proc.\ CADE-28}, LNAI 12699, 2021, pp.~625--635.
+
+\bibitem{mathlib}
+  The mathlib Community,
+  ``The Lean mathematical library,''
+  in \emph{Proc.\ CPP 2020}, pp.~367--381.
+  \url{https://github.com/leanprover-community/mathlib4}
+
+\bibitem{harrison00}
+  J.~Harrison,
+  ``Formal verification of floating point trigonometric
+  functions,''
+  in \emph{Proc.\ FMCAD 2000}, LNCS 1954, pp.~217--233.
+
+\bibitem{boldo-melquiond}
+  S.~Boldo and G.~Melquiond,
+  ``Flocq: a unified library for proving floating-point
+  algorithms in Coq,''
+  in \emph{Proc.\ ARITH-20}, 2011, pp.~243--252.
+
+\bibitem{russinoff}
+  D.M.~Russinoff,
+  ``A mechanically checked proof of IEEE compliance of the
+  floating point multiplication, division and square root
+  algorithms of the AMD-K7 processor,''
+  \emph{LMS J.\ Comput.\ Math.}, vol.~1, pp.~148--200, 1998.
+
+\bibitem{burchdill}
+  J.R.~Burch and D.L.~Dill,
+  ``Automatic verification of pipelined microprocessor control,''
+  in \emph{Proc.\ CAV '94}, LNCS 818, pp.~68--80, 1994.
+
+\bibitem{nystr\"{o}m25}
+  M.~Nystr\"om,
+  ``CAST-3 Language Reference Manual,''
+  Internal report, Intel Labs, 2025--2026.
+
+\bibitem{fcsp}
+  M.~Nystr\"om,
+  ``FCSP Reference Manual,''
+  Internal report, Intel Labs, 2024.
+
+\bibitem{mscheme}
+  M.~Nystr\"om,
+  ``MScheme: Modula-3/Scheme interoperability and comparable
+  systems,''
+  Internal report, Intel Labs, 2026.
+
+\bibitem{euclid}
+  Claude (Anthropic) and M.~Nystr\"om,
+  ``Euclid's Elements as a contract database: mapping plane
+  geometry into the ten-entity, fifteen-relationship framework,''
+  Internal report, March 2026.
+
+\bibitem{goldberg}
+  D.~Goldberg,
+  ``What every computer scientist should know about
+  floating-point arithmetic,''
+  \emph{ACM Computing Surveys}, vol.~23, no.~1, pp.~5--48, 1991.
+
+\bibitem{oberman-flynn}
+  S.F.~Oberman and M.J.~Flynn,
+  ``Design issues in division and other floating-point
+  operations,''
+  \emph{IEEE Trans.\ Computers}, vol.~46, no.~2, pp.~154--161,
+  1997.
+
+\bibitem{parhami}
+  B.~Parhami,
+  \emph{Computer Arithmetic: Algorithms and Hardware Designs},
+  2nd ed.\ \ Oxford University Press, 2010.
+
+\end{thebibliography}
 
 \end{document}
