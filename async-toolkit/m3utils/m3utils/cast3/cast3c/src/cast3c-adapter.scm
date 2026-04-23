@@ -748,19 +748,28 @@
     ;; treat as unbounded integer with a warning.
     ((eq? (car ty) 'named-type)
      (let ((name (cadr ty)))
-       ;; Check if it's a registered record type
-       (if (assoc name *cast3c-record-types*)
-           (list 'structure #f (if (string? name) (string->symbol name) name))
-           ;; Check if it's a known type alias (width table)
-           (let ((width-entry (assoc name *cast3c-type-widths*)))
-             (if width-entry
-                 (list 'integer #f #f (cdr width-entry) '())
-                 (begin
-                   (display "cast3c warning: unresolved named type '")
-                   (display name)
-                   (display "', treating as unbounded integer")
-                   (newline)
-                   '(integer #f #f () ())))))))
+       (cond
+         ;; Check if it's a registered record type
+         ((assoc name *cast3c-record-types*)
+          (list 'structure #f (if (string? name) (string->symbol name) name)))
+         ;; Check type-defs table for structural types (arrays, enums).
+         ;; Only use type-defs for non-scalar types — scalar aliases
+         ;; (type word = bits[32]) should go through the width table.
+         ((let ((raw (cast3c-lookup-type-def name)))
+            (and raw (pair? raw)
+                 (memq (car raw) '(array-type open-array-type enum-type
+                                   represents-type))
+                 raw))
+          => (lambda (raw-ty) (cast3c-convert-type raw-ty)))
+         ;; Fall back to width table for scalar named types
+         ((assoc name *cast3c-type-widths*)
+          (list 'integer #f #f (cdr (assoc name *cast3c-type-widths*)) '()))
+         (else
+          (display "cast3c warning: unresolved named type '")
+          (display name)
+          (display "', treating as unbounded integer")
+          (newline)
+          '(integer #f #f () ())))))
 
     ;; Qualified type: (qualified-type "Mod" "Name")
     ;; Try to resolve via the unqualified name in the type tables.
@@ -773,6 +782,9 @@
          ;; Check type widths
          ((assoc name *cast3c-type-widths*)
           (list 'integer #f #f (cdr (assoc name *cast3c-type-widths*)) '()))
+         ;; Check type-defs table for structural types (arrays, etc.)
+         ((cast3c-lookup-type-def name)
+          => (lambda (raw-ty) (cast3c-convert-type raw-ty)))
          (else
           (display "cast3c warning: unresolved qualified type '")
           (display (cadr ty))

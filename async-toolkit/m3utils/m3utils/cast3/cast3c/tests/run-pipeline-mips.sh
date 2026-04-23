@@ -198,7 +198,15 @@ print(' '.join(words))
         (cons \"DMEM_SIZE\" (list (quote int-lit) 65536))
         (cons \"CP0_STATUS\" (list (quote int-lit) 12))
         (cons \"CP0_CAUSE\" (list (quote int-lit) 13))
-        (cons \"CP0_EPC\" (list (quote int-lit) 14))))
+        (cons \"CP0_EPC\" (list (quote int-lit) 14))
+        (cons \"IMEM_SIZE\" (list (quote int-lit) 4096))
+        (cons \"HALT_SENTINEL\" (list (quote int-lit) 3735928559))
+        (cons \"EXC_VECTOR\" (list (quote int-lit) 2147483776))
+        (cons \"STATUS_IE\" (list (quote int-lit) 0))
+        (cons \"STATUS_EXL\" (list (quote int-lit) 1))
+        (cons \"CAUSE_BD\" (list (quote int-lit) 31))
+        (cons \"CAUSE_EXC_LO\" (list (quote int-lit) 2))
+        (cons \"CAUSE_EXC_HI\" (list (quote int-lit) 6))))
 
 ;; Resolve qualified references in S-expressions:
 ;; - (field-access (ident "Mod") "member") → type or const from map
@@ -228,6 +236,14 @@ print(' '.join(words))
           (string? (caddr sexp)))
      (let ((entry (assoc (caddr sexp) mips-type-map)))
        (if entry (resolve-refs (cdr entry)) sexp)))
+    ;; Bare ident: resolve type or const reference
+    ((and (eq? (car sexp) (quote ident))
+          (string? (cadr sexp)))
+     (let ((name (cadr sexp)))
+       (cond
+         ((assoc name mips-type-map) => (lambda (e) (resolve-refs (cdr e))))
+         ((assoc name all-const-map) => (lambda (e) (resolve-refs (cdr e))))
+         (else sexp))))
     ;; Qualified call → dequalify
     ((eq? (car sexp) (quote call-qualified))
      (cons (quote call) (cons (caddr sexp) (map resolve-refs (cdddr sexp)))))

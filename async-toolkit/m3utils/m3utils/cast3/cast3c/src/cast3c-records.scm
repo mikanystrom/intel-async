@@ -210,6 +210,34 @@
   (let ((p (assoc name *cast3c-type-defs-table*)))
     (if p (cdr p) #f)))
 
+;; Evaluate a constant integer expression from the parser.
+;; Handles: (int-lit N), (sub E1 E2), (add E1 E2), (mul E1 E2),
+;;          (neg E), (ident "X") via *cast3c-type-widths*.
+(define (cast3c-eval-const-expr expr)
+  (cond
+    ((number? expr) expr)
+    ((not (pair? expr)) #f)
+    ((eq? (car expr) 'int-lit) (cadr expr))
+    ((eq? (car expr) 'sub)
+     (let ((a (cast3c-eval-const-expr (cadr expr)))
+           (b (cast3c-eval-const-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (- a b) #f)))
+    ((eq? (car expr) 'add)
+     (let ((a (cast3c-eval-const-expr (cadr expr)))
+           (b (cast3c-eval-const-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (+ a b) #f)))
+    ((eq? (car expr) 'mul)
+     (let ((a (cast3c-eval-const-expr (cadr expr)))
+           (b (cast3c-eval-const-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (* a b) #f)))
+    ((eq? (car expr) 'neg)
+     (let ((a (cast3c-eval-const-expr (cadr expr))))
+       (if (number? a) (- a) #f)))
+    ((eq? (car expr) 'ident)
+     (let ((entry (assoc (cadr expr) *cast3c-type-widths*)))
+       (if entry (cdr entry) #f)))
+    (else #f)))
+
 ;; Resolve the bit width of a type expression.
 ;; Works on raw CHP-3 type S-expressions (before adapter conversion).
 (define (cast3c-resolve-type-width ty)
@@ -303,11 +331,11 @@
      (let* ((idx (cadr ty))
             (elem (caddr ty))
             (lo (cond ((and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
-                       (let ((v (cadr idx))) (if (and (pair? v) (eq? (car v) 'int-lit)) (cadr v) v)))
+                       (cast3c-eval-const-expr (cadr idx)))
                       ((and (pair? idx) (eq? (car idx) 'int-lit)) (cadr idx))
                       (else 0)))
             (hi (cond ((and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
-                       (let ((v (caddr idx))) (if (and (pair? v) (eq? (car v) 'int-lit)) (cadr v) v)))
+                       (cast3c-eval-const-expr (caddr idx)))
                       (else 0)))
             (elem-width (cast3c-resolve-type-width elem)))
        (if (and (number? lo) (number? hi) (number? elem-width))
