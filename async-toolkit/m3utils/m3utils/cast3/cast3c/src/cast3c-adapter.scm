@@ -837,15 +837,26 @@
                               (cdr ty))))
              (list 'structure #f 'anon fields)))))
 
-    ;; Array type
-    ;; cspc array format: (array extent elemtype)
-    ;; where extent is a range pair used by codegen-m3: (cadr extent) = lo,
-    ;; (caddr extent) = hi.  We use (range lo hi) to match this convention.
+    ;; Array type: (array-type index-type elem-type)
+    ;; where index-type is (subrange-type lo hi) or (nat-type lo hi)
+    ;; cspc format: (array (range lo hi) elemtype)
     ((eq? (car ty) 'array-type)
-     (let ((lo (cast3c-convert-expr (cadr ty)))
-           (hi (cast3c-convert-expr (caddr ty)))
-           (elem (cast3c-convert-type (cadddr ty))))
+     (let* ((idx (cadr ty))
+            (elem (cast3c-convert-type (caddr ty)))
+            (lo (if (and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
+                    (cast3c-convert-expr (cadr idx))
+                    (cast3c-convert-expr idx)))
+            (hi (if (and (pair? idx) (memq (car idx) '(subrange-type nat-type)))
+                    (cast3c-convert-expr (caddr idx))
+                    0)))
        (list 'array (list 'range lo hi) elem)))
+
+    ;; Subrange type: (subrange-type lo hi) → nat[lo..hi]
+    ((eq? (car ty) 'subrange-type)
+     (let ((lo (cast3c-eval-width-expr (cadr ty)))
+           (hi (cast3c-eval-width-expr (caddr ty))))
+       (list 'integer #f #f (if (and (number? lo) (number? hi))
+                                 (list lo hi) '()) '())))
 
     ;; Open array: (open-array-type elem) → unbounded integer (placeholder)
     ((eq? (car ty) 'open-array-type)
