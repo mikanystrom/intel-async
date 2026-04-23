@@ -1647,9 +1647,12 @@
 (define (m3-compile-native-binop cat builder op a-arg b-arg)
   (dis "m3-compile-native-binop : " cat " " op " " a-arg " " b-arg dnl)
   (cond ;; CHP-3: comparison operators → ORD(a op b)
-        ;; Comparisons always produce 0/1, so handle for ALL categories.
-        ((member op m3-binary-cmp-ops)
+        ;; For native integers: ORD(a < b) etc.
+        ;; For dynamic (Mpz): ORD(Mpz.cmp(a, b) < 0) etc.
+        ((and (member op m3-binary-cmp-ops) (eq? 'native cat))
          (builder (sa "ORD( " a-arg " " (m3-map-cmp-op op) " " b-arg " )")))
+        ((and (member op m3-binary-cmp-ops) (not (eq? 'native cat)))
+         (builder (sa "ORD( Mpz.cmp( " a-arg " , " b-arg " ) " (m3-map-cmp-op op) " 0 )")))
 
         ((and (eq? 'native cat) (member op m3-binary-infix-ops))
          (builder (sa "( " a-arg " " (m3-map-symbol-op op) " " b-arg " )")))
@@ -2005,7 +2008,7 @@
                     ;; Bit extraction: (bits expr lo hi)
                     ;; Convert to native bit ops, then assign into MPZ target.
                     ((bits? rhs)
-                     (sa "Mpz.SetI(" comp-lhs ", "
+                     (sa "Mpz.set_si(" comp-lhs ", "
                          (m3-compile-native-bits pc rhs) ")"))
 
                     (else (error "m3-compile-dynamic-int-assign : dunno RHS object : " rhs))
