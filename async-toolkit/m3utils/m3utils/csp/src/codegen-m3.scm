@@ -1486,7 +1486,7 @@
                (m3-compile-dynamic-int-assign pc stmt))
               
               (else
-               (error)))
+               (error "m3-compile-scalar-int-assign: unhandled type: " lty " for stmt: " stmt)))
         )
     )
   )
@@ -1566,7 +1566,7 @@
     ((dynamic wide)
      (make-dynamic-constant! pc x))
 
-    (else (error))
+    (else (error "format-int-literal: unexpected cat: " cat " x: " x))
     )
   )
 
