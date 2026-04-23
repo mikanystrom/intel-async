@@ -32,8 +32,8 @@ module ParSeqHarness;
   import ParSeqTest;
   reveal T = process
     subcells {
-      var ch := new(channel(nat[8]));
-      var dut := new(ParSeqTest.T(ch, ch, Done));
+      var ch : channel(nat[8]);
+      var dut : new ParSeqTest.T(ch, ch, Done);
     }
   end;
 begin end ParSeqHarness.

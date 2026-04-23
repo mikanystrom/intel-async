@@ -80,8 +80,8 @@ module NICFront;
   import RxFIFO;
   reveal T = process
     subcells {
-      var txq : TxFIFO.T(TxIn, TxOut);
-      var rxq : RxFIFO.T(RxIn, RxOut);
+      var txq := new(TxFIFO.T(TxIn, TxOut));
+      var rxq := new(RxFIFO.T(RxIn, RxOut));
     }
   end;
 begin

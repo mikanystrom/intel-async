@@ -7,8 +7,8 @@
   (interface "MultiExpSpec"
     (ghost-var "sum_count" (nat-unbounded))
     (guarantee "counted" (ge (ident "sum_count") (int-lit 0))))
-  (module "MultiExp" (exports "MultiExp" "MultiExpSpec")
-    (reveal "T" (process
+  (module "MultiExp" (exports (ident "MultiExp") (ident "MultiExpSpec"))
+    (reveal (ident "T") (process
       (chp
         (loop
-          (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (var-decl "result" (nat-sugar-type (int-lit 16))) (assign (ident "result") (add (ident "a") (ident "b"))) (assert (eq (ident "result") (add (ident "a") (ident "b"))) (string-lit "sum correct")) (send (ident "S") (ident "result")))))))))
+          (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (var-decl "result" (nat-sugar-type (int-lit 16))) (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (assign (ident "result") (add (ident "a") (ident "b"))) (assert (eq (ident "result") (add (ident "a") (ident "b"))) (string-lit "sum correct")) (send (ident "S") (ident "result")))))))))))

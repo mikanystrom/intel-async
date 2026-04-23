@@ -13,10 +13,10 @@ module Wrapper;
   reveal T = process
     subcells {
       [ UseFast = true ->
-        var b := new(FastBuf(W).T(L, R));
+        var b : new FastBuf(W).T(L, R);
       ]
       [ UseFast = false ->
-        var b := new(Buf(W).T(L, R));
+        var b : new Buf(W).T(L, R);
       ]
     }
   end;

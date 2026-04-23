@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "SubcellElabIf" (params (param-nat "N"))
+  (generic-interface "SubcellElabIf" (params (param-nat "N"))
     (type-opaque "T" (process-type
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))))
@@ -7,4 +7,4 @@
     (import (ident "ProcessChpOnly"))
     (reveal (ident "T") (process
       (subcells
-        (elab-if (eq (ident "N") (int-lit 1))         (chan-decl "buf" (instantiated-type (field-access (ident "ProcessChpOnly") "T") (actuals (ident "L") (ident "R"))))))))))
+        (elab-if (eq (ident "N") (int-lit 1))         (instance "buf" (instantiated-type (field-access (ident "ProcessChpOnly") "T") (actuals (ident "L") (ident "R"))))))))))
