@@ -627,7 +627,7 @@
          ;; Restrict guard
          (emit "    IF restrict = NIL OR restrict.member(\""
                iname "\") THEN" nl)
-         (emit "      EVAL " mod ".Build(\"" iname "\"" nl)
+         (emit "      WITH f_" (m3-escape iname) " = " mod ".Build(\"" iname "\"" nl)
 
          ;; Port bindings as keyword arguments to Build()
          (for-each
@@ -646,7 +646,9 @@
          (emit "        , m3__PASSTHRU := NIL" nl)
          (emit "        , m3__INJECT := NIL" nl)
 
-         (emit "      )" nl)
+         (emit "      ) DO" nl)
+         (emit "        f_" (m3-escape iname) ".start();" nl)
+         (emit "      END" nl)
 
          ;; Strap ports: set frame fields directly
          (let ((inst-straps
