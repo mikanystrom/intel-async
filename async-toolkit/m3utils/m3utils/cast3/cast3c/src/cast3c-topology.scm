@@ -416,12 +416,11 @@
        items)
 
       ;; Post-pass: resolve channel widths from process port types.
-      ;; When the topology node has unresolved types (field-access),
-      ;; cast3c-type-bit-width returns 32 as default.  We can get the
-      ;; correct width from the process definition's port types, which
-      ;; the elaborator has already resolved.
+      ;; When chan-decl has no type info (just slack) or the type is
+      ;; unresolved, we get width from the process definition's port
+      ;; types, which the elaborator has already resolved.
       (let ((resolved-channels
-             (if topo-node
+             (if (or top topo-node)
                  ;; Build a map: channel-name → width from process ports
                  (let ((chan-width-map '()))
                    ;; For each instance, look up the process definition
@@ -468,7 +467,7 @@
                                                    (tchan-slack ch))
                                 ch)))
                         channels))
-                 ;; No topology node — channels already have good widths
+                 ;; No topology or top process — use original widths
                  channels)))
 
         (make-topology top-name
