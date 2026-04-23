@@ -1,10 +1,10 @@
 (cast3-file
-  (interface "Adder" (params (param-nat "W"))
+  (generic-interface "Adder" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "A" - (bits-type (ident "W")))
         (port "B" - (bits-type (ident "W")))
         (port "S" + (bits-type (ident "W"))))))
-  (interface "Empty" (params )
+  (interface "Empty"
 )
   (interface "ProcTest"
     (func-def "add"

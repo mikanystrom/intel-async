@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "Buffer" (params (param-nat "W"))
+  (generic-interface "Buffer" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W")))
         (port "R" + (bits-type (ident "W"))))))
-  (derived-interface "Buffer8" (instantiated-type (ident "Buffer") (actuals (int-lit 8)))
+  (interface-inst "Buffer8" (instantiated-type (ident "Buffer") (actuals (int-lit 8)))
 )
   (module "Buffer" (exports "Buffer")
     (reveal (ident "T") (process

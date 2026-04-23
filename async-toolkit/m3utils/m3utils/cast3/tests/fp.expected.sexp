@@ -1,14 +1,14 @@
 (cast3-file
-  (interface "fp" (params (param-nat "mbits") (param-nat "ebits"))
+  (generic-interface "fp" (params (param-nat "mbits") (param-nat "ebits"))
     (const-def "TOTBITS" (add (ident "mbits") (ident "ebits")))
     (const-def "BIAS" (sub (exp (int-lit 2) (sub (ident "ebits") (int-lit 1))) (int-lit 1)))
     (const-def "MBITS" (ident "mbits"))
     (type-def "fp_struct" (record-type
         (field "mantissa" (bits-type (ident "mbits")))
         (field "exponent" (bits-type (ident "ebits"))))))
-  (derived-interface "HalfFP" (instantiated-type (ident "fp") (actuals (int-lit 10) (int-lit 5)))
+  (interface-inst "HalfFP" (instantiated-type (ident "fp") (actuals (int-lit 10) (int-lit 5)))
 )
-  (derived-interface "SingleFP" (instantiated-type (ident "fp") (actuals (int-lit 23) (int-lit 8)))
+  (interface-inst "SingleFP" (instantiated-type (ident "fp") (actuals (int-lit 23) (int-lit 8)))
 )
   (interface "HalfToSingle"
     (import (ident "HalfFP"))

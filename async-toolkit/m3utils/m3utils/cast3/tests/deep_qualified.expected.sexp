@@ -2,14 +2,14 @@
   (interface "Types"
     (type-def "word" (bits-type (int-lit 32)))
     (const-def "W" (int-lit 32)))
-  (interface "ALU" (params (param-interface "D"))
+  (generic-interface "ALU" (params (param-interface "D"))
     (type-def "op" (enum-type "alu_add" "alu_sub" "alu_xor" "alu_and"))
     (type-opaque "T" (process-type
         (port "A" - (field-access (ident "D") "T"))
         (port "B" - (field-access (ident "D") "T"))
         (port "Op" - (ident "op"))
         (port "R" + (field-access (ident "D") "T")))))
-  (derived-interface "WordALU" (instantiated-type (ident "ALU") (actuals (ident "Types")))
+  (interface-inst "WordALU" (instantiated-type (ident "ALU") (actuals (ident "Types")))
 )
   (interface "TestALU"
     (import (ident "Types"))

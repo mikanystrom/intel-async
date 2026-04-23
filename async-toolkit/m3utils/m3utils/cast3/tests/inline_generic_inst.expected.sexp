@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "Buf" (params (param-nat "W"))
+  (generic-interface "Buf" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W")))
         (port "R" + (bits-type (ident "W"))))))
@@ -13,8 +13,6 @@
   (module "Top" (exports "Top")
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "c" (channel-type (bits-type (int-lit 8))))
-        (chan-decl "d" (channel-type (bits-type (int-lit 8))))
-        (new-instance "b"
-          (inst-type (ident "Buf") (actuals (int-lit 8)) "T")
-          (bindings (ident "c") (ident "d"))))))))
+        (instance "c" (channel-type (bits-type (int-lit 8))))
+        (instance "d" (channel-type (bits-type (int-lit 8))))
+        (instance "b" (instantiated-type (inst-type (ident "Buf") (actuals (int-lit 8)) "T") (actuals (ident "c") (ident "d")))))))))

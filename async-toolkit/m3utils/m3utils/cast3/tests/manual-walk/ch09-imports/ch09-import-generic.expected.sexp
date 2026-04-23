@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "G" (params (param-nat "W"))
+  (generic-interface "G" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W"))))))
   (interface "User"

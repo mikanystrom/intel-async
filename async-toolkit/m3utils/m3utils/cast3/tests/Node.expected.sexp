@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "Node" (params (param-nat "W"))
+  (generic-interface "Node" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W")))
         (port "R" + (bits-type (ident "W"))))))
@@ -16,8 +16,7 @@
     (const-def "W" (int-lit 8))
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "c" (array-type (int-lit 0) (int-lit 3) (channel-type (bits-type (int-lit 8)))))
         (elab-loop "i" (range (int-lit 0) (sub (ident "N") (int-lit 1)))
-        (new-instance "p"
-          (inst-type (ident "Node") (actuals (ident "W")) "T")
-          (bindings (array-access (ident "c") (ident "i")) (array-access (ident "c") (mod (add (ident "i") (int-lit 1)) (ident "N")))))))))))
+        (instance "c" "i" (channel-type (bits-type (int-lit 8)))))
+        (elab-loop "i" (range (int-lit 0) (sub (ident "N") (int-lit 1)))
+        (instance "p" "i" (instantiated-type (inst-type (ident "Node") (actuals (ident "W")) "T") (actuals (array-access (ident "c") (ident "i")) (array-access (ident "c") (mod (add (ident "i") (int-lit 1)) (ident "N"))))))))))))

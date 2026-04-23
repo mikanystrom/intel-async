@@ -10,5 +10,5 @@
   (module "ArrayRecordEnum" (exports "ArrayRecordEnum")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "buf" (array-type (int-lit 0) (int-lit 15) (ident "pixel"))) (var-decl "i" (nat-sugar-type (int-lit 4))) (loop
+        (chp-block (seq (var-decl "buf" (array-type (subrange-type (int-lit 0) (int-lit 15)) (ident "pixel"))) (var-decl "i" (nat-sugar-type (int-lit 4))) (loop
           (seq (recv (ident "Idx") (ident "i")) (send (ident "Pix") (array-access (ident "buf") (ident "i"))))))))))))

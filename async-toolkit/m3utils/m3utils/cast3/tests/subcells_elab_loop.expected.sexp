@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "Cell" (params (param-nat "W"))
+  (generic-interface "Cell" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W")))
         (port "R" + (bits-type (ident "W"))))))
@@ -14,16 +14,16 @@
     (type-opaque "T" (process-type
         (port "L" - (bits-type (ident "W")))
         (port "R" + (bits-type (ident "W"))))))
-  (derived-interface "Cell8" (instantiated-type (ident "Cell") (actuals (int-lit 8)))
+  (interface-inst "Cell8" (instantiated-type (ident "Cell") (actuals (int-lit 8)))
 )
   (module "Chain" (exports "Chain")
     (import (ident "Cell8"))
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "c0" (channel-type (bits-type (int-lit 8))))
-        (chan-decl "c1" (channel-type (bits-type (int-lit 8))))
-        (chan-decl "c2" (channel-type (bits-type (int-lit 8))))
-        (chan-decl "s0" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "L") (ident "c0"))))
-        (chan-decl "s1" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c0") (ident "c1"))))
-        (chan-decl "s2" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c1") (ident "c2"))))
-        (chan-decl "s3" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c2") (ident "R")))))))))
+        (instance "c0" (channel-type (bits-type (int-lit 8))))
+        (instance "c1" (channel-type (bits-type (int-lit 8))))
+        (instance "c2" (channel-type (bits-type (int-lit 8))))
+        (instance "s0" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "L") (ident "c0"))))
+        (instance "s1" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c0") (ident "c1"))))
+        (instance "s2" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c1") (ident "c2"))))
+        (instance "s3" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c2") (ident "R")))))))))

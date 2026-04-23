@@ -2,7 +2,7 @@
   (interface "ArrayOps"
     (const-def "N" (int-lit 4))
     (type-def "word" (bits-type (int-lit 32)))
-    (type-def "schedule" (array-type (int-lit 0) (sub (ident "N") (int-lit 1)) (ident "word")))
+    (type-def "schedule" (array-type (subrange-type (int-lit 0) (sub (ident "N") (int-lit 1))) (ident "word")))
     (const-def "K0" (hex-lit 1116352408))
     (type-opaque "T" (process-type
         (port "W" - (ident "schedule"))

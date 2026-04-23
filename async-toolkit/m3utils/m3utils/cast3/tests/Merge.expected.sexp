@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "Merge" (params (param-nat "W"))
+  (generic-interface "Merge" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "A" - (bits-type (ident "W")))
         (port "B" - (bits-type (ident "W")))
@@ -24,14 +24,8 @@
     (import (ident "Merge"))
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "x" (channel-type (bits-type (int-lit 8))))
-        (chan-decl "y" (channel-type (bits-type (int-lit 8))))
-        (new-instance "m0"
-          (inst-type (ident "Merge") (actuals (int-lit 8)) "T")
-          (bindings (ident "A") (ident "B") (ident "x")))
-        (new-instance "m1"
-          (inst-type (ident "Merge") (actuals (int-lit 8)) "T")
-          (bindings (ident "C") (ident "D") (ident "y")))
-        (new-instance "top"
-          (inst-type (ident "Merge") (actuals (int-lit 8)) "T")
-          (bindings (ident "x") (ident "y") (ident "R"))))))))
+        (instance "x" (channel-type (bits-type (int-lit 8))))
+        (instance "y" (channel-type (bits-type (int-lit 8))))
+        (instance "m0" (instantiated-type (inst-type (ident "Merge") (actuals (int-lit 8)) "T") (actuals (ident "A") (ident "B") (ident "x"))))
+        (instance "m1" (instantiated-type (inst-type (ident "Merge") (actuals (int-lit 8)) "T") (actuals (ident "C") (ident "D") (ident "y"))))
+        (instance "top" (instantiated-type (inst-type (ident "Merge") (actuals (int-lit 8)) "T") (actuals (ident "x") (ident "y") (ident "R")))))))))

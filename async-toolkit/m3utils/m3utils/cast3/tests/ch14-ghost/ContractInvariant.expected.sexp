@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "ContractInvariant" (params (param-nat "W"))
+  (generic-interface "ContractInvariant" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "Count" + (nat-sugar-type (ident "W")))))
     (ghost-var "n" (nat-unbounded))

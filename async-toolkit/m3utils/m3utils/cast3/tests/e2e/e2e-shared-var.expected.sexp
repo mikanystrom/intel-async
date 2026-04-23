@@ -1,7 +1,7 @@
 (cast3-file
   (interface "Config"
     (type-opaque "T" (process-type
-        (strap-port "cfg" + (nat-sugar-type (int-lit 8))))))
+        (strap-port "cfg" - (nat-sugar-type (int-lit 8))))))
   (interface "Worker"
     (type-opaque "T" (process-type
         (strap-port "cfg" - (nat-sugar-type (int-lit 8)))

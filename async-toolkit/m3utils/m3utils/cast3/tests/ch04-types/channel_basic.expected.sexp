@@ -16,6 +16,6 @@
     (import (ident "ChannelBasicBuf"))
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "c" (channel-type (nat-sugar-type (int-lit 8))))
-        (chan-decl "s0" (instantiated-type (field-access (ident "ChannelBasicBuf") "T") (actuals (ident "L") (ident "c"))))
-        (chan-decl "s1" (instantiated-type (field-access (ident "ChannelBasicBuf") "T") (actuals (ident "c") (ident "R")))))))))
+        (instance "c" (channel-type (nat-sugar-type (int-lit 8))))
+        (instance "s0" (instantiated-type (field-access (ident "ChannelBasicBuf") "T") (actuals (ident "L") (ident "c"))))
+        (instance "s1" (instantiated-type (field-access (ident "ChannelBasicBuf") "T") (actuals (ident "c") (ident "R")))))))))
