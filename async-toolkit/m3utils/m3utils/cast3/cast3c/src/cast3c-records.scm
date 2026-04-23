@@ -15,6 +15,25 @@
 ;; April 15, 2026 — Agent D
 
 ;; ===================================================================
+;; 0. Array-type normalization
+;; ===================================================================
+;;
+;; The parser emits two formats for array types:
+;;   NEW: (array-type (subrange-type lo hi) elem-type) — 2 children
+;;   OLD: (array-type lo hi elem-type) — 3 children (elaborated output)
+;; This helper normalizes both to (lo hi elem) for downstream use.
+
+(define (array-type-bounds ty)
+  ;; Returns (lo hi elem) regardless of format
+  (let ((first-child (cadr ty)))
+    (if (and (pair? first-child) (eq? (car first-child) 'subrange-type))
+        ;; New format: (array-type (subrange-type lo hi) elem)
+        (list (cadr first-child) (caddr first-child) (caddr ty))
+        ;; Old format: (array-type lo hi elem)
+        (list (cadr ty) (caddr ty) (cadddr ty)))))
+
+
+;; ===================================================================
 ;; 1. Record type registry
 ;; ===================================================================
 
@@ -293,15 +312,13 @@
                      fields))))
 
     ;; Array type: element_width * length.
-    ;; Format: (array-type lo-expr hi-expr elem-type)
-    ;; FCSP convention for arrays within structures: lower indices go
-    ;; to lower-order bits (LSB-first for array elements within the
-    ;; field's bit range).  This affects pack/unpack code generation,
-    ;; not the total width computed here.
+    ;; Handles both new format (array-type (subrange-type lo hi) elem)
+    ;; and old format (array-type lo hi elem).
     ((eq? (car ty) 'array-type)
-     (let* ((lo-node (cadr ty))
-            (hi-node (caddr ty))
-            (elem    (cadddr ty))
+     (let* ((bounds (array-type-bounds ty))
+            (lo-node (car bounds))
+            (hi-node (cadr bounds))
+            (elem    (caddr bounds))
             (lo (if (and (pair? lo-node) (eq? (car lo-node) 'int-lit))
                     (cadr lo-node) lo-node))
             (hi (if (and (pair? hi-node) (eq? (car hi-node) 'int-lit))

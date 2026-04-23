@@ -762,6 +762,11 @@
                    (newline)
                    '(integer #f #f () ())))))))
 
+    ;; Ident as type: (ident "X") — same as named-type but from
+    ;; the elaborator's type-def resolution.
+    ((eq? (car ty) 'ident)
+     (cast3c-convert-type (list 'named-type (cadr ty))))
+
     ;; Qualified type: (qualified-type "Mod" "Name")
     ;; Try to resolve via the unqualified name in the type tables.
     ((eq? (car ty) 'qualified-type)
@@ -841,10 +846,13 @@
     ;; cspc array format: (array extent elemtype)
     ;; where extent is a range pair used by codegen-m3: (cadr extent) = lo,
     ;; (caddr extent) = hi.  We use (range lo hi) to match this convention.
+    ;; Handles both (array-type (subrange-type lo hi) elem) and
+    ;; (array-type lo hi elem) formats.
     ((eq? (car ty) 'array-type)
-     (let ((lo (cast3c-convert-expr (cadr ty)))
-           (hi (cast3c-convert-expr (caddr ty)))
-           (elem (cast3c-convert-type (cadddr ty))))
+     (let* ((bounds (array-type-bounds ty))
+            (lo (cast3c-convert-expr (car bounds)))
+            (hi (cast3c-convert-expr (cadr bounds)))
+            (elem (cast3c-convert-type (caddr bounds))))
        (list 'array (list 'range lo hi) elem)))
 
     ;; Open array: (open-array-type elem) → unbounded integer (placeholder)
