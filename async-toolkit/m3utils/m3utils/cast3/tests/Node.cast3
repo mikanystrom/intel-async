@@ -23,7 +23,7 @@ module Ring;
     subcells {
       var c : array [0..N-1] of channel(bits[W]);
       (; i : N :
-        var p[i] : new Node(W).T(c[i], c[(i + 1) % N]);
+        var p[i] := new(Node(W).T(c[i], c[(i + 1)) % N]);
       )
     }
   end;

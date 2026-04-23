@@ -5,7 +5,7 @@ end SubcellElabLoop.
 module SubcellElabLoop;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
+      var c := new(channel(nat[8]));
     }
   end;
 begin

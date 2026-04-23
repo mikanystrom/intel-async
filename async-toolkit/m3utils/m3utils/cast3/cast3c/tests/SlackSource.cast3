@@ -45,9 +45,9 @@ module SlackTop;
   import SlackSink;
   reveal T = process
     subcells {
-      var c : channel(nat[8]) slack 4;
-      var src : new SlackSource.T(c);
-      var snk : new SlackSink.T(c);
+      var c := new(channel(nat[8])) slack 4;
+      var src := new(SlackSource.T(c));
+      var snk := new(SlackSink.T(c));
     }
   end;
 begin

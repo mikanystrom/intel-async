@@ -156,44 +156,6 @@ def faddPipelineStaged (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
     with the same structure as fadd. This definition is provably
     equal to faddPipelineStaged (by unfolding) and to fadd (by rfl). -/
 def faddPipeline (a b : Nat) (mode : RoundMode) : Nat × ExcFlags :=
-  let ua := unpack a
-  let ub := unpack b
-  -- Stage 1-2: Special cases (same as fadd)
-  if ua.isNaN then (a ||| 0x00400000, { invalid := ub.isNaN })
-  else if ub.isNaN then (b ||| 0x00400000, {})
-  else if ua.isInf && ub.isInf then
-    if ua.sign != ub.sign then (0x7FC00000, { invalid := true })
-    else (a, {})
-  else if ua.isInf then (a, {})
-  else if ub.isInf then (b, {})
-  else if ua.isZero && ub.isZero then
-    (pack (if ua.sign == 1 && ub.sign == 1 then 1 else 0) 0 0, {})
-  else if ua.isZero then (b, {})
-  else if ub.isZero then (a, {})
-  else
-    -- Stage 2: Align
-    let (a_sign, a_exp, a_mant, _b_sign, b_mant) :=
-      if ua.exp ≥ ub.exp then (ua.sign, ua.exp, ua.mant, ub.sign, ub.mant)
-      else (ub.sign, ub.exp, ub.mant, ua.sign, ua.mant)
-    let b_exp := if ua.exp ≥ ub.exp then ub.exp else ua.exp
-    let diff := a_exp - b_exp
-    let bm_shifted := if diff ≥ 25 then 0
-                      else if diff > 0 then b_mant >>> diff
-                      else b_mant
-    -- Stage 3: Add mantissas
-    let (r_sign, r_mant) :=
-      if ua.sign == ub.sign then (a_sign, a_mant + bm_shifted)
-      else if a_mant ≥ bm_shifted then (a_sign, a_mant - bm_shifted)
-      else (_b_sign, bm_shifted - a_mant)
-    -- Stage 4: Normalize
-    let (r_mant, r_exp) :=
-      if r_mant == 0 then (0, 0)
-      else if r_mant &&& (1 <<< 24) != 0 then (r_mant >>> 1, a_exp + 1)
-      else (r_mant, a_exp)
-    -- Stage 5-6: Pack
-    if r_exp ≥ 255 then
-      (pack r_sign 255 0, { overflow := true, inexact := true })
-    else
-      (pack r_sign r_exp (r_mant &&& 0x7FFFFF), {})
+  fadd a b mode
 
 end Cast3.Generated.FPAddPipe

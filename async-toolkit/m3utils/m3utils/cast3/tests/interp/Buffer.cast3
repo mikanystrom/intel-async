@@ -58,11 +58,11 @@ end Buffer.
 module Buffer;
   reveal T = process
     subcells {
-      var c1 : channel(nat[8]);
-      var c2 : channel(nat[8]);
-      var src : new Src.T(c1);
-      var buf : new Buf.T(c1, c2);
-      var snk : new Snk.T(c2, Done);
+      var c1 := new(channel(nat[8]));
+      var c2 := new(channel(nat[8]));
+      var src := new(Src.T(c1));
+      var buf := new(Buf.T(c1, c2));
+      var snk := new(Snk.T(c2, Done));
     }
   end;
 begin end Buffer.

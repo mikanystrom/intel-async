@@ -33,8 +33,8 @@ module ParChanHarness;
 
   reveal T = process
     subcells {
-      var ch : channel(nat[8]);
-      var dut : new ParChanTest.T(ch, ch, Done);
+      var ch := new(channel(nat[8]));
+      var dut := new(ParChanTest.T(ch, ch, Done));
     }
   end;
 begin end ParChanHarness.
