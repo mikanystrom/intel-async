@@ -3,89 +3,89 @@
 // This is the whole point: shared procedures, different compositions.
 
 interface Execute;
-  import MipsTypes;
+  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops;
 
   type T <: process (
-    -de_op     : port MipsTypes.opfield;
-    -de_rs     : port MipsTypes.regidx;
-    -de_rt     : port MipsTypes.regidx;
-    -de_rd     : port MipsTypes.regidx;
-    -de_sa     : port MipsTypes.sa_field;
-    -de_fn     : port MipsTypes.funct;
-    -de_imm    : port MipsTypes.word;
-    -de_target : port MipsTypes.jimm;
-    -de_rs_val : port MipsTypes.word;
-    -de_rt_val : port MipsTypes.word;
-    -de_pc     : port MipsTypes.addr;
+    -de_op     : port opfield;
+    -de_rs     : port regidx;
+    -de_rt     : port regidx;
+    -de_rd     : port regidx;
+    -de_sa     : port sa_field;
+    -de_fn     : port funct;
+    -de_imm    : port word;
+    -de_target : port jimm;
+    -de_rs_val : port word;
+    -de_rt_val : port word;
+    -de_pc     : port addr;
     -de_delay  : port bool;
-    +em_result : port MipsTypes.word;
-    +em_dest   : port MipsTypes.regidx;
+    +em_result : port word;
+    +em_dest   : port regidx;
     +em_write  : port bool;
-    +em_memop  : port MipsTypes.opfield;
-    +em_addr   : port MipsTypes.word;
-    +em_rt_val : port MipsTypes.word;
+    +em_memop  : port opfield;
+    +em_addr   : port word;
+    +em_rt_val : port word;
     +em_taken  : port bool;
-    +em_target : port MipsTypes.addr;
+    +em_target : port addr;
     +em_exc    : port bool;
     +em_halt   : port bool;
-    +em_pc     : port MipsTypes.addr;
+    +em_pc     : port addr;
     +em_delay  : port bool
   );
 end Execute.
 
 module Execute;
-  import MipsTypes;
+  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops;
   import MipsExecute;
   import MipsArith;
 
   reveal T = process (
-    -de_op     : port MipsTypes.opfield;
-    -de_rs     : port MipsTypes.regidx;
-    -de_rt     : port MipsTypes.regidx;
-    -de_rd     : port MipsTypes.regidx;
-    -de_sa     : port MipsTypes.sa_field;
-    -de_fn     : port MipsTypes.funct;
-    -de_imm    : port MipsTypes.word;
-    -de_target : port MipsTypes.jimm;
-    -de_rs_val : port MipsTypes.word;
-    -de_rt_val : port MipsTypes.word;
-    -de_pc     : port MipsTypes.addr;
+    -de_op     : port opfield;
+    -de_rs     : port regidx;
+    -de_rt     : port regidx;
+    -de_rd     : port regidx;
+    -de_sa     : port sa_field;
+    -de_fn     : port funct;
+    -de_imm    : port word;
+    -de_target : port jimm;
+    -de_rs_val : port word;
+    -de_rt_val : port word;
+    -de_pc     : port addr;
     -de_delay  : port bool;
-    +em_result : port MipsTypes.word;
-    +em_dest   : port MipsTypes.regidx;
+    +em_result : port word;
+    +em_dest   : port regidx;
     +em_write  : port bool;
-    +em_memop  : port MipsTypes.opfield;
-    +em_addr   : port MipsTypes.word;
-    +em_rt_val : port MipsTypes.word;
+    +em_memop  : port opfield;
+    +em_addr   : port word;
+    +em_rt_val : port word;
     +em_taken  : port bool;
-    +em_target : port MipsTypes.addr;
+    +em_target : port addr;
     +em_exc    : port bool;
     +em_halt   : port bool;
-    +em_pc     : port MipsTypes.addr;
+    +em_pc     : port addr;
     +em_delay  : port bool
   ) =
   chp {
-    var hi : MipsTypes.word;
-    var lo : MipsTypes.word;
+    var hi : word;
+    var lo : word;
     begin
       *[
-        var op     : MipsTypes.opfield;
-        var rs     : MipsTypes.regidx;
-        var rt     : MipsTypes.regidx;
-        var rd     : MipsTypes.regidx;
-        var sa     : MipsTypes.sa_field;
-        var fn     : MipsTypes.funct;
-        var imm    : MipsTypes.word;
-        var target : MipsTypes.jimm;
-        var rs_v   : MipsTypes.word;
-        var rt_v   : MipsTypes.word;
-        var pc     : MipsTypes.addr;
+        var op     : opfield;
+        var rs     : regidx;
+        var rt     : regidx;
+        var rd     : regidx;
+        var sa     : sa_field;
+        var fn     : funct;
+        var imm    : word;
+        var target : jimm;
+        var rs_v   : word;
+        var rt_v   : word;
+        var pc     : addr;
         var delay  : bool;
-        var result : MipsTypes.word;
-        var dest   : MipsTypes.regidx;
+        var result : word;
+        var dest   : regidx;
         var do_write : bool;
         var taken  : bool;
-        var br_target : MipsTypes.addr;
+        var br_target : addr;
         var exc    : bool;
         var halt   : bool;
         begin
@@ -113,8 +113,8 @@ module Execute;
           halt := false;
 
           // Dispatch using MipsExecute shared procedures
-          [ op in MipsTypes.rtype_ops ->
-              var ri : MipsTypes.rtype_fields;
+          [ op in rtype_ops ->
+              var ri : rtype_fields;
               var ar : MipsExecute.alu_result;
               begin
                 ri.op := op; ri.rs := rs; ri.rt := rt;
@@ -174,8 +174,8 @@ module Execute;
                 ]
               end
 
-          [] op in MipsTypes.branch_ops ->
-              var ii : MipsTypes.itype_fields;
+          [] op in branch_ops ->
+              var ii : itype_fields;
               var br : MipsExecute.branch_result;
               begin
                 ii.op := op; ii.rs := rs; ii.rt := rt; ii.imm := imm;
@@ -184,8 +184,8 @@ module Execute;
                 br_target := br.target
               end
 
-          [] op in MipsTypes.jump_ops ->
-              var ji : MipsTypes.jtype_fields;
+          [] op in jump_ops ->
+              var ji : jtype_fields;
               var jr : MipsExecute.jump_result;
               begin
                 ji.op := op; ji.target := target;
@@ -200,8 +200,8 @@ module Execute;
                 ]
               end
 
-          [] op in MipsTypes.itype_ops ->
-              var ii : MipsTypes.itype_fields;
+          [] op in itype_ops ->
+              var ii : itype_fields;
               var ar : MipsExecute.alu_result;
               begin
                 ii.op := op; ii.rs := rs; ii.rt := rt; ii.imm := imm;

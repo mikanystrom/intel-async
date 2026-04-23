@@ -1,13 +1,13 @@
 (* minimips_regfile.cast3 — Register file server process *)
 interface RegFile;
-  import MipsTypes;
+  from MipsTypes import word, regidx;
   type T <: process (
-    -RS_req : port MipsTypes.regidx;
-    +RS_resp : port MipsTypes.word;
-    -RT_req : port MipsTypes.regidx;
-    +RT_resp : port MipsTypes.word;
+    -RS_req : port regidx;
+    +RS_resp : port word;
+    -RT_req : port regidx;
+    +RT_resp : port word;
     -WB_wen : port bits[1];
-    -WB_wreg : port MipsTypes.regidx;
-    -WB_wval : port MipsTypes.word
+    -WB_wreg : port regidx;
+    -WB_wval : port word
   );
 end RegFile.

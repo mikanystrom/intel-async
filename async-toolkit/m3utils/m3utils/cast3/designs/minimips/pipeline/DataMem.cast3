@@ -2,32 +2,32 @@
 // 64KB byte-addressable. Services load/store from MemStage.
 
 interface DataMem;
-  import MipsTypes;
+  from MipsTypes import word, dmem_t;
 
   type T <: process (
-    -dm_addr   : port MipsTypes.word;
-    -dm_wdata  : port MipsTypes.word;
+    -dm_addr   : port word;
+    -dm_wdata  : port word;
     -dm_wen    : port bool;
     -dm_size   : port nat[2];
-    +dm_rdata  : port MipsTypes.word
+    +dm_rdata  : port word
   );
 end DataMem.
 
 module DataMem;
-  import MipsTypes;
+  from MipsTypes import word, dmem_t;
   import MipsArith;
 
   reveal T = process (
-    -dm_addr   : port MipsTypes.word;
-    -dm_wdata  : port MipsTypes.word;
+    -dm_addr   : port word;
+    -dm_wdata  : port word;
     -dm_wen    : port bool;
     -dm_size   : port nat[2];
-    +dm_rdata  : port MipsTypes.word
+    +dm_rdata  : port word
   ) =
   chp {
-    var mem  : MipsTypes.dmem_t;
-    var addr : MipsTypes.word;
-    var wdata : MipsTypes.word;
+    var mem  : dmem_t;
+    var addr : word;
+    var wdata : word;
     var wen  : bool;
     var size : nat[2];
     begin

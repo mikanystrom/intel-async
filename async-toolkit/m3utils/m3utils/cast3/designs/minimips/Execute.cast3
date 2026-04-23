@@ -1,12 +1,12 @@
 (* minimips_execute.cast3 — Execute pipeline stage *)
 interface Execute;
-  import MipsTypes;
+  from MipsTypes import word;
   type T <: process (
-    -DE_pc : port MipsTypes.word;
-    -DE_instr : port MipsTypes.word;
-    -DE_rs_val : port MipsTypes.word;
-    -DE_rt_val : port MipsTypes.word;
-    -DE_imm : port MipsTypes.word;
+    -DE_pc : port word;
+    -DE_instr : port word;
+    -DE_rs_val : port word;
+    -DE_rt_val : port word;
+    -DE_imm : port word;
     +EM_data : port bits[107]
   );
 end Execute.

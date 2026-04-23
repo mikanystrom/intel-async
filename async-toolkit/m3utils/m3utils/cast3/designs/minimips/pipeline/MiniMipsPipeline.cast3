@@ -3,17 +3,19 @@
 // All compute stages import MipsExecute and call shared procedures.
 
 interface MiniMipsPipeline;
-  import MipsTypes;
+  from MipsTypes import word, addr, regidx, opfield, funct,
+                        sa_field, jimm;
 
   type T <: process (
-    +LoadAddr : port MipsTypes.addr;
-    -LoadData : port MipsTypes.word;
-    +Result   : port MipsTypes.word
+    +LoadAddr : port addr;
+    -LoadData : port word;
+    +Result   : port word
   );
 end MiniMipsPipeline.
 
 module MiniMipsPipeline;
-  import MipsTypes;
+  from MipsTypes import word, addr, regidx, opfield, funct,
+                        sa_field, jimm;
   import Fetch;
   import Decode;
   import Execute;
@@ -23,73 +25,73 @@ module MiniMipsPipeline;
   import DataMem;
 
   reveal T = process (
-    +LoadAddr : port MipsTypes.addr;
-    -LoadData : port MipsTypes.word;
-    +Result   : port MipsTypes.word
+    +LoadAddr : port addr;
+    -LoadData : port word;
+    +Result   : port word
   ) =
   subcells {
     // Fetch → Decode channels
-    var fd_instr  : channel(MipsTypes.word);
-    var fd_pc     : channel(MipsTypes.addr);
+    var fd_instr  : channel(word);
+    var fd_pc     : channel(addr);
     var fd_delay  : channel(bool);
 
     // Decode → Execute channels
-    var de_op     : channel(MipsTypes.opfield);
-    var de_rs     : channel(MipsTypes.regidx);
-    var de_rt     : channel(MipsTypes.regidx);
-    var de_rd     : channel(MipsTypes.regidx);
-    var de_sa     : channel(MipsTypes.sa_field);
-    var de_fn     : channel(MipsTypes.funct);
-    var de_imm    : channel(MipsTypes.word);
-    var de_target : channel(MipsTypes.jimm);
-    var de_rs_val : channel(MipsTypes.word);
-    var de_rt_val : channel(MipsTypes.word);
-    var de_pc     : channel(MipsTypes.addr);
+    var de_op     : channel(opfield);
+    var de_rs     : channel(regidx);
+    var de_rt     : channel(regidx);
+    var de_rd     : channel(regidx);
+    var de_sa     : channel(sa_field);
+    var de_fn     : channel(funct);
+    var de_imm    : channel(word);
+    var de_target : channel(jimm);
+    var de_rs_val : channel(word);
+    var de_rt_val : channel(word);
+    var de_pc     : channel(addr);
     var de_delay  : channel(bool);
 
     // Execute → MemStage channels
-    var em_result : channel(MipsTypes.word);
-    var em_dest   : channel(MipsTypes.regidx);
+    var em_result : channel(word);
+    var em_dest   : channel(regidx);
     var em_write  : channel(bool);
-    var em_memop  : channel(MipsTypes.opfield);
-    var em_addr   : channel(MipsTypes.word);
-    var em_rt_val : channel(MipsTypes.word);
+    var em_memop  : channel(opfield);
+    var em_addr   : channel(word);
+    var em_rt_val : channel(word);
     var em_taken  : channel(bool);
-    var em_target : channel(MipsTypes.addr);
+    var em_target : channel(addr);
     var em_exc    : channel(bool);
     var em_halt   : channel(bool);
-    var em_pc     : channel(MipsTypes.addr);
+    var em_pc     : channel(addr);
     var em_delay  : channel(bool);
 
     // MemStage → Writeback channels
-    var mw_result : channel(MipsTypes.word);
-    var mw_dest   : channel(MipsTypes.regidx);
+    var mw_result : channel(word);
+    var mw_dest   : channel(regidx);
     var mw_write  : channel(bool);
     var mw_taken  : channel(bool);
-    var mw_target : channel(MipsTypes.addr);
+    var mw_target : channel(addr);
     var mw_exc    : channel(bool);
     var mw_halt   : channel(bool);
-    var mw_pc     : channel(MipsTypes.addr);
+    var mw_pc     : channel(addr);
     var mw_delay  : channel(bool);
 
     // Writeback → Fetch feedback
     var wb_taken  : channel(bool);
-    var wb_target : channel(MipsTypes.addr);
+    var wb_target : channel(addr);
     var wb_halt   : channel(bool);
 
     // Register file channels
-    var rf_rd_idx : channel(MipsTypes.regidx);
-    var rf_rd_val : channel(MipsTypes.word);
-    var rf_wr_idx : channel(MipsTypes.regidx);
-    var rf_wr_val : channel(MipsTypes.word);
+    var rf_rd_idx : channel(regidx);
+    var rf_rd_val : channel(word);
+    var rf_wr_idx : channel(regidx);
+    var rf_wr_val : channel(word);
     var rf_wr_en  : channel(bool);
 
     // Data memory channels
-    var dm_addr   : channel(MipsTypes.word);
-    var dm_wdata  : channel(MipsTypes.word);
+    var dm_addr   : channel(word);
+    var dm_wdata  : channel(word);
     var dm_wen    : channel(bool);
     var dm_size   : channel(nat[2]);
-    var dm_rdata  : channel(MipsTypes.word);
+    var dm_rdata  : channel(word);
 
     // Pipeline stages
     var fetch : new Fetch.T(LoadAddr, LoadData,

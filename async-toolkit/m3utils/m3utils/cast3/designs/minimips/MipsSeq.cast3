@@ -3,44 +3,54 @@
 // Main loop uses opcode sets, local unpack, result records.
 
 interface MipsSeq;
-  import MipsTypes;
+  from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
+                        opfield, rtype_fields, itype_fields,
+                        jtype_fields,
+                        rtype_ops, itype_ops, branch_ops,
+                        jump_ops, load_ops, store_ops,
+                        HALT_SENTINEL, STATUS_EXL;
 
   type T <: process (
-    +LoadAddr  : port MipsTypes.addr;
-    -LoadData  : port MipsTypes.word;
-    +Result    : port MipsTypes.word
+    +LoadAddr  : port addr;
+    -LoadData  : port word;
+    +Result    : port word
   );
 end MipsSeq.
 
 module MipsSeq;
-  import MipsTypes;
+  from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
+                        opfield, rtype_fields, itype_fields,
+                        jtype_fields,
+                        rtype_ops, itype_ops, branch_ops,
+                        jump_ops, load_ops, store_ops,
+                        HALT_SENTINEL, STATUS_EXL;
   import MipsExecute;
   import MipsArith;
 
   reveal T = process (
-    +LoadAddr  : port MipsTypes.addr;
-    -LoadData  : port MipsTypes.word;
-    +Result    : port MipsTypes.word
+    +LoadAddr  : port addr;
+    -LoadData  : port word;
+    +Result    : port word
   ) =
   chp {
-    var reg            : MipsTypes.regfile_t;
-    var mem            : MipsTypes.dmem_t;
-    var pc             : MipsTypes.addr;
-    var hi             : MipsTypes.word;
-    var lo             : MipsTypes.word;
-    var cp0            : MipsTypes.cp0_t;
+    var reg            : regfile_t;
+    var mem            : dmem_t;
+    var pc             : addr;
+    var hi             : word;
+    var lo             : word;
+    var cp0            : cp0_t;
     var running        : bool;
     var branch_pending : bool;
-    var branch_target  : MipsTypes.addr;
+    var branch_target  : addr;
     begin
       pc := 0;
       running := true;
       branch_pending := false;
 
       *[ running ->
-        var instr         : MipsTypes.word;
-        var op            : MipsTypes.opfield;
-        var ri_tmp        : MipsTypes.rtype_fields;
+        var instr         : word;
+        var op            : opfield;
+        var ri_tmp        : rtype_fields;
         var in_delay_slot : bool;
         var exc_code      : exception_enum;
         begin
@@ -55,18 +65,18 @@ module MipsSeq;
           // Fetch
           LoadAddr ! pc;
           LoadData ? instr;
-          ri_tmp := unpack(instr, MipsTypes.rtype_fields);
+          ri_tmp := unpack(instr, rtype_fields);
           op := ri_tmp.op;
 
           // Decode + execute: dispatch on opcode class
           [ exc_code # EXC_NONE ->
               skip
 
-          [] op in MipsTypes.rtype_ops ->
-              var ri : MipsTypes.rtype_fields;
+          [] op in rtype_ops ->
+              var ri : rtype_fields;
               var ar : MipsExecute.alu_result;
               begin
-                ri := unpack(instr, MipsTypes.rtype_fields);
+                ri := unpack(instr, rtype_fields);
 
                 // Handle JR/JALR/MULT/DIV/MFHI/MFLO specially
                 [ ri.fn = FN_JR ->
@@ -84,8 +94,8 @@ module MipsSeq;
                     var prod  : bits[64];
                     var a_neg : bool;
                     var b_neg : bool;
-                    var a_abs : MipsTypes.word;
-                    var b_abs : MipsTypes.word;
+                    var a_abs : word;
+                    var b_abs : word;
                     begin
                       a_neg := reg[ri.rs] >= MipsArith.SIGN_BIT;
                       b_neg := reg[ri.rt] >= MipsArith.SIGN_BIT;
@@ -117,10 +127,10 @@ module MipsSeq;
                     [ reg[ri.rt] # 0 ->
                         var a_neg : bool;
                         var b_neg : bool;
-                        var a_abs : MipsTypes.word;
-                        var b_abs : MipsTypes.word;
-                        var q     : MipsTypes.word;
-                        var r     : MipsTypes.word;
+                        var a_abs : word;
+                        var b_abs : word;
+                        var q     : word;
+                        var r     : word;
                         begin
                           a_neg := reg[ri.rs] >= MipsArith.SIGN_BIT;
                           b_neg := reg[ri.rt] >= MipsArith.SIGN_BIT;
@@ -159,7 +169,7 @@ module MipsSeq;
                     // Syscall: $v0 in reg[2], $a0 in reg[4]
                     [ reg[2] = 1 -> Result ! reg[4]   // print_int
                     [] reg[2] = 10 ->
-                        Result ! MipsTypes.HALT_SENTINEL;
+                        Result ! HALT_SENTINEL;
                         running := false  // exit
                     [] else -> skip
                     ]
@@ -174,11 +184,11 @@ module MipsSeq;
                 ]
               end
 
-          [] op in MipsTypes.branch_ops ->
-              var ii : MipsTypes.itype_fields;
+          [] op in branch_ops ->
+              var ii : itype_fields;
               var br : MipsExecute.branch_result;
               begin
-                ii := unpack(instr, MipsTypes.itype_fields);
+                ii := unpack(instr, itype_fields);
                 br := MipsExecute.exec_branch(ii, reg[ii.rs], reg[ii.rt], pc);
                 [ br.taken ->
                     branch_pending := true;
@@ -187,11 +197,11 @@ module MipsSeq;
                 ]
               end
 
-          [] op in MipsTypes.jump_ops ->
-              var ji : MipsTypes.jtype_fields;
+          [] op in jump_ops ->
+              var ji : jtype_fields;
               var jr : MipsExecute.jump_result;
               begin
-                ji := unpack(instr, MipsTypes.jtype_fields);
+                ji := unpack(instr, jtype_fields);
                 jr := MipsExecute.exec_jump(ji, pc);
                 branch_pending := true;
                 branch_target := jr.target;
@@ -201,29 +211,29 @@ module MipsSeq;
                 ]
               end
 
-          [] op in MipsTypes.load_ops ->
-              var ii : MipsTypes.itype_fields;
+          [] op in load_ops ->
+              var ii : itype_fields;
               var lr : MipsExecute.load_result;
               begin
-                ii := unpack(instr, MipsTypes.itype_fields);
+                ii := unpack(instr, itype_fields);
                 lr := MipsExecute.exec_load(ii, reg[ii.rs], mem);
                 [ lr.dest # 0 -> reg[lr.dest] := lr.value
                 [] else -> skip
                 ]
               end
 
-          [] op in MipsTypes.store_ops ->
-              var ii : MipsTypes.itype_fields;
+          [] op in store_ops ->
+              var ii : itype_fields;
               begin
-                ii := unpack(instr, MipsTypes.itype_fields);
+                ii := unpack(instr, itype_fields);
                 MipsExecute.exec_store(ii, reg[ii.rs], reg[ii.rt], mem)
               end
 
-          [] op in MipsTypes.itype_ops ->
-              var ii : MipsTypes.itype_fields;
+          [] op in itype_ops ->
+              var ii : itype_fields;
               var ar : MipsExecute.alu_result;
               begin
-                ii := unpack(instr, MipsTypes.itype_fields);
+                ii := unpack(instr, itype_fields);
                 ar := MipsExecute.exec_itype(ii, reg[ii.rs]);
                 [ ar.reg_write & (ar.dest # 0) ->
                     reg[ar.dest] := ar.value
@@ -232,9 +242,9 @@ module MipsSeq;
               end
 
           [] op = OP_COP0 ->
-              var ri : MipsTypes.rtype_fields;
+              var ri : rtype_fields;
               begin
-                ri := unpack(instr, MipsTypes.rtype_fields);
+                ri := unpack(instr, rtype_fields);
                 [ ri.rs = 0 ->   // MFC0: move FROM cp0[rd] TO gpr[rt]
                     [ ri.rt # 0 -> reg[ri.rt] := cp0[ri.rd]
                     [] else -> skip
@@ -242,9 +252,9 @@ module MipsSeq;
                 [] ri.rs = 4 ->  // MTC0
                     cp0[ri.rd] := reg[ri.rt]
                 [] ri.fn = 16 -> // RFE (instr{5:0} = 16_10)
-                    cp0[MipsTypes.CP0_STATUS] :=
-                      cp0[MipsTypes.CP0_STATUS] &
-                      (~(1 << MipsTypes.STATUS_EXL) & MipsArith.MASK)
+                    cp0[CP0_STATUS] :=
+                      cp0[CP0_STATUS] &
+                      (~(1 << STATUS_EXL) & MipsArith.MASK)
                 [] else -> skip
                 ]
               end

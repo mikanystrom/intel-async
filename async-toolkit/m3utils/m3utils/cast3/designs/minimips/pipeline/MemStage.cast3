@@ -3,85 +3,85 @@
 // Uses MipsTypes opcode sets for classification.
 
 interface MemStage;
-  import MipsTypes;
+  from MipsTypes import word, regidx, opfield, addr, load_ops, store_ops;
 
   type T <: process (
-    -em_result : port MipsTypes.word;
-    -em_dest   : port MipsTypes.regidx;
+    -em_result : port word;
+    -em_dest   : port regidx;
     -em_write  : port bool;
-    -em_memop  : port MipsTypes.opfield;
-    -em_addr   : port MipsTypes.word;
-    -em_rt_val : port MipsTypes.word;
+    -em_memop  : port opfield;
+    -em_addr   : port word;
+    -em_rt_val : port word;
     -em_taken  : port bool;
-    -em_target : port MipsTypes.addr;
+    -em_target : port addr;
     -em_exc    : port bool;
     -em_halt   : port bool;
-    -em_pc     : port MipsTypes.addr;
+    -em_pc     : port addr;
     -em_delay  : port bool;
-    +dm_addr   : port MipsTypes.word;
-    +dm_wdata  : port MipsTypes.word;
+    +dm_addr   : port word;
+    +dm_wdata  : port word;
     +dm_wen    : port bool;
     +dm_size   : port nat[2];
-    -dm_rdata  : port MipsTypes.word;
-    +mw_result : port MipsTypes.word;
-    +mw_dest   : port MipsTypes.regidx;
+    -dm_rdata  : port word;
+    +mw_result : port word;
+    +mw_dest   : port regidx;
     +mw_write  : port bool;
     +mw_taken  : port bool;
-    +mw_target : port MipsTypes.addr;
+    +mw_target : port addr;
     +mw_exc    : port bool;
     +mw_halt   : port bool;
-    +mw_pc     : port MipsTypes.addr;
+    +mw_pc     : port addr;
     +mw_delay  : port bool
   );
 end MemStage.
 
 module MemStage;
-  import MipsTypes;
+  from MipsTypes import word, regidx, opfield, addr, load_ops, store_ops;
   import MipsArith;
 
   reveal T = process (
-    -em_result : port MipsTypes.word;
-    -em_dest   : port MipsTypes.regidx;
+    -em_result : port word;
+    -em_dest   : port regidx;
     -em_write  : port bool;
-    -em_memop  : port MipsTypes.opfield;
-    -em_addr   : port MipsTypes.word;
-    -em_rt_val : port MipsTypes.word;
+    -em_memop  : port opfield;
+    -em_addr   : port word;
+    -em_rt_val : port word;
     -em_taken  : port bool;
-    -em_target : port MipsTypes.addr;
+    -em_target : port addr;
     -em_exc    : port bool;
     -em_halt   : port bool;
-    -em_pc     : port MipsTypes.addr;
+    -em_pc     : port addr;
     -em_delay  : port bool;
-    +dm_addr   : port MipsTypes.word;
-    +dm_wdata  : port MipsTypes.word;
+    +dm_addr   : port word;
+    +dm_wdata  : port word;
     +dm_wen    : port bool;
     +dm_size   : port nat[2];
-    -dm_rdata  : port MipsTypes.word;
-    +mw_result : port MipsTypes.word;
-    +mw_dest   : port MipsTypes.regidx;
+    -dm_rdata  : port word;
+    +mw_result : port word;
+    +mw_dest   : port regidx;
     +mw_write  : port bool;
     +mw_taken  : port bool;
-    +mw_target : port MipsTypes.addr;
+    +mw_target : port addr;
     +mw_exc    : port bool;
     +mw_halt   : port bool;
-    +mw_pc     : port MipsTypes.addr;
+    +mw_pc     : port addr;
     +mw_delay  : port bool
   ) =
   chp {
     *[
-      var result : MipsTypes.word;
-      var dest   : MipsTypes.regidx;
+      var result : word;
+      var dest   : regidx;
       var wr     : bool;
-      var memop  : MipsTypes.opfield;
-      var addr   : MipsTypes.word;
-      var rt_v   : MipsTypes.word;
+      var memop  : opfield;
+      var addr   : word;
+      var rt_v   : word;
       var taken  : bool;
-      var tgt    : MipsTypes.addr;
+      var tgt    : addr;
       var exc    : bool;
       var halt   : bool;
-      var pc     : MipsTypes.addr;
+      var pc     : addr;
       var delay  : bool;
-      var rdata  : MipsTypes.word;
+      var rdata  : word;
       begin
         em_result ? result;
         em_dest   ? dest;
@@ -97,7 +97,7 @@ module MemStage;
         em_delay  ? delay;
 
         // Memory access for loads
-        [ memop in MipsTypes.load_ops ->
+        [ memop in load_ops ->
             dm_addr  ! addr;
             dm_wdata ! 0;
             dm_wen   ! false;
@@ -106,7 +106,7 @@ module MemStage;
             result := rdata;
             wr := true;
             dest := (result >> 0) & 0  // placeholder: dest already set
-        [] memop in MipsTypes.store_ops ->
+        [] memop in store_ops ->
             dm_addr  ! addr;
             dm_wdata ! rt_v;
             dm_wen   ! true;

@@ -1,10 +1,10 @@
 (* minimips_fetch.cast3 — Fetch pipeline stage *)
 interface Fetch;
-  import MipsTypes;
+  from MipsTypes import word;
   type T <: process (
-    +FD_pc : port MipsTypes.word;
-    +FD_instr : port MipsTypes.word;
+    +FD_pc : port word;
+    +FD_instr : port word;
     -WB_taken : port bits[1];
-    -WB_target : port MipsTypes.word
+    -WB_target : port word
   );
 end Fetch.

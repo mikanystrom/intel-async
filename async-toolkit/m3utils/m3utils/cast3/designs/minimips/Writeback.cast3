@@ -1,16 +1,16 @@
 (* minimips_writeback.cast3 — Writeback pipeline stage *)
 interface Writeback;
-  import MipsTypes;
+  from MipsTypes import word, regidx;
   type T <: process (
-    -MW_result : port MipsTypes.word;
-    -MW_dest : port MipsTypes.regidx;
+    -MW_result : port word;
+    -MW_dest : port regidx;
     -MW_rw : port bits[1];
     -MW_taken : port bits[1];
-    -MW_target : port MipsTypes.word;
+    -MW_target : port word;
     +WB_wen : port bits[1];
-    +WB_wreg : port MipsTypes.regidx;
-    +WB_wval : port MipsTypes.word;
+    +WB_wreg : port regidx;
+    +WB_wval : port word;
     +WB_taken : port bits[1];
-    +WB_target : port MipsTypes.word
+    +WB_target : port word
   );
 end Writeback.

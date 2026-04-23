@@ -2,59 +2,59 @@
 // Writes results to register file, sends branch feedback to Fetch.
 
 interface Writeback;
-  import MipsTypes;
+  from MipsTypes import word, regidx, addr;
 
   type T <: process (
-    -mw_result : port MipsTypes.word;
-    -mw_dest   : port MipsTypes.regidx;
+    -mw_result : port word;
+    -mw_dest   : port regidx;
     -mw_write  : port bool;
     -mw_taken  : port bool;
-    -mw_target : port MipsTypes.addr;
+    -mw_target : port addr;
     -mw_exc    : port bool;
     -mw_halt   : port bool;
-    -mw_pc     : port MipsTypes.addr;
+    -mw_pc     : port addr;
     -mw_delay  : port bool;
-    +rf_wr_idx : port MipsTypes.regidx;
-    +rf_wr_val : port MipsTypes.word;
+    +rf_wr_idx : port regidx;
+    +rf_wr_val : port word;
     +rf_wr_en  : port bool;
     +wb_taken  : port bool;
-    +wb_target : port MipsTypes.addr;
+    +wb_target : port addr;
     +wb_halt   : port bool;
-    +Result    : port MipsTypes.word
+    +Result    : port word
   );
 end Writeback.
 
 module Writeback;
-  import MipsTypes;
+  from MipsTypes import word, regidx, addr;
 
   reveal T = process (
-    -mw_result : port MipsTypes.word;
-    -mw_dest   : port MipsTypes.regidx;
+    -mw_result : port word;
+    -mw_dest   : port regidx;
     -mw_write  : port bool;
     -mw_taken  : port bool;
-    -mw_target : port MipsTypes.addr;
+    -mw_target : port addr;
     -mw_exc    : port bool;
     -mw_halt   : port bool;
-    -mw_pc     : port MipsTypes.addr;
+    -mw_pc     : port addr;
     -mw_delay  : port bool;
-    +rf_wr_idx : port MipsTypes.regidx;
-    +rf_wr_val : port MipsTypes.word;
+    +rf_wr_idx : port regidx;
+    +rf_wr_val : port word;
     +rf_wr_en  : port bool;
     +wb_taken  : port bool;
-    +wb_target : port MipsTypes.addr;
+    +wb_target : port addr;
     +wb_halt   : port bool;
-    +Result    : port MipsTypes.word
+    +Result    : port word
   ) =
   chp {
     *[
-      var result : MipsTypes.word;
-      var dest   : MipsTypes.regidx;
+      var result : word;
+      var dest   : regidx;
       var wr     : bool;
       var taken  : bool;
-      var tgt    : MipsTypes.addr;
+      var tgt    : addr;
       var exc    : bool;
       var halt   : bool;
-      var pc     : MipsTypes.addr;
+      var pc     : addr;
       var delay  : bool;
       begin
         mw_result ? result;

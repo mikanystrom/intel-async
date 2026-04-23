@@ -4,7 +4,7 @@
 (* Server processes: RegFile, DataMem *)
 
 interface MiniMIPS;
-  import MipsTypes;
+  from MipsTypes import word, regidx;
   import Fetch;
   import Decode;
   import Execute;
@@ -16,7 +16,7 @@ interface MiniMIPS;
 end MiniMIPS.
 
 module MiniMIPS;
-  import MipsTypes;
+  from MipsTypes import word, regidx;
   import Fetch;
   import Decode;
   import Execute;
@@ -28,44 +28,44 @@ module MiniMIPS;
   reveal T = process
     subcells {
       (* Pipeline channels: Fetch -> Decode *)
-      var fd_pc    : channel(MipsTypes.word);
-      var fd_instr : channel(MipsTypes.word);
+      var fd_pc    : channel(word);
+      var fd_instr : channel(word);
 
       (* Pipeline channels: Decode -> Execute *)
-      var de_pc     : channel(MipsTypes.word);
-      var de_instr  : channel(MipsTypes.word);
-      var de_rs_val : channel(MipsTypes.word);
-      var de_rt_val : channel(MipsTypes.word);
-      var de_imm    : channel(MipsTypes.word);
+      var de_pc     : channel(word);
+      var de_instr  : channel(word);
+      var de_rs_val : channel(word);
+      var de_rt_val : channel(word);
+      var de_imm    : channel(word);
 
       (* Pipeline channel: Execute -> MemStage (packed struct) *)
       var em_data : channel(bits[107]);
 
       (* Pipeline channels: MemStage -> Writeback *)
-      var mw_result : channel(MipsTypes.word);
-      var mw_dest   : channel(MipsTypes.regidx);
+      var mw_result : channel(word);
+      var mw_dest   : channel(regidx);
       var mw_rw     : channel(bits[1]);
       var mw_taken  : channel(bits[1]);
-      var mw_target : channel(MipsTypes.word);
+      var mw_target : channel(word);
 
       (* Feedback: Writeback -> Fetch *)
       var wb_taken  : channel(bits[1]);
-      var wb_target : channel(MipsTypes.word);
+      var wb_target : channel(word);
 
       (* RegFile channels *)
-      var rs_req  : channel(MipsTypes.regidx);
-      var rs_resp : channel(MipsTypes.word);
-      var rt_req  : channel(MipsTypes.regidx);
-      var rt_resp : channel(MipsTypes.word);
+      var rs_req  : channel(regidx);
+      var rs_resp : channel(word);
+      var rt_req  : channel(regidx);
+      var rt_resp : channel(word);
       var wb_wen  : channel(bits[1]);
-      var wb_wreg : channel(MipsTypes.regidx);
-      var wb_wval : channel(MipsTypes.word);
+      var wb_wreg : channel(regidx);
+      var wb_wval : channel(word);
 
       (* DataMem channels *)
       var dm_op    : channel(bits[4]);
-      var dm_addr  : channel(MipsTypes.word);
-      var dm_wdata : channel(MipsTypes.word);
-      var dm_rdata : channel(MipsTypes.word);
+      var dm_addr  : channel(word);
+      var dm_wdata : channel(word);
+      var dm_rdata : channel(word);
 
       (* Process instances — use "new" keyword *)
       var fetch : new Fetch.T(fd_pc, fd_instr, wb_taken, wb_target);
