@@ -68,22 +68,25 @@ implementations, generics for parameterization --- maps
 naturally to hardware design, where components have port
 signatures (interfaces) and internal implementations (modules).
 
-\subsection{How CHP-3 Differs from FCSP}
+\subsection{How CHP-3 Differs from FCSP and FCAST}
 
-CHP-3 inherits most of its expression syntax and channel
-semantics from Intel's Fulcrum CSP (FCSP), but introduces
-several features designed for verified, synthesizable hardware:
+CHP-3 inherits its expression syntax and channel semantics
+from Intel's Fulcrum CSP (FCSP).  The structural language
+CAST-3 replaces FCAST, which already provided interfaces,
+hierarchy, and parameterization.  The main advances over the
+FCSP/FCAST combination are:
 
 \begin{itemize}[nosep]
-\item \textbf{Module system.}  FCSP uses flat file inclusion;
-  CHP-3 uses M3-style \texttt{import}/\texttt{export} with
-  opaque types and separate compilation.
-\item \textbf{Generics.}  CHP-3 supports parameterized
-  interfaces and modules: \texttt{FPTypes(E~:~nat;~M~:~nat)}
-  defines types for any IEEE~754 format.  FCSP has no generics.
-\item \textbf{Named types.}  CHP-3 enforces named types
-  everywhere: \texttt{word}, not \texttt{bits[32]}.
-  Record types replace anonymous bit-field packing.
+\item \textbf{Unified language.}  FCAST and FCSP are separate
+  languages with separate parsers and loosely coupled
+  toolchains.  CAST-3 and CHP-3 are a single language: the
+  parser handles both structural and behavioral syntax in one
+  grammar, producing one unified AST.
+\item \textbf{M3-style module system.}  CAST-3 adopts
+  Modula-3's module system directly: opaque types,
+  \texttt{reveal}, qualified imports, and generic substitution
+  following SRC-RR-52 \S2.5.5.  FCAST has parameterization but
+  not Modula-3's substitution semantics.
 \item \textbf{Representation types.}  \texttt{represents}
   separates abstract enumerations from their wire encodings,
   enabling formal reasoning about the abstraction boundary.
@@ -92,18 +95,16 @@ several features designed for verified, synthesizable hardware:
   in the formal model but is erased during synthesis.
 \item \textbf{External procedures.}  \texttt{external procedure
   \ldots = m3 "Module.Proc"} binds CHP code to Modula-3
-  implementations, enabling mixed-language designs with a
-  well-defined foreign function boundary.
+  implementations at both elaboration time and run time, with
+  a well-defined foreign function boundary using Cast* types.
+\item \textbf{Formal extraction.}  The elaborator produces a
+  flat design suitable for mechanical extraction to Lean~4,
+  enabling machine-checked proofs of correctness and refinement.
 \end{itemize}
 
-\noindent A brief example illustrating the contrast:
+\noindent A brief example showing the generic parameterization:
 
-\begin{lstlisting}[title={FCSP (flat, untyped):}]
-bd(32) L, R;
-csp { *[ L?x; R!(x + x) ] }
-\end{lstlisting}
-
-\begin{lstlisting}[title={CHP-3 (modular, typed, generic):}]
+\begin{lstlisting}
 interface Doubler(W : nat);
   type T <: process (-L : port bits[W]; +R : port bits[W]);
 end Doubler.
@@ -120,8 +121,10 @@ module Doubler;
 begin end Doubler.
 \end{lstlisting}
 
-\noindent The CHP-3 version is parameterized, typed, separately
-compiled, and ready for formal extraction to Lean~4.
+\noindent Instantiating \texttt{Doubler(32)} produces a
+32-bit doubler with all types resolved.  The same source
+serves as input to the interpreter, the compiler, and the
+Lean extraction tool.
 
 \subsection{The Toolchain}
 
