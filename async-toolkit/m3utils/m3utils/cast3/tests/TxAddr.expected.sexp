@@ -15,14 +15,14 @@
         (field "src" (field-access (ident "RxAddr") "T"))
         (field "len" (nat-type (int-lit 0) (int-lit 1500)))
         (field "data" (bits-type (int-lit 64))))))
-  (interface "NFIFO" (params (param-nat "Depth") (param-interface "Elem"))
+  (generic-interface "NFIFO" (params (param-nat "Depth") (param-interface "Elem"))
     (type-opaque "T" (process-type
         (port "Enq" - (field-access (ident "Elem") "T"))
         (port "Deq" + (field-access (ident "Elem") "T")))))
   (module "NFIFO" (exports "NFIFO")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "buf" (array-type (int-lit 0) (sub (ident "Depth") (int-lit 1)) (field-access (ident "Elem") "T"))) (var-decl "head" (nat-type (int-lit 0) (sub (ident "Depth") (int-lit 1)))) (var-decl "tail" (nat-type (int-lit 0) (sub (ident "Depth") (int-lit 1)))) (var-decl "count" (nat-type (int-lit 0) (ident "Depth"))) (seq (assign (ident "head") (int-lit 0)) (assign (ident "tail") (int-lit 0)) (assign (ident "count") (int-lit 0)) (loop
+        (chp-block (seq (var-decl "buf" (array-type (subrange-type (int-lit 0) (sub (ident "Depth") (int-lit 1))) (field-access (ident "Elem") "T"))) (var-decl "head" (nat-type (int-lit 0) (sub (ident "Depth") (int-lit 1)))) (var-decl "tail" (nat-type (int-lit 0) (sub (ident "Depth") (int-lit 1)))) (var-decl "count" (nat-type (int-lit 0) (ident "Depth"))) (seq (assign (ident "head") (int-lit 0)) (assign (ident "tail") (int-lit 0)) (assign (ident "count") (int-lit 0)) (loop
           (sel
                 (guard (lt (ident "count") (ident "Depth"))
                   (seq (recv (ident "Enq") (array-access (ident "buf") (ident "tail"))) (assign (ident "tail") (mod (add (ident "tail") (int-lit 1)) (ident "Depth"))) (assign (ident "count") (add (ident "count") (int-lit 1)))))
@@ -39,14 +39,14 @@
     (assume "valid_tx" (string-lit "TxIn packets have len in [1..1500]"))
     (assume "valid_rx" (string-lit "RxIn packets have len in [1..1500]"))
     (guarantee "fifo_order" (string-lit "packets dequeue in enqueue order")))
-  (derived-interface "TxFIFO" (instantiated-type (ident "NFIFO") (actuals (int-lit 16) (ident "TxPkt")))
+  (interface-inst "TxFIFO" (instantiated-type (ident "NFIFO") (actuals (int-lit 16) (ident "TxPkt")))
 )
-  (derived-interface "RxFIFO" (instantiated-type (ident "NFIFO") (actuals (int-lit 16) (ident "RxPkt")))
+  (interface-inst "RxFIFO" (instantiated-type (ident "NFIFO") (actuals (int-lit 16) (ident "RxPkt")))
 )
   (module "NICFront" (exports "NICFront")
     (import (ident "TxFIFO"))
     (import (ident "RxFIFO"))
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "txq" (instantiated-type (field-access (ident "TxFIFO") "T") (actuals (ident "TxIn") (ident "TxOut"))))
-        (chan-decl "rxq" (instantiated-type (field-access (ident "RxFIFO") "T") (actuals (ident "RxIn") (ident "RxOut")))))))))
+        (instance "txq" (instantiated-type (field-access (ident "TxFIFO") "T") (actuals (ident "TxIn") (ident "TxOut"))))
+        (instance "rxq" (instantiated-type (field-access (ident "RxFIFO") "T") (actuals (ident "RxIn") (ident "RxOut")))))))))

@@ -185,6 +185,24 @@ All parser output and elaboration input/output must follow `cast3/contracts/sexp
 
 All elaboration code runs in **mscheme** (the Modula-3 Scheme interpreter from `m3-scheme/`), not Guile or Chicken. Key differences: `mscheme` uses `call-with-input-file`, `display`, `newline`, `read`. The `cast3c` driver handles mscheme invocation automatically.
 
+### mscheme User Manual
+
+`cm3/m3-scheme/mscheme-doc/mscheme-user-manual.tex` — the full user manual covering the language, built-in procedures, M3 interop, and the sampling profiler.
+
+### Sampling Profiler
+
+mscheme has a built-in sampling profiler (manual Chapter "Sampling Profiler"). Usage:
+
+```scheme
+(sampling-profiler-reset)
+(sampling-profiler-start)       ;; default 1ms interval
+;; ... workload ...
+(sampling-profiler-stop)
+(sampling-profiler-report 20)   ;; top 20 procedures by sample count
+```
+
+Low overhead: one pointer write per procedure call when enabled, one boolean test when disabled. Background thread samples independently.
+
 ## SystemVerilog Conventions
 
 Generated SV uses IEEE 1800-2017 synthesis subset: `always_ff`, `always_comb`, `logic` (not `reg`/`wire`). Files must parse with `svfe` (the SystemVerilog front-end in this repo).

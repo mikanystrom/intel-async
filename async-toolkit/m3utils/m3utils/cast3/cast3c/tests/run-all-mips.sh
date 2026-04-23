@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/sh -x
 # run-all-mips.sh — Run all MIPS hex tests through cast3c
 # Usage: bash run-all-mips.sh [test-name]
 set -u
