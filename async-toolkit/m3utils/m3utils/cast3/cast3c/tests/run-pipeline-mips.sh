@@ -231,13 +231,16 @@ print(' '.join(words))
           (string? (cadr sexp)))
      (let ((entry (assoc (cadr sexp) mips-type-map)))
        (if entry (resolve-refs (cdr entry)) sexp)))
-    ;; Ident in type-def RHS: resolve to the type definition.
-    ;; NOTE: this ONLY applies when resolve-refs is called on type-defs,
-    ;; not on process bodies (where ident is a variable reference).
+    ;; Ident: resolve types and constants.
+    ;; Types take priority; fall through to constants.
     ((and (eq? (car sexp) (quote ident))
-          (string? (cadr sexp))
-          (assoc (cadr sexp) mips-type-map))
-     (resolve-refs (cdr (assoc (cadr sexp) mips-type-map))))
+          (string? (cadr sexp)))
+     (cond
+       ((assoc (cadr sexp) mips-type-map)
+        => (lambda (e) (resolve-refs (cdr e))))
+       ((assoc (cadr sexp) all-const-map)
+        => (lambda (e) (resolve-refs (cdr e))))
+       (else sexp)))
     ;; Qualified type
     ((and (eq? (car sexp) (quote qualified-type))
           (string? (caddr sexp)))
@@ -254,6 +257,18 @@ print(' '.join(words))
     ;; Qualified call → dequalify
     ((eq? (car sexp) (quote call-qualified))
      (cons (quote call) (cons (caddr sexp) (map resolve-refs (cdddr sexp)))))
+    ;; Fold constant arithmetic: (add/sub/mul (int-lit A) (int-lit B))
+    ((memq (car sexp) (quote (add sub mul)))
+     (let ((a (resolve-refs (cadr sexp)))
+           (b (resolve-refs (caddr sexp))))
+       (if (and (pair? a) (eq? (car a) (quote int-lit))
+                (pair? b) (eq? (car b) (quote int-lit)))
+           (list (quote int-lit)
+                 (case (car sexp)
+                   ((add) (+ (cadr a) (cadr b)))
+                   ((sub) (- (cadr a) (cadr b)))
+                   ((mul) (* (cadr a) (cadr b)))))
+           (list (car sexp) a b))))
     (else (map resolve-refs sexp))))
 
 ;; Resolve all refs in type-defs, func-defs, and const-defs.

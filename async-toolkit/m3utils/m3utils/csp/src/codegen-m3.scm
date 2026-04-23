@@ -1240,7 +1240,11 @@
         (cell-info    (pc-cell-info  pc))
         (struct-tbl   (pc-struct-tbl pc)))
     (if (not (designator? expr))
-        (error "declared-type : not a designator : " expr))
+        (if (and (chp3-mode?) (or (number? expr) (boolean? expr)))
+            ;; CHP-3: bare literals appearing where declared-type
+            ;; expects designators — return a compatible integer type
+            (list 'integer #f #f 32 '())
+            (error "declared-type : not a designator : " expr)))
 
     (let* ((declared-id (get-designator-id expr))
            (id-type     (symtab 'retrieve declared-id)))
@@ -1317,6 +1321,10 @@
              "."
              (m3-ident (member-accesser designator))))
         
+        ;; CHP-3: bare integer literal in array-assign RHS context
+        ((and (chp3-mode?) (number? designator))
+         (number->string designator))
+
         (else (error "m3-format-designator : not yet"))))
 
 (define (m3-format-varid pc id)

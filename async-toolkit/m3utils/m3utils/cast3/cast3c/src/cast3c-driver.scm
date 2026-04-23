@@ -928,16 +928,22 @@
        (let* ((decl (cadr node))
               (id-node (cadr decl))
               (ty (caddr decl)))
-         (if (and (pair? id-node) (eq? (car id-node) 'id)
-                  (pair? ty) (eq? (car ty) 'structure))
-             (let ((var-name (cadr id-node))
-                   (rec-name (caddr ty)))
-               (set! result
-                     (cons (cons var-name
-                                 (if (symbol? rec-name)
-                                     (symbol->string rec-name)
-                                     rec-name))
-                           result))))))
+         (if (and (pair? id-node) (eq? (car id-node) 'id))
+             (cond
+               ((and (pair? ty) (eq? (car ty) 'structure))
+                (let ((var-name (cadr id-node))
+                      (rec-name (caddr ty)))
+                  (set! result
+                        (cons (cons var-name
+                                    (if (symbol? rec-name)
+                                        (symbol->string rec-name)
+                                        rec-name))
+                              result))))
+               ;; Also track array-typed vars for skip-zero-init
+               ((and (pair? ty) (eq? (car ty) 'array))
+                (set! result
+                      (cons (cons (cadr id-node) '__array__)
+                            result)))))))
       (else (for-each (lambda (c) (if (pair? c) (walk c))) (cdr node)))))
   (walk body)
   result)
@@ -1041,8 +1047,16 @@
                (list 'assign (cadr node) val))))
 
         ;; Regular assign with possible pack/member-access in RHS
+        ;; Skip array := 0 — cspc can't array-assign from a scalar
         ((eq? (car node) 'assign)
-         (list 'assign (expand-expr (cadr node)) (expand-expr (caddr node))))
+         (let ((lhs (cadr node))
+               (rhs (caddr node)))
+           (if (and (pair? lhs) (eq? (car lhs) 'id)
+                    (equal? rhs 0)
+                    (let ((vt (assoc (cadr lhs) var-map)))
+                      (and vt (eq? (cdr vt) '__array__))))
+               (list 'skip)
+               (list 'assign (expand-expr lhs) (expand-expr rhs)))))
 
         ;; Send with possible pack in value
         ((eq? (car node) 'send)
