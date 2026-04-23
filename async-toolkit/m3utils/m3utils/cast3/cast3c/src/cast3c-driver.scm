@@ -1708,8 +1708,14 @@
       (if (pair? node)
           (case (car node)
             ((import)
-             (if (string? (cadr node))
-                 (set! imports (cons (cadr node) imports))))
+             (let ((imp-name (cadr node)))
+               (cond
+                ((string? imp-name)
+                 (set! imports (cons imp-name imports)))
+                ;; Parser produces (import (ident "FPAddSP"))
+                ((and (pair? imp-name) (eq? (car imp-name) 'ident)
+                      (string? (cadr imp-name)))
+                 (set! imports (cons (cadr imp-name) imports))))))
             ((interface-inst)
              ;; The 3rd element is the generic name — we need its file
              (if (string? (caddr node))
@@ -2010,7 +2016,12 @@
            (for-each
             (lambda (item)
               (if (and (pair? item) (eq? (car item) 'reveal))
-                  (let* ((type-name (cadr item))
+                  (let* ((type-name-raw (cadr item))
+                         ;; Parser produces (ident "Name"), extract string
+                         (type-name (if (and (pair? type-name-raw)
+                                             (eq? (car type-name-raw) 'ident))
+                                        (cadr type-name-raw)
+                                        type-name-raw))
                          (body (caddr item)))
                     (if (pair? body)
                         (let ((ports-clause
