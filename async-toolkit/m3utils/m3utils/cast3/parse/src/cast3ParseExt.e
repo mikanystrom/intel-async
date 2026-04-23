@@ -506,112 +506,23 @@ subcells_stmt_list: { val : TEXT; }
   cons  { $$.val := NlSeq($1, $2) }
 
 subcells_stmt: { val : TEXT; }
-  chan_decl       { $$.val := "        (chan-decl " & Q($1) & " " & $2 & ")" }
-  chan_array_decl { $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " " & $3 & ")" }
-  chan_decl_slack { $$.val := "        (chan-decl " & Q($1) & " " & $2 & " (slack " & $3 & "))" }
-  instance {
-    IF Text.Empty($4) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))"
-    ELSE
-      VAR sep := Text.FindChar($4, '\001');
-      BEGIN
-        IF sep = 0 THEN
-          VAR bindings := Text.Sub($4, 1);
-          BEGIN
-            $$.val := "        (instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & bindings & "))"
-          END
-        ELSE
-          VAR
-            member := Text.Sub($4, 0, sep);
-            bindings := Text.Sub($4, sep + 1);
-          BEGIN
-            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
-                      & $2 & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
-                      & bindings & "))"
-          END
-        END
-      END
-    END
+  chan_decl {
+    $$.val := "        (chan-decl " & Q($1) & " (channel-type " & $2 & "))"
   }
-  array_inst {
-    IF Text.Empty($5) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (bindings " & $4 & "))"
-    ELSE
-      VAR sep := Text.FindChar($5, '\001');
-      BEGIN
-        IF sep = 0 THEN
-          VAR bindings := Text.Sub($5, 1);
-          BEGIN
-            $$.val := "        (instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & bindings & "))"
-          END
-        ELSE
-          VAR
-            member := Text.Sub($5, 0, sep);
-            bindings := Text.Sub($5, sep + 1);
-          BEGIN
-            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
-                      & $3 & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings "
-                      & bindings & "))"
-          END
-        END
-      END
-    END
+  chan_decl_slack {
+    $$.val := "        (chan-decl " & Q($1) & " (channel-type " & $2 & ") (slack " & $3 & "))"
+  }
+  chan_array_decl {
+    $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " (channel-type " & $3 & "))"
   }
   new_instance {
-    IF Text.Empty($4) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (bindings " & $3 & "))"
-    ELSE
-      VAR sep := Text.FindChar($4, '\001');
-      BEGIN
-        IF sep = 0 THEN
-          VAR bindings := Text.Sub($4, 1);
-          BEGIN
-            $$.val := "        (new-instance " & Q($1) & "\n          " & $2 & "\n          (actuals " & $3 & ")\n          (bindings " & bindings & "))"
-          END
-        ELSE
-          VAR
-            member := Text.Sub($4, 0, sep);
-            bindings := Text.Sub($4, sep + 1);
-          BEGIN
-            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
-                      & $2 & " (actuals " & $3 & ") " & Q(member) & ")\n          (bindings "
-                      & bindings & "))"
-          END
-        END
-      END
-    END
+    $$.val := "        (instance " & Q($1) & " " & $2 & ")"
   }
   new_array_inst {
-    IF Text.Empty($5) THEN
-      $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (bindings " & $4 & "))"
-    ELSE
-      VAR sep := Text.FindChar($5, '\001');
-      BEGIN
-        IF sep = 0 THEN
-          VAR bindings := Text.Sub($5, 1);
-          BEGIN
-            $$.val := "        (new-instance " & Q($1) & "\n          " & $3 & "\n          (actuals " & $4 & ")\n          (bindings " & bindings & "))"
-          END
-        ELSE
-          VAR
-            member := Text.Sub($5, 0, sep);
-            bindings := Text.Sub($5, sep + 1);
-          BEGIN
-            $$.val := "        (new-instance " & Q($1) & "\n          (inst-type "
-                      & $3 & " (actuals " & $4 & ") " & Q(member) & ")\n          (bindings "
-                      & bindings & "))"
-          END
-        END
-      END
-    END
+    $$.val := "        (instance " & Q($1) & " " & Q($2) & " " & $3 & ")"
   }
   elab_loop  { $$.val := "        (elab-loop " & Q($1) & " " & $2 & "\n" & $3 & ")" }
   elab_if    { $$.val := "        (elab-if " & $1 & " " & $2 & ")" }
-
-new_inst_tail: { val : TEXT; }
-  empty     { $$.val := "" }
-  qualified { $$.val := $1 & "\001" & $2 }
-  bindings  { $$.val := "\001" & $1 }
 
 elab_body: { val : TEXT; }
   single { $$.val := $1 }
@@ -678,6 +589,7 @@ type_expr: { val : TEXT; }
   named_type { $$.val := $1 }
   inst_type  { $$.val := "(instantiated-type " & $1 & " (actuals " & $2 & "))" }
   inst_qual_type { $$.val := "(inst-type " & $1 & " (actuals " & $2 & ") " & Q($3) & ")" }
+  inst_qual_call { $$.val := "(instantiated-type (inst-type " & $1 & " (actuals " & $2 & ") " & Q($3) & ") (actuals " & $4 & "))" }
 
 port_list: { val : TEXT; }
   empty  { $$.val := "" }

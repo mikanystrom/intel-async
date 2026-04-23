@@ -146,13 +146,11 @@ subcells_stmt_list:
   cons                     subcells_stmt_list subcells_stmt
 
 subcells_stmt:
-  chan_decl                 T_VAR T_IDENT ':' type_expr ';'
-  chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr ';'
-  chan_decl_slack           T_VAR T_IDENT ':' type_expr T_SLACK expr ';'
-  instance                 T_VAR T_IDENT ':' type_expr '(' port_binding_list ')' new_inst_tail ';'
-  array_inst               T_VAR T_IDENT '[' T_IDENT ']' ':' type_expr '(' port_binding_list ')' new_inst_tail ';'
-  new_instance             T_VAR T_IDENT ':' T_NEW lvalue '(' port_binding_list ')' new_inst_tail ';'
-  new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' ':' T_NEW lvalue '(' port_binding_list ')' new_inst_tail ';'
+  chan_decl                 T_VAR T_IDENT T_ASSIGN T_NEW '(' T_CHANNEL '(' type_expr ')' ')' ';'
+  chan_decl_slack           T_VAR T_IDENT T_ASSIGN T_NEW '(' T_CHANNEL '(' type_expr ')' ')' T_SLACK expr ';'
+  chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' T_ASSIGN T_NEW '(' T_CHANNEL '(' type_expr ')' ')' ';'
+  new_instance             T_VAR T_IDENT T_ASSIGN T_NEW '(' type_expr ')' ';'
+  new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' T_ASSIGN T_NEW '(' type_expr ')' ';'
   elab_loop                '(' ';' T_IDENT ':' range ':' elab_body ')'
   elab_if                  '[' expr T_ARROW elab_if_body ']'
 
@@ -163,11 +161,6 @@ elab_body:
 elab_if_body:
   single                   subcells_stmt
   cons                     elab_if_body subcells_stmt
-
-new_inst_tail:
-  empty
-  qualified                '.' T_IDENT '(' port_binding_list ')'
-  bindings                 '(' port_binding_list ')'
 
 port_binding_list:
   single                   port_binding
@@ -230,6 +223,7 @@ type_expr:
   named_type               type_name
   inst_type                type_name '(' actual_list ')'
   inst_qual_type           type_name '(' actual_list ')' '.' T_IDENT
+  inst_qual_call           type_name '(' actual_list ')' '.' T_IDENT '(' actual_list ')'
 
 port_list:
   empty
