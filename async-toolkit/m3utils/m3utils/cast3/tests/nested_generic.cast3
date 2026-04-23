@@ -11,9 +11,9 @@ module TwoStage;
   import Stage;
   reveal T = process
     subcells {
-      var mid : channel(bits[W]);
-      var s0 : new Stage(W, 1).T(L, mid);
-      var s1 : new Stage(W, 0).T(mid, R);
+      var mid := new(channel(bits[W]));
+      var s0 := new(Stage(W, 1).T(L, mid));
+      var s1 := new(Stage(W, 0).T(mid, R));
     }
   end;
 begin

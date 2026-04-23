@@ -75,11 +75,11 @@ begin end Sink.
 module Pipeline;
   reveal T = process
     subcells {
-      var c1 : channel(nat[8]);
-      var c2 : channel(nat[8]);
-      var src : new Source.T(c1);
-      var mid : new Stage.T(c1, c2);
-      var sink : new Sink.T(c2, R);
+      var c1 := new(channel(nat[8]));
+      var c2 := new(channel(nat[8]));
+      var src := new(Source.T(c1));
+      var mid := new(Stage.T(c1, c2));
+      var sink := new(Sink.T(c2, R));
     }
   end;
 begin end Pipeline.

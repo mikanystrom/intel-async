@@ -26,62 +26,62 @@ module MiniMIPS;
   reveal T = process
     subcells {
       (* Pipeline channels: Fetch -> Decode *)
-      var fd_pc : channel(bits[32]);
-      var fd_instr : channel(bits[32]);
+      var fd_pc := new(channel(bits[32]));
+      var fd_instr := new(channel(bits[32]));
 
       (* Pipeline channels: Decode -> Execute *)
-      var de_pc : channel(bits[32]);
-      var de_instr : channel(bits[32]);
-      var de_rs_val : channel(bits[32]);
-      var de_rt_val : channel(bits[32]);
-      var de_imm : channel(bits[32]);
+      var de_pc := new(channel(bits[32]));
+      var de_instr := new(channel(bits[32]));
+      var de_rs_val := new(channel(bits[32]));
+      var de_rt_val := new(channel(bits[32]));
+      var de_imm := new(channel(bits[32]));
 
       (* Pipeline channel: Execute -> MemStage (packed struct) *)
-      var em_data : channel(bits[107]);
+      var em_data := new(channel(bits[107]));
 
       (* Pipeline channels: MemStage -> Writeback *)
-      var mw_result : channel(bits[32]);
-      var mw_dest : channel(bits[5]);
-      var mw_rw : channel(bits[1]);
-      var mw_taken : channel(bits[1]);
-      var mw_target : channel(bits[32]);
+      var mw_result := new(channel(bits[32]));
+      var mw_dest := new(channel(bits[5]));
+      var mw_rw := new(channel(bits[1]));
+      var mw_taken := new(channel(bits[1]));
+      var mw_target := new(channel(bits[32]));
 
       (* Feedback: Writeback -> Fetch *)
-      var wb_taken : channel(bits[1]);
-      var wb_target : channel(bits[32]);
+      var wb_taken := new(channel(bits[1]));
+      var wb_target := new(channel(bits[32]));
 
       (* RegFile channels *)
-      var rs_req : channel(bits[5]);
-      var rs_resp : channel(bits[32]);
-      var rt_req : channel(bits[5]);
-      var rt_resp : channel(bits[32]);
-      var wb_wen : channel(bits[1]);
-      var wb_wreg : channel(bits[5]);
-      var wb_wval : channel(bits[32]);
+      var rs_req := new(channel(bits[5]));
+      var rs_resp := new(channel(bits[32]));
+      var rt_req := new(channel(bits[5]));
+      var rt_resp := new(channel(bits[32]));
+      var wb_wen := new(channel(bits[1]));
+      var wb_wreg := new(channel(bits[5]));
+      var wb_wval := new(channel(bits[32]));
 
       (* DataMem channels *)
-      var dm_op : channel(bits[4]);
-      var dm_addr : channel(bits[32]);
-      var dm_wdata : channel(bits[32]);
-      var dm_rdata : channel(bits[32]);
+      var dm_op := new(channel(bits[4]));
+      var dm_addr := new(channel(bits[32]));
+      var dm_wdata := new(channel(bits[32]));
+      var dm_rdata := new(channel(bits[32]));
 
       (* Process instances — use "new" keyword *)
-      var fetch : new Fetch.T(fd_pc, fd_instr, wb_taken, wb_target);
-      var dec : new Decode.T(fd_pc, fd_instr, de_pc, de_instr,
+      var fetch := new(Fetch.T(fd_pc, fd_instr, wb_taken, wb_target));
+      var dec := new(Decode.T(fd_pc, fd_instr, de_pc, de_instr,
                             de_rs_val, de_rt_val, de_imm,
-                            rs_req, rs_resp, rt_req, rt_resp);
-      var execute : new Execute.T(de_pc, de_instr, de_rs_val,
-                              de_rt_val, de_imm, em_data);
-      var mstg : new MemStage.T(em_data, mw_result, mw_dest,
+                            rs_req, rs_resp, rt_req, rt_resp));
+      var execute := new(Execute.T(de_pc, de_instr, de_rs_val,
+                              de_rt_val, de_imm, em_data));
+      var mstg := new(MemStage.T(em_data, mw_result, mw_dest,
                                 mw_rw, mw_taken, mw_target,
-                                dm_op, dm_addr, dm_wdata, dm_rdata);
-      var writeback : new Writeback.T(mw_result, mw_dest, mw_rw,
+                                dm_op, dm_addr, dm_wdata, dm_rdata));
+      var writeback := new(Writeback.T(mw_result, mw_dest, mw_rw,
                                   mw_taken, mw_target,
                                   wb_wen, wb_wreg, wb_wval,
-                                  wb_taken, wb_target);
-      var regfile : new RegFile.T(rs_req, rs_resp, rt_req, rt_resp,
-                              wb_wen, wb_wreg, wb_wval);
-      var datamem : new DataMem.T(dm_op, dm_addr, dm_wdata, dm_rdata);
+                                  wb_taken, wb_target));
+      var regfile := new(RegFile.T(rs_req, rs_resp, rt_req, rt_resp,
+                              wb_wen, wb_wreg, wb_wval));
+      var datamem := new(DataMem.T(dm_op, dm_addr, dm_wdata, dm_rdata));
     }
   end;
 begin

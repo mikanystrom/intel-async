@@ -12,11 +12,11 @@ module Chain;
   import Cell;
   reveal T = process
     subcells {
-      var c0 : channel(bits[8]);
-      var c1 : channel(bits[8]);
-      var a : Cell(8).T(L, c0);
-      var b : Cell(8).T(c0, c1);
-      var c : Cell(8).T(c1, R);
+      var c0 := new(channel(bits[8]));
+      var c1 := new(channel(bits[8]));
+      var a := new(Cell(8).T(L, c0));
+      var b := new(Cell(8).T(c0, c1));
+      var c := new(Cell(8).T(c1, R));
     }
   end;
 begin

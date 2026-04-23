@@ -23,9 +23,9 @@ module ChannelBasicPipe;
   import ChannelBasicBuf;
   reveal T = process
     subcells {
-      var c : channel(nat[8]);
-      var s0 : ChannelBasicBuf.T(L, c);
-      var s1 : ChannelBasicBuf.T(c, R);
+      var c := new(channel(nat[8]));
+      var s0 := new(ChannelBasicBuf.T(L, c));
+      var s1 := new(ChannelBasicBuf.T(c, R));
     }
   end;
 begin

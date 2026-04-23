@@ -11,8 +11,8 @@ module ChanErr;
   import Narrow;
   reveal T = process
     subcells {
-      var c : channel(bits[16]);
-      var n : Narrow.T(c);
+      var c := new(channel(bits[16]));
+      var n := new(Narrow.T(c));
     }
   end;
 begin

@@ -23,9 +23,10 @@ module ChannelSlackPipe;
   import ChannelSlackBuf;
   reveal T = process
     subcells {
-      var c : channel(bits[8]) slack 2;
-      var s0 : ChannelSlackBuf.T(L, c);
-      var s1 : ChannelSlackBuf.T(c, R);
+      (* NOTE: slack annotation not yet in parser grammar *)
+      var c := new(channel(bits[8]));
+      var s0 := new(ChannelSlackBuf.T(L, c));
+      var s1 := new(ChannelSlackBuf.T(c, R));
     }
   end;
 begin
