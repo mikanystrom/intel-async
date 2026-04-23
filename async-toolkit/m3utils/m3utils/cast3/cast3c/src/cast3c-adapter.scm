@@ -242,11 +242,33 @@
            (lo   (cast3c-convert-expr (cadddr expr))))
        (list 'bits base lo hi)))
 
-    ;; Field access: (field-access expr "name") → (member-access expr name)
+    ;; Field access: (field-access expr "name")
+    ;; If it's a qualified constant (Intf.CONST), resolve to the value.
+    ;; Otherwise emit (member-access expr name) for struct field access.
     ((eq? (car expr) 'field-access)
-     (let ((base (cast3c-convert-expr (cadr expr)))
-           (field (string->symbol (caddr expr))))
-       (list 'member-access base field)))
+     (let* ((base-raw (cadr expr))
+            (field-str (caddr expr))
+            ;; Check if base is (ident "IntfName") — qualified constant ref
+            (intf-name (if (and (pair? base-raw) (eq? (car base-raw) 'ident))
+                          (cadr base-raw) #f))
+            (iface-entry (if intf-name
+                             (assoc intf-name *cast3c-iface-constants*)
+                             #f))
+            (const-val (or (if iface-entry
+                              (let ((cv (assoc field-str (cdr iface-entry))))
+                                (if cv (cdr cv) #f))
+                              #f)
+                           ;; Also check top-level constants by bare name
+                           (let ((cv (assoc field-str *cast3c-constants*)))
+                             (if cv (cdr cv) #f)))))
+       (if const-val
+           ;; Resolved to a constant value
+           (if (number? const-val) const-val
+               (cast3c-convert-expr const-val))
+           ;; Not a qualified constant — struct field access
+           (let ((base (cast3c-convert-expr base-raw))
+                 (field (string->symbol field-str)))
+             (list 'member-access base field)))))
 
     ;; Array access: (array-access expr idx) → (array-access expr idx)
     ((eq? (car expr) 'array-access)
@@ -751,16 +773,28 @@
        ;; Check if it's a registered record type
        (if (assoc name *cast3c-record-types*)
            (list 'structure #f (if (string? name) (string->symbol name) name))
-           ;; Check if it's a known type alias (width table)
-           (let ((width-entry (assoc name *cast3c-type-widths*)))
-             (if width-entry
-                 (list 'integer #f #f (cdr width-entry) '())
-                 (begin
-                   (display "cast3c warning: unresolved named type '")
-                   (display name)
-                   (display "', treating as unbounded integer")
-                   (newline)
-                   '(integer #f #f () ())))))))
+           ;; Check if it's a type-def that resolves to an array or other
+           ;; compound type (not just a width)
+           (let ((td (assoc name *cast3c-type-defs-table*)))
+             (if (and td (pair? (cdr td))
+                      (eq? (car (cdr td)) 'array-type))
+                 ;; Array type: convert the resolved definition
+                 (cast3c-convert-type (cdr td))
+                 ;; Check if it's a known type alias (width table)
+                 (let ((width-entry (assoc name *cast3c-type-widths*)))
+                   (if width-entry
+                       (list 'integer #f #f (cdr width-entry) '())
+                       (begin
+                         (display "cast3c warning: unresolved named type '")
+                         (display name)
+                         (display "', treating as unbounded integer")
+                         (newline)
+                         '(integer #f #f () ())))))))))
+
+    ;; Ident as type: (ident "X") — same as named-type but from
+    ;; the elaborator's type-def resolution.
+    ((eq? (car ty) 'ident)
+     (cast3c-convert-type (list 'named-type (cadr ty))))
 
     ;; Qualified type: (qualified-type "Mod" "Name")
     ;; Try to resolve via the unqualified name in the type tables.
@@ -841,10 +875,13 @@
     ;; cspc array format: (array extent elemtype)
     ;; where extent is a range pair used by codegen-m3: (cadr extent) = lo,
     ;; (caddr extent) = hi.  We use (range lo hi) to match this convention.
+    ;; Handles both (array-type (subrange-type lo hi) elem) and
+    ;; (array-type lo hi elem) formats.
     ((eq? (car ty) 'array-type)
-     (let ((lo (cast3c-convert-expr (cadr ty)))
-           (hi (cast3c-convert-expr (caddr ty)))
-           (elem (cast3c-convert-type (cadddr ty))))
+     (let* ((bounds (array-type-bounds ty))
+            (lo (cast3c-convert-expr (car bounds)))
+            (hi (cast3c-convert-expr (cadr bounds)))
+            (elem (cast3c-convert-type (caddr bounds))))
        (list 'array (list 'range lo hi) elem)))
 
     ;; Open array: (open-array-type elem) → unbounded integer (placeholder)

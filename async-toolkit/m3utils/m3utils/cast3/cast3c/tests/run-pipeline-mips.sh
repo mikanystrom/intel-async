@@ -223,6 +223,13 @@ print(' '.join(words))
           (string? (cadr sexp)))
      (let ((entry (assoc (cadr sexp) mips-type-map)))
        (if entry (resolve-refs (cdr entry)) sexp)))
+    ;; Ident in type-def RHS: resolve to the type definition.
+    ;; NOTE: this ONLY applies when resolve-refs is called on type-defs,
+    ;; not on process bodies (where ident is a variable reference).
+    ((and (eq? (car sexp) (quote ident))
+          (string? (cadr sexp))
+          (assoc (cadr sexp) mips-type-map))
+     (resolve-refs (cdr (assoc (cadr sexp) mips-type-map))))
     ;; Qualified type
     ((and (eq? (car sexp) (quote qualified-type))
           (string? (caddr sexp)))
