@@ -2649,6 +2649,18 @@
                (m3-compile-string-expr pc rhs))
            )
 
+          ((and (array-type? lty) (chp3-mode?) (literal? rhs))
+           ;; CHP-3: whole-array initialization from a literal value.
+           ;; Generate a FOR loop that assigns each element.
+           (let* ((extent (cadr lty))    ;; (range lo hi)
+                  (lo  (cadr  extent))
+                  (hi  (caddr extent))
+                  (ldes (m3-format-designator pc lhs))
+                  (rval (m3-compile-value pc 'native rhs)))
+             (sa "FOR _i := " (m3-format-literal lo 10)
+                 " TO " (m3-format-literal hi 10) " DO "
+                 ldes "[_i] := " rval " END")))
+
           ((array-type? lty)
            (m3-compile-array-assign pc lhs rhs))
 

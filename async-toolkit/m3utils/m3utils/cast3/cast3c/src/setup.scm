@@ -33,6 +33,16 @@
 ;; behavior downstream takes the CHP-3 branch.
 (set! *language-mode* 'chp3)
 
+;; Comparison range functions for CHP-3.
+;; These are defined in bigint.scm but may not survive mscheme's
+;; load-path scoping.  Redefine here to ensure availability.
+(define (range-<  a b) *range-bit*)
+(define (range->  a b) *range-bit*)
+(define (range-<= a b) *range-bit*)
+(define (range->= a b) *range-bit*)
+(define (range-== a b) *range-bit*)
+(define (range-!= a b) *range-bit*)
+
 ;; cspc's setup.scm defines these globals; we need them too.
 (define debug #f)
 
