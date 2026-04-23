@@ -6,7 +6,5 @@
     (import (ident "MultiProvider"))
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "ch" (channel-type (nat-sugar-type (int-lit 8))))
-        (new-instance "provider"
-          (field-access (ident "MultiProvider") "T")
-          (bindings (ident "ch"))))))))
+        (instance "ch" (channel-type (nat-sugar-type (int-lit 8))))
+        (instance "provider" (instantiated-type (field-access (ident "MultiProvider") "T") (actuals (ident "ch")))))))))

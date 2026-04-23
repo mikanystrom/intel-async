@@ -9,4 +9,4 @@
         (port "L" - (nat-sugar-type (int-lit 8)))
         (port "R" + (nat-sugar-type (int-lit 8))))
       (subcells
-        (chan-decl "mid" (channel-type (nat-sugar-type (int-lit 8)))))))))
+        (instance "mid" (channel-type (nat-sugar-type (int-lit 8)))))))))

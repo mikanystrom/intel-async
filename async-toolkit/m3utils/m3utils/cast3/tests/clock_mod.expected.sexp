@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "Ring" (params (param-nat "M"))
+  (generic-interface "Ring" (params (param-nat "M"))
     (type-def "T" (nat-type (int-lit 0) (sub (ident "M") (int-lit 1))))
     (func-def "add"
       (formals (formal "a" - (ident "T")) (formal "b" - (ident "T")))
@@ -9,9 +9,9 @@
       (formals (formal "a" - (ident "T")) (formal "b" - (ident "T")))
       (ident "T")
       (assign (ident "sub") (mod (add (sub (ident "a") (ident "b")) (ident "M")) (ident "M")))))
-  (derived-interface "Mod60" (instantiated-type (ident "Ring") (actuals (int-lit 60)))
+  (interface-inst "Mod60" (instantiated-type (ident "Ring") (actuals (int-lit 60)))
 )
-  (derived-interface "Mod24" (instantiated-type (ident "Ring") (actuals (int-lit 24)))
+  (interface-inst "Mod24" (instantiated-type (ident "Ring") (actuals (int-lit 24)))
 )
   (interface "Clock"
     (type-opaque "T" (process-type

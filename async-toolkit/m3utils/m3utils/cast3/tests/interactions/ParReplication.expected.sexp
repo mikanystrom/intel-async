@@ -1,7 +1,7 @@
 (cast3-file
   (interface "ParReplication"
     (type-opaque "T" (process-type
-        (port "R" + (array-type (int-lit 0) (int-lit 3) (port-type (nat-sugar-type (int-lit 8))))))))
+        (port "R" + (array-type (subrange-type (int-lit 0) (int-lit 3)) (port-type (nat-sugar-type (int-lit 8))))))))
   (module "ParReplication" (exports "ParReplication")
     (reveal (ident "T") (process
       (chp

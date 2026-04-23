@@ -6,5 +6,4 @@
         (port "Y" + (bits-type (int-lit 1))))))
   (module "PrsBlock" (exports "PrsBlock")
     (reveal (ident "T") (process
-      (prs "A & B -> Y+
-~A | ~B -> Y-")))))
+      (prs "A & B -> Y+\n~A | ~B -> Y-")))))

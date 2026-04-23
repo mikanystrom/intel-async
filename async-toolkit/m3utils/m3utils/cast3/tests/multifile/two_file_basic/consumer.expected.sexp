@@ -6,7 +6,5 @@
     (import (ident "Provider"))
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "ch" (channel-type (nat-sugar-type (int-lit 8))))
-        (new-instance "p"
-          (field-access (ident "Provider") "T")
-          (bindings (ident "ch"))))))))
+        (instance "ch" (channel-type (nat-sugar-type (int-lit 8))))
+        (instance "p" (instantiated-type (field-access (ident "Provider") "T") (actuals (ident "ch")))))))))

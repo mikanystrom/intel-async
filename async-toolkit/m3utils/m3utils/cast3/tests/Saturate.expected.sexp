@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "Saturate" (params (param-nat "W"))
+  (generic-interface "Saturate" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "L" - (nat-type (int-lit 0) (sub (exp (int-lit 2) (ident "W")) (int-lit 1))))
         (port "R" + (nat-type (int-lit 0) (sub (exp (int-lit 2) (ident "W")) (int-lit 1)))))))
@@ -13,7 +13,7 @@
                   (send (ident "R") (ident "MAX")))
                 (guard (lt (ident "x") (ident "MAX"))
                   (send (ident "R") (add (ident "x") (int-lit 1)))))))))))))
-  (derived-interface "Sat8" (instantiated-type (ident "Saturate") (actuals (int-lit 8)))
+  (interface-inst "Sat8" (instantiated-type (ident "Saturate") (actuals (int-lit 8)))
 )
-  (derived-interface "Sat16" (instantiated-type (ident "Saturate") (actuals (int-lit 16)))
+  (interface-inst "Sat16" (instantiated-type (ident "Saturate") (actuals (int-lit 16)))
 ))

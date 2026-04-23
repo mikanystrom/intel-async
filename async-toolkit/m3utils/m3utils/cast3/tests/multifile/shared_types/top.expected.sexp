@@ -8,11 +8,7 @@
     (import (ident "ModB"))
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "ca" (channel-type (bits-type (int-lit 32))))
-        (chan-decl "cb" (channel-type (bits-type (int-lit 32))))
-        (new-instance "a"
-          (field-access (ident "ModA") "T")
-          (bindings (ident "ca")))
-        (new-instance "b"
-          (field-access (ident "ModB") "T")
-          (bindings (ident "cb"))))))))
+        (instance "ca" (channel-type (bits-type (int-lit 32))))
+        (instance "cb" (channel-type (bits-type (int-lit 32))))
+        (instance "a" (instantiated-type (field-access (ident "ModA") "T") (actuals (ident "ca"))))
+        (instance "b" (instantiated-type (field-access (ident "ModB") "T") (actuals (ident "cb")))))))))

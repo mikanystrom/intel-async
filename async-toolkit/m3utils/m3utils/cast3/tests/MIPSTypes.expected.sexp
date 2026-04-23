@@ -11,7 +11,7 @@
         (field "funct" (bits-type (int-lit 6)))))
     (type-def "regaddr" (nat-type (int-lit 0) (int-lit 31)))
     (type-def "word" (bits-type (int-lit 32))))
-  (interface "Fetch" (params (param-nat "W"))
+  (generic-interface "Fetch" (params (param-nat "W"))
     (import (ident "MIPSTypes"))
     (type-opaque "T" (process-type
         (port "PC" + (field-access (ident "MIPSTypes") "word"))
@@ -23,7 +23,7 @@
       (chp
         (chp-block (seq (var-decl-init "pc" (field-access (ident "MIPSTypes") "word") (int-lit 0)) (loop
           (seq (send (ident "PC") (ident "pc")) (chp-block (seq (var-decl "i" (field-access (ident "MIPSTypes") "instr")) (seq (recv (ident "IMem") (ident "i")) (send (ident "Instr") (ident "i")) (assign (ident "pc") (add (ident "pc") (ident "W"))))))))))))))
-  (interface "Decode" (params (param-nat "W"))
+  (generic-interface "Decode" (params (param-nat "W"))
     (import (ident "MIPSTypes"))
     (type-opaque "T" (process-type
         (port "Instr" - (field-access (ident "MIPSTypes") "instr"))
@@ -50,10 +50,6 @@
     (import (ident "MIPSTypes"))
     (reveal (ident "T") (process
       (subcells
-        (chan-decl "ibus" (channel-type (field-access (ident "MIPSTypes") "instr")))
-        (new-instance "f"
-          (inst-type (ident "Fetch") (actuals (int-lit 4)) "T")
-          (bindings (ident "PC") (ident "IMem") (ident "ibus")))
-        (new-instance "d"
-          (inst-type (ident "Decode") (actuals (int-lit 4)) "T")
-          (bindings (ident "ibus") (ident "RsAddr") (ident "RtAddr") (ident "Opcode"))))))))
+        (instance "ibus" (channel-type (field-access (ident "MIPSTypes") "instr")))
+        (instance "f" (instantiated-type (inst-type (ident "Fetch") (actuals (int-lit 4)) "T") (actuals (ident "PC") (ident "IMem") (ident "ibus"))))
+        (instance "d" (instantiated-type (inst-type (ident "Decode") (actuals (int-lit 4)) "T") (actuals (ident "ibus") (ident "RsAddr") (ident "RtAddr") (ident "Opcode")))))))))

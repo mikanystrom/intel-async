@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "Arith" (params (param-nat "W"))
+  (generic-interface "Arith" (params (param-nat "W"))
     (type-def "word" (bits-type (ident "W")))
     (const-def "MASK" (sub (exp (int-lit 2) (ident "W")) (int-lit 1)))
     (const-def "ZERO" (int-lit 0))
