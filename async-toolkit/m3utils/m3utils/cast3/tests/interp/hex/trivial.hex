@@ -1,5 +1,5 @@
 // trivial.hex — smallest MiniMIPS test: print 42, exit
-// Expected output: 42[exit]
+// Expected output: 42 HALT
 //
 // Instructions:
 //   0: ADDIU $v0, $zero, 1     -- $v0 = 1 (print_int syscall)
