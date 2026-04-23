@@ -534,13 +534,16 @@ CSPDEBUG
         if [ -n "$RESULT" ]; then RESULT="$RESULT $DEC"; else RESULT="$DEC"; fi
     done
 
-    echo -n "$TEST: $RESULT"
-    if [ -n "$EXPECTED" ]; then
-        echo "  (expected: $EXPECTED)"
+    if [ -n "$EXPECTED" ] && [ "$RESULT" = "$EXPECTED" ]; then
+        echo "$TEST: $RESULT"
+        pass=$((pass + 1))
+    elif [ -n "$EXPECTED" ]; then
+        echo "FAIL $TEST: got '$RESULT', expected '$EXPECTED'"
+        fail=$((fail + 1))
     else
-        echo ""
+        echo "$TEST: $RESULT (no expected value)"
+        pass=$((pass + 1))
     fi
-    pass=$((pass + 1))
 done
 
 echo ""
