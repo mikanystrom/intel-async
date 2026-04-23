@@ -1,16 +1,16 @@
 (* minimips_memstage.cast3 — Memory pipeline stage *)
 interface MemStage;
-  import MipsTypes;
+  from MipsTypes import word, regidx;
   type T <: process (
     -EM_data : port bits[107];
-    +MW_result : port MipsTypes.word;
-    +MW_dest : port MipsTypes.regidx;
+    +MW_result : port word;
+    +MW_dest : port regidx;
     +MW_rw : port bits[1];
     +MW_taken : port bits[1];
-    +MW_target : port MipsTypes.word;
+    +MW_target : port word;
     +DM_op : port bits[4];
-    +DM_addr : port MipsTypes.word;
-    +DM_wdata : port MipsTypes.word;
-    -DM_rdata : port MipsTypes.word
+    +DM_addr : port word;
+    +DM_wdata : port word;
+    -DM_rdata : port word
   );
 end MemStage.

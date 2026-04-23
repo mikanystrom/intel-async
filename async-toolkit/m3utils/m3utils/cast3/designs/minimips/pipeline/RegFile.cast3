@@ -3,31 +3,31 @@
 // Services read and write requests from Decode and Writeback.
 
 interface RegFile;
-  import MipsTypes;
+  from MipsTypes import regidx, word, regfile_t;
 
   type T <: process (
-    -rf_rd_idx : port MipsTypes.regidx;
-    +rf_rd_val : port MipsTypes.word;
-    -rf_wr_idx : port MipsTypes.regidx;
-    -rf_wr_val : port MipsTypes.word;
+    -rf_rd_idx : port regidx;
+    +rf_rd_val : port word;
+    -rf_wr_idx : port regidx;
+    -rf_wr_val : port word;
     -rf_wr_en  : port bool
   );
 end RegFile.
 
 module RegFile;
-  import MipsTypes;
+  from MipsTypes import regidx, word, regfile_t;
 
   reveal T = process (
-    -rf_rd_idx : port MipsTypes.regidx;
-    +rf_rd_val : port MipsTypes.word;
-    -rf_wr_idx : port MipsTypes.regidx;
-    -rf_wr_val : port MipsTypes.word;
+    -rf_rd_idx : port regidx;
+    +rf_rd_val : port word;
+    -rf_wr_idx : port regidx;
+    -rf_wr_val : port word;
     -rf_wr_en  : port bool
   ) =
   chp {
-    var reg : MipsTypes.regfile_t;
-    var idx : MipsTypes.regidx;
-    var wval : MipsTypes.word;
+    var reg : regfile_t;
+    var idx : regidx;
+    var wval : word;
     var en  : bool;
     begin
       // $0 always reads as 0

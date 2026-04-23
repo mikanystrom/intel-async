@@ -3,59 +3,59 @@
 // Imports MipsTypes for record types and named types.
 
 interface Decode;
-  import MipsTypes;
+  from MipsTypes import word, addr, regidx, opfield, sa_field, funct, jimm, rtype_fields;
 
   type T <: process (
-    -fd_instr  : port MipsTypes.word;
-    -fd_pc     : port MipsTypes.addr;
+    -fd_instr  : port word;
+    -fd_pc     : port addr;
     -fd_delay  : port bool;
-    +rf_rd_idx : port MipsTypes.regidx;
-    -rf_rd_val : port MipsTypes.word;
-    +de_op     : port MipsTypes.opfield;
-    +de_rs     : port MipsTypes.regidx;
-    +de_rt     : port MipsTypes.regidx;
-    +de_rd     : port MipsTypes.regidx;
-    +de_sa     : port MipsTypes.sa_field;
-    +de_fn     : port MipsTypes.funct;
-    +de_imm    : port MipsTypes.word;
-    +de_target : port MipsTypes.jimm;
-    +de_rs_val : port MipsTypes.word;
-    +de_rt_val : port MipsTypes.word;
-    +de_pc     : port MipsTypes.addr;
+    +rf_rd_idx : port regidx;
+    -rf_rd_val : port word;
+    +de_op     : port opfield;
+    +de_rs     : port regidx;
+    +de_rt     : port regidx;
+    +de_rd     : port regidx;
+    +de_sa     : port sa_field;
+    +de_fn     : port funct;
+    +de_imm    : port word;
+    +de_target : port jimm;
+    +de_rs_val : port word;
+    +de_rt_val : port word;
+    +de_pc     : port addr;
     +de_delay  : port bool
   );
 end Decode.
 
 module Decode;
-  import MipsTypes;
+  from MipsTypes import word, addr, regidx, opfield, sa_field, funct, jimm, rtype_fields;
   import MipsArith;
 
   reveal T = process (
-    -fd_instr  : port MipsTypes.word;
-    -fd_pc     : port MipsTypes.addr;
+    -fd_instr  : port word;
+    -fd_pc     : port addr;
     -fd_delay  : port bool;
-    +rf_rd_idx : port MipsTypes.regidx;
-    -rf_rd_val : port MipsTypes.word;
-    +de_op     : port MipsTypes.opfield;
-    +de_rs     : port MipsTypes.regidx;
-    +de_rt     : port MipsTypes.regidx;
-    +de_rd     : port MipsTypes.regidx;
-    +de_sa     : port MipsTypes.sa_field;
-    +de_fn     : port MipsTypes.funct;
-    +de_imm    : port MipsTypes.word;
-    +de_target : port MipsTypes.jimm;
-    +de_rs_val : port MipsTypes.word;
-    +de_rt_val : port MipsTypes.word;
-    +de_pc     : port MipsTypes.addr;
+    +rf_rd_idx : port regidx;
+    -rf_rd_val : port word;
+    +de_op     : port opfield;
+    +de_rs     : port regidx;
+    +de_rt     : port regidx;
+    +de_rd     : port regidx;
+    +de_sa     : port sa_field;
+    +de_fn     : port funct;
+    +de_imm    : port word;
+    +de_target : port jimm;
+    +de_rs_val : port word;
+    +de_rt_val : port word;
+    +de_pc     : port addr;
     +de_delay  : port bool
   ) =
   chp {
-    var instr : MipsTypes.word;
-    var pc    : MipsTypes.addr;
+    var instr : word;
+    var pc    : addr;
     var delay : bool;
-    var rf    : MipsTypes.rtype_fields;
-    var rs_v  : MipsTypes.word;
-    var rt_v  : MipsTypes.word;
+    var rf    : rtype_fields;
+    var rs_v  : word;
+    var rt_v  : word;
     begin
       *[
         fd_instr ? instr;
@@ -63,7 +63,7 @@ module Decode;
         fd_delay ? delay;
 
         // Unpack as R-type to get all fields
-        rf := unpack(instr, MipsTypes.rtype_fields);
+        rf := unpack(instr, rtype_fields);
 
         // Read registers from register file.
         // For SYSCALL (op=0, fn=12): read $v0 (reg 2) and $a0 (reg 4)

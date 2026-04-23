@@ -1,17 +1,17 @@
 (* minimips_decode.cast3 — Decode pipeline stage *)
 interface Decode;
-  import MipsTypes;
+  from MipsTypes import word, regidx;
   type T <: process (
-    -FD_pc : port MipsTypes.word;
-    -FD_instr : port MipsTypes.word;
-    +DE_pc : port MipsTypes.word;
-    +DE_instr : port MipsTypes.word;
-    +DE_rs_val : port MipsTypes.word;
-    +DE_rt_val : port MipsTypes.word;
-    +DE_imm : port MipsTypes.word;
-    +RS_req : port MipsTypes.regidx;
-    -RS_resp : port MipsTypes.word;
-    +RT_req : port MipsTypes.regidx;
-    -RT_resp : port MipsTypes.word
+    -FD_pc : port word;
+    -FD_instr : port word;
+    +DE_pc : port word;
+    +DE_instr : port word;
+    +DE_rs_val : port word;
+    +DE_rt_val : port word;
+    +DE_imm : port word;
+    +RS_req : port regidx;
+    -RS_resp : port word;
+    +RT_req : port regidx;
+    -RT_resp : port word
   );
 end Decode.
