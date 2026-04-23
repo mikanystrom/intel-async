@@ -146,9 +146,8 @@ subcells_stmt_list:
   cons                     subcells_stmt_list subcells_stmt
 
 subcells_stmt:
-  chan_decl                 T_VAR T_IDENT T_ASSIGN T_NEW '(' T_CHANNEL '(' type_expr ')' ')' ';'
-  chan_decl_slack           T_VAR T_IDENT T_ASSIGN T_NEW '(' T_CHANNEL '(' type_expr ')' ')' T_SLACK expr ';'
-  chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' T_ASSIGN T_NEW '(' T_CHANNEL '(' type_expr ')' ')' ';'
+  chan_decl                 T_VAR T_IDENT T_ASSIGN T_NEW '(' T_CHANNEL '(' expr ')' ')' ';'
+  chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' T_ASSIGN T_NEW '(' T_CHANNEL '(' expr ')' ')' ';'
   new_instance             T_VAR T_IDENT T_ASSIGN T_NEW '(' type_expr ')' ';'
   new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' T_ASSIGN T_NEW '(' type_expr ')' ';'
   elab_loop                '(' ';' T_IDENT ':' range ':' elab_body ')'

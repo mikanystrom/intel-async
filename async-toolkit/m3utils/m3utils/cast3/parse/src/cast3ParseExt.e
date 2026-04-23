@@ -507,13 +507,10 @@ subcells_stmt_list: { val : TEXT; }
 
 subcells_stmt: { val : TEXT; }
   chan_decl {
-    $$.val := "        (chan-decl " & Q($1) & " (channel-type " & $2 & "))"
-  }
-  chan_decl_slack {
-    $$.val := "        (chan-decl " & Q($1) & " (channel-type " & $2 & ") (slack " & $3 & "))"
+    $$.val := "        (chan-decl " & Q($1) & " (slack " & $2 & "))"
   }
   chan_array_decl {
-    $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " (channel-type " & $3 & "))"
+    $$.val := "        (chan-array-decl " & Q($1) & " " & Q($2) & " (slack " & $3 & "))"
   }
   new_instance {
     $$.val := "        (instance " & Q($1) & " " & $2 & ")"
