@@ -123,6 +123,27 @@
 
 (define *ai* #f)
 
+;; Build directory for M3 output.  Override the compiled codegen-m3.scm's
+;; (build-dir) so it reads from our interpreted *build-dir*.
+(define *build-dir* "build/src/")
+(define (build-dir) *build-dir*)
+
+;; Elaborator modules are loaded on demand by cast3c-compile-one!
+;; (not at startup — they conflict with some cspc definitions).
+(define *elaborator-loaded* #f)
+(define (ensure-elaborator-loaded!)
+  (if (not *elaborator-loaded*)
+      (begin
+        (load (string-append *m3utils* "/cast3/elaborate/src/types.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/env.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/generics.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/elab-util.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/elab-const.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/elab-resolve.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/elab-typecheck.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/elaborate.scm"))
+        (set! *elaborator-loaded* #t))))
+
 ;; Load cast3c-specific modules.  These are loaded in dependency order:
 ;; adapter first (no deps), then records and rangecheck (no cross-deps),
 ;; then procedures (depends on records+rangecheck), then tasks (depends

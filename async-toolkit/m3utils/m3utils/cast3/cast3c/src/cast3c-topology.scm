@@ -691,7 +691,7 @@
                                  result
                                  (cond ((char=? c #\.) "_46_")
                                        (else (string c)))))))))
-         (filename (string-append "build/src/" escaped ".m3"))
+         (filename (string-append (build-dir) escaped ".m3"))
          (code (cast3c-emit-toplevel-m3 topology proc-modules)))
 
     ;; Ensure build directory

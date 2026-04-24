@@ -1274,7 +1274,7 @@
         (cast3c-register-structs-with-cspc!)
 
         ;; Step 7: Ensure build directory exists
-        (system "mkdir -p build/src")
+        (system (string-append "mkdir -p " (build-dir)))
 
         ;; Step 8: Generate M3 code
         (display "cast3c: running do-m3!...")
@@ -1329,7 +1329,7 @@
          (NL         (string #\newline)))
 
     ;; Ensure build directory
-    (system "mkdir -p build/src")
+    (system (string-append "mkdir -p " (build-dir)))
 
     ;; Generate .i3 — the interface declares the process type
     (let ((i3fn (string-append (build-dir) root ".i3"))
@@ -2388,5 +2388,63 @@
                             (cast3c-compile-design! flat)))
                         (cast3c-compile-sexp! final)))))))))))))))
 
+
+;; ===================================================================
+;; cast3c -c entry point: compile a single .cast3 file
+;; ===================================================================
+;;
+;; (cast3c-compile-one! "file.cast3" '("dir1" "dir2") "out-dir")
+;;
+;; Parses the input file, elaborates (with multi-file import
+;; resolution via the search path), and compiles the resulting
+;; process(es) to M3 in out-dir.
+
+(define (cast3c-compile-one! root-file search-path out-dir)
+  ;; 0. Load elaborator on first use
+  (ensure-elaborator-loaded!)
+
+  ;; 1. Set output directory
+  (set! *build-dir* (string-append out-dir "/"))
+  (system (string-append "mkdir -p " *build-dir*))
+
+  ;; 2. Find parser binary: same directory as cast3c binary
+  (let* ((m3u (Env.Get "M3UTILS"))
+         (cast3-root (if m3u (string-append m3u "/cast3") "."))
+         (parser (string-append cast3-root "/parse/ARM64_DARWIN/cast3fe")))
+
+    ;; 3. Set up elaborator
+    (elab-set-parser! parser)
+    (elab-set-search-path!
+      (append search-path
+              (list (file-directory root-file))
+              (list ".")))
+    (elab-reset-caches!)
+
+    ;; 4. Parse the input file
+    (display (string-append "cast3c -c: parsing " root-file)) (newline)
+    (let ((parsed (parse-cast3-file root-file)))
+      (if (not parsed)
+          (error (string-append "cast3c -c: parse failed for " root-file)))
+
+      ;; 5. Elaborate
+      (display "cast3c -c: elaborating...") (newline)
+      (let ((flat (elaborate parsed)))
+
+        ;; 6. Compile
+        (display "cast3c -c: compiling...") (newline)
+        (cast3c-compile-design! flat)
+
+        (display (string-append "cast3c -c: output in " *build-dir*))
+        (newline)))))
+
+;; Extract directory from a file path (everything before last /)
+(define (file-directory path)
+  (let ((idx (let loop ((i (- (string-length path) 1)))
+               (cond ((< i 0) -1)
+                     ((char=? (string-ref path i) #\/) i)
+                     (else (loop (- i 1)))))))
+    (if (>= idx 0)
+        (substring path 0 idx)
+        ".")))
 
 (display "cast3c-driver.scm loaded.") (newline)

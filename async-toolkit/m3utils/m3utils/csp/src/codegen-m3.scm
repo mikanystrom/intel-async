@@ -3448,7 +3448,8 @@
     )
   )
 
-(define (build-dir) "build/src/")
+(define *build-dir* "build/src/")
+(define (build-dir) *build-dir*)
 
 (define (m3-write-int-intfs mkfile-write intf-kind intf-width)
   (let* ((inm    (sa (symbol->string intf-kind) (number->string intf-width)))

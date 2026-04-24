@@ -31,8 +31,10 @@ CONST
     "usage: cast3c <command> [options]\n" &
     "\n" &
     "commands:\n" &
+    "  -c <file.cast3> [-I <dir>]... [-o <outdir>]\n" &
+    "                       compile one .cast3 file to M3\n" &
     "  compile <file.cast3> [--verbose]\n" &
-    "                       compile CAST-3 source\n" &
+    "                       compile CAST-3 source (legacy)\n" &
     "  repl  [PATH...]      interactive Scheme REPL (compiler loaded)\n" &
     "  eval  <expr>         evaluate Scheme expression (compiler loaded)\n" &
     "\n" &
@@ -86,6 +88,50 @@ PROCEDURE SchemeEval(scm : SchemeM3.T; expr : TEXT) RAISES { Scheme.E } =
     EVAL scm.loadPort(NEW(SchemeInputPort.T).init(
            NEW(TextRd.T).init(expr)))
   END SchemeEval;
+
+PROCEDURE DoCompileOne(pp : ParseParams.T) =
+  VAR
+    castFile : TEXT;
+    outDir   : TEXT := "build/src";
+    searchPaths := NEW(TextSeq.T).init();
+    scm : SchemeM3.T;
+    extra := NEW(TextSeq.T).init();
+    expr : TEXT;
+  BEGIN
+    TRY
+      castFile := pp.getNext();
+      WHILE pp.next < NUMBER(pp.arg^) DO
+        IF Text.Equal(pp.arg[pp.next], "-I") THEN
+          pp.parsed[pp.next] := TRUE;
+          INC(pp.next);
+          searchPaths.addhi(pp.getNext())
+        ELSIF Text.Equal(pp.arg[pp.next], "-o") THEN
+          pp.parsed[pp.next] := TRUE;
+          INC(pp.next);
+          outDir := pp.getNext()
+        ELSE
+          EXIT
+        END
+      END
+    EXCEPT
+      ParseParams.Error => PrintUsage(); Process.Exit(1)
+    END;
+
+    EnsureM3UTILS();
+    TRY
+      scm := InitScheme(extra);
+      LoadSetup(scm);
+      (* Build the Scheme call: (cast3c-compile-one! "file" '("dir"...) "outdir") *)
+      expr := "(cast3c-compile-one! \"" & castFile & "\" (list";
+      FOR i := 0 TO searchPaths.size() - 1 DO
+        expr := expr & " \"" & searchPaths.get(i) & "\""
+      END;
+      expr := expr & ") \"" & outDir & "\")";
+      SchemeEval(scm, expr)
+    EXCEPT
+      Scheme.E(err) => Debug.Error("cast3c -c: " & err)
+    END
+  END DoCompileOne;
 
 PROCEDURE DoCompile(pp : ParseParams.T) =
   VAR
@@ -181,7 +227,10 @@ PROCEDURE Dispatch(pp : ParseParams.T) : BOOLEAN =
   BEGIN
     IF NUMBER(pp.arg^) < 2 THEN RETURN FALSE END;
     subcmd := pp.arg[1];
-    IF Text.Equal(subcmd, "compile") THEN
+    IF Text.Equal(subcmd, "-c") THEN
+      pp.parsed[1] := TRUE; pp.next := 2;
+      DoCompileOne(pp); RETURN TRUE
+    ELSIF Text.Equal(subcmd, "compile") THEN
       pp.parsed[1] := TRUE; pp.next := 2;
       DoCompile(pp); RETURN TRUE
     ELSIF Text.Equal(subcmd, "repl") THEN
