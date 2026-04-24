@@ -1,0 +1,11 @@
+// 27_beq_nottaken.hex — BEQ not taken: result = 77
+// Expected output: 77
+24080005
+24090006
+11090001
+00000000
+2404004D
+24020001
+0000000C
+2402000A
+0000000C

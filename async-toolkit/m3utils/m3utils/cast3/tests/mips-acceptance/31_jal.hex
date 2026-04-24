@@ -1,0 +1,9 @@
+// 31_jal.hex — JAL: link register = PC+8
+// Expected output: 7
+24080003
+24090004
+01092021
+24020001
+0000000C
+2402000A
+0000000C

@@ -1,0 +1,8 @@
+// 32_zero_write.hex — Write to $zero ignored: result = 0
+// Expected output: 0
+2400002A
+00002021
+24020001
+0000000C
+2402000A
+0000000C

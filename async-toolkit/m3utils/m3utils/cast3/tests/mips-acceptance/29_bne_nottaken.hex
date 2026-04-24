@@ -1,0 +1,11 @@
+// 29_bne_nottaken.hex — BNE not taken: result = 33
+// Expected output: 33
+24080005
+24090005
+15090001
+00000000
+24040021
+24020001
+0000000C
+2402000A
+0000000C
