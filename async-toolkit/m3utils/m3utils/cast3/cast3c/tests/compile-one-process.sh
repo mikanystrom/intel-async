@@ -38,11 +38,14 @@ if [ ! -x "$CAST3C" ]; then
     exit 1
 fi
 
-cd "$(dirname "$SEXP_FILE")/.."
+# cd to cast3c dir (where src/setup.scm lives)
+cd "$M3UTILS/cast3/cast3c"
 
+# Use absolute path for sexp file since we cd'd to cast3c
+SEXP_ABS=$(cd "$(dirname "$SEXP_FILE")" && pwd)/$(basename "$SEXP_FILE")
 M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
 (load \"src/setup.scm\")
-(cast3c-compile-design-file! \"$SEXP_FILE\")
+(cast3c-compile-design-file! \"$SEXP_ABS\")
 (exit 0)
 " > /tmp/compile-${PROC_NAME}-$$.log 2>&1
 rc=$?
