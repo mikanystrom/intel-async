@@ -16,6 +16,7 @@ interface MemStage;
     -em_target : port addr;
     -em_exc    : port bool;
     -em_halt   : port bool;
+    -em_output : port bool;
     -em_pc     : port addr;
     -em_delay  : port bool;
     +dm_addr   : port word;
@@ -30,6 +31,7 @@ interface MemStage;
     +mw_target : port addr;
     +mw_exc    : port bool;
     +mw_halt   : port bool;
+    +mw_output : port bool;
     +mw_pc     : port addr;
     +mw_delay  : port bool
   );
@@ -50,6 +52,7 @@ module MemStage;
     -em_target : port addr;
     -em_exc    : port bool;
     -em_halt   : port bool;
+    -em_output : port bool;
     -em_pc     : port addr;
     -em_delay  : port bool;
     +dm_addr   : port word;
@@ -64,6 +67,7 @@ module MemStage;
     +mw_target : port addr;
     +mw_exc    : port bool;
     +mw_halt   : port bool;
+    +mw_output : port bool;
     +mw_pc     : port addr;
     +mw_delay  : port bool
   ) =
@@ -79,6 +83,7 @@ module MemStage;
       var tgt    : addr;
       var exc    : bool;
       var halt   : bool;
+      var output : bool;
       var pc     : addr;
       var delay  : bool;
       var rdata  : word;
@@ -93,6 +98,7 @@ module MemStage;
         em_target ? tgt;
         em_exc    ? exc;
         em_halt   ? halt;
+        em_output ? output;
         em_pc     ? pc;
         em_delay  ? delay;
 
@@ -104,8 +110,7 @@ module MemStage;
             dm_size  ! 2;  // word for now
             dm_rdata ? rdata;
             result := rdata;
-            wr := true;
-            dest := (result >> 0) & 0  // placeholder: dest already set
+            wr := true
         [] memop in store_ops ->
             dm_addr  ! addr;
             dm_wdata ! rt_v;
@@ -128,6 +133,7 @@ module MemStage;
         mw_target ! tgt;
         mw_exc    ! exc;
         mw_halt   ! halt;
+        mw_output ! output;
         mw_pc     ! pc;
         mw_delay  ! delay
       end

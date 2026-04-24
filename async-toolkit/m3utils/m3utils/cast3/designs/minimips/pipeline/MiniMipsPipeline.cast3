@@ -58,6 +58,7 @@ module MiniMipsPipeline;
     var em_target := new(channel(1));
     var em_exc := new(channel(1));
     var em_halt := new(channel(1));
+    var em_output := new(channel(1));
     var em_pc := new(channel(1));
     var em_delay := new(channel(1));
 
@@ -69,6 +70,7 @@ module MiniMipsPipeline;
     var mw_target := new(channel(1));
     var mw_exc := new(channel(1));
     var mw_halt := new(channel(1));
+    var mw_output := new(channel(1));
     var mw_pc := new(channel(1));
     var mw_delay := new(channel(1));
 
@@ -106,17 +108,17 @@ module MiniMipsPipeline;
       de_rd, de_sa, de_fn, de_imm, de_target,
       de_rs_val, de_rt_val, de_pc, de_delay,
       em_result, em_dest, em_write, em_memop, em_addr, em_rt_val,
-      em_taken, em_target, em_exc, em_halt, em_pc, em_delay));
+      em_taken, em_target, em_exc, em_halt, em_output, em_pc, em_delay));
 
     var memstage := new(MemStage.T(em_result, em_dest, em_write,
       em_memop, em_addr, em_rt_val, em_taken, em_target,
-      em_exc, em_halt, em_pc, em_delay,
+      em_exc, em_halt, em_output, em_pc, em_delay,
       dm_addr, dm_wdata, dm_wen, dm_size, dm_rdata,
       mw_result, mw_dest, mw_write, mw_taken, mw_target,
-      mw_exc, mw_halt, mw_pc, mw_delay));
+      mw_exc, mw_halt, mw_output, mw_pc, mw_delay));
 
     var writeback := new(Writeback.T(mw_result, mw_dest, mw_write,
-      mw_taken, mw_target, mw_exc, mw_halt, mw_pc, mw_delay,
+      mw_taken, mw_target, mw_exc, mw_halt, mw_output, mw_pc, mw_delay,
       rf_wr_idx, rf_wr_val, rf_wr_en,
       wb_taken, wb_target, wb_halt, Result));
 

@@ -12,6 +12,7 @@ interface Writeback;
     -mw_target : port addr;
     -mw_exc    : port bool;
     -mw_halt   : port bool;
+    -mw_output : port bool;
     -mw_pc     : port addr;
     -mw_delay  : port bool;
     +rf_wr_idx : port regidx;
@@ -35,6 +36,7 @@ module Writeback;
     -mw_target : port addr;
     -mw_exc    : port bool;
     -mw_halt   : port bool;
+    -mw_output : port bool;
     -mw_pc     : port addr;
     -mw_delay  : port bool;
     +rf_wr_idx : port regidx;
@@ -64,6 +66,7 @@ module Writeback;
       var tgt    : addr;
       var exc    : bool;
       var halt   : bool;
+      var output : bool;
       var pc     : addr;
       var delay  : bool;
       begin
@@ -74,6 +77,7 @@ module Writeback;
         mw_target ? tgt;
         mw_exc    ? exc;
         mw_halt   ? halt;
+        mw_output ? output;
         mw_pc     ? pc;
         mw_delay  ? delay;
 
@@ -87,8 +91,8 @@ module Writeback;
         wb_target ! tgt;
         wb_halt   ! halt;
 
-        // Syscall output
-        [ halt -> Result ! result
+        // Syscall output: send when Execute flagged output
+        [ output -> Result ! result
         [] else -> skip
         ]
       end
