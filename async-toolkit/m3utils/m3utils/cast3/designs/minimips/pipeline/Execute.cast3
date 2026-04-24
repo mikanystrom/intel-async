@@ -3,7 +3,7 @@
 // This is the whole point: shared procedures, different compositions.
 
 interface Execute;
-  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops;
+  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops, HALT_SENTINEL;
 
   type T <: process (
     -de_op     : port opfield;
@@ -28,13 +28,14 @@ interface Execute;
     +em_target : port addr;
     +em_exc    : port bool;
     +em_halt   : port bool;
+    +em_output : port bool;
     +em_pc     : port addr;
     +em_delay  : port bool
   );
 end Execute.
 
 module Execute;
-  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops;
+  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops, HALT_SENTINEL;
   import MipsExecute;
   import MipsArith;
 
@@ -61,6 +62,7 @@ module Execute;
     +em_target : port addr;
     +em_exc    : port bool;
     +em_halt   : port bool;
+    +em_output : port bool;
     +em_pc     : port addr;
     +em_delay  : port bool
   ) =
@@ -88,6 +90,7 @@ module Execute;
         var br_target : addr;
         var exc    : bool;
         var halt   : bool;
+        var output : bool;
         begin
           // Receive decoded fields
           de_op     ? op;
@@ -111,6 +114,7 @@ module Execute;
           br_target := 0;
           exc := false;
           halt := false;
+          output := false;
 
           // Dispatch using MipsExecute shared procedures
           [ op in rtype_ops ->
@@ -158,10 +162,17 @@ module Execute;
                 [] fn = FN_MFLO ->
                     do_write := true; dest := rd; result := lo
                 [] fn = FN_SYSCALL ->
-                    // Decode reads $v0 (reg 2) into rs_v, $a0 (reg 4) into rt_v
-                    // for SYSCALL instructions. Forward $a0 as result.
-                    result := rt_v;
-                    halt := true
+                    // Decode reads $v0 (reg 2) into rs_v, $a0 (reg 4) into rt_v.
+                    // Match MipsSeq: $v0=1 → print_int, $v0=10 → exit.
+                    [ rs_v = 1 ->
+                        result := rt_v;
+                        output := true
+                    [] rs_v = 10 ->
+                        result := HALT_SENTINEL;
+                        output := true;
+                        halt := true
+                    [] else -> skip
+                    ]
                 [] else ->
                     // All other R-type: use MipsExecute.exec_rtype
                     ar := MipsExecute.exec_rtype(ri, rs_v, rt_v);
@@ -225,6 +236,7 @@ module Execute;
           em_target ! br_target;
           em_exc    ! exc;
           em_halt   ! halt;
+          em_output ! output;
           em_pc     ! pc;
           em_delay  ! delay
         end
