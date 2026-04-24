@@ -1,0 +1,759 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue]{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+
+\lstdefinelanguage{CHP}{
+  morekeywords={interface,module,type,const,var,process,chp,begin,end,
+    import,from,reveal,subcells,new,channel,port,bits,nat,int,bool,
+    generic,of,set,structure,represents},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[n]{(*}{*)},
+  morestring=[b]",
+}
+
+\lstdefinelanguage{Quake}{
+  morekeywords={proc,readonly,is,end,if,else,local,import,
+    derived_interface,derived_implementation,exec,stale,path_of,
+    VISIBLE,HIDDEN,Module,interface,program,implementation,
+    build_generic_intf,build_generic_impl,override,include,not,
+    defined,and,or,equal,write,error,return,foreach,in,contains},
+  sensitive=true,
+  morecomment=[l]{\%},
+  morestring=[b]",
+}
+
+\lstset{
+  basicstyle=\small\ttfamily,
+  keywordstyle=\bfseries\color{blue!70!black},
+  commentstyle=\itshape\color{gray},
+  stringstyle=\color{red!60!black},
+  showstringspaces=false,
+  frame=single,
+  framerule=0.4pt,
+  xleftmargin=2em,
+  framexleftmargin=2em,
+  numbers=none,
+  breaklines=true,
+  columns=flexible,
+}
+
+\title{The CAST-3 Build System:\\
+  Integration with CM3}
+\author{Mika Nystr\"om}
+\date{April 24, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+CAST-3 is a structural hardware description language for
+asynchronous VLSI design.  The CAST-3 compiler, \texttt{cast3c},
+translates CHP-3 process descriptions into Modula-3 simulation
+code.  The generated Modula-3 is then compiled by CM3 into a
+native simulator binary.
+
+The CAST-3 compilation pipeline has five stages:
+\begin{enumerate}
+\item \textbf{Parse}: \texttt{cast3fe} translates \texttt{.cast3}
+  source to S-expression intermediate form.
+\item \textbf{Elaborate}: Resolve imports, expand generics,
+  evaluate compile-time constants, flatten the design.
+\item \textbf{Adapt}: Convert CHP-3 AST to the \texttt{cspc}
+  internal format.
+\item \textbf{Compile}: The nine-pass \texttt{cspc} back end
+  performs optimization, analysis, and Modula-3 code generation.
+\item \textbf{Build}: CM3 compiles the generated Modula-3 into a
+  native binary.
+\end{enumerate}
+
+Step~5 is already CM3.  This report proposes making it the
+\emph{only} build system: steps~1--4 become quake build rules
+within CM3's existing infrastructure.  No separate Makefile, no
+shell script glue, no \texttt{cast3c~-link}.  The user writes
+\texttt{.cast3} files, writes an \texttt{m3makefile}, and
+runs \texttt{cm3}.
+
+\subsection{The Problem}
+
+The current toolchain requires 500--700~line shell scripts to
+compile anything.  Every test program reimplements the entire
+pipeline inline: parsing, elaboration, S-expression construction,
+process compilation, int-type generation, \texttt{m3makefile}
+generation, and CM3 invocation.  There is no incremental
+compilation, no parallel builds, and no dependency tracking.
+
+The irony is that CM3 already provides all of these things.  The
+generated \texttt{.m3} and \texttt{.i3} files are ordinary
+Modula-3 source.  CM3 already knows how to compile them, track
+dependencies, and build programs.  The only missing piece is a
+quake rule that runs \texttt{cast3c} to produce them.
+
+\subsection{Precedent}
+
+CM3 has a well-established pattern for custom code generation
+during the build.  Three examples from the CM3 tree:
+
+\begin{itemize}
+\item \textbf{Parser/lexer generators} (\texttt{parserlib}):
+  \texttt{Token()}, \texttt{Lexer()}, \texttt{Parser()} quake
+  functions run \texttt{ktok}, \texttt{klex}, \texttt{kyacc}
+  on grammar files and register the generated \texttt{.m3}/\texttt{.i3}
+  files via \texttt{derived\_interface} and
+  \texttt{derived\_implementation}.
+
+\item \textbf{Network object stubs} (\texttt{netobj}):
+  \texttt{netobj()} runs \texttt{netobjstubgen} on interface
+  files to generate marshalling code.
+
+\item \textbf{Scheme stubs} (\texttt{sstubgen}):
+  \texttt{SchemeStubs()} runs \texttt{sstubgen} on Modula-3
+  interfaces to generate Scheme bindings.
+\end{itemize}
+
+All three use the same pattern: check \texttt{stale()}, run
+\texttt{exec()}, declare \texttt{derived\_interface()} and
+\texttt{derived\_implementation()}.  We follow this pattern
+exactly.
+
+%======================================================================
+\section{Design}
+%======================================================================
+
+\subsection{Compilation Model}
+
+Each CAST-3 process becomes a CM3 compilation unit.  A process
+module \texttt{Fetch.cast3} is compiled by \texttt{cast3c} into
+\texttt{m3\_\_Fetch.i3} and \texttt{m3\_\_Fetch.m3} (and optionally
+\texttt{m3\_\_Fetch\_procs.m3}).  These are registered as derived
+sources and compiled by CM3 like any other Modula-3 module.
+
+The build topology mirrors the package structure: shared types
+and procedures (\texttt{MipsTypes}, \texttt{MipsExecute}) are one
+CM3 package; the pipeline stages are another; test harnesses are
+a third.  Dependencies between packages use CM3's standard
+\texttt{import()} mechanism.
+
+\subsection{File Naming Convention}
+
+\textbf{Filename = module name.}  If a CAST-3 source file
+imports \texttt{MipsTypes}, the elaborator looks for
+\texttt{MipsTypes.cast3} on the search path.  Generic
+instantiations use the existing convention:
+\begin{lstlisting}[language=CHP]
+// MipsArith.cast3
+interface MipsArith = ArithOps(32) end MipsArith.
+\end{lstlisting}
+
+This one-line file makes \texttt{import MipsArith} resolve
+correctly.  The elaborator finds \texttt{MipsArith.cast3},
+which instantiates the generic \texttt{ArithOps} with $N=32$.
+
+%======================================================================
+\section{Quake Functions}
+\label{sec:quake}
+%======================================================================
+
+\subsection{The Template File}
+
+A quake template \texttt{cast3.tmpl} defines the build rules.
+It is loaded via \texttt{import("cast3parse")} or
+\texttt{include("cast3.tmpl")} in the \texttt{m3makefile}.
+
+\begin{lstlisting}[language=Quake]
+% cast3.tmpl -- CAST-3 build rules for CM3
+%
+% Provides:
+%   cast3_process("Name")   compile Name.cast3 -> M3 source
+%   cast3_topology("Name")  generate top-level wiring from Name.cast3
+%   cast3_search_path(dir)  add dir to CAST-3 import search path
+
+if not defined("_CAST3C")
+  _CAST3C = "cast3c"
+end
+
+if not defined("_CAST3_SEARCH_PATH")
+  _CAST3_SEARCH_PATH = ""
+end
+
+readonly proc cast3_search_path(dir) is
+  if equal(_CAST3_SEARCH_PATH, "")
+    _CAST3_SEARCH_PATH = dir
+  else
+    _CAST3_SEARCH_PATH = _CAST3_SEARCH_PATH & ":" & dir
+  end
+end
+\end{lstlisting}
+
+\subsection{\texttt{cast3\_process}}
+
+Compiles a single CHP-3 process.  Produces an M3 interface and
+implementation in the build directory:
+
+\begin{lstlisting}[language=Quake]
+readonly proc cast3_process(name) is
+  local src = path_of(name & ".cast3")
+  local intf = "m3__" & name
+  local impl = "m3__" & name
+
+  % Register derived M3 files
+  derived_interface(intf, HIDDEN)
+  derived_implementation(impl)
+
+  if defined("_all")
+    if stale(intf & ".i3", src)
+      local cmd = [_CAST3C, "-c", src,
+                   "-o", ".", "-search", _CAST3_SEARCH_PATH]
+      write("cast3c: ", name, "\n")
+      exec(cmd)
+    end
+  end
+end
+\end{lstlisting}
+
+The \texttt{stale()} check provides incremental compilation:
+\texttt{cast3c} runs only when the \texttt{.cast3} source is
+newer than the generated \texttt{.i3} file.
+
+\subsection{\texttt{cast3\_topology}}
+
+Generates the top-level simulation module.  This module creates
+channel instances, instantiates processes, binds ports, and calls
+the scheduler:
+
+\begin{lstlisting}[language=Quake]
+readonly proc cast3_topology(name) is
+  local src = path_of(name & ".cast3")
+
+  derived_interface(name, HIDDEN)
+  derived_implementation(name)
+
+  if defined("_all")
+    if stale(name & ".m3", src)
+      local cmd = [_CAST3C, "-topology", src,
+                   "-o", ".", "-search", _CAST3_SEARCH_PATH]
+      write("cast3c: topology ", name, "\n")
+      exec(cmd)
+    end
+  end
+end
+\end{lstlisting}
+
+\subsection{\texttt{cast3\_int\_types}}
+
+Generates the integer-type channel modules required by the
+compiled processes.  Each process produces a \texttt{.imports}
+file listing the bit widths it needs (e.g., \texttt{UInt32},
+\texttt{UInt5Chan}).  This function reads those files,
+deduplicates, and generates the M3 generic instantiations:
+
+\begin{lstlisting}[language=Quake]
+readonly proc cast3_int_types(procs) is
+  local cmd = [_CAST3C, "-gen-types"]
+  foreach p in procs
+    cmd += ["m3__" & p & ".imports"]
+  end
+  if defined("_all")
+    exec(cmd)
+  end
+  % Register generated type modules via derived_interface/impl
+  % (cast3c -gen-types writes a quake fragment that we include)
+  include("_cast3_types.tmpl")
+end
+\end{lstlisting}
+
+%======================================================================
+\section{Package Structure}
+\label{sec:packages}
+%======================================================================
+
+A CAST-3 design maps to CM3 packages following the same
+conventions as existing Modula-3 code:
+
+\begin{lstlisting}[language={}]
+designs/minimips/
+  mipslib/src/                  % shared types + procedures
+    MipsTypes.cast3
+    MipsExecute.cast3
+    ArithOps.cast3
+    MipsArith.cast3             % = ArithOps(32)
+    m3makefile
+  pipeline/src/                 % pipeline stages
+    Fetch.cast3
+    Decode.cast3
+    Execute.cast3
+    MemStage.cast3
+    Writeback.cast3
+    RegFile.cast3
+    DataMem.cast3
+    MiniMipsPipeline.cast3      % topology
+    m3makefile
+  sim/src/                      % simulator harness
+    Loader.cast3
+    ResultSink.cast3
+    m3makefile
+\end{lstlisting}
+
+\subsection{The \texttt{mipslib} Package}
+
+Shared type definitions and procedures.  No processes---just
+types, constants, and functions that other packages import:
+
+\begin{lstlisting}[language=Quake]
+% mipslib/src/m3makefile
+import("cspsimlib")
+import("cspgrammar")
+
+cast3_search_path(".")
+cast3_process("MipsTypes")
+cast3_process("ArithOps")
+cast3_process("MipsArith")
+cast3_process("MipsExecute")
+
+library("mipslib")
+\end{lstlisting}
+
+\subsection{The \texttt{pipeline} Package}
+
+The seven pipeline stages plus the topology:
+
+\begin{lstlisting}[language=Quake]
+% pipeline/src/m3makefile
+import("cspsimlib")
+import("cspgrammar")
+import("mipslib")
+
+cast3_search_path(".")
+
+cast3_process("Fetch")
+cast3_process("Decode")
+cast3_process("Execute")
+cast3_process("MemStage")
+cast3_process("Writeback")
+cast3_process("RegFile")
+cast3_process("DataMem")
+
+cast3_top("MiniMipsPipeline")
+cast3_simulation("sim")
+\end{lstlisting}
+
+The \texttt{cast3\_simulation()} function handles the
+boilerplate that was previously written by hand in every test
+script: int-type generation, \texttt{CspDebug.i3},
+\texttt{CspChannelOps1}/\texttt{CspCompiledScheduler1} generic
+instantiations, and the \texttt{program()} declaration.
+
+Building the simulator:
+\begin{lstlisting}[language={}]
+$ cd pipeline/src && cm3 -override
+\end{lstlisting}
+
+One command.  CM3 handles dependency tracking, incremental
+builds, and the C back-end's parallel compilation
+(\texttt{M3\_PARALLEL\_BACK}).
+
+%======================================================================
+\section{The \texttt{cast3c} Compiler Modes}
+\label{sec:cast3c}
+%======================================================================
+
+The quake rules invoke \texttt{cast3c} with different flags
+depending on what needs to be generated.  All modes share the
+same binary and the same embedded mscheme infrastructure.
+
+\subsection{\texttt{cast3c -c}: Process Compilation}
+
+\begin{lstlisting}[language={}]
+cast3c -c Fetch.cast3 -o . -search path1:path2
+\end{lstlisting}
+
+Compiles a single process:
+\begin{enumerate}
+\item Parse \texttt{Fetch.cast3} via \texttt{cast3fe}.
+\item Resolve imports by searching for \texttt{.cast3} files
+  on the colon-separated search path.
+\item Elaborate: expand generics, evaluate constants.
+\item Adapt CHP-3 AST to \texttt{cspc} format.
+\item Run nine-pass compiler.
+\item Write \texttt{m3\_\_Fetch.i3}, \texttt{m3\_\_Fetch.m3},
+  and \texttt{m3\_\_Fetch.imports} to the output directory.
+\end{enumerate}
+
+\subsection{\texttt{cast3c -topology}: Topology Generation}
+
+\begin{lstlisting}[language={}]
+cast3c -topology MiniMipsPipeline.cast3 -o . -search path
+\end{lstlisting}
+
+Generates the top-level Modula-3 module:
+\begin{enumerate}
+\item Parse and elaborate the topology file.
+\item Extract the \texttt{subcells} block: channels, instances,
+  port bindings.
+\item Generate \texttt{MiniMipsPipeline.m3} with:
+  \begin{itemize}
+  \item Channel declarations with configured slack.
+  \item Process instantiations via \texttt{Build()}.
+  \item Port-to-channel bindings.
+  \item Scheduler main loop invocation.
+  \end{itemize}
+\end{enumerate}
+
+\subsection{Generated Type Interfaces}
+\label{sec:types}
+
+The \texttt{cspc} back end uses width-specific Modula-3 modules
+for channels and arithmetic: \texttt{UInt32},
+\texttt{UInt32Chan}, \texttt{UInt32Ops} for 32-bit values,
+\texttt{UInt5}, \texttt{UInt5Chan} for 5-bit register indices,
+and so on.  These are generic instantiations of the
+\texttt{cspsimlib} base types.  Every compiled process requires
+a specific set of them, declared in its \texttt{.imports} file.
+
+Currently, every test script reads all \texttt{.imports} files,
+deduplicates, and generates the instantiation code by hand.
+This is the single most duplicated piece of boilerplate in the
+codebase.
+
+In the CM3 integration, \texttt{cast3c~-c} emits a quake
+fragment alongside each process's M3 files:
+
+\begin{lstlisting}[language=Quake]
+% _Fetch_types.tmpl (generated by cast3c -c)
+_cast3_need_type("UInt", 32)
+_cast3_need_type("UInt", 1)
+_cast3_need_type("UIntChan", 32)
+_cast3_need_type("UIntChan", 1)
+_cast3_need_type("UIntOps", 32)
+_cast3_need_type("UIntOps", 1)
+\end{lstlisting}
+
+The \texttt{cast3\_simulation()} function includes all
+fragments, deduplicates via a quake table, and emits the
+Modula-3 generic instantiation declarations once each:
+
+\begin{lstlisting}[language=Quake]
+readonly proc cast3_simulation(name) is
+  % Collect type requirements from all compiled processes
+  _cast3_types = {}
+  foreach f in _cast3_type_fragments
+    include(f)
+  end
+
+  % Emit deduplicated generic instantiations
+  foreach key in _cast3_types
+    local kind = _cast3_type_kind{key}
+    local width = _cast3_type_width{key}
+    if equal(kind, "UInt")
+      Module(kind & width)
+    else if equal(kind, "UIntChan")
+      Channel(kind & width, "UInt" & width)
+    else if equal(kind, "UIntOps")
+      NarrowIntOps(kind & width, "UInt" & width)
+    end
+  end
+
+  % Standard boilerplate
+  interface("CspDebug")
+  build_generic_intf("CspChannelOps1",
+                     "CspChannelOps", [], VISIBLE)
+  build_generic_impl("CspChannelOps1",
+                     "CspChannelOps", ["CspDebug"])
+  build_generic_intf("CspCompiledScheduler1",
+                     "CspCompiledScheduler", [], VISIBLE)
+  build_generic_impl("CspCompiledScheduler1",
+                     "CspCompiledScheduler", ["CspDebug"])
+
+  program(name)
+end
+\end{lstlisting}
+
+The user never sees any of this.  The m3makefile says
+\texttt{cast3\_simulation("sim")} and the type modules are
+generated automatically from the processes' requirements.
+
+%======================================================================
+\section{Dependency Management}
+%======================================================================
+
+Dependencies operate at two levels:
+
+\paragraph{Package level.}
+CM3's \texttt{import("mipslib")} mechanism handles inter-package
+dependencies.  If \texttt{mipslib} is rebuilt (because
+\texttt{MipsTypes.cast3} changed), CM3 knows that the
+\texttt{pipeline} package depends on it and triggers a rebuild.
+The \texttt{m3overrides} file maps package names to local
+directories during development.
+
+\paragraph{File level.}
+Within a package, \texttt{stale()} provides coarse-grained
+dependency checking: if \texttt{Fetch.cast3} is newer than
+\texttt{m3\_\_Fetch.i3}, rerun \texttt{cast3c}.
+
+For finer-grained tracking (e.g., \texttt{Fetch.cast3} imports
+\texttt{MipsTypes.cast3} from another package), \texttt{cast3c~-c}
+can optionally emit a dependency file that the quake template
+reads.  However, the package-level dependency via
+\texttt{import()} is usually sufficient: if \texttt{mipslib}
+changes, the entire \texttt{pipeline} package rebuilds, which
+is fast because each \texttt{cast3c~-c} invocation is
+independently checked by \texttt{stale()}.
+
+%======================================================================
+\section{Performance}
+\label{sec:perf}
+%======================================================================
+
+Table~\ref{tab:perf} shows simulator performance for the
+MiniMIPS pipeline, comparing the original FCSP implementation
+against the CAST-3 implementation.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Configuration & Processes & count10k & count100k & Events/s \\
+\midrule
+Original FCSP pipeline & 7 & 0.43\,s & 4.26\,s & 7.96\,M \\
+CAST-3 pipeline        & 9 & 0.72\,s & 7.29\,s & 7.00\,M \\
+CAST-3 sequential      & 1 & 0.09\,s & 0.92\,s & 5.00\,M \\
+\bottomrule
+\end{tabular}
+\caption{Simulator performance (Apple M3, single-threaded).
+  The CAST-3 pipeline uses 9~processes versus
+  the original's 7, resulting in more
+  channel events per instruction.  The sequential version has
+  no inter-process communication overhead.}
+\label{tab:perf}
+\end{table}
+
+%======================================================================
+\section{Multiple Backends}
+\label{sec:backends}
+%======================================================================
+
+The elaborated CAST-3 design is a backend-independent
+intermediate representation.  The same parsed, elaborated,
+flattened design feeds into multiple backends:
+
+\begin{enumerate}
+\item \textbf{Simulation} (current): CHP-3 $\to$ \texttt{cspc}
+  $\to$ Modula-3 $\to$ native binary.
+\item \textbf{Formal verification}: CHP-3 $\to$ Lean~4 terms
+  for refinement proofs and correctness checking.
+\item \textbf{RTL synthesis}: CHP-3 $\to$ synchronous
+  Verilog/SystemVerilog for FPGA or ASIC implementation.
+\item \textbf{Asynchronous synthesis}: CHP-3 $\to$ HSE $\to$
+  PRS $\to$ layout (the traditional Caltech flow).
+\item \textbf{Contract database} (CDB-3): Populate the design
+  database with module identifiers, port signatures, composition
+  graphs, and CHP-3 text at each abstraction level.
+\end{enumerate}
+
+The build system supports this by distinguishing \emph{package
+types} that determine which backend runs.  This mirrors CM3's
+distinction between \texttt{library()} and \texttt{program()}:
+
+\begin{lstlisting}[language=Quake]
+% A library of shared types and procedures (no backend)
+cast3_process("MipsTypes")
+cast3_process("MipsExecute")
+cast3_library("mipslib")
+
+% A simulation binary
+cast3_process("Fetch")
+cast3_process("Decode")
+...
+cast3_top("MiniMipsPipeline")
+cast3_simulation("sim")
+
+% RTL synthesis output
+cast3_process("Fetch")
+cast3_process("Decode")
+...
+cast3_top("MiniMipsPipeline")
+cast3_synthesis("MiniMIPS")
+
+% Lean 4 extraction for formal verification
+cast3_process("Fetch")
+cast3_process("Decode")
+...
+cast3_top("MiniMipsPipeline")
+cast3_verification("MiniMIPS_proof")
+\end{lstlisting}
+
+\subsection{The Top-Level Process}
+
+Every non-library package designates a \textbf{top-level
+process} via \texttt{cast3\_top()}.  This is the design root
+--- the process whose \texttt{subcells} block defines the
+system topology.  It is analogous to the top module in Verilog
+or the \texttt{Main} module in Modula-3.
+
+The top-level process determines:
+\begin{itemize}
+\item \textbf{Simulation}: Which process becomes the entry point
+  of the simulator binary.  The topology generates a
+  \texttt{BuildSimulation()} procedure that instantiates all
+  sub-processes and channels.
+\item \textbf{Synthesis}: Which process is the chip boundary.
+  External ports of the top-level process become the pin list.
+  Internal channels become wires.
+\item \textbf{Verification}: Which process is the root of the
+  extraction.  Sub-processes become Lean definitions;
+  the composition becomes the refinement theorem statement.
+\end{itemize}
+
+\subsection{Shared Elaboration}
+
+The \texttt{cast3\_process()} quake function is
+backend-independent.  It runs the front end (parse, elaborate)
+and produces an elaborated \texttt{.elab} file.  The
+backend-specific step (\texttt{cast3\_simulation},
+\texttt{cast3\_synthesis}, etc.)\ consumes the elaborated
+files and invokes the appropriate code generator.
+
+This means changing the backend does not require re-elaboration.
+A package can produce both a simulator and RTL from the same
+source with two m3makefiles (or two targets in one m3makefile):
+
+\begin{lstlisting}[language={}]
+cd pipeline/src && cm3 -override          % builds simulator
+cd pipeline-rtl/src && cm3 -override      % builds Verilog
+\end{lstlisting}
+
+Both import the same \texttt{mipslib} package and compile the
+same \texttt{.cast3} sources; only the final backend differs.
+
+\subsection{\texttt{cast3c} Backend Modes}
+
+Each backend corresponds to a \texttt{cast3c} mode:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Mode & Output & Quake function \\
+\midrule
+\texttt{-c} & M3 simulation code & \texttt{cast3\_process} \\
+\texttt{-topology} & M3 top-level wiring & \texttt{cast3\_top} \\
+\texttt{-extract} & Lean~4 definitions & \texttt{cast3\_verification} \\
+\texttt{-synth} & Verilog/SV & \texttt{cast3\_synthesis} \\
+\texttt{-prs} & Production rules & (future) \\
+\texttt{-cdb} & CDB-3 entries & (future) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Only \texttt{-c} and \texttt{-topology} exist today.  The others
+are defined here so that the architecture accommodates them
+without redesign.  Each mode shares the front end (parse,
+elaborate, adapt); only the final code generation step differs.
+
+%======================================================================
+\section{Proposed Implementation}
+\label{sec:impl}
+%======================================================================
+
+\subsection{Phase 1: \texttt{cast3c -c} Mode}
+
+Add a \texttt{-c} flag to \texttt{cast3c}'s \texttt{Main.m3}
+that invokes a new Scheme entry point
+\texttt{cast3c-compile-one!}.  This function takes a source file
+path, a search path, and an output directory.  It reuses the
+existing elaboration and compilation infrastructure but
+directs output to the specified directory via the parameterized
+\texttt{*build-dir*} variable.
+
+\paragraph{Files.}
+\begin{itemize}
+\item \texttt{cast3/cast3c/src/Main.m3} --- flag dispatch.
+\item \texttt{cast3/cast3c/src/cast3c-driver.scm} ---
+  \texttt{cast3c-compile-one!}.
+\item \texttt{csp/src/codegen-m3.scm} --- parameterize
+  \texttt{build-dir}.
+\end{itemize}
+
+\subsection{Phase 2: \texttt{cast3c -topology} Mode}
+
+Extract the topology generation from
+\texttt{cast3c-emit-toplevel-m3} into a standalone mode that
+takes a \texttt{.cast3} topology file and produces the top-level
+Modula-3 module.
+
+\paragraph{Files.}
+\begin{itemize}
+\item \texttt{cast3/cast3c/src/Main.m3} --- flag dispatch.
+\item \texttt{cast3/cast3c/src/cast3c-topology.scm} ---
+  standalone entry point.
+\end{itemize}
+
+\subsection{Phase 3: \texttt{cast3c -gen-types} Mode}
+
+Factor the int-type deduplication and generation logic
+(currently inline in every test script) into a standalone mode
+that reads \texttt{.imports} files and produces M3 generic
+instantiation source.
+
+\subsection{Phase 4: Quake Template}
+
+Write \texttt{cast3.tmpl} with \texttt{cast3\_process},
+\texttt{cast3\_topology}, and \texttt{cast3\_int\_types}
+functions following the patterns established by
+\texttt{parserlib} and \texttt{netobj}.
+
+\subsection{Phase 5: Package Restructure}
+
+Reorganize the MiniMIPS design into CM3 packages:
+\texttt{mipslib} (types and procedures),
+\texttt{pipeline} (stages and topology),
+\texttt{sim} (test harness).  Write \texttt{m3makefile} for
+each.  Verify that \texttt{cd pipeline/src \&\& cm3 -override}
+produces a working simulator.
+
+\subsection{Phase 6: Delete Test Scripts}
+
+Once the CM3 build works, delete the 600-line shell scripts
+and replace them with one-line invocations:
+\begin{lstlisting}[language={}]
+cd pipeline/src && cm3 -override && ../ARM64_DARWIN/sim
+\end{lstlisting}
+
+%======================================================================
+\section{Comparison with Previous Proposal}
+%======================================================================
+
+An earlier version of this report proposed a standalone build
+system with \texttt{cast3c~-c} and \texttt{cast3c~-link}
+orchestrated by GNU Make.  The CM3 integration is superior:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+& GNU Make approach & CM3 integration \\
+\midrule
+Dependency tracking & Manual \texttt{deps.d} & CM3 packages \\
+Parallel compilation & \texttt{make -j} & \texttt{M3\_PARALLEL\_BACK} \\
+Incremental builds & \texttt{stale()} + make & \texttt{stale()} + CM3 \\
+Package system & \texttt{-I} flags & \texttt{import()} \\
+Linker & Custom \texttt{cast3c -link} & CM3 \\
+User experience & Write Makefile + m3makefile & Write m3makefile only \\
+Infrastructure & New & Existing (25+ years) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The CM3 approach eliminates the need for a separate linker,
+a separate dependency tracker, and a separate build system.
+The only new code is the quake template and three
+\texttt{cast3c} modes.
+
+\end{document}
