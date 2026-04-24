@@ -1,0 +1,8 @@
+// 34_large_imm.hex — LUI+ORI: build 0x12345
+// Expected output: 74565
+3C080001
+35042345
+24020001
+0000000C
+2402000A
+0000000C

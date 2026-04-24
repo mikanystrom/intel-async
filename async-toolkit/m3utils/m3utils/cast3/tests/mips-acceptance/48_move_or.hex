@@ -1,0 +1,8 @@
+// 48_move_or.hex — Move via OR: $zero | 99 = 99
+// Expected output: 99
+24080063
+00082025
+24020001
+0000000C
+2402000A
+0000000C

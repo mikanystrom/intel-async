@@ -1,0 +1,8 @@
+// 39_addiu_neg.hex — ADDIU negative: 100+(-1)=99
+// Expected output: 99
+24080064
+2504FFFF
+24020001
+0000000C
+2402000A
+0000000C

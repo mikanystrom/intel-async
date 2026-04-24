@@ -1,0 +1,8 @@
+// 21_xori.hex — XORI: 0xFF ^ 0xF0 = 15
+// Expected output: 15
+240800FF
+390400F0
+24020001
+0000000C
+2402000A
+0000000C
