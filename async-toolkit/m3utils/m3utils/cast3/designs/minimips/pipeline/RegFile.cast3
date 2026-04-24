@@ -34,22 +34,22 @@ module RegFile;
       reg[0] := 0;
 
       *[
-        // Phase 1: two reads for Decode (rs, rt)
-        rf_rd_idx ? idx;
-        rf_rd_val ! reg[idx];
-        rf_rd_idx ? idx;
-        rf_rd_val ! reg[idx];
-
-        // Phase 2: conditional write from Writeback
+        // Phase 1: write from Writeback (previous instruction)
+        // This happens BEFORE reads so that instruction N's result
+        // is visible to instruction N+1's register reads.
         rf_wr_en  ? en;
         rf_wr_idx ? idx;
         rf_wr_val ? wval;
         [ en & (idx # 0) -> reg[idx] := wval
         [] else -> skip
         ];
+        reg[0] := 0;
 
-        // Maintain $0 = 0
-        reg[0] := 0
+        // Phase 2: two reads for Decode (current instruction)
+        rf_rd_idx ? idx;
+        rf_rd_val ! reg[idx];
+        rf_rd_idx ? idx;
+        rf_rd_val ! reg[idx]
       ]
     end
   }
