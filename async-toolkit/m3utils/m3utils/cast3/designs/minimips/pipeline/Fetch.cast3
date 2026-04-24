@@ -32,40 +32,35 @@ module Fetch;
     -wb_halt   : port bool
   ) =
   chp {
-    var pc             : addr;
-    var branch_pending : bool;
-    var branch_target  : addr;
-    var running        : bool;
-    var instr          : word;
-    var in_delay_slot  : bool;
+    // No delay slot — matches MipsSeq semantics.
+    // When a branch is taken, pc jumps immediately.
+    var pc      : addr;
+    var running : bool;
+    var instr   : word;
     begin
       pc := 0;
       running := true;
-      branch_pending := false;
 
       *[ running ->
         var halt_flag : bool;
+        var taken     : bool;
+        var target    : addr;
         begin
-          in_delay_slot := branch_pending;
-          [ branch_pending -> branch_pending := false
-          [] else -> skip
-          ];
-
           LoadAddr ! pc;
           LoadData ? instr;
 
           fd_instr ! instr;
           fd_pc    ! pc;
-          fd_delay ! in_delay_slot;
+          fd_delay ! false;
 
-          wb_taken  ? branch_pending;
-          wb_target ? branch_target;
+          wb_taken  ? taken;
+          wb_target ? target;
           wb_halt   ? halt_flag;
           [ halt_flag -> running := false
           [] else -> skip
           ];
 
-          [ in_delay_slot -> pc := branch_target
+          [ taken -> pc := target
           [] else -> pc := (pc + 4) & MipsArith.MASK
           ]
         end

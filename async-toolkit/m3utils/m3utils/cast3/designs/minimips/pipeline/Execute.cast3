@@ -3,7 +3,7 @@
 // This is the whole point: shared procedures, different compositions.
 
 interface Execute;
-  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops, HALT_SENTINEL;
+  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops, load_ops, HALT_SENTINEL;
 
   type T <: process (
     -de_op     : port opfield;
@@ -35,7 +35,7 @@ interface Execute;
 end Execute.
 
 module Execute;
-  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops, HALT_SENTINEL;
+  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops, load_ops, HALT_SENTINEL;
   import MipsExecute;
   import MipsArith;
 
@@ -221,6 +221,12 @@ module Execute;
                 dest := ar.dest;
                 do_write := ar.reg_write
               end
+
+          [] op in load_ops ->
+              // Loads: MemStage overrides result with memory data.
+              // Set dest := rt so Writeback writes the right register.
+              dest := rt;
+              do_write := true
 
           [] else -> skip
           ];
