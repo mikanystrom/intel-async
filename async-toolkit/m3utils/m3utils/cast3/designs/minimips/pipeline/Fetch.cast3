@@ -56,9 +56,36 @@ module Fetch;
         var taken     : bool;
         var target    : addr;
         begin
-          // Delay slot bookkeeping at start of cycle
-          in_delay_slot := branch_pending;
-          [ branch_pending -> branch_pending := false
+          // Receive writeback feedback from the PREVIOUS instruction.
+          // With slack-1 channels, Writeback's result arrives one cycle
+          // late.  By receiving at the TOP of the loop, we process the
+          // previous instruction's feedback before fetching the next.
+          // The first iteration receives the initial tokens (all false/0)
+          // sent by Writeback before its loop.
+          wb_taken  ? taken;
+          wb_target ? target;
+          wb_halt   ? halt_flag;
+          [ halt_flag -> running := false
+          [] else -> skip
+          ];
+
+          // Apply branch/delay-slot logic from the feedback
+          [ in_delay_slot ->
+              // Delay slot just completed — jump to saved branch target
+              pc := branch_target;
+              in_delay_slot := false
+          : taken ->
+              // Branch taken — enter delay slot: save target, fetch PC+4
+              branch_pending := true;
+              branch_target := target
+          [] else -> skip
+          ];
+
+          // Delay slot bookkeeping: if branch was pending from the
+          // PREVIOUS cycle, this instruction is the delay slot.
+          [ branch_pending ->
+              in_delay_slot := true;
+              branch_pending := false
           [] else -> skip
           ];
 
@@ -71,27 +98,9 @@ module Fetch;
           fd_pc    ! pc;
           fd_delay ! in_delay_slot;
 
-          // Receive writeback feedback
-          wb_taken  ? taken;
-          wb_target ? target;
-          wb_halt   ? halt_flag;
-          [ halt_flag -> running := false
-          [] else -> skip
-          ];
-
-          // Next PC: delay slot logic
-          [ in_delay_slot ->
-              // Delay slot instruction just executed — jump to branch target
-              pc := branch_target
-          : taken ->
-              // Branch taken — set pending, advance to delay slot (PC+4)
-              branch_pending := true;
-              branch_target := target;
-              pc := (pc + 4) & MipsArith.MASK
-          [] else ->
-              // Normal sequential execution
-              pc := (pc + 4) & MipsArith.MASK
-          ]
+          // Advance PC for next iteration (may be overridden by
+          // delay-slot logic at the top of the next iteration)
+          pc := (pc + 4) & MipsArith.MASK
         end
       ]
     end

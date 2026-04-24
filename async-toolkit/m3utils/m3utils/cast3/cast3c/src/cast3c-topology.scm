@@ -73,8 +73,11 @@
 (define (topo-channels t)   (caddr t))
 (define (topo-instances t)  (cadddr t))
 
-;; Default slack matches FCSP's cspbuild.scm default (slack = 1 when
-;; omitted from the source).  See csp/src/cspbuild.scm line 360.
+;; Default slack = 1.  The pipeline requires buffered channels for
+;; deadlock-free operation: Writeback sends initial tokens before
+;; the loop, and the slack-1 buffer allows pipeline bootstrap.
+;; The one-cycle feedback offset is handled by Fetch's delay-slot
+;; logic (branch_pending defers the jump by one cycle).
 (define *cast3c-default-slack* 1)
 (define (topo-straps t)     (car (cddddr t)))
 
