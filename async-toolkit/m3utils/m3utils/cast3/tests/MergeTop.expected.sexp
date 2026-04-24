@@ -8,5 +8,5 @@
     (import (ident "MergeProducer"))
     (reveal (ident "T") (process
       (subcells
-        (instance "out_ch" (channel-type (field-access (ident "MergeTypes") "data_t")))
+        (chan-decl "out_ch" (slack (int-lit 1)))
         (instance "prod" (instantiated-type (field-access (ident "MergeProducer") "T") (actuals (ident "out_ch")))))))))

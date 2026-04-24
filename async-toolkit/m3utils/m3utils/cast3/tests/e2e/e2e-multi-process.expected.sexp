@@ -29,8 +29,8 @@
   (module "Pipeline" (exports "Pipeline")
     (reveal (ident "T") (process
       (subcells
-        (instance "c1" (channel-type (nat-sugar-type (int-lit 8))))
-        (instance "c2" (channel-type (nat-sugar-type (int-lit 8))))
+        (chan-decl "c1" (slack (int-lit 1)))
+        (chan-decl "c2" (slack (int-lit 1)))
         (instance "src" (instantiated-type (field-access (ident "Source") "T") (actuals (ident "c1"))))
         (instance "mid" (instantiated-type (field-access (ident "Stage") "T") (actuals (ident "c1") (ident "c2"))))
         (instance "sink" (instantiated-type (field-access (ident "Sink") "T") (actuals (ident "c2") (ident "R")))))))))

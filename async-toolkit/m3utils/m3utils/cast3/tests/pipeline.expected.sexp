@@ -16,6 +16,6 @@
     (import (ident "Stage"))
     (reveal (ident "T") (process
       (subcells
-        (instance "mid" (channel-type (bits-type (int-lit 8))))
+        (chan-decl "mid" (slack (int-lit 1)))
         (instance "s0" (instantiated-type (inst-type (ident "Stage") (actuals (int-lit 8) (int-lit 1)) "T") (actuals (ident "L") (ident "mid"))))
         (instance "s1" (instantiated-type (inst-type (ident "Stage") (actuals (int-lit 8) (int-lit 0)) "T") (actuals (ident "mid") (ident "R")))))))))

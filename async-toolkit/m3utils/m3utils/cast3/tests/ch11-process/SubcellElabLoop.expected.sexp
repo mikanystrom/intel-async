@@ -6,4 +6,4 @@
   (module "SubcellElabLoop" (exports "SubcellElabLoop")
     (reveal (ident "T") (process
       (subcells
-        (instance "c" (channel-type (nat-sugar-type (int-lit 8)))))))))
+        (chan-decl "c" (slack (int-lit 1))))))))

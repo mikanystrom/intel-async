@@ -16,7 +16,6 @@
     (const-def "W" (int-lit 8))
     (reveal (ident "T") (process
       (subcells
-        (elab-loop "i" (range (int-lit 0) (sub (ident "N") (int-lit 1)))
-        (instance "c" "i" (channel-type (bits-type (int-lit 8)))))
+        (chan-array-decl "c" "i" (slack (int-lit 1)))
         (elab-loop "i" (range (int-lit 0) (sub (ident "N") (int-lit 1)))
         (instance "p" "i" (instantiated-type (inst-type (ident "Node") (actuals (ident "W")) "T") (actuals (array-access (ident "c") (ident "i")) (array-access (ident "c") (mod (add (ident "i") (int-lit 1)) (ident "N"))))))))))))

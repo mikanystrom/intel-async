@@ -7,6 +7,6 @@
     (import (ident "ProcessChpOnly"))
     (reveal (ident "T") (process
       (subcells
-        (instance "c" (channel-type (nat-sugar-type (int-lit 8))))
+        (chan-decl "c" (slack (int-lit 1)))
         (instance "s0" (instantiated-type (field-access (ident "ProcessChpOnly") "T") (actuals (ident "L") (ident "c"))))
         (instance "s1" (instantiated-type (field-access (ident "ProcessChpOnly") "T") (actuals (ident "c") (ident "R")))))))))

@@ -50,6 +50,6 @@
     (import (ident "MIPSTypes"))
     (reveal (ident "T") (process
       (subcells
-        (instance "ibus" (channel-type (field-access (ident "MIPSTypes") "instr")))
+        (chan-decl "ibus" (slack (int-lit 1)))
         (instance "f" (instantiated-type (inst-type (ident "Fetch") (actuals (int-lit 4)) "T") (actuals (ident "PC") (ident "IMem") (ident "ibus"))))
         (instance "d" (instantiated-type (inst-type (ident "Decode") (actuals (int-lit 4)) "T") (actuals (ident "ibus") (ident "RsAddr") (ident "RtAddr") (ident "Opcode")))))))))

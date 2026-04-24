@@ -11,7 +11,7 @@
     (import (ident "Stage"))
     (reveal (ident "T") (process
       (subcells
-        (instance "mid" (channel-type (bits-type (ident "W"))))
+        (chan-decl "mid" (slack (int-lit 1)))
         (instance "s0" (instantiated-type (inst-type (ident "Stage") (actuals (ident "W") (int-lit 1)) "T") (actuals (ident "L") (ident "mid"))))
         (instance "s1" (instantiated-type (inst-type (ident "Stage") (actuals (ident "W") (int-lit 0)) "T") (actuals (ident "mid") (ident "R"))))))))
   (interface-inst "TwoStage8" (instantiated-type (ident "TwoStage") (actuals (int-lit 8)))

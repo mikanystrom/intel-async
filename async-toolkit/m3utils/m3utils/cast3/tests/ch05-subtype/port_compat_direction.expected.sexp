@@ -22,6 +22,6 @@
     (import (ident "PortCompatSink"))
     (reveal (ident "T") (process
       (subcells
-        (instance "c" (channel-type (nat-sugar-type (int-lit 8))))
+        (chan-decl "c" (slack (int-lit 1)))
         (instance "src" (instantiated-type (field-access (ident "PortCompatSource") "T") (actuals (ident "c"))))
         (instance "snk" (instantiated-type (field-access (ident "PortCompatSink") "T") (actuals (ident "c")))))))))

@@ -30,6 +30,6 @@
     (import (ident "Des8"))
     (reveal (ident "T") (process
       (subcells
-        (instance "link" (channel-type (bits-type (int-lit 8))))
+        (chan-decl "link" (slack (int-lit 1)))
         (instance "tx" (instantiated-type (field-access (ident "Ser8") "T") (actuals (ident "TxIn") (ident "link"))))
         (instance "rx" (instantiated-type (field-access (ident "Des8") "T") (actuals (ident "link") (ident "RxOut")))))))))
