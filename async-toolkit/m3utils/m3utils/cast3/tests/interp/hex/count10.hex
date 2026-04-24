@@ -1,6 +1,6 @@
 // count10.hex — Count from 0 to 9, print each value
 // Hand-written MIPS assembly
-// Expected output: 0123456789 HALT
+// Expected output: 0 1 2 3 4 5 6 7 8 9 HALT
 //
 // $t0 = counter (0..9)
 // $t1 = limit (10)

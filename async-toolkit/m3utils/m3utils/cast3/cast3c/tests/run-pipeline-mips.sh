@@ -1,6 +1,10 @@
 #!/bin/sh
 # run-pipeline-mips.sh — Run MIPS hex tests through the 7-process pipeline.
-# Usage: bash run-pipeline-mips.sh [test-name]
+# Usage: bash run-pipeline-mips.sh [--parallel] [test-name]
+#
+# Options:
+#   --parallel    Compile processes in parallel (one cast3c per process).
+#                 Default: sequential (one cast3c compiles all processes).
 #
 # This is the pipeline analogue of run-all-mips.sh (which uses MipsSeq,
 # the monolithic CPU).  Here we compile the elaborated MiniMipsPipeline
@@ -66,11 +70,17 @@ if [ ! -f "$M3UTILS/.top" ]; then
     fi
 fi
 
-if [ "${1:-}" != "" ]; then
-    TESTS="$1"
-else
-    TESTS="trivial"
-fi
+PARALLEL="${PARALLEL:-0}"
+TESTS=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --parallel) PARALLEL=1 ;;
+        *) TESTS="$1" ;;
+    esac
+    shift
+done
+TESTS="${TESTS:-trivial}"
+export PARALLEL
 
 pass=0
 fail=0
@@ -409,18 +419,105 @@ print(' '.join(words))
           leaf-procs
           (list test-top)))
 
-;; Write and compile
+;; Write the flat-design
 (let ((p (open-output-file \"build/src/mips-pipeline-test.sexp\")))
   (write flat-design p) (newline p) (close-output-port p))
-(display \"Compiling pipeline design...\") (newline)
-(cast3c-compile-design-file! \"build/src/mips-pipeline-test.sexp\")
 
-;; Generate int-type modules (deduplicated)
+;; Write per-process wrapper sexp files for parallel compilation.
+(for-each (lambda (proc)
+  (if (and (pair? proc) (eq? (car proc) (quote process)))
+      (let* ((pname (cadr proc))
+             (fname (string-append \"build/src/proc-\" pname \".sexp\"))
+             (wrapper (append (list (quote flat-design))
+                              type-defs func-defs const-defs
+                              (list proc)))
+             (p (open-output-file fname)))
+        (write wrapper p) (newline p) (close-output-port p))))
+  (append (list loader-proc sink-proc) leaf-procs))
+
+;; MODE: PARALLEL=1 → write sexp files and exit; shell does the rest.
+;;       Otherwise  → sequential compilation (existing path).
+(if (equal? (Env.Get \"PARALLEL\") \"1\")
+    (begin
+      (display \"Per-process sexp files written for parallel compilation.\")
+      (newline)
+      (exit 0))
+    (begin
+      (display \"Compiling pipeline design (sequential)...\") (newline)
+      (cast3c-compile-design-file! \"build/src/mips-pipeline-test.sexp\")
+
+      ;; Generate int-type modules (deduplicated)
+      (define needed-types (quote ()))
+      (define (type-key entry)
+        (string-append (symbol->string (car entry)) \".\" (number->string (cdr entry))))
+      (define seen-keys (quote ()))
+      (define (read-imports-file fn)
+        (let ((data (call-with-input-file fn read)))
+          (for-each (lambda (entry)
+            (if (pair? entry)
+                (let ((key (type-key entry)))
+                  (if (not (member key seen-keys))
+                      (begin
+                        (set! seen-keys (cons key seen-keys))
+                        (set! needed-types (cons entry needed-types)))))))
+            data)))
+      (for-each (lambda (pname)
+          (read-imports-file (string-append \"build/src/m3__\" pname \".imports\")))
+        (list \"Loader\" \"ResultSink\"
+              \"Fetch\" \"Decode\" \"Execute\" \"MemStage\"
+              \"Writeback\" \"RegFile\" \"DataMem\"))
+      (define mkwr (FileWr.Open \"build/src/int-types.mk\"))
+      (define (mkfile-write . x) (Wr.PutText mkwr (apply string-append x)))
+      (for-each (lambda (intf) (m3-make-intf mkfile-write intf)) needed-types)
+      (Wr.Close mkwr)
+      (display \"Generated int types from imports.\") (newline)
+      (exit 0)))
+" 2>&1
+    COMPILE_STATUS=$?
+    if [ $COMPILE_STATUS -ne 0 ]; then
+        echo "FAIL $TEST — compilation failed"
+        fail=$((fail + 1))
+        continue
+    fi
+
+    # ================================================================
+    # Step 1b: Parallel compilation (if PARALLEL=1)
+    # ================================================================
+    if [ "${PARALLEL:-0}" = "1" ]; then
+        echo "--- Parallel compilation: forking one cast3c per process ---"
+        COMPILE_HELPER="$SCRIPT_DIR/compile-one-process.sh"
+        PARALLEL_FAIL=0
+        PIDS=""
+        for sexp_file in build/src/proc-*.sexp; do
+            [ -f "$sexp_file" ] || continue
+            PNAME=$(basename "$sexp_file" .sexp | sed 's/^proc-//')
+            echo "  forking: $PNAME"
+            CAST3C="$CAST3C" M3UTILS="$M3UTILS" \
+                bash "$COMPILE_HELPER" "$sexp_file" "build/src" &
+            PIDS="$PIDS $!"
+        done
+        # Wait for all processes
+        for pid in $PIDS; do
+            if ! wait $pid; then
+                PARALLEL_FAIL=$((PARALLEL_FAIL + 1))
+            fi
+        done
+        if [ $PARALLEL_FAIL -gt 0 ]; then
+            echo "FAIL $TEST — $PARALLEL_FAIL process(es) failed to compile"
+            fail=$((fail + 1))
+            continue
+        fi
+        echo "--- All processes compiled in parallel ---"
+
+        # Generate int-type modules from .imports files
+        M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
+(load \"src/setup.scm\")
 (define needed-types (quote ()))
 (define (type-key entry)
   (string-append (symbol->string (car entry)) \".\" (number->string (cdr entry))))
 (define seen-keys (quote ()))
 (define (read-imports-file fn)
+  (if (not (SchemeUtils.FileExists fn)) (begin (display (string-append \"skip: \" fn)) (newline))
   (let ((data (call-with-input-file fn read)))
     (for-each (lambda (entry)
       (if (pair? entry)
@@ -429,9 +526,7 @@ print(' '.join(words))
                 (begin
                   (set! seen-keys (cons key seen-keys))
                   (set! needed-types (cons entry needed-types)))))))
-      data)))
-
-;; Read .imports files for all compiled process modules.
+      data))))
 (for-each (lambda (pname)
     (read-imports-file (string-append \"build/src/m3__\" pname \".imports\")))
   (list \"Loader\" \"ResultSink\"
@@ -443,12 +538,7 @@ print(' '.join(words))
 (Wr.Close mkwr)
 (display \"Generated int types from imports.\") (newline)
 (exit 0)
-" 2>&1
-    COMPILE_STATUS=$?
-    if [ $COMPILE_STATUS -ne 0 ]; then
-        echo "FAIL $TEST — compilation failed"
-        fail=$((fail + 1))
-        continue
+" 2>&1 || true
     fi
 
     # ================================================================

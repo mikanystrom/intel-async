@@ -43,6 +43,23 @@
 (define (range-== a b) *range-bit*)
 (define (range-!= a b) *range-bit*)
 
+;; Diagnostic: wrap 'error' to show more context on bare (error) calls.
+;; The scompiled codegen-m3.scm has many (error) with no message.
+(define *original-error* error)
+;; Diagnostic: enhanced error for bare (error) calls from scompiled
+;; codegen-m3.scm.  The binary has many (error) with no message;
+;; this wrapper shows the current statement and type context.
+(define (error . args)
+  (if (null? args)
+      (begin
+        (display "DIAGNOSTIC: bare (error) called in scompiled code")
+        (newline)
+        (display "  *visit-s* = ") (display *visit-s*) (newline)
+        (display "  *m3t* = ") (display *m3t*) (newline)
+        (display "  *stage* = ") (display *stage*) (newline)
+        (*original-error*))
+      (apply *original-error* args)))
+
 ;; cspc's setup.scm defines these globals; we need them too.
 (define debug #f)
 
