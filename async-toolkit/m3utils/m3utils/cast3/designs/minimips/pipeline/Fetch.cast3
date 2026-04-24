@@ -1,6 +1,14 @@
 // minimips_fetch.cast3 — Fetch stage (pipelined MIPS)
 // Imports MipsTypes for named types. Uses MipsArith for MASK.
 // Receives branch feedback from Writeback.
+//
+// Implements MIPS I delay slot semantics:
+// When a branch is taken, the instruction at PC+4 (the delay slot)
+// executes BEFORE the branch takes effect. This is achieved via
+// the branch_pending / in_delay_slot state machine:
+//   - Branch taken → set branch_pending, continue to PC+4
+//   - Next cycle: in_delay_slot = true, fetch at PC+4 (delay slot)
+//   - After delay slot: jump to branch_target
 
 interface Fetch;
   from MipsTypes import addr, word;
@@ -32,27 +40,38 @@ module Fetch;
     -wb_halt   : port bool
   ) =
   chp {
-    // No delay slot — matches MipsSeq semantics.
-    // When a branch is taken, pc jumps immediately.
-    var pc      : addr;
-    var running : bool;
-    var instr   : word;
+    var pc              : addr;
+    var running         : bool;
+    var instr           : word;
+    var branch_pending  : bool;
+    var branch_target   : addr;
+    var in_delay_slot   : bool;
     begin
       pc := 0;
       running := true;
+      branch_pending := false;
 
       *[ running ->
         var halt_flag : bool;
         var taken     : bool;
         var target    : addr;
         begin
+          // Delay slot bookkeeping at start of cycle
+          in_delay_slot := branch_pending;
+          [ branch_pending -> branch_pending := false
+          [] else -> skip
+          ];
+
+          // Fetch instruction at current PC
           LoadAddr ! pc;
           LoadData ? instr;
 
+          // Send to Decode
           fd_instr ! instr;
           fd_pc    ! pc;
-          fd_delay ! false;
+          fd_delay ! in_delay_slot;
 
+          // Receive writeback feedback
           wb_taken  ? taken;
           wb_target ? target;
           wb_halt   ? halt_flag;
@@ -60,8 +79,18 @@ module Fetch;
           [] else -> skip
           ];
 
-          [ taken -> pc := target
-          [] else -> pc := (pc + 4) & MipsArith.MASK
+          // Next PC: delay slot logic
+          [ in_delay_slot ->
+              // Delay slot instruction just executed — jump to branch target
+              pc := branch_target
+          : taken ->
+              // Branch taken — set pending, advance to delay slot (PC+4)
+              branch_pending := true;
+              branch_target := target;
+              pc := (pc + 4) & MipsArith.MASK
+          [] else ->
+              // Normal sequential execution
+              pc := (pc + 4) & MipsArith.MASK
           ]
         end
       ]
