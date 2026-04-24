@@ -24,8 +24,8 @@
     (import (ident "Merge"))
     (reveal (ident "T") (process
       (subcells
-        (instance "x" (channel-type (bits-type (int-lit 8))))
-        (instance "y" (channel-type (bits-type (int-lit 8))))
+        (chan-decl "x" (slack (int-lit 1)))
+        (chan-decl "y" (slack (int-lit 1)))
         (instance "m0" (instantiated-type (inst-type (ident "Merge") (actuals (int-lit 8)) "T") (actuals (ident "A") (ident "B") (ident "x"))))
         (instance "m1" (instantiated-type (inst-type (ident "Merge") (actuals (int-lit 8)) "T") (actuals (ident "C") (ident "D") (ident "y"))))
         (instance "top" (instantiated-type (inst-type (ident "Merge") (actuals (int-lit 8)) "T") (actuals (ident "x") (ident "y") (ident "R")))))))))

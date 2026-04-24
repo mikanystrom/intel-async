@@ -20,9 +20,9 @@
     (import (ident "Cell8"))
     (reveal (ident "T") (process
       (subcells
-        (instance "c0" (channel-type (bits-type (int-lit 8))))
-        (instance "c1" (channel-type (bits-type (int-lit 8))))
-        (instance "c2" (channel-type (bits-type (int-lit 8))))
+        (chan-decl "c0" (slack (int-lit 1)))
+        (chan-decl "c1" (slack (int-lit 1)))
+        (chan-decl "c2" (slack (int-lit 1)))
         (instance "s0" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "L") (ident "c0"))))
         (instance "s1" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c0") (ident "c1"))))
         (instance "s2" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c1") (ident "c2"))))

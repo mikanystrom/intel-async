@@ -30,8 +30,8 @@
     (import (ident "GCDUnit"))
     (reveal (ident "T") (process
       (subcells
-        (instance "r0" (channel-type (nat-sugar-type (ident "W"))))
-        (instance "r1" (channel-type (nat-sugar-type (ident "W"))))
+        (chan-decl "r0" (slack (int-lit 1)))
+        (chan-decl "r1" (slack (int-lit 1)))
         (instance "g0" (instantiated-type (inst-type (ident "GCDUnit") (actuals (ident "W")) "T") (actuals (ident "In0") (ident "r0"))))
         (instance "g1" (instantiated-type (inst-type (ident "GCDUnit") (actuals (ident "W")) "T") (actuals (ident "In1") (ident "r1")))))       (chp
         (loop

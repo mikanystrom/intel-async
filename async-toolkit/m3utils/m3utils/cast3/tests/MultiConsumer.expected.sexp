@@ -6,5 +6,5 @@
     (import (ident "MultiProvider"))
     (reveal (ident "T") (process
       (subcells
-        (instance "ch" (channel-type (nat-sugar-type (int-lit 8))))
+        (chan-decl "ch" (slack (int-lit 1)))
         (instance "provider" (instantiated-type (field-access (ident "MultiProvider") "T") (actuals (ident "ch")))))))))

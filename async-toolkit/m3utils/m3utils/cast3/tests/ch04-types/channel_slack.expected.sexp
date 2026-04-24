@@ -16,6 +16,6 @@
     (import (ident "ChannelSlackBuf"))
     (reveal (ident "T") (process
       (subcells
-        (instance "c" (channel-type (bits-type (int-lit 8))))
+        (chan-decl "c" (slack (int-lit 2)))
         (instance "s0" (instantiated-type (field-access (ident "ChannelSlackBuf") "T") (actuals (ident "L") (ident "c"))))
         (instance "s1" (instantiated-type (field-access (ident "ChannelSlackBuf") "T") (actuals (ident "c") (ident "R")))))))))

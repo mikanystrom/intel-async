@@ -18,6 +18,6 @@
     (import (ident "AddK80"))
     (reveal (ident "T") (process
       (subcells
-        (instance "mid" (channel-type (nat-sugar-type (int-lit 8))))
+        (chan-decl "mid" (slack (int-lit 1)))
         (instance "s0" (instantiated-type (field-access (ident "AddK80") "T") (actuals (ident "L") (ident "mid"))))
         (instance "s1" (instantiated-type (field-access (ident "AddK80") "T") (actuals (ident "mid") (ident "R")))))))))

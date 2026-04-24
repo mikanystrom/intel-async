@@ -13,6 +13,6 @@
   (module "Top" (exports "Top")
     (reveal (ident "T") (process
       (subcells
-        (instance "c" (channel-type (bits-type (int-lit 8))))
-        (instance "d" (channel-type (bits-type (int-lit 8))))
+        (chan-decl "c" (slack (int-lit 1)))
+        (chan-decl "d" (slack (int-lit 1)))
         (instance "b" (instantiated-type (inst-type (ident "Buf") (actuals (int-lit 8)) "T") (actuals (ident "c") (ident "d")))))))))
