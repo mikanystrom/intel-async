@@ -54,10 +54,10 @@ module FPAddGeneric;
          (* ======================================================= *)
          var a_sign : bits[1] := a{E + M : E + M};
              a_exp  : nat := a{E + M - 1 : M};
-             a_mant : bits[M + 4] := a{M - 1 : 0};
+             a_mant : bits[M + 5] := a{M - 1 : 0};
              b_sign : bits[1] := b{E + M : E + M};
              b_exp  : nat := b{E + M - 1 : M};
-             b_mant : bits[M + 4] := b{M - 1 : 0};
+             b_mant : bits[M + 5] := b{M - 1 : 0};
          begin
 
          (* Add implicit 1 for normals; denormals have implicit 0 *)
@@ -148,7 +148,7 @@ module FPAddGeneric;
          [ a_exp < b_exp ->
              var tmp_sign : bits[1] := a_sign;
                  tmp_exp  : nat := a_exp;
-                 tmp_mant : bits[M + 4] := a_mant;
+                 tmp_mant : bits[M + 5] := a_mant;
              begin
              a_sign := b_sign; a_exp := b_exp; a_mant := b_mant;
              b_sign := tmp_sign; b_exp := tmp_exp; b_mant := tmp_mant;
@@ -177,7 +177,7 @@ module FPAddGeneric;
              sticky := (b_mant # 0);
              b_mant := 0
          : exp_diff > 0 ->
-             var shifted_out : bits[M + 4] := b_mant & ((1 << exp_diff) - 1);
+             var shifted_out : bits[M + 5] := b_mant & ((1 << exp_diff) - 1);
              begin
              sticky := (shifted_out # 0);
              b_mant := b_mant >> exp_diff
@@ -190,7 +190,7 @@ module FPAddGeneric;
          (* ======================================================= *)
          var r_sign : bits[1] := a_sign;
              r_exp  : nat := a_exp;
-             r_mant : bits[M + 4];
+             r_mant : bits[M + 5];
          begin
 
          [ a_sign = b_sign ->
