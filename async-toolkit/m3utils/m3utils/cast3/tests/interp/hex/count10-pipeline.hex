@@ -1,0 +1,45 @@
+// count10.hex — Count from 0 to 9, print each value
+// Hand-written MIPS assembly
+// Expected output: 0 1 2 3 4 5 6 7 8 9
+//
+// $t0 = counter (0..9)
+// $t1 = limit (10)
+//
+// 0x00: addiu $t0, $zero, 0      # counter = 0
+24080000
+00000000
+// 0x04: addiu $t1, $zero, 10     # limit = 10
+2409000A
+00000000
+// 0x08: (LOOP) slt $t2, $t0, $t1 # t2 = (counter < limit)
+// SLT: opcode=0 rs=$t0(8) rt=$t1(9) rd=$t2(10) shamt=0 funct=0x2A
+0109502A
+00000000
+// 0x0C: beq $t2, $zero, EXIT     # if t2==0, done
+11400007
+00000000
+// 0x10: nop (delay slot)
+00000000
+// 0x14: addiu $v0, $zero, 1      # syscall print_int
+24020001
+00000000
+// 0x18: addu $a0, $zero, $t0     # $a0 = counter
+00082021
+00000000
+// 0x1C: syscall
+0000000C
+00000000
+// 0x20: addiu $t0, $t0, 1        # counter++
+25080001
+00000000
+// 0x24: j LOOP                   # jump to 0x08
+08000002
+00000000
+// 0x28: nop (delay slot)
+00000000
+// 0x2C: (EXIT) addiu $v0, $zero, 10  # syscall exit
+2402000A
+00000000
+// 0x30: syscall
+0000000C
+00000000

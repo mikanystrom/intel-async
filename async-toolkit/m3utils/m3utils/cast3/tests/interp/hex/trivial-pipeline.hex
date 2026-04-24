@@ -1,36 +1,11 @@
-// trivial-pipeline.hex — pipeline-safe version with NOP padding
+// trivial-pipeline.hex — pipeline version with 1 NOP between instructions
 // Expected output: 42
-//
-// The 5-stage pipeline has no forwarding. Instructions must be
-// separated by 4 NOPs to avoid RAW hazards.
-//
-//  0: ADDIU $v0, $zero, 1     -- $v0 = 1 (print_int syscall)
-//  4-16: NOP x4               -- pipeline drain
-// 20: ADDIU $a0, $zero, 42    -- $a0 = 42
-// 24-36: NOP x4               -- pipeline drain
-// 40: SYSCALL                  -- print_int: prints "42"
-// 44-56: NOP x4               -- pipeline drain
-// 60: ADDIU $v0, $zero, 10    -- $v0 = 10 (exit syscall)
-// 64-76: NOP x4               -- pipeline drain
-// 80: SYSCALL                  -- exit
 24020001
-00000000
-00000000
-00000000
 00000000
 2404002A
 00000000
-00000000
-00000000
-00000000
 0000000C
 00000000
-00000000
-00000000
-00000000
 2402000A
-00000000
-00000000
-00000000
 00000000
 0000000C
