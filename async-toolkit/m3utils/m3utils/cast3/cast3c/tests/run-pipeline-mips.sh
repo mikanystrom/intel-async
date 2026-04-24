@@ -87,7 +87,12 @@ fail=0
 skip=0
 
 for TEST in $TESTS; do
-    HEX_FILE="$HEX_DIR/${TEST}.hex"
+    # Pipeline-padded hex files have NOP bubbles for RAW hazard avoidance.
+    # Prefer <test>-pipeline.hex if it exists; fall back to <test>.hex.
+    HEX_FILE="$HEX_DIR/${TEST}-pipeline.hex"
+    if [ ! -f "$HEX_FILE" ]; then
+        HEX_FILE="$HEX_DIR/${TEST}.hex"
+    fi
     if [ ! -f "$HEX_FILE" ]; then
         echo "SKIP $TEST — hex file not found"
         skip=$((skip + 1))

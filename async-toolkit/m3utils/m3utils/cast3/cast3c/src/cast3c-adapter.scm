@@ -479,10 +479,29 @@
     ((eq? (car expr) 'set-member)
      (let* ((test-expr (cast3c-convert-expr (cadr expr)))
             (set-expr (caddr expr))
-            (members (if (and (pair? set-expr)
-                              (eq? (car set-expr) 'set-literal))
-                         (cddr set-expr)  ;; skip tag and type
-                         (cdr set-expr)))  ;; fallback
+            ;; Resolve named set references: (ident "rtype_ops") → look up
+            ;; the set definition from *cast3c-constants* or type-defs
+            (resolved-set
+             (if (and (pair? set-expr) (eq? (car set-expr) 'ident))
+                 (let ((name (cadr set-expr)))
+                   (or (let ((c (assoc name *cast3c-constants*)))
+                         (if (and c (pair? (cdr c))
+                                  (eq? (car (cdr c)) 'set-literal))
+                             (cdr c) #f))
+                       ;; Try type-defs table
+                       (let ((td (assoc name *cast3c-type-defs-table*)))
+                         (if (and td (pair? (cdr td))
+                                  (eq? (car (cdr td)) 'set-literal))
+                             (cdr td) #f))
+                       set-expr))
+                 set-expr))
+            (members (if (and (pair? resolved-set)
+                              (eq? (car resolved-set) 'set-literal))
+                         (cddr resolved-set)  ;; skip tag and type
+                         (if (and (pair? resolved-set)
+                                  (eq? (car resolved-set) 'ident))
+                             '()  ;; unresolved named set — empty
+                             (cdr resolved-set))))  ;; fallback
             ;; Members may be strings (enum names) — resolve via enum
             ;; table since the substitution pass runs on (ident ...) nodes
             ;; but set-literal has bare strings.
