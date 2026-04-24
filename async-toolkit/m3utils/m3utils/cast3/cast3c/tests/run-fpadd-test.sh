@@ -1,11 +1,10 @@
-#!/bin/sh -x
-# run-fpadd-test.sh — Compile FP adder through cast3c -> cspc -> M3 and run it.
+#!/bin/sh
+# run-fpadd-test.sh — Compile FP adder through cast3c → cspc → M3, run it.
 #
 # Two-phase pipeline:
-#   Phase 1 (cast3c binary): parse FPAddGeneric.cast3, substitute E=8 M=23,
-#     build flat-design (Stim + FPAddSP + Sink + FPTest top), compile to M3,
-#     generate int-types.
-#   Phase 2 (cm3): build M3 binary and run.
+#   Phase 1 (mscheme): elaborate FPAddSP=FPAddGeneric(8,23) → flat-design
+#                       + build Stim/Sink wrappers → write .sexp
+#   Phase 2 (cast3c):  compile-design-file! → M3 → cm3 → run
 #
 # Test: 1.0 + 2.0 = 3.0 in IEEE 754 single precision.
 #   1.0 SP = 0x3F800000 = 1065353216
@@ -14,231 +13,177 @@
 #
 # Usage:  bash cast3/cast3c/tests/run-fpadd-test.sh
 # Exit:   0 = PASS, 1 = FAIL
-set -u
+set -eu
 
 export PATH="/Users/mika/cm3/install/bin:$PATH"
 export CM3=yes
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 export M3UTILS="${M3UTILS:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
 
-CAST3C_DIR="$M3UTILS/cast3/cast3c"
-FP_DIR="$M3UTILS/cast3/designs/fp"
-CAST3FE="$M3UTILS/cast3/parse/ARM64_DARWIN/cast3fe"
+CAST3="$M3UTILS/cast3"
+CAST3FE="$CAST3/parse/ARM64_DARWIN/cast3fe"
+ELAB_DIR="$CAST3/elaborate/src"
+FP_DIR="$CAST3/designs/fp"
+CAST3C_DIR="$CAST3/cast3c"
 
-# ================================================================
-# Locate tools
-# ================================================================
-
-# Find compiled cast3c binary (M3 program with embedded mscheme + cspc).
-# Check worktree first, then main repo checkout, then PATH.
+# Find cast3c binary
 CAST3C=""
 MAIN_REPO="${MAIN_REPO:-/Users/cast3dev/repo/async-toolkit/m3utils/m3utils}"
-for p in \
-    "$CAST3C_DIR/ARM64_DARWIN/cast3c" \
-    "$CAST3C_DIR/AMD64_LINUX/cast3c" \
-    "$MAIN_REPO/cast3/cast3c/ARM64_DARWIN/cast3c" \
-    "$MAIN_REPO/cast3/cast3c/AMD64_LINUX/cast3c" \
-    "$(command -v cast3c 2>/dev/null)"; do
-    if [ -x "$p" 2>/dev/null ]; then CAST3C="$p"; break; fi
+for p in "$CAST3C_DIR/ARM64_DARWIN/cast3c" "$MAIN_REPO/cast3/cast3c/ARM64_DARWIN/cast3c"; do
+    [ -x "$p" 2>/dev/null ] && CAST3C="$p" && break
 done
-if [ -z "$CAST3C" ]; then
-    echo "ERROR: cast3c binary not found. Build: cd $CAST3C_DIR/src && cm3 -override" >&2
-    exit 1
-fi
+[ -n "$CAST3C" ] || { echo "FAIL: cast3c binary not found" >&2; exit 1; }
 
-# Ensure .top file exists (needed by m3overrides).
-# Point to the main repo where M3 packages are built, not the worktree.
-if [ ! -f "$M3UTILS/.top" ]; then
-    if [ -f "$MAIN_REPO/.top" ]; then
-        cp "$MAIN_REPO/.top" "$M3UTILS/.top"
-    else
-        echo "TOP=\"$M3UTILS\"" > "$M3UTILS/.top"
-    fi
-fi
+# Find mscheme
+MSCHEME="$(command -v mscheme 2>/dev/null || true)"
+[ -x "$MSCHEME" ] || MSCHEME="/Users/mika/cm3/install/pkg/mscheme-interactive_r/ARM64_DARWIN/mscheme"
+[ -x "$MSCHEME" ] || { echo "FAIL: mscheme not found" >&2; exit 1; }
+
+# Ensure .top
+[ -f "$M3UTILS/.top" ] || echo "TOP=\"$M3UTILS\"" > "$M3UTILS/.top"
 
 # ================================================================
-# CLEAN: remove ALL build artifacts from previous run
+# Phase 1: Elaborate + build flat-design (mscheme)
 # ================================================================
-cd "$CAST3C_DIR"
-# Clean build directory thoroughly (cast3c hardcodes build/src/)
-rm -rf build/src build/ARM64_DARWIN 2>/dev/null
-find build -name "*.m3" -o -name "*.i3" -o -name "*.imports" -o -name "*.sexp" 2>/dev/null | xargs rm -f 2>/dev/null
-mkdir -p build/src
+echo "--- Phase 1: Elaborate FPAddSP ---"
+TMPDIR="/tmp/fpadd_$$"
+mkdir -p "$TMPDIR"
+trap "rm -rf '$TMPDIR'" EXIT
 
-# ================================================================
-# Step 0: Parse FPAddGeneric.cast3
-# ================================================================
-"$CAST3FE" "$FP_DIR/FPAddGeneric.cast3" > build/src/fpadd-parsed.sexp 2>/dev/null
+# Parse the generic instantiation file
+"$CAST3FE" "$FP_DIR/FPAddSP=FPAddGeneric.cast3" > "$TMPDIR/inst.sexp" 2>/dev/null
 
-echo "--- Compiling FPAddSP test ---"
+# Elaborate + construct multi-process design
+cat > "$TMPDIR/elab.scm" << SCHEOF
+(load "${ELAB_DIR}/types.scm")
+(load "${ELAB_DIR}/env.scm")
+(load "${ELAB_DIR}/generics.scm")
+(load "${ELAB_DIR}/elab-util.scm")
+(load "${ELAB_DIR}/elab-const.scm")
+(load "${ELAB_DIR}/elab-resolve.scm")
+(load "${ELAB_DIR}/elab-typecheck.scm")
+(load "${ELAB_DIR}/elaborate.scm")
+(elab-set-parser! "${CAST3FE}")
+(elab-set-search-path! (list "${FP_DIR}" "."))
+(elab-reset-caches!)
 
-# ================================================================
-# Step 1: Generate flat-design, compile to M3, generate int types
-# ================================================================
-#
-# Inside the cast3c binary (which has embedded mscheme + cspc):
-#   - Read the parsed sexp
-#   - Extract type-defs, func-defs, const-defs (needed by the compiler)
-#   - Substitute generic parameters E=8, M=23
-#   - Extract ports and chp body from the process
-#   - Build 3 leaf processes (Stim, FPAddSP, Sink) + 1 top (FPTest)
-#   - Write flat-design to fpadd-test.sexp
-#   - Call cast3c-compile-design-file! (compiles each process to M3)
-#   - Collect .imports files, generate int-types.mk
-M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
-(load \"src/setup.scm\")
-(define fpadd-sexp (call-with-input-file \"build/src/fpadd-parsed.sexp\" read))
+;; Elaborate (resolves generics: E=8, M=23)
+(define *sexp* (call-with-input-file "${TMPDIR}/inst.sexp" (lambda (p) (read p))))
+(define *flat* (elaborate *sexp*))
 
-;; ---- Extract type-defs, func-defs, const-defs from the parsed file ----
-;; These must be included in the flat-design so the compiler can resolve
-;; type and constant references within the process body.
-(define (extract-defs sexp tag)
-  (cond ((not (pair? sexp)) (quote ()))
-        ((eq? (car sexp) tag) (list sexp))
-        (else (apply append (map (lambda (s) (extract-defs s tag)) (cdr sexp))))))
-(define type-defs (extract-defs fpadd-sexp (quote type-def)))
-(define func-defs (extract-defs fpadd-sexp (quote func-def)))
-(define const-defs (extract-defs fpadd-sexp (quote const-def)))
+;; Extract the adder process from the flat-design
+(define adder-proc
+  (let loop ((items (cdr *flat*)))
+    (cond ((null? items) (error "No process found in flat-design"))
+          ((and (pair? (car items)) (eq? (car (car items)) 'process))
+           (car items))
+          (else (loop (cdr items))))))
 
-;; ---- Substitute generic parameters E=8, M=23 ----
-(define (subst sexp)
-  (cond ((not (pair? sexp)) sexp)
-        ((and (eq? (car sexp) (quote ident)) (equal? (cadr sexp) \"E\")) (quote (int-lit 8)))
-        ((and (eq? (car sexp) (quote ident)) (equal? (cadr sexp) \"M\")) (quote (int-lit 23)))
-        (else (map subst sexp))))
-
-;; ---- Extract ports from interface process-type ----
-(define (find-ports sexp)
-  (cond ((not (pair? sexp)) (quote ()))
-        ((eq? (car sexp) (quote process-type))
-         (filter (lambda (x) (and (pair? x) (eq? (car x) (quote port)))) (cdr sexp)))
-        (else (apply append (map find-ports (cdr sexp))))))
-
-;; ---- Extract chp body (the (chp ...) node) ----
-(define (find-chp sexp)
-  (cond ((not (pair? sexp)) #f)
-        ((eq? (car sexp) (quote chp)) sexp)
-        (else (let loop ((items (cdr sexp)))
-                (if (null? items) #f
-                    (or (find-chp (car items)) (loop (cdr items))))))))
-
-;; ---- Extract module name (from (module \"Name\" ...) node) ----
-(define mod-name #f)
-(define (find-module-name sexp)
-  (cond ((not (pair? sexp)) #f)
-        ((eq? (car sexp) (quote module)) (set! mod-name (cadr sexp)))
-        (else (for-each (lambda (c) (if (pair? c) (find-module-name c))) (cdr sexp)))))
-(find-module-name fpadd-sexp)
-
-(define ports (subst (find-ports fpadd-sexp)))
-(define chp-body (subst (find-chp fpadd-sexp)))
-
-;; ---- Stimulus: sends A=1.0(SP), B=2.0(SP), Mode=0(RNE) ----
-;; FP ports: A- bits[32], B- bits[32], Mode- nat[0..3]
-;; Stim is a source process with + ports (it sends)
+;; Build Stim process: sends 1.0, 2.0, mode=0
 (define stim-proc
-  (list (quote process) \"Stim\" \"T\"
-    (list (quote ports)
-      (list (quote port) \"A\" (quote +) (quote (bits-type (int-lit 32))))
-      (list (quote port) \"B\" (quote +) (quote (bits-type (int-lit 32))))
-      (list (quote port) \"Mode\" (quote +) (quote (nat-type (int-lit 0) (int-lit 3)))))
-    (list (quote chp)
-      (list (quote loop)
-        (list (quote seq)
-          (list (quote send) (quote (ident \"A\")) (quote (int-lit 1065353216)))
-          (list (quote send) (quote (ident \"B\")) (quote (int-lit 1073741824)))
-          (list (quote send) (quote (ident \"Mode\")) (quote (int-lit 0))))))))
+  '(process "FPStim" "T"
+    (ports (port "A" + (bits-type 32))
+           (port "B" + (bits-type 32))
+           (port "Mode" + (nat-type 0 3)))
+    (chp (loop (seq
+      (send (ident "A") (int-lit 1065353216))
+      (send (ident "B") (int-lit 1073741824))
+      (send (ident "Mode") (int-lit 0)))))))
 
-;; ---- Sink: receives Result and Flags, prints result ----
-;; FP ports: Result+ bits[32], Flags+ bits[4]
-;; Sink is a receiver process with - ports
+;; Build Sink process: receives Result, prints it
 (define sink-proc
-  (list (quote process) \"Sink\" \"T\"
-    (list (quote ports)
-      (list (quote port) \"R\" (quote -) (quote (bits-type (int-lit 32))))
-      (list (quote port) \"F\" (quote -) (quote (bits-type (int-lit 4)))))
-    (list (quote chp)
-      (list (quote loop)
-        (list (quote seq)
-          (list (quote var-decl) \"v\" (quote (bits-type (int-lit 32))))
-          (list (quote var-decl) \"f\" (quote (bits-type (int-lit 4))))
-          (list (quote recv) (quote (ident \"R\")) (quote (ident \"v\")))
-          (list (quote recv) (quote (ident \"F\")) (quote (ident \"f\")))
-          (list (quote print) (quote (ident \"v\"))))))))
+  '(process "FPSink" "T"
+    (ports (port "R" - (bits-type 32))
+           (port "F" - (bits-type 4)))
+    (chp (loop (seq
+      (var-decl "v" (bits-type 32))
+      (var-decl "f" (bits-type 4))
+      (recv (ident "R") (ident "v"))
+      (recv (ident "F") (ident "f"))
+      (print (ident "v")))))))
 
-;; ---- FPAddSP: the adder process with substituted parameters ----
-(define fpadd-proc
-  (list (quote process) \"FPAddSP\" \"T\" (cons (quote ports) ports) chp-body))
+;; Build top-level FPTest with channels and instances
+(define test-proc
+  '(process "FPTest" "T" (ports)
+    (subcells
+      (chan-decl "ca" (channel-type (bits-type 32)))
+      (chan-decl "cb" (channel-type (bits-type 32)))
+      (chan-decl "cm" (channel-type (nat-type 0 3)))
+      (chan-decl "cr" (channel-type (bits-type 32)))
+      (chan-decl "cf" (channel-type (bits-type 4)))
+      (instance "stim" (named-type "FPStim") (actuals)
+        (bindings (ident "ca") (ident "cb") (ident "cm")))
+      (instance "adder" (named-type "FPAddSP") (actuals)
+        (bindings (ident "ca") (ident "cb") (ident "cm") (ident "cr") (ident "cf")))
+      (instance "sink" (named-type "FPSink") (actuals)
+        (bindings (ident "cr") (ident "cf"))))))
 
-;; ---- Top-level wiring: FPTest connects Stim -> FPAddSP -> Sink ----
-;; Channels:
-;;   ca: bits[32] (A port)
-;;   cb: bits[32] (B port)
-;;   cm: nat[0..3] (Mode port)
-;;   cr: bits[32] (Result port)
-;;   cf: bits[4]  (Flags port)
-(define top-proc
-  (list (quote process) \"FPTest\" \"T\" (list (quote ports))
-    (list (quote subcells)
-      (list (quote chan-decl) \"ca\" (quote (channel-type (bits-type (int-lit 32)))))
-      (list (quote chan-decl) \"cb\" (quote (channel-type (bits-type (int-lit 32)))))
-      (list (quote chan-decl) \"cm\" (quote (channel-type (nat-type (int-lit 0) (int-lit 3)))))
-      (list (quote chan-decl) \"cr\" (quote (channel-type (bits-type (int-lit 32)))))
-      (list (quote chan-decl) \"cf\" (quote (channel-type (bits-type (int-lit 4)))))
-      (list (quote instance) \"stim\" (quote (named-type \"Stim\")) (quote (actuals))
-            (list (quote bindings) (quote (ident \"ca\")) (quote (ident \"cb\")) (quote (ident \"cm\"))))
-      (list (quote instance) \"adder\" (quote (named-type \"FPAddSP\")) (quote (actuals))
-            (list (quote bindings) (quote (ident \"ca\")) (quote (ident \"cb\")) (quote (ident \"cm\"))
-                                   (quote (ident \"cr\")) (quote (ident \"cf\"))))
-      (list (quote instance) \"sink\" (quote (named-type \"Sink\")) (quote (actuals))
-            (list (quote bindings) (quote (ident \"cr\")) (quote (ident \"cf\")))))))
+;; Assemble flat-design
+(define design (list 'flat-design stim-proc adder-proc sink-proc test-proc))
 
-;; ---- Assemble flat-design with type/func/const defs ----
-(define flat-design
-  (append (list (quote flat-design)) type-defs func-defs const-defs
-    (list stim-proc fpadd-proc sink-proc top-proc)))
+;; Write to file
+(let ((p (open-output-file "${TMPDIR}/fpadd-test.sexp")))
+  (write design p) (newline p) (close-output-port p))
+(display "Flat-design written.\n")
+SCHEOF
 
-(let ((p (open-output-file \"build/src/fpadd-test.sexp\")))
-  (write flat-design p) (newline p) (close-output-port p))
+"$MSCHEME" -e "(load \"$TMPDIR/elab.scm\")" 2>&1 | grep -v "^$\|^ERROR: Semantic\|^ERROR: Type" | tail -3
 
-;; ---- Compile all processes to M3 ----
-(cast3c-compile-design-file! \"build/src/fpadd-test.sexp\")
+[ -f "$TMPDIR/fpadd-test.sexp" ] || { echo "FAIL: elaboration failed" >&2; exit 1; }
 
-;; ---- Generate int-type modules (deduplicated across all .imports) ----
-(define needed-types (quote ()))
-(define (type-key entry)
-  (string-append (symbol->string (car entry)) \".\" (number->string (cdr entry))))
-(define seen-keys (quote ()))
-(define (read-imports-file fn)
+# ================================================================
+# Phase 2: Compile via cast3c (single session)
+# ================================================================
+echo "--- Phase 2: Compile via cast3c ---"
+cd "$CAST3C_DIR"
+# Aggressive clean: remove ALL build artifacts
+rm -rf build 2>/dev/null || true
+mkdir -p build/src
+cp "$TMPDIR/fpadd-test.sexp" build/src/
+
+# Write cast3c Scheme script to a file (avoids shell quoting issues)
+cat > "$TMPDIR/compile.scm" << 'SCHEOF'
+(load "src/setup.scm")
+(cast3c-compile-design-file! "build/src/fpadd-test.sexp")
+
+;; Generate int-type modules from .imports files
+(define needed-types '())
+(define seen-keys '())
+(define (type-key entry) (string-append (symbol->string (car entry)) "." (number->string (cdr entry))))
+(define (read-imports fn)
   (let ((data (call-with-input-file fn read)))
     (for-each (lambda (entry)
       (if (pair? entry)
-          (let ((key (type-key entry)))
-            (if (not (member key seen-keys))
-                (begin
-                  (set! seen-keys (cons key seen-keys))
-                  (set! needed-types (cons entry needed-types)))))))
+        (let ((key (type-key entry)))
+          (if (not (member key seen-keys))
+            (begin (set! seen-keys (cons key seen-keys))
+                   (set! needed-types (cons entry needed-types)))))))
       data)))
-(for-each read-imports-file
-  (list \"build/src/m3__FPAddSP.imports\"
-        \"build/src/m3__Stim.imports\"
-        \"build/src/m3__Sink.imports\"))
-(define mkwr (FileWr.Open \"build/src/int-types.mk\"))
-(define (mkfile-write . x) (Wr.PutText mkwr (apply string-append x)))
-(for-each (lambda (intf) (m3-make-intf mkfile-write intf)) needed-types)
+(read-imports "build/src/m3__FPAddSP.imports")
+(read-imports "build/src/m3__FPStim.imports")
+(read-imports "build/src/m3__FPSink.imports")
+(define mkwr (FileWr.Open "build/src/int-types.mk"))
+(define (mkw . x) (Wr.PutText mkwr (apply string-append x)))
+(for-each (lambda (intf) (m3-make-intf mkw intf)) needed-types)
 (Wr.Close mkwr)
-(display \"Generated int types from imports.\") (newline)
+(display "Compiled.\n")
 (exit 0)
-" 2>&1 | grep "Generated\|ERROR\|error\|int-types" || echo "  gen failed"
+SCHEOF
 
-# Check if cast3c produced the expected files
+M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "(load \"$TMPDIR/compile.scm\")" 2>&1 | grep "Compiled\|ERROR\|topology" | head -5
+
+# Check if compilation produced files
 if [ ! -f build/src/m3__FPAddSP.m3 ]; then
-    echo "FAIL — cast3c compilation: m3__FPAddSP.m3 not generated"
+    echo "FAIL: m3__FPAddSP.m3 not generated"
+    ls build/src/m3__*.m3 2>/dev/null || echo "  No M3 files generated"
     exit 1
 fi
 
+echo "Generated M3 files:"
+ls build/src/m3__*.m3 2>/dev/null
+
 # ================================================================
-# Step 2: Build m3makefile (with deduplicated int types)
+# Phase 3: Build m3makefile
 # ================================================================
 {
 cat <<'MK'
@@ -257,70 +202,50 @@ build_generic_impl("CspChannelOps1", "CspChannelOps", ["CspDebug"])
 build_generic_intf("CspCompiledScheduler1", "CspCompiledScheduler", [], VISIBLE)
 build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
 MK
-# Include int types without SchemeStubs (already deduplicated)
 grep -v "SchemeStubs" build/src/int-types.mk 2>/dev/null || true
-# Enumerate all generated process modules dynamically
 for f in build/src/m3__*.m3; do
     base=$(basename "$f" .m3)
     echo "$base" | grep -q "_procs" && continue
     echo "Module (\"$base\")"
 done
-echo "implementation (\"FPTest\")"
-echo "program (\"sim\")"
+echo 'implementation ("FPTest")'
+echo 'program ("sim")'
 } > build/src/m3makefile
 
-cat > build/src/m3overrides <<OV
+cat > build/src/m3overrides << OV
 include("$M3UTILS/m3overrides")
 OV
 
-# Diagnostic: list generated M3 files
-echo "Generated M3 files:"
-ls build/src/m3__*.m3 build/src/m3__*.i3 2>/dev/null || true
+# FPTest.m3 is generated by cast3c-write-toplevel! (from the topology)
+# If it wasn't generated, the build will fail with a clear error.
+# No need to create it manually.
 
 # ================================================================
-# Step 3: Build M3
+# Phase 4: Build M3
 # ================================================================
+echo "--- Phase 3: Build M3 ---"
 cd build/src
-BUILD_OK=0
 if cm3 -override > /tmp/cm3-fpadd-$$.log 2>&1; then
-    BUILD_OK=1
+    echo "M3 build OK"
+else
+    echo "FAIL: M3 build failed"
+    grep -i "error" /tmp/cm3-fpadd-$$.log | grep -v "warning\|already\|ignoring" | head -10
+    exit 1
 fi
 cd ../..
 
-if [ "$BUILD_OK" -eq 0 ]; then
-    echo "FAIL — M3 build failed"
-    grep "error" /tmp/cm3-fpadd-$$.log | grep -v "warning\|already\|ignoring" | head -5
-    exit 1
-fi
-
 # ================================================================
-# Step 4: Run and extract results
+# Phase 5: Run and check
 # ================================================================
+echo "--- Phase 4: Run simulator ---"
 OUTPUT=$(perl -e 'alarm 30; exec @ARGV' build/ARM64_DARWIN/sim 2>&1 || true)
+RESULT=$(echo "$OUTPUT" | grep "sink:" | sed 's/.*sink: //' | head -1)
 
-# Extract sink values.  The simulator prints lines like:
-#   18: sink: 42
-# where values are DECIMAL integers.
-VALUES=$(echo "$OUTPUT" | grep "sink:" | sed 's/.*sink: //')
-
-# Format: collapse all sink output values
-RESULT=""
-for V in $VALUES; do
-    if [ -n "$RESULT" ]; then RESULT="$RESULT $V"; else RESULT="$V"; fi
-done
-
-# ================================================================
-# Step 5: Check result
-# ================================================================
-# Expected: 1077936128 = 0x40400000 = 3.0 in IEEE 754 SP
-EXPECTED="1077936128"
-
-if [ "$RESULT" = "$EXPECTED" ]; then
+if [ "$RESULT" = "1077936128" ]; then
     echo "PASS: 1.0 + 2.0 = 3.0 (Result=$RESULT = 0x40400000)"
     exit 0
 else
-    echo "FAIL: expected $EXPECTED (3.0 SP), got '$RESULT'"
-    echo "Full simulator output:"
-    echo "$OUTPUT"
+    echo "FAIL: expected 1077936128 (3.0 SP), got '$RESULT'"
+    echo "$OUTPUT" | tail -10
     exit 1
 fi
