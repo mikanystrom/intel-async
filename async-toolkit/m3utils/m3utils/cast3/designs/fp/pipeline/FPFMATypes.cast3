@@ -1,7 +1,8 @@
 (* fp_fma_types.cast3 — inter-stage types for the FMA pipeline *)
 (*
  * The FMA pipeline uses a 256-bit packed word (wider than fadd/fmul's 128-bit)
- * to accommodate three operands and the 48-bit exact product.
+ * to accommodate three operands and the 2*(M+1)-bit exact product.
+ * Parameterized by E (exponent width) and M (mantissa width).
  *
  * Three record types provide named access:
  *   fma_stage1_fields   — unpacked triple (output of Unpack)
@@ -9,63 +10,60 @@
  *   fma_result_fields   — result form (Stages 3-6, input of Pack)
  *)
 
-interface FPFMATypes;
+interface FPFMATypes(E : nat; M : nat);
 
   type fma_data = bits[256];
 
-  (* Stage 1 output: unpacked triple of operands + special-case flags.
-   * Total: 1+32+4+1+9+26+1+9+26+1+9+26+3+3+3+102 = 256 bits *)
+  (* Stage 1 output: unpacked triple of operands + special-case flags. *)
   type fma_stage1_fields = record
-    is_special     : bits[1];     (* [255]    *)
-    special_result : bits[32];    (* [254:223] *)
-    special_flags  : bits[4];     (* [222:219] *)
-    a_sign         : bits[1];     (* [218]    *)
-    a_exp          : bits[9];     (* [217:209] *)
-    a_mant         : bits[26];    (* [208:183] *)
-    b_sign         : bits[1];     (* [182]    *)
-    b_exp          : bits[9];     (* [181:173] *)
-    b_mant         : bits[26];    (* [172:147] *)
-    c_sign         : bits[1];     (* [146]    *)
-    c_exp          : bits[9];     (* [145:137] *)
-    c_mant         : bits[26];    (* [136:111] *)
-    a_is_nan       : bits[1];     (* [110]    *)
-    a_is_inf       : bits[1];     (* [109]    *)
-    a_is_zero      : bits[1];     (* [108]    *)
-    b_is_nan       : bits[1];     (* [107]    *)
-    b_is_inf       : bits[1];     (* [106]    *)
-    b_is_zero      : bits[1];     (* [105]    *)
-    c_is_nan       : bits[1];     (* [104]    *)
-    c_is_inf       : bits[1];     (* [103]    *)
-    c_is_zero      : bits[1];     (* [102]    *)
-    reserved       : bits[102]    (* [101:0]  *)
+    is_special     : bits[1];
+    special_result : bits[1 + E + M];
+    special_flags  : bits[4];
+    a_sign         : bits[1];
+    a_exp          : bits[E + 1];
+    a_mant         : bits[M + 3];
+    b_sign         : bits[1];
+    b_exp          : bits[E + 1];
+    b_mant         : bits[M + 3];
+    c_sign         : bits[1];
+    c_exp          : bits[E + 1];
+    c_mant         : bits[M + 3];
+    a_is_nan       : bits[1];
+    a_is_inf       : bits[1];
+    a_is_zero      : bits[1];
+    b_is_nan       : bits[1];
+    b_is_inf       : bits[1];
+    b_is_zero      : bits[1];
+    c_is_nan       : bits[1];
+    c_is_inf       : bits[1];
+    c_is_zero      : bits[1];
+    reserved       : bits[102]
   end;
 
-  (* Stage 2 output: exact product + C addend.
-   * Total: 1+32+4+1+9+48+1+9+26+125 = 256 bits *)
+  (* Stage 2 output: exact product + C addend. *)
   type fma_stage2_fields = record
-    is_special     : bits[1];     (* [255]    *)
-    special_result : bits[32];    (* [254:223] *)
-    special_flags  : bits[4];     (* [222:219] *)
-    prod_sign      : bits[1];     (* [218]    *)
-    prod_exp       : bits[9];     (* [217:209] *)
-    prod_mant      : bits[48];    (* [208:161] *)
-    c_sign         : bits[1];     (* [160]    *)
-    c_exp          : bits[9];     (* [159:151] *)
-    c_mant         : bits[26];    (* [150:125] *)
-    reserved       : bits[125]    (* [124:0]  *)
+    is_special     : bits[1];
+    special_result : bits[1 + E + M];
+    special_flags  : bits[4];
+    prod_sign      : bits[1];
+    prod_exp       : bits[E + 1];
+    prod_mant      : bits[2 * (M + 1)];
+    c_sign         : bits[1];
+    c_exp          : bits[E + 1];
+    c_mant         : bits[M + 3];
+    reserved       : bits[125]
   end;
 
-  (* Stages 3-6 output: result form.
-   * Total: 1+32+4+1+9+26+4+179 = 256 bits *)
+  (* Stages 3-6 output: result form. *)
   type fma_result_fields = record
-    is_special     : bits[1];     (* [255]    *)
-    special_result : bits[32];    (* [254:223] *)
-    special_flags  : bits[4];     (* [222:219] *)
-    r_sign         : bits[1];     (* [218]    *)
-    r_exp          : bits[9];     (* [217:209] *)
-    r_mant         : bits[26];    (* [208:183] *)
-    flags          : bits[4];     (* [182:179] *)
-    reserved       : bits[179]    (* [178:0]  *)
+    is_special     : bits[1];
+    special_result : bits[1 + E + M];
+    special_flags  : bits[4];
+    r_sign         : bits[1];
+    r_exp          : bits[E + 1];
+    r_mant         : bits[M + 3];
+    flags          : bits[4];
+    reserved       : bits[179]
   end;
 
 end FPFMATypes.

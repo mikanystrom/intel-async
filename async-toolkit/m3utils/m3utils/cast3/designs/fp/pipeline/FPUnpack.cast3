@@ -4,19 +4,18 @@
  * Output: stage_data with unpacked sign, exponent, mantissa (implicit 1),
  *         special-case flags, and raw values for bypass
  *
- * Uses fp_ieee_fields (from FPTypes) to unpack the IEEE 754 words,
- * and stage1_fields (from FPPipelineTypes) to pack into stage_data.
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPUnpack;
+interface FPUnpack(E : nat; M : nat);
   import FPPipelineTypes;
 
   type T <: process (
-    -A : port bits[32];
-    -B : port bits[32];
+    -A : port bits[1 + E + M];
+    -B : port bits[1 + E + M];
     +Out : port FPPipelineTypes.stage_data;
-    +RawA : port bits[32];
-    +RawB : port bits[32]
+    +RawA : port bits[1 + E + M];
+    +RawB : port bits[1 + E + M]
   );
 end FPUnpack.
 
@@ -25,20 +24,20 @@ module FPUnpack;
 
   reveal T = process
     chp {
-      var a : bits[32];
-          b : bits[32];
+      var a : bits[1 + E + M];
+          b : bits[1 + E + M];
           out : FPPipelineTypes.stage_data;
-          EXP_MAX : nat := 255;
-          IMPLICIT_ONE : nat := 1 << 23;
+          EXP_MAX : nat := 2 ** E - 1;
+          IMPLICIT_ONE : nat := 1 << M;
       begin
       *[ A?a; B?b;
 
          (* Unpack A and B via record unpack *)
          var ua : fp_ieee_fields := unpack(a, fp_ieee_fields);
              ub : fp_ieee_fields := unpack(b, fp_ieee_fields);
-             a_mant : bits[26] := ua.mant;
+             a_mant : bits[M + 3] := ua.mant;
              a_exp  : nat := ua.exp;
-             b_mant : bits[26] := ub.mant;
+             b_mant : bits[M + 3] := ub.mant;
              b_exp  : nat := ub.exp;
          begin
 

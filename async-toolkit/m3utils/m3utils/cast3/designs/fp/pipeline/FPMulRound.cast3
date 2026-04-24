@@ -9,19 +9,10 @@
  *   mode 2 = RDN (round down / toward -infinity)
  *   mode 3 = RUP (round up / toward +infinity)
  *
- * The mantissa from normalize has guard and round bits in bits [1:0].
- * The sticky bit is in the stage_result_fields.sticky field.
- *
- * Algorithm:
- *   1. Extract guard (bit 1), round (bit 0), sticky, lsb (bit 2)
- *   2. Compute round_up from mode and GRS bits
- *   3. Shift mantissa right by 2 (discard guard/round)
- *   4. If round_up: increment mantissa
- *   5. If mantissa overflows: right-shift 1, increment exponent
- *   6. Set inexact flag if any of G, R, S is nonzero
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPMulRound;
+interface FPMulRound(E : nat; M : nat);
   import FPPipelineTypes;
 
   type T <: process (
@@ -34,8 +25,6 @@ end FPMulRound.
 module FPMulRound;
   import FPPipelineTypes;
 
-  const M = 23;
-
   reveal T = process
     chp {
       var inp  : FPPipelineTypes.stage_data;
@@ -45,11 +34,11 @@ module FPMulRound;
       *[ In?inp; Mode?mode;
 
          var sr : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
-             r_sign : bits[1]  := sr.r_sign;
-             r_exp  : nat      := sr.r_exp;
-             r_mant : bits[26] := sr.r_mant;
-             sticky : bits[1]  := sr.sticky;
-             flags  : bits[4]  := sr.flags;
+             r_sign : bits[1]      := sr.r_sign;
+             r_exp  : nat           := sr.r_exp;
+             r_mant : bits[M + 3]  := sr.r_mant;
+             sticky : bits[1]      := sr.sticky;
+             flags  : bits[4]      := sr.flags;
          begin
 
          #[ sr.is_special = 0 ->

@@ -2,14 +2,16 @@
 (*
  * Uses stage_result_fields to unpack stage_data, fp_ieee_fields to pack output.
  * Same logic as fp_pack.cast3 (fadd).
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPMulPack;
+interface FPMulPack(E : nat; M : nat);
   import FPPipelineTypes;
 
   type T <: process (
     -In : port FPPipelineTypes.stage_data;
-    +Result : port bits[32];
+    +Result : port bits[1 + E + M];
     +Flags : port bits[4]
   );
 end FPMulPack.
@@ -20,11 +22,11 @@ module FPMulPack;
   reveal T = process
     chp {
       var inp    : FPPipelineTypes.stage_data;
-          result : bits[32];
+          result : bits[1 + E + M];
           flags  : bits[4];
-          EXP_MAX   : nat := 255;
-          MANT_MASK : nat := 16_7FFFFF;
-          EXP_MASK  : nat := 16_FF;
+          EXP_MAX   : nat := 2 ** E - 1;
+          MANT_MASK : nat := (1 << M) - 1;
+          EXP_MASK  : nat := (1 << E) - 1;
       begin
       *[ In?inp;
 

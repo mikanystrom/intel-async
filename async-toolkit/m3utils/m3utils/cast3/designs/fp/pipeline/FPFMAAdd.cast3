@@ -4,9 +4,11 @@
  * Binary operators replaced with compound assignment.
  * Comparison guards replaced with boolean variables.
  * Function calls (unpack/pack) removed.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPFMAAdd;
+interface FPFMAAdd(E : nat; M : nat);
   import FPFMATypes;
 
   type T <: process (
@@ -26,15 +28,15 @@ module FPFMAAdd;
       *[ In?inp;
 
          var rr : FPFMATypes.fma_result_fields := unpack(inp, FPFMATypes.fma_result_fields);
-             sign_a : bits[1]  := rr.r_sign;
-             r_exp  : nat      := rr.r_exp;
-             mant_a : bits[26] := rr.r_mant;
+             sign_a : bits[1]      := rr.r_sign;
+             r_exp  : nat           := rr.r_exp;
+             mant_a : bits[M + 3]  := rr.r_mant;
              (* Addend fields stored outside the result record *)
-             sign_b : bits[1]  := inp{182:182};
-             mant_b : bits[26] := inp{150:125};
-             r_sign : bits[1]  := sign_a;
-             r_mant : bits[26] := 0;
-             flags  : bits[4]  := 0;
+             sign_b : bits[1]      := inp{182:182};
+             mant_b : bits[M + 3]  := inp{150:125};
+             r_sign : bits[1]      := sign_a;
+             r_mant : bits[M + 3]  := 0;
+             flags  : bits[4]      := 0;
          begin
 
          #[ rr.is_special = 0 ->

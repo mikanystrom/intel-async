@@ -2,9 +2,11 @@
 (*
  * The single rounding point of the fused multiply-add.
  * In the simplified pipeline: pass-through (RTZ only).
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPFMARound;
+interface FPFMARound(E : nat; M : nat);
   import FPFMATypes;
 
   type T <: process (

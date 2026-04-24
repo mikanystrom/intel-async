@@ -4,14 +4,14 @@
  * Output: stage_data (normalized mantissa in 1.xxx form)
  *
  * Cases:
- *   r_mant = 0:          result is zero
- *   r_mant bit 24 set:   carry-out, shift right 1, increment exponent
- *   otherwise:           already normalized
+ *   r_mant = 0:             result is zero
+ *   r_mant bit M+1 set:     carry-out, shift right 1, increment exponent
+ *   otherwise:              already normalized
  *
- * Uses stage_result_fields for structured access to all fields.
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPNormalize;
+interface FPNormalize(E : nat; M : nat);
   import FPPipelineTypes;
 
   type T <: process (
@@ -34,9 +34,9 @@ module FPNormalize;
 
          (* Unpack via record unpack *)
          var sr : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
-             r_sign  : bits[1]  := sr.r_sign;
-             r_exp   : nat      := sr.r_exp;
-             r_mant  : bits[26] := sr.r_mant;
+             r_sign  : bits[1]      := sr.r_sign;
+             r_exp   : nat           := sr.r_exp;
+             r_mant  : bits[M + 3]  := sr.r_mant;
          begin
 
          [ sr.is_special = 0 ->
@@ -47,7 +47,7 @@ module FPNormalize;
                  [ mode = 2 -> r_sign := 1
                  [] else -> r_sign := 0
                  ]
-             : r_mant{24:24} = 1 ->
+             : r_mant{M + 1 : M + 1} = 1 ->
                  (* Carry-out: shift right 1, increment exponent *)
                  r_mant := r_mant >> 1;
                  r_exp  := r_exp + 1

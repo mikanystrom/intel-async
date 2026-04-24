@@ -5,19 +5,15 @@
  *
  *   [Unpack] -> [Multiply] -> [Normalize] -> [Round] -> [Pack]
  *
- * The external interface matches the sequential FPMul:
- *   ports -A, -B, -Mode, +Result, +Flags
- *
- * Special cases (NaN, Inf, zero, Inf*0) are detected in Stage 2
- * (Multiply) and bypassed through Stages 3-4 via the is_special flag.
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPMulPipeline;
+interface FPMulPipeline(E : nat; M : nat);
   type T <: process (
-    -A : port bits[32];
-    -B : port bits[32];
+    -A : port bits[1 + E + M];
+    -B : port bits[1 + E + M];
     -Mode : port nat[0..3];
-    +Result : port bits[32];
+    +Result : port bits[1 + E + M];
     +Flags : port bits[4]
   );
 end FPMulPipeline.

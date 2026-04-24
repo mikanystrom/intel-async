@@ -4,9 +4,11 @@
  * Binary operators replaced with compound assignment.
  * Comparison guards replaced with boolean variables.
  * Function calls (unpack/pack) removed.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPMulNormalize;
+interface FPMulNormalize(E : nat; M : nat);
   import FPPipelineTypes;
 
   type T <: process (
@@ -26,9 +28,9 @@ module FPMulNormalize;
       *[ In?inp;
 
          var sr : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
-             r_sign : bits[1]  := sr.r_sign;
-             r_exp  : nat      := sr.r_exp;
-             r_mant : bits[26] := sr.r_mant;
+             r_sign : bits[1]      := sr.r_sign;
+             r_exp  : nat           := sr.r_exp;
+             r_mant : bits[M + 3]  := sr.r_mant;
          begin
 
          #[ sr.is_special = 0 ->

@@ -1,24 +1,23 @@
 (* fp_pack.cast3 — Stage 6: Pack result into IEEE 754 word *)
 (*
  * Input:  stage_data (rounded result from Stage 5)
- * Output: packed fp_word (32-bit) + exception flags (4-bit)
+ * Output: packed fp_word (1+E+M bits) + exception flags (4-bit)
  *
  * Handles:
- *   Overflow  (exp >= 255): emit infinity, set overflow+inexact
+ *   Overflow  (exp >= 2^E-1): emit infinity, set overflow+inexact
  *   Underflow (exp = 0, mant != 0): emit denormal, set underflow
  *   Normal:   pack sign|exp|mant
  *   Special:  pass through unchanged
  *
- * Uses stage_result_fields to unpack stage_data, and
- * fp_ieee_fields to pack the output word.
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPPack;
+interface FPPack(E : nat; M : nat);
   import FPPipelineTypes;
 
   type T <: process (
     -In : port FPPipelineTypes.stage_data;
-    +Result : port bits[32];
+    +Result : port bits[1 + E + M];
     +Flags : port bits[4]
   );
 end FPPack.
@@ -29,11 +28,11 @@ module FPPack;
   reveal T = process
     chp {
       var inp    : FPPipelineTypes.stage_data;
-          result : bits[32];
+          result : bits[1 + E + M];
           flags  : bits[4];
-          EXP_MAX   : nat := 255;
-          MANT_MASK : nat := 16_7FFFFF;
-          EXP_MASK  : nat := 16_FF;
+          EXP_MAX   : nat := 2 ** E - 1;
+          MANT_MASK : nat := (1 << M) - 1;
+          EXP_MASK  : nat := (1 << E) - 1;
       begin
       *[ In?inp;
 

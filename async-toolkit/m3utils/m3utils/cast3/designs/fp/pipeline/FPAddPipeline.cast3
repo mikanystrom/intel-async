@@ -7,25 +7,15 @@
  * Pipeline:
  *   [Unpack] -> [Align] -> [AddMantissa] -> [Normalize] -> [Round] -> [Pack]
  *
- * The external interface matches the sequential FPAdd:
- *   ports -A, -B, -Mode, +Result, +Flags
- *
- * Special cases (NaN, Inf, Zero) are detected in Stage 2 (Align)
- * and bypassed through Stages 3-5 via the is_special flag in the
- * packed data word.
- *
- * Mode is fanned out to Stages 2 (special-case zero sign), 4
- * (normalize zero sign), and 5 (rounding).  In a physical
- * implementation this would be a broadcast or per-stage copy;
- * here we model it as three separate port connections.
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPAddPipeline;
+interface FPAddPipeline(E : nat; M : nat);
   type T <: process (
-    -A : port bits[32];
-    -B : port bits[32];
+    -A : port bits[1 + E + M];
+    -B : port bits[1 + E + M];
     -Mode : port nat[0..3];
-    +Result : port bits[32];
+    +Result : port bits[1 + E + M];
     +Flags : port bits[4]
   );
 end FPAddPipeline.

@@ -4,9 +4,11 @@
  * Binary operators replaced with compound assignment.
  * Comparison guards replaced with boolean variables.
  * Function calls (unpack/pack) removed.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPAddMantissa;
+interface FPAddMantissa(E : nat; M : nat);
   import FPPipelineTypes;
 
   type T <: process (
@@ -30,17 +32,17 @@ module FPAddMantissa;
          var sr : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
          begin
 
-         var r_sign : bits[1]  := sr.r_sign;
-             r_exp  : nat      := sr.r_exp;
-             r_mant : bits[26] := 0;
+         var r_sign : bits[1]      := sr.r_sign;
+             r_exp  : nat           := sr.r_exp;
+             r_mant : bits[M + 3]  := 0;
          begin
 
          [ g_not_special ->
 
-             var sign_a : bits[1]  := sr.r_sign;
-                 sign_b : bits[1]  := inp{54:54};
-                 mant_a : bits[26] := sr.r_mant;
-                 mant_b : bits[26] := inp{44:19};
+             var sign_a : bits[1]      := sr.r_sign;
+                 sign_b : bits[1]      := inp{54:54};
+                 mant_a : bits[M + 3]  := sr.r_mant;
+                 mant_b : bits[M + 3]  := inp{44:19};
              begin
 
              r_sign := sign_a;

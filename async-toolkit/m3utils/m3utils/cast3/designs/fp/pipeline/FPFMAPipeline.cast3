@@ -6,22 +6,16 @@
  * Pipeline:
  *   [Unpack] -> [Multiply] -> [Align] -> [Add] -> [Normalize] -> [Round] -> [Pack]
  *
- * 7 stages (fadd has 6, fmul has 5).  Stages 2-4 are the unique FMA part;
- * stages 1, 5-7 follow the same pattern as fadd/fmul but operate on the
- * wider fma_data (bits[256]) type to accommodate three operands and the
- * 48-bit exact product.
- *
- * The external interface:
- *   ports -A, -B, -C, -Mode, +Result, +Flags
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPFMAPipeline;
+interface FPFMAPipeline(E : nat; M : nat);
   type T <: process (
-    -A : port bits[32];
-    -B : port bits[32];
-    -C : port bits[32];
+    -A : port bits[1 + E + M];
+    -B : port bits[1 + E + M];
+    -C : port bits[1 + E + M];
     -Mode : port nat[0..3];
-    +Result : port bits[32];
+    +Result : port bits[1 + E + M];
     +Flags : port bits[4]
   );
 end FPFMAPipeline.

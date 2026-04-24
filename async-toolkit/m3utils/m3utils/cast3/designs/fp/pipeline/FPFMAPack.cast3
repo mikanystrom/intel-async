@@ -1,14 +1,16 @@
 (* fp_fma_pack.cast3 — FMA Stage 7: Pack result into IEEE 754 word *)
 (*
  * Uses fma_result_fields to unpack fma_data, fp_ieee_fields to pack output.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPFMAPack;
+interface FPFMAPack(E : nat; M : nat);
   import FPFMATypes;
 
   type T <: process (
     -In : port FPFMATypes.fma_data;
-    +Result : port bits[32];
+    +Result : port bits[1 + E + M];
     +Flags : port bits[4]
   );
 end FPFMAPack.
@@ -19,11 +21,11 @@ module FPFMAPack;
   reveal T = process
     chp {
       var inp    : FPFMATypes.fma_data;
-          result : bits[32];
+          result : bits[1 + E + M];
           flags  : bits[4];
-          EXP_MAX   : nat := 255;
-          MANT_MASK : nat := 16_7FFFFF;
-          EXP_MASK  : nat := 16_FF;
+          EXP_MAX   : nat := 2 ** E - 1;
+          MANT_MASK : nat := (1 << M) - 1;
+          EXP_MASK  : nat := (1 << E) - 1;
       begin
       *[ In?inp;
 

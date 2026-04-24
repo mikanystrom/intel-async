@@ -3,18 +3,10 @@
  * In the simplified algorithm without rounding bits, this stage
  * simply passes the input to the output unchanged.
  *
- * Input/output packing (result form):
- *   [127]      is_special
- *   [126:95]   special_result
- *   [94:91]    special_flags
- *   [90]       r_sign
- *   [89:81]    r_exp
- *   [80:55]    r_mant (26 bits)
- *   [54]       sticky
- *   [53:50]    flags
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPRound;
+interface FPRound(E : nat; M : nat);
   import FPPipelineTypes;
 
   type T <: process (

@@ -1,18 +1,20 @@
 (* fp_fma_multiply.cast3 — FMA Stage 2: Multiply A*B + special cases *)
 (*
  * Uses fma_stage1_fields to unpack input, fma_stage2_fields to pack output.
- * Computes exact 24-bit * 24-bit = 48-bit product, XOR signs, add exponents.
+ * Computes exact (M+1)-bit * (M+1)-bit = 2*(M+1)-bit product, XOR signs, add exponents.
  * Passes C through unchanged for the align stage.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPFMAMultiply;
+interface FPFMAMultiply(E : nat; M : nat);
   import FPFMATypes;
 
   type T <: process (
     -In : port FPFMATypes.fma_data;
-    -RawA : port bits[32];
-    -RawB : port bits[32];
-    -RawC : port bits[32];
+    -RawA : port bits[1 + E + M];
+    -RawB : port bits[1 + E + M];
+    -RawC : port bits[1 + E + M];
     +Out : port FPFMATypes.fma_data
   );
 end FPFMAMultiply.
@@ -23,23 +25,23 @@ module FPFMAMultiply;
   reveal T = process
     chp {
       var inp : FPFMATypes.fma_data;
-          ra  : bits[32];
-          rb  : bits[32];
-          rc  : bits[32];
+          ra  : bits[1 + E + M];
+          rb  : bits[1 + E + M];
+          rc  : bits[1 + E + M];
           out : FPFMATypes.fma_data;
-          BIAS       : nat := 127;
-          QNAN_BIT   : nat := 16_00400000;
-          CANON_QNAN : nat := 16_7FC00000;
-          POS_INF    : nat := 16_7F800000;
+          BIAS       : nat := 2 ** (E - 1) - 1;
+          QNAN_BIT   : nat := 1 << (M - 1);
+          CANON_QNAN : nat := ((2 ** E - 1) << M) | (1 << (M - 1));
+          POS_INF    : nat := (2 ** E - 1) << M;
       begin
       *[ In?inp, RawA?ra, RawB?rb, RawC?rc;
 
          (* Unpack stage 1 fields *)
          var s1 : FPFMATypes.fma_stage1_fields := unpack(inp, FPFMATypes.fma_stage1_fields);
              prod_sign : bits[1] := s1.a_sign ^ s1.b_sign;
-             is_special     : bits[1]  := 0;
-             special_result : bits[32] := 0;
-             special_flags  : bits[4]  := 0;
+             is_special     : bits[1]          := 0;
+             special_result : bits[1 + E + M]  := 0;
+             special_flags  : bits[4]          := 0;
          begin
 
          (* Special cases *)
@@ -66,7 +68,7 @@ module FPFMAMultiply;
                  special_flags := 8;
                  is_special := 1
              [] else ->
-                 special_result := (prod_sign << 31) | POS_INF;
+                 special_result := (prod_sign << (E + M)) | POS_INF;
                  is_special := 1
              ]
          : s1.c_is_inf = 1 ->
@@ -78,8 +80,8 @@ module FPFMAMultiply;
          [] else -> skip
          ];
 
-         var prod_exp  : nat      := 0;
-             prod_mant : bits[48] := 0;
+         var prod_exp  : nat               := 0;
+             prod_mant : bits[2 * (M + 1)] := 0;
          begin
 
          #[ is_special = 0 ->

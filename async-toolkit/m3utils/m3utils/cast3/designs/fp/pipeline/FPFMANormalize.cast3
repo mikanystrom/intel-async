@@ -4,9 +4,11 @@
  * Binary operators replaced with compound assignment.
  * Comparison guards replaced with boolean variables.
  * Function calls (unpack/pack) removed.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
-interface FPFMANormalize;
+interface FPFMANormalize(E : nat; M : nat);
   import FPFMATypes;
 
   type T <: process (
@@ -26,9 +28,9 @@ module FPFMANormalize;
       *[ In?inp;
 
          var rr : FPFMATypes.fma_result_fields := unpack(inp, FPFMATypes.fma_result_fields);
-             r_sign : bits[1]  := rr.r_sign;
-             r_exp  : nat      := rr.r_exp;
-             r_mant : bits[26] := rr.r_mant;
+             r_sign : bits[1]      := rr.r_sign;
+             r_exp  : nat           := rr.r_exp;
+             r_mant : bits[M + 3]  := rr.r_mant;
          begin
 
          #[ rr.is_special = 0 ->
