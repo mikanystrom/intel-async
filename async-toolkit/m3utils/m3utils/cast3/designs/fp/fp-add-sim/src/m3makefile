@@ -1,0 +1,25 @@
+% fp-add-sim — FP adder simulation binary
+%
+% Compiles FPAddSim.cast3: Stim(1.0,2.0) → FPAddSP → Sink
+% Expected output: 1077936128 (0x40400000 = 3.0 SP)
+
+import("cspsimlib")
+import("cspgrammar")
+
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+
+% Search path: local src + FP designs (for FPAddGeneric, FPTypes)
+cast3_search_path(path())
+cast3_search_path(TOP & "/cast3/designs/fp")
+
+% Compile the single-file design (elaborates generics, compiles
+% all leaf processes, generates topology)
+cast3_process("FPAddSim")
+
+% cast3c -c generates: m3__FPStim, m3__FPAddSP, m3__FPSink, FPAddSim.m3
+% Override the process list: remove FPAddSim (topology, no .imports)
+% and add the actual leaf processes.
+_CAST3_PROCESSES = ["FPStim", "FPAddSP", "FPSink"]
+_CAST3_TOPOLOGY = "FPAddSim"
+
+cast3_simulation("sim")

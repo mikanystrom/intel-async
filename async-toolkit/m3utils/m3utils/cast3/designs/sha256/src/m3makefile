@@ -1,3 +1,13 @@
-% sha256 — SHA-256 compression function
-% Files: SHA256Types.cast3 (types), SHA256Compress.cast3 (core),
-%        SHA256Top.cast3 (top-level wrapper)
+% m3makefile — SHA-256 compression CHP-3 design
+include(".top")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+import("libm3")
+import("cit_util")
+import("parseparams")
+import("cspsimlib")
+import("cspgrammar")
+_CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
+cast3_search_path(path_of(""))
+cast3_process("SHA256Compress")
+cast3_topology("SHA256Top")
+cast3_simulation("sim")

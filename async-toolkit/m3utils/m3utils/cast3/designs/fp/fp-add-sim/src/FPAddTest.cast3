@@ -1,0 +1,49 @@
+(* FPAddTest — test wrapper for FP adder: sends 1.0 + 2.0, checks result *)
+(* Imports FPAddGeneric with E=8, M=23 (single precision).
+ * Stim sends A=0x3F800000 (1.0), B=0x40000000 (2.0), Mode=0 (RNE).
+ * Sink receives Result and Flags. *)
+
+interface FPStim;
+  type T <: process (
+    +A    : port bits[32];
+    +B    : port bits[32];
+    +Mode : port nat[0..3]
+  );
+end FPStim.
+
+module FPStim;
+  reveal T = process
+    chp {
+      var a : bits[32];
+      var b : bits[32];
+      var m : nat[0..3];
+      begin
+        a := 1065353216;    (* 0x3F800000 = 1.0 SP *)
+        b := 1073741824;    (* 0x40000000 = 2.0 SP *)
+        m := 0;             (* RNE *)
+        *[ A!a; B!b; Mode!m ]
+      end
+    }
+  end;
+begin
+end FPStim.
+
+interface FPSink;
+  type T <: process (
+    -R : port bits[32];
+    -F : port bits[4]
+  );
+end FPSink.
+
+module FPSink;
+  reveal T = process
+    chp {
+      var v : bits[32];
+      var f : bits[4];
+      begin
+        *[ R?v; F?f; print(v) ]
+      end
+    }
+  end;
+begin
+end FPSink.

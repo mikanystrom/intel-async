@@ -1,2 +1,12 @@
-% gcd — Euclidean GCD process
-% Files: GCDTypes.cast3 (types), GCD.cast3 (process)
+% m3makefile — GCD (greatest common divisor) CHP-3 design
+include(".top")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+import("libm3")
+import("cit_util")
+import("parseparams")
+import("cspsimlib")
+import("cspgrammar")
+_CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
+cast3_search_path(path_of(""))
+cast3_process("GCD")
+cast3_simulation("sim")

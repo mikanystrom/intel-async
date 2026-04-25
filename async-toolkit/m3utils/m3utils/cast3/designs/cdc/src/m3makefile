@@ -1,2 +1,12 @@
-% cdc — clock domain crossing FIFO
-% Files: CDCFifo.cast3
+% m3makefile — CDC FIFO CHP-3 design
+include(".top")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+import("libm3")
+import("cit_util")
+import("parseparams")
+import("cspsimlib")
+import("cspgrammar")
+_CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
+cast3_search_path(path_of(""))
+cast3_process("CDCFifo")
+cast3_simulation("sim")

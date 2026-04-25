@@ -1,6 +1,1 @@
-(* GCD shared types *)
-interface GCDTypes(W : nat);
-  type word = nat[W];
-end GCDTypes.
-
-interface GCDTypes32 = GCDTypes(32); end GCDTypes32.
+../GCDTypes.cast3

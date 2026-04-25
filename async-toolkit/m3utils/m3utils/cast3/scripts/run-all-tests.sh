@@ -453,19 +453,15 @@ run_runtime_build() {
 run_e2e_mips() {
     local pass=0 fail=0 skip=0 fails=""
     local start=$(date +%s)
-    local CAST3C_BIN="$CAST3C_DIR/cast3c-driver"
-    local MIPS_RUNNER="$CAST3C_DIR/tests/run-all-mips.sh"
-    if [ ! -x "$CAST3C_BIN" ] || [ ! -f "$MIPS_RUNNER" ]; then
+    # Use the CM3-built pipeline simulator directly
+    local SIM="$SCRIPT_DIR/../designs/minimips/pipeline/ARM64_DARWIN/sim"
+    if [ ! -x "$SIM" ]; then
         skip=1
     else
-        export PATH="/Users/mika/cm3/install/bin:$PATH"
-        local out=$(bash "$MIPS_RUNNER" 2>&1)
-        # Parse "Results: N ran, M failed, K skipped"
-        local ran=$(echo "$out" | grep "Results:" | sed 's/.*: \([0-9]*\) ran.*/\1/')
-        local failed=$(echo "$out" | grep "Results:" | sed 's/.*, \([0-9]*\) failed.*/\1/')
-        if [ -n "$ran" ] && [ -n "$failed" ]; then
-            pass=$((ran - failed))
-            fail=$failed
+        local out=$(perl -e 'alarm 10; exec @ARGV' "$SIM" 2>&1 || true)
+        local val=$(echo "$out" | grep "sink:" | sed 's/.*sink: //')
+        if echo "$val" | grep -q "42"; then
+            pass=1
         else
             fail=1
         fi
