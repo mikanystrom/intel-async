@@ -1,0 +1,25 @@
+(* ConstructorArrayLoop: array constructor used in loop *)
+interface ConstructorArrayLoop;
+  type T <: process (+R : port nat[8]);
+end ConstructorArrayLoop.
+
+module ConstructorArrayLoop;
+  reveal T = process
+    chp {
+      var data : array [0..4] of nat[8];
+      var sum : nat[8];
+      var i : nat[8];
+    begin
+      data := array [0..4] of nat[8] { 1, 3, 5, 7, 9 };
+      sum := 0;
+      i := 0;
+      *[ i < 5 ->
+        sum := sum + data[i];
+        i := i + 1
+      ];
+      print(sum);
+      R!sum
+    end
+    }
+  end;
+begin end ConstructorArrayLoop.

@@ -1,0 +1,26 @@
+(* ConstructorArrayExpr: array constructor with expressions *)
+interface ConstructorArrayExpr;
+  type T <: process (+R : port nat[8]);
+end ConstructorArrayExpr.
+
+module ConstructorArrayExpr;
+  reveal T = process
+    chp {
+      var a : nat[8];
+      var b : nat[8];
+    begin
+      a := 10;
+      b := 5;
+      var data : array [0..3] of nat[8];
+      begin
+        data := array [0..3] of nat[8] { a, a + b, a * 2, a + b * 3 };
+        print(data[0]);
+        print(data[1]);
+        print(data[2]);
+        print(data[3]);
+        R!data[3]
+      end
+    end
+    }
+  end;
+begin end ConstructorArrayExpr.
