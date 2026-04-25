@@ -860,7 +860,13 @@ primary_expr: { val : TEXT; }
   none       { $$.val := "(none)" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
+  record_constructor { $$.val := "(record-constructor " & $1 & "\n        " & $2 & ")" }
+  record_constructor_pos { $$.val := "(record-constructor-positional " & $1 & " " & $2 & ")" }
   reduce_xor { $$.val := "(reduce-xor " & Q($1) & " " & $2 & " " & $3 & ")" }
+
+field_init_list: { val : TEXT; }
+  single { $$.val := "(field-init " & Q($1) & " " & $2 & ")" }
+  cons   { $$.val := $1 & "\n        (field-init " & Q($2) & " " & $3 & ")" }
 
 expr_list: { val : TEXT; }
   empty  { $$.val := "" }

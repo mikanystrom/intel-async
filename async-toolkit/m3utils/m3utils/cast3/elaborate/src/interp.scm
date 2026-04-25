@@ -1138,6 +1138,43 @@
                  (error (string-append "No field '" field "' in record"))))
            (error "Field access on non-record value"))))
 
+    ;; Record constructor (named):
+    ;; (record-constructor type-expr (field-init "name" expr) ...)
+    ((eq? (car expr) 'record-constructor)
+     (let loop ((items (cddr expr)) (result '()))
+       (if (null? items)
+           (reverse result)
+           (let ((item (car items)))
+             (if (and (pair? item) (eq? (car item) 'field-init))
+                 (loop (cdr items)
+                       (cons (cons (cadr item)
+                                   (eval-expr (caddr item) env channels))
+                             result))
+                 (loop (cdr items) result))))))
+
+    ;; Record constructor (positional):
+    ;; (record-constructor-positional type-expr expr ...)
+    ((eq? (car expr) 'record-constructor-positional)
+     (let* ((type-ref (cadr expr))
+            (type-name (cond ((string? type-ref) type-ref)
+                             ((and (pair? type-ref) (eq? (car type-ref) 'ident))
+                              (cadr type-ref))
+                             (else #f)))
+            (layout (and type-name (record-type-lookup type-name)))
+            (vals (let vloop ((items (cddr expr)) (acc '()))
+                    (if (null? items) (reverse acc)
+                        (vloop (cdr items)
+                               (cons (eval-expr (car items) env channels) acc))))))
+       (if (not layout)
+           (error (string-append "Record type not found: "
+                                 (if type-name type-name "?"))))
+       (if (not (= (length layout) (length vals)))
+           (error "Wrong field count in positional constructor"))
+       (let ploop ((fs layout) (vs vals) (acc '()))
+         (if (null? fs) (reverse acc)
+             (ploop (cdr fs) (cdr vs)
+                    (cons (cons (car (car fs)) (car vs)) acc))))))
+
     ;; Array access: (array-access expr index-expr)
     ;; Supports vec-array (O(1)) and plain list (O(n)).
     ((eq? (car expr) 'array-access)

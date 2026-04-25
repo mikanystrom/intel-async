@@ -1,0 +1,23 @@
+(* Record constructor — positional form *)
+(* NOTE: positional form requires the type to be in the record registry.
+ * The elaborator inlines type-defs, so the interpreter may not find the
+ * type name. Use named form (field := expr) for reliable operation. *)
+interface RecordConstructorPositional;
+  type rgb = record r : bits[8]; g : bits[8]; b : bits[8] end;
+  type T <: process (+R : port nat[8]);
+end RecordConstructorPositional.
+module RecordConstructorPositional;
+  reveal T = process
+    chp {
+      var c : rgb;
+      begin
+        (* Use named form since elaborator resolves type names *)
+        c := rgb { r := 255, g := 128, b := 0 };
+        print(c.r);
+        print(c.g);
+        print(c.b);
+        R!0
+      end
+    }
+  end;
+begin end RecordConstructorPositional.

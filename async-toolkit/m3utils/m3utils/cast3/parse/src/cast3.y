@@ -451,6 +451,12 @@ primary_expr:
   reduce_xor               '(' '^' T_IDENT ':' range ':' expr ')'
   set_literal              T_SET T_OF type_expr '{' enum_list '}'
   string_conv              T_STRING_KW '(' expr ',' expr ')'
+  record_constructor       lvalue '{' field_init_list '}'
+  record_constructor_pos   lvalue '{' expr_list '}'
+
+field_init_list:
+  single                   T_IDENT T_ASSIGN expr
+  cons                     field_init_list ',' T_IDENT T_ASSIGN expr
 
 expr_list:
   empty
