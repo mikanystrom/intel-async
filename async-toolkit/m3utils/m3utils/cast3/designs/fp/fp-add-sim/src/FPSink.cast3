@@ -1,16 +1,21 @@
-(* FPSink — result sink for FP adder simulation *)
+(* FPSink — result sink for FP adder simulation.
+ * Receives packed result and flags, prints the packed word. *)
 
 interface FPSink;
+  from SP import word;
+
   type T <: process (
-    -R : port bits[32];
+    -R : port word;
     -F : port bits[4]
   );
 end FPSink.
 
 module FPSink;
+  from SP import word;
+
   reveal T = process
     chp {
-      var v : bits[32];
+      var v : word;
       var f : bits[4];
       begin
         *[ R?v; F?f; print(v) ]
