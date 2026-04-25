@@ -450,6 +450,7 @@ primary_expr:
   reduce_or                '(' '|' T_IDENT ':' range ':' expr ')'
   reduce_xor               '(' '^' T_IDENT ':' range ':' expr ')'
   set_literal              T_SET T_OF type_expr '{' enum_list '}'
+  array_constructor        T_ARRAY type_expr T_OF type_expr '{' expr_list '}'
   string_conv              T_STRING_KW '(' expr ',' expr ')'
   record_constructor       lvalue '{' field_init_list '}'
   record_constructor_pos   lvalue '{' expr_list '}'

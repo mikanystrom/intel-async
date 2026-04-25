@@ -1,0 +1,17 @@
+(* ConstructorArraySingle: edge case — single element array *)
+interface ConstructorArraySingle;
+  type T <: process (+R : port nat[8]);
+end ConstructorArraySingle.
+
+module ConstructorArraySingle;
+  reveal T = process
+    chp {
+      var data : array [0..0] of nat[8];
+    begin
+      data := array [0..0] of nat[8] { 99 };
+      print(data[0]);
+      R!data[0]
+    end
+    }
+  end;
+begin end ConstructorArraySingle.

@@ -1,0 +1,25 @@
+(* ArrayConstructorBasic: array constructor expression *)
+interface ArrayConstructorBasic;
+  type T <: process (+R : port nat[8]);
+end ArrayConstructorBasic.
+
+module ArrayConstructorBasic;
+  reveal T = process
+    chp {
+      var data : array [0..3] of nat[8];
+    begin
+      data := array [0..3] of nat[8] { 10, 20, 30, 40 };
+      print(data[0]);
+      print(data[1]);
+      print(data[2]);
+      print(data[3]);
+      var sum : nat[8];
+      begin
+        sum := data[0] + data[1] + data[2] + data[3];
+        print(sum);
+        R!sum
+      end
+    end
+    }
+  end;
+begin end ArrayConstructorBasic.

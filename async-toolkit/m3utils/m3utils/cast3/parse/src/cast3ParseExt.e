@@ -859,6 +859,7 @@ primary_expr: { val : TEXT; }
   reduce_or  { $$.val := "(reduce-or " & Q($1) & " " & $2 & " " & $3 & ")" }
   none       { $$.val := "(none)" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
+  array_constructor { $$.val := "(array-constructor (array-type " & $1 & " " & $2 & ") " & $3 & ")" }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
   record_constructor { $$.val := "(record-constructor " & $1 & "\n        " & $2 & ")" }
   record_constructor_pos { $$.val := "(record-constructor-positional " & $1 & " " & $2 & ")" }

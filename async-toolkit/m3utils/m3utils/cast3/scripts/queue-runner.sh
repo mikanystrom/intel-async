@@ -201,7 +201,7 @@ notify_supervisor() {
             status="${status}${a}:idle(q=$depth) "
         fi
     done
-    local msg="[queue-runner hourly] $(date '+%H:%M') | ${status}"
+    local msg="[queue-runner hourly] $(date '+%H:%M') | ${status}— Check for idle agents with no queued tasks. If open work items remain, schedule them now. Do not respond with just 'Idle.'"
     log "$msg"
     # Notify supervisor session
     tmux send-keys -t supervisor "$msg" Enter 2>/dev/null || true

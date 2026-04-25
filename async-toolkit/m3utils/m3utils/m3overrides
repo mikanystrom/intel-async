@@ -244,6 +244,20 @@ override("fp-fma-pipeline", TOP & "/cast3/designs/fp/fp-fma-pipeline")
 % CAST-3 design packages — misc
 override("hello", TOP & "/cast3/designs/hello")
 
+override("mipslib", TOP & "/cast3/designs/minimips/mipslib")
+override("mips-pipeline", TOP & "/cast3/designs/minimips/mips-pipeline")
+override("mips-seq", TOP & "/cast3/designs/minimips/mips-seq")
+
+override("gcd", TOP & "/cast3/designs/gcd")
+override("gcd_levels", TOP & "/cast3/designs/gcd_levels")
+override("sha256", TOP & "/cast3/designs/sha256")
+override("uart", TOP & "/cast3/designs/uart")
+override("buf_pipeline", TOP & "/cast3/designs/buf_pipeline")
+override("bundler", TOP & "/cast3/designs/bundler")
+override("cdc", TOP & "/cast3/designs/cdc")
+override("counter", TOP & "/cast3/designs/counter")
+override("adder", TOP & "/cast3/designs/adder")
+
 %override("mpz", TOP & "/gmp") % moved to cm3 m3-libs/mpz
 
 override("micdellib", TOP & "/micdel")

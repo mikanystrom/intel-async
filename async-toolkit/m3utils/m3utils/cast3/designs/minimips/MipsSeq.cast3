@@ -168,6 +168,7 @@ module MipsSeq;
                 [] ri.fn = FN_SYSCALL ->
                     // Syscall: $v0 in reg[2], $a0 in reg[4]
                     [ reg[2] = 1 -> Result ! reg[4]   // print_int
+                    [] reg[2] = 11 -> Result ! reg[4]  // print_char
                     [] reg[2] = 10 ->
                         Result ! HALT_SENTINEL;
                         running := false  // exit

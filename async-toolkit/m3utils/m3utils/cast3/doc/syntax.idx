@@ -45,7 +45,6 @@
 \indexentry{nil@\texttt{nil}|hyperpage}{20}
 \indexentry{type!nil|hyperpage}{20}
 \indexentry{channel@\texttt{channel}|hyperpage}{20}
-\indexentry{slack@\texttt{slack}|hyperpage}{20}
 \indexentry{new@\texttt{new}|hyperpage}{20}
 \indexentry{process@\texttt{process}|hyperpage}{21}
 \indexentry{type!process|hyperpage}{21}
@@ -122,23 +121,23 @@
 \indexentry{mod@\texttt{mod}|hyperpage}{46}
 \indexentry{(?@\texttt{(? ... )}!conditional expression|hyperpage}{47}
 \indexentry{expression!conditional|hyperpage}{47}
-\indexentry{\_@\texttt{\_}!nondeterministic value|hyperpage}{47}
-\indexentry{\&@\texttt{\&}!bitwise/logical and|hyperpage}{47}
-\indexentry{bar@\texttt{\textbar}!bitwise/logical or|hyperpage}{47}
-\indexentry{\^@\texttt{\^{}}!bitwise/logical xor|hyperpage}{47}
-\indexentry{\~@\texttt{\~{}}!bitwise/logical not|hyperpage}{47}
-\indexentry{+@\texttt{+}!string concatenation|hyperpage}{47}
+\indexentry{\_@\texttt{\_}!nondeterministic value|hyperpage}{48}
+\indexentry{\&@\texttt{\&}!bitwise/logical and|hyperpage}{48}
+\indexentry{bar@\texttt{\textbar}!bitwise/logical or|hyperpage}{48}
+\indexentry{\^@\texttt{\^{}}!bitwise/logical xor|hyperpage}{48}
+\indexentry{\~@\texttt{\~{}}!bitwise/logical not|hyperpage}{48}
+\indexentry{+@\texttt{+}!string concatenation|hyperpage}{48}
 \indexentry{<<@\texttt{<<}!shift left|hyperpage}{48}
 \indexentry{>>@\texttt{>>}!shift right|hyperpage}{48}
 \indexentry{**@\texttt{**}!exponentiation|hyperpage}{48}
-\indexentry{=@\texttt{=}!equality|hyperpage}{48}
-\indexentry{<@\texttt{<}!less than|hyperpage}{48}
-\indexentry{>@\texttt{>}!greater than|hyperpage}{48}
-\indexentry{\&\&@\texttt{\&\&}!short-circuit and|hyperpage}{48}
-\indexentry{barbar@\texttt{\textbar\textbar}!short-circuit or|hyperpage}{48}
-\indexentry{.@\texttt{.}!field access|hyperpage}{48}
-\indexentry{[@\texttt{[]}!array access|hyperpage}{48}
-\indexentry{\{:\}@\texttt{\{hi:lo\}}!bit range|hyperpage}{48}
+\indexentry{=@\texttt{=}!equality|hyperpage}{49}
+\indexentry{<@\texttt{<}!less than|hyperpage}{49}
+\indexentry{>@\texttt{>}!greater than|hyperpage}{49}
+\indexentry{\&\&@\texttt{\&\&}!short-circuit and|hyperpage}{49}
+\indexentry{barbar@\texttt{\textbar\textbar}!short-circuit or|hyperpage}{49}
+\indexentry{.@\texttt{.}!field access|hyperpage}{49}
+\indexentry{[@\texttt{[]}!array access|hyperpage}{49}
+\indexentry{\{:\}@\texttt{\{hi:lo\}}!bit range|hyperpage}{49}
 \indexentry{bitsize@\texttt{bitsize}|hyperpage}{49}
 \indexentry{bytesize@\texttt{bytesize}|hyperpage}{49}
 \indexentry{first@\texttt{first}|hyperpage}{49}
@@ -152,17 +151,17 @@
 \indexentry{pack@\texttt{pack}|hyperpage}{49}
 \indexentry{some@\texttt{some}|hyperpage}{49}
 \indexentry{unpack@\texttt{unpack}|hyperpage}{49}
-\indexentry{b2i@\texttt{b2i}!bool to int|hyperpage}{49}
-\indexentry{i2b@\texttt{i2b}!int to bool|hyperpage}{49}
-\indexentry{min@\texttt{min}|hyperpage}{49}
-\indexentry{max@\texttt{max}|hyperpage}{49}
-\indexentry{abs@\texttt{abs}|hyperpage}{49}
-\indexentry{log2@\texttt{log2}|hyperpage}{49}
-\indexentry{string@\texttt{string}!conversion function|hyperpage}{49}
-\indexentry{var@\texttt{var}!block|hyperpage}{50}
-\indexentry{begin@\texttt{begin}!block|hyperpage}{50}
-\indexentry{end@\texttt{end}!block|hyperpage}{50}
-\indexentry{block|hyperpage}{50}
+\indexentry{b2i@\texttt{b2i}!bool to int|hyperpage}{50}
+\indexentry{i2b@\texttt{i2b}!int to bool|hyperpage}{50}
+\indexentry{min@\texttt{min}|hyperpage}{50}
+\indexentry{max@\texttt{max}|hyperpage}{50}
+\indexentry{abs@\texttt{abs}|hyperpage}{50}
+\indexentry{log2@\texttt{log2}|hyperpage}{50}
+\indexentry{string@\texttt{string}!conversion function|hyperpage}{50}
+\indexentry{var@\texttt{var}!block|hyperpage}{51}
+\indexentry{begin@\texttt{begin}!block|hyperpage}{51}
+\indexentry{end@\texttt{end}!block|hyperpage}{51}
+\indexentry{block|hyperpage}{51}
 \indexentry{channel!operations|hyperpage}{52}
 \indexentry{"!@\texttt{"!}!send statement|hyperpage}{52}
 \indexentry{statement!send|hyperpage}{52}

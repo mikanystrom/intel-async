@@ -42,7 +42,6 @@
 \indexentry{type!nil|hyperpage}{20}
 \indexentry{nil|hyperpage}{20}
 \indexentry{channel|hyperpage}{20}
-\indexentry{slack|hyperpage}{20}
 \indexentry{type!process|hyperpage}{21}
 \indexentry{process type|hyperpage}{21}
 \indexentry{port!array|hyperpage}{21}
@@ -124,21 +123,21 @@
 \indexentry{division!truncated|hyperpage}{46}
 \indexentry{division!floored|hyperpage}{46}
 \indexentry{conditional expression|hyperpage}{47}
-\indexentry{nondeterministic value|hyperpage}{47}
-\indexentry{operator!bitwise|hyperpage}{47}
-\indexentry{operator!logical|hyperpage}{47}
-\indexentry{short-circuit evaluation|hyperpage}{48}
-\indexentry{bit-range|hyperpage}{48}
+\indexentry{nondeterministic value|hyperpage}{48}
+\indexentry{operator!bitwise|hyperpage}{48}
+\indexentry{operator!logical|hyperpage}{48}
+\indexentry{short-circuit evaluation|hyperpage}{49}
+\indexentry{bit-range|hyperpage}{49}
 \indexentry{type operation|hyperpage}{49}
 \indexentry{pack|hyperpage}{49}
 \indexentry{unpack|hyperpage}{49}
-\indexentry{b2i|hyperpage}{49}
-\indexentry{i2b|hyperpage}{49}
-\indexentry{conversion!bool to int|hyperpage}{49}
-\indexentry{built-in function|hyperpage}{49}
-\indexentry{simulation-only function|hyperpage}{50}
-\indexentry{block|hyperpage}{50}
-\indexentry{scope|hyperpage}{50}
+\indexentry{b2i|hyperpage}{50}
+\indexentry{i2b|hyperpage}{50}
+\indexentry{conversion!bool to int|hyperpage}{50}
+\indexentry{built-in function|hyperpage}{50}
+\indexentry{simulation-only function|hyperpage}{51}
+\indexentry{block|hyperpage}{51}
+\indexentry{scope|hyperpage}{51}
 \indexentry{channel!operation|hyperpage}{52}
 \indexentry{send|hyperpage}{52}
 \indexentry{receive|hyperpage}{52}
@@ -164,17 +163,17 @@
 \indexentry{contract!invariant|hyperpage}{55}
 \indexentry{compilation unit|hyperpage}{57}
 \indexentry{source file|hyperindexformat{\see{compilation unit}}}{57}
-\indexentry{Modula-3!interoperability|hyperpage}{66}
-\indexentry{external procedure!binding|hyperpage}{66}
-\indexentry{external procedure!language target|hyperpage}{66}
-\indexentry{foreign function interface|hyperpage}{67}
-\indexentry{external procedure!restrictions|hyperpage}{68}
-\indexentry{guard|hyperindexformat{\see{guarded command}}}{70}
-\indexentry{deterministic selection|hyperindexformat{\see{selection, deterministic}}}{70}
-\indexentry{nondeterministic selection|hyperindexformat{\see{selection, nondeterministic}}}{70}
-\indexentry{loop|hyperindexformat{\see{repetition}}}{70}
-\indexentry{forward declaration|hyperindexformat{\see{scope, unordered declarations}}}{70}
-\indexentry{information hiding|hyperindexformat{\see{opaque type}}}{70}
-\indexentry{rendezvous|hyperindexformat{\see{channel, operation}}}{70}
-\indexentry{wire|hyperindexformat{\see{shared variable}}}{70}
-\indexentry{testbench|hyperindexformat{\see{environment block}}}{70}
+\indexentry{Modula-3!interoperability|hyperpage}{67}
+\indexentry{external procedure!binding|hyperpage}{67}
+\indexentry{external procedure!language target|hyperpage}{67}
+\indexentry{foreign function interface|hyperpage}{68}
+\indexentry{external procedure!restrictions|hyperpage}{69}
+\indexentry{guard|hyperindexformat{\see{guarded command}}}{71}
+\indexentry{deterministic selection|hyperindexformat{\see{selection, deterministic}}}{71}
+\indexentry{nondeterministic selection|hyperindexformat{\see{selection, nondeterministic}}}{71}
+\indexentry{loop|hyperindexformat{\see{repetition}}}{71}
+\indexentry{forward declaration|hyperindexformat{\see{scope, unordered declarations}}}{71}
+\indexentry{information hiding|hyperindexformat{\see{opaque type}}}{71}
+\indexentry{rendezvous|hyperindexformat{\see{channel, operation}}}{71}
+\indexentry{wire|hyperindexformat{\see{shared variable}}}{71}
+\indexentry{testbench|hyperindexformat{\see{environment block}}}{71}

@@ -659,6 +659,212 @@ without redesign.  Each mode shares the front end (parse,
 elaborate, adapt); only the final code generation step differs.
 
 %======================================================================
+\section{Complete Package Inventory}
+\label{sec:inventory}
+%======================================================================
+
+This section lists every CAST-3 design file and its proposed
+package assignment.  The tree contains 80 \texttt{.cast3}
+design files, 106~interpreter test files, and 50~MIPS acceptance
+test hex files.
+
+\subsection{Infrastructure Packages}
+
+These packages are part of the compiler toolchain, not
+user-visible designs.  They already exist as CM3 packages.
+
+\begin{center}\small
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule
+Package & Type & Contents \\
+\midrule
+\texttt{cast3parse} & library & \texttt{cast3fe} parser binary,
+  grammar, lexer, semantic actions \\
+\texttt{cast3elaborate} & library & Elaborator (Scheme):
+  generics, imports, constants, type checking \\
+\texttt{cast3c} & program & CHP-3 compiler binary: adapter,
+  9-pass compiler, M3 codegen, topology \\
+\texttt{cast3runtime} & library & Cast* type hierarchy for
+  FFI boundary \\
+\texttt{cast3interp} & program & CHP-3 interpreter binary \\
+\texttt{cspclib} & library & Shared \texttt{cspc} compiler
+  back end (passes, codegen) \\
+\texttt{cspsimlib} & library & CSP simulation runtime
+  (scheduler, channels, compiled processes) \\
+\texttt{cspgrammar} & library & CSP AST types \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{MiniMIPS Packages}
+
+The MiniMIPS processor is the largest validated design
+(approximately 1,200~lines across 15~files).
+
+\begin{center}\small
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule
+Package & Type & Contents \\
+\midrule
+\texttt{mipslib} & cast3\_library &
+  \texttt{MipsTypes}, \texttt{ArithOps}, \texttt{MipsArith}
+  (= \texttt{ArithOps(32)}), \texttt{MipsExecute} \\
+\texttt{mips-seq} & cast3\_simulation &
+  \texttt{MipsSeq} (monolithic), \texttt{Loader},
+  \texttt{ResultSink}; top: \texttt{MiniMIPS} \\
+\texttt{mips-pipeline} & cast3\_simulation &
+  \texttt{Fetch}, \texttt{Decode}, \texttt{Execute},
+  \texttt{MemStage}, \texttt{Writeback}, \texttt{RegFile},
+  \texttt{DataMem}, \texttt{Loader}, \texttt{ResultSink};
+  top: \texttt{MiniMipsPipeline} \\
+\texttt{mips-levels} & cast3\_library &
+  \texttt{MipsMath}, \texttt{MipsBits},
+  \texttt{MipsChunked} (abstraction levels) \\
+\texttt{mips-refinement} & cast3\_verification &
+  \texttt{MipsPipelineRefinesSeq}
+  (pipeline refines sequential) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Note: \texttt{MipsArith.cast3} does not currently exist.
+It must be created as a one-line generic instantiation:
+
+\begin{lstlisting}[language=CHP]
+interface MipsArith = ArithOps(32) end MipsArith.
+\end{lstlisting}
+
+Several pipeline processes \texttt{import MipsArith}, which
+currently fails because the file is missing.
+
+\subsection{Floating-Point Packages}
+
+The FP designs span 36~files (13~top-level, 23~pipeline stages).
+Many have never been executed.
+
+\begin{center}\small
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule
+Package & Type & Contents \\
+\midrule
+\texttt{fplib} & cast3\_library &
+  \texttt{FPTypes} (parameterized by $E$, $M$) \\
+\texttt{fp-add} & cast3\_library &
+  \texttt{FPAddGeneric} (monolithic adder),
+  \texttt{FPAddIntf} (interface-parameterized variant) \\
+\texttt{fp-mul} & cast3\_library &
+  \texttt{FPMulIntf} (monolithic multiplier) \\
+\texttt{fp-convert} & cast3\_library &
+  \texttt{FPConvert} (spec),
+  \texttt{FPConvertImpl} (hardware) \\
+\texttt{fp-instances} & cast3\_library &
+  \texttt{SP=FPTypes}, \texttt{DP=FPTypes},
+  \texttt{HP=FPTypes},
+  \texttt{FPAddSP=FPAddGeneric},
+  \texttt{FPAddDP=...}, \texttt{FPAddHP=...},
+  \texttt{FPAddBF16=...} \\
+\texttt{fp-add-pipeline} & cast3\_simulation &
+  \texttt{FPPipelineTypes}, \texttt{FPUnpack},
+  \texttt{FPAlign}, \texttt{FPAddMantissa},
+  \texttt{FPNormalize}, \texttt{FPRound}, \texttt{FPPack};
+  top: \texttt{FPAddPipeline} \\
+\texttt{fp-mul-pipeline} & cast3\_simulation &
+  \texttt{FPMulUnpack}, \texttt{FPMulMultiply},
+  \texttt{FPMulNormalize}, \texttt{FPMulRound},
+  \texttt{FPMulPack};
+  top: \texttt{FPMulPipeline} \\
+\texttt{fp-fma-pipeline} & cast3\_simulation &
+  \texttt{FPFMATypes}, \texttt{FPFMAUnpack}, ...,
+  \texttt{FPFMAPack};
+  top: \texttt{FPFMAPipeline} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Status note.}  Only \texttt{FPAddGeneric} with the
+\texttt{SP} instantiation has been tested end-to-end
+(interpreter and compiler).  The pipeline stages, multiplier,
+FMA, converter, and non-SP instantiations have never been
+executed.
+
+\subsection{Small Design Packages}
+
+These are small, self-contained designs, each naturally a
+single package.
+
+\begin{center}\small
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule
+Package & Type & Contents \\
+\midrule
+\texttt{gcd} & cast3\_simulation &
+  \texttt{GCDTypes}, \texttt{GCD} \\
+\texttt{gcd-levels} & cast3\_library &
+  \texttt{GcdMath}, \texttt{GcdBits} \\
+\texttt{sha256} & cast3\_simulation &
+  \texttt{SHA256Types}, \texttt{SHA256Compress},
+  \texttt{SHA256Top} \\
+\texttt{uart} & cast3\_simulation &
+  \texttt{UartTypes}, \texttt{UartTx}, \texttt{UartTxTb} \\
+\texttt{buf-pipeline} & cast3\_simulation &
+  \texttt{BufPipeline} \\
+\texttt{bundler} & cast3\_simulation &
+  \texttt{BundlerTypes}, \texttt{WordToChunks},
+  \texttt{ChunksToWord}, \texttt{BundlerTest} \\
+\texttt{cdc} & cast3\_simulation &
+  \texttt{CDCFifo} \\
+\texttt{counter} & cast3\_simulation &
+  \texttt{CounterSpec}, \texttt{CounterImpl} \\
+\texttt{adder} & cast3\_simulation &
+  \texttt{BitSlice} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Status note.}  None of these designs have been tested
+through the compiler.  They parse correctly through
+\texttt{cast3fe} but have not been elaborated or simulated.
+
+\subsection{Test Packages}
+
+\begin{center}\small
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule
+Package & Type & Contents \\
+\midrule
+\texttt{cast3-interp-tests} & test &
+  106 \texttt{.cast3} files testing individual language
+  features (arithmetic, arrays, channels, loops, etc.)
+  through the interpreter \\
+\texttt{cast3-parse-tests} & test &
+  825 \texttt{.cast3} files testing parser acceptance
+  and rejection \\
+\texttt{mips-acceptance} & test &
+  50 \texttt{.hex} files testing individual MIPS~I
+  instruction semantics through the compiled pipeline \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Summary}
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Category & Packages \\
+\midrule
+Infrastructure & 8 \\
+MiniMIPS & 5 \\
+Floating point & 8 \\
+Small designs & 9 \\
+Tests & 3 \\
+\midrule
+\textbf{Total} & \textbf{33} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
 \section{Proposed Implementation}
 \label{sec:impl}
 %======================================================================
