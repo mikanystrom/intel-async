@@ -2935,13 +2935,19 @@ R!x;          (* send x on output port R *)
 L?y;          (* receive into y from input port L *)
 \end{lstlisting}
 
-The send expression must be assignment-compatible with the port's type
-(see~\S\ref{sec:assignability}).  The receive target must be a
-writable designator whose type is assignable from the port's type.
+A send/receive pair \texttt{R!y} \texttt{||} \texttt{L?x} has
+the semantics of the assignment \texttt{x := y}: the value of
+\texttt{y} is assigned to \texttt{x} through the channel.  The
+same assignability rules apply (see~\S\ref{sec:assignability}).
+In particular, sending an unbounded integer on a \keyword{bits[W]}
+port truncates silently (no error), exactly as assignment to a
+\keyword{bits[W]} variable does.  Sending a value that exceeds
+the range of a \keyword{nat[lo..hi]} port is a checked runtime
+error, exactly as for \keyword{nat} assignment.
 
 If the channel is not ready, the sender or receiver is suspended
-until the other end is ready (rendezvous).  See the slack
-semantics in~\S\ref{ch:types} for the synchronization constraint.
+until the other end is ready.  See the slack semantics
+in~\S\ref{ch:types} for the synchronization constraint.
 
 \section{Receive-Discard}
 \index[syntax]{?@\texttt{?}!receive-discard}
