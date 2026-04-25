@@ -1281,6 +1281,17 @@
         (newline)
         (do-m3!)
 
+        ;; Step 8b: Patch .imports for array element types.
+        ;; do-m3! may miss UIntN types used by array elements because
+        ;; compile! unwraps arrays to element types in the-decls.
+        ;; Scan the .m3 file for IMPORT UIntN references and add any
+        ;; missing ones to the .imports file.
+        (if (chp3-mode?)
+            (let* ((root (m3-ident (string->symbol proc-name)))
+                   (m3fn (string-append (build-dir) root ".m3"))
+                   (ipfn (string-append (build-dir) root ".imports")))
+              (cast3c-patch-imports! m3fn ipfn)))
+
         ;; Step 9: Write compiled procedures to companion file
         (if (> (string-length proc-code) 0)
             (let* ((root (m3-ident (string->symbol proc-name)))
@@ -1301,7 +1312,7 @@
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
-        'ok))))))))))  ;; extra )) closes the begin + if for normal CHP branch
+        'ok))))))))))  ;; closes nested lets + define
 
 
 ;; ===================================================================
@@ -2488,5 +2499,46 @@
     (if (>= idx 0)
         (substring path 0 idx)
         ".")))
+
+;; ===================================================================
+;; Patch .imports for array element types
+;; ===================================================================
+;;
+;; do-m3! may miss UIntN types used by array element declarations.
+;; This scans the .m3 file for "UIntN." patterns (indicating use of
+;; a UIntN type module) and adds missing entries to the .imports file.
+
+(define (cast3c-patch-imports! m3fn ipfn)
+  ;; Extract UIntN widths from the .m3 file via shell, format as Scheme list
+  (let ((tmp "/tmp/cast3c-patch-imports.txt"))
+    (system (string-append
+      "grep -oE 'UInt[0-9]+' " m3fn
+      " | sed 's/UInt//' | sort -un"
+      " | tr '\\n' ' '"
+      " | sed 's/^/(/' | sed 's/$/)/' > " tmp))
+    (let ((current (call-with-input-file ipfn read))
+          (widths (call-with-input-file tmp read))
+          (needed '()))
+      (if (pair? widths)
+          (for-each
+           (lambda (n)
+             (if (number? n)
+                 (begin
+                   (if (not (member (cons 'UInt n) current))
+                       (set! needed (cons (cons 'UInt n) needed)))
+                   (if (not (member (cons 'UIntOps n) current))
+                       (set! needed (cons (cons 'UIntOps n) needed))))))
+           widths))
+      (if (not (null? needed))
+          (let ((final (append current needed)))
+            (let ((port (open-output-file ipfn)))
+              (write final port)
+              (newline port)
+              (close-output-port port))
+            (display (string-append "cast3c: patched imports with "
+                                    (number->string (length needed))
+                                    " missing type(s)"))
+            (newline)))
+      (system (string-append "rm -f " tmp)))))
 
 (display "cast3c-driver.scm loaded.") (newline)
