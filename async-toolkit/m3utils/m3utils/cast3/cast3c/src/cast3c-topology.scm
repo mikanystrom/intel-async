@@ -113,46 +113,47 @@
 ;; ===================================================================
 
 ;; Find the top-level process (the one with a subcells block).
-;; Symbol comparison helper — handles scompiled vs runtime atoms.
-(define (tag=? item tag-str)
-  (and (pair? item)
-       (let ((t (car item)))
-         (cond ((symbol? t) (string=? (symbol->string t) tag-str))
-               ((string? t) (string=? t tag-str))
-               (else #f)))))
-
 (define (cast3c-find-top-process design)
   (let loop ((items (cdr design)))
     (cond
       ((null? items) #f)
-      ((tag=? (car items) "process")
+      ((and (pair? (car items))
+            (eq? (car (car items)) 'process))
        (let ((proc (car items)))
+         ;; Check if this process has a subcells block
          (let check ((blocks (if (> (length proc) 4)
                                  (cdr (cdddr proc))
                                  '())))
            (cond
              ((null? blocks) (loop (cdr items)))
-             ((tag=? (car blocks) "subcells") proc)
+             ((and (pair? (car blocks))
+                   (eq? (car (car blocks)) 'subcells))
+              proc)
              (else (check (cdr blocks)))))))
       (else (loop (cdr items))))))
 
+;; Find a standalone (topology "Name" ...) node in the flat-design.
+;; The elaborator emits this when expanding subcells into separate
+;; process entries — the topology node preserves the wiring info.
 (define (cast3c-find-topology-node design)
   (let loop ((items (cdr design)))
     (cond
       ((null? items) #f)
-      ((tag=? (car items) "topology") (car items))
+      ((and (pair? (car items))
+            (eq? (car (car items)) 'topology))
+       (car items))
       (else (loop (cdr items))))))
 
 ;; Find a leaf process by module name or type name in the flat-design.
 ;; Tries module name first (exact match on cadr), then type name (caddr).
+;; Find a process definition by name in the design.
+;; Uses string comparison on the tag to avoid symbol interning
+;; issues between compiled and interpreted modules.
 (define (cast3c-find-process-by-name design name)
-  ;; Use string=? for symbol comparison — handles scompiled vs runtime atoms.
-  (define (tag-process? item)
-    (and (pair? item)
-         (let ((tag (car item)))
-           (or (eq? tag 'process)
-               (and (symbol? tag)
-                    (string=? (symbol->string tag) "process"))))))
+  (define (process-node? item)
+    (and (pair? item) (> (length item) 4)
+         (symbol? (car item))
+         (string=? (symbol->string (car item)) "process")))
   ;; First pass: match by module name (cadr)
   (let loop ((items (cdr design)))
     (cond
@@ -161,12 +162,11 @@
        (let loop2 ((items (cdr design)))
          (cond
            ((null? items) #f)
-           ((and (tag=? (car items) "process")
-                 (> (length (car items)) 2)
+           ((and (process-node? (car items))
                  (equal? (caddr (car items)) name))
             (car items))
            (else (loop2 (cdr items))))))
-      ((and (tag=? (car items) "process")
+      ((and (process-node? (car items))
             (equal? (cadr (car items)) name))
        (car items))
       (else (loop (cdr items))))))
@@ -321,6 +321,18 @@
      (if (eq? (cadr expr) 'true) 1 0))
     (else #f)))
 
+;; Find a .cast3 source file by process name in the search path.
+;; Returns the full path or #f.
+(define (find-source-file proc-name)
+  (let ((filename (string-append proc-name ".cast3")))
+    (let try-dir ((dirs *elab-search-path*))
+      (if (null? dirs)
+          #f
+          (let ((path (string-append (car dirs) "/" filename)))
+            (if (= 0 (system (string-append "test -f '" path "'")))
+                path
+                (try-dir (cdr dirs))))))))
+
 ;; Main topology extraction.
 ;; design: (flat-design (process ...) (process ...) ...)
 ;; Returns a topology record.
@@ -393,12 +405,15 @@
                    (port-names
                     (cond
                       (proc-def (cast3c-get-port-names proc-def))
-                      ;; Fallback: extract from parsed source file
+                      ;; Fallback: re-parse the source file to get port names
                       (else
-                       (let ((cached (*elab-parsed-files* 'retrieve proc-name)))
-                         (if (eq? cached '*hash-table-search-failed*)
-                             '()
-                             (cast3c-get-port-names-from-parsed cached))))))
+                       (let ((path (find-source-file proc-name)))
+                         (if path
+                             (let ((fresh (parse-cast3-file path)))
+                               (if fresh
+                                   (cast3c-get-port-names-from-parsed fresh)
+                                   '()))
+                             '())))))
                    ;; Get the bindings clause
                    ;; For (instance): look for (bindings ...) in children,
                    ;;   OR extract actuals from (instantiated-type ... (actuals ...))
@@ -529,6 +544,231 @@
 
 
 ;; ===================================================================
+;; 2b. Flatten hierarchical topology
+;; ===================================================================
+;;
+;; When a topology instance references a proc-type that itself has a
+;; (topology ...) node in the flat design, inline that sub-topology:
+;; replace the single instance with its sub-channels (prefixed by
+;; instance name) and sub-instances, mapping the outer bindings to
+;; the inner topology's external ports.
+
+(define (cast3c-flatten-topology topology flat-design)
+  ;; Collect all topology nodes from the flat design, keyed by name
+  (define sub-topos '())
+  (for-each
+   (lambda (node)
+     (if (and (pair? node) (eq? (car node) 'topology))
+         (set! sub-topos (cons (cons (cadr node) node) sub-topos))))
+   (cdr flat-design))
+
+  ;; If no sub-topologies, nothing to flatten
+  (if (null? sub-topos)
+      topology
+      (let ((sys-name (topo-name topology))
+            (new-channels (topo-channels topology))
+            (new-instances '())
+            (new-straps (topo-straps topology)))
+
+        (for-each
+         (lambda (inst)
+           (let* ((iname (tinst-name inst))
+                  (ptype (tinst-proc-type inst))
+                  (bindings (tinst-bindings inst))
+                  (sub-entry (assoc ptype sub-topos)))
+
+             (if (not sub-entry)
+                 ;; Leaf instance — keep as-is
+                 (set! new-instances (cons inst new-instances))
+
+                 ;; Hierarchical instance — inline sub-topology
+                 (let* ((sub-topo-node (cdr sub-entry))
+                        ;; Extract the sub-topology using the same extractor
+                        (sub-topo (cast3c-extract-topology-from-node
+                                   sub-topo-node flat-design))
+                        (sub-channels (topo-channels sub-topo))
+                        (sub-instances (topo-instances sub-topo))
+                        ;; Build port→channel mapping from outer bindings.
+                        ;; The outer bindings map formal port names to
+                        ;; channels in the parent scope.
+                        (port-map (map (lambda (b)
+                                        (cons (tbind-port b)
+                                              (tbind-channel b)))
+                                      bindings)))
+
+                   ;; Add prefixed sub-channels (internal channels only)
+                   (for-each
+                    (lambda (ch)
+                      (let* ((cname (tchan-name ch))
+                             ;; If this channel is an external port of the
+                             ;; sub-topology, it maps to a parent channel
+                             (mapped (assoc cname port-map)))
+                        (if (not mapped)
+                            ;; Internal channel — prefix with instance name
+                            (set! new-channels
+                                  (cons (make-topo-channel
+                                         (string-append iname "_" cname)
+                                         (tchan-width ch)
+                                         (tchan-slack ch))
+                                        new-channels)))))
+                    sub-channels)
+
+                   ;; Add sub-instances with remapped bindings
+                   (for-each
+                    (lambda (si)
+                      (let* ((si-bindings (tinst-bindings si))
+                             ;; Remap each binding's channel name:
+                             ;; - If it maps to an external port, use
+                             ;;   the parent's channel name
+                             ;; - Otherwise, prefix with instance name
+                             (remapped
+                              (map (lambda (b)
+                                     (let* ((chan (tbind-channel b))
+                                            (mapped (assoc chan port-map)))
+                                       (make-topo-binding
+                                        (tbind-port b)
+                                        (if mapped
+                                            (cdr mapped)
+                                            (string-append iname "_" chan)))))
+                                   si-bindings)))
+                        (set! new-instances
+                              (cons (make-topo-instance
+                                     (string-append iname "." (tinst-name si))
+                                     (tinst-proc-type si)
+                                     remapped)
+                                    new-instances))))
+                    sub-instances)))))
+         (topo-instances topology))
+
+        (make-topology sys-name
+                       new-channels
+                       (reverse new-instances)
+                       new-straps))))
+
+;; Extract topology from a standalone (topology "Name" items...) node.
+;; This is a lightweight version of cast3c-extract-topology that
+;; works on an already-extracted topology node rather than scanning
+;; the whole design for a process with subcells.
+(define (cast3c-extract-topology-from-node topo-node flat-design)
+  (let ((name (cadr topo-node))
+        (items (cddr topo-node))
+        (channels '())
+        (instances '())
+        (straps '()))
+
+    (for-each
+     (lambda (item)
+       (cond
+         ;; Channel declaration
+         ((and (pair? item) (eq? (car item) 'chan-decl))
+          (let* ((cname (cadr item))
+                 (ctype (caddr item))
+                 (width (if (and (pair? ctype) (eq? (car ctype) 'channel-type))
+                            (cast3c-channel-type-width ctype)
+                            32))
+                 (slack-clause (cdddr item))
+                 (slack (if (and (not (null? slack-clause))
+                                 (pair? (car slack-clause))
+                                 (eq? (caar slack-clause) 'slack))
+                            (cast3c-extract-slack-value (cadr (car slack-clause)))
+                            *cast3c-default-slack*)))
+            (set! channels (cons (make-topo-channel cname width slack) channels))))
+
+         ;; Instance
+         ((and (pair? item) (eq? (car item) 'instance))
+          (let* ((inst-name (cadr item))
+                 (type-expr (caddr item))
+                 (proc-name-raw (cast3c-instance-proc-name type-expr))
+                 (proc-name (or proc-name-raw
+                                (cast3c-instance-source-intf item)
+                                inst-name))
+                 ;; Get port names from process def or parsed file
+                 (proc-def (cast3c-find-process-by-name flat-design proc-name))
+                 (port-names
+                  (cond
+                    (proc-def (cast3c-get-port-names proc-def))
+                    (else
+                     (let ((path (find-source-file proc-name)))
+                       (if path
+                           (let ((fresh (parse-cast3-file path)))
+                             (if fresh
+                                 (cast3c-get-port-names-from-parsed fresh)
+                                 '()))
+                           '())))))
+                 ;; Get binding expressions from instantiated-type actuals
+                 (binding-exprs
+                  (if (and (pair? type-expr)
+                           (eq? (car type-expr) 'instantiated-type))
+                      (let ((actuals-node
+                             (let find-a ((r (cdr type-expr)))
+                               (cond ((null? r) #f)
+                                     ((and (pair? (car r))
+                                           (eq? (car (car r)) 'actuals))
+                                      (car r))
+                                     (else (find-a (cdr r)))))))
+                        (if actuals-node (cdr actuals-node) '()))
+                      '()))
+                 ;; Pair port names with bindings
+                 (port-bindings '()))
+
+            (let pair-up ((pnames port-names) (bexprs binding-exprs))
+              (if (and (not (null? pnames)) (not (null? bexprs)))
+                  (let* ((pname (car pnames))
+                         (bexpr (car bexprs))
+                         (chan-name (cast3c-resolve-binding bexpr)))
+                    (if chan-name
+                        (set! port-bindings
+                              (cons (make-topo-binding pname chan-name)
+                                    port-bindings)))
+                    (pair-up (cdr pnames) (cdr bexprs)))))
+
+            (set! instances
+                  (cons (make-topo-instance
+                         inst-name proc-name (reverse port-bindings))
+                        instances))))
+
+         (else #f)))
+     items)
+
+    ;; Resolve channel widths from process port types
+    (let ((chan-width-map '()))
+      (for-each
+       (lambda (inst)
+         (let* ((ptype (tinst-proc-type inst))
+                (proc-def (cast3c-find-process-by-name flat-design ptype)))
+           (if proc-def
+               (let* ((ports (cast3c-get-ports proc-def))
+                      (bindings (tinst-bindings inst)))
+                 (for-each
+                  (lambda (b)
+                    (let* ((port-name (tbind-port b))
+                           (chan-name (tbind-channel b))
+                           (port-entry
+                            (let ploop ((ps ports))
+                              (cond
+                                ((null? ps) #f)
+                                ((equal? (cadr (car ps)) port-name) (car ps))
+                                (else (ploop (cdr ps)))))))
+                      (if port-entry
+                          (let ((w (cast3c-type-bit-width (cadddr port-entry))))
+                            (if (and (number? w) (> w 0))
+                                (if (not (assoc chan-name chan-width-map))
+                                    (set! chan-width-map
+                                          (cons (cons chan-name w)
+                                                chan-width-map))))))))
+                  bindings)))))
+       (reverse instances))
+
+      (let ((resolved (map (lambda (ch)
+                             (let ((r (assoc (tchan-name ch) chan-width-map)))
+                               (if r
+                                   (make-topo-channel (tchan-name ch) (cdr r) (tchan-slack ch))
+                                   ch)))
+                           (reverse channels))))
+        (make-topology name resolved (reverse instances) (reverse straps))))))
+
+
+;; ===================================================================
 ;; 3. Generate top-level M3 module
 ;; ===================================================================
 
@@ -638,6 +878,29 @@
     (emit "PROCEDURE BuildSimulation(restrict : TextSet.T := NIL) =" nl)
     (emit "  VAR" nl)
 
+    ;; Collect external port channels: bindings that reference channels
+    ;; not in the chan-decl list. These are ports of the top-level
+    ;; process (e.g. LoadAddr, LoadData, Result). Default to UInt32Chan
+    ;; with slack 1.
+    (let* ((known-names (map tchan-name channels))
+           (ext-chans
+            (let ((seen '()) (result '()))
+              (for-each
+               (lambda (inst)
+                 (for-each
+                  (lambda (b)
+                    (let ((cname (tbind-channel b)))
+                      (if (and (not (member cname known-names))
+                               (not (member cname seen)))
+                          (begin
+                            (set! seen (cons cname seen))
+                            (set! result
+                                  (cons (make-topo-channel cname 32 1) result))))))
+                  (tinst-bindings inst)))
+               instances)
+              (reverse result)))
+           (all-channels (append channels ext-chans)))
+
     ;; Channel variable declarations
     (let ((cid 0))
       (for-each
@@ -649,7 +912,7 @@
                  (number->string cid) ", slack := "
                  (number->string (tchan-slack ch)) ");" nl)
            (set! cid (+ cid 1))))
-       channels))
+       all-channels))
 
     (emit "  BEGIN" nl)
 
@@ -705,7 +968,7 @@
     (emit "END " (m3-escape sys-name) "." nl)
 
     ;; Assemble output
-    (apply string-append (reverse lines))))
+    (apply string-append (reverse lines)))))
 
 
 ;; ===================================================================
@@ -772,36 +1035,8 @@
     (cast3c-reset-records!)
     (cast3c-process-type-defs! design)
 
-    ;; DEBUG: count processes after constant substitution
-    ;; Count processes using BOTH eq? and string=?
-    (let ((pc-eq 0) (pc-str 0))
-      (for-each (lambda (item)
-        (if (pair? item)
-            (begin
-              (if (eq? (car item) 'process) (set! pc-eq (+ pc-eq 1)))
-              (if (and (symbol? (car item))
-                       (string=? (symbol->string (car item)) "process"))
-                  (set! pc-str (+ pc-str 1))))))
-        (cdr design))
-      (display (string-append "DEBUG-CD: " (number->string (length (cdr design)))
-                              " items, eq?=" (number->string pc-eq)
-                              " str?=" (number->string pc-str))) (newline))
-
     ;; Check: does the design have subcells or a topology node (multi-process)?
     ;; If neither, fall through to single-process compilation.
-    (display (string-append "DEBUG-TOPO: design has " (number->string (length (cdr design))) " items")) (newline)
-    (display (string-append "DEBUG-TOPO: top=" (if (cast3c-find-top-process design) "Y" "N")
-                            " topo=" (if (cast3c-find-topology-node design) "Y" "N"))) (newline)
-    ;; Dump ALL item tags for debugging
-    (for-each (lambda (item)
-      (if (pair? item)
-          (begin (display "  TOPO-ITEM: tag=") (display (car item))
-                 (display " sym?=") (display (symbol? (car item)))
-                 (display " str?=") (display (string? (car item)))
-                 (if (and (pair? item) (> (length item) 1) (string? (cadr item)))
-                     (begin (display " name=") (display (cadr item))))
-                 (newline))))
-      (cdr design))
     (let ((top (cast3c-find-top-process design))
           (topo-node (cast3c-find-topology-node design)))
       (if (and (not top) (not topo-node))
@@ -810,11 +1045,14 @@
           ;; cast3c-compile-sexp! directly.
           (let* ((procs (cast3c-topo-filter
                          (lambda (p)
-                           (and (tag=? p "process")
+                           (and (pair? p) (eq? (car p) 'process)
+                                ;; Exclude non-chp processes (type-only etc.)
                                 (let has-chp ((blocks (if (> (length p) 4)
                                                           (cdr (cdddr p)) '())))
                                   (cond ((null? blocks) #f)
-                                        ((tag=? (car blocks) "chp") #t)
+                                        ((and (pair? (car blocks))
+                                              (eq? (car (car blocks)) 'chp))
+                                         #t)
                                         (else (has-chp (cdr blocks)))))))
                          (cdr design)))
                  (proc (if (pair? procs) (car procs) #f)))
@@ -852,11 +1090,8 @@
                   (already (assoc proc-type compiled-types)))
              (if (not already)
                  ;; Compile this process type
-                 (let* ((proc-def (begin
-                                    (display (string-append "DEBUG lookup: " proc-type " in design with " (number->string (length (cdr design))) " items"))
-                                    (newline)
-                                    (cast3c-find-process-by-name
-                                      design proc-type))))
+                 (let* ((proc-def (cast3c-find-process-by-name
+                                   design proc-type)))
                    (if proc-def
                        (let ((wrapper (cast3c-build-single-process-sexp
                                        proc-def)))
@@ -992,63 +1227,8 @@
          (topo-straps topology)))))
 
 
-;; ===================================================================
-;; 9. cast3c -topology entry point
-;; ===================================================================
-;;
-;; (cast3c-topology-one! "file.cast3" '("dir1" ...) "out-dir")
-;;
-;; Parses and elaborates a topology .cast3 file, extracts the subcells,
-;; and generates the top-level M3 wiring module.
-
-(define (cast3c-topology-one! root-file search-path out-dir)
-  (ensure-elaborator-loaded!)
-  (set! *build-dir* (string-append out-dir "/"))
-  (system (string-append "mkdir -p " *build-dir*))
-
-  (let* ((m3u (Env.Get "M3UTILS"))
-         (cast3-root (if m3u (string-append m3u "/cast3") "."))
-         (parser (string-append cast3-root "/parse/ARM64_DARWIN/cast3fe")))
-
-    (elab-set-parser! parser)
-    (elab-set-search-path! (append search-path
-                                   (list (file-directory root-file))
-                                   (list ".")))
-    (elab-reset-caches!)
-
-    (display (string-append "cast3c -topology: parsing " root-file)) (newline)
-    (let ((parsed (parse-cast3-file root-file)))
-      (if (not parsed)
-          (error (string-append "cast3c -topology: parse failed for " root-file)))
-
-      (display "cast3c -topology: elaborating...") (newline)
-      (let* ((flat (elaborate parsed)))
-
-        ;; Register type-defs from the design for struct table
-        (cast3c-reset-records!)
-        (cast3c-process-type-defs! flat)
-
-        ;; Extract topology
-        (display "cast3c -topology: extracting topology...") (newline)
-        (let ((topology (cast3c-extract-topology flat)))
-
-          ;; Build proc-modules list: each instance type maps to m3__Name
-          (let ((proc-modules
-                 (let loop ((insts (topo-instances topology)) (seen '()) (acc '()))
-                   (if (null? insts) (reverse acc)
-                       (let ((ptype (tinst-proc-type (car insts))))
-                         (if (assoc ptype seen)
-                             (loop (cdr insts) seen acc)
-                             (loop (cdr insts)
-                                   (cons (cons ptype ptype) seen)
-                                   (cons (cons ptype
-                                               (string-append "m3__" ptype))
-                                         acc))))))))
-
-            ;; Write the top-level module
-            (cast3c-write-toplevel! topology proc-modules)
-            (display (string-append "cast3c -topology: output in " *build-dir*))
-            (newline)))))))
+;; (First copy of cast3c-topology-one! removed — second copy below
+;;  has additional leaf-parsing logic and overrides it.)
 
 
 ;; ===================================================================
@@ -1104,6 +1284,123 @@
       (display (string-append "cast3c -gen-types: wrote " (number->string (length needed))
                               " type(s) to " *build-dir*))
       (newline))))
+
+
+;; ===================================================================
+;; cast3c -topology entry point
+;; ===================================================================
+;;
+;; (cast3c-topology-one! "file.cast3" '("dir1" ...) "out-dir")
+;;
+;; Parses and elaborates a topology .cast3 file, extracts the subcells,
+;; and generates the top-level M3 wiring module.
+
+(define (cast3c-topology-one! root-file search-path out-dir)
+  (ensure-elaborator-loaded!)
+  (set! *build-dir* (string-append out-dir "/"))
+  (system (string-append "mkdir -p " *build-dir*))
+
+  (let* ((m3u (Env.Get "M3UTILS"))
+         (cast3-root (if m3u (string-append m3u "/cast3") "."))
+         (parser (string-append cast3-root "/parse/ARM64_DARWIN/cast3fe")))
+
+    (elab-set-parser! parser)
+    ;; Root file directory first, then user search path, then cwd.
+    ;; This ensures we find the correct version of process files
+    ;; (e.g., pipeline/Fetch.cast3 before minimips/Fetch.cast3).
+    (elab-set-search-path! (append (list (file-directory root-file))
+                                   search-path
+                                   (list ".")))
+    (elab-reset-caches!)
+
+    (display (string-append "cast3c -topology: parsing " root-file)) (newline)
+    (let ((parsed (parse-cast3-file root-file)))
+      (if (not parsed)
+          (error (string-append "cast3c -topology: parse failed for " root-file)))
+
+      (display "cast3c -topology: elaborating...") (newline)
+      (let* ((flat (elaborate parsed)))
+
+        ;; Register type-defs from the design for struct table
+        (cast3c-reset-records!)
+        (cast3c-process-type-defs! flat)
+
+        ;; Parse leaf process files to populate the parsed-files cache.
+        ;; The elaborator doesn't include imported process definitions
+        ;; in the flat design, so we parse them here to get port names.
+        (let parse-leaf-procs ((nodes (cdr flat)))
+          (cond
+            ((null? nodes) #f)
+            ((and (pair? (car nodes))
+                  (eq? (car (car nodes)) 'process))
+             (let* ((proc (car nodes)))
+               ;; Look for subcells with instances
+               (let find-sub ((blocks (if (> (length proc) 4)
+                                          (cdr (cdddr proc)) '())))
+                 (cond
+                   ((null? blocks) #f)
+                   ((and (pair? (car blocks))
+                         (eq? (car (car blocks)) 'subcells))
+                    (for-each
+                     (lambda (item)
+                       (if (and (pair? item)
+                                (eq? (car item) 'instance))
+                           (let* ((type-expr (caddr item))
+                                  (proc-name (cast3c-instance-proc-name type-expr)))
+                             (if (and proc-name
+                                      (not (cast3c-find-process-by-name flat proc-name)))
+                                 ;; Parse the leaf file to cache it
+                                 (let ((filename (string-append proc-name ".cast3")))
+                                   (let try-dir ((dirs *elab-search-path*))
+                                     (if (not (null? dirs))
+                                         (let ((path (string-append (car dirs) "/" filename)))
+                                           (if (= 0 (system (string-append "test -f '" path "'")))
+                                               (begin
+                                                 (display (string-append
+                                                   "  topo: parsing " path
+                                                   " for port names"))
+                                                 (newline)
+                                                 (let ((parsed-leaf (parse-cast3-file path)))
+                                                   (if parsed-leaf
+                                                       (*elab-parsed-files* 'insert
+                                                         proc-name parsed-leaf))))
+                                               (try-dir (cdr dirs)))))))))))
+                     (cdr (car blocks))))
+                   (else (find-sub (cdr blocks))))))
+             (parse-leaf-procs (cdr nodes)))
+            (else (parse-leaf-procs (cdr nodes)))))
+
+        ;; Extract and flatten topology
+        (display "cast3c -topology: extracting topology...") (newline)
+        (let* ((raw-topology (cast3c-extract-topology flat))
+               (topology (cast3c-flatten-topology raw-topology flat)))
+
+          (if (not (= (length (topo-instances raw-topology))
+                      (length (topo-instances topology))))
+              (begin
+                (display (string-append "cast3c -topology: flattened "
+                  (number->string (length (topo-instances raw-topology)))
+                  " -> " (number->string (length (topo-instances topology)))
+                  " instances"))
+                (newline)))
+
+          ;; Build proc-modules list: each instance type maps to m3__Name
+          (let ((proc-modules
+                 (let loop ((insts (topo-instances topology)) (seen '()) (acc '()))
+                   (if (null? insts) (reverse acc)
+                       (let ((ptype (tinst-proc-type (car insts))))
+                         (if (assoc ptype seen)
+                             (loop (cdr insts) seen acc)
+                             (loop (cdr insts)
+                                   (cons (cons ptype ptype) seen)
+                                   (cons (cons ptype
+                                               (string-append "m3__" ptype))
+                                         acc))))))))
+
+            ;; Write the top-level module
+            (cast3c-write-toplevel! topology proc-modules)
+            (display (string-append "cast3c -topology: output in " *build-dir*))
+            (newline)))))))
 
 
 (display "cast3c-topology.scm loaded -- Phase F multi-process topology.")
