@@ -200,6 +200,32 @@ module Execute;
                 br_target := br.target
               end
 
+          [] op = OP_REGIMM ->
+              // REGIMM class: BLTZ(rt=0), BGEZ(rt=1), BLTZAL(rt=16), BGEZAL(rt=17)
+              // Non-standard rt values (e.g., 23=BGEZALL) are treated as NOP,
+              // matching the FCSP pipeline behavior.
+              begin
+                br_target := (pc + 4 + MipsArith.sign_ext(imm << 2, 18)) & MipsArith.MASK;
+                [ rt = 0 ->
+                    // BLTZ: taken if rs < 0 (signed)
+                    taken := rs_v >= MipsArith.SIGN_BIT
+                [] rt = 1 ->
+                    // BGEZ: taken if rs >= 0 (signed)
+                    taken := rs_v < MipsArith.SIGN_BIT
+                [] rt = 16 ->
+                    // BLTZAL: taken if rs < 0 (signed), link $ra
+                    taken := rs_v >= MipsArith.SIGN_BIT;
+                    do_write := true; dest := 31;
+                    result := (pc + 8) & MipsArith.MASK
+                [] rt = 17 ->
+                    // BGEZAL: taken if rs >= 0 (signed), link $ra
+                    taken := rs_v < MipsArith.SIGN_BIT;
+                    do_write := true; dest := 31;
+                    result := (pc + 8) & MipsArith.MASK
+                [] else -> skip
+                ]
+              end
+
           [] op in jump_ops ->
               var ji : jtype_fields;
               var jr : MipsExecute.jump_result;

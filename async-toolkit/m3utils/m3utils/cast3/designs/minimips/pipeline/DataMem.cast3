@@ -27,6 +27,7 @@ module DataMem;
   chp {
     var mem  : dmem_t;
     var addr : word;
+    var a    : word;
     var wdata : word;
     var wen  : bool;
     var size : bits[2];
@@ -37,29 +38,37 @@ module DataMem;
         dm_wen   ? wen;
         dm_size  ? size;
 
+        // Mask address to 16 bits (64KB address space).
+        // Word operations align to 4-byte boundary.
         [ wen ->
             // Store: little-endian byte write (MIPSEL convention)
             [ size = 2 ->
-                mem[addr]     := wdata & 16_FF;
-                mem[addr + 1] := (wdata >> 8) & 16_FF;
-                mem[addr + 2] := (wdata >> 16) & 16_FF;
-                mem[addr + 3] := (wdata >> 24) & 16_FF
+                a := addr & 16_FFFC;
+                mem[a]     := wdata & 16_FF;
+                mem[a + 1] := (wdata >> 8) & 16_FF;
+                mem[a + 2] := (wdata >> 16) & 16_FF;
+                mem[a + 3] := (wdata >> 24) & 16_FF
             [] size = 1 ->
-                mem[addr]     := wdata & 16_FF;
-                mem[addr + 1] := (wdata >> 8) & 16_FF
+                a := addr & 16_FFFE;
+                mem[a]     := wdata & 16_FF;
+                mem[a + 1] := (wdata >> 8) & 16_FF
             [] else ->
-                mem[addr] := wdata & 16_FF
+                a := addr & 16_FFFF;
+                mem[a] := wdata & 16_FF
             ];
             dm_rdata ! 0
         [] else ->
             // Load: little-endian byte read (MIPSEL convention)
             [ size = 2 ->
-                dm_rdata ! (mem[addr] | (mem[addr + 1] << 8) |
-                            (mem[addr + 2] << 16) | (mem[addr + 3] << 24))
+                a := addr & 16_FFFC;
+                dm_rdata ! (mem[a] | (mem[a + 1] << 8) |
+                            (mem[a + 2] << 16) | (mem[a + 3] << 24))
             [] size = 1 ->
-                dm_rdata ! (mem[addr] | (mem[addr + 1] << 8))
+                a := addr & 16_FFFE;
+                dm_rdata ! (mem[a] | (mem[a + 1] << 8))
             [] else ->
-                dm_rdata ! mem[addr]
+                a := addr & 16_FFFF;
+                dm_rdata ! mem[a]
             ]
         ]
       ]
