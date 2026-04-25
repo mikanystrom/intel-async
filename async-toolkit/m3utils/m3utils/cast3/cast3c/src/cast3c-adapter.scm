@@ -306,14 +306,27 @@
     ;; Function call: (call "name" arg...) → (apply (id name) arg...)
     ;; Also handles: (call (ident "name") arg...) from CHP statement context
     ((eq? (car expr) 'call)
-     (let ((callee (cadr expr)))
-       (cons 'apply
-             (cons (cond
-                     ((string? callee) (list 'id (string->symbol callee)))
-                     ((and (pair? callee) (eq? (car callee) 'ident))
-                      (list 'id (string->symbol (cadr callee))))
-                     (else (cast3c-convert-expr callee)))
-                   (map cast3c-convert-expr (cddr expr))))))
+     (let* ((callee (cadr expr))
+            (name (cond ((string? callee) callee)
+                        ((and (pair? callee) (eq? (car callee) 'ident))
+                         (cadr callee))
+                        (else #f))))
+       ;; Handle CHP-3 builtins that should not become function calls
+       (cond
+         ((and name (string=? name "b2i"))
+          ;; b2i(expr) → just expr (comparisons already produce 0/1)
+          (cast3c-convert-expr (caddr expr)))
+         ((and name (string=? name "i2b"))
+          ;; i2b(expr) → (!= expr 0)
+          (list '!= (cast3c-convert-expr (caddr expr)) 0))
+         (else
+          (cons 'apply
+                (cons (cond
+                        ((string? callee) (list 'id (string->symbol callee)))
+                        ((and (pair? callee) (eq? (car callee) 'ident))
+                         (list 'id (string->symbol (cadr callee))))
+                        (else (cast3c-convert-expr callee)))
+                      (map cast3c-convert-expr (cddr expr))))))))
 
     ;; Qualified function call: (call-qualified "Mod" "name" arg...)
     ;;   → (apply (id Mod.name) arg...)
@@ -422,11 +435,11 @@
      (list 'floored-mod (cast3c-convert-expr (cadr expr))
                         (cast3c-convert-expr (caddr expr))))
 
-    ;; Boolean-to-integer: (b2i expr) → choose(expr, 1, 0)
+    ;; Boolean-to-integer: (b2i expr) → (? expr -> 1 : 0)
+    ;; In cspc format: if expr is a comparison, it already produces 0/1.
+    ;; Just pass through the expression directly.
     ((eq? (car expr) 'b2i)
-     (list 'apply (list 'id 'choose)
-           (cast3c-convert-expr (cadr expr))
-           1 0))
+     (cast3c-convert-expr (cadr expr)))
 
     ;; Integer-to-boolean: (i2b expr) → (!= expr 0)
     ((eq? (car expr) 'i2b)
