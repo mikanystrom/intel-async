@@ -1,0 +1,11 @@
+# Generated build artifacts — created by cast3c -gen-types at build time
+UInt*.i3
+UInt*.m3
+SInt*.i3
+SInt*.m3
+_cast3_types*.tmpl
+_cast3_copy.sh
+
+# CM3 build directories
+ARM64_DARWIN/
+AMD64_LINUX/
