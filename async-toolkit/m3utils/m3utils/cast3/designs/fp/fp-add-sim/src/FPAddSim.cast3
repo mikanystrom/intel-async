@@ -1,0 +1,84 @@
+(* FPAddSim — FP adder simulation: Stim → FPAddSP → Sink
+ *
+ * Single-file design that:
+ * 1. Instantiates FPAddGeneric(8, 23) as FPAddSP
+ * 2. Defines Stim (sends 1.0 + 2.0, mode RNE)
+ * 3. Defines Sink (receives and prints result)
+ * 4. Wires them together via FPAddSim topology
+ *
+ * Expected output: 1077936128 (= 0x40400000 = 3.0 SP)
+ *)
+
+(* Import the generic adder — elaborator resolves via search path *)
+interface FPAddSP = FPAddGeneric(8, 23); end FPAddSP.
+
+(* Stimulus source *)
+interface FPStim;
+  type T <: process (
+    +A    : port bits[32];
+    +B    : port bits[32];
+    +Mode : port nat[0..3]
+  );
+end FPStim.
+
+module FPStim;
+  reveal T = process
+    chp {
+      var a : bits[32];
+      var b : bits[32];
+      var m : nat[0..3];
+      begin
+        a := 1065353216;
+        b := 1073741824;
+        m := 0;
+        *[ A!a; B!b; Mode!m ]
+      end
+    }
+  end;
+begin
+end FPStim.
+
+(* Result sink *)
+interface FPSink;
+  type T <: process (
+    -R : port bits[32];
+    -F : port bits[4]
+  );
+end FPSink.
+
+module FPSink;
+  reveal T = process
+    chp {
+      var v : bits[32];
+      var f : bits[4];
+      begin
+        *[ R?v; F?f; print(v) ]
+      end
+    }
+  end;
+begin
+end FPSink.
+
+(* Top-level wiring *)
+interface FPAddSim;
+  type T <: process ();
+end FPAddSim.
+
+module FPAddSim;
+  import FPStim;
+  import FPAddSP;
+  import FPSink;
+  reveal T = process
+    subcells {
+      var ca := new(channel(1));
+      var cb := new(channel(1));
+      var cm := new(channel(1));
+      var cr := new(channel(1));
+      var cf := new(channel(1));
+      var stim  := new(FPStim.T(ca, cb, cm));
+      var adder := new(FPAddSP.T(ca, cb, cm, cr, cf));
+      var sink  := new(FPSink.T(cr, cf));
+    }
+  end;
+begin
+end FPAddSim.
