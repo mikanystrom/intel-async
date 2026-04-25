@@ -49,6 +49,14 @@
   (and (pair? t) (symbol? (car t))
        (string=? (symbol->string (car t)) "integer")))
 
+;; Override array-base-type to use string-based tag comparison
+;; (compiled modules use eq? which fails across module boundaries)
+(define (array-base-type at)
+  (if (and (pair? at) (symbol? (car at))
+           (string=? (symbol->string (car at)) "array"))
+      (array-base-type (caddr at))  ;; recurse on element type
+      at))
+
 (define *default-slack* 1)
 ;;(define *default-slack* (* 100 1000))
 ;;(define *default-slack* 10)
@@ -235,25 +243,27 @@
                      
 (define (m3-type type)
   (set! *m3t* type)
+  (define (tag=? t s) (and (pair? t) (symbol? (car t))
+                           (string=? (symbol->string (car t)) s)))
   (let ((decltype (m3-map-decltype type)))
     (cond
-          ((array-type? type)
-           (let ((extent (array-extent type))
-                 (elem   (array-elemtype type)))
+          ((tag=? type "array")
+           (let ((extent (cadr type))
+                 (elem   (caddr type)))
 
-             (m3-make-array-decl 
+             (m3-make-array-decl
               (m3-native-literal (cadr extent))
               (m3-native-literal (caddr extent))
               (m3-type elem))
-             
+
              );;tel
            )
 
-          ((struct-type? type)
+          ((tag=? type "structure")
            (m3-struct (struct-type-name type)))
 
           (decltype (sa decltype ".T"))
-          
+
           (else (error))
           );;dnoc
     );;tel
