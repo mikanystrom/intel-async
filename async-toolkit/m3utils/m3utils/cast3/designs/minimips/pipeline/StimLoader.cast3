@@ -1,0 +1,49 @@
+// StimLoader.cast3 — instruction memory with hardcoded trivial test
+// Serves instructions from a pre-loaded imem array.
+// For trivial.hex: prints 42, then exits.
+//
+//   0: 24020001  ADDIU $v0, $zero, 1    (print_int syscall)
+//   4: 2404002A  ADDIU $a0, $zero, 42   ($a0 = 42)
+//   8: 0000000C  SYSCALL                (print 42)
+//  12: 2402000A  ADDIU $v0, $zero, 10   (exit syscall)
+//  16: 0000000C  SYSCALL                (halt)
+
+interface StimLoader;
+  from MipsTypes import addr, word;
+
+  type T <: process (
+    -LoadAddr : port addr;
+    +LoadData : port word
+  );
+end StimLoader.
+
+module StimLoader;
+  from MipsTypes import addr, word;
+
+  reveal T = process (
+    -LoadAddr : port addr;
+    +LoadData : port word
+  ) =
+  chp {
+    var imem : array [0..255] of bits[32];
+    var a    : addr;
+    var idx  : nat[0..255];
+
+    begin
+      // Load trivial.hex instructions
+      imem[0] := 16_24020001;   // ADDIU $v0, $zero, 1
+      imem[1] := 16_2404002A;   // ADDIU $a0, $zero, 42
+      imem[2] := 16_0000000C;   // SYSCALL
+      imem[3] := 16_2402000A;   // ADDIU $v0, $zero, 10
+      imem[4] := 16_0000000C;   // SYSCALL
+      // Rest is zero (NOP = 0x00000000)
+
+      *[ LoadAddr ? a;
+         idx := (a >> 2) & 16_FF;
+         LoadData ! imem[idx]
+      ]
+    end
+  }
+  end;
+begin
+end StimLoader.
