@@ -31,7 +31,7 @@ CONST
     "usage: cast3c <command> [options]\n" &
     "\n" &
     "commands:\n" &
-    "  -c <file.cast3> [-I <dir>]... [-o <outdir>]\n" &
+    "  -c <file.cast3> [-I <dir>]... [-search p1:p2:...] [-o <outdir>]\n" &
     "                       compile one .cast3 file to M3\n" &
     "  compile <file.cast3> [--verbose]\n" &
     "                       compile CAST-3 source (legacy)\n" &
@@ -89,6 +89,23 @@ PROCEDURE SchemeEval(scm : SchemeM3.T; expr : TEXT) RAISES { Scheme.E } =
            NEW(TextRd.T).init(expr)))
   END SchemeEval;
 
+PROCEDURE SplitColon(s : TEXT; seq : TextSeq.T) =
+  (* Split "a:b:c" into individual directory entries *)
+  VAR start := 0; len := Text.Length(s);
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      IF Text.GetChar(s, i) = ':' THEN
+        IF i > start THEN
+          seq.addhi(Text.Sub(s, start, i - start))
+        END;
+        start := i + 1
+      END
+    END;
+    IF start < len THEN
+      seq.addhi(Text.Sub(s, start, len - start))
+    END
+  END SplitColon;
+
 PROCEDURE DoCompileOne(pp : ParseParams.T) =
   VAR
     castFile : TEXT;
@@ -105,6 +122,10 @@ PROCEDURE DoCompileOne(pp : ParseParams.T) =
           pp.parsed[pp.next] := TRUE;
           INC(pp.next);
           searchPaths.addhi(pp.getNext())
+        ELSIF Text.Equal(pp.arg[pp.next], "-search") THEN
+          pp.parsed[pp.next] := TRUE;
+          INC(pp.next);
+          SplitColon(pp.getNext(), searchPaths)
         ELSIF Text.Equal(pp.arg[pp.next], "-o") THEN
           pp.parsed[pp.next] := TRUE;
           INC(pp.next);
