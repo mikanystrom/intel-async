@@ -19,8 +19,8 @@ IMPORT TextSeq;
 IMPORT TextRd, SchemeInputPort;
 IMPORT Wr;
 
-IMPORT CspcCompiled; <*NOWARN*>
-(* CspcCompiled registers compiled Scheme modules from cspclib.
+(* IMPORT CspcCompiled; -- disabled until mscheme symbol interning is fixed.
+   CspcCompiled registers compiled Scheme modules from cspclib.
    When setup.scm calls (load "cspc.scm") → (load "visit.scm") etc.,
    mscheme uses the compiled versions instead of interpreting .scm files. *)
 <*FATAL Thread.Alerted*>
