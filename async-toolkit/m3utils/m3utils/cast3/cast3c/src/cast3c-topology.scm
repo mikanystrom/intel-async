@@ -772,6 +772,21 @@
     (cast3c-reset-records!)
     (cast3c-process-type-defs! design)
 
+    ;; DEBUG: count processes after constant substitution
+    ;; Count processes using BOTH eq? and string=?
+    (let ((pc-eq 0) (pc-str 0))
+      (for-each (lambda (item)
+        (if (pair? item)
+            (begin
+              (if (eq? (car item) 'process) (set! pc-eq (+ pc-eq 1)))
+              (if (and (symbol? (car item))
+                       (string=? (symbol->string (car item)) "process"))
+                  (set! pc-str (+ pc-str 1))))))
+        (cdr design))
+      (display (string-append "DEBUG-CD: " (number->string (length (cdr design)))
+                              " items, eq?=" (number->string pc-eq)
+                              " str?=" (number->string pc-str))) (newline))
+
     ;; Check: does the design have subcells or a topology node (multi-process)?
     ;; If neither, fall through to single-process compilation.
     (display (string-append "DEBUG-TOPO: design has " (number->string (length (cdr design))) " items")) (newline)
