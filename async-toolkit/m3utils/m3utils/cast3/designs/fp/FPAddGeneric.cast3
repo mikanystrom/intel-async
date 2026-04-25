@@ -174,12 +174,12 @@ module FPAddGeneric;
           *   exp_diff = 0: aligned, no shift needed
           *)
          [ exp_diff > M + 3 ->
-             sticky := (b_mant # 0);
+             sticky := b2i(b_mant # 0);
              b_mant := 0
          : exp_diff > 0 ->
              var shifted_out : bits[M + 5] := b_mant & ((1 << exp_diff) - 1);
              begin
-             sticky := (shifted_out # 0);
+             sticky := b2i(shifted_out # 0);
              b_mant := b_mant >> exp_diff
              end
          [] else -> skip
