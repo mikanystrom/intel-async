@@ -2426,8 +2426,8 @@
     ;; 3. Set up elaborator
     (elab-set-parser! parser)
     (elab-set-search-path!
-      (append search-path
-              (list (file-directory root-file))
+      (append (list (file-directory root-file))
+              search-path
               (list ".")))
     (elab-reset-caches!)
 

@@ -146,7 +146,14 @@
 
 ;; Find a leaf process by module name or type name in the flat-design.
 ;; Tries module name first (exact match on cadr), then type name (caddr).
+;; Find a process definition by name in the design.
+;; Uses string comparison on the tag to avoid symbol interning
+;; issues between compiled and interpreted modules.
 (define (cast3c-find-process-by-name design name)
+  (define (process-node? item)
+    (and (pair? item) (> (length item) 4)
+         (symbol? (car item))
+         (string=? (symbol->string (car item)) "process")))
   ;; First pass: match by module name (cadr)
   (let loop ((items (cdr design)))
     (cond
@@ -155,14 +162,11 @@
        (let loop2 ((items (cdr design)))
          (cond
            ((null? items) #f)
-           ((and (pair? (car items))
-                 (eq? (car (car items)) 'process)
-                 (> (length (car items)) 2)
+           ((and (process-node? (car items))
                  (equal? (caddr (car items)) name))
             (car items))
            (else (loop2 (cdr items))))))
-      ((and (pair? (car items))
-            (eq? (car (car items)) 'process)
+      ((and (process-node? (car items))
             (equal? (cadr (car items)) name))
        (car items))
       (else (loop (cdr items))))))
@@ -389,12 +393,15 @@
                    (port-names
                     (cond
                       (proc-def (cast3c-get-port-names proc-def))
-                      ;; Fallback: extract from parsed source file
+                      ;; Fallback: re-parse the source file to get port names
                       (else
-                       (let ((cached (*elab-parsed-files* 'retrieve proc-name)))
-                         (if (eq? cached '*hash-table-search-failed*)
-                             '()
-                             (cast3c-get-port-names-from-parsed cached))))))
+                       (let ((path (find-source-file proc-name)))
+                         (if path
+                             (let ((fresh (parse-cast3-file path)))
+                               (if fresh
+                                   (cast3c-get-port-names-from-parsed fresh)
+                                   '()))
+                             '())))))
                    ;; Get the bindings clause
                    ;; For (instance): look for (bindings ...) in children,
                    ;;   OR extract actuals from (instantiated-type ... (actuals ...))
