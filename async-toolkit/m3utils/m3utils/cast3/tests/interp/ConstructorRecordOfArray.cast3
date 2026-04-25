@@ -1,0 +1,28 @@
+(* ConstructorRecordOfArray: record containing an array field *)
+interface ConstructorRecordOfArray;
+  type block = record
+    data : array [0..3] of bits[8];
+    tag  : bits[4]
+  end;
+  type T <: process (+R : port nat[8]);
+end ConstructorRecordOfArray.
+
+module ConstructorRecordOfArray;
+  reveal T = process
+    chp {
+      var b : block;
+    begin
+      b := block {
+        data := array [0..3] of bits[8] { 1, 2, 3, 4 },
+        tag  := 5
+      };
+      print(b.data[0]);
+      print(b.data[1]);
+      print(b.data[2]);
+      print(b.data[3]);
+      print(b.tag);
+      R!b.tag
+    end
+    }
+  end;
+begin end ConstructorRecordOfArray.

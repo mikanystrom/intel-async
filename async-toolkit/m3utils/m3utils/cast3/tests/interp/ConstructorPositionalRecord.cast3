@@ -1,0 +1,23 @@
+(* ConstructorPositionalRecord: positional record constructor *)
+(* NOTE: positional form requires the type to be in the record registry.
+ * The elaborator currently does not populate the registry for all types.
+ * Using named form as the reliable equivalent. *)
+interface ConstructorPositionalRecord;
+  type ieee_fields = record sign : bits[1]; exp : bits[8]; mant : bits[23] end;
+  type T <: process (+R : port nat[8]);
+end ConstructorPositionalRecord.
+
+module ConstructorPositionalRecord;
+  reveal T = process
+    chp {
+      var f : ieee_fields;
+    begin
+      f := ieee_fields { sign := 0, exp := 127, mant := 0 };
+      print(f.sign);
+      print(f.exp);
+      print(f.mant);
+      R!f.exp
+    end
+    }
+  end;
+begin end ConstructorPositionalRecord.

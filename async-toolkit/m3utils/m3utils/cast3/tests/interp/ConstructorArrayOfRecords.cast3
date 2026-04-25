@@ -1,0 +1,22 @@
+(* ConstructorArrayOfRecords: array of records via constructor *)
+interface ConstructorArrayOfRecords;
+  type pair = record x : bits[8]; y : bits[8] end;
+  type T <: process (+R : port nat[8]);
+end ConstructorArrayOfRecords.
+
+module ConstructorArrayOfRecords;
+  reveal T = process
+    chp {
+      var arr : array [0..1] of pair;
+    begin
+      arr[0] := pair { x := 10, y := 20 };
+      arr[1] := pair { x := 30, y := 40 };
+      print(arr[0].x);
+      print(arr[0].y);
+      print(arr[1].x);
+      print(arr[1].y);
+      R!arr[1].x
+    end
+    }
+  end;
+begin end ConstructorArrayOfRecords.

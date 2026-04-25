@@ -1,22 +1,19 @@
-(* Record constructor used as expression — assign and field-access *)
+(* ConstructorInPack: pack(record_constructor) as expression in a send *)
 interface ConstructorInPack;
   type point = record x : bits[8]; y : bits[8] end;
-  type T <: process (+R : port nat[8]);
+  type T <: process (+R : port nat[16]);
 end ConstructorInPack.
 module ConstructorInPack;
   reveal T = process
     chp {
       var p : point;
-      var q : point;
-      begin
-        (* Constructor in assignment *)
-        p := point { x := 16_AB, y := 16_CD };
-        (* Constructor as value in another constructor *)
-        q := point { x := p.x + 1, y := p.y + 1 };
-        print(q.x);
-        print(q.y);
-        R!0
-      end
+      var packed : bits[16];
+    begin
+      p := point { x := 16_AB, y := 16_CD };
+      packed := pack(p);
+      print(packed);
+      R!pack(point { x := 16_DE, y := 16_EF })
+    end
     }
   end;
 begin end ConstructorInPack.

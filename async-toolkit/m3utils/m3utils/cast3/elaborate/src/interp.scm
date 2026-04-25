@@ -985,8 +985,14 @@
        (if (string=? proc-name "pack")
            (let ((rec-val (eval-expr (car raw-args) env channels)))
              ;; Pack: record → bits (shift-and-or fields)
-             (if (and (pair? rec-val) (eq? (car rec-val) 'record-val))
-                 (let ((fields (cdr rec-val)))
+             ;; Accepts both (record-val (f . v) ...) and plain alist ((f . v) ...)
+             (let ((fields (cond ((and (pair? rec-val) (eq? (car rec-val) 'record-val))
+                                  (cdr rec-val))
+                                 ((and (pair? rec-val) (pair? (car rec-val))
+                                       (string? (caar rec-val)))
+                                  rec-val)
+                                 (else #f))))
+               (if fields
                    (let pack-loop ((fs (reverse fields)) (result 0) (shift 0))
                      (if (null? fs)
                          result
@@ -994,8 +1000,8 @@
                                (width 8))
                            (pack-loop (cdr fs)
                                       (bitwise-ior (arithmetic-shift result width) val)
-                                      (+ shift width))))))
-                 rec-val))
+                                      (+ shift width)))))
+                   rec-val)))
        ;; Built-in simulation functions: simtime, time, walltime
        (if (or (string=? proc-name "simtime") (string=? proc-name "time"))
            *interp-sim-time*
