@@ -362,3 +362,27 @@ readonly proc cast3_library(name) is
   cast3_int_types()
   library(name)
 end
+
+% ====================================================================
+% cast3_types_only()
+% ====================================================================
+% Marks a package as type-only (no M3 output).
+%
+% Type-only packages contain .cast3 files with only type definitions,
+% constants, and procedure specifications — no CHP process bodies.
+% They are consumed at elaboration time by importing packages.
+%
+% These packages don't produce M3 code, so no library() or program()
+% call is needed.  Other packages find these sources via
+% cast3_search_path() pointing at the types-only package's src/.
+%
+% Example (in fplib/src/m3makefile):
+%   cast3_types_only()
+%
+% Example (in fp-add/src/m3makefile):
+%   cast3_search_path(TOP & "/cast3/designs/fp/fplib/src")
+
+readonly proc cast3_types_only() is
+  % No-op. Type-only packages have no build output.
+  % This function exists for documentation and future tooling.
+end

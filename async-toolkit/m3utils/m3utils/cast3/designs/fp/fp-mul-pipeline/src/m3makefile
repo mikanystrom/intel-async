@@ -1,6 +1,6 @@
 % fp-mul-pipeline — pipelined IEEE 754 multiplier (5 stages)
 include(TOP & "/cast3/cast3c/src/cast3.tmpl")
-import("fplib")
+cast3_search_path(TOP & "/cast3/designs/fp/fplib/src")
 import("fp-add-pipeline")
 cast3_interface("FPMulUnpack")
 cast3_module("FPMulUnpack")
