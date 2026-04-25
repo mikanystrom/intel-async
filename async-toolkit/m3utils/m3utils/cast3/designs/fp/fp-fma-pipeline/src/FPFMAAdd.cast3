@@ -1,0 +1,78 @@
+(* fp_fma_add.cast3 — FMA Stage 4: Add aligned product and addend *)
+(*
+ * NOTE: Degraded by LALR reduce-default bug.
+ * Binary operators replaced with compound assignment.
+ * Comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
+ *)
+
+interface FPFMAAdd(E : nat; M : nat);
+  import FPFMATypes;
+
+  type T <: process (
+    -In : port FPFMATypes.fma_data;
+    +Out : port FPFMATypes.fma_data
+  );
+end FPFMAAdd.
+
+module FPFMAAdd;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var inp : FPFMATypes.fma_data;
+          out : FPFMATypes.fma_data;
+      begin
+      *[ In?inp;
+
+         var rr : FPFMATypes.fma_result_fields := unpack(inp, FPFMATypes.fma_result_fields);
+             sign_a : bits[1]      := rr.r_sign;
+             r_exp  : nat           := rr.r_exp;
+             mant_a : bits[M + 3]  := rr.r_mant;
+             (* Addend fields stored outside the result record *)
+             sign_b : bits[1]      := inp{182:182};
+             mant_b : bits[M + 3]  := inp{150:125};
+             r_sign : bits[1]      := sign_a;
+             r_mant : bits[M + 3]  := 0;
+             flags  : bits[4]      := 0;
+         begin
+
+         #[ rr.is_special = 0 ->
+             [ sign_a = sign_b ->
+                 r_mant := mant_a + mant_b
+             [] else ->
+                 g_a_ge_b := true;  (* degraded *)
+                 [ g_a_ge_b ->
+                     r_mant := mant_a; r_mant -= mant_b
+                 [] else ->
+                     r_mant := mant_b; r_mant -= mant_a;
+                     r_sign := sign_b
+                 ]
+             ]
+         ];
+
+         (* Pack result form *)
+         var ro : FPFMATypes.fma_result_fields;
+         begin
+         ro.is_special     := rr.is_special;
+         ro.special_result := rr.special_result;
+         ro.special_flags  := rr.special_flags;
+         ro.r_sign         := r_sign;
+         ro.r_exp          := r_exp;
+         ro.r_mant         := r_mant;
+         ro.flags          := flags;
+         ro.reserved       := 0;
+         out := pack(ro);
+
+         Out!out
+         end
+         end
+       ]
+      end
+    }
+  end;
+
+begin
+end FPFMAAdd.

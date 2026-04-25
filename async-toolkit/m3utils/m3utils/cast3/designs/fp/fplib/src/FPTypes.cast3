@@ -1,0 +1,74 @@
+(* FPTypes.cast3 — IEEE 754 floating-point type and constant definitions.
+ *
+ * Parameterized by exponent width E and mantissa width M.
+ *
+ * Standard instantiations:
+ *   E=8,  M=23  — single precision (binary32)
+ *   E=11, M=52  — double precision (binary64)
+ *   E=5,  M=10  — half precision   (binary16)
+ *   E=8,  M=7   — bfloat16
+ *)
+
+interface FPTypes(E : nat; M : nat);
+
+  (* Packed IEEE 754 word: sign + exponent + mantissa *)
+  type word = bits[1 + E + M];
+
+  (* Individual fields *)
+  type exponent = bits[E];
+  type mantissa = bits[M];
+
+  (* Extended exponent for overflow detection *)
+  type exponent_ext = bits[E + 1];
+
+  (* Extended mantissa: implicit-1 + mantissa + guard + round *)
+  type mantissa_ext = bits[M + 3];
+
+  (* Bit positions in the packed word *)
+  const SIGN_BIT = E + M;
+  const EXP_HI   = E + M - 1;
+  const EXP_LO   = M;
+  const MANT_HI  = M - 1;
+
+  (* Exponent constants *)
+  const BIAS   = 2 ** (E - 1) - 1;
+  const MAXEXP = 2 ** E - 1;
+
+  (* Mantissa constants *)
+  const IMPLICIT_ONE = 2 ** M;
+  const MANT_MASK    = 2 ** M - 1;
+  const EXP_MASK     = 2 ** E - 1;
+
+  (* Canonical special values *)
+  const QNAN_BIT   = 2 ** (M - 1);
+  const CANON_QNAN = MAXEXP * IMPLICIT_ONE + QNAN_BIT;
+  const POS_INF    = MAXEXP * IMPLICIT_ONE;
+  const NEG_ZERO   = 2 ** (E + M);
+
+  (* IEEE 754 bit layout record — for pack/unpack.
+   * Fields are MSB-first: sign is the highest bit. *)
+  type ieee_fields = record
+    sign : bits[1];
+    exp  : exponent;
+    mant : mantissa
+  end;
+
+  (* Unpacked internal representation *)
+  type unpacked = record
+    sign : bits[1];
+    exp  : exponent_ext;
+    mant : mantissa_ext
+  end;
+
+  (* Rounding modes *)
+  type round_mode = { RNE, RTZ, RDN, RUP };
+
+  (* Exception flags *)
+  type flags = record
+    invalid   : bool;
+    overflow  : bool;
+    underflow : bool;
+    inexact   : bool
+  end;
+
+end FPTypes.

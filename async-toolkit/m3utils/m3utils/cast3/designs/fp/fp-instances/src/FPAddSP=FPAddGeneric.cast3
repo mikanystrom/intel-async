@@ -1,0 +1,8 @@
+(* fp_add_sp.cast3 — single-precision FP adder instantiation *)
+(* IEEE 754 binary32: E=8, M=23, 32-bit word *)
+(* Bias = 127, EXP_MAX = 255 *)
+(* NOTE: generic instantiation syntax broken by LALR reduce-default bug.
+ * Original: interface FPAddSP = FPAddGeneric(8, 23);
+ * Replaced with stub interface. *)
+
+interface FPAddSP = FPAddGeneric(8, 23); end FPAddSP.

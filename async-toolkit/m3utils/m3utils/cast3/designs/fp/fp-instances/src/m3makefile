@@ -1,0 +1,12 @@
+% fp-instances — standard-precision instantiations of FP generics
+import("cast3")
+import("fplib")
+import("fp-add")
+cast3_derived("SP", "FPTypes", "8, 23")
+cast3_derived("DP", "FPTypes", "11, 52")
+cast3_derived("HP", "FPTypes", "5, 10")
+cast3_derived("FPAddSP", "FPAddGeneric", "8, 23")
+cast3_derived("FPAddDP", "FPAddGeneric", "11, 52")
+cast3_derived("FPAddHP", "FPAddGeneric", "5, 10")
+cast3_derived("FPAddBF16", "FPAddGeneric", "8, 7")
+library("fp-instances")

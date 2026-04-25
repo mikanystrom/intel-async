@@ -1,0 +1,56 @@
+(* fp_add_pipeline.cast3 — 6-stage pipelined IEEE 754 FP adder *)
+(*
+ * STRAIGHT PIPELINING decomposition of the sequential fadd
+ * from fp_add.cast3.  Each computational step becomes its own
+ * process; inter-stage channels carry packed 128-bit data words.
+ *
+ * Pipeline:
+ *   [Unpack] -> [Align] -> [AddMantissa] -> [Normalize] -> [Round] -> [Pack]
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
+ *)
+
+interface FPAddPipeline(E : nat; M : nat);
+  type T <: process (
+    -A : port bits[1 + E + M];
+    -B : port bits[1 + E + M];
+    -Mode : port nat[0..3];
+    +Result : port bits[1 + E + M];
+    +Flags : port bits[4]
+  );
+end FPAddPipeline.
+
+module FPAddPipeline;
+  import FPPipelineTypes;
+  import FPUnpack;
+  import FPAlign;
+  import FPAddMantissa;
+  import FPNormalize;
+  import FPRound;
+  import FPPack;
+
+  reveal T = process
+    subcells {
+      (* Inter-stage data channels *)
+      var ch1 := new(channel(1));
+      var ch2 := new(channel(1));
+      var ch3 := new(channel(1));
+      var ch4 := new(channel(1));
+      var ch5 := new(channel(1));
+
+      (* Raw value channels for special-case bypass *)
+      var rawA := new(channel(1));
+      var rawB := new(channel(1));
+
+      (* Pipeline stages *)
+      var s1 := new(FPUnpack.T(A, B, ch1, rawA, rawB));
+      var s2 := new(FPAlign.T(ch1, rawA, rawB, Mode, ch2));
+      var s3 := new(FPAddMantissa.T(ch2, ch3));
+      var s4 := new(FPNormalize.T(ch3, Mode, ch4));
+      var s5 := new(FPRound.T(ch4, Mode, ch5));
+      var s6 := new(FPPack.T(ch5, Result, Flags));
+    }
+  end;
+
+begin
+end FPAddPipeline.

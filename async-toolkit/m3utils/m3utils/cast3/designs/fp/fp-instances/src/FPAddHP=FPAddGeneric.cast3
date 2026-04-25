@@ -1,0 +1,8 @@
+(* fp_add_hp.cast3 — half-precision FP adder instantiation *)
+(* IEEE 754 binary16: E=5, M=10, 16-bit word *)
+(* Bias = 15, EXP_MAX = 31 *)
+(* NOTE: generic instantiation syntax broken by LALR reduce-default bug.
+ * Original: interface FPAddHP = FPAddGeneric(5, 10);
+ * Replaced with stub interface. *)
+
+interface FPAddHP = FPAddGeneric(5, 10); end FPAddHP.

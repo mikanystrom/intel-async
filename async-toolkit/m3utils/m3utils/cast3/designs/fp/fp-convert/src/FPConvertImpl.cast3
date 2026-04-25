@@ -1,0 +1,267 @@
+(* IEEE 754 FP Converter — fixed-width implementation
+ *
+ * Extends the reference spec (fp_convert.cast3) and replaces the
+ * unbounded-int computation with fixed-width bits[W] arithmetic
+ * suitable for hardware synthesis.
+ *
+ * The proof obligation: for all inputs x,
+ *   fp_convert_impl(x) = fp_convert(x)
+ * i.e., the fixed-width result is bit-identical to the unbounded spec.
+ *
+ * Key design choices for hardware efficiency:
+ *   - Mantissa pipeline uses bits[GUARD_W] where GUARD_W includes
+ *     the implicit bit, destination mantissa, and 3 rounding bits
+ *     (guard, round, sticky).
+ *   - Single shift-and-mask for mantissa alignment.
+ *   - Exponent computed as signed bits[EWIDTH] to handle the bias
+ *     difference without unsigned overflow.
+ *   - No division or multiplication — only shifts, adds, masks.
+ *)
+
+interface FPConvertImpl(
+  SrcMbits : nat; SrcEbits : nat;
+  DstMbits : nat; DstEbits : nat
+);
+  type T <: process (
+    -Src : port bits[1 + SrcEbits + SrcMbits];
+    +Dst : port bits[1 + DstEbits + DstMbits]
+  );
+end FPConvertImpl.
+
+module FPConvertImpl;
+
+  (* --- Derived constants --- *)
+  const SRC_BIAS   = 2**(SrcEbits - 1) - 1;
+  const DST_BIAS   = 2**(DstEbits - 1) - 1;
+  const SRC_EMAX_B = 2**SrcEbits - 1;     (* all-ones biased exponent *)
+  const DST_EMAX_B = 2**DstEbits - 1;
+
+  (* Mantissa guard width: implicit bit + max(SrcMbits, DstMbits) + 3 rounding bits *)
+  const MAX_MBITS  = SrcMbits + DstMbits;  (* safe upper bound *)
+  const GUARD_W    = 1 + MAX_MBITS + 3;    (* implicit + mantissa + GRS *)
+
+  (* Exponent working width: enough to hold biased exponent ± bias difference *)
+  const EWIDTH     = SrcEbits + DstEbits;  (* safe upper bound *)
+
+  reveal T = process
+    chp {
+      *[
+        var src_packed : bits[1 + SrcEbits + SrcMbits];
+        begin
+        Src?src_packed;
+
+        (* ============================================================
+         * Step 1: Unpack source into sign, biased exponent, mantissa
+         * ============================================================ *)
+        var sign     : bits[1];
+            src_bexp : bits[SrcEbits];
+            src_mant : bits[SrcMbits];
+        begin
+
+        sign     := src_packed{SrcEbits + SrcMbits : SrcEbits + SrcMbits};
+        src_bexp := src_packed{SrcEbits + SrcMbits - 1 : SrcMbits};
+        src_mant := src_packed{SrcMbits - 1 : 0};
+
+        (* Classify *)
+        var is_zero   : bool;
+            is_denorm : bool;
+            is_inf    : bool;
+            is_nan    : bool;
+        begin
+
+        is_zero   := (src_bexp = 0) & (src_mant = 0);
+        is_denorm := (src_bexp = 0) & (src_mant # 0);
+        is_inf    := (src_bexp = SRC_EMAX_B) & (src_mant = 0);
+        is_nan    := (src_bexp = SRC_EMAX_B) & (src_mant # 0);
+
+        (* ============================================================
+         * Step 2: Compute working exponent and mantissa
+         * ============================================================ *)
+        var w_exp  : bits[EWIDTH];     (* signed working exponent *)
+            w_mant : bits[GUARD_W];    (* extended mantissa with GRS *)
+        begin
+
+        [ is_zero = true ->
+            w_exp  := 0;
+            w_mant := 0
+
+        : is_denorm = true ->
+            (* Denormal: exponent is 1-SRC_BIAS, no implicit 1 *)
+            w_exp  := 1 - SRC_BIAS + DST_BIAS;
+            w_mant := src_mant << (GUARD_W - SrcMbits)
+
+        : is_inf = true ->
+            w_exp  := DST_EMAX_B;
+            w_mant := 0
+
+        : is_nan = true ->
+            w_exp  := DST_EMAX_B;
+            (* Propagate mantissa payload, set quiet bit *)
+            w_mant := src_mant << (GUARD_W - SrcMbits);
+            w_mant := w_mant | (1 << (GUARD_W - 1))  (* ensure quiet NaN *)
+
+        : is_zero = false ->
+          [ is_denorm = false ->
+            [ is_inf = false ->
+              [ is_nan = false ->
+            (* Normal: add implicit 1, rebias exponent *)
+            var full_mant : bits[SrcMbits + 1];
+            begin
+            full_mant := (1 << SrcMbits) | src_mant;
+
+            (* Rebias: dst_biased = src_biased - SRC_BIAS + DST_BIAS *)
+            w_exp := src_bexp - SRC_BIAS + DST_BIAS;
+
+            (* Align mantissa to GUARD_W:
+               Place the implicit bit at position GUARD_W-1,
+               then the mantissa fills downward, leaving room for GRS *)
+            w_mant := full_mant << (GUARD_W - 1 - SrcMbits)
+
+            end (* full_mant *)
+              : is_nan = true -> skip ]
+            : is_inf = true -> skip ]
+          : is_denorm = true -> skip ]
+        ];
+
+        (* ============================================================
+         * Step 3: Shift to destination precision and extract GRS
+         * ============================================================ *)
+        var dst_raw_mant : bits[DstMbits + 1];  (* with implicit bit *)
+            guard_bit    : bits[1];
+            round_bit    : bits[1];
+            sticky_bits  : bits[GUARD_W];
+
+            (* The mantissa in w_mant has the implicit bit at GUARD_W-1.
+               We need DstMbits+1 bits starting from GUARD_W-1 downward.
+               Below that: guard, round, and sticky. *)
+            shift_out : bits[GUARD_W];
+        begin
+        shift_out := w_mant;
+
+        dst_raw_mant := shift_out >> (GUARD_W - 1 - DstMbits);
+        guard_bit    := (shift_out >> (GUARD_W - 2 - DstMbits)) & 1;
+        round_bit    := (shift_out >> (GUARD_W - 3 - DstMbits)) & 1;
+        sticky_bits  := shift_out & ((1 << (GUARD_W - 3 - DstMbits)) - 1);
+
+        var sticky : bits[1];
+        begin
+        [ sticky_bits # 0 -> sticky := 1
+        : sticky_bits = 0 -> sticky := 0
+        ];
+
+        (* ============================================================
+         * Step 4: Round to nearest even (IEEE 754 default)
+         *
+         * Round up if:
+         *   guard=1 AND (round=1 OR sticky=1 OR LSB=1)
+         * This implements "round ties to even": when guard=1 and
+         * round=sticky=0, we round up only if the result LSB is odd.
+         * ============================================================ *)
+        var round_up : bool;
+            lsb : bits[1];
+        begin
+        lsb := dst_raw_mant & 1;
+        round_up := (guard_bit = 1) & ((round_bit = 1) | (sticky = 1) | (lsb = 1));
+
+        var rounded_mant : bits[DstMbits + 2];  (* +2 for possible carry *)
+        begin
+        [ round_up = true  -> rounded_mant := dst_raw_mant + 1
+        : round_up = false -> rounded_mant := dst_raw_mant
+        ];
+
+        (* Check if rounding caused mantissa overflow (carry into implicit+1) *)
+        var mant_overflow : bool;
+        begin
+        mant_overflow := (rounded_mant >> (DstMbits + 1)) # 0;
+        [ mant_overflow = true ->
+            rounded_mant := rounded_mant >> 1;
+            w_exp := w_exp + 1
+        : mant_overflow = false ->
+            skip
+        ];
+
+        (* ============================================================
+         * Step 5: Overflow / underflow detection
+         * ============================================================ *)
+        var dst_bexp : bits[DstEbits];
+            dst_mant : bits[DstMbits];
+        begin
+
+        [ is_nan = true ->
+            dst_bexp := DST_EMAX_B;
+            dst_mant := 1 << (DstMbits - 1)   (* quiet NaN *)
+        : is_inf = true ->
+            dst_bexp := DST_EMAX_B;
+            dst_mant := 0
+        : is_zero = true ->
+            dst_bexp := 0;
+            dst_mant := 0
+        : is_nan = false ->
+          [ is_inf = false ->
+            [ is_zero = false ->
+
+            (* Check overflow: exponent >= all-ones → infinity *)
+            [ w_exp >= DST_EMAX_B ->
+                dst_bexp := DST_EMAX_B;
+                dst_mant := 0   (* +/- infinity *)
+
+            : w_exp < DST_EMAX_B ->
+              (* Check underflow: exponent <= 0 → denormal or zero *)
+              [ w_exp <= 0 ->
+                  (* Denormalize: shift mantissa right by (1 - w_exp) *)
+                  var denorm_shift : bits[EWIDTH];
+                  begin
+                  denorm_shift := 1 - w_exp;
+                  [ denorm_shift >= DstMbits + 1 ->
+                      (* Total underflow → zero *)
+                      dst_bexp := 0;
+                      dst_mant := 0
+                  : denorm_shift < DstMbits + 1 ->
+                      dst_bexp := 0;
+                      dst_mant := (rounded_mant >> denorm_shift) & (2**DstMbits - 1)
+                  ]
+                  end (* denorm_shift *)
+              : w_exp > 0 ->
+                  (* Normal result *)
+                  dst_bexp := w_exp;
+                  dst_mant := rounded_mant & (2**DstMbits - 1)
+              ]
+            ]
+
+            : is_zero = true -> skip ]
+          : is_inf = true -> skip ]
+        ];
+
+        (* ============================================================
+         * Step 6: Pack and output
+         * ============================================================ *)
+        var dst_packed : bits[1 + DstEbits + DstMbits];
+        begin
+        dst_packed := (sign << (DstEbits + DstMbits))
+                    | (dst_bexp << DstMbits)
+                    | dst_mant;
+        Dst!dst_packed
+        end (* dst_packed *)
+
+        end (* dst_bexp, dst_mant *)
+        end (* mant_overflow *)
+        end (* rounded_mant *)
+        end (* round_up, lsb *)
+        end (* sticky *)
+        end (* dst_raw_mant ... shift_out *)
+        end (* w_exp, w_mant *)
+        end (* is_zero ... is_nan *)
+        end (* sign, src_bexp, src_mant *)
+        end (* src_packed *)
+       ]
+    }
+  end;
+
+begin
+end FPConvertImpl.
+
+(* === Instantiations === *)
+interface HalfToSingleImpl   = FPConvertImpl(10, 5, 23, 8);  end HalfToSingleImpl.
+interface SingleToHalfImpl   = FPConvertImpl(23, 8, 10, 5);  end SingleToHalfImpl.
+interface SingleToDoubleImpl = FPConvertImpl(23, 8, 52, 11); end SingleToDoubleImpl.
+interface DoubleToSingleImpl = FPConvertImpl(52, 11, 23, 8); end DoubleToSingleImpl.
