@@ -13,6 +13,11 @@ _start:
     move    $a0, $v0            # main's return value
     li      $v0, 10             # syscall: exit
     syscall
-    nop                         # (never reached)
+    ## Spin after exit: the pipeline takes several cycles to propagate
+    ## the halt from Execute → Writeback → Fetch. Without this loop,
+    ## Fetch continues into the next function in memory and may execute
+    ## spurious syscalls. The J loop keeps PC in safe territory.
+1:  j       1b
+    nop                         # delay slot
 
     .end _start

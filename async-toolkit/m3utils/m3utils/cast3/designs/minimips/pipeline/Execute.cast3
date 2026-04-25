@@ -173,8 +173,11 @@ module Execute;
                         result := rt_v;
                         output := true
                     [] rs_v = 10 ->
-                        result := HALT_SENTINEL;
-                        output := true;
+                        // Exit: just halt, don't output.
+                        // The halt propagates through the pipeline
+                        // and stops Fetch. No HALT_SENTINEL needed
+                        // because ResultSink blocks when the pipeline
+                        // stops (deadlock = normal termination).
                         halt := true
                     [] else -> skip
                     ]
