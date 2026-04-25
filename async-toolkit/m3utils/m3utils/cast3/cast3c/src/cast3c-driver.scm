@@ -2475,14 +2475,19 @@
     (for-each
      (lambda (item)
        (if (and (pair? item)
-                (memq (car item) '(type-def const-def func-def)))
+                (memq (car item) '(type-def const-def func-def process)))
            (add-if-new item)))
      body))
   (define (scan-decl decl)
-    (if (and (pair? decl)
-             (memq (car decl) '(interface generic-interface
-                                 module generic-module)))
-        (scan-body (cddr decl))))
+    (if (pair? decl)
+        (cond
+          ((memq (car decl) '(interface generic-interface
+                               module generic-module))
+           (scan-body (cddr decl)))
+          ;; Also collect process definitions from module reveals
+          ((eq? (car decl) 'process)
+           (add-if-new decl))
+          (else #f))))
   (define (scan-file name sexp)
     (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
         (for-each scan-decl (cdr sexp))))
