@@ -1173,11 +1173,23 @@
         ((bool-lit)        '(bool-type))
         ((string-lit)      '(string-type))
 
-        ;; --- Arithmetic / bitwise (unbounded precision in CAST-3) ---
-        ((add sub mul div mod exp
-          bit-and bit-or bit-xor lshift rshift)
+        ;; --- Arithmetic / bitwise ---
+        ;; FCSP §5.6: & | ^ on (bool, bool) → bool; on (int, int) → int.
+        ;; ~ on bool → bool; on int → int.
+        ((add sub mul div mod exp lshift rshift)
          '(int-unbounded))
-        ((neg bit-not) '(int-unbounded))
+        ((bit-and bit-or bit-xor)
+         (let ((lt (static-type-of (cadr expr) type-env))
+               (rt (static-type-of (caddr expr) type-env)))
+           (if (and (equal? lt '(bool-type)) (equal? rt '(bool-type)))
+               '(bool-type)
+               '(int-unbounded))))
+        ((neg) '(int-unbounded))
+        ((bit-not)
+         (let ((ot (static-type-of (cadr expr) type-env)))
+           (if (equal? ot '(bool-type))
+               '(bool-type)
+               '(int-unbounded))))
         ((pos)         (static-type-of (cadr expr) type-env))
 
         ;; --- Comparison / logical → bool ---
