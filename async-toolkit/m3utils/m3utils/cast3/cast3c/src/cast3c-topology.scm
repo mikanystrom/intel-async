@@ -634,6 +634,29 @@
     (emit "PROCEDURE BuildSimulation(restrict : TextSet.T := NIL) =" nl)
     (emit "  VAR" nl)
 
+    ;; Collect external port channels: bindings that reference channels
+    ;; not in the chan-decl list. These are ports of the top-level
+    ;; process (e.g. LoadAddr, LoadData, Result). Default to UInt32Chan
+    ;; with slack 1.
+    (let* ((known-names (map tchan-name channels))
+           (ext-chans
+            (let ((seen '()) (result '()))
+              (for-each
+               (lambda (inst)
+                 (for-each
+                  (lambda (b)
+                    (let ((cname (tbind-channel b)))
+                      (if (and (not (member cname known-names))
+                               (not (member cname seen)))
+                          (begin
+                            (set! seen (cons cname seen))
+                            (set! result
+                                  (cons (make-topo-channel cname 32 1) result))))))
+                  (tinst-bindings inst)))
+               instances)
+              (reverse result)))
+           (all-channels (append channels ext-chans)))
+
     ;; Channel variable declarations
     (let ((cid 0))
       (for-each
@@ -645,7 +668,7 @@
                  (number->string cid) ", slack := "
                  (number->string (tchan-slack ch)) ");" nl)
            (set! cid (+ cid 1))))
-       channels))
+       all-channels))
 
     (emit "  BEGIN" nl)
 
@@ -701,7 +724,7 @@
     (emit "END " (m3-escape sys-name) "." nl)
 
     ;; Assemble output
-    (apply string-append (reverse lines))))
+    (apply string-append (reverse lines)))))
 
 
 ;; ===================================================================
@@ -1072,6 +1095,113 @@
       (display (string-append "cast3c -gen-types: wrote " (number->string (length needed))
                               " type(s) to " *build-dir*))
       (newline))))
+
+
+;; ===================================================================
+;; cast3c -topology entry point
+;; ===================================================================
+;;
+;; (cast3c-topology-one! "file.cast3" '("dir1" ...) "out-dir")
+;;
+;; Parses and elaborates a topology .cast3 file, extracts the subcells,
+;; and generates the top-level M3 wiring module.
+
+(define (cast3c-topology-one! root-file search-path out-dir)
+  (ensure-elaborator-loaded!)
+  (set! *build-dir* (string-append out-dir "/"))
+  (system (string-append "mkdir -p " *build-dir*))
+
+  (let* ((m3u (Env.Get "M3UTILS"))
+         (cast3-root (if m3u (string-append m3u "/cast3") "."))
+         (parser (string-append cast3-root "/parse/ARM64_DARWIN/cast3fe")))
+
+    (elab-set-parser! parser)
+    ;; Root file directory first, then user search path, then cwd.
+    ;; This ensures we find the correct version of process files
+    ;; (e.g., pipeline/Fetch.cast3 before minimips/Fetch.cast3).
+    (elab-set-search-path! (append (list (file-directory root-file))
+                                   search-path
+                                   (list ".")))
+    (elab-reset-caches!)
+
+    (display (string-append "cast3c -topology: parsing " root-file)) (newline)
+    (let ((parsed (parse-cast3-file root-file)))
+      (if (not parsed)
+          (error (string-append "cast3c -topology: parse failed for " root-file)))
+
+      (display "cast3c -topology: elaborating...") (newline)
+      (let* ((flat (elaborate parsed)))
+
+        ;; Register type-defs from the design for struct table
+        (cast3c-reset-records!)
+        (cast3c-process-type-defs! flat)
+
+        ;; Parse leaf process files to populate the parsed-files cache.
+        ;; The elaborator doesn't include imported process definitions
+        ;; in the flat design, so we parse them here to get port names.
+        (let parse-leaf-procs ((nodes (cdr flat)))
+          (cond
+            ((null? nodes) #f)
+            ((and (pair? (car nodes))
+                  (eq? (car (car nodes)) 'process))
+             (let* ((proc (car nodes)))
+               ;; Look for subcells with instances
+               (let find-sub ((blocks (if (> (length proc) 4)
+                                          (cdr (cdddr proc)) '())))
+                 (cond
+                   ((null? blocks) #f)
+                   ((and (pair? (car blocks))
+                         (eq? (car (car blocks)) 'subcells))
+                    (for-each
+                     (lambda (item)
+                       (if (and (pair? item)
+                                (eq? (car item) 'instance))
+                           (let* ((type-expr (caddr item))
+                                  (proc-name (cast3c-instance-proc-name type-expr)))
+                             (if (and proc-name
+                                      (not (cast3c-find-process-by-name flat proc-name)))
+                                 ;; Parse the leaf file to cache it
+                                 (let ((filename (string-append proc-name ".cast3")))
+                                   (let try-dir ((dirs *elab-search-path*))
+                                     (if (not (null? dirs))
+                                         (let ((path (string-append (car dirs) "/" filename)))
+                                           (if (= 0 (system (string-append "test -f '" path "'")))
+                                               (begin
+                                                 (display (string-append
+                                                   "  topo: parsing " path
+                                                   " for port names"))
+                                                 (newline)
+                                                 (let ((parsed-leaf (parse-cast3-file path)))
+                                                   (if parsed-leaf
+                                                       (*elab-parsed-files* 'insert
+                                                         proc-name parsed-leaf))))
+                                               (try-dir (cdr dirs)))))))))))
+                     (cdr (car blocks))))
+                   (else (find-sub (cdr blocks))))))
+             (parse-leaf-procs (cdr nodes)))
+            (else (parse-leaf-procs (cdr nodes)))))
+
+        ;; Extract topology
+        (display "cast3c -topology: extracting topology...") (newline)
+        (let ((topology (cast3c-extract-topology flat)))
+
+          ;; Build proc-modules list: each instance type maps to m3__Name
+          (let ((proc-modules
+                 (let loop ((insts (topo-instances topology)) (seen '()) (acc '()))
+                   (if (null? insts) (reverse acc)
+                       (let ((ptype (tinst-proc-type (car insts))))
+                         (if (assoc ptype seen)
+                             (loop (cdr insts) seen acc)
+                             (loop (cdr insts)
+                                   (cons (cons ptype ptype) seen)
+                                   (cons (cons ptype
+                                               (string-append "m3__" ptype))
+                                         acc))))))))
+
+            ;; Write the top-level module
+            (cast3c-write-toplevel! topology proc-modules)
+            (display (string-append "cast3c -topology: output in " *build-dir*))
+            (newline)))))))
 
 
 (display "cast3c-topology.scm loaded -- Phase F multi-process topology.")
