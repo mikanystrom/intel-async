@@ -1,5 +1,5 @@
 % fp-convert — IEEE 754 floating-point precision conversion
-import("cast3")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
 cast3_interface("FPConvert")
 cast3_module("FPConvert")
 cast3_interface("FPConvertImpl")

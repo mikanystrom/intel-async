@@ -1,19 +1,15 @@
-% MiniMIPS pipeline — 7-process MIPS pipeline + test harness
-%
-% Build: cd src && cm3 -override
-% Run:   ../ARM64_DARWIN/sim
+% m3makefile — MiniMIPS pipeline simulation (CHP-3 via cast3c)
+
+include(".top")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
 
 import("libm3")
 import("cit_util")
 import("parseparams")
-import("mscheme")
-import("modula3scheme")
-import("sstubgen")
 import("cspsimlib")
 import("cspgrammar")
 
 _CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
-include(TOP & "/cast3/src/cast3.tmpl")
 
 cast3_search_path(path_of(""))
 cast3_search_path(TOP & "/cast3/designs/minimips")
@@ -26,6 +22,7 @@ cast3_process("Writeback")
 cast3_process("RegFile")
 cast3_process("DataMem")
 cast3_process("StimLoader")
+cast3_process("ResultSink")
 
 cast3_topology("PipelineTest")
 cast3_simulation("sim")

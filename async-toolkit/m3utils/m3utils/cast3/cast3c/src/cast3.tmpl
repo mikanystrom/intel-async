@@ -24,8 +24,13 @@
 
 % Path to the cast3c compiler binary.
 % Override by setting _CAST3C before including this template.
+% Default: use the binary built alongside this template.
 if not defined("_CAST3C")
-  _CAST3C = "cast3c"
+  if defined("TOP")
+    _CAST3C = TOP & "/cast3/cast3c/" & BUILD_DIR & "/cast3c"
+  else
+    _CAST3C = "cast3c"
+  end
 end
 
 % M3UTILS root directory — needed by cast3c for locating cspc modules.
@@ -241,7 +246,7 @@ readonly proc cast3_int_types() is
     %  so we write a temp script.)
     > "_cast3_copy.sh" in
       write("#!/bin/sh", CR)
-      write("cp build/src/UInt*.i3 build/src/UInt*.m3 ../src/ 2>/dev/null", CR)
+      write("cp build/src/UInt*.i3 build/src/UInt*.m3 build/src/SInt*.i3 build/src/SInt*.m3 ../src/ 2>/dev/null", CR)
       write("sed '/SchemeStubs/d' build/src/_cast3_types.tmpl > _cast3_types.tmpl", CR)
     end
     exec(["sh", "_cast3_copy.sh"])
@@ -356,4 +361,28 @@ end
 readonly proc cast3_library(name) is
   cast3_int_types()
   library(name)
+end
+
+% ====================================================================
+% cast3_types_only()
+% ====================================================================
+% Marks a package as type-only (no M3 output).
+%
+% Type-only packages contain .cast3 files with only type definitions,
+% constants, and procedure specifications — no CHP process bodies.
+% They are consumed at elaboration time by importing packages.
+%
+% These packages don't produce M3 code, so no library() or program()
+% call is needed.  Other packages find these sources via
+% cast3_search_path() pointing at the types-only package's src/.
+%
+% Example (in fplib/src/m3makefile):
+%   cast3_types_only()
+%
+% Example (in fp-add/src/m3makefile):
+%   cast3_search_path(TOP & "/cast3/designs/fp/fplib/src")
+
+readonly proc cast3_types_only() is
+  % No-op. Type-only packages have no build output.
+  % This function exists for documentation and future tooling.
 end

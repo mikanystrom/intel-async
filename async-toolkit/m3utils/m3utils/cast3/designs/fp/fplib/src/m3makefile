@@ -1,5 +1,8 @@
-% fplib — IEEE 754 floating-point type definitions
-% Parameterized by E (exponent width) and M (mantissa width).
-include(path() & "/../../../../cast3c/src/cast3.tmpl")
-cast3_interface("FPTypes")
-library("fplib")
+% fplib — IEEE 754 floating-point type definitions (types only)
+%
+% This is a type-only package: FPTypes.cast3 contains parameterized
+% type and constant definitions consumed at elaboration time.
+% No M3 code is generated — other packages add this directory to
+% their cast3_search_path() to resolve "import FPTypes" statements.
+%
+% NOT a CM3 library. No library() or program() call.
