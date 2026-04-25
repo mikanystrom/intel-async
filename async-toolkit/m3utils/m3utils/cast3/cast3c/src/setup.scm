@@ -43,6 +43,83 @@
 (define (range-== a b) *range-bit*)
 (define (range-!= a b) *range-bit*)
 
+;; Type predicate overrides for CHP-3.
+;; The scompiled codegen-m3.scm has type predicates that use eqv?
+;; for symbol comparison. When types are constructed at runtime
+;; (by the adapter), the symbols may not be eq? to the scompiled
+;; symbols. Override with string=? comparison.
+(define (array-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "array")))
+(define (struct-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "structure")))
+(define (boolean-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "boolean")))
+(define (integer-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "integer")))
+(define (string-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "string")))
+
+;; Override m3-write-shared-locals: the scompiled version uses old
+;; type predicates (eqv? instead of string=?) in m3-convert-vardecl
+;; → m3-type → array-type?. Scompiled functions have hardwired
+;; internal references so we can't override just the predicate.
+;; Full replacement with runtime type dispatch.
+(define *orig-m3-convert-vardecl* m3-convert-vardecl)
+(define *orig-m3-write-shared-locals* m3-write-shared-locals)
+(define (m3-write-shared-locals w the-blocks cell-info the-decls)
+  (let* ((shared-local-ids (m3-frame-variables the-blocks the-decls cell-info))
+         (v1s (map (curry find-decl the-decls) shared-local-ids)))
+    (w "    (* shared locals list *)" dnl)
+    (for-each
+     (lambda (v1)
+       (if v1
+           (let* ((id (get-var1-id v1))
+                  (ty (get-decl1-type (get-var1-decl1 v1)))
+                  (m3id (m3-ident id))
+                  (decl-text
+                   (if (array-type? ty)
+                       ;; Array: ARRAY [lo..hi] OF elem-type
+                       (let* ((extent (array-extent ty))
+                              (elem (array-elemtype ty))
+                              (lo (m3-native-literal (cadr extent)))
+                              (hi (m3-native-literal (caddr extent)))
+                              (elem-dt (m3-map-decltype elem))
+                              (elem-str (if elem-dt (sa elem-dt ".T") "DynamicInt.T")))
+                         (sa (pad 40 m3id)
+                             " : ARRAY [ " lo " .. " hi " ] OF " elem-str
+                             " (*" (stringify v1) "*);"))
+                       ;; Non-array: use the scompiled m3-convert-vardecl
+                       (*orig-m3-convert-vardecl* v1))))
+             (w "    " decl-text dnl))))
+     (filter identity v1s))
+    (w dnl "    (* dynamic scratchpad *)" dnl)
+    (w "    " (pad 40 "a, b, c") " : DynamicInt.T;" dnl)))
+
+;; Override m3-frame-variables: the scompiled version's compose()
+;; closures capture old type predicates that use eqv? instead of
+;; string=?.  Re-implement with runtime type predicates.
+(define *orig-m3-frame-variables* m3-frame-variables)
+(define (m3-frame-variables the-blocks the-decls cell-info)
+  (let* ((svars (get-shared-variables the-blocks cell-info))
+         (dvars (map get-var1-id
+                     (filter (compose m3-dynamic-int-type? get-var1-type)
+                             the-decls)))
+         (wvars (map get-var1-id
+                     (filter (compose m3-wide-int-type? get-var1-type)
+                             the-decls)))
+         (avars (map get-var1-id
+                     (filter (lambda (d) (array-type? (get-var1-type d)))
+                             the-decls)))
+         (tvars (map get-var1-id
+                     (filter (lambda (d) (struct-type? (get-var1-type d)))
+                             the-decls))))
+    (set-union svars dvars wvars avars tvars)))
+
 ;; Diagnostic: wrap 'error' to show more context on bare (error) calls.
 ;; The scompiled codegen-m3.scm has many (error) with no message.
 (define *original-error* error)
