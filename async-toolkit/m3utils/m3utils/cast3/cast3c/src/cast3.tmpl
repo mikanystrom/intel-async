@@ -78,6 +78,43 @@ if not defined("_cast3_exec")
 end
 
 % ====================================================================
+% Multi-package support: interface/module/derived declarations
+% ====================================================================
+% These register CAST-3 interfaces and modules with the build system
+% without compiling them. They are used for multi-package designs where
+% interfaces are defined in library packages and imported by others.
+%
+% For single-package designs, use cast3_process() which handles
+% everything (parse, elaborate, compile to M3).
+
+readonly proc cast3_interface(name) is
+  % Register a CAST-3 interface file (name.cast3) as a source.
+  % No compilation — just makes the file known to the build system.
+  if not defined("_clean")
+    % Nothing to generate; the interface is used at elaboration time
+    % by cast3c -c when compiling modules that import this interface.
+  end
+end
+
+readonly proc cast3_module(name) is
+  % Register a CAST-3 module file for compilation.
+  % Equivalent to cast3_process for single-file modules.
+  cast3_process(name)
+end
+
+readonly proc cast3_derived(inst_name, gen_name, actuals) is
+  % Register a generic instantiation.
+  % inst_name: the instantiated interface name (e.g., "FPAddSP")
+  % gen_name: the generic interface name (e.g., "FPAddGeneric")
+  % actuals: comma-separated actual parameters (e.g., "8, 23")
+  %
+  % The instantiation file is inst_name=gen_name.cast3 in the source dir,
+  % OR it's generated on the fly by the elaborator.
+  % For now, this is a no-op — the elaborator handles instantiation
+  % when cast3c -c processes a file that imports the instantiated name.
+end
+
+% ====================================================================
 % cast3_search_path(dir)
 % ====================================================================
 % Adds a directory to the CAST-3 import search path.

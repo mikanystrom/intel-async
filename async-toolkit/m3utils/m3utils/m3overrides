@@ -221,6 +221,7 @@ override("cspparse", TOP & "/csp")
 override("cspclib", TOP & "/csp")
 override("mdd", TOP & "/csp")
 
+override("cast3", TOP)
 override("cast3c", TOP & "/cast3")
 override("cast3runtime", TOP & "/cast3")
 override("mipsruntime", TOP & "/cast3/designs/minimips")

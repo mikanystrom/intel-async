@@ -1,0 +1,23 @@
+% cast3 — CAST-3 build template package
+%
+% Provides quake build functions for CAST-3 designs.
+% Import this package to get cast3_process(), cast3_interface(),
+% cast3_module(), cast3_derived(), etc.
+%
+% Usage in downstream packages:
+%   import("cast3")
+%   cast3_search_path(".")
+%   cast3_process("MyDesign")
+%   cast3_simulation("sim")
+
+% Export the template so importing packages get the build functions
+template("cast3")
+
+% Dummy interface to make cm3 generate .M3EXPORTS
+% (cm3 needs this file for import() to work)
+> "Cast3Version.i3" in
+  write("INTERFACE Cast3Version;", CR)
+  write("CONST Version = \"0.1\";", CR)
+  write("END Cast3Version.", CR)
+end
+derived_interface("Cast3Version", VISIBLE)
