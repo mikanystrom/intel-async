@@ -1,5 +1,5 @@
 // 19_ori.hex — ORI: 0|255=255
-// Expected output: 255
+// Expected output: 255 HALT
 340400FF
 24020001
 0000000C

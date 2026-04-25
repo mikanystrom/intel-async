@@ -1,5 +1,5 @@
 // 05_xor.hex — XOR: 0xFF ^ 0x0F = 240
-// Expected output: 240
+// Expected output: 240 HALT
 240800FF
 2409000F
 01092026

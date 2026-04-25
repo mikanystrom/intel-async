@@ -1,5 +1,5 @@
 // 34_large_imm.hex — LUI+ORI: build 0x12345
-// Expected output: 74565
+// Expected output: 74565 HALT
 3C080001
 35042345
 24020001

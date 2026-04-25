@@ -1,5 +1,5 @@
 // 04_or.hex — OR: 0xA0 | 0x05 = 165
-// Expected output: 165
+// Expected output: 165 HALT
 240800A0
 24090005
 01092025

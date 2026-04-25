@@ -1,5 +1,5 @@
 // 01_addu.hex — ADDU: 5+10=15
-// Expected output: 15
+// Expected output: 15 HALT
 24080005
 2409000A
 01092021

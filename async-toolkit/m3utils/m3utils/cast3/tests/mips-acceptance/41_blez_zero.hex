@@ -1,5 +1,5 @@
 // 41_blez_zero.hex — BLEZ: 0 <= 0, taken
-// Expected output: 1
+// Expected output: 1 HALT
 24080000
 19000001
 00000000

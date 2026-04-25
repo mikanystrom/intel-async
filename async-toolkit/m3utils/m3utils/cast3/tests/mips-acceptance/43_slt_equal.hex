@@ -1,5 +1,5 @@
 // 43_slt_equal.hex — SLT: 5 < 5 = 0
-// Expected output: 0
+// Expected output: 0 HALT
 24080005
 24090005
 0109202A

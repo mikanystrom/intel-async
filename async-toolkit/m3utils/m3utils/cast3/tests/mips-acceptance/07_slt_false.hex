@@ -1,5 +1,5 @@
 // 07_slt_false.hex — SLT: 7 < 3 = 0
-// Expected output: 0
+// Expected output: 0 HALT
 24080007
 24090003
 0109202A

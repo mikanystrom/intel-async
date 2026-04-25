@@ -1,5 +1,5 @@
 // 33_sll_zero.hex — SLL by 0: unchanged
-// Expected output: 42
+// Expected output: 42 HALT
 2408002A
 00082000
 24020001

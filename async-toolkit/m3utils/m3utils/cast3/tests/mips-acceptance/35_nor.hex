@@ -1,5 +1,5 @@
 // 35_nor.hex — NOR: ~(5|3) & 0xFF = 248
-// Expected output: 248
+// Expected output: 248 HALT
 24080005
 24090003
 01095027

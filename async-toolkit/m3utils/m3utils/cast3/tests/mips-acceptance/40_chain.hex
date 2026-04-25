@@ -1,5 +1,5 @@
 // 40_chain.hex — Chain: ((2+3)*4)-1 = 19
-// Expected output: 19
+// Expected output: 19 HALT
 24080002
 24090003
 01095021

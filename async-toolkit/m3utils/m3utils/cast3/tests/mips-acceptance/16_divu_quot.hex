@@ -1,5 +1,5 @@
 // 16_divu_quot.hex — DIVU: 42/6=7
-// Expected output: 7
+// Expected output: 7 HALT
 2408002A
 24090006
 0109001B

@@ -1,5 +1,5 @@
 // 29_bne_nottaken.hex — BNE not taken: result = 33
-// Expected output: 33
+// Expected output: 33 HALT
 24080005
 24090005
 15090001

@@ -1,5 +1,5 @@
 // 03_and.hex — AND: 0xFF & 0x0F = 15
-// Expected output: 15
+// Expected output: 15 HALT
 240800FF
 2409000F
 01092024

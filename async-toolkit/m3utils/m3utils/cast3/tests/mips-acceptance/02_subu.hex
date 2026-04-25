@@ -1,5 +1,5 @@
 // 02_subu.hex — SUBU: 20-7=13
-// Expected output: 13
+// Expected output: 13 HALT
 24080014
 24090007
 01092023

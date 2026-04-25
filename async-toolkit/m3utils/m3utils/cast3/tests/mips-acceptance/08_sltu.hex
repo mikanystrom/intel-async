@@ -1,5 +1,5 @@
 // 08_sltu.hex — SLTU: 1 < 2 = 1
-// Expected output: 1
+// Expected output: 1 HALT
 24080001
 24090002
 0109202B

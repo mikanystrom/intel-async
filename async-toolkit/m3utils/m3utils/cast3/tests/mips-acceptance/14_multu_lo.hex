@@ -1,5 +1,5 @@
 // 14_multu_lo.hex — MULTU lo: 6*7=42
-// Expected output: 42
+// Expected output: 42 HALT
 24080006
 24090007
 01090019

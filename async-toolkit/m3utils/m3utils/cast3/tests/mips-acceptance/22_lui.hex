@@ -1,5 +1,5 @@
 // 22_lui.hex — LUI: 1 << 16 = 65536
-// Expected output: 65536
+// Expected output: 65536 HALT
 3C040001
 24020001
 0000000C

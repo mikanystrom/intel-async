@@ -1,5 +1,5 @@
 // 39_addiu_neg.hex — ADDIU negative: 100+(-1)=99
-// Expected output: 99
+// Expected output: 99 HALT
 24080064
 2504FFFF
 24020001

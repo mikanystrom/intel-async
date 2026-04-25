@@ -1,5 +1,5 @@
 // 27_beq_nottaken.hex — BEQ not taken: result = 77
-// Expected output: 77
+// Expected output: 77 HALT
 24080005
 24090006
 11090001

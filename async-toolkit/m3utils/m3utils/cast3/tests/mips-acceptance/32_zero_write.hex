@@ -1,5 +1,5 @@
 // 32_zero_write.hex — Write to $zero ignored: result = 0
-// Expected output: 0
+// Expected output: 0 HALT
 2400002A
 00002021
 24020001

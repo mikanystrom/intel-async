@@ -1,5 +1,5 @@
 // 25_sltiu.hex — SLTIU: 1 < 2 = 1
-// Expected output: 1
+// Expected output: 1 HALT
 24080001
 2D040002
 24020001

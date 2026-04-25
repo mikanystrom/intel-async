@@ -1,5 +1,5 @@
 // 47_addu_wrap.hex — ADDU: 0x7FFFFFFF + 1, low byte
-// Expected output: 0
+// Expected output: 0 HALT
 3C087FFF
 3508FFFF
 24090001

@@ -1,5 +1,5 @@
 // 12_sllv.hex — SLLV: 1 << 5 = 32
-// Expected output: 32
+// Expected output: 32 HALT
 24080005
 24090001
 01092004

@@ -1,5 +1,5 @@
 // 11_sra.hex — SRA: 256 >> 4 = 16 (positive)
-// Expected output: 16
+// Expected output: 16 HALT
 24080100
 00082103
 24020001

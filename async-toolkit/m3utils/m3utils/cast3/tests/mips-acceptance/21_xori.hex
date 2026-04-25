@@ -1,5 +1,5 @@
 // 21_xori.hex — XORI: 0xFF ^ 0xF0 = 15
-// Expected output: 15
+// Expected output: 15 HALT
 240800FF
 390400F0
 24020001

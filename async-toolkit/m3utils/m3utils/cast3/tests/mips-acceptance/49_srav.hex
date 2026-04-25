@@ -1,5 +1,5 @@
 // 49_srav.hex — SRAV: 64 >>> 2 = 16
-// Expected output: 16
+// Expected output: 16 HALT
 24080002
 24090040
 01092007

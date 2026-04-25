@@ -1,5 +1,5 @@
 // 48_move_or.hex — Move via OR: $zero | 99 = 99
-// Expected output: 99
+// Expected output: 99 HALT
 24080063
 00082025
 24020001

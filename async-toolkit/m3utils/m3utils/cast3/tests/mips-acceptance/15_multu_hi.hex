@@ -1,5 +1,5 @@
 // 15_multu_hi.hex — MULTU hi: 6*7, hi=0
-// Expected output: 0
+// Expected output: 0 HALT
 24080006
 24090007
 01090019

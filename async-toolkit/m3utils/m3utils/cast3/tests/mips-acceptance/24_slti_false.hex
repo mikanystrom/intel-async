@@ -1,5 +1,5 @@
 // 24_slti_false.hex — SLTI: 10 < 5 = 0
-// Expected output: 0
+// Expected output: 0 HALT
 2408000A
 29040005
 24020001

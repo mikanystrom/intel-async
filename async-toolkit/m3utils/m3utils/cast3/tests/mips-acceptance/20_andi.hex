@@ -1,5 +1,5 @@
 // 20_andi.hex — ANDI: 0xFF & 0x0F = 15
-// Expected output: 15
+// Expected output: 15 HALT
 240800FF
 3104000F
 24020001

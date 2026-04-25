@@ -1,5 +1,5 @@
 // 09_sll.hex — SLL: 1 << 4 = 16
-// Expected output: 16
+// Expected output: 16 HALT
 24080001
 00082100
 24020001

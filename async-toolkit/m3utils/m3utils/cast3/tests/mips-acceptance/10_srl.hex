@@ -1,5 +1,5 @@
 // 10_srl.hex — SRL: 256 >> 4 = 16
-// Expected output: 16
+// Expected output: 16 HALT
 24080100
 00082102
 24020001

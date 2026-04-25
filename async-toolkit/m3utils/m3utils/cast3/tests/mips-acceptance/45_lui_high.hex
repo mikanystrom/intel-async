@@ -1,5 +1,5 @@
 // 45_lui_high.hex — LUI 0xDEAD: upper 16 bits
-// Expected output: 3735879680
+// Expected output: 3735879680 HALT
 3C04DEAD
 24020001
 0000000C

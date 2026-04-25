@@ -1,5 +1,5 @@
 // 18_addiu.hex — ADDIU: 0+100=100
-// Expected output: 100
+// Expected output: 100 HALT
 24040064
 24020001
 0000000C

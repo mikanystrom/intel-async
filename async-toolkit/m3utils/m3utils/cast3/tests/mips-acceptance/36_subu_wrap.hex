@@ -1,5 +1,5 @@
 // 36_subu_wrap.hex — SUBU: 0-1 masked to 255
-// Expected output: 255
+// Expected output: 255 HALT
 24080000
 24090001
 01095023

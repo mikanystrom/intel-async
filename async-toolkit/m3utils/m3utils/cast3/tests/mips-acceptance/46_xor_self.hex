@@ -1,5 +1,5 @@
 // 46_xor_self.hex — XOR self = 0
-// Expected output: 0
+// Expected output: 0 HALT
 2408002A
 01082026
 24020001

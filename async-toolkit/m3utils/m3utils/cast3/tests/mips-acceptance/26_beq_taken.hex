@@ -1,5 +1,5 @@
 // 26_beq_taken.hex — BEQ taken: skip to 10
-// Expected output: 10
+// Expected output: 10 HALT
 24080005
 24090005
 11090002

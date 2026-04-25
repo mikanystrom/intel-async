@@ -1,5 +1,5 @@
 // 38_srl_large.hex — SRL: 0xFF00 >> 8 = 255
-// Expected output: 255
+// Expected output: 255 HALT
 3C080000
 3508FF00
 00082202
