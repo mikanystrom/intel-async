@@ -2592,6 +2592,50 @@ The non-taken branch is not evaluated.
 earlier drafts.  The postfix \texttt{?} is now reserved for
 receive-expressions (\S\ref{sec:recv-expr}).
 
+\section{Record Constructors}
+
+A record constructor creates a value of a record type by
+specifying a value for each field (following M3,
+SRC-RR-52~\S2.6.8~\cite{srcrr52}):
+
+\begin{lstlisting}
+var f : ieee_fields;
+f := ieee_fields { sign := 0, exp := BIAS, mant := 0 };
+\end{lstlisting}
+
+All fields must be specified; omitting a field is an
+elaboration error.  The order of fields in the constructor
+need not match the declaration order.  Each field value must
+be assignment-compatible with the field's declared type
+(see~\S\ref{sec:assignability}).
+
+Fields may be specified positionally (by declaration order)
+instead of by name:
+
+\begin{lstlisting}
+A ! pack(ieee_fields { 0, BIAS, 0 });
+\end{lstlisting}
+
+Named and positional forms may not be mixed.  Record
+constructors are expressions and may appear anywhere an
+expression is permitted.  The type name may be qualified:
+\texttt{FPTypes.ieee\_fields \{ sign := 0, \ldots{} \}}.
+
+\section{Array Constructors}
+
+An array constructor creates an array value by listing its
+elements (following M3, SRC-RR-52~\S2.6.7~\cite{srcrr52}):
+
+\begin{lstlisting}
+var data : array [0..3] of bits[8];
+data := array [0..3] of bits[8] { 16_DE, 16_AD, 16_BE, 16_EF };
+\end{lstlisting}
+
+The number of elements must match the array bounds (for
+fixed-size arrays) or determines the size (for open arrays).
+Each element must be assignment-compatible with the element
+type.
+
 \section{Nondeterministic Value}
 \index[general]{nondeterministic value}
 \index[syntax]{\_@\texttt{\_}!nondeterministic value}
@@ -3589,6 +3633,10 @@ non-terminals in \nonterminal{italic}.
 
 <field\_decl> ::= <ident\_list> `:' <type\_expr> [ `:=' <expr> ]
 
+<field\_init\_list> ::= <field\_init> \{ `,' <field\_init> \}
+
+<field\_init> ::= <ident> `:=' <expr>
+
 <enum\_list> ::= <ident> \{ `,' <ident> \}
 
 <encoding> ::= `onehot' | `ord' | `gray'
@@ -3679,6 +3727,8 @@ non-terminals in \nonterminal{italic}.
 \alt `some' `(' <expr> `)'
 \alt `\_'
 \alt `set' `of' <type\_expr> `\{' <expr\_list> `\}'
+\alt <type\_expr> `\{' <field\_init\_list> `\}'
+\alt <type\_expr> `\{' <expr\_list> `\}'
 \alt `(' <expr> `)'
 \alt `(?' <expr> `->' <expr> `:' <expr> `)'
 \alt <reduce\_loop>
