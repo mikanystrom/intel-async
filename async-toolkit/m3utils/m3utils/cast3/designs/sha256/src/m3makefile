@@ -1,0 +1,3 @@
+% sha256 — SHA-256 compression function
+% Files: SHA256Types.cast3 (types), SHA256Compress.cast3 (core),
+%        SHA256Top.cast3 (top-level wrapper)

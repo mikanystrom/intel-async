@@ -1,0 +1,3 @@
+% uart — UART transmitter
+% Files: UartTypes.cast3 (types), UartTx.cast3 (transmitter),
+%        UartTxTb.cast3 (testbench)

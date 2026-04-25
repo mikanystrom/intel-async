@@ -1,0 +1,44 @@
+(* chunks_to_word.cast3 — Bundler: 16 chunk channels -> 1 word channel *)
+(*
+ * Inverse of WordToChunks.  Receives an array of 16 two-bit chunks
+ * and assembles them into a single bits[32] word.
+ *
+ * Same language gap applies: a single array-typed port rather than
+ * 16 separate ports.  See WordToChunks.cast3 for discussion.
+ *)
+
+interface ChunksToWord;
+  import BundlerTypes;
+
+  type T <: process (
+    -In : BundlerTypes.chunk_array;
+    +Out : port BundlerTypes.word
+  );
+end ChunksToWord.
+
+module ChunksToWord;
+  import BundlerTypes;
+
+  reveal T = process
+    chp {
+      var chunks : BundlerTypes.chunk_array;
+          w : BundlerTypes.word;
+          i : nat[0..15];
+      begin
+      *[
+        In?chunks;
+        (* Assemble: pack NUM_CHUNKS two-bit chunks into a word *)
+        w := 0;
+        i := 0;
+        *[ [ i < BundlerTypes.NUM_CHUNKS ->
+             w := w | (chunks[i] << (i * BundlerTypes.CHUNK_SIZE));
+             i := i + 1
+           ]
+         ];
+        Out!w
+      ]
+      end
+    }
+  end;
+begin
+end ChunksToWord.

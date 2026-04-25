@@ -1,0 +1,54 @@
+(* word_to_chunks.cast3 — Bundler: 1 word channel -> 16 chunk channels *)
+(*
+ * Framing B from channel-refinement-review.md:
+ * An auxiliary bundler process that sits at the boundary between
+ * the abstract level (one bits[32] channel) and the concrete level
+ * (sixteen bits[2] channels).
+ *
+ * LANGUAGE GAP: CAST-3 does not support array-of-ports syntax
+ * (e.g., port Out[0..15] : +bits[2]).  A port with an array type
+ * carries one array-valued message per communication, not 16
+ * separate communications.  For true per-chunk channels, we would
+ * need 16 individual ports.  Here we use a single array-typed port
+ * as a pragmatic compromise — the bundler sends one array value
+ * containing all 16 chunks in a single communication.
+ *
+ * A future language extension (port arrays / indexed ports) would
+ * allow:   port Out[0..15] : +bits[2];
+ * with Out[i]!chunk[i] as 16 separate send operations.
+ *)
+
+interface WordToChunks;
+  import BundlerTypes;
+
+  type T <: process (
+    -In : port BundlerTypes.word;
+    +Out : port BundlerTypes.chunk_array
+  );
+end WordToChunks.
+
+module WordToChunks;
+  import BundlerTypes;
+
+  reveal T = process
+    chp {
+      var w : BundlerTypes.word;
+          chunks : BundlerTypes.chunk_array;
+          i : nat[0..15];
+      begin
+      *[
+        In?w;
+        (* Disassemble: extract NUM_CHUNKS two-bit chunks, LSB first *)
+        i := 0;
+        *[ [ i < BundlerTypes.NUM_CHUNKS ->
+             chunks[i] := (w >> (i * BundlerTypes.CHUNK_SIZE)) & BundlerTypes.CHUNK_MASK;
+             i := i + 1
+           ]
+         ];
+        Out!chunks
+      ]
+      end
+    }
+  end;
+begin
+end WordToChunks.

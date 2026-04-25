@@ -1,0 +1,28 @@
+(* counter_math.cast3 — Abstract counter: unbounded nat (the spec) *)
+(*
+ * The abstract level uses unbounded natural numbers.
+ * The counter increments forever without wrapping.
+ * This is the mathematical specification.
+ *
+ * State space: N (all natural numbers).
+ * Channel type: nat (unbounded).
+ *)
+
+interface CounterSpec;
+  type T <: process (+Count : port nat);
+end CounterSpec.
+
+module CounterSpec;
+
+  reveal T = process
+    chp {
+      var n : nat;
+      begin
+      n := 0;
+      *[ Count!n; n := n + 1 ]
+      end
+    }
+  end;
+
+begin
+end CounterSpec.

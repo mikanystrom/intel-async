@@ -1,0 +1,3 @@
+% bundler — word/chunk conversion
+% Files: BundlerTypes.cast3 (types), WordToChunks.cast3,
+%        ChunksToWord.cast3, BundlerTest.cast3 (testbench)

@@ -1,0 +1,36 @@
+(* gcd_bits.cast3 — Concrete GCD: bits[32] (the implementation) *)
+(*
+ * Uses bits[32] for all values.  Assignment truncates mod 2^32.
+ * Since GCD via subtraction never produces values larger than the
+ * inputs, truncation never occurs in normal operation.
+ *
+ * This is the hardware implementation level.
+ *)
+
+interface GcdBits;
+  type T <: process (
+    -A : port bits[32];
+    -B : port bits[32];
+    +Result : port bits[32]
+  );
+end GcdBits.
+
+module GcdBits;
+  reveal T = process
+    chp {
+      *[ var a, b : bits[32];
+         begin
+         A?a; B?b;
+         *[ [ a # b ->
+                [ a > b -> a := a - b
+                : b > a -> b := b - a
+                ]
+            ]
+          ];
+         Result!a
+         end
+       ]
+    }
+  end;
+begin
+end GcdBits.

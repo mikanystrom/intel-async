@@ -1,0 +1,90 @@
+(* UART Transmitter — serializes 8-bit data onto a 1-bit TX line.
+ *
+ * Protocol: idle-high (TX=1), then for each byte:
+ *   1. Start bit: TX=0 for one bit period
+ *   2. Data bits: 8 bits, LSB first, each held for one bit period
+ *   3. Stop bit:  TX=1 for one bit period
+ *
+ * The ClksPerBit parameter sets the baud rate:
+ *   ClksPerBit = system_clock_freq / baud_rate
+ *
+ * This is a synchronous design: the CHP loop body executes once per
+ * clock tick.  The bit counter counts down ClksPerBit ticks per bit,
+ * and the bit index walks through the 10-bit frame (start + 8 data + stop).
+ *)
+
+interface UartTx(ClksPerBit : nat);
+  type T <: process (
+    -Data : port nat[8];
+    +(* byte to transmit *)
+    TX : port bits[1]       (* serial output, active low start *)
+  );
+end UartTx.
+
+module UartTx;
+
+  reveal T = process
+    chp {
+      (* Idle: hold TX high *)
+      TX!1;
+
+      *[
+        (* Wait for a byte *)
+        var byte : nat[8];
+        begin
+        Data?byte;
+
+        (* === Start bit === *)
+        TX!0;
+        var clk_count : nat[0..ClksPerBit] := ClksPerBit - 1;
+        begin
+        *[ [ clk_count > 0 -> TX!0; clk_count := clk_count - 1
+           : clk_count = 0 -> skip
+           ]
+         ];
+
+        (* === 8 data bits, LSB first === *)
+        var bit_idx : nat[0..7] := 0;
+        begin
+        *[ [ bit_idx <= 7 ->
+               (* Extract bit: (byte >> bit_idx) & 1 *)
+               var cur_bit : bits[1];
+               begin
+               cur_bit := (byte >> bit_idx) & 1;
+               TX!cur_bit;
+
+               (* Hold for ClksPerBit clock ticks *)
+               var tick : nat[0..ClksPerBit] := ClksPerBit - 1;
+               begin
+               *[ [ tick > 0 -> TX!cur_bit; tick := tick - 1
+                  : tick = 0 -> skip
+                  ]
+                ]
+               end (* tick *);
+               bit_idx := bit_idx + 1
+               end (* cur_bit *)
+           : bit_idx > 7 -> skip
+           ]
+         ]
+        end (* bit_idx *);
+
+        (* === Stop bit === *)
+        TX!1;
+        var stop_tick : nat[0..ClksPerBit] := ClksPerBit - 1;
+        begin
+        *[ [ stop_tick > 0 -> TX!1; stop_tick := stop_tick - 1
+           : stop_tick = 0 -> skip
+           ]
+         ]
+        end (* stop_tick *)
+        end (* clk_count *)
+        end (* byte *)
+       ]
+    }
+  end;
+
+begin
+end UartTx.
+
+(* Instantiation at 115200 baud with 50 MHz clock *)
+interface UartTx115200 = UartTx(434); end UartTx115200.
