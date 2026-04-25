@@ -1,0 +1,28 @@
+% m3makefile — MiniMIPS pipeline simulation (CHP-3 via cast3c)
+
+include(".top")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+
+import("libm3")
+import("cit_util")
+import("parseparams")
+import("cspsimlib")
+import("cspgrammar")
+
+_CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
+
+cast3_search_path(path_of(""))
+cast3_search_path(TOP & "/cast3/designs/minimips")
+
+cast3_process("Fetch")
+cast3_process("Decode")
+cast3_process("Execute")
+cast3_process("MemStage")
+cast3_process("Writeback")
+cast3_process("RegFile")
+cast3_process("DataMem")
+cast3_process("StimLoader")
+cast3_process("ResultSink")
+
+cast3_topology("PipelineTest")
+cast3_simulation("sim")
