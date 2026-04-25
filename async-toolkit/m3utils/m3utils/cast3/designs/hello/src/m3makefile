@@ -1,0 +1,38 @@
+% Hello — trivial CAST-3 package built with cast3.tmpl
+%
+% Tests the W2.1/W2.2 build system: cast3.tmpl + cast3c -c
+
+import("libm3")
+import("cit_util")
+import("parseparams")
+import("mscheme")
+import("modula3scheme")
+import("sstubgen")
+import("cspsimlib")
+import("cspgrammar")
+
+% Load CAST-3 build rules
+include(path() & "/../../../cast3c/src/cast3.tmpl")
+
+% Set cast3c binary path
+_CAST3C = path() & "/../../../cast3c/ARM64_DARWIN/cast3c"
+
+% Add source directory to search path
+cast3_search_path(path())
+
+% Compile the Hello design (contains Source, Sink, Hello topology).
+% cast3c -c compiles all leaf processes and generates the topology.
+% We call cast3_process which invokes cast3c -c (compiling all processes
+% in the file) and tracks the process name.
+cast3_process("Hello")
+
+% Override: cast3c -c generates m3__Source and m3__Sink (leaf processes),
+% plus Hello.m3 (topology, in build dir). Replace the auto-registered
+% m3__Hello with the actual generated modules.
+_CAST3_PROCESSES = ["Source", "Sink"]
+
+% Hello.m3 is the topology (generated in build dir by cast3c -c)
+_CAST3_TOPOLOGY = "Hello"
+
+% Build simulation binary
+cast3_simulation("sim")
