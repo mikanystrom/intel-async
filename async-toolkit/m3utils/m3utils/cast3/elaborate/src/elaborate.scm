@@ -783,17 +783,39 @@
                                                      (lambda (b)
                                                        (env-bind! mod-env (car b) (cdr b)))
                                                      (interface-record-bindings ir))))))
-                                        (cddr item))))
+                                        (cddr item)))
+                                ;; Also bind module-level const-defs into mod-env
+                                ;; so that func-def bodies can resolve constant
+                                ;; references like MASK, SIGN_BIT from ArithOps.
+                                (dummy2 (for-each
+                                         (lambda (mi)
+                                           (if (and (pair? mi)
+                                                    (eq? (car mi) 'const-def))
+                                               (let ((cname (cadr mi))
+                                                     (cval (eval-const (caddr mi) mod-env)))
+                                                 (env-bind! mod-env cname
+                                                            `(const-def ,cname ,cval)))))
+                                         (cddr item))))
                            (for-each
                             (lambda (mi)
                               (if (and (pair? mi) (eq? (car mi) 'func-def)
-                                       ;; Don't re-add if already present
-                                       (not (member (cadr mi)
+                                       ;; Don't re-add if already present in
+                                       ;; externals OR processes (the latter
+                                       ;; has resolved func-defs from generic
+                                       ;; module instantiation).
+                                       (let ((fname (cadr mi)))
+                                         (not (or (member fname
                                                     (map (lambda (e)
                                                            (if (and (pair? e)
                                                                     (eq? (car e) 'func-def))
                                                                (cadr e) ""))
-                                                         externals))))
+                                                         externals))
+                                                  (member fname
+                                                    (map (lambda (e)
+                                                           (if (and (pair? e)
+                                                                    (eq? (car e) 'func-def))
+                                                               (cadr e) ""))
+                                                         processes))))))
                                   (let* ((fname (cadr mi))
                                          (formals (caddr mi))
                                          (ret-type (cadddr mi))
@@ -934,6 +956,32 @@
                           (cdr exports-clause)))))
          ;; Look up instantiated interface for port info
          (inst-ir (env-lookup global-env inst-name)))
+    ;; Process func-defs — resolve bodies with mod-env (has generic
+    ;; params and interface constants like MASK, SIGN_BIT).
+    (for-each
+     (lambda (item)
+       (if (and (pair? item) (eq? (car item) 'func-def))
+           (let* ((fname (cadr item))
+                  (formals (caddr item))
+                  (ret-type (cadddr item))
+                  (body (if (> (length item) 4) (car (cddddr item)) '()))
+                  (resolved-formals
+                   (if (and (pair? formals) (eq? (car formals) 'formals))
+                       (cons 'formals
+                             (map (lambda (f)
+                                    (if (and (pair? f) (eq? (car f) 'formal)
+                                             (> (length f) 3))
+                                        `(formal ,(cadr f) ,(caddr f)
+                                                 ,(resolve-type (cadddr f) mod-env))
+                                        f))
+                                  (cdr formals)))
+                       formals))
+                  (resolved-ret (resolve-type ret-type mod-env))
+                  (resolved-body (resolve-expr body mod-env)))
+             (emit-proc `(func-def ,fname ,resolved-formals
+                                   ,resolved-ret ,resolved-body)))))
+     mod-body)
+
     ;; Process reveals — emit process under the INSTANCE name.
     (for-each
      (lambda (item)

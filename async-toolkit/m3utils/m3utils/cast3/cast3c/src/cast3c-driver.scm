@@ -305,7 +305,12 @@
        (let* ((name (cadr fd))
               (formals-node (caddr fd))
               (ret-type (cadddr fd))
-              (body (car (cdr (cdddr fd)))))
+              (body-raw (car (cdr (cdddr fd))))
+              ;; Substitute module constants (MASK, SIGN_BIT, etc.)
+              ;; in the procedure body BEFORE storing for inlining.
+              ;; Without this, inlined bodies reference undeclared
+              ;; constants that evaluate to 0 during code generation.
+              (body (cast3c-substitute-constants body-raw)))
          (set! *cast3c-func-table*
                (cons (list name formals-node ret-type body)
                      *cast3c-func-table*))))

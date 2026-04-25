@@ -120,7 +120,9 @@ module MipsExecute;
     [] instr.fn = FN_XOR ->
         r.value := rs_val ^ rt_val
     [] instr.fn = FN_NOR ->
-        r.value := (~(rs_val | rt_val)) & MipsArith.MASK
+        // NOR = ~(rs | rt). Use XOR with MASK instead of bitwise NOT
+        // to avoid cspc range-analysis narrowing NOT to 1 bit.
+        r.value := MipsArith.MASK ^ (rs_val | rt_val)
     [] instr.fn = FN_SLT ->
         r.value := MipsArith.signed_lt(rs_val, rt_val)
     [] instr.fn = FN_SLTU ->
