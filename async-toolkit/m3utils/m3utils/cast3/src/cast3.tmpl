@@ -241,8 +241,8 @@ readonly proc cast3_int_types() is
     %  so we write a temp script.)
     > "_cast3_copy.sh" in
       write("#!/bin/sh", CR)
-      write("cp build/src/UInt*.i3 build/src/UInt*.m3 ../src/ 2>/dev/null", CR)
-      write("sed '/SchemeStubs/d' build/src/_cast3_types.tmpl > _cast3_types.tmpl", CR)
+      write("cp UInt*.i3 UInt*.m3 SInt*.i3 SInt*.m3 Node*.i3 Node*.m3 ../src/ 2>/dev/null", CR)
+      write("sed '/SchemeStubs/d' _cast3_types.tmpl > _cast3_types_clean.tmpl 2>/dev/null; mv _cast3_types_clean.tmpl _cast3_types.tmpl 2>/dev/null", CR)
     end
     exec(["sh", "_cast3_copy.sh"])
   end
