@@ -20,6 +20,13 @@
 
 interface FPPipelineTypes(E : nat; M : nat);
 
+  (* IEEE 754 packed word fields — used by Unpack and Pack stages *)
+  type fp_ieee_fields = record
+    sign : bits[1];
+    exp  : bits[E];
+    mant : bits[M]
+  end;
+
   (* Raw 128-bit packed word — kept for backward compatibility *)
   type stage_data = bits[128];
 

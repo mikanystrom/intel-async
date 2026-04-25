@@ -1,0 +1,4 @@
+(* FPAddPipelineSP — Single precision instantiation of 6-stage FP adder *)
+(* IEEE 754 binary32: E=8, M=23, 32-bit word *)
+
+interface FPAddPipelineSP = FPAddPipeline(8, 23); end FPAddPipelineSP.
