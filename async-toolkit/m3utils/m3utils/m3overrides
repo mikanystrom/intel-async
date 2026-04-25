@@ -225,6 +225,10 @@ override("cast3c", TOP & "/cast3")
 override("cast3runtime", TOP & "/cast3")
 override("mipsruntime", TOP & "/cast3/designs/minimips")
 
+override("mipslib", TOP & "/cast3/designs/minimips/mipslib")
+override("mips-pipeline", TOP & "/cast3/designs/minimips/mips-pipeline")
+override("mips-seq", TOP & "/cast3/designs/minimips/mips-seq")
+
 %override("mpz", TOP & "/gmp") % moved to cm3 m3-libs/mpz
 
 override("micdellib", TOP & "/micdel")

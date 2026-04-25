@@ -1,0 +1,305 @@
+// mips_execute.cast3 — Execute procedures per REFERENCE_STRUCTURE.
+// No executable code in interfaces; all procedures return result records.
+
+interface MipsExecute;
+  from MipsTypes import word, regidx, rtype_fields, itype_fields,
+                        jtype_fields, dmem_t, cp0_t, wordsize,
+                        CP0_EPC, CP0_CAUSE, CP0_STATUS,
+                        CAUSE_EXC_LO, CAUSE_BD, STATUS_EXL,
+                        EXC_VECTOR;
+
+  (* Result types — one per instruction class *)
+  type alu_result = record
+    value     : word;
+    dest      : regidx;
+    reg_write : bool;
+    exc_code  : exception_enum
+  end;
+
+  type branch_result = record
+    taken  : bool;
+    target : word
+  end;
+
+  type jump_result = record
+    target    : word;
+    link_val  : word;
+    link_reg  : regidx;
+    do_link   : bool
+  end;
+
+  type load_result = record
+    value : word;
+    dest  : regidx
+  end;
+
+  procedure exec_rtype(
+    -instr  : rtype_fields;
+    -rs_val : word;
+    -rt_val : word
+  ) : alu_result;
+
+  procedure exec_itype(
+    -instr  : itype_fields;
+    -rs_val : word
+  ) : alu_result;
+
+  procedure exec_branch(
+    -instr  : itype_fields;
+    -rs_val : word;
+    -rt_val : word;
+    -pc     : word
+  ) : branch_result;
+
+  procedure exec_jump(
+    -instr : jtype_fields;
+    -pc    : word
+  ) : jump_result;
+
+  procedure exec_load(
+    -instr  : itype_fields;
+    -rs_val : word;
+    -mem    : dmem_t
+  ) : load_result;
+
+  procedure exec_store(
+    -instr  : itype_fields;
+    -rs_val : word;
+    -rt_val : word;
+    +-mem   : dmem_t
+  );
+
+  procedure handle_exception(
+    -exc_code      : exception_enum;
+    -pc            : word;
+    -in_delay_slot : bool;
+    +-cp0          : cp0_t;
+    +branch_pending : bool;
+    +branch_target  : word
+  );
+end MipsExecute.
+
+interface MipsArith = ArithOps(wordsize);
+end MipsArith.
+
+module MipsExecute;
+  from MipsTypes import word, regidx, rtype_fields, itype_fields,
+                        jtype_fields, dmem_t, cp0_t, wordsize,
+                        CP0_EPC, CP0_CAUSE, CP0_STATUS,
+                        CAUSE_EXC_LO, CAUSE_BD, STATUS_EXL,
+                        EXC_VECTOR;
+  import MipsArith;
+
+  procedure exec_rtype(
+    -instr  : rtype_fields;
+    -rs_val : word;
+    -rt_val : word
+  ) : alu_result =
+  var r : alu_result;
+  begin
+    r.reg_write := true;
+    r.exc_code := EXC_NONE;
+    r.dest := instr.rd;
+    [ instr.fn = FN_ADDU ->
+        r.value := (rs_val + rt_val) & MipsArith.MASK
+    [] instr.fn = FN_ADD ->
+        r.value := (rs_val + rt_val) & MipsArith.MASK;
+        [ MipsArith.add_overflows(rs_val, rt_val) ->
+            r.exc_code := EXC_OVF; r.reg_write := false
+        [] else -> skip
+        ]
+    [] instr.fn = FN_SUBU ->
+        r.value := (rs_val - rt_val) & MipsArith.MASK
+    [] instr.fn = FN_SUB ->
+        r.value := (rs_val - rt_val) & MipsArith.MASK;
+        [ MipsArith.sub_overflows(rs_val, rt_val) ->
+            r.exc_code := EXC_OVF; r.reg_write := false
+        [] else -> skip
+        ]
+    [] instr.fn = FN_AND ->
+        r.value := rs_val & rt_val
+    [] instr.fn = FN_OR ->
+        r.value := rs_val | rt_val
+    [] instr.fn = FN_XOR ->
+        r.value := rs_val ^ rt_val
+    [] instr.fn = FN_NOR ->
+        r.value := (~(rs_val | rt_val)) & MipsArith.MASK
+    [] instr.fn = FN_SLT ->
+        r.value := MipsArith.signed_lt(rs_val, rt_val)
+    [] instr.fn = FN_SLTU ->
+        r.value := b2i(rs_val < rt_val)
+    [] instr.fn = FN_SLL ->
+        r.value := (rt_val << instr.sa) & MipsArith.MASK
+    [] instr.fn = FN_SRL ->
+        r.value := rt_val >> instr.sa
+    [] instr.fn = FN_SRA ->
+        r.value := MipsArith.arith_shr(rt_val, instr.sa)
+    [] instr.fn = FN_SLLV ->
+        r.value := (rt_val << (rs_val & 31)) & MipsArith.MASK
+    [] instr.fn = FN_SRLV ->
+        r.value := rt_val >> (rs_val & 31)
+    [] instr.fn = FN_SRAV ->
+        r.value := MipsArith.arith_shr(rt_val, rs_val & 31)
+    [] instr.fn = FN_JR ->
+        r.reg_write := false
+    [] instr.fn = FN_JALR ->
+        r.reg_write := false
+    [] instr.fn = FN_SYSCALL ->
+        r.exc_code := EXC_SYSCALL; r.reg_write := false
+    [] else ->
+        r.exc_code := EXC_RI; r.reg_write := false
+    ];
+    exec_rtype := r
+  end exec_rtype;
+
+  procedure exec_itype(
+    -instr  : itype_fields;
+    -rs_val : word
+  ) : alu_result =
+  var r   : alu_result;
+  var imm : word;
+  begin
+    r.reg_write := true;
+    r.exc_code := EXC_NONE;
+    r.dest := instr.rt;
+    imm := MipsArith.sign_ext(instr.imm, 16);
+    [ instr.op = OP_ADDIU ->
+        r.value := (rs_val + imm) & MipsArith.MASK
+    [] instr.op = OP_SLTI ->
+        r.value := MipsArith.signed_lt(rs_val, imm)
+    [] instr.op = OP_SLTIU ->
+        r.value := b2i(rs_val < imm)
+    [] instr.op = OP_ANDI ->
+        r.value := rs_val & (instr.imm & 16_FFFF)
+    [] instr.op = OP_ORI ->
+        r.value := rs_val | (instr.imm & 16_FFFF)
+    [] instr.op = OP_XORI ->
+        r.value := rs_val ^ (instr.imm & 16_FFFF)
+    [] instr.op = OP_LUI ->
+        r.value := (instr.imm & 16_FFFF) << 16
+    [] else ->
+        r.exc_code := EXC_RI; r.reg_write := false
+    ];
+    exec_itype := r
+  end exec_itype;
+
+  procedure exec_branch(
+    -instr  : itype_fields;
+    -rs_val : word;
+    -rt_val : word;
+    -pc     : word
+  ) : branch_result =
+  var br  : branch_result;
+  var off : word;
+  begin
+    off := MipsArith.sign_ext(instr.imm, 16) << 2;
+    br.target := (pc + 4 + off) & MipsArith.MASK;
+    [ instr.op = OP_BEQ ->
+        br.taken := rs_val = rt_val
+    [] instr.op = OP_BNE ->
+        br.taken := rs_val # rt_val
+    [] instr.op = OP_BLEZ ->
+        br.taken := (rs_val = 0) | (rs_val >= MipsArith.SIGN_BIT)
+    [] instr.op = OP_BGTZ ->
+        br.taken := (rs_val # 0) & (rs_val < MipsArith.SIGN_BIT)
+    [] else ->
+        br.taken := false
+    ];
+    exec_branch := br
+  end exec_branch;
+
+  procedure exec_jump(
+    -instr : jtype_fields;
+    -pc    : word
+  ) : jump_result =
+  var jr : jump_result;
+  begin
+    jr.do_link := false;
+    [ instr.op = OP_J ->
+        jr.target := ((pc + 4) & 16_F0000000) | (instr.target << 2)
+    [] instr.op = OP_JAL ->
+        jr.target := ((pc + 4) & 16_F0000000) | (instr.target << 2);
+        jr.do_link := true;
+        jr.link_reg := 31;
+        jr.link_val := (pc + 8) & MipsArith.MASK
+    [] else -> skip
+    ];
+    exec_jump := jr
+  end exec_jump;
+
+  procedure exec_load(
+    -instr  : itype_fields;
+    -rs_val : word;
+    -mem    : dmem_t
+  ) : load_result =
+  var lr   : load_result;
+  var base : word;
+  begin
+    base := (rs_val + MipsArith.sign_ext(instr.imm, 16)) & MipsArith.MASK;
+    lr.dest := instr.rt;
+    [ instr.op = OP_LW ->
+        lr.value := (mem[base] << 24) | (mem[base + 1] << 16) |
+                    (mem[base + 2] << 8) | mem[base + 3]
+    [] instr.op = OP_LH ->
+        lr.value := MipsArith.sign_ext((mem[base] << 8) | mem[base + 1], 16)
+    [] instr.op = OP_LHU ->
+        lr.value := (mem[base] << 8) | mem[base + 1]
+    [] instr.op = OP_LB ->
+        lr.value := MipsArith.sign_ext(mem[base], 8)
+    [] instr.op = OP_LBU ->
+        lr.value := mem[base]
+    [] else -> skip
+    ];
+    exec_load := lr
+  end exec_load;
+
+  procedure exec_store(
+    -instr  : itype_fields;
+    -rs_val : word;
+    -rt_val : word;
+    +-mem   : dmem_t
+  ) =
+  var base : word;
+  begin
+    base := (rs_val + MipsArith.sign_ext(instr.imm, 16)) & MipsArith.MASK;
+    [ instr.op = OP_SW ->
+        mem[base]     := (rt_val >> 24) & 16_FF;
+        mem[base + 1] := (rt_val >> 16) & 16_FF;
+        mem[base + 2] := (rt_val >> 8) & 16_FF;
+        mem[base + 3] := rt_val & 16_FF
+    [] instr.op = OP_SH ->
+        mem[base]     := (rt_val >> 8) & 16_FF;
+        mem[base + 1] := rt_val & 16_FF
+    [] instr.op = OP_SB ->
+        mem[base] := rt_val & 16_FF
+    [] else -> skip
+    ]
+  end exec_store;
+
+  procedure handle_exception(
+    -exc_code      : exception_enum;
+    -pc            : word;
+    -in_delay_slot : bool;
+    +-cp0          : cp0_t;
+    +branch_pending : bool;
+    +branch_target  : word
+  ) =
+  begin
+    [ in_delay_slot ->
+        cp0[CP0_EPC] := (pc - 4) & MipsArith.MASK;
+        cp0[CP0_CAUSE] :=
+          (ord(exc_code) << CAUSE_EXC_LO)
+          | (1 << CAUSE_BD)
+    [] else ->
+        cp0[CP0_EPC] := pc;
+        cp0[CP0_CAUSE] :=
+          ord(exc_code) << CAUSE_EXC_LO
+    ];
+    cp0[CP0_STATUS] :=
+      cp0[CP0_STATUS] | (1 << STATUS_EXL);
+    branch_pending := true;
+    branch_target := EXC_VECTOR
+  end handle_exception;
+
+begin
+end MipsExecute.

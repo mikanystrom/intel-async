@@ -1,0 +1,70 @@
+// minimips_datamem.cast3 — Data memory server (pipelined MIPS)
+// 64KB byte-addressable. Services load/store from MemStage.
+
+interface DataMem;
+  from MipsTypes import word, dmem_t;
+
+  type T <: process (
+    -dm_addr   : port word;
+    -dm_wdata  : port word;
+    -dm_wen    : port bool;
+    -dm_size   : port nat[2];
+    +dm_rdata  : port word
+  );
+end DataMem.
+
+module DataMem;
+  from MipsTypes import word, dmem_t;
+  import MipsArith;
+
+  reveal T = process (
+    -dm_addr   : port word;
+    -dm_wdata  : port word;
+    -dm_wen    : port bool;
+    -dm_size   : port nat[2];
+    +dm_rdata  : port word
+  ) =
+  chp {
+    var mem  : dmem_t;
+    var addr : word;
+    var wdata : word;
+    var wen  : bool;
+    var size : nat[2];
+    begin
+      *[
+        dm_addr  ? addr;
+        dm_wdata ? wdata;
+        dm_wen   ? wen;
+        dm_size  ? size;
+
+        [ wen ->
+            // Store: big-endian byte write
+            [ size = 2 ->
+                mem[addr]     := (wdata >> 24) & 16_FF;
+                mem[addr + 1] := (wdata >> 16) & 16_FF;
+                mem[addr + 2] := (wdata >> 8) & 16_FF;
+                mem[addr + 3] := wdata & 16_FF
+            [] size = 1 ->
+                mem[addr]     := (wdata >> 8) & 16_FF;
+                mem[addr + 1] := wdata & 16_FF
+            [] else ->
+                mem[addr] := wdata & 16_FF
+            ];
+            dm_rdata ! 0
+        [] else ->
+            // Load: big-endian byte read
+            [ size = 2 ->
+                dm_rdata ! ((mem[addr] << 24) | (mem[addr + 1] << 16) |
+                            (mem[addr + 2] << 8) | mem[addr + 3])
+            [] size = 1 ->
+                dm_rdata ! ((mem[addr] << 8) | mem[addr + 1])
+            [] else ->
+                dm_rdata ! mem[addr]
+            ]
+        ]
+      ]
+    end
+  }
+  end;
+begin
+end DataMem.

@@ -1,0 +1,18 @@
+% mips-seq — sequential monolithic MIPS processor
+%
+% Depends on: mipslib (MipsTypes, MipsExecute, MipsArith)
+%
+% Contains: MipsSeq (monolithic processor), Loader (test harness).
+%
+% When cast3c integration is ready, these will be:
+%   import("mipslib")
+%   cast3_process("MipsSeq")
+%   cast3_process("Loader")
+%   cast3_simulation("sim")
+%
+% For now, the cast3 files are compiled by the cast3c driver
+% and the run-all-mips.sh test script.
+
+% Source files in this package:
+%   MipsSeq.cast3    — monolithic sequential MIPS R3000
+%   Loader.cast3     — test harness (instruction loader + result sink)

@@ -1,0 +1,144 @@
+// minimips_memstage.cast3 — Memory stage (pipelined MIPS)
+// Passes through ALU results; accesses DataMem for load/store.
+// Uses MipsTypes opcode sets for classification.
+
+interface MemStage;
+  from MipsTypes import word, regidx, opfield, addr, load_ops, store_ops;
+
+  type T <: process (
+    -em_result : port word;
+    -em_dest   : port regidx;
+    -em_write  : port bool;
+    -em_memop  : port opfield;
+    -em_addr   : port word;
+    -em_rt_val : port word;
+    -em_taken  : port bool;
+    -em_target : port addr;
+    -em_exc    : port bool;
+    -em_halt   : port bool;
+    -em_output : port bool;
+    -em_pc     : port addr;
+    -em_delay  : port bool;
+    +dm_addr   : port word;
+    +dm_wdata  : port word;
+    +dm_wen    : port bool;
+    +dm_size   : port nat[2];
+    -dm_rdata  : port word;
+    +mw_result : port word;
+    +mw_dest   : port regidx;
+    +mw_write  : port bool;
+    +mw_taken  : port bool;
+    +mw_target : port addr;
+    +mw_exc    : port bool;
+    +mw_halt   : port bool;
+    +mw_output : port bool;
+    +mw_pc     : port addr;
+    +mw_delay  : port bool
+  );
+end MemStage.
+
+module MemStage;
+  from MipsTypes import word, regidx, opfield, addr, load_ops, store_ops;
+  import MipsArith;
+
+  reveal T = process (
+    -em_result : port word;
+    -em_dest   : port regidx;
+    -em_write  : port bool;
+    -em_memop  : port opfield;
+    -em_addr   : port word;
+    -em_rt_val : port word;
+    -em_taken  : port bool;
+    -em_target : port addr;
+    -em_exc    : port bool;
+    -em_halt   : port bool;
+    -em_output : port bool;
+    -em_pc     : port addr;
+    -em_delay  : port bool;
+    +dm_addr   : port word;
+    +dm_wdata  : port word;
+    +dm_wen    : port bool;
+    +dm_size   : port nat[2];
+    -dm_rdata  : port word;
+    +mw_result : port word;
+    +mw_dest   : port regidx;
+    +mw_write  : port bool;
+    +mw_taken  : port bool;
+    +mw_target : port addr;
+    +mw_exc    : port bool;
+    +mw_halt   : port bool;
+    +mw_output : port bool;
+    +mw_pc     : port addr;
+    +mw_delay  : port bool
+  ) =
+  chp {
+    *[
+      var result : word;
+      var dest   : regidx;
+      var wr     : bool;
+      var memop  : opfield;
+      var addr   : word;
+      var rt_v   : word;
+      var taken  : bool;
+      var tgt    : addr;
+      var exc    : bool;
+      var halt   : bool;
+      var output : bool;
+      var pc     : addr;
+      var delay  : bool;
+      var rdata  : word;
+      begin
+        em_result ? result;
+        em_dest   ? dest;
+        em_write  ? wr;
+        em_memop  ? memop;
+        em_addr   ? addr;
+        em_rt_val ? rt_v;
+        em_taken  ? taken;
+        em_target ? tgt;
+        em_exc    ? exc;
+        em_halt   ? halt;
+        em_output ? output;
+        em_pc     ? pc;
+        em_delay  ? delay;
+
+        // Memory access for loads
+        [ memop in load_ops ->
+            dm_addr  ! addr;
+            dm_wdata ! 0;
+            dm_wen   ! false;
+            dm_size  ! 2;  // word for now
+            dm_rdata ? rdata;
+            result := rdata;
+            wr := true
+        [] memop in store_ops ->
+            dm_addr  ! addr;
+            dm_wdata ! rt_v;
+            dm_wen   ! true;
+            dm_size  ! 2;
+            dm_rdata ? rdata  // discard
+        [] else ->
+            // Not a memory op — pass through result
+            dm_addr  ! 0;
+            dm_wdata ! 0;
+            dm_wen   ! false;
+            dm_size  ! 0;
+            dm_rdata ? rdata  // discard
+        ];
+
+        mw_result ! result;
+        mw_dest   ! dest;
+        mw_write  ! wr;
+        mw_taken  ! taken;
+        mw_target ! tgt;
+        mw_exc    ! exc;
+        mw_halt   ! halt;
+        mw_output ! output;
+        mw_pc     ! pc;
+        mw_delay  ! delay
+      end
+    ]
+  }
+  end;
+begin
+end MemStage.

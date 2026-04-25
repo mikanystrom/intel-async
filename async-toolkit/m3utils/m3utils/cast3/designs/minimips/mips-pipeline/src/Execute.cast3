@@ -1,0 +1,254 @@
+// minimips_execute.cast3 — Execute stage (pipelined MIPS)
+// Calls MipsExecute procedures — SAME code as sequential spec.
+// This is the whole point: shared procedures, different compositions.
+
+interface Execute;
+  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops, load_ops, HALT_SENTINEL;
+
+  type T <: process (
+    -de_op     : port opfield;
+    -de_rs     : port regidx;
+    -de_rt     : port regidx;
+    -de_rd     : port regidx;
+    -de_sa     : port sa_field;
+    -de_fn     : port funct;
+    -de_imm    : port word;
+    -de_target : port jimm;
+    -de_rs_val : port word;
+    -de_rt_val : port word;
+    -de_pc     : port addr;
+    -de_delay  : port bool;
+    +em_result : port word;
+    +em_dest   : port regidx;
+    +em_write  : port bool;
+    +em_memop  : port opfield;
+    +em_addr   : port word;
+    +em_rt_val : port word;
+    +em_taken  : port bool;
+    +em_target : port addr;
+    +em_exc    : port bool;
+    +em_halt   : port bool;
+    +em_output : port bool;
+    +em_pc     : port addr;
+    +em_delay  : port bool
+  );
+end Execute.
+
+module Execute;
+  from MipsTypes import opfield, regidx, sa_field, funct, word, jimm, addr, rtype_ops, rtype_fields, branch_ops, itype_fields, jump_ops, jtype_fields, itype_ops, load_ops, HALT_SENTINEL;
+  import MipsExecute;
+  import MipsArith;
+
+  reveal T = process (
+    -de_op     : port opfield;
+    -de_rs     : port regidx;
+    -de_rt     : port regidx;
+    -de_rd     : port regidx;
+    -de_sa     : port sa_field;
+    -de_fn     : port funct;
+    -de_imm    : port word;
+    -de_target : port jimm;
+    -de_rs_val : port word;
+    -de_rt_val : port word;
+    -de_pc     : port addr;
+    -de_delay  : port bool;
+    +em_result : port word;
+    +em_dest   : port regidx;
+    +em_write  : port bool;
+    +em_memop  : port opfield;
+    +em_addr   : port word;
+    +em_rt_val : port word;
+    +em_taken  : port bool;
+    +em_target : port addr;
+    +em_exc    : port bool;
+    +em_halt   : port bool;
+    +em_output : port bool;
+    +em_pc     : port addr;
+    +em_delay  : port bool
+  ) =
+  chp {
+    var hi : word;
+    var lo : word;
+    begin
+      *[
+        var op     : opfield;
+        var rs     : regidx;
+        var rt     : regidx;
+        var rd     : regidx;
+        var sa     : sa_field;
+        var fn     : funct;
+        var imm    : word;
+        var target : jimm;
+        var rs_v   : word;
+        var rt_v   : word;
+        var pc     : addr;
+        var delay  : bool;
+        var result : word;
+        var dest   : regidx;
+        var do_write : bool;
+        var taken  : bool;
+        var br_target : addr;
+        var exc    : bool;
+        var halt   : bool;
+        var output : bool;
+        begin
+          // Receive decoded fields
+          de_op     ? op;
+          de_rs     ? rs;
+          de_rt     ? rt;
+          de_rd     ? rd;
+          de_sa     ? sa;
+          de_fn     ? fn;
+          de_imm    ? imm;
+          de_target ? target;
+          de_rs_val ? rs_v;
+          de_rt_val ? rt_v;
+          de_pc     ? pc;
+          de_delay  ? delay;
+
+          // Defaults
+          result := 0;
+          dest := 0;
+          do_write := false;
+          taken := false;
+          br_target := 0;
+          exc := false;
+          halt := false;
+          output := false;
+
+          // Dispatch using MipsExecute shared procedures
+          [ op in rtype_ops ->
+              var ri : rtype_fields;
+              var ar : MipsExecute.alu_result;
+              begin
+                ri.op := op; ri.rs := rs; ri.rt := rt;
+                ri.rd := rd; ri.sa := sa; ri.fn := fn;
+
+                // Handle JR/JALR/MULT/DIV/syscall specially
+                [ fn = FN_JR ->
+                    taken := true; br_target := rs_v
+                [] fn = FN_JALR ->
+                    taken := true; br_target := rs_v;
+                    do_write := true; dest := rd;
+                    result := (pc + 8) & MipsArith.MASK
+                [] fn = FN_MULT ->
+                    var prod : bits[64];
+                    begin
+                      prod := rs_v * rt_v;
+                      lo := prod & MipsArith.MASK;
+                      hi := (prod >> 32) & MipsArith.MASK
+                    end
+                [] fn = FN_MULTU ->
+                    var prod : bits[64];
+                    begin
+                      prod := rs_v * rt_v;
+                      lo := prod & MipsArith.MASK;
+                      hi := (prod >> 32) & MipsArith.MASK
+                    end
+                [] fn = FN_DIV ->
+                    [ rt_v # 0 ->
+                        lo := rs_v / rt_v;
+                        hi := rs_v % rt_v
+                    [] else -> skip
+                    ]
+                [] fn = FN_DIVU ->
+                    [ rt_v # 0 ->
+                        lo := rs_v / rt_v;
+                        hi := rs_v % rt_v
+                    [] else -> skip
+                    ]
+                [] fn = FN_MFHI ->
+                    do_write := true; dest := rd; result := hi
+                [] fn = FN_MFLO ->
+                    do_write := true; dest := rd; result := lo
+                [] fn = FN_SYSCALL ->
+                    // Decode reads $v0 (reg 2) into rs_v, $a0 (reg 4) into rt_v.
+                    // Match MipsSeq: $v0=1 → print_int, $v0=10 → exit.
+                    [ rs_v = 1 ->
+                        result := rt_v;
+                        output := true
+                    [] rs_v = 10 ->
+                        result := HALT_SENTINEL;
+                        output := true;
+                        halt := true
+                    [] else -> skip
+                    ]
+                [] else ->
+                    // All other R-type: use MipsExecute.exec_rtype
+                    ar := MipsExecute.exec_rtype(ri, rs_v, rt_v);
+                    result := ar.value;
+                    dest := ar.dest;
+                    do_write := ar.reg_write;
+                    [ ar.exc_code # EXC_NONE -> exc := true
+                    [] else -> skip
+                    ]
+                ]
+              end
+
+          [] op in branch_ops ->
+              var ii : itype_fields;
+              var br : MipsExecute.branch_result;
+              begin
+                ii.op := op; ii.rs := rs; ii.rt := rt; ii.imm := imm;
+                br := MipsExecute.exec_branch(ii, rs_v, rt_v, pc);
+                taken := br.taken;
+                br_target := br.target
+              end
+
+          [] op in jump_ops ->
+              var ji : jtype_fields;
+              var jr : MipsExecute.jump_result;
+              begin
+                ji.op := op; ji.target := target;
+                jr := MipsExecute.exec_jump(ji, pc);
+                taken := true;
+                br_target := jr.target;
+                [ jr.do_link ->
+                    do_write := true;
+                    dest := jr.link_reg;
+                    result := jr.link_val
+                [] else -> skip
+                ]
+              end
+
+          [] op in itype_ops ->
+              var ii : itype_fields;
+              var ar : MipsExecute.alu_result;
+              begin
+                ii.op := op; ii.rs := rs; ii.rt := rt; ii.imm := imm;
+                ar := MipsExecute.exec_itype(ii, rs_v);
+                result := ar.value;
+                dest := ar.dest;
+                do_write := ar.reg_write
+              end
+
+          [] op in load_ops ->
+              // Loads: MemStage overrides result with memory data.
+              // Set dest := rt so Writeback writes the right register.
+              dest := rt;
+              do_write := true
+
+          [] else -> skip
+          ];
+
+          // Send results to MemStage
+          em_result ! result;
+          em_dest   ! dest;
+          em_write  ! do_write;
+          em_memop  ! op;
+          em_addr   ! (rs_v + imm) & MipsArith.MASK;
+          em_rt_val ! rt_v;
+          em_taken  ! taken;
+          em_target ! br_target;
+          em_exc    ! exc;
+          em_halt   ! halt;
+          em_output ! output;
+          em_pc     ! pc;
+          em_delay  ! delay
+        end
+      ]
+    end
+  }
+  end;
+begin
+end Execute.
