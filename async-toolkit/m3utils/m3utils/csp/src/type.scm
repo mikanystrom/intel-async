@@ -19,7 +19,9 @@
 
 ;; Use eqv? instead of eq? to handle symbol interning mismatches
 ;; between compiled and interpreted Scheme modules.
-(define (array-type? t) (and (pair? t) (eqv? 'array (car t))))
+;; Use string=? for cross-boundary symbol comparison (compiled vs interpreted)
+(define (array-type? t) (and (pair? t) (symbol? (car t))
+                              (string=? (symbol->string (car t)) "array")))
 
 (define (array-extent      at)  (cadr at))
 (define (array-elemtype    at)  (caddr at))
