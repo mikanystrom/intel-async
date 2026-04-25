@@ -214,6 +214,26 @@
                  (list name))))
          (cast3c-get-ports proc))))
 
+;; Extract port names from a parsed (cast3-file ...) S-expression.
+;; Looks for (interface "Name" ... (type-opaque "T" (process-type (port ...))))
+;; and extracts port names from the process-type's port list.
+(define (cast3c-get-port-names-from-parsed sexp)
+  (define ports '())
+  (define (find-ports node)
+    (cond
+      ((not (pair? node)) #f)
+      ((and (eq? (car node) 'port) (string? (cadr node)))
+       (set! ports (cons (cadr node) ports)))
+      ((eq? (car node) 'process-type)
+       (for-each find-ports (cdr node)))
+      ((eq? (car node) 'type-opaque)
+       (for-each find-ports (cdr node)))
+      ((memq (car node) '(interface module cast3-file))
+       (for-each find-ports (cdr node)))
+      (else #f)))
+  (find-ports sexp)
+  (reverse ports))
+
 ;; Get the channel data width from a channel-type expression.
 ;; (channel-type (nat-sugar-type (int-lit 8))) -> 8
 ;; (channel-type (bits-type (int-lit 32))) -> 32
@@ -362,11 +382,19 @@
                                           "cast3c-topology: instance '"
                                           inst-name
                                           "' has inline process-type but no source-intf"))))
-                   ;; Find the process definition to get port names
+                   ;; Find the process definition to get port names.
+                   ;; First try the flat design; if not found (separate
+                   ;; compilation), fall back to the parsed source cache.
                    (proc-def (cast3c-find-process-by-name design proc-name))
-                   (port-names (if proc-def
-                                   (cast3c-get-port-names proc-def)
-                                   '()))
+                   (port-names
+                    (cond
+                      (proc-def (cast3c-get-port-names proc-def))
+                      ;; Fallback: extract from parsed source file
+                      (else
+                       (let ((cached (*elab-parsed-files* 'retrieve proc-name)))
+                         (if (eq? cached '*hash-table-search-failed*)
+                             '()
+                             (cast3c-get-port-names-from-parsed cached))))))
                    ;; Get the bindings clause
                    ;; For (instance): look for (bindings ...) in children,
                    ;;   OR extract actuals from (instantiated-type ... (actuals ...))
