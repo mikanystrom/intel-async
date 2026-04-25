@@ -15,6 +15,25 @@
 ;; May, 2025
 ;;
 
+;; Override type predicates to use string comparison — works across
+;; compiled/interpreted module boundaries where symbol interning
+;; may produce non-eq? symbols with the same name.
+(define (array-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "array")))
+(define (struct-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "structure")))
+(define (boolean-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "boolean")))
+(define (string-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "string")))
+(define (integer-type? t)
+  (and (pair? t) (symbol? (car t))
+       (string=? (symbol->string (car t)) "integer")))
+
 (define *default-slack* 1)
 ;;(define *default-slack* (* 100 1000))
 ;;(define *default-slack* 10)
@@ -114,20 +133,14 @@
 
 (define (m3-map-decltype type)
   ;; returns interface
-  (cond ((string-type?  type) "CspString")
-        ;; CHP-3: booleans are 0/1 integers, use UInt1 to avoid
-        ;; M3 BOOLEAN/INTEGER type clashes in Word.And, ORD, etc.
-        ((boolean-type? type) (if (chp3-mode?) "UInt1" "CspBoolean"))
-
-        ((array-type?   type)
-         (m3-map-decltype (array-elemtype type)))
-        
-        
-        ((struct-type?  type)
-         #f
-         )
-        
-        ((integer-type? type)
+  (define (tag=? t s) (and (pair? t) (symbol? (car t))
+                           (string=? (symbol->string (car t)) s)))
+  (cond ((tag=? type "string") "CspString")
+        ((tag=? type "boolean") (if (chp3-mode?) "UInt1" "CspBoolean"))
+        ((tag=? type "array")
+         (m3-map-decltype (caddr type)))  ;; recurse on element type
+        ((tag=? type "structure") #f)
+        ((tag=? type "integer")
          (let ((width (cadddr type)))
            (cond ;; CHP-3: pack/unpack produces regular Scheme integers for widths
                  ((and (not (bigint? width))
@@ -174,10 +187,15 @@
 
 (define (m3-map-declbuild type)
   ;; returns interface to build
-  (cond ((string-type?  type) #f)
-        ((boolean-type? type) #f)
-        ((array-type?   type) #f)
-        ((struct-type?  type) #f)
+  ;; Note: type predicates are inlined here because the compiled
+  ;; module versions use eq? on symbols, which fails across
+  ;; compiled/interpreted module boundaries.  string=? works.
+  (define (tag=? t s) (and (pair? t) (symbol? (car t))
+                           (string=? (symbol->string (car t)) s)))
+  (cond ((tag=? type "string")    #f)
+        ((tag=? type "boolean")   #f)
+        ((tag=? type "array")     #f)
+        ((tag=? type "structure") #f)
         ((integer-type? type)
          (let ((width (cadddr type)))
            (cond ((not (bigint? width)) #f)

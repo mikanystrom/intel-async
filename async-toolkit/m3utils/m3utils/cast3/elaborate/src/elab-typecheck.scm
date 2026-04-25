@@ -608,7 +608,8 @@
                                  type-env)))
                         (check-send-type! chan-name ct
                                           (or val-name "(expression)")
-                                          vt mod-name))))))))))
+                                          vt mod-name
+                                          (caddr stmt)))))))))))
 
 (define (tc-recv! stmt type-env mod-name)
   (let ((chan-name (expr->simple-name (cadr stmt)))
@@ -1173,11 +1174,23 @@
         ((bool-lit)        '(bool-type))
         ((string-lit)      '(string-type))
 
-        ;; --- Arithmetic / bitwise (unbounded precision in CAST-3) ---
-        ((add sub mul div mod exp
-          bit-and bit-or bit-xor lshift rshift)
+        ;; --- Arithmetic / bitwise ---
+        ;; FCSP §5.6: & | ^ on (bool, bool) → bool; on (int, int) → int.
+        ;; ~ on bool → bool; on int → int.
+        ((add sub mul div mod exp lshift rshift)
          '(int-unbounded))
-        ((neg bit-not) '(int-unbounded))
+        ((bit-and bit-or bit-xor)
+         (let ((lt (static-type-of (cadr expr) type-env))
+               (rt (static-type-of (caddr expr) type-env)))
+           (if (and (equal? lt '(bool-type)) (equal? rt '(bool-type)))
+               '(bool-type)
+               '(int-unbounded))))
+        ((neg) '(int-unbounded))
+        ((bit-not)
+         (let ((ot (static-type-of (cadr expr) type-env)))
+           (if (equal? ot '(bool-type))
+               '(bool-type)
+               '(int-unbounded))))
         ((pos)         (static-type-of (cadr expr) type-env))
 
         ;; --- Comparison / logical → bool ---
@@ -1424,11 +1437,14 @@
 
 ;; Check that a send's value type matches the channel/port type.
 ;; Uses assignment-compat for the new checked/truncating semantics.
-(define (check-send-type! chan-name chan-type val-name val-type mod-name)
+;; val-expr is the actual expression node (for constant-literal range checks).
+(define (check-send-type! chan-name chan-type val-name val-type mod-name
+                          . opt-val-expr)
   (if (not (and (pair? chan-type) (pair? val-type)))
       #f
       (let* ((ct chan-type)
              (vt val-type)
+             (val-expr (if (pair? opt-val-expr) (car opt-val-expr) #f))
              (compat (cond
                       ((equal? ct vt) 'ok)
                       ((and (concrete-type? ct) (concrete-type? vt))
@@ -1437,15 +1453,30 @@
         (case compat
           ((ok coerce) #f)
           ((checked)
-           ;; For sends: checked means runtime check needed. If the value
-           ;; type is wider than the port type (not a subtype), this is
-           ;; a static error for ports.
+           ;; For sends: checked means runtime check needed.
+           ;; FCSP §5.6: integer literals are valid on any integer port if
+           ;; the value fits.  Check constant literals before erroring.
            (if (and (concrete-type? ct) (concrete-type? vt)
                     (not (subtype? vt ct)))
-               (elab-error (string-append
-                "Type error: cannot send value of type " (type->string vt)
-                " on port '" chan-name "' which expects "
-                (type->string ct) ". The subrange is not contained."))))
+               ;; Before erroring: if the value is a constant that fits
+               ;; in the target range, accept it silently.
+               (let ((const-val (and val-expr (pair? val-expr)
+                                     (memq (car val-expr) '(int-lit hex-lit))
+                                     (cadr val-expr))))
+                 (if const-val
+                     ;; Constant literal: check if it fits in the target range
+                     (let ((lo (nat-type-lo ct))
+                           (hi (nat-type-hi ct)))
+                       (if (not (and lo hi (<= lo const-val) (<= const-val hi)))
+                           (elab-error (string-append
+                            "Type error: constant " (number->string const-val)
+                            " does not fit in port '" chan-name "' range "
+                            (type->string ct) "."))))
+                     ;; Non-constant: error (subrange not contained)
+                     (elab-error (string-append
+                      "Type error: cannot send value of type " (type->string vt)
+                      " on port '" chan-name "' which expects "
+                      (type->string ct) ". The subrange is not contained."))))))
           ((truncating)
            ;; bits/sbits truncation is defined behavior per manual §4.3:
            ;; "Assignment to a bits variable truncates the value to W bits.

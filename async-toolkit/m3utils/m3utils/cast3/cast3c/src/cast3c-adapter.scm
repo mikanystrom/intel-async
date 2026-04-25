@@ -906,7 +906,7 @@
             (lo (cast3c-convert-expr (car bounds)))
             (hi (cast3c-convert-expr (cadr bounds)))
             (elem (cast3c-convert-type (caddr bounds))))
-       (list 'array (list 'range lo hi) elem)))
+       (list (string->symbol "array") (list 'range lo hi) elem)))
 
     ;; Open array: (open-array-type elem) → unbounded integer (placeholder)
     ((eq? (car ty) 'open-array-type)

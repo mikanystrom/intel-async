@@ -1,0 +1,51 @@
+(* Hello — minimal CAST-3 test: sends 42, then terminates *)
+
+interface Source;
+  type T <: process (+R : port nat[8]);
+end Source.
+
+module Source;
+  reveal T = process
+    chp {
+      var v : nat[8];
+      begin
+        v := 42;
+        R!v
+      end
+    }
+  end;
+begin
+end Source.
+
+interface Sink;
+  type T <: process (-L : port nat[8]);
+end Sink.
+
+module Sink;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+      L?x
+      end
+    }
+  end;
+begin
+end Sink.
+
+interface Hello;
+  type T <: process ();
+end Hello.
+
+module Hello;
+  import Source;
+  import Sink;
+  reveal T = process
+    subcells {
+      var c := new(channel(1));
+      var src := new(Source.T(c));
+      var snk := new(Sink.T(c));
+    }
+  end;
+begin
+end Hello.

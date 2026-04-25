@@ -28,6 +28,16 @@ if not defined("_CAST3C")
   _CAST3C = "cast3c"
 end
 
+% M3UTILS root directory — needed by cast3c for locating cspc modules.
+% Override by setting _CAST3_M3UTILS before including this template.
+if not defined("_CAST3_M3UTILS")
+  if defined("TOP")
+    _CAST3_M3UTILS = TOP
+  else
+    _CAST3_M3UTILS = ""
+  end
+end
+
 % Accumulated search path for CAST-3 imports (colon-separated).
 if not defined("_CAST3_SEARCH_PATH")
   _CAST3_SEARCH_PATH = ""
@@ -44,9 +54,17 @@ if not defined("_CAST3_TOPOLOGY")
   _CAST3_TOPOLOGY = ""
 end
 
-% Helper: run a command, checking the return code.
+% Helper: run a command with M3UTILS set, checking the return code.
 if not defined("_cast3_exec")
   readonly proc _cast3_exec(cmd) is
+    % Prepend env M3UTILS=... to the command
+    if not equal(_CAST3_M3UTILS, "")
+      local full = ["env", "M3UTILS=" & _CAST3_M3UTILS]
+      foreach arg in cmd
+        full += arg
+      end
+      cmd = full
+    end
     write(cmd, CR)
     if defined("CM3_VERSION")
       exec(cmd)
@@ -57,6 +75,43 @@ if not defined("_cast3_exec")
       end
     end
   end
+end
+
+% ====================================================================
+% Multi-package support: interface/module/derived declarations
+% ====================================================================
+% These register CAST-3 interfaces and modules with the build system
+% without compiling them. They are used for multi-package designs where
+% interfaces are defined in library packages and imported by others.
+%
+% For single-package designs, use cast3_process() which handles
+% everything (parse, elaborate, compile to M3).
+
+readonly proc cast3_interface(name) is
+  % Register a CAST-3 interface file (name.cast3) as a source.
+  % No compilation — just makes the file known to the build system.
+  if not defined("_clean")
+    % Nothing to generate; the interface is used at elaboration time
+    % by cast3c -c when compiling modules that import this interface.
+  end
+end
+
+readonly proc cast3_module(name) is
+  % Register a CAST-3 module file for compilation.
+  % Equivalent to cast3_process for single-file modules.
+  cast3_process(name)
+end
+
+readonly proc cast3_derived(inst_name, gen_name, actuals) is
+  % Register a generic instantiation.
+  % inst_name: the instantiated interface name (e.g., "FPAddSP")
+  % gen_name: the generic interface name (e.g., "FPAddGeneric")
+  % actuals: comma-separated actual parameters (e.g., "8, 23")
+  %
+  % The instantiation file is inst_name=gen_name.cast3 in the source dir,
+  % OR it's generated on the fly by the elaborator.
+  % For now, this is a no-op — the elaborator handles instantiation
+  % when cast3c -c processes a file that imports the instantiated name.
 end
 
 % ====================================================================
@@ -96,9 +151,10 @@ readonly proc cast3_process(name) is
   local intf = "m3__" & name
   local out  = intf & ".i3"
 
-  % Register derived M3 files with cm3
-  derived_interface(intf, HIDDEN)
-  derived_implementation(intf)
+  % NOTE: we do NOT register derived_interface/implementation here.
+  % They are registered later by cast3_simulation() AFTER the int
+  % types are registered (cm3 compiles in registration order, so
+  % types must come before processes that use them).
 
   % Compile if source is newer than output
   if not defined("_clean")
@@ -170,17 +226,29 @@ end
 
 readonly proc cast3_int_types() is
   if not defined("_clean")
+    % Generate type modules. Cast3c -gen-types reads .imports files and
+    % produces UIntN.{i3,m3} + _cast3_types.tmpl.
+    % We generate to build/src/ (cast3c's default), then copy .i3/.m3
+    % to ../src/ so Module() finds them.
     local cmd = [_CAST3C, "-gen-types"]
     foreach p in _CAST3_PROCESSES
       cmd += ["m3__" & p & ".imports"]
     end
     _cast3_exec(cmd)
+    % Copy generated type files from build/src/ to ../src/
+    % and strip SchemeStubs from the template.
+    % (Quake's exec doesn't support shell redirects or globs,
+    %  so we write a temp script.)
+    > "_cast3_copy.sh" in
+      write("#!/bin/sh", CR)
+      write("cp build/src/UInt*.i3 build/src/UInt*.m3 ../src/ 2>/dev/null", CR)
+      write("sed '/SchemeStubs/d' build/src/_cast3_types.tmpl > _cast3_types.tmpl", CR)
+    end
+    exec(["sh", "_cast3_copy.sh"])
   end
 
-  % The -gen-types command writes _cast3_types.tmpl which contains
-  % derived_interface/implementation calls for UIntN, UIntNChan, etc.
   if not defined("_clean")
-    include("_cast3_types")
+    template(".." & SL & BUILD_DIR & SL & "_cast3_types")
   end
 end
 
@@ -232,11 +300,39 @@ readonly proc cast3_simulation(name) is
   build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
 
   % --- 3. Generate integer type modules ---
+  % Types MUST be registered before process modules (cm3 compiles in order)
   cast3_int_types()
 
-  % --- 4. Program declaration ---
+  % --- 4. Register all process modules (after types) ---
+  foreach p in _CAST3_PROCESSES
+    local mod = "m3__" & p
+    derived_interface(mod, HIDDEN)
+    derived_implementation(mod)
+  end
+
+  % --- 5. Topology or standalone main module ---
   if not equal(_CAST3_TOPOLOGY, "")
-    implementation(_CAST3_TOPOLOGY)
+    % Multi-process: use the generated topology module (in build dir)
+    derived_implementation(_CAST3_TOPOLOGY)
+  else
+    % Single-process: generate a simple main module that
+    % creates a scheduler and calls Schedule for the first process.
+    if not defined("_clean")
+      local first = _CAST3_PROCESSES[0]
+      local main_mod = "m3__" & first
+      > name & ".m3" in
+        write("MODULE " & name & " EXPORTS Main;", CR)
+        write("IMPORT CspCompiledScheduler1 AS Scheduler;", CR)
+        write("IMPORT " & main_mod & ";", CR)
+        write("VAR frame: " & main_mod & ".PubFrame;", CR)
+        write("BEGIN", CR)
+        write("  frame := " & main_mod & ".Build(\"" & first & "\");", CR)
+        write("  " & main_mod & ".Start(frame);", CR)
+        write("  Scheduler.SchedulingLoop(0, FALSE, FALSE, FALSE, NIL);", CR)
+        write("END " & name & ".", CR)
+      end
+    end
+    derived_implementation(name)
   end
   program(name)
 end

@@ -17,7 +17,9 @@
 
 (define (make-array-type extent elemtype) `(array ,extent ,elemtype))
 
-(define (array-type? t) (and (pair? t) (eq? 'array (car t))))
+;; Use eqv? instead of eq? to handle symbol interning mismatches
+;; between compiled and interpreted Scheme modules.
+(define (array-type? t) (and (pair? t) (eqv? 'array (car t))))
 
 (define (array-extent      at)  (cadr at))
 (define (array-elemtype    at)  (caddr at))
