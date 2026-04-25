@@ -1,0 +1,2 @@
+(* UartTx115200 — UART TX instantiation at 115200 baud with 50 MHz clock *)
+interface UartTx115200 = UartTx(434); end UartTx115200.

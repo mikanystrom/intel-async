@@ -1,0 +1,19 @@
+(* Buffer — generic buffer that forwards 3 values *)
+
+interface Buffer(W : nat);
+  type T <: process (-L : port nat[W]; +R : port nat[W]);
+end Buffer.
+
+module Buffer;
+  reveal T = process
+    chp {
+      var x : nat[W];
+      begin
+      L?x; R!x;
+      L?x; R!x;
+      L?x; R!x
+      end
+    }
+  end;
+begin
+end Buffer.

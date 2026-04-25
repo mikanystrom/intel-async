@@ -1,0 +1,18 @@
+(* Source — sends 42 on its R port *)
+
+interface Source;
+  type T <: process (+R : port nat[8]);
+end Source.
+
+module Source;
+  reveal T = process
+    chp {
+      var v : nat[8];
+      begin
+        v := 42;
+        R!v
+      end
+    }
+  end;
+begin
+end Source.

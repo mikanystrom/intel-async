@@ -1,0 +1,26 @@
+(* FPStim — stimulus source for FP adder simulation *)
+
+interface FPStim;
+  type T <: process (
+    +A    : port bits[32];
+    +B    : port bits[32];
+    +Mode : port nat[0..3]
+  );
+end FPStim.
+
+module FPStim;
+  reveal T = process
+    chp {
+      var a : bits[32];
+      var b : bits[32];
+      var m : nat[0..3];
+      begin
+        a := 1065353216;
+        b := 1073741824;
+        m := 0;
+        *[ A!a; B!b; Mode!m ]
+      end
+    }
+  end;
+begin
+end FPStim.

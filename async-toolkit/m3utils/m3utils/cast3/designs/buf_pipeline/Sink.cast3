@@ -1,0 +1,19 @@
+(* Sink — generic sink that receives 3 values *)
+
+interface Sink(W : nat);
+  type T <: process (-L : port nat[W]);
+end Sink.
+
+module Sink;
+  reveal T = process
+    chp {
+      var v : nat[W];
+      begin
+      L?v;
+      L?v;
+      L?v
+      end
+    }
+  end;
+begin
+end Sink.

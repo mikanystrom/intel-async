@@ -1,3 +1,2 @@
-(* fp_add_intf_dp.cast3 — DP adder via interface parameter *)
+(* DP — double-precision FP types via FPTypes instantiation *)
 interface DP = FPTypes(11, 52); end DP.
-interface FPAddIntfDP = FPAddIntf(DP); end FPAddIntfDP.

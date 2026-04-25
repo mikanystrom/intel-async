@@ -1,0 +1,17 @@
+(* Sink — receives one value on its L port *)
+
+interface Sink;
+  type T <: process (-L : port nat[8]);
+end Sink.
+
+module Sink;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+      L?x
+      end
+    }
+  end;
+begin
+end Sink.

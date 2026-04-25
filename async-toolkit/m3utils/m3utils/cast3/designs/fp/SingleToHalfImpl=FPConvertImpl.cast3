@@ -1,0 +1,2 @@
+(* SingleToHalfImpl — single to half, fixed-width implementation *)
+interface SingleToHalfImpl = FPConvertImpl(23, 8, 10, 5); end SingleToHalfImpl.

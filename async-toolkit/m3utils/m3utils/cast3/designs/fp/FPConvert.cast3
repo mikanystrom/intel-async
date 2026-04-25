@@ -232,8 +232,3 @@ module FPConvert;
 begin
 end FPConvert.
 
-(* Standard converter instantiations *)
-interface HalfToSingle   = FPConvert(10, 5, 23, 8);   end HalfToSingle.
-interface SingleToDouble = FPConvert(23, 8, 52, 11);   end SingleToDouble.
-interface DoubleToSingle = FPConvert(52, 11, 23, 8);   end DoubleToSingle.
-interface SingleToHalf   = FPConvert(23, 8, 10, 5);    end SingleToHalf.

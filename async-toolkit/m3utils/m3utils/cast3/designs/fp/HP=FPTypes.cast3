@@ -1,3 +1,2 @@
-(* fp_add_intf_hp.cast3 — HP adder via interface parameter *)
+(* HP — half-precision FP types via FPTypes instantiation *)
 interface HP = FPTypes(5, 10); end HP.
-interface FPAddIntfHP = FPAddIntf(HP); end FPAddIntfHP.

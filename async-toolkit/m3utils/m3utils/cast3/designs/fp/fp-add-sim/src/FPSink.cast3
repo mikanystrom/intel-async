@@ -1,0 +1,21 @@
+(* FPSink — result sink for FP adder simulation *)
+
+interface FPSink;
+  type T <: process (
+    -R : port bits[32];
+    -F : port bits[4]
+  );
+end FPSink.
+
+module FPSink;
+  reveal T = process
+    chp {
+      var v : bits[32];
+      var f : bits[4];
+      begin
+        *[ R?v; F?f; print(v) ]
+      end
+    }
+  end;
+begin
+end FPSink.

@@ -1,0 +1,2 @@
+(* FPAddIntfSP — SP adder via interface parameter *)
+interface FPAddIntfSP = FPAddIntf(SP); end FPAddIntfSP.

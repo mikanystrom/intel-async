@@ -1,0 +1,2 @@
+(* FPAddIntfDP — DP adder via interface parameter *)
+interface FPAddIntfDP = FPAddIntf(DP); end FPAddIntfDP.

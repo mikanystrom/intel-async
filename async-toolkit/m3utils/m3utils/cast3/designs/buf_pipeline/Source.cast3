@@ -1,0 +1,14 @@
+(* Source — generic source that emits 1, 2, 3 on its R port *)
+
+interface Source(W : nat);
+  type T <: process (+R : port nat[W]);
+end Source.
+
+module Source;
+  reveal T = process
+    chp {
+      R!1; R!2; R!3
+    }
+  end;
+begin
+end Source.

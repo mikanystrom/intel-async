@@ -1,0 +1,2 @@
+(* DoubleToSingle — double to single precision converter *)
+interface DoubleToSingle = FPConvert(52, 11, 23, 8); end DoubleToSingle.

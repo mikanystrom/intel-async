@@ -1,0 +1,2 @@
+(* SingleToDouble — single to double precision converter *)
+interface SingleToDouble = FPConvert(23, 8, 52, 11); end SingleToDouble.

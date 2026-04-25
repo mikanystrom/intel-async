@@ -1,15 +1,2 @@
-(* fp_add_intf_sp.cast3 — SP adder via interface parameter *)
-(*
- * Multi-file: FPTypes defined in fp_types.cast3, FPAddIntf in fp_add_intf.cast3.
- * This file instantiates both, producing a concrete SP adder.
- *
- * The elaborator resolves the imports via multi-file search.
- *
- * NOTE: generic instantiation syntax broken by LALR reduce-default bug.
- * Original: interface SP = FPTypes(8, 23);
- *           interface FPAddIntfSP = FPAddIntf(SP);
- * Replaced with stub interfaces.
- *)
-
+(* SP — single-precision FP types via FPTypes instantiation *)
 interface SP = FPTypes(8, 23); end SP.
-interface FPAddIntfSP = FPAddIntf(SP); end FPAddIntfSP.

@@ -1,0 +1,2 @@
+(* SingleToHalf — single to half precision converter *)
+interface SingleToHalf = FPConvert(23, 8, 10, 5); end SingleToHalf.

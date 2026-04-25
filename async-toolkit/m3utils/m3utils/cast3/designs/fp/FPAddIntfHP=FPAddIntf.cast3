@@ -1,0 +1,2 @@
+(* FPAddIntfHP — HP adder via interface parameter *)
+interface FPAddIntfHP = FPAddIntf(HP); end FPAddIntfHP.

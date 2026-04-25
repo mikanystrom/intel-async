@@ -1,0 +1,2 @@
+(* GCDTypes32 — GCDTypes instantiated at width 32 *)
+interface GCDTypes32 = GCDTypes(32); end GCDTypes32.

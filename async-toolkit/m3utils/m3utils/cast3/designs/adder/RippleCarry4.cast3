@@ -1,0 +1,10 @@
+(* RippleCarry4 — 4 slices wired as a ripple-carry chain *)
+
+interface RippleCarry4;
+  type T <: process (
+    -A : port bits[4];
+    -B : port bits[4];
+    +Sum : port bits[4];
+    +Cout : port bool
+  );
+end RippleCarry4.

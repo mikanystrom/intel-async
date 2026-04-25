@@ -1,0 +1,2 @@
+(* DoubleToSingleImpl — double to single, fixed-width implementation *)
+interface DoubleToSingleImpl = FPConvertImpl(52, 11, 23, 8); end DoubleToSingleImpl.
