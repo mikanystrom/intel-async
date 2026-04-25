@@ -8,7 +8,7 @@ interface DataMem;
     -dm_addr   : port word;
     -dm_wdata  : port word;
     -dm_wen    : port bool;
-    -dm_size   : port nat[2];
+    -dm_size   : port bits[2];
     +dm_rdata  : port word
   );
 end DataMem.
@@ -21,7 +21,7 @@ module DataMem;
     -dm_addr   : port word;
     -dm_wdata  : port word;
     -dm_wen    : port bool;
-    -dm_size   : port nat[2];
+    -dm_size   : port bits[2];
     +dm_rdata  : port word
   ) =
   chp {
@@ -29,7 +29,7 @@ module DataMem;
     var addr : word;
     var wdata : word;
     var wen  : bool;
-    var size : nat[2];
+    var size : bits[2];
     begin
       *[
         dm_addr  ? addr;
