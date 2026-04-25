@@ -51,7 +51,7 @@ for HEX_FILE in "$SCRIPT_DIR"/*.hex; do
 
     # Clean build directory
     cd "$CAST3C_DIR"
-    rm -rf build/src build/ARM64_DARWIN
+    rm -rf build
     mkdir -p build/src
 
     # Read hex data
@@ -200,7 +200,7 @@ OV
 
     # Build
     cd build/src
-    if ! cm3 -override > /tmp/cm3-accept-$TEST.log 2>&1; then
+    if ! cm3 -override > /tmp/cm3-accept-${TEST}-$$.log 2>&1; then
         cd ../..
         printf "  %-30s FAIL (cm3)\n" "$TEST"
         fail=$((fail + 1))
