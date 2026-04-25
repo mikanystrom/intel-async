@@ -1,0 +1,37 @@
+// HexLoader.cast3 — instruction memory server using readHexInts
+// Loads program.hex from the current directory at startup.
+// Serves instruction fetch requests: receives address, sends instruction.
+
+interface HexLoader;
+  from MipsTypes import addr, word;
+
+  type T <: process (
+    -LoadAddr : port addr;
+    +LoadData : port word
+  );
+end HexLoader.
+
+module HexLoader;
+  from MipsTypes import addr, word;
+
+  reveal T = process (
+    -LoadAddr : port addr;
+    +LoadData : port word
+  ) =
+  chp {
+    var imem : array [0..4095] of bits[32];
+    var a     : addr;
+    var idx   : nat[0..4095];
+
+    begin
+      idx := readHexInts("program.hex", 4096, imem);
+
+      *[ LoadAddr ? a;
+         idx := (a >> 2) & 16_FFF;
+         LoadData ! imem[idx]
+      ]
+    end
+  }
+  end;
+begin
+end HexLoader.

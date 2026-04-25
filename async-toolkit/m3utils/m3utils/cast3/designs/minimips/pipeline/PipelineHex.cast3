@@ -1,0 +1,26 @@
+// PipelineHex.cast3 — standalone pipeline with hex-file instruction loader
+// Reads program.hex from the current directory at startup.
+// Usage: sim (in directory containing program.hex)
+
+interface PipelineHex;
+  type T <: process ();
+end PipelineHex.
+
+module PipelineHex;
+  import MiniMipsPipeline;
+  import HexLoader;
+  import ResultSink;
+
+  reveal T = process () =
+  subcells {
+    var load_addr := new(channel(1));
+    var load_data := new(channel(1));
+    var result    := new(channel(1));
+
+    var loader := new(HexLoader.T(load_addr, load_data));
+    var cpu    := new(MiniMipsPipeline.T(load_addr, load_data, result));
+    var sink   := new(ResultSink.T(result));
+  }
+  end;
+begin
+end PipelineHex.

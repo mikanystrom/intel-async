@@ -43,6 +43,13 @@
 (define (range-== a b) *range-bit*)
 (define (range-!= a b) *range-bit*)
 
+;; Register readHexInts as returning integer so type inference works.
+;; It's a CSP intrinsic (CspIntrinsics.readHexInts) that returns the
+;; count of values read.  Without this, the compiler can't infer the
+;; type of variables assigned from readHexInts().
+(set! *special-return-funcs*
+  (cons '(readHexInts (integer 0 0 32 ())) *special-return-funcs*))
+
 ;; Diagnostic: wrap 'error' to show more context on bare (error) calls.
 ;; The scompiled codegen-m3.scm has many (error) with no message.
 (define *original-error* error)

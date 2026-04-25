@@ -1,4 +1,9 @@
 % m3makefile — MiniMIPS pipeline simulation (CHP-3 via cast3c)
+%
+% Builds a standalone simulator that reads program.hex from the
+% current directory.  Usage:
+%   cd src && cm3 -override
+%   cd .. && ./run-mips.sh test.c
 
 include(".top")
 include(TOP & "/cast3/cast3c/src/cast3.tmpl")
@@ -21,8 +26,8 @@ cast3_process("MemStage")
 cast3_process("Writeback")
 cast3_process("RegFile")
 cast3_process("DataMem")
-cast3_process("StimLoader")
+cast3_process("HexLoader")
 cast3_process("ResultSink")
 
-cast3_topology("PipelineTest")
+cast3_topology("PipelineHex")
 cast3_simulation("sim")
