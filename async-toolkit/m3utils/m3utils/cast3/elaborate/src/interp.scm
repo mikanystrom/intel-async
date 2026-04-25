@@ -960,6 +960,18 @@
      (let ((v (eval-expr (cadr expr) env channels)))
        (list 'some-val v)))
 
+    ;; Array constructor: (array-constructor (array-type idx-type elem-type) e1 e2 ...)
+    ;; Evaluates each element and constructs a vec-array.
+    ((eq? (car expr) 'array-constructor)
+     (let* ((elems (cddr expr))
+            (vals (map (lambda (e) (eval-expr e env channels)) elems))
+            (n (length vals))
+            (arr (make-vec-array n 0)))
+       (let loop ((i 0) (vs vals))
+         (if (null? vs) arr
+             (begin (vec-array-set! arr i (car vs))
+                    (loop (+ i 1) (cdr vs)))))))
+
     ((eq? (car expr) 'call)
      (let* ((proc-name (cadr expr))
             (raw-args (cddr expr))

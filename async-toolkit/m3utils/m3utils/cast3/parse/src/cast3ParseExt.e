@@ -859,6 +859,7 @@ primary_expr: { val : TEXT; }
   reduce_or  { $$.val := "(reduce-or " & Q($1) & " " & $2 & " " & $3 & ")" }
   none       { $$.val := "(none)" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
+  array_constructor { $$.val := "(array-constructor (array-type " & $1 & " " & $2 & ") " & $3 & ")" }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
   reduce_xor { $$.val := "(reduce-xor " & Q($1) & " " & $2 & " " & $3 & ")" }
 
