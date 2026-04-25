@@ -28,6 +28,7 @@
   (let ((global-env (make-env #f))
         (decls (cdr file-sexp))
         (processes '())
+        (type-defs '())          ;; collected type-def declarations
         (representations '())   ;; representation registry
         (externals '())         ;; external procedure declarations
         (topologies '()))        ;; subcells topology for compiler
@@ -433,7 +434,8 @@
                                     `(const-def ,(cadr item) ,val))))
 
                       ((type-def)
-                       (env-bind! mod-env (cadr item) item))
+                       (env-bind! mod-env (cadr item) item)
+                       (set! type-defs (cons item type-defs)))
 
                       ;; External procedure: preserve in flat-design for FFI
                       ((func-external)
@@ -833,7 +835,8 @@
      (reverse processes))
 
     ;; Build output
-    `(flat-design ,@(reverse processes)
+    `(flat-design ,@(reverse type-defs)
+                  ,@(reverse processes)
                   ,@(reverse representations)
                   ,@(reverse externals)
                   ,@(reverse topologies))))
