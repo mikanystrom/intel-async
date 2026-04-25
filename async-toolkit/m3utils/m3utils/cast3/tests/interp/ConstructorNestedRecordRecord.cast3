@@ -1,0 +1,20 @@
+(* Nested record constructor: record containing a record field *)
+interface ConstructorNestedRecordRecord;
+  type inner = record a : bits[8]; b : bits[8] end;
+  type outer = record x : inner; y : bits[16] end;
+  type T <: process (+R : port nat[8]);
+end ConstructorNestedRecordRecord.
+module ConstructorNestedRecordRecord;
+  reveal T = process
+    chp {
+      var v : outer;
+      begin
+        v := outer { x := inner { a := 1, b := 2 }, y := 3 };
+        print(v.x.a);
+        print(v.x.b);
+        print(v.y);
+        R!0
+      end
+    }
+  end;
+begin end ConstructorNestedRecordRecord.

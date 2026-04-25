@@ -1,0 +1,22 @@
+(* Record constructor used as expression — assign and field-access *)
+interface ConstructorInPack;
+  type point = record x : bits[8]; y : bits[8] end;
+  type T <: process (+R : port nat[8]);
+end ConstructorInPack.
+module ConstructorInPack;
+  reveal T = process
+    chp {
+      var p : point;
+      var q : point;
+      begin
+        (* Constructor in assignment *)
+        p := point { x := 16_AB, y := 16_CD };
+        (* Constructor as value in another constructor *)
+        q := point { x := p.x + 1, y := p.y + 1 };
+        print(q.x);
+        print(q.y);
+        R!0
+      end
+    }
+  end;
+begin end ConstructorInPack.
