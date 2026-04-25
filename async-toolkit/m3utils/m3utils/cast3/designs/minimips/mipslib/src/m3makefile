@@ -1,0 +1,11 @@
+% mipslib — shared MIPS types, constants, and procedures
+%
+% This is a source-only package. The .cast3 files here provide type
+% definitions, constants, and procedures that pipeline stages import.
+% They are resolved at elaboration time by the importing process's
+% cast3c -c invocation, not compiled separately.
+%
+% This package exists so that cm3's override system can find the
+% source files when mips-pipeline references them via -search.
+
+% No build rules — just declare the package name for overrides.
