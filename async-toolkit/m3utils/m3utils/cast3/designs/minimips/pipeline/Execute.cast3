@@ -163,8 +163,13 @@ module Execute;
                     do_write := true; dest := rd; result := lo
                 [] fn = FN_SYSCALL ->
                     // Decode reads $v0 (reg 2) into rs_v, $a0 (reg 4) into rt_v.
-                    // Match MipsSeq: $v0=1 → print_int, $v0=10 → exit.
+                    // $v0=1  → print_int($a0): print integer
+                    // $v0=11 → print_char($a0): print ASCII character
+                    // $v0=10 → exit: halt simulation
                     [ rs_v = 1 ->
+                        result := rt_v;
+                        output := true
+                    [] rs_v = 11 ->
                         result := rt_v;
                         output := true
                     [] rs_v = 10 ->
