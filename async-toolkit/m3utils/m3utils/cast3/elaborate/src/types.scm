@@ -106,6 +106,17 @@
 (define (int-unbounded? t) (eq? (type-tag t) 'int-unbounded))
 (define (nat-unbounded? t) (eq? (type-tag t) 'nat-unbounded))
 (define (nat-type? t)      (eq? (type-tag t) 'nat-type))
+;; Extract bounds from nat-type: (nat-type lo hi) → lo, hi
+;; Also handles nat-sugar-type: (nat-sugar-type W) → 0, 2^W-1
+(define (nat-type-lo t)
+  (cond ((and (pair? t) (eq? (car t) 'nat-type)) (cadr t))
+        ((and (pair? t) (eq? (car t) 'nat-sugar-type)) 0)
+        (else #f)))
+(define (nat-type-hi t)
+  (cond ((and (pair? t) (eq? (car t) 'nat-type)) (caddr t))
+        ((and (pair? t) (eq? (car t) 'nat-sugar-type))
+         (- (expt 2 (cadr t)) 1))
+        (else #f)))
 (define (int-type? t)      (eq? (type-tag t) 'int-type))
 (define (bits-type? t)     (eq? (type-tag t) 'bits-type))
 (define (sbits-type? t)    (eq? (type-tag t) 'sbits-type))
