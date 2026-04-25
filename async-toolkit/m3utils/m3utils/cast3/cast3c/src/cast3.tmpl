@@ -1,0 +1,263 @@
+% cast3.tmpl -- CAST-3 build rules for CM3
+%
+% Quake template providing build rules for compiling CHP-3 designs
+% within the CM3 build system.  Include via:
+%   import("cast3c")
+% or:
+%   include("path/to/cast3.tmpl")
+%
+% Provides:
+%   cast3_search_path(dir)   add dir to CAST-3 import search path
+%   cast3_process(name)      compile Name.cast3 -> M3 source
+%   cast3_topology(name)     generate top-level wiring module
+%   cast3_int_types()        generate integer type modules from .imports
+%   cast3_simulation(name)   emit full simulation binary
+%   cast3_library(name)      emit library (no binary)
+%
+% Prerequisites:
+%   import("cspsimlib")
+%   import("cspgrammar")
+
+% ====================================================================
+% Configuration
+% ====================================================================
+
+% Path to the cast3c compiler binary.
+% Override by setting _CAST3C before including this template.
+if not defined("_CAST3C")
+  _CAST3C = "cast3c"
+end
+
+% Accumulated search path for CAST-3 imports (colon-separated).
+if not defined("_CAST3_SEARCH_PATH")
+  _CAST3_SEARCH_PATH = ""
+end
+
+% List of process names compiled by cast3_process().
+% Used by cast3_int_types() and cast3_simulation().
+if not defined("_CAST3_PROCESSES")
+  _CAST3_PROCESSES = []
+end
+
+% Name of the top-level topology module (set by cast3_topology).
+if not defined("_CAST3_TOPOLOGY")
+  _CAST3_TOPOLOGY = ""
+end
+
+% Helper: run a command, checking the return code.
+if not defined("_cast3_exec")
+  readonly proc _cast3_exec(cmd) is
+    write(cmd, CR)
+    if defined("CM3_VERSION")
+      exec(cmd)
+    else
+      local ret = exec(cmd)
+      if not equal(ret, 0)
+        error("cast3c command failed with error code: ", ret)
+      end
+    end
+  end
+end
+
+% ====================================================================
+% cast3_search_path(dir)
+% ====================================================================
+% Adds a directory to the CAST-3 import search path.
+% Call once for each directory containing .cast3 source files that
+% may be imported by other files.
+%
+% Example:
+%   cast3_search_path(".")
+%   cast3_search_path(path_of("") & "/../shared")
+
+readonly proc cast3_search_path(dir) is
+  if equal(_CAST3_SEARCH_PATH, "")
+    _CAST3_SEARCH_PATH = dir
+  else
+    _CAST3_SEARCH_PATH = _CAST3_SEARCH_PATH & ":" & dir
+  end
+end
+
+% ====================================================================
+% cast3_process(name)
+% ====================================================================
+% Compiles a single CHP-3 process.
+%
+% The source file is name.cast3 in the current package's src directory.
+% Generates m3__name.i3 and m3__name.m3 in the build directory.
+% Also generates m3__name.imports listing required integer types.
+%
+% Example:
+%   cast3_process("MipsTypes")
+%   cast3_process("Fetch")
+
+readonly proc cast3_process(name) is
+  local src  = path_of(name & ".cast3")
+  local intf = "m3__" & name
+  local out  = intf & ".i3"
+
+  % Register derived M3 files with cm3
+  derived_interface(intf, HIDDEN)
+  derived_implementation(intf)
+
+  % Compile if source is newer than output
+  if not defined("_clean")
+    if stale(out, src)
+      local cmd = [_CAST3C, "-c", src, "-o", "."]
+      if not equal(_CAST3_SEARCH_PATH, "")
+        cmd += ["-search", _CAST3_SEARCH_PATH]
+      end
+      write("cast3c: ", name, CR)
+      _cast3_exec(cmd)
+    end
+  end
+
+  % Track for later use by cast3_int_types / cast3_simulation
+  _CAST3_PROCESSES += name
+end
+
+% ====================================================================
+% cast3_topology(name)
+% ====================================================================
+% Generates the top-level simulation module from a design with subcells.
+%
+% The source file is name.cast3.  The topology module creates channel
+% instances, instantiates processes, binds ports, and calls the
+% scheduler.
+%
+% Generates name.m3 (MODULE name EXPORTS Main) in the build directory.
+% Note: topology modules use the bare name (not m3__ prefixed) because
+% they export Main and serve as the program entry point.
+%
+% Example:
+%   cast3_topology("MipsPipeline")
+
+readonly proc cast3_topology(name) is
+  local src = path_of(name & ".cast3")
+
+  % Topology generates both .i3 and .m3 but as implementation EXPORTS Main
+  derived_implementation(name)
+
+  if not defined("_clean")
+    if stale(name & ".m3", src)
+      local cmd = [_CAST3C, "-topology", src, "-o", "."]
+      if not equal(_CAST3_SEARCH_PATH, "")
+        cmd += ["-search", _CAST3_SEARCH_PATH]
+      end
+      write("cast3c: topology ", name, CR)
+      _cast3_exec(cmd)
+    end
+  end
+
+  _CAST3_TOPOLOGY = name
+end
+
+% ====================================================================
+% cast3_int_types()
+% ====================================================================
+% Generates integer-type channel modules required by compiled processes.
+%
+% Each cast3_process() call produces a .imports file listing the bit
+% widths it needs (e.g., UInt32, UInt5Chan).  This function reads
+% those files, deduplicates, and generates the M3 generic
+% instantiations.
+%
+% The output is a quake fragment _cast3_types.tmpl that registers
+% the generated type modules.  This function includes that fragment
+% to complete the registration.
+%
+% Must be called AFTER all cast3_process() calls.
+
+readonly proc cast3_int_types() is
+  if not defined("_clean")
+    local cmd = [_CAST3C, "-gen-types"]
+    foreach p in _CAST3_PROCESSES
+      cmd += ["m3__" & p & ".imports"]
+    end
+    _cast3_exec(cmd)
+  end
+
+  % The -gen-types command writes _cast3_types.tmpl which contains
+  % derived_interface/implementation calls for UIntN, UIntNChan, etc.
+  if not defined("_clean")
+    include("_cast3_types")
+  end
+end
+
+% ====================================================================
+% cast3_simulation(name)
+% ====================================================================
+% Generates a complete simulation binary.
+%
+% This function:
+%   1. Generates CspDebug.i3 (debug flag interface)
+%   2. Builds generic instantiations for CspChannelOps1, CspCompiledScheduler1
+%   3. Calls cast3_int_types() to generate type modules
+%   4. Emits the program declaration
+%
+% Must be called AFTER all cast3_process() and cast3_topology() calls.
+%
+% Example:
+%   import("cspsimlib")
+%   import("cspgrammar")
+%   cast3_search_path(".")
+%   cast3_process("Fetch")
+%   cast3_process("Decode")
+%   cast3_process("Execute")
+%   cast3_topology("MipsPipeline")
+%   cast3_simulation("sim")
+
+readonly proc cast3_simulation(name) is
+  % --- 1. Generate CspDebug.i3 ---
+  % This interface provides compile-time debug flags for the CSP
+  % simulation library.  All flags default to FALSE.
+  if not defined("_clean")
+    > "CspDebug.i3" in
+      write("INTERFACE CspDebug;", CR)
+      write("CONST DebugSelect   = FALSE;", CR)
+      write("CONST DebugRecv     = FALSE;", CR)
+      write("CONST DebugSend     = FALSE;", CR)
+      write("CONST DebugProbe    = FALSE;", CR)
+      write("CONST DebugSchedule = FALSE;", CR)
+      write("CONST DebugLock     = FALSE;", CR)
+      write("END CspDebug.", CR)
+    end
+  end
+  derived_interface("CspDebug", VISIBLE)
+
+  % --- 2. CSP simulation library generic instantiations ---
+  build_generic_intf("CspChannelOps1", "CspChannelOps", [], VISIBLE)
+  build_generic_impl("CspChannelOps1", "CspChannelOps", ["CspDebug"])
+  build_generic_intf("CspCompiledScheduler1", "CspCompiledScheduler", [], VISIBLE)
+  build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
+
+  % --- 3. Generate integer type modules ---
+  cast3_int_types()
+
+  % --- 4. Program declaration ---
+  if not equal(_CAST3_TOPOLOGY, "")
+    implementation(_CAST3_TOPOLOGY)
+  end
+  program(name)
+end
+
+% ====================================================================
+% cast3_library(name)
+% ====================================================================
+% Declares a CAST-3 library package (no top-level, no binary).
+%
+% Use when a package provides reusable process definitions that are
+% imported by other packages.
+%
+% Must be called AFTER all cast3_process() calls.
+%
+% Example:
+%   cast3_search_path(".")
+%   cast3_process("MipsTypes")
+%   cast3_process("MipsArith")
+%   cast3_library("mips_common")
+
+readonly proc cast3_library(name) is
+  cast3_int_types()
+  library(name)
+end
