@@ -1,2 +1,0 @@
-(* FPAddSP — single-precision FP adder instantiation *)
-interface FPAddSP = FPAddGeneric(8, 23); end FPAddSP.

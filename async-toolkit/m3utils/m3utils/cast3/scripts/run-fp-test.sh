@@ -1,7 +1,7 @@
 #!/bin/sh
 # run-fp-test.sh — End-to-end FP adder test via proper generic elaboration.
 #
-# Parses FPAddSP=FPAddGeneric.cast3 (the generic instantiation with E=8, M=23),
+# Parses FPAddSP.cast3 (the generic instantiation with E=8, M=23),
 # elaborates via the normal pipeline (generic resolution, parameter substitution),
 # and runs through the CHP-3 interpreter.
 #
@@ -35,7 +35,7 @@ SEXP_FILE="/tmp/fp_test_$$.sexp"
 SCHEME_FILE="/tmp/fp_test_$$.scm"
 trap "rm -f '$SEXP_FILE' '$SCHEME_FILE'" EXIT
 
-"$CAST3FE" "$FP_DIR/FPAddSP=FPAddGeneric.cast3" > "$SEXP_FILE" 2>/dev/null
+"$CAST3FE" "$FP_DIR/FPAddSP.cast3" > "$SEXP_FILE" 2>/dev/null
 
 # Write the Scheme test driver
 cat > "$SCHEME_FILE" << SCHEOF

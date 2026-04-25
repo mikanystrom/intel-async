@@ -70,7 +70,7 @@ All failures are the expression-after-operator parser bug
 
 ### Elaborated as Empty (no processes — interface-only files) (8/39)
 
-FPTypes, HP/DP/SP=FPTypes, FPPipelineTypes, FPFMATypes,
+FPTypes, HP, DP, SP, FPPipelineTypes, FPFMATypes,
 UartTypes, SHA256Types
 
 ### Elaboration Failures (16/39)

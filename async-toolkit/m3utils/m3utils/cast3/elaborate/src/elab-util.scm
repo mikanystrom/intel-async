@@ -97,36 +97,10 @@
         (find-file-in-path exact-file)
         ;; Try all-lowercase
         (find-file-in-path lower-file)
-        ;; Try generic instantiation: Name=GenericName.cast3
-        (find-generic-instance-file name)
         ;; Try one level of subdirectory
         (find-file-in-subdirs snake-file)
         (find-file-in-subdirs exact-file)
         (find-file-in-subdirs lower-file))))
-
-;; Find a generic instantiation file: Name=GenericName.cast3
-;; Scans each search path directory for files matching "Name=*.cast3".
-;; Uses shell glob to find the first match.
-(define (find-generic-instance-file name)
-  (let ((tmp "/tmp/elab-find-generic.txt"))
-    (let loop ((dirs *elab-search-path*))
-      (if (null? dirs) #f
-          ;; Use shell: find first file matching Name=*.cast3
-          (let ((ret (system (string-append
-                      "f=$(ls '" (car dirs) "/" name "='*.cast3 2>/dev/null | head -1);"
-                      " [ -n \"$f\" ] && echo \"$f\" > " tmp
-                      " || rm -f " tmp))))
-            (if (and (= ret 0) (= 0 (system (string-append "test -f " tmp))))
-                (let* ((port (open-input-file tmp))
-                       (result (let rloop ((chars '()))
-                                 (let ((c (read-char port)))
-                                   (if (or (eof-object? c) (char=? c #\newline))
-                                       (list->string (reverse chars))
-                                       (rloop (cons c chars)))))))
-                  (close-input-port port)
-                  (system (string-append "rm -f " tmp))
-                  (if (> (string-length result) 0) result #f))
-                (loop (cdr dirs))))))))
 
 ;; Search one level of subdirectories for a file
 (define (find-file-in-subdirs filename)

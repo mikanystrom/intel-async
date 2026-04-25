@@ -210,7 +210,17 @@
 (define *elaborator-loaded* #f)
 (define (ensure-elaborator-loaded!)
   (if (not *elaborator-loaded*)
-      (begin
+      (let (;; Save cspc type functions before the elaborator clobbers them.
+            ;; elaborate/src/types.scm redefines array-type?, struct-type?,
+            ;; make-array-type, boolean-type?, integer-type?, string-type?
+            ;; with incompatible signatures (elaborator uses 'array-type
+            ;; tags, cspc uses 'array tags).
+            (saved-array-type?     array-type?)
+            (saved-struct-type?    struct-type?)
+            (saved-boolean-type?   boolean-type?)
+            (saved-integer-type?   integer-type?)
+            (saved-string-type?    string-type?)
+            (saved-make-array-type make-array-type))
         (load (string-append *m3utils* "/cast3/elaborate/src/types.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/env.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/generics.scm"))
@@ -219,6 +229,13 @@
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-resolve.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-typecheck.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elaborate.scm"))
+        ;; Restore cspc type functions that were clobbered.
+        (set! array-type?     saved-array-type?)
+        (set! struct-type?    saved-struct-type?)
+        (set! boolean-type?   saved-boolean-type?)
+        (set! integer-type?   saved-integer-type?)
+        (set! string-type?    saved-string-type?)
+        (set! make-array-type saved-make-array-type)
         (set! *elaborator-loaded* #t))))
 
 ;; Load cast3c-specific modules.  These are loaded in dependency order:

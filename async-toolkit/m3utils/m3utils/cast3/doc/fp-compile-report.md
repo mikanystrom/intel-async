@@ -113,13 +113,13 @@ stages. Remaining blocker is generic parameter resolution (see below).
 | File | Parse | Elab | Warnings | Has CHP |
 |------|-------|------|----------|---------|
 | FPTypes.cast3 | ✓ | ✓ | 0 | No (types only) |
-| SP=FPTypes.cast3 | ✓ | ✓ | 0 | No (instantiation) |
-| DP=FPTypes.cast3 | ✓ | ✓ | 0 | No (instantiation) |
-| HP=FPTypes.cast3 | ✓ | ✓ | 0 | No (instantiation) |
+| SP.cast3 | ✓ | ✓ | 0 | No (instantiation) |
+| DP.cast3 | ✓ | ✓ | 0 | No (instantiation) |
+| HP.cast3 | ✓ | ✓ | 0 | No (instantiation) |
 | FPAddIntf.cast3 | ✓ | ✓ | 15 | No (interface) |
 | FPAddGeneric.cast3 | ✓ | ✓ | 20 | Yes |
 | FPAdd.cast3 | ✓ | ✓ | 5 | No (instantiation) |
-| FPAddSP=FPAddGeneric.cast3 | ✓ | ✓ | 0 | No (instantiation) |
+| FPAddSP.cast3 | ✓ | ✓ | 0 | No (instantiation) |
 | FPAddTest.cast3 | ✓ | ✓ | 48 | Yes (test bench) |
 | FPMulIntf.cast3 | ✓ | ✓ | 21 | No (interface) |
 | FPMul.cast3 | ✓ | ✓ | 6 | Yes |
