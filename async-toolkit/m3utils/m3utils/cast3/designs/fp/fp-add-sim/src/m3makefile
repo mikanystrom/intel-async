@@ -1,25 +1,29 @@
 % fp-add-sim — FP adder simulation binary
 %
-% Compiles FPAddSim.cast3: Stim(1.0,2.0) → FPAddSP → Sink
+% Compiles FPAddSim.cast3: Stim(1.0,2.0) -> FPAddSP -> Sink
 % Expected output: 1077936128 (0x40400000 = 3.0 SP)
 
+include(".top")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+
+import("libm3")
+import("cit_util")
+import("parseparams")
 import("cspsimlib")
 import("cspgrammar")
 
-include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+_CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
 
-% Search path: local src + FP designs (for FPAddGeneric, FPTypes)
-cast3_search_path(path())
+% Search path: local src + FP designs (for FPAddGeneric, FPTypes, SP)
+cast3_search_path(path_of(""))
 cast3_search_path(TOP & "/cast3/designs/fp")
 
-% Compile the single-file design (elaborates generics, compiles
-% all leaf processes, generates topology)
-cast3_process("FPAddSim")
+% Compile each leaf process separately
+cast3_process("FPStim")
+cast3_process("FPAddSP")
+cast3_process("FPSink")
 
-% cast3c -c generates: m3__FPStim, m3__FPAddSP, m3__FPSink, FPAddSim.m3
-% Override the process list: remove FPAddSim (topology, no .imports)
-% and add the actual leaf processes.
-_CAST3_PROCESSES = ["FPStim", "FPAddSP", "FPSink"]
-_CAST3_TOPOLOGY = "FPAddSim"
+% Generate topology from subcells design
+cast3_topology("FPAddSim")
 
 cast3_simulation("sim")

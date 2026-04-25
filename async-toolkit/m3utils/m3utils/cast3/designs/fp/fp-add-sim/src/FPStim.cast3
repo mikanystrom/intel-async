@@ -1,23 +1,33 @@
-(* FPStim — stimulus source for FP adder simulation *)
+(* FPStim — stimulus source for FP adder simulation.
+ * Sends 1.0 + 2.0 in single precision with RNE rounding.
+ *
+ * IEEE 754 SP layout: sign(1) | exp(8) | mant(23)
+ *   1.0 = 0 | BIAS     | 0  = 0x3F800000 = BIAS << EXP_LO
+ *   2.0 = 0 | BIAS + 1 | 0  = 0x40000000 = (BIAS+1) << EXP_LO
+ *)
 
 interface FPStim;
+  from SP import word, round_mode;
+
   type T <: process (
-    +A    : port bits[32];
-    +B    : port bits[32];
-    +Mode : port nat[0..3]
+    +A    : port word;
+    +B    : port word;
+    +Mode : port round_mode
   );
 end FPStim.
 
 module FPStim;
+  from SP import word, round_mode, BIAS, EXP_LO;
+
   reveal T = process
     chp {
-      var a : bits[32];
-      var b : bits[32];
-      var m : nat[0..3];
+      var a : word;
+      var b : word;
+      var m : round_mode;
       begin
-        a := 1065353216;
-        b := 1073741824;
-        m := 0;
+        a := BIAS << EXP_LO;         (* 1.0 SP: exp=127, sign=0, mant=0 *)
+        b := (BIAS + 1) << EXP_LO;   (* 2.0 SP: exp=128, sign=0, mant=0 *)
+        m := 0;                       (* RNE = round to nearest even *)
         *[ A!a; B!b; Mode!m ]
       end
     }

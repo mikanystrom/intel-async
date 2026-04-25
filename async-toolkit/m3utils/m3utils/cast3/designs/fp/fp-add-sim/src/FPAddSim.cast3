@@ -1,4 +1,4 @@
-(* FPAddSim — FP adder simulation: Stim -> FPAddSP -> Sink
+(* FPAddSim — FP adder simulation: Stim(1.0,2.0) -> FPAddSP -> Sink
  *
  * Expected output: 1077936128 (= 0x40400000 = 3.0 SP)
  *)
@@ -11,6 +11,7 @@ module FPAddSim;
   import FPStim;
   import FPAddSP;
   import FPSink;
+
   reveal T = process
     subcells {
       var ca := new(channel(1));
