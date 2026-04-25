@@ -2535,11 +2535,29 @@
                        (set! needed (cons (cons 'UIntOps n) needed))))))
            widths))
       (if (not (null? needed))
-          (let ((final (append current needed)))
-            (let ((port (open-output-file ipfn)))
-              (write final port)
-              (newline port)
-              (close-output-port port))
+          (begin
+            ;; Update .imports file
+            (let ((final (append current needed)))
+              (let ((port (open-output-file ipfn)))
+                (write final port)
+                (newline port)
+                (close-output-port port)))
+            ;; Inject missing IMPORT lines into .m3 file after last IMPORT
+            (let ((inject ""))
+              (for-each
+               (lambda (entry)
+                 (let* ((kind (car entry))
+                        (n    (cdr entry))
+                        (mod-name (if (eq? kind 'UIntOps)
+                                      (string-append "UInt" (number->string n) "Ops")
+                                      (string-append "UInt" (number->string n)))))
+                   (set! inject (string-append inject "IMPORT " mod-name ";\\n"))))
+               needed)
+              (system (string-append
+                "awk '/^IMPORT /{last=NR} {lines[NR]=$0} END{"
+                "for(i=1;i<=NR;i++){print lines[i];"
+                "if(i==last){printf \"" inject "\"}}}"
+                "' " m3fn " > " m3fn ".tmp && mv " m3fn ".tmp " m3fn)))
             (display (string-append "cast3c: patched imports with "
                                     (number->string (length needed))
                                     " missing type(s)"))
