@@ -1,24 +1,11 @@
-% mipslib — shared types and procedures for MiniMIPS
+% mipslib — shared MIPS types, constants, and procedures
 %
-% Contains: MipsTypes, ArithOps (generic), MipsArith (= ArithOps(32)),
-%           MipsExecute (execution procedures).
+% This is a source-only package. The .cast3 files here provide type
+% definitions, constants, and procedures that pipeline stages import.
+% They are resolved at elaboration time by the importing process's
+% cast3c -c invocation, not compiled separately.
 %
-% No processes, no binary — this is a library package.
-% Other packages (mips-pipeline, mips-seq) import("mipslib").
+% This package exists so that cm3's override system can find the
+% source files when mips-pipeline references them via -search.
 
-% When cast3c integration is ready, these will be:
-%   cast3_interface("MipsTypes")
-%   cast3_generic("ArithOps")
-%   cast3_derived("MipsArith")
-%   cast3_interface("MipsExecute")
-%   cast3_library("mipslib")
-%
-% For now, the cast3 files are compiled by the cast3c driver
-% outside of CM3. This m3makefile is a placeholder that documents
-% the package structure and dependencies.
-
-% Source files in this package:
-%   MipsTypes.cast3      — word, addr, regidx, opfield, record types, enums
-%   ArithOps.cast3       — generic N-bit arithmetic helpers
-%   MipsArith.cast3      — derived: ArithOps(wordsize=32)
-%   MipsExecute.cast3    — exec_rtype, exec_itype, exec_branch, etc.
+% No build rules — just declare the package name for overrides.

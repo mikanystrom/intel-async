@@ -1,0 +1,32 @@
+(* ResultSink.cast3 — output collector for MiniMIPS test harness *)
+
+interface ResultSink;
+  type word = bits[32];
+  type T <: process (
+    -In : port word
+  );
+end ResultSink.
+
+module ResultSink;
+  reveal T = process
+    chp {
+      var v    : bits[32];
+      var done : bool;
+
+    begin
+      done := false;
+
+      *[ [ done = false ->
+           In?v;
+           [ v = 16_DEADBEEF ->
+               done := true
+           [] else ->
+               print(v)
+           ]
+         ]
+      ]
+    end
+    }
+  end;
+begin
+end ResultSink.

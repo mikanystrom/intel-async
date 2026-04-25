@@ -31,8 +31,12 @@ CONST
     "usage: cast3c <command> [options]\n" &
     "\n" &
     "commands:\n" &
-    "  -c <file.cast3> [-I <dir>]... [-o <outdir>]\n" &
+    "  -c <file.cast3> [-I <dir>]... [-search p1:p2:...] [-o <outdir>]\n" &
     "                       compile one .cast3 file to M3\n" &
+    "  -topology <file.cast3> [-search p1:p2:...] [-o <outdir>]\n" &
+    "                       generate top-level wiring module\n" &
+    "  -gen-types [-o <outdir>] <file.imports>...\n" &
+    "                       generate UIntN type modules from .imports\n" &
     "  compile <file.cast3> [--verbose]\n" &
     "                       compile CAST-3 source (legacy)\n" &
     "  repl  [PATH...]      interactive Scheme REPL (compiler loaded)\n" &
@@ -89,6 +93,23 @@ PROCEDURE SchemeEval(scm : SchemeM3.T; expr : TEXT) RAISES { Scheme.E } =
            NEW(TextRd.T).init(expr)))
   END SchemeEval;
 
+PROCEDURE SplitColon(s : TEXT; seq : TextSeq.T) =
+  (* Split "a:b:c" into individual directory entries *)
+  VAR start := 0; len := Text.Length(s);
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      IF Text.GetChar(s, i) = ':' THEN
+        IF i > start THEN
+          seq.addhi(Text.Sub(s, start, i - start))
+        END;
+        start := i + 1
+      END
+    END;
+    IF start < len THEN
+      seq.addhi(Text.Sub(s, start, len - start))
+    END
+  END SplitColon;
+
 PROCEDURE DoCompileOne(pp : ParseParams.T) =
   VAR
     castFile : TEXT;
@@ -105,6 +126,10 @@ PROCEDURE DoCompileOne(pp : ParseParams.T) =
           pp.parsed[pp.next] := TRUE;
           INC(pp.next);
           searchPaths.addhi(pp.getNext())
+        ELSIF Text.Equal(pp.arg[pp.next], "-search") THEN
+          pp.parsed[pp.next] := TRUE;
+          INC(pp.next);
+          SplitColon(pp.getNext(), searchPaths)
         ELSIF Text.Equal(pp.arg[pp.next], "-o") THEN
           pp.parsed[pp.next] := TRUE;
           INC(pp.next);
@@ -132,6 +157,77 @@ PROCEDURE DoCompileOne(pp : ParseParams.T) =
       Scheme.E(err) => Debug.Error("cast3c -c: " & err)
     END
   END DoCompileOne;
+
+PROCEDURE DoTopology(pp : ParseParams.T) =
+  VAR
+    castFile : TEXT;
+    outDir   : TEXT := "build/src";
+    searchPaths := NEW(TextSeq.T).init();
+    scm : SchemeM3.T;
+    extra := NEW(TextSeq.T).init();
+    expr : TEXT;
+  BEGIN
+    TRY
+      castFile := pp.getNext();
+      WHILE pp.next < NUMBER(pp.arg^) DO
+        IF Text.Equal(pp.arg[pp.next], "-I") THEN
+          pp.parsed[pp.next] := TRUE; INC(pp.next);
+          searchPaths.addhi(pp.getNext())
+        ELSIF Text.Equal(pp.arg[pp.next], "-search") THEN
+          pp.parsed[pp.next] := TRUE; INC(pp.next);
+          SplitColon(pp.getNext(), searchPaths)
+        ELSIF Text.Equal(pp.arg[pp.next], "-o") THEN
+          pp.parsed[pp.next] := TRUE; INC(pp.next);
+          outDir := pp.getNext()
+        ELSE EXIT END
+      END
+    EXCEPT ParseParams.Error => PrintUsage(); Process.Exit(1) END;
+    EnsureM3UTILS();
+    TRY
+      scm := InitScheme(extra);
+      LoadSetup(scm);
+      expr := "(cast3c-topology-one! \"" & castFile & "\" (list";
+      FOR i := 0 TO searchPaths.size() - 1 DO
+        expr := expr & " \"" & searchPaths.get(i) & "\""
+      END;
+      expr := expr & ") \"" & outDir & "\")";
+      SchemeEval(scm, expr)
+    EXCEPT Scheme.E(err) => Debug.Error("cast3c -topology: " & err) END
+  END DoTopology;
+
+PROCEDURE DoGenTypes(pp : ParseParams.T) =
+  VAR
+    outDir : TEXT := "build/src";
+    files := NEW(TextSeq.T).init();
+    scm : SchemeM3.T;
+    extra := NEW(TextSeq.T).init();
+    expr : TEXT;
+  BEGIN
+    TRY
+      WHILE pp.next < NUMBER(pp.arg^) DO
+        IF Text.Equal(pp.arg[pp.next], "-o") THEN
+          pp.parsed[pp.next] := TRUE; INC(pp.next);
+          outDir := pp.getNext()
+        ELSE
+          files.addhi(pp.getNext())
+        END
+      END
+    EXCEPT ParseParams.Error => PrintUsage(); Process.Exit(1) END;
+    IF files.size() = 0 THEN
+      PrintUsage(); Process.Exit(1)
+    END;
+    EnsureM3UTILS();
+    TRY
+      scm := InitScheme(extra);
+      LoadSetup(scm);
+      expr := "(cast3c-gen-types! (list";
+      FOR i := 0 TO files.size() - 1 DO
+        expr := expr & " \"" & files.get(i) & "\""
+      END;
+      expr := expr & ") \"" & outDir & "\")";
+      SchemeEval(scm, expr)
+    EXCEPT Scheme.E(err) => Debug.Error("cast3c -gen-types: " & err) END
+  END DoGenTypes;
 
 PROCEDURE DoCompile(pp : ParseParams.T) =
   VAR
@@ -230,6 +326,12 @@ PROCEDURE Dispatch(pp : ParseParams.T) : BOOLEAN =
     IF Text.Equal(subcmd, "-c") THEN
       pp.parsed[1] := TRUE; pp.next := 2;
       DoCompileOne(pp); RETURN TRUE
+    ELSIF Text.Equal(subcmd, "-topology") THEN
+      pp.parsed[1] := TRUE; pp.next := 2;
+      DoTopology(pp); RETURN TRUE
+    ELSIF Text.Equal(subcmd, "-gen-types") THEN
+      pp.parsed[1] := TRUE; pp.next := 2;
+      DoGenTypes(pp); RETURN TRUE
     ELSIF Text.Equal(subcmd, "compile") THEN
       pp.parsed[1] := TRUE; pp.next := 2;
       DoCompile(pp); RETURN TRUE

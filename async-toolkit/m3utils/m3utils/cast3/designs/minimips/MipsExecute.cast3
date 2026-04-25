@@ -79,9 +79,6 @@ interface MipsExecute;
   );
 end MipsExecute.
 
-interface MipsArith = ArithOps(wordsize);
-end MipsArith.
-
 module MipsExecute;
   from MipsTypes import word, regidx, rtype_fields, itype_fields,
                         jtype_fields, dmem_t, cp0_t, wordsize,

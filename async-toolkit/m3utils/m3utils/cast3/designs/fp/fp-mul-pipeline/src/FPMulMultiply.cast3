@@ -1,0 +1,122 @@
+(* fp_mul_multiply.cast3 — fmul Stage 2: Multiply mantissas + special cases *)
+(*
+ * Uses stage1_fields to unpack input, stage_result_fields to pack output.
+ * Handles special cases, then multiplies (M+1)-bit mantissas -> 2*(M+1)-bit product.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
+ *)
+
+interface FPMulMultiply(E : nat; M : nat);
+  import FPPipelineTypes;
+
+  type T <: process (
+    -In : port FPPipelineTypes.stage_data;
+    -RawA : port bits[1 + E + M];
+    -RawB : port bits[1 + E + M];
+    +Out : port FPPipelineTypes.stage_data
+  );
+end FPMulMultiply.
+
+module FPMulMultiply;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var inp : FPPipelineTypes.stage_data;
+          ra  : bits[1 + E + M];
+          rb  : bits[1 + E + M];
+          out : FPPipelineTypes.stage_data;
+          BIAS       : nat := 2 ** (E - 1) - 1;
+          QNAN_BIT   : nat := 1 << (M - 1);
+          CANON_QNAN : nat := ((2 ** E - 1) << M) | (1 << (M - 1));
+          POS_INF    : nat := (2 ** E - 1) << M;
+      begin
+      *[ In?inp, RawA?ra, RawB?rb;
+
+         (* Unpack stage 1 fields *)
+         var s1 : FPPipelineTypes.stage1_fields := unpack(inp, FPPipelineTypes.stage1_fields);
+             r_sign : bits[1] := s1.a_sign ^ s1.b_sign;
+             is_special     : bits[1]          := 0;
+             special_result : bits[1 + E + M]  := 0;
+             special_flags  : bits[4]          := 0;
+         begin
+
+         (* ---- Special cases ---- *)
+         [ s1.a_is_nan = 1 ->
+             special_result := ra | QNAN_BIT;
+             is_special := 1
+         : s1.b_is_nan = 1 ->
+             special_result := rb | QNAN_BIT;
+             is_special := 1
+         : s1.a_is_inf = 1 ->
+             [ s1.b_is_zero = 1 ->
+                 special_result := CANON_QNAN;
+                 special_flags := 8;
+                 is_special := 1
+             [] else ->
+                 special_result := (r_sign << (E + M)) | POS_INF;
+                 is_special := 1
+             ]
+         : s1.b_is_inf = 1 ->
+             [ s1.a_is_zero = 1 ->
+                 special_result := CANON_QNAN;
+                 special_flags := 8;
+                 is_special := 1
+             [] else ->
+                 special_result := (r_sign << (E + M)) | POS_INF;
+                 is_special := 1
+             ]
+         : s1.a_is_zero = 1 | s1.b_is_zero = 1 ->
+             special_result := r_sign << (E + M);
+             is_special := 1
+         [] else -> skip
+         ];
+
+         var r_exp  : nat           := 0;
+             r_mant : bits[M + 3]  := 0;
+             flags  : bits[4]      := 0;
+         begin
+
+         #[ is_special = 0 ->
+             (* Multiply mantissas: (M+1)-bit * (M+1)-bit -> 2*(M+1)-bit *)
+             var product : bits[2 * (M + 1)] := s1.a_mant * s1.b_mant;
+             begin
+
+             (* Add exponents, subtract bias *)
+             r_exp := s1.a_exp + s1.b_exp - BIAS;
+
+             (* Extract mantissa — product MSB at bit 2*M+1 (>= 2) or 2*M (< 2) *)
+             [ product{2 * M + 1 : 2 * M + 1} = 1 ->
+                 r_mant := product{2 * M + 1 : M + 1};
+                 r_exp := r_exp + 1
+             [] else ->
+                 r_mant := product{2 * M : M}
+             ]
+             end
+         ];
+
+         (* Pack result via record *)
+         var sr : FPPipelineTypes.stage_result_fields;
+         begin
+         sr.is_special     := is_special;
+         sr.special_result := special_result;
+         sr.special_flags  := special_flags;
+         sr.r_sign         := r_sign;
+         sr.r_exp          := r_exp;
+         sr.r_mant         := r_mant;
+         sr.sticky         := 0;
+         sr.flags          := flags;
+         sr.reserved       := 0;
+         out := pack(sr);
+
+         Out!out
+         end
+         end
+         end
+       ]
+      end
+    }
+  end;
+
+begin
+end FPMulMultiply.

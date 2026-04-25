@@ -1,5 +1,1 @@
-// MipsArith.cast3 — ArithOps instantiated for 32-bit MIPS word size.
-// MipsTypes.wordsize = 32, so MipsArith = ArithOps(32).
-
-interface MipsArith = ArithOps(32);
-end MipsArith.
+../../MipsArith.cast3

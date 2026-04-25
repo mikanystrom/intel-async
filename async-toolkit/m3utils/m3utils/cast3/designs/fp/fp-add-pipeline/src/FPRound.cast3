@@ -1,0 +1,35 @@
+(* fp_round.cast3 — Stage 5: Pass-through (simplified algorithm, no rounding bits) *)
+(*
+ * In the simplified algorithm without rounding bits, this stage
+ * simply passes the input to the output unchanged.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
+ *)
+
+interface FPRound(E : nat; M : nat);
+  import FPPipelineTypes;
+
+  type T <: process (
+    -In : port FPPipelineTypes.stage_data;
+    -Mode : port nat[0..3];
+    +Out : port FPPipelineTypes.stage_data
+  );
+end FPRound.
+
+module FPRound;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var inp  : FPPipelineTypes.stage_data;
+          mode : nat[0..3];
+      begin
+      *[ In?inp; Mode?mode;
+         Out!inp
+       ]
+      end
+    }
+  end;
+
+begin
+end FPRound.

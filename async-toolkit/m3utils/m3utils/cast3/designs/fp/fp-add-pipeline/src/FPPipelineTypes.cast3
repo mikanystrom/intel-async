@@ -1,0 +1,63 @@
+(* fp_pipeline_types.cast3 — inter-stage channel type definitions *)
+(*
+ * Defines named types for the inter-stage data in the FP adder pipeline.
+ * Parameterized by E (exponent width) and M (mantissa width).
+ *
+ * Stage boundaries:
+ *   input       -> [Unpack] -> stage1_data (packed unpacked pair)
+ *   stage1_data -> [Align]  -> stage2_data (packed aligned pair)
+ *   stage2_data -> [AddMantissa] -> stage3_data (packed raw result)
+ *   stage3_data -> [Normalize]   -> stage4_data (packed normalized result)
+ *   stage4_data -> [Round]       -> stage5_data (packed rounded result)
+ *   stage5_data -> [Pack]        -> output
+ *
+ * All stages share a common 128-bit packed word (stage_data).
+ * Two record types provide named access to fields:
+ *
+ *   stage1_fields — unpacked pair (output of Unpack, input of Align)
+ *   stage_result_fields — result form (Stages 2-5, input of Pack)
+ *)
+
+interface FPPipelineTypes(E : nat; M : nat);
+
+  (* Raw 128-bit packed word — kept for backward compatibility *)
+  type stage_data = bits[128];
+
+  (* Stage 1 output: unpacked pair of operands + special-case flags *)
+  type stage1_fields = record
+    is_special     : bits[1];              (* bypass flag *)
+    special_result : bits[1 + E + M];      (* result for special cases *)
+    special_flags  : bits[4];              (* flags for special cases *)
+    a_sign         : bits[1];
+    a_exp          : bits[E + 1];
+    a_mant         : bits[M + 3];
+    b_sign         : bits[1];
+    b_exp          : bits[E + 1];
+    b_mant         : bits[M + 3];
+    a_is_nan       : bits[1];
+    a_is_inf       : bits[1];
+    a_is_zero      : bits[1];
+    b_is_nan       : bits[1];
+    b_is_inf       : bits[1];
+    b_is_zero      : bits[1];
+    reserved       : bits[15]
+  end;
+
+  (* Stages 2-5 output: result form (after align/add/normalize/round) *)
+  type stage_result_fields = record
+    is_special     : bits[1];              (* bypass flag *)
+    special_result : bits[1 + E + M];      (* result for special cases *)
+    special_flags  : bits[4];              (* flags for special cases *)
+    r_sign         : bits[1];              (* result sign *)
+    r_exp          : bits[E + 1];          (* result exponent *)
+    r_mant         : bits[M + 3];          (* result mantissa *)
+    sticky         : bits[1];              (* sticky bit *)
+    flags          : bits[4];              (* exception flags *)
+    reserved       : bits[50]
+  end;
+
+end FPPipelineTypes.
+
+module FPPipelineTypes;
+begin
+end FPPipelineTypes.

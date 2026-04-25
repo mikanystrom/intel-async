@@ -1,0 +1,7 @@
+% fp-convert — IEEE 754 floating-point precision conversion
+import("cast3")
+cast3_interface("FPConvert")
+cast3_module("FPConvert")
+cast3_interface("FPConvertImpl")
+cast3_module("FPConvertImpl")
+library("fp-convert")

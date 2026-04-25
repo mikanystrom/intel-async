@@ -1,0 +1,83 @@
+(* fp_pack.cast3 — Stage 6: Pack result into IEEE 754 word *)
+(*
+ * Input:  stage_data (rounded result from Stage 5)
+ * Output: packed fp_word (1+E+M bits) + exception flags (4-bit)
+ *
+ * Handles:
+ *   Overflow  (exp >= 2^E-1): emit infinity, set overflow+inexact
+ *   Underflow (exp = 0, mant != 0): emit denormal, set underflow
+ *   Normal:   pack sign|exp|mant
+ *   Special:  pass through unchanged
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
+ *)
+
+interface FPPack(E : nat; M : nat);
+  import FPPipelineTypes;
+
+  type T <: process (
+    -In : port FPPipelineTypes.stage_data;
+    +Result : port bits[1 + E + M];
+    +Flags : port bits[4]
+  );
+end FPPack.
+
+module FPPack;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var inp    : FPPipelineTypes.stage_data;
+          result : bits[1 + E + M];
+          flags  : bits[4];
+          EXP_MAX   : nat := 2 ** E - 1;
+          MANT_MASK : nat := (1 << M) - 1;
+          EXP_MASK  : nat := (1 << E) - 1;
+      begin
+      *[ In?inp;
+
+         (* Unpack stage_data via record unpack *)
+         var s : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
+         begin
+
+         [ s.is_special = 1 ->
+             result := s.special_result;
+             flags  := s.special_flags
+         [] else ->
+             flags := s.flags;
+
+             var rf : fp_ieee_fields;
+             begin
+             [ s.r_exp >= EXP_MAX ->
+                 (* Overflow: emit infinity *)
+                 rf.sign := s.r_sign;
+                 rf.exp  := EXP_MAX;
+                 rf.mant := 0;
+                 result := pack(rf);
+                 flags := flags | 4 | 1
+             : s.r_exp = 0 & s.r_mant # 0 ->
+                 (* Underflow: denormal *)
+                 rf.sign := s.r_sign;
+                 rf.exp  := 0;
+                 rf.mant := s.r_mant & MANT_MASK;
+                 result := pack(rf);
+                 flags := flags | 2
+             [] else ->
+                 rf.sign := s.r_sign;
+                 rf.exp  := s.r_exp & EXP_MASK;
+                 rf.mant := s.r_mant & MANT_MASK;
+                 result := pack(rf)
+             ]
+             end
+         ];
+
+         Result!result;
+         Flags!flags
+         end
+       ]
+      end
+    }
+  end;
+
+begin
+end FPPack.

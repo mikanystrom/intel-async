@@ -82,7 +82,9 @@ module Writeback;
         mw_delay  ? delay;
 
         // Write to register file (never write $0)
-        rf_wr_en  ! (wr & (dest # 0));
+        [ wr & (dest # 0) -> rf_wr_en ! true
+        [] else -> rf_wr_en ! false
+        ];
         rf_wr_idx ! dest;
         rf_wr_val ! result;
 

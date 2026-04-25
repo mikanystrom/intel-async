@@ -1,26 +1,4 @@
-(* mips_harness.cast3 — Test harness for channel-based MiniMIPS *)
-(*
- * This is the test bench — outside the verification fence.
- * The CPU (MipsSeq.T) is the design under test.
- * The Loader and ResultSink are environment processes.
- *
- * Wiring:
- *   Loader ---[addr_chan]---> CPU ---[result_chan]---> ResultSink
- *          <--[data_chan]---
- *
- * The Loader holds the instruction memory.  The CPU sends a fetch
- * address on LoadAddr; the Loader responds with the instruction on
- * LoadData.  When the CPU executes a print_int syscall it sends the
- * value on Result; the ResultSink receives and displays it.
- * A halt sentinel (0xDEADBEEF) on Result signals end of test.
- *)
-
-// ===================================================================
-// Loader — instruction memory server
-// ===================================================================
-// Receives a word address on Addr, responds with the instruction at
-// that address on Data.  Instructions are stored in a 4096-entry
-// word array (16 KB), addressed by word index (addr >> 2).
+(* Loader.cast3 — instruction memory server for MiniMIPS *)
 
 interface Loader;
   type word = bits[32];
@@ -38,10 +16,6 @@ module Loader;
       var idx  : nat[0..4095];
 
     begin
-      // Instruction memory is zero-initialized.
-      // In a real test, the interpreter pre-loads imem from a hex file
-      // via the read_hex_file foreign procedure before entering the loop.
-
       *[ Addr?addr;
          idx := (addr >> 2) & 16_FFF;
          Data!imem[idx]
@@ -51,71 +25,3 @@ module Loader;
   end;
 begin
 end Loader.
-
-// ===================================================================
-// ResultSink — output collector
-// ===================================================================
-// Receives word values on In.  Prints each value until the halt
-// sentinel 0xDEADBEEF arrives, then stops.
-
-interface ResultSink;
-  type word = bits[32];
-  type T <: process (
-    -In : port word
-  );
-end ResultSink.
-
-module ResultSink;
-  reveal T = process
-    chp {
-      var v    : bits[32];
-      var done : bool;
-
-    begin
-      done := false;
-
-      *[ [ done = false ->
-           In?v;
-           [ v = 16_DEADBEEF ->
-               done := true
-           [] else ->
-               print(v)
-           ]
-         ]
-      ]
-    end
-    }
-  end;
-begin
-end ResultSink.
-
-// ===================================================================
-// MipsHarness — top-level wiring
-// ===================================================================
-// Instantiates the CPU, Loader, and ResultSink and connects them
-// via channels.
-
-interface MipsHarness;
-  import MipsSeq;
-  type word = bits[32];
-  type T <: process ();
-end MipsHarness.
-
-module MipsHarness;
-  import MipsSeq;
-  import Loader;
-  import ResultSink;
-
-  reveal T = process
-    subcells {
-      var addr_chan := new(channel(1));
-      var data_chan := new(channel(1));
-      var result_chan := new(channel(1));
-
-      var cpu := new(MipsSeq.T(addr_chan, data_chan, result_chan));
-      var loader := new(Loader.T(addr_chan, data_chan));
-      var sink := new(ResultSink.T(result_chan));
-    }
-  end;
-begin
-end MipsHarness.

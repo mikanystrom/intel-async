@@ -1447,10 +1447,10 @@
                 " on port '" chan-name "' which expects "
                 (type->string ct) ". The subrange is not contained."))))
           ((truncating)
-           (elab-error (string-append
-            "Type error: sending " (type->string vt)
-            " on port " chan-name " of type " (type->string ct)
-            " would truncate in module " mod-name ".")))
+           ;; bits/sbits truncation is defined behavior per manual §4.3:
+           ;; "Assignment to a bits variable truncates the value to W bits.
+           ;;  No runtime error."  Send has assignment semantics (§12.1).
+           #f)
           ((error)
            (elab-error (string-append
             "Type error: value type " (type->string vt)

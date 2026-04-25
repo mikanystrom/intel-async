@@ -1,0 +1,6 @@
+% fp-mul — IEEE 754 floating-point multiplier (interface-parameterized)
+import("cast3")
+import("fplib")
+cast3_interface("FPMulIntf")
+cast3_module("FPMulIntf")
+library("fp-mul")

@@ -1,0 +1,103 @@
+(* fp_fma_unpack.cast3 — FMA Stage 1: Unpack three IEEE 754 words *)
+(*
+ * Uses fp_ieee_fields to unpack inputs and fma_stage1_fields to pack output.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
+ *)
+
+interface FPFMAUnpack(E : nat; M : nat);
+  import FPFMATypes;
+
+  type T <: process (
+    -A : port bits[1 + E + M];
+    -B : port bits[1 + E + M];
+    -C : port bits[1 + E + M];
+    +Out : port FPFMATypes.fma_data;
+    +RawA : port bits[1 + E + M];
+    +RawB : port bits[1 + E + M];
+    +RawC : port bits[1 + E + M]
+  );
+end FPFMAUnpack.
+
+module FPFMAUnpack;
+  import FPFMATypes;
+
+  reveal T = process
+    chp {
+      var a : bits[1 + E + M];
+          b : bits[1 + E + M];
+          c : bits[1 + E + M];
+          out : FPFMATypes.fma_data;
+          EXP_MAX : nat := 2 ** E - 1;
+          IMPLICIT_ONE : nat := 1 << M;
+      begin
+      *[ A?a; B?b; C?c;
+
+         var ua : fp_ieee_fields := unpack(a, fp_ieee_fields);
+             ub : fp_ieee_fields := unpack(b, fp_ieee_fields);
+             uc : fp_ieee_fields := unpack(c, fp_ieee_fields);
+             a_mant : bits[M + 3] := ua.mant;
+             a_exp  : nat := ua.exp;
+         begin
+         #[ a_exp # 0 -> a_mant := IMPLICIT_ONE | a_mant ];
+         #[ a_exp = 0 -> a_exp := 1 ];
+
+         var b_mant : bits[M + 3] := ub.mant;
+             b_exp  : nat := ub.exp;
+         begin
+         #[ b_exp # 0 -> b_mant := IMPLICIT_ONE | b_mant ];
+         #[ b_exp = 0 -> b_exp := 1 ];
+
+         var c_mant : bits[M + 3] := uc.mant;
+             c_exp  : nat := uc.exp;
+         begin
+         #[ c_exp # 0 -> c_mant := IMPLICIT_ONE | c_mant ];
+         #[ c_exp = 0 -> c_exp := 1 ];
+
+         var a_is_nan  : bits[1] := (ua.exp = EXP_MAX) & (ua.mant # 0);
+             a_is_inf  : bits[1] := (ua.exp = EXP_MAX) & (ua.mant = 0);
+             a_is_zero : bits[1] := (ua.exp = 0) & (ua.mant = 0);
+             b_is_nan  : bits[1] := (ub.exp = EXP_MAX) & (ub.mant # 0);
+             b_is_inf  : bits[1] := (ub.exp = EXP_MAX) & (ub.mant = 0);
+             b_is_zero : bits[1] := (ub.exp = 0) & (ub.mant = 0);
+             c_is_nan  : bits[1] := (uc.exp = EXP_MAX) & (uc.mant # 0);
+             c_is_inf  : bits[1] := (uc.exp = EXP_MAX) & (uc.mant = 0);
+             c_is_zero : bits[1] := (uc.exp = 0) & (uc.mant = 0);
+             s : FPFMATypes.fma_stage1_fields;
+         begin
+         s.is_special     := 0;
+         s.special_result := 0;
+         s.special_flags  := 0;
+         s.a_sign         := ua.sign;
+         s.a_exp          := a_exp;
+         s.a_mant         := a_mant;
+         s.b_sign         := ub.sign;
+         s.b_exp          := b_exp;
+         s.b_mant         := b_mant;
+         s.c_sign         := uc.sign;
+         s.c_exp          := c_exp;
+         s.c_mant         := c_mant;
+         s.a_is_nan       := a_is_nan;
+         s.a_is_inf       := a_is_inf;
+         s.a_is_zero      := a_is_zero;
+         s.b_is_nan       := b_is_nan;
+         s.b_is_inf       := b_is_inf;
+         s.b_is_zero      := b_is_zero;
+         s.c_is_nan       := c_is_nan;
+         s.c_is_inf       := c_is_inf;
+         s.c_is_zero      := c_is_zero;
+         s.reserved       := 0;
+         out := pack(s);
+
+         Out!out, RawA!a, RawB!b, RawC!c
+         end
+         end
+         end
+         end
+       ]
+      end
+    }
+  end;
+
+begin
+end FPFMAUnpack.

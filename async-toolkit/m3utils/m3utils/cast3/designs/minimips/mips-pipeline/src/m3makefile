@@ -1,31 +1,22 @@
-% mips-pipeline — 7-process MIPS pipeline
-%
-% Depends on: mipslib (MipsTypes, MipsExecute, MipsArith)
-%
-% Contains: Fetch, Decode, Execute, MemStage, Writeback, RegFile,
-%           DataMem (leaf processes) + MiniMipsPipeline (topology).
-%
-% When cast3c integration is ready, these will be:
-%   import("mipslib")
-%   cast3_process("Fetch")
-%   cast3_process("Decode")
-%   cast3_process("Execute")
-%   cast3_process("MemStage")
-%   cast3_process("Writeback")
-%   cast3_process("RegFile")
-%   cast3_process("DataMem")
-%   cast3_topology("MiniMipsPipeline")
-%   cast3_simulation("sim")
-%
-% For now, the cast3 files are compiled by the cast3c driver
-% and the run-pipeline-mips.sh test script.
+% mips-pipeline — 7-process MIPS pipeline simulator
 
-% Source files in this package:
-%   Fetch.cast3              — instruction fetch stage
-%   Decode.cast3             — decode + register read stage
-%   Execute.cast3            — ALU / branch / jump execution
-%   MemStage.cast3           — memory access stage
-%   Writeback.cast3          — register writeback + branch feedback
-%   RegFile.cast3            — 32x32 register file server
-%   DataMem.cast3            — 64KB data memory server
-%   MiniMipsPipeline.cast3   — topology: wiring all 7 processes
+import("cspsimlib")
+import("cspgrammar")
+
+_CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+
+% Search path: local pipeline dir + shared types dir
+cast3_search_path(".")
+cast3_search_path(path_of("") & "/../../")
+
+cast3_process("Fetch")
+cast3_process("Decode")
+cast3_process("Execute")
+cast3_process("MemStage")
+cast3_process("Writeback")
+cast3_process("RegFile")
+cast3_process("DataMem")
+
+cast3_topology("MiniMipsPipeline")
+cast3_simulation("sim")

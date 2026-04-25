@@ -2428,7 +2428,15 @@
 
       ;; 5. Elaborate
       (display "cast3c -c: elaborating...") (newline)
-      (let ((flat (elaborate parsed)))
+      (let* ((flat (elaborate parsed))
+             ;; 5b. Collect type-defs and func-defs from all imported files.
+             ;; The elaborator resolves types inline but doesn't include
+             ;; the type-def declarations in the flat-design output.
+             ;; The compiler needs them to register record/enum layouts.
+             (imported-defs (collect-imported-defs))
+             (flat (append (list (car flat))    ;; 'flat-design tag
+                           imported-defs        ;; type-defs, const-defs from imports
+                           (cdr flat))))        ;; original flat-design contents
 
         ;; 6. Compile
         (display "cast3c -c: compiling...") (newline)
@@ -2436,6 +2444,40 @@
 
         (display (string-append "cast3c -c: output in " *build-dir*))
         (newline)))))
+
+;; Collect type-defs, const-defs, and func-defs from all cached
+;; imported files.  The elaborator caches parsed files in
+;; *elab-parsed-files* during import resolution.  We scan those
+;; cached S-expressions to extract declarations the compiler needs.
+(define (collect-imported-defs)
+  (define defs '())
+  (define seen '())
+  (define (add-if-new item)
+    (let ((name (cadr item)))
+      (if (not (member name seen))
+          (begin
+            (set! seen (cons name seen))
+            (set! defs (cons item defs))))))
+  (define (scan-body body)
+    (for-each
+     (lambda (item)
+       (if (and (pair? item)
+                (memq (car item) '(type-def const-def func-def)))
+           (add-if-new item)))
+     body))
+  (define (scan-decl decl)
+    (if (and (pair? decl)
+             (memq (car decl) '(interface generic-interface
+                                 module generic-module)))
+        (scan-body (cddr decl))))
+  (define (scan-file name sexp)
+    (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
+        (for-each scan-decl (cdr sexp))))
+  (for-each
+   (lambda (name)
+     (scan-file name (*elab-parsed-files* 'retrieve name)))
+   (*elab-parsed-files* 'keys))
+  (reverse defs))
 
 ;; Extract directory from a file path (everything before last /)
 (define (file-directory path)

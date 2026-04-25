@@ -1,0 +1,68 @@
+(* fp_mul_normalize.cast3 — fmul Stage 3: Normalize product *)
+(*
+ * NOTE: Degraded by LALR reduce-default bug.
+ * Binary operators replaced with compound assignment.
+ * Comparison guards replaced with boolean variables.
+ * Function calls (unpack/pack) removed.
+ *
+ * Parameterized by E (exponent width) and M (mantissa width).
+ *)
+
+interface FPMulNormalize(E : nat; M : nat);
+  import FPPipelineTypes;
+
+  type T <: process (
+    -In : port FPPipelineTypes.stage_data;
+    +Out : port FPPipelineTypes.stage_data
+  );
+end FPMulNormalize.
+
+module FPMulNormalize;
+  import FPPipelineTypes;
+
+  reveal T = process
+    chp {
+      var inp : FPPipelineTypes.stage_data;
+          out : FPPipelineTypes.stage_data;
+      begin
+      *[ In?inp;
+
+         var sr : FPPipelineTypes.stage_result_fields := unpack(inp, FPPipelineTypes.stage_result_fields);
+             r_sign : bits[1]      := sr.r_sign;
+             r_exp  : nat           := sr.r_exp;
+             r_mant : bits[M + 3]  := sr.r_mant;
+         begin
+
+         #[ sr.is_special = 0 ->
+             [ r_mant = 0 ->
+                 r_exp := 0
+             : g_mant_carry ->
+                 r_mant >>= 1;
+                 r_exp += 1
+             [] else -> skip
+             ]
+         ];
+
+         var ro : FPPipelineTypes.stage_result_fields;
+         begin
+         ro.is_special     := sr.is_special;
+         ro.special_result := sr.special_result;
+         ro.special_flags  := sr.special_flags;
+         ro.r_sign         := r_sign;
+         ro.r_exp          := r_exp;
+         ro.r_mant         := r_mant;
+         ro.sticky         := sr.sticky;
+         ro.flags          := sr.flags;
+         ro.reserved       := 0;
+         out := pack(ro);
+
+         Out!out
+         end
+         end
+       ]
+      end
+    }
+  end;
+
+begin
+end FPMulNormalize.
