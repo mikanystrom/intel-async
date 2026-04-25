@@ -99,8 +99,8 @@ the behavioral sub-language that describes what each process does:
 communication via channels, sequential and parallel composition,
 guarded selection, repetition, and local computation.
 
-Every CAST-3 source file contains structural declarations (interfaces,
-modules, generics) together with embedded CHP-3 program text inside
+Every CAST-3 source file contains one interface and its implementing
+module, together with embedded CHP-3 program text inside
 \keyword{chp} blocks.  The two languages form a single system: CAST-3
 names things and describes structure; CHP-3 describes behavior.
 
@@ -109,6 +109,8 @@ names things and describes structure; CHP-3 describes behavior.
 CAST-3 inherits its module system from Modula-3: interfaces declare
 contracts, modules implement them, generics parameterize both, and
 progressive revelation of opaque types controls information hiding.
+Unlike Modula-3, CAST-3 requires the filename to match the
+interface name (\texttt{Fetch.cast3} for \texttt{interface Fetch}).
 The behavioral language CHP-3 descends from Hoare's CSP~\cite{hoare} as adapted by
 Alain Martin for VLSI computation, via the Fulcrum/Caltech CSP
 compiler (\texttt{cspc}).
@@ -343,6 +345,9 @@ another module, it elaborates that module before continuing.
 Parameter expressions (e.g., \texttt{Bar(factorial(6))}) may
 trigger elaboration of the modules that define the called
 procedures.  Circular dependencies are elaboration errors.
+Import resolution is file-based: \texttt{import Foo} causes
+the elaborator to find and parse \texttt{Foo.cast3} on the
+search path configured by the build system.
 
 Everything outside \keyword{chp\{\}} blocks is elaboration-time:
 \begin{itemize}[nosep]
@@ -1293,10 +1298,17 @@ begin
 end MipsCore.
 \end{lstlisting}
 
+The exported interfaces must each be defined in their own
+files (\texttt{MipsDecode.cast3} and \texttt{MipsExecute.cast3}).
+The exporting module resides in its like-named file
+(\texttt{MipsCore.cast3}).
+
 Parameters in \keyword{exports} come from the module's
 like-named interface:
 
 \begin{lstlisting}
+(* SkidBuffer.cast3 -- assumes Buffer.cast3 defines
+   interface Buffer(W : nat) *)
 interface SkidBuffer(W : nat; Depth : nat);
 end SkidBuffer.
 
@@ -1458,10 +1470,15 @@ interface, which can then be passed as an interface parameter
 to another generic.  This composes naturally:
 
 \begin{lstlisting}
+(* FastPipe.cast3 *)
 interface FastPipe    = Pipeline(8, SkidBuffer(8, 2));
 end FastPipe.
+
+(* DeepPipe.cast3 *)
 interface DeepPipe    = Pipeline(8, FIFOBuffer(8, 16));
 end DeepPipe.
+
+(* MinimalPipe.cast3 *)
 interface MinimalPipe = Pipeline(8, WireBuffer(8));
 end MinimalPipe.
 \end{lstlisting}
@@ -1476,7 +1493,9 @@ concrete interfaces.
 \section{Modules and Parameters}
 
 Modules have no parameter list.  A module's parameters come
-from its like-named interface:
+from its like-named interface.  The module must reside in the
+same file as its like-named interface, and the filename must
+match both:
 
 \begin{lstlisting}
 interface Buffer(W : nat);
@@ -1575,10 +1594,12 @@ This form brings names into scope without qualification.
 \section{Import Semantics}
 
 \begin{itemize}[nosep]
-\item \texttt{import X} looks for a file named \texttt{X.cast3}.
-  No case conversion is applied: the file name must match the
-  interface or module name exactly.
-\item Imports are resolved at elaboration time.
+\item \texttt{import X} looks for a file named \texttt{X.cast3}
+  on the import search path (current package first, then
+  dependent packages).  The file must contain
+  \texttt{interface X}.  No case conversion is applied.
+\item Imports are resolved at elaboration time.  Import
+  triggers elaboration of the found file.
 \item Circular imports are rejected.
 \item Imports appear only at the top level of interfaces and modules.
 \item Deriving an interface causes the elaborator to
@@ -3052,9 +3073,10 @@ var inst := new(Module(generic_args).T(port_bindings));
 \end{lstlisting}
 
 \keyword{new} is a function that takes a type expression as
-its argument: \texttt{new(Module(args).T(ports))}.  Generic
-arguments parameterize the interface; port bindings follow
-the type name.  Named port bindings are supported:
+its argument: \texttt{new(Module(args).T(ports))}.  The module
+name must refer to an imported interface.  Generic arguments
+parameterize the interface; port bindings follow the type name.
+Named port bindings are supported:
 \texttt{new(Module(W).T(L => c1, R => c2))}.
 
 \section{Elaboration-Time Loops}
@@ -3172,17 +3194,77 @@ end Counter.
 \label{ch:compile}
 %======================================================================
 
-A CAST-3 source file contains zero or more top-level declarations:
+A CAST-3 source file is the unit of separate compilation.
+Each file contains exactly one interface and its corresponding
+module, or a single derived interface:
 
 \begin{lstlisting}
-file = { interface_decl | module_decl
-       | derived_intf } .
+file = interface_decl module_decl
+     | derived_intf .
 \end{lstlisting}
 
-Multiple interfaces and modules may appear in the same file.
-Declarations are visible throughout their enclosing scope
-(no ordering requirement within a scope).  Cross-file
-dependencies use \keyword{import}.
+The interface name, module name, and filename (without the
+\texttt{.cast3} extension) must all be identical.
+
+\section{File Naming}
+
+The filename must match the interface name.  An interface
+named \texttt{Fetch} lives in \texttt{Fetch.cast3}:
+
+\begin{lstlisting}
+(* Fetch.cast3 *)
+interface Fetch;
+  from MipsTypes import addr, word;
+  type T <: process (...);
+end Fetch.
+
+module Fetch;
+  from MipsTypes import addr, word;
+  reveal T = process (...) = chp { ... } end;
+begin
+end Fetch.
+\end{lstlisting}
+
+This convention is mandatory: the compiler resolves
+\keyword{import} declarations by searching for a file
+whose name matches the imported interface.
+
+\section{Import Resolution}
+
+When the compiler encounters \texttt{import Foo}, it searches
+for \texttt{Foo.cast3} on the import search path.  The search
+path is an ordered list of directories configured by the build
+system.  The file must contain \texttt{interface Foo}.
+
+\texttt{from Foo import x, y} has the same file resolution:
+the compiler finds \texttt{Foo.cast3} and makes only
+\texttt{x} and \texttt{y} visible.
+
+If no file \texttt{Foo.cast3} is found, compilation fails.
+Import triggers elaboration of the found file.
+
+\section{Derived Interface Files}
+
+A derived interface follows the same naming rule.  The
+derived name determines the filename:
+
+\begin{lstlisting}
+(* MipsArith.cast3 *)
+interface MipsArith = ArithOps(32);
+end MipsArith.
+\end{lstlisting}
+
+A file containing a derived interface must contain only that
+derived interface (no additional interfaces or modules).
+
+\section{Package Structure}
+
+Related source files are grouped into \emph{packages}.  A
+package is a directory containing source files and a build
+manifest (\texttt{m3makefile}).  Packages declare dependencies
+on other packages, and the build system resolves these
+transitively.  The search path for \keyword{import} includes
+the source directories of all dependent packages.
 
 
 %======================================================================
@@ -3223,10 +3305,7 @@ non-terminals in \nonterminal{italic}.
 \section{Compilation Unit}
 
 \begin{grammar}
-<file> ::= \{ <top\_level> \}
-
-<top\_level> ::= <interface\_decl>
-\alt <module\_decl>
+<file> ::= <interface\_decl> <module\_decl>
 \alt <derived\_intf>
 \end{grammar}
 
@@ -3754,6 +3833,9 @@ procedure is used in constant expressions.
   to the formal semantics.
 \item The elaborator reports an error if an external procedure
   is declared but not found in the registry.
+\item The foreign implementation (M3 module, Scheme library,
+  or C source) must be available as a CM3 package that the
+  build manifest imports.
 \end{itemize}
 
 \section{Cast* Runtime Interfaces}
