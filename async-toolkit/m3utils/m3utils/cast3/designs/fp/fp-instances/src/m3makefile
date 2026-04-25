@@ -1,5 +1,5 @@
 % fp-instances — standard-precision instantiations of FP generics
-import("cast3")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
 import("fplib")
 import("fp-add")
 cast3_derived("SP", "FPTypes", "8, 23")

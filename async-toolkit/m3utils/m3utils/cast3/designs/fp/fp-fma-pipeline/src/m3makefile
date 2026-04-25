@@ -1,5 +1,5 @@
 % fp-fma-pipeline — pipelined IEEE 754 fused multiply-add (7 stages)
-import("cast3")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
 import("fplib")
 cast3_interface("FPFMATypes")
 cast3_interface("FPFMAUnpack")

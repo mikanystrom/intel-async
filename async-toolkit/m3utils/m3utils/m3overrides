@@ -224,7 +224,25 @@ override("mdd", TOP & "/csp")
 override("cast3", TOP)
 override("cast3c", TOP & "/cast3")
 override("cast3runtime", TOP & "/cast3")
-override("mipsruntime", TOP & "/cast3/designs/minimips")
+
+% CAST-3 design packages — MIPS
+override("mipslib", TOP & "/cast3/designs/minimips/mipslib")
+override("mipsruntime", TOP & "/cast3/designs/minimips/mipsruntime")
+override("mips-pipeline", TOP & "/cast3/designs/minimips/mips-pipeline")
+override("mips-pipeline-stages", TOP & "/cast3/designs/minimips/pipeline")
+
+% CAST-3 design packages — FP
+override("fplib", TOP & "/cast3/designs/fp/fplib")
+override("fp-add", TOP & "/cast3/designs/fp/fp-add")
+override("fp-mul", TOP & "/cast3/designs/fp/fp-mul")
+override("fp-convert", TOP & "/cast3/designs/fp/fp-convert")
+override("fp-instances", TOP & "/cast3/designs/fp/fp-instances")
+override("fp-add-pipeline", TOP & "/cast3/designs/fp/fp-add-pipeline")
+override("fp-mul-pipeline", TOP & "/cast3/designs/fp/fp-mul-pipeline")
+override("fp-fma-pipeline", TOP & "/cast3/designs/fp/fp-fma-pipeline")
+
+% CAST-3 design packages — misc
+override("hello", TOP & "/cast3/designs/hello")
 
 %override("mpz", TOP & "/gmp") % moved to cm3 m3-libs/mpz
 

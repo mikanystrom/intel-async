@@ -1,5 +1,5 @@
 % fp-add — IEEE 754 floating-point adder (generic + interface-parameterized)
-import("cast3")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
 import("fplib")
 cast3_interface("FPAddGeneric")
 cast3_module("FPAddGeneric")

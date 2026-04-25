@@ -1,5 +1,5 @@
 % fp-add-pipeline — pipelined IEEE 754 adder (6 stages)
-import("cast3")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
 import("fplib")
 cast3_interface("FPPipelineTypes")
 cast3_interface("FPUnpack")

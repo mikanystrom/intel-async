@@ -1,5 +1,5 @@
 % fplib — IEEE 754 floating-point type definitions
 % Parameterized by E (exponent width) and M (mantissa width).
-include(path() & "/../../../../cast3c/src/cast3.tmpl")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
 cast3_interface("FPTypes")
 library("fplib")
