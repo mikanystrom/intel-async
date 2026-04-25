@@ -113,40 +113,46 @@
 ;; ===================================================================
 
 ;; Find the top-level process (the one with a subcells block).
+;; Symbol comparison helper — handles scompiled vs runtime atoms.
+(define (tag=? item tag-str)
+  (and (pair? item)
+       (let ((t (car item)))
+         (cond ((symbol? t) (string=? (symbol->string t) tag-str))
+               ((string? t) (string=? t tag-str))
+               (else #f)))))
+
 (define (cast3c-find-top-process design)
   (let loop ((items (cdr design)))
     (cond
       ((null? items) #f)
-      ((and (pair? (car items))
-            (eq? (car (car items)) 'process))
+      ((tag=? (car items) "process")
        (let ((proc (car items)))
-         ;; Check if this process has a subcells block
          (let check ((blocks (if (> (length proc) 4)
                                  (cdr (cdddr proc))
                                  '())))
            (cond
              ((null? blocks) (loop (cdr items)))
-             ((and (pair? (car blocks))
-                   (eq? (car (car blocks)) 'subcells))
-              proc)
+             ((tag=? (car blocks) "subcells") proc)
              (else (check (cdr blocks)))))))
       (else (loop (cdr items))))))
 
-;; Find a standalone (topology "Name" ...) node in the flat-design.
-;; The elaborator emits this when expanding subcells into separate
-;; process entries — the topology node preserves the wiring info.
 (define (cast3c-find-topology-node design)
   (let loop ((items (cdr design)))
     (cond
       ((null? items) #f)
-      ((and (pair? (car items))
-            (eq? (car (car items)) 'topology))
-       (car items))
+      ((tag=? (car items) "topology") (car items))
       (else (loop (cdr items))))))
 
 ;; Find a leaf process by module name or type name in the flat-design.
 ;; Tries module name first (exact match on cadr), then type name (caddr).
 (define (cast3c-find-process-by-name design name)
+  ;; Use string=? for symbol comparison — handles scompiled vs runtime atoms.
+  (define (tag-process? item)
+    (and (pair? item)
+         (let ((tag (car item)))
+           (or (eq? tag 'process)
+               (and (symbol? tag)
+                    (string=? (symbol->string tag) "process"))))))
   ;; First pass: match by module name (cadr)
   (let loop ((items (cdr design)))
     (cond
@@ -155,14 +161,12 @@
        (let loop2 ((items (cdr design)))
          (cond
            ((null? items) #f)
-           ((and (pair? (car items))
-                 (eq? (car (car items)) 'process)
+           ((and (tag=? (car items) "process")
                  (> (length (car items)) 2)
                  (equal? (caddr (car items)) name))
             (car items))
            (else (loop2 (cdr items))))))
-      ((and (pair? (car items))
-            (eq? (car (car items)) 'process)
+      ((and (tag=? (car items) "process")
             (equal? (cadr (car items)) name))
        (car items))
       (else (loop (cdr items))))))
@@ -742,6 +746,19 @@
 
     ;; Check: does the design have subcells or a topology node (multi-process)?
     ;; If neither, fall through to single-process compilation.
+    (display (string-append "DEBUG-TOPO: design has " (number->string (length (cdr design))) " items")) (newline)
+    (display (string-append "DEBUG-TOPO: top=" (if (cast3c-find-top-process design) "Y" "N")
+                            " topo=" (if (cast3c-find-topology-node design) "Y" "N"))) (newline)
+    ;; Dump ALL item tags for debugging
+    (for-each (lambda (item)
+      (if (pair? item)
+          (begin (display "  TOPO-ITEM: tag=") (display (car item))
+                 (display " sym?=") (display (symbol? (car item)))
+                 (display " str?=") (display (string? (car item)))
+                 (if (and (pair? item) (> (length item) 1) (string? (cadr item)))
+                     (begin (display " name=") (display (cadr item))))
+                 (newline))))
+      (cdr design))
     (let ((top (cast3c-find-top-process design))
           (topo-node (cast3c-find-topology-node design)))
       (if (and (not top) (not topo-node))
@@ -750,14 +767,11 @@
           ;; cast3c-compile-sexp! directly.
           (let* ((procs (cast3c-topo-filter
                          (lambda (p)
-                           (and (pair? p) (eq? (car p) 'process)
-                                ;; Exclude non-chp processes (type-only etc.)
+                           (and (tag=? p "process")
                                 (let has-chp ((blocks (if (> (length p) 4)
                                                           (cdr (cdddr p)) '())))
                                   (cond ((null? blocks) #f)
-                                        ((and (pair? (car blocks))
-                                              (eq? (car (car blocks)) 'chp))
-                                         #t)
+                                        ((tag=? (car blocks) "chp") #t)
                                         (else (has-chp (cdr blocks)))))))
                          (cdr design)))
                  (proc (if (pair? procs) (car procs) #f)))
@@ -795,8 +809,11 @@
                   (already (assoc proc-type compiled-types)))
              (if (not already)
                  ;; Compile this process type
-                 (let* ((proc-def (cast3c-find-process-by-name
-                                   design proc-type)))
+                 (let* ((proc-def (begin
+                                    (display (string-append "DEBUG lookup: " proc-type " in design with " (number->string (length (cdr design))) " items"))
+                                    (newline)
+                                    (cast3c-find-process-by-name
+                                      design proc-type))))
                    (if proc-def
                        (let ((wrapper (cast3c-build-single-process-sexp
                                        proc-def)))

@@ -2451,6 +2451,8 @@
 
         ;; 6. Compile
         (display "cast3c -c: compiling...") (newline)
+        (display (string-append "DEBUG-ONE: flat has " (number->string (length (cdr flat))) " items")) (newline)
+        (display (string-append "DEBUG-ONE: top=" (if (cast3c-find-top-process flat) "Y" "N"))) (newline)
         (cast3c-compile-design! flat)
 
         (display (string-append "cast3c -c: output in " *build-dir*))
