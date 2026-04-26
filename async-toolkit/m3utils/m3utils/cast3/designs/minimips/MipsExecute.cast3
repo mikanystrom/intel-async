@@ -211,7 +211,11 @@ module MipsExecute;
         r.dest := instr.rd;
         r.value := (pc + 8) & MipsArith.MASK
     [] instr.fn = FN_MULT ->
-        // Signed multiply: negate using MASK+1-x to avoid negative intermediates
+        // Signed multiply: compute |a|*|b|, then negate if signs differ.
+        // Negate 64-bit result via lo/hi to avoid GMP overflow:
+        //   neg_lo = (MASK - lo + 1) & MASK
+        //   neg_hi = (MASK - hi + carry) & MASK  where carry = (lo = 0 ? 0 : 1 - borrow)
+        // Simplified: neg_lo = (~lo + 1) & MASK, neg_hi = (~hi + (lo=0 ? 1 : 0)) & MASK
         var prod  : bits[64];
             a_neg : bool := rs_val >= MipsArith.SIGN_BIT;
             b_neg : bool := rt_val >= MipsArith.SIGN_BIT;
@@ -225,12 +229,24 @@ module MipsExecute;
           [] else -> b_abs := rt_val
           ];
           prod := a_abs * b_abs;
-          [ a_neg # b_neg ->
-              prod := ((1 << 64) - prod) & ((1 << 64) - 1)
-          [] else -> skip
-          ];
           lo := prod & MipsArith.MASK;
-          hi := (prod >> 32) & MipsArith.MASK
+          hi := (prod >> 32) & MipsArith.MASK;
+          [ a_neg # b_neg ->
+              // Two's complement negate 64-bit {hi,lo}:
+              // neg_lo = (~lo + 1) & MASK = (MASK ^ lo + 1) & MASK
+              // neg_hi = (~hi + carry) & MASK, carry = 1 if lo was 0
+              var neg_lo : word;
+                  carry  : nat;
+              begin
+                neg_lo := ((MipsArith.MASK ^ lo) + 1) & MipsArith.MASK;
+                [ lo = 0 -> carry := 1
+                [] else -> carry := 0
+                ];
+                hi := ((MipsArith.MASK ^ hi) + carry) & MipsArith.MASK;
+                lo := neg_lo
+              end
+          [] else -> skip
+          ]
         end;
         r.reg_write := false
     [] instr.fn = FN_MULTU ->

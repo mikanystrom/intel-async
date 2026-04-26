@@ -1,18 +1,20 @@
 // 72_delay_jal.hex — JAL delay slot executes
 // Expected output: 33 HALT
-// 0x00: jal 0x10                    op=3 target=4 (word addr 4 = byte 0x10)
-0C000004
-// 0x04: addiu $a0, $zero, 33       (delay slot — EXECUTES)
+//
+// Flow:
+//   0x00: jal func (0x18)      $ra = 0x08
+//   0x04: addiu $a0, $zero, 33 (delay slot — EXECUTES before jump)
+//   0x08: addiu $v0, $zero, 1  ($ra returns here, $a0=33 from delay slot)
+//   0x0C: syscall              print 33
+//   0x10: addiu $v0, $zero, 10 exit
+//   0x14: syscall
+//   0x18: func: jr $ra         return to 0x08
+//   0x1C: nop                  delay slot
+0C000006
 24040021
-// 0x08: addiu $v0, $zero, 1        (return here after jr $ra)
 24020001
-// 0x0C: syscall
 0000000C
-// 0x10: jr $ra                     op=0 rs=31 fn=8
-03E00008
-// 0x14: nop
-00000000
-// 0x18: addiu $v0, $zero, 10
 2402000A
-// 0x1C: syscall
 0000000C
+03E00008
+00000000
