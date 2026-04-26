@@ -58,11 +58,22 @@ interface MipsTypes;
     OP_SB = 40, OP_SH = 41, OP_SW = 43
   };
 
+  (* REGIMM sub-opcodes: encoded in rt field when op = OP_REGIMM *)
+  const RT_BLTZ   = 0;
+  const RT_BGEZ   = 1;
+  const RT_BLTZAL = 16;
+  const RT_BGEZAL = 17;
+
+  (* COP0 sub-opcodes: encoded in rs field when op = OP_COP0 *)
+  const COP0_MFC0 = 0;
+  const COP0_MTC0 = 4;
+  const COP0_RFE  = 16;
+
   (* Opcode classification sets *)
   const rtype_ops  = set of opfield { OP_SPECIAL };
 
   const branch_ops = set of opfield { OP_BEQ, OP_BNE, OP_BLEZ,
-                                      OP_BGTZ };
+                                      OP_BGTZ, OP_REGIMM };
 
   const jump_ops   = set of opfield { OP_J, OP_JAL };
 
