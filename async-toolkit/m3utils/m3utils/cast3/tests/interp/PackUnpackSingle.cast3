@@ -1,0 +1,17 @@
+(* PackUnpackSingle: single-field record (degenerate case) *)
+interface PackUnpackSingle;
+  type wrapper = record payload : bits[32] end;
+  type T <: process (+R : port nat[32]);
+end PackUnpackSingle.
+module PackUnpackSingle;
+  reveal T = process
+    chp {
+      var r : wrapper := wrapper { payload := 16_DEADBEEF };
+          w : bits[32] := pack(r);
+    begin
+      print(w);
+      R!w
+    end
+    }
+  end;
+begin end PackUnpackSingle.

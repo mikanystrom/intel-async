@@ -1,0 +1,19 @@
+(* PackUnpackIdentity: unpack(pack(r), T) = r with small values *)
+interface PackUnpackIdentity;
+  type rgb = record r : bits[8]; g : bits[8]; b : bits[8] end;
+  type T <: process (+R : port nat[8]);
+end PackUnpackIdentity.
+module PackUnpackIdentity;
+  reveal T = process
+    chp {
+      var c  : rgb := rgb { r := 1, g := 2, b := 3 };
+          c2 : rgb := unpack(pack(c), rgb);
+    begin
+      print(c2.r);
+      print(c2.g);
+      print(c2.b);
+      R!0
+    end
+    }
+  end;
+begin end PackUnpackIdentity.
