@@ -354,7 +354,12 @@
 
   ;; Step 6: Run the interpreter
   (display "--- Running interpreter ---") (newline)
-  (run-single-process *mips-elaborated* '() 10000000))
+  ;; Provide one value on the RESET input port so the initial
+  ;; RESET? synchronization completes.  The second RESET? (SC_HALT)
+  ;; will block — ending the simulation via deadlock.
+  (run-single-process *mips-elaborated*
+                      (list (cons "RESET" (list 1)))
+                      10000000))
 
 (display "run-mips.scm loaded.") (newline)
 (display "  (run-mips-on-hex \"/path/to/trivial.hex\")") (newline)

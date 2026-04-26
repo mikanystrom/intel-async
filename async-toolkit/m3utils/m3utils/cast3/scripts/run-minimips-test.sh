@@ -19,7 +19,7 @@ CAST3_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ELAB_DIR="$CAST3_ROOT/elaborate/src"
 MSCHEME="/Users/mika/cm3/install/bin/mscheme"
 CAST3FE="$CAST3_ROOT/parse/ARM64_DARWIN/cast3fe"
-MIPS_SRC="$CAST3_ROOT/designs/minimips/MipsSeq.cast3"
+MIPS_SRC="$CAST3_ROOT/designs/minimips/src/MipsSeq.cast3"
 
 # Resolve hex file
 HEX_FILE="$1"
