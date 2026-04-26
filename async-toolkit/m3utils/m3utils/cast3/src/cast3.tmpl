@@ -231,25 +231,23 @@ end
 
 readonly proc cast3_int_types() is
   if not defined("_clean")
-    % Generate type modules. Cast3c -gen-types reads .imports files and
-    % produces UIntN.{i3,m3} + _cast3_types.tmpl.
-    % We generate to build/src/ (cast3c's default), then copy .i3/.m3
-    % to ../src/ so Module() finds them.
-    local cmd = [_CAST3C, "-gen-types"]
+    % Generate type modules directly into the build directory.
+    % Cast3c -gen-types produces UIntN.{i3,m3} + _cast3_types.tmpl.
+    % Using -o . puts everything in ARM64_DARWIN/ (the build dir).
+    local cmd = [_CAST3C, "-gen-types", "-o", "."]
     foreach p in _CAST3_PROCESSES
       cmd += ["m3__" & p & ".imports"]
     end
     _cast3_exec(cmd)
-    % Copy generated type files from build/src/ to ../src/
-    % and strip SchemeStubs from the template.
-    % (Quake's exec doesn't support shell redirects or globs,
-    %  so we write a temp script.)
-    > "_cast3_copy.sh" in
+    % Strip SchemeStubs and replace Module() with derived_interface +
+    % derived_implementation so cm3 finds files in the build dir
+    % (not ../src/).
+    > "_cast3_fix_types.sh" in
       write("#!/bin/sh", CR)
-      write("cp build/src/UInt*.i3 build/src/UInt*.m3 build/src/SInt*.i3 build/src/SInt*.m3 ../src/ 2>/dev/null", CR)
-      write("sed '/SchemeStubs/d' build/src/_cast3_types.tmpl > _cast3_types.tmpl", CR)
+      write("sed '/SchemeStubs/d; s/^Module *( *\"\\([^\"]*\\)\" *)/derived_interface(\"\\1\", HIDDEN)\\nderived_implementation(\"\\1\")/' _cast3_types.tmpl > _cast3_types_fixed.tmpl", CR)
+      write("mv _cast3_types_fixed.tmpl _cast3_types.tmpl", CR)
     end
-    exec(["sh", "_cast3_copy.sh"])
+    exec(["sh", "_cast3_fix_types.sh"])
   end
 
   if not defined("_clean")
