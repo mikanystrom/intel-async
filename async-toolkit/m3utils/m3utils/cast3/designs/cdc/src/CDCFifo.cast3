@@ -1,1 +1,98 @@
-../CDCFifo.cast3
+(* cdc_fifo.cast3 — Asynchronous FIFO for Clock Domain Crossing *)
+(*
+ * A parameterized CDC FIFO using gray-code pointers and 2-flop
+ * synchronizers.  The FIFO provides safe data transfer between
+ * a writer in one clock domain and a reader in another.
+ *
+ * Properties:
+ *   - Data integrity: write N arrives as read N
+ *   - FIFO ordering: reads in write order
+ *   - No data loss: valid write to non-full FIFO is captured
+ *   - No phantom read: empty FIFO produces no valid output
+ *   - Bounded latency: 2-3 reader clocks after write
+ *
+ * Axiom (unproved): 2-flop synchronizer resolves metastability
+ *   within one destination clock period.
+ *)
+
+interface CDCFifo;
+  const DATA_W = 32;       (* data width in bits *)
+  const DEPTH = 4;         (* FIFO depth — must be power of 2 *)
+  const PTR_W = 3;         (* pointer width = log2(DEPTH) + 1 *)
+  const IDX_MASK = 3;      (* DEPTH - 1: index into buffer *)
+  const PTR_MASK = 7;      (* (1 << PTR_W) - 1: pointer wrap *)
+  const FULL_THRESH = 4;   (* DEPTH: gray-code full threshold *)
+
+  type word = bits[32];
+
+  (* Gray code conversion *)
+  procedure bin_to_gray(-b : bits[3]) : bits[3]
+    = begin bin_to_gray := b ^ (b >> 1) end;
+
+  procedure gray_to_bin(-g : bits[3]) : bits[3]
+    = begin gray_to_bin := g ^ (g >> 1) ^ (g >> 2) end;
+
+  type T <: process (
+    (* Write side *)
+    -WrData : port word;
+    +WrFull : port bool;
+    (* Read side *)
+    +RdData : port word;
+    +RdEmpty : port bool
+  );
+end CDCFifo.
+
+module CDCFifo;
+
+  reveal T = process
+    chp {
+      (* Storage *)
+      var buf : array [0..3] of word;
+
+      (* Write pointer (binary + gray) *)
+      wr_ptr   : bits[3] := 0;
+      wr_gray  : bits[3] := 0;
+
+      (* Read pointer (binary + gray) *)
+      rd_ptr   : bits[3] := 0;
+      rd_gray  : bits[3] := 0;
+
+      (* Synchronized copies (2-flop synchronizer output) *)
+      (* In real RTL these are in the other clock domain;  *)
+      (* here we model the synchronized value directly.    *)
+      wr_gray_sync : bits[3] := 0;  (* wr_gray seen by reader *)
+      rd_gray_sync : bits[3] := 0;  (* rd_gray seen by writer *)
+
+    begin
+      *[
+        (* Update synchronized pointers *)
+        (* Axiom: these arrive within 2-3 destination clocks *)
+        wr_gray_sync := wr_gray;
+        rd_gray_sync := rd_gray;
+
+        (* Full: wr_gray and rd_gray_sync differ in top 2 bits *)
+        WrFull!((wr_gray ^ rd_gray_sync) >= FULL_THRESH);
+
+        (* Empty: wr_gray_sync = rd_gray *)
+        RdEmpty!(wr_gray_sync = rd_gray);
+
+        (* Write: if not full and data available *)
+        [ (wr_gray ^ rd_gray_sync) < FULL_THRESH ->
+            WrData?buf[wr_ptr & IDX_MASK];
+            wr_ptr := (wr_ptr + 1) & PTR_MASK;
+            wr_gray := bin_to_gray(wr_ptr)
+        ];
+
+        (* Read: if not empty *)
+        [ wr_gray_sync # rd_gray ->
+            RdData!buf[rd_ptr & IDX_MASK];
+            rd_ptr := (rd_ptr + 1) & PTR_MASK;
+            rd_gray := bin_to_gray(rd_ptr)
+        ]
+      ]
+    end
+    }
+  end;
+
+begin
+end CDCFifo.
