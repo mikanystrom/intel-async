@@ -298,10 +298,11 @@
                 (if (ref-cell? v) (ref-cell-read v) v)))))))
 
 (define (env-set env name val)
-  ;; Insert binding into top scope hash table. Returns env (unchanged identity).
-  ;; Use add-entry! (O(1) cons to front) instead of update-entry! (O(k) delete+add).
-  ;; Shadowing works naturally: assoc finds the first match in the bucket chain.
-  ((car env) 'add-entry! name (vector val))
+  ;; Insert or replace binding in top scope hash table.
+  ;; Must use update-entry! (not add-entry!) to avoid unbounded growth
+  ;; in loops: each assignment would add a duplicate entry, and lookups
+  ;; degrade as the chain grows.
+  ((car env) 'update-entry! name (vector val))
   env)
 
 (define (env-update! env name val)

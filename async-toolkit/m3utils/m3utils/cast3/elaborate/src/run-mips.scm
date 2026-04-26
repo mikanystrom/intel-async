@@ -107,6 +107,17 @@
       (lambda (s)
         ;; Replace send Result with syscall-output pseudo-stmt
         (list 'syscall-output (caddr s)))))
+  ;; Replace (call "readHexInts" ...) with 0.
+  ;; The foreign-call already loaded the hex file into imem; the CHP's
+  ;; readHexInts("program.hex", ...) would fail because program.hex
+  ;; doesn't exist at the interpreter's working directory.
+  (set! design
+    (sexp-transform design
+      (lambda (s)
+        (and (pair? s) (eq? (car s) 'call)
+             (pair? (cdr s)) (string? (cadr s))
+             (string=? (cadr s) "readHexInts")))
+      (lambda (s) '(int-lit 0))))
   design)
 
 ;; Inject syscall handler: replace (assign exc_code 8) with (syscall)
@@ -351,6 +362,13 @@
                                      new-quals))))))
      *mips-constants*)
     (set! *mips-constants* (append new-quals *mips-constants*)))
+
+  ;; Step 5d: Copy *mips-constants* into the interpreter's O(1) hash table.
+  ;; The interpreter's (ident ...) handler uses interp-constant-lookup
+  ;; which checks *interp-constants-ht*, not *mips-constants*.
+  (for-each (lambda (c)
+              (interp-constant-set! (car c) (cdr c)))
+            *mips-constants*)
 
   ;; Step 6: Run the interpreter
   (display "--- Running interpreter ---") (newline)
