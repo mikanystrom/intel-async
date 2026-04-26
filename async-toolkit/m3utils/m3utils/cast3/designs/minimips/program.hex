@@ -1,0 +1,14 @@
+// trivial.hex — smallest MiniMIPS test: print 42, exit
+// Expected output: 42 HALT
+//
+// Instructions:
+//   0: ADDIU $v0, $zero, 1     -- $v0 = 1 (print_int syscall)
+//   4: ADDIU $a0, $zero, 42    -- $a0 = 42
+//   8: SYSCALL                  -- print_int: prints "42"
+//  12: ADDIU $v0, $zero, 10    -- $v0 = 10 (exit syscall)
+//  16: SYSCALL                  -- exit
+24020001
+2404002A
+0000000C
+2402000A
+0000000C
