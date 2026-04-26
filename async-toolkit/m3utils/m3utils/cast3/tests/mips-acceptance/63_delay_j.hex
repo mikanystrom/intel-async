@@ -1,0 +1,18 @@
+// 63_delay_j.hex — J delay slot: instruction in delay slot executes
+// Expected output: 77 HALT
+// 0x00: j 0x10                      op=2 target=4 (word addr)
+08000004
+// 0x04: addiu $a0, $zero, 77       (delay slot — EXECUTES)
+2404004D
+// 0x08: addiu $a0, $zero, 0        (skipped)
+24040000
+// 0x0C: addiu $a0, $zero, 0        (skipped)
+24040000
+// 0x10: addiu $v0, $zero, 1        (jump target)
+24020001
+// 0x14: syscall
+0000000C
+// 0x18: addiu $v0, $zero, 10
+2402000A
+// 0x1C: syscall
+0000000C

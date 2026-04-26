@@ -1,0 +1,19 @@
+// 58_lh.hex — LH: load halfword signed
+// Expected output: 4294945741 HALT
+// Store 0xABCD1234, LH from offset 0 -> 0xABCD sign-ext = 0xFFFFABCD = 4294945741
+// 0x00: lui $t0, 0xABCD
+3C08ABCD
+// 0x04: ori $t0, $t0, 0x1234
+35081234
+// 0x08: sw $t0, 0($zero)
+AC080000
+// 0x0C: lh $a0, 0($zero)           op=33 rs=0 rt=4 imm=0
+84040000
+// 0x10: addiu $v0, $zero, 1
+24020001
+// 0x14: syscall
+0000000C
+// 0x18: addiu $v0, $zero, 10
+2402000A
+// 0x1C: syscall
+0000000C

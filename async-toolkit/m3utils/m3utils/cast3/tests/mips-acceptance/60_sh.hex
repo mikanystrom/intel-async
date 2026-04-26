@@ -1,0 +1,19 @@
+// 60_sh.hex — SH: store halfword
+// Expected output: 4660 HALT
+// Store halfword 0x1234 at addr 2, load word back
+// 0x00: addiu $t0, $zero, 0x1234
+3C010000
+// Actually: lui $at, 0; ori $t0, $zero, 0x1234
+34081234
+// 0x08: sh $t0, 2($zero)           op=41 rs=0 rt=8 imm=2
+A4080002
+// 0x0C: lw $a0, 0($zero)           op=35
+8C040000
+// 0x10: addiu $v0, $zero, 1
+24020001
+// 0x14: syscall
+0000000C
+// 0x18: addiu $v0, $zero, 10
+2402000A
+// 0x1C: syscall
+0000000C

@@ -1,0 +1,17 @@
+// 57_sb.hex — SB: store byte
+// Expected output: 42 HALT
+// Store byte 42 at addr 0, load word back
+// 0x00: addiu $t0, $zero, 42
+2408002A
+// 0x04: sb $t0, 3($zero)           op=40 rs=0 rt=8 imm=3
+A0080003
+// 0x08: lw $a0, 0($zero)           op=35 rs=0 rt=4 imm=0
+8C040000
+// 0x0C: addiu $v0, $zero, 1
+24020001
+// 0x10: syscall
+0000000C
+// 0x14: addiu $v0, $zero, 10
+2402000A
+// 0x18: syscall
+0000000C

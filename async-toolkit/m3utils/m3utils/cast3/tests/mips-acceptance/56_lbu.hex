@@ -1,0 +1,19 @@
+// 56_lbu.hex — LBU: load byte unsigned
+// Expected output: 171 HALT
+// Store 0xABCD0055 at mem[0], LBU from offset 0 -> 0xAB = 171
+// 0x00: lui $t0, 0xABCD
+3C08ABCD
+// 0x04: ori $t0, $t0, 0x0055
+35080055
+// 0x08: sw $t0, 0($zero)
+AC080000
+// 0x0C: lbu $a0, 0($zero)          op=36 rs=0 rt=4 imm=0
+90040000
+// 0x10: addiu $v0, $zero, 1
+24020001
+// 0x14: syscall
+0000000C
+// 0x18: addiu $v0, $zero, 10
+2402000A
+// 0x1C: syscall
+0000000C

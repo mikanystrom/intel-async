@@ -1,0 +1,22 @@
+// 55_lb.hex — LB: load byte signed
+// Expected output: 85 HALT
+// Store 0xABCD0055 at mem[0], load byte from offset 3 -> 0x55
+// But LB sign-extends: 0x55 = 85, positive, so result = 85
+// Actually: store word, load byte at addr+3 (LSB in big-endian)
+// In our MipsSeq, memory is byte-addressed big-endian
+// 0x00: lui $t0, 0xABCD
+3C08ABCD
+// 0x04: ori $t0, $t0, 0x0055
+35080055
+// 0x08: sw $t0, 0($zero)           op=43 rs=0 rt=8 imm=0
+AC080000
+// 0x0C: lb $a0, 3($zero)           op=32 rs=0 rt=4 imm=3
+80040003
+// 0x10: addiu $v0, $zero, 1
+24020001
+// 0x14: syscall
+0000000C
+// 0x18: addiu $v0, $zero, 10
+2402000A
+// 0x1C: syscall
+0000000C

@@ -1,0 +1,18 @@
+// 62_delay_beq.hex — BEQ delay slot: instruction in delay slot executes
+// Expected output: 99 HALT
+// 0x00: addiu $t0, $zero, 5
+24080005
+// 0x04: beq $t0, $t0, +2           op=4 rs=8 rt=8 offset=2
+11080002
+// 0x08: addiu $a0, $zero, 99       (delay slot — EXECUTES)
+24040063
+// 0x0C: addiu $a0, $zero, 0        (skipped by branch)
+24040000
+// 0x10: addiu $v0, $zero, 1        (branch target)
+24020001
+// 0x14: syscall
+0000000C
+// 0x18: addiu $v0, $zero, 10
+2402000A
+// 0x1C: syscall
+0000000C

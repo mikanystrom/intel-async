@@ -1,0 +1,15 @@
+// 54_sra_neg.hex — SRA of negative: sign extension
+// Expected output: 4294967294 HALT
+// -8 >> 2 = -2 = 0xFFFFFFFE = 4294967294 unsigned
+// 0x00: addiu $t0, $zero, -8       (0xFFF8)
+2408FFF8
+// 0x04: sra $a0, $t0, 2            op=0 rs=0 rt=8 rd=4 sa=2 fn=3(SRA)
+00082083
+// 0x08: addiu $v0, $zero, 1
+24020001
+// 0x0C: syscall
+0000000C
+// 0x10: addiu $v0, $zero, 10
+2402000A
+// 0x14: syscall
+0000000C

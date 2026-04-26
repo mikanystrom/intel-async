@@ -1,0 +1,17 @@
+// 61_srav.hex — SRAV: shift right arithmetic variable
+// Expected output: 4294967292 HALT
+// -16 >> 2 = -4 = 0xFFFFFFFC = 4294967292
+// 0x00: addiu $t0, $zero, -16      (0xFFF0)
+2408FFF0
+// 0x04: addiu $t1, $zero, 2
+24090002
+// 0x08: srav $a0, $t0, $t1         op=0 rs=9 rt=8 rd=4 sa=0 fn=7(SRAV)
+01282007
+// 0x0C: addiu $v0, $zero, 1
+24020001
+// 0x10: syscall
+0000000C
+// 0x14: addiu $v0, $zero, 10
+2402000A
+// 0x18: syscall
+0000000C

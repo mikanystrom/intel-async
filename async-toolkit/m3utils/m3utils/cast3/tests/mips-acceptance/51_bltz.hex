@@ -1,0 +1,20 @@
+// 51_bltz.hex — BLTZ: branch if rs < 0
+// Expected output: 5 HALT
+// 0x00: addiu $t0, $zero, -3       (0xFFFFFFD = -3 in 16-bit sign-ext)
+2408FFFD
+// 0x04: bltz $t0, +2 (skip next)   op=1 rs=8 rt=0(BLTZ) offset=2
+05000002
+// 0x08: nop
+00000000
+// 0x0C: addiu $a0, $zero, 99       (skipped)
+2404FFFF
+// 0x10: addiu $a0, $zero, 5        (branch target)
+24040005
+// 0x14: addiu $v0, $zero, 1
+24020001
+// 0x18: syscall
+0000000C
+// 0x1C: addiu $v0, $zero, 10
+2402000A
+// 0x20: syscall
+0000000C
