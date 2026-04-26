@@ -298,10 +298,11 @@
                 (if (ref-cell? v) (ref-cell-read v) v)))))))
 
 (define (env-set env name val)
-  ;; Insert binding into top scope hash table. Returns env (unchanged identity).
-  ;; Use add-entry! (O(1) cons to front) instead of update-entry! (O(k) delete+add).
-  ;; Shadowing works naturally: assoc finds the first match in the bucket chain.
-  ((car env) 'add-entry! name (vector val))
+  ;; Insert or replace binding in top scope hash table.
+  ;; Must use update-entry! (not add-entry!) to avoid unbounded growth
+  ;; in loops: each assignment would add a duplicate entry, and lookups
+  ;; degrade as the chain grows.
+  ((car env) 'update-entry! name (vector val))
   env)
 
 (define (env-update! env name val)
@@ -561,27 +562,81 @@
     (if entry (cdr entry) #f)))
 
 ;; Extract bit-width from a type expression (best effort)
+;; Type alias registry: maps type name → underlying type S-expression.
+;; Populated by register-type-aliases-from-parsed! (called from run-mips.scm).
+(define *type-alias-env* '())
+
+(define (type-alias-register! name type-expr)
+  (set! *type-alias-env* (cons (cons name type-expr) *type-alias-env*)))
+
+(define (type-alias-lookup name)
+  (let ((entry (assoc name *type-alias-env*)))
+    (if entry (cdr entry) #f)))
+
+;; Evaluate a type-width expression to an integer.
+;; Handles: (int-lit N), plain number, (div ...), (mul ...),
+;; (add ...), (sub ...), (ident "name") via constant lookup.
+(define (type-width-eval expr)
+  (cond
+    ((number? expr) expr)
+    ((not (pair? expr)) 32)
+    ((eq? (car expr) 'int-lit) (cadr expr))
+    ((eq? (car expr) 'ident)
+     (let ((v (interp-constant-lookup (cadr expr))))
+       (if (and (not (eq? v *env-not-found*)) (number? v)) v 32)))
+    ((eq? (car expr) 'div)
+     (let ((a (type-width-eval (cadr expr)))
+           (b (type-width-eval (caddr expr))))
+       (if (= b 0) 32 (quotient a b))))
+    ((eq? (car expr) 'mul)
+     (* (type-width-eval (cadr expr)) (type-width-eval (caddr expr))))
+    ((eq? (car expr) 'add)
+     (+ (type-width-eval (cadr expr)) (type-width-eval (caddr expr))))
+    ((eq? (car expr) 'sub)
+     (- (type-width-eval (cadr expr)) (type-width-eval (caddr expr))))
+    ((eq? (car expr) 'exp)
+     (expt (type-width-eval (cadr expr)) (type-width-eval (caddr expr))))
+    (else 32)))
+
 (define (type-expr-bit-width ty)
   (cond
     ((not (pair? ty)) 32)  ; default guess
     ((eq? (car ty) 'bits-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
-         (if (number? (cadr ty)) (cadr ty) 32)))
+     (type-width-eval (cadr ty)))
+    ((eq? (car ty) 'sbits-type)
+     (type-width-eval (cadr ty)))
     ((eq? (car ty) 'nat-sugar-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
-         (if (number? (cadr ty)) (cadr ty) 32)))
+     (type-width-eval (cadr ty)))
+    ((eq? (car ty) 'nat-type)
+     ;; nat[lo..hi] — width = bits needed for hi
+     (let ((hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
+                   (cadr (caddr ty))
+                   (if (number? (caddr ty)) (caddr ty) 31))))
+       (let bw ((n hi) (w 0))
+         (if (<= n 0) (max w 1) (bw (arithmetic-shift n -1) (+ w 1))))))
     ((eq? (car ty) 'bool-type) 1)
     ((eq? (car ty) 'named-type)
-     ;; Look up in registry — if it's a record, sum its fields
-     (let ((layout (record-type-lookup (cadr ty))))
-       (if layout
-           (let sum ((fs layout) (total 0))
-             (if (null? fs) total
-                 (sum (cdr fs) (+ total (cdr (car fs))))))
-           32)))  ; unknown named type, guess 32
+     (type-expr-bit-width-named (cadr ty)))
+    ((eq? (car ty) 'ident)
+     (type-expr-bit-width-named (cadr ty)))
     (else 32)))
+
+(define (type-expr-bit-width-named name)
+  ;; Look up in record registry first
+  (let ((layout (record-type-lookup name)))
+    (if layout
+        (let sum ((fs layout) (total 0))
+          (if (null? fs) total
+              (sum (cdr fs) (+ total (cdr (car fs))))))
+        ;; Try type alias registry
+        (let ((alias (type-alias-lookup name)))
+          (if alias
+              (type-expr-bit-width alias)
+              ;; Try interpreter constant table (for const-evaluated widths)
+              (let ((cval (interp-constant-lookup name)))
+                (if (and (not (eq? cval *env-not-found*)) (number? cval))
+                    cval
+                    32)))))))
 
 ;; Register a record type from a parsed (record-type (field ...) ...) node
 (define (register-record-from-type-def name type-expr)

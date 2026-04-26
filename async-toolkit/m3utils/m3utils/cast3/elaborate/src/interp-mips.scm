@@ -385,59 +385,38 @@
              (or (eq? v #t) (eq? v 'true))))))
 
 (define (interp-sel-det guards env channels trace)
-  ;; Separate else-guards (including (guard (bool-lit true) ...)) from regular guards
+  ;; Short-circuiting det-sel: evaluate guards left-to-right, take first true.
+  ;; Separate else-guards from regular guards.
   (let* ((regular (filter (lambda (g) (not (is-else-guard? g))) guards))
          (else-g (find is-else-guard? guards)))
-    ;; Evaluate ALL regular guards
-    (let eval-all ((gs regular) (idx 0) (true-list '()))
+    (let try-next ((gs regular))
       (if (null? gs)
-          ;; All guards evaluated — check count
-          (let ((n-true (length true-list)))
-            (cond
-              ((= n-true 0)
-               ;; No guard true — try else, or sel-none
-               (if else-g
-                   (let* ((marker (env-scope-marker env))
-                          (body (if (eq? (car else-g) 'else-guard)
-                                    (cdr else-g) (cddr else-g)))
-                          (result (interp-seq body marker channels trace)))
-                     (if (eq? (car result) 'done)
-                         (list 'sel-done (env-pop-to-marker (cadr result) marker)
-                               (caddr result))
-                         result))
-                   (list 'sel-none env trace)))
-              ((= n-true 1)
-               ;; Exactly 1 true — execute in new scope
-               (let* ((entry (car true-list))
-                      (g (cadr entry))
-                      (marker (env-scope-marker env))
-                      (result (interp-seq (cddr g) marker channels trace)))
-                 (cond
-                   ((eq? (car result) 'done)
+          ;; No guard true — try else, or sel-none
+          (if else-g
+              (let* ((marker (env-scope-marker env))
+                     (body (if (eq? (car else-g) 'else-guard)
+                               (cdr else-g) (cddr else-g)))
+                     (result (interp-seq body marker channels trace)))
+                (if (eq? (car result) 'done)
                     (list 'sel-done (env-pop-to-marker (cadr result) marker)
-                          (caddr result)))
-                   (else result))))
-              (else
-               ;; >1 true — PROGRAMMING ERROR
-               (let ((msg (string-append
-                           "Deterministic selection error: "
-                           (number->string n-true)
-                           " guards simultaneously true (guards #"
-                           (apply string-append
-                                  (map (lambda (entry)
-                                         (string-append
-                                          (number->string (car entry)) " "))
-                                       (reverse true-list)))
-                           "— must be mutually exclusive)")))
-                 (list 'error msg)))))
+                          (caddr result))
+                    result))
+              (list 'sel-none env trace))
           ;; Evaluate next guard
           (let* ((g (car gs))
                  (guard-expr (cadr g))
-                 (guard-val (eval-expr guard-expr env channels))
-                 (new-true (if (not (= guard-val 0))
-                               (cons (list idx g) true-list)
-                               true-list)))
-            (eval-all (cdr gs) (+ idx 1) new-true))))))
+                 (guard-val (eval-expr guard-expr env channels)))
+            (if (not (= guard-val 0))
+                ;; Guard true — execute body
+                (let* ((marker (env-scope-marker env))
+                       (result (interp-seq (cddr g) marker channels trace)))
+                  (cond
+                    ((eq? (car result) 'done)
+                     (list 'sel-done (env-pop-to-marker (cadr result) marker)
+                           (caddr result)))
+                    (else result)))
+                ;; Guard false — try next
+                (try-next (cdr gs))))))))
 
 ;; Also patch interp-sel-nd to treat (guard (bool-lit true) ...) like else-guard
 (define *original-interp-sel-nd* interp-sel-nd)

@@ -107,6 +107,17 @@
       (lambda (s)
         ;; Replace send Result with syscall-output pseudo-stmt
         (list 'syscall-output (caddr s)))))
+  ;; Replace (call "readHexInts" ...) with 0.
+  ;; The foreign-call already loaded the hex file into imem; the CHP's
+  ;; readHexInts("program.hex", ...) would fail because program.hex
+  ;; doesn't exist at the interpreter's working directory.
+  (set! design
+    (sexp-transform design
+      (lambda (s)
+        (and (pair? s) (eq? (car s) 'call)
+             (pair? (cdr s)) (string? (cadr s))
+             (string=? (cadr s) "readHexInts")))
+      (lambda (s) '(int-lit 0))))
   design)
 
 ;; Inject syscall handler: replace (assign exc_code 8) with (syscall)
@@ -150,6 +161,28 @@
     (else
      (for-each (lambda (child)
                  (if (pair? child) (register-record-types-from-parsed! child)))
+               sexp))))
+
+;; Walk the parsed S-expression tree and register non-record type aliases
+;; (e.g., type opfield = bits[6]) into *type-alias-env* so that
+;; type-expr-bit-width can resolve named types to their widths.
+(define (register-type-aliases-from-parsed! sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((and (eq? (car sexp) 'type-def)
+          (pair? (cddr sexp))
+          (pair? (caddr sexp))
+          (not (eq? (car (caddr sexp)) 'record-type))
+          (not (eq? (car (caddr sexp)) 'enum-type))
+          (not (eq? (car (caddr sexp)) 'represents-type))
+          (not (eq? (car (caddr sexp)) 'set-type)))
+     (let ((name (if (symbol? (cadr sexp))
+                     (symbol->string (cadr sexp))
+                     (cadr sexp))))
+       (type-alias-register! name (caddr sexp))))
+    (else
+     (for-each (lambda (child)
+                 (if (pair? child) (register-type-aliases-from-parsed! child)))
                sexp))))
 
 ;; Walk the parsed S-expression tree and extract (const-def "name" expr)
@@ -352,9 +385,21 @@
      *mips-constants*)
     (set! *mips-constants* (append new-quals *mips-constants*)))
 
+  ;; Step 5d: Copy *mips-constants* into the interpreter's O(1) hash table.
+  ;; The interpreter's (ident ...) handler uses interp-constant-lookup
+  ;; which checks *interp-constants-ht*, not *mips-constants*.
+  (for-each (lambda (c)
+              (interp-constant-set! (car c) (cdr c)))
+            *mips-constants*)
+
   ;; Step 6: Run the interpreter
   (display "--- Running interpreter ---") (newline)
-  (run-single-process *mips-elaborated* '() 10000000))
+  ;; Provide one value on the RESET input port so the initial
+  ;; RESET? synchronization completes.  The second RESET? (SC_HALT)
+  ;; will block — ending the simulation via deadlock.
+  (run-single-process *mips-elaborated*
+                      (list (cons "RESET" (list 1)))
+                      10000000))
 
 (display "run-mips.scm loaded.") (newline)
 (display "  (run-mips-on-hex \"/path/to/trivial.hex\")") (newline)
