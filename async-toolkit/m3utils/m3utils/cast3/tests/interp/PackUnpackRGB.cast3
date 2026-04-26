@@ -1,0 +1,26 @@
+// PackUnpackRGB.cast3 — pack/unpack with MSB-first field order
+interface PackUnpackRGB;
+  type rgb = record r : bits[8]; g : bits[8]; b : bits[8] end;
+  type T <: process ();
+end PackUnpackRGB.
+
+module PackUnpackRGB;
+  reveal T = process () =
+  chp {
+    var c : rgb;
+        packed : bits[24];
+        c2 : rgb;
+    begin
+      c := rgb { r := 170, g := 187, b := 204 };
+      packed := pack(c);
+      // Expected: 0xAABBCC = 11189196 (r in MSB)
+      print(packed);
+      c2 := unpack(packed, rgb);
+      print(c2.r);
+      print(c2.g);
+      print(c2.b)
+    end
+  }
+  end;
+begin
+end PackUnpackRGB.

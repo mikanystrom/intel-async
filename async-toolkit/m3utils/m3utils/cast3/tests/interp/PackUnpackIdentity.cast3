@@ -1,0 +1,23 @@
+// PackUnpackIdentity.cast3 — pack then unpack should return original values
+interface PackUnpackIdentity;
+  type pair = record hi : bits[16]; lo : bits[16] end;
+  type T <: process ();
+end PackUnpackIdentity.
+
+module PackUnpackIdentity;
+  reveal T = process () =
+  chp {
+    var p : pair;
+        packed : bits[32];
+        q : pair;
+    begin
+      p := pair { hi := 4660, lo := 22136 };
+      packed := pack(p);
+      q := unpack(packed, pair);
+      print(q.hi);
+      print(q.lo)
+    end
+  }
+  end;
+begin
+end PackUnpackIdentity.

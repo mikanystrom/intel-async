@@ -1,0 +1,20 @@
+// PackUnpackSingle.cast3 — single-field record: pack is identity
+interface PackUnpackSingle;
+  type wrapper = record v : bits[32] end;
+  type T <: process ();
+end PackUnpackSingle.
+
+module PackUnpackSingle;
+  reveal T = process () =
+  chp {
+    var w : wrapper;
+        packed : bits[32];
+    begin
+      w := wrapper { v := 12345678 };
+      packed := pack(w);
+      print(packed)
+    end
+  }
+  end;
+begin
+end PackUnpackSingle.

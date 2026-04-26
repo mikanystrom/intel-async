@@ -1,0 +1,27 @@
+// PackUnpackRoundTrip.cast3 — verify pack(unpack(x)) = x
+interface PackUnpackRoundTrip;
+  type fields = record a : bits[5]; b : bits[11]; c : bits[16] end;
+  type T <: process ();
+end PackUnpackRoundTrip.
+
+module PackUnpackRoundTrip;
+  reveal T = process () =
+  chp {
+    var original : bits[32];
+        f : fields;
+        repacked : bits[32];
+    begin
+      // 0xDEAD_BEEF = 3735928559
+      // a{31:27}=11011=27, b{26:16}=11101010110=1878, c{15:0}=1011111011101111=48879
+      original := 3735928559;
+      f := unpack(original, fields);
+      print(f.a);
+      print(f.b);
+      print(f.c);
+      repacked := pack(f);
+      print(repacked)
+    end
+  }
+  end;
+begin
+end PackUnpackRoundTrip.

@@ -1096,24 +1096,25 @@
              (list 'unpack-pending bits-val))
        (if (string=? proc-name "pack")
            (let ((rec-val (eval-expr (car raw-args) env channels)))
-             ;; Pack: record → bits (shift-and-or fields)
-             ;; Accepts both (record-val (f . v) ...) and plain alist ((f . v) ...)
-             (let ((fields (cond ((and (pair? rec-val) (eq? (car rec-val) 'record-val))
-                                  (cdr rec-val))
-                                 ((and (pair? rec-val) (pair? (car rec-val))
-                                       (string? (caar rec-val)))
-                                  rec-val)
-                                 (else #f))))
-               (if fields
-                   (let pack-loop ((fs (reverse fields)) (result 0) (shift 0))
-                     (if (null? fs)
-                         result
-                         (let ((val (cdar fs))
-                               (width 8))
-                           (pack-loop (cdr fs)
-                                      (bitwise-ior (arithmetic-shift result width) val)
-                                      (+ shift width)))))
-                   rec-val)))
+             (if (and (pair? rec-val) (pair? (car rec-val))
+                      (string? (caar rec-val)))
+                 ;; Find matching layout from registry
+                 (let* ((field-names (map car rec-val))
+                        (layout (let search ((regs *record-type-registry*))
+                                  (if (null? regs) #f
+                                      (let ((reg-fields (map car (cdr (car regs)))))
+                                        (if (equal? reg-fields field-names)
+                                            (cdr (car regs))
+                                            (search (cdr regs))))))))
+                   (if layout
+                       (pack-record layout rec-val)
+                       ;; Fallback: MSB-first with 8-bit fields
+                       (let pack-loop ((fs rec-val) (result 0))
+                         (if (null? fs) result
+                             (pack-loop (cdr fs)
+                                        (bitwise-ior (arithmetic-shift result 8)
+                                                     (cdr (car fs))))))))
+                 rec-val))
        ;; Built-in simulation functions: simtime, time, walltime
        (if (or (string=? proc-name "simtime") (string=? proc-name "time"))
            *interp-sim-time*
@@ -3654,8 +3655,8 @@
   ;; Also register func-defs and constants from the root file itself.
   (if (and (pair? root-sexp) (eq? (car root-sexp) 'cast3-file))
       (begin
-        ;; Note: func-defs from the root file are registered by the elaborator
-        ;; (they appear in the elaborated design, or are loaded via imports).
+        ;; Register record types from the root file (for pack/unpack).
+        (register-types-from-sexp! root-sexp)
         ;; Then: process imports and instantiations
         (for-each
          (lambda (decl)
