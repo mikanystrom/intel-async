@@ -1,0 +1,23 @@
+// ReadHexInts.cast3 — test readHexInts built-in
+interface ReadHexInts;
+  type T <: process ();
+end ReadHexInts.
+
+module ReadHexInts;
+  const SIZE = 4;
+  reveal T = process () =
+  chp {
+    var arr : array [0..SIZE - 1] of nat[32];
+        count : nat;
+    begin
+      count := readHexInts("ReadHexInts.hex", SIZE, arr);
+      print(count);
+      print(arr[0]);
+      print(arr[1]);
+      print(arr[2]);
+      print(arr[3])
+    end
+  }
+  end;
+begin
+end ReadHexInts.

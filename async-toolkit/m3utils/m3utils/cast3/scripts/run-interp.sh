@@ -80,6 +80,7 @@ EXPR="${EXPR}(set! *elab-errors* (quote ())) "
 EXPR="${EXPR}(with-output-to-file \"/dev/null\" (lambda () (elaborate-file \"${SEXP_FILE}\"))) "
 EXPR="${EXPR}(define *flat* (elaborate (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p))))) "
 EXPR="${EXPR}(load \"${ELAB_DIR}/interp.scm\") "
+EXPR="${EXPR}(set! *interp-source-dir* \"${INPUT_DIR}\") "
 EXPR="${EXPR}(register-repr-types-from-sexp! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
 EXPR="${EXPR}(register-foreign-from-sexp! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
 

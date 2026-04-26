@@ -8,7 +8,8 @@ interface MipsSeq;
                         jtype_fields,
                         rtype_ops, itype_ops, branch_ops,
                         jump_ops, load_ops, store_ops,
-                        HALT_SENTINEL, STATUS_EXL;
+                        HALT_SENTINEL, STATUS_EXL,
+                        SC_PRINT_INT, SC_PRINT_CHAR, SC_HALT;
 
   type T <: process (
     +LoadAddr  : port addr;
@@ -23,7 +24,8 @@ module MipsSeq;
                         jtype_fields,
                         rtype_ops, itype_ops, branch_ops,
                         jump_ops, load_ops, store_ops,
-                        HALT_SENTINEL, STATUS_EXL;
+                        HALT_SENTINEL, STATUS_EXL,
+                        SC_PRINT_INT, SC_PRINT_CHAR, SC_HALT;
   import MipsExecute;
   import MipsArith;
 
@@ -167,10 +169,17 @@ module MipsSeq;
                     ]
                 [] ri.fn = FN_SYSCALL ->
                     // Syscall: $v0 in reg[2], $a0 in reg[4]
-                    [ reg[2] = 1 -> Result ! reg[4]   // print_int
-                    [] reg[2] = 10 ->
+                    // SC_PRINT_INT  = 1:  print $a0 as decimal integer
+                    // SC_HALT       = 10: print $a0 as exit status, halt
+                    // SC_PRINT_CHAR = 11: print $a0 as ASCII character
+                    [ reg[2] = SC_PRINT_INT ->
+                        Result ! reg[4]
+                    [] reg[2] = SC_PRINT_CHAR ->
+                        Result ! reg[4]
+                    [] reg[2] = SC_HALT ->
+                        Result ! reg[4];
                         Result ! HALT_SENTINEL;
-                        running := false  // exit
+                        running := false
                     [] else -> skip
                     ]
                 [] else ->

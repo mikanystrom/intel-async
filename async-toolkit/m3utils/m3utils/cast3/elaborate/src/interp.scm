@@ -24,6 +24,10 @@
 ;;;   (load "interp.scm")
 ;;;   (interp-file "tests/buffer.cast3")
 
+;; Source directory for resolving relative file paths (e.g., readHexInts).
+;; Set by the test runner or caller before invoking interp-design.
+(define *interp-source-dir* ".")
+
 ;; ====================================================================
 ;; 1. Channel implementation
 ;; ====================================================================
@@ -341,6 +345,68 @@
     (if (not (null? rest))
         (begin (vec-array-set! arr i (car rest))
                (loop (cdr rest) (+ i 1))))))
+
+;; ---- Hex file reader (for readHexInts built-in) ----
+
+(define (interp-read-line port)
+  (let loop ((acc '()))
+    (let ((c (read-char port)))
+      (cond
+        ((eof-object? c)
+         (if (null? acc) #f (list->string (reverse acc))))
+        ((or (char=? c (integer->char 10)) (char=? c (integer->char 13)))
+         (list->string (reverse acc)))
+        (else (loop (cons c acc)))))))
+
+(define (interp-hex-digit c)
+  (cond
+    ((and (char>=? c #\0) (char<=? c #\9))
+     (- (char->integer c) (char->integer #\0)))
+    ((and (char>=? c #\a) (char<=? c #\f))
+     (+ 10 (- (char->integer c) (char->integer #\a))))
+    ((and (char>=? c #\A) (char<=? c #\F))
+     (+ 10 (- (char->integer c) (char->integer #\A))))
+    (else #f)))
+
+(define (interp-hex-string->number s)
+  (let loop ((chars (string->list s)) (acc 0))
+    (if (null? chars) acc
+        (let ((d (interp-hex-digit (car chars))))
+          (if d (loop (cdr chars) (+ (* acc 16) d))
+              acc)))))
+
+(define (interp-skip-ws cs)
+  (cond
+    ((null? cs) '())
+    ((or (char=? (car cs) #\space)
+         (char=? (car cs) (integer->char 9)))
+     (interp-skip-ws (cdr cs)))
+    (else cs)))
+
+(define (interp-string-trim s)
+  (let ((chars (string->list s)))
+    (list->string (reverse (interp-skip-ws (reverse (interp-skip-ws chars)))))))
+
+(define (interp-read-hex-file filename max-n arr)
+  (let ((count 0))
+    (call-with-input-file filename
+      (lambda (port)
+        (let loop ()
+          (if (>= count max-n) count
+              (let ((line (interp-read-line port)))
+                (if (not line) count
+                    (let ((trimmed (interp-string-trim line)))
+                      (cond
+                        ((= (string-length trimmed) 0) (loop))
+                        ((and (>= (string-length trimmed) 2)
+                              (char=? (string-ref trimmed 0) #\/)
+                              (char=? (string-ref trimmed 1) #\/))
+                         (loop))
+                        (else
+                         (vec-array-set! arr count
+                                         (interp-hex-string->number trimmed))
+                         (set! count (+ count 1))
+                         (loop))))))))))))
 
 ;; Simple random number generator (mscheme may not have random)
 ;; Uses a linear congruential generator seeded from current time.
@@ -1045,6 +1111,24 @@
                         ") — argument must be non-negative.")))
                ((= x 0) 0)
                (else (random (arithmetic-shift 1 x)))))
+       ;; readHexInts(filename, maxN, array): read hex file into array, return count
+       (if (string=? proc-name "readHexInts")
+           (let* ((raw-filename (eval-expr (car raw-args) env channels))
+                  (filename (if (and (> (string-length raw-filename) 0)
+                                     (not (char=? (string-ref raw-filename 0) #\/)))
+                                (string-append *interp-source-dir* "/" raw-filename)
+                                raw-filename))
+                  (max-n (eval-expr (cadr raw-args) env channels))
+                  (arr-arg (caddr raw-args))
+                  (arr-name (cond
+                              ((and (pair? arr-arg) (eq? (car arr-arg) 'ident))
+                               (cadr arr-arg))
+                              ((string? arr-arg) arr-arg)
+                              (else (error "readHexInts: third argument must be an array variable"))))
+                  (arr (env-lookup env arr-name)))
+             (if (not (vec-array? arr))
+                 (error (string-append "readHexInts: " arr-name " is not an array"))
+                 (interp-read-hex-file filename max-n arr)))
        (let* ((proc-info (proc-table-lookup proc-name))
               (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
@@ -1121,7 +1205,7 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table — try foreign registry
-           (call-or-foreign proc-name raw-args env channels)))))))))))))))
+           (call-or-foreign proc-name raw-args env channels))))))))))))))))
 
     ;; Method call as expression: (method-call obj method-name args ...)
     ;; Delegate to regular call mechanism (methods registered in proc-table)
