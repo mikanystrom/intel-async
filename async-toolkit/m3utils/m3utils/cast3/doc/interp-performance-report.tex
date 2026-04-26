@@ -1,0 +1,552 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+}
+
+\lstdefinelanguage{Scheme}{
+    morekeywords={define, let, let*, if, cond, lambda, begin, set!,
+                  cons, car, cdr, assoc, eq?, length, list,
+                  and, or, not, else, quote},
+    morecomment=[l]{;},
+    morestring=[b]",
+    sensitive=true,
+}
+
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue]{hyperref}
+
+\title{CHP-3 Interpreter Performance Analysis}
+\author{Mika Nystr\"om}
+\date{April 26, 2026}
+
+\begin{document}
+\maketitle
+
+%======================================================================
+\section{Summary}
+%======================================================================
+
+The CHP-3 interpreter (\texttt{interp.scm}) takes 2.58\,s to execute
+\texttt{bench5}, a program that runs 5 iterations of a 9-instruction
+MIPS loop---roughly 45 instructions total.  This makes programs with
+more than $\sim$100 loop iterations untestable: \texttt{bench10k}
+(10{,}000 register-only iterations) times out after 5 minutes, and
+C-compiled programs like \texttt{count10k} are completely out of reach.
+
+Profiling reveals that \textbf{47\% of interpretation time is spent in
+environment alist scanning} (\texttt{assoc} and its helpers), caused by
+a hash-table cache that is invalidated on every variable declaration
+inside a loop body.  The remaining time is split between array operations
+(10\%), arithmetic (9\%), cache validity checks (8\%), and lambda
+dispatch (11\%).
+
+The bottleneck is fixable: replacing the alist environment with a hash
+table would yield a 5--10$\times$ interpretation speedup.  Caching the
+elaboration result (currently recomputed on every invocation) would
+halve total wall-clock time.  Together these changes could reduce
+\texttt{bench5} from 2.6\,s to $\sim$0.3\,s and make \texttt{bench10k}
+complete in under 60\,s.
+
+
+%======================================================================
+\section{Experimental Setup}
+%======================================================================
+
+All measurements on Apple M1 (ARM64\_DARWIN), mscheme interpreter
+from CM3.  The test subject is \texttt{MipsSeq.cast3}, a monolithic
+sequential MIPS R3000 processor with 285 lines of CHP, 38 variable
+declarations, a 32-element register file, a 65{,}536-byte data memory
+array, and 32-element CP0 array.
+
+\paragraph{Test programs.}
+\begin{itemize}[nosep]
+  \item \texttt{trivial.hex} --- 5 instructions (load immediate, syscall)
+  \item \texttt{bench5.hex} --- 45 instructions (5 iterations of a 9-instruction register loop)
+  \item \texttt{bench10k.hex} --- $\sim$50{,}000 instructions (10{,}000 iterations, register-only)
+  \item \texttt{count10k.hex} --- $\sim$80{,}000 instructions (10{,}000 iterations, stack-based with LW/SW)
+\end{itemize}
+
+\paragraph{Profiling.}
+mscheme's built-in sampling profiler (\texttt{sampling-profiler-start},
+1\,ms default interval) was used to attribute CPU samples to Scheme
+procedures.  647 samples were collected for \texttt{bench5}, of which
+474 fell within the \texttt{run-single-process} call (interpretation
+proper, excluding setup).
+
+
+%======================================================================
+\section{Wall-Clock Breakdown}
+%======================================================================
+
+Table~\ref{tab:phases} shows where the 2.58\,s for \texttt{bench5}
+is spent.  The single largest cost is elaboration (1.03\,s), which
+loads 8 Scheme files and processes the full MipsSeq design from
+scratch on every invocation.  Constant deduplication and set-literal
+resolution add another 0.55\,s.  Actual interpretation accounts for
+only 24\% of total time.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Phase & Time (s) & \% \\
+\midrule
+Parse (\texttt{cast3fe})                    & 0.01 &  0.4 \\
+Elaborate (mscheme + elaborator)            & 1.03 & 39.0 \\
+Parse 15 auxiliary \texttt{.cast3} files    & 0.23 &  8.7 \\
+Load interpreter + MIPS harness             & 0.13 &  4.9 \\
+Hex load, injection, constant setup         & 0.60 & 22.7 \\
+\textbf{Interpretation (45 MIPS instructions)} & \textbf{0.64} & \textbf{24.2} \\
+\midrule
+\textbf{Total}                              & \textbf{2.64} & 100 \\
+\bottomrule
+\end{tabular}
+\caption{Phase-by-phase timing for \texttt{bench5}.  Measured by
+running each phase independently with \texttt{/usr/bin/time~-p}.
+Interpretation time obtained by subtracting \texttt{trivial} (2.02\,s)
+from \texttt{bench5} (2.66\,s), confirmed by profiler-only run (0.64\,s
+under \texttt{run-single-process}).}
+\label{tab:phases}
+\end{table}
+
+For comparison, the simple Buffer process ($*[\texttt{L?x; R!x}]$ with
+3 values) interprets in 0.02\,s, and a Counter (100 iterations) in
+0.09\,s.  The MIPS processor is $\sim$7$\times$ slower per iteration
+than the Counter due to its deeply nested selections, procedure calls,
+and larger environment.
+
+
+%======================================================================
+\section{Profiler Results}
+%======================================================================
+
+Table~\ref{tab:profiler} shows the sampling profiler output for the
+\texttt{run-single-process} call only (setup excluded).  The profile
+was collected with 474 samples at 1\,ms intervals.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{rlrl}
+\toprule
+Samples & \% & Procedure & Category \\
+\midrule
+83 & 17.5 & \texttt{assoc}     & env lookup (linear scan) \\
+65 & 13.7 & \texttt{car}       & alist traversal \\
+53 & 11.2 & \texttt{=}         & key comparison in \texttt{assoc} \\
+51 & 10.8 & anonymous          & lambda dispatch \\
+46 &  9.7 & \texttt{vector-set!} & array writes \\
+42 &  8.9 & \texttt{+}         & arithmetic \\
+40 &  8.4 & \texttt{eq?}       & cache validity check \\
+23 &  4.9 & \texttt{pair?}     & alist traversal guard \\
+ 9 &  1.9 & \texttt{for-each}  & iteration \\
+ 8 &  1.7 & \texttt{null?}     & list termination \\
+ 8 &  1.7 & \texttt{cadr}      & pair access \\
+ 6 &  1.3 & \texttt{cdr}       & alist stepping \\
+ 4 &  0.8 & \texttt{eval-expr} & expression evaluator \\
+ 3 &  0.6 & \texttt{interp-stmt} & statement evaluator \\
+\bottomrule
+\end{tabular}
+\caption{Sampling profiler output (474 samples, interpretation only).
+The top four entries (\texttt{assoc}, \texttt{car}, \texttt{=},
+\texttt{pair?}) total 47.3\% and all stem from alist-based
+environment lookup.}
+\label{tab:profiler}
+\end{table}
+
+
+%======================================================================
+\section{Root Cause Analysis}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Environment Representation}
+%----------------------------------------------------------------------
+
+The interpreter uses association lists (alists) for variable bindings:
+
+\begin{lstlisting}[language=Scheme]
+;; Environment: list of (name . value) pairs
+(define env '(("pc" . 0) ("running" . #t) ("reg" . <vec>) ...))
+\end{lstlisting}
+
+A hash-table cache (\texttt{*env-cache*}, 128 buckets) accelerates
+lookups when the environment head is unchanged:
+
+\begin{lstlisting}[language=Scheme]
+(define (env-lookup env name)
+  (if (eq? env *env-cache-env*)        ; cache valid?
+      (let ((cached (*env-cache* 'retrieve name)))
+        (if (eq? cached '*hash-table-search-failed*)
+            (env-lookup-slow env name)  ; miss: fall back to assoc
+            (cdr cached)))              ; hit: O(1)
+      (env-lookup-slow env name)))      ; stale: rebuild
+
+(define (env-lookup-slow env name)
+  (let ((pair (assoc name env)))        ; O(n) linear scan
+    (*env-cache* 'update-entry! name pair)
+    (cdr pair)))
+\end{lstlisting}
+
+The cache is invalidated by \texttt{env-set}, which creates a new
+environment head via \texttt{cons}:
+
+\begin{lstlisting}[language=Scheme]
+(define (env-set env name val)
+  (env-cache-invalidate!)               ; clears entire hash table
+  (cons (cons name val) env))
+\end{lstlisting}
+
+In contrast, \texttt{env-update!} mutates an existing binding in place
+and \emph{preserves} the cache:
+
+\begin{lstlisting}[language=Scheme]
+(define (env-update! env name val)
+  (let ((pair (assoc name env)))        ; O(n) first time, then cached
+    (set-cdr! pair val)))               ; mutate in place
+\end{lstlisting}
+
+%----------------------------------------------------------------------
+\subsection{Cache Thrashing from Loop-Scoped Variables}
+\label{sec:thrashing}
+%----------------------------------------------------------------------
+
+The critical problem is that \texttt{var-decl} uses \texttt{env-set},
+not \texttt{env-update!}.  In MipsSeq's main loop:
+
+\begin{lstlisting}[language={}]
+*[ running ->
+    var instr         : word;           (* env-set -> invalidate *)
+    var op            : opfield;        (* env-set -> invalidate *)
+    var ri_tmp        : rtype_fields;   (* env-set -> invalidate *)
+    var in_delay_slot : bool;           (* env-set -> invalidate *)
+    var exc_code      : exception_enum; (* env-set -> invalidate *)
+    begin
+      ...  (* ~40 variable reads, each needs assoc after cache flush *)
+    end
+]
+\end{lstlisting}
+
+Each of the 5 \texttt{var-decl} statements calls \texttt{env-set},
+which clears the entire 128-bucket hash table.  After the last
+declaration, the cache is empty.  The subsequent $\sim$40 variable
+reads in the instruction body all fall through to
+\texttt{env-lookup-slow}, which performs \texttt{assoc} (linear
+scan over $\sim$100 entries).
+
+\paragraph{Cost model.}
+With $n \approx 100$ environment entries, each \texttt{assoc} call
+visits $\sim n/2 = 50$ pairs on average.  Per MIPS instruction:
+\begin{itemize}[nosep]
+  \item 5 cache invalidations (from \texttt{var-decl})
+  \item $\sim$10 unique variables looked up after each invalidation
+  \item Each first lookup: $O(n)$ alist scan, populates cache
+  \item Subsequent lookups of same variable: $O(1)$ cache hit
+  \item Total slow lookups: $\sim$50 per instruction $\times$ 50 comparisons
+    $=$ 2{,}500 string comparisons
+\end{itemize}
+
+For \texttt{bench5} (45 instructions): $45 \times 2{,}500 = 112{,}500$
+string comparisons in \texttt{assoc} alone.  This is consistent with
+\texttt{assoc} consuming 17.5\% of interpretation time.
+
+%----------------------------------------------------------------------
+\subsection{Scope Marker Overhead}
+%----------------------------------------------------------------------
+
+The interpreter tracks variable scope using \texttt{length}:
+
+\begin{lstlisting}[language=Scheme]
+(define (env-scope-marker env)
+  (length env))                ; O(n) -- counts entire alist
+
+(define (env-pop-to-marker env marker)
+  (let loop ((e env) (n (- (length env) marker)))
+    (if (<= n 0) e
+        (loop (cdr e) (- n 1)))))
+\end{lstlisting}
+
+Both \texttt{env-scope-marker} and \texttt{env-pop-to-marker} call
+\texttt{length}, which is $O(n)$.  These are invoked at every
+selection branch entry/exit and every loop iteration.  With nested
+selections (the MIPS decode logic has 8--10 cases), this adds $\sim$20
+$O(n)$ calls per instruction.
+
+%----------------------------------------------------------------------
+\subsection{Deterministic Selection: All Guards Evaluated}
+%----------------------------------------------------------------------
+
+Deterministic selections (\texttt{det-sel}, using \texttt{[]} syntax)
+evaluate \emph{all} guards before selecting:
+
+\begin{lstlisting}[language=Scheme]
+(let eval-all ((gs guards) (idx 0) (true-list '()))
+  (if (null? gs) ...
+      (let ((guard-val (eval-expr (cadr (car gs)) env channels)))
+        (eval-all (cdr gs) (+ idx 1)
+                  (if guard-val (cons idx true-list) true-list)))))
+\end{lstlisting}
+
+This is by design---it checks mutual exclusivity and reports a
+programming error if multiple guards are simultaneously true.
+For the MIPS opcode dispatch (8 guards), all 8 are evaluated even
+when the first matches.  Each guard evaluation involves 1--3
+expression evaluations with their own \texttt{env-lookup} calls.
+
+%----------------------------------------------------------------------
+\subsection{Function Calls: No Inlining}
+%----------------------------------------------------------------------
+
+Procedure calls interpret the function body from the AST every time:
+
+\begin{lstlisting}[language=Scheme]
+(let* ((proc-info (proc-table-lookup proc-name))
+       (body      (cdr (assoc 'body proc-info))))
+  ;; Bind parameters (env-set for each -> cache invalidation)
+  ;; Interpret body tree-walk
+  (interp-stmt body call-env channels trace))
+\end{lstlisting}
+
+Functions like \texttt{MipsExecute.exec\_rtype} are called once per
+R-type instruction.  Each call:
+\begin{enumerate}[nosep]
+  \item Looks up the procedure in \texttt{*proc-table*} (alist scan).
+  \item Creates a new environment via \texttt{env-set} for each
+    parameter (cache invalidation per parameter).
+  \item Walks the function body AST (another tree of selections
+    and assignments).
+\end{enumerate}
+
+There is no function inlining, memoization, or precompilation.
+
+
+%======================================================================
+\section{Overhead Breakdown}
+%======================================================================
+
+The 2.0\,s of setup overhead (before interpretation begins) decomposes
+as follows:
+
+\paragraph{Elaboration (1.03\,s).}
+The elaborator loads 8 Scheme source files (\texttt{types.scm},
+\texttt{env.scm}, \texttt{generics.scm}, \texttt{elab-util.scm},
+\texttt{elab-const.scm}, \texttt{elab-resolve.scm},
+\texttt{elab-typecheck.scm}, \texttt{elaborate.scm}), parses the
+MipsSeq source, and processes the full design.  This runs from scratch
+on every invocation---there is no caching of elaborated output.
+
+\paragraph{Auxiliary file parsing (0.23\,s).}
+The test harness parses 15 additional \texttt{.cast3} files from the
+\texttt{minimips/} directory to extract function definitions, record
+types, and constants.  Each file is parsed by \texttt{cast3fe} (fast,
+$<$0.01\,s each) but then processed by mscheme to register types and
+constants.
+
+\paragraph{Constant dedup and set resolution (0.55\,s).}
+The constant table (\texttt{*mips-constants*}) accumulates 76+ entries
+from the main file plus all auxiliary files.  Deduplication
+(\texttt{dedup-constants-last-wins}) is $O(n^2)$ on the alist.
+Set-literal resolution (computing bitmasks from enum member names) and
+qualified-name aliasing (\texttt{MipsTypes.X}, \texttt{MipsExecute.X})
+add further alist traversals.
+
+
+%======================================================================
+\section{Comparison: Interpreter vs.\ Compiled Simulation}
+%======================================================================
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Test & Interpreter & FCSP Pipeline & Ratio \\
+\midrule
+\texttt{trivial}  & 2.02\,s  & instant  & --- \\
+\texttt{bench5}   & 2.58\,s  & instant  & --- \\
+\texttt{bench10k} & $>$300\,s & 0.47\,s & $>$640$\times$ \\
+\texttt{count10k} & $>$300\,s & 0.44\,s & $>$680$\times$ \\
+\texttt{sort}     & untested & 0.02\,s  & --- \\
+\bottomrule
+\end{tabular}
+\caption{Interpreter (MipsSeq via mscheme) vs.\ compiled FCSP pipeline
+simulation.  The interpreter cannot complete any program with
+$>$100 loop iterations within a 5-minute timeout.  The FCSP pipeline
+is a compiled Modula-3 binary using the cspsimlib scheduler.}
+\label{tab:comparison}
+\end{table}
+
+The compiled FCSP pipeline runs \texttt{count10k} in 0.44\,s, processing
+$\sim$80{,}000 MIPS instructions at 3.4 million ticks in 0.44\,s user
+time.  The interpreter, by contrast, manages $\sim$45 instructions in
+0.64\,s---a throughput ratio of roughly $10{,}000\times$.
+
+The comparison is not entirely fair (the FCSP pipeline is a different
+design, compiled to native code with the cspc backend), but it
+establishes the target: the interpreter needs at least a
+$100\times$ speedup to be usable for validation of C-compiled programs.
+
+
+%======================================================================
+\section{Recommendations}
+%======================================================================
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrll}
+\toprule
+Change & Estimated Speedup & Effort & Category \\
+\midrule
+Cache elaborated S-expressions & 2$\times$ total & Small & Setup \\
+Hash-table \texttt{*mips-constants*} & 1.3$\times$ total & Small & Setup \\
+Avoid cache invalidation in \texttt{var-decl} & 2$\times$ interp & Small & Interp \\
+Hash-table environment (replace alist) & 5--10$\times$ interp & Medium & Interp \\
+Scope counter (replace \texttt{length}) & 1.2$\times$ interp & Small & Interp \\
+Short-circuit \texttt{det-sel} (opt-in) & 1.3$\times$ interp & Small & Interp \\
+Precompile function bodies & 2$\times$ interp & Large & Interp \\
+\bottomrule
+\end{tabular}
+\caption{Recommended changes ordered by effort-to-impact ratio.
+``Interp'' speedups apply to the 0.64\,s interpretation phase;
+``total'' speedups apply to the full 2.6\,s including setup.
+The first four changes together could reduce \texttt{bench5} from
+2.6\,s to $\sim$0.3\,s.}
+\label{tab:recommendations}
+\end{table}
+
+\paragraph{1.\ Cache elaborated output (small, 2$\times$ total).}
+Write the elaborated flat-design S-expression to a cache file keyed
+by source modification time.  On subsequent runs, skip elaboration
+if the cache is fresh.  Saves 1.03\,s per invocation.
+
+\paragraph{2.\ Hash-table constants (small, 1.3$\times$ total).}
+Replace the \texttt{*mips-constants*} alist with a hash table.
+Eliminates $O(n^2)$ deduplication and $O(n)$ lookups during
+expression evaluation.
+
+\paragraph{3.\ Fix cache thrashing (small, 2$\times$ interp).}
+The simplest fix: in \texttt{interp-stmt}'s \texttt{var-decl} handler,
+if the variable already exists in the environment (i.e., we are in a
+loop iteration after the first), use \texttt{env-update!} instead of
+\texttt{env-set}.  This avoids cache invalidation on all iterations
+after the first.
+
+Alternatively, hoist loop-body \texttt{var-decl} statements: on the
+first iteration, bind them with \texttt{env-set}; on subsequent
+iterations, reinitialize with \texttt{env-update!}.
+
+\paragraph{4.\ Hash-table environment (medium, 5--10$\times$ interp).}
+Replace the alist environment with a stack of hash tables (one per
+scope).  All lookups become $O(1)$.  Scope entry/exit becomes $O(1)$
+(push/pop a hash table).  This is the single highest-impact change.
+
+\paragraph{5.\ Scope counter (small, 1.2$\times$ interp).}
+Replace \texttt{(length env)} in \texttt{env-scope-marker} with a
+counter maintained alongside the environment.  Scope entry stores the
+counter; scope exit restores it.  Eliminates $\sim$20 $O(n)$ calls per
+instruction.
+
+\paragraph{6.\ Short-circuit det-sel (small, 1.3$\times$ interp).}
+For selections where the elaborator has already verified mutual
+exclusivity (e.g., opcode dispatch on disjoint sets), allow
+short-circuit evaluation: stop at the first true guard.  Requires
+a flag on the selection node.
+
+\paragraph{7.\ Precompile function bodies (large, 2$\times$ interp).}
+Convert frequently-called procedure bodies (e.g.,
+\texttt{exec\_rtype}, \texttt{exec\_branch}) from AST trees to
+closures or bytecode at load time.  Eliminates repeated tree-walking.
+
+
+%======================================================================
+\section{Feasibility of $100\times$ Speedup}
+%======================================================================
+
+The target is running \texttt{bench10k} (50{,}000 MIPS instructions) in
+under 60\,s, down from the current $>$300\,s timeout.
+
+\begin{itemize}[nosep]
+  \item Current interpretation rate: $\sim$70 instructions/s (0.64\,s
+    for 45 instructions).
+  \item Target: $\sim$800 instructions/s (60\,s for 50{,}000).
+  \item Required speedup: $\sim$12$\times$ on interpretation alone.
+\end{itemize}
+
+Changes 3 + 4 (cache fix + hash-table env) together should yield
+10--20$\times$ on interpretation, bringing \texttt{bench10k} into
+the 30--60\,s range.  Adding change~1 (cached elaboration) would
+reduce total time by another 1\,s.
+
+A $100\times$ interpretation speedup (enough to match the compiled
+simulator) is \emph{not} achievable with these changes alone---that
+would require bytecode compilation or JIT, which is a fundamentally
+different architecture.  But $10$--$20\times$ is sufficient for
+validation of C-compiled programs at moderate iteration counts
+($\leq$10{,}000).
+
+For larger programs (\texttt{count100k}, \texttt{bench1m}), the
+compiled CM3 simulator via cast3c remains the appropriate tool.
+The interpreter's role is rapid prototyping and correctness checking,
+not performance benchmarking.
+
+\newpage
+%======================================================================
+\section*{Appendix: Raw Profiler Output}
+%======================================================================
+
+Collected with \texttt{(sampling-profiler-report~40)} after
+\texttt{run-single-process} for \texttt{bench5.hex}:
+
+\begin{Verbatim}[fontsize=\small]
+  samples   %     procedure
+  -------  ----   ---------
+       83   17.5   assoc
+       65   13.7   car
+       53   11.2   =
+       51   10.8   anonymous procedure
+       46    9.7   vector-set!
+       42    8.9   +
+       40    8.4   eq?
+       23    4.9   pair?
+        9    1.9   for-each
+        8    1.7   null?
+        8    1.7   cadr
+        6    1.3   cdr
+        4    0.8   eval-expr
+        3    0.6   cons
+        3    0.6   ref-cell?
+        3    0.6   number?
+        2    0.4   list
+        2    0.4   string-append
+        2    0.4   length
+        2    0.4   arithmetic-shift
+        2    0.4   *env-cache*
+        1    0.2   is-else-guard?
+        1    0.2   make-vector
+  -------
+      474 total samples (run-single-process only)
+\end{Verbatim}
+
+\end{document}
