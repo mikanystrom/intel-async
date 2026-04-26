@@ -6,6 +6,7 @@
 \usepackage{listings}
 \usepackage{xcolor}
 \usepackage{amsmath,amssymb}
+\usepackage{enumitem}
 \usepackage[utf8]{inputenc}
 
 \lstdefinestyle{chp}{
@@ -37,6 +38,7 @@
     {γ}{{$\gamma$}}1
     {ℕ}{{$\mathbb{N}$}}1
     {≤}{{$\leq$}}1
+    {∧}{{$\wedge$}}1
 }
 
 \title{CAST-3 / CHP-3 Lean Extraction:\\Design and Architecture}
@@ -943,6 +945,499 @@ Encoding strategies     & 3 (ord, onehot, explicit) \\
   generated (channel lists, connection maps) but the composed
   step function is hand-written for each design.
 \end{itemize}
+
+
+%% ====================================================================
+\section{Strategies for Closing Extraction Gaps}
+\label{sec:strategies}
+%% ====================================================================
+
+This section describes concrete implementation strategies for each
+gap listed above.  The overriding principle is that \emph{all Lean
+code must be mechanically extracted from CAST-3/CHP-3 source}.
+Hand-written Lean is a second source of truth that can diverge from
+the design.  The target workflow is: edit the \texttt{.cast3} source,
+re-extract, re-check proofs.
+
+
+%----------------------------------------------------------------------
+\subsection{Strategy 1: Polymorphic extraction}
+\label{sec:strat-poly}
+%----------------------------------------------------------------------
+
+\paragraph{Current state.}
+The elaborator fully resolves generics before extraction.  The
+extractor sees, for example, \texttt{ArithOps(32)} with all
+\texttt{N} replaced by \texttt{32}.  The resulting Lean definitions
+are monomorphic.
+
+\paragraph{Goal.}
+Emit Lean definitions that retain generic parameters:
+\texttt{def ArithOps (N : Nat) := ...} so that proofs hold for
+all~\texttt{N}.
+
+\paragraph{Elaborator changes.}
+Add a \texttt{--polymorphic} flag to the elaboration driver that
+performs all passes \emph{except} generic instantiation.  The output
+S-expression preserves \texttt{(generic-param "N" nat)} nodes and
+uses \texttt{(ident "N")} wherever the parameter appears in types
+and expressions.  Specifically:
+\begin{enumerate}
+\item Resolve imports and type aliases (replace named types with
+  their definitions, but keep parameter references symbolic).
+\item Evaluate constant expressions that depend \emph{only} on
+  literals (e.g., \texttt{BIAS = 2**(E-1)-1} stays symbolic).
+\item Leave generic parameters as free variables in the S-expression
+  output.
+\end{enumerate}
+
+\paragraph{Extractor changes.}
+When \texttt{extract-lean.scm} encounters a \texttt{generic-interface}
+or \texttt{generic-module}, it already emits the parameter list
+(via \texttt{emit-generic-param}).  In polymorphic mode, the key
+change is in \texttt{emit-type-expr}: a \texttt{(bits-type (ident
+"N"))} node emits \texttt{BitVec N} instead of \texttt{BitVec 32}.
+
+The extractor must track which identifiers are generic parameters
+(vs.\ local variables) so it can emit them as Lean function arguments
+rather than let-bindings.
+
+\paragraph{Concrete example.}
+
+Input S-expression (polymorphic elaboration of \texttt{ArithOps(N)}):
+
+\begin{lstlisting}[style=chp,basicstyle=\scriptsize\ttfamily]
+(generic-interface "ArithOps"
+  ((generic-param "N" (nat-unbounded)))
+  (const-def "MASK" (sub (exp (int-lit 2) (ident "N")) (int-lit 1)))
+  (const-def "SIGN_BIT" (exp (int-lit 2) (sub (ident "N") (int-lit 1))))
+  (func-def "signed_lt"
+    ((-  "a" (nat-unbounded)) (-  "b" (nat-unbounded)))
+    (nat-unbounded)
+    (sel (guard (and (ge (ident "a") (ident "SIGN_BIT"))
+                     (lt (ident "b") (ident "SIGN_BIT")))
+           (assign (ident "signed_lt") (int-lit 1)))
+         (guard (and (lt (ident "a") (ident "SIGN_BIT"))
+                     (ge (ident "b") (ident "SIGN_BIT")))
+           (assign (ident "signed_lt") (int-lit 0)))
+         ...)))
+\end{lstlisting}
+
+Extracted Lean output:
+
+\begin{lstlisting}[style=lean]
+def ArithOps.MASK (N : Nat) : Nat := 2 ^ N - 1
+def ArithOps.SIGN_BIT (N : Nat) : Nat := 2 ^ (N - 1)
+
+def ArithOps.signed_lt (N : Nat) (a b : Nat) : Nat :=
+  let SIGN_BIT := ArithOps.SIGN_BIT N
+  if a >= SIGN_BIT && b < SIGN_BIT then 1
+  else if a < SIGN_BIT && b >= SIGN_BIT then 0
+  else if a < b then 1
+  else 0
+\end{lstlisting}
+
+\paragraph{Parameter dependency propagation.}
+When a type expression references a generic parameter
+(e.g., \texttt{bits[1 + E + M]}), the extracted Lean type
+becomes \texttt{BitVec (1 + E + M)}.  The extractor must
+collect all free parameters in each definition and emit them
+as Lean arguments.
+
+A definition that uses \texttt{ArithOps.MASK} must also take
+\texttt{N} as a parameter:
+
+\begin{lstlisting}[style=lean]
+def MipsSeq.step (N : Nat) (s : MipsSeq.State N)
+    (ops : ArithOps N) : MipsSeq.State N := ...
+\end{lstlisting}
+
+The extractor determines this by traversing the expression tree
+and collecting all \texttt{(ident "X")} references that are not
+bound by \texttt{var-decl}, \texttt{let}, or function parameters.
+The remaining free identifiers are generic parameters.
+
+
+%----------------------------------------------------------------------
+\subsection{Strategy 2: Automated topology composition}
+\label{sec:strat-topo}
+%----------------------------------------------------------------------
+
+\paragraph{Current state.}
+The extractor generates per-subcell CHP files and wiring topology
+files (channel lists, connection maps).  The composed step function
+is hand-written.
+
+\paragraph{Goal.}
+Given a \texttt{subcells} block, automatically generate a Lean
+function that composes the subcell step functions, with internal
+channels eliminated as let-bindings.
+
+\paragraph{Algorithm.}
+
+The extractor processes the \texttt{subcells} block in four passes:
+
+\emph{Pass~1: Channel and instance collection.}
+Walk the subcells S-expression and collect
+channels (\texttt{(chan-decl "c" (channel-type ...))},
+yielding name and data type) and
+instances (\texttt{(instance "fetch" "Fetch.T" (actuals ...))},
+yielding instance name, process type, and actuals).
+
+\emph{Pass~2: Port--channel binding.}
+For each instance, match actual arguments to formal port
+declarations.  Each actual is either a channel name (internal
+connection) or an external port.  Build a map:
+channel $\to$ (writer-instance, writer-port, reader-instance,
+reader-port).
+
+\emph{Pass~3: Topological sort.}
+Order the instances by data dependency: instance $A$ must execute
+before instance $B$ if any of $A$'s output channels are $B$'s
+input channels.  Cycles indicate feedback loops that require
+special handling (Section~\ref{sec:strat-topo-feedback}).
+
+\emph{Pass~4: Code emission.}
+Emit a Lean function that:
+\begin{enumerate}[nosep]
+\item Takes the composite state and external inputs as arguments.
+\item Calls each subcell's step function in topological order.
+\item Binds internal channel values as \texttt{let} variables.
+\item Returns the updated composite state and external outputs.
+\end{enumerate}
+
+\paragraph{Concrete example.}
+
+Input S-expression:
+
+\begin{lstlisting}[style=chp,basicstyle=\scriptsize\ttfamily]
+(subcells
+  (chan-decl "fd_instr" (channel-type (bits-type (int-lit 32))))
+  (chan-decl "fd_pc"    (channel-type (bits-type (int-lit 32))))
+  (instance "fetch"  "Fetch.T"  ((ident "fd_instr") (ident "fd_pc")
+                                  (ident "wb_taken")))
+  (instance "decode" "Decode.T" ((ident "fd_instr") (ident "fd_pc")
+                                  (ident "de_out"))))
+\end{lstlisting}
+
+Pass~2 determines:
+\begin{itemize}[nosep]
+\item \texttt{fd\_instr}: written by \texttt{fetch}, read by \texttt{decode}
+  $\Rightarrow$ internal.
+\item \texttt{fd\_pc}: written by \texttt{fetch}, read by \texttt{decode}
+  $\Rightarrow$ internal.
+\item \texttt{wb\_taken}: read by \texttt{fetch}, not written by any subcell
+  $\Rightarrow$ external input.
+\item \texttt{de\_out}: written by \texttt{decode}, not read by any subcell
+  $\Rightarrow$ external output.
+\end{itemize}
+
+Pass~3: \texttt{fetch} before \texttt{decode} (data flows
+\texttt{fd\_instr}/\texttt{fd\_pc} from fetch to decode).
+
+Pass~4 emits:
+
+\begin{lstlisting}[style=lean]
+structure Pipeline.State where
+  fetch  : Fetch.State
+  decode : Decode.State
+
+def Pipeline.step (s : Pipeline.State)
+    (wb_taken : Bool)
+    : Pipeline.State × DecodeOutput :=
+  let (fs', fd_instr, fd_pc) :=
+    Fetch.step s.fetch wb_taken
+  let (ds', de_out) :=
+    Decode.step s.decode fd_instr fd_pc
+  ({ fetch := fs', decode := ds' }, de_out)
+\end{lstlisting}
+
+\paragraph{Feedback loops.}
+\label{sec:strat-topo-feedback}
+When the dependency graph has a cycle (e.g., Writeback feeds back
+to Fetch), the topological sort fails.  The strategy is to break
+the cycle at one edge and model it as a one-cycle delay:
+
+\begin{lstlisting}[style=lean]
+def Pipeline.step (s : Pipeline.State) : Pipeline.State :=
+  -- Use PREVIOUS cycle's writeback output for fetch
+  let wb_taken := s.wb_taken_prev
+  let (fs', fd_instr, fd_pc) := Fetch.step s.fetch wb_taken
+  ...
+  let (ws', wb_taken_new, ...) := Writeback.step s.wb ...
+  { ..., wb_taken_prev := wb_taken_new }
+\end{lstlisting}
+
+This models the pipeline's physical behavior: feedback signals
+arrive one cycle late (via channel slack).  The composite state
+includes the delayed feedback value.
+
+
+%----------------------------------------------------------------------
+\subsection{Strategy 3: Interface contracts}
+\label{sec:strat-contracts}
+%----------------------------------------------------------------------
+
+\paragraph{Current state.}
+\texttt{assume}/\texttt{guarantee} declarations are extracted as
+AST values (\texttt{TopLevel.assume}/\texttt{TopLevel.guarantee})
+but not as Lean propositions.
+
+\paragraph{Goal.}
+Emit \texttt{assume} as preconditions on the interface structure
+and \texttt{guarantee} as proof obligations.
+
+\paragraph{Mapping rules.}\leavevmode
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{CAST-3} & \textbf{Lean} & \textbf{Meaning} \\
+\midrule
+\texttt{assume P}     & Field \texttt{h\_P : P} in structure & Caller must provide proof \\
+\texttt{guarantee Q}  & Theorem obligation \texttt{Q} & Implementor must prove \\
+\texttt{invariant I}  & Inductive invariant \texttt{I} & Proved by induction on steps \\
+\bottomrule
+\end{tabular}
+\caption{Contract extraction mapping}
+\end{table}
+
+\paragraph{Assume.}
+An \texttt{assume} on an interface becomes a hypothesis that any
+user of the interface may rely on:
+
+\begin{lstlisting}[style=chp]
+interface Channel(W : nat);
+  assume W_positive : W > 0;
+  ...
+end Channel.
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+structure Channel (W : Nat) where
+  h_W_positive : W > 0
+  ...
+\end{lstlisting}
+
+Any instantiation must supply the proof:
+\texttt{Channel.mk (by omega) ...}.
+
+\paragraph{Guarantee.}
+A \texttt{guarantee} on a module becomes a theorem that the
+module must prove:
+
+\begin{lstlisting}[style=chp]
+module Buffer;
+  guarantee lossless : forall x, recv(L, x) => eventually send(R, x);
+  ...
+end Buffer.
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+def Buffer.impl : Buffer W where
+  ...
+
+theorem Buffer.lossless (W : Nat) :
+    ∀ x s, ∃ n s', (Nat.iterate Buffer.step n s x).2 = x := by
+  sorry -- proof obligation for this module
+\end{lstlisting}
+
+\paragraph{Contract expression translation.}
+The contract body is a CHP-3 expression (boolean-valued).  The
+extractor translates it using the same \texttt{emit-expr} path
+as guard expressions, but targeting \texttt{Prop} rather than
+\texttt{Bool}:
+\begin{itemize}[nosep]
+\item \texttt{forall x, P(x)} $\to$ \texttt{$\forall$ x, P x}
+\item \texttt{exists x, P(x)} $\to$ \texttt{$\exists$ x, P x}
+\item \texttt{implies(P, Q)} $\to$ \texttt{P $\to$ Q}
+\item \texttt{eventually(P)} $\to$ \texttt{$\exists$ n, P (step\^{}n s)}
+\end{itemize}
+
+\paragraph{Contract verification after composition.}
+When two modules are composed (Section~\ref{sec:strat-topo}),
+the composed module must satisfy the conjunction of both modules'
+guarantees.  The extractor emits a composition theorem template:
+
+\begin{lstlisting}[style=lean]
+theorem composed_guarantees :
+    Module_A.guarantee_prop ∧ Module_B.guarantee_prop → Composed.guarantee_prop := by
+  sorry -- fill in compositional proof
+\end{lstlisting}
+
+The user fills in the proof; the structure is machine-generated.
+
+
+%----------------------------------------------------------------------
+\subsection{Strategy 4: Complex control flow in step functions}
+\label{sec:strat-control}
+%----------------------------------------------------------------------
+
+\paragraph{Current state.}
+Step functions handle simple sequential patterns (recv, assign,
+send in sequence).  Nested selections, loops, and parallel
+composition emit \texttt{sorry}.
+
+\paragraph{Goal.}
+Mechanically translate all CHP-3 control flow to executable Lean.
+
+%..................................................................
+\subsubsection{Nested selections}
+%..................................................................
+
+Deterministic selections map to nested \texttt{if-then-else}:
+
+\begin{lstlisting}[style=chp]
+[ op in rtype_ops ->
+    [ fn = FN_ADD -> result := rs + rt
+    [] fn = FN_SUB -> result := rs - rt
+    [] else -> skip
+    ]
+[] op in itype_ops ->
+    result := rs + imm
+[] else -> skip
+]
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+let result :=
+  if op_in_rtype_ops then
+    if fn == FN_ADD then rs + rt
+    else if fn == FN_SUB then rs - rt
+    else state.result  -- skip: preserve state
+  else if op_in_itype_ops then
+    rs + imm
+  else state.result
+\end{lstlisting}
+
+The extractor handles this recursively: \texttt{emit-step-sel}
+processes each guard and body, nesting the inner result.
+
+\texttt{skip} maps to returning the current state unchanged.
+Each branch returns a value of the same type (the updated state).
+
+For selections that assign different variables in different
+branches, the extractor must merge the state updates:
+
+\begin{lstlisting}[style=lean]
+let (result, dest, do_write) :=
+  if guard1 then (val1, dest1, true)
+  else if guard2 then (val2, dest2, true)
+  else (state.result, state.dest, false)
+\end{lstlisting}
+
+%..................................................................
+\subsubsection{Loops}
+%..................................................................
+
+CHP-3 loops map to Lean's \texttt{Nat.rec} with a fuel bound
+or to well-founded recursion.
+
+\paragraph{Fuel-bounded approach.}
+
+\begin{lstlisting}[style=chp]
+var count : nat := 0;
+*[ count < 10 ->
+    mem[count] := 0;
+    count := count + 1
+]
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+def clear_loop (fuel : Nat) (s : State) : State :=
+  match fuel with
+  | 0 => s
+  | n + 1 =>
+    if s.count < 10 then
+      clear_loop n { s with
+        mem := s.mem.set s.count 0,
+        count := s.count + 1 }
+    else s
+\end{lstlisting}
+
+The fuel bound is set to a provably sufficient value (the loop
+bound, if statically known) or left as a parameter for the proof
+to discharge.
+
+\paragraph{Well-founded recursion.}
+When the loop has a statically computable termination measure
+(e.g., a counter approaching a limit), the extractor can emit
+a \texttt{termination\_by} clause:
+
+\begin{lstlisting}[style=lean]
+def clear_loop (s : State) : State :=
+  if s.count < 10 then
+    clear_loop { s with
+      mem := s.mem.set s.count 0,
+      count := s.count + 1 }
+  else s
+termination_by 10 - s.count
+\end{lstlisting}
+
+The extractor looks for patterns of the form
+\texttt{*[ x < N -> ... x := x + 1 ]} and synthesizes the
+measure \texttt{N - x}.  If no pattern is recognized, it falls
+back to fuel-bounded recursion.
+
+%..................................................................
+\subsubsection{Parallel composition}
+%..................................................................
+
+CHP-3 parallel composition within a single process
+(\texttt{S1 , S2}) is sequentialized in the step function.  The
+CHP semantics guarantee that parallel branches operate on disjoint
+variables (no data races), so any order produces the same result.
+
+\begin{lstlisting}[style=chp]
+a := x + 1 , b := y + 2
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+let a := state.x + 1
+let b := state.y + 2
+{ state with a := a, b := b }
+\end{lstlisting}
+
+The extractor collects all assignments from both branches, checks
+that the written variables are disjoint (error if not), and emits
+them in textual order.  The disjointness check is a static property
+of well-formed CHP; the extractor verifies it and reports an error
+if violated.
+
+For parallel compositions involving channel operations (send/recv),
+the extractor interleaves them in an order consistent with the
+channel dependencies.  If both branches send on the same channel,
+this is a CHP error (detected by the elaborator).
+
+%..................................................................
+\subsubsection{Implementation in extract-lean.scm}
+%..................................................................
+
+The step-function generator (\texttt{emit-step-function}, lines
+1523--1584 of \texttt{extract-lean.scm}) currently handles:
+\begin{itemize}[nosep]
+\item \texttt{recv} $\to$ \texttt{let x := inputs.port}
+\item \texttt{assign} $\to$ \texttt{let x := expr}
+\item \texttt{send} $\to$ adds to output structure
+\item \texttt{seq} $\to$ chained let-bindings
+\end{itemize}
+
+To close the gap, add handlers for:
+\begin{itemize}[nosep]
+\item \texttt{sel}/\texttt{det-sel} $\to$ \texttt{if-then-else}
+  (recursive call on each branch body, merge state updates)
+\item \texttt{loop} $\to$ \texttt{Nat.rec} with fuel or
+  \texttt{termination\_by} (detect counter patterns)
+\item \texttt{par} $\to$ collect assignments, verify disjointness,
+  emit in textual order
+\item \texttt{var-decl} inside branches $\to$ \texttt{let} in Lean
+  (scoped to the branch)
+\end{itemize}
+
+Each handler returns a pair: the Lean code fragment and the set
+of state fields modified.  The parent handler merges modifications
+from all branches to construct the final state update.
 
 
 %% ====================================================================
