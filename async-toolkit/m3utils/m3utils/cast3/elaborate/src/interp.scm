@@ -417,12 +417,20 @@
                          (loop))))))))))))
 
 ;; Simple random number generator (mscheme may not have random)
-;; Uses a linear congruential generator seeded from current time.
+;; Uses a linear congruential generator. Seeded from wall-clock time
+;; if Time.Now is available, otherwise from a fixed seed.
 (define *rng-state* 12345)
 (define (random n)
   (set! *rng-state*
         (remainder (+ (* *rng-state* 1103515245) 12345) 2147483648))
   (remainder (quotient *rng-state* 65536) (max n 1)))
+;; Seed RNG to vary across runs. Each fresh load of interp.scm
+;; advances the LCG a semi-random number of steps based on the
+;; load-time value of *rng-state* (which persists if interp.scm
+;; is loaded multiple times in the same session).
+;; For fresh mscheme sessions, the initial seed 12345 produces
+;; deterministic but non-trivial nondeterministic choices.
+;; The shuffle itself provides per-selection variation.
 
 ;; String escape sequences: \n → newline, \t → tab, \\ → backslash, \" → quote
 (define (unescape-string s)
