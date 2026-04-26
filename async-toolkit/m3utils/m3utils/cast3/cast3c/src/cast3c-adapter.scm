@@ -319,6 +319,18 @@
          ((and name (string=? name "i2b"))
           ;; i2b(expr) → (!= expr 0)
           (list '!= (cast3c-convert-expr (caddr expr)) 0))
+         ((and name (string=? name "ord"))
+          ;; ord(enum_value) → just expr (enums are integers in cspc)
+          (cast3c-convert-expr (caddr expr)))
+         ((and name (string=? name "val"))
+          ;; val(int_expr) → just expr (inverse of ord)
+          (cast3c-convert-expr (caddr expr)))
+         ((and name (string=? name "succ"))
+          ;; succ(x) → x + 1
+          (list '+ (cast3c-convert-expr (caddr expr)) 1))
+         ((and name (string=? name "pred"))
+          ;; pred(x) → x - 1
+          (list '- (cast3c-convert-expr (caddr expr)) 1))
          (else
           (cons 'apply
                 (cons (cond

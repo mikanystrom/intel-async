@@ -1,10 +1,5 @@
 (* fp_add_mantissa.cast3 — Stage 3: Add or subtract aligned mantissas *)
 (*
- * NOTE: Degraded by LALR reduce-default bug.
- * Binary operators replaced with compound assignment.
- * Comparison guards replaced with boolean variables.
- * Function calls (unpack/pack) removed.
- *
  * Parameterized by E (exponent width) and M (mantissa width).
  *)
 
@@ -37,7 +32,7 @@ module FPAddMantissa;
              r_mant : bits[M + 3]  := 0;
          begin
 
-         [ g_not_special ->
+         [ sr.is_special = 0 ->
 
              var sign_a : bits[1]      := sr.r_sign;
                  sign_b : bits[1]      := inp{54:54};
@@ -47,15 +42,13 @@ module FPAddMantissa;
 
              r_sign := sign_a;
 
-             g_same_sign := true;  (* degraded: should be (sign_a = sign_b) *)
-             [ g_same_sign ->
-                 r_mant := mant_a; r_mant += mant_b
+             [ sign_a = sign_b ->
+                 r_mant := mant_a + mant_b
              [] else ->
-                 g_a_ge_b := true;  (* degraded: should be (mant_a >= mant_b) *)
-                 [ g_a_ge_b ->
-                     r_mant := mant_a; r_mant -= mant_b
+                 [ mant_a >= mant_b ->
+                     r_mant := mant_a - mant_b
                  [] else ->
-                     r_mant := mant_b; r_mant -= mant_a;
+                     r_mant := mant_b - mant_a;
                      r_sign := sign_b
                  ]
              ]

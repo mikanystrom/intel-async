@@ -3055,6 +3055,15 @@
          );;*tel
        )
 
+      ;; ord(x): enum → integer ordinal. In cspc, enums are already
+      ;; integers, so ord is the identity.  Same for val, succ, pred.
+      ((ord val)
+       (m3-compile-value pc 'native (caddr expr)))
+      ((succ)
+       (sa "(" (m3-compile-value pc 'native (caddr expr)) " + 1)"))
+      ((pred)
+       (sa "(" (m3-compile-value pc 'native (caddr expr)) " - 1)"))
+
       (else (error "unknown intrinsic : " expr))
       
       );;esac

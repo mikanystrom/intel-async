@@ -1,0 +1,36 @@
+// test_mem_loop.hex — 3-iteration loop with SW/LW
+// 0x00: ori $sp, $zero, 0xFFFC   (sp = 0xFFFC)
+341DFFFC
+// 0x04: sw $zero, 0($sp)         (mem[sp] = 0, counter init)
+AFa00000
+// 0x08: (LOOP) lw $t0, 0($sp)    (t0 = counter)
+8FA80000
+// 0x0C: nop (load delay)
+00000000
+// 0x10: slti $t1, $t0, 3         (t1 = t0 < 3)
+29090003
+// 0x14: beq $t1, $zero, EXIT     (if t1==0, exit → 0x30)
+11200005
+// 0x18: nop
+00000000
+// 0x1C: addiu $t0, $t0, 1        (t0++)
+25080001
+// 0x20: sw $t0, 0($sp)           (store back)
+AFA80000
+// 0x24: j LOOP                   (→ 0x08)
+08000002
+// 0x28: nop
+00000000
+// EXIT:
+// 0x2C: lw $a0, 0($sp)           (a0 = final counter)
+8FA40000
+// 0x30: nop
+00000000
+// 0x34: addiu $v0, $zero, 1      (print_int)
+24020001
+// 0x38: syscall
+0000000C
+// 0x3C: addiu $v0, $zero, 10     (exit)
+2402000A
+// 0x40: syscall
+0000000C

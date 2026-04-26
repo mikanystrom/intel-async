@@ -1,18 +1,26 @@
-% mips-seq — sequential monolithic MIPS processor
+% mips-seq — sequential monolithic MIPS processor simulation
 %
-% Depends on: mipslib (MipsTypes, MipsExecute, MipsArith)
-%
-% Contains: MipsSeq (monolithic processor), Loader (test harness).
-%
-% When cast3c integration is ready, these will be:
-%   import("mipslib")
-%   cast3_process("MipsSeq")
-%   cast3_process("Loader")
-%   cast3_simulation("sim")
-%
-% For now, the cast3 files are compiled by the cast3c driver
-% and the run-all-mips.sh test script.
+% Builds a standalone simulator:
+%   cd src && cm3 -override
+%   cd .. && cp /path/to/program.hex . && ./ARM64_DARWIN/sim
 
-% Source files in this package:
-%   MipsSeq.cast3    — monolithic sequential MIPS R3000
-%   Loader.cast3     — test harness (instruction loader + result sink)
+include(".top")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+
+import("libm3")
+import("cit_util")
+import("parseparams")
+import("cspsimlib")
+import("cspgrammar")
+
+_CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
+
+cast3_search_path(path_of(""))
+cast3_search_path(TOP & "/cast3/designs/minimips")
+
+cast3_process("MipsSeq")
+cast3_process("Loader")
+cast3_process("ResultSink")
+
+cast3_topology("MipsHarness")
+cast3_simulation("sim")
