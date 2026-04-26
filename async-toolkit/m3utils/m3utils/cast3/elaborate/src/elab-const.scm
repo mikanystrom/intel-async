@@ -24,6 +24,9 @@
         ((bool-lit) (cadr expr))
         ((string-lit) (cadr expr))
 
+        ;; Set-literal: return as-is (not a scalar constant)
+        ((set-literal) expr)
+
         ((ident)
          (let ((v (env-lookup env (cadr expr))))
            (if v

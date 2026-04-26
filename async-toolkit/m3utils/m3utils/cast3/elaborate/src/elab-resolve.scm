@@ -374,11 +374,19 @@
             ((not v) expr)
             ((number? v) `(int-lit ,v))
             ((boolean? v) `(bool-lit ,v))
+            ;; Set-literal bound directly
+            ((and (pair? v) (eq? (car v) 'set-literal)) v)
             ((and (pair? v) (eq? (car v) 'const-def))
              (let ((cv (eval-const (caddr v) env)))
                (cond ((number? cv) `(int-lit ,cv))
                      ((boolean? cv) `(bool-lit ,cv))
-                     (else expr))))
+                     ;; Set-literal: return as-is (used by set-member)
+                     ((and (pair? cv) (eq? (car cv) 'set-literal)) cv)
+                     ;; Raw value might be a set-literal
+                     (else (let ((raw (caddr v)))
+                             (if (and (pair? raw) (eq? (car raw) 'set-literal))
+                                 raw
+                                 expr))))))
             (else expr))))
 
         ;; Qualified — resolve const
@@ -394,6 +402,12 @@
                      ((boolean? cv) `(bool-lit ,cv))
                      (else expr))))
             (else expr))))
+
+        ;; Set-member: resolve both the test expression and the set reference
+        ((set-member)
+         (let ((test (resolve-expr (cadr expr) env))
+               (set-ref (resolve-expr (caddr expr) env)))
+           `(set-member ,test ,set-ref)))
 
         ;; Type-referencing ops — resolve the type arg
         ((bitsize bytesize first last)

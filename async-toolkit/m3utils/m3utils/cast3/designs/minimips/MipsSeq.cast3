@@ -60,6 +60,7 @@ module MipsSeq;
           in_delay_slot, exc_code,
           syscall_pending, syscall_num);
 
+
         // Syscall handling
         [ syscall_pending ->
             [ syscall_num = 1  -> print(reg[4])

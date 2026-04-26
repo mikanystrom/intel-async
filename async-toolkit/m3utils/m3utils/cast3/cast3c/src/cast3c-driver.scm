@@ -856,6 +856,34 @@
     (set! *cast3c-constants* (append consts *cast3c-constants*))
     (set! *cast3c-iface-constants*
           (append iface-consts *cast3c-iface-constants*))
+    ;; Also extract set-literal const-defs from parsed import files.
+    ;; These don't appear in the flat design because the elaborator
+    ;; doesn't include interface-level set constants in the flat output.
+    (if (and *elaborator-loaded*
+             (not (null? (*elab-parsed-files* 'keys))))
+        (for-each
+         (lambda (key)
+           (let ((fsexp (*elab-parsed-files* 'retrieve key)))
+             (if (and (pair? fsexp) (not (eq? fsexp '*hash-table-search-failed*)))
+                 (let walk ((items (cdr fsexp)))
+                   (if (pair? items)
+                       (let ((item (car items)))
+                         (if (and (pair? item)
+                                  (or (eq? (car item) 'interface)
+                                      (eq? (car item) 'module)))
+                             (for-each
+                              (lambda (decl)
+                                (if (and (pair? decl) (eq? (car decl) 'const-def)
+                                         (string? (cadr decl))
+                                         (pair? (caddr decl))
+                                         (eq? (car (caddr decl)) 'set-literal))
+                                    (if (not (assoc (cadr decl) *cast3c-constants*))
+                                        (set! *cast3c-constants*
+                                              (cons (cons (cadr decl) (caddr decl))
+                                                    *cast3c-constants*)))))
+                              (cddr item)))
+                         (walk (cdr items))))))))
+         (*elab-parsed-files* 'keys)))
     (if (not (null? consts))
         (begin
           (display (string-append "cast3c: registered "
