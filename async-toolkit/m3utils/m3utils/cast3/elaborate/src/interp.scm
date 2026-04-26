@@ -293,7 +293,9 @@
 
 (define (env-set env name val)
   ;; Insert binding into top scope hash table. Returns env (unchanged identity).
-  ((car env) 'update-entry! name (vector val))
+  ;; Use add-entry! (O(1) cons to front) instead of update-entry! (O(k) delete+add).
+  ;; Shadowing works naturally: assoc finds the first match in the bucket chain.
+  ((car env) 'add-entry! name (vector val))
   env)
 
 (define (env-update! env name val)
@@ -850,10 +852,11 @@
      (let ((name (cadr expr)))
        (let ((val (env-lookup-or-not-found env name)))
          (if (eq? val *env-not-found*)
-             ;; Fall back to imported constants
-             (let ((cpair (assoc name *interp-constants*)))
-               (if cpair (cdr cpair)
-                   (error (string-append "Undefined variable: " name))))
+             ;; Fall back to imported constants (O(1) hash table)
+             (let ((cval (interp-constant-lookup name)))
+               (if (eq? cval *env-not-found*)
+                   (error (string-append "Undefined variable: " name))
+                   cval))
              val))))
 
     ;; Arithmetic
@@ -1264,11 +1267,11 @@
        (if (and (pair? base-expr) (eq? (car base-expr) 'ident))
            (let* ((mod-name (cadr base-expr))
                   (qual-name (string-append mod-name "." field))
-                  (cpair (assoc qual-name *interp-constants*)))
-             (if cpair (cdr cpair)
+                  (cval (interp-constant-lookup qual-name)))
+             (if (not (eq? cval *env-not-found*)) cval
                  ;; Try unqualified
-                 (let ((fpair (assoc field *interp-constants*)))
-                   (if fpair (cdr fpair)
+                 (let ((fval (interp-constant-lookup field)))
+                   (if (not (eq? fval *env-not-found*)) fval
                        ;; Fall through to record field access
                        (let ((base (eval-expr base-expr env channels)))
                          (if (pair? base)
@@ -3620,7 +3623,18 @@
 ;; their func-def nodes in *proc-table* under both short and qualified names.
 
 (define *interp-loaded-modules* '())  ;; cycle/duplicate detection
-(define *interp-constants* '())       ;; imported constants: ((name . value) ...)
+(define *interp-constants-ht* (make-string-hash-table 256))
+(define *interp-constants* '())       ;; legacy alist (kept for iteration)
+
+;; O(1) constant lookup — returns *env-not-found* sentinel if not found
+(define (interp-constant-lookup name)
+  (let ((v (*interp-constants-ht* 'retrieve name)))
+    (if (eq? v '*hash-table-search-failed*) *env-not-found* v)))
+
+;; Add a constant (updates both ht and alist)
+(define (interp-constant-set! name val)
+  (*interp-constants-ht* 'add-entry! name val)
+  (set! *interp-constants* (cons (cons name val) *interp-constants*)))
 
 ;; Extract a string name from an import target, which may be:
 ;;   "Name"  or  (ident "Name")
@@ -3701,9 +3715,7 @@
                                                             (eq? (car p) 'param)))
                                                    (cadr p) #f)))
                                    (if (and pname (car vs))
-                                       (set! *interp-constants*
-                                             (cons (cons pname (car vs))
-                                                   *interp-constants*)))
+                                       (interp-constant-set! pname (car vs)))
                                    (ploop (cdr ps) (cdr vs)))))))))
                (cdr sexp)))))))
 
@@ -3760,17 +3772,17 @@
            (b (eval-const-expr (caddr expr))))
        (if (and a b) (bitwise-ior a b) #f)))
     ((eq? (car expr) 'ident)
-     (let ((cpair (assoc (cadr expr) *interp-constants*)))
-       (if cpair (cdr cpair) #f)))
+     (let ((v (interp-constant-lookup (cadr expr))))
+       (if (eq? v *env-not-found*) #f v)))
     ;; set-literal: (set-literal type-expr "member1" "member2" ...)
     ;; Evaluate to a bitmask: (1 << val1) | (1 << val2) | ...
     ((eq? (car expr) 'set-literal)
      (let sloop ((names (cddr expr)) (mask 0))
        (if (null? names) mask
-           (let ((val (if (string? (car names))
-                          (let ((cpair (assoc (car names) *interp-constants*)))
-                            (if cpair (cdr cpair) #f))
-                          (eval-const-expr (car names)))))
+           (let* ((raw (if (string? (car names))
+                           (interp-constant-lookup (car names))
+                           (eval-const-expr (car names))))
+                  (val (if (eq? raw *env-not-found*) #f raw)))
              (if val (sloop (cdr names)
                             (bitwise-ior mask (arithmetic-shift 1 val)))
                  #f)))))  ;; if any member can't be resolved, fail
@@ -3801,11 +3813,8 @@
                     (val (eval-const-expr (caddr node))))
                (if val
                    (begin
-                     (set! *interp-constants*
-                           (cons (cons name val) *interp-constants*))
-                     (set! *interp-constants*
-                           (cons (cons (string-append qual-prefix "." name) val)
-                                 *interp-constants*))))))
+                     (interp-constant-set! name val)
+                     (interp-constant-set! (string-append qual-prefix "." name) val)))))
             ;; type-def with represents-type: extract encoding values
             ((and (eq? (car node) 'type-def)
                   (>= (length node) 3)
@@ -3822,9 +3831,7 @@
                       (if (and (pair? entry)
                                (string? (car entry))
                                (number? (cadr entry)))
-                          (set! *interp-constants*
-                                (cons (cons (car entry) (cadr entry))
-                                      *interp-constants*))))
+                          (interp-constant-set! (car entry) (cadr entry))))
                     (cdr enc)))))
             ;; type-def with enum-type: register names by position
             ((and (eq? (car node) 'type-def)
@@ -3835,9 +3842,7 @@
                (if (not (null? names))
                    (begin
                      (if (string? (car names))
-                         (set! *interp-constants*
-                               (cons (cons (car names) idx)
-                                     *interp-constants*)))
+                         (interp-constant-set! (car names) idx))
                      (eloop (cdr names) (+ idx 1))))))
             (else #f))
           ;; Recurse into children
