@@ -1,1 +1,21 @@
-../MipsSeqTest.cast3
+// MipsSeqTest.cast3 — Test harness for MipsSeq.
+// ResetDriver sends on RESET to start the processor.
+// On exit syscall, MipsSeq blocks on RESET again -> deadlock -> sim ends.
+
+interface MipsSeqTest;
+  type T <: process ();
+end MipsSeqTest.
+
+module MipsSeqTest;
+  import MipsSeq;
+  import ResetDriver;
+
+  reveal T = process () =
+  subcells {
+    var reset_chan := new(channel(1));
+    var driver := new(ResetDriver.T(reset_chan));
+    var cpu    := new(MipsSeq.T(reset_chan));
+  }
+  end;
+begin
+end MipsSeqTest.

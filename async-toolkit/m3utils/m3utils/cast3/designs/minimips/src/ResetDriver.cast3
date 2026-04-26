@@ -1,1 +1,13 @@
-../ResetDriver.cast3
+// ResetDriver.cast3 — sends a single reset pulse.
+// Used as test harness for MipsSeq.
+
+interface ResetDriver;
+  type T <: process (+R : port bool);
+end ResetDriver.
+
+module ResetDriver;
+  reveal T = process
+    chp { begin R ! true end }
+  end;
+begin
+end ResetDriver.

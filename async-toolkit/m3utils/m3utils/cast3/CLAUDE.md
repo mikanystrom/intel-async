@@ -39,6 +39,18 @@ done right so it can be built on tomorrow. NO SHORTCUTS.
    numbers? `SchemeStubs("Random")`. Do NOT reimplement M3
    functionality in pure Scheme. See AGENTS.md for details.
 
+10. **Semantic errors are FATAL. No exceptions.** If the compiler,
+    elaborator, or interpreter detects a semantic violation — type
+    mismatch, duplicate override, undeclared variable, invalid
+    guard overlap, anything — it STOPS and REJECTS the program.
+    No warnings that continue. No "ignoring" and carrying on.
+    No guessing what the programmer meant. No invented workarounds.
+    If the semantics is wrong, the tool prints an error and exits
+    with a non-zero status. Every "warning" in the codebase that
+    describes a semantic violation is a bug — it should be an error.
+    This applies to ALL tools: cast3fe, cast3c, the elaborator,
+    the interpreter, the synthesizer.
+
 ## What This Project Is
 
 - **CAST-3**: Structural hardware description language with Modula-3's module system (interfaces, modules, generics, qualified imports).
@@ -152,6 +164,17 @@ Must complete with zero errors and zero `sorry` markers.
 Mathlib is available (`require mathlib` in lakefile.lean). Use it.
 `omega`, `fin_cases`, `Nat.mod_def`, `Rat` — don't reinvent
 number theory. `import Mathlib.Tactic` gets most tactics.
+
+**CRITICAL: Hand-written Lean is NOT correctness evidence.**
+Only mechanically extracted Lean (from `.cast3` source via
+`extract-lean.scm`) may be cited as proof of design correctness.
+Hand-written Lean code is permitted for testing, prototyping
+proof strategies, and developing the extraction infrastructure,
+but it does NOT prove anything about the actual hardware design.
+The design source is `.cast3` — if the Lean doesn't come from
+the `.cast3`, it's a second source of truth that can diverge
+(and has). Never claim a design is "verified" based on
+hand-written Lean.
 
 ### Run Tests
 
