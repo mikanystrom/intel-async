@@ -1,0 +1,579 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb}
+
+\lstdefinestyle{chp}{
+  basicstyle=\small\ttfamily,
+  keywordstyle=\bfseries,
+  commentstyle=\color{gray},
+  stringstyle=\color{brown},
+  showstringspaces=false,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible
+}
+
+\lstdefinestyle{lean}{
+  basicstyle=\small\ttfamily,
+  keywordstyle=\bfseries\color{blue!70!black},
+  commentstyle=\color{gray},
+  morekeywords={def,theorem,structure,inductive,where,let,match,with,sorry,namespace,open,import,deriving,Decidable},
+  frame=single,
+  breaklines=true,
+  columns=fullflexible
+}
+
+\title{CAST-3 / CHP-3 Lean Extraction:\\Design and Architecture}
+\author{Mika Nystr\"om}
+\date{April 25, 2026}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%% ====================================================================
+\section{Introduction}
+%% ====================================================================
+
+The CAST-3 hardware description language uses CHP-3 (Communicating
+Hardware Processes) as its behavioral sub-language.  Designs written
+in CHP-3 describe asynchronous circuits at a high level: processes
+communicate via channels using send/receive operations, guarded
+selections determine control flow, and repetition provides looping.
+
+To verify that these designs are correct, we extract them into
+Lean~4, a dependently typed proof assistant.  This document describes
+the architecture of the extraction: how CHP-3 constructs map to
+Lean types, how the extraction is implemented, and what remains to
+be done.
+
+The extraction serves three purposes:
+\begin{enumerate}
+\item \textbf{Syntax preservation:} faithfully represent the CHP-3
+  AST in Lean, enabling structural reasoning about programs.
+\item \textbf{Executable step functions:} generate state-transition
+  functions that can be evaluated in Lean, enabling simulation and
+  testing within the proof environment.
+\item \textbf{Refinement verification:} express and verify that a
+  pipelined implementation refines a sequential specification,
+  using Burch--Dill style or Galois-connection arguments.
+\end{enumerate}
+
+
+%% ====================================================================
+\section{Type System Mapping}
+%% ====================================================================
+
+CHP-3 types map to Lean types as follows.
+
+\subsection{Numeric types}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{CHP-3 type} & \textbf{Lean type} & \textbf{Notes} \\
+\midrule
+\texttt{nat[N]}      & \texttt{Fin (N+1)} or \texttt{BitVec N} & bounded natural \\
+\texttt{bits[N]}     & \texttt{BitVec N}  & fixed-width bitvector \\
+\texttt{sbits[N]}    & \texttt{BitVec N}  & signed interpretation \\
+\texttt{bool}        & \texttt{Bool}      & \\
+\texttt{nat}         & \texttt{Nat}       & unbounded \\
+\texttt{int}         & \texttt{Int}       & unbounded \\
+\texttt{nat[lo..hi]} & \texttt{Fin (hi-lo+1)} & subrange \\
+\bottomrule
+\end{tabular}
+\caption{Numeric type mapping}
+\end{table}
+
+For hardware verification, \texttt{BitVec N} is preferred because
+it captures overflow and truncation semantics.  Mathlib provides
+extensive \texttt{BitVec} support.
+
+\subsection{Record types}
+
+CHP-3 records map to Lean structures:
+
+\begin{lstlisting}[style=chp,caption={CHP-3 record}]
+type ieee_fields = record
+  sign : bits[1];
+  exp  : bits[8];
+  mant : bits[23]
+end;
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean,caption={Lean structure}]
+structure IeeeFields where
+  sign : BitVec 1
+  exp  : BitVec 8
+  mant : BitVec 23
+  deriving Decidable, Repr
+\end{lstlisting}
+
+The MSB-first packing convention is captured by a \texttt{pack}
+function: \texttt{pack : IeeeFields → BitVec 32}.
+
+\subsection{Enum and represents types}
+
+CHP-3 enums with explicit encoding map to Lean inductives with
+a \texttt{toNat} function:
+
+\begin{lstlisting}[style=lean,caption={Enum with explicit encoding}]
+inductive Opcode where
+  | OP_SPECIAL | OP_J | OP_JAL | OP_BEQ ...
+  deriving DecidableEq
+
+def Opcode.toNat : Opcode → Nat
+  | .OP_SPECIAL => 0
+  | .OP_J => 2
+  | .OP_JAL => 3
+  ...
+\end{lstlisting}
+
+\subsection{Array types}
+
+CHP-3 arrays map to Lean's \texttt{Array} or \texttt{Vector}:
+\begin{lstlisting}[style=lean]
+-- array [0..31] of bits[32]
+abbrev RegFile := Fin 32 → BitVec 32
+\end{lstlisting}
+
+Using \texttt{Fin n → α} provides functional update and
+decidable equality without explicit indexing bounds checks.
+
+\subsection{Channel types}
+
+Channels are not types in Lean --- they are communication
+primitives modeled at the semantic level (Section~\ref{sec:channels}).
+
+
+%% ====================================================================
+\section{Expression Mapping}
+%% ====================================================================
+
+CHP-3 expressions map directly to Lean expressions.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{CHP-3} & \textbf{Lean} & \textbf{Notes} \\
+\midrule
+\texttt{a + b}  & \texttt{a + b} & on \texttt{BitVec} or \texttt{Nat} \\
+\texttt{a - b}  & \texttt{a - b} & \\
+\texttt{a * b}  & \texttt{a * b} & \\
+\texttt{a / b}  & \texttt{a / b} & truncated division \\
+\texttt{a \% b} & \texttt{a \% b} & truncated modulo \\
+\texttt{a \& b} & \texttt{a \&\&\& b} & BitVec AND \\
+\texttt{a | b}  & \texttt{a ||| b} & BitVec OR \\
+\texttt{a \^\ b} & \texttt{a \^{}\^{}\^{} b} & BitVec XOR \\
+\texttt{a << n} & \texttt{a <<< n} & BitVec shift left \\
+\texttt{a >> n} & \texttt{a >>> n} & BitVec shift right \\
+\texttt{\~{}a}  & \texttt{~~~a} & BitVec complement \\
+\texttt{a\{hi:lo\}} & \texttt{a.extractLsb hi lo} & bit range \\
+\texttt{a.field} & \texttt{a.field} & record field access \\
+\texttt{a[i]}   & \texttt{a i} or \texttt{a[i]} & array/function access \\
+\bottomrule
+\end{tabular}
+\caption{Expression mapping}
+\end{table}
+
+Comparison operators (\texttt{=}, \texttt{<}, etc.) produce
+\texttt{Bool} in Lean; CHP-3 uses \texttt{b2i}/\texttt{i2b}
+for explicit conversion between bool and integer.
+
+
+%% ====================================================================
+\section{Statement Mapping}
+\label{sec:statements}
+%% ====================================================================
+
+CHP-3 statements map to state-transition functions in Lean.
+The key insight: a CHP process is a state machine.  Each
+iteration of the main loop reads inputs, updates state, and
+produces outputs.
+
+\subsection{Assignment}
+
+\begin{lstlisting}[style=chp]
+x := expr;
+\end{lstlisting}
+
+Maps to a state update:
+\begin{lstlisting}[style=lean]
+{ state with x := expr }
+\end{lstlisting}
+
+\subsection{Send and receive}
+
+\begin{lstlisting}[style=chp]
+Port ! expr;     (* send *)
+Port ? var;      (* receive *)
+\end{lstlisting}
+
+In the step-function model, sends produce output values and
+receives consume input values:
+
+\begin{lstlisting}[style=lean]
+structure Inputs where
+  port_in : BitVec 32
+
+structure Outputs where
+  port_out : BitVec 32
+
+def step (s : State) (i : Inputs) : State × Outputs :=
+  let result := compute s i.port_in
+  ({ s with ... }, { port_out := result })
+\end{lstlisting}
+
+\subsection{Selection}
+\label{sec:selection}
+
+Deterministic selection maps to pattern matching or
+\texttt{if-then-else}:
+
+\begin{lstlisting}[style=chp]
+[ guard1 -> body1
+[] guard2 -> body2
+[] else -> body3
+]
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+if guard1 then body1
+else if guard2 then body2
+else body3
+\end{lstlisting}
+
+Nondeterministic selection (\texttt{:} separator) requires
+a nondeterminism monad or existential quantification in proofs.
+
+\subsection{Repetition}
+
+\begin{lstlisting}[style=chp]
+*[ guard -> body ]   (* guarded loop: exits when guard false *)
+*[ body ]            (* infinite loop: sugar for *[ true -> body ] *)
+\end{lstlisting}
+
+Guarded loops map to \texttt{Nat.rec} or \texttt{while} loops
+with a fuel bound.  Infinite loops map to stream/colist types
+representing potentially unbounded behavior.
+
+\subsection{Parallel composition}
+
+\begin{lstlisting}[style=chp]
+S1 , S2       (* parallel *)
+\end{lstlisting}
+
+In the AST representation, parallel composition is recorded
+structurally.  In the step-function model, parallel statements
+within a single process are sequentialized (CHP semantics
+guarantee no data races on disjoint variables).
+
+
+%% ====================================================================
+\section{Process and Channel Semantics}
+\label{sec:channels}
+%% ====================================================================
+
+\subsection{Process as state machine}
+
+A CHP-3 process is modeled in Lean as a state machine with three
+components:
+
+\begin{lstlisting}[style=lean]
+structure Process (S I O : Type) where
+  init : S                        -- initial state
+  step : S → I → S × O           -- transition function
+  done : S → Bool                 -- termination predicate
+\end{lstlisting}
+
+The \texttt{step} function consumes one set of inputs and produces
+one set of outputs per cycle.  This is the ``synchronous
+abstraction'' of the asynchronous CHP semantics.
+
+\subsection{Channel connection}
+
+Two processes connected by a channel are composed by feeding the
+output of one into the input of the other:
+
+\begin{lstlisting}[style=lean]
+def compose (p1 : Process S1 I1 (O1 × C)) (p2 : Process S2 (I2 × C) O2)
+    : Process (S1 × S2) (I1 × I2) (O1 × O2) :=
+  { init := (p1.init, p2.init),
+    step := fun (s1, s2) (i1, i2) =>
+      let (s1', (o1, c)) := p1.step s1 i1
+      let (s2', o2) := p2.step s2 (i2, c)
+      ((s1', s2'), (o1, o2)),
+    done := fun (s1, s2) => p1.done s1 && p2.done s2 }
+\end{lstlisting}
+
+\subsection{Topology extraction}
+
+The subcells block in a CHP-3 design defines the process
+interconnection topology.  The extractor (\texttt{extract-lean.scm})
+generates a ``wiring'' file that declares channels and connections
+as a Lean structure, enabling compositional reasoning.
+
+
+%% ====================================================================
+\section{Refinement Verification}
+%% ====================================================================
+
+The primary verification goal: \emph{the pipeline implementation
+refines the sequential specification.}
+
+\subsection{Burch--Dill methodology}
+
+For a pipeline with $n$ stages, the Burch--Dill approach
+establishes refinement via:
+
+\begin{enumerate}
+\item An abstraction function $\alpha : S_{\text{pipe}} \to S_{\text{seq}}$
+  that maps pipeline state to sequential state.
+\item A commuting diagram: for any pipeline state $s$ and input $i$,
+\[
+  \alpha(\text{step}_{\text{pipe}}(s, i)) = \text{step}_{\text{seq}}(\alpha(s), i)
+\]
+\end{enumerate}
+
+In Lean, this is expressed as a theorem:
+
+\begin{lstlisting}[style=lean]
+theorem pipeline_refines_seq :
+    ∀ s i, alpha (pipe.step s i) = seq.step (alpha s) i := by
+  intro s i
+  simp [pipe.step, seq.step, alpha]
+  ...
+\end{lstlisting}
+
+\subsection{Galois connections}
+
+For designs with lossy abstraction (e.g., floating-point rounding),
+the extraction supports Galois connections:
+$\alpha \circ \gamma \leq \text{id}$ and $\text{id} \leq \gamma \circ \alpha$.
+The \texttt{GaloisConnection.lean} file provides the framework.
+
+
+%% ====================================================================
+\section{Generic Parameters}
+%% ====================================================================
+
+CHP-3 generics map to Lean's universal quantification:
+
+\begin{lstlisting}[style=chp]
+interface FPAddGeneric(E : nat; M : nat);
+  ...
+end FPAddGeneric.
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+def FPAddGeneric (E M : Nat) : ... :=
+  ...
+
+-- Instantiation
+def FPAddSP := FPAddGeneric 8 23
+\end{lstlisting}
+
+The elaborator resolves generic parameters before extraction,
+so the extractor sees fully instantiated types.  For
+parameterized proofs, the Lean definitions retain the parameters
+as arguments.
+
+
+%% ====================================================================
+\section{Current Implementation: \texttt{extract-lean.scm}}
+%% ====================================================================
+
+The extraction is implemented in 1,728 lines of Scheme
+(\texttt{cast3/elaborate/src/extract-lean.scm}), running in
+the mscheme interpreter.
+
+\subsection{Architecture}
+
+The extractor operates on the elaborated S-expression
+representation (after the parser and elaborator have resolved
+all types, imports, and generic parameters).  It walks the
+S-expression tree and emits Lean~4 source code.
+
+\subsection{Output formats}
+
+\begin{enumerate}
+\item \textbf{AST definition:} the entire design as a value of
+  type \texttt{Cast3.Cast3File}, using the constructors defined
+  in \texttt{Cast3.Syntax}.  This is the ``raw'' representation.
+
+\item \textbf{Per-subcell decomposition:} for multi-process
+  designs, separate files for each subcell's CHP body, ports,
+  and the top-level wiring topology.
+
+\item \textbf{Step functions:} executable Lean functions
+  (\texttt{State → Inputs → State × Outputs}) for processes
+  with simple CHP bodies (sequential recv/send/assign patterns).
+
+\item \textbf{Abstraction pairs:} for designs with
+  \texttt{abstraction} declarations, emits $\alpha$/$\gamma$
+  functions as Lean definitions.
+\end{enumerate}
+
+\subsection{Coverage}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Category} & \textbf{Constructors handled} \\
+\midrule
+Expressions      & 49 \\
+Types            & 14 \\
+Statements       & 25 \\
+Declarations     & 6 \\
+Top-level forms  & 4 \\
+\bottomrule
+\end{tabular}
+\caption{Extraction coverage by category}
+\end{table}
+
+\subsection{Known gaps}
+
+\begin{itemize}
+\item \textbf{Production-rule sets (PRS):} emitted as opaque
+  strings, not structurally analyzed.
+\item \textbf{Complex control flow in step functions:}
+  nested selections, multi-way loops, and parallel composition
+  within step functions emit \texttt{sorry} placeholders.
+\item \textbf{M3 method syntax:} constructors exist in
+  \texttt{Syntax.lean} but extraction is untested.
+\end{itemize}
+
+
+%% ====================================================================
+\section{Lean Formalization Structure}
+%% ====================================================================
+
+The Lean formalization lives in \texttt{cast3/formal/Cast3/} and
+is built with Lake (Lean~4 build system), using Mathlib~v4.16.0.
+
+\subsection{Core files}
+
+\begin{itemize}
+\item \texttt{Basic.lean} --- identifier types, direction enum,
+  encoding strategy
+\item \texttt{Syntax.lean} --- complete AST definition (350+ lines,
+  86 expression constructors, 25 statement constructors)
+\item \texttt{RTL.lean} --- hardware register/combinational semantics
+\end{itemize}
+
+\subsection{Proofs}
+
+22 proof files covering:
+\begin{itemize}
+\item Pipeline refinement (MIPS, FP add, FP mul)
+\item Elastic buffer insertion and slack elasticity
+\item Datapath correctness (FP add, FP mul, SHA-256)
+\item Network semantics and CDC FIFO correctness
+\item Galois connections for abstraction
+\item Compositionality (stage refinement, pipeline decomposition)
+\end{itemize}
+
+\subsection{Generated files}
+
+58 auto-generated files from \texttt{extract-lean.scm}:
+\begin{itemize}
+\item CHP body extractions (\texttt{*\_CHP.lean})
+\item Wiring topologies (\texttt{*\_Wiring.lean})
+\item Executable step functions (\texttt{*\_Step.lean})
+\item Abstraction functions (\texttt{*\_to\_*.lean})
+\end{itemize}
+
+
+%% ====================================================================
+\section{Implementation Plan}
+%% ====================================================================
+
+\subsection{Phase 1: Type system (done)}
+
+Core types (\texttt{BitVec}, structures, enums) are defined
+in \texttt{Syntax.lean} and used throughout the proofs.
+
+\subsection{Phase 2: Step function generation (partial)}
+
+Currently handles simple sequential patterns.  Extending to:
+\begin{itemize}
+\item Multi-way selections (decision trees)
+\item Counted loops (\texttt{for i := lo to hi})
+\item Record constructor expressions
+\item Array constructor expressions
+\end{itemize}
+
+\subsection{Phase 3: Refinement automation}
+
+\begin{itemize}
+\item Template-based proof generation for pipeline refinement
+\item Abstraction function synthesis from CHP annotations
+\item Integration with Mathlib tactics (\texttt{omega}, \texttt{decide})
+\end{itemize}
+
+\subsection{Phase 4: Composition}
+
+\begin{itemize}
+\item Multi-process composition from topology
+\item Hierarchical refinement (pipeline of pipelines)
+\item Clock-domain crossing proofs
+\end{itemize}
+
+\subsection{Effort estimates}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{llr}
+\toprule
+\textbf{Phase} & \textbf{Scope} & \textbf{Effort} \\
+\midrule
+Phase 2 completion & step function edge cases & 2 weeks \\
+Phase 3            & refinement automation    & 4 weeks \\
+Phase 4            & composition framework    & 4 weeks \\
+\bottomrule
+\end{tabular}
+\caption{Estimated effort by phase}
+\end{table}
+
+\newpage
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+
+\bibitem{martin2018}
+A.~J.~Martin, M.~Nystr\"om, and P.~Prakash,
+``An asynchronous MIPS processor in 28nm,''
+\textit{IEEE International Symposium on Asynchronous Circuits and Systems}, 2018.
+
+\bibitem{burch-dill}
+J.~R.~Burch and D.~L.~Dill,
+``Automatic verification of pipelined microprocessor control,''
+\textit{CAV}, 1994.
+
+\bibitem{hoare-csp}
+C.~A.~R.~Hoare,
+\textit{Communicating Sequential Processes},
+Prentice-Hall, 1985.
+
+\bibitem{lean4}
+L.~de~Moura and S.~Ullrich,
+``The Lean~4 theorem prover and programming language,''
+\textit{CADE}, 2021.
+
+\bibitem{mathlib4}
+The Mathlib Community,
+``Mathlib: a unified library of mathematics formalized,''
+2023--2026.
+
+\end{thebibliography}
+
+\end{document}
