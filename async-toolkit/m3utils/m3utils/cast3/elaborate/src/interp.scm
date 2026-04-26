@@ -3582,13 +3582,11 @@
              result)
 
             (else
-             (display (string-append "WARNING: unexpected result status '"
-                                     (if (pair? result)
-                                         (symbol->string (car result))
-                                         "#<not-pair>")
-                                     "' at step " (number->string steps)))
-             (newline)
-             result))))
+             (error (string-append "Unexpected result status '"
+                                   (if (pair? result)
+                                       (symbol->string (car result))
+                                       "#<not-pair>")
+                                   "' at step " (number->string steps)))))))
 
     ;; Start execution
     (let ((initial-result (interp-stmt chp env channels '())))

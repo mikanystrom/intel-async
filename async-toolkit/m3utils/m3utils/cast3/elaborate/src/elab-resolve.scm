@@ -1143,8 +1143,8 @@
       ((and (pair? name-spec) (eq? (car name-spec) 'as))
        (env-from-import! env ir (cadr name-spec) (caddr name-spec)))
       (else
-       (elab-warning (string-append
-        "elaborate warning: unrecognized from-import name spec")))))
+       (elab-error (string-append
+        "Unrecognized from-import name spec")))))
    names))
 
 ;; ===================================================================

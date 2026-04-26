@@ -162,13 +162,11 @@
       (if (number? w) w 8)))
    ((and (pair? ty) (eq? (car ty) 'named-type))
     (let ((r (synth-resolve-named-type (cadr ty)))) (if r (type-width r) 32)))
-   ;; Unbounded nat/int: default to 32 bits with warning
+   ;; Unbounded nat/int: cannot synthesize without concrete width
    ((and (pair? ty) (eq? (car ty) 'nat-unbounded))
-    (display "synth-rtl warning: unbounded nat defaults to 32 bits")
-    (display " — use nat[lo..hi] for precise width") (newline) 32)
+    (error "synth-rtl: unbounded nat cannot be synthesized — use nat[lo..hi] for concrete width"))
    ((and (pair? ty) (eq? (car ty) 'int-unbounded))
-    (display "synth-rtl warning: unbounded int defaults to 32 bits (signed)")
-    (display " — use int[lo..hi] for precise width") (newline) 32)
+    (error "synth-rtl: unbounded int cannot be synthesized — use int[lo..hi] for concrete width"))
    ;; Process-type (appears in port declarations): default to 0
    ((and (pair? ty) (memq (car ty) '(process-type open-array-type)))
     0)
@@ -413,10 +411,10 @@
                                "not yet supported (fork/join deferred to Phase C)")))))
 
                 (else
-                 ;; Unknown — warn and skip
-                 (display (string-append "synth-rtl warning: skipping unknown stmt "
-                                         (stringify (car stmt)) NL))
-                 (loop-stmts rest cur-name cur-actions acc))))))))
+                 ;; Unknown statement: fatal error
+                 (error (string-append "synth-rtl: unknown statement '"
+                                       (stringify (car stmt))
+                                       "' during synthesis")))))))))
 
 ;; Extract a guard arm: (guard cond-expr stmt ...) or (else-guard stmt ...)
 ;; Returns: (guard-arm cond-expr actions)
@@ -1664,8 +1662,9 @@
                         (map (lambda (name)
                                (let ((entry (synth-lookup-func name)))
                                  (if entry (emit-sv-function name entry)
-                                     (string-append "  // WARNING: function "
-                                                    name " not found" NL))))
+                                     (error (string-append
+                                      "synth-rtl: function '" name
+                                      "' not found during synthesis")))))
                              call-names)))
                      (sv (emit-mg-sv-module
                            mod-name ports vars data-cycles mg

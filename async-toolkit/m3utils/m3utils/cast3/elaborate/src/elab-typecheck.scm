@@ -413,13 +413,10 @@
                    (if info
                        (let ((ty (resolve-type-fully (unwrap-type info) type-env)))
                          (if (enum-type? ty)
-                             (begin
-                               (display "WARNING: enum value '")
-                               (display (cadr operand))
-                               (display "' used in arithmetic expression in module ")
-                               (display mod-name)
-                               (display ".")
-                               (newline))))))))
+                             (elab-error (string-append
+                               "Enum value '" (cadr operand)
+                               "' used in arithmetic expression in module "
+                               mod-name "."))))))))
              (cdr expr)))
           (else #f)))))
 
@@ -1489,7 +1486,7 @@
            ;;  No runtime error."  Send has assignment semantics (§12.1).
            #f)
           ((error)
-           (elab-warning (string-append
+           (elab-error (string-append
             "Send type mismatch: value type " (type->string vt)
             " on port type " (type->string ct)
             " in module " mod-name ".")))))))
@@ -2504,9 +2501,9 @@
               (let* ((m (car ms))
                      (val (if (and (pair? m) (pair? (cdr m))) (cadr m) #f)))
                 (if (and val (member val seen))
-                    (elab-warning (string-append
-                     "Warning: explicit encoding for type '"
-                     type-name "' is not injective."))
+                    (elab-error (string-append
+                     "Explicit encoding for type '"
+                     type-name "' is not injective.")))
                     (loop (cdr ms) (if val (cons val seen) seen)))))))))
 
 ;; Check that a revealed process has matching ports

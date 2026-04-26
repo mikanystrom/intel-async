@@ -564,13 +564,10 @@
                            (if (null? rest) acc
                                (fold (cdr rest) (list '| acc (car rest)))))))))))
 
-    ;; Default: unknown expression node — warn and convert children
+    ;; Default: unknown expression node — fatal error
     (else
-     (display "cast3c warning: unknown expression node '")
-     (display (car expr))
-     (display "'")
-     (newline)
-     (cons (car expr) (map cast3c-convert-expr (cdr expr))))))
+     (error (string-append "cast3c: unknown expression node '"
+                           (symbol->string (car expr)) "'")))))
 
 
 ;; ===================================================================

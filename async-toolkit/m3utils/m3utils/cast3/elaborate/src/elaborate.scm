@@ -738,14 +738,14 @@
                                (case (car bdecl)
                                  ((type-opaque)
                                   (if (not (member bname revealed-names))
-                                      (elab-warning (string-append
+                                      (elab-error (string-append
                                        "Export completeness: opaque type '"
                                        bname "' in interface '" intf-name
                                        "' has no revelation in module '"
                                        mod-name "'."))))
                                  ((func-external)
                                   (if (not (member bname revealed-names))
-                                      (elab-warning (string-append
+                                      (elab-error (string-append
                                        "Export completeness: external procedure '"
                                        bname "' in interface '" intf-name
                                        "' has no body in module '"
