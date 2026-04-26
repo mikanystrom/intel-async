@@ -171,7 +171,7 @@
                                 (lambda(a f)(handle-actual sfx a f))
                                 actuals formals)))
 
-              (if (not null? ftype)
+              (if (not (null? ftype))
                   (define-var! syms f-inst-nam ftype))
               
               (dis "copyinout " (stringify copyinout) dnl)

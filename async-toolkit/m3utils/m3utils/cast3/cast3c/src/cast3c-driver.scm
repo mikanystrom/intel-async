@@ -882,6 +882,10 @@
     ((and (eq? (car sexp) 'bool-lit)
           (pair? (cdr sexp)))
      (if (cadr sexp) 1 0))
+    ;; SKIP type descriptor nodes — they use #f/#t as flags, not values.
+    ;; (integer signed const width attrs), (boolean const)
+    ((memq (car sexp) '(integer boolean))
+     sexp)
     (else (map cast3c-convert-bool-lits sexp))))
 
 ;; Substitute (ident "NAME") with constant value where NAME is a known constant.

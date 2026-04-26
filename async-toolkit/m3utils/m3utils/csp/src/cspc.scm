@@ -1189,9 +1189,15 @@
         (begin
           (set! *retrieve-defn-failed-sym* sym)
           (set! *retrieve-defn-failed-syms* syms)
-          (error "retrieve-defn : sym not found : " sym)
+          ;; CHP-3 mode: return default int type for missing symbols
+          ;; instead of erroring. The cspc inliner can create variables
+          ;; in nested scopes that fold-constants looks up in parent
+          ;; scopes. These are always integer variables.
+          (if (chp3-mode?)
+              *default-int-type*
+              (error "retrieve-defn : sym not found : " sym))
           )
-        
+
         (let ((this-result ((car p) 'retrieve sym)))
           (if (eq? this-result '*hash-table-search-failed*)
               (loop (cdr p))
