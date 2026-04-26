@@ -310,7 +310,12 @@
               ;; in the procedure body BEFORE storing for inlining.
               ;; Without this, inlined bodies reference undeclared
               ;; constants that evaluate to 0 during code generation.
-              (body (cast3c-substitute-constants body-raw)))
+              (body-const (cast3c-substitute-constants body-raw))
+              ;; Convert (bool-lit #f) → 0, (bool-lit #t) → 1 to
+              ;; prevent Scheme booleans from leaking into cspc
+              ;; S-expressions (fold-constants treats #f as boolean,
+              ;; causing (& #f MASK) to produce (if #f ...) forms).
+              (body (cast3c-convert-bool-lits body-const)))
          (set! *cast3c-func-table*
                (cons (list name formals-node ret-type body)
                      *cast3c-func-table*))))
@@ -864,6 +869,21 @@
                                   " interface constant scope(s)"))
           (newline)))))
 
+;; Convert (bool-lit #t) → 1, (bool-lit #f) → 0 throughout an S-expression.
+;; Prevents Scheme booleans from leaking into cspc, where fold-constants
+;; treats #f as boolean and produces (if #f ...) forms from (& #f MASK).
+(define (cast3c-convert-bool-lits sexp)
+  (cond
+    ;; Bare Scheme booleans — check BEFORE (not (pair?)) since #f is not a pair
+    ((eq? sexp #t) 1)
+    ((eq? sexp #f) 0)
+    ((not (pair? sexp)) sexp)
+    ;; (bool-lit #t/#f) nodes
+    ((and (eq? (car sexp) 'bool-lit)
+          (pair? (cdr sexp)))
+     (if (cadr sexp) 1 0))
+    (else (map cast3c-convert-bool-lits sexp))))
+
 ;; Substitute (ident "NAME") with constant value where NAME is a known constant.
 ;; Also resolve (field-access (ident "Intf") "member") for interface-qualified
 ;; constants: `Width.W` → (int-lit 8).
@@ -1141,6 +1161,10 @@
   (let ((sexp (if (null? *cast3c-constants*)
                   sexp
                   (cast3c-substitute-constants sexp))))
+  ;; Convert bool-lits in the ENTIRE sexp (including func-def bodies)
+  ;; before any compilation pass sees them. Scheme #f in cspc S-expressions
+  ;; causes fold-constants to produce (if #f ...) forms.
+  (let ((sexp (cast3c-convert-bool-lits sexp)))
 
   ;; Step 0a2: Register and inline function calls.
   ;; Extract func-def nodes and inline (call ...) at call sites.
@@ -1245,6 +1269,10 @@
                     cspc-body
                     (cons 'sequence (append struct-decls (list cspc-body))))))
         (set! *the-text* (simplify-stmt cspc-body))
+        ;; Convert any remaining Scheme booleans (#t/#f) to integers (1/0)
+        ;; before compile! — fold-constants treats #f as boolean, causing
+        ;; (& #f MASK) to produce (if #f ...) forms.
+        (set! *the-text* (cast3c-convert-bool-lits *the-text*))
         (set! text0 *the-text*)
 
         (display "cast3c: text0 set, ready to compile")
@@ -1317,7 +1345,7 @@
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
-        'ok))))))))))  ;; closes nested lets + define
+        'ok)))))))))))  ;; closes nested lets + define (extra ) for bool-lit let)
 
 
 ;; ===================================================================

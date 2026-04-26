@@ -125,16 +125,12 @@
     ((eq? (car expr) 'hex-lit)
      (cadr expr))
 
-    ;; Boolean literals: (bool-lit #t) → #t, (bool-lit #f) → #f.
-    ;; cspc's own parser emits bare Scheme booleans #t/#f (not ints);
-    ;; cspc's convert.scm line 239-241 dispatches these to BooleanExpr.
-    ;; Per FCSP manual §Boolean (line 716): "false is interpreted as 0
-    ;; and true is interpreted as -1" when implicitly converted to int.
-    ;; The runtime CspBoolean.ToInteger(TRUE) returns -1 as documented
-    ;; in CspBoolean.i3.  Emitting `1` here would cause `b & 0xFF` to
-    ;; yield 1 instead of the FCSP-correct 0xFF.
+    ;; Boolean literals: (bool-lit #t) → 1, (bool-lit #f) → 0.
+    ;; CHP-3 booleans are 1-bit values (bits[1]). Converting to
+    ;; integers avoids Scheme #t/#f leaking into cspc S-expressions
+    ;; where they cause fold-constants to produce (if #f ...) forms.
     ((eq? (car expr) 'bool-lit)
-     (cadr expr))
+     (if (cadr expr) 1 0))
 
     ;; String literals: (string-lit "s") → "s"
     ((eq? (car expr) 'string-lit)

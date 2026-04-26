@@ -4,7 +4,7 @@
 
 interface MipsSeq;
   from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
-                        IMEM_SIZE, HALT_SENTINEL;
+                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL;
 
   type T <: process (
     -RESET : port bool
@@ -13,7 +13,7 @@ end MipsSeq.
 
 module MipsSeq;
   from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
-                        IMEM_SIZE, HALT_SENTINEL;
+                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL;
   import MipsExecute;
   import MipsArith;
 
@@ -36,9 +36,15 @@ module MipsSeq;
         syscall_pending : bool;
         syscall_num     : nat;
     begin
+      // Load instructions from program.hex
+      pc := readHexInts("program.hex", IMEM_SIZE, imem);
+
       // Init
       pc := 0;
       branch_pending := false;
+      in_delay_slot := false;
+      exc_code := EXC_NONE;
+      syscall_pending := false;
       reg[0] := 0;
 
       // Wait for reset
