@@ -6,6 +6,7 @@
 \usepackage{listings}
 \usepackage{xcolor}
 \usepackage{amsmath,amssymb}
+\usepackage[utf8]{inputenc}
 
 \lstdefinestyle{chp}{
   basicstyle=\small\ttfamily,
@@ -22,15 +23,25 @@
   basicstyle=\small\ttfamily,
   keywordstyle=\bfseries\color{blue!70!black},
   commentstyle=\color{gray},
-  morekeywords={def,theorem,structure,inductive,where,let,match,with,sorry,namespace,open,import,deriving,Decidable},
+  morekeywords={def,theorem,structure,inductive,where,let,match,with,sorry,namespace,open,import,deriving,Decidable,abbrev,Type},
   frame=single,
   breaklines=true,
-  columns=fullflexible
+  columns=fullflexible,
+  literate=
+    {→}{{$\to$}}1
+    {←}{{$\leftarrow$}}1
+    {∀}{{$\forall$}}1
+    {∃}{{$\exists$}}1
+    {×}{{$\times$}}1
+    {α}{{$\alpha$}}1
+    {γ}{{$\gamma$}}1
+    {ℕ}{{$\mathbb{N}$}}1
+    {≤}{{$\leq$}}1
 }
 
 \title{CAST-3 / CHP-3 Lean Extraction:\\Design and Architecture}
 \author{Mika Nystr\"om}
-\date{April 25, 2026}
+\date{April 26, 2026}
 
 \begin{document}
 \maketitle
@@ -145,7 +156,7 @@ CHP-3 arrays map to Lean's \texttt{Array} or \texttt{Vector}:
 abbrev RegFile := Fin 32 → BitVec 32
 \end{lstlisting}
 
-Using \texttt{Fin n → α} provides functional update and
+Using \texttt{Fin n} $\to$ $\alpha$ provides functional update and
 decidable equality without explicit indexing bounds checks.
 
 \subsection{Channel types}
@@ -363,29 +374,498 @@ The \texttt{GaloisConnection.lean} file provides the framework.
 
 
 %% ====================================================================
-\section{Generic Parameters}
+\section{CAST-3 Structural Extraction}
+\label{sec:structural}
 %% ====================================================================
 
-CHP-3 generics map to Lean's universal quantification:
+The preceding sections describe CHP-3 \emph{behavioral} extraction:
+mapping process bodies (send, receive, selection, assignment) to Lean
+step functions.  This section describes CAST-3 \emph{structural}
+extraction: mapping the module system (interfaces, modules, generics,
+topology) to Lean definitions that support parameterized, compositional
+reasoning.
+
+Without structural extraction, proofs apply only to concrete designs
+(e.g., \texttt{ArithOps(32)}).  With it, proofs about
+\texttt{ArithOps(N)} hold for all~\texttt{N} --- capturing the full
+value of the CAST-3 module system.
+
+
+%----------------------------------------------------------------------
+\subsection{Interfaces as Lean structures}
+\label{sec:intf-struct}
+%----------------------------------------------------------------------
+
+A CAST-3 interface declares a type with opaque methods and
+contract properties.  The natural Lean representation is a
+\texttt{structure} whose fields are the interface's methods and
+whose propositions are its contracts.
+
+\paragraph{Interface with methods.}
+
+\begin{lstlisting}[style=chp,caption={CAST-3 interface}]
+interface ArithOps(N : nat);
+  const MASK     : nat := (1 << N) - 1;
+  const SIGN_BIT : nat := 1 << (N - 1);
+
+  procedure signed_lt(-a : nat; -b : nat) : nat;
+  procedure sign_ext(-x : nat; -w : nat) : nat;
+end ArithOps.
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean,caption={Lean structure}]
+structure ArithOps (N : Nat) where
+  MASK     : Nat := (1 <<< N) - 1
+  SIGN_BIT : Nat := 1 <<< (N - 1)
+  signed_lt : Nat → Nat → Nat
+  sign_ext  : Nat → Nat → Nat
+\end{lstlisting}
+
+The generic parameter \texttt{N} becomes a Lean parameter on the
+structure.  Constants with default values become fields with defaults.
+Procedure signatures become function-typed fields.
+
+\paragraph{Interface with contracts.}
+
+When the interface carries \texttt{assume}/\texttt{guarantee}
+declarations, these become \texttt{Prop}-valued fields:
+
+\begin{lstlisting}[style=chp,caption={Interface with contract}]
+interface Buffer(W : nat);
+  type T <: process (
+    -L : port bits[W];
+    +R : port bits[W]
+  );
+  guarantee lossless : forall x, L?x implies eventually R!x;
+end Buffer.
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean,caption={Lean structure with contract}]
+structure Buffer (W : Nat) where
+  State   : Type
+  init    : State
+  step    : State → BitVec W → State × BitVec W
+  lossless : ∀ x s, ∃ n s', (iterate step s x n) = (s', x)
+\end{lstlisting}
+
+The \texttt{lossless} field is a proof obligation: any implementation
+(module) that instantiates this structure must supply the proof.
+
+
+%----------------------------------------------------------------------
+\subsection{Modules as Lean definitions and instances}
+\label{sec:mod-inst}
+%----------------------------------------------------------------------
+
+A CAST-3 module implements an interface.  In Lean, this is a
+definition that produces a value of the interface's structure type.
+
+\begin{lstlisting}[style=chp,caption={CAST-3 module}]
+module ArithOps;
+  procedure signed_lt(-a : nat; -b : nat) : nat =
+  begin
+    [ a >= SIGN_BIT & b < SIGN_BIT -> signed_lt := 1
+    [] a < SIGN_BIT & b >= SIGN_BIT -> signed_lt := 0
+    [] a < b -> signed_lt := 1
+    [] else -> signed_lt := 0
+    ]
+  end signed_lt;
+  ...
+begin
+end ArithOps.
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean,caption={Lean definition implementing the interface}]
+def ArithOps.impl (N : Nat) : ArithOps N where
+  signed_lt a b :=
+    let SIGN_BIT := 1 <<< (N - 1)
+    if a >= SIGN_BIT && b < SIGN_BIT then 1
+    else if a < SIGN_BIT && b >= SIGN_BIT then 0
+    else if a < b then 1
+    else 0
+  sign_ext x w :=
+    if x >= (1 <<< (w - 1))
+    then (x ||| ((1 <<< N) - 1) - ((1 <<< w) - 1)) % ((1 <<< N))
+    else x
+\end{lstlisting}
+
+The CHP process body (if present) is extracted as a step function
+per Section~\ref{sec:statements}.  The module definition bundles
+the step function with the method implementations.
+
+
+%----------------------------------------------------------------------
+\subsection{Generics as Lean parameterized definitions}
+\label{sec:generics}
+%----------------------------------------------------------------------
+
+The central payoff of structural extraction: generic CAST-3
+designs become universally quantified Lean definitions.
+
+\paragraph{Generic interface.}
 
 \begin{lstlisting}[style=chp]
 interface FPAddGeneric(E : nat; M : nat);
-  ...
+  type T <: process (
+    -A      : port bits[1 + E + M];
+    -B      : port bits[1 + E + M];
+    -Mode   : port nat[0..3];
+    +Result : port bits[1 + E + M];
+    +Flags  : port bits[4]
+  );
 end FPAddGeneric.
 \end{lstlisting}
 
-\begin{lstlisting}[style=lean]
-def FPAddGeneric (E M : Nat) : ... :=
-  ...
-
--- Instantiation
-def FPAddSP := FPAddGeneric 8 23
+\begin{lstlisting}[style=lean,caption={Parameterized Lean definition}]
+structure FPAddGeneric (E M : Nat) where
+  State  : Type
+  init   : State
+  step   : State → BitVec (1+E+M) → BitVec (1+E+M)
+         → Fin 4 → State × BitVec (1+E+M) × BitVec 4
 \end{lstlisting}
 
-The elaborator resolves generic parameters before extraction,
-so the extractor sees fully instantiated types.  For
-parameterized proofs, the Lean definitions retain the parameters
-as arguments.
+\paragraph{Instantiation.}
+
+\begin{lstlisting}[style=chp]
+interface FPAddSP = FPAddGeneric(8, 23);
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+abbrev FPAddSP := FPAddGeneric 8 23
+\end{lstlisting}
+
+The \texttt{abbrev} makes \texttt{FPAddSP} a transparent alias:
+Lean's elaborator unfolds it automatically.  Proofs about
+\texttt{FPAddGeneric E M} apply to \texttt{FPAddSP} by
+instantiation with $E=8$, $M=23$.
+
+\paragraph{Parameterized proofs.}
+
+\begin{lstlisting}[style=lean,caption={Proof for all E and M}]
+theorem fpadd_commutative (E M : Nat) (impl : FPAddGeneric E M)
+    (a b : BitVec (1+E+M)) (mode : Fin 4) :
+    (impl.step impl.init a b mode).2.1
+    = (impl.step impl.init b a mode).2.1 := by
+  sorry -- requires IEEE 754 commutativity lemma
+\end{lstlisting}
+
+The theorem holds for \emph{all} widths.  Concrete instances
+(single, double, half precision) inherit the proof for free.
+
+\paragraph{Elaboration modes.}
+
+The extractor supports two modes:
+\begin{itemize}
+\item \textbf{Monomorphized:} the elaborator resolves all generics
+  before extraction, producing concrete Lean definitions with fixed
+  parameters.  Currently the default (all 29 Generated files use
+  concrete \texttt{Nat}).
+\item \textbf{Polymorphic:} the extractor emits Lean definitions
+  with parameters preserved as arguments.  Requires the pre-elaborated
+  (parsed but not fully instantiated) S-expression as input.
+\end{itemize}
+
+
+%----------------------------------------------------------------------
+\subsection{Topology as Lean composition}
+\label{sec:topology}
+%----------------------------------------------------------------------
+
+A CAST-3 topology (\texttt{subcells} block) declares channels and
+instantiates processes, defining the interconnection.  The extractor
+produces a Lean composition function.
+
+\paragraph{Subcells and channels.}
+
+\begin{lstlisting}[style=chp,caption={CAST-3 topology}]
+interface PipelineHex;
+  type T <: process ();
+end PipelineHex.
+
+module PipelineHex;
+  import Fetch; import Decode;
+  reveal T = process
+    subcells {
+      var fd_instr := new(channel(1));
+      var fd_pc    := new(channel(1));
+      var fetch  := new(Fetch.T(fd_instr, fd_pc));
+      var decode := new(Decode.T(fd_instr, fd_pc));
+    }
+  end;
+begin end PipelineHex.
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean,caption={Lean topology extraction}]
+structure PipelineHex.State where
+  fetch  : Fetch.State
+  decode : Decode.State
+
+def PipelineHex.step (s : PipelineHex.State) (ext : ExternalInputs)
+    : PipelineHex.State × ExternalOutputs :=
+  -- Fetch produces (fd_instr, fd_pc)
+  let (fs', instr, pc) := Fetch.step s.fetch ext.wb_feedback
+  -- Decode consumes (fd_instr, fd_pc)
+  let (ds', decoded) := Decode.step s.decode instr pc
+  ({ fetch := fs', decode := ds' }, decoded)
+\end{lstlisting}
+
+The composition ``connects'' subcells by passing the output of one
+step function as the input of the next.  Internal channels
+(\texttt{fd\_instr}, \texttt{fd\_pc}) become intermediate
+\texttt{let}-bindings.  External ports (those not connected to
+another subcell) become function parameters.
+
+\paragraph{Wiring extraction.}
+
+The extractor analyzes the \texttt{subcells} block to determine:
+\begin{enumerate}
+\item The set of channels (from \texttt{chan-decl} nodes).
+\item The set of process instances (from \texttt{instance} nodes).
+\item For each instance, which ports connect to which channels.
+\item Which channels are purely internal (both ends connected to
+  subcells) vs.\ external (one end exposed).
+\end{enumerate}
+
+Internal channels are eliminated in the composed step function.
+External channels become the composed function's inputs and outputs.
+
+\paragraph{Hierarchical composition.}
+
+When a subcell is itself a topology (not a leaf process), the
+composition nests.  The extractor produces a hierarchy of Lean
+definitions:
+
+\begin{lstlisting}[style=lean]
+-- Level 0: leaf processes
+def Fetch.step   : Fetch.State → ... → ...
+def Decode.step  : Decode.State → ... → ...
+
+-- Level 1: pipeline stage group
+def Frontend.step : Frontend.State → ... → ...
+  -- composes Fetch.step and Decode.step
+
+-- Level 2: full system
+def System.step : System.State → ... → ...
+  -- composes Frontend.step and Backend.step
+\end{lstlisting}
+
+This directly supports the compositional refinement theorem
+(proved in \texttt{Compositional.lean}): if each subcell's
+step function refines its specification, the composed system
+refines the composed specification.
+
+
+%----------------------------------------------------------------------
+\subsection{Type mapping through generics}
+\label{sec:type-generic}
+%----------------------------------------------------------------------
+
+Parameterized types flow through the generic mechanism and must
+be preserved in the Lean extraction.
+
+\paragraph{Parameterized bit-widths.}
+
+\begin{lstlisting}[style=chp]
+interface FPTypes(E : nat; M : nat);
+  type word = bits[1 + E + M];
+  type exp_t = bits[E];
+  type mant_t = bits[M];
+end FPTypes.
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+def FPTypes.word (E M : Nat) := BitVec (1 + E + M)
+def FPTypes.exp_t (E : Nat) := BitVec E
+def FPTypes.mant_t (M : Nat) := BitVec M
+\end{lstlisting}
+
+When \texttt{FPTypes} is instantiated as \texttt{SP = FPTypes(8, 23)},
+the Lean extraction produces:
+
+\begin{lstlisting}[style=lean]
+abbrev SP.word := FPTypes.word 8 23   -- BitVec 32
+abbrev SP.exp_t := FPTypes.exp_t 8    -- BitVec 8
+abbrev SP.mant_t := FPTypes.mant_t 23 -- BitVec 23
+\end{lstlisting}
+
+\paragraph{Record types with parameterized fields.}
+
+\begin{lstlisting}[style=chp]
+interface FPPipeTypes(E : nat; M : nat);
+  type fp_fields = record
+    sign : bits[1];
+    exp  : bits[E];
+    mant : bits[M]
+  end;
+end FPPipeTypes.
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+structure FPPipeTypes.fp_fields (E M : Nat) where
+  sign : BitVec 1
+  exp  : BitVec E
+  mant : BitVec M
+  deriving DecidableEq, Repr
+\end{lstlisting}
+
+The record's field widths are Lean parameters, enabling generic
+\texttt{pack}/\texttt{unpack} functions:
+
+\begin{lstlisting}[style=lean]
+def FPPipeTypes.fp_fields.pack (E M : Nat)
+    (f : FPPipeTypes.fp_fields E M) : BitVec (1 + E + M) :=
+  f.sign ++ f.exp ++ f.mant
+\end{lstlisting}
+
+\paragraph{Array types with parameterized element types.}
+
+\begin{lstlisting}[style=chp]
+type regfile_t = array [0..N-1] of bits[W];
+\end{lstlisting}
+
+\begin{lstlisting}[style=lean]
+def regfile_t (N W : Nat) := Fin N → BitVec W
+\end{lstlisting}
+
+Enum types are not parameterized in CAST-3 (the member set is
+always fixed), so they extract as non-generic Lean inductives.
+
+
+%----------------------------------------------------------------------
+\subsection{Worked example: ArithOps(N)}
+\label{sec:worked-arith}
+%----------------------------------------------------------------------
+
+This example traces the extraction of \texttt{ArithOps}, a generic
+arithmetic library used by the MiniMIPS processor.
+
+\paragraph{Step 1: Interface extraction.}
+
+The CAST-3 interface declares two procedures parameterized by
+\texttt{N}:
+
+\begin{lstlisting}[style=lean,caption={Extracted interface}]
+structure ArithOps (N : Nat) where
+  MASK     : Nat := (1 <<< N) - 1
+  SIGN_BIT : Nat := 1 <<< (N - 1)
+  signed_lt : Nat → Nat → Nat
+  sign_ext  : Nat → Nat → Nat
+  arith_shr : Nat → Nat → Nat
+\end{lstlisting}
+
+\paragraph{Step 2: Module extraction.}
+
+The module provides implementations.  Each procedure body is
+extracted as the corresponding field's definition:
+
+\begin{lstlisting}[style=lean,caption={Extracted module}]
+def ArithOps.impl (N : Nat) : ArithOps N where
+  signed_lt a b :=
+    let SB := 1 <<< (N - 1)
+    if a >= SB && b < SB then 1
+    else if a < SB && b >= SB then 0
+    else if a < b then 1 else 0
+  sign_ext x w :=
+    let M := (1 <<< N) - 1
+    if x >= (1 <<< (w - 1))
+    then (x ||| (M - ((1 <<< w) - 1))) &&& M
+    else x
+  arith_shr x amt :=
+    let SB := 1 <<< (N - 1)
+    let M := (1 <<< N) - 1
+    if x >= SB
+    then ((x >>> amt) ||| (M <<< (N - amt))) &&& M
+    else x >>> amt
+\end{lstlisting}
+
+\paragraph{Step 3: Instantiation.}
+
+\begin{lstlisting}[style=lean]
+abbrev MipsArith := ArithOps.impl 32
+\end{lstlisting}
+
+Now \texttt{MipsArith.signed\_lt} is a concrete function on
+32-bit values, and any theorem proved about \texttt{ArithOps.impl N}
+applies to \texttt{MipsArith} by unfolding the abbreviation.
+
+\paragraph{Step 4: Parameterized proof.}
+
+\begin{lstlisting}[style=lean,caption={Proof for all N}]
+theorem signed_lt_irrefl (N : Nat) (hN : N > 0) :
+    (ArithOps.impl N).signed_lt a a = 0 := by
+  simp [ArithOps.impl, ArithOps.signed_lt]
+  omega
+\end{lstlisting}
+
+This holds for all \texttt{N > 0}: any word is not strictly
+less than itself under signed comparison.  The proof transfers to
+\texttt{MipsArith.signed\_lt a a = 0} by definitional unfolding.
+
+
+%----------------------------------------------------------------------
+\subsection{Worked example: two-process topology}
+\label{sec:worked-topo}
+%----------------------------------------------------------------------
+
+Consider a minimal pipeline with a producer and consumer connected
+by a single channel:
+
+\begin{lstlisting}[style=chp,caption={CAST-3 topology}]
+module AddOnePipe;
+  reveal T = process
+    subcells {
+      var c := new(channel(1));
+      var src := new(Source.T(c));   (* sends values on c *)
+      var inc := new(AddOne.T(c));   (* receives, adds 1, outputs *)
+    }
+  end;
+begin end AddOnePipe.
+\end{lstlisting}
+
+\paragraph{Extracted subcell step functions.}
+
+\begin{lstlisting}[style=lean]
+-- Source: outputs a value each step
+def Source.step (s : Source.State) : Source.State × Nat :=
+  let v := s.next_value
+  ({ s with next_value := v + 1 }, v)
+
+-- AddOne: receives a value, outputs value + 1
+def AddOne.step (s : AddOne.State) (input : Nat)
+    : AddOne.State × Nat :=
+  (s, input + 1)
+\end{lstlisting}
+
+\paragraph{Extracted composition.}
+
+\begin{lstlisting}[style=lean,caption={Composed step function}]
+structure AddOnePipe.State where
+  src : Source.State
+  inc : AddOne.State
+
+def AddOnePipe.step (s : AddOnePipe.State)
+    : AddOnePipe.State × Nat :=
+  let (ss', c) := Source.step s.src     -- internal channel c
+  let (is', out) := AddOne.step s.inc c -- c flows to AddOne
+  ({ src := ss', inc := is' }, out)
+\end{lstlisting}
+
+Channel \texttt{c} is internal: it appears as a \texttt{let}-binding
+connecting \texttt{Source.step}'s output to \texttt{AddOne.step}'s
+input.  It is not part of the composed function's signature.
+
+\paragraph{Composition theorem.}
+
+\begin{lstlisting}[style=lean,caption={End-to-end correctness}]
+theorem addone_pipe_correct (s : AddOnePipe.State) :
+    (AddOnePipe.step s).2 = s.src.next_value + 1 := by
+  simp [AddOnePipe.step, Source.step, AddOne.step]
+\end{lstlisting}
+
+The composed pipeline adds 1 to the source's current value.
+This is a simple instance of the general pattern: topology
+extraction + step-function composition yields a monolithic
+function amenable to standard Lean proof tactics.
 
 
 %% ====================================================================
@@ -431,11 +911,14 @@ S-expression tree and emits Lean~4 source code.
 \toprule
 \textbf{Category} & \textbf{Constructors handled} \\
 \midrule
-Expressions      & 49 \\
-Types            & 14 \\
-Statements       & 25 \\
-Declarations     & 6 \\
-Top-level forms  & 4 \\
+Expressions             & 49 \\
+Types                   & 14 \\
+Statements (CHP)        & 25 \\
+Declarations            & 12 (type-def, const-def, func-def, assume, guarantee, etc.) \\
+Top-level forms         & 6 (interface, module, generic-interface, generic-module, \\
+                        & \quad interface-inst, module-extends) \\
+Subcell constructs      & 4 (chan-decl, instance, alias, replace) \\
+Encoding strategies     & 3 (ord, onehot, explicit) \\
 \bottomrule
 \end{tabular}
 \caption{Extraction coverage by category}
@@ -449,8 +932,16 @@ Top-level forms  & 4 \\
 \item \textbf{Complex control flow in step functions:}
   nested selections, multi-way loops, and parallel composition
   within step functions emit \texttt{sorry} placeholders.
-\item \textbf{M3 method syntax:} constructors exist in
-  \texttt{Syntax.lean} but extraction is untested.
+\item \textbf{Polymorphic extraction:} currently all output is
+  monomorphized (concrete types).  Preserving generic parameters
+  as Lean arguments requires pre-elaboration extraction
+  (Section~\ref{sec:generics}).
+\item \textbf{Interface contracts:} \texttt{assume}/\texttt{guarantee}
+  declarations are extracted to \texttt{Cast3.Syntax} AST values
+  but not yet to Lean \texttt{Prop} fields in structures.
+\item \textbf{Topology composition functions:} wiring files are
+  generated (channel lists, connection maps) but the composed
+  step function is hand-written for each design.
 \end{itemize}
 
 
@@ -473,7 +964,7 @@ is built with Lake (Lean~4 build system), using Mathlib~v4.16.0.
 
 \subsection{Proofs}
 
-22 proof files covering:
+26 proof files covering:
 \begin{itemize}
 \item Pipeline refinement (MIPS, FP add, FP mul)
 \item Elastic buffer insertion and slack elasticity
@@ -485,7 +976,8 @@ is built with Lake (Lean~4 build system), using Mathlib~v4.16.0.
 
 \subsection{Generated files}
 
-58 auto-generated files from \texttt{extract-lean.scm}:
+29 generated files (23 auto-generated, 6 hand-written) from
+\texttt{extract-lean.scm}:
 \begin{itemize}
 \item CHP body extractions (\texttt{*\_CHP.lean})
 \item Wiring topologies (\texttt{*\_Wiring.lean})
