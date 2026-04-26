@@ -1,7 +1,7 @@
 % Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
 % SPDX-License-Identifier: Apache-2.0
 
-\documentclass[11pt]{report}
+\documentclass[11pt,openright]{report}
 
 % Page layout
 \usepackage[letterpaper, margin=1in]{geometry}
@@ -41,6 +41,9 @@
 \usepackage{imakeidx}
 \makeindex[name=syntax, title={Syntax Index}]
 \makeindex[name=general, title={General Index}]
+
+% Change tracking
+\usepackage{changes}
 
 % Hyperlinks
 \usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
@@ -399,8 +402,10 @@ The boundary is syntactically clear: the braces of
 \keyword{chp\{\}} mark the transition.  Everything outside is
 elaboration; everything inside is execution.  The only
 elaboration-time construct permitted inside \keyword{chp\{\}}
-is parallel replication (\verb|(, i:N:body)|), which requires
-a constant bound and is fully unrolled before execution begins.
+is parallel replication (\verb|(, i:N:body)|)\added{, and
+replicated selection (\texttt{([] i:N: g -> S)} and
+\texttt{(: i:N: g -> S)})}, which require
+a constant bound and are fully unrolled before execution begins.
 Reduce expressions (\verb|(+ i:N:expr)|, etc.) are runtime
 and do not require constant~$N$.
 
@@ -596,7 +601,7 @@ bits[W]         (* W-bit unsigned, wraps on overflow *)
 
 Assignment to a \keyword{bits} variable truncates the value to
 $W$ bits (modular reduction mod~$2^W$).  No runtime error.
-$W$ may be any non-negative integer, not just powers of~2.
+$W$ may be any non-negative integer\replaced{, including zero}{, not just powers of~2}.
 Unqualified \keyword{bits} (without brackets) is an error;
 the width parameter is always required.
 
@@ -710,7 +715,7 @@ enforces the restriction, not the elaborator.
 \toprule
 Type & Default \\
 \midrule
-\keyword{nat}, \keyword{int}, \keyword{bits}, \keyword{sbits} & 0 \\
+\keyword{nat}, \keyword{int}, \keyword{bits}, \keyword{sbits} & \replaced{\texttt{first(T)}}{0} \\
 \keyword{bool} & \keyword{false} \\
 \keyword{string} & \texttt{""} \\
 Enumeration & \texttt{first(T)} \\
@@ -1355,10 +1360,12 @@ Rules:
   may claim this.''
 \end{itemize}
 
-\subsection{Constant and Procedure Visibility}
+\subsection{\replaced{Module-Private Declarations}{Constant and Procedure Visibility}}
 
-A \keyword{const} defined only in a module is private to that
-module.  Interface constants have their value at the declaration
+\replaced{Any declaration (constant, type, procedure, or variable)
+that appears only in a module and not in any exported interface
+is private to that module.}{A \keyword{const} defined only in a module is private to that
+module.}  Interface constants have their value at the declaration
 site; a module cannot provide a value for a \keyword{const}
 declared in an exported interface.  For computed elaboration-time
 values, use \keyword{var} in the interface and assign in the
@@ -2001,7 +2008,9 @@ prs {
 \end{lstlisting}
 
 PRS blocks are consumed as opaque brace-matched text.  A
-separate PRS parser handles the body.
+separate PRS parser handles the body.  \added{PRS syntax
+is defined by the PRS sub-language specification
+(forthcoming).}
 
 \section{Environment Blocks}
 \index[general]{environment block}
@@ -2667,7 +2676,7 @@ Operator & Integer & Boolean \\
 \op{\&} & Bitwise AND & Logical AND \\
 \op{|} & Bitwise OR & Logical OR \\
 \op{\^{}} & Bitwise XOR & Logical XOR (not-equal) \\
-\op{\~{}} & Bitwise NOT (two's complement) & Logical NOT \\
+\op{\~{}} & \replaced{Bitwise complement}{Bitwise NOT (two's complement)} & Logical NOT \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -3049,7 +3058,10 @@ location and returns the received value.  This is FCSP's~\cite{fcsp}
 \texttt{L?} syntax (\texttt{csp.tex} \S Receive Expression).
 The compiler introduces a fresh temporary for the
 received value and hoists the receive to a statement before the
-surrounding expression is evaluated.
+surrounding expression is evaluated.  \added{When multiple
+receive expressions appear in one expression (\texttt{A?~+~B?}),
+they are hoisted left to right: \texttt{A} is received first,
+then \texttt{B}, then the addition is evaluated.}
 
 \begin{lstlisting}
 R!L?;               (* forward one message from L to R *)
@@ -3081,6 +3093,10 @@ L?x;                 (* now consume it *)
 
 Peek is useful for multi-way arbiters that need to decide which
 channel to commit to based on the pending value.
+
+\added{The peeked value is a snapshot, not a lock.  Another
+process may send a different value between a peek and a
+subsequent receive.  The value is not guaranteed stable.}
 
 
 %======================================================================
@@ -3466,7 +3482,7 @@ non-terminals in \nonterminal{italic}.
 <port\_map> ::= `(' <ident> `=>' <ident> \{ `,' <ident> `=>' <ident> \} `)'
 
 <reveal\_ext\_proc> ::= `reveal' <ident> `='
-  `external' `process' `=' <ident> <string\_lit> `;'
+  `external' `process' <ident> <string\_lit> `;'
 \end{grammar}
 
 \section{Process Body}
@@ -3574,26 +3590,30 @@ non-terminals in \nonterminal{italic}.
 \alt <block\_decls> `begin' <chp\_body> `end'
 \alt <elab\_loop>
 \alt <elab\_par\_loop>
-\alt <repl\_sel\_det>
-\alt <repl\_sel\_nondet>
 
-<selection> ::= `[' <guard> \{ `:' <guard> \} `]'
-\alt `[' <guard> \{ `[]' <guard> \} `]'
-\alt `\#[' <guard> \{ `:' <guard> \} `]'
-\alt `\#[' <guard> \{ `[]' <guard> \} `]'
+<selection> ::= `[' <guard\_list\_nondet> `]'
+\alt `[' <guard\_list\_det> `]'
+\alt `\#[' <guard\_list\_nondet> `]'
+\alt `\#[' <guard\_list\_det> `]'
+
+<repetition> ::= `*' `[' <chp\_body> `]'
+\alt `*' `[' <guard\_list\_nondet> `]'
+\alt `*' `[' <guard\_list\_det> `]'
+
+<guard\_list\_det> ::= <guard\_element> \{ `[]' <guard\_element> \}
+
+<guard\_list\_nondet> ::= <guard\_element> \{ `:' <guard\_element> \}
+
+<guard\_element> ::= <guard>
+\alt `(' `[]' <ident> `:' <range> `:' <guard> `)'
+\alt `(' `:' <ident> `:' <range> `:' <guard> `)'
 
 <guard> ::= <expr> `->' <chp\_stmt\_seq>
 \alt `else' `->' <chp\_stmt\_seq>
 
-<repetition> ::= `*' `[' <chp\_body> `]'
-
 <elab\_loop> ::= `(' `;' <ident> `:' <range> `:' <chp\_body> `)'
 
 <elab\_par\_loop> ::= `(' `,' <ident> `:' <range> `:' <chp\_body> `)'
-
-<repl\_sel\_det> ::= `(' `[]' <ident> `:' <range> `:' <guard> `)'
-
-<repl\_sel\_nondet> ::= `(' `:' <ident> `:' <range> `:' <guard> `)'
 
 <var\_decl> ::= `var' <ident\_list> `:' <type\_expr> [ `:=' <expr> ]
 \alt `var' <ident\_list> `:=' <expr>
@@ -3957,7 +3977,7 @@ The module reveals an external process with a language tag:
 
 \begin{lstlisting}
 module HostModel;
-  reveal T = external process = scheme "host-model-loop";
+  reveal T = external process scheme "host-model-loop";
 begin
 end HostModel.
 \end{lstlisting}
