@@ -540,11 +540,29 @@
                                  (else (cast3c-convert-expr m)))))
                           (list '== test-expr m-val)))
                       members)))
-       (cond ((null? eqs) '#f)
-             ((null? (cdr eqs)) (car eqs))
-             (else (let fold ((rest (cdr eqs)) (acc (car eqs)))
-                     (if (null? rest) acc
-                         (fold (cdr rest) (list '|| acc (car rest)))))))))
+       ;; For sets with numeric members, compile to a bitmask test:
+       ;;   (& (>> MASK test-expr) 1) where MASK has bit N set for each member N.
+       ;; This avoids nested || chains that cspc expands incorrectly
+       ;; (deep nesting causes the last else to reset the accumulator).
+       (let ((numeric-vals (map (lambda (eq)
+                                  (if (and (pair? eq) (eq? (car eq) '==)
+                                           (number? (caddr eq)))
+                                      (caddr eq) #f))
+                                eqs)))
+         (if (and (not (null? numeric-vals))
+                  (not (memq #f numeric-vals))
+                  (let all-small ((vs numeric-vals))
+                    (or (null? vs) (and (>= (car vs) 0) (< (car vs) 64)
+                                        (all-small (cdr vs))))))
+             ;; All members are small integers → bitmask test
+             (let ((mask (apply + (map (lambda (v) (expt 2 v)) numeric-vals))))
+               (list '!= (list '& (list '>> mask test-expr) 1) 0))
+             ;; Fallback: OR chain (may break for >3 members)
+             (cond ((null? eqs) 0)
+                   ((null? (cdr eqs)) (car eqs))
+                   (else (let fold ((rest (cdr eqs)) (acc (car eqs)))
+                           (if (null? rest) acc
+                               (fold (cdr rest) (list '| acc (car rest)))))))))))
 
     ;; Default: unknown expression node — warn and convert children
     (else
