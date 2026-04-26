@@ -94,7 +94,7 @@
 ;;
 (load "/Users/mika/cm3/cm3/m3-scheme/scheme-lib/src/hashtable.scm")
 
-(define (env-empty) '())
+(define (env-empty) (list (make-string-hash-table 64)))
 
 ;; ====================================================================
 ;; 3a. Representation type registry (for rep/abstract/decode)
@@ -242,72 +242,68 @@
         (call-foreign proc-name ffi raw-args env channels)
         (error (string-append "Undefined procedure: " proc-name)))))
 
-;; Per-process lookup cache: a hash table mapping name -> alist pair.
-;; Invalidated when env head changes (new scope via env-set).
-;; Valid across loop iterations (env-update! mutates values in place).
-(define *env-cache* (make-string-hash-table 128))
-(define *env-cache-env* #f)
+;; ====================================================================
+;; Hash-table-based environment: stack of scopes
+;; ====================================================================
+;; env = list of hash tables, most recent (top) first.
+;; Each hash table maps string -> mutable-box (a 1-element vector).
+;; Box indirection enables ref-cells (VAR params) to share storage.
 
-(define (env-cache-invalidate!)
-  (*env-cache* 'clear!)
-  (set! *env-cache-env* #f))
-
-;; Ref-cell: a wrapper that points to a caller's env pair.
-;; Reading dereferences; writing mutates the original pair.
-(define (make-ref-cell caller-pair)
-  (list 'ref-cell caller-pair))
+;; Ref-cell: wrapper around a caller's mutable box.
+;; Reading dereferences the box; writing mutates the box.
+(define (make-ref-cell box)
+  (list 'ref-cell box))
 
 (define (ref-cell? v)
   (and (pair? v) (eq? (car v) 'ref-cell)))
 
 (define (ref-cell-read rc)
-  (cdr (cadr rc)))  ; read the cdr of the caller's (name . val) pair
+  (vector-ref (cadr rc) 0))
 
 (define (ref-cell-write! rc val)
-  (set-cdr! (cadr rc) val))  ; mutate the caller's pair
+  (vector-set! (cadr rc) 0 val))
 
 (define (env-lookup env name)
-  ;; Fast path: check hash table cache (valid when env head unchanged)
-  (if (eq? env *env-cache-env*)
-      (let ((cached (*env-cache* 'retrieve name)))
-        (if (eq? cached '*hash-table-search-failed*)
-            (env-lookup-slow env name)
-            ;; cached is the (name . val) pair
-            (let ((v (cdr cached)))
-              (if (ref-cell? v) (ref-cell-read v) v))))
-      ;; Cache stale — rebuild on first lookup
-      (env-lookup-slow env name)))
-
-(define (env-lookup-slow env name)
-  (let ((pair (assoc name env)))
-    (if pair
-        (begin
-          ;; Populate cache
-          (if (not (eq? env *env-cache-env*))
-              (begin (*env-cache* 'clear!)
-                     (set! *env-cache-env* env)))
-          (*env-cache* 'update-entry! name pair)
-          (let ((v (cdr pair)))
-            (if (ref-cell? v) (ref-cell-read v) v)))
-        (error (string-append "Undefined variable: " name)))))
+  ;; Walk scope stack, return dereferenced value.
+  (let scope-loop ((scopes env))
+    (if (null? scopes)
+        (error (string-append "Undefined variable: " name))
+        (let ((found ((car scopes) 'retrieve name)))
+          (if (eq? found '*hash-table-search-failed*)
+              (scope-loop (cdr scopes))
+              ;; found is a mutable box (vector)
+              (let ((v (vector-ref found 0)))
+                (if (ref-cell? v) (ref-cell-read v) v)))))))
 
 (define (env-set env name val)
-  ;; Return new env with name bound to val (shadows previous)
-  ;; Invalidate cache since env head changes
-  (env-cache-invalidate!)
-  (cons (cons name val) env))
+  ;; Insert binding into top scope hash table. Returns env (unchanged identity).
+  ((car env) 'update-entry! name (vector val))
+  env)
 
 (define (env-update! env name val)
-  ;; Mutate existing binding in-place.
-  ;; If the binding is a ref-cell, write through to the caller.
-  ;; Cache stays valid — pair itself is mutated, not env structure.
-  (let ((pair (assoc name env)))
-    (if pair
-        (let ((v (cdr pair)))
-          (if (ref-cell? v)
-              (ref-cell-write! v val)
-              (set-cdr! pair val)))
-        (error (string-append "Undefined variable for update: " name)))))
+  ;; Find binding in scope stack, mutate in place.
+  ;; If the binding is a ref-cell, write through to the caller's box.
+  (let scope-loop ((scopes env))
+    (if (null? scopes)
+        (error (string-append "Undefined variable for update: " name))
+        (let ((found ((car scopes) 'retrieve name)))
+          (if (eq? found '*hash-table-search-failed*)
+              (scope-loop (cdr scopes))
+              ;; found is a mutable box
+              (let ((v (vector-ref found 0)))
+                (if (ref-cell? v)
+                    (ref-cell-write! v val)
+                    (vector-set! found 0 val))))))))
+
+;; Get the mutable box for a binding (used for creating ref-cells).
+(define (env-get-box env name)
+  (let scope-loop ((scopes env))
+    (if (null? scopes)
+        (error (string-append "env-get-box: not found: " name))
+        (let ((found ((car scopes) 'retrieve name)))
+          (if (eq? found '*hash-table-search-failed*)
+              (scope-loop (cdr scopes))
+              found)))))
 
 ;; ====================================================================
 ;; Vector-backed arrays for O(1) access
@@ -374,19 +370,25 @@
     ((pred (car lst)) (car lst))
     (else (find pred (cdr lst)))))
 
-;; Scope push: save a snapshot of the current env (as a list of names)
-;; Scope pop: remove bindings added since the push
-;; We use the env length as a scope marker.
+;; Scope management: push a new hash table, pop back to a saved depth.
+;; env-scope-marker returns the scope stack itself (its identity).
+;; env-pop-to-marker restores the stack by returning the saved reference.
+;; Between marker and pop, env-set adds bindings to scopes pushed after the marker.
+;; Popping discards those scopes entirely.
+
+(define (env-push-scope env)
+  ;; Push a new empty hash table scope onto the stack.
+  (cons (make-string-hash-table 16) env))
 
 (define (env-scope-marker env)
-  ;; Return the current "depth" of env — number of bindings
-  (length env))
+  ;; Push a new scope and return it. The returned value IS both the
+  ;; new scoped env AND the marker. Use it as env for the scoped block.
+  ;; env-pop-to-marker discards the pushed scope by returning (cdr marker).
+  (cons (make-string-hash-table 16) env))
 
 (define (env-pop-to-marker env marker)
-  ;; Remove bindings added since marker was taken
-  (let loop ((e env) (n (- (length env) marker)))
-    (if (<= n 0) e
-        (loop (cdr e) (- n 1)))))
+  ;; Discard the scope that was pushed when marker was created.
+  (cdr marker))
 
 ;; ====================================================================
 ;; 3b. Procedure table (for forward declarations)
@@ -1066,8 +1068,7 @@
                        (set! *call-context* saved-ctx)
                        (cond
                          ((eq? (car result) 'done)
-                          (let ((pair (assoc proc-name (cadr result))))
-                            (if pair (cdr pair) 0)))
+                          (env-lookup (cadr result) proc-name))
                          ((eq? (car result) 'error)
                           (error (cadr result)))
                          (else 0))))
@@ -1094,19 +1095,10 @@
                         (if (and arg-expr (pair? arg-expr)
                                  (eq? (car arg-expr) 'ident))
                             (let* ((caller-name (cadr arg-expr))
-                                   (caller-pair (assoc caller-name env)))
-                              (if caller-pair
-                                  ;; Share the caller's mutable pair:
-                                  ;; bind pname to a ref-cell that
-                                  ;; aliases the caller's binding
-                                  (bind-loop (cdr ps) rest-ra
-                                             (cons (cons pname
-                                                         (make-ref-cell
-                                                          caller-pair))
-                                                   ce))
-                                  (error (string-append
-                                          "VAR param: caller var '"
-                                          caller-name "' not found"))))
+                                   (caller-box (env-get-box env caller-name)))
+                              (bind-loop (cdr ps) rest-ra
+                                         (env-set ce pname
+                                                  (make-ref-cell caller-box))))
                             ;; Non-ident arg for + param: evaluate and bind
                             (let ((val (if arg-expr
                                            (eval-expr arg-expr env channels)
@@ -1554,8 +1546,7 @@
                        (set! *call-context* saved-ctx)
                        (cond
                          ((eq? (car result) 'done)
-                          (let ((pair (assoc proc-name (cadr result))))
-                            (if pair (cdr pair) 0)))
+                          (env-lookup (cadr result) proc-name))
                          ((eq? (car result) 'error)
                           (error (cadr result)))
                          (else 0))))
@@ -1577,16 +1568,10 @@
                         (if (and arg-expr (pair? arg-expr)
                                  (eq? (car arg-expr) 'ident))
                             (let* ((caller-name (cadr arg-expr))
-                                   (caller-pair (assoc caller-name env)))
-                              (if caller-pair
-                                  (bind-loop (cdr ps) rest-ra
-                                             (cons (cons pname
-                                                         (make-ref-cell
-                                                          caller-pair))
-                                                   ce))
-                                  (error (string-append
-                                          "VAR param: caller var '"
-                                          caller-name "' not found"))))
+                                   (caller-box (env-get-box env caller-name)))
+                              (bind-loop (cdr ps) rest-ra
+                                         (env-set ce pname
+                                                  (make-ref-cell caller-box))))
                             (let ((val (if arg-expr
                                            (eval-expr arg-expr env channels)
                                            0)))
@@ -1632,7 +1617,7 @@
             (saved-procs *proc-table*))
        (let process-decls
          ((decls (cdr (assq-from stmt 'decls)))
-          (e env))
+          (e marker))
          (if (null? decls)
              ;; Decls processed; execute body
              (let* ((body-stmts (cdr (assq-from stmt 'body)))
@@ -1921,16 +1906,10 @@
                         (if (and arg-expr (pair? arg-expr)
                                  (eq? (car arg-expr) 'ident))
                             (let* ((caller-name (cadr arg-expr))
-                                   (caller-pair (assoc caller-name env)))
-                              (if caller-pair
-                                  (bind-loop (cdr ps) rest-ra
-                                             (cons (cons pname
-                                                         (make-ref-cell
-                                                          caller-pair))
-                                                   ce))
-                                  (error (string-append
-                                          "VAR param: '" caller-name
-                                          "' not found"))))
+                                   (caller-box (env-get-box env caller-name)))
+                              (bind-loop (cdr ps) rest-ra
+                                         (env-set ce pname
+                                                  (make-ref-cell caller-box))))
                             (let ((val (if arg-expr
                                            (eval-expr arg-expr env channels)
                                            0)))
@@ -2008,7 +1987,7 @@
                  ;; else-guard: always fires if we reach it
                  ((eq? (car g) 'else-guard)
                   (let* ((marker (env-scope-marker env))
-                         (result (interp-seq (cdr g) env channels trace)))
+                         (result (interp-seq (cdr g) marker channels trace)))
                     (if (eq? (car result) 'done)
                         (list 'done (env-pop-to-marker (cadr result) marker)
                               (caddr result))
@@ -2019,7 +1998,7 @@
                          (guard-val (eval-expr guard-expr env channels)))
                     (if (not (= guard-val 0))
                         (let* ((marker (env-scope-marker env))
-                               (result (interp-seq (cddr g) env channels trace)))
+                               (result (interp-seq (cddr g) marker channels trace)))
                           (if (eq? (car result) 'done)
                               (list 'done (env-pop-to-marker (cadr result) marker)
                                     (caddr result))
@@ -2055,9 +2034,9 @@
      (let* ((decls-clause (cadr stmt))
             (body-clause  (caddr stmt))
             (marker (env-scope-marker env))
-            ;; Process declarations: add bindings to env
+            ;; Process declarations: add bindings to scoped env
             (env-after-decls
-             (let decl-loop ((ds (cdr decls-clause)) (e env))
+             (let decl-loop ((ds (cdr decls-clause)) (e marker))
                (if (null? ds) e
                    (let ((d (car ds)))
                      (cond
@@ -2537,7 +2516,7 @@
             ;; else-guard: always fires if we reach it
             ((eq? (car g) 'else-guard)
              (let* ((marker (env-scope-marker env))
-                    (result (interp-seq (cdr g) env channels trace)))
+                    (result (interp-seq (cdr g) marker channels trace)))
                (if (eq? (car result) 'done)
                    (list 'sel-done (env-pop-to-marker (cadr result) marker)
                          (caddr result))
@@ -2549,7 +2528,7 @@
                (if (not (= guard-val 0))
                    ;; Guard true — execute body in a new scope
                    (let* ((marker (env-scope-marker env))
-                          (result (interp-seq (cddr g) env channels trace)))
+                          (result (interp-seq (cddr g) marker channels trace)))
                      (cond
                        ((eq? (car result) 'done)
                         (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -2589,7 +2568,7 @@
                           ;; else-guard body: (cdr g) for else-guard, (cddr g) for guard
                           (body (if (eq? (car else-g) 'else-guard)
                                     (cdr else-g) (cddr else-g)))
-                          (result (interp-seq body env channels trace)))
+                          (result (interp-seq body marker channels trace)))
                      (if (eq? (car result) 'done)
                          (list 'sel-done (env-pop-to-marker (cadr result) marker)
                                (caddr result))
@@ -2600,7 +2579,7 @@
                (let* ((entry (car true-list))
                       (g (cadr entry))
                       (marker (env-scope-marker env))
-                      (result (interp-seq (cddr g) env channels trace)))
+                      (result (interp-seq (cddr g) marker channels trace)))
                  (cond
                    ((eq? (car result) 'done)
                     (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -2687,7 +2666,7 @@
           ;; Each iteration runs in a fresh scope (vars declared in body die)
           (else
            (let* ((marker (env-scope-marker env))
-                  (result (interp-stmt body env channels trace)))
+                  (result (interp-stmt body marker channels trace)))
              (cond
                ((eq? (car result) 'done)
                 (let ((popped (env-pop-to-marker (cadr result) marker)))
