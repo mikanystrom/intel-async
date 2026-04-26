@@ -163,6 +163,28 @@
                  (if (pair? child) (register-record-types-from-parsed! child)))
                sexp))))
 
+;; Walk the parsed S-expression tree and register non-record type aliases
+;; (e.g., type opfield = bits[6]) into *type-alias-env* so that
+;; type-expr-bit-width can resolve named types to their widths.
+(define (register-type-aliases-from-parsed! sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((and (eq? (car sexp) 'type-def)
+          (pair? (cddr sexp))
+          (pair? (caddr sexp))
+          (not (eq? (car (caddr sexp)) 'record-type))
+          (not (eq? (car (caddr sexp)) 'enum-type))
+          (not (eq? (car (caddr sexp)) 'represents-type))
+          (not (eq? (car (caddr sexp)) 'set-type)))
+     (let ((name (if (symbol? (cadr sexp))
+                     (symbol->string (cadr sexp))
+                     (cadr sexp))))
+       (type-alias-register! name (caddr sexp))))
+    (else
+     (for-each (lambda (child)
+                 (if (pair? child) (register-type-aliases-from-parsed! child)))
+               sexp))))
+
 ;; Walk the parsed S-expression tree and extract (const-def "name" expr)
 ;; declarations.  Evaluate the expr (which should be an int-lit or hex-lit)
 ;; and return an alist of (name . value) pairs.
