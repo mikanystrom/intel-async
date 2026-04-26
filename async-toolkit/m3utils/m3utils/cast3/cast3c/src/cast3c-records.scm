@@ -229,17 +229,47 @@
   (let ((p (assoc name *cast3c-type-defs-table*)))
     (if p (cdr p) #f)))
 
+;; Evaluate a constant expression (for type widths).
+;; Handles int-lit, ident (from *cast3c-constants*), div, mul, add, sub, exp.
+(define (cast3c-eval-const-expr expr)
+  (cond
+    ((number? expr) expr)
+    ((not (pair? expr)) #f)
+    ((eq? (car expr) 'int-lit) (cadr expr))
+    ((eq? (car expr) 'hex-lit) (cadr expr))
+    ((eq? (car expr) 'ident)
+     (let ((c (assoc (cadr expr) *cast3c-constants*)))
+       (if (and c (number? (cdr c))) (cdr c)
+           ;; Try type-width table
+           (let ((w (assoc (cadr expr) *cast3c-type-widths*)))
+             (if w (cdr w) #f)))))
+    ((memq (car expr) '(div add sub mul exp))
+     (let ((a (cast3c-eval-const-expr (cadr expr)))
+           (b (cast3c-eval-const-expr (caddr expr))))
+       (if (and (number? a) (number? b))
+           (case (car expr)
+             ((div) (quotient a b))
+             ((add) (+ a b))
+             ((sub) (- a b))
+             ((mul) (* a b))
+             ((exp) (expt a b))
+             (else #f))
+           #f)))
+    (else #f)))
+
 ;; Resolve the bit width of a type expression.
 ;; Works on raw CHP-3 type S-expressions (before adapter conversion).
 (define (cast3c-resolve-type-width ty)
   (cond
     ((not (pair? ty)) 32)
 
-    ;; bits[N]: (bits-type (int-lit N))
+    ;; bits[N]: (bits-type (int-lit N)) or (bits-type expr)
     ((eq? (car ty) 'bits-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
-         (if (number? (cadr ty)) (cadr ty) 32)))
+     (let ((w (cadr ty)))
+       (cond ((and (pair? w) (eq? (car w) 'int-lit)) (cadr w))
+             ((number? w) w)
+             (else (let ((ev (cast3c-eval-const-expr w)))
+                     (if (number? ev) ev 32))))))
 
     ;; sbits[N]: (sbits-type (int-lit N))
     ((eq? (car ty) 'sbits-type)
