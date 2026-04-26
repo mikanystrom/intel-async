@@ -1,0 +1,33 @@
+(* NdetRandomGuard.cast3 — verify nondeterministic selection randomization.
+ * Both guards are always true. With randomized evaluation order,
+ * count_a and count_b should both be non-zero over 20 iterations.
+ * If the interpreter always picks the first guard, count_a=20, count_b=0.
+ * With shuffling, we expect a mix. *)
+interface NdetRandomGuard;
+  type T <: process (+R : port nat[8]);
+end NdetRandomGuard.
+
+module NdetRandomGuard;
+  reveal T = process
+    chp {
+      var count_a : nat[32];
+      var count_b : nat[32];
+      var i : nat[32];
+    begin
+      count_a := 0;
+      count_b := 0;
+      i := 0;
+      *[ i < 20 ->
+         [ true -> count_a := count_a + 1
+         : true -> count_b := count_b + 1
+         ];
+         i := i + 1
+      ];
+      print(count_a);
+      print(count_b);
+      R!0
+    end
+    }
+  end;
+begin
+end NdetRandomGuard.
