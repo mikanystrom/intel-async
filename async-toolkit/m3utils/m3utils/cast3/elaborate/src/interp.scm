@@ -3448,12 +3448,111 @@
                         (register-types-from-sexp! child)))
                   (cdr sexp)))))
 
+;; ====================================================================
+;; Cross-module procedure import: load func-defs from imported modules
+;; ====================================================================
+;; When a process (e.g., MipsSeq) calls procedures defined in another
+;; module (e.g., MipsExecute.decode_and_execute), those procedures must
+;; be registered in *proc-table* before execution begins.
+;;
+;; This function scans the root parsed S-expression for import/from-import
+;; declarations, finds and parses the imported .cast3 files, and registers
+;; their func-def nodes in *proc-table* under both short and qualified names.
+
+(define *interp-loaded-modules* '())  ;; cycle/duplicate detection
+
+;; Extract a string name from an import target, which may be:
+;;   "Name"  or  (ident "Name")
+(define (import-target-name x)
+  (cond ((string? x) x)
+        ((and (pair? x) (eq? (car x) 'ident) (string? (cadr x))) (cadr x))
+        (else #f)))
+
+(define (register-imported-procs! root-sexp)
+  ;; Walk the cast3-file for modules/interfaces with imports, and interface-inst.
+  (if (and (pair? root-sexp) (eq? (car root-sexp) 'cast3-file))
+      (for-each
+       (lambda (decl)
+         (if (pair? decl)
+             (cond
+               ((or (eq? (car decl) 'module)
+                    (eq? (car decl) 'interface))
+                (for-each
+                 (lambda (item)
+                   (if (pair? item)
+                       (let ((tag (car item)))
+                         (cond
+                           ((eq? tag 'import)
+                            (let ((mod-name (import-target-name (cadr item))))
+                              (if mod-name (load-module-procs! mod-name mod-name))))
+                           ((eq? tag 'from-import)
+                            (let ((mod-name (import-target-name (cadr item))))
+                              (if mod-name (load-module-procs! mod-name mod-name))))))))
+                 (cddr decl)))
+               ;; interface-inst: generic instantiation
+               ;; (interface-inst "Name" (instantiated-type (ident "Gen") (actuals ...)))
+               ((eq? (car decl) 'interface-inst)
+                (let* ((inst-name (cadr decl))
+                       (inst-type (caddr decl))
+                       (gen-name (if (and (pair? inst-type)
+                                          (eq? (car inst-type) 'instantiated-type)
+                                          (pair? (cadr inst-type)))
+                                     (import-target-name (cadr inst-type))
+                                     #f)))
+                  (if gen-name
+                      (load-module-procs! gen-name inst-name)))))))
+       (cdr root-sexp))))
+
+(define (load-module-procs! mod-name qual-prefix)
+  ;; Skip if already loaded
+  (if (member mod-name *interp-loaded-modules*)
+      #t
+      (begin
+        (set! *interp-loaded-modules* (cons mod-name *interp-loaded-modules*))
+        (let ((path (find-source-file mod-name)))
+          (if path
+              (let ((sexp (parse-cast3-file path)))
+                (if sexp
+                    (begin
+                      ;; Recursively load this module's imports first
+                      (register-imported-procs! sexp)
+                      ;; Register types from this file
+                      (register-types-from-sexp! sexp)
+                      (register-repr-types-from-sexp! sexp)
+                      ;; Extract and register func-defs from module sections
+                      (extract-and-register-funcs! sexp qual-prefix)))))))))
+
+(define (extract-and-register-funcs! sexp qual-prefix)
+  ;; Walk the S-expression for module bodies containing func-def nodes
+  (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
+      (for-each
+       (lambda (decl)
+         (if (and (pair? decl) (eq? (car decl) 'module))
+             (let ((decl-mod-name (cadr decl)))
+               (for-each
+                (lambda (item)
+                  (if (and (pair? item) (eq? (car item) 'func-def))
+                      ;; (func-def name (formals ...) return-type body)
+                      (let* ((name (cadr item))
+                             (formals-node (caddr item))
+                             (body (car (cddddr item)))
+                             (params (if (and (pair? formals-node)
+                                              (eq? (car formals-node) 'formals))
+                                         (cdr formals-node) '()))
+                             (qual-name (string-append qual-prefix "." name)))
+                        ;; Register under both qualified and unqualified names
+                        (proc-table-add! qual-name params body)
+                        (proc-table-add! name params body))))
+                (cddr decl)))))
+       (cdr sexp))))
+
 (define (interp-design design channel-inputs max-steps)
   (display "=== CHP-3 Interpreter ===") (newline)
   ;; Reset registries and counters
   (record-type-registry-reset!)
   (set! *interp-sim-time* 0)
   (set! *var-type-env* '())
+  (set! *interp-loaded-modules* '())
   (register-types-from-sexp! design)
   (let ((procs (parse-flat-design design)))
     (for-each
