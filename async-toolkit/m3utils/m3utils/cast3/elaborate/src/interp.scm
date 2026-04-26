@@ -656,8 +656,16 @@
                        (cdr ty)))
                  ((and (pair? ty) (eq? (car ty) 'named-type))
                   (record-type-lookup (cadr ty)))
+                 ((and (pair? ty) (eq? (car ty) 'ident))
+                  (record-type-lookup (cadr ty)))
+                 ((string? ty)
+                  (record-type-lookup ty))
                  ((and (pair? ty) (eq? (car ty) 'qualified-type)
                        (> (length ty) 2))
+                  (record-type-lookup (caddr ty)))
+                 ((and (pair? ty) (eq? (car ty) 'field-access)
+                       (pair? (cadr ty)) (eq? (car (cadr ty)) 'ident))
+                  ;; Module.TypeName — try the field name
                   (record-type-lookup (caddr ty)))
                  (else #f))))
           (if layout
@@ -831,7 +839,14 @@
     ((eq? (car expr) 'string-lit) (cadr expr))
 
     ((eq? (car expr) 'ident)
-     (env-lookup env (cadr expr)))
+     (let ((name (cadr expr)))
+       (let ((val (env-lookup-or-not-found env name)))
+         (if (eq? val *env-not-found*)
+             ;; Fall back to imported constants
+             (let ((cpair (assoc name *interp-constants*)))
+               (if cpair (cdr cpair)
+                   (error (string-append "Undefined variable: " name))))
+             val))))
 
     ;; Arithmetic
     ((eq? (car expr) 'add)
@@ -1235,14 +1250,31 @@
 
     ;; Field access: (field-access expr "fieldname")
     ((eq? (car expr) 'field-access)
-     (let ((base (eval-expr (cadr expr) env channels))
+     (let ((base-expr (cadr expr))
            (field (caddr expr)))
-       ;; For now, records are represented as alists
-       (if (pair? base)
-           (let ((entry (assoc field base)))
-             (if entry (cdr entry)
-                 (error (string-append "No field '" field "' in record"))))
-           (error "Field access on non-record value"))))
+       ;; Check for qualified constant: Module.CONST
+       (if (and (pair? base-expr) (eq? (car base-expr) 'ident))
+           (let* ((mod-name (cadr base-expr))
+                  (qual-name (string-append mod-name "." field))
+                  (cpair (assoc qual-name *interp-constants*)))
+             (if cpair (cdr cpair)
+                 ;; Try unqualified
+                 (let ((fpair (assoc field *interp-constants*)))
+                   (if fpair (cdr fpair)
+                       ;; Fall through to record field access
+                       (let ((base (eval-expr base-expr env channels)))
+                         (if (pair? base)
+                             (let ((entry (assoc field base)))
+                               (if entry (cdr entry)
+                                   (error (string-append "No field '" field "' in record"))))
+                             (error "Field access on non-record value")))))))
+           ;; Base is not a simple ident — evaluate as record field access
+           (let ((base (eval-expr base-expr env channels)))
+             (if (pair? base)
+                 (let ((entry (assoc field base)))
+                   (if entry (cdr entry)
+                       (error (string-append "No field '" field "' in record"))))
+                 (error "Field access on non-record value"))))))
 
     ;; Record constructor (named):
     ;; (record-constructor type-expr (field-init "name" expr) ...)
@@ -3556,6 +3588,7 @@
 ;; their func-def nodes in *proc-table* under both short and qualified names.
 
 (define *interp-loaded-modules* '())  ;; cycle/duplicate detection
+(define *interp-constants* '())       ;; imported constants: ((name . value) ...)
 
 ;; Extract a string name from an import target, which may be:
 ;;   "Name"  or  (ident "Name")
@@ -3594,10 +3627,53 @@
                                           (eq? (car inst-type) 'instantiated-type)
                                           (pair? (cadr inst-type)))
                                      (import-target-name (cadr inst-type))
-                                     #f)))
+                                     #f))
+                       ;; Extract actuals: (actuals (int-lit 32) ...)
+                       (actuals-node (if (and gen-name (pair? inst-type))
+                                         (find (lambda (x) (and (pair? x)
+                                                                 (eq? (car x) 'actuals)))
+                                               (cdr inst-type))
+                                         #f))
+                       (actual-vals (if actuals-node
+                                        (map eval-const-expr (cdr actuals-node))
+                                        '())))
                   (if gen-name
-                      (load-module-procs! gen-name inst-name)))))))
+                      ;; Bind generic params as constants before loading
+                      (begin
+                        (bind-generic-params! gen-name actual-vals)
+                        (load-module-procs! gen-name inst-name))))))))
        (cdr root-sexp))))
+
+;; Bind generic parameters as constants.
+;; Finds the generic definition, extracts param names, and binds actual values.
+(define (bind-generic-params! gen-name actual-vals)
+  (let ((path (find-source-file gen-name)))
+    (if path
+        (let ((sexp (parse-cast3-file path)))
+          (if sexp
+              ;; Find generic-interface or generic-module with params
+              (for-each
+               (lambda (decl)
+                 (if (and (pair? decl)
+                          (or (eq? (car decl) 'generic-interface)
+                              (eq? (car decl) 'generic-module)))
+                     (let ((params-node (find (lambda (x)
+                                                (and (pair? x) (eq? (car x) 'params)))
+                                              (cdr decl))))
+                       (if params-node
+                           (let ploop ((ps (cdr params-node)) (vs actual-vals))
+                             (if (and (not (null? ps)) (not (null? vs)))
+                                 (let* ((p (car ps))
+                                        (pname (if (and (pair? p)
+                                                        (or (eq? (car p) 'param-nat)
+                                                            (eq? (car p) 'param)))
+                                                   (cadr p) #f)))
+                                   (if (and pname (car vs))
+                                       (set! *interp-constants*
+                                             (cons (cons pname (car vs))
+                                                   *interp-constants*)))
+                                   (ploop (cdr ps) (cdr vs)))))))))
+               (cdr sexp)))))))
 
 (define (load-module-procs! mod-name qual-prefix)
   ;; Skip if already loaded
@@ -3618,37 +3694,131 @@
                       ;; Extract and register func-defs from module sections
                       (extract-and-register-funcs! sexp qual-prefix)))))))))
 
+;; Evaluate a simple constant expression from a parsed const-def.
+;; Handles: (int-lit N), (hex-lit N), (sub a b), (exp a b), (mul a b),
+;; (add a b), (lshift a b), (bit-or a b), (ident "name").
+(define (eval-const-expr expr)
+  (cond
+    ((number? expr) expr)
+    ((not (pair? expr)) #f)
+    ((eq? (car expr) 'int-lit) (cadr expr))
+    ((eq? (car expr) 'hex-lit) (cadr expr))
+    ((eq? (car expr) 'sub)
+     (let ((a (eval-const-expr (cadr expr)))
+           (b (eval-const-expr (caddr expr))))
+       (if (and a b) (- a b) #f)))
+    ((eq? (car expr) 'add)
+     (let ((a (eval-const-expr (cadr expr)))
+           (b (eval-const-expr (caddr expr))))
+       (if (and a b) (+ a b) #f)))
+    ((eq? (car expr) 'mul)
+     (let ((a (eval-const-expr (cadr expr)))
+           (b (eval-const-expr (caddr expr))))
+       (if (and a b) (* a b) #f)))
+    ((eq? (car expr) 'exp)
+     (let ((a (eval-const-expr (cadr expr)))
+           (b (eval-const-expr (caddr expr))))
+       (if (and a b) (expt a b) #f)))
+    ((eq? (car expr) 'lshift)
+     (let ((a (eval-const-expr (cadr expr)))
+           (b (eval-const-expr (caddr expr))))
+       (if (and a b) (arithmetic-shift a b) #f)))
+    ((eq? (car expr) 'bit-or)
+     (let ((a (eval-const-expr (cadr expr)))
+           (b (eval-const-expr (caddr expr))))
+       (if (and a b) (bitwise-ior a b) #f)))
+    ((eq? (car expr) 'ident)
+     (let ((cpair (assoc (cadr expr) *interp-constants*)))
+       (if cpair (cdr cpair) #f)))
+    ;; set-literal: (set-literal type-expr "member1" "member2" ...)
+    ;; Evaluate to a bitmask: (1 << val1) | (1 << val2) | ...
+    ((eq? (car expr) 'set-literal)
+     (let sloop ((names (cddr expr)) (mask 0))
+       (if (null? names) mask
+           (let ((val (if (string? (car names))
+                          (let ((cpair (assoc (car names) *interp-constants*)))
+                            (if cpair (cdr cpair) #f))
+                          (eval-const-expr (car names)))))
+             (if val (sloop (cdr names)
+                            (bitwise-ior mask (arithmetic-shift 1 val)))
+                 #f)))))  ;; if any member can't be resolved, fail
+    (else #f)))
+
 (define (extract-and-register-funcs! sexp qual-prefix)
-  ;; Walk the S-expression for module bodies containing func-def nodes
-  (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
-      (for-each
-       (lambda (decl)
-         (if (and (pair? decl) (eq? (car decl) 'module))
-             (let ((decl-mod-name (cadr decl)))
-               (for-each
-                (lambda (item)
-                  (if (and (pair? item) (eq? (car item) 'func-def))
-                      ;; (func-def name (formals ...) return-type body)
-                      (let* ((name (cadr item))
-                             (formals-node (caddr item))
-                             (body (car (cddddr item)))
-                             (params (if (and (pair? formals-node)
-                                              (eq? (car formals-node) 'formals))
-                                         (cdr formals-node) '()))
-                             (qual-name (string-append qual-prefix "." name)))
-                        ;; Register under both qualified and unqualified names
-                        (proc-table-add! qual-name params body)
-                        (proc-table-add! name params body))))
-                (cddr decl)))))
-       (cdr sexp))))
+  ;; Recursively walk the S-expression tree for func-def, const-def,
+  ;; and represents-type nodes. Register them in *proc-table* and
+  ;; *interp-constants* respectively.
+  (define (walk node)
+    (if (pair? node)
+        (begin
+          (cond
+            ;; func-def: register procedure
+            ((eq? (car node) 'func-def)
+             (let* ((name (cadr node))
+                    (formals-node (caddr node))
+                    (body (car (cddddr node)))
+                    (params (if (and (pair? formals-node)
+                                     (eq? (car formals-node) 'formals))
+                                (cdr formals-node) '()))
+                    (qual-name (string-append qual-prefix "." name)))
+               (proc-table-add! qual-name params body)
+               (proc-table-add! name params body)))
+            ;; const-def: register constant
+            ((eq? (car node) 'const-def)
+             (let* ((name (cadr node))
+                    (val (eval-const-expr (caddr node))))
+               (if val
+                   (begin
+                     (set! *interp-constants*
+                           (cons (cons name val) *interp-constants*))
+                     (set! *interp-constants*
+                           (cons (cons (string-append qual-prefix "." name) val)
+                                 *interp-constants*))))))
+            ;; type-def with represents-type: extract encoding values
+            ((and (eq? (car node) 'type-def)
+                  (>= (length node) 3)
+                  (pair? (caddr node))
+                  (eq? (car (caddr node)) 'represents-type))
+             (let* ((ty (caddr node))
+                    (enc (find (lambda (x)
+                                 (and (pair? x)
+                                      (eq? (car x) 'encoding-explicit)))
+                               (cdr ty))))
+               (if enc
+                   (for-each
+                    (lambda (entry)
+                      (if (and (pair? entry)
+                               (string? (car entry))
+                               (number? (cadr entry)))
+                          (set! *interp-constants*
+                                (cons (cons (car entry) (cadr entry))
+                                      *interp-constants*))))
+                    (cdr enc)))))
+            ;; type-def with enum-type: register names by position
+            ((and (eq? (car node) 'type-def)
+                  (>= (length node) 3)
+                  (pair? (caddr node))
+                  (eq? (car (caddr node)) 'enum-type))
+             (let eloop ((names (cdr (caddr node))) (idx 0))
+               (if (not (null? names))
+                   (begin
+                     (if (string? (car names))
+                         (set! *interp-constants*
+                               (cons (cons (car names) idx)
+                                     *interp-constants*)))
+                     (eloop (cdr names) (+ idx 1))))))
+            (else #f))
+          ;; Recurse into children
+          (for-each (lambda (child) (walk child)) (cdr node)))))
+  (walk sexp))
 
 (define (interp-design design channel-inputs max-steps)
   (display "=== CHP-3 Interpreter ===") (newline)
-  ;; Reset registries and counters
-  (record-type-registry-reset!)
+  ;; Reset per-run counters. Do NOT reset *record-type-registry*,
+  ;; *interp-loaded-modules*, *interp-constants*, or *proc-table* —
+  ;; these are populated by register-imported-procs! before interp-design.
   (set! *interp-sim-time* 0)
   (set! *var-type-env* '())
-  (set! *interp-loaded-modules* '())
   (register-types-from-sexp! design)
   (let ((procs (parse-flat-design design)))
     (for-each
