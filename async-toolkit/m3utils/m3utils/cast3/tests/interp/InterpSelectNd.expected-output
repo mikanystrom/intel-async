@@ -2,7 +2,7 @@
 ERROR: Caught Scheme.E : ("Unknown statement: post-inc")
 (called from) eval (interp-stmt (car stmts) env channels trace)
 (called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-seq (cddr g) env channels trace)
+(called from) eval (interp-seq (cddr g) marker channels trace)
 (called from) eval (interp-sel-nd (cdr stmt) env channels trace)
 (called from) eval (interp-stmt (car stmts) env channels trace)
 (called from) eval (interp-stmt (car stmts) env channels trace)
