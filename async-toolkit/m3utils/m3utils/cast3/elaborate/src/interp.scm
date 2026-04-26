@@ -2633,36 +2633,60 @@
 (define (interp-sel guards env channels trace)
   (interp-sel-nd guards env channels trace))
 
-;; Nondeterministic selection: pick first true guard
-;; Supports 'else' guard: (guard (bool-lit #t) body...) or (else-guard body...)
+;; Fisher-Yates shuffle: returns a new list in random order.
+;; Uses the interp's LCG-based `random` function.
+(define (shuffle-list lst)
+  (let* ((vec (list->vector lst))
+         (n (vector-length vec)))
+    (let loop ((i (- n 1)))
+      (if (<= i 0)
+          (vector->list vec)
+          (let ((j (random (+ i 1))))
+            (let ((tmp (vector-ref vec i)))
+              (vector-set! vec i (vector-ref vec j))
+              (vector-set! vec j tmp))
+            (loop (- i 1)))))))
+
+;; Nondeterministic selection: evaluate guards in RANDOM order.
+;; Collects all non-else guards, shuffles them, then picks the first
+;; true guard. This exposes nondeterminism — different runs may pick
+;; different guards when multiple are true simultaneously.
+;; The else guard (if any) is evaluated LAST, after all shuffled guards.
 (define (interp-sel-nd guards env channels trace)
-  (let loop ((gs guards))
-    (if (null? gs)
-        (list 'sel-none env trace)
-        (let* ((g (car gs)))
-          (cond
-            ;; else-guard: always fires if we reach it
-            ((eq? (car g) 'else-guard)
-             (let* ((marker (env-scope-marker env))
-                    (result (interp-seq (cdr g) marker channels trace)))
-               (if (eq? (car result) 'done)
-                   (list 'sel-done (env-pop-to-marker (cadr result) marker)
-                         (caddr result))
-                   result)))
-            ;; Normal guard
-            (else
-             (let* ((guard-expr (cadr g))
-                    (guard-val (eval-expr guard-expr env channels)))
-               (if (not (= guard-val 0))
-                   ;; Guard true — execute body in a new scope
-                   (let* ((marker (env-scope-marker env))
-                          (result (interp-seq (cddr g) marker channels trace)))
-                     (cond
-                       ((eq? (car result) 'done)
-                        (list 'sel-done (env-pop-to-marker (cadr result) marker)
-                              (caddr result)))
-                       (else result)))
-                   (loop (cdr gs))))))))))
+  ;; Separate else-guard from normal guards
+  (let* ((else-guard (let find ((gs guards))
+                       (cond ((null? gs) #f)
+                             ((eq? (car (car gs)) 'else-guard) (car gs))
+                             (else (find (cdr gs))))))
+         (normal-guards (filter (lambda (g) (not (eq? (car g) 'else-guard)))
+                                guards))
+         ;; Shuffle normal guards for random evaluation order
+         (shuffled (shuffle-list normal-guards)))
+    ;; Evaluate shuffled guards, then else if no match
+    (let loop ((gs shuffled))
+      (if (null? gs)
+          ;; No normal guard matched — try else
+          (if else-guard
+              (let* ((marker (env-scope-marker env))
+                     (result (interp-seq (cdr else-guard) marker channels trace)))
+                (if (eq? (car result) 'done)
+                    (list 'sel-done (env-pop-to-marker (cadr result) marker)
+                          (caddr result))
+                    result))
+              (list 'sel-none env trace))
+          (let* ((g (car gs))
+                 (guard-expr (cadr g))
+                 (guard-val (eval-expr guard-expr env channels)))
+            (if (not (= guard-val 0))
+                ;; Guard true — execute body in a new scope
+                (let* ((marker (env-scope-marker env))
+                       (result (interp-seq (cddr g) marker channels trace)))
+                  (cond
+                    ((eq? (car result) 'done)
+                     (list 'sel-done (env-pop-to-marker (cadr result) marker)
+                           (caddr result)))
+                    (else result)))
+                (loop (cdr gs))))))))
 
 ;; Deterministic selection: exactly 0 or 1 guard must be true.
 ;; If >1 true, raise IMMEDIATE ERROR with guard details.
