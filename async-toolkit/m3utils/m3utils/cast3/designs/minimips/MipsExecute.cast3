@@ -211,17 +211,17 @@ module MipsExecute;
         r.dest := instr.rd;
         r.value := (pc + 8) & MipsArith.MASK
     [] instr.fn = FN_MULT ->
-        // Signed multiply
+        // Signed multiply: negate using MASK+1-x to avoid negative intermediates
         var prod  : bits[64];
             a_neg : bool := rs_val >= MipsArith.SIGN_BIT;
             b_neg : bool := rt_val >= MipsArith.SIGN_BIT;
             a_abs : word;
             b_abs : word;
         begin
-          [ a_neg -> a_abs := (0 - rs_val) & MipsArith.MASK
+          [ a_neg -> a_abs := (MipsArith.MASK - rs_val + 1) & MipsArith.MASK
           [] else -> a_abs := rs_val
           ];
-          [ b_neg -> b_abs := (0 - rt_val) & MipsArith.MASK
+          [ b_neg -> b_abs := (MipsArith.MASK - rt_val + 1) & MipsArith.MASK
           [] else -> b_abs := rt_val
           ];
           prod := a_abs * b_abs;

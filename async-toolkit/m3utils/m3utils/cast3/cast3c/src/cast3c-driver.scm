@@ -884,6 +884,23 @@
                               (cddr item)))
                          (walk (cdr items))))))))
          (*elab-parsed-files* 'keys)))
+    ;; Post-process: evaluate computed constants (e.g., jimmsize = wordsize - 6).
+    ;; Iteratively resolve until no more changes.
+    (let resolve-loop ((changed #t) (iters 0))
+      (if (and changed (< iters 10))
+          (let ((any-changed #f))
+            (set! *cast3c-constants*
+              (map (lambda (entry)
+                     (if (and (pair? (cdr entry)) (not (number? (cdr entry)))
+                              (not (eq? (car (cdr entry)) 'set-literal)))
+                         (let ((ev (cast3c-eval-const-expr (cdr entry))))
+                           (if (and (number? ev) (not (equal? ev (cdr entry))))
+                               (begin (set! any-changed #t)
+                                      (cons (car entry) ev))
+                               entry))
+                         entry))
+                   *cast3c-constants*))
+            (resolve-loop any-changed (+ iters 1)))))
     (if (not (null? consts))
         (begin
           (display (string-append "cast3c: registered "
