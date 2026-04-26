@@ -38,15 +38,13 @@ module UartTx;
         TX!0;
         var clk_count : nat[0..ClksPerBit] := ClksPerBit - 1;
         begin
-        *[ [ clk_count > 0 -> TX!0; clk_count := clk_count - 1
-           : clk_count = 0 -> skip
-           ]
+        *[ clk_count > 0 -> TX!0; clk_count := clk_count - 1
          ];
 
         (* === 8 data bits, LSB first === *)
         var bit_idx : nat[0..7] := 0;
         begin
-        *[ [ bit_idx <= 7 ->
+        *[ bit_idx <= 7 ->
                (* Extract bit: (byte >> bit_idx) & 1 *)
                var cur_bit : bits[1];
                begin
@@ -56,15 +54,11 @@ module UartTx;
                (* Hold for ClksPerBit clock ticks *)
                var tick : nat[0..ClksPerBit] := ClksPerBit - 1;
                begin
-               *[ [ tick > 0 -> TX!cur_bit; tick := tick - 1
-                  : tick = 0 -> skip
-                  ]
+               *[ tick > 0 -> TX!cur_bit; tick := tick - 1
                 ]
                end (* tick *);
                bit_idx := bit_idx + 1
                end (* cur_bit *)
-           : bit_idx > 7 -> skip
-           ]
          ]
         end (* bit_idx *);
 
@@ -72,9 +66,7 @@ module UartTx;
         TX!1;
         var stop_tick : nat[0..ClksPerBit] := ClksPerBit - 1;
         begin
-        *[ [ stop_tick > 0 -> TX!1; stop_tick := stop_tick - 1
-           : stop_tick = 0 -> skip
-           ]
+        *[ stop_tick > 0 -> TX!1; stop_tick := stop_tick - 1
          ]
         end (* stop_tick *)
         end (* clk_count *)

@@ -74,14 +74,13 @@ module ResultSink;
     begin
       done := false;
 
-      *[ [ done = false ->
+      *[ done = false ->
            In?v;
            [ v = 16_DEADBEEF ->
                done := true
            [] else ->
                print(v)
            ]
-         ]
       ]
     end
     }
