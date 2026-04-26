@@ -83,6 +83,7 @@ EXPR="${EXPR}(load \"${ELAB_DIR}/interp.scm\") "
 EXPR="${EXPR}(set! *interp-source-dir* \"${INPUT_DIR}\") "
 EXPR="${EXPR}(register-repr-types-from-sexp! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
 EXPR="${EXPR}(register-foreign-from-sexp! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
+EXPR="${EXPR}(register-imported-procs! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
 
 # Check for .setup file: contains Scheme expressions to run before interpretation
 # (e.g., define helper procedures for scheme-bound external functions)
