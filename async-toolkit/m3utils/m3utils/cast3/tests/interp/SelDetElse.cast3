@@ -1,0 +1,19 @@
+(* SelDetElse: deterministic selection — all guards false, else fires *)
+interface SelDetElse;
+  type T <: process (+R : port nat[8]);
+end SelDetElse.
+module SelDetElse;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      x := 5;
+      [ x = 1 -> print(1)
+      [] x = 2 -> print(2)
+      [] else -> print(99)
+      ];
+      R!0
+    end
+    }
+  end;
+begin end SelDetElse.

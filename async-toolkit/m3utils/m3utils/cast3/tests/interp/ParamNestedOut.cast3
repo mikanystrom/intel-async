@@ -1,0 +1,19 @@
+(* ParamNestedOut: nested procedure calls with out parameters *)
+interface ParamNestedOut;
+  type T <: process (+R : port nat[8]);
+end ParamNestedOut.
+module ParamNestedOut;
+  reveal T = process
+    chp {
+      procedure inner(+x : nat[8]) : nat[8] = begin x := 99; inner := 0 end;
+      procedure outer(+y : nat[8]) : nat[8] = begin inner(y); outer := 0 end;
+      var a : nat[8];
+    begin
+      a := 0;
+      outer(a);
+      print(a);
+      R!a
+    end
+    }
+  end;
+begin end ParamNestedOut.
