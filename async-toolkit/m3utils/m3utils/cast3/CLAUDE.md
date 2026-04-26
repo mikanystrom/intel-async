@@ -24,7 +24,15 @@ done right so it can be built on tomorrow. NO SHORTCUTS.
    "expected" to make numbers look good. Every unimplemented
    check is a tracked work item. Report: "54 semantic checks
    not yet implemented" — not "94 skip."
-7. **The interpreter is a compiled M3 binary.** It is NOT a
+7. **No magic numbers.** Every numeric constant must be a
+   named `const` in the appropriate types interface. Never
+   write `syscall_num = 1` — write `syscall_num = SC_PRINT_INT`.
+   Never write `bits[32]` — write `word`. Never write `127` —
+   write `BIAS`. If a named constant doesn't exist, create it.
+8. **Use `#[ g -> S ]` for conditional skip.** When the else
+   branch is `skip`, use the simple-if form instead of a full
+   selection with `[] else -> skip`.
+9. **The interpreter is a compiled M3 binary.** It is NOT a
    standalone Scheme script. All of Modula-3 is available
    via `SchemeStubs`. Need wall-clock time? Add
    `SchemeStubs("Time")` and call `Time.Now()`. Need random
