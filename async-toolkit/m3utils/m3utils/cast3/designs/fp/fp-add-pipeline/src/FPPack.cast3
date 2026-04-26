@@ -55,7 +55,7 @@ module FPPack;
                  rf.mant := 0;
                  result := pack(rf);
                  flags := flags | 4 | 1
-             : s.r_exp = 0 & s.r_mant # 0 ->
+             [] s.r_exp = 0 & s.r_mant # 0 ->
                  (* Underflow: denormal *)
                  rf.sign := s.r_sign;
                  rf.exp  := 0;

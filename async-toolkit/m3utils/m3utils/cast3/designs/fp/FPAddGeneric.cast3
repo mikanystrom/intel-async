@@ -100,10 +100,10 @@ module FPAddGeneric;
          [ a_is_nan = true ->
              result := a | QNAN_BIT;
              is_special := true
-         : b_is_nan = true ->
+         [] b_is_nan = true ->
              result := b | QNAN_BIT;
              is_special := true
-         : a_is_inf = true & b_is_inf = true ->
+         [] a_is_inf = true & b_is_inf = true ->
              [ a_sign = b_sign ->
                  result := a;
                  is_special := true
@@ -112,13 +112,13 @@ module FPAddGeneric;
                  flags := flags | 8;
                  is_special := true
              ]
-         : a_is_inf = true ->
+         [] a_is_inf = true ->
              result := a;
              is_special := true
-         : b_is_inf = true ->
+         [] b_is_inf = true ->
              result := b;
              is_special := true
-         : a_is_zero = true & b_is_zero = true ->
+         [] a_is_zero = true & b_is_zero = true ->
              [ a_sign = 1 & b_sign = 1 ->
                  result := NEG_ZERO
              [] else ->
@@ -129,10 +129,10 @@ module FPAddGeneric;
                  ]
              ];
              is_special := true
-         : a_is_zero = true ->
+         [] a_is_zero = true ->
              result := b;
              is_special := true
-         : b_is_zero = true ->
+         [] b_is_zero = true ->
              result := a;
              is_special := true
          [] else -> skip
@@ -176,7 +176,7 @@ module FPAddGeneric;
          [ exp_diff > M + 3 ->
              sticky := b2i(b_mant # 0);
              b_mant := 0
-         : exp_diff > 0 ->
+         [] exp_diff > 0 ->
              var shifted_out : bits[M + 5] := b_mant & ((1 << exp_diff) - 1);
              begin
              sticky := b2i(shifted_out # 0);
@@ -212,7 +212,7 @@ module FPAddGeneric;
              [ mode = 2 -> r_sign := 1
              [] else -> r_sign := 0
              ]
-         : r_mant{M + 4 : M + 4} = 1 ->
+         [] r_mant{M + 4 : M + 4} = 1 ->
              (* Carry-out from same-sign addition: the sum overflows
               * the mantissa field.  Shift right 1 and increment exponent.
               * The bit shifted out of position 0 merges into sticky. *)
@@ -247,11 +247,11 @@ module FPAddGeneric;
           *   RUP (3): round toward positive infinity *)
          [ mode = 0 ->
              round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (r_mant{3:3} = 1))
-         : mode = 1 ->
+         [] mode = 1 ->
              round_up := false
-         : mode = 2 ->
+         [] mode = 2 ->
              round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
-         : mode = 3 ->
+         [] mode = 3 ->
              round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
          [] else -> round_up := false
          ];
@@ -283,7 +283,7 @@ module FPAddGeneric;
          [ r_exp >= EXP_MAX ->
              result := (r_sign << (E + M)) | (EXP_MAX << M);
              flags := flags | 4 | 1
-         : r_exp = 0 & r_mant # 0 ->
+         [] r_exp = 0 & r_mant # 0 ->
              result := (r_sign << (E + M)) | (r_mant & MANT_MASK);
              flags := flags | 2
          [] else ->

@@ -66,7 +66,7 @@ module FPFMAAlign;
              begin
 
              #[ exp_diff > M + 1 -> mant_b := 0
-             : exp_diff > 0 -> mant_b := mant_b >> exp_diff
+             [] exp_diff > 0 -> mant_b := mant_b >> exp_diff
              [] else -> skip
              ]
 

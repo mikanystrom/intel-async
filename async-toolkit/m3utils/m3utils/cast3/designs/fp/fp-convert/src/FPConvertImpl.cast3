@@ -85,22 +85,22 @@ module FPConvertImpl;
             w_exp  := 0;
             w_mant := 0
 
-        : is_denorm = true ->
+        [] is_denorm = true ->
             (* Denormal: exponent is 1-SRC_BIAS, no implicit 1 *)
             w_exp  := 1 - SRC_BIAS + DST_BIAS;
             w_mant := src_mant << (GUARD_W - SrcMbits)
 
-        : is_inf = true ->
+        [] is_inf = true ->
             w_exp  := DST_EMAX_B;
             w_mant := 0
 
-        : is_nan = true ->
+        [] is_nan = true ->
             w_exp  := DST_EMAX_B;
             (* Propagate mantissa payload, set quiet bit *)
             w_mant := src_mant << (GUARD_W - SrcMbits);
             w_mant := w_mant | (1 << (GUARD_W - 1))  (* ensure quiet NaN *)
 
-        : is_zero = false ->
+        [] is_zero = false ->
           [ is_denorm = false ->
             [ is_inf = false ->
               [ is_nan = false ->
@@ -118,9 +118,9 @@ module FPConvertImpl;
             w_mant := full_mant << (GUARD_W - 1 - SrcMbits)
 
             end (* full_mant *)
-              : is_nan = true -> skip ]
-            : is_inf = true -> skip ]
-          : is_denorm = true -> skip ]
+              [] is_nan = true -> skip ]
+            [] is_inf = true -> skip ]
+          [] is_denorm = true -> skip ]
         ];
 
         (* ============================================================
@@ -146,7 +146,7 @@ module FPConvertImpl;
         var sticky : bits[1];
         begin
         [ sticky_bits # 0 -> sticky := 1
-        : sticky_bits = 0 -> sticky := 0
+        [] sticky_bits = 0 -> sticky := 0
         ];
 
         (* ============================================================
@@ -166,7 +166,7 @@ module FPConvertImpl;
         var rounded_mant : bits[DstMbits + 2];  (* +2 for possible carry *)
         begin
         [ round_up = true  -> rounded_mant := dst_raw_mant + 1
-        : round_up = false -> rounded_mant := dst_raw_mant
+        [] round_up = false -> rounded_mant := dst_raw_mant
         ];
 
         (* Check if rounding caused mantissa overflow (carry into implicit+1) *)
@@ -176,7 +176,7 @@ module FPConvertImpl;
         [ mant_overflow = true ->
             rounded_mant := rounded_mant >> 1;
             w_exp := w_exp + 1
-        : mant_overflow = false ->
+        [] mant_overflow = false ->
             skip
         ];
 
@@ -190,13 +190,13 @@ module FPConvertImpl;
         [ is_nan = true ->
             dst_bexp := DST_EMAX_B;
             dst_mant := 1 << (DstMbits - 1)   (* quiet NaN *)
-        : is_inf = true ->
+        [] is_inf = true ->
             dst_bexp := DST_EMAX_B;
             dst_mant := 0
-        : is_zero = true ->
+        [] is_zero = true ->
             dst_bexp := 0;
             dst_mant := 0
-        : is_nan = false ->
+        [] is_nan = false ->
           [ is_inf = false ->
             [ is_zero = false ->
 
@@ -205,7 +205,7 @@ module FPConvertImpl;
                 dst_bexp := DST_EMAX_B;
                 dst_mant := 0   (* +/- infinity *)
 
-            : w_exp < DST_EMAX_B ->
+            [] w_exp < DST_EMAX_B ->
               (* Check underflow: exponent <= 0 → denormal or zero *)
               [ w_exp <= 0 ->
                   (* Denormalize: shift mantissa right by (1 - w_exp) *)
@@ -216,20 +216,20 @@ module FPConvertImpl;
                       (* Total underflow → zero *)
                       dst_bexp := 0;
                       dst_mant := 0
-                  : denorm_shift < DstMbits + 1 ->
+                  [] denorm_shift < DstMbits + 1 ->
                       dst_bexp := 0;
                       dst_mant := (rounded_mant >> denorm_shift) & (2**DstMbits - 1)
                   ]
                   end (* denorm_shift *)
-              : w_exp > 0 ->
+              [] w_exp > 0 ->
                   (* Normal result *)
                   dst_bexp := w_exp;
                   dst_mant := rounded_mant & (2**DstMbits - 1)
               ]
             ]
 
-            : is_zero = true -> skip ]
-          : is_inf = true -> skip ]
+            [] is_zero = true -> skip ]
+          [] is_inf = true -> skip ]
         ];
 
         (* ============================================================

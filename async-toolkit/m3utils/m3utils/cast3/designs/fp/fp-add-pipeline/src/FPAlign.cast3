@@ -52,10 +52,10 @@ module FPAlign;
          [ s1.a_is_nan = 1 ->
              special_result := ra | QNAN_BIT;
              is_special := 1
-         : s1.b_is_nan = 1 ->
+         [] s1.b_is_nan = 1 ->
              special_result := rb | QNAN_BIT;
              is_special := 1
-         : s1.a_is_inf = 1 & s1.b_is_inf = 1 ->
+         [] s1.a_is_inf = 1 & s1.b_is_inf = 1 ->
              [ a_sign = b_sign ->
                  special_result := ra;
                  is_special := 1
@@ -64,13 +64,13 @@ module FPAlign;
                  special_flags := 8;
                  is_special := 1
              ]
-         : s1.a_is_inf = 1 ->
+         [] s1.a_is_inf = 1 ->
              special_result := ra;
              is_special := 1
-         : s1.b_is_inf = 1 ->
+         [] s1.b_is_inf = 1 ->
              special_result := rb;
              is_special := 1
-         : s1.a_is_zero = 1 & s1.b_is_zero = 1 ->
+         [] s1.a_is_zero = 1 & s1.b_is_zero = 1 ->
              [ a_sign = 1 & b_sign = 1 ->
                  special_result := NEG_ZERO
              [] else ->
@@ -81,10 +81,10 @@ module FPAlign;
                  ]
              ];
              is_special := 1
-         : s1.a_is_zero = 1 ->
+         [] s1.a_is_zero = 1 ->
              special_result := rb;
              is_special := 1
-         : s1.b_is_zero = 1 ->
+         [] s1.b_is_zero = 1 ->
              special_result := ra;
              is_special := 1
          [] else -> skip
@@ -118,7 +118,7 @@ module FPAlign;
              [ exp_diff > M + 2 ->
                  sticky := (b_mant # 0);
                  b_mant := 0
-             : exp_diff > 0 ->
+             [] exp_diff > 0 ->
                  var shifted_out : bits[M + 3] := b_mant & ((1 << exp_diff) - 1);
                  begin
                  sticky := (shifted_out # 0);

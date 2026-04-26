@@ -69,26 +69,26 @@ module FPConvert;
                 is_zero := true;
                 exp_unb := 0;
                 sig_unb := 0
-            : src_mant # 0 ->
+            [] src_mant # 0 ->
                 is_denorm := true;
                 exp_unb := 1 - SRC_BIAS;
                 sig_unb := ord(src_mant)  (* no implicit 1 *)
             ]
-        : src_exp = 2**SrcEbits - 1 ->
+        [] src_exp = 2**SrcEbits - 1 ->
             [ src_mant = 0 ->
                 is_inf := true;
                 exp_unb := 0;
                 sig_unb := 0
-            : src_mant # 0 ->
+            [] src_mant # 0 ->
                 is_nan := true;
                 exp_unb := 0;
                 sig_unb := ord(src_mant)
             ]
-        : src_exp # 0 ->
+        [] src_exp # 0 ->
             [ src_exp # 2**SrcEbits - 1 ->
                 exp_unb := ord(src_exp) - SRC_BIAS;
                 sig_unb := 2**SrcMbits + ord(src_mant)
-            : src_exp = 2**SrcEbits - 1 ->
+            [] src_exp = 2**SrcEbits - 1 ->
                 is_nan := true;
                 exp_unb := 0;
                 sig_unb := ord(src_mant)
@@ -104,15 +104,15 @@ module FPConvert;
             (* NaN → NaN: set all exponent bits, keep quiet bit *)
             dst_exp  := 2**DstEbits - 1;
             dst_mant := 2**(DstMbits - 1)  (* quiet NaN *)
-        : is_inf = true ->
+        [] is_inf = true ->
             (* Inf → Inf: all exponent bits, zero mantissa *)
             dst_exp  := 2**DstEbits - 1;
             dst_mant := 0
-        : is_zero = true ->
+        [] is_zero = true ->
             (* Zero → Zero *)
             dst_exp  := 0;
             dst_mant := 0
-        : is_nan = false ->
+        [] is_nan = false ->
           [ is_inf = false ->
             [ is_zero = false ->
 
@@ -131,7 +131,7 @@ module FPConvert;
                 shifted_sig := sig_unb << (DstMbits - SrcMbits);
                 round_bit := 0;
                 sticky := 0
-            : DstMbits < SrcMbits ->
+            [] DstMbits < SrcMbits ->
                 (* Narrowing: shift right, collect round and sticky *)
                 var shift_amount : nat;
                 begin
@@ -151,15 +151,15 @@ module FPConvert;
             [ round_bit = 1 ->
                 [ sticky # 0 ->
                     rounded_sig := shifted_sig + 1
-                : sticky = 0 ->
+                [] sticky = 0 ->
                     (* Tie: round to even (add 1 if LSB is odd) *)
                     [ (shifted_sig & 1) = 1 ->
                         rounded_sig := shifted_sig + 1
-                    : (shifted_sig & 1) = 0 ->
+                    [] (shifted_sig & 1) = 0 ->
                         skip  (* already even *)
                     ]
                 ]
-            : round_bit = 0 ->
+            [] round_bit = 0 ->
                 skip  (* truncate *)
             ];
 
@@ -173,7 +173,7 @@ module FPConvert;
             [ rounded_sig >= 2**(DstMbits + 1) ->
                 rounded_sig := rounded_sig >> 1;
                 dst_exp_unb := dst_exp_unb + 1
-            : rounded_sig < 2**(DstMbits + 1) ->
+            [] rounded_sig < 2**(DstMbits + 1) ->
                 skip
             ];
 
@@ -182,7 +182,7 @@ module FPConvert;
                 (* Overflow → infinity *)
                 dst_exp  := 2**DstEbits - 1;
                 dst_mant := 0
-            : dst_exp_unb < 2**DstEbits - 1 ->
+            [] dst_exp_unb < 2**DstEbits - 1 ->
               [ dst_exp_unb <= 0 ->
                 (* Underflow → denormal or zero *)
                 var denorm_shift : nat;
@@ -192,13 +192,13 @@ module FPConvert;
                     (* Total underflow → zero *)
                     dst_exp  := 0;
                     dst_mant := 0
-                : denorm_shift < DstMbits + 1 ->
+                [] denorm_shift < DstMbits + 1 ->
                     (* Denormal: shift right and set exponent to 0 *)
                     dst_exp  := 0;
                     dst_mant := rounded_sig >> denorm_shift
                 ]
                 end (* denorm_shift *)
-              : dst_exp_unb > 0 ->
+              [] dst_exp_unb > 0 ->
                 (* Normal result *)
                 dst_exp  := dst_exp_unb;
                 dst_mant := rounded_sig & (2**DstMbits - 1)
@@ -209,8 +209,8 @@ module FPConvert;
             end (* rounded_sig *)
             end (* shifted_sig, round_bit, sticky *)
 
-            : is_zero = true -> skip ]
-          : is_inf = true -> skip ]
+            [] is_zero = true -> skip ]
+          [] is_inf = true -> skip ]
         ];
 
         (* === Step 6: Pack and output === *)

@@ -74,25 +74,25 @@ module FPAddIntf;
          [ a_is_nan = true ->
              result := a | Types.QNAN_BIT;
              is_special := true
-         : b_is_nan = true ->
+         [] b_is_nan = true ->
              result := b | Types.QNAN_BIT;
              is_special := true
-         : a_is_inf = true & b_is_inf = true ->
+         [] a_is_inf = true & b_is_inf = true ->
              [ a_sign = b_sign ->
                  result := a; is_special := true
              [] else ->
                  result := Types.CANON_QNAN;
                  flags := flags | 8; is_special := true
              ]
-         : a_is_inf = true ->
+         [] a_is_inf = true ->
              result := a; is_special := true
-         : b_is_inf = true ->
+         [] b_is_inf = true ->
              result := b; is_special := true
-         : a_is_zero = true & b_is_zero = true ->
+         [] a_is_zero = true & b_is_zero = true ->
              result := 0; is_special := true
-         : a_is_zero = true ->
+         [] a_is_zero = true ->
              result := b; is_special := true
-         : b_is_zero = true ->
+         [] b_is_zero = true ->
              result := a; is_special := true
          [] else -> skip
          ];
@@ -115,7 +115,7 @@ module FPAddIntf;
          var exp_diff : nat := a_exp - b_exp;
          begin
          #[ exp_diff > Types.MANT_HI + 1 -> b_mant := 0
-         : exp_diff > 0 -> b_mant := b_mant >> exp_diff
+         [] exp_diff > 0 -> b_mant := b_mant >> exp_diff
          [] else -> skip
          ];
 
@@ -152,7 +152,7 @@ module FPAddIntf;
          (* ======================================================= *)
          [ r_exp >= Types.MAXEXP ->
              result := (r_sign << Types.SIGN_BIT) | (Types.MAXEXP << Types.EXP_LO)
-         : r_exp = 0 & r_mant # 0 ->
+         [] r_exp = 0 & r_mant # 0 ->
              result := (r_sign << Types.SIGN_BIT) | (r_mant & Types.MANT_MASK)
          [] else ->
              result := (r_sign << Types.SIGN_BIT)

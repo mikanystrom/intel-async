@@ -46,7 +46,7 @@ module FPFMAPack;
                  rf.mant := 0;
                  result := pack(rf);
                  flags := flags | 4 | 1
-             : rr.r_exp = 0 & rr.r_mant # 0 ->
+             [] rr.r_exp = 0 & rr.r_mant # 0 ->
                  rf.sign := rr.r_sign;
                  rf.exp  := 0;
                  rf.mant := rr.r_mant & MANT_MASK;
