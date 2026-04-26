@@ -265,7 +265,13 @@
   (vector-ref (cadr rc) 0))
 
 (define (ref-cell-write! rc val)
-  (vector-set! (cadr rc) 0 val))
+  ;; Chase ref-cell chain: if the target box contains another ref-cell,
+  ;; write through recursively until we hit a plain value box.
+  (let ((box (cadr rc)))
+    (let ((current (vector-ref box 0)))
+      (if (ref-cell? current)
+          (ref-cell-write! current val)
+          (vector-set! box 0 val)))))
 
 (define (env-lookup env name)
   ;; Walk scope stack, return dereferenced value.
@@ -3645,25 +3651,30 @@
 
 (define (register-imported-procs! root-sexp)
   ;; Walk the cast3-file for modules/interfaces with imports, and interface-inst.
+  ;; Also register func-defs and constants from the root file itself.
   (if (and (pair? root-sexp) (eq? (car root-sexp) 'cast3-file))
-      (for-each
-       (lambda (decl)
-         (if (pair? decl)
-             (cond
-               ((or (eq? (car decl) 'module)
-                    (eq? (car decl) 'interface))
-                (for-each
-                 (lambda (item)
-                   (if (pair? item)
-                       (let ((tag (car item)))
-                         (cond
-                           ((eq? tag 'import)
-                            (let ((mod-name (import-target-name (cadr item))))
-                              (if mod-name (load-module-procs! mod-name mod-name))))
-                           ((eq? tag 'from-import)
-                            (let ((mod-name (import-target-name (cadr item))))
-                              (if mod-name (load-module-procs! mod-name mod-name))))))))
-                 (cddr decl)))
+      (begin
+        ;; Note: func-defs from the root file are registered by the elaborator
+        ;; (they appear in the elaborated design, or are loaded via imports).
+        ;; Then: process imports and instantiations
+        (for-each
+         (lambda (decl)
+           (if (pair? decl)
+               (cond
+                 ((or (eq? (car decl) 'module)
+                      (eq? (car decl) 'interface))
+                  (for-each
+                   (lambda (item)
+                     (if (pair? item)
+                         (let ((tag (car item)))
+                           (cond
+                             ((eq? tag 'import)
+                              (let ((mod-name (import-target-name (cadr item))))
+                                (if mod-name (load-module-procs! mod-name mod-name))))
+                             ((eq? tag 'from-import)
+                              (let ((mod-name (import-target-name (cadr item))))
+                                (if mod-name (load-module-procs! mod-name mod-name))))))))
+                   (cddr decl)))
                ;; interface-inst: generic instantiation
                ;; (interface-inst "Name" (instantiated-type (ident "Gen") (actuals ...)))
                ((eq? (car decl) 'interface-inst)
@@ -3688,7 +3699,7 @@
                       (begin
                         (bind-generic-params! gen-name actual-vals)
                         (load-module-procs! gen-name inst-name))))))))
-       (cdr root-sexp))))
+       (cdr root-sexp)))))
 
 ;; Bind generic parameters as constants.
 ;; Finds the generic definition, extracts param names, and binds actual values.
