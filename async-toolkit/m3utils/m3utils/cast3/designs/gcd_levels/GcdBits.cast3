@@ -21,12 +21,11 @@ module GcdBits;
       *[ var a, b : bits[32];
          begin
          A?a; B?b;
-         *[ [ a # b ->
+         *[ a # b ->
                 [ a > b -> a := a - b
                 : b > a -> b := b - a
                 ]
-            ]
-          ];
+         ];
          Result!a
          end
        ]

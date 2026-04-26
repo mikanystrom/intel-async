@@ -30,10 +30,9 @@ module ChunksToWord;
         (* Assemble: pack NUM_CHUNKS two-bit chunks into a word *)
         w := 0;
         i := 0;
-        *[ [ i < BundlerTypes.NUM_CHUNKS ->
+        *[ i < BundlerTypes.NUM_CHUNKS ->
              w := w | (chunks[i] << (i * BundlerTypes.CHUNK_SIZE));
              i := i + 1
-           ]
          ];
         Out!w
       ]

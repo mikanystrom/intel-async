@@ -40,10 +40,9 @@ module WordToChunks;
         In?w;
         (* Disassemble: extract NUM_CHUNKS two-bit chunks, LSB first *)
         i := 0;
-        *[ [ i < BundlerTypes.NUM_CHUNKS ->
+        *[ i < BundlerTypes.NUM_CHUNKS ->
              chunks[i] := (w >> (i * BundlerTypes.CHUNK_SIZE)) & BundlerTypes.CHUNK_MASK;
              i := i + 1
-           ]
          ];
         Out!chunks
       ]

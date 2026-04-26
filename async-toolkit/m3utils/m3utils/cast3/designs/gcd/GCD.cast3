@@ -2,18 +2,16 @@
  *
  * CHP specification:
  *   *[ A?a; B?b;
- *      *[ [ a # b ->                   while a != b:
+ *      *[ a # b ->                     while a != b:
  *           [ a > b -> a := a - b        subtract larger
  *           : b > a -> b := b - a
  *           ]
- *         ]
  *      ];
  *      R!a                             result = gcd(a,b)
  *    ]
  *
- * The inner *[ [g -> S] ] is the CHP while-loop idiom:
- * repeat the selection as long as the guard is true.
- * When a = b, no guard fires and the loop exits.
+ * The inner *[ g -> S ] is a while-loop (do-loop):
+ * repeat S as long as g is true. Exit when g is false.
  *)
 
 interface GCD;
@@ -32,11 +30,10 @@ module GCD;
           b : nat[32];
       begin
       *[ A?a; B?b;
-         *[ [ a # b ->
+         *[ a # b ->
               [ a > b -> a := a - b
               : b > a -> b := b - a
               ]
-            ]
          ];
          R!a
        ]
