@@ -1,0 +1,21 @@
+(* ParamMultiOut: procedure sets multiple + params *)
+interface ParamMultiOut;
+  type T <: process (+R : port nat[8]);
+end ParamMultiOut.
+module ParamMultiOut;
+  reveal T = process
+    chp {
+      procedure divmod(-a : nat[8]; -b : nat[8]; +q : nat[8]; +r : nat[8]) : nat[8] =
+      begin q := a / b; r := a % b; divmod := 0 end;
+      var x : nat[8];
+          y : nat[8];
+    begin
+      x := 0; y := 0;
+      divmod(17, 5, x, y);
+      print(x);
+      print(y);
+      R!x
+    end
+    }
+  end;
+begin end ParamMultiOut.

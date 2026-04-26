@@ -1,0 +1,25 @@
+(* ScopeLoopFresh: variable inside loop body gets fresh value each iteration *)
+interface ScopeLoopFresh;
+  type T <: process (+R : port nat[8]);
+end ScopeLoopFresh.
+module ScopeLoopFresh;
+  reveal T = process
+    chp {
+      var i : nat[8];
+          sum : nat[8];
+    begin
+      i := 0; sum := 0;
+      *[ i < 3 ->
+        var x : nat[8] := 10;
+        begin
+          x := x + i;
+          sum := sum + x;
+          i := i + 1
+        end
+      ];
+      print(sum);
+      R!sum
+    end
+    }
+  end;
+begin end ScopeLoopFresh.

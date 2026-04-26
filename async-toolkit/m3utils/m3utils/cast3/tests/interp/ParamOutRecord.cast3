@@ -1,0 +1,20 @@
+(* ParamOutRecord: procedure modifies record field via +- param *)
+interface ParamOutRecord;
+  type point = record x : nat[8]; y : nat[8] end;
+  type T <: process (+R : port nat[8]);
+end ParamOutRecord.
+module ParamOutRecord;
+  reveal T = process
+    chp {
+      procedure set_point(+-p : point) : nat[8] =
+      begin p := point { x := 7, y := 11 }; set_point := 0 end;
+      var pt : point;
+    begin
+      set_point(pt);
+      print(pt.x);
+      print(pt.y);
+      R!pt.y
+    end
+    }
+  end;
+begin end ParamOutRecord.

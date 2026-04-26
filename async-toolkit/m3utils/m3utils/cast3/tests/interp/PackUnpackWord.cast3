@@ -1,0 +1,19 @@
+(* PackUnpackWord: pack(unpack(w, T)) = w *)
+(* Verifies that packing a word, unpacking, and repacking yields the same word. *)
+interface PackUnpackWord;
+  type rgb = record r : bits[8]; g : bits[8]; b : bits[8] end;
+  type T <: process (+R : port nat[32]);
+end PackUnpackWord.
+module PackUnpackWord;
+  reveal T = process
+    chp {
+      var w  : bits[24] := 16_AABBCC;
+          c  : rgb := unpack(w, rgb);
+          w2 : bits[24] := pack(c);
+    begin
+      print(w2);
+      R!w2
+    end
+    }
+  end;
+begin end PackUnpackWord.

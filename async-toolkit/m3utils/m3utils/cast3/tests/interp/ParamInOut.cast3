@@ -1,0 +1,18 @@
+(* ParamInOut: in-out parameter (+-) reads and modifies *)
+interface ParamInOut;
+  type T <: process (+R : port nat[8]);
+end ParamInOut.
+module ParamInOut;
+  reveal T = process
+    chp {
+      procedure double(+-x : nat[8]) : nat[8] = begin x := x * 2; double := 0 end;
+      var a : nat[8];
+    begin
+      a := 21;
+      double(a);
+      print(a);
+      R!a
+    end
+    }
+  end;
+begin end ParamInOut.

@@ -1,0 +1,21 @@
+(* PackUnpackSimple: unpack(pack(r), T) = r for 3-field record *)
+(* Per FCSP §5.2.8: first field in MSB. pack(rgb{0xAA,0xBB,0xCC}) = 0xAABBCC *)
+interface PackUnpackSimple;
+  type rgb = record r : bits[8]; g : bits[8]; b : bits[8] end;
+  type T <: process (+R : port nat[8]);
+end PackUnpackSimple.
+module PackUnpackSimple;
+  reveal T = process
+    chp {
+      var c  : rgb := rgb { r := 16_AA, g := 16_BB, b := 16_CC };
+          w  : bits[24] := pack(c);
+          c2 : rgb := unpack(w, rgb);
+    begin
+      print(c2.r);
+      print(c2.g);
+      print(c2.b);
+      R!0
+    end
+    }
+  end;
+begin end PackUnpackSimple.
