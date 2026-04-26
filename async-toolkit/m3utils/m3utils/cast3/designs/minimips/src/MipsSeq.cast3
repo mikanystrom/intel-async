@@ -1,1 +1,91 @@
-../MipsSeq.cast3
+// MipsSeq.cast3 — Sequential MIPS I reference model.
+// Main loop is short: fetch, decode_and_execute, handle syscall,
+// handle exception, advance PC. All logic is in MipsExecute.
+
+interface MipsSeq;
+  from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
+                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL,
+                        SC_PRINT_INT, SC_PRINT_CHAR, SC_HALT;
+
+  type T <: process (
+    -RESET : port bool
+  );
+end MipsSeq.
+
+module MipsSeq;
+  from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
+                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL,
+                        SC_PRINT_INT, SC_PRINT_CHAR, SC_HALT;
+  import MipsExecute;
+  import MipsArith;
+
+  reveal T = process (
+    -RESET : port bool
+  ) =
+  chp {
+    var imem            : array [0..IMEM_SIZE - 1] of word;
+        mem             : dmem_t;
+        reg             : regfile_t;
+        pc              : addr;
+        hi              : word;
+        lo              : word;
+        cp0             : cp0_t;
+        instr           : word;
+        branch_pending  : bool;
+        branch_target   : addr;
+        in_delay_slot   : bool;
+        exc_code        : exception_enum;
+        syscall_pending : bool;
+        syscall_num     : nat;
+    begin
+      // Load instructions from program.hex
+      pc := readHexInts("program.hex", IMEM_SIZE, imem);
+
+      // Init
+      pc := 0;
+      branch_pending := false;
+      in_delay_slot := false;
+      exc_code := EXC_NONE;
+      syscall_pending := false;
+      reg[0] := 0;
+
+      // Wait for reset
+      RESET ?;
+
+      // Main loop: halt syscall blocks on RESET → deadlock → sim ends
+      *[
+        instr := imem[pc >> 2];
+
+        MipsExecute.decode_and_execute(
+          instr, reg, mem, cp0, hi, lo, pc,
+          branch_pending, branch_target,
+          in_delay_slot, exc_code,
+          syscall_pending, syscall_num);
+
+        // Syscall handling
+        #[ syscall_pending ->
+            [ syscall_num = SC_PRINT_INT  -> print(reg[4])
+            [] syscall_num = SC_PRINT_CHAR -> print(reg[4])
+            [] syscall_num = SC_HALT       -> RESET ?
+            [] else -> skip
+            ]
+        ];
+
+        // Exception handling
+        #[ exc_code # EXC_NONE ->
+            MipsExecute.handle_exception(
+              exc_code, pc, in_delay_slot, cp0,
+              branch_pending, branch_target)
+        ];
+
+        // Advance PC
+        [ in_delay_slot -> pc := branch_target
+        [] else -> pc := (pc + 4) & MipsArith.MASK
+        ]
+      ]
+    end
+  }
+  end;
+
+begin
+end MipsSeq.
