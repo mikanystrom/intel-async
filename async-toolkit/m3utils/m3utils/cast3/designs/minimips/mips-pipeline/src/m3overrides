@@ -1,4 +1,0 @@
-include("../../../../../.top")
-override("cspsimlib", TOP & "/csp")
-override("cspgrammar", TOP & "/csp")
-build_standalone()
