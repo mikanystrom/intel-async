@@ -1,0 +1,19 @@
+// 66_mult_signed.hex — MULT signed: (-3) * 7 = -21
+// Expected output: 4294967275 HALT
+// -21 unsigned = 0xFFFFFFEB = 4294967275
+// 0x00: addiu $t0, $zero, -3
+2408FFFD
+// 0x04: addiu $t1, $zero, 7
+24090007
+// 0x08: mult $t0, $t1              op=0 rs=8 rt=9 fn=24(MULT)
+01090018
+// 0x0C: mflo $a0                   op=0 rd=4 fn=18
+00002012
+// 0x10: addiu $v0, $zero, 1
+24020001
+// 0x14: syscall
+0000000C
+// 0x18: addiu $v0, $zero, 10
+2402000A
+// 0x1C: syscall
+0000000C

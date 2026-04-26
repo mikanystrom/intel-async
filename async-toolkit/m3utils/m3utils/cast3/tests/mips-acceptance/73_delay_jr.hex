@@ -1,0 +1,20 @@
+// 73_delay_jr.hex — JR delay slot executes
+// Expected output: 44 HALT
+// 0x00: addiu $t0, $zero, 0
+24080000
+// 0x04: ori $t0, $t0, 0x14         ($t0 = 0x14 = 20, target)
+35080014
+// 0x08: jr $t0                     op=0 rs=8 fn=8
+01000008
+// 0x0C: addiu $a0, $zero, 44       (delay slot — EXECUTES)
+2404002C
+// 0x10: addiu $a0, $zero, 0        (skipped)
+24040000
+// 0x14: addiu $v0, $zero, 1        (target)
+24020001
+// 0x18: syscall
+0000000C
+// 0x1C: addiu $v0, $zero, 10
+2402000A
+// 0x20: syscall
+0000000C

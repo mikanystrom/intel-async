@@ -1,0 +1,22 @@
+// 64_bltzal.hex — BLTZAL: branch and link if rs < 0
+// Expected output: 12 HALT
+// 0x00: addiu $t0, $zero, -1
+2408FFFF
+// 0x04: bltzal $t0, +2             BLTZAL: $ra = 0x0C, branch to 0x10
+05100002
+// 0x08: nop
+00000000
+// 0x0C: j 0x18                     (skip to print — not reached if branch taken)
+08000006
+// 0x10: addu $a0, $ra, $zero       op=0 rs=31 rt=0 rd=4 sa=0 fn=33
+03E02021
+// 0x14: j 0x18                     go to print
+08000006
+// 0x18: addiu $v0, $zero, 1
+24020001
+// 0x1C: syscall
+0000000C
+// 0x20: addiu $v0, $zero, 10
+2402000A
+// 0x24: syscall
+0000000C

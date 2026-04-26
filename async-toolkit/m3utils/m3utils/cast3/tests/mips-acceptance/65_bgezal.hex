@@ -1,0 +1,22 @@
+// 65_bgezal.hex — BGEZAL: branch and link if rs >= 0
+// Expected output: 12 HALT
+// 0x00: addiu $t0, $zero, 5
+24080005
+// 0x04: bgezal $t0, +2             BGEZAL: $ra = 0x0C, branch to 0x10
+05110002
+// 0x08: nop
+00000000
+// 0x0C: j 0x18
+08000006
+// 0x10: addu $a0, $ra, $zero       $a0 = $ra = 12
+03E02021
+// 0x14: j 0x18
+08000006
+// 0x18: addiu $v0, $zero, 1
+24020001
+// 0x1C: syscall
+0000000C
+// 0x20: addiu $v0, $zero, 10
+2402000A
+// 0x24: syscall
+0000000C

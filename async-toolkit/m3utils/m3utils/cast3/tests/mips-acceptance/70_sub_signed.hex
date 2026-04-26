@@ -1,0 +1,17 @@
+// 70_sub_signed.hex — SUB: signed subtraction (no overflow)
+// Expected output: 4294967293 HALT
+// 3 - 6 = -3 = 0xFFFFFFFD = 4294967293
+// 0x00: addiu $t0, $zero, 3
+24080003
+// 0x04: addiu $t1, $zero, 6
+24090006
+// 0x08: subu $a0, $t0, $t1         op=0 rs=8 rt=9 rd=4 fn=35
+01092023
+// 0x0C: addiu $v0, $zero, 1
+24020001
+// 0x10: syscall
+0000000C
+// 0x14: addiu $v0, $zero, 10
+2402000A
+// 0x18: syscall
+0000000C

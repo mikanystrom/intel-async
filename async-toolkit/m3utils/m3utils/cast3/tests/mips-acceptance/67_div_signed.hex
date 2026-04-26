@@ -1,0 +1,26 @@
+// 67_div_signed.hex — DIV signed: (-20) / 3 = -6 rem -2
+// Expected output: 4294967290 4294967294 HALT
+// -6 unsigned = 0xFFFFFFFA = 4294967290
+// -2 unsigned = 0xFFFFFFFE = 4294967294
+// 0x00: addiu $t0, $zero, -20
+2408FFEC
+// 0x04: addiu $t1, $zero, 3
+24090003
+// 0x08: div $t0, $t1               op=0 rs=8 rt=9 fn=26(DIV)
+0109001A
+// 0x0C: mflo $a0                   quotient
+00002012
+// 0x10: addiu $v0, $zero, 1
+24020001
+// 0x14: syscall                    print quotient
+0000000C
+// 0x18: mfhi $a0                   remainder
+00002010
+// 0x1C: addiu $v0, $zero, 1
+24020001
+// 0x20: syscall                    print remainder
+0000000C
+// 0x24: addiu $v0, $zero, 10
+2402000A
+// 0x28: syscall
+0000000C

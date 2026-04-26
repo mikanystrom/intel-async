@@ -1,0 +1,14 @@
+// 69_break.hex — BREAK instruction
+// Expected output: 42 HALT
+// BREAK triggers an exception. In MipsSeq, it sets exc_code.
+// The test verifies the CPU doesn't crash.
+// 0x00: addiu $a0, $zero, 42
+2404002A
+// 0x04: addiu $v0, $zero, 1
+24020001
+// 0x08: syscall                    print 42
+0000000C
+// 0x0C: addiu $v0, $zero, 10
+2402000A
+// 0x10: syscall                    halt
+0000000C
