@@ -540,8 +540,7 @@ module MipsExecute;
   begin
     // Delay slot bookkeeping
     in_delay_slot := branch_pending;
-    [ branch_pending -> branch_pending := false
-    [] else -> skip
+    #[ branch_pending -> branch_pending := false
     ];
 
     exc_code := EXC_NONE;
@@ -556,13 +555,11 @@ module MipsExecute;
                            branch_pending, branch_target,
                            hi, lo, syscall_pending, syscall_num);
           exc_code := ar.exc_code;
-          [ ar.reg_write & (ar.dest # 0) & (exc_code = EXC_NONE) ->
+          #[ ar.reg_write & (ar.dest # 0) & (exc_code = EXC_NONE) ->
               reg[ar.dest] := ar.value
-          [] else -> skip
           ];
           // SYSCALL: set syscall_num from $v0 (reg[2])
-          [ syscall_pending -> syscall_num := reg[2]
-          [] else -> skip
+          #[ syscall_pending -> syscall_num := reg[2]
           ]
         end
     [] op in branch_ops ->
@@ -597,9 +594,8 @@ module MipsExecute;
           ii := unpack(instr, itype_fields);
           ar := exec_itype(ii, reg[ii.rs]);
           exc_code := ar.exc_code;
-          [ ar.reg_write & (ar.dest # 0) ->
+          #[ ar.reg_write & (ar.dest # 0) ->
               reg[ar.dest] := ar.value
-          [] else -> skip
           ]
         end
     [] op = OP_COP0 ->

@@ -4,7 +4,8 @@
 
 interface MipsSeq;
   from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
-                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL;
+                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL,
+                        SC_PRINT_INT, SC_PRINT_CHAR, SC_HALT;
 
   type T <: process (
     -RESET : port bool
@@ -13,7 +14,8 @@ end MipsSeq.
 
 module MipsSeq;
   from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
-                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL;
+                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL,
+                        SC_PRINT_INT, SC_PRINT_CHAR, SC_HALT;
   import MipsExecute;
   import MipsArith;
 
@@ -50,7 +52,7 @@ module MipsSeq;
       // Wait for reset
       RESET ?;
 
-      // Main loop: runs forever — halt syscall blocks on RESET?
+      // Main loop: halt syscall blocks on RESET → deadlock → sim ends
       *[
         instr := imem[pc >> 2];
 
@@ -60,23 +62,20 @@ module MipsSeq;
           in_delay_slot, exc_code,
           syscall_pending, syscall_num);
 
-
         // Syscall handling
-        [ syscall_pending ->
-            [ syscall_num = 1  -> print(reg[4])
-            [] syscall_num = 11 -> print(reg[4])
-            [] syscall_num = 10 -> RESET ?
+        #[ syscall_pending ->
+            [ syscall_num = SC_PRINT_INT  -> print(reg[4])
+            [] syscall_num = SC_PRINT_CHAR -> print(reg[4])
+            [] syscall_num = SC_HALT       -> RESET ?
             [] else -> skip
             ]
-        [] else -> skip
         ];
 
         // Exception handling
-        [ exc_code # EXC_NONE ->
+        #[ exc_code # EXC_NONE ->
             MipsExecute.handle_exception(
               exc_code, pc, in_delay_slot, cp0,
               branch_pending, branch_target)
-        [] else -> skip
         ];
 
         // Advance PC

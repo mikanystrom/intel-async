@@ -134,6 +134,11 @@ interface MipsTypes;
   const EXC_VECTOR = 16_80000080;
   const HALT_SENTINEL = 16_DEADBEEF;
 
+  (* Syscall numbers (MIPS/SPIM convention) *)
+  const SC_PRINT_INT  = 1;
+  const SC_PRINT_CHAR = 11;
+  const SC_HALT       = 10;
+
   (* Array types *)
   type regfile_t = array [0..numregs - 1] of word;
   type dmem_t    = array [0..DMEM_SIZE - 1] of byte;
