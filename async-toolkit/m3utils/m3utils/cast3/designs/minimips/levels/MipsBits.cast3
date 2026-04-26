@@ -41,7 +41,7 @@ module MipsBits;
       reg[0] := 0;
       running := true;
 
-      *[ [ running = true ->
+      *[ running = true ->
         // Fetch via channel
         LoadAddr!pc;
         LoadData?instr;
@@ -73,7 +73,7 @@ module MipsBits;
 
         // Advance PC (wraps at 2^32 via bits[32])
         pc := (pc + 4) & MASK32
-      ] ]
+      ]
       end
     }
   end;

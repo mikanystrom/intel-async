@@ -34,7 +34,7 @@ module UartTxTb;
       (* Verify each bit of the frame *)
       var bit_idx : nat[0..9] := 0;
       begin
-      *[ [ bit_idx <= 9 ->
+      *[ bit_idx <= 9 ->
              var expected_bit : nat[0..1];
              begin
              expected_bit := (frame >> bit_idx) & 1;
@@ -42,8 +42,6 @@ module UartTxTb;
              print(expected_bit);
              bit_idx := bit_idx + 1
              end
-         : bit_idx > 9 -> skip
-         ]
        ]
       end (* bit_idx *);
 
@@ -52,11 +50,9 @@ module UartTxTb;
           frame2 : nat[0..1023] := (byte2 << 1) + UartTypes.STOP_BIT_POS;
           idx2 : nat[0..9] := 0;
       begin
-      *[ [ idx2 <= 9 ->
+      *[ idx2 <= 9 ->
              print((frame2 >> idx2) & 1);
              idx2 := idx2 + 1
-         : idx2 > 9 -> skip
-         ]
        ]
       end (* byte2, frame2, idx2 *)
       end (* frame *)

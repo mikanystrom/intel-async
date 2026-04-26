@@ -20,12 +20,11 @@ module GcdMath;
       *[ var a, b : int;
          begin
          A?a; B?b;
-         *[ [ a # b ->
+         *[ a # b ->
                 [ a > b -> a := a - b
                 : b > a -> b := b - a
                 ]
-            ]
-          ];
+         ];
          Result!a
          end
        ]
