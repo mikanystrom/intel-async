@@ -35,6 +35,51 @@ done right so it can be built on tomorrow. NO SHORTCUTS.
 
 - **CAST-3**: Structural hardware description language with Modula-3's module system (interfaces, modules, generics, qualified imports).
 - **CHP-3**: Behavioral sub-language inside `chp {}` blocks — Hoare's CSP adapted by Martin for hardware (send, receive, probe, guarded selection, repetition).
+
+### CRITICAL: CHP Repetition and Selection
+
+```
+*[ g -> S ]             do-loop (while): exits when g is false
+*[ g -> S [] h -> T ]   do-loop with multiple guards: exits when all false
+*[ S ]                  infinite repetition: repeats S forever (no exit)
+[ g -> S ]              selection (if-fi): BLOCKS when no guard is true
+[ g -> S [] h -> T ]    selection with multiple guards
+```
+
+**Reactive process** (standard hardware pattern):
+```
+*[ [ g -> S [] h -> T ] ]    repeat a selection forever
+```
+This is `*[ S ]` where S is a selection. It runs forever —
+hardware doesn't exit. The selection blocks until a guard
+becomes true (e.g., waiting for a channel probe). This is
+correct and common for server processes, arbiters, etc.
+
+**While-loop** (do-loop, exits when guard is false):
+```
+*[ a # b ->
+    [ a > b -> a := a - b
+    : b > a -> b := b - a
+    ]
+]
+```
+The guard goes on the `*[`, NOT inside a nested selection.
+
+**THE COMMON BUG** (PERSISTENT — check all agent code):
+Writing `*[ [ g -> S ] ]` when you MEAN `*[ g -> S ]`.
+If the intent is a while-loop that exits when g is false,
+the guard must be on the `*[`. A single-guard selection
+inside `*[...]` will block (not exit) when the guard is false.
+
+If the intent is a reactive process that waits for g to
+become true again (e.g., via an external channel event),
+then `*[ [ g -> S ] ]` is correct.
+
+**Ask: does this process exit, or run forever?**
+- Runs forever → `*[ [ g -> S ] ]` (reactive process)
+- Exits when done → `*[ g -> S ]` (while-loop)
+
+See FCSP manual (csp/doc/csp/csp.tex) lines 293-323.
 - **CDB-3**: Contract database tracking refinement claims, evidence, and trust levels across the design.
 
 ## Directory Layout

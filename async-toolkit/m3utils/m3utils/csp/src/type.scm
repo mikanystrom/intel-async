@@ -57,6 +57,9 @@
     )
   )
 
+(define (default-type-for-polymorphic ty)
+  (if (integer-type? ty) *default-int-type* ty))
+
 (define (derive-type x syms func-tbl struct-tbl cell-info)
   (type-dbg "derive-type : x : " x dnl)
   
@@ -93,7 +96,8 @@
                 ((member (car x) *integer-ops*) *default-int-type*)
                 ((member (car x) *boolean-ops*) *default-boolean-type*)
                 ((member (car x) *polymorphic-ops*)
-                 (derive-type (cadr x) syms func-tbl struct-tbl cell-info))
+                 (default-type-for-polymorphic
+                  (derive-type (cadr x) syms func-tbl struct-tbl cell-info)))
 
                 ((apply? x)
                  (dis "derive-type of apply : " x dnl)
