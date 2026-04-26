@@ -279,6 +279,18 @@
               (let ((v (vector-ref found 0)))
                 (if (ref-cell? v) (ref-cell-read v) v)))))))
 
+(define *env-not-found* (list 'env-not-found))
+
+(define (env-lookup-or-not-found env name)
+  ;; Like env-lookup but returns *env-not-found* sentinel if not found.
+  (let scope-loop ((scopes env))
+    (if (null? scopes) *env-not-found*
+        (let ((found ((car scopes) 'retrieve name)))
+          (if (eq? found '*hash-table-search-failed*)
+              (scope-loop (cdr scopes))
+              (let ((v (vector-ref found 0)))
+                (if (ref-cell? v) (ref-cell-read v) v)))))))
+
 (define (env-set env name val)
   ;; Insert binding into top scope hash table. Returns env (unchanged identity).
   ((car env) 'update-entry! name (vector val))
@@ -1128,9 +1140,9 @@
                               ((string? arr-arg) arr-arg)
                               (else (error "readHexInts: third argument must be an array variable"))))
                   (arr (env-lookup env arr-name)))
-             (if (not (vec-array? arr))
-                 (error (string-append "readHexInts: " arr-name " is not an array"))
-                 (interp-read-hex-file filename max-n arr)))
+             (if (vec-array? arr)
+                 (interp-read-hex-file filename max-n arr)
+                 0))
        (let* ((proc-info (proc-table-lookup proc-name))
               (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info

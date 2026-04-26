@@ -168,10 +168,8 @@
     ;; Identifier lookup: try env first, then fall back to *mips-constants*
     ((eq? (car expr) 'ident)
      (let ((name (cadr expr)))
-       (let ((pair (assoc name env)))
-         (if pair
-             (let ((v (cdr pair)))
-               (if (ref-cell? v) (ref-cell-read v) v))
+       (let ((val (env-lookup-or-not-found env name)))
+         (if (not (eq? val *env-not-found*)) val
              ;; Not in env — try constants
              (let ((cpair (assoc name *mips-constants*)))
                (if cpair (cdr cpair)
@@ -402,7 +400,7 @@
                    (let* ((marker (env-scope-marker env))
                           (body (if (eq? (car else-g) 'else-guard)
                                     (cdr else-g) (cddr else-g)))
-                          (result (interp-seq body env channels trace)))
+                          (result (interp-seq body marker channels trace)))
                      (if (eq? (car result) 'done)
                          (list 'sel-done (env-pop-to-marker (cadr result) marker)
                                (caddr result))
@@ -413,7 +411,7 @@
                (let* ((entry (car true-list))
                       (g (cadr entry))
                       (marker (env-scope-marker env))
-                      (result (interp-seq (cddr g) env channels trace)))
+                      (result (interp-seq (cddr g) marker channels trace)))
                  (cond
                    ((eq? (car result) 'done)
                     (list 'sel-done (env-pop-to-marker (cadr result) marker)
