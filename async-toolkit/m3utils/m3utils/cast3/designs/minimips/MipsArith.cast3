@@ -1,2 +1,0 @@
-(* MipsArith = ArithOps(32) — 32-bit arithmetic for MIPS *)
-interface MipsArith = ArithOps(32); end MipsArith.

@@ -1,17 +1,20 @@
-(* PackUnpackSingle: single-field record (degenerate case) *)
+// PackUnpackSingle.cast3 — single-field record: pack is identity
 interface PackUnpackSingle;
-  type wrapper = record payload : bits[32] end;
-  type T <: process (+R : port nat[32]);
+  type wrapper = record v : bits[32] end;
+  type T <: process ();
 end PackUnpackSingle.
+
 module PackUnpackSingle;
-  reveal T = process
-    chp {
-      var r : wrapper := wrapper { payload := 16_DEADBEEF };
-          w : bits[32] := pack(r);
+  reveal T = process () =
+  chp {
+    var w : wrapper;
+        packed : bits[32];
     begin
-      print(w);
-      R!w
+      w := wrapper { v := 12345678 };
+      packed := pack(w);
+      print(packed)
     end
-    }
+  }
   end;
-begin end PackUnpackSingle.
+begin
+end PackUnpackSingle.

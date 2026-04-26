@@ -58,13 +58,13 @@ module FPMulRound;
            [ mode = 0 ->
                (* RNE: round to nearest, ties to even *)
                round_up := (guard = 1) & ((round_bit = 1) | (sticky = 1) | (lsb = 1))
-           : mode = 1 ->
+           [] mode = 1 ->
                (* RTZ: truncate — never round up *)
                round_up := false
-           : mode = 2 ->
+           [] mode = 2 ->
                (* RDN: round toward -inf — round up if negative and inexact *)
                round_up := (r_sign = 1) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
-           : mode = 3 ->
+           [] mode = 3 ->
                (* RUP: round toward +inf — round up if positive and inexact *)
                round_up := (r_sign = 0) & ((guard = 1) | (round_bit = 1) | (sticky = 1))
            [] else -> round_up := false

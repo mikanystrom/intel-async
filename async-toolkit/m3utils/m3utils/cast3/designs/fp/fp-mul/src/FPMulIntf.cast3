@@ -64,21 +64,21 @@ module FPMulIntf;
 
          [ a_is_nan = true ->
              result := a | Types.QNAN_BIT; is_special := true
-         : b_is_nan = true ->
+         [] b_is_nan = true ->
              result := b | Types.QNAN_BIT; is_special := true
-         : a_is_inf = true ->
+         [] a_is_inf = true ->
              [ b_is_zero = true ->
                  result := Types.CANON_QNAN; flags := 8; is_special := true
              [] else ->
                  result := (r_sign << Types.SIGN_BIT) | Types.POS_INF; is_special := true
              ]
-         : b_is_inf = true ->
+         [] b_is_inf = true ->
              [ a_is_zero = true ->
                  result := Types.CANON_QNAN; flags := 8; is_special := true
              [] else ->
                  result := (r_sign << Types.SIGN_BIT) | Types.POS_INF; is_special := true
              ]
-         : a_is_zero = true | b_is_zero = true ->
+         [] a_is_zero = true | b_is_zero = true ->
              result := r_sign << Types.SIGN_BIT; is_special := true
          [] else -> skip
          ];
@@ -110,7 +110,7 @@ module FPMulIntf;
          (* Pack *)
          [ r_exp >= Types.MAXEXP ->
              result := (r_sign << Types.SIGN_BIT) | (Types.MAXEXP << Types.EXP_LO)
-         : r_exp = 0 & r_mant # 0 ->
+         [] r_exp = 0 & r_mant # 0 ->
              result := (r_sign << Types.SIGN_BIT) | (r_mant & Types.MANT_MASK)
          [] else ->
              result := (r_sign << Types.SIGN_BIT)

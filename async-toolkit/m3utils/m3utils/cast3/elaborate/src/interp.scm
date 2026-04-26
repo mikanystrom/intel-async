@@ -265,7 +265,13 @@
   (vector-ref (cadr rc) 0))
 
 (define (ref-cell-write! rc val)
-  (vector-set! (cadr rc) 0 val))
+  ;; Chase ref-cell chain: if the target box contains another ref-cell,
+  ;; write through recursively until we hit a plain value box.
+  (let ((box (cadr rc)))
+    (let ((current (vector-ref box 0)))
+      (if (ref-cell? current)
+          (ref-cell-write! current val)
+          (vector-set! box 0 val)))))
 
 (define (env-lookup env name)
   ;; Walk scope stack, return dereferenced value.
@@ -293,7 +299,9 @@
 
 (define (env-set env name val)
   ;; Insert binding into top scope hash table. Returns env (unchanged identity).
-  ((car env) 'update-entry! name (vector val))
+  ;; Use add-entry! (O(1) cons to front) instead of update-entry! (O(k) delete+add).
+  ;; Shadowing works naturally: assoc finds the first match in the bucket chain.
+  ((car env) 'add-entry! name (vector val))
   env)
 
 (define (env-update! env name val)
@@ -850,10 +858,11 @@
      (let ((name (cadr expr)))
        (let ((val (env-lookup-or-not-found env name)))
          (if (eq? val *env-not-found*)
-             ;; Fall back to imported constants
-             (let ((cpair (assoc name *interp-constants*)))
-               (if cpair (cdr cpair)
-                   (error (string-append "Undefined variable: " name))))
+             ;; Fall back to imported constants (O(1) hash table)
+             (let ((cval (interp-constant-lookup name)))
+               (if (eq? cval *env-not-found*)
+                   (error (string-append "Undefined variable: " name))
+                   cval))
              val))))
 
     ;; Arithmetic
@@ -1087,24 +1096,25 @@
              (list 'unpack-pending bits-val))
        (if (string=? proc-name "pack")
            (let ((rec-val (eval-expr (car raw-args) env channels)))
-             ;; Pack: record → bits (shift-and-or fields)
-             ;; Accepts both (record-val (f . v) ...) and plain alist ((f . v) ...)
-             (let ((fields (cond ((and (pair? rec-val) (eq? (car rec-val) 'record-val))
-                                  (cdr rec-val))
-                                 ((and (pair? rec-val) (pair? (car rec-val))
-                                       (string? (caar rec-val)))
-                                  rec-val)
-                                 (else #f))))
-               (if fields
-                   (let pack-loop ((fs (reverse fields)) (result 0) (shift 0))
-                     (if (null? fs)
-                         result
-                         (let ((val (cdar fs))
-                               (width 8))
-                           (pack-loop (cdr fs)
-                                      (bitwise-ior (arithmetic-shift result width) val)
-                                      (+ shift width)))))
-                   rec-val)))
+             (if (and (pair? rec-val) (pair? (car rec-val))
+                      (string? (caar rec-val)))
+                 ;; Find matching layout from registry
+                 (let* ((field-names (map car rec-val))
+                        (layout (let search ((regs *record-type-registry*))
+                                  (if (null? regs) #f
+                                      (let ((reg-fields (map car (cdr (car regs)))))
+                                        (if (equal? reg-fields field-names)
+                                            (cdr (car regs))
+                                            (search (cdr regs))))))))
+                   (if layout
+                       (pack-record layout rec-val)
+                       ;; Fallback: MSB-first with 8-bit fields
+                       (let pack-loop ((fs rec-val) (result 0))
+                         (if (null? fs) result
+                             (pack-loop (cdr fs)
+                                        (bitwise-ior (arithmetic-shift result 8)
+                                                     (cdr (car fs))))))))
+                 rec-val))
        ;; Built-in simulation functions: simtime, time, walltime
        (if (or (string=? proc-name "simtime") (string=? proc-name "time"))
            *interp-sim-time*
@@ -1264,11 +1274,11 @@
        (if (and (pair? base-expr) (eq? (car base-expr) 'ident))
            (let* ((mod-name (cadr base-expr))
                   (qual-name (string-append mod-name "." field))
-                  (cpair (assoc qual-name *interp-constants*)))
-             (if cpair (cdr cpair)
+                  (cval (interp-constant-lookup qual-name)))
+             (if (not (eq? cval *env-not-found*)) cval
                  ;; Try unqualified
-                 (let ((fpair (assoc field *interp-constants*)))
-                   (if fpair (cdr fpair)
+                 (let ((fval (interp-constant-lookup field)))
+                   (if (not (eq? fval *env-not-found*)) fval
                        ;; Fall through to record field access
                        (let ((base (eval-expr base-expr env channels)))
                          (if (pair? base)
@@ -3620,7 +3630,18 @@
 ;; their func-def nodes in *proc-table* under both short and qualified names.
 
 (define *interp-loaded-modules* '())  ;; cycle/duplicate detection
-(define *interp-constants* '())       ;; imported constants: ((name . value) ...)
+(define *interp-constants-ht* (make-string-hash-table 256))
+(define *interp-constants* '())       ;; legacy alist (kept for iteration)
+
+;; O(1) constant lookup — returns *env-not-found* sentinel if not found
+(define (interp-constant-lookup name)
+  (let ((v (*interp-constants-ht* 'retrieve name)))
+    (if (eq? v '*hash-table-search-failed*) *env-not-found* v)))
+
+;; Add a constant (updates both ht and alist)
+(define (interp-constant-set! name val)
+  (*interp-constants-ht* 'add-entry! name val)
+  (set! *interp-constants* (cons (cons name val) *interp-constants*)))
 
 ;; Extract a string name from an import target, which may be:
 ;;   "Name"  or  (ident "Name")
@@ -3631,25 +3652,30 @@
 
 (define (register-imported-procs! root-sexp)
   ;; Walk the cast3-file for modules/interfaces with imports, and interface-inst.
+  ;; Also register func-defs and constants from the root file itself.
   (if (and (pair? root-sexp) (eq? (car root-sexp) 'cast3-file))
-      (for-each
-       (lambda (decl)
-         (if (pair? decl)
-             (cond
-               ((or (eq? (car decl) 'module)
-                    (eq? (car decl) 'interface))
-                (for-each
-                 (lambda (item)
-                   (if (pair? item)
-                       (let ((tag (car item)))
-                         (cond
-                           ((eq? tag 'import)
-                            (let ((mod-name (import-target-name (cadr item))))
-                              (if mod-name (load-module-procs! mod-name mod-name))))
-                           ((eq? tag 'from-import)
-                            (let ((mod-name (import-target-name (cadr item))))
-                              (if mod-name (load-module-procs! mod-name mod-name))))))))
-                 (cddr decl)))
+      (begin
+        ;; Register record types from the root file (for pack/unpack).
+        (register-types-from-sexp! root-sexp)
+        ;; Then: process imports and instantiations
+        (for-each
+         (lambda (decl)
+           (if (pair? decl)
+               (cond
+                 ((or (eq? (car decl) 'module)
+                      (eq? (car decl) 'interface))
+                  (for-each
+                   (lambda (item)
+                     (if (pair? item)
+                         (let ((tag (car item)))
+                           (cond
+                             ((eq? tag 'import)
+                              (let ((mod-name (import-target-name (cadr item))))
+                                (if mod-name (load-module-procs! mod-name mod-name))))
+                             ((eq? tag 'from-import)
+                              (let ((mod-name (import-target-name (cadr item))))
+                                (if mod-name (load-module-procs! mod-name mod-name))))))))
+                   (cddr decl)))
                ;; interface-inst: generic instantiation
                ;; (interface-inst "Name" (instantiated-type (ident "Gen") (actuals ...)))
                ((eq? (car decl) 'interface-inst)
@@ -3674,7 +3700,7 @@
                       (begin
                         (bind-generic-params! gen-name actual-vals)
                         (load-module-procs! gen-name inst-name))))))))
-       (cdr root-sexp))))
+       (cdr root-sexp)))))
 
 ;; Bind generic parameters as constants.
 ;; Finds the generic definition, extracts param names, and binds actual values.
@@ -3701,9 +3727,7 @@
                                                             (eq? (car p) 'param)))
                                                    (cadr p) #f)))
                                    (if (and pname (car vs))
-                                       (set! *interp-constants*
-                                             (cons (cons pname (car vs))
-                                                   *interp-constants*)))
+                                       (interp-constant-set! pname (car vs)))
                                    (ploop (cdr ps) (cdr vs)))))))))
                (cdr sexp)))))))
 
@@ -3760,17 +3784,17 @@
            (b (eval-const-expr (caddr expr))))
        (if (and a b) (bitwise-ior a b) #f)))
     ((eq? (car expr) 'ident)
-     (let ((cpair (assoc (cadr expr) *interp-constants*)))
-       (if cpair (cdr cpair) #f)))
+     (let ((v (interp-constant-lookup (cadr expr))))
+       (if (eq? v *env-not-found*) #f v)))
     ;; set-literal: (set-literal type-expr "member1" "member2" ...)
     ;; Evaluate to a bitmask: (1 << val1) | (1 << val2) | ...
     ((eq? (car expr) 'set-literal)
      (let sloop ((names (cddr expr)) (mask 0))
        (if (null? names) mask
-           (let ((val (if (string? (car names))
-                          (let ((cpair (assoc (car names) *interp-constants*)))
-                            (if cpair (cdr cpair) #f))
-                          (eval-const-expr (car names)))))
+           (let* ((raw (if (string? (car names))
+                           (interp-constant-lookup (car names))
+                           (eval-const-expr (car names))))
+                  (val (if (eq? raw *env-not-found*) #f raw)))
              (if val (sloop (cdr names)
                             (bitwise-ior mask (arithmetic-shift 1 val)))
                  #f)))))  ;; if any member can't be resolved, fail
@@ -3801,11 +3825,8 @@
                     (val (eval-const-expr (caddr node))))
                (if val
                    (begin
-                     (set! *interp-constants*
-                           (cons (cons name val) *interp-constants*))
-                     (set! *interp-constants*
-                           (cons (cons (string-append qual-prefix "." name) val)
-                                 *interp-constants*))))))
+                     (interp-constant-set! name val)
+                     (interp-constant-set! (string-append qual-prefix "." name) val)))))
             ;; type-def with represents-type: extract encoding values
             ((and (eq? (car node) 'type-def)
                   (>= (length node) 3)
@@ -3822,9 +3843,7 @@
                       (if (and (pair? entry)
                                (string? (car entry))
                                (number? (cadr entry)))
-                          (set! *interp-constants*
-                                (cons (cons (car entry) (cadr entry))
-                                      *interp-constants*))))
+                          (interp-constant-set! (car entry) (cadr entry))))
                     (cdr enc)))))
             ;; type-def with enum-type: register names by position
             ((and (eq? (car node) 'type-def)
@@ -3835,9 +3854,7 @@
                (if (not (null? names))
                    (begin
                      (if (string? (car names))
-                         (set! *interp-constants*
-                               (cons (cons (car names) idx)
-                                     *interp-constants*)))
+                         (interp-constant-set! (car names) idx))
                      (eloop (cdr names) (+ idx 1))))))
             (else #f))
           ;; Recurse into children

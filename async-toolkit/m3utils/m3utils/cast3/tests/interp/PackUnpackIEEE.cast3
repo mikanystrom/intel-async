@@ -1,22 +1,25 @@
-(* PackUnpackIEEE: IEEE 754 float fields — real-world use case *)
-(* 1.0f = sign=0, exp=127 (0x7F), mant=0 → packed = 0x3F800000 *)
+// PackUnpackIEEE.cast3 — IEEE 754 single-precision layout
 interface PackUnpackIEEE;
-  type ieee = record sign : bits[1]; exp : bits[8]; mant : bits[23] end;
-  type T <: process (+R : port nat[32]);
+  type ieee_sp = record sign : bits[1]; exp : bits[8]; mant : bits[23] end;
+  type T <: process ();
 end PackUnpackIEEE.
+
 module PackUnpackIEEE;
-  reveal T = process
-    chp {
-      var f  : ieee := ieee { sign := 0, exp := 16_7F, mant := 0 };
-          w  : bits[32] := pack(f);
-          f2 : ieee := unpack(w, ieee);
+  reveal T = process () =
+  chp {
+    var f : ieee_sp;
+        packed : bits[32];
     begin
-      print(w);
-      print(f2.sign);
-      print(f2.exp);
-      print(f2.mant);
-      R!w
+      // +1.0 = 0x3F800000 = sign=0, exp=127, mant=0
+      f := ieee_sp { sign := 0, exp := 127, mant := 0 };
+      packed := pack(f);
+      print(packed);
+      // -2.0 = 0xC0000000 = sign=1, exp=128, mant=0
+      f := ieee_sp { sign := 1, exp := 128, mant := 0 };
+      packed := pack(f);
+      print(packed)
     end
-    }
+  }
   end;
-begin end PackUnpackIEEE.
+begin
+end PackUnpackIEEE.

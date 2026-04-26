@@ -244,8 +244,6 @@ override("fp-fma-pipeline", TOP & "/cast3/designs/fp/fp-fma-pipeline")
 % CAST-3 design packages — misc
 override("hello", TOP & "/cast3/designs/hello")
 
-override("mipslib", TOP & "/cast3/designs/minimips/mipslib")
-override("mips-pipeline", TOP & "/cast3/designs/minimips/mips-pipeline")
 override("mips-seq", TOP & "/cast3/designs/minimips/mips-seq")
 
 override("gcd", TOP & "/cast3/designs/gcd")

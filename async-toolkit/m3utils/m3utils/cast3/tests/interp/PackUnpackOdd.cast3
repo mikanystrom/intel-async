@@ -1,20 +1,36 @@
-(* PackUnpackOdd: non-byte-aligned field widths *)
-(* record: a=bits[3], b=bits[5], c=bits[7] — total 15 bits *)
+// PackUnpackOdd.cast3 — odd-width fields (non-byte-aligned)
 interface PackUnpackOdd;
-  type odd = record a : bits[3]; b : bits[5]; c : bits[7] end;
-  type T <: process (+R : port nat[8]);
-end PackUnpackOdd.
-module PackUnpackOdd;
-  reveal T = process
-    chp {
-      var r  : odd := odd { a := 5, b := 17, c := 99 };
-          r2 : odd := unpack(pack(r), odd);
-    begin
-      print(r2.a);
-      print(r2.b);
-      print(r2.c);
-      R!0
-    end
-    }
+  type mips_rtype = record
+    op    : bits[6];
+    rs    : bits[5];
+    rt    : bits[5];
+    rd    : bits[5];
+    shamt : bits[5];
+    funct : bits[6]
   end;
-begin end PackUnpackOdd.
+  type T <: process ();
+end PackUnpackOdd.
+
+module PackUnpackOdd;
+  reveal T = process () =
+  chp {
+    var instr : bits[32];
+        r : mips_rtype;
+    begin
+      // ADDU $t0, $s0, $s1 = 0x02114021
+      // op=0, rs=16, rt=17, rd=8, shamt=0, funct=33
+      instr := 34684961;
+      r := unpack(instr, mips_rtype);
+      print(r.op);
+      print(r.rs);
+      print(r.rt);
+      print(r.rd);
+      print(r.shamt);
+      print(r.funct);
+      // Re-pack and verify round-trip
+      print(pack(r))
+    end
+  }
+  end;
+begin
+end PackUnpackOdd.
