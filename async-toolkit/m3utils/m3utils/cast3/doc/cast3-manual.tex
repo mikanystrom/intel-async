@@ -1064,6 +1064,18 @@ ports as $Q$, with matching directions and compatible types.
 No extra ports are allowed --- unconnected ports are dangling
 wires, which is a design error.
 
+\added{%
+Port compatibility follows from assignment compatibility.
+An output port of type~\texttt{T} can connect to an input port of
+type~\texttt{U} if \texttt{T} is assignable to~\texttt{U}.  The same
+truncation and checking rules apply as for variable assignment:
+\texttt{bits} truncates, \texttt{nat} checks.
+Mismatches that would cause information loss (e.g., a \texttt{nat[16]}
+output connected to a \texttt{nat[8]} input) create a proof obligation
+for the designer to show that the values in practice fit the target
+range.
+}
+
 Port renaming is handled by explicit mapping in partial
 revelations: \texttt{reveal T <: Q.T (R => ReadPort)}.
 
@@ -1472,9 +1484,15 @@ interface Pipeline(W : nat; Buf : interface);
 end Pipeline.
 \end{lstlisting}
 
-Deriving from a generic with parameters produces a concrete
+\replaced{Interface parameters need not be fully instantiated
+(concrete).  A generic interface can be passed as an interface
+parameter; the client uses it syntactically correctly within
+its body, parameterizing it as needed.  Derivation also works:
+deriving from a generic with arguments produces a concrete
+interface, which can likewise be passed.  This composes
+naturally:}{Deriving from a generic with parameters produces a concrete
 interface, which can then be passed as an interface parameter
-to another generic.  This composes naturally:
+to another generic.  This composes naturally:}
 
 \begin{lstlisting}
 (* FastPipe.cast3 *)
@@ -1490,12 +1508,16 @@ interface MinimalPipe = Pipeline(8, WireBuffer(8));
 end MinimalPipe.
 \end{lstlisting}
 
-Here \texttt{SkidBuffer(8, 2)} is a derivation that produces
+\replaced{Here \texttt{SkidBuffer(8, 2)} is a derivation that produces
+a concrete interface, passed as the \texttt{Buf} parameter to
+\texttt{Pipeline}.  But \texttt{Buf} could equally be a generic
+interface --- the client would then parameterize it within its own
+body.  No special nesting mechanism is needed.}{Here \texttt{SkidBuffer(8, 2)} is a derivation that produces
 a concrete interface; that concrete interface is passed as the
 \texttt{Buf} parameter to \texttt{Pipeline}.  No special nesting
 mechanism is needed --- it follows from the rule that a derived
 interface is a concrete interface and interface parameters accept
-concrete interfaces.
+concrete interfaces.}
 
 \section{Modules and Parameters}
 
@@ -1696,6 +1718,18 @@ procedure foo(-a : nat; +result : nat; +-mem : dmem_t) : bool;
 The preferred style is to return \emph{result records} rather than
 \texttt{+}~parameters for multi-valued results.
 
+\added{%
+\textbf{Default parameter values.}
+Procedures and tasks support default values for \texttt{-}~(input)
+parameters, following M3 (SRC-RR-52~\cite{srcrr52}~\S2.2.8).  Syntax:
+\texttt{procedure foo(-x : nat := 0; -y : nat)}.
+Default values must be constant expressions.
+Defaults are only legal for \texttt{-}~(value/in) parameters;
+\texttt{+} and \texttt{+-} parameters cannot have defaults.
+If a default is provided, the caller may omit the corresponding
+argument.  Example: \texttt{foo(y := 42)} uses the default for~\texttt{x}.
+}
+
 \subsection{Return Value}
 \index[general]{procedure!return value}
 
@@ -1787,6 +1821,13 @@ is necessary because tasks are inlined at the call site; the
 compiler must be able to fully expand every task call without
 encountering a cycle.
 
+\added{%
+\textbf{Procedures may not call tasks.}  This cleanly separates
+the two worlds: procedures are pure computation (no channel access);
+tasks have channel access.  If a procedure could call a task, it
+would gain indirect channel access, violating purity.
+}
+
 \begin{lstlisting}
 task drain(-L : port nat[8]; +count : nat) =
 begin
@@ -1868,10 +1909,6 @@ these rules.
 
 \subsection{Concrete Type with Inline Body}
 
-When a module defines a process type that is not declared opaquely
-in any interface, it uses a concrete type definition with an
-inline body:
-
 \begin{lstlisting}
 type T = process (-L : port bits[W]; +R : port bits[W]) =
   chp {
@@ -1882,14 +1919,15 @@ end;
 \end{lstlisting}
 
 This is an ordinary \texttt{type~T~=~U} declaration where
-\texttt{U} happens to be a process with its body.  No opacity,
-no separate \keyword{reveal}.
+\texttt{U} happens to be a process with its body.
 
 \subsection{Reveal with Inline Port List}
 
-When the type was declared opaquely in an interface
+\replaced{When a type was declared opaquely
+(\texttt{type~T~<:~process(...)}), a \keyword{reveal} provides
+the concrete definition.}{When the type was declared opaquely in an interface
 (\texttt{type~T~<:~process(...)}), the module provides the
-concrete definition via \keyword{reveal}.  The ports may be
+concrete definition via \keyword{reveal}.}  The ports may be
 restated at the reveal site for readability:
 
 \begin{lstlisting}
@@ -1903,7 +1941,10 @@ opaque declaration.  They add no new information; they serve
 only as documentation at the definition site.
 
 Both forms are natural consequences of the type/reveal
-distinction --- no additional mechanism is needed.
+distinction --- no additional mechanism is needed.  \added{The
+type system is orthogonal to the module system: type rules
+(declaration, revelation, subtyping, equivalence) do not depend
+on whether the declaration appears in an interface or a module.}
 
 \section{Shared Variables}
 \index[general]{shared variable}
@@ -1975,11 +2016,17 @@ The elaborator verifies basic wiring sanity:
 
 \subsection{No Stability Guarantee}
 
-The language does not enforce that a shared variable is stable.
+\replaced{The semantics of shared variables follow
+FCSP exactly~\cite{fcsp}.  FCSP is permissive: shared variables have
+no implicit synchronization.  The language does not enforce that a
+shared variable is stable; if the writer changes it while a reader
+is using it, the behavior is unconstrained.  The designer is
+responsible for ensuring correct access patterns (no races, stability
+when needed), discharged as a proof obligation.}{The language does not enforce that a shared variable is stable.
 If the writer changes it while a reader is using it, the result
 is implementation-defined.  Proving that shared variables are
 used correctly (no races, stability when needed) is the designer's
-responsibility and is discharged in Lean.
+responsibility and is discharged in Lean.}
 
 \subsection{Array Form}
 
@@ -2078,10 +2125,14 @@ required.
 Variables may be declared at the point of use, inside loop bodies.
 A \keyword{var} inside \texttt{*[...]} gets a fresh instance
 each iteration.
-If no initializer is given, the variable is initialized to the
+If no initializer is given, the variable is initialized to
+\replaced{\texttt{first(T)} --- the first value of its type.
+For \texttt{nat[5..10]}, the default is~5.
+No explicit initializer is required; the default initializer
+table (Section~\ref{sec:assignability}) applies uniformly.}{the
 \emph{first} value of its type (0 for naturals, \texttt{first(T)}
 for enumerations).  For ranges not including~0, an explicit
-initializer is required.
+initializer is required.}
 
 \textbf{Initialization order.}  Initializers are evaluated in
 textual order~\cite{srcrr52}.  An initializer may not reference
@@ -2649,12 +2700,20 @@ type.
 \index[general]{nondeterministic value}
 \index[syntax]{\_@\texttt{\_}!nondeterministic value}
 
-The identifier \op{\_} (underscore) serves two purposes:
+\deleted{The identifier \texttt{\_} (underscore) serves two purposes:}
+
+\added{\texttt{\_} (underscore) is legal only in three contexts:}
 \begin{itemize}[nosep]
-\item As a receive target: \texttt{L?\_} discards the received value.
-\item As an expression: \texttt{R!\_} sends an arbitrary
-  (nondeterministic) value.
+\item \replaced{As a standalone send value: \texttt{R!\_} sends an arbitrary
+  (nondeterministic) value of the channel's type.}{As an expression: \texttt{R!\_} sends an arbitrary
+  (nondeterministic) value.}
+\item \added{As a standalone assignment target: \texttt{x := \_} where
+  \texttt{x} has a finite type.}
+\item As a receive \replaced{discard}{target}: \texttt{L?\_} discards the received value.
 \end{itemize}
+\added{\texttt{\_} is \emph{not} legal in subexpressions:
+\texttt{1 + \_} is illegal because it would imply unbounded
+nondeterminism.}
 
 \section{Bitwise and Logical Operators}
 \index[general]{operator!bitwise}
@@ -2694,6 +2753,13 @@ Operator & Integer & Boolean \\
 \texttt{+(-x : string; -y : int) : string} & Concat + int to decimal \\
 \end{tabular}
 \end{center}
+
+\added{%
+\textbf{Note:} when operand types differ (e.g., \texttt{int} and
+\texttt{string}), \texttt{+} is not associative:
+\texttt{(1 + "x") + 2} may differ from \texttt{1 + ("x" + 2)}.
+This follows from the type-dependent dispatch of~\texttt{+}.
+}
 
 \section{Shift Operators}
 \index[syntax]{<<@\texttt{<<}!shift left}
@@ -2962,6 +3028,16 @@ The inline form is the primary scoping mechanism in CHP:
 Variables and procedures declared in a block are scoped to that
 block.  Blocks nest freely: a block's statement section may contain
 further blocks, each introducing its own scope.
+
+\added{%
+\textbf{Constants in CHP blocks.}
+\keyword{const} declarations are permitted inside \texttt{chp\{\}} blocks
+as a syntactic convenience.  A \keyword{const} inside a CHP block is
+evaluated at elaboration time --- the value is fixed before execution
+begins.  The type follows M3 rules (SRC-RR-52~\cite{srcrr52}~\S4):
+\texttt{const id : T = C} where the type~\texttt{T} may be omitted
+(inferred from~\texttt{C}); if present, \texttt{T} must contain~\texttt{C}.
+}
 
 
 %======================================================================
