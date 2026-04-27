@@ -1,0 +1,1029 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt,openright]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+}
+
+\title{Parameter Passing Modes in CASTCHP-3:\\
+  Semantics, Code Generation, and Implementation Plan}
+\author{Mika Nystr\"om}
+\date{April 27, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Overview}
+%======================================================================
+
+CASTCHP-3 has three parameter-passing modes for procedures and
+tasks.  FCSP uses the same three mode markers but with different
+semantics.  The cspc code generator currently implements FCSP's
+value-result semantics for all modes.  This is
+\textbf{semantically incorrect} for CASTCHP-3, which specifies
+call-by-reference for \texttt{+} and~\texttt{+-} parameters
+(CASTCHP-3 manual~\cite{chp3}~\S10.1.4, lines 1720--1726).
+
+This is a \textbf{correctness} issue, not a performance issue.
+The generated code has wrong observable behavior for programs
+that depend on reference semantics (aliasing, intermediate
+visibility of modifications).  Performance improvement is a
+consequence of correctness, not the goal.
+
+The changes affect both the CAST-3 structural layer (the
+elaborator, which resolves types, checks parameter modes, and
+processes procedure signatures across module boundaries) and the
+CHP-3 behavioral layer (the runtime simulation code generator,
+which emits M3 code for procedure calls within \texttt{chp\{\}}
+blocks).  Both must be updated to implement the correct
+parameter-passing semantics.
+
+%======================================================================
+\section{Parameter Modes: FCSP vs.\ CASTCHP-3}
+%======================================================================
+
+\begin{table}[h]
+\centering
+\begin{tabular}{clll}
+\toprule
+\textbf{Mode} & \textbf{Name} & \textbf{FCSP Semantics} & \textbf{CASTCHP-3 Semantics} \\
+\midrule
+\texttt{-}  & in     & Value (copy-in)       & Value (copy-in) \\
+\texttt{+}  & out    & Value-result (copy-out) & Reference (callee writes caller's variable) \\
+\texttt{+-} & in-out & Value-result (copy-in + copy-out) & Reference (callee reads/writes caller's variable) \\
+\bottomrule
+\end{tabular}
+\caption{Parameter mode semantics.  The \texttt{-} mode is identical.
+  The \texttt{+} and \texttt{+-} modes differ: FCSP creates a local
+  copy and writes it back; CHP-3 operates directly on the caller's
+  storage.}
+\label{tab:modes}
+\end{table}
+
+\subsection{Detailed Semantics}
+
+\paragraph{\texttt{-} (in / value).}
+Both languages: a fresh local variable is created and initialized
+by copying the actual parameter's value.  The callee may modify
+the local; the caller's variable is unaffected.  For arrays, the
+entire array is copied element-by-element.
+
+\emph{M3 equivalent:} \texttt{VALUE} parameter (copy on entry).
+
+\paragraph{\texttt{+} (out / reference) --- CHP-3.}
+The formal parameter is an alias for the caller's variable
+(following M3 \texttt{VAR}, \cite{srcrr52}~\S3 p.~19: ``A
+\texttt{VAR} formal is bound to the variable designated by
+the corresponding actual; that is, it is aliased'').
+
+In the procedure prolog, the aliased variable is initialized
+to the type's default value per the standard initialization
+rules (\cite{chp3}~\S4.2): \texttt{first(T)} for ordinals,
+\texttt{false} for bool, per-field defaults for records.
+Since the formal is aliased, this initialization writes to
+the caller's variable.  No signature initializer (\texttt{:=~expr})
+is permitted on \texttt{+} parameters, following M3's prohibition
+on \texttt{VAR} defaults (\cite{srcrr52}~\S2 p.~10).
+The type default is always available and costs nothing for
+scalars.
+
+The callee must then assign a meaningful value before returning.
+
+\emph{M3 equivalent:} \texttt{VAR} with prolog type-default
+initialization.
+
+\paragraph{\texttt{+} (out / value-result) --- FCSP.}
+A fresh local variable is created and initialized to its default
+value (or to the initializer in the signature, if present).  After
+the function body executes, the local's value is copied back to
+the actual parameter.
+
+\emph{Difference:} intermediate states of the formal are not
+visible to the caller until the epilog copy.
+
+\paragraph{\texttt{+-} (in-out / reference) --- CHP-3.}
+The formal parameter is an alias for the caller's variable.
+The callee may read and modify it.  No copy is made on entry or
+exit.
+
+\emph{M3 equivalent:} \texttt{VAR} parameter.
+
+\paragraph{\texttt{+-} (in-out / value-result) --- FCSP.}
+A fresh local is created and initialized by copying the actual.
+After the body executes, the local is copied back.  Equivalent
+to \texttt{-} copy-in followed by \texttt{+} copy-out.
+
+\emph{Difference:} if the same variable is passed to two
+\texttt{+-} parameters, FCSP creates two independent copies;
+CHP-3 creates two aliases to the same storage (modifications
+through one are visible through the other).
+
+%======================================================================
+\section{Observable Differences}
+%======================================================================
+
+The semantic difference between value-result and reference is
+observable in two situations:
+
+\subsection{Aliasing}
+
+If the same variable is passed to two parameters:
+\begin{lstlisting}
+procedure swap(+-a : nat; +-b : nat) =
+begin var t : nat; t := a; a := b; b := t end swap;
+
+var x : nat := 1;
+swap(x, x);
+\end{lstlisting}
+
+\begin{itemize}[nosep]
+\item \textbf{Value-result (FCSP):} Two copies of \texttt{x} are
+  made.  \texttt{a} gets 1, \texttt{b} gets 1.  After swap:
+  \texttt{a}=1, \texttt{b}=1.  Copy-out writes \texttt{a} then
+  \texttt{b} back to \texttt{x}: final \texttt{x}=1.
+\item \textbf{Reference (CHP-3):} \texttt{a} and \texttt{b} are
+  both aliases for \texttt{x}.  \texttt{t := a} reads \texttt{x}=1.
+  \texttt{a := b} writes \texttt{x} := \texttt{x} = 1.
+  \texttt{b := t} writes \texttt{x} := 1.  Final \texttt{x}=1.
+  (Same result here, but in general aliased mutations interact.)
+\end{itemize}
+
+\subsection{Exceptions and early termination}
+
+If the procedure aborts partway through:
+\begin{itemize}[nosep]
+\item \textbf{Value-result:} the copy-out never happens; the
+  caller's variable is unchanged.
+\item \textbf{Reference:} partial modifications to the caller's
+  variable are already committed.
+\end{itemize}
+
+For CHP-3, this is the intended behavior: a procedure that
+fails may leave state partially modified.  This matches M3's
+\texttt{VAR} parameter semantics.
+
+%======================================================================
+\section{Open Arrays and SUBARRAY}
+%======================================================================
+
+CASTCHP-3 must adopt M3's mechanisms for \texttt{VAR} array
+passing.  This means M3's array memory layout and open-array
+dope-vector representation must ``shine through'' in CASTCHP-3.
+
+\subsection{Open array formals}
+
+A procedure may declare a \texttt{+-} or \texttt{+} parameter
+with an open array type:
+
+\begin{lstlisting}
+procedure clear(+-buf : array of bits[8]) =
+begin
+  (; i : last(buf) + 1 : buf[i] := 0)
+end clear;
+\end{lstlisting}
+
+The formal's bounds come from the actual at call time.  The
+formal is a \texttt{VAR} alias into the caller's storage ---
+no copy.  The callee uses \texttt{first(buf)} and
+\texttt{last(buf)} to query bounds.
+
+For \texttt{-} (value) parameters, an open array formal receives
+a fresh copy whose bounds are determined by the actual.
+
+\subsection{SUBARRAY}
+
+M3 provides \texttt{SUBARRAY(a, from, for)} which produces a
+designator (not a copy) into a contiguous slice of~\texttt{a}
+(\cite{srcrr52}~\S6, p.~39):
+
+\begin{quote}
+``SUBARRAY produces a subarray of \texttt{a}.  It does not copy
+the array; it is a designator if \texttt{a} is, and is writable
+if \texttt{a} is.''
+\end{quote}
+
+CASTCHP-3 adopts two forms of array slicing:
+
+\paragraph{Range slicing: \texttt{a[lo..hi]}.}
+
+Following FCAST (the Java predecessor), \texttt{a[lo..hi]}
+produces a contiguous slice of array~\texttt{a} from index
+\texttt{lo} through \texttt{hi} inclusive.  The result is a
+designator into the original storage (no copy), writable if
+\texttt{a} is writable.  The result type is an open array:
+\texttt{array of ElemType(a)}.
+
+This maps to M3's \texttt{SUBARRAY(a, lo, hi - lo + 1)}
+(\cite{srcrr52}~\S6, p.~39) in the code generator.
+
+FCSP does not have range slicing --- it explicitly states
+``partial array slices are not available''
+(\cite{fcsp}~\S2, line~1690).  CASTCHP-3 restores this
+capability from FCAST.
+
+Note: CASTCHP-3's \texttt{x\{hi:lo\}} syntax is bit-range
+extraction on integers, not array slicing.
+
+\paragraph{Dimensional slicing: \texttt{a[i]}.}
+
+Following FCSP (\cite{fcsp}~\S2, lines 1665--1686), indexing
+a multi-dimensional array with fewer indices than its rank
+produces a sub-array designator.  For a 2D array \texttt{a},
+\texttt{a[i]} is a 1D array (the $i$th row).  This is a
+writable designator into contiguous storage.
+
+Both forms produce designators suitable for \texttt{+-} and
+\texttt{+} (VAR) parameter passing.  No copy is needed.
+
+\paragraph{Interaction between the two forms.}
+
+Range slicing maps to M3's \texttt{SUBARRAY}, which operates
+only on the outermost dimension (contiguous in row-major
+memory).  Dimensional slicing selects a single index on an
+outer dimension, yielding a contiguous inner sub-array.  The
+two compose in some cases but not all:
+
+\begin{itemize}[nosep]
+\item \texttt{a[3]} --- dimensional slice of 2D array: row~3
+  as a 1D array.  Designator.  OK
+\item \texttt{a[2..5]} --- range slice on outer dimension:
+  rows 2--5 as a 2D sub-array.  Contiguous.  Designator.
+  OK
+\item \texttt{a[3][10..20]} --- dimensional slice then range
+  slice: elements 10--20 of row~3.  Contiguous (within the
+  row).  Designator.  OK
+\item \texttt{a[2..5][10..20]} --- range on outer then range
+  on inner.  The selected elements are \emph{not} contiguous
+  in memory (each row's slice is contiguous, but the rows
+  are separated by the full row width).  NOT a designator.
+  This form is illegal for \texttt{+-}/\texttt{+} parameters.
+  For \texttt{-} (value) parameters, this works: the compiler
+  constructs a fresh array by copying the selected elements.
+  More generally, any combination of range and dimensional
+  slicing is legal for \texttt{-} parameters, because a copy
+  is made regardless.  The FCAST syntax is adopted precisely
+  to leave room for this: the slicing expression is an
+  array-valued expression, and the parameter mode determines
+  whether it must also be a designator.
+\end{itemize}
+
+\subsection{Slicing constraints by parameter mode}
+
+The slicing operations available at a call site depend on the
+parameter mode, because \texttt{+} and \texttt{+-} require the
+actual to be a designator into existing memory:
+
+\begin{itemize}[nosep]
+\item \textbf{\texttt{+-} and \texttt{+} (VAR):} the actual must
+  be a writable designator.  Supported: whole arrays,
+  \texttt{SUBARRAY(a, from, for)} (contiguous slice), and
+  dimensional slicing (partial indexing on multi-dimensional
+  arrays).  These all produce designators into contiguous memory.
+  Arbitrary element selection (e.g., every other element) is
+  NOT supported --- there is no contiguous memory to alias.
+
+\item \textbf{\texttt{-} (VALUE):} the actual is evaluated and
+  copied.  Any array-valued expression is permitted, including
+  array constructors, replication, and arbitrary slicing.  The
+  compiler constructs a fresh array at the call site and passes
+  it by value.
+\end{itemize}
+
+\subsection{Memory layout}
+
+Adopting M3's \texttt{VAR} parameter mechanism requires adopting
+M3's array memory layout: elements are stored contiguously in
+row-major order.  Open arrays carry a dope vector (pointer +
+bounds).  \texttt{SUBARRAY} works by adjusting the pointer and
+length in the dope vector without copying.
+
+This is an implementation constraint that must be respected by
+the code generator.  The current cspc inliner does not use
+dope vectors (it copies arrays element-by-element).  The
+implementation must change to use M3's native array
+representation.
+
+%======================================================================
+\section{Type Matching Requirement}
+%======================================================================
+
+Call-by-reference requires \textbf{exact type match} between the
+actual and formal parameters, following both CHP-3~\cite{chp3}
+(\S10.1.4, lines 1723, 1725) and Modula-3~\cite{srcrr52}
+(\S2.3.2: ``the type of the actual must equal the type of the
+formal'').
+
+This means: if a procedure declares \texttt{+-mem : array [0..65535]
+of bits[8]}, the actual must be exactly \texttt{array [0..65535]
+of bits[8]}.  Passing a \texttt{bits[16]} array to a \texttt{bits[8]}
+parameter, or a differently-sized array, is a static type error.
+No coercion, no truncation, no widening.
+
+The elaborator must enforce this at call sites.  The current
+implementation (\texttt{elab-typecheck.scm}) checks procedure
+signatures against interface declarations but may not check
+actual/formal type match at every call site for \texttt{+} and
+\texttt{+-} parameters.  This must be verified and, if missing,
+added.
+
+For \texttt{-} (value) parameters, the assignability rules
+apply instead: the actual's type must be assignable to the
+formal's type (which allows widening, truncation, etc., per
+\S4.3 of~\cite{chp3}).
+
+%======================================================================
+\section{Current Implementation (cspc)}
+%======================================================================
+
+The inliner (\texttt{csp/src/inline.scm}) handles all three modes
+via value-result, following FCSP:
+
+\begin{enumerate}[nosep]
+\item \textbf{Prolog} (\texttt{handle-actual}, line~53--128):
+  For each formal, a new local variable \texttt{copyin-id} is
+  declared.  If the mode includes \texttt{-} (in or inout),
+  the actual is assigned to the local (copy-in).
+
+\item \textbf{Body} (\texttt{handle-func}, line~131--199):
+  The function body is alpha-renamed (\texttt{uniquify-function-text})
+  to use the local copy names.  The body operates on the copies,
+  never on the caller's variables.
+
+\item \textbf{Epilog} (\texttt{handle-actual}, line~121--123):
+  If the mode includes \texttt{+} (out or inout), the local is
+  assigned back to the actual (copy-out).
+\end{enumerate}
+
+For arrays, both copy-in and copy-out are element-by-element
+FOR loops generated by the M3 codegen.  A 65,536-element array
+generates two 65,536-iteration loops per call.
+
+\subsection{Generated code example (current, incorrect for CHP-3)}
+
+For \texttt{decode\_and\_execute(+-mem : array [...] of bits[8], ...)}:
+
+\begin{lstlisting}[language={[Objective]Caml},basicstyle=\ttfamily\scriptsize]
+(* PROLOG: copy-in 65536 elements *)
+FOR i := 0 TO 65535 DO
+  local_mem[i] := frame.mem[i]
+END;
+
+(* BODY: operates on local_mem *)
+...
+
+(* EPILOG: copy-out 65536 elements *)
+FOR i := 0 TO 65535 DO
+  frame.mem[i] := local_mem[i]
+END;
+\end{lstlisting}
+
+%======================================================================
+\section{Required Implementation (CASTCHP-3)}
+%======================================================================
+
+\subsection{Code generation for \texttt{+-} and \texttt{+} (reference)}
+
+When the language mode is CASTCHP-3 (\texttt{*language-mode*} =
+\texttt{chp3}), the inliner must generate reference-based
+parameter passing for \texttt{+} and \texttt{+-} modes:
+
+\begin{enumerate}[nosep]
+\item \textbf{No prolog copy} for \texttt{+} and \texttt{+-}.
+  The formal name is an alias for the actual designator.
+\item \textbf{No epilog copy} for \texttt{+} and \texttt{+-}.
+  Modifications are already in the caller's storage.
+\item \textbf{Alpha-renaming}: instead of renaming the formal to
+  a fresh local, rename it to the actual designator.  Every
+  reference to the formal in the inlined body becomes a reference
+  to the caller's variable.
+\item \textbf{\texttt{-} mode unchanged}: still copy-in to a local
+  (value semantics).
+\end{enumerate}
+
+\subsection{Generated code example (correct for CHP-3)}
+
+\begin{lstlisting}[language={[Objective]Caml},basicstyle=\ttfamily\scriptsize]
+(* NO PROLOG for +- parameter *)
+
+(* BODY: operates directly on frame.mem *)
+(* every reference to "mem" in the inlined body *)
+(* becomes "frame.mem" *)
+...
+
+(* NO EPILOG *)
+\end{lstlisting}
+
+\subsection{Non-inlined case}
+
+If a procedure is NOT inlined (called as a real M3 \texttt{PROCEDURE}),
+the code generator must emit:
+
+\begin{itemize}[nosep]
+\item \texttt{-} parameters as M3 \texttt{VALUE} parameters
+  (copy-in, callee gets local).
+\item \texttt{+} and \texttt{+-} parameters as M3 \texttt{VAR}
+  parameters (reference to caller's storage).
+\end{itemize}
+
+Currently cspc inlines all function calls.  If/when non-inlined
+calls are supported, the M3 procedure signature must reflect the
+parameter modes correctly.
+
+\subsection{Designator complexity}
+
+When the actual parameter is a complex designator (e.g.,
+\texttt{state.registers[i]}), the alias substitution must
+handle the full designator, not just a simple identifier.
+The inliner's alpha-renaming must substitute the formal with
+the complete actual expression at every use site.
+
+Care must be taken with designators that have side effects
+or are evaluated multiple times.  For CHP-3 procedures (which
+are pure --- no channel operations), the designator's sub-expressions
+are stable across the call.  For tasks (which can do channel
+operations), the designator must be evaluated once at call
+time and cached.
+
+%======================================================================
+\section{Implementation Plan}
+%======================================================================
+
+\subsection{Phase 0: Parser --- range-slice syntax}
+
+\textbf{File:} \texttt{cast3/parse/src/cast3.y}.
+
+Add \texttt{a[lo..hi]} range-slice syntax.  Currently the grammar
+has \texttt{'[' expr ']'} for array subscript (in both
+\texttt{postfix\_op} and \texttt{lvalue\_suffix}).  Add an
+alternative:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+postfix_op: '.' ident
+          | '[' expr ']'
+          | '[' expr '..' expr ']'    /* NEW: range slice */
+          | '{' expr ':' expr '}'
+          ;
+\end{lstlisting}
+
+The range-slice form emits a new S-expression node
+\texttt{(array-slice base lo hi)}.  Update
+\texttt{contracts/sexp-schema.md} accordingly.
+
+FCAST's grammar (\texttt{jtools/.../CastTwo.g}, line~612) already
+has this: \texttt{arraySelector : LBRACK ranges RBRACK}, where
+\texttt{range : expression (DOTDOT expression)?}.
+
+\subsection{Phase 1: Language-mode dispatch in \texttt{handle-actual}}
+
+\textbf{File:} \texttt{csp/src/inline.scm}, lines 19--128.
+
+\texttt{handle-actual(call-sfx, actual, formal)} is called once
+per actual/formal pair during inlining.  It returns a cons cell:
+\texttt{(prolog-stmts . epilog-stmts)}.  Currently:
+
+\begin{itemize}[nosep]
+\item Lines 53--63: Extracts \texttt{formal-dir} via
+  \texttt{get-decl1-dir} (\texttt{cspc.scm:681}).  Direction is
+  one of \texttt{in}, \texttt{out}, \texttt{inout}.
+\item Lines 60--61: Creates a fresh local \texttt{copyin-id} =
+  \texttt{formal-id} $+$ \texttt{call-sfx}, and a copy-in
+  assignment \texttt{newass-in}.
+\item Lines 104--105: Creates a \texttt{newvar} declaration and
+  a copy-out assignment \texttt{newass-out}.
+\item Lines 117--123: Emits prolog (var decl $+$ copy-in if
+  \texttt{in}/\texttt{inout}) and epilog (copy-out if
+  \texttt{out}/\texttt{inout}).
+\end{itemize}
+
+\textbf{Change:} Add a branch at line~92 (the ``simple type''
+path).  When \texttt{*language-mode*} is \texttt{chp3} and
+\texttt{formal-dir} is \texttt{out} or \texttt{inout}:
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\scriptsize]
+;; CASTCHP-3: + and +- are call-by-reference.
+;; No new variable, no copy-in, no copy-out.
+;; Register alias for uniquify-function-text.
+(if (and (eq? *language-mode* 'chp3)
+         (member formal-dir '(out inout)))
+    (begin
+      (register-cbr-alias! formal-id copyin-id actual)
+      ;; For + (out): emit prolog init to type default.
+      ;; For +- (inout): no prolog init.
+      (if (eq? formal-dir 'out)
+          (cons (list (make-type-default-assign
+                        actual formal-type))
+                '())   ;; prolog init, no epilog
+          (cons '() '())))  ;; no prolog, no epilog
+    ;; FCSP or in-mode: existing value-result code
+    (cons (if (member formal-dir '(in inout)) ...) ...))
+\end{lstlisting}
+
+\texttt{register-cbr-alias!} stores the mapping
+\texttt{formal-id} $\to$ \texttt{actual} for use by
+\texttt{uniquify-function-text}.
+
+\subsection{Phase 2: Alpha-renaming with designator substitution}
+
+\textbf{File:} \texttt{csp/src/functions.scm}, lines 44--90.
+
+\texttt{uniquify-function-text(func, sfx, cell-info, initvars)}
+renames identifiers in the function body.  Lines 83--90 loop
+over \texttt{rename-ids} calling \texttt{rename-id}:
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\scriptsize]
+(let loop ((cp   rename-ids)
+           (text (get-function-text func)))
+  (if (null? cp)
+      text
+      (loop (cdr cp)
+            (rename-id text
+                       (car cp)
+                       (symbol-append (car cp) sfx)))))
+\end{lstlisting}
+
+Currently, \texttt{rename-id} substitutes one identifier for
+another (both symbols).  For CBR aliases, the substitution
+target is a designator expression (e.g., \texttt{(deref (id frame)
+mem)}), not a simple symbol.
+
+\textbf{Change:} Before the rename loop, look up CBR aliases
+registered in Phase~1.  For each aliased formal, instead of
+renaming \texttt{formal-id} to \texttt{formal-id-sfx}, rename
+it to the actual designator.  This requires generalizing
+\texttt{rename-id} (or adding a parallel \texttt{rename-id-to-expr})
+to substitute an identifier with an arbitrary expression tree.
+
+For simple actuals (bare identifiers like \texttt{mem}), this
+is just a symbol-to-symbol rename.  For complex designators
+(\texttt{state.mem}), every occurrence of \texttt{formal-id} in
+the body must be replaced with the designator subtree.
+
+\texttt{rename-id} is defined elsewhere (likely \texttt{cspc.scm}
+or a utility file).  Search for \texttt{define.*rename-id}.
+
+\subsection{Phase 3: Remove declarations for aliased parameters}
+
+When a formal is aliased (CBR), no local variable should be
+declared for it.  In \texttt{handle-func} (line~131--213):
+
+\begin{itemize}[nosep]
+\item Line 170--172: \texttt{copyinout} is built by mapping
+  \texttt{handle-actual} over actuals/formals.  For CBR formals,
+  \texttt{handle-actual} returns empty prolog/epilog (Phase~1).
+\item Lines 180--182: \texttt{copyin} and \texttt{copyout} are
+  extracted from \texttt{copyinout}.  These will be empty for
+  CBR parameters.  No change needed here.
+\item But: \texttt{define-var!} at line~107 still defines the
+  local in the symbol table.  For CBR formals, this must be
+  skipped --- the formal is not a local variable.
+\end{itemize}
+
+\subsection{Phase 4: M3 codegen --- SUBARRAY and VAR parameters}
+
+\textbf{File:} \texttt{csp/src/codegen-m3.scm}, lines 558--603.
+
+Two changes:
+
+\paragraph{Range slices.}  When a \texttt{+-}/\texttt{+} actual
+is a range slice \texttt{a[lo..hi]}, the codegen must emit
+M3 \texttt{SUBARRAY(a, lo, hi - lo + 1)} as the actual
+expression.  This produces a designator into contiguous storage
+that M3's \texttt{VAR} binding can alias.  For \texttt{-}
+actuals, range slices on non-contiguous regions (e.g.,
+\texttt{a[2..5][10..20]} on a 2D array) require the codegen
+to emit array-construction code that copies the selected
+elements into a fresh temporary.
+
+\paragraph{No spurious copies.}
+\texttt{m3-make-assign-field} (line~558) generates
+element-by-element array copy code via
+\texttt{m3-initialize-array} (line~595).  With CBR, the copy
+assignments are eliminated in Phase~1 (empty prolog/epilog),
+so this code path is not reached for CBR parameters.  Verify
+that no other path triggers array copies for aliased parameters.
+
+\paragraph{Non-inlined calls (future).}
+If/when cspc emits non-inlined M3 procedures, the signature
+must use \texttt{VAR} for \texttt{+} and \texttt{+-} parameters.
+Currently all calls are inlined, so this is not immediately
+needed.
+
+\subsection{Phase 5: Interpreter}
+
+\textbf{File:} \texttt{cast3/elaborate/src/interp.scm}.
+
+The interpreter must implement the same CBR semantics:
+
+\begin{enumerate}[nosep]
+\item \textbf{Ref-cell mechanism for arrays.}
+  The existing ref-cell mechanism (fixed earlier in this session
+  for scalar out-parameters) must handle array \texttt{+-}
+  parameters.  The ref-cell for an array formal must point to
+  the caller's array object, not a copy.  Assignments to
+  elements of the formal must modify the caller's array
+  in-place.
+
+\item \textbf{\texttt{+} prolog initialization.}
+  When binding a \texttt{+} formal, the interpreter must
+  initialize the aliased variable to its type default before
+  executing the procedure body.
+
+\item \textbf{Range-slice support.}
+  The interpreter must handle \texttt{a[lo..hi]} as a view
+  into the original array (a ref-cell with offset and length).
+  Modifications through the view must affect the original.
+  For \texttt{-} mode, a copy is made as usual.
+
+\item \textbf{Designator checking.}
+  For \texttt{+}/\texttt{+-} actuals, the interpreter must
+  verify that the actual is a mutable designator (variable or
+  array element), not a literal or computed expression.
+\end{enumerate}
+
+\subsection{Phase 6: Comprehensive test suite}
+
+Tests must cover:
+\begin{enumerate}[nosep]
+\item \textbf{Scalar \texttt{+-}}: callee modifies, caller sees change.
+\item \textbf{Scalar \texttt{+}}: callee assigns, caller sees result.
+\item \textbf{Scalar \texttt{-}}: callee modifies, caller unaffected.
+\item \textbf{Array \texttt{+-}}: callee modifies elements,
+  caller's array updated in-place (no copy).
+\item \textbf{Array \texttt{-}}: callee modifies elements,
+  caller's array unaffected.
+\item \textbf{Aliasing}: same variable passed to two \texttt{+-}
+  parameters --- mutations through one visible through the other.
+\item \textbf{Nested calls}: procedure A calls procedure B with
+  a \texttt{+-} array; B modifies it; A sees the modification
+  without waiting for B to return.
+\item \textbf{No spurious CBR}: \texttt{-} parameters must NOT
+  be passed by reference even when the actual is a simple variable.
+  Modify the formal, verify the caller's variable is unchanged.
+\item \textbf{Complex designators}: pass \texttt{record.field},
+  \texttt{array[expr]}, \texttt{record.array[expr].field} as
+  \texttt{+-} parameters.
+\item \textbf{Performance}: the 65K-element array copy should be
+  eliminated.  Time count10k before and after.
+
+\item \textbf{Range slice as \texttt{+-} actual}: pass
+  \texttt{a[2..5]} to a \texttt{+-} formal of type
+  \texttt{array of T}.  Callee modifies elements; caller's
+  original array updated in-place at the correct offsets.
+
+\item \textbf{Range slice as \texttt{-} actual}: pass
+  \texttt{a[2..5]} to a \texttt{-} formal.  Callee modifies
+  elements; caller's array unaffected (copy was made).
+
+\item \textbf{Dimensional slice as \texttt{+-} actual}: 2D array
+  \texttt{a}, pass \texttt{a[3]} to a \texttt{+-} formal of type
+  \texttt{array of T}.  Callee modifies row 3; caller sees
+  changes.
+
+\item \textbf{Dimensional then range}: pass \texttt{a[3][10..20]}
+  as \texttt{+-}.  Callee modifies elements 10--20 of row~3;
+  caller sees changes.  Contiguous in memory.
+
+\item \textbf{Mixed range on both dimensions}: pass
+  \texttt{a[2..5][10..20]} as \texttt{-} (value).  Must work
+  (compiler builds fresh array from non-contiguous elements).
+  Verify correct element selection and that caller's array
+  is unaffected.
+
+\item \textbf{Mixed range on both dimensions as \texttt{+-}}:
+  must be REJECTED by the elaborator (not a contiguous
+  designator).  Verify static error.
+
+\item \textbf{Open array formal with fixed actual}: pass a
+  fixed array \texttt{array [0..99] of T} to a formal
+  \texttt{+-arr : array of T}.  Bounds flow through;
+  \texttt{first(arr) = 0}, \texttt{last(arr) = 99}.
+
+\item \textbf{Open array formal with range-sliced actual}:
+  pass \texttt{a[10..19]} to \texttt{+-arr : array of T}.
+  Bounds are 0..9 (renumbered); \texttt{last(arr) = 9}.
+  Callee modifies element 0; caller sees change at
+  \texttt{a[10]}.
+
+\item \textbf{Empty range}: pass \texttt{a[5..4]} (empty
+  range) to \texttt{+-arr : array of T}.  Must produce a
+  zero-length array.  No elements to modify.
+\end{enumerate}
+
+These tests must run in both the compiled simulator (cast3c/cspc)
+and the interpreter.  Expected outputs must be the correct
+answers per the CHP-3 spec.
+
+\subsection{Phase 7: FCSP regression}
+
+The FCSP mode must continue to use value-result.  Run the full
+cspc test suite (13 tests) and the FCSP MIPS benchmarks to
+confirm no regression.
+
+%======================================================================
+\section{Elaborator Changes}
+%======================================================================
+
+The CAST-3 elaborator (\texttt{cast3/elaborate/src/elaborate.scm}
+and \texttt{elab-typecheck.scm}) processes procedure signatures,
+resolves types across module boundaries, and checks parameter
+compatibility at call sites.  The following changes are needed:
+
+\begin{enumerate}[nosep]
+\item \textbf{Type-match enforcement at call sites.}
+  For \texttt{+} and \texttt{+-} actuals, verify exact type match
+  (not assignability).  Currently in \texttt{elab-typecheck.scm},
+  call-site checking may use assignability for all modes.
+  Must distinguish by mode.
+
+\item \textbf{Open array formal support.}
+  The elaborator must accept \texttt{array of T} as a formal
+  parameter type.  It must verify that the actual's element type
+  matches exactly (for \texttt{+}/\texttt{+-}) or is assignable
+  (for \texttt{-}).
+
+\item \textbf{Reject signature initializers on \texttt{+} and
+  \texttt{+-}.}
+  If a \texttt{+} or \texttt{+-} formal has a \texttt{:=~expr}
+  initializer in the signature, the elaborator must reject it
+  as a static error.
+
+\item \textbf{Designator checking for \texttt{+}/\texttt{+-}
+  actuals.}
+  The actual must be a writable designator (variable, array
+  element, record field, SUBARRAY result).  Expressions and
+  literals are not permitted.  For \texttt{-} actuals, any
+  expression is permitted.
+
+\item \textbf{SUBARRAY type propagation.}
+  The elaborator must track \texttt{subarray}'s result type
+  (open array of the source's element type) and verify
+  compatibility with the formal.
+\end{enumerate}
+
+%======================================================================
+\section{Manual Updates Required}
+%======================================================================
+
+The following sections of the CASTCHP-3 manual~\cite{chp3}
+require updates or clarifications:
+
+\begin{enumerate}
+
+\item \textbf{\S10.1.4 Parameter Directions (lines 1719--1726).}
+  Currently states that \texttt{+} and \texttt{+-} are ``passed
+  by reference'' with ``exact type match required.''  This is
+  correct but needs expansion:
+  \begin{itemize}[nosep]
+  \item Clarify that the formal is an \emph{alias} for the
+    actual (M3's term), not merely ``by reference'' in the
+    loose sense.
+  \item State explicitly that \texttt{+} formals are initialized
+    to the type default in the prolog (before the body executes).
+    \texttt{+-} formals are not initialized.
+  \item State that signature initializers (\texttt{:=~expr}) are
+    not permitted on \texttt{+} or \texttt{+-} formals.
+  \item State that the actual for \texttt{+}/\texttt{+-} must be
+    a writable designator (not an expression).
+  \end{itemize}
+
+\item \textbf{\S1.4 Intentional Departures (line 247).}
+  Currently says ``Call-by-reference for \texttt{+} parameters.''
+  Should say ``Call-by-reference for \texttt{+} and \texttt{+-}
+  parameters (M3 \texttt{VAR} semantics), departing from FCSP's
+  value-result.''
+
+\item \textbf{\S4.9 Array Types (lines 920--928).}
+  Open arrays are described but their use as procedure parameter
+  types is not mentioned.  Add: open array types are permitted
+  as formal parameter types; for \texttt{+-}/\texttt{+} formals,
+  the actual's bounds flow through; for \texttt{-} formals, a
+  copy with the actual's bounds is made.
+
+\item \textbf{New section or subsection: Array slicing.}
+  Document both forms:
+  \begin{itemize}[nosep]
+  \item \texttt{a[lo..hi]} --- range slicing (from FCAST).
+    Produces a designator into contiguous storage.  Result type
+    is \texttt{array of ElemType(a)}.  Maps to M3
+    \texttt{SUBARRAY} in the code generator.
+  \item \texttt{a[i]} on multi-dimensional arrays --- dimensional
+    slicing (from FCSP).  Produces a sub-array designator.
+  \end{itemize}
+  Both are writable designators, suitable for \texttt{+-}/\texttt{+}
+  parameters.
+
+\item \textbf{\S4.3 Assignability (lines 750--768).}
+  The array assignment rule (``overlapping subarray assignment
+  behaves as if a temporary copy is made'') should cross-reference
+  the M3 rule and clarify that it applies to \texttt{:=} on
+  arrays, not to parameter binding.  Parameter binding for
+  \texttt{+-}/\texttt{+} does NOT copy --- it aliases.
+
+\item \textbf{\S12.1 Variable Declaration.}
+  The prolog initialization of \texttt{+} parameters is a
+  special case of variable initialization.  Cross-reference
+  from the parameter section or note it in the initialization
+  rules.
+
+\item \textbf{Observable differences from FCSP.}
+  The manual should note (perhaps in \S1.4 or a new subsection)
+  that aliasing semantics differ from FCSP's value-result:
+  \begin{itemize}[nosep]
+  \item Modifications through \texttt{+-} are visible immediately,
+    not at function epilog.
+  \item Aliased parameters share storage: passing the same
+    variable to two \texttt{+-} formals means mutations through
+    one are visible through the other.
+  \item Partial modifications survive exceptions (no rollback).
+  \end{itemize}
+  These are not bugs; they are the intended M3 \texttt{VAR}
+  semantics.
+
+\end{enumerate}
+
+%======================================================================
+\section{Expected Correctness Impact}
+%======================================================================
+
+Implementing correct call-by-reference eliminates the 82\% of
+MipsSeq execution time consumed by spurious array copies
+(per profiling report, \texttt{mipsseq-profile-report.md}).
+This is not a performance optimization; it is the elimination
+of incorrect behavior.  The copies were never part of the
+language semantics --- they were an artifact of implementing
+FCSP value-result where CASTCHP-3 specifies reference.
+
+With correct reference semantics, the sequential MipsSeq
+simulator should achieve throughput consistent with the
+native M3 operations it compiles to --- on the order of
+$10^6$~instructions per second on this machine, limited
+only by the actual computation per MIPS instruction (decode,
+execute, memory access) rather than array copying overhead.
+
+%======================================================================
+\section{Source References}
+%======================================================================
+
+The parameter-passing semantics of each language are defined in:
+
+\subsection{CHP-3 (the target semantics)}
+
+CHP-3 manual~\cite{chp3}, \S10.1.4 ``Parameter Directions''
+(lines 1710--1726):
+
+\begin{quote}
+\texttt{-} (value / in): passed by value. Callee gets a local
+copy and \emph{can} modify it (changes do not affect the caller).
+
+\texttt{+} (out): passed by reference. Callee must assign
+before returning. Exact type match required.
+
+\texttt{+-} (VAR / in-out): passed by reference. Callee may
+read and modify. Exact type match required.
+\end{quote}
+
+CHP-3 follows Modula-3 for \texttt{+} and \texttt{+-}.  This is
+listed as an intentional departure from FCSP in \S1.4 (line~247):
+``Call-by-reference for \texttt{+} parameters.''
+
+\subsection{FCSP (the current implementation)}
+
+FCSP manual~\cite{fcsp}, \S2.7 ``Function call''
+(lines 1142--1174, label \texttt{sec:funccall}):
+
+\begin{quote}
+Function parameters are passed by value-result.  This means that
+for each formal parameter that has \texttt{-} in its mode, the
+binding is turned into an assignment \texttt{Name = actual} \ldots
+evaluated before the body of the function (during the
+\emph{function prolog}).
+
+For each formal parameter that has \texttt{+} in its mode,
+the binding is turned into an assignment \texttt{actual = Name}
+which is evaluated after the body of the function (during the
+\emph{function epilog}).
+\end{quote}
+
+FCSP \S2.5 ``Functions'' (lines 930--961) defines the mode
+syntax.  The default mode (when omitted) is \texttt{+-}
+(line~939).
+
+\subsection{Modula-3 (the design origin)}
+
+SRC-RR-52~\cite{srcrr52}, \S2 ``Types'' (p.~9--10) defines the
+parameter modes; \S3 ``Statements'' (p.~19) defines procedure
+call semantics.
+
+\paragraph{Parameter modes} (\S2, p.~10):
+\begin{itemize}[nosep]
+\item \texttt{VALUE}: the formal is a local copy (M3 default).
+\item \texttt{VAR}: the formal is an alias for the actual.
+  Exact type match required.  It is a \emph{static error} to
+  include a default value on a \texttt{VAR} parameter.
+\item \texttt{READONLY}: alias if types match, copy otherwise.
+  Cannot be modified.
+\end{itemize}
+
+\paragraph{VAR binding} (\S3, p.~19):
+\begin{quote}
+``A \texttt{VAR} formal is bound to the variable designated by
+the corresponding actual; that is, it is \emph{aliased}.''
+
+``For a \texttt{VAR} parameter, the actual must be a writable
+designator whose type is the same as that of the formal, or,
+in case of a \texttt{VAR} array parameter, assignable to that
+of the formal.''
+\end{quote}
+
+\paragraph{Array assignment under aliasing} (\S3, p.~18):
+\begin{quote}
+``In particular, if \texttt{v} and \texttt{e} are overlapping
+subarrays (Section 6, page 39), the assignment is performed in
+such a way that no element is used as a target before it is used
+as a source.''
+\end{quote}
+
+This ``as if temporary copy'' guarantee applies to the M3
+\texttt{:=} operator on arrays.  It is relevant to CHP-3 because
+\texttt{+-} parameters are aliases: if the callee assigns to
+an array element that is also read elsewhere in the same
+expression, the M3 rule guarantees correct behavior.  The
+implementation may use a temporary, or may order the element
+copies to avoid conflicts; it need not always copy the entire
+array.
+
+\paragraph{CHP-3 correspondence.}
+CHP-3's \texttt{-} corresponds to M3 \texttt{VALUE}.
+CHP-3's \texttt{+} and \texttt{+-} correspond to M3 \texttt{VAR}.
+CHP-3 has no \texttt{READONLY} equivalent (a \texttt{-} copy
+serves the same purpose at slightly higher cost).
+
+\subsection{Key differences}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{cllll}
+\toprule
+\textbf{Mode} & \textbf{CHP-3} & \textbf{FCSP} & \textbf{M3} & \textbf{Aliasing} \\
+\midrule
+\texttt{-}  & copy-in       & copy-in         & \texttt{VALUE}    & No alias \\
+\texttt{+}  & reference     & copy-out        & \texttt{VAR}      & CHP-3: yes; FCSP: no \\
+\texttt{+-} & reference     & copy-in/out     & \texttt{VAR}      & CHP-3: yes; FCSP: no \\
+\bottomrule
+\end{tabular}
+\caption{Comparison across all three languages.  The aliasing
+column indicates whether the formal is an alias for the actual
+(modifications visible immediately vs.\ only at epilog).}
+\end{table}
+
+\newpage
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+
+\bibitem{chp3}
+M.~Nystr\"om,
+``The CAST-3 and CHP-3 Languages: Language Reference Manual,''
+draft, April 25, 2026.
+Relevant sections: \S1.4 (intentional departures, line~247),
+\S10.1.4 (parameter directions, lines 1710--1726).
+
+\bibitem{fcsp}
+M.~Nystr\"om, ed.,
+``The Fulcrum CSP Language,''
+Intel Corporation, 2025.
+Relevant sections: \S2.5 (functions, lines 905--961),
+\S2.7 (function call, lines 1142--1192).
+
+\bibitem{srcrr52}
+L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+and G.~Nelson,
+``Modula-3 Language Definition,''
+SRC Research Report~52, Digital Equipment Corporation, 1989.
+Relevant sections: \S2.2.8 (procedure types),
+\S2.3.2 (procedure call), \S4 (declarations).
+
+\end{thebibliography}
+
+\end{document}
