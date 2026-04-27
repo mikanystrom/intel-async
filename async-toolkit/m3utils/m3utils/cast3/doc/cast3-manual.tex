@@ -362,6 +362,8 @@ The elaborator begins with an externally specified \emph{root
 module} (given on the command line or by a build script).  Only
 modules and interfaces reachable from the root --- via imports
 and parameter expressions --- are elaborated.
+\added{An interface or module is \emph{reachable} if it is imported
+(directly or transitively) by the root module.}
 
 Elaboration is demand-driven.  When the elaborator encounters a
 reference to an interface or a call to a procedure defined in
@@ -500,6 +502,13 @@ type        unpack      val         var
 
 Integer literals have unbounded precision.
 
+\added{The based literal form follows Modula-3: \texttt{Base\_Digits},
+where \texttt{Base} is a decimal integer in the range 2--36 and
+\texttt{Digits} is a non-empty sequence drawn from
+\texttt{0}--\texttt{9}, \texttt{a}--\texttt{z}, \texttt{A}--\texttt{Z},
+whose values are all less than \texttt{Base}.  For example,
+\texttt{16\_FF} denotes 255 and \texttt{2\_1010} denotes 10.}
+
 \subsection{Boolean Literals}
 \index[syntax]{literal!boolean}
 \index[syntax]{true@\texttt{true}}
@@ -538,10 +547,12 @@ Escape sequences (following FCSP~\cite{fcsp}):
 Token & Meaning \\
 \midrule
 \op{+} \op{-} \op{*} \op{/} \op{\%} & Arithmetic / string concatenation \\
+ & \added{(\S\ref{sec:plus-op}: \texttt{+} polymorphic across int and string)} \\
 \keyword{div} \keyword{mod} & Floored division / remainder \\
 \op{**} & Exponentiation (right-associative) \\
 \op{=} \op{\#} \op{<} \op{>} \op{<=} \op{>=} & Comparison \\
 \op{\&} \op{|} \op{\^{}} \op{\~{}} & Bitwise \\
+ & \added{(\S\ref{sec:bitwise-logical}: polymorphic across int and bool)} \\
 \op{<<} \op{>>} & Shift \\
 \op{\&\&} \op{||} & Short-circuit logical and/or \\
 \op{(? ... )} & Conditional expression \\
@@ -732,7 +743,8 @@ unbounded \keyword{int}.
 
 \keyword{pack}/\keyword{unpack} and \keyword{represents}
 encodings require fixed-width types.  Synthesis requires all
-port types to be fixed-width.  The language does not restrict
+port types to be fixed-width.  \added{Synthesis targets physical
+wires with fixed widths.}  The language does not restrict
 ports and channels to fixed-width types --- a specification-level
 design may use unbounded integers on channels.  The synthesizer
 enforces the restriction, not the elaborator.
@@ -903,6 +915,10 @@ Operations: \op{+}~(union), \op{-}~(difference),
 \op{*}~(intersection), \op{=} and \op{\#}~(comparison),
 \texttt{in}~(membership test), \texttt{\{\}}~(empty set).
 All array/record/set type combinations are legal.
+\added{The base type of a set must be an ordinal type (enumeration
+or integer subrange) whose bounds are known at elaboration time.
+Sets are static subsets of their base type, not runtime-computed
+collections.}
 
 \subsection{Set constants for opcode classification}
 
@@ -1343,7 +1359,8 @@ is expected.
 
 Port mapping (\texttt{R => ReadPort}) allows renaming when the
 partial reveal claims subtype relationship with different port
-names.
+names.  \added{Multiple port mappings are supported, separated by
+commas: \texttt{(R => ReadPort, W => WritePort)}.}
 
 \subsection{Where Revelations Appear}
 
@@ -1540,6 +1557,8 @@ end WordFIFO.
 The additional declarations are merged with the parent's exports.
 The body sees the parent's types, constants, and procedure
 signatures with parameters fully resolved.
+\added{Additional declarations in a derived interface \emph{extend}
+the parent; they may not override parent declarations.}
 
 \subsection{Interface Parameters and Implementation Polymorphism}
 
@@ -2577,12 +2596,19 @@ Creates $N$ concurrent instances.  $N$ must be an elaboration-time constant.
 
 \begin{lstlisting}
 (+ i : N : a[i])       (* sum *)
-(* i : N : a[i])       (* product *)
+\end{lstlisting}
+\vspace{-\baselineskip}
+\noindent\hspace{2em}\texttt{(* i : N : a[i])}\hfill\textit{(* product *)}
+\vspace{-0.5\baselineskip}
+\begin{lstlisting}
 (& i : N : b[i])       (* and-reduce *)
 (| i : N : b[i])       (* or-reduce *)
 (^ i : N : b[i])       (* xor-reduce *)
 (; i : N : body)        (* sequential, same as (; i : N : body) *)
 \end{lstlisting}
+% CHANGE NOTE (p.44): The product reduce line is set with \texttt{}
+% instead of lstlisting because (* ... *) is the comment delimiter
+% in listings, which caused the line to render as a comment.
 
 The sequential form \verb|(; i : N : body)| is the same construct
 as the sequential counted loop (\S\ref{sec:counted-loops}).
@@ -2806,9 +2832,12 @@ expression is permitted.  The type name may be qualified:
 An array constructor creates an array value by listing its
 elements (following M3, SRC-RR-52~\S2.6.7~\cite{srcrr52}):
 
+% CHANGE NOTE (p.48): Example revised to use a named type instead
+% of an anonymous type expression in the array constructor.
 \begin{lstlisting}
-var data : array [0..3] of bits[8];
-data := array [0..3] of bits[8] { 16_DE, 16_AD, 16_BE, 16_EF };
+type byte_array = array [0..3] of bits[8];
+var data : byte_array;
+data := byte_array { 16_DE, 16_AD, 16_BE, 16_EF };
 \end{lstlisting}
 
 The number of elements must match the array bounds (for
@@ -2836,6 +2865,7 @@ type.
 nondeterminism.}
 
 \section{Bitwise and Logical Operators}
+\label{sec:bitwise-logical}
 \index[general]{operator!bitwise}
 \index[general]{operator!logical}
 \index[syntax]{\&@\texttt{\&}!bitwise/logical and}
@@ -2861,6 +2891,7 @@ Operator & Integer & Boolean \\
 \end{center}
 
 \section{The \op{+} Operator}
+\label{sec:plus-op}
 \index[syntax]{+@\texttt{+}!string concatenation}
 
 \op{+} is overloaded (following FCSP~\cite{fcsp}):
@@ -3056,6 +3087,8 @@ Type operation signatures:
 \begin{tabular}{ll}
 \texttt{first(-T : type) : T} & First value of ordinal type \\
 \texttt{last(-T : type) : T} & Last value \\
+\added{\texttt{first(-a : array) : int}} & \added{First index of array} \\
+\added{\texttt{last(-a : array) : int}} & \added{Last index of array} \\
 \added{\texttt{number(-a : array) : nat}} & \added{Number of elements in array} \\
 \added{\texttt{number(-T : type) : nat}} & \added{Number of values in ordinal type} \\
 \texttt{succ(-e : T) : T} & Successor \\
@@ -3359,6 +3392,11 @@ Named port bindings are supported:
 [ N = 1 -> var buf := new(Buffer(W).T(L, R)) ]
 \end{lstlisting}
 
+\added{When the guard is false, the conditional produces no
+declarations (the body is skipped).  If a declaration from the
+conditional is referenced elsewhere, the missing declaration is
+an elaboration error.}
+
 
 %======================================================================
 \chapter{Ghost State and Contracts}
@@ -3422,6 +3460,47 @@ These types may not appear in non-ghost variable declarations.
 In Lean extraction, \texttt{seq of nat} maps to \texttt{List Nat}
 and \texttt{set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.
 
+% BEGIN ADDED (F35): Ghost operation formal signatures
+\added{\textbf{Ghost operation signatures.}}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Signature & Description \\
+\midrule
+\multicolumn{2}{l}{\emph{Sequences}} \\
+\texttt{append(-s : seq of T; -x : T) : seq of T} & Append element \\
+\texttt{len(-s : seq of T) : nat} & Length \\
+\texttt{concat(-a : seq of T; -b : seq of T) : seq of T} & Concatenate \\
+\texttt{seq\_empty() : seq of T} & Empty sequence \\
+\midrule
+\multicolumn{2}{l}{\emph{Sets}} \\
+\texttt{set\_insert(-s : set of T; -x : T) : set of T} & Insert element \\
+\texttt{set\_remove(-s : set of T; -x : T) : set of T} & Remove element \\
+\texttt{member(-x : T; -s : set of T) : bool} & Membership test \\
+\texttt{card(-s : set of T) : nat} & Cardinality \\
+\texttt{set\_empty() : set of T} & Empty set \\
+\midrule
+\multicolumn{2}{l}{\emph{Maps}} \\
+\texttt{map\_put(-m : map from K to V; -k : K; -v : V) : map from K to V} & Insert/update \\
+\texttt{map\_get(-m : map from K to V; -k : K) : V} & Lookup \\
+\texttt{map\_has(-m : map from K to V; -k : K) : bool} & Key presence \\
+\texttt{map\_empty() : map from K to V} & Empty map \\
+\midrule
+\multicolumn{2}{l}{\emph{Options}} \\
+\texttt{some(-x : T) : option T} & Wrap value \\
+\texttt{none : option T} & No value \\
+\texttt{unwrap(-o : option T) : T} & Extract value \\
+\texttt{is\_some(-o : option T) : bool} & Test for value \\
+\texttt{is\_none(-o : option T) : bool} & Test for absence \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\added{\texttt{map\_get} on a missing key and \texttt{unwrap} on
+\texttt{none} are checked runtime errors.}
+% END ADDED (F35)
+
 \section{Contracts: Formal Expressions}
 \index[general]{contract!assume}
 \index[general]{contract!guarantee}
@@ -3429,6 +3508,9 @@ and \texttt{set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.
 
 Contracts are formal Boolean expressions over ghost variables,
 not strings.  They are tracked in CDB-3 and formalized in Lean.
+\added{Contracts are specification annotations with no operational
+runtime effect.  The elaborator parses them, the Lean extractor
+emits them as propositions, and the proof system checks them.}
 
 \begin{lstlisting}
 interface Counter(W : nat);
@@ -3949,7 +4031,11 @@ non-terminals in \nonterminal{italic}.
 \alt `bitsize' `(' <type\_expr> `)'
 \alt `bytesize' `(' <type\_expr> `)'
 \alt `first' `(' <type\_expr> `)'
+\alt `first' `(' <expr> `)'
 \alt `last' `(' <type\_expr> `)'
+\alt `last' `(' <expr> `)'
+\alt `number' `(' <type\_expr> `)'
+\alt `number' `(' <expr> `)'
 \alt `succ' `(' <expr> `)'
 \alt `pred' `(' <expr> `)'
 \alt `ord' `(' <expr> `)'
@@ -3968,6 +4054,9 @@ non-terminals in \nonterminal{italic}.
 \alt `i2b' `(' <expr> `)'
 \alt `none'
 \alt `some' `(' <expr> `)'
+\alt `unwrap' `(' <expr> `)'
+\alt `is\_some' `(' <expr> `)'
+\alt `is\_none' `(' <expr> `)'
 \alt `\_'
 \alt `set' `of' <type\_expr> `\{' <expr\_list> `\}'
 \alt <type\_expr> `\{' <field\_init\_list> `\}'
