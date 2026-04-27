@@ -1219,9 +1219,12 @@ An interface may contain:
 \begin{enumerate}
 \item \keyword{type} declarations --- concrete or opaque
 \item \keyword{const} declarations
-\item \keyword{var} declarations (elaboration-time variables,
-  accessible to importers; initialized in the module's
-  \keyword{begin}...\keyword{end} body)
+\item \keyword{var} declarations \added{--- read-write
+  elaboration-time variables, accessible to any importer.
+  Variable initializations must be constant expressions
+  (following M3~\cite{srcrr52}~\S5, p.~33).
+  The module's \keyword{begin}...\keyword{end} body may
+  assign non-constant values at initialization time.}
 \item \keyword{reveal} --- partial revelations (see~\S\ref{sec:reveal})
 \item \keyword{procedure} signatures (no body)
 \item \keyword{task} signatures (no body)
@@ -1662,10 +1665,18 @@ No repetition, no renaming, no ambiguity.
 \index[general]{generic!substitution}
 \index[general]{substitution!semantic}
 
-CHP-3 uses semantic substitution (not textual substitution as
+\replaced{CHP-3 uses semantic substitution: actual parameters are
+bound to formals in a new scope, and the resulting scope is
+type-checked.  M3 uses textual substitution for generics
+(the generic body is copied with formal names replaced by
+actual names; see SRC-RR-52~\cite{srcrr52}~\S5, p.~32).
+Semantic substitution is necessary in CHP-3 because interface
+parameters may themselves be parameterized (e.g.,
+\texttt{SkidBuffer(8, 2)} as an actual), which cannot be
+expressed as textual name replacement.}{CHP-3 uses semantic substitution (not textual substitution as
 in M3).  Actual parameters are bound to formals; the resulting
 scope is type-checked.  Semantic substitution is necessary because CHP-3 allows
-parameterized interfaces as actuals.
+parameterized interfaces as actuals.}
 
 
 %======================================================================
@@ -1717,7 +1728,10 @@ This form brings names into scope without qualification.
   \texttt{interface X}.  No case conversion is applied.
 \item Imports are resolved at elaboration time.  Import
   triggers elaboration of the found file.
-\item Circular imports are rejected.
+\item Circular imports are rejected.  \added{The granularity
+  of cycle detection is file-level: if \texttt{A.cast3}
+  imports \texttt{B.cast3} and \texttt{B.cast3} imports
+  \texttt{A.cast3}, elaboration fails.}
 \item Imports appear only at the top level of interfaces and modules.
 \item Deriving an interface causes the elaborator to
   instantiate the backing module.
@@ -2386,7 +2400,8 @@ S0; S1, S2; S3        (* S0, then S1||S2, then S3 *)
 \index[syntax]{:@\texttt{:}!nondeterministic separator}
 \index[syntax]{else@\texttt{else}!guard}
 
-A guarded command list has the general form (following FCSP~\cite{fcsp}):
+A guarded command list has the general form (following
+Dijkstra~\cite{dijkstra75} and FCSP~\cite{fcsp}):
 
 \begin{lstlisting}
 Start G0 -> S0 Sep G1 -> S1 Sep ... Gn -> Sn [Sep else -> Se] End
@@ -4387,6 +4402,12 @@ A.J.~Martin.
 An axiomatic definition of synchronization primitives.
 \emph{Acta Informatica}, 16:219--235, 1981.
 Defines the slack constraint for asynchronous channels.
+
+\bibitem{dijkstra75}
+E.W.~Dijkstra.
+Guarded commands, nondeterminacy and formal derivation of programs.
+\emph{Communications of the ACM}, 18(8):453--457, 1975.
+The foundation of guarded-command notation used throughout CHP-3.
 
 \bibitem{hoare}
 C.A.R.~Hoare.
