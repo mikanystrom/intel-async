@@ -109,8 +109,6 @@ on \texttt{VAR} defaults (\cite{srcrr52}~\S2 p.~10).
 The type default is always available and costs nothing for
 scalars.
 
-The callee must then assign a meaningful value before returning.
-
 \emph{M3 equivalent:} \texttt{VAR} with prolog type-default
 initialization.
 
@@ -123,10 +121,14 @@ the actual parameter.
 \emph{Difference:} intermediate states of the formal are not
 visible to the caller until the epilog copy.
 
-\paragraph{\texttt{+-} (in-out / reference) --- CHP-3.}
+\paragraph{\texttt{+-} (in-out / reference) --- CASTCHP-3.}
 The formal parameter is an alias for the caller's variable.
 The callee may read and modify it.  No copy is made on entry or
-exit.
+exit.  No prolog initialization --- the callee sees the caller's
+current value.  As with \texttt{+}, signature initializers
+(\texttt{:=~expr}) are not permitted on \texttt{+-} formals,
+following M3's prohibition on \texttt{VAR} defaults
+(\cite{srcrr52}~\S2 p.~10).
 
 \emph{M3 equivalent:} \texttt{VAR} parameter.
 
@@ -170,19 +172,35 @@ swap(x, x);
   (Same result here, but in general aliased mutations interact.)
 \end{itemize}
 
-\subsection{Exceptions and early termination}
+\subsection{Intermediate visibility}
 
-If the procedure aborts partway through:
+With reference semantics, modifications to the formal are
+visible through any alias to the same storage \emph{at any
+point during execution} --- not only after the procedure
+returns.  This is observable in several ways:
+
 \begin{itemize}[nosep]
-\item \textbf{Value-result:} the copy-out never happens; the
-  caller's variable is unchanged.
-\item \textbf{Reference:} partial modifications to the caller's
-  variable are already committed.
+\item \textbf{Nested procedures:} a procedure that closes over
+  a variable and is called from within the body of another
+  procedure can observe intermediate states of a \texttt{+-}
+  parameter that aliases that variable.
+\item \textbf{Abort / exception:} if execution terminates
+  partway through, partial modifications are already committed
+  to the caller's variable.  With value-result, the copy-out
+  never happens and the caller's variable is unchanged.
+\item \textbf{Aliased parameters:} if the same variable is
+  passed to two \texttt{+-} formals, a write through one is
+  immediately visible through the other (see \S\ref{sec:aliasing}).
 \end{itemize}
 
-For CHP-3, this is the intended behavior: a procedure that
-fails may leave state partially modified.  This matches M3's
-\texttt{VAR} parameter semantics.
+For CASTCHP-3, this is the intended behavior.  It matches M3's
+\texttt{VAR} parameter semantics: the formal is an alias, and
+all consequences of aliasing apply.
+
+If value-result semantics are needed (isolation from the caller
+during computation), the programmer achieves this by passing the
+value as a \texttt{-}~(in) parameter and returning the result as
+the procedure's return value.  No special mode is needed.
 
 %======================================================================
 \section{Open Arrays and SUBARRAY}
@@ -190,7 +208,8 @@ fails may leave state partially modified.  This matches M3's
 
 CASTCHP-3 must adopt M3's mechanisms for \texttt{VAR} array
 passing.  This means M3's array memory layout and open-array
-dope-vector representation must ``shine through'' in CASTCHP-3.
+dope-vector representation must ``shine through'' in CASTCHP-3, like it or
+not.
 
 \subsection{Open array formals}
 
@@ -204,13 +223,28 @@ begin
 end clear;
 \end{lstlisting}
 
-The formal's bounds come from the actual at call time.  The
-formal is a \texttt{VAR} alias into the caller's storage ---
-no copy.  The callee uses \texttt{first(buf)} and
-\texttt{last(buf)} to query bounds.
+The formal is a \texttt{VAR} alias into the caller's storage ---
+no copy.  An open array formal is always indexed from~0 to
+\texttt{number(buf) - 1}, regardless of the index type of the
+actual.  If the actual is \texttt{array Color of int}
+(enum-indexed), the open formal sees it as
+\texttt{array [0..number(Color)-1] of int}.  The original
+index type is erased --- this follows M3 exactly
+(\cite{srcrr52}~\S2, p.~5: ``The index set of an open array
+variable is the integer subrange [0..n-1]'').
+
+The callee uses \texttt{number(buf)} to query the length.
+\texttt{first(buf)} is always~0; \texttt{last(buf)} is
+\texttt{number(buf) - 1}.
+
+\texttt{number()} is a new built-in for CASTCHP-3, following M3's
+\texttt{NUMBER(a)} (\cite{srcrr52}~\S6, p.~46).  It returns the
+number of elements in an array (or the number of values in an
+ordinal type).
 
 For \texttt{-} (value) parameters, an open array formal receives
-a fresh copy whose bounds are determined by the actual.
+a fresh copy whose bounds are determined by the actual.  The same
+0-based reindexing applies.
 
 \subsection{SUBARRAY}
 
@@ -248,8 +282,12 @@ extraction on integers, not array slicing.
 
 \paragraph{Dimensional slicing: \texttt{a[i]}.}
 
-Following FCSP (\cite{fcsp}~\S2, lines 1665--1686), indexing
-a multi-dimensional array with fewer indices than its rank
+Following both M3 (\cite{srcrr52}~\S6, p.~39: ``If \texttt{a}
+is a reference to an array, then \texttt{a[i]} is shorthand
+for \texttt{a\^{}[i]}''; multi-dimensional: ``\texttt{a[i]}
+\ldots is shorthand for \texttt{a[i]}\ldots\texttt{[i$_n$]}'')
+and FCSP (\cite{fcsp}~\S2, lines 1665--1686), indexing a
+multi-dimensional array with fewer indices than its rank
 produces a sub-array designator.  For a 2D array \texttt{a},
 \texttt{a[i]} is a 1D array (the $i$th row).  This is a
 writable designator into contiguous storage.
@@ -279,7 +317,7 @@ two compose in some cases but not all:
   in memory (each row's slice is contiguous, but the rows
   are separated by the full row width).  NOT a designator.
   This form is illegal for \texttt{+-}/\texttt{+} parameters.
-  For \texttt{-} (value) parameters, this works: the compiler
+  For \texttt{-} (value) parameters, this works: the implementation
   constructs a fresh array by copying the selected elements.
   More generally, any combination of range and dimensional
   slicing is legal for \texttt{-} parameters, because a copy
@@ -307,7 +345,7 @@ actual to be a designator into existing memory:
 \item \textbf{\texttt{-} (VALUE):} the actual is evaluated and
   copied.  Any array-valued expression is permitted, including
   array constructors, replication, and arbitrary slicing.  The
-  compiler constructs a fresh array at the call site and passes
+  implementation constructs a fresh array at the call site and passes
   it by value.
 \end{itemize}
 
@@ -335,10 +373,15 @@ actual and formal parameters, following both CHP-3~\cite{chp3}
 (\S2.3.2: ``the type of the actual must equal the type of the
 formal'').
 
-This means: if a procedure declares \texttt{+-mem : array [0..65535]
-of bits[8]}, the actual must be exactly \texttt{array [0..65535]
-of bits[8]}.  Passing a \texttt{bits[16]} array to a \texttt{bits[8]}
-parameter, or a differently-sized array, is a static type error.
+This means: the type of the actual \emph{as presented at the call
+site} (after any slicing or indexing) must equal the formal's type.
+If a procedure declares \texttt{+-mem : array [0..65535] of bits[8]},
+the actual must be exactly \texttt{array [0..65535] of bits[8]}.
+A range slice \texttt{a[0..65535]} of a larger array produces an
+open array \texttt{array of bits[8]}, which matches an open-array
+formal but not the fixed-array formal above.
+Passing a \texttt{bits[16]} array to a \texttt{bits[8]} parameter,
+or a differently-sized fixed array, is a static type error.
 No coercion, no truncation, no widening.
 
 The elaborator must enforce this at call sites.  The current
@@ -357,7 +400,42 @@ formal's type (which allows widening, truncation, etc., per
 \section{Current Implementation (cspc)}
 %======================================================================
 
-The inliner (\texttt{csp/src/inline.scm}) handles all three modes
+\textbf{Critical distinction: procedures vs.\ tasks.}
+Despite their syntactic similarity, procedures and tasks have
+fundamentally different compilation strategies:
+
+\begin{itemize}[nosep]
+\item \textbf{Procedures} are pure computation (no channel
+  access).  They compile to real M3 \texttt{PROCEDURE} calls
+  on the runtime stack.  Procedures are NOT inlined.
+
+\item \textbf{Tasks} can perform channel operations (send,
+  receive, probe).  Tasks are ALWAYS inlined.  The CHP
+  scheduler's yield/resume mechanism does not cross M3 stack
+  frames, so the task body must execute in the caller's
+  coroutine context.
+\end{itemize}
+
+These are not implementation preferences; they are requirements
+of the compilation model.  Procedures are M3 calls.  Tasks are
+inlined.  No exceptions.
+
+The current implementation inlines BOTH procedures and tasks
+through the same inliner (\texttt{csp/src/inline.scm}), using
+FCSP's value-result for all parameter modes.  This is wrong
+on two counts: procedures should not be inlined (they should
+be real M3 calls with \texttt{VAR} parameters), and the
+value-result semantics is incorrect for CASTCHP-3's reference
+modes.
+
+The fix requires splitting the two paths: procedures become
+real M3 \texttt{PROCEDURE} calls (no inlining); tasks remain
+inlined (required by the compilation model --- the CHP scheduler
+cannot cross M3 stack frames).  Inlining is not a performance
+optimization; it is necessary for tasks and unnecessary for
+procedures.
+
+The inliner currently handles all three modes
 via value-result, following FCSP:
 
 \begin{enumerate}[nosep]
@@ -403,28 +481,164 @@ END;
 \section{Required Implementation (CASTCHP-3)}
 %======================================================================
 
-\subsection{Code generation for \texttt{+-} and \texttt{+} (reference)}
+\subsection{Two code paths: procedures and tasks}
 
-When the language mode is CASTCHP-3 (\texttt{*language-mode*} =
-\texttt{chp3}), the inliner must generate reference-based
-parameter passing for \texttt{+} and \texttt{+-} modes:
+The implementation strategy differs fundamentally between
+procedures and tasks:
+
+\paragraph{Procedures: real M3 calls.}
+Procedures are pure computation.  They compile to real M3
+\texttt{PROCEDURE} declarations with native M3 parameter
+modes:
+
+\begin{itemize}[nosep]
+\item \texttt{-} $\to$ M3 \texttt{VALUE} (copy-in).
+\item \texttt{+} $\to$ M3 \texttt{VAR} (reference, with
+  prolog initialization to type default).
+\item \texttt{+-} $\to$ M3 \texttt{VAR} (reference, no
+  initialization).
+\end{itemize}
+
+M3's native \texttt{VAR} mechanism handles all the complexity:
+the actual designator is evaluated once at the call site, M3
+passes the address, and the callee operates on the caller's
+storage.  Complex designators like \texttt{state.registers[i]}
+are handled correctly by M3 --- the index is evaluated once
+and the resulting address is passed.  No inlining, no
+alpha-renaming, no designator substitution needed.
+
+This is the correct and complete solution for procedures.
+
+\paragraph{Tasks: inlined (no choice).}
+Tasks perform channel operations, which interact with the CHP
+scheduler's yield/resume mechanism.  This mechanism does not
+cross M3 stack frames, so tasks MUST be inlined at the call
+site.
+
+For inlined tasks, \texttt{+}/\texttt{+-} parameters are
+implemented by alias substitution: the formal name is replaced
+with the actual designator throughout the inlined body.
+
+\begin{itemize}[nosep]
+\item No prolog copy for \texttt{+} and \texttt{+-}.
+\item No epilog copy.
+\item Alpha-renaming substitutes the formal with the actual
+  designator.
+\item \texttt{-} mode: copy-in to a local (unchanged).
+\end{itemize}
+
+\paragraph{Designator complexity for inlined tasks.}
+
+When the actual is a complex designator (e.g.,
+\texttt{state.registers[i]}), the alias substitution must
+ensure the index sub-expressions are evaluated exactly once.
+If \texttt{i} could change during the task body (e.g., because
+the task modifies it, or a channel operation intervenes), every
+substituted reference would re-evaluate \texttt{i} with a
+different value.
+
+\textbf{Current state:} the existing inliner does NOT handle
+this.  In \texttt{handle-actual} (line~71), non-simple actuals
+(\texttt{(not (simple-operand?~actual))}) are rejected for
+\texttt{+} and \texttt{+-} modes (line~82--83:
+\texttt{(if (not (eq?~formal-dir 'in)) (error ...))}).
+The value-result implementation only works when the actual is a
+bare identifier.  Complex designators for \texttt{+-}/\texttt{+}
+are a static error in the current code.
+
+This means designator inlining for tasks is a \textbf{new problem}
+that must be solved, not an existing mechanism to reuse.
+
+\textbf{Solution:} evaluate the designator's index
+sub-expressions into temporaries at the inlining point, then
+substitute the formal with the designator using the temporaries:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+(* Task call: do_something(+-state.registers[i]) *)
+
+(* Evaluate index once *)
+VAR tmp_idx := i;
+
+(* Inlined body: every reference to formal "x" *)
+(* becomes "state.registers[tmp_idx]" *)
+...
+\end{lstlisting}
+
+For simple designators (bare identifiers like \texttt{mem}),
+no temporary is needed --- direct substitution works.
+
+Note that for \textbf{procedures} this problem does not arise:
+M3's native \texttt{VAR} mechanism evaluates the designator
+once at the call site and passes the address.  Only the task
+inliner must solve this.
+
+\paragraph{Doing it properly.}
+
+The current cspc inliner's restriction to simple identifiers
+for \texttt{+-}/\texttt{+} actuals is unnecessarily limiting.
+A proper implementation should handle the full designator
+language:
 
 \begin{enumerate}[nosep]
-\item \textbf{No prolog copy} for \texttt{+} and \texttt{+-}.
-  The formal name is an alias for the actual designator.
-\item \textbf{No epilog copy} for \texttt{+} and \texttt{+-}.
-  Modifications are already in the caller's storage.
-\item \textbf{Alpha-renaming}: instead of renaming the formal to
-  a fresh local, rename it to the actual designator.  Every
-  reference to the formal in the inlined body becomes a reference
-  to the caller's variable.
-\item \textbf{\texttt{-} mode unchanged}: still copy-in to a local
-  (value semantics).
+\item \textbf{Decompose the designator.}
+  A designator \texttt{a.f[i].g[j+1]} consists of a root
+  variable (\texttt{a}) and a chain of selectors
+  (\texttt{.f}, \texttt{[i]}, \texttt{.g}, \texttt{[j+1]}).
+  Field selectors (\texttt{.f}, \texttt{.g}) are static ---
+  they have no sub-expressions to evaluate.  Index selectors
+  (\texttt{[i]}, \texttt{[j+1]}) contain expressions that
+  must be evaluated.
+
+\item \textbf{Hoist index expressions.}
+  For each index selector, emit a temporary assignment at
+  the inlining point:
+  \texttt{VAR \_tmp0 := i; VAR \_tmp1 := j+1;}.
+  These are evaluated once, before the task body.
+
+\item \textbf{Reconstruct the designator with temporaries.}
+  The substituted designator is
+  \texttt{a.f[\_tmp0].g[\_tmp1]}.  This is what every
+  reference to the formal becomes in the inlined body.
+  Field selectors are preserved as-is; index selectors use
+  the hoisted temporaries.
+
+\item \textbf{Range slices.}
+  For a range-slice actual \texttt{a[lo..hi]}, hoist both
+  bounds: \texttt{VAR \_lo := lo; VAR \_hi := hi;}.
+  The substituted designator becomes the SUBARRAY form.
+  All element accesses within the task body go through
+  the slice.
+
+\item \textbf{Simple case: bare identifier.}
+  If the actual is a bare identifier (the common case),
+  no hoisting is needed.  Direct name substitution suffices.
+  This should be the fast path.
 \end{enumerate}
 
-\subsection{Generated code example (correct for CHP-3)}
+This approach is strictly more capable than what cspc has
+today (which rejects complex designators entirely for
+\texttt{+-}/\texttt{+}).  It handles all legal designators
+uniformly and guarantees single evaluation of sub-expressions.
 
-\begin{lstlisting}[language={[Objective]Caml},basicstyle=\ttfamily\scriptsize]
+\subsection{Generated code examples}
+
+\paragraph{Procedure (correct --- real M3 call):}
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+(* M3 declaration *)
+PROCEDURE decode_and_execute(
+    VAR mem : ARRAY [0..65535] OF UInt8.T;
+    VAR reg : ARRAY [0..31] OF UInt32.T;
+    ...) =
+
+(* Call site *)
+decode_and_execute(frame.mem, frame.reg, ...);
+(* M3 passes addresses; no copies *)
+\end{lstlisting}
+
+\paragraph{Task (correct --- inlined with alias):}
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
 (* NO PROLOG for +- parameter *)
 
 (* BODY: operates directly on frame.mem *)
@@ -434,37 +648,6 @@ parameter passing for \texttt{+} and \texttt{+-} modes:
 
 (* NO EPILOG *)
 \end{lstlisting}
-
-\subsection{Non-inlined case}
-
-If a procedure is NOT inlined (called as a real M3 \texttt{PROCEDURE}),
-the code generator must emit:
-
-\begin{itemize}[nosep]
-\item \texttt{-} parameters as M3 \texttt{VALUE} parameters
-  (copy-in, callee gets local).
-\item \texttt{+} and \texttt{+-} parameters as M3 \texttt{VAR}
-  parameters (reference to caller's storage).
-\end{itemize}
-
-Currently cspc inlines all function calls.  If/when non-inlined
-calls are supported, the M3 procedure signature must reflect the
-parameter modes correctly.
-
-\subsection{Designator complexity}
-
-When the actual parameter is a complex designator (e.g.,
-\texttt{state.registers[i]}), the alias substitution must
-handle the full designator, not just a simple identifier.
-The inliner's alpha-renaming must substitute the formal with
-the complete actual expression at every use site.
-
-Care must be taken with designators that have side effects
-or are evaluated multiple times.  For CHP-3 procedures (which
-are pure --- no channel operations), the designator's sub-expressions
-are stable across the call.  For tasks (which can do channel
-operations), the designator must be evaluated once at call
-time and cached.
 
 %======================================================================
 \section{Implementation Plan}
@@ -495,10 +678,25 @@ FCAST's grammar (\texttt{jtools/.../CastTwo.g}, line~612) already
 has this: \texttt{arraySelector : LBRACK ranges RBRACK}, where
 \texttt{range : expression (DOTDOT expression)?}.
 
-\subsection{Phase 1: Language-mode dispatch in \texttt{handle-actual}}
+\subsection{Phase 1: Procedure code generation (real M3 calls)}
+
+\textbf{File:} \texttt{csp/src/codegen-m3.scm}.
+
+For procedures in CASTCHP-3 mode, the code generator must emit
+real M3 \texttt{PROCEDURE} declarations instead of inlining.
+\texttt{-} formals become M3 \texttt{VALUE}; \texttt{+} and
+\texttt{+-} formals become M3 \texttt{VAR}.  Call sites emit
+normal M3 procedure calls.  M3 handles the rest.
+
+This is the primary change and the most impactful.  It
+eliminates all array copying for procedure calls and produces
+correct reference semantics by construction.
+
+\subsection{Phase 2: Task inliner --- alias-based CBR}
 
 \textbf{File:} \texttt{csp/src/inline.scm}, lines 19--128.
 
+Tasks must remain inlined.
 \texttt{handle-actual(call-sfx, actual, formal)} is called once
 per actual/formal pair during inlining.  It returns a cons cell:
 \texttt{(prolog-stmts . epilog-stmts)}.  Currently:
@@ -624,11 +822,12 @@ assignments are eliminated in Phase~1 (empty prolog/epilog),
 so this code path is not reached for CBR parameters.  Verify
 that no other path triggers array copies for aliased parameters.
 
-\paragraph{Non-inlined calls (future).}
-If/when cspc emits non-inlined M3 procedures, the signature
-must use \texttt{VAR} for \texttt{+} and \texttt{+-} parameters.
-Currently all calls are inlined, so this is not immediately
-needed.
+\paragraph{Procedure calls.}
+For procedures (not tasks), the code generator emits real M3
+\texttt{PROCEDURE} declarations with \texttt{VAR} for
+\texttt{+}/\texttt{+-} parameters (Phase~1).  Range slices at
+procedure call sites emit \texttt{SUBARRAY} in the M3 actual
+expression.  This is the primary code path for procedures.
 
 \subsection{Phase 5: Interpreter}
 
@@ -707,7 +906,7 @@ Tests must cover:
 
 \item \textbf{Mixed range on both dimensions}: pass
   \texttt{a[2..5][10..20]} as \texttt{-} (value).  Must work
-  (compiler builds fresh array from non-contiguous elements).
+  (implementation builds fresh array from non-contiguous elements).
   Verify correct element selection and that caller's array
   is unaffected.
 
