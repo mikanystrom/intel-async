@@ -438,19 +438,21 @@ Identifiers are case-sensitive.
 \index[syntax]{reserved words}
 
 \begin{lstlisting}
-abort       abstract    array       as        assert
-assume      begin       bitsize     bits      bool      by
-bytesize    channel     chp         const
+abs         abort       abstract    array     as        assert
+assume      b2i         begin       bitsize   bits      bool
+by          bytesize    channel     chp       const
 decode      div         else        end       env       exports
 external    false       first       from
 ghost       gray        guarantee
-import      in          int         interface invariant
-last        mod         module      nat       new       nil
-of          onehot      ord         override
-port        pragma      pred        print     procedure process
-prs         record      rep         represents reveal
-sbits       set         shared      skip      string    subcells
-succ        task        true        type      val       var
+i2b         import      in          int       interface invariant
+last        log2        map         max       min       mod
+module      nat         new         nil       none
+of          onehot      option      ord       override
+pack        port        pragma      pred      print     procedure
+process     prs         record      rep       represents reveal
+sbits       seq         set         shared    skip      some
+string      subcells    succ        task      to        true
+type        unpack      val         var
 \end{lstlisting}
 
 \section{Literals}
@@ -2335,12 +2337,6 @@ When both guards (\texttt{a > b} and \texttt{b > a}) are false
 
 CHP loops are runtime constructs, not elaboration-time.
 
-\subsection{Deterministic vs.\ Nondeterministic}
-\index[general]{selection!deterministic}
-\index[general]{selection!nondeterministic}
-\index[general]{fairness}
-\label{sec:det-sel}
-
 \subsection{Guard Evaluation Order}
 \index[general]{guard!evaluation order}
 
@@ -2351,6 +2347,10 @@ evaluated at least once, and that evaluation preceded the
 execution of $S_i$ (following FCSP~\cite{fcsp}).
 
 \subsection{Deterministic vs.\ Nondeterministic}
+\index[general]{selection!deterministic}
+\index[general]{selection!nondeterministic}
+\index[general]{fairness}
+\label{sec:det-sel}
 
 When the separator is \op{[]}, the statement is \emph{deterministic}:
 the programmer guarantees that at most one guard is true at a time.
@@ -3415,19 +3415,21 @@ the source directories of all dependent packages.
 %======================================================================
 
 \begin{lstlisting}
-abort       abstract    array       as        assert
-assume      begin       bitsize     bits      bool      by
-bytesize    channel     chp         const
+abs         abort       abstract    array     as        assert
+assume      b2i         begin       bitsize   bits      bool
+by          bytesize    channel     chp       const
 decode      div         else        end       env       exports
 external    false       first       from
 ghost       gray        guarantee
-import      in          int         interface invariant
-last        mod         module      nat       new       nil
-of          onehot      ord         override
-port        pragma      pred        print     procedure process
-prs         record      rep         represents reveal
-sbits       set         shared      skip      string    subcells
-succ        task        true        type      val       var
+i2b         import      in          int       interface invariant
+last        log2        map         max       min       mod
+module      nat         new         nil       none
+of          onehot      option      ord       override
+pack        port        pragma      pred      print     procedure
+process     prs         record      rep       represents reveal
+sbits       seq         set         shared    skip      some
+string      subcells    succ        task      to        true
+type        unpack      val         var
 \end{lstlisting}
 
 Note: \keyword{generic}, \keyword{function}, and
@@ -3458,6 +3460,18 @@ non-terminals in \nonterminal{italic}.
   \{ <import\_stmt> \}
   \{ <intf\_decl> \}
   `end' <ident> `.'
+
+<intf\_decl> ::= <type\_decl>
+\alt <const\_decl>
+\alt <var\_decl>
+\alt `procedure' <ident> `(' <formal\_list> `)' [ `:' <type\_expr> ] `;'
+\alt `task' <ident> `(' <formal\_list> `)' [ `:' <type\_expr> ] `;'
+\alt <extern\_decl>
+\alt <reveal\_stmt>
+\alt <assume\_decl>
+\alt <guarantee\_decl>
+\alt <invariant\_decl>
+\alt <ghost\_var\_decl>
 \end{grammar}
 
 \section{Modules}
@@ -3467,14 +3481,19 @@ non-terminals in \nonterminal{italic}.
   [ `exports' <exports\_list> ] `;'
   \{ <import\_stmt> \}
   \{ <module\_body\_item> \}
-  `begin'
-  `end' <ident> `.'
+  `begin' [ <chp\_body> ] `end' <ident> `.'
 
 <module\_body\_item> ::= <reveal\_stmt>
 \alt <const\_decl>
 \alt <type\_decl>
+\alt <var\_decl>
 \alt <proc\_decl>
 \alt <task\_decl>
+\alt <ext\_proc\_bind>
+\alt <assume\_decl>
+\alt <guarantee\_decl>
+\alt <invariant\_decl>
+\alt <ghost\_var\_decl>
 
 <exports\_list> ::= <exports\_item> \{ `,' <exports\_item> \}
 
@@ -3484,7 +3503,7 @@ non-terminals in \nonterminal{italic}.
 \section{Generics and Derived Interfaces}
 
 \begin{grammar}
-<param\_list> ::= <param> \{ `,' <param> \}
+<param\_list> ::= <param> \{ `;' <param> \}
 
 <param> ::= <ident> `:' `interface'
 \alt <ident> `:' `nat' [ `[' <expr> `..' <expr> `]' ]
@@ -3518,10 +3537,10 @@ non-terminals in \nonterminal{italic}.
 \begin{grammar}
 <type\_decl> ::= `type' <ident> `=' <type\_expr> `;'
 \alt `type' <ident> `$<$:' <type\_expr> `;'
-\alt `type' <ident> `=' `process' [ `(' <port\_list> `)' ] `='
+\alt `type' <ident> `=' `process' `(' <port\_list> `)'
   <process\_body> `end' `;'
 
-<const\_decl> ::= `const' <ident> `=' <expr> `;'
+<const\_decl> ::= `const' <ident> [ `:' <type\_expr> ] `=' <expr> `;'
 
 <proc\_decl> ::= `procedure' <ident> `(' <formal\_list> `)' [ `:' <type\_expr> ]
   `=' <proc\_body> `;'
@@ -3545,7 +3564,7 @@ non-terminals in \nonterminal{italic}.
 
 <invariant\_decl> ::= `invariant' <ident> `:' <expr> `;'
 
-<ghost\_var\_decl> ::= `ghost' `var' <ident> `:' <type\_expr> `;'
+<ghost\_var\_decl> ::= `ghost' `var' <ident> `:' <type\_expr> [ `:=' <expr> ] `;'
 \end{grammar}
 
 \section{Reveal}
@@ -3553,7 +3572,8 @@ non-terminals in \nonterminal{italic}.
 \begin{grammar}
 <reveal\_stmt> ::= `reveal' <ident> `=' <type\_expr> `;'
 \alt `reveal' <ident> `$<$:' <type\_expr> [ <port\_map> ] `;'
-\alt `reveal' <ident> `=' `process' <process\_body> `end' `;'
+\alt `reveal' <ident> `=' `process' [ `(' <port\_list> `)' ]
+  <process\_body> `end' `;'
 
 <port\_map> ::= `(' <ident> `=>' <ident> \{ `,' <ident> `=>' <ident> \} `)'
 
@@ -3635,7 +3655,7 @@ non-terminals in \nonterminal{italic}.
 \begin{grammar}
 <formal\_list> ::= [ <formal> \{ `;' <formal> \} ]
 
-<formal> ::= <direction> <ident\_list> `:' <type\_expr>
+<formal> ::= <direction> <ident\_list> `:' <type\_expr> [ `:=' <expr> ]
 
 <direction> ::= `-' | `+' | `+-'
 \end{grammar}
@@ -3664,6 +3684,10 @@ non-terminals in \nonterminal{italic}.
 \alt <repetition>
 \alt `(' <chp\_stmt\_seq> `)'
 \alt <block\_decls> `begin' <chp\_body> `end'
+\alt <lvalue> `++'
+\alt <lvalue> `--'
+\alt <ident> `(' <expr\_list> `)'
+\alt <ident> `.' <ident> `(' <expr\_list> `)'
 \alt <elab\_loop>
 \alt <elab\_par\_loop>
 
@@ -3708,7 +3732,7 @@ non-terminals in \nonterminal{italic}.
 \alt <lvalue> `<<=' <expr>
 \alt <lvalue> `>>=' <expr>
 
-<ghost\_var\_chp> ::= `ghost' `var' <ident\_list> `:' <type\_expr> [ `=' <expr> ]
+<ghost\_var\_chp> ::= `ghost' `var' <ident\_list> `:' <type\_expr> [ `:=' <expr> ]
 
 <ghost\_assign> ::= `ghost' <lvalue> `:=' <expr>
 
