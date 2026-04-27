@@ -1,0 +1,22 @@
+// xor_loop.sys — trivial FCSP benchmark: XOR of 1..1000
+//
+// Single process, one while-loop, prints result.
+// Expected result: XOR(1, 2, ..., 1000)
+//   XOR of 1..N where N mod 4 == 0: N
+//   1000 mod 4 == 0, so result = 1000 = 0x3E8
+//
+// Build:  cspc build xor_loop.sys
+// Run:    build/<TARGET>/sim
+
+system XorLoop;
+  process XorProc = %[%
+    int(32) x;
+    int(32) i;
+    x = 0;
+    i = 1;
+    *[ i <= 1000 -> x = x ^ i; i = i + 1 ];
+    print(x)
+  %]%;
+begin
+  var p : XorProc;
+end.
