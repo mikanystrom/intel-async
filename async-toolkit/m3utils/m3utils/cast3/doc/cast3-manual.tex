@@ -244,9 +244,12 @@ The following decisions supersede the original draft manual:
   port carrying two directions imposes hidden synchronization
   that the formal semantics cannot capture.
 
-\item \textbf{Call-by-reference for \op{+} parameters.}
+\item \replaced{\textbf{Call-by-reference for \texttt{+} and \texttt{+-} parameters}
+  (M3 \texttt{VAR} semantics), departing from FCSP's value-result.
+  The formal is an alias for the actual.  Modifications are visible
+  immediately, not at function epilog.  Exact type match required.}{\textbf{Call-by-reference for \op{+} parameters.}
   Output parameters (\op{+}) are passed by reference.
-  Exact type match required (no coercion).
+  Exact type match required (no coercion).}
 
 \item \textbf{Modules have no parameter list.}
   Parameters come from the like-named interface.
@@ -304,6 +307,24 @@ The following FCSP~\cite{fcsp} features are absent or different:
 \item \texttt{log2(0)} and \texttt{log2(negative)} are errors
   (FCSP returns values).
 \end{itemize}
+
+% ADDED: Observable differences from FCSP aliasing consequences
+\subsection{Observable Differences from FCSP: Aliasing Consequences}
+
+\added{The call-by-reference semantics of \texttt{+} and \texttt{+-}
+parameters (M3 \texttt{VAR}) differ observably from FCSP's
+value-result:}
+\begin{itemize}[nosep]
+\item \added{Modifications through \texttt{+-} are visible immediately
+  through any alias, not deferred to function epilog.}
+\item \added{Passing the same variable to two \texttt{+-} formals
+  creates two aliases to the same storage.  Mutations through
+  one are immediately visible through the other.}
+\item \added{Intermediate states are observable by nested procedures
+  that close over the aliased variable.}
+\item \added{Partial modifications survive exceptions (no rollback).}
+\end{itemize}
+\added{These are the intended M3 \texttt{VAR} semantics, not bugs.}
 
 \section{Notation}
 
@@ -758,7 +779,12 @@ When types differ, the following rules apply
   must match).
 \item \textbf{Arrays}: same shape and assignable element types.
   Overlapping subarray assignment behaves as if a temporary
-  copy is made.
+  copy is made.  \added{This ``as-if-copy'' rule applies to
+  the \texttt{:=} operator on arrays, not to parameter binding.
+  Binding a \texttt{+-}/\texttt{+} formal to an actual does NOT
+  copy --- it aliases.  The ``as-if-copy'' rule applies when the
+  callee subsequently assigns overlapping subarrays within the
+  procedure body.}
 \item \textbf{Enumerations}: same enum type only.
 \end{itemize}
 
@@ -924,7 +950,40 @@ be open in some dimensions and fixed in others:
 \texttt{array of array [0..3] of nat[8]}.
 
 For multidimensional arrays, \texttt{a[i, j]} is shorthand for
-\texttt{a[i][j]} (partial indexing returns a sub-array).
+\texttt{a[i][j]} (partial indexing returns a sub-array\added{;
+the result is a writable designator into contiguous storage,
+suitable for \texttt{+-}/\texttt{+} parameter passing}).
+
+\added{\texttt{number(a)} returns the number of elements in array
+\texttt{a} (or the number of values in an ordinal type \texttt{T}
+when written \texttt{number(T)}).  Following M3's \texttt{NUMBER}
+(SRC-RR-52~\cite{srcrr52}~\S6, p.~46).  \texttt{first(a)}
+and \texttt{last(a)} query the first and last index values.}
+
+\added{Open array types are permitted as formal parameter types.
+An open array formal is always indexed from~0 to
+\texttt{number(a) - 1}, regardless of the index type of the
+actual.  If the actual is \texttt{array Color of int}
+(enum-indexed), the open formal sees it as
+\texttt{array [0..number(Color)-1] of int}.  The original
+index type is erased (following M3, SRC-RR-52~\cite{srcrr52}~\S2, p.~5).}
+
+\added{\textbf{Range slicing.}
+\texttt{a[lo..hi]} (from FCAST) produces a designator into a
+contiguous slice of array \texttt{a} from index \texttt{lo}
+through \texttt{hi} inclusive.  The result type is
+\texttt{array of ElemType(a)}.  Writable if \texttt{a} is
+writable.  The semantics follow M3's
+\texttt{SUBARRAY(a, lo, hi - lo + 1)} exactly
+(SRC-RR-52~\cite{srcrr52}~\S6, p.~39); only the syntax differs.
+FCSP does not have range slicing.}
+
+\added{\textbf{Interaction between dimensional and range slicing.}
+\texttt{a[3][10..20]} is a contiguous designator (OK for
+\texttt{+-}/\texttt{+} parameters).
+\texttt{a[2..5][10..20]} is \emph{not} contiguous in memory
+(illegal for \texttt{+-}/\texttt{+} parameters, legal for
+\texttt{-} parameters where a copy is made).}
 
 Arrays may be indexed by an enumeration type (following M3):
 
@@ -1665,6 +1724,12 @@ This form brings names into scope without qualification.
 A \keyword{procedure} is a computation with no port access
 (no send, receive, or probe).  It may recurse.
 
+\added{Procedures compile to real M3 \texttt{PROCEDURE} calls.
+\texttt{+} and \texttt{+-} parameters become M3 \texttt{VAR}
+formals; \texttt{-} parameters become M3 \texttt{VALUE} formals.
+This distinction from tasks (which are inlined) is a requirement
+of the compilation model, not an optimization choice.}
+
 \subsection{Declaration Sites}
 
 A procedure may be declared in any of these contexts:
@@ -1719,11 +1784,34 @@ procedure foo(-a : nat; +result : nat; +-mem : dmem_t) : bool;
 \begin{itemize}[nosep]
 \item \op{-} (value / in): passed by value.  Callee gets a local copy
   and \emph{can} modify it (changes do not affect the caller).
-\item \op{+} (out): passed by reference.  Callee must assign
-  before returning.  Exact type match required.
-\item \op{+-} (VAR / in-out): passed by reference.  Callee may
-  read and modify.  Exact type match required.
+\item \replaced{\op{+} (out): the formal is an \emph{alias} for the actual
+  (M3 \texttt{VAR} semantics; see SRC-RR-52~\cite{srcrr52}~\S3, p.~19).
+  Exact type match required.
+  In the procedure prolog, the aliased variable is initialized
+  to the type's default value per the standard initialization
+  rules (\S\ref{sec:assignability}).
+  Signature initializers (\texttt{:= expr}) are not permitted
+  on \texttt{+} formals, following M3 (SRC-RR-52~\cite{srcrr52}~\S2, p.~10).
+  The actual must be a writable designator (variable, array element,
+  record field, or range slice).  Expressions and literals are
+  not permitted.}{\op{+} (out): passed by reference.  Callee must assign
+  before returning.  Exact type match required.}
+\item \replaced{\op{+-} (VAR / in-out): the formal is an \emph{alias}
+  for the actual (M3 \texttt{VAR} semantics;
+  see SRC-RR-52~\cite{srcrr52}~\S3, p.~19).  Callee may read and modify.
+  Exact type match required.  No prolog initialization --- the callee
+  sees the caller's current value.
+  Signature initializers (\texttt{:= expr}) are not permitted
+  on \texttt{+-} formals, following M3 (SRC-RR-52~\cite{srcrr52}~\S2, p.~10).
+  The actual must be a writable designator (variable, array element,
+  record field, or range slice).  Expressions and literals are
+  not permitted.}{\op{+-} (VAR / in-out): passed by reference.  Callee may
+  read and modify.  Exact type match required.}
 \end{itemize}
+
+\added{If value-result semantics are needed (isolation from
+the caller during computation), pass the value as a \texttt{-}
+parameter and return the result as the procedure's return value.}
 
 The preferred style is to return \emph{result records} rather than
 \texttt{+}~parameters for multi-valued results.
@@ -1823,6 +1911,12 @@ pointer to the enclosing activation record.
 
 A \keyword{task} can access ports (send, receive, probe).
 Tasks are not evaluable at elaboration time.
+
+\added{Tasks are inlined at the call site (the CHP scheduler
+requires the task body to execute in the caller's coroutine
+context).  \texttt{+} and \texttt{+-} parameters in tasks are
+implemented by designator aliasing.  This is a requirement of
+the compilation model, not an optimization choice.}
 
 \textbf{No recursion.}  Tasks cannot recurse, either directly
 or mutually.  A task may call only tasks declared before it
@@ -2150,6 +2244,12 @@ table (Section~\ref{sec:assignability}) applies uniformly.}{the
 \emph{first} value of its type (0 for naturals, \texttt{first(T)}
 for enumerations).  For ranges not including~0, an explicit
 initializer is required.}
+
+\added{The prolog initialization of \texttt{+} parameters is a special
+case of variable initialization.  When a \texttt{+} formal is bound,
+the aliased variable is initialized to its type default before the
+procedure body executes.  This follows the same rules as variable
+initialization (\S\ref{sec:assignability}).}
 
 \textbf{Initialization order.}  Initializers are evaluated in
 textual order~\cite{srcrr52}.  An initializer may not reference
@@ -2956,6 +3056,8 @@ Type operation signatures:
 \begin{tabular}{ll}
 \texttt{first(-T : type) : T} & First value of ordinal type \\
 \texttt{last(-T : type) : T} & Last value \\
+\added{\texttt{number(-a : array) : nat}} & \added{Number of elements in array} \\
+\added{\texttt{number(-T : type) : nat}} & \added{Number of values in ordinal type} \\
 \texttt{succ(-e : T) : T} & Successor \\
 \texttt{pred(-e : T) : T} & Predecessor \\
 \texttt{ord(-e : T) : int} & Ordinal to integer \\
