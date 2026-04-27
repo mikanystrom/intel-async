@@ -400,14 +400,20 @@ back to elaboration:
 
 The boundary is syntactically clear: the braces of
 \keyword{chp\{\}} mark the transition.  Everything outside is
-elaboration; everything inside is execution.  The only
-elaboration-time construct permitted inside \keyword{chp\{\}}
-is parallel replication (\verb|(, i:N:body)|)\added{, and
-replicated selection (\texttt{([] i:N: g -> S)} and
-\texttt{(: i:N: g -> S)})}, which require
-a constant bound and are fully unrolled before execution begins.
-Reduce expressions (\verb|(+ i:N:expr)|, etc.) are runtime
-and do not require constant~$N$.
+elaboration; everything inside is execution.
+
+% Revised: was a single mixed paragraph; now split for clarity.
+Three elaboration-time constructs are permitted inside
+\keyword{chp\{\}}: parallel replication
+(\texttt{(, i:N:body)}), replicated deterministic selection
+(\texttt{([] i:N: g -> S)}), and replicated nondeterministic
+selection (\texttt{(: i:N: g -> S)}).  All three require a
+constant bound and are fully unrolled before execution begins.
+
+All other parenthesized loop forms --- sequential counted loops
+(\texttt{(; i:N:body)}) and reduce expressions
+(\texttt{(+ i:N:expr)}, etc.) --- are runtime constructs and
+do not require constant~$N$.
 
 
 %======================================================================
@@ -604,6 +610,7 @@ bits[W]         (* W-bit unsigned, wraps on overflow *)
 Assignment to a \keyword{bits} variable truncates the value to
 $W$ bits (modular reduction mod~$2^W$).  No runtime error.
 $W$ may be any non-negative integer\replaced{, including zero}{, not just powers of~2}.
+\added{\texttt{bits[0]} has one value (0).}
 Unqualified \keyword{bits} (without brackets) is an error;
 the width parameter is always required.
 
@@ -1374,7 +1381,8 @@ Rules:
   may claim this.''
 \end{itemize}
 
-\subsection{\replaced{Module-Private Declarations}{Constant and Procedure Visibility}}
+\subsection{Module-Private Declarations}
+% was: Constant and Procedure Visibility
 
 \replaced{Any declaration (constant, type, procedure, or variable)
 that appears only in a module and not in any exported interface
@@ -2069,7 +2077,9 @@ env {
   test_count {
     chp {
       var i : nat[8] := 0;
-      *[ i < 10 -> L!i; i := i + 1 ]
+      begin
+        *[ i < 10 -> L!i; i := i + 1 ]
+      end
     }
   }
 }
@@ -2124,9 +2134,14 @@ initializer expression (following M3, SRC-RR-52~\S2.4.3
 \cite{srcrr52}).  Without an initializer, the type is always
 required.
 
-Variables may be declared at the point of use, inside loop bodies.
+\replaced{Variable declarations appear in the declaration section
+of a block (\keyword{var}...\keyword{begin}...\keyword{end}).
+A block may appear anywhere a statement is legal, including
+inside loop bodies.  A \keyword{var} block inside \texttt{*[...]}
+gets a fresh scope each iteration.  A bare \keyword{var}
+without \keyword{begin}...\keyword{end} is not legal.}{Variables may be declared at the point of use, inside loop bodies.
 A \keyword{var} inside \texttt{*[...]} gets a fresh instance
-each iteration.
+each iteration.}
 If no initializer is given, the variable is initialized to
 \replaced{\texttt{first(T)} --- the first value of its type.
 For \texttt{nat[5..10]}, the default is~5.
@@ -2311,7 +2326,9 @@ is equivalent to:
 \end{lstlisting}
 
 An \keyword{else} clause is not permitted in the simple if
-statement (it is implied).
+statement (it is implied).  \added{The degenerate form
+\texttt{\#[ G ]} is equivalent to \keyword{skip} (if \texttt{G}
+then skip, else skip).}
 
 \subsection{Repetition Statement}
 \index[general]{repetition}
@@ -2420,6 +2437,7 @@ prints \texttt{0x0} for \keyword{false} and \texttt{0x1} for
 \keyword{true}.
 
 \section{Counted Loops}
+\label{sec:counted-loops}
 \index[general]{loop!counted}
 \index[syntax]{(; i:N:body)@\texttt{(; i:N:body)}!counted loop}
 \index[syntax]{statement!counted loop}
@@ -2466,8 +2484,10 @@ Creates $N$ concurrent instances.  $N$ must be an elaboration-time constant.
 (; i : N : body)        (* sequential, same as (; i : N : body) *)
 \end{lstlisting}
 
-The sequential form \verb|(; i : N : body)| is the default: when
-no operator is given, \verb|(; i : N : body)| is the canonical form.
+The sequential form \verb|(; i : N : body)| is the same construct
+as the sequential counted loop (\S\ref{sec:counted-loops}).
+\added{It is listed here for completeness; the definition is in
+the counted-loop section.}
 
 Reduce expressions are runtime constructs.  $N$ is evaluated
 once at entry and need not be an elaboration-time constant.
@@ -3187,8 +3207,10 @@ A \keyword{subcells} block is a structural description of how
 processes and channels are connected.  It runs at elaboration
 time but is not general-purpose computation --- it is a
 wiring language with its own restricted set of constructs.
-General statements (assignment, procedure calls, etc.) are
-not legal inside \keyword{subcells}.
+\replaced{Only channel creation, process instantiation,
+elaboration-time loops, and elaboration-time conditionals are
+legal inside \keyword{subcells}.}{General statements (assignment, procedure calls, etc.) are
+not legal inside \keyword{subcells}.}
 
 \begin{lstlisting}
 subcells {
@@ -3669,9 +3691,7 @@ non-terminals in \nonterminal{italic}.
 
 <chp\_par> ::= <chp\_stmt> \{ `,' <chp\_stmt> \}
 
-<chp\_stmt> ::= <var\_decl>
-\alt <ghost\_var\_chp>
-\alt <assign\_stmt>
+<chp\_stmt> ::= <assign\_stmt>
 \alt <ghost\_assign>
 \alt <send\_stmt>
 \alt <recv\_stmt>
@@ -3744,6 +3764,7 @@ non-terminals in \nonterminal{italic}.
 <block\_decls> ::= \{ <block\_decl> \}
 
 <block\_decl> ::= <var\_decl>
+\alt <ghost\_var\_chp>
 \alt <proc\_decl>
 \alt <task\_decl>
 \alt <type\_decl>
