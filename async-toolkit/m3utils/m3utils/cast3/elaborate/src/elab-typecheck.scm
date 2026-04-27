@@ -2503,7 +2503,7 @@
                 (if (and val (member val seen))
                     (elab-error (string-append
                      "Explicit encoding for type '"
-                     type-name "' is not injective.")))
+                     type-name "' is not injective."))
                     (loop (cdr ms) (if val (cons val seen) seen)))))))))
 
 ;; Check that a revealed process has matching ports

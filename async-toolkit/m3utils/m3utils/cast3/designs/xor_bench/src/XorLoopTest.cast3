@@ -1,0 +1,16 @@
+(* XorLoopTest — topology that instantiates XorLoop *)
+
+interface XorLoopTest;
+  import XorLoop;
+  type T <: process ();
+end XorLoopTest.
+
+module XorLoopTest;
+  import XorLoop;
+  reveal T = process
+    subcells {
+      var xor := new(XorLoop.T);
+    }
+  end;
+begin
+end XorLoopTest.

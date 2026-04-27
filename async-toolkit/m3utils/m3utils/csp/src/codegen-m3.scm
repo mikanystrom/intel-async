@@ -3321,7 +3321,10 @@
 
   (define (w . x) (Wx.PutText wx (apply string-append x)))
 
-  (w "WHILE " (m3-compile-value pc 'x (cadr stmt)) " DO" dnl)
+  (let ((cond-val (m3-compile-value pc 'x (cadr stmt))))
+    (w "WHILE " (if (chp3-mode?)
+                    (sa "( " cond-val " # 0 )")
+                    cond-val) " DO" dnl))
   (m3-compile-write-stmt (indent-writer w "  ") pc (caddr stmt))
   (w dnl
      "END(*WHILE*)")

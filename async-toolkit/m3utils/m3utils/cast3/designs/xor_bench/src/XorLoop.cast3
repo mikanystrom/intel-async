@@ -1,0 +1,24 @@
+(* XorLoop — trivial benchmark: XOR of 1..1000 *)
+
+interface XorLoop;
+  type T <: process ();
+end XorLoop.
+
+module XorLoop;
+  reveal T = process
+    chp {
+      var x : bits[32];
+      var i : nat;
+      begin
+        x := 0;
+        i := 0;
+        *[ i < 1000 ->
+            i := i + 1;
+            x := x ^ i
+        ];
+        print(x)
+      end
+    }
+  end;
+begin
+end XorLoop.
