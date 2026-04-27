@@ -629,6 +629,12 @@ int[W]          (* sugar for int[-2**(W-1) .. 2**(W-1)-1] *)
 
 Signed variant of \keyword{nat}.  Same checked overflow behavior.
 
+\added{Example:}
+\begin{lstlisting}
+var temperature : int[-40..125];
+var offset : int[8];              (* sugar for int[-128..127] *)
+\end{lstlisting}
+
 \subsection{Truncating Unsigned Ring: \keyword{bits[W]}}
 \index[general]{type!bits}
 \index[general]{bits}
@@ -662,6 +668,11 @@ sbits[W]        (* W-bit signed two's complement, wraps *)
 \end{lstlisting}
 
 Signed variant of \keyword{bits}.  Wraps on overflow.
+
+\added{Example:}
+\begin{lstlisting}
+var signed_val : sbits[16] := -1;  (* wraps on overflow *)
+\end{lstlisting}
 
 \subsection{Boolean: \keyword{bool}}
 \index[general]{type!bool}
@@ -983,6 +994,16 @@ actual.  If the actual is \texttt{array Color of int}
 (enum-indexed), the open formal sees it as
 \texttt{array [0..number(Color)-1] of int}.  The original
 index type is erased (following M3, SRC-RR-52~\cite{srcrr52}~\S2, p.~5).}
+
+\added{Example:}
+\begin{lstlisting}
+procedure sum(-a : array of nat) : nat =
+var s : nat := 0;
+begin
+  (; i : number(a) : s := s + a[i]);
+  sum := s
+end sum;
+\end{lstlisting}
 
 \added{\textbf{Range slicing.}
 \texttt{a[lo..hi]} (from FCAST) produces a designator into a
@@ -1978,6 +1999,16 @@ begin
 end drain;
 \end{lstlisting}
 
+\added{Example call:}
+\begin{lstlisting}
+(* In a CHP process body: *)
+var n : nat;
+begin
+  drain(L, n);
+  print(n)
+end
+\end{lstlisting}
+
 \section{External Procedures}
 \index[general]{external procedure}
 
@@ -2321,6 +2352,13 @@ Compound assignment operators (\op{+=}, \op{-=}, \op{*=},
 \op{>>=}) are sugar: \texttt{v Op= e} is equivalent to
 \texttt{v := v Op e} with \texttt{v} evaluated only once.
 
+\added{Example:}
+\begin{lstlisting}
+x += 1;
+count -= delta;
+mask &= 16_FF;
+\end{lstlisting}
+
 The postfix operators \op{++} and \op{--} are statement-level
 sugar: \texttt{x++} is equivalent to \texttt{x := x + 1} and
 \texttt{x--} to \texttt{x := x - 1}.
@@ -2349,6 +2387,14 @@ abort
 The \keyword{abort} statement, when activated in any state, causes
 a checked runtime error and does not terminate.  (Called
 \emph{error} in FCSP~\cite{fcsp}.)
+
+\added{Example:}
+\begin{lstlisting}
+[ op = OP_SPECIAL -> handle_special(...)
+[] op = OP_BRANCH -> handle_branch(...)
+[] else -> abort   (* unreachable: all opcodes covered *)
+]
+\end{lstlisting}
 
 \section{Sequential Composition}
 \index[general]{sequential composition}
@@ -2655,6 +2701,11 @@ The deterministic form expands to
 the nondeterministic form expands to
 \texttt{[ g(0) -> S(0) : g(1) -> S(1) : \ldots{} ]}.
 $N$ must be an elaboration-time constant.
+
+\added{Example with enclosing selection:}
+\begin{lstlisting}
+[ ([] i : N : x = i -> handle(i)) ]
+\end{lstlisting}
 
 \section{Scheduling Pragmas}
 \index[general]{pragma}
@@ -3467,9 +3518,23 @@ lookup structures (abstract memories, register files).
 Operations: \texttt{map\_put(m, k, v)}, \texttt{map\_get(m, k)},
 \texttt{map\_has(m, k)}, \texttt{map\_empty()}.
 
+\added{Example:}
+\begin{lstlisting}
+ghost var cache : map from nat to word;
+ghost cache := map_put(cache, addr, data);
+ghost var hit := map_has(cache, addr);
+\end{lstlisting}
+
 \textbf{Options} (\keyword{option} $T$) model nullable values.
 Operations: \texttt{some(x)}, \texttt{none}, \texttt{unwrap(o)},
 \texttt{is\_some(o)}, \texttt{is\_none(o)}.
+
+\added{Example:}
+\begin{lstlisting}
+ghost var pending : option nat := none;
+ghost pending := some(42);
+ghost var val := unwrap(pending);  (* 42 *)
+\end{lstlisting}
 
 These types may not appear in non-ghost variable declarations.
 In Lean extraction, \texttt{seq of nat} maps to \texttt{List Nat}
