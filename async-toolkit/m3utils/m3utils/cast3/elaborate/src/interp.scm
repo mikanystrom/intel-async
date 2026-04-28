@@ -3992,9 +3992,12 @@
   (let ((v (*interp-constants-ht* 'retrieve name)))
     (if (eq? v '*hash-table-search-failed*) *env-not-found* v)))
 
-;; Add a constant (updates both ht and alist)
+;; Add/update a constant (updates both ht and alist).
+;; Uses update-entry! to overwrite existing entries — this is critical
+;; because enum ordinals get registered first, then represents-type
+;; encoding values must overwrite them.
 (define (interp-constant-set! name val)
-  (*interp-constants-ht* 'add-entry! name val)
+  (*interp-constants-ht* 'update-entry! name val)
   (set! *interp-constants* (cons (cons name val) *interp-constants*)))
 
 ;; Extract a string name from an import target, which may be:
