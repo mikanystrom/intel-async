@@ -900,6 +900,29 @@
                 (interface-record-bindings ir)))))
        (*elab-parsed-files* 'keys))
 
+    ;; === Pass 4.99: Collect interface-level func-defs ===
+    ;; Interface declarations may contain func-def nodes (procedures
+    ;; with bodies).  These must appear in the flat-design so the
+    ;; interpreter can register them in its proc-table.
+    (for-each
+     (lambda (decl)
+       (if (and (pair? decl)
+                (memq (car decl) '(interface generic-interface)))
+           (for-each
+            (lambda (item)
+              (if (and (pair? item) (eq? (car item) 'func-def))
+                  (let ((fname (cadr item)))
+                    ;; Only add if not already present in externals
+                    (if (not (member fname
+                              (map (lambda (e)
+                                     (if (and (pair? e)
+                                              (eq? (car e) 'func-def))
+                                         (cadr e) ""))
+                                   externals)))
+                        (set! externals (cons item externals))))))
+            (cddr decl))))
+     decls)
+
     ;; Build output
     `(flat-design ,@(reverse const-defs)
                   ,@(reverse type-defs)

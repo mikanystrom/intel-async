@@ -1,10 +1,5 @@
-ERROR: Caught Scheme.E : ("Undefined variable: fill")
-(called from) eval (env-lookup env (cadr lhs))
-(called from) eval ((lambda (cur) (if (and (pair? cur) (eq? (car cur) 'const-binding)) (error (string-append "Semantic error: assignment to constant '" (cadr lhs) "'.")))) (env-lookup env (cadr lhs)))
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt body ce channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt chp env channels '())
-(called from) eval (interp-design *flat* '() 1000)
+10
+20
+30
+40
+  R!30

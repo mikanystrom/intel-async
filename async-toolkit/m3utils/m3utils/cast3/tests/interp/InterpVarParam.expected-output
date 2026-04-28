@@ -1,6 +1,4 @@
-ERROR: Caught Scheme.E : ("Undefined procedure: max3")
-(called from) eval (eval-expr rhs env channels)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt chp env channels '())
-(called from) eval (interp-design *flat* '() 1000)
+10
+30
+1
+  R!1

@@ -2298,10 +2298,11 @@
              (let bind-loop ((ps params) (ra raw-args) (ce call-env))
                (if (null? ps)
                    ;; Execute body as a statement in call-env, with the
-                   ;; calling context set to proc/task
-                   (begin
+                   ;; calling context set to proc/task.
+                   ;; Pre-bind proc-name to 0 for Pascal-style return value.
+                   (let ((ce2 (env-set ce proc-name 0)))
                      (set! *call-context* proc-kind)
-                     (let ((result (interp-stmt body ce channels trace)))
+                     (let ((result (interp-stmt body ce2 channels trace)))
                        (set! *call-context* saved-context)
                        (if (eq? (car result) 'done)
                            ;; Return caller's env (ref-cells already wrote through)
