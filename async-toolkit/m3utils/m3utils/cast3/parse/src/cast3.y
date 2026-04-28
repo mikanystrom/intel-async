@@ -295,7 +295,7 @@ chp_atomic:
   sel                      '[' guard_list ']'
   simple_if                T_HASHBRACKET guard_list ']'
   loop                     '*' '[' chp_body ']'
-  loop_guarded             '*' '[' expr T_ARROW chp_body ']'
+  loop_guarded             '*' '[' guard_list ']'
   paren                    '(' chp_stmt_seq ')'
   ghost_var_decl           T_GHOST T_VAR ident_list ':' type_expr
   ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr
@@ -344,9 +344,14 @@ var_block_item:
   ghost_infer              T_GHOST T_VAR ident_list T_ASSIGN expr ';'
 
 guard_list:
-  single                   guard
-  nondet_cons              guard_list ':' guard
-  det_cons                 guard_list T_DBRACKET guard
+  single                   guard_element
+  nondet_cons              guard_list ':' guard_element
+  det_cons                 guard_list T_DBRACKET guard_element
+
+guard_element:
+  plain                    guard
+  repl_det                 '(' T_DBRACKET T_IDENT ':' range ':' guard ')'
+  repl_nondet              '(' ':' T_IDENT ':' range ':' guard ')'
 
 guard:
   x                        expr T_ARROW chp_stmt_seq

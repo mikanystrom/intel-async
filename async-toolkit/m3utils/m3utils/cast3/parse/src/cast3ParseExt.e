@@ -705,7 +705,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   sel               { IF $1.cnt = 2 THEN $$.val := "(det-sel\n" & $1 & ")" ELSE $$.val := "(sel\n" & $1 & ")" END; $$.cnt := 1 }
   simple_if         { $$.val := "(simple-if\n" & $1 & ")"; $$.cnt := 1 }
   loop              { $$.val := "(loop\n          " & $1 & ")"; $$.cnt := 1 }
-  loop_guarded      { $$.val := "(loop\n          (det-sel\n                (guard " & $1 & "\n                  " & $2 & ")))"; $$.cnt := 1 }
+  loop_guarded      { IF $1.cnt = 1 THEN $$.val := "(loop\n          (sel\n" & $1 & "))" ELSE $$.val := "(loop\n          (det-sel\n" & $1 & "))" END; $$.cnt := 1 }
   paren             { $$.val := $1; $$.cnt := 1 }
   ghost_var_decl    { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   ghost_var_decl_init { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
@@ -757,6 +757,11 @@ guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }
   nondet_cons { $$.val := $1 & "\n" & $2; $$.cnt := 1 }
   det_cons    { $$.val := $1 & "\n" & $2; $$.cnt := 2 }
+
+guard_element: { val : TEXT; }
+  plain       { $$.val := $1 }
+  repl_det    { $$.val := "                (repl-det-guard " & Q($1) & " " & $2 & "\n" & $3 & ")" }
+  repl_nondet { $$.val := "                (repl-nondet-guard " & Q($1) & " " & $2 & "\n" & $3 & ")" }
 
 guard: { val : TEXT; }
   x          { $$.val := "                (guard " & $1 & "\n                  " & $2 & ")" }

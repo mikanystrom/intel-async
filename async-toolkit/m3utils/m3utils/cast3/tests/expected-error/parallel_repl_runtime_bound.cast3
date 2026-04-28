@@ -1,0 +1,16 @@
+(* Parallel replication requires constant bounds — runtime variable is an error *)
+interface ParReplRuntimeBound;
+  type T <: process (+R : port nat[8]);
+end ParReplRuntimeBound.
+module ParReplRuntimeBound;
+  reveal T = process
+    chp {
+      var n : nat[8];
+    begin
+      n := 3;
+      (, i : n : print(i));
+      R!0
+    end
+    }
+  end;
+begin end ParReplRuntimeBound.

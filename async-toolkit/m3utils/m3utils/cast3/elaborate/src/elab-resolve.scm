@@ -490,15 +490,59 @@
         ;; ndet-sel: explicit nondeterministic (legacy)
         ((sel det-sel ndet-sel)
          `(,(car expr) ,@(map (lambda (g)
-                                (if (eq? (car g) 'else-guard)
-                                    ;; else-guard: no guard expression, just body
-                                    `(else-guard ,@(map (lambda (s) (resolve-expr s env))
-                                                        (cdr g)))
-                                    ;; normal guard: resolve expr + body
-                                    `(guard ,(resolve-expr (cadr g) env)
-                                            ,@(map (lambda (s) (resolve-expr s env))
-                                                   (cddr g)))))
+                                (cond
+                                  ((eq? (car g) 'else-guard)
+                                   ;; else-guard: no guard expression, just body
+                                   `(else-guard ,@(map (lambda (s) (resolve-expr s env))
+                                                       (cdr g))))
+                                  ((memq (car g) '(repl-det-guard repl-nondet-guard))
+                                   ;; Replicated guard: resolve range and inner guard
+                                   (let* ((var-name (cadr g))
+                                          (range-expr (caddr g))
+                                          (inner-guard (cadddr g))
+                                          (loop-env (make-env env)))
+                                     (env-bind! loop-env var-name `(loop-var ,var-name))
+                                     `(,(car g) ,var-name
+                                       (range ,(resolve-expr (cadr range-expr) env)
+                                              ,(resolve-expr (caddr range-expr) env))
+                                       ,(if (eq? (car inner-guard) 'else-guard)
+                                            `(else-guard ,@(map (lambda (s) (resolve-expr s loop-env))
+                                                                (cdr inner-guard)))
+                                            `(guard ,(resolve-expr (cadr inner-guard) loop-env)
+                                                    ,@(map (lambda (s) (resolve-expr s loop-env))
+                                                           (cddr inner-guard)))))))
+                                  (else
+                                   ;; normal guard: resolve expr + body
+                                   `(guard ,(resolve-expr (cadr g) env)
+                                           ,@(map (lambda (s) (resolve-expr s env))
+                                                  (cddr g))))))
                               (cdr expr))))
+
+        ;; Replicated selection (standalone statement):
+        ;; (repl-sel "i" (range lo hi) guard ...)
+        ;; (repl-det-sel "i" (range lo hi) guard ...)
+        ;; (repl-nondet-sel "i" (range lo hi) guard ...)
+        ;; Range bounds may be runtime expressions — preserve as-is.
+        ((repl-sel repl-det-sel repl-nondet-sel)
+         (let* ((var-name (cadr expr))
+                (range-expr (caddr expr))
+                (template-guards (cdddr expr))
+                (loop-env (make-env env)))
+           (env-bind! loop-env var-name `(loop-var ,var-name))
+           `(,(car expr) ,var-name
+             (range ,(resolve-expr (cadr range-expr) env)
+                    ,(resolve-expr (caddr range-expr) env))
+             ,@(map (lambda (g)
+                      (cond
+                        ((eq? (car g) 'else-guard)
+                         `(else-guard ,@(map (lambda (s) (resolve-expr s loop-env))
+                                             (cdr g))))
+                        ((eq? (car g) 'guard)
+                         `(guard ,(resolve-expr (cadr g) loop-env)
+                                 ,@(map (lambda (s) (resolve-expr s loop-env))
+                                        (cddr g))))
+                        (else (resolve-expr g loop-env))))
+                    template-guards))))
 
         ((loop)
          ;; Desugar: *[ S ] → *[ true -> S ] (manual §12.5)
@@ -556,7 +600,11 @@
                                                      (resolve-expr s loop-env))
                                                    body-exprs))
                                              acc))))))
-               expr)))
+               ;; Parallel replication requires constant bounds
+               (elab-error (string-append
+                "Semantic error: parallel replication (, "
+                var-name " : N : ...) requires a compile-time constant bound, "
+                "but the range is not constant.")))))
 
         ;; Binary ops — recurse on children, try constant folding
         ;; FCSP operators: arithmetic, comparison, bitwise, shift, logical
