@@ -1,0 +1,20 @@
+(* bit-not on bool: ~true = false, ~false = true *)
+interface BitnotBool;
+  type T <: process (+R : port nat[8]);
+end BitnotBool.
+
+module BitnotBool;
+  reveal T = process
+    chp {
+      var x : bool;
+    begin
+      x := true;
+      x := ~x;
+      print(x);
+      x := ~x;
+      print(x);
+      R!0
+    end
+    }
+  end;
+begin end BitnotBool.
