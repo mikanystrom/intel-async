@@ -151,13 +151,13 @@ run_mips_hex() {
     local start=$(date +%s)
     local GTIMEOUT=$(command -v gtimeout || command -v timeout || echo "")
     for t in trivial arith branch loop jal memory count10; do
-        local result
+        local full_output
         if [ -n "$GTIMEOUT" ]; then
-            result=$("$GTIMEOUT" 60 bash "$SCRIPT_DIR/run-minimips-test.sh" "$t" 2>&1 | tail -1)
+            full_output=$("$GTIMEOUT" 60 bash "$SCRIPT_DIR/run-minimips-test.sh" "$t" 2>&1)
         else
-            result=$(bash "$SCRIPT_DIR/run-minimips-test.sh" "$t" 2>&1 | tail -1)
+            full_output=$(bash "$SCRIPT_DIR/run-minimips-test.sh" "$t" 2>&1)
         fi
-        if echo "$result" | grep -q 'no more input data'; then
+        if echo "$full_output" | grep -q 'no more input data'; then
             pass=$((pass + 1))
         else
             fail=$((fail + 1))
