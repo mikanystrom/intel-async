@@ -1,0 +1,18 @@
+(* param_number: number() returns element count *)
+interface ParamNumber;
+  type T <: process (+R : port nat[8]);
+end ParamNumber.
+
+module ParamNumber;
+  reveal T = process
+    chp {
+      var arr : array [0..7] of nat[8];
+      var n : nat[8];
+      begin
+        n := number(arr);
+        print(n);
+        R!n
+      end
+    }
+  end;
+begin end ParamNumber.

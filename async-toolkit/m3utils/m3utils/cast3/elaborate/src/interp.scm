@@ -262,7 +262,9 @@
   (and (pair? v) (eq? (car v) 'ref-cell)))
 
 (define (ref-cell-read rc)
-  (vector-ref (cadr rc) 0))
+  ;; Chase ref-cell chain until we reach a plain value.
+  (let ((v (vector-ref (cadr rc) 0)))
+    (if (ref-cell? v) (ref-cell-read v) v)))
 
 (define (ref-cell-write! rc val)
   ;; Chase ref-cell chain: if the target box contains another ref-cell,
@@ -272,6 +274,42 @@
       (if (ref-cell? current)
           (ref-cell-write! current val)
           (vector-set! box 0 val)))))
+
+;; ---- Array-slice view ----
+;; A view into a contiguous sub-range of a vec-array.
+;; (array-slice-view source-vec-array offset length)
+;; Reads and writes are forwarded to the source array with offset applied.
+(define (make-array-slice-view arr offset length)
+  (list 'array-slice-view arr offset length))
+
+(define (array-slice-view? v)
+  (and (pair? v) (eq? (car v) 'array-slice-view)))
+
+(define (array-slice-view-source v) (cadr v))
+(define (array-slice-view-offset v) (caddr v))
+(define (array-slice-view-length v) (cadddr v))
+
+(define (array-slice-view-ref v idx)
+  (let ((src (array-slice-view-source v))
+        (off (array-slice-view-offset v)))
+    (if (vec-array? src)
+        (vec-array-ref src (+ off idx))
+        (error "array-slice-view-ref: source is not a vec-array"))))
+
+(define (array-slice-view-set! v idx val)
+  (let ((src (array-slice-view-source v))
+        (off (array-slice-view-offset v)))
+    (if (vec-array? src)
+        (vec-array-set! src (+ off idx) val)
+        (error "array-slice-view-set!: source is not a vec-array"))))
+
+;; number(arr) — return the element count of an array or slice view.
+(define (interp-number-of val)
+  (cond
+    ((vec-array? val) (vector-length (caddr val)))
+    ((array-slice-view? val) (array-slice-view-length val))
+    ((and (pair? val) (list? val)) (length val))
+    (else (error "number(): argument is not an array"))))
 
 (define (env-lookup env name)
   ;; Walk scope stack, return dereferenced value.
@@ -1273,22 +1311,97 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ;; + or +- (output/VAR): pass by reference
-                       ;; arg must be an (ident "name") — extract the
-                       ;; caller's env pair and share it
+                       ;; Supports: (ident "name"), (array-access base idx),
+                       ;; (array-slice base lo hi), (field-access base field)
                        ((or (eq? pmode '+) (eq? pmode '+-))
-                        (if (and arg-expr (pair? arg-expr)
-                                 (eq? (car arg-expr) 'ident))
-                            (let* ((caller-name (cadr arg-expr))
-                                   (caller-box (env-get-box env caller-name)))
-                              (bind-loop (cdr ps) rest-ra
-                                         (env-set ce pname
-                                                  (make-ref-cell caller-box))))
-                            ;; Non-ident arg for + param: evaluate and bind
-                            (let ((val (if arg-expr
-                                           (eval-expr arg-expr env channels)
-                                           0)))
-                              (bind-loop (cdr ps) rest-ra
-                                         (env-set ce pname val)))))
+                        (cond
+                          ;; Simple variable: share caller's box
+                          ((and arg-expr (pair? arg-expr)
+                                (eq? (car arg-expr) 'ident))
+                           (let* ((caller-name (cadr arg-expr))
+                                  (caller-box (env-get-box env caller-name))
+                                  (caller-val (vector-ref caller-box 0))
+                                  (actual-val (if (ref-cell? caller-val)
+                                                  (ref-cell-read caller-val)
+                                                  caller-val)))
+                             ;; For + mode, initialize to type default (0)
+                             (if (eq? pmode '+)
+                                 (cond
+                                   ((vec-array? actual-val)
+                                    ;; Zero the array for + mode
+                                    (let ((vec (caddr actual-val))
+                                          (def (cadr actual-val)))
+                                      (let zloop ((i 0))
+                                        (if (< i (vector-length vec))
+                                            (begin (vector-set! vec i def)
+                                                   (zloop (+ i 1)))))))
+                                   (else
+                                    ;; Scalar: initialize to 0
+                                    (if (ref-cell? caller-val)
+                                        (ref-cell-write! caller-val 0)
+                                        (vector-set! caller-box 0 0)))))
+                             (bind-loop (cdr ps) rest-ra
+                                        (env-set ce pname
+                                                 (make-ref-cell caller-box)))))
+                          ;; Array element: (array-access (ident "arr") idx)
+                          ;; Share the caller's array but bind only the element
+                          ((and arg-expr (pair? arg-expr)
+                                (eq? (car arg-expr) 'array-access)
+                                (pair? (cadr arg-expr))
+                                (eq? (car (cadr arg-expr)) 'ident))
+                           (let* ((arr-name (cadr (cadr arg-expr)))
+                                  (idx (eval-expr (caddr arg-expr) env channels))
+                                  (arr (env-lookup env arr-name)))
+                             (if (vec-array? arr)
+                                 ;; Create a ref-cell that aliases the array element
+                                 ;; We need an indirection: a box whose value is
+                                 ;; read/written through the array
+                                 (let ((elem-box (vector (vec-array-ref arr idx))))
+                                   ;; For + mode, initialize to 0
+                                   (if (eq? pmode '+)
+                                       (begin (vec-array-set! arr idx 0)
+                                              (vector-set! elem-box 0 0)))
+                                   (bind-loop (cdr ps) rest-ra
+                                              (env-set ce pname
+                                                       (make-ref-cell elem-box))))
+                                 ;; Fallback: evaluate and bind
+                                 (bind-loop (cdr ps) rest-ra
+                                            (env-set ce pname
+                                                     (eval-expr arg-expr env channels))))))
+                          ;; Array slice: (array-slice (ident "arr") lo hi)
+                          ;; Creates a view into the caller's array
+                          ((and arg-expr (pair? arg-expr)
+                                (eq? (car arg-expr) 'array-slice))
+                           (let ((slice-val (eval-expr arg-expr env channels)))
+                             (bind-loop (cdr ps) rest-ra
+                                        (env-set ce pname slice-val))))
+                          ;; Field access: (field-access (ident "rec") "field")
+                          ((and arg-expr (pair? arg-expr)
+                                (eq? (car arg-expr) 'field-access)
+                                (pair? (cadr arg-expr))
+                                (eq? (car (cadr arg-expr)) 'ident))
+                           (let* ((rec-name (cadr (cadr arg-expr)))
+                                  (field (caddr arg-expr))
+                                  (rec (env-lookup env rec-name))
+                                  (entry (assoc field rec)))
+                             (if entry
+                                 (let ((field-box (vector (cdr entry))))
+                                   (if (eq? pmode '+)
+                                       (begin (set-cdr! entry 0)
+                                              (vector-set! field-box 0 0)))
+                                   (bind-loop (cdr ps) rest-ra
+                                              (env-set ce pname
+                                                       (make-ref-cell field-box))))
+                                 (error (string-append
+                                  "Runtime error: no field '" field
+                                  "' in record '" rec-name "'")))))
+                          ;; Non-designator: runtime error for +/+-
+                          (else
+                           (error (string-append
+                            "Runtime error: actual for '"
+                            (symbol->string pmode)
+                            "' parameter '" pname
+                            "' must be a variable, not an expression.")))))
                        ;; Unknown mode: treat as input
                        (else
                         (let ((val (if arg-expr
@@ -1387,18 +1500,40 @@
                     (cons (cons (car (car fs)) (car vs)) acc))))))
 
     ;; Array access: (array-access expr index-expr)
-    ;; Supports vec-array (O(1)) and plain list (O(n)).
+    ;; Supports vec-array (O(1)), array-slice-view, and plain list (O(n)).
     ((eq? (car expr) 'array-access)
      (let ((arr (eval-expr (cadr expr) env channels))
            (idx (eval-expr (caddr expr) env channels)))
        (cond
          ((vec-array? arr) (vec-array-ref arr idx))
+         ((array-slice-view? arr) (array-slice-view-ref arr idx))
          ((and (pair? arr) (list? arr))
           (if (< idx (length arr))
               (list-ref arr idx)
               (error (string-append "Array index out of bounds: "
                                     (number->string idx)))))
          (else (error "Array access on non-array value")))))
+
+    ;; Array slice: (array-slice expr lo-expr hi-expr) → array-slice-view
+    ;; Creates a view into the source array from index lo to hi (inclusive).
+    ((eq? (car expr) 'array-slice)
+     (let ((arr (eval-expr (cadr expr) env channels))
+           (lo  (eval-expr (caddr expr) env channels))
+           (hi  (eval-expr (cadddr expr) env channels)))
+       (let ((len (+ (- hi lo) 1)))
+         (cond
+           ((vec-array? arr) (make-array-slice-view arr lo len))
+           ((array-slice-view? arr)
+            ;; Slice of a slice — compose offsets
+            (make-array-slice-view (array-slice-view-source arr)
+                                  (+ (array-slice-view-offset arr) lo)
+                                  len))
+           (else (error "array-slice on non-array value"))))))
+
+    ;; number(expr): return element count of array/slice
+    ((eq? (car expr) 'number)
+     (let ((val (eval-expr (cadr expr) env channels)))
+       (interp-number-of val)))
 
     ;; ================================================================
     ;; Enum support
@@ -1948,6 +2083,7 @@
                  (arr (env-lookup env arr-name)))
             (cond
               ((vec-array? arr) (vec-array-set! arr idx val))
+              ((array-slice-view? arr) (array-slice-view-set! arr idx val))
               ((and (pair? arr) (list? arr)) (list-set! arr idx val))
               (else (error (string-append "Assignment to non-array: " arr-name))))
             (list 'done env trace)))

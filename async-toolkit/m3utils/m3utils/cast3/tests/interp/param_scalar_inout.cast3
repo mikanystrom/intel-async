@@ -1,0 +1,22 @@
+(* param_scalar_inout: +- scalar parameter — caller sees mutation *)
+interface ParamScalarInout;
+  type T <: process (+R : port nat[8]);
+end ParamScalarInout.
+
+module ParamScalarInout;
+  reveal T = process
+    chp {
+      procedure double(+- x : nat[8]) =
+        begin
+          x := x * 2
+        end;
+      var v : nat[8];
+      begin
+        v := 21;
+        double(v);
+        print(v);
+        R!v
+      end
+    }
+  end;
+begin end ParamScalarInout.

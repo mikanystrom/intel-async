@@ -1,0 +1,22 @@
+(* param_scalar_out: + parameter — initialized to 0, caller sees result *)
+interface ParamScalarOut;
+  type T <: process (+R : port nat[8]);
+end ParamScalarOut.
+
+module ParamScalarOut;
+  reveal T = process
+    chp {
+      procedure fill(+ x : nat[8]) =
+        begin
+          x := 99
+        end;
+      var v : nat[8];
+      begin
+        v := 55;
+        fill(v);
+        print(v);
+        R!v
+      end
+    }
+  end;
+begin end ParamScalarOut.

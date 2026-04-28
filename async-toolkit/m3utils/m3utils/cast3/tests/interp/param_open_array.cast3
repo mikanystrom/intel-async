@@ -1,0 +1,36 @@
+(* param_open_array: procedure takes open array, sums elements *)
+interface ParamOpenArray;
+  type T <: process (+R : port nat[16]);
+end ParamOpenArray.
+
+module ParamOpenArray;
+  reveal T = process
+    chp {
+      procedure sum_arr(- a : array of nat[8]; - n : nat[8]) : nat[16] =
+        begin
+          var i : nat[8];
+          var s : nat[16];
+          begin
+            s := 0;
+            i := 0;
+            *[ i < n ->
+              s := s + a[i];
+              i := i + 1
+            ];
+            sum_arr := s
+          end
+        end;
+      var arr : array [0..3] of nat[8];
+      var total : nat[16];
+      begin
+        arr[0] := 10;
+        arr[1] := 20;
+        arr[2] := 30;
+        arr[3] := 40;
+        total := sum_arr(arr, 4);
+        print(total);
+        R!total
+      end
+    }
+  end;
+begin end ParamOpenArray.

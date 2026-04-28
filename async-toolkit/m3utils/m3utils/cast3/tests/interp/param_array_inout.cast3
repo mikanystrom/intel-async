@@ -1,0 +1,26 @@
+(* param_array_inout: +- array — caller sees element mutations *)
+interface ParamArrayInout;
+  type T <: process (+R : port nat[8]);
+end ParamArrayInout.
+
+module ParamArrayInout;
+  reveal T = process
+    chp {
+      procedure zero_first(+- a : array [0..3] of nat[8]) =
+        begin
+          a[0] := 0
+        end;
+      var arr : array [0..3] of nat[8];
+      begin
+        arr[0] := 10;
+        arr[1] := 20;
+        arr[2] := 30;
+        arr[3] := 40;
+        zero_first(arr);
+        print(arr[0]);
+        print(arr[1]);
+        R!arr[1]
+      end
+    }
+  end;
+begin end ParamArrayInout.
