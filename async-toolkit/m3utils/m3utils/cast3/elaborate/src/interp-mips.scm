@@ -165,34 +165,30 @@
     ;; Non-pair: delegate
     ((not (pair? expr)) (*original-eval-expr* expr env channels))
 
-    ;; Identifier lookup: try env first, then fall back to constant table (O(1))
+    ;; Identifier lookup: try env first, then fall back to *mips-constants*
     ((eq? (car expr) 'ident)
-     (let ((name (let ((n (cadr expr)))
-                   (if (symbol? n) (symbol->string n) n))))
+     (let ((name (cadr expr)))
        (let ((val (env-lookup-or-not-found env name)))
-         (if (not (eq? val *env-not-found*))
-             ;; Unwrap const-binding if present
-             (if (and (pair? val) (eq? (car val) 'const-binding))
-                 (cadr val) val)
-             ;; Not in env — try O(1) constant hash table
-             (let ((cval (interp-constant-lookup name)))
-               (if (not (eq? cval *env-not-found*)) cval
+         (if (not (eq? val *env-not-found*)) val
+             ;; Not in env — try constants
+             (let ((cpair (assoc name *mips-constants*)))
+               (if cpair (cdr cpair)
                    (error (string-append "Undefined variable: " name))))))))
 
     ;; Field access: try qualified constant (Module.CONST) before record access
     ((eq? (car expr) 'field-access)
      (let ((base-expr (cadr expr))
            (field (caddr expr)))
-       ;; If base is (ident "Module"), try Module.field in O(1) constant table
+       ;; If base is (ident "Module"), try Module.field in constants
        (if (and (pair? base-expr) (eq? (car base-expr) 'ident))
-           (let* ((mod-name (let ((n (cadr base-expr)))
-                              (if (symbol? n) (symbol->string n) n)))
+           (let* ((mod-name (cadr base-expr))
                   (qualified (string-append mod-name "." field))
-                  (cval (interp-constant-lookup qualified)))
-             (if (not (eq? cval *env-not-found*)) cval
-                 ;; Try unqualified field name
-                 (let ((fval (interp-constant-lookup field)))
-                   (if (not (eq? fval *env-not-found*)) fval
+                  ;; Try qualified name in constants
+                  (cpair (assoc qualified *mips-constants*)))
+             (if cpair (cdr cpair)
+                 ;; Try unqualified field name in constants
+                 (let ((fpair (assoc field *mips-constants*)))
+                   (if fpair (cdr fpair)
                        ;; Fall through to record field access
                        (*original-eval-expr* expr env channels)))))
            ;; Base is not a simple ident — delegate to record field access

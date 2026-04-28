@@ -308,15 +308,14 @@
                               (mname (if (string? m) m
                                          (if (and (pair? m) (eq? (car m) 'ident))
                                              (cadr m) #f)))
-                              (mval (if mname (interp-constant-lookup mname) *env-not-found*))
-                              (v (if (not (eq? mval *env-not-found*)) mval #f)))
+                              (mval (if mname (assoc mname *mips-constants*) #f))
+                              (v (if mval (cdr mval) #f)))
                          (if v
                              (mloop (cdr ms)
                                     (bitwise-ior acc (arithmetic-shift 1 v)))
                              (mloop (cdr ms) acc)))))))
-      ;; Store the computed bitmask in both alist and hash table
-      (set! *mips-constants* (cons (cons name mask) *mips-constants*))
-      (interp-constant-set! name mask)))
+      ;; Store the computed bitmask
+      (set! *mips-constants* (cons (cons name mask) *mips-constants*))))
    (else
     (for-each (lambda (child)
                 (if (pair? child) (resolve-set-constants-from! child)))
@@ -373,21 +372,25 @@
   (resolve-set-constants-from! *mips-parsed*)
   (for-each resolve-set-constants-from! *mips-aux-parsed*)
 
-  ;; Step 5c: Add qualified aliases directly into the O(1) hash table.
+  ;; Step 5c: Add qualified aliases for set constants (MipsTypes.itype_ops etc.)
   ;; The CHP body uses (field-access (ident "MipsTypes") "itype_ops") which
-  ;; the interpreter looks up as "MipsTypes.itype_ops".
-  (for-each
-   (lambda (c)
-     (let ((name (car c)) (val (cdr c)))
-       ;; If not already qualified, add Module.name aliases
-       (if (not (let scan ((i 0))
-                  (if (>= i (string-length name)) #f
-                      (if (char=? (string-ref name i) #\.) #t
-                          (scan (+ i 1))))))
-           (begin
-             (interp-constant-set! (string-append "MipsTypes." name) val)
-             (interp-constant-set! (string-append "MipsExecute." name) val)))))
-   *mips-constants*)
+  ;; the interpreter looks up as "MipsTypes.itype_ops" in *mips-constants*.
+  (let ((new-quals '()))
+    (for-each
+     (lambda (c)
+       (let ((name (car c)) (val (cdr c)))
+         ;; If not already qualified, add Module.name aliases
+         (if (not (let scan ((i 0))
+                    (if (>= i (string-length name)) #f
+                        (if (char=? (string-ref name i) #\.) #t
+                            (scan (+ i 1))))))
+             (begin
+               (set! new-quals (cons (cons (string-append "MipsTypes." name) val)
+                                     new-quals))
+               (set! new-quals (cons (cons (string-append "MipsExecute." name) val)
+                                     new-quals))))))
+     *mips-constants*)
+    (set! *mips-constants* (append new-quals *mips-constants*)))
 
   ;; Step 5d: Copy *mips-constants* into the interpreter's O(1) hash table.
   ;; The interpreter's (ident ...) handler uses interp-constant-lookup
