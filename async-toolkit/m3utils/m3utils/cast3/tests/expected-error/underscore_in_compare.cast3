@@ -1,0 +1,16 @@
+(* ERROR: _ (nondeterministic value) used in a comparison *)
+interface Bad;
+  type T <: process ();
+end Bad.
+
+module Bad;
+  reveal T = process
+    chp {
+      var x : bool;
+      begin
+        x := (_ = 0)
+      end
+    }
+  end;
+begin
+end Bad.

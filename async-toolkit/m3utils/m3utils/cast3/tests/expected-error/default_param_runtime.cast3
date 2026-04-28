@@ -1,0 +1,19 @@
+(* ERROR: default parameter references runtime variable *)
+interface Bad;
+  type T <: process ();
+end Bad.
+
+module Bad;
+  reveal T = process
+    chp {
+      procedure bad(-y : nat := x) =
+        begin skip end;
+
+      var x : nat;
+      begin
+        skip
+      end
+    }
+  end;
+begin
+end Bad.

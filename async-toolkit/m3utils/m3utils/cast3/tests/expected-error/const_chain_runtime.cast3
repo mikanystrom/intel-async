@@ -1,0 +1,18 @@
+(* ERROR: const references a runtime variable, not another const *)
+interface Bad;
+  type T <: process ();
+end Bad.
+
+module Bad;
+  reveal T = process
+    chp {
+      var
+        x : nat;
+        const N = x;
+      begin
+        skip
+      end
+    }
+  end;
+begin
+end Bad.
