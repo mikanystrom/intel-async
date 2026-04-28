@@ -2386,13 +2386,14 @@
      (error (string-append "Unknown statement: "
                            (symbol->string (car stmt)))))))
 
-;; Default value for a type: first(T).
-;; If range excludes 0, initialize to lower bound.
+;; Default value for a type: 0 if type includes 0, otherwise first(T).
 (define (type-default ty)
   (cond
     ((not (pair? ty)) 0)
-    ((eq? (car ty) 'nat-type) (cadr ty))     ; lower bound = first(T)
-    ((eq? (car ty) 'int-type) (cadr ty))     ; lower bound = first(T)
+    ((eq? (car ty) 'nat-type) (cadr ty))     ; nat lo ≥ 0: lo=0 → 0, lo>0 → first(T)
+    ((eq? (car ty) 'int-type)                ; int[lo..hi]: 0 if lo≤0≤hi, else lo
+     (let ((lo (cadr ty)) (hi (caddr ty)))
+       (if (and (<= lo 0) (>= hi 0)) 0 lo)))
     ((eq? (car ty) 'bits-type) 0)            ; bits always includes 0
     ((eq? (car ty) 'sbits-type) 0)           ; sbits includes 0
     ((eq? (car ty) 'bool-type) 0)            ; false

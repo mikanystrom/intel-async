@@ -1,0 +1,15 @@
+(* Verify default initialization: bool defaults to false (0). *)
+interface DefaultInitBool;
+  type T <: process (+R : port nat[8]);
+end DefaultInitBool.
+module DefaultInitBool;
+  reveal T = process
+    chp {
+      var b : bool;
+    begin
+      print(b);
+      R!0
+    end
+    }
+  end;
+begin end DefaultInitBool.
