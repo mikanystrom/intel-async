@@ -98,7 +98,7 @@
               ;; Defer — handled in pass 2
               #f)
 
-             ((module module-extends)
+             ((module)
               ;; Defer — handled in pass 3
               #f)
 
@@ -528,33 +528,6 @@
 
                       (else #f))))
               (cddr decl)))))))
-     decls)
-
-    ;; === Pass 4: Process extends ===
-    (for-each
-     (lambda (decl)
-       (if (and (pair? decl) (eq? (car decl) 'module-extends))
-           (let* ((ext-name (cadr decl))
-                  (parent-name (caddr decl))
-                  (replacements (cdddr decl))
-                  ;; Find the parent module's process in our list
-                  (parent-proc (find-process-by-module parent-name
-                                                       (reverse processes))))
-             (if (not parent-proc)
-                 (elab-error (string-append
-                  "extends: parent module not found: " parent-name))
-                 ;; Copy parent subcells, apply replacements
-                 (let* ((parent-blocks (cddddr parent-proc))
-                        (new-blocks (apply-replacements parent-blocks
-                                                        replacements
-                                                        global-env))
-                        ;; Get port info from parent
-                        (parent-ports (cadddr parent-proc)))
-                   (set! processes
-                         (cons `(process ,ext-name "T"
-                                        ,parent-ports
-                                        ,@new-blocks)
-                               processes)))))))
      decls)
 
     ;; === Pass 3.5: Process imported module bodies ===
@@ -995,7 +968,7 @@
                          (if (and inst-ir (interface-record? inst-ir))
                              (let ((td (interface-record-lookup inst-ir type-name)))
                                (if (and td (pair? td)
-                                        (memq (car td) '(type-opaque type-def type-branded))
+                                        (memq (car td) '(type-opaque type-def))
                                         (pair? (caddr td))
                                         (eq? (car (caddr td)) 'process-type))
                                    `(ports ,@(cdr (caddr td)))

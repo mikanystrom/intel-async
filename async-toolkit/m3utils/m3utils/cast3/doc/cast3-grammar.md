@@ -23,7 +23,6 @@ top_level =
   | generic_module_decl
   | interface_inst
   | module_inst
-  | module_extends .
 ```
 
 ## 2. Interfaces
@@ -89,19 +88,7 @@ actual_list = actual { ',' actual } .
 actual = expr | ident .
 ```
 
-## 5. Extends / Replace
-
-```
-module_extends =
-    MODULE ident EXTENDS ident ';'
-      { replace_stmt | elab_loop | elab_if }
-    END ident '.' .
-
-replace_stmt =
-    REPLACE ident ':' type_expr ';' .
-```
-
-## 6. Imports
+## 5. Imports
 
 ```
 import_stmt =
@@ -109,7 +96,7 @@ import_stmt =
   | FROM ident IMPORT ident [ AS ident ] ';' .
 ```
 
-## 7. Interface Declarations
+## 6. Interface Declarations
 
 ```
 intf_decl =
@@ -154,7 +141,7 @@ ghost_var_decl =
     GHOST VAR ident ':' type_expr ';' .
 ```
 
-## 8. Reveal
+## 7. Reveal
 
 ```
 reveal_stmt =
@@ -163,7 +150,7 @@ reveal_stmt =
   | REVEAL ident '=' PROCESS process_body END ';' .
 ```
 
-## 9. Formal Parameters (in functions)
+## 8. Formal Parameters (in functions)
 
 ```
 formal_list = [ formal { ';' formal } ] .
@@ -175,7 +162,7 @@ direction = '-' | '+' | '+' '-' | (* empty *) .
 ident_list = ident { ',' ident } .
 ```
 
-## 10. Type Expressions
+## 9. Type Expressions
 
 ```
 type_expr =
@@ -196,7 +183,6 @@ type_expr =
   | ARRAY '[' expr '..' expr ']' OF type_expr
   | CHANNEL '(' type_expr ')'
   | REPRESENTS type_expr AS encoding
-  | BRANDED type_expr
   | ident
   | ident '.' ident .
 
@@ -219,7 +205,7 @@ encoding =
 enum_binding = ident '=' expr .
 ```
 
-## 11. Process Body
+## 10. Process Body
 
 ```
 process_body =
@@ -247,7 +233,7 @@ named_env =
     ident '{' { process_block } '}' .
 ```
 
-## 12. Subcells Statements
+## 11. Subcells Statements
 
 ```
 subcells_stmt =
@@ -284,13 +270,13 @@ port_binding_list = port_binding { ',' port_binding } .
 port_binding = expr | '{' expr_list '}' | '_' .
 
 elab_loop =
-    '<' ident ':' range ':' { subcells_stmt | replace_stmt | chp_stmt } '>' .
+    '<' ident ':' range ':' { subcells_stmt | chp_stmt } '>' .
 
 elab_if =
-    '[' expr '-' '>' { subcells_stmt | replace_stmt | chp_stmt } ']' .
+    '[' expr '-' '>' { subcells_stmt | chp_stmt } ']' .
 ```
 
-## 13. CHP Statements
+## 12. CHP Statements
 
 ```
 chp_body = [ chp_stmt_seq ] .
@@ -369,7 +355,7 @@ chp_elab_par_loop =
     '<' ',' ident ':' range ':' chp_body '>' .
 ```
 
-## 14. Expressions
+## 13. Expressions
 
 ```
 expr = or_expr .
@@ -445,7 +431,7 @@ reduce_loop =
 expr_list = [ expr { ',' expr } ] .
 ```
 
-## 15. Lvalue
+## 14. Lvalue
 
 ```
 lvalue = ident { lvalue_suffix } .
@@ -457,7 +443,7 @@ lvalue_suffix =
   | '.' ident .
 ```
 
-## 16. Range
+## 15. Range
 
 ```
 range = expr [ '..' expr ] .
@@ -465,31 +451,31 @@ range = expr [ '..' expr ] .
 
 When a single expression is given, the range is `0 .. expr-1`.
 
-## 17. PRS Body
+## 16. PRS Body
 
 PRS body is consumed as an opaque string (brace-matched) and
 passed to a separate PRS parser. The CAST-3 grammar does not
 define PRS productions.
 
-## 18. Reserved Words
+## 17. Reserved Words
 
 ```
 abstract   array      as         assert     assume
 begin      bits       bool       bytesize
 channel    chp        const      decode
-div        end        env        exports    extends
+div        end        env        exports
 external   false      first      from       function
 generic    ghost      gray       guarantee
 import     int        interface  invariant
 last       mod        module     nat
 of         onehot     ord
 peek       pred       print      process    prs
-record     recv       rep        replace    represents reveal
+record     recv       rep        represents reveal
 sbits      set        skip       slack      subcells   succ
 true       type       val        var
 ```
 
-## 19. Operators (by precedence, low to high)
+## 18. Operators (by precedence, low to high)
 
 ```
 |                    bitwise/logical or
@@ -503,7 +489,7 @@ true       type       val        var
 :: [] {} .           postfix (field, array, bit-range, qualified)
 ```
 
-## 20. Lexical Notes
+## 19. Lexical Notes
 
 - Identifiers: `[a-zA-Z_][a-zA-Z_0-9]*`
 - Integer literals: decimal or `0x` hex

@@ -107,10 +107,7 @@ inductive TypeExpr : Type where
   | arrayType      (lo hi : Expr) (elem : TypeExpr)
   | channelType    (data : TypeExpr)
   | representsType (abs : TypeExpr) (enc : EncodingStrategy)
-  | brandedType    (inner : TypeExpr)
-  -- M3-style process type with methods
   | openArrayType  (elem : TypeExpr)
-  | processTypeMethods (ports : List PortDecl) (methods : List MethodDecl)
 
 /-- Port declaration: `(port "Name" dir type)` -/
 inductive PortDecl : Type where
@@ -121,13 +118,7 @@ inductive PortDecl : Type where
 inductive FieldDecl : Type where
   | field (name : String) (ty : TypeExpr)
 
-/-- Process method declaration in process types -/
-inductive MethodDecl : Type where
-  | procMethod     (name : String) (ret : TypeExpr)
-  | taskMethod     (name : String) (ret : TypeExpr)
-  | methodOverride (name : String) (newTy : TypeExpr)
-
-end -- mutual: Expr, TypeExpr, PortDecl, FieldDecl, MethodDecl
+end -- mutual: Expr, TypeExpr, PortDecl, FieldDecl
 
 /-! ## Function formals (depends on TypeExpr only) -/
 
@@ -185,7 +176,6 @@ inductive SubcellStmt : Type where
   | elabLoop  (var : VarId) (lo hi : Expr) (body : List SubcellStmt)
   | elabIf    (guard : Expr) (body : List SubcellStmt)
   | alias     (lhs : String) (rhs : String)
-  | replace   (inst : String) (newTy : TypeExpr)
 
 /-! ## Process blocks: NamedEnv ↔ ProcessBlock (mutually recursive) -/
 
@@ -231,7 +221,6 @@ inductive Decl : Type where
   -- Type declarations
   | typeDef        (name : TypeId) (ty : TypeExpr)
   | typeOpaque     (name : TypeId) (ty : TypeExpr)
-  | typeBranded    (name : TypeId) (ty : TypeExpr)
   -- Constants
   | constDef       (name : VarId) (val : Expr)
   -- Functions (procedures: non-blocking)
@@ -281,10 +270,6 @@ inductive TopLevel : Type where
   | interfaceInst    (name : IntfId)
                      (generic : IntfId)
                      (actuals : List Expr)
-  | moduleExtends    (name : ModuleId)
-                     (parent : ModuleId)
-                     (replacements : List SubcellStmt)
-
 /-! ## Abstraction declarations (multi-level representation) -/
 
 /-- A guarantee clause in an abstraction declaration -/

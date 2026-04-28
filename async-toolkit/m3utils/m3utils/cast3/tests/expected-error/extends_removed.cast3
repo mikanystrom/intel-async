@@ -1,0 +1,15 @@
+(* extends keyword has been removed from the language *)
+interface Base;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end Base.
+
+module Base;
+  reveal T = process
+    chp { L?x; R!x }
+  end;
+begin
+end Base.
+
+(* ERROR: extends is no longer a keyword *)
+module Derived extends Base;
+end Derived.

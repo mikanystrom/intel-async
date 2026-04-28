@@ -50,28 +50,9 @@
 ;; --- Process type ---
 ;; ports is list of (port "name" direction type)
 ;; direction is one of the symbols: - + +-
-;; Optionally followed by (methods ...) clause(s)
 (define (make-process-type ports)  `(process-type ,@ports))
 
-;; Process type with methods:
-;; (process-type (port ...) ... (methods (proc-method ...) (task-method ...) ...))
-(define (make-process-type-with-methods ports methods)
-  `(process-type ,@ports (methods ,@methods)))
-
 (define (make-port name dir type)  `(port ,name ,dir ,type))
-
-;; Method constructors for process types
-;; proc-method: non-blocking (cannot send/recv)
-(define (make-proc-method name formals ret-type)
-  `(proc-method ,name ,formals ,ret-type))
-;; task-method: blocking (can send/recv)
-(define (make-task-method name formals ret-type)
-  `(task-method ,name ,formals ,ret-type))
-
-;; --- Branded type ---
-;; A branded type is structurally unique even if its inner type
-;; is structurally equal to another.
-(define (make-branded-type inner)  `(branded-type ,inner))
 
 ;; --- Represents type ---
 ;; abstract-type with an encoding strategy
@@ -130,7 +111,6 @@
 (define (open-array-type? t) (eq? (type-tag t) 'open-array-type))
 (define (channel-type? t)  (eq? (type-tag t) 'channel-type))
 (define (process-type? t)  (eq? (type-tag t) 'process-type))
-(define (branded-type? t)  (eq? (type-tag t) 'branded-type))
 (define (represents-type? t) (eq? (type-tag t) 'represents-type))
 (define (nil-type? t)      (eq? (type-tag t) 'nil-type))
 (define (string-type? t)   (eq? (type-tag t) 'string-type))
@@ -145,7 +125,7 @@
                         nat-type int-type bits-type sbits-type
                         record-type enum-type set-type array-type
                         open-array-type channel-type process-type
-                        branded-type represents-type
+                        represents-type
                         nil-type string-type shared-type))))
 
 
@@ -206,30 +186,19 @@
         ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
         (else (filter pred (cdr lst)))))
 
-;; process-type — list of (port ...), (strap-port ...), and optionally (methods ...)
-;; process-ports returns only regular port entries (not strap-port or methods)
+;; process-type — list of (port ...) and (strap-port ...)
+;; process-ports returns only regular port entries (not strap-port)
 (define (process-ports t)
   (filter (lambda (x) (and (pair? x) (eq? (car x) 'port))) (cdr t)))
 ;; process-strap-ports returns only strap-port entries
 (define (process-strap-ports t)
   (filter (lambda (x) (and (pair? x) (eq? (car x) 'strap-port))) (cdr t)))
-;; process-methods returns method entries from (methods ...) clauses
-(define (process-methods t)
-  (let loop ((items (cdr t)) (acc '()))
-    (if (null? items) acc
-        (let ((item (car items)))
-          (if (and (pair? item) (eq? (car item) 'methods))
-              (loop (cdr items) (append acc (cdr item)))
-              (loop (cdr items) acc))))))
 (define (port-name p)      (cadr p))
 (define (port-dir p)       (caddr p))
 (define (port-type p)      (cadddr p))
 
 ;; shared-type
 (define (shared-inner-type t) (cadr t))
-
-;; branded-type
-(define (branded-inner t)  (cadr t))
 
 ;; represents-type
 (define (represents-abs t)      (cadr t))
@@ -333,9 +302,6 @@
     (bitsize (shared-inner-type t)))
 
    ((process-type? t)  #f)   ;; processes have no fixed bit width
-
-   ((branded-type? t)
-    (bitsize (branded-inner t)))
 
    ((represents-type? t)
     (let ((enc (represents-encoding t))
@@ -648,7 +614,6 @@
              "; ")))
    ((string-type? t) "string")
    ((shared-type? t) (format "shared ~a" (type->string (shared-inner-type t))))
-   ((branded-type? t) (format "branded ~a" (type->string (branded-inner t))))
    ((represents-type? t)
     (format "represents ~a as ~a"
             (type->string (represents-abs t))

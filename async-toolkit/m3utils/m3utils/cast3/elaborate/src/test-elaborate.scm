@@ -104,17 +104,6 @@
     (test-equal "port count" 3 (length (process-ports pt)))
     (test-equal "port L dir" '- (raw-port-dir (car (process-ports pt)))))
 
-  (test-section "Branded type")
-  (let* ((inner (make-nat-type 0 255))
-         (br1 (make-branded-type inner))
-         (br2 (make-branded-type inner)))
-    (test-assert "branded-type?" (branded-type? br1))
-    (test-assert "branded inner" (nat-type? (branded-inner br1)))
-    ;; Two branded types with same inner are NOT equal
-    (test-assert "branded not equal" (not (type-equal? br1 br2)))
-    ;; Same branded IS equal to itself
-    (test-assert "branded self-equal" (type-equal? br1 br1)))
-
   (test-section "Represents type")
   (let* ((en (make-enum-type '("idle" "running" "done")))
          (rep-oh (make-represents-type en (make-encoding-named "onehot")))
@@ -512,47 +501,6 @@
 
 
 ;; ===================================================================
-;; Process type method tests
-;; ===================================================================
-
-(define (test-process-methods)
-  (test-section "Process type methods")
-
-  ;; Test: process type with methods
-  (let* ((pt `(process-type
-                (port "In" - (bits-type 8))
-                (port "Out" + (bits-type 8))
-                (methods
-                  (proc-method "bytewidth" (formals) (nat-unbounded))
-                  (task-method "drain" (formals) (bool-type))))))
-    (test-assert "process-type?" (process-type? pt))
-    (test-equal "port count (methods excluded)" 2
-                (length (process-ports pt)))
-    (test-equal "method count" 2
-                (length (process-methods pt)))
-    (test-equal "first port name" "In"
-                (port-name (car (process-ports pt))))
-    ;; Method lookup
-    (let ((methods (process-methods pt)))
-      (test-assert "proc-method in methods"
-                   (and (pair? (car methods))
-                        (eq? (car (car methods)) 'proc-method)))
-      (test-assert "task-method in methods"
-                   (and (pair? (cadr methods))
-                        (eq? (car (cadr methods)) 'task-method)))))
-
-  ;; Test: process type without methods (backward compat)
-  (let* ((pt (make-process-type
-              (list (make-port "L" '- (make-bits-type 32))
-                    (make-port "R" '+ (make-bits-type 32))))))
-    (test-assert "process-type? (no methods)" (process-type? pt))
-    (test-equal "port count (no methods)" 2
-                (length (process-ports pt)))
-    (test-equal "method count (no methods)" 0
-                (length (process-methods pt)))))
-
-
-;; ===================================================================
 ;; Blocking enforcement tests
 ;; ===================================================================
 
@@ -643,14 +591,6 @@
       (test-assert "traditional CHP resolves to seq"
                    (and (pair? resolved) (eq? (car resolved) 'seq)))))
 
-  ;; Test: process-type without methods still works
-  (let* ((pt (make-process-type
-              (list (make-port "L" '- (make-bits-type 8))
-                    (make-port "R" '+ (make-bits-type 8))))))
-    (test-assert "process-type without methods works" (process-type? pt))
-    (test-equal "backward compat port count" 2
-                (length (process-ports pt))))
-
   ;; Test: chp-block (old begin...end) still works
   (let* ((env (make-env #f))
          (item '(chp-block (skip) (skip))))
@@ -676,7 +616,6 @@
   (test-env)
   (test-generics)
   (test-m3-blocks)
-  (test-process-methods)
   (test-blocking-enforcement)
   (test-port-keyword)
   (test-backward-compat)

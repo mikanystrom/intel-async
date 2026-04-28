@@ -267,7 +267,7 @@
                              (emit-module-parameter! mod-id pname ptype))))
                      (cdr params))))))
 
-           ((module module-extends)
+           ((module)
             ;; (module "Name" (exports ...) decl ...)
             (let* ((name (cadr decl))
                    (mod-id (emit-module! name (string-append "module " name))))
@@ -498,8 +498,6 @@
                          (if (null? ms) s
                              (loop (cdr ms) (string-append s (if (string=? s "") "" ",")
                                                            (stringify (car ms)))))) "}"))
-   ((eq? (car texpr) 'branded-type)
-    (string-append "branded " (format-type-short (cadr texpr))))
    ((eq? (car texpr) 'process-type)
     "process")
    (else (stringify texpr))))

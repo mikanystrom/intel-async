@@ -416,9 +416,6 @@
           ;; process-type: not a data type in cspc
           ((process-type) '(integer #f #f () ()))
 
-          ;; branded-type: unwrap
-          ((branded-type) (convert-type-to-csp (cadr ty)))
-
           ;; represents-type: use the underlying abstract type
           ((represents-type) (convert-type-to-csp (cadr ty)))
 

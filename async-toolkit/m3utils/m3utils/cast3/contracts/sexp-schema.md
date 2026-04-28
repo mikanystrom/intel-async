@@ -78,13 +78,6 @@ If `exports` is omitted, it defaults to `(exports "Name")`.
 Equivalent to `interface Name = Generic(actual, ...) end Name.` and
 `module Name = Generic(actual, ...) end Name.` respectively.
 
-## Extends
-
-```scheme
-(module-extends "Name" "ParentModule"
-  replace ...)
-```
-
 ## Imports
 
 ```scheme
@@ -134,22 +127,6 @@ Port arrays declare multiple ports indexed by a range:
 Each `Name[i]` is a separate port with its own channel.  In CHP,
 `Name[i]!expr` and `Name[i]?lvalue` access the i-th port.  This
 is distinct from a port carrying an array type (which is one channel).
-
-Process types may include a methods clause (M3-style objects):
-
-```scheme
-(process-type
-  (port "In" - (bits-type 8))
-  (port "Out" + (bits-type 8))
-  (methods
-    (proc-method "bytewidth" (formals) (nat-unbounded))
-    (task-method "drain" (formals) (bool-type))))
-```
-
-Method kinds:
-- `proc-method`: non-blocking, cannot send/recv/probe
-- `task-method`: blocking, can access ports (send/recv/probe)
-- `method-override`: overrides inherited method (kind from parent)
 
 ### Constant
 
@@ -330,12 +307,6 @@ where each `block` is one of:
 (alias "LHS" "RHS")
 ```
 
-### Replace (inside extends)
-
-```scheme
-(replace "InstanceName" new-process-type-expr)
-```
-
 ## CHP Statements
 
 ```scheme
@@ -363,16 +334,9 @@ where each `block` is one of:
 ;; M3-style nested block (decls before begin...end)
 (block (decls decl ...) (body stmt ...))
 
-;; Method call on process instance
-(method-call obj-expr "method-name" arg-expr ...)
-
 ;; Nested procedure/task declarations (inside chp or block decls)
 (chp-proc-def "name" (formals formal ...) ret-type body-stmt)
 (chp-task-def "name" (formals formal ...) ret-type body-stmt)
-
-;; Method reveal (inside process body)
-(reveal-proc-method "name" body-stmt)
-(reveal-task-method "name" body-stmt)
 ```
 
 ## CHP Expressions

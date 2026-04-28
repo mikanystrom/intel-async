@@ -105,8 +105,8 @@
                `(channel-type ,data-type))))
 
         ((process-type)
-         ;; process-type children are (port ...), (strap-port ...), or (methods ...).
-         ;; Resolve port/strap types; pass methods through.
+         ;; process-type children are (port ...) or (strap-port ...).
+         ;; Resolve port/strap types.
          `(process-type ,@(map (lambda (p)
                                  (cond
                                   ((and (pair? p) (eq? (car p) 'port))
@@ -117,22 +117,8 @@
                                                 ,(resolve-type (cadddr p) env)))
                                   ((and (pair? p) (eq? (car p) 'strap-port-array))
                                    p)  ;; pass through for now
-                                  ((and (pair? p) (eq? (car p) 'methods))
-                                   (resolve-methods p env))
                                   (else p)))
                                (cdr texpr))))
-
-        ;; subtype-process: (subtype-process (parent intf type) (methods ...))
-        ;; Records inheritance from a parent process type with optional
-        ;; method overrides and additions. Passes through; the elaborator
-        ;; will use this for method resolution in Pass 5.
-        ((subtype-process)
-         `(subtype-process ,@(map (lambda (p)
-                                    (cond
-                                     ((and (pair? p) (eq? (car p) 'methods))
-                                      (resolve-methods p env))
-                                     (else p)))
-                                  (cdr texpr))))
 
         ;; Nil type: zero-width (synchronization-only channels)
         ((nil-type) texpr)
@@ -143,9 +129,6 @@
         ;; Shared type: resolve the inner data type
         ((shared-type)
          `(shared-type ,(resolve-type (cadr texpr) env)))
-
-        ((branded-type)
-         `(branded-type ,(resolve-type (cadr texpr) env)))
 
         ((represents-type)
          `(represents-type ,(resolve-type (cadr texpr) env)
@@ -161,12 +144,6 @@
             ;; If it resolves to a type-opaque, keep as process-type
             ((and (pair? v) (eq? (car v) 'type-opaque))
              (resolve-type (caddr v) env))
-            ;; If it resolves to a type-branded declaration, the type itself
-            ;; is branded — return the ORIGINAL declaration object as a
-            ;; branded-type.  This preserves identity: each type-branded
-            ;; declaration creates a distinct branded type.
-            ((and (pair? v) (eq? (car v) 'type-branded))
-             v)  ;; return the declaration itself as the "type" — identity-based
             ;; If it's already a concrete type, return it
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
@@ -191,7 +168,6 @@
              (resolve-type (caddr v) env))
             ((and (pair? v) (eq? (car v) 'type-opaque))
              (resolve-type (caddr v) env))
-            ((and (pair? v) (eq? (car v) 'type-branded)) v)
             ;; Module used as type — error
             ((and (pair? v) (eq? (car v) 'module))
              (elab-error (string-append
@@ -235,7 +211,6 @@
                (resolve-type (caddr v) env))
               ((and (pair? v) (eq? (car v) 'type-opaque))
                (resolve-type (caddr v) env))
-              ((and (pair? v) (eq? (car v) 'type-branded)) v)
               (else texpr)))))
 
         ;; inst-qualified-type / inst-type: Interface(params).T
@@ -292,7 +267,7 @@
                                    (cond
                                     ((null? items) #f)
                                     ((and (pair? (car items))
-                                          (memq (caar items) '(type-def type-opaque type-branded))
+                                          (memq (caar items) '(type-def type-opaque))
                                           (string=? (cadr (car items)) type-name))
                                      (caddr (car items)))
                                     (else (find-loop (cdr items)))))))
@@ -317,29 +292,6 @@
         ;; Value that's been substituted (a raw number) — return as-is
         (else
          (if (number? texpr) texpr texpr)))))))
-
-;; Resolve method signatures inside a (methods ...) clause on a
-;; process-type or subtype-process. Each method is:
-;;   (proc-method name formals ret-type)
-;;   (task-method name formals ret-type)
-;;   (method-override name body-stmt)
-;; For proc/task methods, resolve the formal types and return type.
-;; method-override is passed through (body already resolved by parser).
-(define (resolve-methods methods-clause env)
-  `(methods
-    ,@(map (lambda (m)
-             (cond
-              ((and (pair? m) (memq (car m) '(proc-method task-method)))
-               (let ((name (cadr m))
-                     (formals (caddr m))
-                     (ret-type (cadddr m)))
-                 `(,(car m) ,name
-                            ,(resolve-formals formals env)
-                            ,(resolve-type ret-type env))))
-              ((and (pair? m) (eq? (car m) 'method-override))
-               m)  ;; body is opaque at this stage
-              (else m)))
-           (cdr methods-clause))))
 
 ;; Resolve types in a (formals (formal name dir type) ...) clause
 (define (resolve-formals formals-clause env)
@@ -702,10 +654,6 @@
         ((block)
          (resolve-chp-item expr env))
 
-        ;; Method call in expression context
-        ((method-call)
-         (resolve-chp-item expr env))
-
         ;; Default — recurse on all children
         (else
          (map (lambda (x) (resolve-expr x env)) expr)))))))
@@ -964,9 +912,6 @@
 
 (define (resolve-process-body body env)
   ;; body is a list of blocks: (chp ...), (subcells ...), (prs ...), (env ...)
-  ;; M3-style also adds:
-  ;;   (reveal-proc-method name body-stmt)  — method body for a declared proc
-  ;;   (reveal-task-method name body-stmt)  — method body for a declared task
   (map (lambda (block)
          (if (not (pair? block)) block
              (case (car block)
@@ -984,13 +929,6 @@
                                                ,@(resolve-process-body (cddr ne) env))
                                    ne))
                              (cdr block))))
-               ;; Method reveals: resolve the body in the process env
-               ((reveal-proc-method)
-                `(reveal-proc-method ,(cadr block)
-                                     ,(resolve-expr (caddr block) env)))
-               ((reveal-task-method)
-                `(reveal-task-method ,(cadr block)
-                                     ,(resolve-expr (caddr block) env)))
                (else block))))
        body))
 
@@ -1052,13 +990,6 @@
                       (cdr body-clause))))
            `(block (decls ,@resolved-decls)
                    (body ,@resolved-body))))
-
-        ;; Method call: (method-call obj method-name args ...)
-        ((method-call)
-         (let ((obj (resolve-expr (cadr item) env))
-               (method-name (caddr item))
-               (args (map (lambda (a) (resolve-expr a env)) (cdddr item))))
-           `(method-call ,obj ,method-name ,@args)))
 
         (else
          (resolve-expr item env)))))
