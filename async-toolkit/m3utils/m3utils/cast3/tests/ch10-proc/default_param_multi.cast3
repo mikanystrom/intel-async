@@ -1,0 +1,20 @@
+(* Multiple default parameters *)
+interface DefaultParamMulti;
+  type T <: process (+R : port nat[8]);
+end DefaultParamMulti.
+
+module DefaultParamMulti;
+  procedure foo(-z : nat; -x : nat := 0; -y : nat := 1) : nat =
+    begin print(x); print(y); print(z); foo := 0 end foo;
+
+  reveal T = process
+    chp {
+      begin
+        foo(42);
+        foo(30, 10, 20);
+        R!0
+      end
+    }
+  end;
+begin
+end DefaultParamMulti.

@@ -1,0 +1,16 @@
+(* Parser test for ghost seq of T type *)
+interface GhostSeqTest;
+  type T <: process ();
+end GhostSeqTest.
+
+module GhostSeqTest;
+  reveal T = process
+    chp {
+      ghost var trace : ghost seq of nat;
+      begin
+        skip
+      end
+    }
+  end;
+begin
+end GhostSeqTest.
