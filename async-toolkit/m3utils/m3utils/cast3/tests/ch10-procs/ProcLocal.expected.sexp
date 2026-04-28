@@ -6,5 +6,6 @@
   (module "ProcLocal" (exports "ProcLocal")
     (reveal (ident "T") (process
       (chp
-        (seq (chp-proc-def "inc" (formals (formal "x" - (nat-unbounded))) (nat-unbounded) (assign (ident "inc") (add (ident "x") (int-lit 1)))) (chp-block (seq (var-decl "v" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "v")) (send (ident "R") (call "inc" (ident "v")))))))))))))
+        (chp-proc-def "inc" (formals (formal "x" - (nat-unbounded))) (nat-unbounded) (assign (ident "inc") (add (ident "x") (int-lit 1))))
+        (chp-block (seq (var-decl "v" (nat-sugar-type (int-lit 8))) (loop
+          (seq (recv (ident "L") (ident "v")) (send (ident "R") (call "inc" (ident "v"))))))))))))

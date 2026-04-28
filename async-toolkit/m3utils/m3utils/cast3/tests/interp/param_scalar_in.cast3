@@ -1,0 +1,23 @@
+(* param_scalar_in: - parameter — pass by value, caller unchanged *)
+interface ParamScalarIn;
+  type T <: process (+R : port nat[8]);
+end ParamScalarIn.
+
+module ParamScalarIn;
+  reveal T = process
+    chp {
+      procedure inc_copy(- x : nat[8]) : nat[8] =
+        begin
+          inc_copy := x + 1
+        end;
+      var v, r : nat[8];
+      begin
+        v := 10;
+        r := inc_copy(v);
+        print(v);
+        print(r);
+        R!r
+      end
+    }
+  end;
+begin end ParamScalarIn.

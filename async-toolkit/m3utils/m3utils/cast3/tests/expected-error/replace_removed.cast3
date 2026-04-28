@@ -1,0 +1,11 @@
+(* replace keyword has been removed from the language *)
+interface Cell;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end Cell.
+
+module Chain;
+  import Cell;
+  (* ERROR: replace is no longer a keyword *)
+  replace a : Cell.T;
+begin
+end Chain.

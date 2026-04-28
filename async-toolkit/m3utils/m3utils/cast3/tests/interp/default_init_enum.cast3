@@ -1,0 +1,16 @@
+(* Verify default initialization: enum defaults to first value (ordinal 0). *)
+interface DefaultInitEnum;
+  type Color = {red, green, blue};
+  type T <: process (+R : port nat[8]);
+end DefaultInitEnum.
+module DefaultInitEnum;
+  reveal T = process
+    chp {
+      var c : Color;
+    begin
+      print(c);
+      R!0
+    end
+    }
+  end;
+begin end DefaultInitEnum.

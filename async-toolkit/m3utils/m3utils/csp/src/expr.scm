@@ -111,6 +111,18 @@
       (array-access-base (array-accessee x))
       x))
 
+;; Array slice: (array-slice base lo hi)
+(define (array-slice? x)
+  (and (pair? x) (eq? 'array-slice (car x))))
+
+(define (array-slice-base x)
+  (if (not (array-slice? x))
+      (error "array-slice-base : not an array slice : " x)
+      (cadr x)))
+
+(define (array-slice-lo x) (caddr x))
+(define (array-slice-hi x) (cadddr x))
+
 (define (peel-array t)
   (if (or (not (pair? t))
           (not (eq? 'array (car t))))

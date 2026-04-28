@@ -1,0 +1,12 @@
+(* ghost set of process type — illegal, no decidable equality *)
+interface GhostSetProcess;
+  type T <: process ();
+end GhostSetProcess.
+module GhostSetProcess;
+  reveal T = process
+    chp {
+      ghost var procs : ghost set of process();
+      begin skip end
+    }
+  end;
+begin end GhostSetProcess.

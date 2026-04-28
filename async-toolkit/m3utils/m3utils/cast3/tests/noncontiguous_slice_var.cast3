@@ -1,0 +1,20 @@
+(* Negative: passing bit-range as +- parameter — not a valid designator *)
+interface NoncontiguousSliceVar;
+  type T <: process (-L : port bits[8]);
+end NoncontiguousSliceVar.
+
+module NoncontiguousSliceVar;
+  reveal T = process (-L : port bits[8]) =
+  chp {
+    procedure process_bits(+- x : bits[4]) =
+      begin
+        x := x + 1
+      end;
+    var v : bits[8];
+    begin
+      L ? v;
+      process_bits(v{3:0})
+    end
+  }
+  end;
+begin end NoncontiguousSliceVar.

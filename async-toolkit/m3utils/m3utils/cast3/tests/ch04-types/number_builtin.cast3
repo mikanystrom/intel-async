@@ -1,0 +1,16 @@
+(* Ch4: number() built-in — returns element count *)
+interface NumberBuiltin;
+  type T <: process (+R : port nat[8]);
+end NumberBuiltin.
+
+module NumberBuiltin;
+  reveal T = process
+    chp {
+      var a : array [0..15] of nat[8];
+      begin
+        R!(number(a))
+      end
+    }
+  end;
+begin
+end NumberBuiltin.

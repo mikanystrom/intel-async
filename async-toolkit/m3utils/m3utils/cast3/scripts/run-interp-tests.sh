@@ -82,6 +82,7 @@ normalize_output() {
         -e '/^=== CHP-3 Interpreter ===/d' \
         -e '/^step limit/d' \
         -e 's/[[:space:]]*$//' \
+        -e 's|/tmp/run_interp_[0-9]*\.sexp|/tmp/run_interp_PID.sexp|g' \
         "$1" | awk 'NF || prev { print; prev = NF }'
 }
 

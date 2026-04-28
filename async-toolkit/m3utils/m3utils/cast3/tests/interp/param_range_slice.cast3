@@ -1,0 +1,24 @@
+(* param_range_slice: array slice a[1..2] creates view, prints elements *)
+interface ParamRangeSlice;
+  type T <: process (+R : port nat[8]);
+end ParamRangeSlice.
+
+module ParamRangeSlice;
+  reveal T = process
+    chp {
+      var arr : array [0..3] of nat[8];
+      var s : nat[8];
+      begin
+        arr[0] := 10;
+        arr[1] := 20;
+        arr[2] := 30;
+        arr[3] := 40;
+        s := arr[1..2][0];
+        print(s);
+        s := arr[1..2][1];
+        print(s);
+        R!s
+      end
+    }
+  end;
+begin end ParamRangeSlice.

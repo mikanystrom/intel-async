@@ -1,0 +1,9 @@
+(* underscore in send context — legal *)
+interface UnderscoreSend;
+  type T <: process (+R : port bits[8]);
+end UnderscoreSend.
+module UnderscoreSend;
+  reveal T = process
+    chp { begin R!_ end }
+  end;
+begin end UnderscoreSend.

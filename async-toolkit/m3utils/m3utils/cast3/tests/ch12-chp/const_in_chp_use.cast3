@@ -1,0 +1,20 @@
+(* Constants inside CHP — runtime use test *)
+interface ConstUse;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ConstUse.
+
+module ConstUse;
+  reveal T = process
+    chp {
+      var
+        const OFFSET = 10;
+        const SCALE = 3;
+        x : nat[8];
+      begin
+        L?x;
+        print(x * SCALE + OFFSET)
+      end
+    }
+  end;
+begin
+end ConstUse.

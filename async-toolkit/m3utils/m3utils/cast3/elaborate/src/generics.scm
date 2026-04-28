@@ -169,7 +169,7 @@
 
 ;; Unwrap type-def / type-opaque / const-def wrappers to get the value
 (define (unwrap-decl v)
-  (if (and (pair? v) (memq (car v) '(type-def type-opaque type-branded)))
+  (if (and (pair? v) (memq (car v) '(type-def type-opaque)))
       (caddr v)    ;; extract the type body from (type-def "Name" type-body)
       (if (and (pair? v) (eq? (car v) 'const-def))
           (caddr v)  ;; extract the value from (const-def "Name" value)

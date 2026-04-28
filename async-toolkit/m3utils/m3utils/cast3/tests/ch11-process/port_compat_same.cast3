@@ -1,0 +1,22 @@
+(* port binding with same type — legal *)
+interface PcsBuf;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PcsBuf.
+module PcsBuf;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!x end }
+  end;
+begin end PcsBuf.
+interface PortCompatSame;
+  type T <: process (-In : port bits[8]; +Out : port bits[8]);
+end PortCompatSame.
+module PortCompatSame;
+  import PcsBuf;
+  reveal T = process
+    subcells {
+      var c := new(channel(bits[8]));
+      var b1 := new(PcsBuf.T(In, c));
+      var b2 := new(PcsBuf.T(c, Out));
+    }
+  end;
+begin end PortCompatSame.

@@ -1366,6 +1366,13 @@
              "."
              (m3-ident (member-accesser designator))))
         
+        ;; CHP-3: array-slice → SUBARRAY(base, lo, hi-lo+1)
+        ((and (pair? designator) (eq? (car designator) 'array-slice))
+         (let ((base (m3-format-designator pc (cadr designator)))
+               (lo   (m3-compile-native-value pc (caddr designator)))
+               (hi   (m3-compile-native-value pc (cadddr designator))))
+           (sa "SUBARRAY(" base ", " lo ", " hi " - " lo " + 1)")))
+
         ;; CHP-3: bare integer literal in array-assign RHS context
         ((and (chp3-mode?) (number? designator))
          (number->string designator))

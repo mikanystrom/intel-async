@@ -1,0 +1,25 @@
+(* param_array_in: - array — pass by value, caller unchanged *)
+interface ParamArrayIn;
+  type T <: process (+R : port nat[8]);
+end ParamArrayIn.
+
+module ParamArrayIn;
+  reveal T = process
+    chp {
+      procedure sum2(- a : array [0..1] of nat[8]) : nat[8] =
+        begin
+          sum2 := a[0] + a[1]
+        end;
+      var arr : array [0..1] of nat[8];
+      var r : nat[8];
+      begin
+        arr[0] := 3;
+        arr[1] := 7;
+        r := sum2(arr);
+        print(arr[0]);
+        print(r);
+        R!r
+      end
+    }
+  end;
+begin end ParamArrayIn.

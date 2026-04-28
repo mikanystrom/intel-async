@@ -101,13 +101,14 @@ formal_list:
 
 formal:
   dir_before_ident         formal_direction ident_list ':' type_expr
+  dir_before_ident_default formal_direction ident_list ':' type_expr T_ASSIGN expr
 
 process_block_list:
   empty
   cons                     process_block_list process_block
 
 process_block:
-  chp                      T_CHP '{' chp_body '}'
+  chp                      T_CHP '{' chp_top_decls chp_body '}'
   subcells                 T_SUBCELLS '{' subcells_stmt_list '}'
   prs                      T_PRS '{' prs_items '}'
   env                      T_ENV '{' named_env_list '}'
@@ -212,6 +213,10 @@ type_expr:
   map                      T_MAP T_FROM type_expr T_TO type_expr
   seq                      T_SEQ T_OF type_expr
   set                      T_SET T_OF type_expr
+  ghost_option             T_GHOST T_OPTION type_expr
+  ghost_map                T_GHOST T_MAP T_FROM type_expr T_TO type_expr
+  ghost_seq                T_GHOST T_SEQ T_OF type_expr
+  ghost_set                T_GHOST T_SET T_OF type_expr
   array                    T_ARRAY type_expr T_OF type_expr
   open_array               T_ARRAY T_OF type_expr
   subrange                 '[' expr T_DOTDOT expr ']'
@@ -272,6 +277,14 @@ enum_binding:
   hex_val                  T_IDENT '=' T_HEX_LIT
   based_val                T_IDENT '=' T_BASED_LIT
 
+chp_top_decls:
+  empty
+  cons                     chp_top_decls chp_top_decl
+
+chp_top_decl:
+  proc_def                 T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END ';'
+  task_def                 T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END ';'
+
 chp_body:
   empty
   yes                      chp_stmt_seq
@@ -295,7 +308,7 @@ chp_atomic:
   sel                      '[' guard_list ']'
   simple_if                T_HASHBRACKET guard_list ']'
   loop                     '*' '[' chp_body ']'
-  loop_guarded             '*' '[' expr T_ARROW chp_body ']'
+  loop_guarded             '*' '[' guard_list ']'
   paren                    '(' chp_stmt_seq ')'
   ghost_var_decl           T_GHOST T_VAR ident_list ':' type_expr
   ghost_var_decl_init      T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr
@@ -306,8 +319,6 @@ chp_atomic:
   chp_repl_det             '(' T_DBRACKET T_IDENT ':' range ':' guard_list ')'
   chp_block                T_BEGIN chp_body T_END
   chp_var_block            T_VAR var_block_items T_BEGIN chp_body T_END
-  chp_proc_def             T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END
-  chp_task_def             T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END
 
 chp_lval_suffix:
   assign                   T_ASSIGN expr
@@ -342,11 +353,17 @@ var_block_item:
   ghost                    T_GHOST T_VAR ident_list ':' type_expr ';'
   ghost_init               T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
   ghost_infer              T_GHOST T_VAR ident_list T_ASSIGN expr ';'
+  const_decl               T_CONST T_IDENT '=' expr ';'
 
 guard_list:
-  single                   guard
-  nondet_cons              guard_list ':' guard
-  det_cons                 guard_list T_DBRACKET guard
+  single                   guard_element
+  nondet_cons              guard_list ':' guard_element
+  det_cons                 guard_list T_DBRACKET guard_element
+
+guard_element:
+  plain                    guard
+  repl_det                 '(' T_DBRACKET T_IDENT ':' range ':' guard ')'
+  repl_nondet              '(' ':' T_IDENT ':' range ':' guard ')'
 
 guard:
   x                        expr T_ARROW chp_stmt_seq
@@ -442,6 +459,7 @@ primary_expr:
   bitsize                  T_BITSIZE '(' expr ')'
   bytesize                 T_BYTESIZE '(' expr ')'
   abstract                 T_ABSTRACT '(' expr ')'
+  number                   T_NUMBER '(' expr ')'
   unpack_typed             T_UNPACK '(' expr ',' expr ')'
   none                     T_NONE
   reduce_add               '(' '+' T_IDENT ':' range ':' expr ')'
@@ -472,6 +490,7 @@ lvalue:
   ident                    T_IDENT
   field                    lvalue '.' T_IDENT
   array                    lvalue '[' expr ']'
+  range_slice              lvalue '[' expr T_DOTDOT expr ']'
   bitrange                 lvalue '{' expr ':' expr '}'
 
 pragma_arg_list:

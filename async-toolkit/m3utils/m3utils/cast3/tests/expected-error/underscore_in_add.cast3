@@ -1,0 +1,9 @@
+(* underscore in addition — illegal: _ not allowed in subexpressions *)
+interface UnderscoreInAdd;
+  type T <: process (+R : port bits[8]);
+end UnderscoreInAdd.
+module UnderscoreInAdd;
+  reveal T = process
+    chp { var x : bits[8]; begin x := _ + 1 end }
+  end;
+begin end UnderscoreInAdd.

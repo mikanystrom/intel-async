@@ -1,0 +1,27 @@
+(* Ch10: open array formal parameter *)
+interface OpenArrayFormal;
+  type T <: process (-L : port nat[8]);
+end OpenArrayFormal.
+
+module OpenArrayFormal;
+  procedure sum(- a : array of nat[8]) : nat[8] =
+    begin
+      var s : nat[8];
+      begin
+        s := a[0];
+        s := s + a[1]
+      end
+    end;
+
+  reveal T = process
+    chp {
+      var data : array [0..3] of nat[8];
+      var r : nat[8];
+      begin
+        L ? data[0];
+        r := sum(data)
+      end
+    }
+  end;
+begin
+end OpenArrayFormal.

@@ -1,0 +1,19 @@
+(* Multi-guard repetition: *[ g1 -> S1 [] g2 -> S2 ] *)
+(* Exits when no guard is true *)
+interface MultiGuardLoop;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end MultiGuardLoop.
+module MultiGuardLoop;
+  reveal T = process
+    chp {
+      var a : bits[8]; var b : bits[8];
+      begin
+        L?a; L?b;
+        *[ a > 0 -> a--
+        [] b > 0 -> b--
+        ];
+        R!a; R!b
+      end
+    }
+  end;
+begin end MultiGuardLoop.

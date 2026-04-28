@@ -7,14 +7,15 @@ end BlockNest.
 module BlockNest;
   reveal T = process
     chp {
-      var x : bits[8];
-    begin
       procedure inc(-v : bits[8]) : bits[8] = begin
         inc := v + 1
       end;
       procedure dbl(-v : bits[8]) : bits[8] = begin
         dbl := v + v
       end;
+
+      var x : bits[8];
+      begin
       *[ L?x;
          [ x < 128 -> var tmp : bits[8]; begin tmp := dbl(x); R!tmp end
          : x >= 128 -> R!inc(x)

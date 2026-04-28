@@ -84,7 +84,18 @@
              (text (get-function-text func)))
     (if (null? cp)
         text
-        (loop (cdr cp)
-              (rename-id text
-                         (car cp)
-                         (symbol-append (car cp) sfx)))))))
+        (let* ((id    (car cp))
+               ;; CHP-3 CBR: if this identifier has a CBR alias,
+               ;; substitute with the actual designator's root id
+               ;; instead of appending suffix.
+               (alias (cbr-alias-lookup id))
+               (new-id (if alias
+                           ;; Extract root identifier from the actual
+                           ;; expression. For (id x), use x directly.
+                           ;; For complex designators, use the root.
+                           (if (and (pair? alias) (eq? (car alias) 'id))
+                               (cadr alias)
+                               (symbol-append id sfx))
+                           (symbol-append id sfx))))
+          (loop (cdr cp)
+                (rename-id text id new-id)))))))

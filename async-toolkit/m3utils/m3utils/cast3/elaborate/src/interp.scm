@@ -262,7 +262,9 @@
   (and (pair? v) (eq? (car v) 'ref-cell)))
 
 (define (ref-cell-read rc)
-  (vector-ref (cadr rc) 0))
+  ;; Chase ref-cell chain until we reach a plain value.
+  (let ((v (vector-ref (cadr rc) 0)))
+    (if (ref-cell? v) (ref-cell-read v) v)))
 
 (define (ref-cell-write! rc val)
   ;; Chase ref-cell chain: if the target box contains another ref-cell,
@@ -272,6 +274,42 @@
       (if (ref-cell? current)
           (ref-cell-write! current val)
           (vector-set! box 0 val)))))
+
+;; ---- Array-slice view ----
+;; A view into a contiguous sub-range of a vec-array.
+;; (array-slice-view source-vec-array offset length)
+;; Reads and writes are forwarded to the source array with offset applied.
+(define (make-array-slice-view arr offset length)
+  (list 'array-slice-view arr offset length))
+
+(define (array-slice-view? v)
+  (and (pair? v) (eq? (car v) 'array-slice-view)))
+
+(define (array-slice-view-source v) (cadr v))
+(define (array-slice-view-offset v) (caddr v))
+(define (array-slice-view-length v) (cadddr v))
+
+(define (array-slice-view-ref v idx)
+  (let ((src (array-slice-view-source v))
+        (off (array-slice-view-offset v)))
+    (if (vec-array? src)
+        (vec-array-ref src (+ off idx))
+        (error "array-slice-view-ref: source is not a vec-array"))))
+
+(define (array-slice-view-set! v idx val)
+  (let ((src (array-slice-view-source v))
+        (off (array-slice-view-offset v)))
+    (if (vec-array? src)
+        (vec-array-set! src (+ off idx) val)
+        (error "array-slice-view-set!: source is not a vec-array"))))
+
+;; number(arr) — return the element count of an array or slice view.
+(define (interp-number-of val)
+  (cond
+    ((vec-array? val) (vector-length (caddr val)))
+    ((array-slice-view? val) (array-slice-view-length val))
+    ((and (pair? val) (list? val)) (length val))
+    (else (error "number(): argument is not an array"))))
 
 (define (env-lookup env name)
   ;; Walk scope stack, return dereferenced value.
@@ -918,7 +956,10 @@
                (if (eq? cval *env-not-found*)
                    (error (string-append "Undefined variable: " name))
                    cval))
-             val))))
+             ;; Unwrap const-binding to get the value
+             (if (and (pair? val) (eq? (car val) 'const-binding))
+                 (cadr val)
+                 val)))))
 
     ;; Arithmetic
     ((eq? (car expr) 'add)
@@ -1257,43 +1298,122 @@
                           (error (cadr result)))
                          (else 0))))
                    (let* ((p (car ps))
-                          ;; param format: (formal "name" mode type)
+                          ;; param format: (formal "name" mode type [default])
                           (pname (if (and (pair? p) (> (length p) 1))
                                      (cadr p) (if (pair? p) (car p) p)))
                           (pmode (if (and (pair? p) (> (length p) 2))
                                      (caddr p) '-))
+                          (has-default (and (pair? p) (> (length p) 4)))
+                          (default-expr (if has-default (car (cddddr p)) #f))
                           (arg-expr (if (null? ra) #f (car ra)))
                           (rest-ra (if (null? ra) '() (cdr ra))))
                      (cond
                        ;; - (input): pass by value — copy
                        ((eq? pmode '-)
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ;; + or +- (output/VAR): pass by reference
-                       ;; arg must be an (ident "name") — extract the
-                       ;; caller's env pair and share it
+                       ;; Supports: (ident "name"), (array-access base idx),
+                       ;; (array-slice base lo hi), (field-access base field)
                        ((or (eq? pmode '+) (eq? pmode '+-))
-                        (if (and arg-expr (pair? arg-expr)
-                                 (eq? (car arg-expr) 'ident))
-                            (let* ((caller-name (cadr arg-expr))
-                                   (caller-box (env-get-box env caller-name)))
-                              (bind-loop (cdr ps) rest-ra
-                                         (env-set ce pname
-                                                  (make-ref-cell caller-box))))
-                            ;; Non-ident arg for + param: evaluate and bind
-                            (let ((val (if arg-expr
-                                           (eval-expr arg-expr env channels)
-                                           0)))
-                              (bind-loop (cdr ps) rest-ra
-                                         (env-set ce pname val)))))
+                        (cond
+                          ;; Simple variable: share caller's box
+                          ((and arg-expr (pair? arg-expr)
+                                (eq? (car arg-expr) 'ident))
+                           (let* ((caller-name (cadr arg-expr))
+                                  (caller-box (env-get-box env caller-name))
+                                  (caller-val (vector-ref caller-box 0))
+                                  (actual-val (if (ref-cell? caller-val)
+                                                  (ref-cell-read caller-val)
+                                                  caller-val)))
+                             ;; For + mode, initialize to type default (0)
+                             (if (eq? pmode '+)
+                                 (cond
+                                   ((vec-array? actual-val)
+                                    ;; Zero the array for + mode
+                                    (let ((vec (caddr actual-val))
+                                          (def (cadr actual-val)))
+                                      (let zloop ((i 0))
+                                        (if (< i (vector-length vec))
+                                            (begin (vector-set! vec i def)
+                                                   (zloop (+ i 1)))))))
+                                   (else
+                                    ;; Scalar: initialize to 0
+                                    (if (ref-cell? caller-val)
+                                        (ref-cell-write! caller-val 0)
+                                        (vector-set! caller-box 0 0)))))
+                             (bind-loop (cdr ps) rest-ra
+                                        (env-set ce pname
+                                                 (make-ref-cell caller-box)))))
+                          ;; Array element: (array-access (ident "arr") idx)
+                          ;; Share the caller's array but bind only the element
+                          ((and arg-expr (pair? arg-expr)
+                                (eq? (car arg-expr) 'array-access)
+                                (pair? (cadr arg-expr))
+                                (eq? (car (cadr arg-expr)) 'ident))
+                           (let* ((arr-name (cadr (cadr arg-expr)))
+                                  (idx (eval-expr (caddr arg-expr) env channels))
+                                  (arr (env-lookup env arr-name)))
+                             (if (vec-array? arr)
+                                 ;; Create a ref-cell that aliases the array element
+                                 ;; We need an indirection: a box whose value is
+                                 ;; read/written through the array
+                                 (let ((elem-box (vector (vec-array-ref arr idx))))
+                                   ;; For + mode, initialize to 0
+                                   (if (eq? pmode '+)
+                                       (begin (vec-array-set! arr idx 0)
+                                              (vector-set! elem-box 0 0)))
+                                   (bind-loop (cdr ps) rest-ra
+                                              (env-set ce pname
+                                                       (make-ref-cell elem-box))))
+                                 ;; Fallback: evaluate and bind
+                                 (bind-loop (cdr ps) rest-ra
+                                            (env-set ce pname
+                                                     (eval-expr arg-expr env channels))))))
+                          ;; Array slice: (array-slice (ident "arr") lo hi)
+                          ;; Creates a view into the caller's array
+                          ((and arg-expr (pair? arg-expr)
+                                (eq? (car arg-expr) 'array-slice))
+                           (let ((slice-val (eval-expr arg-expr env channels)))
+                             (bind-loop (cdr ps) rest-ra
+                                        (env-set ce pname slice-val))))
+                          ;; Field access: (field-access (ident "rec") "field")
+                          ((and arg-expr (pair? arg-expr)
+                                (eq? (car arg-expr) 'field-access)
+                                (pair? (cadr arg-expr))
+                                (eq? (car (cadr arg-expr)) 'ident))
+                           (let* ((rec-name (cadr (cadr arg-expr)))
+                                  (field (caddr arg-expr))
+                                  (rec (env-lookup env rec-name))
+                                  (entry (assoc field rec)))
+                             (if entry
+                                 (let ((field-box (vector (cdr entry))))
+                                   (if (eq? pmode '+)
+                                       (begin (set-cdr! entry 0)
+                                              (vector-set! field-box 0 0)))
+                                   (bind-loop (cdr ps) rest-ra
+                                              (env-set ce pname
+                                                       (make-ref-cell field-box))))
+                                 (error (string-append
+                                  "Runtime error: no field '" field
+                                  "' in record '" rec-name "'")))))
+                          ;; Non-designator: runtime error for +/+-
+                          (else
+                           (error (string-append
+                            "Runtime error: actual for '"
+                            (symbol->string pmode)
+                            "' parameter '" pname
+                            "' must be a variable, not an expression.")))))
                        ;; Unknown mode: treat as input
                        (else
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table — try foreign registry
@@ -1387,18 +1507,40 @@
                     (cons (cons (car (car fs)) (car vs)) acc))))))
 
     ;; Array access: (array-access expr index-expr)
-    ;; Supports vec-array (O(1)) and plain list (O(n)).
+    ;; Supports vec-array (O(1)), array-slice-view, and plain list (O(n)).
     ((eq? (car expr) 'array-access)
      (let ((arr (eval-expr (cadr expr) env channels))
            (idx (eval-expr (caddr expr) env channels)))
        (cond
          ((vec-array? arr) (vec-array-ref arr idx))
+         ((array-slice-view? arr) (array-slice-view-ref arr idx))
          ((and (pair? arr) (list? arr))
           (if (< idx (length arr))
               (list-ref arr idx)
               (error (string-append "Array index out of bounds: "
                                     (number->string idx)))))
          (else (error "Array access on non-array value")))))
+
+    ;; Array slice: (array-slice expr lo-expr hi-expr) → array-slice-view
+    ;; Creates a view into the source array from index lo to hi (inclusive).
+    ((eq? (car expr) 'array-slice)
+     (let ((arr (eval-expr (cadr expr) env channels))
+           (lo  (eval-expr (caddr expr) env channels))
+           (hi  (eval-expr (cadddr expr) env channels)))
+       (let ((len (+ (- hi lo) 1)))
+         (cond
+           ((vec-array? arr) (make-array-slice-view arr lo len))
+           ((array-slice-view? arr)
+            ;; Slice of a slice — compose offsets
+            (make-array-slice-view (array-slice-view-source arr)
+                                  (+ (array-slice-view-offset arr) lo)
+                                  len))
+           (else (error "array-slice on non-array value"))))))
+
+    ;; number(expr): return element count of array/slice
+    ((eq? (car expr) 'number)
+     (let ((val (eval-expr (cadr expr) env channels)))
+       (interp-number-of val)))
 
     ;; ================================================================
     ;; Enum support
@@ -1756,13 +1898,16 @@
                                      (cadr p) (if (pair? p) (car p) p)))
                           (pmode (if (and (pair? p) (> (length p) 2))
                                      (caddr p) '-))
+                          (has-default (and (pair? p) (> (length p) 4)))
+                          (default-expr (if has-default (car (cddddr p)) #f))
                           (arg-expr (if (null? ra) #f (car ra)))
                           (rest-ra (if (null? ra) '() (cdr ra))))
                      (cond
                        ((eq? pmode '-)
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ((or (eq? pmode '+) (eq? pmode '+-))
@@ -1779,9 +1924,10 @@
                               (bind-loop (cdr ps) rest-ra
                                          (env-set ce pname val)))))
                        (else
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))))))))))
 
@@ -1922,6 +2068,13 @@
             (val (eval-expr init-expr env channels)))
        (list 'done (env-set env name val) trace)))
 
+    ;; Constant declaration: (const-def name expr)
+    ;; Bind as const-binding so assignment is rejected.
+    ((eq? (car stmt) 'const-def)
+     (let* ((name (cadr stmt))
+            (val (eval-expr (caddr stmt) env channels)))
+       (list 'done (env-set env name `(const-binding ,val)) trace)))
+
     ;; Assignment: (assign lhs rhs)
     ;; Supports ident and array-access lvalues.
     ((eq? (car stmt) 'assign)
@@ -1936,6 +2089,11 @@
                      raw-val)))
        (cond
          ((eq? (car lhs) 'ident)
+          ;; Check for assignment to const
+          (let ((cur (env-lookup env (cadr lhs))))
+            (if (and (pair? cur) (eq? (car cur) 'const-binding))
+                (error (string-append "Semantic error: assignment to constant '"
+                                      (cadr lhs) "'."))))
           (env-update! env (cadr lhs) val)
           (list 'done env trace))
          ((eq? (car lhs) 'array-access)
@@ -1948,6 +2106,7 @@
                  (arr (env-lookup env arr-name)))
             (cond
               ((vec-array? arr) (vec-array-set! arr idx val))
+              ((array-slice-view? arr) (array-slice-view-set! arr idx val))
               ((and (pair? arr) (list? arr)) (list-set! arr idx val))
               (else (error (string-append "Assignment to non-array: " arr-name))))
             (list 'done env trace)))
@@ -2092,14 +2251,17 @@
                                      (cadr p) (if (pair? p) (car p) p)))
                           (pmode (if (and (pair? p) (> (length p) 2))
                                      (caddr p) '-))
+                          (has-default (and (pair? p) (> (length p) 4)))
+                          (default-expr (if has-default (car (cddddr p)) #f))
                           (arg-expr (if (null? ra) #f (car ra)))
                           (rest-ra (if (null? ra) '() (cdr ra))))
                      (cond
                        ;; - (input): pass by value
                        ((eq? pmode '-)
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ;; + or +- (output/VAR): pass by reference
@@ -2117,9 +2279,10 @@
                               (bind-loop (cdr ps) rest-ra
                                          (env-set ce pname val)))))
                        (else
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table — try foreign registry
@@ -2259,6 +2422,12 @@
                        ((and (pair? d) (eq? (car d) 'ghost-var-decl-init))
                         (let ((val (eval-expr (cadddr d) e channels)))
                           (decl-loop (cdr ds) (env-set e (cadr d) val))))
+                       ;; const-def: bind as read-only constant
+                       ((and (pair? d) (eq? (car d) 'const-def))
+                        (let ((val (eval-expr (caddr d) e channels)))
+                          (decl-loop (cdr ds)
+                                     (env-set e (cadr d)
+                                              `(const-binding ,val)))))
                        ;; chp-proc-def: register in proc table
                        ((and (pair? d) (eq? (car d) 'chp-proc-def))
                         (let* ((name (cadr d))
@@ -2342,6 +2511,25 @@
        (interp-stmt (cons 'call (cons resolved-name raw-args))
                     env channels trace)))
 
+    ;; Replicated selection (single guard, treated as deterministic):
+    ;; (repl-sel "i" (range lo hi) guard1 guard2 ...)
+    ((eq? (car stmt) 'repl-sel)
+     (let* ((var-name (cadr stmt))
+            (range-expr (caddr stmt))
+            (template-guards (cdddr stmt))
+            (lo (eval-expr (cadr range-expr) env channels))
+            (hi (eval-expr (caddr range-expr) env channels))
+            (expanded (repl-sel-expand var-name lo hi template-guards env channels)))
+       (let ((result (interp-sel-det expanded env channels trace)))
+         (cond
+           ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
+           ((eq? (car result) 'sel-none)
+            (if (eq? *call-context* 'proc)
+                (list 'error
+                      "no guard true in replicated sel (procedure = abort)")
+                (cons 'done (cdr result))))
+           (else result)))))
+
     ;; Replicated deterministic selection:
     ;; (repl-det-sel "i" (range lo hi) guard1 guard2 ...)
     ;; Expand: for each i in [lo..hi], instantiate all guards with i bound,
@@ -2386,13 +2574,14 @@
      (error (string-append "Unknown statement: "
                            (symbol->string (car stmt)))))))
 
-;; Default value for a type: first(T).
-;; If range excludes 0, initialize to lower bound.
+;; Default value for a type: 0 if type includes 0, otherwise first(T).
 (define (type-default ty)
   (cond
     ((not (pair? ty)) 0)
-    ((eq? (car ty) 'nat-type) (cadr ty))     ; lower bound = first(T)
-    ((eq? (car ty) 'int-type) (cadr ty))     ; lower bound = first(T)
+    ((eq? (car ty) 'nat-type) (cadr ty))     ; nat lo ≥ 0: lo=0 → 0, lo>0 → first(T)
+    ((eq? (car ty) 'int-type)                ; int[lo..hi]: 0 if lo≤0≤hi, else lo
+     (let ((lo (cadr ty)) (hi (caddr ty)))
+       (if (and (<= lo 0) (>= hi 0)) 0 lo)))
     ((eq? (car ty) 'bits-type) 0)            ; bits always includes 0
     ((eq? (car ty) 'sbits-type) 0)           ; sbits includes 0
     ((eq? (car ty) 'bool-type) 0)            ; false
@@ -2703,6 +2892,34 @@
 ;; Returns ('sel-done env trace) if a guard fired,
 ;;         ('sel-none env trace) if no guard true.
 
+;; Expand replicated guard elements in a guard list.
+;; (repl-det-guard "i" (range lo hi) (guard expr body))
+;; (repl-nondet-guard "i" (range lo hi) (guard expr body))
+;; Each is expanded to N plain guards with the loop var substituted.
+(define (expand-repl-guards guards env channels)
+  (let loop ((gs guards) (acc '()))
+    (if (null? gs)
+        (reverse acc)
+        (let ((g (car gs)))
+          (if (and (pair? g)
+                   (memq (car g) '(repl-det-guard repl-nondet-guard)))
+              ;; Expand: substitute var for each value in range
+              (let* ((var-name (cadr g))
+                     (range-expr (caddr g))
+                     (template-guard (cadddr g))
+                     (lo (eval-expr (cadr range-expr) env channels))
+                     (hi (eval-expr (caddr range-expr) env channels))
+                     (expanded
+                      (let iloop ((i lo) (eacc '()))
+                        (if (> i hi)
+                            (reverse eacc)
+                            (iloop (+ i 1)
+                                   (cons (sexp-subst-var var-name i template-guard)
+                                         eacc))))))
+                (loop (cdr gs) (append (reverse expanded) acc)))
+              ;; Plain guard or else-guard: keep as-is
+              (loop (cdr gs) (cons g acc)))))))
+
 (define (interp-sel guards env channels trace)
   (interp-sel-nd guards env channels trace))
 
@@ -2726,13 +2943,15 @@
 ;; different guards when multiple are true simultaneously.
 ;; The else guard (if any) is evaluated LAST, after all shuffled guards.
 (define (interp-sel-nd guards env channels trace)
+  ;; Expand replicated guard elements before processing
+  (let ((expanded-guards (expand-repl-guards guards env channels)))
   ;; Separate else-guard from normal guards
-  (let* ((else-guard (let find ((gs guards))
+  (let* ((else-guard (let find ((gs expanded-guards))
                        (cond ((null? gs) #f)
                              ((eq? (car (car gs)) 'else-guard) (car gs))
                              (else (find (cdr gs))))))
          (normal-guards (filter (lambda (g) (not (eq? (car g) 'else-guard)))
-                                guards))
+                                expanded-guards))
          ;; Shuffle normal guards for random evaluation order
          (shuffled (shuffle-list normal-guards)))
     ;; Evaluate shuffled guards, then else if no match
@@ -2759,7 +2978,7 @@
                      (list 'sel-done (env-pop-to-marker (cadr result) marker)
                            (caddr result)))
                     (else result)))
-                (loop (cdr gs))))))))
+                (loop (cdr gs)))))))))
 
 ;; Deterministic selection: exactly 0 or 1 guard must be true.
 ;; If >1 true, raise IMMEDIATE ERROR with guard details.
@@ -2777,9 +2996,11 @@
              (or (eq? v #t) (eq? v 'true))))))
 
 (define (interp-sel-det guards env channels trace)
+  ;; Expand replicated guard elements before processing
+  (let ((expanded-guards (expand-repl-guards guards env channels)))
   ;; Separate else-guards (including (guard (bool-lit true) ...)) from regular
-  (let* ((regular (filter (lambda (g) (not (is-else-guard? g))) guards))
-         (else-g (find is-else-guard? guards)))
+  (let* ((regular (filter (lambda (g) (not (is-else-guard? g))) expanded-guards))
+         (else-g (find is-else-guard? expanded-guards)))
     ;; Evaluate ALL regular guards
     (let eval-all ((gs regular) (idx 0) (true-list '()))
       (if (null? gs)
@@ -2830,7 +3051,7 @@
                  (new-true (if (not (= guard-val 0))
                                (cons (list idx g) true-list)
                                true-list)))
-            (eval-all (cdr gs) (+ idx 1) new-true))))))
+            (eval-all (cdr gs) (+ idx 1) new-true)))))))
 
 ;; Loop: repeat body until all guards false (or forever if no guards)
 ;;
@@ -3444,7 +3665,10 @@
                      (leaf-ports-node (find-tagged-child leaf-proc 'ports))
                      (leaf-ports (if leaf-ports-node (cdr leaf-ports-node) '()))
                      (leaf-chp-node (find-tagged-child leaf-proc 'chp))
-                     (leaf-chp (if leaf-chp-node (cadr leaf-chp-node)
+                     (leaf-chp (if leaf-chp-node
+                                   (let ((ch (cdr leaf-chp-node)))
+                                     (if (= (length ch) 1) (car ch)
+                                         (cons 'seq ch)))
                                    (error (string-append
                                            "No CHP body for " inst-name))))
                      ;; Build port→channel rename mapping
@@ -3542,7 +3766,14 @@
          (ports-node (find-tagged-child proc 'ports))
          (chp-node   (find-tagged-child proc 'chp))
          (ports (if ports-node (cdr ports-node) '()))
-         (chp   (if chp-node (cadr chp-node)
+         ;; CHP body: if the chp node has multiple children (e.g.,
+         ;; proc/task-defs followed by a chp-block), wrap them in a seq.
+         ;; Single child: use it directly.
+         (chp   (if chp-node
+                    (let ((children (cdr chp-node)))
+                      (if (= (length children) 1)
+                          (car children)
+                          (cons 'seq children)))
                     (error "run-single-process: no (chp ...) in process")))
          (env (env-empty))
          (channels '())

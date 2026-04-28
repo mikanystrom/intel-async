@@ -1,0 +1,20 @@
+(* Negative: passing a literal as a +- (VAR) parameter *)
+interface ParamLitAsVar;
+  type T <: process (-L : port nat[8]);
+end ParamLitAsVar.
+
+module ParamLitAsVar;
+  reveal T = process (-L : port nat[8]) =
+  chp {
+    procedure inc(+- x : nat[8]) =
+      begin
+        x := x + 1
+      end;
+    var v : nat[8];
+    begin
+      L ? v;
+      inc(42)
+    end
+  }
+  end;
+begin end ParamLitAsVar.

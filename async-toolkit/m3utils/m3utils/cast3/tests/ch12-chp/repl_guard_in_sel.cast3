@@ -1,0 +1,17 @@
+(* Replicated deterministic guard inside a selection *)
+interface ReplGuardInSel;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ReplGuardInSel.
+module ReplGuardInSel;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        L?x;
+        [ ([] i : 4 : x = i -> R!i)
+        [] else -> R!255
+        ]
+      end
+    }
+  end;
+begin end ReplGuardInSel.

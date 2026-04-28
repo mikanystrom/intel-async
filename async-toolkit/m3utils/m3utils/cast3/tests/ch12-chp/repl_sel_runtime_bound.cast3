@@ -1,0 +1,17 @@
+(* Replicated selection with runtime bound: ([] i : n : guard) *)
+(* The bound n is a runtime variable, not a constant. *)
+interface ReplSelRuntimeBound;
+  type T <: process (+R : port nat[8]);
+end ReplSelRuntimeBound.
+module ReplSelRuntimeBound;
+  reveal T = process
+    chp {
+      var n : nat[8]; var x : nat[8];
+    begin
+      n := 4; x := 2;
+      ([] i : n : x = i -> print(i));
+      R!x
+    end
+    }
+  end;
+begin end ReplSelRuntimeBound.

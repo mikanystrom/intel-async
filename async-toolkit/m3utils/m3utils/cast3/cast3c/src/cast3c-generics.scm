@@ -222,7 +222,7 @@
     (cond
      ((null? rest) #f)
      ((and (pair? (car rest))
-           (memq (car (car rest)) '(type-def type-opaque type-branded))
+           (memq (car (car rest)) '(type-def type-opaque))
            (equal? (cadr (car rest)) name))
       (caddr (car rest)))
      (else (loop (cdr rest))))))

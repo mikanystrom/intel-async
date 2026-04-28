@@ -1,0 +1,29 @@
+(* param_aliasing: +- param aliases caller's variable *)
+interface ParamAliasing;
+  type T <: process (+R : port nat[8]);
+end ParamAliasing.
+
+module ParamAliasing;
+  reveal T = process
+    chp {
+      procedure swap(+- a : nat[8]; +- b : nat[8]) =
+        begin
+          var t : nat[8];
+          begin
+            t := a;
+            a := b;
+            b := t
+          end
+        end;
+      var x, y : nat[8];
+      begin
+        x := 10;
+        y := 20;
+        swap(x, y);
+        print(x);
+        print(y);
+        R!x
+      end
+    }
+  end;
+begin end ParamAliasing.

@@ -208,7 +208,7 @@
   (let ((decls (filter (lambda (x)
                          (and (pair? x)
                               (memq (car x)
-                                    '(type-def type-opaque type-branded
+                                    '(type-def type-opaque
                                       const-def func-def func-external
                                       assume guarantee invariant
                                       ghost-var))))
@@ -304,7 +304,7 @@
                  (let ((item (car items)))
                    (if (and (pair? item)
                             (memq (car item)
-                                  '(type-def type-opaque type-branded
+                                  '(type-def type-opaque
                                     const-def func-def func-external
                                     assume guarantee invariant
                                     ghost-var)))

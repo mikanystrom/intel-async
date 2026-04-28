@@ -1097,18 +1097,35 @@
     ;;   → (if (cond body') ...)
     ;; Use 'if' (not local-if) so cspc's m3-compile-if handles compound
     ;; guard expressions properly (local-if only supports simple values).
+    ;; Guard lists may contain repl-det-guard / repl-nondet-guard elements
+    ;; which are expanded inline before conversion.
     ((eq? (car stmt) 'sel)
-     (let ((guards (map cast3c-convert-guard (cdr stmt))))
+     (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
        (cons 'if guards)))
 
     ;; det-sel: same as sel for our purposes
     ((eq? (car stmt) 'det-sel)
-     (let ((guards (map cast3c-convert-guard (cdr stmt))))
+     (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
+       (cons 'if guards)))
+
+    ;; Replicated selection (single-guard, treated as deterministic):
+    ((eq? (car stmt) 'repl-sel)
+     (let* ((idx-name (cadr stmt))
+            (range-node (caddr stmt))
+            (guard-template (cadddr stmt))
+            (lo (cast3c-lit-value (cadr range-node) 0))
+            (hi (cast3c-lit-value (caddr range-node) 0))
+            (guards
+             (let loop ((i lo) (acc '()))
+               (if (> i hi) (reverse acc)
+                   (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
+                          (converted (cast3c-convert-guard substituted)))
+                     (loop (+ i 1) (cons converted acc)))))))
        (cons 'if guards)))
 
     ;; Replicated deterministic selection:
     ;; (repl-det-sel "i" (range lo hi) (guard expr body))
-    ;; Unroll at adapter time (N is elaboration-time constant per manual §12.13).
+    ;; Unroll at adapter time.
     ;; Produces: (if (guard[lo] body[lo]) (guard[lo+1] body[lo+1]) ...)
     ((eq? (car stmt) 'repl-det-sel)
      (let* ((idx-name (cadr stmt))
@@ -1382,6 +1399,32 @@
      (list 'else (cast3c-convert-stmt (cadr g))))
     (else
      (list #t (cast3c-convert-stmt g)))))
+
+;; Expand replicated guard elements and convert all guards.
+;; Handles repl-det-guard / repl-nondet-guard by unrolling them
+;; to individual converted guards, interleaved with plain guards.
+(define (cast3c-expand-and-convert-guards guard-list)
+  (let loop ((gs guard-list) (acc '()))
+    (if (null? gs)
+        (reverse acc)
+        (let ((g (car gs)))
+          (if (and (pair? g)
+                   (memq (car g) '(repl-det-guard repl-nondet-guard)))
+              ;; Expand replicated guard: unroll lo..hi
+              (let* ((idx-name (cadr g))
+                     (range-node (caddr g))
+                     (guard-template (cadddr g))
+                     (lo (cast3c-lit-value (cadr range-node) 0))
+                     (hi (cast3c-lit-value (caddr range-node) 0))
+                     (expanded
+                      (let iloop ((i lo) (eacc '()))
+                        (if (> i hi) (reverse eacc)
+                            (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
+                                   (converted (cast3c-convert-guard substituted)))
+                              (iloop (+ i 1) (cons converted eacc)))))))
+                (loop (cdr gs) (append (reverse expanded) acc)))
+              ;; Plain guard or else-guard
+              (loop (cdr gs) (cons (cast3c-convert-guard g) acc)))))))
 
 ;; Helper: find the first element in a list whose car matches tag
 (define (cast3c-assq-from-list lst tag)

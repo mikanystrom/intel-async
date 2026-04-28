@@ -1,0 +1,15 @@
+(* Verify default initialization: nat[8] (sugar) defaults to 0. *)
+interface DefaultInitNat;
+  type T <: process (+R : port nat[8]);
+end DefaultInitNat.
+module DefaultInitNat;
+  reveal T = process
+    chp {
+      var x : nat[8];
+    begin
+      print(x);
+      R!0
+    end
+    }
+  end;
+begin end DefaultInitNat.

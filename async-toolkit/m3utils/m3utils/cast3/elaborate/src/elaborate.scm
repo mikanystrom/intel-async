@@ -98,7 +98,7 @@
               ;; Defer — handled in pass 2
               #f)
 
-             ((module module-extends)
+             ((module)
               ;; Defer — handled in pass 3
               #f)
 
@@ -456,8 +456,12 @@
                                          (map (lambda (f)
                                                 (if (and (pair? f) (eq? (car f) 'formal)
                                                          (> (length f) 3))
-                                                    `(formal ,(cadr f) ,(caddr f)
-                                                             ,(resolve-type (cadddr f) mod-env))
+                                                    (if (> (length f) 4)
+                                                        `(formal ,(cadr f) ,(caddr f)
+                                                                 ,(resolve-type (cadddr f) mod-env)
+                                                                 ,(resolve-expr (car (cddddr f)) mod-env))
+                                                        `(formal ,(cadr f) ,(caddr f)
+                                                                 ,(resolve-type (cadddr f) mod-env)))
                                                     f))
                                               (cdr formals)))
                                    formals))
@@ -465,10 +469,12 @@
                               (resolved-ret (resolve-type ret-type mod-env))
                               ;; Resolve body expressions
                               (resolved-body (resolve-expr body mod-env)))
-                         (set! externals
-                               (cons `(func-def ,fname ,resolved-formals
-                                                ,resolved-ret ,resolved-body)
-                                     externals))))
+                         (let ((resolved-def `(func-def ,fname ,resolved-formals
+                                                          ,resolved-ret ,resolved-body)))
+                           ;; Bind in mod-env so call sites can find formals
+                           ;; (needed for default parameter insertion)
+                           (env-bind! mod-env fname resolved-def)
+                           (set! externals (cons resolved-def externals)))))
 
                       ;; Abstraction declaration (module level, with bodies)
                       ;; Names may be "string" or (qualified "I" "T")
@@ -528,33 +534,6 @@
 
                       (else #f))))
               (cddr decl)))))))
-     decls)
-
-    ;; === Pass 4: Process extends ===
-    (for-each
-     (lambda (decl)
-       (if (and (pair? decl) (eq? (car decl) 'module-extends))
-           (let* ((ext-name (cadr decl))
-                  (parent-name (caddr decl))
-                  (replacements (cdddr decl))
-                  ;; Find the parent module's process in our list
-                  (parent-proc (find-process-by-module parent-name
-                                                       (reverse processes))))
-             (if (not parent-proc)
-                 (elab-error (string-append
-                  "extends: parent module not found: " parent-name))
-                 ;; Copy parent subcells, apply replacements
-                 (let* ((parent-blocks (cddddr parent-proc))
-                        (new-blocks (apply-replacements parent-blocks
-                                                        replacements
-                                                        global-env))
-                        ;; Get port info from parent
-                        (parent-ports (cadddr parent-proc)))
-                   (set! processes
-                         (cons `(process ,ext-name "T"
-                                        ,parent-ports
-                                        ,@new-blocks)
-                               processes)))))))
      decls)
 
     ;; === Pass 3.5: Process imported module bodies ===
@@ -829,9 +808,15 @@
                                                            (if (and (pair? f)
                                                                     (eq? (car f) 'formal)
                                                                     (> (length f) 3))
-                                                               `(formal ,(cadr f) ,(caddr f)
-                                                                        ,(resolve-type
-                                                                          (cadddr f) mod-env))
+                                                               (if (> (length f) 4)
+                                                                   `(formal ,(cadr f) ,(caddr f)
+                                                                            ,(resolve-type
+                                                                              (cadddr f) mod-env)
+                                                                            ,(resolve-expr
+                                                                              (car (cddddr f)) mod-env))
+                                                                   `(formal ,(cadr f) ,(caddr f)
+                                                                            ,(resolve-type
+                                                                              (cadddr f) mod-env)))
                                                                f))
                                                          (cdr formals)))
                                               formals))
@@ -971,8 +956,12 @@
                              (map (lambda (f)
                                     (if (and (pair? f) (eq? (car f) 'formal)
                                              (> (length f) 3))
-                                        `(formal ,(cadr f) ,(caddr f)
-                                                 ,(resolve-type (cadddr f) mod-env))
+                                        (if (> (length f) 4)
+                                            `(formal ,(cadr f) ,(caddr f)
+                                                     ,(resolve-type (cadddr f) mod-env)
+                                                     ,(resolve-expr (car (cddddr f)) mod-env))
+                                            `(formal ,(cadr f) ,(caddr f)
+                                                     ,(resolve-type (cadddr f) mod-env)))
                                         f))
                                   (cdr formals)))
                        formals))
@@ -995,7 +984,7 @@
                          (if (and inst-ir (interface-record? inst-ir))
                              (let ((td (interface-record-lookup inst-ir type-name)))
                                (if (and td (pair? td)
-                                        (memq (car td) '(type-opaque type-def type-branded))
+                                        (memq (car td) '(type-opaque type-def))
                                         (pair? (caddr td))
                                         (eq? (car (caddr td)) 'process-type))
                                    `(ports ,@(cdr (caddr td)))

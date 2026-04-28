@@ -1,0 +1,8 @@
+(cast3-file
+  (interface "UnderscoreSend"
+    (type-opaque "T" (process-type
+        (port "R" + (bits-type (int-lit 8))))))
+  (module "UnderscoreSend" (exports "UnderscoreSend")
+    (reveal (ident "T") (process
+      (chp
+        (chp-block (send (ident "R") (nondet))))))))

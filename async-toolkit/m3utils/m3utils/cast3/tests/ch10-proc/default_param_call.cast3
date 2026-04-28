@@ -1,0 +1,21 @@
+(* Default parameter values — call with and without defaults *)
+interface DefaultParamCall;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end DefaultParamCall.
+
+module DefaultParamCall;
+  procedure inc(-x : nat[8]; -step : nat[8] := 1) : nat[8] =
+    begin inc := x + step end inc;
+
+  reveal T = process
+    chp {
+      var v : nat[8];
+      begin
+      L?v;
+      print(inc(v, 5));
+      print(inc(v))
+      end
+    }
+  end;
+begin
+end DefaultParamCall.

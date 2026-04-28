@@ -1,0 +1,16 @@
+(* procedure calling a task — illegal: tasks may block *)
+interface ProcCallsTask;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ProcCallsTask.
+module ProcCallsTask;
+  reveal T = process
+    chp {
+      task do_send(-x : bits[8]) : void =
+      begin R!x end;
+      procedure go(-x : bits[8]) : void =
+      begin do_send(x) end;
+      var x : bits[8];
+      begin L?x; go(x) end
+    }
+  end;
+begin end ProcCallsTask.

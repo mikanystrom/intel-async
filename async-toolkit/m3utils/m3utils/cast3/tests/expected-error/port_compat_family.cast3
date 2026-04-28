@@ -1,0 +1,21 @@
+(* type family mismatch: bool port bound to bits channel — illegal *)
+interface PcfBoolSink;
+  type T <: process (-L : port bool);
+end PcfBoolSink.
+module PcfBoolSink;
+  reveal T = process
+    chp { var b : bool; begin L?b end }
+  end;
+begin end PcfBoolSink.
+interface PortCompatFamily;
+  type T <: process (-In : port bits[8]);
+end PortCompatFamily.
+module PortCompatFamily;
+  import PcfBoolSink;
+  reveal T = process
+    subcells {
+      var c := new(channel(bits[8]));
+      var bs := new(PcfBoolSink.T(c));
+    }
+  end;
+begin end PortCompatFamily.

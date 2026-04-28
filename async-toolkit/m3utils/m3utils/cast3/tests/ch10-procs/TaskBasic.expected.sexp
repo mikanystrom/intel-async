@@ -6,5 +6,6 @@
   (module "TaskBasic" (exports "TaskBasic")
     (reveal (ident "T") (process
       (chp
-        (seq (chp-task-def "do_copy" (formals (formal "A" - (port-type (nat-sugar-type (int-lit 8)))) (formal "B" + (port-type (nat-sugar-type (int-lit 8))))) (void-type) (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "A") (ident "x")) (send (ident "B") (ident "x")))))) (chp-block (loop
-          (call "do_copy" (ident "L") (ident "R"))))))))))
+        (chp-task-def "do_copy" (formals (formal "A" - (port-type (nat-sugar-type (int-lit 8)))) (formal "B" + (port-type (nat-sugar-type (int-lit 8))))) (void-type) (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "A") (ident "x")) (send (ident "B") (ident "x"))))))
+        (chp-block (loop
+          (call "do_copy" (ident "L") (ident "R")))))))))

@@ -1,0 +1,18 @@
+(* Mixed guard selection: plain guards and replicated guards *)
+interface MixedGuardSel;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end MixedGuardSel.
+module MixedGuardSel;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        L?x;
+        [ x = 0 -> R!100
+        : (: i : 4 : x = i + 1 -> R!i)
+        : else -> R!255
+        ]
+      end
+    }
+  end;
+begin end MixedGuardSel.

@@ -289,10 +289,6 @@
                     (emit-type-expr-parens (cadr sexp)) " "
                     (emit-encoding (caddr sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'branded-type))
-     (string-append "(TypeExpr.brandedType "
-                    (emit-type-expr-parens (cadr sexp)) ")"))
-
     (else
      (error "emit-type-expr: unknown type expression form" sexp))))
 
@@ -538,10 +534,6 @@
      (string-append "(SubcellStmt.alias " (lean-string (cadr sexp))
                     " " (lean-string (caddr sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'replace))
-     (string-append "(SubcellStmt.replace " (lean-string (cadr sexp))
-                    " " (emit-type-expr-parens (caddr sexp)) ")"))
-
     (else
      (error "emit-subcell-stmt: unknown subcell form" sexp))))
 
@@ -636,10 +628,6 @@
 
     ((and (pair? sexp) (eq? (car sexp) 'type-opaque))
      (string-append "(Decl.typeOpaque " (lean-string (cadr sexp))
-                    " " (emit-type-expr-parens (caddr sexp)) ")"))
-
-    ((and (pair? sexp) (eq? (car sexp) 'type-branded))
-     (string-append "(Decl.typeBranded " (lean-string (cadr sexp))
                     " " (emit-type-expr-parens (caddr sexp)) ")"))
 
     ((and (pair? sexp) (eq? (car sexp) 'const-def))
@@ -819,13 +807,6 @@
        (string-append "(TopLevel.interfaceInst " (lean-string name)
                       " " (lean-string generic)
                       " " (emit-lean-list (cdr actuals-sexp) emit-expr-parens) ")")))
-
-    ((and (pair? sexp) (eq? (car sexp) 'module-extends))
-     (let ((name (cadr sexp))
-           (parent (caddr sexp)))
-       (string-append "(TopLevel.moduleExtends " (lean-string name)
-                      " " (lean-string parent)
-                      " " (emit-lean-list (cdddr sexp) emit-subcell-stmt-parens) ")")))
 
     (else
      (error "emit-top-level: unknown top-level form" sexp))))
