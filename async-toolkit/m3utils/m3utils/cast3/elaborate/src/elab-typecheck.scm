@@ -310,7 +310,7 @@
                ((reveal-proc-method)
                 (let ((method-env (make-env type-env)))
                   (check-proc-body-blocking! (caddr block) (cadr block)
-                                             mod-name)
+                                             mod-name type-env)
                   (type-check-chp! (list (caddr block)) method-env mod-name)))
                ((reveal-task-method)
                 ;; Tasks can block — no restriction
@@ -719,7 +719,7 @@
          (ret-type (cadddr stmt)) (body (car (cddddr stmt)))
          (proc-env (make-env type-env)))
     (env-bind! type-env name `(proc-def ,name ,formals ,ret-type ,body))
-    (check-proc-body-blocking! body name mod-name)
+    (check-proc-body-blocking! body name mod-name type-env)
     (type-check-chp! (list body) proc-env mod-name)))
 
 (define (tc-chp-task-def! stmt type-env mod-name)
@@ -752,7 +752,7 @@
               (let* ((nm (cadr d)) (fm (caddr d)) (rt (cadddr d))
                      (bd (car (cddddr d))) (pe (make-env block-env)))
                 (env-bind! block-env nm `(proc-def ,nm ,fm ,rt ,bd))
-                (check-proc-body-blocking! bd nm mod-name)
+                (check-proc-body-blocking! bd nm mod-name block-env)
                 (type-check-chp! (list bd) pe mod-name)))
              ((chp-task-def)
               (let* ((nm (cadr d)) (fm (caddr d)) (rt (cadddr d))
@@ -852,7 +852,7 @@
                    (proc-env (make-env type-env)))
               (env-bind! type-env name
                          `(proc-def ,name ,formals ,ret-type ,body))
-              (check-proc-body-blocking! body name mod-name)
+              (check-proc-body-blocking! body name mod-name type-env)
               (type-check-chp! (list body) proc-env mod-name)))
            ;; chp-task-def: nested task — can block, no restriction
            ((chp-task-def)
@@ -904,7 +904,7 @@
                                (proc-env (make-env block-env)))
                           (env-bind! block-env name
                                      `(proc-def ,name ,formals ,ret-type ,body-d))
-                          (check-proc-body-blocking! body-d name mod-name)
+                          (check-proc-body-blocking! body-d name mod-name block-env)
                           (type-check-chp! (list body-d) proc-env mod-name)))
                        ((chp-task-def)
                         (let* ((name (cadr d))
@@ -978,7 +978,8 @@
 ;; Blocking-operation check: procedure bodies cannot contain
 ;; send/recv/probe operations. Tasks have no such restriction.
 ;; This enforces the procedure/task distinction at elaboration time.
-(define (check-proc-body-blocking! stmt proc-name mod-name)
+(define (check-proc-body-blocking! stmt proc-name mod-name . opt-env)
+  (let ((env (if (pair? opt-env) (car opt-env) #f)))
   (if (pair? stmt)
       (case (car stmt)
         ((send)
@@ -997,7 +998,7 @@
           "' contains a probe operation. Procedures cannot block; use a task.")))
         ;; Recurse through compound forms
         ((seq chp-block)
-         (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name))
+         (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name env))
                    (cdr stmt)))
         ;; M3-style block: check both decls and body
         ((block)
@@ -1007,7 +1008,7 @@
            (for-each
             (lambda (d)
               (if (and (pair? d) (eq? (car d) 'chp-proc-def))
-                  (check-proc-body-blocking! (car (cddddr d)) (cadr d) mod-name))
+                  (check-proc-body-blocking! (car (cddddr d)) (cadr d) mod-name env))
               ;; Tasks in a procedure's block are errors — they can block
               (if (and (pair? d) (eq? (car d) 'chp-task-def))
                   (elab-error (string-append
@@ -1016,29 +1017,35 @@
                    "'. Tasks cannot be declared inside procedures."))))
             decls)
            ;; Check body statements
-           (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name))
+           (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name env))
                      body)))
         ((loop counted-loop)
-         (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name))
+         (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name env))
                    (cdr stmt)))
         ((sel det-sel ndet-sel)
          (for-each (lambda (g)
                      (if (and (pair? g) (eq? (car g) 'guard))
                          (for-each (lambda (s)
-                                     (check-proc-body-blocking! s proc-name mod-name))
+                                     (check-proc-body-blocking! s proc-name mod-name env))
                                    (cddr g))))
                    (cdr stmt)))
         ((simple-if)
-         (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name))
+         (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name env))
                    (cddr stmt)))
         ;; call: if calling a task from a procedure, reject
         ((call)
-         (let* ((called-name (cadr stmt)))
-           ;; The actual check for "is it a task?" requires env lookup,
-           ;; which is done in type-check-chp!. Here we just recurse on args.
-           (for-each (lambda (a) (check-proc-body-blocking! a proc-name mod-name))
+         (let* ((called-name (cadr stmt))
+                (callee-def (if env (env-lookup env called-name) #f)))
+           (if (and callee-def (pair? callee-def)
+                    (eq? (car callee-def) 'task-def))
+               (elab-error (string-append
+                "Semantic error: procedure '" proc-name
+                "' calls task '" called-name
+                "' in module " mod-name
+                ". Procedures cannot call tasks; tasks may block.")))
+           (for-each (lambda (a) (check-proc-body-blocking! a proc-name mod-name env))
                      (cddr stmt))))
-        (else #f))))
+        (else #f)))))
 
 ;; Resolve a type fully: follow named-type references to concrete types
 ;; Unwrap (int-lit N) → N in type bounds so subtype? works

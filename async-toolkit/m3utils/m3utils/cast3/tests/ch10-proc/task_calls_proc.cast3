@@ -1,0 +1,16 @@
+(* task calling a procedure — legal *)
+interface TaskCallsProc;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end TaskCallsProc.
+module TaskCallsProc;
+  reveal T = process
+    chp {
+      procedure double(-x : bits[8]) : bits[8] =
+      begin double := x + x end;
+      task relay(-x : bits[8]) : void =
+      begin R!double(x) end;
+      var x : bits[8];
+      begin L?x; relay(x) end
+    }
+  end;
+begin end TaskCallsProc.

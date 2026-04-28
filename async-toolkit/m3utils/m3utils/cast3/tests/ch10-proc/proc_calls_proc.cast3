@@ -1,0 +1,16 @@
+(* procedure calling another procedure — legal *)
+interface ProcCallsProc;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ProcCallsProc.
+module ProcCallsProc;
+  reveal T = process
+    chp {
+      procedure double(-x : bits[8]) : bits[8] =
+      begin double := x + x end;
+      procedure quad(-x : bits[8]) : bits[8] =
+      begin quad := double(x) + double(x) end;
+      var x : bits[8];
+      begin L?x; R!quad(x) end
+    }
+  end;
+begin end ProcCallsProc.
