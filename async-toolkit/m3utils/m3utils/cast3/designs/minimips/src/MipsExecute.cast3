@@ -48,12 +48,12 @@ interface MipsExecute;
     -rs_val : word;
     -rt_val : word;
     -pc     : addr;
-    +branch_pending : bool;
-    +branch_target  : addr;
-    +hi             : word;
-    +lo             : word;
-    +syscall_pending : bool;
-    +syscall_num     : nat
+    +-branch_pending : bool;
+    +-branch_target  : addr;
+    +-hi             : word;
+    +-lo             : word;
+    +-syscall_pending : bool;
+    +-syscall_num     : nat
   ) : alu_result;
 
   procedure exec_itype(
@@ -66,16 +66,16 @@ interface MipsExecute;
     -rs_val : word;
     -rt_val : word;
     -pc     : word;
-    +branch_pending : bool;
-    +branch_target  : addr;
+    +-branch_pending : bool;
+    +-branch_target  : addr;
     +-reg           : regfile_t
   );
 
   procedure exec_jump(
     -instr : jtype_fields;
     -pc    : word;
-    +branch_pending : bool;
-    +branch_target  : addr;
+    +-branch_pending : bool;
+    +-branch_target  : addr;
     +-reg           : regfile_t
   );
 
@@ -104,8 +104,8 @@ interface MipsExecute;
     -pc            : word;
     -in_delay_slot : bool;
     +-cp0          : cp0_t;
-    +branch_pending : bool;
-    +branch_target  : word
+    +-branch_pending : bool;
+    +-branch_target  : word
   );
 
   procedure decode_and_execute(
@@ -148,12 +148,12 @@ module MipsExecute;
     -rs_val : word;
     -rt_val : word;
     -pc     : addr;
-    +branch_pending : bool;
-    +branch_target  : addr;
-    +hi             : word;
-    +lo             : word;
-    +syscall_pending : bool;
-    +syscall_num     : nat
+    +-branch_pending : bool;
+    +-branch_target  : addr;
+    +-hi             : word;
+    +-lo             : word;
+    +-syscall_pending : bool;
+    +-syscall_num     : nat
   ) : alu_result =
   var r : alu_result;
   begin
@@ -348,8 +348,8 @@ module MipsExecute;
     -rs_val : word;
     -rt_val : word;
     -pc     : word;
-    +branch_pending : bool;
-    +branch_target  : addr;
+    +-branch_pending : bool;
+    +-branch_target  : addr;
     +-reg           : regfile_t
   ) =
   var taken : bool;
@@ -394,8 +394,8 @@ module MipsExecute;
   procedure exec_jump(
     -instr : jtype_fields;
     -pc    : word;
-    +branch_pending : bool;
-    +branch_target  : addr;
+    +-branch_pending : bool;
+    +-branch_target  : addr;
     +-reg           : regfile_t
   ) =
   begin
@@ -497,8 +497,8 @@ module MipsExecute;
     -pc            : word;
     -in_delay_slot : bool;
     +-cp0          : cp0_t;
-    +branch_pending : bool;
-    +branch_target  : word
+    +-branch_pending : bool;
+    +-branch_target  : word
   ) =
   begin
     [ in_delay_slot ->
