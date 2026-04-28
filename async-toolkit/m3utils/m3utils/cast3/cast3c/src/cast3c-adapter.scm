@@ -22,6 +22,17 @@
 ;; April 15, 2026 — Agent D
 
 ;; ===================================================================
+;; -1. Polyfills for standalone mscheme (not needed inside cast3c M3 binary)
+;; ===================================================================
+
+;; filter: not built into standalone mscheme but provided by SchemeStubs
+;; in the M3-compiled cast3c binary.  Safe to redefine unconditionally.
+(define (filter pred lst)
+  (cond ((null? lst) '())
+        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
+        (else (filter pred (cdr lst)))))
+
+;; ===================================================================
 ;; 0. Bit-width helper (fallback if not loaded from cast3c-driver.scm)
 ;; ===================================================================
 
