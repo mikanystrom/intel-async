@@ -1,0 +1,22 @@
+(* direction error: two output ports driving same channel *)
+interface PcdSrc;
+  type T <: process (+R : port bits[8]);
+end PcdSrc.
+module PcdSrc;
+  reveal T = process
+    chp { begin R!42 end }
+  end;
+begin end PcdSrc.
+interface PortCompatDirection;
+  type T <: process ();
+end PortCompatDirection.
+module PortCompatDirection;
+  import PcdSrc;
+  reveal T = process
+    subcells {
+      var c := new(channel(bits[8]));
+      var s1 := new(PcdSrc.T(c));
+      var s2 := new(PcdSrc.T(c));
+    }
+  end;
+begin end PortCompatDirection.

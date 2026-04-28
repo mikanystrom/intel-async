@@ -1,0 +1,19 @@
+(cast3-file
+  (interface "PctNarrow"
+    (type-opaque "T" (process-type
+        (port "L" - (bits-type (int-lit 8)))
+        (port "R" + (bits-type (int-lit 8))))))
+  (module "PctNarrow" (exports "PctNarrow")
+    (reveal (ident "T") (process
+      (chp
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))
+  (interface "PortCompatTruncate"
+    (type-opaque "T" (process-type
+        (port "In" - (bits-type (int-lit 16)))
+        (port "Out" + (bits-type (int-lit 8))))))
+  (module "PortCompatTruncate" (exports "PortCompatTruncate")
+    (import (ident "PctNarrow"))
+    (reveal (ident "T") (process
+      (subcells
+        (instance "c" (channel-type (bits-type (int-lit 16))))
+        (instance "n" (instantiated-type (field-access (ident "PctNarrow") "T") (actuals (ident "c") (ident "Out")))))))))

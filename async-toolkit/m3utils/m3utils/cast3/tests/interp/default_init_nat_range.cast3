@@ -1,0 +1,18 @@
+(* Verify default initialization: nat[5..10] defaults to 5 (first(T)),
+   nat[0..255] defaults to 0 (includes 0). *)
+interface DefaultInitNatRange;
+  type T <: process (+R : port nat[8]);
+end DefaultInitNatRange.
+module DefaultInitNatRange;
+  reveal T = process
+    chp {
+      var a : nat[5..10];
+      var b : nat[0..255];
+    begin
+      print(a);
+      print(b);
+      R!0
+    end
+    }
+  end;
+begin end DefaultInitNatRange.
