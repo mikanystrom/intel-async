@@ -293,14 +293,29 @@
         (else
          (if (number? texpr) texpr texpr)))))))
 
-;; Resolve types in a (formals (formal name dir type) ...) clause
+;; Resolve types in a (formals (formal name dir type [default]) ...) clause
+;; Also validates: only - (input) formals may have defaults.
 (define (resolve-formals formals-clause env)
   (if (and (pair? formals-clause) (eq? (car formals-clause) 'formals))
       `(formals
         ,@(map (lambda (f)
                  (if (and (pair? f) (eq? (car f) 'formal))
-                     `(formal ,(cadr f) ,(caddr f)
-                              ,(resolve-type (cadddr f) env))
+                     (let* ((name (cadr f))
+                            (dir (caddr f))
+                            (ty (cadddr f))
+                            (has-default (> (length f) 4))
+                            (resolved-ty (resolve-type ty env)))
+                       ;; Reject defaults on output/inout formals
+                       (if (and has-default (not (eq? dir '-)))
+                           (elab-error (string-append
+                            "Semantic error: default parameter values are only "
+                            "allowed on input (-) formals, not on '"
+                            name "' (direction "
+                            (symbol->string dir) ").")))
+                       (if has-default
+                           `(formal ,name ,dir ,resolved-ty
+                                    ,(resolve-expr (car (cddddr f)) env))
+                           `(formal ,name ,dir ,resolved-ty)))
                      f))
                (cdr formals-clause)))
       formals-clause))
@@ -591,7 +606,7 @@
          `(nondet ,(resolve-type (cadr expr) env)))
 
         ((call)
-         ;; #13: check procedure arg count
+         ;; #13: check procedure arg count (with default parameter support)
          (let* ((proc-name (cadr expr))
                 (proc-def (env-lookup env proc-name))
                 (actuals (cddr expr))
@@ -602,14 +617,42 @@
                                         (eq? (car formals-clause) 'formals))
                                    (cdr formals-clause)
                                    '()))
-                      (n-formals (length formals)))
-                 (if (not (= n-actuals n-formals))
+                      (n-formals (length formals))
+                      ;; Count required formals (those without defaults)
+                      (n-required (length (filter
+                                   (lambda (f) (not (and (pair? f)
+                                                         (> (length f) 4))))
+                                   formals))))
+                 (if (or (< n-actuals n-required) (> n-actuals n-formals))
                      (elab-error (string-append
                       "Semantic error: procedure '" proc-name
-                      "' expects " (number->string n-formals)
-                      " arguments, got " (number->string n-actuals) ".")))))
-           `(call ,proc-name
-                  ,@(map (lambda (a) (resolve-expr a env)) actuals))))
+                      "' expects "
+                      (if (= n-required n-formals)
+                          (number->string n-formals)
+                          (string-append (number->string n-required)
+                                         " to " (number->string n-formals)))
+                      " arguments, got " (number->string n-actuals) ".")))
+                 ;; Pad missing args with default expressions
+                 (if (< n-actuals n-formals)
+                     (let* ((resolved-provided
+                             (map (lambda (a) (resolve-expr a env)) actuals))
+                            (defaults
+                             (let pad ((fs formals) (i 0))
+                               (cond
+                                 ((null? fs) '())
+                                 ((< i n-actuals) (pad (cdr fs) (+ i 1)))
+                                 (else
+                                  (let ((f (car fs)))
+                                    (cons (if (and (pair? f) (> (length f) 4))
+                                              (resolve-expr (car (cddddr f)) env)
+                                              `(int-lit 0))
+                                          (pad (cdr fs) (+ i 1)))))))))
+                       `(call ,proc-name
+                              ,@resolved-provided ,@defaults))
+                     `(call ,proc-name
+                            ,@(map (lambda (a) (resolve-expr a env)) actuals))))
+               `(call ,proc-name
+                      ,@(map (lambda (a) (resolve-expr a env)) actuals)))))
 
         ((call-qualified)
          `(call-qualified ,(cadr expr) ,(caddr expr)

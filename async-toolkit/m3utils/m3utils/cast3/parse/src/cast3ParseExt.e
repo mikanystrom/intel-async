@@ -168,6 +168,18 @@ PROCEDURE ExpandFormals(names, dir, typeExpr : TEXT) : TEXT =
     RETURN Seq(r, "(formal " & Text.Sub(names, start) & " " & dir & " " & typeExpr & ")")
   END ExpandFormals;
 
+PROCEDURE ExpandFormalsDefault(names, dir, typeExpr, defaultExpr : TEXT) : TEXT =
+  VAR r := ""; len := Text.Length(names); start := 0;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      IF Text.GetChar(names, i) = '\001' THEN
+        r := Seq(r, "(formal " & Text.Sub(names, start, i - start) & " " & dir & " " & typeExpr & " " & defaultExpr & ")");
+        start := i + 1
+      END
+    END;
+    RETURN Seq(r, "(formal " & Text.Sub(names, start) & " " & dir & " " & typeExpr & " " & defaultExpr & ")")
+  END ExpandFormalsDefault;
+
 PROCEDURE ExpandVarDecls(names, typeExpr : TEXT) : TEXT =
   VAR r := ""; len := Text.Length(names); start := 0;
   BEGIN
@@ -461,6 +473,7 @@ formal_list: { val : TEXT; }
 
 formal: { val : TEXT; }
   dir_before_ident { $$.val := ExpandFormals($2, $1, $3) }
+  dir_before_ident_default { $$.val := ExpandFormalsDefault($2, $1, $3, $4) }
 
 process_block_list: { val : TEXT; }
   empty { $$.val := "" }

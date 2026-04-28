@@ -1799,6 +1799,20 @@
                 (env-bind! intf-env key item)))
              ;; func-def / func-forward / func-external from parser
              ((func-def func-forward func-external)
+              ;; Check: defaults only on input (-) formals
+              (let ((fmls (caddr item)))
+                (if (and (pair? fmls) (eq? (car fmls) 'formals))
+                    (for-each
+                     (lambda (f)
+                       (if (and (pair? f) (eq? (car f) 'formal)
+                                (> (length f) 4)
+                                (not (eq? (caddr f) '-)))
+                           (elab-error (string-append
+                            "Semantic error: default parameter values are only "
+                            "allowed on input (-) formals, not on '"
+                            (cadr f) "' (direction "
+                            (symbol->string (caddr f)) ")."))))
+                     (cdr fmls))))
               (set! bindings (cons (cons (cadr item) item) bindings))
               (env-bind! intf-env (cadr item) item)
               ;; Check non_pure_const: if func-def has send/recv, mark impure

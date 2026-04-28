@@ -155,7 +155,13 @@ reveal_stmt =
 ```
 formal_list = [ formal { ';' formal } ] .
 
-formal = ident_list ':' direction type_expr .
+formal =
+    ident_list ':' direction type_expr
+  | ident_list ':' direction type_expr ':' '=' expr .
+
+(* Default parameter values are only allowed on input ('-')
+   formals.  Output ('+') and inout ('+-') formals cannot
+   have defaults. *)
 
 direction = '-' | '+' | '+' '-' | (* empty *) .
 

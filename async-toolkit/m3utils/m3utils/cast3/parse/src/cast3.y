@@ -101,6 +101,7 @@ formal_list:
 
 formal:
   dir_before_ident         formal_direction ident_list ':' type_expr
+  dir_before_ident_default formal_direction ident_list ':' type_expr T_ASSIGN expr
 
 process_block_list:
   empty

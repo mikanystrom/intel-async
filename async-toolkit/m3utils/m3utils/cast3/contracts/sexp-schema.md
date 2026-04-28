@@ -150,9 +150,10 @@ is distinct from a port carrying an array type (which is one channel).
 ### Function formal
 
 ```scheme
-(formal "Name" - type-expr)    ;; input parameter
-(formal "Name" + type-expr)    ;; output parameter
-(formal "Name" +- type-expr)   ;; inout parameter
+(formal "Name" - type-expr)              ;; input parameter
+(formal "Name" + type-expr)              ;; output parameter
+(formal "Name" +- type-expr)             ;; inout parameter
+(formal "Name" - type-expr default-expr) ;; input with default value
 ```
 
 ### Abstraction declaration (multi-level representation)

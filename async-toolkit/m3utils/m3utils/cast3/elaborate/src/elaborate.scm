@@ -456,8 +456,12 @@
                                          (map (lambda (f)
                                                 (if (and (pair? f) (eq? (car f) 'formal)
                                                          (> (length f) 3))
-                                                    `(formal ,(cadr f) ,(caddr f)
-                                                             ,(resolve-type (cadddr f) mod-env))
+                                                    (if (> (length f) 4)
+                                                        `(formal ,(cadr f) ,(caddr f)
+                                                                 ,(resolve-type (cadddr f) mod-env)
+                                                                 ,(resolve-expr (car (cddddr f)) mod-env))
+                                                        `(formal ,(cadr f) ,(caddr f)
+                                                                 ,(resolve-type (cadddr f) mod-env)))
                                                     f))
                                               (cdr formals)))
                                    formals))
@@ -465,10 +469,12 @@
                               (resolved-ret (resolve-type ret-type mod-env))
                               ;; Resolve body expressions
                               (resolved-body (resolve-expr body mod-env)))
-                         (set! externals
-                               (cons `(func-def ,fname ,resolved-formals
-                                                ,resolved-ret ,resolved-body)
-                                     externals))))
+                         (let ((resolved-def `(func-def ,fname ,resolved-formals
+                                                          ,resolved-ret ,resolved-body)))
+                           ;; Bind in mod-env so call sites can find formals
+                           ;; (needed for default parameter insertion)
+                           (env-bind! mod-env fname resolved-def)
+                           (set! externals (cons resolved-def externals)))))
 
                       ;; Abstraction declaration (module level, with bodies)
                       ;; Names may be "string" or (qualified "I" "T")
@@ -802,9 +808,15 @@
                                                            (if (and (pair? f)
                                                                     (eq? (car f) 'formal)
                                                                     (> (length f) 3))
-                                                               `(formal ,(cadr f) ,(caddr f)
-                                                                        ,(resolve-type
-                                                                          (cadddr f) mod-env))
+                                                               (if (> (length f) 4)
+                                                                   `(formal ,(cadr f) ,(caddr f)
+                                                                            ,(resolve-type
+                                                                              (cadddr f) mod-env)
+                                                                            ,(resolve-expr
+                                                                              (car (cddddr f)) mod-env))
+                                                                   `(formal ,(cadr f) ,(caddr f)
+                                                                            ,(resolve-type
+                                                                              (cadddr f) mod-env)))
                                                                f))
                                                          (cdr formals)))
                                               formals))
@@ -944,8 +956,12 @@
                              (map (lambda (f)
                                     (if (and (pair? f) (eq? (car f) 'formal)
                                              (> (length f) 3))
-                                        `(formal ,(cadr f) ,(caddr f)
-                                                 ,(resolve-type (cadddr f) mod-env))
+                                        (if (> (length f) 4)
+                                            `(formal ,(cadr f) ,(caddr f)
+                                                     ,(resolve-type (cadddr f) mod-env)
+                                                     ,(resolve-expr (car (cddddr f)) mod-env))
+                                            `(formal ,(cadr f) ,(caddr f)
+                                                     ,(resolve-type (cadddr f) mod-env)))
                                         f))
                                   (cdr formals)))
                        formals))

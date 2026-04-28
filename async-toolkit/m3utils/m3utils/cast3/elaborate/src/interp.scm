@@ -1257,19 +1257,22 @@
                           (error (cadr result)))
                          (else 0))))
                    (let* ((p (car ps))
-                          ;; param format: (formal "name" mode type)
+                          ;; param format: (formal "name" mode type [default])
                           (pname (if (and (pair? p) (> (length p) 1))
                                      (cadr p) (if (pair? p) (car p) p)))
                           (pmode (if (and (pair? p) (> (length p) 2))
                                      (caddr p) '-))
+                          (has-default (and (pair? p) (> (length p) 4)))
+                          (default-expr (if has-default (car (cddddr p)) #f))
                           (arg-expr (if (null? ra) #f (car ra)))
                           (rest-ra (if (null? ra) '() (cdr ra))))
                      (cond
                        ;; - (input): pass by value — copy
                        ((eq? pmode '-)
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ;; + or +- (output/VAR): pass by reference
@@ -1291,9 +1294,10 @@
                                          (env-set ce pname val)))))
                        ;; Unknown mode: treat as input
                        (else
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table — try foreign registry
@@ -1756,13 +1760,16 @@
                                      (cadr p) (if (pair? p) (car p) p)))
                           (pmode (if (and (pair? p) (> (length p) 2))
                                      (caddr p) '-))
+                          (has-default (and (pair? p) (> (length p) 4)))
+                          (default-expr (if has-default (car (cddddr p)) #f))
                           (arg-expr (if (null? ra) #f (car ra)))
                           (rest-ra (if (null? ra) '() (cdr ra))))
                      (cond
                        ((eq? pmode '-)
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ((or (eq? pmode '+) (eq? pmode '+-))
@@ -1779,9 +1786,10 @@
                               (bind-loop (cdr ps) rest-ra
                                          (env-set ce pname val)))))
                        (else
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))))))))))
 
@@ -2092,14 +2100,17 @@
                                      (cadr p) (if (pair? p) (car p) p)))
                           (pmode (if (and (pair? p) (> (length p) 2))
                                      (caddr p) '-))
+                          (has-default (and (pair? p) (> (length p) 4)))
+                          (default-expr (if has-default (car (cddddr p)) #f))
                           (arg-expr (if (null? ra) #f (car ra)))
                           (rest-ra (if (null? ra) '() (cdr ra))))
                      (cond
                        ;; - (input): pass by value
                        ((eq? pmode '-)
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ;; + or +- (output/VAR): pass by reference
@@ -2117,9 +2128,10 @@
                               (bind-loop (cdr ps) rest-ra
                                          (env-set ce pname val)))))
                        (else
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table — try foreign registry
