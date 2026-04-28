@@ -1,0 +1,56 @@
+=== MiniMIPS Test Runner ===
+Source: /Users/cast3dev/worktree-a/async-toolkit/m3utils/m3utils/cast3/designs/minimips/src/MipsSeq.cast3
+Hex:    /Users/cast3dev/worktree-a/async-toolkit/m3utils/m3utils/cast3/tests/interp/hex/trivial.hex
+
+Step 1: Parsing...
+Step 2: Elaborating...
+WARNING: Assign type mismatch: int to {EXC_NONE, EXC_INT, EXC_RI, EXC_OVF, EXC_SYSCALL, EXC_BP} in module MipsSeq (may be valid with rep/abstract).
+Step 2b: Parsing auxiliary files...
+  Parsed: ArithOps
+  Parsed: MipsArith
+  Parsed: MipsExecute
+  Parsed: MipsSeqTest
+  Parsed: MipsTypes
+  Parsed: ResetDriver
+Step 3: Running interpreter...
+
+CHP-3 interpreter loaded.
+  (test-buffer '(42 100 0))  — run buffer with inputs
+  (test-counter 5)           — run counter for 5 outputs
+  (test-gcd 48 18)           — compute GCD(48,18)
+  (test-scoping 75)          — test selection scoping
+  (test-abort)               — test abort statement
+  (test-elab-loop)           — test <i:4:Out!i>
+  (test-swap)                — test +- (VAR) pass-by-ref
+  (test-short-circuit)       — test && and || short-circuit
+  (test-inc-dec)             — test post-inc and post-dec
+  (test-all-ops)             — test all binary/unary operators
+  (test-multi-pipeline)      — multi-process Source→Sink
+  (test-multi-buffer-chain)  — 4-process chain src→b1→b2→dst
+  (test-enums)               — enum types, first/last/succ/pred/ord/val
+  (test-bitsize)             — bitsize/bytesize on types
+  (test-bit-range)           — x{hi:lo} bit extraction
+  (test-reduce)              — <+ <* <| <^ reduce expressions
+  (test-sets)                — set types: union, intersect, member
+  (test-record-channels)     — records through channels
+  (test-real-par)            — real parallel composition
+  (test-open-arrays)         — open array first/last at runtime
+interp-mips.scm loaded (sparse arrays, hex reader, syscalls, tag aliases).
+run-mips.scm loaded.
+  (run-mips-on-hex "/path/to/trivial.hex")
+=== MiniMIPS End-to-End Test ===
+Reading parsed S-expression: /tmp/mips_seq_parsed_99621.sexp
+Registered 14 procedures from parsed output
+Total constants: 86
+Reading elaborated S-expression: /tmp/mips_seq_elab_99621.sexp
+Loaded elaborated flat-design
+Injected hex file loading
+Injected syscall handler
+--- Running interpreter ---
+Loaded 5 words from /Users/cast3dev/worktree-a/async-toolkit/m3utils/m3utils/cast3/tests/interp/hex/trivial.hex
+---
+Note: MIPS trace without debugger. The debugger wraps interp-stmt
+which is called by the MIPS interpreter pipeline.
+To enable trace: load interp-debug.scm before run-mips.scm,
+then (debug-trace #t) before (run-mips-on-hex ...).
+Generated: 2026-04-28

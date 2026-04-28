@@ -1,0 +1,18 @@
+(* debug_watch_counter: test variable watch on a counted loop *)
+interface DebugWatchCounter;
+  type T <: process (+R : port nat[8]);
+end DebugWatchCounter.
+module DebugWatchCounter;
+  reveal T = process
+    chp {
+      var i : nat[8];
+      begin
+        i := 0;
+        *[ i < 3 ->
+          i := i + 1
+        ];
+        R!i
+      end
+    }
+  end;
+begin end DebugWatchCounter.
