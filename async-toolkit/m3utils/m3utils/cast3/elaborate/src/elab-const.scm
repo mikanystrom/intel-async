@@ -24,24 +24,8 @@
         ((bool-lit) (cadr expr))
         ((string-lit) (cadr expr))
 
-        ;; Set-literal: try to compute bitmask from member values.
-        ;; (set-literal (ident "typename") "M1" "M2" ...)
-        ;; Each member resolves to an integer index; bitmask = OR of (1 << index).
-        ;; If any member can't be resolved, return the expression as-is.
-        ((set-literal)
-         (let ((members (cddr expr)))
-           (let mloop ((ms members) (mask 0) (all-resolved #t))
-             (if (null? ms)
-                 (if all-resolved mask expr)
-                 (let* ((m (car ms))
-                        (mname (cond ((string? m) m)
-                                     ((and (pair? m) (eq? (car m) 'ident))
-                                      (cadr m))
-                                     (else #f)))
-                        (mval (if mname (eval-const (list 'ident mname) env) #f)))
-                   (if (and mval (number? mval))
-                       (mloop (cdr ms) (bitwise-ior mask (arithmetic-shift 1 mval)) all-resolved)
-                       (mloop (cdr ms) mask #f)))))))
+        ;; Set-literal: return as-is (not a scalar constant)
+        ((set-literal) expr)
 
         ((ident)
          (let ((v (env-lookup env (cadr expr))))

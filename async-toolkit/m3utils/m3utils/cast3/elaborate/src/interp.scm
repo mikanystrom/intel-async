@@ -313,21 +313,15 @@
 
 (define (env-lookup env name)
   ;; Walk scope stack, return dereferenced value.
-  ;; Falls back to interp-constant-lookup for imported constants.
-  (let ((sname (if (symbol? name) (symbol->string name) name)))
-    (let scope-loop ((scopes env))
-      (if (null? scopes)
-          ;; Fall back to constant table
-          (let ((cval (interp-constant-lookup sname)))
-            (if (eq? cval *env-not-found*)
-                (error (string-append "Undefined variable: " sname))
-                cval))
-        (let ((found ((car scopes) 'retrieve sname)))
+  (let scope-loop ((scopes env))
+    (if (null? scopes)
+        (error (string-append "Undefined variable: " name))
+        (let ((found ((car scopes) 'retrieve name)))
           (if (eq? found '*hash-table-search-failed*)
               (scope-loop (cdr scopes))
               ;; found is a mutable box (vector)
               (let ((v (vector-ref found 0)))
-                (if (ref-cell? v) (ref-cell-read v) v))))))))
+                (if (ref-cell? v) (ref-cell-read v) v)))))))
 
 (define *env-not-found* (list 'env-not-found))
 
@@ -979,8 +973,7 @@
     ((eq? (car expr) 'string-lit) (cadr expr))
 
     ((eq? (car expr) 'ident)
-     (let ((name (let ((n (cadr expr)))
-                   (if (symbol? n) (symbol->string n) n))))
+     (let ((name (cadr expr)))
        (let ((val (env-lookup-or-not-found env name)))
          (if (eq? val *env-not-found*)
              ;; Fall back to imported constants (O(1) hash table)
@@ -3851,10 +3844,6 @@
          (inputs (map (lambda (inp) (cons (car inp) (cdr inp)))
                       channel-inputs)))
 
-    ;; Register const-defs, type-defs, and func-defs from the flat-design.
-    ;; (May have already been called by the caller; safe to re-call.)
-    (register-flat-design-defs! design)
-
     ;; Scan design for represents-type declarations (for rep/abstract/decode)
     (register-repr-types-from-sexp! design)
 
@@ -4238,41 +4227,13 @@
              (case (car item)
                ;; const-def: register as interpreter constant
                ((const-def)
-                (let ((name (let ((n (cadr item)))
-                              (if (symbol? n) (symbol->string n)
-                                  (if (string? n) n #f))))
+                (let ((name (cadr item))
                       (val  (caddr item)))
-                  (cond
-                    ((and name (number? val))
-                     (interp-constant-set! name val))
-                    ;; set-literal: compute bitmask from member values
-                    ;; (resolved at this point because enum constants are
-                    ;; already registered from earlier const-defs)
-                    ((and name (pair? val) (eq? (car val) 'set-literal))
-                     (let ((members (cddr val)))
-                       (let mloop ((ms members) (mask 0))
-                         (if (null? ms)
-                             (interp-constant-set! name mask)
-                             (let* ((m (car ms))
-                                    (mname (cond ((string? m) m)
-                                                 ((symbol? m) (symbol->string m))
-                                                 ((and (pair? m) (eq? (car m) 'ident))
-                                                  (let ((n (cadr m)))
-                                                    (if (symbol? n) (symbol->string n) n)))
-                                                 (else #f)))
-                                    (mval (if mname
-                                              (interp-constant-lookup mname)
-                                              *env-not-found*)))
-                               (if (and (not (eq? mval *env-not-found*))
-                                        (number? mval))
-                                   (mloop (cdr ms) (bitwise-ior mask (arithmetic-shift 1 mval)))
-                                   (mloop (cdr ms) mask)))))))
-                    (else #f))))
+                  (if (and (string? name) (number? val))
+                      (interp-constant-set! name val))))
                ;; type-def with record-type: register field layout
                ((type-def)
-                (let ((name (let ((n (cadr item)))
-                              (if (symbol? n) (symbol->string n)
-                                  (if (string? n) n ""))))
+                (let ((name (cadr item))
                       (texpr (if (> (length item) 2) (caddr item) #f)))
                   (if texpr
                       (begin
@@ -4284,12 +4245,9 @@
                                  (eq? (car texpr) 'enum-type))
                             (let eloop ((names (cdr texpr)) (idx 0))
                               (if (not (null? names))
-                                  (let ((mname (car names)))
-                                    (cond
-                                      ((string? mname)
-                                       (interp-constant-set! mname idx))
-                                      ((symbol? mname)
-                                       (interp-constant-set! (symbol->string mname) idx)))
+                                  (begin
+                                    (if (string? (car names))
+                                        (interp-constant-set! (car names) idx))
                                     (eloop (cdr names) (+ idx 1))))))
                         ;; represents-type with encoding-explicit
                         (if (and (pair? texpr)
