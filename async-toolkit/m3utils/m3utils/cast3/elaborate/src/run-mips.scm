@@ -49,7 +49,8 @@
 ;; a hidden imem array.  Then replace (send LoadAddr pc); (recv LoadData instr)
 ;; with (assign instr (array-access imem (rshift pc 2))).
 (define (inject-hex-load design hex-path)
-  (let* ((process (cadr design))
+  (let* ((process (or (find-tagged-child design 'process)
+                      (cadr design)))  ;; fallback for old format
          ;; Find the (chp ...) node by tag (position varies)
          (chp (find-tagged-child process 'chp))
          ;; The chp body may be wrapped in (chp-block (seq ...))
