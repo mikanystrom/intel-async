@@ -675,14 +675,353 @@
   (set! *debug-process-filter* #f))
 
 ;; ====================================================================
+;; Phase 5: Expression tracing (wrap eval-expr)
+;; ====================================================================
+
+(define *original-eval-expr-debug* eval-expr)
+(define *debug-expr-trace-on* #f)   ;; separate from stmt trace
+(define *debug-channel-watches* '()) ;; list of channel names to trace
+(define *debug-break-env-snapshot* '()) ;; env snapshot at last break
+
+(define (debug-format-val v)
+  ;; Compact value formatting for trace output.
+  (cond
+   ((vec-array? v)
+    (string-append "<array[" (number->string (vector-length (caddr v))) "]>"))
+   ((array-slice-view? v)
+    (string-append "<slice[" (number->string (array-slice-view-length v)) "]>"))
+   ((and (pair? v) (pair? (car v)) (string? (caar v)))
+    "<record>")
+   ((number? v) (number->string v))
+   ((string? v) (string-append "\"" v "\""))
+   ((boolean? v) (if v "true" "false"))
+   (else (value->string v))))
+
+(define (debug-eval-expr expr env channels)
+  ;; Wrapper around eval-expr with optional tracing.
+  (let ((result (*original-eval-expr-debug* expr env channels)))
+    ;; Expression trace: print expr => result
+    (if (and *debug-enabled* *debug-expr-trace-on*
+             (pair? expr)
+             ;; Skip trivial nodes to reduce noise
+             (not (memq (car expr) '(int-lit bool-lit string-lit ident))))
+        (let ((step-s (let ((s (number->string *debug-step-counter*)))
+                        (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s))))))
+              (expr-text (pp-expr expr))
+              (val-text (debug-format-val result)))
+          (display (string-append "[" step-s ":expr] " expr-text " => " val-text))
+          (newline)))
+    result))
+
+;; Install eval-expr wrapper (only when debugger is loaded)
+(set! eval-expr debug-eval-expr)
+
+;; ====================================================================
+;; Phase 6: Enhanced call tracing with argument values
+;; ====================================================================
+
+(define (debug-trace-call-entry stmt env channels)
+  ;; Print [call] with procedure name and argument VALUES.
+  (if (and *debug-enabled* *debug-trace-on*
+           (or (eq? *debug-trace-mode* 'all)
+               (eq? *debug-trace-mode* 'calls)))
+      (if (and (pair? stmt) (eq? (car stmt) 'call))
+          (let* ((proc-name (cadr stmt))
+                 (raw-args (cddr stmt))
+                 (step-s (let ((s (number->string *debug-step-counter*)))
+                           (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s))))))
+                 (arg-strs (map (lambda (a)
+                                  (let ((v (*original-eval-expr-debug* a env channels)))
+                                    (debug-format-val v)))
+                                raw-args))
+                 (args-text (if (null? arg-strs) ""
+                                (let loop ((rest (cdr arg-strs))
+                                           (acc (car arg-strs)))
+                                  (if (null? rest) acc
+                                      (loop (cdr rest)
+                                            (string-append acc ", " (car rest))))))))
+            (display (string-append "[" step-s ":call] " proc-name "(" args-text ")"))
+            (newline)))))
+
+(define (debug-trace-call-return stmt result)
+  ;; Print [return] after a call completes.
+  (if (and *debug-enabled* *debug-trace-on*
+           (or (eq? *debug-trace-mode* 'all)
+               (eq? *debug-trace-mode* 'calls)))
+      (if (and (pair? stmt) (eq? (car stmt) 'call)
+               (pair? result) (eq? (car result) 'done))
+          (let ((step-s (let ((s (number->string *debug-step-counter*)))
+                          (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
+            (display (string-append "[" step-s ":return] " (cadr stmt) " => done"))
+            (newline)))))
+
+;; ====================================================================
+;; Phase 7: Guard evaluation tracing
+;; ====================================================================
+
+(define (debug-trace-guard-eval guard-expr result env)
+  ;; Print guard evaluation result.
+  (if (and *debug-enabled* *debug-trace-on*
+           (or (eq? *debug-trace-mode* 'all)
+               (eq? *debug-trace-mode* 'guards)))
+      (let ((step-s (let ((s (number->string *debug-step-counter*)))
+                      (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
+        (display (string-append "[" step-s ":guard] "
+                   (pp-expr guard-expr) " => "
+                   (if result "true" "false")))
+        (newline))))
+
+(define (debug-trace-all-guards-false)
+  (if (and *debug-enabled* *debug-trace-on*
+           (or (eq? *debug-trace-mode* 'all)
+               (eq? *debug-trace-mode* 'guards)))
+      (let ((step-s (let ((s (number->string *debug-step-counter*)))
+                      (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
+        (display (string-append "[" step-s ":guard] ALL GUARDS FALSE — selection blocks"))
+        (newline))))
+
+;; ====================================================================
+;; Phase 8: Channel watch
+;; ====================================================================
+
+(define (debug-watch-channel . names)
+  ;; Watch send/recv on named channels.
+  (set! *debug-channel-watches* (append *debug-channel-watches* names))
+  (set! *debug-enabled* #t)
+  (display (string-append "Channel watch: "
+             (apply string-append
+                    (map (lambda (n) (string-append n " ")) names))))
+  (newline))
+
+(define (debug-trace-channel-op stmt env channels)
+  ;; Trace send/recv on watched channels.
+  (if (and *debug-enabled* (pair? *debug-channel-watches*) (pair? stmt))
+      (let ((tag (car stmt)))
+        (cond
+         ((eq? tag 'send)
+          (let ((chan-name (if (and (pair? (cadr stmt))
+                                   (eq? (car (cadr stmt)) 'ident))
+                              (cadr (cadr stmt)) #f)))
+            (if (and chan-name (member chan-name *debug-channel-watches*))
+                (let ((val (*original-eval-expr-debug* (caddr stmt) env channels))
+                      (step-s (let ((s (number->string *debug-step-counter*)))
+                                (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
+                  (display (string-append "[" step-s ":chan] " chan-name " ! " (debug-format-val val)))
+                  (newline)))))
+         ((eq? tag 'recv)
+          (let ((chan-name (if (and (pair? (cadr stmt))
+                                   (eq? (car (cadr stmt)) 'ident))
+                              (cadr (cadr stmt)) #f)))
+            (if (and chan-name (member chan-name *debug-channel-watches*))
+                (let ((step-s (let ((s (number->string *debug-step-counter*)))
+                                (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
+                  ;; Value not known until recv completes; print channel name
+                  (display (string-append "[" step-s ":chan] " chan-name " ? ..."))
+                  (newline)))))))))
+
+;; ====================================================================
+;; Phase 9: Environment delta on break
+;; ====================================================================
+
+(define (debug-snapshot-env env)
+  ;; Capture current env bindings for delta comparison.
+  (let ((snapshot '()))
+    (let scope-loop ((scopes env))
+      (if (not (null? scopes))
+          (begin
+            ((car scopes) 'for-each
+             (lambda (name box)
+               (let ((v (vector-ref box 0)))
+                 (let ((val (cond
+                              ((ref-cell? v) (ref-cell-read v))
+                              (else v))))
+                   (set! snapshot (cons (cons name val) snapshot))))))
+            (scope-loop (cdr scopes)))))
+    snapshot))
+
+(define (debug-show-env-delta env)
+  ;; Show variables that changed since last break.
+  (if (pair? *debug-break-env-snapshot*)
+      (let ((current (debug-snapshot-env env)))
+        (let loop ((items current) (changes '()))
+          (if (null? items)
+              (if (pair? changes)
+                  (begin
+                    (display "  Changed since last break:") (newline)
+                    (for-each (lambda (c)
+                      (display (string-append "    " (car c) ": "
+                                 (debug-format-val (cdr c))))
+                      (newline))
+                      changes)))
+              (let* ((name (caar items))
+                     (val (cdar items))
+                     (prev (assoc name *debug-break-env-snapshot*)))
+                (if (or (not prev) (not (equal? val (cdr prev))))
+                    (loop (cdr items) (cons (cons name val) changes))
+                    (loop (cdr items) changes))))))))
+
+;; ====================================================================
+;; Re-install the interp-stmt wrapper with enhanced call/channel tracing
+;; ====================================================================
+
+(define (debug-interp-stmt-v2 stmt env channels trace)
+  (if (not *debug-enabled*)
+      (*original-interp-stmt* stmt env channels trace)
+      (begin
+        (set! *debug-step-counter* (+ *debug-step-counter* 1))
+
+        ;; Track call entry
+        (if (and (pair? stmt) (eq? (car stmt) 'call))
+            (begin
+              (debug-push-call (cadr stmt))
+              (debug-trace-call-entry stmt env channels)))
+
+        ;; Channel watch
+        (debug-trace-channel-op stmt env channels)
+
+        ;; Trace output (before execution)
+        (debug-trace-stmt stmt env)
+
+        ;; Check breakpoints
+        (let ((bp-label (debug-check-breakpoints stmt env)))
+          (if bp-label
+              (begin
+                (display (string-append "BREAK at step "
+                           (number->string *debug-step-counter*)
+                           ": " bp-label))
+                (newline)
+                ;; Show env delta
+                (debug-show-env-delta env)
+                ;; Snapshot for next break
+                (set! *debug-break-env-snapshot* (debug-snapshot-env env))
+                (let ((cmd (debug-repl stmt env channels)))
+                  (cond
+                   ((eq? cmd 'quit) (error "Debug: quit"))
+                   ((eq? cmd 'step)
+                    (set! *debug-step-mode* 'step)
+                    (set! *debug-step-target* (+ *debug-step-counter* 1)))
+                   ((eq? cmd 'next)
+                    (set! *debug-step-mode* 'next)
+                    (set! *debug-step-target* *debug-call-depth*))
+                   ((eq? cmd 'finish)
+                    (set! *debug-step-mode* 'finish)
+                    (set! *debug-step-target* (- *debug-call-depth* 1)))
+                   ((and (pair? cmd) (eq? (car cmd) 'run))
+                    (set! *debug-step-mode* 'run-N)
+                    (set! *debug-step-target*
+                          (+ *debug-step-counter* (cadr cmd))))
+                   (else (set! *debug-step-mode* #f)))))))
+
+        ;; Check step mode
+        (if *debug-step-mode*
+            (case *debug-step-mode*
+              ((step)
+               (if (>= *debug-step-counter* *debug-step-target*)
+                   (begin
+                     (display (string-append "STEP at "
+                                (number->string *debug-step-counter*)))
+                     (newline)
+                     (let ((cmd (debug-repl stmt env channels)))
+                       (cond
+                        ((eq? cmd 'continue) (set! *debug-step-mode* #f))
+                        ((eq? cmd 'step)
+                         (set! *debug-step-target*
+                               (+ *debug-step-counter* 1)))
+                        ((eq? cmd 'quit) (error "Debug: quit"))
+                        (else (set! *debug-step-mode* #f)))))))
+              ((next)
+               (if (<= *debug-call-depth* *debug-step-target*)
+                   (begin
+                     (display "NEXT") (newline)
+                     (let ((cmd (debug-repl stmt env channels)))
+                       (cond
+                        ((eq? cmd 'continue) (set! *debug-step-mode* #f))
+                        ((eq? cmd 'step)
+                         (set! *debug-step-mode* 'step)
+                         (set! *debug-step-target*
+                               (+ *debug-step-counter* 1)))
+                        ((eq? cmd 'quit) (error "Debug: quit"))
+                        (else (set! *debug-step-mode* #f)))))))
+              ((finish)
+               (if (<= *debug-call-depth* *debug-step-target*)
+                   (set! *debug-step-mode* #f)))
+              ((run-N)
+               (if (>= *debug-step-counter* *debug-step-target*)
+                   (begin
+                     (display (string-append "PAUSE at step "
+                                (number->string *debug-step-counter*)))
+                     (newline)
+                     (let ((cmd (debug-repl stmt env channels)))
+                       (cond
+                        ((eq? cmd 'continue) (set! *debug-step-mode* #f))
+                        ((eq? cmd 'quit) (error "Debug: quit"))
+                        (else (set! *debug-step-mode* #f)))))))))
+
+        ;; Execute the original
+        (let ((result (*original-interp-stmt* stmt env channels trace)))
+
+          ;; Post-execution: show value for assigns
+          (if (and (pair? result) (eq? (car result) 'done))
+              (begin
+                (debug-trace-value stmt (cadr result))
+                (debug-check-watches (cadr result))))
+
+          ;; Track call exit + return trace
+          (if (and (pair? stmt) (eq? (car stmt) 'call))
+              (begin
+                (debug-trace-call-return stmt result)
+                (if (and (pair? result) (eq? (car result) 'done))
+                    (debug-pop-call))))
+
+          result))))
+
+;; Re-install with v2
+(set! interp-stmt debug-interp-stmt-v2)
+
+;; ====================================================================
+;; Updated trace filter to include new modes
+;; ====================================================================
+
+(define (debug-trace-filter mode)
+  ;; mode: 'all, 'calls, 'assigns, 'channels, 'exprs, 'guards
+  (set! *debug-trace-mode* mode)
+  ;; Enable/disable expression tracing
+  (set! *debug-expr-trace-on* (or (eq? mode 'exprs) (eq? mode 'all-deep)))
+  (display (string-append "Trace filter: " (symbol->string mode)))
+  (newline))
+
+;; Also update debug-should-trace? for new modes
+(define (debug-should-trace? stmt)
+  (case *debug-trace-mode*
+    ((all all-deep) #t)
+    ((calls)
+     (and (pair? stmt)
+          (memq (car stmt) '(call call-qualified chp-proc-def chp-task-def))))
+    ((assigns)
+     (and (pair? stmt)
+          (memq (car stmt) '(assign var-decl-init ghost-assign))))
+    ((channels)
+     (and (pair? stmt)
+          (memq (car stmt) '(send recv recv-discard))))
+    ((guards)
+     (and (pair? stmt)
+          (memq (car stmt) '(sel det-sel ndet-sel simple-if))))
+    ((exprs) #f)  ;; expression tracing is handled separately
+    (else #t)))
+
+;; ====================================================================
 ;; Load banner
 ;; ====================================================================
 
-(display "CHP-3 debugger loaded.") (newline)
+(display "CHP-3 debugger loaded (v2 — with expression/call/guard tracing).") (newline)
 (display "  (debug-trace #t)               — enable trace") (newline)
-(display "  (debug-trace #f)               — disable trace") (newline)
-(display "  (debug-trace-filter 'channels) — trace only send/recv") (newline)
+(display "  (debug-trace-filter 'calls)    — trace procedure calls") (newline)
+(display "  (debug-trace-filter 'exprs)    — trace expression evaluation") (newline)
+(display "  (debug-trace-filter 'guards)   — trace guard evaluation") (newline)
+(display "  (debug-trace-filter 'channels) — trace send/recv") (newline)
+(display "  (debug-trace-filter 'assigns)  — trace assignments") (newline)
 (display "  (debug-watch \"pc\" \"reg\")       — watch variables") (newline)
+(display "  (debug-watch-channel \"L\")      — trace channel L") (newline)
 (display "  (debug-break-at-step 100)      — break at step 100") (newline)
 (display "  (debug-break-on-write \"pc\")    — break on write to pc") (newline)
 (display "  (debug-break-on-call \"fetch\")  — break on procedure call") (newline)
