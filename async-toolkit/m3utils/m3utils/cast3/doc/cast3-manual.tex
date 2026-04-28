@@ -3787,12 +3787,19 @@ Operations: \texttt{append(s, x)}, \texttt{len(s)},
 
 \replaced{\textbf{Sets} (\keyword{ghost\_set of} $T$) model unordered collections.}{%
 \textbf{Sets} (\keyword{set of} $T$) model unordered collections.}
+\added{Membership is defined by the \texttt{=} operator; $T$ must
+have decidable equality.  All concrete types (integers, bool,
+enumerations, records, arrays) have decidable equality.  Process
+types and channel types do not and cannot be elements of
+\keyword{ghost\_set}.}
 Operations: \texttt{set\_insert(s, x)}, \texttt{set\_remove(s, x)},
 \texttt{member(x, s)}, \texttt{card(s)}, \texttt{set\_empty()}.
 
 \replaced{\textbf{Maps} (\keyword{ghost\_map from} $K$ \keyword{to} $V$) model key-value}{%
 \textbf{Maps} (\keyword{map from} $K$ \keyword{to} $V$) model key-value}
 lookup structures (abstract memories, register files).
+\added{The key type $K$ must have decidable equality (same
+restriction as \keyword{ghost\_set}).  No restriction on $V$.}
 Operations: \texttt{map\_put(m, k, v)}, \texttt{map\_get(m, k)},
 \texttt{map\_has(m, k)}, \texttt{map\_empty()}.
 
@@ -4759,6 +4766,11 @@ E.W.~Dijkstra.
 Guarded commands, nondeterminacy and formal derivation of programs.
 \emph{Communications of the ACM}, 18(8):453--457, 1975.
 The foundation of guarded-command notation used throughout CHP-3.
+
+\bibitem{dijkstra76}
+E.W.~Dijkstra.
+\emph{A Discipline of Programming}.
+Prentice Hall, 1976.
 
 \bibitem{hoare}
 C.A.R.~Hoare.
