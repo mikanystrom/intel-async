@@ -1,0 +1,9 @@
+(cast3-file
+  (interface "UnderscoreAssign"
+    (type-opaque "T" (process-type
+        (port "L" - (bits-type (int-lit 8)))
+        (port "R" + (bits-type (int-lit 8))))))
+  (module "UnderscoreAssign" (exports "UnderscoreAssign")
+    (reveal (ident "T") (process
+      (chp
+        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (assign (ident "x") (nondet)) (send (ident "R") (ident "x"))))))))))

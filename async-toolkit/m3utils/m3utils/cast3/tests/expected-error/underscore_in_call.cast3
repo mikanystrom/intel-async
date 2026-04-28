@@ -1,0 +1,11 @@
+(* underscore in function call argument — illegal: _ not allowed in subexpressions *)
+interface UnderscoreInCall;
+  type T <: process (+R : port bits[8]);
+end UnderscoreInCall.
+module UnderscoreInCall;
+  procedure f(-x : bits[8]) : bits[8] =
+  begin f := x end;
+  reveal T = process
+    chp { var x : bits[8]; begin x := f(_) end }
+  end;
+begin end UnderscoreInCall.

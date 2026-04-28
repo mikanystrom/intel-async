@@ -480,7 +480,10 @@
                              lhs-name "' in module " mod-name
                              ". nat types cannot hold negative values."))))))
                 ;; Check undeclared identifiers in RHS expression
-                (check-expr-names! rhs-expr type-env mod-name)
+                ;; Skip for bare (nondet) — underscore is legal in assign context
+                (if (not (and (pair? rhs-expr)
+                              (eq? (car rhs-expr) 'nondet)))
+                    (check-expr-names! rhs-expr type-env mod-name))
                 ;; Range check: if LHS is nat/int subrange, check if RHS
                 ;; is a constant that overflows
                 (let ((lt (unwrap-type lhs-info)))
@@ -593,7 +596,10 @@
                        chan-name "' in module " mod-name
                        ". Input ports (-) only support receive (?)."))))
                 ;; Check undeclared identifiers in value expression
-                (check-expr-names! (caddr stmt) type-env mod-name)
+                ;; Skip for bare (nondet) — underscore is legal in send context
+                (if (not (and (pair? (caddr stmt))
+                              (eq? (car (caddr stmt)) 'nondet)))
+                    (check-expr-names! (caddr stmt) type-env mod-name))
                 ;; Type compatibility — use static-type-of for non-simple expressions
                 (let ((val-type-raw
                        (if val-name
@@ -1434,6 +1440,14 @@
           ;; set-member: check value expr (set name is a type)
           ((set-member)
            (check-expr-names! (cadr expr) type-env mod-name))
+          ;; nondet: underscore (_) is only legal in send/assign/receive
+          ;; contexts.  If we reach here, it means (nondet) appeared inside
+          ;; a subexpression (binary op, unary op, call arg, etc.) — reject.
+          ((nondet)
+           (elab-error (string-append
+            "Semantic error: '_' (nondeterministic value) is not allowed "
+            "in subexpressions in module " mod-name
+            ". '_' may only appear as: R!_, x := _, or L?_.")))
           ;; Literals, types, unknowns — no sub-expressions to check
           (else #f)))))
 
