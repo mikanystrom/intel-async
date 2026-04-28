@@ -852,6 +852,7 @@ primary_expr: { val : TEXT; }
   bitsize    { $$.val := "(bitsize " & $1 & ")" }
   bytesize   { $$.val := "(bytesize " & $1 & ")" }
   abstract     { $$.val := "(abstract " & $1 & ")" }
+  number       { $$.val := "(number " & $1 & ")" }
   unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
   reduce_add { $$.val := "(reduce-add " & Q($1) & " " & $2 & " " & $3 & ")" }
   reduce_mul { $$.val := "(reduce-mul " & Q($1) & " " & $2 & " " & $3 & ")" }
@@ -882,6 +883,7 @@ lvalue: { val : TEXT; }
   ident    { $$.val := "(ident " & Q($1) & ")" }
   field    { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
   array    { $$.val := "(array-access " & $1 & " " & $2 & ")" }
+  range_slice { $$.val := "(array-slice " & $1 & " " & $2 & " " & $3 & ")" }
   bitrange { $$.val := "(bit-range " & $1 & " " & $2 & " " & $3 & ")" }
 
 pragma_arg_list: { val : TEXT; }

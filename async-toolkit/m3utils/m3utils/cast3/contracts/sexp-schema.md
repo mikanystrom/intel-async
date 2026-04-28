@@ -289,6 +289,7 @@ After elaboration, the flat-design output includes:
 (enum-type "val" ...)         ;; see above
 (set-type base)               ;; see above
 (array-type lo hi elem)       ;; see above
+(open-array-type elem)        ;; array of T (no bounds)
 (channel-type data)           ;; see above
 (represents-type abs enc)     ;; see above
 ;; (branded-type inner)       ;; REMOVED
@@ -413,6 +414,7 @@ where each `block` is one of:
 ;; Access
 (field-access expr "fieldname")     ;; x::field
 (array-access expr index-expr)      ;; x[i]
+(array-slice expr lo-expr hi-expr)  ;; x[lo..hi]  (range slice)
 (bit-range expr hi-expr lo-expr)    ;; x{hi:lo}
 
 ;; Probe
@@ -437,6 +439,7 @@ where each `block` is one of:
 (val expr type-expr)
 (rep expr type-expr)
 (abstract expr)
+(number expr)                       ;; number(expr) — count of elements
 (decode expr type-expr)
 
 ;; Anonymous array
@@ -459,7 +462,7 @@ where each `block` is one of:
 ## Lvalue
 
 An lvalue is an expression of kind `ident`, `qualified`,
-`field-access`, `array-access`, or `bit-range`.
+`field-access`, `array-access`, `array-slice`, or `bit-range`.
 
 ## Notes
 

@@ -1,0 +1,17 @@
+(* Ch4: range-slice syntax — a[lo..hi] *)
+interface ArraySlice;
+  type T <: process (+R : port bits[32]);
+end ArraySlice.
+
+module ArraySlice;
+  reveal T = process
+    chp {
+      var a : array [0..7] of bits[32];
+      var b : array [0..3] of bits[32];
+      begin
+        b := a[2..5]
+      end
+    }
+  end;
+begin
+end ArraySlice.

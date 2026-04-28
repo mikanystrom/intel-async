@@ -442,6 +442,7 @@ primary_expr:
   bitsize                  T_BITSIZE '(' expr ')'
   bytesize                 T_BYTESIZE '(' expr ')'
   abstract                 T_ABSTRACT '(' expr ')'
+  number                   T_NUMBER '(' expr ')'
   unpack_typed             T_UNPACK '(' expr ',' expr ')'
   none                     T_NONE
   reduce_add               '(' '+' T_IDENT ':' range ':' expr ')'
@@ -472,6 +473,7 @@ lvalue:
   ident                    T_IDENT
   field                    lvalue '.' T_IDENT
   array                    lvalue '[' expr ']'
+  range_slice              lvalue '[' expr T_DOTDOT expr ']'
   bitrange                 lvalue '{' expr ':' expr '}'
 
 pragma_arg_list:
