@@ -7,11 +7,11 @@
 #
 # This script:
 #   1. Parses cast3/designs/minimips/MipsSeq.cast3
-#   2. Elaborates it
-#   3. Loads the hex file into instruction memory
-#   4. Runs the CHP-3 interpreter
+#   2. Elaborates it (produces self-contained flat-design)
+#   3. Runs the interpreter with hex file injection
 #
-# Expected output for trivial.hex: "42[exit]"
+# The elaborated flat-design includes all const-defs, type-defs,
+# and func-defs from imported modules. No manual extraction needed.
 
 set -e
 
@@ -60,7 +60,7 @@ PARSED_FILE="/tmp/mips_seq_parsed_$$.sexp"
 echo "Step 1: Parsing..."
 "$CAST3FE" "$MIPS_SRC" > "$PARSED_FILE"
 
-# Step 2: Elaborate
+# Step 2: Elaborate (produces self-contained flat-design)
 ELAB_FILE="/tmp/mips_seq_elab_$$.sexp"
 MIPS_DIR="$(cd "$(dirname "$MIPS_SRC")" && pwd)"
 echo "Step 2: Elaborating..."
@@ -82,25 +82,9 @@ echo "Step 2: Elaborating..."
 (call-with-output-file \"${ELAB_FILE}\" (lambda (p) (write *flat* p)))
 " 2>/dev/null
 
-# Step 2b: Parse all auxiliary .cast3 files for types, constants, and procs
-echo "Step 2b: Parsing auxiliary files..."
-AUX_LOAD=""
-AUX_CLEANUP=""
-for auxfile in "$MIPS_DIR"/*.cast3; do
-    auxbase="$(basename "$auxfile" .cast3)"
-    # Skip: main source, reference docs, and SignExt (conflicts with ArithOps)
-    [ "$auxbase" = "MipsSeq" ] && continue
-    case "$auxbase" in REFERENCE_*|SignExt) continue ;; esac
-    auxparsed="/tmp/mips_aux_${auxbase}_$$.sexp"
-    "$CAST3FE" "$auxfile" > "$auxparsed" 2>/dev/null || continue
-    if [ -s "$auxparsed" ]; then
-        echo "  Parsed: $auxbase"
-        AUX_LOAD="${AUX_LOAD}(let ((s (call-with-input-file \"${auxparsed}\" (lambda (p) (read p))))) (register-func-defs-from-parsed! s) (set! *mips-constants* (append (extract-const-defs s) *mips-constants*)) (register-type-aliases-from-parsed! s) (register-record-types-from-parsed! s) (set! *mips-aux-parsed* (cons s *mips-aux-parsed*)))"
-        AUX_CLEANUP="$AUX_CLEANUP $auxparsed"
-    fi
-done
-
-# Step 3: Run interpreter with hex file
+# Step 3: Run interpreter with hex file injection
+# The flat-design is self-contained — no auxiliary file parsing needed.
+# run-mips.scm handles hex injection and syscall interception.
 echo "Step 3: Running interpreter..."
 echo ""
 
@@ -108,21 +92,8 @@ echo ""
 (load \"${ELAB_DIR}/interp.scm\")
 (load \"${ELAB_DIR}/interp-mips.scm\")
 (load \"${ELAB_DIR}/run-mips.scm\")
-${AUX_LOAD}
-;; Bind ArithOps generic parameter N = MipsTypes.wordsize = 32
-;; and derived constants (both qualified and unqualified)
-(set! *mips-constants*
-  (append (list (cons \"N\" 32)
-                (cons \"MASK\" 4294967295)
-                (cons \"SIGN_BIT\" 2147483648)
-                (cons \"MipsArith.MASK\" 4294967295)
-                (cons \"MipsArith.SIGN_BIT\" 2147483648)
-                (cons \"ArithOps.MASK\" 4294967295)
-                (cons \"ArithOps.SIGN_BIT\" 2147483648))
-          *mips-constants*))
 (run-mips-on-hex-with-files \"${PARSED_FILE}\" \"${ELAB_FILE}\" \"${HEX_FILE}\")
-
 " 2>&1
 
 # Cleanup
-rm -f "$PARSED_FILE" "$ELAB_FILE" $AUX_CLEANUP
+rm -f "$PARSED_FILE" "$ELAB_FILE"

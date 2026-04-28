@@ -833,7 +833,13 @@
                                     (set! externals
                                           (cons `(func-def ,fname ,resolved-formals
                                                            ,resolved-ret ,resolved-body)
-                                                externals)))))
+                                                externals))
+                                    ;; Also emit qualified alias: Module.func
+                                    (let ((qname (string-append mod-name "." fname)))
+                                      (set! externals
+                                            (cons `(func-def ,qname ,resolved-formals
+                                                             ,resolved-ret ,resolved-body)
+                                                  externals))))))
                             (cddr item))))
                      (collect (cdr items))))))))
      (*elab-parsed-files* 'keys))
@@ -867,8 +873,12 @@
                   (let ((name (car binding))
                         (val  (cdr binding)))
                     ;; const-def: (const-def "name" value)
+                    ;; Emit both numeric values AND set-literal expressions.
                     (if (and (pair? val) (eq? (car val) 'const-def)
-                             (> (length val) 2) (number? (caddr val)))
+                             (> (length val) 2)
+                             (or (number? (caddr val))
+                                 (and (pair? (caddr val))
+                                      (eq? (car (caddr val)) 'set-literal))))
                         (if (not (member name imported-const-names))
                             (begin
                               (set! imported-const-names
