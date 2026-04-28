@@ -1584,8 +1584,14 @@
   ;; Pass 1: register channel types
   (for-each
    (lambda (item)
-     (if (and (pair? item) (eq? (car item) 'chan-decl))
-         (tc-chan-decl! item type-env)))
+     (cond
+      ((and (pair? item) (eq? (car item) 'chan-decl))
+       (tc-chan-decl! item type-env))
+      ;; instance with channel-type: var c := new(channel(bits[8]))
+      ((and (pair? item) (memq (car item) '(instance new-instance))
+            (pair? (caddr item))
+            (eq? (car (caddr item)) 'channel-type))
+       (tc-chan-decl! (list 'chan-decl (cadr item) (caddr item)) type-env))))
    items)
   ;; Pass 2: check instances + collect direction usage
   ;; dirs-pair is (chan-dirs . shared-dirs)
@@ -1639,10 +1645,21 @@
 ;; Returns (chan-dirs . shared-dirs) pair.
 (define (tc-instance! item type-env mod-name global-env dirs-pair)
   (let* ((inst-name (cadr item))
-         (proc-type (caddr item))
+         (raw-type (caddr item))
+         ;; Unwrap instantiated-type: extract inner type and actuals
+         (proc-type (if (and (pair? raw-type)
+                             (eq? (car raw-type) 'instantiated-type))
+                        (cadr raw-type) raw-type))
          (rest (cdddr item))
          (bindings-clause
           (cond
+           ;; Bindings from instantiated-type actuals
+           ((and (pair? raw-type)
+                 (eq? (car raw-type) 'instantiated-type)
+                 (pair? (cddr raw-type))
+                 (pair? (caddr raw-type))
+                 (eq? (car (caddr raw-type)) 'actuals))
+            (cons 'bindings (cdr (caddr raw-type))))
            ((and (pair? rest) (pair? (car rest))
                  (eq? (car (car rest)) 'bindings))
             (car rest))
@@ -2483,7 +2500,10 @@
           #f)))
    (else #f)))
 
-;; Check port bindings match expected types
+;; Check port bindings match expected types.
+;; Relaxed to assignability: same type family is OK (bits↔bits truncates,
+;; nat↔nat OK if range is subset).  Family mismatch is rejected.
+;; Direction must match exactly (checked separately in direction tracking).
 (define (check-port-bindings! inst-name ports bindings type-env mod-name)
   (let loop ((ps ports) (bs bindings) (idx 0))
     (if (and (pair? ps) (pair? bs))
@@ -2491,26 +2511,29 @@
                (binding (car bs))
                (port-name (if (and (pair? port) (eq? (car port) 'port))
                              (cadr port) "?"))
+               (port-dir  (if (and (pair? port) (eq? (car port) 'port))
+                             (caddr port) #f))
                (port-type (if (and (pair? port) (eq? (car port) 'port))
                              (cadddr port) #f))
                (bind-name (expr->simple-name binding))
                (bind-type (if bind-name (env-lookup type-env bind-name) #f)))
           ;; Resolve types
           (if (and port-type bind-type)
-              (let ((pt (resolve-type-fully port-type type-env))
-                    (bt (resolve-type-fully bind-type type-env)))
-                ;; Channel-port type compatibility: types must match exactly.
-                ;; Bidirectional channels carry data both ways — the types
-                ;; must be identical (not just subtype-compatible).
+              (let* ((pt (resolve-type-fully port-type type-env))
+                     (bt (resolve-type-fully (unwrap-type bind-type) type-env)))
                 (if (and (pair? pt) (pair? bt)
                          (concrete-type? pt) (concrete-type? bt)
                          (not (equal? pt bt)))
-                    (elab-error (string-append
-                     "Type error: channel '" (if bind-name bind-name "?")
-                     "' carries " (type->string bt)
-                     " but port '" port-name
-                     "' of instance '" inst-name
-                     "' expects " (type->string pt) ".")))))
+                    ;; Types differ — check assignability
+                    (let ((compat (assignment-compat pt bt)))
+                      (if (eq? compat 'error)
+                          (elab-error (string-append
+                           "Type error: channel '" (if bind-name bind-name "?")
+                           "' carries " (type->string bt)
+                           " but port '" port-name
+                           "' of instance '" inst-name
+                           "' expects " (type->string pt)
+                           ". Incompatible type families.")))))))
           (loop (cdr ps) (cdr bs) (+ idx 1))))))
 
 ;; Check encoding injectivity (for bad_enum_encoding)

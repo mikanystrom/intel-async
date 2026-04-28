@@ -1,0 +1,21 @@
+(* port binding bits[16] chan to bits[8] port — legal, truncates *)
+interface PctNarrow;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end PctNarrow.
+module PctNarrow;
+  reveal T = process
+    chp { var x : bits[8]; begin L?x; R!x end }
+  end;
+begin end PctNarrow.
+interface PortCompatTruncate;
+  type T <: process (-In : port bits[16]; +Out : port bits[8]);
+end PortCompatTruncate.
+module PortCompatTruncate;
+  import PctNarrow;
+  reveal T = process
+    subcells {
+      var c := new(channel(bits[16]));
+      var n := new(PctNarrow.T(c, Out));
+    }
+  end;
+begin end PortCompatTruncate.
