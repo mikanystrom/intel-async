@@ -1,0 +1,249 @@
+% Proposed replacement for §1.2 Heritage in cast3-manual.tex
+
+\section{Heritage}
+
+CASTCHP-3 draws from three lineages: Hoare's communicating
+sequential processes, Martin's adaptation of CSP for VLSI
+design, and Modula-3's module system.  This section introduces
+the key concepts informally, with historical context; the
+formal definitions appear in subsequent chapters.
+
+\subsection{Process Decomposition}
+
+The behavioral language CHP was developed initially by Alain
+Martin and his students at Caltech for the design and synthesis
+of asynchronous circuits.  The central method is \emph{process
+decomposition}, whereby a large, complex program is decomposed
+into a communicating network of smaller programs, each written
+in a form of Hoare's CSP with changes to better support
+hardware-oriented programming.  Martin called this language
+\emph{Communicating Hardware Processes}
+(CHP)~\cite{martin86, martin91}.
+
+Process decomposition is a method of program derivation done in
+the spirit of Dijkstra's work: starting from a high-level
+specification (such as an architecture manual for a specific
+computer), the design is progressively decomposed until the
+resulting system consists of communicating processes that
+represent single logic gates.  Since the rendezvous is used for
+synchronization at every level, hardware systems can be
+constructed entirely without explicit clocks.
+
+\subsection{Guarded Commands}
+
+Guarded commands were introduced by Dijkstra~\cite{dijkstra75}
+in 1975 as a reasoning model for nondeterministic programs.
+Hoare's CSP and its descendants use guarded commands for looping
+and branching.  Following Dijkstra and unlike if-else statements
+of the kind introduced in Algol, guarded commands are
+symmetric---there is no particular order in which guards are
+evaluated.
+
+Instead of:
+\begin{lstlisting}
+if e then S0
+else if f then S1
+else S2
+end
+\end{lstlisting}
+Dijkstra introduced the \emph{selection}:
+\begin{lstlisting}
+[ e -> S0
+[] f -> S1
+[] ~e & ~f -> S2
+]
+\end{lstlisting}
+with the semantic difference that if both \texttt{e} and
+\texttt{f} are true, the choice between \texttt{S0} and
+\texttt{S1} is nondeterministic and not determined by the
+syntactic order of the guards.
+
+Activating the selection with no guards true was an error in
+Dijkstra's formulation (equivalent to \texttt{abort}).  Martin
+introduced the idea that the selection instead \emph{blocks}
+until one of the guards becomes true, which in a distributed
+system can happen owing to events external to the process.
+If no guard ever becomes true, the program does not continue---
+that is again equivalent to \texttt{abort}, at least for the
+process that does not continue.
+
+Similarly, Dijkstra introduced the do-loop:
+\begin{lstlisting}
+*[ e -> S0
+[] f -> S1
+]
+\end{lstlisting}
+which repeats until neither \texttt{e} nor \texttt{f} is true,
+and then terminates, using the same nondeterministic selection
+rules until then.
+
+CASTCHP-3 follows Dijkstra and Martin, using Hoare's syntax
+with \texttt{[~]} for selection and \texttt{*[~]} for the
+do-loop.
+
+\subsection{The Rendezvous}
+
+In CHP, program variables are local to each process.  Processes
+communicate entirely through the \emph{rendezvous}, a combined
+synchronization and communication primitive.  The rendezvous is
+a distributed assignment statement.
+
+Consider two processes $P$ and $Q$ where $P$ sends a local
+value $v$ on a port $X$:
+\begin{lstlisting}
+X!v
+\end{lstlisting}
+and $Q$ receives on a port $Y$ into a local variable $w$:
+\begin{lstlisting}
+Y?w
+\end{lstlisting}
+If the ports $P.X$ and $Q.Y$ have been connected together
+(forming a \emph{channel}), then the semantics are:
+\begin{itemize}[nosep]
+\item If $P$ reaches \texttt{X!v} and $Q$ has not reached
+  \texttt{Y?w}, then $P$ is suspended until $Q$ reaches
+  \texttt{Y?w}.
+\item If $Q$ reaches \texttt{Y?w} and $P$ has not reached
+  \texttt{X!v}, then $Q$ is suspended until $P$ reaches
+  \texttt{X!v}.
+\item When both have arrived, the distributed assignment
+  $w := v$ is executed and both processes continue.
+\end{itemize}
+
+These semantics can be modified by the addition of
+\emph{slack} to the channel.  If the channel has slack $n$,
+then the sender can complete $n$ more times than the receiver
+before being suspended, following
+Martin~1981~\cite{martin81}.  Values enter the channel in
+FIFO order.  The simple semantics above illustrate the case
+$n = 0$, \emph{slack-zero} communication.
+
+The explicit synchronization provided by the rendezvous
+allows distributed systems to be built without an additional
+synchronization mechanism such as a clock.
+
+\subsection{The Probe}
+
+The \emph{probe} was introduced by Martin in
+1985~\cite{martin85} and describes a mechanism for reactive
+programming without auxiliary variables.  Consider a process
+that handles inputs from two unrelated places as they arrive,
+on ports \texttt{A} and \texttt{B}.  Simply receiving the inputs
+sequentially:
+\begin{lstlisting}
+A?a ; B?b
+\end{lstlisting}
+will deadlock if only one of the two ports has input arriving.
+The probe solves this.  Written \texttt{\#A}, it is a boolean
+value that is true exactly when performing an action on
+\texttt{A} can proceed without suspension:
+\begin{lstlisting}
+[ #A -> A?a ; (* handle a *)
+[] #B -> B?b  (* handle b *)
+]
+\end{lstlisting}
+
+A reactive process---one that runs forever, waiting for inputs
+and handling each in turn---is written:
+\begin{lstlisting}
+*[[ #A -> A?a ; (* handle a *)
+ [] #B -> B?b  (* handle b *)
+ ]]
+\end{lstlisting}
+This is the standard hardware pattern: \texttt{*[~S~]} where
+$S$ is a selection that blocks until a guard becomes true.
+
+\subsection{Arbitrary-Precision Arithmetic}
+
+When describing hardware, neither fixed-width types (as in Java
+or C) nor machine-dependent types (as in traditional Modula-3)
+are appropriate: we are describing a new machine, so there is
+no justification for tying data types to existing hardware.
+Furthermore, arithmetic expressions contain anonymous
+intermediate values whose widths are difficult to predict.
+
+CASTCHP-3 takes the approach that all expressions use
+arbitrary-precision (unbounded) integer arithmetic, but
+variables have specified precision with explicit bit widths.
+The rules for expressions are simple (arbitrary precision),
+and the designer specifies the exact width of registers and
+wires.  Truncation or range checking happens at assignment,
+not during computation.
+
+\subsection{Modula-3}
+
+CAST-3's structural layer---interfaces, modules, generics,
+opaque types, and progressive revelation---comes from
+Modula-3~\cite{srcrr52}.  Modula-3 was designed at Digital
+Equipment Corporation's Systems Research Center by
+Cardelli, Donahue, Glassman, Jordan, Kalsow, and
+Nelson~\cite{cardelli89}.  It introduced structural type
+equivalence, a clean separation of interface from
+implementation, and a practical approach to information hiding
+through opaque types and revelations.
+
+CAST-3 adapts these mechanisms for hardware description:
+interfaces declare the contract of a hardware component
+(its ports, types, and procedures), and modules implement
+that contract with CHP process bodies, structural wiring
+(\texttt{subcells}), and production rules (\texttt{prs}).
+
+Unlike Modula-3, CAST-3 requires one interface and one module
+per file, with the filename matching the interface name
+(\texttt{Fetch.cast3} for \texttt{interface Fetch}).  Parameter
+passing for procedures uses M3's \texttt{VAR} semantics for
+\texttt{+} and \texttt{+-} modes, departing from FCSP's
+value-result.
+
+\subsection{FCSP: Fulcrum CSP}
+
+The Fulcrum CSP language was developed at Fulcrum Microsystems
+in the early 2000s and continued at Intel after the company's
+acquisition.  FCSP extended Martin's CHP with arbitrary-precision
+integer arithmetic, structured types (packed records with
+specified bit layout), functions with value-result parameter
+passing, and the probe.  The language was used to design and
+verify multiple generations of high-speed Ethernet switch chips.
+
+The Fulcrum CSP compiler (\texttt{cspc}) was written in Scheme
+by Mika Nystr\"om at Intel Labs in 2025, targeting Modula-3 as
+the output format.  The FCSP reference manual~\cite{fcsp}
+documents the language as implemented by that compiler.
+
+CHP-3 inherits FCSP's expression syntax, channel semantics,
+guarded commands, and operator definitions where the two
+languages overlap.  Intentional departures from FCSP are
+documented in~\S\ref{sec:departures}.
+
+\subsection{Synthesizable Subset}
+
+CASTCHP-3 is intended to describe the behavior of hardware
+systems from a very high level of specification down to
+highly decomposed systems at the level of individual logic
+gates.  The language itself makes no special distinction
+between constructs that are ``easy'' or ``difficult'' to
+realize in circuitry.  An implementation may declare that a
+certain part of the language is \emph{synthesizable}, meaning
+that designs using only that subset can be automatically
+compiled to an efficient hardware realization.  This
+distinction is entirely part of a given implementation and
+is not covered in this manual.
+
+\subsection{Perspective}
+
+The vast majority of chip design today uses variants of the
+Verilog language.  Verilog shares some fundamental aspects with
+CHP: both allow descriptions with high levels of concurrency,
+and both make it difficult to allocate storage dynamically.
+However, Verilog's wide variety of computational models makes
+it extremely difficult to reason about communication between
+system modules.  CHP provides specific, restricted
+communication constructs---the rendezvous and the probe---which
+lead to highly structured communicating processes.  Unlike
+Verilog, where the designer specifies sequencing at every gate,
+CHP abstracts sequencing into the implementation of the
+rendezvous.
+
+\subsection{This Manual}
+
+This manual is the authoritative language definition.

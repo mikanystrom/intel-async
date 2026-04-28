@@ -1,0 +1,85 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    frame=single,
+    xleftmargin=2em,
+}
+
+\title{Proposed Heritage Section for CASTCHP-3 Manual}
+\author{Mika Nystr\"om}
+\date{April 27, 2026}
+
+\begin{document}
+\maketitle
+
+\input{manual-proposed-history}
+
+\bibliographystyle{plain}
+\begin{thebibliography}{99}
+
+\bibitem{dijkstra75}
+E.W.~Dijkstra.
+Guarded commands, nondeterminacy and formal derivation of programs.
+\emph{Communications of the ACM}, 18(8):453--457, 1975.
+
+\bibitem{hoare1978}
+C.A.R.~Hoare.
+Communicating sequential processes.
+\emph{Communications of the ACM}, 21(8):666--677, 1978.
+
+\bibitem{hoare}
+C.A.R.~Hoare.
+\emph{Communicating Sequential Processes}.
+Prentice Hall, 1985.
+
+\bibitem{martin81}
+A.J.~Martin.
+An axiomatic definition of synchronization primitives.
+\emph{Acta Informatica}, 16:219--235, 1981.
+
+\bibitem{martin85}
+A.J.~Martin.
+The probe: An addition to communication primitives.
+\emph{Information Processing Letters}, 20:125--130, 1985.
+
+\bibitem{martin86}
+A.J.~Martin.
+Compiling communicating processes into delay-insensitive
+VLSI circuits.
+\emph{Distributed Computing}, 1, 1986.
+
+\bibitem{martin91}
+A.J.~Martin.
+Synthesis of Asynchronous VLSI Circuits.
+Caltech Computer Science Technical Report CS-TR-93-28,
+California Institute of Technology, 1991.
+
+\bibitem{fcsp}
+M.~Nystr\"om, ed.
+\emph{The Fulcrum CSP Language}.
+Intel Corporation, 2025.
+
+\bibitem{srcrr52}
+L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+and G.~Nelson.
+Modula-3 report (revised).
+\emph{DEC Systems Research Center}, Research Report~52, 1989.
+
+\bibitem{cardelli89}
+L.~Cardelli, J.~Donahue, M.~Jordan, B.~Kalsow, and G.~Nelson.
+The Modula-3 type system.
+In \emph{Proc.\ 16th ACM Symposium on Principles of Programming
+Languages}, pp.~202--212, 1989.
+
+\end{thebibliography}
+
+\end{document}
