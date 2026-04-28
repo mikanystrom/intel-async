@@ -242,6 +242,87 @@ All parser output and elaboration input/output must follow `cast3/contracts/sexp
 | C | Parser, grammar, language surface | `cast3-agent-c` |
 | D | Synthesis, marked-graph, RTL emission | `cast3-agent-d` |
 
+## Agent Queue System
+
+Agents A-D run in tmux sessions on the `cast3dev` user account.
+They are managed by scripts in `cast3/scripts/`:
+
+### Starting/Stopping Agents
+
+```sh
+bash cast3/scripts/tmux-agents.sh start   # create sessions, launch claude
+bash cast3/scripts/tmux-agents.sh stop    # kill all sessions
+bash cast3/scripts/tmux-agents.sh status  # show what each is doing
+```
+
+Tmux socket is at `/private/tmp/tmux-501/manager`. To attach:
+```sh
+tmux -S /private/tmp/tmux-501/manager attach -t agent-a
+```
+Detach with `Ctrl-b d`.
+
+### Queue Runner
+
+The queue runner dispatches prompt files to idle agents:
+
+```sh
+MODE=2 bash cast3/scripts/queue-runner.sh &   # max 2 concurrent
+```
+
+Change mode at runtime:
+```sh
+echo 4 > /tmp/cast3-queue-mode   # full parallel (all 4)
+echo 2 > /tmp/cast3-queue-mode   # max 2 concurrent
+echo 1 > /tmp/cast3-queue-mode   # serial (one at a time)
+```
+
+Check status:
+```sh
+bash cast3/scripts/queue-status.sh
+```
+
+### Enqueuing Tasks
+
+Write a prompt file (plain text), then enqueue it:
+
+```sh
+bash cast3/scripts/enqueue-agent.sh a /tmp/prompt-task.txt
+bash cast3/scripts/enqueue-agent.sh b /tmp/prompt-task.txt
+```
+
+Tasks queue serially per agent. The queue runner dispatches
+when the agent is idle. To run tasks in parallel, put them
+on different agents.
+
+### Prompt File Format
+
+Plain text. The agent receives the full text as its prompt.
+Include:
+- "FIRST: merge origin/csp-decomposition." at the top
+- Clear task description
+- What files to modify
+- Verification steps
+- "Commit with 'cast3:'."
+
+Dependencies between prompts:
+```
+# DEPENDS: /tmp/prompt-foo.txt
+```
+Queue runner won't dispatch until dependencies are drained.
+
+### Important Rules
+
+- Do NOT send prompts directly to agent tmux sessions.
+  Use the queue runner. The doc agent is an exception —
+  it is the user's agent, not the supervisor's.
+- When an agent hits a rate limit, send "continue" to
+  resume. Do NOT re-queue the task.
+- Max 2 agents working simultaneously (mode 2) is the
+  default. Mode 4 for bursts only.
+- After an agent finishes, ALWAYS check tmux output
+  (`tmux capture-pane -t agent-X -p | tail -30`) before
+  trusting the result.
+
 ## Git Workflow
 
 - Agents work on `cast3-agent-{a,b,c,d}` branches in `/Users/cast3dev/repo/`.
