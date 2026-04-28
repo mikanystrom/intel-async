@@ -1,0 +1,16 @@
+(* Parser test for ghost option T type *)
+interface GhostOptionTest;
+  type T <: process ();
+end GhostOptionTest.
+
+module GhostOptionTest;
+  reveal T = process
+    chp {
+      ghost var maybe : ghost option nat;
+      begin
+        skip
+      end
+    }
+  end;
+begin
+end GhostOptionTest.

@@ -1,0 +1,24 @@
+(* Replicated guard mixed with explicit guard in multi-guard selection.
+   Decrements array entries until all zero. *)
+interface NestedReplMulti;
+  type T <: process (+R : port nat[8]);
+end NestedReplMulti.
+
+module NestedReplMulti;
+  reveal T = process
+    chp {
+      var a : array [0..2] of nat[8];
+      var done : bool;
+    begin
+      a[0] := 3; a[1] := 2; a[2] := 1;
+      done := false;
+      *[ ([] i : 3 : a[i] > 0 -> a[i] := a[i] - 1)
+      :  ~done -> done := (a[0] = 0) & (a[1] = 0) & (a[2] = 0)
+      ];
+      print(a[0]); print(a[1]); print(a[2]);
+      R!0
+    end
+    }
+  end;
+begin
+end NestedReplMulti.

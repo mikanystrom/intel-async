@@ -1,0 +1,20 @@
+(* Default parameter is a constant expression, not just a literal *)
+interface DefaultParamConstExpr;
+  const N = 8;
+  procedure bar(-width : nat := N * 2) : nat =
+    begin print(width); bar := 0 end bar;
+  type T <: process (+R : port nat[8]);
+end DefaultParamConstExpr.
+
+module DefaultParamConstExpr;
+  reveal T = process
+    chp {
+      begin
+        bar();
+        bar(5);
+        R!0
+      end
+    }
+  end;
+begin
+end DefaultParamConstExpr.

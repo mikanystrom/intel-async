@@ -1,0 +1,25 @@
+(* Replicated guard inside while-loop.
+   Array of flags, loop exits when count reaches 4. *)
+interface ReplGuardInLoop;
+  type T <: process (+R : port nat[8]);
+end ReplGuardInLoop.
+
+module ReplGuardInLoop;
+  reveal T = process
+    chp {
+      var flags : array [0..3] of bool;
+      var count : nat[8];
+    begin
+      flags[0] := true; flags[1] := true;
+      flags[2] := true; flags[3] := true;
+      count := 0;
+      *[ count < 4 ->
+         [ ([] i : 4 : flags[i] -> flags[i] := false; count := count + 1) ]
+      ];
+      print(count);
+      R!count
+    end
+    }
+  end;
+begin
+end ReplGuardInLoop.

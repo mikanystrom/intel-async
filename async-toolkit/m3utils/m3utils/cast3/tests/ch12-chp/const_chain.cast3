@@ -1,0 +1,20 @@
+(* Const referencing other consts — must be legal *)
+interface ConstChain;
+  type T <: process (+R : port nat[8]);
+end ConstChain.
+
+module ConstChain;
+  reveal T = process
+    chp {
+      var
+        const A = 3;
+        const B = A * 2;
+        const C = A + B;
+      begin
+        print(C);
+        R!C
+      end
+    }
+  end;
+begin
+end ConstChain.

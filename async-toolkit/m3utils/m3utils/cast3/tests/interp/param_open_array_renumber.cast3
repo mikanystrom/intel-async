@@ -1,0 +1,30 @@
+(* Open array formal with range-sliced actual.
+   Bounds are 0-based renumbered: a[10..19] → arr[0..9]. *)
+interface ParamOpenArrayRenumber;
+  procedure check(+-arr : array of nat) : nat = begin
+    print(number(arr));
+    print(arr[0]);
+    print(arr[1]);
+    print(arr[9]);
+    arr[0] := 111;
+    check := 0
+  end;
+  type T <: process (+R : port nat[8]);
+end ParamOpenArrayRenumber.
+
+module ParamOpenArrayRenumber;
+  reveal T = process
+    chp {
+      var a : array [0..99] of nat;
+      begin
+        a[10] := 77;
+        a[11] := 88;
+        a[19] := 99;
+        check(a[10..19]);
+        print(a[10]);
+        R!0
+      end
+    }
+  end;
+begin
+end ParamOpenArrayRenumber.
