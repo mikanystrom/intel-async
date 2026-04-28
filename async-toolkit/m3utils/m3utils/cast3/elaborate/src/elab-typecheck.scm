@@ -340,6 +340,205 @@
       #f))
 
 ;;; ================================================================
+;;; Designator checking — +/+- actuals must be writable designators
+;;; ================================================================
+
+;; A writable designator is: (ident ...), (array-access ...), (field-access ...),
+;; or (array-slice ...).  Literals, function calls, arithmetic, etc. are NOT.
+;; Bit-range is not writable (it's a bit extraction, not an lvalue for CBR).
+(define (is-designator? expr)
+  (and (pair? expr)
+       (memq (car expr) '(ident array-access field-access array-slice))))
+
+;;; ================================================================
+;;; Normalize sugar types for comparison
+;;; ================================================================
+;;; nat-sugar-type W → nat-type 0 (2^W - 1)
+;;; int-sugar-type W → int-type -(2^(W-1)) (2^(W-1) - 1)
+;;; subrange-type lo hi → nat-type lo hi (if both non-negative)
+
+(define (normalize-type t)
+  (cond
+   ((not (pair? t)) t)
+   ((and (eq? (car t) 'nat-sugar-type))
+    (let ((w (unwrap-lit (cadr t))))
+      (if (number? w)
+          `(nat-type 0 ,(- (expt 2 w) 1))
+          t)))
+   ((and (eq? (car t) 'int-sugar-type))
+    (let ((w (unwrap-lit (cadr t))))
+      (if (number? w)
+          `(int-type ,(- (expt 2 (- w 1))) ,(- (expt 2 (- w 1)) 1))
+          t)))
+   ((eq? (car t) 'subrange-type)
+    (let ((lo (unwrap-lit (cadr t))) (hi (unwrap-lit (caddr t))))
+      (if (and (number? lo) (number? hi))
+          `(nat-type ,lo ,hi)
+          t)))
+   (else t)))
+
+;;; ================================================================
+;;; Call-site type checking — parameter mode enforcement
+;;; ================================================================
+;;;
+;;; For each actual/formal pair at a call site:
+;;;   - (input):  assignability check (value is copied into formal)
+;;;   + (output): exact type match, actual must be a designator
+;;;   +- (VAR):   exact type match, actual must be a designator
+;;;
+;;; Open array formals: (open-array-type T) accepts any array whose
+;;; element type matches T (exactly for +/+-, assignably for -).
+;;;
+;;; array-slice actuals have type (open-array-type ElemType(base)).
+
+(define (tc-call-site! call-stmt type-env mod-name)
+  (let* ((proc-name (cadr call-stmt))
+         (raw-args  (cddr call-stmt))
+         (info      (env-lookup type-env proc-name)))
+    (if (not info) #f   ;; can't check — undefined (warning elsewhere)
+        (let ((unwrapped (unwrap-type info)))
+          (if (not (and (pair? unwrapped)
+                        (memq (car unwrapped)
+                              '(proc-def task-def func-def func-external))))
+              #f   ;; not a callable — skip
+              (let* ((formals-clause (caddr unwrapped))
+                     (formals (if (and (pair? formals-clause)
+                                      (eq? (car formals-clause) 'formals))
+                                  (cdr formals-clause)
+                                  '())))
+                ;; Walk formals and actuals together
+                (let loop ((fs formals) (as raw-args))
+                  (if (or (null? fs) (null? as))
+                      #f   ;; done (arity mismatch handled elsewhere if needed)
+                      (let* ((formal (car fs))
+                             ;; (formal "name" mode type)
+                             (fname (if (and (pair? formal)
+                                            (eq? (car formal) 'formal)
+                                            (> (length formal) 1))
+                                        (cadr formal) "?"))
+                             (fmode (if (and (pair? formal)
+                                            (eq? (car formal) 'formal)
+                                            (> (length formal) 2))
+                                        (caddr formal) '-))
+                             (ftype (if (and (pair? formal)
+                                            (eq? (car formal) 'formal)
+                                            (> (length formal) 3))
+                                        (resolve-type-fully (cadddr formal) type-env)
+                                        #f))
+                             (actual (car as)))
+                        ;; 1. Designator check for + and +-
+                        (if (and (memq fmode '(+ +-))
+                                 (not (is-designator? actual)))
+                            (elab-error (string-append
+                             "Semantic error: actual for '" (symbol->string fmode)
+                             "' parameter '" fname
+                             "' must be a variable (designator), not an expression,"
+                             " in call to '" proc-name
+                             "' in module " mod-name ".")))
+                        ;; 2. Type checking by mode
+                        (if ftype
+                            (let ((atype (static-type-of actual type-env)))
+                              (if atype
+                                  (let ((resolved-ftype
+                                         (normalize-type
+                                          (resolve-type-fully ftype type-env)))
+                                        (resolved-atype
+                                         (normalize-type
+                                          (resolve-type-fully atype type-env))))
+                                    ;; Open array formal: check element type
+                                    (cond
+                                     ((open-array-type? resolved-ftype)
+                                      (let ((felem (open-array-elem-type
+                                                    resolved-ftype))
+                                            (aelem
+                                             (cond
+                                              ((array-type? resolved-atype)
+                                               (array-elem-type resolved-atype))
+                                              ((open-array-type? resolved-atype)
+                                               (open-array-elem-type resolved-atype))
+                                              (else #f))))
+                                        (if aelem
+                                            (let ((re-felem
+                                                   (normalize-type
+                                                    (resolve-type-fully felem type-env)))
+                                                  (re-aelem
+                                                   (normalize-type
+                                                    (resolve-type-fully aelem type-env))))
+                                              (if (memq fmode '(+ +-))
+                                                  ;; Exact match for +/+-
+                                                  (if (not (type-equal? re-felem re-aelem))
+                                                      (elab-error (string-append
+                                                       "Type error: exact type match required"
+                                                       " for '" (symbol->string fmode)
+                                                       "' parameter '" fname
+                                                       "' (element type "
+                                                       (type->string re-felem)
+                                                       " vs " (type->string re-aelem)
+                                                       ") in call to '" proc-name
+                                                       "' in module " mod-name ".")))
+                                                  ;; Assignability for -
+                                                  (let ((compat (assignment-compat
+                                                                 re-felem re-aelem)))
+                                                    (if (eq? compat 'error)
+                                                        (elab-error (string-append
+                                                         "Type error: element type "
+                                                         (type->string re-aelem)
+                                                         " is not assignable to "
+                                                         (type->string re-felem)
+                                                         " for parameter '" fname
+                                                         "' in call to '" proc-name
+                                                         "' in module " mod-name ".")))))))))
+                                     ;; Non-open-array formal
+                                     ((memq fmode '(+ +-))
+                                      ;; Exact type match
+                                      (if (not (type-equal? resolved-ftype resolved-atype))
+                                          (elab-error (string-append
+                                           "Type error: exact type match required"
+                                           " for '" (symbol->string fmode)
+                                           "' parameter '" fname "' (expected "
+                                           (type->string resolved-ftype)
+                                           ", got " (type->string resolved-atype)
+                                           ") in call to '" proc-name
+                                           "' in module " mod-name "."))))
+                                     ;; Input (-): assignability
+                                     (else
+                                      (let ((compat (assignment-compat
+                                                     resolved-ftype resolved-atype)))
+                                        (if (eq? compat 'error)
+                                            (elab-error (string-append
+                                             "Type error: " (type->string resolved-atype)
+                                             " is not assignable to "
+                                             (type->string resolved-ftype)
+                                             " for parameter '" fname
+                                             "' in call to '" proc-name
+                                             "' in module " mod-name "."))))))))))
+                        (loop (cdr fs) (cdr as)))))))))))
+
+;;; ================================================================
+;;; Formal initializer rejection — + and +- formals cannot have defaults
+;;; ================================================================
+;;; Called when registering procedure/task definitions.
+
+(define (tc-check-formal-initializers! formals proc-name mod-name)
+  ;; Currently the parser doesn't emit initializers on formals,
+  ;; but this catches any future extension or hand-written S-expressions.
+  ;; If a formal has more than 4 elements, the 5th is an initializer.
+  (for-each
+   (lambda (f)
+     (if (and (pair? f) (eq? (car f) 'formal) (> (length f) 4))
+         (let ((fmode (caddr f)) (fname (cadr f)))
+           (if (memq fmode '(+ +-))
+               (elab-error (string-append
+                "Semantic error: '" (symbol->string fmode)
+                "' parameter '" fname
+                "' cannot have a default initializer"
+                " in procedure '" proc-name
+                "' in module " mod-name "."))))))
+   (if (and (pair? formals) (eq? (car formals) 'formals))
+       (cdr formals)
+       '())))
+
+;;; ================================================================
 ;;; Per-statement type-check helpers
 ;;; ================================================================
 
@@ -713,6 +912,7 @@
          (ret-type (cadddr stmt)) (body (car (cddddr stmt)))
          (proc-env (make-env type-env)))
     (env-bind! type-env name `(proc-def ,name ,formals ,ret-type ,body))
+    (tc-check-formal-initializers! formals name mod-name)
     (check-proc-body-blocking! body name mod-name)
     (type-check-chp! (list body) proc-env mod-name)))
 
@@ -721,6 +921,7 @@
          (ret-type (cadddr stmt)) (body (car (cddddr stmt)))
          (task-env (make-env type-env)))
     (env-bind! type-env name `(task-def ,name ,formals ,ret-type ,body))
+    (tc-check-formal-initializers! formals name mod-name)
     (type-check-chp! (list body) task-env mod-name)))
 
 (define (tc-block! stmt type-env mod-name)
@@ -934,13 +1135,9 @@
                          "Semantic error: process type has no method '"
                          method-name "' in module " mod-name ".")))))))
 
-           ;; call: check if calling a task from within a procedure context
-           ;; (the context tracking is done via check-proc-body-blocking! above)
+           ;; call: type-check parameter modes at call site
            ((call)
-            (let* ((called-name (cadr stmt))
-                   (called-def (env-lookup type-env called-name)))
-              ;; If it's a task-def, mark it (blocking check happens elsewhere)
-              #f))
+            (tc-call-site! stmt type-env mod-name))
 
            (else #f))))
    stmts))
@@ -1227,6 +1424,22 @@
                    (resolve-type-fully (open-array-elem-type resolved) type-env))
                   (else #f))))))
 
+        ;; --- Array slice: a[lo..hi] → open-array-type of elem ---
+        ((array-slice)
+         (let ((arr-type (static-type-of (cadr expr) type-env)))
+           (if (not arr-type) #f
+               (let ((resolved (resolve-type-fully arr-type type-env)))
+                 (cond
+                  ((array-type? resolved)
+                   `(open-array-type ,(resolve-type-fully
+                                      (array-elem-type resolved) type-env)))
+                  ((open-array-type? resolved)
+                   resolved)   ;; slice of open array is still open array
+                  (else #f))))))
+
+        ;; --- number(expr) → nat-unbounded ---
+        ((number) '(nat-unbounded))
+
         ;; --- Bit range: e{hi:lo} → bits[hi-lo+1] ---
         ((bit-range)
          (let ((hi-expr (caddr expr))
@@ -1372,6 +1585,14 @@
           ((array-access)
            (check-expr-names! (cadr expr) type-env mod-name)
            (check-expr-names! (caddr expr) type-env mod-name))
+          ;; Array slice: check base, lo, hi
+          ((array-slice)
+           (check-expr-names! (cadr expr) type-env mod-name)
+           (check-expr-names! (caddr expr) type-env mod-name)
+           (check-expr-names! (cadddr expr) type-env mod-name))
+          ;; number(): check argument
+          ((number)
+           (check-expr-names! (cadr expr) type-env mod-name))
           ;; Bit range: check value, hi, lo + OOB check
           ((bit-range)
            (check-expr-names! (cadr expr) type-env mod-name)

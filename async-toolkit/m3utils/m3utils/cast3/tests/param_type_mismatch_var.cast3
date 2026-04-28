@@ -1,0 +1,20 @@
+(* Negative: passing nat[16] as +- nat[8] — exact type match required *)
+interface ParamTypeMismatchVar;
+  type T <: process (-L : port nat[16]);
+end ParamTypeMismatchVar.
+
+module ParamTypeMismatchVar;
+  reveal T = process (-L : port nat[16]) =
+  chp {
+    procedure clamp(+- x : nat[8]) =
+      begin
+        clamp := x
+      end;
+    var wide : nat[16];
+    begin
+      L ? wide;
+      clamp(wide)
+    end
+  }
+  end;
+begin end ParamTypeMismatchVar.

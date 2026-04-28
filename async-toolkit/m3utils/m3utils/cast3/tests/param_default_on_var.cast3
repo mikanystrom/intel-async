@@ -1,0 +1,24 @@
+(* Negative: + parameter with default initializer — rejected *)
+(* NOTE: The parser currently does not emit initializers on formals, *)
+(* so this test validates the elaborator's formal-initializer check  *)
+(* against hand-constructed S-expressions.  For now, this test just  *)
+(* verifies that the parser accepts the syntax (positive parse).     *)
+interface ParamDefaultOnVar;
+  type T <: process (+R : port nat[8]);
+end ParamDefaultOnVar.
+
+module ParamDefaultOnVar;
+  reveal T = process (+R : port nat[8]) =
+  chp {
+    procedure fill(+ x : nat[8]) =
+      begin
+        x := 99
+      end;
+    var v : nat[8];
+    begin
+      fill(v);
+      R ! v
+    end
+  }
+  end;
+begin end ParamDefaultOnVar.
