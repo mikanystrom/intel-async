@@ -1,0 +1,419 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\usepackage{needspace}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+    aboveskip=\baselineskip,
+    belowskip=0.5\baselineskip,
+}
+
+% Keep headings with their code blocks
+\makeatletter
+\let\origsection\section
+\renewcommand{\section}{\needspace{5\baselineskip}\origsection}
+\let\origsubsection\subsection
+\renewcommand{\subsection}{\needspace{8\baselineskip}\origsubsection}
+\let\origparagraph\paragraph
+\renewcommand{\paragraph}{\needspace{6\baselineskip}\origparagraph}
+\makeatother
+
+\title{CHP-3 Interpreter Debugger\\
+  \large User Manual}
+\author{Mika Nystr\"om}
+\date{April 28, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Overview}
+%======================================================================
+
+The CHP-3 debugger (\texttt{interp-debug.scm}) instruments the
+interpreter to provide execution tracing, variable watches,
+breakpoints, and stepping.  It is a single Scheme file loaded
+on top of the interpreter --- zero overhead when not loaded,
+no modifications to \texttt{interp.scm}.
+
+%======================================================================
+\section{Loading}
+%======================================================================
+
+\begin{lstlisting}
+;; In mscheme or cast3interp:
+(load "cast3/elaborate/src/interp.scm")
+(load "cast3/elaborate/src/interp-debug.scm")
+\end{lstlisting}
+
+The debugger wraps \texttt{interp-stmt} and \texttt{eval-expr}
+on load.  All existing interpreter functionality is preserved.
+
+From the command line:
+\begin{lstlisting}
+cast3interp eval '
+  (load "cast3/elaborate/src/interp.scm")
+  (load "cast3/elaborate/src/interp-debug.scm")
+  (debug-trace #t)
+  (test-buffer (quote (1 2 3)))
+'
+\end{lstlisting}
+
+%======================================================================
+\section{Trace Mode}
+%======================================================================
+
+\subsection{Enabling}
+
+\begin{lstlisting}
+(debug-trace #t)     ; enable
+(debug-trace #f)     ; disable
+\end{lstlisting}
+
+\subsection{Trace Filters}
+
+\begin{lstlisting}
+(debug-trace-filter 'all)       ; statements (default when trace is on)
+(debug-trace-filter 'assigns)   ; only assignments
+(debug-trace-filter 'calls)     ; only procedure calls
+(debug-trace-filter 'channels)  ; only send/receive
+(debug-trace-filter 'exprs)     ; only expression evaluation
+(debug-trace-filter 'guards)    ; only guard evaluation in selections
+(debug-trace-filter 'all-deep)  ; everything including expressions
+\end{lstlisting}
+
+\subsection{Trace Output Format}
+
+Every trace line includes a global step counter for correlation.
+Nested procedure calls are indented.
+
+\subsubsection*{Statement trace (\texttt{'all})}
+\begin{lstlisting}
+[0001] assign pc := 0                    ; pc: 0
+[0002] assign flag := false              ; flag: 0
+[0003] call update(pc, flag, target)     ; pc: 0  flag: 0
+[0003.1]   assign flag := true           ; flag: 1
+[0003.2]   assign target := pc + 100     ; target: 100
+[0003.3]   assign pc := pc + 4           ; pc: 4
+[0004] print pc                          ; -> 4
+\end{lstlisting}
+
+\subsubsection*{Call trace (\texttt{'calls})}
+\begin{lstlisting}
+[0004:call] swap(10, 20)
+[0009:return] swap => done
+\end{lstlisting}
+
+Argument values are shown, not S-expressions.  Arrays display
+as \texttt{<array[N]>}.
+
+\subsubsection*{Expression trace (\texttt{'exprs} or \texttt{'all-deep})}
+\begin{lstlisting}
+[0006:expr] n + 1 => 3
+[0007:expr] n < 99 => 1
+[0010:expr] pc >> 2 => 0
+\end{lstlisting}
+
+Trivial expressions (literals, bare identifiers) are suppressed
+to reduce noise.
+
+\subsubsection*{Guard trace (\texttt{'guards})}
+\begin{lstlisting}
+[0042:guard] instr.op = 0 => false
+[0042:guard] instr.op = 2 => false
+[0042:guard] instr.op = 4 => true
+\end{lstlisting}
+
+When all guards are false in a selection:
+\begin{lstlisting}
+[0042:guard] ALL GUARDS FALSE -- selection blocks
+\end{lstlisting}
+
+\subsubsection*{Channel trace}
+\begin{lstlisting}
+[0002:chan] Out ! 0
+[0003:chan] Out ! 1
+[0005:chan] L ? 42
+\end{lstlisting}
+
+\subsection{Process-Specific Tracing}
+
+For multi-process designs, limit trace to a single process:
+
+\begin{lstlisting}
+(debug-trace-process "Fetch")   ; trace only process Fetch
+(debug-trace-process #f)        ; trace all processes
+\end{lstlisting}
+
+%======================================================================
+\section{Variable Watch}
+%======================================================================
+
+\subsection{Watching Variables}
+
+\begin{lstlisting}
+(debug-watch "pc" "instr" "branch_pending")
+(debug-unwatch "instr")
+\end{lstlisting}
+
+When a watched variable changes, the debugger prints the old
+and new values:
+
+\begin{lstlisting}
+[0057] pc: 0 -> 4
+[0062] pc: 4 -> 8
+[0070] branch_pending: false -> true
+\end{lstlisting}
+
+\subsection{Watching Array Elements}
+
+\begin{lstlisting}
+(debug-watch "reg[4]")       ; watch $a0
+(debug-watch "mem[0..15]")   ; watch first 16 bytes
+\end{lstlisting}
+
+\subsection{Watching Channels}
+
+\begin{lstlisting}
+(debug-watch-channel "L")    ; print every send/recv on L
+(debug-watch-channel "R")
+\end{lstlisting}
+
+Output:
+\begin{lstlisting}
+[0005:chan] L ! 42
+[0008:chan] R ? 42
+\end{lstlisting}
+
+%======================================================================
+\section{Environment Dump}
+%======================================================================
+
+Print variable bindings at any point (typically from a
+breakpoint):
+
+\begin{lstlisting}
+(debug-dump-env env)            ; all variables
+(debug-dump-env env "reg")      ; only names matching "reg"
+(debug-dump-env env 'arrays)    ; only array variables
+(debug-dump-env env 'scalars)   ; only scalar variables
+\end{lstlisting}
+
+Arrays print in compact form:
+\begin{lstlisting}
+reg[0..31]:
+  [ 0] 0  0  0  0  10 20 0  0
+  [ 8] 0  0  0  0  0  0  0  0
+  [16] 0  0  0  0  0  0  0  0
+  [24] 0  0  0  0  0  0  0  0x7fffeffc
+\end{lstlisting}
+
+%======================================================================
+\section{Breakpoints}
+%======================================================================
+
+\subsection{Setting Breakpoints}
+
+\begin{lstlisting}
+;; Break at a specific step
+(debug-break-at-step 500)
+
+;; Break when a variable is written
+(debug-break-on-write "pc")
+
+;; Break when a procedure is called
+(debug-break-on-call "decode_and_execute")
+
+;; Break on channel operation
+(debug-break-on-send "L")
+(debug-break-on-recv "R")
+
+;; Break on arbitrary condition
+(debug-break (lambda (env)
+  (= (env-lookup env "pc") #x100)))
+
+;; Break in a specific process (multi-process)
+(debug-break-in-process "Fetch"
+  (lambda (env) (= (env-lookup env "state") 3)))
+\end{lstlisting}
+
+\subsection{Interactive Debug Loop}
+
+When a breakpoint fires, the interpreter pauses and enters
+an interactive loop:
+
+\begin{lstlisting}
+BREAK at step 500: pc = 256
+debug> env
+  pc = 256
+  instr = 0x11090002
+  branch_pending = false
+  reg[0..7] = [0 5 5 0 0 0 0 0]
+debug> eval (env-lookup env "reg[4]")
+  10
+debug> backtrace
+  #0 exec_branch(instr, reg, pc, branch_pending, ...)
+  #1 decode_and_execute(instr, reg, mem, cp0, ...)
+  #2 <main loop> step 347
+debug> step
+[0501] assign branch_pending := true
+debug> next
+[0502] assign branch_target := pc + offset * 4
+debug> finish
+[return] exec_branch => done
+debug> continue
+\end{lstlisting}
+
+\subsection{Debug Commands}
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+\textbf{Command} & \textbf{Behavior} \\
+\midrule
+\texttt{env} & Dump all variable bindings \\
+\texttt{eval \emph{expr}} & Evaluate a Scheme expression
+  (the variable \texttt{env} is bound to the current
+  environment) \\
+\texttt{step} & Execute one statement, stepping into
+  procedure calls \\
+\texttt{next} & Execute one statement, stepping over
+  procedure calls \\
+\texttt{finish} & Run until the current procedure returns \\
+\texttt{continue} & Run until the next breakpoint \\
+\texttt{run \emph{N}} & Execute \emph{N} statements then
+  pause \\
+\texttt{backtrace} & Show the call stack \\
+\texttt{quit} & Abort execution \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Call Stack}
+%======================================================================
+
+The debugger maintains a call stack.  View it at any
+breakpoint with \texttt{backtrace}, or programmatically:
+
+\begin{lstlisting}
+(debug-backtrace)
+\end{lstlisting}
+
+Output:
+\begin{lstlisting}
+  #0 execute_rtype(instr, reg, hi, lo, pc, exc_code)
+  #1 decode_and_execute(instr, reg, mem, cp0, hi, lo, ...)
+  #2 <main loop> step 347
+\end{lstlisting}
+
+%======================================================================
+\section{Resetting}
+%======================================================================
+
+Clear all watches, breakpoints, and trace state:
+
+\begin{lstlisting}
+(debug-reset!)
+\end{lstlisting}
+
+%======================================================================
+\section{Cookbook}
+%======================================================================
+
+\subsection{Finding why a design hangs}
+
+\begin{lstlisting}
+(load "interp.scm")
+(load "interp-debug.scm")
+(debug-trace #t)
+(debug-trace-filter 'calls)  ; see which call doesn't return
+(interp-file "my-design.cast3")
+\end{lstlisting}
+
+If the last line of output is:
+\begin{lstlisting}
+[0042:call] decode_and_execute(0x11090002, ...)
+\end{lstlisting}
+and no \texttt{[return]} follows, the hang is inside
+\texttt{decode\_and\_execute}.  Narrow down:
+
+\begin{lstlisting}
+(debug-reset!)
+(debug-trace #t)
+(debug-trace-filter 'guards)   ; see which guard blocks
+(interp-file "my-design.cast3")
+\end{lstlisting}
+
+If you see:
+\begin{lstlisting}
+[0042:guard] ALL GUARDS FALSE -- selection blocks
+\end{lstlisting}
+then a guard case is missing.
+
+\subsection{Tracing a specific variable through execution}
+
+\begin{lstlisting}
+(debug-watch "pc")
+(interp-file "my-design.cast3")
+\end{lstlisting}
+
+Output shows every \texttt{pc} change with old and new values.
+
+\subsection{Breaking when a variable reaches a value}
+
+\begin{lstlisting}
+(debug-break (lambda (env)
+  (> (env-lookup env "pc") 1000)))
+(interp-file "my-design.cast3")
+;; pauses when pc exceeds 1000
+debug> env     ; inspect state
+debug> continue
+\end{lstlisting}
+
+\subsection{Tracing channel communication in a pipeline}
+
+\begin{lstlisting}
+(debug-watch-channel "FetchOut")
+(debug-watch-channel "DecodeOut")
+(debug-watch-channel "ExecuteOut")
+(interp-file "pipeline.cast3")
+\end{lstlisting}
+
+%======================================================================
+\section{Implementation Notes}
+%======================================================================
+
+\begin{itemize}[nosep]
+\item The debugger wraps \texttt{interp-stmt} and
+  \texttt{eval-expr} via \texttt{set!}.  The originals are
+  saved as \texttt{*original-interp-stmt*} and
+  \texttt{*original-eval-expr*}.
+\item Zero overhead when not loaded --- \texttt{interp-stmt}
+  and \texttt{eval-expr} are the originals.
+\item The interactive debug loop uses Scheme's \texttt{read}
+  to parse commands.  Commands are symbols (\texttt{step},
+  \texttt{next}, etc.).
+\item Source file: \texttt{cast3/elaborate/src/interp-debug.scm}.
+\end{itemize}
+
+\end{document}
