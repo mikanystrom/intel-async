@@ -1055,7 +1055,10 @@ When types differ, the following rules apply
   Binding a \texttt{+-}/\texttt{+} formal to an actual does NOT
   copy --- it aliases.  The ``as-if-copy'' rule applies when the
   callee subsequently assigns overlapping subarrays within the
-  procedure body.}
+  procedure body.  This is an implementation obligation for all
+  backends, including the interpreter, which must handle
+  overlapping copies explicitly (e.g., via a temporary or by
+  choosing copy direction).}
 \item \textbf{Enumerations}: same enum type only.
 \end{itemize}
 
@@ -4680,6 +4683,14 @@ firmware modeling.
 The language tag and ABI are the same as those of external procedures
 (\keyword{m3}, \keyword{scheme}, \keyword{c}).  Port values
 are \texttt{CastType.T} at the foreign function boundary.
+
+\added{The implementation of external processes in the compiled
+simulator is described in the compiler back-end report
+(\texttt{compiler-backend-opens-20260421.tex}, \S5).  The
+scheduler calls the foreign entry point as a coroutine;
+the foreign code yields back with the next channel operation,
+using the same yield/resume mechanism as compiled CHP basic
+blocks.}
 
 
 %======================================================================
