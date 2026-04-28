@@ -518,6 +518,32 @@
                                                   (cddr g))))))
                               (cdr expr))))
 
+        ;; Replicated selection (standalone statement):
+        ;; (repl-sel "i" (range lo hi) guard ...)
+        ;; (repl-det-sel "i" (range lo hi) guard ...)
+        ;; (repl-nondet-sel "i" (range lo hi) guard ...)
+        ;; Range bounds may be runtime expressions — preserve as-is.
+        ((repl-sel repl-det-sel repl-nondet-sel)
+         (let* ((var-name (cadr expr))
+                (range-expr (caddr expr))
+                (template-guards (cdddr expr))
+                (loop-env (make-env env)))
+           (env-bind! loop-env var-name `(loop-var ,var-name))
+           `(,(car expr) ,var-name
+             (range ,(resolve-expr (cadr range-expr) env)
+                    ,(resolve-expr (caddr range-expr) env))
+             ,@(map (lambda (g)
+                      (cond
+                        ((eq? (car g) 'else-guard)
+                         `(else-guard ,@(map (lambda (s) (resolve-expr s loop-env))
+                                             (cdr g))))
+                        ((eq? (car g) 'guard)
+                         `(guard ,(resolve-expr (cadr g) loop-env)
+                                 ,@(map (lambda (s) (resolve-expr s loop-env))
+                                        (cddr g))))
+                        (else (resolve-expr g loop-env))))
+                    template-guards))))
+
         ((loop)
          ;; Desugar: *[ S ] → *[ true -> S ] (manual §12.5)
          ;; If body is already a selection (det-sel/sel), keep as-is.
@@ -574,7 +600,11 @@
                                                      (resolve-expr s loop-env))
                                                    body-exprs))
                                              acc))))))
-               expr)))
+               ;; Parallel replication requires constant bounds
+               (elab-error (string-append
+                "Semantic error: parallel replication (, "
+                var-name " : N : ...) requires a compile-time constant bound, "
+                "but the range is not constant.")))))
 
         ;; Binary ops — recurse on children, try constant folding
         ;; FCSP operators: arithmetic, comparison, bitwise, shift, logical

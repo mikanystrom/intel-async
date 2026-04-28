@@ -2342,6 +2342,25 @@
        (interp-stmt (cons 'call (cons resolved-name raw-args))
                     env channels trace)))
 
+    ;; Replicated selection (single guard, treated as deterministic):
+    ;; (repl-sel "i" (range lo hi) guard1 guard2 ...)
+    ((eq? (car stmt) 'repl-sel)
+     (let* ((var-name (cadr stmt))
+            (range-expr (caddr stmt))
+            (template-guards (cdddr stmt))
+            (lo (eval-expr (cadr range-expr) env channels))
+            (hi (eval-expr (caddr range-expr) env channels))
+            (expanded (repl-sel-expand var-name lo hi template-guards env channels)))
+       (let ((result (interp-sel-det expanded env channels trace)))
+         (cond
+           ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
+           ((eq? (car result) 'sel-none)
+            (if (eq? *call-context* 'proc)
+                (list 'error
+                      "no guard true in replicated sel (procedure = abort)")
+                (cons 'done (cdr result))))
+           (else result)))))
+
     ;; Replicated deterministic selection:
     ;; (repl-det-sel "i" (range lo hi) guard1 guard2 ...)
     ;; Expand: for each i in [lo..hi], instantiate all guards with i bound,

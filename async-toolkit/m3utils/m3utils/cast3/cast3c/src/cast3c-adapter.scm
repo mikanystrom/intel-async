@@ -1108,9 +1108,24 @@
      (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
        (cons 'if guards)))
 
+    ;; Replicated selection (single-guard, treated as deterministic):
+    ((eq? (car stmt) 'repl-sel)
+     (let* ((idx-name (cadr stmt))
+            (range-node (caddr stmt))
+            (guard-template (cadddr stmt))
+            (lo (cast3c-lit-value (cadr range-node) 0))
+            (hi (cast3c-lit-value (caddr range-node) 0))
+            (guards
+             (let loop ((i lo) (acc '()))
+               (if (> i hi) (reverse acc)
+                   (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
+                          (converted (cast3c-convert-guard substituted)))
+                     (loop (+ i 1) (cons converted acc)))))))
+       (cons 'if guards)))
+
     ;; Replicated deterministic selection:
     ;; (repl-det-sel "i" (range lo hi) (guard expr body))
-    ;; Unroll at adapter time (N is elaboration-time constant per manual §12.13).
+    ;; Unroll at adapter time.
     ;; Produces: (if (guard[lo] body[lo]) (guard[lo+1] body[lo+1]) ...)
     ((eq? (car stmt) 'repl-det-sel)
      (let* ((idx-name (cadr stmt))
