@@ -1,2 +1,10 @@
-42
-  R!42
+ERROR: Caught Scheme.E : ("Undefined variable: double")
+(called from) eval (env-lookup env (cadr lhs))
+(called from) eval ((lambda (cur) (if (if (pair? cur) (and (eq? (car cur) 'const-binding)) #f) (error (string-append "Semantic error: assignment to constant '" (cadr lhs) "'.")))) (env-lookup env (cadr lhs)))
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt body ce channels trace)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt chp env channels '())
+(called from) eval (interp-design *flat* '() 1000)

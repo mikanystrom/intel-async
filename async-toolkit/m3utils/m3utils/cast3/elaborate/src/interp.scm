@@ -3665,7 +3665,10 @@
                      (leaf-ports-node (find-tagged-child leaf-proc 'ports))
                      (leaf-ports (if leaf-ports-node (cdr leaf-ports-node) '()))
                      (leaf-chp-node (find-tagged-child leaf-proc 'chp))
-                     (leaf-chp (if leaf-chp-node (cadr leaf-chp-node)
+                     (leaf-chp (if leaf-chp-node
+                                   (let ((ch (cdr leaf-chp-node)))
+                                     (if (= (length ch) 1) (car ch)
+                                         (cons 'seq ch)))
                                    (error (string-append
                                            "No CHP body for " inst-name))))
                      ;; Build port→channel rename mapping
@@ -3763,7 +3766,14 @@
          (ports-node (find-tagged-child proc 'ports))
          (chp-node   (find-tagged-child proc 'chp))
          (ports (if ports-node (cdr ports-node) '()))
-         (chp   (if chp-node (cadr chp-node)
+         ;; CHP body: if the chp node has multiple children (e.g.,
+         ;; proc/task-defs followed by a chp-block), wrap them in a seq.
+         ;; Single child: use it directly.
+         (chp   (if chp-node
+                    (let ((children (cdr chp-node)))
+                      (if (= (length children) 1)
+                          (car children)
+                          (cons 'seq children)))
                     (error "run-single-process: no (chp ...) in process")))
          (env (env-empty))
          (channels '())

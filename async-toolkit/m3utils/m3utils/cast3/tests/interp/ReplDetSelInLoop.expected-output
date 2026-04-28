@@ -1,9 +1,4 @@
-ERROR: Caught Scheme.E : ("Unknown statement: repl-sel")
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-seq (cddr g) marker channels trace)
-(called from) eval (if (eq? (car body) 'det-sel) (interp-sel-det (cdr body) env channels trace) (interp-sel-nd (cdr body) env channels trace))
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt chp env channels '())
-(called from) eval (interp-design *flat* '() 1000)
+0
+1
+2
+  R!3
