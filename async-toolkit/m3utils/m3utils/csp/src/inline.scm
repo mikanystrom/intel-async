@@ -9,6 +9,26 @@
 (define *last-copyio* #f)
 (define crap #f)
 
+;; ====================================================================
+;; CHP-3 CBR alias table
+;; ====================================================================
+;; Maps formal-id (symbol) -> actual (expression tree).
+;; Used by uniquify-function-text to substitute formals with actuals
+;; instead of appending a suffix.
+;; Reset per function call; consumed by alpha-renaming.
+
+(define *cbr-aliases* '())
+
+(define (register-cbr-alias! formal-id actual)
+  (set! *cbr-aliases* (cons (cons formal-id actual) *cbr-aliases*)))
+
+(define (cbr-alias-lookup formal-id)
+  (let ((entry (assq formal-id *cbr-aliases*)))
+    (if entry (cdr entry) #f)))
+
+(define (cbr-aliases-clear!)
+  (set! *cbr-aliases* '()))
+
 (define (inline-evals the-inits the-text func-tbl struct-tbl cell-info)
 
   (define initvars (find-referenced-vars the-inits))
@@ -69,7 +89,7 @@
         (dis "handle-actual copyin  code: " newass-in dnl)
 
         (if (not (simple-operand? actual))
-            
+
             ;; not a simple type
             (let ((actual-type (derive-type actual syms func-tbl struct-tbl cell-info))
                   (newvar      (make-var1-decl copyin-id formal-type))
@@ -77,18 +97,18 @@
               (define-var! syms copyin-id formal-type)
               (dis "actual is not a simple operand : " (stringify actual) dnl)
               (dis "actual-type : " actual-type dnl)
-                
+
 
               (if (not (eq? formal-dir 'in))
                   (error "not a writable designator : " actual))
-              
+
               (cons
                (list newvar newass-in)
                '()
                )
-              
+
               )
-            
+
             ;; a simple type
             (let* ((actual-type
                     (if literal-actual
@@ -96,33 +116,49 @@
                         (let ((id          (get-designator-id actual)))
                           (dis "handle-actual id          : " id dnl)
                           (retrieve-defn id syms))))
-                   
+
                    (copyin-type (clarify-type formal-type
                                               actual-type
                                               actual))
-                   
+
                    (newvar      (make-var1-decl copyin-id copyin-type))
                    (newass-out  (make-assign actual `(id ,copyin-id)))
                    )
-              (define-var! syms copyin-id copyin-type)
-              (dis "handle-actual copyin type : " copyin-type dnl)
-              (dis "handle-actual copyout code: " newass-out dnl)
-              
-              (set! ha-a actual)
-              (set! ha-at actual-type)
-              (set! ha-ft formal-type)
-              
-              (dis dnl dnl)
-              
-              (cons (if (member formal-dir '(in inout))
-                        (list newvar newass-in)
-                        (list newvar))
-                    
-                    (if (member formal-dir '(inout out))
-                        (list newass-out)
-                        '())
-                    )
-              
+
+              ;; ============================================================
+              ;; CHP-3 mode: call-by-reference for + and +- parameters.
+              ;; No copy-in, no copy-out. Register alias for alpha-renaming.
+              ;; FCSP mode: unchanged value-result semantics.
+              ;; ============================================================
+              (if (and (chp3-mode?)
+                       (member formal-dir '(out inout)))
+                  ;; CHP-3 CBR: alias substitution, no local variable
+                  (begin
+                    (register-cbr-alias! formal-id actual)
+                    (dis "CHP-3 CBR alias: " formal-id " -> " actual dnl)
+                    (cons '() '()))
+
+                  ;; FCSP path (or '-' input mode): unchanged
+                  (begin
+                    (define-var! syms copyin-id copyin-type)
+                    (dis "handle-actual copyin type : " copyin-type dnl)
+                    (dis "handle-actual copyout code: " newass-out dnl)
+
+                    (set! ha-a actual)
+                    (set! ha-at actual-type)
+                    (set! ha-ft formal-type)
+
+                    (dis dnl dnl)
+
+                    (cons (if (member formal-dir '(in inout))
+                              (list newvar newass-in)
+                              (list newvar))
+
+                          (if (member formal-dir '(inout out))
+                              (list newass-out)
+                              '())
+                          )))
+
               )
             )
         )
@@ -130,6 +166,9 @@
 
     (define (handle-func fnam actuals lhs)
       (define tg (make-name-generator "-inline-func-body"))
+
+      ;; Clear CBR alias table for this function call
+      (cbr-aliases-clear!)
 
       (let* ((fdef      (begin
                          (let ((res (func-tbl 'retrieve fnam)))
