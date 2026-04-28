@@ -824,6 +824,31 @@
          (if val 1 0)))
     (else val)))
 
+;; Extract the type of a bit-not operand for width-aware complement.
+;; Returns the type s-expression if determinable, or #f.
+(define (bit-not-operand-type operand)
+  (cond
+    ;; Direct variable: look up its declared type
+    ((and (pair? operand) (eq? (car operand) 'ident))
+     (var-type-lookup (cadr operand)))
+    ;; Boolean literal
+    ((and (pair? operand) (eq? (car operand) 'bool-lit))
+     '(bool-type))
+    ;; Nested bit-not: same type as inner operand
+    ((and (pair? operand) (eq? (car operand) 'bit-not))
+     (bit-not-operand-type (cadr operand)))
+    ;; Array access on a typed variable: look up array's element type
+    ;; (not implemented — would need array type decomposition)
+    (else #f)))
+
+;; Extract a numeric width from a type-width expression.
+;; Handles (int-lit N) and plain number N.
+(define (type-width-value w)
+  (cond
+    ((number? w) w)
+    ((and (pair? w) (eq? (car w) 'int-lit)) (cadr w))
+    (else 32)))  ;; fallback: 32 bits
+
 ;; ====================================================================
 ;; 5. Expression evaluator
 ;; ====================================================================
@@ -1042,9 +1067,42 @@
        (if (= v 0) 1 0)))
     ((eq? (car expr) 'bnot)
      (bitwise-not (eval-expr (cadr expr) env channels)))
+    ;; bit-not: ~ operator.  Polymorphic:
+    ;;   bool       → logical negation (0↔1)
+    ;;   bits[W]    → bitwise complement within W bits
+    ;;   sbits[W]   → bitwise complement within W bits (signed)
+    ;;   nat[W]     → bitwise complement within W bits
+    ;; Matches FCSP semantics (csp.tex §Unary ~).
     ((eq? (car expr) 'bit-not)
-     (let ((v (eval-expr (cadr expr) env channels)))
-       (if (= v 0) 1 0)))
+     (let* ((operand (cadr expr))
+            (v (eval-expr operand env channels))
+            (ty (bit-not-operand-type operand)))
+       (cond
+         ;; Bool: logical negation
+         ((and (pair? ty) (eq? (car ty) 'bool-type))
+          (if (= v 0) 1 0))
+         ;; bits[W] / sbits[W]: flip W bits
+         ((and (pair? ty) (memq (car ty) '(bits-type sbits-type)))
+          (let* ((w (type-width-value (cadr ty)))
+                 (mask (- (expt 2 w) 1)))
+            (bitwise-and (bitwise-not v) mask)))
+         ;; nat-sugar: nat[W] = nat[0..2^W-1], width = W
+         ((and (pair? ty) (eq? (car ty) 'nat-sugar-type))
+          (let* ((w (type-width-value (cadr ty)))
+                 (mask (- (expt 2 w) 1)))
+            (bitwise-and (bitwise-not v) mask)))
+         ;; nat-type with concrete bounds: width = ceil(log2(hi+1))
+         ((and (pair? ty) (eq? (car ty) 'nat-type)
+               (number? (cadr ty)) (number? (caddr ty)))
+          (let* ((hi (caddr ty))
+                 (w (if (= hi 0) 1
+                        (let wloop ((k 1) (p 2))
+                          (if (>= p (+ hi 1)) k (wloop (+ k 1) (* p 2))))))
+                 (mask (- (expt 2 w) 1)))
+            (bitwise-and (bitwise-not v) mask)))
+         ;; Fallback: boolean negation (safe for bool-valued expressions
+         ;; where the type is unknown)
+         (else (if (= v 0) 1 0)))))
     ((eq? (car expr) 'lshift)
      (arithmetic-shift (eval-expr (cadr expr) env channels)
                        (eval-expr (caddr expr) env channels)))

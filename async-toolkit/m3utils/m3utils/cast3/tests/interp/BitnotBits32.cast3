@@ -1,0 +1,18 @@
+(* bit-not on bits[32]: ~0 = 0xFFFFFFFF = 4294967295 *)
+interface BitnotBits32;
+  type T <: process (+R : port nat[8]);
+end BitnotBits32.
+
+module BitnotBits32;
+  reveal T = process
+    chp {
+      var x : bits[32];
+    begin
+      x := 0;
+      x := ~x;
+      print(x);
+      R!0
+    end
+    }
+  end;
+begin end BitnotBits32.
