@@ -3819,7 +3819,8 @@
         (else resumed)))))
 
 (define (run-single-process design channel-inputs max-steps . opt-strap-bindings)
-  (let* ((proc (cadr design))  ; first (process ...) in flat-design
+  (let* ((proc (find (lambda (x) (and (pair? x) (eq? (car x) 'process)))
+                     (cdr design)))  ; first (process ...) in flat-design
          (proc-name (cadr proc))
          (proc-type (caddr proc))
          ;; Find 'ports and 'chp nodes by tag (position varies when
@@ -3944,9 +3945,16 @@
 ;; ====================================================================
 
 (define (parse-flat-design sexp)
-  ;; (flat-design (process name type (ports ...) (chp body)) ...)
+  ;; (flat-design items ...) — extract only process definitions.
+  ;; The flat-design may also contain const-def, type-def, func-def
+  ;; nodes which are consumed by register-flat-design-defs!.
   (if (and (pair? sexp) (eq? (car sexp) 'flat-design))
-      (cdr sexp)  ; list of process definitions
+      (let loop ((items (cdr sexp)) (procs '()))
+        (if (null? items) (reverse procs)
+            (let ((item (car items)))
+              (if (and (pair? item) (eq? (car item) 'process))
+                  (loop (cdr items) (cons item procs))
+                  (loop (cdr items) procs)))))
       (error "Expected (flat-design ...)")))
 
 ;; Scan a parsed S-expression (cast3-file or flat-design) for type-defs
@@ -4206,6 +4214,75 @@
           (for-each (lambda (child) (walk child)) (cdr node)))))
   (walk sexp))
 
+;; ====================================================================
+;; Register const-defs, type-defs, and func-defs from the flat-design.
+;; These are emitted by the elaborator for self-contained designs.
+;; ====================================================================
+(define (register-flat-design-defs! design)
+  (if (and (pair? design) (eq? (car design) 'flat-design))
+      (for-each
+       (lambda (item)
+         (if (pair? item)
+             (case (car item)
+               ;; const-def: register as interpreter constant
+               ((const-def)
+                (let ((name (cadr item))
+                      (val  (caddr item)))
+                  (if (and (string? name) (number? val))
+                      (interp-constant-set! name val))))
+               ;; type-def with record-type: register field layout
+               ((type-def)
+                (let ((name (cadr item))
+                      (texpr (if (> (length item) 2) (caddr item) #f)))
+                  (if texpr
+                      (begin
+                        (if (and (pair? texpr)
+                                 (eq? (car texpr) 'record-type))
+                            (register-record-from-type-def name texpr))
+                        ;; enum-type: register member names as constants
+                        (if (and (pair? texpr)
+                                 (eq? (car texpr) 'enum-type))
+                            (let eloop ((names (cdr texpr)) (idx 0))
+                              (if (not (null? names))
+                                  (begin
+                                    (if (string? (car names))
+                                        (interp-constant-set! (car names) idx))
+                                    (eloop (cdr names) (+ idx 1))))))
+                        ;; represents-type with encoding-explicit
+                        (if (and (pair? texpr)
+                                 (eq? (car texpr) 'represents-type)
+                                 (> (length texpr) 2)
+                                 (pair? (caddr texpr))
+                                 (eq? (car (caddr texpr)) 'encoding-explicit))
+                            (for-each
+                             (lambda (entry)
+                               (if (and (pair? entry)
+                                        (string? (car entry))
+                                        (> (length entry) 1)
+                                        (number? (cadr entry)))
+                                   (interp-constant-set! (car entry) (cadr entry))))
+                             (cdr (caddr texpr))))
+                        ;; Type alias: register in *type-alias-env*
+                        (if (not (and (pair? texpr)
+                                      (memq (car texpr)
+                                            '(record-type enum-type represents-type
+                                              process-type))))
+                            (type-alias-register! name texpr))))))
+               ;; func-def: register in proc-table
+               ((func-def)
+                (let ((fname (cadr item))
+                      (formals (caddr item))
+                      (ret-type (cadddr item))
+                      (body (if (> (length item) 4) (car (cddddr item)) '(skip))))
+                  (if (not (proc-table-lookup fname))
+                      (let ((formal-list
+                             (if (and (pair? formals)
+                                      (eq? (car formals) 'formals))
+                                 (cdr formals) '())))
+                        (proc-table-add! fname formal-list body)))))
+               (else #f))))
+       (cdr design))))
+
 (define (interp-design design channel-inputs max-steps)
   (display "=== CHP-3 Interpreter ===") (newline)
   ;; Reset per-run counters. Do NOT reset *record-type-registry*,
@@ -4213,6 +4290,8 @@
   ;; these are populated by register-imported-procs! before interp-design.
   (set! *interp-sim-time* 0)
   (set! *var-type-env* '())
+  ;; Register const-defs, type-defs, and func-defs from the flat-design
+  (register-flat-design-defs! design)
   (register-types-from-sexp! design)
   (let ((procs (parse-flat-design design)))
     (for-each

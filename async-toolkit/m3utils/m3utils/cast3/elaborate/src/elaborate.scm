@@ -29,6 +29,7 @@
         (decls (cdr file-sexp))
         (processes '())
         (type-defs '())          ;; collected type-def declarations
+        (const-defs '())         ;; collected const-def declarations (evaluated)
         (representations '())   ;; representation registry
         (externals '())         ;; external procedure declarations
         (topologies '()))        ;; subcells topology for compiler
@@ -431,7 +432,10 @@
                       ((const-def)
                        (let ((val (eval-const (caddr item) mod-env)))
                          (env-bind! mod-env (cadr item)
-                                    `(const-def ,(cadr item) ,val))))
+                                    `(const-def ,(cadr item) ,val))
+                         (set! const-defs
+                               (cons `(const-def ,(cadr item) ,val)
+                                     const-defs))))
 
                       ((type-def)
                        (env-bind! mod-env (cadr item) item)
@@ -766,6 +770,7 @@
                                 ;; Also bind module-level const-defs into mod-env
                                 ;; so that func-def bodies can resolve constant
                                 ;; references like MASK, SIGN_BIT from ArithOps.
+                                ;; Collect them into const-defs for the flat-design.
                                 (dummy2 (for-each
                                          (lambda (mi)
                                            (if (and (pair? mi)
@@ -773,7 +778,10 @@
                                                (let ((cname (cadr mi))
                                                      (cval (eval-const (caddr mi) mod-env)))
                                                  (env-bind! mod-env cname
-                                                            `(const-def ,cname ,cval)))))
+                                                            `(const-def ,cname ,cval))
+                                                 (set! const-defs
+                                                       (cons `(const-def ,cname ,cval)
+                                                             const-defs)))))
                                          (cddr item))))
                            (for-each
                             (lambda (mi)
@@ -841,12 +849,64 @@
            (type-check-process! proc global-env)))
      (reverse processes))
 
+    ;; === Pass 6: Collect imported const-defs and type-defs ===
+    ;; Scan all imported interface records for const-defs and type-defs
+    ;; that the interpreter needs. This includes enum types (for ordinals),
+    ;; record types (for pack/unpack and field layout), represents-type
+    ;; (for encoding values), and type aliases.
+    (let ((imported-const-names '())
+          (imported-type-names '()))
+      ;; Walk all interface records in global-env for const-defs and type-defs.
+      ;; Interface records have already-evaluated constant values from Pass 1-2.
+      (for-each
+       (lambda (filename)
+         (let ((ir (env-lookup global-env filename)))
+           (if (and ir (interface-record? ir))
+               (for-each
+                (lambda (binding)
+                  (let ((name (car binding))
+                        (val  (cdr binding)))
+                    ;; const-def: (const-def "name" value)
+                    (if (and (pair? val) (eq? (car val) 'const-def)
+                             (> (length val) 2) (number? (caddr val)))
+                        (if (not (member name imported-const-names))
+                            (begin
+                              (set! imported-const-names
+                                    (cons name imported-const-names))
+                              (set! const-defs
+                                    (cons `(const-def ,name ,(caddr val))
+                                          const-defs))
+                              ;; Also add qualified: Intf.name
+                              (let ((qname (string-append filename "." name)))
+                                (if (not (member qname imported-const-names))
+                                    (begin
+                                      (set! imported-const-names
+                                            (cons qname imported-const-names))
+                                      (set! const-defs
+                                            (cons `(const-def ,qname ,(caddr val))
+                                                  const-defs))))))))
+                    ;; type-def: record-type, enum-type, represents-type, etc.
+                    (if (and (pair? val)
+                             (memq (car val) '(type-def type-opaque)))
+                        (let ((texpr (caddr val)))
+                          (if (and texpr (pair? texpr)
+                                   (not (member name imported-type-names)))
+                              (begin
+                                (set! imported-type-names
+                                      (cons name imported-type-names))
+                                (set! type-defs
+                                      (cons `(type-def ,name ,texpr)
+                                            type-defs))))))))
+                (interface-record-bindings ir)))))
+       (*elab-parsed-files* 'keys))
+
     ;; Build output
-    `(flat-design ,@(reverse type-defs)
+    `(flat-design ,@(reverse const-defs)
+                  ,@(reverse type-defs)
                   ,@(reverse processes)
                   ,@(reverse representations)
                   ,@(reverse externals)
-                  ,@(reverse topologies))))
+                  ,@(reverse topologies)))))
 
 
 ;; ===================================================================
