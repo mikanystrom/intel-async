@@ -95,7 +95,7 @@ for auxfile in "$MIPS_DIR"/*.cast3; do
     "$CAST3FE" "$auxfile" > "$auxparsed" 2>/dev/null || continue
     if [ -s "$auxparsed" ]; then
         echo "  Parsed: $auxbase"
-        AUX_LOAD="${AUX_LOAD}(let ((s (call-with-input-file \"${auxparsed}\" (lambda (p) (read p))))) (register-func-defs-from-parsed! s) (register-type-aliases-from-parsed! s) (register-record-types-from-parsed! s) (set! *mips-constants* (append (extract-const-defs s) *mips-constants*)) (set! *mips-aux-parsed* (cons s *mips-aux-parsed*)))"
+        AUX_LOAD="${AUX_LOAD}(let ((s (call-with-input-file \"${auxparsed}\" (lambda (p) (read p))))) (register-func-defs-from-parsed! s) (set! *mips-constants* (append (extract-const-defs s) *mips-constants*)) (register-type-aliases-from-parsed! s) (register-record-types-from-parsed! s) (set! *mips-aux-parsed* (cons s *mips-aux-parsed*)))"
         AUX_CLEANUP="$AUX_CLEANUP $auxparsed"
     fi
 done

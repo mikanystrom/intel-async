@@ -202,8 +202,14 @@
                    ((number? expr) expr)
                    ((and (pair? expr) (eq? (car expr) 'int-lit)) (cadr expr))
                    ((and (pair? expr) (eq? (car expr) 'hex-lit)) (cadr expr))
-                   (else #f))))
-       (if val (list (cons name val)) '())))
+                   ;; Evaluate constant expressions referencing other constants
+                   (else (eval-const-expr expr)))))
+       (if (and val (number? val))
+           (begin
+             ;; Register immediately so later constants can reference this one
+             (interp-constant-set! name val)
+             (list (cons name val)))
+           '())))
     ;; type-def with represents-type + encoding-explicit: extract each mapping
     ((and (eq? (car sexp) 'type-def)
           (pair? (cddr sexp))
