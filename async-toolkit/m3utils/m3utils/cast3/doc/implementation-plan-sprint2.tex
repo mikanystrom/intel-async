@@ -1,0 +1,1220 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+}
+
+\title{CASTCHP-3 Implementation Plan: Sprint~2\\
+  \large Language Changes Since the Cast3c Implementation Sprint}
+\author{Mika Nystr\"om}
+\date{April 27, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Scope}
+%======================================================================
+
+This plan covers all language changes, corrections, and new features
+identified since the cast3c implementation sprint (April~14,~2026).
+Three source documents define the work:
+
+\begin{enumerate}[nosep]
+\item \textbf{Parameter Passing Report}
+  (\texttt{parameter-passing-report.tex}) ---
+  call-by-reference for \texttt{+}/\texttt{+-} parameters, open
+  arrays, range slicing, SUBARRAY, procedure vs.\ task compilation
+  split.
+
+\item \textbf{Manual Remaining Annotations}
+  (\texttt{manual-remaining-annotations.md}) ---
+  28~items from the printed manual review that have not been applied.
+
+\item \textbf{Manual Implementation Plan}
+  (\texttt{manual-implementation-plan.md}) ---
+  12~items mapping manual changes to parser, elaborator, interpreter,
+  and compiler.
+\end{enumerate}
+
+Each phase below identifies the affected layers (parser, elaborator,
+interpreter, compiler, manual, tests) and the source document(s).
+
+%======================================================================
+\section{Current State}
+\label{sec:current}
+%======================================================================
+
+A survey of the codebase as of this commit reveals:
+
+\begin{center}
+\begin{longtable}{p{5cm}ll}
+\toprule
+\textbf{Feature} & \textbf{Status} & \textbf{Location} \\
+\midrule
+Range-slice \texttt{a[lo..hi]} (array subscript) & Missing & Parser \\
+\texttt{number()} built-in & Missing & Parser, elab, interp \\
+Open array formals & Missing & Parser, elab \\
+Default parameter values (\texttt{-x := 0}) & Missing & Parser, elab, interp, codegen \\
+Constants inside CHP blocks & Missing & Parser \\
+Ghost type renaming (\texttt{ghost\_set}, etc.) & Missing & Parser, elab \\
+Underscore restriction enforcement & Missing & Elaborator \\
+Procedure $\to$ real M3 call (not inlined) & Missing & Compiler \\
+Task inliner CBR alias mode & Missing & Compiler \\
+SUBARRAY codegen & Missing & Compiler \\
+Language-mode branch in \texttt{inline.scm} & Missing & Compiler \\
+\midrule
+Replicated guards (\texttt{chp\_repl\_det/nondet}) & Done & Parser \\
+Guard list (\texttt{guard\_list}) with \texttt{:}/\texttt{[]} cons & Done & Parser \\
+Ref-cell mechanism (scalar VAR params) & Done & Interpreter \\
+Type defaults (\texttt{first(T)}) & Done & Interpreter \\
+Proc-body blocking check & Partial & Elaborator \\
+\texttt{extends}/\texttt{replace} in lexer + elaborator & Present (to be removed) & Lexer, elab \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+%======================================================================
+\section{Phase 1: Parameter Passing Correctness}
+\label{sec:params}
+%======================================================================
+
+\textbf{Source:} Parameter Passing Report, \S5--\S7.
+\textbf{Priority:} CRITICAL --- correctness bug and 82\% performance
+waste in MipsSeq.
+
+This is the largest phase.  It touches every layer of the toolchain.
+
+%----------------------------------------------------------------------
+\subsection{P1.1: Parser --- Range-Slice Syntax}
+\label{sec:p1-parser}
+
+\textbf{File:} \texttt{cast3/parse/src/cast3.y}, \texttt{lvalue}
+production (line~471).
+
+\textbf{Current grammar:}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+lvalue:
+  ident    T_IDENT
+  field    lvalue '.' T_IDENT
+  array    lvalue '[' expr ']'
+  bitrange lvalue '{' expr ':' expr '}'
+\end{lstlisting}
+
+\textbf{Add:}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+  range_slice   lvalue '[' expr T_DOTDOT expr ']'
+\end{lstlisting}
+
+Emit S-expression node \texttt{(array-slice base lo hi)}.  The
+\texttt{T\_DOTDOT} token already exists in the lexer
+(\texttt{cast3.l:104}).
+
+Update \texttt{contracts/sexp-schema.md} with the new node.
+
+FCAST precedent: \texttt{arraySelector : LBRACK ranges RBRACK}
+(\texttt{CastTwo.g:612}).
+
+%----------------------------------------------------------------------
+\subsection{P1.2: Parser --- \texttt{number()} Built-in}
+
+\textbf{File:} \texttt{cast3.y}, \texttt{primary\_expr} production
+(line~424).
+
+\textbf{Add:}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+  number   T_NUMBER '(' expr ')'
+\end{lstlisting}
+
+Add \texttt{T\_NUMBER} to the lexer (\texttt{cast3.l}) as the keyword
+\texttt{number}.
+
+Emit S-expression \texttt{(number expr)}.
+
+\texttt{number(a)} returns the element count of array~\texttt{a};
+\texttt{number(T)} returns the cardinality of ordinal type~\texttt{T}.
+Following M3's \texttt{NUMBER} (SRC-RR-52~\S6, p.~46).
+
+%----------------------------------------------------------------------
+\subsection{P1.3: Parser --- Open Array Formal Types}
+
+\textbf{File:} \texttt{cast3.y}, type expression productions.
+
+\textbf{Add:} \texttt{array of \emph{type}} as a type expression
+(open array with unspecified bounds).  Currently the grammar requires
+\texttt{array [\emph{range}] of \emph{type}}.
+
+Emit S-expression \texttt{(open-array-type elem-type)}.
+
+Open array types are legal only as formal parameter types.  The
+elaborator enforces this restriction.
+
+%----------------------------------------------------------------------
+\subsection{P1.4: Elaborator --- Call-Site Type Checking}
+\label{sec:p1-elab}
+
+\textbf{File:} \texttt{cast3/elaborate/src/elab-typecheck.scm}.
+
+\begin{enumerate}[nosep]
+\item \textbf{Exact type match for \texttt{+}/\texttt{+-}.}
+  At every call site, when the formal is \texttt{+} or \texttt{+-},
+  verify that the actual's type equals the formal's type exactly
+  (not assignability).  For \texttt{-} formals, use the existing
+  assignability check.
+
+\item \textbf{Open array formal support.}
+  Accept \texttt{(open-array-type T)} as a formal type.  Verify
+  that the actual's element type matches~\texttt{T} exactly (for
+  \texttt{+}/\texttt{+-}) or is assignable (for \texttt{-}).
+
+\item \textbf{Reject initializers on \texttt{+}/\texttt{+-}.}
+  If a \texttt{+} or \texttt{+-} formal has a \texttt{:= expr}
+  default, emit a fatal error.
+
+\item \textbf{Designator checking.}
+  For \texttt{+}/\texttt{+-} actuals, verify the actual is a
+  writable designator (variable, array element, record field,
+  range slice).  Reject expressions and literals.
+
+\item \textbf{SUBARRAY type propagation.}
+  Track that \texttt{(array-slice a lo hi)} has type
+  \texttt{(open-array-type ElemType(a))}.  Verify compatibility
+  with the formal.
+
+\item \textbf{Non-contiguous slice rejection.}
+  Reject \texttt{a[r1..r2][r3..r4]} (range on both dimensions)
+  as a \texttt{+}/\texttt{+-} actual.  It is legal for \texttt{-}
+  actuals.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{P1.5: Elaborator --- \texttt{number()} Type Checking}
+
+\textbf{File:} \texttt{elab-typecheck.scm}.
+
+\texttt{number(a)} where \texttt{a} is an array expression: result
+type is \texttt{nat}.  \texttt{number(T)} where \texttt{T} is an
+ordinal type: result is a constant expression evaluable at
+elaboration time.  Add to built-in function dispatch.
+
+%----------------------------------------------------------------------
+\subsection{P1.6: Interpreter --- Array CBR and Range Slices}
+\label{sec:p1-interp}
+
+\textbf{File:} \texttt{cast3/elaborate/src/interp.scm}.
+
+\begin{enumerate}[nosep]
+\item \textbf{Array ref-cells.}
+  The existing ref-cell mechanism (lines 254--320) handles scalar
+  \texttt{+-} parameters.  Extend it so that a ref-cell for an
+  array formal points to the caller's array object.  Assignments
+  to \texttt{formal[i]} must modify the caller's array in-place.
+
+\item \textbf{\texttt{+} prolog initialization.}
+  When binding a \texttt{+} formal, initialize the aliased
+  variable to its type default (\S4.2) before executing the body.
+
+\item \textbf{Range-slice as view.}
+  Implement \texttt{a[lo..hi]} as a view into the original array
+  (ref-cell with offset and length).  Writes through the view
+  must affect the original.  For \texttt{-} mode, copy instead.
+
+\item \textbf{Overlapping array assignment.}
+  Implement the M3 guarantee: overlapping subarray assignment
+  behaves as if a temporary copy is made (SRC-RR-52~\S3, p.~18).
+  Either copy through a temporary or choose copy direction.
+
+\item \textbf{\texttt{number()}.}
+  Implement \texttt{number(a)} for arrays (element count) and
+  \texttt{number(T)} for ordinal types (cardinality).
+
+\item \textbf{Designator checking.}
+  For \texttt{+}/\texttt{+-} actuals, verify the actual is a
+  mutable designator.  Reject literals and computed expressions.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{P1.7: Compiler --- Procedure Compilation (Real M3 Calls)}
+\label{sec:p1-proc}
+
+\textbf{File:} \texttt{csp/src/codegen-m3.scm}.
+
+When \texttt{*language-mode*} is \texttt{chp3}, procedures compile
+to real M3 \texttt{PROCEDURE} declarations:
+
+\begin{itemize}[nosep]
+\item \texttt{-} formals $\to$ M3 \texttt{VALUE}
+\item \texttt{+} formals $\to$ M3 \texttt{VAR} with prolog
+  initialization to type default
+\item \texttt{+-} formals $\to$ M3 \texttt{VAR}
+\end{itemize}
+
+Call sites emit normal M3 procedure calls.  No inlining.  M3
+evaluates the designator once and passes the address.
+
+This requires a new code path in \texttt{codegen-m3.scm} ---
+currently all functions go through the inliner.  The new path
+emits \texttt{PROCEDURE} declarations with the correct parameter
+modes.
+
+\textbf{New file:} \texttt{cast3/compile/src/cast3c-proc.scm}
+should be extended (from the cast3c sprint) to handle the M3
+parameter mode mapping.
+
+%----------------------------------------------------------------------
+\subsection{P1.8: Compiler --- Task Inliner (Alias-Based CBR)}
+\label{sec:p1-task}
+
+\textbf{File:} \texttt{csp/src/inline.scm}, lines 19--128.
+
+Tasks must remain inlined (scheduler cannot cross M3 stack frames).
+For \texttt{+}/\texttt{+-} parameters in CHP-3 mode:
+
+\begin{enumerate}[nosep]
+\item No copy-in, no copy-out.
+\item Register a CBR alias: formal $\to$ actual designator.
+\item For \texttt{+} (out): emit prolog initialization of the
+  actual to its type default.
+\item For \texttt{+-} (inout): no prolog initialization.
+\item \texttt{-} mode: unchanged (copy-in to local).
+\end{enumerate}
+
+\textbf{Designator hoisting:} When the actual is a complex
+designator (e.g., \texttt{state.registers[i]}), hoist index
+sub-expressions into temporaries at the inlining point to
+guarantee single evaluation.  Field selectors are static.
+
+\textbf{File:} \texttt{csp/src/functions.scm}, lines 44--90.
+
+Generalize \texttt{rename-id} (or add \texttt{rename-id-to-expr})
+to substitute an identifier with an arbitrary expression tree
+(the actual designator with hoisted temporaries).
+
+Add \texttt{*language-mode*} guard so FCSP retains value-result.
+
+%----------------------------------------------------------------------
+\subsection{P1.9: Compiler --- SUBARRAY Codegen}
+\label{sec:p1-subarray}
+
+\textbf{File:} \texttt{csp/src/codegen-m3.scm}.
+
+When a \texttt{+}/\texttt{+-} actual is a range slice
+\texttt{a[lo..hi]}, emit M3
+\texttt{SUBARRAY(a, lo, hi - lo + 1)} as the actual expression.
+
+For \texttt{-} actuals with non-contiguous slices (e.g.,
+\texttt{a[2..5][10..20]}), emit array-construction code that
+copies elements into a fresh temporary.
+
+%----------------------------------------------------------------------
+\subsection{P1.10: Tests --- Parameter Passing}
+\label{sec:p1-tests}
+
+All tests run in both interpreter and compiled simulator.  Expected
+outputs are the correct answers per the CASTCHP-3 spec.
+
+\begin{longtable}{clp{7.5cm}}
+\toprule
+\textbf{\#} & \textbf{Layer} & \textbf{Description} \\
+\midrule
+1 & All & Scalar \texttt{+-}: callee modifies, caller sees change \\
+2 & All & Scalar \texttt{+}: callee assigns, caller sees result \\
+3 & All & Scalar \texttt{-}: callee modifies, caller unaffected \\
+4 & All & Array \texttt{+-}: callee modifies elements, caller
+  updated in-place \\
+5 & All & Array \texttt{-}: callee modifies, caller unaffected \\
+6 & All & Aliasing: same variable passed to two \texttt{+-} params \\
+7 & All & Nested calls: A calls B with \texttt{+-} array, B modifies,
+  A sees modification immediately \\
+8 & All & No spurious CBR: \texttt{-} params must NOT be passed by
+  reference \\
+9 & All & Complex designators: \texttt{rec.field},
+  \texttt{arr[expr]}, \texttt{rec.arr[expr].field} as \texttt{+-} \\
+10 & Compiled & Performance: 65K-element array copy eliminated;
+  time count10k \\
+11 & All & Range slice as \texttt{+-}: pass \texttt{a[2..5]},
+  callee modifies, caller updated at correct offsets \\
+12 & All & Range slice as \texttt{-}: pass \texttt{a[2..5]},
+  callee modifies, caller unaffected \\
+13 & All & Dimensional slice as \texttt{+-}: 2D \texttt{a[3]} \\
+14 & All & Dimensional then range: \texttt{a[3][10..20]} as
+  \texttt{+-} \\
+15 & All & Non-contiguous as \texttt{-}: \texttt{a[2..5][10..20]}
+  builds fresh copy \\
+16 & Elab & Non-contiguous as \texttt{+-}: REJECTED (static error) \\
+17 & All & Open array formal with fixed actual: bounds flow through \\
+18 & All & Open array with range-sliced actual: 0-based renumbering \\
+19 & All & Empty range: \texttt{a[5..4]} produces zero-length array \\
+20 & All & \texttt{number()}: arrays and ordinal types \\
+\midrule
+21 & FCSP & Full cspc test suite (13 tests): no regression \\
+22 & FCSP & MIPS benchmarks: no regression \\
+\bottomrule
+\end{longtable}
+
+%======================================================================
+\section{Phase 2: Replicated Guards Inside Guard Lists}
+\label{sec:repl-guards}
+%======================================================================
+
+\textbf{Source:} Manual Implementation Plan~\S1.
+\textbf{Priority:} CRITICAL --- root cause of the
+\texttt{*[ [ g -> S ] ]} confusion.
+
+%----------------------------------------------------------------------
+\subsection{P2.1: Parser}
+
+\textbf{File:} \texttt{cast3.y}, lines 295--306, 346--353.
+
+\textbf{Current state:} Replicated guards
+(\texttt{chp\_repl\_det}/\texttt{chp\_repl\_nondet}) are standalone
+\texttt{chp\_stmt} alternatives.  They consume an entire
+\texttt{guard\_list}.  They cannot appear \emph{inside} another
+guard list.
+
+\textbf{Change:} Add a \texttt{guard\_element} nonterminal:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+guard_element:
+    expr T_ARROW chp_stmt_seq           /* explicit guard */
+  | T_ELSE T_ARROW chp_stmt_seq        /* else guard */
+  | '(' T_DBRACKET T_IDENT ':' range ':' guard ')' /* repl det */
+  | '(' ':' T_IDENT ':' range ':' guard ')'        /* repl nondet */
+  ;
+\end{lstlisting}
+
+Rewrite \texttt{guard\_list} to use \texttt{guard\_element}:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+guard_list:
+    guard_element
+  | guard_list ':' guard_element        /* nondet separator */
+  | guard_list T_DBRACKET guard_element /* det separator */
+  ;
+\end{lstlisting}
+
+S-expression output: \texttt{(repl-det-guard "i" (range lo hi) guard)}
+and \texttt{(repl-nondet-guard "i" (range lo hi) guard)} inside the
+guard list.
+
+%----------------------------------------------------------------------
+\subsection{P2.2: Multi-Guard Repetition}
+
+\textbf{Current:} \texttt{loop\_guarded} (line~298) accepts only a
+single guard: \texttt{`*' `[' expr T\_ARROW chp\_body `]'}.
+
+\textbf{Change:} Accept a full guard list:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+loop_guarded: '*' '[' guard_list ']'
+\end{lstlisting}
+
+Semantics: evaluate all guards; if any is true, execute its body
+and repeat.  If no guard is true, exit the loop.
+
+%----------------------------------------------------------------------
+\subsection{P2.3: Elaborator}
+
+Recognize \texttt{repl-det-guard} / \texttt{repl-nondet-guard}
+nodes inside guard lists.  The bound is a runtime expression
+(NOT required to be a constant --- see Phase~8).
+
+%----------------------------------------------------------------------
+\subsection{P2.4: Interpreter}
+
+\texttt{interp-sel-det} and \texttt{interp-sel-nd} (lines
+$\sim$2580--2700) process guard lists.  They must recognize
+replicated guard elements and expand them before evaluating.
+
+\texttt{interp-loop-guarded} (line $\sim$2689) must iterate
+over a full guard list, not a single guard.
+
+%----------------------------------------------------------------------
+\subsection{P2.5: Compiler}
+
+The codegen handles replicated guard elements in guard-list
+processing.  If the bound is constant, expand at compile time
+(flat guard list in generated M3).  If the bound is runtime,
+generate an M3 loop that evaluates guards.
+
+%----------------------------------------------------------------------
+\subsection{P2.6: Tests}
+
+\begin{enumerate}[nosep]
+\item Single replicated guard inside \texttt{[...]}: standard
+  expansion.
+\item Mixed: explicit guard + replicated guard in same guard list.
+\item Replicated guard inside \texttt{*[...]}: guarded repetition
+  with expansion.
+\item Multi-guard repetition: \texttt{*[ g1 -> S1 [] g2 -> S2 ]},
+  exits when no guard is true.
+\item Nested: replicated guard inside multi-guard repetition.
+\item Runtime bound: replicated guard with non-constant~\texttt{N}.
+\end{enumerate}
+
+%======================================================================
+\section{Phase 3: Default Parameter Values}
+\label{sec:defaults}
+%======================================================================
+
+\textbf{Source:} Manual Implementation Plan~\S2.
+\textbf{Priority:} HIGH.
+
+%----------------------------------------------------------------------
+\subsection{P3.1: Parser}
+
+\textbf{File:} \texttt{cast3.y}, formal declaration ($\sim$line~102).
+
+\textbf{Add:}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+formal:
+    formal_direction ident_list ':' type_expr
+  | formal_direction ident_list ':' type_expr T_ASSIGN expr
+  ;
+\end{lstlisting}
+
+S-expression: \texttt{(formal-param "-" "x" (nat-type) (int-lit 0))}
+--- optional 5th element for the default expression.
+
+%----------------------------------------------------------------------
+\subsection{P3.2: Elaborator}
+
+\begin{itemize}[nosep]
+\item Reject defaults on \texttt{+} and \texttt{+-} formals (fatal
+  error).
+\item At call sites, if an argument is omitted and the corresponding
+  \texttt{-} formal has a default, substitute the default value.
+  The default must be a constant expression (evaluate at elaboration
+  time).
+\item Support positional omission and named parameters at call sites.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\subsection{P3.3: Interpreter}
+
+Procedure call dispatch ($\sim$lines 1550--1600): when binding
+parameters, check for missing arguments and fill in defaults from the
+procedure definition.
+
+%----------------------------------------------------------------------
+\subsection{P3.4: Compiler}
+
+The generated M3 procedure has all parameters (no M3 default params).
+Caller-side code generation inserts default values for omitted
+arguments.
+
+%----------------------------------------------------------------------
+\subsection{P3.5: Tests}
+
+\begin{enumerate}[nosep]
+\item Call with all arguments supplied (default unused).
+\item Call with trailing argument omitted (default substituted).
+\item Multiple defaults: \texttt{foo(-x:nat:=0; -y:nat:=1; -z:nat)}.
+\item Default on \texttt{+} or \texttt{+-}: rejected (static error).
+\item Default expression referencing a constant.
+\item Default expression referencing a runtime variable: rejected.
+\end{enumerate}
+
+%======================================================================
+\section{Phase 4: Constants Inside CHP Blocks}
+\label{sec:const-chp}
+%======================================================================
+
+\textbf{Source:} Manual Implementation Plan~\S3.
+\textbf{Priority:} HIGH.
+
+%----------------------------------------------------------------------
+\subsection{P4.1: Parser}
+
+\textbf{File:} \texttt{cast3.y}, \texttt{var\_block\_item}
+($\sim$line~331).
+
+\textbf{Add:}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+var_block_item:
+    var_decl
+  | const_decl          /* NEW */
+  ;
+
+const_decl:
+    T_CONST T_IDENT '=' expr ';'
+  | T_CONST T_IDENT ':' type_expr '=' expr ';'
+  ;
+\end{lstlisting}
+
+S-expression: \texttt{(const-def "name" expr)} or
+\texttt{(const-def "name" type expr)}.
+
+%----------------------------------------------------------------------
+\subsection{P4.2: Elaborator}
+
+Recognize \texttt{const-def} inside CHP blocks.  Evaluate the
+expression at elaboration time (must be a constant expression).
+Bind in the elaboration-time environment, NOT the runtime
+environment.  Error if the expression references runtime variables.
+
+%----------------------------------------------------------------------
+\subsection{P4.3: Interpreter}
+
+Add handler for \texttt{const-def}: evaluate expression, bind as
+read-only in the environment.  Subsequent assignments to the name
+produce a fatal error.
+
+%----------------------------------------------------------------------
+\subsection{P4.4: Compiler}
+
+Treat as compile-time constant: evaluate, inline the value at use
+sites.
+
+%----------------------------------------------------------------------
+\subsection{P4.5: Tests}
+
+\begin{enumerate}[nosep]
+\item \texttt{const N = 10;} inside CHP, used in array bounds.
+\item Typed: \texttt{const N : nat = 10;}.
+\item Assignment to const: rejected (fatal error).
+\item Const referencing runtime var: rejected.
+\item Const referencing other consts: legal.
+\end{enumerate}
+
+%======================================================================
+\section{Phase 5: Task Declaration Site Restriction}
+\label{sec:task-site}
+%======================================================================
+
+\textbf{Source:} Manual Remaining Annotations~\S19.
+\textbf{Priority:} HIGH --- enforces the FCSP-following rule
+that tasks see ports but not runtime vars.
+
+%----------------------------------------------------------------------
+\subsection{P5.1: Parser}
+
+\textbf{File:} \texttt{cast3.y}.
+
+Add a separate production for the top of a CHP body:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+chp_body:
+    chp_top_decls chp_runtime
+  | chp_runtime
+  ;
+
+chp_top_decl:
+    task_decl
+  | proc_decl
+  | type_decl
+  | const_decl
+  ;
+
+chp_runtime:
+    var_block 'begin' chp_stmt_seq 'end'
+  | chp_stmt_seq
+  ;
+\end{lstlisting}
+
+This enforces: tasks/procedures/types/consts first, then vars and
+executable code.  No \texttt{task\_decl} inside \texttt{block\_decls}.
+
+%----------------------------------------------------------------------
+\subsection{P5.2: Elaborator}
+
+Verify that task bodies do not reference runtime variables from the
+enclosing scope.  Tasks can see: ports, generic parameters,
+module-level types and constants.
+
+%----------------------------------------------------------------------
+\subsection{P5.3: Tests}
+
+\begin{enumerate}[nosep]
+\item Task declared at top of CHP: legal.
+\item Task declared inside nested block: rejected (parse error).
+\item Task referencing a port: legal.
+\item Task referencing a runtime var: rejected (elaboration error).
+\end{enumerate}
+
+%======================================================================
+\section{Phase 6: Port Compatibility Relaxation}
+\label{sec:port-compat}
+%======================================================================
+
+\textbf{Source:} Manual Implementation Plan~\S4.
+\textbf{Priority:} MEDIUM.
+
+%----------------------------------------------------------------------
+\subsection{P6.1: Elaborator}
+
+\textbf{File:} \texttt{elab-typecheck.scm}, \texttt{check-port-bindings!}
+($\sim$line~2465).
+
+Replace \texttt{(equal? pt bt)} with an assignability predicate:
+
+\begin{itemize}[nosep]
+\item Same type family (both \texttt{nat}, both \texttt{bits}, etc.).
+\item Width compatibility per assignment rules:
+  \texttt{bits[W1]} $\to$ \texttt{bits[W2]}: always OK (truncates).
+  \texttt{nat[lo1..hi1]} $\to$ \texttt{nat[lo2..hi2]}: OK if source
+  $\subseteq$ target; warning otherwise (proof obligation).
+\item Direction must still match exactly.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\subsection{P6.2: Compiler}
+
+Insert masking/range-check operations at send/receive sites when
+port types differ (e.g., truncation on \texttt{bits[16]} $\to$
+\texttt{bits[8]}).
+
+%----------------------------------------------------------------------
+\subsection{P6.3: Tests}
+
+\begin{enumerate}[nosep]
+\item Compatible ports: \texttt{bits[8]} output $\to$
+  \texttt{bits[8]} input.
+\item Width mismatch with truncation: \texttt{bits[16]} $\to$
+  \texttt{bits[8]}.
+\item Subrange widening: \texttt{nat[0..100]} $\to$
+  \texttt{nat[0..255]}.
+\item Direction mismatch: rejected.
+\item Family mismatch: \texttt{bits} $\to$ \texttt{enum}: rejected.
+\end{enumerate}
+
+%======================================================================
+\section{Phase 7: Underscore Restrictions}
+\label{sec:underscore}
+%======================================================================
+
+\textbf{Source:} Manual Implementation Plan~\S5.
+\textbf{Priority:} MEDIUM.
+
+\textbf{File:} \texttt{elab-typecheck.scm}.
+
+\texttt{\_} is legal only in three contexts:
+\begin{itemize}[nosep]
+\item \texttt{R!\_} (send: nondeterministic value)
+\item \texttt{x := \_} (assignment: nondeterministic value for
+  finite type)
+\item \texttt{L?\_} (receive discard)
+\end{itemize}
+
+Add a check in expression type-checking: if a \texttt{nondet} node
+appears as a child of any binary/unary operator, emit a fatal error.
+
+\textbf{Tests:}
+\begin{enumerate}[nosep]
+\item \texttt{R!\_}: legal.
+\item \texttt{x := \_}: legal.
+\item \texttt{L?\_}: legal.
+\item \texttt{1 + \_}: rejected.
+\item \texttt{f(\_)}: rejected (not a top-level send/assign).
+\end{enumerate}
+
+%======================================================================
+\section{Phase 8: Replicated Selection Runtime Bound}
+\label{sec:repl-runtime}
+%======================================================================
+
+\textbf{Source:} Manual Remaining Annotations~\S24, \S28.
+\textbf{Priority:} MEDIUM.
+
+Only parallel replication \texttt{(, i:N: body)} requires a
+constant~\texttt{N} (creates \texttt{N} concurrent processes,
+allocated before execution).
+
+Replicated selection \texttt{([] i:N: guard)} generates a guard
+list.  \texttt{N} is evaluated once at entry and need not be
+constant.  Same as counted loops.
+
+\textbf{Changes:}
+\begin{itemize}[nosep]
+\item \textbf{Elaborator:} Remove the constant-bound requirement
+  for replicated selection.  Keep it for parallel replication.
+\item \textbf{Manual \S2.3:} Remove replicated selection from the
+  elaboration-time construct list.
+\item \textbf{Manual \S12.14:} State that \texttt{N} is evaluated
+  once at entry and need not be a constant.
+\end{itemize}
+
+%======================================================================
+\section{Phase 9: Grammar Cleanup --- Removals}
+\label{sec:removals}
+%======================================================================
+
+\textbf{Source:} Manual Implementation Plan~\S10--12.
+\textbf{Priority:} LOW (cleanup).
+
+%----------------------------------------------------------------------
+\subsection{P9.1: Remove \texttt{extends}/\texttt{replace}}
+
+\textbf{Parser:} Remove \texttt{module\_extends} and
+\texttt{replace\_stmt} productions from \texttt{cast3.y}.
+Remove \texttt{T\_EXTENDS} and \texttt{T\_REPLACE} from
+\texttt{cast3.l}.
+
+\textbf{S-expression schema:} Remove \texttt{module-extends} and
+\texttt{replace} node definitions.
+
+\textbf{Elaborator:} Remove handling of \texttt{module-extends}
+and \texttt{replace} nodes in \texttt{elaborate.scm} (Pass~4,
+lines 533--549) and \texttt{elab-typecheck.scm}
+(lines 23--187).
+
+\textbf{Tests:} Move \texttt{tests/multi\_replace.cast3} to
+\texttt{tests/expected-error/} (now a parse error).
+
+%----------------------------------------------------------------------
+\subsection{P9.2: Remove Process Type Methods}
+
+\textbf{Parser:} Remove \texttt{proc\_method},
+\texttt{task\_method}, \texttt{method\_override},
+\texttt{reveal\_proc\_method}, \texttt{reveal\_task\_method}
+productions (if present in \texttt{cast3.y}).
+
+\textbf{S-expression schema:} Remove corresponding node definitions.
+
+\textbf{Elaborator:} Remove any method-related node handling.
+
+%----------------------------------------------------------------------
+\subsection{P9.3: Remove \texttt{branded}}
+
+\textbf{Lexer:} Remove \texttt{branded} from the keyword table.
+
+\textbf{Parser:} Remove any production referencing
+\texttt{T\_BRANDED} (if present).
+
+%----------------------------------------------------------------------
+\subsection{P9.4: Remove Scheduling Pragmas}
+
+\textbf{Manual:} Delete \S12.15 (lines 2710--2748).  The pragma
+names (\texttt{schedule\_together}, \texttt{insert\_skid},
+\texttt{max\_cycles}, \texttt{serialize}) are not part of the
+language.
+
+%----------------------------------------------------------------------
+\subsection{P9.5: Tests}
+
+\begin{enumerate}[nosep]
+\item \texttt{extends} keyword: parse error.
+\item \texttt{replace} keyword: parse error.
+\item \texttt{branded} keyword: parse error.
+\item Existing test suite: no regression.
+\end{enumerate}
+
+%======================================================================
+\section{Phase 10: Procedures Cannot Call Tasks}
+\label{sec:proc-no-task}
+%======================================================================
+
+\textbf{Source:} Manual Implementation Plan~\S7.
+\textbf{Priority:} LOW (partially enforced already).
+
+\textbf{File:} \texttt{elab-typecheck.scm},
+\texttt{check-proc-body-blocking!} ($\sim$line~1028).
+
+\textbf{Current:} Rejects send/recv/probe in procedures and task
+declarations inside procedures.  Does NOT check whether a procedure
+calls a task.
+
+\textbf{Add:} When a \texttt{(call ...)} node is encountered, look
+up the called name.  If it resolves to a \texttt{task-def}, emit
+fatal error.
+
+\textbf{Tests:}
+\begin{enumerate}[nosep]
+\item Procedure calls procedure: legal.
+\item Procedure calls task: rejected.
+\item Task calls task: legal.
+\item Task calls procedure: legal.
+\end{enumerate}
+
+%======================================================================
+\section{Phase 11: Ghost Type Renaming}
+\label{sec:ghost-types}
+%======================================================================
+
+\textbf{Source:} Manual Remaining Annotations~\S26.
+\textbf{Priority:} MEDIUM.
+
+Rename ghost-only types to use \texttt{ghost\_} prefix:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\textbf{New Name} & \textbf{Description} \\
+\midrule
+\texttt{ghost\_seq of T} & Ordered sequence (trace) \\
+\texttt{ghost\_set of T} & Mathematical set with \texttt{=}
+  membership \\
+\texttt{ghost\_map from K to V} & Key-value mapping \\
+\texttt{ghost\_option T} & Nullable value (some/none) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\texttt{ghost\_set of T} requires decidable equality on~\texttt{T}
+(all concrete types).  Process types and channel types cannot be
+elements (static error).  \texttt{ghost\_map} requires decidable
+equality on~\texttt{K}.
+
+%----------------------------------------------------------------------
+\subsection{P11.1: Parser}
+
+Add \texttt{ghost\_set}, \texttt{ghost\_seq}, \texttt{ghost\_map},
+\texttt{ghost\_option} as keywords.  Add type productions for each.
+
+%----------------------------------------------------------------------
+\subsection{P11.2: Elaborator}
+
+Update ghost type handling.  Enforce decidable-equality requirement
+on \texttt{ghost\_set} element type and \texttt{ghost\_map} key type.
+
+%----------------------------------------------------------------------
+\subsection{P11.3: Tests}
+
+\begin{enumerate}[nosep]
+\item \texttt{ghost var s : ghost\_set of nat}: legal.
+\item \texttt{ghost var s : ghost\_set of process(...)}: rejected.
+\item \texttt{ghost var m : ghost\_map from nat to nat}: legal.
+\item Old \texttt{set of T} in ghost context: parse error.
+\end{enumerate}
+
+%======================================================================
+\section{Phase 12: Manual-Only Changes}
+\label{sec:manual}
+%======================================================================
+
+These items from the remaining annotations require changes only to
+\texttt{cast3-manual.tex}, with no toolchain impact.  They are
+grouped by urgency.
+
+%----------------------------------------------------------------------
+\subsection{Correctness Fixes (must be applied)}
+
+\begin{enumerate}[nosep]
+\item \textbf{\S4.1.1:} Remove misplaced ``All expressions compute
+  in unbounded integer'' (it belongs in \S4.1.7, where it already
+  appears).
+
+\item \textbf{\S4.2 Default Initializer:} State the rule ONCE,
+  correctly: ``Default is 0 if the type includes~0, otherwise
+  \texttt{first(T)}.''  Replace all inline restatements (\S4.5
+  line~852, \S12.1 line~2304) with cross-references to \S4.2.
+
+\item \textbf{\S4.6 Enumerations:} Add \texttt{number(T)} alongside
+  \texttt{first(T)} and \texttt{last(T)}.
+
+\item \textbf{\S4.7 Set Types:} Replace ``A subset of an
+  enumeration'' with ``A subset of an ordinal type (enumeration or
+  integer subrange).''
+
+\item \textbf{\S9.4 Circular Imports:} Define circularity on the
+  interface declaration dependency graph (not file-level).  Document
+  that mutual module imports are legal when interface declarations
+  don't cycle.  Add examples for generic instantiation chains.
+
+\item \textbf{\S10.1.4 Parameter Directions:} Apply all changes from
+  the Parameter Passing Report~\S7: alias semantics, prolog
+  initialization, reject signature initializers on \texttt{+}/\texttt{+-},
+  designator requirement.
+
+\item \textbf{\S1.4 Intentional Departures:} Update CBR departure
+  text per the Parameter Passing Report.
+
+\item \textbf{\S4.9 Array Types:} Add \texttt{number(a)}, open array
+  formals, range slicing, dimensional slicing cross-reference,
+  interaction rules.
+
+\item \textbf{\S11.4.4 Atomicity:} State that only single-bit shared
+  variables have atomicity guarantees.  Wider types have no stability
+  guarantee.
+
+\item \textbf{\S12.2 Assignment:} Replace ``lvalue'' with ``writable
+  designator'' in prose.
+
+\item \textbf{\S12.8.1 Selection:} Annotate \texttt{else} as
+  semantically (not syntactically) equivalent to $\neg G_0 \wedge
+  \neg G_1 \wedge \cdots$.
+
+\item \textbf{\S13.17 Type Operations:} Add \texttt{number(T)} and
+  \texttt{number(a)} to the type operations table.
+
+\item \textbf{\S11.2 Process Implementation:} State that
+  \texttt{chp\{\}}, \texttt{subcells\{\}}, \texttt{prs\{\}},
+  \texttt{env\{\}} may only appear in modules.
+
+\item \textbf{Remove \S12.15 Scheduling Pragmas:} Delete the entire
+  section (hallucinated content).
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{Structural/Editorial Fixes}
+
+\begin{enumerate}[nosep]
+\item \textbf{Cover page:} Move parenthetical to Chapter~21
+  (Conventions).
+\item \textbf{\S6.2:} Add note that opaque process types are the most
+  common opaque type in interfaces.
+\item \textbf{\S7.3.1:} State that revelations need not come from the
+  1:1 backing module.
+\item \textbf{\S10.1.5:} Relocate Return Value section (to \S10.1.3
+  Body or merge with signature).
+\item \textbf{\S10.1.6:} Remove ``helpers'' --- use ``runtime-only
+  procedures.''
+\item \textbf{\S10.2:} Fix dangling ``This'' on page~36.
+\item \textbf{\S11.3.2:} Move ``type system is orthogonal to module
+  system'' to \S1.3 or \S4.4.
+\item \textbf{\S20.3.2:} Fix font inconsistency.
+\item \textbf{Line 1114--1115:} Remove ``ports normally carry scalars
+  or records.''
+\item \textbf{Line 1728--1729:} Remove ``preferred style is to return
+  result records.''
+\item \textbf{\S11.4.4--6:} Document three forms of shared arrays +
+  synthesis restriction.
+\item \textbf{\S4.3:} Add clarification that ``as-if-copy'' applies to
+  \texttt{:=}, not to parameter binding.
+\item \textbf{\S20.7:} Add cross-reference to cspc compiler internals
+  for external processes.
+\item \textbf{Bibliography:} Add missing references (Martin 1985,
+  1986, 1991; Nelson 1991; Hoare 1978; Dijkstra 1975).  Add specific
+  section numbers to all ``following FCSP'' / ``per M3'' citations.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\subsection{Design Questions (require user decision)}
+
+\begin{enumerate}[nosep]
+\item \textbf{\S20 Process type subtyping \texttt{T <: U}:}
+  Allow subtying from a named parent?  Can subtypes add ports?
+  Override tasks?  Interaction with generics?  This is a design
+  question, not an editorial fix.
+
+\item \textbf{\S11.4.4--6 Shared arrays:} Is
+  \texttt{shared array [...] of bits[W]} (whole-array shared)
+  legal in the language, or only
+  \texttt{array [...] of shared bits[W]}?
+\end{enumerate}
+
+%======================================================================
+\section{Phase 13: Verification and Default Initializer}
+\label{sec:verify}
+%======================================================================
+
+\textbf{Source:} Manual Implementation Plan~\S8--9.
+\textbf{Priority:} LOW (already implemented, verify only).
+
+\begin{enumerate}[nosep]
+\item \textbf{Default initializer.}  Verify that the elaborator's
+  default initializer logic matches the interpreter's
+  (\texttt{interp.scm:2389--2430}).  For \texttt{nat[5..10]}, the
+  default must be~5, not~0.  Verify the compiler generates the
+  correct M3 initializer.
+
+\item \textbf{Shared variable semantics.}  Documentation change
+  only (follow FCSP).  No code impact.  The synthesizer should
+  restrict to \texttt{array [...] of shared bits[1]} --- add the
+  check in the synthesis path, not the elaborator.
+\end{enumerate}
+
+%======================================================================
+\section{Dependency Graph}
+\label{sec:deps}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Phase} & \textbf{Depends On} & \textbf{Blocked By} \\
+\midrule
+P1 (Parameters) & --- & Nothing \\
+P2 (Repl.\ Guards) & --- & Nothing \\
+P3 (Default Params) & --- & Nothing \\
+P4 (Const in CHP) & --- & Nothing \\
+P5 (Task Site) & P4 (const\_decl reuse) & Nothing \\
+P6 (Port Compat.) & --- & Nothing \\
+P7 (Underscore) & --- & Nothing \\
+P8 (Runtime Bound) & P2 (guard changes) & Nothing \\
+P9 (Removals) & --- & Nothing \\
+P10 (Proc $\not\to$ Task) & --- & Nothing \\
+P11 (Ghost Types) & --- & Nothing \\
+P12 (Manual) & P1 (\S10.1.4 text) & Nothing \\
+P13 (Verify) & --- & Nothing \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Phases 1--4, 6, 7, 9--11, 13 are independent and can be worked
+in parallel.  Phase~5 depends on Phase~4 (reuses
+\texttt{const\_decl}).  Phase~8 depends on Phase~2 (guard
+changes).  Phase~12 (manual) should be done after Phase~1 to
+incorporate the parameter-passing text.
+
+%======================================================================
+\section{Priority Order}
+\label{sec:priority}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{clll}
+\toprule
+\textbf{Rank} & \textbf{Phase} & \textbf{Priority} & \textbf{Rationale} \\
+\midrule
+1 & P1: Parameters & CRITICAL &
+  Correctness bug; 82\% perf waste \\
+2 & P2: Repl.\ Guards & CRITICAL &
+  Language expressiveness; \texttt{*[[]]} confusion \\
+3 & P4: Const in CHP & HIGH &
+  Cleaner designs \\
+4 & P3: Default Params & HIGH &
+  Ergonomic improvement \\
+5 & P5: Task Site & HIGH &
+  Enforces FCSP scoping rule \\
+6 & P7: Underscore & MEDIUM &
+  Prevents misuse \\
+7 & P6: Port Compat. & MEDIUM &
+  Natural subtyping \\
+8 & P8: Runtime Bound & MEDIUM &
+  Removes false restriction \\
+9 & P11: Ghost Types & MEDIUM &
+  Type system clarity \\
+10 & P9: Removals & LOW &
+  Cleanup \\
+11 & P10: Proc $\not\to$ Task & LOW &
+  Partially done \\
+12 & P12: Manual & LOW &
+  No code impact \\
+13 & P13: Verify & LOW &
+  Already implemented \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Testing Strategy}
+\label{sec:testing}
+%======================================================================
+
+For each phase:
+\begin{enumerate}[nosep]
+\item \textbf{Parser test:} \texttt{.cast3} + \texttt{.expected.sexp}
+  for new syntax.
+\item \textbf{Elaborator test:} error cases (reject what should be
+  rejected).
+\item \textbf{Interpreter test:} \texttt{.cast3} +
+  \texttt{.expected-output} for runtime behavior.
+\item \textbf{Compiler test:} build + run through cast3c/cspc.
+\item \textbf{Regression:} existing test suites pass.
+\item \textbf{FCSP regression:} 13-test cspc suite + MIPS benchmarks.
+\end{enumerate}
+
+Expected outputs must be the correct answers per the CASTCHP-3 spec.
+Do NOT write expected output to match buggy behavior.  Do NOT write
+alternative implementations.  Test the real code.
+
+%======================================================================
+\section{File Inventory}
+\label{sec:files}
+%======================================================================
+
+\begin{center}
+\begin{longtable}{lp{5.5cm}l}
+\toprule
+\textbf{File} & \textbf{Changes} & \textbf{Phase} \\
+\midrule
+\texttt{cast3/parse/src/cast3.y} &
+  Range-slice lvalue, \texttt{number()}, open-array type,
+  default params, const in CHP, guard\_element, loop\_guarded,
+  chp\_top\_decl, remove extends/replace/methods &
+  P1--5, P9 \\
+\texttt{cast3/parse/src/cast3.l} &
+  \texttt{number} keyword, \texttt{ghost\_*} keywords,
+  remove \texttt{extends}/\texttt{replace}/\texttt{branded} &
+  P1, P9, P11 \\
+\texttt{cast3/elaborate/src/elab-typecheck.scm} &
+  Call-site type match, open-array formals, designator
+  checking, SUBARRAY type propagation, port compatibility,
+  underscore restriction, proc-cannot-call-task,
+  remove extends/replace/method handling &
+  P1, P6--7, P9--10 \\
+\texttt{cast3/elaborate/src/elaborate.scm} &
+  Const-in-CHP, task-site enforcement, replicated guard
+  expansion, remove extends/replace &
+  P2, P4--5, P8--9 \\
+\texttt{cast3/elaborate/src/interp.scm} &
+  Array ref-cells, \texttt{+} prolog init, range-slice view,
+  overlapping array assignment, \texttt{number()},
+  default params, const-def handler, multi-guard repetition &
+  P1--4 \\
+\texttt{csp/src/inline.scm} &
+  Language-mode branch for CBR alias, designator hoisting &
+  P1 \\
+\texttt{csp/src/functions.scm} &
+  \texttt{rename-id-to-expr} for designator substitution &
+  P1 \\
+\texttt{csp/src/codegen-m3.scm} &
+  Real M3 PROCEDURE with VAR, SUBARRAY, port coercion,
+  replicated guard codegen, default param insertion &
+  P1--3, P6 \\
+\texttt{cast3/compile/src/cast3c-proc.scm} &
+  M3 parameter mode mapping for procedures &
+  P1 \\
+\texttt{contracts/sexp-schema.md} &
+  \texttt{array-slice}, \texttt{number}, \texttt{open-array-type},
+  \texttt{const-def}, \texttt{repl-det-guard},
+  \texttt{repl-nondet-guard}, formal-param default,
+  remove \texttt{module-extends}/\texttt{replace}/methods &
+  P1--4, P9 \\
+\texttt{cast3-manual.tex} &
+  All Phase~12 items &
+  P12 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+%======================================================================
+\section{Estimated Scope}
+\label{sec:scope}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Total phases & 13 \\
+Total test cases & $\sim$65 \\
+Parser changes & 6 grammar additions, 4 removals \\
+Elaborator changes & 8 new checks \\
+Interpreter changes & 6 new features \\
+Compiler changes & 4 new code paths \\
+Manual changes & 28 items \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Phase~1 (Parameter Passing) is the largest single phase and
+accounts for roughly 40\% of the total work.  It should be
+started first and can run in parallel with Phases~2--4.
+
+\end{document}
