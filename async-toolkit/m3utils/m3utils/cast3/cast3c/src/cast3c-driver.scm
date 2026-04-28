@@ -320,6 +320,12 @@
                (cons (list name formals-node ret-type body)
                      *cast3c-func-table*))))
      func-defs)
+    (if (and (chp3-mode?) (not (null? *cast3c-func-table*)))
+        (error (string-append "cast3c: CHP-3 mode ERROR — "
+                              (number->string (length *cast3c-func-table*))
+                              " procedure(s) registered for inlining. "
+                              "Procedures must compile to real M3 PROCEDUREs, not be inlined. "
+                              "Only tasks may be inlined.")))
     (if (not (null? *cast3c-func-table*))
         (begin
           (display (string-append "cast3c: registered "
