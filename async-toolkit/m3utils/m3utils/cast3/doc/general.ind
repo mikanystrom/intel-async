@@ -1,255 +1,259 @@
 \begin{theindex}
 
-  \item abort, \hyperpage{41}
-  \item array, \hyperpage{20}
-  \item assert, \hyperpage{43}
-  \item assignability, \hyperpage{18}
-  \item assignment, \hyperpage{41}
-  \item associativity, \hyperpage{46}
+  \item abort, \hyperpage{54}
+  \item array, \hyperpage{27}
+  \item assert, \hyperpage{57}
+  \item assignability, \hyperpage{25}
+  \item assignment, \hyperpage{54}
+  \item associativity, \hyperpage{59}
 
   \indexspace
 
-  \item b2i, \hyperpage{50}
-  \item backing module, \hyperpage{28}
-  \item bit-range, \hyperpage{49}
-  \item bits, \hyperpage{16}
-  \item block, \hyperpage{51}
-  \item bool, \hyperpage{17}
-  \item built-in function, \hyperpage{50}
+  \item b2i, \hyperpage{63}
+  \item backing module, \hyperpage{37}
+  \item bit-range, \hyperpage{62}
+  \item bits, \hyperpage{23}
+  \item block, \hyperpage{64}
+  \item bool, \hyperpage{24}
+  \item built-in function, \hyperpage{63}
 
   \indexspace
 
-  \item channel, \hyperpage{20}
-    \subitem creation, \hyperpage{54}
-    \subitem operation, \hyperpage{52}
-  \item choose, \hyperindexformat{\see{intentional departures}}{9}
-  \item closure, \hyperpage{34}
-  \item compilation unit, \hyperpage{57}
-  \item completeness check, \hyperpage{28}
-  \item concrete type, \hyperpage{25}
-  \item conditional expression, \hyperpage{47}
-  \item contract, \hyperpage{55}
-    \subitem assume, \hyperpage{55}
-    \subitem guarantee, \hyperpage{55}
-    \subitem invariant, \hyperpage{55}
+  \item channel, \hyperpage{28}
+    \subitem creation, \hyperpage{69}
+    \subitem operation, \hyperpage{67}
+  \item choose, \hyperindexformat{\see{intentional departures}}{15}
+  \item closure, \hyperpage{47}
+  \item compilation unit, \hyperpage{75}
+  \item completeness check, \hyperpage{37}
+  \item concrete type, \hyperpage{34}
+  \item conditional expression, \hyperpage{60}
+  \item contract, \hyperpage{71}
+    \subitem assume, \hyperpage{72}
+    \subitem guarantee, \hyperpage{72}
+    \subitem invariant, \hyperpage{72}
   \item conversion
-    \subitem bool to int, \hyperpage{50}
+    \subitem bool to int, \hyperpage{63}
 
   \indexspace
 
-  \item deadlock, \hyperpage{43}
-  \item default initializer, \hyperpage{18}
-  \item definitive revelation, \hyperpage{26}
-  \item derived interface, \hyperpage{29}
+  \item deadlock, \hyperpage{57}
+  \item default initializer, \hyperpage{25}
+  \item definitive revelation, \hyperpage{35}
+  \item derived interface, \hyperpage{39}
   \item deterministic selection, 
-		\hyperindexformat{\see{selection, deterministic}}{71}
+		\hyperindexformat{\see{selection, deterministic}}{91}
   \item division
-    \subitem floored, \hyperpage{46}
-    \subitem truncated, \hyperpage{46}
+    \subitem floored, \hyperpage{59}
+    \subitem truncated, \hyperpage{59}
 
   \indexspace
 
-  \item elaboration, \hyperpage{11}
-    \subitem demand-driven, \hyperpage{11}
-  \item encoding, \hyperpage{19}
-  \item enumeration, \hyperpage{19}
-  \item environment block, \hyperpage{38}
-  \item exception, \hyperindexformat{\see{intentional departures}}{9}
-  \item execution, \hyperpage{11}
-  \item exports, \hyperpage{27}
-  \item expression, \hyperpage{46}
-    \subitem unbounded arithmetic, \hyperpage{17}
-  \item extends, \hyperindexformat{\see{intentional departures}}{9}
-  \item external procedure, \hyperpage{35}
-    \subitem binding, \hyperpage{67}
-    \subitem language target, \hyperpage{67}
-    \subitem restrictions, \hyperpage{69}
+  \item elaboration, \hyperpage{17}
+    \subitem demand-driven, \hyperpage{17}
+  \item encoding, \hyperpage{26}
+  \item enumeration, \hyperpage{26}
+  \item environment block, \hyperpage{52}
+  \item exception, \hyperindexformat{\see{intentional departures}}{15}
+  \item execution, \hyperpage{17}
+  \item exports, \hyperpage{36}
+  \item expression, \hyperpage{59}
+    \subitem unbounded arithmetic, \hyperpage{24}
+  \item extends, \hyperindexformat{\see{intentional departures}}{15}
+  \item external procedure, \hyperpage{48}
+    \subitem binding, \hyperpage{87}
+    \subitem language target, \hyperpage{87}
+    \subitem restrictions, \hyperpage{89}
 
   \indexspace
 
-  \item fairness, \hyperpage{43}
-  \item fixed-width type, \hyperpage{17}
-  \item foreign function interface, \hyperpage{68}
+  \item fairness, \hyperpage{56}
+  \item fixed-width type, \hyperpage{25}
+  \item foreign function interface, \hyperpage{88}
   \item forward declaration, 
-		\hyperindexformat{\see{scope, unordered declarations}}{71}
+		\hyperindexformat{\see{scope, unordered declarations}}{91}
 
   \indexspace
 
-  \item generic, \hyperpage{29}
-    \subitem substitution, \hyperpage{31}
-  \item ghost type, \hyperpage{55}
-  \item ghost variable, \hyperpage{55}
-    \subitem data-flow restriction, \hyperpage{55}
-  \item guard, \hyperindexformat{\see{guarded command}}{71}
-    \subitem evaluation order, \hyperpage{43}
-  \item guarded command, \hyperpage{42}
+  \item generic, \hyperpage{39}
+    \subitem substitution, \hyperpage{41}
+  \item ghost type, \hyperpage{71}
+  \item ghost variable, \hyperpage{71}
+    \subitem data-flow restriction, \hyperpage{71}
+  \item guard, \hyperindexformat{\see{guarded command}}{91}
+    \subitem evaluation order, \hyperpage{56}
+  \item guarded command, \hyperpage{55}
 
   \indexspace
 
-  \item hierarchical composition, \hyperpage{54}
+  \item hierarchical composition, \hyperpage{69}
 
   \indexspace
 
-  \item i2b, \hyperpage{50}
-  \item identity element, \hyperpage{44}
-  \item import, \hyperpage{32}
-    \subitem qualified, \hyperpage{32}
-    \subitem renaming, \hyperpage{32}
-    \subitem selective, \hyperpage{32}
-  \item information hiding, \hyperindexformat{\see{opaque type}}{71}
-  \item int, \hyperpage{16}
-  \item intentional departures, \hyperpage{9}
-  \item interface, \hyperpage{24}
+  \item i2b, \hyperpage{63}
+  \item identity element, \hyperpage{58}
+  \item import, \hyperpage{43}
+    \subitem qualified, \hyperpage{43}
+    \subitem renaming, \hyperpage{43}
+    \subitem selective, \hyperpage{43}
+  \item information hiding, \hyperindexformat{\see{opaque type}}{91}
+  \item int, \hyperpage{23}
+  \item intentional departures, \hyperpage{15}
+  \item interface, \hyperpage{33}
 
   \indexspace
 
-  \item loop, \hyperindexformat{\see{repetition}}{71}
-    \subitem counted, \hyperpage{44}
+  \item loop, \hyperindexformat{\see{repetition}}{91}
+    \subitem counted, \hyperpage{57}
 
   \indexspace
 
   \item Modula-3
-    \subitem interoperability, \hyperpage{67}
-  \item module, \hyperpage{26}
-  \item mutual recursion, \hyperpage{34}
+    \subitem interoperability, \hyperpage{87}
+  \item module, \hyperpage{35}
+  \item mutual recursion, \hyperpage{47}
 
   \indexspace
 
-  \item nat, \hyperpage{16}
-  \item nil, \hyperpage{20}
+  \item nat, \hyperpage{23}
+  \item nil, \hyperpage{28}
   \item nondeterministic selection, 
-		\hyperindexformat{\see{selection, nondeterministic}}{71}
-  \item nondeterministic value, \hyperpage{48}
+		\hyperindexformat{\see{selection, nondeterministic}}{91}
+  \item nondeterministic value, \hyperpage{61}
 
   \indexspace
 
-  \item object type, \hyperindexformat{\see{intentional departures}}{9}
-  \item opaque type, \hyperpage{25}
+  \item object type, 
+		\hyperindexformat{\see{intentional departures}}{15}
+  \item opaque type, \hyperpage{34}
   \item operator
-    \subitem arithmetic, \hyperpage{46}
-    \subitem bitwise, \hyperpage{48}
-    \subitem logical, \hyperpage{48}
+    \subitem arithmetic, \hyperpage{59}
+    \subitem bitwise, \hyperpage{61}
+    \subitem logical, \hyperpage{61}
 
   \indexspace
 
-  \item pack, \hyperpage{49}
-  \item parallel composition, \hyperpage{41}
-  \item parallel replication, \hyperpage{44}
+  \item pack, \hyperpage{63}
+  \item parallel composition, \hyperpage{55}
+  \item parallel replication, \hyperpage{57}
   \item parameter
-    \subitem direction, \hyperpage{34}
-    \subitem kind, \hyperpage{29}
-  \item parenthesization, \hyperpage{42}
-  \item partial revelation, \hyperpage{27}
-  \item peek, \hyperpage{53}
+    \subitem direction, \hyperpage{46}
+    \subitem kind, \hyperpage{39}
+  \item parenthesization, \hyperpage{55}
+  \item partial revelation, \hyperpage{36}
+  \item peek, \hyperpage{68}
   \item port
-    \subitem array, \hyperpage{21}
-    \subitem compatibility, \hyperpage{22}
-  \item port binding, \hyperpage{54}
-  \item pragma, \hyperpage{45}
-  \item precedence, \hyperpage{46}
-  \item print, \hyperpage{44}
-  \item probe, \hyperpage{52}
-  \item procedure, \hyperpage{33}
-    \subitem elaboration-time, \hyperpage{34}
-    \subitem return value, \hyperpage{34}
+    \subitem array, \hyperpage{29}
+    \subitem compatibility, \hyperpage{31}
+  \item port binding, \hyperpage{69}
+  \item precedence, \hyperpage{59}
+  \item print, \hyperpage{57}
+  \item probe, \hyperpage{67}
+  \item procedure, \hyperpage{45}
+    \subitem elaboration-time, \hyperpage{46}
+    \subitem return value, \hyperpage{46}
   \item process
-    \subitem body, \hyperpage{36}
-    \subitem implementation, \hyperpage{36}
-    \subitem instantiation, \hyperpage{54}
-    \subitem type declaration, \hyperpage{36}
-  \item process type, \hyperpage{21}
-  \item production rule set, \hyperpage{38}
-  \item PRS, \hyperpage{38}
+    \subitem body, \hyperpage{49}
+    \subitem implementation, \hyperpage{49}
+    \subitem instantiation, \hyperpage{69}
+    \subitem type declaration, \hyperpage{49}
+  \item process type, \hyperpage{29}
+    \subitem subtyping, \hyperpage{34}
+  \item production rule set, \hyperpage{52}
+  \item PRS, \hyperpage{52}
 
   \indexspace
 
-  \item qualified name, \hyperpage{32}
+  \item qualified name, \hyperpage{43}
 
   \indexspace
 
-  \item receive, \hyperpage{52}
-    \subitem discard, \hyperpage{52}
-  \item receive expression, \hyperpage{53}
-  \item record, \hyperpage{18}
-  \item reduce expression, \hyperpage{44}
-  \item rendezvous, \hyperpage{52}, 
-		\hyperindexformat{\see{channel, operation}}{71}
-  \item repetition, \hyperpage{43}
-  \item replace, \hyperindexformat{\see{intentional departures}}{9}
-  \item replication, \hyperpage{44}
-  \item representation type, \hyperpage{19}
-  \item reveal, \hyperpage{26}
-    \subitem definitive, \hyperpage{26}
-    \subitem partial, \hyperpage{27}
-  \item root module, \hyperpage{11}
+  \item receive, \hyperpage{67}
+    \subitem discard, \hyperpage{67}
+  \item receive expression, \hyperpage{68}
+  \item record, \hyperpage{26}
+  \item reduce expression, \hyperpage{58}
+  \item rendezvous, \hyperpage{67}, 
+		\hyperindexformat{\see{channel, operation}}{91}
+  \item repetition, \hyperpage{56}
+  \item replace, \hyperindexformat{\see{intentional departures}}{15}
+  \item replication, \hyperpage{57}
+  \item representation type, \hyperpage{26}
+  \item reveal, \hyperpage{35}
+    \subitem definitive, \hyperpage{35}
+    \subitem partial, \hyperpage{36}
+  \item root module, \hyperpage{17}
 
   \indexspace
 
-  \item sbits, \hyperpage{17}
-  \item scheduling pragma, \hyperpage{45}
-  \item scope, \hyperpage{51}
-    \subitem unordered declarations, \hyperpage{34}
-  \item selection, \hyperpage{42}
-    \subitem deterministic, \hyperpage{43}
-    \subitem nondeterministic, \hyperpage{43}
-    \subitem simple if, \hyperpage{42}
-  \item send, \hyperpage{52}
-  \item sequential composition, \hyperpage{41}
-  \item set, \hyperpage{19}
-  \item shared variable, \hyperpage{37}
-  \item short-circuit evaluation, \hyperpage{49}
-  \item simulation-only function, \hyperpage{51}
-  \item skip, \hyperpage{41}
-  \item source file, \hyperindexformat{\see{compilation unit}}{57}
-  \item static link, \hyperpage{34}
-  \item string, \hyperpage{17}
-  \item structural equivalence, \hyperpage{18}
-  \item subcells, \hyperpage{54}
-  \item subrange containment, \hyperindexformat{\see{subtype}}{22}
+  \item sbits, \hyperpage{24}
+  \item scope, \hyperpage{64}
+    \subitem unordered declarations, \hyperpage{47}
+  \item selection, \hyperpage{55}
+    \subitem deterministic, \hyperpage{56}
+    \subitem nondeterministic, \hyperpage{56}
+    \subitem simple if, \hyperpage{56}
+  \item send, \hyperpage{67}
+  \item sequential composition, \hyperpage{55}
+  \item set, \hyperpage{27}
+  \item shared variable, \hyperpage{50}
+  \item short-circuit evaluation, \hyperpage{62}
+  \item simulation-only function, \hyperpage{64}
+  \item skip, \hyperpage{54}
+  \item source file, \hyperindexformat{\see{compilation unit}}{75}
+  \item static link, \hyperpage{47}
+  \item string, \hyperpage{24}
+  \item structural equivalence, \hyperpage{26}
+  \item subcells, \hyperpage{69}
+  \item subrange containment, \hyperindexformat{\see{subtype}}{31}
   \item substitution
-    \subitem semantic, \hyperpage{31}
-  \item subtype, \hyperpage{22}
+    \subitem semantic, \hyperpage{41}
+  \item subtype, \hyperpage{31}
+  \item subtyping
+    \subitem process type, \hyperpage{34}
 
   \indexspace
 
-  \item task, \hyperpage{33}
-    \subitem no recursion, \hyperpage{35}
-  \item testbench, \hyperindexformat{\see{environment block}}{71}
-  \item type, \hyperpage{16}
-    \subitem array, \hyperpage{20}
-    \subitem bits, \hyperpage{16}
-    \subitem bool, \hyperpage{17}
-    \subitem concrete, \hyperpage{25}
-    \subitem enumeration, \hyperpage{19}
-    \subitem fixed-width, \hyperpage{17}
-    \subitem int, \hyperpage{16}
-    \subitem map, \hyperpage{55}
-    \subitem nat, \hyperpage{16}
-    \subitem nil, \hyperpage{20}
-    \subitem opaque, \hyperpage{25}
-    \subitem option, \hyperpage{55}
-    \subitem process, \hyperpage{21}
-    \subitem record, \hyperpage{18}
-    \subitem representation, \hyperpage{19}
-    \subitem sbits, \hyperpage{17}
-    \subitem seq, \hyperpage{55}
-    \subitem set, \hyperpage{19}
-    \subitem string, \hyperpage{17}
-  \item type equivalence, \hyperpage{18}
-  \item type operation, \hyperpage{49}
+  \item task, \hyperpage{45}
+    \subitem inheritance, \hyperpage{34}
+    \subitem no recursion, \hyperpage{47}
+  \item testbench, \hyperindexformat{\see{environment block}}{91}
+  \item type, \hyperpage{23}
+    \subitem array, \hyperpage{27}
+    \subitem bits, \hyperpage{23}
+    \subitem bool, \hyperpage{24}
+    \subitem concrete, \hyperpage{34}
+    \subitem enumeration, \hyperpage{26}
+    \subitem fixed-width, \hyperpage{25}
+    \subitem ghost\_map, \hyperpage{71}
+    \subitem ghost\_option, \hyperpage{71}
+    \subitem ghost\_seq, \hyperpage{71}
+    \subitem ghost\_set, \hyperpage{71}
+    \subitem int, \hyperpage{23}
+    \subitem nat, \hyperpage{23}
+    \subitem nil, \hyperpage{28}
+    \subitem opaque, \hyperpage{34}
+    \subitem process, \hyperpage{29}
+    \subitem record, \hyperpage{26}
+    \subitem representation, \hyperpage{26}
+    \subitem sbits, \hyperpage{24}
+    \subitem set, \hyperpage{27}
+    \subitem string, \hyperpage{24}
+  \item type equivalence, \hyperpage{26}
+  \item type operation, \hyperpage{63}
 
   \indexspace
 
-  \item unpack, \hyperpage{49}
+  \item unpack, \hyperpage{63}
 
   \indexspace
 
   \item variable
-    \subitem declaration, \hyperpage{40}
-    \subitem shared, \hyperpage{37}
+    \subitem declaration, \hyperpage{53}
+    \subitem shared, \hyperpage{50}
 
   \indexspace
 
-  \item wire, \hyperindexformat{\see{shared variable}}{71}
+  \item wire, \hyperindexformat{\see{shared variable}}{91}
 
 \end{theindex}

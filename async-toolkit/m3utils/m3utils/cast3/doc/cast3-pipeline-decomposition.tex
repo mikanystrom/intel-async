@@ -1,0 +1,522 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue]{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\lstdefinelanguage{CHP}{
+  morekeywords={interface,module,type,const,var,process,chp,begin,end,
+    import,from,reveal,subcells,new,channel,port,bits,nat,int,bool,
+    generic,of,set,structure,represents,print,skip},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[n]{(*}{*)},
+  morestring=[b]",
+}
+
+\lstset{
+  basicstyle=\small\ttfamily,
+  keywordstyle=\bfseries\color{blue!70!black},
+  commentstyle=\itshape\color{gray},
+  stringstyle=\color{red!60!black},
+  showstringspaces=false,
+  frame=single,
+  framerule=0.4pt,
+  xleftmargin=2em,
+  framexleftmargin=2em,
+  numbers=none,
+  breaklines=true,
+  columns=flexible,
+}
+
+\title{Decomposing MipsSeq into a\\
+  Multi-Process CHP Design}
+\author{Mika Nystr\"om}
+\date{April 25, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+MipsSeq is a sequential MIPS~I processor specified as a single
+CHP process.  Each iteration of its main loop fetches one
+instruction, decodes and executes it, accesses memory if needed,
+writes back the result, and advances the program counter.  The
+entire computation is a single sequential composition.
+
+The goal of this document is to plan a \emph{correct} decomposition
+of MipsSeq into multiple communicating processes.  The decomposed
+design must produce identical observable behavior (print output,
+halt behavior) for all programs.
+
+%----------------------------------------------------------------------
+\subsection{What went wrong last time}
+%----------------------------------------------------------------------
+
+A previous pipeline attempt was deleted after discovering
+multiple design and validation failures:
+
+\begin{itemize}
+\item The sequential reference (MipsSeq) was never validated
+  with real (C-compiled) programs before decomposition began.
+\item Pipeline stages were written by AI agents without
+  understanding CHP semantics (\texttt{*[ [ g -> S ] ]} used
+  as a while loop).
+\item Delay slot logic was added, removed, re-added, and
+  rewritten three times.
+\item RegFile ordering was changed (read-read-write to
+  write-read-read) as a ``fix'' without understanding the
+  pipeline protocol.
+\item The pipeline was never compared to the original FCSP
+  implementation for protocol equivalence.
+\item Bugs were found by testing, not by design.
+\end{itemize}
+
+This time, the approach is:
+
+\begin{enumerate}
+\item Validate MipsSeq thoroughly (all MIPS~I instructions,
+  C-compiled programs).
+\item Design the decomposition on paper with a correctness
+  argument.
+\item Implement one stage at a time, testing each against
+  MipsSeq before proceeding.
+\end{enumerate}
+
+%======================================================================
+\section{The Sequential Reference}
+%======================================================================
+
+MipsSeq (after redesign) has this structure:
+
+\begin{lstlisting}[language=CHP]
+begin
+    init;
+    RESET ?;
+    *[ instr := imem[pc >> 2];
+       decode_and_execute(instr);
+       [ syscall_pending ->
+           [ syscall_num = 1  -> print(reg[4])
+           [] syscall_num = 11 -> print(reg[4])
+           [] syscall_num = 10 -> RESET ?
+           ]
+       [] else -> skip
+       ];
+       [ exc_code # EXC_NONE ->
+           handle_exception(exc_code, pc, in_delay_slot)
+       [] else -> skip
+       ];
+       [ in_delay_slot -> pc := branch_target
+       [] else -> pc := (pc + 4) & MASK
+       ]
+    ]
+end
+\end{lstlisting}
+
+One iteration processes one instruction.  The state consists of:
+\texttt{reg[32]} (register file), \texttt{mem[64K]} (data memory),
+\texttt{imem[]} (instruction memory, read-only after init),
+\texttt{pc}, \texttt{hi}, \texttt{lo}, \texttt{cp0[]},
+and the branch/delay-slot flags.
+
+%======================================================================
+\section{Decomposition Principle}
+%======================================================================
+
+The sequential loop body performs five phases in order:
+
+\begin{enumerate}
+\item \textbf{Fetch}: read \texttt{imem[pc >> 2]}
+\item \textbf{Decode + Execute}: unpack instruction, compute
+  result (ALU, branch, multiply, etc.)
+\item \textbf{Memory}: load from or store to \texttt{mem[]}
+\item \textbf{Writeback}: write result to \texttt{reg[]},
+  update \texttt{hi}/\texttt{lo}
+\item \textbf{Control}: handle syscalls, exceptions, advance PC
+\end{enumerate}
+
+A pipeline decomposition turns each phase into a separate
+process.  Adjacent phases communicate via channels: Fetch sends
+the fetched instruction to Decode, Decode sends decoded fields
+to Execute, and so on.
+
+The key constraint: the decomposed design must be
+\emph{observationally equivalent} to the sequential design.
+For any program loaded into \texttt{imem}, the sequence of
+\texttt{print} outputs and the final halt behavior must be
+identical.
+
+%----------------------------------------------------------------------
+\subsection{Why decomposition is correct}
+%----------------------------------------------------------------------
+
+If the sequential design executes instructions
+$i_1, i_2, i_3, \ldots$ in order, and each instruction's
+execution is divided into phases $F, D, E, M, W$, then:
+
+\begin{itemize}
+\item Sequential: $F_1 D_1 E_1 M_1 W_1 \; F_2 D_2 E_2 M_2 W_2 \; \ldots$
+\item Pipelined: phases of different instructions overlap, but
+  each instruction still executes $F \to D \to E \to M \to W$
+  in order.
+\end{itemize}
+
+The decomposition is correct if:
+\begin{enumerate}
+\item Each phase computes the same result as the corresponding
+  code in MipsSeq.
+\item Data dependencies between phases are preserved by the
+  channel communication (a send/receive pair ensures the
+  producer completes before the consumer proceeds).
+\item Shared state (register file, data memory) is accessed
+  in an order consistent with the sequential execution.
+\end{enumerate}
+
+%======================================================================
+\section{Process Structure}
+%======================================================================
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=2.5cm,
+  proc/.style={draw, rounded corners, minimum width=2cm,
+               minimum height=1cm, align=center},
+  server/.style={draw, rounded corners, minimum width=2cm,
+                 minimum height=1cm, align=center,
+                 fill=gray!15},
+  chan/.style={-{Stealth[length=3mm]}, thick}
+]
+\node[proc] (F) {Fetch};
+\node[proc, right=of F] (D) {Decode};
+\node[proc, right=of D] (E) {Execute};
+\node[proc, right=of E] (M) {MemStage};
+\node[proc, right=of M] (W) {Writeback};
+\node[server, below=1.5cm of D] (RF) {RegFile};
+\node[server, below=1.5cm of M] (DM) {DataMem};
+
+\draw[chan] (F) -- node[above] {\small fd} (D);
+\draw[chan] (D) -- node[above] {\small de} (E);
+\draw[chan] (E) -- node[above] {\small em} (M);
+\draw[chan] (M) -- node[above] {\small mw} (W);
+
+\draw[chan] (D) -- node[left] {\small rd} (RF);
+\draw[chan] (RF) -- node[right] {\small val} (D);
+\draw[chan] (W) -- node[right] {\small wr} (RF);
+
+\draw[chan] (M) -- node[left] {\small req} (DM);
+\draw[chan] (DM) -- node[right] {\small resp} (M);
+
+\draw[chan, dashed] (W.north) -- ++(0,0.8) -| node[above,pos=0.25]
+  {\small wb (feedback)} (F.north);
+\end{tikzpicture}
+\end{center}
+
+Seven processes: five pipeline stages and two server processes.
+
+%----------------------------------------------------------------------
+\subsection{Fetch}
+%----------------------------------------------------------------------
+
+Fetch holds the instruction memory (read-only after init)
+and the program counter.  It is a reactive process:
+
+\begin{lstlisting}[language=CHP]
+*[ instr := imem[pc >> 2];
+   fd_instr ! instr;
+   fd_pc    ! pc;
+   wb_feedback ? feedback;
+   // advance PC based on feedback
+   ...
+]
+\end{lstlisting}
+
+Fetch receives branch/halt feedback from Writeback after
+each instruction.  This feedback tells Fetch whether to
+jump (branch taken), continue (branch not taken), or
+block (halt).  The feedback channel creates a cycle in the
+process graph, which limits the pipeline to at most one
+instruction in flight per feedback round-trip.
+
+\paragraph{Delay slots.}
+When feedback indicates a taken branch, Fetch must still
+execute the next instruction (the delay slot) before jumping.
+This is handled by the same \texttt{branch\_pending} /
+\texttt{in\_delay\_slot} mechanism as in MipsSeq, but local
+to the Fetch process.
+
+%----------------------------------------------------------------------
+\subsection{Decode}
+%----------------------------------------------------------------------
+
+Decode unpacks the instruction, reads source registers from
+the RegFile server, and sends decoded fields to Execute.
+
+\begin{lstlisting}[language=CHP]
+*[ fd_instr ? instr;
+   fd_pc    ? pc;
+   ri := unpack(instr, rtype_fields);
+   // read rs, rt from RegFile
+   rf_rd_idx ! ri.rs; rf_rd_val ? rs_val;
+   rf_rd_idx ! ri.rt; rf_rd_val ? rt_val;
+   // send decoded fields to Execute
+   de ! pack(decoded_fields{...});
+]
+\end{lstlisting}
+
+Decode is purely combinational — no state beyond what it
+receives from Fetch and RegFile.
+
+%----------------------------------------------------------------------
+\subsection{Execute}
+%----------------------------------------------------------------------
+
+Execute performs the ALU operation, branch resolution,
+multiply/divide, and syscall detection.  It calls the same
+\texttt{MipsExecute} procedures as MipsSeq.
+
+The output to MemStage includes: result value, destination
+register, write-enable, memory operation type, branch
+taken/target, syscall info, exception code.
+
+This is the widest inter-stage channel.  The original FCSP
+pipeline packs these into a single 107-bit struct channel.
+
+%----------------------------------------------------------------------
+\subsection{MemStage}
+%----------------------------------------------------------------------
+
+MemStage handles load/store operations by communicating with
+the DataMem server process.  For non-memory instructions, it
+passes the result through unchanged.
+
+%----------------------------------------------------------------------
+\subsection{Writeback}
+%----------------------------------------------------------------------
+
+Writeback writes the result to the RegFile, sends branch
+feedback to Fetch, and handles syscall output (print) and
+halt (RESET~?).
+
+Writeback sends initial tokens on the feedback channel before
+entering its loop, to unblock Fetch's first iteration.
+
+%----------------------------------------------------------------------
+\subsection{RegFile}
+%----------------------------------------------------------------------
+
+The register file is a server process with a fixed protocol:
+
+\begin{lstlisting}[language=CHP]
+*[ // read rs for Decode
+   rf_rd_idx ? idx; rf_rd_val ! reg[idx];
+   // read rt for Decode
+   rf_rd_idx ? idx; rf_rd_val ! reg[idx];
+   // write from Writeback
+   rf_wr_en ? en; rf_wr_idx ? idx; rf_wr_val ? val;
+   [ en & (idx # 0) -> reg[idx] := val
+   [] else -> skip
+   ];
+   reg[0] := 0
+]
+\end{lstlisting}
+
+The protocol is: two reads, then one write, per iteration.
+This matches the pipeline cadence: Decode reads for instruction
+$N$, Writeback writes for instruction $N-1$.
+
+\paragraph{Ordering.}
+The original FCSP RegFile does read-before-write
+(read $N$, write $N-1$).  This means instruction $N$ reads
+registers BEFORE instruction $N-1$'s result is written.
+This is correct because the pipeline is sequential: the
+feedback loop from Writeback to Fetch ensures at most one
+instruction is in flight.  By the time instruction $N$ is
+decoded, instruction $N-1$ has already completed writeback
+in the PREVIOUS RegFile iteration.
+
+This must be verified carefully by tracing the initial tokens
+and the channel protocol.
+
+%----------------------------------------------------------------------
+\subsection{DataMem}
+%----------------------------------------------------------------------
+
+Data memory server.  Receives address, data, write-enable,
+size from MemStage.  Returns read data.  Byte-addressable,
+little-endian (MIPSEL convention).
+
+%======================================================================
+\section{Channel Structure}
+%======================================================================
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Channel & From & To & Data \\
+\midrule
+fd\_instr, fd\_pc & Fetch & Decode & word, addr \\
+de (struct) & Decode & Execute & decoded fields \\
+em (struct) & Execute & MemStage & result + control \\
+mw (struct) & MemStage & Writeback & result + control \\
+wb\_feedback & Writeback & Fetch & taken, target, halt \\
+rf\_rd\_idx/val & Decode & RegFile & regidx, word \\
+rf\_wr\_en/idx/val & Writeback & RegFile & bool, regidx, word \\
+dm\_addr/data/wen/size & MemStage & DataMem & word, word, bool, nat \\
+dm\_rdata & DataMem & MemStage & word \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Struct channels.}
+Where multiple values must be communicated atomically between
+stages, use a record type and a single channel with
+\texttt{pack}/\texttt{unpack}.  This reduces the number of
+channel rendezvous per instruction and improves simulation
+throughput (the original FCSP pipeline reduced events from~44
+to~38 per instruction by packing Execute-to-MemStage into one
+107-bit struct).
+
+%======================================================================
+\section{Initial Tokens and Startup}
+%======================================================================
+
+The pipeline has a cycle: Writeback $\to$ Fetch.  To prevent
+deadlock, Writeback sends initial tokens on the feedback
+channel \emph{before} entering its main loop:
+
+\begin{lstlisting}[language=CHP]
+// Writeback startup
+wb_taken  ! false;
+wb_target ! 0;
+wb_halt   ! false;
+rf_wr_en  ! false;
+rf_wr_idx ! 0;
+rf_wr_val ! 0;
+// now enter main loop
+*[ ... ]
+\end{lstlisting}
+
+These initial tokens allow:
+\begin{itemize}
+\item Fetch to proceed with its first iteration (receives
+  ``no branch'' feedback).
+\item RegFile to complete its first iteration (receives a
+  no-op write).
+\end{itemize}
+
+%======================================================================
+\section{Correctness Argument}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Burch-Dill approach}
+%----------------------------------------------------------------------
+
+The standard approach for pipeline verification
+(Burch and Dill, 1994): define a \emph{flush} function that
+drains all in-flight instructions from the pipeline, leaving
+the committed architectural state.  Then show that:
+
+\begin{enumerate}
+\item \texttt{flush(pipeline\_state)} $=$ \texttt{sequential\_state}
+  (the states agree after flushing).
+\item Stepping the pipeline and then flushing gives the same
+  result as stepping the sequential spec and then comparing
+  (simulation commutes with flushing).
+\end{enumerate}
+
+For our design, ``flushing'' means: let all in-flight
+instructions complete writeback.  Since the feedback loop
+limits the pipeline to one instruction in flight, flushing
+is equivalent to completing the current instruction.
+
+%----------------------------------------------------------------------
+\subsection{Per-stage testing}
+%----------------------------------------------------------------------
+
+Before composing the full pipeline, each stage should be tested
+independently:
+
+\begin{enumerate}
+\item \textbf{Fetch}: given a sequence of feedback values,
+  does it produce the correct instruction sequence?
+\item \textbf{Decode}: given instructions, does it produce
+  the correct decoded fields?
+\item \textbf{Execute}: given decoded fields, does it produce
+  the correct results?  (This can be tested against
+  MipsExecute procedures directly.)
+\item \textbf{MemStage}: given execute results, does it
+  produce the correct memory operations?
+\item \textbf{Writeback}: given memory results, does it
+  write the correct registers and produce the correct
+  feedback?
+\end{enumerate}
+
+Each test constructs a stimulus process that sends inputs
+on one side and a checker process that verifies outputs on
+the other.
+
+%======================================================================
+\section{Differences from the Original FCSP Pipeline}
+%======================================================================
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Aspect & Original FCSP & This design \\
+\midrule
+Instruction memory & External (readHexInts) & Internal to Fetch \\
+Data memory & External process & External process \\
+Syscall output & \texttt{print()} in Execute & \texttt{print()} in Writeback \\
+Halt & \texttt{print("HALT")} & \texttt{RESET~?} (blocks) \\
+Struct channels & Execute $\to$ MemStage & All inter-stage \\
+RegFile protocol & read-read-write & read-read-write (same) \\
+Delay slots & In Fetch & In Fetch (same) \\
+REGIMM instructions & Supported & Must be supported \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Implementation Plan}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Validate MipsSeq.}  Run all MIPS~I acceptance
+  tests and C-compiled programs.  Fix any bugs.  MipsSeq is
+  the oracle --- it must be correct.
+
+\item \textbf{Define inter-stage record types.}  Create
+  \texttt{MipsPipelineTypes.cast3} with the struct types for
+  each inter-stage channel.
+
+\item \textbf{Implement and test each stage independently.}
+  For each stage, write the CHP process and a per-stage test
+  harness.  Verify against MipsSeq's behavior for a suite of
+  test instructions.
+
+\item \textbf{Compose.}  Write the topology (subcells) that
+  wires the stages together.  Run the full acceptance test
+  suite.  Compare output to MipsSeq.
+
+\item \textbf{Verify with C-compiled programs.}  Run count10k
+  and other C-compiled benchmarks.  Compare output and
+  performance to MipsSeq and the original FCSP pipeline.
+
+\item \textbf{Formal verification.}  Extract the pipeline
+  and sequential designs to Lean.  Prove the Burch-Dill
+  refinement.
+\end{enumerate}
+
+Each phase depends on the previous.  No phase begins until
+the previous phase's tests all pass.
+
+\end{document}

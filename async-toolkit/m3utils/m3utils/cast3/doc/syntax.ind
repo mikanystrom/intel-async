@@ -1,320 +1,320 @@
 \begin{theindex}
 
   \item \texttt{!}
-    \subitem send statement, \hyperpage{52}
+    \subitem send statement, \hyperpage{67}
   \item \texttt{(*}
-    \subitem product reduce, \hyperpage{44}
+    \subitem product reduce, \hyperpage{58}
   \item \texttt{(+}
-    \subitem sum reduce, \hyperpage{44}
+    \subitem sum reduce, \hyperpage{58}
   \item \texttt{(, i:N:body)}
-    \subitem parallel replication, \hyperpage{44}
+    \subitem parallel replication, \hyperpage{57}
   \item \texttt{(; i:N:body)}
-    \subitem counted loop, \hyperpage{44}
+    \subitem counted loop, \hyperpage{57}
   \item \texttt{(? ... )}
-    \subitem conditional expression, \hyperpage{47}
+    \subitem conditional expression, \hyperpage{60}
   \item \texttt{(\&}
-    \subitem and reduce, \hyperpage{44}
+    \subitem and reduce, \hyperpage{58}
   \item \texttt{(\^{}}
-    \subitem xor reduce, \hyperpage{44}
+    \subitem xor reduce, \hyperpage{58}
   \item \texttt{(\textbar}
-    \subitem or reduce, \hyperpage{44}
+    \subitem or reduce, \hyperpage{58}
   \item \texttt{*}
-    \subitem arithmetic, \hyperpage{46}
+    \subitem arithmetic, \hyperpage{59}
   \item \texttt{**}
-    \subitem exponentiation, \hyperpage{48}
+    \subitem exponentiation, \hyperpage{62}
   \item \texttt{*=}
-    \subitem compound assignment, \hyperpage{41}
+    \subitem compound assignment, \hyperpage{54}
   \item \texttt{*[...]}
-    \subitem repetition, \hyperpage{43}
+    \subitem repetition, \hyperpage{56}
   \item \texttt{+}
-    \subitem string concatenation, \hyperpage{48}
+    \subitem string concatenation, \hyperpage{61}
   \item \texttt{++}
-    \subitem increment, \hyperpage{41}
+    \subitem increment, \hyperpage{54}
   \item \texttt{+-}
-    \subitem read-write direction, \hyperpage{37}
+    \subitem read-write direction, \hyperpage{50}
   \item \texttt{+=}
-    \subitem compound assignment, \hyperpage{41}
+    \subitem compound assignment, \hyperpage{54}
   \item \texttt{,}
-    \subitem parallel composition, \hyperpage{41}
+    \subitem parallel composition, \hyperpage{55}
   \item \texttt{-}
-    \subitem arithmetic, \hyperpage{46}
+    \subitem arithmetic, \hyperpage{59}
   \item \texttt{-{}-}
-    \subitem decrement, \hyperpage{41}
+    \subitem decrement, \hyperpage{54}
   \item \texttt{-=}
-    \subitem compound assignment, \hyperpage{41}
+    \subitem compound assignment, \hyperpage{54}
   \item \texttt{->}
-    \subitem guard arrow, \hyperpage{14}
+    \subitem guard arrow, \hyperpage{21}
   \item \texttt{.}
-    \subitem field access, \hyperpage{49}
+    \subitem field access, \hyperpage{62}
   \item \texttt{..}
-    \subitem range, \hyperpage{14}
+    \subitem range, \hyperpage{21}
   \item \texttt{/}
-    \subitem truncated division, \hyperpage{46}
+    \subitem truncated division, \hyperpage{59}
   \item \texttt{:}
-    \subitem nondeterministic separator, \hyperpage{42}
+    \subitem nondeterministic separator, \hyperpage{55}
   \item \texttt{:=}
-    \subitem assignment statement, \hyperpage{41}
+    \subitem assignment statement, \hyperpage{54}
   \item \texttt{;}
-    \subitem sequential composition, \hyperpage{41}
+    \subitem sequential composition, \hyperpage{55}
   \item \texttt{<}
-    \subitem less than, \hyperpage{49}
+    \subitem less than, \hyperpage{62}
   \item \texttt{<:}
-    \subitem opaque type bound, \hyperpage{24}
+    \subitem opaque type bound, \hyperpage{33}
   \item \texttt{<<}
-    \subitem shift left, \hyperpage{48}
-  \item \texttt{<=}, \hyperpage{14}
+    \subitem shift left, \hyperpage{62}
+  \item \texttt{<=}, \hyperpage{21}
   \item \texttt{=}
-    \subitem equality, \hyperpage{49}
+    \subitem equality, \hyperpage{62}
   \item \texttt{>}
-    \subitem greater than, \hyperpage{49}
-  \item \texttt{>=}, \hyperpage{14}
+    \subitem greater than, \hyperpage{62}
+  \item \texttt{>=}, \hyperpage{21}
   \item \texttt{>>}
-    \subitem shift right, \hyperpage{48}
+    \subitem shift right, \hyperpage{62}
   \item \texttt{?}
-    \subitem receive expression, \hyperpage{53}
-    \subitem receive-discard, \hyperpage{52}
+    \subitem receive expression, \hyperpage{68}
+    \subitem receive-discard, \hyperpage{67}
   \item \texttt{[...]}
-    \subitem selection, \hyperpage{42}
+    \subitem selection, \hyperpage{55}
   \item \texttt{[]}
-    \subitem array access, \hyperpage{49}
+    \subitem array access, \hyperpage{62}
   \item \texttt{[]}
-    \subitem deterministic separator, \hyperpage{42}
+    \subitem deterministic separator, \hyperpage{55}
   \item \texttt{\#}
-    \subitem probe, \hyperpage{52}
+    \subitem probe, \hyperpage{67}
   \item \texttt{\#?}
-    \subitem peek expression, \hyperpage{53}
+    \subitem peek expression, \hyperpage{68}
   \item \texttt{\#[...]}
-    \subitem simple if, \hyperpage{42}
+    \subitem simple if, \hyperpage{56}
   \item \texttt{\%}
-    \subitem truncated remainder, \hyperpage{46}
+    \subitem truncated remainder, \hyperpage{59}
   \item \texttt{\&}
-    \subitem bitwise/logical and, \hyperpage{48}
+    \subitem bitwise/logical and, \hyperpage{61}
   \item \texttt{\&\&}
-    \subitem short-circuit and, \hyperpage{49}
+    \subitem short-circuit and, \hyperpage{62}
   \item \texttt{\^{}}
-    \subitem bitwise/logical xor, \hyperpage{48}
+    \subitem bitwise/logical xor, \hyperpage{61}
   \item \texttt{\_}
-    \subitem nondeterministic value, \hyperpage{48}
+    \subitem nondeterministic value, \hyperpage{61}
   \item \texttt{\{hi:lo\}}
-    \subitem bit range, \hyperpage{49}
+    \subitem bit range, \hyperpage{62}
   \item \texttt{\~{}}
-    \subitem bitwise/logical not, \hyperpage{48}
-  \item \texttt{0b} (binary literal), \hyperpage{13}
-  \item \texttt{0o} (octal literal), \hyperpage{13}
-  \item \texttt{0x} (hex literal), \hyperpage{13}
+    \subitem bitwise/logical not, \hyperpage{61}
+  \item \texttt{0b} (binary literal), \hyperpage{20}
+  \item \texttt{0o} (octal literal), \hyperpage{20}
+  \item \texttt{0x} (hex literal), \hyperpage{20}
 
   \indexspace
 
-  \item \texttt{abort}, \hyperpage{41}
-  \item \texttt{abs}, \hyperpage{50}
-  \item \texttt{abstract}, \hyperpage{19}
-  \item \texttt{array}, \hyperpage{20}
+  \item \texttt{abort}, \hyperpage{54}
+  \item \texttt{abs}, \hyperpage{63}
+  \item \texttt{abstract}, \hyperpage{26}
+  \item \texttt{array}, \hyperpage{27}
   \item \texttt{as}
-    \subitem import renaming, \hyperpage{32}
-  \item \texttt{assert}, \hyperpage{43}
-  \item \texttt{assume}, \hyperpage{55}
+    \subitem import renaming, \hyperpage{43}
+  \item \texttt{assert}, \hyperpage{57}
+  \item \texttt{assume}, \hyperpage{71}
 
   \indexspace
 
   \item \texttt{b2i}
-    \subitem bool to int, \hyperpage{50}
+    \subitem bool to int, \hyperpage{63}
   \item \texttt{\textbar}
-    \subitem bitwise/logical or, \hyperpage{48}
+    \subitem bitwise/logical or, \hyperpage{61}
   \item \texttt{\textbar\textbar}
-    \subitem short-circuit or, \hyperpage{49}
+    \subitem short-circuit or, \hyperpage{62}
   \item \texttt{begin}
-    \subitem block, \hyperpage{51}
+    \subitem block, \hyperpage{64}
   \item \texttt{bits}
-    \subitem truncating unsigned type, \hyperpage{16}
-  \item \texttt{bitsize}, \hyperpage{49}
-  \item block, \hyperpage{51}
-  \item \texttt{bool}, \hyperpage{17}
-  \item \texttt{by}, \hyperpage{13}
-  \item \texttt{bytesize}, \hyperpage{49}
+    \subitem truncating unsigned type, \hyperpage{23}
+  \item \texttt{bitsize}, \hyperpage{63}
+  \item block, \hyperpage{64}
+  \item \texttt{bool}, \hyperpage{24}
+  \item \texttt{by}, \hyperpage{19}
+  \item \texttt{bytesize}, \hyperpage{63}
 
   \indexspace
 
   \item channel
-    \subitem operations, \hyperpage{52}
-  \item \texttt{channel}, \hyperpage{20}
-  \item \texttt{chp}, \hyperpage{36}
+    \subitem operations, \hyperpage{67}
+  \item \texttt{channel}, \hyperpage{28}
+  \item \texttt{chp}, \hyperpage{49}
   \item comment
-    \subitem block \texttt{(* ... *)}, \hyperpage{15}
-    \subitem line \texttt{//}, \hyperpage{15}
+    \subitem block \texttt{(* ... *)}, \hyperpage{21}
+    \subitem line \texttt{//}, \hyperpage{21}
   \item \texttt{const}
-    \subitem declaration, \hyperpage{24}
+    \subitem declaration, \hyperpage{33}
 
   \indexspace
 
-  \item \texttt{decode}, \hyperpage{19}
-  \item \texttt{div}, \hyperpage{46}
+  \item \texttt{decode}, \hyperpage{26}
+  \item \texttt{div}, \hyperpage{59}
 
   \indexspace
 
   \item \texttt{else}
-    \subitem guard, \hyperpage{42}
+    \subitem guard, \hyperpage{55}
   \item \texttt{end}
-    \subitem block, \hyperpage{51}
-  \item \texttt{env}, \hyperpage{36}
-  \item \texttt{exports}, \hyperpage{27}
-  \item expression, \hyperpage{46}
-    \subitem conditional, \hyperpage{47}
-    \subitem peek, \hyperpage{53}
-    \subitem probe, \hyperpage{52}
-    \subitem receive, \hyperpage{53}
-  \item \texttt{external}, \hyperpage{33}
+    \subitem block, \hyperpage{64}
+  \item \texttt{env}, \hyperpage{49}
+  \item \texttt{exports}, \hyperpage{36}
+  \item expression, \hyperpage{59}
+    \subitem conditional, \hyperpage{60}
+    \subitem peek, \hyperpage{68}
+    \subitem probe, \hyperpage{67}
+    \subitem receive, \hyperpage{68}
+  \item \texttt{external}, \hyperpage{45}
 
   \indexspace
 
-  \item \texttt{false}, \hyperpage{14}
-  \item \texttt{first}, \hyperpage{49}
+  \item \texttt{false}, \hyperpage{20}
+  \item \texttt{first}, \hyperpage{63}
   \item \texttt{from}
-    \subitem \texttt{from ... import}, \hyperpage{32}
+    \subitem \texttt{from ... import}, \hyperpage{43}
 
   \indexspace
 
-  \item generics, \hyperpage{29}
+  \item generics, \hyperpage{39}
   \item \texttt{ghost}
-    \subitem variable, \hyperpage{55}
-  \item \texttt{gray}, \hyperpage{19}
-  \item \texttt{guarantee}, \hyperpage{55}
-  \item guarded command, \hyperpage{42}
+    \subitem variable, \hyperpage{71}
+  \item \texttt{ghost\_map from ... to}
+    \subitem ghost type, \hyperpage{71}
+  \item \texttt{ghost\_option}
+    \subitem ghost type, \hyperpage{71}
+  \item \texttt{ghost\_seq of}
+    \subitem ghost type, \hyperpage{71}
+  \item \texttt{ghost\_set of}
+    \subitem ghost type, \hyperpage{71}
+  \item \texttt{gray}, \hyperpage{26}
+  \item \texttt{guarantee}, \hyperpage{71}
+  \item guarded command, \hyperpage{55}
 
   \indexspace
 
   \item \texttt{i2b}
-    \subitem int to bool, \hyperpage{50}
-  \item identifier, \hyperpage{13}
-  \item \texttt{import}, \hyperpage{32}
+    \subitem int to bool, \hyperpage{63}
+  \item identifier, \hyperpage{19}
+  \item \texttt{import}, \hyperpage{43}
   \item \texttt{in}
-    \subitem set membership, \hyperpage{14}
+    \subitem set membership, \hyperpage{21}
   \item \texttt{int}
-    \subitem checked integer type, \hyperpage{16}
-  \item \texttt{interface}, \hyperpage{24}
-  \item \texttt{invariant}, \hyperpage{55}
+    \subitem checked integer type, \hyperpage{23}
+  \item \texttt{interface}, \hyperpage{33}
+  \item \texttt{invariant}, \hyperpage{71}
 
   \indexspace
 
-  \item \texttt{last}, \hyperpage{49}
+  \item \texttt{last}, \hyperpage{63}
   \item literal
-    \subitem boolean, \hyperpage{14}
-    \subitem integer, \hyperpage{13}
-    \subitem string, \hyperpage{14}
-  \item \texttt{log2}, \hyperpage{50}
+    \subitem boolean, \hyperpage{20}
+    \subitem integer, \hyperpage{20}
+    \subitem string, \hyperpage{20}
+  \item \texttt{log2}, \hyperpage{63}
 
   \indexspace
 
-  \item \texttt{map from ... to}
-    \subitem ghost type, \hyperpage{55}
-  \item \texttt{max}, \hyperpage{50}
-  \item \texttt{min}, \hyperpage{50}
-  \item \texttt{mod}, \hyperpage{46}
-  \item \texttt{module}, \hyperpage{26}
+  \item \texttt{max}, \hyperpage{63}
+  \item \texttt{min}, \hyperpage{63}
+  \item \texttt{mod}, \hyperpage{59}
+  \item \texttt{module}, \hyperpage{35}
 
   \indexspace
 
   \item \texttt{nat}
-    \subitem checked natural type, \hyperpage{16}
-  \item \texttt{new}, \hyperpage{20}
-  \item \texttt{nil}, \hyperpage{20}
-  \item \texttt{none}, \hyperpage{49}
+    \subitem checked natural type, \hyperpage{23}
+  \item \texttt{new}, \hyperpage{28}
+  \item \texttt{nil}, \hyperpage{28}
+  \item \texttt{none}, \hyperpage{63}
 
   \indexspace
 
-  \item \texttt{of}, \hyperpage{20}
-  \item \texttt{onehot}, \hyperpage{19}
-  \item \texttt{option}
-    \subitem ghost type, \hyperpage{55}
-  \item \texttt{ord}, \hyperpage{49}
+  \item \texttt{of}, \hyperpage{27}
+  \item \texttt{onehot}, \hyperpage{26}
+  \item \texttt{ord}, \hyperpage{63}
 
   \indexspace
 
-  \item \texttt{pack}, \hyperpage{49}
+  \item \texttt{pack}, \hyperpage{63}
   \item parameter
-    \subitem generic, \hyperpage{29}
+    \subitem generic, \hyperpage{39}
   \item \texttt{port}
-    \subitem type constructor, \hyperpage{21}
-  \item \texttt{pragma}, \hyperpage{45}
-  \item precedence, \hyperpage{46}
-  \item \texttt{pred}, \hyperpage{49}
-  \item \texttt{print}, \hyperpage{44}
-  \item \texttt{procedure}, \hyperpage{33}
-  \item \texttt{process}, \hyperpage{21}
-  \item \texttt{prs}, \hyperpage{36}
+    \subitem type constructor, \hyperpage{29}
+  \item precedence, \hyperpage{59}
+  \item \texttt{pred}, \hyperpage{63}
+  \item \texttt{print}, \hyperpage{57}
+  \item \texttt{procedure}, \hyperpage{45}
+  \item \texttt{process}, \hyperpage{29}
+  \item \texttt{prs}, \hyperpage{49}
 
   \indexspace
 
-  \item \texttt{record}, \hyperpage{18}
-  \item reduce expression, \hyperpage{44}
-  \item \texttt{rep}, \hyperpage{19}
-  \item \texttt{represents}, \hyperpage{19}
-  \item reserved words, \hyperpage{13}
+  \item \texttt{record}, \hyperpage{26}
+  \item reduce expression, \hyperpage{58}
+  \item \texttt{rep}, \hyperpage{26}
+  \item \texttt{represents}, \hyperpage{26}
+  \item reserved words, \hyperpage{19}
   \item \texttt{reveal}
-    \subitem partial, \hyperpage{26}
+    \subitem partial, \hyperpage{35}
 
   \indexspace
 
   \item \texttt{sbits}
-    \subitem truncating signed type, \hyperpage{17}
-  \item \texttt{seq of}
-    \subitem ghost type, \hyperpage{55}
-  \item \texttt{set of}, \hyperpage{19}
+    \subitem truncating signed type, \hyperpage{24}
+  \item \texttt{set of}, \hyperpage{27}
   \item \texttt{shared}
-    \subitem type constructor, \hyperpage{37}
-  \item \texttt{skip}, \hyperpage{41}
-  \item \texttt{some}, \hyperpage{49}
-  \item statement, \hyperpage{40}
-    \subitem abort, \hyperpage{41}
-    \subitem assert, \hyperpage{43}
-    \subitem assignment, \hyperpage{41}
-    \subitem counted loop, \hyperpage{44}
-    \subitem parallel composition, \hyperpage{41}
-    \subitem pragma, \hyperpage{45}
-    \subitem print, \hyperpage{44}
-    \subitem receive, \hyperpage{52}
-    \subitem repetition, \hyperpage{43}
-    \subitem selection, \hyperpage{42}
-    \subitem send, \hyperpage{52}
-    \subitem sequential composition, \hyperpage{41}
-    \subitem simple if, \hyperpage{42}
-    \subitem skip, \hyperpage{41}
-    \subitem variable declaration, \hyperpage{40}
+    \subitem type constructor, \hyperpage{50}
+  \item \texttt{skip}, \hyperpage{54}
+  \item \texttt{some}, \hyperpage{63}
+  \item statement, \hyperpage{53}
+    \subitem abort, \hyperpage{54}
+    \subitem assert, \hyperpage{57}
+    \subitem assignment, \hyperpage{54}
+    \subitem counted loop, \hyperpage{57}
+    \subitem parallel composition, \hyperpage{55}
+    \subitem print, \hyperpage{57}
+    \subitem receive, \hyperpage{67}
+    \subitem repetition, \hyperpage{56}
+    \subitem selection, \hyperpage{55}
+    \subitem send, \hyperpage{67}
+    \subitem sequential composition, \hyperpage{55}
+    \subitem simple if, \hyperpage{56}
+    \subitem skip, \hyperpage{54}
+    \subitem variable declaration, \hyperpage{53}
   \item \texttt{string}
-    \subitem conversion function, \hyperpage{50}
+    \subitem conversion function, \hyperpage{63}
   \item \texttt{subcells}
-    \subitem structural wiring, \hyperpage{54}
-  \item \texttt{succ}, \hyperpage{49}
+    \subitem structural wiring, \hyperpage{69}
+  \item \texttt{succ}, \hyperpage{63}
 
   \indexspace
 
-  \item \texttt{task}, \hyperpage{33}
-  \item \texttt{to}, \hyperpage{49}
-  \item \texttt{true}, \hyperpage{14}
+  \item \texttt{task}, \hyperpage{45}
+  \item \texttt{to}, \hyperpage{63}
+  \item \texttt{true}, \hyperpage{20}
   \item type
-    \subitem array, \hyperpage{20}
-    \subitem bits, \hyperpage{16}
-    \subitem bool, \hyperpage{17}
-    \subitem enumeration, \hyperpage{19}
-    \subitem int, \hyperpage{16}
-    \subitem nat, \hyperpage{16}
-    \subitem nil, \hyperpage{20}
-    \subitem process, \hyperpage{21}
-    \subitem record, \hyperpage{18}
-    \subitem represents, \hyperpage{19}
-    \subitem sbits, \hyperpage{17}
-    \subitem set, \hyperpage{19}
-    \subitem string, \hyperpage{17}
+    \subitem array, \hyperpage{27}
+    \subitem bits, \hyperpage{23}
+    \subitem bool, \hyperpage{24}
+    \subitem enumeration, \hyperpage{26}
+    \subitem int, \hyperpage{23}
+    \subitem nat, \hyperpage{23}
+    \subitem nil, \hyperpage{28}
+    \subitem process, \hyperpage{29}
+    \subitem record, \hyperpage{26}
+    \subitem represents, \hyperpage{26}
+    \subitem sbits, \hyperpage{24}
+    \subitem set, \hyperpage{27}
+    \subitem string, \hyperpage{24}
   \item \texttt{type}
-    \subitem declaration, \hyperpage{24}
+    \subitem declaration, \hyperpage{33}
 
   \indexspace
 
-  \item \texttt{unpack}, \hyperpage{49}
+  \item \texttt{unpack}, \hyperpage{63}
 
   \indexspace
 
-  \item \texttt{val}, \hyperpage{49}
+  \item \texttt{val}, \hyperpage{63}
   \item \texttt{var}
-    \subitem block, \hyperpage{51}
+    \subitem block, \hyperpage{64}
 
 \end{theindex}

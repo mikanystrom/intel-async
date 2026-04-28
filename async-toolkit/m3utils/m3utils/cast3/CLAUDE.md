@@ -249,6 +249,25 @@ All parser output and elaboration input/output must follow `cast3/contracts/sexp
 - Before starting work: `git fetch origin && git merge origin/csp-decomposition`.
 - Commit messages: start with `cast3:`, include `Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>`.
 
+### Verify Before Merging — MANDATORY
+
+Before merging ANY agent commit, the supervisor MUST verify the
+work was actually done. Do NOT trust the agent's claim. Check:
+
+1. Read the actual files that were supposedly changed.
+2. Run the actual commands (`ls -l`, `find -type l`, `grep`, etc.)
+   to confirm the claimed result.
+3. If the agent says "symlinks removed" — check that there are no
+   symlinks. If it says "tests pass" — run the tests.
+4. If the agent wrote tests — read the expected output and verify
+   it matches the CORRECT answer per the spec, not whatever the
+   tool currently produces.
+
+An agent that claims work is done when it isn't is worse than an
+agent that reports failure. Merging unverified work creates a mess
+that takes longer to fix than doing the work right in the first
+place.
+
 ## Key Reference Files
 
 | File | Purpose |
