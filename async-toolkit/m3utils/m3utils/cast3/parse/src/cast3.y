@@ -212,6 +212,10 @@ type_expr:
   map                      T_MAP T_FROM type_expr T_TO type_expr
   seq                      T_SEQ T_OF type_expr
   set                      T_SET T_OF type_expr
+  ghost_option             T_GHOST T_OPTION type_expr
+  ghost_map                T_GHOST T_MAP T_FROM type_expr T_TO type_expr
+  ghost_seq                T_GHOST T_SEQ T_OF type_expr
+  ghost_set                T_GHOST T_SET T_OF type_expr
   array                    T_ARRAY type_expr T_OF type_expr
   open_array               T_ARRAY T_OF type_expr
   subrange                 '[' expr T_DOTDOT expr ']'

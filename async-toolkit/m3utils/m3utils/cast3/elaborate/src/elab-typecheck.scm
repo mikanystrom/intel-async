@@ -371,12 +371,32 @@
     (env-bind! type-env var-name var-type)
     (check-range-init! var-name var-type init-val mod-name)))
 
+;; Check that a type has decidable equality — reject process/channel types.
+;; Used for ghost set elements and ghost map keys.
+(define (check-decidable-eq! ty context-name mod-name)
+  (if (and (pair? ty)
+           (memq (car ty) '(process-type channel-type)))
+      (elab-error (string-append
+       "Semantic error: " context-name " requires decidable equality"
+       " in module " mod-name
+       ". Process and channel types do not have decidable equality."))))
+
 (define (tc-ghost-var-decl! stmt type-env mod-name)
   (let ((resolved (resolve-type-fully (caddr stmt) type-env)))
+    ;; Enforce decidable equality on set elements and map keys
+    (if (and (pair? resolved) (eq? (car resolved) 'set-type))
+        (check-decidable-eq! (cadr resolved) "ghost set element type" mod-name))
+    (if (and (pair? resolved) (eq? (car resolved) 'map-type))
+        (check-decidable-eq! (cadr resolved) "ghost map key type" mod-name))
     (env-bind! type-env (cadr stmt) (list 'ghost-info resolved))))
 
 (define (tc-ghost-var-decl-init! stmt type-env mod-name)
   (let ((resolved (resolve-type-fully (caddr stmt) type-env)))
+    ;; Enforce decidable equality on set elements and map keys
+    (if (and (pair? resolved) (eq? (car resolved) 'set-type))
+        (check-decidable-eq! (cadr resolved) "ghost set element type" mod-name))
+    (if (and (pair? resolved) (eq? (car resolved) 'map-type))
+        (check-decidable-eq! (cadr resolved) "ghost map key type" mod-name))
     (env-bind! type-env (cadr stmt) (list 'ghost-info resolved))))
 
 ;; Type-inferred variable: (var-decl-infer "name" init-expr)
@@ -840,8 +860,11 @@
               (type-check-chp! (cddr stmt) if-env mod-name)))
            ;; assert: check the expression is valid
            ((assert) #f)
-           ;; print/skip/ghost: pass through
-           ((print skip ghost-var-decl ghost-var-decl-init ghost-assign) #f)
+           ;; print/skip/ghost-assign: pass through
+           ((print skip ghost-assign) #f)
+           ;; ghost var declarations: register type + decidable-equality check
+           ((ghost-var-decl) (tc-ghost-var-decl! stmt type-env mod-name))
+           ((ghost-var-decl-init) (tc-ghost-var-decl-init! stmt type-env mod-name))
            ;; chp-proc-def: nested procedure declaration in CHP scope.
            ;; Register in env and check body with blocking restriction.
            ((chp-proc-def)

@@ -1,0 +1,14 @@
+interface GhostSetNat;
+  type T <: process (-L : port nat[0..31]; +R : port nat[0..31]);
+  ghost var seen : ghost set of nat[0..31];
+end GhostSetNat.
+module GhostSetNat;
+  reveal T = process
+    chp {
+      var x : nat[0..31];
+      begin
+        *[ L?x; ghost seen := set_insert(seen, x); R!x ]
+      end
+    }
+  end;
+begin end GhostSetNat.

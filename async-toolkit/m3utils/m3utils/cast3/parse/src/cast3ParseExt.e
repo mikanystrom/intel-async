@@ -576,6 +576,10 @@ type_expr: { val : TEXT; }
   map        { $$.val := "(map-type " & $1 & " " & $2 & ")" }
   seq        { $$.val := "(seq-type " & $1 & ")" }
   set        { $$.val := "(set-type " & $1 & ")" }
+  ghost_option { $$.val := "(option-type " & $1 & ")" }
+  ghost_map    { $$.val := "(map-type " & $1 & " " & $2 & ")" }
+  ghost_seq    { $$.val := "(seq-type " & $1 & ")" }
+  ghost_set    { $$.val := "(set-type " & $1 & ")" }
   array      { $$.val := "(array-type " & $1 & " " & $2 & ")" }
   open_array { $$.val := "(open-array-type " & $1 & ")" }
   subrange   { $$.val := "(subrange-type " & $1 & " " & $2 & ")" }
