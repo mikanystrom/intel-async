@@ -157,7 +157,7 @@ run_mips_hex() {
         else
             result=$(bash "$SCRIPT_DIR/run-minimips-test.sh" "$t" 2>&1 | tail -1)
         fi
-        if echo "$result" | grep -q 'exit'; then
+        if echo "$result" | grep -q 'no more input data'; then
             pass=$((pass + 1))
         else
             fail=$((fail + 1))

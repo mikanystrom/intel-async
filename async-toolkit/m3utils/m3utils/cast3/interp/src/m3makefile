@@ -38,10 +38,6 @@ SchemeStubs ("CastArray")
 SchemeStubs ("CastSet")
 SchemeStubs ("CastM3")
 
-% MIPS memory model — design-specific external module
-import ("mipsruntime")
-SchemeStubs ("MipsMemory")
-
 ExportSchemeStubs ("cast3interp")
 importSchemeStubs ()
 

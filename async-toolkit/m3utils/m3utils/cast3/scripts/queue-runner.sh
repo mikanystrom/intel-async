@@ -201,7 +201,15 @@ notify_supervisor() {
             status="${status}${a}:idle(q=$depth) "
         fi
     done
-    local msg="[queue-runner hourly] $(date '+%H:%M') | ${status}— Check for idle agents with no queued tasks. If open work items remain, schedule them now. Do not respond with just 'Idle.'"
+    # Load message template from config file
+    local template_file="${SCRIPT_DIR}/queue-runner-message.conf"
+    local template
+    if [[ -f "$template_file" ]]; then
+        template=$(cat "$template_file")
+    else
+        template="%STATUS%"
+    fi
+    local msg="${template//%STATUS%/[queue-runner hourly] $(date '+%H:%M') | ${status}}"
     log "$msg"
     # Notify supervisor session
     tmux send-keys -t supervisor "$msg" Enter 2>/dev/null || true

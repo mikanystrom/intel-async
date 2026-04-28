@@ -30,7 +30,7 @@ PROCEDURE InitScheme() : SchemeM3.T RAISES { Scheme.E } =
   VAR scm : SchemeM3.T;
   BEGIN
     SchemeStubs.RegisterStubs();
-    scm := NEW(SchemeM3.T).init(ARRAY OF TEXT { "require", "m3" });
+    scm := NEW(SchemeM3.T).init(ARRAY OF TEXT { "require", "basic-defs", "m3", "hashtable", "set", "display" });
     RETURN scm
   END InitScheme;
 

@@ -261,25 +261,41 @@ tmux -S /private/tmp/tmux-501/manager attach -t agent-a
 ```
 Detach with `Ctrl-b d`.
 
-### Queue Runner
+### Queue Runner + Agent Watcher
 
-The queue runner dispatches prompt files to idle agents:
+Two background scripts must be running. Start both:
 
 ```sh
-MODE=2 bash cast3/scripts/queue-runner.sh &   # max 2 concurrent
+MODE=2 bash cast3/scripts/queue-runner.sh &   # dispatches tasks, hourly status pings
+bash cast3/scripts/agent-watcher.sh &         # notifies supervisor on task completion
 ```
+
+The queue runner sends hourly status to the `supervisor` tmux
+session. The message template is in `cast3/scripts/queue-runner-message.conf`
+(edit `%STATUS%` placeholder to customize). The agent watcher
+sends `[[[agent X finished]]]` within 15 seconds of any agent
+completing a task.
+
+**TMPDIR matters:** The queue runner uses `$TMPDIR` for its mode
+and queue files. On macOS, `$TMPDIR` is `/var/folders/.../T/`,
+NOT `/tmp/`. Always use `${TMPDIR:-/tmp}` when reading/writing
+mode or queue files from the shell.
 
 Change mode at runtime:
 ```sh
-echo 4 > /tmp/cast3-queue-mode   # full parallel (all 4)
-echo 2 > /tmp/cast3-queue-mode   # max 2 concurrent
-echo 1 > /tmp/cast3-queue-mode   # serial (one at a time)
+echo 4 > "${TMPDIR:-/tmp}/cast3-queue-mode"   # full parallel (all 4)
+echo 2 > "${TMPDIR:-/tmp}/cast3-queue-mode"   # max 2 concurrent
+echo 1 > "${TMPDIR:-/tmp}/cast3-queue-mode"   # serial (one at a time)
 ```
 
 Check status:
 ```sh
 bash cast3/scripts/queue-status.sh
 ```
+
+After restarting agents (`tmux-agents.sh stop/start`), you must
+also restart both background scripts — they don't survive agent
+restarts.
 
 ### Enqueuing Tasks
 
@@ -325,7 +341,7 @@ Queue runner won't dispatch until dependencies are drained.
 
 ## Git Workflow
 
-- Agents work on `cast3-agent-{a,b,c,d}` branches in `/Users/cast3dev/repo/`.
+- Agents work on `cast3-agent-{a,b,c,d}` branches in `/Users/cast3dev/worktree-{a,b,c,d}/`.
 - The supervisor merges to `csp-decomposition` (the main branch for this project).
 - Before starting work: `git fetch origin && git merge origin/csp-decomposition`.
 - Commit messages: start with `cast3:`, include `Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>`.
