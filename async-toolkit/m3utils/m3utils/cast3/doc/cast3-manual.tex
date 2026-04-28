@@ -390,7 +390,7 @@ The following decisions supersede the original draft manual:
   and cannot recurse.
   \emph{Rationale:} FCSP's single \texttt{function} construct serves
   two distinct purposes: tail-call inlining (for short
-  computations) and direct compilation (for non-blocking helpers).
+  computations) and direct compilation (for non-blocking procedures).
   Splitting them gives the compiler clearer compilation choices and
   the programmer clearer intent.  Procedures compile to Modula-3
   \texttt{PROCEDURE} on the runtime stack; tasks inline at the call
