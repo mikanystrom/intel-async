@@ -1,0 +1,19 @@
+(* ERROR: const value must be a compile-time constant expression *)
+interface ConstRuntime;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ConstRuntime.
+
+module ConstRuntime;
+  reveal T = process
+    chp {
+      var
+        x : nat[8];
+        const BAD = x;  (* ERROR: x is a runtime variable *)
+      begin
+        L?x;
+        R!BAD
+      end
+    }
+  end;
+begin
+end ConstRuntime.

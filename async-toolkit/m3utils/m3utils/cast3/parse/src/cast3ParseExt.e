@@ -168,6 +168,18 @@ PROCEDURE ExpandFormals(names, dir, typeExpr : TEXT) : TEXT =
     RETURN Seq(r, "(formal " & Text.Sub(names, start) & " " & dir & " " & typeExpr & ")")
   END ExpandFormals;
 
+PROCEDURE ExpandFormalsDefault(names, dir, typeExpr, defaultExpr : TEXT) : TEXT =
+  VAR r := ""; len := Text.Length(names); start := 0;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      IF Text.GetChar(names, i) = '\001' THEN
+        r := Seq(r, "(formal " & Text.Sub(names, start, i - start) & " " & dir & " " & typeExpr & " " & defaultExpr & ")");
+        start := i + 1
+      END
+    END;
+    RETURN Seq(r, "(formal " & Text.Sub(names, start) & " " & dir & " " & typeExpr & " " & defaultExpr & ")")
+  END ExpandFormalsDefault;
+
 PROCEDURE ExpandVarDecls(names, typeExpr : TEXT) : TEXT =
   VAR r := ""; len := Text.Length(names); start := 0;
   BEGIN
@@ -461,13 +473,15 @@ formal_list: { val : TEXT; }
 
 formal: { val : TEXT; }
   dir_before_ident { $$.val := ExpandFormals($2, $1, $3) }
+  dir_before_ident_default { $$.val := ExpandFormalsDefault($2, $1, $3, $4) }
 
 process_block_list: { val : TEXT; }
   empty { $$.val := "" }
   cons  { $$.val := Seq($1, $2) }
 
 process_block: { val : TEXT; }
-  chp      { $$.val := "      (chp\n        " & $1 & ")" }
+  chp      { IF Text.Length($1) = 0 THEN $$.val := "      (chp\n        " & $2 & ")"
+             ELSE $$.val := "      (chp\n        " & $1 & "\n        " & $2 & ")" END }
   subcells { $$.val := "      (subcells\n" & $1 & ")" }
   prs      { $$.val := "      (prs " & Q($1) & ")" }
   env      { $$.val := "      (env " & $1 & ")" }
@@ -653,6 +667,14 @@ enum_binding: { val : TEXT; }
   hex_val   { $$.val := "(" & Q($1) & " " & $2 & ")" }
   based_val { $$.val := "(" & Q($1) & " " & $2 & ")" }
 
+chp_top_decls: { val : TEXT; }
+  empty { $$.val := "" }
+  cons  { IF Text.Length($1) = 0 THEN $$.val := $2 ELSE $$.val := $1 & "\n        " & $2 END }
+
+chp_top_decl: { val : TEXT; }
+  proc_def { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")" }
+  task_def { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")" }
+
 chp_body: { val : TEXT; cnt : INTEGER; }
   empty { $$.val := "(skip)"; $$.cnt := 1 }
   yes   { $$.val := $1; $$.cnt := $1.cnt }
@@ -716,8 +738,6 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   chp_repl_nondet   { $$.val := "(repl-sel " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
   chp_var_block     { $$.val := "(chp-block (seq " & $1 & " " & $2 & "))"; $$.cnt := 1 }
-  chp_proc_def      { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
-  chp_task_def      { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
 
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   assign        { $$.val := $1; $$.cnt := 1 }
@@ -752,6 +772,7 @@ var_block_item: { val : TEXT; }
   ghost         { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")" }
   ghost_init    { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
   ghost_infer   { $$.val := "(ghost-var-decl-infer " & $1 & " " & $2 & ")" }
+  const_decl    { $$.val := "(const-def " & Q($1) & " " & $2 & ")" }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }

@@ -19,20 +19,6 @@
   (display (string-append "WARNING: " msg NL-elab)))
 
 
-;; ===================================================================
-;; Extends/replace
-;; ===================================================================
-
-;; Find a process in the process list by module name
-(define (find-process-by-module name procs)
-  (cond
-   ((null? procs) #f)
-   ((and (pair? (car procs))
-         (eq? (car (car procs)) 'process)
-         (equal? (cadr (car procs)) name))
-    (car procs))
-   (else (find-process-by-module name (cdr procs)))))
-
 ;; Instantiate a subcell process: look up the module by interface name,
 ;; bind its generic params to actuals, and produce a (process ...) record
 ;; named after the instance.
@@ -148,43 +134,6 @@
    ((and (pair? (car items)) (eq? (car (car items)) 'reveal))
     (car items))
    (else (find-reveal-in-body (cdr items)))))
-
-;; Apply replacements to the process blocks from a parent.
-;; replacements: list of (replace "inst-name" new-type-expr)
-(define (apply-replacements parent-blocks replacements global-env)
-  (map (lambda (block)
-         (if (and (pair? block) (eq? (car block) 'subcells))
-             ;; Replace instances in subcells block
-             `(subcells ,@(map (lambda (item)
-                                 (apply-one-replacement item replacements global-env))
-                               (cdr block)))
-             block))
-       parent-blocks))
-
-;; Apply a replacement to a single subcell item
-(define (apply-one-replacement item replacements global-env)
-  (if (and (pair? item) (eq? (car item) 'instance))
-      (let* ((inst-name (cadr item))
-             (repl (find-replacement inst-name replacements)))
-        (if repl
-            ;; Replace the process type, keep bindings
-            (let ((new-type (resolve-type (caddr repl) global-env)))
-              `(instance ,inst-name ,new-type
-                         ,(cadddr item)    ;; actuals
-                         ,(car (cddddr item))))  ;; bindings
-            item))
-      item))
-
-;; Find a replacement for a given instance name
-(define (find-replacement inst-name replacements)
-  (cond
-   ((null? replacements) #f)
-   ((and (pair? (car replacements))
-         (eq? (car (car replacements)) 'replace)
-         (equal? (cadr (car replacements)) inst-name))
-    (car replacements))
-   (else (find-replacement inst-name (cdr replacements)))))
-
 
 ;; ===================================================================
 ;; Type checking (Pass 5)
@@ -986,20 +935,6 @@
      decls)
     (type-check-chp! body block-env mod-name)))
 
-(define (tc-method-call! stmt type-env mod-name)
-  (let* ((obj-name (expr->simple-name (cadr stmt)))
-         (method-name (caddr stmt))
-         (obj-type (if obj-name
-                       (resolve-type-fully
-                        (or (env-lookup type-env obj-name) '()) type-env)
-                       #f)))
-    (if (and obj-type (pair? obj-type) (eq? (car obj-type) 'process-type))
-        (let ((methods (find-process-methods obj-type)))
-          (if (not (assoc method-name methods))
-              (elab-error (string-append
-               "Semantic error: process type has no method '"
-               method-name "' in module " mod-name ".")))))))
-
 ;;; ================================================================
 ;;; type-check-chp! — dispatch to per-statement helpers
 ;;; ================================================================
@@ -1170,30 +1105,6 @@
            (else #f))))
    stmts))
 
-;; Extract method declarations from a process-type.
-;; Returns alist of (method-name . method-decl) from any (methods ...)
-;; clause in the process-type's children.
-(define (find-process-methods proc-type)
-  (let loop ((items (cdr proc-type)) (acc '()))
-    (if (null? items) acc
-        (let ((item (car items)))
-          (if (and (pair? item) (eq? (car item) 'methods))
-              ;; Collect all method entries
-              (loop (cdr items)
-                    (append acc
-                            (filter-map-methods (cdr item))))
-              (loop (cdr items) acc))))))
-
-;; Extract method name-decl pairs from a methods clause body
-(define (filter-map-methods method-list)
-  (let loop ((ms method-list) (acc '()))
-    (if (null? ms) (reverse acc)
-        (let ((m (car ms)))
-          (if (and (pair? m) (memq (car m) '(proc-method task-method
-                                              method-override)))
-              (loop (cdr ms) (cons (cons (cadr m) m) acc))
-              (loop (cdr ms) acc))))))
-
 ;; Blocking-operation check: procedure bodies cannot contain
 ;; send/recv/probe operations. Tasks have no such restriction.
 ;; This enforces the procedure/task distinction at elaboration time.
@@ -1287,8 +1198,6 @@
        ((not v) ty)
        ((and (pair? v) (memq (car v) '(type-def type-opaque)))
         (resolve-type-fully (caddr v) env))
-       ;; type-branded: return the declaration itself (identity-based)
-       ((and (pair? v) (eq? (car v) 'type-branded)) v)
        ((concrete-type? v) v)
        (else ty))))
    ((qualified-type? ty)
@@ -1298,7 +1207,6 @@
        ((not v) ty)
        ((and (pair? v) (memq (car v) '(type-def type-opaque)))
         (resolve-type-fully (caddr v) env))
-       ((and (pair? v) (eq? (car v) 'type-branded)) v)
        ((concrete-type? v) v)
        (else ty))))
    ;; New: (ident "T") — same as named-type
@@ -1308,7 +1216,6 @@
        ((not v) ty)
        ((and (pair? v) (memq (car v) '(type-def type-opaque)))
         (resolve-type-fully (caddr v) env))
-       ((and (pair? v) (eq? (car v) 'type-branded)) v)
        ;; Module used as type — error
        ((and (pair? v) (eq? (car v) 'module))
         (elab-error (string-append
@@ -1348,7 +1255,6 @@
            (else ty))))
        ((and (pair? v) (memq (car v) '(type-def type-opaque)))
         (resolve-type-fully (caddr v) env))
-       ((and (pair? v) (eq? (car v) 'type-branded)) v)
        ((concrete-type? v) v)
        (else ty))))
    ;; inst-type / inst-qualified-type: G(args).T — delegate to resolve-type
@@ -1389,7 +1295,7 @@
                   ((and (pair? unwrapped)
                         (memq (car unwrapped)
                               '(proc-def task-def func-def func-external
-                                type-def type-opaque type-branded)))
+                                type-def type-opaque)))
                    #f)
                   ;; Concrete or named type — resolve it
                   (else (resolve-type-fully unwrapped type-env)))))))
@@ -2115,11 +2021,6 @@
                                            ,(resolve-type (caddr item) intf-env))))
                 (env-bind! intf-env (cadr item) resolved)
                 (set! bindings (cons (cons (cadr item) resolved) bindings))))
-             ((type-branded)
-              (let ((resolved `(type-branded ,(cadr item)
-                                            ,(resolve-type (caddr item) intf-env))))
-                (env-bind! intf-env (cadr item) resolved)
-                (set! bindings (cons (cons (cadr item) resolved) bindings))))
              ((proc-def proc-forward proc-external)
               (set! bindings (cons (cons (cadr item) item) bindings))
               (env-bind! intf-env (cadr item) item)
@@ -2167,6 +2068,20 @@
                 (env-bind! intf-env key item)))
              ;; func-def / func-forward / func-external from parser
              ((func-def func-forward func-external)
+              ;; Check: defaults only on input (-) formals
+              (let ((fmls (caddr item)))
+                (if (and (pair? fmls) (eq? (car fmls) 'formals))
+                    (for-each
+                     (lambda (f)
+                       (if (and (pair? f) (eq? (car f) 'formal)
+                                (> (length f) 4)
+                                (not (eq? (caddr f) '-)))
+                           (elab-error (string-append
+                            "Semantic error: default parameter values are only "
+                            "allowed on input (-) formals, not on '"
+                            (cadr f) "' (direction "
+                            (symbol->string (caddr f)) ")."))))
+                     (cdr fmls))))
               (set! bindings (cons (cons (cadr item) item) bindings))
               (env-bind! intf-env (cadr item) item)
               ;; Check non_pure_const: if func-def has send/recv, mark impure
@@ -2320,7 +2235,7 @@
                       (find-type-opaque-by-name type-name body)))
                    (else #f))))
             (if (and type-decl (pair? type-decl)
-                     (memq (car type-decl) '(type-opaque type-def type-branded)))
+                     (memq (car type-decl) '(type-opaque type-def)))
                 (let ((proc-type (caddr type-decl)))
                   (if (and (pair? proc-type) (eq? (car proc-type) 'process-type))
                       ;; Resolve port types against global env

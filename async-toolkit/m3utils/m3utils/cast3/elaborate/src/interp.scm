@@ -956,7 +956,10 @@
                (if (eq? cval *env-not-found*)
                    (error (string-append "Undefined variable: " name))
                    cval))
-             val))))
+             ;; Unwrap const-binding to get the value
+             (if (and (pair? val) (eq? (car val) 'const-binding))
+                 (cadr val)
+                 val)))))
 
     ;; Arithmetic
     ((eq? (car expr) 'add)
@@ -1295,19 +1298,22 @@
                           (error (cadr result)))
                          (else 0))))
                    (let* ((p (car ps))
-                          ;; param format: (formal "name" mode type)
+                          ;; param format: (formal "name" mode type [default])
                           (pname (if (and (pair? p) (> (length p) 1))
                                      (cadr p) (if (pair? p) (car p) p)))
                           (pmode (if (and (pair? p) (> (length p) 2))
                                      (caddr p) '-))
+                          (has-default (and (pair? p) (> (length p) 4)))
+                          (default-expr (if has-default (car (cddddr p)) #f))
                           (arg-expr (if (null? ra) #f (car ra)))
                           (rest-ra (if (null? ra) '() (cdr ra))))
                      (cond
                        ;; - (input): pass by value — copy
                        ((eq? pmode '-)
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ;; + or +- (output/VAR): pass by reference
@@ -1404,9 +1410,10 @@
                             "' must be a variable, not an expression.")))))
                        ;; Unknown mode: treat as input
                        (else
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table — try foreign registry
@@ -1891,13 +1898,16 @@
                                      (cadr p) (if (pair? p) (car p) p)))
                           (pmode (if (and (pair? p) (> (length p) 2))
                                      (caddr p) '-))
+                          (has-default (and (pair? p) (> (length p) 4)))
+                          (default-expr (if has-default (car (cddddr p)) #f))
                           (arg-expr (if (null? ra) #f (car ra)))
                           (rest-ra (if (null? ra) '() (cdr ra))))
                      (cond
                        ((eq? pmode '-)
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ((or (eq? pmode '+) (eq? pmode '+-))
@@ -1914,9 +1924,10 @@
                               (bind-loop (cdr ps) rest-ra
                                          (env-set ce pname val)))))
                        (else
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))))))))))
 
@@ -2057,6 +2068,13 @@
             (val (eval-expr init-expr env channels)))
        (list 'done (env-set env name val) trace)))
 
+    ;; Constant declaration: (const-def name expr)
+    ;; Bind as const-binding so assignment is rejected.
+    ((eq? (car stmt) 'const-def)
+     (let* ((name (cadr stmt))
+            (val (eval-expr (caddr stmt) env channels)))
+       (list 'done (env-set env name `(const-binding ,val)) trace)))
+
     ;; Assignment: (assign lhs rhs)
     ;; Supports ident and array-access lvalues.
     ((eq? (car stmt) 'assign)
@@ -2071,6 +2089,11 @@
                      raw-val)))
        (cond
          ((eq? (car lhs) 'ident)
+          ;; Check for assignment to const
+          (let ((cur (env-lookup env (cadr lhs))))
+            (if (and (pair? cur) (eq? (car cur) 'const-binding))
+                (error (string-append "Semantic error: assignment to constant '"
+                                      (cadr lhs) "'."))))
           (env-update! env (cadr lhs) val)
           (list 'done env trace))
          ((eq? (car lhs) 'array-access)
@@ -2228,14 +2251,17 @@
                                      (cadr p) (if (pair? p) (car p) p)))
                           (pmode (if (and (pair? p) (> (length p) 2))
                                      (caddr p) '-))
+                          (has-default (and (pair? p) (> (length p) 4)))
+                          (default-expr (if has-default (car (cddddr p)) #f))
                           (arg-expr (if (null? ra) #f (car ra)))
                           (rest-ra (if (null? ra) '() (cdr ra))))
                      (cond
                        ;; - (input): pass by value
                        ((eq? pmode '-)
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ;; + or +- (output/VAR): pass by reference
@@ -2253,9 +2279,10 @@
                               (bind-loop (cdr ps) rest-ra
                                          (env-set ce pname val)))))
                        (else
-                        (let ((val (if arg-expr
-                                       (eval-expr arg-expr env channels)
-                                       0)))
+                        (let ((val (cond
+                                     (arg-expr (eval-expr arg-expr env channels))
+                                     (default-expr (eval-expr default-expr env channels))
+                                     (else 0))))
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val)))))))))
            ;; Not in proc table — try foreign registry
@@ -2395,6 +2422,12 @@
                        ((and (pair? d) (eq? (car d) 'ghost-var-decl-init))
                         (let ((val (eval-expr (cadddr d) e channels)))
                           (decl-loop (cdr ds) (env-set e (cadr d) val))))
+                       ;; const-def: bind as read-only constant
+                       ((and (pair? d) (eq? (car d) 'const-def))
+                        (let ((val (eval-expr (caddr d) e channels)))
+                          (decl-loop (cdr ds)
+                                     (env-set e (cadr d)
+                                              `(const-binding ,val)))))
                        ;; chp-proc-def: register in proc table
                        ((and (pair? d) (eq? (car d) 'chp-proc-def))
                         (let* ((name (cadr d))

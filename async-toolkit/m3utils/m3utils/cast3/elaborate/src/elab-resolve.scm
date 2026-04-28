@@ -105,8 +105,8 @@
                `(channel-type ,data-type))))
 
         ((process-type)
-         ;; process-type children are (port ...), (strap-port ...), or (methods ...).
-         ;; Resolve port/strap types; pass methods through.
+         ;; process-type children are (port ...) or (strap-port ...).
+         ;; Resolve port/strap types.
          `(process-type ,@(map (lambda (p)
                                  (cond
                                   ((and (pair? p) (eq? (car p) 'port))
@@ -117,22 +117,8 @@
                                                 ,(resolve-type (cadddr p) env)))
                                   ((and (pair? p) (eq? (car p) 'strap-port-array))
                                    p)  ;; pass through for now
-                                  ((and (pair? p) (eq? (car p) 'methods))
-                                   (resolve-methods p env))
                                   (else p)))
                                (cdr texpr))))
-
-        ;; subtype-process: (subtype-process (parent intf type) (methods ...))
-        ;; Records inheritance from a parent process type with optional
-        ;; method overrides and additions. Passes through; the elaborator
-        ;; will use this for method resolution in Pass 5.
-        ((subtype-process)
-         `(subtype-process ,@(map (lambda (p)
-                                    (cond
-                                     ((and (pair? p) (eq? (car p) 'methods))
-                                      (resolve-methods p env))
-                                     (else p)))
-                                  (cdr texpr))))
 
         ;; Nil type: zero-width (synchronization-only channels)
         ((nil-type) texpr)
@@ -143,9 +129,6 @@
         ;; Shared type: resolve the inner data type
         ((shared-type)
          `(shared-type ,(resolve-type (cadr texpr) env)))
-
-        ((branded-type)
-         `(branded-type ,(resolve-type (cadr texpr) env)))
 
         ((represents-type)
          `(represents-type ,(resolve-type (cadr texpr) env)
@@ -161,12 +144,6 @@
             ;; If it resolves to a type-opaque, keep as process-type
             ((and (pair? v) (eq? (car v) 'type-opaque))
              (resolve-type (caddr v) env))
-            ;; If it resolves to a type-branded declaration, the type itself
-            ;; is branded — return the ORIGINAL declaration object as a
-            ;; branded-type.  This preserves identity: each type-branded
-            ;; declaration creates a distinct branded type.
-            ((and (pair? v) (eq? (car v) 'type-branded))
-             v)  ;; return the declaration itself as the "type" — identity-based
             ;; If it's already a concrete type, return it
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
@@ -191,7 +168,6 @@
              (resolve-type (caddr v) env))
             ((and (pair? v) (eq? (car v) 'type-opaque))
              (resolve-type (caddr v) env))
-            ((and (pair? v) (eq? (car v) 'type-branded)) v)
             ;; Module used as type — error
             ((and (pair? v) (eq? (car v) 'module))
              (elab-error (string-append
@@ -235,7 +211,6 @@
                (resolve-type (caddr v) env))
               ((and (pair? v) (eq? (car v) 'type-opaque))
                (resolve-type (caddr v) env))
-              ((and (pair? v) (eq? (car v) 'type-branded)) v)
               (else texpr)))))
 
         ;; inst-qualified-type / inst-type: Interface(params).T
@@ -292,7 +267,7 @@
                                    (cond
                                     ((null? items) #f)
                                     ((and (pair? (car items))
-                                          (memq (caar items) '(type-def type-opaque type-branded))
+                                          (memq (caar items) '(type-def type-opaque))
                                           (string=? (cadr (car items)) type-name))
                                      (caddr (car items)))
                                     (else (find-loop (cdr items)))))))
@@ -318,37 +293,29 @@
         (else
          (if (number? texpr) texpr texpr)))))))
 
-;; Resolve method signatures inside a (methods ...) clause on a
-;; process-type or subtype-process. Each method is:
-;;   (proc-method name formals ret-type)
-;;   (task-method name formals ret-type)
-;;   (method-override name body-stmt)
-;; For proc/task methods, resolve the formal types and return type.
-;; method-override is passed through (body already resolved by parser).
-(define (resolve-methods methods-clause env)
-  `(methods
-    ,@(map (lambda (m)
-             (cond
-              ((and (pair? m) (memq (car m) '(proc-method task-method)))
-               (let ((name (cadr m))
-                     (formals (caddr m))
-                     (ret-type (cadddr m)))
-                 `(,(car m) ,name
-                            ,(resolve-formals formals env)
-                            ,(resolve-type ret-type env))))
-              ((and (pair? m) (eq? (car m) 'method-override))
-               m)  ;; body is opaque at this stage
-              (else m)))
-           (cdr methods-clause))))
-
-;; Resolve types in a (formals (formal name dir type) ...) clause
+;; Resolve types in a (formals (formal name dir type [default]) ...) clause
+;; Also validates: only - (input) formals may have defaults.
 (define (resolve-formals formals-clause env)
   (if (and (pair? formals-clause) (eq? (car formals-clause) 'formals))
       `(formals
         ,@(map (lambda (f)
                  (if (and (pair? f) (eq? (car f) 'formal))
-                     `(formal ,(cadr f) ,(caddr f)
-                              ,(resolve-type (cadddr f) env))
+                     (let* ((name (cadr f))
+                            (dir (caddr f))
+                            (ty (cadddr f))
+                            (has-default (> (length f) 4))
+                            (resolved-ty (resolve-type ty env)))
+                       ;; Reject defaults on output/inout formals
+                       (if (and has-default (not (eq? dir '-)))
+                           (elab-error (string-append
+                            "Semantic error: default parameter values are only "
+                            "allowed on input (-) formals, not on '"
+                            name "' (direction "
+                            (symbol->string dir) ").")))
+                       (if has-default
+                           `(formal ,name ,dir ,resolved-ty
+                                    ,(resolve-expr (car (cddddr f)) env))
+                           `(formal ,name ,dir ,resolved-ty)))
                      f))
                (cdr formals-clause)))
       formals-clause))
@@ -446,6 +413,12 @@
                            ,resolved-ty
                            ,(resolve-expr (cadddr expr) env))))
 
+        ;; const-def inside CHP: evaluate at elaboration time, bind read-only
+        ((const-def)
+         (let ((val (eval-const (caddr expr) env)))
+           (env-bind! env (cadr expr) `(const-def ,(cadr expr) ,val))
+           `(const-def ,(cadr expr) ,val)))
+
         ((ghost-var-decl)
          `(ghost-var-decl ,(cadr expr) ,(resolve-type (caddr expr) env)))
 
@@ -455,6 +428,14 @@
                                ,(resolve-expr (cadddr expr) env)))
 
         ((assign ghost-assign)
+         ;; Check: assignment to const is an error
+         (let ((lhs (cadr expr)))
+           (if (and (pair? lhs) (eq? (car lhs) 'ident))
+               (let ((v (env-lookup env (cadr lhs))))
+                 (if (and v (pair? v) (eq? (car v) 'const-def))
+                     (elab-error (string-append
+                      "Semantic error: assignment to constant '"
+                      (cadr lhs) "'."))))))
          `(,tag ,(resolve-expr (cadr expr) env)
                 ,(resolve-expr (caddr expr) env)))
 
@@ -687,7 +668,7 @@
          `(nondet ,(resolve-type (cadr expr) env)))
 
         ((call)
-         ;; #13: check procedure arg count
+         ;; #13: check procedure arg count (with default parameter support)
          (let* ((proc-name (cadr expr))
                 (proc-def (env-lookup env proc-name))
                 (actuals (cddr expr))
@@ -698,14 +679,42 @@
                                         (eq? (car formals-clause) 'formals))
                                    (cdr formals-clause)
                                    '()))
-                      (n-formals (length formals)))
-                 (if (not (= n-actuals n-formals))
+                      (n-formals (length formals))
+                      ;; Count required formals (those without defaults)
+                      (n-required (length (filter
+                                   (lambda (f) (not (and (pair? f)
+                                                         (> (length f) 4))))
+                                   formals))))
+                 (if (or (< n-actuals n-required) (> n-actuals n-formals))
                      (elab-error (string-append
                       "Semantic error: procedure '" proc-name
-                      "' expects " (number->string n-formals)
-                      " arguments, got " (number->string n-actuals) ".")))))
-           `(call ,proc-name
-                  ,@(map (lambda (a) (resolve-expr a env)) actuals))))
+                      "' expects "
+                      (if (= n-required n-formals)
+                          (number->string n-formals)
+                          (string-append (number->string n-required)
+                                         " to " (number->string n-formals)))
+                      " arguments, got " (number->string n-actuals) ".")))
+                 ;; Pad missing args with default expressions
+                 (if (< n-actuals n-formals)
+                     (let* ((resolved-provided
+                             (map (lambda (a) (resolve-expr a env)) actuals))
+                            (defaults
+                             (let pad ((fs formals) (i 0))
+                               (cond
+                                 ((null? fs) '())
+                                 ((< i n-actuals) (pad (cdr fs) (+ i 1)))
+                                 (else
+                                  (let ((f (car fs)))
+                                    (cons (if (and (pair? f) (> (length f) 4))
+                                              (resolve-expr (car (cddddr f)) env)
+                                              `(int-lit 0))
+                                          (pad (cdr fs) (+ i 1)))))))))
+                       `(call ,proc-name
+                              ,@resolved-provided ,@defaults))
+                     `(call ,proc-name
+                            ,@(map (lambda (a) (resolve-expr a env)) actuals))))
+               `(call ,proc-name
+                      ,@(map (lambda (a) (resolve-expr a env)) actuals)))))
 
         ((call-qualified)
          `(call-qualified ,(cadr expr) ,(caddr expr)
@@ -748,10 +757,6 @@
 
         ;; M3-style nested block in expression context
         ((block)
-         (resolve-chp-item expr env))
-
-        ;; Method call in expression context
-        ((method-call)
          (resolve-chp-item expr env))
 
         ;; Default — recurse on all children
@@ -1007,21 +1012,77 @@
 
 
 ;; ===================================================================
+;; Task/proc body variable reference check
+;; ===================================================================
+
+;; Collect runtime variable names from chp-block items in a resolved
+;; CHP block. These are the var-decl/var-decl-init nodes inside any
+;; (chp-block (seq var-decl ... body ...)) siblings.
+(define (collect-chp-var-names items)
+  (let loop ((rest items) (acc '()))
+    (if (null? rest) acc
+        (let ((item (car rest)))
+          (if (and (pair? item) (eq? (car item) 'chp-block))
+              ;; Scan the seq inside chp-block for var-decl nodes
+              (let scan ((body (cdr item)) (inner-acc acc))
+                (cond
+                  ((null? body) (loop (cdr rest) inner-acc))
+                  ((not (pair? (car body))) (scan (cdr body) inner-acc))
+                  ((and (pair? (car body)) (eq? (car (car body)) 'seq))
+                   ;; Recurse into seq children
+                   (scan (append (cdr (car body)) (cdr body)) inner-acc))
+                  ((memq (car (car body)) '(var-decl var-decl-init var-decl-infer))
+                   (scan (cdr body) (cons (cadr (car body)) inner-acc)))
+                  (else (scan (cdr body) inner-acc))))
+              (loop (cdr rest) acc))))))
+
+;; Check that an S-expression does not contain (ident "name") references
+;; to any of the given variable names. Used to verify task/proc bodies
+;; don't reference runtime variables.
+(define (check-no-var-refs! decl-name body var-names)
+  (if (and (pair? body) (not (null? var-names)))
+      (cond
+        ((and (eq? (car body) 'ident)
+              (member (cadr body) var-names))
+         (elab-error (string-append
+          "Semantic error: task/procedure '" decl-name
+          "' references runtime variable '" (cadr body)
+          "'. Tasks and procedures declared at the top of a chp{} "
+          "body cannot access variables declared below them.")))
+        (else
+         (for-each (lambda (child)
+                     (if (pair? child)
+                         (check-no-var-refs! decl-name child var-names)))
+                   (cdr body))))))
+
+;; ===================================================================
 ;; Process body resolver
 ;; ===================================================================
 
 (define (resolve-process-body body env)
   ;; body is a list of blocks: (chp ...), (subcells ...), (prs ...), (env ...)
-  ;; M3-style also adds:
-  ;;   (reveal-proc-method name body-stmt)  — method body for a declared proc
-  ;;   (reveal-task-method name body-stmt)  — method body for a declared task
   (map (lambda (block)
          (if (not (pair? block)) block
              (case (car block)
                ((chp)
-                ;; A CHP block now has a mix of decls and a (chp-block body)
-                ;; The chp block introduces a new scope for the decls.
-                `(chp ,@(map (lambda (s) (resolve-chp-item s env)) (cdr block))))
+                ;; A CHP block has top-level task/proc decls followed by
+                ;; a chp-block with var declarations and executable code.
+                ;; Resolve all items, then verify task/proc bodies don't
+                ;; reference runtime variables from the chp-block.
+                (let* ((resolved (map (lambda (s) (resolve-chp-item s env))
+                                      (cdr block)))
+                       ;; Collect runtime var names from chp-block siblings
+                       (var-names (collect-chp-var-names resolved))
+                       ;; Check task/proc bodies for var references
+                       (dummy (for-each
+                        (lambda (item)
+                          (if (and (pair? item)
+                                   (memq (car item) '(chp-task-def chp-proc-def)))
+                              (let ((name (cadr item))
+                                    (body (car (cddddr item))))
+                                (check-no-var-refs! name body var-names))))
+                        resolved)))
+                  `(chp ,@resolved)))
                ((subcells)
                 `(subcells ,@(expand-subcells (cdr block) env env)))
                ((prs) block)  ;; PRS is opaque
@@ -1032,13 +1093,6 @@
                                                ,@(resolve-process-body (cddr ne) env))
                                    ne))
                              (cdr block))))
-               ;; Method reveals: resolve the body in the process env
-               ((reveal-proc-method)
-                `(reveal-proc-method ,(cadr block)
-                                     ,(resolve-expr (caddr block) env)))
-               ((reveal-task-method)
-                `(reveal-task-method ,(cadr block)
-                                     ,(resolve-expr (caddr block) env)))
                (else block))))
        body))
 
@@ -1101,13 +1155,6 @@
            `(block (decls ,@resolved-decls)
                    (body ,@resolved-body))))
 
-        ;; Method call: (method-call obj method-name args ...)
-        ((method-call)
-         (let ((obj (resolve-expr (cadr item) env))
-               (method-name (caddr item))
-               (args (map (lambda (a) (resolve-expr a env)) (cdddr item))))
-           `(method-call ,obj ,method-name ,@args)))
-
         (else
          (resolve-expr item env)))))
 
@@ -1135,6 +1182,12 @@
                 (init (resolve-expr (cadddr decl) env)))
            (env-bind! env (cadr decl) ty)
            `(ghost-var-decl-init ,(cadr decl) ,ty ,init)))
+        ((const-def)
+         ;; Constant declaration inside block scope — evaluate at elaboration time
+         (let* ((name (cadr decl))
+                (val (eval-const (caddr decl) env)))
+           (env-bind! env name `(const-def ,name ,val))
+           `(const-def ,name ,val)))
         ((chp-proc-def)
          ;; Procedure declaration inside block scope
          (let* ((name (cadr decl))

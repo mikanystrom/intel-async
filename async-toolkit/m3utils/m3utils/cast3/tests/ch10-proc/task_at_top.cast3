@@ -1,0 +1,22 @@
+(* Task declared at top of CHP body, before var declarations *)
+interface TaskAtTop;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskAtTop.
+
+module TaskAtTop;
+  reveal T = process
+    chp {
+      procedure double(-x : nat[8]) : nat[8] =
+        begin double := x + x end;
+      task drain(-ch : port nat[8]) =
+        begin ch?x end;
+
+      var v : nat[8];
+      begin
+        L?v;
+        R!(double(v))
+      end
+    }
+  end;
+begin
+end TaskAtTop.

@@ -1,0 +1,4 @@
+(* ERROR: default parameter on inout (+-)  formal is not allowed *)
+interface BadDefault;
+  procedure foo(+-x : nat[8] := 0);
+end BadDefault.

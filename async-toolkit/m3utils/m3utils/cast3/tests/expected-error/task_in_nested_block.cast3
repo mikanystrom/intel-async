@@ -1,0 +1,19 @@
+(* ERROR: task declaration inside a nested block is not allowed *)
+(* Tasks must be declared at the top of a chp{} body *)
+interface Bad;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end Bad.
+
+module Bad;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        L?x;
+        task helper() = begin skip end;
+        R!x
+      end
+    }
+  end;
+begin
+end Bad.

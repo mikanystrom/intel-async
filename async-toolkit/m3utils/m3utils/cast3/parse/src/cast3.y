@@ -101,13 +101,14 @@ formal_list:
 
 formal:
   dir_before_ident         formal_direction ident_list ':' type_expr
+  dir_before_ident_default formal_direction ident_list ':' type_expr T_ASSIGN expr
 
 process_block_list:
   empty
   cons                     process_block_list process_block
 
 process_block:
-  chp                      T_CHP '{' chp_body '}'
+  chp                      T_CHP '{' chp_top_decls chp_body '}'
   subcells                 T_SUBCELLS '{' subcells_stmt_list '}'
   prs                      T_PRS '{' prs_items '}'
   env                      T_ENV '{' named_env_list '}'
@@ -272,6 +273,14 @@ enum_binding:
   hex_val                  T_IDENT '=' T_HEX_LIT
   based_val                T_IDENT '=' T_BASED_LIT
 
+chp_top_decls:
+  empty
+  cons                     chp_top_decls chp_top_decl
+
+chp_top_decl:
+  proc_def                 T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END ';'
+  task_def                 T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END ';'
+
 chp_body:
   empty
   yes                      chp_stmt_seq
@@ -306,8 +315,6 @@ chp_atomic:
   chp_repl_det             '(' T_DBRACKET T_IDENT ':' range ':' guard_list ')'
   chp_block                T_BEGIN chp_body T_END
   chp_var_block            T_VAR var_block_items T_BEGIN chp_body T_END
-  chp_proc_def             T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END
-  chp_task_def             T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END
 
 chp_lval_suffix:
   assign                   T_ASSIGN expr
@@ -342,6 +349,7 @@ var_block_item:
   ghost                    T_GHOST T_VAR ident_list ':' type_expr ';'
   ghost_init               T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
   ghost_infer              T_GHOST T_VAR ident_list T_ASSIGN expr ';'
+  const_decl               T_CONST T_IDENT '=' expr ';'
 
 guard_list:
   single                   guard_element

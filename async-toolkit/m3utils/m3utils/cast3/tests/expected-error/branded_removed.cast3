@@ -1,0 +1,5 @@
+(* branded keyword has been removed from the language *)
+interface Foo;
+  (* ERROR: branded is no longer a keyword *)
+  type T = branded bits[8];
+end Foo.

@@ -228,10 +228,10 @@ CAST-3 syntax differs from C/Verilog. Get these right:
 
 All parser output and elaboration input/output must follow `cast3/contracts/sexp-schema.md` exactly. Key node names:
 
-- Types: `nat-sugar-type`, `nat-type`, `bits-type`, `int-type`, `bool-type`, `record-type`, `enum-type`, `set-type`, `branded-type`, `represents-type`
+- Types: `nat-sugar-type`, `nat-type`, `bits-type`, `int-type`, `bool-type`, `record-type`, `enum-type`, `set-type`, `represents-type`
 - Exprs: `add`, `sub`, `mul`, `div`, `mod`, `exp`, `eq`, `ne`, `lt`, `gt`, `le`, `ge`, `and`, `or`, `xor`, `lshift`, `rshift`, `neg`, `not`
 - CHP: `seq`, `par`, `sel`, `loop`, `send`, `recv`, `assign`, `ghost-assign`, `var-decl`, `var-decl-init`, `skip`, `assert`, `print`
-- Structural: `interface`, `module`, `generic-interface`, `generic-module`, `interface-inst`, `module-extends`, `reveal`, `replace`, `chan-decl`, `instance`, `elab-loop`, `elab-if`
+- Structural: `interface`, `module`, `generic-interface`, `generic-module`, `interface-inst`, `reveal`, `chan-decl`, `instance`, `elab-loop`, `elab-if`
 
 ## Agent Roles
 
