@@ -1,0 +1,21 @@
+(* ERROR: task body references a runtime variable *)
+(* Tasks are declared before var declarations and cannot *)
+(* see runtime variables from the enclosing scope. *)
+interface Bad;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end Bad.
+
+module Bad;
+  reveal T = process
+    chp {
+      task helper() = begin L?x end;
+
+      var x : nat[8];
+      begin
+        helper();
+        R!x
+      end
+    }
+  end;
+begin
+end Bad.

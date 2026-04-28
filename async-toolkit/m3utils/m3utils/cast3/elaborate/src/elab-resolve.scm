@@ -964,6 +964,50 @@
 
 
 ;; ===================================================================
+;; Task/proc body variable reference check
+;; ===================================================================
+
+;; Collect runtime variable names from chp-block items in a resolved
+;; CHP block. These are the var-decl/var-decl-init nodes inside any
+;; (chp-block (seq var-decl ... body ...)) siblings.
+(define (collect-chp-var-names items)
+  (let loop ((rest items) (acc '()))
+    (if (null? rest) acc
+        (let ((item (car rest)))
+          (if (and (pair? item) (eq? (car item) 'chp-block))
+              ;; Scan the seq inside chp-block for var-decl nodes
+              (let scan ((body (cdr item)) (inner-acc acc))
+                (cond
+                  ((null? body) (loop (cdr rest) inner-acc))
+                  ((not (pair? (car body))) (scan (cdr body) inner-acc))
+                  ((and (pair? (car body)) (eq? (car (car body)) 'seq))
+                   ;; Recurse into seq children
+                   (scan (append (cdr (car body)) (cdr body)) inner-acc))
+                  ((memq (car (car body)) '(var-decl var-decl-init var-decl-infer))
+                   (scan (cdr body) (cons (cadr (car body)) inner-acc)))
+                  (else (scan (cdr body) inner-acc))))
+              (loop (cdr rest) acc))))))
+
+;; Check that an S-expression does not contain (ident "name") references
+;; to any of the given variable names. Used to verify task/proc bodies
+;; don't reference runtime variables.
+(define (check-no-var-refs! decl-name body var-names)
+  (if (and (pair? body) (not (null? var-names)))
+      (cond
+        ((and (eq? (car body) 'ident)
+              (member (cadr body) var-names))
+         (elab-error (string-append
+          "Semantic error: task/procedure '" decl-name
+          "' references runtime variable '" (cadr body)
+          "'. Tasks and procedures declared at the top of a chp{} "
+          "body cannot access variables declared below them.")))
+        (else
+         (for-each (lambda (child)
+                     (if (pair? child)
+                         (check-no-var-refs! decl-name child var-names)))
+                   (cdr body))))))
+
+;; ===================================================================
 ;; Process body resolver
 ;; ===================================================================
 
@@ -973,9 +1017,24 @@
          (if (not (pair? block)) block
              (case (car block)
                ((chp)
-                ;; A CHP block now has a mix of decls and a (chp-block body)
-                ;; The chp block introduces a new scope for the decls.
-                `(chp ,@(map (lambda (s) (resolve-chp-item s env)) (cdr block))))
+                ;; A CHP block has top-level task/proc decls followed by
+                ;; a chp-block with var declarations and executable code.
+                ;; Resolve all items, then verify task/proc bodies don't
+                ;; reference runtime variables from the chp-block.
+                (let* ((resolved (map (lambda (s) (resolve-chp-item s env))
+                                      (cdr block)))
+                       ;; Collect runtime var names from chp-block siblings
+                       (var-names (collect-chp-var-names resolved))
+                       ;; Check task/proc bodies for var references
+                       (dummy (for-each
+                        (lambda (item)
+                          (if (and (pair? item)
+                                   (memq (car item) '(chp-task-def chp-proc-def)))
+                              (let ((name (cadr item))
+                                    (body (car (cddddr item))))
+                                (check-no-var-refs! name body var-names))))
+                        resolved)))
+                  `(chp ,@resolved)))
                ((subcells)
                 `(subcells ,@(expand-subcells (cdr block) env env)))
                ((prs) block)  ;; PRS is opaque

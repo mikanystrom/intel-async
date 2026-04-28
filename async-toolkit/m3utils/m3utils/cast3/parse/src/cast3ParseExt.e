@@ -480,7 +480,8 @@ process_block_list: { val : TEXT; }
   cons  { $$.val := Seq($1, $2) }
 
 process_block: { val : TEXT; }
-  chp      { $$.val := "      (chp\n        " & $1 & ")" }
+  chp      { IF Text.Length($1) = 0 THEN $$.val := "      (chp\n        " & $2 & ")"
+             ELSE $$.val := "      (chp\n        " & $1 & "\n        " & $2 & ")" END }
   subcells { $$.val := "      (subcells\n" & $1 & ")" }
   prs      { $$.val := "      (prs " & Q($1) & ")" }
   env      { $$.val := "      (env " & $1 & ")" }
@@ -666,6 +667,14 @@ enum_binding: { val : TEXT; }
   hex_val   { $$.val := "(" & Q($1) & " " & $2 & ")" }
   based_val { $$.val := "(" & Q($1) & " " & $2 & ")" }
 
+chp_top_decls: { val : TEXT; }
+  empty { $$.val := "" }
+  cons  { IF Text.Length($1) = 0 THEN $$.val := $2 ELSE $$.val := $1 & "\n        " & $2 END }
+
+chp_top_decl: { val : TEXT; }
+  proc_def { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")" }
+  task_def { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")" }
+
 chp_body: { val : TEXT; cnt : INTEGER; }
   empty { $$.val := "(skip)"; $$.cnt := 1 }
   yes   { $$.val := $1; $$.cnt := $1.cnt }
@@ -729,8 +738,6 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   chp_repl_nondet   { $$.val := "(repl-sel " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
   chp_var_block     { $$.val := "(chp-block (seq " & $1 & " " & $2 & "))"; $$.cnt := 1 }
-  chp_proc_def      { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
-  chp_task_def      { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")"; $$.cnt := 1 }
 
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   assign        { $$.val := $1; $$.cnt := 1 }

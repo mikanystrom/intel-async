@@ -224,7 +224,18 @@ process_block =
   | env_block .
 
 chp_block =
-    CHP '{' chp_body '}' .
+    CHP '{' { chp_top_decl } chp_body '}' .
+
+chp_top_decl =
+    PROCEDURE ident '(' formal_list ')' [ ':' type_expr ]
+      '=' BEGIN chp_body END ';'
+  | TASK ident '(' formal_list ')' [ ':' type_expr ]
+      '=' BEGIN chp_body END ';' .
+
+(* Task and procedure declarations must appear at the very top of a
+   chp{} body, before any variable declarations or executable code.
+   They cannot reference runtime variables from the enclosing scope;
+   they can see ports, generic parameters, and module-level constants. *)
 
 subcells_block =
     SUBCELLS '{' { subcells_stmt } '}' .
