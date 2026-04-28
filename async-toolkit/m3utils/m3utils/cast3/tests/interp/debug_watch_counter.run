@@ -1,0 +1,30 @@
+#!/bin/sh
+MSCHEME="/Users/mika/cm3/install/bin/mscheme"
+ELAB_DIR="$(cd "$(dirname "$0")/../../elaborate/src" && pwd)"
+CAST3FE="$(cd "$(dirname "$0")/../../parse/ARM64_DARWIN" && pwd)/cast3fe"
+INPUT="$1"
+"$CAST3FE" "$INPUT" > /tmp/debug_test_$$.sexp 2>/dev/null
+"$MSCHEME" -e "
+(load \"${ELAB_DIR}/types.scm\")
+(load \"${ELAB_DIR}/env.scm\")
+(load \"${ELAB_DIR}/generics.scm\")
+(load \"${ELAB_DIR}/elab-util.scm\")
+(load \"${ELAB_DIR}/elab-const.scm\")
+(load \"${ELAB_DIR}/elab-resolve.scm\")
+(load \"${ELAB_DIR}/elab-typecheck.scm\")
+(load \"${ELAB_DIR}/elaborate.scm\")
+(elab-set-parser! \"${CAST3FE}\")
+(elab-reset-caches!)
+(set! *elab-errors* (quote ()))
+(with-output-to-file \"/dev/null\" (lambda () (elaborate-file \"/tmp/debug_test_$$.sexp\")))
+(define *flat* (elaborate (call-with-input-file \"/tmp/debug_test_$$.sexp\" (lambda (p) (read p)))))
+(load \"${ELAB_DIR}/interp.scm\")
+(load \"${ELAB_DIR}/interp-debug.scm\")
+(register-repr-types-from-sexp! (call-with-input-file \"/tmp/debug_test_$$.sexp\" (lambda (p) (read p))))
+(register-foreign-from-sexp! (call-with-input-file \"/tmp/debug_test_$$.sexp\" (lambda (p) (read p))))
+(register-imported-procs! (call-with-input-file \"/tmp/debug_test_$$.sexp\" (lambda (p) (read p))))
+(debug-trace #f)
+(debug-watch \"i\")
+(interp-design *flat* (quote ()) 100)
+" 2>&1 | grep "^  WATCH"
+rm -f /tmp/debug_test_$$.sexp

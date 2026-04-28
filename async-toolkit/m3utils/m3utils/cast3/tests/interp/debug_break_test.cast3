@@ -1,0 +1,20 @@
+(* debug_break_test: test breakpoint at step 5 *)
+interface DebugBreakTest;
+  type T <: process (+R : port nat[8]);
+end DebugBreakTest.
+module DebugBreakTest;
+  reveal T = process
+    chp {
+      var a, b, c : nat[8];
+      begin
+        a := 1;
+        b := 2;
+        c := 3;
+        a := a + b;
+        b := b + c;
+        c := a + b;
+        R!c
+      end
+    }
+  end;
+begin end DebugBreakTest.

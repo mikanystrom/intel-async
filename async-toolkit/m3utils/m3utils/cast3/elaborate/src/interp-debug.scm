@@ -1,0 +1,691 @@
+;;; interp-debug.scm — CHP-3 interpreter debugger
+;;;
+;;; Optional module: load AFTER interp.scm.  Zero modifications to
+;;; interp.scm.  Zero modifications to the M3 binary.  When not loaded,
+;;; zero overhead.
+;;;
+;;; Usage:
+;;;   (load "interp.scm")
+;;;   (load "interp-debug.scm")
+;;;   (debug-trace #t)               ;; enable trace output
+;;;   (interp-design design '() 1000)
+;;;
+;;; Copyright (c) 2026 Mika Nyström.  All rights reserved.
+;;; SPDX-License-Identifier: Apache-2.0
+
+;; ====================================================================
+;; Phase 1: Core hook and trace
+;; ====================================================================
+
+;; Save the original interp-stmt before wrapping.
+(define *original-interp-stmt* interp-stmt)
+
+;; --- Global debugger state ---
+(define *debug-enabled*      #f)   ;; master switch
+(define *debug-trace-on*     #f)   ;; trace output
+(define *debug-trace-mode*   'all) ;; 'all, 'calls, 'assigns, 'channels
+(define *debug-step-counter* 0)    ;; global step count
+(define *debug-call-depth*   0)    ;; nesting level for nested numbering
+(define *debug-call-stack*   '())  ;; call stack for backtrace
+(define *debug-watches*      '())  ;; list of watch names
+(define *debug-watch-prev*   '())  ;; alist of (name . prev-value)
+(define *debug-breakpoints*  '())  ;; list of (pred label) pairs
+(define *debug-step-mode*    #f)   ;; 'step, 'next, 'finish, 'run-N, or #f
+(define *debug-step-target*  #f)   ;; target for 'run-N or 'finish
+(define *debug-process-name* #f)   ;; current process name (multi-process)
+(define *debug-process-filter* #f) ;; filter trace to one process name
+
+;; ====================================================================
+;; Pretty-printer: S-expression → CHP source syntax
+;; ====================================================================
+
+(define (pp-expr e)
+  ;; Convert an S-expression expression to readable CHP syntax.
+  (cond
+   ((not (pair? e)) (if (number? e) (number->string e)
+                        (if (string? e) e
+                            (if (symbol? e) (symbol->string e)
+                                (stringify e)))))
+   (else
+    (let ((tag (car e)))
+      (case tag
+        ((ident)      (cadr e))
+        ((int-lit)    (number->string (cadr e)))
+        ((hex-lit)    (string-append "0x" (number->string (cadr e) 16)))
+        ((bool-lit)   (if (cadr e) "true" "false"))
+        ((string-lit) (cadr e))
+        ((add)  (string-append (pp-expr (cadr e)) " + "  (pp-expr (caddr e))))
+        ((sub)  (string-append (pp-expr (cadr e)) " - "  (pp-expr (caddr e))))
+        ((mul)  (string-append (pp-expr (cadr e)) " * "  (pp-expr (caddr e))))
+        ((div)  (string-append (pp-expr (cadr e)) " / "  (pp-expr (caddr e))))
+        ((mod)  (string-append (pp-expr (cadr e)) " % "  (pp-expr (caddr e))))
+        ((exp)  (string-append (pp-expr (cadr e)) " ** " (pp-expr (caddr e))))
+        ((eq)   (string-append (pp-expr (cadr e)) " = "  (pp-expr (caddr e))))
+        ((ne)   (string-append (pp-expr (cadr e)) " # "  (pp-expr (caddr e))))
+        ((lt)   (string-append (pp-expr (cadr e)) " < "  (pp-expr (caddr e))))
+        ((gt)   (string-append (pp-expr (cadr e)) " > "  (pp-expr (caddr e))))
+        ((le)   (string-append (pp-expr (cadr e)) " <= " (pp-expr (caddr e))))
+        ((ge)   (string-append (pp-expr (cadr e)) " >= " (pp-expr (caddr e))))
+        ((bit-and) (string-append (pp-expr (cadr e)) " & "  (pp-expr (caddr e))))
+        ((bit-or)  (string-append (pp-expr (cadr e)) " | "  (pp-expr (caddr e))))
+        ((bit-xor) (string-append (pp-expr (cadr e)) " ^ "  (pp-expr (caddr e))))
+        ((lshift)  (string-append (pp-expr (cadr e)) " << " (pp-expr (caddr e))))
+        ((rshift)  (string-append (pp-expr (cadr e)) " >> " (pp-expr (caddr e))))
+        ((&&)   (string-append (pp-expr (cadr e)) " && " (pp-expr (caddr e))))
+        ((||)   (string-append (pp-expr (cadr e)) " || " (pp-expr (caddr e))))  ;; |
+        ((neg)      (string-append "-" (pp-expr (cadr e))))
+        ((bit-not)  (string-append "~" (pp-expr (cadr e))))
+        ((not)      (string-append "~" (pp-expr (cadr e))))
+        ((pos)      (pp-expr (cadr e)))
+        ((field-access)
+         (string-append (pp-expr (cadr e)) "." (caddr e)))
+        ((array-access)
+         (string-append (pp-expr (cadr e)) "[" (pp-expr (caddr e)) "]"))
+        ((array-slice)
+         (string-append (pp-expr (cadr e)) "["
+                        (pp-expr (caddr e)) ".." (pp-expr (cadddr e)) "]"))
+        ((bit-range)
+         (string-append (pp-expr (cadr e)) "{"
+                        (pp-expr (caddr e)) ":" (pp-expr (cadddr e)) "}"))
+        ((probe)  (string-append "#" (pp-expr (cadr e))))
+        ((number) (string-append "number(" (pp-expr (cadr e)) ")"))
+        ((call)
+         (let ((name (cadr e))
+               (args (cddr e)))
+           (string-append name "("
+                          (pp-expr-list args) ")")))
+        ((call-qualified)
+         (string-append (cadr e) "." (caddr e) "("
+                        (pp-expr-list (cdddr e)) ")"))
+        ((nondet) "_")
+        ((none)   "none")
+        ((cond-expr)
+         (string-append "(? " (pp-expr (cadr e)) " -> "
+                        (pp-expr (caddr e)) " : "
+                        (pp-expr (cadddr e)) ")"))
+        ((first)    (string-append "first(" (pp-expr (cadr e)) ")"))
+        ((last)     (string-append "last(" (pp-expr (cadr e)) ")"))
+        ((bitsize)  (string-append "bitsize(" (pp-expr (cadr e)) ")"))
+        ((bytesize) (string-append "bytesize(" (pp-expr (cadr e)) ")"))
+        ((abstract) (string-append "abstract(" (pp-expr (cadr e)) ")"))
+        ((val)     (string-append "val(" (pp-expr (cadr e)) ", "
+                                  (pp-expr (caddr e)) ")"))
+        ((rep)     (string-append "rep(" (pp-expr (cadr e)) ", "
+                                  (pp-expr (caddr e)) ")"))
+        ((decode)  (string-append "decode(" (pp-expr (cadr e)) ", "
+                                  (pp-expr (caddr e)) ")"))
+        (else (stringify e)))))))
+
+(define (pp-expr-list exprs)
+  (if (null? exprs) ""
+      (let loop ((rest (cdr exprs))
+                 (acc (pp-expr (car exprs))))
+        (if (null? rest) acc
+            (loop (cdr rest)
+                  (string-append acc ", " (pp-expr (car rest))))))))
+
+(define (pp-lhs e) (pp-expr e))
+
+(define (pp-stmt stmt)
+  ;; Convert an S-expression statement to one-line CHP syntax.
+  (if (not (pair? stmt)) (stringify stmt)
+      (let ((tag (car stmt)))
+        (case tag
+          ((assign)
+           (string-append "assign " (pp-lhs (cadr stmt))
+                          " := " (pp-expr (caddr stmt))))
+          ((send)
+           (string-append (pp-expr (cadr stmt)) "!"
+                          (pp-expr (caddr stmt))))
+          ((recv)
+           (string-append (pp-expr (cadr stmt)) "?"
+                          (pp-lhs (caddr stmt))))
+          ((recv-discard)
+           (string-append (pp-expr (cadr stmt)) "?"))
+          ((skip) "skip")
+          ((abort) "abort")
+          ((print)
+           (string-append "print(" (pp-expr (cadr stmt)) ")"))
+          ((assert)
+           (string-append "assert(" (pp-expr (cadr stmt)) ")"))
+          ((var-decl)
+           (string-append "var " (cadr stmt)))
+          ((var-decl-init)
+           (string-append "var " (cadr stmt) " := "
+                          (pp-expr (cadddr stmt))))
+          ((ghost-assign)
+           (string-append "ghost " (pp-lhs (cadr stmt))
+                          " := " (pp-expr (caddr stmt))))
+          ((call)
+           (string-append (cadr stmt) "("
+                          (pp-expr-list (cddr stmt)) ")"))
+          ((seq) "seq { ... }")
+          ((par) "par { ... }")
+          ((loop) "loop { ... }")
+          ((sel det-sel ndet-sel) "selection [ ... ]")
+          ((simple-if) "if [ ... ]")
+          ((chp-proc-def)
+           (string-append "procedure " (cadr stmt)))
+          ((chp-task-def)
+           (string-append "task " (cadr stmt)))
+          ((chp-block) "begin ... end")
+          ((block)     "begin ... end")
+          ((post-inc)
+           (string-append (pp-expr (cadr stmt)) "++"))
+          ((post-dec)
+           (string-append (pp-expr (cadr stmt)) "--"))
+          (else (stringify stmt))))))
+
+;; ====================================================================
+;; Step numbering: [NNNN] or [NNNN.D] for nested calls
+;; ====================================================================
+
+(define (debug-step-label)
+  (let ((base (string-append "["
+                (let ((s (number->string *debug-step-counter*)))
+                  (let pad ((s s))
+                    (if (>= (string-length s) 4) s
+                        (pad (string-append "0" s))))))))
+    (if (> *debug-call-depth* 0)
+        (string-append base "." (number->string *debug-call-depth*) "]")
+        (string-append base "]"))))
+
+;; ====================================================================
+;; Trace output
+;; ====================================================================
+
+(define (debug-should-trace? stmt)
+  (case *debug-trace-mode*
+    ((all) #t)
+    ((calls)
+     (and (pair? stmt)
+          (memq (car stmt) '(call call-qualified chp-proc-def chp-task-def))))
+    ((assigns)
+     (and (pair? stmt)
+          (memq (car stmt) '(assign var-decl-init ghost-assign))))
+    ((channels)
+     (and (pair? stmt)
+          (memq (car stmt) '(send recv recv-discard))))
+    (else #t)))
+
+(define (debug-trace-stmt stmt env)
+  (if (and *debug-trace-on*
+           (debug-should-trace? stmt)
+           (or (not *debug-process-filter*)
+               (and *debug-process-name*
+                    (equal? *debug-process-name* *debug-process-filter*))))
+      (let* ((label (debug-step-label))
+             (indent (make-string (* *debug-call-depth* 2) #\space))
+             (prefix (if *debug-process-name*
+                         (string-append "[" *debug-process-name* ":" label "] ")
+                         (string-append label " ")))
+             (text (pp-stmt stmt))
+             ;; For assigns, show the new value after execution
+             (suffix ""))
+        (display (string-append prefix indent text suffix))
+        (newline))))
+
+(define (debug-trace-value stmt env)
+  ;; After an assign, show the resulting value
+  (if (and *debug-trace-on* (pair? stmt) (eq? (car stmt) 'assign))
+      (let* ((lhs (cadr stmt))
+             (name (cond ((and (pair? lhs) (eq? (car lhs) 'ident)) (cadr lhs))
+                         (else #f))))
+        (if name
+            (let ((val (env-lookup-or-not-found env name)))
+              (if (not (eq? val *env-not-found*))
+                  (begin
+                    (display (string-append "    ; " name ": "
+                                            (value->string val)))
+                    (newline))))))))
+
+;; ====================================================================
+;; Phase 2: Variable watch
+;; ====================================================================
+
+(define (debug-watch . names)
+  (set! *debug-watches* (append *debug-watches* names))
+  (set! *debug-enabled* #t)  ;; watches require the debug hook
+  (display (string-append "Watching: "
+             (apply string-append
+                    (map (lambda (n) (string-append n " ")) names))))
+  (newline))
+
+(define (debug-unwatch . names)
+  (for-each
+   (lambda (n)
+     (set! *debug-watches*
+           (let loop ((ws *debug-watches*))
+             (cond ((null? ws) '())
+                   ((equal? (car ws) n) (loop (cdr ws)))
+                   (else (cons (car ws) (loop (cdr ws))))))))
+   names))
+
+(define (debug-check-watches env)
+  ;; Check each watched variable for value changes.
+  (for-each
+   (lambda (name)
+     (let* ((val (env-lookup-or-not-found env name))
+            (prev-entry (assoc name *debug-watch-prev*))
+            (prev (if prev-entry (cdr prev-entry) '*unset*)))
+       (if (not (eq? val *env-not-found*))
+           (if (not (equal? val prev))
+               (begin
+                 (display (string-append "  WATCH " name ": "
+                                         (value->string prev) " -> "
+                                         (value->string val)))
+                 (newline)
+                 ;; Update prev
+                 (if prev-entry
+                     (set-cdr! prev-entry val)
+                     (set! *debug-watch-prev*
+                           (cons (cons name val) *debug-watch-prev*))))))))
+   *debug-watches*))
+
+(define (debug-dump-env env . args)
+  ;; Print all bindings in the environment.
+  ;; Optional args: "pattern" or 'arrays or 'scalars
+  (let ((filter-fn
+         (cond
+          ((null? args) (lambda (n v) #t))
+          ((string? (car args))
+           (let ((pat (car args)))
+             (lambda (n v)
+               ;; Simple substring match
+               (let sloop ((i 0))
+                 (cond ((> (+ i (string-length pat)) (string-length n)) #f)
+                       ((equal? (substring n i (+ i (string-length pat))) pat) #t)
+                       (else (sloop (+ i 1))))))))
+          ((eq? (car args) 'arrays)
+           (lambda (n v) (or (vec-array? v) (array-slice-view? v))))
+          ((eq? (car args) 'scalars)
+           (lambda (n v) (not (or (vec-array? v) (array-slice-view? v)
+                                   (and (pair? v) (pair? (car v))
+                                        (string? (caar v)))))))
+          (else (lambda (n v) #t)))))
+    (display "=== Environment dump ===") (newline)
+    (let scope-loop ((scopes env) (depth 0))
+      (if (not (null? scopes))
+          (begin
+            (let ((scope (car scopes)))
+              ;; Walk hash table entries
+              (scope 'for-each
+                     (lambda (name box)
+                       (let* ((raw-val (vector-ref box 0))
+                              (val (cond
+                                    ((ref-cell? raw-val) (ref-cell-read raw-val))
+                                    ((array-elem-ref? raw-val) (array-elem-ref-read raw-val))
+                                    ((field-ref? raw-val) (field-ref-read raw-val))
+                                    (else raw-val))))
+                         (if (filter-fn name val)
+                             (begin
+                               (display (string-append "  " name " = "
+                                                       (debug-format-value val)))
+                               (newline)))))))
+            (scope-loop (cdr scopes) (+ depth 1)))))))
+
+(define (debug-format-value val)
+  ;; Format a value for display, with compact array formatting.
+  (cond
+   ((vec-array? val)
+    (let* ((vec (caddr val))
+           (len (vector-length vec)))
+      (if (<= len 32)
+          ;; Small array: show all elements
+          (let loop ((i 0) (acc "["))
+            (if (>= i len)
+                (string-append acc "]")
+                (loop (+ i 1)
+                      (string-append acc
+                                     (if (> i 0)
+                                         (if (= (remainder i 8) 0) "\n    " " ")
+                                         "")
+                                     (value->string (vector-ref vec i))))))
+          ;; Large array: show first 8 + last 4
+          (string-append "[" (number->string len) " elems: "
+                         (value->string (vector-ref vec 0)) " "
+                         (value->string (vector-ref vec 1)) " ... "
+                         (value->string (vector-ref vec (- len 2))) " "
+                         (value->string (vector-ref vec (- len 1))) "]"))))
+   ((array-slice-view? val)
+    (let ((len (array-slice-view-length val)))
+      (string-append "[slice:" (number->string len) " elems]")))
+   (else (value->string val))))
+
+;; ====================================================================
+;; Phase 3: Breakpoints and stepping
+;; ====================================================================
+
+(define (debug-break pred . label)
+  ;; Register a breakpoint predicate.
+  (let ((lbl (if (pair? label) (car label) "custom")))
+    (set! *debug-breakpoints*
+          (cons (list pred lbl) *debug-breakpoints*))
+    (set! *debug-enabled* #t)  ;; breakpoints require the debug hook
+    (display (string-append "Breakpoint set: " lbl)) (newline)))
+
+(define (debug-break-on-write varname)
+  (debug-break
+   (lambda (stmt env)
+     (and (pair? stmt) (eq? (car stmt) 'assign)
+          (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'ident)
+          (equal? (cadr (cadr stmt)) varname)))
+   (string-append "write " varname)))
+
+(define (debug-break-at-step n)
+  (debug-break
+   (lambda (stmt env) (= *debug-step-counter* n))
+   (string-append "step " (number->string n))))
+
+(define (debug-break-on-call procname)
+  (debug-break
+   (lambda (stmt env)
+     (and (pair? stmt) (eq? (car stmt) 'call)
+          (equal? (cadr stmt) procname)))
+   (string-append "call " procname)))
+
+(define (debug-break-on-send chan)
+  (debug-break
+   (lambda (stmt env)
+     (and (pair? stmt) (eq? (car stmt) 'send)
+          (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'ident)
+          (equal? (cadr (cadr stmt)) chan)))
+   (string-append "send " chan)))
+
+(define (debug-break-on-recv chan)
+  (debug-break
+   (lambda (stmt env)
+     (and (pair? stmt) (eq? (car stmt) 'recv)
+          (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'ident)
+          (equal? (cadr (cadr stmt)) chan)))
+   (string-append "recv " chan)))
+
+(define (debug-check-breakpoints stmt env)
+  ;; Check all breakpoints. Return label of first matching, or #f.
+  (let loop ((bps *debug-breakpoints*))
+    (cond
+     ((null? bps) #f)
+     (((car (car bps)) stmt env) (cadr (car bps)))
+     (else (loop (cdr bps))))))
+
+;; ====================================================================
+;; Call stack
+;; ====================================================================
+
+(define (debug-push-call name)
+  (set! *debug-call-stack* (cons name *debug-call-stack*))
+  (set! *debug-call-depth* (+ *debug-call-depth* 1)))
+
+(define (debug-pop-call)
+  (if (pair? *debug-call-stack*)
+      (set! *debug-call-stack* (cdr *debug-call-stack*)))
+  (if (> *debug-call-depth* 0)
+      (set! *debug-call-depth* (- *debug-call-depth* 1))))
+
+(define (debug-backtrace)
+  (display "=== Call stack ===") (newline)
+  (let loop ((stack *debug-call-stack*) (i 0))
+    (if (pair? stack)
+        (begin
+          (display (string-append "  #" (number->string i) " " (car stack)))
+          (newline)
+          (loop (cdr stack) (+ i 1)))))
+  (display "=== End ===") (newline))
+
+;; ====================================================================
+;; Interactive debug REPL
+;; ====================================================================
+
+(define (debug-repl stmt env channels)
+  ;; Interactive debug loop. Returns a command:
+  ;; 'continue, 'step, 'next, 'finish, 'quit, or ('run N)
+  (let loop ()
+    (display "debug> ")
+    (let ((cmd (read)))
+      (cond
+       ((eof-object? cmd) 'quit)
+       ((eq? cmd 'env)
+        (debug-dump-env env)
+        (loop))
+       ((eq? cmd 'backtrace)
+        (debug-backtrace)
+        (loop))
+       ((eq? cmd 'bt)
+        (debug-backtrace)
+        (loop))
+       ((eq? cmd 'step) 'step)
+       ((eq? cmd 'next) 'next)
+       ((eq? cmd 'finish) 'finish)
+       ((eq? cmd 'continue) 'continue)
+       ((eq? cmd 'c) 'continue)
+       ((eq? cmd 'quit) 'quit)
+       ((eq? cmd 'q) 'quit)
+       ((and (pair? cmd) (eq? (car cmd) 'eval))
+        (let ((result (eval (cadr cmd))))
+          (display result) (newline))
+        (loop))
+       ((and (pair? cmd) (eq? (car cmd) 'run))
+        (list 'run (cadr cmd)))
+       ((eq? cmd 'watches)
+        (display (string-append "Watches: "
+                   (apply string-append
+                          (map (lambda (n) (string-append n " "))
+                               *debug-watches*))))
+        (newline)
+        (loop))
+       (else
+        (display "Commands: env, eval EXPR, step, next, finish, continue, run N, backtrace, quit")
+        (newline)
+        (loop))))))
+
+;; ====================================================================
+;; The wrapper: install debug hook around interp-stmt
+;; ====================================================================
+
+(define (debug-interp-stmt stmt env channels trace)
+  ;; The debug wrapper around interp-stmt.
+  (if (not *debug-enabled*)
+      ;; Fast path: debugger disabled, call original directly
+      (*original-interp-stmt* stmt env channels trace)
+      ;; Debug path
+      (begin
+        (set! *debug-step-counter* (+ *debug-step-counter* 1))
+
+        ;; Track call entry/exit
+        (if (and (pair? stmt) (eq? (car stmt) 'call))
+            (debug-push-call (cadr stmt)))
+
+        ;; Trace output (before execution)
+        (debug-trace-stmt stmt env)
+
+        ;; Check breakpoints
+        (let ((bp-label (debug-check-breakpoints stmt env)))
+          (if bp-label
+              (begin
+                (display (string-append "BREAK at step "
+                           (number->string *debug-step-counter*)
+                           ": " bp-label))
+                (newline)
+                (let ((cmd (debug-repl stmt env channels)))
+                  (cond
+                   ((eq? cmd 'quit)
+                    (error "Debug: quit"))
+                   ((eq? cmd 'step)
+                    (set! *debug-step-mode* 'step)
+                    (set! *debug-step-target* (+ *debug-step-counter* 1)))
+                   ((eq? cmd 'next)
+                    (set! *debug-step-mode* 'next)
+                    (set! *debug-step-target* *debug-call-depth*))
+                   ((eq? cmd 'finish)
+                    (set! *debug-step-mode* 'finish)
+                    (set! *debug-step-target* (- *debug-call-depth* 1)))
+                   ((and (pair? cmd) (eq? (car cmd) 'run))
+                    (set! *debug-step-mode* 'run-N)
+                    (set! *debug-step-target*
+                          (+ *debug-step-counter* (cadr cmd))))
+                   (else
+                    (set! *debug-step-mode* #f)))))))
+
+        ;; Check step mode
+        (if *debug-step-mode*
+            (case *debug-step-mode*
+              ((step)
+               (if (>= *debug-step-counter* *debug-step-target*)
+                   (begin
+                     (display (string-append "STEP at "
+                                (number->string *debug-step-counter*)))
+                     (newline)
+                     (let ((cmd (debug-repl stmt env channels)))
+                       (cond
+                        ((eq? cmd 'continue)
+                         (set! *debug-step-mode* #f))
+                        ((eq? cmd 'step)
+                         (set! *debug-step-target*
+                               (+ *debug-step-counter* 1)))
+                        ((eq? cmd 'quit)
+                         (error "Debug: quit"))
+                        (else
+                         (set! *debug-step-mode* #f)))))))
+              ((next)
+               (if (<= *debug-call-depth* *debug-step-target*)
+                   (begin
+                     (display "NEXT") (newline)
+                     (let ((cmd (debug-repl stmt env channels)))
+                       (cond
+                        ((eq? cmd 'continue)
+                         (set! *debug-step-mode* #f))
+                        ((eq? cmd 'step)
+                         (set! *debug-step-mode* 'step)
+                         (set! *debug-step-target*
+                               (+ *debug-step-counter* 1)))
+                        ((eq? cmd 'quit) (error "Debug: quit"))
+                        (else (set! *debug-step-mode* #f)))))))
+              ((finish)
+               (if (<= *debug-call-depth* *debug-step-target*)
+                   (begin
+                     (set! *debug-step-mode* #f))))
+              ((run-N)
+               (if (>= *debug-step-counter* *debug-step-target*)
+                   (begin
+                     (display (string-append "PAUSE at step "
+                                (number->string *debug-step-counter*)))
+                     (newline)
+                     (let ((cmd (debug-repl stmt env channels)))
+                       (cond
+                        ((eq? cmd 'continue) (set! *debug-step-mode* #f))
+                        ((eq? cmd 'quit) (error "Debug: quit"))
+                        (else (set! *debug-step-mode* #f)))))))))
+
+        ;; Execute the original
+        (let ((result (*original-interp-stmt* stmt env channels trace)))
+
+          ;; Post-execution: show value for assigns
+          (if (and (pair? result) (eq? (car result) 'done))
+              (begin
+                (debug-trace-value stmt (cadr result))
+                (debug-check-watches (cadr result))))
+
+          ;; Track call exit
+          (if (and (pair? stmt) (eq? (car stmt) 'call)
+                   (pair? result) (eq? (car result) 'done))
+              (debug-pop-call))
+
+          result))))
+
+;; Install the wrapper
+(set! interp-stmt debug-interp-stmt)
+
+;; ====================================================================
+;; Phase 4: Multi-process support
+;; ====================================================================
+
+(define (debug-trace-process name)
+  ;; Filter trace to a single process.
+  (set! *debug-process-filter* name)
+  (display (string-append "Trace filter: " (if name name "all")))
+  (newline))
+
+(define (debug-break-in-process procname pred . label)
+  ;; Process-specific breakpoint.
+  (let ((lbl (if (pair? label) (car label)
+                 (string-append "in " procname))))
+    (debug-break
+     (lambda (stmt env)
+       (and *debug-process-name*
+            (equal? *debug-process-name* procname)
+            (pred stmt env)))
+     lbl)))
+
+;; Hook to set process name: wrap par-scheduler's process runner.
+;; The par-scheduler calls interp-stmt for each process; the process
+;; name is carried in the sproc structure. We can't wrap par-scheduler
+;; without modifying it, but we CAN wrap make-sproc to tag the name
+;; onto the environment. Alternatively, we wrap the scheduler's step fn.
+;;
+;; Simpler approach: the trace shows process name from *debug-process-name*
+;; which is set by wrapping run-single-process and run-design-multi-process.
+
+(define *original-run-single-process* run-single-process)
+(define *original-run-design-multi-process* run-design-multi-process)
+
+(define (debug-run-single-process design channel-inputs max-steps . opt)
+  ;; Extract process name from design
+  (let ((proc (cadr design)))
+    (set! *debug-process-name* (if (pair? proc) (cadr proc) "?"))
+    (apply *original-run-single-process*
+           (cons design (cons channel-inputs (cons max-steps opt))))))
+
+(set! run-single-process debug-run-single-process)
+
+;; For multi-process: the par-scheduler calls interp-stmt directly.
+;; Each sproc has a name. We can wrap the step function to set the
+;; current process name. The simplest approach: wrap interp-stmt's
+;; debug hook to check if we're in a multi-process context and
+;; extract the name from the call stack or sproc context.
+;; For now, the process name is set at single-process entry and
+;; persists. Multi-process requires the scheduler to set it per step.
+
+;; ====================================================================
+;; Control functions
+;; ====================================================================
+
+(define (debug-trace on?)
+  (set! *debug-trace-on* on?)
+  ;; Enable the debug hook whenever trace, watches, or breakpoints active
+  (set! *debug-enabled* (or on? (pair? *debug-watches*) (pair? *debug-breakpoints*)))
+  (display (string-append "Debug trace: " (if on? "ON" "OFF")))
+  (newline))
+
+(define (debug-trace-filter mode)
+  ;; mode: 'all, 'calls, 'assigns, 'channels
+  (set! *debug-trace-mode* mode)
+  (display (string-append "Trace filter: " (symbol->string mode)))
+  (newline))
+
+(define (debug-reset!)
+  (set! *debug-step-counter* 0)
+  (set! *debug-call-depth* 0)
+  (set! *debug-call-stack* '())
+  (set! *debug-watches* '())
+  (set! *debug-watch-prev* '())
+  (set! *debug-breakpoints* '())
+  (set! *debug-step-mode* #f)
+  (set! *debug-step-target* #f)
+  (set! *debug-process-name* #f)
+  (set! *debug-process-filter* #f))
+
+;; ====================================================================
+;; Load banner
+;; ====================================================================
+
+(display "CHP-3 debugger loaded.") (newline)
+(display "  (debug-trace #t)               — enable trace") (newline)
+(display "  (debug-trace #f)               — disable trace") (newline)
+(display "  (debug-trace-filter 'channels) — trace only send/recv") (newline)
+(display "  (debug-watch \"pc\" \"reg\")       — watch variables") (newline)
+(display "  (debug-break-at-step 100)      — break at step 100") (newline)
+(display "  (debug-break-on-write \"pc\")    — break on write to pc") (newline)
+(display "  (debug-break-on-call \"fetch\")  — break on procedure call") (newline)
+(display "  (debug-dump-env env)           — dump environment") (newline)
+(display "  (debug-backtrace)              — show call stack") (newline)
+(display "  (debug-reset!)                 — reset debugger state") (newline)
