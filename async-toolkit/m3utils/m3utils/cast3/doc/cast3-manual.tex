@@ -613,8 +613,8 @@ the range.  Out-of-range assignment is a checked runtime error.
 
 Unbounded \keyword{nat} (no brackets) is available everywhere:
 local variables, procedure parameters, ghost variables, constants.
-All expressions compute in unbounded integer; the storage type
-at assignment determines checking.
+\deleted{All expressions compute in unbounded integer; the storage type
+at assignment determines checking.}
 
 \subsection{Checked Integers: \keyword{int[lo..hi]}}
 \index[general]{type!int}
@@ -881,6 +881,7 @@ are legal.  Built-in operations:
 \op{pred(e)} & Predecessor \\
 \op{ord(e)} & Ordinal position (0-based integer) \\
 \op{val(n, T)} & Integer $n$ to enumeration value of type $T$ \\
+\added{\texttt{number(T)}} & \added{Number of values in enumeration type $T$} \\
 \end{tabular}
 \end{center}
 
@@ -921,7 +922,7 @@ Conversion: \op{rep(e, T)} (abstract to representation),
 type irq_set = set of irq;
 \end{lstlisting}
 
-A subset of an enumeration (cf.\ M3 Reference \S2.2.4).
+\replaced{A subset of an ordinal type (enumeration or integer subrange)}{A subset of an enumeration} (cf.\ M3 Reference \S2.2.4).
 Operations: \op{+}~(union), \op{-}~(difference),
 \op{*}~(intersection), \op{=} and \op{\#}~(comparison),
 \texttt{in}~(membership test), \texttt{\{\}}~(empty set).
@@ -1111,8 +1112,8 @@ type T <: process (
 This is the same \texttt{array [...] of T} construct used for
 variables and record fields.  No special port-array syntax exists.
 Single-port carrying array data is also \texttt{array of T}, but
-applied to the data type (not to \texttt{port T}); ports normally
-carry scalars or records, so this is uncommon.
+applied to the data type (not to \texttt{port T})\deleted{; ports normally
+carry scalars or records, so this is uncommon}.
 
 \section{Named and Qualified Types}
 
@@ -1239,6 +1240,10 @@ An interface may contain:
 
 \begin{enumerate}
 \item \keyword{type} declarations --- concrete or opaque
+
+\added{Opaque process types (\texttt{type T <: process (...)}) are the most
+common form of opaque type declaration in interfaces.}
+
 \item \keyword{const} declarations
 \item \keyword{var} declarations \added{--- read-write
   elaboration-time variables, accessible to any importer.
@@ -1867,8 +1872,8 @@ procedure decode(-a : nat; +result : nat; +-mem : dmem_t) : bool;
 the caller during computation), pass the value as a \texttt{-}
 parameter and return the result as the procedure's return value.}
 
-The preferred style is to return \emph{result records} rather than
-\texttt{+}~parameters for multi-valued results.
+\deleted{The preferred style is to return \emph{result records} rather than
+\texttt{+}~parameters for multi-valued results.}
 
 \added{%
 \textbf{Default parameter values.}
@@ -1902,7 +1907,7 @@ where it is declared:
 \item \textbf{Procedures declared inside CHP} are not elaboration-time
   evaluable.  They can reference variables in the enclosing CHP
   scope, which makes them depend on execution-time state.  They
-  are runtime-only helpers.
+  are runtime-only \replaced{procedures}{helpers}.
 \end{itemize}
 
 \begin{lstlisting}
@@ -1969,7 +1974,7 @@ Tasks are not evaluable at elaboration time.
 \added{Tasks are inlined at the call site (the CHP scheduler
 requires the task body to execute in the caller's coroutine
 context).  \texttt{+} and \texttt{+-} parameters in tasks are
-implemented by designator aliasing.  This is a requirement of
+implemented by designator aliasing.  \replaced{Task inlining is}{This is} a requirement of
 the compilation model, not an optimization choice.}
 
 \textbf{No recursion.}  Tasks cannot recurse, either directly
@@ -2342,9 +2347,9 @@ h.dst := 0;
 mem[i] := val;
 \end{lstlisting}
 
-Operator: \op{:=}.  Lvalue: variable, field access (\op{.}),
+Operator: \op{:=}.  \replaced{Writable designator}{Lvalue}: variable, field access (\op{.}),
 array access (\op{[]}), bit range (\op{\{\}}).
-The lvalue is evaluated before the expression; the target is
+The \replaced{writable designator}{lvalue} is evaluated before the expression; the target is
 updated after the expression is fully evaluated (following FCSP~\cite{fcsp}).
 
 Compound assignment operators (\op{+=}, \op{-=}, \op{*=},
@@ -2477,7 +2482,7 @@ The shorthand \texttt{[ G ]} is short for \texttt{[ G -> skip ]}
 and means ``wait until \texttt{G} holds.''
 
 \keyword{else} may be omitted.  If present, \keyword{else} is
-interpreted as the expression $\lnot G_0 \land \lnot G_1 \land
+\replaced{semantically interpreted}{interpreted} as the expression $\lnot G_0 \land \lnot G_1 \land
 \cdots \land \lnot G_n$.
 
 \begin{lstlisting}
@@ -2707,50 +2712,7 @@ $N$ must be an elaboration-time constant.
 [ ([] i : N : x = i -> handle(i)) ]
 \end{lstlisting}
 
-\section{Scheduling Pragmas}
-\index[general]{pragma}
-\index[general]{scheduling pragma}
-\index[syntax]{pragma@\texttt{pragma}}
-\index[syntax]{statement!pragma}
-\label{sec:pragmas}
-
-The \keyword{pragma} statement guides the synthesis
-scheduler.  Pragmas are CHP statements; they appear wherever a
-send, receive, or assignment can appear.
-
-\begin{lstlisting}
-pragma schedule_together(L, M);   (* force same cycle *)
-pragma insert_skid(R);            (* add decoupling buffer *)
-pragma max_cycles(3);             (* error if > 3 cycles *)
-pragma serialize(A, B);           (* force A before B *)
-\end{lstlisting}
-
-\begin{center}
-\begin{tabular}{lp{7cm}}
-\toprule
-Pragma & Effect \\
-\midrule
-\texttt{schedule\_together($c_1, c_2, \ldots$)} &
-  Force the listed channel operations into the same clock cycle. \\
-\texttt{insert\_skid($c$)} &
-  Insert a decoupling buffer (one token of slack) on channel~$c$.
-  Breaks combinational ready-path loops. \\
-\texttt{max\_cycles($N$)} &
-  Error if the schedule's critical path exceeds $N$ cycles per
-  loop iteration. \\
-\texttt{serialize($A, B$)} &
-  Force operation~$A$ to complete before~$B$ begins.  Creates a
-  proof obligation: the serialization must not empty any directed
-  circuit in the marked graph. \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-Pragmas are passed through the elaborator to the flat-design
-output.  The marked-graph scheduler consumes them; the interpreter
-ignores them.
-
-S-expression form: \texttt{(pragma "name" (arg1 arg2 \ldots))}.
+% Scheduling Pragmas section deleted: hallucinated content.
 
 
 %======================================================================
