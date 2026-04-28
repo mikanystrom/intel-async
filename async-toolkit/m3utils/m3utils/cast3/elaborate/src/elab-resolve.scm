@@ -490,14 +490,32 @@
         ;; ndet-sel: explicit nondeterministic (legacy)
         ((sel det-sel ndet-sel)
          `(,(car expr) ,@(map (lambda (g)
-                                (if (eq? (car g) 'else-guard)
-                                    ;; else-guard: no guard expression, just body
-                                    `(else-guard ,@(map (lambda (s) (resolve-expr s env))
-                                                        (cdr g)))
-                                    ;; normal guard: resolve expr + body
-                                    `(guard ,(resolve-expr (cadr g) env)
-                                            ,@(map (lambda (s) (resolve-expr s env))
-                                                   (cddr g)))))
+                                (cond
+                                  ((eq? (car g) 'else-guard)
+                                   ;; else-guard: no guard expression, just body
+                                   `(else-guard ,@(map (lambda (s) (resolve-expr s env))
+                                                       (cdr g))))
+                                  ((memq (car g) '(repl-det-guard repl-nondet-guard))
+                                   ;; Replicated guard: resolve range and inner guard
+                                   (let* ((var-name (cadr g))
+                                          (range-expr (caddr g))
+                                          (inner-guard (cadddr g))
+                                          (loop-env (make-env env)))
+                                     (env-bind! loop-env var-name `(loop-var ,var-name))
+                                     `(,(car g) ,var-name
+                                       (range ,(resolve-expr (cadr range-expr) env)
+                                              ,(resolve-expr (caddr range-expr) env))
+                                       ,(if (eq? (car inner-guard) 'else-guard)
+                                            `(else-guard ,@(map (lambda (s) (resolve-expr s loop-env))
+                                                                (cdr inner-guard)))
+                                            `(guard ,(resolve-expr (cadr inner-guard) loop-env)
+                                                    ,@(map (lambda (s) (resolve-expr s loop-env))
+                                                           (cddr inner-guard)))))))
+                                  (else
+                                   ;; normal guard: resolve expr + body
+                                   `(guard ,(resolve-expr (cadr g) env)
+                                           ,@(map (lambda (s) (resolve-expr s env))
+                                                  (cddr g))))))
                               (cdr expr))))
 
         ((loop)

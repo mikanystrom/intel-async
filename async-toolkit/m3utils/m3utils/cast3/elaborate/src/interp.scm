@@ -2703,6 +2703,34 @@
 ;; Returns ('sel-done env trace) if a guard fired,
 ;;         ('sel-none env trace) if no guard true.
 
+;; Expand replicated guard elements in a guard list.
+;; (repl-det-guard "i" (range lo hi) (guard expr body))
+;; (repl-nondet-guard "i" (range lo hi) (guard expr body))
+;; Each is expanded to N plain guards with the loop var substituted.
+(define (expand-repl-guards guards env channels)
+  (let loop ((gs guards) (acc '()))
+    (if (null? gs)
+        (reverse acc)
+        (let ((g (car gs)))
+          (if (and (pair? g)
+                   (memq (car g) '(repl-det-guard repl-nondet-guard)))
+              ;; Expand: substitute var for each value in range
+              (let* ((var-name (cadr g))
+                     (range-expr (caddr g))
+                     (template-guard (cadddr g))
+                     (lo (eval-expr (cadr range-expr) env channels))
+                     (hi (eval-expr (caddr range-expr) env channels))
+                     (expanded
+                      (let iloop ((i lo) (eacc '()))
+                        (if (> i hi)
+                            (reverse eacc)
+                            (iloop (+ i 1)
+                                   (cons (sexp-subst-var var-name i template-guard)
+                                         eacc))))))
+                (loop (cdr gs) (append (reverse expanded) acc)))
+              ;; Plain guard or else-guard: keep as-is
+              (loop (cdr gs) (cons g acc)))))))
+
 (define (interp-sel guards env channels trace)
   (interp-sel-nd guards env channels trace))
 
@@ -2726,13 +2754,15 @@
 ;; different guards when multiple are true simultaneously.
 ;; The else guard (if any) is evaluated LAST, after all shuffled guards.
 (define (interp-sel-nd guards env channels trace)
+  ;; Expand replicated guard elements before processing
+  (let ((expanded-guards (expand-repl-guards guards env channels)))
   ;; Separate else-guard from normal guards
-  (let* ((else-guard (let find ((gs guards))
+  (let* ((else-guard (let find ((gs expanded-guards))
                        (cond ((null? gs) #f)
                              ((eq? (car (car gs)) 'else-guard) (car gs))
                              (else (find (cdr gs))))))
          (normal-guards (filter (lambda (g) (not (eq? (car g) 'else-guard)))
-                                guards))
+                                expanded-guards))
          ;; Shuffle normal guards for random evaluation order
          (shuffled (shuffle-list normal-guards)))
     ;; Evaluate shuffled guards, then else if no match
@@ -2759,7 +2789,7 @@
                      (list 'sel-done (env-pop-to-marker (cadr result) marker)
                            (caddr result)))
                     (else result)))
-                (loop (cdr gs))))))))
+                (loop (cdr gs)))))))))
 
 ;; Deterministic selection: exactly 0 or 1 guard must be true.
 ;; If >1 true, raise IMMEDIATE ERROR with guard details.
@@ -2777,9 +2807,11 @@
              (or (eq? v #t) (eq? v 'true))))))
 
 (define (interp-sel-det guards env channels trace)
+  ;; Expand replicated guard elements before processing
+  (let ((expanded-guards (expand-repl-guards guards env channels)))
   ;; Separate else-guards (including (guard (bool-lit true) ...)) from regular
-  (let* ((regular (filter (lambda (g) (not (is-else-guard? g))) guards))
-         (else-g (find is-else-guard? guards)))
+  (let* ((regular (filter (lambda (g) (not (is-else-guard? g))) expanded-guards))
+         (else-g (find is-else-guard? expanded-guards)))
     ;; Evaluate ALL regular guards
     (let eval-all ((gs regular) (idx 0) (true-list '()))
       (if (null? gs)
@@ -2830,7 +2862,7 @@
                  (new-true (if (not (= guard-val 0))
                                (cons (list idx g) true-list)
                                true-list)))
-            (eval-all (cdr gs) (+ idx 1) new-true))))))
+            (eval-all (cdr gs) (+ idx 1) new-true)))))))
 
 ;; Loop: repeat body until all guards false (or forever if no guards)
 ;;

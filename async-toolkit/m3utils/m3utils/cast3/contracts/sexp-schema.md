@@ -353,8 +353,13 @@ where each `block` is one of:
 (seq stmt stmt ...)
 (par stmt stmt ...)
 (sel (guard expr stmt ...) (guard expr stmt ...) ...)
+(det-sel (guard expr stmt ...) (guard expr stmt ...) ...)
 (loop stmt ...)
 (elab-loop "i" range-expr stmt ...)
+
+;; Replicated guard elements (inside sel/det-sel guard lists)
+(repl-det-guard "i" range-expr (guard expr stmt ...))
+(repl-nondet-guard "i" range-expr (guard expr stmt ...))
 (elab-par-loop "i" range-expr stmt ...)
 
 ;; Scheduling pragma
