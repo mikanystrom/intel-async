@@ -109,17 +109,251 @@ names things and describes structure; CHP-3 describes behavior.
 
 \section{Heritage}
 
-CAST-3 inherits its module system from Modula-3: interfaces declare
-contracts, modules implement them, generics parameterize both, and
-progressive revelation of opaque types controls information hiding.
-Unlike Modula-3, CAST-3 requires the filename to match the
-interface name (\texttt{Fetch.cast3} for \texttt{interface Fetch}).
-The behavioral language CHP-3 descends from Hoare's CSP~\cite{hoare} as adapted by
-Alain Martin for VLSI computation, via the Fulcrum/Caltech CSP
-compiler (\texttt{cspc}).
+CASTCHP-3 draws from three lineages: Hoare's communicating
+sequential processes, Martin's adaptation of CSP for VLSI
+design, and Modula-3's module system.  This section introduces
+the key concepts informally, with historical context; the
+formal definitions appear in subsequent chapters.
 
-This manual is the authoritative language definition.  Code follows
-the manual, not the reverse.
+\subsection{Process Decomposition}
+
+The behavioral language CHP was developed initially by Alain
+Martin and his students at Caltech for the design and synthesis
+of asynchronous circuits.  The central method is \emph{process
+decomposition}, whereby a large, complex program is decomposed
+into a communicating network of smaller programs, each written
+in a form of Hoare's CSP with changes to better support
+hardware-oriented programming.  Martin called this language
+\emph{Communicating Hardware Processes}
+(CHP)~\cite{martin86, martin91}.
+
+Process decomposition is a method of program derivation done in
+the spirit of Dijkstra's work: starting from a high-level
+specification (such as an architecture manual for a specific
+computer), the design is progressively decomposed until the
+resulting system consists of communicating processes that
+represent single logic gates.  Since the rendezvous is used for
+synchronization at every level, hardware systems can be
+constructed entirely without explicit clocks.
+
+\subsection{Guarded Commands}
+
+Guarded commands were introduced by Dijkstra~\cite{dijkstra75}
+in 1975 as a reasoning model for nondeterministic programs.
+Hoare's CSP and its descendants use guarded commands for looping
+and branching.  Following Dijkstra and unlike if-else statements
+of the kind introduced in Algol, guarded commands are
+symmetric---there is no particular order in which guards are
+evaluated.
+
+Instead of:
+\begin{lstlisting}
+if e then S0
+else if f then S1
+else S2
+end
+\end{lstlisting}
+Dijkstra introduced the \emph{selection}:
+\begin{lstlisting}
+[ e -> S0
+[] f -> S1
+[] ~e & ~f -> S2
+]
+\end{lstlisting}
+with the semantic difference that if both \texttt{e} and
+\texttt{f} are true, the choice between \texttt{S0} and
+\texttt{S1} is nondeterministic and not determined by the
+syntactic order of the guards.
+
+Activating the selection with no guards true was an error in
+Dijkstra's formulation (equivalent to \texttt{abort}).  Martin
+introduced the idea that the selection instead \emph{blocks}
+until one of the guards becomes true, which in a distributed
+system can happen owing to events external to the process.
+If no guard ever becomes true, the program does not continue---
+that is again equivalent to \texttt{abort}, at least for the
+process that does not continue.
+
+Similarly, Dijkstra introduced the do-loop:
+\begin{lstlisting}
+*[ e -> S0
+[] f -> S1
+]
+\end{lstlisting}
+which repeats until neither \texttt{e} nor \texttt{f} is true,
+and then terminates, using the same nondeterministic selection
+rules until then.
+
+CASTCHP-3 follows Dijkstra and Martin, using Hoare's syntax
+with \texttt{[~]} for selection and \texttt{*[~]} for the
+do-loop.
+
+\subsection{The Rendezvous}
+
+In CHP, program variables are local to each process.  Processes
+communicate entirely through the \emph{rendezvous}, a combined
+synchronization and communication primitive.  The rendezvous is
+a distributed assignment statement.
+
+Consider two processes $P$ and $Q$ where $P$ sends a local
+value $v$ on a port $X$:
+\begin{lstlisting}
+X!v
+\end{lstlisting}
+and $Q$ receives on a port $Y$ into a local variable $w$:
+\begin{lstlisting}
+Y?w
+\end{lstlisting}
+If the ports $P.X$ and $Q.Y$ have been connected together
+(forming a \emph{channel}), then the semantics are:
+\begin{itemize}[nosep]
+\item If $P$ reaches \texttt{X!v} and $Q$ has not reached
+  \texttt{Y?w}, then $P$ is suspended until $Q$ reaches
+  \texttt{Y?w}.
+\item If $Q$ reaches \texttt{Y?w} and $P$ has not reached
+  \texttt{X!v}, then $Q$ is suspended until $P$ reaches
+  \texttt{X!v}.
+\item When both have arrived, the distributed assignment
+  $w := v$ is executed and both processes continue.
+\end{itemize}
+
+These semantics can be modified by the addition of
+\emph{slack} to the channel.  If the channel has slack $n$,
+then the sender can complete $n$ more times than the receiver
+before being suspended, following
+Martin~1981~\cite{martin81}.  Values enter the channel in
+FIFO order.  The simple semantics above illustrate the case
+$n = 0$, \emph{slack-zero} communication.
+
+The explicit synchronization provided by the rendezvous
+allows distributed systems to be built without an additional
+synchronization mechanism such as a clock.
+
+\subsection{The Probe}
+
+The \emph{probe} was introduced by Martin in
+1985~\cite{martin85} and describes a mechanism for reactive
+programming without auxiliary variables.  Consider a process
+that handles inputs from two unrelated places as they arrive,
+on ports \texttt{A} and \texttt{B}.  Simply receiving the inputs
+sequentially:
+\begin{lstlisting}
+A?a ; B?b
+\end{lstlisting}
+will deadlock if only one of the two ports has input arriving.
+The probe solves this.  Written \texttt{\#A}, it is a boolean
+value that is true exactly when performing an action on
+\texttt{A} can proceed without suspension:
+\begin{lstlisting}
+[ #A -> A?a ; (* handle a *)
+[] #B -> B?b  (* handle b *)
+]
+\end{lstlisting}
+
+A reactive process---one that runs forever, waiting for inputs
+and handling each in turn---is written:
+\begin{lstlisting}
+*[[ #A -> A?a ; (* handle a *)
+ [] #B -> B?b  (* handle b *)
+ ]]
+\end{lstlisting}
+This is the standard hardware pattern: \texttt{*[~S~]} where
+$S$ is a selection that blocks until a guard becomes true.
+
+\subsection{Arbitrary-Precision Arithmetic}
+
+When describing hardware, neither fixed-width types (as in Java
+or C) nor machine-dependent types (as in traditional Modula-3)
+are appropriate: we are describing a new machine, so there is
+no justification for tying data types to existing hardware.
+Furthermore, arithmetic expressions contain anonymous
+intermediate values whose widths are difficult to predict.
+
+CASTCHP-3 takes the approach that all expressions use
+arbitrary-precision (unbounded) integer arithmetic, but
+variables have specified precision with explicit bit widths.
+The rules for expressions are simple (arbitrary precision),
+and the designer specifies the exact width of registers and
+wires.  Truncation or range checking happens at assignment,
+not during computation.
+
+\subsection{Modula-3}
+
+CAST-3's structural layer---interfaces, modules, generics,
+opaque types, and progressive revelation---comes from
+Modula-3~\cite{srcrr52}.  Modula-3 was designed at Digital
+Equipment Corporation's Systems Research Center by
+Cardelli, Donahue, Glassman, Jordan, Kalsow, and
+Nelson~\cite{cardelli89}.  It introduced structural type
+equivalence, a clean separation of interface from
+implementation, and a practical approach to information hiding
+through opaque types and revelations.
+
+CAST-3 adapts these mechanisms for hardware description:
+interfaces declare the contract of a hardware component
+(its ports, types, and procedures), and modules implement
+that contract with CHP process bodies, structural wiring
+(\texttt{subcells}), and production rules (\texttt{prs}).
+
+Unlike Modula-3, CAST-3 requires one interface and one module
+per file, with the filename matching the interface name
+(\texttt{Fetch.cast3} for \texttt{interface Fetch}).  Parameter
+passing for procedures uses M3's \texttt{VAR} semantics for
+\texttt{+} and \texttt{+-} modes, departing from FCSP's
+value-result.
+
+\subsection{FCSP: Fulcrum CSP}
+
+The Fulcrum CSP language was developed at Fulcrum Microsystems
+in the early 2000s and continued at Intel after the company's
+acquisition.  FCSP extended Martin's CHP with arbitrary-precision
+integer arithmetic, structured types (packed records with
+specified bit layout), functions with value-result parameter
+passing, and the probe.  The language was used to design and
+verify multiple generations of high-speed Ethernet switch chips.
+
+The Fulcrum CSP compiler (\texttt{cspc}) was written in Scheme
+by Mika Nystr\"om at Intel Labs in 2025, targeting Modula-3 as
+the output format.  The FCSP reference manual~\cite{fcsp}
+documents the language as implemented by that compiler.
+
+CHP-3 inherits FCSP's expression syntax, channel semantics,
+guarded commands, and operator definitions where the two
+languages overlap.  Intentional departures from FCSP are
+documented in~\S\ref{sec:departures}.
+
+\subsection{Synthesizable Subset}
+
+CASTCHP-3 is intended to describe the behavior of hardware
+systems from a very high level of specification down to
+highly decomposed systems at the level of individual logic
+gates.  The language itself makes no special distinction
+between constructs that are ``easy'' or ``difficult'' to
+realize in circuitry.  An implementation may declare that a
+certain part of the language is \emph{synthesizable}, meaning
+that designs using only that subset can be automatically
+compiled to an efficient hardware realization.  This
+distinction is entirely part of a given implementation and
+is not covered in this manual.
+
+\subsection{Perspective}
+
+The vast majority of chip design today uses variants of the
+Verilog language.  Verilog shares some fundamental aspects with
+CHP: both allow descriptions with high levels of concurrency,
+and both make it difficult to allocate storage dynamically.
+However, Verilog's wide variety of computational models makes
+it extremely difficult to reason about communication between
+system modules.  CHP provides specific, restricted
+communication constructs---the rendezvous and the probe---which
+lead to highly structured communicating processes.  Unlike
+Verilog, where the designer specifies sequencing at every gate,
+CHP abstracts sequencing into the implementation of the
+rendezvous.
+
+\subsection{This Manual}
+
+This manual is the authoritative language definition.
 
 \section{Key Design Decisions (Rework)}
 
@@ -267,9 +501,16 @@ The following decisions supersede the original draft manual:
 
 \item \textbf{FROM I IMPORT X supported.}
   Selective import brings a single name into scope unqualified.
+
+\item \added{\textbf{Type system orthogonal to module system.}
+  Type rules (declaration, revelation, subtyping, equivalence) do
+  not depend on whether a declaration appears in an interface or a
+  module.  The module system controls visibility; the type system
+  controls semantics.}
 \end{enumerate}
 
 \section{Intentional Departures from M3 and FCSP}
+\label{sec:departures}
 \index[general]{intentional departures}
 \index[general]{extends|see{intentional departures}}
 \index[general]{replace|see{intentional departures}}
@@ -425,18 +666,17 @@ The boundary is syntactically clear: the braces of
 \keyword{chp\{\}} mark the transition.  Everything outside is
 elaboration; everything inside is execution.
 
-% Revised: was a single mixed paragraph; now split for clarity.
-Three elaboration-time constructs are permitted inside
-\keyword{chp\{\}}: parallel replication
-(\texttt{(, i:N:body)}), replicated deterministic selection
-(\texttt{([] i:N: g -> S)}), and replicated nondeterministic
-selection (\texttt{(: i:N: g -> S)}).  All three require a
-constant bound and are fully unrolled before execution begins.
+The only elaboration-time construct permitted inside
+\keyword{chp\{\}} is parallel replication
+(\texttt{(, i:N:body)}), which requires a constant bound
+and is fully unrolled before execution begins.
 
-All other parenthesized loop forms --- sequential counted loops
-(\texttt{(; i:N:body)}) and reduce expressions
-(\texttt{(+ i:N:expr)}, etc.) --- are runtime constructs and
-do not require constant~$N$.
+All other parenthesized forms --- sequential counted loops
+(\texttt{(; i:N:body)}), reduce expressions
+(\texttt{(+ i:N:expr)}, etc.), and replicated selection
+(\texttt{([] i:N: g -> S)}, \texttt{(: i:N: g -> S)}) ---
+are runtime constructs.  $N$ is evaluated once at entry
+and need not be a constant.
 
 
 %======================================================================
@@ -472,14 +712,15 @@ assume      b2i         begin       bitsize   bits      bool
 by          bytesize    channel     chp       const
 decode      div         else        end       env       exports
 external    false       first       from
-ghost       gray        guarantee
+ghost       ghost_map   ghost_option ghost_seq ghost_set gray
+guarantee
 i2b         import      in          int       interface invariant
-last        log2        map         max       min       mod
+last        log2        max         min       mod
 module      nat         new         nil       none
-of          onehot      option      ord       override
+of          onehot      ord         override
 pack        port        pragma      pred      print     procedure
 process     prs         record      rep       represents reveal
-sbits       seq         set         shared    skip      some
+sbits       set         shared      skip      some
 string      subcells    succ        task      to        true
 type        unpack      val         var
 \end{lstlisting}
@@ -761,19 +1002,26 @@ design may use unbounded integers on channels.  The synthesizer
 enforces the restriction, not the elaborator.
 
 \section{Default Initializers}
+\label{sec:default-init}
 \index[general]{default initializer}
 
+The default initializer for any type is 0 if the type
+includes~0; otherwise it is \texttt{first(T)}.
+
 \begin{center}
-\begin{tabular}{ll}
+\begin{tabular}{lll}
 \toprule
-Type & Default \\
+Type & Default & Rationale \\
 \midrule
-\keyword{nat}, \keyword{int}, \keyword{bits}, \keyword{sbits} & \replaced{\texttt{first(T)}}{0} \\
-\keyword{bool} & \keyword{false} \\
-\keyword{string} & \texttt{""} \\
-Enumeration & \texttt{first(T)} \\
-Record & Per-field defaults \\
-Array & Per-element defaults \\
+\keyword{nat[8]} (\texttt{nat[0..255]}) & 0 & Includes 0 \\
+\keyword{bits[32]} & 0 & Includes 0 \\
+\keyword{int} & 0 & Includes 0 \\
+\keyword{nat[5..10]} & 5 & Does not include 0; \texttt{first(T)} \\
+\keyword{bool} & \keyword{false} & \texttt{false} = 0 \\
+\keyword{string} & \texttt{""} & \\
+Enumeration & \texttt{first(T)} & First value (ordinal 0) \\
+Record & Per-field defaults & Each field per this table \\
+Array & Per-element defaults & Each element per this table \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -849,8 +1097,7 @@ end;
 \end{lstlisting}
 
 If no initializer is given, the field gets the type's default
-(0 for integers, \keyword{false} for bool, \texttt{""} for string,
-\texttt{first(T)} for enumerations).
+value (see~\S\ref{sec:default-init}).
 
 Fields are accessed with dot notation.
 \texttt{e.f} is a writable designator if \texttt{e} is writable:
@@ -1124,8 +1371,9 @@ var y : HalfFP.fp_struct;  (* qualified type *)
 
 Qualified types access exports of imported interfaces via dot.
 
-Additional types (\keyword{seq of}, \keyword{set of},
-\keyword{map from}~$K$~\keyword{to}~$V$, \keyword{option})
+\replaced{Additional types (\keyword{ghost\_seq of}, \keyword{ghost\_set of},
+\keyword{ghost\_map from}~$K$~\keyword{to}~$V$, \keyword{ghost\_option})}{Additional types (\keyword{seq of}, \keyword{set of},
+\keyword{map from}~$K$~\keyword{to}~$V$, \keyword{option})}
 are available only for ghost variables;
 see~\S\ref{ch:ghost}.
 
@@ -1287,6 +1535,30 @@ Modula-3 mechanism for information hiding.
 
 The only legal opaque type bound is \texttt{process(...)}.
 Non-process opaque types are not supported.
+
+% BEGIN ADDED (#20): Process type subtyping
+\subsection{Process Type Subtyping}
+\index[general]{process type!subtyping}
+\index[general]{subtyping!process type}
+\index[general]{task!inheritance}
+
+\added{An opaque process type may name an existing process type as its
+bound:}
+
+\begin{lstlisting}
+type T <: Buffer(W).T;
+\end{lstlisting}
+
+\added{T inherits the ports and tasks of its bound.  The module providing
+T's body may add new tasks or override inherited tasks, but may not
+add ports.  This is analogous to M3's object type inheritance
+(SRC-RR-52~\cite{srcrr52} \S2.2.9): ports correspond to data fields
+(fixed by the type declaration), tasks correspond to methods
+(overridable by subtypes).}
+
+\added{The anonymous form \texttt{type T <: process (...)} remains
+legal --- it is the base case, analogous to M3's \texttt{ROOT}.}
+% END ADDED (#20)
 
 \section{Example}
 
@@ -1479,12 +1751,18 @@ Rules:
 \keyword{exports} and \keyword{reveal} serve different purposes:
 \begin{itemize}[nosep]
 \item \texttt{exports I(W)} --- ``I provide procedure bodies
-  and type revelations for I(W).  I am I's backing module.
+  for I(W).  I am I's backing module.
   No one else may export I.''
 \item \texttt{reveal T <: I(W).T} --- ``my type T has compatible
   ports with I's T.  I am not I's backing module.  Many modules
   may claim this.''
 \end{itemize}
+
+\added{Type revelations (\keyword{reveal}) are not restricted
+to the backing module.  A \keyword{reveal} may appear in any
+interface or module where the opaque type name is visible.
+The module system controls visibility; the type system controls
+semantics.  The two are orthogonal.}
 
 \subsection{Module-Private Declarations}
 % was: Constant and Procedure Visibility
@@ -1754,10 +2032,22 @@ This form brings names into scope without qualification.
   \texttt{interface X}.  No case conversion is applied.
 \item Imports are resolved at elaboration time.  Import
   triggers elaboration of the found file.
-\item Circular imports are rejected.  \added{The granularity
-  of cycle detection is file-level: if \texttt{A.cast3}
-  imports \texttt{B.cast3} and \texttt{B.cast3} imports
-  \texttt{A.cast3}, elaboration fails.}
+% was: file-level cycle detection. Now: interface-level type dependency.
+\item Circular type dependencies are rejected.
+  The dependency graph is on \emph{fully instantiated}
+  interface names.  A cycle among instantiated interfaces
+  (e.g., \texttt{A} depends on \texttt{B} which depends on
+  \texttt{A}) is a static error.  Mutual imports at the file
+  level are legal as long as the interface-level type
+  dependencies do not form a cycle.
+  A generic interface may depend on itself at a different
+  instantiation: \texttt{Pipeline(N)} importing
+  \texttt{Pipeline(N-1)} is a finite chain, not a cycle.
+  If the chain does not terminate (no base case), the
+  elaborator diverges --- no termination proof is required.
+  But \texttt{Pipeline(N)} depending (directly or
+  indirectly) on \texttt{Pipeline(N)} --- the same
+  instantiation --- is a cycle and must be rejected.
 \item Imports appear only at the top level of interfaces and modules.
 \item Deriving an interface causes the elaborator to
   instantiate the backing module.
@@ -1847,8 +2137,7 @@ procedure decode(-a : nat; +result : nat; +-mem : dmem_t) : bool;
   (M3 \texttt{VAR} semantics; see SRC-RR-52~\cite{srcrr52}~\S3, p.~19).
   Exact type match required.
   In the procedure prolog, the aliased variable is initialized
-  to the type's default value per the standard initialization
-  rules (\S\ref{sec:assignability}).
+  to the type's default value (see~\S\ref{sec:default-init}).
   Signature initializers (\texttt{:= expr}) are not permitted
   on \texttt{+} formals, following M3 (SRC-RR-52~\cite{srcrr52}~\S2, p.~10).
   The actual must be a writable designator (variable, array element,
@@ -1985,6 +2274,14 @@ compiler must be able to fully expand every task call without
 encountering a cycle.
 
 \added{%
+\textbf{Tasks at the top of the CHP body only.}  Tasks are
+declared at the top of the \texttt{chp\{\}} body, before any variable
+declarations.  They can see the ports of the enclosing process,
+generic parameters, and module-level types and constants.  They
+cannot see runtime variable declarations.
+}
+
+\added{%
 \textbf{Procedures may not call tasks.}  This cleanly separates
 the two worlds: procedures are pure computation (no channel access);
 tasks have channel access.  If a procedure could call a task, it
@@ -2058,6 +2355,11 @@ before the binding name.  See~\S\ref{ch:types} for arrays of ports.
 \section{Process Implementation}
 \index[general]{process!implementation}
 
+Process bodies (\keyword{chp}, \keyword{subcells}, \keyword{prs},
+\keyword{env} blocks) may only appear in modules.  Interfaces
+declare process types; modules provide the implementation.
+This follows M3's separation of declaration and implementation.
+
 In a module, via \keyword{reveal}:
 
 \begin{lstlisting}
@@ -2114,10 +2416,7 @@ opaque declaration.  They add no new information; they serve
 only as documentation at the definition site.
 
 Both forms are natural consequences of the type/reveal
-distinction --- no additional mechanism is needed.  \added{The
-type system is orthogonal to the module system: type rules
-(declaration, revelation, subtyping, equivalence) do not depend
-on whether the declaration appears in an interface or a module.}
+distinction --- no additional mechanism is needed.
 
 \section{Shared Variables}
 \index[general]{shared variable}
@@ -2201,20 +2500,36 @@ is implementation-defined.  Proving that shared variables are
 used correctly (no races, stability when needed) is the designer's
 responsibility and is discharged in Lean.}
 
-\subsection{Array Form}
+\subsection{Atomicity}
+
+A single \keyword{shared} variable is atomic: reads and writes
+are indivisible, regardless of the type's width.  Three forms
+are distinguished:
 
 \begin{lstlisting}
--lookup : array [0..15] of shared bits[8]
+-x      : shared bits[32]                   (* atomic *)
+-lookup : array [0..15] of shared bits[8]   (* per-element atomic *)
+-block  : shared array [0..15] of bits[8]   (* whole-array atomic *)
 \end{lstlisting}
 
-Same as port arrays --- \keyword{shared}~\texttt{T} is a type
-constructor, \texttt{array~[...]~of~shared~T} is natural.
+\begin{itemize}[nosep]
+\item \texttt{shared T} --- one atomic shared variable of type T.
+\item \texttt{array [...] of shared T} --- each element is
+  independently atomic; the array as a whole is not.
+\item \texttt{shared array [...] of T} --- the entire array is
+  one atomic shared variable; a read or write touches the whole
+  array indivisibly.
+\end{itemize}
 
 \subsection{Synthesis}
 
 A shared variable synthesizes as a plain wire or bus --- no
-handshake logic.  If all connections are read-only except one
-constant writer, the synthesizer may optimize it to a constant.
+handshake logic.  Only \texttt{shared bits[1]} (a single shared
+bit) is guaranteed to synthesize correctly with current tools.
+Wider atomic shared variables and shared arrays are legal in the
+language but may not be synthesizable.  Synthesis of shared
+variables targets designs that follow FCSP's shared-variable
+semantics or a restricted style subset.
 
 \section{PRS Blocks}
 \index[general]{PRS}
@@ -2306,17 +2621,12 @@ without \keyword{begin}...\keyword{end} is not legal.}{Variables may be declared
 A \keyword{var} inside \texttt{*[...]} gets a fresh instance
 each iteration.}
 If no initializer is given, the variable is initialized to
-\replaced{\texttt{first(T)} --- the first value of its type.
-For \texttt{nat[5..10]}, the default is~5.
-No explicit initializer is required; the default initializer
-table (Section~\ref{sec:assignability}) applies uniformly.}{the
-\emph{first} value of its type (0 for naturals, \texttt{first(T)}
-for enumerations).  For ranges not including~0, an explicit
-initializer is required.}
+its type's default value (see~\S\ref{sec:default-init}).
 
 \added{The prolog initialization of \texttt{+} parameters is a special
 case of variable initialization.  When a \texttt{+} formal is bound,
-the aliased variable is initialized to its type default before the
+the aliased variable is initialized to its type's default value
+(see~\S\ref{sec:default-init}) before the
 procedure body executes.  This follows the same rules as variable
 initialization (\S\ref{sec:assignability}).}
 
@@ -2705,7 +3015,7 @@ The deterministic form expands to
 \texttt{[ g(0) -> S(0) [] g(1) -> S(1) [] \ldots{} ]};
 the nondeterministic form expands to
 \texttt{[ g(0) -> S(0) : g(1) -> S(1) : \ldots{} ]}.
-$N$ must be an elaboration-time constant.
+$N$ is evaluated once at entry and need not be a constant.
 
 \added{Example with enclosing selection:}
 \begin{lstlisting}
@@ -3434,9 +3744,10 @@ an elaboration error.}
 \index[syntax]{assume@\texttt{assume}}
 \index[syntax]{guarantee@\texttt{guarantee}}
 \index[syntax]{invariant@\texttt{invariant}}
-\index[syntax]{option@\texttt{option}!ghost type}
-\index[syntax]{seq@\texttt{seq of}!ghost type}
-\index[syntax]{map@\texttt{map from ... to}!ghost type}
+\index[syntax]{ghost\_option@\texttt{ghost\_option}!ghost type}
+\index[syntax]{ghost\_seq@\texttt{ghost\_seq of}!ghost type}
+\index[syntax]{ghost\_map@\texttt{ghost\_map from ... to}!ghost type}
+\index[syntax]{ghost\_set@\texttt{ghost\_set of}!ghost type}
 \label{ch:ghost}
 %======================================================================
 
@@ -3456,51 +3767,58 @@ ghost state.  Ghost assignments may freely read real variables.
 
 \subsection{Ghost Types: Sequences and Sets}
 \index[general]{ghost type}
-\index[general]{type!seq}
-\index[general]{type!map}
-\index[general]{type!option}
+\index[general]{type!ghost\_seq}
+\index[general]{type!ghost\_map}
+\index[general]{type!ghost\_option}
+\index[general]{type!ghost\_set}
 
 Four types are available only in ghost declarations:
 
 \begin{lstlisting}
-ghost var trace   : seq of nat;       (* sequence of values *)
-ghost var pending : set of nat[0..31]; (* finite set *)
+\replaced{ghost var trace   : ghost_seq of nat;       (* sequence of values *)
+ghost var pending : ghost_set of nat[0..31]; (* finite set *)}{ghost var trace   : seq of nat;       (* sequence of values *)
+ghost var pending : set of nat[0..31]; (* finite set *)}
 \end{lstlisting}
 
-\textbf{Sequences} (\keyword{seq of} $T$) model ordered traces.
+\replaced{\textbf{Sequences} (\keyword{ghost\_seq of} $T$) model ordered traces.}{%
+\textbf{Sequences} (\keyword{seq of} $T$) model ordered traces.}
 Operations: \texttt{append(s, x)}, \texttt{len(s)},
 \texttt{concat(a, b)}, \texttt{seq\_empty()}.
 
-\textbf{Sets} (\keyword{set of} $T$) model unordered collections.
+\replaced{\textbf{Sets} (\keyword{ghost\_set of} $T$) model unordered collections.}{%
+\textbf{Sets} (\keyword{set of} $T$) model unordered collections.}
 Operations: \texttt{set\_insert(s, x)}, \texttt{set\_remove(s, x)},
 \texttt{member(x, s)}, \texttt{card(s)}, \texttt{set\_empty()}.
 
-\textbf{Maps} (\keyword{map from} $K$ \keyword{to} $V$) model key-value
+\replaced{\textbf{Maps} (\keyword{ghost\_map from} $K$ \keyword{to} $V$) model key-value}{%
+\textbf{Maps} (\keyword{map from} $K$ \keyword{to} $V$) model key-value}
 lookup structures (abstract memories, register files).
 Operations: \texttt{map\_put(m, k, v)}, \texttt{map\_get(m, k)},
 \texttt{map\_has(m, k)}, \texttt{map\_empty()}.
 
 \added{Example:}
 \begin{lstlisting}
-ghost var cache : map from nat to word;
+\replaced{ghost var cache : ghost_map from nat to word;}{ghost var cache : map from nat to word;}
 ghost cache := map_put(cache, addr, data);
 ghost var hit := map_has(cache, addr);
 \end{lstlisting}
 
-\textbf{Options} (\keyword{option} $T$) model nullable values.
+\replaced{\textbf{Options} (\keyword{ghost\_option} $T$) model nullable values.}{%
+\textbf{Options} (\keyword{option} $T$) model nullable values.}
 Operations: \texttt{some(x)}, \texttt{none}, \texttt{unwrap(o)},
 \texttt{is\_some(o)}, \texttt{is\_none(o)}.
 
 \added{Example:}
 \begin{lstlisting}
-ghost var pending : option nat := none;
+\replaced{ghost var pending : ghost_option nat := none;}{ghost var pending : option nat := none;}
 ghost pending := some(42);
 ghost var val := unwrap(pending);  (* 42 *)
 \end{lstlisting}
 
 These types may not appear in non-ghost variable declarations.
-In Lean extraction, \texttt{seq of nat} maps to \texttt{List Nat}
-and \texttt{set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.
+\replaced{In Lean extraction, \texttt{ghost\_seq of nat} maps to \texttt{List Nat}
+and \texttt{ghost\_set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.}{In Lean extraction, \texttt{seq of nat} maps to \texttt{List Nat}
+and \texttt{set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.}
 
 % BEGIN ADDED (F35): Ghost operation formal signatures
 \added{\textbf{Ghost operation signatures.}}
@@ -3511,30 +3829,30 @@ and \texttt{set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.
 Signature & Description \\
 \midrule
 \multicolumn{2}{l}{\emph{Sequences}} \\
-\texttt{append(-s : seq of T; -x : T) : seq of T} & Append element \\
-\texttt{len(-s : seq of T) : nat} & Length \\
-\texttt{concat(-a : seq of T; -b : seq of T) : seq of T} & Concatenate \\
-\texttt{seq\_empty() : seq of T} & Empty sequence \\
+\texttt{append(-s : ghost\_seq of T; -x : T) : ghost\_seq of T} & Append element \\
+\texttt{len(-s : ghost\_seq of T) : nat} & Length \\
+\texttt{concat(-a : ghost\_seq of T; -b : ghost\_seq of T) : ghost\_seq of T} & Concatenate \\
+\texttt{seq\_empty() : ghost\_seq of T} & Empty sequence \\
 \midrule
 \multicolumn{2}{l}{\emph{Sets}} \\
-\texttt{set\_insert(-s : set of T; -x : T) : set of T} & Insert element \\
-\texttt{set\_remove(-s : set of T; -x : T) : set of T} & Remove element \\
-\texttt{member(-x : T; -s : set of T) : bool} & Membership test \\
-\texttt{card(-s : set of T) : nat} & Cardinality \\
-\texttt{set\_empty() : set of T} & Empty set \\
+\texttt{set\_insert(-s : ghost\_set of T; -x : T) : ghost\_set of T} & Insert element \\
+\texttt{set\_remove(-s : ghost\_set of T; -x : T) : ghost\_set of T} & Remove element \\
+\texttt{member(-x : T; -s : ghost\_set of T) : bool} & Membership test \\
+\texttt{card(-s : ghost\_set of T) : nat} & Cardinality \\
+\texttt{set\_empty() : ghost\_set of T} & Empty set \\
 \midrule
 \multicolumn{2}{l}{\emph{Maps}} \\
-\texttt{map\_put(-m : map from K to V; -k : K; -v : V) : map from K to V} & Insert/update \\
-\texttt{map\_get(-m : map from K to V; -k : K) : V} & Lookup \\
-\texttt{map\_has(-m : map from K to V; -k : K) : bool} & Key presence \\
-\texttt{map\_empty() : map from K to V} & Empty map \\
+\texttt{map\_put(-m : ghost\_map from K to V; -k : K; -v : V) : ghost\_map from K to V} & Insert/update \\
+\texttt{map\_get(-m : ghost\_map from K to V; -k : K) : V} & Lookup \\
+\texttt{map\_has(-m : ghost\_map from K to V; -k : K) : bool} & Key presence \\
+\texttt{map\_empty() : ghost\_map from K to V} & Empty map \\
 \midrule
 \multicolumn{2}{l}{\emph{Options}} \\
-\texttt{some(-x : T) : option T} & Wrap value \\
-\texttt{none : option T} & No value \\
-\texttt{unwrap(-o : option T) : T} & Extract value \\
-\texttt{is\_some(-o : option T) : bool} & Test for value \\
-\texttt{is\_none(-o : option T) : bool} & Test for absence \\
+\texttt{some(-x : T) : ghost\_option T} & Wrap value \\
+\texttt{none : ghost\_option T} & No value \\
+\texttt{unwrap(-o : ghost\_option T) : T} & Extract value \\
+\texttt{is\_some(-o : ghost\_option T) : bool} & Test for value \\
+\texttt{is\_none(-o : ghost\_option T) : bool} & Test for absence \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -3668,14 +3986,15 @@ assume      b2i         begin       bitsize   bits      bool
 by          bytesize    channel     chp       const
 decode      div         else        end       env       exports
 external    false       first       from
-ghost       gray        guarantee
+ghost       ghost_map   ghost_option ghost_seq ghost_set gray
+guarantee
 i2b         import      in          int       interface invariant
-last        log2        map         max       min       mod
+last        log2        max         min       mod
 module      nat         new         nil       none
-of          onehot      option      ord       override
+of          onehot      ord         override
 pack        port        pragma      pred      print     procedure
 process     prs         record      rep       represents reveal
-sbits       seq         set         shared    skip      some
+sbits       set         shared      skip      some
 string      subcells    succ        task      to        true
 type        unpack      val         var
 \end{lstlisting}
@@ -3832,7 +4151,12 @@ non-terminals in \nonterminal{italic}.
 \section{Process Body}
 
 \begin{grammar}
-<process\_body> ::= \{ <process\_block> \}
+<process\_body> ::= \{ <proc\_or\_task\_decl> \} \{ <process\_block> \}
+
+<proc\_or\_task\_decl> ::= <proc\_decl>
+\alt <task\_decl>
+\alt <type\_decl>
+\alt <const\_decl>
 
 <process\_block> ::= `chp' `\{' <chp\_body> `\}'
 \alt `subcells' `\{' \{ <subcells\_stmt> \} `\}'
@@ -3880,9 +4204,10 @@ non-terminals in \nonterminal{italic}.
 \alt `represents' <type\_expr> `as' <encoding>
 \alt `port' <type\_expr>
 \alt `shared' <type\_expr>
-\alt `seq' `of' <type\_expr>
-\alt `map' `from' <type\_expr> `to' <type\_expr>
-\alt `option' <type\_expr>
+\alt `ghost\_seq' `of' <type\_expr>
+\alt `ghost\_set' `of' <type\_expr>
+\alt `ghost\_map' `from' <type\_expr> `to' <type\_expr>
+\alt `ghost\_option' <type\_expr>
 \alt <ident>
 \alt <ident> `.' <ident>
 \alt <ident> `(' <actual\_list> `)' `.' <ident>
@@ -3992,7 +4317,6 @@ non-terminals in \nonterminal{italic}.
 <block\_decl> ::= <var\_decl>
 \alt <ghost\_var\_chp>
 \alt <proc\_decl>
-\alt <task\_decl>
 \alt <type\_decl>
 \alt <const\_decl>
 
@@ -4447,6 +4771,31 @@ A.W.~Roscoe.
 \emph{The Theory and Practice of Concurrency}.
 Prentice Hall, 1998.
 Failures--divergences model for CSP refinement.
+
+\bibitem{martin85}
+A.J.~Martin.
+The probe: An addition to communication primitives.
+\emph{Information Processing Letters}, 20:125--130, 1985.
+
+\bibitem{martin86}
+A.J.~Martin.
+Compiling communicating processes into delay-insensitive VLSI circuits.
+\emph{Distributed Computing}, 1, 1986.
+
+\bibitem{martin91}
+A.J.~Martin.
+Synthesis of Asynchronous VLSI Circuits.
+Caltech Computer Science Technical Report CS-TR-93-28, 1991.
+
+\bibitem{nelson91}
+G.~Nelson, editor.
+\emph{Systems Programming with Modula-3}.
+Prentice Hall, 1991.
+
+\bibitem{hoare78}
+C.A.R.~Hoare.
+Communicating sequential processes.
+\emph{Communications of the ACM}, 21(8):666--677, 1978.
 
 \end{thebibliography}
 
