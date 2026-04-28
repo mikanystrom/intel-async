@@ -378,6 +378,7 @@ top_list: { val : TEXT; }
 
 top_level: { val : TEXT; }
   interface     {
+    IF NOT Text.Equal($1, $4) THEN self.getLex().error("end name " & Q($4) & " does not match interface " & Q($1)) END;
     IF Text.Empty($2) THEN
       $$.val := "  (interface " & Q($1) & "\n" & $3 & ")"
     ELSE
@@ -385,13 +386,14 @@ top_level: { val : TEXT; }
     END
   }
   module        {
+    IF NOT Text.Equal($1, $4) THEN self.getLex().error("end name " & Q($4) & " does not match module " & Q($1)) END;
     VAR exports := $2;
     BEGIN
       IF Text.Empty(exports) THEN exports := Q($1) END;
       $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
     END
   }
-  derived_intf  { $$.val := "  (interface-inst " & Q($1) & " " & $2 & "\n" & $3 & ")" }
+  derived_intf  { IF NOT Text.Equal($1, $4) THEN self.getLex().error("end name " & Q($4) & " does not match interface " & Q($1)) END; $$.val := "  (interface-inst " & Q($1) & " " & $2 & "\n" & $3 & ")" }
 
 opt_params: { val : TEXT; }
   empty  { $$.val := "" }
