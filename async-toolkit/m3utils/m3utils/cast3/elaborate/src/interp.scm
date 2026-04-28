@@ -918,7 +918,10 @@
                (if (eq? cval *env-not-found*)
                    (error (string-append "Undefined variable: " name))
                    cval))
-             val))))
+             ;; Unwrap const-binding to get the value
+             (if (and (pair? val) (eq? (car val) 'const-binding))
+                 (cadr val)
+                 val)))))
 
     ;; Arithmetic
     ((eq? (car expr) 'add)
@@ -1930,6 +1933,13 @@
             (val (eval-expr init-expr env channels)))
        (list 'done (env-set env name val) trace)))
 
+    ;; Constant declaration: (const-def name expr)
+    ;; Bind as const-binding so assignment is rejected.
+    ((eq? (car stmt) 'const-def)
+     (let* ((name (cadr stmt))
+            (val (eval-expr (caddr stmt) env channels)))
+       (list 'done (env-set env name `(const-binding ,val)) trace)))
+
     ;; Assignment: (assign lhs rhs)
     ;; Supports ident and array-access lvalues.
     ((eq? (car stmt) 'assign)
@@ -1944,6 +1954,11 @@
                      raw-val)))
        (cond
          ((eq? (car lhs) 'ident)
+          ;; Check for assignment to const
+          (let ((cur (env-lookup env (cadr lhs))))
+            (if (and (pair? cur) (eq? (car cur) 'const-binding))
+                (error (string-append "Semantic error: assignment to constant '"
+                                      (cadr lhs) "'."))))
           (env-update! env (cadr lhs) val)
           (list 'done env trace))
          ((eq? (car lhs) 'array-access)
@@ -2271,6 +2286,12 @@
                        ((and (pair? d) (eq? (car d) 'ghost-var-decl-init))
                         (let ((val (eval-expr (cadddr d) e channels)))
                           (decl-loop (cdr ds) (env-set e (cadr d) val))))
+                       ;; const-def: bind as read-only constant
+                       ((and (pair? d) (eq? (car d) 'const-def))
+                        (let ((val (eval-expr (caddr d) e channels)))
+                          (decl-loop (cdr ds)
+                                     (env-set e (cadr d)
+                                              `(const-binding ,val)))))
                        ;; chp-proc-def: register in proc table
                        ((and (pair? d) (eq? (car d) 'chp-proc-def))
                         (let* ((name (cadr d))

@@ -1,0 +1,19 @@
+(* Constants inside CHP var/begin/end blocks *)
+interface ConstInChp;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ConstInChp.
+
+module ConstInChp;
+  reveal T = process
+    chp {
+      var
+        const MASK = 15;
+        x : nat[8];
+      begin
+        L?x;
+        R!(x & MASK)
+      end
+    }
+  end;
+begin
+end ConstInChp.

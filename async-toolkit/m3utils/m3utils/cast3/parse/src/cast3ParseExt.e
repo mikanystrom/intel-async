@@ -765,6 +765,7 @@ var_block_item: { val : TEXT; }
   ghost         { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")" }
   ghost_init    { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
   ghost_infer   { $$.val := "(ghost-var-decl-infer " & $1 & " " & $2 & ")" }
+  const_decl    { $$.val := "(const-def " & Q($1) & " " & $2 & ")" }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }

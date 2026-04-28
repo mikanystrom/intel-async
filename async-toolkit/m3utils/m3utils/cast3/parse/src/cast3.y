@@ -343,6 +343,7 @@ var_block_item:
   ghost                    T_GHOST T_VAR ident_list ':' type_expr ';'
   ghost_init               T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
   ghost_infer              T_GHOST T_VAR ident_list T_ASSIGN expr ';'
+  const_decl               T_CONST T_IDENT '=' expr ';'
 
 guard_list:
   single                   guard

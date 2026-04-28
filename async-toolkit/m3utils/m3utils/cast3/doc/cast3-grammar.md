@@ -313,6 +313,10 @@ var_decl =
 ghost_var_chp_decl =
     GHOST VAR ident_list ':' type_expr [ '=' expr ] .
 
+(* Constants may appear in CHP var blocks (VAR ... BEGIN ... END).
+   The value must be a compile-time constant expression.
+   Assignment to a constant is a semantic error. *)
+
 assign_stmt =
     lvalue ':' '=' expr
   | lvalue compound_assign_op expr .

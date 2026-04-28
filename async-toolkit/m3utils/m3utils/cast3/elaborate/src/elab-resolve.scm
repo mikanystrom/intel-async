@@ -413,6 +413,12 @@
                            ,resolved-ty
                            ,(resolve-expr (cadddr expr) env))))
 
+        ;; const-def inside CHP: evaluate at elaboration time, bind read-only
+        ((const-def)
+         (let ((val (eval-const (caddr expr) env)))
+           (env-bind! env (cadr expr) `(const-def ,(cadr expr) ,val))
+           `(const-def ,(cadr expr) ,val)))
+
         ((ghost-var-decl)
          `(ghost-var-decl ,(cadr expr) ,(resolve-type (caddr expr) env)))
 
@@ -422,6 +428,14 @@
                                ,(resolve-expr (cadddr expr) env)))
 
         ((assign ghost-assign)
+         ;; Check: assignment to const is an error
+         (let ((lhs (cadr expr)))
+           (if (and (pair? lhs) (eq? (car lhs) 'ident))
+               (let ((v (env-lookup env (cadr lhs))))
+                 (if (and v (pair? v) (eq? (car v) 'const-def))
+                     (elab-error (string-append
+                      "Semantic error: assignment to constant '"
+                      (cadr lhs) "'."))))))
          `(,tag ,(resolve-expr (cadr expr) env)
                 ,(resolve-expr (caddr expr) env)))
 
@@ -1061,6 +1075,12 @@
                 (init (resolve-expr (cadddr decl) env)))
            (env-bind! env (cadr decl) ty)
            `(ghost-var-decl-init ,(cadr decl) ,ty ,init)))
+        ((const-def)
+         ;; Constant declaration inside block scope — evaluate at elaboration time
+         (let* ((name (cadr decl))
+                (val (eval-const (caddr decl) env)))
+           (env-bind! env name `(const-def ,name ,val))
+           `(const-def ,name ,val)))
         ((chp-proc-def)
          ;; Procedure declaration inside block scope
          (let* ((name (cadr decl))

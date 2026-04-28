@@ -311,6 +311,7 @@ where each `block` is one of:
 ## CHP Statements
 
 ```scheme
+(const-def "Name" value)             ;; compile-time constant in CHP block
 (var-decl "Name" type-expr)
 (var-decl-init "Name" type-expr expr)
 (ghost-var-decl "Name" type-expr)
