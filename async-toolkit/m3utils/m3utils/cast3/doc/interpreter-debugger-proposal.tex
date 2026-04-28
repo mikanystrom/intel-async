@@ -1,0 +1,404 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+    xrightmargin=1em,
+}
+
+\title{CHP-3 Interpreter Debugger\\
+  \large Design Proposal}
+\author{Mika Nystr\"om}
+\date{April 28, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Motivation}
+%======================================================================
+
+The CHP-3 interpreter (\texttt{interp.scm}, $\sim$3900 lines) is
+the primary tool for validating designs before compilation.  When
+a design misbehaves --- hangs, produces wrong values, or deadlocks
+unexpectedly --- there is currently no way to observe the
+execution without manually inserting \texttt{print} statements
+into the design or the interpreter source.
+
+This is particularly painful for multi-procedure designs like
+MiniMIPS, where the main loop calls \texttt{decode\_and\_execute}
+with 13~parameters, which in turn dispatches to instruction-class
+handlers.  A bug in the branch handler manifests as a hang
+in the outer loop, with no visibility into what happened inside
+the procedure.
+
+A debugger integrated into the interpreter would provide:
+\begin{itemize}[nosep]
+\item Visibility into execution state without modifying the design
+\item Faster root-cause analysis for agent-reported failures
+\item Confidence that complex designs execute correctly
+\end{itemize}
+
+%======================================================================
+\section{Architecture}
+%======================================================================
+
+The debugger is implemented entirely in Scheme, within the
+interpreter.  No changes to the M3 binary (\texttt{cast3interp})
+are required --- the debugger is loaded as an additional Scheme
+file.
+
+\subsection{Execution model}
+
+The interpreter's core is \texttt{interp-stmt}, which takes a
+statement S-expression, an environment, a channel list, and a
+trace, and returns \texttt{(done env)} or
+\texttt{(blocked action env cont)}.
+
+The debugger wraps \texttt{interp-stmt} with a hook that fires
+before each statement executes.  The hook has access to:
+
+\begin{itemize}[nosep]
+\item The statement S-expression (what is about to execute)
+\item The current environment (all variable bindings)
+\item The channel state (pending sends/receives)
+\item The execution trace (sequence of completed statements)
+\end{itemize}
+
+The hook decides whether to pause (breakpoint hit), print
+a trace line, or continue silently.
+
+\subsection{No modification to interp.scm core}
+
+The debugger works by rebinding \texttt{interp-stmt} through
+a wrapper, not by editing the function.  This means:
+
+\begin{itemize}[nosep]
+\item The debugger can be loaded or not loaded --- zero overhead
+  when not loaded
+\item The interpreter source remains clean
+\item The debugger is a single file: \texttt{interp-debug.scm}
+\end{itemize}
+
+Implementation:
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\scriptsize]
+;; Save the original
+(define interp-stmt-orig interp-stmt)
+
+;; Install the wrapper
+(set! interp-stmt
+  (lambda (stmt env channels trace)
+    (debug-hook stmt env channels trace)
+    (interp-stmt-orig stmt env channels trace)))
+\end{lstlisting}
+
+The \texttt{debug-hook} function implements all debugger logic.
+
+%======================================================================
+\section{Features}
+%======================================================================
+
+\subsection{Trace mode}
+
+Print each statement as it executes, with the current values
+of variables that appear in the statement.
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+> (debug-trace #t)
+
+[0001] assign pc := 0                          ; pc: 0
+[0002] assign flag := false                     ; flag: 0
+[0003] call update(pc, flag, target)            ; pc: 0  flag: 0  target: 0
+[0003.1]   assign flag := true                  ; flag: 1
+[0003.2]   assign target := pc + 100            ; target: 100
+[0003.3]   assign pc := pc + 4                  ; pc: 4
+[0004] print pc                                 ; -> 4
+\end{lstlisting}
+
+The nested numbering (\texttt{0003.1}, \texttt{0003.2}) shows
+statements inside procedure calls at their actual nesting depth.
+
+\textbf{Filtering.}  Trace output can be filtered:
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\scriptsize]
+(debug-trace-filter 'calls)      ; only procedure calls
+(debug-trace-filter 'assigns)    ; only assignments
+(debug-trace-filter 'channels)   ; only send/receive
+(debug-trace-filter 'all)        ; everything (default)
+\end{lstlisting}
+
+\subsection{Variable watch}
+
+Watch specific variables.  Print their values whenever they
+change.
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+> (debug-watch "pc" "branch_pending" "exc_code")
+
+[0057] pc: 0 -> 4
+[0062] pc: 4 -> 8
+[0070] branch_pending: false -> true
+[0071] pc: 8 -> 12
+[0073] pc: 12 -> 0x100    ; branch taken!
+[0074] branch_pending: true -> false
+\end{lstlisting}
+
+Implementation: after each \texttt{interp-stmt} returns, the
+hook compares watched variables' current values to their
+previous values (stored in a hash table).  Only changes are
+printed.
+
+For arrays, watch a specific element:
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\scriptsize]
+(debug-watch "reg[4]")           ; watch $a0
+(debug-watch "mem[0..15]")       ; watch first 16 bytes
+\end{lstlisting}
+
+\subsection{Breakpoints}
+
+Pause execution when a condition is met.  The user interacts
+via the mscheme REPL.
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\scriptsize]
+;; Break when pc reaches a specific value
+(debug-break (lambda (env) (= (env-lookup env "pc") #x100)))
+
+;; Break on any assignment to branch_pending
+(debug-break-on-write "branch_pending")
+
+;; Break on the Nth statement
+(debug-break-at-step 500)
+
+;; Break when a specific procedure is called
+(debug-break-on-call "decode_and_execute")
+
+;; Break on channel operation
+(debug-break-on-send "L")
+(debug-break-on-recv "R")
+\end{lstlisting}
+
+When a breakpoint fires, the interpreter pauses and enters
+an interactive loop:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+BREAK at step 500: pc = 0x100
+debug> env
+  pc = 256
+  reg[0] = 0  reg[1] = 5  reg[2] = 10  ...
+  branch_pending = false
+  instr = 0x11090002
+debug> eval (env-lookup env "reg[4]")
+  10
+debug> step
+[0501] assign instr := imem[pc >> 2]    ; instr: 0x24080005
+debug> continue
+\end{lstlisting}
+
+\subsection{Environment dump}
+
+Print all variable bindings in the current scope, or a
+filtered subset.
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\scriptsize]
+(debug-dump-env env)             ; all variables
+(debug-dump-env env "reg")       ; only variables matching "reg"
+(debug-dump-env env 'arrays)     ; only array variables
+(debug-dump-env env 'scalars)    ; only scalar variables
+\end{lstlisting}
+
+For arrays, print in a compact format:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+reg[0..31]:
+  [ 0] 0  0  0  0  10 20 0  0
+  [ 8] 0  0  0  0  0  0  0  0
+  [16] 0  0  0  0  0  0  0  0
+  [24] 0  0  0  0  0  0  0  0x7fffeffc
+\end{lstlisting}
+
+\subsection{Call stack}
+
+When paused inside a procedure, show the call chain:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+debug> backtrace
+  #0 execute_rtype(instr, reg, hi, lo, pc, exc_code)
+  #1 decode_and_execute(instr, reg, mem, cp0, hi, lo, pc, ...)
+  #2 <main loop> step 347
+\end{lstlisting}
+
+Implementation: the debug hook maintains a call stack.  When
+\texttt{interp-stmt} processes a \texttt{(call ...)} node, the
+hook pushes the call; when the call returns, the hook pops it.
+
+\subsection{Step modes}
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+\textbf{Command} & \textbf{Behavior} \\
+\midrule
+\texttt{step} & Execute one statement (step into calls) \\
+\texttt{next} & Execute one statement (step over calls) \\
+\texttt{finish} & Run until current procedure returns \\
+\texttt{continue} & Run until next breakpoint \\
+\texttt{run N} & Execute N statements then pause \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Integration}
+%======================================================================
+
+\subsection{Loading the debugger}
+
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\scriptsize]
+;; In the test runner or REPL:
+(load "interp.scm")
+(load "interp-debug.scm")   ; installs the wrapper
+
+;; Set up watches and breakpoints
+(debug-watch "pc" "instr")
+(debug-break-on-call "decode_and_execute")
+
+;; Run the design
+(interp-file "designs/minimips/src/MipsSeq.cast3")
+\end{lstlisting}
+
+\subsection{Command-line usage}
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+# Trace mode (non-interactive)
+cast3interp eval '
+  (load "interp.scm")
+  (load "interp-debug.scm")
+  (debug-trace #t)
+  (debug-trace-filter 'calls)
+  (interp-file "MipsSeq.cast3")
+' 2>&1 | head -100
+
+# Interactive debugging via REPL
+cast3interp repl
+> (load "interp.scm")
+> (load "interp-debug.scm")
+> (debug-break-at-step 1)
+> (interp-file "MipsSeq.cast3")
+BREAK at step 1: ...
+debug> ...
+\end{lstlisting}
+
+\subsection{Multi-process support}
+
+For designs with multiple concurrent processes, the debugger
+must track which process is executing.  The hook receives the
+process context from the scheduler.
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+[Fetch:0042] recv IMEM?instr               ; instr: 0x24080005
+[Decode:0043] call decode(instr)            ; ...
+[Execute:0044] send RESULT!42               ; ...
+\end{lstlisting}
+
+Process-specific breakpoints:
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\scriptsize]
+(debug-break-in-process "Fetch" (lambda (env) ...))
+\end{lstlisting}
+
+%======================================================================
+\section{Implementation Plan}
+%======================================================================
+
+\subsection{Phase 1: Core hook and trace (1 file, $\sim$150 lines)}
+
+\begin{enumerate}[nosep]
+\item Create \texttt{cast3/elaborate/src/interp-debug.scm}.
+\item Implement the \texttt{interp-stmt} wrapper.
+\item Implement \texttt{debug-trace} with statement printing.
+\item Implement trace filtering.
+\item Test: run Buffer with trace, verify output.
+\end{enumerate}
+
+\subsection{Phase 2: Variable watch ($\sim$80 lines)}
+
+\begin{enumerate}[nosep]
+\item Implement \texttt{debug-watch} with change detection.
+\item Implement array element watching.
+\item Implement \texttt{debug-dump-env}.
+\item Test: watch \texttt{pc} during MipsSeq trivial.hex.
+\end{enumerate}
+
+\subsection{Phase 3: Breakpoints and stepping ($\sim$200 lines)}
+
+\begin{enumerate}[nosep]
+\item Implement breakpoint registry.
+\item Implement condition evaluation.
+\item Implement the interactive debug loop (read-eval-print
+  at breakpoint).
+\item Implement step/next/finish/continue/run.
+\item Implement call stack tracking.
+\item Test: break on \texttt{decode\_and\_execute}, step through
+  a branch instruction.
+\end{enumerate}
+
+\subsection{Phase 4: Multi-process ($\sim$50 lines)}
+
+\begin{enumerate}[nosep]
+\item Thread process name through the debug hook.
+\item Implement process-specific breakpoints and trace filtering.
+\item Test: debug a 2-process pipeline.
+\end{enumerate}
+
+\subsection{Estimated total}
+
+$\sim$480 lines of Scheme in one file.  No changes to
+\texttt{interp.scm}.  No changes to the M3 binary.
+
+%======================================================================
+\section{Design Principles}
+%======================================================================
+
+\begin{enumerate}[nosep]
+\item \textbf{Zero overhead when not loaded.}  The debugger is a
+  separate file.  If not loaded, \texttt{interp-stmt} is the
+  original function with no wrapper.
+
+\item \textbf{No interpreter modifications.}  The debugger wraps
+  \texttt{interp-stmt} from outside.  The interpreter source
+  remains clean and testable independently.
+
+\item \textbf{Scheme-native.}  The debugger is written in Scheme
+  and interacted with via Scheme expressions.  No special syntax,
+  no separate protocol.  The mscheme REPL is the debug UI.
+
+\item \textbf{Composable.}  Trace, watch, and breakpoints can be
+  combined freely.  A trace filter does not disable breakpoints.
+  A watch continues across breakpoint pauses.
+
+\item \textbf{Source-level.}  The debugger operates at the level
+  of CHP statements and CHP variable names, not S-expression
+  internals.  The user sees \texttt{pc := pc + 4}, not
+  \texttt{(assign (ident "pc") (add (ident "pc") (int-lit 4)))}.
+\end{enumerate}
+
+\end{document}

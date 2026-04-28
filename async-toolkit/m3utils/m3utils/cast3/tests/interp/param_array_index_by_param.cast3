@@ -1,0 +1,33 @@
+(* Bug repro: array indexed by another +- parameter inside the procedure *)
+
+interface IndexByParam;
+  type T <: process ();
+end IndexByParam.
+
+module IndexByParam;
+
+  reveal T = process () =
+  chp {
+    procedure step(+-reg : array [0..7] of nat; +-pc : nat) =
+    begin
+      reg[pc] := 99;
+      pc := pc + 1
+    end;
+
+    var reg : array [0..7] of nat;
+        pc : nat;
+    begin
+      pc := 0;
+
+      step(reg, pc);
+      print(pc);      (* expect 1 *)
+      print(reg[0]);  (* expect 99 *)
+
+      step(reg, pc);
+      print(pc);      (* expect 2 *)
+      print(reg[1])   (* expect 99 *)
+    end
+  }
+  end;
+
+begin end IndexByParam.

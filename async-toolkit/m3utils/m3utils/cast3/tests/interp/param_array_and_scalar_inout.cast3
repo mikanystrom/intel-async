@@ -1,0 +1,52 @@
+(* Procedure modifies +- array AND +- scalar — the MIPS pattern.
+   decode_and_execute modifies reg, mem, pc, branch_pending, etc. *)
+
+interface ArrayAndScalar;
+  type T <: process ();
+end ArrayAndScalar.
+
+module ArrayAndScalar;
+
+  reveal T = process () =
+  chp {
+    procedure step(+-reg : array [0..7] of nat; +-pc : nat; +-flag : bool) =
+    begin
+      reg[pc >> 2] := pc;
+      flag := (pc > 8);
+      pc := pc + 4
+    end;
+
+    var reg : array [0..7] of nat;
+        pc : nat;
+        flag : bool;
+    begin
+      pc := 0;
+      flag := false;
+
+      step(reg, pc, flag);
+      print(pc);      (* expect 4 *)
+      print(flag);     (* expect 0 = false *)
+      print(reg[0]);  (* expect 0 — reg[0>>2] = reg[0] = 0 *)
+
+      step(reg, pc, flag);
+      print(pc);      (* expect 8 *)
+      print(flag);     (* expect 0 = false *)
+      print(reg[1]);  (* expect 4 — reg[4>>2] = reg[1] = 4 *)
+
+      step(reg, pc, flag);
+      print(pc);      (* expect 12 *)
+      print(flag);     (* expect 1 = true, 8 > 8 is false... *)
+      print(reg[2]);  (* expect 8 — reg[8>>2] = reg[2] = 8 *)
+
+      (* Loop pattern like MIPS main loop *)
+      pc := 0;
+      flag := false;
+      *[ ~flag ->
+        step(reg, pc, flag)
+      ];
+      print(pc)       (* expect 16 — loop ran 4 times: 0,4,8,12 then flag=true at pc=12>8 *)
+    end
+  }
+  end;
+
+begin end ArrayAndScalar.

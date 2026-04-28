@@ -1,0 +1,32 @@
+(* Minimal: three +- scalar params, no arrays *)
+
+interface ThreeScalars;
+  type T <: process ();
+end ThreeScalars.
+
+module ThreeScalars;
+
+  reveal T = process () =
+  chp {
+    procedure inc(+-a : nat; +-b : nat; +-c : nat) =
+    begin
+      a := a + 1;
+      b := b + 10;
+      c := c + 100
+    end;
+
+    var x : nat;
+        y : nat;
+        z : nat;
+    begin
+      x := 0; y := 0; z := 0;
+
+      inc(x, y, z);
+      print(x);  (* expect 1 *)
+      print(y);  (* expect 10 *)
+      print(z)   (* expect 100 *)
+    end
+  }
+  end;
+
+begin end ThreeScalars.

@@ -1,0 +1,35 @@
+(* Debug: mix +- array with +- scalars *)
+
+interface DebugMix;
+  type T <: process ();
+end DebugMix.
+
+module DebugMix;
+
+  reveal T = process () =
+  chp {
+    procedure step(+-reg : array [0..7] of nat; +-pc : nat; +-flag : bool) =
+    begin
+      print(pc);       (* should be 0 on first call *)
+      print(flag);     (* should be 0/false on first call *)
+      pc := pc + 4;
+      flag := true;
+      print(pc);       (* should be 4 *)
+      print(flag)      (* should be 1 *)
+    end;
+
+    var reg : array [0..7] of nat;
+        pc : nat;
+        flag : bool;
+    begin
+      pc := 0;
+      flag := false;
+
+      step(reg, pc, flag);
+      print(pc);       (* should be 4 *)
+      print(flag)      (* should be 1 *)
+    end
+  }
+  end;
+
+begin end DebugMix.

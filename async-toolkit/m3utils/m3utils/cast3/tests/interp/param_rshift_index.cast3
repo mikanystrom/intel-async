@@ -1,0 +1,33 @@
+(* Bug hunt: right shift in array index with +- params *)
+
+interface RshiftIndex;
+  type T <: process ();
+end RshiftIndex.
+
+module RshiftIndex;
+
+  reveal T = process () =
+  chp {
+    procedure step(+-reg : array [0..7] of nat; +-pc : nat; +-flag : bool) =
+    begin
+      reg[pc >> 2] := pc;
+      flag := (pc > 8);
+      pc := pc + 4
+    end;
+
+    var reg : array [0..7] of nat;
+        pc : nat;
+        flag : bool;
+    begin
+      pc := 0;
+      flag := false;
+
+      step(reg, pc, flag);
+      print(pc);      (* expect 4 *)
+      print(flag);     (* expect 0 *)
+      print(reg[0])   (* expect 0 — reg[0>>2] = reg[0] set to old pc=0 *)
+    end
+  }
+  end;
+
+begin end RshiftIndex.

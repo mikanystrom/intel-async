@@ -1,0 +1,32 @@
+(* Bug hunt: comparison operator in procedure with +- params *)
+
+interface CompBug;
+  type T <: process ();
+end CompBug.
+
+module CompBug;
+
+  reveal T = process () =
+  chp {
+    procedure check(+-pc : nat; +-flag : bool) =
+    begin
+      print(pc);
+      flag := (pc > 8);
+      print(flag);
+      pc := pc + 4
+    end;
+
+    var pc : nat;
+        flag : bool;
+    begin
+      pc := 0;
+      flag := false;
+
+      check(pc, flag);
+      print(pc);     (* expect 4 *)
+      print(flag)    (* expect 0/false *)
+    end
+  }
+  end;
+
+begin end CompBug.

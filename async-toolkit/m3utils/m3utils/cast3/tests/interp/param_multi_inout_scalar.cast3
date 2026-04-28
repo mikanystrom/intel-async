@@ -1,0 +1,40 @@
+(* Minimal repro: procedure modifies multiple +- scalar params.
+   Models the decode_and_execute pattern where pc, branch_pending,
+   and branch_target are all +- and the callee sets them. *)
+
+interface MultiInout;
+  type T <: process ();
+end MultiInout.
+
+module MultiInout;
+
+  reveal T = process () =
+  chp {
+    procedure update(+-pc : nat; +-flag : bool; +-target : nat) =
+    begin
+      flag := true;
+      target := pc + 100;
+      pc := pc + 4
+    end;
+
+    var pc : nat;
+        flag : bool;
+        target : nat;
+    begin
+      pc := 0;
+      flag := false;
+      target := 0;
+
+      update(pc, flag, target);
+      print(pc);      (* expect 4 *)
+      print(flag);     (* expect true = 1 *)
+      print(target);   (* expect 100 *)
+
+      update(pc, flag, target);
+      print(pc);      (* expect 8 *)
+      print(target)   (* expect 104 *)
+    end
+  }
+  end;
+
+begin end MultiInout.
