@@ -368,11 +368,11 @@ and parameter expressions --- are elaborated.
 Elaboration is demand-driven.  When the elaborator encounters a
 reference to an interface or a call to a procedure defined in
 another module, it elaborates that module before continuing.
-Parameter expressions (e.g., \texttt{Bar(factorial(6))}) may
+Parameter expressions (e.g., \texttt{ECC(hamming\_r(64))}) may
 trigger elaboration of the modules that define the called
 procedures.  Circular dependencies are elaboration errors.
-Import resolution is file-based: \texttt{import Foo} causes
-the elaborator to find and parse \texttt{Foo.cast3} on the
+Import resolution is file-based: \texttt{import Fetch} causes
+the elaborator to find and parse \texttt{Fetch.cast3} on the
 search path configured by the build system.
 
 Everything outside \keyword{chp\{\}} blocks is elaboration-time:
@@ -1224,7 +1224,7 @@ end Name.
 An interface with parameters is generic.  No separate
 \keyword{generic} keyword is needed.  For zero-parameter
 interfaces, the parentheses are optional:
-\texttt{interface Foo;} and \texttt{interface Foo();}
+\texttt{interface Fetch;} and \texttt{interface Fetch();}
 are equivalent.
 
 The closing \keyword{end} must repeat the interface name,
@@ -1832,7 +1832,7 @@ The procedure's name is repeated after \keyword{end} (Modula-3 convention).
 Direction markers precede the parameter name, not the type:
 
 \begin{lstlisting}
-procedure foo(-a : nat; +result : nat; +-mem : dmem_t) : bool;
+procedure decode(-a : nat; +result : nat; +-mem : dmem_t) : bool;
 \end{lstlisting}
 
 \begin{itemize}[nosep]
@@ -1874,12 +1874,12 @@ The preferred style is to return \emph{result records} rather than
 \textbf{Default parameter values.}
 Procedures and tasks support default values for \texttt{-}~(input)
 parameters, following M3 (SRC-RR-52~\cite{srcrr52}~\S2.2.8).  Syntax:
-\texttt{procedure foo(-x : nat := 0; -y : nat)}.
+\texttt{procedure clamp(-x : nat := 0; -limit : nat)}.
 Default values must be constant expressions.
 Defaults are only legal for \texttt{-}~(value/in) parameters;
 \texttt{+} and \texttt{+-} parameters cannot have defaults.
 If a default is provided, the caller may omit the corresponding
-argument.  Example: \texttt{foo(y := 42)} uses the default for~\texttt{x}.
+argument.  Example: \texttt{clamp(limit := 42)} uses the default for~\texttt{x}.
 }
 
 \subsection{Return Value}
@@ -3659,16 +3659,16 @@ whose name matches the imported interface.
 
 \section{Import Resolution}
 
-When the compiler encounters \texttt{import Foo}, it searches
-for \texttt{Foo.cast3} on the import search path.  The search
+When the compiler encounters \texttt{import Fetch}, it searches
+for \texttt{Fetch.cast3} on the import search path.  The search
 path is an ordered list of directories configured by the build
-system.  The file must contain \texttt{interface Foo}.
+system.  The file must contain \texttt{interface Fetch}.
 
-\texttt{from Foo import x, y} has the same file resolution:
-the compiler finds \texttt{Foo.cast3} and makes only
+\texttt{from Fetch import x, y} has the same file resolution:
+the compiler finds \texttt{Fetch.cast3} and makes only
 \texttt{x} and \texttt{y} visible.
 
-If no file \texttt{Foo.cast3} is found, compilation fails.
+If no file \texttt{Fetch.cast3} is found, compilation fails.
 Import triggers elaboration of the found file.
 
 \section{Derived Interface Files}
