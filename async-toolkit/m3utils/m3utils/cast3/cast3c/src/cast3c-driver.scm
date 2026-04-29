@@ -1311,12 +1311,21 @@
     (cons 'sequence (append param-vars ret-var (list cspc-body)))))
 
 ;; Build var1 nodes for parameters (type declarations for the pipeline).
+;; Formals can be (formal "name" type) or (formal "name" dir type)
+;; where dir is -, +, or +-.
 (define (cast3c-build-param-var1s formals-node)
   (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
       (map (lambda (f)
              (let* ((fname (cadr f))
                     (rest (cddr f))
-                    (ftype (if (null? rest) (list 'integer #f #f '() '()) (car rest)))
+                    ;; Extract type: skip direction symbol if present
+                    (ftype (cond
+                            ((null? rest) (list 'integer #f #f '() '()))
+                            ((and (symbol? (car rest))
+                                  (memq (car rest) '(- + +-)))
+                             (if (pair? (cdr rest)) (cadr rest)
+                                 (list 'integer #f #f '() '())))
+                            (else (car rest))))
                     (cspc-type (cast3c-convert-type ftype))
                     (sym (if (string? fname) (string->symbol fname) fname)))
                (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none '()))))
