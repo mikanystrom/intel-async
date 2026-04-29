@@ -181,17 +181,21 @@
              
              (intrinsic    (eq? fdef '*hash-table-search-failed*))
              (sfx       (if intrinsic "" (tg 'next)))
-             ;; CHP-3 mode: intrinsic functions become real M3 PROCEDURE
-             ;; calls instead of call-intrinsic. The PROCEDURE declarations
-             ;; are emitted by cast3c-compile-procedures.
+             ;; Three-way dispatch:
+             ;; 1. Intrinsic (not in func-tbl) -> call-intrinsic
+             ;; 2. CHP-3 procedure (in func-tbl, skeleton body) -> proc-call
+             ;; 3. FCSP function or CHP-3 task (in func-tbl, real body) -> inline
+             (is-procedure (and (not intrinsic)
+                                (chp3-mode?)
+                                (procedure-def? fdef)))
              (fdef1text (cond
-                         ;; CHP-3 mode: all functions become real M3 procedure calls
-                         ((chp3-mode?)
-                          `(proc-call ,fnam ,@actuals))
-                         ;; FCSP intrinsic (not in func-tbl)
+                         ;; Not in func-tbl: intrinsic
                          (intrinsic
                           `(call-intrinsic ,fnam ,@actuals))
-                         ;; FCSP non-intrinsic: inline the body
+                         ;; CHP-3 procedure: emit proc-call (never inline)
+                         (is-procedure
+                          `(proc-call ,fnam ,@actuals))
+                         ;; FCSP function or CHP-3 task: inline the body
                          (else
                           (uniquify-function-text fdef sfx cell-info initvars))))
              )
@@ -201,8 +205,7 @@
         (dis "fdef       : " (stringify fdef) dnl)
         (dis "fdef1text  : " (stringify fdef1text) dnl)
 
-        (if (or intrinsic
-                (chp3-mode?))
+        (if (or intrinsic is-procedure)
             ;; intrinsic or CHP-3 procedure (not inlined):
             (if (null? lhs)
 
@@ -211,7 +214,7 @@
                 `(assign ,lhs ,fdef1text))
 
 
-            ;; not intrinsic, FCSP mode — inline:
+            ;; FCSP function or CHP-3 task — inline:
             (let* ((formals    (get-function-formals fdef))
                    (ftype      (get-function-return fdef))
                    (f-inst-nam (symbol-append fnam sfx))

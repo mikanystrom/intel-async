@@ -6,6 +6,14 @@
 (define (function? func)
   (and (pair? func) (eq? 'function (car func))))
 
+;; A procedure-def is a function entry with a skeleton body
+;; (procedure-skeleton) instead of a real body.  Procedure
+;; definitions are never inlined; they become proc-call nodes.
+(define (procedure-def? func)
+  (and (function? func)
+       (let ((body (caddddr func)))
+         (and (pair? body) (eq? (car body) 'procedure-skeleton)))))
+
 (define (check-is-function func)
   (if (not (function? func))
       (error "not a function : " func)))
