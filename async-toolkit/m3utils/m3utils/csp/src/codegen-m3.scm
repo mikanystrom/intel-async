@@ -3079,7 +3079,7 @@
                       (m3-format-designator pc rhs))))
               )
 
-         (sa m3snm "_unpack_" (symbol->string sfx) "( frame."(m3-ident (cadr lhs))  " , " rhsstr scrtch " )(*m3-compile-intrinsic*)" )
+         (sa m3snm "_unpack_" (symbol->string sfx) "( " (m3-format-designator pc lhs)  " , " rhsstr scrtch " )(*m3-compile-intrinsic*)" )
          
          )
        )
