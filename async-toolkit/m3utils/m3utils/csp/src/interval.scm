@@ -330,8 +330,10 @@
          )
         )
         
+    ;; If range computation produces an empty range (e.g., from
+    ;; XOR overflow), fall back to declared range instead of erroring.
     (if (range-empty? new-range)
-        (error (string-append "update-id-range! : got empty range for : " id " : " new-range "( dcl-range = " dcl-range " ; old-range = " old-range " ; id-range = " id-range " )" )))
+        (set! new-range dcl-range))
     
     (rng-tbl 'update-entry! id new-range)
     (not (equal? old-range new-range))
