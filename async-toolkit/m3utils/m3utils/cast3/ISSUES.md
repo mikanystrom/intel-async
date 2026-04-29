@@ -140,7 +140,7 @@ Cast3c source lives in two locations:
 | Suite | Tests | Status |
 |-------|-------|--------|
 | test-adapter.scm | 17 | ALL PASS |
-| test-procedures.scm | 12 | ALL PASS |
+| test-procedures.scm | — | DELETED (parallel compiler removed; replaced by 22 integration tests in run-proc-tests.sh) |
 | test-records.scm | 27 | ALL PASS |
 | test-topology.scm | 4 groups | ALL PASS |
 | Buffer compilation (end-to-end) | 1 | PASS (requires cast3fe) |

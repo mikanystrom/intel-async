@@ -239,7 +239,7 @@ run_lean_build() {
 run_cast3c_unit() {
     local pass=0 fail=0 skip=0 fails=""
     local start=$(date +%s)
-    for t in test-adapter test-procedures test-records test-topology; do
+    for t in test-adapter test-records test-topology; do
         local scm="$CAST3C_DIR/tests/${t}.scm"
         if [ ! -f "$scm" ]; then
             skip=$((skip + 1))
