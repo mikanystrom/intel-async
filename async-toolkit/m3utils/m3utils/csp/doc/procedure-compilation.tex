@@ -81,23 +81,25 @@ inventory in \emph{cspc Compiler Inventory} (companion document).
 
 \subsection{Language Semantics (Summary)}
 
-From the CHP-3 Language Reference Manual, \S10:
+From the CHP-3 Language Reference Manual:
 
 \begin{itemize}[nosep]
-\item A procedure body may contain: assignment, sequential
-  composition, selection, repetition, local variable and constant
-  declarations, procedure calls, expressions, \m{print}, \m{assert},
-  \m{skip}.
+\item A procedure body may contain any non-blocking statement:
+  assignment, sequential composition, selection, repetition, local
+  variable and constant declarations, procedure calls, expressions,
+  \m{print}, \m{assert}, \m{abort}, \m{skip}, and others.
+  See the Language Reference Manual for the complete list.
 \item A procedure body may \emph{not} contain (directly or
   transitively): send, recv, probe, wait, parallel composition,
   task calls.
 \item Parameters: \m{-}~(value, M3 \m{VALUE}), \m{+}~(out, M3
   \m{VAR}, default-initialized), \m{+-}~(in-out, M3 \m{VAR},
   caller's value).
-\item Return value: assigned to the procedure's own name (Pascal/M3
-  convention).  No early return.
-\item Declaration sites: module top level, inside a process body,
-  inside another procedure, inside any block.
+\item Return value: assigned to the procedure's own name
+  (Verilog/Fortran convention).  No early return.
+\item Declaration sites: in an interface (signature only), at module
+  top level, inside a process body, inside another procedure, in the
+  declaration section of any block.
 \item Closure semantics: procedures close over their enclosing scope.
   A nested procedure can read and write variables from any enclosing
   scope.
@@ -106,17 +108,80 @@ From the CHP-3 Language Reference Manual, \S10:
 \item Default parameter values: permitted on \m{-}~parameters.
 \item Selection guard semantics: if no guard is true, fatal runtime
   error (not suspension).
+\item Nondeterministic selection (\m{\#[ g -> S ]}) is permitted.
+  Same no-guard-true semantics as deterministic selection.
+\item Elaboration-time evaluation: module-level procedures can appear
+  in \m{const} expressions.  Process-local procedures are
+  runtime-only.  (Elaboration-time evaluation is handled by the
+  elaborator, not by the cspc pipeline.)
 \end{itemize}
 
 %% ============================================================
 \section{Pipeline}
 
-Procedure bodies go through the same cspc 9-pass pipeline as process
-bodies.  The key observation: all concurrency-specific sub-passes are
-no-ops on pure sequential code (see the companion inventory,
-Summary table).  Passes~1--6 do useful work (desugaring, constant
-folding, type inference, pack/unpack insertion).  Passes~7--9
-produce a trivial single-block result.
+\subsection{Separate Compilation Units}
+
+Each procedure body is compiled as a \textbf{separate compilation
+unit} through the cspc 9-pass pipeline.  The driver compiles all
+procedure bodies before compiling the process body.
+
+The sequence is:
+
+\begin{enumerate}[nosep]
+\item \textbf{Extract and convert.}  Extract all procedure
+  declarations from the cast3fe S-expression.  Convert each
+  procedure body through the cast3c adapter to cspc format.
+
+\item \textbf{Register skeletons.}  Register \emph{skeleton}
+  entries (name, formals, return type---no body) in
+  \fn{*the-func-tbl*} for \emph{all} procedures before compiling
+  any body.  This allows the inliner to recognize procedure calls
+  during body compilation (for procedure-to-procedure calls) and
+  during process body compilation.  The inliner checks whether
+  a name is in the table; if found, it emits \fn{(proc-call \ldots)}
+  instead of inlining.  The body is never read from the table in
+  CHP-3 mode.
+
+  Registering all skeletons up front ensures mutual recursion
+  works: procedure~A calling procedure~B finds B's skeleton
+  regardless of compilation order.
+
+\item \textbf{Compile each procedure body.}  For each procedure,
+  in any order:
+  \begin{enumerate}[nosep]
+  \item Set \fn{*the-text*} to the converted procedure body.
+  \item Run \fn{compile!} (passes~1--9).
+  \item Result: \fn{text9} is a single block (the entire body).
+  \item Run a procedure-mode code generator to emit M3
+    \m{PROCEDURE} text from the single block.
+  \item Store the emitted text.
+  \item Reset cspc state (\fn{text1}\ldots\fn{text9}, analysis
+    tables) for the next compilation unit.
+  \end{enumerate}
+
+\item \textbf{Compile the process body.}  Set \fn{*the-text*} to
+  the process body (adapted to cspc format).  Run \fn{compile!}
+  and \fn{do-m3!} as usual.  The inliner emits \fn{(proc-call
+  \ldots)} nodes for procedure calls; the codegen emits real M3
+  procedure calls.
+
+\item \textbf{Assemble the M3 module.}  The procedure text from
+  step~3 is placed in the M3 module after the Frame REVEAL and
+  struct declarations, before the block procedures.
+\end{enumerate}
+
+The cspc state reset between compilation units is straightforward:
+the driver already resets state per-process (each call to
+\fn{cast3c-compile-sexp!} starts fresh).  The same initialization
+logic applies between procedure compilations.
+
+\subsection{Pass Behavior on Procedure Bodies}
+
+All concurrency-specific sub-passes are no-ops on pure sequential
+code (see the companion inventory, Summary table).  Passes~1--6 do
+useful work (desugaring, constant folding, type inference,
+pack/unpack insertion).  Passes~7--9 produce a trivial single-block
+result.
 
 \begin{center}
 \begin{tabular}{@{}ll@{}}
@@ -189,7 +254,7 @@ variables live in a heap-allocated \m{Frame} object, not on the
 stack.
 
 The CHP-3 manual specifies closure semantics via static links
-(Verilog/Fortran convention).  However, the cspc compilation model does
+(following Pascal and Modula-3).  However, the cspc compilation model does
 not use M3 stack frames for process state---it uses \m{Frame}
 objects.  This creates a mismatch:
 
@@ -443,8 +508,8 @@ PROCEDURE abs(x : INTEGER) : Word.T =
 The return variable is named to avoid collision with the procedure
 name (which is not a variable in M3).
 
-Proper procedures (those without a return type) (no return type) omit the return variable and the
-\m{RETURN} statement.
+Proper procedures (those without a return type) omit the return
+variable and the \m{RETURN} statement.
 
 %% ============================================================
 \section{Statement Compilation}
@@ -631,8 +696,15 @@ does \emph{not} expand the function body.  Instead:
 \item The function body is never copied, renamed, or substituted.
 \end{enumerate}
 
-The \fn{proc-call} node passes through passes~3--9 untouched (it
-contains no blocking operations; no pass inspects it).
+The \fn{proc-call} node passes through subsequent passes untouched:
+no pass matches on the \fn{proc-call} node type for transformation.
+(Within pass~2's fixed-point loop, sub-pass~2c runs before the
+inliner~2f.  On the first iteration, 2c simplifies \fn{apply}
+arguments into temps; 2f then converts \fn{apply} to \fn{proc-call}.
+On subsequent iterations, 2c does not match \fn{proc-call}---it only
+matches \fn{apply} and \fn{call-intrinsic}---so the node is stable.
+Constant folding of arguments within \fn{proc-call} is harmless and
+correct.)
 
 \subsection{Codegen Emission}
 
@@ -654,17 +726,12 @@ This section traces the complete path from CAST/CHP-3 source to
 compiled M3 output, identifying every file that must change and
 what the change is.
 
-\subsection{Current State (After Revert)}
+\subsection{Current State}
 
-The reverted code includes \file{cast3c-procedures.scm} (463~lines),
-a standalone procedure compiler with its own expression and statement
-emitters duplicating cspc logic.  The driver
-(\file{cast3c-driver.scm}) invokes it at Step~1b, then injects the
-resulting M3 text into the process module file at Step~9 via string
-surgery.
-
-This parallel compiler must be \textbf{deleted entirely}.  Procedure
-bodies will instead flow through the cspc pipeline.
+The standalone procedure compiler \file{cast3c-procedures.scm}
+(463~lines) has been deleted.  The driver (\file{cast3c-driver.scm})
+still contains dead references to it at Step~1b and Step~9; these
+must be removed during implementation.
 
 \subsection{cast3c Front End}
 
@@ -678,35 +745,47 @@ bodies will instead flow through the cspc pipeline.
 Currently, in CHP-3 mode, \fn{cast3c-register-funcs!} (line~298)
 does \emph{not} register func-def nodes in \fn{*cast3c-func-table*}
 --- it prints ``routed to M3 PROCEDURE compiler'' and skips them.
-\textbf{Change:} register func-def nodes in cspc's
-\fn{*the-func-tbl*} so the cspc inliner can find them and emit
-\fn{(proc-call \ldots)} nodes.  Do not register them in
+\textbf{Change:} register skeleton entries (name, formals, return
+type, no body) in cspc's \fn{*the-func-tbl*} for all procedures.
+This allows the inliner to recognize user procedures and emit
+\fn{(proc-call \ldots)} nodes during both procedure body and
+process body compilation.  Do not register them in
 \fn{*cast3c-func-table*} (which drives the cast3c inliner).
 
+\item[New step after 0b: Compile procedure bodies.]
+For each procedure declaration in the sexp:
+\begin{enumerate}[nosep]
+\item Convert the body through the adapter
+  (\fn{cast3c-convert-stmt}).
+\item Set \fn{*the-text*} to the converted body.
+\item Run \fn{compile!} (passes~1--9).
+\item Run the procedure-mode codegen on the single-block result.
+\item Store the emitted M3 \m{PROCEDURE} text.
+\item Reset cspc state for the next compilation unit.
+\end{enumerate}
+All skeleton entries are already in \fn{*the-func-tbl*} (from
+Step~0a2), so procedure-to-procedure calls produce
+\fn{(proc-call \ldots)} nodes correctly.
+
 \item[Step 1b (line 1267): Procedure compilation.]
-Currently calls \fn{cast3c-compile-procedures} from the parallel
-compiler.  \textbf{Delete this step entirely.}  Procedure bodies
-will be compiled by cspc as part of the normal pipeline.
+Currently calls \fn{cast3c-compile-procedures} from the deleted
+parallel compiler.  \textbf{Replace} with the new per-procedure
+compilation loop described above.
 
 \item[Step 2 (line 1278): Initialize cspc globals.]
 \fn{cast3c-init-globals!} (line~84) currently sets
 \fn{*the-funcs*} to \fn{'()} and \fn{*the-func-tbl*} to an empty
-hash table.  \textbf{Change:} populate \fn{*the-funcs*} and
-\fn{*the-func-tbl*} with the procedure definitions extracted from
-the sexp, converted to cspc function format.
-
-\item[Step 4 (line 1284): Adapter conversion.]
-Currently the adapter processes only the process body.  Procedure
-bodies are stripped out before this step.  \textbf{Change:} also
-convert each procedure body through the adapter and register the
-result in cspc's function table.  (The bodies must be in cspc format
-so the inliner and subsequent passes can process them.)
+hash table.  \textbf{Change:} do not clear \fn{*the-func-tbl*}
+here---the skeleton entries from Step~0a2 must survive into
+process body compilation.
 
 \item[Step 9 (line 1383): Procedure injection.]
 Currently inserts the parallel compiler's M3 text into the
-process \m{.m3} file via string surgery.  \textbf{Delete this
-step.}  The codegen (\fn{do-m3!}) will emit procedure declarations
-as part of its normal output.
+process \m{.m3} file via string surgery.  \textbf{Replace:} inject
+the procedure text accumulated during the per-procedure compilation
+loop into the codegen output, after the Frame REVEAL and before the
+block procedures.  (The string surgery mechanism can be retained;
+only the source of the text changes.)
 
 \end{description}
 
@@ -800,7 +879,7 @@ This is the largest set of changes.
 \subsubsection{New entry point: procedure emission}
 
 \fn{do-m3!} (line~3901) currently only emits process state machines.
-\textbf{Add a parallel entry point} (or a mode flag in \fn{do-m3!})
+\textbf{Add an alternative entry point} (or a mode flag in \fn{do-m3!})
 for procedure emission.  When emitting a procedure:
 
 \begin{enumerate}[nosep]
@@ -886,18 +965,499 @@ with an explicit \fn{Frame} parameter, in the same position.
 Nested procedures (inside other procedures): emitted as M3 nested
 \fn{PROCEDURE}s within their enclosing M3 procedure body.
 
+%% ============================================================
+\section{Implementation Sketch: Per-Procedure Changes}
+
+This section describes the specific Scheme procedures to modify or
+create, with a sketch of the change in each case.
+
+\subsection{\file{cast3c-driver.scm}: Driver Changes}
+
+\subsubsection{\fn{cast3c-register-funcs!} (line 298)}
+
+Currently, the CHP-3 branch (line~307) skips all func-def nodes.
+
+\textbf{Change:} in CHP-3 mode, register \emph{skeleton} entries in
+\fn{*the-func-tbl*}.  A skeleton is a cspc function S-expression
+with the body replaced by \fn{'()} or a sentinel.  The inliner only
+checks whether the name is in the table; it never reads the body in
+CHP-3 mode.
+
+\begin{lstlisting}
+;; For each func-def, build a skeleton:
+;;   (function "name" ((formal dir type) ...) return-type ())
+;; and insert into *the-func-tbl*.
+(let ((skeleton `(function ,name ,formals ,ret-type ())))
+  (func-tbl 'insert name skeleton))
+\end{lstlisting}
+
+Also convert the formals from cast3fe format (\fn{(formal "x" - type)})
+to cspc format (\fn{(formal dir type)}) during registration.
+
+\subsubsection{\fn{cast3c-init-globals!} (line 25)}
+
+Currently clears \fn{*the-func-tbl*} (line~33).
+
+\textbf{Change:} do not clear \fn{*the-func-tbl*}.  The skeleton
+entries registered by \fn{cast3c-register-funcs!} must survive into
+the process body compilation.  Either skip the clear, or re-register
+after clearing.
+
+\subsubsection{\fn{cast3c-compile-sexp!} (line 1208): New procedure loop}
+
+Currently, Step~1b (line~1267) calls the deleted
+\fn{cast3c-compile-procedures}.
+
+\textbf{Replace} Step~1b with a loop that compiles each procedure
+body as a separate cspc compilation unit:
+
+\begin{lstlisting}
+;; Step 1b: compile procedure bodies
+(define proc-m3-texts '())
+(for-each
+ (lambda (proc-def)
+   (let* ((name    (cadr proc-def))
+          (formals (caddr proc-def))
+          (ret-ty  (cadddr proc-def))
+          (body    (car (cddddr proc-def)))
+          ;; Convert body through adapter
+          (cspc-body (cast3c-convert-stmt body)))
+
+     ;; Set up cspc for this compilation unit
+     (set! *the-text* (simplify-stmt cspc-body))
+     (set! text0 *the-text*)
+
+     ;; Run the 9-pass pipeline
+     (compile!)
+
+     ;; Emit M3 PROCEDURE from the single-block result
+     (let ((m3-text (do-m3-procedure!
+                      name formals ret-ty text9)))
+       (set! proc-m3-texts
+             (cons m3-text proc-m3-texts)))
+
+     ;; Reset cspc state for next unit
+     (cast3c-reset-compile-state!)))
+ (cast3c-extract-func-defs sexp))
+\end{lstlisting}
+
+The skeleton entries in \fn{*the-func-tbl*} ensure that
+procedure-to-procedure calls produce \fn{(proc-call \ldots)} nodes
+during \fn{compile!}.
+
+\subsubsection{New: \fn{cast3c-reset-compile-state!}}
+
+Reset the per-compilation-unit state variables between procedure
+compilations and before process compilation.
+
+\begin{lstlisting}
+(define (cast3c-reset-compile-state!)
+  (set! text0 '()) (set! text1 '()) ... (set! text9 '())
+  (set! *the-text* '())
+  ;; Clear analysis tables, but NOT *the-func-tbl*
+  ;; (skeleton entries must survive)
+  (set! *the-ass-tbl* #f)
+  (set! *the-use-tbl* #f)
+  ...)
+\end{lstlisting}
+
+\subsubsection{Step 9 (line 1383): Text injection}
+
+Currently injects the deleted compiler's output via string surgery.
+
+\textbf{Change:} inject the accumulated \fn{proc-m3-texts} instead.
+The string surgery mechanism (find insertion point, splice) can be
+retained; only the source of the text changes.
+
+\subsection{\file{cast3c-adapter.scm}: Procedure Body Conversion}
+
+\fn{cast3c-convert-stmt} (line~1050) already converts all CHP-3
+statement types to cspc format.  Procedure bodies contain only
+non-blocking statements, which are all already handled (assignment,
+selection, repetition, block, call, etc.).
+
+No new conversion cases are needed for procedure \emph{bodies}.  The
+adapter is called on the extracted body (stripped from the
+\fn{func-def} wrapper) by the driver loop.
+
+Procedure \emph{calls} are already converted at line~1368:
+\fn{(call "name" args...)} $\to$ \fn{(eval (apply (id name) args...))}.
+No change needed.
+
+\subsection{\file{inline.scm}: Three-Way Dispatch}
+
+\subsubsection{\fn{handle-func} (line 167)}
+
+Currently, the CHP-3 branch (line~189) converts \emph{all} function
+calls to \fn{(proc-call \ldots)}, including intrinsics and tasks.
+This is wrong on two counts:
+
+\begin{itemize}[nosep]
+\item Intrinsics (\fn{print}, \fn{assert}, \fn{pack}, etc.)\ are
+  not real procedures.  The codegen expects \fn{(call-intrinsic
+  \ldots)} for these.
+\item Tasks must be \emph{inlined}, not emitted as \fn{proc-call}.
+  Task inlining is handled by the existing FCSP inlining path
+  (lines~214--261): copy-in/copy-out, alpha-renaming, CBR alias
+  substitution, symbol table management.  This code is
+  battle-tested and must not be bypassed.
+\end{itemize}
+
+\textbf{Change:} replace the CHP-3 branch (line~189) with a
+three-way dispatch.  The key insight: the \fn{(chp3-mode?)} check
+at line~189 must be narrowed to fire only for \emph{procedures},
+not for tasks or intrinsics.
+
+\begin{lstlisting}
+(fdef1text (cond
+  ;; Not in func-tbl: intrinsic
+  (intrinsic
+   `(call-intrinsic ,fnam ,@actuals))
+  ;; In func-tbl, marked as procedure: emit proc-call
+  ((and (chp3-mode?) (procedure-def? fdef))
+   `(proc-call ,fnam ,@actuals))
+  ;; In func-tbl, task or FCSP function: inline
+  (else
+   (uniquify-function-text fdef sfx
+                           cell-info initvars))))
+\end{lstlisting}
+
+The second branch of the outer \fn{if} (line~204) must also be
+updated: currently it skips inlining for all CHP-3 calls
+(\fn{(or intrinsic (chp3-mode?))}).  It must skip only for
+intrinsics and procedures, not for tasks:
+
+\begin{lstlisting}
+(if (or intrinsic
+        (and (chp3-mode?) (procedure-def? fdef)))
+    ;; intrinsic or CHP-3 procedure (not inlined):
+    (if (null? lhs) (list 'eval fdef1text)
+                    `(assign ,lhs ,fdef1text))
+    ;; task or FCSP function: inline (existing code)
+    ...)
+\end{lstlisting}
+
+The func-tbl entry carries a kind tag so \fn{procedure-def?} can
+distinguish procedures from tasks.  Procedure skeletons have no
+body; task entries have the full body for inlining.
+
+\subsubsection{CHP-3 Parameter Passing in Task Inlining}
+
+CHP-3 parameter passing differs from FCSP.  FCSP uses value-result
+semantics for all parameters (copy-in before the body, copy-out
+after).  CHP-3 uses call-by-reference (M3 \m{VAR} semantics) for
+\m{+} and \m{+-} parameters: the formal is an alias for the actual
+designator, with no copy.
+
+This difference is already handled in \fn{inline.scm}, lines
+128--139.  The \fn{handle-actual} function checks
+\fn{(chp3-mode?)}:
+
+\begin{itemize}[nosep]
+\item \textbf{CHP-3 mode, \m{+} or \m{+-} parameter:} registers a
+  CBR alias via \fn{register-cbr-alias!} (line~137).  The
+  alpha-renamer (\fn{uniquify-function-text}) substitutes the
+  formal with the actual designator throughout the function body.
+  No local variable is created; no copy-in or copy-out.
+\item \textbf{CHP-3 mode, \m{-} parameter:} uses copy-in (same as
+  FCSP).  The callee gets a local copy.
+\item \textbf{FCSP mode:} unchanged value-result semantics for all
+  directions.
+\end{itemize}
+
+This applies to both task inlining and (in FCSP mode) function
+inlining.  For CHP-3 tasks, the CBR path is correct: the task body
+executes in the caller's context and sees the caller's variable
+directly through the alias.  This is the designator aliasing
+described in the Language Reference Manual.
+
+No changes to \fn{handle-actual} are needed for procedure
+compilation.  Procedures are never inlined (they become
+\fn{proc-call} nodes), so \fn{handle-actual} is never called for
+them.  The CBR path is exercised only for task inlining.
+
+\textbf{Simplification.}  CHP-3's designator aliasing is simpler
+than FCSP's value-result semantics.  For \m{+}/\m{+-} parameters,
+alias substitution replaces the copy-in variable creation, the
+copy-out assignment, and the associated type clarification logic.
+Fewer temporaries, fewer statements in the inlined body, no risk of
+copy-out ordering bugs.  The CBR path in \fn{handle-actual}
+(lines~133--139) is six lines; the FCSP copy-in/copy-out path
+(lines~141--160) is twenty.
+
+\textbf{Testing note.}  The CBR path has been in \fn{inline.scm}
+since the CHP-3 mode was added, but it has never been exercised
+under real inlining load because the func-tbl has been empty in
+CHP-3 mode (the deleted \file{cast3c-tasks.scm} bypassed inline.scm
+entirely).  When task definitions are registered in the func-tbl,
+this path will be exercised for the first time.  It must be tested
+carefully with tasks that have \m{+} and \m{+-} parameters.
+
+\subsection{\file{blocking.scm}: Suspension Point Check}
+
+\subsubsection{\fn{insert-block-labels} (line 124)}
+
+\textbf{Add:} a guard at the top that checks a global flag (e.g.,
+\fn{*compiling-procedure*}).  If set, and a blocking node is found,
+call \fn{(error "suspension point in procedure body: ...")} instead
+of inserting a label.
+
+\begin{lstlisting}
+;; At each blocking node:
+(if *compiling-procedure*
+    (error (string-append
+            "fatal: suspension point in procedure "
+            *compiling-procedure-name*
+            ": " (symbol->string (car stmt)))))
+\end{lstlisting}
+
+The flag is set by the driver before calling \fn{compile!} for a
+procedure body, and cleared afterward.
+
+\subsection{\file{codegen-m3.scm}: Procedure Emission}
+
+\subsubsection{New: \fn{do-m3-procedure!}}
+
+A new top-level function, parallel to \fn{do-m3!} (line~3901), that
+takes a procedure's name, formals, return type, and the single-block
+\fn{text9}, and emits M3 \m{PROCEDURE} text.
+
+\begin{lstlisting}
+(define (do-m3-procedure! name formals ret-type blocks)
+  ;; blocks is a one-element list (single block from text9)
+  (let* ((block (car blocks))
+         (vars  (extract-var-decls block))
+         (stmts (extract-stmts block))
+         (has-dynamic (any-dynamic-int? vars))
+         ;; Build scope map: all vars are 'block scope
+         (scope-map (m3-make-procedure-scope-map vars))
+         ;; Compile formals
+         (formal-text (m3-compile-formals formals))
+         ;; Compile return type
+         (ret-text (if (null? ret-type) ""
+                       (sa " : " (m3-type ret-type))))
+         ;; Compile body statements
+         (body-text (m3-compile-procedure-body
+                      scope-map stmts name)))
+    (string-append
+     "PROCEDURE " (m3-ident name)
+     "(" formal-text ")" ret-text " =" nl
+     (m3-emit-var-section vars) nl
+     "  BEGIN" nl
+     (if has-dynamic (m3-emit-dynamic-prolog vars) "")
+     body-text nl
+     (if (not (null? ret-type))
+         (sa "    RETURN " (m3-ident-result name) ";" nl)
+         "")
+     "  END " (m3-ident name) ";" nl)))
+\end{lstlisting}
+
+\subsubsection{New: \fn{m3-make-procedure-scope-map}}
+
+Like \fn{m3-make-scope-map} but all variables are \fn{block} scope
+(bare identifiers).  For process-local procedures, captured
+variables are mapped to \fn{process} scope (accessed as
+\fn{frame.<id>} via the explicit \m{Frame} parameter).
+
+\subsubsection{New: \fn{m3-compile-procedure-body}}
+
+Walks the single block's statement list, calling the existing
+statement compilers (\fn{m3-compile-assign},
+\fn{m3-compile-local-if}, \fn{m3-compile-while},
+\fn{m3-compile-sequential-loop}, \fn{m3-compile-eval}) with the
+procedure's scope map.
+
+\textbf{Key difference from block compilation:} no \m{WITH frame =
+cl.frame DO \ldots{} END} wrapper, no \m{RETURN BOOLEAN} protocol,
+no scheduler calls.
+
+\subsubsection{Existing: \fn{m3-compile-local-if} (line 3284)}
+
+\textbf{Change:} accept a mode parameter.  In procedure mode, the
+\m{ELSE} branch emits a fatal runtime error instead of falling
+through:
+
+\begin{lstlisting}
+;; In procedure mode, append:
+"ELSE Process.Halt(\"no guard true in procedure "
+  name "\")" nl
+\end{lstlisting}
+
+\subsubsection{Existing: \fn{m3-format-varid} (line 1382)}
+
+This function prefixes identifiers based on scope.  No change
+needed if the scope map is built correctly: \fn{block} scope
+$\to$ bare identifier, \fn{process} scope $\to$ \fn{frame.<id>}.
+The procedure's \fn{frame} is a parameter (not \fn{cl.frame}),
+but the \fn{process}-scope prefix \fn{frame.} is identical
+either way.
+
+\subsubsection{Existing: \fn{m3-compile-eval} (line 2944)}
+
+Already handles \fn{proc-call} nodes (lines 2948--2961).  Also
+handles \fn{call-intrinsic} nodes via \fn{m3-compile-intrinsic}
+(line~2963).  With the \fn{inline.scm} fix, intrinsics remain as
+\fn{call-intrinsic} and user procedures become \fn{proc-call}.
+No change needed.
+
+\subsubsection{Existing: \fn{m3-compile-assign} (line 2599)}
+
+Already handles \fn{proc-call} as RHS (lines 2702--2717).  No
+change needed.
+
+\subsubsection{New: \fn{m3-compile-formals}}
+
+Compile CHP-3 formal parameters to M3 formal syntax:
+
+\begin{lstlisting}
+;; (-  name type) -> "name : Word.T"         (VALUE, implicit)
+;; (+  name type) -> "VAR name : Word.T"
+;; (+- name type) -> "VAR name : Word.T"
+\end{lstlisting}
+
+For process-local procedures, prepend \fn{frame : Frame} as the
+first formal.
+
+\subsection{Interaction with Task Compilation}
+
+Tasks and procedures are both callable units but have fundamentally
+different compilation requirements.  Tasks contain blocking
+operations and \emph{must} be inlined (the scheduler requires the
+task body to execute in the caller's coroutine context).  Procedures
+are pure computation and must \emph{not} be inlined (they execute on
+the runtime stack).
+
+\subsubsection{Current state: parallel task inliner (must be replaced)}
+
+The current codebase contains \file{cast3c-tasks.scm} (398~lines),
+a standalone task inliner that operates on the raw cast3fe
+S-expression at Step~0, before the adapter.  This is a parallel
+inliner that duplicates cspc's inlining logic.
+
+The correct approach is to register task definitions in
+\fn{*the-func-tbl*} and let cspc's \fn{inline-evals}
+(\file{inline.scm}) handle task inlining---it already implements
+copy-in/copy-out, alpha-renaming, and call-by-reference alias
+substitution.  Replacing the parallel task inliner is a separate
+task from procedure compilation, but the \fn{inline.scm} change
+for procedures must be designed to support both.
+
+\subsubsection{Three-way distinction in \fn{inline.scm}}
+
+With both procedures and tasks in \fn{*the-func-tbl*}, the CHP-3
+branch of \fn{handle-func} (line~189) needs a three-way
+distinction:
+
+\begin{center}
+\begin{tabular}{@{}llp{7cm}@{}}
+\toprule
+\textbf{In func-tbl?} & \textbf{Kind} & \textbf{Action} \\
+\midrule
+Yes & Procedure & Emit \fn{(proc-call \ldots)}.
+  Do not inline. \\
+Yes & Task & Inline (copy body, alpha-rename,
+  copy-in/copy-out).  Same as FCSP function inlining. \\
+No & Intrinsic & Emit \fn{(call-intrinsic \ldots)}.
+  Handled by codegen. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The func-tbl entry must carry a \emph{kind} tag to distinguish
+procedures from tasks.  Possible representations:
+
+\begin{itemize}[nosep]
+\item Add a field to the function S-expression:
+  \fn{(function "name" kind formals ret-type body)} where
+  \fn{kind} is \fn{procedure} or \fn{task}.
+\item Use a separate hash table for procedure skeletons vs task
+  definitions.
+\item Wrap the func-tbl entry: \fn{(procedure-skeleton \ldots)}
+  vs \fn{(function \ldots)}.
+\end{itemize}
+
+The simplest approach: add a \fn{kind} field to the existing
+function format.  \fn{handle-func} checks the kind after a
+successful lookup:
+
+\begin{lstlisting}
+(fdef1text (cond
+  ;; Not in func-tbl: intrinsic
+  (intrinsic
+   `(call-intrinsic ,fnam ,@actuals))
+  ;; In func-tbl, procedure: emit proc-call (CHP-3 only)
+  ((and (chp3-mode?) (procedure-def? fdef))
+   `(proc-call ,fnam ,@actuals))
+  ;; In func-tbl, task or FCSP function: inline
+  (else
+   (uniquify-function-text fdef sfx ...))))
+\end{lstlisting}
+
+This preserves the FCSP inlining path for both FCSP functions and
+CHP-3 tasks, while routing CHP-3 procedures to \fn{proc-call}.
+
+\subsubsection{Implications for the procedure skeleton}
+
+Procedure skeletons in the func-tbl need the kind tag but do
+\emph{not} need a body (the inliner never reads the body for
+procedures).  Task entries need the full body (the inliner copies
+and alpha-renames it).
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Kind} & \textbf{Body needed?} & \textbf{Inliner action} \\
+\midrule
+Procedure & No (skeleton) & \fn{proc-call} \\
+Task & Yes (full body) & Inline \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection{Sensitivity analysis (\file{sensitivity.scm})}
+
+The sensitivity visitor (line~38) matches \fn{(apply \ldots)}
+nodes and calls \fn{func-sensitivity-set!} on the func-tbl entry,
+which walks the function body.  Two cases:
+
+\begin{enumerate}[nosep]
+\item \textbf{Procedures:} on the first fixed-point iteration,
+  the \fn{apply} node may still exist.  The skeleton has a
+  sentinel body (e.g., \fn{'(sequence (skip))}).
+  \fn{stmt-sensitivity-set!} walks it and finds no channel
+  references.  Result: empty sensitivity.  Correct (procedures
+  have no channel operations).  On subsequent iterations,
+  \fn{apply} has become \fn{proc-call}, which the visitor does
+  not match.  No issue.
+
+\item \textbf{Tasks:} the entry has a full body.  Sensitivity
+  analysis walks it and correctly identifies channel dependencies.
+  This is the existing FCSP behavior and is unaffected.
+\end{enumerate}
+
+\subsubsection{Other func-tbl consumers}
+
+\fn{derive-type} (\file{expr.scm}) and \fn{convert-send/recv-struct}
+(\file{comms.scm}) use the func-tbl via \fn{(apply \ldots)} matching.
+After the inliner runs, \fn{apply} nodes for user functions no longer
+exist (procedures become \fn{proc-call}; tasks are inlined away).
+These consumers see only intrinsic \fn{apply} nodes, for which the
+func-tbl lookup fails (as before).  No issue.
+
 \subsection{Summary of File Changes}
+
 
 \begin{longtable}{@{}lp{8cm}@{}}
 \toprule
 \textbf{File} & \textbf{Change} \\
 \midrule
 \file{cast3c-procedures.scm} &
-  \textbf{Delete.}  Replaced by cspc pipeline. \\
+  \textbf{Deleted.}  Was the standalone procedure compiler. \\
 \file{cast3c-driver.scm} &
-  Populate \fn{*the-func-tbl*} with procedure defs.
-  Delete Step~1b (parallel compiler call) and Step~9 (string
-  injection). \\
+  Register skeleton entries in \fn{*the-func-tbl*}.
+  Replace Step~1b with per-procedure compilation loop.
+  Preserve func-tbl across Step~2 init.
+  Replace Step~9 text source. \\
 \file{cast3c-adapter.scm} &
   Add conversion path for procedure bodies to cspc function
   format. \\
@@ -913,5 +1473,450 @@ Nested procedures (inside other procedures): emitted as M3 nested
   no-guard-true semantics.  Dynamic int scratch locals. \\
 \bottomrule
 \end{longtable}
+
+%% ============================================================
+\section{Testing Framework}
+
+Three files are modified: \file{inline.scm} (shared between FCSP
+and CHP-3), \file{codegen-m3.scm} (new procedure emission path),
+and \file{cast3c-driver.scm} (per-procedure compilation loop).
+Testing is organized by failure envelope: each section exhaustively
+covers the ways a specific change can break.
+
+%% ============================================================
+\section{Testing: cspc Regression}
+
+\file{inline.scm} is shared code.  Every FCSP and CHP-3 program
+passes through it.  The three-way dispatch change must be
+\emph{invisible} to existing programs.
+
+\subsection{Checksum Regression}
+
+The cspc regression suite (\file{csp/tests/}) checksums generated
+M3 output against \file{regression-baseline.txt}.
+
+\begin{enumerate}[nosep]
+\item Run \fn{csp/tests/run-test.sh} on every test in the corpus.
+\item Compare output checksums against the baseline.
+  Any mismatch is a regression.  Investigate before proceeding.
+\item Run \fn{run-test.sh --compare} on every test to verify
+  compiled vs.\ interpreted mode produces identical output
+  (detects compiled Scheme module bugs).
+\end{enumerate}
+
+\textbf{When to run:} after every change to \fn{inline.scm},
+\fn{codegen-m3.scm}, \fn{blocking.scm}, or \fn{cspc.scm}.
+Before any commit.
+
+\subsection{Inline.scm Dispatch Matrix}
+
+The three-way dispatch must be tested against the full
+cross-product of its input dimensions.  Any cell without a test
+is a place where a bug can hide.
+
+\begin{center}
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule
+\textbf{Mode} & \textbf{Callable kind} & \textbf{Expected result} \\
+\midrule
+FCSP & function (in func-tbl) & Inline body (existing behavior) \\
+FCSP & intrinsic (not in func-tbl) & \fn{call-intrinsic} \\
+CHP-3 & procedure (in func-tbl, kind=proc) & \fn{proc-call} \\
+CHP-3 & task (in func-tbl, kind=task) & Inline body (CBR for +/+-) \\
+CHP-3 & intrinsic (not in func-tbl) & \fn{call-intrinsic} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Each row must be tested with:
+
+\begin{itemize}[nosep]
+\item \textbf{Call context:} void call (\fn{eval}), assignment RHS,
+  expression nested in a larger expression.
+\item \textbf{Parameter directions:} \m{-} only, \m{+} only,
+  \m{+-} only, all three mixed.
+\item \textbf{Actual designator forms:} simple identifier, array
+  element (\fn{a[i]}), record field (\fn{r.f}), bit slice
+  (\fn{x[3..0]}).  For \m{+}/\m{+-}, these must alias correctly
+  under CBR.
+\item \textbf{Type categories:} native int, wide int, dynamic int,
+  bool, string, record, array, enum.  Each type exercises different
+  code paths in \fn{handle-actual} (copy-in type clarification,
+  CBR alias registration).
+\end{itemize}
+
+%% ============================================================
+\section{Testing: Task Inlining}
+
+Task inlining moves from the deleted \file{cast3c-tasks.scm}
+(parallel inliner) to cspc's \fn{inline-evals} (\file{inline.scm}).
+This is the most dangerous change: the inliner handles copy-in/copy-out,
+alpha-renaming, CBR alias substitution, symbol table management, and
+interacts with the fixed-point iteration and all subsequent passes.
+Task inlining is \emph{exponential-time and exponential-space}: each
+inlining can expand the program, triggering further constant
+evaluation and potentially further inlining.
+
+\subsection{Parameter Passing Cross-Product}
+
+For each parameter direction (\m{-}, \m{+}, \m{+-}), test with
+each type category (native, wide, dynamic, bool, record, array)
+and each actual form (simple id, array element, field, bit slice):
+
+\begin{longtable}{@{}llp{8cm}@{}}
+\toprule
+\textbf{Direction} & \textbf{Mechanism} & \textbf{What to verify} \\
+\midrule
+\m{-} (value) & Copy-in &
+  Local variable created with formal's type.  Modifications
+  do not affect caller.  Wide ints: Mpz copy semantics.
+  Records: field-by-field copy.  Arrays: element-by-element. \\
+\m{+} (out) & CBR alias &
+  No local variable.  Formal name replaced by actual designator
+  throughout body.  Writes appear in caller's variable.  Exact
+  type match.  Default-init in prolog. \\
+\m{+-} (in-out) & CBR alias &
+  Same as \m{+} but no prolog init.  Callee sees caller's
+  current value. \\
+Mixed & All three &
+  One signature with all three directions.  Verify each
+  parameter uses the correct mechanism independently. \\
+\bottomrule
+\end{longtable}
+
+\textbf{Designator actuals for +/+-:} when the actual is
+\fn{a[i]}, the CBR alias substitutes \fn{a[i]} for the formal
+everywhere in the body.  If the body modifies \fn{i}, the alias
+target changes.  Verify this is handled correctly (the actual
+index \fn{i} is captured at call time, not re-evaluated).
+
+\subsection{Blocking Operations}
+
+Tasks may contain any CHP statement.  After inlining into the
+process body, blocking statements must produce correct suspension
+points:
+
+\begin{enumerate}[nosep]
+\item Send/recv in task body $\to$ blocking points in passes~7--8.
+\item Guarded selection with channel-dependent guards $\to$
+  \fn{waiting-if} with correct sensitivity sets.
+\item Probe in task body $\to$ correctly inlined (probe is legal
+  in tasks, illegal in procedures).
+\item Wait in task body $\to$ blocking point.
+\item Task body with parallel composition $\to$ fork/join in
+  the inlined code.
+\end{enumerate}
+
+\subsection{Inlining Interactions with Passes}
+
+The inliner (pass~2f) runs in a fixed-point loop with 14 other
+sub-passes.  Test these interactions:
+
+\begin{enumerate}[nosep]
+\item \textbf{Expression sequencing before inlining:} pass~2c
+  extracts complex actuals into temporaries.  Verify
+  \fn{f(a+b, x[i*2])} produces \fn{tmp1=a+b; tmp2=x[i*2];
+  f(tmp1, tmp2)} before inlining expands \fn{f}.
+\item \textbf{Constant folding after inlining:} inlined body
+  contains assignments to known constants.  Passes~3c/4a must
+  propagate through the inlined body.  Verify the generated M3
+  contains the folded constant, not the original expression.
+\item \textbf{Dead variable elimination after inlining:} inlined
+  copy-in variables that are never read (because the body was
+  constant-folded away) must be removed by pass~5b.
+\item \textbf{Sensitivity analysis on inlined body:} after
+  inlining, channel-dependent guards from the task body are now
+  in the process body.  Verify sensitivity analysis
+  (\file{sensitivity.scm}) correctly identifies channel
+  dependencies in the expanded code.
+\item \textbf{Fixed-point convergence:} inlining can introduce
+  new \fn{apply} nodes (if the inlined body calls another
+  function/task).  These are inlined on the next iteration.
+  Verify the fixed-point loop terminates.
+\end{enumerate}
+
+\subsection{Exponential Blowup}
+
+Task inlining is inherently exponential.  These tests verify the
+compiler handles the blowup correctly.
+
+\begin{enumerate}[nosep]
+\item \textbf{Doubling chain:} task~A calls task~B twice;
+  task~B calls task~C twice.  All have parameters.  After
+  inlining: $2^n$ copies of C's body.  Constant evaluation
+  folds everything to a single constant.  The generated M3
+  must contain only the final constant---not the expanded tree.
+
+  Test with $n = 2, 3, 4$ levels.  Verify:
+  \begin{itemize}[nosep]
+  \item Correct constant value.
+  \item Reasonable compile time (not hanging).
+  \item No memory exhaustion.
+  \end{itemize}
+
+\item \textbf{Doubling with side effects:} same as above, but
+  the innermost task has a send/recv.  The $2^n$ copies cannot
+  be folded away.  Verify the generated M3 has $2^n$ blocking
+  points and the runtime executes all of them.
+
+\item \textbf{Quadratic expansion:} task~F called $k$ times;
+  F's body has $m$ statements.  Total expanded size: $k \times m$.
+  Verify alpha-renaming produces $k$ distinct variable sets with
+  no collisions.
+\end{enumerate}
+
+\subsection{Task-Specific Semantics}
+
+\begin{enumerate}[nosep]
+\item \textbf{Task calling another task:} task~A calls task~B.
+  Verify nested inlining: B is inlined into A, then A (with B
+  expanded) is inlined into the process body.
+\item \textbf{Task inheritance:} task visible to subtypes (per
+  the Language Reference Manual).  Verify inherited tasks are
+  found in the func-tbl and inlined with correct bindings.
+\item \textbf{Task with out-parameter aliasing:} \fn{f(+x, +x)}
+  --- undefined behavior, but verify no crash.
+\item \textbf{Task calling a procedure:} a task body calls a
+  module-level procedure.  The procedure is not inlined (it
+  becomes a \fn{proc-call}).  The task is inlined.  Verify the
+  \fn{proc-call} survives inlining and appears in the expanded
+  process body.
+\end{enumerate}
+
+\subsection{End-to-End}
+
+Compile existing CHP-3 designs that use tasks through the full
+pipeline (\fn{cast3c} $\to$ cspc $\to$ cm3 $\to$ run).  Compare
+simulation output against known-good results from the deleted
+\file{cast3c-tasks.scm} inliner.  Any divergence is a bug.
+Save the \file{cast3c-tasks.scm} output as golden reference
+before deleting the file from the driver.
+
+%% ============================================================
+\section{Testing: Procedure Compilation}
+
+Procedure compilation is a new feature.  The failure envelope
+spans three subsystems: the per-procedure compilation loop
+(driver), the pipeline traversal (passes~1--9 on a procedure
+body), and the code generator (new procedure emission path).
+
+\subsection{Compilation Loop (cast3c-driver.scm)}
+
+The driver compiles each procedure body as a separate cspc
+compilation unit.  The critical invariant: cspc state resets
+correctly between units, but the func-tbl survives.
+
+\begin{enumerate}[nosep]
+\item \textbf{Single procedure:} one procedure, one process.
+  Verify the procedure is compiled, the process body sees it
+  via \fn{proc-call}.
+\item \textbf{Multiple procedures:} three procedures compiled
+  sequentially.  Verify state from procedure~1 does not leak
+  into procedure~2 (analysis tables, text variables).
+\item \textbf{Procedure calling another procedure:} procedure~A
+  calls procedure~B.  Both skeleton entries are in the func-tbl
+  before either body is compiled.  Verify A's body produces
+  \fn{(proc-call B \ldots)} during its compilation.
+\item \textbf{Mutual recursion:} procedures~A and~B call each
+  other.  Verify both skeleton entries exist before compilation
+  and the generated M3 compiles with cm3 (no forward-reference
+  error).
+\item \textbf{Type tables survive:} procedure bodies reference
+  record types and enum types registered by
+  \fn{cast3c-process-type-defs!}.  Verify the type tables are
+  not cleared between procedure compilations.
+\item \textbf{Generic procedures:} a procedure defined in a
+  generic module, instantiated with different type parameters.
+  Each instantiation produces a different compiled procedure.
+  Verify correct types in each instantiation.
+\end{enumerate}
+
+\subsection{Codegen: Expression Cross-Product}
+
+The procedure codegen reuses the existing expression compilers
+but with a different scope map (bare identifiers, no
+\fn{frame.} prefix) and local scratch variables (not
+\fn{frame.a/b/c}).  Every expression type must be tested in a
+procedure body:
+
+\begin{longtable}{@{}lp{9cm}@{}}
+\toprule
+\textbf{Expression type} & \textbf{What to verify} \\
+\midrule
+Arithmetic (+, -, *, /, \%) & Native: M3 infix.  Wide/dynamic:
+  Mpz calls with local scratch, not frame scratch. \\
+Comparison (<, >, <=, >=, =, !=) & Native: M3 infix.
+  Dynamic: \fn{Mpz.cmp}.  Boolean context vs.\ integer context
+  (b2i). \\
+Bitwise (\&, |, \^{}, \~{}) & \fn{Word.And/Or/Xor/Not} for
+  native.  \fn{Mpz} for wide. \\
+Shift (<<, >>) & \fn{Word.Shift} for native. \\
+Bit extraction (\fn{x[3..0]}) & \fn{Word.And(Word.Shift(\ldots))}. \\
+Pack/unpack & Per-struct routines.  Verify struct type tables
+  are available during procedure compilation. \\
+Conditional expression (\fn{? g -> a : b}) & M3
+  \fn{IF} expression or temp variable. \\
+Array access (\fn{a[i]}) & M3 array indexing. \\
+Record field access (\fn{r.f}) & M3 record field. \\
+Enum value & Constant substitution from enum table. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Codegen: Statement Cross-Product}
+
+Every statement type that can appear in a procedure body:
+
+\begin{longtable}{@{}lp{9cm}@{}}
+\toprule
+\textbf{Statement} & \textbf{What to verify} \\
+\midrule
+Assignment & Bare variable name (no \fn{frame.}).  All type
+  categories. \\
+Selection (det/nondet) & \fn{IF/ELSIF/ELSE}.  Fatal error on
+  no-guard-true (not suspension).  Both \fn{[]} and \fn{\#[]}. \\
+Repetition & \fn{WHILE} for guarded.  \fn{LOOP} for infinite. \\
+Sequential loop & \fn{FOR} (native), \fn{WHILE} (dynamic). \\
+Block (\fn{var\ldots begin\ldots end}) & Nested \fn{VAR}/\fn{BEGIN}
+  in M3.  Procedures declared in inner blocks. \\
+Procedure call & \fn{proc-call} $\to$ \fn{name(args)}.  Frame
+  parameter for process-local callees. \\
+Print & \fn{CspIntrinsics.print} via \fn{call-intrinsic}. \\
+Assert & \fn{CspIntrinsics.assert} via \fn{call-intrinsic}. \\
+Abort & Fatal runtime error. \\
+Skip & No-op. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Scope and Variable Access}
+
+The codegen must emit the correct access pattern for every
+variable.  Three mechanisms coexist:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Variable origin} & \textbf{M3 access} & \textbf{Mechanism} \\
+\midrule
+Procedure local & bare \fn{x} & stack \\
+Enclosing procedure local & bare \fn{x} & M3 static link \\
+Process variable (Frame) & \fn{frame.x} & explicit parameter \\
+Module-level variable & bare \fn{x} & M3 module scope \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Test each origin independently.}  Then test all four
+simultaneously: a single expression that references one variable
+from each origin.  Verify each uses the correct mechanism.
+
+\textbf{Shadowing:} test at every scope boundary.  Inner scope
+declares a variable with the same name as an outer scope.  The
+inner reference must bind to the inner declaration.  Test:
+module vs.\ process, process vs.\ procedure, procedure vs.\
+nested procedure, procedure vs.\ block.
+
+\textbf{Display-based access:} three or more nesting levels.
+Innermost procedure references a variable from a non-immediate
+ancestor, skipping an intermediate level.  Verify the M3
+compiler's display (static link chain) resolves to the correct
+variable, not a same-named variable at an intermediate level.
+
+\subsection{Recursion and Call Chains}
+
+\begin{enumerate}[nosep]
+\item \textbf{Direct recursion:} factorial (native int), fibonacci
+  (wide int).  Verify M3 self-call.  Wide ints: Mpz scratch
+  allocated per call frame, not shared.
+\item \textbf{Deep recursion} ($> 100$ levels): verify no
+  artificial stack limit from the compilation model.
+\item \textbf{Mutual recursion:} \fn{is-even}/\fn{is-odd}.
+  Both emitted before block procedures.  Both skeleton entries
+  in func-tbl before either is compiled.
+\item \textbf{Non-recursive call chain:} A $\to$ B $\to$ C.
+  Verify emission order (or forward declarations) accepted by
+  cm3.
+\item \textbf{Mutual recursion across nesting levels:}
+  process-local~A calls nested~B which calls~A.
+\end{enumerate}
+
+\subsection{Nesting}
+
+\begin{enumerate}[nosep]
+\item One level: inner captures outer's locals via static link.
+\item Two levels: inner captures from both outer and middle.
+\item Procedure in a block inside a procedure: inner sees
+  block-local variables.
+\item Multiple siblings at the same level, both capturing from
+  the same enclosing scope.
+\item Sibling calling sibling (both at same level, both capture).
+\item Process-local procedure (Frame param) with nested procedure
+  (static link to Frame param).
+\item Block-local procedure inside a process: captures both
+  Frame and block-local variables.
+\item Inner procedure referencing module-level variables: bare
+  name, not Frame, not static link.
+\end{enumerate}
+
+\subsection{Cross-Module and Generics}
+
+\begin{enumerate}[nosep]
+\item Procedure defined in module~A, called from module~B.
+  Verify export in \fn{.i3}, qualified M3 call (\fn{A.f(args)}).
+\item Procedure calling a procedure from an imported module.
+\item Interface-only procedure (signature in interface, body in
+  module).
+\item Generic module with a procedure parameterized by type.
+  Instantiate with different types.  Verify each instantiation
+  produces a correctly typed M3 \m{PROCEDURE}.
+\item Generic procedure calling another generic procedure from
+  a different instantiation.
+\end{enumerate}
+
+\subsection{Interaction with Tasks and Processes}
+
+\begin{enumerate}[nosep]
+\item \textbf{Task calling a procedure:} task body contains a
+  procedure call.  Task is inlined; procedure call survives as
+  \fn{proc-call} in the expanded process body.
+\item \textbf{Procedure called from within a suspended task:}
+  task calls procedure, then sends/recvs.  Procedure returns
+  before suspension.  Verify no dangling references.  Procedure
+  callable again after task resumes.
+\item \textbf{Multiple processes sharing a module-level procedure:}
+  two process instances in a \fn{.sys} design call the same
+  procedure.  No cross-contamination between Frame instances.
+  Module-level procedures with no Frame parameter: verify shared
+  module state is accessed correctly.
+\end{enumerate}
+
+\subsection{Error Cases}
+
+\begin{enumerate}[nosep]
+\item Procedure body containing send/recv: pass~7 semantic error.
+\item Procedure body containing parallel composition: pass~7 error.
+\item Procedure body containing probe: pass~7 error.
+\item Procedure body containing a task call: elaborator error (not
+  a pass~7 concern, but verify the elaborator catches it).
+\item Selection with no guard true at runtime: fatal error, not
+  suspension, not hang.
+\end{enumerate}
+
+\subsection{Degenerate Cases}
+
+\begin{enumerate}[nosep]
+\item Empty procedure body (\fn{begin end}).
+\item Procedure with only \fn{skip}.
+\item Procedure with only a return assignment (\fn{f := 0}).
+\item Procedure with no parameters and no return type.
+\item Procedure with many parameters (10+).
+\end{enumerate}
+
+\subsection{End-to-End}
+
+Compile the MIPS sequential design (which uses procedures for
+decode, execute, memory, writeback) through the full pipeline:
+\fn{cast3c} $\to$ cspc $\to$ cm3 $\to$ run.  Execute against
+test vectors.  Compare simulation output against known-good
+results.
 
 \end{document}
