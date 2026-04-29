@@ -1297,6 +1297,17 @@
     ((eq? (car stmt) 'pragma)
      'skip)
 
+    ;; procedure-skeleton: marker for skeleton func-tbl entries.
+    ;; Should never appear in real code, but if it does (e.g.,
+    ;; from hoisted func-defs), just skip it.
+    ((eq? (car stmt) 'procedure-skeleton)
+     'skip)
+
+    ;; func-def / func-forward inside a body: skip (already handled
+    ;; by cast3c-compile-all-procedures, not a statement)
+    ((memq (car stmt) '(func-def func-forward))
+     'skip)
+
     ;; Abort: (abort) → (eval (apply (id abort)))
     ((eq? (car stmt) 'abort)
      (list 'eval (list 'apply (list 'id 'abort))))

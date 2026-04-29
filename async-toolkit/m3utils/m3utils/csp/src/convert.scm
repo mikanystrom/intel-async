@@ -183,6 +183,9 @@
             ((eval) ;; this is ONLY used for function evaluations
              (CspAst.ExpressionStmt (convert-expr (car args))))
             
+            ;; procedure-skeleton: skip (shouldn't be in compiled text)
+            ((procedure-skeleton) (CspAst.SkipStmt))
+
             (else (set! *bad-s* s)
                   (set! *bad-last* last)
                   (error "convert-stmt : unknown statement " s))
