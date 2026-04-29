@@ -1338,6 +1338,107 @@
            (cdr formals-node))
       '()))
 
+;; Extract chp-task-def nodes from the CHP body, register them
+;; in *the-func-tbl* for inlining by inline.scm, and return the
+;; body with chp-task-def nodes stripped out.
+(define (cast3c-register-and-strip-tasks! chp-body)
+  (define (extract-tasks node)
+    ;; Walk the CHP body tree collecting chp-task-def nodes.
+    (cond
+     ((not (pair? node)) '())
+     ((eq? (car node) 'chp-task-def) (list node))
+     (else (apply append (map extract-tasks (cdr node))))))
+
+  (define (strip-tasks node)
+    ;; Remove chp-task-def nodes from the tree.
+    (cond
+     ((not (pair? node)) node)
+     ((eq? (car node) 'chp-task-def) 'skip)
+     ((eq? (car node) 'seq)
+      (cons 'seq (filter (lambda (x) (not (eq? x 'skip)))
+                         (map strip-tasks (cdr node)))))
+     (else (cons (car node) (map strip-tasks (cdr node))))))
+
+  (let ((tasks (extract-tasks chp-body)))
+    (if (null? tasks)
+        chp-body
+        (begin
+          ;; Ensure func-tbl exists
+          (if (not *the-func-tbl*)
+              (begin
+                (set! *the-funcs* '())
+                (set! *the-func-tbl*
+                      (make-object-hash-table
+                       (lambda (x) (if (pair? x) (cadr x) ""))
+                       '()))))
+          ;; Register each task
+          (for-each
+           (lambda (td)
+             (let* ((name (cadr td))
+                    (sym-name (if (string? name)
+                                  (string->symbol name) name))
+                    (formals-node (caddr td))
+                    (ret-type-raw (cadddr td))
+                    (body-raw (car (cddddr td)))
+                    ;; Convert formals to cspc format
+                    (cspc-formals
+                     (if (and (pair? formals-node)
+                              (eq? (car formals-node) 'formals))
+                         (list (map (lambda (f)
+                                     (let* ((fname (cadr f))
+                                            (rest (cddr f))
+                                            (dir (cond ((null? rest) 'in)
+                                                       ((memq (car rest) '(- + +-))
+                                                        (car rest))
+                                                       (else 'in)))
+                                            (ftype-raw (cond
+                                                        ((null? rest) '())
+                                                        ((memq (car rest) '(- + +-))
+                                                         (if (pair? (cdr rest))
+                                                             (cadr rest) '()))
+                                                        (else (car rest))))
+                                            (cspc-type (if (null? ftype-raw)
+                                                          '(integer #f #f () ())
+                                                          (cast3c-convert-type ftype-raw)))
+                                            (sym (if (string? fname)
+                                                     (string->symbol fname) fname))
+                                            (cspc-dir (case dir
+                                                        ((-) 'in)
+                                                        ((+) 'out)
+                                                        ((+-) 'inout)
+                                                        (else 'in))))
+                                       (list 'decl (list 'id sym) cspc-type cspc-dir '())))
+                                   (cdr formals-node)))
+                         '(())))
+                    ;; Convert return type
+                    (is-void (or (null? ret-type-raw)
+                                 (and (pair? ret-type-raw)
+                                      (eq? (car ret-type-raw) 'void-type))))
+                    (cspc-ret (if is-void '()
+                                 (cast3c-convert-type ret-type-raw)))
+                    ;; Convert task body through adapter.
+                    ;; chp-task-def body is (chp-block (seq ...)) —
+                    ;; unwrap the chp-block.
+                    (inner-body (if (and (pair? body-raw)
+                                        (eq? (car body-raw) 'chp-block))
+                                   (cadr body-raw)
+                                   body-raw))
+                    (body-const (cast3c-substitute-constants inner-body))
+                    (body-bool (cast3c-convert-bool-lits body-const))
+                    (cspc-body (cast3c-convert-stmt body-bool))
+                    ;; Build the function entry for the func-tbl.
+                    ;; This is a REAL entry (not a skeleton) — the
+                    ;; inliner will read the body for inlining.
+                    (func-entry `(function ,sym-name ,cspc-formals
+                                           ,cspc-ret ,cspc-body)))
+               (display (string-append "cast3c: registered task "
+                                       name " in func-tbl"))
+               (newline)
+               (*the-func-tbl* 'add-entry! sym-name func-entry)))
+           tasks)
+          ;; Return body with tasks stripped
+          (strip-tasks chp-body)))))
+
 ;; Compile all CHP-3 procedure declarations in a sexp.
 ;; Returns accumulated M3 PROCEDURE text as a string.
 (define (cast3c-compile-all-procedures sexp)
@@ -1472,6 +1573,16 @@
 
       ;; Step 3: Build cellinfo
       (set! *cellinfo* (cast3c-build-cellinfo proc-name ports))
+
+      ;; Step 3b: Register CHP-3 task definitions in func-tbl.
+      ;; Tasks are declared at the top of the chp{} body as
+      ;; chp-task-def nodes.  Extract them, convert their bodies
+      ;; through the adapter, and register as (function ...) entries
+      ;; in the func-tbl (with real bodies, NOT skeletons — tasks
+      ;; must be inlined by inline.scm).
+      ;; Strip chp-task-def from chp-body so the adapter only sees
+      ;; the process statements.
+      (let ((chp-body (cast3c-register-and-strip-tasks! chp-body)))
 
       ;; Step 4: Convert CHP body via adapter (cast3c- prefix).
       (let ((cspc-body (cast3c-convert-stmt chp-body)))
@@ -1627,7 +1738,7 @@
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
-        'ok)))))))))))  ;; closes nested lets + define (extra ) for bool-lit let)
+        'ok))))))))))))  ;; closes nested lets + define
 
 
 ;; ===================================================================
