@@ -27,12 +27,16 @@
   (set! *the-prog-name* proc-name)
   (set! *the-proc-type-name* proc-name)
 
-  ;; No FCSP functions — CHP-3 uses procedures (compiled separately)
-  ;; and tasks (inlined by the adapter or future pass).
-  (set! *the-funcs* '())
-  (set! *the-func-tbl* (make-object-hash-table
-                         (lambda (x) (if (pair? x) (cadr x) ""))
-                         '()))
+  ;; In CHP-3 mode, preserve func-tbl from design-level registration
+  ;; (populated by cast3c-register-funcs! before per-process compilation).
+  ;; In FCSP mode, reset to empty.
+  (if (not (and (chp3-mode?)
+                (> (*the-func-tbl* 'size) 0)))
+      (begin
+        (set! *the-funcs* '())
+        (set! *the-func-tbl* (make-object-hash-table
+                               (lambda (x) (if (pair? x) (cadr x) ""))
+                               '()))))
 
   ;; No FCSP structs yet — CHP-3 records handled separately
   (set! *the-structs* '())
@@ -307,10 +311,12 @@
     ;; CHP-3 mode: populate *the-func-tbl* so the inliner sees these as
     ;; non-intrinsic (and emits proc-call), but NOT in *cast3c-func-table*
     ;; (so they don't get inlined).
-    (if (chp3-mode?)
+    (if (and (chp3-mode?) (pair? func-defs))
         (begin
           ;; Build *the-func-tbl* with string keys (func-def names)
-          ;; so the inliner sees them as non-intrinsic → emits proc-call
+          ;; so the inliner sees them as non-intrinsic → emits proc-call.
+          ;; Only rebuild if there are new func-defs (don't clobber
+          ;; design-level registrations from cast3c-compile-design!).
           (set! *the-func-tbl*
                 (make-object-hash-table
                  (lambda (fd) (string->symbol (cadr fd)))
