@@ -60,6 +60,7 @@ notify_supervisor() {
 # Per-agent state: "busy" or "idle".  Initially mark all as the
 # CURRENT state so we don't fire on startup.
 declare -A state
+declare -A notified
 for a in $AGENTS; do
     if agent_is_busy "$a"; then
         state[$a]="busy"
