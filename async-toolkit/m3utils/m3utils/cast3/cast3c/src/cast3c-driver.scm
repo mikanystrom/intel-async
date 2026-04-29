@@ -1473,6 +1473,8 @@
                 (cast3c-init-globals! name)
                 (set! *cellinfo* (list 'cellinfo name name '() '()))
                 (set! *the-prt-tbl* (make-hash-table 1 atom-hash))
+                ;; Flag for pass 7 semantic check
+                (set! *compiling-procedure* name)
                 ;; Parameters go in initvars so they're treated as
                 ;; externally initialized (won't be patched to zero
                 ;; by patch-uninitialized-uses in compile4!).
@@ -1511,6 +1513,7 @@
                 (let ((m3-text (do-m3-procedure! name formals-node ret-type)))
                   (display (string-append "cast3c: procedure " name " compiled"))
                   (newline)
+                  (set! *compiling-procedure* #f)
                   (cast3c-reset-compile-state!)
                   (loop (cdr defs) (string-append acc m3-text dnl)))))))))
 

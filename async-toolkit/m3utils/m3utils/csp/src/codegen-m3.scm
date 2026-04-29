@@ -3954,6 +3954,10 @@
 ;; When #t, scratch variables use bare names instead of frame.X.
 (define *procedure-codegen-mode* #f)
 
+;; Set to the procedure name (string) when compiling a procedure body.
+;; Used by insert-block-labels to detect illegal blocking ops.
+(define *compiling-procedure* #f)
+
 ;; Check if a return type represents a proper procedure (no return).
 (define (void-return-type? rt)
   (or (null? rt)

@@ -132,6 +132,15 @@
   
   (define (s-visitor s)
 
+    ;; Safety check: procedures must not contain blocking operations.
+    ;; The elaborator should catch this, but if a blocking statement
+    ;; slips through, catch it here as a fatal semantic error.
+    (if (and *compiling-procedure*
+             (member (get-stmt-type s) '(recv send waitfor waiting-if parallel)))
+        (error (string-append "fatal: suspension point in procedure "
+                              *compiling-procedure*
+                              ": " (symbol->string (get-stmt-type s)))))
+
     (define (mark side)
       (blocking-dbg "mark " side dnl)
 
