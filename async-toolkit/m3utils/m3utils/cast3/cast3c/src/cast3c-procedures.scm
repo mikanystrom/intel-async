@@ -39,17 +39,21 @@
        ((boolean? expr) (if expr "TRUE" "FALSE"))
        (else "(*unknown*)")))
 
-    ;; Identifiers: check enum constants, then general constants
+    ;; Identifiers: check enum constants, then general constants, then
+    ;; distinguish procedure names from local variables
     ((eq? (car expr) 'ident)
-     (let ((enum-hit (cast3c-lookup-enum-constant (cadr expr))))
-       (if enum-hit
-           (number->string (cdr enum-hit))
-           ;; Check general constants (MASK, N, SIGN_BIT, etc.)
-           (let ((const-hit (assoc (cadr expr) *cast3c-constants*)))
-             (if (and const-hit (number? (cdr const-hit)))
-                 (number->string (cdr const-hit))
-                 ;; Regular variable — bare name (procedure locals/formals)
-                 (cadr expr))))))
+     (let ((name (cadr expr)))
+       (let ((enum-hit (cast3c-lookup-enum-constant name)))
+         (if enum-hit
+             (number->string (cdr enum-hit))
+             (let ((const-hit (assoc name *cast3c-constants*)))
+               (if (and const-hit (number? (cdr const-hit)))
+                   (number->string (cdr const-hit))
+                   ;; Check if this is a known procedure name
+                   (if (member name *cast3c-known-proc-names*)
+                       (m3-ident (string->symbol name))
+                       ;; Regular variable — bare name
+                       name)))))))
 
     ;; Qualified identifiers
     ((eq? (car expr) 'qualified)
@@ -209,6 +213,14 @@
                           (cast3c-emit-m3-expr hi)
                           " - " (cast3c-emit-m3-expr lo)
                           " + 1)"))))
+
+    ;; Built-in functions
+    ((and (eq? (car expr) 'call)
+          (member (cadr expr) '("b2i" "ord")))
+     ;; b2i(x) and ord(x) → ORD(x) in M3
+     ;; But in our integer representation, booleans are already 0/1,
+     ;; so b2i is identity. Just emit the argument.
+     (cast3c-emit-m3-expr (caddr expr)))
 
     ;; Function call: (call "name" args...)
     ((eq? (car expr) 'call)
@@ -637,6 +649,8 @@
                              (begin
                                (set! seen (cons name seen))
                                (loop (cdr ps) (cons (car ps) acc)))))))))
+    ;; Register known procedure names for the expression compiler
+    (set! *cast3c-known-proc-names* (map cadr unique))
     (if (null? unique)
         ""
         (cast3c-join-strings
@@ -645,6 +659,10 @@
 
 ;; Alias used by cast3c.scm driver
 (define cast3c-compile-procedures cast3c-emit-all-procedures)
+
+;; Known procedure names — set during compilation so the
+;; expression compiler can distinguish proc names from locals.
+(define *cast3c-known-proc-names* '())
 
 
 ;; ===================================================================
