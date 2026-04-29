@@ -1052,6 +1052,13 @@
     ((not (pair? stmt)) 'skip)
     ((null? stmt) 'skip)
 
+    ;; CHP block: (chp-block stmt) -- unwrap the block wrapper
+    ((eq? (car stmt) 'chp-block)
+     (cast3c-convert-stmt (cadr stmt)))
+
+    ;; Skip: (skip) -- no-op statement
+    ((eq? (car stmt) 'skip) 'skip)
+
     ;; Sequential composition: (seq s1 s2 ...) → (sequence s1' s2' ...)
     ((eq? (car stmt) 'seq)
      (cons 'sequence (map cast3c-convert-stmt (cdr stmt))))
@@ -1117,6 +1124,13 @@
     ;; det-sel: same as sel for our purposes
     ((eq? (car stmt) 'det-sel)
      (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
+       (cons 'if guards)))
+
+    ;; simple-if: two-armed if with optional else.
+    ;; (simple-if (guard cond body) (else-guard body))
+    ;; Same as sel/det-sel — convert guards to cspc 'if form.
+    ((eq? (car stmt) 'simple-if)
+     (let ((guards (map cast3c-convert-guard (cdr stmt))))
        (cons 'if guards)))
 
     ;; Replicated selection (single-guard, treated as deterministic):
