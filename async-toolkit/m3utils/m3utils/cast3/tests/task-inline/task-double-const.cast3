@@ -1,0 +1,44 @@
+(* task-double-const: exponential blowup with constant folding.
+   A calls B twice; B calls C twice.  All tasks do pure arithmetic
+   (no channel ops), so the compiler could constant-fold everything.
+
+   Tests that inlining + constant folding interact correctly:
+   after inlining, 4 copies of C's body each produce a constant
+   assignment.  The final result is deterministic and verifiable:
+   v starts at 1; each C call adds 10; four C calls total = 41. *)
+
+interface TaskDoubleConst;
+  type T <: process (+R : port nat[8]);
+end TaskDoubleConst.
+
+module TaskDoubleConst;
+  reveal T = process
+    chp {
+      task C(+-acc : nat[8]; -delta : nat[8]) =
+        begin
+          acc := acc + delta
+        end;
+
+      task B(+-acc : nat[8]; -delta : nat[8]) =
+        begin
+          C(acc, delta);
+          C(acc, delta)
+        end;
+
+      task A(+-acc : nat[8]; -delta : nat[8]) =
+        begin
+          B(acc, delta);
+          B(acc, delta)
+        end;
+
+      var v : nat[8];
+      begin
+        v := 1;
+        A(v, 10);
+        (* v = 1 + 10*4 = 41 *)
+        print(v);
+        R!v
+      end
+    }
+  end;
+begin end TaskDoubleConst.

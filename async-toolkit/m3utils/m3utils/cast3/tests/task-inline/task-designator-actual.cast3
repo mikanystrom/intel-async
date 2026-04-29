@@ -1,0 +1,53 @@
+(* task-designator-actual: array element and record field as +/+- actuals.
+   Verifies that designator aliasing works for non-trivial LHS:
+   an array subscript (arr[i]) and a record field (r::count).
+
+   inline.scm: for CHP-3 CBR, the alias maps formal-id to the
+   entire actual expression tree (including array-access and
+   member-access nodes).  The codegen then emits the full
+   designator path (e.g., frame.arr[frame.i], frame.r.count). *)
+
+interface TaskDesignatorActual;
+  type T <: process (+R : port nat[8]);
+end TaskDesignatorActual.
+
+module TaskDesignatorActual;
+  type pkt = record
+    tag   : nat[8];
+    count : nat[8];
+  end;
+
+  reveal T = process
+    chp {
+      task bump(+-x : nat[8]) =
+        begin
+          x := x + 1
+        end;
+
+      task set_val(+x : nat[8]; -v : nat[8]) =
+        begin
+          x := v
+        end;
+
+      var arr : nat[8][0..3];
+      var r   : pkt;
+      begin
+        arr[0] := 10;
+        arr[1] := 20;
+        r::count := 5;
+
+        (* +- actual is an array element *)
+        bump(arr[0]);
+        (* arr[0] should be 11 *)
+
+        (* + actual is a record field *)
+        set_val(r::count, 99);
+        (* r::count should be 99 *)
+
+        print(arr[0]);
+        print(r::count);
+        R!(arr[0] + r::count)
+      end
+    }
+  end;
+begin end TaskDesignatorActual.

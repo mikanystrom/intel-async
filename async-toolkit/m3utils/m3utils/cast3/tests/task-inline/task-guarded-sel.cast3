@@ -1,0 +1,27 @@
+(* task-guarded-sel: task body with channel-dependent guarded selection.
+   The task uses probe (#port) as a guard, which requires the full
+   CSP guard machinery (lock/unlock/waitfor) after inlining.
+
+   This tests that inlining correctly preserves the blocking
+   semantics of guarded selection inside a task body. *)
+
+interface TaskGuardedSel;
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +R : port nat[8]);
+end TaskGuardedSel.
+
+module TaskGuardedSel;
+  reveal T = process
+    chp {
+      task merge_one(-X : port nat[8]; -Y : port nat[8]; +Z : port nat[8]) =
+        begin
+          (* Wait for whichever input is ready first *)
+          [ #X -> var a : nat[8]; begin X?a; Z!a end
+          [] #Y -> var b : nat[8]; begin Y?b; Z!b end
+          ]
+        end;
+      begin
+        *[ merge_one(A, B, R) ]
+      end
+    }
+  end;
+begin end TaskGuardedSel.

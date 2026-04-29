@@ -1,0 +1,36 @@
+(* task-double-3: exponential blowup test — 3 levels of doubling.
+   A calls B twice; B calls C twice; C calls D twice.
+   Full expansion: 2^3 = 8 copies of D's body.
+
+   This stresses the alpha-renaming machinery in inline.scm:
+   uniquify-function-text must produce distinct suffixes at every
+   level to avoid name collisions among the 8 leaf instances. *)
+
+interface TaskDouble3;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskDouble3.
+
+module TaskDouble3;
+  reveal T = process
+    chp {
+      task D(-In : port nat[8]; +Out : port nat[8]) =
+        begin
+          var x : nat[8];
+          begin In?x; Out!(x + 1) end
+        end;
+
+      task C(-In : port nat[8]; +Out : port nat[8]) =
+        begin D(In, Out); D(In, Out) end;
+
+      task B(-In : port nat[8]; +Out : port nat[8]) =
+        begin C(In, Out); C(In, Out) end;
+
+      task A(-In : port nat[8]; +Out : port nat[8]) =
+        begin B(In, Out); B(In, Out) end;
+
+      begin
+        *[ A(L, R) ]
+      end
+    }
+  end;
+begin end TaskDouble3.

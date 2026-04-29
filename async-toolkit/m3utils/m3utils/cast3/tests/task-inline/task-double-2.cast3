@@ -1,0 +1,43 @@
+(* task-double-2: exponential blowup test — 2 levels of doubling.
+   A calls B twice; B calls C twice.
+   Without deduplication, inlining produces 4 copies of C's body.
+
+   A -> B (call 1) -> C (call 1)
+                   -> C (call 2)
+     -> B (call 2) -> C (call 1')
+                   -> C (call 2')
+
+   This tests that inline.scm correctly alpha-renames each instance
+   (unique suffixes per call site) so variable names don't collide. *)
+
+interface TaskDouble2;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskDouble2.
+
+module TaskDouble2;
+  reveal T = process
+    chp {
+      task C(-In : port nat[8]; +Out : port nat[8]) =
+        begin
+          var x : nat[8];
+          begin In?x; Out!(x + 1) end
+        end;
+
+      task B(-In : port nat[8]; +Out : port nat[8]) =
+        begin
+          C(In, Out);
+          C(In, Out)
+        end;
+
+      task A(-In : port nat[8]; +Out : port nat[8]) =
+        begin
+          B(In, Out);
+          B(In, Out)
+        end;
+
+      begin
+        *[ A(L, R) ]
+      end
+    }
+  end;
+begin end TaskDouble2.

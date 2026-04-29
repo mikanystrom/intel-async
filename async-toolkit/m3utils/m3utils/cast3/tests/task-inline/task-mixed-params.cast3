@@ -1,0 +1,40 @@
+(* task-mixed-params: task with all three parameter directions.
+   One task has -, +, and +- parameters simultaneously.
+   Verifies correct handling of each direction within a single call.
+
+   inline.scm: '-' gets copy-in only; '+' and '+-' get CBR aliases
+   in CHP-3 mode (designator substitution, no local copies). *)
+
+interface TaskMixedParams;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskMixedParams.
+
+module TaskMixedParams;
+  reveal T = process
+    chp {
+      task scale_and_offset(-factor : nat[8]; +-value : nat[8]; +overflow : bool) =
+        begin
+          var old : nat[8];
+          begin
+            old := value;
+            value := value * factor;
+            (* Detect if result wrapped *)
+            #[ value < old -> overflow := true
+             : else        -> overflow := false
+            ]
+          end
+        end;
+      var x, f : nat[8];
+      var ovfl : bool;
+      begin
+        L?x;
+        f := 3;
+        ovfl := false;
+        scale_and_offset(f, x, ovfl);
+        (* x should be x*3, ovfl set if wrapped *)
+        print(x);
+        R!x
+      end
+    }
+  end;
+begin end TaskMixedParams.

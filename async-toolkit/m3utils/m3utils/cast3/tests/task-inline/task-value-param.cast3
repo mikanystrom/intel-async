@@ -1,0 +1,33 @@
+(* task-value-param: task with - (input) parameters of various types.
+   Verifies that value parameters (nat, bool, nat[64]) are copied in
+   and that the caller's variables are unmodified after the call.
+
+   inline.scm semantics: for '-' formals, handle-actual creates a
+   copy-in variable (copyin_suffix := actual) and does NOT copy out. *)
+
+interface TaskValueParam;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskValueParam.
+
+module TaskValueParam;
+  reveal T = process
+    chp {
+      task emit_sum(-a : nat; -b : nat[64]; -flag : bool) =
+        begin
+          (* Read all three value params; write a derived value *)
+          var result : nat[8];
+          begin
+            #[ flag -> result := a + b
+             : else -> result := 0
+            ];
+            R!result
+          end
+        end;
+      var x : nat[8];
+      begin
+        L?x;
+        emit_sum(x, 10, true)
+      end
+    }
+  end;
+begin end TaskValueParam.

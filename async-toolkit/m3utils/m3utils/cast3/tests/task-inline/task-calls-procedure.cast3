@@ -1,0 +1,40 @@
+(* task-calls-procedure: task body calls a module-level procedure.
+   This is legal: tasks may call procedures (pure computation),
+   but procedures may NOT call tasks (they'd gain channel access).
+
+   Tests the interaction between two inlining passes:
+   1. The procedure is inlined into the task body.
+   2. The task (now containing the inlined procedure) is inlined
+      into the caller.
+   The final code should have no function calls — everything flat. *)
+
+interface TaskCallsProcedure;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskCallsProcedure.
+
+module TaskCallsProcedure;
+  procedure saturate(-x : nat[8]; -limit : nat[8]) : nat[8] =
+    begin
+      [ x > limit -> saturate := limit
+      : x <= limit -> saturate := x
+      ]
+    end;
+
+  reveal T = process
+    chp {
+      task recv_clamp_send(-In : port nat[8]; +Out : port nat[8]; -hi : nat[8]) =
+        begin
+          var raw : nat[8];
+          var clamped : nat[8];
+          begin
+            In?raw;
+            clamped := saturate(raw, hi);
+            Out!clamped
+          end
+        end;
+      begin
+        *[ recv_clamp_send(L, R, 100) ]
+      end
+    }
+  end;
+begin end TaskCallsProcedure.

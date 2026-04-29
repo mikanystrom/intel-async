@@ -1,0 +1,30 @@
+(* task-out-param: task with + (output) parameter.
+   Verifies that the task body writes to the + formal and the
+   caller sees the result after the call returns.
+
+   inline.scm CHP-3 semantics: + formals use designator aliasing
+   (CBR) — the formal name is replaced by the actual designator
+   in the inlined body.  No copy-in, no copy-out. *)
+
+interface TaskOutParam;
+  type T <: process (+R : port nat[8]);
+end TaskOutParam.
+
+module TaskOutParam;
+  reveal T = process
+    chp {
+      task compute(+result : nat[8]) =
+        begin
+          result := 42
+        end;
+      var v : nat[8];
+      begin
+        v := 0;
+        compute(v);
+        (* After the call, v should be 42 *)
+        print(v);
+        R!v
+      end
+    }
+  end;
+begin end TaskOutParam.

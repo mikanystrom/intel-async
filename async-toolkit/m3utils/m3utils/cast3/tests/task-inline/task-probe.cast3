@@ -1,0 +1,32 @@
+(* task-probe: task body using probe in a boolean context.
+   The task assigns the result of a probe to a boolean variable,
+   then conditionally acts.  Tests that probe expressions survive
+   inlining correctly.
+
+   Probes compile to ChanType.RecvProbe(port, cl) or
+   ChanType.SendProbe(port, cl) in codegen-m3.scm. *)
+
+interface TaskProbe;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskProbe.
+
+module TaskProbe;
+  reveal T = process
+    chp {
+      task drain_if_ready(-In : port nat[8]; +Out : port nat[8]) =
+        begin
+          [ #In ->
+            var x : nat[8];
+            begin
+              In?x;
+              Out!x
+            end
+          [] else -> skip
+          ]
+        end;
+      begin
+        *[ drain_if_ready(L, R) ]
+      end
+    }
+  end;
+begin end TaskProbe.

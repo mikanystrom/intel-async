@@ -1,0 +1,39 @@
+(* task-calls-task: task A calls task B.
+   Tests nested task inlining: inline.scm must inline B into A,
+   then inline A into the caller.  The result is a flat sequence
+   of channel operations.
+
+   The manual requires tasks to be declared before use (no forward
+   references), so B is declared before A. *)
+
+interface TaskCallsTask;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskCallsTask.
+
+module TaskCallsTask;
+  reveal T = process
+    chp {
+      task recv_and_double(-In : port nat[8]; +val : nat[8]) =
+        begin
+          var tmp : nat[8];
+          begin
+            In?tmp;
+            val := tmp * 2
+          end
+        end;
+
+      task forward_doubled(-In : port nat[8]; +Out : port nat[8]) =
+        begin
+          var v : nat[8];
+          begin
+            recv_and_double(In, v);
+            Out!v
+          end
+        end;
+
+      begin
+        *[ forward_doubled(L, R) ]
+      end
+    }
+  end;
+begin end TaskCallsTask.

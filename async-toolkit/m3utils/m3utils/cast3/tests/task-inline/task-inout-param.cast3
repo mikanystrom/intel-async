@@ -1,0 +1,29 @@
+(* task-inout-param: task with +- (in-out) parameter.
+   Verifies that the task body reads the initial value AND writes
+   a result that the caller sees.
+
+   inline.scm CHP-3 semantics: +- formals use designator aliasing
+   (CBR) — reads and writes both go through the actual designator. *)
+
+interface TaskInoutParam;
+  type T <: process (+R : port nat[8]);
+end TaskInoutParam.
+
+module TaskInoutParam;
+  reveal T = process
+    chp {
+      task triple(+-x : nat[8]) =
+        begin
+          x := x * 3
+        end;
+      var v : nat[8];
+      begin
+        v := 7;
+        triple(v);
+        (* After the call, v should be 21 *)
+        print(v);
+        R!v
+      end
+    }
+  end;
+begin end TaskInoutParam.
