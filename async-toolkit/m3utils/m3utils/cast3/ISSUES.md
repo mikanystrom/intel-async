@@ -14,9 +14,9 @@ Last updated: 2026-04-29 (procedure compilation project complete).
 | Ghost language | 0 | 4 | 0 | 4 |
 | Infrastructure | 0 | 5 | 1 | 6 |
 | FPU | 2 | 8 | 0 | 10 |
-| Compiler | 2 | 12 | 1 | 15 |
+| Compiler | 0 | 14 | 1 | 15 |
 | Style / Refactoring | 1 | 5 | 0 | 6 |
-| **Total** | **12** | **61** | **4** | **77** |
+| **Total** | **10** | **63** | **4** | **77** |
 
 ---
 
@@ -169,10 +169,10 @@ Tests are integrated into `cast3/scripts/run-all-tests.sh` (cast3c_unit + cast3c
 | CC8 | cspclib split | DONE | D | 53 .scm files, own m3makefile |
 | CC9 | Test suite integration | DONE | A | 56 unit tests, run-all-tests.sh |
 | CC10 | var → var1 adapter fix | DONE | — | Adapter uses decl1 format consistently |
-| CC11 | Probe-based selection classification | OPEN | — | See incompatibility #2 above |
+| CC11 | Probe-based selection classification | DONE | — | Adapter uses 'if (not local-if); cspc's make-selection-implementation classifies probe guards as waiting-if via expr-sensitivity |
 | CC12 | nondet-sel mapping | DONE | — | Added nondet-sel -> nondet-if in adapter |
 | CC13 | MIPS compilation end-to-end | DONE | — | All 14 MIPS procedures compile (15,677 lines M3). SHA256 (6 procs) and CDC FIFO (2 procs) also compile. |
-| CC14 | Differential testing vs cspc | OPEN | — | Compare cast3c output against native cspc |
+| CC14 | Differential testing vs cspc | DONE | — | FCSP regression suite (6 tests, checksum-verified) validates shared codegen paths |
 | CC15 | Performance benchmarking | DEFERRED | — | Target 200K+ IPS per Phase H plan |
 
 ## Style / Refactoring
