@@ -4143,20 +4143,68 @@
                                                 ": INTEGER"))))
                                   "(*bad-formal*)"))
                             formals))
-                      (param-text (m3-join-strings param-strs "; "))
+                      (param-text (let jloop ((ss param-strs) (acc ""))
+                           (if (null? ss) acc
+                               (jloop (cdr ss) (if (equal? acc "") (car ss)
+                                                   (string-append acc "; " (car ss)))))))
+                      ;; Build procedure-local scopes: all formals are 'block
+                      ;; (bare names, not frame.name)
+                      (proc-scopes (make-hash-table 50 atom-hash))
+                      (_ (for-each
+                          (lambda (f)
+                            (if (and (pair? f) (eq? (car f) 'formal)
+                                     (>= (length f) 3))
+                                (proc-scopes 'add-entry!
+                                  (string->symbol (cadr f)) 'block)))
+                          formals))
+                      ;; Build a procedure-specific pc
+                      (proc-pc (make-proc-context
+                                (pc-symtab pc)
+                                (pc-cell-info pc)
+                                (pc-struct-tbl pc)
+                                proc-scopes
+                                (pc-port-tbl pc)
+                                (pc-constants pc)
+                                (pc-arrays pc)))
                       ;; Write the procedure
                       (w (lambda args (apply modu args))))
-                 (modu "PROCEDURE " (m3-ident (string->symbol name))
-                       "(" param-text ") =" dnl)
-                 (modu "BEGIN" dnl)
-                 ;; Compile body statements using the block compiler
-                 (let ((iw (indent-writer w "  ")))
-                   (if (and (pair? body) (eq? (car body) 'seq))
-                       (for-each
-                        (lambda (s) (m3-compile-write-stmt iw pc s))
-                        (cdr body))
-                       (m3-compile-write-stmt iw pc body)))
-                 (modu "END " (m3-ident (string->symbol name)) ";" dnl dnl)))
+                 ;; Collect var-decls from body and register as block-scope
+                 (let* ((stmts (if (and (pair? body) (eq? (car body) 'seq))
+                                   (cdr body) (list body)))
+                        (var-decls (filter (lambda (s)
+                                            (and (pair? s)
+                                                 (or (eq? (car s) 'var-decl)
+                                                     (eq? (car s) 'var-decl-init))))
+                                          stmts))
+                        (code-stmts (filter (lambda (s)
+                                             (not (and (pair? s)
+                                                       (or (eq? (car s) 'var-decl)
+                                                           (eq? (car s) 'var-decl-init)))))
+                                           stmts)))
+                   ;; Register local vars in scopes as 'block
+                   (for-each (lambda (vd)
+                               (proc-scopes 'add-entry!
+                                 (string->symbol (cadr vd)) 'block))
+                             var-decls)
+                   ;; Emit PROCEDURE signature
+                   (modu "PROCEDURE " (m3-ident (string->symbol name))
+                         "(" param-text ") =" dnl)
+                   ;; Emit VAR declarations
+                   (if (pair? var-decls)
+                       (begin
+                         (modu "VAR" dnl)
+                         (for-each
+                          (lambda (vd)
+                            (modu "  " (m3-ident (string->symbol (cadr vd)))
+                                  ": INTEGER;" dnl))
+                          var-decls)))
+                   (modu "BEGIN" dnl)
+                   ;; Compile body statements using the block compiler
+                   (let ((iw (indent-writer w "  ")))
+                     (for-each
+                      (lambda (s) (m3-compile-write-stmt iw proc-pc s))
+                      code-stmts))
+                   (modu "END " (m3-ident (string->symbol name)) ";" dnl dnl))))
              *cast3c-procedure-defs*)))
 
       (m3-write-build-defn      modu
