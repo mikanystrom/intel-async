@@ -1,0 +1,578 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt,twoside]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{cspc Compiler Inventory}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{cspc Compiler Inventory}\\[6pt]
+       \large Pass Pipeline and Code Generator}
+\author{Mika Nystr\"om}
+\date{April 28, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Overview}
+
+The cspc compiler transforms a desugared CSP program (represented as
+S-expressions) into Modula-3 source code that links against the
+\fn{cspsimlib} simulation runtime.  The compiler has two major
+phases: a 9-pass \emph{front end} that normalizes, optimizes, and
+decomposes the program, and a \emph{code generator} that emits M3.
+
+Source files live in \file{csp/src/}.  The main driver is
+\file{cspc.scm}; the pass pipeline is defined in \file{passes.scm};
+the code generator is \file{codegen-m3.scm}.
+
+\subsection{Language Mode}
+
+The global variable \fn{*language-mode*} (\file{cspc.scm}:289)
+selects between two dialects:
+
+\begin{itemize}[nosep]
+\item \fn{'fcsp} (default): original Intel FCSP semantics.
+\item \fn{'chp3}: CHP-3 semantics, set by \file{cast3c}'s setup module
+  after loading cspc.
+\end{itemize}
+
+Dialect-divergent behavior is gated by \fn{(chp3-mode?)} predicates.
+Key divergences:
+
+\begin{itemize}[nosep]
+\item \textbf{Inlining} (\file{inline.scm}): In FCSP mode, user-defined
+  function calls are inlined (copy-in/copy-out).  In CHP-3 mode,
+  function calls become \fn{(proc-call \ldots)} nodes; \fn{+}/\fn{+-}
+  parameters use call-by-reference alias substitution.
+\item \textbf{Boolean representation}: FCSP uses \fn{BOOLEAN}; CHP-3
+  uses \fn{UInt1.T}.  Guard comparisons in CHP-3 are wrapped with
+  \fn{(\ldots{} \# 0)} to produce a boolean for M3's \fn{IF}.
+\end{itemize}
+
+\subsection{Key Data Structures}
+
+\begin{description}[nosep]
+\item[\fn{*the-func-tbl*}] Hash table mapping function names to
+  definition S-expressions.  Built during \fn{loaddata!} from the
+  parsed function list.  Used by the inliner to look up function
+  bodies, formals, and return types.  A failed lookup signals an
+  intrinsic.
+\item[\fn{*the-struct-tbl*}] Hash table mapping struct type names to
+  declarations.  Used by type derivation and struct send/recv
+  conversion.
+\item[\fn{*the-globals*}] Table of global constant variables and their
+  values, built at the start of pass~3.
+\end{description}
+
+%% ============================================================
+\section{Pass Pipeline}
+
+The entry point is \fn{compile!}, which runs \fn{compile1!} through
+\fn{compile9!} sequentially.  Each pass transforms the program AST
+and stores the result in \fn{text$N$}.
+
+Passes 2--5 are driven by \fn{run-compiler}, which:
+\begin{enumerate}[nosep]
+\item Calls \fn{analyze-program} to uniquify declarations and resolve
+  names.
+\item Runs all sub-passes sequentially.
+\item Repeats step~2 until the program is unchanged (fixed-point loop).
+\end{enumerate}
+
+\subsection{Pass 1: Loop Dummy Uniquification}
+
+\begin{tabular}{@{}ll@{}}
+\textbf{Function:} & \fn{uniquify-loop-dummies} (\file{loops.scm}:65) \\
+\textbf{Input:}    & \fn{*the-text*} (raw AST) \\
+\textbf{Output:}   & \fn{text1} \\
+\end{tabular}
+
+Alpha-renames every loop index variable to a globally unique name,
+preventing collisions in nested or sibling loops.  Runs outside the
+fixed-point loop (unconditionally changes the program).
+
+\textbf{Sequential code:} active on any code containing loops.
+
+\subsection{Pass 2: Expression Sequencing, Inlining, and Desugaring}
+\label{sec:pass2}
+
+Fifteen sub-passes in \fn{*the-passes-2*}, run to fixed point.
+This is the largest compilation stage.
+
+\begin{longtable}{@{}llp{6.5cm}l@{}}
+\toprule
+\textbf{ID} & \textbf{Function} & \textbf{Transformation} & \textbf{Seq?} \\
+\midrule
+\endhead
+2a & \fn{handle-access-assign} &
+  Extracts complex sub-expressions from assignment LHS/RHS
+  designators into temporaries. & active \\
+2b & \fn{handle-access-recv} &
+  Same as 2a but for \fn{send}/\fn{recv} statements. & no-op \\
+2c & \fn{handle-assign-rhs} &
+  Decomposes complex RHS expressions into three-address code.
+  Function calls get per-argument temps. & active \\
+2d & \fn{handle-send-rhs} &
+  Extracts non-simple send values into temporaries. & no-op \\
+2e & \fn{handle-eval} &
+  Forces expression sequencing on bare function-call statements. & active \\
+2f & \fn{inline-evals} &
+  \textbf{Key pass.}  FCSP: inlines function bodies.
+  CHP-3: emits \fn{(proc-call \ldots)} nodes. & active \\
+2g & \fn{handle-assign-shortcircuit} &
+  Converts \fn{||}/\fn{\&\&} assignments to nested if-then-else. & active \\
+2h & \fn{global-simplify} &
+  Flattens nested sequences, removes \fn{skip} nodes,
+  collapses single-element compounds. & active \\
+2i & \fn{remove-assign-operate} &
+  Desugars \fn{x += c} to \fn{x = x + c}. & active \\
+2j & \fn{remove-do} &
+  Converts guarded do-loops to while-loops with guard evaluation. & active$^*$ \\
+2k & \fn{remove-choose} &
+  Converts \fn{choose(sel, t, f)} to if-then-else. & active \\
+2l & \fn{simplify-if} &
+  Classifies guards: \fn{local-if} (no channel dependency) or
+  \fn{waiting-if} (channel-dependent). & active$^\dagger$ \\
+2m & \fn{convert-waiting-ifs-pass} &
+  Converts \fn{waiting-if} to lock/waitfor/unlock loops. & no-op \\
+2n & \fn{unfold-loop-ranges-pass} &
+  Extracts complex loop range bounds into temporaries. & active \\
+2o & \fn{remove-loop-expression} &
+  Converts loop-expressions to sequential accumulation. & active \\
+\bottomrule
+\end{longtable}
+
+\noindent $^*$Active if \fn{do}/\fn{nondet-do} nodes exist (possible
+in sequential code).\\
+$^\dagger$For sequential code, all guards become \fn{local-if}
+(never \fn{waiting-if}).
+
+\subsection{Pass 3: Struct Send/Recv and Constant Folding}
+
+Three sub-passes in \fn{*the-passes-3*}, run to fixed point.
+
+\begin{longtable}{@{}llp{6.5cm}l@{}}
+\toprule
+\textbf{ID} & \textbf{Function} & \textbf{Transformation} & \textbf{Seq?} \\
+\midrule
+3a & \fn{convert-send-struct} &
+  Inserts \fn{pack()} before struct sends. & no-op \\
+3b & \fn{convert-recv-struct} &
+  Inserts \fn{unpack()} after struct receives. & no-op \\
+3c & \fn{fold-constants-*} &
+  Constant folding: arithmetic, boolean, string ops; dead branch
+  elimination; constant identifier substitution. & active \\
+\bottomrule
+\end{longtable}
+
+Also builds \fn{*the-globals*} table at the start.
+
+\subsection{Pass 4: Uninitialized Variable Patching}
+
+Pre-step: \fn{patch-uninitialized-uses} (\file{vars.scm}:623)
+inserts default-value assignments for variables used before being
+assigned.
+
+Two sub-passes in \fn{*the-passes-4*}, run to fixed point:
+
+\begin{longtable}{@{}llp{6.5cm}l@{}}
+\toprule
+\textbf{ID} & \textbf{Function} & \textbf{Transformation} & \textbf{Seq?} \\
+\midrule
+4a & \fn{fold-constants-*} &
+  Another round of constant folding after patching. & active \\
+4b & \fn{constantify-constant-vars} &
+  Identifies single-assignment variables with constant RHS and
+  marks them constant.  Enables further folding. & active \\
+\bottomrule
+\end{longtable}
+
+\subsection{Pass 5: Parallelism, Dead Code, and Loop Handling}
+
+Five sub-passes in \fn{*the-passes-5*}, run to fixed point.
+
+\begin{longtable}{@{}llp{6.5cm}l@{}}
+\toprule
+\textbf{ID} & \textbf{Function} & \textbf{Transformation} & \textbf{Seq?} \\
+\midrule
+5a & \fn{sequentialize-nonblocking-parallels} &
+  Converts non-blocking \fn{parallel} to \fn{sequence}. & no-op \\
+5b & \fn{delete-unused-vars} &
+  Removes dead variables and their assignments. & active \\
+5c & \fn{simplify-stmt} &
+  Flattens, removes skips. & active \\
+5d & \fn{unroll-parallel-loops} &
+  Unrolls \fn{parallel-loop} with constant bounds. & no-op \\
+5e & \fn{unblock-loops} &
+  Converts blocking sequential-loops to while-loops with index. & no-op \\
+\bottomrule
+\end{longtable}
+
+Post-step: \fn{find-structdecls} extracts struct declarations.
+
+\subsection{Pass 6: Type Analysis}
+
+Not driven by \fn{run-compiler}; uses direct function calls.
+
+\begin{enumerate}[nosep]
+\item \fn{get-global-stmts}: prepends referenced global declarations
+  to the program.
+\item \fn{insert-pack-copies} / \fn{insert-unpack-copies}: introduces
+  temporaries around pack/unpack operations.
+\item \fn{make-the-tables}: builds assignment, use, declaration, array,
+  range, and port tables.
+\item \fn{seed-integer-ranges!} + \fn{close-integer-ranges!}: integer
+  range propagation.
+\item \fn{propose-types!}: assigns the smallest concrete integer type
+  to each variable.
+\end{enumerate}
+
+Active on all code (type analysis always runs).
+
+\subsection{Pass 7: Block Label Insertion}
+
+\fn{insert-block-labels} (\file{blocking.scm}:124) marks every
+potential suspension point with a label.
+
+\begin{longtable}{@{}lp{9cm}@{}}
+\toprule
+\textbf{Node} & \textbf{Action} \\
+\midrule
+\fn{recv}, \fn{send}, \fn{waitfor} & Label before \\
+\fn{waiting-if} & Label before \\
+\fn{parallel} & Fork label before, join label after \\
+\fn{parallel-loop} & Error (must have been unrolled in pass~5) \\
+\fn{while} (blocking) & Convert to label + local-if + goto \\
+All others & No change \\
+\bottomrule
+\end{longtable}
+
+Always inserts \fn{START} and \fn{END} bookend labels.
+
+\textbf{Sequential code:} only the bookend labels are inserted; no
+structural changes within the body.  \textbf{If a suspension point is
+found in a procedure body, this is a fatal semantic error.}
+
+\subsection{Pass 8: Block Extraction}
+
+\fn{scan-stmt} (\file{blocking.scm}:380) splits the labeled program
+into a list of basic blocks, each a sequential chunk bounded by
+labels/gotos.  The output \fn{text8} is a list of blocks.
+
+\textbf{Sequential code:} produces a single block (the entire body
+from \fn{START} to \fn{END}).
+
+\subsection{Pass 9: Empty Block Removal}
+
+\fn{remove-empty-blocks} (\file{blocking.scm}:671) identifies blocks
+that are just \fn{(label X) (goto Y)} and rewrites references to
+skip them.
+
+\textbf{Sequential code:} nothing to remove (single block).
+
+\subsection{Summary}
+
+For pure sequential code (no send, recv, probe, wait, parallel
+composition), the concurrency-specific sub-passes are no-ops.
+Passes 1--6 do useful work (desugaring, constant folding, type
+inference).  Passes 7--9 produce a trivial single-block result.
+
+\begin{longtable}{@{}clp{5.5cm}l@{}}
+\toprule
+\textbf{Pass} & \textbf{Name} & \textbf{Key functions} & \textbf{Seq?} \\
+\midrule
+1 & Loop uniquification & \fn{uniquify-loop-dummies} & active \\
+2 & Sequencing + inlining & 15 sub-passes (fixed-point) & mostly active \\
+3 & Struct comms + folding & 3 sub-passes (fixed-point) & partly \\
+4 & Uninit patching & \fn{patch-uninitialized-uses} + folding & active \\
+5 & Parallelism + dead code & 5 sub-passes (fixed-point) & partly \\
+6 & Type analysis & range propagation, type proposal & active \\
+7 & Block labels & \fn{insert-block-labels} & bookends only \\
+8 & Block extraction & \fn{scan-stmt} & single block \\
+9 & Empty block removal & \fn{remove-empty-blocks} & trivial \\
+\bottomrule
+\end{longtable}
+
+%% ============================================================
+\section{Code Generator}
+\label{sec:codegen}
+
+Source: \file{codegen-m3.scm} ($\sim$4500 lines).  Entry point:
+\fn{do-m3!} (line~3901).
+
+\subsection{Process Compilation Model}
+
+A CSP process body is compiled into a \emph{state machine} of
+\emph{blocks}.  Each block is a straight-line sequence of statements
+that ends with a goto, a send/recv (which may suspend), or falls
+through.
+
+\subsubsection{Frame}
+
+Process state lives in a heap-allocated \fn{Frame} object, a subtype
+of \fn{Process.Frame}.  The frame is split into:
+
+\begin{description}[nosep]
+\item[Public frame (\fn{PubFrame}):] Ports (channel endpoints),
+  visible for wiring.
+\item[Private frame (REVEAL):] Shared local variables, dynamic
+  scratchpads (\fn{a}, \fn{b}, \fn{c} : \fn{DynamicInt.T}), closure
+  slots, and fork counters.
+\end{description}
+
+\subsubsection{Closures and Blocks}
+
+\begin{lstlisting}
+TYPE Block = PROCEDURE (cl : Closure) : BOOLEAN;
+
+TYPE Closure = Process.Closure OBJECT
+    frame : Frame;
+    block : Block;
+  OVERRIDES
+    run := Run;
+  END;
+
+PROCEDURE Run(cl : Closure) =
+  BEGIN EVAL cl.block(cl) END Run;
+\end{lstlisting}
+
+Each block procedure takes a \fn{Closure} argument and returns
+\fn{BOOLEAN}: \fn{TRUE} means ``completed,'' \fn{FALSE} means
+``suspended (send/recv couldn't complete).''
+
+\subsubsection{Build and Start}
+
+\fn{Build} allocates the frame, initializes dynamic variables and
+structs, creates closures for each block, and marks channel
+readers/writers.  \fn{Start} checks surrogates and schedules the
+entry closure.
+
+\subsubsection{Fork/Join}
+
+Parallel composition uses \fn{Scheduler.ReleaseFork} (schedules an
+array of closures) and fork counters (the last branch to finish
+schedules the continuation).
+
+\subsection{Variable Declarations}
+
+Variables are classified into two placement categories by
+\fn{m3-frame-variables} (line~645):
+
+\begin{description}[nosep]
+\item[Frame variables] (in the Frame OBJECT): shared across blocks,
+  or expensive to re-initialize (dynamic ints, arrays, structs).
+\item[Block-local variables] (in the block procedure's \fn{VAR}
+  section): everything else.
+\end{description}
+
+The scope map (\fn{m3-make-scope-map}, line~3679) determines access
+patterns:
+
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Scope} & \textbf{Access} \\
+\midrule
+\fn{port} & \fn{frame.<id>} \\
+\fn{process} & \fn{frame.<id>} \\
+\fn{block} & bare \fn{<id>} \\
+\fn{parallel-dummy} & \fn{cl.<id>} \\
+\bottomrule
+\end{tabular}
+
+\subsection{Integer Type Classification}
+
+Every integer is classified (line~1464):
+
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Category} & \textbf{Criterion} & \textbf{M3 type} \\
+\midrule
+\fn{native} & uint 0--63 bits, sint 0--64 bits & \fn{INTEGER} subrange \\
+\fn{wide} & uint 64+ bits, sint 65+ bits, fixed & \fn{Mpz.T} (GMP) \\
+\fn{dynamic} & width not statically known & \fn{Mpz.T} (GMP) \\
+\bottomrule
+\end{tabular}
+
+\subsection{Expression Compilation}
+
+\subsubsection{Arithmetic}
+
+Native integers use M3 infix operators (\fn{+}, \fn{-}, \fn{*},
+\fn{DIV}, \fn{MOD}) and \fn{Word.*} operations for bitwise and shift.
+Wide/dynamic integers use GMP calls (\fn{Mpz.add}, \fn{Mpz.sub},
+etc.) with scratch variables \fn{frame.a}, \fn{frame.b}, \fn{frame.c}.
+
+\subsubsection{Comparisons}
+
+In boolean context: \fn{(a < b)} for native, \fn{(Mpz.cmp(a,b) < 0)}
+for dynamic.  In CHP-3 integer context (b2i): \fn{ORD(a < b)}.
+
+\subsubsection{Bit Extraction}
+
+\fn{(bits expr lo hi)} $\to$
+\fn{Word.And(Word.Shift(expr, -lo), mask)}.
+
+\subsubsection{Pack/Unpack}
+
+Per-struct pack/unpack routines are generated by
+\fn{m3-convert-pack-unpack} (line~300).  Pack zeros the target, then
+calls field-specific packers.  Unpack calls field-specific unpackers.
+
+\subsection{Statement Compilation}
+
+\subsubsection{Selection (\fn{local-if})}
+
+\fn{m3-compile-local-if} (line~3284) emits:
+
+\begin{lstlisting}
+IF FALSE THEN
+ELSIF guard1 THEN body1
+ELSIF guard2 THEN body2
+ELSE else-body
+END
+\end{lstlisting}
+
+The \fn{IF FALSE} trick ensures all guards use \fn{ELSIF}.
+In CHP-3 mode, integer guards are wrapped with \fn{(\ldots{} \# 0)}.
+
+\subsubsection{Loops}
+
+\fn{m3-compile-while} (line~3323): \fn{WHILE cond DO body END}.
+
+\fn{m3-compile-sequential-loop} (line~3098): native range $\to$
+\fn{FOR} loop; dynamic range $\to$ \fn{WHILE} with
+\fn{Mpz.add\_ui} increment.
+
+\subsubsection{Channel Operations}
+
+\fn{m3-compile-send} (line~2812): \fn{IF NOT Chan.Send(\ldots) THEN
+RETURN FALSE END}.
+
+\fn{m3-compile-recv} (line~2871): \fn{IF NOT Chan.Recv(\ldots) THEN
+RETURN FALSE END}.
+
+These use the \fn{RETURN FALSE} suspension protocol.
+
+\subsection{Function Calls (Inliner)}
+\label{sec:inliner}
+
+Function calls are resolved \emph{before} code generation, in
+\fn{inline-evals} (\file{inline.scm}:32).
+
+\begin{description}[nosep]
+\item[FCSP mode:] User-defined functions are inlined: the body is
+  alpha-renamed and substituted at the call site with copy-in/copy-out
+  assignments.  Intrinsics become \fn{(call-intrinsic \ldots)} nodes
+  for codegen.
+\item[CHP-3 mode:] All user-defined function calls become
+  \fn{(proc-call name args\ldots)} nodes.  \fn{+}/\fn{+-} parameters
+  use call-by-reference alias substitution (the formal is replaced by
+  the actual designator throughout the body).  Intrinsics also become
+  \fn{(proc-call \ldots)}.
+\end{description}
+
+\textbf{Important:} the current codegen (\fn{do-m3!}) has no handler
+for \fn{proc-call} nodes.  In FCSP mode, all calls are inlined before
+codegen sees them.  In CHP-3 mode, the \fn{proc-call} nodes must be
+handled by a new code path.
+
+\subsection{M3 Output Structure}
+
+For a process named \fn{Foo}, the codegen produces:
+
+\begin{description}[nosep]
+\item[\fn{Foo.i3}:] Interface --- imports, \fn{Build}/\fn{Start}
+  signatures, \fn{Frame} type with public ports.
+\item[\fn{Foo.m3}:] Module --- frame REVEAL with private state,
+  \fn{Closure}/\fn{Block}/\fn{Run} types, struct type declarations
+  and pack/unpack routines, \fn{Build} procedure, \fn{Start}
+  procedure, block procedures (\fn{Block\_L0}, \fn{Block\_L1},
+  \ldots), dynamic constants.
+\item[\fn{Foo.imports}:] Serialized type interface list.
+\item[Type interfaces:] \fn{UInt$N$.i3/.m3}, \fn{UInt$N$Chan.*},
+  \fn{UInt$N$Ops.*}, etc.
+\item[\fn{m3makefile}:] Quake build script.
+\item[\fn{SimMain.m3}:] Main program entry point.
+\end{description}
+
+%% ============================================================
+\section{Implications for Procedure Compilation}
+
+Procedures are pure sequential computation (no channels, no
+scheduling, no suspension).  Routing a procedure body through the
+9-pass pipeline produces a single block with no suspension points.
+
+The code generator currently only emits process state machines.
+To emit an M3 \fn{PROCEDURE} declaration instead:
+
+\begin{enumerate}[nosep]
+\item \textbf{No Frame/Closure/Block types.}  All variables are local
+  \fn{VAR}s in the procedure's declaration section.
+\item \textbf{No \fn{frame.} prefix.}  The scope map has only
+  \fn{block}-scope entries (bare identifiers).
+\item \textbf{No \fn{RETURN BOOLEAN} protocol.}  The procedure runs
+  to completion and returns its result via \fn{RETURN}.
+\item \textbf{No scheduler integration.}  No \fn{Build}, \fn{Start},
+  \fn{Schedule}, \fn{Release}, \fn{ReleaseFork}.
+\item \textbf{Reusable statement compilers.}  \fn{m3-compile-assign},
+  \fn{m3-compile-local-if}, \fn{m3-compile-while}, and
+  \fn{m3-compile-sequential-loop} need only the \fn{frame.} prefix
+  stripped and the suspension code removed.
+\item \textbf{Handle \fn{proc-call} nodes.}  Emit
+  \fn{result := name(args)} or \fn{name(args)}.
+\item \textbf{Selection guard semantics.}  In a procedure, if no guard
+  is true, emit a fatal error (\fn{Process.Halt}), not suspension.
+\item \textbf{Nesting.}  Procedures declared inside a process or
+  another procedure are emitted as M3 nested \fn{PROCEDURE}s (static
+  link to enclosing activation record).
+\item \textbf{Suspension point = fatal semantic error.}  If pass~7
+  finds a blocking statement in a procedure body, compilation must
+  stop.
+\end{enumerate}
+
+\end{document}
