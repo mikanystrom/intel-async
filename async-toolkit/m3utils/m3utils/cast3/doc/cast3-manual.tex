@@ -722,7 +722,7 @@ pack        port        pragma      pred      print     procedure
 process     prs         record      rep       represents reveal
 sbits       set         shared      skip      some
 string      subcells    succ        task      to        true
-type        unpack      val         var
+type        unpack      val         var       wait
 \end{lstlisting}
 
 \section{Literals}
@@ -2076,6 +2076,50 @@ This form brings names into scope without qualification.
 A \keyword{procedure} is a computation with no port access
 (no send, receive, or probe).  It may recurse.
 
+\subsection{Procedure Restrictions}
+\label{sec:proc-restrict}
+\index[general]{procedure!restrictions}
+
+\added{Procedures may not contain any blocking operation (\S\ref{sec:blocking}),
+directly or transitively.  Specifically, a procedure body
+may not contain:}
+
+\begin{itemize}[nosep]
+\item \added{Send or receive (including receive expressions)}
+\item \added{Probe --- although probe is non-blocking, it observes the state
+  of concurrent channel communication, making the procedure's result
+  dependent on scheduler state.  This violates the ``pure computation''
+  property of procedures.}
+\item \added{Wait}
+\item \added{Parallel composition}
+\item \added{Task calls}
+\end{itemize}
+
+\added{A procedure body may contain:}
+
+\begin{itemize}[nosep]
+\item \added{Assignment (\texttt{:=})}
+\item \added{Sequential composition (\texttt{;})}
+\item \added{Selection (\texttt{[ g -> S ]}, \texttt{\#[ g -> S ]}) --- but if no guard
+  is true at the point of execution, it is a \textbf{fatal runtime error}
+  (not a suspension).  In a task or process body, the same situation
+  causes suspension; in a procedure, there is no scheduler to yield to.}
+\item \added{Repetition (\texttt{*[ g -> S ]}, \texttt{*[ S ]})}
+\item \added{Local variable and constant declarations}
+\item \added{Procedure calls (not task calls)}
+\item \added{Expressions (arithmetic, comparison, bitwise, field access, array access)}
+\item \added{\texttt{print} (for debugging)}
+\item \added{\texttt{assert} (for verification)}
+\item \added{\texttt{skip}}
+\end{itemize}
+
+\added{This restriction is what enables procedures to compile to
+native M3 \texttt{PROCEDURE} calls on the runtime stack.  The CHP
+scheduler's yield/resume mechanism does not cross M3 stack
+frames.}
+
+\added{The elaborator enforces these restrictions statically.}
+
 \added{Procedures compile to real M3 \texttt{PROCEDURE} calls.
 \texttt{+} and \texttt{+-} parameters become M3 \texttt{VAR}
 formals; \texttt{-} parameters become M3 \texttt{VALUE} formals.
@@ -2262,6 +2306,11 @@ pointer to the enclosing activation record.
 
 A \keyword{task} can access ports (send, receive, probe).
 Tasks are not evaluable at elaboration time.
+
+\added{Tasks may contain any CHP statement, including all blocking
+operations (\S\ref{sec:blocking}).  This is the distinction between
+tasks and procedures: tasks interact with the scheduler, procedures
+do not.}
 
 \added{Tasks are inlined at the call site (the CHP scheduler
 requires the task body to execute in the caller's coroutine
@@ -2893,6 +2942,70 @@ deadlock as a runtime error.  If the implementation detects a
 \emph{partial deadlock} (involving only a subset of processes),
 it should offer an option not to treat it as an error.
 
+\section{Blocking Operations}
+\label{sec:blocking}
+\index[general]{blocking operation}
+
+\added{A \emph{blocking operation} is any operation that may suspend the
+executing process until an external condition is satisfied.
+The blocking operations in CHP-3 are:}
+
+\begin{enumerate}[nosep]
+\item \added{\textbf{Send} (\texttt{R!e}) --- suspends if the channel is not ready
+  (the receiver has not yet reached its corresponding receive).}
+\item \added{\textbf{Receive} (\texttt{L?v}) --- suspends if the sender has not yet
+  sent a value on the corresponding channel.}
+\item \added{\textbf{Receive expression} (\texttt{L?}) --- suspends under the same
+  conditions as receive.}
+\item \added{\textbf{Selection with no true guard}
+  (\texttt{[ g1 -> S1 [] g2 -> S2 ]}) --- suspends until at least one guard
+  becomes true.  (If the selection has an \texttt{else} clause, it cannot block.)}
+\item \added{\textbf{Wait} (\texttt{wait(n)}) --- pauses the executing process for
+  \texttt{n} units of simulation time.  Other processes continue
+  executing during the pause.}
+\item \added{\textbf{Parallel composition} (\texttt{S1, S2}) --- each branch may
+  suspend independently on channel operations.  The parallel
+  statement completes when all branches have completed.}
+\end{enumerate}
+
+\added{The following operations are explicitly \textbf{not blocking}:}
+
+\begin{itemize}[nosep]
+\item \added{\textbf{Probe} (\texttt{\#L}, \texttt{\#R}) --- returns immediately with
+  \texttt{true} or \texttt{false}.  Does not suspend.}
+\item \added{\textbf{Assignment} --- pure computation, never suspends.}
+\item \added{\textbf{Sequential composition} --- does not itself suspend
+  (though its constituent statements may).}
+\item \added{\textbf{Repetition} (\texttt{*[ g -> S ]}) --- exits when no guard is
+  true; does not suspend.  (But the body \texttt{S} may contain
+  blocking operations.)}
+\end{itemize}
+
+\section{Wait Statement}
+\label{sec:wait}
+\index[general]{wait}
+\index[syntax]{wait@\texttt{wait}}
+\index[syntax]{statement!wait}
+
+\begin{lstlisting}
+wait(n)
+\end{lstlisting}
+
+\added{where \texttt{n} is a non-negative integer expression.}
+
+\added{The \texttt{wait} statement pauses the executing process for \texttt{n}
+units of simulation time.  During the pause, other processes
+continue executing.  After \texttt{n} time units have elapsed, the
+process resumes.}
+
+\added{\texttt{wait(0)} yields to the scheduler without advancing
+simulation time.}
+
+\added{\texttt{wait} is a blocking operation (\S\ref{sec:blocking}).  It may not
+appear in procedures (\S\ref{sec:proc-restrict}).}
+
+\added{Following FCSP~\cite{fcsp}~\S2.10.}
+
 \section{Assert}
 \index[general]{assert}
 \index[syntax]{assert@\texttt{assert}}
@@ -3462,6 +3575,7 @@ but are not synthesizable (following FCSP~\cite{fcsp}):
 \texttt{simtime() : int} & Simulation time \\
 \texttt{walltime() : int} & Wall-clock time \\
 \texttt{time() : int} & Current time (implementation-defined) \\
+\added{\texttt{wait(-n : int)}} & \added{Pause process for \texttt{n} simulation time units (\S\ref{sec:wait})} \\
 \end{tabular}
 \end{center}
 
@@ -4006,7 +4120,7 @@ pack        port        pragma      pred      print     procedure
 process     prs         record      rep       represents reveal
 sbits       set         shared      skip      some
 string      subcells    succ        task      to        true
-type        unpack      val         var
+type        unpack      val         var       wait
 \end{lstlisting}
 
 Note: \keyword{generic}, \keyword{function}, and
@@ -4269,6 +4383,7 @@ non-terminals in \nonterminal{italic}.
 \alt <lvalue> `--'
 \alt <ident> `(' <expr\_list> `)'
 \alt <ident> `.' <ident> `(' <expr\_list> `)'
+\alt `wait' `(' <expr> `)'
 \alt <elab\_loop>
 \alt <elab\_par\_loop>
 
