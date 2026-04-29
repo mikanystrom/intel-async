@@ -1450,6 +1450,34 @@
           ;; Return body with tasks stripped
           (strip-tasks chp-body)))))
 
+;; Extract PROCEDURE signatures from generated M3 text.
+;; Finds lines starting with "PROCEDURE" and ending before "=",
+;; and emits them with ";" instead of "=".
+(define (cast3c-extract-proc-signatures proc-code)
+  (define (find-proc-lines text)
+    ;; Find each "PROCEDURE ... =" and extract the signature
+    (let loop ((pos 0) (acc ""))
+      (let ((idx (string-search-from text "PROCEDURE " pos)))
+        (if (not idx)
+            acc
+            (let ((eq-idx (string-search-from text " =" idx)))
+              (if (not eq-idx)
+                  acc
+                  (let ((sig (substring text idx eq-idx)))
+                    (loop (+ eq-idx 2)
+                          (string-append acc sig ";" dnl)))))))))
+  (find-proc-lines proc-code))
+
+;; String search helper — find substring starting from position.
+;; Returns index or #f if not found.
+(define (string-search-from text pattern start)
+  (let ((tlen (string-length text))
+        (plen (string-length pattern)))
+    (let loop ((i start))
+      (cond ((> (+ i plen) tlen) #f)
+            ((string=? (substring text i (+ i plen)) pattern) i)
+            (else (loop (+ i 1)))))))
+
 ;; Compile all CHP-3 procedure declarations in a sexp.
 ;; Returns accumulated M3 PROCEDURE text as a string.
 (define (cast3c-compile-all-procedures sexp)
@@ -1583,12 +1611,17 @@
                                 "IMPORT Word;" dnl dnl
                                 proc-code dnl
                                 "BEGIN END " root "." dnl) p)))
-                  ;; Interface file (empty for now)
-                  (call-with-output-file i3fn
-                    (lambda (p)
-                      (display (string-append
-                                "INTERFACE " root ";" dnl
-                                "END " root "." dnl) p)))
+                  ;; Interface file with procedure signatures.
+                  ;; Extract PROCEDURE headers from proc-code
+                  ;; (each starts with "PROCEDURE" and ends before "=")
+                  (let ((sigs (cast3c-extract-proc-signatures proc-code)))
+                    (call-with-output-file i3fn
+                      (lambda (p)
+                        (display (string-append
+                                  "INTERFACE " root ";" dnl
+                                  "IMPORT Word;" dnl dnl
+                                  sigs dnl
+                                  "END " root "." dnl) p))))
                   (display (string-append
                              "cast3c: library module " proc-name
                              " compiled (" root ".m3)"))
