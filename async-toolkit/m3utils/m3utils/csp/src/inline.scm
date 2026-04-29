@@ -181,8 +181,13 @@
              
              (intrinsic    (eq? fdef '*hash-table-search-failed*))
              (sfx       (if intrinsic "" (tg 'next)))
+             ;; CHP-3 mode: intrinsic functions become real M3 PROCEDURE
+             ;; calls instead of call-intrinsic. The PROCEDURE declarations
+             ;; are emitted by cast3c-compile-procedures.
              (fdef1text (if intrinsic
-                            `(call-intrinsic ,fnam ,@actuals)
+                            (if (chp3-mode?)
+                                `(proc-call ,fnam ,@actuals)
+                                `(call-intrinsic ,fnam ,@actuals))
                             (uniquify-function-text fdef sfx cell-info initvars)))
              )
         (dis "pre-inline : " (stringify s) dnl)
@@ -190,7 +195,7 @@
         (dis "actuals    : " (stringify actuals) dnl)
         (dis "fdef       : " (stringify fdef) dnl)
         (dis "fdef1text  : " (stringify fdef1text) dnl)
-        
+
         (if intrinsic
             ;; intrinsic:
             (if (null? lhs)

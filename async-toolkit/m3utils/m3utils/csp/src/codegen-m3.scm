@@ -2699,7 +2699,24 @@
     (dis "m3-compile-assign : lty : " lty dnl)
     (dis "m3-compile-assign : rhs : " (stringify rhs) dnl)
 
-    (cond ((call-intrinsic? rhs)
+    (cond ;; CHP-3: proc-call as RHS → lhs := name(args...)
+          ((and (pair? rhs) (eq? (car rhs) 'proc-call))
+           (let* ((name (cadr rhs))
+                  (args (cddr rhs))
+                  (proc-name (if (string? name) (m3-ident (string->symbol name))
+                                 (m3-ident name)))
+                  (m3-args (map (lambda (a) (m3-compile-value pc 'native a)) args)))
+             (sa (m3-format-designator pc lhs) " := "
+                 proc-name "("
+                 (let loop ((as m3-args) (acc ""))
+                   (if (null? as) acc
+                       (loop (cdr as)
+                             (if (string=? acc "")
+                                 (car as)
+                                 (string-append acc ", " (car as))))))
+                 ")")))
+
+          ((call-intrinsic? rhs)
            (m3-compile-intrinsic-assign pc lhs lty rhs))
           
           ((boolean-type? lty)
@@ -2912,9 +2929,23 @@
 (define (m3-compile-eval pc stmt)
   (dis "m3-compile-eval : " stmt dnl)
   (let ((expr (cadr stmt)))
-    (string-append "EVAL " (m3-compile-intrinsic pc expr))
-    )
-  )
+    ;; CHP-3: proc-call as statement → name(args...)
+    (if (and (pair? expr) (eq? (car expr) 'proc-call))
+        (let* ((name (cadr expr))
+               (args (cddr expr))
+               (proc-name (if (string? name) (m3-ident (string->symbol name))
+                              (m3-ident name)))
+               (m3-args (map (lambda (a) (m3-compile-value pc 'native a)) args)))
+          (sa proc-name "("
+              (let loop ((as m3-args) (acc ""))
+                (if (null? as) acc
+                    (loop (cdr as)
+                          (if (string=? acc "")
+                              (car as)
+                              (string-append acc ", " (car as))))))
+              ")"))
+        ;; FCSP: call-intrinsic → EVAL intrinsic(...)
+        (string-append "EVAL " (m3-compile-intrinsic pc expr)))))
 
 (define (m3-compile-print-value pc x)
   ;; the rules for printing a value are different from

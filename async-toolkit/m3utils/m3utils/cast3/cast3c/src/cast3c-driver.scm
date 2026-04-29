@@ -1380,23 +1380,57 @@
                    (ipfn (string-append (build-dir) root ".imports")))
               (cast3c-patch-imports! m3fn ipfn)))
 
-        ;; Step 9: Write compiled procedures to companion file
-        (if (> (string-length proc-code) 0)
+        ;; Step 9: Insert procedure declarations into the main .m3 file.
+        ;; In CHP-3 mode, procedures are called via real M3 PROCEDURE calls
+        ;; (not inlined). They must appear in the same MODULE as the Worker
+        ;; that calls them — BEFORE the Worker's DoStep procedure.
+        (if (and (chp3-mode?) (> (string-length proc-code) 0))
             (let* ((root (m3-ident (string->symbol proc-name)))
-                   (pfn  (string-append (build-dir) root "_procs.m3"))
-                   (pwr  (FileWr.Open pfn)))
-              (Wr.PutText pwr
-                (string-append
-                 "MODULE " root "_procs;" (string #\newline)
-                 (string #\newline)
-                 "IMPORT Word;" (string #\newline)
-                 (string #\newline)
-                 proc-code
-                 (string #\newline)
-                 "BEGIN END " root "_procs." (string #\newline)))
-              (Wr.Close pwr)
-              (display (string-append "cast3c: procedures written to " pfn))
-              (newline)))
+                   (m3fn (string-append (build-dir) root ".m3"))
+                   (m3text (cast3c-read-file m3fn))
+                   ;; Insert procedures before the first PROCEDURE declaration
+                   ;; (which is the Worker's block procedure)
+                   (insert-point (cast3c-find-first-procedure m3text))
+                   (new-m3text
+                    (if insert-point
+                        (string-append
+                         (substring m3text 0 insert-point)
+                         "(* === CHP-3 compiled procedures === *)"
+                         (string #\newline)
+                         proc-code
+                         (string #\newline)
+                         (substring m3text insert-point (string-length m3text)))
+                        ;; Fallback: append before BEGIN END
+                        (let ((end-pos (cast3c-find-begin-end m3text)))
+                          (if end-pos
+                              (string-append
+                               (substring m3text 0 end-pos)
+                               proc-code (string #\newline)
+                               (substring m3text end-pos (string-length m3text)))
+                              m3text)))))
+              (call-with-output-file m3fn
+                (lambda (p) (display new-m3text p)))
+              (display (string-append "cast3c: injected "
+                         (number->string (cast3c-count-procedures proc-code))
+                         " procedures into " m3fn))
+              (newline))
+            ;; FCSP mode or no procedures: write to companion file (legacy)
+            (if (> (string-length proc-code) 0)
+                (let* ((root (m3-ident (string->symbol proc-name)))
+                       (pfn  (string-append (build-dir) root "_procs.m3"))
+                       (pwr  (FileWr.Open pfn)))
+                  (Wr.PutText pwr
+                    (string-append
+                     "MODULE " root "_procs;" (string #\newline)
+                     (string #\newline)
+                     "IMPORT Word;" (string #\newline)
+                     (string #\newline)
+                     proc-code
+                     (string #\newline)
+                     "BEGIN END " root "_procs." (string #\newline)))
+                  (Wr.Close pwr)
+                  (display (string-append "cast3c: procedures written to " pfn))
+                  (newline))))
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
@@ -2611,6 +2645,49 @@
 ;; do-m3! may miss UIntN types used by array element declarations.
 ;; This scans the .m3 file for "UIntN." patterns (indicating use of
 ;; a UIntN type module) and adds missing entries to the .imports file.
+
+;; ===================================================================
+;; Helpers for injecting procedure declarations into .m3 files
+;; ===================================================================
+
+(define (cast3c-read-file path)
+  ;; Read entire file as a string.
+  (let ((port (open-input-file path)))
+    (let loop ((chars '()))
+      (let ((c (read-char port)))
+        (if (eof-object? c)
+            (begin (close-input-port port)
+                   (list->string (reverse chars)))
+            (loop (cons c chars)))))))
+
+(define (cast3c-find-first-procedure text)
+  ;; Find the position of the first "PROCEDURE " in the text.
+  ;; Returns the index or #f.
+  (let ((target "PROCEDURE "))
+    (let scan ((i 0))
+      (if (> (+ i (string-length target)) (string-length text)) #f
+          (if (string=? (substring text i (+ i (string-length target))) target)
+              i
+              (scan (+ i 1)))))))
+
+(define (cast3c-find-begin-end text)
+  ;; Find "BEGIN END" near the end of the module.
+  (let ((target "BEGIN END"))
+    (let scan ((i (- (string-length text) (string-length target) 20)))
+      (if (< i 0) #f
+          (if (and (<= (+ i (string-length target)) (string-length text))
+                   (string=? (substring text i (+ i (string-length target))) target))
+              i
+              (scan (- i 1)))))))
+
+(define (cast3c-count-procedures text)
+  ;; Count occurrences of "PROCEDURE " in the text.
+  (let ((target "PROCEDURE "))
+    (let scan ((i 0) (count 0))
+      (if (> (+ i (string-length target)) (string-length text)) count
+          (if (string=? (substring text i (+ i (string-length target))) target)
+              (scan (+ i (string-length target)) (+ count 1))
+              (scan (+ i 1) count))))))
 
 (define (cast3c-patch-imports! m3fn ipfn)
   ;; Extract UIntN widths from the .m3 file via shell, format as Scheme list
