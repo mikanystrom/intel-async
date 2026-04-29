@@ -1,0 +1,37 @@
+// Procedure with a sequential (for) loop.
+
+interface ProcForLoop;
+  procedure popcount(-x : nat[8]) : nat[8] ;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcForLoop.
+
+module ProcForLoop;
+  // Count the number of 1-bits in x
+  procedure popcount(-x : nat[8]) : nat[8] =
+  var count : nat[8];
+  var i : nat[8];
+  begin
+    count := 0;
+    i := 0;
+    *[ i < 8 ->
+      [ (x >> i) & 1 = 1 -> count := count + 1
+      [] else -> skip
+      ];
+      i := i + 1
+    ];
+    popcount := count
+  end popcount;
+
+  reveal T = process
+    chp {
+      *[
+        var v : nat[8];
+        begin
+          L?v;
+          R!popcount(v)
+        end
+      ]
+    }
+  end;
+begin
+end ProcForLoop.

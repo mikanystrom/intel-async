@@ -1,0 +1,27 @@
+// Process calls the same procedure multiple times.
+// Tests that proc-call nodes don't interfere with each other.
+
+interface ProcMultiCall;
+  procedure inc(-x : nat[8]) : nat[8] ;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcMultiCall.
+
+module ProcMultiCall;
+  procedure inc(-x : nat[8]) : nat[8] =
+  begin
+    inc := x + 1
+  end inc;
+
+  reveal T = process
+    chp {
+      *[
+        var v : nat[8];
+        begin
+          L?v;
+          R!inc(inc(inc(v)))
+        end
+      ]
+    }
+  end;
+begin
+end ProcMultiCall.

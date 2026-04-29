@@ -1,0 +1,43 @@
+// Degenerate cases: empty body, skip-only, minimal return.
+
+interface ProcDegenerate;
+  procedure noop() ;
+  procedure always_zero() : nat[8] ;
+  procedure identity(-x : nat[8]) : nat[8] ;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcDegenerate.
+
+module ProcDegenerate;
+  // Proper procedure with empty body
+  procedure noop() =
+  begin
+    skip
+  end noop;
+
+  // Function procedure that just returns a constant
+  procedure always_zero() : nat[8] =
+  begin
+    always_zero := 0
+  end always_zero;
+
+  // Identity function
+  procedure identity(-x : nat[8]) : nat[8] =
+  begin
+    identity := x
+  end identity;
+
+  reveal T = process
+    chp {
+      *[
+        var v : nat[8];
+        begin
+          noop();
+          L?v;
+          R!identity(v);
+          R!always_zero()
+        end
+      ]
+    }
+  end;
+begin
+end ProcDegenerate.
