@@ -273,10 +273,18 @@
 (define (cast3c-collect-var-decls stmt)
   (cond
     ((not (pair? stmt)) '())
-    ((eq? (car stmt) 'var-decl)
+    ((or (eq? (car stmt) 'var-decl)
+         (eq? (car stmt) 'var-decl-init))
      (list stmt))
-    ((eq? (car stmt) 'seq)
+    ((memq (car stmt) '(seq sequence chp-block))
      (apply append (map cast3c-collect-var-decls (cdr stmt))))
+    ((memq (car stmt) '(det-sel sel simple-if))
+     ;; Recurse into guard bodies
+     (apply append (map (lambda (g)
+                          (if (pair? g)
+                              (apply append (map cast3c-collect-var-decls (cdr g)))
+                              '()))
+                        (cdr stmt))))
     (else '())))
 
 ;; Filter out var-decl nodes from the body (after hoisting).
@@ -284,12 +292,22 @@
   (cond
     ((not (pair? stmt)) stmt)
     ((eq? (car stmt) 'var-decl) 'skip)
-    ((eq? (car stmt) 'seq)
-     (let ((filtered (filter (lambda (s)
-                               (not (and (pair? s) (eq? (car s) 'var-decl))))
-                             (cdr stmt))))
-       (if (null? filtered) 'skip
-           (cons 'seq filtered))))
+    ((eq? (car stmt) 'var-decl-init)
+     ;; Replace with assignment: (assign (ident "name") init-expr)
+     `(assign (ident ,(cadr stmt)) ,(cadddr stmt)))
+    ((memq (car stmt) '(seq sequence chp-block))
+     (let ((stripped (map cast3c-strip-var-decls (cdr stmt))))
+       (let ((filtered (filter (lambda (s) (not (eq? s 'skip))) stripped)))
+         (if (null? filtered) 'skip
+             (cons (car stmt) filtered)))))
+    ((memq (car stmt) '(det-sel sel simple-if))
+     ;; Recurse into guard bodies
+     (cons (car stmt)
+           (map (lambda (g)
+                  (if (pair? g)
+                      (cons (car g) (map cast3c-strip-var-decls (cdr g)))
+                      g))
+                (cdr stmt))))
     (else stmt)))
 
 (define (cast3c-emit-m3-stmt stmt indent)
