@@ -307,9 +307,7 @@
 
   (if (not mod-name)
       (error "cast3c: no module found in S-expression"))
-  (if (and (not chp-body) (not ext-binding))
-      (error "cast3c: no CHP body or external binding found in S-expression"))
-
+  ;; chp-body may be #f for library modules (procedures only).
   ;; Return: (mod-name ports chp-body ext-binding)
   ;; ext-binding is #f for normal CHP processes, or (binding "lang" "entry")
   (list mod-name ports chp-body ext-binding))
@@ -1563,11 +1561,44 @@
          (chp-body (caddr info))
          (ext-binding (cadddr info)))
 
-    (display (string-append "cast3c: compiling process " proc-name))
+    (display (string-append "cast3c: compiling " proc-name))
     (newline)
 
-    ;; CHP-3 mode: external process — bypass cspc pipeline,
-    ;; generate CastProcess wrapper directly.
+    ;; Library module (procedures only, no CHP body):
+    ;; Compile procedures and emit M3 module with just PROCEDUREs.
+    (if (not chp-body)
+        (let ((proc-code (cast3c-compile-all-procedures sexp)))
+          (if (> (string-length proc-code) 0)
+              (begin
+                ;; Write a standalone M3 module
+                (system (string-append "mkdir -p " (build-dir)))
+                (let* ((root (m3-ident (string->symbol proc-name)))
+                       (m3fn (string-append (build-dir) root ".m3"))
+                       (i3fn (string-append (build-dir) root ".i3")))
+                  ;; Module file
+                  (call-with-output-file m3fn
+                    (lambda (p)
+                      (display (string-append
+                                "MODULE " root ";" dnl dnl
+                                "IMPORT Word;" dnl dnl
+                                proc-code dnl
+                                "BEGIN END " root "." dnl) p)))
+                  ;; Interface file (empty for now)
+                  (call-with-output-file i3fn
+                    (lambda (p)
+                      (display (string-append
+                                "INTERFACE " root ";" dnl
+                                "END " root "." dnl) p)))
+                  (display (string-append
+                             "cast3c: library module " proc-name
+                             " compiled (" root ".m3)"))
+                  (newline)))
+              (display (string-append
+                         "cast3c: library module " proc-name
+                         " has no procedures")))
+          'ok)
+
+    ;; CHP-3 mode: external process -- bypass cspc pipeline.
     (if (and ext-binding (chp3-mode?))
         (begin
           (cast3c-compile-external-process! proc-name ports ext-binding)
@@ -1576,7 +1607,7 @@
           (newline)
           'ok)
 
-    ;; Normal CHP process — full cspc compilation pipeline.
+    ;; Normal CHP process -- full cspc compilation pipeline.
     (begin
 
     ;; Step 1b: Compile CHP-3 procedure declarations.
@@ -1754,7 +1785,7 @@
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
-        'ok))))))))))))  ;; closes nested lets + define
+        'ok)))))))))))))  ;; closes nested lets + define
 
 
 ;; ===================================================================
