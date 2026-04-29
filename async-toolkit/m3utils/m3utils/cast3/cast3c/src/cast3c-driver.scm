@@ -1639,9 +1639,9 @@
 (define (cast3c-compile-sexp! sexp)
   ;; sexp is a (cast3-file ...) from cast3fe
 
-  ;; Step 0: Task inlining.
-  ;; TODO: register task defs in *the-func-tbl* and let inline.scm
-  ;; handle inlining (Phase D1+D2).  For now, pass sexp through unchanged.
+  ;; Step 0: Task inlining is handled at Step 1a by
+  ;; cast3c-register-and-strip-tasks! which registers tasks in
+  ;; *the-func-tbl* for inlining by cspc's inline.scm.
   (let ((sexp sexp))
 
   ;; Step 0a: Register constants (const-def) and substitute references.
