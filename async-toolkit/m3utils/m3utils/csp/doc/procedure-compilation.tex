@@ -1,0 +1,917 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt,twoside]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{Procedure Compilation in CAST/CHP-3}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\m}[1]{\texttt{#1}}
+
+\title{\textbf{Procedure Compilation in CAST/CHP-3}\\[6pt]
+       \large Design for the cspc Code Generator}
+\author{Mika Nystr\"om}
+\date{April 28, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Introduction}
+
+CHP-3 procedures are pure sequential computations: no send, recv,
+probe, wait, parallel composition, or task calls.  They compile to
+Modula-3 \m{PROCEDURE} declarations and are called from process
+bodies via ordinary M3 procedure calls on the runtime stack.
+
+\textbf{Procedures are never inlined.}  Unlike FCSP functions (which
+the cspc inliner expands at every call site) and unlike CHP-3 tasks
+(which are inlined because they execute in the caller's coroutine
+context), procedures are always compiled to real M3 \m{PROCEDURE}
+declarations and called via the M3 call stack.  This is a requirement
+of the compilation model: the CHP scheduler's yield/resume mechanism
+does not cross M3 stack frames, so procedures---which cannot
+yield---must use the native call stack.
+
+This document describes how to compile procedure declarations and
+procedure calls within the existing cspc pipeline, building on the
+inventory in \emph{cspc Compiler Inventory} (companion document).
+
+\subsection{Language Semantics (Summary)}
+
+From the CHP-3 Language Reference Manual, \S10:
+
+\begin{itemize}[nosep]
+\item A procedure body may contain: assignment, sequential
+  composition, selection, repetition, local variable and constant
+  declarations, procedure calls, expressions, \m{print}, \m{assert},
+  \m{skip}.
+\item A procedure body may \emph{not} contain (directly or
+  transitively): send, recv, probe, wait, parallel composition,
+  task calls.
+\item Parameters: \m{-}~(value, M3 \m{VALUE}), \m{+}~(out, M3
+  \m{VAR}, default-initialized), \m{+-}~(in-out, M3 \m{VAR},
+  caller's value).
+\item Return value: assigned to the procedure's own name (Pascal/M3
+  convention).  No early return.
+\item Declaration sites: module top level, inside a process body,
+  inside another procedure, inside any block.
+\item Closure semantics: procedures close over their enclosing scope.
+  A nested procedure can read and write variables from any enclosing
+  scope.
+\item Mutual recursion: permitted (unordered declarations within a
+  scope).
+\item Default parameter values: permitted on \m{-}~parameters.
+\item Selection guard semantics: if no guard is true, fatal runtime
+  error (not suspension).
+\end{itemize}
+
+%% ============================================================
+\section{Pipeline}
+
+Procedure bodies go through the same cspc 9-pass pipeline as process
+bodies.  The key observation: all concurrency-specific sub-passes are
+no-ops on pure sequential code (see the companion inventory,
+Summary table).  Passes~1--6 do useful work (desugaring, constant
+folding, type inference, pack/unpack insertion).  Passes~7--9
+produce a trivial single-block result.
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Stage} & \textbf{Result for a procedure body} \\
+\midrule
+Passes 1--6 & Desugared, typed, single-assignment-optimized AST \\
+Pass 7 & \m{START} and \m{END} labels only; no internal labels \\
+Pass 8 & Single block (entire body) \\
+Pass 9 & Nothing to remove \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Semantic check:} if pass~7 finds any suspension point in a
+procedure body (\m{send}, \m{recv}, \m{waitfor}, \m{waiting-if},
+\m{parallel}, blocking \m{while}, \m{peek}, \m{recv-expression}),
+this is a fatal semantic error.  The elaborator should have rejected
+this; finding it here is an internal compiler error.
+
+%% ============================================================
+\section{Declaration Sites and Scope Capture}
+
+Procedures may be declared in four contexts.  Each has different
+implications for how the compiled M3 \m{PROCEDURE} accesses its
+environment.
+
+\subsection{Module-Level Procedures}
+
+A procedure declared at module top level captures module-level
+variables, constants, and types.  This maps directly to M3's own
+module scoping: a CHP-3 module compiles to an M3 module, module-level
+variables become M3 module-level \m{VAR}s, and module-level
+procedures become M3 module-level \m{PROCEDURE}s.  The procedures
+see the module variables through ordinary M3 scoping---no special
+capture mechanism is needed.
+
+\textbf{Compilation:} emit a top-level M3 \m{PROCEDURE} in the
+module.  Module-level variables are accessible by name.
+
+\begin{lstlisting}
+(* CHP-3 *)
+procedure min(-a : nat; -b : nat) : nat =
+var r : nat;
+begin
+  [ a <= b -> r := a [] a > b -> r := b ];
+  min := r
+end min;
+\end{lstlisting}
+
+\begin{lstlisting}
+(* Compiled M3 *)
+PROCEDURE min(a : Word.T; b : Word.T) : Word.T =
+  VAR r : Word.T;
+  BEGIN
+    IF (a <= b) THEN r := a
+    ELSIF (a > b) THEN r := b
+    ELSE Process.Halt("no guard true")
+    END;
+    RETURN r
+  END min;
+\end{lstlisting}
+
+\subsection{Process-Local Procedures}
+\label{sec:process-local}
+
+A procedure declared inside a process body can reference variables
+from the enclosing process scope.  In the compiled code, process
+variables live in a heap-allocated \m{Frame} object, not on the
+stack.
+
+The CHP-3 manual specifies closure semantics via static links
+(Verilog/Fortran convention).  However, the cspc compilation model does
+not use M3 stack frames for process state---it uses \m{Frame}
+objects.  This creates a mismatch:
+
+\begin{itemize}[nosep]
+\item M3 nested \m{PROCEDURE}s capture the enclosing \emph{stack
+  frame} via a static link (compiler-managed display pointer).
+\item Process variables live in a \emph{heap-allocated} \m{Frame}
+  object, accessed through \m{cl.frame} in block procedures.
+\item A procedure cannot be syntactically nested inside a single
+  block procedure, because it may be called from multiple blocks.
+\end{itemize}
+
+\subsubsection{Option A: Explicit Frame Parameter}
+
+Compile process-local procedures as top-level M3 \m{PROCEDURE}s
+with the \m{Frame} as an additional first parameter.  The caller
+(inside a block procedure) passes \m{cl.frame}.  Deeper nesting
+uses M3's own nested \m{PROCEDURE} mechanism.
+
+\subsubsection{Option B: M3 Nested Procedure Inside Build}
+
+Nest process-local procedures inside \m{Build} (which has the
+\m{Frame} in scope), letting the M3 compiler manage the static
+link.
+
+\subsubsection{Evaluation Under Arbitrary Nesting}
+
+Consider a three-level example: process $\to$ procedure $\to$
+block $\to$ procedure.
+
+\begin{lstlisting}
+reveal T = process
+  var x : nat;
+  procedure outer(-a : nat) : nat =
+    var y : nat;
+    begin
+      var z : nat;
+      begin
+        procedure inner(-b : nat) : nat =
+          begin inner := b + x + y + z end inner;
+        y := a; z := a + 1;
+        outer := inner(a)
+      end
+    end outer;
+  begin
+    x := 42;
+    *[ ... outer(x) ... ]
+  end;
+\end{lstlisting}
+
+\m{inner} captures three variables from three scopes: \m{x}
+(process, in Frame), \m{y} (outer's local, on stack), \m{z}
+(block-local inside outer, on stack).
+
+\textbf{Option A.}  \m{outer} is a top-level M3 \m{PROCEDURE}
+with an explicit \m{frame} parameter.  \m{inner} is an M3 nested
+\m{PROCEDURE} inside \m{outer}.  Through the static link to
+\m{outer}'s activation record, \m{inner} sees:
+
+\begin{itemize}[nosep]
+\item \m{frame} (outer's parameter) $\to$ \m{frame.x}.  Works.
+\item \m{y} (outer's local).  Works.
+\item \m{z} (block-local in outer).  Works---the M3 static link
+  captures all enclosing stack variables.
+\end{itemize}
+
+Block procedures are top-level and call \m{outer(frame, a)}.
+No restructuring needed.
+
+\begin{lstlisting}
+(* Compiled M3 -- Option A *)
+PROCEDURE outer(frame : Frame; a : Word.T) : Word.T =
+  VAR y : Word.T;
+  VAR outer_result : Word.T;
+
+  BEGIN
+    VAR z : Word.T;
+    BEGIN
+      PROCEDURE inner(b : Word.T) : Word.T =
+        BEGIN
+          RETURN b + frame.x + y + z
+        END inner;
+
+      y := a; z := a + 1;
+      outer_result := inner(a)
+    END;
+    RETURN outer_result
+  END outer;
+
+(* In block procedure: *)
+PROCEDURE Block_L0(cl : Closure) : BOOLEAN =
+  BEGIN
+    WITH frame = cl.frame DO
+      ...
+      tmp := outer(frame, x);
+      ...
+    END
+  END Block_L0;
+\end{lstlisting}
+
+\textbf{Option B.}  \m{outer} is nested inside \m{Build}.
+\m{inner} is nested inside \m{outer}.  The static links capture
+everything.  But block procedures are top-level---they cannot call
+\m{outer} because it is lexically inside \m{Build}.  The procedure
+must be stored as a procedure variable in the Frame:
+
+\begin{lstlisting}
+(* Compiled M3 -- Option B *)
+TYPE OuterProc = PROCEDURE(a : Word.T) : Word.T;
+
+PROCEDURE Build(...) : Frame =
+  VAR frame := NEW(Frame, ...);
+
+  PROCEDURE outer(a : Word.T) : Word.T =
+    ...
+  BEGIN
+    frame.outer := outer;   (* store closure in Frame *)
+    ...
+  END Build;
+
+(* In block procedure: *)
+PROCEDURE Block_L0(cl : Closure) : BOOLEAN =
+  BEGIN
+    WITH frame = cl.frame DO
+      tmp := frame.outer(x);   (* call via procedure variable *)
+    END
+  END Block_L0;
+\end{lstlisting}
+
+This requires a procedure type declaration per process-local
+procedure, a slot in the Frame to store it, and initialization
+in \m{Build}.  At deeper nesting levels, every intermediate
+procedure that captures process state needs the same treatment.
+The procedure variable carries an implicit closure (M3 allocates
+a trampoline for nested procedure values), adding runtime cost and
+implementation complexity.
+
+\subsubsection{Recommendation}
+
+Option~A scales cleanly to arbitrary nesting depth.  The rule is:
+
+\begin{enumerate}[nosep]
+\item Process-local procedures (directly in process scope) $\to$
+  top-level M3 \m{PROCEDURE} with explicit \m{Frame} parameter.
+\item Procedures nested inside other procedures $\to$ M3 nested
+  \m{PROCEDURE}.  The static link captures all enclosing stack
+  variables, including the \m{frame} parameter from the outermost
+  procedure.
+\item Variables captured from process scope must be promoted to
+  the Frame (if not already there).
+\end{enumerate}
+
+Option~B breaks down because top-level block procedures cannot
+call into \m{Build}'s lexical scope without procedure variables,
+type declarations, and closure allocation at every level.  The
+complexity grows with nesting depth.
+
+The type-safety gap of Option~A (the procedure can access all
+Frame fields, not just those in its lexical scope) is theoretical:
+the elaborator enforces scope rules before compilation.
+
+\subsection{Procedures Nested Inside Procedures}
+
+A procedure declared inside another procedure captures the
+enclosing procedure's stack-local variables.  Unlike process-local
+procedures, the enclosing scope \emph{is} an M3 stack frame.
+
+\textbf{Compilation:} M3 nested \m{PROCEDURE}.  The standard M3
+static link mechanism applies directly.  If the enclosing
+procedure has a \m{frame} parameter (because it is process-local),
+the nested procedure sees it through the static link and can
+access process-scope variables via \m{frame.<id>}.
+
+\subsection{Block-Local Procedures}
+
+A procedure declared inside a \m{var}\ldots\m{begin}\ldots\m{end}
+block captures the block's local variables.
+
+\textbf{Compilation:} same as procedure-in-procedure.  The block
+compiles to an M3 \m{BEGIN}\ldots\m{END} with \m{VAR} declarations;
+the procedure is an M3 nested \m{PROCEDURE} inside it.
+
+%% ============================================================
+\section{Parameter Compilation}
+
+\begin{longtable}{@{}llll@{}}
+\toprule
+\textbf{Direction} & \textbf{CHP-3} & \textbf{M3 mode} & \textbf{Notes} \\
+\midrule
+\m{-} (value/in) & \m{-a : nat} & \m{VALUE a : Word.T} &
+  Callee gets a copy; may modify locally. \\
+\m{+} (out) & \m{+r : nat} & \m{VAR r : Word.T} &
+  Exact type match.  Prolog: \m{r := 0}. \\
+\m{+-} (in-out) & \m{+-m : nat} & \m{VAR m : Word.T} &
+  Exact type match.  No prolog init. \\
+\bottomrule
+\end{longtable}
+
+M3 \m{VALUE} is the default mode, so the \m{VALUE} keyword can be
+omitted for \m{-}~parameters.
+
+\textbf{Default values.}  A \m{-}~parameter with a default
+(\m{-x : nat := 0}) compiles to an M3 overloaded procedure or a
+wrapper that supplies the default.  M3 does not have default
+parameter values natively; the compiler must generate the
+dispatch.
+
+\textbf{Out-parameter prolog.}  For \m{+}~parameters, the procedure
+prolog initializes the formal to the type's default value:
+
+\begin{lstlisting}
+PROCEDURE foo(VAR r : Word.T) =
+  BEGIN
+    r := 0;   (* out-parameter prolog *)
+    ...
+  END foo;
+\end{lstlisting}
+
+%% ============================================================
+\section{Return Value}
+
+CHP-3 uses the Verilog/Fortran convention: the return value is assigned to
+the procedure's own name (\m{min := r}).
+
+\textbf{Compilation:} introduce a local variable for the return
+value and emit \m{RETURN} at the end of the body.
+
+\begin{lstlisting}
+(* CHP-3 *)
+procedure abs(-x : int) : nat =
+begin
+  [ x >= 0 -> abs := x
+  [] x < 0 -> abs := -x
+  ]
+end abs;
+\end{lstlisting}
+
+\begin{lstlisting}
+(* Compiled M3 *)
+PROCEDURE abs(x : INTEGER) : Word.T =
+  VAR abs_result : Word.T;
+  BEGIN
+    IF (x >= 0) THEN abs_result := x
+    ELSIF (x < 0) THEN abs_result := ( - x )
+    ELSE Process.Halt("no guard true")
+    END;
+    RETURN abs_result
+  END abs;
+\end{lstlisting}
+
+The return variable is named to avoid collision with the procedure
+name (which is not a variable in M3).
+
+Proper procedures (those without a return type) (no return type) omit the return variable and the
+\m{RETURN} statement.
+
+%% ============================================================
+\section{Statement Compilation}
+
+The existing codegen statement compilers are reusable for procedure
+bodies.  The differences from process block compilation are
+systematic.
+
+\subsection{Differences from Process Blocks}
+
+\begin{longtable}{@{}lp{5.5cm}p{5.5cm}@{}}
+\toprule
+\textbf{Aspect} & \textbf{Process block} & \textbf{Procedure} \\
+\midrule
+Signature &
+  \m{PROCEDURE Block\_L0(cl : Closure) : BOOLEAN} &
+  \m{PROCEDURE name(formals) : RetType} \\
+Variable access &
+  \m{frame.<id>} (shared), bare \m{<id>} (block-local) &
+  All variables are bare \m{<id>} (stack-local) \\
+Frame wrapper &
+  \m{WITH frame = cl.frame DO \ldots{} END} &
+  None \\
+Suspension protocol &
+  \m{RETURN FALSE} on blocked send/recv &
+  Not applicable (no blocking ops) \\
+Selection (no guard true) &
+  Suspend and retry &
+  \m{Process.Halt("no guard true")} \\
+Completion &
+  \m{Scheduler.Release(\ldots); RETURN TRUE} &
+  \m{RETURN result} or fall through \\
+Dynamic int scratch &
+  \m{frame.a}, \m{frame.b}, \m{frame.c} &
+  Local \m{VAR a, b, c : DynamicInt.T} (if needed) \\
+\bottomrule
+\end{longtable}
+
+\subsection{Reusable Compilers}
+
+The following codegen functions can be reused with minor
+parameterization (removing the \m{frame.} prefix, disabling the
+suspension protocol):
+
+\begin{itemize}[nosep]
+\item \fn{m3-compile-assign} --- assignment statements.
+\item \fn{m3-compile-local-if} --- deterministic selection.  In
+  procedure context, the \m{ELSE} clause emits a fatal error instead
+  of suspension.
+\item \fn{m3-compile-while} --- while-loops.
+\item \fn{m3-compile-sequential-loop} --- for-loops (both native
+  and dynamic range).
+\item All expression compilers: arithmetic, comparison, bitwise,
+  bit extraction, pack/unpack.
+\item \fn{m3-compile-intrinsic} --- \m{print}, \m{assert}, etc.
+\end{itemize}
+
+\subsection{New: Procedure Call}
+
+Procedures are never inlined.  In CHP-3 mode, the inliner
+(\file{inline.scm}) emits \fn{(proc-call name args\ldots)} nodes
+for every procedure call---the function body is not expanded.  The
+codegen needs a handler for these nodes:
+
+\begin{itemize}[nosep]
+\item As statement: \m{name(arg1, arg2, \ldots);}
+\item As RHS of assignment: \m{lhs := name(arg1, arg2, \ldots);}
+\item Process-local procedures: \m{name(frame, arg1, arg2, \ldots);}
+  (if using Option~A).
+\end{itemize}
+
+The arguments are compiled using the existing expression compiler.
+For \m{+}/\m{+-}~parameters, the actual must be a designator (the
+elaborator has verified this); it is passed directly as a \m{VAR}
+actual.
+
+%% ============================================================
+\section{Scope Map Changes}
+
+The current codegen builds a scope map (\fn{m3-make-scope-map})
+that classifies every identifier into \m{port}, \m{process},
+\m{block}, or \m{parallel-dummy} scope.  For procedure compilation:
+
+\begin{itemize}[nosep]
+\item All variables are \m{block} scope (bare identifiers).
+\item No \m{port} or \m{process} scope entries.
+\item No \m{parallel-dummy} entries (no parallel composition).
+\item For process-local procedures using Option~A, captured
+  variables are accessed as \m{frame.<id>} through the explicit
+  parameter.  These are \m{process} scope in the scope map, but
+  the \m{frame} is a parameter, not \m{cl.frame}.
+\end{itemize}
+
+%% ============================================================
+\section{Variable Classification}
+
+In process compilation, variables are split between the \m{Frame}
+(shared across blocks, expensive types) and block-local \m{VAR}
+sections.  In procedure compilation:
+
+\begin{itemize}[nosep]
+\item All variables are declared in the procedure's \m{VAR} section.
+\item Dynamic/wide integers still need \m{Mpz.New()} initialization
+  in a prolog sequence after \m{BEGIN}.
+\item Structs still need \m{\_initialize()} calls in the prolog.
+\item Arrays are stack-allocated (M3 handles this).
+\end{itemize}
+
+No \m{Frame} object, no closure slots, no fork counters.
+
+%% ============================================================
+\section{Output Structure}
+
+\subsection{Module-Level Procedures}
+
+Emitted alongside the process module or in a companion module.
+The procedure appears in both the \m{.i3} (signature) and
+\m{.m3} (body).
+
+\subsection{Process-Local Procedures (Option A)}
+
+Emitted as top-level \m{PROCEDURE}s in the process's \m{.m3}
+module, after the \m{Frame} type REVEAL and before the block
+procedures.  Not exported in the \m{.i3} (private to the module).
+
+\begin{lstlisting}
+MODULE Foo;
+...
+REVEAL Frame = PubFrame BRANDED ... OBJECT ... END;
+...
+(* Process-local procedures *)
+PROCEDURE double(frame : Frame; x : Word.T) : Word.T =
+  BEGIN ... END double;
+
+(* Block procedures *)
+PROCEDURE Block_L0(cl : Closure) : BOOLEAN =
+  ...
+\end{lstlisting}
+
+\subsection{Nested Procedures}
+
+Emitted as M3 nested \m{PROCEDURE}s inside the enclosing M3
+procedure body, before the \m{BEGIN}.
+
+%% ============================================================
+\section{Dynamic Integers in Procedures}
+
+Process compilation uses frame-allocated \m{DynamicInt.T} scratchpads
+(\m{frame.a}, \m{frame.b}, \m{frame.c}) for intermediate GMP
+results.  Procedures cannot use frame scratchpads (they may not have
+a frame, or the frame's scratchpads may be in use by the caller).
+
+\textbf{Solution:} procedure-local dynamic integer temporaries.
+
+\begin{lstlisting}
+PROCEDURE foo(...) =
+  VAR a, b, c : DynamicInt.T;
+  BEGIN
+    a := Mpz.New(); b := Mpz.New(); c := Mpz.New();
+    ...  (* use a, b, c as scratch *)
+    (* No explicit free --- GC collects them *)
+  END foo;
+\end{lstlisting}
+
+This is correct but allocates on every call.  For hot procedures,
+the scratchpads could be hoisted to the frame or to module-level
+\m{VAR}s, but this is an optimization, not a correctness concern.
+
+%% ============================================================
+\section{Procedure Calls from Process Bodies}
+
+This path already partially exists in the cspc pipeline.
+
+\subsection{Inliner Behavior (CHP-3 Mode)}
+
+\textbf{Procedures are never inlined.}  When \fn{inline-evals}
+encounters \fn{(apply func-name args\ldots)} in CHP-3 mode, it
+does \emph{not} expand the function body.  Instead:
+
+\begin{enumerate}[nosep]
+\item Looks up \fn{func-name} in \fn{*the-func-tbl*}.
+\item Emits \fn{(proc-call func-name arg1 arg2 \ldots)}---an opaque
+  node that passes through the remaining pipeline untouched.
+\item The function body is never copied, renamed, or substituted.
+\end{enumerate}
+
+The \fn{proc-call} node passes through passes~3--9 untouched (it
+contains no blocking operations; no pass inspects it).
+
+\subsection{Codegen Emission}
+
+The codegen needs a new handler for \fn{proc-call} nodes.  The
+handler:
+
+\begin{enumerate}[nosep]
+\item Compiles each argument using the expression compiler.
+\item Emits \m{name(arg1, arg2, \ldots)} (statement) or
+  \m{lhs := name(arg1, arg2, \ldots)} (assignment RHS).
+\item For process-local procedures (Option~A), prepends the
+  \m{frame} argument.
+\end{enumerate}
+
+%% ============================================================
+\section{Implementation: Affected Passes and Files}
+
+This section traces the complete path from CAST/CHP-3 source to
+compiled M3 output, identifying every file that must change and
+what the change is.
+
+\subsection{Current State (After Revert)}
+
+The reverted code includes \file{cast3c-procedures.scm} (463~lines),
+a standalone procedure compiler with its own expression and statement
+emitters duplicating cspc logic.  The driver
+(\file{cast3c-driver.scm}) invokes it at Step~1b, then injects the
+resulting M3 text into the process module file at Step~9 via string
+surgery.
+
+This parallel compiler must be \textbf{deleted entirely}.  Procedure
+bodies will instead flow through the cspc pipeline.
+
+\subsection{cast3c Front End}
+
+\subsubsection{cast3c-driver.scm}
+
+\textbf{File:} \file{cast3/cast3c/src/cast3c-driver.scm} (2743~lines)
+
+\begin{description}[nosep]
+
+\item[Step 0a2 (line 1224): Function registration.]
+Currently, in CHP-3 mode, \fn{cast3c-register-funcs!} (line~298)
+does \emph{not} register func-def nodes in \fn{*cast3c-func-table*}
+--- it prints ``routed to M3 PROCEDURE compiler'' and skips them.
+\textbf{Change:} register func-def nodes in cspc's
+\fn{*the-func-tbl*} so the cspc inliner can find them and emit
+\fn{(proc-call \ldots)} nodes.  Do not register them in
+\fn{*cast3c-func-table*} (which drives the cast3c inliner).
+
+\item[Step 1b (line 1267): Procedure compilation.]
+Currently calls \fn{cast3c-compile-procedures} from the parallel
+compiler.  \textbf{Delete this step entirely.}  Procedure bodies
+will be compiled by cspc as part of the normal pipeline.
+
+\item[Step 2 (line 1278): Initialize cspc globals.]
+\fn{cast3c-init-globals!} (line~84) currently sets
+\fn{*the-funcs*} to \fn{'()} and \fn{*the-func-tbl*} to an empty
+hash table.  \textbf{Change:} populate \fn{*the-funcs*} and
+\fn{*the-func-tbl*} with the procedure definitions extracted from
+the sexp, converted to cspc function format.
+
+\item[Step 4 (line 1284): Adapter conversion.]
+Currently the adapter processes only the process body.  Procedure
+bodies are stripped out before this step.  \textbf{Change:} also
+convert each procedure body through the adapter and register the
+result in cspc's function table.  (The bodies must be in cspc format
+so the inliner and subsequent passes can process them.)
+
+\item[Step 9 (line 1383): Procedure injection.]
+Currently inserts the parallel compiler's M3 text into the
+process \m{.m3} file via string surgery.  \textbf{Delete this
+step.}  The codegen (\fn{do-m3!}) will emit procedure declarations
+as part of its normal output.
+
+\end{description}
+
+\subsubsection{cast3c-procedures.scm}
+
+\textbf{File:} \file{cast3/cast3c/src/cast3c-procedures.scm}
+(463~lines)
+
+\textbf{Delete this file.}  All 463~lines are the parallel
+procedure compiler.  Its functionality is replaced by routing
+procedure bodies through cspc.
+
+\subsubsection{cast3c-adapter.scm}
+
+\textbf{File:} \file{cast3/cast3c/src/cast3c-adapter.scm}
+(1594~lines)
+
+\fn{cast3c-convert-stmt} (line~1050) handles CHP-3 statement
+types.  Currently it does not handle \fn{chp-proc-def} or
+\fn{func-def} nodes (procedure definitions are stripped before
+the adapter sees the sexp).
+
+\textbf{Changes:}
+
+\begin{enumerate}[nosep]
+\item Add a conversion path for procedure bodies: take a
+  \fn{func-def} node, convert its body via \fn{cast3c-convert-stmt},
+  convert its formals and return type to cspc format, and produce
+  a cspc \fn{function} definition.
+\item Procedure calls (\fn{call}, \fn{call-qualified}) are already
+  converted to \fn{(eval (apply \ldots))} at line~1368.  This is
+  correct---the cspc inliner will see the \fn{apply} and emit
+  \fn{(proc-call \ldots)} in CHP-3 mode.  No change needed for
+  calls.
+\end{enumerate}
+
+\subsection{cspc Pipeline}
+
+\subsubsection{inline.scm}
+
+\textbf{File:} \file{csp/src/inline.scm} (293~lines)
+
+In CHP-3 mode, \fn{inline-evals} already handles the case where a
+function is found in \fn{*the-func-tbl*}: it emits a
+\fn{(proc-call \ldots)} node instead of inlining.  \textbf{Verify
+this path works} when \fn{*the-func-tbl*} is actually populated
+(currently it is always empty in CHP-3 mode, so this path has
+never been exercised with real procedure definitions).
+
+\textbf{Potential issue:} the current CHP-3 branch (around
+line~167) may not distinguish between user procedures (which
+should become \fn{proc-call}) and intrinsics (which should become
+\fn{call-intrinsic}).  When the func-tbl is empty, everything
+falls through to the intrinsic path.  With a populated func-tbl,
+the lookup will succeed for user procedures, and the code must
+emit \fn{proc-call} for those while leaving intrinsics as
+\fn{call-intrinsic}.
+
+\subsubsection{Passes 1--6}
+
+No changes.  These passes operate on the statement/expression AST
+and are agnostic to whether the code is a process body or a
+procedure body.  The concurrency-specific sub-passes are no-ops on
+procedure bodies (no send, recv, parallel, etc.).
+
+\subsubsection{Pass 7: Block Label Insertion}
+
+\textbf{File:} \file{csp/src/blocking.scm}, \fn{insert-block-labels}
+(line~124)
+
+\textbf{Add a semantic check:} if the compilation unit is flagged as
+a procedure and \fn{insert-block-labels} encounters any blocking
+node (\fn{send}, \fn{recv}, \fn{waitfor}, \fn{waiting-if},
+\fn{parallel}), emit a fatal semantic error.  For a correctly
+elaborated program this should never happen; it is a safety net.
+
+For procedure bodies, this pass inserts only the \fn{START} and
+\fn{END} bookend labels.
+
+\subsubsection{Passes 8--9}
+
+No changes.  Pass~8 produces a single block.  Pass~9 has nothing
+to remove.
+
+\subsection{Code Generator}
+
+\textbf{File:} \file{csp/src/codegen-m3.scm} ($\sim$4500~lines)
+
+This is the largest set of changes.
+
+\subsubsection{New entry point: procedure emission}
+
+\fn{do-m3!} (line~3901) currently only emits process state machines.
+\textbf{Add a parallel entry point} (or a mode flag in \fn{do-m3!})
+for procedure emission.  When emitting a procedure:
+
+\begin{enumerate}[nosep]
+\item Do not generate Frame, Closure, Block, or Run types.
+\item Emit \m{PROCEDURE name(formals) [: RetType] =}
+\item Emit all variables in a single \m{VAR} section (no
+  frame/block-local split).
+\item Emit \m{BEGIN}, the compiled body, \m{RETURN result}
+  (if function procedure), \m{END name;}.
+\item Dynamic int locals need \fn{Mpz.New()} prolog.
+\end{enumerate}
+
+\subsubsection{Scope map}
+
+\fn{m3-make-scope-map} (line~3679) builds a table mapping
+identifiers to \fn{port}/\fn{process}/\fn{block}/\fn{parallel-dummy}
+scopes.  For procedure compilation, all variables are \fn{block}
+scope (bare identifiers).  Process-local procedures additionally
+have \fn{frame.<id>} access for captured process variables (via
+the explicit Frame parameter).
+
+\textbf{Change:} parameterize \fn{m3-make-scope-map} to accept a
+mode flag.  In procedure mode, all locals are \fn{block} scope.
+
+\subsubsection{Variable access: frame prefix}
+
+\fn{m3-format-varid} (line~1382) prefixes identifiers with
+\fn{frame.} or \fn{cl.} based on scope.  In procedure mode, no
+prefix is needed for locals.  Captured process variables are
+accessed as \fn{frame.<id>} (where \fn{frame} is the explicit
+parameter).
+
+\textbf{Change:} in procedure mode, emit bare identifiers for
+locals.  For captured variables, emit \fn{frame.<id>}.
+
+\subsubsection{proc-call handler}
+
+The codegen currently has no handler for \fn{proc-call} nodes.
+\textbf{Add handlers} in:
+
+\begin{itemize}[nosep]
+\item Statement context: \fn{name(arg1, arg2, \ldots);}
+\item Assignment RHS: \fn{lhs := name(arg1, arg2, \ldots);}
+\item For process-local procedures: prepend the \fn{frame}
+  argument.
+\end{itemize}
+
+Arguments are compiled using the existing expression compiler.
+For \fn{+}/\fn{+-}~parameters, the actual is passed directly
+(it must be a designator; the elaborator has verified this).
+
+\subsubsection{Selection: no-guard-true semantics}
+
+\fn{m3-compile-local-if} (line~3284) currently emits a plain
+\fn{ELSE} clause (or nothing) when all guards might be false.
+In procedure context, the \fn{ELSE} must emit a fatal runtime
+error (the process cannot suspend to retry).
+
+\textbf{Change:} in procedure mode, emit
+\fn{Process.Halt("no guard true in procedure <name>")} in the
+\fn{ELSE} branch.
+
+\subsubsection{Dynamic int scratch variables}
+
+Process blocks use \fn{frame.a}, \fn{frame.b}, \fn{frame.c} as
+GMP scratch.  Procedures cannot use these (no frame, or the
+frame's scratch may be in use by the caller).
+
+\textbf{Change:} in procedure mode, emit local
+\fn{VAR a, b, c : DynamicInt.T} with \fn{Mpz.New()} prolog,
+only if the procedure body contains wide/dynamic integer
+operations.
+
+\subsubsection{Output placement}
+
+Module-level procedures: emitted as top-level \fn{PROCEDURE}s in
+the process module, after the Frame REVEAL and struct declarations,
+before block procedures.
+
+Process-local procedures: emitted as top-level \fn{PROCEDURE}s
+with an explicit \fn{Frame} parameter, in the same position.
+
+Nested procedures (inside other procedures): emitted as M3 nested
+\fn{PROCEDURE}s within their enclosing M3 procedure body.
+
+\subsection{Summary of File Changes}
+
+\begin{longtable}{@{}lp{8cm}@{}}
+\toprule
+\textbf{File} & \textbf{Change} \\
+\midrule
+\file{cast3c-procedures.scm} &
+  \textbf{Delete.}  Replaced by cspc pipeline. \\
+\file{cast3c-driver.scm} &
+  Populate \fn{*the-func-tbl*} with procedure defs.
+  Delete Step~1b (parallel compiler call) and Step~9 (string
+  injection). \\
+\file{cast3c-adapter.scm} &
+  Add conversion path for procedure bodies to cspc function
+  format. \\
+\file{inline.scm} &
+  Verify \fn{proc-call} emission when func-tbl is populated.
+  Ensure intrinsic/user-procedure distinction. \\
+\file{blocking.scm} &
+  Add fatal semantic error if suspension point found in procedure
+  body (safety net). \\
+\file{codegen-m3.scm} &
+  New procedure emission path.  \fn{proc-call} handler.
+  Parameterize scope map and variable access.  Selection
+  no-guard-true semantics.  Dynamic int scratch locals. \\
+\bottomrule
+\end{longtable}
+
+\end{document}
