@@ -7,7 +7,7 @@ Last updated: 2026-04-29 (procedure compilation project complete).
 | Category | Open | Done | Deferred | Total |
 |----------|------|------|----------|-------|
 | P0 (silent correctness) | 0 | 3 | 0 | 3 |
-| P1 (important gaps) | 1 | 8 | 0 | 9 |
+| P1 (important gaps) | 0 | 9 | 0 | 9 |
 | P2 (minor) | 1 | 4 | 1 | 6 |
 | Synthesis | 3 | 5 | 1 | 9 |
 | Lean / Proof | 2 | 7 | 0 | 9 |
@@ -16,7 +16,7 @@ Last updated: 2026-04-29 (procedure compilation project complete).
 | FPU | 2 | 8 | 0 | 10 |
 | Compiler | 0 | 14 | 1 | 15 |
 | Style / Refactoring | 1 | 5 | 0 | 6 |
-| **Total** | **10** | **63** | **4** | **77** |
+| **Total** | **9** | **64** | **4** | **77** |
 
 ---
 
@@ -38,7 +38,7 @@ Last updated: 2026-04-29 (procedure compilation project complete).
 | 7 | Reveal port mismatch | DONE | D | check-reveal-ports! |
 | 8 | Channel type mismatch at boundary | DONE | D | check-port-bindings! |
 | 9 | Multi-file elaboration | DONE | all | All 5 phases + adversarial tests |
-| 10 | type-check-chp! dispatch gap | OPEN | — | seq recursion doesn't reach all CHP structures |
+| 10 | type-check-chp! dispatch gap | DONE | — | All CHP constructs handled: seq, sel, det-sel, ndet-sel, simple-if, par, loop, block, chp-block, chp-proc-def, chp-task-def, call |
 | 11 | type-check-subcells! refactoring | DONE | A | |
 | 12 | Function calls in synthesis | DONE | D | |
 
