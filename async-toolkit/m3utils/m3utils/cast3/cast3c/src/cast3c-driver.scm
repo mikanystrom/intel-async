@@ -391,7 +391,10 @@
                           (sym-name (if (string? name)
                                         (string->symbol name) name))
                           (formals '(()))
-                          (ret-type (cadddr fd))
+                          (ret-type-raw (cadddr fd))
+                          (ret-type (if (null? ret-type-raw)
+                                       '()
+                                       (cast3c-convert-type ret-type-raw)))
                           (skeleton `(function ,sym-name ,formals
                                                ,ret-type
                                                (procedure-skeleton))))
