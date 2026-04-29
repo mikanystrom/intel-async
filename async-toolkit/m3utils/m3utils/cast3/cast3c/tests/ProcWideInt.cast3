@@ -1,0 +1,36 @@
+// Test wide integer (128-bit) procedure.
+// This exercises the DynamicInt/Mpz path in procedures.
+
+interface ProcWideInt;
+  procedure add128(-a : nat[128]; -b : nat[128]) : nat[128] ;
+  procedure mul128(-a : nat[128]; -b : nat[128]) : nat[128] ;
+  type T <: process (-L : port nat[128]; +R : port nat[128]);
+end ProcWideInt.
+
+module ProcWideInt;
+  procedure add128(-a : nat[128]; -b : nat[128]) : nat[128] =
+  begin
+    add128 := a + b
+  end add128;
+
+  procedure mul128(-a : nat[128]; -b : nat[128]) : nat[128] =
+  begin
+    mul128 := a * b
+  end mul128;
+
+  reveal T = process
+    chp {
+      *[
+        var x : nat[128];
+        var y : nat[128];
+        begin
+          L?x;
+          L?y;
+          R!add128(x, y);
+          R!mul128(x, y)
+        end
+      ]
+    }
+  end;
+begin
+end ProcWideInt.
