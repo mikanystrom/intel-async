@@ -1279,7 +1279,7 @@ end sum;
 contiguous slice of array \texttt{a} from index \texttt{lo}
 through \texttt{hi} inclusive.  The result type is
 \texttt{array of ElemType(a)}.  Writable if \texttt{a} is
-writable.  The semantics follow M3's
+writable.  The semantics follows M3's
 \texttt{SUBARRAY(a, lo, hi - lo + 1)} exactly
 (SRC-RR-52~\cite{srcrr52}~\S6, p.~39); only the syntax differs.
 FCSP does not have range slicing.
@@ -3729,7 +3729,7 @@ This form is used for \keyword{nil} channels or when the value is not needed.
 #Chan
 \end{lstlisting}
 
-The semantics match FCSP~\cite{fcsp} (\texttt{csp.tex} \S Probe): if \texttt{Chan} is an
+The semantics matches FCSP~\cite{fcsp} (\texttt{csp.tex} \S Probe): if \texttt{Chan} is an
 input port, \texttt{\#Chan} is \keyword{true} exactly when the
 receive statement \texttt{Chan?x} would execute without blocking;
 if \texttt{Chan} is an output port, \texttt{\#Chan} is
@@ -4821,21 +4821,6 @@ scheduler calls the foreign entry point as a coroutine;
 the foreign code yields back with the next channel operation,
 using the same yield/resume mechanism as compiled CHP basic
 blocks.
-
-
-%======================================================================
-\chapter{Conventions}
-\label{ch:conventions}
-%======================================================================
-
-These naming conventions are recommended but not enforced:
-
-\begin{itemize}
-\item Interface and module names: PascalCase (\texttt{Buffer}, \texttt{HalfFP})
-\item Type names: PascalCase or snake\_case
-\item Constants: UPPER\_CASE (\texttt{DATA\_BITS})
-\item Variables and ports: camelCase or snake\_case
-\end{itemize}
 
 
 % Cross-reference index entries

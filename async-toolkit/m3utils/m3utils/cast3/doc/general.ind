@@ -43,7 +43,7 @@
   \item definitive revelation, \hyperpage{35}
   \item derived interface, \hyperpage{39}
   \item deterministic selection, 
-		\hyperindexformat{\see{selection, deterministic}}{95}
+		\hyperindexformat{\see{selection, deterministic}}{94}
   \item division
     \subitem floored, \hyperpage{63}
     \subitem truncated, \hyperpage{63}
@@ -72,7 +72,7 @@
   \item fixed-width type, \hyperpage{25}
   \item foreign function interface, \hyperpage{92}
   \item forward declaration, 
-		\hyperindexformat{\see{scope, unordered declarations}}{95}
+		\hyperindexformat{\see{scope, unordered declarations}}{94}
 
   \indexspace
 
@@ -81,7 +81,7 @@
   \item ghost type, \hyperpage{75}
   \item ghost variable, \hyperpage{75}
     \subitem data-flow restriction, \hyperpage{75}
-  \item guard, \hyperindexformat{\see{guarded command}}{95}
+  \item guard, \hyperindexformat{\see{guarded command}}{94}
     \subitem evaluation order, \hyperpage{58}
   \item guarded command, \hyperpage{57}
 
@@ -97,14 +97,14 @@
     \subitem qualified, \hyperpage{43}
     \subitem renaming, \hyperpage{43}
     \subitem selective, \hyperpage{43}
-  \item information hiding, \hyperindexformat{\see{opaque type}}{95}
+  \item information hiding, \hyperindexformat{\see{opaque type}}{94}
   \item int, \hyperpage{23}
   \item intentional departures, \hyperpage{15}
   \item interface, \hyperpage{33}
 
   \indexspace
 
-  \item loop, \hyperindexformat{\see{repetition}}{95}
+  \item loop, \hyperindexformat{\see{repetition}}{94}
     \subitem counted, \hyperpage{60}
 
   \indexspace
@@ -119,7 +119,7 @@
   \item nat, \hyperpage{23}
   \item nil, \hyperpage{28}
   \item nondeterministic selection, 
-		\hyperindexformat{\see{selection, nondeterministic}}{95}
+		\hyperindexformat{\see{selection, nondeterministic}}{94}
   \item nondeterministic value, \hyperpage{65}
 
   \indexspace
@@ -176,7 +176,7 @@
   \item record, \hyperpage{26}
   \item reduce expression, \hyperpage{60}
   \item rendezvous, \hyperpage{71}, 
-		\hyperindexformat{\see{channel, operation}}{95}
+		\hyperindexformat{\see{channel, operation}}{94}
   \item repetition, \hyperpage{58}
   \item replace, \hyperindexformat{\see{intentional departures}}{15}
   \item replication, \hyperpage{60}
@@ -219,7 +219,7 @@
   \item task, \hyperpage{45}
     \subitem inheritance, \hyperpage{34}
     \subitem no recursion, \hyperpage{48}
-  \item testbench, \hyperindexformat{\see{environment block}}{95}
+  \item testbench, \hyperindexformat{\see{environment block}}{94}
   \item type, \hyperpage{23}
     \subitem array, \hyperpage{27}
     \subitem bits, \hyperpage{23}
@@ -257,6 +257,6 @@
   \indexspace
 
   \item wait, \hyperpage{59}
-  \item wire, \hyperindexformat{\see{shared variable}}{95}
+  \item wire, \hyperindexformat{\see{shared variable}}{94}
 
 \end{theindex}

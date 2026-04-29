@@ -222,6 +222,15 @@
     ((eq? (car expr) 'unpack)
      (cast3c-emit-m3-expr (cadr expr)))
 
+    ;; Qualified call: (call-qualified "Module" "proc" args...)
+    ((eq? (car expr) 'call-qualified)
+     (let* ((proc-name (caddr expr))
+            (args (cdddr expr))
+            (m3-args (map cast3c-emit-m3-expr args)))
+       (string-append proc-name "("
+                      (cast3c-join-strings m3-args ", ")
+                      ")")))
+
     ;; Procedure call as expression: (proc-call "name" args...)
     ((eq? (car expr) 'proc-call)
      (let* ((name (cadr expr))
@@ -411,6 +420,15 @@
       ((eq? (car stmt) 'var-decl-init)
        (string-append pad "VAR " (cadr stmt) ": INTEGER := "
                       (cast3c-emit-m3-expr (cadddr stmt)) ";"))
+
+      ;; Qualified call as statement: (call-qualified "Module" "proc" args...)
+      ((eq? (car stmt) 'call-qualified)
+       (let* ((proc-name (caddr stmt))
+              (args (cdddr stmt))
+              (m3-args (map cast3c-emit-m3-expr args)))
+         (string-append pad proc-name "("
+                        (cast3c-join-strings m3-args ", ")
+                        ");")))
 
       ;; Procedure call as statement: (call "name" args...)
       ((eq? (car stmt) 'call)

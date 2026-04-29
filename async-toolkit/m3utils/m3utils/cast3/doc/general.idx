@@ -173,12 +173,12 @@
 \indexentry{external procedure!language target|hyperpage}{91}
 \indexentry{foreign function interface|hyperpage}{92}
 \indexentry{external procedure!restrictions|hyperpage}{93}
-\indexentry{guard|hyperindexformat{\see{guarded command}}}{95}
-\indexentry{deterministic selection|hyperindexformat{\see{selection, deterministic}}}{95}
-\indexentry{nondeterministic selection|hyperindexformat{\see{selection, nondeterministic}}}{95}
-\indexentry{loop|hyperindexformat{\see{repetition}}}{95}
-\indexentry{forward declaration|hyperindexformat{\see{scope, unordered declarations}}}{95}
-\indexentry{information hiding|hyperindexformat{\see{opaque type}}}{95}
-\indexentry{rendezvous|hyperindexformat{\see{channel, operation}}}{95}
-\indexentry{wire|hyperindexformat{\see{shared variable}}}{95}
-\indexentry{testbench|hyperindexformat{\see{environment block}}}{95}
+\indexentry{guard|hyperindexformat{\see{guarded command}}}{94}
+\indexentry{deterministic selection|hyperindexformat{\see{selection, deterministic}}}{94}
+\indexentry{nondeterministic selection|hyperindexformat{\see{selection, nondeterministic}}}{94}
+\indexentry{loop|hyperindexformat{\see{repetition}}}{94}
+\indexentry{forward declaration|hyperindexformat{\see{scope, unordered declarations}}}{94}
+\indexentry{information hiding|hyperindexformat{\see{opaque type}}}{94}
+\indexentry{rendezvous|hyperindexformat{\see{channel, operation}}}{94}
+\indexentry{wire|hyperindexformat{\see{shared variable}}}{94}
+\indexentry{testbench|hyperindexformat{\see{environment block}}}{94}

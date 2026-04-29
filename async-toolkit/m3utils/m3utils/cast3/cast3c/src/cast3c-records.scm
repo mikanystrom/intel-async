@@ -168,6 +168,19 @@
             (loop (cdr fs) (cdr ws) field-offset
                   (cons (list fname field-offset width) acc)))))))
 
+;; Find a record type that contains a given field name.
+;; Searches all registered record types.  Returns the record name or #f.
+(define (cast3c-find-record-with-field field-name)
+  (let loop ((recs *cast3c-record-types*))
+    (if (null? recs)
+        #f
+        (let* ((rec (car recs))
+               (rec-name (car rec))
+               (fields (cdr rec)))
+          (if (assoc field-name fields)
+              rec-name
+              (loop (cdr recs)))))))
+
 ;; Total width of a record type.
 (define (cast3c-record-total-width name)
   (let ((entry (assoc name *cast3c-record-types*)))
@@ -763,8 +776,30 @@
 
 ;; Look up the record type for a variable.
 (define (cast3c-var-record-type var-name)
-  (let ((entry (assoc var-name *cast3c-var-types*)))
-    (if entry (cdr entry) #f)))
+  (let ((entry (or (assoc var-name *cast3c-var-types*)
+                   ;; Also check procedure-local variable types
+                   (assoc var-name *cast3c-proc-var-types*))))
+    (if entry
+        (let ((type-sexp (cdr entry)))
+          ;; Resolve named types and represents types to record names
+          (cond
+            ;; Already a record name (string)
+            ((string? type-sexp) type-sexp)
+            ;; (record-type ...) — extract name from registry
+            ((and (pair? type-sexp) (eq? (car type-sexp) 'record-type))
+             (cadr type-sexp))
+            ;; (named-type "typename") — look up in record registry
+            ((and (pair? type-sexp) (eq? (car type-sexp) 'named-type))
+             (let ((name (cadr type-sexp)))
+               (if (cast3c-lookup-record name) name #f)))
+            ;; (represents-type base-type record-type) — use the record type
+            ((and (pair? type-sexp) (eq? (car type-sexp) 'represents-type))
+             (let ((rec-name (caddr type-sexp)))
+               (if (string? rec-name) rec-name
+                   (if (and (pair? rec-name) (eq? (car rec-name) 'named-type))
+                       (cadr rec-name) #f))))
+            (else #f)))
+        #f)))
 
 ;; Emit M3 for field access.  Called from the extended emit-m3-expr.
 ;; base-sexp: the CHP-3 base expression S-expression
@@ -776,7 +811,11 @@
                      ;; (ident "x") — look up variable type
                      ((and (pair? base-sexp) (eq? (car base-sexp) 'ident))
                       (cast3c-var-record-type (cadr base-sexp)))
-                     (else #f))))
+                     (else #f)))
+         ;; If no record type found by variable lookup, try to find
+         ;; a record type that has this field (search all registered records)
+         (rec-type (or rec-type
+                       (cast3c-find-record-with-field field-name))))
     (if rec-type
         (cast3c-field-access-m3 base-m3 rec-type field-name)
         ;; Fallback: use generic extract comment
@@ -791,7 +830,9 @@
          (rec-type (cond
                      ((and (pair? base-sexp) (eq? (car base-sexp) 'ident))
                       (cast3c-var-record-type (cadr base-sexp)))
-                     (else #f))))
+                     (else #f)))
+         (rec-type (or rec-type
+                       (cast3c-find-record-with-field field-name))))
     (if rec-type
         (cast3c-field-assign-m3 base-m3 rec-type field-name value-m3)
         ;; Fallback
