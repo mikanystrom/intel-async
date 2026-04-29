@@ -64,7 +64,9 @@ if not defined("_cast3_exec")
   readonly proc _cast3_exec(cmd) is
     % Prepend env M3UTILS=... to the command
     if not equal(_CAST3_M3UTILS, "")
-      local full = ["env", "M3UTILS=" & _CAST3_M3UTILS]
+      % MSCHEME_INTERPRETED=1: use source .scm files, not compiled modules.
+      % Required until cast3c binary is rebuilt with sprint-2 changes.
+      local full = ["env", "M3UTILS=" & _CAST3_M3UTILS, "MSCHEME_INTERPRETED=1"]
       foreach arg in cmd
         full += arg
       end
