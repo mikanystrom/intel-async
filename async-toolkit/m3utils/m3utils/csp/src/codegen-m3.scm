@@ -3405,7 +3405,7 @@
 
 (define *known-stmt-types*
   '(recv send assign eval goto local-if while sequence sequential-loop skip
-         structdecl lock unlock waitfor)
+         structdecl lock unlock waitfor var1)
   )
 
 (define (m3-space-comments txt)
@@ -3429,6 +3429,12 @@
     (iw "(* " (m3-space-comments (stringify stmt)) " *)" dnl dnl)
     )
   )
+
+;; var1 declarations inside blocks: in procedure mode, these are
+;; pipeline-generated temporaries.  The VAR section already declares
+;; all variables, so we just emit nothing.
+(define (m3-compile-var1 pc stmt)
+  "BEGIN (*var1*) END")
 
 (define (m3-compile-structdecl pc stmt)
   "BEGIN END" ;; nothing for now

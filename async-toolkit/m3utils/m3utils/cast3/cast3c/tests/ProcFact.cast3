@@ -1,0 +1,26 @@
+interface ProcFact;
+  procedure fact(-n : nat[32]) : nat[32] ;
+  type T <: process (-L : port nat[32]; +R : port nat[32]);
+end ProcFact.
+
+module ProcFact;
+  procedure fact(-n : nat[32]) : nat[32] =
+  begin
+    [ n = 0 -> fact := 1
+    [] n > 0 -> fact := n * fact(n - 1)
+    ]
+  end fact;
+
+  reveal T = process
+    chp {
+      *[
+        var x : nat[32];
+        begin
+          L?x;
+          R!fact(x)
+        end
+      ]
+    }
+  end;
+begin
+end ProcFact.
