@@ -37,26 +37,27 @@
         (let* ((expr (cadr s))
                (expr-type (car expr)))
           (dis "visitor : eval : " s dnl)
-          (if (not (eq? 'call-intrinsic expr-type))
-              (error "make-assignments-tbl called on non-inlined code : " s))
-          
-          (let ((inam (cadr expr)))
-            (if (eq? inam 'unpack)
-                (let* ((newid (tg 'next))
-                       (decl  (make-var1-decl newid *default-int-type*))
-                       (ass   `(assign (id ,newid) ,(cadddadr s)))
-                       (seq   `(sequence ,decl
-                                         ,ass
-                                         (eval (call-intrinsic
-                                                unpack
-                                                ,(caddadr s)
-                                                (id ,newid)))))
-                       )
-                  (set! *unpack* s)
-                  seq)
-                s))
-          );;*tel
-        s);;fi
+          (cond
+            ((eq? expr-type 'proc-call)
+             s)  ;; CHP-3 procedure call — pass through
+            ((not (eq? 'call-intrinsic expr-type))
+             (error "make-assignments-tbl called on non-inlined code : " s))
+            (else
+             (let ((inam (cadr expr)))
+               (if (eq? inam 'unpack)
+                   (let* ((newid (tg 'next))
+                          (decl  (make-var1-decl newid *default-int-type*))
+                          (ass   `(assign (id ,newid) ,(cadddadr s)))
+                          (seq   `(sequence ,decl
+                                            ,ass
+                                            (eval (call-intrinsic
+                                                   unpack
+                                                   ,(caddadr s)
+                                                   (id ,newid))))))
+                     (set! *unpack* s)
+                     seq)
+                   s)))))
+        s)
     )
   
   (visit-stmt prog visitor identity identity)

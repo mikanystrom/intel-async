@@ -256,7 +256,7 @@
            ((structure-access) (CspAst.StructureAccessExpr (convert-expr (cadr x))
                                                      (caddr x)))
 
-           ((apply call-intrinsic)
+           ((apply call-intrinsic proc-call)
             (let ((fx     (convert-expr (cadr x)))
                   (rest   (cddr x))
                   (argseq (init-seq 'CspExpressionSeq.T)))

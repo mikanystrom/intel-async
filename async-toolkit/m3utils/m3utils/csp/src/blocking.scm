@@ -79,7 +79,7 @@
         (case (get-expr-type x)
           ((apply)                    (yes)) ;; shouldnt happen in compiled
 
-          ((call-intrinsic)
+          ((call-intrinsic proc-call)
            ;; this is the only call-intrinsic that can block
            ;; maybe we should add a yield() ?
            (if (eq? (cadr x) 'wait)   (yes) x))

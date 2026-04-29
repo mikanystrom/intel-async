@@ -2716,6 +2716,21 @@
                                  (string-append acc ", " (car as))))))
                  ")")))
 
+          ;; CHP-3: real procedure call (not inlined)
+          ((and (pair? rhs) (eq? (car rhs) 'proc-call))
+           (let* ((name (cadr rhs))
+                  (args (cddr rhs))
+                  (compiled-args (map (lambda (a) (m3-compile-v pc a)) args)))
+             (sa (m3-format-designator pc lhs) " := "
+                 name "("
+                 (let loop ((as compiled-args) (acc ""))
+                   (if (null? as) acc
+                       (loop (cdr as)
+                             (if (equal? acc "")
+                                 (car as)
+                                 (string-append acc ", " (car as))))))
+                 ")")))
+
           ((call-intrinsic? rhs)
            (m3-compile-intrinsic-assign pc lhs lty rhs))
           

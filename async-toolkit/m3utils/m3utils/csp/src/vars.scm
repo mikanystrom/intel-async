@@ -62,15 +62,19 @@
       
       
       ((eval)
-       ;; should only be a call-intrinsic at this point
+       ;; call-intrinsic or proc-call at this point
        (let* ((expr (cadr s))
               (expr-type (car expr)))
-         (if (not (eq? 'call-intrinsic expr-type))
-             (error "make-assignments-tbl called on non-inlined code : " s))
-
-         (let ((inam (cadr expr)))
-           (if (eq? inam 'unpack)
-               (add-entry! (caddr expr))))))
+         (cond
+           ((eq? expr-type 'proc-call)
+            ;; CHP-3 procedure call — no assignments to track
+            #f)
+           ((eq? expr-type 'call-intrinsic)
+            (let ((inam (cadr expr)))
+              (if (eq? inam 'unpack)
+                  (add-entry! (caddr expr)))))
+           (else
+            (error "make-assignments-tbl called on non-inlined code : " s)))))
       )
     s
     )
@@ -237,28 +241,25 @@
       ((eval)
        (let* ((expr      (cadr s))
               (expr-type (car expr)))
-         (if (not (eq? 'call-intrinsic expr-type))
-             (error "make-assignments-tbl called on non-inlined code : " s))
-
-         ;; we add all the args as dependencies unless we're unpacking.
-         (let* ((inam  (cadr expr))
-                (iargs (cddr expr))
-                (ids   (uniq eq?
-                             (if (eq? inam 'unpack)
-                                 (append
-                                  (get-designator-depend-ids (car iargs))
-                                  (apply append (map find-expr-ids (cdr iargs)))
-                                  )
-                                 
-                                 (apply append (map find-expr-ids iargs)))))
-                )
-;;           (vars-dbg "s-visitor inam " inam dnl)
-;;           (vars-dbg "s-visitor iargs " (stringify iargs) dnl)
-;;           (vars-dbg "s-visitor ids " ids dnl)
-           (map add-entry! ids)
-           )
-         )
-       )
+         (cond
+           ((eq? expr-type 'proc-call)
+            ;; CHP-3 procedure call — add all args as dependencies
+            (let* ((iargs (cddr expr))
+                   (ids (uniq eq? (apply append (map find-expr-ids iargs)))))
+              (map add-entry! ids)))
+           ((eq? expr-type 'call-intrinsic)
+            ;; we add all the args as dependencies unless we're unpacking.
+            (let* ((inam  (cadr expr))
+                   (iargs (cddr expr))
+                   (ids   (uniq eq?
+                                (if (eq? inam 'unpack)
+                                    (append
+                                     (get-designator-depend-ids (car iargs))
+                                     (apply append (map find-expr-ids (cdr iargs))))
+                                    (apply append (map find-expr-ids iargs))))))
+              (map add-entry! ids)))
+           (else
+            (error "make-assignments-tbl called on non-inlined code : " s)))))
       
       );;esac
     s)

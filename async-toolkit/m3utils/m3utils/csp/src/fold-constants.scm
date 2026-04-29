@@ -469,6 +469,14 @@
              (fold-constants-dbg "expr-visitor ident? returning " res dnl)
              res))
           
+          ;; CHP-3 procedure calls: pass through with visited args
+          ((and (pair? x) (eq? (car x) 'proc-call))
+           (cons 'proc-call
+                 (cons (cadr x)
+                       (map (lambda (xx)
+                              (visit-expr xx identity expr-visitor identity))
+                            (cddr x)))))
+
           ((call-intrinsic? x)
            (let* ((nam (cadr x)))
 

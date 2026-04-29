@@ -338,7 +338,7 @@
                        (map expr args)
                        (error "string-conv only in CHP-3 mode")))
                   
-                  ((apply call-intrinsic)
+                  ((apply call-intrinsic proc-call)
 ;;                   (dis "visit apply expr : " (map stringify args) dnl)
                    (cons (car args) (map expr (cdr args))))
                   

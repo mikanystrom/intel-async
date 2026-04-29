@@ -1267,7 +1267,7 @@
   (define (visitor x)
     (if (pair? x)
         (case (car x)
-          ((apply call-intrinsic recv-expression)
+          ((apply call-intrinsic proc-call recv-expression)
 
            ;; note that peek doesn't have side effects, but it may block
 
