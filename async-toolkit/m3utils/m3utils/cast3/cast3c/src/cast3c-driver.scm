@@ -1515,11 +1515,17 @@
                      (body-raw (car (cdr (cdddr fd))))
                      (body-const (cast3c-substitute-constants body-raw))
                      (body-bool (cast3c-convert-bool-lits body-const))
-                     (cspc-body (cast3c-convert-stmt body-bool)))
+                     (cspc-body (cast3c-convert-stmt body-bool))
+                     ;; Expand pack/unpack in procedure body
+                     (cspc-body (if (not (null? *cast3c-record-types*))
+                                   (cast3c-expand-pack-unpack cspc-body)
+                                   cspc-body)))
                 ;; Initialize cspc for this unit
                 (cast3c-init-globals! name)
                 (set! *cellinfo* (list 'cellinfo name name '() '()))
                 (set! *the-prt-tbl* (make-hash-table 1 atom-hash))
+                ;; Re-register struct declarations (cleared by reset)
+                (cast3c-register-structs-with-cspc!)
                 ;; Flag for pass 7 semantic check
                 (set! *compiling-procedure* name)
                 ;; Parameters go in initvars so they're treated as
@@ -2257,9 +2263,18 @@
                       (string? (cadr imp-name)))
                  (set! imports (cons (cadr imp-name) imports))))))
             ((interface-inst)
-             ;; The 3rd element is the generic name — we need its file
-             (if (string? (caddr node))
-                 (set! imports (cons (caddr node) imports))))
+             ;; The generic name can be:
+             ;; - a string (old format)
+             ;; - (instantiated-type (ident "Name") ...)
+             (let ((gen (caddr node)))
+               (cond
+                ((string? gen)
+                 (set! imports (cons gen imports)))
+                ((and (pair? gen)
+                      (eq? (car gen) 'instantiated-type)
+                      (pair? (cadr gen))
+                      (eq? (car (cadr gen)) 'ident))
+                 (set! imports (cons (cadr (cadr gen)) imports))))))
             ((interface generic-interface module generic-module)
              (for-each walk (cdr node)))
             (else #f))))
@@ -2829,15 +2844,18 @@
    ((not (pair? sexp)) sexp)
    ((eq? (car sexp) 'interface-inst)
     ;; (interface-inst "Name" "Generic" (actuals arg1 arg2 ...))
-    (let* ((inst-name (cadr sexp))
-           (gen-name  (caddr sexp))
-           (actuals   (cadddr sexp))
-           (resolved-actuals
-            (cons 'actuals
-                  (map (lambda (a)
-                         (mf-resolve-const-ref a))
-                       (cdr actuals)))))
-      (list 'interface-inst inst-name gen-name resolved-actuals)))
+    ;; or  (interface-inst "Name" "Generic") — no actuals
+    (if (< (length sexp) 4)
+        sexp  ;; no actuals to resolve
+        (let* ((inst-name (cadr sexp))
+               (gen-name  (caddr sexp))
+               (actuals   (cadddr sexp))
+               (resolved-actuals
+                (cons 'actuals
+                      (map (lambda (a)
+                             (mf-resolve-const-ref a))
+                           (cdr actuals)))))
+          (list 'interface-inst inst-name gen-name resolved-actuals))))
    (else (map mf-resolve-inst-actuals sexp))))
 
 (define (mf-resolve-const-ref expr)
@@ -2852,6 +2870,11 @@
 
 ;; --- Main entry ---
 
+;; Additional search paths for multi-file compilation.
+;; Set this before calling cast3c-compile-multifile! to add
+;; directories where imported modules can be found.
+(define *mf-extra-search-path* '())
+
 (define (cast3c-compile-multifile! root-cast3-path)
   (display (string-append "cast3c-multifile: compiling " root-cast3-path))
   (newline)
@@ -2863,15 +2886,18 @@
          (fe  (string-append m3u "/cast3/parse/" tgt "/cast3fe")))
     (set! *mf-fe-path* fe)
 
-    ;; Step 2: Compute search path
-    (let ((root-dir (mf-path-directory root-cast3-path)))
+    ;; Step 2: Compute search path.
+    ;; Includes root dir, current dir, and any extra paths set by user.
+    (let* ((root-dir (mf-path-directory root-cast3-path))
+           (search-path (append (list root-dir ".")
+                                *mf-extra-search-path*)))
 
       ;; Step 3: Parse root file
       (let ((root-sexp (mf-parse root-cast3-path)))
 
         ;; Step 4: Demand-load all imports
         (set! *mf-parse-cache* '())
-        (mf-load-imports! root-sexp (list root-dir ".") '())
+        (mf-load-imports! root-sexp search-path '())
 
         ;; Step 5: Build const/set/interface tables
         (mf-build-tables! (cons (cons "__root__" root-sexp)

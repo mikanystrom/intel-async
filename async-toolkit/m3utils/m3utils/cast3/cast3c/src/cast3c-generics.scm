@@ -391,9 +391,31 @@
 ;; reference it as an interface-param actual.
 
 (define (cast3c-expand-inst inst-sexp)
+  ;; Handle two formats:
+  ;; Old: (interface-inst "Name" "Generic" (actuals ...))
+  ;; New: (interface-inst "Name" (instantiated-type (ident "Generic") (actuals ...)))
   (let* ((concrete-name (cadr inst-sexp))
-         (gen-name      (caddr inst-sexp))
-         (actuals-clause (cadddr inst-sexp))
+         (raw-gen       (caddr inst-sexp))
+         (gen-name      (cond
+                         ((string? raw-gen) raw-gen)
+                         ((and (pair? raw-gen)
+                               (eq? (car raw-gen) 'instantiated-type)
+                               (pair? (cadr raw-gen))
+                               (eq? (car (cadr raw-gen)) 'ident))
+                          (cadr (cadr raw-gen)))
+                         (else (error "cast3c-expand-inst: unexpected generic format: " raw-gen))))
+         (actuals-clause (cond
+                          ;; Old format: 4th element is (actuals ...)
+                          ((and (> (length inst-sexp) 3)
+                                (pair? (cadddr inst-sexp))
+                                (eq? (car (cadddr inst-sexp)) 'actuals))
+                           (cadddr inst-sexp))
+                          ;; New format: actuals inside instantiated-type
+                          ((and (pair? raw-gen)
+                                (eq? (car raw-gen) 'instantiated-type)
+                                (> (length raw-gen) 2))
+                           (caddr raw-gen))
+                          (else '(actuals))))
          (actuals       (cdr actuals-clause))   ;; skip 'actuals tag
          (actual-vals   (map cast3c-eval-actual actuals))
          (memo          (cast3c-memo-lookup gen-name actual-vals)))
