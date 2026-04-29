@@ -363,6 +363,11 @@
                     (expr-or-null (cadr args))
                     (expr-or-null (caddr args))))
                   
+                  ;; Type literals (integer, boolean, etc.) appearing
+                  ;; in expression position — skip (not a real expression)
+                  ((integer boolean string array structure)
+                   (map expr-or-null args))
+
                   (else (error "visit-expr : unknown keyword " kw " : " x ))
                   ) ;; esac
                 

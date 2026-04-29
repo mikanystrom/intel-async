@@ -1318,7 +1318,7 @@
                       (list (list 'var1
                                   (list 'decl1 (list 'id ret-sym)
                                         (cast3c-convert-type ret-type)
-                                        'none '()))))))
+                                        'none))))))
     (cons 'sequence (append param-vars ret-var (list cspc-body)))))
 
 ;; Build var1 nodes for parameters (type declarations for the pipeline).
@@ -1350,7 +1350,7 @@
                                     (list 'integer #f #f width '()))
                                   cspc-type-raw))
                     (sym (if (string? fname) (string->symbol fname) fname)))
-               (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none '()))))
+               (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none))))
            (cdr formals-node))
       '()))
 
