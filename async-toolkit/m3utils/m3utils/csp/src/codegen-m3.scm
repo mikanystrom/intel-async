@@ -3964,6 +3964,10 @@
 ;; Used by insert-block-labels to detect illegal blocking ops.
 (define *compiling-procedure* #f)
 
+;; Procedure signatures to export in the .i3 file.
+;; Set by the driver before calling do-m3!.
+(define *procedure-interface-sigs* "")
+
 ;; Check if a return type represents a proper procedure (no return).
 (define (void-return-type? rt)
   (or (null? rt)
@@ -4351,6 +4355,10 @@
 
     ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     
+    ;; Procedure signatures (if any procedures were compiled)
+    (if (> (string-length *procedure-interface-sigs*) 0)
+        (intf dnl "(* Compiled procedures *)" dnl
+              *procedure-interface-sigs* dnl))
     (intf dnl "END " root "." dnl)
 
     (modu dnl "BEGIN END " root "." dnl)

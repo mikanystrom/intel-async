@@ -1748,7 +1748,13 @@
         ;; Step 7: Ensure build directory exists
         (system (string-append "mkdir -p " (build-dir)))
 
-        ;; Step 8: Generate M3 code
+        ;; Step 8: Generate M3 code.
+        ;; Pass procedure signatures to do-m3! via global so the
+        ;; interface can export them.
+        (set! *procedure-interface-sigs*
+              (if (> (string-length proc-code) 0)
+                  (cast3c-extract-proc-signatures proc-code)
+                  ""))
         (display "cast3c: running do-m3!...")
         (newline)
         (do-m3!)
