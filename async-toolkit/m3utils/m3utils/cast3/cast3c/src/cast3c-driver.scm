@@ -1273,31 +1273,36 @@
 
     (expand-stmt body)))
 
-;; Build cspc program text for a procedure body.
-;; Prepends parameter and return-value var1 declarations, appends a
-;; return-value use (prevents dead-code elimination of the result).
-(define (cast3c-build-proc-text name formals-node ret-type cspc-body)
-  (define (formal->var1 f)
+;; Build var1 declarations and self-assignments for procedure parameters.
+;; The var1s go in *the-inits* so the pipeline sees them as "global"
+;; declarations. The self-assignments (assign x x) mark each parameter
+;; as "initialized" so patch-uninitialized-uses won't insert x := 0.
+(define (cast3c-build-param-inits formals-node)
+  (define (formal->decls f)
     (let* ((fname (cadr f))
            (rest (cddr f))
            (ftype (if (null? rest) (list 'integer #f #f '() '()) (car rest)))
            (cspc-type (cast3c-convert-type ftype))
            (sym (if (string? fname) (string->symbol fname) fname)))
-      (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none '()))))
-  (let* ((param-vars (if (and (pair? formals-node)
-                              (eq? (car formals-node) 'formals))
-                         (map formal->var1 (cdr formals-node))
-                         '()))
-         (ret-sym (if (string? name) (string->symbol name) name))
+      (list (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none '()))
+            (list 'assign (list 'id sym) (list 'id sym)))))
+  (if (and (pair? formals-node)
+           (eq? (car formals-node) 'formals))
+      (apply append (map formal->decls (cdr formals-node)))
+      '()))
+
+;; Build cspc program text for a procedure body.
+;; Parameters are NOT included (they go in *the-inits*).
+;; Includes only the return-value declaration and the body.
+(define (cast3c-build-proc-text name formals-node ret-type cspc-body)
+  (let* ((ret-sym (if (string? name) (string->symbol name) name))
          (ret-var (if (not (null? ret-type))
                       (list (list 'var1
                                   (list 'decl1 (list 'id ret-sym)
                                         (cast3c-convert-type ret-type)
                                         'none '())))
-                      '()))
-         (ret-use '()))
-    (cons 'sequence
-          (append param-vars ret-var (list cspc-body) ret-use))))
+                      '())))
+    (cons 'sequence (append ret-var (list cspc-body)))))
 
 ;; Compile all CHP-3 procedure declarations in a sexp.
 ;; Returns accumulated M3 PROCEDURE text as a string.
@@ -1320,18 +1325,19 @@
                 (cast3c-init-globals! name)
                 (set! *cellinfo* (list 'cellinfo name name '() '()))
                 (set! *the-prt-tbl* (make-hash-table 1 atom-hash))
-                ;; Build and set program text
+                ;; Put parameter declarations in *the-inits* so the
+                ;; pipeline treats them as externally initialized
+                ;; (won't patch with zeros or eliminate as dead).
+                (let ((param-inits (cast3c-build-param-inits formals-node)))
+                  (set! *the-inits* (cons 'sequence param-inits))
+                  (set! *the-initvars*
+                        (find-referenced-vars *the-inits*)))
+                ;; Build program text: return-var decl + body
                 (set! *the-text*
                       (simplify-stmt
                        (cast3c-build-proc-text
                         name formals-node ret-type cspc-body)))
                 (set! text0 *the-text*)
-                ;; Mark the return variable as "used" so dead-code
-                ;; elimination (pass 5b) doesn't remove it.
-                ;; Also mark all parameters as used.
-                (let ((ret-sym (if (string? name) (string->symbol name) name)))
-                  (if (not (null? ret-type))
-                      (set! *the-initvars* (list ret-sym))))
                 ;; Run passes 1-4 (desugaring, constant folding).
                 ;; Skip passes 5-9 (dead-code elimination would remove
                 ;; the return variable; blocking/parallelism passes are
@@ -1353,7 +1359,7 @@
                   (display (string-append "cast3c: procedure " name " compiled"))
                   (newline)
                   (cast3c-reset-compile-state!)
-                  (loop (cdr defs) (string-append acc m3-text "\n")))))))))
+                  (loop (cdr defs) (string-append acc m3-text "\n"))))))))
 
 
 (define (cast3c-compile-sexp! sexp)
