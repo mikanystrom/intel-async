@@ -2449,13 +2449,15 @@
     (reverse decls)))
 
 (define (mf-extract-module-funcs sexp)
-  ;; Extract func-defs from modules (not from interfaces).
+  ;; Extract func-defs from modules AND interfaces.
+  ;; Some modules (like SHA256Types) define procedures entirely
+  ;; in the interface (no separate module body).
   (let ((funcs '()))
     (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
         (for-each
          (lambda (decl)
            (if (and (pair? decl)
-                    (memq (car decl) '(module generic-module)))
+                    (memq (car decl) '(module generic-module interface)))
                (for-each
                 (lambda (item)
                   (if (and (pair? item) (eq? (car item) 'func-def))
