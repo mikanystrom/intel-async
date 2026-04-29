@@ -4017,9 +4017,8 @@
          (cell-info  '())
          (port-tbl   (make-hash-table 1 atom-hash))
 
-         ;; Constants and arrays from analysis
-         (constants  (if *the-globals* *the-globals*
-                         (make-hash-table 1 atom-hash)))
+         ;; Constants table for dynamic constants
+         (constants  (make-hash-table 16 atom-hash))
          (arrays     (if *the-arr-tbl* *the-arr-tbl*
                          (make-hash-table 1 atom-hash)))
 
