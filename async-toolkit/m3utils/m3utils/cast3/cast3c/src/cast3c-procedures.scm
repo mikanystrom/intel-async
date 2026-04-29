@@ -359,9 +359,67 @@
       ;; Procedure call in assignment RHS: (assign lhs (proc-call "name" args...))
       ;; (handled above in the assign case — but the RHS might be proc-call)
 
+      ;; Deterministic selection: (det-sel (guard cond body) (guard cond body) ...)
+      ((eq? (car stmt) 'det-sel)
+       (let ((guards (cdr stmt)))
+         (if (null? guards)
+             (string-append pad "(* empty det-sel *)")
+             (let loop ((gs guards) (first? #t) (acc ""))
+               (if (null? gs)
+                   (string-append acc (string #\newline) pad "END;")
+                   (let* ((g (car gs))
+                          (cond-expr (cadr g))
+                          (body (caddr g)))
+                     (cond
+                       ((or (eq? (car g) 'else-guard) (eq? (car g) 'else))
+                        (loop (cdr gs) #f
+                              (string-append acc
+                                (string #\newline) pad "ELSE"
+                                (string #\newline) (cast3c-emit-m3-stmt body (+ indent 1)))))
+                       (first?
+                        (loop (cdr gs) #f
+                              (string-append acc
+                                pad "IF " (cast3c-emit-m3-expr cond-expr) " # 0 THEN"
+                                (string #\newline) (cast3c-emit-m3-stmt body (+ indent 1)))))
+                       (else
+                        (loop (cdr gs) #f
+                              (string-append acc
+                                (string #\newline) pad "ELSIF " (cast3c-emit-m3-expr cond-expr) " # 0 THEN"
+                                (string #\newline) (cast3c-emit-m3-stmt body (+ indent 1))))))))))))
+
+      ;; Nondeterministic selection: same as det-sel for compiled code
+      ((eq? (car stmt) 'sel)
+       (cast3c-emit-m3-stmt (cons 'det-sel (cdr stmt)) indent))
+
+      ;; Simple-if: #[ g -> S ] — if g then S, else skip
+      ((eq? (car stmt) 'simple-if)
+       (cast3c-emit-m3-stmt (cons 'det-sel (cdr stmt)) indent))
+
+      ;; CHP block: (chp-block body) — just compile the body
+      ((eq? (car stmt) 'chp-block)
+       (cast3c-emit-m3-stmt (cadr stmt) indent))
+
+      ;; Sequence alias
+      ((eq? (car stmt) 'sequence)
+       (cast3c-emit-m3-stmt (cons 'seq (cdr stmt)) indent))
+
       ;; Variable declaration (should be hoisted, but handle inline too)
       ((eq? (car stmt) 'var-decl)
        (string-append pad "VAR " (cadr stmt) ": INTEGER;"))
+
+      ;; Variable declaration with init: (var-decl-init name type expr)
+      ((eq? (car stmt) 'var-decl-init)
+       (string-append pad "VAR " (cadr stmt) ": INTEGER := "
+                      (cast3c-emit-m3-expr (cadddr stmt)) ";"))
+
+      ;; Procedure call as statement: (call "name" args...)
+      ((eq? (car stmt) 'call)
+       (let* ((name (cadr stmt))
+              (args (cddr stmt))
+              (m3-args (map cast3c-emit-m3-expr args)))
+         (string-append pad name "("
+                        (cast3c-join-strings m3-args ", ")
+                        ");")))
 
       ;; Default
       (else
@@ -456,11 +514,22 @@
 ;; ===================================================================
 
 (define (cast3c-emit-all-procedures sexp)
-  (let ((procs (cast3c-extract-procedures sexp)))
-    (if (null? procs)
+  (let* ((procs (cast3c-extract-procedures sexp))
+         ;; Deduplicate by name (func-def may appear at both
+         ;; design level and inside process body)
+         (seen '())
+         (unique (let loop ((ps procs) (acc '()))
+                   (if (null? ps) (reverse acc)
+                       (let ((name (cadr (car ps))))
+                         (if (member name seen)
+                             (loop (cdr ps) acc)
+                             (begin
+                               (set! seen (cons name seen))
+                               (loop (cdr ps) (cons (car ps) acc)))))))))
+    (if (null? unique)
         ""
         (cast3c-join-strings
-         (map cast3c-compile-procedure procs)
+         (map cast3c-compile-procedure unique)
          (string #\newline)))))
 
 ;; Alias used by cast3c.scm driver
