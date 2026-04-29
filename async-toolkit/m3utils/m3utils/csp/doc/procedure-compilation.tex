@@ -1943,4 +1943,56 @@ decode, execute, memory, writeback) through the full pipeline:
 test vectors.  Compare simulation output against known-good
 results.
 
+%% ============================================================
+\section{Risks}
+
+\subsection{Task inlining via inline.scm: untested CBR path}
+
+The CHP-3 call-by-reference path in \fn{handle-actual}
+(lines~133--139 of \file{inline.scm}) has existed since the CHP-3
+mode was added, but it has \emph{never been exercised under real
+inlining load}.  The func-tbl has been empty in CHP-3 mode because
+the deleted \file{cast3c-tasks.scm} bypassed \fn{inline-evals}
+entirely.
+
+When task definitions are registered in the func-tbl, this path
+will run for the first time with real task bodies containing
+blocking operations, complex designator actuals, and nested task
+calls.  Bugs in CBR alias substitution, alpha-renaming interaction,
+or copy-in type clarification will surface here.
+
+\textbf{Mitigation:} implement task inlining via the func-tbl
+\emph{before} procedure compilation.  Run the task inlining test
+suite (Section~15) to convergence before touching the codegen.
+This isolates task inlining bugs from procedure compilation bugs.
+
+\subsection{cspc state reset between compilation units}
+
+The cspc pipeline uses extensive global state: \fn{text0} through
+\fn{text9}, \fn{*the-text*}, \fn{*the-ass-tbl*}, \fn{*the-use-tbl*},
+\fn{*the-dcl-tbl*}, \fn{*the-arr-tbl*}, \fn{*the-rng-tbl*},
+\fn{*the-prt-tbl*}, \fn{*the-loop-indices*}, \fn{*the-globals*},
+\fn{*the-struct-decls*}, and others.  The per-procedure compilation
+loop must reset these between units while preserving
+\fn{*the-func-tbl*}, \fn{*the-struct-tbl*}, and type registration
+tables.
+
+Getting the boundary wrong causes two failure modes:
+\begin{itemize}[nosep]
+\item \textbf{Stale state leaks forward:} analysis tables from
+  procedure~1 contaminate procedure~2's compilation.  Symptoms:
+  wrong types, phantom variables, incorrect constant values.
+\item \textbf{Over-clearing:} clearing a table that should survive
+  (e.g., the func-tbl or struct-tbl) causes later compilation units
+  to fail with ``not found'' errors.
+\end{itemize}
+
+\textbf{Mitigation:} write \fn{cast3c-reset-compile-state!} by
+exhaustive enumeration of every global in \file{cspc.scm},
+\file{passes.scm}, and \file{vars.scm}.  Classify each as
+``per-unit'' (reset) or ``persistent'' (preserve).  Test with a
+design containing 3+ procedures compiled in sequence; verify the
+third procedure compiles identically whether compiled alone or
+after two others.
+
 \end{document}
