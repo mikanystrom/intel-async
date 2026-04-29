@@ -1,0 +1,33 @@
+// Shadowing test: inner scope declares a variable with the same
+// name as an outer scope. The inner reference must bind to the
+// inner declaration.
+
+interface ProcShadow;
+  const SCALE = 10;
+  procedure f(-x : nat[8]) : nat[8] ;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcShadow.
+
+module ProcShadow;
+  const SCALE = 10;
+
+  procedure f(-x : nat[8]) : nat[8] =
+  var x : nat[8];
+  begin
+    x := SCALE;
+    f := x
+  end f;
+
+  reveal T = process
+    chp {
+      *[
+        var x : nat[8];
+        begin
+          L?x;
+          R!f(x)
+        end
+      ]
+    }
+  end;
+begin
+end ProcShadow.

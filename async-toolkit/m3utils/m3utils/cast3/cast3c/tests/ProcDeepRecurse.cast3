@@ -1,0 +1,29 @@
+// Deep recursion test.
+// The procedure recurses up to 255 levels (max nat[8]).
+
+interface ProcDeepRecurse;
+  procedure countdown(-n : nat[8]) : nat[8] ;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcDeepRecurse.
+
+module ProcDeepRecurse;
+  procedure countdown(-n : nat[8]) : nat[8] =
+  begin
+    [ n = 0 -> countdown := 0
+    [] n > 0 -> countdown := 1 + countdown(n - 1)
+    ]
+  end countdown;
+
+  reveal T = process
+    chp {
+      *[
+        var v : nat[8];
+        begin
+          L?v;
+          R!countdown(v)
+        end
+      ]
+    }
+  end;
+begin
+end ProcDeepRecurse.
