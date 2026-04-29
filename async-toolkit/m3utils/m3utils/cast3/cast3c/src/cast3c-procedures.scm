@@ -145,6 +145,26 @@
                     (cast3c-emit-m3-expr (cadr expr)) ", "
                     (cast3c-emit-m3-expr (caddr expr)) ")"))
 
+    ((eq? (car expr) 'bit-xor)
+     (string-append "Word.Xor("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ((eq? (car expr) 'bit-not)
+     (string-append "Word.Not(" (cast3c-emit-m3-expr (cadr expr)) ")"))
+
+    ;; Set membership: (set-member value set-expr)
+    ;; → Word.And(Word.LeftShift(1, value), set_mask) # 0
+    ((eq? (car expr) 'set-member)
+     (string-append "Word.And(Word.LeftShift(1, "
+                    (cast3c-emit-m3-expr (cadr expr))
+                    "), " (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ;; Array access: (array-access base idx)
+    ((eq? (car expr) 'array-access)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    "[" (cast3c-emit-m3-expr (caddr expr)) "]"))
+
     ;; Shift operators
     ((eq? (car expr) 'lshift)
      (string-append "Word.LeftShift("

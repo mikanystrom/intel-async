@@ -816,10 +816,23 @@
          ;; a record type that has this field (search all registered records)
          (rec-type (or rec-type
                        (cast3c-find-record-with-field field-name))))
-    (if rec-type
-        (cast3c-field-access-m3 base-m3 rec-type field-name)
-        ;; Fallback: use generic extract comment
-        (string-append "(*field:" field-name "*)" base-m3))))
+    (cond
+      (rec-type
+       (cast3c-field-access-m3 base-m3 rec-type field-name))
+      ;; Check if this is a qualified constant: Module.CONST
+      ((and (pair? base-sexp) (eq? (car base-sexp) 'ident))
+       (let* ((qual-name (string-append (cadr base-sexp) "." field-name))
+              (const-val (assoc qual-name *cast3c-constants*)))
+         (if const-val
+             (number->string (cdr const-val))
+             ;; Also try unqualified
+             (let ((uq-val (assoc field-name *cast3c-constants*)))
+               (if uq-val
+                   (number->string (cdr uq-val))
+                   ;; True fallback
+                   (string-append "(*field:" field-name "*)" base-m3))))))
+      (else
+       (string-append "(*field:" field-name "*)" base-m3)))))
 
 ;; Emit M3 for field assignment.
 ;; (assign (field-access (ident "x") "field") value)

@@ -4113,13 +4113,19 @@
         (map (yrruc modu dnl) (map (curry m3-convert-structdecl pc) structs))
         )
 
-      ;; CHP-3: compile procedure declarations using the block compiler
+      ;; CHP-3: inject pre-compiled PROCEDURE declarations
       (if (and (chp3-mode?)
-               (pair? *cast3c-procedure-defs*))
+               (string? *cast3c-procedure-text*)
+               (> (string-length *cast3c-procedure-text*) 0))
           (begin
             (modu dnl "(* CHP-3 procedure declarations *)" dnl)
-            (for-each
-             (lambda (proc-def)
+            (modu *cast3c-procedure-text* dnl)))
+
+      ;; DEAD CODE — replaced by *cast3c-procedure-text* injection above.
+      ;; Kept temporarily for reference during refactoring.
+      (if #f
+          (for-each
+           (lambda (proc-def)
                (let* ((name (cadr proc-def))
                       (formals-node (caddr proc-def))
                       (body (car (cddddr proc-def)))

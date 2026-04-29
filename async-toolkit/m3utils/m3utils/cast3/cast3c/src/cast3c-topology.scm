@@ -1035,30 +1035,19 @@
     (cast3c-reset-records!)
     (cast3c-process-type-defs! design)
 
-    ;; CHP-3: collect procedure definitions (func-def nodes) from the
-    ;; flat-design.  They will be compiled by do-m3! using the block
-    ;; compiler (same codegen as process bodies).
+    ;; CHP-3: Compile procedure declarations from func-def nodes
+    ;; at design level (before per-process split).
     (if (chp3-mode?)
-        (let ((procs (cast3c-extract-procedures design)))
-          ;; Deduplicate by name
-          (let ((seen '())
-                (unique '()))
-            (for-each (lambda (p)
-                        (let ((name (cadr p)))
-                          (if (not (member name seen))
-                              (begin
-                                (set! seen (cons name seen))
-                                (set! unique (cons p unique))))))
-                      procs)
-            (set! *cast3c-procedure-defs* (reverse unique)))
-          (if (pair? *cast3c-procedure-defs*)
+        (let ((proc-code (cast3c-compile-procedures design)))
+          (if (> (string-length proc-code) 0)
               (begin
-                (display (string-append "cast3c: "
-                         (number->string (length *cast3c-procedure-defs*))
-                         " procedure(s) for compilation"))
-                (newline)))
-          )
-        (set! *cast3c-procedure-defs* '()))
+                (set! *cast3c-procedure-text* proc-code)
+                (display (string-append "cast3c: compiled "
+                         (number->string (length (cast3c-extract-procedures design)))
+                         " procedure declaration(s)"))
+                (newline))
+              (set! *cast3c-procedure-text* "")))
+        (set! *cast3c-procedure-text* ""))
 
     ;; Check: does the design have subcells or a topology node (multi-process)?
     ;; If neither, fall through to single-process compilation.
