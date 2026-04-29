@@ -184,11 +184,16 @@
              ;; CHP-3 mode: intrinsic functions become real M3 PROCEDURE
              ;; calls instead of call-intrinsic. The PROCEDURE declarations
              ;; are emitted by cast3c-compile-procedures.
-             (fdef1text (if intrinsic
-                            (if (chp3-mode?)
-                                `(proc-call ,fnam ,@actuals)
-                                `(call-intrinsic ,fnam ,@actuals))
-                            (uniquify-function-text fdef sfx cell-info initvars)))
+             (fdef1text (cond
+                         ;; CHP-3 mode: all functions become real M3 procedure calls
+                         ((chp3-mode?)
+                          `(proc-call ,fnam ,@actuals))
+                         ;; FCSP intrinsic (not in func-tbl)
+                         (intrinsic
+                          `(call-intrinsic ,fnam ,@actuals))
+                         ;; FCSP non-intrinsic: inline the body
+                         (else
+                          (uniquify-function-text fdef sfx cell-info initvars))))
              )
         (dis "pre-inline : " (stringify s) dnl)
         (dis "lhs        : " (stringify lhs) dnl)
@@ -196,16 +201,17 @@
         (dis "fdef       : " (stringify fdef) dnl)
         (dis "fdef1text  : " (stringify fdef1text) dnl)
 
-        (if intrinsic
-            ;; intrinsic:
+        (if (or intrinsic
+                (chp3-mode?))
+            ;; intrinsic or CHP-3 procedure (not inlined):
             (if (null? lhs)
 
                 (list 'eval fdef1text)
 
                 `(assign ,lhs ,fdef1text))
-            
 
-            ;; not intrinsic:
+
+            ;; not intrinsic, FCSP mode — inline:
             (let* ((formals    (get-function-formals fdef))
                    (ftype      (get-function-return fdef))
                    (f-inst-nam (symbol-append fnam sfx))

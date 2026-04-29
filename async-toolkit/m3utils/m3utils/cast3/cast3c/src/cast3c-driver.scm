@@ -300,38 +300,38 @@
   ;; persist across per-process compilations).
   (cast3c-register-builtins!)
   (let ((func-defs (cast3c-extract-func-defs sexp)))
-    (for-each
-     (lambda (fd)
-       (let* ((name (cadr fd))
-              (formals-node (caddr fd))
-              (ret-type (cadddr fd))
-              (body-raw (car (cdr (cdddr fd))))
-              ;; Substitute module constants (MASK, SIGN_BIT, etc.)
-              ;; in the procedure body BEFORE storing for inlining.
-              ;; Without this, inlined bodies reference undeclared
-              ;; constants that evaluate to 0 during code generation.
-              (body-const (cast3c-substitute-constants body-raw))
-              ;; Convert (bool-lit #f) → 0, (bool-lit #t) → 1 to
-              ;; prevent Scheme booleans from leaking into cspc
-              ;; S-expressions (fold-constants treats #f as boolean,
-              ;; causing (& #f MASK) to produce (if #f ...) forms).
-              (body (cast3c-convert-bool-lits body-const)))
-         (set! *cast3c-func-table*
-               (cons (list name formals-node ret-type body)
-                     *cast3c-func-table*))))
-     func-defs)
-    (if (and (chp3-mode?) (not (null? *cast3c-func-table*)))
-        (error (string-append "cast3c: CHP-3 mode ERROR — "
-                              (number->string (length *cast3c-func-table*))
-                              " procedure(s) registered for inlining. "
-                              "Procedures must compile to real M3 PROCEDUREs, not be inlined. "
-                              "Only tasks may be inlined.")))
-    (if (not (null? *cast3c-func-table*))
+    ;; CHP-3 mode: func-defs are procedures — compile to real M3
+    ;; PROCEDUREs via cast3c-procedures.scm.  Do NOT register for
+    ;; inlining.  Only chp-task-def nodes go in the inline table.
+    ;; FCSP mode: all functions are inlined (original behavior).
+    (if (not (chp3-mode?))
         (begin
-          (display (string-append "cast3c: registered "
-                                  (number->string (length *cast3c-func-table*))
-                                  " function(s) for inlining"))
-          (newline)))
+          (for-each
+           (lambda (fd)
+             (let* ((name (cadr fd))
+                    (formals-node (caddr fd))
+                    (ret-type (cadddr fd))
+                    (body-raw (car (cdr (cdddr fd))))
+                    (body-const (cast3c-substitute-constants body-raw))
+                    (body (cast3c-convert-bool-lits body-const)))
+               (set! *cast3c-func-table*
+                     (cons (list name formals-node ret-type body)
+                           *cast3c-func-table*))))
+           func-defs)
+          (if (not (null? *cast3c-func-table*))
+              (begin
+                (display (string-append "cast3c: registered "
+                                        (number->string (length *cast3c-func-table*))
+                                        " function(s) for inlining"))
+                (newline))))
+        ;; CHP-3: report procedures routed to PROCEDURE compiler
+        (if (not (null? func-defs))
+            (begin
+              (display (string-append "cast3c: CHP-3 mode — "
+                                      (number->string (length func-defs))
+                                      " procedure(s) routed to M3 PROCEDURE compiler"
+                                      " (not inlined)"))
+              (newline))))
     ;; Register external procedures (with M3 bindings)
     (let ((ext-defs (cast3c-extract-func-externals sexp)))
       (for-each
