@@ -1293,16 +1293,32 @@
 
 ;; Build cspc program text for a procedure body.
 ;; Parameters are NOT included (they go in *the-inits*).
-;; Includes only the return-value declaration and the body.
+;; Includes parameter declarations (for type info), the return-value
+;; declaration, and the body.  Parameters are also in *the-initvars*
+;; to prevent patch-uninitialized-uses from patching them.
 (define (cast3c-build-proc-text name formals-node ret-type cspc-body)
-  (let* ((ret-sym (if (string? name) (string->symbol name) name))
+  (let* ((param-vars (cast3c-build-param-var1s formals-node))
+         (ret-sym (if (string? name) (string->symbol name) name))
          (ret-var (if (not (null? ret-type))
                       (list (list 'var1
                                   (list 'decl1 (list 'id ret-sym)
                                         (cast3c-convert-type ret-type)
                                         'none '())))
                       '())))
-    (cons 'sequence (append ret-var (list cspc-body)))))
+    (cons 'sequence (append param-vars ret-var (list cspc-body)))))
+
+;; Build var1 nodes for parameters (type declarations for the pipeline).
+(define (cast3c-build-param-var1s formals-node)
+  (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
+      (map (lambda (f)
+             (let* ((fname (cadr f))
+                    (rest (cddr f))
+                    (ftype (if (null? rest) (list 'integer #f #f '() '()) (car rest)))
+                    (cspc-type (cast3c-convert-type ftype))
+                    (sym (if (string? fname) (string->symbol fname) fname)))
+               (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none '()))))
+           (cdr formals-node))
+      '()))
 
 ;; Compile all CHP-3 procedure declarations in a sexp.
 ;; Returns accumulated M3 PROCEDURE text as a string.
