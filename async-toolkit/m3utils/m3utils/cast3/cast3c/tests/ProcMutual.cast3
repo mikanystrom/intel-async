@@ -1,0 +1,34 @@
+interface ProcMutual;
+  procedure is_even(-n : nat[8]) : nat[1] ;
+  procedure is_odd(-n : nat[8]) : nat[1] ;
+  type T <: process (-L : port nat[8]; +R : port nat[1]);
+end ProcMutual.
+
+module ProcMutual;
+  procedure is_even(-n : nat[8]) : nat[1] =
+  begin
+    [ n = 0 -> is_even := 1
+    [] n > 0 -> is_even := is_odd(n - 1)
+    ]
+  end is_even;
+
+  procedure is_odd(-n : nat[8]) : nat[1] =
+  begin
+    [ n = 0 -> is_odd := 0
+    [] n > 0 -> is_odd := is_even(n - 1)
+    ]
+  end is_odd;
+
+  reveal T = process
+    chp {
+      *[
+        var x : nat[8];
+        begin
+          L?x;
+          R!is_even(x)
+        end
+      ]
+    }
+  end;
+begin
+end ProcMutual.
