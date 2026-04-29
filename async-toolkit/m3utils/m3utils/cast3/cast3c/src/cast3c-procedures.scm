@@ -39,12 +39,16 @@
        ((boolean? expr) (if expr "TRUE" "FALSE"))
        (else "(*unknown*)")))
 
-    ;; Identifiers: check if this is a known enum constant first
+    ;; Identifiers: check enum constants, then general constants
     ((eq? (car expr) 'ident)
      (let ((enum-hit (cast3c-lookup-enum-constant (cadr expr))))
        (if enum-hit
            (number->string (cdr enum-hit))
-           (cadr expr))))
+           ;; Check general constants (MASK, N, SIGN_BIT, etc.)
+           (let ((const-hit (assoc (cadr expr) *cast3c-constants*)))
+             (if (and const-hit (number? (cdr const-hit)))
+                 (number->string (cdr const-hit))
+                 (cadr expr))))))
 
     ;; Qualified identifiers
     ((eq? (car expr) 'qualified)
@@ -241,6 +245,13 @@
     ;; individual field assignments are generated.
     ((eq? (car expr) 'unpack)
      (cast3c-emit-m3-expr (cadr expr)))
+
+    ;; Built-in functions: b2i (bool to int), ord (ordinal)
+    ((and (eq? (car expr) 'call) (equal? (cadr expr) "b2i"))
+     ;; b2i(x) → ORD(x) in M3, but our bools are already integers
+     (string-append "ORD(" (cast3c-emit-m3-expr (caddr expr)) ")"))
+    ((and (eq? (car expr) 'call) (equal? (cadr expr) "ord"))
+     (string-append "ORD(" (cast3c-emit-m3-expr (caddr expr)) ")"))
 
     ;; Qualified call: (call-qualified "Module" "proc" args...)
     ((eq? (car expr) 'call-qualified)
@@ -498,7 +509,10 @@
   (let* ((name    (cadr proc-def))
          (formals-node (caddr proc-def))
          ;; ret-type is (cadddr proc-def) -- void-type for statements
-         (body    (car (cddddr proc-def)))  ;; 5th element
+         (body-raw (car (cddddr proc-def)))  ;; 5th element
+         ;; Apply constant and enum substitution to the body
+         (body-const (cast3c-substitute-constants body-raw))
+         (body    (cast3c-substitute-enum-refs body-const))
          ;; Extract formal list from (formals f1 f2 ...)
          (formals (if (and (pair? formals-node)
                            (eq? (car formals-node) 'formals))
