@@ -1,0 +1,573 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+
+\definecolor{good}{rgb}{0.0,0.5,0.0}
+\definecolor{warn}{rgb}{0.8,0.5,0.0}
+\definecolor{bad}{rgb}{0.7,0.0,0.0}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+}
+
+\newcommand{\good}[1]{\textcolor{good}{#1}}
+\newcommand{\warn}[1]{\textcolor{warn}{#1}}
+\newcommand{\bad}[1]{\textcolor{bad}{#1}}
+
+\title{CAST-3 Build System Audit\\[0.5em]
+  \large Package-by-Package Comparison Against the Reference Configuration}
+\author{Build System Cleanup Working Document}
+\date{April 28, 2026}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+%% ================================================================
+\section{Reference Configuration}
+\label{sec:reference}
+
+The \texttt{designs/minimips/src/} package represents the target
+build configuration.  Every design package should converge toward
+this pattern:
+
+\begin{lstlisting}[caption={Reference m3makefile (minimips/src)}]
+import("cast3")
+import("libm3")
+import("cit_util")
+import("parseparams")
+import("cspsimlib")
+import("cspgrammar")
+
+cast3_search_path(path_of(""))
+
+cast3_process("MipsSeq")
+cast3_process("ResetDriver")
+
+cast3_topology("MipsSeqTest")
+cast3_simulation("sim")
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Reference m3overrides}]
+include("../../../../m3overrides")
+\end{lstlisting}
+
+\subsection{Key Properties of the Reference}
+
+\begin{enumerate}
+  \item \textbf{Uses \texttt{import("cast3")}}, which loads the
+    \texttt{cast3.tmpl} template automatically.  No explicit
+    \texttt{include()} of the template file.
+  \item \textbf{No \texttt{include(".top")}}.  The \texttt{cast3}
+    package's template resolves \texttt{TOP} internally.
+  \item \textbf{No hardcoded \texttt{\_CAST3C} path.}  The template's
+    default logic finds the compiler via \texttt{TOP} and
+    \texttt{BUILD\_DIR}.
+  \item \textbf{No \texttt{path()} calls.}  Uses
+    \texttt{path\_of("")} for the search path, which is the
+    standard CM3 idiom for ``this package's source directory.''
+  \item \textbf{m3overrides is a single \texttt{include()} line}
+    pointing to the repo root.
+  \item \textbf{No shell scripts, no GNU Makefiles, no Scheme glue.}
+    The CM3 build system handles everything.
+\end{enumerate}
+
+%% ================================================================
+\section{Summary of Findings}
+\label{sec:summary}
+
+\begin{longtable}{p{4.5cm}cccp{4cm}}
+\toprule
+\textbf{Package} & \textbf{Clean?} & \textbf{Template} & \textbf{Overrides} & \textbf{Issues} \\
+\midrule
+\endhead
+\texttt{minimips/src}          & \good{Yes}  & import & OK & Reference \\
+\texttt{minimips/mipsruntime}  & \good{Yes}  & N/A    & OK & Pure M3 library \\
+\midrule
+\texttt{adder}        & \bad{No}  & include & OK & F1, F2, F3 \\
+\texttt{buf\_pipeline} & \bad{No}  & include & OK & F1, F2, F3 \\
+\texttt{bundler}      & \bad{No}  & include & OK & F1, F2, F3 \\
+\texttt{cdc}          & \bad{No}  & include & OK & F1, F2, F3 \\
+\texttt{gcd}          & \bad{No}  & include & OK & F1, F2, F3 \\
+\texttt{sha256}       & \bad{No}  & include & OK & F1, F2, F3 \\
+\texttt{uart}         & \bad{No}  & include & OK & F1, F2, F3 \\
+\texttt{xor\_bench}   & \bad{No}  & include & \warn{Alt} & F1, F2, F3, F5 \\
+\midrule
+\texttt{hello}        & \bad{No}  & include & OK & F1, F3, F4 \\
+\midrule
+\texttt{counter}      & \warn{Stub} & None & \bad{Missing} & F6, F7 \\
+\texttt{gcd\_levels}  & \warn{Stub} & None & \bad{Missing} & F6, F7 \\
+\midrule
+\texttt{minimips/mips-seq} & \bad{No} & include & OK & F1, F2, F3 \\
+\texttt{minimips/mipslib}  & \warn{Stub} & None & OK & F8 \\
+\texttt{minimips/runtime}  & \bad{No} & \bad{GNU} & \bad{N/A} & F9 \\
+\midrule
+\texttt{fp/fplib}         & \warn{Stub} & None & OK & F8 \\
+\texttt{fp/fp-add}        & \bad{No}  & include & OK & F1, F10 \\
+\texttt{fp/fp-add-pipeline} & \bad{No} & include & OK & F1, F10 \\
+\texttt{fp/fp-add-sim}    & \bad{No}  & include & OK & F1, F2, F3 \\
+\texttt{fp/fp-convert}    & \bad{No}  & include & OK & F1, F10 \\
+\texttt{fp/fp-fma-pipeline} & \bad{No} & include & OK & F1, F10 \\
+\texttt{fp/fp-instances}  & \bad{No}  & include & OK & F1, F10 \\
+\texttt{fp/fp-mul}        & \bad{No}  & include & OK & F1, F10 \\
+\texttt{fp/fp-mul-pipeline} & \bad{No} & include & OK & F1, F10 \\
+\bottomrule
+\end{longtable}
+
+%% ================================================================
+\section{Finding Catalog}
+\label{sec:findings}
+
+\subsection{F1: Explicit \texttt{include()} of \texttt{cast3.tmpl}
+  Instead of \texttt{import("cast3")}}
+
+\textbf{Affected packages:} All old-style design packages (adder,
+buf\_pipeline, bundler, cdc, gcd, sha256, uart, xor\_bench, hello,
+mips-seq, all FP packages).
+
+\textbf{Description.}  These packages use one of:
+\begin{lstlisting}
+include(".top")
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+\end{lstlisting}
+or:
+\begin{lstlisting}
+include(path() & "/../../../cast3c/src/cast3.tmpl")
+\end{lstlisting}
+
+The reference configuration uses \texttt{import("cast3")}, which
+loads the template through CM3's standard package system.  This
+eliminates the need for \texttt{include(".top")} (the \texttt{cast3}
+package resolves \texttt{TOP} internally) and removes fragile
+relative paths to the template file.
+
+\textbf{Fix.}  Replace the \texttt{include()} pair with
+\texttt{import("cast3")}.  Remove the \texttt{include(".top")} line.
+
+\subsection{F2: Hardcoded \texttt{\_CAST3C} Binary Path}
+
+\textbf{Affected packages:} adder, buf\_pipeline, bundler, cdc, gcd,
+sha256, uart, xor\_bench, fp-add-sim, mips-seq.
+
+\textbf{Description.}  These packages contain:
+\begin{lstlisting}
+_CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
+\end{lstlisting}
+
+This hardcodes the build target to \texttt{ARM64\_DARWIN}.  The
+template already computes the correct path using \texttt{BUILD\_DIR},
+which is the CM3 variable for the current target (e.g.,
+\texttt{AMD64\_LINUX}, \texttt{ARM64\_DARWIN}).  The hardcoded path
+breaks cross-platform builds.
+
+\textbf{Fix.}  Delete the \texttt{\_CAST3C = ...} line.  The
+template default is correct.
+
+\subsection{F3: Redundant \texttt{import()} Lines for CSP Libraries}
+
+\textbf{Affected packages:} adder, buf\_pipeline, bundler, cdc, gcd,
+sha256, uart, xor\_bench, fp-add-sim, mips-seq, hello.
+
+\textbf{Description.}  These packages import five or six libraries
+that are already required by the \texttt{cast3} package or the
+template:
+\begin{lstlisting}
+import("libm3")
+import("cit_util")
+import("parseparams")
+import("cspsimlib")
+import("cspgrammar")
+\end{lstlisting}
+
+The reference configuration also includes these imports.  While
+redundant imports are not harmful in CM3, they are unnecessary
+boilerplate.  However, whether to remove them depends on whether
+\texttt{import("cast3")} transitively makes these available.
+If it does not (CM3 does not support transitive imports), they
+must stay.
+
+\textbf{Assessment.}  These imports are \emph{necessary} but
+should be standardized.  The reference includes them.  The
+finding here is really about the \emph{other} differences ---
+the redundant imports are fine as-is.
+
+\textbf{Reclassification.}  Not a problem.  Keep the imports.
+The real issues in these packages are F1 and F2.
+
+\subsection{F4: Special-Case Build Logic in \texttt{hello/src}}
+
+\textbf{Affected packages:} hello.
+
+\textbf{Description.}  The hello package contains extensive
+special-case logic:
+\begin{lstlisting}
+% Override: cast3c -c generates m3__Source and m3__Sink
+% (leaf processes), plus Hello.m3 (topology, in build dir).
+% Replace the auto-registered m3__Hello with the actual
+% generated modules.
+_CAST3_PROCESSES = ["Source", "Sink"]
+
+% Hello.m3 is the topology (generated in build dir by cast3c -c)
+_CAST3_TOPOLOGY = "Hello"
+\end{lstlisting}
+
+It also imports \texttt{mscheme}, \texttt{modula3scheme}, and
+\texttt{sstubgen}, which are interpreter/compiler dependencies
+that a design package should never need.
+
+Additionally, it uses \texttt{path()} instead of
+\texttt{path\_of("")}.  The Quake function \texttt{path()} returns
+the directory of the \texttt{m3makefile} currently being evaluated,
+which can differ from \texttt{path\_of("")} in subtle ways when
+templates are involved.
+
+\textbf{Fix.}  Rewrite to use the standard pattern: separate
+\texttt{cast3\_process()} calls for each leaf process, a
+\texttt{cast3\_topology()} call for the harness.  Remove the
+mscheme/sstubgen imports.  This may require splitting
+\texttt{Hello.cast3} into separate files per process if it
+currently bundles multiple processes in one file.
+
+\subsection{F5: Non-Standard \texttt{m3overrides} in \texttt{xor\_bench}}
+
+\textbf{Affected packages:} xor\_bench.
+
+\textbf{Description.}  The m3overrides file is:
+\begin{lstlisting}
+include(".top")
+include(TOP & "/m3overrides")
+\end{lstlisting}
+
+All other packages use the simpler relative-path form:
+\begin{lstlisting}
+include("../../../../m3overrides")
+\end{lstlisting}
+
+The two-line form with \texttt{.top} works but is unnecessarily
+complex and depends on the \texttt{.top} file being generated
+correctly.
+
+\textbf{Fix.}  Replace with the standard single-line include.
+
+\subsection{F6: Comment-Only m3makefiles (No Build Rules)}
+
+\textbf{Affected packages:} counter, gcd\_levels.
+
+\textbf{Description.}  These packages have m3makefiles that
+contain only comments:
+\begin{lstlisting}
+% counter -- spec and impl at two abstraction levels
+% Files: CounterSpec.cast3, CounterImpl.cast3
+\end{lstlisting}
+
+The \texttt{.cast3} source files exist but are not wired into the
+build system.  There is no \texttt{cast3\_process()},
+\texttt{cast3\_simulation()}, or any build target.
+
+\textbf{Fix.}  Either add proper build rules following the reference
+pattern, or remove the m3makefile (a directory with only source files
+and no build rules is confusing --- better to have no m3makefile than
+a do-nothing one).
+
+\subsection{F7: Missing \texttt{m3overrides}}
+
+\textbf{Affected packages:} counter, gcd\_levels.
+
+\textbf{Description.}  No \texttt{m3overrides} file exists.  If
+build rules are added (see F6), an overrides file will be needed.
+
+\textbf{Fix.}  Add the standard one-liner when build rules are added.
+
+\subsection{F8: Source-Only Packages with No Build Output}
+
+\textbf{Affected packages:} minimips/mipslib, fp/fplib.
+
+\textbf{Description.}  These packages provide type definitions
+consumed at elaboration time by other packages.  Their m3makefiles
+are comment-only (no build targets), which is the correct behavior
+--- the \texttt{cast3.tmpl} template provides
+\texttt{cast3\_types\_only()} for exactly this purpose, but neither
+package uses it.
+
+\textbf{Fix.}  Replace the comment-only m3makefile with:
+\begin{lstlisting}
+import("cast3")
+cast3_types_only()
+\end{lstlisting}
+
+This is self-documenting and enables future tooling to discover
+type-only packages automatically.
+
+\subsection{F9: GNU Makefile in \texttt{minimips/runtime}}
+
+\textbf{Affected packages:} minimips/runtime.
+
+\textbf{Description.}  This directory contains a GNU Makefile that
+cross-compiles C programs to MIPS ELF binaries using LLVM/clang,
+then converts them to hex files for the simulator.  It is
+fundamentally different from the CM3 build system --- it builds
+\emph{test programs}, not \emph{design components}.
+
+The Makefile hardcodes:
+\begin{itemize}
+  \item \texttt{/opt/homebrew/opt/llvm/bin} (macOS Homebrew path)
+  \item \texttt{mipsel-unknown-elf} target
+  \item A relative path to \texttt{mips2hex.sh} four directories up
+\end{itemize}
+
+\textbf{Assessment.}  This is a legitimate separate concern (C
+cross-compilation for test vectors) and does not belong in the CM3
+build system.  However, the hardcoded Homebrew path and the fragile
+relative path to \texttt{mips2hex.sh} are problems.
+
+\textbf{Fix.}  Keep the GNU Makefile (it serves a different purpose)
+but:
+\begin{enumerate}
+  \item Make \texttt{LLVM\_BIN} discovery more robust (check
+    \texttt{PATH} first, fall back to Homebrew).
+  \item Use a variable for the \texttt{mips2hex.sh} path, or install
+    it in a known location.
+\end{enumerate}
+
+\subsection{F10: FP Library Packages Use Incomplete Template Pattern}
+
+\textbf{Affected packages:} fp-add, fp-add-pipeline, fp-convert,
+fp-fma-pipeline, fp-instances, fp-mul, fp-mul-pipeline.
+
+\textbf{Description.}  These packages use the template's
+\texttt{cast3\_interface()}, \texttt{cast3\_module()},
+\texttt{cast3\_derived()}, and \texttt{library()} calls.
+They include the template directly rather than via
+\texttt{import("cast3")}.  They also reference \texttt{TOP}
+without \texttt{include(".top")} --- this works only because
+the template's default path resolution finds \texttt{TOP},
+but it is implicit and fragile.
+
+Several of these packages produce M3 \emph{libraries} rather
+than simulation binaries.  The template supports this via
+\texttt{cast3\_library()}, but none of these packages use it.
+Instead they call \texttt{library()} directly, bypassing the
+integer type generation step.
+
+\textbf{Fix.}  For each FP library package:
+\begin{enumerate}
+  \item Replace \texttt{include(TOP \& ".../cast3.tmpl")} with
+    \texttt{import("cast3")}.
+  \item Replace the bare \texttt{library("name")} with
+    \texttt{cast3\_library("name")} if integer type modules are
+    needed, or keep \texttt{library()} if no types are generated.
+  \item Verify that \texttt{TOP} resolution works via
+    \texttt{import("cast3")} alone.
+\end{enumerate}
+
+%% ================================================================
+\section{Infrastructure Packages}
+\label{sec:infrastructure}
+
+The following are not design packages but build infrastructure.
+They are evaluated separately.
+
+\subsection{\texttt{src/} --- The \texttt{cast3} Package Itself}
+
+This package exports the \texttt{cast3.tmpl} template and generates
+a dummy \texttt{Cast3Version.i3} interface (required for CM3's
+\texttt{import()} mechanism).  This is correct and clean.
+
+\subsection{\texttt{cast3c/src/} --- The Compiler Driver}
+
+Standard CM3 program package: imports \texttt{cspclib} and
+\texttt{parseparams}, builds \texttt{cast3c}.  Clean.
+
+Note: \texttt{cast3c/src/cast3.tmpl} is an \textbf{identical copy}
+of \texttt{src/cast3.tmpl}.  This duplication exists because the
+old-style packages include the template from \texttt{cast3c/src/},
+while the new-style packages get it via \texttt{import("cast3")}
+from \texttt{src/}.
+
+\textbf{Fix.}  Once all packages migrate to \texttt{import("cast3")},
+delete \texttt{cast3c/src/cast3.tmpl}.
+
+\subsection{\texttt{parse/src/} --- The Parser}
+
+Standard CM3 program: Token, Lexer, ParserLALRShift rules, builds
+\texttt{cast3fe}.  Clean.
+
+\subsection{\texttt{interp/src/} --- The Interpreter}
+
+Standard CM3 program with extensive SchemeStubs for M3-to-Scheme FFI.
+This is necessarily complex (it's the FFI boundary definition) and is
+clean for what it does.
+
+\subsection{\texttt{cast3runtime/src/} --- Runtime Type Library}
+
+Standard CM3 library defining the CHP-3 type hierarchy.  Clean.
+
+\subsection{\texttt{tests/foreign-process/src/} --- FFI Test}
+
+CM3 program with manual generic instantiations for Channel and
+Scheduler types.  This is a test harness, not a design, and the
+manual instantiations are necessary because it tests the foreign
+process boundary without going through \texttt{cast3.tmpl}.
+Acceptable.
+
+%% ================================================================
+\section{Duplicate Template File}
+\label{sec:duplicate}
+
+\texttt{cast3c/src/cast3.tmpl} and \texttt{src/cast3.tmpl} are
+\textbf{byte-identical} (387 lines each).  Both exist because:
+
+\begin{itemize}
+  \item Old-style packages: \texttt{include(TOP \& "/cast3/cast3c/src/cast3.tmpl")}
+  \item New-style packages: \texttt{import("cast3")} $\to$ loads
+    \texttt{src/cast3.tmpl} via CM3 template mechanism.
+\end{itemize}
+
+Maintaining two copies invites divergence.  Once all design packages
+use \texttt{import("cast3")}, the copy in \texttt{cast3c/src/} can
+be deleted.
+
+%% ================================================================
+\section{Shell Scripts and External Build Tools}
+\label{sec:scripts}
+
+A large number of shell scripts exist under \texttt{cast3/scripts/}
+and elsewhere.  These fall into several categories:
+
+\subsection{Agent Infrastructure (Not Build System)}
+
+The following scripts manage the multi-agent development workflow
+and are unrelated to the CM3 build system:
+
+\begin{itemize}
+  \item \texttt{scripts/tmux-agents.sh} --- agent session management
+  \item \texttt{scripts/queue-runner.sh} --- task queue dispatcher
+  \item \texttt{scripts/enqueue-agent.sh} --- task enqueuing
+  \item \texttt{scripts/dispatch-agent.sh} --- rate-limited dispatch
+  \item \texttt{scripts/queue-status.sh} --- queue status display
+  \item \texttt{scripts/queue-clear.sh} --- queue clearing
+  \item \texttt{scripts/agent-watcher.sh} --- completion notification
+  \item \texttt{scripts/run-agent.sh} --- agent launcher wrapper
+  \item \texttt{setup-agent-env.sh} --- environment setup
+\end{itemize}
+
+These are outside the scope of a build system cleanup.
+
+\subsection{Test Runners (Separate Concern)}
+
+\begin{itemize}
+  \item \texttt{scripts/run-all-tests.sh} --- master test harness (582 lines)
+  \item \texttt{scripts/run-interp.sh} --- interpreter test runner
+  \item \texttt{scripts/run-interp-tests.sh} --- batch interpreter tests
+  \item \texttt{scripts/run-fp-test.sh} --- FP tests
+  \item \texttt{scripts/run-minimips-test.sh} --- MIPS tests
+  \item \texttt{scripts/run-multifile-tests.sh} --- multi-file tests
+  \item Various other test-specific runners
+\end{itemize}
+
+Test runners are a separate concern from the build system.  They
+should eventually be integrated with the CM3 build (e.g., a
+\texttt{cast3\_test()} build rule), but this is a feature request,
+not a cleanup item.
+
+\subsection{Build Setup}
+
+\begin{itemize}
+  \item \texttt{scripts/setup-build.sh} --- generates \texttt{.top}
+    files for \texttt{cm3 -override} builds.  This is needed for
+    old-style packages that \texttt{include(".top")}.  Once all
+    packages use \texttt{import("cast3")}, this script's role
+    diminishes.
+\end{itemize}
+
+\subsection{Cross-Compilation Tools}
+
+\begin{itemize}
+  \item \texttt{designs/minimips/runtime/Makefile} --- MIPS
+    cross-compiler (see F9)
+  \item \texttt{scripts/pad-hex-for-pipeline.py} --- NOP insertion
+    for pipeline simulation (167-line Python script)
+\end{itemize}
+
+These serve the MIPS test vector generation pipeline and are outside
+the CM3 build system proper.
+
+%% ================================================================
+\section{Recommended Cleanup Order}
+\label{sec:plan}
+
+\subsection{Phase 1: Low-Risk, High-Volume (F1+F2)}
+
+Convert all old-style design packages to use
+\texttt{import("cast3")} and remove hardcoded
+\texttt{\_CAST3C} paths.  This is a mechanical transformation
+affecting 15 packages:
+
+\begin{enumerate}
+  \item Remove \texttt{include(".top")} line
+  \item Remove \texttt{include(TOP \& ".../cast3.tmpl")} line
+  \item Add \texttt{import("cast3")} (if not present)
+  \item Remove \texttt{\_CAST3C = ...} line
+  \item Verify build still works: \texttt{cd src \&\& cm3 -override}
+\end{enumerate}
+
+\subsection{Phase 2: Fix Stubs (F6+F7+F8)}
+
+\begin{enumerate}
+  \item \texttt{counter}, \texttt{gcd\_levels}: Add proper build
+    rules or delete the m3makefile.
+  \item \texttt{mipslib}, \texttt{fplib}: Replace comment-only
+    m3makefile with \texttt{cast3\_types\_only()}.
+\end{enumerate}
+
+\subsection{Phase 3: Fix Special Cases (F4+F5)}
+
+\begin{enumerate}
+  \item \texttt{hello}: Rewrite to use standard process/topology
+    pattern.
+  \item \texttt{xor\_bench}: Fix m3overrides to standard form.
+\end{enumerate}
+
+\subsection{Phase 4: Delete Duplicate Template}
+
+Once all packages use \texttt{import("cast3")}:
+\begin{enumerate}
+  \item Delete \texttt{cast3c/src/cast3.tmpl}.
+  \item Verify no remaining references to that path.
+\end{enumerate}
+
+\subsection{Phase 5: FP Library Cleanup (F10)}
+
+Migrate FP library packages to use \texttt{cast3\_library()} and
+\texttt{import("cast3")}.  Test that integer type generation works
+correctly for library targets.
+
+%% ================================================================
+\section{Packages Not Requiring Changes}
+\label{sec:clean}
+
+The following packages are already clean or are infrastructure
+packages that are correct for their purpose:
+
+\begin{itemize}
+  \item \texttt{designs/minimips/src/} --- the reference
+  \item \texttt{designs/minimips/mipsruntime/src/} --- pure M3 library
+  \item \texttt{src/} --- the \texttt{cast3} template package
+  \item \texttt{cast3c/src/} --- compiler driver
+  \item \texttt{parse/src/} --- parser
+  \item \texttt{interp/src/} --- interpreter
+  \item \texttt{cast3runtime/src/} --- runtime library
+  \item \texttt{tests/foreign-process/src/} --- FFI test
+\end{itemize}
+
+\end{document}
