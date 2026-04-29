@@ -1872,6 +1872,30 @@ variable, not a same-named variable at an intermediate level.
   a different instantiation.
 \end{enumerate}
 
+\subsection{External Procedures (FFI)}
+
+External procedures have a signature in the interface and a
+foreign binding in the module (\fn{external procedure f(\ldots)
+= scheme "f"} or \fn{= m3 "Module.Proc"}).  They have no body
+and do not go through the cspc pipeline.  The codegen emits an
+M3 import and a call to the bound foreign procedure.
+
+\begin{enumerate}[nosep]
+\item External procedure bound to Scheme: verify the generated
+  M3 calls the Scheme binding correctly (via mscheme interop).
+\item External procedure bound to M3: verify the generated M3
+  imports the target module and calls the bound procedure.
+\item External procedure called from a process body: verify
+  \fn{proc-call} emits the correct M3 call (not an inlined body).
+\item External procedure called from a regular procedure: same
+  verification.
+\item External procedure with \m{+}/\m{+-} parameters: verify
+  M3 \m{VAR} formals in the binding match the foreign target's
+  calling convention.
+\item Cross-module: external procedure declared in module~A,
+  called from module~B.
+\end{enumerate}
+
 \subsection{Interaction with Tasks and Processes}
 
 \begin{enumerate}[nosep]
