@@ -1,0 +1,34 @@
+// Test all variable scope origins in one procedure.
+// Module-level const, process-local procedure, parameter, local.
+
+interface ProcScopes;
+  const BIAS = 42;
+  procedure adjust(-x : nat[8]) : nat[8] ;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcScopes.
+
+module ProcScopes;
+  const BIAS = 42;
+
+  procedure adjust(-x : nat[8]) : nat[8] =
+  var local : nat[8];
+  begin
+    local := x + BIAS;
+    [ local > 200 -> adjust := 200
+    [] else -> adjust := local
+    ]
+  end adjust;
+
+  reveal T = process
+    chp {
+      *[
+        var v : nat[8];
+        begin
+          L?v;
+          R!adjust(v)
+        end
+      ]
+    }
+  end;
+begin
+end ProcScopes.
