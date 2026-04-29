@@ -27,18 +27,21 @@
   (set! *the-prog-name* proc-name)
   (set! *the-proc-type-name* proc-name)
 
-  ;; No FCSP functions — CHP-3 uses procedures (compiled separately)
-  ;; and tasks (inlined by the adapter or future pass).
-  (set! *the-funcs* '())
-  (set! *the-func-tbl* (make-object-hash-table
-                         (lambda (x) (if (pair? x) (cadr x) ""))
-                         '()))
-
-  ;; No FCSP structs yet — CHP-3 records handled separately
-  (set! *the-structs* '())
-  (set! *the-struct-tbl* (make-object-hash-table
-                           (lambda (x) (if (pair? x) (cadr x) ""))
-                           '()))
+  ;; Preserve *the-func-tbl* and *the-struct-tbl* across compilation
+  ;; units — procedure skeletons and task definitions must survive.
+  ;; Only initialize if not yet set up (still #f from setup.scm).
+  (if (not *the-func-tbl*)
+      (begin
+        (set! *the-funcs* '())
+        (set! *the-func-tbl* (make-object-hash-table
+                               (lambda (x) (if (pair? x) (cadr x) ""))
+                               '()))))
+  (if (not *the-struct-tbl*)
+      (begin
+        (set! *the-structs* '())
+        (set! *the-struct-tbl* (make-object-hash-table
+                                 (lambda (x) (if (pair? x) (cadr x) ""))
+                                 '()))))
 
   ;; No global initialization code (CHP-3 vars are initialized inline)
   (set! *the-inits* '(sequence))
@@ -52,6 +55,49 @@
   (set! *stage* 'init)
 
   ;; Register struct declarations
+  (cast3c-register-structs-with-cspc!)
+
+  'ok)
+
+;; Reset cspc per-unit state between procedure compilation units.
+;; Clears intermediate text, analysis tables, and codegen state.
+;; Does NOT clear *the-func-tbl*, *the-struct-tbl*, *the-funcs*,
+;; *the-structs*, *language-mode*, or any immutable constants.
+;; See cast3/doc/cspc-globals-classification.md for the full inventory.
+(define (cast3c-reset-compile-state!)
+  ;; Intermediate text variables (passes.scm)
+  (clear-texts!)  ;; resets text1..text9
+  (set! *the-text* '())
+  (set! text0 '())
+
+  ;; Initialization state
+  (set! *the-inits* '(sequence))
+  (set! *the-initvars* '())
+
+  ;; Analysis tables (built during compile6!/make-the-tables)
+  (set! *the-globals* (make-hash-table 16 atom-hash))
+  (set! *the-struct-decls* '())
+  (set! *the-ass-tbl* #f)
+  (set! *the-use-tbl* #f)
+  (set! *the-dcl-tbl* #f)
+  (set! *the-arr-tbl* #f)
+  (set! *the-prt-tbl* #f)
+  (set! *the-rng-tbl* #f)
+  (set! *the-loop-indices* '())
+  (set! *proposed-types* #f)
+  (set! *the-global-ranges* #f)
+
+  ;; Analyze-program results
+  (set! *analyze-result* #f)
+
+  ;; Inline state
+  (set! *cbr-aliases* '())
+
+  ;; Stage tracking
+  (set! *stage* 'init)
+
+  ;; Re-register struct declarations (they persist but
+  ;; compile5! overwrites *the-struct-decls*)
   (cast3c-register-structs-with-cspc!)
 
   'ok)
@@ -324,14 +370,32 @@
                                         (number->string (length *cast3c-func-table*))
                                         " function(s) for inlining"))
                 (newline))))
-        ;; CHP-3: report procedures routed to PROCEDURE compiler
+        ;; CHP-3: register procedure skeletons in cspc's func-tbl.
+        ;; Skeletons have (procedure-skeleton) as body — the inliner
+        ;; sees procedure-def? → true and emits proc-call instead
+        ;; of inlining.
         (if (not (null? func-defs))
             (begin
-              (display (string-append "cast3c: CHP-3 mode — "
+              (for-each
+               (lambda (fd)
+                 (let* ((name (cadr fd))
+                        (sym-name (if (string? name)
+                                      (string->symbol name) name))
+                        ;; Build minimal cspc formals (empty groups).
+                        ;; Procedure skeletons are never inlined, so
+                        ;; formals are not processed by the inliner.
+                        ;; The skeleton just needs to exist in func-tbl.
+                        (formals '(()))
+                        (ret-type (cadddr fd))
+                        (skeleton `(function ,sym-name ,formals
+                                             ,ret-type
+                                             (procedure-skeleton))))
+                   (*the-func-tbl* 'insert sym-name skeleton)))
+               func-defs)
+              (display (string-append "cast3c: registered "
                                       (number->string (length func-defs))
-                                      " procedure(s) routed to M3 PROCEDURE compiler"
-                                      " (not inlined)"))
-              (newline))))
+                                      " procedure skeleton(s) in func-tbl"))
+              (newline)))))
     ;; Register external procedures (with M3 bindings)
     (let ((ext-defs (cast3c-extract-func-externals sexp)))
       (for-each
