@@ -1,0 +1,30 @@
+interface ProcNested;
+  procedure inner(-x : nat[8]) : nat[8] ;
+  procedure outer(-x : nat[8]) : nat[8] ;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcNested.
+
+module ProcNested;
+  procedure inner(-x : nat[8]) : nat[8] =
+  begin
+    inner := x + 1
+  end inner;
+
+  procedure outer(-x : nat[8]) : nat[8] =
+  begin
+    outer := inner(x) + inner(x + 1)
+  end outer;
+
+  reveal T = process
+    chp {
+      *[
+        var v : nat[8];
+        begin
+          L?v;
+          R!outer(v)
+        end
+      ]
+    }
+  end;
+begin
+end ProcNested.
