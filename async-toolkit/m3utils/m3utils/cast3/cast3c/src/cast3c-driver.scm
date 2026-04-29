@@ -1516,6 +1516,36 @@
                      (body-const (cast3c-substitute-constants body-raw))
                      (body-bool (cast3c-convert-bool-lits body-const))
                      (cspc-body (cast3c-convert-stmt body-bool))
+                     ;; Register record-typed formals so field access
+                     ;; can resolve the record layout.
+                     (_ (if (and (pair? formals-node)
+                                (eq? (car formals-node) 'formals))
+                            (for-each
+                             (lambda (f)
+                               (let* ((fname (cadr f))
+                                      (rest (cddr f))
+                                      ;; Skip direction if present
+                                      (ftype (cond
+                                              ((null? rest) #f)
+                                              ((and (symbol? (car rest))
+                                                    (memq (car rest) '(- + +-)))
+                                               (if (pair? (cdr rest)) (cadr rest) #f))
+                                              (else (car rest)))))
+                                 ;; Check if type is a named record type
+                                 (if (and ftype (pair? ftype)
+                                          (or (eq? (car ftype) 'named-type)
+                                              (and (pair? ftype)
+                                                   (string? ftype))))
+                                     (let ((type-name
+                                            (cond
+                                             ((eq? (car ftype) 'named-type)
+                                              (cadr ftype))
+                                             ((string? ftype) ftype)
+                                             (else #f))))
+                                       (if (and type-name
+                                                (assoc type-name *cast3c-record-types*))
+                                           (cast3c-register-var-type! fname type-name))))))
+                             (cdr formals-node))))
                      ;; Expand pack/unpack in procedure body
                      (cspc-body (if (not (null? *cast3c-record-types*))
                                    (cast3c-expand-pack-unpack cspc-body)
