@@ -135,6 +135,8 @@
                   ;; CHP-3 CBR: alias substitution, no local variable
                   (begin
                     (register-cbr-alias! formal-id actual)
+                    (display (string-append "CBR-ALIAS: " (symbol->string formal-id) " -> "))
+                    (display actual) (newline)
                     (dis "CHP-3 CBR alias: " formal-id " -> " actual dnl)
                     (cons '() '()))
 
@@ -188,6 +190,27 @@
              (is-procedure (and (not intrinsic)
                                 (chp3-mode?)
                                 (procedure-def? fdef)))
+             ;; CHP-3 CBR: pre-register aliases for out/inout params
+             ;; BEFORE uniquify-function-text runs, so it can substitute
+             ;; the formal with the actual designator.
+             (_cbr-pre (if (and (chp3-mode?) (not intrinsic)
+                                (not is-procedure))
+                           (let ((formals (get-function-formals fdef)))
+                             (for-each
+                              (lambda (actual formal)
+                                (let ((formal-dir (get-decl1-dir formal))
+                                      (formal-id (get-decl1-id formal)))
+                                  (if (member formal-dir '(out inout))
+                                      (begin
+                                        (register-cbr-alias! formal-id actual)
+                                        (display (string-append
+                                                  "CBR-PRE: "
+                                                  (symbol->string formal-id)
+                                                  " -> "))
+                                        (display actual)
+                                        (newline)))))
+                              actuals formals))
+                           #f))
              (fdef1text (cond
                          ;; Not in func-tbl: intrinsic
                          (intrinsic
