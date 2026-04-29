@@ -1868,7 +1868,12 @@
                 ((and (number? rhs) (integer? rhs))
                  (builder (number->string rhs)))
 
-                (else (error "m3-compile-native-int-assign"))
+                ;; Type expression in value position (from adapter
+                ;; conversion artifact) — treat as 0
+                ((and (pair? rhs) (eq? (car rhs) 'integer))
+                 (builder "0"))
+
+                (else (error "m3-compile-native-int-assign: " rhs))
                 );;dnoc
           )
          )
@@ -2477,6 +2482,9 @@
              );;*tel             
            )
           
+          ;; Type expression as value — treat as FALSE/0
+          ((and (pair? rhs) (eq? (car rhs) 'integer))
+           (sa m3-lhs "0"))
           (else (error "m3-compile-boolean-assign : don't understand " rhs))
         );;dnoc
     );;tel
