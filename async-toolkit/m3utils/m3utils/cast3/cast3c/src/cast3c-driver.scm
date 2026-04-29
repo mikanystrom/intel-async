@@ -371,31 +371,36 @@
                                         " function(s) for inlining"))
                 (newline))))
         ;; CHP-3: register procedure skeletons in cspc's func-tbl.
-        ;; Skeletons have (procedure-skeleton) as body — the inliner
-        ;; sees procedure-def? → true and emits proc-call instead
+        ;; Skeletons have (procedure-skeleton) as body -- the inliner
+        ;; sees procedure-def? = true and emits proc-call instead
         ;; of inlining.
-        (if (not (null? func-defs))
-            (begin
-              (for-each
-               (lambda (fd)
-                 (let* ((name (cadr fd))
-                        (sym-name (if (string? name)
-                                      (string->symbol name) name))
-                        ;; Build minimal cspc formals (empty groups).
-                        ;; Procedure skeletons are never inlined, so
-                        ;; formals are not processed by the inliner.
-                        ;; The skeleton just needs to exist in func-tbl.
-                        (formals '(()))
-                        (ret-type (cadddr fd))
-                        (skeleton `(function ,sym-name ,formals
-                                             ,ret-type
-                                             (procedure-skeleton))))
-                   (*the-func-tbl* 'insert sym-name skeleton)))
-               func-defs)
-              (display (string-append "cast3c: registered "
-                                      (number->string (length func-defs))
-                                      " procedure skeleton(s) in func-tbl"))
-              (newline)))))
+        (begin
+          ;; Ensure func-tbl exists (may not be initialized yet if
+          ;; cast3c-register-funcs! runs before cast3c-init-globals!).
+          (if (not *the-func-tbl*)
+              (begin
+                (set! *the-funcs* '())
+                (set! *the-func-tbl* (make-object-hash-table
+                                       (lambda (x) (if (pair? x) (cadr x) ""))
+                                       '()))))
+          (if (not (null? func-defs))
+              (begin
+                (for-each
+                 (lambda (fd)
+                   (let* ((name (cadr fd))
+                          (sym-name (if (string? name)
+                                        (string->symbol name) name))
+                          (formals '(()))
+                          (ret-type (cadddr fd))
+                          (skeleton `(function ,sym-name ,formals
+                                               ,ret-type
+                                               (procedure-skeleton))))
+                     (*the-func-tbl* 'add-entry! sym-name skeleton)))
+                 func-defs)
+                (display (string-append "cast3c: registered "
+                                        (number->string (length func-defs))
+                                        " procedure skeleton(s) in func-tbl"))
+                (newline)))))
     ;; Register external procedures (with M3 bindings)
     (let ((ext-defs (cast3c-extract-func-externals sexp)))
       (for-each
