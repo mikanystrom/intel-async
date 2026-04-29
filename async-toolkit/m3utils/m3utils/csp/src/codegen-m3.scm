@@ -2588,7 +2588,7 @@
          (cnt-stmt  (if lhs-dyn
                         (sa "  Mpz.set_si(" m3-lhs ", NUMBER(hexArr_^));")
                         (sa "  " m3-lhs " := NUMBER(hexArr_^);"))))
-    (sa "WITH hexArr_ = CspIntrinsics.readHexInts(frame, "
+    (sa "WITH hexArr_ = CspIntrinsics.readHexInts(" (if *procedure-codegen-mode* "NIL" "frame") ", "
         m3-path ", " m3-maxN ") DO" dnl
         "  FOR i_ := 0 TO LAST(hexArr_^) DO" dnl
         copy-stmt dnl
@@ -3032,10 +3032,11 @@
 
     (case in-sym
       ((print)
-       (sa "CspIntrinsics.print(frame, "
+       (sa "CspIntrinsics.print("
+           (if *procedure-codegen-mode* "NIL" "frame")
+           ", "
            (m3-compile-print-value pc (caddr expr))
            ")")
-
        )
 
       ((assert)
@@ -3052,7 +3053,9 @@
        )
            
       ((walltime simtime)
-       (sa  "CspIntrinsics." (symbol->string in-sym) "(frame)"))
+       (sa  "CspIntrinsics." (symbol->string in-sym) "("
+            (if *procedure-codegen-mode* "NIL" "frame")
+            ")"))
 
       ((unpack)
        (let* ((lhs    (caddr expr))
@@ -3091,14 +3094,14 @@
               (base        (cadddr expr))
               (native-base (m3-compile-value pc 'native base)))
          (cond ((native-integer-value? pc val)
-                (sa "CspIntrinsics.string_native(frame, "
+                (sa "CspIntrinsics.string_native(" (if *procedure-codegen-mode* "NIL" "frame") ", "
                     (m3-compile-value pc 'native val) " , "
                     native-base
                     ")" )
                 )
 
                ((dynamic-integer-value? pc val)
-                (sa "CspIntrinsics.string_dynamic(frame, "
+                (sa "CspIntrinsics.string_dynamic(" (if *procedure-codegen-mode* "NIL" "frame") ", "
                     (m3-compile-value pc 'dynamic val) " , "
                     native-base
                     ")" )
