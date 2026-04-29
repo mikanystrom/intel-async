@@ -1420,7 +1420,7 @@
                                                            ((+) 'out)
                                                            ((+-) 'inout)
                                                            (else 'in)))))
-                                       (list 'decl (list 'id sym) cspc-type cspc-dir '())))
+                                       (list 'decl1 (list 'id sym) cspc-type cspc-dir '())))
                                    (cdr formals-node)))
                          '(())))
                     ;; Convert return type
