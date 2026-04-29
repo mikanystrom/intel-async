@@ -1336,22 +1336,28 @@
            (cdr formals-node))
       '()))
 
-;; Extract chp-task-def nodes from the CHP body, register them
+;; CHP-local procedure definitions (chp-proc-def) extracted from
+;; the CHP body and pending compilation.
+(define *chp-local-proc-defs* '())
+
+;; Extract chp-task-def and chp-proc-def nodes from the CHP body, register them
 ;; in *the-func-tbl* for inlining by inline.scm, and return the
 ;; body with chp-task-def nodes stripped out.
 (define (cast3c-register-and-strip-tasks! chp-body)
   (define (extract-tasks node)
-    ;; Walk the CHP body tree collecting chp-task-def nodes.
+    ;; Walk the CHP body tree collecting chp-task-def and chp-proc-def.
     (cond
      ((not (pair? node)) '())
      ((eq? (car node) 'chp-task-def) (list node))
+     ((eq? (car node) 'chp-proc-def) (list node))
      (else (apply append (map extract-tasks (cdr node))))))
 
   (define (strip-tasks node)
-    ;; Remove chp-task-def nodes from the tree.
+    ;; Remove chp-task-def and chp-proc-def nodes from the tree.
     (cond
      ((not (pair? node)) node)
      ((eq? (car node) 'chp-task-def) #f)
+     ((eq? (car node) 'chp-proc-def) #f)
      (else
       (let ((children (filter identity
                               (map strip-tasks (cdr node)))))
@@ -1369,10 +1375,13 @@
                       (make-object-hash-table
                        (lambda (x) (if (pair? x) (cadr x) ""))
                        '()))))
-          ;; Register each task
+          ;; Register each task/procedure.
+          ;; chp-proc-def: register as skeleton (not inlined)
+          ;; chp-task-def: register with real body (inlined)
           (for-each
            (lambda (td)
-             (let* ((name (cadr td))
+             (let* ((is-proc (eq? (car td) 'chp-proc-def))
+                    (name (cadr td))
                     (sym-name (if (string? name)
                                   (string->symbol name) name))
                     (formals-node (caddr td))
@@ -1438,16 +1447,26 @@
                     (body-bool (cast3c-convert-bool-lits body-const))
                     (cspc-body (cast3c-convert-stmt body-bool))
                     ;; Build the function entry for the func-tbl.
-                    ;; This is a REAL entry (not a skeleton) — the
-                    ;; inliner will read the body for inlining.
-                    (func-entry `(function ,sym-name ,cspc-formals
-                                           ,cspc-ret ,cspc-body)))
-               (display (string-append "cast3c: registered task "
+                    ;; Procedures: skeleton (procedure-skeleton) body
+                    ;; Tasks: real body for inlining
+                    (func-entry (if is-proc
+                                    `(function ,sym-name ,cspc-formals
+                                               ,cspc-ret
+                                               (procedure-skeleton))
+                                    `(function ,sym-name ,cspc-formals
+                                               ,cspc-ret ,cspc-body))))
+               (display (string-append "cast3c: registered "
+                                       (if is-proc "procedure " "task ")
                                        name " in func-tbl"))
                (newline)
                (*the-func-tbl* 'add-entry! sym-name func-entry)))
            tasks)
-          ;; Return body with tasks stripped
+          ;; Save chp-proc-def nodes for compilation by the
+          ;; per-procedure compilation loop.
+          (set! *chp-local-proc-defs*
+                (filter (lambda (td) (eq? (car td) 'chp-proc-def))
+                        tasks))
+          ;; Return body with tasks/procs stripped
           (strip-tasks chp-body)))))
 
 ;; Extract PROCEDURE signatures from generated M3 text.
@@ -1481,7 +1500,9 @@
 ;; Compile all CHP-3 procedure declarations in a sexp.
 ;; Returns accumulated M3 PROCEDURE text as a string.
 (define (cast3c-compile-all-procedures sexp)
-  (let ((func-defs (cast3c-extract-func-defs sexp)))
+  (let ((func-defs (append (cast3c-extract-func-defs sexp)
+                           *chp-local-proc-defs*)))
+    (set! *chp-local-proc-defs* '())  ;; consume them
     (if (or (null? func-defs) (not (chp3-mode?)))
         ""
         (let loop ((defs func-defs) (acc ""))
@@ -1643,9 +1664,15 @@
     ;; Normal CHP process -- full cspc compilation pipeline.
     (begin
 
+    ;; Step 1a: Register/strip CHP-local tasks and procedures.
+    ;; Must run before Step 1b so chp-proc-def nodes are available
+    ;; for the per-procedure compilation loop.
+    (let ((chp-body (cast3c-register-and-strip-tasks! chp-body)))
+
     ;; Step 1b: Compile CHP-3 procedure declarations.
     ;; Each procedure body is compiled as a separate cspc compilation
     ;; unit (see procedure-compilation.tex, Section 2).
+    ;; Includes both module-level func-def AND chp-local chp-proc-def.
     (let ((proc-code (cast3c-compile-all-procedures sexp)))
 
       ;; Step 2: Initialize cspc globals
@@ -1653,16 +1680,6 @@
 
       ;; Step 3: Build cellinfo
       (set! *cellinfo* (cast3c-build-cellinfo proc-name ports))
-
-      ;; Step 3b: Register CHP-3 task definitions in func-tbl.
-      ;; Tasks are declared at the top of the chp{} body as
-      ;; chp-task-def nodes.  Extract them, convert their bodies
-      ;; through the adapter, and register as (function ...) entries
-      ;; in the func-tbl (with real bodies, NOT skeletons — tasks
-      ;; must be inlined by inline.scm).
-      ;; Strip chp-task-def from chp-body so the adapter only sees
-      ;; the process statements.
-      (let ((chp-body (cast3c-register-and-strip-tasks! chp-body)))
 
       ;; Step 4: Convert CHP body via adapter (cast3c- prefix).
       (let ((cspc-body (cast3c-convert-stmt chp-body)))

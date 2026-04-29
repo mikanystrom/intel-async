@@ -1,0 +1,28 @@
+// Process-local procedure declared inside chp{}.
+// The procedure captures no process variables (simple case).
+
+interface ProcLocal;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcLocal.
+
+module ProcLocal;
+  reveal T = process
+    chp {
+      procedure dbl(-x : nat[8]) : nat[8] =
+      begin
+        dbl := x + x
+      end;
+
+      begin
+        *[
+          var v : nat[8];
+          begin
+            L?v;
+            R!dbl(v)
+          end
+        ]
+      end
+    }
+  end;
+begin
+end ProcLocal.
