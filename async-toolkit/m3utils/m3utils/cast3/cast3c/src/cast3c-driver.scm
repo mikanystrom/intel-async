@@ -304,6 +304,20 @@
     ;; PROCEDUREs via cast3c-procedures.scm.  Do NOT register for
     ;; inlining.  Only chp-task-def nodes go in the inline table.
     ;; FCSP mode: all functions are inlined (original behavior).
+    ;; CHP-3 mode: populate *the-func-tbl* so the inliner sees these as
+    ;; non-intrinsic (and emits proc-call), but NOT in *cast3c-func-table*
+    ;; (so they don't get inlined).
+    (if (chp3-mode?)
+        (begin
+          ;; Build *the-func-tbl* with string keys (func-def names)
+          ;; so the inliner sees them as non-intrinsic → emits proc-call
+          (set! *the-func-tbl*
+                (make-object-hash-table
+                 (lambda (fd) (string->symbol (cadr fd)))
+                 func-defs))
+          (display (string-append "cast3c: " (number->string (length func-defs))
+                                  " procedure(s) registered in func-tbl"))
+          (newline)))
     (if (not (chp3-mode?))
         (begin
           (for-each
