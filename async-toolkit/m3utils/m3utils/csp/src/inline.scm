@@ -135,8 +135,6 @@
                   ;; CHP-3 CBR: alias substitution, no local variable
                   (begin
                     (register-cbr-alias! formal-id actual)
-                    (display (string-append "CBR-ALIAS: " (symbol->string formal-id) " -> "))
-                    (display actual) (newline)
                     (dis "CHP-3 CBR alias: " formal-id " -> " actual dnl)
                     (cons '() '()))
 
@@ -203,12 +201,9 @@
                                   (if (member formal-dir '(out inout))
                                       (begin
                                         (register-cbr-alias! formal-id actual)
-                                        (display (string-append
-                                                  "CBR-PRE: "
-                                                  (symbol->string formal-id)
-                                                  " -> "))
-                                        (display actual)
-                                        (newline)))))
+                                        (dis "CBR-PRE: "
+                                             formal-id " -> "
+                                             actual dnl)))))
                               actuals formals))
                            #f))
              (fdef1text (cond

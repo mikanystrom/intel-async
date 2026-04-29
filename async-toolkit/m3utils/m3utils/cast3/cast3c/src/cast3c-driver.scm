@@ -1353,11 +1353,11 @@
     ;; Remove chp-task-def nodes from the tree.
     (cond
      ((not (pair? node)) node)
-     ((eq? (car node) 'chp-task-def) 'skip)
-     ((eq? (car node) 'seq)
-      (cons 'seq (filter (lambda (x) (not (eq? x 'skip)))
-                         (map strip-tasks (cdr node)))))
-     (else (cons (car node) (map strip-tasks (cdr node))))))
+     ((eq? (car node) 'chp-task-def) #f)
+     (else
+      (let ((children (filter identity
+                              (map strip-tasks (cdr node)))))
+        (cons (car node) children)))))
 
   (let ((tasks (extract-tasks chp-body)))
     (if (null? tasks)
