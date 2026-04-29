@@ -845,7 +845,8 @@
     ;; The elaborator should have resolved these, but if not,
     ;; treat as unbounded integer with a warning.
     ((eq? (car ty) 'named-type)
-     (let ((name (cadr ty)))
+     (let* ((raw-name (cadr ty))
+            (name (if (symbol? raw-name) (symbol->string raw-name) raw-name)))
        ;; Check if it's a registered record type
        (if (assoc name *cast3c-record-types*)
            (list 'structure #f (if (string? name) (string->symbol name) name))
