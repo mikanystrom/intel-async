@@ -4027,8 +4027,10 @@
          (cell-info  '())
          (port-tbl   (make-hash-table 1 atom-hash))
 
-         ;; Constants table for dynamic constants
-         (constants  (make-hash-table 16 atom-hash))
+         ;; Constants table for dynamic constants.
+         ;; Must use Text.Hash (not atom-hash) because
+         ;; make-dynamic-constant! inserts string keys.
+         (constants  (make-hash-table 16 Text.Hash))
          (arrays     (if *the-arr-tbl* *the-arr-tbl*
                          (make-hash-table 1 atom-hash)))
 
