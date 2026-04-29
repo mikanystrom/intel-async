@@ -1,0 +1,32 @@
+interface ProcSum;
+  procedure sum(-n : nat[16]) : nat[16] ;
+  type T <: process (-L : port nat[16]; +R : port nat[16]);
+end ProcSum.
+
+module ProcSum;
+  procedure sum(-n : nat[16]) : nat[16] =
+  var i : nat[16];
+  var acc : nat[16];
+  begin
+    acc := 0;
+    i := 0;
+    *[ i < n ->
+      acc := acc + i;
+      i := i + 1
+    ];
+    sum := acc
+  end sum;
+
+  reveal T = process
+    chp {
+      *[
+        var x : nat[16];
+        begin
+          L?x;
+          R!sum(x)
+        end
+      ]
+    }
+  end;
+begin
+end ProcSum.
