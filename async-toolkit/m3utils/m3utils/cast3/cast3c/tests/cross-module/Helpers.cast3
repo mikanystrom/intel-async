@@ -1,0 +1,11 @@
+interface Helpers;
+  procedure triple(-x : nat[8]) : nat[8] ;
+end Helpers.
+
+module Helpers;
+  procedure triple(-x : nat[8]) : nat[8] =
+  begin
+    triple := x + x + x
+  end triple;
+begin
+end Helpers.

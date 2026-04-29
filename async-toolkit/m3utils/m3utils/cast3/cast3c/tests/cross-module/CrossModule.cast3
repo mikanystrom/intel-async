@@ -1,0 +1,21 @@
+interface CrossModule;
+  import Helpers;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end CrossModule.
+
+module CrossModule;
+  import Helpers;
+
+  reveal T = process
+    chp {
+      *[
+        var v : nat[8];
+        begin
+          L?v;
+          R!Helpers.triple(v)
+        end
+      ]
+    }
+  end;
+begin
+end CrossModule.
