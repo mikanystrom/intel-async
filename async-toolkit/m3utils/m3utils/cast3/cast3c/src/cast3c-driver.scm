@@ -30,8 +30,7 @@
   ;; In CHP-3 mode, preserve func-tbl from design-level registration
   ;; (populated by cast3c-register-funcs! before per-process compilation).
   ;; In FCSP mode, reset to empty.
-  (if (not (and (chp3-mode?)
-                (> (*the-func-tbl* 'size) 0)))
+  (if (not (and (chp3-mode?) *cast3c-func-tbl-populated*))
       (begin
         (set! *the-funcs* '())
         (set! *the-func-tbl* (make-object-hash-table
@@ -321,6 +320,7 @@
                 (make-object-hash-table
                  (lambda (fd) (string->symbol (cadr fd)))
                  func-defs))
+          (set! *cast3c-func-tbl-populated* #t)
           (display (string-append "cast3c: " (number->string (length func-defs))
                                   " procedure(s) registered in func-tbl"))
           (newline)))
@@ -813,6 +813,33 @@
      (list (cons (cadr sexp) (cast3c-extract-const-value (caddr sexp)))))
     (else (apply append (map cast3c-extract-const-defs (cdr sexp))))))
 
+;; Evaluate a set-literal to a bitmask integer.
+;; (set-literal type-expr member1 member2 ...)
+;; → OR of (1 << value) for each member.
+;; Needs enum values registered (call after cast3c-process-type-defs!).
+(define (cast3c-eval-set-literal sexp)
+  (if (not (and (pair? sexp) (eq? (car sexp) 'set-literal)))
+      #f
+      (let loop ((members (cddr sexp)) (mask 0))
+        (if (null? members) mask
+            (let* ((m (car members))
+                   (name (cond
+                           ((symbol? m) (symbol->string m))
+                           ((string? m) m)
+                           ((and (pair? m) (eq? (car m) 'ident))
+                            (if (string? (cadr m)) (cadr m)
+                                (symbol->string (cadr m))))
+                           (else #f)))
+                   (val (or (and name (let ((c (assoc name *cast3c-constants*)))
+                                        (if (and c (number? (cdr c))) (cdr c) #f)))
+                            (and name (let ((e (cast3c-lookup-enum-constant name)))
+                                        (if e (cdr e) #f)))
+                            (cast3c-eval-const-expr m))))
+              (if (number? val)
+                  (loop (cdr members)
+                        (bitwise-ior mask (arithmetic-shift 1 val)))
+                  #f))))))
+
 ;; Extract interface-level constants: for each (interface "Name" ...)
 ;; collect its const-def children into the qualified lookup table.
 ;; Handles computed constants (HALF = BYTE * 2) by iteratively
@@ -917,14 +944,25 @@
           (let ((any-changed #f))
             (set! *cast3c-constants*
               (map (lambda (entry)
-                     (if (and (pair? (cdr entry)) (not (number? (cdr entry)))
-                              (not (eq? (car (cdr entry)) 'set-literal)))
-                         (let ((ev (cast3c-eval-const-expr (cdr entry))))
-                           (if (and (number? ev) (not (equal? ev (cdr entry))))
-                               (begin (set! any-changed #t)
-                                      (cons (car entry) ev))
-                               entry))
-                         entry))
+                     (cond
+                       ;; Already a number — skip
+                       ((number? (cdr entry)) entry)
+                       ;; Set-literal: evaluate to bitmask
+                       ((and (pair? (cdr entry))
+                             (eq? (car (cdr entry)) 'set-literal))
+                        (let ((bitmask (cast3c-eval-set-literal (cdr entry))))
+                          (if (number? bitmask)
+                              (begin (set! any-changed #t)
+                                     (cons (car entry) bitmask))
+                              entry)))
+                       ;; Computed constant: evaluate
+                       ((pair? (cdr entry))
+                        (let ((ev (cast3c-eval-const-expr (cdr entry))))
+                          (if (and (number? ev) (not (equal? ev (cdr entry))))
+                              (begin (set! any-changed #t)
+                                     (cons (car entry) ev))
+                              entry)))
+                       (else entry)))
                    *cast3c-constants*))
             (resolve-loop any-changed (+ iters 1)))))
     (if (not (null? consts))
@@ -2574,7 +2612,11 @@
     (for-each
      (lambda (item)
        (if (and (pair? item)
-                (memq (car item) '(type-def const-def func-def process)))
+                (memq (car item) '(type-def process)))
+           ;; Skip const-def AND func-def: the elaborator now includes
+           ;; resolved const-defs and func-defs in the flat-design
+           ;; (sprint 2 change). Collecting from parsed files overwrites
+           ;; resolved values with un-instantiated generic expressions.
            (add-if-new item)))
      body))
   (define (scan-decl decl)

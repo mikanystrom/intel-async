@@ -48,6 +48,7 @@
            (let ((const-hit (assoc (cadr expr) *cast3c-constants*)))
              (if (and const-hit (number? (cdr const-hit)))
                  (number->string (cdr const-hit))
+                 ;; Regular variable — bare name (procedure locals/formals)
                  (cadr expr))))))
 
     ;; Qualified identifiers
@@ -213,12 +214,13 @@
     ((eq? (car expr) 'call)
      (let ((name (cadr expr))
            (args (cddr expr)))
-       (if (null? args)
-           (string-append name "()")
-           (string-append name "("
-                          (cast3c-join-strings
-                           (map cast3c-emit-m3-expr args) ", ")
-                          ")"))))
+       (let ((m3name (m3-ident (string->symbol name))))
+         (if (null? args)
+             (string-append m3name "()")
+             (string-append m3name "("
+                            (cast3c-join-strings
+                             (map cast3c-emit-m3-expr args) ", ")
+                            ")")))))
 
     ;; If-expression: (if-expr cond then else)
     ;; M3 does not have a ternary operator.  Use a conditional form
@@ -258,7 +260,7 @@
      (let* ((proc-name (caddr expr))
             (args (cdddr expr))
             (m3-args (map cast3c-emit-m3-expr args)))
-       (string-append proc-name "("
+       (string-append (m3-ident (string->symbol proc-name)) "("
                       (cast3c-join-strings m3-args ", ")
                       ")")))
 
@@ -410,7 +412,7 @@
               (name (cadr call-expr))
               (args (cddr call-expr))
               (m3-args (map cast3c-emit-m3-expr args)))
-         (string-append pad name "("
+         (string-append pad (m3-ident (string->symbol name)) "("
                         (cast3c-join-strings m3-args ", ")
                         ");")))
 
@@ -461,6 +463,10 @@
       ((eq? (car stmt) 'sequence)
        (cast3c-emit-m3-stmt (cons 'seq (cdr stmt)) indent))
 
+      ;; Return statement: (return expr)
+      ((eq? (car stmt) 'return)
+       (string-append pad "RETURN " (cast3c-emit-m3-expr (cadr stmt)) ";"))
+
       ;; Variable declaration (should be hoisted, but handle inline too)
       ((eq? (car stmt) 'var-decl)
        (string-append pad "VAR " (cadr stmt) ": INTEGER;"))
@@ -484,7 +490,7 @@
        (let* ((name (cadr stmt))
               (args (cddr stmt))
               (m3-args (map cast3c-emit-m3-expr args)))
-         (string-append pad name "("
+         (string-append pad (m3-ident (string->symbol name)) "("
                         (cast3c-join-strings m3-args ", ")
                         ");")))
 
@@ -508,7 +514,7 @@
 
   (let* ((name    (cadr proc-def))
          (formals-node (caddr proc-def))
-         ;; ret-type is (cadddr proc-def) -- void-type for statements
+         (ret-type (cadddr proc-def))
          (body-raw (car (cddddr proc-def)))  ;; 5th element
          ;; Apply constant and enum substitution to the body
          (body-const (cast3c-substitute-constants body-raw))
@@ -550,18 +556,53 @@
                                   var-decls)
                              (string #\newline))
                             (string #\newline))))
+             ;; Check if this is a value-returning procedure
+             (has-return (not (or (equal? ret-type '(void-type))
+                                  (eq? ret-type 'void-type)
+                                  (not ret-type))))
+             ;; Convert final assign-to-name to RETURN
+             (final-body (if has-return
+                             (cast3c-convert-return stripped-body name)
+                             stripped-body))
              ;; Emit body
-             (body-text (cast3c-emit-m3-stmt stripped-body 1)))
+             (body-text (cast3c-emit-m3-stmt final-body 1)))
         (string-append
-         "PROCEDURE " name "(" param-text ") ="
+         "PROCEDURE " (m3-ident (string->symbol name)) "(" param-text ")"
+         (if has-return ": INTEGER =" " =")
          (string #\newline)
          var-text
          "BEGIN"
          (string #\newline)
          body-text
          (string #\newline)
-         "END " name ";"
+         "END " (m3-ident (string->symbol name)) ";"
          (string #\newline))))))
+
+;; Convert the last (assign (ident "name") expr) to (return expr)
+;; in a procedure body. The CHP-3 convention is to assign the
+;; return value to the procedure name; M3 uses RETURN.
+(define (cast3c-convert-return body proc-name)
+  (cond
+    ((not (pair? body)) body)
+    ;; Direct assignment to proc name → return
+    ((and (eq? (car body) 'assign)
+          (pair? (cadr body))
+          (eq? (car (cadr body)) 'ident)
+          (equal? (cadr (cadr body)) proc-name))
+     `(return ,(caddr body)))
+    ;; Sequence: convert the last statement
+    ((eq? (car body) 'seq)
+     (let* ((stmts (cdr body))
+            (last (list-ref stmts (- (length stmts) 1)))
+            (converted (cast3c-convert-return last proc-name))
+            (init (take stmts (- (length stmts) 1))))
+       (cons 'seq (append init (list converted)))))
+    (else body)))
+
+;; Helper: take first n elements of a list
+(define (take lst n)
+  (if (<= n 0) '()
+      (cons (car lst) (take (cdr lst) (- n 1)))))
 
 ;; Compile a single formal parameter.
 ;; (formal "name" direction type)

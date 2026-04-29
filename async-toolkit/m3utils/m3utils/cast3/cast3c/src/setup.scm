@@ -37,6 +37,7 @@
 ;; Set by cast3c-compile-design! before per-process compilation.
 ;; Injected into the M3 output during do-m3!.
 (define *cast3c-procedure-text* "")
+(define *cast3c-func-tbl-populated* #f)
 
 ;; Comparison range functions for CHP-3.
 ;; These are defined in bigint.scm but may not survive mscheme's

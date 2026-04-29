@@ -1035,6 +1035,21 @@
     (cast3c-reset-records!)
     (cast3c-process-type-defs! design)
 
+    ;; Post-type-def: re-evaluate set-literal constants now that
+    ;; enum values are registered. Set constants like rtype_ops
+    ;; reference enum members (OP_SPECIAL etc.) which are only
+    ;; available after cast3c-process-type-defs!.
+    (set! *cast3c-constants*
+      (map (lambda (entry)
+             (if (and (pair? (cdr entry))
+                      (eq? (car (cdr entry)) 'set-literal))
+                 (let ((bitmask (cast3c-eval-set-literal (cdr entry))))
+                   (if (number? bitmask)
+                       (cons (car entry) bitmask)
+                       entry))
+                 entry))
+           *cast3c-constants*))
+
     ;; CHP-3: Compile procedure declarations from func-def nodes
     ;; at design level (before per-process split).
     (if (chp3-mode?)
