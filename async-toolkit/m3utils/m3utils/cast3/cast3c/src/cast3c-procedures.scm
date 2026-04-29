@@ -217,10 +217,8 @@
     ;; Built-in functions
     ((and (eq? (car expr) 'call)
           (member (cadr expr) '("b2i" "ord")))
-     ;; b2i(x) and ord(x) → ORD(x) in M3
-     ;; But in our integer representation, booleans are already 0/1,
-     ;; so b2i is identity. Just emit the argument.
-     (cast3c-emit-m3-expr (caddr expr)))
+     ;; b2i(x) → ORD(x) to convert BOOLEAN to Word.T
+     (string-append "ORD(" (cast3c-emit-m3-expr (caddr expr)) ")"))
 
     ;; Function call: (call "name" args...)
     ((eq? (car expr) 'call)
@@ -481,11 +479,11 @@
 
       ;; Variable declaration (should be hoisted, but handle inline too)
       ((eq? (car stmt) 'var-decl)
-       (string-append pad "VAR " (cadr stmt) ": INTEGER;"))
+       (string-append pad "VAR " (cadr stmt) ": Word.T;"))
 
       ;; Variable declaration with init: (var-decl-init name type expr)
       ((eq? (car stmt) 'var-decl-init)
-       (string-append pad "VAR " (cadr stmt) ": INTEGER := "
+       (string-append pad "VAR " (cadr stmt) ": Word.T := "
                       (cast3c-emit-m3-expr (cadddr stmt)) ";"))
 
       ;; Qualified call as statement: (call-qualified "Module" "proc" args...)
@@ -564,7 +562,7 @@
                            (string-append
                             (cast3c-join-strings
                              (map (lambda (vd)
-                                    (string-append "  VAR " (cadr vd) ": INTEGER;"))
+                                    (string-append "  VAR " (cadr vd) ": Word.T;"))
                                   var-decls)
                              (string #\newline))
                             (string #\newline))))
@@ -580,7 +578,7 @@
              (body-text (cast3c-emit-m3-stmt final-body 1)))
         (string-append
          "PROCEDURE " (m3-ident (string->symbol name)) "(" param-text ")"
-         (if has-return ": INTEGER =" " =")
+         (if has-return ": Word.T =" " =")
          (string #\newline)
          var-text
          "BEGIN"
@@ -618,17 +616,17 @@
 
 ;; Compile a single formal parameter.
 ;; (formal "name" direction type)
-;; - direction -> VALUE param (just name: INTEGER)
-;; + or +- direction -> VAR param (VAR name: INTEGER)
+;; - direction -> VALUE param (just name: Word.T)
+;; + or +- direction -> VAR param (VAR name: Word.T)
 (define (cast3c-compile-formal formal)
   (if (and (pair? formal) (eq? (car formal) 'formal))
       (let ((name (cadr formal))
             (dir  (caddr formal)))
         (case dir
-          ((-) (string-append name ": INTEGER"))
-          ((+) (string-append "VAR " name ": INTEGER"))
-          ((+-) (string-append "VAR " name ": INTEGER"))
-          (else (string-append name ": INTEGER"))))
+          ((-) (string-append name ": Word.T"))
+          ((+) (string-append "VAR " name ": Word.T"))
+          ((+-) (string-append "VAR " name ": Word.T"))
+          (else (string-append name ": Word.T"))))
       "(*bad-formal*)"))
 
 
