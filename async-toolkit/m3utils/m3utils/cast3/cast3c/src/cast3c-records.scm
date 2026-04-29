@@ -740,8 +740,8 @@
 ;; 8. Integration with cast3c-emit-m3-expr (field access / enum refs)
 ;; ===================================================================
 
-;; These functions extend cast3c-emit-m3-expr (in cast3c-procedures.scm)
-;; to handle field-access and enum-value expressions.
+;; These functions handle field-access and enum-value expressions
+;; in the M3 code generator.
 ;;
 ;; The integration works by providing helper functions that the main
 ;; emit function calls when it encounters these expression forms.

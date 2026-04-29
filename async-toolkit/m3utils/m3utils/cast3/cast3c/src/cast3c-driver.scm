@@ -300,9 +300,9 @@
   ;; persist across per-process compilations).
   (cast3c-register-builtins!)
   (let ((func-defs (cast3c-extract-func-defs sexp)))
-    ;; CHP-3 mode: func-defs are procedures — compile to real M3
-    ;; PROCEDUREs via cast3c-procedures.scm.  Do NOT register for
-    ;; inlining.  Only chp-task-def nodes go in the inline table.
+    ;; CHP-3 mode: func-defs are procedures — compiled as separate
+    ;; cspc compilation units (see procedure-compilation.tex).
+    ;; Tasks go in the func-tbl for inlining by inline.scm.
     ;; FCSP mode: all functions are inlined (original behavior).
     (if (not (chp3-mode?))
         (begin
@@ -1208,8 +1208,10 @@
 (define (cast3c-compile-sexp! sexp)
   ;; sexp is a (cast3-file ...) from cast3fe
 
-  ;; Step 0: Inline task calls (Phase D1+D2).
-  (let ((sexp (cast3c-inline-tasks sexp)))
+  ;; Step 0: Task inlining.
+  ;; TODO: register task defs in *the-func-tbl* and let inline.scm
+  ;; handle inlining (Phase D1+D2).  For now, pass sexp through unchanged.
+  (let ((sexp sexp))
 
   ;; Step 0a: Register constants (const-def) and substitute references.
   (cast3c-register-constants! sexp)
@@ -1264,15 +1266,10 @@
     ;; Normal CHP process — full cspc compilation pipeline.
     (begin
 
-    ;; Step 1b: Compile CHP-3 procedure declarations (Phase C1+C2).
-    (let ((proc-code (cast3c-compile-procedures sexp)))
-      (if (> (string-length proc-code) 0)
-          (begin
-            (display "cast3c: compiled procedure declarations")
-            (newline))
-          (begin
-            (display "cast3c: no procedure declarations found")
-            (newline)))
+    ;; Step 1b: Compile CHP-3 procedure declarations.
+    ;; TODO: per-procedure compilation loop through cspc pipeline
+    ;; (see procedure-compilation.tex, Section 2).
+    (let ((proc-code ""))
 
       ;; Step 2: Initialize cspc globals
       (cast3c-init-globals! proc-name)
