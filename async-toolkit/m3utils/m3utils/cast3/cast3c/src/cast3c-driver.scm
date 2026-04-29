@@ -1103,7 +1103,12 @@
 
 ;; Look up which record type a variable has
 (define (cast3c-var-record-type-map var-name var-map)
-  (let ((entry (assoc var-name var-map)))
+  ;; Try both symbol and string keys
+  (let ((entry (or (assoc var-name var-map)
+                   (assoc (if (symbol? var-name)
+                              (symbol->string var-name)
+                              (string->symbol var-name))
+                          var-map))))
     (if entry (cdr entry) #f)))
 
 ;; CHP-3 boolean normalization: convert all (boolean ...) type
@@ -1134,7 +1139,9 @@
 
 ;; Expand pack/unpack and member-access in a cspc body.
 (define (cast3c-expand-pack-unpack body)
-  (let ((var-map (cast3c-build-var-type-map body)))
+  ;; Merge body-level var-map with *cast3c-var-types* (from formals)
+  (let ((var-map (append *cast3c-var-types*
+                         (cast3c-build-var-type-map body))))
 
     (define (expand-stmt node)
       (cond
@@ -1522,7 +1529,10 @@
                                 (eq? (car formals-node) 'formals))
                             (for-each
                              (lambda (f)
-                               (let* ((fname (cadr f))
+                               (let* ((fname-raw (cadr f))
+                                      (fname (if (symbol? fname-raw)
+                                                 (symbol->string fname-raw)
+                                                 fname-raw))
                                       (rest (cddr f))
                                       ;; Skip direction if present
                                       (ftype (cond
@@ -1531,16 +1541,18 @@
                                                     (memq (car rest) '(- + +-)))
                                                (if (pair? (cdr rest)) (cadr rest) #f))
                                               (else (car rest)))))
-                                 ;; Check if type is a named record type
-                                 (if (and ftype (pair? ftype)
-                                          (or (eq? (car ftype) 'named-type)
-                                              (and (pair? ftype)
-                                                   (string? ftype))))
+                                 ;; Check if type is a named record type.
+                                 ;; After dequalification: (ident name) with symbol name.
+                                 ;; Before: (named-type "name") or string.
+                                 (if (and ftype (pair? ftype))
                                      (let ((type-name
                                             (cond
                                              ((eq? (car ftype) 'named-type)
                                               (cadr ftype))
-                                             ((string? ftype) ftype)
+                                             ((eq? (car ftype) 'ident)
+                                              (let ((n (cadr ftype)))
+                                                (if (symbol? n)
+                                                    (symbol->string n) n)))
                                              (else #f))))
                                        (if (and type-name
                                                 (assoc type-name *cast3c-record-types*))
@@ -2292,6 +2304,16 @@
                 ((and (pair? imp-name) (eq? (car imp-name) 'ident)
                       (string? (cadr imp-name)))
                  (set! imports (cons (cadr imp-name) imports))))))
+            ;; (from-import (ident "Module") "name1" "name2" ...)
+            ((from-import)
+             (let ((mod-ref (cadr node)))
+               (cond
+                ((string? mod-ref)
+                 (set! imports (cons mod-ref imports)))
+                ((and (pair? mod-ref) (eq? (car mod-ref) 'ident))
+                 (let ((n (cadr mod-ref)))
+                   (set! imports (cons (if (symbol? n) (symbol->string n) n)
+                                       imports)))))))
             ((interface-inst)
              ;; The generic name can be:
              ;; - a string (old format)
