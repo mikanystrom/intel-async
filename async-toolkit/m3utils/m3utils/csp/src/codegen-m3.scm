@@ -3343,7 +3343,13 @@
     (define (command)
       (m3-compile-write-stmt (indent-writer w "  ") pc (cadar p)))
 
-    (cond ((null? p) (w "END") (Wx.ToText wx)
+    (cond ((null? p)
+           ;; In procedure mode, emit ELSE with fatal error
+           ;; (no guard true is a runtime error in procedures).
+           (if *procedure-codegen-mode*
+               (w "ELSE" dnl
+                  "  Process.Halt(\"no guard true\")" dnl))
+           (w "END") (Wx.ToText wx)
            )
           
           ((eq? (caar p) 'else)
