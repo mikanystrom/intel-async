@@ -1,0 +1,46 @@
+// jal_stack.hex — JAL with stack frame (count10k pattern)
+// Expected output: 42 HALT
+//
+// 0x00: ori $sp, $zero, 0xFFFC    (set stack pointer)
+341DFFFC
+// 0x04: jal 0x20                   (call print42, word addr 8 = byte 0x20)
+0C000008
+// 0x08: nop (delay slot)
+00000000
+// 0x0C: addiu $v0, $zero, 10      (syscall halt)
+2402000A
+// 0x10: syscall
+0000000C
+// 0x14: nop
+00000000
+// 0x18: nop
+00000000
+// 0x1C: nop
+00000000
+// 0x20: print42 function
+// 0x20: addiu $sp, $sp, -8        (push frame)
+27BDFFF8
+// 0x24: sw $ra, 4($sp)            (save return address)
+AFBF0004
+// 0x28: sw $fp, 0($sp)            (save frame pointer)
+AFBE0000
+// 0x2C: move $fp, $sp             (or $fp, $sp, $zero)
+03A0F025
+// 0x30: addiu $a0, $zero, 42      (print 42)
+24040002A
+// 0x34: addiu $v0, $zero, 1       (syscall print_int)
+24020001
+// 0x38: syscall
+0000000C
+// 0x3C: move $sp, $fp             (or $sp, $fp, $zero — wrong, should be $ra restore)
+03C0E825
+// 0x40: lw $fp, 0($sp)            (restore fp)
+8FBE0000
+// 0x44: lw $ra, 4($sp)            (restore ra)
+8FBF0004
+// 0x48: nop (load delay)
+00000000
+// 0x4C: jr $ra                    (return)
+03E00008
+// 0x50: addiu $sp, $sp, 8         (pop frame — delay slot)
+27BD0008
