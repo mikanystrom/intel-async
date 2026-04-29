@@ -3944,6 +3944,139 @@
         )
 )
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;
+;; Procedure code generation.
+;;
+;; Compile a single-block procedure body to an M3 PROCEDURE declaration.
+;; Input: text9 from compile! (a one-element list containing the single
+;; block).  Output: M3 PROCEDURE text as a string.
+;;
+;; Unlike do-m3! (which emits Frame/Closure/Block/Build/Start for
+;; processes), this emits a simple PROCEDURE with stack-local VARs.
+;;
+
+(define (do-m3-procedure! proc-name proc-formals proc-ret-type)
+  ;;
+  ;; proc-name     : string (the procedure's name)
+  ;; proc-formals  : cast3fe formals node (not used yet for M3 formal
+  ;;                 emission -- that comes in a later phase)
+  ;; proc-ret-type : cast3fe return type (or '() for proper procedures)
+  ;;
+  ;; Assumes: text9 contains the compiled single-block result,
+  ;;          *proposed-types* is populated from compile6!,
+  ;;          *the-struct-tbl* is available.
+  ;;
+
+  (let* ((the-blocks text9)
+         (the-decls  (gen-decls the-blocks *proposed-types*))
+
+         ;; Build scope map: all variables are block scope (bare names).
+         ;; No ports, no process scope, no parallel-dummy.
+         (scope-tbl  (make-hash-table 100 atom-hash))
+         (all-refs   (apply append (map find-referenced-vars the-blocks)))
+         (_          (map (lambda (id)
+                           (scope-tbl 'add-entry! id 'block))
+                         all-refs))
+
+         ;; Build minimal process context
+         (symtab     (make-hash-table 100 atom-hash))
+         (_          (map (lambda (d)
+                           (let ((id   (get-var1-id d))
+                                 (type (get-var1-type d)))
+                             (symtab 'add-entry! id type)))
+                         the-decls))
+
+         ;; Empty cell-info (no ports)
+         (cell-info  '())
+         (port-tbl   (make-hash-table 1 atom-hash))
+
+         ;; Constants and arrays from analysis
+         (constants  (if *the-globals* *the-globals*
+                         (make-hash-table 1 atom-hash)))
+         (arrays     (if *the-arr-tbl* *the-arr-tbl*
+                         (make-hash-table 1 atom-hash)))
+
+         (pc (make-proc-context
+              symtab cell-info *the-struct-tbl*
+              scope-tbl port-tbl constants arrays))
+
+         ;; The single block
+         (blk (car the-blocks))
+         (the-code (cdr blk))  ;; strip the (label START) wrapper
+
+         ;; Variable declarations
+         (v1s  (map make-var1-decl
+                    all-refs
+                    (map (lambda (id)
+                           (let ((r (symtab 'retrieve id)))
+                             (if (eq? r '*hash-table-search-failed*)
+                                 '(integer #f #f () ())
+                                 r)))
+                         all-refs)))
+
+         ;; M3 identifier for procedure name
+         (m3-name (m3-ident (if (string? proc-name)
+                                (string->symbol proc-name)
+                                proc-name)))
+         )
+
+    ;; Build the output
+    (define wx (Wx.New))
+    (define (w . x) (Wx.PutText wx (apply string-append x)))
+
+    ;; PROCEDURE header (TODO: compile formals from cast3fe format)
+    (w "PROCEDURE " m3-name "(")
+    ;; formals will be emitted here in Phase 3b
+    (w ")")
+    (if (not (null? proc-ret-type))
+        (w " : Word.T"))  ;; TODO: proper M3 type from cast3fe type
+    (w " =" dnl)
+
+    ;; VAR section
+    (let ((var-decls (filter (lambda (v) (not (null? (get-var1-type v))))
+                             v1s)))
+      (if (not (null? var-decls))
+          (begin
+            (w "  VAR" dnl)
+            (for-each
+             (lambda (v)
+               (let* ((id (get-var1-id v))
+                      (ty (get-var1-type v))
+                      (m3t (m3-type ty)))
+                 (w "    " (m3-ident id) " : " m3t ";" dnl)))
+             var-decls))))
+
+    ;; BEGIN
+    (w "  BEGIN" dnl)
+
+    ;; Body statements
+    (let ((writer (indent-writer (suffix-writer w "") "    ")))
+      ;; Strip label/goto wrappers from the single block
+      (for-each
+       (lambda (stmt)
+         (let ((stype (if (pair? stmt) (car stmt) #f)))
+           (cond
+            ;; Skip label and goto nodes (bookends from pass 7)
+            ((eq? stype 'label) #f)
+            ((eq? stype 'goto) #f)
+            ;; Skip var1 nodes (already emitted in VAR section)
+            ((eq? stype 'var1) #f)
+            ;; Compile real statements
+            (else
+             (m3-compile-write-stmt writer pc stmt)))))
+       the-code))
+
+    ;; RETURN and END
+    (if (not (null? proc-ret-type))
+        (let ((result-id (m3-ident (if (string? proc-name)
+                                       (string->symbol proc-name)
+                                       proc-name))))
+          (w "    RETURN " result-id ";" dnl)))
+    (w "  END " m3-name ";" dnl)
+
+    (Wx.ToText wx)))
+
 (define (do-m3!)
   ;;
   ;; This is the main entry point for Modula-3 code generation.  We

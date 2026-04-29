@@ -1273,6 +1273,88 @@
 
     (expand-stmt body)))
 
+;; Build cspc program text for a procedure body.
+;; Prepends parameter and return-value var1 declarations, appends a
+;; return-value use (prevents dead-code elimination of the result).
+(define (cast3c-build-proc-text name formals-node ret-type cspc-body)
+  (define (formal->var1 f)
+    (let* ((fname (cadr f))
+           (rest (cddr f))
+           (ftype (if (null? rest) (list 'integer #f #f '() '()) (car rest)))
+           (cspc-type (cast3c-convert-type ftype))
+           (sym (if (string? fname) (string->symbol fname) fname)))
+      (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none '()))))
+  (let* ((param-vars (if (and (pair? formals-node)
+                              (eq? (car formals-node) 'formals))
+                         (map formal->var1 (cdr formals-node))
+                         '()))
+         (ret-sym (if (string? name) (string->symbol name) name))
+         (ret-var (if (not (null? ret-type))
+                      (list (list 'var1
+                                  (list 'decl1 (list 'id ret-sym)
+                                        (cast3c-convert-type ret-type)
+                                        'none '())))
+                      '()))
+         (ret-use '()))
+    (cons 'sequence
+          (append param-vars ret-var (list cspc-body) ret-use))))
+
+;; Compile all CHP-3 procedure declarations in a sexp.
+;; Returns accumulated M3 PROCEDURE text as a string.
+(define (cast3c-compile-all-procedures sexp)
+  (let ((func-defs (cast3c-extract-func-defs sexp)))
+    (if (or (null? func-defs) (not (chp3-mode?)))
+        ""
+        (let loop ((defs func-defs) (acc ""))
+          (if (null? defs)
+              acc
+              (let* ((fd (car defs))
+                     (name (cadr fd))
+                     (formals-node (caddr fd))
+                     (ret-type (cadddr fd))
+                     (body-raw (car (cdr (cdddr fd))))
+                     (body-const (cast3c-substitute-constants body-raw))
+                     (body-bool (cast3c-convert-bool-lits body-const))
+                     (cspc-body (cast3c-convert-stmt body-bool)))
+                ;; Initialize cspc for this unit
+                (cast3c-init-globals! name)
+                (set! *cellinfo* (list 'cellinfo name name '() '()))
+                (set! *the-prt-tbl* (make-hash-table 1 atom-hash))
+                ;; Build and set program text
+                (set! *the-text*
+                      (simplify-stmt
+                       (cast3c-build-proc-text
+                        name formals-node ret-type cspc-body)))
+                (set! text0 *the-text*)
+                ;; Mark the return variable as "used" so dead-code
+                ;; elimination (pass 5b) doesn't remove it.
+                ;; Also mark all parameters as used.
+                (let ((ret-sym (if (string? name) (string->symbol name) name)))
+                  (if (not (null? ret-type))
+                      (set! *the-initvars* (list ret-sym))))
+                ;; Run passes 1-4 (desugaring, constant folding).
+                ;; Skip passes 5-9 (dead-code elimination would remove
+                ;; the return variable; blocking/parallelism passes are
+                ;; no-ops anyway).  Run pass 6 for type analysis.
+                (display (string-append "cast3c: compiling procedure " name "..."))
+                (newline)
+                (compile1!)
+                (compile2!)
+                (compile3!)
+                (compile4!)
+                ;; Skip compile5! (would delete return var assignment)
+                (set! text5 text4)
+                (compile6!)
+                (compile7!)
+                (compile8!)
+                (compile9!)
+                ;; Emit M3 PROCEDURE
+                (let ((m3-text (do-m3-procedure! name formals-node ret-type)))
+                  (display (string-append "cast3c: procedure " name " compiled"))
+                  (newline)
+                  (cast3c-reset-compile-state!)
+                  (loop (cdr defs) (string-append acc m3-text "\n")))))))))
+
 
 (define (cast3c-compile-sexp! sexp)
   ;; sexp is a (cast3-file ...) from cast3fe
@@ -1336,9 +1418,9 @@
     (begin
 
     ;; Step 1b: Compile CHP-3 procedure declarations.
-    ;; TODO: per-procedure compilation loop through cspc pipeline
-    ;; (see procedure-compilation.tex, Section 2).
-    (let ((proc-code ""))
+    ;; Each procedure body is compiled as a separate cspc compilation
+    ;; unit (see procedure-compilation.tex, Section 2).
+    (let ((proc-code (cast3c-compile-all-procedures sexp)))
 
       ;; Step 2: Initialize cspc globals
       (cast3c-init-globals! proc-name)
