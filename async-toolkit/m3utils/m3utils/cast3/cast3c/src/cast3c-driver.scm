@@ -392,7 +392,10 @@
                                         (string->symbol name) name))
                           (formals '(()))
                           (ret-type-raw (cadddr fd))
-                          (ret-type (if (null? ret-type-raw)
+                          (is-void-raw (or (null? ret-type-raw)
+                                          (and (pair? ret-type-raw)
+                                               (eq? (car ret-type-raw) 'void-type))))
+                          (ret-type (if is-void-raw
                                        '()
                                        (cast3c-convert-type ret-type-raw)))
                           (skeleton `(function ,sym-name ,formals
@@ -1302,12 +1305,15 @@
 (define (cast3c-build-proc-text name formals-node ret-type cspc-body)
   (let* ((param-vars (cast3c-build-param-var1s formals-node))
          (ret-sym (if (string? name) (string->symbol name) name))
-         (ret-var (if (not (null? ret-type))
+         (is-void (or (null? ret-type)
+                      (and (pair? ret-type)
+                           (eq? (car ret-type) 'void-type))))
+         (ret-var (if is-void
+                      '()
                       (list (list 'var1
                                   (list 'decl1 (list 'id ret-sym)
                                         (cast3c-convert-type ret-type)
-                                        'none '())))
-                      '())))
+                                        'none '()))))))
     (cons 'sequence (append param-vars ret-var (list cspc-body)))))
 
 ;; Build var1 nodes for parameters (type declarations for the pipeline).

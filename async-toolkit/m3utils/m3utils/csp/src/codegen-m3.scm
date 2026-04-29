@@ -3954,6 +3954,11 @@
 ;; When #t, scratch variables use bare names instead of frame.X.
 (define *procedure-codegen-mode* #f)
 
+;; Check if a return type represents a proper procedure (no return).
+(define (void-return-type? rt)
+  (or (null? rt)
+      (and (pair? rt) (eq? (car rt) 'void-type))))
+
 ;; Return the scratch variable prefix.  In process mode: "frame."
 ;; In procedure mode: "" (bare local variables).
 (define (m3-scratch-prefix)
@@ -4083,7 +4088,7 @@
                 (loop (cdr fs) #f)))))
     (w ")")
     ;; Return type
-    (if (not (null? proc-ret-type))
+    (if (not (void-return-type? proc-ret-type))
         (let ((ret-sym (if (string? proc-name)
                            (string->symbol proc-name) proc-name)))
           (let ((proposed (if *proposed-types*
@@ -4140,7 +4145,7 @@
        the-code))
 
     ;; RETURN and END
-    (if (not (null? proc-ret-type))
+    (if (not (void-return-type? proc-ret-type))
         (let ((result-id (m3-ident (if (string? proc-name)
                                        (string->symbol proc-name)
                                        proc-name))))
