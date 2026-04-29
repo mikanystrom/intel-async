@@ -1507,8 +1507,20 @@
 ;; Compile all CHP-3 procedure declarations in a sexp.
 ;; Returns accumulated M3 PROCEDURE text as a string.
 (define (cast3c-compile-all-procedures sexp)
-  (let ((func-defs (append (cast3c-extract-func-defs sexp)
-                           *chp-local-proc-defs*)))
+  (let ((func-defs
+         ;; Filter out func-defs with skeleton bodies (already
+         ;; registered as skeletons, no body to compile).
+         ;; Also filter out func-forwards (interface declarations,
+         ;; no body).
+         (filter (lambda (fd)
+                   (let ((body (if (> (length fd) 4)
+                                  (car (cdr (cdddr fd)))
+                                  #f)))
+                     (and body
+                          (not (and (pair? body)
+                                   (eq? (car body) 'procedure-skeleton))))))
+                 (append (cast3c-extract-func-defs sexp)
+                         *chp-local-proc-defs*))))
     (set! *chp-local-proc-defs* '())  ;; consume them
     (if (or (null? func-defs) (not (chp3-mode?)))
         ""
