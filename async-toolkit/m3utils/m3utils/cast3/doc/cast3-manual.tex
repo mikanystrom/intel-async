@@ -42,9 +42,6 @@
 \makeindex[name=syntax, title={Syntax Index}]
 \makeindex[name=general, title={General Index}]
 
-% Change tracking
-\usepackage{changes}
-
 % Hyperlinks
 \usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
             urlcolor=blue]{hyperref}
@@ -478,12 +475,10 @@ The following decisions supersede the original draft manual:
   port carrying two directions imposes hidden synchronization
   that the formal semantics cannot capture.
 
-\item \replaced{\textbf{Call-by-reference for \texttt{+} and \texttt{+-} parameters}
+\item \textbf{Call-by-reference for \texttt{+} and \texttt{+-} parameters}
   (M3 \texttt{VAR} semantics), departing from FCSP's value-result.
   The formal is an alias for the actual.  Modifications are visible
-  immediately, not at function epilog.  Exact type match required.}{\textbf{Call-by-reference for \op{+} parameters.}
-  Output parameters (\op{+}) are passed by reference.
-  Exact type match required (no coercion).}
+  immediately, not at function epilog.  Exact type match required.
 
 \item \textbf{Modules have no parameter list.}
   Parameters come from the like-named interface.
@@ -502,11 +497,11 @@ The following decisions supersede the original draft manual:
 \item \textbf{FROM I IMPORT X supported.}
   Selective import brings a single name into scope unqualified.
 
-\item \added{\textbf{Type system orthogonal to module system.}
+\item \textbf{Type system orthogonal to module system.}
   Type rules (declaration, revelation, subtyping, equivalence) do
   not depend on whether a declaration appears in an interface or a
   module.  The module system controls visibility; the type system
-  controls semantics.}
+  controls semantics.
 \end{enumerate}
 
 \section{Intentional Departures from M3 and FCSP}
@@ -552,20 +547,20 @@ The following FCSP~\cite{fcsp} features are absent or different:
 % ADDED: Observable differences from FCSP aliasing consequences
 \subsection{Observable Differences from FCSP: Aliasing Consequences}
 
-\added{The call-by-reference semantics of \texttt{+} and \texttt{+-}
+The call-by-reference semantics of \texttt{+} and \texttt{+-}
 parameters (M3 \texttt{VAR}) differ observably from FCSP's
-value-result:}
+value-result:
 \begin{itemize}[nosep]
-\item \added{Modifications through \texttt{+-} are visible immediately
-  through any alias, not deferred to function epilog.}
-\item \added{Passing the same variable to two \texttt{+-} formals
+\item Modifications through \texttt{+-} are visible immediately
+  through any alias, not deferred to function epilog.
+\item Passing the same variable to two \texttt{+-} formals
   creates two aliases to the same storage.  Mutations through
-  one are immediately visible through the other.}
-\item \added{Intermediate states are observable by nested procedures
-  that close over the aliased variable.}
-\item \added{Partial modifications survive exceptions (no rollback).}
+  one are immediately visible through the other.
+\item Intermediate states are observable by nested procedures
+  that close over the aliased variable.
+\item Partial modifications survive exceptions (no rollback).
 \end{itemize}
-\added{These are the intended M3 \texttt{VAR} semantics, not bugs.}
+These are the intended M3 \texttt{VAR} semantics, not bugs.
 
 \section{Notation}
 
@@ -603,8 +598,8 @@ The elaborator begins with an externally specified \emph{root
 module} (given on the command line or by a build script).  Only
 modules and interfaces reachable from the root --- via imports
 and parameter expressions --- are elaborated.
-\added{An interface or module is \emph{reachable} if it is imported
-(directly or transitively) by the root module.}
+An interface or module is \emph{reachable} if it is imported
+(directly or transitively) by the root module.
 
 Elaboration is demand-driven.  When the elaborator encounters a
 reference to an interface or a call to a procedure defined in
@@ -743,12 +738,12 @@ type        unpack      val         var       wait
 
 Integer literals have unbounded precision.
 
-\added{The based literal form follows Modula-3: \texttt{Base\_Digits},
+The based literal form follows Modula-3: \texttt{Base\_Digits},
 where \texttt{Base} is a decimal integer in the range 2--36 and
 \texttt{Digits} is a non-empty sequence drawn from
 \texttt{0}--\texttt{9}, \texttt{a}--\texttt{z}, \texttt{A}--\texttt{Z},
 whose values are all less than \texttt{Base}.  For example,
-\texttt{16\_FF} denotes 255 and \texttt{2\_1010} denotes 10.}
+\texttt{16\_FF} denotes 255 and \texttt{2\_1010} denotes 10.
 
 \subsection{Boolean Literals}
 \index[syntax]{literal!boolean}
@@ -788,12 +783,12 @@ Escape sequences (following FCSP~\cite{fcsp}):
 Token & Meaning \\
 \midrule
 \op{+} \op{-} \op{*} \op{/} \op{\%} & Arithmetic / string concatenation \\
- & \added{(\S\ref{sec:plus-op}: \texttt{+} polymorphic across int and string)} \\
+ & (\S\ref{sec:plus-op}: \texttt{+} polymorphic across int and string) \\
 \keyword{div} \keyword{mod} & Floored division / remainder \\
 \op{**} & Exponentiation (right-associative) \\
 \op{=} \op{\#} \op{<} \op{>} \op{<=} \op{>=} & Comparison \\
 \op{\&} \op{|} \op{\^{}} \op{\~{}} & Bitwise \\
- & \added{(\S\ref{sec:bitwise-logical}: polymorphic across int and bool)} \\
+ & (\S\ref{sec:bitwise-logical}: polymorphic across int and bool) \\
 \op{<<} \op{>>} & Shift \\
 \op{\&\&} \op{||} & Short-circuit logical and/or \\
 \op{(? ... )} & Conditional expression \\
@@ -854,8 +849,7 @@ the range.  Out-of-range assignment is a checked runtime error.
 
 Unbounded \keyword{nat} (no brackets) is available everywhere:
 local variables, procedure parameters, ghost variables, constants.
-\deleted{All expressions compute in unbounded integer; the storage type
-at assignment determines checking.}
+
 
 \subsection{Checked Integers: \keyword{int[lo..hi]}}
 \index[general]{type!int}
@@ -870,7 +864,7 @@ int[W]          (* sugar for int[-2**(W-1) .. 2**(W-1)-1] *)
 
 Signed variant of \keyword{nat}.  Same checked overflow behavior.
 
-\added{Example:}
+Example:
 \begin{lstlisting}
 var temperature : int[-40..125];
 var offset : int[8];              (* sugar for int[-128..127] *)
@@ -888,8 +882,8 @@ bits[W]         (* W-bit unsigned, wraps on overflow *)
 
 Assignment to a \keyword{bits} variable truncates the value to
 $W$ bits (modular reduction mod~$2^W$).  No runtime error.
-$W$ may be any non-negative integer\replaced{, including zero}{, not just powers of~2}.
-\added{\texttt{bits[0]} has one value (0).}
+$W$ may be any non-negative integer, including zero.
+\texttt{bits[0]} has one value (0).
 Unqualified \keyword{bits} (without brackets) is an error;
 the width parameter is always required.
 
@@ -910,7 +904,7 @@ sbits[W]        (* W-bit signed two's complement, wraps *)
 
 Signed variant of \keyword{bits}.  Wraps on overflow.
 
-\added{Example:}
+Example:
 \begin{lstlisting}
 var signed_val : sbits[16] := -1;  (* wraps on overflow *)
 \end{lstlisting}
@@ -995,8 +989,8 @@ unbounded \keyword{int}.
 
 \keyword{pack}/\keyword{unpack} and \keyword{represents}
 encodings require fixed-width types.  Synthesis requires all
-port types to be fixed-width.  \added{Synthesis targets physical
-wires with fixed widths.}  The language does not restrict
+port types to be fixed-width.  Synthesis targets physical
+wires with fixed widths.  The language does not restrict
 ports and channels to fixed-width types --- a specification-level
 design may use unbounded integers on channels.  The synthesizer
 enforces the restriction, not the elaborator.
@@ -1050,7 +1044,7 @@ When types differ, the following rules apply
   must match).
 \item \textbf{Arrays}: same shape and assignable element types.
   Overlapping subarray assignment behaves as if a temporary
-  copy is made.  \added{This ``as-if-copy'' rule applies to
+  copy is made.  This ``as-if-copy'' rule applies to
   the \texttt{:=} operator on arrays, not to parameter binding.
   Binding a \texttt{+-}/\texttt{+} formal to an actual does NOT
   copy --- it aliases.  The ``as-if-copy'' rule applies when the
@@ -1058,7 +1052,7 @@ When types differ, the following rules apply
   procedure body.  This is an implementation obligation for all
   backends, including the interpreter, which must handle
   overlapping copies explicitly (e.g., via a temporary or by
-  choosing copy direction).}
+  choosing copy direction).
 \item \textbf{Enumerations}: same enum type only.
 \end{itemize}
 
@@ -1131,7 +1125,7 @@ are legal.  Built-in operations:
 \op{pred(e)} & Predecessor \\
 \op{ord(e)} & Ordinal position (0-based integer) \\
 \op{val(n, T)} & Integer $n$ to enumeration value of type $T$ \\
-\added{\texttt{number(T)}} & \added{Number of values in enumeration type $T$} \\
+\texttt{number(T)} & Number of values in enumeration type $T$ \\
 \end{tabular}
 \end{center}
 
@@ -1172,15 +1166,15 @@ Conversion: \op{rep(e, T)} (abstract to representation),
 type irq_set = set of irq;
 \end{lstlisting}
 
-\replaced{A subset of an ordinal type (enumeration or integer subrange)}{A subset of an enumeration} (cf.\ M3 Reference \S2.2.4).
+A subset of an ordinal type (enumeration or integer subrange) (cf.\ M3 Reference \S2.2.4).
 Operations: \op{+}~(union), \op{-}~(difference),
 \op{*}~(intersection), \op{=} and \op{\#}~(comparison),
 \texttt{in}~(membership test), \texttt{\{\}}~(empty set).
 All array/record/set type combinations are legal.
-\added{The base type of a set must be an ordinal type (enumeration
+The base type of a set must be an ordinal type (enumeration
 or integer subrange) whose bounds are known at elaboration time.
 Sets are static subsets of their base type, not runtime-computed
-collections.}
+collections.
 
 \subsection{Set constants for opcode classification}
 
@@ -1228,25 +1222,25 @@ be open in some dimensions and fixed in others:
 \texttt{array of array [0..3] of nat[8]}.
 
 For multidimensional arrays, \texttt{a[i, j]} is shorthand for
-\texttt{a[i][j]} (partial indexing returns a sub-array\added{;
+\texttt{a[i][j]} (partial indexing returns a sub-array;
 the result is a writable designator into contiguous storage,
-suitable for \texttt{+-}/\texttt{+} parameter passing}).
+suitable for \texttt{+-}/\texttt{+} parameter passing).
 
-\added{\texttt{number(a)} returns the number of elements in array
+\texttt{number(a)} returns the number of elements in array
 \texttt{a} (or the number of values in an ordinal type \texttt{T}
 when written \texttt{number(T)}).  Following M3's \texttt{NUMBER}
 (SRC-RR-52~\cite{srcrr52}~\S6, p.~46).  \texttt{first(a)}
-and \texttt{last(a)} query the first and last index values.}
+and \texttt{last(a)} query the first and last index values.
 
-\added{Open array types are permitted as formal parameter types.
+Open array types are permitted as formal parameter types.
 An open array formal is always indexed from~0 to
 \texttt{number(a) - 1}, regardless of the index type of the
 actual.  If the actual is \texttt{array Color of int}
 (enum-indexed), the open formal sees it as
 \texttt{array [0..number(Color)-1] of int}.  The original
-index type is erased (following M3, SRC-RR-52~\cite{srcrr52}~\S2, p.~5).}
+index type is erased (following M3, SRC-RR-52~\cite{srcrr52}~\S2, p.~5).
 
-\added{Example:}
+Example:
 \begin{lstlisting}
 procedure sum(-a : array of nat) : nat =
 var s : nat := 0;
@@ -1256,7 +1250,7 @@ begin
 end sum;
 \end{lstlisting}
 
-\added{\textbf{Range slicing.}
+\textbf{Range slicing.}
 \texttt{a[lo..hi]} (from FCAST) produces a designator into a
 contiguous slice of array \texttt{a} from index \texttt{lo}
 through \texttt{hi} inclusive.  The result type is
@@ -1264,14 +1258,14 @@ through \texttt{hi} inclusive.  The result type is
 writable.  The semantics follow M3's
 \texttt{SUBARRAY(a, lo, hi - lo + 1)} exactly
 (SRC-RR-52~\cite{srcrr52}~\S6, p.~39); only the syntax differs.
-FCSP does not have range slicing.}
+FCSP does not have range slicing.
 
-\added{\textbf{Interaction between dimensional and range slicing.}
+\textbf{Interaction between dimensional and range slicing.}
 \texttt{a[3][10..20]} is a contiguous designator (OK for
 \texttt{+-}/\texttt{+} parameters).
 \texttt{a[2..5][10..20]} is \emph{not} contiguous in memory
 (illegal for \texttt{+-}/\texttt{+} parameters, legal for
-\texttt{-} parameters where a copy is made).}
+\texttt{-} parameters where a copy is made).
 
 Arrays may be indexed by an enumeration type (following M3):
 
@@ -1362,8 +1356,7 @@ type T <: process (
 This is the same \texttt{array [...] of T} construct used for
 variables and record fields.  No special port-array syntax exists.
 Single-port carrying array data is also \texttt{array of T}, but
-applied to the data type (not to \texttt{port T})\deleted{; ports normally
-carry scalars or records, so this is uncommon}.
+applied to the data type (not to \texttt{port T}).
 
 \section{Named and Qualified Types}
 
@@ -1374,9 +1367,8 @@ var y : HalfFP.fp_struct;  (* qualified type *)
 
 Qualified types access exports of imported interfaces via dot.
 
-\replaced{Additional types (\keyword{ghost\_seq of}, \keyword{ghost\_set of},
-\keyword{ghost\_map from}~$K$~\keyword{to}~$V$, \keyword{ghost\_option})}{Additional types (\keyword{seq of}, \keyword{set of},
-\keyword{map from}~$K$~\keyword{to}~$V$, \keyword{option})}
+Additional types (\keyword{ghost\_seq of}, \keyword{ghost\_set of},
+\keyword{ghost\_map from}~$K$~\keyword{to}~$V$, \keyword{ghost\_option})
 are available only for ghost variables;
 see~\S\ref{ch:ghost}.
 
@@ -1421,7 +1413,7 @@ ports as $Q$, with matching directions and compatible types.
 No extra ports are allowed --- unconnected ports are dangling
 wires, which is a design error.
 
-\added{%
+%
 Port compatibility follows from assignment compatibility.
 An output port of type~\texttt{T} can connect to an input port of
 type~\texttt{U} if \texttt{T} is assignable to~\texttt{U}.  The same
@@ -1431,7 +1423,7 @@ Mismatches that would cause information loss (e.g., a \texttt{nat[16]}
 output connected to a \texttt{nat[8]} input) create a proof obligation
 for the designer to show that the values in practice fit the target
 range.
-}
+
 
 Port renaming is handled by explicit mapping in partial
 revelations: \texttt{reveal T <: Q.T (R => ReadPort)}.
@@ -1492,16 +1484,16 @@ An interface may contain:
 \begin{enumerate}
 \item \keyword{type} declarations --- concrete or opaque
 
-\added{Opaque process types (\texttt{type T <: process (...)}) are the most
-common form of opaque type declaration in interfaces.}
+Opaque process types (\texttt{type T <: process (...)}) are the most
+common form of opaque type declaration in interfaces.
 
 \item \keyword{const} declarations
-\item \keyword{var} declarations \added{--- read-write
+\item \keyword{var} declarations --- read-write
   elaboration-time variables, accessible to any importer.
   Variable initializations must be constant expressions
   (following M3~\cite{srcrr52}~\S5, p.~33).
   The module's \keyword{begin}...\keyword{end} body may
-  assign non-constant values at initialization time.}
+  assign non-constant values at initialization time.
 \item \keyword{reveal} --- partial revelations (see~\S\ref{sec:reveal})
 \item \keyword{procedure} signatures (no body)
 \item \keyword{task} signatures (no body)
@@ -1545,22 +1537,22 @@ Non-process opaque types are not supported.
 \index[general]{subtyping!process type}
 \index[general]{task!inheritance}
 
-\added{An opaque process type may name an existing process type as its
-bound:}
+An opaque process type may name an existing process type as its
+bound:
 
 \begin{lstlisting}
 type T <: Buffer(W).T;
 \end{lstlisting}
 
-\added{T inherits the ports and tasks of its bound.  The module providing
+T inherits the ports and tasks of its bound.  The module providing
 T's body may add new tasks or override inherited tasks, but may not
 add ports.  This is analogous to M3's object type inheritance
 (SRC-RR-52~\cite{srcrr52} \S2.2.9): ports correspond to data fields
 (fixed by the type declaration), tasks correspond to methods
-(overridable by subtypes).}
+(overridable by subtypes).
 
-\added{The anonymous form \texttt{type T <: process (...)} remains
-legal --- it is the base case, analogous to M3's \texttt{ROOT}.}
+The anonymous form \texttt{type T <: process (...)} remains
+legal --- it is the base case, analogous to M3's \texttt{ROOT}.
 % END ADDED (#20)
 
 \section{Example}
@@ -1663,8 +1655,8 @@ is expected.
 
 Port mapping (\texttt{R => ReadPort}) allows renaming when the
 partial reveal claims subtype relationship with different port
-names.  \added{Multiple port mappings are supported, separated by
-commas: \texttt{(R => ReadPort, W => WritePort)}.}
+names.  Multiple port mappings are supported, separated by
+commas: \texttt{(R => ReadPort, W => WritePort)}.
 
 \subsection{Where Revelations Appear}
 
@@ -1761,19 +1753,18 @@ Rules:
   may claim this.''
 \end{itemize}
 
-\added{Type revelations (\keyword{reveal}) are not restricted
+Type revelations (\keyword{reveal}) are not restricted
 to the backing module.  A \keyword{reveal} may appear in any
 interface or module where the opaque type name is visible.
 The module system controls visibility; the type system controls
-semantics.  The two are orthogonal.}
+semantics.  The two are orthogonal.
 
 \subsection{Module-Private Declarations}
 % was: Constant and Procedure Visibility
 
-\replaced{Any declaration (constant, type, procedure, or variable)
+Any declaration (constant, type, procedure, or variable)
 that appears only in a module and not in any exported interface
-is private to that module.}{A \keyword{const} defined only in a module is private to that
-module.}  Interface constants have their value at the declaration
+is private to that module.  Interface constants have their value at the declaration
 site; a module cannot provide a value for a \keyword{const}
 declared in an exported interface.  For computed elaboration-time
 values, use \keyword{var} in the interface and assign in the
@@ -1867,8 +1858,8 @@ end WordFIFO.
 The additional declarations are merged with the parent's exports.
 The body sees the parent's types, constants, and procedure
 signatures with parameters fully resolved.
-\added{Additional declarations in a derived interface \emph{extend}
-the parent; they may not override parent declarations.}
+Additional declarations in a derived interface \emph{extend}
+the parent; they may not override parent declarations.
 
 \subsection{Interface Parameters and Implementation Polymorphism}
 
@@ -1882,15 +1873,13 @@ interface Pipeline(W : nat; Buf : interface);
 end Pipeline.
 \end{lstlisting}
 
-\replaced{Interface parameters need not be fully instantiated
+Interface parameters need not be fully instantiated
 (concrete).  A generic interface can be passed as an interface
 parameter; the client uses it syntactically correctly within
 its body, parameterizing it as needed.  Derivation also works:
 deriving from a generic with arguments produces a concrete
 interface, which can likewise be passed.  This composes
-naturally:}{Deriving from a generic with parameters produces a concrete
-interface, which can then be passed as an interface parameter
-to another generic.  This composes naturally:}
+naturally:
 
 \begin{lstlisting}
 (* FastPipe.cast3 *)
@@ -1906,16 +1895,11 @@ interface MinimalPipe = Pipeline(8, WireBuffer(8));
 end MinimalPipe.
 \end{lstlisting}
 
-\replaced{Here \texttt{SkidBuffer(8, 2)} is a derivation that produces
+Here \texttt{SkidBuffer(8, 2)} is a derivation that produces
 a concrete interface, passed as the \texttt{Buf} parameter to
 \texttt{Pipeline}.  But \texttt{Buf} could equally be a generic
 interface --- the client would then parameterize it within its own
-body.  No special nesting mechanism is needed.}{Here \texttt{SkidBuffer(8, 2)} is a derivation that produces
-a concrete interface; that concrete interface is passed as the
-\texttt{Buf} parameter to \texttt{Pipeline}.  No special nesting
-mechanism is needed --- it follows from the rule that a derived
-interface is a concrete interface and interface parameters accept
-concrete interfaces.}
+body.  No special nesting mechanism is needed.
 
 \section{Modules and Parameters}
 
@@ -1972,7 +1956,7 @@ No repetition, no renaming, no ambiguity.
 \index[general]{generic!substitution}
 \index[general]{substitution!semantic}
 
-\replaced{CHP-3 uses semantic substitution: actual parameters are
+CHP-3 uses semantic substitution: actual parameters are
 bound to formals in a new scope, and the resulting scope is
 type-checked.  M3 uses textual substitution for generics
 (the generic body is copied with formal names replaced by
@@ -1980,10 +1964,7 @@ actual names; see SRC-RR-52~\cite{srcrr52}~\S5, p.~32).
 Semantic substitution is necessary in CHP-3 because interface
 parameters may themselves be parameterized (e.g.,
 \texttt{SkidBuffer(8, 2)} as an actual), which cannot be
-expressed as textual name replacement.}{CHP-3 uses semantic substitution (not textual substitution as
-in M3).  Actual parameters are bound to formals; the resulting
-scope is type-checked.  Semantic substitution is necessary because CHP-3 allows
-parameterized interfaces as actuals.}
+expressed as textual name replacement.
 
 
 %======================================================================
@@ -2080,51 +2061,56 @@ A \keyword{procedure} is a computation with no port access
 \label{sec:proc-restrict}
 \index[general]{procedure!restrictions}
 
-\added{Procedures may not contain any blocking operation (\S\ref{sec:blocking}),
+Procedures may not contain any blocking operation (\S\ref{sec:blocking}),
 directly or transitively.  Specifically, a procedure body
-may not contain:}
+may not contain:
 
 \begin{itemize}[nosep]
-\item \added{Send or receive (including receive expressions)}
-\item \added{Probe --- although probe is non-blocking, it observes the state
+\item Send or receive (including receive expressions)
+\item Probe --- although probe is non-blocking, it observes the state
   of concurrent channel communication, making the procedure's result
   dependent on scheduler state.  This violates the ``pure computation''
-  property of procedures.}
-\item \added{Wait}
-\item \added{Parallel composition}
-\item \added{Task calls}
+  property of procedures.
+\item Wait
+\item Parallel composition
+\item Task calls
 \end{itemize}
 
-\added{A procedure body may contain:}
+Procedure parameters may not have port types or shared types.
+A port-typed parameter would give the procedure access to
+channel operations; a shared-typed parameter would tie it to
+concurrent state.  Both violate the pure-computation property.
+
+A procedure body may contain:
 
 \begin{itemize}[nosep]
-\item \added{Assignment (\texttt{:=})}
-\item \added{Sequential composition (\texttt{;})}
-\item \added{Selection (\texttt{[ g -> S ]}, \texttt{\#[ g -> S ]}) --- but if no guard
+\item Assignment (\texttt{:=})
+\item Sequential composition (\texttt{;})
+\item Selection (\texttt{[ g -> S ]}, \texttt{\#[ g -> S ]}) --- but if no guard
   is true at the point of execution, it is a \textbf{fatal runtime error}
   (not a suspension).  In a task or process body, the same situation
-  causes suspension; in a procedure, there is no scheduler to yield to.}
-\item \added{Repetition (\texttt{*[ g -> S ]}, \texttt{*[ S ]})}
-\item \added{Local variable and constant declarations}
-\item \added{Procedure calls (not task calls)}
-\item \added{Expressions (arithmetic, comparison, bitwise, field access, array access)}
-\item \added{\texttt{print} (for debugging)}
-\item \added{\texttt{assert} (for verification)}
-\item \added{\texttt{skip}}
+  causes suspension; in a procedure, there is no scheduler to yield to.
+\item Repetition (\texttt{*[ g -> S ]}, \texttt{*[ S ]})
+\item Local variable and constant declarations
+\item Procedure calls (not task calls)
+\item Expressions (arithmetic, comparison, bitwise, field access, array access)
+\item \texttt{print} (for debugging)
+\item \texttt{assert} (for verification)
+\item \texttt{skip}
 \end{itemize}
 
-\added{This restriction is what enables procedures to compile to
+This restriction is what enables procedures to compile to
 native M3 \texttt{PROCEDURE} calls on the runtime stack.  The CHP
 scheduler's yield/resume mechanism does not cross M3 stack
-frames.}
+frames.
 
-\added{The elaborator enforces these restrictions statically.}
+The elaborator enforces these restrictions statically.
 
-\added{Procedures compile to real M3 \texttt{PROCEDURE} calls.
+Procedures compile to real M3 \texttt{PROCEDURE} calls.
 \texttt{+} and \texttt{+-} parameters become M3 \texttt{VAR}
 formals; \texttt{-} parameters become M3 \texttt{VALUE} formals.
 This distinction from tasks (which are inlined) is a requirement
-of the compilation model, not an optimization choice.}
+of the compilation model, not an optimization choice.
 
 \subsection{Declaration Sites}
 
@@ -2180,7 +2166,7 @@ procedure decode(-a : nat; +result : nat; +-mem : dmem_t) : bool;
 \begin{itemize}[nosep]
 \item \op{-} (value / in): passed by value.  Callee gets a local copy
   and \emph{can} modify it (changes do not affect the caller).
-\item \replaced{\op{+} (out): the formal is an \emph{alias} for the actual
+\item \op{+} (out): the formal is an \emph{alias} for the actual
   (M3 \texttt{VAR} semantics; see SRC-RR-52~\cite{srcrr52}~\S3, p.~19).
   Exact type match required.
   In the procedure prolog, the aliased variable is initialized
@@ -2189,9 +2175,8 @@ procedure decode(-a : nat; +result : nat; +-mem : dmem_t) : bool;
   on \texttt{+} formals, following M3 (SRC-RR-52~\cite{srcrr52}~\S2, p.~10).
   The actual must be a writable designator (variable, array element,
   record field, or range slice).  Expressions and literals are
-  not permitted.}{\op{+} (out): passed by reference.  Callee must assign
-  before returning.  Exact type match required.}
-\item \replaced{\op{+-} (VAR / in-out): the formal is an \emph{alias}
+  not permitted.
+\item \op{+-} (VAR / in-out): the formal is an \emph{alias}
   for the actual (M3 \texttt{VAR} semantics;
   see SRC-RR-52~\cite{srcrr52}~\S3, p.~19).  Callee may read and modify.
   Exact type match required.  No prolog initialization --- the callee
@@ -2200,18 +2185,16 @@ procedure decode(-a : nat; +result : nat; +-mem : dmem_t) : bool;
   on \texttt{+-} formals, following M3 (SRC-RR-52~\cite{srcrr52}~\S2, p.~10).
   The actual must be a writable designator (variable, array element,
   record field, or range slice).  Expressions and literals are
-  not permitted.}{\op{+-} (VAR / in-out): passed by reference.  Callee may
-  read and modify.  Exact type match required.}
+  not permitted.
 \end{itemize}
 
-\added{If value-result semantics are needed (isolation from
+If value-result semantics are needed (isolation from
 the caller during computation), pass the value as a \texttt{-}
-parameter and return the result as the procedure's return value.}
+parameter and return the result as the procedure's return value.
 
-\deleted{The preferred style is to return \emph{result records} rather than
-\texttt{+}~parameters for multi-valued results.}
 
-\added{%
+
+%
 \textbf{Default parameter values.}
 Procedures and tasks support default values for \texttt{-}~(input)
 parameters, following M3 (SRC-RR-52~\cite{srcrr52}~\S2.2.8).  Syntax:
@@ -2221,7 +2204,7 @@ Defaults are only legal for \texttt{-}~(value/in) parameters;
 \texttt{+} and \texttt{+-} parameters cannot have defaults.
 If a default is provided, the caller may omit the corresponding
 argument.  Example: \texttt{clamp(limit := 42)} uses the default for~\texttt{x}.
-}
+
 
 \subsection{Return Value}
 \index[general]{procedure!return value}
@@ -2243,7 +2226,7 @@ where it is declared:
 \item \textbf{Procedures declared inside CHP} are not elaboration-time
   evaluable.  They can reference variables in the enclosing CHP
   scope, which makes them depend on execution-time state.  They
-  are runtime-only \replaced{procedures}{helpers}.
+  are runtime-only procedures.
 \end{itemize}
 
 \begin{lstlisting}
@@ -2307,16 +2290,22 @@ pointer to the enclosing activation record.
 A \keyword{task} can access ports (send, receive, probe).
 Tasks are not evaluable at elaboration time.
 
-\added{Tasks may contain any CHP statement, including all blocking
+Tasks may contain any CHP statement, including all blocking
 operations (\S\ref{sec:blocking}).  This is the distinction between
 tasks and procedures: tasks interact with the scheduler, procedures
-do not.}
+do not.
 
-\added{Tasks are inlined at the call site (the CHP scheduler
+Tasks are inlined at the call site (the CHP scheduler
 requires the task body to execute in the caller's coroutine
 context).  \texttt{+} and \texttt{+-} parameters in tasks are
-implemented by designator aliasing.  \replaced{Task inlining is}{This is} a requirement of
-the compilation model, not an optimization choice.}
+implemented by designator aliasing.  Task inlining is a requirement of
+the compilation model, not an optimization choice.
+
+\textbf{Port and shared parameters.}  Unlike procedures, task
+parameters may have port types and shared types.  A port-typed
+parameter passes a channel endpoint to the task (as in the
+\texttt{drain} example below); a shared-typed parameter passes
+a reference to a shared variable.
 
 \textbf{No recursion.}  Tasks cannot recurse, either directly
 or mutually.  A task may call only tasks declared before it
@@ -2325,20 +2314,20 @@ is necessary because tasks are inlined at the call site; the
 compiler must be able to fully expand every task call without
 encountering a cycle.
 
-\added{%
+%
 \textbf{Tasks at the top of the CHP body only.}  Tasks are
 declared at the top of the \texttt{chp\{\}} body, before any variable
 declarations.  They can see the ports of the enclosing process,
 generic parameters, and module-level types and constants.  They
 cannot see runtime variable declarations.
-}
 
-\added{%
+
+%
 \textbf{Procedures may not call tasks.}  This cleanly separates
 the two worlds: procedures are pure computation (no channel access);
 tasks have channel access.  If a procedure could call a task, it
 would gain indirect channel access, violating purity.
-}
+
 
 \begin{lstlisting}
 task drain(-L : port nat[8]; +count : nat) =
@@ -2353,7 +2342,7 @@ begin
 end drain;
 \end{lstlisting}
 
-\added{Example call:}
+Example call:
 \begin{lstlisting}
 (* In a CHP process body: *)
 var n : nat;
@@ -2450,11 +2439,9 @@ This is an ordinary \texttt{type~T~=~U} declaration where
 
 \subsection{Reveal with Inline Port List}
 
-\replaced{When a type was declared opaquely
+When a type was declared opaquely
 (\texttt{type~T~<:~process(...)}), a \keyword{reveal} provides
-the concrete definition.}{When the type was declared opaquely in an interface
-(\texttt{type~T~<:~process(...)}), the module provides the
-concrete definition via \keyword{reveal}.}  The ports may be
+the concrete definition.  The ports may be
 restated at the reveal site for readability:
 
 \begin{lstlisting}
@@ -2540,17 +2527,13 @@ The elaborator verifies basic wiring sanity:
 
 \subsection{No Stability Guarantee}
 
-\replaced{The semantics of shared variables follow
+The semantics of shared variables follow
 FCSP exactly~\cite{fcsp}.  FCSP is permissive: shared variables have
 no implicit synchronization.  The language does not enforce that a
 shared variable is stable; if the writer changes it while a reader
 is using it, the behavior is unconstrained.  The designer is
 responsible for ensuring correct access patterns (no races, stability
-when needed), discharged as a proof obligation.}{The language does not enforce that a shared variable is stable.
-If the writer changes it while a reader is using it, the result
-is implementation-defined.  Proving that shared variables are
-used correctly (no races, stability when needed) is the designer's
-responsibility and is discharged in Lean.}
+when needed), discharged as a proof obligation.
 
 \subsection{Atomicity}
 
@@ -2595,9 +2578,9 @@ prs {
 \end{lstlisting}
 
 PRS blocks are consumed as opaque brace-matched text.  A
-separate PRS parser handles the body.  \added{PRS syntax
+separate PRS parser handles the body.  PRS syntax
 is defined by the PRS sub-language specification
-(forthcoming).}
+(forthcoming).
 
 \section{Environment Blocks}
 \index[general]{environment block}
@@ -2664,23 +2647,21 @@ initializer expression (following M3, SRC-RR-52~\S2.4.3
 \cite{srcrr52}).  Without an initializer, the type is always
 required.
 
-\replaced{Variable declarations appear in the declaration section
+Variable declarations appear in the declaration section
 of a block (\keyword{var}...\keyword{begin}...\keyword{end}).
 A block may appear anywhere a statement is legal, including
 inside loop bodies.  A \keyword{var} block inside \texttt{*[...]}
 gets a fresh scope each iteration.  A bare \keyword{var}
-without \keyword{begin}...\keyword{end} is not legal.}{Variables may be declared at the point of use, inside loop bodies.
-A \keyword{var} inside \texttt{*[...]} gets a fresh instance
-each iteration.}
+without \keyword{begin}...\keyword{end} is not legal.
 If no initializer is given, the variable is initialized to
 its type's default value (see~\S\ref{sec:default-init}).
 
-\added{The prolog initialization of \texttt{+} parameters is a special
+The prolog initialization of \texttt{+} parameters is a special
 case of variable initialization.  When a \texttt{+} formal is bound,
 the aliased variable is initialized to its type's default value
 (see~\S\ref{sec:default-init}) before the
 procedure body executes.  This follows the same rules as variable
-initialization (\S\ref{sec:assignability}).}
+initialization (\S\ref{sec:assignability}).
 
 \textbf{Initialization order.}  Initializers are evaluated in
 textual order~\cite{srcrr52}.  An initializer may not reference
@@ -2709,9 +2690,9 @@ h.dst := 0;
 mem[i] := val;
 \end{lstlisting}
 
-Operator: \op{:=}.  \replaced{Writable designator}{Lvalue}: variable, field access (\op{.}),
+Operator: \op{:=}.  Writable designator: variable, field access (\op{.}),
 array access (\op{[]}), bit range (\op{\{\}}).
-The \replaced{writable designator}{lvalue} is evaluated before the expression; the target is
+The writable designator is evaluated before the expression; the target is
 updated after the expression is fully evaluated (following FCSP~\cite{fcsp}).
 
 Compound assignment operators (\op{+=}, \op{-=}, \op{*=},
@@ -2719,7 +2700,7 @@ Compound assignment operators (\op{+=}, \op{-=}, \op{*=},
 \op{>>=}) are sugar: \texttt{v Op= e} is equivalent to
 \texttt{v := v Op e} with \texttt{v} evaluated only once.
 
-\added{Example:}
+Example:
 \begin{lstlisting}
 x += 1;
 count -= delta;
@@ -2755,7 +2736,7 @@ The \keyword{abort} statement, when activated in any state, causes
 a checked runtime error and does not terminate.  (Called
 \emph{error} in FCSP~\cite{fcsp}.)
 
-\added{Example:}
+Example:
 \begin{lstlisting}
 [ op = OP_SPECIAL -> handle_special(...)
 [] op = OP_BRANCH -> handle_branch(...)
@@ -2844,7 +2825,7 @@ The shorthand \texttt{[ G ]} is short for \texttt{[ G -> skip ]}
 and means ``wait until \texttt{G} holds.''
 
 \keyword{else} may be omitted.  If present, \keyword{else} is
-\replaced{semantically interpreted}{interpreted} as the expression $\lnot G_0 \land \lnot G_1 \land
+semantically interpreted as the expression $\lnot G_0 \land \lnot G_1 \land
 \cdots \land \lnot G_n$.
 
 \begin{lstlisting}
@@ -2873,9 +2854,9 @@ is equivalent to:
 \end{lstlisting}
 
 An \keyword{else} clause is not permitted in the simple if
-statement (it is implied).  \added{The degenerate form
+statement (it is implied).  The degenerate form
 \texttt{\#[ G ]} is equivalent to \keyword{skip} (if \texttt{G}
-then skip, else skip).}
+then skip, else skip).
 
 \subsection{Repetition Statement}
 \index[general]{repetition}
@@ -2946,39 +2927,39 @@ it should offer an option not to treat it as an error.
 \label{sec:blocking}
 \index[general]{blocking operation}
 
-\added{A \emph{blocking operation} is any operation that may suspend the
+A \emph{blocking operation} is any operation that may suspend the
 executing process until an external condition is satisfied.
-The blocking operations in CHP-3 are:}
+The blocking operations in CHP-3 are:
 
 \begin{enumerate}[nosep]
-\item \added{\textbf{Send} (\texttt{R!e}) --- suspends if the channel is not ready
-  (the receiver has not yet reached its corresponding receive).}
-\item \added{\textbf{Receive} (\texttt{L?v}) --- suspends if the sender has not yet
-  sent a value on the corresponding channel.}
-\item \added{\textbf{Receive expression} (\texttt{L?}) --- suspends under the same
-  conditions as receive.}
-\item \added{\textbf{Selection with no true guard}
+\item \textbf{Send} (\texttt{R!e}) --- suspends if the channel is not ready
+  (the receiver has not yet reached its corresponding receive).
+\item \textbf{Receive} (\texttt{L?v}) --- suspends if the sender has not yet
+  sent a value on the corresponding channel.
+\item \textbf{Receive expression} (\texttt{L?}) --- suspends under the same
+  conditions as receive.
+\item \textbf{Selection with no true guard}
   (\texttt{[ g1 -> S1 [] g2 -> S2 ]}) --- suspends until at least one guard
-  becomes true.  (If the selection has an \texttt{else} clause, it cannot block.)}
-\item \added{\textbf{Wait} (\texttt{wait(n)}) --- pauses the executing process for
+  becomes true.  (If the selection has an \texttt{else} clause, it cannot block.)
+\item \textbf{Wait} (\texttt{wait(n)}) --- pauses the executing process for
   \texttt{n} units of simulation time.  Other processes continue
-  executing during the pause.}
-\item \added{\textbf{Parallel composition} (\texttt{S1, S2}) --- each branch may
+  executing during the pause.
+\item \textbf{Parallel composition} (\texttt{S1, S2}) --- each branch may
   suspend independently on channel operations.  The parallel
-  statement completes when all branches have completed.}
+  statement completes when all branches have completed.
 \end{enumerate}
 
-\added{The following operations are explicitly \textbf{not blocking}:}
+The following operations are explicitly \textbf{not blocking}:
 
 \begin{itemize}[nosep]
-\item \added{\textbf{Probe} (\texttt{\#L}, \texttt{\#R}) --- returns immediately with
-  \texttt{true} or \texttt{false}.  Does not suspend.}
-\item \added{\textbf{Assignment} --- pure computation, never suspends.}
-\item \added{\textbf{Sequential composition} --- does not itself suspend
-  (though its constituent statements may).}
-\item \added{\textbf{Repetition} (\texttt{*[ g -> S ]}) --- exits when no guard is
+\item \textbf{Probe} (\texttt{\#L}, \texttt{\#R}) --- returns immediately with
+  \texttt{true} or \texttt{false}.  Does not suspend.
+\item \textbf{Assignment} --- pure computation, never suspends.
+\item \textbf{Sequential composition} --- does not itself suspend
+  (though its constituent statements may).
+\item \textbf{Repetition} (\texttt{*[ g -> S ]}) --- exits when no guard is
   true; does not suspend.  (But the body \texttt{S} may contain
-  blocking operations.)}
+  blocking operations.)
 \end{itemize}
 
 \section{Wait Statement}
@@ -2991,20 +2972,20 @@ The blocking operations in CHP-3 are:}
 wait(n)
 \end{lstlisting}
 
-\added{where \texttt{n} is a non-negative integer expression.}
+where \texttt{n} is a non-negative integer expression.
 
-\added{The \texttt{wait} statement pauses the executing process for \texttt{n}
+The \texttt{wait} statement pauses the executing process for \texttt{n}
 units of simulation time.  During the pause, other processes
 continue executing.  After \texttt{n} time units have elapsed, the
-process resumes.}
+process resumes.
 
-\added{\texttt{wait(0)} yields to the scheduler without advancing
-simulation time.}
+\texttt{wait(0)} yields to the scheduler without advancing
+simulation time.
 
-\added{\texttt{wait} is a blocking operation (\S\ref{sec:blocking}).  It may not
-appear in procedures (\S\ref{sec:proc-restrict}).}
+\texttt{wait} is a blocking operation (\S\ref{sec:blocking}).  It may not
+appear in procedures (\S\ref{sec:proc-restrict}).
 
-\added{Following FCSP~\cite{fcsp}~\S2.10.}
+Following FCSP~\cite{fcsp}~\S2.10.
 
 \section{Assert}
 \index[general]{assert}
@@ -3104,8 +3085,8 @@ Creates $N$ concurrent instances.  $N$ must be an elaboration-time constant.
 
 The sequential form \verb|(; i : N : body)| is the same construct
 as the sequential counted loop (\S\ref{sec:counted-loops}).
-\added{It is listed here for completeness; the definition is in
-the counted-loop section.}
+It is listed here for completeness; the definition is in
+the counted-loop section.
 
 Reduce expressions are runtime constructs.  $N$ is evaluated
 once at entry and need not be an elaboration-time constant.
@@ -3133,7 +3114,7 @@ the nondeterministic form expands to
 \texttt{[ g(0) -> S(0) : g(1) -> S(1) : \ldots{} ]}.
 $N$ is evaluated once at entry and need not be a constant.
 
-\added{Example with enclosing selection:}
+Example with enclosing selection:
 \begin{lstlisting}
 [ ([] i : N : x = i -> handle(i)) ]
 \end{lstlisting}
@@ -3303,20 +3284,19 @@ type.
 \index[general]{nondeterministic value}
 \index[syntax]{\_@\texttt{\_}!nondeterministic value}
 
-\deleted{The identifier \texttt{\_} (underscore) serves two purposes:}
 
-\added{\texttt{\_} (underscore) is legal only in three contexts:}
+
+\texttt{\_} (underscore) is legal only in three contexts:
 \begin{itemize}[nosep]
-\item \replaced{As a standalone send value: \texttt{R!\_} sends an arbitrary
-  (nondeterministic) value of the channel's type.}{As an expression: \texttt{R!\_} sends an arbitrary
-  (nondeterministic) value.}
-\item \added{As a standalone assignment target: \texttt{x := \_} where
-  \texttt{x} has a finite type.}
-\item As a receive \replaced{discard}{target}: \texttt{L?\_} discards the received value.
+\item As a standalone send value: \texttt{R!\_} sends an arbitrary
+  (nondeterministic) value of the channel's type.
+\item As a standalone assignment target: \texttt{x := \_} where
+  \texttt{x} has a finite type.
+\item As a receive discard: \texttt{L?\_} discards the received value.
 \end{itemize}
-\added{\texttt{\_} is \emph{not} legal in subexpressions:
+\texttt{\_} is \emph{not} legal in subexpressions:
 \texttt{1 + \_} is illegal because it would imply unbounded
-nondeterminism.}
+nondeterminism.
 
 \section{Bitwise and Logical Operators}
 \label{sec:bitwise-logical}
@@ -3339,7 +3319,7 @@ Operator & Integer & Boolean \\
 \op{\&} & Bitwise AND & Logical AND \\
 \op{|} & Bitwise OR & Logical OR \\
 \op{\^{}} & Bitwise XOR & Logical XOR (not-equal) \\
-\op{\~{}} & \replaced{Bitwise complement}{Bitwise NOT (two's complement)} & Logical NOT \\
+\op{\~{}} & Bitwise complement & Logical NOT \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -3359,12 +3339,12 @@ Operator & Integer & Boolean \\
 \end{tabular}
 \end{center}
 
-\added{%
+%
 \textbf{Note:} when operand types differ (e.g., \texttt{int} and
 \texttt{string}), \texttt{+} is not associative:
 \texttt{(1 + "x") + 2} may differ from \texttt{1 + ("x" + 2)}.
 This follows from the type-dependent dispatch of~\texttt{+}.
-}
+
 
 \section{Shift Operators}
 \index[syntax]{<<@\texttt{<<}!shift left}
@@ -3541,10 +3521,10 @@ Type operation signatures:
 \begin{tabular}{ll}
 \texttt{first(-T : type) : T} & First value of ordinal type \\
 \texttt{last(-T : type) : T} & Last value \\
-\added{\texttt{first(-a : array) : int}} & \added{First index of array} \\
-\added{\texttt{last(-a : array) : int}} & \added{Last index of array} \\
-\added{\texttt{number(-a : array) : nat}} & \added{Number of elements in array} \\
-\added{\texttt{number(-T : type) : nat}} & \added{Number of values in ordinal type} \\
+\texttt{first(-a : array) : int} & First index of array \\
+\texttt{last(-a : array) : int} & Last index of array \\
+\texttt{number(-a : array) : nat} & Number of elements in array \\
+\texttt{number(-T : type) : nat} & Number of values in ordinal type \\
 \texttt{succ(-e : T) : T} & Successor \\
 \texttt{pred(-e : T) : T} & Predecessor \\
 \texttt{ord(-e : T) : int} & Ordinal to integer \\
@@ -3575,7 +3555,7 @@ but are not synthesizable (following FCSP~\cite{fcsp}):
 \texttt{simtime() : int} & Simulation time \\
 \texttt{walltime() : int} & Wall-clock time \\
 \texttt{time() : int} & Current time (implementation-defined) \\
-\added{\texttt{wait(-n : int)}} & \added{Pause process for \texttt{n} simulation time units (\S\ref{sec:wait})} \\
+\texttt{wait(-n : int)} & Pause process for \texttt{n} simulation time units (\S\ref{sec:wait}) \\
 \end{tabular}
 \end{center}
 
@@ -3639,7 +3619,7 @@ Variables and procedures declared in a block are scoped to that
 block.  Blocks nest freely: a block's statement section may contain
 further blocks, each introducing its own scope.
 
-\added{%
+%
 \textbf{Constants in CHP blocks.}
 \keyword{const} declarations are permitted inside \texttt{chp\{\}} blocks
 as a syntactic convenience.  A \keyword{const} inside a CHP block is
@@ -3647,7 +3627,7 @@ evaluated at elaboration time --- the value is fixed before execution
 begins.  The type follows M3 rules (SRC-RR-52~\cite{srcrr52}~\S4):
 \texttt{const id : T = C} where the type~\texttt{T} may be omitted
 (inferred from~\texttt{C}); if present, \texttt{T} must contain~\texttt{C}.
-}
+
 
 
 %======================================================================
@@ -3744,10 +3724,10 @@ location and returns the received value.  This is FCSP's~\cite{fcsp}
 \texttt{L?} syntax (\texttt{csp.tex} \S Receive Expression).
 The compiler introduces a fresh temporary for the
 received value and hoists the receive to a statement before the
-surrounding expression is evaluated.  \added{When multiple
+surrounding expression is evaluated.  When multiple
 receive expressions appear in one expression (\texttt{A?~+~B?}),
 they are hoisted left to right: \texttt{A} is received first,
-then \texttt{B}, then the addition is evaluated.}
+then \texttt{B}, then the addition is evaluated.
 
 \begin{lstlisting}
 R!L?;               (* forward one message from L to R *)
@@ -3780,9 +3760,9 @@ L?x;                 (* now consume it *)
 Peek is useful for multi-way arbiters that need to decide which
 channel to commit to based on the pending value.
 
-\added{The peeked value is a snapshot, not a lock.  Another
+The peeked value is a snapshot, not a lock.  Another
 process may send a different value between a peek and a
-subsequent receive.  The value is not guaranteed stable.}
+subsequent receive.  The value is not guaranteed stable.
 
 
 %======================================================================
@@ -3797,10 +3777,9 @@ A \keyword{subcells} block is a structural description of how
 processes and channels are connected.  It runs at elaboration
 time but is not general-purpose computation --- it is a
 wiring language with its own restricted set of constructs.
-\replaced{Only channel creation, process instantiation,
+Only channel creation, process instantiation,
 elaboration-time loops, and elaboration-time conditionals are
-legal inside \keyword{subcells}.}{General statements (assignment, procedure calls, etc.) are
-not legal inside \keyword{subcells}.}
+legal inside \keyword{subcells}.
 
 \begin{lstlisting}
 subcells {
@@ -3847,10 +3826,10 @@ Named port bindings are supported:
 [ N = 1 -> var buf := new(Buffer(W).T(L, R)) ]
 \end{lstlisting}
 
-\added{When the guard is false, the conditional produces no
+When the guard is false, the conditional produces no
 declarations (the body is skipped).  If a declaration from the
 conditional is referenced elsewhere, the missing declaration is
-an elaboration error.}
+an elaboration error.
 
 
 %======================================================================
@@ -3892,60 +3871,54 @@ ghost state.  Ghost assignments may freely read real variables.
 Four types are available only in ghost declarations:
 
 \begin{lstlisting}
-\replaced{ghost var trace   : ghost_seq of nat;       (* sequence of values *)
-ghost var pending : ghost_set of nat[0..31]; (* finite set *)}{ghost var trace   : seq of nat;       (* sequence of values *)
-ghost var pending : set of nat[0..31]; (* finite set *)}
+ghost var trace   : ghost_seq of nat;       (* sequence of values *)
+ghost var pending : ghost_set of nat[0..31]; (* finite set *)
 \end{lstlisting}
 
-\replaced{\textbf{Sequences} (\keyword{ghost\_seq of} $T$) model ordered traces.}{%
-\textbf{Sequences} (\keyword{seq of} $T$) model ordered traces.}
+\textbf{Sequences} (\keyword{ghost\_seq of} $T$) model ordered traces.
 Operations: \texttt{append(s, x)}, \texttt{len(s)},
 \texttt{concat(a, b)}, \texttt{seq\_empty()}.
 
-\replaced{\textbf{Sets} (\keyword{ghost\_set of} $T$) model unordered collections.}{%
-\textbf{Sets} (\keyword{set of} $T$) model unordered collections.}
-\added{Membership is defined by the \texttt{=} operator; $T$ must
+\textbf{Sets} (\keyword{ghost\_set of} $T$) model unordered collections.
+Membership is defined by the \texttt{=} operator; $T$ must
 have decidable equality.  All concrete types (integers, bool,
 enumerations, records, arrays) have decidable equality.  Process
 types and channel types do not and cannot be elements of
-\keyword{ghost\_set}.}
+\keyword{ghost\_set}.
 Operations: \texttt{set\_insert(s, x)}, \texttt{set\_remove(s, x)},
 \texttt{member(x, s)}, \texttt{card(s)}, \texttt{set\_empty()}.
 
-\replaced{\textbf{Maps} (\keyword{ghost\_map from} $K$ \keyword{to} $V$) model key-value}{%
-\textbf{Maps} (\keyword{map from} $K$ \keyword{to} $V$) model key-value}
+\textbf{Maps} (\keyword{ghost\_map from} $K$ \keyword{to} $V$) model key-value
 lookup structures (abstract memories, register files).
-\added{The key type $K$ must have decidable equality (same
-restriction as \keyword{ghost\_set}).  No restriction on $V$.}
+The key type $K$ must have decidable equality (same
+restriction as \keyword{ghost\_set}).  No restriction on $V$.
 Operations: \texttt{map\_put(m, k, v)}, \texttt{map\_get(m, k)},
 \texttt{map\_has(m, k)}, \texttt{map\_empty()}.
 
-\added{Example:}
+Example:
 \begin{lstlisting}
-\replaced{ghost var cache : ghost_map from nat to word;}{ghost var cache : map from nat to word;}
+ghost var cache : ghost_map from nat to word;
 ghost cache := map_put(cache, addr, data);
 ghost var hit := map_has(cache, addr);
 \end{lstlisting}
 
-\replaced{\textbf{Options} (\keyword{ghost\_option} $T$) model nullable values.}{%
-\textbf{Options} (\keyword{option} $T$) model nullable values.}
+\textbf{Options} (\keyword{ghost\_option} $T$) model nullable values.
 Operations: \texttt{some(x)}, \texttt{none}, \texttt{unwrap(o)},
 \texttt{is\_some(o)}, \texttt{is\_none(o)}.
 
-\added{Example:}
+Example:
 \begin{lstlisting}
-\replaced{ghost var pending : ghost_option nat := none;}{ghost var pending : option nat := none;}
+ghost var pending : ghost_option nat := none;
 ghost pending := some(42);
 ghost var val := unwrap(pending);  (* 42 *)
 \end{lstlisting}
 
 These types may not appear in non-ghost variable declarations.
-\replaced{In Lean extraction, \texttt{ghost\_seq of nat} maps to \texttt{List Nat}
-and \texttt{ghost\_set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.}{In Lean extraction, \texttt{seq of nat} maps to \texttt{List Nat}
-and \texttt{set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.}
+In Lean extraction, \texttt{ghost\_seq of nat} maps to \texttt{List Nat}
+and \texttt{ghost\_set of nat[0..31]} maps to \texttt{Finset (Fin 32)}.
 
 % BEGIN ADDED (F35): Ghost operation formal signatures
-\added{\textbf{Ghost operation signatures.}}
+\textbf{Ghost operation signatures.}
 
 \begin{center}
 \begin{tabular}{ll}
@@ -3981,8 +3954,8 @@ Signature & Description \\
 \end{tabular}
 \end{center}
 
-\added{\texttt{map\_get} on a missing key and \texttt{unwrap} on
-\texttt{none} are checked runtime errors.}
+\texttt{map\_get} on a missing key and \texttt{unwrap} on
+\texttt{none} are checked runtime errors.
 % END ADDED (F35)
 
 \section{Contracts: Formal Expressions}
@@ -3992,9 +3965,9 @@ Signature & Description \\
 
 Contracts are formal Boolean expressions over ghost variables,
 not strings.  They are tracked in CDB-3 and formalized in Lean.
-\added{Contracts are specification annotations with no operational
+Contracts are specification annotations with no operational
 runtime effect.  The elaborator parses them, the Lean extractor
-emits them as propositions, and the proof system checks them.}
+emits them as propositions, and the proof system checks them.
 
 \begin{lstlisting}
 interface Counter(W : nat);
@@ -4799,13 +4772,13 @@ The language tag and ABI are the same as those of external procedures
 (\keyword{m3}, \keyword{scheme}, \keyword{c}).  Port values
 are \texttt{CastType.T} at the foreign function boundary.
 
-\added{The implementation of external processes in the compiled
+The implementation of external processes in the compiled
 simulator is described in the compiler back-end report
 (\texttt{compiler-backend-opens-20260421.tex}, \S5).  The
 scheduler calls the foreign entry point as a coroutine;
 the foreign code yields back with the next channel operation,
 using the same yield/resume mechanism as compiled CHP basic
-blocks.}
+blocks.
 
 
 %======================================================================
