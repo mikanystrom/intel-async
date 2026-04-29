@@ -1,0 +1,27 @@
+interface TaskNested;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TaskNested.
+
+module TaskNested;
+  reveal T = process
+    chp {
+      task inner(-In : port nat[8]; +Out : port nat[8]) =
+        begin
+          var x : nat[8];
+          begin
+            In?x;
+            Out!x + 1
+          end
+        end;
+      task outer(-In : port nat[8]; +Out : port nat[8]) =
+        begin
+          inner(In, Out);
+          inner(In, Out)
+        end;
+      begin
+        *[ outer(L, R) ]
+      end
+    }
+  end;
+begin
+end TaskNested.
