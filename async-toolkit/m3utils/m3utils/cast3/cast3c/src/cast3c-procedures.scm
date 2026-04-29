@@ -1,13 +1,19 @@
-;; cast3c-procedures.scm — CHP-3 procedure support
+;; cast3c-procedures.scm — CHP-3 procedure compilation to Modula-3
 ;;
-;; Extracts procedure definitions from the flat-design.
-;; Procedure BODIES are compiled by the same block compiler
-;; that compiles process bodies — NOT by a parallel compiler.
+;; Phase C1+C2: Compile chp-proc-def nodes from the elaborated
+;; S-expression into standalone Modula-3 PROCEDURE declarations.
+;;
+;; CHP-3 procedures are pure computation (no channels, no concurrency)
+;; and map directly to M3 procedures.  Input formals (-) become VALUE
+;; parameters; output (+) and inout (+-) formals become VAR parameters.
+;;
+;; April 15, 2026 — Agent D
 
 ;; ===================================================================
-;; 1. Extract procedures from a flat-design S-expression
+;; 1. Extract procedures from a cast3-file S-expression
 ;; ===================================================================
 
+;; Walk the S-expression tree and collect all chp-proc-def nodes.
 (define (cast3c-extract-procedures sexp)
   (cond
     ((not (pair? sexp)) '())
@@ -17,11 +23,441 @@
     (else
      (apply append (map cast3c-extract-procedures (cdr sexp))))))
 
-;; Known procedure names — set during compilation so the
-;; block compiler can distinguish proc names from locals.
-(define *cast3c-known-proc-names* '())
 
-;; Alias used by cast3c-topology.scm
-(define cast3c-compile-procedures #f)
+;; ===================================================================
+;; 2. Expression compilation: CHP-3 expr -> M3 text
+;; ===================================================================
 
-(display "cast3c-procedures.scm loaded.") (newline)
+(define (cast3c-emit-m3-expr expr)
+  (cond
+    ;; Atoms
+    ((not (pair? expr))
+     (cond
+       ((number? expr) (number->string expr))
+       ((string? expr) expr)
+       ((symbol? expr) (symbol->string expr))
+       ((boolean? expr) (if expr "TRUE" "FALSE"))
+       (else "(*unknown*)")))
+
+    ;; Identifiers: check if this is a known enum constant first
+    ((eq? (car expr) 'ident)
+     (let ((enum-hit (cast3c-lookup-enum-constant (cadr expr))))
+       (if enum-hit
+           (number->string (cdr enum-hit))
+           (cadr expr))))
+
+    ;; Qualified identifiers
+    ((eq? (car expr) 'qualified)
+     (string-append (cadr expr) "." (caddr expr)))
+
+    ;; Integer literals
+    ((eq? (car expr) 'int-lit)
+     (number->string (cadr expr)))
+
+    ;; Hex literals
+    ((eq? (car expr) 'hex-lit)
+     (string-append "16_" (number->string (cadr expr))))
+
+    ;; Boolean literals
+    ((eq? (car expr) 'bool-lit)
+     (if (cadr expr) "TRUE" "FALSE"))
+
+    ;; Arithmetic: add, sub use Word ops; mul uses *
+    ((eq? (car expr) 'add)
+     (string-append "Word.Plus("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ((eq? (car expr) 'sub)
+     (string-append "Word.Minus("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ((eq? (car expr) 'mul)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    " * "
+                    (cast3c-emit-m3-expr (caddr expr))))
+
+    ((eq? (car expr) 'div)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    " DIV "
+                    (cast3c-emit-m3-expr (caddr expr))))
+
+    ((eq? (car expr) 'mod)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    " MOD "
+                    (cast3c-emit-m3-expr (caddr expr))))
+
+    ;; Comparisons
+    ((eq? (car expr) 'eq)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    " = "
+                    (cast3c-emit-m3-expr (caddr expr))))
+
+    ((eq? (car expr) 'ne)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    " # "
+                    (cast3c-emit-m3-expr (caddr expr))))
+
+    ((eq? (car expr) 'gt)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    " > "
+                    (cast3c-emit-m3-expr (caddr expr))))
+
+    ((eq? (car expr) 'lt)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    " < "
+                    (cast3c-emit-m3-expr (caddr expr))))
+
+    ((eq? (car expr) 'ge)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    " >= "
+                    (cast3c-emit-m3-expr (caddr expr))))
+
+    ((eq? (car expr) 'le)
+     (string-append (cast3c-emit-m3-expr (cadr expr))
+                    " <= "
+                    (cast3c-emit-m3-expr (caddr expr))))
+
+    ;; Bitwise operators -> Word module
+    ((eq? (car expr) 'and)
+     (string-append "Word.And("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ((eq? (car expr) 'or)
+     (string-append "Word.Or("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ((eq? (car expr) 'xor)
+     (string-append "Word.Xor("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ((eq? (car expr) 'bit-and)
+     (string-append "Word.And("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ((eq? (car expr) 'bit-or)
+     (string-append "Word.Or("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ;; Shift operators
+    ((eq? (car expr) 'lshift)
+     (string-append "Word.LeftShift("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ((eq? (car expr) 'rshift)
+     (string-append "Word.RightShift("
+                    (cast3c-emit-m3-expr (cadr expr)) ", "
+                    (cast3c-emit-m3-expr (caddr expr)) ")"))
+
+    ;; Unary operators
+    ((eq? (car expr) 'not)
+     (string-append "Word.Not(" (cast3c-emit-m3-expr (cadr expr)) ")"))
+
+    ((eq? (car expr) 'neg)
+     (string-append "-" (cast3c-emit-m3-expr (cadr expr))))
+
+    ;; Bit-range extraction: (bit-range e hi lo) -> Word.Extract(e, lo, hi-lo+1)
+    ((eq? (car expr) 'bit-range)
+     (let ((base (cast3c-emit-m3-expr (cadr expr)))
+           (hi   (caddr expr))
+           (lo   (cadddr expr)))
+       ;; If hi and lo are int-lit, compute width statically
+       (if (and (pair? hi) (eq? (car hi) 'int-lit)
+                (pair? lo) (eq? (car lo) 'int-lit))
+           (let ((hi-val (cadr hi))
+                 (lo-val (cadr lo)))
+             (string-append "Word.Extract("
+                            base ", "
+                            (number->string lo-val) ", "
+                            (number->string (+ (- hi-val lo-val) 1)) ")"))
+           ;; Dynamic: emit expression form
+           (string-append "Word.Extract("
+                          base ", "
+                          (cast3c-emit-m3-expr lo) ", "
+                          (cast3c-emit-m3-expr hi)
+                          " - " (cast3c-emit-m3-expr lo)
+                          " + 1)"))))
+
+    ;; Function call: (call "name" args...)
+    ((eq? (car expr) 'call)
+     (let ((name (cadr expr))
+           (args (cddr expr)))
+       (if (null? args)
+           (string-append name "()")
+           (string-append name "("
+                          (cast3c-join-strings
+                           (map cast3c-emit-m3-expr args) ", ")
+                          ")"))))
+
+    ;; If-expression: (if-expr cond then else)
+    ;; M3 does not have a ternary operator.  Use a conditional form
+    ;; via ORD/boolean arithmetic for simple cases.
+    ((eq? (car expr) 'if-expr)
+     (string-append "ORD(" (cast3c-emit-m3-expr (cadr expr))
+                    ") * (" (cast3c-emit-m3-expr (caddr expr))
+                    ") + (1 - ORD(" (cast3c-emit-m3-expr (cadr expr))
+                    ")) * (" (cast3c-emit-m3-expr (cadddr expr)) ")"))
+
+    ;; Field access: (field-access base-expr "field-name")
+    ;; → Word.Extract(base, offset, width) using the record registry
+    ((eq? (car expr) 'field-access)
+     (cast3c-emit-field-access-m3 (cadr expr) (caddr expr)))
+
+    ;; Pack: (pack base-expr) — pass through as identity for now;
+    ;; the real pack logic is in cast3c-pack-m3 (called from the
+    ;; adapter when full record context is available).
+    ((eq? (car expr) 'pack)
+     (cast3c-emit-m3-expr (cadr expr)))
+
+    ;; Unpack: (unpack base-expr) — identity at expression level;
+    ;; the unpack expansion happens at the statement level where
+    ;; individual field assignments are generated.
+    ((eq? (car expr) 'unpack)
+     (cast3c-emit-m3-expr (cadr expr)))
+
+    ;; Default fallback
+    (else
+     (string-append "(*?:" (symbol->string (car expr)) "*)"))))
+
+
+;; ===================================================================
+;; 3. Statement compilation: CHP-3 stmt -> M3 text
+;; ===================================================================
+
+;; Collect var-decl nodes from the body (for hoisting to top of procedure).
+(define (cast3c-collect-var-decls stmt)
+  (cond
+    ((not (pair? stmt)) '())
+    ((eq? (car stmt) 'var-decl)
+     (list stmt))
+    ((eq? (car stmt) 'seq)
+     (apply append (map cast3c-collect-var-decls (cdr stmt))))
+    (else '())))
+
+;; Filter out var-decl nodes from the body (after hoisting).
+(define (cast3c-strip-var-decls stmt)
+  (cond
+    ((not (pair? stmt)) stmt)
+    ((eq? (car stmt) 'var-decl) 'skip)
+    ((eq? (car stmt) 'seq)
+     (let ((filtered (filter (lambda (s)
+                               (not (and (pair? s) (eq? (car s) 'var-decl))))
+                             (cdr stmt))))
+       (if (null? filtered) 'skip
+           (cons 'seq filtered))))
+    (else stmt)))
+
+(define (cast3c-emit-m3-stmt stmt indent)
+  (let ((pad (make-string (* indent 2) #\space)))
+    (cond
+      ;; Skip
+      ((eq? stmt 'skip)
+       (string-append pad "(* skip *)"))
+
+      ((not (pair? stmt))
+       (string-append pad "(* " (if (symbol? stmt) (symbol->string stmt) "?") " *)"))
+
+      ;; Assignment: (assign lhs rhs)
+      ;; Special case: (assign (field-access base "field") value)
+      ;; → base := Word.Insert(base, value, offset, width);
+      ;; Phase B3: After assignment, emit range check for checked types.
+      ((eq? (car stmt) 'assign)
+       (let ((lhs (cadr stmt))
+             (rhs (caddr stmt)))
+         (let ((assign-text
+                (if (and (pair? lhs) (eq? (car lhs) 'field-access))
+                    ;; Field assignment: lhs is (field-access base-expr "field-name")
+                    (let* ((base-sexp (cadr lhs))
+                           (field-name (caddr lhs))
+                           (base-m3 (cast3c-emit-m3-expr base-sexp))
+                           (insert-expr (cast3c-emit-field-assign-m3
+                                         base-sexp field-name rhs)))
+                      (string-append pad base-m3 " := " insert-expr ";"))
+                    ;; Normal assignment
+                    (string-append pad
+                                   (cast3c-emit-m3-expr lhs)
+                                   " := "
+                                   (cast3c-emit-m3-expr rhs)
+                                   ";")))
+               ;; Phase B3: range check for checked-type variables
+               (range-check (cast3c-maybe-range-check lhs indent)))
+           (if range-check
+               (string-append assign-text (string #\newline) range-check)
+               assign-text))))
+
+      ;; Sequential composition: (seq s1 s2 ...)
+      ((eq? (car stmt) 'seq)
+       (cast3c-join-strings
+        (map (lambda (s) (cast3c-emit-m3-stmt s indent)) (cdr stmt))
+        (string #\newline)))
+
+      ;; Local-if (deterministic selection):
+      ;; (local-if (cond1 body1) (cond2 body2) ...)
+      ((eq? (car stmt) 'local-if)
+       (let ((guards (cdr stmt)))
+         (if (null? guards)
+             (string-append pad "(* empty if *)")
+             (let loop ((gs guards) (first? #t) (acc ""))
+               (if (null? gs)
+                   (string-append acc (string #\newline) pad "END;")
+                   (let* ((g (car gs))
+                          (cond-expr (car g))
+                          (body (cadr g)))
+                     (cond
+                       ;; else guard
+                       ((or (eq? cond-expr 'else-guard) (eq? cond-expr 'else))
+                        (loop (cdr gs) #f
+                              (string-append acc
+                                             (string #\newline) pad "ELSE"
+                                             (string #\newline)
+                                             (cast3c-emit-m3-stmt body (+ indent 1)))))
+                       (first?
+                        (loop (cdr gs) #f
+                              (string-append acc
+                                             pad "IF "
+                                             (cast3c-emit-m3-expr cond-expr)
+                                             " THEN"
+                                             (string #\newline)
+                                             (cast3c-emit-m3-stmt body (+ indent 1)))))
+                       (else
+                        (loop (cdr gs) #f
+                              (string-append acc
+                                             (string #\newline) pad "ELSIF "
+                                             (cast3c-emit-m3-expr cond-expr)
+                                             " THEN"
+                                             (string #\newline)
+                                             (cast3c-emit-m3-stmt body (+ indent 1))))))))))))
+
+      ;; Variable declaration (should be hoisted, but handle inline too)
+      ((eq? (car stmt) 'var-decl)
+       (string-append pad "VAR " (cadr stmt) ": INTEGER;"))
+
+      ;; Default
+      (else
+       (string-append pad "(* unhandled: " (symbol->string (car stmt)) " *)")))))
+
+
+;; ===================================================================
+;; 4. Compile a single chp-proc-def to M3 text
+;; ===================================================================
+
+;; (chp-proc-def "name"
+;;   (formals (formal "x" - type) (formal "y" + type) ...)
+;;   return-type
+;;   body)
+
+(define (cast3c-compile-procedure proc-def)
+  ;; Reset per-procedure variable type table for range checking.
+  (cast3c-reset-proc-var-types!)
+
+  (let* ((name    (cadr proc-def))
+         (formals-node (caddr proc-def))
+         ;; ret-type is (cadddr proc-def) -- void-type for statements
+         (body    (car (cddddr proc-def)))  ;; 5th element
+         ;; Extract formal list from (formals f1 f2 ...)
+         (formals (if (and (pair? formals-node)
+                           (eq? (car formals-node) 'formals))
+                      (cdr formals-node)
+                      '())))
+
+    ;; Register formal parameter types for range checking (Phase B3).
+    (for-each
+     (lambda (f)
+       (if (and (pair? f) (eq? (car f) 'formal) (>= (length f) 4))
+           (cast3c-register-proc-var-type! (cadr f) (cadddr f))))
+     formals)
+
+    (let* (;; Build parameter string
+           (param-strs (map cast3c-compile-formal formals))
+           (param-text (cast3c-join-strings param-strs "; "))
+           ;; Collect var-decls from body for hoisting
+           (var-decls (cast3c-collect-var-decls body))
+           (stripped-body (cast3c-strip-var-decls body)))
+
+      ;; Register local variable types for range checking (Phase B3).
+      (for-each
+       (lambda (vd)
+         (if (and (pair? vd) (eq? (car vd) 'var-decl) (>= (length vd) 3))
+             (cast3c-register-proc-var-type! (cadr vd) (caddr vd))))
+       var-decls)
+
+      (let* (;; Emit var declarations
+             (var-text (if (null? var-decls)
+                           ""
+                           (string-append
+                            (cast3c-join-strings
+                             (map (lambda (vd)
+                                    (string-append "  VAR " (cadr vd) ": INTEGER;"))
+                                  var-decls)
+                             (string #\newline))
+                            (string #\newline))))
+             ;; Emit body
+             (body-text (cast3c-emit-m3-stmt stripped-body 1)))
+        (string-append
+         "PROCEDURE " name "(" param-text ") ="
+         (string #\newline)
+         var-text
+         "BEGIN"
+         (string #\newline)
+         body-text
+         (string #\newline)
+         "END " name ";"
+         (string #\newline))))))
+
+;; Compile a single formal parameter.
+;; (formal "name" direction type)
+;; - direction -> VALUE param (just name: INTEGER)
+;; + or +- direction -> VAR param (VAR name: INTEGER)
+(define (cast3c-compile-formal formal)
+  (if (and (pair? formal) (eq? (car formal) 'formal))
+      (let ((name (cadr formal))
+            (dir  (caddr formal)))
+        (case dir
+          ((-) (string-append name ": INTEGER"))
+          ((+) (string-append "VAR " name ": INTEGER"))
+          ((+-) (string-append "VAR " name ": INTEGER"))
+          (else (string-append name ": INTEGER"))))
+      "(*bad-formal*)"))
+
+
+;; ===================================================================
+;; 5. Top-level: emit all procedures from a cast3-file
+;; ===================================================================
+
+(define (cast3c-emit-all-procedures sexp)
+  (let ((procs (cast3c-extract-procedures sexp)))
+    (if (null? procs)
+        ""
+        (cast3c-join-strings
+         (map cast3c-compile-procedure procs)
+         (string #\newline)))))
+
+;; Alias used by cast3c.scm driver
+(define cast3c-compile-procedures cast3c-emit-all-procedures)
+
+
+;; ===================================================================
+;; 6. Utilities
+;; ===================================================================
+
+;; Join a list of strings with a separator.
+(define (cast3c-join-strings lst sep)
+  (cond
+    ((null? lst) "")
+    ((null? (cdr lst)) (car lst))
+    (else (string-append (car lst) sep
+                         (cast3c-join-strings (cdr lst) sep)))))
+
+;; cddddr helper (5th element onward)
+(define (cddddr x) (cdr (cdddr x)))
+
+
+(display "cast3c-procedures.scm loaded.")
+(newline)

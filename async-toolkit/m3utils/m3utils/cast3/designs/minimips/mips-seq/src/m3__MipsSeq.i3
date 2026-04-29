@@ -68,18 +68,3 @@ TYPE
     (*(port-definition GND in (node #f 1))*)
     m3___95_RESET                            :  Node1.Ref (*:= NIL*) ;
     (*(port-definition _RESET in (node #f 1))*)
-    m3__START                                :  Node1.Ref (*:= NIL*) ;
-    (*(port-definition START in (node #f 1))*)
-    m3__DLY                                  :  Node1.Ref (*:= NIL*) ;
-    (*(port-definition DLY in (node #f 1))*)
-    m3__CAPTURE                              :  Node1.Ref (*:= NIL*) ;
-    (*(port-definition CAPTURE in (node #f 1))*)
-    m3__PASSTHRU                             :  Node1.Ref (*:= NIL*) ;
-    (*(port-definition PASSTHRU in (node #f 1))*)
-    m3__INJECT                               :  Node1.Ref (*:= NIL*) ;
-    (*(port-definition INJECT in (node #f 1))*)
-
-  END;
-
-
-END m3__MipsSeq.

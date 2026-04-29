@@ -27,15 +27,12 @@
   (set! *the-prog-name* proc-name)
   (set! *the-proc-type-name* proc-name)
 
-  ;; In CHP-3 mode, preserve func-tbl from design-level registration
-  ;; (populated by cast3c-register-funcs! before per-process compilation).
-  ;; In FCSP mode, reset to empty.
-  (if (not (and (chp3-mode?) *cast3c-func-tbl-populated*))
-      (begin
-        (set! *the-funcs* '())
-        (set! *the-func-tbl* (make-object-hash-table
-                               (lambda (x) (if (pair? x) (cadr x) ""))
-                               '()))))
+  ;; No FCSP functions — CHP-3 uses procedures (compiled separately)
+  ;; and tasks (inlined by the adapter or future pass).
+  (set! *the-funcs* '())
+  (set! *the-func-tbl* (make-object-hash-table
+                         (lambda (x) (if (pair? x) (cadr x) ""))
+                         '()))
 
   ;; No FCSP structs yet — CHP-3 records handled separately
   (set! *the-structs* '())
@@ -307,23 +304,6 @@
     ;; PROCEDUREs via cast3c-procedures.scm.  Do NOT register for
     ;; inlining.  Only chp-task-def nodes go in the inline table.
     ;; FCSP mode: all functions are inlined (original behavior).
-    ;; CHP-3 mode: populate *the-func-tbl* so the inliner sees these as
-    ;; non-intrinsic (and emits proc-call), but NOT in *cast3c-func-table*
-    ;; (so they don't get inlined).
-    (if (and (chp3-mode?) (pair? func-defs))
-        (begin
-          ;; Build *the-func-tbl* with string keys (func-def names)
-          ;; so the inliner sees them as non-intrinsic → emits proc-call.
-          ;; Only rebuild if there are new func-defs (don't clobber
-          ;; design-level registrations from cast3c-compile-design!).
-          (set! *the-func-tbl*
-                (make-object-hash-table
-                 (lambda (fd) (string->symbol (cadr fd)))
-                 func-defs))
-          (set! *cast3c-func-tbl-populated* #t)
-          (display (string-append "cast3c: " (number->string (length func-defs))
-                                  " procedure(s) registered in func-tbl"))
-          (newline)))
     (if (not (chp3-mode?))
         (begin
           (for-each
@@ -813,33 +793,6 @@
      (list (cons (cadr sexp) (cast3c-extract-const-value (caddr sexp)))))
     (else (apply append (map cast3c-extract-const-defs (cdr sexp))))))
 
-;; Evaluate a set-literal to a bitmask integer.
-;; (set-literal type-expr member1 member2 ...)
-;; → OR of (1 << value) for each member.
-;; Needs enum values registered (call after cast3c-process-type-defs!).
-(define (cast3c-eval-set-literal sexp)
-  (if (not (and (pair? sexp) (eq? (car sexp) 'set-literal)))
-      #f
-      (let loop ((members (cddr sexp)) (mask 0))
-        (if (null? members) mask
-            (let* ((m (car members))
-                   (name (cond
-                           ((symbol? m) (symbol->string m))
-                           ((string? m) m)
-                           ((and (pair? m) (eq? (car m) 'ident))
-                            (if (string? (cadr m)) (cadr m)
-                                (symbol->string (cadr m))))
-                           (else #f)))
-                   (val (or (and name (let ((c (assoc name *cast3c-constants*)))
-                                        (if (and c (number? (cdr c))) (cdr c) #f)))
-                            (and name (let ((e (cast3c-lookup-enum-constant name)))
-                                        (if e (cdr e) #f)))
-                            (cast3c-eval-const-expr m))))
-              (if (number? val)
-                  (loop (cdr members)
-                        (bitwise-ior mask (arithmetic-shift 1 val)))
-                  #f))))))
-
 ;; Extract interface-level constants: for each (interface "Name" ...)
 ;; collect its const-def children into the qualified lookup table.
 ;; Handles computed constants (HALF = BYTE * 2) by iteratively
@@ -944,25 +897,14 @@
           (let ((any-changed #f))
             (set! *cast3c-constants*
               (map (lambda (entry)
-                     (cond
-                       ;; Already a number — skip
-                       ((number? (cdr entry)) entry)
-                       ;; Set-literal: evaluate to bitmask
-                       ((and (pair? (cdr entry))
-                             (eq? (car (cdr entry)) 'set-literal))
-                        (let ((bitmask (cast3c-eval-set-literal (cdr entry))))
-                          (if (number? bitmask)
-                              (begin (set! any-changed #t)
-                                     (cons (car entry) bitmask))
-                              entry)))
-                       ;; Computed constant: evaluate
-                       ((pair? (cdr entry))
-                        (let ((ev (cast3c-eval-const-expr (cdr entry))))
-                          (if (and (number? ev) (not (equal? ev (cdr entry))))
-                              (begin (set! any-changed #t)
-                                     (cons (car entry) ev))
-                              entry)))
-                       (else entry)))
+                     (if (and (pair? (cdr entry)) (not (number? (cdr entry)))
+                              (not (eq? (car (cdr entry)) 'set-literal)))
+                         (let ((ev (cast3c-eval-const-expr (cdr entry))))
+                           (if (and (number? ev) (not (equal? ev (cdr entry))))
+                               (begin (set! any-changed #t)
+                                      (cons (car entry) ev))
+                               entry))
+                         entry))
                    *cast3c-constants*))
             (resolve-loop any-changed (+ iters 1)))))
     (if (not (null? consts))
@@ -1323,10 +1265,14 @@
     (begin
 
     ;; Step 1b: Compile CHP-3 procedure declarations (Phase C1+C2).
-    ;; In CHP-3 mode, procedures are compiled at design level
-    ;; (cast3c-compile-design!) and injected via *cast3c-procedure-text*.
-    ;; Skip per-process compilation to avoid duplicates.
-    (begin
+    (let ((proc-code (cast3c-compile-procedures sexp)))
+      (if (> (string-length proc-code) 0)
+          (begin
+            (display "cast3c: compiled procedure declarations")
+            (newline))
+          (begin
+            (display "cast3c: no procedure declarations found")
+            (newline)))
 
       ;; Step 2: Initialize cspc globals
       (cast3c-init-globals! proc-name)
@@ -1434,9 +1380,57 @@
                    (ipfn (string-append (build-dir) root ".imports")))
               (cast3c-patch-imports! m3fn ipfn)))
 
-        ;; Step 9: Procedure declarations.
-        ;; In CHP-3 mode, procedures are injected via *cast3c-procedure-text*
-        ;; during do-m3! (already done above). No post-processing needed.
+        ;; Step 9: Insert procedure declarations into the main .m3 file.
+        ;; In CHP-3 mode, procedures are called via real M3 PROCEDURE calls
+        ;; (not inlined). They must appear in the same MODULE as the Worker
+        ;; that calls them — BEFORE the Worker's DoStep procedure.
+        (if (and (chp3-mode?) (> (string-length proc-code) 0))
+            (let* ((root (m3-ident (string->symbol proc-name)))
+                   (m3fn (string-append (build-dir) root ".m3"))
+                   (m3text (cast3c-read-file m3fn))
+                   ;; Insert procedures before the first PROCEDURE declaration
+                   ;; (which is the Worker's block procedure)
+                   (insert-point (cast3c-find-first-procedure m3text))
+                   (new-m3text
+                    (if insert-point
+                        (string-append
+                         (substring m3text 0 insert-point)
+                         "(* === CHP-3 compiled procedures === *)"
+                         (string #\newline)
+                         proc-code
+                         (string #\newline)
+                         (substring m3text insert-point (string-length m3text)))
+                        ;; Fallback: append before BEGIN END
+                        (let ((end-pos (cast3c-find-begin-end m3text)))
+                          (if end-pos
+                              (string-append
+                               (substring m3text 0 end-pos)
+                               proc-code (string #\newline)
+                               (substring m3text end-pos (string-length m3text)))
+                              m3text)))))
+              (call-with-output-file m3fn
+                (lambda (p) (display new-m3text p)))
+              (display (string-append "cast3c: injected "
+                         (number->string (cast3c-count-procedures proc-code))
+                         " procedures into " m3fn))
+              (newline))
+            ;; FCSP mode or no procedures: write to companion file (legacy)
+            (if (> (string-length proc-code) 0)
+                (let* ((root (m3-ident (string->symbol proc-name)))
+                       (pfn  (string-append (build-dir) root "_procs.m3"))
+                       (pwr  (FileWr.Open pfn)))
+                  (Wr.PutText pwr
+                    (string-append
+                     "MODULE " root "_procs;" (string #\newline)
+                     (string #\newline)
+                     "IMPORT Word;" (string #\newline)
+                     (string #\newline)
+                     proc-code
+                     (string #\newline)
+                     "BEGIN END " root "_procs." (string #\newline)))
+                  (Wr.Close pwr)
+                  (display (string-append "cast3c: procedures written to " pfn))
+                  (newline))))
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
@@ -2612,11 +2606,7 @@
     (for-each
      (lambda (item)
        (if (and (pair? item)
-                (memq (car item) '(type-def process)))
-           ;; Skip const-def AND func-def: the elaborator now includes
-           ;; resolved const-defs and func-defs in the flat-design
-           ;; (sprint 2 change). Collecting from parsed files overwrites
-           ;; resolved values with un-instantiated generic expressions.
+                (memq (car item) '(type-def const-def func-def process)))
            (add-if-new item)))
      body))
   (define (scan-decl decl)

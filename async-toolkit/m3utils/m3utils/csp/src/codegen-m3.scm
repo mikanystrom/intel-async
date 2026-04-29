@@ -4113,15 +4113,6 @@
         (map (yrruc modu dnl) (map (curry m3-convert-structdecl pc) structs))
         )
 
-      ;; CHP-3: inject pre-compiled PROCEDURE declarations
-      (if (and (chp3-mode?)
-               (string? *cast3c-procedure-text*)
-               (> (string-length *cast3c-procedure-text*) 0))
-          (begin
-            (modu dnl "(* CHP-3 procedure declarations *)" dnl)
-            (modu *cast3c-procedure-text* dnl)))
-
-
       (m3-write-build-defn      modu
                                 cell-info the-exec-blocks the-decls fork-counts
                                 *the-arr-tbl*

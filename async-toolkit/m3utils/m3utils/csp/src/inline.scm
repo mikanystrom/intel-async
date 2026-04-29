@@ -185,10 +185,7 @@
              ;; calls instead of call-intrinsic. The PROCEDURE declarations
              ;; are emitted by cast3c-compile-procedures.
              (fdef1text (cond
-                         ;; CHP-3 intrinsic (not in func-tbl): keep as call-intrinsic
-                         ((and (chp3-mode?) intrinsic)
-                          `(call-intrinsic ,fnam ,@actuals))
-                         ;; CHP-3 user procedure (in func-tbl): real M3 procedure call
+                         ;; CHP-3 mode: all functions become real M3 procedure calls
                          ((chp3-mode?)
                           `(proc-call ,fnam ,@actuals))
                          ;; FCSP intrinsic (not in func-tbl)

@@ -51,3 +51,70 @@ module Loader;
   end;
 begin
 end Loader.
+
+// ===================================================================
+// ResultSink — output collector
+// ===================================================================
+// Receives word values on In.  Prints each value until the halt
+// sentinel 0xDEADBEEF arrives, then stops.
+
+interface ResultSink;
+  type word = bits[32];
+  type T <: process (
+    -In : port word
+  );
+end ResultSink.
+
+module ResultSink;
+  reveal T = process
+    chp {
+      var v    : bits[32];
+      var done : bool;
+
+    begin
+      done := false;
+
+      *[ done = false ->
+           In?v;
+           [ v = 16_DEADBEEF ->
+               done := true
+           [] else ->
+               print(v)
+           ]
+      ]
+    end
+    }
+  end;
+begin
+end ResultSink.
+
+// ===================================================================
+// MipsHarness — top-level wiring
+// ===================================================================
+// Instantiates the CPU, Loader, and ResultSink and connects them
+// via channels.
+
+interface MipsHarness;
+  import MipsSeq;
+  type word = bits[32];
+  type T <: process ();
+end MipsHarness.
+
+module MipsHarness;
+  import MipsSeq;
+  import Loader;
+  import ResultSink;
+
+  reveal T = process
+    subcells {
+      var addr_chan := new(channel(1));
+      var data_chan := new(channel(1));
+      var result_chan := new(channel(1));
+
+      var cpu := new(MipsSeq.T(addr_chan, data_chan, result_chan));
+      var loader := new(Loader.T(addr_chan, data_chan));
+      var sink := new(ResultSink.T(result_chan));
+    }
+  end;
+begin
+end MipsHarness.
