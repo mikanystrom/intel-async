@@ -4113,13 +4113,51 @@
         (map (yrruc modu dnl) (map (curry m3-convert-structdecl pc) structs))
         )
 
-      ;; CHP-3: inject compiled PROCEDURE declarations before blocks
+      ;; CHP-3: compile procedure declarations using the block compiler
       (if (and (chp3-mode?)
-               (string? *cast3c-procedure-text*)
-               (> (string-length *cast3c-procedure-text*) 0))
+               (pair? *cast3c-procedure-defs*))
           (begin
             (modu dnl "(* CHP-3 procedure declarations *)" dnl)
-            (modu *cast3c-procedure-text* dnl)))
+            (for-each
+             (lambda (proc-def)
+               (let* ((name (cadr proc-def))
+                      (formals-node (caddr proc-def))
+                      (body (car (cddddr proc-def)))
+                      ;; Build M3 parameter list
+                      (formals (if (and (pair? formals-node)
+                                        (eq? (car formals-node) 'formals))
+                                   (cdr formals-node) '()))
+                      (param-strs
+                       (map (lambda (f)
+                              (if (and (pair? f) (eq? (car f) 'formal)
+                                       (>= (length f) 4))
+                                  (let ((fname (cadr f))
+                                        (dir (caddr f)))
+                                    (case dir
+                                      ((-) (sa (m3-ident (string->symbol fname))
+                                               ": INTEGER"))
+                                      ((+ +-) (sa "VAR "
+                                                   (m3-ident (string->symbol fname))
+                                                   ": INTEGER"))
+                                      (else (sa (m3-ident (string->symbol fname))
+                                                ": INTEGER"))))
+                                  "(*bad-formal*)"))
+                            formals))
+                      (param-text (m3-join-strings param-strs "; "))
+                      ;; Write the procedure
+                      (w (lambda args (apply modu args))))
+                 (modu "PROCEDURE " (m3-ident (string->symbol name))
+                       "(" param-text ") =" dnl)
+                 (modu "BEGIN" dnl)
+                 ;; Compile body statements using the block compiler
+                 (let ((iw (indent-writer w "  ")))
+                   (if (and (pair? body) (eq? (car body) 'seq))
+                       (for-each
+                        (lambda (s) (m3-compile-write-stmt iw pc s))
+                        (cdr body))
+                       (m3-compile-write-stmt iw pc body)))
+                 (modu "END " (m3-ident (string->symbol name)) ";" dnl dnl)))
+             *cast3c-procedure-defs*)))
 
       (m3-write-build-defn      modu
                                 cell-info the-exec-blocks the-decls fork-counts
