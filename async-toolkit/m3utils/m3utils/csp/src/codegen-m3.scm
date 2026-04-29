@@ -3117,6 +3117,9 @@
       ((pred)
        (sa "(" (m3-compile-value pc 'native (caddr expr)) " - 1)"))
 
+      ((abort)
+       (sa "Process.Halt(\"abort\")"))
+
       (else (error "unknown intrinsic : " expr))
       
       );;esac

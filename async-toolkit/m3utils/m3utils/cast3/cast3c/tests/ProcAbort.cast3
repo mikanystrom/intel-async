@@ -1,0 +1,28 @@
+// Test abort statement in a procedure body.
+
+interface ProcAbort;
+  procedure check_positive(-x : nat[8]) : nat[8] ;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ProcAbort.
+
+module ProcAbort;
+  procedure check_positive(-x : nat[8]) : nat[8] =
+  begin
+    [ x > 0 -> check_positive := x
+    [] x = 0 -> abort
+    ]
+  end check_positive;
+
+  reveal T = process
+    chp {
+      *[
+        var v : nat[8];
+        begin
+          L?v;
+          R!check_positive(v)
+        end
+      ]
+    }
+  end;
+begin
+end ProcAbort.
