@@ -3068,14 +3068,21 @@
             (loop (cons c chars)))))))
 
 (define (cast3c-find-first-procedure text)
-  ;; Find the position of the first "PROCEDURE " in the text.
-  ;; Returns the index or #f.
-  (let ((target "PROCEDURE "))
-    (let scan ((i 0))
-      (if (> (+ i (string-length target)) (string-length text)) #f
-          (if (string=? (substring text i (+ i (string-length target))) target)
-              i
-              (scan (+ i 1)))))))
+  ;; Find the insertion point for compiled procedures.
+  ;; Insert before PROCEDURE Build (after Run, Closure, types).
+  (let ((build-pos (string-search-from text "PROCEDURE Build" 0)))
+    (if build-pos
+        build-pos
+        ;; Fallback: find first PROCEDURE after the type declarations
+        ;; by looking for a newline followed by PROCEDURE
+        (let ((run-pos (string-search-from text "PROCEDURE Run" 0)))
+          (if run-pos
+              ;; Find the end of PROCEDURE Run (next blank line)
+              (let ((end-run (string-search-from text "END Run;" run-pos)))
+                (if end-run
+                    (+ end-run (string-length "END Run;") 1)
+                    #f))
+              #f)))))
 
 (define (cast3c-find-begin-end text)
   ;; Find "BEGIN END" near the end of the module.
