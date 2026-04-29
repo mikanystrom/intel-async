@@ -625,7 +625,15 @@
 
   (define (visit-s s)
     (if (eq? 'sequence (get-stmt-type s))
-        (let ((uninit-uses (search-uninitialized-uses s)))
+        (let ((uninit-uses
+               ;; Filter out variables that are in *the-initvars*
+               ;; (externally initialized, e.g., procedure parameters).
+               (let ((raw (search-uninitialized-uses s)))
+                 (if (null? *the-initvars*)
+                     raw
+                     (filter (lambda (id)
+                               (not (member id *the-initvars*)))
+                             raw)))))
           (if (null? uninit-uses)
               s
               (initialize-sequence s uninit-uses)))

@@ -4001,9 +4001,11 @@
               symtab cell-info *the-struct-tbl*
               scope-tbl port-tbl constants arrays))
 
-         ;; The single block
-         (blk (car the-blocks))
-         (the-code (cdr blk))  ;; strip the (label START) wrapper
+         ;; The single block.  text9 for a procedure is:
+         ;;   ((goto START) (sequence (label START) ...stmts... (goto END)) (label END))
+         ;; We want the second element (the actual block with statements).
+         (blk (cadr the-blocks))
+         (the-code (cdr blk))  ;; strip the 'sequence tag
 
          ;; Variable declarations
          (v1s  (map make-var1-decl

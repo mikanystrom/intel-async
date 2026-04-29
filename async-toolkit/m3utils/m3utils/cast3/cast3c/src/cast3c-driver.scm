@@ -1325,13 +1325,18 @@
                 (cast3c-init-globals! name)
                 (set! *cellinfo* (list 'cellinfo name name '() '()))
                 (set! *the-prt-tbl* (make-hash-table 1 atom-hash))
-                ;; Put parameter declarations in *the-inits* so the
-                ;; pipeline treats them as externally initialized
-                ;; (won't patch with zeros or eliminate as dead).
-                (let ((param-inits (cast3c-build-param-inits formals-node)))
-                  (set! *the-inits* (cons 'sequence param-inits))
-                  (set! *the-initvars*
-                        (find-referenced-vars *the-inits*)))
+                ;; Parameters go in initvars so they're treated as
+                ;; externally initialized (won't be patched to zero
+                ;; by patch-uninitialized-uses in compile4!).
+                (let ((param-names
+                       (if (and (pair? formals-node)
+                                (eq? (car formals-node) 'formals))
+                           (map (lambda (f)
+                                  (let ((fn (cadr f)))
+                                    (if (string? fn) (string->symbol fn) fn)))
+                                (cdr formals-node))
+                           '())))
+                  (set! *the-initvars* param-names))
                 ;; Build program text: return-var decl + body
                 (set! *the-text*
                       (simplify-stmt
@@ -1359,7 +1364,7 @@
                   (display (string-append "cast3c: procedure " name " compiled"))
                   (newline)
                   (cast3c-reset-compile-state!)
-                  (loop (cdr defs) (string-append acc m3-text "\n"))))))))
+                  (loop (cdr defs) (string-append acc m3-text dnl)))))))))
 
 
 (define (cast3c-compile-sexp! sexp)
@@ -1550,16 +1555,16 @@
                         (string-append
                          (substring m3text 0 insert-point)
                          "(* === CHP-3 compiled procedures === *)"
-                         (string #\newline)
+                         dnl
                          proc-code
-                         (string #\newline)
+                         dnl
                          (substring m3text insert-point (string-length m3text)))
                         ;; Fallback: append before BEGIN END
                         (let ((end-pos (cast3c-find-begin-end m3text)))
                           (if end-pos
                               (string-append
                                (substring m3text 0 end-pos)
-                               proc-code (string #\newline)
+                               proc-code dnl
                                (substring m3text end-pos (string-length m3text)))
                               m3text)))))
               (call-with-output-file m3fn
@@ -1575,13 +1580,13 @@
                        (pwr  (FileWr.Open pfn)))
                   (Wr.PutText pwr
                     (string-append
-                     "MODULE " root "_procs;" (string #\newline)
-                     (string #\newline)
-                     "IMPORT Word;" (string #\newline)
-                     (string #\newline)
+                     "MODULE " root "_procs;" dnl
+                     dnl
+                     "IMPORT Word;" dnl
+                     dnl
                      proc-code
-                     (string #\newline)
-                     "BEGIN END " root "_procs." (string #\newline)))
+                     dnl
+                     "BEGIN END " root "_procs." dnl))
                   (Wr.Close pwr)
                   (display (string-append "cast3c: procedures written to " pfn))
                   (newline))))
@@ -1613,7 +1618,7 @@
   (let* ((lang       (cadr ext-binding))
          (entry-name (caddr ext-binding))
          (root       (m3-ident (string->symbol proc-name)))
-         (NL         (string #\newline)))
+         (NL         dnl))
 
     ;; Ensure build directory
     (system (string-append "mkdir -p " (build-dir)))
