@@ -1397,16 +1397,29 @@
                                                          (if (pair? (cdr rest))
                                                              (cadr rest) '()))
                                                         (else (car rest))))
-                                            (cspc-type (if (null? ftype-raw)
-                                                          '(integer #f #f () ())
-                                                          (cast3c-convert-type ftype-raw)))
+                                            ;; Port-type formals use a
+                                            ;; placeholder type (they're
+                                            ;; aliased, never copied).
+                                            (is-port (and (pair? ftype-raw)
+                                                          (eq? (car ftype-raw) 'port-type)))
+                                            (cspc-type (cond
+                                                        ((null? ftype-raw)
+                                                         '(integer #f #f () ()))
+                                                        (is-port
+                                                         '(integer #f #f () ()))
+                                                        (else
+                                                         (cast3c-convert-type ftype-raw))))
                                             (sym (if (string? fname)
                                                      (string->symbol fname) fname))
-                                            (cspc-dir (case dir
-                                                        ((-) 'in)
-                                                        ((+) 'out)
-                                                        ((+-) 'inout)
-                                                        (else 'in))))
+                                            ;; Port-typed formals always use
+                                            ;; inout (CBR alias) regardless
+                                            ;; of declared direction.
+                                            (cspc-dir (if is-port 'inout
+                                                         (case dir
+                                                           ((-) 'in)
+                                                           ((+) 'out)
+                                                           ((+-) 'inout)
+                                                           (else 'in)))))
                                        (list 'decl (list 'id sym) cspc-type cspc-dir '())))
                                    (cdr formals-node)))
                          '(())))
