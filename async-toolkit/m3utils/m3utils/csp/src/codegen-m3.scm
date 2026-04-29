@@ -1719,9 +1719,9 @@
          (builder (sa (m3-map-word-op op) "( " a-arg " , " b-arg " )")))
         
         (else (sa (m3-mpz-op op)
-                  "( frame.c , "
+                  (sa "( " (m3-scratch-prefix) "c , ")
                   a-arg " , " b-arg
-                  " ); " (builder "Mpz.ToInteger(frame.c)") ))
+                  " ); " (builder (sa "Mpz.ToInteger(" (m3-scratch-prefix) "c)")) ))
         )
   )
 
@@ -1736,8 +1736,8 @@
           (m3-compile-native-binop op-type
                                    builder
                                    op
-                                   (m3-force-type pc op-type "frame.a" a)
-                                   (m3-force-type pc op-type "frame.b" b))))
+                                   (m3-force-type pc op-type (sa (m3-scratch-prefix) "a") a)
+                                   (m3-force-type pc op-type (sa (m3-scratch-prefix) "b") b))))
     opx
     )
   )
@@ -1757,8 +1757,8 @@
         ;; the FCSP two's-complement semantics.
         ((eq? op 'not)
          (builder (sa "Word.Not( " a-arg " )")))
-        (else (sa (m3-mpz-op op) "( frame.c , "
-                   a-arg " ); " (builder "Mpz.ToInteger(frame.c)")))
+        (else (sa (m3-mpz-op op) (sa "( " (m3-scratch-prefix) "c , ")
+                   a-arg " ); " (builder (sa "Mpz.ToInteger(" (m3-scratch-prefix) "c)"))))
         )
   )
 
@@ -1769,7 +1769,7 @@
          (opx     (m3-compile-native-unop op-type
                                           builder
                                           op
-                                          (m3-force-type pc op-type "frame.a" a))))
+                                          (m3-force-type pc op-type (sa (m3-scratch-prefix) "a") a))))
     opx
     )
   )
@@ -1782,7 +1782,7 @@
          (hi    (get-bits-max rhs))
          (width (+ (- hi lo) 1))
          (mask  (- (arithmetic-shift 1 width) 1))
-         (inner-str (m3-force-type pc 'native "frame.a" inner)))
+         (inner-str (m3-force-type pc 'native (sa (m3-scratch-prefix) "a") inner)))
     (if (= lo 0)
         ;; No shift needed — just mask
         (sa "Word.And( " inner-str " , " (number->string mask) " )")
@@ -1827,7 +1827,7 @@
                   (ident? rhs)
                   (member-access? rhs)
                   (array-access? rhs))
-                 (builder (m3-force-type pc 'native "frame.a" rhs)))
+                 (builder (m3-force-type pc 'native (sa (m3-scratch-prefix) "a") rhs)))
         
                 ((bigint? rhs)
                  (builder (number->string rhs 10)))
@@ -1976,8 +1976,8 @@
   )
 
 (define (m3-compile-dynamic-binop lhs pc mpz-op a b)
-  (let* ((a-stmt (m3-set-dynamic-value pc "frame.a" a))
-         (b-stmt (m3-set-dynamic-value pc "frame.b" b))
+  (let* ((a-stmt (m3-set-dynamic-value pc (sa (m3-scratch-prefix) "a") a))
+         (b-stmt (m3-set-dynamic-value pc (sa (m3-scratch-prefix) "b") b))
          (res
           (sa (if a-stmt (sa a-stmt "; ") "")
               (if b-stmt (sa b-stmt "; ") "")
@@ -1985,9 +1985,9 @@
               "("
               lhs
               " , "
-              (if a-stmt "frame.a" (m3-format-designator pc a))
+              (if a-stmt (sa (m3-scratch-prefix) "a") (m3-format-designator pc a))
               " , "
-              (if b-stmt "frame.b" (m3-format-designator pc b))
+              (if b-stmt (sa (m3-scratch-prefix) "b") (m3-format-designator pc b))
               ")"
               ))
          )
@@ -2000,14 +2000,14 @@
   )
 
 (define (m3-compile-dynamic-unop lhs pc mpz-op a)
-  (let* ((a-stmt (m3-set-dynamic-value pc "frame.a" a))
+  (let* ((a-stmt (m3-set-dynamic-value pc (sa (m3-scratch-prefix) "a") a))
          (res
           (sa (if a-stmt (sa a-stmt "; ") "")
               mpz-op
               "("
               lhs
               " , "
-              (if a-stmt "frame.a" (m3-format-designator pc a))
+              (if a-stmt (sa (m3-scratch-prefix) "a") (m3-format-designator pc a))
               ")"
               ))
          )
@@ -2040,7 +2040,7 @@
                     ((or (ident? rhs)
                          (member-access? rhs)
                          (array-access? rhs))
-                     (sa "Mpz.set(" comp-lhs ", " (m3-force-type pc 'dynamic "frame.a" rhs) ")")
+                     (sa "Mpz.set(" comp-lhs ", " (m3-force-type pc 'dynamic (sa (m3-scratch-prefix) "a") rhs) ")")
                      )
                     
                     ((binary-expr? rhs)
@@ -2356,18 +2356,18 @@
         
         (else ;; do it dynamic
          
-         (let* ((a-stmt (m3-set-dynamic-value pc "frame.a" a))
+         (let* ((a-stmt (m3-set-dynamic-value pc (sa (m3-scratch-prefix) "a") a))
                 
-                (b-stmt (m3-set-dynamic-value pc "frame.b" b))
+                (b-stmt (m3-set-dynamic-value pc (sa (m3-scratch-prefix) "b") b))
                 
                 (res
                  (sa (if a-stmt (sa a-stmt "; ") "")
                      (if b-stmt (sa b-stmt "; ") "")
                      m3-lhs
                      "(Mpz.cmp("
-                     (if a-stmt "frame.a" (m3-format-designator pc a))
+                     (if a-stmt (sa (m3-scratch-prefix) "a") (m3-format-designator pc a))
                      " , "
-                     (if b-stmt "frame.b" (m3-format-designator pc b))
+                     (if b-stmt (sa (m3-scratch-prefix) "b") (m3-format-designator pc b))
                      ") " m3-cmp "  0)"
                      ));;ser
                 )
@@ -2542,7 +2542,7 @@
                     ""
                     (sa m3lhs ", ")))
                 
-        (m3b    (m3-force-type pc 'native "frame.a" b))
+        (m3b    (m3-force-type pc 'native (sa (m3-scratch-prefix) "a") b))
 
         
         (res
@@ -3061,7 +3061,7 @@
               (snm    (struct-type-name ty))
               (m3snm  (m3-struct snm))
               (sfx    (classify-expr-type pc rhs))
-              (scrtch (if (memq sfx '(dynamic wide)) " , frame.c " ""))
+              (scrtch (if (memq sfx '(dynamic wide)) (sa " , " (m3-scratch-prefix) "c ") ""))
               (rhsstr
 
                (cond ((and (eq? sfx 'dynamic)
@@ -3944,6 +3944,15 @@
         )
 )
 
+;; Procedure compilation mode flag.
+;; When #t, scratch variables use bare names instead of frame.X.
+(define *procedure-codegen-mode* #f)
+
+;; Return the scratch variable prefix.  In process mode: "frame."
+;; In procedure mode: "" (bare local variables).
+(define (m3-scratch-prefix)
+  (if *procedure-codegen-mode* "" "frame."))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;
 ;; Procedure code generation.
@@ -3966,6 +3975,8 @@
   ;; Assumes: text9 contains the compiled single-block result,
   ;;          *proposed-types* is populated from compile6!,
   ;;          *the-struct-tbl* is available.
+  ;;
+  (set! *procedure-codegen-mode* #t)
   ;;
 
   (let* ((the-blocks text9)
@@ -4027,30 +4038,83 @@
     (define wx (Wx.New))
     (define (w . x) (Wx.PutText wx (apply string-append x)))
 
-    ;; PROCEDURE header (TODO: compile formals from cast3fe format)
+    ;; PROCEDURE header with formals
     (w "PROCEDURE " m3-name "(")
-    ;; formals will be emitted here in Phase 3b
+    ;; Emit formal parameters from cast3fe formals node
+    ;; Format: (formals (formal "x" type) ...) or
+    ;;         (formals (formal "x" dir type) ...)
+    (if (and (pair? proc-formals)
+             (eq? (car proc-formals) 'formals))
+        (let loop ((fs (cdr proc-formals)) (first #t))
+          (if (not (null? fs))
+              (let* ((f (car fs))
+                     (fname (cadr f))
+                     (rest (cddr f))
+                     ;; Determine direction and type
+                     (dir (cond ((null? rest) 'in)
+                                ((and (symbol? (car rest))
+                                      (memq (car rest) '(- + +-)))
+                                 (car rest))
+                                (else 'in)))
+                     (ftype-raw (cond ((null? rest) '())
+                                      ((memq (car rest) '(- + +-))
+                                       (if (pair? (cdr rest)) (cadr rest) '()))
+                                      (else (car rest))))
+                     (sym (if (string? fname)
+                              (string->symbol fname) fname))
+                     (m3id (m3-ident sym))
+                     ;; Use the proposed type from the pipeline if available
+                     (m3t (let ((proposed (if *proposed-types*
+                                             (*proposed-types* 'retrieve sym)
+                                             '*hash-table-search-failed*)))
+                            (if (eq? proposed '*hash-table-search-failed*)
+                                "Word.T"
+                                (m3-type proposed)))))
+                (if (not first) (w "; "))
+                ;; VAR for + and +- parameters
+                (if (memq dir '(+ +-)) (w "VAR "))
+                (w m3id " : " m3t)
+                (loop (cdr fs) #f)))))
     (w ")")
+    ;; Return type
     (if (not (null? proc-ret-type))
-        (w " : Word.T"))  ;; TODO: proper M3 type from cast3fe type
+        (let ((ret-sym (if (string? proc-name)
+                           (string->symbol proc-name) proc-name)))
+          (let ((proposed (if *proposed-types*
+                              (*proposed-types* 'retrieve ret-sym)
+                              '*hash-table-search-failed*)))
+            (w " : " (if (eq? proposed '*hash-table-search-failed*)
+                         "Word.T"
+                         (m3-type proposed))))))
     (w " =" dnl)
 
-    ;; VAR section
-    (let ((var-decls (filter (lambda (v) (not (null? (get-var1-type v))))
-                             v1s)))
-      (if (not (null? var-decls))
-          (begin
-            (w "  VAR" dnl)
-            (for-each
-             (lambda (v)
-               (let* ((id (get-var1-id v))
-                      (ty (get-var1-type v))
-                      (m3t (m3-type ty)))
-                 (w "    " (m3-ident id) " : " m3t ";" dnl)))
-             var-decls))))
+    ;; VAR section — exclude parameters (they're formals)
+    (let* ((param-ids (if (and (pair? proc-formals)
+                               (eq? (car proc-formals) 'formals))
+                          (map (lambda (f)
+                                 (let ((fn (cadr f)))
+                                   (if (string? fn) (string->symbol fn) fn)))
+                               (cdr proc-formals))
+                          '()))
+           (var-decls (filter (lambda (v)
+                                (and (not (null? (get-var1-type v)))
+                                     (not (member (get-var1-id v) param-ids))))
+                              v1s)))
+      (w "  VAR" dnl)
+      ;; Scratch variables for dynamic int operations
+      (w "    a, b, c : DynamicInt.T;" dnl)
+      (for-each
+       (lambda (v)
+         (let* ((id (get-var1-id v))
+                (ty (get-var1-type v))
+                (m3t (m3-type ty)))
+           (w "    " (m3-ident id) " : " m3t ";" dnl)))
+       var-decls))
 
     ;; BEGIN
     (w "  BEGIN" dnl)
+    ;; Initialize scratch variables
+    (w "    a := Mpz.New(); b := Mpz.New(); c := Mpz.New();" dnl)
 
     ;; Body statements
     (let ((writer (indent-writer (suffix-writer w "") "    ")))
@@ -4077,6 +4141,7 @@
           (w "    RETURN " result-id ";" dnl)))
     (w "  END " m3-name ";" dnl)
 
+    (set! *procedure-codegen-mode* #f)
     (Wx.ToText wx)))
 
 (define (do-m3!)
