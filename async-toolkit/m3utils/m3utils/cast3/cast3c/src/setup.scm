@@ -33,6 +33,11 @@
 ;; behavior downstream takes the CHP-3 branch.
 (set! *language-mode* 'chp3)
 
+;; Storage for compiled CHP-3 procedure declarations (M3 text).
+;; Set by cast3c-compile-design! before per-process compilation.
+;; Injected into the M3 output during do-m3!.
+(define *cast3c-procedure-text* "")
+
 ;; Comparison range functions for CHP-3.
 ;; These are defined in bigint.scm but may not survive mscheme's
 ;; load-path scoping.  Redefine here to ensure availability.

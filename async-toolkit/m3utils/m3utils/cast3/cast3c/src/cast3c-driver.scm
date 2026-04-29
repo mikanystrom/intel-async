@@ -1265,14 +1265,10 @@
     (begin
 
     ;; Step 1b: Compile CHP-3 procedure declarations (Phase C1+C2).
-    (let ((proc-code (cast3c-compile-procedures sexp)))
-      (if (> (string-length proc-code) 0)
-          (begin
-            (display "cast3c: compiled procedure declarations")
-            (newline))
-          (begin
-            (display "cast3c: no procedure declarations found")
-            (newline)))
+    ;; In CHP-3 mode, procedures are compiled at design level
+    ;; (cast3c-compile-design!) and injected via *cast3c-procedure-text*.
+    ;; Skip per-process compilation to avoid duplicates.
+    (begin
 
       ;; Step 2: Initialize cspc globals
       (cast3c-init-globals! proc-name)
@@ -1380,57 +1376,9 @@
                    (ipfn (string-append (build-dir) root ".imports")))
               (cast3c-patch-imports! m3fn ipfn)))
 
-        ;; Step 9: Insert procedure declarations into the main .m3 file.
-        ;; In CHP-3 mode, procedures are called via real M3 PROCEDURE calls
-        ;; (not inlined). They must appear in the same MODULE as the Worker
-        ;; that calls them — BEFORE the Worker's DoStep procedure.
-        (if (and (chp3-mode?) (> (string-length proc-code) 0))
-            (let* ((root (m3-ident (string->symbol proc-name)))
-                   (m3fn (string-append (build-dir) root ".m3"))
-                   (m3text (cast3c-read-file m3fn))
-                   ;; Insert procedures before the first PROCEDURE declaration
-                   ;; (which is the Worker's block procedure)
-                   (insert-point (cast3c-find-first-procedure m3text))
-                   (new-m3text
-                    (if insert-point
-                        (string-append
-                         (substring m3text 0 insert-point)
-                         "(* === CHP-3 compiled procedures === *)"
-                         (string #\newline)
-                         proc-code
-                         (string #\newline)
-                         (substring m3text insert-point (string-length m3text)))
-                        ;; Fallback: append before BEGIN END
-                        (let ((end-pos (cast3c-find-begin-end m3text)))
-                          (if end-pos
-                              (string-append
-                               (substring m3text 0 end-pos)
-                               proc-code (string #\newline)
-                               (substring m3text end-pos (string-length m3text)))
-                              m3text)))))
-              (call-with-output-file m3fn
-                (lambda (p) (display new-m3text p)))
-              (display (string-append "cast3c: injected "
-                         (number->string (cast3c-count-procedures proc-code))
-                         " procedures into " m3fn))
-              (newline))
-            ;; FCSP mode or no procedures: write to companion file (legacy)
-            (if (> (string-length proc-code) 0)
-                (let* ((root (m3-ident (string->symbol proc-name)))
-                       (pfn  (string-append (build-dir) root "_procs.m3"))
-                       (pwr  (FileWr.Open pfn)))
-                  (Wr.PutText pwr
-                    (string-append
-                     "MODULE " root "_procs;" (string #\newline)
-                     (string #\newline)
-                     "IMPORT Word;" (string #\newline)
-                     (string #\newline)
-                     proc-code
-                     (string #\newline)
-                     "BEGIN END " root "_procs." (string #\newline)))
-                  (Wr.Close pwr)
-                  (display (string-append "cast3c: procedures written to " pfn))
-                  (newline))))
+        ;; Step 9: Procedure declarations.
+        ;; In CHP-3 mode, procedures are injected via *cast3c-procedure-text*
+        ;; during do-m3! (already done above). No post-processing needed.
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)

@@ -1035,6 +1035,20 @@
     (cast3c-reset-records!)
     (cast3c-process-type-defs! design)
 
+    ;; CHP-3: Compile procedure declarations from func-def nodes
+    ;; at design level (before per-process split).
+    (if (chp3-mode?)
+        (let ((proc-code (cast3c-compile-procedures design)))
+          (if (> (string-length proc-code) 0)
+              (begin
+                (set! *cast3c-procedure-text* proc-code)
+                (display (string-append "cast3c: compiled "
+                         (number->string (length (cast3c-extract-procedures design)))
+                         " procedure declaration(s)"))
+                (newline))
+              (set! *cast3c-procedure-text* "")))
+        (set! *cast3c-procedure-text* ""))
+
     ;; Check: does the design have subcells or a topology node (multi-process)?
     ;; If neither, fall through to single-process compilation.
     (let ((top (cast3c-find-top-process design))

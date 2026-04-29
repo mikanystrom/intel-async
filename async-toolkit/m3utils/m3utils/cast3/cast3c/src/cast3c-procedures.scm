@@ -222,6 +222,15 @@
     ((eq? (car expr) 'unpack)
      (cast3c-emit-m3-expr (cadr expr)))
 
+    ;; Procedure call as expression: (proc-call "name" args...)
+    ((eq? (car expr) 'proc-call)
+     (let* ((name (cadr expr))
+            (args (cddr expr))
+            (m3-args (map cast3c-emit-m3-expr args)))
+       (string-append name "("
+                      (cast3c-join-strings m3-args ", ")
+                      ")")))
+
     ;; Default fallback
     (else
      (string-append "(*?:" (symbol->string (car expr)) "*)"))))
@@ -334,6 +343,21 @@
                                              " THEN"
                                              (string #\newline)
                                              (cast3c-emit-m3-stmt body (+ indent 1))))))))))))
+
+      ;; Procedure call as statement: (eval (proc-call "name" args...))
+      ((and (eq? (car stmt) 'eval)
+            (pair? (cadr stmt))
+            (eq? (car (cadr stmt)) 'proc-call))
+       (let* ((call-expr (cadr stmt))
+              (name (cadr call-expr))
+              (args (cddr call-expr))
+              (m3-args (map cast3c-emit-m3-expr args)))
+         (string-append pad name "("
+                        (cast3c-join-strings m3-args ", ")
+                        ");")))
+
+      ;; Procedure call in assignment RHS: (assign lhs (proc-call "name" args...))
+      ;; (handled above in the assign case — but the RHS might be proc-call)
 
       ;; Variable declaration (should be hoisted, but handle inline too)
       ((eq? (car stmt) 'var-decl)
