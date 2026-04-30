@@ -604,6 +604,7 @@ type_expr: { val : TEXT; }
   nil_type   { $$.val := "(nil-type)" }
   named_type { $$.val := $1 }
   inst_type  { $$.val := "(instantiated-type " & $1 & " (actuals " & $2 & "))" }
+  inst_type_empty { $$.val := "(instantiated-type " & $1 & " (actuals))" }
   inst_qual_type { $$.val := "(inst-type " & $1 & " (actuals " & $2 & ") " & Q($3) & ")" }
   inst_qual_call { $$.val := "(instantiated-type (inst-type " & $1 & " (actuals " & $2 & ") " & Q($3) & ") (actuals " & $4 & "))" }
 

@@ -225,6 +225,7 @@ type_expr:
   nil_type                 T_NIL
   named_type               type_name
   inst_type                type_name '(' actual_list ')'
+  inst_type_empty          type_name '(' ')'
   inst_qual_type           type_name '(' actual_list ')' '.' T_IDENT
   inst_qual_call           type_name '(' actual_list ')' '.' T_IDENT '(' actual_list ')'
 
