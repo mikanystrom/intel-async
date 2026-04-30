@@ -64,11 +64,15 @@ module MipsSeq;
 
         // Syscall handling
         #[ syscall_pending ->
-            [ syscall_num = SC_PRINT_INT  -> print(reg[4])
-            [] syscall_num = SC_PRINT_CHAR -> print(reg[4])
-            [] syscall_num = SC_HALT       -> RESET ?
-            [] else -> skip
-            ]
+            var print_val : word;
+            begin
+              print_val := reg[4];
+              [ syscall_num = SC_PRINT_INT  -> print(print_val)
+              [] syscall_num = SC_PRINT_CHAR -> print(print_val)
+              [] syscall_num = SC_HALT       -> RESET ?
+              [] else -> skip
+              ]
+            end
         ];
 
         // Exception handling
