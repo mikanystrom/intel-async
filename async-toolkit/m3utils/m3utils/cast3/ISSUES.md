@@ -1,6 +1,6 @@
 # CAST-3 Issue Tracker
 
-Last updated: 2026-04-29 (procedure compilation project complete).
+Last updated: 2026-04-30 (procedure compilation verified: 14 procedures, 12+ instruction types, MIPS R3000 end-to-end).
 
 ## Summary
 
