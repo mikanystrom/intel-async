@@ -538,8 +538,8 @@ module MipsExecute;
   var op : opfield;
       ri : rtype_fields;
   begin
-    // Delay slot bookkeeping: capture then clear.
-    in_delay_slot := branch_pending;
+    // Delay slot bookkeeping: in_delay_slot is set by caller
+    // from branch_pending BEFORE this call.  Clear here.
     #[ branch_pending -> branch_pending := false ];
     exc_code := EXC_NONE;
     syscall_pending := false;

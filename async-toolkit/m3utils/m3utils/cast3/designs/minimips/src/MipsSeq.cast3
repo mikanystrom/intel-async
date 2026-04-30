@@ -56,6 +56,11 @@ module MipsSeq;
       *[
         instr := imem[pc >> 2];
 
+        // Capture delay slot status BEFORE D&E clears branch_pending.
+        // Done here to avoid fold-constants propagating branch_pending=0
+        // inside the procedure (backward-propagation kills the capture).
+        in_delay_slot := branch_pending;
+
         MipsExecute.decode_and_execute(
           instr, reg, mem, cp0, hi, lo, pc,
           branch_pending, branch_target,

@@ -1667,6 +1667,15 @@
                   ;; stuffs subsequent opcode arms into the true arm.
                   (if (chp3-mode?)
                       (set! text2 (cast3c-add-else-to-local-ifs text2)))
+                  ;; (anti-fold placeholder — replaced by post-pipeline fix)
+                  (if #f ;; disabled
+                      (let ((antifold '()))
+                        (if (and (pair? text2) (eq? (car text2) 'sequence))
+                            (set! text2
+                                  (append text2 antifold))
+                            (set! text2
+                                  (cons 'sequence
+                                        (cons text2 antifold))))))
                   (compile3!)
                   ;; Protect proc-call vars from patch-uninitialized
                   (let ((pcv (cast3c-extract-proc-call-vars text3)))
@@ -3509,9 +3518,10 @@
            (ty (caddr decl)))
       (if (and (member id *the-initvars*)
                (pair? ty)
-               (integer-type? ty)
-               (number? (cadddr ty))
-               (<= (cadddr ty) 4))
+               (or (and (integer-type? ty)
+                        (number? (cadddr ty))
+                        (<= (cadddr ty) 4))
+                   (eq? (car ty) 'boolean)))
           (set! *cast3c-guard-vars*
                 (cons id *cast3c-guard-vars*)))))
    (else (for-each cast3c-collect-guard-vars (cdr tree)))))
