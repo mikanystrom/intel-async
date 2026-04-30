@@ -1126,10 +1126,12 @@
      (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
        (cons 'if guards)))
 
-    ;; nondet-sel: nondeterministic selection
+    ;; nondet-sel: nondeterministic selection.
+    ;; CHP-3: treat as deterministic if (no blocking).
+    ;; FCSP would use nondet-if (blocking wait).
     ((eq? (car stmt) 'nondet-sel)
      (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
-       (cons 'nondet-if guards)))
+       (cons 'if guards)))
 
     ;; simple-if: two-armed if with optional else.
     ;; (simple-if (guard cond body) (else-guard body))

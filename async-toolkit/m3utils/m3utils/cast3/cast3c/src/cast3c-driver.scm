@@ -1845,9 +1845,17 @@
                     cspc-body
                     (cons 'sequence (append struct-decls (list cspc-body))))))
         (set! *the-text* (simplify-stmt cspc-body))
+        ;; Remove initialization assignments for proc-call VAR args.
+        ;; Extract proc-call vars NOW (before Step 5b) so we know
+        ;; which variables to protect from constant folding.
+        (if (chp3-mode?)
+            (let ((pcv (cast3c-extract-proc-call-vars *the-text*)))
+              (if (pair? pcv)
+                  (begin
+                    (set! *the-initvars* (append *the-initvars* pcv))
+                    (set! *the-text*
+                          (cast3c-remove-initvar-assigns *the-text*))))))
         ;; Fix TYPE-as-value in implement-local-if guards.
-        ;; The adapter/pipeline may assign (integer ...) type
-        ;; expressions to guard variables.  Replace with value 1.
         (if (chp3-mode?)
             (set! *the-text* (cast3c-fix-outer-guard *the-text*)))
         ;; Convert any remaining Scheme booleans (#t/#f) to integers (1/0)
@@ -3440,6 +3448,26 @@
    (else
     (cons (cast3c-truncate-floats (car tree))
           (cast3c-truncate-floats (cdr tree))))))
+
+;; Remove initialization assignments for proc-call VAR arg variables.
+;; These are `x := 0` assignments from the CHP source init section
+;; (e.g., `syscall_pending := false`).  If left in, fold-constants
+;; propagates 0 into selection guards, making them always false.
+;; Frame fields are zero-initialized by M3, so the init is redundant.
+(define (cast3c-remove-initvar-assigns tree)
+  (cond
+   ((not (pair? tree)) tree)
+   ;; Match (assign (id X) 0) where X is in *the-initvars*
+   ((and (eq? (car tree) 'assign)
+         (pair? (cadr tree))
+         (eq? (car (cadr tree)) 'id)
+         (member (cadr (cadr tree)) *the-initvars*)
+         (or (equal? (caddr tree) 0)
+             (eq? (caddr tree) #f)))
+    'skip)  ;; replace with skip
+   (else
+    (cons (cast3c-remove-initvar-assigns (car tree))
+          (cast3c-remove-initvar-assigns (cdr tree))))))
 
 ;; Fix false outer implement-local-if guards in procedure text.
 ;; The pipeline assigns (integer 0 0 () ()) — a TYPE expression —
