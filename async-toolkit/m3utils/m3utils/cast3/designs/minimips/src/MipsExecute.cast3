@@ -212,7 +212,7 @@ module MipsExecute;
         r.value := (pc + 8) & MipsArith.MASK
     [] instr.fn = FN_MULT ->
         // Signed multiply: compute |a|*|b|, then negate if signs differ.
-        var prod  : nat;  // use nat (DynamicInt) for wide multiply
+        var prod  : bits[64];
             a_neg : bool := rs_val >= MipsArith.SIGN_BIT;
             b_neg : bool := rt_val >= MipsArith.SIGN_BIT;
             a_abs : word;
@@ -246,7 +246,7 @@ module MipsExecute;
         end;
         r.reg_write := false
     [] instr.fn = FN_MULTU ->
-        var prod : nat;  // use nat (DynamicInt) for wide multiply
+        var prod : bits[64];
         begin
           prod := rs_val * rt_val;
           lo := prod & MipsArith.MASK;
