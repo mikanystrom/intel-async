@@ -1653,13 +1653,11 @@
                 (newline)
                 (let ((saved-pc-args
                        (cast3c-save-proc-call-args *the-text*)))
-                  ;; Remove top-level boolean/enum init assignments for
-                  ;; formal parameters.  fold-constants backward-propagates
-                  ;; x:=false/0 to all uses, killing guards.  Only remove
-                  ;; from the outermost sequence — NOT from conditionals.
-                  (set! *the-text*
-                        (cast3c-remove-toplevel-bool-inits
-                         *the-text* *the-initvars*))
+                  ;; NOTE: toplevel init removal for procedure bodies was
+                  ;; removed.  It caused syscall_pending to never clear
+                  ;; (duplicated prints).  The in_delay_slot capture is
+                  ;; now done in the caller, so the init removal is
+                  ;; no longer needed to work around fold-constants.
                   (compile1!)
                   (compile2!)
                   ;; Add else-skip to single-arm local-ifs — same fix
@@ -1667,15 +1665,6 @@
                   ;; stuffs subsequent opcode arms into the true arm.
                   (if (chp3-mode?)
                       (set! text2 (cast3c-add-else-to-local-ifs text2)))
-                  ;; (anti-fold placeholder — replaced by post-pipeline fix)
-                  (if #f ;; disabled
-                      (let ((antifold '()))
-                        (if (and (pair? text2) (eq? (car text2) 'sequence))
-                            (set! text2
-                                  (append text2 antifold))
-                            (set! text2
-                                  (cons 'sequence
-                                        (cons text2 antifold))))))
                   (compile3!)
                   ;; Protect proc-call vars from patch-uninitialized
                   (let ((pcv (cast3c-extract-proc-call-vars text3)))
