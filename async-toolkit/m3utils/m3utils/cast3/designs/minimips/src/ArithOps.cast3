@@ -37,10 +37,12 @@ module ArithOps;
   end signed_lt;
 
   procedure arith_shr(-x : nat; -amt : nat) : nat =
-  (* Arithmetic right shift: sign-extend if bit N-1 is set. *)
+  (* Arithmetic right shift: sign-extend if bit N-1 is set.    *)
+  (* sign_mask = (MASK >> amt) ^ MASK fills the upper amt bits  *)
+  (* with 1s, all within N bits (no wide intermediates).        *)
   begin
     [ x >= SIGN_BIT ->
-        arith_shr := ((x >> amt) | (MASK << (N - amt))) & MASK
+        arith_shr := ((x >> amt) | ((MASK >> amt) ^ MASK)) & MASK
     [] else -> arith_shr := x >> amt
     ]
   end arith_shr;
