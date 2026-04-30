@@ -159,7 +159,7 @@
   (define (tag=? t s) (and (pair? t) (symbol? (car t))
                            (string=? (symbol->string (car t)) s)))
   (cond ((tag=? type "string") "CspString")
-        ((tag=? type "boolean") (if (chp3-mode?) "UInt1" "CspBoolean"))
+        ((tag=? type "boolean") "CspBoolean")
         ((tag=? type "array")
          (m3-map-decltype (caddr type)))  ;; recurse on element type
         ((tag=? type "structure") #f)
