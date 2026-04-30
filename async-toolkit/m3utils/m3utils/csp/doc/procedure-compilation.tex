@@ -612,7 +612,7 @@ sections.  In procedure compilation:
 
 \begin{itemize}[nosep]
 \item All variables are declared in the procedure's \m{VAR} section.
-\item Dynamic/wide integers still need \m{Mpz.New()} initialization
+\item Dynamic and wide integers are initialized with \m{Mpz.New()}
   in a prolog sequence after \m{BEGIN}.
 \item Structs still need \m{\_initialize()} calls in the prolog.
 \item Arrays are stack-allocated (M3 handles this).
@@ -2096,11 +2096,12 @@ procedure-modified VAR parameters dead.
   before the opcode dispatch.  This avoids the guarded form
   \fn{[\,syscall\_pending \to syscall\_num := reg[2]\,]} which
   fold-constants kills.
-\item \textbf{Use nat for wide products:} multiply result variables
-  (\fn{prod : bits[64]}) must be declared as \fn{nat} (DynamicInt)
-  rather than fixed-width.  The codegen emits \fn{Mpz.mul} for wide
-  multiplies, which requires DynamicInt operands; a native
-  \fn{UInt65.T} causes a NIL dereference.
+\item \textbf{Wide-int initialization (fixed):} the procedure codegen
+  now initializes both dynamic \emph{and} wide-int temporaries with
+  \fn{Mpz.New()}.  Wide-int types (\fn{UInt65.T}, \fn{UInt66.T},
+  etc.)\ map to \fn{DynamicInt.T} in M3 and require initialization.
+  The main process codegen already did this; the fix adds the same
+  check to \fn{do-m3-procedure!}.
 \end{enumerate}
 
 \textbf{General rule:} in CHP-3 procedures, never write
