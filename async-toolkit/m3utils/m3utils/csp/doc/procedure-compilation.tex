@@ -1946,6 +1946,63 @@ results.
 %% ============================================================
 \section{Risks}
 
+\subsection{Guard scoping: blocking pass merges code under single-arm guards}
+\label{sec:guard-scoping}
+
+The cspc blocking pass (\fn{scan-sequence} in \file{blocking.scm})
+splits code into basic blocks at suspension points.  When a
+\fn{local-if} has no \fn{else} arm, the blocking pass treats it as
+having a ``loose end''---a path that falls through without a
+\fn{goto}.  The function \fn{stuff-open-lif-clauses} then appends
+all subsequent statements in the enclosing sequence to the open arm,
+changing the semantics: code that should execute unconditionally now
+executes only when the guard is true.
+
+\textbf{Example:} in the main process loop, a single-arm guard
+\fn{[\,syscall\_pending \to \text{handle syscall}\,]} followed by
+exception handling and PC advance.  Without an \fn{else} arm, the
+blocking pass stuffs the exception handling and PC advance into the
+\fn{syscall\_pending} true arm.  When \fn{syscall\_pending} = 0,
+none of that code runs, and the loop terminates after one iteration.
+
+\textbf{Fix:} \fn{cast3c-add-else-to-local-ifs} (in \file{cast3c-driver.scm})
+walks the text after compile2! and adds \fn{(else skip)} to every
+\fn{local-if} that lacks an \fn{else} arm.  This makes CHP-3
+semantics explicit: if no guard is true, skip and continue.  The
+blocking pass sees both arms as closed (each has defined behavior)
+and does not merge subsequent code.
+
+This transformation is applied to \emph{both} the main process body
+and procedure bodies (the blocking pass processes both).  It is
+guarded by \fn{(chp3-mode?)} so FCSP processes are unaffected.
+
+\subsection{Generic parameter constant resolution}
+\label{sec:generic-constants}
+
+When a generic interface like \fn{ArithOps(N : nat)} defines
+\fn{const MASK = 2**N - 1}, the cast3c constant evaluator must
+resolve \fn{N} to its actual value (e.g., 32 for
+\fn{MipsArith = ArithOps(32)}).  The elaborator expands generic
+instantiations but does not propagate parameter bindings to the
+constant table.
+
+Without resolution, \fn{MASK} remains the unevaluated expression
+\fn{(sub (exp (int-lit 2) (ident "N")) (int-lit 1))}, and the
+adapter substitutes it as-is.  The pipeline then evaluates
+\fn{2**N - 1} with \fn{N} unknown, producing 0.  All bitwise masks
+become zero, making arithmetic silently wrong.
+
+\textbf{Fix:} \fn{cast3c-register-constants!} checks whether
+\fn{wordsize} is defined and \fn{N} is not.  If so, it binds
+\fn{N = wordsize}.  The iterative constant resolver then evaluates
+\fn{MASK = 2**32 - 1 = 4294967295}.
+
+This heuristic covers the common pattern where a single generic
+parameter \fn{N} controls the word width.  A general solution would
+extract parameter bindings from \fn{interface-inst} declarations
+and their corresponding \fn{generic-interface} formal parameter
+lists.
+
 \subsection{Task inlining via inline.scm: untested CBR path}
 
 The CHP-3 call-by-reference path in \fn{handle-actual}
