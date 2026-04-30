@@ -1995,4 +1995,62 @@ design containing 3+ procedures compiled in sequence; verify the
 third procedure compiles identically whether compiled alone or
 after two others.
 
+\subsection{fold-constants backward propagation in procedures}
+\label{sec:fold-constants}
+
+The cspc \fn{fold-constants} pass (compile3!) treats a variable as
+constant if it is assigned \emph{exactly once} with a constant value.
+In process bodies this is safe because CSP variables are typically
+written once per cycle.  In CHP-3 procedures, the common pattern
+``initialize then conditionally set'' creates a false single-assignment:
+
+\begin{verbatim}
+    x := false;             (* fold-constants sees this *)
+    ...
+    [ cond -> x := true ];  (* inside local-if, not counted *)
+    ...
+    y := x;                 (* fold-constants replaces with y := 0 *)
+\end{verbatim}
+
+\noindent
+The conditional assignment inside the \fn{local-if} body is not counted
+as a separate assignment to \fn{x}.  fold-constants propagates
+\fn{x = false} to all uses, including those \emph{before} the
+assignment (backward propagation).  This makes guards that depend on
+procedure-modified VAR parameters dead.
+
+\textbf{Affected patterns:}
+\begin{itemize}[nosep]
+\item \fn{in\_delay\_slot := branch\_pending} followed by
+  \fn{branch\_pending := false} (delay slot capture)
+\item \fn{syscall\_num := reg[2]} guarded by
+  \fn{syscall\_pending} (syscall number capture)
+\end{itemize}
+
+\textbf{Workarounds applied:}
+\begin{enumerate}[nosep]
+\item \textbf{Move capture to caller:} the \fn{in\_delay\_slot}
+  capture is done in the main process body (before calling
+  \fn{decode\_and\_execute}), where fold-constants cannot see the
+  procedure-internal clear.  The procedure only clears
+  \fn{branch\_pending}.
+\item \textbf{Unconditional capture:} \fn{syscall\_num := reg[2]}
+  is set unconditionally at the top of \fn{decode\_and\_execute},
+  before the opcode dispatch.  This avoids the guarded form
+  \fn{[\,syscall\_pending \to syscall\_num := reg[2]\,]} which
+  fold-constants kills.
+\item \textbf{Use nat for wide products:} multiply result variables
+  (\fn{prod : bits[64]}) must be declared as \fn{nat} (DynamicInt)
+  rather than fixed-width.  The codegen emits \fn{Mpz.mul} for wide
+  multiplies, which requires DynamicInt operands; a native
+  \fn{UInt65.T} causes a NIL dereference.
+\end{enumerate}
+
+\textbf{General rule:} in CHP-3 procedures, never write
+\fn{x := false} (or \fn{x := 0}) followed by a conditional
+\fn{x := true} if \fn{x} is read between iterations or across
+compilation unit boundaries.  Either capture the value in the
+\emph{caller} or use an unconditional assignment that does not
+depend on a guard.
+
 \end{document}
