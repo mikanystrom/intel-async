@@ -3,6 +3,11 @@
 ;; This file is loaded at runtime by setup.scm (not compiled into the
 ;; binary).  It provides:
 ;;
+;; NOTE: This file overrides m3-frame-variables from codegen-m3.scm
+;; to include proc-call VAR argument variables as Frame fields.
+;; The compiled codegen-m3.scm can't be easily updated (scheme
+;; compiler caching), so the override is done here.
+;;
 ;;   - cast3c-init-globals!       Initialize cspc global state
 ;;   - cast3c-build-cellinfo      Build cspc cellinfo from CHP-3 ports
 ;;   - cast3c-type-bit-width      Extract bit width from a CHP-3 type
@@ -3549,5 +3554,20 @@
       (cond ((> (+ i nlen) hlen) #f)
             ((string=? (substring haystack i (+ i nlen)) needle) i)
             (else (loop (+ i 1)))))))
+
+;; Override m3-frame-variables to include proc-call VAR argument
+;; variables as Frame fields in CHP-3 mode.  This ensures M3
+;; zero-initializes them (block-local copies have garbage) and
+;; their types match procedure formals for VAR parameter passing.
+(let ((original-m3-frame-variables m3-frame-variables))
+  (set! m3-frame-variables
+        (lambda (the-blocks the-decls cell-info)
+          (let ((base (original-m3-frame-variables
+                        the-blocks the-decls cell-info)))
+            (if (and (chp3-mode?)
+                     (not *compiling-procedure*)
+                     (pair? *the-initvars*))
+                (set-union base *the-initvars*)
+                base)))))
 
 (display "cast3c-driver.scm loaded.") (newline)

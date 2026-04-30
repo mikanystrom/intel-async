@@ -70,14 +70,28 @@
                              (have-decl (member id decl-vars)))
                          (cond
                           ((and have-prop have-decl)
-                           (let
-                               ((type
-                                 (smush-type
-                                  (get-var1-type (retrieve-var1 decl-var1s id))
-                                  (get-var1-type (retrieve-var1 prop-var1s id))
-                                  )))
-                             (make-var1-decl id type)
-                             ))
+                           (let* ((decl-type (get-var1-type
+                                              (retrieve-var1 decl-var1s id)))
+                                  (prop-type (get-var1-type
+                                              (retrieve-var1 prop-var1s id)))
+                                  ;; CHP-3 main process: VAR-param variables
+                                  ;; must use declared types so Frame fields
+                                  ;; match procedure formals exactly (M3 VAR
+                                  ;; requires exact type match).
+                                  (use-decl
+                                   (and (chp3-mode?)
+                                        (not *compiling-procedure*)
+                                        (pair? *the-initvars*)
+                                        (member id *the-initvars*)
+                                        (pair? decl-type)
+                                        (or (and (integer-type? decl-type)
+                                                 (number? (cadddr decl-type))
+                                                 (> (cadddr decl-type) 0))
+                                            (array-type? decl-type))))
+                                  (type (if use-decl
+                                            decl-type
+                                            (smush-type decl-type prop-type))))
+                             (make-var1-decl id type)))
                              
                           (have-prop
                            (retrieve-var1 prop-var1s id))
