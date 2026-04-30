@@ -78,17 +78,31 @@
                                   ;; must use declared types so Frame fields
                                   ;; match procedure formals exactly (M3 VAR
                                   ;; requires exact type match).
-                                  ;; CHP-3: use declared type for ARRAY
-                                  ;; proc-call VAR args only.  Scalars use
-                                  ;; pipeline-proposed types (both sides
-                                  ;; agree on the proposed type).
+                                  ;; CHP-3: use declared type for proc-call
+                                  ;; VAR args.  This ensures Frame field
+                                  ;; types match procedure formals.
+                                  ;; Exclude nat-unbounded (width=32 unsigned
+                                  ;; or width=33 signed) — let pipeline decide
+                                  ;; those to avoid cross-compilation mismatch.
+                                  (is-nat-default
+                                   (and (pair? decl-type)
+                                        (integer-type? decl-type)
+                                        (number? (cadddr decl-type))
+                                        (let ((w (cadddr decl-type))
+                                              (s (caddr decl-type)))
+                                          (or (and (not s) (= w 32))
+                                              (and s (= w 33))))))
                                   (use-decl
                                    (and (chp3-mode?)
                                         (not *compiling-procedure*)
                                         (pair? *the-initvars*)
                                         (member id *the-initvars*)
                                         (pair? decl-type)
-                                        (array-type? decl-type)))
+                                        (not is-nat-default)
+                                        (or (and (integer-type? decl-type)
+                                                 (number? (cadddr decl-type))
+                                                 (> (cadddr decl-type) 0))
+                                            (array-type? decl-type))))
                                   (type (if use-decl
                                             decl-type
                                             (smush-type decl-type prop-type))))
