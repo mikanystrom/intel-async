@@ -3395,11 +3395,6 @@
       (m3-compile-write-stmt (indent-writer w "  ") pc (cadar p)))
 
     (cond ((null? p)
-           ;; In procedure mode, emit ELSE with fatal error
-           ;; (no guard true is a runtime error in procedures).
-           (if *procedure-codegen-mode*
-               (w "ELSE" dnl
-                  "  <* ASSERT FALSE *>" dnl))
            (w "END") (Wx.ToText wx)
            )
 
