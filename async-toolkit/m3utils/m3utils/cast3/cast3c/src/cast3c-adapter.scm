@@ -836,14 +836,12 @@
     ;; cspc adds 1 bit to unsigned widths for overflow headroom,
     ;; so we declare 32 bits here; cspc will widen to 33 = UInt33.T
     ;; which fits comfortably in native M3 INTEGER.
-    ;; Unbounded nat/int: use width 0 as a sentinel meaning "infer
-    ;; from usage."  The pipeline's range analysis (compile6!) will
-    ;; narrow to a concrete width based on operations.  Width 0 is
-    ;; distinguishable from explicit bits[N] declarations.
+    ;; Unbounded nat/int: use width 32 (fits in native INTEGER).
+    ;; The pipeline's range analysis narrows further if needed.
     ((eq? (car ty) 'nat-unbounded)
-     '(integer #f #f 0 ()))
+     '(integer #f #f 32 ()))
     ((eq? (car ty) 'int-unbounded)
-     '(integer #f #t 0 ()))
+     '(integer #f #t 33 ()))
 
     ;; Named type: (named-type "X") → pass through for now
     ;; The elaborator should have resolved these, but if not,

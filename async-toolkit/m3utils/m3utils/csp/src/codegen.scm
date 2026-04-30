@@ -78,16 +78,17 @@
                                   ;; must use declared types so Frame fields
                                   ;; match procedure formals exactly (M3 VAR
                                   ;; requires exact type match).
+                                  ;; CHP-3: use declared type for ARRAY
+                                  ;; proc-call VAR args only.  Scalars use
+                                  ;; pipeline-proposed types (both sides
+                                  ;; agree on the proposed type).
                                   (use-decl
                                    (and (chp3-mode?)
                                         (not *compiling-procedure*)
                                         (pair? *the-initvars*)
                                         (member id *the-initvars*)
                                         (pair? decl-type)
-                                        (or (and (integer-type? decl-type)
-                                                 (number? (cadddr decl-type))
-                                                 (> (cadddr decl-type) 0))
-                                            (array-type? decl-type))))
+                                        (array-type? decl-type)))
                                   (type (if use-decl
                                             decl-type
                                             (smush-type decl-type prop-type))))

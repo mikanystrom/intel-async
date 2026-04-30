@@ -1898,11 +1898,12 @@
               (compile7!)
               (compile8!)
               (compile9!)
-              ;; Step 6.1: Override proposed types for VAR-param
-              ;; variables with their declared types from var1 nodes.
-              ;; The procedure formals use declared types for VAR params;
-              ;; the Frame fields must match.  The pipeline's proposed
-              ;; types may differ (it can't see through proc-calls).
+              ;; Step 6.1: Override proposed types for ARRAY VAR-param
+              ;; variables with their declared element types.
+              ;; Scalars use pipeline-proposed types (both caller and
+              ;; callee agree).  Arrays need the declared element type
+              ;; because smush-type uses the proposed element type
+              ;; which may differ from the procedure formal.
               (if *proposed-types*
                   (let ((var1s (apply append
                                 (map (curry1 find-stmts 'var1) text9)))
@@ -1911,28 +1912,14 @@
                      (lambda (v1)
                        (let* ((id (get-var1-id v1))
                               (decl-type (get-var1-type v1)))
-                         ;; For scalar ints: override with declared type.
-                         ;; For arrays: override with declared ELEMENT type
-                         ;; (proposed-types stores element types for arrays).
-                         (let ((override-type
-                                (cond
-                                 ;; Scalar integer with real declared width
-                                 ;; (> 0).  Width 0 means unbounded (nat/int)
-                                 ;; — let the pipeline decide those.
-                                 ((and (integer-type? decl-type)
-                                       (number? (cadddr decl-type))
-                                       (> (cadddr decl-type) 0))
-                                  decl-type)
-                                 ((and (pair? decl-type)
-                                       (eq? (car decl-type) 'array))
-                                  (let ((elem (caddr decl-type)))
-                                    (if (and (integer-type? elem)
-                                             (number? (cadddr elem)))
-                                        elem #f)))
-                                 (else #f))))
-                         (if (and (member id pcv) override-type)
-                             (*proposed-types*
-                              'update-entry! id override-type)))))
+                         (if (and (member id pcv)
+                                  (pair? decl-type)
+                                  (eq? (car decl-type) 'array))
+                             (let ((elem (caddr decl-type)))
+                               (if (and (integer-type? elem)
+                                        (number? (cadddr elem)))
+                                   (*proposed-types*
+                                    'update-entry! id elem))))))
                      var1s))))
             (compile!))
 
