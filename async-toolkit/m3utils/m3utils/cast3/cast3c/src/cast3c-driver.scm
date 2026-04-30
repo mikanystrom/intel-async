@@ -1653,6 +1653,13 @@
                 (newline)
                 (let ((saved-pc-args
                        (cast3c-save-proc-call-args *the-text*)))
+                  ;; Remove top-level boolean/enum init assignments for
+                  ;; formal parameters.  fold-constants backward-propagates
+                  ;; x:=false/0 to all uses, killing guards.  Only remove
+                  ;; from the outermost sequence — NOT from conditionals.
+                  (set! *the-text*
+                        (cast3c-remove-toplevel-bool-inits
+                         *the-text* *the-initvars*))
                   (compile1!)
                   (compile2!)
                   ;; Add else-skip to single-arm local-ifs — same fix
@@ -3524,6 +3531,25 @@
    (else
     (cons (cast3c-remove-initvar-assigns (car tree))
           (cast3c-remove-initvar-assigns (cdr tree))))))
+
+;; Remove top-level boolean/enum init assignments in procedure bodies.
+;; Only removes (assign (id x) 0/#f) from the outermost sequence —
+;; NOT from inside conditionals (where clears are program logic).
+;; This prevents fold-constants from backward-propagating x=0 to
+;; earlier reads of x (e.g., in_delay_slot := branch_pending).
+(define (cast3c-remove-toplevel-bool-inits tree params)
+  (if (and (pair? tree) (eq? (car tree) 'sequence))
+      (cons 'sequence
+            (map (lambda (stmt)
+                   (if (and (pair? stmt) (eq? (car stmt) 'assign)
+                            (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'id)
+                            (member (cadr (cadr stmt)) params)
+                            (or (equal? (caddr stmt) 0)
+                                (eq? (caddr stmt) #f)))
+                       'skip
+                       stmt))
+                 (cdr tree)))
+      tree))
 
 ;; Add (else skip) to local-ifs that lack an else arm.
 ;; CHP-3 selections are deterministic: if no guard is true, skip.
