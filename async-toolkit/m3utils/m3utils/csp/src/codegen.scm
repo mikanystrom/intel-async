@@ -94,7 +94,6 @@
                                               (and s (= w 33))))))
                                   (use-decl
                                    (and (chp3-mode?)
-                                        (not *compiling-procedure*)
                                         (pair? *the-initvars*)
                                         (member id *the-initvars*)
                                         (pair? decl-type)
