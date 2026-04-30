@@ -1567,6 +1567,13 @@
   ;; (topology driver pre-registers them).
   (cast3c-process-type-defs! sexp)
 
+  ;; Step 0b2: Register record types with cspc.
+  ;; Must happen after cast3c-process-type-defs! (which populates
+  ;; *cast3c-record-types*) and before the pipeline runs (which needs
+  ;; *the-struct-tbl* for derive-type on member-access expressions).
+  (if (not (null? *cast3c-record-types*))
+      (cast3c-register-structs-with-cspc!))
+
   ;; Step 0c: Substitute enum-value references.  After type-defs are
   ;; processed, *cast3c-enum-types* knows every enum member's encoded
   ;; integer value.  Replace bare (ident "OP_SPECIAL") refs in the body
@@ -3072,13 +3079,16 @@
       ;; 5. Elaborate
       (display "cast3c -c: elaborating...") (newline)
       (let* ((flat (elaborate parsed))
-             ;; 5b. Collect type-defs and func-defs from all imported files.
-             ;; The elaborator resolves types inline but doesn't include
-             ;; the type-def declarations in the flat-design output.
-             ;; The compiler needs them to register record/enum layouts.
+             ;; 5b. Collect type-defs and func-defs from all imported files
+             ;; AND from the current file.  The elaborator resolves types
+             ;; inline but doesn't include type-def declarations in the
+             ;; flat-design output.  The compiler needs them to register
+             ;; record/enum layouts.
              (imported-defs (collect-imported-defs))
+             (local-type-defs (cast3c-extract-type-defs parsed))
              (flat (append (list (car flat))    ;; 'flat-design tag
                            imported-defs        ;; type-defs, const-defs from imports
+                           local-type-defs      ;; type-defs from current file
                            (cdr flat))))        ;; original flat-design contents
 
         ;; 6. Compile
