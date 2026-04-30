@@ -1,0 +1,24 @@
+(* DiscardAssign.cast3 — test _ := expr (discard assignment) *)
+interface DiscardAssign;
+  type T <: process (+R : port bits[8]);
+end DiscardAssign.
+
+module DiscardAssign;
+  reveal T = process
+    chp {
+      procedure double(-x : bits[8]) : bits[8] =
+      begin double := x + x end;
+
+      procedure greet() =
+      begin print(42) end;
+
+      var y : bits[8];
+      begin
+        y := double(5);     (* OK: return value consumed *)
+        _ := double(99);    (* OK: return value discarded *)
+        greet();            (* OK: proper procedure *)
+        R ! y
+      end
+    }
+  end;
+begin end DiscardAssign.

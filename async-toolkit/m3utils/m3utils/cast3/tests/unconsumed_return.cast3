@@ -1,0 +1,18 @@
+(* unconsumed_return.cast3 — ERROR: function return value not consumed *)
+interface UnconsumedReturn;
+  type T <: process (+R : port bits[8]);
+end UnconsumedReturn.
+
+module UnconsumedReturn;
+  reveal T = process
+    chp {
+      procedure double(-x : bits[8]) : bits[8] =
+      begin double := x + x end;
+
+      begin
+        double(42);  (* ERROR: return value not consumed *)
+        R ! 0
+      end
+    }
+  end;
+begin end UnconsumedReturn.
