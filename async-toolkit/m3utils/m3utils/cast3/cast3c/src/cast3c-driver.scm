@@ -1853,6 +1853,9 @@
               (if (pair? pcv)
                   (begin
                     (set! *the-initvars* (append *the-initvars* pcv))
+                    ;; Collect boolean/enum guard vars from text
+                    (set! *cast3c-guard-vars* '())
+                    (cast3c-collect-guard-vars *the-text*)
                     (set! *the-text*
                           (cast3c-remove-initvar-assigns *the-text*))))))
         ;; Fix TYPE-as-value in implement-local-if guards.
@@ -3454,17 +3457,43 @@
 ;; (e.g., `syscall_pending := false`).  If left in, fold-constants
 ;; propagates 0 into selection guards, making them always false.
 ;; Frame fields are zero-initialized by M3, so the init is redundant.
+;; Build a set of boolean/enum variable names from var1 declarations.
+;; These are variables whose init := 0 can be safely removed
+;; (they're selection guards, not program logic like pc := 0).
+(define *cast3c-guard-vars* '())
+
+(define (cast3c-collect-guard-vars tree)
+  ;; Find var1 declarations with width ≤ 4 (bool=1, enum≤4)
+  ;; and that are in *the-initvars*.
+  (cond
+   ((not (pair? tree)) #f)
+   ((and (eq? (car tree) 'var1)
+         (pair? (cadr tree))
+         (eq? (car (cadr tree)) 'decl1))
+    (let* ((decl (cadr tree))
+           (id (cadr (cadr decl)))  ;; id from (id sym)
+           (ty (caddr decl)))
+      (if (and (member id *the-initvars*)
+               (pair? ty)
+               (integer-type? ty)
+               (number? (cadddr ty))
+               (<= (cadddr ty) 4))
+          (set! *cast3c-guard-vars*
+                (cons id *cast3c-guard-vars*)))))
+   (else (for-each cast3c-collect-guard-vars (cdr tree)))))
+
 (define (cast3c-remove-initvar-assigns tree)
+  ;; Remove x := 0 assignments for boolean/enum guard variables.
+  ;; Do NOT remove integer inits (pc := 0, hi := 0, etc.)
   (cond
    ((not (pair? tree)) tree)
-   ;; Match (assign (id X) 0) where X is in *the-initvars*
    ((and (eq? (car tree) 'assign)
          (pair? (cadr tree))
          (eq? (car (cadr tree)) 'id)
-         (member (cadr (cadr tree)) *the-initvars*)
+         (member (cadr (cadr tree)) *cast3c-guard-vars*)
          (or (equal? (caddr tree) 0)
              (eq? (caddr tree) #f)))
-    'skip)  ;; replace with skip
+    'skip)
    (else
     (cons (cast3c-remove-initvar-assigns (car tree))
           (cast3c-remove-initvar-assigns (cdr tree))))))
