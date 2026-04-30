@@ -1629,6 +1629,13 @@
     (if x (if (chp3-mode?) "1" "-1") "0"))
    ((literal? x)
     (format-int-literal pc cat x))
+   ;; Boolean variable used in integer context: ORD(bool) → integer.
+   ;; classify-expr-type maps booleans to 'native, but the M3 type is
+   ;; CspBoolean.T (= BOOLEAN), not NativeInt.T.  Word.And, Word.Or,
+   ;; Mpz.set_si, and arithmetic operators require integer operands.
+   ((and (designator? x)
+         (boolean-type? (declared-type pc x)))
+    (sa "ORD( " (m3-format-designator pc x) " )"))
    (else
     (let ((x-category (classify-expr-type pc x)))
       (m3-compile-convert-type x-category
@@ -2364,7 +2371,15 @@
 (define (m3-compile-comparison pc m3-lhs m3-cmp a b)
   ;; where cmp is one of '> '< '= '>= '<=
 
-  (cond ((forall (curry native-integer-value? pc) (list a b))
+  (cond ;; Boolean operands: direct M3 comparison (no Mpz, no Word).
+        ((and (designator? a) (boolean-type? (declared-type pc a))
+              (designator? b) (boolean-type? (declared-type pc b)))
+         (sa m3-lhs
+             "( " (m3-format-designator pc a)
+             " " m3-cmp " "
+             (m3-format-designator pc b) " )"))
+
+        ((forall (curry native-integer-value? pc) (list a b))
          ;; native int comparison
          (sa m3-lhs
              "( "  (m3-compile-value pc 'native a)
@@ -2401,9 +2416,19 @@
   )
 
 (define (m3-compile-boolean-logical-binop pc m3-lhs op a b)
-  (let ((av    (m3-compile-value pc 'x a))
-        (bv    (m3-compile-value pc 'x b))
-        (m3-op (caddr (assoc op *boolean-logical-binops*))))
+  ;; Logical AND/OR on boolean results.  M3's AND/OR require both
+  ;; operands to be BOOLEAN.  If an operand is integer-typed (e.g.
+  ;; from a run-pass chain that extracts a boolean as a bit), convert
+  ;; it via # 0 (nonzero → TRUE).
+  (let* ((av-raw (m3-compile-value pc 'x a))
+         (bv-raw (m3-compile-value pc 'x b))
+         (a-bool (or (not (designator? a))
+                     (boolean-type? (declared-type pc a))))
+         (b-bool (or (not (designator? b))
+                     (boolean-type? (declared-type pc b))))
+         (av (if a-bool av-raw (sa "(" av-raw " # 0)")))
+         (bv (if b-bool bv-raw (sa "(" bv-raw " # 0)")))
+         (m3-op (caddr (assoc op *boolean-logical-binops*))))
     (sa m3-lhs "( (" av ") " m3-op " (" bv ") )")
     );;tel
   )
@@ -2729,12 +2754,14 @@
                   (proc-name (if (string? name) (m3-ident (string->symbol name))
                                  (m3-ident name)))
                   ;; Use m3-force-type to convert DynamicInt→native
-                  ;; for scalar args.  Array/designator args pass through.
+                  ;; for scalar args.  Array and boolean args pass through
+                  ;; (boolean VAR formals require designators, not ORD(x)).
                   (m3-args (map (lambda (a)
                                  (if (and (designator? a)
                                           (let ((t (declared-type pc a)))
                                             (and (pair? t)
-                                                 (eq? (car t) 'array))))
+                                                 (or (eq? (car t) 'array)
+                                                     (boolean-type? t)))))
                                      (m3-format-designator pc a)
                                      (m3-force-type pc 'native
                                        (sa (m3-scratch-prefix) "a") a)))
@@ -2986,12 +3013,14 @@
                (args (cddr expr))
                (proc-name (if (string? name) (m3-ident (string->symbol name))
                               (m3-ident name)))
-               ;; Use m3-force-type for scalar args; pass arrays directly.
+               ;; Use m3-force-type for scalar args; pass arrays and
+               ;; booleans directly (boolean VAR formals require designators).
                (m3-args (map (lambda (a)
                                (if (and (designator? a)
                                         (let ((t (declared-type pc a)))
                                           (and (pair? t)
-                                               (eq? (car t) 'array))))
+                                               (or (eq? (car t) 'array)
+                                                   (boolean-type? t)))))
                                    (m3-format-designator pc a)
                                    (m3-force-type pc 'native
                                      (sa (m3-scratch-prefix) "a") a)))
@@ -3407,12 +3436,11 @@
            )
           
           (else
-           ;; CHP-3: after boolean normalization, guard values are integers.
-           ;; M3's ELSIF requires BOOLEAN, so wrap with "# 0".
+           ;; Guard values are BOOLEAN — use directly.
+           ;; CHP-3 guard variables have boolean type (from
+           ;; implement-local-if).  No integer conversion needed.
            (let ((guard-val (m3-compile-value pc 'x (caar p))))
-             (w "ELSIF " (if (chp3-mode?)
-                             (sa "( " guard-val " # 0 )")
-                             guard-val) " THEN" dnl))
+             (w "ELSIF " guard-val " THEN" dnl))
            (command)
            (loop (cdr p))
            )
@@ -3429,9 +3457,7 @@
   (define (w . x) (Wx.PutText wx (apply string-append x)))
 
   (let ((cond-val (m3-compile-value pc 'x (cadr stmt))))
-    (w "WHILE " (if (chp3-mode?)
-                    (sa "( " cond-val " # 0 )")
-                    cond-val) " DO" dnl))
+    (w "WHILE " cond-val " DO" dnl))
   (m3-compile-write-stmt (indent-writer w "  ") pc (caddr stmt))
   (w dnl
      "END(*WHILE*)")
@@ -4152,11 +4178,12 @@
                      (proposed (if *proposed-types*
                                    (*proposed-types* 'retrieve sym)
                                    '*hash-table-search-failed*))
-                     ;; VAR params (+ and +-): use DECLARED type so all
-                     ;; procedures agree (pipeline infers different widths
-                     ;; per compilation unit).
                      ;; VALUE params (-): use pipeline proposed type
                      ;; (assignability handles width differences).
+                     ;; VAR params (+ and +-): use declared type for bounded
+                     ;; types.  The process body's declared variables use the
+                     ;; same declared width, ensuring type equality at call
+                     ;; sites.  For unbounded types, use pipeline proposed.
                      (is-var (memq dir '(+ +-)))
                      (m3t (cond
                            ;; Array type: always use declared
@@ -4167,7 +4194,12 @@
                            ((and cspc-type (pair? cspc-type)
                                  (struct-type? cspc-type))
                             "Word.T")
+                           ;; Boolean type: always CspBoolean.T
+                           ((and cspc-type (pair? cspc-type)
+                                 (boolean-type? cspc-type))
+                            "CspBoolean.T")
                            ;; VAR param with bounded declared type: use declared
+                           ;; so it matches the process body's declared variable.
                            ((and is-var cspc-type (pair? cspc-type)
                                  (integer-type? cspc-type)
                                  (number? (cadddr cspc-type)))
@@ -4203,6 +4235,10 @@
                         ((and ret-cspc (pair? ret-cspc)
                               (struct-type? ret-cspc))
                          "Word.T")
+                        ;; Boolean return: use CspBoolean directly
+                        ((and ret-cspc (pair? ret-cspc)
+                              (boolean-type? ret-cspc))
+                         "CspBoolean.T")
                         ;; Use pipeline proposed type
                         ((not (eq? ret-proposed '*hash-table-search-failed*))
                          (m3-type ret-proposed))

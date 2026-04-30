@@ -80,27 +80,17 @@
                                   ;; requires exact type match).
                                   ;; CHP-3: use declared type for proc-call
                                   ;; VAR args.  This ensures Frame field
-                                  ;; types match procedure formals.
-                                  ;; Exclude nat-unbounded (width=32 unsigned
-                                  ;; or width=33 signed) — let pipeline decide
-                                  ;; those to avoid cross-compilation mismatch.
-                                  (is-nat-default
-                                   (and (pair? decl-type)
-                                        (integer-type? decl-type)
-                                        (number? (cadddr decl-type))
-                                        (let ((w (cadddr decl-type))
-                                              (s (caddr decl-type)))
-                                          (or (and (not s) (= w 32))
-                                              (and s (= w 33))))))
+                                  ;; types match procedure formals exactly
+                                  ;; (M3 VAR requires type equality).
                                   (use-decl
                                    (and (chp3-mode?)
                                         (pair? *the-initvars*)
                                         (member id *the-initvars*)
                                         (pair? decl-type)
-                                        (not is-nat-default)
                                         (or (and (integer-type? decl-type)
                                                  (number? (cadddr decl-type))
                                                  (> (cadddr decl-type) 0))
+                                            (boolean-type? decl-type)
                                             (array-type? decl-type))))
                                   (type (if use-decl
                                             decl-type

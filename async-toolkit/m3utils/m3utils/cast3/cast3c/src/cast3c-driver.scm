@@ -510,13 +510,14 @@
                      (list 'assign (list 'ident "log2") (list 'int-lit 0)))
                *cast3c-func-table*))
         ;; b2i(x): boolean-to-integer.
-        ;; Cannot be identity because cspc can't range-analyze comparison
-        ;; operators (< > == etc.) as value expressions.  Use a conditional:
+        ;; Input x is boolean (comparison result).  The inline expansion
+        ;; creates a boolean-typed parameter that the guard can use
+        ;; directly.  Result is nat (0 or 1).
         ;;   b2i := 0; [ x -> b2i := 1 [] else -> skip ]
         (set! *cast3c-func-table*
               (cons
                (list "b2i"
-                     (list 'formals (list 'formal "x" nat-t))
+                     (list 'formals (list 'formal "x" '(bool-type)))
                      nat-t
                      (list 'seq
                            (list 'assign (list 'ident "b2i") (list 'int-lit 0))
@@ -1130,31 +1131,11 @@
                           var-map))))
     (if entry (cdr entry) #f)))
 
-;; CHP-3 boolean normalization: convert all (boolean ...) type
-;; declarations to (integer #f #f 1 ()) and all bare #t/#f values
-;; anywhere in the tree to 1/0.  This ensures the M3 codegen uses
-;; Word.* operations uniformly (avoiding BOOLEAN/INTEGER type
-;; mismatches like CspBoolean.T := UInt*.T, AND on integers, etc.).
-(define (cast3c-normalize-booleans body)
-  (cond
-   ;; Bare booleans → integers (handles nested occurrences)
-   ((eq? body #t) 1)
-   ((eq? body #f) 0)
-   ((not (pair? body)) body)
-   ;; (var1 (decl1 (id X) (boolean ...) none)) → (integer #f #f 1 ())
-   ((and (eq? (car body) 'var1)
-         (pair? (cadr body))
-         (eq? (car (cadr body)) 'decl1))
-    (let* ((decl (cadr body))
-           (ty (caddr decl)))
-      (if (and (pair? ty) (eq? (car ty) 'boolean))
-          (list 'var1 (list 'decl1 (cadr decl)
-                            (list 'integer #f #f 1 '())
-                            (if (> (length decl) 3) (cadddr decl) 'none)))
-          (cons (car body)
-                (map cast3c-normalize-booleans (cdr body))))))
-   ;; Recurse into all sub-expressions
-   (else (map cast3c-normalize-booleans body))))
+;; cast3c-normalize-booleans: DELETED.
+;; Booleans are booleans throughout.  The codegen handles (boolean ...)
+;; types natively via m3-compile-boolean-assign (CspBoolean = M3 BOOLEAN).
+;; Boolean formals use CspBoolean.T.  Integer-context use of booleans
+;; emits ORD().  Guard variables keep their boolean type.
 
 ;; Expand pack/unpack and member-access in a cspc body.
 (define (cast3c-expand-pack-unpack body)
@@ -1684,11 +1665,6 @@
                   (compile8!)
                   (compile9!))
                 ;; Boolean normalization for pipeline-generated guard vars.
-                (if (chp3-mode?)
-                    (begin
-                      (if text9 (set! text9 (cast3c-normalize-booleans text9)))
-                      (if text8 (set! text8 (cast3c-normalize-booleans text8)))
-                      (if text7 (set! text7 (cast3c-normalize-booleans text7)))))
                 ;; Fix false outer implement-local-if guards.
                 ;; The pipeline wraps procedure bodies in a guard that
                 ;; gets assigned a TYPE expression (integer 0 0 () ())
@@ -1991,17 +1967,6 @@
         ;; Step 6a: CHP-3 boolean normalization (post-compile!).
         ;; The pipeline generates (boolean #f) typed variables for
         ;; comparison results and implement-local-if guards.  These
-        ;; need to be integer-typed for the `# 0` guard comparisons
-        ;; in the codegen.  Convert them to (integer #f #f 1 ()).
-        ;; NOTE: source-declared booleans (e.g., branch_pending : bool)
-        ;; are converted to (integer #f #f 1 ()) by the adapter and
-        ;; are not affected by this step.
-        (if (chp3-mode?)
-            (begin
-              (if text9  (set! text9  (cast3c-normalize-booleans text9)))
-              (if text8  (set! text8  (cast3c-normalize-booleans text8)))
-              (if text7  (set! text7  (cast3c-normalize-booleans text7)))))
-
         ;; Step 6b: Re-register struct declarations.
         ;; compile! (passes.scm compile5!) overwrites *the-struct-decls*
         ;; with find-structdecls, which finds nothing since we don't emit

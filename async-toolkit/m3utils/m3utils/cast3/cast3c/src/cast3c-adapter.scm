@@ -806,10 +806,9 @@
                        '())))
        (list 'integer #f #t width '())))
 
-    ;; bool: (bool-type) → (integer #f #f 1 ())
-    ;; Convert boolean to 1-bit unsigned integer so cspc can compile
-    ;; boolean comparisons as integer operations (true=1, false=0).
-    ((eq? (car ty) 'bool-type) '(integer #f #f 1 ()))
+    ;; bool: (bool-type) → (boolean #f)
+    ;; Booleans stay booleans.  CspBoolean.T = M3 BOOLEAN.
+    ((eq? (car ty) 'bool-type) '(boolean #f))
 
     ;; nil: (nil-type) → (integer #f #f 0 ())
     ;; Synchronization-only channels carry no data.  Width 0.
