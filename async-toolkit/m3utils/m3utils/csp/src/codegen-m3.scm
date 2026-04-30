@@ -1868,6 +1868,13 @@
                 ((and (number? rhs) (integer? rhs))
                  (builder (number->string rhs)))
 
+                ;; Non-integer numbers from constant folding (e.g. 0.5
+                ;; from / when it doesn't go through big/).  Truncate
+                ;; since all CHP-3/FCSP arithmetic is integer.
+                ((number? rhs)
+                 (builder (number->string
+                           (inexact->exact (truncate rhs)))))
+
                 ;; Type expression in value position (from adapter
                 ;; conversion artifact) — treat as 0
                 ((and (pair? rhs) (eq? (car rhs) 'integer))
@@ -2067,6 +2074,12 @@
                     ((bits? rhs)
                      (sa "Mpz.set_si(" comp-lhs ", "
                          (m3-compile-native-bits pc rhs) ")"))
+
+                    ;; Non-integer number from constant folding (e.g. 0.5):
+                    ;; truncate to integer.
+                    ((number? rhs)
+                     (sa "Mpz.set_si(" comp-lhs ", "
+                         (number->string (inexact->exact (truncate rhs))) ")"))
 
                     (else (error "m3-compile-dynamic-int-assign : dunno RHS object : " rhs))
                     );;dnoc
@@ -2686,11 +2699,13 @@
          )
 
         ((struct-type? ety)
-         (let* ((snm    (struct-type-name ety))
-                (m3snm  (m3-struct snm))
-               )
-          (sa m3snm "_assign(" lhs-txt " , " rhs-txt ")")
-          );;tel*
+         ;; In procedure mode, structs are represented as packed
+         ;; integers — use direct assignment, not struct_assign.
+         (if *procedure-codegen-mode*
+             (simple)
+             (let* ((snm    (struct-type-name ety))
+                    (m3snm  (m3-struct snm)))
+               (sa m3snm "_assign(" lhs-txt " , " rhs-txt ")")))
          )
 
          (else (error "can't assign to array element " lhs-txt " of type " ety))
@@ -2713,7 +2728,17 @@
                   (args (cddr rhs))
                   (proc-name (if (string? name) (m3-ident (string->symbol name))
                                  (m3-ident name)))
-                  (m3-args (map (lambda (a) (m3-compile-value pc 'native a)) args)))
+                  ;; Use m3-force-type to convert DynamicInt→native
+                  ;; for scalar args.  Array/designator args pass through.
+                  (m3-args (map (lambda (a)
+                                 (if (and (designator? a)
+                                          (let ((t (declared-type pc a)))
+                                            (and (pair? t)
+                                                 (eq? (car t) 'array))))
+                                     (m3-format-designator pc a)
+                                     (m3-force-type pc 'native
+                                       (sa (m3-scratch-prefix) "a") a)))
+                                args)))
              (sa (m3-format-designator pc lhs) " := "
                  proc-name "("
                  (let loop ((as m3-args) (acc ""))
@@ -2768,17 +2793,20 @@
            (m3-compile-array-assign pc lhs rhs))
 
           ((struct-type? lty)
-           (let* ((snm    (struct-type-name lty))
-                  (m3snm  (m3-struct snm))
-                  )
-             (sa m3snm "_assign("
-                 (m3-format-designator pc lhs)
-                 " , "
-                 (m3-format-designator pc rhs)
-                 ")")        
-                 )
+           ;; In procedure mode, structs are packed integers —
+           ;; use direct integer assignment.
+           (if *procedure-codegen-mode*
+               (sa (m3-format-designator pc lhs) " := "
+                   (m3-format-designator pc rhs))
+               (let* ((snm    (struct-type-name lty))
+                      (m3snm  (m3-struct snm)))
+                 (sa m3snm "_assign("
+                     (m3-format-designator pc lhs)
+                     " , "
+                     (m3-format-designator pc rhs)
+                     ")")))
            )
-          
+
           ((integer-type? lty)
            (m3-compile-scalar-int-assign pc stmt))
 
@@ -2958,7 +2986,16 @@
                (args (cddr expr))
                (proc-name (if (string? name) (m3-ident (string->symbol name))
                               (m3-ident name)))
-               (m3-args (map (lambda (a) (m3-compile-value pc 'native a)) args)))
+               ;; Use m3-force-type for scalar args; pass arrays directly.
+               (m3-args (map (lambda (a)
+                               (if (and (designator? a)
+                                        (let ((t (declared-type pc a)))
+                                          (and (pair? t)
+                                               (eq? (car t) 'array))))
+                                   (m3-format-designator pc a)
+                                   (m3-force-type pc 'native
+                                     (sa (m3-scratch-prefix) "a") a)))
+                             args)))
           (sa proc-name "("
               (let loop ((as m3-args) (acc ""))
                 (if (null? as) acc
@@ -3362,14 +3399,16 @@
            ;; (no guard true is a runtime error in procedures).
            (if *procedure-codegen-mode*
                (w "ELSE" dnl
-                  "  Process.Halt(\"no guard true\")" dnl))
+                  "  <* ASSERT FALSE *>" dnl))
            (w "END") (Wx.ToText wx)
            )
-          
+
           ((eq? (caar p) 'else)
            (w "ELSE" dnl)
            (command)
-           (loop (cdr p))
+           ;; else is always last — emit END directly, skip
+           ;; procedure-mode halt (we have an explicit else).
+           (w "END") (Wx.ToText wx)
            )
           
           (else
@@ -4103,29 +4142,81 @@
                      (sym (if (string? fname)
                               (string->symbol fname) fname))
                      (m3id (m3-ident sym))
-                     ;; Use the proposed type from the pipeline if available
-                     (m3t (let ((proposed (if *proposed-types*
-                                             (*proposed-types* 'retrieve sym)
-                                             '*hash-table-search-failed*)))
-                            (if (eq? proposed '*hash-table-search-failed*)
-                                "Word.T"
-                                (m3-type proposed)))))
+                     ;; Signature type from the func-def formal.
+                     ;; Bounded types (bits[N], bool, arrays, structs):
+                     ;;   use the declared type — it's the contract.
+                     ;; Unbounded types (nat, int):
+                     ;;   use the pipeline's proposed type — the pipeline
+                     ;;   narrows unbounded→concrete for the 30-50X win.
+                     (is-unbounded (and (pair? ftype-raw)
+                                       (memq (car ftype-raw)
+                                             '(nat-unbounded int-unbounded))))
+                     (cspc-type (if (and (pair? ftype-raw) (not is-unbounded))
+                                    (cast3c-convert-type ftype-raw)
+                                    #f))
+                     (proposed (if *proposed-types*
+                                   (*proposed-types* 'retrieve sym)
+                                   '*hash-table-search-failed*))
+                     ;; VAR params (+ and +-): use DECLARED type so all
+                     ;; procedures agree (pipeline infers different widths
+                     ;; per compilation unit).
+                     ;; VALUE params (-): use pipeline proposed type
+                     ;; (assignability handles width differences).
+                     (is-var (memq dir '(+ +-)))
+                     (m3t (cond
+                           ;; Array type: always use declared
+                           ((and cspc-type (pair? cspc-type)
+                                 (eq? (car cspc-type) 'array))
+                            (m3-type cspc-type))
+                           ;; Struct type: Word.T (packed integer)
+                           ((and cspc-type (pair? cspc-type)
+                                 (struct-type? cspc-type))
+                            "Word.T")
+                           ;; VAR param with bounded declared type: use declared
+                           ((and is-var cspc-type (pair? cspc-type)
+                                 (integer-type? cspc-type)
+                                 (number? (cadddr cspc-type)))
+                            (m3-type cspc-type))
+                           ;; VALUE param or unbounded: use pipeline proposed
+                           ((not (eq? proposed '*hash-table-search-failed*))
+                            (m3-type proposed))
+                           ;; Fallback: declared type
+                           ((and cspc-type (pair? cspc-type)
+                                 (integer-type? cspc-type))
+                            (m3-type cspc-type))
+                           (else "Word.T"))))
                 (if (not first) (w "; "))
                 ;; VAR for + and +- parameters
                 (if (memq dir '(+ +-)) (w "VAR "))
                 (w m3id " : " m3t)
                 (loop (cdr fs) #f)))))
     (w ")")
-    ;; Return type
+    ;; Return type — declared type for bounded, pipeline for unbounded.
     (if (not (void-return-type? proc-ret-type))
-        (let ((ret-sym (if (string? proc-name)
-                           (string->symbol proc-name) proc-name)))
-          (let ((proposed (if *proposed-types*
-                              (*proposed-types* 'retrieve ret-sym)
-                              '*hash-table-search-failed*)))
-            (w " : " (if (eq? proposed '*hash-table-search-failed*)
-                         "Word.T"
-                         (m3-type proposed))))))
+        (let* ((is-unbounded (and (pair? proc-ret-type)
+                                  (memq (car proc-ret-type)
+                                        '(nat-unbounded int-unbounded))))
+               (ret-sym (if (string? proc-name)
+                            (string->symbol proc-name) proc-name))
+               (ret-proposed (if *proposed-types*
+                                 (*proposed-types* 'retrieve ret-sym)
+                                 '*hash-table-search-failed*))
+               (ret-cspc (if (and (pair? proc-ret-type) (not is-unbounded))
+                             (cast3c-convert-type proc-ret-type)
+                             #f))
+               (ret-m3 (cond
+                        ((and ret-cspc (pair? ret-cspc)
+                              (struct-type? ret-cspc))
+                         "Word.T")
+                        ;; Use pipeline proposed type
+                        ((not (eq? ret-proposed '*hash-table-search-failed*))
+                         (m3-type ret-proposed))
+                        ;; Fallback: declared type
+                        ((and ret-cspc (pair? ret-cspc)
+                              (integer-type? ret-cspc))
+                         (m3-type ret-cspc))
+                        (else "Word.T"))))
+          (w " : " ret-m3)))
     (w " =" dnl)
 
     ;; VAR section — exclude parameters (they're formals)
@@ -4143,13 +4234,22 @@
       (w "  VAR" dnl)
       ;; Scratch variables for dynamic int operations
       (w "    a, b, c : DynamicInt.T;" dnl)
-      (for-each
-       (lambda (v)
-         (let* ((id (get-var1-id v))
-                (ty (get-var1-type v))
-                (m3t (m3-type ty)))
-           (w "    " (m3-ident id) " : " m3t ";" dnl)))
-       var-decls))
+      ;; Also exclude array-typed variables that are formal parameters
+      ;; (they appear as VAR formals, not local VARs)
+      (let ((non-array-vars
+             (filter (lambda (v)
+                       (let ((ty (get-var1-type v)))
+                         (not (and (pair? ty) (eq? (car ty) 'array)
+                                   (member (get-var1-id v) param-ids)))))
+                     var-decls)))
+        (for-each
+         (lambda (v)
+           (let* ((id (get-var1-id v))
+                  (ty (get-var1-type v))
+                  ;; In procedure mode, struct types are packed integers.
+                  (m3t (if (struct-type? ty) "Word.T" (m3-type ty))))
+             (w "    " (m3-ident id) " : " m3t ";" dnl)))
+         non-array-vars)))
 
     ;; BEGIN
     (w "  BEGIN" dnl)
@@ -4182,7 +4282,16 @@
     (w "  END " m3-name ";" dnl)
 
     (set! *procedure-codegen-mode* #f)
-    (Wx.ToText wx)))
+
+    ;; Collect dynamic constant declarations generated during codegen
+    ;; and prepend them as module-level VARs before the PROCEDURE.
+    (let* ((ckeys (constants 'keys))
+           (cvals (constants 'values))
+           (const-decls
+            (if (null? ckeys) ""
+                (apply string-append
+                       (map m3-gen-constant-init ckeys cvals)))))
+      (string-append const-decls (Wx.ToText wx)))))
 
 (define (do-m3!)
   ;;

@@ -1533,6 +1533,16 @@
                  (append (cast3c-extract-func-defs sexp)
                          *chp-local-proc-defs*))))
     (set! *chp-local-proc-defs* '())  ;; consume them
+    ;; Deduplicate by name — func-defs may appear in both interface
+    ;; and module sections of the elaborated design.
+    (let ((seen '()))
+      (set! func-defs
+            (filter (lambda (fd)
+                      (let ((name (cadr fd)))
+                        (if (member name seen)
+                            #f
+                            (begin (set! seen (cons name seen)) #t))))
+                    func-defs)))
     (if (or (null? func-defs) (not (chp3-mode?)))
         ""
         (let loop ((defs func-defs) (acc ""))
@@ -1611,22 +1621,52 @@
                        (cast3c-build-proc-text
                         name formals-node ret-type cspc-body)))
                 (set! text0 *the-text*)
-                ;; Run passes 1-4 (desugaring, constant folding).
-                ;; Skip passes 5-9 (dead-code elimination would remove
-                ;; the return variable; blocking/parallelism passes are
-                ;; no-ops anyway).  Run pass 6 for type analysis.
+                ;; Protect proc-call argument variables
+                (let ((pcv (cast3c-extract-proc-call-vars *the-text*)))
+                  (if (not (null? pcv))
+                      (begin
+                        (display (string-append "  proc-call vars: "
+                                   (stringify pcv)))
+                        (newline)
+                        (set! *the-initvars*
+                              (append *the-initvars* pcv)))))
                 (display (string-append "cast3c: compiling procedure " name "..."))
                 (newline)
-                (compile1!)
-                (compile2!)
-                (compile3!)
-                (compile4!)
-                ;; Skip compile5! (would delete return var assignment)
-                (set! text5 text4)
-                (compile6!)
-                (compile7!)
-                (compile8!)
-                (compile9!)
+                (let ((saved-pc-args
+                       (cast3c-save-proc-call-args *the-text*)))
+                  (compile1!)
+                  (compile2!)
+                  (compile3!)
+                  ;; Protect proc-call vars from patch-uninitialized
+                  (let ((pcv (cast3c-extract-proc-call-vars text3)))
+                    (if (not (null? pcv))
+                        (set! *the-initvars*
+                              (append *the-initvars* pcv))))
+                  (compile4!)
+                  ;; Restore proc-call args before dead-code elimination
+                  (if (not (null? saved-pc-args))
+                      (set! text4
+                            (cast3c-restore-proc-call-args
+                             text4 saved-pc-args)))
+                  ;; Skip compile5! (would delete return var assignment)
+                  (set! text5 text4)
+                  ;; Truncate non-integer constants before compile6!.
+                  ;; fold-constants may produce 0.5 etc. from integer
+                  ;; division via Scheme's /; interval analysis can't
+                  ;; handle these.  Truncate to integer.
+                  (set! text5 (cast3c-truncate-floats text5))
+                  (compile6!)
+                  (compile7!)
+                  (compile8!)
+                  (compile9!))
+                ;; CHP-3 boolean normalization: convert (boolean #f) to
+                ;; (integer #f #f 1 ()) so M3 codegen uses UInt1, not
+                ;; CspBoolean.  Same as step 6a for the main process.
+                (if (chp3-mode?)
+                    (begin
+                      (if text9 (set! text9 (cast3c-normalize-booleans text9)))
+                      (if text8 (set! text8 (cast3c-normalize-booleans text8)))
+                      (if text7 (set! text7 (cast3c-normalize-booleans text7)))))
                 ;; Emit M3 PROCEDURE
                 (let ((m3-text (do-m3-procedure! name formals-node ret-type)))
                   (display (string-append "cast3c: procedure " name " compiled"))
@@ -1805,10 +1845,93 @@
         (display "cast3c: text0 set, ready to compile")
         (newline)
 
-        ;; Step 6: Run the 9-pass pipeline
+        ;; Step 5b: Protect proc-call argument variables from
+        ;; patch-uninitialized-uses.  Variables passed to proc-call
+        ;; are VAR/out parameters — they must remain as designators,
+        ;; not be replaced with literal 0.
+        (if (chp3-mode?)
+            (let ((proc-call-vars (cast3c-extract-proc-call-vars *the-text*)))
+              (if (not (null? proc-call-vars))
+                  (begin
+                    (set! *the-initvars*
+                          (append *the-initvars* proc-call-vars))
+                    (display (string-append "cast3c: protected "
+                               (number->string (length proc-call-vars))
+                               " proc-call vars: "
+                               (stringify proc-call-vars)))
+                    (newline)))))
+
+        ;; Step 6: Run the 9-pass pipeline.
+        ;; In CHP-3 mode, run passes individually so we can protect
+        ;; proc-call argument variables between compile3! and compile4!.
+        ;; compile4!'s patch-uninitialized-uses must not replace variables
+        ;; that appear as proc-call arguments with literal 0.
         (display "cast3c: running compile!...")
         (newline)
-        (compile!)
+        (if (chp3-mode?)
+            (let ((saved-proc-calls
+                   (cast3c-save-proc-call-args *the-text*)))
+              (compile1!)
+              (compile2!)
+              (compile3!)
+              ;; Protect proc-call vars from patch-uninitialized-uses
+              (let ((pcv (cast3c-extract-proc-call-vars text3)))
+                (if (not (null? pcv))
+                    (set! *the-initvars*
+                          (append *the-initvars* pcv))))
+              (compile4!)
+              ;; Restore proc-call arguments BEFORE compile5! (dead-code
+              ;; elimination) — otherwise compile5! removes var1 declarations
+              ;; for variables it thinks are unused.
+              (if (not (null? saved-proc-calls))
+                  (begin
+                    (set! text4
+                          (cast3c-restore-proc-call-args
+                           text4 saved-proc-calls))
+                    (display "cast3c: restored proc-call arguments")
+                    (newline)))
+              (compile5!)
+              (compile6!)
+              (compile7!)
+              (compile8!)
+              (compile9!)
+              ;; Step 6.1: Override proposed types for VAR-param
+              ;; variables with their declared types from var1 nodes.
+              ;; The procedure formals use declared types for VAR params;
+              ;; the Frame fields must match.  The pipeline's proposed
+              ;; types may differ (it can't see through proc-calls).
+              (if *proposed-types*
+                  (let ((var1s (apply append
+                                (map (curry1 find-stmts 'var1) text9)))
+                        (pcv (or *the-initvars* '())))
+                    (for-each
+                     (lambda (v1)
+                       (let* ((id (get-var1-id v1))
+                              (decl-type (get-var1-type v1)))
+                         ;; For scalar ints: override with declared type.
+                         ;; For arrays: override with declared ELEMENT type
+                         ;; (proposed-types stores element types for arrays).
+                         (let ((override-type
+                                (cond
+                                 ;; Scalar integer with real declared width
+                                 ;; (> 0).  Width 0 means unbounded (nat/int)
+                                 ;; — let the pipeline decide those.
+                                 ((and (integer-type? decl-type)
+                                       (number? (cadddr decl-type))
+                                       (> (cadddr decl-type) 0))
+                                  decl-type)
+                                 ((and (pair? decl-type)
+                                       (eq? (car decl-type) 'array))
+                                  (let ((elem (caddr decl-type)))
+                                    (if (and (integer-type? elem)
+                                             (number? (cadddr elem)))
+                                        elem #f)))
+                                 (else #f))))
+                         (if (and (member id pcv) override-type)
+                             (*proposed-types*
+                              'update-entry! id override-type)))))
+                     var1s))))
+            (compile!))
 
         (display "cast3c: compile! complete")
         (newline)
@@ -1846,17 +1969,6 @@
         (display "cast3c: running do-m3!...")
         (newline)
         (do-m3!)
-
-        ;; Step 8b: Patch .imports for array element types.
-        ;; do-m3! may miss UIntN types used by array elements because
-        ;; compile! unwraps arrays to element types in the-decls.
-        ;; Scan the .m3 file for IMPORT UIntN references and add any
-        ;; missing ones to the .imports file.
-        (if (chp3-mode?)
-            (let* ((root (m3-ident (string->symbol proc-name)))
-                   (m3fn (string-append (build-dir) root ".m3"))
-                   (ipfn (string-append (build-dir) root ".imports")))
-              (cast3c-patch-imports! m3fn ipfn)))
 
         ;; Step 9: Insert procedure declarations into the main .m3 file.
         ;; In CHP-3 mode, procedures are called via real M3 PROCEDURE calls
@@ -1909,6 +2021,18 @@
                   (Wr.Close pwr)
                   (display (string-append "cast3c: procedures written to " pfn))
                   (newline))))
+
+        ;; Step 10: Patch .imports and .i3 for ALL UIntN types.
+        ;; Must run AFTER procedure injection (step 9) so procedure
+        ;; types are included in the scan.
+        (if (chp3-mode?)
+            (let* ((root (m3-ident (string->symbol proc-name)))
+                   (m3fn (string-append (build-dir) root ".m3"))
+                   (i3fn (string-append (build-dir) root ".i3"))
+                   (ipfn (string-append (build-dir) root ".imports")))
+              (cast3c-patch-imports! m3fn ipfn)
+              (if (> (string-length proc-code) 0)
+                  (cast3c-patch-i3-imports! i3fn))))
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
@@ -3207,17 +3331,24 @@
               (scan (+ i 1) count))))))
 
 (define (cast3c-patch-imports! m3fn ipfn)
-  ;; Extract UIntN widths from the .m3 file via shell, format as Scheme list
-  (let ((tmp "/tmp/cast3c-patch-imports.txt"))
+  ;; Extract UIntN and SIntN widths from the .m3 file
+  (let ((tmp-u "/tmp/cast3c-patch-imports-u.txt")
+        (tmp-s "/tmp/cast3c-patch-imports-s.txt"))
     (system (string-append
       "grep -oE 'UInt[0-9]+' " m3fn
       " | sed 's/UInt//' | sort -un"
       " | tr '\\n' ' '"
-      " | sed 's/^/(/' | sed 's/$/)/' > " tmp))
+      " | sed 's/^/(/' | sed 's/$/)/' > " tmp-u))
+    (system (string-append
+      "grep -oE 'SInt[0-9]+' " m3fn
+      " | sed 's/SInt//' | sort -un"
+      " | tr '\\n' ' '"
+      " | sed 's/^/(/' | sed 's/$/)/' > " tmp-s))
     (let ((current (call-with-input-file ipfn read))
-          (widths (call-with-input-file tmp read))
+          (u-widths (call-with-input-file tmp-u read))
+          (s-widths (call-with-input-file tmp-s read))
           (needed '()))
-      (if (pair? widths)
+      (if (pair? u-widths)
           (for-each
            (lambda (n)
              (if (number? n)
@@ -3226,7 +3357,17 @@
                        (set! needed (cons (cons 'UInt n) needed)))
                    (if (not (member (cons 'UIntOps n) current))
                        (set! needed (cons (cons 'UIntOps n) needed))))))
-           widths))
+           u-widths))
+      (if (pair? s-widths)
+          (for-each
+           (lambda (n)
+             (if (number? n)
+                 (begin
+                   (if (not (member (cons 'SInt n) current))
+                       (set! needed (cons (cons 'SInt n) needed)))
+                   (if (not (member (cons 'SIntOps n) current))
+                       (set! needed (cons (cons 'SIntOps n) needed))))))
+           s-widths))
       (if (not (null? needed))
           (begin
             ;; Update .imports file
@@ -3241,9 +3382,14 @@
                (lambda (entry)
                  (let* ((kind (car entry))
                         (n    (cdr entry))
-                        (mod-name (if (eq? kind 'UIntOps)
-                                      (string-append "UInt" (number->string n) "Ops")
-                                      (string-append "UInt" (number->string n)))))
+                        (prefix (cond ((eq? kind 'UInt) "UInt")
+                                      ((eq? kind 'SInt) "SInt")
+                                      ((eq? kind 'UIntOps) "UInt")
+                                      ((eq? kind 'SIntOps) "SInt")
+                                      (else "UInt")))
+                        (suffix (if (or (eq? kind 'UIntOps) (eq? kind 'SIntOps))
+                                    "Ops" ""))
+                        (mod-name (string-append prefix (number->string n) suffix)))
                    (set! inject (string-append inject "IMPORT " mod-name ";\\n"))))
                needed)
               (system (string-append
@@ -3255,6 +3401,154 @@
                                     (number->string (length needed))
                                     " missing type(s)"))
             (newline)))
-      (system (string-append "rm -f " tmp)))))
+      (system (string-append "rm -f " tmp-u " " tmp-s)))))
+
+;; Widen var1 type declarations in the process body based on procedure
+;; formal types.  The pipeline can't see through proc-call boundaries,
+;; so variables passed as VAR/+- parameters may have narrower types
+;; in the process body than the procedure expects.
+;;
+;; Builds a mapping: variable-name → widest-type from all procedure
+;; formals that reference it.  Then walks the text tree and updates
+;; var1 declarations to use the widest type.
+;; Truncate non-integer numbers in the text tree to integers.
+;; fold-constants may produce 0.5 from integer division (Scheme's /
+;; returns floats for non-exact division).  interval.scm can't handle
+;; non-integer values.  All CHP-3 arithmetic is integer, so truncation
+;; is semantically correct.
+(define (cast3c-truncate-floats tree)
+  (cond
+   ((not (pair? tree))
+    (if (and (number? tree) (not (integer? tree)))
+        (inexact->exact (truncate tree))
+        tree))
+   (else
+    (cons (cast3c-truncate-floats (car tree))
+          (cast3c-truncate-floats (cdr tree))))))
+
+;; Save proc-call argument lists from the text tree BEFORE the
+;; pipeline runs.  Returns an alist: ((name . (arg1 arg2 ...)) ...)
+;; for each unique proc-call name.
+(define (cast3c-save-proc-call-args tree)
+  (cond
+   ((not (pair? tree)) '())
+   ((eq? (car tree) 'apply)
+    ;; (apply (id name) arg1 arg2 ...)
+    (let ((name-node (cadr tree)))
+      (if (and (pair? name-node) (eq? (car name-node) 'id))
+          (list (cons (cadr name-node) (cddr tree)))
+          '())))
+   (else
+    (apply append (map cast3c-save-proc-call-args (cdr tree))))))
+
+;; Restore original proc-call arguments in the compiled text.
+;; Only restores arguments that were REPLACED with literals by the
+;; pipeline — keeps pipeline-modified arguments that are still
+;; variable references (they may have been correctly transformed).
+(define (cast3c-restore-proc-call-args tree saved)
+  (cond
+   ((not (pair? tree)) tree)
+   ((eq? (car tree) 'proc-call)
+    (let* ((name (cadr tree))
+           (name-sym (if (string? name) (string->symbol name) name))
+           (saved-entry (assq name-sym saved))
+           (current-args (cddr tree)))
+      (if (and saved-entry
+               (= (length (cdr saved-entry)) (length current-args)))
+          ;; Merge: for each arg, if pipeline produced a literal
+          ;; but the original was a variable ref, restore the original.
+          (cons 'proc-call
+                (cons name
+                      (map (lambda (orig cur)
+                             (if (and (or (number? cur) (bigint? cur))
+                                      (pair? orig)
+                                      (eq? (car orig) 'id))
+                                 orig  ;; restore variable reference
+                                 cur))  ;; keep pipeline result
+                           (cdr saved-entry) current-args)))
+          tree)))
+   (else
+    (cons (car tree)
+          (map (lambda (sub) (cast3c-restore-proc-call-args sub saved))
+               (cdr tree))))))
+
+;; Extract variable names used as function/procedure call arguments.
+;; Scans for (apply (id name) args...) and (proc-call name args...) nodes.
+;; Returns a list of symbols (variable ids) that appear as arguments,
+;; excluding literals.  These must be protected from
+;; patch-uninitialized-uses (which would replace them with 0).
+(define (cast3c-extract-proc-call-vars tree)
+  (cond
+   ((not (pair? tree)) '())
+   ((or (eq? (car tree) 'proc-call)
+        (eq? (car tree) 'apply))
+    ;; Extract ident arguments from args
+    (let ((args (if (eq? (car tree) 'apply)
+                    (cddr tree)   ;; (apply (id name) arg1 arg2 ...)
+                    (cddr tree)))) ;; (proc-call name arg1 arg2 ...)
+      (apply append
+             (map (lambda (a)
+                    (cond ((and (pair? a) (eq? (car a) 'id))
+                           (list (cadr a)))
+                          ((and (pair? a) (eq? (car a) 'array-access)
+                                (pair? (cadr a)) (eq? (car (cadr a)) 'id))
+                           (list (cadr (cadr a))))
+                          (else (cast3c-extract-proc-call-vars a))))
+                  args))))
+   (else
+    (apply append (map cast3c-extract-proc-call-vars (cdr tree))))))
+
+;; Patch .i3 file imports for UIntN types referenced by procedure signatures.
+;; Scans the .i3 file for UIntN references and injects missing IMPORT lines.
+(define (cast3c-patch-i3-imports! i3fn)
+  (let ((tmp "/tmp/cast3c-patch-i3.txt"))
+    ;; Extract unique UIntN widths from the .i3 file
+    (system (string-append
+      "grep -oE 'UInt[0-9]+' " i3fn
+      " | sed 's/UInt//' | sort -un"
+      " | tr '\\n' ' '"
+      " | sed 's/^/(/' | sed 's/$/)/' > " tmp))
+    (let ((widths (call-with-input-file tmp read)))
+      (if (pair? widths)
+          ;; Read current file, check which imports exist
+          (let* ((i3text (cast3c-read-file i3fn))
+                 (needed '()))
+            (for-each
+             (lambda (n)
+               (if (number? n)
+                   (let ((mod-name (string-append "UInt" (number->string n))))
+                     (if (not (string-search i3text
+                                (string-append "IMPORT " mod-name ";")))
+                         (set! needed (cons mod-name needed))))))
+             widths)
+            (if (not (null? needed))
+                (begin
+                  ;; Inject IMPORT lines after last existing IMPORT
+                  (let ((inject ""))
+                    (for-each
+                     (lambda (mod-name)
+                       (set! inject
+                             (string-append inject
+                                "<*NOWARN*>IMPORT " mod-name ";\\n")))
+                     needed)
+                    (system (string-append
+                      "awk '/^.*IMPORT /{last=NR} {lines[NR]=$0} END{"
+                      "for(i=1;i<=NR;i++){print lines[i];"
+                      "if(i==last){printf \"" inject "\"}}}"
+                      "' " i3fn " > " i3fn ".tmp && mv " i3fn ".tmp " i3fn)))
+                  (display (string-append "cast3c: patched .i3 imports with "
+                                          (number->string (length needed))
+                                          " type(s)"))
+                  (newline))))))
+    (system (string-append "rm -f " tmp))))
+
+;; Simple string search (returns #f if not found)
+(define (string-search haystack needle)
+  (let ((hlen (string-length haystack))
+        (nlen (string-length needle)))
+    (let loop ((i 0))
+      (cond ((> (+ i nlen) hlen) #f)
+            ((string=? (substring haystack i (+ i nlen)) needle) i)
+            (else (loop (+ i 1)))))))
 
 (display "cast3c-driver.scm loaded.") (newline)

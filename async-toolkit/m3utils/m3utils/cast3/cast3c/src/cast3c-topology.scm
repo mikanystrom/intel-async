@@ -1061,7 +1061,9 @@
             (display (string-append "cast3c: single-process mode (no subcells): "
                                     (cadr proc)))
             (newline)
-            (let ((wrapper (cast3c-build-single-process-sexp proc)))
+            (let* ((func-defs (cast3c-extract-func-defs design))
+                   (wrapper (cast3c-build-single-process-sexp
+                             proc func-defs)))
               (cast3c-compile-sexp! wrapper)))
 
     ;; MULTI-PROCESS PATH: has subcells, extract topology.
@@ -1138,7 +1140,9 @@
 ;; We construct this from a flat-design process record:
 ;;   (process "Name" "T" (ports ...) (chp ...))
 
-(define (cast3c-build-single-process-sexp proc-def)
+(define (cast3c-build-single-process-sexp proc-def . extra-items)
+  ;; extra-items: optional list of additional nodes (e.g. func-defs)
+  ;; to include in the module alongside the process reveal.
   (let* ((mod-name (cadr proc-def))
          (type-name (caddr proc-def))
          (ports-node (cadddr proc-def))
@@ -1158,14 +1162,19 @@
                         (cdr ports-node)
                         '()))
          ;; Build the process-type with ports
-         (proc-type (cons 'process-type port-list)))
+         (proc-type (cons 'process-type port-list))
+         ;; Flatten extra-items (comes as a rest list)
+         (extras (if (and (pair? extra-items) (pair? (car extra-items)))
+                     (car extra-items)
+                     extra-items)))
 
     ;; Construct a cast3-file with an interface (for port extraction)
-    ;; and a module (for the CHP body)
+    ;; and a module (for the CHP body + func-defs)
     `(cast3-file
        (interface ,mod-name
          (type-opaque ,type-name ,proc-type))
        (module ,mod-name (exports ,mod-name)
+         ,@extras
          (reveal ,type-name
            (process ,@blocks))))))
 
