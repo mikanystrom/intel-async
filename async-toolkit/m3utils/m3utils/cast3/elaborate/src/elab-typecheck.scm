@@ -1129,7 +1129,26 @@
 
            ;; call: type-check parameter modes at call site
            ((call)
-            (tc-call-site! stmt type-env mod-name))
+            (tc-call-site! stmt type-env mod-name)
+            ;; Check return-value consumption: a function procedure
+            ;; (one with a return type) must have its return value
+            ;; assigned.  Calling it as a bare statement is an error.
+            ;; Use _ := f(x) to discard explicitly.
+            (let* ((proc-name (cadr stmt))
+                   (proc-def (env-lookup type-env proc-name)))
+              (if (and proc-def (pair? proc-def)
+                       (memq (car proc-def) '(proc-def task-def))
+                       ;; proc-def: (proc-def name formals ret-type body)
+                       ;; Function procedure: ret-type is non-void
+                       (let ((rt (cadddr proc-def)))
+                         (and (not (null? rt))
+                              (not (and (pair? rt)
+                                        (eq? (car rt) 'void-type))))))
+                  (elab-error (string-append
+                   "Semantic error: return value of function '"
+                   proc-name "' must be consumed in module "
+                   mod-name ". Use _ := " proc-name
+                   "(...) to discard explicitly.")))))
 
            (else #f))))
    stmts))
