@@ -393,7 +393,7 @@
                    (let* ((name (cadr fd))
                           (sym-name (if (string? name)
                                         (string->symbol name) name))
-                          (formals '(()))
+                          (formals (caddr fd))
                           (ret-type-raw (cadddr fd))
                           (is-void-raw (or (null? ret-type-raw)
                                           (and (pair? ret-type-raw)

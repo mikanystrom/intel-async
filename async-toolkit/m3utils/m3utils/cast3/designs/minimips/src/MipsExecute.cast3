@@ -536,12 +536,11 @@ module MipsExecute;
   var op : opfield;
       ri : rtype_fields;
   begin
-    // Delay slot bookkeeping: in_delay_slot is set by caller
-    // from branch_pending BEFORE this call.  Clear here.
+    // Delay slot bookkeeping
+    in_delay_slot := branch_pending;
     #[ branch_pending -> branch_pending := false ];
     exc_code := EXC_NONE;
     syscall_pending := false;
-    syscall_num := reg[2];  // always capture $v0 — harmless when not SYSCALL
     ri := unpack(instr, rtype_fields);
     op := ri.op;
 
@@ -554,6 +553,9 @@ module MipsExecute;
           exc_code := ar.exc_code;
           #[ ar.reg_write & (ar.dest # 0) & (exc_code = EXC_NONE) ->
               reg[ar.dest] := ar.value
+          ];
+          // SYSCALL: set syscall_num from $v0 (reg[2])
+          #[ syscall_pending -> syscall_num := reg[2]
           ]
         end
     [] op in branch_ops ->
