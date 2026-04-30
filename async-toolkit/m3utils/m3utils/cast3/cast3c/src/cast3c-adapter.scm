@@ -1269,6 +1269,12 @@
                  (list 'var1 (list 'decl1 (list 'id name) ty 'none))
                  (list 'assign (list 'id name) val)))))
 
+    ;; Discard-assign: _ := expr → (eval expr)
+    ;; Evaluates expr for side effects, discards the result.
+    ;; Used to call function procedures without consuming the return value.
+    ((eq? (car stmt) 'discard-assign)
+     (list 'eval (cast3c-convert-expr (cadr stmt))))
+
     ;; Receive-discard: (recv-discard port) → (recv port (id _discard))
     ;; CHP-3: `Chan?` discards the received value.  cspc needs a target.
     ((eq? (car stmt) 'recv-discard)
