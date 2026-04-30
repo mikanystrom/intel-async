@@ -2207,11 +2207,37 @@ argument.  Example: \texttt{clamp(limit := 42)} uses the default for~\texttt{x}.
 
 
 \subsection{Return Value}
+\label{sec:return-value}
 \index[general]{procedure!return value}
+\index[general]{procedure!return value consumption}
 
 The return value is assigned to the procedure's own name (Pascal/M3 convention):
 \texttt{min := a}.  There is no early return; the procedure runs to completion.
 Void procedures omit the return type annotation.
+
+\paragraph{Return value consumption.}
+\leavevmode
+
+A function procedure (one with a return type) must have its
+return value assigned at every call site.  Calling a function as
+a bare statement is a semantic error.  To call a function for
+side effects and discard the return value, use \texttt{\_ :=}:
+
+\begin{lstlisting}
+procedure double(-x : nat[8]) : nat[8] = ...
+procedure log(-msg : string) = ...
+
+double(42);         (* ERROR: return value not consumed *)
+var y : nat[8];
+begin
+  y := double(42);    (* OK: return value assigned *)
+  _ := double(42);    (* OK: return value explicitly discarded *)
+  log("hello")        (* OK: proper procedure, no return value *)
+end
+\end{lstlisting}
+
+Proper procedures (those without a return type) may be called
+as statements.  The elaborator enforces this rule statically.
 
 \subsection{Elaboration-Time Evaluation}
 \index[general]{procedure!elaboration-time}
@@ -3286,13 +3312,17 @@ type.
 
 
 
-\texttt{\_} (underscore) is legal only in three contexts:
+\texttt{\_} (underscore) is legal only in four contexts:
 \begin{itemize}[nosep]
 \item As a standalone send value: \texttt{R!\_} sends an arbitrary
   (nondeterministic) value of the channel's type.
-\item As a standalone assignment target: \texttt{x := \_} where
-  \texttt{x} has a finite type.
+\item As a standalone assignment target for nondeterminism:
+  \texttt{x := \_} where \texttt{x} has a finite type.
 \item As a receive discard: \texttt{L?\_} discards the received value.
+\item As a discard assignment: \texttt{\_ := expr} evaluates
+  \texttt{expr} and discards the result.  This is the only way
+  to call a function procedure as a statement without consuming
+  its return value (see~\S\ref{sec:return-value}).
 \end{itemize}
 \texttt{\_} is \emph{not} legal in subexpressions:
 \texttt{1 + \_} is illegal because it would imply unbounded
@@ -4388,6 +4418,7 @@ non-terminals in \nonterminal{italic}.
 \alt `var' <ident\_list> `:=' <expr>
 
 <assign\_stmt> ::= <lvalue> `:=' <expr>
+\alt `\_' `:=' <expr>
 \alt <compound\_assign>
 
 <compound\_assign> ::= <lvalue> `+=' <expr>
