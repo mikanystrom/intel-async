@@ -43,7 +43,7 @@ interface MipsTypes;
   (* Opcode enum with encoding *)
   type opcode_enum = { OP_SPECIAL, OP_REGIMM, OP_J, OP_JAL,
                        OP_BEQ, OP_BNE, OP_BLEZ, OP_BGTZ,
-                       OP_ADDIU, OP_SLTI, OP_SLTIU,
+                       OP_ADDI, OP_ADDIU, OP_SLTI, OP_SLTIU,
                        OP_ANDI, OP_ORI, OP_XORI, OP_LUI,
                        OP_COP0,
                        OP_LB, OP_LH, OP_LW, OP_LBU, OP_LHU,
@@ -51,7 +51,7 @@ interface MipsTypes;
   type opcode_repr = represents opcode_enum as {
     OP_SPECIAL = 0, OP_REGIMM = 1, OP_J = 2, OP_JAL = 3,
     OP_BEQ = 4, OP_BNE = 5, OP_BLEZ = 6, OP_BGTZ = 7,
-    OP_ADDIU = 9, OP_SLTI = 10, OP_SLTIU = 11,
+    OP_ADDI = 8, OP_ADDIU = 9, OP_SLTI = 10, OP_SLTIU = 11,
     OP_ANDI = 12, OP_ORI = 13, OP_XORI = 14, OP_LUI = 15,
     OP_COP0 = 16,
     OP_LB = 32, OP_LH = 33, OP_LW = 35, OP_LBU = 36, OP_LHU = 37,
@@ -82,7 +82,8 @@ interface MipsTypes;
 
   const store_ops  = set of opfield { OP_SB, OP_SH, OP_SW };
 
-  const itype_ops  = set of opfield { OP_ADDIU, OP_SLTI, OP_SLTIU,
+  const itype_ops  = set of opfield { OP_ADDI, OP_ADDIU,
+                                      OP_SLTI, OP_SLTIU,
                                       OP_ANDI, OP_ORI, OP_XORI,
                                       OP_LUI };
 

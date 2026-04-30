@@ -319,7 +319,9 @@ module MipsExecute;
     r.exc_code := EXC_NONE;
     r.dest := instr.rt;
     imm := MipsArith.sign_ext(instr.imm, 16);
-    [ instr.op = OP_ADDIU ->
+    [ instr.op = OP_ADDI ->
+        r.value := (rs_val + imm) & MipsArith.MASK
+    [] instr.op = OP_ADDIU ->
         r.value := (rs_val + imm) & MipsArith.MASK
     [] instr.op = OP_SLTI ->
         r.value := MipsArith.signed_lt(rs_val, imm)
