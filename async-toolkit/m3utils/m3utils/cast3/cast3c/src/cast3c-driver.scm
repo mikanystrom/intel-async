@@ -369,8 +369,7 @@
                     (formals-node (caddr fd))
                     (ret-type (cadddr fd))
                     (body-raw (car (cdr (cdddr fd))))
-                    (body-const (cast3c-substitute-constants body-raw))
-                    (body (cast3c-convert-bool-lits body-const)))
+                    (body (cast3c-substitute-constants body-raw)))
                (set! *cast3c-func-table*
                      (cons (list name formals-node ret-type body)
                            *cast3c-func-table*))))
@@ -1024,21 +1023,9 @@
 ;; Convert (bool-lit #t) → 1, (bool-lit #f) → 0 throughout an S-expression.
 ;; Prevents Scheme booleans from leaking into cspc, where fold-constants
 ;; treats #f as boolean and produces (if #f ...) forms from (& #f MASK).
-(define (cast3c-convert-bool-lits sexp)
-  (cond
-    ;; Bare Scheme booleans — check BEFORE (not (pair?)) since #f is not a pair
-    ((eq? sexp #t) 1)
-    ((eq? sexp #f) 0)
-    ((not (pair? sexp)) sexp)
-    ;; (bool-lit #t/#f) nodes
-    ((and (eq? (car sexp) 'bool-lit)
-          (pair? (cdr sexp)))
-     (if (cadr sexp) 1 0))
-    ;; SKIP type descriptor nodes — they use #f/#t as flags, not values.
-    ;; (integer signed const width attrs), (boolean const)
-    ((memq (car sexp) '(integer boolean))
-     sexp)
-    (else (map cast3c-convert-bool-lits sexp))))
+;; cast3c-convert-bool-lits: DELETED.
+;; Booleans are booleans.  The pipeline and codegen handle #t/#f natively.
+;; (bool-lit #t/#f) nodes are converted to #t/#f by the adapter.
 
 ;; Substitute (ident "NAME") with constant value where NAME is a known constant.
 ;; Also resolve (field-access (ident "Intf") "member") for interface-qualified
@@ -1319,8 +1306,7 @@
                                    (cadr body-raw)
                                    body-raw))
                     (body-const (cast3c-substitute-constants inner-body))
-                    (body-bool (cast3c-convert-bool-lits body-const))
-                    (cspc-body (cast3c-convert-stmt body-bool))
+                    (cspc-body (cast3c-convert-stmt body-const))
                     ;; Build the function entry for the func-tbl.
                     ;; Procedures: skeleton (procedure-skeleton) body
                     ;; Tasks: real body for inlining
@@ -1411,8 +1397,7 @@
                      (ret-type (cadddr fd))
                      (body-raw (car (cdr (cdddr fd))))
                      (body-const (cast3c-substitute-constants body-raw))
-                     (body-bool (cast3c-convert-bool-lits body-const))
-                     (cspc-body (cast3c-convert-stmt body-bool))
+                     (cspc-body (cast3c-convert-stmt body-const))
                      ;; Register record-typed formals so field access
                      ;; can resolve the record layout.
                      (_ (if (and (pair? formals-node)
@@ -1550,11 +1535,6 @@
   (let ((sexp (if (null? *cast3c-constants*)
                   sexp
                   (cast3c-substitute-constants sexp))))
-  ;; Convert bool-lits in the ENTIRE sexp (including func-def bodies)
-  ;; before any compilation pass sees them. Scheme #f in cspc S-expressions
-  ;; causes fold-constants to produce (if #f ...) forms.
-  (let ((sexp (cast3c-convert-bool-lits sexp)))
-
   ;; Step 0a2: Register and inline function calls.
   ;; Extract func-def nodes and inline (call ...) at call sites.
   (cast3c-register-funcs! sexp)
@@ -1721,10 +1701,6 @@
         ;; Fix TYPE-as-value in implement-local-if guards.
         (if (chp3-mode?)
             (set! *the-text* (cast3c-fix-outer-guard *the-text*)))
-        ;; Convert any remaining Scheme booleans (#t/#f) to integers (1/0)
-        ;; before compile! — fold-constants treats #f as boolean, causing
-        ;; (& #f MASK) to produce (if #f ...) forms.
-        (set! *the-text* (cast3c-convert-bool-lits *the-text*))
         (set! text0 *the-text*)
 
         (display "cast3c: text0 set, ready to compile")
@@ -1919,7 +1895,7 @@
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
-        'ok)))))))))))))  ;; closes nested lets + define
+        'ok))))))))))))  ;; closes nested lets + define
 
 
 ;; ===================================================================
