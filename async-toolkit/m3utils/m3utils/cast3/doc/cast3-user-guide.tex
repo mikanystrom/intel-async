@@ -64,42 +64,72 @@ subdirectory containing the \texttt{.cast3} source files.
 For example, a two-process pipeline:
 
 \begin{lstlisting}[caption={src/Source.cast3}]
-interface Source(-R : port nat[8])
-module Source
-  chp {
-    var i : nat[8];
-    begin
-      i := 0;
-      *[ i < 10 -> R!i; i := i + 1 ]
-    end
-  }
-begin end Source.
+interface Source;
+  type T <: process (+R : port nat[8]);
+end Source.
+
+module Source;
+  reveal T = process
+    chp {
+      var i : nat[8];
+      begin
+        i := 0;
+        *[ i < 10 -> R!i; i := i + 1 ]
+      end
+    }
+  end;
+begin
+end Source.
 \end{lstlisting}
 
 \begin{lstlisting}[caption={src/Sink.cast3}]
-interface Sink(-L : port nat[8])
-module Sink
-  chp {
-    var x : nat[8];
-    begin
-      *[ #L -> L?x; print(x) ]
-    end
-  }
-begin end Sink.
+interface Sink;
+  type T <: process (-L : port nat[8]);
+end Sink.
+
+module Sink;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ #L -> L?x; print(x) ]
+      end
+    }
+  end;
+begin
+end Sink.
 \end{lstlisting}
 
+Each \texttt{.cast3} file contains one interface and one module.
+The interface declares an opaque process type~\texttt{T} with
+its port list; the module reveals the concrete process with its
+CHP body.
+
 \begin{lstlisting}[caption={src/Top.cast3}]
-interface Top()
-module Top
-  import Source
-  import Sink
+interface Top;
+  type T <: process ();
+end Top.
+
+module Top;
+  import Source;
+  import Sink;
+
+  reveal T = process () =
   subcells {
-    channel c : nat[8];
-    inst s : Source(R => c);
-    inst k : Sink(L => c);
+    var c := new(channel(0));
+    var s := new(Source.T(R => c));
+    var k := new(Sink.T(L => c));
   }
-begin end Top.
+  end;
+begin
+end Top.
 \end{lstlisting}
+
+The topology module creates channels with \texttt{new(channel(\textit{slack}))},
+instantiates processes with \texttt{new(\textit{Type}(\textit{port}
+\texttt{=>} \textit{chan}))}, and wires them together.  The
+argument to \texttt{channel} is the slack (0~for slack-zero
+rendezvous).
 
 \section{Step 2: Write the m3makefile}
 
