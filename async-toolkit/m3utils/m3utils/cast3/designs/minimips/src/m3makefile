@@ -2,11 +2,7 @@
 import("cast3")
 import("libm3")
 import("cit_util")
-import("parseparams")
 import("cspsimlib")
-import("cspgrammar")
-
-cast3_search_path(path_of(""))
 
 cast3_process("MipsSeq")
 cast3_process("ResetDriver")

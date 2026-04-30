@@ -968,6 +968,19 @@
                               (cddr item)))
                          (walk (cdr items))))))))
          (*elab-parsed-files* 'keys)))
+    ;; Resolve generic parameter bindings.  When a generic like
+    ;; ArithOps(N : nat) is instantiated as ArithOps(32), the parameter
+    ;; N must be in the constants table so that MASK = 2**N - 1 can be
+    ;; evaluated.  Scan the constants table for unresolved references:
+    ;; if a constant depends on (ident "X") and "X" is not registered
+    ;; but a constant with the same value pattern exists, bind it.
+    ;; Specifically: if "wordsize" is defined and "N" is not, bind
+    ;; N = wordsize (common generic parameter pattern).
+    (let ((ws (assoc "wordsize" *cast3c-constants*)))
+      (if (and ws (number? (cdr ws))
+               (not (assoc "N" *cast3c-constants*)))
+          (set! *cast3c-constants*
+                (cons (cons "N" (cdr ws)) *cast3c-constants*))))
     ;; Post-process: evaluate computed constants (e.g., jimmsize = wordsize - 6).
     ;; Iteratively resolve until no more changes.
     (let resolve-loop ((changed #t) (iters 0))
@@ -990,7 +1003,8 @@
           (display (string-append "cast3c: registered "
                                   (number->string (length consts))
                                   " constant(s)"))
-          (newline)))
+          (newline)
+          ))
     (if (not (null? iface-consts))
         (begin
           (display (string-append "cast3c: registered "
@@ -1641,6 +1655,11 @@
                        (cast3c-save-proc-call-args *the-text*)))
                   (compile1!)
                   (compile2!)
+                  ;; Add else-skip to single-arm local-ifs — same fix
+                  ;; as main process body.  Without else, scan-sequence
+                  ;; stuffs subsequent opcode arms into the true arm.
+                  (if (chp3-mode?)
+                      (set! text2 (cast3c-add-else-to-local-ifs text2)))
                   (compile3!)
                   ;; Protect proc-call vars from patch-uninitialized
                   (let ((pcv (cast3c-extract-proc-call-vars text3)))
@@ -1898,6 +1917,14 @@
                    (cast3c-save-proc-call-args *the-text*)))
               (compile1!)
               (compile2!)
+              ;; CHP-3: add (else skip) to single-arm local-ifs.
+              ;; The blocking pass (stuff-open-lif-clauses) stuffs
+              ;; subsequent statements into loose-end arms of local-ifs.
+              ;; Without else, a single-arm local-if is loose — the
+              ;; continuation gets stuffed into the true arm, changing
+              ;; semantics.  Adding else makes the local-if closed.
+              (if (chp3-mode?)
+                  (set! text2 (cast3c-add-else-to-local-ifs text2)))
               ;; Fix implement-local-if TYPE-as-value guards BEFORE
               ;; fold-constants (compile3!) folds them to 0.
               (set! text2 (cast3c-fix-outer-guard text2))
@@ -3497,6 +3524,33 @@
    (else
     (cons (cast3c-remove-initvar-assigns (car tree))
           (cast3c-remove-initvar-assigns (cdr tree))))))
+
+;; Add (else skip) to local-ifs that lack an else arm.
+;; CHP-3 selections are deterministic: if no guard is true, skip.
+;; Without an explicit else, the blocking pass (stuff-open-lif-clauses)
+;; stuffs subsequent statements into the true arm, merging unrelated
+;; code under the guard and breaking control flow.
+(define (cast3c-add-else-to-local-ifs tree)
+  (cond
+   ((not (pair? tree)) tree)
+   ((eq? (car tree) 'local-if)
+    (let* ((clauses (cdr tree))
+           (has-else (and (pair? clauses)
+                         (let loop ((cs clauses))
+                           (cond ((null? cs) #f)
+                                 ((and (pair? (car cs))
+                                       (eq? (caar cs) 'else)) #t)
+                                 (else (loop (cdr cs)))))))
+           (new-clauses (map (lambda (cl)
+                               (list (car cl)
+                                     (cast3c-add-else-to-local-ifs (cadr cl))))
+                             clauses)))
+      (if has-else
+          (cons 'local-if new-clauses)
+          (cons 'local-if (append new-clauses '((else skip)))))))
+   (else
+    (cons (cast3c-add-else-to-local-ifs (car tree))
+          (cast3c-add-else-to-local-ifs (cdr tree))))))
 
 ;; Fix false outer implement-local-if guards in procedure text.
 ;; The pipeline assigns (integer 0 0 () ()) — a TYPE expression —

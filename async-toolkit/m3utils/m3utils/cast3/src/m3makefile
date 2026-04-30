@@ -6,9 +6,9 @@
 %
 % Usage in downstream packages:
 %   import("cast3")
-%   cast3_search_path(".")
 %   cast3_process("MyDesign")
 %   cast3_simulation("sim")
+
 
 % Export the template so importing packages get the build functions
 template("cast3")
