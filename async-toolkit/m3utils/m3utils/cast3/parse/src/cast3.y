@@ -71,7 +71,6 @@ opt_return_type:
   typed                    ':' type_expr
 
 proc_body:
-  block                    T_BEGIN func_body T_END
   block_named              T_BEGIN func_body T_END T_IDENT
   var_block                T_VAR var_block_items T_BEGIN func_body T_END T_IDENT
 
@@ -282,8 +281,8 @@ chp_top_decls:
   cons                     chp_top_decls chp_top_decl
 
 chp_top_decl:
-  proc_def                 T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END ';'
-  task_def                 T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END ';'
+  proc_def                 T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END T_IDENT ';'
+  task_def                 T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END T_IDENT ';'
 
 chp_body:
   empty

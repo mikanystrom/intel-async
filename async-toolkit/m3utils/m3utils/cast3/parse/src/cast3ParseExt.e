@@ -445,7 +445,6 @@ opt_return_type: { val : TEXT; }
   typed { $$.val := $1 }
 
 proc_body: { val : TEXT; }
-  block      { $$.val := $1 }
   block_named { $$.val := $1 }
   var_block  { $$.val := "(seq " & $1 & " " & $2 & ")" }
 
