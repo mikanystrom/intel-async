@@ -1670,6 +1670,12 @@
                       (if text9 (set! text9 (cast3c-normalize-booleans text9)))
                       (if text8 (set! text8 (cast3c-normalize-booleans text8)))
                       (if text7 (set! text7 (cast3c-normalize-booleans text7)))))
+                ;; Fix false outer implement-local-if guards.
+                ;; The pipeline wraps procedure bodies in a guard that
+                ;; gets assigned a TYPE expression (integer 0 0 () ())
+                ;; instead of a boolean value.  Replace with 1.
+                (if text9
+                    (set! text9 (cast3c-fix-outer-guard text9)))
                 ;; Emit M3 PROCEDURE
                 (let ((m3-text (do-m3-procedure! name formals-node ret-type)))
                   (display (string-append "cast3c: procedure " name " compiled"))
@@ -3416,6 +3422,34 @@
    (else
     (cons (cast3c-truncate-floats (car tree))
           (cast3c-truncate-floats (cdr tree))))))
+
+;; Fix false outer implement-local-if guards in procedure text.
+;; The pipeline assigns (integer 0 0 () ()) — a TYPE expression —
+;; to guard variables, making them always false.  Replace these
+;; assignments with value 1 (always true) so the procedure body
+;; executes.
+(define (cast3c-fix-outer-guard tree)
+  (define (is-type-as-value? x)
+    ;; Match (integer ...) TYPE expressions used as values
+    (and (pair? x) (eq? (car x) 'integer)))
+  (define (is-implement-local-if-assign? node)
+    (and (pair? node) (eq? (car node) 'assign)
+         (pair? (cadr node)) (eq? (car (cadr node)) 'id)
+         (symbol? (cadr (cadr node)))
+         (let ((name (symbol->string (cadr (cadr node)))))
+           (and (> (string-length name) 18)
+                (string=? (substring name 0 18) "implement-local-if")))
+         ;; ONLY match TYPE expressions as values, NOT bare 0.
+         ;; Bare 0 is a legitimate guard value from the pipeline.
+         (is-type-as-value? (caddr node))))
+  (define (fix node)
+    (cond
+     ((not (pair? node)) node)
+     ((is-implement-local-if-assign? node)
+      (list 'assign (cadr node) 1))
+     (else
+      (cons (fix (car node)) (fix (cdr node))))))
+  (fix tree))
 
 ;; Save proc-call argument lists from the text tree BEFORE the
 ;; pipeline runs.  Returns an alist: ((name . (arg1 arg2 ...)) ...)

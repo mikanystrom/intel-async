@@ -4250,6 +4250,16 @@
     (w "  BEGIN" dnl)
     ;; Initialize scratch variables
     (w "    a := Mpz.New(); b := Mpz.New(); c := Mpz.New();" dnl)
+    ;; Initialize all DynamicInt local variables
+    (for-each
+     (lambda (v)
+       (if (pair? v)
+           (let ((id (get-var1-id v))
+                 (ty (get-var1-type v)))
+             (if (and (pair? ty) (not (null? ty))
+                      (m3-dynamic-int-type? ty))
+                 (w "    " (m3-ident id) " := Mpz.New();" dnl)))))
+     v1s)
 
     ;; Body statements
     (let ((writer (indent-writer (suffix-writer w "") "    ")))
