@@ -129,9 +129,13 @@
 ;;      This matches the FCSP manual (higher-order bits first for
 ;;      fields) — see section 5.2.8 of csp/doc/csp/csp.tex.
 (define (cast3c-compute-layout fields)
+  ;; Returns ((field-name offset width cspc-type) ...).
+  ;; cspc-type is the field type converted via cast3c-convert-type
+  ;; (e.g., (boolean #f) for bool, (integer #f #t 32 ()) for sbits[32]).
   (let* ((widths (map (lambda (f)
                         (cast3c-resolve-type-width (caddr f)))
                       fields))
+         (types  (map (lambda (f) (cast3c-convert-type (caddr f))) fields))
          (positions (map cast3c-field-explicit-position fields))
          (any-explicit? (exists (lambda (p) p) positions))
          (all-explicit? (forall (lambda (p) p) positions)))
@@ -141,32 +145,33 @@
        (display "cast3c-records: ERROR — partial explicit positions;")
        (display " either all fields must have (position N) or none")
        (newline)
-       (cast3c-default-msb-layout fields widths))
+       (cast3c-default-msb-layout fields widths types))
 
       ;; All fields have explicit positions — use them
       (all-explicit?
-       (map (lambda (f pos width)
-              (list (cadr f) pos width))
-            fields positions widths))
+       (map (lambda (f pos width ty)
+              (list (cadr f) pos width ty))
+            fields positions widths types))
 
       ;; Default: MSB-first by declaration order (FCSP convention)
       (else
-       (cast3c-default-msb-layout fields widths)))))
+       (cast3c-default-msb-layout fields widths types)))))
 
 ;; Default MSB-first layout: first field at highest bits, matching
 ;; FCSP's "structures are packed into higher-order bits first" rule.
 ;; (forall/exists come from cspc's higher-order.scm.)
-(define (cast3c-default-msb-layout fields widths)
+(define (cast3c-default-msb-layout fields widths types)
   (let ((total (apply + widths)))
-    (let loop ((fs fields) (ws widths) (offset total) (acc '()))
+    (let loop ((fs fields) (ws widths) (ts types) (offset total) (acc '()))
       (if (null? fs)
           (reverse acc)
           (let* ((f (car fs))
                  (fname (cadr f))
                  (width (car ws))
+                 (ty (car ts))
                  (field-offset (- offset width)))
-            (loop (cdr fs) (cdr ws) field-offset
-                  (cons (list fname field-offset width) acc)))))))
+            (loop (cdr fs) (cdr ws) (cdr ts) field-offset
+                  (cons (list fname field-offset width ty) acc)))))))
 
 ;; Total width of a record type.
 (define (cast3c-record-total-width name)

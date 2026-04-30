@@ -348,6 +348,19 @@
        )
 )
 
+;; Emit just the TYPE declaration for a struct (for .i3 export).
+(define (m3-convert-structdecl-type-only sd)
+  (let* ((nm   (cadr sd))
+         (m3nm (m3-struct nm))
+         (fds  (cddr sd))
+         (wx   (Wx.New)))
+    (define (w . x) (Wx.PutText wx (apply string-append x)))
+    (w "TYPE " m3nm " = RECORD" dnl)
+    (map (yrruc (curry w "  ") dnl)
+         (map m3-convert-fielddecl fds))
+    (w "END;" dnl)
+    (Wx.ToText wx)))
+
 (define (m3-convert-structdecl pc sd)
   ;;
   ;; make all the routines associated with a struct type
@@ -369,11 +382,14 @@
 
     (dis "m3-convert-structdecl : width : " width dnl)
 
-    (w "TYPE " m3nm " = RECORD" dnl)
-    (map (yrruc (curry w "  ") dnl)
-         (map m3-convert-fielddecl fds))
-    (w "END;" dnl
-       dnl)
+    ;; Skip TYPE declaration if already emitted in the .i3 interface.
+    (if (not (member nm *procedure-interface-struct-types*))
+        (begin
+          (w "TYPE " m3nm " = RECORD" dnl)
+          (map (yrruc (curry w "  ") dnl)
+               (map m3-convert-fielddecl fds))
+          (w "END;" dnl
+             dnl)))
 
     (if (> width 0)
         (m3-convert-pack-unpack w m3nm sd))
@@ -1462,10 +1478,10 @@
 ;;
 
 (define (m3-sint-type? t)
-  (and (integer-type? t) (caddr t)))
+  (and (integer-type? t) (eq? (caddr t) #t)))
 
 (define (m3-uint-type? t)
-  (and (integer-type? t) (not (caddr t))
+  (and (integer-type? t) (not (eq? (caddr t) #t))
        (or (bigint? (cadddr t)) (and (number? (cadddr t)) (integer? (cadddr t))))))
 
 (define (m3-dynamic-int-type? t)
@@ -1629,13 +1645,6 @@
     (if x (if (chp3-mode?) "1" "-1") "0"))
    ((literal? x)
     (format-int-literal pc cat x))
-   ;; Boolean variable used in integer context: ORD(bool) → integer.
-   ;; classify-expr-type maps booleans to 'native, but the M3 type is
-   ;; CspBoolean.T (= BOOLEAN), not NativeInt.T.  Word.And, Word.Or,
-   ;; Mpz.set_si, and arithmetic operators require integer operands.
-   ((and (designator? x)
-         (boolean-type? (declared-type pc x)))
-    (sa "ORD( " (m3-format-designator pc x) " )"))
    (else
     (let ((x-category (classify-expr-type pc x)))
       (m3-compile-convert-type x-category
@@ -2416,19 +2425,9 @@
   )
 
 (define (m3-compile-boolean-logical-binop pc m3-lhs op a b)
-  ;; Logical AND/OR on boolean results.  M3's AND/OR require both
-  ;; operands to be BOOLEAN.  If an operand is integer-typed (e.g.
-  ;; from a run-pass chain that extracts a boolean as a bit), convert
-  ;; it via # 0 (nonzero → TRUE).
-  (let* ((av-raw (m3-compile-value pc 'x a))
-         (bv-raw (m3-compile-value pc 'x b))
-         (a-bool (or (not (designator? a))
-                     (boolean-type? (declared-type pc a))))
-         (b-bool (or (not (designator? b))
-                     (boolean-type? (declared-type pc b))))
-         (av (if a-bool av-raw (sa "(" av-raw " # 0)")))
-         (bv (if b-bool bv-raw (sa "(" bv-raw " # 0)")))
-         (m3-op (caddr (assoc op *boolean-logical-binops*))))
+  (let ((av    (m3-compile-value pc 'x a))
+        (bv    (m3-compile-value pc 'x b))
+        (m3-op (caddr (assoc op *boolean-logical-binops*))))
     (sa m3-lhs "( (" av ") " m3-op " (" bv ") )")
     );;tel
   )
@@ -2753,15 +2752,15 @@
                   (args (cddr rhs))
                   (proc-name (if (string? name) (m3-ident (string->symbol name))
                                  (m3-ident name)))
-                  ;; Use m3-force-type to convert DynamicInt→native
-                  ;; for scalar args.  Array and boolean args pass through
-                  ;; (boolean VAR formals require designators, not ORD(x)).
+                  ;; Use m3-force-type for integer args; pass arrays,
+                  ;; booleans, and structs directly as designators.
                   (m3-args (map (lambda (a)
                                  (if (and (designator? a)
                                           (let ((t (declared-type pc a)))
                                             (and (pair? t)
                                                  (or (eq? (car t) 'array)
-                                                     (boolean-type? t)))))
+                                                     (boolean-type? t)
+                                                     (struct-type? t)))))
                                      (m3-format-designator pc a)
                                      (m3-force-type pc 'native
                                        (sa (m3-scratch-prefix) "a") a)))
@@ -2820,18 +2819,13 @@
            (m3-compile-array-assign pc lhs rhs))
 
           ((struct-type? lty)
-           ;; In procedure mode, structs are packed integers —
-           ;; use direct integer assignment.
-           (if *procedure-codegen-mode*
-               (sa (m3-format-designator pc lhs) " := "
-                   (m3-format-designator pc rhs))
-               (let* ((snm    (struct-type-name lty))
-                      (m3snm  (m3-struct snm)))
-                 (sa m3snm "_assign("
-                     (m3-format-designator pc lhs)
-                     " , "
-                     (m3-format-designator pc rhs)
-                     ")")))
+           (let* ((snm    (struct-type-name lty))
+                  (m3snm  (m3-struct snm)))
+             (sa m3snm "_assign("
+                 (m3-format-designator pc lhs)
+                 " , "
+                 (m3-format-designator pc rhs)
+                 ")"))
            )
 
           ((integer-type? lty)
@@ -3013,14 +3007,15 @@
                (args (cddr expr))
                (proc-name (if (string? name) (m3-ident (string->symbol name))
                               (m3-ident name)))
-               ;; Use m3-force-type for scalar args; pass arrays and
-               ;; booleans directly (boolean VAR formals require designators).
+               ;; Use m3-force-type for integer args; pass arrays,
+               ;; booleans, and structs directly as designators.
                (m3-args (map (lambda (a)
                                (if (and (designator? a)
                                         (let ((t (declared-type pc a)))
                                           (and (pair? t)
                                                (or (eq? (car t) 'array)
-                                                   (boolean-type? t)))))
+                                                   (boolean-type? t)
+                                                   (struct-type? t)))))
                                    (m3-format-designator pc a)
                                    (m3-force-type pc 'native
                                      (sa (m3-scratch-prefix) "a") a)))
@@ -4041,6 +4036,8 @@
 ;; Procedure signatures to export in the .i3 file.
 ;; Set by the driver before calling do-m3!.
 (define *procedure-interface-sigs* "")
+;; Struct type names used in procedure signatures (for .i3 TYPE decls).
+(define *procedure-interface-struct-types* '())
 
 ;; Check if a return type represents a proper procedure (no return).
 (define (void-return-type? rt)
@@ -4190,10 +4187,14 @@
                            ((and cspc-type (pair? cspc-type)
                                  (eq? (car cspc-type) 'array))
                             (m3-type cspc-type))
-                           ;; Struct type: Word.T (packed integer)
+                           ;; Struct type: use M3 RECORD type
                            ((and cspc-type (pair? cspc-type)
                                  (struct-type? cspc-type))
-                            "Word.T")
+                            (let ((sn (struct-type-name cspc-type)))
+                              (if (not (member sn *procedure-interface-struct-types*))
+                                  (set! *procedure-interface-struct-types*
+                                        (cons sn *procedure-interface-struct-types*)))
+                              (m3-type cspc-type)))
                            ;; Boolean type: always CspBoolean.T
                            ((and cspc-type (pair? cspc-type)
                                  (boolean-type? cspc-type))
@@ -4232,9 +4233,14 @@
                              (cast3c-convert-type proc-ret-type)
                              #f))
                (ret-m3 (cond
+                        ;; Struct return: use M3 RECORD type
                         ((and ret-cspc (pair? ret-cspc)
                               (struct-type? ret-cspc))
-                         "Word.T")
+                         (let ((sn (struct-type-name ret-cspc)))
+                           (if (not (member sn *procedure-interface-struct-types*))
+                               (set! *procedure-interface-struct-types*
+                                     (cons sn *procedure-interface-struct-types*)))
+                           (m3-type ret-cspc)))
                         ;; Boolean return: use CspBoolean directly
                         ((and ret-cspc (pair? ret-cspc)
                               (boolean-type? ret-cspc))
@@ -4277,8 +4283,7 @@
          (lambda (v)
            (let* ((id (get-var1-id v))
                   (ty (get-var1-type v))
-                  ;; In procedure mode, struct types are packed integers.
-                  (m3t (if (struct-type? ty) "Word.T" (m3-type ty))))
+                  (m3t (m3-type ty)))
              (w "    " (m3-ident id) " : " m3t ";" dnl)))
          non-array-vars)))
 
@@ -4524,6 +4529,16 @@
 
     ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     
+    ;; Struct TYPE declarations needed by procedure signatures
+    (if (not (null? *procedure-interface-struct-types*))
+        (begin
+          (intf dnl "(* Struct types used by procedures *)" dnl)
+          (for-each
+           (lambda (sname)
+             (let ((sd (lookup-struct-decl sname)))
+               (if (structdecl? sd)
+                   (intf (m3-convert-structdecl-type-only sd) dnl))))
+           *procedure-interface-struct-types*)))
     ;; Procedure signatures (if any procedures were compiled)
     (if (> (string-length *procedure-interface-sigs*) 0)
         (intf dnl "(* Compiled procedures *)" dnl

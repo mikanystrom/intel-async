@@ -121,20 +121,28 @@
               (fields (cdr entry))
               (cspc-fields
                (map (lambda (f)
-                      (let ((fname (car f))
-                            (width (caddr f)))
+                      (let* ((fname (car f))
+                             ;; Layout now includes cspc type as 4th element
+                             (ftype (if (> (length f) 3) (cadddr f)
+                                       (list 'integer #f #f (caddr f) '()))))
                         ;; cspc decl1 format: (decl1 (id name) type dir init)
                         ;; dir=none, init=() (empty list = no initializer)
                         ;; get-decl1-init uses caddddr which needs 5 elements
                         (list 'decl1
                               (list 'id (if (string? fname) (string->symbol fname) fname))
-                              (list 'integer #f #f width '())
+                              ftype
                               'none
                               '())))
-                    fields)))
+                    fields))
+              ;; Build structdecl node for *the-struct-tbl*
+              (structdecl (cons 'structdecl (cons sym-name cspc-fields))))
          (set! *the-struct-decls*
                (cons (cons idx (cons sym-name cspc-fields))
                      *the-struct-decls*))
+         ;; Also register in *the-struct-tbl* (hash table used by
+         ;; derive-type and the pipeline passes for member-access).
+         (if *the-struct-tbl*
+             (*the-struct-tbl* 'add-entry! sym-name structdecl))
          (set! idx (+ idx 1))))
      *cast3c-record-types*)))
 
@@ -1137,152 +1145,12 @@
 ;; Boolean formals use CspBoolean.T.  Integer-context use of booleans
 ;; emits ORD().  Guard variables keep their boolean type.
 
-;; Expand pack/unpack and member-access in a cspc body.
-(define (cast3c-expand-pack-unpack body)
-  ;; Merge body-level var-map with *cast3c-var-types* (from formals)
-  (let ((var-map (append *cast3c-var-types*
-                         (cast3c-build-var-type-map body))))
-
-    (define (expand-stmt node)
-      (cond
-        ((not (pair? node)) node)
-
-        ;; Convert struct-typed var declarations to integer type.
-        ;; (var1 (decl1 (id p) (structure #f pair) none ...))
-        ;; → (var1 (decl1 (id p) (integer #f #f WIDTH ()) none ...))
-        ((and (eq? (car node) 'var1)
-              (pair? (cadr node))
-              (eq? (car (cadr node)) 'decl1))
-         (let* ((decl (cadr node))
-                (ty (caddr decl)))
-           (if (and (pair? ty) (eq? (car ty) 'structure))
-               (let* ((rec-name (if (symbol? (caddr ty))
-                                    (symbol->string (caddr ty))
-                                    (caddr ty)))
-                      (width (cast3c-record-total-width rec-name)))
-                 (if (> width 0)
-                     ;; Replace the type in decl1, keeping everything else
-                     (list 'var1
-                           (list 'decl1 (cadr decl)
-                                 (list 'integer #f #f width '())
-                                 'none))
-                     node))
-               node)))
-
-        ;; (eval (call-intrinsic unpack DEST SRC))
-        ;; → (assign DEST SRC) — just copy the packed word
-        ((and (eq? (car node) 'eval)
-              (pair? (cadr node))
-              (eq? (car (cadr node)) 'call-intrinsic)
-              (eq? (cadr (cadr node)) 'unpack))
-         (let ((dest (caddr (cadr node)))
-               (src  (cadddr (cadr node))))
-           (list 'assign dest (expand-expr src))))
-
-        ;; (assign (member-access (id p) field) val) → bit-field write
-        ((and (eq? (car node) 'assign)
-              (pair? (cadr node))
-              (eq? (car (cadr node)) 'member-access))
-         (let* ((ma (cadr node))
-                (base-expr (cadr ma))
-                (field-sym (caddr ma))
-                (field-name (if (symbol? field-sym) (symbol->string field-sym) field-sym))
-                (val (expand-expr (caddr node)))
-                (var-name (if (and (pair? base-expr) (eq? (car base-expr) 'id))
-                              (cadr base-expr) #f))
-                (rec-name (if var-name (cast3c-var-record-type-map var-name var-map) #f))
-                (field-info (if rec-name (cast3c-record-field-info rec-name field-name) #f)))
-           (if field-info
-               (let* ((offset (cadr field-info))
-                      (width (caddr field-info))
-                      (mask (- (expt 2 width) 1))
-                      (field-mask-shifted (* mask (expt 2 offset)))
-                      (total-mask (- (expt 2 (cast3c-record-total-width rec-name)) 1))
-                      (clear-mask (- total-mask field-mask-shifted)))
-                 ;; p := (p & clear-mask) | ((val & mask) << offset)
-                 (list 'assign base-expr
-                       (list '| (list '& base-expr clear-mask)
-                                (list '<< (list '& val mask) offset))))
-               ;; Fallback: leave as-is
-               (list 'assign (cadr node) val))))
-
-        ;; Regular assign with possible pack/member-access in RHS
-        ;; Skip array := 0 — cspc can't array-assign from a scalar
-        ((eq? (car node) 'assign)
-         (let ((lhs (cadr node))
-               (rhs (caddr node)))
-           (if (and (pair? lhs) (eq? (car lhs) 'id)
-                    (equal? rhs 0)
-                    (let ((vt (assoc (cadr lhs) var-map)))
-                      (and vt (eq? (cdr vt) '__array__))))
-               (list 'skip)
-               (list 'assign (expand-expr lhs) (expand-expr rhs)))))
-
-        ;; Send with possible pack in value
-        ((eq? (car node) 'send)
-         (list 'send (expand-expr (cadr node)) (expand-expr (caddr node))))
-
-        ;; Recurse into compound statements
-        ((memq (car node) '(sequence if do while local-if))
-         (cons (car node) (map expand-stmt (cdr node))))
-
-        ;; Guard: (guard expr body) or (else body)
-        ((eq? (car node) 'guard)
-         (cons 'guard (map expand-stmt (cdr node))))
-        ((eq? (car node) 'else)
-         (cons 'else (map expand-stmt (cdr node))))
-
-        ;; member-access in any context (e.g., guard condition):
-        ;; delegate to expand-expr for bit extraction
-        ((eq? (car node) 'member-access)
-         (expand-expr node))
-
-        ;; Everything else: expand sub-expressions
-        (else
-         (map (lambda (s) (if (pair? s) (expand-stmt s) s)) node))))
-
-    (define (expand-expr node)
-      (cond
-        ((not (pair? node))
-         ;; Convert boolean literals to 0/1 for cspc compatibility
-         (cond ((eq? node #t) 1)
-               ((eq? node #f) 0)
-               (else node)))
-
-        ;; (member-access (id p) field) → bit extraction
-        ((eq? (car node) 'member-access)
-         (let* ((base-expr (cadr node))
-                (field-sym (caddr node))
-                (field-name (if (symbol? field-sym) (symbol->string field-sym) field-sym))
-                (var-name (if (and (pair? base-expr) (eq? (car base-expr) 'id))
-                              (cadr base-expr) #f))
-                (rec-name (if var-name (cast3c-var-record-type-map var-name var-map) #f))
-                (field-info (if rec-name (cast3c-record-field-info rec-name field-name) #f)))
-           (if field-info
-               (let* ((offset (cadr field-info))
-                      (width (caddr field-info))
-                      (mask (- (expt 2 width) 1)))
-                 ;; (p >> offset) & mask
-                 (if (= offset 0)
-                     (list '& base-expr mask)
-                     (list '& (list '>> base-expr offset) mask)))
-               ;; Fallback: leave as-is
-               node)))
-
-        ;; (call-intrinsic pack (id p)) → just (id p) — the value is already packed
-        ((and (eq? (car node) 'call-intrinsic)
-              (eq? (cadr node) 'pack))
-         (expand-expr (caddr node)))
-
-        ;; (call-intrinsic unpack ...) in expr context → just the source
-        ((and (eq? (car node) 'call-intrinsic)
-              (eq? (cadr node) 'unpack))
-         (expand-expr (caddr node)))
-
-        ;; Recurse into sub-expressions
-        (else (map expand-expr node))))
-
-    (expand-stmt body)))
+;; cast3c-expand-pack-unpack: REMOVED.
+;; Struct-typed variables pass through as (structure ...) types.
+;; cspc handles struct types natively — member-access becomes s.field,
+;; struct assignment uses struct_assign, pack/unpack use the generated
+;; helper procedures.  This preserves boolean and signed field types.
+(define (cast3c-expand-pack-unpack body) body)
 
 ;; Build var1 declarations and self-assignments for procedure parameters.
 ;; The var1s go in *the-inits* so the pipeline sees them as "global"
@@ -1337,18 +1205,7 @@
                              (if (pair? (cdr rest)) (cadr rest)
                                  (list 'integer #f #f '() '())))
                             (else (car rest))))
-                    (cspc-type-raw (cast3c-convert-type ftype))
-                    ;; Convert structure types to integer (record params
-                    ;; are packed integers at the pipeline level).
-                    (cspc-type (if (and (pair? cspc-type-raw)
-                                       (eq? (car cspc-type-raw) 'structure))
-                                  (let* ((rec-name (caddr cspc-type-raw))
-                                         (name-str (if (symbol? rec-name)
-                                                       (symbol->string rec-name)
-                                                       rec-name))
-                                         (width (cast3c-record-total-width name-str)))
-                                    (list 'integer #f #f width '()))
-                                  cspc-type-raw))
+                    (cspc-type (cast3c-convert-type ftype))
                     (sym (if (string? fname) (string->symbol fname) fname)))
                (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none))))
            (cdr formals-node))
@@ -1825,12 +1682,13 @@
                         (cons 'structdecl
                               (cons sym-name
                                     (map (lambda (f)
-                                           (let ((fname (car f))
-                                                 (width (caddr f)))
+                                           (let* ((fname (car f))
+                                                  (ftype (if (> (length f) 3) (cadddr f)
+                                                            (list 'integer #f #f (caddr f) '()))))
                                              (list 'decl1
                                                    (list 'id (if (string? fname)
                                                                  (string->symbol fname) fname))
-                                                   (list 'integer #f #f width '())
+                                                   ftype
                                                    'none
                                                    '())))
                                          fields)))))
