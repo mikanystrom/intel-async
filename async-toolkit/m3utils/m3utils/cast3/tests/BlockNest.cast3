@@ -9,10 +9,10 @@ module BlockNest;
     chp {
       procedure inc(-v : bits[8]) : bits[8] = begin
         inc := v + 1
-      end;
+      end inc;
       procedure dbl(-v : bits[8]) : bits[8] = begin
         dbl := v + v
-      end;
+      end dbl;
 
       var x : bits[8];
       begin

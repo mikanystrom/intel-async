@@ -5,6 +5,6 @@ interface ProcAbort;
   procedure classify(-x : nat) : nat
     = begin
         classify := 10
-      end;
+      end classify;
   const A = 10;
 end ProcAbort.

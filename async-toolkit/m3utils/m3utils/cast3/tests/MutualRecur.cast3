@@ -6,13 +6,13 @@ interface MutualRecur;
         [ n = 0 -> is_even := true
         : n > 0 -> is_even := is_odd(n - 1)
         ]
-      end;
+      end is_even;
   procedure is_odd(-n : nat) : bool
     = begin
         [ n = 0 -> is_odd := false
         : n > 0 -> is_odd := is_even(n - 1)
         ]
-      end;
+      end is_odd;
   const FOUR_EVEN = is_even(4);
   const THREE_ODD = is_odd(3);
   type T <: process (-N : port nat[8]; +R : port bool);

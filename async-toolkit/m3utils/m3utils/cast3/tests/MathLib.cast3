@@ -7,13 +7,13 @@ interface MathLib;
         [ a <= b -> min := a
         : a > b  -> min := b
         ]
-      end;
+      end min;
   procedure max(-a : nat; -b : nat) : nat
     = begin
         [ a >= b -> max := a
         : a < b  -> max := b
         ]
-      end;
+      end max;
   const LIMIT = min(100, 255);
   const RANGE = max(0, LIMIT - 50);
 end MathLib.

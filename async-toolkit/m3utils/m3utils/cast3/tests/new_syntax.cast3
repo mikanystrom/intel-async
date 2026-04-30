@@ -14,7 +14,7 @@ end Empty.
 (* 4. "procedure" keyword as synonym for "function" *)
 (* NOTE: = ( ... ) form and binary ops removed — parser limitation *)
 interface ProcTest;
-  procedure add(-x : nat; -y : nat) : nat = begin add := x + y end;
+  procedure add(-x : nat; -y : nat) : nat = begin add := x + y end add;
   type T <: process (-A : port nat[8]; +R : port nat[8]);
 end ProcTest.
 

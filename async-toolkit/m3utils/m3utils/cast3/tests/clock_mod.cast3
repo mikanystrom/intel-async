@@ -2,9 +2,9 @@
 interface Ring(M : nat);
   type T = nat[0..M-1];
   procedure add(-a : T; -b : T) : T
-    = begin add := (a + b) % M end;
+    = begin add := (a + b) % M end add;
   procedure sub(-a : T; -b : T) : T
-    = begin sub := (a - b + M) % M end;
+    = begin sub := (a - b + M) % M end sub;
 end Ring.
 
 interface Mod60 = Ring(60);

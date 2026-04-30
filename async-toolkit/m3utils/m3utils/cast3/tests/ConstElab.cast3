@@ -9,7 +9,7 @@ interface ConstElab;
   procedure max(-a : nat; -b : nat) : nat
     = begin [ a >= b -> max := a
             : a < b  -> max := b
-            ] end;
+            ] end max;
 
   const LIMIT = max(100, 255);
 

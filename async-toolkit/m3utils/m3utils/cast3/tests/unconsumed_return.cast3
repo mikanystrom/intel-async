@@ -7,7 +7,7 @@ module UnconsumedReturn;
   reveal T = process
     chp {
       procedure double(-x : bits[8]) : bits[8] =
-      begin double := x + x end;
+      begin double := x + x end double;
 
       begin
         double(42);  (* ERROR: return value not consumed *)

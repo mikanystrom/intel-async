@@ -27,10 +27,10 @@ interface CDCFifo;
 
   (* Gray code conversion *)
   procedure bin_to_gray(-b : bits[3]) : bits[3]
-    = begin bin_to_gray := b ^ (b >> 1) end;
+    = begin bin_to_gray := b ^ (b >> 1) end bin_to_gray;
 
   procedure gray_to_bin(-g : bits[3]) : bits[3]
-    = begin gray_to_bin := g ^ (g >> 1) ^ (g >> 2) end;
+    = begin gray_to_bin := g ^ (g >> 1) ^ (g >> 2) end gray_to_bin;
 
   type T <: process (
     (* Write side *)

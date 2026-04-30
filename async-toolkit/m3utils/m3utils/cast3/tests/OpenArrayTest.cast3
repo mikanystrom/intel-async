@@ -8,7 +8,7 @@ interface OpenArrayTest;
         begin
           sum_array := s
         end
-      end;
+      end sum_array;
   type T <: process (+R : port nat[32]);
 end OpenArrayTest.
 

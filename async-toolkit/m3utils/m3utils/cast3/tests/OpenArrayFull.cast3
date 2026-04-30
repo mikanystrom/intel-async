@@ -17,7 +17,7 @@ interface OpenArrayFull;
           );
           sum_open := s
         end
-      end;
+      end sum_open;
 
   (* 2D sum: open in first dim, fixed [0..7] in second — 3 rows, 8 cols. *)
   procedure sum_open_2d(-a : array of array[0..7] of nat[16]) : nat[32]
@@ -38,7 +38,7 @@ interface OpenArrayFull;
           );
           sum_open_2d := s
         end
-      end;
+      end sum_open_2d;
 
   (* Find the max of a 1D open array — hardcoded length 5. *)
   procedure max_open(-a : array of nat[32]) : nat[32]
@@ -56,7 +56,7 @@ interface OpenArrayFull;
           );
           max_open := m
         end
-      end;
+      end max_open;
 
   type T <: process (
     +Total1D : port nat[64];

@@ -13,7 +13,7 @@ module ParamDefaultOnVar;
     procedure fill(+ x : nat[8]) =
       begin
         x := 99
-      end;
+      end fill;
     var v : nat[8];
     begin
       fill(v);

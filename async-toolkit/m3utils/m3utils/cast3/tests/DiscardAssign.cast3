@@ -7,10 +7,10 @@ module DiscardAssign;
   reveal T = process
     chp {
       procedure double(-x : bits[8]) : bits[8] =
-      begin double := x + x end;
+      begin double := x + x end double;
 
       procedure greet() =
-      begin print(42) end;
+      begin print(42) end greet;
 
       var y : bits[8];
       begin
