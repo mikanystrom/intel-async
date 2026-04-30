@@ -1659,9 +1659,7 @@
                   (compile7!)
                   (compile8!)
                   (compile9!))
-                ;; CHP-3 boolean normalization: convert (boolean #f) to
-                ;; (integer #f #f 1 ()) so M3 codegen uses UInt1, not
-                ;; CspBoolean.  Same as step 6a for the main process.
+                ;; Boolean normalization for pipeline-generated guard vars.
                 (if (chp3-mode?)
                     (begin
                       (if text9 (set! text9 (cast3c-normalize-booleans text9)))
@@ -1937,14 +1935,15 @@
         (newline)
 
         ;; Step 6a: CHP-3 boolean normalization (post-compile!).
-        ;; cspc's compile! introduces (boolean #f) typed variables for
-        ;; comparison results, remove-do guards, and implement-local-if
-        ;; flags.  These cause M3 type errors (CspBoolean.T vs UInt*.T).
-        ;; Convert them to (integer #f #f 1 ()) so M3 codegen uses UInt1.
+        ;; The pipeline generates (boolean #f) typed variables for
+        ;; comparison results and implement-local-if guards.  These
+        ;; need to be integer-typed for the `# 0` guard comparisons
+        ;; in the codegen.  Convert them to (integer #f #f 1 ()).
+        ;; NOTE: source-declared booleans (e.g., branch_pending : bool)
+        ;; are converted to (integer #f #f 1 ()) by the adapter and
+        ;; are not affected by this step.
         (if (chp3-mode?)
             (begin
-              (set! text10 (cast3c-normalize-booleans text10))
-              ;; Also normalize the intermediate texts that do-m3! reads
               (if text9  (set! text9  (cast3c-normalize-booleans text9)))
               (if text8  (set! text8  (cast3c-normalize-booleans text8)))
               (if text7  (set! text7  (cast3c-normalize-booleans text7)))))
