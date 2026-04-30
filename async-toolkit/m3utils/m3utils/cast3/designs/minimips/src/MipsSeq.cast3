@@ -36,7 +36,7 @@ module MipsSeq;
         in_delay_slot   : bool;
         exc_code        : exception_enum;
         syscall_pending : bool;
-        syscall_num     : nat;
+        syscall_num     : word;
     begin
       // Load instructions from program.hex
       pc := readHexInts("program.hex", IMEM_SIZE, imem);
