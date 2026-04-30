@@ -299,6 +299,7 @@ chp_par_group:
 
 chp_atomic:
   lval_action              lvalue chp_lval_suffix
+  discard_assign           T_WILDCARD T_ASSIGN expr
   skip                     T_SKIP
   assert_paren             T_ASSERT '(' expr ')'
   assert_msg               T_ASSERT '(' expr ',' expr ')'
