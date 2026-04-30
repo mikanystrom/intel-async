@@ -53,7 +53,7 @@ interface MipsExecute;
     +-hi             : word;
     +-lo             : word;
     +-syscall_pending : bool;
-    +-syscall_num     : word
+    +-syscall_num     : nat
   ) : alu_result;
 
   procedure exec_itype(
@@ -121,7 +121,7 @@ interface MipsExecute;
     +in_delay_slot  : bool;
     +exc_code       : exception_enum;
     +syscall_pending : bool;
-    +syscall_num     : word
+    +syscall_num     : nat
   );
 end MipsExecute.
 
@@ -153,7 +153,7 @@ module MipsExecute;
     +-hi             : word;
     +-lo             : word;
     +-syscall_pending : bool;
-    +-syscall_num     : word
+    +-syscall_num     : nat
   ) : alu_result =
   var r : alu_result;
   begin
@@ -531,7 +531,7 @@ module MipsExecute;
     +in_delay_slot  : bool;
     +exc_code       : exception_enum;
     +syscall_pending : bool;
-    +syscall_num     : word
+    +syscall_num     : nat
   ) =
   var op : opfield;
       ri : rtype_fields;
