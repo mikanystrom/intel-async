@@ -1845,6 +1845,11 @@
                     cspc-body
                     (cons 'sequence (append struct-decls (list cspc-body))))))
         (set! *the-text* (simplify-stmt cspc-body))
+        ;; Fix TYPE-as-value in implement-local-if guards.
+        ;; The adapter/pipeline may assign (integer ...) type
+        ;; expressions to guard variables.  Replace with value 1.
+        (if (chp3-mode?)
+            (set! *the-text* (cast3c-fix-outer-guard *the-text*)))
         ;; Convert any remaining Scheme booleans (#t/#f) to integers (1/0)
         ;; before compile! — fold-constants treats #f as boolean, causing
         ;; (& #f MASK) to produce (if #f ...) forms.
@@ -1882,6 +1887,9 @@
                    (cast3c-save-proc-call-args *the-text*)))
               (compile1!)
               (compile2!)
+              ;; Fix implement-local-if TYPE-as-value guards BEFORE
+              ;; fold-constants (compile3!) folds them to 0.
+              (set! text2 (cast3c-fix-outer-guard text2))
               (compile3!)
               ;; Protect proc-call vars from patch-uninitialized-uses
               (let ((pcv (cast3c-extract-proc-call-vars text3)))
@@ -1899,6 +1907,11 @@
                            text4 saved-proc-calls))
                     (display "cast3c: restored proc-call arguments")
                     (newline)))
+              ;; Fix false implement-local-if guards BEFORE compile5!
+              ;; (dead-code elimination).  The pipeline assigns TYPE
+              ;; expressions to guards, making them false → compile5!
+              ;; removes the guard body as dead code.
+              (set! text4 (cast3c-fix-outer-guard text4))
               (compile5!)
               (compile6!)
               (compile7!)
@@ -1931,6 +1944,11 @@
 
         (display "cast3c: compile! complete")
         (newline)
+
+        ;; Fix false implement-local-if guards in main process.
+        ;; Same issue as procedures: TYPE expressions as values.
+        (if (and (chp3-mode?) text9)
+            (set! text9 (cast3c-fix-outer-guard text9)))
 
         ;; Step 6a: CHP-3 boolean normalization (post-compile!).
         ;; The pipeline generates (boolean #f) typed variables for
