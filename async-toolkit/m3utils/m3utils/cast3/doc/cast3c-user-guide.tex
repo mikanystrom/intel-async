@@ -1,0 +1,994 @@
+\documentclass[11pt,twoside,openright]{report}
+\usepackage[margin=1in]{geometry}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+}
+
+\title{The \texttt{cast3c} User Guide\\[0.5em]
+  \large CAST-3 / CHP-3 Compiler and Build System}
+\author{Mika Nystr\"om}
+\date{April 29, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%% ================================================================
+\chapter{Introduction}
+
+\texttt{cast3c} is the compiler for the CAST-3 and CHP-3 hardware
+description languages.  It translates \texttt{.cast3} source files
+into Modula-3 source code that links against the CSP simulation
+library (\texttt{cspsimlib}) to produce executable simulators.
+
+Standard usage requires three things:
+
+\begin{enumerate}[nosep]
+\item \texttt{.cast3} source files (the design).
+\item An \texttt{m3makefile} (the build script).
+\item An \texttt{m3overrides} file (package location overrides,
+  needed when packages are not shipped to the CM3 package pool).
+\end{enumerate}
+
+The compiler, parser, type generator, and linker are invoked
+automatically by the CM3 build system.  The designer writes
+source code and a short build script; everything else is handled
+by the \texttt{cast3.tmpl} build template.
+
+%% ================================================================
+\chapter{Quick Start}
+\label{ch:quickstart}
+
+This chapter walks through building a complete CAST-3 design
+from scratch.  The only prerequisite is a working CM3
+installation with the \texttt{cast3} package built and
+available.
+
+\section{Step 1: Write the Source}
+
+Create a directory for the design with a \texttt{src/}
+subdirectory containing the \texttt{.cast3} source files.
+For example, a two-process pipeline:
+
+\begin{lstlisting}[caption={src/Source.cast3}]
+interface Source(-R : port nat[8])
+module Source
+  chp {
+    var i : nat[8];
+    begin
+      i := 0;
+      *[ i < 10 -> R!i; i := i + 1 ]
+    end
+  }
+begin end Source.
+\end{lstlisting}
+
+\begin{lstlisting}[caption={src/Sink.cast3}]
+interface Sink(-L : port nat[8])
+module Sink
+  chp {
+    var x : nat[8];
+    begin
+      *[ #L -> L?x; print(x) ]
+    end
+  }
+begin end Sink.
+\end{lstlisting}
+
+\begin{lstlisting}[caption={src/Top.cast3}]
+interface Top()
+module Top
+  import Source
+  import Sink
+  subcells {
+    channel c : nat[8];
+    inst s : Source(R => c);
+    inst k : Sink(L => c);
+  }
+begin end Top.
+\end{lstlisting}
+
+\section{Step 2: Write the m3makefile}
+
+\begin{lstlisting}[caption={src/m3makefile}]
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Source")
+cast3_process("Sink")
+
+cast3_topology("Top")
+cast3_simulation("sim")
+\end{lstlisting}
+
+The m3makefile declares:
+\begin{itemize}[nosep]
+\item \texttt{import("cast3")} --- loads the build template.
+\item \texttt{import("cspsimlib")} --- the CSP simulation library.
+  Needed both for linking (channel types, scheduler, compiled
+  process infrastructure) and for Quake build functions
+  (\texttt{Channel}, \texttt{Node}) used by generated type
+  modules.  CM3 library imports are transitive, but template
+  imports are not, so this must be listed explicitly.
+\item \texttt{import("cit\_util")} --- utility library (provides
+  \texttt{Debug}, used by generated code and cspsimlib).
+\item \texttt{import("libm3")} --- standard M3 library
+  (\texttt{Fmt}, \texttt{Word}, etc.).
+\item \texttt{cast3\_process} --- one call per process.
+\item \texttt{cast3\_topology} --- the top-level wiring module.
+\item \texttt{cast3\_simulation} --- produces the executable.
+\end{itemize}
+
+When all source files are in the same \texttt{src/} directory,
+no \texttt{cast3\_search\_path} call is needed --- the compiler
+finds imported files in the source file's directory by default.
+Use \texttt{cast3\_search\_path} only for multi-directory
+designs (see~\S\ref{sec:multipackage}).
+
+\section{Step 3: Write the m3overrides}
+
+This step is standard CM3 behavior, not specific to CAST-3.
+When building with \texttt{cm3 -override}, CM3 reads an
+\texttt{m3overrides} file (written in Quake) that maps package
+names to local directories instead of the system package pool.
+This is necessary whenever the packages you import have not
+been shipped (\texttt{cm3 -ship}) to the pool.
+
+\begin{lstlisting}[caption={src/m3overrides}]
+include("../../../../m3overrides")
+\end{lstlisting}
+
+This includes the repository's root overrides file, which maps
+all package names to their local directories.  The relative
+path depends on the design's depth in the directory tree.
+If all packages have been shipped, this file is not needed and
+you can build with plain \texttt{cm3} instead of
+\texttt{cm3 -override}.
+
+\section{Step 4: Build}
+
+\begin{lstlisting}
+cd src
+cm3 -override
+\end{lstlisting}
+
+CM3 reads the m3makefile, calls \texttt{cast3c} to compile each
+process, generates the topology module, produces the integer
+type instantiations, compiles and links everything, and produces
+a simulation binary.
+
+The binary lands at \texttt{../\textit{TARGET}/sim} (e.g.,
+\texttt{../ARM64\_DARWIN/sim}).
+
+\section{Step 5: Run}
+
+\begin{lstlisting}
+../ARM64_DARWIN/sim
+\end{lstlisting}
+
+The simulator runs the CHP design: processes execute
+concurrently, communicating through channels.
+
+%% ================================================================
+\chapter{The Build Template}
+\label{ch:template}
+
+The \texttt{cast3.tmpl} template integrates the CAST-3 compiler
+with the CM3 build system.  It is loaded by writing
+\texttt{import("cast3")} in the package's \texttt{m3makefile}.
+
+\section{Build Commands}
+
+The template provides the following Quake procedures:
+
+\begin{longtable}{lp{8.5cm}}
+\toprule
+\textbf{Procedure} & \textbf{Purpose} \\
+\midrule
+\texttt{cast3\_search\_path(\textit{dir})} &
+  Add a directory to the import search path.  Not needed when
+  all \texttt{.cast3} files are in the same directory.  Use
+  \texttt{path\_of("")} for the current package's source
+  directory. \\
+\texttt{cast3\_process(\textit{name})} &
+  Compile \texttt{\textit{name}.cast3} to M3 source.
+  Generates \texttt{m3\_\_\textit{name}.i3},
+  \texttt{m3\_\_\textit{name}.m3}, and
+  \texttt{m3\_\_\textit{name}.imports}. \\
+\texttt{cast3\_topology(\textit{name})} &
+  Generate the top-level wiring module from
+  \texttt{\textit{name}.cast3}.  The module \texttt{EXPORTS Main}. \\
+\texttt{cast3\_simulation(\textit{name})} &
+  Emit a complete simulation binary.  Generates debug flag
+  interfaces, CSP library instantiations, integer type
+  modules, and the \texttt{program()} declaration.
+  Must be called after all \texttt{cast3\_process} and
+  \texttt{cast3\_topology} calls. \\
+\texttt{cast3\_library(\textit{name})} &
+  Emit a library (no binary).  For packages that provide
+  reusable process definitions imported by other packages. \\
+\texttt{cast3\_types\_only()} &
+  Mark a package as type-only (no M3 output).  For packages
+  containing only type definitions and constants consumed at
+  elaboration time. \\
+\bottomrule
+\end{longtable}
+
+\section{Reference m3makefile}
+
+The reference build configuration comes from
+\texttt{designs/minimips/src/}:
+
+\begin{lstlisting}
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("MipsSeq")
+cast3_process("ResetDriver")
+
+cast3_topology("MipsSeqTest")
+cast3_simulation("sim")
+\end{lstlisting}
+
+The four imports are the minimum required:
+\texttt{cast3} (build template),
+\texttt{cspsimlib} (simulation runtime),
+\texttt{cit\_util} (\texttt{Debug} module),
+and \texttt{libm3} (standard library).
+
+\section{Build Order}
+
+The template enforces the following order:
+
+\begin{enumerate}[nosep]
+\item \texttt{cast3\_process} calls compile each \texttt{.cast3}
+  file to M3 source and record the required integer types.
+\item \texttt{cast3\_topology} generates the wiring module.
+\item \texttt{cast3\_simulation} (or \texttt{cast3\_library}):
+  \begin{enumerate}[nosep]
+  \item Generates \texttt{CspDebug.i3} (debug flag interface).
+  \item Instantiates \texttt{CspChannelOps1} and
+    \texttt{CspCompiledScheduler1} (CSP library generics).
+  \item Calls \texttt{cast3\_int\_types} to generate and register
+    integer type modules.
+  \item Registers the process modules (after types, because CM3
+    compiles in registration order).
+  \item Emits the \texttt{program()} or \texttt{library()}
+    declaration.
+  \end{enumerate}
+\end{enumerate}
+
+\section{Multi-Package Designs}
+\label{sec:multipackage}
+
+For designs spanning multiple CM3 packages (e.g., a shared type
+library and several design packages that import it), the
+template provides additional procedures:
+
+\begin{longtable}{lp{8.5cm}}
+\toprule
+\textbf{Procedure} & \textbf{Purpose} \\
+\midrule
+\texttt{cast3\_int\_types()} &
+  Generate integer type modules from \texttt{.imports} files.
+  Called automatically by \texttt{cast3\_simulation}; call
+  manually only in library packages. \\
+\texttt{cast3\_interface(\textit{name})} &
+  Register a CAST-3 interface file without compiling it. \\
+\texttt{cast3\_module(\textit{name})} &
+  Register and compile a CAST-3 module (equivalent to
+  \texttt{cast3\_process}). \\
+\texttt{cast3\_derived(\textit{inst}, \textit{gen}, \textit{actuals})} &
+  Register a generic instantiation (currently a no-op; the
+  elaborator handles instantiation). \\
+\bottomrule
+\end{longtable}
+
+\section{The m3overrides File}
+
+This is standard CM3 behavior, not specific to CAST-3.  When
+building with \texttt{cm3 -override}, CM3 reads an
+\texttt{m3overrides} file that maps package names to local
+directories instead of the system package pool.  This is
+necessary whenever the imported packages have not been shipped
+(\texttt{cm3 -ship}).
+
+The standard form is a single line that includes the
+repository's root overrides:
+
+\begin{lstlisting}
+include("../../../../m3overrides")
+\end{lstlisting}
+
+The number of \texttt{../} components depends on the design's
+depth in the directory tree.  If all packages have been shipped,
+this file is not needed and you can build with plain
+\texttt{cm3} instead of \texttt{cm3 -override}.
+
+%% ================================================================
+\part{Advanced Topics}
+
+%% ================================================================
+\chapter{Direct Compiler Invocation}
+\label{ch:direct}
+
+The build template invokes \texttt{cast3c} automatically.
+Designers do not normally call it directly; the m3makefile
+handles invocation.  This chapter documents the command-line
+interface for advanced use and debugging.
+
+\section{Synopsis}
+
+\begin{lstlisting}
+cast3c <command> [options]
+
+Commands:
+  -c <file.cast3> [-I <dir>]... [-search p1:p2:...] [-o <outdir>]
+  -topology <file.cast3> [-search p1:p2:...] [-o <outdir>]
+  -gen-types [-o <outdir>] <file.imports>...
+  repl [PATH...]
+  eval <expr>
+\end{lstlisting}
+
+\section{Commands}
+
+\subsection{\texttt{-c}: Compile a Process}
+
+\begin{lstlisting}
+cast3c -c Fetch.cast3 -search ../shared:../types -o .
+\end{lstlisting}
+
+Compiles a single \texttt{.cast3} file to Modula-3 source code.
+The output consists of three files in the output directory:
+
+\begin{itemize}[nosep]
+\item \texttt{m3\_\_Fetch.i3} --- the M3 interface (process frame
+  type, \texttt{Build} and \texttt{Start} procedures).
+\item \texttt{m3\_\_Fetch.m3} --- the M3 implementation (compiled
+  CHP process body, channel operations, scheduling calls).
+\item \texttt{m3\_\_Fetch.imports} --- a list of integer type
+  widths required by the process (e.g., \texttt{UInt8},
+  \texttt{UInt32Chan}).  Consumed by \texttt{-gen-types}.
+\end{itemize}
+
+\paragraph{Options.}
+\leavevmode
+\begin{itemize}[nosep]
+\item \texttt{-I \textit{dir}} --- add \textit{dir} to the import
+  search path.  May be repeated.
+\item \texttt{-search \textit{p1:p2:...}} --- add colon-separated
+  directories to the import search path.
+\item \texttt{-o \textit{dir}} --- output directory for generated
+  files.  Defaults to \texttt{build/src}.  In the CM3 build
+  system, this is set to \texttt{.} (the build directory).
+\end{itemize}
+
+\subsection{\texttt{-topology}: Generate Wiring Module}
+
+\begin{lstlisting}
+cast3c -topology MipsPipeline.cast3 -search . -o .
+\end{lstlisting}
+
+Generates the top-level M3 module that wires together multiple
+processes.  The input file must contain a \texttt{subcells} block
+declaring channel instances, process instantiations, and port
+bindings.
+
+The output is a single M3 file (\texttt{MipsPipeline.m3}) that
+creates channel instances, instantiates and wires processes,
+and enters the scheduling loop.  The module \texttt{EXPORTS Main}
+and serves as the program entry point.
+
+\subsection{\texttt{-gen-types}: Generate Integer Type Modules}
+
+\begin{lstlisting}
+cast3c -gen-types -o . m3__Fetch.imports m3__Decode.imports
+\end{lstlisting}
+
+Reads the \texttt{.imports} files produced by \texttt{-c} and
+generates M3 generic instantiations for the required integer
+types and channel types (e.g., \texttt{UInt8.i3},
+\texttt{UInt8Chan.i3}).  Also produces a Quake fragment
+(\texttt{\_cast3\_types.tmpl}) that registers the generated
+modules with CM3.
+
+\subsection{\texttt{repl}: Interactive REPL}
+
+\begin{lstlisting}
+cast3c repl
+\end{lstlisting}
+
+Starts an interactive Scheme REPL with the full compiler
+loaded.  All compiler internals are accessible.  Useful for
+debugging compilation issues and exploring the internal
+representation.
+
+\subsection{\texttt{eval}: Evaluate Expression}
+
+\begin{lstlisting}
+cast3c eval '(display (cast3c-compile-file! "Fetch.cast3"))'
+\end{lstlisting}
+
+Evaluates a single Scheme expression with the full compiler
+loaded.  Useful for scripting and batch operations.
+
+\section{Legacy Flags}
+
+The following flags bypass the compiler's \texttt{setup.scm}
+initialization and provide raw access to the underlying
+Scheme interpreter:
+
+\begin{itemize}[nosep]
+\item \texttt{-scm} --- raw Scheme REPL (no compiler loaded).
+\item \texttt{-e \textit{expr}} --- evaluate expression (no
+  compiler loaded).
+\end{itemize}
+
+These are intended for debugging the Scheme infrastructure
+itself, not for compiling CAST-3 code.
+
+%% ================================================================
+\chapter{The Shell Script Driver}
+\label{ch:driver}
+
+The shell script \texttt{cast3c-driver} orchestrates the
+standalone pipeline for elaboration, Lean extraction, CDB
+emission, SystemVerilog synthesis, and interpretation ---
+workflows that do not produce CM3 simulation binaries.
+
+\section{Synopsis}
+
+\begin{lstlisting}
+cast3c-driver [options] file.cast3
+\end{lstlisting}
+
+Without flags, \texttt{cast3c-driver} parses the input file and
+prints the S-expression AST to standard output.
+
+\section{Options}
+
+\begin{longtable}{lp{8.5cm}}
+\toprule
+\textbf{Flag} & \textbf{Effect} \\
+\midrule
+\texttt{--elaborate}, \texttt{-e} &
+  Parse and elaborate.  Prints the flat elaborated design. \\
+\texttt{--emit-lean} &
+  Emit Lean~4 extraction (implies \texttt{--elaborate}). \\
+\texttt{--lean-dir \textit{DIR}} &
+  Output directory for Lean files (default: \texttt{.}). \\
+\texttt{--emit-cdb} &
+  Emit CDB-3 SQL output (implies \texttt{--elaborate}). \\
+\texttt{--emit-cdb-json} &
+  Emit CDB-3 JSON manifest (implies \texttt{--elaborate}). \\
+\texttt{--cdb-dir \textit{DIR}} &
+  Output directory for CDB JSON (default: \texttt{.cdb}). \\
+\texttt{--emit-sv} &
+  Emit SystemVerilog (implies \texttt{--elaborate}).
+  Output goes to a \texttt{synth/} subdirectory next to the
+  input file. \\
+\texttt{--interp} &
+  Run the interpreter on the elaborated design
+  (implies \texttt{--elaborate}). \\
+\texttt{--interp-steps \textit{N}} &
+  Maximum interpreter steps (default: 1000). \\
+\texttt{--all} &
+  Enable all emission targets (implies \texttt{--elaborate}). \\
+\texttt{--search-path \textit{DIR}}, \texttt{-I \textit{DIR}} &
+  Add a directory to the import search path.
+  May be repeated. \\
+\texttt{--help}, \texttt{-h} &
+  Print usage and exit. \\
+\bottomrule
+\end{longtable}
+
+\section{Pipeline Stages}
+
+\begin{enumerate}
+\item \textbf{Parse.}  Invokes \texttt{cast3fe} to parse the
+  \texttt{.cast3} source file into an S-expression AST.
+
+\item \textbf{Elaborate.}  Loads the elaboration modules into
+  \texttt{mscheme} and calls \texttt{(elaborate-file ...)} on
+  the S-expression.  Elaboration resolves imports, expands
+  generics, evaluates constants, checks types, and produces a
+  flat design.
+
+\item \textbf{Emit.}  Depending on the flags, one or more
+  emitters run on the elaborated design:
+  \begin{itemize}[nosep]
+  \item \texttt{extract-lean.scm} --- Lean~4 source extraction.
+  \item \texttt{cdb-emit.scm} --- CDB-3 SQL and JSON.
+  \item \texttt{synth-rtl.scm} --- SystemVerilog RTL.
+  \item \texttt{interp.scm} --- behavioral interpreter.
+  \end{itemize}
+\end{enumerate}
+
+\section{Import Resolution}
+
+The elaborator resolves \texttt{import} declarations by
+searching for a file whose name matches the imported interface.
+The search order is as follows:
+
+\begin{enumerate}[nosep]
+\item The directory containing the input file.
+\item Directories specified by \texttt{--search-path} / \texttt{-I}.
+\item Directories in the \texttt{CAST3\_PATH} environment variable.
+\item The current working directory.
+\end{enumerate}
+
+\section{Examples}
+
+\begin{lstlisting}
+(* Parse only --- print S-expression *)
+cast3c-driver Fetch.cast3
+
+(* Elaborate a multi-file design *)
+cast3c-driver --elaborate -I ../types -I ../shared Top.cast3
+
+(* Elaborate and extract Lean proofs *)
+cast3c-driver --emit-lean --lean-dir proofs/ GCD.cast3
+
+(* Elaborate and generate SystemVerilog *)
+cast3c-driver --emit-sv Adder.cast3
+
+(* Run everything *)
+cast3c-driver --all Top.cast3
+\end{lstlisting}
+
+%% ================================================================
+\chapter{The Interpreter and Debugger}
+\label{ch:interp}
+
+The CHP-3 interpreter executes a design directly from the
+elaborated S-expression, without compiling to M3.  It is useful
+for rapid testing and for designs that have not yet been
+compiled.  The interpreter includes a debugger that provides
+execution tracing, variable watches, breakpoints, and stepping.
+
+\textbf{Status.}  The interpreter is not yet integrated with
+the m3makefile build system.  The planned model is for the
+designer to write the same m3makefile used for compiled
+simulation and invoke interpretation via a build-system command
+(e.g., \texttt{cast3\_interpret}).  Until that integration is
+complete, the interpreter is available through the shell script
+driver:
+
+\section{Running the Interpreter}
+
+\begin{lstlisting}
+cast3c-driver --interp Top.cast3
+cast3c-driver --interp --interp-steps 5000 Top.cast3
+\end{lstlisting}
+
+The \texttt{--interp} flag implies \texttt{--elaborate}.  The
+driver parses, elaborates, and then runs the interpreter on the
+flat design.
+
+\section{Loading the Debugger}
+
+The debugger is a single Scheme file loaded on top of the
+interpreter --- zero overhead when not loaded, no modifications
+to \texttt{interp.scm}:
+
+\begin{lstlisting}
+(load "cast3/elaborate/src/interp.scm")
+(load "cast3/elaborate/src/interp-debug.scm")
+\end{lstlisting}
+
+From the command line:
+
+\begin{lstlisting}
+cast3interp eval '
+  (load "cast3/elaborate/src/interp.scm")
+  (load "cast3/elaborate/src/interp-debug.scm")
+  (debug-trace #t)
+  (interp-file "my-design.cast3")
+'
+\end{lstlisting}
+
+\section{Trace Mode}
+
+\begin{lstlisting}
+(debug-trace #t)     (* enable *)
+(debug-trace #f)     (* disable *)
+\end{lstlisting}
+
+\subsection{Trace Filters}
+
+\begin{lstlisting}
+(debug-trace-filter 'all)       (* statements, default *)
+(debug-trace-filter 'assigns)   (* only assignments *)
+(debug-trace-filter 'calls)     (* only procedure calls *)
+(debug-trace-filter 'channels)  (* only send/receive *)
+(debug-trace-filter 'exprs)     (* only expression evaluation *)
+(debug-trace-filter 'guards)    (* only guard evaluation *)
+(debug-trace-filter 'all-deep)  (* everything including expressions *)
+\end{lstlisting}
+
+\subsection{Trace Output}
+
+Every trace line includes a global step counter.  Nested
+procedure calls are indented.
+
+\begin{lstlisting}
+[0001] assign pc := 0                    (* pc: 0 *)
+[0002] assign flag := false              (* flag: 0 *)
+[0003] call update(pc, flag, target)     (* pc: 0  flag: 0 *)
+[0003.1]   assign flag := true           (* flag: 1 *)
+[0003.2]   assign target := pc + 100     (* target: 100 *)
+\end{lstlisting}
+
+Channel trace:
+\begin{lstlisting}
+[0002:chan] Out ! 0
+[0005:chan] L ? 42
+\end{lstlisting}
+
+Guard trace:
+\begin{lstlisting}
+[0042:guard] instr.op = 0 => false
+[0042:guard] instr.op = 4 => true
+\end{lstlisting}
+
+When all guards are false:
+\begin{lstlisting}
+[0042:guard] ALL GUARDS FALSE -- selection blocks
+\end{lstlisting}
+
+\subsection{Process-Specific Tracing}
+
+For multi-process designs:
+
+\begin{lstlisting}
+(debug-trace-process "Fetch")   (* trace only Fetch *)
+(debug-trace-process #f)        (* trace all processes *)
+\end{lstlisting}
+
+\section{Variable Watch}
+
+\begin{lstlisting}
+(debug-watch "pc" "instr" "branch_pending")
+(debug-unwatch "instr")
+\end{lstlisting}
+
+When a watched variable changes:
+\begin{lstlisting}
+[0057] pc: 0 -> 4
+[0062] pc: 4 -> 8
+\end{lstlisting}
+
+Array elements and channels can also be watched:
+\begin{lstlisting}
+(debug-watch "reg[4]")
+(debug-watch "mem[0..15]")
+(debug-watch-channel "L")
+\end{lstlisting}
+
+\section{Breakpoints}
+
+\begin{lstlisting}
+(debug-break-at-step 500)
+(debug-break-on-write "pc")
+(debug-break-on-call "decode_and_execute")
+(debug-break-on-send "L")
+(debug-break-on-recv "R")
+
+(* Arbitrary condition *)
+(debug-break (lambda (env)
+  (= (env-lookup env "pc") #x100)))
+
+(* Process-specific breakpoint *)
+(debug-break-in-process "Fetch"
+  (lambda (env) (= (env-lookup env "state") 3)))
+\end{lstlisting}
+
+\section{Interactive Debug Loop}
+
+When a breakpoint fires, the interpreter pauses and enters an
+interactive loop:
+
+\begin{lstlisting}
+BREAK at step 500: pc = 256
+debug> env
+  pc = 256
+  instr = 0x11090002
+  branch_pending = false
+  reg[0..7] = [0 5 5 0 0 0 0 0]
+debug> step
+[0501] assign branch_pending := true
+debug> next
+[0502] assign branch_target := pc + offset * 4
+debug> finish
+[return] exec_branch => done
+debug> continue
+\end{lstlisting}
+
+\subsection{Debug Commands}
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+\textbf{Command} & \textbf{Behavior} \\
+\midrule
+\texttt{env} & Dump all variable bindings \\
+\texttt{eval \emph{expr}} & Evaluate a Scheme expression \\
+\texttt{step} & Execute one statement, stepping into calls \\
+\texttt{next} & Execute one statement, stepping over calls \\
+\texttt{finish} & Run until the current procedure returns \\
+\texttt{continue} & Run until the next breakpoint \\
+\texttt{run \emph{N}} & Execute \emph{N} statements then pause \\
+\texttt{backtrace} & Show the call stack \\
+\texttt{quit} & Abort execution \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Environment Dump}
+
+Print variable bindings at any point:
+
+\begin{lstlisting}
+(debug-dump-env env)            (* all variables *)
+(debug-dump-env env "reg")      (* names matching "reg" *)
+(debug-dump-env env 'arrays)    (* only arrays *)
+(debug-dump-env env 'scalars)   (* only scalars *)
+\end{lstlisting}
+
+Arrays print in compact form:
+\begin{lstlisting}
+reg[0..31]:
+  [ 0] 0  0  0  0  10 20 0  0
+  [ 8] 0  0  0  0  0  0  0  0
+\end{lstlisting}
+
+\section{Resetting}
+
+Clear all watches, breakpoints, and trace state:
+
+\begin{lstlisting}
+(debug-reset!)
+\end{lstlisting}
+
+\section{Cookbook}
+
+\subsection{Finding Why a Design Hangs}
+
+\begin{lstlisting}
+(debug-trace #t)
+(debug-trace-filter 'calls)
+(interp-file "my-design.cast3")
+\end{lstlisting}
+
+If the last line is a \texttt{call} with no matching
+\texttt{return}, the hang is inside that procedure.
+Switch to \texttt{'guards} filter to find which selection
+blocks.
+
+\subsection{Tracing a Variable Through Execution}
+
+\begin{lstlisting}
+(debug-watch "pc")
+(interp-file "my-design.cast3")
+\end{lstlisting}
+
+\subsection{Breaking When a Variable Reaches a Value}
+
+\begin{lstlisting}
+(debug-break (lambda (env)
+  (> (env-lookup env "pc") 1000)))
+(interp-file "my-design.cast3")
+\end{lstlisting}
+
+\subsection{Tracing Channel Communication}
+
+\begin{lstlisting}
+(debug-watch-channel "FetchOut")
+(debug-watch-channel "DecodeOut")
+(interp-file "pipeline.cast3")
+\end{lstlisting}
+
+%% ================================================================
+\chapter{Compilation Internals}
+\label{ch:internals}
+
+This chapter describes the internal compilation pipeline.
+Designers do not need this information for normal use;
+it is provided for those debugging compilation failures or
+extending the compiler.
+
+\section{The Nine-Pass Pipeline}
+
+The CHP-to-M3 compilation pipeline, inherited from the
+\texttt{cspc} compiler, consists of the following passes:
+
+\begin{enumerate}[nosep]
+\item Parse the \texttt{.cast3} source to an S-expression AST.
+\item Extract the process definition (ports, types, CHP body).
+\item Register and inline tasks.
+\item Compile procedures to M3 \texttt{PROCEDURE} calls.
+\item Substitute constants, expand enums, and resolve types.
+\item Expand \texttt{pack}/\texttt{unpack} operations.
+\item Normalize boolean expressions.
+\item Run the cspc nine-pass pipeline (variable analysis,
+  channel operations, guard compilation, code generation).
+\item Emit M3 source files.
+\end{enumerate}
+
+\section{Output Files}
+
+\subsection{Process Compilation (\texttt{-c})}
+
+For a source file \texttt{Fetch.cast3}, the compiler produces:
+
+\begin{longtable}{lp{8cm}}
+\toprule
+\textbf{File} & \textbf{Contents} \\
+\midrule
+\texttt{m3\_\_Fetch.i3} &
+  M3 interface.  Declares the process frame type
+  (\texttt{PubFrame}), the \texttt{Build} procedure (allocates
+  and initializes the frame), and the \texttt{Start} procedure
+  (registers the process with the scheduler). \\
+\texttt{m3\_\_Fetch.m3} &
+  M3 implementation.  Contains the compiled CHP body as a
+  state-machine procedure (\texttt{Step}), channel operation
+  calls, guard evaluation, and scheduling yield points. \\
+\texttt{m3\_\_Fetch.imports} &
+  Newline-separated list of integer type module names required
+  by this process (e.g., \texttt{UInt8}, \texttt{UInt32Chan}).
+  Consumed by \texttt{-gen-types}. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Elaboration Outputs}
+
+The shell script driver produces outputs in the following
+locations:
+
+\begin{longtable}{llp{6cm}}
+\toprule
+\textbf{Flag} & \textbf{File} & \textbf{Contents} \\
+\midrule
+\texttt{--emit-lean} & \texttt{\textit{Name}.lean} &
+  Lean~4 source with type definitions, function signatures,
+  and proof obligations extracted from the design. \\
+\texttt{--emit-cdb} & (stdout) &
+  CDB-3 SQL statements for the contract database. \\
+\texttt{--emit-cdb-json} &
+  \texttt{.cdb/\textit{Name}.cdb.json} &
+  CDB-3 JSON manifest. \\
+\texttt{--emit-sv} &
+  \texttt{synth/\textit{Name}.sv} &
+  IEEE~1800-2017 SystemVerilog (synthesis subset). \\
+\bottomrule
+\end{longtable}
+
+\section{Naming Conventions}
+
+Generated M3 files use the \texttt{m3\_\_} prefix to avoid
+collisions with hand-written M3 code.  The double underscore is
+intentional.
+
+\begin{itemize}[nosep]
+\item Source: \texttt{Fetch.cast3}
+\item Interface: \texttt{m3\_\_Fetch.i3}
+\item Implementation: \texttt{m3\_\_Fetch.m3}
+\item Imports: \texttt{m3\_\_Fetch.imports}
+\end{itemize}
+
+Topology modules do \emph{not} use the prefix because they
+\texttt{EXPORTS Main} and serve as the program entry point.
+
+%% ================================================================
+\chapter{Prerequisites and Setup}
+\label{ch:prereqs}
+
+\section{CM3 Compiler}
+
+CAST-3 builds require a working CM3 installation.  The
+\texttt{cm3} binary must be on \texttt{PATH}.
+
+\begin{lstlisting}
+export PATH="/path/to/cm3/install/bin:$PATH"
+\end{lstlisting}
+
+\section{Building the Tools}
+
+\begin{lstlisting}
+(* Parser *)
+cd cast3/parse/src && cm3 -override
+
+(* Compiled compiler *)
+cd cast3/cast3c/src
+env PATH="/path/to/cm3/install/bin:${PATH}" cm3 -override
+
+(* Interpreter --- for REPL / eval *)
+cd cast3/interp/src
+env PATH="/path/to/cm3/install/bin:${PATH}" cm3 -override
+\end{lstlisting}
+
+\section{Environment Variables}
+
+\begin{longtable}{lp{9cm}}
+\toprule
+\textbf{Variable} & \textbf{Purpose} \\
+\midrule
+\texttt{M3UTILS} & Root of the \texttt{m3utils} directory tree.
+  Required by the compiled binary.  The build template sets this
+  automatically; manual invocation requires it. \\
+\texttt{CAST3\_ROOT} & Root of the \texttt{cast3/} directory.
+  Used by the shell script driver.  Auto-detected from the
+  script's location if not set. \\
+\texttt{CAST3FE} & Path to the \texttt{cast3fe} parser binary.
+  Override for non-standard installations. \\
+\texttt{MSCHEME} & Path to the \texttt{mscheme} interpreter
+  binary.  Override for non-standard installations. \\
+\texttt{CAST3\_PATH} & Colon-separated list of directories
+  to search for imported \texttt{.cast3} files.  Used by the
+  shell script driver in addition to \texttt{--search-path}. \\
+\bottomrule
+\end{longtable}
+
+%% ================================================================
+\chapter{Troubleshooting}
+\label{ch:trouble}
+
+\section{\texttt{M3UTILS environment variable is not set}}
+
+The compiled binary requires \texttt{M3UTILS} to locate the
+Scheme source files that implement the compiler.  Set it to the
+\texttt{m3utils} directory:
+
+\begin{lstlisting}
+export M3UTILS=/path/to/m3utils
+\end{lstlisting}
+
+The CM3 build template sets this automatically via the
+\texttt{\_CAST3\_M3UTILS} variable.
+
+\section{\texttt{cannot find cast3fe parser binary}}
+
+The shell script driver searches for \texttt{cast3fe} in the
+\texttt{parse/} build directories and on \texttt{PATH}.  Build
+the parser first:
+
+\begin{lstlisting}
+cd cast3/parse/src && cm3 -override
+\end{lstlisting}
+
+Or set \texttt{CAST3FE} explicitly.
+
+\section{\texttt{cannot find mscheme binary}}
+
+The shell script driver requires \texttt{mscheme} for
+elaboration.  Build it from the CM3 tree or set \texttt{MSCHEME}:
+
+\begin{lstlisting}
+export MSCHEME=/path/to/mscheme
+\end{lstlisting}
+
+\section{Cross-Platform Builds}
+
+The build template uses \texttt{BUILD\_DIR} (a CM3 variable set
+to the current target, e.g., \texttt{AMD64\_LINUX} or
+\texttt{ARM64\_DARWIN}) to locate the \texttt{cast3c} binary.
+Hardcoding \texttt{ARM64\_DARWIN} in \texttt{m3makefile} files
+breaks cross-platform builds.  Use \texttt{import("cast3")}
+instead, which resolves the path automatically.
+
+\end{document}
