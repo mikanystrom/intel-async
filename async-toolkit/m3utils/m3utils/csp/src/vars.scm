@@ -31,46 +31,56 @@
 
     ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     
+    ;; Helper: add assignment entries for VAR args of a proc-call.
+    ;; proc-call-node = (proc-call name arg1 arg2 ...)
+    (define (add-var-arg-entries! proc-call-node)
+      (let* ((pname (cadr proc-call-node))
+             (pname-sym (if (string? pname)
+                            (string->symbol pname) pname))
+             (func-def (if (and func-tbl (not (null? func-tbl)))
+                           (func-tbl 'retrieve pname-sym)
+                           '*hash-table-search-failed*))
+             (formals-node
+              (if (and (pair? func-def)
+                       (not (eq? func-def '*hash-table-search-failed*))
+                       (> (length func-def) 2))
+                  (caddr func-def)
+                  '()))
+             (formals (if (and (pair? formals-node)
+                               (eq? (car formals-node) 'formals))
+                          (cdr formals-node)
+                          '()))
+             (args (cddr proc-call-node)))
+        (if (null? formals)
+            ;; No formals found — conservatively treat all
+            ;; id-type args as potential VAR assignments.
+            (for-each
+             (lambda (a)
+               (if (and (pair? a) (eq? (car a) 'id))
+                   (add-entry! a)))
+             args)
+            ;; Formals found — only add VAR (+ or +-) args.
+            (let loop ((fs formals) (as args))
+              (if (and (pair? fs) (pair? as))
+                  (let* ((f (car fs))
+                         (a (car as))
+                         (dir (if (and (pair? f) (> (length f) 2))
+                                  (caddr f) '-)))
+                    (if (and (memq dir '(+ +-))
+                             (pair? a) (eq? (car a) 'id))
+                        (add-entry! a))
+                    (loop (cdr fs) (cdr as))))))))
+
     (case (get-stmt-type s)
       ((assign)
 
        (let* ((rhs       (get-assign-rhs s))
               (lhs       (get-assign-lhs s)))
          (if (not (equal? rhs lhs))
-             ;; self-assignments don't count!
-             ;; (Andrew adds these for some sort of synchronization)
              (add-entry! lhs))
-         ;; CHP-3: if RHS is a proc-call, its VAR args may be
-         ;; modified.  Add assignment entries for VAR args.
+         ;; CHP-3: if RHS is a proc-call, its VAR args may be modified.
          (if (and (pair? rhs) (eq? (car rhs) 'proc-call))
-             (let* ((pname (cadr rhs))
-                    (pname-sym (if (string? pname)
-                                   (string->symbol pname) pname))
-                    (func-def (if (and func-tbl (not (null? func-tbl)))
-                                  (func-tbl 'retrieve pname-sym)
-                                  '*hash-table-search-failed*))
-                    (formals-node
-                     (if (and (pair? func-def)
-                              (not (eq? func-def
-                                        '*hash-table-search-failed*))
-                              (> (length func-def) 2))
-                         (caddr func-def)
-                         '()))
-                    (formals (if (and (pair? formals-node)
-                                     (eq? (car formals-node) 'formals))
-                                (cdr formals-node)
-                                '()))
-                    (args (cddr rhs)))
-               (let loop ((fs formals) (as args))
-                 (if (and (pair? fs) (pair? as))
-                     (let* ((f (car fs))
-                            (a (car as))
-                            (dir (if (and (pair? f) (> (length f) 2))
-                                     (caddr f) '-)))
-                       (if (and (memq dir '(+ +-))
-                                (pair? a) (eq? (car a) 'id))
-                           (add-entry! a))
-                       (loop (cdr fs) (cdr as))))))))
+             (add-var-arg-entries! rhs)))
        )
 
       ((recv)
@@ -90,50 +100,16 @@
       ((sequential-loop parallel-loop)
        (add-entry! `(id ,(get-loop-dummy s)))
        )
-      
-      
+
+
       ((eval)
        ;; call-intrinsic or proc-call at this point
        (let* ((expr (cadr s))
               (expr-type (car expr)))
          (cond
            ((eq? expr-type 'proc-call)
-            ;; CHP-3 procedure call — VAR (output/inout) arguments
-            ;; may be modified by the callee.
-            ;; func-tbl entry: (function name formals ret body)
-            ;; formals: (formals (formal "x" dir type) ...)
-            ;; dir: - (value), + (out), +- (inout)
-            (let* ((pname (cadr expr))
-                   (pname-sym (if (string? pname)
-                                  (string->symbol pname) pname))
-                   (func-def (if (and func-tbl (not (null? func-tbl)))
-                                 (func-tbl 'retrieve pname-sym)
-                                 '*hash-table-search-failed*))
-                   (formals-node
-                    (if (and (pair? func-def)
-                             (not (eq? func-def
-                                       '*hash-table-search-failed*))
-                             ;; (function name formals ...)
-                             (> (length func-def) 2))
-                        (caddr func-def)
-                        '()))
-                   (formals (if (and (pair? formals-node)
-                                    (eq? (car formals-node) 'formals))
-                               (cdr formals-node)
-                               '()))
-                   (args (cddr expr)))
-              (let loop ((fs formals) (as args))
-                (if (and (pair? fs) (pair? as))
-                    (let* ((f (car fs))
-                           (a (car as))
-                           ;; formal: (formal "name" dir type)
-                           ;; dir at position 2 (0-indexed)
-                           (dir (if (and (pair? f) (> (length f) 2))
-                                    (caddr f) '-)))
-                      (if (and (memq dir '(+ +-))
-                               (pair? a) (eq? (car a) 'id))
-                          (add-entry! a))
-                      (loop (cdr fs) (cdr as)))))))
+            ;; CHP-3 procedure call — VAR args may be modified.
+            (add-var-arg-entries! expr))
            ((eq? expr-type 'call-intrinsic)
             (let ((inam (cadr expr)))
               (if (eq? inam 'unpack)

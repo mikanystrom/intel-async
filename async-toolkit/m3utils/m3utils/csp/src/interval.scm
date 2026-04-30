@@ -213,6 +213,10 @@
            (loop-range ass-stmt)
            )
 
+          ;; CHP-3: proc-call VAR arg — variable may take any value.
+          ((and (pair? ass-stmt) (eq? (car ass-stmt) 'eval))
+           *range-complete*)
+
           (else
            (error "dont understand assignment " (stringify ass)))))
   )
