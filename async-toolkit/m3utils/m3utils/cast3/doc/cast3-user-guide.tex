@@ -13,10 +13,9 @@
   columns=fullflexible,
 }
 
-\title{The \texttt{cast3c} User Guide\\[0.5em]
-  \large CAST-3 / CHP-3 Compiler and Build System}
+\title{CAST-3 / CHP-3 User Guide}
 \author{Mika Nystr\"om}
-\date{April 29, 2026}
+\date{April 30, 2026}
 
 \begin{document}
 \maketitle
@@ -26,10 +25,14 @@
 %% ================================================================
 \chapter{Introduction}
 
-\texttt{cast3c} is the compiler for the CAST-3 and CHP-3 hardware
-description languages.  It translates \texttt{.cast3} source files
-into Modula-3 source code that links against the CSP simulation
-library (\texttt{cspsimlib}) to produce executable simulators.
+CAST-3 and CHP-3 are hardware description languages for
+specifying and simulating communicating hardware processes.
+CAST-3 provides the structural layer (interfaces, modules,
+generics); CHP-3 provides the behavioral layer (guarded
+commands, channels, processes).  The language reference manual
+(\texttt{cast3-manual.tex}) defines the languages; this guide
+covers the practical workflow: writing designs, building
+simulators, running them, and debugging.
 
 Standard usage requires three things:
 
@@ -43,7 +46,7 @@ Standard usage requires three things:
 The compiler, parser, type generator, and linker are invoked
 automatically by the CM3 build system.  The designer writes
 source code and a short build script; everything else is handled
-by the \texttt{cast3.tmpl} build template.
+by the build template.
 
 %% ================================================================
 \chapter{Quick Start}
